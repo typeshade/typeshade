@@ -50,6 +50,7 @@ import {
   isVariableStatement,
 } from 'typescript/ast/is';
 import { valueDeclaredIn } from '../declared-name.js';
+import { variableOfOwnName } from '../syntax/own-name.js';
 import { isCodeSignature } from '../syntax/code-signature.js';
 
 export type LocalFunctionLike = ArrowFunction | FunctionExpression | FunctionDeclaration;
@@ -140,6 +141,18 @@ export function declarationNamed(name: string, site: Node): Node | undefined {
     }
   }
   return undefined;
+}
+
+export function variableRead(id: Identifier): Node | undefined {
+  const decl = declarationOf(id);
+  return decl !== undefined && isFunctionExpression(decl)
+    ? (variableOfOwnName(decl) ?? decl)
+    : decl;
+}
+
+export function readsAnExpressionName(id: Identifier): boolean {
+  const decl = variableRead(id);
+  return decl !== undefined && isFunctionExpression(decl);
 }
 
 export function importsName(sourceFile: SourceFile, name: string): boolean {

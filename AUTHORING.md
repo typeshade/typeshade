@@ -1817,6 +1817,16 @@ that another function writes. Both modes refuse such a function with `SD0118` wh
 the value from there: `mk(x).a`, `mb(x) ?? 2.`, `rd({ a: x, b: 1. })`, or a local that a closure
 writes. Write a function that takes the number and returns the number instead.
 
+The same holds for the bits of a value. `bitcast<u32>(x)` and `pack2x16float(v)` hand them to an
+integer, and both modes refuse a function whose result is made from them again:
+`bitcast<f32>(bitcast<u32>(x) ^ 0x80000000)`, or a hash of the bits. Write `-x`, `abs(x)` or the
+arithmetic itself, or, in reverse mode, give the function that holds the bits an adjoint in
+`opts.custom` (below). The sign and the exponent alone are steps, as `floor` is, so
+`f32((bitcast<u32>(x) >> 23) & 255)` has a zero derivative and is taken. The pass sees that only
+through a shift, `&`, `|` and `^` with a constant. A test, a loop count or an index may read any
+bits. A conversion such as `f32(i32(x))` and a pack that rounds, such as `pack4x8unorm`, have a
+zero derivative too.
+
 A helper can change a place that does not depend on the parameter, such as the counter of a random
 sequence in an object. The derivative runs such a helper more than once, and it puts the place back
 between the runs. It can do this for a local and for a module variable, and it copies the whole
@@ -1852,8 +1862,7 @@ from the header of a counted `for`, or from a count sweep that runs a `while` or
 iterations the body runs about three times forward and once backward. Past `C²` the time grows
 as `N² / C`. `d.tapeBytes` reports the function memory the schedule takes per call. A `discard` or a call such as `console.log()` in the loop itself would
 repeat its effect when an iteration runs again, so it is refused with `SD0118`, and so is a write to a binding. A write to a module
-variable is taken when the value does not depend on the parameter. A call that writes a variable
-cannot stand in the test of a loop.
+variable is taken when the value does not depend on the parameter.
 
 `opts.custom` gives a function an author-written adjoint: `{ custom: { g: 'g_adjoint' } }` makes
 each call to `g` take its adjoints from `g_adjoint(g's arguments, dy)`, which returns a struct

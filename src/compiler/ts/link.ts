@@ -8,6 +8,7 @@ import type { Discovery } from './link/discovery.js';
 import { plainBindingsOf } from './link/plain-imports.js';
 import { createPlainUses } from './link/plain-uses.js';
 import { deadAliasesOf } from './link/import-checks.js';
+import { refuseLinkedDeclarations } from './link/builtin-declarations.js';
 import { withLinkProject } from './link/link-project.js';
 import type { LinkProject } from './link/link-project.js';
 import { createLinkSymbols } from './link/link-symbols.js';
@@ -59,11 +60,13 @@ function linkFiles(link: LinkProject, discovery: Discovery): Linked {
       silenced: [],
       hostNames: hostNamesOf(files),
       readFiles: [...files.map((f) => f.name), ...discovery.plain.map((p) => p.target)],
+      refusedNames: new Set<string>(),
     };
     return { program, layouts: [] };
   }
 
   const symbols = createLinkSymbols(link);
+  const refusedNames = refuseLinkedDeclarations(files, symbols, diagnostics);
   const units = unitsOfFiles(files, symbols);
   const silenced: SilencedUse[] = [];
   const dead = deadAliasesOf(link, symbols, diagnostics);
@@ -101,6 +104,7 @@ function linkFiles(link: LinkProject, discovery: Discovery): Linked {
     placed: new Map(built.constants.map((c) => [c.name, c])),
     silenced,
     hostNames: hostNamesOf(files),
+    refusedNames,
     readFiles: [...new Set([...files.map((f) => f.name), ...discovery.library.names()])],
   };
   return { program, layouts: layoutFilesOf(analysis, built) };

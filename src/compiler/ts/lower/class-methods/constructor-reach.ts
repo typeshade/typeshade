@@ -1,52 +1,49 @@
 import { SyntaxKind } from 'typescript/ast';
-import type {
-  ArrowFunction,
-  CallExpression,
-  Expression,
-  FunctionDeclaration,
-  MethodDeclaration,
-  Identifier,
-  Node,
-} from 'typescript/ast';
+import type { CallExpression, Expression, Node, SwitchStatement } from 'typescript/ast';
 import {
   isArrowFunction,
   isAsExpression,
+  isBinaryExpression,
+  isBindingElement,
+  isBreakOrContinueStatement,
   isCallExpression,
   isClassLikeDeclaration,
-  isFunctionDeclaration,
+  isDefaultClause,
+  isForStatement,
   isFunctionLike,
   isIdentifier,
-  isMethodDeclaration,
+  isIterationStatement,
   isNonNullExpression,
   isObjectBindingPattern,
   isParameterDeclaration,
   isParenthesizedExpression,
   isPropertyAccessExpression,
+  isPropertyAssignment,
   isReturnStatement,
+  isSwitchStatement,
   isVariableDeclaration,
 } from 'typescript/ast/is';
-import {
-  emittedMemberName,
-  isPrivateName,
-  writtenMemberName,
-} from '../../class-names/member-names.js';
-import { isStaticMember } from '../../class-names/member-modifiers.js';
+import { reassignedAnywhere } from '../../abstract-const/reassigned-anywhere.js';
+import { skipParenUp } from '../../abstract-const/syntax-lookup.js';
+import { emittedMemberName } from '../../class-names/member-names.js';
 import { returnsThis } from '../../class-names/method-shape.js';
-import type { CollectedStruct } from '../../struct-model.js';
-import { memberNameOf } from '../../structs/field-function.js';
 import { declaredFieldsOf } from '../../tagged/hierarchy.js';
-import { membersNamed } from '../../source-types/members.js';
-import { declarationOf } from '../closures.js';
 import { memberUses, type MemberUse } from './accessed-member.js';
-import { assignedField, isSkippable, returnsEarly } from './certain-assignment.js';
-import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
+import { assignedField, choiceOf } from './certain-assignment.js';
+import { adding, holds, onEveryPath, UNREACHED, type CertainFields } from './certain-fields.js';
 import type { MemberFunction } from './model.js';
+import { SelfNames, type NamesObject } from './self-names.js';
+import {
+  calleesOf,
+  memberFrom,
+  overriddenBelow,
+  startOf,
+  type Callee,
+  type ClassChain,
+  type EffectiveMember,
+} from './reach-lookup.js';
 
-export interface EffectiveMember {
-  readonly node: MemberFunction;
-  readonly member: string;
-  readonly depth: number;
-}
+export type { ClassChain } from './reach-lookup.js';
 
 export interface EarlyField {
   readonly at: Node;
@@ -62,73 +59,31 @@ export interface ConstructorReach {
   readonly assigned: ReadonlySet<string>;
 }
 
-export type ClassChain = readonly CollectedStruct[];
-
-const startOf = (member: string, depth: number): number => (isPrivateName(member) ? depth : 0);
-
-const useOf = (m: MemberFunction): MemberUse => accessorHalf(m) ?? 'method';
-
-function memberFrom(
-  chain: ClassChain,
-  from: number,
-  member: string,
-  use: MemberUse,
-): EffectiveMember | undefined {
-  for (let depth = from; depth < chain.length; depth++) {
-    const sameKind = memberFunctionsOf(chain[depth]!).filter(
-      (m) =>
-        !isStaticMember(m) &&
-        writtenMemberName(memberNameOf(m)) === member &&
-        (useOf(m) === 'method') === (use === 'method'),
-    );
-    if (sameKind.length === 0) continue;
-    const node = sameKind.find((m) => useOf(m) === use);
-    return node === undefined ? undefined : { node, member, depth };
-  }
-  return undefined;
+interface Visit {
+  readonly from: CertainFields;
+  readonly adds: readonly string[];
 }
 
-function overriddenBelow(chain: ClassChain, level: number): EffectiveMember[] {
-  const out = new Map<string, EffectiveMember>();
-  for (const base of chain.slice(level)) {
-    for (const m of memberFunctionsOf(base)) {
-      const written = isStaticMember(m) ? undefined : writtenMemberName(memberNameOf(m));
-      if (written === undefined) continue;
-      const found = memberFrom(chain, 0, written, useOf(m));
-      if (found !== undefined && found.depth < level) out.set(`${useOf(m)} ${written}`, found);
-    }
-  }
-  return [...out.values()];
+interface Frame {
+  readonly self: NamesObject;
+  readonly depth: number;
+  readonly by: EffectiveMember | undefined;
 }
 
-function functionNamed(callee: Identifier): FunctionDeclaration | ArrowFunction | undefined {
-  const decl = declarationOf(callee);
-  if (decl === undefined) return undefined;
-  if (isFunctionDeclaration(decl)) return decl;
-  return isVariableDeclaration(decl) &&
-    decl.initializer !== undefined &&
-    isArrowFunction(decl.initializer)
-    ? decl.initializer
-    : undefined;
-}
+const isNameOnly = (n: Node): boolean =>
+  isParameterDeclaration(n.parent) ||
+  (isPropertyAccessExpression(n.parent) && n.parent.name === n) ||
+  (isPropertyAssignment(n.parent) && n.parent.name === n) ||
+  (isBindingElement(n.parent) && n.parent.propertyName === n);
 
-type Callee = FunctionDeclaration | ArrowFunction | MethodDeclaration;
-
-function calleesOf(call: CallExpression): readonly Callee[] {
-  const { expression } = call;
-  if (isIdentifier(expression)) {
-    const named = functionNamed(expression);
-    return named === undefined ? [] : [named];
-  }
-  if (!isPropertyAccessExpression(expression)) return [];
-  const named = membersNamed(expression.name.text, call.getSourceFile());
-  return named.every(isMethodDeclaration) ? named : [];
-}
+const MOST_NESTED_BODIES = 64;
+const MOST_VISITS_OF_A_BODY = 64;
 
 export function constructorReach(
   chain: ClassChain,
   level: number,
   assignedAbove: ReadonlySet<string>,
+  unset: ReadonlySet<string> = new Set(),
 ): ConstructorReach {
   const members = new Map<MemberFunction, EffectiveMember>();
   const earlyFields = new Map<Node, EarlyField>();
@@ -136,82 +91,118 @@ export function constructorReach(
   const early = new Set(
     declaredFieldsOf(chain[0]!)
       .map((f) => f.name)
-      .filter((f) => !known.has(f)),
+      .filter((f) => !known.has(f) || unset.has(f)),
   );
-  const visited = new Map<Node, ReadonlySet<string>>();
-  const selves = new Set<Node>();
-  let assigned = assignedAbove;
+  const visited = new Map<Node, Map<string, Visit>>();
+  const pending = new Map<Node, (() => void)[]>();
+  const selves = new SelfNames(chain);
+  let assigned: CertainFields = assignedAbove;
+  let returned: CertainFields[] = [];
+  let broken: CertainFields[] = [];
+  let nested = 0;
 
-  const enter = (found: EffectiveMember): void => {
+  const afterOperandsOf = (n: Node, action: () => void): void => {
+    const waiting = pending.get(n);
+    if (waiting === undefined) action();
+    else waiting.push(action);
+  };
+  const enter = (found: EffectiveMember, self: NamesObject): void => {
     members.set(found.node, found);
-    walkOnce(found.node.body, found.depth, found);
+    selves.within(
+      found.node.parameters.map((p) => [p, undefined]),
+      () => walkBody(found.node.body, { self, depth: found.depth, by: found }, []),
+    );
   };
   const enterEveryOverride = (): void => {
-    for (const m of overriddenBelow(chain, level)) enter(m);
+    const before = assigned;
+    for (const m of overriddenBelow(chain, level)) {
+      enter(m, 'always');
+      assigned = before;
+    }
   };
-  const isSelf = (input: Expression, bindsThis: boolean): boolean => {
-    if (isParenthesizedExpression(input) || isAsExpression(input) || isNonNullExpression(input)) {
-      return isSelf(input.expression, bindsThis);
-    }
-    if (input.kind === SyntaxKind.ThisKeyword) return bindsThis;
-    if (isIdentifier(input)) {
-      const decl = declarationOf(input);
-      return decl !== undefined && selves.has(decl);
-    }
-    if (isCallExpression(input) && isPropertyAccessExpression(input.expression)) {
-      const { expression, name } = input.expression;
-      if (!isSelf(expression, bindsThis)) return false;
-      const method = memberFrom(chain, 0, name.text, 'method');
-      return method !== undefined && returnsThis(method.node.body);
-    }
-    return false;
+  const invoke = (
+    call: CallExpression,
+    callee: Callee | MemberFunction,
+    to: Frame,
+    from: Frame,
+  ) => {
+    const handed = call.arguments.map((a) => selves.naming(a, from.self));
+    const isFollowed = handed.every((name, i) => {
+      const p = callee.parameters[i];
+      return (
+        name === undefined ||
+        (p !== undefined && isIdentifier(p.name) && p.dotDotDotToken === undefined)
+      );
+    });
+    if (!isFollowed) enterEveryOverride();
+    const visits = callee.body === undefined ? undefined : visited.get(callee.body);
+    const isBeyond = nested >= MOST_NESTED_BODIES || (visits?.size ?? 0) >= MOST_VISITS_OF_A_BODY;
+    const isHanded = handed.some((name) => name !== undefined);
+    const scope = callee.parameters.map((p, i) => {
+      if (isBeyond && isHanded) return [p, 'sometimes'] as const;
+      const name = isFollowed ? handed[i] : undefined;
+      return [p, name === 'always' && reassignedAnywhere(p) ? 'sometimes' : name] as const;
+    });
+    selves.within(scope, () =>
+      walkBody(
+        callee.body,
+        to,
+        scope.map(([, name]) => name),
+      ),
+    );
   };
   const access = (
-    at: Node,
+    at: Expression,
     member: string,
     uses: readonly MemberUse[],
     from: number,
-    by: EffectiveMember | undefined,
+    receiver: NamesObject,
+    frame: Frame,
   ): void => {
+    const operation = skipParenUp(at).parent;
     for (const use of uses) {
       const found = memberFrom(chain, from, member, use);
-      if (found !== undefined) enter(found);
+      if (found !== undefined && use === 'method' && isCallExpression(operation)) {
+        members.set(found.node, found);
+        const to = { self: receiver, depth: found.depth, by: found };
+        afterOperandsOf(operation, () => invoke(operation, found.node, to, frame));
+      } else if (found !== undefined && use === 'set') {
+        afterOperandsOf(operation, () => enter(found, receiver));
+      } else if (found !== undefined) enter(found, receiver);
       else if (early.has(emittedMemberName(member))) {
         earlyFields.set(at, {
           at,
           field: member,
           use: uses[0]!,
-          by,
-          isAssigned: assigned.has(member) && earlyFields.get(at)?.isAssigned !== false,
+          by: frame.by,
+          isAssigned: holds(assigned, member) && earlyFields.get(at)?.isAssigned !== false,
         });
       }
     }
   };
-  const handOver = (call: CallExpression, self: Expression): void => {
+  const isOwnMethodCall = (call: CallExpression, frame: Frame): boolean => {
+    let callee = call.expression;
+    while (isParenthesizedExpression(callee)) callee = callee.expression;
+    if (!isPropertyAccessExpression(callee)) return false;
+    const { expression, name } = callee;
+    const isSuper = expression.kind === SyntaxKind.SuperKeyword;
+    if (!isSuper && selves.naming(expression, frame.self) === undefined) return false;
+    const from = isSuper ? frame.depth + 1 : startOf(name.text, frame.depth);
+    return memberFrom(chain, from, name.text, 'method') !== undefined;
+  };
+  const handOver = (call: CallExpression, frame: Frame): void => {
     const callees = calleesOf(call);
-    const at = call.arguments.indexOf(self);
-    const params = callees.map((callee) => callee.parameters[at]);
-    if (
-      callees.length === 0 ||
-      params.some((p) => p === undefined || !isIdentifier(p.name) || p.dotDotDotToken !== undefined)
-    ) {
-      enterEveryOverride();
-      return;
-    }
+    if (callees.length === 0) enterEveryOverride();
     const before = assigned;
-    const after = callees.map((callee, i) => {
+    const after = callees.map((callee) => {
       assigned = before;
-      if (callee.body === undefined) return before;
-      if (!selves.has(params[i]!)) visited.delete(callee.body);
-      selves.add(params[i]!);
-      const own = [...members.values()].find((m) => m.node === callee);
-      if (own === undefined) walkOnce(callee.body, chain.length, undefined, false);
-      else walkOnce(callee.body, own.depth, own);
+      const by = [...members.values()].find((m) => m.node === callee);
+      invoke(call, callee, { self: undefined, depth: by?.depth ?? chain.length, by }, frame);
       return assigned;
     });
-    assigned = new Set([...after[0]!].filter((field) => after.every((one) => one.has(field))));
+    if (after.length > 0) assigned = onEveryPath(after);
   };
-  const followUse = (self: Expression, depth: number, by: EffectiveMember | undefined): void => {
+  const followUse = (self: Expression, frame: Frame): void => {
     let at: Expression = self;
     while (
       isParenthesizedExpression(at.parent) ||
@@ -221,8 +212,11 @@ export function constructorReach(
       at = at.parent;
     }
     const parent = at.parent;
+    const { depth, by } = frame;
+    const receiver = selves.naming(self, frame.self);
     if (isPropertyAccessExpression(parent) && parent.expression === at) {
-      access(parent, parent.name.text, memberUses(parent), startOf(parent.name.text, depth), by);
+      const { text } = parent.name;
+      access(parent, text, memberUses(parent), startOf(text, depth), receiver, frame);
     } else if (isVariableDeclaration(parent) && isIdentifier(parent.name)) {
       return;
     } else if (isVariableDeclaration(parent) && isObjectBindingPattern(parent.name)) {
@@ -230,77 +224,154 @@ export function constructorReach(
         const name = element.propertyName ?? element.name;
         if (name === undefined || !isIdentifier(name) || element.dotDotDotToken !== undefined) {
           enterEveryOverride();
-        } else access(element, name.text, ['get'], startOf(name.text, depth), by);
+        } else access(name, name.text, ['get'], startOf(name.text, depth), receiver, frame);
       }
     } else if (isReturnStatement(parent) || (isArrowFunction(parent) && parent.body === at)) {
       if (by === undefined || !returnsThis(by.node.body)) enterEveryOverride();
-    } else if (isCallExpression(parent) && parent.arguments.includes(at)) handOver(parent, at);
-    else if (isCallExpression(at)) return;
+    } else if (isCallExpression(parent) && parent.arguments.includes(at)) {
+      const first = parent.arguments.find((a) => selves.naming(a, frame.self) !== undefined);
+      if (first === at && !isOwnMethodCall(parent, frame)) {
+        afterOperandsOf(parent, () => handOver(parent, frame));
+      }
+    } else if (isCallExpression(at)) return;
     else enterEveryOverride();
   };
-  const aliasesIn = (body: Node, bindsThis: boolean): void => {
-    let grew = false;
-    const walk = (n: Node): void => {
-      if (
-        isVariableDeclaration(n) &&
-        isIdentifier(n.name) &&
-        n.initializer !== undefined &&
-        !selves.has(n) &&
-        isSelf(n.initializer, bindsThis)
-      ) {
-        selves.add(n);
-        grew = true;
-      }
-      n.forEachChild(walk);
-    };
-    do {
-      grew = false;
-      walk(body);
-    } while (grew);
-  };
-  const walkOnce = (
+
+  const walkBody = (
     body: Node | undefined,
-    depth: number,
-    by: EffectiveMember | undefined,
-    bindsThis = true,
+    frame: Frame,
+    parameters: readonly NamesObject[],
   ): void => {
-    if (body === undefined) return;
-    const before = visited.get(body);
-    if (before !== undefined && [...before].every((field) => assigned.has(field))) return;
-    visited.set(body, new Set([...assigned].filter((field) => before?.has(field) ?? true)));
+    if (body === undefined || assigned === UNREACHED) return;
+    const key = [frame.self, ...parameters].join();
+    const visits = visited.get(body) ?? new Map<string, Visit>();
+    visited.set(body, visits);
+    const last = visits.get(key);
     const atEntry = assigned;
-    aliasesIn(body, bindsThis);
-    const walk = (n: Node, binds: boolean): void => {
-      if (isClassLikeDeclaration(n)) return;
-      if (
-        isPropertyAccessExpression(n) &&
-        n.expression.kind === SyntaxKind.SuperKeyword &&
-        depth + 1 < chain.length
-      ) {
-        access(n, n.name.text, memberUses(n), depth + 1, by);
-      } else if (
-        (n.kind === SyntaxKind.ThisKeyword || isIdentifier(n) || isCallExpression(n)) &&
-        !(isIdentifier(n) && isParameterDeclaration(n.parent)) &&
-        isSelf(n as Expression, binds)
-      ) {
-        followUse(n as Expression, depth, by);
+    if (
+      last !== undefined &&
+      last.from !== UNREACHED &&
+      [...last.from].every((f) => atEntry.has(f))
+    ) {
+      assigned = adding(assigned, last.adds);
+      return;
+    }
+    const from = last === undefined ? atEntry : onEveryPath([atEntry, last.from]);
+    visits.set(key, { from, adds: last?.adds ?? [] });
+    nested++;
+    const [outerReturned, outerBroken] = [returned, broken];
+    returned = [];
+    broken = [];
+    selves.withAliasesOf(body, frame.self, () => walk(body, frame));
+    const end = onEveryPath([assigned, ...returned]);
+    const after = end === UNREACHED ? atEntry : end;
+    assigned = after;
+    [returned, broken] = [outerReturned, outerBroken];
+    nested--;
+    const inner = visits.get(key)!;
+    const adds = [...after].filter((field) => !atEntry.has(field));
+    visits.set(key, { from: inner.from, adds: [...new Set([...inner.adds, ...adds])] });
+  };
+  const walkAside = (n: Node, frame: Frame): void => {
+    const first = isForStatement(n) ? n.initializer : undefined;
+    if (first !== undefined) walk(first, frame);
+    const [before, outerReturned, outerBroken] = [assigned, returned, broken];
+    if (isFunctionLike(n)) returned = [];
+    broken = [];
+    n.forEachChild((child) => {
+      if (child === first) return;
+      walk(child, frame);
+      assigned = before;
+    });
+    [returned, broken] = [isFunctionLike(n) ? outerReturned : returned, outerBroken];
+  };
+  const walkSwitch = (n: SwitchStatement, frame: Frame): void => {
+    walk(n.expression, frame);
+    const head = assigned;
+    const outerBroken = broken;
+    broken = [];
+    let through: CertainFields = UNREACHED;
+    for (const clause of n.caseBlock.clauses) {
+      assigned = onEveryPath([head, through]);
+      clause.forEachChild((child) => walk(child, frame));
+      through = assigned;
+    }
+    const isTotal = n.caseBlock.clauses.some(isDefaultClause);
+    assigned = onEveryPath([through, ...broken, ...(isTotal ? [] : [head])]);
+    broken = outerBroken;
+  };
+  const walkParts = (n: Node, frame: Frame): void => {
+    const choice = choiceOf(n);
+    if (choice === undefined) {
+      n.forEachChild((child) => walk(child, frame));
+      return;
+    }
+    walk(choice.test, frame);
+    const tested = assigned;
+    const ends = choice.arms.map((arm) => {
+      assigned = tested;
+      walk(arm, frame);
+      return assigned;
+    });
+    assigned = onEveryPath(choice.arms.length === 1 ? [...ends, tested] : ends);
+  };
+  const walk = (n: Node, frame: Frame): void => {
+    if (assigned === UNREACHED || isClassLikeDeclaration(n)) return;
+    const { self, depth } = frame;
+    if (isPropertyAccessExpression(n) && n.expression.kind === SyntaxKind.SuperKeyword) {
+      if (self !== undefined && depth + 1 < chain.length) {
+        access(n, n.name.text, memberUses(n), depth + 1, self, frame);
       }
-      const inner = binds && !(isFunctionLike(n) && !isArrowFunction(n));
-      const mayBeSkipped = isSkippable(n);
-      const outside = assigned;
-      n.forEachChild((child) => {
-        walk(child, inner);
-        if (mayBeSkipped) assigned = outside;
-      });
-      const field = binds ? assignedField(n) : undefined;
-      if (field !== undefined) assigned = new Set([...assigned, field]);
-    };
-    walk(body, bindsThis);
-    if (returnsEarly(body)) assigned = atEntry;
+      return;
+    }
+    if (
+      (n.kind === SyntaxKind.ThisKeyword || isIdentifier(n)) &&
+      !isNameOnly(n) &&
+      selves.naming(n as Expression, self) !== undefined
+    ) {
+      followUse(n as Expression, frame);
+    }
+    if (isFunctionLike(n) || isIterationStatement(n, false)) {
+      walkAside(
+        n,
+        isFunctionLike(n) && !isArrowFunction(n) ? { ...frame, self: undefined } : frame,
+      );
+      return;
+    }
+    if (isSwitchStatement(n)) {
+      walkSwitch(n, frame);
+      return;
+    }
+    const actions: (() => void)[] = [];
+    const outer = pending.get(n);
+    const waits = isCallExpression(n) || isBinaryExpression(n);
+    if (waits) pending.set(n, actions);
+    walkParts(n, frame);
+    if (waits) {
+      if (outer === undefined) pending.delete(n);
+      else pending.set(n, outer);
+      const settled = assigned;
+      for (const action of actions) action();
+      if (choiceOf(n) !== undefined) assigned = onEveryPath([settled, assigned]);
+    }
+    if (isCallExpression(n) && selves.naming(n, self) !== undefined) followUse(n, frame);
+    if (isReturnStatement(n)) returned.push(assigned);
+    if (isBreakOrContinueStatement(n) && n.kind === SyntaxKind.BreakStatement) {
+      broken.push(assigned);
+    }
+    if (isReturnStatement(n) || isBreakOrContinueStatement(n)) assigned = UNREACHED;
+    const field = assignedField(n, (e) => selves.naming(e, self) === 'always');
+    if (field !== undefined) assigned = adding(assigned, [field]);
   };
 
   const cls = chain[level]!;
-  for (const f of cls.members?.fieldInits ?? []) walkOnce(f.init, level, undefined);
-  walkOnce(cls.members?.ctor?.body, level, undefined);
-  return { members: [...members.values()], earlyFields: [...earlyFields.values()], assigned };
+  const frame: Frame = { self: 'always', depth: level, by: undefined };
+  for (const f of cls.members?.fieldInits ?? []) walkBody(f.init, frame, []);
+  walkBody(cls.members?.ctor?.body, frame, []);
+  const settled = onEveryPath([assigned]);
+  return {
+    members: [...members.values()],
+    earlyFields: [...earlyFields.values()],
+    assigned: settled === UNREACHED ? new Set() : settled,
+  };
 }
