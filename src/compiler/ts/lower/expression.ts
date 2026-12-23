@@ -1,10 +1,5 @@
 // Implements: Rule 7.4, Rule 7.10 (docs/language-design.md; traced in reqs/).
-import {
-  carriedByCall,
-  markCarriedRead,
-  noteAbstractDivision,
-  noteWrittenDivisionRead,
-} from '../abstract-const.js';
+import { carriedByCall, markCarriedRead, noteAbstractDivision } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { SyntaxKind } from 'typescript/ast';
 import type {
@@ -41,14 +36,13 @@ import { lowerNumericLiteral } from './expression/numeric-literal.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT, isVec64 } from '../../../core/ir/types.js';
-import { refuseHeldComparison } from './integer-quotient.js';
 import type { QuotientSite } from './integer-quotient.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { refusedBySemantics } from '../semantic.js';
 import { widenBesideScalarDouble } from '../widen-to-double.js';
 import { refuseNumericMismatch } from './refuse-numeric-mismatch.js';
-import { isIntegerQuotient, readKindlessExactly, retargetIntLitCtx } from '../lit-coerce.js';
+import { retargetIntLitCtx } from '../lit-coerce.js';
 import { lowerIndex, lowerSelect } from './index-select.js';
 import { lowerArrayLiteral, refuseListSpread } from './expression-array.js';
 import { lowerThis } from './class-methods/construct.js';
@@ -100,6 +94,7 @@ import { lowerArithmeticOf } from './expression/arithmetic.js';
 import { counterSide, lowerBesideFloat } from './expression/beside-counter.js';
 import { lowerBitwise } from './expression/bitwise.js';
 import { binaryPartsOf } from './expression/binary-parts.js';
+import { compareExactly } from './expression/float-comparison.js';
 import { refuseKeyMismatch } from './expression/key-operands.js';
 import { lowerLiteralForContext } from './expression/literal-context.js';
 
@@ -397,14 +392,9 @@ function lowerBinary(
   if (cmp !== undefined) {
     [left, right] = widenBesideScalarDouble(left, right);
     if (typeKey(left.type) === 'f32' && typeKey(right.type) === 'f32') {
-      for (const [e, n] of [
-        [left, node.left],
-        [right, node.right],
-      ] as const) {
-        readKindlessExactly(e);
-        refuseHeldComparison(e);
-        if (isIntegerQuotient(e)) noteWrittenDivisionRead(skipParens(n), sourceFile, 'read');
-      }
+      const operands = [[left, node.left] as const, [right, node.right] as const];
+      const exact = compareExactly(cmp, node, operands, sourceFile, scope);
+      if (exact !== undefined) return exact;
     }
     if (typeKey(left.type) !== typeKey(right.type)) {
       refuseNumericMismatch('compare', left, right, parts, sourceFile, diagnostics);

@@ -15,5 +15,5 @@ fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
   let warm = bands(uv, WARM, 6.0);
   let mixed = mix(cool, warm, smoothstep(-1.0, 1.0, _cse0));
   let lit = (mixed * (1.0 - (0.8 * smoothstep(0.0, 1.35, dot(uv, uv)))));
-  return vec4<f32>(pow(max(lit, vec3<f32>(0.0)), vec3<f32>(0.45454545454545453)), 1.0);
+  return vec4<f32>(pow(max(lit, vec3<f32>(0.0)), vec3<f32>(0.45454543828964233)), 1.0);
 }

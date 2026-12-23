@@ -27,7 +27,7 @@ export interface BatchItem {
  *  the source, to check that it compiles where the quotient stands (Rule 5.1). */
 export interface DivisionEdit {
   readonly text: string;
-  readonly kind: 'integer' | 'float';
+  readonly kind: 'integer division' | 'float division' | 'float comparison';
   /** `[start, end)` of the source and the text that replaces it; `undefined` for a `/=`, whose
    *  edit declares its variable (`declarationChange` makes that change). */
   readonly change?: SourceChange;

@@ -1,3 +1,10 @@
+import type { AsExpression, SatisfiesExpression, TypeAssertion } from 'typescript/ast';
+import {
+  isAsExpression,
+  isNonNullExpression,
+  isSatisfiesExpression,
+  isTypeAssertion,
+} from 'typescript/ast/is';
 import { counterDefaultI32, inferredReadAt, readsUndecided } from '../../use-inference.js';
 import { originOf, withReadTypes, peekingReads } from '../../abstract-const.js';
 import type { AbstractConst } from '../../abstract-const/types.js';
@@ -27,7 +34,8 @@ import { i32T, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
 import { cloneIr, irNameOf } from '../../context.js';
-import { isIntScalar } from '../../lit-coerce.js';
+import { isIntScalar, markQuotientBinding } from '../../lit-coerce.js';
+import { readsRefusedQuotient } from '../../refused-quotient.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
 import { numericMismatch } from '../../numeric.js';
 import { withSpan } from '../../span.js';
@@ -40,6 +48,12 @@ export function counterShown(node: ForStatement): string {
   const list = node.initializer;
   const decl = list && isVariableDeclarationList(list) ? list.declarations[0] : undefined;
   return decl && isIdentifier(decl.name) ? decl.name.text : '';
+}
+
+export function counterNamed(node: ForStatement, name: string): VariableDeclaration | undefined {
+  const list = node.initializer;
+  if (list === undefined || !isVariableDeclarationList(list)) return undefined;
+  return list.declarations.find((d) => isIdentifier(d.name) && d.name.text === name);
 }
 
 export function headerText(node: ForStatement, sourceFile: SourceFile): string {
@@ -174,6 +188,40 @@ function isComparison(kind: SyntaxKind): boolean {
   }
 }
 
+const COUNTER_TYPES: readonly string[] = ['i32', 'u32', 'f32', 'f64'];
+
+const statesAType = (e: Expression): e is AsExpression | SatisfiesExpression | TypeAssertion =>
+  isAsExpression(e) || isSatisfiesExpression(e) || isTypeAssertion(e);
+
+function unwrapStart(start: Expression): Expression {
+  if (
+    isParenthesizedExpression(start) ||
+    isNonNullExpression(start) ||
+    (statesAType(start) && start.type.kind === SyntaxKind.NumberKeyword)
+  ) {
+    return unwrapStart(start.expression);
+  }
+  const plus = isPrefixUnaryExpression(start) && start.operator === SyntaxKind.PlusToken;
+  return plus ? unwrapStart(start.operand) : start;
+}
+
+function statesItsType(
+  start: Expression,
+  builtin: (callee: string) => boolean,
+  sourceFile: SourceFile,
+): boolean {
+  if (statesAType(start)) {
+    const type = mapTsTypeToShaderType(start.type, sourceFile, []);
+    return type !== undefined && COUNTER_TYPES.includes(typeKey(type));
+  }
+  return (
+    isCallExpression(start) &&
+    isIdentifier(start.expression) &&
+    COUNTER_TYPES.includes(start.expression.text) &&
+    builtin(start.expression.text)
+  );
+}
+
 export function lowerHeaderCounter(
   node: ForStatement,
   decl: VariableDeclaration,
@@ -196,12 +244,8 @@ export function lowerHeaderCounter(
       ? undefined
       : peekingReads(() => scope.lower.expression(bound, sourceFile, scope, []));
   const boundType = boundExpr?.type;
-  let startLiteral: Expression = start;
-  while (isPrefixUnaryExpression(startLiteral) && startLiteral.operator === SyntaxKind.PlusToken) {
-    startLiteral = startLiteral.operand;
-    while (isParenthesizedExpression(startLiteral)) startLiteral = startLiteral.expression;
-  }
-  const floatWritten = isNumericLiteral(startLiteral) && !isIntegerWritten(startLiteral);
+  const stated = unwrapStart(written);
+  const floatWritten = isNumericLiteral(stated) && !isIntegerWritten(stated);
   const builtin = (callee: string): boolean =>
     scope.resolveCallee(callee) === undefined && scope.resolve(callee) === undefined;
   const origin = decl.type === undefined ? originOf(written, builtin) : undefined;
@@ -214,13 +258,9 @@ export function lowerHeaderCounter(
     );
     if (again !== undefined) init = again;
   }
-  const conversion =
-    decl.type === undefined &&
-    isCallExpression(start) &&
-    isIdentifier(start.expression) &&
-    ['i32', 'u32'].includes(start.expression.text) &&
-    scope.resolveCallee(start.expression.text) === undefined;
-  if (!fromConstant && !conversion && (annotated !== undefined || !floatWritten)) {
+  const conversion = decl.type === undefined && statesItsType(stated, builtin, sourceFile);
+  const quotient = annotated === undefined && readsRefusedQuotient(init);
+  if (!fromConstant && !conversion && !quotient && (annotated !== undefined || !floatWritten)) {
     const hint =
       decl.type === undefined &&
       isNumericLiteral(start) &&
@@ -257,6 +297,7 @@ export function lowerHeaderCounter(
     ...(fromConstant ? { carries: origin } : {}),
     ...(startValue !== undefined ? { inferred: startValue } : {}),
   });
+  if (quotient) markQuotientBinding(bound_);
   scope.recordDeclaration(sourceFile, decl.name, { name, kind: 'local', type, mutable: true });
   scope.bindDeclaration(decl, bound_);
   return { s: 'var', name: irNameOf(bound_), type, init };

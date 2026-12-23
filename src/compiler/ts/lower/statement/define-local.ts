@@ -23,7 +23,7 @@ export function defineLocal(
   abstract?: AbstractConst,
   carries?: Carried,
   inferred?: InferredValue,
-  untyped: Pick<Binding, 'untypedInteger'> = {},
+  known: Pick<Binding, 'untypedInteger' | 'oneNumber'> = {},
 ): Binding | undefined {
   let bound: Binding;
   try {
@@ -38,7 +38,7 @@ export function defineLocal(
       ...(abstract !== undefined ? { abstract } : {}),
       ...(carries !== undefined ? { carries } : {}),
       ...(inferred !== undefined ? { inferred } : {}),
-      ...untyped,
+      ...known,
     });
   } catch (e) {
     pushDiag(

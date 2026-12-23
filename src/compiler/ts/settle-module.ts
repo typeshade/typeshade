@@ -1,6 +1,6 @@
 import type { ConstDecl, FuncDecl, ModuleVarDecl } from '../../core/ir/nodes.js';
-import { settleLargeZeros } from './large-zero/settle.js';
 import { computeLiteralDoubles } from './literal-doubles.js';
+import { settleConstants } from './settle-constants.js';
 
 export function settleModule(
   funcs: FuncDecl[],
@@ -8,5 +8,5 @@ export function settleModule(
   vars: readonly ModuleVarDecl[],
 ): ModuleVarDecl[] {
   computeLiteralDoubles(funcs, consts);
-  return settleLargeZeros(funcs, consts, vars);
+  return settleConstants(funcs, consts, vars);
 }

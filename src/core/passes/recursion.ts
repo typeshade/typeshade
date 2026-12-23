@@ -6,6 +6,7 @@ import { recursiveGroups } from './recursion/groups.js';
 import { ArrayBoxes } from './recursion/frames.js';
 import { lowerGroup } from './recursion/machine.js';
 
+export { cycleMembers, cycleOf, hasMachineShape, writtenLoopOf } from './recursion/written.js';
 export { RecursionRefusal } from './recursion/frames.js';
 
 export interface RecursionInput {

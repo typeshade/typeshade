@@ -5950,6 +5950,11 @@
     "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
   },
   {
+    "source": "example/gallery/block-scope/block-scope.shade.ts",
+    "feature": "compiledWgsl",
+    "cause": "A constant `f32` folds rounded at each step, as the operation runs, so the last digits of a folded literal differ (#2599)"
+  },
+  {
     "source": "example/gallery/bool-select/bool-select.shade.ts",
     "feature": "completions",
     "labels": ["extractBits"],
@@ -5960,6 +5965,11 @@
     "feature": "completions",
     "labels": ["extractBits"],
     "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "compiledWgsl",
+    "cause": "A constant `f32` folds rounded at each step, and written constants fold to one value (#2599)"
   },
   {
     "source": "example/gallery/class-builder/class-builder.shade.ts",
@@ -6014,6 +6024,11 @@
     "feature": "completions",
     "labels": ["extractBits"],
     "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/default-args/default-args.shade.ts",
+    "feature": "compiledWgsl",
+    "cause": "A constant `f32` folds rounded at each step, as the operation runs, so the last digits of a folded literal differ (#2599)"
   },
   {
     "source": "example/gallery/domain-warp-twin/domain-warp-twin.shade.ts",
@@ -6110,6 +6125,11 @@
     "feature": "completions",
     "labels": ["extractBits"],
     "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/generic-helpers/generic-helpers.shade.ts",
+    "feature": "compiledWgsl",
+    "cause": "A constant `f32` folds rounded at each step, as the operation runs, so the last digits of a folded literal differ (#2599)"
   },
   {
     "source": "example/gallery/gpu-console/gpu-console.shade.ts",
@@ -6242,6 +6262,11 @@
     "feature": "completions",
     "labels": ["extractBits"],
     "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/mixin-surface/mixin-surface.shade.ts",
+    "feature": "compiledWgsl",
+    "cause": "A constant `f32` folds rounded at each step, as the operation runs, so the last digits of a folded literal differ (#2599)"
   },
   {
     "source": "example/gallery/module-const/module-const.shade.ts",
@@ -6530,6 +6555,11 @@
     "feature": "completions",
     "labels": ["extractBits"],
     "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/path/tile-pattern/tile-pattern.shade.ts",
+    "feature": "compiledWgsl",
+    "cause": "A constant `f32` folds rounded at each step, as the operation runs, so the last digits of a folded literal differ (#2599)"
   },
   {
     "source": "example/path/uv-gradient/uv-gradient.shade.ts",

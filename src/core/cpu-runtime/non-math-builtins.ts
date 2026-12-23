@@ -11,7 +11,7 @@ import {
   quantizeF16,
   u32BitsAsF32,
 } from './float-bits.js';
-import { bitBuiltin } from './bit-builtins.js';
+import { BIT_COUNTS, bitBuiltin } from './bit-builtins.js';
 import { map1, zip2 } from './lanes.js';
 
 const clampNum = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
@@ -66,20 +66,9 @@ export const nonMathBuiltins: Record<string, Builtin> = {
   },
   any: (v) => (v as boolean[]).some((x) => x === true),
   all: (v) => (v as boolean[]).every((x) => x === true),
-  countOneBits: map1((x) => {
-    let u = x >>> 0;
-    let c = 0;
-    while (u !== 0) {
-      u &= u - 1;
-      c++;
-    }
-    return c;
-  }),
-  countLeadingZeros: map1((x) => Math.clz32(x >>> 0)),
-  countTrailingZeros: map1((x) => {
-    const u = x >>> 0;
-    return u === 0 ? 32 : 31 - Math.clz32(u & -u);
-  }),
+  countOneBits: map1(BIT_COUNTS['countOneBits']!),
+  countLeadingZeros: map1(BIT_COUNTS['countLeadingZeros']!),
+  countTrailingZeros: map1(BIT_COUNTS['countTrailingZeros']!),
   '~': (x) => bitBuiltin('~', [x], 'u32'),
   reverseBits: (x) => bitBuiltin('reverseBits', [x], 'u32'),
   firstLeadingBit: (x) => bitBuiltin('firstLeadingBit', [x], 'u32'),
