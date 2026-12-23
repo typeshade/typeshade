@@ -3,7 +3,7 @@ import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { isAtomicIntrinsic } from '../../../core/intrinsics.js';
-import { callWrites, type FnWrites } from '../../../core/passes/effects.js';
+import { callWrites, sharedBySync, type FnWrites } from '../../../core/passes/effects.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { Moved } from './pending.js';
 import type { ObjectWrites } from './object-writes.js';
@@ -33,7 +33,7 @@ export const NONE: ReadonlySet<string> = new Set();
 export function writesOf(x: Call, fn: Fn): ReadonlySet<string> {
   let w = fn.callCache.get(x);
   if (w === undefined) {
-    w = callWrites(x, fn.writes);
+    w = new Set([...callWrites(x, fn.writes), ...sharedBySync(x, fn.writes)]);
     fn.callCache.set(x, w);
   }
   return w;

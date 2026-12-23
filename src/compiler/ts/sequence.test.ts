@@ -309,11 +309,12 @@ function next(): u32 {
 });
 
 describe('a loop condition', () => {
-  it('may draw as one side of its comparison', () => {
+  it('may draw as one side of its comparison: the test runs at the head of the body', () => {
     const src = fragment(
       '  let n = 0.\n  while (rng.next() < 0.9) {\n    n = n + 1.\n  }\n  return vec4(n, 0., 0., 1.)',
     );
-    expect(compile(src).wgsl).toContain('; (Rng_next(&rng) < 0.9); ');
+    const { result } = bothTake(src);
+    expect(result.wgsl).toContain('let _seq0 = Rng_next(&rng);\n    if ((_seq0 < 0.9)) {');
     const all = draws(500, 64);
     expect(agree(src, [[0.5, 0]])).toEqual([all.findIndex((x) => x >= 0.9), 0, 0, 1]);
   });

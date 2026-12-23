@@ -3941,15 +3941,18 @@ left one. `select(f, t, c)` is a call, so it runs `f`, `t` and `c` in that order
 condition: a call that writes in `f` or in `t` runs whatever `c` is. A call that is the whole of its statement (`const a = rng.next()`, the value of an
 assignment or a `return`, a condition, a selector, a call statement) stays where it is. This is
 the same for a helper that writes a storage binding or a module variable and for an atomic, which
-could write from inside an expression before any of this (§19, §23, §24). A value that the compiler
+could write from inside an expression before any of this (§19, §23, §24). A barrier and `workgroupUniformLoad` count as a write of
+all workgroup and storage memory, so `wg[1] + ba()`, where `ba` holds a `workgroupBarrier()`, reads
+`wg[1]` before the barrier. A value that the compiler
 itself holds in a temporary (the left operand of `??`, the receiver of `?.`, an argument that the
 called function does not take) keeps its place in the same order: in `ga[0] + (maybe() ?? 3.)` the
 read of `ga[0]` runs before `maybe()`, and in `[a, xs[f() ?? 0]] = [1., 2.]` the store of `a` does. An object argument is no such read, since
 JavaScript passes the object: in `p.mul(p.add(2.))` the method reads the field that `add` wrote. A later argument that may write
 into the object and also put another object in its place is refused (`TS8099`), since no target keeps
 the old one. A `while` or `for`
-condition runs on every iteration, and so does each call in it: `while (rng.next() < 0.9)` stays as
-it is, and a call that writes anywhere deeper, `while (rng.next() * 2. < 1.8)`, is evaluated at the
+condition runs on every iteration, and so does each call in it. A condition with a call that writes,
+`while (rng.next() < 0.9)`, or with a choice that the target spells as an `if` or a `switch`,
+`while (r < (k > 0. ? pu(k) : 7.))`, is evaluated at the
 head of the body, which leaves the loop where the condition is false.
 `examples/gallery/rng-method/rng-method.shade.ts` is the gate's evidence, on Tint and on a real WebGL2 driver.
 
