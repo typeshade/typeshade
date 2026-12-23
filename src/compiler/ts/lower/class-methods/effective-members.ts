@@ -8,12 +8,13 @@ import {
   writtenMemberName,
 } from '../../class-names/member-names.js';
 import { isStaticMember } from '../../class-names/member-modifiers.js';
+import { holdsFunction } from '../../class-names/method-shape.js';
 import type { MemberFunction } from './model.js';
 import { methodFnName, MISSING_HALF, superFieldKey } from './model.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
 import { ancestorsOf, superKey, eachSuperRef, superTargetOf } from './super-refs.js';
 import type { ClassBody, MemberCollision } from './collected-types.js';
-import { memberNameOf } from '../../structs/field-function.js';
+import { isStaticArrow, memberNameOf } from '../../structs/field-function.js';
 import { effectiveCtor } from './constructor-owner.js';
 
 export function effectiveMembers(
@@ -82,12 +83,13 @@ export function effectiveMembers(
         continue;
       }
       claimed.set(fnName, { key, owner: owner.decl.name, shown, written });
+      if (owner !== struct && isStaticArrow(m)) continue;
       see(m, owner.decl.name, fnName, written, false);
     }
   }
   if (struct.binding === undefined) {
     for (const f of struct.classNode?.members ?? []) {
-      if (!isPropertyDeclaration(f) || !isStaticMember(f)) continue;
+      if (!isPropertyDeclaration(f) || !isStaticMember(f) || holdsFunction(f)) continue;
       const written = writtenMemberName(f.name);
       if (written === undefined) continue;
       const fnName = methodFnName(target, emittedMemberName(written));
@@ -117,6 +119,11 @@ export function effectiveMembers(
       }
       if ('field' in found) {
         superMethods.set(superFieldKey(ref.member), found.field);
+        return;
+      }
+      if (isStaticArrow(found.node)) {
+        const shared = methodFnName(found.owner, emittedMemberName(ref.member));
+        superMethods.set(superKey(ref), shared);
         return;
       }
       superMethods.set(superKey(ref), found.fnName);

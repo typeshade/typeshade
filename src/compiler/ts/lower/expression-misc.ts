@@ -21,7 +21,7 @@ import { calleesOf } from '../object-reference/callees.js';
 import { referenceOf } from '../object-reference/written.js';
 import { pushDiag } from './push-diag.js';
 import { TS_CODES } from '../codes.js';
-import { declaresParamDefault, requiredParamCount } from './param-defaults.js';
+import { calledShapeOf, declaresParamDefault, requiredParamCount } from './param-defaults.js';
 import { defaultInScope, refuseHiddenReference } from './default-readers.js';
 import { refuseUnsupportedDefault } from './local-default-reads.js';
 import { absentLiteral, absentOf, isOptional, optionalInner, presentOf } from '../optional.js';
@@ -32,6 +32,7 @@ import type { FunctionShape } from './function-types.js';
 import {
   hoistedArguments,
   isElastic,
+  refuseShortRestCall,
   takenArguments,
   type ElasticShape,
 } from './omitted-arguments.js';
@@ -98,9 +99,15 @@ export function lowerUserCall(
     return undefined;
   }
   if (!scope.calleeReady(decl, node, sourceFile, diagnostics)) return undefined;
-  const handed = opts.shape ?? handedShapeOf(node, scope, sourceFile);
+  const handed = opts.shape ?? handedShapeOf(node, scope, sourceFile) ?? calledShapeOf(decl);
   const takes = decl.params.length - leading.length;
   const all = opts.written ?? (isCallOrNew(node) ? (node.arguments ?? []) : []);
+  if (
+    opts.shape === undefined &&
+    calledShapeOf(decl) !== undefined &&
+    refuseShortRestCall(node, all.length, decl, leading.length, sourceFile, diagnostics)
+  )
+    return undefined;
   const hoisted =
     opts.lowered === undefined && isElastic(handed) && all.length > takes
       ? hoistedArguments(

@@ -4,6 +4,7 @@ import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { mapChildren } from '../../../core/ir/visit.js';
 import { absentOf, optionalInner, type StructLookup } from '../optional.js';
+import type { ElasticShape } from './omitted-arguments.js';
 
 type Slot =
   | { readonly node: Expression; expr?: Expr }
@@ -31,6 +32,31 @@ export function recordParamDefaults(
   }
   if (slots) DEFAULTS.set(stub, slots);
 }
+
+type Written = readonly (ParameterDeclaration | undefined)[];
+
+const WRITTEN = new WeakMap<FuncDecl, Written>();
+
+export function recordParameters(stub: FuncDecl, written: Written): void {
+  WRITTEN.set(stub, written);
+}
+
+export const parametersOf = (stub: FuncDecl, own: Written): Written => WRITTEN.get(stub) ?? own;
+
+export function recordOmittable(stub: FuncDecl, omittable: readonly boolean[]): void {
+  const slots = new Array<Slot | undefined>(stub.params.length).fill(undefined);
+  for (const [i, { type }] of stub.params.entries())
+    if (omittable[i] === true && optionalInner(type)) slots[i] = { absent: type };
+  DEFAULTS.set(stub, slots);
+}
+
+const CALLED = new WeakMap<FuncDecl, ElasticShape>();
+
+export function recordCalledShape(stub: FuncDecl, shape: ElasticShape): void {
+  CALLED.set(stub, shape);
+}
+
+export const calledShapeOf = (stub: FuncDecl): ElasticShape | undefined => CALLED.get(stub);
 
 export function shareParamDefaults(from: FuncDecl, to: FuncDecl): void {
   const slots = DEFAULTS.get(from);
