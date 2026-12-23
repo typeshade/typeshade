@@ -8,6 +8,7 @@ import type {
 import { isIdentifier, isNewExpression, isPropertyDeclaration } from 'typescript/ast/is';
 import { sameFile, writtenText } from '../context.js';
 import { declarationOf, importsName } from '../lower/closures.js';
+import { callsHostDeclaration } from '../host-functions/declaration.js';
 import { writtenModuleName } from '../module-names.js';
 
 export const constantShown = (
@@ -27,10 +28,16 @@ export function declaredCallMessage(
   const imported =
     isIdentifier(root) &&
     (declared === undefined ? importsName(sourceFile, root.text) : !sameFile(declared, decl));
+  const text = writtenText(call);
+  if (callsHostDeclaration(call)) {
+    return (
+      `${constantShown(decl, sourceFile)} must be constant, and "${text}" calls a function the ` +
+      `host supplies. No host function runs at compile time, so read it inside a function.`
+    );
+  }
   const what = `${isNewExpression(call) ? 'builds a class' : 'calls a function'} this file ${
     imported ? 'imports' : 'declares'
   }`;
-  const text = writtenText(call);
   const kind = isPropertyDeclaration(decl)
     ? 'A static field no code writes is a module constant, folded'
     : 'A module constant is folded';

@@ -19,6 +19,7 @@ import type { VarSite } from './var-site.js';
 import { holdsAtomic, wideAtomicInWorkgroup } from './atomic-holders.js';
 import { typeRefusal } from './type-refusal.js';
 import { diag } from './diagnostic.js';
+import { callsHostIn } from '../host-functions/declaration.js';
 
 export function finish(
   decl: VarSite,
@@ -102,7 +103,9 @@ export const notConstantMessage = (
 ): string =>
   `"${writtenModuleName(decl, sourceFile)}" needs a constant initializer (a literal, a module ` +
   `const, arithmetic or a math builtin over those); "${init.getText(sourceFile)}" is not one. ` +
-  `Assign it inside the entry.`;
+  (callsHostIn(init, sourceFile)
+    ? `It calls a function the host supplies: read it inside a function.`
+    : `Assign it inside the entry.`);
 
 export function refuse(name: string, sourceFile: SourceFile, scope: LoweringScope): void {
   refusedDeclarationsOf(scope.calleeTable()).add(name);

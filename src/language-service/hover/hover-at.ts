@@ -18,6 +18,7 @@ import { builtinNameAtNode } from './builtin-hover.js';
 import { earlyHoverName } from './early-name.js';
 import { entryLocationLines } from './entry-location-lines.js';
 import { importedSymbolOf } from './imported-symbol.js';
+import { hostSuppliedLines } from './host-line.js';
 import type { HoverName } from './name-model.js';
 import { renderHoverName } from './render-name.js';
 import { structNamesOf, writtenParams } from './program-index.js';
@@ -136,6 +137,7 @@ export function getHover(
     facts: [
       ...(isReference ? [referenceLine(declared!)] : []),
       ...(resource === undefined ? [] : [resource]),
+      ...hostSuppliedLines(view, found),
       ...entryLocationLines(analysis, sourceFile, fileName, fieldDefs, declared, programs),
     ],
     documentation: quickInfo.documentation,

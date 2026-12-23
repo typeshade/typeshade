@@ -1,4 +1,5 @@
 import { logicalTypeKey as typeKey } from './optional.js';
+import { callsHostIn } from './host-functions/declaration.js';
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
 import type {
   Identifier,
@@ -187,7 +188,9 @@ function defaultValue(
       sourceFile,
       init,
       `override "${name}" default must be a literal; ` +
-        `the declaration each backend emits carries it.`,
+        (callsHostIn(init, sourceFile)
+          ? `it calls a function the host supplies, so read it inside a function.`
+          : `the declaration each backend emits carries it.`),
     ),
   );
   return undefined;

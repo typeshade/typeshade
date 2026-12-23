@@ -1,6 +1,7 @@
 import type { ModuleDecl } from '../../core/ir/nodes.js';
 import { compileModule } from '../../core/oracle.js';
 import { consoleInvocation, type ConsoleSink } from '../../core/console.js';
+import { evalRefusal, hostFunctionsUsed } from './host-functions/reached.js';
 
 export function evalEntry(
   m: ModuleDecl,
@@ -8,6 +9,8 @@ export function evalEntry(
   args: readonly unknown[] = [],
   consoleSink?: ConsoleSink,
 ): unknown {
+  const supplied = hostFunctionsUsed(m, name);
+  if (supplied.length > 0) throw new Error(evalRefusal(name, supplied));
   const cpu = compileModule(m, {
     gpuStubs: true,
     consoleSink: withInvocation(m, name, args, consoleSink),

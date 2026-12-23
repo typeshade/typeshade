@@ -5,6 +5,9 @@
 // Rule 6.1, Rule 8.22, Rule 8.23, Rule 8.24, Rule 11.8 and Rule 11.10 (docs/language-design.md) name this file;
 // the reqs/ items of these rules read these keywords in it.
 
+import { externPartOf } from './host-functions/registry.js';
+import { hostFunctionsUsed } from './host-functions/reached.js';
+import { runtimeBuildDiagnostic } from './host-functions/build-diagnostic.js';
 import type { Identifier, VariableDeclaration } from 'typescript/ast';
 import {
   isArrowFunction,
@@ -106,7 +109,14 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     overrides: [...r.overrides],
     vars: [...r.vars],
     enables: [...r.enables],
+    ...externPartOf(r.funcs),
   };
+  const supplied = hostFunctionsUsed(m);
+  if (supplied.length > 0)
+    return {
+      diagnostics: [...r.diagnostics, runtimeBuildDiagnostic(sourceFile, supplied)],
+      files,
+    };
   const cpuStructs = new Map(structDecls.map((s) => [s.name, s]));
   const structs = keyedStructsOf(cpuStructs, r.structs);
   const declared = new Set(m.funcs.map((f) => f.name));

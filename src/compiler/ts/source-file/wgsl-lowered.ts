@@ -6,6 +6,7 @@ import { errorRecordGlsl } from '../../../core/passes/error-record/glsl.js';
 import type { FuncDecl, ModuleDecl } from '../../../core/ir/nodes.js';
 import type { CompileTsSourceResult } from '../source-file.js';
 import { emittedStructDecls } from '../structs.js';
+import { externPartOf } from '../host-functions/registry.js';
 
 type Parts = Pick<
   CompileTsSourceResult,
@@ -35,6 +36,7 @@ export function emitWgslKept(parts: Parts): string {
       overrides: [...parts.overrides],
       vars: [...parts.vars],
       enables: parts.enables,
+      ...externPartOf(parts.funcs),
     },
     wgslBackend,
   );

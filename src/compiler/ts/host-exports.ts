@@ -25,6 +25,7 @@ import {
   isVariableStatement,
 } from 'typescript/ast/is';
 import { fileRunTable } from './source-file/run-state.js';
+import { isHostDeclaration } from './host-functions/declaration.js';
 
 export type HostDeclared =
   | FunctionDeclaration
@@ -38,7 +39,7 @@ export type HostDeclared =
 export interface HostExport {
   readonly name: string;
   readonly decl?: HostDeclared;
-  readonly missing?: 'reexport' | 'unknown';
+  readonly missing?: 'reexport' | 'unknown' | 'hostSymbol';
 }
 
 const hasModifier = (node: Node, kind: SyntaxKind): boolean =>
@@ -68,6 +69,9 @@ export function topLevelDeclarations(sf: SourceFile): Map<string, HostDeclared> 
 
 export function hostExportsOf(sf: SourceFile): HostExport[] {
   const local = topLevelDeclarations(sf);
+  const supplied = new Set(sf.statements.filter(isHostDeclaration).map((s) => s.name!.text));
+  const absent = (name: string): NonNullable<HostExport['missing']> =>
+    supplied.has(name) ? 'hostSymbol' : 'unknown';
   const out: HostExport[] = [];
   const seen = new Set<string>();
   const add = (r: HostExport): void => {
@@ -86,7 +90,9 @@ export function hostExportsOf(sf: SourceFile): HostExport[] {
         for (const e of s.exportClause.elements) {
           const localName = (e.propertyName ?? e.name).text;
           const decl = local.get(localName);
-          add(decl ? { name: e.name.text, decl } : { name: e.name.text, missing: 'unknown' });
+          add(
+            decl ? { name: e.name.text, decl } : { name: e.name.text, missing: absent(localName) },
+          );
         }
       continue;
     }
@@ -102,7 +108,7 @@ export function hostExportsOf(sf: SourceFile): HostExport[] {
     const name = (s as { name?: Node }).name;
     if (name !== undefined && isIdentifier(name)) {
       const decl = local.get(name.text);
-      add(decl ? { name: name.text, decl } : { name: name.text, missing: 'unknown' });
+      add(decl ? { name: name.text, decl } : { name: name.text, missing: absent(name.text) });
     }
   }
   return out;

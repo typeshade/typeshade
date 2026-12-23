@@ -1,5 +1,7 @@
 // Implements: Rule 6.2, the remedy a read-only resource names (docs/language-design.md; traced in reqs/).
 
+import { hostCalleeReady } from './host-functions/call.js';
+import { isHostStub } from './host-functions/registry.js';
 import type {
   Declaration,
   Expression,
@@ -220,6 +222,7 @@ export class LoweringScope {
     sourceFile: SourceFile,
     diagnostics: TsCompilerDiagnostic[],
   ): boolean {
+    if (isHostStub(decl)) return hostCalleeReady(decl, at, sourceFile, diagnostics);
     return this.fns.ensure?.(decl, at, sourceFile, diagnostics) ?? true;
   }
 

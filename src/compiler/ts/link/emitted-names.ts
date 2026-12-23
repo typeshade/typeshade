@@ -100,11 +100,33 @@ function hiddenUses(inputs: NamingInputs, file: ProgramFile, id: Unit['names'][n
   }
 }
 
+function claimHostNames(inputs: NamingInputs, book: NameBook): void {
+  const { kept } = inputs;
+  for (const u of inputs.units) {
+    if (u.fixedName !== 'host function' || !kept.kept.has(u)) continue;
+    for (const id of u.names) {
+      const declaredElsewhere = inputs.units.some(
+        (other) =>
+          other.fixedName === 'host function' &&
+          other.names.some((n) => n.text === id.text) &&
+          other.file !== u.file &&
+          kept.kept.has(other),
+      );
+      const hidden = [...kept.globals].some(([f, g]) => f !== u.file && g.has(id.text));
+      if (hidden && !declaredElsewhere) hiddenUses(inputs, u.file, id);
+      book.emitted.set(nameKey(u.file, id.text), id.text);
+      book.reserve(id.text);
+      if (!book.owner.has(id.text)) book.owner.set(id.text, u.file);
+    }
+  }
+}
+
 export function assignNames(inputs: NamingInputs): { book: NameBook; dropped: Set<Unit> } {
   const { files, units, kept } = inputs;
   const book = createNameBook(inputs.written);
   const reserve = book.reserve;
   const dropped = new Set<Unit>();
+  claimHostNames(inputs, book);
   for (const aliases of [false, true])
     for (const f of files) {
       if (!kept.keptFiles.has(f)) continue;

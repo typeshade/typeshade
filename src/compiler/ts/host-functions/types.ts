@@ -1,0 +1,99 @@
+import { SyntaxKind } from 'typescript/ast';
+import type { FunctionDeclaration, SourceFile, TypeNode } from 'typescript/ast';
+import type { ShaderType } from '../../../core/ir/types.js';
+import { authorTypeText } from '../context.js';
+import { isOptional } from '../optional.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { TS_CODES, type TsCode } from '../codes.js';
+import { pushDiag } from '../lower/push-diag.js';
+import { mapTsTypeToShaderType } from '../type-map.js';
+
+export interface TypeSite {
+  readonly param?: string;
+  readonly fn: string;
+  readonly sourceFile: SourceFile;
+  readonly diagnostics: TsCompilerDiagnostic[];
+}
+
+const subject = (site: TypeSite): string =>
+  site.param === undefined
+    ? `The result of host function "${site.fn}"`
+    : `Parameter "${site.param}" of host function "${site.fn}"`;
+
+function refusalOf(type: ShaderType, site: TypeSite): { text: string; code: TsCode } | undefined {
+  const is = `${subject(site)} is`;
+  const result = site.param === undefined;
+  const notYet = (what: string, instead: string) => ({
+    text: `${is} ${what}, which is not supported yet${instead}.`,
+    code: TS_CODES.UNSUPPORTED,
+  });
+  if (isOptional(type))
+    return notYet(`optional (${authorTypeText(type)})`, ': pass a flag and a value');
+  switch (type.kind) {
+    case 'scalar':
+    case 'vec':
+    case 'mat':
+      return undefined;
+    case 'void':
+      return result
+        ? undefined
+        : {
+            text: `${is} void, which holds no value.`,
+            code: TS_CODES.UNKNOWN_TYPE,
+          };
+    case 'f64':
+    case 'vec64':
+      return {
+        text:
+          `${is} ${authorTypeText(type)}, which the compiler stores as a pair that the host's ` +
+          `text cannot name: declare it in f32 and convert with f32(x).`,
+        code: TS_CODES.UNKNOWN_TYPE,
+      };
+    case 'struct':
+      return notYet('a struct', result ? '' : ': pass its fields');
+    case 'array':
+      return notYet('an array', result ? '' : ': pass its elements');
+    case 'texture':
+    case 'storage-texture':
+    case 'depth-texture':
+    case 'sampler':
+    case 'sampler-comparison': {
+      const what = type.kind.startsWith('sampler') ? 'a sampler' : 'a texture';
+      return result
+        ? {
+            text: `${is} ${what}, which no WGSL function returns.`,
+            code: TS_CODES.UNKNOWN_TYPE,
+          }
+        : notYet(what, '');
+    }
+    default:
+      return notYet(authorTypeText(type), '');
+  }
+}
+
+export function hostType(
+  node: TypeNode,
+  site: TypeSite,
+  declaration: FunctionDeclaration,
+): ShaderType | undefined {
+  const at = site.param === undefined ? declaration.name! : node;
+  if (node.kind === SyntaxKind.FunctionType) {
+    pushDiag(
+      site.diagnostics,
+      site.sourceFile,
+      at,
+      `${subject(site)} is a function, which the host's text cannot take: use values.`,
+      TS_CODES.UNKNOWN_TYPE,
+    );
+    return undefined;
+  }
+  const type =
+    node.kind === SyntaxKind.VoidKeyword
+      ? ({ kind: 'void' } as const)
+      : mapTsTypeToShaderType(node, site.sourceFile, site.diagnostics);
+  if (type === undefined) return undefined;
+  const refused = refusalOf(type, site);
+  if (refused === undefined) return type;
+  pushDiag(site.diagnostics, site.sourceFile, node, refused.text, refused.code);
+  return undefined;
+}

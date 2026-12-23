@@ -119,6 +119,7 @@ import {
 } from '../function-values/made-function.js';
 import { argumentCaptures, refuseUnboundCapture } from './function/argument-captures.js';
 import { parseSignature } from './function-signature.js';
+import { collectHosts } from '../host-functions/collect.js';
 import {
   type FunctionNode,
   type ScopedConst,
@@ -196,7 +197,8 @@ export function lowerSourceFunctions(
     pushDiag(diagnostics, sourceFile, stmt, message, TS_CODES.DUPLICATE_SYMBOL);
     return true;
   };
-  for (const { node: stmt, irName, prefix } of decls) {
+  const shaderFns = collectHosts(decls, sourceFile, diagnostics, callees);
+  for (const { node: stmt, irName, prefix } of shaderFns) {
     const written = declaredFunctionName(stmt);
     if (
       !stmt.body &&

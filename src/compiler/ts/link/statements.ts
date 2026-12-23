@@ -21,6 +21,7 @@ import {
   isVariableStatement,
 } from 'typescript/ast/is';
 import { declaresEntry, stageCallOf } from '../stage-call.js';
+import { isHostDeclaration } from '../host-functions/declaration.js';
 import type { Unit } from './types.js';
 
 const ENTRY_DECORATORS = new Set(['vertex', 'fragment', 'compute']);
@@ -86,6 +87,7 @@ export const hasModifier = (node: Node, kind: SyntaxKind): boolean =>
 
 export function fixedNameOf(stmt: Statement): Unit['fixedName'] {
   if (isFunctionDeclaration(stmt)) {
+    if (isHostDeclaration(stmt)) return 'host function';
     // Why: a decorator on a function declaration is not TypeScript's grammar, so the parser
     // leaves it among the modifiers rather than where `getDecorators` looks.
     for (const m of stmt.modifiers ?? []) {

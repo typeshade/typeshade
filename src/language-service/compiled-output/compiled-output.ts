@@ -1,4 +1,5 @@
 import { emitGlslModule, emitGlslStages } from '../../core/backends/glsl.js';
+import { externPartOf } from '../../compiler/ts/host-functions/registry.js';
 import { emitModule } from '../../core/backends/wgsl.js';
 import { backendDiagnostic } from '../../compiler/ts/diagnostic.js';
 import { renderPart } from '../../compiler/ts/render-part.js';
@@ -45,6 +46,7 @@ export function getCompiledOutput(
       overrides: [...analysis.overrides],
       vars: [...analysis.vars],
       enables: [...analysis.enables],
+      ...externPartOf(analysis.funcs),
     };
     let wgsl: string | undefined;
     try {

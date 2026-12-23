@@ -47,6 +47,8 @@ export const REASON = {
   abstractMember: (shown: string, member: string) =>
     `"${shown}" is abstract, so there is no instance of it on which "${member}" could run. ` +
     'No exported class that a host can build extends it. Add an exported class that extends it',
+  hostSymbol:
+    "the host's shader text supplies it, so there is no body for a host call to run (Rule 8.20)",
   unknown: 'the host view does not describe this kind of export',
 } as const;
 

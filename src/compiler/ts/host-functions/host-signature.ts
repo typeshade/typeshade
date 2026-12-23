@@ -1,0 +1,86 @@
+import type { FunctionDeclaration, SourceFile } from 'typescript/ast';
+import { isIdentifier } from 'typescript/ast/is';
+import type { ExternFnDecl } from '../../../core/ir/nodes.js';
+import { unspellable } from '../../../core/reserved-words.js';
+import { hostSpelling } from '../../../core/host-spelling.js';
+import { attributesOf, writtenDecoratorsOf } from '../attribute-types.js';
+import { checkAttributeName } from '../builtin-check.js';
+import { TS_CODES, type TsCode } from '../codes.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { pushDiag } from '../lower/push-diag.js';
+import { hostType } from './types.js';
+
+export function hostSignature(
+  node: FunctionDeclaration,
+  sourceFile: SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): ExternFnDecl | undefined {
+  const name = node.name!.text;
+  const refuse = (
+    at: Parameters<typeof pushDiag>[2],
+    text: string,
+    code: TsCode = TS_CODES.FUNCTION_SHAPE,
+  ) => void pushDiag(diagnostics, sourceFile, at, text, code);
+  if (writtenDecoratorsOf(node).length > 0)
+    return refuse(
+      node.name!,
+      `An entry needs a body, and "${name}" is supplied by the host, so it takes no stage attribute.`,
+    );
+  const wgsl = hostSpelling({ name }, 'wgsl');
+  if (unspellable('wgsl', wgsl))
+    return refuse(
+      node.name!,
+      `"${name}" is supplied by the host, and WGSL cannot spell this name, also with "_" after ` +
+        `it: give the function another name in the host's text and here.`,
+      TS_CODES.UNSUPPORTED,
+    );
+  if (node.typeParameters !== undefined)
+    return refuse(
+      node.typeParameters[0]!,
+      `Host function "${name}" has a type parameter, which is not supported yet: declare its ` +
+        `types.`,
+    );
+  const params: { name: string; type: ExternFnDecl['ret'] }[] = [];
+  for (const p of node.parameters) {
+    for (const d of attributesOf(p))
+      checkAttributeName(
+        diagnostics,
+        sourceFile,
+        d,
+        'a parameter of a function that is not an entry',
+      );
+    if (!isIdentifier(p.name)) return refuse(p, 'Parameter must be a simple identifier.');
+    const param = p.name.text;
+    const shape =
+      p.dotDotDotToken !== undefined
+        ? 'a rest parameter'
+        : p.questionToken !== undefined
+          ? 'an optional parameter'
+          : p.initializer !== undefined
+            ? 'a default for'
+            : undefined;
+    if (shape !== undefined)
+      return refuse(
+        p,
+        `Host function "${name}" has ${shape} "${param}", which is not supported yet: declare ` +
+          `"${param}: T" and pass it at each call.`,
+      );
+    if (p.type === undefined)
+      return refuse(
+        p,
+        `Parameter "${param}" requires a TypeShade type annotation.`,
+        TS_CODES.UNKNOWN_TYPE,
+      );
+    const type = hostType(p.type, { param, fn: name, sourceFile, diagnostics }, node);
+    if (type === undefined) return undefined;
+    params.push({ name: param, type });
+  }
+  if (node.type === undefined)
+    return refuse(
+      node.name!,
+      `Host function "${name}" needs a result type, since it has no body to give one: write ` +
+        `"declare function ${name}(…): T".`,
+    );
+  const ret = hostType(node.type, { fn: name, sourceFile, diagnostics }, node);
+  return ret === undefined ? undefined : { kind: 'function', name, params, ret };
+}

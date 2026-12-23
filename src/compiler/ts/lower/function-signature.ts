@@ -117,7 +117,8 @@ export function parseSignature(
       diagnostics,
       sourceFile,
       node,
-      `Function "${declared.text}" needs a body (no ambient declarations).`,
+      `Function "${declared.text}" needs a body. If the host's shader text supplies it, write ` +
+        `"declare function ${declared.text}(…)".`,
       TS_CODES.FUNCTION_SHAPE,
     );
     return undefined;

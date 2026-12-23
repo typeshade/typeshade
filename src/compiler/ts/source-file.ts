@@ -40,6 +40,7 @@ import { settleAll, settleLoweredStorageAccess } from './tagged/settle.js';
 import { withCapNotes } from './source-file/cap-notes.js';
 import { applyCells } from './function-values/cells/apply.js';
 import { sequenceEffects } from './sequence.js';
+import { carryHostDecls } from './host-functions/registry.js';
 import { analyzeSemantics, reportUndeclaredValues } from './semantic.js';
 import { reportWrittenReadings } from './lower/written-positions.js';
 import { collectModuleConsts } from './module-const.js';
@@ -307,6 +308,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
       vars,
     ),
   );
+  const externs = carryHostDecls(sourceFile, funcs);
   vars = [...vars, ...applyCells(sourceFile, funcs, structs, diagnostics)];
   giveEntryLocations(sourceFile, diagnostics, structs, funcs);
   settleLoweredStorageAccess(sourceFile, { funcs, bindings, symbols }, diagnostics);
@@ -332,6 +334,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
       funcs,
       overrides: [...overrides],
       vars: [...vars],
+      ...externs,
     },
     sourceFile,
     diagnostics,
@@ -344,6 +347,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
     funcs: [...funcs],
     overrides: [...overrides],
     vars: [...vars],
+    ...externs,
   });
   diagnostics.push(...arrayLimitDiagnostics(shape(), sourceFile, symbols));
   if (!compilingCheckedEdit()) {
@@ -396,7 +400,16 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   const shouldEmit = options.emit ?? true;
   if (shouldEmit && funcs.length > 0 && !diagnostics.some((d) => d.category === 'error')) {
     try {
-      wgsl = emitWgslKept({ consts, structs, bindings, funcs, overrides, vars, enables });
+      wgsl = emitWgslKept({
+        consts,
+        structs,
+        bindings,
+        funcs,
+        overrides,
+        vars,
+        enables,
+        ...externs,
+      });
     } catch (e) {
       diagnostics.push(backendDiagnostic(sourceFile, e));
     }

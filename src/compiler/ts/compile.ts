@@ -10,6 +10,7 @@ import { compileTsProgram } from './source-file.js';
 import { giveHostNamesToDiagnostics } from './source-file/give-host-names.js';
 import { backendDiagnostic } from './diagnostic.js';
 import { evalEntry } from './eval-entry.js';
+import { externPartOf } from './host-functions/registry.js';
 import type { ConsoleLog, ConsoleSink } from '../../core/console.js';
 import { consoleBuffer } from '../../core/passes/console-buffer.js';
 import { inheritSpellings } from '../../core/spelling-plan.js';
@@ -259,6 +260,7 @@ function compileReady(source: string, options: CompileOptions): CompileResult {
     overrides: [...r.overrides],
     vars: [...r.vars],
     enables: [...r.enables],
+    ...externPartOf(r.funcs),
   };
   const diagnostics = [...r.diagnostics];
   if (options.resources !== undefined && !diagnostics.some((d) => d.category === 'error')) {

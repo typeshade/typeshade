@@ -8,9 +8,8 @@ import { callWrites, fnWrites, type FnWrites } from '../../core/passes/effects.j
 import { namesVisibleIn } from '../../core/passes/fresh-names.js';
 import { collectLocals } from '../../core/passes/opt/expr-utils.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
-import { diagnosticAtSpan } from './diagnostic.js';
-import { TS_CODES } from './codes.js';
 import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';
+import { checkLoop } from './sequence/loop-condition.js';
 import { noteNames } from './sequence/note-names.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
@@ -173,6 +172,7 @@ function isPlace(e: Expr): boolean {
 function placeArg(x: Call, i: number, fn: Fn): boolean {
   const arg = x.args[i];
   if (arg === undefined || !isPlace(arg)) return false;
+  if (x.host === true) return false;
   if (x.declRef !== undefined) return fn.byName.get(x.fn)?.params[i]?.mode === 'inout';
   return i === 0 && isAtomicIntrinsic(x.fn);
 }
@@ -468,7 +468,13 @@ function seqStmtIn(s: Stmt, out: Stmt[], fn: Fn): void {
       seqStmt(s.init, pre, fn);
       const init = pre.pop()!;
       out.push(...pre);
-      checkLoopCondition(s.cond, fn);
+      checkLoop(s, {
+        sourceFile: fn.sourceFile,
+        diagnostics: fn.diagnostics,
+        hasWrite: (e) => hasWrite(e, fn),
+        writesOf: (x) => writesOf(x, fn),
+        readsAny: (e, written) => readsAny(e, written, fn),
+      });
       out.push({ ...s, init, body: seqBody(s.body, fn) });
       return;
     }
@@ -485,38 +491,4 @@ function seqStmtIn(s: Stmt, out: Stmt[], fn: Fn): void {
     default:
       out.push(s);
   }
-}
-
-function checkLoopCondition(cond: Expr, fn: Fn): void {
-  if (!hasWrite(cond, fn)) return;
-  if (cond.op === 'compare' && hasWrite(cond.a, fn) !== hasWrite(cond.b, fn)) {
-    const [call, other] = hasWrite(cond.a, fn) ? [cond.a, cond.b] : [cond.b, cond.a];
-    if (
-      call.op === 'call' &&
-      !call.args.some((a) => hasWrite(a, fn)) &&
-      !readsAny(other, writesOf(call, fn), fn)
-    ) {
-      return;
-    }
-  }
-  let first: Call | undefined;
-  eachExpr(cond, (x) => {
-    if (first === undefined && x.op === 'call' && writesOf(x, fn).size > 0) first = x;
-  });
-  const span = first?.span;
-  const text =
-    span !== undefined
-      ? fn.sourceFile.text.slice(span.start, span.start + span.length)
-      : 'a call that writes';
-  fn.diagnostics.push(
-    diagnosticAtSpan(
-      fn.sourceFile,
-      span,
-      undefined,
-      `A while condition runs "${text}" on every iteration, and a call that writes can stand ` +
-        `there only as one side of the comparison. Compare the call alone against the bound, ` +
-        `or call it into a let at the end of the body and compare that.`,
-      TS_CODES.LOOP_BOUND,
-    ),
-  );
 }
