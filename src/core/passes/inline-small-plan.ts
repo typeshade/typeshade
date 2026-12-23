@@ -2,9 +2,10 @@ import { stageOf } from '../ir/index.js';
 import type { Expr, FuncDecl, ModuleDecl } from '../ir/index.js';
 import { eachBlockStmt as eachBodyStmt, eachBodyExpr } from './opt/sroa/blocks.js';
 import { BARRIER_INTRINSICS, DERIVATIVE_INTRINSICS, SUBGROUP_INTRINSICS } from '../intrinsics.js';
-import { bodyHasEffectfulCall, type FnWrites } from './effects.js';
-import { bodyHasRaw, collectLocals } from './opt/expr-utils.js';
-import { bodyCost, settledFn } from './inline-small-cost.js';
+import { EFFECTFUL_INTRINSICS, type FnWrites } from './effects.js';
+import { collectLocals } from './opt/expr-utils.js';
+import { settledFn } from './inline-small-cost.js';
+import type { InlineFacts } from './inline-small-facts.js';
 
 export const SMALL_BODY_COST = 8;
 
@@ -47,17 +48,16 @@ const SENSITIVE_INTRINSICS: ReadonlySet<string> = new Set([
   ...SUBGROUP_INTRINSICS,
 ]);
 
-export function sensitiveFns(m: ModuleDecl): ReadonlySet<string> {
+export function sensitiveFns(m: ModuleDecl, facts: InlineFacts): ReadonlySet<string> {
   const declared = new Set(m.funcs.map((f) => f.name));
   const direct = new Set<string>();
   const callees = new Map<string, Set<string>>();
   for (const f of m.funcs) {
     const out = new Set<string>();
-    eachBodyExpr(f.body, (e) => {
-      if (e.op !== 'call') return;
-      if (declared.has(e.fn)) out.add(e.fn);
-      else if (SENSITIVE_INTRINSICS.has(e.fn)) direct.add(f.name);
-    });
+    for (const name of facts.sites(f).keys()) {
+      if (declared.has(name)) out.add(name);
+      else if (SENSITIVE_INTRINSICS.has(name)) direct.add(f.name);
+    }
     callees.set(f.name, out);
   }
   let changed = true;
@@ -70,15 +70,6 @@ export function sensitiveFns(m: ModuleDecl): ReadonlySet<string> {
       }
   }
   return direct;
-}
-
-export function countSites(funcs: readonly FuncDecl[], name: string): number {
-  let n = 0;
-  for (const f of funcs)
-    eachBodyExpr(f.body, (e) => {
-      if (e.op === 'call' && e.fn === name) n++;
-    });
-  return n;
 }
 
 export interface Plan {
@@ -99,9 +90,18 @@ const STRAIGHT_LINE: ReadonlySet<string> = new Set([
   'return',
 ]);
 
+export function isStraightLine(f: FuncDecl): boolean {
+  let plain = true;
+  eachBodyStmt(f.body, (s) => {
+    if (!STRAIGHT_LINE.has(s.s)) plain = false;
+  });
+  return plain;
+}
+
 export function planOf(
   f: FuncDecl,
   funcs: readonly FuncDecl[],
+  facts: InlineFacts,
   writes: FnWrites,
   sensitive: ReadonlySet<string>,
 ): Plan | undefined {
@@ -109,12 +109,16 @@ export function planOf(
     return undefined;
   if (f.params.some((p) => p.mode === 'inout')) return undefined;
   if ((writes.get(f.name)?.size ?? 0) > 0 || sensitive.has(f.name)) return undefined;
-  if (bodyHasEffectfulCall(f.body, writes) || bodyHasRaw(f.body)) return undefined;
-  let plain = true;
-  eachBodyStmt(f.body, (s) => {
-    if (!STRAIGHT_LINE.has(s.s)) plain = false;
-  });
-  if (!plain || countSites(funcs, f.name) === 0 || countSites([f], f.name) > 0) return undefined;
+  const effectful = facts
+    .writes(f)
+    .calls.some((c) => EFFECTFUL_INTRINSICS.has(c.fn) || (writes.get(c.fn)?.size ?? 0) > 0);
+  if (effectful || facts.raw(f)) return undefined;
+  if (!facts.plain(f) || !facts.totals(funcs).has(f.name) || facts.sites(f).has(f.name))
+    return undefined;
+  return facts.shape(f);
+}
+
+export function shapeOf(f: FuncDecl): Plan {
   const names = new Set(f.params.map((p) => p.name));
   const uses = new Map<string, number>();
   eachBodyExpr(f.body, (e) => {
@@ -143,14 +147,15 @@ export function planOf(
 export function settledPlan(
   plan: Plan,
   m: ModuleDecl,
+  facts: InlineFacts,
   writes: FnWrites,
   sensitive: ReadonlySet<string>,
 ): Plan | undefined {
-  if (countSites(m.funcs, plan.fn.name) === 1 || bodyCost(plan.fn.body) <= SMALL_BODY_COST)
+  if (facts.totals(m.funcs).get(plan.fn.name) === 1 || facts.cost(plan.fn) <= SMALL_BODY_COST)
     return plan;
   const fn = settledFn(plan.fn, m);
   const out =
-    bodyCost(fn.body) <= SMALL_BODY_COST ? planOf(fn, m.funcs, writes, sensitive) : undefined;
+    facts.cost(fn) <= SMALL_BODY_COST ? planOf(fn, m.funcs, facts, writes, sensitive) : undefined;
   return out;
 }
 

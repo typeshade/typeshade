@@ -93,6 +93,10 @@ export function collectUses(inputs: UseInputs): UseTable {
           unresolvedSizes.push({ file: f, id });
           continue;
         }
+        if (symbols.isLocal(id)) {
+          if (from !== undefined) from.refs.add(from);
+          continue;
+        }
         let symbol = isShorthandPropertyAssignment(p)
           ? symbols.shorthandValueOf(p)
           : symbols.symbolAt(id);
