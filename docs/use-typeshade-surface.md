@@ -11170,11 +11170,20 @@ plain files. What else the file holds is not checked and is not in the program.
 - A name that a plain file exports only as a type does not export a constant of that name.
 - The editor does not report the `undefined` of an optional field, such as
   `{ size?: number }`, where the compiler takes the value.
+- Where the plain file declares a type for the object, that type must fit the parameter, as
+  TypeScript says.
+- The editor may still report a type error for an object that holds a list where the object is not
+  a direct argument, as in `return P`, `const c: S = P` or `h({ s: P })`. Write its fields there:
+  `{ xs: array<u32, 2>(P.xs[0], P.xs[1]), n: P.n }`.
 - An import that a plain file uses only as a type does not order the files.
 - A `.tsx`, `.jsx` or `.js` file is read with its JSX. A default import is not supported; write
   `import { default as name }`.
-- `LAYOUT.shift`, a nested field and an enum member are the value they hold. The shader has no
-  struct for the object.
+- `LAYOUT.shift`, a nested field and an enum member are the value they hold. The shader makes no
+  struct for them.
+- An object read as a whole, as in `get(word, PLANE.layer)`, is a module constant, as
+  `const PLANE_layer = { at: 13, bits: 11 };` in the shader module would be. A struct of the program
+  takes it by its field names, and each use names the one constant of that shader file. A function
+  that writes such a parameter is refused.
 - An array is what `const` of its values is in a shader module, and an index may be computed at
   run time. A list that holds a fraction is all float-written.
 - `as const`, `satisfies` and a type annotation do not change a value. Where the compiler takes an
@@ -11199,10 +11208,17 @@ seen, and the shader keeps the declared value.
 | a type | `"Params" is a type of "./layout.ts", a plain TypeScript file. A shader module imports only constants from one.` |
 | an enum where a type is written | `"Mode" of "./layout.ts" gives a value and is not a type.` |
 | a write by the shader | `"LAYOUT.shift" of "./layout.ts" is a constant of a plain TypeScript file, and a shader cannot write it.` |
-| an object as a whole, a computed key, a list of objects, a re-export from a shader module | a sentence that says it is not supported yet |
+| a function that writes a parameter that takes a list or an object of a plain file | `TS8073`: `… and "PLANE.layer" of "./layout.ts" is a constant of a plain TypeScript file, and a shader cannot write it.` |
+| a write through a local name of such a list or object | `TS8099`: `"l" may name the object of "PLANE.layer" of "./layout.ts", …`, which says that a shader cannot write that constant |
+| an object as a whole that no one struct of the program takes | `TS8022`: `"PLANE.layer" of "./layout.ts" is an object, and the compiler finds no one struct of the program for its fields. Reading it as a whole here is not supported yet.` |
+| an enum object as a whole, a computed key, a list of objects, a re-export from a shader module | a sentence that says it is not supported yet |
 
 A field that the shader does not read is never reported, so a host object may keep a
-`name: "id"` beside its numbers.
+`name: "id"` beside its numbers. A read of the whole object reads every field, so each needs a
+value a shader can hold.
+
+A value that does not fit the field of its struct is `TS8072` on the read:
+`"PLANE.layer.at" of "./layout.ts" is 1.5, which a field of type u32 cannot hold.`
 
 **Publishing a package.** The `typeshade` condition lets one package publish its shader modules
 beside the JavaScript it publishes for hosts, the way `types` sits beside `import`:
