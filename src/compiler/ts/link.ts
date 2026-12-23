@@ -12,6 +12,7 @@ import { withLinkProject } from './link/link-project.js';
 import type { LinkProject } from './link/link-project.js';
 import { createLinkSymbols } from './link/link-symbols.js';
 import type { LinkedProgram, ImportHooks, LinkRoot, SilencedUse } from './link/types.js';
+import { typeOnlyImports } from './link/type-only.js';
 import { unitsOfFiles } from './link/units.js';
 import { collectUses, silenceUse } from './link/uses.js';
 import { assembleFrom, linkedFilesOf } from './link/assemble.js';
@@ -66,12 +67,14 @@ function linkFiles(link: LinkProject, discovery: Discovery): Linked {
   const dead = deadAliasesOf(link, symbols, diagnostics);
   const bindings = plainBindingsOf(link, discovery.library, symbols, diagnostics);
   const plain = createPlainUses(bindings, diagnostics, (f, id) => silenceUse(silenced, f, id));
+  const importsTypeOnly = typeOnlyImports(symbols);
   const uses = collectUses({
     plain,
     files,
     symbols,
     units,
-    sizes: createArraySizes(symbols, units),
+    sizes: createArraySizes(symbols, units, importsTypeOnly),
+    importsTypeOnly,
     dead,
     diagnostics,
     silenced,

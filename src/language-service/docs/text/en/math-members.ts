@@ -5,7 +5,7 @@ export const MATH_MEMBER_TEXTS: DocTexts = {
     'Casts `value` to `f32` single-precision floating-point by inlining a literal value rounded to 32-bit precision. This is equivalent to `Math.fround(value)`.',
   random:
     'Not a GPU builtin: a call with no seed does not compile, because a shader has no random source. Write `random(seed)` with an `f32`, `vec2` or `vec3` seed for a deterministic hash in the range [0, 1].',
-  abs: 'Returns the absolute value of `x`. Also accepts `f64` operands.',
+  abs: 'Returns the absolute value of `x`.',
   acos: 'Returns the arccosine of `x` (in radians). The domain is `[-1, 1]`. Outside it the GPU result is undefined, and the CPU oracle returns NaN.',
   acosh:
     'Returns the inverse hyperbolic cosine of `x`. The domain is `[1, ∞)`. Below 1 the GPU result is undefined, and the CPU oracle returns NaN.',
@@ -16,32 +16,32 @@ export const MATH_MEMBER_TEXTS: DocTexts = {
     'Returns the inverse hyperbolic tangent of `x`. When the magnitude of `x` is 1 or more, the GPU result is undefined. The CPU oracle returns `±Infinity` at `±1` and NaN beyond.',
   atan2:
     'Returns the arctangent of `y/x` (in radians), using the signs of both arguments to determine the quadrant, taking arguments in the order `(y, x)`. Compiles to `atan2(y, x)` on WGSL and `atan(y, x)` on GLSL.',
-  cbrt: 'Returns the cube root of `x`, computed as `sign(x) * pow(abs(x), 1/3)`, for `f32` scalars only. As for ECMAScript `Math.cbrt`, a negative `x` gives a negative root: `Math.cbrt(-8.)` is -2.',
+  cbrt: 'Returns the cube root of `x`, for `f32` and `f64` scalars only. An `f32` is computed as `sign(x) * pow(abs(x), 1/3)`. As for ECMAScript `Math.cbrt`, a negative `x` gives a negative root: `Math.cbrt(-8.)` is -2.',
   ceil: 'Returns the smallest integer not less than `x`.',
-  cos: 'Returns the cosine of `x` (in radians). Also accepts `f64` operands.',
+  cos: 'Returns the cosine of `x` (in radians).',
   cosh: 'Returns the hyperbolic cosine of `x`.',
   exp: 'Returns the exponential function (e raised to the power of `x`).',
   expm1:
-    'Returns e raised to the power of `x` minus 1, computed as `exp(x) - 1`, for `f32` scalars only.',
-  floor: 'Returns the largest integer not greater than `x`. Also accepts `f64` operands.',
+    'Returns e raised to the power of `x` minus 1, for `f32` and `f64` scalars only. An `f32` is computed as `exp(x) - 1`.',
+  floor: 'Returns the largest integer not greater than `x`.',
   hypot:
-    'Returns the Euclidean length of the vector with the components `a`, `b` and, where given, `c`, computed via `length`, for `f32` scalars only.',
+    'Returns the Euclidean length of the vector with the components `a`, `b` and, where given, `c`, computed via `length`, for `f32` and `f64` scalars only.',
   log: 'Returns the natural logarithm of `x`.',
   log10:
-    'Returns the base-10 logarithm of `x` (log(x) times `Math.LOG10E`), for `f32` scalars only.',
+    'Returns the base-10 logarithm of `x` (log(x) times `Math.LOG10E`), for `f32` and `f64` scalars only.',
   log1p:
-    'Returns the natural logarithm of (1 plus `x`), computed as `log(x + 1)`, for `f32` scalars only.',
+    'Returns the natural logarithm of (1 plus `x`), for `f32` and `f64` scalars only. An `f32` is computed as `log(x + 1)`.',
   log2: 'Returns the base-2 logarithm of `x`.',
-  max: 'Returns the greater of `a` and `b`. With a NaN argument the GPU result is undefined, and the CPU oracle returns the other argument. Also accepts `f64` operands.',
-  min: 'Returns the lesser of `a` and `b`. With a NaN argument the GPU result is undefined, and the CPU oracle returns the other argument. Also accepts `f64` operands.',
+  max: 'Returns the greater of `a` and `b`. With a NaN argument the GPU result is undefined, and the CPU oracle returns the other argument.',
+  min: 'Returns the lesser of `a` and `b`. With a NaN argument the GPU result is undefined, and the CPU oracle returns the other argument.',
   pow: "Returns `base` raised to the power of `exponent`; `base ** exponent` is the same operation, and with a constant integer `exponent` a negative run-time `base` has its JavaScript value on the GPU too. Otherwise the GPU result is undefined when `base` is negative, when `base` is 1 and `exponent` is infinite, and when `base` is infinite and `exponent` is 0, and on GLSL ES 3.00 also when `base` is 0 and `exponent` is 0 or less. The CPU oracle gives JavaScript's special values (`Math.pow(-2., 3.)` is -8 and `Math.pow(-2., 0.5)` is NaN); a finite result is the compiler's own libm's, the same on every engine, and may differ from an engine's `Math.pow` in the last bit.",
   round:
     'Rounds `x` to the nearest integer, with halfway cases rounding to the nearest even integer.',
   sign: 'Returns -1 if `x` is negative, 1 if positive, and 0 if zero.',
-  sin: 'Returns the sine of `x` (in radians). Also accepts `f64` operands.',
+  sin: 'Returns the sine of `x` (in radians).',
   sinh: 'Returns the hyperbolic sine of `x`.',
-  sqrt: 'Returns the square root of `x`. Also accepts `f64` operands.',
-  tan: 'Returns the tangent of `x` (in radians). Accepts `f32` and integer scalar operands only.',
+  sqrt: 'Returns the square root of `x`.',
+  tan: 'Returns the tangent of `x` (in radians).',
   tanh: 'Returns the hyperbolic tangent of `x`.',
   trunc: 'Returns `x` truncated toward zero.',
   E: "The mathematical constant e, inlined as a compile-time `f32` literal (approximately 2.71828). The value matches JavaScript's `Math.E`.",

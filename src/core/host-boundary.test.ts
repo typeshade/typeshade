@@ -64,15 +64,19 @@ describe('externVar — the host declares it; we only reference it', () => {
   });
 
   it('reflect().requires reports it, with its type and per-target spellings', () => {
+    const u = externVar('u_matrix', mat4x4fT, { stage: 'vertex' });
     const withMatrix = module({
-      externs: [externVar('u_matrix', mat4x4fT, { stage: 'vertex' }).decl],
+      externs: [u.decl],
       uses: [VsOut],
       funcs: [
-        fn('vs_m0', {}, () => VsOut.construct({ pos: vec4(0, 0, 0, 1) }), { stage: 'vertex' }),
+        fn('vs_m0', {}, () => VsOut.construct({ pos: transformMat4(u.node, vec4(0, 0, 0, 1)) }), {
+          stage: 'vertex',
+        }),
       ],
     });
     expect(reflect(withMatrix).requires).toEqual([
       {
+        kind: 'global',
         name: 'u_matrix',
         type: 'mat4x4<f32>',
         wgsl: 'u_matrix',

@@ -5,7 +5,7 @@
 // argument `base + sx·span` quantizes to a few discrete steps, so its sine renders
 // as a STAIRCASE — the wave the eye expects has dissolved into aliased blocks. The
 // df64 side carries the base in extended precision, adds the sweep exactly, and the
-// injected df64_sin (3-stage reduction + tabled angle-addition + short Taylor)
+// injected df64_sin (a reduction to an eighth turn + a short Taylor series)
 // resolves the smooth curve. Drag the BASE slider from 10⁴ (both smooth) up to 10⁸
 // (the f32 wave shatters, the f64 wave holds); flip the fp64 toggle to shatter both.
 //
@@ -119,7 +119,7 @@ export const fp64SineSweep: ShaderExample = {
   group: 'precision',
   title: 'fp64 sine sweep',
   blurb:
-    'sin(x) for x = a large base + a small on-screen sweep. Past ~2²⁴ one f32 ulp of the argument grows wider than the sweep window, so the plain-f32 wave (left) collapses into an aliased staircase; the emulated-f64 side (right) carries the base in extended precision and the injected df64_sin — argument reduction + tabled angle-addition + a short Taylor — resolves the smooth curve. Drag BASE from 10⁴ (both smooth) to 10⁸ (only f64 survives); flip the fp64 toggle to shatter both. Correct on backends where the df64 multiply survives fast-math (Apple/Metal collapses it — see AUTHORING §7).',
+    'sin(x) for x = a large base + a small on-screen sweep. Past ~2²⁴ one f32 ulp of the argument grows wider than the sweep window, so the plain-f32 wave (left) collapses into an aliased staircase; the emulated-f64 side (right) carries the base in extended precision and the injected df64_sin — a reduction to an eighth turn + a short Taylor series — resolves the smooth curve. Drag BASE from 10⁴ (both smooth) to 10⁸ (only f64 survives); flip the fp64 toggle to shatter both. Correct on backends where the df64 multiply survives fast-math (Apple/Metal collapses it — see AUTHORING §7).',
   category: 'generic',
   file: 'fp64-sine-sweep.ts',
   module: fp64SineSweepModule,

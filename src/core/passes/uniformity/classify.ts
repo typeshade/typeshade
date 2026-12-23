@@ -1,6 +1,7 @@
 import type { Expr, FuncDecl, ModuleDecl } from '../../ir/nodes.js';
 import { stageOf } from '../../ir/nodes.js';
 import { DERIVATIVE_INTRINSICS, isKnownIntrinsic } from '../../intrinsics.js';
+import { hostNames, isHostCall } from '../../ir/host-functions.js';
 import { argAccess } from '../access.js';
 import type { Known, Env, Cx, NonUniformSource } from './types.js';
 import { join, UNKNOWN, joinKnown } from './lattice.js';
@@ -128,7 +129,7 @@ export function classify(cx: Cx, env: Env, e: Expr): Known {
       return classify(cx, env, base);
     }
     case 'call': {
-      const builtin = e.declRef === undefined;
+      const builtin = e.declRef === undefined && !isHostCall(e, hostNames(cx.m));
       if (builtin && e.fn === 'workgroupUniformLoad') {
         return { at: 'uniform', why: 'workgroupUniformLoad(…), one value for the workgroup' };
       }

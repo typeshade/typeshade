@@ -8,22 +8,23 @@ export const GEOMETRY_TEXTS: SpecificationBuiltinTexts['geometry'] = {
   length: {
     params: ['The vector whose length to take.'],
     vectorResult:
-      'The length of `v`: the square root of the sum of the squares of its components. It is an `f32`.',
-    scalarResult: 'The length of `v`, which is its absolute value. It is an `f32`.',
+      'The length of `v`: the square root of the sum of the squares of its components. It has the component type of `v`: `f32` or `f64`.',
+    scalarResult: 'The length of `v`, which is its absolute value. Its type is the type of `v`.',
     genericResult: 'The length of `v`. It is an `f64` for an `f64` vector, and an `f32` otherwise.',
   },
   distance: {
     params: POINTS,
-    vectorResult: 'The distance between `a` and `b`: the length of `a - b`. It is an `f32`.',
+    vectorResult:
+      'The distance between `a` and `b`: the length of `a - b`. It has the component type of `a`: `f32` or `f64`.',
     scalarResult:
-      'The distance between `a` and `b`: the absolute value of `a - b`. It is an `f32`.',
+      'The distance between `a` and `b`: the absolute value of `a - b`. It is an `f64` when an argument is one, and an `f32` otherwise.',
     genericResult:
       'The distance between `a` and `b`. It is an `f64` for `f64` vectors, and an `f32` otherwise.',
   },
   dot: {
     params: VECTORS,
     vectorResult:
-      'The dot product of `a` and `b`: the sum of the products of their components. It has the component type of `a`: `f32`, `i32` or `u32`.',
+      'The dot product of `a` and `b`: the sum of the products of their components. It has the component type of `a`: `f32`, `i32`, `u32` or `f64`.',
     genericResult:
       'The dot product of `a` and `b`. It is an `f64` for `f64` vectors, and an `f32`, `i32` or `u32` otherwise.',
   },
@@ -47,14 +48,17 @@ export const GEOMETRY_TEXTS: SpecificationBuiltinTexts['geometry'] = {
     params: [
       'The incident vector.',
       SURFACE_NORMAL,
-      'The ratio of the indices of refraction, an `f32`.',
+      'The ratio of the indices of refraction. A scalar.',
     ],
     returns:
       'The refracted vector. At total internal reflection it is the zero vector. Its type is that of `i`.',
   },
   cross: {
-    type: 'The vector type of `a` and `b`: `vec3`. They have one type.',
-    params: ['The first vector. Its type is `vec3`.', 'The second vector. It has the type of `a`.'],
+    type: 'The vector type of `a` and `b`: `vec3` or `vec3f64`. They have one type.',
+    params: [
+      'The first vector. Its type is `vec3` or `vec3f64`.',
+      'The second vector. It has the type of `a`.',
+    ],
     returns:
       'The cross product of `a` and `b`: a vector that is perpendicular to both. Its type is that of `a`.',
     vec3Params: ['The first `vec3`.', 'The second `vec3`.'],
@@ -68,7 +72,6 @@ export const GEOMETRY_TEXTS: SpecificationBuiltinTexts['geometry'] = {
     `The \`mat${size}x${size}<f64>\` to transpose. It has ${size} columns of ${size} components.`,
   wideTransposeResult: (size) =>
     `The transpose of \`m\`, a \`mat${size}x${size}<f64>\`. Its columns are the rows of \`m\`.`,
-  determinantParam: (size) =>
-    `The square matrix whose determinant to take, a \`mat${size}x${size}\`.`,
-  determinantResult: 'The determinant of `m`, an `f32`.',
+  determinantParam: (type) => `The square matrix whose determinant to take, a \`${type}\`.`,
+  determinantResult: (element) => `The determinant of \`m\`, an \`${element}\`.`,
 };

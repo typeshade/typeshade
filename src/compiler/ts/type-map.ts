@@ -62,7 +62,6 @@ import {
   f32T,
   i32T,
   boolT,
-  matT,
   structT,
   arrayT,
   samplerT,
@@ -82,7 +81,7 @@ import {
   namespaceStructsOf,
 } from './type-map/namespace-structs.js';
 import { boundTypeArgument } from './generics.js';
-import { genericStructName, isGenericClass } from './generic-structs.js';
+import { namesGenericClass } from './generic-structs.js';
 import { TS_CODES, type TsCode } from './codes.js';
 import {
   declaredValueNamesOf,
@@ -106,7 +105,10 @@ export { aliasTargetsOf };
 import { isReadonlyArrayOperator } from './type-map/readonly-array.js';
 import { memoizedAlias, withAliasMemo } from './type-map/alias-memo.js';
 import { aliasTargetsOf } from './type-map/alias-targets.js';
+import { circularAliasSentence } from './type-map/circular-alias-sentence.js';
+import { mapGenericClass } from './type-map/generic-class.js';
 import { writtenName } from './written-context.js';
+import { matrixTypeOf } from './type-map/matrix.js';
 import { SCALAR_AND_VEC_MAP, authorTypeName } from './type-map/scalar-names.js';
 import { isIntegerWritten } from './integer-written.js';
 import { arrayOfArguments } from './type-map/array-arguments.js';
@@ -316,7 +318,7 @@ function mappedWhereWritten(generic: TypeReferenceNode, sourceFile: SourceFile):
     if (isNewExpression(outer)) return false;
     if (!isTypeReferenceNode(outer)) return true;
     const name = typeNameOf(outer) ?? dottedTypeName(outer.typeName);
-    if (isGenericClass(name, sourceFile)) return false;
+    if (namesGenericClass(outer, sourceFile)) return false;
     if (name === undefined || !MAPS_ITS_ARGUMENT.has(name)) return true;
     if (fileDeclaresType(outer, name, sourceFile)) return true;
   }
@@ -492,14 +494,11 @@ function mapType(
       }
       return HANDLE_MAP[name];
     }
-    const generic = name ?? dottedTypeName(typeNode.typeName);
-    if (generic !== undefined && isGenericClass(generic, sourceFile)) {
-      const instance = genericStructName(generic, typeNode.typeArguments, sourceFile);
-      if (instance !== undefined) return structT(instance);
-      if (typeNode.typeArguments?.some((a) => writesUndeclaredType(a, sourceFile))) {
-        return undefined;
-      }
-      return structT(generic);
+    if (namesGenericClass(typeNode, sourceFile)) {
+      const written = name ?? dottedTypeName(typeNode.typeName)!;
+      return mapGenericClass(written, typeNode, sourceFile, diagnostics, (a, into) =>
+        mapType(a, sourceFile, into, resolving),
+      );
     }
     if (name !== undefined && refusedTypesOf(sourceFile)?.has(name) === true) {
       return undefined;
@@ -539,12 +538,11 @@ function mapType(
     if (alias !== undefined) {
       if (resolving?.has(name)) {
         const chain = [...resolving.values()];
-        const cycle = [...chain.slice(chain.indexOf(name)), name].join(' -> ');
         pushDiag(
           diagnostics,
           sourceFile,
           typeNode,
-          `Type alias "${name}" is defined in terms of itself (${cycle}), so it names no type.`,
+          circularAliasSentence([...chain.slice(chain.indexOf(name)), name]),
         );
         return undefined;
       }
@@ -942,36 +940,7 @@ function mapGeneric(
   }
   const matShape = name === undefined ? undefined : MAT_SHAPE[name];
   if (matShape !== undefined) {
-    const [cols, rows] = matShape;
-    const elemName = typeNameOfArg(args[0]);
-    if (elemName === 'u32' || elemName === 'i32' || elemName === 'bool') {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        typeNode,
-        `${name} is floating-point only (${name}<f32>). WGSL gives matCxR<T> only f32, f16 ` +
-          `and AbstractFloat (wgsl.txt:4621), and GLSL ES 3.00 has no integer matrix either.`,
-      );
-      return undefined;
-    }
-    if (elemName === 'f64') {
-      if (cols !== rows) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          typeNode,
-          `${name}<f64> has no emulated-double form: the fp64 pass carries a square matrix ` +
-            `of doubles only (mat2, mat3, mat4). Declare it ${name} and narrow, or use a ` +
-            `square shape.`,
-          TS_CODES.MAT_UNSUPPORTED,
-        );
-        return undefined;
-      }
-      return matT(cols, rows, 'f64');
-    }
-    if (elemName === 'f32' || elemName === undefined) return matT(cols, rows);
-    pushDiag(diagnostics, sourceFile, typeNode, `${name}<T> T must be f32 or f64.`);
-    return undefined;
+    return matrixTypeOf(name!, matShape, args[0], typeNode, sourceFile, diagnostics);
   }
   const base = undeclaredGenericBase(typeNode, sourceFile);
   if (base !== undefined) {

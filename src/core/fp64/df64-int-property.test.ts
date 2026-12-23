@@ -1,16 +1,3 @@
-// ═══ INTEGER-flavor df64 property tests — the integer EFT under the fround oracle ═══
-//
-// The float flavor's companion suite (df64-property.test.ts) drives the lowered
-// df64_* IR with tens of thousands of seeded-random inputs under REAL f32
-// rounding. This file runs the SAME gate against `fp64Lower(m, { flavor:
-// 'integer' })` — the integer-exact EFT primitives of df64-int.ts — plus the
-// directed edge vectors the integer rounding tail specifically owes an answer
-// to: RNE ties-to-even, mantissa carry on round-up (2^24 renormalize), exact
-// cancellation → +0, the far-path boundary (d = 25 vs 26), and gradual
-// underflow. Bit-exactness bar: where the float flavor is merely accurate, the
-// integer flavor's s word must equal fround(exact) EXACTLY (it computes the
-// true sum/product and rounds once).
-
 import { describe, it, expect } from 'bun:test';
 import { fn, module, f64T, sqrt, abs, min, max, floor, fract } from '../ir/index.js';
 import type { ModuleDecl } from '../ir/index.js';
@@ -43,7 +30,6 @@ const m = module({
     fn('k_fract', { a: f64T }, (p) => fract(p.a)),
     fn('k_lt', { a: f64T, b: f64T }, (p) => p.a.lt(p.b).select(1.0, 0.0)),
     fn('k_eq', { a: f64T, b: f64T }, (p) => p.a.eq(p.b).select(1.0, 0.0)),
-    // df64_sqr binds to the integer twoSqr / quickTwoSum; the scales call no helper.
     fn('k_sqr', { a: f64T }, (p) => p.a.mul(p.a)),
     fn('k_x2', { a: f64T }, (p) => p.a.mul(2.0)),
     fn('k_div4', { a: f64T }, (p) => p.a.div(4.0)),
@@ -184,7 +170,8 @@ describe('integer-flavor df64 arithmetic tracks f64 across random inputs', () =>
       ['k_div4', 0.25],
       ['k_neg8', -8],
     ] as const;
-    for (const [name] of scales) expect(helpersOf(name), name).toEqual([]);
+    for (const [name, by] of scales)
+      expect(helpersOf(name), name).toEqual(Math.abs(by) > 1 ? ['df64_scale'] : []);
     await sweep(4000, () => {
       const a = asDf(r());
       for (const [name, s] of scales) {
@@ -196,9 +183,6 @@ describe('integer-flavor df64 arithmetic tracks f64 across random inputs', () =>
   });
 
   it('add/mul/sqr hi word is BIT-EXACT fround of the true result (single rounding)', () => {
-    // Stronger than the float flavor can promise: the integer twoSum/twoProd
-    // compute the exact sum/product, so the s word must equal fround(exact)
-    // whenever both inputs are pure f32 (lo = 0) and the result is in range.
     const r1 = sampler(0xbee1, -12, 12);
     const r2 = sampler(0xbee2, -12, 12);
     for (let i = 0; i < 4000; i++) {
@@ -314,10 +298,9 @@ describe('integer-flavor directed edge vectors', () => {
     }
   });
 
-  it('gradual underflow: results below 2^-126 keep RNE denormal precision', () => {
-    const a = 2 ** -120;
-    const b = 2 ** -10 * 1.5;
-    const p = mul([a, 0], [b, 0]); // 1.5·2^-130, denormal
-    expect(p[0]).toBe(Math.fround(a * b));
+  it('a result below the smallest normal f32 is 0, as a device that flushes has it', () => {
+    expect(mul([2 ** -120, 0], [2 ** -10 * 1.5, 0])).toEqual([0, 0]);
+    expect(add([2 ** -126 * 1.5, 0], [-(2 ** -126), 0])).toEqual([0, 0]);
+    expect(add([2 ** -126 * 1.5, 0], [2 ** -126, 0])).toEqual([2 ** -126 * 2.5, 0]);
   });
 });

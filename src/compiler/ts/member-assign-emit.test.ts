@@ -118,7 +118,7 @@ describe('what ++ and -- step', () => {
         }
       `),
     ).toBe(
-      'Cannot apply ++ to vec3f64: a vector has no literal to step by. Write the addition out.',
+      'Cannot apply ++ to vec3f64: a vector has no literal to step by. Write the addition out, e.g. v = v + vec3f64(1., 1., 1.).',
     );
   });
 

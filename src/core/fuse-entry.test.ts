@@ -1563,7 +1563,7 @@ describe('the entry', () => {
       expect(integer).not.toBe(float);
       expect(float.entry.wgsl).toMatch(/var _fp64: texture_2d<f32>/);
       expect(integer.entry.wgsl).not.toContain('_fp64');
-      expect(integer.entry.wgsl).toContain('fn df64_ipack');
+      expect(integer.entry.wgsl).toContain('fn df64_rounded');
       expect(integer.reduce === undefined).toBe(d === map);
       for (const entry of [integer.entry, ...(integer.reduce ? [integer.reduce.fold] : [])])
         expect(entry.bindings.find((x) => x.name === '_fp64')).toBeUndefined();

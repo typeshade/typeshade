@@ -4,6 +4,7 @@ import { eachExpr, eachStmtExpr } from '../../core/ir/visit.js';
 import { callWrites, fnWrites } from '../../core/passes/effects.js';
 import { TS_CODES } from './codes.js';
 import { diagnosticAtSpan, type TsCompilerDiagnostic } from './diagnostic.js';
+import { movedTempOf, runsFirst } from './sequence/moved.js';
 import { isListCopy, rootName, rootsOf, storesInto } from './lower/statement/list-source.js';
 
 type Store = Extract<Stmt, { s: 'assign' }>;
@@ -15,6 +16,34 @@ function storesOf(copy: string, after: readonly Stmt[]): Store[] {
     stores.push(s);
   }
   return stores;
+}
+
+type MovedOf = ReadonlyMap<string, readonly Stmt[]>;
+
+function movedIn(block: readonly Stmt[]): MovedOf {
+  const moved = new Map<string, Stmt[]>();
+  for (const s of block) {
+    const name = movedTempOf(s);
+    if (name !== undefined) moved.set(name, [...(moved.get(name) ?? []), s]);
+  }
+  return moved;
+}
+
+function eachRun(e: Expr, moved: MovedOf, visit: (x: Expr) => void): void {
+  const seen = new Set<string>();
+  const inStmt = (s: Stmt): void => eachStmtExpr(s, inExpr, inStmt);
+  const run = (name: string): void => {
+    if (seen.has(name)) return;
+    seen.add(name);
+    moved.get(name)?.forEach(inStmt);
+  };
+  const inExpr = (root: Expr): void =>
+    eachExpr(root, (x) => {
+      runsFirst(x).forEach(run);
+      if (x.op === 'varref') run(x.name);
+      visit(x);
+    });
+  inExpr(e);
 }
 
 function eachBlock(body: readonly Stmt[], visit: (block: readonly Stmt[]) => void): void {
@@ -63,9 +92,9 @@ export function refuseChangedLists(
 ): void {
   const writes = fnWrites(m);
   let writers: ReadonlySet<string> | undefined;
-  const changes = (place: Expr, roots: readonly string[]): boolean => {
+  const changes = (place: Expr, roots: readonly string[], moved: MovedOf): boolean => {
     let found = false;
-    eachExpr(place, (x) => {
+    eachRun(place, moved, (x) => {
       if (x.op !== 'call' || ![...callWrites(x, writes)].some((n) => roots.includes(n))) return;
       writers ??= writersOfElements(m);
       if (writers.has(x.fn)) found = true;
@@ -73,14 +102,15 @@ export function refuseChangedLists(
     return found;
   };
   const check = (block: readonly Stmt[]): void => {
+    const moved = movedIn(block);
     for (const [i, s] of block.entries()) {
       if (s.s !== 'let' || !isListCopy(s)) continue;
       const roots = rootsOf(s.expr);
       const stores = storesOf(s.name, block.slice(i + 1));
       const last = stores.at(-1);
-      const byCall = stores.find((t) => changes(t.target, roots));
+      const byCall = stores.find((t) => changes(t.target, roots, moved));
       const byStore = stores.slice(0, -1).some((t) => storesInto(t.target, s.expr));
-      const at = byCall ?? (byStore ? stores.find((t) => hasCall(t.target)) : undefined);
+      const at = byCall ?? (byStore ? stores.find((t) => hasCall(t.target, moved)) : undefined);
       if (at === undefined || last === undefined) continue;
       const span = at.span;
       const text = span && sourceFile.text.slice(span.start, span.start + span.length);
@@ -98,9 +128,9 @@ export function refuseChangedLists(
   for (const f of m.funcs) eachBlock(f.body, check);
 }
 
-function hasCall(e: Expr): boolean {
+function hasCall(e: Expr, moved: MovedOf): boolean {
   let found = false;
-  eachExpr(e, (x) => {
+  eachRun(e, moved, (x) => {
     if (x.op === 'call' && x.declRef !== undefined) found = true;
   });
   return found;

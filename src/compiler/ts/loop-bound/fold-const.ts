@@ -4,6 +4,7 @@ import { BUILTINS, TYPED_BIT_BUILTINS, bitBuiltin } from '../../../core/cpu-runt
 import { OUTSIDE_DOMAIN } from '../../../core/builtin-domain.js';
 import { isConstEvaluableMathFn } from '../math-alias.js';
 import { foldIntLit, intElemOf, wrapInt } from '../../../core/passes/opt/expr-utils.js';
+import { logicalTypeKey as typeKey } from '../optional.js';
 
 export function foldConstNumber(expr: Expr, scope: LoweringScope): number | undefined {
   if (expr.op === 'lit' && typeof expr.value === 'number') return expr.value;
@@ -73,11 +74,12 @@ export function foldConstNumber(expr: Expr, scope: LoweringScope): number | unde
   }
   if (
     expr.op === 'call' &&
-    (expr.fn === 'i32' || expr.fn === 'u32' || expr.fn === 'f32') &&
+    (expr.fn === 'i32' || expr.fn === 'u32' || expr.fn === 'f32' || expr.fn === 'f64') &&
     expr.args[0]
   ) {
     const x = foldConstNumber(expr.args[0], scope);
     if (x === undefined) return undefined;
+    if (expr.fn === 'f64') return typeKey(expr.args[0].type) === 'f32' ? Math.fround(x) : x;
     return expr.fn === 'f32' ? x : wrapInt(Math.trunc(x), expr.fn);
   }
   if (expr.op === 'call' && expr.declRef === undefined && isConstEvaluableMathFn(expr.fn)) {

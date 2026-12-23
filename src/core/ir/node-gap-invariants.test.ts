@@ -110,19 +110,16 @@ describe('the matrix table of a binary operation', () => {
 });
 
 describe('type-level', () => {
-  it('types the f64 widening of sub and div, the vector broadcast of mod, and refuses a vector atan2', () => {
+  it('types the f64 widening of sub, div and mod, the vector broadcast of mod, and refuses a vector atan2', () => {
     const f = p(f32T) as Node<'f32'>;
     const d = p(f64T) as Node<'f64'>;
     const v3 = p(vec3fT) as Node<'vec3<f32>'>;
     const widenedSub: Node<'f64'> = f.sub(d);
     const widenedDiv: Node<'f64'> = f.div(d);
+    const widenedMod: Node<'f64'> = f.mod(d);
     const broadcast: Node<'vec3<f32>'> = f.mod(v3);
-    expect([widenedSub, widenedDiv, broadcast]).toHaveLength(3);
-    expect(keyOf(widenedSub)).toBe('f64');
-    expect(keyOf(widenedDiv)).toBe('f64');
+    expect([widenedSub, widenedDiv, widenedMod].map(keyOf)).toEqual(['f64', 'f64', 'f64']);
     expect(keyOf(broadcast)).toBe('vec3<f32>');
-    // @ts-expect-error mod has no f64 widening
-    expect(() => f.mod(d)).toThrow(/SD0041/);
     // @ts-expect-error a literal y takes a scalar x only
     expect(() => atan2(1, v3)).not.toThrow();
   });

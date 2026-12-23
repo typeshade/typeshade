@@ -126,6 +126,7 @@ import {
   skipParenUp,
 } from './abstract-const/syntax-lookup.js';
 import { carriedParts } from './abstract-const/carried-parts.js';
+import * as generic from './abstract-const/generic-result.js';
 import { calleeAt, heldCalleeAt } from './abstract-const/callee-at.js';
 import { fileFunctionNamed, namespaceMemberCallee, namespaceMemberOf } from './file-function.js';
 import { functionTainted, type FileTaint } from './abstract-const/file-taint.js';
@@ -196,6 +197,7 @@ import { kindlessSource } from './abstract-const/kindless-source.js';
 import { ONE, isLiteralOne, type LiteralOne } from './abstract-const/literal-one.js';
 import { reduceReads } from './abstract-const/reduce-reads.js';
 import { nameAt } from './abstract-const/name-at.js';
+import { isFloatConversion } from './abstract-const/float-taken.js';
 import {
   compoundTarget,
   readingsRefusalsOf,
@@ -243,6 +245,7 @@ import { typedNode, untypedConstant } from './abstract-const/typed-node.js';
 import { reassignedAnywhere } from './abstract-const/reassigned-anywhere.js';
 export { reassignedAnywhere } from './abstract-const/reassigned-anywhere.js';
 import { conversionAt, declarationChange } from './abstract-const/declaration-change.js';
+import { mathConstantOf } from './math-binding.js';
 import { twoReadingsAmong, type TwoReadings } from './abstract-const/two-readings.js';
 export type { TwoReadings } from './abstract-const/two-readings.js';
 export { declaredWithoutType } from './abstract-const/typed-node.js';
@@ -302,13 +305,10 @@ export function abstractTreeOf(
   | { readonly value: number; readonly integerWritten: boolean; readonly reads: AbstractConst[] }
   | undefined {
   const inner = skipParenNodes(node);
-  if (isNumericLiteral(inner)) {
-    return {
-      value: Number(inner.text),
-      integerWritten: integerWrittenLiteral(inner),
-      reads: [],
-    };
-  }
+  const written = isNumericLiteral(inner) ? inner : undefined;
+  const value = written === undefined ? mathConstantOf(inner) : Number(written.text);
+  if (value !== undefined)
+    return { value, integerWritten: !!written && integerWrittenLiteral(written), reads: [] };
   const read = readByNode.get(inner);
   if (read !== undefined) {
     return { value: read.value, integerWritten: read.integerWritten, reads: [read] };
@@ -364,12 +364,7 @@ export function abstractConstFor(
   return info;
 }
 
-export {
-  markProjectedAnnotations,
-  markProjectedReader,
-  projectedAnnotationStarts,
-  projectedReaderOf,
-} from './abstract-const/projected.js';
+export { markProjectedAnnotations, projectedAnnotationStarts } from './abstract-const/projected.js';
 export { hasNoWrittenType, hasNoWrittenResult };
 
 export function resetAbstractConsts(sourceFile: SourceFile): void {
@@ -1245,7 +1240,7 @@ export function reportAbstractDivisions(
         let second: 'u32' | 'i32' = 'i32';
         if (r.peer === 'u32') second = 'u32';
         else if (r.peer === 'i32') [first, second] = ['i32', 'i32'];
-        else if (r.operator === 'f32()') [first, second] = ['i32', 'u32'];
+        else if (isFloatConversion(r.operator)) [first, second] = ['i32', 'u32'];
         else {
           const use = typesFromUse(r.operation, undefined, cx);
           if (use.first === 'i32' || use.first === 'f32') [first, second] = ['i32', 'u32'];
@@ -1263,7 +1258,7 @@ export function reportAbstractDivisions(
           elsewhere ||
           r.readings.noEdit === true ||
           !keeps(t) ||
-          (wgslAbs && (t === 'i32' || r.operator === 'f32()'))
+          (wgslAbs && (t === 'i32' || isFloatConversion(r.operator)))
             ? undefined
             : declared
               ? declarationChange(text, r.node, t, compoundTarget(r))
@@ -1603,7 +1598,7 @@ function fileNames(sourceFile: SourceFile): FileNames {
   return names;
 }
 
-const VALUE_TYPE = /^(f32|f16|f64|i32|u32|bool|vec[234][fiuh]?|mat[234](x[234])?[fh]?|array)$/;
+const VALUE_TYPE = /^(f16|f64|[fiu]32|bool|vec[234]([fiuh]|f64)?|mat[234](x[234])?[fh]?|array)$/;
 
 function ownerOfType(
   type: TypeNode | undefined,
@@ -2709,11 +2704,8 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
       return bitBuiltinReadingsOf(callee, n.arguments, n.arguments.map(of));
     }
     if (f.body === undefined) return unproven();
-    const result = writtenResultText(f, sourceFile);
-    if (result !== undefined && (f.typeParameters ?? []).some((t) => t.name.text === result)) {
-      return unpicked(arms([...n.arguments]));
-    }
-    if (result !== undefined) return [];
+    if (generic.returnsTypeParameter(f)) return unpicked(arms([...n.arguments]));
+    if (writtenResultText(f, sourceFile) !== undefined) return [];
     if (!isBlock(f.body)) return unpicked(arms([f.body]));
     return unpicked(arms(returnsOf(f.body)));
   }
@@ -2749,8 +2741,9 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
       const callable = isMethodDeclaration(m) || isMethodSignatureDeclaration(m);
       if (member.getter === callable) return unproven();
       if (memberTyped(m, sourceFile)) {
-        if (callable && (m.typeParameters ?? []).length > 0) return unproven();
-        return [];
+        if (!callable || !generic.resultHoldsTypeParameter(m)) return [];
+        const passed = generic.argumentsInResult(m, n);
+        return passed.length === 0 ? unproven() : unpicked(arms(passed));
       }
       if (isGetAccessorDeclaration(m) || isMethodDeclaration(m)) {
         return m.body === undefined ? unproven() : unpicked(arms(returnsOf(m.body)));
@@ -2764,7 +2757,8 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
       const kind = member.getter ? isGetAccessorDeclaration(p) : isMethodDeclaration(p);
       if (!kind) continue;
       const d = p as MethodDeclaration | GetAccessorDeclaration;
-      if (writtenResultText(d, sourceFile) !== undefined) typedResult = true;
+      if (generic.resultHoldsTypeParameter(d)) returns.push(...generic.argumentsInResult(d, n));
+      else if (writtenResultText(d, sourceFile) !== undefined) typedResult = true;
       else if (d.body !== undefined) returns.push(...returnsOf(d.body));
     }
     const taint = fileTaint(sourceFile);
@@ -2910,9 +2904,7 @@ export function provenTyped(node: Expression, depth = 0): boolean {
   if (isCallExpression(n)) {
     const callee = n.expression;
     if (isIdentifier(callee)) {
-      if (/^(i32|u32|f32|f16|bool|vec[234][iuf]?|mat[234](x[234])?f?|array)$/.test(callee.text)) {
-        return true;
-      }
+      if (VALUE_TYPE.test(callee.text)) return true;
       const carried = carriedParts(n);
       if (carried !== undefined) return carried.some((e) => provenTyped(e, depth + 1));
       const f = calleeAt(callee.text, n);

@@ -82,6 +82,10 @@
 // failed content dependencies submit no work. A disabled-admission build must fail the same
 // controls, including compute, draw, held length/bounds, indirect counts and nested fuse plans.
 //
+// THE F64 ARM. `f64-forms-arm.ts` runs every operation of the emulated double in both flavors, on
+// WebGPU and on WebGL2, and holds each result to JavaScript's doubles within the bounds of
+// surface §39. It runs in a process of its own beside the other arms.
+//
 // THE CLASS ARM. `class-arm.ts` writes a twin module for each exported class of the examples and
 // of `journeys/class-twins/`, and holds each member a host could call, as an entry's local and as
 // a kernel function's element, to the oracle's `C_new` and member function on WebGPU, WebGL2,
@@ -129,6 +133,7 @@
 // failure names the seed of the kernel function, the chain or the module, which is the seed
 // `generateKernelModule`, `generateChain` or `generateModule` takes to build it again.
 
+import { spawn } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { chromium, type Page } from 'playwright';
@@ -220,6 +225,7 @@ import { commonModulesArm } from './common-modules-arm.js';
 import { classArm } from './class-arm.js';
 import { residentFailureArm } from './resident-failure-arm.js';
 import { resourceCallArm } from './resource-call-arm.js';
+import { f64FormsArm } from './f64-forms-arm.js';
 import { libmArm } from './libm-arm.js';
 import type { ShaderType, StructDecl } from '../src/index.js';
 
@@ -232,6 +238,12 @@ const SIZES = [
   [300, 13],
   [5000, 29],
 ] as const;
+
+/** The sizes that a kernel runs at. A quadratic one stops at 300: at 5000 one oracle run of
+ *  `closureMethods` takes a minute, and its cases need eight (two seeds, plain and boundary
+ *  arguments, two precisions). */
+const sizesFor = (c: KernelCorpus): readonly (typeof SIZES)[number][] =>
+  c.features['quadratic'] === 1 ? SIZES.filter(([n]) => n <= 300) : SIZES;
 
 // ─── the jobs ────────────────────────────────────────────────────────────────────────────────
 
@@ -417,6 +429,19 @@ const viewOf = (words: readonly number[]): DataView => new DataView(Uint32Array.
 
 // ─── building a case ─────────────────────────────────────────────────────────────────────────
 
+const onceForEach = <T>(make: (m: ModuleDecl) => T): ((m: ModuleDecl) => T) => {
+  const made = new WeakMap<ModuleDecl, { readonly value: T }>();
+  return (m) => {
+    let held = made.get(m);
+    if (held === undefined) made.set(m, (held = { value: make(m) }));
+    return held.value;
+  };
+};
+
+/** The manifest of a module and its WGSL, each made once: every case of a kernel shares its plan. */
+const manifestOf = onceForEach((m) => buildManifest(m));
+const wgslOf = onceForEach((m) => emitModule(m));
+
 function caseOf(
   c: KernelCorpus,
   plan: KernelPlan,
@@ -426,7 +451,7 @@ function caseOf(
   held?: HeldLengths,
 ): Case {
   const f = c.module.funcs.find((x) => x.name === c.kernel)!;
-  const manifest = buildManifest(plan.module);
+  const manifest = manifestOf(plan.module);
   const bindingOf = (name: string) => {
     const b = manifest.bindings.find((x) => x.name === name);
     if (b?.layout === undefined) throw new Error(`gpu-differential: no layout for "${name}"`);
@@ -526,7 +551,7 @@ function caseOf(
     ...(held !== undefined ? { held } : {}),
     job: {
       id: key,
-      wgsl: emitModule(plan.module),
+      wgsl: wgslOf(plan.module),
       buffers,
       entries,
       steps: schedule.steps.map((s) => ({
@@ -547,7 +572,7 @@ function caseOf(
  *  length of each held array, from its word (change 0094). */
 function gotOf(k: Case, r: JobResult): Outcome {
   const f = k.c.module.funcs.find((x) => x.name === k.c.kernel)!;
-  const manifest = buildManifest(k.plan.module);
+  const manifest = manifestOf(k.plan.module);
   const layoutOf = (name: string) => manifest.bindings.find((b) => b.name === name)!;
   const arrays: CpuValue[] = [];
   f.params.forEach((p, i) => {
@@ -1257,7 +1282,7 @@ async function webgpuArm(page: Page): Promise<number> {
     ];
   });
   const cases = lowered.flatMap(({ c, plan }) =>
-    SIZES.flatMap(([n, h]) =>
+    sizesFor(c).flatMap(([n, h]) =>
       [false, true].map((boundary) =>
         caseOf(
           c,
@@ -2014,12 +2039,8 @@ async function chainInPage(input: { jobs: ChainJob[]; broken?: string }): Promis
   };
 }
 
-/** The manifest of a module, built once. */
-const manifests = new WeakMap<ModuleDecl, ReturnType<typeof buildManifest>>();
 function layoutIn(m: ModuleDecl, name: string): PackLayout {
-  let manifest = manifests.get(m);
-  if (manifest === undefined) manifests.set(m, (manifest = buildManifest(m)));
-  const b = manifest.bindings.find((x) => x.name === name);
+  const b = manifestOf(m).bindings.find((x) => x.name === name);
   if (b?.layout === undefined) throw new Error(`gpu-differential: no layout for "${name}"`);
   return b.layout;
 }
@@ -2921,16 +2942,8 @@ async function chainArm(page: Page): Promise<number> {
   return failures;
 }
 
-async function main(): Promise<number> {
+async function run(arms: ReadonlySet<string>): Promise<number> {
   const browserSettings = gateBrowserSettings(process.env);
-  // `TYPESHADE_DIFF_ARMS=libm,kernel,glkernel,chain,glsl,compute,common,class,failure,resource` runs a subset; every
-  // arm by default.
-  const arms = new Set(
-    (
-      process.env['TYPESHADE_DIFF_ARMS'] ??
-      'libm,kernel,glkernel,chain,glsl,compute,common,class,failure,resource'
-    ).split(','),
-  );
   // The libm (change 0042, milestone 1a): its JavaScript form on this script's engine, held to
   // the file of seeded inputs and hashed results that the unit test holds it to in Node. It
   // needs no browser, so it runs first.
@@ -2946,6 +2959,7 @@ async function main(): Promise<number> {
     const url = `http://127.0.0.1:${String(port)}/`;
     await verifyGateGpu(browser, url, browserSettings, {
       webgpu:
+        arms.has('f64') ||
         arms.has('kernel') ||
         arms.has('chain') ||
         arms.has('common') ||
@@ -2953,6 +2967,7 @@ async function main(): Promise<number> {
         arms.has('failure') ||
         arms.has('resource'),
       webgl:
+        arms.has('f64') ||
         arms.has('glkernel') ||
         arms.has('glsl') ||
         arms.has('compute') ||
@@ -2963,6 +2978,9 @@ async function main(): Promise<number> {
     });
     const page = await browser.newPage();
     await page.goto(url);
+    // The emulated double (surface §39): each of its operations in both flavors, on WebGPU and on
+    // WebGL2, against JavaScript's doubles.
+    if (arms.has('f64')) failures += await f64FormsArm(page);
     if (arms.has('kernel')) failures += await webgpuArm(page);
     // Kernel functions on WebGL2 (Rule 11.8, change 0172): each generated kernel the tier runs, by
     // the runtime's own loop runner, against the f32 oracle.
@@ -2995,6 +3013,41 @@ async function main(): Promise<number> {
     }
   }
   return failures === 0 ? 0 : 1;
+}
+
+/** This gate with `arms` alone, in a process of its own; its exit code. */
+const inAnotherProcess = (arms: string): Promise<number> =>
+  new Promise((done) => {
+    const child = spawn(process.execPath, [...process.execArgv, ...process.argv.slice(1)], {
+      env: { ...process.env, TYPESHADE_DIFF_ARMS: arms },
+      stdio: 'inherit',
+    });
+    child.once('error', (error) => {
+      console.error(`FAIL  the process of the ${arms} arm did not start`, error);
+      done(1);
+    });
+    child.once('close', (code) => done(code ?? 1));
+  });
+
+async function main(): Promise<number> {
+  // `TYPESHADE_DIFF_ARMS=libm,f64,kernel,glkernel,chain,glsl,compute,common,class,failure,resource`
+  // runs a subset; every arm by default.
+  const arms = new Set(
+    (
+      process.env['TYPESHADE_DIFF_ARMS'] ??
+      'libm,f64,kernel,glkernel,chain,glsl,compute,common,class,failure,resource'
+    ).split(','),
+  );
+  if (!arms.has('f64') || arms.size === 1) return run(arms);
+  // The f64 arm waits for the shader compilers of its browser, and the oracles of the other arms
+  // hold the one thread of this process for minutes. Side by side they take the time of the longer.
+  arms.delete('f64');
+  const f64Arm = inAnotherProcess('f64');
+  try {
+    return Math.max(await run(arms), await f64Arm);
+  } finally {
+    await f64Arm;
+  }
 }
 
 process.exitCode = await main();

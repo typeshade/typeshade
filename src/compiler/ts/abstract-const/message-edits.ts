@@ -1,9 +1,12 @@
 import type { Node, SourceFile } from 'typescript/ast';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { withMessage } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import type { BatchItem, SourceChange } from '../remedies/contracts.js';
 import { programFileOf, writtenText } from '../written-context.js';
-import { FLOAT_MISMATCH, SHIFT_EDIT, VALUE_EDIT } from './edit-patterns.js';
+import { conversionAt } from './declaration-change.js';
+import { SHIFT_EDIT, VALUE_EDIT } from './edit-patterns.js';
+import { floatTaken } from './float-taken.js';
 import { floatPositionOperands, nodeAtOffset, nodeSpanning } from './syntax-lookup.js';
 import { isTreeOperand } from './tree-operand.js';
 import { skipParenNodes } from './written-syntax.js';
@@ -20,32 +23,29 @@ export function messageEdits(
   const batch: MessageEdit[] = [];
   for (let i = 0; i < diagnostics.length; i++) {
     const d = diagnostics[i]!;
-    if (d.category !== 'error' || d.start === undefined || !FLOAT_MISMATCH.test(d.message))
-      continue;
+    if (d.category !== 'error' || d.start === undefined) continue;
     if (d.code !== TS_CODES.TYPE_MISMATCH && d.code !== TS_CODES.MATH_ARGUMENT) continue;
     const at = nodeSpanning(sourceFile, d.start, d.start + d.length);
-    if (at === undefined || programFileOf(at) !== 0) continue;
+    if (at === undefined) continue;
     const trees = floatPositionOperands(at, d.message).filter(isTreeOperand);
-    if (trees.length !== 1) continue;
+    const float = floatTaken(at, d.message);
+    if (trees.length !== 1 || float === undefined) continue;
     const tree = skipParenNodes(trees[0]!);
     const text = writtenText(tree).replace(/\s+/g, ' ');
-    const said = `"${text}" is an integer by its bit operator, and this position takes an f32.`;
-    let current: TsCompilerDiagnostic = {
-      ...d,
-      message: `${said} Write "f32(${text})" for the float value.`,
-    };
+    const said = `"${text}" is an integer by its bit operator, and this position takes an ${float}.`;
+    if (programFileOf(at) !== 0) {
+      diagnostics[i] = withMessage(d, said);
+      continue;
+    }
+    let current = withMessage(d, `${said} Write "${float}(${text})" for the float value.`);
     diagnostics[i] = current;
     const restate = (message: string): void => {
-      const next = { ...current, message };
+      const next = withMessage(current, message);
       const j = diagnostics.indexOf(current);
       if (j >= 0) diagnostics[j] = next;
       current = next;
     };
-    const change: SourceChange = {
-      start: tree.getStart(sourceFile),
-      end: tree.getEnd(),
-      text: `f32(${text})`,
-    };
+    const change = conversionAt(tree, float);
     batch.push({
       node: tree,
       build: () => ({
@@ -64,7 +64,7 @@ export function messageEdits(
     let current = d;
     const edit = named.groups!['edit']!;
     const restate = (message: string): void => {
-      const next = { ...current, message };
+      const next = withMessage(current, message);
       const i = diagnostics.indexOf(current);
       if (i >= 0) diagnostics[i] = next;
       current = next;

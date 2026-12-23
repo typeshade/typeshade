@@ -9,6 +9,7 @@ import {
 import { THIS_CAPTURE, type LoweringScope } from '../../context.js';
 import type { CaptureKey } from '../../file-functions.js';
 import { capturedName } from '../local-functions/captures.js';
+import { CallersObject } from '../this-owner.js';
 import { declarationOf } from '../closures.js';
 
 export function placeKey(e: Expression, scope: LoweringScope): CaptureKey | undefined {
@@ -32,4 +33,5 @@ export function rootKey(e: Expression, scope: LoweringScope): CaptureKey | undef
 
 export const keyName = (k: CaptureKey): string => (k === THIS_CAPTURE ? 'this' : capturedName(k));
 
-export const keyId = (k: CaptureKey): string => (k === THIS_CAPTURE ? 'this' : String(k.pos));
+export const keyId = (k: CaptureKey): string =>
+  k === THIS_CAPTURE || k instanceof CallersObject ? 'this' : String(k.pos);

@@ -199,10 +199,8 @@ describe('an operand on the left of a match', () => {
 });
 
 describe('the limits of a target', () => {
-  it.each(['', 'if (x > 9.) { discard; } '])(
-    'keeps a derivative out of the switch of a match that is not uniform (%s)',
-    (leave) => {
-      const { wgsl } = bothTake(`"use typeshade";
+  const derived = (leave: string): string =>
+    bothTake(`"use typeshade";
 class U { k: f32; }
 declare const u: uniform<U>;
 function A(x: f32): f32 { return x * 2.; }
@@ -214,10 +212,53 @@ function F(x: f32, z: i32): f32 { return x; }
   let n = uv.x; if (u.k > 3.) { n = 2.; }
   n = h(d(n, 1)); return vec4(n);
 }
-`).result;
-      expect(wgsl).toMatch(/\n  switch d\b[^]* = E\([^]*\n  \}\n[^]*\n  switch h\b/);
-    },
-  );
+`).result.wgsl!;
+
+  it('keeps a derivative out of the switch of a match that is not uniform', () => {
+    expect(derived('')).toMatch(/\n  switch d\b[^]* = E\([^]*\n  \}\n[^]*\n  switch h\b/);
+  });
+
+  it('lifts a derivative ahead of such a switch, and leaves the discard in the arm', () => {
+    const wgsl = derived('if (x > 9.) { discard; } ');
+    expect(wgsl.slice(wgsl.indexOf('  var _seq0'), wgsl.indexOf('  return vec4'))).toBe(`\
+  var _seq0: f32;
+  let _gv0 = dpdx(n);
+  switch h.tag {
+    case 0u: {
+      var _seq1: f32;
+      switch d.tag {
+        case 0u: {
+          _seq1 = E_grad(n, 1, _gv0);
+        }
+        default: {
+          _seq1 = n;
+        }
+      }
+      _seq0 = (_seq1 * 2.0);
+    }
+    default: {
+      var _seq2: f32;
+      switch d.tag {
+        case 0u: {
+          _seq2 = E_grad1(n, 1, _gv0);
+        }
+        default: {
+          _seq2 = n;
+        }
+      }
+      _seq0 = (_seq2 + 3.0);
+    }
+  }
+  n = _seq0;
+`);
+    for (const name of ['E_grad', 'E_grad1'])
+      expect(wgsl).toContain(`fn ${name}(x: f32, z: i32, hoist_d_h0: f32) -> f32 {
+  if ((x > 9.0)) {
+    discard;
+  }
+  return (hoist_d_h0 * f32(z));
+}`);
+  });
 
   it('keeps a discard inside the arm of the match that takes it', () => {
     const { wgsl } = bothTake(`"use typeshade";

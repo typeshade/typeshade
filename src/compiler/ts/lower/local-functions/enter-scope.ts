@@ -22,9 +22,9 @@ function checkDefaultTypes(
     const node = unsupportedDefaultOf(stub, i);
     if (node === undefined) continue;
     const want = param.type;
-    const mark = scope.hoistMark();
-    const lowered = scope.lower.expression(node, sourceFile, scope, [], want);
-    scope.takeHoisted(mark);
+    const lowered = scope.withoutTrace(() =>
+      scope.lower.expression(node, sourceFile, scope, [], want),
+    );
     if (lowered === undefined) continue;
     const fixed = retargetIntLitCtx(lowered, node, want);
     if (typeKey(fixed.type) === typeKey(want)) continue;

@@ -64,6 +64,7 @@ export const NODE = [
   'packages/mcp/src/native-program.test.ts',
   'packages/mcp/src/server.test.ts',
   'packages/prettier-plugin/src/example-round-trip.test.ts',
+  'packages/prettier-plugin/src/installed.test.ts',
   'packages/prettier-plugin/src/prettier-plugin.test.ts',
   'packages/prettier-plugin/src/prettier-versions.test.ts',
   'packages/prettier-plugin/src/stock-parity.test.ts',

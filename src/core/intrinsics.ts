@@ -1085,7 +1085,7 @@ export const INTRINSIC_BINDING_REFS: Readonly<Record<string, readonly string[]>>
 export const INTRINSIC_HELPERS: Readonly<
   Record<string, { readonly fn: string; readonly def: string }>
 > = {
-  storageFetchF32: { fn: '_sfetch', def: storageFetchDef('float', 'sampler2D', '_sfetch') },
+  storageFetchF32: { fn: '_sfetch', def: storageFetchDef('float', 'highp sampler2D', '_sfetch') },
   storageFetchU32: { fn: '_sfetchU', def: storageFetchDef('uint', 'usampler2D', '_sfetchU') },
   storageFetchI32: { fn: '_sfetchI', def: storageFetchDef('int', 'isampler2D', '_sfetchI') },
 };
@@ -1217,19 +1217,11 @@ export const PORTABLE_INTRINSICS: ReadonlySet<string> = new Set([
   'cross',
 ]);
 
-// ── Pre-emit-consumed builtins (the THIRD classification) ──
-//
-// Ids the authoring surface emits that are consumed ENTIRELY by a pre-emit
-// pass and must NEVER reach spellIntrinsic on any target: the fp64 widen
-// `'f64'` (toF64 / the implicit f32→f64 widen), `'f64FromParts'` (hi/lo lane
-// pair → f64), and `'f64Parts'` (f64 → its vec2 pair) are rewritten by
-// fp64Lower into constructs / the identity. The CPU oracle evaluates them
-// natively (BUILTINS); if one leaked to a backend the emitted call is invalid
-// GLSL — the wgslType/glslType SD0040 backstops make the leak loud.
 /** The builtin ids that {@link fp64Lower} rewrites away before any backend runs: `'f64'` (the
  *  widen from `f32` to `f64`), `'f64FromParts'` (an `f64` assembled from its high and low `f32`
- *  parts) and `'f64Parts'` (an `f64` split into that pair). Ids in {@link PORTABLE_INTRINSICS}
- *  do reach {@link spellIntrinsic}; these must not. {@link isKnownIntrinsic} excludes them, so
+ *  parts), `'f64Parts'` (an `f64` split into that pair), and the `Math` members over an `f64` that
+ *  no target has a builtin for (`'f64Cbrt'`, `'f64Expm1'`, `'f64Log10'`, `'f64Log1p'`). The CPU
+ *  oracle evaluates each of them. Ids in {@link PORTABLE_INTRINSICS} do reach {@link spellIntrinsic}; these must not. {@link isKnownIntrinsic} excludes them, so
  *  if one survives to a backend, that backend throws `SD0040` when it is asked to spell the
  *  `f64` type the call carries, and the failure is reported before the driver sees invalid
  *  source.
@@ -1238,7 +1230,11 @@ export const PORTABLE_INTRINSICS: ReadonlySet<string> = new Set([
  */
 export const PRE_EMIT_INTRINSICS: ReadonlySet<string> = new Set([
   'f64',
+  'f64Cbrt',
+  'f64Expm1',
   'f64FromParts',
+  'f64Log10',
+  'f64Log1p',
   'f64Parts',
 ]);
 

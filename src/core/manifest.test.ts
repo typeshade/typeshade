@@ -260,6 +260,10 @@ declare const heights: storage<array<f32>>;
 declare const ids: storage<array<u32>>;
 declare const offsets: storage<array<i32>>;
 declare const uvs: storage<array<vec2>>;
+declare const spans: storage<array<f64>>;
+declare const origins: storage<array<vec3f64>>;
+interface Tagged { id: u32; at: f64; }
+declare const tagged: storage<array<Tagged>>;
 interface VsOut {
   pos: builtin<"position">;
   i: location<0, u32, { interpolate: "flat" }>;
@@ -271,7 +275,8 @@ interface Color {
   color: location<0, vec4>;
 }
 @fragment export function fs(o: VsOut): Color {
-  return { color: vec4(f32(ids[o.i]), f32(offsets[o.i]), uvs[o.i].x, 1.) };
+  const wide = f32(spans[o.i] + origins[o.i].y) + f32(tagged[o.i].at) * f32(tagged[o.i].id);
+  return { color: vec4(f32(ids[o.i]), f32(offsets[o.i]), uvs[o.i].x, wide) };
 }
 `;
     const r = compile(src);
@@ -281,7 +286,7 @@ interface Color {
     const glsl = `${p.glsl!.vertex}\n${p.glsl!.fragment}`;
     const want = { r32float: 'sampler2D', r32uint: 'usampler2D', r32sint: 'isampler2D' };
     const seen: string[] = [];
-    for (const b of p.bindings) {
+    for (const b of p.bindings.filter((x) => x.injected !== true)) {
       expect(b.dataTexture, b.name).toBeDefined();
       const m = new RegExp(`uniform (?:\\w+ )*(\\w*sampler2D) ${b.name};`).exec(glsl);
       expect(m?.[1], b.name).toBe(want[b.dataTexture!.format]);
@@ -292,6 +297,9 @@ interface Color {
       'ids:r32uintx1',
       'offsets:r32sintx1',
       'uvs:r32floatx2',
+      'spans:r32floatx2',
+      'origins:r32floatx8',
+      'tagged:r32uintx4',
     ]);
     // The interpolation reflect() leaves out.
     expect(

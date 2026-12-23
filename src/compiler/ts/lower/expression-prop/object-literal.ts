@@ -1,3 +1,5 @@
+import { declaredFieldsOf } from '../../tagged/hierarchy.js';
+import type { Written } from '../../union/ordered-operands.js';
 import { literalStructMemberOf } from '../../union/coerce.js';
 import type {
   Expression,
@@ -33,6 +35,7 @@ import { hasLiteralMethod } from '../../object-classes/literal-struct.js';
 import { lowerLiteralClass } from '../../object-classes/lower-literal.js';
 import { isShorthandProperty, type ShorthandProperty } from '../../syntax/shorthand-property.js';
 import { lowerIntoPlace } from '../counter-reading.js';
+import { constructFields } from './field-order.js';
 import { lowerFieldValue, placedObjectOf } from './plain-field.js';
 
 export function lowerObjectLiteral(
@@ -193,7 +196,14 @@ export function lowerObjectLiteral(
     }
     args.push(expr);
   }
-  return { op: 'construct', type: structT(match.name), args };
+  const at = new Map(match.fields.map((f, i) => [f.name, i]));
+  const lastWritten = new Map(given.map((g, i) => [g.name, i]));
+  const order = given.flatMap(({ name, expr, node: from }, i): Written[] => {
+    if (lastWritten.get(name) === i) return [{ value: at.get(name)!, from }];
+    return scope.runsCode(expr) ? [{ value: expr, from }] : [];
+  });
+  const made = { op: 'construct', type: structT(match.name), args } as const;
+  return constructFields(made, order, node, sourceFile, scope, diagnostics);
 }
 
 type LiteralProp =
@@ -255,7 +265,8 @@ function lowerSpreadInto(
     );
     return undefined;
   }
-  return struct.fields
+  const origin = scope.classOrigins().find((s) => s.decl.name === struct.name);
+  return (origin === undefined ? struct.fields : declaredFieldsOf(origin))
     .filter(
       (f) =>
         scope.privateField(struct.name, f.name) === undefined &&
@@ -360,5 +371,7 @@ function lowerRecordLiteral(
     }
     args.push(fixed);
   }
-  return { op: 'construct', type: t, args };
+  const order = [...values].map(([k, from]) => ({ value: rec.keys.indexOf(k), from }));
+  const made = { op: 'construct', type: t, args } as const;
+  return constructFields(made, order, node, sourceFile, scope, diagnostics);
 }
