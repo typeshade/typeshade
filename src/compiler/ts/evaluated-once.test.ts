@@ -1,4 +1,4 @@
-// Verifies: Rule 7.9, Rule 8.8, Rule 8.18, Rule 8.25 (docs/language-design.md; traced in reqs/).
+// Verifies: Rule 7.9, Rule 7.10, Rule 8.8, Rule 8.18, Rule 8.25 (docs/language-design.md; traced in reqs/).
 import { describe, it } from 'bun:test';
 import { agreesWithTypeScript } from '../../testing/typescript-value.js';
 
@@ -199,6 +199,25 @@ describe('a call whose argument is run once', () => {
       program('e.v = total + bump([new Cell(), new Cell()]) + total * 10.;'),
       head('p.forEach(set);') +
         'let total: f32 = 1.;\nfunction bump(p: array<Cell, 2>): f32 { p.forEach(set); total += 1.; return p[0].v; }\n',
+    );
+  });
+});
+
+const ABSENT = `
+class Inner { d: f32 = 4.; }
+class Outer { i: Inner = new Inner(); v: array<f32, 2> = [1., 2.]; }
+function root(x: f32): Outer | undefined { if (x < 0.) { return undefined; } return new Outer(); }
+`;
+
+describe('?. on the result of a call, with a value for the absent case', () => {
+  it.each([
+    ['a field of a field', 'root(x)?.i.d ?? 7.'],
+    ['an element of a field', 'root(x)?.v[1] ?? 5.'],
+    ['a field of an object', '(root(x)?.i ?? new Inner()).d'],
+  ])('gives that value in %s', (_, read) => {
+    agreesWithTypeScript(
+      'return at(-1.) * 10. + at(1.);',
+      `${ABSENT}function at(x: f32): f32 { return ${read}; }\n`,
     );
   });
 });
