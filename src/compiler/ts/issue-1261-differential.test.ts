@@ -868,6 +868,51 @@ function declarationAt(
   return { start, end, text: `: ${type} ` };
 }
 
+function initializerEnd(text: string, from: number): number {
+  let depth = 0;
+  for (let i = from; i < text.length; i++) {
+    const c = text[i]!;
+    if (c === '(' || c === '[' || c === '{') depth++;
+    else if (c === ')' || c === ']' || c === '}') depth--;
+    else if (c === ';' && depth === 0) return i;
+  }
+  return text.length;
+}
+
+function conversionAt(
+  text: string,
+  name: string,
+  at: number,
+  type: string | undefined,
+  value: string,
+): { start: number; end: number; text: string } | undefined {
+  const found = declarationAt(text, name, at, type ?? '');
+  if (found === undefined) return undefined;
+  return {
+    start: found.start,
+    end: initializerEnd(text, found.end + 1),
+    text: `${type === undefined ? '' : `: ${type}`} = ${value}`,
+  };
+}
+
+const bare = (e: string): string => e.replace(/[\s()]/g, '');
+
+function storeAt(
+  text: string,
+  name: string,
+  value: string,
+): { start: number; end: number; text: string } | undefined {
+  const re = new RegExp(`(?<!(?:let|const) )\\b${name} = `, 'g');
+  for (let m = re.exec(text); m !== null; m = re.exec(text)) {
+    const start = m.index + m[0].length;
+    const end = initializerEnd(text, start);
+    if (bare(text.slice(start, end)) === bare(value.slice(4, -1))) {
+      return { start, end, text: value };
+    }
+  }
+  return undefined;
+}
+
 function editOf(text: string, d: Line): Change | undefined | 'unreadable' {
   const value =
     / Write the (?:u32|i32) with the same bits, (0x[0-9a-f]+|-?\d+)(?:, or declare a u32)?\.$/.exec(
@@ -882,6 +927,16 @@ function editOf(text: string, d: Line): Change | undefined | 'unreadable' {
     ) ?? /[Ww]rite "([^"]*)"\.$/.exec(d.message);
   if (m === null) return undefined;
   const edit = m[1]!;
+  const converted = /^(?:let|const) (\w+)(?:: (\w+))? = ((?:u32|i32)\(.*\))$/.exec(edit);
+  if (converted !== null) {
+    const at = conversionAt(text, converted[1]!, d.start, converted[2], converted[3]!);
+    return at === undefined ? 'unreadable' : { file: d.file, ...at };
+  }
+  const stored = /^(\w+) = ((?:u32|i32)\(.*\))$/.exec(edit);
+  if (stored !== null) {
+    const at = storeAt(text, stored[1]!, stored[2]!);
+    return at === undefined ? 'unreadable' : { file: d.file, ...at };
+  }
   const decl = /^(let|const) (\w+): (\w+) = /.exec(edit);
   if (decl !== null) {
     const at = declarationAt(text, decl[2]!, d.start, decl[3]!);

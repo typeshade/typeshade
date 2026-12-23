@@ -632,7 +632,7 @@ function bitsEdit(expr: Expr, value: number, target: ShaderType): string {
   const tree = kindlessBitwise.get(expr);
   if (tree === undefined) return '';
   if (typeKey(target) === 'i32' && value > 2147483647 && value <= 4294967295) {
-    return ` Write the i32 with the same bits, ${String(value | 0)}, or declare a u32.`;
+    return ` Write the i32 with the same bits, ${String(value | 0)}.`;
   }
   if (typeKey(target) !== 'u32' || value >= 0 || value < -2147483648) return '';
   const bitwise =
