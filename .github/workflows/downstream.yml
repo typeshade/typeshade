@@ -29,7 +29,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: downstream-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  group: downstream-${{ github.ref != 'refs/heads/main' && github.ref || github.event_name == 'push' && github.run_attempt == 1 && 'main' || github.run_id }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:

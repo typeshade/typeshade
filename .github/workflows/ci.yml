@@ -7,10 +7,12 @@ name: ci
 # marked ready for review (`ready_for_review`) and on every push while it is ready. GitHub cannot
 # merge a draft, so no merge rests on the skipped checks of a draft.
 #
-# A run on main is never cancelled by a later push (`concurrency` below); a pull request run is
-# cancelled by a newer push to its branch. A pull request that declares `Move: comments` or
-# `Move: pure` and passes scripts/move-purity.ts runs fewer jobs before the merge (change `0147`,
-# Rule 13.4 of docs/language-design.md); the skipped jobs run on main after the merge.
+# On main a later push cancels no run in progress and replaces only the run that waits
+# (`concurrency` below, change `0213`), so a commit of main can have no run of its own. A dispatch,
+# a release and a re-run are not replaced by a push. A pull request run is cancelled by a newer push
+# to its branch. A pull request that declares `Move: comments` or `Move: pure` and passes
+# scripts/move-purity.ts runs fewer jobs before the merge (change `0147`, Rule 13.4 of
+# docs/language-design.md); the skipped jobs run on main after the merge.
 #
 # TypeShade's gate. The jobs below, on every push to main and every pull request:
 #
@@ -88,7 +90,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  group: ci-${{ github.ref != 'refs/heads/main' && github.ref || github.event_name == 'push' && github.run_attempt == 1 && 'main' || github.run_id }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # LINT.IfChange(jobs)

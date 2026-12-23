@@ -360,10 +360,12 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
     `Move:` commit line or title. A pull request runs its own copy of the workflow, the action and the
     checker, so a range could lie to skip gates. For a merge under decision D5 the orchestrating
     agent runs the checker of `main` on the range first (`docs/structure-refactoring-plan.md`,
-    section 9.1). A skipped gate runs again on the push to `main`, and a run on `main` is never
-    cancelled by a later push (in `ci.yml`, `package-smoke.yml` and `downstream.yml`,
-    `cancel-in-progress` is false for `main` and each commit of `main` has its own `concurrency`
-    group, so a waiting run is not replaced either; change `0147`, Rule 13.4). On a pull request the
+    section 9.1). A skipped gate runs again on `main`, in the run of the merge commit or of a later
+    one. In `ci.yml`, `package-smoke.yml` and `downstream.yml` the pushes to `main` share one
+    `concurrency` group with `cancel-in-progress` false: the run in progress finishes, and a later
+    push replaces only the run that waits (change `0213`, Rule 13.4). A commit of `main` can
+    therefore have no run of its own, and a red run names a range of merges
+    (`docs/structure-slice-playbook.md` says how to find the first one). On a pull request the
     pinned unit shards run the selection of `scripts/affected-tests.ts`, not the whole suite; the
     full suite runs on `main`. A failed run there marks the
     commit on `main` red and reaches, by the default notifications of GitHub, the account that merged and every watcher of Actions; no

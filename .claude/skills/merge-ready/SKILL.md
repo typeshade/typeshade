@@ -67,6 +67,6 @@ WARNING: a merge cannot be undone. Never push to `main`, and never force-push it
 ## After the merge
 
 1. When a file of `src/` changed, run `bun run gate:boundary` on the new `origin/main`.
-2. Read the `ci` run of `main` for the merge commit when it has finished. Report it as not read until then.
+2. Read the `ci` run of `main` for the merge commit when it has finished. A later push can replace it while it waits: it shows `cancelled` with no job. Then read the next `ci` run of `main` that has a result, which holds the merge (Rule 13.4). Report it as not read until then.
 3. Report to the owner: the pull request, the merge commit, the checks that ran with their results, and what did not run.
 4. For a case of OD-14, add what the owner has not seen: one example before and after, the texts of each changed diagnostic before and after.
