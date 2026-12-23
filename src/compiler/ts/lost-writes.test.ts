@@ -1957,11 +1957,11 @@ ${readsTime}`),
     );
   });
 
-  it('beside a copy of the called function that captures an array', () => {
+  it.each(['f', 'a'])('beside a copy that captures an array, for a parameter %s', (f) => {
     bothTake(
       program(`${setter}
 function rd(): f32 { return time; }
-function ap(f: () => f32): f32 { return f(); }
+function ap(${f}: () => f32): f32 { return ${f}(); }
 export function w(k: f32): f32 {
   let a: array<f32, 2> = [k, k];
   const q = ap(() => { a[0] = 1.; return 1.; });
@@ -1970,5 +1970,45 @@ export function w(k: f32): f32 {
 ${g('return ap(rd);')}
 ${readsTime}`),
     );
+  });
+});
+
+describe('TS8082 beside a function that the host supplies (change 0209)', () => {
+  const setter = `declare function host(x: f32): f32;
+let time: f32 = 0;
+export function setTime(v: f32) { time = v; }`;
+
+  it.each([
+    ['gives the variable to it', '', 'host(time)'],
+    ['calls one that does', 'function q(k: f32): f32 { return host(time) * k; }', 'q(1.)'],
+    [
+      'leaves out a default value that does',
+      'function d(y: f32 = host(time)): f32 { return y; }',
+      'd()',
+    ],
+  ])('silent when an unlowered function %s', (_, declared, read) => {
+    bothTake(
+      program(`${setter}\n${declared}
+export function g<U>(x: U, v: f32): f32 { setTime(v); return ${read}; }
+${readsTime}`),
+    );
+  });
+
+  it('warns when it gives it another value', () => {
+    warnsBoth(
+      program(`${setter}
+export function g<U>(x: U, v: f32): f32 { setTime(v); return host(2.); }
+${readsTime}`),
+      [message('time', 'setTime', 'uniform<f32>')],
+      ['time = v'],
+    );
+  });
+
+  it('suggests no name that it has', () => {
+    const source = program(`declare function out(x: f32): f32;
+declare const gain: extern<f32>;
+class K { static out: f32 = 0; static gain: f32 = 0; static put(v: f32): void { K.out = v; K.gain = v; } }
+${entryReads('K.out + K.gain + out(1.) * gain')}`);
+    expect(lostIn(source).map(isGeneral)).toEqual([true, true]);
   });
 });
