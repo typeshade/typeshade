@@ -83,8 +83,8 @@ describe('a kernel keeps what the compiler knows of it beside a variable in a ce
     const { exports } = hostFace(`"use typeshade";\n${source}\n`, { fileName: 'a.shade.ts' });
     const kernel = (exports ?? []).find((e) => e.kind === 'kernel');
     if (kernel?.kind !== 'kernel') throw new Error('no kernel export');
-    const { params, made, gpu } = kernel.face;
-    return { params, made, sizes: gpu?.loops.map((l) => l.wg) };
+    const { params, result: returns, gpu } = kernel.face;
+    return { params, returns, sizes: gpu?.loops.map((l) => l.wg) };
   };
   const KERNELS: readonly (readonly [string, string])[] = [
     [
