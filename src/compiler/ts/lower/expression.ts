@@ -36,7 +36,7 @@ import {
   isTemplateExpression,
   isTypeAssertion,
 } from 'typescript/ast/is';
-import { lowerMethod, lowerWrittenFunctionValue } from '../function-values/written-function.js';
+import { lowerArrowExpression, lowerMethod } from '../function-values/written-function.js';
 import { lowerNumericLiteral } from './expression/numeric-literal.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -209,8 +209,8 @@ function lowerExpressionNode(
     return lowerMethod(node, contextual, sourceFile, scope, diagnostics);
   if (isElementAccessExpression(node)) return lowerIndex(node, sourceFile, scope, diagnostics);
   if (isArrowFunction(node) || isFunctionExpression(node)) {
-    const written = lowerWrittenFunctionValue(node, contextual, sourceFile, scope, diagnostics);
-    if (written !== undefined) return written;
+    const written = lowerArrowExpression(node, contextual, sourceFile, scope, diagnostics);
+    if (written !== undefined) return written.expr;
   }
   if (isConditionalExpression(node))
     return lowerSelect(node, sourceFile, scope, diagnostics, contextual);

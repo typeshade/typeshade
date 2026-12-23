@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 import { compileModule } from '../../../../core/oracle.js';
 import { compileModuleJs } from '../../../../core/cpu-codegen.js';
 
@@ -71,5 +71,22 @@ describe('a const inside a function with a function type on it (change 0162, par
       'TS8020',
       '"g" is a function; its types are written on its own parameters and after them, not as a type on the const.',
     );
+  });
+});
+
+describe('an arrow function whose parameters do not fit the type on its const', () => {
+  it.each([
+    ['(y: vec2) => y.x', 'TS8003', '"y" is written vec2, and "(p1: f32) => f32" passes f32.'],
+    [
+      '(y: f32, z: f32) => y',
+      'TS8019',
+      'This function takes 2 parameter(s), and "(p1: f32) => f32" passes 1.',
+    ],
+  ])('says one sentence for %s', (arrow, code, sentence) => {
+    const halves = bothHalves(
+      `${head}@fragment export function fs(): vec4 { const g: F = ${arrow}; return vec4(1.); }`,
+    );
+    expect(halves.compiler).toEqual([`typeshade ${code}: ${sentence}`]);
+    expect(halves.editor).toContain(halves.compiler[0]);
   });
 });
