@@ -131,6 +131,24 @@ describe('a call reaches the function declared under a constructor name (change 
     );
   });
 
+  it.each(['q', 'sin', 'f32', 'vec3'])(
+    'a function expression that its own variable %s holds calls itself',
+    (name) => {
+      const own = `const ${name} = function ${name}(n: i32): i32 { return n <= 1 ? 1 : n * ${name}(n - 1); };`;
+      const nested = `const ${name} = function ${name}(n: i32): i32 { const h = (m: i32): i32 => m <= 1 ? 1 : m * ${name}(m - 1); return h(n); };`;
+      const ENTRY =
+        '@fragment export function main(): vec4 { const n = g(5); return vec4(n > 0 ? 1. : 0.); }';
+      const g = (body: string): string => `export function g(x: i32): i32 { ${body} }`;
+      for (const body of [
+        `${own}\n${g(`return ${name}(x);`)}`,
+        `${nested}\n${g(`return ${name}(x);`)}`,
+        g(`${own} return ${name}(x);`),
+        `namespace N { export ${own} }\n${g(`return N.${name}(x);`)}`,
+      ])
+        gives(program(`${body}\n${ENTRY}`), [5], 120);
+    },
+  );
+
   it('picks the overload that the argument fits', () => {
     gives(
       program(
