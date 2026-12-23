@@ -3597,6 +3597,61 @@ value every call sees. In a shader each invocation has its own copy, and nothing
 writes to it reaches another. Memory the invocations of one workgroup share is `workgroup<T>`;
 memory every invocation shares is a `storage` binding.
 
+**A write that nothing keeps.** A variable that an entry reads, and that is written only in
+functions that no entry reaches, is a `TS8082` warning on each such write (Rule 12.3, OD-13): the
+host calls such a function by itself, so the value it writes is gone before an entry runs. The
+program still compiles, and the emit is the same. For `time` written in `setTime` and read in `fs`,
+it says `time is written in setTime, and no write of it reaches fs: a top-level let is per
+invocation, so a write in a host call or in another file's entry never reaches fs or a later call.
+Pass the value from the host instead: declare const time: uniform<f32>, and give it at the call.`
+A static field that code writes is such a variable too (§26). The warning does not apply to
+`workgroup<T>`, to a variable that no entry reads, or when an entry, or a function it calls, also
+writes the variable. A kernel function (§65) counts as an entry here. A module with an error
+reports no `TS8082`.
+
+A write does not warn when a function that no entry reaches, the writer or one of its callers,
+reaches both the write and a read of the variable: that host call observes the value. So
+`waveAt(v)` with `t = v; return wave();`, where `wave` reads `t`, is silent. A read inside the write
+statement itself (`time += v`, `t = t * 2.`, or in a function the statement calls, as in
+`t = v + wave()`) does not count, so a write whose only read is there still warns. A write through a
+call argument is the exception: another read of the variable in the statement counts, so
+`return fill(a) + a[0];` is silent. So does a read in a function that the statement calls, and a
+read that the called function makes through its parameter in another statement than the write, as
+in `x[0] = 5.; return x[0];`. A read of another element or field counts too, as in
+`this.x = 4.; return this.y;`. Giving the variable to a function that only writes it is no read, so
+`fill(a); fill(a);` warns twice. A function that the module does not hold, such as a generic
+function that nothing instantiates, counts in the same way: the check reads its source, and counts a
+name only when it resolves by scope to the variable or to a function of the file. A generic function
+inside another function counts only as part of that function. A method call whose
+receiver the source does not name, such as `o.bump()`, counts each method `bump` of the file's
+classes. A read of a property of
+such a receiver, such as `k.n` or a destructured `n`, counts each static field `n` of those classes.
+
+The check reads one file. It warns for a variable that the checked file declares, and it counts
+only that file's entries and kernels, so `compile()` of a file and the editor on it give the same
+warnings. It is silent in these cases:
+
+- the module has no entry, so a lib file is silent although an importer's entry reads its variable;
+- the only writer is a generic function or method that nothing instantiates;
+- only functions that are not entries read the variable;
+- the same entry writes the variable, even after its read;
+- an entry writes `a[0]` and the host writes `a[1]`, since the check does not tell elements apart;
+- a host function reads the variable before it writes it, since the check reads no order;
+- a caller reads it in a statement before the write, as in `setTime(time + v)`;
+- one arm of an `if` or `switch` writes and another reads, or the `if` condition reads it;
+- the variable is declared in another file.
+
+An error that only TypeScript reports, such as `TS2578`, does not remove `TS8082`. A write inside a
+closure names the closure as the writer, such as `w`.
+
+A lib file with its own entry warns for that entry although an importer's entry calls the writer:
+the write does not reach the lib's entry.
+
+To follow the remedy, also remove a host-called reader of the variable, such as `getTime`: a
+function that reaches a binding is not callable from the host (Rule 8.20). A uniform has no
+initializer, so the host supplies the initial value. A `bool` is given as `uniform<u32>`, so each
+read of `x` becomes `x != 0`.
+
 **What is refused.** A `let` with neither a type nor an initializer, a list without an array
 type, a resource type without `declare` (`let x: storage<array<f32>>` is a binding that lost
 its `declare`), a non-constant initializer, an initializer of another type, and a type the

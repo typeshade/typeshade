@@ -17,6 +17,7 @@ export interface BothHalves {
   /** The diagnostics of the language service, each `typeshade TS8xxx: text` or
    *  `typescript NNNN: text`. */
   readonly editor: readonly string[];
+  readonly editorWarnings: readonly string[];
   /** The hover text at the first occurrence of `needle` in the source, or `undefined`. */
   hover(needle: string): string | undefined;
 }
@@ -40,14 +41,18 @@ export function bothHalves(source: string, options: BothHalvesOptions = {}): Bot
   const readDocument = options.compile?.readDocument;
   const service = createTypeshadeLanguageService(readDocument ? { readDocument } : {});
   service.openDocument(fileName, source);
+  const editor = service.getDiagnostics(fileName);
+  const line = (d: (typeof editor)[number]): string =>
+    `${d.source} ${String(d.code)}: ${d.message}`;
   return {
     result,
     compiler: result.diagnostics
       .filter((d) => d.category === 'error')
       .map((d) => `typeshade ${d.code}: ${d.message}`),
-    editor: service
-      .getDiagnostics(fileName)
-      .map((d) => `${d.source} ${String(d.code)}: ${d.message}`),
+    editor: editor.map(line),
+    editorWarnings: editor
+      .filter((d) => d.source === 'typeshade' && d.severity === 'warning')
+      .map(line),
     hover(needle) {
       const offset = source.indexOf(needle);
       if (offset < 0) throw new Error(`bothHalves.hover: "${needle}" is not in the source`);
@@ -64,13 +69,17 @@ export function bothHalves(source: string, options: BothHalvesOptions = {}): Bot
 export function bothTake(source: string, options: BothHalvesOptions = {}): BothHalves {
   const halves = bothHalves(source, options);
   const allowed = options.allowedWarnings ?? [];
-  const all = halves.result.diagnostics
-    .filter((d) => d.category !== 'warning' || !allowed.some((a) => d.message.startsWith(a)))
-    .map((d) => `typeshade ${d.code}: ${d.message}`);
+  const isAllowed = (d: (typeof halves.result.diagnostics)[number]): boolean =>
+    d.category === 'warning' && allowed.some((a) => d.message.startsWith(a));
+  const written = (d: (typeof halves.result.diagnostics)[number]): string =>
+    `typeshade ${d.code}: ${d.message}`;
+  const all = halves.result.diagnostics.filter((d) => !isAllowed(d)).map(written);
   if (all.length > 0) throw new Error(`compile() reported:\n${all.join('\n')}`);
-  if (halves.editor.length > 0) {
-    throw new Error(`the editor reported:\n${halves.editor.join('\n')}`);
-  }
+  const expected = new Set(halves.result.diagnostics.filter(isAllowed).map(written));
+  const unexpected = halves.editor.filter(
+    (line) => !(expected.has(line) && halves.editorWarnings.includes(line)),
+  );
+  if (unexpected.length > 0) throw new Error(`the editor reported:\n${unexpected.join('\n')}`);
   return halves;
 }
 
