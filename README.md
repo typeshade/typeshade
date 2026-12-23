@@ -216,7 +216,7 @@ What it inherits from the language service, it inherits whole:
 
 ## Finding what is large in a shader
 
-`typeshade explain` reads the same files and reports, for each entry, the loops and the functions that it runs, and the characters that each function adds to the emitted text (change 0211). It names only what the source names.
+`typeshade explain` reads the same files and reports, for each entry, the loops and the functions that it runs, the characters that each function adds to the emitted text, and the texture reads of one run (change 0211). It names only what the source names.
 
 ```sh
 npx typeshade explain src/map.shade.ts
@@ -227,6 +227,8 @@ fs, @fragment, line 15
 
                                           WGSL  GLSL
   characters in the functions it reaches   989   871
+  texture reads in one run, at least         0     0
+  texture reads in one run, at most          0     0
 
   loops    turns  at most in one run    WGSL    GLSL  why it stays a loop
   line 11     12                3204  1 loop  1 loop  more than 8 turns
@@ -243,7 +245,9 @@ fs, @fragment, line 15
 
 The characters are the text of the functions that the entry reaches, before any minifier. The declarations of structs, bindings, constants, inputs and outputs are not in them. Text belongs to the function that the author wrote it in, also after the compiler inlines it, and the rows add up to the total. `no source line known` is text that the compiler adds, such as the emulated `f64` functions and the loop of a `reduce`. It can also hold code that the author wrote. `call sites inlined` counts the calls that the compiler replaced with the body of the function. When it copies a function that holds a call, the call counts again in each copy: two calls in a function that it inlines at two places are four call sites. Copies that it makes after it inlines do not count. A function that calls itself, directly or through another function, is `in the loop of its recursion`, because its text is in that loop. When two functions share a value, its text belongs to one of them, and a function whose value the compiler computed has 0 characters. So a share does not say how much smaller the shader is without the function.
 
-`--format json` prints the whole report as data with a `version`, and `null` for an unknown number. The report ends with the errors and warnings of `typeshade check`, and it names each function that no entry reaches. That list does not hold a generic function, a member of a generic class or a function that takes a function when nothing calls it, because the compiled program does not hold it; the report says so. The exit status is 1 when a file has an error, 0 when none has and 2 when the command could not run. The texture reads are not there yet. Neither are the kernels that a host calls and the WebGL2 pass program of a `@compute` entry, which the report names as `not reported yet`.
+`texture reads in one run` gives two bounds. No run makes fewer reads than `at least` or more than `at most`, and it is possible that no run makes exactly that number. They count the emitted code of each target: one arm of an `if`, a `switch` or a `?:`, no read of the right side of `&&` or `||` at least, and an early `return`, `discard`, `break` or `continue`. A `?:` with `textureSample` in an arm runs both arms, because the sample takes its level from the neighbouring pixels. A loop with `unknown` turns that reads a texture makes `at most` unknown. The bounds can be wider in GLSL than in WGSL for a `continue` inside a `switch` of a loop, because GLSL carries that `continue` in a variable that the report does not follow. Each call of `textureSample*`, `textureLoad` or `textureGather*` is one read, however many texels the filter uses, and a size query is none. In GLSL a read of a storage buffer is a texture read, because WebGL2 holds the buffer in a texture. With `f64` numbers the compiler adds a read of a texture of one texel. The report says when it counts one of these two.
+
+`--format json` prints the whole report as data with a `version`, and `null` for an unknown number. The report ends with the errors and warnings of `typeshade check`, and it names each function that no entry reaches. That list does not hold a generic function, a member of a generic class or a function that takes a function when nothing calls it, because the compiled program does not hold it; the report says so. The exit status is 1 when a file has an error, 0 when none has and 2 when the command could not run. The kernels that a host calls and the WebGL2 pass program of a `@compute` entry are not there yet, and the report names them as `not reported yet`.
 
 ## Coding agents
 

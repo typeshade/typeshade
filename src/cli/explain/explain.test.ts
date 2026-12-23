@@ -113,6 +113,8 @@ describe('typeshade explain', () => {
 
                                                 WGSL  GLSL
         characters in the functions it reaches   989   871
+        texture reads in one run, at least         0     0
+        texture reads in one run, at most          0     0
 
         loops    turns  at most in one run    WGSL    GLSL  why it stays a loop
         line 11     12                3204  1 loop  1 loop  more than 8 turns
@@ -142,6 +144,8 @@ describe('typeshade explain', () => {
 
                                                 WGSL
         characters in the functions it reaches   606
+        texture reads in one run, at least         1
+        texture reads in one run, at most          1
 
         loops                           turns  at most in one run         WGSL  why it stays a loop
         line 3 of src/lib.shade.ts *       12             unknown       1 loop  more than 8 turns
@@ -163,6 +167,8 @@ describe('typeshade explain', () => {
 
                                                 WGSL
         characters in the functions it reaches   483
+        texture reads in one run, at least         0
+        texture reads in one run, at most          0
 
         loops                         turns  at most in one run         WGSL  why it stays a loop
         line 3 of src/lib.shade.ts *     12                  12       1 loop  more than 8 turns
@@ -318,6 +324,12 @@ describe('typeshade explain', () => {
                     },
                   ],
                   "noSourceLine": 0,
+                  "textureReads": {
+                    "atLeast": 0,
+                    "atMost": 0,
+                    "includes": [],
+                    "unknown": [],
+                  },
                 },
               },
             ],
@@ -470,6 +482,12 @@ describe('typeshade explain', () => {
                 },
               ],
               "noSourceLine": 161,
+              "textureReads": {
+                "atLeast": 1,
+                "atMost": 1,
+                "includes": [],
+                "unknown": [],
+              },
             },
           },
           {
@@ -561,6 +579,12 @@ describe('typeshade explain', () => {
                 },
               ],
               "noSourceLine": 161,
+              "textureReads": {
+                "atLeast": 0,
+                "atMost": 0,
+                "includes": [],
+                "unknown": [],
+              },
             },
           },
         ],
@@ -661,6 +685,38 @@ export function fs(p: builtin<"position">): vec4 {
       expect.stringMatching(/^  line 7 +20 +20 +1 loop +1 loop /),
       expect.stringMatching(/^  line 7 +9 +9 +1 loop +1 loop /),
     ]);
+  });
+
+  it('gives the texture reads of each target, what they include, and why a bound is unknown', () => {
+    const source = `"use typeshade";
+declare const xs: storage<f32[]>;
+declare const t: texture_2d<f32>;
+@fragment
+export function fs(p: builtin<"position">): vec4 {
+  let a = textureLoad(t, vec2i(p.xy), 0).x + xs[2];
+  for (let i = 0; f32(i) < p.y; i++) { a += sin(a) + xs[i]; }
+  return vec4(a);
+}
+`;
+    const files = { '/p/a.shade.ts': source };
+    const { stdout } = run(['explain', 'a.shade.ts'], files);
+    expect(stdout).toMatch(/^  texture reads in one run, at least +1 +2$/m);
+    expect(stdout).toMatch(/^  texture reads in one run, at most +1  unknown$/m);
+    expect(stdout).toContain(
+      '\n  the texture reads of GLSL include the reads of storage buffers, because WebGL2 holds a storage buffer in a texture\n',
+    );
+    expect(stdout.match(/unknown, line 7: the compiler cannot count its turns/g)).toHaveLength(1);
+    const { files: records } = JSON.parse(
+      run(['explain', '--format', 'json', 'a.shade.ts'], files).stdout,
+    ) as { files: { entries: { glsl: { textureReads: object } }[] }[] };
+    expect(records[0]!.entries[0]!.glsl.textureReads).toEqual({
+      atLeast: 2,
+      atMost: null,
+      unknown: [{ file: 'a.shade.ts', line: 7, reason: 'the compiler cannot count its turns' }],
+      includes: [
+        'the reads of storage buffers, because WebGL2 holds a storage buffer in a texture',
+      ],
+    });
   });
 
   it('says that a function of a recursion runs in the loop of the recursion', () => {
