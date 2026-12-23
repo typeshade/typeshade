@@ -12,6 +12,7 @@ import { markOrigins } from '../../core/explain/origins.js';
 import { ownersIn } from '../../core/explain/owners.js';
 import type { ModuleDecl } from '../../core/ir/index.js';
 import { functionsOf, wgslFunctionsOf } from '../../testing/emitted-functions.js';
+import { readsObserved } from '../../testing/observed-reads.js';
 import { emittedLoops, type EmittedLoop } from '../../testing/emitted-loops.js';
 import { namesFrom } from './names.js';
 import { fileRecord, type LoopRow, type TargetRecord, type TargetTable } from './report.js';
@@ -157,6 +158,50 @@ describe('the report of each example', () => {
       expect(functions.length, where).toBeGreaterThanOrEqual(emitted);
     }
   });
+
+  it('gives two bounds of the texture reads, and a reason for each that is unknown', () => {
+    for (const { where, table } of checked) {
+      const { atLeast, atMost, unknown } = table.textureReads;
+      expect(atLeast, where).toBeGreaterThanOrEqual(0);
+      expect(atMost ?? Infinity, where).toBeGreaterThanOrEqual(atLeast);
+      expect(atMost === null, where).toBe(unknown.length > 0);
+    }
+  });
+
+  it('holds the reads that the CPU makes between the bounds', () => {
+    const ran = { entries: 0, withReads: 0 };
+    const notRun: string[] = [];
+    for (const { file, module, cost } of explainedFiles)
+      for (const { decl, wgsl, glsl } of cost.entries)
+        for (const [target, t] of [
+          ['wgsl', wgsl],
+          ['glsl', glsl],
+        ] as const) {
+          if (!('loops' in t)) continue;
+          const { atLeast, atMost } = t.textureReads;
+          let seen: readonly number[];
+          try {
+            seen = readsObserved(module, decl.name, target, 3);
+          } catch (e) {
+            notRun.push((e as Error).message);
+            continue;
+          }
+          ran.entries++;
+          if (atMost.value !== 0) ran.withReads++;
+          for (const n of seen) {
+            expect(n, `${file} ${decl.name} ${target}`).toBeGreaterThanOrEqual(atLeast);
+            expect(n, `${file} ${decl.name} ${target}`).toBeLessThanOrEqual(
+              atMost.value ?? Infinity,
+            );
+          }
+        }
+    expect(
+      notRun.filter((m) => !/Barrier\(\) waits|missing capabilities/.test(m)),
+      'why an entry did not run',
+    ).toEqual([]);
+    expect(ran.entries).toBeGreaterThan(300);
+    expect(ran.withReads).toBeGreaterThan(35);
+  }, 90_000);
 
   it('leaves text with the function around it, because a mark changes the text, at four places', () => {
     const left = explainedFiles.flatMap(({ file, cost }) =>
