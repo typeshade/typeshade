@@ -338,6 +338,7 @@ describe('typeshade migrate', () => {
       readFile: (path) => files[path],
       writeFile: (path, text) => void (files[path] = text),
       isSymbolicLink: () => false,
+      realPath: (path) => path,
       kind: (path) =>
         files[path] !== undefined
           ? 'file'

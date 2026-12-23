@@ -9,12 +9,12 @@
     }
   },
   "typeshade/emit": {
-    "bytes": 139143,
+    "bytes": 139474,
     "floor": 44200,
     "split": {
-      "initial": 139143,
+      "initial": 139474,
       "floor": 47500,
-      "total": 139143
+      "total": 139474
     }
   },
   "typeshade/fuse": {

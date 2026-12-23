@@ -7,6 +7,8 @@ import { ConfigDocument } from './config-edit.js';
 import { cliHostFileSystem } from './host-file-system.js';
 import { resolvePath, relativeTo } from './paths.js';
 import { configureVite } from './vite-config.js';
+import { AGENTS_FILE, planAgentInstructions, type AgentPlan } from './agent-instructions.js';
+import { claudeImportHint } from './claude-import-hint.js';
 
 const SYNC = 'typeshade sync --allow-empty';
 const CHECK = 'typeshade check --allow-empty';
@@ -62,10 +64,11 @@ export function initializeProject(
   host: CliHost,
   version: string,
   project?: string,
+  agents?: boolean,
 ): number {
   try {
     return withFileSystemApi(root, cliHostFileSystem(host), (api) =>
-      initialize(api, root, host, version, project),
+      initialize(api, root, host, version, project, agents),
     );
   } catch (error) {
     host.stderr(`typeshade init: ${error instanceof Error ? error.message : String(error)}\n`);
@@ -79,6 +82,7 @@ function initialize(
   host: CliHost,
   version: string,
   project?: string,
+  agents?: boolean,
 ): number {
   if (host.kind(root) !== 'directory') throw new Error(`${root}: expected a project directory.`);
   const originals = new Map<string, string | undefined>();
@@ -255,7 +259,6 @@ function initialize(
   }
   shade.strings(['include'], ['**/*.shade.ts']);
   shade.strings(['exclude'], ['node_modules', 'dist']);
-  save(shade);
 
   for (const [key, prefix, fallback] of [
     ['prepare', SYNC, ''],
@@ -312,6 +315,15 @@ function initialize(
     );
   }
 
+  const firstSetup = originals.get(resolvePath(root, shade.file)) === undefined;
+  const instructions: AgentPlan =
+    agents === false
+      ? { section: false }
+      : planAgentInstructions(root, host, agents ?? firstSetup, () => read(AGENTS_FILE));
+  if (instructions.write !== undefined)
+    changes.set(resolvePath(root, AGENTS_FILE), instructions.write);
+  save(shade);
+
   // Check every original before the first write. A conflict never leaves a partial setup.
   for (const path of changes.keys())
     if (host.readFile(path) !== originals.get(path))
@@ -331,5 +343,10 @@ function initialize(
     host.stdout(
       `package.json: scripts.${name} still runs tshc, which no package installs. Write typeshade in its place.\n`,
     );
+  const notes = [
+    instructions.note,
+    instructions.section ? claudeImportHint(root, host, AGENTS_FILE) : undefined,
+  ];
+  for (const note of notes) if (note !== undefined) host.stdout(`${note}\n`);
   return 0;
 }
