@@ -253,7 +253,7 @@ export function lowerSelect(
     pushDiag(diagnostics, sourceFile, node, refusal, TS_CODES.TYPE_MISMATCH);
     return undefined;
   }
-  return scope.selectWithSetup(cond, ifTrue, ifFalse, trueSetup, falseSetup);
+  return scope.selectWithSetup(node, cond, ifTrue, ifFalse, trueSetup, falseSetup);
 }
 
 export function matVecMul(left: Expr, right: Expr): Expr | undefined {

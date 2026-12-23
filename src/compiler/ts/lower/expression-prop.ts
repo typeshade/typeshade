@@ -7,7 +7,7 @@ import { SyntaxKind } from 'typescript/ast';
 import type { Node, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { f32T, i32T, type ShaderType } from '../../../core/ir/types.js';
-import { authorTypeText, irNameOf, writtenText, type LoweringScope } from '../context.js';
+import { irNameOf, writtenText, type LoweringScope } from '../context.js';
 import { kernelStaticReadNames } from '../kernel-loops.js';
 import {
   MATH_MEMBER_NAMES,
@@ -33,22 +33,18 @@ import { refuseUnionUse } from '../union/read.js';
 import { parseSwizzle } from '../swizzle.js';
 import { declaredTypeNamesOf, isLibraryTypeName } from '../type-map.js';
 import { recordKeyText, recordOf, type RecordKeys } from '../key-types.js';
-import {
-  continuesOptionalChain,
-  lowerOptionalChain,
-  lowerOptionalMember,
-  refuseOptionalUse,
-} from './optional-values.js';
+import { lowerOptionalChain, lowerOptionalMember, refuseOptionalUse } from './optional-values.js';
 import { refuseBareAtomic } from './atomics.js';
 import { builtinResultType } from '../../../core/builtins/resolve.js';
 import { isArrayMethod, otherArrayMethod } from './array-methods.js';
-import { receiverOf, type ReceiverRead } from './receiver.js';
+import { readsItsOwnReceiver, receiverOf, type ReceiverRead } from './receiver.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { pushDiag } from './push-diag.js';
 import { TS_CODES } from '../codes.js';
 import { enumMemberNames, staticMemberNames, unknownNameSentence } from '../unknown-names.js';
 import { staticName, writtenOwner } from '../class-names/static-fields.js';
 import { staticFieldRefused } from '../refused-names.js';
+import { unknownField } from './class-methods/static-messages.js';
 import { lowerCollectionSize } from './collections.js';
 import { storageRooted } from './expression-prop/rooted.js';
 import { JS_ARRAY_METHODS } from './expression-prop/js-array-methods.js';
@@ -88,7 +84,7 @@ export function lowerPropertyAccess(
   diagnostics: TsCompilerDiagnostic[],
   receiver: ReceiverRead = receiverOf(node, sourceFile, scope, diagnostics),
 ): Expr | undefined {
-  if (node.questionDotToken !== undefined || continuesOptionalChain(node.expression)) {
+  if (readsItsOwnReceiver(node)) {
     return lowerOptionalChain(node, sourceFile, scope, diagnostics, () =>
       lowerPropertyAccessOf(
         node,
@@ -282,9 +278,13 @@ function lowerPropertyAccessOf(
         hidden !== undefined && hidden.written === prop
           ? `"${prop}" is private to "${owner}", and this code is outside its class body. Reach ` +
               `it through a member "${owner}" declares without the "#".`
-          : unknownNameSentence(`Unknown field "${prop}" on ${authorTypeText(base.type)}.`, prop, [
+          : unknownField(
+              node,
+              base.type.name,
               publicFieldNames(base.type.name, scope),
-            ]),
+              scope,
+              sourceFile,
+            ),
         hidden !== undefined ? TS_CODES.CLASS_MEMBER : TS_CODES.UNKNOWN_NAME,
       );
       return undefined;

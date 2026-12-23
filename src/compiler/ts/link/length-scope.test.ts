@@ -10,6 +10,7 @@ export type Four = 4;
 export type Both = 4;
 export const Both = 5;
 export type Row = array<f32, N>;
+export namespace Q { export const C = 2; }
 export enum P { A = 2, B = A + 1 }
 export function k(): f32 { return 0.; }
 export function h(): f32 { const H = 2; const xs: array<f32, H> = [1., 2.]; return xs[1]; }
@@ -150,6 +151,26 @@ export function f(): f32 { return Q.g() + l.k(); }\n`,
       OPTIONS,
     );
     expect(result.eval!('f')).toBe(2);
+  });
+
+  it.each([
+    ['import type * as l from "./lib.shade";', 'l.N', 'l'],
+    ['import type { Q } from "./lib.shade";', 'Q.C', 'Q'],
+  ])('%s brings no constant for a length (the owner, 2026-11-10)', (line, name, shown) => {
+    const halves = bothHalves(
+      `${D}${line}\nexport function f(xs: array<f32, ${name}>): f32 { return xs[0]; }\n`,
+      OPTIONS,
+    );
+    expect(halves.compiler).toHaveLength(1);
+    expect(halves.compiler[0]).toContain(`TS8022: "${shown}" is a type here, not a value`);
+    expect(halves.editor).toEqual(halves.compiler);
+  });
+
+  it('a type-only import brings the type of an alias and of a member of an enum', () => {
+    const line = 'import type * as l from "./lib.shade";\nimport type { P } from "./lib.shade";';
+    const body =
+      'export function f(): f32 { const a: array<f32, l.Four> = [1., 2., 3., 4.]; const b: array<f32, P.A> = [1., 2.]; return f32(a.length + b.length); }';
+    expect(bothTake(`${D}${line}\n${body}\n`, OPTIONS).result.eval!('f')).toBe(6);
   });
 
   it.each([

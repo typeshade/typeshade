@@ -8,6 +8,9 @@ import {
   type TargetSpellings,
 } from '../../spelling-plan.js';
 import { namesInModule } from '../fresh-names.js';
+import { sealHostSymbols } from '../host-lowering.js';
+import { hostSpelling } from '../../host-spelling.js';
+import { UnsupportedFeatureError } from '../../backend.js';
 import { isHandle } from './textures.js';
 import type { GlComputeProgram } from './constants.js';
 import { spellModule } from '../spell-names.js';
@@ -32,6 +35,10 @@ export interface ClearedModule {
 }
 
 export function clearEmulationNames(m: ModuleDecl): ClearedModule {
+  if ((m.externs ?? []).some((x) => takesEmulationName(hostSpelling(x, 'glsl'))))
+    throw new UnsupportedFeatureError(
+      'glsl: a host symbol with a name the compute emulation declares itself is not supported yet',
+    );
   const authored = spellingsOf(m).glsl;
   const { overrides } = authored;
   const taken = new Set([...namesInModule(m), ...overrides.values()]);
@@ -70,7 +77,7 @@ export function clearEmulationNames(m: ModuleDecl): ClearedModule {
   const module = spellsNothing(renames)
     ? m
     : spellModule(bindNamedCalls(m, renames.funcs), renames, 'glsl', 'some names');
-  return { module, authoredBindings };
+  return { module: sealHostSymbols(module, 'glsl'), authoredBindings };
 }
 
 export function restoreAuthoredNames(

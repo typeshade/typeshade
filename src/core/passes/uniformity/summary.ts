@@ -1,4 +1,5 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
+import { hostNames } from '../../ir/host-functions.js';
 import { eachStmtExpr, eachExpr } from '../../ir/visit.js';
 import { readsInPlace } from '../reads-in-place.js';
 import { effectsOf } from './call-effects.js';
@@ -63,6 +64,7 @@ export function returnDependencies(
     );
   };
 
+  const hostFns = hostNames(m);
   const summaries = new Map<string, Effects>();
   const summaryOf = (call: Call, places: ReadonlySet<string>): Effects | undefined => {
     const f = byName.get(call.fn);
@@ -77,7 +79,7 @@ export function returnDependencies(
           objects: new Map(),
           inPlace: placed,
         }
-      : effectsOf(f, placed, summaryOf, sourceOf);
+      : effectsOf(f, placed, summaryOf, sourceOf, hostFns);
     summaries.set(key, effects);
     return effects;
   };

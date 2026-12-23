@@ -1,10 +1,11 @@
 import type { Expr } from '../../core/ir/nodes.js';
 
-const COPY: unique symbol = Symbol('copied value');
+export const COPIED = '__copiedValue';
 
 export function asCopy(e: Expr): Expr {
-  const copy: Expr & { readonly [COPY]: true } = { ...e, [COPY]: true };
+  const copy: Expr & { [COPIED]?: true } = { ...e };
+  copy[COPIED] = true;
   return copy;
 }
 
-export const isCopy = (e: Expr): boolean => COPY in e;
+export const isCopy = (e: Expr): boolean => (e as { [COPIED]?: true })[COPIED] === true;

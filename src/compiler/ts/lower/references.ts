@@ -158,7 +158,7 @@ export function lowerReferenceArgument(
     if (object && scope.canHoist()) {
       const value = scope.lower.expression(place, sourceFile, scope, diagnostics, param.type);
       if (value === undefined) return undefined;
-      if (typeKey(value.type) === typeKey(param.type)) return scope.hoistVar('_arg', value);
+      if (typeKey(value.type) === typeKey(param.type)) return scope.hoistVar('_arg', value, place);
     }
     return push(
       place,

@@ -1,21 +1,8 @@
-import type {
-  EntityName,
-  ExportSpecifier,
-  Expression,
-  Identifier,
-  ImportSpecifier,
-  TypeNode,
-} from 'typescript/ast';
+import type { EntityName, Identifier, TypeNode } from 'typescript/ast';
 import {
   isConditionalTypeNode,
-  isExportDeclaration,
-  isExportSpecifier,
-  isImportDeclaration,
-  isImportSpecifier,
   isQualifiedName,
   isShorthandPropertyAssignment,
-  isSourceFile,
-  isTypeOnlyImportOrExportDeclaration,
   isTypeQueryNode,
   isTypeReferenceNode,
 } from 'typescript/ast/is';
@@ -28,13 +15,6 @@ import type { Units } from './units.js';
 
 export interface ArraySizes {
   sizeValueOf(id: Identifier): { unit: Unit; name: string } | 'refused' | 'local' | undefined;
-}
-
-function moduleSpecifierOf(spec: ImportSpecifier | ExportSpecifier): Expression | undefined {
-  const declaration = isImportSpecifier(spec) ? spec.parent.parent.parent : spec.parent.parent;
-  return isImportDeclaration(declaration) || isExportDeclaration(declaration)
-    ? declaration.moduleSpecifier
-    : undefined;
 }
 
 function wholeName(id: Identifier): EntityName {
@@ -71,47 +51,19 @@ export function symbolRead(symbols: LinkSymbols, id: Identifier): Symbol | undef
   );
 }
 
-export function createArraySizes(symbols: LinkSymbols, units: Units): ArraySizes {
-  const exportedTypeOnly = (
-    module: Symbol,
-    name: string,
-    seen: Set<Symbol>,
-  ): boolean | undefined => {
-    if (seen.has(module)) return true;
-    seen.add(module);
-    const own = symbols.exportNamed(module, name);
-    if (own !== undefined) return importsTypeOnly(own, seen);
-    let typeOnly: boolean | undefined;
-    const sf = symbols.declarationsOf(module).find(isSourceFile);
-    for (const st of sf?.statements ?? []) {
-      if (!isExportDeclaration(st) || st.exportClause !== undefined) continue;
-      const target = st.moduleSpecifier && symbols.symbolAt(st.moduleSpecifier);
-      if (target === undefined) continue;
-      if (!symbols.exportsOf(target).some((e) => e.name === name)) continue;
-      const via = st.isTypeOnly ? true : exportedTypeOnly(target, name, seen);
-      if (via === false) return false;
-      if (via === true) typeOnly = true;
-    }
-    return typeOnly;
-  };
-  const importsTypeOnly = (symbol: Symbol, seen = new Set<Symbol>()): boolean => {
-    if ((symbol.flags & SymbolFlags.Alias) === 0 || seen.has(symbol)) return false;
-    seen.add(symbol);
-    const decl = symbols.declarationsOf(symbol)[0];
-    if (decl === undefined) return false;
-    if (isTypeOnlyImportOrExportDeclaration(decl)) return true;
-    // Why: `import { N } from "./c"` and `export { N } from "./c"` name a module, whose export
-    // of `N` may come through an `export *`, which leaves no alias symbol to walk.
-    const spec = isImportSpecifier(decl) || isExportSpecifier(decl) ? decl : undefined;
-    const from = spec === undefined ? undefined : moduleSpecifierOf(spec);
-    if (spec === undefined || from === undefined) {
-      const next = symbols.immediateAliasOf(symbol);
-      return next !== undefined && importsTypeOnly(next, seen);
-    }
-    const module = symbols.symbolAt(from);
-    const name = (spec.propertyName ?? spec.name).text;
-    return module !== undefined && exportedTypeOnly(module, name, seen) === true;
-  };
+export function readsConstantLength(symbols: LinkSymbols, id: Identifier): boolean {
+  if (sizeThatNames(id) === undefined) return false;
+  const name = wholeName(id);
+  const read = valueInSize(symbols, isQualifiedName(name) ? (name.right as Identifier) : name);
+  const constant = read && symbols.resolveAlias(read);
+  return constant !== undefined && (constant.flags & SymbolFlags.Variable) !== 0;
+}
+
+export function createArraySizes(
+  symbols: LinkSymbols,
+  units: Units,
+  importsTypeOnly: (symbol: Symbol) => boolean,
+): ArraySizes {
   const typeNamed = (id: Identifier) => {
     const written = symbols.symbolAt(id);
     const symbol = written && symbols.resolveAlias(written);

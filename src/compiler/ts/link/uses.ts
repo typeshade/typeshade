@@ -10,11 +10,18 @@ import { SymbolFlags } from 'typescript/sync';
 import type { Symbol } from 'typescript/sync';
 import { TS_CODES } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import { isArraySize, sizeThatNames, symbolRead, type ArraySizes } from './array-sizes.js';
+import {
+  isArraySize,
+  readsConstantLength,
+  sizeThatNames,
+  symbolRead,
+  type ArraySizes,
+} from './array-sizes.js';
 import { diagnosticInFile } from './host-diagnostic.js';
 import { identifiersIn, isUse } from './identifiers.js';
 import type { LinkSymbols } from './link-symbols.js';
 import type { PlainUses } from './plain-uses.js';
+import { attributeRefusesAlone, readsValue, typeOnlyRefusal } from './type-only.js';
 import type { ProgramFile, SilencedUse, Unit } from './types.js';
 import type { Units } from './units.js';
 
@@ -30,7 +37,15 @@ export interface UnresolvedSize {
   readonly id: Identifier;
 }
 
+export interface TypeOnlyRead {
+  readonly file: ProgramFile;
+  readonly id: Identifier;
+  readonly at: Unit | undefined;
+  readonly refusal: TsCompilerDiagnostic;
+}
+
 export interface UseTable {
+  readonly typeOnlyReads: readonly TypeOnlyRead[];
   readonly written: ReadonlySet<string>;
   readonly globalsOf: ReadonlyMap<Statement, ReadonlyMap<string, Identifier[]>>;
   readonly usesOf: ReadonlyMap<ProgramFile, readonly Use[]>;
@@ -42,18 +57,26 @@ export interface UseInputs {
   readonly symbols: LinkSymbols;
   readonly units: Units;
   readonly sizes: ArraySizes;
+  readonly importsTypeOnly: (symbol: Symbol) => boolean;
   readonly dead: ReadonlySet<Symbol>;
   readonly diagnostics: TsCompilerDiagnostic[];
   readonly silenced: SilencedUse[];
   readonly plain: PlainUses;
 }
 
-export function silenceUse(silenced: SilencedUse[], file: ProgramFile, id: Identifier): void {
-  silenced.push({ file: file.name, start: id.getStart(file.sf), end: id.getEnd(), name: id.text });
+export function silenceUse(
+  silenced: SilencedUse[],
+  file: ProgramFile,
+  id: Identifier,
+  only?: Pick<SilencedUse, 'nameOnly'>,
+): void {
+  const start = id.getStart(file.sf);
+  silenced.push({ file: file.name, start, end: id.getEnd(), name: id.text, ...only });
 }
 
 export function collectUses(inputs: UseInputs): UseTable {
   const { files, symbols, units, sizes, dead, diagnostics, silenced, plain } = inputs;
+  const typeOnlyReads: TypeOnlyRead[] = [];
   const written = new Set<string>();
   const globalsOf = new Map<Statement, Map<string, Identifier[]>>();
   const usesOf = new Map<ProgramFile, Use[]>();
@@ -113,6 +136,16 @@ export function collectUses(inputs: UseInputs): UseTable {
             silence(f, id);
             continue;
           }
+          const isValue = readsValue(id) || readsConstantLength(symbols, id);
+          if (isValue && inputs.importsTypeOnly(symbol)) {
+            const named = isPropertyAccessExpression(p) && symbols.isModule(target) ? p.name : id;
+            const read = named === id ? target : symbols.symbolAt(named);
+            const top = read && units.topNameOf(symbols.resolveAlias(read) ?? read);
+            if (!attributeRefusesAlone(id, top?.unit)) {
+              const refusal = typeOnlyRefusal(f, id, symbols.declarationsOf(symbol)[0]);
+              typeOnlyReads.push({ file: f, id, at: from, refusal });
+            }
+          }
           symbol = target;
         }
         if (symbols.isModule(symbol)) {
@@ -159,5 +192,5 @@ export function collectUses(inputs: UseInputs): UseTable {
       }
     }
   }
-  return { written, globalsOf, usesOf, unresolvedSizes };
+  return { written, globalsOf, usesOf, unresolvedSizes, typeOnlyReads };
 }

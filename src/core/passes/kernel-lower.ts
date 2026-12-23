@@ -160,7 +160,7 @@ export function lowerKernel(
   const writes = fnWrites(m);
   const moduleNames = new Set([
     ...m.bindings.map((b) => b.name),
-    ...(m.vars ?? []).map((v) => v.name),
+    ...[...(m.vars ?? []), ...(m.externs ?? [])].map((v) => v.name),
   ]);
   for (const n of [...(fnReads(m).get(f.name) ?? []), ...(writes.get(f.name) ?? [])])
     if (moduleNames.has(n)) return { noGpu: `it reaches "${n}", which the call does not pass` };

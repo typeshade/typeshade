@@ -161,10 +161,15 @@ const EDITED: readonly (readonly [string, readonly [number, number, number, numb
   ],
   ['[gz[at()], n] = ga;', [1, 2, 1, 2]],
   ['[gz[1], n] = made();', [1, 2, 3, 4]],
+  ['[gz[i32(maybe() ?? 1.) - 6], n] = ga;', [1, 2, 1, 2]],
   ['[gz[poke()], n] = [5., 6.];', [1, 9, 2, 6]],
 ];
 
-const POKE_IS_LOST: ReadonlySet<string> = new Set(['[gz[at()], n] = ga;', '[gz[1], n] = made();']);
+const POKE_IS_LOST: ReadonlySet<string> = new Set([
+  '[gz[at()], n] = ga;',
+  '[gz[1], n] = made();',
+  '[gz[i32(maybe() ?? 1.) - 6], n] = ga;',
+]);
 
 describe('a list assignment whose list changes while it is stored (Rule 7.9, OD-13, #2781)', () => {
   for (const [assignment, sentence] of LOST_LISTS)
@@ -174,6 +179,12 @@ describe('a list assignment whose list changes while it is stored (Rule 7.9, OD-
       it(`is refused: \`${body}\``, () => {
         bothRefuse(listProgram(body), 'TS8099', sentence);
       });
+
+  it('is refused for a place whose moved call writes the list', () => {
+    const late = 'const late = (): f32 | undefined => { ga[1] = 9.; return 1.; }; ';
+    const place = 'gz[i32(late() ?? 0.)]';
+    bothRefuse(listProgram(`${late}[${place}, n] = ga;`), 'TS8099', changed(place));
+  });
 
   it('is refused for a choice that holds a moved call', () => {
     bothRefuse(

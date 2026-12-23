@@ -733,6 +733,8 @@ Do not start Execution Graph or class methods before 2–4 are green. (Class met
 | A module variable declared or used where its address space forbids | `TS8033`. A `let` with neither type nor initializer, a resource type without `declare` (`"dst" is a storage binding the host provides, and needs declare: write "declare const dst: storage<array<f32>, "read_write">".` — the mode is the one the `let` asked for, and a resource with no type argument names the shape `storage<...>`), a `const` with a wrapper, a `workgroup` initializer, a type the space cannot hold, an initializer that is not a constant, or workgroup memory read from a vertex or fragment entry (§24) |
 | A barrier where one cannot stand | `TS8034`. `workgroupBarrier()` or `storageBarrier()` in a vertex or fragment entry, or used as a value (§25). One under a branch the invocations may not share is `TS8052` (§54) |
 | A class member the surface does not take, or a method call the class rules refuse | `TS8035`. A static field that holds a function, a decorator on a method, `this` outside a method, a method called on the class or a static function on a value, a member the class does not have, a member a class that extends declares as another kind than its base, `super.f` on a field that holds a function, a method that changes its object called on a `const` whose value something else may hold, a parameter or a dropped value, one that returns nothing used as a value, a `private`, `protected` or `#x` member named where TypeScript does not allow it, or a changing call on the copy a `return this` method hands back inside an expression (§26) |
+| A call that passes an object, with a later argument that may write into that object and also put another one in its place | `TS8099`: the function would read the object from before, which no target keeps. To read the new object, take the later argument in a `const` on a line of its own first; to read the object as it was, pass a copy (§26, Rule 7.9) |
+| An object literal that calls a function in a field and writes its fields in another order than the type declares, where no statement can hold the call: the body of `(): R => ({ b: g(), a: n })`, a class field's initializer, a loop's condition | `TS8099`: the call would run in the declared order, and TypeScript runs it in the written one. Write the fields in the declared order, or put the object in a `const` first. In a statement the literal runs in the written order (Rule 7.9) |
 | A list assignment that may change its own list: `[gz[f()], n] = ga` where `f` writes an element of `ga`, `[ga[1], ga[0]] = f()` where `f` may give back an array that has a name, and a choice of lists with a `??` in one arm | `TS8099`: TypeScript reads each element just before it stores it, which is not supported yet for these. Write one assignment for each place, copy the list with `.slice()`, or write the choice as an `if` (Rule 7.9) |
 | A call that writes in a `while` condition, anywhere but as one side of its comparison | `TS8006`. The condition runs on every iteration, so the call cannot move ahead of the loop to run in source order; compare the call alone, or call it into a `let` at the end of the body (§26, Rule 7.9) |
 | A write to an element, a field or a component whose own statement calls a function that replaces the object that holds it (`ga[1] = f()` where `f` does `ga = […]`, `s.a[1] = s.renew()`, `v.y += f()`) | `TS8099`, one sentence that names the place (`A place` where a loop header writes two such places and both writes may run code): `"ga[1]" is written here, and a call in this statement may replace the object that holds it. TypeScript writes into the object from before the call, which is not supported yet.` For a vector or a matrix the sentence ends `… TypeScript writes into the vector from before the call, and WGSL into the new one.` "May" stands for an index that the compiler does not know: `ls[i].a[1] = f()` where `f` replaces `ls[j]`. A call that writes elements or fields in place is taken (Rule 7.9, #2693) |
@@ -4066,7 +4068,13 @@ left one. `select(f, t, c)` is a call, so it runs `f`, `t` and `c` in that order
 condition: a call that writes in `f` or in `t` runs whatever `c` is. A call that is the whole of its statement (`const a = rng.next()`, the value of an
 assignment or a `return`, a condition, a selector, a call statement) stays where it is. This is
 the same for a helper that writes a storage binding or a module variable and for an atomic, which
-could write from inside an expression before any of this (§19, §23, §24). A `while` condition
+could write from inside an expression before any of this (§19, §23, §24). A value that the compiler
+itself holds in a temporary (the left operand of `??`, the receiver of `?.`, an argument that the
+called function does not take) keeps its place in the same order: in `ga[0] + (maybe() ?? 3.)` the
+read of `ga[0]` runs before `maybe()`, and in `[a, xs[f() ?? 0]] = [1., 2.]` the store of `a` does. An object argument is no such read, since
+JavaScript passes the object: in `p.mul(p.add(2.))` the method reads the field that `add` wrote. A later argument that may write
+into the object and also put another object in its place is refused (`TS8099`), since no target keeps
+the old one. A `while` condition
 runs on every iteration, so nothing
 in it can move ahead of the loop: a call that writes may be one side of its comparison,
 `while (rng.next() < 0.9)`, and anything deeper is TS8006 with the remedy.
@@ -5525,12 +5533,32 @@ this compiler sees it. A generic here composes calls, selects, indexes and field
 `<T extends number>` is the constraint that admits scalar arithmetic, and the math builtins are
 already generic over `Numeric`.
 
+**A member read is TypeScript's limit too.** A value of a type parameter with no constraint has no
+members, so `q.v` in `function g<Q>(q: Q) { return q.v; }` is refused in both halves:
+`"Q" has no constraint, so a value of it has no "v". Write <Q extends A>.` (`TS8022`). The sentence
+names the one class or interface of the file that has the members, and else an example of the
+form, `<Q extends { v: f32 }>`. A constraint of `unknown`, or of another such type parameter,
+gives no members either. The compiler follows a parameter, a local, a field of `this` and an
+element of an array. It leaves to the editor a read through a call (`id(q).v`), and a read in a
+function that tests the value (`q instanceof A`, `isA(q)`), which may narrow it. A type parameter of
+a function or a class whose constraint leads back to it is refused once: `Type parameter "Q" extends
+itself: its constraint, A | Q, leads back to "Q". Write <Q extends A>.` (`TS8002`).
+
 **Refused, each in one sentence.** A call nothing in which says what the type parameter is; the
 wrong number of type arguments; a type argument that names no type; a type argument that does not
 fit the constraint of its type parameter, `id(x)` of an `f32` where `id<T extends vec2>` (`TS8003`:
 `"T" of "id" extends vec2, and this call makes it f32, which does not fit.`). The compiler reads a constraint of numbers,
 booleans, vectors, matrices and arrays; one that names members is the editor's to check. An argument whose type is
 not the parameter's is the ordinary mismatch, reported against the instance once it exists.
+
+**A method takes type parameters too**, an instance one and a static one (Rule 8.9). It is compiled
+once for each set of type arguments its calls use, as the function is: with `m<T>(x: T): T` in a class
+`C`, `c.m(1.5)` calls `C_m_f32` and `c.m(u32(1))` calls `C_m_u32`. A class that inherits it has instances
+of its own, and in a generic class the method reads the type arguments of both. A method that never
+writes its type parameter is one function, as if it declared none. Two forms are not
+supported yet, and each refusal says so: a call on an object whose class is known only at run time (a
+base type or an interface that holds one of several classes, `TS8099`), and a field that holds a generic
+function (`TS8035`), which a generic method replaces.
 
 A generic CLASS is §32, by the same rule and for the same reason.
 
@@ -5675,7 +5703,8 @@ binding they were written for. Before this item that was refused, with "one decl
 argument set" as the reason — which is what a generic class now is.
 
 **Arithmetic on a type parameter is TypeScript's limit here too**, so a generic class holds,
-selects, indexes and returns, and the arithmetic happens on what it gives back.
+selects, indexes and returns, and the arithmetic happens on what it gives back. A member read of
+a value of a type parameter, and a type parameter that extends itself, are refused as in §30.
 
 **Refused, each in one sentence.** A type argument that is itself a type parameter, because it
 names no layout until the declaration around it is instantiated; the wrong number of type
@@ -11747,9 +11776,11 @@ from, which is the last. Each candidate has a place for the error: the declarati
 expression in the first file; else the outermost use the file writes; else, where the front end
 records no use, its re-export of the entry point that holds the use; else its import of the file below. The error stands in the first
 candidate that reports the same error at that place when it is compiled on its own, and at that
-place: the same code and sentence, about the same span, reported on the same span. Two spans are
+place: the same code and sentence, about the same span, reported on the same span. Two sentences
+that differ only in the remedy after the claim are the same, and the owner's is the one shown. Two spans are
 the same when they end together and start together or with only `export`, optionally
-`default`, and whitespace and comments between their starts; a nested expression is another span. So an error
+`default`, and whitespace and comments between their starts; a nested expression is another span. An error of a
+whole declaration starts at its `export`, whichever file the compile starts from. So an error
 located in an imported file is one that file reports there when it is compiled on its own, and a
 mistake of a file in the middle of a chain of imports is reported in that file and not again in each file above it. A
 middle file whose own program reports the refusal at another of its calls (it makes the
@@ -11790,6 +11821,15 @@ TypeScript's report of the same mistake (`TS2307`, `TS2305`, `TS2724`, `TS2459`,
 | an import that names nothing                 | `This import names nothing, and importing a shader module does nothing else. Import the names you use: import { name } from "./noise.shade.ts".` |
 | `import(...)`, `require(...)` or `import x = require(...)` | `A shader module is imported by an import declaration at the top of the file: import { name } from "./noise.shade.ts".` |
 | a module namespace used as a value           | `"noise" is a module namespace, read one name at a time (noise.name). It is not a value.`                                             |
+
+**A type-only import brings no value.** `import type { N }`, `import { type N }` and
+`import type * as lib` bring what a type names, as TypeScript reads them, and so does a name that an
+`export type` drops on its way. A read of one as a value (an operand, an argument, a call, `new`, a
+static field, a base class, an override in `@compute([N])`) is `TS8022`, on the name, at each read,
+in place of TypeScript's TS1361 and TS1362:
+`"N" is a type here, not a value: this file imports it with "type". Write import { N } from "./noise.shade.ts".`,
+or `"N" is a type here, not a value: a "type" import or export on its way to this file drops the value. Write that one without "type".`
+As the size of an array it is the `TS8002` of any name that is no override (§24).
 
 **Not yet.** A host file that imports a package's `.shade.ts` itself, through the Vite plugin: the
 plugin writes a module's host view beside it, and a package's directory is not the project's to
@@ -14151,7 +14191,8 @@ Both comparisons apply where `===` applies to `T` (§27, §52): on a vector the 
 vector of bools picked by the flag through `select`, and on a struct, an array or a matrix the
 comparison is refused with `Compare the fields, or test the flag alone, "v !== undefined".` A
 value a lowering reads twice, a call (`f(x) ?? d` reads its flag and its value), is bound once
-to a temporary ahead of its statement (`let _opt = root(x);`), since a call runs once; a name
+to a temporary ahead of its statement and after what stands on its left (`let _opt = root(x);`,
+Rule 7.9), since a call runs once; a name
 or a member of one needs none. Where no statement can take the temporary, a loop's condition,
 it is refused: `TS8099 "f(x)" is read twice here, for its flag and its value, and runs once:
 take it in a const on a line of its own first, or, in a loop's condition, in a local the body
