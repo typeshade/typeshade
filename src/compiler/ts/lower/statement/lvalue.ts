@@ -151,8 +151,7 @@ export function lowerLValue(
   }
   if (dropsRecoveredUse(sourceFile, binding)) return undefined;
   binding.capture?.byRef();
-  recordLoweredExpression(sourceFile, node, binding.type);
-  return withSpan(
+  const target = withSpan(
     {
       op: binding.kind === 'param' ? 'param' : 'varref',
       type: binding.type,
@@ -161,6 +160,8 @@ export function lowerLValue(
     sourceFile,
     node,
   );
+  recordLoweredExpression(sourceFile, node, target);
+  return target;
 }
 
 function lowerMemberLValue(

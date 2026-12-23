@@ -81,6 +81,7 @@ export function builtinReadingsOf(
   const read = args.some((a) => a.some((x) => x.tree || x.unknown === true));
   if (args.some((a) => a.length === 0)) {
     if (!read || !tainted()) return [];
+    if (!args.flat().some((x) => x.tree)) return [UNKNOWN];
     const agrees = (xs: readonly Reading[], i: number): boolean =>
       agreesAsLowered(nodes[i]!, xs) || agreesAsLowered(nodes[i]!.parent, xs);
     if (args.every(agrees)) return [AGREEING];

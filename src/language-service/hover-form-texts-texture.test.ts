@@ -65,7 +65,7 @@ describe('the hover and signature help of a call of a texture function', () => {
     const item = help?.signatures[help.activeSignature ?? 0];
     expect(help?.activeParameter).toBe(4);
     expect(item?.label).toBe(
-      'textureSampleLevel(texture: texture_2d_array<f32>, sampler: sampler, coords: vec2, array_index: f32, level: f32): vec4',
+      'textureSampleLevel(texture: texture_2d_array<f32>, sampler: sampler, coords: vec2, array_index: i32, level: f32): vec4',
     );
     expect(item?.parameters.map((p) => p.documentation)).toEqual([
       'The 2D array float texture to sample. WGSL names it `t`.',

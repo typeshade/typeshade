@@ -77,6 +77,7 @@ const checkStatus = (files: Files): number => {
     cwd: '/p',
     readFile: (path) => files[path],
     writeFile: () => undefined,
+    isSymbolicLink: () => false,
     kind: (path) =>
       files[path] !== undefined
         ? 'file'

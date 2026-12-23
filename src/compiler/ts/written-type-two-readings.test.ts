@@ -844,3 +844,28 @@ describe('a written type over a default and an integer constant with no written 
     );
   });
 });
+
+describe('min over a value that no tree reaches, beside a typed i32', () => {
+  const kernel = (body: string): string =>
+    `"use typeshade";\nconst TILE: override<u32> = 2;\n` +
+    'declare const at: storage<array<i32>>;\n' +
+    'declare const xs: storage<array<f32>, "read_write">;\n' +
+    'let tile: workgroup<array<f32, TILE>>;\n' +
+    `@compute([1, 1, 1]) export function k(): void {\n  let i = at[0];\n  ${body}\n}\n`;
+
+  it.each([
+    'tile[i & 1] = 9.; xs[0] = tile[min(i, i32(TILE) - 1)];',
+    'tile[i & 1] = 9.; xs[0] = xs[min(i, i32(TILE) - 1) + 1];',
+    'tile[i & 1] = 9.; const m: i32 = min(i, i32(TILE)); xs[m] = 1.;',
+  ])('takes %s, where another line holds a bit operator', (body) => {
+    bothTake(kernel(body));
+  });
+
+  it('refuses it where a tree reaches the value', () => {
+    bothRefuse(
+      kernel('const h = 1 << 30; xs[0] = xs[min(h + h, i32(TILE) - 1)];'),
+      'TS8003',
+      'The compiler cannot prove that the u32 bits and the TypeScript value of "h + h" agree, so the "min" does not say which value it means. Write "i32(h + h)" for the i32 value.',
+    );
+  });
+});
