@@ -150,7 +150,7 @@ Each principle comes with the question a reviewer asks of a new public API.
    refusal, for a GPU result that differs from the oracle, and for a performance warning.
    _Test:_ does any failure this API can produce name generated text instead of the source?
 4. **No ceremony, and one honest boundary.** There is no device setup, and the configuration is
-   the setup surface §64 lists: the plugin line, two `tsconfig` lines and `tshc sync`. A
+   the setup surface §64 lists: the plugin line, two `tsconfig` lines and `typeshade sync`. A
    call that runs on the GPU is queued, and it returns without waiting. `await` appears only
    where the host reads a GPU result, because that read is asynchronous in every browser. It is
    shown once, where it costs something. This is how CuPy, PyTorch and JAX already work: calls
@@ -175,7 +175,7 @@ Each principle comes with the question a reviewer asks of a new public API.
    an npm package, and it is imported by name.
    A shader file imports another by a relative path (change 0022) and a package's by the
    package's name (change 0024), the same way on every path: `compile()`, the Vite plugin,
-   `tshc` and the language service find the package in `node_modules` and read the shader module
+   the `typeshade` command and the language service find the package in `node_modules` and read the shader module
    it publishes under the `typeshade` condition of its `exports` (surface §68). The rule is
    `resolveSpecifier` in `src/compiler/ts/specifier.ts`, one for the compiler and the editor.
    _Test:_ can a developer use a library of TypeShade functions from npm without copying its

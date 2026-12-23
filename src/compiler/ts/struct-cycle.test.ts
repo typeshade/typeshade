@@ -258,7 +258,7 @@ describe('a struct that holds itself (#1204)', () => {
     ]);
   });
 
-  it('tshc check reports it once and does not throw', () => {
+  it('typeshade check reports it once and does not throw', () => {
     const source = program('interface R { a: f32; r: R; }');
     const report = checkDocuments([{ path: 'a.ts', uri: FILE, text: source }]);
     expect(report.diagnostics.map((d) => `${String(d.code)} ${d.message}`)).toEqual(ONE(R_CYCLE));

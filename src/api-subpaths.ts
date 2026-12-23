@@ -51,8 +51,8 @@ export const API_SUBPATHS = [
  *  to document or snapshot; the declarations carry their own prose, and `ambient.ts` carries the
  *  reasoning. Both are kept in their own list rather than as rows of the doc gate's allowlist so
  *  "wholesale" is never available as an escape hatch for real debt.
- *  `./runtime/internal` is what a module the Vite plugin generates imports, and nothing else
- *  does (changes 0009 and 0025): its names are the contract between the generator and its
- *  output, from the same package version, and change with them, so no reader is promised them.
+ *  `./runtime/internal` is what a module the Vite plugin generates imports, and `./cli` is what
+ *  the bin of `@typeshade/cli` imports (changes 0009, 0025 and 0204). Each is a contract between
+ *  two parts of one package version, so no reader is promised its names.
  *  `./runtime`, the program runtime, and `./emit`, its load-time emitter, are API since change 0025. */
-export const NOT_API_SUBPATHS = ['./examples', './shade', './runtime/internal'] as const;
+export const NOT_API_SUBPATHS = ['./cli', './examples', './shade', './runtime/internal'] as const;
