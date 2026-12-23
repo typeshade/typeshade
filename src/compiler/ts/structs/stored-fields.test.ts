@@ -94,3 +94,29 @@ describe('the functions of a field that becomes a stored field', () => {
     });
   }
 });
+
+describe('a field of one name along a class chain becomes a stored field together', () => {
+  const classes = `class S extends B { g: F = (a: f32) => a + 30.; }
+class T extends B { g: F = (a: f32) => a + 40.; }\n`;
+  it('is assigned on the base, and the derived class keeps its own function', () => {
+    agrees(
+      'const b = new B(); b.g = sq; const s = new S(); return vec4(b.call(3.), s.call(3.), 0., 1.);',
+      [9, 33, 0, 1],
+      classes,
+    );
+  });
+  it('is assigned on the derived class, and the base keeps its own function', () => {
+    agrees(
+      'const s = new S(); s.g = sq; const b = new B(); return vec4(s.call(3.), b.call(3.), 0., 1.);',
+      [9, 4, 0, 1],
+      classes,
+    );
+  });
+  it('is assigned on one sibling', () => {
+    agrees(
+      'const t = new T(); t.g = sq; const s = new S(); return vec4(t.call(3.), s.call(3.), 0., 1.);',
+      [9, 33, 0, 1],
+      classes,
+    );
+  });
+});
