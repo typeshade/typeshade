@@ -22,7 +22,7 @@ import {
 } from 'typescript/ast/is';
 import { skipParenNodes, writtenNumber } from './written-syntax.js';
 
-function storesTo(name: string, body: Node): boolean {
+export function storesTo(name: string, body: Node): boolean {
   let found = false;
   const visit = (n: Node): void => {
     if (found) return;

@@ -628,6 +628,11 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   levels spelled one literal 4,096 times. Each node is now spelled once for each position. The emitted
   text does not change, and no bundle budget rises. A chain of float `%` on GLSL ES 3.00 (#2552) and
   a chain of property reads or methods (#2551) still grow.
+- **A function that grows an array sees a counter that an arrow function writes** (#2931; Rule 8.23).
+  `for (let j: u32 = 0; j < out.length; j++) { const f = (): void => { j += 1; }; f(); s += out[j]; }`
+  read past the length of `out` with no error, and gave a wrong value. It throws the `RangeError` that
+  `j += 1;` in place of the call throws. A counter that such a function moves back made the call throw
+  "the compiler reserved too few"; the array now grows as it runs.
 - **Two draws that read one indirect record show the same copy on all three tiers** (change 0185,
   V19 closed; OD-15). A host `set()` of the record `Buffer` between two `draw()` calls, in one pass
   or in two frames, now shows the later copy to both draws on WebGPU, on WebGL2 and on the CPU tier,
