@@ -239,6 +239,12 @@ const SIZES = [
   [5000, 29],
 ] as const;
 
+/** The sizes that a kernel runs at. A quadratic one stops at 300: at 5000 one oracle run of
+ *  `closureMethods` takes a minute, and its cases need eight (two seeds, plain and boundary
+ *  arguments, two precisions). */
+const sizesFor = (c: KernelCorpus): readonly (typeof SIZES)[number][] =>
+  c.features['quadratic'] === 1 ? SIZES.filter(([n]) => n <= 300) : SIZES;
+
 // ─── the jobs ────────────────────────────────────────────────────────────────────────────────
 
 /** One buffer of a job, its bytes as 32-bit words, so a float crosses to the page bit for bit. */
@@ -423,6 +429,19 @@ const viewOf = (words: readonly number[]): DataView => new DataView(Uint32Array.
 
 // ─── building a case ─────────────────────────────────────────────────────────────────────────
 
+const onceForEach = <T>(make: (m: ModuleDecl) => T): ((m: ModuleDecl) => T) => {
+  const made = new WeakMap<ModuleDecl, { readonly value: T }>();
+  return (m) => {
+    let held = made.get(m);
+    if (held === undefined) made.set(m, (held = { value: make(m) }));
+    return held.value;
+  };
+};
+
+/** The manifest of a module and its WGSL, each made once: every case of a kernel shares its plan. */
+const manifestOf = onceForEach((m) => buildManifest(m));
+const wgslOf = onceForEach((m) => emitModule(m));
+
 function caseOf(
   c: KernelCorpus,
   plan: KernelPlan,
@@ -432,7 +451,7 @@ function caseOf(
   held?: HeldLengths,
 ): Case {
   const f = c.module.funcs.find((x) => x.name === c.kernel)!;
-  const manifest = buildManifest(plan.module);
+  const manifest = manifestOf(plan.module);
   const bindingOf = (name: string) => {
     const b = manifest.bindings.find((x) => x.name === name);
     if (b?.layout === undefined) throw new Error(`gpu-differential: no layout for "${name}"`);
@@ -532,7 +551,7 @@ function caseOf(
     ...(held !== undefined ? { held } : {}),
     job: {
       id: key,
-      wgsl: emitModule(plan.module),
+      wgsl: wgslOf(plan.module),
       buffers,
       entries,
       steps: schedule.steps.map((s) => ({
@@ -553,7 +572,7 @@ function caseOf(
  *  length of each held array, from its word (change 0094). */
 function gotOf(k: Case, r: JobResult): Outcome {
   const f = k.c.module.funcs.find((x) => x.name === k.c.kernel)!;
-  const manifest = buildManifest(k.plan.module);
+  const manifest = manifestOf(k.plan.module);
   const layoutOf = (name: string) => manifest.bindings.find((b) => b.name === name)!;
   const arrays: CpuValue[] = [];
   f.params.forEach((p, i) => {
@@ -1263,7 +1282,7 @@ async function webgpuArm(page: Page): Promise<number> {
     ];
   });
   const cases = lowered.flatMap(({ c, plan }) =>
-    SIZES.flatMap(([n, h]) =>
+    sizesFor(c).flatMap(([n, h]) =>
       [false, true].map((boundary) =>
         caseOf(
           c,
@@ -2020,12 +2039,8 @@ async function chainInPage(input: { jobs: ChainJob[]; broken?: string }): Promis
   };
 }
 
-/** The manifest of a module, built once. */
-const manifests = new WeakMap<ModuleDecl, ReturnType<typeof buildManifest>>();
 function layoutIn(m: ModuleDecl, name: string): PackLayout {
-  let manifest = manifests.get(m);
-  if (manifest === undefined) manifests.set(m, (manifest = buildManifest(m)));
-  const b = manifest.bindings.find((x) => x.name === name);
+  const b = manifestOf(m).bindings.find((x) => x.name === name);
   if (b?.layout === undefined) throw new Error(`gpu-differential: no layout for "${name}"`);
   return b.layout;
 }
