@@ -1,17 +1,11 @@
 import { SyntaxKind } from 'typescript/ast';
 import type { AccessorDeclaration, Expression, Node } from 'typescript/ast';
-import {
-  isBinaryExpression,
-  isCallExpression,
-  isPostfixUnaryExpression,
-  isPrefixUnaryExpression,
-  isPropertyAccessExpression,
-  isPropertyDeclaration,
-} from 'typescript/ast/is';
+import { isPropertyAccessExpression, isPropertyDeclaration } from 'typescript/ast/is';
 import type { CollectedStruct } from '../../struct-model.js';
 import { emittedMemberName, writtenMemberName } from '../../class-names/member-names.js';
 import { isStaticMember } from '../../class-names/member-modifiers.js';
 import { mergedConstant } from '../../class-names/static-fields.js';
+import { memberUses, type MemberUse } from './accessed-member.js';
 import type { MemberFunction } from './model.js';
 import { superFnName, MISSING_HALF } from './model.js';
 import { accessorHalf } from './member-lookup.js';
@@ -50,7 +44,7 @@ function ownMethod(
 }
 
 export interface SuperRef {
-  readonly kind: 'method' | 'get' | 'set';
+  readonly kind: MemberUse;
   readonly member: string;
 }
 
@@ -62,27 +56,7 @@ export function eachSuperRef(node: Node, f: (ref: SuperRef) => void): void {
   const walk = (n: Node): void => {
     if (isPropertyAccessExpression(n) && isSuper(n.expression)) {
       const member = n.name.text;
-      const parent = n.parent;
-      if (isCallExpression(parent) && parent.expression === n) {
-        f({ kind: 'method', member });
-      } else if (
-        isBinaryExpression(parent) &&
-        parent.left === n &&
-        parent.operatorToken.kind >= SyntaxKind.FirstAssignment &&
-        parent.operatorToken.kind <= SyntaxKind.LastAssignment
-      ) {
-        if (parent.operatorToken.kind !== SyntaxKind.EqualsToken) f({ kind: 'get', member });
-        f({ kind: 'set', member });
-      } else if (
-        (isPrefixUnaryExpression(parent) || isPostfixUnaryExpression(parent)) &&
-        (parent.operator === SyntaxKind.PlusPlusToken ||
-          parent.operator === SyntaxKind.MinusMinusToken)
-      ) {
-        f({ kind: 'get', member });
-        f({ kind: 'set', member });
-      } else {
-        f({ kind: 'get', member });
-      }
+      for (const kind of memberUses(n)) f({ kind, member });
     }
     n.forEachChild(walk);
   };

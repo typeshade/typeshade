@@ -2,8 +2,8 @@ import type { Declaration, Node, SourceFile } from 'typescript/ast';
 import { isIdentifier, isVariableStatement } from 'typescript/ast/is';
 import type { FuncDecl, ModuleVarDecl } from '../../core/ir/nodes.js';
 import type { SourceSpan } from '../../core/ir/span.js';
-import { emittedMemberName } from './class-names/member-names.js';
 import { staticFieldDeclarations } from './class-names/static-fields.js';
+import { staticFieldsByVariable } from './class-names/static-variables.js';
 import { TS_CODES } from './codes.js';
 import { diagnosticAtSpan } from './diagnostic.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
@@ -23,7 +23,6 @@ import {
   writtenAt,
   type Write,
 } from './lost-writes/uses.js';
-import { staticConstName } from './static-const-name.js';
 import { isOwn } from './lost-writes/taken-names.js';
 
 export const lostWriteMessage = (
@@ -84,12 +83,7 @@ export function warnLostWrites(
   diagnostics: TsCompilerDiagnostic[],
   emitted: readonly { readonly name: string }[],
 ): void {
-  const statics = new Map(
-    [...staticFieldDeclarations(sourceFile).keys()].map((field) => {
-      const dot = field.indexOf('.');
-      return [staticConstName(field.slice(0, dot), emittedMemberName(field.slice(dot + 1))), field];
-    }),
-  );
+  const statics = staticFieldsByVariable(sourceFile);
   const declaredHere = ownVariables(sourceFile, statics);
   const perInvocation = new Map(
     vars

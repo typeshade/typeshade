@@ -2439,6 +2439,12 @@ The emitted WGSL keeps `WG_SIZE` in both declarations. The host chooses a specia
 is supported only as the outer array in workgroup memory, and WebGPU accepts only positive sizes
 within the active device's limits.
 
+`scratch.length` is the value that the pipeline gives, on every tier: `i32(WG_SIZE)` in the WGSL.
+A loop over the array, an array method and `max(scratch)` visit each element that the pipeline
+allocates. `scratch.map(f)` is refused (TS8099), since only workgroup memory holds an array of such a
+length: run `scratch.forEach(…)` and store each value. The length is no constant, so it is no
+`case` and no length of a new array.
+
 **An override may not take the name of a struct field or a resource.** That `#define` is a
 preprocessor substitution, so it rewrites every later occurrence of the name, a declaration
 included: an override called `uv` beside a `@location(0) uv` varying emitted `#define uv 0.85`
@@ -5261,6 +5267,35 @@ nothing. `super.sdf(p)` in an overriding method runs the base's body on this obj
 against this class as `Ring_super_Circle_sdf`. The base is named as well as the class, so a body
 re-lowered two steps down still counts its own `super` from where it was written, and a chain of
 three terminates.
+
+A method or an accessor that a base constructor calls on `this` is the one of the class that `new`
+names, as in JavaScript. Where a derived class overrides something the base constructor runs, the
+base constructor is emitted once more for the derived class, on its own object
+(`Ring_super_Circle_new`), and `super(...)` calls that one:
+
+```ts
+class A {
+  t: f32;
+  constructor(public a: f32) {
+    this.t = this.v();
+  }
+  v(): f32 {
+    return this.a;
+  }
+}
+class B extends A {
+  override v(): f32 {
+    return this.a * 3.0;
+  } // new B(2.).t is 6
+}
+```
+
+At that moment the fields of the derived class have no value yet. An override that reads one is
+refused (TS8035) where the program constructs the class or exports it, since JavaScript reads `undefined` there:
+`"B.v" reads "this.b" while the constructor of "A" runs, before "B" gives "b" a value: JavaScript
+reads undefined there. Move the call out of "A", to the constructor of "B" after "super(...)", or
+declare "b" in "A".` So is a write to such a field that nothing sets after `super(...)`, which
+JavaScript loses, and an override that is a field holding a function.
 
 **Refused, each with the reason.** A base this file does not declare as a struct; a cycle, named
 through its chain; a field that changes type on the way down; and a generic base, which is one
@@ -13087,8 +13122,9 @@ array or the element is `TS8099`.
 
 **A second name.** An object that has two names is one object, as in JavaScript. The compiler
 never compiles a program to a copy that JavaScript would not make. Six rules keep that
-(change 0142, Amendments A3 and A4; Rule 8.8). Rules 1 to 5 read one function. Rule 6 reads the
-whole program. A refusal is `TS8099`, not supported yet, unless a rule names another code. The
+(change 0142, Amendments A3 and A4; Rule 8.8). Rules 1 to 5 read one function, and rule 4 reads
+the functions that it calls too where the object is a module variable. Rule 6 reads the whole
+program. A refusal is `TS8099`, not supported yet, unless a rule names another code. The
 snippets below use these types:
 
 ```ts
@@ -13188,7 +13224,11 @@ export function f(): f32 {
    `let`, and a `const` where the function writes an object after the declaration, is `TS8099`:
    `"c" would name an object that "pick(a, b)" gives back, which may already have a name, and the
    function writes an object after that`. A call that is read directly, `pick(a, b).x`, is no
-   declaration and no refusal.
+   declaration and no refusal. A function that the body calls after the declaration counts too
+   where the object is a module variable: `const p = current(); step(); return p[0];`, where
+   `current` returns the module array `ga` and `step` writes it, is `TS8099`, and the sentence
+   names the form that works, `const p = ga`. A read of `p` that no such write comes before is
+   taken.
 
 ```ts
 // accepted: rule 4. The function writes no object after the declaration.
@@ -13360,8 +13400,9 @@ every target reads the write through the reference.
 names. Stage 1 refuses it where a target could disagree. One call must not take two arguments
 whose places share a root, the local, module variable or binding they are reached through, when
 the callee writes either. It must not take a module variable or a binding that the callee also
-reads or writes by its name, when either side is written. A method's object and a variable a
-local function writes count. Each is `TS8074`, which names the variable and says "not supported
+reads or writes by its name, when either side is written. Where the callee only reads its
+parameter, that is refused when a read of the parameter comes after the write of the variable. A
+method's object and a variable a local function writes count. Each is `TS8074`, which names the variable and says "not supported
 yet (change 0142, stage 2)":
 
 ```ts

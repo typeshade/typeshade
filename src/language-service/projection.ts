@@ -137,7 +137,7 @@ export function planInsertions(
     const spelled = type === undefined ? undefined : memberSpelling(type);
     if (spelled === undefined) continue;
     const receiver = typeOf((call.expression as PropertyAccessExpression).expression);
-    const size = receiver?.kind === 'array' ? receiver.size : undefined;
+    const size = receiver?.kind === 'array' && !receiver.sizeOverride ? receiver.size : undefined;
     const args = size === undefined ? spelled : `${spelled}, ${String(size)}`;
     out.push({ at: call.expression.getEnd(), text: `<${args}>` });
   }

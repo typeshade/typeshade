@@ -223,7 +223,7 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   cast's type, every accepted mutant of the examples, which Tint and WebGL2 must accept unless
   `scripts/mutant-arm-known.ts` lists it (the mutant arm, Rule 13.3), two
   modules of one layout file, drawn with one bind group to the pixels of the one-module program
-  (change 0210), and the
+  (change 0210), the walks over a workgroup array that an `override` sizes (#3089), and the
   conformance suite of the render hardware interface on its WebGPU and WebGL2 backends (change
   0120), and draws into a WebGL2 context that the host made (`scripts/host-canvas-arm.ts`), with
   the default attributes and with `antialias: false`: the call layer, the program runtime and
