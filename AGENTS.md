@@ -179,6 +179,12 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   `typescript` at TypeNN's root (change 0198).
   Source changes, manual dispatches and a weekly schedule run this gate;
   GPU coverage remains in the compiler gates and TypeNN's own GPU workflow.
+  A second job puts the candidate in the place of `vendor/typeshade` in a pinned
+  vscode-typeshade checkout. It runs the build, the type check and the unit tests, without
+  Electron or a browser. It runs on each push to `main` that the workflow takes, and on a pull
+  request only when `src/language-service/`, `src/index.ts`, `src/debug.ts`, `src/runtime.ts`,
+  `src/wasm.ts`, `src/compiler/ts/codes.ts`, `package.json` or the workflow changes. It is not a required check. Move its
+  pin deliberately.
 - `.github/workflows/package-smoke.yml` builds one tarball and installs it in fresh consumers
   on Linux (Node 20, 22 and 24), Windows and macOS (Node 24). `scripts/package-smoke.mjs`
   imports every runtime export, checks compile/eval and CLI acceptance/refusal, and builds and
@@ -352,11 +358,12 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
     `scripts/move-purity.ts`. It runs `source and policy checks`, the pinned TypeScript unit
     shards, their `typecheck + unit` aggregate and `traceability (Doorstop)`. It skips the
     `consumer-types` job, the compile gate, the user journeys, the render gate and
-    the perf gate. The package smoke and the TypeNN build do not run.
+    the perf gate. The package smoke and the downstream builds do not run.
   - `move pure`: the same for a range that declares `Move: pure` and passes the checker, but the
     compile gate and the user journeys run, and the package smoke runs on `ubuntu-latest` with
-    Node 24 only. The TypeNN build runs.
-  - `code`: every other pull request that is ready for review, and every push to `main`, dispatch and release. Every job runs.
+    Node 24 only. The TypeNN build runs, and the editor build runs when its paths change.
+  - `code`: every other pull request that is ready for review, and every push to `main`, dispatch and release. Every job runs, but for the editor build on a
+    pull request that changes none of its paths.
     The `move` output of `scope` is `comments` or `pure` only when the job's own run of
     `bun run move:check --base "origin/$BASE" --require --title "$PR_TITLE" --json` exits 0 and
     its JSON has `pure: true` and `declared` equal to that mode. Any other result is `none`. The job

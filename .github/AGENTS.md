@@ -14,7 +14,7 @@ CI, release and review configuration. Score 10, distinct domain: YAML workflows 
 | Main gate and required checks           | `workflows/ci.yml`                        |
 | One unit-shard set                      | `workflows/ci-unit.yml` (`workflow_call`) |
 | Release to npm                          | `workflows/publish.yml`                   |
-| TypeNN downstream build                 | `workflows/downstream.yml`                |
+| TypeNN and vscode-typeshade downstream  | `workflows/downstream.yml`                |
 | Tarball install on OS and Node matrix   | `workflows/package-smoke.yml`             |
 | Issue context pack                      | `workflows/issue-scope.yml`               |
 | MNIST WebGL2 stage checks               | `workflows/mnist-webgl2-validation.yml`   |

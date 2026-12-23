@@ -2,6 +2,7 @@ name: downstream
 
 # Test the compiler candidate before downstream maintainers update their own pin.
 # TypeNN consumes a source archive, so use the same installation boundary here.
+# The editor repository consumes a submodule at vendor/typeshade, so replace that directory.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -33,8 +34,8 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # A pull request whose range declares and passes `Move: comments` skips the TypeNN build.
-  # `Move: pure` and every other event run it.
+  # A pull request whose range declares and passes `Move: comments` skips the downstream builds.
+  # `Move: pure` and every other event run TypeNN.
   scope:
     name: move scope (downstream)
     runs-on: ubuntu-latest
@@ -42,6 +43,7 @@ jobs:
     outputs:
       move: ${{ steps.move.outputs.move || 'none' }}
       draft: ${{ github.event.pull_request.draft == true && 'true' || 'false' }}
+      editor: ${{ steps.editor.outputs.editor || 'true' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -54,6 +56,22 @@ jobs:
           event: ${{ github.event_name }}
           base: ${{ github.base_ref }}
           title: ${{ github.event.pull_request.title }}
+      # The editor job takes about as long again as TypeNN's, so on a pull request it runs only
+      # when a file the editor names changes: the entry points it imports, and the diagnostic
+      # codes its skill test lists. On a push to main that this workflow takes, it always runs.
+      # A diff that fails runs it too: this step must not skip the TypeNN job.
+      - id: editor
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          # --no-renames lists the old path too, so a moved entry point counts.
+          if changed=$(git diff --no-renames --name-only "origin/$BASE...HEAD") &&
+            ! grep -qE '^(src/language-service/|src/(index|debug|runtime|wasm)\.ts$|src/compiler/ts/codes\.ts$|package\.json$|\.github/workflows/downstream\.yml$)' <<< "$changed"; then
+            echo "editor=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "editor=true" >> "$GITHUB_OUTPUT"
+          fi
 
   typenn:
     name: TypeNN candidate (build + CPU)
@@ -115,4 +133,72 @@ jobs:
         run: |
           if test -d .downstream/typenn/.git; then
             echo "TypeNN baseline: $(git -C .downstream/typenn rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # Not a required check. It says before a pin moves whether the editor still builds.
+  vscode:
+    name: vscode-typeshade candidate (build + types + unit)
+    needs: scope
+    if: needs.scope.outputs.draft != 'true' && needs.scope.outputs.move != 'comments' && needs.scope.outputs.editor == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      # The newest Node the editor's own CI runs.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: checkout the downstream baseline
+        uses: actions/checkout@v5
+        with:
+          repository: typeshade/vscode-typeshade
+          # Update deliberately so a downstream change cannot silently change this gate.
+          ref: 2c4125cade2a250da50f0958d20a1395cdb911d9
+          path: .downstream/vscode-typeshade
+          persist-credentials: false
+      - name: replace the downstream compiler with the candidate
+        working-directory: .downstream/vscode-typeshade
+        run: |
+          rm -rf vendor/typeshade
+          mkdir -p vendor/typeshade
+          git -C "$GITHUB_WORKSPACE" archive HEAD | tar -x -C vendor/typeshade
+          # An editor pin that no longer reads this directory would pass without the candidate.
+          for config in scripts/build.mjs tsconfig.base.json vitest.config.mts; do
+            grep -q 'vendor/typeshade/src/index\.ts' "$config" ||
+              { echo "::error::$config no longer maps typeshade to vendor/typeshade"; exit 1; }
+          done
+          echo "Compiler candidate: $(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+      - name: install downstream dependencies
+        working-directory: .downstream/vscode-typeshade
+        run: npm ci
+      # The editor installs the compiler's TypeScript as `typescript-7`. A candidate that moves
+      # to another release gets that release, as the TypeNN job does.
+      - name: install the candidate's TypeScript
+        working-directory: .downstream/vscode-typeshade
+        run: |
+          want=$(node -p "require('$GITHUB_WORKSPACE/package.json').dependencies.typescript")
+          have=$(node -p "require('./node_modules/typescript-7/package.json').version")
+          if test "$want" != "$have"; then
+            npm install --no-save --package-lock=false "typescript-7@npm:typescript@$want" "@typescript/typescript-wasip1-wasm@$want"
+          fi
+          test "$(node -p "require('./node_modules/typescript-7/package.json').version")" = "$want"
+          echo "Downstream TypeScript: $want" >> "$GITHUB_STEP_SUMMARY"
+      - name: build the downstream project
+        working-directory: .downstream/vscode-typeshade
+        run: npm run build
+      - name: type check the downstream project
+        working-directory: .downstream/vscode-typeshade
+        run: npm run typecheck
+      - name: run the downstream unit tests
+        working-directory: .downstream/vscode-typeshade
+        run: npm run test
+      - name: record the downstream revision
+        if: always()
+        run: |
+          if test -d .downstream/vscode-typeshade/.git; then
+            echo "vscode-typeshade baseline: $(git -C .downstream/vscode-typeshade rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
           fi
