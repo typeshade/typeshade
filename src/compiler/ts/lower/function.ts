@@ -10,7 +10,6 @@ import type {
   Node,
   ParameterDeclaration,
   SourceFile,
-  VariableDeclaration,
 } from 'typescript/ast';
 import {
   isArrowFunction,
@@ -19,7 +18,6 @@ import {
   isFunctionLike,
   isIdentifier,
   isSetAccessorDeclaration,
-  isVariableStatement,
 } from 'typescript/ast/is';
 import type {
   BindingDecl,
@@ -62,7 +60,6 @@ import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
 import { kernelSourceNames } from '../kernel-loops.js';
 import {
-  eachNamespaceStatement,
   recordLocalFunction,
   recordNamespaceFunction,
   recordTemplateInstance,
@@ -134,6 +131,7 @@ import {
 import { writtenDecoratorsOf } from '../attribute-types.js';
 import { functionParams, functionTypeOf, shapeOf, type FunctionShape } from './function-types.js';
 import { aliasAt, bindLocal, collectLocalFunctions, declarationsIn } from './local-functions.js';
+import { topLevelDeclarations } from './local-functions/top-level.js';
 import { enterLocalFunctionScope } from './local-functions/enter-scope.js';
 import {
   captureBindings,
@@ -386,14 +384,8 @@ export function lowerSourceFunctions(
       }
     }
   };
-  const topDecls = new Map<string, VariableDeclaration[]>();
-  eachNamespaceStatement(sourceFile.statements, sourceFile, [], (stmt, prefix) => {
-    if (!isVariableStatement(stmt)) return;
-    const into = topDecls.get(prefix) ?? [];
-    into.push(...stmt.declarationList.declarations);
-    topDecls.set(prefix, into);
-  });
-  for (const [prefix, decls] of topDecls) seeLocals(decls, prefix, new Map(), undefined, new Map());
+  for (const [prefix, decls] of topLevelDeclarations(sourceFile))
+    seeLocals(decls, prefix, new Map(), undefined, new Map());
   for (const { node, stub } of ready) {
     if (node.body) {
       seeLocals(
