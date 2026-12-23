@@ -4,7 +4,7 @@ import type { ShaderType } from '../../core/ir/types.js';
 import { boolT } from '../../core/ir/types.js';
 import { eachExpr } from '../../core/ir/visit.js';
 import { isAtomicIntrinsic } from '../../core/intrinsics.js';
-import { callWrites, fnWrites, type FnWrites } from '../../core/passes/effects.js';
+import { callWrites, DISCARD_EFFECT, fnWrites, type FnWrites } from '../../core/passes/effects.js';
 import { namesVisibleIn } from '../../core/passes/fresh-names.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { diagnosticAtSpan } from './diagnostic.js';
@@ -76,11 +76,8 @@ export function sequenceEffects(
 }
 
 function writesOf(x: Call, fn: Fn): ReadonlySet<string> {
-  let w = fn.callCache.get(x);
-  if (w === undefined) {
-    w = callWrites(x, fn.writes);
-    fn.callCache.set(x, w);
-  }
+  const w = fn.callCache.get(x) ?? callWrites(x, fn.writes);
+  fn.callCache.set(x, w);
   return w;
 }
 
@@ -95,6 +92,9 @@ function hasWrite(e: Expr, fn: Fn): boolean {
   }
   return hit;
 }
+
+const namesAStore = (names: ReadonlySet<string>) => [...names].some((n) => n !== DISCARD_EFFECT);
+const stores = (e: Expr, fn: Fn): boolean => namesAStore(writesIn(e, fn));
 
 function writesIn(e: Expr, fn: Fn): ReadonlySet<string> {
   if (!hasWrite(e, fn)) return NONE;
@@ -143,7 +143,7 @@ function stmtWrites(s: Stmt, fn: Fn): boolean {
 
 function readsAny(e: Expr, written: ReadonlySet<string>, fn: Fn): boolean {
   if (written.size === 0 || isHandle(e.type)) return false;
-  const beyondLocals = [...written].some((n) => !fn.locals.has(n));
+  const beyondLocals = [...written].some((n) => n !== DISCARD_EFFECT && !fn.locals.has(n));
   let hit = false;
   eachExpr(e, (x) => {
     if (hit) return;
@@ -508,12 +508,12 @@ function seqStmtIn(s: Stmt, out: Stmt[], fn: Fn): void {
 }
 
 function checkLoopCondition(cond: Expr, fn: Fn): void {
-  if (!hasWrite(cond, fn)) return;
-  if (cond.op === 'compare' && hasWrite(cond.a, fn) !== hasWrite(cond.b, fn)) {
-    const [call, other] = hasWrite(cond.a, fn) ? [cond.a, cond.b] : [cond.b, cond.a];
+  if (!stores(cond, fn)) return;
+  if (cond.op === 'compare' && stores(cond.a, fn) !== stores(cond.b, fn)) {
+    const [call, other] = stores(cond.a, fn) ? [cond.a, cond.b] : [cond.b, cond.a];
     if (
       call.op === 'call' &&
-      !call.args.some((a) => hasWrite(a, fn)) &&
+      !call.args.some((a) => stores(a, fn)) &&
       !readsAny(other, writesOf(call, fn), fn)
     ) {
       return;
@@ -521,7 +521,7 @@ function checkLoopCondition(cond: Expr, fn: Fn): void {
   }
   let first: Call | undefined;
   eachExpr(cond, (x) => {
-    if (first === undefined && x.op === 'call' && writesOf(x, fn).size > 0) first = x;
+    if (first === undefined && x.op === 'call' && namesAStore(writesOf(x, fn))) first = x;
   });
   const span = first?.span;
   const text =

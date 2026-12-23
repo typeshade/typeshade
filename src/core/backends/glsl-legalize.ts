@@ -82,58 +82,26 @@
 
 import type { ModuleDecl, FuncDecl, Expr, Stmt } from '../ir/index.js';
 import { collectFnRefs } from '../ir/collect-refs.js';
+import { DISCARD_EFFECT, fnWrites } from '../passes/effects.js';
 import { freshTemp, namesVisibleIn, tempCounter } from '../passes/fresh-names.js';
 import { bodyHasRaw, collectLocals } from '../passes/opt/expr-utils.js';
-
-/** True iff `body` — nested if/for/switch blocks included — contains a `discard`. */
-function bodyHasDiscard(body: readonly Stmt[]): boolean {
-  for (const s of body) {
-    if (s.s === 'discard') return true;
-    if (s.s === 'if') {
-      if (s.arms.some((a) => bodyHasDiscard(a.body))) return true;
-      if (s.elseBody && bodyHasDiscard(s.elseBody)) return true;
-    } else if (s.s === 'for') {
-      if (bodyHasDiscard(s.body)) return true;
-    } else if (s.s === 'switch') {
-      if (s.cases.some((c) => bodyHasDiscard(c.body))) return true;
-      if (s.defaultBody && bodyHasDiscard(s.defaultBody)) return true;
-    }
-  }
-  return false;
-}
 
 /** The names of every module function that can execute a `discard` — directly or through
  *  any call chain. THE authority for the predicate (see the header's transitivity note).
  *
- *  Fixed point over the call graph: seed with the functions whose own body holds a
- *  `discard`, then repeatedly admit any function calling one already admitted. Call edges
- *  are resolved by NAME against `m.funcs` — never through `Expr.declRef`, which nodes.ts
- *  documents as a collection-time convenience that pass rewrites drop freely. A callee
- *  with no entry in that map (intrinsic / extern / df64) counts as non-discarding.
+ *  Read from the effect table of the module (passes/effects.ts, `DISCARD_EFFECT`), which
+ *  the optimizer reads too. A callee that the module does not declare (intrinsic / extern /
+ *  df64) counts as non-discarding.
  *
  *  A `raw`-carrying function is NOT excluded here — its IR-visible discards and call edges
  *  still count, so a caller of one can still be legalised. Only the REWRITE skips raw (see
  *  `hoistDiscardingCtorArgs`): what raw text adds is invisible either way, and dropping the
  *  visible half too would only shrink the set. */
 export function transitivelyDiscardingFns(m: ModuleDecl): ReadonlySet<string> {
-  const byName = new Map(m.funcs.map((f) => [f.name, f]));
-  const callsOf = new Map(m.funcs.map((f) => [f.name, collectFnRefs(f).calls]));
-  const discarding = new Set<string>();
-  for (const f of m.funcs) if (bodyHasDiscard(f.body)) discarding.add(f.name);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const f of m.funcs) {
-      if (discarding.has(f.name)) continue;
-      for (const callee of callsOf.get(f.name) ?? []) {
-        if (!byName.has(callee) || !discarding.has(callee)) continue;
-        discarding.add(f.name);
-        grew = true;
-        break;
-      }
-    }
-  }
-  return discarding;
+  const writes = fnWrites(m);
+  return new Set(
+    m.funcs.map((f) => f.name).filter((name) => writes.get(name)?.has(DISCARD_EFFECT)),
+  );
 }
 
 /** True iff `e` calls a transitively-discarding function anywhere in its subtree. Walks
