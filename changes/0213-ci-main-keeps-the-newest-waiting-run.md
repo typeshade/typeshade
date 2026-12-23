@@ -129,8 +129,8 @@ observation; this proposal did not measure them again.
 
 The orchestrating session asked the owner whether to keep on `main` only the newest check: one run
 in progress and the newest waiting one. The owner answered "네" (yes), on 2026-12-23. The question is given here as the
-orchestrating session reported it, not word for word. It did not name Rule 13.4 or change `0147`, which both say that a run on `main` is never cancelled by
-a later push. So the rule text goes to the owner before the merge.
+orchestrating session reported it, not word for word. It did not name Rule 13.4 or change `0147`,
+which both say that a run on `main` is never cancelled by a later push. So the rule text goes to the owner before the merge.
 
 Alternatives:
 
@@ -162,7 +162,7 @@ CI runs on `main` are kept.
   that each merge commit has a run or that a push runs every job.
 - `.claude/skills/merge-ready/SKILL.md`, After the merge: what to read when the run of the merge
   commit was replaced.
-- `scripts/workflow-concurrency.test.ts` (new): evaluates the two expressions of each workflow for
+- `scripts/workflow-concurrency.test.ts` (new): evaluates the concurrency block of each workflow for
   each kind of run in the table above. It fails when a pull request, a dispatch, the schedule, a
   re-run or a release shares the group of `main`.
 - Change `0147` stays as it is, the record of its date.
