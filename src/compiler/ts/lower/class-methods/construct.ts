@@ -1,3 +1,4 @@
+import { isIdentifier } from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { NewExpression, Node, SourceFile } from 'typescript/ast';
@@ -8,8 +9,8 @@ import { boolT, f32T, i32T, u32T } from '../../../../core/ir/types.js';
 import { zeroArrayOf } from '../../large-zero/marker.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { FieldInit } from '../../struct-model.js';
-import { irNameOf, type LoweringScope } from '../../context.js';
-import { withTypeArguments } from '../../generics.js';
+import { authorTypeText, irNameOf, type LoweringScope } from '../../context.js';
+import { currentTypeArguments, withTypeArguments } from '../../generics.js';
 import { ambiguousNew, newInstanceName } from '../../generic-structs.js';
 import { newRefusal, newTargetOf, thisObjectNewMessage } from '../new-target.js';
 import { TS_CODES } from '../../codes.js';
@@ -18,7 +19,7 @@ import { reportIntLitRange, retargetIntLitCtx } from '../../lit-coerce.js';
 import { numericMismatch } from '../../numeric.js';
 import { lowerUserCall } from '../expression-misc.js';
 import { refusalWithin } from '../../semantic.js';
-import { writesUndeclaredType } from '../../type-map.js';
+import { mapTsTypeToShaderType, writesUndeclaredType } from '../../type-map.js';
 import { lowerCopyCall } from './mutating.js';
 import type { Receiver } from './model.js';
 import { ctorFnName, classFunctionOf, unparen } from './model.js';
@@ -212,6 +213,13 @@ export function lowerThis(
 const noConstructorMessage = (shown: string): string =>
   `"${shown}" has no constructor here; build it as an object literal, { field: value }.`;
 
+function writesBoundType(node: NewExpression): boolean {
+  const bound = currentTypeArguments();
+  const writes = (type: Node): boolean =>
+    (isIdentifier(type) && bound?.has(type.text) === true) || type.forEachChild(writes) === true;
+  return node.typeArguments?.some(writes) === true;
+}
+
 export function lowerNew(
   node: NewExpression,
   sourceFile: SourceFile,
@@ -249,6 +257,22 @@ export function lowerNew(
   }
   const name = instance ?? flat;
   const struct = scope.structByName(name);
+  if (instance !== undefined && struct === undefined && writesBoundType(node)) {
+    const args = (node.typeArguments ?? []).map((type) => {
+      const mapped = mapTsTypeToShaderType(type, sourceFile, undefined);
+      return mapped === undefined ? type.getText(sourceFile) : authorTypeText(mapped);
+    });
+    const built = `${node.expression.getText(sourceFile)}<${args.join(', ')}>`;
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      `"${node.getText(sourceFile)}" builds a "${built}" here, from a type parameter, ` +
+        `and no other place of the file writes that type. A struct is collected before a type ` +
+        `parameter has a value: write the type once, as "type Made = ${built};" (surface §32).`,
+      TS_CODES.UNKNOWN_TYPE,
+    );
+  }
   if (struct === undefined) return undefined;
   const decl = emittedCallee(scope, ctorFnName(name));
   const cf = decl === undefined ? undefined : classFunctionOf(decl);

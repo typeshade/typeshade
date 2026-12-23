@@ -56,7 +56,7 @@ import {
   type LocalCopy,
   type LocalTemplate,
 } from './local-functions/generic-copies.js';
-import { CopiesInProgress, endlessCopySentence } from './local-functions/copies-in-progress.js';
+import { CopiesInProgress } from './local-functions/copies-in-progress.js';
 import { hiddenNames, recordModuleValues } from './local-functions/hidden-names.js';
 import { reachedCaptures } from './local-functions/reached-captures.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
@@ -905,7 +905,7 @@ export function lowerSourceFunctions(
   };
   const instances = new Map<string, FuncDecl>();
   const instanceSaid = new InstanceSaid();
-  const making: string[] = [];
+  const copies = new CopiesInProgress(diagnostics);
   const freshName = (base: string): string => freeName(base, isTaken);
   fns.instantiate = (name, node, argTypes, sf, diags, scope): FuncDecl | undefined => {
     const generic = generics.get(name);
@@ -946,10 +946,8 @@ export function lowerSourceFunctions(
         const key = [typed, [...fnAt].join(), ...targets.map((t) => t.fn.name)].join('|');
         const had = instances.get(key);
         if (had !== undefined) return instanceSaid.deliver(had, diags);
-        if (fnAt.size > 0 && making.includes(name)) {
-          pushDiag(diags, sf, node, endlessCopySentence(name), TS_CODES.RECURSION);
-          return undefined;
-        }
+        const copy = { name, written: generic.node, shown: name };
+        if (copies.refuses(copy, fnAt.size > 0, node, sf, diags)) return undefined;
         const parts = [typed, ...targets.map((t) => t.fn.name)];
         const emitted = copyName(name, parts, [callees, refused], isTaken);
         const signatureFrom = diags.length;
@@ -968,7 +966,7 @@ export function lowerSourceFunctions(
         lowerAll(diagnostics, true);
         writtenAs.set(emitted, name);
         handedIn.set(stub, new Map(handedTargets(targets)));
-        making.push(name);
+        copies.enter(copy);
         const saidBefore = diags.length;
         try {
           const handed = new Map<string, string>();
@@ -1048,7 +1046,7 @@ export function lowerSourceFunctions(
           nodeByName.set(emitted, generic.node);
           fillLifted(mine, sf, diags);
         } finally {
-          making.pop();
+          copies.leave();
           for (const d of diags.slice(saidBefore)) noteUse(d, node, sf);
           instanceSaid.keep(stub, [...signatureSaid, ...diags.slice(saidBefore)]);
         }
@@ -1057,7 +1055,6 @@ export function lowerSourceFunctions(
     );
   };
   const localCopies = new Map<string, FuncDecl>();
-  const inProgress = new CopiesInProgress(diagnostics);
   const copyLocal = (
     name: string,
     t: LocalTemplate,
@@ -1099,14 +1096,8 @@ export function lowerSourceFunctions(
     const key = targets.length === 0 ? own : `${owner.name}|${own}`;
     const had = localCopies.get(key);
     if (had !== undefined) return instanceSaid.deliver(had, diags);
-    const asked = {
-      name,
-      written: fn.node,
-      shown: fn.localName,
-      handsFunctions: targets.length > 0,
-      node,
-    };
-    if (inProgress.refuses({ ...asked, sourceFile: sf, diagnostics: diags })) return undefined;
+    const copy = { name, written: fn.node, shown: fn.localName, local: true } as const;
+    if (copies.refuses(copy, targets.length > 0, node, sf, diags)) return undefined;
     const names = aliasAt(aliasesOf.get(fn.ownerName) ?? new Map<string, string>(), fn.decl);
     const mine = reachedCaptures(fn.decl, (param) => {
       const called = outerHanded.get(param);
@@ -1157,7 +1148,7 @@ export function lowerSourceFunctions(
     const around = new Map([...outerHanded, ...handedTargets(targets)]);
     handedIn.set(stub, around);
     const bodyFrom = diags.length;
-    inProgress.during(name, fn.node, () => {
+    copies.during(copy, () => {
       const handed = new Map<string, string>();
       for (const x of targets) {
         if (isIdentifier(x.param.name)) handed.set(x.param.name.text, x.fn.name);
@@ -1209,7 +1200,6 @@ export function lowerSourceFunctions(
     return stub;
   };
   const memberCopies = new Map<string, { decl: FuncDecl; writes: boolean }>();
-  const makingMembers: string[] = [];
   fns.instantiateMember = (cf, node, on, argTypes, sf, diags, scope) => {
     const handed = () =>
       handedSignatures(cf.takesFunctions!, node, file.captures, scope, sf, diags);
@@ -1276,10 +1266,8 @@ export function lowerSourceFunctions(
     ].join('|');
     const had = memberCopies.get(key);
     if (had !== undefined) return had;
-    if (fnAt.size > 0 && makingMembers.includes(cf.stub.name)) {
-      pushDiag(diags, sf, node, endlessCopySentence(cf.shown), TS_CODES.RECURSION);
-      return undefined;
-    }
+    const copy = { name: cf.stub.name, written: member, shown: cf.shown };
+    if (copies.refuses(copy, fnAt.size > 0, node, sf, diags)) return undefined;
     const emitted = freshName(
       [cf.stub.name, widths?.suffix ?? '', ...targets.map((t) => t.fn.name), declared.suffix()]
         .filter((part) => part !== '')
@@ -1334,7 +1322,7 @@ export function lowerSourceFunctions(
         : { ...cf.receiver, mode: writes ? 'inout' : 'param' };
     const said = declared.running ?? saidFor(cf);
     handedIn.set(stub, new Map(handedTargets(targets)));
-    makingMembers.push(cf.stub.name);
+    copies.enter(copy);
     try {
       const handed = new Map<string, string>();
       for (const t of targets) {
@@ -1402,7 +1390,7 @@ export function lowerSourceFunctions(
       nodeByName.set(emitted, member);
       fillLifted(mine, sf, said);
     } finally {
-      makingMembers.pop();
+      copies.leave();
     }
     return made;
   };
