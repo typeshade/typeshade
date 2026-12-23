@@ -1,3 +1,4 @@
+import { constructInOrder } from '../../union/ordered-operands.js';
 import { literalStructMemberOf } from '../../union/coerce.js';
 import type {
   Expression,
@@ -191,7 +192,13 @@ export function lowerObjectLiteral(
     }
     args.push(expr);
   }
-  return { op: 'construct', type: structT(match.name), args };
+  const at = new Map(match.fields.map((f, i) => [f.name, i]));
+  const lastWritten = [...new Set(given.map((g) => g.name).reverse())].reverse();
+  return constructInOrder(
+    { op: 'construct', type: structT(match.name), args },
+    lastWritten.map((name) => at.get(name)!),
+    scope,
+  );
 }
 
 type LiteralProp =
@@ -358,5 +365,9 @@ function lowerRecordLiteral(
     }
     args.push(fixed);
   }
-  return { op: 'construct', type: t, args };
+  return constructInOrder(
+    { op: 'construct', type: t, args },
+    [...values.keys()].map((k) => rec.keys.indexOf(k)),
+    scope,
+  );
 }

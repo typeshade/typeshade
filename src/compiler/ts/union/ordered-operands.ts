@@ -14,3 +14,16 @@ export function afterOperands(result: Expr, operands: readonly Expr[], scope: Lo
   const replace = (e: Expr): Expr => temps.get(e) ?? mapChildren(e, replace);
   return runningFirst(replace(result), [...temps.values()]);
 }
+
+export function constructInOrder(
+  made: Extract<Expr, { op: 'construct' }>,
+  order: readonly number[],
+  scope: LoweringScope,
+): Expr {
+  if (!scope.canHoist() || order.every((k, i) => i === 0 || order[i - 1]! < k)) return made;
+  return afterOperands(
+    made,
+    order.map((k) => made.args[k]!),
+    scope,
+  );
+}
