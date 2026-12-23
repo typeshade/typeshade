@@ -51,6 +51,13 @@ export function wantFunctionValue(
   membersIn(wanted, sourceFile, structName).set(functionName, captured);
 }
 
+export function heldSlotTypes(sourceFile: SourceFile, structName: string): readonly ShaderType[] {
+  const recorded = [known, wanted].flatMap((table) => [
+    ...membersIn(table, sourceFile, structName).values(),
+  ]);
+  return recorded.flatMap((shape) => shape.map((slot) => slot.type));
+}
+
 export interface SlotLayout {
   readonly slots: readonly ShaderType[];
   readonly of: ReadonlyMap<string, readonly number[]>;

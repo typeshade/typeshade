@@ -63,6 +63,10 @@ export function setFunctionValueSlots(name: string, slots: readonly ShaderType[]
   ];
 }
 
+export function forgetFunctionValueSlots(): void {
+  for (const name of FUNCTION_VALUES.keys()) setFunctionValueSlots(name, []);
+}
+
 export function functionValueDeclOf(name: string): StructDecl | undefined {
   return FUNCTION_VALUES.get(name)?.decl;
 }

@@ -1,13 +1,14 @@
 import type { Expression, SourceFile } from 'typescript/ast';
 import { isArrayLiteralExpression } from 'typescript/ast/is';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../core/ir/types.js';
+import { u32T, type ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { isElastic } from '../lower/omitted-arguments.js';
 import { settleUnionRead } from '../union/read.js';
-import { holdsItself } from './captured.js';
+import { holdsItself, type HeldCaptures } from './captured.js';
+import { newCell } from './cells/registry.js';
 import { functionValueSignature, type FunctionSignature } from './registry.js';
 import { heldMemberCalls, heldSwitch, lowerFunctionValue, lowerHeldCall } from './value.js';
 
@@ -50,6 +51,22 @@ function wrapperDecl(
   return { name, params, ret: to.ret, body };
 }
 
+function keptValue(
+  value: Expr,
+  target: string,
+  node: Expression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): HeldCaptures {
+  if (!holdsItself([value], target, sourceFile, (n) => scope.structByName(n))) {
+    return { values: [value], slots: [{ type: value.type }] };
+  }
+  return {
+    values: [newCell(value.type, value, node)],
+    slots: [{ type: u32T, cell: value.type }],
+  };
+}
+
 function widen(
   value: Expr,
   node: Expression,
@@ -63,7 +80,6 @@ function widen(
   if (from === undefined || to === undefined || !takesFewer(from, to)) return value;
   if (isArrayLiteralExpression(node.parent)) return value;
   const target = (contextual as { name: string }).name;
-  if (holdsItself([value], target, sourceFile, (n) => scope.structByName(n))) return value;
   const source = (value.type as { name: string }).name;
   let failed = false;
   const built = scope.buildFunction(
@@ -86,7 +102,7 @@ function widen(
     diagnostics,
     contextual,
     authorTypeText(contextual),
-    { values: [value], slots: [{ type: value.type }] },
+    keptValue(value, target, node, sourceFile, scope),
   );
 }
 
