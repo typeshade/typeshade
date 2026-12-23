@@ -3,7 +3,8 @@ import type { StepCtx } from './types.js';
 import { matrixSlot } from '../../cpu-runtime/column-element.js';
 import { namesMemory } from './memory-names.js';
 
-const isHolder = (v: CpuValue): v is CpuValue & object => typeof v === 'object' && v !== null;
+const isHolder = (v: CpuValue | undefined): v is CpuValue & object =>
+  typeof v === 'object' && v !== null;
 
 export function setSlot(
   container: Record<string | number, CpuValue>,
@@ -20,11 +21,11 @@ export function setSlot(
         container[key] = before;
       },
       redo: (holderNow) => {
-        holderNow(container)[key] = after;
+        const holder = holderNow(container);
+        const old = holder[key];
+        holder[key] = after;
+        return isHolder(old) && isHolder(after) && old !== after ? [old, after] : undefined;
       },
-      ...(isHolder(before) && isHolder(after) && before !== after
-        ? { replaced: [before, after] as const }
-        : {}),
     });
   }
   container[key] = value;
@@ -44,7 +45,7 @@ export function setColumn(
     const after = [...v];
     ctx.journal.push({
       undo: () => setMatColumn(m, j, rows, before),
-      redo: (holderNow) => setMatColumn(holderNow(m), j, rows, after),
+      redo: (holderNow) => void setMatColumn(holderNow(m), j, rows, after),
     });
   }
   setMatColumn(m, j, rows, v);

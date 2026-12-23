@@ -50,10 +50,11 @@ export interface WordMemory {
   store(root: number, word: number, bits: number): void;
 }
 
+export type Replacement = readonly [before: object, after: object];
+
 export interface JournalEntry {
   readonly undo: () => void;
-  readonly redo: (holderNow: <T extends object>(holder: T) => T) => void;
-  readonly replaced?: readonly [before: object, after: object];
+  readonly redo: (holderNow: <T extends object>(holder: T) => T) => Replacement | undefined;
 }
 
 export type Step<T> = Generator<StepEvent, T, void>;

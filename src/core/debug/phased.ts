@@ -178,8 +178,8 @@ export function runPlan(
         }
       };
       for (const inv of runnable) {
-        for (const entry of inv.log) entry.redo(holderNow);
-        for (const { replaced } of inv.log) if (replaced) succeed(...replaced);
+        const replacements = inv.log.map((entry) => entry.redo(holderNow));
+        for (const replacement of replacements) if (replacement) succeed(...replacement);
         inv.log = [];
       }
     },

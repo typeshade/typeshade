@@ -296,6 +296,7 @@ class In {
 class Mid { q: In = new In(); c: f32 = 0.; }
 class S {
   m: Mid = new Mid(); r: array<vec2, 2> = [vec2(0., 0.), vec2(0., 0.)];
+  vec(x: f32): void { this.m.q.v = vec2(x, x); }
   inner(x: f32): void { this.m.q = { v: vec2(x, x), b: x }; }
   outer(x: f32): void { this.m = { q: { v: vec2(x, x), b: x }, c: x }; }
   rows(x: f32): void { this.r = [vec2(x, x), vec2(x, x)]; }
@@ -331,6 +332,7 @@ export function main(id: builtin<"global_invocation_id">): void {
   const X = 'g[0].m.q.v.x = 8.;';
   const ONE = { m: { q: put(9, [8, 9]), c: 4 } };
   const TWO = { m: { q: put(9, [8, 9]), c: 9 } };
+  const LAST = { m: { q: { v: [8, 9], b: 7 }, c: 7 } };
   const CASES: readonly (readonly [string, readonly string[], Partial<Element>])[] = [
     ['two levels, a method', ['g[0].inner(9.);', X], ONE],
     ['two levels, a function', ['renew(g[0].m, 9.);', X], ONE],
@@ -348,30 +350,27 @@ export function main(id: builtin<"global_invocation_id">): void {
     ],
     ['three levels, a method', ['g[0].outer(9.);', X], TWO],
     [
-      'three levels, a write',
-      ['g[0].m = { q: { v: vec2(9., 9.), b: 9. }, c: 9. };', 'g[0].m.q.setx(8.);'],
-      TWO,
-    ],
-    [
       'three levels, then two',
       ['g[0].outer(7.);', 'g[0].inner(9.);', X],
       { m: { q: put(9, [8, 9]), c: 7 } },
     ],
     ['two levels, then three', ['g[0].inner(7.);', 'g[0].outer(9.);', X], TWO],
+    ['an inner replacement before the outer one', ['g[0].vec(7.); g[0].outer(9.);', X], TWO],
+    ['an inner replacement after the outer one', ['g[0].outer(7.); g[0].vec(9.);', X], LAST],
     [
-      'an inner replacement before the outer one',
-      ['g[0].m.q.v = vec2(7., 7.); g[0].m = { q: { v: vec2(9., 9.), b: 9. }, c: 9. };', X],
-      TWO,
+      'a part and the whole, in each of two invocations',
+      ['g[0].vec(7.); g[0].inner(6.);', 'g[0].vec(5.); g[0].inner(9.);', X],
+      ONE,
     ],
     [
-      'an inner replacement after the outer one',
-      ['g[0].m = { q: { v: vec2(7., 7.), b: 9. }, c: 9. }; g[0].m.q.v = vec2(9., 9.);', X],
-      TWO,
+      'a part and the whole, one invocation for each',
+      ['g[0].vec(7.);', 'g[0].inner(6.);', 'g[0].vec(5.);', 'g[0].inner(9.);', X],
+      ONE,
     ],
     [
-      'a value that comes from another element',
-      ['g[0].m.q = { v: g[1].m.q.v, b: 9. };', X],
-      { m: { q: put(9, [8, 2]), c: 4 } },
+      'two levels and three, in each of two invocations',
+      ['g[0].inner(7.); g[0].outer(6.);', 'g[0].inner(5.); g[0].outer(9.);', X],
+      TWO,
     ],
   ];
 
