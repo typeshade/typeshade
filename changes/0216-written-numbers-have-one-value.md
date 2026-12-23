@@ -1,7 +1,7 @@
 ---
 id: '0216'
 title: An expression of written numbers has one value in every place and on every target
-status: draft
+status: accepted
 rules:
   - '5.1'
   - '5.6'
@@ -38,14 +38,14 @@ downstream:
 
 **Document control**
 
-| Field                         | Record                                                                                                                                                                                                                                                                                                                                                                               |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Identity and status           | Change proposal `0216`, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                   |
-| Date and attribution          | Drafted 2026-12-23 UTC by a Claude agent, in the session that delivered pull request #2801. Revised by the same agent after each independent review. The dates are dates of authorship.                                                                                                                                                                                              |
-| Request source                | The owner answered "추천대로" on 2026-12-23 to two recommendations of that session's report. The first was to give the `f32(…)` arithmetic of a module constant the value that it has in a function. The second review showed that this alone leaves two values. This text is wider: it changes functions too. The answer covers the writing of the proposal, not this wider change. |
-| Applicability / Effectivity   | The front end (`src/compiler/ts/`), the WGSL and GLSL writers, and the double-precision functions of the CPU runtime. All targets: WGSL, GLSL ES 3.00 and the CPU tiers. No release version is assigned.                                                                                                                                                                             |
-| Review baseline               | `main` at `690d9de46`. Each measurement below ran on that commit, except where the text names another.                                                                                                                                                                                                                                                                               |
-| Review and revision authority | Pull request #3141. Git records the revisions. The owner's answer and the merge record the decision.                                                                                                                                                                                                                                                                                 |
+| Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Change proposal `0216`, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                                |
+| Date and attribution          | Drafted 2026-12-23 UTC by a Claude agent, in the session that delivered pull request #2801. Revised by the same agent after each independent review. The dates are dates of authorship.                                                                                                                                                                                                                                                                              |
+| Request source                | The owner answered "추천대로" on 2026-12-23 to two recommendations of that session's report. The first was to give the `f32(…)` arithmetic of a module constant the value that it has in a function. The second review showed that this alone leaves two values. This text is wider: it changes functions too. That answer covered the writing of the proposal, not this wider change. The owner approved the wider change on 2026-12-24 (Approval and plan record). |
+| Applicability / Effectivity   | The front end (`src/compiler/ts/`), the WGSL and GLSL writers, and the double-precision functions of the CPU runtime. All targets: WGSL, GLSL ES 3.00 and the CPU tiers. No release version is assigned.                                                                                                                                                                                                                                                             |
+| Review baseline               | `main` at `690d9de46`. Each measurement below ran on that commit, except where the text names another.                                                                                                                                                                                                                                                                                                                                                               |
+| Review and revision authority | Pull request #3141. Git records the revisions. The owner's answer and the merge record the decision.                                                                                                                                                                                                                                                                                                                                                                 |
 
 ## What changes
 
@@ -324,7 +324,8 @@ expressions whose value is another one, at the `f32` precision of the CPU.
 
 ## Question for the owner
 
-**Which value does a math builtin over written numbers have?** The texts do not agree:
+**Which value does a math builtin over written numbers have?** The owner chose side 1 on 2026-12-24
+(Approval and plan record). The texts did not agree:
 
 - Decision Q1 of change 0134 says "every literal-only expression". Its examples are arithmetic.
 - Issue #2998 expects TypeScript's value for `Math.floor`.
@@ -357,8 +358,7 @@ today, and that one does not count on WebGPU.
   variable. The author learns that the arithmetic follows TypeScript and that a builtin does not. #2998
   is then answered with "as designed".
 
-This text is written for side 1. For side 2, Rule 5.6 loses the math builtins and `**`, and it gets a
-sentence that rounds their arguments.
+This text is written for side 1. Side 2 is not approved. It stays here as a record.
 
 ## Owner's decisions
 
@@ -487,7 +487,6 @@ The numbers come from the scratch implementation on `690d9de46`, 2026-12-23. It 
 - **Records that stay open.** Draft 0141 and issue #2787 keep the question on a typed operand. Item 5 and the
   questions Q5 and Q6 of 0141 rest on Rule 6.3, so they are read again after this change.
 - **Duration:** unknown.
-- **Before acceptance:** the owner's answer to the question.
 
 ### Independent review record
 
@@ -587,9 +586,21 @@ only.
 
 ### Approval and plan record
 
-This record does not yet apply. Four independent reviews ran, and each finding has an answer above.
-Acceptance will require two things: the owner's answer to the question with its costs, and the merge of pull
-request #3141.
+- **Decision.** On 2026-12-24 (KST), in the conversation, the agent showed the owner the values of
+  `floor(0.7 / 0.1)` today and on each side. It showed the counts of the values that change in a function, the
+  risks, and the programs that become accepted and refused. It said that the change is wider than the
+  request, since it changes functions too. The agent asked: "제안 0216을 1안으로 승인하고 `typeshade/typeshade`의 `main`에
+  병합해도 될까요?" (English: "May I approve proposal 0216 on side 1, and merge it into `main` of
+  `typeshade/typeshade`?"). The owner answered: "승인" (English: "Approved").
+- **Scope.** Side 1, at the text of commit `00ea027c7`. The commit that records this approval changes the
+  status and the sentences on the decision only.
+- **Merge.** Under OD-14, change 4, the answer covers the merge of pull request #3141 when its required checks
+  pass. Four independent reviews ran, and each finding has an answer above.
+- **Responsibility.** The Claude Code session that wrote this proposal implements it.
+- **Milestones.** One implementing pull request. The moves out of `module-const.ts` and `lower/expression.ts`
+  are its first commits. No date is set.
+- **Required validation.** The twelve items of evidence in "What it touches", and an independent review of the
+  implementing pull request.
 
 ### Configuration and validation record
 
