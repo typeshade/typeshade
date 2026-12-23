@@ -1,15 +1,15 @@
 // Implements: Rule 8.17, Rule 8.25 (docs/language-design.md; traced in reqs/).
 import type { SourceFile } from 'typescript/ast';
-import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
+import type { FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { classFunctionOf } from '../../lower/class-methods/model.js';
 import { literalClassByName } from '../../object-classes/registry.js';
 import { optionalInner } from '../../optional/registry.js';
-import { isValueType } from '../captured.js';
 import { isTaggedBase } from '../../tagged/state.js';
 import { isFunctionValue } from '../registry.js';
-import { isFresh, type Program } from './by-index.js';
+import type { Program } from './by-index.js';
+import { ownObjects } from './own-objects.js';
 import { SELF, isWritten, rootName, writtenObjects, type Structs } from './objects.js';
 import { LITERAL_METHOD, type SharedCapture } from './requests.js';
 
@@ -34,9 +34,6 @@ function reachedFrom(name: string, funcs: ReadonlyMap<string, FuncDecl>): FuncDe
   return [...seen].map((fn) => funcs.get(fn)!);
 }
 
-const carriesAnObject = (type: ShaderType): boolean =>
-  !isValueType(type) || isFunctionValue(optionalInner(type) ?? type);
-
 function mayHoldLiteral(
   type: ShaderType,
   structs: Structs,
@@ -57,27 +54,6 @@ function mayHoldLiteral(
     literalClassByName(sourceFile, type.name) !== undefined ||
     fields.some((f) => mayHoldLiteral(f.type, structs, sourceFile, seen))
   );
-}
-
-function isOwnObject(program: Program, e: Expr): boolean {
-  return isFresh(program, e) && (e.op !== 'call' || e.args.every((a) => !carriesAnObject(a.type)));
-}
-
-function ownObjects(program: Program, f: FuncDecl): ReadonlySet<string> {
-  const own = new Set<string>();
-  const shared = new Set<string>();
-  const put = (name: string, value: Expr | undefined): void => {
-    (value === undefined || isOwnObject(program, value) ? own : shared).add(name);
-  };
-  const walk = (s: Stmt): void => {
-    if (s.s === 'let') put(s.name, s.expr);
-    if (s.s === 'var') put(s.name, s.init);
-    if (s.s === 'assign' && s.target.op === 'varref') put(s.target.name, s.expr);
-    eachStmtExpr(s, () => {}, walk);
-  };
-  f.body.forEach(walk);
-  for (const name of [...shared, ...f.params.map((p) => p.name)]) own.delete(name);
-  return own;
 }
 
 function storesOutside(
@@ -109,7 +85,7 @@ export function stillWhileHeld(
   if (capture.shown !== LITERAL_METHOD || owner === undefined) return false;
   if (holds(owner.ret)) return false;
   const running = reachedFrom(capture.owner, program.funcs);
-  const own = new Map(running.map((f) => [f, ownObjects(program, f)]));
+  const own = ownObjects(program, owner, running);
   if (running.some((f) => storesOutside(f, own.get(f)!, holds))) return false;
   const written = writtenObjects(running, capturing, (f) => own.get(f)!);
   return !isWritten(capture.type, written, program.structs);

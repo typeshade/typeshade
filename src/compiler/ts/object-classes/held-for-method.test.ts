@@ -222,7 +222,7 @@ describe('a copy of the parameter where nothing writes while the literal lives (
       7,
     );
   });
-  const own: readonly (readonly [string, string, string, number])[] = [
+  const own: (readonly [string, string, string, number])[] = [
     ['a field of its own object', '', `const a: P = { k: 0. }; a.k += p.k; ${KEEP}`, 10],
     ['its own variable as a whole', '', `let a: P = { k: 0. }; a = { k: 2. }; ${KEEP}`, 7],
     [
@@ -232,6 +232,20 @@ describe('a copy of the parameter where nothing writes while the literal lives (
       7,
     ],
   ];
+  own.push(
+    [
+      'its own object through a function',
+      'function inc(q: P): void { q.k += 1.; }',
+      `const a: P = { k: 1. }; inc(a); ${KEEP}`,
+      7,
+    ],
+    [
+      'its own object through a method',
+      'class C { k: f32 = 1.; inc(): void { this.k += 1.; } }\ninterface R { p: C }',
+      `const a = new C(); a.inc(); ${KEEP}`,
+      7,
+    ],
+  );
   for (const [name, before, body, value] of own)
     it(`keeps the copy where the function writes ${name}`, () => {
       gives(
@@ -335,6 +349,13 @@ describe('a form that cannot hold the caller object is refused (issue #2902)', (
       ),
       'TS8099',
       'This function value holds a variable in a cell, and a loop (or a function that a loop calls) creates cells without a count the compiler knows: that is not supported yet (change 0162, deviation D5: the cell of a by-reference capture). Create the function value outside the loop, or pass the variable as an argument.',
+    );
+  });
+  it('a field that a literal inside a returned literal reads', () => {
+    refuses(
+      `${P}interface K { m(): f32 }\nfunction w(p: P): f32 { const o = { m(): K { return { m(): f32 { return p.k; } }; } }; const u = o.m(); return u.m(); }`,
+      'const q: Q = { p: { k: 3. } };\nq.p.k = 4.;\nreturn w(q.p);',
+      '"p" may name an object that already has a name',
     );
   });
   it('one object that a call reaches two ways', () => {

@@ -92,7 +92,8 @@ export function indexer(program: Program, indexed: Indexed, capture: SharedCaptu
     if (declaredByFor(f, name)) return `"${authored(name)}" is a loop counter, new on each trip`;
     const init = declared.s === 'var' ? declared.init : declared.expr;
     const type = declared.s === 'var' ? declared.type : declared.expr.type;
-    if (fn === capture.owner && name === capture.irName && isParameterDeclaration(site))
+    const isOwner = fn === capture.owner && name === capture.irName;
+    if (isOwner && init?.op !== 'member' && isParameterDeclaration(site))
       return `"${fn}" assigns "${authored(name)}" as a whole`;
     if (!isValueType(type)) {
       if (given && [...program.funcs.values()].some((g) => reassigns(g, type)))
