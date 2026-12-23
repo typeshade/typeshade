@@ -16,7 +16,7 @@ import {
 import { ObjectFlags, TypeFlags, type Type, type TypeReference } from 'typescript/sync';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import type { ShaderType } from '../../core/ir/types.js';
-import { spellTypeNode } from '../quick-info/type-spelling.js';
+import { spellTypeNode } from '../quick-info/type-node-text.js';
 import type { ProgramView } from '../session/program-view.js';
 import { isAmbientDeclaration } from './ambient-declarations.js';
 import { resolvedDeclaration, spelledType } from './call-line.js';

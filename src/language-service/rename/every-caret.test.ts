@@ -1,5 +1,3 @@
-// Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
-
 import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { createTypeshadeLanguageService } from '../service.js';
