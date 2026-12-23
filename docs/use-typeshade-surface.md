@@ -6219,13 +6219,13 @@ so the shader holds the pair: `x * (Math.PI / 180.)` is one product. An expressi
 finite pair is computed when the shader runs.
 
 A `const` of written numbers, constants of `Math` and `TAU` keeps the double for each `f64` that reads
-it (§12): with `const DEG = Math.PI / 180`, `x * DEG` is the same product. A `const` that calls a
-builtin and says no type is an `f32`, as `const R = sqrt(2.)` is. `const R: f64 = sqrt(2.)` keeps
-the double.
+it (§12): with `const DEG = Math.PI / 180`, `x * DEG` is the same product. A `const` that says no
+type is an `f32` where it calls a builtin or chooses by a condition, as `const R = sqrt(2.)` and
+`const d = near ? 0.1 : 0.2` do. `const R: f64 = sqrt(2.)` keeps the double.
 
-A number that states its type keeps it. `f32(0.1)` says which precision it means, so
-`f64(f32(0.1))` widens that `f32` exactly, to the pair `(0.10000000149011612, 0.0)`, as
-`s * f32(0.1)` widens it beside an `f64`.
+A number in `f32(…)` is an `f32`. The call says which precision it means, so `f64(f32(0.1))`
+widens that `f32` exactly, to the pair `(0.10000000149011612, 0.0)`, as `s * f32(0.1)` widens it
+beside an `f64`.
 
 **Widening.** An `f32` beside an `f64` widens, and the widening is exact. The `f32` may stand on
 either side of an operator (`%` and `**` included), in any argument of a math builtin, and beside a
@@ -6288,22 +6288,35 @@ the sign of the divisor. Both need the whole part of the quotient. Past a quotie
 pair does not hold it, and the result is 0. `round` is WGSL's: the nearest integer with ties
 going to the **even** one, which is what the CPU oracle answers.
 
-**What is refused.** Four groups stay refused, each at the operation. Convert the operand first,
-with `f32(a)` or `u32(a)`, where that value is the one you mean:
+**What is refused.** Convert the operand first, with `f32(a)` or `u32(a)`, where that value is the
+one you mean:
 
 - An operation on the bits of a value: `&`, `|`, `^`, `~`, the shifts, `bitcast`, the `pack…`
   functions and `quantizeToF16`. The bits of a pair are not the bits of a double.
-- A slot that the target takes as a plain `f32`: a mip level, a sampling bias, a comparison's
-  reference depth, the seed of `random`, an operand of a subgroup operation, an `override`.
-- A matrix of doubles that is not square (Rule 4.8, §40).
+- An argument that is an `f32` by its declaration: a mip level, a sampling bias, a comparison's
+  reference depth, the seed of `random`. A conversion between two types is written (Rule 5.3).
 - What an `f32` does not take either: `a + n` and `a ** n` with an integer `n`, `v ** a` with a
   scalar, `-m` and `m / s` on a matrix.
 
 ```
 Bitwise "&" needs i32 or u32 operands, got f64. Convert first, e.g. u32(a) & u32(b).
 
-textureSampleLevel's level must be an f32; got f64. Write f32(x).
+textureSampleLevel level must be an f32; got f64. Write f32(x).
 ```
+
+**What is not supported yet.** Each of these has one meaning, and the compiler does not give it that
+meaning yet (OD-9, OD-12). `docs/gap-register.md` §3.10 has the work that each one needs:
+
+- a matrix of doubles that is not square (Rule 4.8, §40);
+- an `override` of a double (§15), and a subgroup operation on one (§77);
+- an array of doubles that a kernel function makes and returns (Rule 8.23, §65);
+- a double in the struct of an entry, and a vertex attribute of more than one double (below);
+- a scalar module constant with no finite value, such as `f64(1) / f64(0)` (§22);
+- a host value for a `uniform`, a `storage` binding or a `Buffer` that holds a matrix of doubles
+  (§64, §67);
+- a loop of a kernel function that writes an `array<f64>`, on WebGL2: the call runs on the CPU tier
+  (§65);
+- `grad` of a function that computes with doubles.
 
 **Across an entry boundary.** A double cannot be a varying. A `location<n, T>` field interpolates
 each of its two `f32` words on its own, and the interpolation of the words is not the
@@ -6540,8 +6553,8 @@ so the two targets agree on every shape. (A three-row column is still padded fro
 16 in both layouts, because that is `vec3`'s own alignment rather than std140's rounding.)
 
 **Emulated doubles stay square.** `mat2<f64>`, `mat3<f64>` and `mat4<f64>` take the
-constructors, the operators, the builtins and the reads and writes of the `f32` ones; a non-square
-one is refused, because the fp64 pass has one `df64` body per dimension rather than per shape.
+constructors, the operators, the builtins and the reads and writes of the `f32` ones. A non-square
+one is not supported yet: the fp64 pass has one `df64` body per dimension rather than per shape.
 A matrix of `f32` beside one of doubles is converted by hand, `mat3<f64>(m)`. §39 has the rest of
 the `f64` surface.
 

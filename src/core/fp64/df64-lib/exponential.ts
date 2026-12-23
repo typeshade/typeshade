@@ -100,7 +100,7 @@ export const df64_halfExpm1 = fn(
     const value = parts.z
       .eq(0)
       .select(vec2(parts.x, parts.y).mul(0.5), df64_addInRange({ a: half, b: pair(-0.5) }));
-    const near = unlessPastRange(value, exp(a.x));
+    const near = Let(unlessPastRange(value, exp(a.x)));
     return a.x.lt(-LEAST_PAST_EXP).select(pair(-0.5), near);
   },
   { lintDisable: ['no-float-eq'] },

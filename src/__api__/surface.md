@@ -1268,7 +1268,7 @@ src/core/ir/node.ts#matchExpr  function  <S extends ScalarKey, R extends string>
 src/core/ir/node.ts#max  const  <K extends FloatKey | Float64Key | IntKey>(a: ReadonlyNode<K>, b: NoInfer<ArithArg<K>>) => Node<K>
 src/core/ir/node.ts#member  const  <T extends ShaderType>(base: ReadonlyNode<string>, name: string, type: T) => Node<KeyOf<T>>
 src/core/ir/node.ts#min  const  <K extends FloatKey | Float64Key | IntKey>(a: ReadonlyNode<K>, b: NoInfer<ArithArg<K>>) => Node<K>
-src/core/ir/node.ts#mix  function  { <K extends FloatKey | Float64Key>(a: ReadonlyNode<K>, b: NoInfer<ArithArg<K>>, t: NoInfer<ArithArg<ElemKey<K>>>): Node<K>; (a: number, b: number | ReadonlyNode<"f32">, t: number | ReadonlyNode<"f32">): Node<"f32">; }
+src/core/ir/node.ts#mix  function  { <K extends FloatKey | Float64Key>(a: ReadonlyNode<K>, b: NoInfer<ArithArg<K>>, t: NoInfer<ArithArg<ElemKey<K>>>): Node<K>; <K extends 'f32' | 'f64' = "f32">(a: number, b: number | ReadonlyNode<K>, t: number | ReadonlyNode<K>): Node<K>; }
 src/core/ir/node.ts#mod  const  <K extends FloatKey | Float64Key>(x: ReadonlyNode<K>, y: NoInfer<ArithArg<K>>) => Node<K>
 src/core/ir/node.ts#mul  function  { <E extends string, N extends number>(a: ReadonlyNode<E>, b: ReadonlyNode<`vec${N}<${E}>`>): Node<`vec${N}<${E}>`>; <K extends string>(a: ReadonlyNode<K>, b: ArithArg<K>): Node<K>; <K extends string>(a: number, b: ReadonlyNode<K>): Node<K>; }
 src/core/ir/node.ts#mulMat64  const  <N extends 2 | 3 | 4>(a: ReadonlyNode<`mat${N}x${N}<f64>`>, b: ReadonlyNode<`mat${N}x${N}<f64>`>) => Node<`mat${N}x${N}<f64>`>

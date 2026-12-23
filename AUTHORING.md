@@ -2766,9 +2766,10 @@ operators with `%` and `**`, the comparisons, `select`, the rounding builtins, `
 trigonometric and hyperbolic functions, and the members of `Math`. The derivatives work in a
 fragment entry. §39 of `docs/use-typeshade-surface.md` has the whole list.
 
-What stays refused has no meaning for a pair of f32 words: the operators on bits, `bitcast` and the
-packing builtins. So does a slot that the target takes as an f32, such as a mip level. Convert the
-operand first there, with `f32(a)` or `u32(a)`.
+The operators on bits, `bitcast` and the packing builtins have no meaning for a pair of f32 words. A
+mip level, or another argument that is an f32 by its declaration, takes a written conversion. So
+convert the operand first there, with `f32(a)` or `u32(a)`. A matrix of doubles that is not square, an
+`override` of a double and a subgroup operation on one are not supported yet; §39 lists the rest.
 
 An operation is right to 44 bits or more, and `**` to 39. `sin` and `cos` have an absolute error of
 at most 2^-45, for an argument of any size. Whole numbers of up to 46 bits are exact through
@@ -2880,10 +2881,23 @@ three or four under std140. A vector vertex attribute would need two slots and i
 
 ### What it costs
 
-One f64 operation is many f32 operations: about 40 to 50 for a multiply or an add, 100 to 200 for
-a divide or a root, and several hundred for a sine or an exponential. So opt in
-per value: hold the coordinates that need the range in f64, narrow as soon as the difference
-is small enough for f32, and let the rest of the shader run at f32 speed.
+One f64 operation is many operations on 32-bit words. The table counts those of the emitted WGSL,
+where a division and a root count 4. The `'integer'` flavor, which an Apple GPU takes, has a column
+of its own:
+
+| Form      | `'float'` | `'integer'` |
+| --------- | --------- | ----------- |
+| `a + b`   | 38        | 113         |
+| `a - b`   | 112       | 115         |
+| `a * b`   | 41        | 113         |
+| `a / b`   | 186       | 162         |
+| `sqrt(a)` | 95        | 118         |
+| `exp(a)`  | 355       | 2,301       |
+| `sin(a)`  | 584       | 2,304       |
+| `a ** b`  | 1,394     | 6,602       |
+
+So opt in per value: hold the coordinates that need the range in f64, narrow as soon as the
+difference is small enough for f32, and let the rest of the shader run at f32 speed.
 
 ```ts
 "use typeshade";
@@ -2894,15 +2908,17 @@ export function shade(world: f64, camera: f64): f32 {
 }
 ```
 
-Three f64 multiplies cost less, with nothing to write differently. `x * x` is a square, about a
-third cheaper than a general multiply, as long as computing `x` has no side effect, such as a
-call that writes a storage binding. A product that is added or subtracted, as in `a * b + c` and
-`s += a * b`, leaves its last rounding to the sum, so the two together cost about a third less. A
-`const` between the two changes nothing, as long as only sums read it. A multiply or a divide by
+Some forms cost less, with nothing to write differently. On both flavors a multiply or a divide by
 a power-of-two literal, `2.0`, `0.5` or `-4.0`, scales the two f32 words, which is exact barring
 overflow and underflow: two f32 operations, none for `1.0`, and a sign change for `-1.0`. A scale
 by more than 1 whose result is stored, compared or returned takes four more, which test it for
-the end of the range.
+the end of the range. A comparison with `0` reads one word, so it costs one operation.
+
+On the `'float'` flavor `x * x` is a square, about a third cheaper than a general multiply, as long as
+computing `x` has no side effect, such as a call that writes a storage binding. A product that is
+added or subtracted there, as in `a * b + c` and `s += a * b`, leaves its last rounding to the sum, so
+the two together cost about a third less. A `const` between the two changes nothing, as long as only
+sums read it.
 
 One example in the gallery, `examples/gallery/fp64-lane-stripes/fp64-lane-stripes.shade.ts`, runs one formula on both
 types side by side, and shows the f32 half collapsing to a flat field while the f64 half

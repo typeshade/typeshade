@@ -36,6 +36,10 @@ export function wordsOf(x: Expr, width: Width | 1, ctx: LowerCtx): Words | undef
   return [word('x'), word('y')];
 }
 
+export const firstWord = (x: Expr, width: Width | 1, ctx: LowerCtx): Expr =>
+  wordsOf(x, width, ctx)?.[0] ??
+  (width === 1 ? { op: 'member', type: f32T, base: x, field: 'x' } : plane(x, width, 'hi'));
+
 export function eachWord(
   type: ShaderType,
   operands: readonly (Words | undefined)[],

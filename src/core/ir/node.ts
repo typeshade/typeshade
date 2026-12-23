@@ -1498,13 +1498,13 @@ export function mix<K extends FloatKey | Float64Key>(
   b: NoInfer<ArithArg<K>>,
   t: NoInfer<ArithArg<ElemKey<K>>>,
 ): Node<K>;
-export function mix(
+export function mix<K extends 'f32' | 'f64' = 'f32'>(
   a: number,
-  b: ReadonlyNode<'f32'> | number,
-  t: ReadonlyNode<'f32'> | number,
-): Node<'f32'>;
+  b: ReadonlyNode<K> | number,
+  t: ReadonlyNode<K> | number,
+): Node<K>;
 export function mix(a: NodeLike, b: NodeLike, t: NodeLike): Node<string> {
-  return callLike('mix', lift(a).type, a, b, t);
+  return callLike('mix', lift([a, b, t].find((x) => typeof x !== 'number') ?? a).type, a, b, t);
 }
 /** `smoothstep(e0, e1, x)`: Hermite interpolation from 0 at `x = e0` to 1 at `x = e1`,
  *  component-wise. WGSL requires all three arguments to have the same type, scalar or vector.

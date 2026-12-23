@@ -10,6 +10,7 @@ import {
   type Expr,
   type FuncDecl,
 } from '../ir/index.js';
+import { emitModule } from '../backends/wgsl.js';
 import { callFn } from '../ir/call-fn.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { compileModule, type CpuValue } from '../oracle.js';
@@ -286,6 +287,10 @@ describe.each(FLAVORS)('the helpers of every form, %s flavour', (flavor) => {
         expect(names.indexOf(callee), `${d.name} calls ${callee}`).toBeLessThan(i);
       }
     });
+  });
+
+  it('hold no value behind a guard that is almost always taken', () => {
+    expect(emitModule(loweredForms(flavor)).match(/_guard\d+/g)).toBeNull();
   });
 
   it('use no fma', () => {

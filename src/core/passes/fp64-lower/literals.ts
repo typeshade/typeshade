@@ -34,7 +34,7 @@ export function exactScaleOf(e: Extract<Expr, { op: 'binop' }>): ExactScale | un
   return left === undefined ? undefined : { of: e.b, by: left };
 }
 
-function sameLiteral(x: Expr): number | undefined {
+export function sameLiteral(x: Expr): number | undefined {
   if (x.op !== 'construct') return literalValue(x);
   const [first, ...others] = x.args.map(literalValue);
   return others.every((value) => value === first) ? first : undefined;

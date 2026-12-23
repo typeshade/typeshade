@@ -93,11 +93,11 @@ export const df64_atan2 = fn(
       b: series,
     });
     const coarse = [1, 2, 3, 4].reduce(
-      (rest: Pair, k) => fourths.eq(k).select(pair(Math.atan(k / 4)), rest),
+      (rest: Pair, k) => Let(fourths.eq(k).select(pair(Math.atan(k / 4)), rest)),
       pair(0),
     );
     const isOrigin = a.x.add(b.x).eq(0);
-    const angle = Let(isOrigin.select(pair(0), df64_addInRange({ a: coarse, b: fine })));
+    const angle = Let(isOrigin.select(pair(0), Let(df64_addInRange({ a: coarse, b: fine }))));
     const back = Let(signBit(x.x));
     const base = steep.select(pair(Math.PI / 2), back.select(pair(Math.PI), pair(0)));
     const outward = steep.select(back, back.not());

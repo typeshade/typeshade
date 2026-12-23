@@ -202,7 +202,7 @@ export const df64_sqrt = fn(
       .sub(second.mul(second));
     const root = df64_quickTwoSum({ a: first, b: second.add(last.mul(half)) }).mul(scale.root);
     const infinite = p.a.x.gt(0.0).select(p.a.x, first);
-    return p.a.x.eq(0.0).select(p.a, unlessPastRange(root, infinite));
+    return p.a.x.eq(0.0).select(p.a, Let(unlessPastRange(root, infinite)));
   },
   { lintDisable: ['no-float-eq'] },
 );

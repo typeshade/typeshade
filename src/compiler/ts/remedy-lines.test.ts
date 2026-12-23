@@ -427,7 +427,7 @@ describe('a refusal names no line when it could not make the line good', () => {
       read: 'declare const mnd: storage<mat2x3<f64>, "read">',
       writable: 'declare const mnd: storage<mat2x3<f64>, "read_write">',
       body: 'mnd[0] = vec3f64(f64(1.), f64(2.), f64(3.))',
-      says: ['TS8027 mat2x3<f64> has no emulated-double form'],
+      says: ['TS8027 mat2x3<f64> is not supported yet: a matrix of doubles is square'],
     },
     {
       what: 'an array of an unknown element type, recovered',
@@ -470,7 +470,7 @@ describe('a refusal names no line when it could not make the line good', () => {
       what: 'a matrix with no emulated-double form',
       decl: 'declare const mnd: storage<mat2x3<f64>, "read">',
       body: 'mnd = mat2x3(vec3(1.), vec3(2.))',
-      first: 'TS8027 mat2x3<f64> has no emulated-double form',
+      first: 'TS8027 mat2x3<f64> is not supported yet: a matrix of doubles is square',
     },
     {
       what: 'a scalar this surface does not have',
