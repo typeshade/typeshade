@@ -8,6 +8,7 @@ import {
   isConditionalExpression,
   isElementAccessExpression,
   isIdentifier,
+  isModuleBlock,
   isNonNullExpression,
   isParenthesizedExpression,
   isPropertyAccessExpression,
@@ -15,7 +16,9 @@ import {
   isSpreadElement,
   isTypeAssertion,
   isVariableDeclaration,
+  isVariableStatement,
 } from 'typescript/ast/is';
+import { namespaceMemberOf } from '../file-function.js';
 import { skipParenUp } from './syntax-lookup.js';
 import { destructuringSource, skipParenNodes } from './written-syntax.js';
 
@@ -106,6 +109,9 @@ function sharedNames(e: Expression, declarationOf: DeclarationOf, out: Set<Node>
   if (isIdentifier(n)) {
     const found = declarationOf(n);
     if (found !== undefined) out.add(found);
+  } else if (isPropertyAccessExpression(n)) {
+    const found = namespaceMemberOf(n);
+    if (found !== undefined) out.add(found);
   } else if (isConditionalExpression(n)) {
     sharedNames(n.whenTrue, declarationOf, out);
     sharedNames(n.whenFalse, declarationOf, out);
@@ -151,6 +157,16 @@ export interface ElementSources {
   readonly opaque: boolean;
 }
 
+function namedArray(e: Expression, declarationOf: DeclarationOf): Node | undefined {
+  if (isIdentifier(e)) return declarationOf(e);
+  return isPropertyAccessExpression(e) ? namespaceMemberOf(e) : undefined;
+}
+
+function inNamespace(d: VariableDeclaration): boolean {
+  const statement = d.parent.parent;
+  return isVariableStatement(statement) && isModuleBlock(statement.parent);
+}
+
 export function elementSources(
   array: Expression,
   reads: ElementReads,
@@ -158,13 +174,16 @@ export function elementSources(
   storedOf: (d: VariableDeclaration) => readonly (Expression | undefined)[],
 ): ElementSources | undefined {
   const root = bare(array);
-  const d = isIdentifier(root) ? declarationOf(root) : undefined;
+  const d = namedArray(root, declarationOf);
   if (d === undefined || !isVariableDeclaration(d) || typedAggregate(d)) return undefined;
   const sharers = reads.sharers(d);
   const values: Expression[] = [];
   let opaque = false;
+  let localElements = false;
+  let namesMember = false;
   for (const s of reads.stores) {
     if (!sharers.has(declarationOf(s.root)!)) continue;
+    localElements = true;
     if (s.exact) values.push(s.expr);
     else opaque = true;
   }
@@ -175,13 +194,16 @@ export function elementSources(
     }
     for (const stored of storedOf(sharer)) {
       const e = stored === undefined ? undefined : bare(stored);
+      if (e !== undefined && isPropertyAccessExpression(e)) namesMember = true;
       if (e !== undefined && isArrayLiteralExpression(e)) {
         if (e.elements.some(isSpreadElement)) opaque = true;
+        if (!inNamespace(sharer)) localElements = true;
         values.push(...e.elements);
-      } else if (e === undefined || !isIdentifier(e) || !sharers.has(declarationOf(e)!)) {
+      } else if (e === undefined || !sharers.has(namedArray(e, declarationOf)!)) {
         opaque = true;
       }
     }
   }
-  return { values, opaque };
+  const mixed = localElements && namesMember && !inNamespace(d);
+  return { values, opaque: opaque || mixed };
 }

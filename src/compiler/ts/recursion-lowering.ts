@@ -5,6 +5,8 @@ import { lowerRecursion, RecursionRefusal } from '../../core/passes/recursion.js
 import { TS_CODES } from './codes.js';
 import { backendDiagnostic, diagnosticAtSpan } from './diagnostic.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
+import { recursionSentence } from './recursion-sentence.js';
+import { writtenFunctionsOf } from './written-functions.js';
 
 export function lowerCallCycles(
   sourceFile: SourceFile,
@@ -21,13 +23,14 @@ export function lowerCallCycles(
     return lowered.vars;
   } catch (e) {
     if (e instanceof RecursionRefusal) {
-      const at = funcs.find((f) => f.name === e.fn);
+      const { fn, sentence } = recursionSentence(e, writtenFunctionsOf(sourceFile));
+      const at = funcs.find((f) => f.name === fn);
       diagnostics.push(
         diagnosticAtSpan(
           sourceFile,
           at?.nameSpan ?? at?.span,
           undefined,
-          e.message,
+          sentence,
           TS_CODES.RECURSION,
         ),
       );

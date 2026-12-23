@@ -234,7 +234,8 @@ function stmt(s: Stmt, c: Ctx): void {
     default:
       throw new RecursionRefusal(
         c.fn.name,
-        `Recursion in "${c.fn.name}" meets a statement that carries target text, which is not supported yet`,
+        { kind: 'raw' },
+        `Recursion in "${c.fn.name}" meets a statement that carries target text`,
       );
   }
 }
