@@ -1,4 +1,5 @@
-import { isGuard, type Checked, type DrawBinding } from '../host-entry.js';
+import type { Checked, DrawBinding } from '../host-entry.js';
+import { isGuard } from './binding-kinds.js';
 
 const ADDRESS = {
   clamp: 'clamp-to-edge',
