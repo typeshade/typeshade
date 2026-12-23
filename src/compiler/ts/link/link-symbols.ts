@@ -8,9 +8,10 @@ import type {
 import { escapeLeadingUnderscores } from 'typescript/ast/utils';
 import { SymbolFlags } from 'typescript/sync';
 import type { Symbol } from 'typescript/sync';
+import { hasImportCycle } from './import-cycle.js';
 import type { LinkProject } from './link-project.js';
 import { createLocalBinding } from './local-binding.js';
-import { namesToQuery } from './queried-names.js';
+import { everyName, namesToQuery } from './queried-names.js';
 import type { ProgramFile } from './types.js';
 
 export interface LinkSymbols {
@@ -31,7 +32,10 @@ export interface LinkSymbols {
 export function createLinkSymbols(link: LinkProject): LinkSymbols {
   const { project } = link;
   const checker = project.checker;
-  const isLocal = createLocalBinding();
+  // Why: in an import cycle the alias that the checker of TypeScript 7.1 gives for a module
+  // namespace depends on the names it was asked before, so such a program asks for every name.
+  const cyclic = hasImportCycle(link.files);
+  const isLocal = cyclic ? (): boolean => false : createLocalBinding();
   const known = new Map<Node, Symbol | undefined>();
   const prefetch = (nodes: readonly Node[]): void => {
     const asked = nodes.filter((node) => !known.has(node));
@@ -40,7 +44,7 @@ export function createLinkSymbols(link: LinkProject): LinkSymbols {
       known.set(asked[index]!, symbol);
     });
   };
-  prefetch(namesToQuery(link.files, isLocal));
+  prefetch(cyclic ? everyName(link.files) : namesToQuery(link.files, isLocal));
   const ownedPaths = new Set(link.virtualFiles.programNames);
   const declarations = new Map<Symbol, readonly Node[]>();
   const scopes = new Map<ProgramFile, ReadonlyMap<string, Symbol>>();

@@ -1,6 +1,6 @@
 import { describe, expect, it, spyOn } from 'bun:test';
 import { linkProgram } from '../link.js';
-import { everyName, generated, observed, PROGRAMS } from './differential-link.fixture.js';
+import { generated, observed, PROGRAMS } from './differential-link.fixture.js';
 import type { Files } from './differential-link.fixture.js';
 import * as localBinding from './local-binding.js';
 import * as queriedNames from './queried-names.js';
@@ -13,7 +13,7 @@ const linked = (files: Files) =>
 function reference(files: Files) {
   const spies = [
     spyOn(localBinding, 'createLocalBinding').mockImplementation(() => () => false),
-    spyOn(queriedNames, 'namesToQuery').mockImplementation(everyName),
+    spyOn(queriedNames, 'namesToQuery').mockImplementation(queriedNames.everyName),
     spyOn(queriedNames, 'mayReferTo').mockImplementation(() => true),
   ];
   try {

@@ -1,22 +1,6 @@
-import type { Node } from 'typescript/ast';
-import { isExportDeclaration, isImportDeclaration } from 'typescript/ast/is';
-import { identifiersIn } from './identifiers.js';
 import type { LinkedProgram } from './types.js';
-import type { ProgramFile } from './types.js';
 
 export type Files = Readonly<Record<string, string>>;
-
-export function everyName(files: readonly ProgramFile[]): Node[] {
-  return files.flatMap((file) =>
-    file.sf.statements.flatMap((statement) => [
-      ...identifiersIn(statement),
-      ...((isImportDeclaration(statement) || isExportDeclaration(statement)) &&
-      statement.moduleSpecifier !== undefined
-        ? [statement.moduleSpecifier]
-        : []),
-    ]),
-  );
-}
 
 export function observed(linked: LinkedProgram): unknown {
   const starts = [...linked.source.matchAll(/[A-Za-z_]\w*/g)];
@@ -49,6 +33,23 @@ const shader = (main: string, others: Files): Files => ({
 });
 
 export const PROGRAMS: Readonly<Record<string, Files>> = {
+  namespaceCycle: shader(
+    'import * as B from "./b.shade.ts";\nimport { bb } from "./b.shade.ts";\nexport function f(uv: vec2): f32 { return bb(uv.x); }\n',
+    {
+      'b.shade.ts':
+        'import * as C from "./c.shade.ts";\nexport const one = 1.;\nexport function bb(a: f32): f32 { return C.cc(a) + C.two; }\nexport { C };\n',
+      'c.shade.ts':
+        'import * as B from "./b.shade.ts";\nexport const two = 2.;\nexport function cc(a: f32): f32 { return a + B.one; }\nexport { B };\n',
+    },
+  ),
+  heritage: shader(
+    'import { g } from "./b.shade.ts";\nexport function f(a: f32): f32 { return g(a); }\n',
+    {
+      'b.shade.ts':
+        'import * as L from "./c.shade.ts";\nexport function g(L: f32): f32 { class C extends L.K { } class D extends L.nope { } return L; }\n',
+      'c.shade.ts': 'export class K { }\n',
+    },
+  ),
   clash: shader(
     'import { a } from "./b.shade.ts";\nfunction h(): f32 { return 1.; }\nexport function f(x: f32): f32 { const q = h(); return a(x) + q; }\n',
     {
@@ -206,6 +207,7 @@ export function generated(seed: number): Files {
       () => `try { ${nested()} } catch (${name()}) { ${nested()} }`,
       () => `function ${name()}(${name()}: f32): f32 { ${nested()} return ${atom()}; }`,
       () => `const ${name()}: typeof ${name()} = ${atom()};`,
+      () => `class ${name()} extends ${name()}.${name()} { }`,
     ])();
   };
   const body = (): string =>
@@ -244,6 +246,11 @@ export function generated(seed: number): Files {
     const list = pick(['', '', `\nexport { ${name()} as ${name()} };`, `\nexport { ${name()} };`]);
     return `${imports(from)}\n${own}${list}\n`;
   };
+  if (seed % 3 === 0) {
+    const [main, b, c] = ['main.shade.ts', 'b.shade.ts', 'c.shade.ts'] as const;
+    const back = (from: readonly string[]): string => module(from.filter(() => below(3) > 0));
+    return shader(module([b, c]), { [b]: back([c, main, b]), [c]: back([b, main]) });
+  }
   const three = below(2) === 1;
   return shader(module(three ? ['b.shade.ts', 'c.shade.ts'] : ['b.shade.ts']), {
     'b.shade.ts': module(three ? ['c.shade.ts'] : []),

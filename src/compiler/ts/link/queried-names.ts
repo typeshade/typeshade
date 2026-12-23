@@ -100,6 +100,18 @@ export function namesToQuery(files: readonly ProgramFile[], isLocal: LocalBindin
   return [...nodes];
 }
 
+export function everyName(files: readonly ProgramFile[]): Node[] {
+  return files.flatMap((file) =>
+    file.sf.statements.flatMap((statement) => [
+      ...identifiersIn(statement),
+      ...((isImportDeclaration(statement) || isExportDeclaration(statement)) &&
+      statement.moduleSpecifier !== undefined
+        ? [statement.moduleSpecifier]
+        : []),
+    ]),
+  );
+}
+
 export function mayReferTo(names: ReadonlySet<string>, id: Identifier): boolean {
   return names.has(id.text);
 }

@@ -8,6 +8,7 @@ import {
   isFunctionDeclaration,
   isFunctionExpression,
   isGetAccessorDeclaration,
+  isHeritageClause,
   isIdentifier,
   isImportDeclaration,
   isImportEqualsDeclaration,
@@ -111,6 +112,8 @@ export function createLocalBinding(): LocalBinding {
     if (top === undefined || isVariableStatement(top)) return false;
     let found = false;
     for (let child: Node = id, at = id.parent; !isSourceFile(at); child = at, at = at.parent) {
+      // Why: `extends L.K` reads L as a namespace, which a local value L does not hide.
+      if (isHeritageClause(at)) return false;
       if (isModuleDeclaration(at) || isEnumDeclaration(at) || isWithStatement(at)) return false;
       if (found) continue;
       if (isBlock(at)) {
