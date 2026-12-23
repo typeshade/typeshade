@@ -1,4 +1,4 @@
-import { constructInOrder } from '../../union/ordered-operands.js';
+import { constructInOrder, type Written } from '../../union/ordered-operands.js';
 import { literalStructMemberOf } from '../../union/coerce.js';
 import type {
   Expression,
@@ -193,12 +193,12 @@ export function lowerObjectLiteral(
     args.push(expr);
   }
   const at = new Map(match.fields.map((f, i) => [f.name, i]));
-  const lastWritten = [...new Set(given.map((g) => g.name).reverse())].reverse();
-  return constructInOrder(
-    { op: 'construct', type: structT(match.name), args },
-    lastWritten.map((name) => ({ at: at.get(name)!, from: nodeByName.get(name) })),
-    scope,
-  );
+  const lastWritten = new Map(given.map((g, i) => [g.name, i]));
+  const order = given.flatMap(({ name, expr, node: from }, i): Written[] => {
+    if (lastWritten.get(name) === i) return [{ value: at.get(name)!, from }];
+    return scope.runsCode(expr) ? [{ value: expr, from }] : [];
+  });
+  return constructInOrder({ op: 'construct', type: structT(match.name), args }, order, scope);
 }
 
 type LiteralProp =
@@ -367,7 +367,7 @@ function lowerRecordLiteral(
   }
   return constructInOrder(
     { op: 'construct', type: t, args },
-    [...values].map(([k, from]) => ({ at: rec.keys.indexOf(k), from })),
+    [...values].map(([k, from]) => ({ value: rec.keys.indexOf(k), from })),
     scope,
   );
 }

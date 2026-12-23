@@ -1,5 +1,5 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
-import { mapChildren } from '../../../core/ir/visit.js';
+import { eachExpr, mapChildren } from '../../../core/ir/visit.js';
 import { isHeld, runsFirst } from './moved.js';
 import { bind } from './names.js';
 import { groupMoved, writesOfPending } from './pending.js';
@@ -29,6 +29,10 @@ function withValues(e: Expr, values: ReadonlyMap<string, Expr>): Expr {
 
 export function afterItsOperands(e: Expr, out: Stmt[], fn: Fn): Expr {
   const names = runsFirst(e);
+  const read = new Set<string>();
+  eachExpr(e, (x) => {
+    if (x.op === 'varref') read.add(x.name);
+  });
   const inline = new Map<string, Expr>();
   for (const [i, name] of names.entries()) {
     const operand = fn.pending.get(name);
@@ -41,7 +45,7 @@ export function afterItsOperands(e: Expr, out: Stmt[], fn: Fn): Expr {
     fn.runStatement(only, out);
     const last = out.at(-1);
     if (last?.s !== 'let' || last.name !== name) continue;
-    if (hasWrite(last.expr, fn)) continue;
+    if (!read.has(name) || hasWrite(last.expr, fn)) continue;
     if (readsAny(last.expr, writesOfPending(names.slice(i + 1), fn), fn)) continue;
     out.pop();
     inline.set(name, last.expr);

@@ -20,15 +20,32 @@ export function afterOperands(
   return runningFirst(replace(result), [...temps.values()]);
 }
 
+export interface Written {
+  readonly value: number | Expr;
+  readonly from: MovedFrom | undefined;
+}
+
+function inDeclaredOrder(order: readonly Written[]): boolean {
+  let last = -1;
+  for (const { value } of order) {
+    if (typeof value !== 'number' || value < last) return false;
+    last = value;
+  }
+  return true;
+}
+
 export function constructInOrder(
   made: Extract<Expr, { op: 'construct' }>,
-  order: readonly { readonly at: number; readonly from: MovedFrom | undefined }[],
+  order: readonly Written[],
   scope: LoweringScope,
 ): Expr {
-  if (!scope.canHoist() || order.every((o, i) => i === 0 || order[i - 1]!.at < o.at)) return made;
+  if (!scope.canHoist() || inDeclaredOrder(order)) return made;
   return afterOperands(
     made,
-    order.map(({ at, from }) => ({ node: from ?? made.args[at]!, value: made.args[at]! })),
+    order.map(({ value: written, from }) => {
+      const value = typeof written === 'number' ? made.args[written]! : written;
+      return { node: from ?? value, value };
+    }),
     scope,
   );
 }
