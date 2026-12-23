@@ -6,6 +6,9 @@ import type { Stores } from '../grad/stored-places.js';
 import { rootOf } from '../grad/tangent-types.js';
 import { eachNode, type Node } from './nodes.js';
 
+export const cannotPutBack = (fn: string, name: string): string =>
+  `"${fn}" writes "${name}", a module variable or a binding that reverse mode cannot put back; make the write in a function that you call as a statement outside a loop`;
+
 export class ReadBack {
   private readonly reads: FnReads;
   private readonly names = new Set<string>();

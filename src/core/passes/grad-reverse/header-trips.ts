@@ -1,7 +1,17 @@
 import type { Expr, Stmt } from '../../ir/nodes.js';
 import { bin } from '../grad/expr-constructors.js';
+import { eachExpr } from '../../ir/visit.js';
+import { isKnownIntrinsic } from '../../intrinsics.js';
 import { BOOL, I32, ilit, readNames } from './expressions.js';
 import { writtenRoots, type Node } from './nodes.js';
+
+function callsAFunction(e: Expr): boolean {
+  let found = false;
+  eachExpr(e, (x) => {
+    if (x.op === 'call' && !isKnownIntrinsic(x.fn)) found = true;
+  });
+  return found;
+}
 
 export function headerTrips(
   s: Extract<Stmt, { s: 'for' }>,
@@ -24,6 +34,7 @@ export function headerTrips(
   const reads = new Set<string>();
   readNames(cond.b, reads);
   if (state.some((st) => st !== i.name && reads.has(st)) || reads.has(i.name)) return undefined;
+  if (callsAFunction(cond.b)) return undefined;
   const step = ilit(c.step);
   const span = bin('-', cond.b, i, I32);
   const n =

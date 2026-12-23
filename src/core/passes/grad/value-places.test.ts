@@ -295,7 +295,7 @@ function set(q: Q): void { q.a = q.a + 1.; }
   const repeated = (callee: string, name: string): string =>
     `"f" calls "${callee}", which writes "${name}", and the write would repeat when reverse mode runs the loop's iterations again in its backward sweep`;
   const TWICE =
-    '"f" calls "up", which writes "buf", in a value that depends on the parameter; the derivative would make that write twice, so make it in a function that you call as a statement';
+    '"f" calls "up", which writes "buf", in a value that depends on the parameter; the derivative would make that write twice, so make that write in a call that the parameter does not reach';
 
   it.each<[string, Mode, string, string]>([
     ['the call takes the parameter', 'forward', 'const a = up(x); return a * x;', TWICE],
@@ -340,7 +340,13 @@ function set(q: Q): void { q.a = q.a + 1.; }
       'the function writes the buffer itself',
       'reverse',
       'buf[0] = 5.; return x * x;',
-      '"f" writes "buf", a module variable or a binding that reverse mode cannot put back; make the write in a function that you call as a statement',
+      '"f" writes "buf", a module variable or a binding that reverse mode cannot put back; make the write in a function that you call as a statement outside a loop',
+    ],
+    [
+      'the function writes the buffer itself in a loop',
+      'reverse',
+      'let y = x; for (let i = 0; i < 3; i++) { buf[0] = 5.; y = y * x; } return y;',
+      '"f" writes "buf", a module variable or a binding that reverse mode cannot put back; make the write in a function that you call as a statement outside a loop',
     ],
     [
       'the write is in a loop',
@@ -484,5 +490,19 @@ export function adjoint(v: f32, dy: f32): A { g = 7.; return { v: dy }; }
       dy: number,
     ) => { x: number };
     expect(run(1.3, 1).x).toBe(4);
+  });
+
+  it('an adjoint that writes a buffer is refused', () => {
+    const m = moduleOf(
+      'const a = buf[0] * x; const b = plain(a); return b * b;',
+      `interface A { v: f32 }
+declare const buf: storage<array<f32>, "read_write">;
+function plain(v: f32): f32 { return v; }
+export function adjoint(v: f32, dy: f32): A { buf[0] = 7.; return { v: dy }; }
+`,
+    );
+    expect(refusal(m, { mode: 'reverse', custom: { plain: 'adjoint' } })).toBe(
+      'typeshade [SD0118]: grad cannot differentiate this function — "adjoint", the adjoint opts.custom gives "plain", writes "buf", which reverse mode cannot put back; an adjoint returns its values and writes no binding',
+    );
   });
 });

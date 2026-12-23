@@ -33,7 +33,7 @@ interface Names {
 
 export const refusedSecondWrite = (fn: string, { calls, beyond }: Stores) =>
   refuse(
-    `"${fn}" calls "${calls[0]}", which writes "${beyond[0]}", in a value that depends on the parameter; the derivative would make that write twice, so make it in a function that you call as a statement`,
+    `"${fn}" calls "${calls[0]}", which writes "${beyond[0]}", in a value that depends on the parameter; the derivative would make that write twice, so make that write in a call that the parameter does not reach`,
   );
 
 export class StoredPlaces {

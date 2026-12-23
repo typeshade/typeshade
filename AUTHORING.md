@@ -1819,8 +1819,8 @@ sequence in an object. The derivative runs such a helper more than once, and it 
 between the runs. It can do this for a local and for a module variable, and it copies the whole
 variable each time. It cannot do this for a storage buffer or for workgroup memory. A call that
 writes one is refused where its value depends on the parameter, and in reverse mode also in a loop,
-or after a value that the backward sweep reads again. Make such a write in a function that you call
-as a statement, outside a loop.
+or after a value that the backward sweep reads again. Make such a write in a function that
+you call as a statement, outside a loop and outside a helper that the parameter reaches.
 
 The generated function
 is checked against a central finite difference on the oracle, which is how to check one of your own.
@@ -1847,10 +1847,11 @@ from the header of a counted `for`, or from a count sweep that runs a `while` or
 `break` once more. The loop's state is saved every `ceil(N / C)` iterations into `C` slots
 (`opts.checkpoints`, 32 by default), and each segment is run again from its slot. Up to `C²`
 iterations the body runs about three times forward and once backward. Past `C²` the time grows
-as `N² / C`. `d.tapeBytes` reports the function memory the schedule takes per call. A call or a
-`discard` whose effect would repeat when an iteration runs again is refused with `SD0118`, and so is
-a write to a binding. A write to a module variable is taken when the value does not depend on the
-parameter. A call that writes a variable cannot stand in the test of a loop.
+as `N² / C`. `d.tapeBytes` reports the function memory the schedule takes per call. A statement
+that would repeat its effect when an iteration runs again, a `discard` or a call such as
+`console.log()`, is refused with `SD0118`, and so is a write to a binding. A write to a module
+variable is taken when the value does not depend on the parameter. A call that writes a variable
+cannot stand in the test of a loop.
 
 `opts.custom` gives a function an author-written adjoint: `{ custom: { g: 'g_adjoint' } }` makes
 each call to `g` take its adjoints from `g_adjoint(g's arguments, dy)`, which returns a struct

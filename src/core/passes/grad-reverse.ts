@@ -27,14 +27,14 @@ import {
   vref,
 } from './grad-reverse/expressions.js';
 import { checkedRequest } from './grad-reverse/checked-request.js';
-import { authored } from './grad-reverse/authored-adjoint.js';
+import { authored, refuseUnrestored } from './grad-reverse/authored-adjoint.js';
 import { headerTrips } from './grad-reverse/header-trips.js';
 import { unb } from './grad-reverse/summed-adjoint.js';
 import { dropDone, writtenRoots, type Node } from './grad-reverse/nodes.js';
 import { words } from './grad-reverse/tape-words.js';
 import { isUserCall } from './grad-reverse/user-call.js';
 import { collectWrittenParams } from './grad-reverse/written-params.js';
-import { ReadBack } from './grad-reverse/read-back.js';
+import { ReadBack, cannotPutBack } from './grad-reverse/read-back.js';
 
 export interface ReverseResult {
   readonly module: ModuleDecl;
@@ -330,7 +330,7 @@ class Reverse {
     if (l !== undefined) return l;
     const p = this.f.params.find((q) => q.name === n);
     if (p === undefined && this.ofModule.has(n)) return this.ofModule.get(n)!;
-    if (p === undefined) throw refuse(`an internal name "${n}" grad cannot follow`);
+    if (p === undefined) throw refuse(cannotPutBack(this.f.name, n));
     return p.type;
   }
 
@@ -771,7 +771,7 @@ class Reverse {
           throw refuse(
             valueActive
               ? `"${this.f.name}" writes a value that depends on the parameter to "${root}", a module variable or a binding; grad carries a derivative through the variables of a function only`
-              : `"${this.f.name}" writes "${root}", a module variable or a binding that reverse mode cannot put back; make the write in a function that you call as a statement`,
+              : cannotPutBack(this.f.name, root),
           );
         const rootType = this.typeOf(root);
         if (valueActive && !isDiffType(rootType))
@@ -1354,9 +1354,9 @@ class Reverse {
       const st: ShaderType = { kind: 'struct', name: struct.name };
       const r = this.fresh('a');
       const vjp = call(name, [...e.args, a], st);
-      const { held, restore } = setBack(this.storesOf(vjp), ({ ref }) =>
-        this.fresh(`kept_${ref.name}`),
-      );
+      const stores = this.storesOf(vjp);
+      refuseUnrestored(name, g.name, stores);
+      const { held, restore } = setBack(stores, ({ ref }) => this.fresh(`kept_${ref.name}`));
       for (const { ref, copy } of held) out.push({ s: 'let', name: copy.name, expr: ref });
       out.push({ s: 'let', name: r, expr: vjp }, ...restore, ...this.afterVjp);
       g.params.forEach((p, i) => {

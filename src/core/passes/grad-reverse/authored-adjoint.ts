@@ -1,6 +1,7 @@
 import type { FuncDecl, StructDecl } from '../../ir/nodes.js';
 import { typeKey } from '../../ir/types.js';
 import { refuse, shown } from '../grad/refusal.js';
+import type { Stores } from '../grad/stored-places.js';
 import { isDiffType } from '../grad/tangent-types.js';
 
 export function authored(
@@ -32,4 +33,11 @@ export function authored(
       throw bad(`returns ${st.name}, which has no field "${p.name}" of type ${shown(p.type)}`);
   }
   return { name: adj.name, struct: st };
+}
+
+export function refuseUnrestored(adjoint: string, of: string, { beyond }: Stores): void {
+  if (beyond.length > 0)
+    throw refuse(
+      `"${adjoint}", the adjoint opts.custom gives "${of}", writes "${beyond[0]}", which reverse mode cannot put back; an adjoint returns its values and writes no binding`,
+    );
 }
