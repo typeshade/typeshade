@@ -1,3 +1,6 @@
+import type { Backend } from '../backend.js';
+import { glslEs300Backend } from '../backends/glsl/backend.js';
+import { wgslBackend } from '../backends/wgsl.js';
 import type { FuncDecl, ModuleDecl } from '../ir/index.js';
 import { stageOf } from '../ir/index.js';
 import { byPlace, type Count, type Place } from './count.js';
@@ -5,6 +8,7 @@ import { loopsInTarget, type LoopInTarget } from './loop-forms.js';
 import { keyOf, markOrigins, placeOf, type MarkedProgram } from './origins.js';
 import { NO_LINE, ownersIn, type Owner, type Owners } from './owners.js';
 import { runsOf, type FunctionRuns, type LoopRuns } from './runs.js';
+import { textureReadsOf, type TextureReads } from './texture-reads.js';
 import { glslPrograms, wgslPrograms, type EntryProgram, type TargetProgram } from './targets.js';
 
 export interface LoopCost extends Omit<LoopRuns, 'key'>, LoopInTarget {}
@@ -18,6 +22,7 @@ export interface FunctionCost extends FunctionRuns {
 }
 
 export interface TargetCost {
+  readonly textureReads: TextureReads;
   readonly characters: number;
   readonly unmarked: number;
   readonly noSourceLine: number;
@@ -75,7 +80,7 @@ function charactersIn(
   runs: readonly FunctionRuns[],
   owners: Owners,
   runInLoop: ReadonlySet<Owner>,
-): Omit<TargetCost, 'loops'> {
+): Omit<TargetCost, 'loops' | 'textureReads'> {
   const rows = runs.map((f): FunctionCost => {
     const owner = ownerFor(f.decl);
     return {
@@ -111,7 +116,9 @@ export function explainModule(
       program,
       program.written.find((f) => f.name === entry.name)!,
     );
-    const report = (target: TargetProgram): TargetReport => {
+    const decl = program.originOf(entry)!.fn;
+    const turns = new Map(runs.loops.map((l) => [l.key, l.turns]));
+    const report = (target: TargetProgram, backend: Backend): TargetReport => {
       if (!('module' in target)) return target;
       const inTarget = loopsInTarget(program, target.module, target.functions);
       const loops = runs.loops.map(({ key, ...loop }): LoopCost => ({ ...loop, ...inTarget(key) }));
@@ -120,18 +127,24 @@ export function explainModule(
         .flatMap((c) => c.members.map(ownerFor));
       return {
         ...charactersIn(target, runs.functions, owners, new Set(runInLoop)),
+        textureReads: textureReadsOf(
+          backend,
+          target,
+          program,
+          (loop) => turns.get(loop),
+          placeOf((decl.nameSpan ?? decl.span)!),
+        ),
         loops: mostFirst(loops, runsIn, (l) => l.at[0]!),
       };
     };
-    const decl = program.originOf(entry)!.fn;
     return [
       {
         owner: ownerFor(decl),
         decl,
         stage,
         reached: runs.functions.map((f) => f.decl),
-        wgsl: report(wgsl(entry)),
-        glsl: report(glsl(entry)),
+        wgsl: report(wgsl(entry), wgslBackend),
+        glsl: report(glsl(entry), glslEs300Backend),
       },
     ];
   });

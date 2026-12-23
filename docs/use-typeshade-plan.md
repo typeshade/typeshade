@@ -345,7 +345,7 @@ exist; a caller-facing GPU-versus-oracle comparison does not (roadmap 0.7 item 1
 host imports at build time, fails the build on an error diagnostic, and writes the host view
 `tsc` reads (surface §64); the language service (`typeshade/language-service`,
 `docs/language-service-api.md`) serves the editor. The `typeshade` command has `check`,
-`sync` and `explain`, which reports the loops, calls and sizes of each entry (change 0211, M2); `build`,
+`sync` and `explain`, which reports the loops, calls, sizes and texture reads of each entry (change 0211); `build`,
 `inspect` and `profile` are unimplemented.
 
 ---
