@@ -108,19 +108,19 @@ takes it, with the reason.
 
 ## Classes
 
-| TypeScript                                                                     | Status    | Code                | Where                                                                                             |
-| ------------------------------------------------------------------------------ | --------- | ------------------- | ------------------------------------------------------------------------------------------------- |
-| fields, a constructor, `new C()`, field initializers                           | supported |                     | §26, Rule 8.14                                                                                    |
-| methods, static methods, static fields                                         | divergent |                     | Rule 7.2: `Cls_method(obj, …)`, dispatched statically; a written static field is a `var<private>` |
-| a method that changes its object                                               | divergent |                     | Rule 8.10: the object is passed by reference                                                      |
-| accessors, `#x`, parameter properties, `private`, `protected`                  | supported |                     | roadmap 0.3 T19, T20, Rule 8.12, 8.15                                                             |
-| `extends`, `abstract`, `implements`, `super`, mixins                           | supported |                     | roadmap 0.3 T5, T8, T20; dispatch is static (#92)                                                 |
-| a base-typed value that holds a subclass, a call on it                         | none      | none                | a tag and a `switch` (change 0161); a read-only base view needs no tag (§26)                      |
-| a downcast `a as B` that no `instanceof` proved                                | none      | `TS8099`            | needs the run-time error flag of change 0161: not supported yet                                   |
-| `namespace`, nested                                                            | supported |                     | roadmap 0.3 T4                                                                                    |
-| a field that holds a function                                                  | divergent |                     | Rule 8.16: a method under the field's name; read as a value, a function value (change 0162)       |
-| `this` in a static member                                                      | supported |                     | roadmap 0.3 T19: the class                                                                        |
-| a decorator anywhere but an entry, a parameter attribute or a struct attribute | refused   | `TS8035` and others | §7                                                                                                |
+| TypeScript                                                                     | Status    | Code                | Where                                                                                                                    |
+| ------------------------------------------------------------------------------ | --------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| fields, a constructor, `new C()`, field initializers                           | supported |                     | §26, Rule 8.14                                                                                                           |
+| methods, static methods, static fields                                         | divergent |                     | Rule 7.2: `Cls_method(obj, …)`, dispatched statically; a written static field is a `var<private>`                        |
+| a method that changes its object                                               | divergent |                     | Rule 8.10: the object is passed by reference                                                                             |
+| accessors, `#x`, parameter properties, `private`, `protected`                  | supported |                     | roadmap 0.3 T19, T20, Rule 8.12, 8.15                                                                                    |
+| `extends`, `abstract`, `implements`, `super`, mixins                           | supported |                     | roadmap 0.3 T5, T8, T20; dispatch is static (#92)                                                                        |
+| a base-typed value that holds a subclass, a call on it                         | none      | none                | a tag and a `switch` (change 0161); a read-only base view needs no tag (§26)                                             |
+| a downcast `a as B` that no `instanceof` proved                                | none      | `TS8099`            | needs the run-time error flag of change 0161: not supported yet                                                          |
+| `namespace`, nested                                                            | supported |                     | roadmap 0.3 T4                                                                                                           |
+| a field that holds a function                                                  | divergent |                     | Rule 8.16: a method under the field's name; read as a value, a function value; assigned to, a stored field (change 0162) |
+| `this` in a static member                                                      | supported |                     | roadmap 0.3 T19: the class                                                                                               |
+| a decorator anywhere but an entry, a parameter attribute or a struct attribute | refused   | `TS8035` and others | §7                                                                                                                       |
 
 ## Narrowing (`T | undefined`)
 

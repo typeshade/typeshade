@@ -36,9 +36,17 @@ export interface FunctionRow extends Place {
   readonly callSitesInlined: number;
 }
 
+export interface TextureReadsRow {
+  readonly atLeast: number;
+  readonly atMost: number | null;
+  readonly unknown: readonly Unknown[];
+  readonly includes: readonly string[];
+}
+
 export interface TargetTable {
   readonly characters: number;
   readonly noSourceLine: number;
+  readonly textureReads: TextureReadsRow;
   readonly loops: readonly LoopRow[];
   readonly functions: readonly FunctionRow[];
 }
@@ -124,6 +132,12 @@ export function fileRecord(
       ? {
           characters: t.characters,
           noSourceLine: t.noSourceLine,
+          textureReads: {
+            atLeast: t.textureReads.atLeast,
+            atMost: t.textureReads.atMost.value,
+            unknown: t.textureReads.atMost.unknown.map(at),
+            includes: t.textureReads.includes,
+          },
           loops: t.loops.map(loopRow),
           functions: t.functions.map(functionRow),
         }

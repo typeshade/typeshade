@@ -14,7 +14,7 @@ import { withSourceUnit, type ParsedSource, type SourceUnit } from './program/co
 import { sourceOrNotInitialized } from './not-initialized-results.js';
 import { withTypeQueries } from './type-map/type-queries.js';
 import { giveHostNames } from './source-file/give-host-names.js';
-import { entryDeclaration } from './source-file/entry-declaration.js';
+import { uniformityDiagnostic } from './source-file/uniformity-diagnostic.js';
 import { refuseTypeParameterMistakes } from './type-parameters/mistakes.js';
 import { beginSourceRun, endSourceRun } from './source-file/begin-run.js';
 import { editCheckOf } from './source-file/division-edit-check.js';
@@ -34,6 +34,7 @@ import { emitWgslKept } from './source-file/wgsl-lowered.js';
 import { reportMisplacedDirective } from './source-file/misplaced-directive.js';
 import { settleConstants } from './settle-constants.js';
 import { kernelLoopDiagnostics } from './kernel-loops.js';
+import { dropLostWritesOnError } from './lost-writes.js';
 import { arrayLimitDiagnostics } from './array-limits/module-check.js';
 import { directiveStatementOf, USE_TYPESHADE } from './directive-statement.js';
 import { hasUseTypeshadeDirective } from './directive.js';
@@ -59,7 +60,6 @@ import { helpersCalledBy } from './optional/helpers.js';
 import { TS_CODES } from './codes.js';
 import {
   backendDiagnostic,
-  diagnosticAtSpan,
   dropRepeatedDiagnostics,
   sortDiagnosticsByPosition,
   makeDiagnostic,
@@ -74,12 +74,12 @@ import type {
   ProgramOptions,
 } from './source-file/program-types.js';
 import { uniformityViolations } from '../../core/passes/uniformity.js';
-import { reasonKey, rewriteDerivatives } from '../../core/passes/derivative-rewrite.js';
+import { rewriteDerivatives } from '../../core/passes/derivative-rewrite.js';
 import { checkBuiltinTypeForms } from './builtin-type-form.js';
 import { giveEntryLocations } from './entry-locations.js';
 import { interstageMismatches } from '../../core/passes/lint/rules/interstage-io.js';
 import { authorTypeText, withWrittenStructs } from './written-context.js';
-import { uniformityMessage, unreachedMessage } from './source-file/uniformity.js';
+import { entryDeclaration } from './source-file/entry-declaration.js';
 import { calleesAsWritten } from './source-file/callees-as-written.js';
 import type { CollectedStruct } from './struct-model.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
@@ -196,6 +196,7 @@ function compileUnit(unit: SourceUnit, options: ProgramOptions): HostedCompile {
 function compileParsed(parsed: ParsedSource, options: ProgramOptions): HostedCompile {
   beginSourceRun(parsed.sourceFile, options);
   const compiled = withWrittenStructs(() => compileOneSource(parsed, options));
+  dropLostWritesOnError(compiled.result.diagnostics as TsCompilerDiagnostic[]);
   giveHostNames(compiled, parsed);
   endSourceRun(parsed.sourceFile, compiled.result);
   return { ...compiled, hostName: parsed.hostName, sourceFile: parsed.sourceFile };
@@ -357,17 +358,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
     if (rewrite.module.funcs !== funcs) funcs.splice(0, funcs.length, ...rewrite.module.funcs);
     const calleeText = calleesAsWritten(sourceFile, funcs);
     for (const v of uniformityViolations(shape(), { builtIfs: rewrite.builtIfs, calleeText })) {
-      diagnostics.push(
-        diagnosticAtSpan(
-          sourceFile,
-          v.span,
-          entryDeclaration(sourceFile, v.fn),
-          v.kind === 'derivative'
-            ? unreachedMessage(v, rewrite.unreached.get(reasonKey(v)) ?? { kind: 'other' })
-            : uniformityMessage(v),
-          TS_CODES.UNIFORMITY,
-        ),
-      );
+      diagnostics.push(uniformityDiagnostic(sourceFile, v, rewrite));
     }
   }
   refuseRemovedQualifiers(sourceFile, diagnostics);

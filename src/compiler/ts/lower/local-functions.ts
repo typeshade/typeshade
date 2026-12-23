@@ -26,7 +26,7 @@ import { recordLocalFunction, recordNamespaceFunction } from '../namespaces.js';
 import { parseReturnType } from './function-signature.js';
 import { parseParams } from './function-signature/parameters.js';
 import { declarationOf, functionAround } from './closures.js';
-import { functionParams } from './function-types.js';
+import { functionParams, functionTypeOf } from './function-types.js';
 import { isGenericLocal } from './local-functions/generic-copies.js';
 import { markLocalDefaults, recordParamDefaults } from './param-defaults.js';
 import {
@@ -38,6 +38,21 @@ import {
 } from './local-functions/model.js';
 
 export { aliasAt, bindLocal } from './local-functions/block-names.js';
+
+function typedConstSentence(local: string, decl: Node, type: string): string {
+  if (functionAround(decl) === undefined) {
+    return (
+      `"${local}" is a function; its types are written on its own parameters and after ` +
+      `them, not as a type on the const.`
+    );
+  }
+  return functionTypeOf((decl as VariableDeclaration).type) === undefined
+    ? `"${local}" holds a function, and "${type}" is no function type: write one on the ` +
+        `const, such as "(a: f32) => f32", or leave the type off.`
+    : `"${local}" calls itself, and a const written with a function type holds a value that ` +
+        `cannot read itself yet (change 0162): leave the type off the const and write the ` +
+        `types on the function.`;
+}
 
 export function namesLocalFunction(id: Identifier): boolean {
   const declared = declarationOf(id);
@@ -107,8 +122,7 @@ export function collectLocalFunctions(
         diagnostics,
         sourceFile,
         decl.type,
-        `"${local}" is a function; its types are written on its own parameters and after ` +
-          `them, not as a type on the const.`,
+        typedConstSentence(local, decl, decl.type.getText(sourceFile)),
         TS_CODES.FUNCTION_SHAPE,
       );
       refuse();

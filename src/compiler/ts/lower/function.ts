@@ -185,7 +185,7 @@ import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
 import { askedBy, registerClassCopy } from './class-methods/model.js';
 import { recordWrittenFunctions } from '../written-functions.js';
-import { functionScope, lowerParamDefaults } from './function/function-scope.js';
+import { functionScope, lowerParamDefaults, ownedScope } from './function/function-scope.js';
 import { declaredNameOf } from '../syntax/declared-name.js';
 import { isFieldFunction, memberSiteOf, ownParameters } from '../structs/field-function.js';
 
@@ -1569,7 +1569,7 @@ export function lowerSourceFunctions(
       continue;
     }
     if (cf.receiver !== undefined) {
-      const scope = functionScope(
+      const scope = ownedScope(
         cf.stub,
         callees,
         consts,
@@ -1611,7 +1611,7 @@ export function lowerSourceFunctions(
   );
   settleLoops(funcs, sourceFile, diagnostics);
   sayInherited(inheritedSaid, funcs, new Set(classFns.map((cf) => cf.stub)), diagnostics);
-  checkEntryStageUses(funcs, vars, bindings, nodeByName, sourceFile, diagnostics);
+  checkEntryStageUses(funcs, vars, bindings, structs, nodeByName, sourceFile, diagnostics);
   checkDefiniteAssignment(sourceFile, diagnostics);
   const shownAs = new Map([
     ...writtenAs,
