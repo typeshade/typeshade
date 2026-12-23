@@ -9,7 +9,6 @@ import type {
   Node,
   ParameterDeclaration,
   SourceFile,
-  VariableDeclaration,
 } from 'typescript/ast';
 import {
   isArrowFunction,
@@ -18,7 +17,6 @@ import {
   isFunctionLike,
   isIdentifier,
   isSetAccessorDeclaration,
-  isVariableStatement,
 } from 'typescript/ast/is';
 import type {
   BindingDecl,
@@ -61,7 +59,6 @@ import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
 import { kernelSourceNames } from '../kernel-loops.js';
 import {
-  eachNamespaceStatement,
   recordLocalFunction,
   recordNamespaceFunction,
   recordTemplateInstance,
@@ -133,6 +130,8 @@ import {
 import { writtenDecoratorsOf } from '../attribute-types.js';
 import { functionParams, functionTypeOf, shapeOf, type FunctionShape } from './function-types.js';
 import { aliasAt, bindLocal, collectLocalFunctions, declarationsIn } from './local-functions.js';
+import { topLevelDeclarations } from './local-functions/top-level.js';
+import { holdFunctionConstants } from '../function-constants/hold.js';
 import { enterLocalFunctionScope } from './local-functions/enter-scope.js';
 import {
   captureBindings,
@@ -152,7 +151,7 @@ import {
   type LocalFunctionDecl,
 } from './local-functions/model.js';
 import { bodyReturnsAbsence } from './optional-values.js';
-import { recordParamDefaults } from './param-defaults.js';
+import { parametersOf, recordParamDefaults } from './param-defaults.js';
 import { inheritedSayings, sayInherited } from './function/say-inherited.js';
 import { lowerAsDeclared } from './function/as-declared.js';
 import { namespaceFunctionsOf } from './function/namespace-functions.js';
@@ -377,14 +376,8 @@ export function lowerSourceFunctions(
       }
     }
   };
-  const topDecls = new Map<string, VariableDeclaration[]>();
-  eachNamespaceStatement(sourceFile.statements, sourceFile, [], (stmt, prefix) => {
-    if (!isVariableStatement(stmt)) return;
-    const into = topDecls.get(prefix) ?? [];
-    into.push(...stmt.declarationList.declarations);
-    topDecls.set(prefix, into);
-  });
-  for (const [prefix, decls] of topDecls) seeLocals(decls, prefix, new Map(), undefined, new Map());
+  for (const [prefix, decls] of topLevelDeclarations(sourceFile))
+    seeLocals(decls, prefix, new Map(), undefined, new Map());
   for (const { node, stub } of ready) {
     if (node.body) {
       seeLocals(
@@ -880,6 +873,8 @@ export function lowerSourceFunctions(
     }
     return progressed;
   };
+  const tables = [callees, consts, bindings, structs, symbols, overrides, vars] as const;
+  funcs.push(...holdFunctionConstants(sourceFile, diagnostics, tables, 'ready'));
   while (lowerAll([], false));
   lowerAll(diagnostics, true);
   bodiesOpen = true;
@@ -1529,6 +1524,7 @@ export function lowerSourceFunctions(
     fillLifted(mine, sf, diags);
     return stub;
   };
+  funcs.push(...holdFunctionConstants(sourceFile, diagnostics, tables, 'all'));
   lowerAsDeclared(fns, classFns, inheritedSaid, declared, filling);
   recordAskers(fns, () => filling.at(-1));
   for (const cf of classFns) {
@@ -1689,7 +1685,7 @@ function fillFunctionBodyNow(
       afterBody.push(...parts.afterBody);
     }
   }
-  const declaredParams: readonly (ParameterDeclaration | undefined)[] = written ?? node.parameters;
+  const declaredParams = parametersOf(stub, written ?? node.parameters);
   const offset = stub.params.length - declaredParams.length;
   const locals = bindParameters(stub, node, declaredParams, scope, sourceFile, diagnostics);
   const self = scope.resolve('this');

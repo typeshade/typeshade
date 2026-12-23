@@ -27,6 +27,7 @@ import { lowerPropertyAccess } from '../lower/expression-prop.js';
 import { readsItsOwnReceiver, type ReceiverRead } from '../lower/receiver.js';
 import { cellRead } from './cells/registry.js';
 import { refuseCopiedPlaces } from './copied-places.js';
+import { callsRefusedHolder } from '../function-constants/held-writes.js';
 import {
   functionValueCaptures,
   functionValueMembers,
@@ -288,6 +289,7 @@ export function lowerHeldCallOf(
   diagnostics: TsCompilerDiagnostic[],
   receiver: ReceiverRead | undefined,
 ): { readonly expr: Expr | undefined } | undefined {
+  if (callsRefusedHolder(node.expression, scope)) return { expr: undefined };
   const invoked = lowerInvokedFunction(node, sourceFile, scope, diagnostics);
   if (invoked !== undefined) return invoked;
   const value = heldCallee(node.expression, sourceFile, scope, diagnostics, receiver);

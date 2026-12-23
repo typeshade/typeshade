@@ -733,7 +733,7 @@ Do not start Execution Graph or class methods before 2–4 are green. (Class met
 | a vector or matrix argument to a `Math` member: `Math.sqrt(v)`, `Math.max(v, 0.)`, `Math.pow(v, w)` | `TS8003`, in one sentence that names the WGSL name or operator that takes the vector: `Math.sqrt takes a number; for a vec3 write sqrt(v).`, `Math.pow takes a number; for a vec3 write v ** w.` The editor reports the same sentence (§10) |
 | A module variable declared or used where its address space forbids | `TS8033`. A `let` with neither type nor initializer, a resource type without `declare` (`"dst" is a storage binding the host provides, and needs declare: write "declare const dst: storage<array<f32>, "read_write">".` — the mode is the one the `let` asked for, and a resource with no type argument names the shape `storage<...>`), a `const` with a wrapper, a `workgroup` initializer, a type the space cannot hold, an initializer that is not a constant, or workgroup memory read from a vertex or fragment entry (§24) |
 | A barrier where one cannot stand | `TS8034`. `workgroupBarrier()` or `storageBarrier()` in a vertex or fragment entry, or used as a value (§25). One under a branch the invocations may not share is `TS8052` (§54) |
-| A class member the surface does not take, or a method call the class rules refuse | `TS8035`. A static field that holds a function, a decorator on a method, `this` outside a method, a method called on the class or a static function on a value, a member the class does not have, a member a class that extends declares as another kind than its base, `super.f` on a field that holds a function, a method that changes its object called on a `const` whose value something else may hold, a parameter or a dropped value, one that returns nothing used as a value, a `private`, `protected` or `#x` member named where TypeScript does not allow it, or a changing call on the copy a `return this` method hands back inside an expression (§26) |
+| A class member the surface does not take, or a method call the class rules refuse | `TS8035`. A static field that the program writes and that holds a function, a decorator on a method, `this` outside a method, a method called on the class or a static function on a value, a member the class does not have, a member a class that extends declares as another kind than its base, `super.f` on a field that holds a function, a method that changes its object called on a `const` whose value something else may hold, a parameter or a dropped value, one that returns nothing used as a value, a `private`, `protected` or `#x` member named where TypeScript does not allow it, or a changing call on the copy a `return this` method hands back inside an expression (§26) |
 | A call that passes an object, with a later argument that may write into that object and also put another one in its place | `TS8099`: the function would read the object from before, which no target keeps. To read the new object, take the later argument in a `const` on a line of its own first; to read the object as it was, pass a copy (§26, Rule 7.9) |
 | An object literal that calls a function in a field and writes its fields in another order than the type declares, where no statement can hold the call: a class field's initializer, a loop's condition | `TS8099`: the call would run in the declared order, and TypeScript runs it in the written one. Write the fields in the declared order, or put the object in a `const` first. In a statement the literal runs in the written order (Rule 7.9) |
 | A list assignment that may change its own list: `[gz[f()], n] = ga` where `f` writes an element of `ga`, `[ga[1], ga[0]] = f()` where `f` may give back an array that has a name, and a choice of lists with a `??` in one arm | `TS8099`: TypeScript reads each element just before it stores it, which is not supported yet for these. Write one assignment for each place, copy the list with `.slice()`, or write the choice as an `if` (Rule 7.9) |
@@ -1307,6 +1307,24 @@ function value (`TS8099`); a rest element and a default (`TS8099`); a member `Ma
 other module can import; and a member handed to a function that takes one, `ap(Math.sqrt, x)`
 (`TS8099`). A `let` of a constant member copies the number, as `let p = Math.PI` does, in a
 function body. `console` and every other object stay refused.
+
+A top-level `const` may hold functions the file declares, in an array or an object (Rule 6.3, change
+0214). The elements are function values, so an index known only at run time chooses one:
+
+```ts
+"use typeshade";
+type Ease = (t: f32) => f32;
+const linear: Ease = (t) => t;
+const quad: Ease = (t) => t * t;
+const EASES: array<Ease, 2> = [linear, quad];
+
+@fragment
+export function fs(kind: location<0, u32>, t: location<1, f32>): vec4 {
+  return vec4(EASES[kind](t), 0., 0., 1.);
+}
+```
+
+Nothing writes such a constant: `EASES[0] = quad` is `TS8005`. An exported one has no host view.
 
 ### `enum`
 
@@ -2199,9 +2217,10 @@ A call hands a function over by its name, a local one included, or as an arrow f
 function expression written in the call, or hands over any function value: one held in a
 variable, a field or an element, the result of a call, or a choice at run time (`c ? sq : cube`,
 change 0162). A function written and called where it is written, `(() => 1.)()`, and a method
-read as a value, `o.m`, are function values too. A `const` inside a function that writes a function
+read as a value, `o.m`, are function values too. A `const` that writes a function
 type, `const g: (x: f32) => f32 = (x) => x * 2.`, holds one, and its function takes its types from
-that type. A function written in the call is a local function of the body
+that type and may call `g`. At the top of a file or of a namespace it is a function as `const g =
+(x: f32): f32 => x * 2.` is, and `const g = sq` is another name of `sq` (change 0214). A function written in the call is a local function of the body
 the call is in, so it reads and writes that body's variables as §14's local functions do, and the
 copy takes what it captures and passes it on: `total` above is written through a pointer from
 `shade_body`, by way of `times_shade_body`. It takes its parameters' types from the parameter's
@@ -2441,6 +2460,12 @@ The emitted WGSL keeps `WG_SIZE` in both declarations. The host chooses a specia
 `program.compute(entry, { constants: { WG_SIZE: selectedSize } })` (§69). An override-sized array
 is supported only as the outer array in workgroup memory, and WebGPU accepts only positive sizes
 within the active device's limits.
+
+`scratch.length` is the value that the pipeline gives, on every tier: `i32(WG_SIZE)` in the WGSL.
+A loop over the array, an array method and `max(scratch)` visit each element that the pipeline
+allocates. `scratch.map(f)` is refused (TS8099), since only workgroup memory holds an array of such a
+length: run `scratch.forEach(…)` and store each value. The length is no constant, so it is no
+`case` and no length of a new array.
 
 **An override may not take the name of a struct field or a resource.** That `#define` is a
 preprocessor substitution, so where it is not ended it rewrites every later occurrence of the name,
@@ -4138,7 +4163,7 @@ that declares the member, or one that inherits it (below), so `this.K`, `this.f(
 TypeScript refuses would compile. They were accepted and meant nothing until this.
 
 **Refused, with the fix (TS8035).** A static block (give each static field its value where it
-is declared), a static field holding a function (a static method), a decorator on a method (an
+is declared), a static field that the program writes and that holds a function, a decorator on a method (an
 entry is declared at the top level, not on a class), an `async` or generator method, two bodies for one constructor
 or one method, in a class or in the class a mixin returns (overload signatures above the one
 body compile), a static and an instance method of one name (they would be emitted under one
@@ -4875,10 +4900,13 @@ With no return type written, it returns what its body does (Rule 8.19, §14): `f
 d * this.gain` is the same method, and an expression body that is an assignment, `hit = (d: f32)
 => this.hp -= d`, runs as a statement.
 
-Refused, with the fix: a static field that holds a function, since an arrow there binds `this` to
-the class that declares it where a static method binds the class a call names (Rule 8.13), so it
-is written as the static method; type parameters; and an `async` or generator function. Until
-this, every such field was `A field holding a function is a method: write "focus(...) { ... }".`
+A static field that nothing writes holds a function too (Rule 8.13, change 0214): `static ease: F =
+(t) => t * t`, `static ease = quad`, or an array or an object of functions. `this` in an arrow
+function there is the class that declares the field, as in TypeScript, where `this` in a static
+method is the class the call names.
+
+Refused, with the fix: a static field that the program writes and that holds a function;
+type parameters; and an `async` or generator function. Until this, every such field was `A field holding a function is a method: write "focus(...) { ... }".`
 
 A class that extends keeps the kind each member has above it, as TypeScript requires: a field
 that holds a function may stand where a method was, and a method may not stand where such a field
@@ -5264,6 +5292,35 @@ nothing. `super.sdf(p)` in an overriding method runs the base's body on this obj
 against this class as `Ring_super_Circle_sdf`. The base is named as well as the class, so a body
 re-lowered two steps down still counts its own `super` from where it was written, and a chain of
 three terminates.
+
+A method or an accessor that a base constructor calls on `this` is the one of the class that `new`
+names, as in JavaScript. Where a derived class overrides something the base constructor runs, the
+base constructor is emitted once more for the derived class, on its own object
+(`Ring_super_Circle_new`), and `super(...)` calls that one:
+
+```ts
+class A {
+  t: f32;
+  constructor(public a: f32) {
+    this.t = this.v();
+  }
+  v(): f32 {
+    return this.a;
+  }
+}
+class B extends A {
+  override v(): f32 {
+    return this.a * 3.0;
+  } // new B(2.).t is 6
+}
+```
+
+At that moment the fields of the derived class have no value yet. An override that reads one is
+refused (TS8035) where the program constructs the class or exports it, since JavaScript reads `undefined` there:
+`"B.v" reads "this.b" while the constructor of "A" runs, before "B" gives "b" a value: JavaScript
+reads undefined there. Move the call out of "A", to the constructor of "B" after "super(...)", or
+declare "b" in "A".` So is a write to such a field that nothing sets after `super(...)`, which
+JavaScript loses, and an override that is a field holding a function.
 
 **Refused, each with the reason.** A base this file does not declare as a struct; a cycle, named
 through its chain; a field that changes type on the way down; and a generic base, which is one
@@ -13090,8 +13147,9 @@ array or the element is `TS8099`.
 
 **A second name.** An object that has two names is one object, as in JavaScript. The compiler
 never compiles a program to a copy that JavaScript would not make. Six rules keep that
-(change 0142, Amendments A3 and A4; Rule 8.8). Rules 1 to 5 read one function. Rule 6 reads the
-whole program. A refusal is `TS8099`, not supported yet, unless a rule names another code. The
+(change 0142, Amendments A3 and A4; Rule 8.8). Rules 1 to 5 read one function, and rule 4 reads
+the functions that it calls too where the object is a module variable. Rule 6 reads the whole
+program. A refusal is `TS8099`, not supported yet, unless a rule names another code. The
 snippets below use these types:
 
 ```ts
@@ -13191,7 +13249,11 @@ export function f(): f32 {
    `let`, and a `const` where the function writes an object after the declaration, is `TS8099`:
    `"c" would name an object that "pick(a, b)" gives back, which may already have a name, and the
    function writes an object after that`. A call that is read directly, `pick(a, b).x`, is no
-   declaration and no refusal.
+   declaration and no refusal. A function that the body calls after the declaration counts too
+   where the object is a module variable: `const p = current(); step(); return p[0];`, where
+   `current` returns the module array `ga` and `step` writes it, is `TS8099`, and the sentence
+   names the form that works, `const p = ga`. A read of `p` that no such write comes before is
+   taken.
 
 ```ts
 // accepted: rule 4. The function writes no object after the declaration.
@@ -13363,8 +13425,9 @@ every target reads the write through the reference.
 names. Stage 1 refuses it where a target could disagree. One call must not take two arguments
 whose places share a root, the local, module variable or binding they are reached through, when
 the callee writes either. It must not take a module variable or a binding that the callee also
-reads or writes by its name, when either side is written. A method's object and a variable a
-local function writes count. Each is `TS8074`, which names the variable and says "not supported
+reads or writes by its name, when either side is written. Where the callee only reads its
+parameter, that is refused when a read of the parameter comes after the write of the variable. A
+method's object and a variable a local function writes count. Each is `TS8074`, which names the variable and says "not supported
 yet (change 0142, stage 2)":
 
 ```ts

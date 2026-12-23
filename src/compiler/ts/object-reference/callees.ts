@@ -34,6 +34,7 @@ import {
   isFunctionExpression,
   isIdentifier,
   isMethodDeclaration,
+  isModuleBlock,
   isNewExpression,
   isObjectBindingPattern,
   isParameterDeclaration,
@@ -210,6 +211,8 @@ function fieldValues(sourceFile: SourceFile): ReadonlyMap<string, readonly Expre
     if (isPropertyDeclaration(n) || isPropertyAssignment(n)) add(n.name, n.initializer);
     else if (isShorthandPropertyAssignment(n)) add(n.name, n.name);
     else if (isParameterDeclaration(n) && isConstructorDeclaration(n.parent)) add(n.name, n.name);
+    else if (isVariableDeclaration(n) && isModuleBlock(n.parent.parent.parent))
+      add(n.name, n.initializer);
     else if (isBinaryExpression(n) && n.operatorToken.kind === SyntaxKind.EqualsToken) {
       const to = bare(n.left);
       if (isPropertyAccessExpression(to)) add(to.name, n.right);

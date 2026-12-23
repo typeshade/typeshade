@@ -582,7 +582,7 @@ describe('every refusal that names a line is pinned above', () => {
       lines: 0,
       note: 'quotes a payload-bearing optional type, `T | null` or `T | undefined`, for an absent-only type: a type, not a declaration (changes 0088, 0098)',
     },
-    { file: 'structs/property-member.ts', sites: 3, lines: 0, note: 'quotes a member shape' },
+    { file: 'structs/property-member.ts', sites: 2, lines: 0, note: 'quotes a member shape' },
     { file: 'structs/abstract-checks.ts', sites: 1, lines: 0, note: 'quotes a member shape' },
     {
       file: 'lower/counter-reading.ts',
@@ -696,6 +696,12 @@ describe('every refusal that names a line is pinned above', () => {
       sites: 2,
       lines: 0,
       note: "names the edit of a value whose u32 bits and TypeScript value differ (the owner's decision of 2026-11-12, D2, and change 0202): `u32(x)` or `i32(x)`, an expression, or the declaration or store of the variable with that conversion, `let a = u32(3000000000|0)`; the module's check verifies each with the other edits (Amendment A6), and `use-inference.test.ts`, `written-type-two-readings.test.ts` and the differential test apply each and hold the result to compile clean in both halves",
+    },
+    {
+      file: 'lower/class-methods/early-fields.ts',
+      sites: 1,
+      lines: 0,
+      note: 'names the head of the method that replaces a field holding a function, `v(…) { … }`, with its parameters and its body left open: a head and no whole member; `constructor-overrides.test.ts` holds an override written as a method to its value in both halves (#3101)',
     },
     {
       file: 'lower/readonly-promise.ts',

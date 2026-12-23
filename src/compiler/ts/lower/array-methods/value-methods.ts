@@ -16,6 +16,7 @@ import { refuseSearchReadings } from './search-readings.js';
 import { pathRoot, rebase, pathKey } from './capture-path.js';
 import { I32_MAX, KERNEL_LOOPS } from './loop-limits.js';
 import { lowerIntoPlace } from '../counter-reading.js';
+import { fixedLengthOf } from '../fixed-length.js';
 
 type ValueMethod = 'fill' | 'indexOf' | 'lastIndexOf' | 'includes';
 
@@ -188,11 +189,9 @@ export function lowerValueMethod(
       const i: Expr = { op: 'varref', type: counterT, name: counter };
       const index: Expr = kernel ? (lowerScalarCast('i32', i) as Expr) : i;
       const length: Expr = { op: 'call', type: u32T, fn: 'arrayLength', args: [arrayIn] };
-      const bound: Expr = fixed
-        ? lit(i32T, arrayType.size!)
-        : kernel
-          ? length
-          : (lowerScalarCast('i32', length) as Expr);
+      const bound: Expr =
+        fixedLengthOf(arrayType, 'i32', scope) ??
+        (kernel ? length : (lowerScalarCast('i32', length) as Expr));
       const at = (idx: Expr): Expr => ({ op: 'index', type: elem, base: arrayIn, idx });
       const v: Expr = { op: 'param', type: elem, name: valueName };
       const loop = (body: Stmt[]): Stmt => ({

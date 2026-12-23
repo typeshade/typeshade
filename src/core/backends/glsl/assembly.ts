@@ -26,7 +26,7 @@ import { topoSortStructs, topoSortFuncs } from './topo-sort.js';
 import { entryGlobals, isEntry, stageScope } from './stage-scope.js';
 import { structByName } from './entry-builtins.js';
 import { glslModuleVar, glslEs300Backend } from './backend.js';
-import { overrideLines, readOverridesAsConstants } from './override-constants.js';
+import { overrideLines, readOverridesAsConstants } from './override-macros.js';
 import { isMovedLocal, movedLocalReached } from './moved-locals.js';
 import { assertHostBlockStructsAreNotShared } from './host-block-structs.js';
 import { spellingsOf } from '../../spelling-plan.js';

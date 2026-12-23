@@ -179,6 +179,7 @@
 //         — the executable is playwright's installed chromium-headless-shell unless named.
 //
 // Verifies: Rule 1.1, Rule 9.5, Rule 11.3, Rule 11.8, Rule 13.3 (docs/language-design.md; traced in reqs/).
+import { emitModuleAt } from '../src/core/backends/wgsl.js';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { chromium } from 'playwright';
@@ -658,6 +659,35 @@ declare const out: storage<array<f32>, "read_write">;
 `,
   },
 ];
+
+const OVERRIDE_LENGTH_SOURCE = `"use typeshade";
+const n: override<u32> = 2;
+declare const out: storage<array<f32>, "read_write">;
+let w: workgroup<array<f32, n>>;
+@compute([1]) export function cs(): void {
+  w.fill(4.);
+  let k: u32 = 1;
+  k += w.length;
+  for (let i = 0; i < w.length; i++) { out[0] += w[i]; }
+  for (const x of w) { out[1] += x; }
+  out[2] = w.reduce((a, b) => a + b, 0.) + max(w) + w[w.length - 1];
+  out[3] = f32(w.length) + f32(w.indexOf(4.)) + f32(k);
+}
+`;
+
+function overrideLengthJobs(): Job[] {
+  const c = compile(OVERRIDE_LENGTH_SOURCE, { fileName: 'override-length.shade.ts' });
+  const errors = c.diagnostics.filter((d) => d.category === 'error');
+  if (errors.length > 0)
+    throw new Error(`compile-gate: override-length does not compile: ${errors[0]!.message}`);
+  return (['O0', 'O2'] as const).map((level): Job => ({
+    id: `override-length/${level}`,
+    wgsl: emitModuleAt(c.module, level),
+    glsl: null,
+    pipeline: null,
+    pipelineSkip: 'a compute entry with workgroup memory',
+  }));
+}
 
 /** The WGSL of each compute entry of {@link PASS_PROGRAM_SOURCES} and the vertex stage of its
  *  WebGL2 pass program (#2103). Its block names are what the host passes to
@@ -2601,6 +2631,7 @@ function readableJobs(): Job[] {
       kernelTextJobs('kernel-closures', kernelClosureModule()),
       kernelTextJobs('kernel-closures', kernelCollectionClosureModule()),
       passProgramJobs(),
+      overrideLengthJobs(),
       glslLibraryJobs(),
       hostSymbolJobs(),
       declaredNamesJobs(),

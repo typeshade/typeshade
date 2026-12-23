@@ -1,17 +1,33 @@
 // Implements: Rule 3.2 (docs/language-design.md; traced in reqs/).
 
-import type { Expr, ModuleDecl, OverrideDecl } from '../../ir/index.js';
+import type { ModuleDecl, OverrideDecl } from '../../ir/index.js';
 import { bodyHasRaw } from '../../passes/opt/expr-utils.js';
-import { mapExpr, mapModuleExprs } from '../../passes/opt/ir-transform.js';
+import { spellModule } from '../../passes/spell-names.js';
 import { freshSpelling } from '../../passes/variable-names.js';
 import { glslCannotSpell } from '../../reserved-words.js';
-import { collisionSet, inheritSpellings } from '../../spelling-plan.js';
+import { collisionSet, inheritSpellings, type TargetSpellings } from '../../spelling-plan.js';
 import { glslType } from './spelling.js';
 
 export interface OverrideConstants {
   readonly module: ModuleDecl;
   readonly constantOf: ReadonlyMap<string, string>;
 }
+
+const renamingOverrides = (overrides: ReadonlyMap<string, string>): TargetSpellings => {
+  const none = new Map<string, never>();
+  return {
+    funcs: none,
+    entries: none,
+    consts: none,
+    vars: none,
+    bindings: none,
+    overrides,
+    structs: none,
+    members: none,
+    hostStructs: new Set(),
+    uniformBlocks: none,
+  };
+};
 
 export function readOverridesAsConstants(m: ModuleDecl): OverrideConstants {
   const constantOf = new Map<string, string>();
@@ -23,18 +39,8 @@ export function readOverridesAsConstants(m: ModuleDecl): OverrideConstants {
     taken.add(constant);
     constantOf.set(name, constant);
   }
-  const read = (e: Expr): Expr =>
-    e.op === 'overrideref' ? { ...e, name: constantOf.get(e.name) ?? e.name } : e;
-  const module: ModuleDecl = {
-    ...mapModuleExprs(m, read),
-    consts: m.consts.map((c) =>
-      c.valueExpr === undefined ? c : { ...c, valueExpr: mapExpr(c.valueExpr, read) },
-    ),
-    ...(m.vars && {
-      vars: m.vars.map((v) => (v.init === undefined ? v : { ...v, init: mapExpr(v.init, read) })),
-    }),
-  };
-  return { module: inheritSpellings(module, m), constantOf };
+  const read = spellModule(m, renamingOverrides(constantOf), 'glsl');
+  return { module: inheritSpellings({ ...read, overrides: m.overrides }, m), constantOf };
 }
 
 export function overrideLines(

@@ -178,7 +178,7 @@ export const STATEMENTS_AND_PREPROCESSOR_ROWS: readonly Row[] = [
       'glsl:preprocessor:3.5:#line',
     ],
     evidence:
-      'src/core/backends/glsl/assembly.ts#assembleGlslParts~"#version 300 es"|assembleGlslParts~"#define ${o.name}" (the directives the writer emits); src/core/backends/glsl/override-constants.ts#overrideLines~"#undef ${o.name}" (#undef after an override is read)',
+      'src/core/backends/glsl/assembly.ts#assembleGlslParts~"#version 300 es"|assembleGlslParts~"#define ${o.name}" (the directives the writer emits); src/core/backends/glsl/override-macros.ts#overrideLines~"#undef ${o.name}" (#undef after an override is read)',
     webgpu: na('WGSL has no preprocessor'),
     webgl2: na(
       'the writer emits #undef after an override is read, and none of the others; TypeScript source has no directive',

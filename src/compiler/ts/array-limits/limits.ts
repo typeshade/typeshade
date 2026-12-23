@@ -1,4 +1,5 @@
 import type { ShaderType } from '../../../core/ir/index.js';
+import { lengthIsKnown } from '../array-size.js';
 import { authorTypeText } from '../written-context.js';
 import { Sizer, type Structs } from './sizer.js';
 
@@ -9,11 +10,8 @@ export type ArrayShape = Extract<ShaderType, { kind: 'array' }>;
 
 const NO_STRUCTS = new Sizer();
 
-const hasFixedLength = (t: ArrayShape): t is ArrayShape & { size: number } =>
-  t.size !== undefined && t.sizeOverride === undefined;
-
 export function arrayBytes(t: ArrayShape, sizer: Sizer = NO_STRUCTS): bigint | undefined {
-  if (!hasFixedLength(t)) return undefined;
+  if (!lengthIsKnown(t)) return undefined;
   const one = sizer.layoutOf({ kind: 'array', elem: t.elem, size: 1 });
   return one === undefined ? undefined : BigInt(t.size) * BigInt(one.size);
 }
@@ -47,7 +45,7 @@ export function firstOverCount(
   seen: Set<string> = new Set(),
 ): { readonly array: ArrayShape; readonly holder?: string } | undefined {
   if (t.kind === 'array') {
-    if (hasFixedLength(t) && t.size > MAX_ELEMENTS_OUTSIDE_STORAGE) return { array: t };
+    if (lengthIsKnown(t) && t.size > MAX_ELEMENTS_OUTSIDE_STORAGE) return { array: t };
     return firstOverCount(t.elem, structs, seen);
   }
   if (t.kind !== 'struct' || seen.has(t.name)) return undefined;

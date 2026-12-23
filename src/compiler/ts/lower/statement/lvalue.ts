@@ -35,6 +35,7 @@ import {
   isParenthesizedExpression,
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
+import { writesHeldConstant } from '../../function-constants/held-writes.js';
 import { unknownNameAlreadyReported } from '../../refused-names.js';
 import { unwrapParens } from './roots.js';
 import { truncate } from './truncate.js';
@@ -106,6 +107,7 @@ export function lowerLValue(
   const binding = scope.resolve(node.text);
   if (!binding && scope.declarationRefused(node.text)) return undefined;
   if (!binding) {
+    if (writesHeldConstant(node, sourceFile, diagnostics)) return undefined;
     if (unknownNameAlreadyReported(node, node.text, sourceFile, diagnostics)) return undefined;
     pushDiag(
       diagnostics,
