@@ -26,6 +26,7 @@ import { lowerCopyCall } from './mutating.js';
 import type { Receiver } from './model.js';
 import { ctorFnName, classFunctionOf, unparen } from './model.js';
 import { pushDiag } from './push-diag.js';
+import { markBelow } from './construction-marks.js';
 import { selfRef } from './member-lookup.js';
 import { emittedCallee } from '../../emitted-callee.js';
 
@@ -96,7 +97,9 @@ export function ctorParts(
             ...paramPropAssigns(after.paramProps, receiver.type, scope),
             ...initAssigns(after.fieldInits, receiver.type, scope, sourceFile, diagnostics),
           ],
-    afterBody: initAssigns(receiver.afterBody ?? [], receiver.type, scope, sourceFile, diagnostics),
+    afterBody: markBelow(
+      initAssigns(receiver.afterBody ?? [], receiver.type, scope, sourceFile, diagnostics),
+    ),
   };
 }
 
