@@ -274,10 +274,10 @@ export function m(x: f32): f32 {
   let sign = x;
   for (let i = 0; i < 9; i++) { sign += sign_ * sign; }
   sign_ = sign;
-  return sign;
+  return sign ** 3.0;
 }
 `;
-    expect(alone(source)).toContain('sign += (sign_ * sign);');
+    expect(alone(source)).toMatch(/sign \+= \(sign_ \* sign\);[^]*_pow_odd_f32\(sign, 3\.0\)/);
   });
 });
 

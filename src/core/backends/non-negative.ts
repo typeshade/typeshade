@@ -1,3 +1,4 @@
+import { castOf } from '../ir/cast-of.js';
 import type { Expr } from '../ir/nodes.js';
 import { constValue, type Env } from '../passes/const-value.js';
 
@@ -70,7 +71,7 @@ export function isNonNegative(e: Expr, facts: SignFacts): boolean {
       if (e.fn === 'min') return of(a!) && of(b!);
       if (e.fn === 'clamp') return of(b!) && of(e.args[2]!);
       if (e.fn === 'pow') return of(a!);
-      return (e.fn === 'f32' || e.fn === 'f16') && of(a!);
+      return castOf(e) === 'f32' && of(a!);
     }
     default:
       return false;

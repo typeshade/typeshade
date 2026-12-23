@@ -38,7 +38,7 @@ export const HELPER_FORMS: readonly BoundForm[] = [
     helpers: 'function pw(a: f32, b: f32): f32 { return a ** b; }',
     call: 'pw(-2., 2.)',
     bound: 'let # = 2.0;',
-    read: 'pow(-2.0, #)',
+    read: 'pow(abs(-2.0), #)',
     refused: /pow\(-2\.0, 2\.0\)/,
   },
   {
