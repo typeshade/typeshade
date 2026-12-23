@@ -92,6 +92,11 @@ export function settleFunctionValues(sourceFile: SourceFile): boolean {
   return changed;
 }
 
+export function forgetFunctionValueMembers(sourceFile: SourceFile): void {
+  known.delete(sourceFile);
+  wanted.delete(sourceFile);
+}
+
 export function functionValueTag(
   sourceFile: SourceFile,
   structName: string,

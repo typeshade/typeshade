@@ -15,11 +15,12 @@ export function settleAll(
   result: Parameters<typeof settleInference>[1],
 ): boolean {
   const cellsChanged = settleCells(sourceFile);
+  const fieldsChanged = settleStoredFields(sourceFile);
   const tagsChanged =
     settleTags(sourceFile) ||
     settleFunctionValues(sourceFile) ||
     settleLiteralClasses(sourceFile) ||
-    settleStoredFields(sourceFile) ||
+    fieldsChanged ||
     cellsChanged;
   if (!tagsChanged) refuseTaggedHostLayouts(sourceFile, result as CompileTsSourceResult);
   return settleInference(sourceFile, result) || tagsChanged;

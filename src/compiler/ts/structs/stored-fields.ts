@@ -8,6 +8,7 @@ import type {
 import { isIdentifier, isPropertyAccessExpression } from 'typescript/ast/is';
 import type { LoweringScope } from '../context.js';
 import { isReadonlyMember } from '../class-names/member-modifiers.js';
+import { forgetFunctionValueMembers } from '../function-values/state.js';
 import { memberFunctionOf } from '../lower/class-access/checks.js';
 import { functionTypeOf } from '../lower/function-types.js';
 import { fileRunTable, nodeRunSet } from '../source-file/run-state.js';
@@ -55,5 +56,6 @@ export function settleStoredFields(sourceFile: SourceFile): boolean {
   const asked = wanted.get(sourceFile);
   wanted.delete(sourceFile);
   for (const field of asked ?? []) known.add(field);
+  if (asked !== undefined) forgetFunctionValueMembers(sourceFile);
   return asked !== undefined;
 }

@@ -72,3 +72,25 @@ describe('a function assigned to a field that an arrow function initialises (cha
     expect(halves.editor).toEqual(halves.compiler);
   });
 });
+
+function declaredEverywhere(emitted: string) {
+  const declared = new Set([...emitted.matchAll(/^(?:fn|\w+) (\w+)\(/gm)].map((m) => m[1]!));
+  const called = [...emitted.matchAll(/\b((?:fs|ap1|B_\w+)\w*)\(/g)].map((m) => m[1]!);
+  return called.filter((name) => !declared.has(name));
+}
+
+describe('the functions of a field that becomes a stored field', () => {
+  const before = 'function ap1(f: F, x: f32): f32 { return f(x); }\n';
+  const body = (use: string) =>
+    `const f: F = (y: f32) => y + 1.; const b = new B(); b.g = f; ${use}`;
+  for (const [name, use] of [
+    ['handed on', 'const a = ap1(b.g, 2.); return vec4(a, 0., 0., 1.);'],
+    ['held again', 'const h = b.g; return vec4(h(2.), 0., 0., 1.);'],
+  ] as const) {
+    it(`are all declared in the emit where the field is ${name}`, () => {
+      const result = agrees(body(use), [3, 0, 0, 1], before);
+      expect(declaredEverywhere(result.wgsl!)).toEqual([]);
+      expect(declaredEverywhere(result.glsl!.fragment!)).toEqual([]);
+    });
+  }
+});
