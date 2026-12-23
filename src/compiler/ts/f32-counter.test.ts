@@ -404,10 +404,35 @@ describe('an f32 step that rounds away never ends the loop (TS8007, Rule 7.5)', 
     refuses(`for (let j = f32(16777216); j < 16777220; j++) { ${body} }`, AT_START);
   });
 
-  it('decides no header over an f32 quotient, which a device can round', () => {
-    for (const bound of ['f32(BIG) / 1 + 4', 'QUOTIENT']) {
-      bothTake(program(`for (let j = f32(BIG); j < ${bound}; j++) { a += 1.; }`));
-    }
+  it.each([
+    ['let j = f32(BIG); j < f32(BIG) / 1 + 4; j++', AT_START],
+    ['let j = f32(BIG); j < QUOTIENT; j++', AT_START],
+    [
+      'let j = f32(BIG); j < f32(33554440) % 33554432 + BIG; j++',
+      'for (j = 16777216; j < 16777224; j += 1) does not exit: "j += 1" leaves "j" at 16777216 in f32.',
+    ],
+    [
+      'let j = f32(0); j < Math.sqrt(1e20); j++',
+      'for (j = 0; j < 10000000000; j += 1) does not exit: "j += 1" leaves "j" at 16777216 in f32.',
+    ],
+    [
+      'let j = f32(0); j < Math.max(1. / 0., 2) - 2; j++',
+      'for (j = 0; j < Infinity; j += 1) does not exit: "j += 1" leaves "j" at 16777216 in f32.',
+    ],
+    [
+      'let j = f32(0); j < 1. / 0.; j++',
+      'for (j = 0; j < Infinity; j += 1) does not exit: "j += 1" leaves "j" at 16777216 in f32.',
+    ],
+  ])('refuses a stuck loop over a quotient, a remainder or a builtin: for (%s)', (header, text) => {
+    refuses(`for (${header}) { a += 1.; }`, text);
+  });
+
+  it.each([
+    ['for (let j = f32(0); j < f32(100) / 4; j++) { a += 1.; }', 25],
+    ['for (let j = f32(0); j < 10 / 3; j++) { a += 1.; }', 4],
+    ['for (let j = f32(0); j < Math.sqrt(49.); j++) { a += 1.; }', 7],
+  ])('takes a header over a quotient or a builtin that ends: %s', (loop, value) => {
+    takesTypeScriptValue(loop, value);
   });
 
   it('refuses a stuck loop whose body reads the counter only as an index', () => {

@@ -70,6 +70,7 @@ function headerSentence(
   const bound = oneNumber(exit.bound, scope);
   const by = oneNumber(operand.by, scope);
   if (start === undefined || bound === undefined || by === undefined) return undefined;
+  if (![start, by].every((n) => Number.isFinite(Math.fround(n.held)))) return undefined;
   const walk = floatWalk(start.held, exit.cop, bound.held, stepBy(operand.bop, by.held), format);
   if (walk === undefined) return undefined;
   const text = stepText(shown, stepBy(operand.bop, asShown(by)));
