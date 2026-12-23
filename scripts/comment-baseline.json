@@ -320,7 +320,7 @@
   "src/core/passes/opt/algebraic.ts": 52,
   "src/core/passes/opt/auto-vars.ts": 22,
   "src/core/passes/opt/const-fold.test.ts": 20,
-  "src/core/passes/opt/const-fold.ts": 50,
+  "src/core/passes/opt/const-fold.ts": 47,
   "src/core/passes/opt/const-prop.test.ts": 13,
   "src/core/passes/opt/const-prop.ts": 14,
   "src/core/passes/opt/copy-prop.test.ts": 5,
