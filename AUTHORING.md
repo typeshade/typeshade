@@ -387,7 +387,9 @@ Handed **one whole vector of the same size**, the constructor converts rather th
 conversion, and the CPU oracle computes the same. A float source saturates into an integer
 target and `i32`/`u32` reinterpret two's-complement, on every target: GLSL ES 3.00 leaves an
 out-of-range source undefined, so the GLSL writer spells the conversion through `_f2i` and
-`_f2u`, which saturate as WGSL does (Rule 11.12).
+`_f2u`, which saturate as WGSL does (Rule 11.12). An integer division by a divisor that can be
+zero takes a helper too. To keep the bare operator in a hot loop, hold the divisor above zero where
+the compiler can read it, `const n = max(count, 1)`.
 
 ### Plain const bindings
 
