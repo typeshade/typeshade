@@ -15,9 +15,11 @@ export function lowerOptionalOperand(
 ): Expr | undefined {
   const b = optionalBindingOf(node, scope);
   if (b !== undefined) return rawRead(b);
-  const value = scope.lower.expression(node, sourceFile, scope, diagnostics);
-  return value !== undefined && isMemberPath(node) ? (optionalHolding(value) ?? value) : value;
+  return scope.lower.expression(node, sourceFile, scope, diagnostics);
 }
+
+export const withItsState = (value: Expr, node: Expression): Expr =>
+  isMemberPath(node) ? (optionalHolding(value) ?? value) : value;
 
 export function once(
   value: Expr,

@@ -7,7 +7,7 @@ import {
   rawRead,
 } from './bindings.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import type { BinaryExpression, Identifier, SourceFile } from 'typescript/ast';
+import type { BinaryExpression, Expression, Identifier, SourceFile } from 'typescript/ast';
 import { isElementAccessExpression, isPropertyAccessExpression } from 'typescript/ast/is';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
@@ -26,10 +26,23 @@ import {
 } from '../../optional.js';
 import { retargetIntLitCtx } from '../../lit-coerce.js';
 import { refuseReadonlyWrite } from '../class-access.js';
+import { peek } from '../peek.js';
 import { pushDiag } from './diagnostic.js';
 import { anOf } from './sentences.js';
 import { bindIndexes } from '../statement/bind-indexes.js';
-import { lowerOptionalOperand, once } from './operands.js';
+import { lowerOptionalOperand, once, withItsState } from './operands.js';
+
+function givesAValue(
+  node: Expression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  want: ShaderType,
+): boolean {
+  if (absentLiteral(node) !== undefined || optionalBindingOf(node, scope) !== undefined)
+    return false;
+  const type = peek(node, sourceFile, scope, want)?.type;
+  return type !== undefined && typeKey(type) === typeKey(want);
+}
 
 export function lowerNullish(
   node: BinaryExpression,
@@ -38,8 +51,11 @@ export function lowerNullish(
   diagnostics: TsCompilerDiagnostic[],
   contextual: ShaderType | undefined,
 ): Expr | undefined {
-  const left = lowerOptionalOperand(node.left, sourceFile, scope, diagnostics);
-  if (left === undefined) return undefined;
+  const read = lowerOptionalOperand(node.left, sourceFile, scope, diagnostics);
+  if (read === undefined) return undefined;
+  const left = givesAValue(node.right, sourceFile, scope, read.type)
+    ? withItsState(read, node.left)
+    : read;
   const inner = optionalInner(left.type);
   if (inner === undefined) {
     scope.withoutTrace(() => scope.lower.expression(node.right, sourceFile, scope, [], left.type));

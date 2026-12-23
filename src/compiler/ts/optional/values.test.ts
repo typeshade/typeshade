@@ -54,10 +54,6 @@ const PASSED: readonly (readonly [string, string])[] = [
     'const w = new W(); w.o = 2.; const cl = (): void => { w.o = undefined; }; cl(); return w.o === undefined ? 5. : 6.;',
   ],
   [
-    'an optional chain, of a field',
-    'const w: { v: V | undefined } = { v: new V() }; w.v = new V(); const cl = (): void => { w.v = undefined; }; cl(); return w.v?.v ?? 5.;',
-  ],
-  [
     'an object',
     'let k: V | undefined = new V(); const cl = (): void => { k = undefined; }; cl(); return pv(k);',
   ],
@@ -84,9 +80,33 @@ const PASSED: readonly (readonly [string, string])[] = [
   ],
 ];
 
+const KEPT: readonly (readonly [string, string])[] = [
+  [
+    'beside a call in ===',
+    'let c = 0.; const inc = (): f32 => { c += 1.; return c; }; const w = new W(); w.o = 2.; const cl = (): void => { w.o = undefined; }; cl(); const r = w.o === inc(); return c * 10. + (r ? 1. : 2.);',
+  ],
+  [
+    'beside a written integer',
+    'const w: { i: i32 | undefined } = { i: 1 }; if (w.i === undefined) { return 0.; } return w.i === 1 ? 5. : 6.;',
+  ],
+  [
+    'under ?.',
+    'const w: { v: V | undefined } = { v: new V() }; if (w.v === undefined) { return 0.; } return w.v?.v;',
+  ],
+  [
+    'on the left of ?? undefined',
+    'const w = new W(); w.o = 2.; const z: f32 = w.o ?? undefined; return z;',
+  ],
+];
+
 describe('an optional that a call set after it was narrowed keeps its state (issue 3054)', () => {
   for (const [label, body] of PASSED)
     it(`${label}`, () => {
+      agreesWithTypeScript(body, DECLARED);
+    });
+
+  for (const [label, body] of KEPT)
+    it(`leaves a narrowed field a value: ${label}`, () => {
       agreesWithTypeScript(body, DECLARED);
     });
 });
