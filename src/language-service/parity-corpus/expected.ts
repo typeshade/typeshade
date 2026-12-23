@@ -53,10 +53,21 @@ function differingItems(d: ParityDifference): string[] {
 const helpedNames = (value: unknown): string[] =>
   ((value as Help | undefined)?.signatures ?? []).map(({ label }) => /^[^(<]*/.exec(label)![0]);
 
-export function differingLabels(d: ParityDifference): readonly string[] {
+function readDifferingLabels(d: ParityDifference): readonly string[] {
   if (d.feature === 'hover') return [(d.at ?? '').replace(/^\S* /, '')];
   if (d.feature === 'signatureHelp') return [...new Set([d.old, d.now].flatMap(helpedNames))];
   return differingItems(d);
+}
+
+const labelsRead = new WeakMap<ParityDifference, readonly string[]>();
+
+export function differingLabels(d: ParityDifference): readonly string[] {
+  let labels = labelsRead.get(d);
+  if (labels === undefined) {
+    labels = readDifferingLabels(d);
+    labelsRead.set(d, labels);
+  }
+  return labels;
 }
 
 function covered(d: ParityDifference, expected: readonly ExpectedDifference[]): boolean {
