@@ -5,11 +5,13 @@ import { emitGlslModule } from '../backends/glsl.js';
 import { emitModule } from '../backends/wgsl.js';
 import { compileModuleJs } from '../cpu-codegen.js';
 import { drain, makeCtx, callFunction } from '../debug/interp.js';
+import { dispatchPhased } from '../debug/phased.js';
 import { compileModule } from '../oracle.js';
 import { mangleModule } from '../passes/mangle.js';
 import { optimizeAt } from '../passes/opt/index.js';
 import { proveKernels } from '../passes/parallel-loop.js';
 import { renameFunctions } from '../passes/rename-predeclared.js';
+import { uniformityViolations } from '../passes/uniformity.js';
 import type { Expr } from './nodes.js';
 import type { ModuleDecl } from './index.js';
 import { castOf, integerCastOf, saturatingCastOf } from './cast-of.js';
@@ -95,6 +97,20 @@ describe('a call through a declaration is no conversion, whatever its name (Rule
       expect(compileModule(module).fns[renames.get('g')!]!(...(args as number[]))).toBe(want);
     });
 
+    it('is split at its barrier, and a conversion beside it is not', () => {
+      const m = moduleOf(
+        'declare const out: storage<array<f32>, "read_write">;\n' +
+          'let shared: workgroup<array<f32, 4>>;\n' +
+          'function q(x: f32): f32 { shared[0] = x; workgroupBarrier(); return shared[0]; }\n' +
+          '@compute([4]) export function main(id: builtin<"local_invocation_index">) {\n' +
+          '  const i = i32(id); const u = u32(i); const d = f32(i);\n' +
+          '  const v = q(1.); out[id] = v + f32(u) + d;\n}',
+      );
+      const out = [0, 0, 0, 0];
+      dispatchPhased(declaredAs(name, m), 'main', [1, 1, 1], { out });
+      expect(out).toEqual([1, 3, 5, 7]);
+    });
+
     it('is not proved to give each iteration an element of its own', () => {
       const loop = (index: string): ModuleDecl =>
         moduleOf(
@@ -106,6 +122,16 @@ describe('a call through a declaration is no conversion, whatever its name (Rule
       expect(proved(loop('q(i)'))).toEqual([false]);
       expect(proved(declaredAs(name, loop('q(i)')))).toEqual([false]);
     });
+  });
+
+  it('a derivative in it is none of the conversion of its name', () => {
+    const m = moduleOf(
+      'function q(x: f32): f32 { return dpdx(x); }\n' +
+        '@fragment export function fs(uv: location<0, vec2>): location<0, vec4> {\n' +
+        '  const d = q(uv.x); let s = 0.; const i = i32(uv.y);\n' +
+        '  if (uv.x > 0.5) { s = f32(i); }\n  return vec4(d, s, 0., 1.);\n}',
+    );
+    expect(uniformityViolations(declaredAs('f32', m))).toEqual([]);
   });
 
   it('castOf reads the name only of a call with no declaration', () => {

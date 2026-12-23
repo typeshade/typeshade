@@ -24,6 +24,7 @@ import { afterCalls } from './after-calls.js';
 import { targetIndices, isCaptured, bind } from './places.js';
 import { targetRoot } from '../opt/expr-utils/roots.js';
 import { joinExit, afterLoop, writesIn, pickedBySelect } from './flow.js';
+import { callsBuiltin } from '../../builtin-ids.js';
 
 // Why: `workgroupUniformLoad` has a barrier on each side (wgsl.txt:26057), and Tint applies the
 // barrier's rule to it (measured). It stays apart from `BARRIER_INTRINSICS`, which the CPU oracle
@@ -96,11 +97,8 @@ export function walkFunction(
     const own: Known = { at: flow.at, why: flow.why, via: flow.via };
     const { at, why, via } = flow.diverged === undefined ? own : degrade(flow.diverged, own);
     if (observe !== undefined) note(observe.call, x, at);
-    record(
-      x.fn,
-      { at, why, via },
-      x.args.map((a) => classify(cx, flow.env, a)),
-    );
+    const args = x.args.map((a) => classify(cx, flow.env, a));
+    if (!callsBuiltin(x)) record(x.fn, { at, why, via }, args);
     if (x.declRef !== undefined) return;
     if (DERIVATIVE_INTRINSICS.has(x.fn)) {
       if (at === 'non-uniform') {

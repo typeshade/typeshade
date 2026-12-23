@@ -37,7 +37,7 @@ import { lowerCollectionCall } from './collections.js';
 import { lowerWorkgroupUniformLoad } from './barriers.js';
 import { lowerSubgroupCall } from './subgroups.js';
 import { lowerClassCall } from './class-methods/call.js';
-import { MAT_CTOR, VEC_CTOR, isValueConstructor, type VecCtorElem } from './constructors.js';
+import { MAT_CTOR, VEC_CTOR, type VecCtorElem } from './constructors.js';
 import { calleeReceiver } from './receiver.js';
 import { isArrayMethod, lowerArrayMethod, otherArrayMethod } from './array-methods.js';
 import { refusesReadonlyMutatorCall } from './readonly-promise.js';
@@ -84,6 +84,7 @@ import { lowerUnionCall } from '../union/call.js';
 import { READINGS_SENSITIVE, peerKeysOf } from './expression-call/reading-peers.js';
 import { retargetIntrinsicLiterals } from './expression-call/intrinsic-literals.js';
 import { isFunctionArgument } from './expression-call/call-spellings.js';
+import { refuseUnaskedTypeArguments } from './expression-call/unasked-type-arguments.js';
 import { lowerIntoPlace } from './counter-reading.js';
 import {
   componentPlace,
@@ -100,6 +101,7 @@ export function lowerCall(
 ): Expr | undefined {
   const callee = node.expression;
   if (refuseOptionalCall(node, sourceFile, diagnostics)) return undefined;
+  if (refuseUnaskedTypeArguments(node, sourceFile, diagnostics)) return undefined;
   const dispatched = lowerUnionCall(node, sourceFile, scope, diagnostics, (out) =>
     lowerCall(node, sourceFile, scope, out),
   );
@@ -375,18 +377,16 @@ export function lowerCall(
       if (leading === undefined) return undefined;
       return lowerUserCall(node, local, sourceFile, scope, diagnostics, { leading, shown: name });
     }
-    if (name === 'array') return lowerArrayCtor(node, sourceFile, scope, diagnostics);
-    if (!isValueConstructor(name)) {
-      const decl = scope.isFileGenericFunction(name) ? undefined : scope.resolveFileCallee(name);
-      if (decl) {
-        const leading = captureArguments(decl, name, node, sourceFile, scope, diagnostics);
-        if (leading === undefined) return undefined;
-        return lowerUserCall(node, decl, sourceFile, scope, diagnostics, { leading, shown: name });
-      }
-      if (scope.isFileGenericFunction(name)) {
-        return lowerNamedGenericCall(node, name, sourceFile, scope, diagnostics);
-      }
+    const decl = scope.isFileGenericFunction(name) ? undefined : scope.resolveFileCallee(name);
+    if (decl) {
+      const leading = captureArguments(decl, name, node, sourceFile, scope, diagnostics);
+      if (leading === undefined) return undefined;
+      return lowerUserCall(node, decl, sourceFile, scope, diagnostics, { leading, shown: name });
     }
+    if (scope.isFileGenericFunction(name)) {
+      return lowerNamedGenericCall(node, name, sourceFile, scope, diagnostics);
+    }
+    if (name === 'array') return lowerArrayCtor(node, sourceFile, scope, diagnostics);
     const removed = removedCallSentence(name);
     if (removed !== undefined) {
       pushDiag(diagnostics, sourceFile, callee, removed, TS_CODES.UNKNOWN_FN);

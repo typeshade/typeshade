@@ -5,6 +5,7 @@ import { collectMutatedRoots, rootName } from '../opt/expr-utils.js';
 import { planOf } from './plan.js';
 import type { ModuleFacts } from './types.js';
 import { walkExprs } from './walk.js';
+import { callsBuiltin } from '../../builtin-ids.js';
 
 export class EarlyValues {
   readonly byDeclaration = new Map<Stmt, Expr>();
@@ -44,9 +45,13 @@ export class EarlyValues {
     let takes = false;
     eachExpr(value, (x) => {
       if (x.op !== 'call' || takes) return;
-      takes = planOf(x) !== undefined || this.functionTakesADerivative(x.fn);
+      takes = planOf(x) !== undefined || this.reachesADerivative(x);
     });
     return takes;
+  }
+
+  private reachesADerivative(call: Expr & { op: 'call' }): boolean {
+    return !callsBuiltin(call) && this.functionTakesADerivative(call.fn);
   }
 
   private functionTakesADerivative(name: string): boolean {
@@ -55,8 +60,7 @@ export class EarlyValues {
     this.derivingFunctions.set(name, false);
     let takes = false;
     walkExprs(this.facts.byName.get(name)?.body ?? [], (x) => {
-      if (x.op === 'call' && !takes)
-        takes = planOf(x) !== undefined || this.functionTakesADerivative(x.fn);
+      if (x.op === 'call' && !takes) takes = planOf(x) !== undefined || this.reachesADerivative(x);
     });
     this.derivingFunctions.set(name, takes);
     return takes;

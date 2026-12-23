@@ -60,8 +60,6 @@ import { TS_CODES } from './codes.js';
 import {
   backendDiagnostic,
   diagnosticAtSpan,
-  dropRepeatedDiagnostics,
-  sortDiagnosticsByPosition,
   makeDiagnostic,
   syntaxDiagnostics,
 } from './diagnostic.js';
@@ -84,6 +82,7 @@ import { calleesAsWritten } from './source-file/callees-as-written.js';
 import type { CollectedStruct } from './struct-model.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { compileLinked } from './source-file/compile-linked.js';
+import { settleDiagnostics } from './source-file/settle-diagnostics.js';
 import { reportCrossDeclarationCollisions } from './source-file/collisions.js';
 export { reportCrossDeclarationCollisions } from './source-file/collisions.js';
 
@@ -385,8 +384,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   warnMigrationForms(sourceFile, diagnostics);
   vars = [...lowerCallCycles(sourceFile, funcs, vars, structs, declared, diagnostics)];
   vars = settleConstants(funcs, consts, vars);
-  dropRepeatedDiagnostics(diagnostics);
-  sortDiagnosticsByPosition(diagnostics);
+  settleDiagnostics(sourceFile, diagnostics);
   let wgsl: string | undefined;
   const shouldEmit = options.emit ?? true;
   if (shouldEmit && funcs.length > 0 && !diagnostics.some((d) => d.category === 'error')) {

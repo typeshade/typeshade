@@ -23,6 +23,7 @@ import { UNKNOWN_NAME_CODES } from './unknown-name-codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { remapSpans } from './remap-spans.js';
 import { linkedProjectionOf } from './linked-projections.js';
+import { withoutHiddenCastsOfFile } from './linked-hidden-casts.js';
 import { placedObjectDiagnostic, repeatsPlacedObject } from './placed-object.js';
 
 export function compileLinked(
@@ -174,7 +175,7 @@ function compileLinkedText(
         emit: false,
       }).result.diagnostics,
   });
-  diagnostics.push(...located);
+  diagnostics.push(...located.map((d) => withoutHiddenCastsOfFile(d, linked)));
   sortFileDiagnosticsByPosition(diagnostics, parsed.hostName);
   remapSpans(linked, [
     ...inner.funcs,

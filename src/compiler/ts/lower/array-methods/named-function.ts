@@ -4,9 +4,7 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { type LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
 import { namesInScope, unknownNameRemedy } from '../../unknown-names.js';
-import { namesLocalFunction } from '../local-functions.js';
 import { captureArguments } from '../local-functions/captures.js';
-import { constructorCallbackMessage, isValueConstructor } from '../constructors.js';
 import { misfit, type FunctionShape } from '../function-types.js';
 import { push } from './push.js';
 import { namedCallee } from '../local-functions/named-callee.js';
@@ -24,15 +22,6 @@ export function namedFunction(
   diagnostics: TsCompilerDiagnostic[],
 ): FuncDecl | undefined {
   const decl = namedCallee(x, scope);
-  if (decl !== undefined && isValueConstructor(x.text) && !namesLocalFunction(x)) {
-    return push(
-      diagnostics,
-      sourceFile,
-      x,
-      constructorCallbackMessage(x.text, `"${shown}"`),
-      TS_CODES.TYPE_MISMATCH,
-    );
-  }
   if (decl === undefined) {
     if (scope.declarationRefused(x.text)) return undefined;
     const remedy = unknownNameRemedy(x.text, namesInScope(x, 'callee'));

@@ -7,7 +7,6 @@ import {
   MATH_CONST_ALIAS,
   MATH_EXPAND_ALIAS,
   MATH_FN_ALIAS,
-  USER_FIRST_BUILTINS,
 } from '../compiler/ts/math-alias.js';
 import { MAT_CTOR, VEC_CTOR } from '../compiler/ts/lower/constructors.js';
 import { compile } from '../compiler/ts/compile.js';
@@ -146,7 +145,8 @@ const LOWERABLE: ReadonlySet<string> = new Set([
   ...Object.keys(MATH_CONST_ALIAS),
   ...BREADTH_BUILTINS,
   ...EXTRA_BUILTIN_FUNCTIONS,
-  ...USER_FIRST_BUILTINS,
+  'bool',
+  'f64',
   ...Object.keys(VEC_CTOR),
   ...Object.keys(MAT_CTOR),
   ...Object.keys(EXPRESSION_FORMS),

@@ -13,6 +13,7 @@ const VALUES = {
   f32: Math.fround,
   i32: (v: number): number => Math.trunc(v) | 0,
   u32: (v: number): number => Math.trunc(v) >>> 0,
+  select: (no: unknown, yes: unknown, when: boolean): unknown => (when ? yes : no),
 };
 
 export const fragmentProgram = (body: string, before = ''): string =>
@@ -29,7 +30,9 @@ export function typescriptValue(source: string, fn = 'f', args: readonly number[
     }),
   ).outputText;
   const exports: Record<string, HostFunction> = {};
-  new Function('exports', ...Object.keys(VALUES), js)(exports, ...Object.values(VALUES));
+  new Function(...Object.keys(VALUES), `return (exports) => {${js}\n};`)(...Object.values(VALUES))(
+    exports,
+  );
   return exports[fn]!(...args);
 }
 

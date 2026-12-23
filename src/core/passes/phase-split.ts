@@ -3,6 +3,7 @@ import { boolT, f64T, i32T, u32T, type ShaderType } from '../ir/types.js';
 import { stageOf } from '../ir/index.js';
 import { mapChildren } from '../ir/visit.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from '../intrinsics.js';
+import { callsBuiltin } from '../builtin-ids.js';
 
 export type PhaseCut =
   | {
@@ -176,7 +177,7 @@ function heavyFunctions(m: ModuleDecl, memory: ReadonlySet<string>): Set<string>
           (x) =>
             x.op === 'call' &&
             ((x.declRef === undefined && (isCutIntrinsic(x.fn) || x.fn === 'textureStore')) ||
-              heavy.has(x.fn)),
+              (heavy.has(x.fn) && !callsBuiltin(x))),
         ),
       ) ||
       childStmts(s).some(visit);
@@ -324,12 +325,7 @@ class Builder {
   }
 
   private hasCutCall(e: Expr): boolean {
-    return someExpr(
-      e,
-      (x) =>
-        x.op === 'call' &&
-        ((x.declRef === undefined && isCutIntrinsic(x.fn)) || this.heavy.has(x.fn)),
-    );
+    return someExpr(e, (x) => x.op === 'call' && this.isCut(x));
   }
 
   private needsCfg(s: Stmt, names: ReadonlyMap<string, string>, escapes: boolean): boolean {
@@ -561,7 +557,7 @@ class Builder {
   }
 
   private isCut(e: Expr & { op: 'call' }): boolean {
-    return (e.declRef === undefined && isCutIntrinsic(e.fn)) || this.heavy.has(e.fn);
+    return callsBuiltin(e) ? isCutIntrinsic(e.fn) : this.heavy.has(e.fn);
   }
 
   private hoist(e: Expr, t: Targets): Expr {

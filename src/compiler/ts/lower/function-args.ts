@@ -29,11 +29,9 @@ import {
 } from '../context.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES, type TsCode } from '../codes.js';
-import { namesLocalFunction } from './local-functions.js';
 import { thisWhereCalled } from './function/local-hidden-captures.js';
 import { captureArguments } from './local-functions/captures.js';
 import { capturesReachedByReads, reachedCaptures } from './local-functions/reached-captures.js';
-import { constructorCallbackMessage, isValueConstructor } from './constructors.js';
 import { misfit } from './function-types.js';
 import { genericInstanceFor } from '../function-values/generic-instance.js';
 import { askResultOf, resultCopyOf } from '../use-inference.js';
@@ -150,16 +148,6 @@ export function functionArgument(
     const decl =
       namedCallee(x, scope) ?? genericInstanceFor(x, shape.params, sourceFile, scope, diagnostics);
     if (decl !== undefined) {
-      if (isValueConstructor(x.text) && !namesLocalFunction(x)) {
-        push(
-          diagnostics,
-          sourceFile,
-          x,
-          constructorCallbackMessage(x.text, `"${owner}"`),
-          TS_CODES.TYPE_MISMATCH,
-        );
-        return undefined;
-      }
       if (decl.stage !== undefined) {
         push(
           diagnostics,
