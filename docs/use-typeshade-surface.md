@@ -10525,6 +10525,17 @@ An interface that extended the previous `DeviceOptions` interface must migrate t
 them, so take the host's own keys off before the call. A misspelled key is a `TypeError`:
 `createDevice() sets preffer, which DeviceOptions does not take; DeviceOptions takes the keys limits, features, poolBytes, fp64Flavor, subgroups, timeBudgetMs, programs, console, consoleBytes, emit, prefer and device.`
 
+`configure()`, `device.load()` and `device.fuse()` refuse a key that they do not take in the same way,
+one that holds `undefined` among them (OD-13). A refused `configure()` changes nothing. `load()`
+refuses on every tier. `fuse()` checks its second argument and `chunk`, and rejects its promise
+before the body runs:
+
+- `configure() sets perfer, which the options object does not take; the options object takes the keys prefer, runtime, limits, features and fp64Flavor.`
+- `device.load() sets consle, which LoadOptions does not take; LoadOptions takes the key console.`
+- `device.load(): the second argument takes an object, { console }.`, for `null`, `true` and every other value that is neither an object nor `undefined`
+- `Device #1.fuse() sets chunck, which the options object does not take; the options object takes the key chunk.`
+- `Device #1.fuse() sets chunk.unit, which chunk does not take; chunk takes the keys key and units.`
+
 **A long kernel in chunks.** A GPU watchdog resets a device whose one submission runs too long:
 Windows after about two seconds, iOS Safari with no reason. A kernel that iterates inside one
 dispatch (solver sweeps, RANSAC trials) can run that long. Cut its loop yourself: the kernel runs
@@ -12955,6 +12966,8 @@ chunk. These are the refusals, each a `TypeError` that rejects the promise:
 
 | Refused                                         | Wording                                                                                                                        |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| a key that the second argument does not take   | `Device #1.fuse() sets chunck, which the options object does not take; the options object takes the key chunk.`               |
+| a key that `chunk` does not take                | `Device #1.fuse() sets chunk.unit, which chunk does not take; chunk takes the keys key and units.`                            |
 | a `key` that is not a non-empty string          | `Device #1.fuse(): chunk.key takes a non-empty string that names the kernel loop.`                                             |
 | `units` that is not a whole number of 1 or more | `Device #1.fuse(): chunk.units takes a whole number of 1 or more.`                                                             |
 | a chunked plan inside another `fuse()` body     | `the kernel queue: a call that joins it cannot run inside fuse(), which records kernel calls only. Call it outside fuse().`    |
