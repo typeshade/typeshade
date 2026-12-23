@@ -1,3 +1,4 @@
+// Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 import type { Node, SourceFile } from 'typescript/ast';
 import { TS_CODES } from '../../codes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../../diagnostic.js';

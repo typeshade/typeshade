@@ -1,3 +1,4 @@
+// Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 import { ModifierFlags, type Declaration, type Node, type SourceFile } from 'typescript/ast';
 import { isFunctionDeclaration } from 'typescript/ast/is';
 import { getCombinedModifierFlags } from 'typescript/ast/utils';

@@ -1,3 +1,4 @@
+// Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 import type { Node, SourceFile } from 'typescript/ast';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { fileRunTable } from '../../source-file/run-state.js';

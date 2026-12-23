@@ -1,3 +1,4 @@
+// Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 import type { Expr, FuncDecl, Stmt, StructDecl } from '../../../../core/ir/nodes.js';
 import { typeKey, type ShaderType } from '../../../../core/ir/types.js';
 import { eachStmtExpr, mapChildren } from '../../../../core/ir/visit.js';
