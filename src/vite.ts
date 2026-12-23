@@ -18,10 +18,10 @@
 //     (`moduleSuffixes: [".typeshade", ""]`) makes `tsc` read for the import.
 //
 // A `.ts` the bundle reads that begins with the directive and is not named `*.shade.ts` is
-// refused with the rename (Rule 3.8). `tshc sync` writes the same views for a clean
+// refused with the rename (Rule 3.8). `typeshade sync` writes the same views for a clean
 // checkout before `tsc` runs.
 //
-// Like `src/cli/bin.ts`, this runs on Node, and the library build has no host types
+// Like `src/cli/command.ts`, this runs on Node, and the library build has no host types
 // (`types: []`), so Node filesystem and path access use dynamically imported, local types.
 
 import { isTypeshadeSource } from './compiler/ts/source-file.js';
@@ -33,6 +33,11 @@ import {
   hostViewPath,
   isShaderModulePath,
 } from './compiler/ts/host-face.js';
+import {
+  isSymbolicLink,
+  linkedViewRefusal,
+  type LinkFs,
+} from './compiler/ts/host-face/view-link.js';
 import type { HostFace } from './compiler/ts/host-face/contracts.js';
 import { GL_QUERY, resolveGlModule } from './vite-gl-module.js';
 import { CPU_QUERY, resolveCpuModule } from './vite-cpu-module.js';
@@ -61,9 +66,10 @@ interface Compiled {
 import { hostConsole } from './core/host-globals.js';
 import { WASM_PACKAGE } from './compiler/ts/program/wasm-version.js';
 
-interface NodeFs {
+interface NodeFs extends LinkFs {
   readFileSync(path: string, encoding: 'utf8'): string;
   writeFileSync(path: string, text: string): void;
+  statSync(path: string): { isFile(): boolean };
 }
 
 let fsPromise: Promise<NodeFs> | undefined;
@@ -164,7 +170,7 @@ const isProjectTs = (path: string): boolean =>
  * the module's code on the CPU tier at `f32` precision (Rule 11.7), with host values (Rule 8.21); a
  * call of a `@compute` entry dispatches it on WebGPU (Rule 8.24).
  * The plugin writes each module's host view beside it, `name.shade.typeshade.ts`, when the
- * module changes, in `vite dev` and in `vite build`; `tshc sync` writes them all for a
+ * module changes, in `vite dev` and in `vite build`; `typeshade sync` writes them all for a
  * clean checkout. A GPU entry records its `console.*` calls in `vite dev`, and in a production
  * build too with `typeshade({ console: 'always' })` ({@link TypeshadeViteOptions}).
  *
@@ -337,11 +343,14 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
       const viewPath = hostViewPath(path);
       let current: string | undefined;
       try {
-        current = fs.readFileSync(viewPath, 'utf8');
+        if (fs.statSync(viewPath).isFile()) current = fs.readFileSync(viewPath, 'utf8');
       } catch {
         current = undefined;
       }
-      if (current !== face.view) fs.writeFileSync(viewPath, face.view);
+      if (current !== face.view) {
+        if (isSymbolicLink(fs, viewPath)) throw new Error(linkedViewRefusal(viewPath));
+        fs.writeFileSync(viewPath, face.view);
+      }
       return { code: dev ? `import 'typeshade/fuse';\n${face.code}` : face.code, map: null };
     },
   };

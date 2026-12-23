@@ -7,8 +7,8 @@ same way.
 
 ### What you write and what comes out
 
-You write a shader as an ordinary TypeScript file whose first statement is the directive
-`"use typeshade"`. The file uses TypeScript's own syntax: `function`, `const` and `let`,
+You write a shader as a `.ts` file whose first statement is the directive `"use typeshade"`.
+TypeShade is a language of its own, and it borrows TypeScript's syntax: `function`, `const` and `let`,
 `if`, `for`, `class`, operators and literals. The types are the GPU's: `f32`, `u32`, `vec3`,
 `mat4`, `array<f32, 16>`. A stage attribute such as `@fragment` marks the function the GPU calls.
 A wrong type or a misspelt field is an error in your editor, at the line you wrote.
@@ -182,7 +182,7 @@ or once per compute invocation. This page uses the first two. You mark one with 
 attribute before a top-level function declaration, `@vertex`, `@fragment` or `@compute([64])`:
 `@vertex export function vs(…) { … }`. Every other function you write is a plain helper. The
 stage call of change 0111, `export const vs = vertex(function vs(…) { … });`, is refused
-(`TS8028`, changes 0130 and 0140). `tshc migrate` rewrites it to the attribute.
+(`TS8028`, changes 0130 and 0140). `typeshade migrate` rewrites it to the attribute.
 
 The vertex stage runs once per vertex. It produces the clip space position and whatever
 the fragment stage needs from it, packed in an _IO struct_: an interface (or a class or a `type`). `builtin<"position">` marks the value the hardware itself
@@ -387,7 +387,9 @@ Handed **one whole vector of the same size**, the constructor converts rather th
 conversion, and the CPU oracle computes the same. A float source saturates into an integer
 target and `i32`/`u32` reinterpret two's-complement, on every target: GLSL ES 3.00 leaves an
 out-of-range source undefined, so the GLSL writer spells the conversion through `_f2i` and
-`_f2u`, which saturate as WGSL does (Rule 11.12).
+`_f2u`, which saturate as WGSL does (Rule 11.12). An integer division by a divisor that can be
+zero takes a helper too. To keep the bare operator in a hot loop, hold the divisor above zero where
+the compiler can read it, `const n = max(count, 1)`.
 
 ### Plain const bindings
 
@@ -554,7 +556,8 @@ position the literal stays an `f32`, so `mix(a, b, 1)` is `mix(a, b, 1.0)`. Ther
 implicit conversion between types: an `i32` value where a `u32` is declared is an error, and
 the cast is written. An enum member, and a `const` with no written type over bit or shift
 operators (`const MASK = (1 << 7) - 1`), is the exception: beside a `u32` it is read as its value,
-so `flags & MASK` is `flags & 127u`. A negative value there is an error. `docs/use-typeshade-surface.md` §13 has every position.
+so `flags & MASK` is `flags & 127u`. A negative value there is an error. The counter of a `for` with no written type is the other
+exception: beside a float it is read as `f32(i)`. `docs/use-typeshade-surface.md` §13 has every position.
 
 Negative literals take the type the same way. `x * -6.`, `x + -0.25` and `vec3(-1., 0., 1.)`
 emit the signed literal on both targets, so the sign belongs in the number.
@@ -673,7 +676,7 @@ before it: `@vertex`, `@fragment` or `@compute([…])`. An entry takes its decla
 compute entry takes its workgroup size as the attribute's argument, `@compute([64])` or
 `@compute([8, 8])`. A bare `@compute` takes the default of 64. The stage call of change 0111
 (`export const main = compute([64], function main(…) { … })`) is refused with `TS8028`, and so
-is `export default` on an entry (changes 0130 and 0140). `tshc migrate` rewrites each to the
+is `export default` on an entry (changes 0130 and 0140). `typeshade migrate` rewrites each to the
 attribute form.
 
 ```ts
@@ -859,6 +862,8 @@ The counter needs no annotation when its start is a non-negative literal and the
 `u32`; otherwise it is an `i32`. When the start, the bound and the step are
 constants, a step that moves the counter away from its bound is refused with `TS8007`, because
 the loop would not exit. `while (cond)` is the open loop, for a loop with no counter.
+A counter with no annotation needs no cast in float arithmetic: with `let i = 0`, `acc += i * 0.5`
+reads `i` as `f32(i)`. An annotated counter, as above, takes the written cast.
 
 ```ts
 let n: u32 = start;
@@ -1836,14 +1841,16 @@ what it returns is a fresh value. It is synchronous.
 What a host can call is an exported function that is not an entry point, not generic, takes no
 function, and reaches no binding and no GPU-only builtin. Everything else the module exports
 appears to the host as `never`, with the reason, so calling it is a type error where you wrote
-the call. With the published or built package, run `npx tshc init` in an existing Vite project
+the call. With the published or built packages `typeshade` and `@typeshade/cli`, run `npx typeshade init` in an existing Vite project
 to configure the plugin, host views and synchronization scripts (change 0085).
+The first set-up also writes a section for coding agents in `AGENTS.md`; `--no-agents` leaves it out,
+and `--agents` adds it to a project that is already set up (change 0205).
 An installed GitHub source archive requires `bun node_modules/typeshade/src/cli/bin.ts init`.
 It has no generated `typeshade/shade` declaration, and its CLI and Vite plugin cannot run under Node.
-Initialization does not remove those limits; see [installation](./README.md#getting-started).
+Initialization does not remove those limits; see [installation](./README.md#getting-started), which also says what to do until `@typeshade/cli` is on npm.
 The command preserves unrelated settings and JSONC comments and refuses conflicts before writing.
-Repeated initialization changes no file. Manual setup and `tshc sync` remain supported.
-Shader checks use the shared `tshc check` diagnostics; ordinary `tsc` reports TS1206 on each stage attribute and on vector arithmetic, which TypeScript has no operator overloading for, so `tshc check` and the editor are the checks of a shader file.
+Repeated initialization changes no file. Manual setup and `typeshade sync` remain supported.
+Shader checks use the shared `typeshade check` diagnostics; ordinary `tsc` reports TS1206 on each stage attribute and on vector arithmetic, which TypeScript has no operator overloading for, so `typeshade check` and the editor are the checks of a shader file.
 The surface reference describes setup and host values: `docs/use-typeshade-surface.md` §64.
 
 ### A loop over an array
@@ -1999,8 +2006,8 @@ The alias keeps its requested path and default fusion identity, so generated art
 not be byte-identical to the target's. See surface §68 for the complete contract (change 0126).
 
 `compile()` reads what a source imports through a `readDocument` you pass it, which returns a
-file's text by its path, or `undefined` when there is none. The Vite plugin, `tshc check`,
-`tshc sync` and the editor read the files themselves.
+file's text by its path, or `undefined` when there is none. The Vite plugin, `typeshade check`,
+`typeshade sync` and the editor read the files themselves.
 
 ```ts
 import { existsSync, readFileSync } from 'node:fs'
@@ -2049,7 +2056,7 @@ object has: a function that writes a field or an element of its parameter change
 caller passed, and the author writes no mark on either side. A number, a `bool`, a vector and a
 matrix are values, as a JavaScript primitive is, so a function that changes one gives it back,
 and `[a, b] = f(a, b)` assigns more than one. `@inout` and `@out` are removed (`TS8073`), and
-`tshc migrate` deletes them from an object parameter.
+`typeshade migrate` deletes them from an object parameter.
 
 ```ts
 "use typeshade";

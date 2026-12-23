@@ -1,4 +1,5 @@
 import type { Expr, Stmt } from '../../../ir/index.js';
+import type { FnWrites } from '../../effects.js';
 import { collectLocals } from '../expr-utils.js';
 import { mapExpr, mapStmt } from '../ir-transform.js';
 import { copiesCanReplaceTheLoop, exprNodeCount } from './body.js';
@@ -75,6 +76,7 @@ function withCounterReplaced(s: Stmt, counter: string, value: Expr): Stmt {
 export function tryUnroll(
   s: ForStmt,
   nextSuffix: { n: number },
+  writes: FnWrites,
   maxNodes = MAX_UNROLLED_NODES,
   maxTrip = MAX_TRIP,
   consts: IntConsts = NO_CONSTS,
@@ -82,7 +84,7 @@ export function tryUnroll(
 ): Stmt[] | undefined {
   const loop = analyzeLoop(s, maxTrip, consts);
   if (loop === undefined) return undefined;
-  if (!copiesCanReplaceTheLoop(s.body, loop.name)) return undefined;
+  if (!copiesCanReplaceTheLoop(s.body, loop.name, writes)) return undefined;
   const oneCopyGrowsNothing = loop.seq.length <= 1;
   if (!oneCopyGrowsNothing && loop.seq.length * exprNodeCount(s.body) > maxNodes) return undefined;
 

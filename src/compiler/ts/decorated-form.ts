@@ -118,7 +118,7 @@ export interface DecoratedForm {
 }
 
 const NEXT = 'is the decorated form, which the next release refuses';
-const MIGRATE = 'or run "tshc migrate" (change 0111).';
+const MIGRATE = 'or run "typeshade migrate" (change 0111).';
 
 function memberSentence(
   d: Decorator,

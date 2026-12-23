@@ -88,7 +88,7 @@ or a freshly executed test suite.
 | Cross-call execution graph, automatic cross-kernel fusion and temporary-buffer lifetime analysis | Not observed                                    | A sequential `kernelQueue` exists in `src/core/resident.ts`; call ordering is not a dependence-aware execution planner                                                                  |
 | Caller-facing GPU/oracle divergence report                                                       | Not observed                                    | Roadmap item 19; differential tests exist, but no general user-facing first-divergence workflow                                                                                         |
 | Real GPU pass timing                                                                             | Not observed                                    | [#542](https://github.com/typeshade/typeshade/issues/542), `timestamp-query` request                                                                                                    |
-| `tshc` check/sync                                                                                | Implemented                                     | `src/cli/run.ts`; `build`, `inspect`, `profile` and `explain` are not present as shipped CLI commands                                                                                   |
+| `typeshade` check/sync                                                                           | Implemented                                     | `src/cli/run.ts`; `build`, `inspect`, `profile` and `explain` are not present as shipped CLI commands                                                                                   |
 | Bundler-free Node.js compiled-module execution                                                   | Not yet established                             | Vite host import works; a standalone Node build/load path needs a separate acceptance test                                                                                              |
 | Wasm tier                                                                                        | Draft                                           | [#459](https://github.com/typeshade/typeshade/issues/459), `changes/0042-wasm-tier.md`; not a shipped fourth tier                                                                       |
 | CUDA compiler/runtime backend                                                                    | Not observed                                    | Not an available target in `src/core/tiers.ts`; would require native host bindings and a target lowering                                                                                |
@@ -463,8 +463,8 @@ agent.
 - The compiler and the tests do the checking. No claim says that a model's
   own reasoning verifies a program.
 
-`tshc analyze`, `tshc explain`, `tshc verify`, `tshc profile` and
-`tshc diff` are proposed command names only. The shipped CLI has `check`, `sync`
+`typeshade analyze`, `typeshade explain`, `typeshade verify`, `typeshade profile` and
+`typeshade diff` are proposed command names only. The shipped CLI has `check`, `sync`
 and explicit Vite project initialization with `init` (`src/cli/run.ts`, change 0085).
 
 ## Future workloads and their technical limits

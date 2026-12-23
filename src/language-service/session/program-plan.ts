@@ -4,6 +4,7 @@ import { vectorTypeArgumentsAsShortNames } from '../projection/vector-type-argum
 import { closureOf, type ImportClosure } from './import-closure.js';
 import type { ImportSpecifierCache } from './import-specifier-cache.js';
 import { packageIdOf } from './package-identity.js';
+import type { PlainReads } from './plain-reads.js';
 import { AMBIENT_LIB_URI, type ProgramPaths } from './program-paths.js';
 import type { Projections } from './projections.js';
 import type { Workspace } from './workspace.js';
@@ -22,6 +23,7 @@ export interface ProgramPlan {
 export interface PlanInputs {
   readonly workspace: Workspace;
   readonly specifiers: ImportSpecifierCache;
+  readonly plain: PlainReads;
   readonly projections: Projections;
   readonly paths: ProgramPaths;
 }
@@ -50,8 +52,8 @@ function resolutionEntries(
 }
 
 export function planProgram(inputs: PlanInputs): ProgramPlan {
-  const { workspace, specifiers, projections, paths } = inputs;
-  const closure = closureOf(workspace, specifiers);
+  const { workspace, specifiers, plain, projections, paths } = inputs;
+  const closure = closureOf(workspace, specifiers, plain);
   const lookups = new Map<string, Projection | undefined>(
     workspace.store.uris().map((uri) => [uri, projections.projectionOf(uri, closure)]),
   );

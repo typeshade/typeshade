@@ -42,7 +42,8 @@ export function scalarizeLocals(
   fresh: (label: string) => string,
   expandLoopsWithLocals = true,
 ): FuncDecl {
-  if (bodyHasRaw(f.body) || bodyHasEffectfulCall(f.body, fnWrites(m))) return f;
+  const writes = fnWrites(m);
+  if (bodyHasRaw(f.body) || bodyHasEffectfulCall(f.body, writes)) return f;
   const parts = new Map<string, { type: ShaderType; pieces: Piece[]; mutable: boolean }>();
   const collect = (s: Stmt): void => {
     if (s.s === 'var' || s.s === 'let') {
@@ -120,7 +121,7 @@ export function scalarizeLocals(
     for (const b of s.body) scan(b);
     if (!writesArray) return [s];
     if (declaresALocal(s) && (!expandLoopsWithLocals || repeatsALoad(s, storage))) return [s];
-    return tryUnroll(s, counter, 256, 16, undefined, taken) ?? [s];
+    return tryUnroll(s, counter, writes, 256, 16, undefined, taken) ?? [s];
   });
   // A dynamic index needs the original array. Never replace it with a guessed
   // component or with a select tree that changes bounds behaviour.

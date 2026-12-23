@@ -31,6 +31,10 @@ import { severityOfTypeshade } from './diagnostics/severity.js';
 import type { DiagnosticFilterContext } from './diagnostics/types.js';
 import { ruleCodeOf } from './diagnostics/rule-code.js';
 import { isKnockOn } from './diagnostics/failed-calls.js';
+import { isPlainFileListType } from './diagnostics/plain-list-type.js';
+import { isPlainOptionalRead } from './diagnostics/plain-optional.js';
+import { isPlainLiteralType } from './diagnostics/plain-literal-type.js';
+import { repeatsPlainValueRefusal } from './diagnostics/plain-value-repeats.js';
 import { sameMistakeSpans } from './diagnostics/same-mistake-spans.js';
 import { SAME_MISTAKE } from './diagnostics/same-mistake.js';
 import {
@@ -110,6 +114,10 @@ export function mergeDiagnostics(
     if (repeatsRefusal(context, diagnostic, refusals, compilerErrors)) return false;
     if (repeatsStrictModeRefusal(context, diagnostic, compilerErrors)) return false;
     if (repeatsReadonlyWrite(context, diagnostic, compilerErrors)) return false;
+    if (repeatsPlainValueRefusal(context, diagnostic, compilerErrors)) return false;
+    if (isPlainFileListType(context, diagnostic)) return false;
+    if (isPlainLiteralType(context, diagnostic, compilerErrors)) return false;
+    if (isPlainOptionalRead(context, diagnostic, compilerErrors)) return false;
     if (repeatsRefusedListUses(context, diagnostic, compilerErrors)) return false;
     if (readsDeclarationAsValue(context, diagnostic, compilerErrors)) return false;
     if (

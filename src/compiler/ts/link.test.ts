@@ -77,6 +77,8 @@ const checkStatus = (files: Files): number => {
     cwd: '/p',
     readFile: (path) => files[path],
     writeFile: () => undefined,
+    isSymbolicLink: () => false,
+    realPath: (path) => path,
     kind: (path) =>
       files[path] !== undefined
         ? 'file'
@@ -413,7 +415,7 @@ const REFUSED: readonly (readonly [string, Files, string])[] = [
       '/p/main.shade.ts': `${D}import { g } from "./util.ts";\nexport function f(x: f32): f32 { return g(x); }\n`,
       '/p/util.ts': 'export function g(x: number): number { return x; }\n',
     },
-    '2:19 "./util.ts" is not a shader module: it does not begin with "use typeshade". A shader module imports only another shader module.',
+    '2:10 "g" is a function of "./util.ts", a plain TypeScript file. A shader module imports only constants from one.',
   ],
   [
     'a package no node_modules holds',
@@ -485,7 +487,7 @@ const REFUSED: readonly (readonly [string, Files, string])[] = [
       }),
       '/p/node_modules/shade-noise/dist/index.js': 'export function fbm() {\n  return 0;\n}\n',
     },
-    '2:21 "shade-noise" resolves to "node_modules/shade-noise/dist/index.js", which does not begin with "use typeshade". A package publishes its shader modules under the "typeshade" condition of "exports".',
+    '2:10 "fbm" is a function of "shade-noise", a plain TypeScript file. A shader module imports only constants from one.',
   ],
   [
     'a package whose "exports" names a file it does not hold',

@@ -85,7 +85,6 @@ describe('the form of a call is the one the compiler selects', () => {
         return;
       }
       const resolved = resolveBuiltinRow(w.row.name, argTypes as never);
-      if (w.row.name === 'subgroupBroadcast') return;
       if (resolved === undefined || resolved.row !== w.row) {
         wrong.push(`${w.call}: another row`);
         return;
@@ -101,10 +100,10 @@ describe('the form of a call is the one the compiler selects', () => {
     expect(wrong).toEqual([]);
   }, 120_000);
 
-  it('gives the lane literal of subgroupBroadcast the type its row admits', () => {
+  it('gives the lane literal of subgroupBroadcast the type the compiler gives it', () => {
     const at = witnessed.findIndex((w) => w.row.name === 'subgroupBroadcast');
     expect(firstLineOf(editor.hover(callOffsets[at]!))).toMatch(
-      /^function subgroupBroadcast\(value: \w+, sourceLaneIndex: i32\): \w+$/,
+      /^function subgroupBroadcast\(value: \w+, sourceLaneIndex: u32\): \w+$/,
     );
   });
 });

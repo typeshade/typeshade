@@ -30,7 +30,7 @@ function isBareNumericLiteral(node: Expression): boolean {
   return isNumericLiteral(node) || isAbstractRead(node) || isUndecidedRead(node);
 }
 
-const FIXED_LITERAL_KINDS: Readonly<Record<string, Readonly<Record<number, ShaderType>>>> = {
+export const FIXED_LITERAL_KINDS: Readonly<Record<string, Readonly<Record<number, ShaderType>>>> = {
   ldexp: { 1: i32T },
   extractBits: { 1: u32T, 2: u32T },
   insertBits: { 2: u32T, 3: u32T },

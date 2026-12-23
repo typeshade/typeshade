@@ -8,7 +8,9 @@ export interface Reading {
   readonly unknown?: boolean;
   readonly unproven?: boolean;
   readonly congruent?: boolean;
+  readonly exactLowBits?: boolean;
   readonly incongruent?: boolean;
+  readonly stepped?: boolean;
   readonly bits?: number;
   readonly signed?: boolean;
   readonly agreeing?: boolean;
@@ -21,8 +23,16 @@ export interface Reading {
 export const UNKNOWN: Reading = { u32: NaN, ts: NaN, tree: false, unknown: true, picks: [] };
 export const UNPROVEN: Reading = { u32: NaN, ts: NaN, tree: true, unproven: true, picks: [] };
 export const CONGRUENT: Reading = { ...UNPROVEN, congruent: true };
+export const EXACT_CONGRUENT: Reading = { ...CONGRUENT, exactLowBits: true };
 export const INCONGRUENT: Reading = { ...UNPROVEN, incongruent: true };
 export const AGREEING: Reading = { u32: NaN, ts: NaN, tree: true, agreeing: true, picks: [] };
+
+export const congruentReading = (x: Reading): boolean =>
+  !x.tree ||
+  x.agreeing === true ||
+  x.congruent === true ||
+  x.oneValue === true ||
+  (x.unproven !== true && Number.isSafeInteger(x.ts) && x.ts >>> 0 === x.u32 >>> 0);
 
 export const exactSigned = (x: Reading): boolean => x.signed === true && x.u32 === x.ts;
 
@@ -46,13 +56,13 @@ export const READING_STEP_LIMIT = 100000;
 
 export function readingValue(x: Reading): string {
   if (x.oneValue === true) return `v${readingValue({ ...x, oneValue: false })}`;
-  if (x.congruent === true) return 'c';
+  if (x.congruent === true) return x.exactLowBits === true ? 'ce' : 'c';
   if (x.agreeing === true) return `a${String(x.bound ?? '')}`;
   const kind = x.signed === true ? 's' : x.tree ? 1 : 0;
   return x.unknown
     ? '?'
     : x.unproven
-      ? `!${x.incongruent === true ? 'x' : ''}${String(x.bits ?? '')}`
+      ? `!${x.incongruent === true ? 'x' : ''}${x.stepped === true ? 's' : ''}${String(x.bits ?? '')}`
       : `${String(x.u32)}:${String(x.ts)}:${kind}`;
 }
 

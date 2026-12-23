@@ -35,7 +35,7 @@ export function lowerTextureCall(
     return lowerStorageTextureCall(id, tex.type, args, node, sourceFile, diagnostics);
   }
   if (tex && tex.type.kind === 'depth-texture') {
-    return lowerDepthTextureCall(id, tex.type, args, node, sourceFile, diagnostics);
+    return lowerDepthTextureCall(id, tex.type, args, node, sourceFile, scope, diagnostics);
   }
   if (!tex || tex.type.kind !== 'texture') {
     pushDiag(
@@ -197,6 +197,7 @@ export function lowerTextureCall(
           node.arguments[k]!,
           id === 'textureSampleBias' ? 'bias' : 'level',
           sourceFile,
+          scope,
           diagnostics,
         );
         if (!lod) return undefined;

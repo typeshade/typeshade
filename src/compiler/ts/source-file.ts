@@ -8,12 +8,7 @@ import {
   endUseInferencePass,
   switchCallersOff,
 } from './use-inference.js';
-import {
-  compilingCheckedEdit,
-  reportAbstractDivisions,
-  resetAbstractConsts,
-  abstractConstFacts,
-} from './abstract-const.js';
+import { compilingCheckedEdit, resetAbstractConsts, abstractConstFacts } from './abstract-const.js';
 import { withoutKernelLoops } from './lower/kernel-methods.js';
 import type { Node, SourceFile } from 'typescript/ast';
 import { isFunctionDeclaration } from 'typescript/ast/is';
@@ -49,6 +44,7 @@ import { applyCells } from './function-values/cells/apply.js';
 import { refuseChangedLists } from './changed-list.js';
 import { sequenceEffects } from './sequence.js';
 import { analyzeSemantics, reportUndeclaredValues } from './semantic.js';
+import { reportWrittenReadings } from './lower/written-positions.js';
 import { collectModuleConsts } from './module-const.js';
 import { collectBindings } from './bindings.js';
 import { collectOverrides } from './overrides.js';
@@ -314,7 +310,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
       vars,
     ),
   );
-  vars = [...vars, ...applyCells(sourceFile, funcs, diagnostics)];
+  vars = [...vars, ...applyCells(sourceFile, funcs, structs, diagnostics)];
   giveEntryLocations(sourceFile, diagnostics, structs, funcs);
   settleLoweredStorageAccess(sourceFile, { funcs, bindings, symbols }, diagnostics);
   funcs.unshift(...helpersCalledBy(funcs, [consts, bindings, overrides, vars, structs]));
@@ -383,7 +379,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
     diagnostics.push(...kernelLoopDiagnostics(shape(), () => sourceFile));
   }
   reportUndeclaredValues(sourceFile, diagnostics);
-  reportAbstractDivisions(sourceFile, diagnostics, divisionEditCheck(sourceFile, compileTsProgram));
+  reportWrittenReadings(sourceFile, diagnostics, divisionEditCheck(sourceFile, compileTsProgram));
   warnMigrationForms(sourceFile, diagnostics);
   vars = [
     ...lowerCallCycles(
