@@ -76,11 +76,11 @@ function withCounterReplaced(s: Stmt, counter: string, value: Expr): Stmt {
 export function tryUnroll(
   s: ForStmt,
   nextSuffix: { n: number },
+  writes: FnWrites | undefined,
   maxNodes = MAX_UNROLLED_NODES,
   maxTrip = MAX_TRIP,
   consts: IntConsts = NO_CONSTS,
   reserved: Set<string> = new Set(),
-  writes?: FnWrites,
 ): Stmt[] | undefined {
   const loop = analyzeLoop(s, maxTrip, consts);
   if (loop === undefined) return undefined;

@@ -8,7 +8,7 @@ import { compileModule } from '../../oracle.js';
 import { lowerForBackend } from '../../emit.js';
 import { wgslBackend } from '../../backends/wgsl.js';
 import { glslEs300Backend } from '../../backends/glsl.js';
-import { compile } from '../../../compiler/ts/compile.js';
+import { bothTake } from '../../../testing/both-halves.js';
 import { f32T, i32T, voidT, type Expr, type ModuleDecl } from '../../ir/index.js';
 import { unrollLoops } from './unroll.js';
 
@@ -79,7 +79,7 @@ describe('the guard of a producer reads the condition after everything that writ
     );
   });
 
-  it('when the function assigns the field of its parameter that the condition reads', () => {
+  it('when an assignment writes the field that the condition reads, as before', () => {
     everyEmitAgreesWithTypeScript(
       'const q = new P(); return choose(q) + q.a;',
       `${HELPERS}function choose(q: P): f32 { const h = heavy(2.); const z = 1.; q.a = q.a + 9.; ${chain('q.a > 9.5')} }\n`,
@@ -89,11 +89,10 @@ describe('the guard of a producer reads the condition after everything that writ
 
 describe('a read of shared memory stays before the barrier that follows it', () => {
   const held = (barrier: string): string =>
-    compile(`"use typeshade";
+    bothTake(`"use typeshade";
 declare const xs: storage<f32[], "read_write">;
 let w: workgroup<f32>;
 class P { a: f32 = 1.; b: f32 = 2.; }
-function sync(): f32 { workgroupBarrier(); storageBarrier(); return 1.; }
 @compute([4]) export function main(id: builtin<"global_invocation_id", vec3u>): void {
   const p = new P(); p.a = w; p.b = xs[0];
   const copy = w;
@@ -101,7 +100,7 @@ function sync(): f32 { workgroupBarrier(); storageBarrier(); return 1.; }
   xs[id.x + 1] = p.a + p.b + copy;
 }
 `)
-      .wgsl!.split(/workgroupBarrier\(\);\s*storageBarrier\(\);/)
+      .result.wgsl!.split(/workgroupBarrier\(\);\s*storageBarrier\(\);/)
       .at(-1)!;
 
   it('sees the read move past the statement when there is no barrier', () => {

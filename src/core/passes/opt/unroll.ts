@@ -25,11 +25,11 @@ function unrollInnerLoopsFirst(body: readonly Stmt[], scope: FnScope): readonly 
       const copies = tryUnroll(
         loop,
         scope.counter,
+        scope.writes,
         undefined,
         undefined,
         scope.consts,
         scope.taken,
-        scope.writes,
       );
       if (copies !== undefined) {
         out.push(...copies);
