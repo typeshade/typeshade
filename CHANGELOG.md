@@ -620,6 +620,17 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A name of the file that is also a name of the cells stays apart** (#2914; OD-5, Rules 3.2 and
+  8.17). A variable that a function value or a method of an object literal holds lives in
+  `cells_<type>`, and the compiler did not ask whether the file declares that name. With
+  `let cells_struct_P = 100.;` beside a captured `P`, the WGSL and the GLSL declared the name twice.
+  A local of such a name gave a wrong value with no diagnostic, a function named
+  `cell_new_struct_P` stopped the emit, and two interfaces `A_B` and `A__B` shared one array. The
+  array, its counter, its maker and its box take a name that the file does not have now
+  (`cells_struct_P_1`). Where no name meets them, the emitted text does not change. A function named
+  `cell_new_…` that reaches one object two ways gave a wrong value, and it is `TS8099` now, as under
+  any other name.
+
 - **A method of an object literal writes the caller's object** (#2902; OD-5, Rule 8.25). A method, a
   getter, a setter or a nested function of an object literal that wrote an object parameter of the
   function around it wrote a copy, with no diagnostic. Where
