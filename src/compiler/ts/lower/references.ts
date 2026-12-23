@@ -43,6 +43,7 @@ import { TS_CODES } from '../codes.js';
 import { bare as bareObject } from '../object-reference/places.js';
 import { writesArgument } from '../object-reference/written.js';
 import { checkPlaceWritable } from './statement/writable.js';
+import { partAtOnce, partsReadOf, stepsOfPlace, type Steps } from './place-parts.js';
 import { withoutHoists } from './on-trial.js';
 import { canRunAhead } from './hoist-order.js';
 import { refuseLostObjectWrites } from './caller-object-writes.js';
@@ -216,42 +217,6 @@ function rootOf(e: Expr): string | undefined {
   }
 }
 
-function stepsOfPlace(e: Expr): (string | number | undefined)[] {
-  const steps: (string | number | undefined)[] = [];
-  for (let at = e; at.op === 'member' || at.op === 'index'; at = at.base) {
-    if (at.op === 'member') steps.unshift(at.field);
-    else
-      steps.unshift(
-        at.idx.op === 'lit' && typeof at.idx.value === 'number' ? at.idx.value : undefined,
-      );
-  }
-  return steps;
-}
-
-function partAtOnce(a: Expr, b: Expr): boolean {
-  const x = stepsOfPlace(a);
-  const y = stepsOfPlace(b);
-  for (let i = 0; i < Math.min(x.length, y.length); i++) {
-    const p = x[i];
-    const q = y[i];
-    if (typeof p === 'string' || typeof q === 'string') {
-      if (p !== q) return true;
-    } else if (p !== undefined && q !== undefined && p !== q) return true;
-  }
-  return false;
-}
-
-function namesIt(f: FuncDecl, name: string): boolean {
-  let found = false;
-  for (const s of f.body as readonly Stmt[])
-    eachStmtExpr(s, (e) =>
-      eachExpr(e, (x) => {
-        found ||= (x.op === 'param' || x.op === 'varref') && x.name === name;
-      }),
-    );
-  return found;
-}
-
 export function checkReferenceAliases(
   funcs: readonly FuncDecl[],
   bindings: readonly BindingDecl[],
@@ -276,16 +241,17 @@ export function checkReferenceAliases(
       if (callee === undefined) return;
       const written = writes.get(callee.name) ?? new Set<string>();
       const touched = new Set([...(reads.get(callee.name) ?? []), ...written]);
-      const refs: { root: string; writes: boolean; place: Expr; taken: boolean }[] = [];
+      const refs: { root: string; writes: boolean; taken: boolean; places: Steps[] }[] = [];
       callee.params.forEach((p, i) => {
         const object = p.type.kind === 'struct' || p.type.kind === 'array';
-        if (p.mode !== 'inout' && !(object && namesIt(callee, p.name))) return;
+        const parts = p.mode === 'inout' ? [[]] : object ? partsReadOf(callee, p.name) : [];
+        if (parts.length === 0) return;
         const root = x.args[i] === undefined ? undefined : rootOf(x.args[i]!);
         if (root !== undefined)
           refs.push({
             root,
             writes: p.mode === 'inout' && written.has(p.name),
-            place: x.args[i]!,
+            places: parts.map((part) => [...stepsOfPlace(x.args[i]!), ...part]),
             taken: p.mode === 'inout',
           });
       });
@@ -302,8 +268,10 @@ export function checkReferenceAliases(
       for (let i = 0; i < refs.length; i++) {
         for (let j = i + 1; j < refs.length; j++) {
           if (refs[i]!.root !== refs[j]!.root || !(refs[i]!.writes || refs[j]!.writes)) continue;
-          if (!(refs[i]!.taken && refs[j]!.taken) && partAtOnce(refs[i]!.place, refs[j]!.place))
-            continue;
+          const apart = refs[i]!.places.every((a) =>
+            refs[j]!.places.every((b) => partAtOnce(a, b)),
+          );
+          if (!(refs[i]!.taken && refs[j]!.taken) && apart) continue;
           report(
             `This call hands "${refs[i]!.root}" to "${shown}" twice, and "${shown}" writes one ` +
               `of the two: one object under two names inside "${shown}", which is not ` +

@@ -484,6 +484,39 @@ const held: readonly Case[] = [
   ],
 ].map(([name, declarations, body]) => [name!, HELD + declarations!, body!] as const);
 
+const BOX = `
+class Box {
+  q: array<Cell, 2> = [new Cell(), new Cell()]; m: f32 = 2.; r: array<f32, 2> = [4., 5.];
+  go(p: array<Cell, 2>): f32 { p.forEach(add); return this.m + p[0].v; }
+}
+class Outer { b: Box = new Box(); n: f32 = 3.; }
+function rest(b: Box, p: array<Cell, 2>): f32 { p.forEach(add); return b.m + b.r[1]; }
+function later(p: array<Cell, 2>, b: Box): f32 { const a = b.m; p[0].v += 1.; return b.m + a * 10.; }
+function other(b: Box, c: Cell): f32 { c.v += 1.; return b.m + b.q[1].v; }
+function outer(o: Outer, p: array<Cell, 2>): f32 { p.forEach(add); return o.n + o.b.m; }
+function second(h: array<Box, 2>, p: array<Cell, 2>): f32 { p.forEach(add); return h[1].m; }
+function inner(b: Box): f32 { return rest(b, b.q) + b.q[0].v; }
+`;
+const boxed = (name: string, body: string): Case => [
+  name,
+  BOX,
+  `const k = new Box(); k.q[1].v = 6.; const o = new Outer(); ${body} s = s * 7. + k.q[0].v;`,
+];
+
+const parts: readonly Case[] = [
+  boxed('that hands it on', 's = rest(k, k.q);'),
+  boxed('that writes it itself, handed first', 's = later(k.q, k);'),
+  boxed('and an element, beside another element', 's = other(k, k.q[0]);'),
+  boxed('of a part of the object', 's = outer(o, o.b.q) + o.b.q[0].v * 3.;'),
+  boxed(
+    'of an element of an array',
+    'const h: array<Box, 2> = [new Box(), new Box()]; s = second(h, h[1].q) + h[1].q[0].v * 3.;',
+  ),
+  boxed('of a parameter', 's = inner(k);'),
+  boxed('of the object of a method', 's = k.go(k.q);'),
+  boxed('twice in one expression', 's = k.q[0].v + rest(k, k.q) * k.q[0].v + rest(k, k.q);'),
+];
+
 describe('a write of the caller’s object, and the value JavaScript gives (#2814)', () => {
   describe.each([
     ['an array method on the parameter of', receivers],
@@ -493,6 +526,7 @@ describe('a write of the caller’s object, and the value JavaScript gives (#281
     ['the object of', objects],
     ['a parameter assigned in', assigned],
     ['a function held as a value:', held],
+    ['an object and a part of it handed to a function', parts],
   ] as const)('%s', (_, cases) => {
     it.each(cases)('%s', async (_name, declarations, body) => {
       const source = program(declarations, body);

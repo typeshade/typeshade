@@ -12673,7 +12673,11 @@ yet (change 0142, stage 2)":
 swapV(x, x); // TS8074: one object twice
 swapV(o.a, o.b); // TS8074: two fields of one variable
 addUp(o.a, o.b); // fine when addUp only reads both
+go(o, o.a); // fine when go writes its second parameter and reads only o.b of the first
 ```
+
+The last form needs `go` to read the fields of its first parameter itself. Where it hands that
+parameter on, calls a method of it, or a local function uses it, the call is `TS8074`.
 
 `TS8074` has no reason in a target's limit once stage 2 lands (change 0142, decision 7). It is
 WGSL's alias analysis, measured on Tint (`invalid aliased pointer argument`) with the neighbours

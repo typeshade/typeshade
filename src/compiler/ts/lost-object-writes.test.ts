@@ -684,6 +684,31 @@ describe('a function that hands its array to an array method (#2814)', () => {
     );
   });
 
+  it.each([
+    ['reads the part it writes', 'return b.m + b.q[0].v;'],
+    ['hands the object on', 'return whole(b);'],
+    ['calls a method of the object', 'return b.read();'],
+    ['reads an index that the write can change', 'return b.r[i32(b.q[0].v)];'],
+    ['reads the object in a local function', 'const f = (): f32 => b.m; return f();'],
+    ['writes the object too', 'b.m = 1.; return b.m;'],
+  ])('refuses an object and a part of it where the function %s', (_, rest) => {
+    bothRefuse(
+      called(
+        `class Box {
+           q: array<Cell, 2> = [new Cell(), new Cell()]; m: f32 = 2.; r: array<f32, 4> = [0., 1., 2., 3.];
+           read(): f32 { return this.m; }
+         }
+         function whole(b: Box): f32 { return b.m; }
+         function go(b: Box, p: array<Cell, 2>): f32 { p[0].v = 1.; ${rest} }`,
+        'const k = new Box(); return go(k, k.q);',
+      ),
+      'TS8074',
+      'This call hands "k" to "go" twice, and "go" writes one of the two: one object under two ' +
+        'names inside "go", which is not supported yet (change 0142, stage 2). Pass two ' +
+        'variables, or give "go" one parameter for it.',
+    );
+  });
+
   it('refuses its own part under this', () => {
     bothRefuse(
       called(
