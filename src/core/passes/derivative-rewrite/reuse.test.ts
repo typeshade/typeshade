@@ -4,10 +4,10 @@ import { bothTake } from '../../../testing/both-halves.js';
 import { emitModule } from '../../backends/wgsl.js';
 import type { ModuleDecl } from '../../ir/index.js';
 import { compileModule } from '../../oracle.js';
-import { withSharedApi } from '../../../compiler/ts/program/session.js';
 import { keepHelpers } from '../../testing/keep-helpers.js';
 import { optimizeAt, type OptLevel } from '../opt/optimize.js';
 import { walkExprs } from './walk.js';
+import { withSharedApi } from '../../../compiler/ts/program/session.js';
 
 const HELPERS = `class Look {
   height: f32;
@@ -58,10 +58,7 @@ const valuesOnTheCpu = (
   level: OptLevel,
   uv: readonly [number, number],
 ): unknown[] => {
-  const cpu = compileModule(optimizeAt(m, level), {
-    gpuStubs: true,
-    precision: 'f32',
-  });
+  const cpu = compileModule(optimizeAt(m, level), { gpuStubs: true, precision: 'f32' });
   const hits = [0, 0];
   for (const name of ['t', 's']) cpu.setBinding(name, 0);
   if (m.bindings.some((b) => b.name === 'hits')) cpu.setBinding('hits', hits);
@@ -76,10 +73,7 @@ const valuesInTypeScript = (
   const source = `${HELPERS}${extra}function fs(v: VsOut): vec4 {\n${body}\n}`;
   const { outputText } = withSharedApi((api) =>
     api.transpileModule(source, {
-      compilerOptions: {
-        target: ScriptTarget.ES2022,
-        verbatimModuleSyntax: true,
-      },
+      compilerOptions: { target: ScriptTarget.ES2022, verbatimModuleSyntax: true },
     }),
   );
   const hits = [0, 0];

@@ -38,9 +38,7 @@ ${after}`;
 };
 
 const compiled = (body: string, extra = '') =>
-  bothTake(program(body, extra), {
-    allowedWarnings: ['Backend emit failed: '],
-  }).result;
+  bothTake(program(body, extra), { allowedWarnings: ['Backend emit failed: '] }).result;
 
 const reachable = (text: string, entry: string): string => {
   const blocks = new Map<string, string>();
@@ -349,10 +347,7 @@ const onTheCpu = (m: ModuleDecl, level: OptLevel, [u, v, kind]: Point): unknown 
   for (const name of STUBBED)
     GPU_STUBS[name] = (_t, _s, at) => texel((at as number[])[0]!, (at as number[])[1]!);
   try {
-    const cpu = compileModule(optimizeAt(m, level), {
-      gpuStubs: true,
-      precision: 'f32',
-    });
+    const cpu = compileModule(optimizeAt(m, level), { gpuStubs: true, precision: 'f32' });
     cpu.setBinding('t', 0);
     cpu.setBinding('s', 0);
     return cpu.fns['fs']!([u, v], kind);
