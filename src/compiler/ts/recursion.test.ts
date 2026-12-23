@@ -203,6 +203,33 @@ function from(x: f32): f32 {
       [2, 1544],
     ],
   },
+  {
+    name: 'an array beside a held function value and a captured variable',
+    source: program(
+      `type F = (v: f32) => f32;
+function twice(v: f32): f32 { return v * 2.; }
+function square(v: f32): f32 { return v * v; }
+function r(f: F, b: array<f32, 2>, n: u32): f32 {
+  let s = b[0];
+  const add = (v: f32) => { s += v; return s; };
+  add(f(b[1]));
+  if (n == 0) { return s; }
+  const c: array<f32, 2> = [b[1], s];
+  return r(f, c, n - 1) + add(1.);
+}
+function from(x: f32): f32 {
+  let k: F = square;
+  if (x > 1.) { k = twice; }
+  const b: array<f32, 2> = [x, 3.];
+  return r(k, b, 2);
+}`,
+      'from(x)',
+    ),
+    inputs: [
+      [0, 7160],
+      [2, 75],
+    ],
+  },
 ];
 
 const arrayOfArrays = /\b\w+\[\d+\]\[\d+\]/;

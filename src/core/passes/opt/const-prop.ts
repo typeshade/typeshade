@@ -19,9 +19,10 @@ import { fnWrites } from '../effects.js';
 
 /** Propagate literal-bound, never-reassigned locals into their uses. Pure (module -> module). */
 export function constProp(m: ModuleDecl): ModuleDecl {
+  const writes = fnWrites(m);
   return mapModuleExprsPerFunc(m, (f) => {
     const mutated = new Set<string>();
-    collectMutatedRoots(f.body, mutated, fnWrites(m));
+    collectMutatedRoots(f.body, mutated, writes);
     const consts = collectLets(
       f.body,
       (name, e): e is Extract<Expr, { op: 'lit' }> => e.op === 'lit' && !mutated.has(name),

@@ -13,10 +13,7 @@ import type { GlComputeProgram } from './constants.js';
 import { spellModule } from '../spell-names.js';
 import { mapStmtExpr } from '../../ir/visit.js';
 import { mapExpr } from '../opt/ir-transform.js';
-
-const EMULATION_PREFIX = /^_(?:ph|Ph)/u;
-
-export const takesEmulationName = (name: string): boolean => EMULATION_PREFIX.test(name);
+import { clearOfEmulation, takesEmulationName } from './emulation-prefix.js';
 
 function bindNamedCalls(m: ModuleDecl, renamed: ReadonlyMap<string, string>): ModuleDecl {
   if (renamed.size === 0) return m;
@@ -36,13 +33,14 @@ export interface ClearedModule {
 
 export function clearEmulationNames(m: ModuleDecl): ClearedModule {
   const authored = spellingsOf(m).glsl;
-  const taken = namesInModule(m);
+  const { overrides } = authored;
+  const taken = new Set([...namesInModule(m), ...overrides.values()]);
   const fresh = (names: Iterable<string>): Map<string, string> => {
     const out = new Map<string, string>();
     for (const name of new Set(names)) {
       if (!takesEmulationName(name)) continue;
       const spelling = freshSpelling(
-        `ts${name}`,
+        clearOfEmulation(name),
         (c) => taken.has(c),
         () => false,
       );
@@ -63,7 +61,7 @@ export function clearEmulationNames(m: ModuleDecl): ClearedModule {
     consts: fresh(m.consts.map((c) => c.name)),
     vars: fresh((m.vars ?? []).map((v) => v.name)),
     bindings,
-    overrides: new Map(),
+    overrides,
     structs: fresh(m.structs.filter((s) => !authored.hostStructs.has(s.name)).map((s) => s.name)),
     members: new Map(),
     uniformBlocks: new Map(),
@@ -71,7 +69,7 @@ export function clearEmulationNames(m: ModuleDecl): ClearedModule {
   const authoredBindings = new Map([...bindings].map(([from, to]) => [to, from] as const));
   const module = spellsNothing(renames)
     ? m
-    : spellModule(bindNamedCalls(m, renames.funcs), renames, 'glsl');
+    : spellModule(bindNamedCalls(m, renames.funcs), renames, 'glsl', 'some names');
   return { module, authoredBindings };
 }
 

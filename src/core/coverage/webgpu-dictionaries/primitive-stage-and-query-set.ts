@@ -117,7 +117,7 @@ export const PRIMITIVE_STAGE_AND_QUERY_SET_ROWS: readonly Row[] = [
     name: '`GPUProgrammableStage.constants`',
     covers: ['GPUProgrammableStage.constants'],
     evidence:
-      'src/runtime/program.ts#RenderState.constants|ProgramImpl~"wgslConstants(this.manifest, plan.constants)"; src/runtime/gl-draw/render-programs.ts#GlRenderPrograms~"plan.constants"',
+      'src/runtime/program.ts#RenderState.constants|ProgramImpl~"pipelineConstants(this, plan.constants)"; src/runtime/gl-draw/render-programs.ts#GlRenderPrograms~"plan.constants"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'module, entryPoint and constants from the manifest and RenderState.constants (change 0028)',

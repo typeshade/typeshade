@@ -17,6 +17,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf } from '../span.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import {
+  refuseComputeResult,
   refuseF64EntryIo,
   refuseVertexWithoutPosition,
   isVertexPosition,
@@ -126,19 +127,15 @@ export function parseSignature(
   const stageInfo = parseStage(node, sourceFile, diagnostics, consts, overrides);
   if (stageInfo.stageRefused) diagnostics = [];
   const made = madeCandidate(node, stageInfo.stage === undefined && isExportedFunction(node));
-  const params = parseParams(
-    skip === undefined ? node.parameters : node.parameters.filter((_, i) => !skip.has(i)),
-    sourceFile,
-    diagnostics,
-    structs,
-    stageInfo.stage,
-    {
-      fnName: name,
-      mayBeKernel: stageInfo.stage === undefined && isExportedFunction(node),
-      references: stageInfo.stage === undefined && node.typeParameters === undefined,
-    },
-  );
+  const parameters =
+    skip === undefined ? node.parameters : node.parameters.filter((_, i) => !skip.has(i));
+  const params = parseParams(parameters, sourceFile, diagnostics, structs, stageInfo.stage, {
+    fnName: name,
+    mayBeKernel: stageInfo.stage === undefined && isExportedFunction(node),
+    references: stageInfo.stage === undefined && node.typeParameters === undefined,
+  });
   if (!params) return undefined;
+  const beforeResult = diagnostics.length;
   const ret = parseReturnType(
     stageInfo.stage === undefined && hasNoWrittenResult(node, sourceFile) ? undefined : node.type,
     sourceFile,
@@ -161,6 +158,13 @@ export function parseSignature(
   ) {
     return undefined;
   }
+  if (
+    stageInfo.stage === 'compute' &&
+    !hasNoWrittenResult(node, sourceFile) &&
+    diagnostics.length === beforeResult &&
+    refuseComputeResult(ret, name, node.type!, sourceFile, diagnostics)
+  )
+    return undefined;
   const refusedResult = refuseBareResultAttribute(
     node.type,
     stageInfo.stage,
@@ -222,7 +226,7 @@ export function parseSignature(
     );
     if (size !== undefined) kernelWorkgroups.set(decl, size);
   }
-  recordParamDefaults(decl, node.parameters);
+  recordParamDefaults(decl, parameters);
   (decl as { span?: SourceSpan }).span = spanOf(sourceFile, declarationSiteOf(node));
   (decl as { nameSpan?: SourceSpan }).nameSpan = spanOf(sourceFile, declared);
   if (stageInfo.stage) (decl as { stage?: FuncDecl['stage'] }).stage = stageInfo.stage;
