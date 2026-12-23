@@ -65,6 +65,14 @@ function t(x: f32): f32 { const n: array<f32, 2> = [1., 2.]; const q: array<f32,
     449,
   ],
   [
+    'a function value that writes both after an object took their values',
+    `interface W { k: f32; j: f32 }
+function t(x: f32): f32 { let n = x; let q = 5.;
+  const f = (a: f32): f32 => { n += a; q += n; return q; }; const g = f;
+  const w: W = { k: 3., j: 1. }; w.k = n; const r = g(1.); return w.k * 10. + r * 100.; }`,
+    930,
+  ],
+  [
     'a parameter with the name of the index',
     `function t_sw_cells(a: f32): f32 { return a; }
 function t(x: f32): f32 { let n = x; let q = 5.; ${M}
