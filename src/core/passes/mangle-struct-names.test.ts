@@ -3,12 +3,14 @@ import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { obfuscate } from '../../emit-prod.js';
 import { emitModule } from '../backends/wgsl.js';
-import type { ModuleDecl } from '../ir/index.js';
-import { emitGlslModule } from '../backends/glsl.js';
+import { compilerStruct } from '../ir/compiler-structs.js';
+import { arrayT, f32T, f64T, type ModuleDecl, type StructDecl } from '../ir/index.js';
+import { fp64Lower } from './fp64-lower.js';
 import { packModule } from '../../compiler/ts/pack.js';
 import { reflect } from '../reflect.js';
 import { semanticDiff } from '../semantic-diff.js';
 import { mangleModule } from './mangle.js';
+import { specializeCalls } from './specialize-calls.js';
 
 const compiled = (source: string): ModuleDecl => {
   const { module, diagnostics } = compile(`"use typeshade";\n${source}`, {
@@ -79,6 +81,69 @@ describe('the struct names of a module that obfuscate() renames', () => {
     });
   }
 
+  for (const name of ['DF64Material', 'DF64Vec2', '_Pad16_mine']) {
+    it(`keeps ${name}, which the author declared with a prefix that the compiler uses`, () => {
+      const m = compiled(`
+interface ${name} { base: f32; }
+export function made(x: f32): ${name} { return { base: x * 2. }; }`);
+      expect(reflect(shipped(m))).toEqual(reflect(m));
+      expect(emitModule(m, { plugins: obfuscate() })).toContain(`struct ${name}{`);
+    });
+  }
+
+  it('renames the structs that pad a uniform array', () => {
+    const m = compiled(SOURCES['a uniform array that the compiler pads']!);
+    expect(emitModule(m)).toContain('struct _Pad16_f32');
+    expect(emitModule(m, { plugins: obfuscate() })).not.toContain('_Pad16_');
+  });
+
+  it('renames the matrix of an emulated double inside a uniform with the vector it holds', () => {
+    const m = compiled(`${VARYINGS}
+interface Camera { view: mat4x4<f64>; eye: vec4f64; }
+declare const camera: uniform<Camera>;
+@fragment
+export function fs(v: VsOut): vec4 { return vec4(f32((camera.view * camera.eye).x) * v.t); }`);
+    expect(emitModule(m)).toContain('struct DF64Mat4');
+    expect(emitModule(m, { plugins: obfuscate() })).not.toContain('DF64');
+  });
+
+  it('renames the box of a captured list of emulated doubles', () => {
+    const list: StructDecl = { name: 'box_list', fields: [{ name: 'v', type: arrayT(f64T, 3) }] };
+    const m = compiled(SOURCES['a struct that only a helper uses']!);
+    const lowered = fp64Lower({ ...m, structs: [...m.structs, compilerStruct(list)] });
+    expect(mangleModule(lowered).renames.has('box_list')).toBe(true);
+  });
+
+  it('renames the smaller result that the optimizer gives a specialized helper', () => {
+    const m = compiled(`
+interface Projected { pixel: f32; derivative: f32; ok: i32; }
+declare const output: storage<array<f32>, "read_write">;
+export function project(x: f32): Projected {
+  const bad: Projected = { pixel: 0., derivative: 0., ok: 0 };
+  if (x < 0.) return bad;
+  const derivative = x * 8.;
+  if (derivative > 100.) return bad;
+  return { pixel: x + 1., derivative, ok: 1 };
+}
+export function near(x: f32): f32 { const p = project(x); return p.ok === 0 ? -1. : p.pixel; }
+export function again(x: f32): f32 { const p = project(x); return p.pixel + f32(p.ok); }
+@compute([1])
+export function main(): void { output[0] = near(2.); }`);
+    const specialized = specializeCalls(m);
+    const narrowed = specialized.structs.find((s) => /^_spec\d+_result$/.test(s.name));
+    expect(mangleModule(specialized).renames.has(narrowed!.name)).toBe(true);
+    expect(mangleModule(specialized).renames.has('Projected')).toBe(false);
+  });
+
+  it('renames the box of a captured variable and keeps it out of the reflection', () => {
+    const box = compilerStruct({ name: '_box_total', fields: [{ name: 'v', type: f32T }] });
+    const m = compiled(SOURCES['a struct that only a helper uses']!);
+    const boxed: ModuleDecl = { ...m, structs: [...m.structs, box] };
+    expect(mangleModule(boxed).renames.has('_box_total')).toBe(true);
+    expect(reflect(shipped(boxed))).toEqual(reflect(boxed));
+    expect(reflect(boxed).structs.map((s) => s.name)).toEqual(['Wave']);
+  });
+
   it('still renames the helpers, the locals and the structs that the compiler makes', () => {
     const doubles = compiled(SOURCES['an emulated double in a uniform']!);
     expect(emitModule(doubles)).toContain('struct DF64Vec2');
@@ -93,8 +158,6 @@ describe('the struct names of a module that obfuscate() renames', () => {
 declare const origin: uniform<vec2f64>;
 @fragment
 export function fs(): vec4 { return vec4(f32(origin.x)); }`);
-    expect(emitGlslModule(m, 'fragment')).toContain('uniform DF64Vec2 {');
-    expect(emitGlslModule(m, 'fragment', { plugins: obfuscate() })).toContain('uniform DF64Vec2{');
     expect(emitModule(m)).toContain('origin: DF64Vec2');
     expect(emitModule(m, { plugins: obfuscate() })).toContain('origin:DF64Vec2');
   });

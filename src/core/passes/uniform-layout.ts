@@ -9,6 +9,7 @@
 // GLSL ES 3.00 needs no pass: a std140 block gives `float[4]` a 16-byte stride natively.
 
 import type { BindingDecl, Expr, ModuleDecl, Stmt, StructDecl } from '../ir/nodes.js';
+import { compilerStruct } from '../ir/compiler-structs.js';
 import { arrayT, structT, typeKey, type ShaderType } from '../ir/types.js';
 import { eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { UnsupportedFeatureError } from '../backend.js';
@@ -197,7 +198,10 @@ export function padUniformArrays(m: ModuleDecl): ModuleDecl {
         );
       }
       if (!wrappers.has(name)) {
-        wrappers.set(name, { name, fields: [{ name: WRAPPED_FIELD, type: arrayElem, size }] });
+        wrappers.set(
+          name,
+          compilerStruct({ name, fields: [{ name: WRAPPED_FIELD, type: arrayElem, size }] }),
+        );
       }
       changed = true;
       padded.set(`${s.name}.${f.name}`, f.type);

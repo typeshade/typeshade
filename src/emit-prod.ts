@@ -50,10 +50,10 @@ export type { InlineOpaque, InlineDecision } from './core/passes/force-inline.js
 /** Identifier-mangling plugin: renames the authored vocabulary to short names, and returns
  *  the mapping so a production driver log can be read back.
  *
- *  It renames helper function names, module constants, the structs the compiler makes, the
- *  injected `df64_` emulation library, the params of ordinary helpers, and every local. Names
- *  come from a bijective base-52 pool, `a`, `b`, through `Z`, then `aa`. One pool names the
- *  module scope, and a fresh pool names each function's own scope, so the short end of the
+ *  It renames helper function names, module constants, the injected `df64_` emulation library
+ *  with its structs, the other structs that a pass injects, the params of ordinary helpers, and
+ *  every local. Names come from a bijective base-52 pool, `a`, `b`, through `Z`, then `aa`. One
+ *  pool names the module scope, and a fresh pool names each function's own scope, so the short end of the
  *  alphabet is reused in every function instead of the counter climbing. That reuse is where
  *  the bytes are, since the optimizer's own generated temporaries are the heaviest identifier
  *  cost in the shipped text.
@@ -67,13 +67,14 @@ export type { InlineOpaque, InlineDecision } from './core/passes/force-inline.js
  *    from its return struct's field name, in a separate emit call, so renaming one side links
  *    to nothing. Helper params have no such reader and are renamed;
  *  - binding names, the fp64 guard binding included, which hosts resolve by name;
- *  - the struct names the author wrote, which {@link reflect} and the manifest report, and which
- *    are the GLSL uniform block tags;
+ *  - the names of the structs that {@link reflect} and the manifest report, which are also the GLSL
+ *    uniform block tags;
  *  - struct field names, which std140 packing and the vertex-to-fragment varying link both
  *    read by name.
  *
  *  So a host driven by {@link reflect} binds unchanged, and the reflection of the renamed module
- *  equals that of the module you compiled.
+ *  equals that of the module you compiled. One member can differ: `emitted` of a struct that has
+ *  the name of a module constant, because the constant's new name frees that spelling.
  *
  *  Renaming is deterministic per module, in declaration order, which the two GLSL stage emits
  *  depend on: they are separate calls, and a program links only if both agree on the shared

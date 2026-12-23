@@ -2,8 +2,8 @@
 //
 // mangleModule(m) renames every identifier the EMITTED TEXT does not need to
 // keep: helper fn names, module const names, helper PARAMS, every local and the
-// compiler-made struct names. The authored ones leak a shader's design through
-// devtools/`shaderSource` interception, and no JS minifier can reach it.
+// structs a pass injects (df64, padding, boxes). A helper's or a local's name leaks
+// a shader's design through devtools, and no JS minifier can reach it.
 //
 // Names are BASE-52 short (`a`, `b`, … `aa`), not `_f0`-style tags: the
 // optimizer's machine names are themselves 3–5 chars and hugely repeated
@@ -51,7 +51,7 @@ import type {
 } from '../ir/index.js';
 import type { ShaderType } from '../ir/index.js';
 import { collectFnRefs, emptyRefSet } from '../ir/collect-refs.js';
-import { compilerStruct, isCompilerStruct, isNamedByTheCompiler } from '../ir/compiler-structs.js';
+import { isCompilerStruct, markedAs } from '../ir/compiler-structs.js';
 import { mapStmtExpr } from '../ir/visit.js';
 import { mapExpr } from './opt/ir-transform.js';
 import { bodyHasRaw } from './opt/dce.js';
@@ -151,7 +151,7 @@ export function mangleModule(m: ModuleDecl): MangleResult {
   if (m.funcs.some((f) => bodyHasRaw(f.body))) return { module: m, renames: new Map() };
 
   const boundTypes = new Set(m.bindings.map((b) => (b.type.kind === 'struct' ? b.type.name : '')));
-  const isRenamed = (s: StructDecl): boolean => isNamedByTheCompiler(s) && !boundTypes.has(s.name);
+  const isRenamed = (s: StructDecl): boolean => isCompilerStruct(s) && !boundTypes.has(s.name);
 
   // ── every spelling that SURVIVES the rename (the collision guard) ──
   // A generated name may not take any of these. Entry-fn names and entry PARAM
@@ -286,17 +286,15 @@ export function mangleModule(m: ModuleDecl): MangleResult {
         : { attrs: f.attrs.map((attr) => renameWorkgroupSizeNames(attr, constMap)) }),
     };
   };
-  const rStruct = (s: StructDecl): StructDecl => {
-    const renamed = {
+  const rStruct = (s: StructDecl): StructDecl =>
+    markedAs(s, {
       ...s,
       name: structMap.get(s.name) ?? s.name,
       fields: s.fields.map((f) => {
         const t = renameType(f.type);
         return t === f.type ? f : { ...f, type: t };
       }),
-    };
-    return isCompilerStruct(s) ? compilerStruct(renamed) : renamed;
-  };
+    });
   const rConst = (c: ConstDecl): ConstDecl => ({
     ...c,
     name: constMap.get(c.name)!,

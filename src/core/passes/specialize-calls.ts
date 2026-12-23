@@ -1,6 +1,7 @@
 // Module-level call specialization, before fp64/ABI lowering. Generated helpers
 // are shared by call-site requirements, not by the author's method boundaries.
 // Keep this outside the per-function optimizer fixpoint: it needs the call graph.
+import { compilerStruct } from '../ir/compiler-structs.js';
 import { stageOf } from '../ir/index.js';
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js';
@@ -281,7 +282,7 @@ export function specializeCalls(input: ModuleDecl): ModuleDecl {
       const key = `${callee.name}:fields:${fields.map((f) => f.name).join(',')}`;
       const fn = make(key, callee, (name) => {
         const ret: ShaderType = { kind: 'struct', name: fresh('result') };
-        m = { ...m, structs: [...m.structs, { name: ret.name, fields }] };
+        m = { ...m, structs: [...m.structs, compilerStruct({ name: ret.name, fields })] };
         const body = rewriteBlocks(callee.body, (s): Stmt[] => {
           if (s.s === 'return' && s.expr) {
             const temp = fresh('returned');
