@@ -13,7 +13,9 @@ type GetExePath = (modules: {
   url: typeof url;
 }) => string;
 
-const PROBE_TIMEOUT_MS = 30_000;
+const PROBE_TIMEOUT_MS = 10_000;
+
+let started: string | undefined;
 
 async function nativeProgramPath(): Promise<string> {
   const manifest = module.createRequire(import.meta.url).resolve('typescript/package.json');
@@ -24,11 +26,12 @@ async function nativeProgramPath(): Promise<string> {
   return getExePath({ fs, module, path, url });
 }
 
-export function startFailure(program: string): string | undefined {
+export function startFailure(program: string, timeout = PROBE_TIMEOUT_MS): string | undefined {
   const { error, signal, status } = spawnSync(program, ['--version'], {
     stdio: 'ignore',
     windowsHide: true,
-    timeout: PROBE_TIMEOUT_MS,
+    killSignal: 'SIGKILL',
+    timeout,
   });
   if (error !== undefined) return (error as NodeJS.ErrnoException).code ?? error.message;
   if (signal !== null) return `it ended on the signal ${signal}`;
@@ -55,6 +58,8 @@ export async function requireNativeProgram(): Promise<void> {
       error instanceof Error ? error.message.replace(/\.$/, '') : String(error),
     );
   }
+  if (program === started) return;
   const reason = startFailure(program);
   if (reason !== undefined) throw refusal(`TypeScript's program ${program}`, reason);
+  started = program;
 }

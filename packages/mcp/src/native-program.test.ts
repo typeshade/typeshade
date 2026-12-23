@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { CLEAN } from '../../../src/mcp/fixtures.js';
+import { startFailure } from './native-program.js';
 
 const PACKAGE = fileURLToPath(new URL('..', import.meta.url));
 const BUNDLE =
@@ -137,4 +138,19 @@ describe('the server when the system refuses TypeScript 7.1 native program', () 
     },
     60_000,
   );
+});
+
+describe('the start of the program', () => {
+  it.skipIf(windows)('is given up on when it does not end, also when it ignores SIGTERM', () => {
+    const root = mkdtempSync(join(tmpdir(), 'typeshade-mcp-hang-'));
+    const program = join(root, 'tsc');
+    writeFileSync(program, "#!/bin/sh\ntrap '' TERM\nexec sleep 30\n", { mode: 0o755 });
+    try {
+      const before = Date.now();
+      expect(startFailure(program, 500)).toBe('ETIMEDOUT');
+      expect(Date.now() - before).toBeLessThan(10_000);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

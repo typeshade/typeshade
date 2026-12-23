@@ -18,7 +18,8 @@ name: publish
 #
 # TWO JOBS, SO THE ONE THAT CAN PUBLISH INSTALLS NOTHING. `pack` installs the workspace, builds,
 # packs and tests the installed tarballs, with no credential and no `id-token`. `publish` compares
-# every tarball with npm before the first upload and uploads those exact bytes.
+# every tarball with npm and rehearses every upload before the first one, and uploads those exact
+# bytes. Both check out `github.sha`, the commit that `verify` tested.
 #
 # WHAT IT PUBLISHES. `packages/cli/` as it is in the tree, which has no build (change 0204),
 # `packages/mcp/` with its bundle of the server and the compiler (change 0212), and the compiler
@@ -33,7 +34,7 @@ name: publish
 # is scoped to it only, as a fallback until a release confirms trusted publishing; `@typeshade/cli`
 # and `@typeshade/mcp` have none. npm (>= 11.5.1) tries its OIDC exchange FIRST on every publish and
 # falls back to a token without a word; the outcome appears only at `--loglevel verbose`
-# (npm/cli#9923), so the dry run copies npm's `oidc` lines into the job summary and the registry
+# (npm/cli#9923), so the rehearsal copies npm's `oidc` lines into the job summary and the registry
 # record of a version says which credential published it (RELEASING.md §0).
 #
 # RENAMING THIS FILE BREAKS TRUSTED PUBLISHING. The registered publisher names the workflow
@@ -87,14 +88,22 @@ jobs:
 
       - uses: actions/checkout@v5
         with:
-          # A release event's ref is the tag, but say so rather than relying on it.
-          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || github.ref }}
-          # The whole history, so the check below can see whether `main` holds the commit.
+          # The commit that `verify` tested. A ref name can have moved since the event.
+          ref: ${{ github.sha }}
+          # The whole history and the tags, for the two checks below.
           fetch-depth: 0
 
-      - name: The commit must be on main
+      - name: The commit must be on main, and an upload's tag must still name it
+        env:
+          TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || github.ref_name }}
         run: |
           set -euo pipefail
+          commit=$(git rev-parse HEAD)
+          echo "Commit: \`$commit\`" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$DRY_RUN" != 'true' ] && [ "$(git rev-parse "refs/tags/$TAG^{commit}")" != "$commit" ]; then
+            echo "::error::the tag '$TAG' no longer names $commit. Nothing was published."
+            exit 1
+          fi
           if ! git merge-base --is-ancestor HEAD origin/main; then
             message="$(git rev-parse --short HEAD) is not on main."
             if [ "$DRY_RUN" = 'true' ]; then
@@ -148,7 +157,8 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/tarballs"
           (cd packages/mcp && bun run build)
-          file=$(npm pack ./packages/mcp --json --pack-destination "$RUNNER_TEMP/tarballs" | node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8"))[0].filename')
+          json=$(npm pack ./packages/mcp --json --pack-destination "$RUNNER_TEMP/tarballs")
+          file=$(node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8"))[0].filename' <<< "$json")
           echo "tarball=$RUNNER_TEMP/tarballs/$file" >> "$GITHUB_OUTPUT"
 
       # The dependencies are npm's resolution for the tarball, not this workspace's lockfile, which
@@ -182,10 +192,14 @@ jobs:
         run: |
           set -euo pipefail
           packed() {
-            npm pack "$1" --json --pack-destination "$RUNNER_TEMP/tarballs" | node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8"))[0].filename'
+            local json
+            json=$(npm pack "$1" --json --pack-destination "$RUNNER_TEMP/tarballs") || return 1
+            node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8"))[0].filename' <<< "$json"
           }
-          echo "tarball=$RUNNER_TEMP/tarballs/$(packed .)" >> "$GITHUB_OUTPUT"
-          echo "cli_tarball=$RUNNER_TEMP/tarballs/$(packed ./packages/cli)" >> "$GITHUB_OUTPUT"
+          file=$(packed .)
+          cli_file=$(packed ./packages/cli)
+          echo "tarball=$RUNNER_TEMP/tarballs/$file" >> "$GITHUB_OUTPUT"
+          echo "cli_tarball=$RUNNER_TEMP/tarballs/$cli_file" >> "$GITHUB_OUTPUT"
 
       # The last chance to catch a tarball that cannot be imported. npm has no un-publish, so
       # a resolution failure found here is a cancelled release; found by a user, it is a
@@ -282,10 +296,10 @@ jobs:
       NPM_ACCESS_TOKEN: ${{ needs.pack.outputs.path == 'release' && secrets.NPM_ACCESS_TOKEN || '' }}
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
     steps:
-      # The two scripts that this job runs need no dependency.
+      # The scripts that this job runs need no dependency.
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || github.ref }}
+          ref: ${{ github.sha }}
           sparse-checkout: scripts
       - uses: actions/setup-node@v4
         with:
@@ -307,12 +321,19 @@ jobs:
       - name: Compare every tarball with npm before the first upload
         env:
           SUMS: ${{ needs.pack.outputs.sums }}
+          RELEASE_PATH: ${{ needs.pack.outputs.path }}
         run: |
           set -euo pipefail
           printf '%s\n' "$SUMS" > "$RUNNER_TEMP/SHA256SUMS"
           (cd "$RUNNER_TEMP/tarballs" && sha256sum --check "$RUNNER_TEMP/SHA256SUMS")
           awk -v dir="$RUNNER_TEMP/tarballs" '{ print dir "/" $2 }' "$RUNNER_TEMP/SHA256SUMS" > "$RUNNER_TEMP/tarball-list"
           mapfile -t tarballs < "$RUNNER_TEMP/tarball-list"
+          expected=1
+          if [ "$RELEASE_PATH" = 'release' ]; then expected=3; fi
+          if [ "${#tarballs[@]}" -ne "$expected" ]; then
+            echo "::error::the $RELEASE_PATH path publishes $expected tarballs, and ${#tarballs[@]} came. Nothing was published."
+            exit 1
+          fi
           node scripts/publish-plan.ts "${tarballs[@]}" > "$RUNNER_TEMP/publish-list"
 
       - name: Configure npm auth from NPM_ACCESS_TOKEN
@@ -321,33 +342,34 @@ jobs:
           echo "//registry.npmjs.org/:_authToken=\${NPM_ACCESS_TOKEN}" >> ~/.npmrc
           echo "NPM_ACCESS_TOKEN written to .npmrc. npm still tries trusted publishing first and falls back to it silently; the registry's _npmUser records which one published (RELEASING.md §0)."
 
+      - name: Rehearse every upload before the first one
+        run: |
+          set -euo pipefail
+          mapfile -t tarballs < "$RUNNER_TEMP/publish-list"
+          node scripts/publish-rehearse.ts "${tarballs[@]}"
+
+      - name: The tag must still name the commit
+        if: env.DRY_RUN != 'true'
+        env:
+          TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || github.ref_name }}
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin "+refs/tags/$TAG:refs/tags/$TAG"
+          commit=$(git rev-parse HEAD)
+          if [ "$(git rev-parse "refs/tags/$TAG^{commit}")" != "$commit" ]; then
+            echo "::error::the tag '$TAG' no longer names $commit. Nothing was published."
+            exit 1
+          fi
+
       - name: Publish to npm
         if: env.DRY_RUN != 'true'
         run: |
           set -euo pipefail
           while IFS= read -r tarball; do
-            npm publish "$tarball" --provenance --access public
+            npm publish "$tarball" --provenance --access public < /dev/null
           done < "$RUNNER_TEMP/publish-list"
 
-      # Verbose, so the log says what the OIDC exchange did: npm reports it at no other level
-      # (npm/cli#9923). RELEASING.md §0 says what to do when it is refused.
-      - name: Dry run, not published
-        if: env.DRY_RUN == 'true'
+      - name: Record the commit
         run: |
-          set -euo pipefail
-          {
-            echo '### Trusted publishing (OIDC exchange)'
-            echo
-            while IFS= read -r tarball; do
-              log="$RUNNER_TEMP/$(basename "$tarball").log"
-              npm publish "$tarball" --provenance --access public --dry-run --loglevel verbose > "$log" 2>&1 || { cat "$log" >&2; exit 1; }
-              cat "$log" >&2
-              echo "Tarball: $(basename "$tarball")"
-              echo
-              echo '```'
-              grep -iE 'oidc' "$log" || echo 'npm logged no oidc line: the exchange was not attempted.'
-              echo '```'
-              echo
-            done < "$RUNNER_TEMP/publish-list"
-            echo 'Dry run: nothing was uploaded.'
-          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Commit: \`$(git rev-parse HEAD)\`" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$DRY_RUN" = 'true' ]; then echo 'Dry run: nothing was uploaded.' >> "$GITHUB_STEP_SUMMARY"; fi

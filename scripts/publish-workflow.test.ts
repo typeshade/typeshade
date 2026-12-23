@@ -58,6 +58,25 @@ describe('publish.yml', () => {
     expect((publish.steps ?? []).some((s) => s.uses?.startsWith('oven-sh/'))).toBe(false);
   });
 
+  it('checks out in each job the commit that verify tested', () => {
+    for (const name of ['pack', 'publish']) {
+      const checkout = (workflow.jobs[name]!.steps ?? []).find((s) =>
+        s.uses?.startsWith('actions/checkout'),
+      );
+      expect([name, checkout?.with?.['ref']]).toEqual([name, '${{ github.sha }}']);
+    }
+  });
+
+  it('rehearses every upload, and checks the tag again, before the first upload', () => {
+    const run = commands(workflow.jobs['publish']!);
+    const upload = run.indexOf('--access public < /dev/null');
+    expect(upload).toBeGreaterThan(-1);
+    for (const earlier of ['publish-plan.ts', 'publish-rehearse.ts', 'refs/tags/$TAG^{commit}']) {
+      expect([earlier, run.indexOf(earlier)]).not.toEqual([earlier, -1]);
+      expect(run.indexOf(earlier)).toBeLessThan(upload);
+    }
+  });
+
   it('checks out the whole history where it asks whether main holds the commit', () => {
     const pack = workflow.jobs['pack']!;
     const checkout = (pack.steps ?? []).find((s) => s.uses?.startsWith('actions/checkout'));
