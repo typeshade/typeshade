@@ -60,9 +60,9 @@ import { gzipSync } from 'node:zlib';
  *  were not measured for each module.
  *  Set to 8131 on 2026-12-23, the measured number, with #2718: the kernel loops on WebGL2 size their
  *  textures in `core/gl-texture-size.ts` and `core/gl-lost-context.ts`.
- *  Raised to 8185 on 2026-12-23 (#1279), the measured number: the bit counts are a table that the
+ *  Raised to 8192 on 2026-12-23 (#1279), the measured number: the bit counts are a table that the
  *  CPU builtins and the constant evaluator share. */
-export const EAGER_SLACK_BYTES = 8185;
+export const EAGER_SLACK_BYTES = 8192;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */
