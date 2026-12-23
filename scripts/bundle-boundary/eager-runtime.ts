@@ -65,8 +65,10 @@ import { gzipSync } from 'node:zlib';
  *  Raised to 8145 on 2026-12-23 (the third batch of fixes), the measured number: longer minified
  *  names in the generated entry that loads the lazy chunks.
  *  Raised to 8206 on 2026-12-23 (#1279), the measured number: the bit counts are a table that the
- *  CPU builtins and the constant evaluator share. */
-export const EAGER_SLACK_BYTES = 8206;
+ *  CPU builtins and the constant evaluator share.
+ *  Raised to 8212 on 2026-12-23 (#2803, #2824), the measured number: `core/own-field.ts` and
+ *  `core/workgroup-memory.ts` are two more modules. */
+export const EAGER_SLACK_BYTES = 8212;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */

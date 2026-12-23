@@ -99,7 +99,7 @@ const m: override<u32> = 1;
 const LENGTH = program(`const n: override<u32> = 4;
 let w: workgroup<array<f32, n>>;
 @compute([1]) export function main(): void {
-  for (let i: u32 = 0; i < 4097; i++) { if (i < n) { w[i] += 1.; } }
+  for (let i: u32 = 0; i < 4097; i++) { if (i < n) { w[i] = f32(i) + 1.; } }
   let sum = 0.;
   for (let i: u32 = 0; i < 4097; i++) { if (i < n) { sum += w[i]; } }
   out[0] = f32(n); out[1] = sum;
@@ -124,8 +124,8 @@ const RUNS: readonly [string, string, number, number, Constants | undefined, rea
     ['a wider shape', SHAPE, 4, 1, { n: 4 }, [40, 41, 42, 43]],
     ['a narrower shape', SHAPE, 4, 1, { n: 1 }, [10, 0, 0, 0]],
     ['two axes', SHAPE, 6, 1, { n: 3, m: 2 }, [30, 31, 32, 33, 34, 35]],
-    ['the default length', LENGTH, 2, 1, undefined, [4, 4]],
-    ['a longer array', LENGTH, 2, 1, { n: 6 }, [6, 6]],
+    ['the default length', LENGTH, 2, 1, undefined, [4, 10]],
+    ['a longer array', LENGTH, 2, 1, { n: 6 }, [6, 21]],
     ['a shorter array', LENGTH, 2, 1, { n: 1 }, [1, 1]],
     ['the default of a boolean', BOOL, 2, 1, undefined, [0, 0]],
     ['true', BOOL, 2, 1, { b: true }, [10, 5]],
@@ -147,8 +147,8 @@ describe('constants of program.compute() on the CPU tier (issue #2824)', () => {
     const cpu = cpuProgramOf(LENGTH);
     Object.defineProperty(pack, CPU_PROGRAM, { value: cpu });
     const zeros = JSON.stringify(cpu.workgroupZero);
-    expect(await throughProgram(LENGTH, 2, { n: 6 })).toEqual([6, 6]);
-    expect(await throughProgram(LENGTH, 2, undefined)).toEqual([4, 4]);
+    expect(await throughProgram(LENGTH, 2, { n: 6 })).toEqual([6, 21]);
+    expect(await throughProgram(LENGTH, 2, undefined)).toEqual([4, 10]);
     expect(JSON.stringify(cpu.workgroupZero)).toBe(zeros);
   });
 
@@ -160,7 +160,7 @@ describe('constants of program.compute() on the CPU tier (issue #2824)', () => {
     await expect(throughProgram(LENGTH, 2, { n: 4097 })).rejects.toThrow(
       `${at}main(): workgroup storage needs 16400 bytes; this device allows 16384.`,
     );
-    expect(await throughProgram(LENGTH, 2, { n: 4096 })).toEqual([4096, 4096]);
+    expect(await throughProgram(LENGTH, 2, { n: 4096 })).toEqual([4096, 8390656]);
   });
 
   it('gives a boolean to both stages of a draw', async () => {
