@@ -63,10 +63,10 @@ export function promoteWrites(
     if (vars.size === 0) return body;
     const mutated = new Set<string>();
     collectMutatedRoots([s], mutated, writes);
-    const takenByACall = new Set<string>();
-    calleeWritesOf(s, writes, takenByACall);
-    for (const name of mutated)
-      if (vars.has(name) && (!wholeWrite(s, name) || takenByACall.has(name))) vars.delete(name);
+    for (const name of mutated) if (vars.has(name) && !wholeWrite(s, name)) vars.delete(name);
+    const writtenByCallee = new Set<string>();
+    calleeWritesOf(s, writes, writtenByCallee);
+    for (const name of writtenByCallee) vars.delete(name);
   }
   if (vars.size === 0) return body;
   const current = new Map<string, string>();

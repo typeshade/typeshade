@@ -1,5 +1,5 @@
 import type { FormTexts } from '../types.js';
-import type { Element } from './element-kinds.js';
+import type { Element } from '../../text/form-types/facts.js';
 import { matrixFormText, matrixForms } from './matrix-forms.js';
 import { SCALAR_FORM_TEXTS } from './scalar-forms.js';
 import { vectorForms, vectorText } from './vector-forms.js';

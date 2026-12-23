@@ -3,7 +3,7 @@
 import type { IncomingReads } from '../host-failure.js';
 import { callKernel, type KernelFace, type KernelParam } from '../host-kernel.js';
 import { heldArgument } from '../host-arity.js';
-import { argumentOwner, isResource, resources } from '../host-record.js';
+import { argumentOwner, isResource, structResultsOf } from '../host-record.js';
 import type { GeneratedCpu } from '../host-entry.js';
 import type { KernelMade } from '../kernel-made-face.js';
 import { callDefault, defaultOwner, inferOwner, type CallOwner } from '../owner.js';
@@ -70,11 +70,7 @@ function newBuffer(
   owner: CallOwner,
 ): MadeBuffer {
   if (made.struct !== undefined) {
-    const make = resources.structs;
-    if (make === undefined)
-      throw new TypeError(
-        `${k.name}(): returns ${made.struct.s}s, whose Buffer is a resource of typeshade/runtime; import typeshade/runtime to call it on a resource.`,
-      );
+    const make = structResultsOf(k, made.struct.s);
     const param = k.params.find((p) => p.name === made.param) as KernelParam & { k: 'array' };
     const proto = (k.P?.() ?? NO_CLASSES).get(made.struct.s)!;
     const r = make(param.layout, proto, `Buffer<${made.struct.s}>`, n, owner);

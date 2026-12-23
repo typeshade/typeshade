@@ -94,6 +94,9 @@ export async function glRuntimeOf(gl: WebGL2RenderingContext, who: string): Prom
 }
 
 export async function cpuRuntimeOf(): Promise<RuntimeImpl> {
-  const { cpuDevice } = await import('../../rhi/cpu.js');
-  return (cpuTier.runtime ??= new RuntimeImpl(cpuDevice(), {}, true));
+  const [{ cpuDevice }, { CpuMemoryTexture }] = await Promise.all([
+    import('../../rhi/cpu.js'),
+    import('../runtime/cpu-memory-texture.js'),
+  ]);
+  return (cpuTier.runtime ??= new RuntimeImpl(cpuDevice(), {}, true, {}, false, CpuMemoryTexture));
 }

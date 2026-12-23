@@ -21,7 +21,6 @@ import type {
 import { whiteTexture } from '../rhi/white-texture.js';
 import { cpuProgramOf } from './cpu-program.js';
 import { FrameImpl } from './runtime/frame.js';
-import { textureOf } from './runtime/cpu-memory-texture.js';
 import { BufferPool } from './program/buffer-pool.js';
 import {
   frameScopes,
@@ -237,6 +236,7 @@ export class RuntimeImpl implements ProgramRuntime {
     owned: boolean,
     adapter: Readonly<Record<string, number>> = {},
     openedByDevice = false,
+    private readonly textureType: typeof TextureImpl = TextureImpl,
   ) {
     this.pool = new BufferPool(rhi);
     this.info = deviceInfo(rhi.backend === 'cpu' ? 'cpu' : 'webgpu', rhi.native);
@@ -289,7 +289,7 @@ export class RuntimeImpl implements ProgramRuntime {
   }
 
   texture(options: TextureOptions | object): Texture {
-    return textureOf(this.rhi, options, this.#textures.track);
+    return new this.textureType(this.rhi, options, this.#textures.track);
   }
 
   sampler(options?: SamplerSource): Sampler {
