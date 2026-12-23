@@ -57,7 +57,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                    |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change 0209, `accepted`.                                                                                                                                                                  |
+| Identity and status           | Change 0209, `implemented`.                                                                                                                                                               |
 | Date and attribution          | 2026-12-23, KST (authorship). Written by an agent session for issue #2922, which the owner opened on the same day.                                                                        |
 | Applicability / Effectivity   | `src/compiler/ts/`, the IR and the optimizer of `src/core/`, the three backends, `reflect()`, the manifest, `typeshade/runtime` and the language service. No release version is assigned. |
 | Review baseline               | `main` at `87e38e50`. The measurements below ran at that commit on 2026-12-23.                                                                                                            |
@@ -562,6 +562,20 @@ No finding is open.
 - **What does not change.** What an author writes, the three answers of the owner, each rule and each diagnostic.
 - **Milestone.** M2.
 
+### Amendment A2, 2026-12-24 (KST): a host call may stand anywhere in a loop condition
+
+- **Finding.** #2817 merged on 2026-12-23 UTC (2026-12-24 KST) as `b7632011`. It changed Rule 7.9: a call that writes may stand
+  anywhere in a loop condition, and each test makes its calls in order. A call of a host function is a call that writes (Rule 7.9),
+  so `while (more(p))` and `while (depth(p) > depth(q))` compile. Surface §79 says so.
+- **Change.** The third item of D11, "`while (hostMore(p))` gets `TS8006`, as a call that writes does", no longer holds. The second
+  form of the deviation of D5 below, a host call in a loop condition that is not one side of the comparison, is closed.
+- **What does not change.** A host call in a loop update stays `TS8006`, with the sentence that `loop.test.ts` pins. It is not
+  supported yet there. The raw statement of the IR builder stays open.
+- **Basis.** OD-12: TypeScript accepts the form. #2817 delivered it with `Change: none`. This record holds no decision of the owner
+  on the sentence of D11 by itself; the body of #2817 names the sentence of Rule 7.9 that changed.
+- **Evidence.** `bun test src/compiler/ts/host-functions/loop.test.ts` at `b7632011`, Bun 1.5.0, 2026-12-23 UTC: 21 pass, 0 fail. The
+  accepted forms are read by both halves (`bothTake`), and the refusal of the update by both (`bothRefuse`).
+
 ### Configuration and validation record
 
 **Delivered configuration.** M1: pull request #2958, merged as `951dabe40`. M2 to M5: pull request #3070, branch
@@ -592,8 +606,10 @@ Not run: a device with a real GPU. The CPU tier, Tint and SwiftShader stand for 
   is a host symbol with the name of a value constructor, or, in the IR, of a constructor that the compiler generates (`VsOut_new_into`).
 - D2. `EmitPlugin.transformIR` sees a host symbol under an internal name (`docs/ir-builder.md`).
 - D3. A union or a wrapper inside `extern<…>` has a refusal of its own.
-- D5. Not supported yet: a host call in the update of a loop, a host call in a loop condition that is not one side of the comparison, and, in the IR
-  builder, a raw statement in a function that reaches a host function. Open for a later change.
+- D5. Not supported yet: a host call in the update of a loop and, in the IR builder, a raw statement in a function that reaches a
+  host function. Open for a later change.
+- D5. A host call in a loop condition that is not one side of the comparison was not supported yet at delivery. Closed by #2817
+  (Amendment A2).
 - D5. A `for` whose bound is a host global is a counted loop only when no call in it reaches a host function.
 - D6. When a function holds a raw statement, `requires` lists each declared host symbol, since the raw text can name one.
 - D6. `typeshade explain` reports `unknown` as the most texture reads of an entry that calls a host function, since the host's text can read a texture.
