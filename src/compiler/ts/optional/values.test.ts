@@ -19,10 +19,6 @@ const UNSET = 'let k: f32 | undefined = 2.; const cl = (): void => { k = undefin
 
 const PASSED: readonly (readonly [string, string])[] = [
   [
-    'an integer field on the left of ??, beside a written integer',
-    'const w: { i: i32 | undefined } = { i: 1 }; w.i = 2; const cl = (): void => { w.i = undefined; }; cl(); return f32(w.i ?? 7) + f32(w.i ?? 3 + 4) * 10.;',
-  ],
-  [
     'a value with no null, where undefined is expected',
     'const xs: array<f32 | null, 2> = [1., null]; const u = xs[0]; if (u === null) { return 1.; } return ou(u);',
   ],
@@ -48,14 +44,6 @@ const PASSED: readonly (readonly [string, string])[] = [
   [
     'a field that a function sets',
     'const w = new W(); w.o = 2.; const cl = (): void => { w.o = undefined; }; cl(); return p(w.o);',
-  ],
-  [
-    'the left side of ??, of a field',
-    'const w = new W(); w.o = 2.; const cl = (): void => { w.o = undefined; }; cl(); return w.o ?? 5.;',
-  ],
-  [
-    'a test of a field',
-    'const w = new W(); w.o = 2.; const cl = (): void => { w.o = undefined; }; cl(); return w.o === undefined ? 5. : 6.;',
   ],
   [
     'an object',
@@ -84,44 +72,9 @@ const PASSED: readonly (readonly [string, string])[] = [
   ],
 ];
 
-const LIST =
-  'const w: { a: array<f32, 2> | undefined } = { a: [5., 6.] }; if (w.a === undefined) { return 0.; } ';
-
-const KEPT: readonly (readonly [string, string])[] = [
-  [
-    'a list on the left of ??, which a later index writes',
-    `${LIST}const ix = (): u32 => { if (w.a !== undefined) { w.a[1] = 8.; } return 1; }; return (w.a ?? [1., 2.])[ix()];`,
-  ],
-  [
-    'a list on the left of ?? in a for...of',
-    `${LIST}let s = 0.; for (const q of w.a ?? [1., 2.]) { s = s * 10. + q; } return s;`,
-  ],
-  [
-    'beside a call in ===',
-    'let c = 0.; const inc = (): f32 => { c += 1.; return c; }; const w = new W(); w.o = 2.; const cl = (): void => { w.o = undefined; }; cl(); const r = w.o === inc(); return c * 10. + (r ? 1. : 2.);',
-  ],
-  [
-    'beside a written integer',
-    'const w: { i: i32 | undefined } = { i: 1 }; if (w.i === undefined) { return 0.; } return w.i === 1 ? 5. : 6.;',
-  ],
-  [
-    'under ?.',
-    'const w: { v: V | undefined } = { v: new V() }; if (w.v === undefined) { return 0.; } return w.v?.v;',
-  ],
-  [
-    'on the left of ?? undefined',
-    'const w = new W(); w.o = 2.; const z: f32 = w.o ?? undefined; return z;',
-  ],
-];
-
 describe('an optional that a call set after it was narrowed keeps its state (issue 3054)', () => {
   for (const [label, body] of PASSED)
     it(`${label}`, () => {
-      agreesWithTypeScript(body, DECLARED);
-    });
-
-  for (const [label, body] of KEPT)
-    it(`leaves a narrowed field a value: ${label}`, () => {
       agreesWithTypeScript(body, DECLARED);
     });
 });

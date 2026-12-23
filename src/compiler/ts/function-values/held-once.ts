@@ -1,13 +1,12 @@
 // Implements: Rule 7.9, Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 import type { CallExpression, Expression, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
-import { voidT, type ShaderType } from '../../../core/ir/types.js';
+import { typeKey, voidT, type ShaderType } from '../../../core/ir/types.js';
 import { eachExpr } from '../../../core/ir/visit.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { emittedCallee } from '../emitted-callee.js';
 import { retargetIntLitCtx } from '../lit-coerce.js';
-import { logicalTypeKey } from '../optional.js';
 import { lowerIntoPlace } from '../lower/counter-reading.js';
 import { isElastic } from '../lower/omitted-arguments.js';
 import { readsOnce } from '../lower/optional-values/operands.js';
@@ -120,9 +119,9 @@ export function calledThroughHelper(
   if (statements === undefined) return { call: undefined };
   const last = statements.at(-1);
   const ret = last?.s === 'return' && last.expr !== undefined ? last.expr.type : voidT;
-  const shape = passed.params.map((p) => `${p.mode ?? ''}${logicalTypeKey(p.type)}`);
+  const shape = passed.params.map((p) => `${p.mode ?? ''}${typeKey(p.type)}`);
   const built = scope.buildFunction(
-    `called|${name}|${members.join()}|${shape.join()}|${logicalTypeKey(ret)}`,
+    `called|${name}|${members.join()}|${shape.join()}|${typeKey(ret)}`,
     'call_held',
     authorTypeText(held.type),
     [],
