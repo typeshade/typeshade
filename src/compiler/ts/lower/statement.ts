@@ -1,7 +1,7 @@
 // Implements: Rule 7.4, Rule 7.10 (docs/language-design.md; traced in reqs/).
 
 import { asOneUnit } from '../sequence/moved.js';
-import { noteCallerDecided, readsUndecided } from '../use-inference.js';
+import { isCallerDecided, noteCallerDecided, readsUndecided } from '../use-inference.js';
 import {
   hasNoWrittenResult,
   noteCarriedReturn,
@@ -61,6 +61,7 @@ import {
 } from '../lit-coerce.js';
 import { retargetIntegerSelection } from '../retarget-integer-selection.js';
 import { lowerExpression } from './expression.js';
+import { lowerIntoPlace, readsCounterAs } from './counter-reading.js';
 import { lowerFor } from './control.js';
 import { lowerForOf } from './control/for-of.js';
 import { noteRefusedStatement } from '../fall-through-refusal.js';
@@ -197,7 +198,11 @@ function lowerStatementKind(
     const contextual =
       scope.returnType() ?? entryResultStruct(node.expression, sourceFile, scope, diagnostics);
     if (contextual === null) return undefined;
-    let expr = lowerExpression(node.expression, sourceFile, scope, diagnostics, contextual);
+    const returning = scope.ownerNode();
+    let expr =
+      returning !== undefined && isCallerDecided(sourceFile, returning)
+        ? lowerExpression(node.expression, sourceFile, scope, diagnostics, contextual)
+        : lowerIntoPlace(node.expression, contextual, sourceFile, scope, diagnostics);
     if (expr && scope.inferredReturn() !== undefined && contextual === undefined) {
       const builtin = (callee: string): boolean =>
         scope.resolveCallee(callee) === undefined && scope.resolve(callee) === undefined;
@@ -259,7 +264,8 @@ function lowerStatementKind(
       fn !== undefined &&
       isFunctionDeclaration(fn) &&
       hasNoWrittenResult(fn, sourceFile) &&
-      getCombinedModifierFlags(fn) & ModifierFlags.Export
+      getCombinedModifierFlags(fn) & ModifierFlags.Export &&
+      !readsCounterAs(expr.type, node.expression, scope)
     ) {
       const readings =
         readingsOf(expr, (n) => scope.resolveIr(n)) ?? twoReadingsOf(node.expression);

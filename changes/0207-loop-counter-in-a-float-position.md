@@ -1,7 +1,7 @@
 ---
 id: '0207'
 title: An integer `for` counter that has no written type can stand where a float is wanted
-status: accepted
+status: implemented
 rules:
   - '5.1'
   - '5.3'
@@ -27,7 +27,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                 |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0207`, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                  |
+| Identity and status           | Change proposal `0207`, `status: implemented`. The front matter is the identity and lifecycle authority.                                                                                                               |
 | Date and attribution          | Written 2026-12-22 (KST) by a Claude Code session. The owner approved drafting it on 2026-12-22 ("네 추천대로 진행해주세요"), for issue #2668. This row is attribution, not approval of the design.                    |
 | Applicability / Effectivity   | The lowering of an operand, an argument and a constructor element in `src/compiler/ts/`, Rules 5.3 and 7.5, surface sections 13 and 17. All backends, the CPU oracle and the language service. No release is assigned. |
 | Review baseline               | `origin/main` at `6cc14c4e`. Every "Measured" line was run on that commit on 2026-12-22.                                                                                                                               |
@@ -207,7 +207,36 @@ The five questions, as the reviewer answered them:
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the accepted revision, the commits with `Change: 0207`, and the result of each validation item above.
+**Delivered configuration.** Accepted revision: this file at `387f57ad` (#2682). Implementation: pull request #2881, branch `claude/vigilant-sagan-6nvg89`, on `main` at `9d21443f`, Bun 1.5.0. Implemented by the Claude Code session that wrote this file, with one sub-agent.
+
+| Commit     | Content                                                                  |
+| ---------- | ------------------------------------------------------------------------ |
+| `23b91210` | Move of the bitwise operators and the vector constructor, to make room   |
+| `20f6e484` | The mark on the counter, the reading, and its call sites                 |
+| `0873b36c` | Rules 5.1, 5.3 and 7.5, surface sections 13 and 17, `AUTHORING.md`       |
+| `fd7905d8` | The exact `f64` value                                                    |
+| `7fe9fc5e` | `refract`, `quantizeToF16` and the edit named in an `f64` place (review) |
+
+**Validation items, observed 2026-12-22 and 2026-12-23 (KST), Linux.**
+
+1. Rows. `counter-reading.test.ts`, `untyped-counter.test.ts`, `beside-counter.test.ts` and `counter-arguments.test.ts` hold the accepted rows and the rows of item 6 in both halves.
+2. CPU oracle. The same tests compare with the loop in plain JavaScript. `counter-value.test.ts` holds -1, -65537, 16777217, the ends of `i32` and the end of `u32` exactly in an `f64` place, in the oracle, the generated CPU code, the debugger and both flavors of the emulated double.
+3. Kernel loop. `untyped-counter.test.ts` pins that `a[i] * i` keeps its GPU plan, with no `TS8070` and with the host code of `f32(i)`.
+4. Annotated counters, `f32 | i32` parameters and overloads on `i32` keep their meaning (tests of item 1).
+5. Compile gate. At `fd7905d8`: 580 examples on Tint, 434 programs on WebGL2, 0 failures. A neighbour-cell loop passed Tint and WebGL2 in a single local run.
+
+**Compatibility.** 3,800 generated programs, 1,400 of them with `f64` places, were compiled on `main` and on the branch. Each program that `main` accepts gave the same diagnostics, text and values. A reviewer repeated this with about 3,700 other programs, with the same result.
+
+**Tests.** All tests of `src/compiler/ts`, `src/core`, `src/language-service` and `scripts` at `fd7905d8`: one failure, `scripts/scope-backtest.test.ts`, because the clone lacks an old commit. The required checks of CI are those of #2881.
+
+**Implementation review.** Two Claude agents that did not write the code read `9d40ac0e` on 2026-12-23. Neither found a blocking defect. Their findings on `refract`, `quantizeToF16`, the named edit and the table of section 17 are fixed in `7fe9fc5e`.
+
+**Deviations.**
+
+- The neighbour-cell loop of validation item 5 is not kept in the compile gate. Closed: the emitted text equals that of `f32(i)`, which the tests pin.
+- #2542 and #2609 did not merge first. Closed for this change: neither had a new commit, and the one that merges later resolves the conflict.
+
+**Open.** #2880 lists the forms of item 6 and those that the implementation found. The downstream work below is not started.
 
 ## What it owes downstream
 
