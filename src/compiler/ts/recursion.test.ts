@@ -163,7 +163,47 @@ function reach(n: u32): f32 { acc = 0; bump(n); return acc; }`,
       [4, 10],
     ],
   },
+  {
+    name: 'a fixed-size array as a parameter',
+    source: program(
+      `function r(b: array<f32, 2>, n: u32): f32 {
+  if (n < 1) { return b[n]; }
+  return r(b, n - 1) + b[1];
+}
+function from(x: f32): f32 { const b: array<f32, 2> = [1., 2.]; return r(b, u32(x)); }`,
+      'from(x)',
+    ),
+    inputs: [
+      [0, 1],
+      [1, 3],
+      [3, 7],
+    ],
+  },
+  {
+    name: 'arrays as a local, a result and a value kept across a call',
+    source: program(
+      `function turn(b: array<vec2, 3>, n: u32): array<vec2, 3> {
+  if (n == 0) { return b; }
+  const c: array<vec2, 3> = [b[1], b[2], b[0] + vec2(1., 2.)];
+  const d = turn(c, n - 1);
+  return [d[0] + b[n % 3], d[1], d[2]];
+}
+function from(x: f32): f32 {
+  const b: array<vec2, 3> = [vec2(1., 2.), vec2(3., 4.), vec2(5., 6.)];
+  const e = turn(b, u32(x));
+  return e[0].x * 100. + e[1].y * 10. + e[2].x;
+}`,
+      'from(x)',
+    ),
+    inputs: [
+      [0, 145],
+      [1, 662],
+      [2, 1544],
+    ],
+  },
 ];
+
+const arrayOfArrays = /\b\w+\[\d+\]\[\d+\]/;
 
 describe('a function may take part in a call cycle (Rule 8.4, change 0163)', () => {
   for (const c of cases) {
@@ -175,6 +215,7 @@ describe('a function may take part in a call cycle (Rule 8.4, change 0163)', () 
       const r = bothTake(asFragment(c.source)).result;
       expect(r.wgsl).toContain('_rs_run');
       expect(r.glsl?.fragment ?? '').toContain('_rs_run');
+      expect(r.glsl?.fragment ?? '').not.toMatch(arrayOfArrays);
     });
   }
 });
