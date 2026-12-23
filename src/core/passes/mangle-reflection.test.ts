@@ -82,6 +82,12 @@ const RESPELLED: Readonly<Record<string, string>> = {
   'a function with the first spelling that the input would take': `${loopNamed('c_')}
 function c(x: f32): f32 { return twice(x) + twice(x + 1.); }
 @fragment export function fs(c: location<0, f32>): vec4 { return vec4(c + twice(c)); }`,
+  'a constant whose own spelling the input would take': `const sample$: f32 = 3.;
+${loopNamed('wave')}
+@fragment export function fs(sample: location<0, f32>): vec4 { return vec4(sample$ * twice(sample)); }`,
+  'a function whose own spelling the input would take': `${loopNamed('uv__')}
+function uv(x: f32): f32 { return twice(x) + twice(x + 1.); }
+@fragment export function fs(uv: location<0, f32>): vec4 { return vec4(uv + twice(uv)); }`,
   'a function named like the block of a uniform': `declare const u: uniform<vec4f>;
 ${loopNamed('u_block_')}
 ${FRAGMENT} return u * twice(q); }`,

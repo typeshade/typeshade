@@ -24,9 +24,12 @@ export function namesOfThePlan(m: ModuleDecl): KeptNames {
   }
   const keepsLocal = (name: string): boolean =>
     FRESH_SUFFIX.test(name) && stems.has(name.replace(FRESH_SUFFIX, ''));
+  const spellings = [plan.wgsl, plan.glsl].flatMap((t) => [t.funcs, t.consts]);
   return {
     stems,
     keepsLocal,
-    keepsDeclaration: (name) => respelled.has(name) || keepsLocal(name),
+    keepsDeclaration: (name) =>
+      respelled.has(name) ||
+      [name, ...spellings.map((map) => map.get(name) ?? name)].some(keepsLocal),
   };
 }
