@@ -375,7 +375,7 @@
   "src/core/passes/single-exit.ts": 23,
   "src/core/passes/specialize-calls.ts": 19,
   "src/core/passes/spell-names.test.ts": 9,
-  "src/core/passes/spell-names.ts": 24,
+  "src/core/passes/spell-names.ts": 22,
   "src/core/passes/stage-bindings.ts": 28,
   "src/core/passes/storage-load-reuse.ts": 4,
   "src/core/passes/subgroups-one-lane.ts": 35,
