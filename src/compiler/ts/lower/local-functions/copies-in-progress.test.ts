@@ -77,6 +77,18 @@ describe('a generic function that calls itself at an ever larger type (issue 258
     );
   });
 
+  it('a method that hands its own literal to itself is refused once in both halves', () => {
+    const literal = (value: string): string => `const o = { m(): f32 { return ${value}; } };`;
+    bothRefuse(
+      program(
+        `interface M { m(): f32 }\nclass K { v: f32 = 1.; h<T extends M>(x: T, n: i32): f32 { if (n <= 0) { return x.m(); } ${literal('2.')} return this.h(o, n - 1); } }\nfunction z(): f32 { ${literal('1.')} return new K().h(o, 1); }`,
+        'z()',
+      ),
+      'TS8031',
+      '"K.h" calls itself, with a type that holds an object literal made anew for each call, so there is no last copy of it to compile. This is not supported yet (change 0163). Give the literal an interface as its written type: const o: M = { … }.',
+    );
+  });
+
   it('is refused at each of two growing calls, and ends', () => {
     bothRefuse(
       program(

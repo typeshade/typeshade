@@ -51,6 +51,7 @@ export function fillMadeBody(
 ): void {
   const receiver = held.receiver;
   scope.setOwner(stub);
+  scope.setOwnerNode(outer.ownerNode());
   scope.setSuperMethods(receiver?.superMethods ?? outer.superMethods());
   scope.setLocalFunctions(outer.localFunctions());
   scope.setStaticClass(outer.staticClass());

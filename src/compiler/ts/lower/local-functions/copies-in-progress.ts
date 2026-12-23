@@ -1,6 +1,9 @@
-import type { Node, SourceFile } from 'typescript/ast';
+import type { Node, SignatureDeclaration, SourceFile } from 'typescript/ast';
+import type { ShaderType } from '../../../../core/ir/types.js';
 import { TS_CODES } from '../../codes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../../diagnostic.js';
+import { currentTypeArguments } from '../../generics.js';
+import { holdsLiteralOfOwnCopy } from '../../object-classes/registry.js';
 import { pushDiag } from '../push-diag.js';
 import { TypeGrowth, typeLevelsNow } from './type-growth.js';
 
@@ -13,13 +16,22 @@ const endlessSentence = (shown: string, cause: string): string =>
 const endlessCopySentence = (shown: string): string =>
   endlessSentence(shown, 'through the functions it is handed, with a function');
 
+const endlessLiteralSentence = (shown: string): string =>
+  `${endlessSentence(shown, 'with a type that holds an object literal')} Give the literal an ` +
+  `interface as its written type: const o: M = { … }.`;
+
 const growingTypeSentence = (shown: string): string =>
   `"${shown}" calls itself with new type arguments each time, so there is no last copy of it ` +
   `to compile. Call it with the type arguments it has, or with ones that repeat (Rule 8.9).`;
 
+function typeArgumentsOf(written: SignatureDeclaration): ShaderType[] {
+  const bound = currentTypeArguments();
+  return (written.typeParameters ?? []).flatMap((p) => bound?.get(p.name.text) ?? []);
+}
+
 export interface AskedCopy {
   readonly name: string;
-  readonly written: Node;
+  readonly written: SignatureDeclaration;
   readonly shown: string;
   readonly local?: true;
 }
@@ -58,6 +70,11 @@ export class CopiesInProgress {
       this.endless.add(written);
       const text = endlessSentence(shown, 'with a type');
       pushDiag(this.said, sourceFile, node, text, TS_CODES.RECURSION);
+      return true;
+    }
+    if (holdsLiteralOfOwnCopy(sourceFile, typeArgumentsOf(written))) {
+      const text = endlessLiteralSentence(shown);
+      pushDiag(diagnostics, sourceFile, node, text, TS_CODES.RECURSION);
       return true;
     }
     if (!grows) return false;

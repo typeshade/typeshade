@@ -13,6 +13,7 @@ import { celledIn } from './registry.js';
 import { copiedCaptures, indexedCaptures, wantIndexed } from './requests.js';
 import { escapes, isWritten, writtenObjects, type Structs } from './objects.js';
 import { notOneObject } from './refusals.js';
+import { settleHeldCopies } from '../../object-classes/held-copies.js';
 import { stillWhileHeld } from './still-while-held.js';
 
 export function exportedNames(sourceFile: SourceFile): ReadonlySet<string> {
@@ -50,6 +51,7 @@ export function settleShared(
     if (!isWritten(copy.type, program.written, structs)) continue;
     if (!stillWhileHeld(copy, program, capturing, sourceFile)) wantIndexed(sourceFile, copy);
   }
+  settleHeldCopies(sourceFile, program, capturing);
   const indexed: Indexed = new Map();
   for (const capture of indexedCaptures()) {
     const why = indexer(program, indexed, capture)(capture.owner, capture.irName);

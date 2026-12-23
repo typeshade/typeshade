@@ -41,6 +41,7 @@ import type { ClassBody } from './class-methods/collected-types.js';
 import { mutatingBodiesOfAll } from './class-methods/mutation-analysis.js';
 import { effectiveMembers, effectiveCtor } from './class-methods/effective-members.js';
 import { callerClassRefusal, accessorSignature } from './class-methods/accessor-signatures.js';
+import { literalClassShown } from '../object-classes/registry.js';
 import { takesWidthCopies } from '../implicit-parameters.js';
 import { usesOwnTypeParameter } from './function/typed-copies.js';
 import {
@@ -120,7 +121,9 @@ export function collectClassFunctions(
         const member = body.member;
         const half = body.accessor;
         const isSuperBody = body.isSuper;
-        const shown = isSuperBody ? `super.${member}` : `${name}.${member}`;
+        const shown = isSuperBody
+          ? `super.${member}`
+          : `${literalClassShown(sourceFile, name)}.${member}`;
         const isStatic = body.isStatic;
         const written = memberSiteOf(method);
         const decorated = canHaveDecorators(written)
@@ -243,7 +246,9 @@ export function collectClassFunctions(
           member,
           ...(half !== undefined ? { accessor: half } : {}),
           ...(isStatic ? { staticOwner: name, staticSuper: body.superMethods } : {}),
-          ...(body.declaredIn !== name ? { inherited: true as const } : {}),
+          ...(body.declaredIn !== name || literalClassShown(sourceFile, name) !== name
+            ? { inherited: true as const }
+            : {}),
           ...(half === undefined &&
           !isStatic &&
           returnsThis(method.body) &&

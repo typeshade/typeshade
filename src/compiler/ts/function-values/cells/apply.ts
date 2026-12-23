@@ -8,6 +8,7 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { CollectedStruct } from '../../struct-model.js';
 import { optionalDeclOf, optionalInner } from '../../optional/registry.js';
 import { zeroOfInner } from '../../optional/values.js';
+import { settleCopiedCaptures } from '../../object-classes/copied-captures.js';
 import { calledFunction } from './called.js';
 import {
   cellKinds,
@@ -135,6 +136,8 @@ function cellBytes(type: ShaderType, structs: ReadonlyMap<string, StructDecl>): 
   return Math.ceil(size / align) * align;
 }
 
+const isError = (d: TsCompilerDiagnostic): boolean => d.category === 'error';
+
 function usedKinds(funcs: readonly FuncDecl[]): readonly CellKind[] {
   const used = new Set<string>();
   const read = (e: Expr): void =>
@@ -158,6 +161,7 @@ export function applyCells(
 ): ModuleVarDecl[] {
   const structs = new Declarations(collected.map((s) => [s.decl.name, s.decl]));
   const indexed = settleShared(sourceFile, funcs, structs, diagnostics);
+  settleCopiedCaptures(sourceFile, funcs, diagnostics, (name) => structs.get(name));
   const rewritten = funcs.map((f) => {
     const by = celledIn(f.name);
     return nameCellIndexes(
@@ -183,7 +187,7 @@ export function applyCells(
   }
   const first = kinds.find((k) => k.sites.length > 0)?.sites[0];
   const twice = reachedTwoWays(rewritten);
-  if (twice !== undefined && first !== undefined)
+  if (twice !== undefined && first !== undefined && !diagnostics.some(isError))
     diagnostics.push(twoWays(sourceFile, first, twice.callee));
   if (bytes > CELL_BYTES && first !== undefined)
     diagnostics.push(tooLarge(sourceFile, first, bytes));
