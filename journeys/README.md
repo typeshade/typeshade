@@ -184,7 +184,7 @@ It also checks explicit disable, legacy defaults, stripped-manifest refusal and 
 The page runs under a strict CSP. The gate extracts the historical source from Git; CI retains
 full history. No historical runtime copy is shipped or committed.
 
-`journeys/_host-import/` is a different kind of journey, and the harness skips it (a name that starts with `_`). It is a Vite project that imports a `.shade.ts` and calls its functions on the CPU tier (surface §64) and its `@compute` entries on WebGPU (surface §67). `scripts/user-journey.ts` sets it up with the documented lines, from the same tarball, beside `vite` and `typescript`, and `tshc sync` runs as its `prepare` script. Beside them npm installs `journeys/_shade-package/`, a shader package the script packs first, which `src/relief.shade.ts` imports by its name (change 0024): the package publishes its shader modules under the `typeshade` condition of its `exports`, so `tshc sync`, the plugin and plain `tsc` read them from the `node_modules` npm laid out. The journeys project installs it too, since the README's `tsconfig.shade.json` covers this directory. It then checks five things:
+`journeys/_host-import/` is a different kind of journey, and the harness skips it (a name that starts with `_`). It is a Vite project that imports a `.shade.ts` and calls its functions on the CPU tier (surface §64) and its `@compute` entries on WebGPU (surface §67). `scripts/user-journey.ts` sets it up with the documented lines, from the same tarball, beside `vite` and `typescript`, and `typeshade sync` runs as its `prepare` script. Beside them npm installs `journeys/_shade-package/`, a shader package the script packs first, which `src/relief.shade.ts` imports by its name (change 0024): the package publishes its shader modules under the `typeshade` condition of its `exports`, so `typeshade sync`, the plugin and plain `tsc` read them from the `node_modules` npm laid out. The journeys project installs it too, since the README's `tsconfig.shade.json` covers this directory. It then checks five things:
 
 1. `tsc` over the host program reports 0 errors, and a wrong-length vector argument is TS2345 at the host line;
 2. `vite build` bundles it, and the bundle holds no compiler and no `new Function`;
@@ -293,8 +293,19 @@ fallback through `??`, a callback that returns `f32 | undefined`, an inferred `T
 `?.` on an optional struct and a local narrowed by an assignment, each against a
 plain-JavaScript reference on WebGPU and the CPU oracle.
 
+The browser compile journey `journeys/_browser-compile/` (change 0198) is step 6 of the gate.
+`scripts/browser-compile-journey.ts` installs the tarball, Vite and `@typescript/typescript-wasip1-wasm`.
+Its page awaits `initCompiler()` of `typeshade/wasm` and compiles journey shaders on the main thread and in a module Worker.
+Each WGSL must equal what Node's native build gives, from `vite build`, under a Content Security Policy and from `vite dev`.
+A page that never imports `typeshade/wasm` gets `TS8081` from `compile()`, and its build holds no `.wasm` file.
+
+The older TypeScript journey (change 0198) is step 7 of the gate.
+`scripts/older-typescript-journey.ts` installs the tarball beside `typescript@6.0.3` and Vite, in a project with no other TypeScript.
+It checks that npm keeps the compiler's own TypeScript beside the root's, and that `typeshade/vite` builds `src/plain.ts` of `journeys/_host-import/` there.
+
 The packed initializer journey `journeys/_project-init/` (change 0085) starts with no shader or manual setup.
-`scripts/project-init-journey.ts` installs the tarball, runs `tshc init` twice and checks byte-identical configuration on repetition.
+`scripts/project-init-journey.ts` installs the tarball, runs `typeshade init` twice and checks byte-identical configuration on repetition.
+It also checks that the first run writes the section for coding agents in `AGENTS.md` (change 0205).
 Install retains the original prepare command and works before the first shader exists.
 A missing host view first makes bare `tsc` fail, proving that the synchronization check can detect its absence.
 Normal typecheck and build scripts regenerate the deleted view, then the production app runs on WebGPU under CSP.

@@ -1,16 +1,18 @@
-import type ts from 'typescript';
+import type { SourceFile } from 'typescript/ast';
+import { isParameterDeclaration } from 'typescript/ast/is';
 import type { FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { irNameOf, type LoweringScope } from '../context.js';
 import { classFunctionOf } from '../lower/class-methods/model.js';
 import { selfRef } from '../lower/class-methods/member-lookup.js';
 import { noteCelled } from '../function-values/cells/registry.js';
+import { LITERAL_METHOD } from '../function-values/cells/requests.js';
 import { literalClassByName } from './registry.js';
 import { withOuterNames } from '../lower/local-functions/block-names.js';
 
 export function literalCapturePrologue(
   stub: FuncDecl,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): Stmt[] {
   const cf = classFunctionOf(stub);
   if (cf?.receiver === undefined || cf.kind !== 'method') return [];
@@ -29,7 +31,7 @@ export function literalCapturePrologue(
       type: c.cell ?? type,
       mutable: c.cell !== undefined && c.cellOfConst === undefined,
     });
-    if (c.cellOfConst?.writableThrough === true) {
+    if (c.cellOfConst?.writableThrough === true || c.copyOfShared === true) {
       (stored as { toVar?: () => void }).toVar = (): void => {
         (stored as { mutable: boolean }).mutable = true;
       };
@@ -41,6 +43,7 @@ export function literalCapturePrologue(
         type: c.cell,
         site: c.decl,
         existing: true,
+        ...(isParameterDeclaration(c.decl) ? { checked: LITERAL_METHOD } : {}),
       });
     }
     out.push({

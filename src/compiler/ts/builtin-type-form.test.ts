@@ -121,7 +121,7 @@ describe('a written type that WGSL fixes is the migration form (TS8028 warning, 
     const warning = (name: string, type: string, short: string): Said => ({
       category: 'warning',
       code: 'TS8028',
-      message: `"${name}" has the type WGSL gives it, ${type}: write ${short}, or run "tshc migrate".`,
+      message: `"${name}" has the type WGSL gives it, ${type}: write ${short}, or run "typeshade migrate".`,
       at: type,
     });
     bothSay(LONG, [

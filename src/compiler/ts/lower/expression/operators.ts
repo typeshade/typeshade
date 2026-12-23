@@ -1,84 +1,84 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
 import type { BinOp, CmpOp, LogOp } from '../../../../core/ir/nodes.js';
 
-export function arithOperator(kind: ts.SyntaxKind): BinOp | undefined {
+export function arithOperator(kind: SyntaxKind): BinOp | undefined {
   switch (kind) {
-    case ts.SyntaxKind.PlusToken:
+    case SyntaxKind.PlusToken:
       return '+';
-    case ts.SyntaxKind.MinusToken:
+    case SyntaxKind.MinusToken:
       return '-';
-    case ts.SyntaxKind.AsteriskToken:
+    case SyntaxKind.AsteriskToken:
       return '*';
-    case ts.SyntaxKind.SlashToken:
+    case SyntaxKind.SlashToken:
       return '/';
-    case ts.SyntaxKind.PercentToken:
+    case SyntaxKind.PercentToken:
       return '%';
     default:
       return undefined;
   }
 }
 
-export function bitwiseOperator(kind: ts.SyntaxKind): BinOp | undefined {
+export function bitwiseOperator(kind: SyntaxKind): BinOp | undefined {
   switch (kind) {
-    case ts.SyntaxKind.AmpersandToken:
+    case SyntaxKind.AmpersandToken:
       return '&';
-    case ts.SyntaxKind.BarToken:
+    case SyntaxKind.BarToken:
       return '|';
-    case ts.SyntaxKind.CaretToken:
+    case SyntaxKind.CaretToken:
       return '^';
-    case ts.SyntaxKind.LessThanLessThanToken:
+    case SyntaxKind.LessThanLessThanToken:
       return '<<';
-    case ts.SyntaxKind.GreaterThanGreaterThanToken:
+    case SyntaxKind.GreaterThanGreaterThanToken:
       return '>>';
     default:
       return undefined;
   }
 }
 
-export function logicalOperator(kind: ts.SyntaxKind): LogOp | undefined {
+export function logicalOperator(kind: SyntaxKind): LogOp | undefined {
   switch (kind) {
-    case ts.SyntaxKind.AmpersandAmpersandToken:
+    case SyntaxKind.AmpersandAmpersandToken:
       return '&&';
-    case ts.SyntaxKind.BarBarToken:
+    case SyntaxKind.BarBarToken:
       return '||';
     default:
       return undefined;
   }
 }
 
-export function compareOperator(kind: ts.SyntaxKind): CmpOp | undefined {
+export function compareOperator(kind: SyntaxKind): CmpOp | undefined {
   switch (kind) {
-    case ts.SyntaxKind.LessThanToken:
+    case SyntaxKind.LessThanToken:
       return '<';
-    case ts.SyntaxKind.GreaterThanToken:
+    case SyntaxKind.GreaterThanToken:
       return '>';
-    case ts.SyntaxKind.LessThanEqualsToken:
+    case SyntaxKind.LessThanEqualsToken:
       return '<=';
-    case ts.SyntaxKind.GreaterThanEqualsToken:
+    case SyntaxKind.GreaterThanEqualsToken:
       return '>=';
-    case ts.SyntaxKind.EqualsEqualsEqualsToken:
+    case SyntaxKind.EqualsEqualsEqualsToken:
       return '==';
-    case ts.SyntaxKind.ExclamationEqualsEqualsToken:
+    case SyntaxKind.ExclamationEqualsEqualsToken:
       return '!=';
-    case ts.SyntaxKind.EqualsEqualsToken:
+    case SyntaxKind.EqualsEqualsToken:
       return '==';
-    case ts.SyntaxKind.ExclamationEqualsToken:
+    case SyntaxKind.ExclamationEqualsToken:
       return '!=';
     default:
       return undefined;
   }
 }
 
-export function runtimeTypeTestSentence(kind: ts.SyntaxKind): string | undefined {
+export function runtimeTypeTestSentence(kind: SyntaxKind): string | undefined {
   switch (kind) {
-    case ts.SyntaxKind.InstanceOfKeyword:
+    case SyntaxKind.InstanceOfKeyword:
       return (
         '"instanceof" asks what a value is at run time. A struct on the GPU is its fields and ' +
         'nothing else — no type tag to read — and every call this file emits is resolved at ' +
         'compile time, so a base-typed value is its base. Give the struct a field saying which ' +
         'kind it holds, and branch on that.'
       );
-    case ts.SyntaxKind.InKeyword:
+    case SyntaxKind.InKeyword:
       return (
         '"in" asks which fields a value has at run time. A struct on the GPU has exactly the ' +
         'fields its type declares, known at compile time, so the answer is already in the type: ' +
@@ -89,30 +89,30 @@ export function runtimeTypeTestSentence(kind: ts.SyntaxKind): string | undefined
   }
 }
 
-export function isValueSensitive(kind: ts.SyntaxKind): boolean {
+export function isValueSensitive(kind: SyntaxKind): boolean {
   switch (kind) {
-    case ts.SyntaxKind.SlashToken:
-    case ts.SyntaxKind.PercentToken:
-    case ts.SyntaxKind.LessThanToken:
-    case ts.SyntaxKind.GreaterThanToken:
-    case ts.SyntaxKind.LessThanEqualsToken:
-    case ts.SyntaxKind.GreaterThanEqualsToken:
-    case ts.SyntaxKind.EqualsEqualsToken:
-    case ts.SyntaxKind.EqualsEqualsEqualsToken:
-    case ts.SyntaxKind.ExclamationEqualsToken:
-    case ts.SyntaxKind.ExclamationEqualsEqualsToken:
+    case SyntaxKind.SlashToken:
+    case SyntaxKind.PercentToken:
+    case SyntaxKind.LessThanToken:
+    case SyntaxKind.GreaterThanToken:
+    case SyntaxKind.LessThanEqualsToken:
+    case SyntaxKind.GreaterThanEqualsToken:
+    case SyntaxKind.EqualsEqualsToken:
+    case SyntaxKind.EqualsEqualsEqualsToken:
+    case SyntaxKind.ExclamationEqualsToken:
+    case SyntaxKind.ExclamationEqualsEqualsToken:
       return true;
     default:
       return false;
   }
 }
 
-export function isEqualityOperator(kind: ts.SyntaxKind): boolean {
+export function isEqualityOperator(kind: SyntaxKind): boolean {
   switch (kind) {
-    case ts.SyntaxKind.EqualsEqualsEqualsToken:
-    case ts.SyntaxKind.ExclamationEqualsEqualsToken:
-    case ts.SyntaxKind.EqualsEqualsToken:
-    case ts.SyntaxKind.ExclamationEqualsToken:
+    case SyntaxKind.EqualsEqualsEqualsToken:
+    case SyntaxKind.ExclamationEqualsEqualsToken:
+    case SyntaxKind.EqualsEqualsToken:
+    case SyntaxKind.ExclamationEqualsToken:
       return true;
     default:
       return false;

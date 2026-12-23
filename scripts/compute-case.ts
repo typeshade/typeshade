@@ -35,6 +35,10 @@
 // them across a storage barrier. Its f32 check magnifies the low word, so losing it cannot
 // hide within a relative comparison tolerance. Both GL tiers must run it (#1021).
 //
+// `twoWordSum` keeps a 64-bit sum in two `atomic<u32>` words, by the old value that `atomicAdd`
+// returns (#138). The old values depend on the order of the invocations, and the words do not. It
+// writes the words byte by byte, so a wrong low bit is past the page's relative tolerance.
+//
 // `PROGRAM_CASES` are entries the call layer cannot call at all: they reach a texture that has
 // no host value there (#204), so the page dispatches each through the program runtime alone, on
 // WebGPU and on its WebGL2 tier, from the manifest `packModule` writes, and holds WebGL2 to
@@ -182,6 +186,25 @@ function _phLoad(a: f32): f32 {
   tile[li] = _phLoad(data[li]);
   workgroupBarrier();
   data[li] = tile[63 - li];
+}
+`,
+  twoWordSum: `"use typeshade";
+
+declare const contributions: storage<array<i32>>;
+declare const words: storage<array<atomic<u32>>, "read_write">;
+declare const bytes: storage<array<u32>, "read_write">;
+
+@compute([64, 1, 1]) export function twoWordSum(li: builtin<"local_invocation_index">): void {
+  const c = (contributions[li] - 2) * 300000000 + i32(li);
+  const low = u32(c);
+  const old = atomicAdd(words[0], low);
+  const carry = select(u32(0), u32(1), old + low < old);
+  const extension = select(u32(0), u32(0xffffffff), c < 0);
+  atomicAdd(words[1], extension + carry);
+  storageBarrier();
+  if (li < 8) {
+    bytes[li] = (atomicLoad(words[li / 4]) >> ((li % 4) * 8)) & 0xff;
+  }
 }
 `,
 } as const;

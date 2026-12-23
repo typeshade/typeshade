@@ -15,11 +15,30 @@ export type LoopRefusal =
       readonly name: string;
       readonly at?: SourceSpan | undefined;
     }
+  | {
+      readonly rule: 'R3';
+      readonly why: 'matrix-scale';
+      readonly name: string;
+      readonly at?: SourceSpan | undefined;
+    }
+  | {
+      readonly rule: 'R3';
+      readonly why: 'matrix-product';
+      readonly name: string;
+      readonly at?: SourceSpan | undefined;
+    }
   /** `target` is an element two iterations can share. */
   | {
       readonly rule: 'R3';
       readonly why: 'shared';
       readonly target: Expr;
+      readonly at?: SourceSpan | undefined;
+    }
+  /** A call in the header of the loop writes `name`. */
+  | {
+      readonly rule: 'R3';
+      readonly why: 'header';
+      readonly name: string;
       readonly at?: SourceSpan | undefined;
     }
   /** `name` is pushed onto, and written another way too (change 0078). */
@@ -177,6 +196,7 @@ export interface Write {
   readonly target: Expr;
   readonly root: string;
   readonly combine?: { readonly op: LoopReduction['op']; readonly with: Expr };
+  readonly ordered?: 'matrix-product' | 'matrix-scale';
   readonly atomic?: string;
   readonly texel?: Expr | undefined;
   readonly push?: true;

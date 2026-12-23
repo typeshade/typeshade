@@ -2,7 +2,32 @@
 // Implements: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
 import { logicalTypeKey as typeKey } from '../optional.js';
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  CallExpression,
+  Expression,
+  Node,
+  PropertyAccessExpression,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isCallExpression,
+  isConditionalExpression,
+  isElementAccessExpression,
+  isExpressionStatement,
+  isFunctionLike,
+  isIdentifier,
+  isIfStatement,
+  isNonNullExpression,
+  isNumericLiteral,
+  isParenthesizedExpression,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+  isStringLiteral,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT, u32T, voidT } from '../../../core/ir/types.js';
@@ -12,6 +37,7 @@ import { makeDiagnostic } from '../diagnostic.js';
 import { retargetDeclaredIntLit } from '../lit-coerce.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { collectionKeyOf } from '../key-types.js';
+import { lowerIntoPlace } from './counter-reading.js';
 
 export const COLLECTION_BUILTINS = [
   'collectionAdd',
@@ -33,8 +59,8 @@ const MEMBERS = {
 
 function diag(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   message: string,
   code: TsCode = TS_CODES.UNSUPPORTED,
 ): undefined {
@@ -48,8 +74,8 @@ function membersOf(t: Collection): string {
 
 function receiverOf(
   recv: Expr,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): (Expr & { type: Collection }) | undefined {
   if (recv.type.kind !== 'collection') return undefined;
@@ -64,10 +90,10 @@ function receiverOf(
 }
 
 function keyOf(
-  arg: ts.Expression,
+  arg: Expression,
   t: Collection,
   what: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -76,14 +102,14 @@ function keyOf(
 }
 
 function valueOf(
-  arg: ts.Expression,
+  arg: Expression,
   want: ShaderType,
   saying: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics, want);
+  const lowered = lowerIntoPlace(arg, want, sourceFile, scope, diagnostics);
   if (lowered === undefined) return undefined;
   const value = retargetDeclaredIntLit(lowered, arg, want);
   if (typeKey(value.type) !== typeKey(want))
@@ -98,10 +124,10 @@ function valueOf(
 }
 
 export function lowerCollectionCall(
-  node: ts.CallExpression,
-  callee: ts.PropertyAccessExpression,
+  node: CallExpression,
+  callee: PropertyAccessExpression,
   recv: Expr,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined | 'not-a-collection' {
@@ -133,7 +159,14 @@ export function lowerCollectionCall(
   const key = keyOf(args[0]!, t, at, sourceFile, scope, diagnostics);
   if (key === undefined) return undefined;
   if (name === 'add' || name === 'set') {
-    if (!scope.inLoop() || !ts.isExpressionStatement(node.parent))
+    if (scope.owner()?.kernel !== true)
+      return diag(
+        diagnostics,
+        sourceFile,
+        node,
+        `${at} in a local function is not supported yet. Write it in a loop of the kernel function itself, on a line of its own.`,
+      );
+    if (!scope.inLoop() || !isExpressionStatement(node.parent))
       return diag(
         diagnostics,
         sourceFile,
@@ -164,9 +197,9 @@ export function lowerCollectionCall(
 }
 
 export function lowerCollectionSize(
-  node: ts.PropertyAccessExpression,
+  node: PropertyAccessExpression,
   base: Expr,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined | 'not-a-collection' {
   if (base.type.kind !== 'collection') return 'not-a-collection';
@@ -182,77 +215,76 @@ export function lowerCollectionSize(
   return { op: 'call', type: u32T, fn: 'collectionSize', args: [c] };
 }
 
-function conjuncts(e: ts.Expression): ts.Expression[] {
-  while (ts.isParenthesizedExpression(e)) e = e.expression;
-  if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken)
+function conjuncts(e: Expression): Expression[] {
+  while (isParenthesizedExpression(e)) e = e.expression;
+  if (isBinaryExpression(e) && e.operatorToken.kind === SyntaxKind.AmpersandAmpersandToken)
     return [...conjuncts(e.left), ...conjuncts(e.right)];
   return [e];
 }
 
-function stable(e: ts.Expression): boolean {
-  if (ts.isParenthesizedExpression(e)) return stable(e.expression);
-  if (ts.isIdentifier(e) || ts.isNumericLiteral(e) || ts.isStringLiteral(e)) return true;
-  if (ts.isPropertyAccessExpression(e)) return stable(e.expression);
-  if (ts.isElementAccessExpression(e)) return stable(e.expression) && stable(e.argumentExpression);
-  if (ts.isPrefixUnaryExpression(e))
+function stable(e: Expression): boolean {
+  if (isParenthesizedExpression(e)) return stable(e.expression);
+  if (isIdentifier(e) || isNumericLiteral(e) || isStringLiteral(e)) return true;
+  if (isPropertyAccessExpression(e)) return stable(e.expression);
+  if (isElementAccessExpression(e)) return stable(e.expression) && stable(e.argumentExpression);
+  if (isPrefixUnaryExpression(e))
     return (
-      e.operator !== ts.SyntaxKind.PlusPlusToken &&
-      e.operator !== ts.SyntaxKind.MinusMinusToken &&
+      e.operator !== SyntaxKind.PlusPlusToken &&
+      e.operator !== SyntaxKind.MinusMinusToken &&
       stable(e.operand)
     );
-  if (ts.isBinaryExpression(e))
+  if (isBinaryExpression(e))
     return !isAssignment(e.operatorToken.kind) && stable(e.left) && stable(e.right);
   return false;
 }
 
-function isAssignment(k: ts.SyntaxKind): boolean {
-  return k >= ts.SyntaxKind.FirstAssignment && k <= ts.SyntaxKind.LastAssignment;
+function isAssignment(k: SyntaxKind): boolean {
+  return k >= SyntaxKind.FirstAssignment && k <= SyntaxKind.LastAssignment;
 }
 
-function namesIn(e: ts.Node, out = new Set<string>()): Set<string> {
-  if (ts.isIdentifier(e)) out.add(e.text);
-  ts.forEachChild(e, (c) => {
-    if (ts.isPropertyAccessExpression(e) && c === e.name) return;
+function namesIn(e: Node, out = new Set<string>()): Set<string> {
+  if (isIdentifier(e)) out.add(e.text);
+  e.forEachChild((c) => {
+    if (isPropertyAccessExpression(e) && c === e.name) return;
     namesIn(c, out);
   });
   return out;
 }
 
-function assignsAny(region: ts.Node, names: ReadonlySet<string>): boolean {
+function assignsAny(region: Node, names: ReadonlySet<string>): boolean {
   let found = false;
-  const target = (t: ts.Expression): void => {
+  const target = (t: Expression): void => {
     let e = t;
     while (
-      ts.isParenthesizedExpression(e) ||
-      ts.isElementAccessExpression(e) ||
-      ts.isPropertyAccessExpression(e) ||
-      ts.isNonNullExpression(e)
+      isParenthesizedExpression(e) ||
+      isElementAccessExpression(e) ||
+      isPropertyAccessExpression(e) ||
+      isNonNullExpression(e)
     )
       e = e.expression;
-    if (ts.isIdentifier(e) && names.has(e.text)) found = true;
+    if (isIdentifier(e) && names.has(e.text)) found = true;
   };
-  const visit = (n: ts.Node): void => {
+  const visit = (n: Node): void => {
     if (found) return;
-    if (ts.isBinaryExpression(n) && isAssignment(n.operatorToken.kind)) target(n.left);
+    if (isBinaryExpression(n) && isAssignment(n.operatorToken.kind)) target(n.left);
     if (
-      (ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) &&
-      (n.operator === ts.SyntaxKind.PlusPlusToken || n.operator === ts.SyntaxKind.MinusMinusToken)
+      (isPrefixUnaryExpression(n) || isPostfixUnaryExpression(n)) &&
+      (n.operator === SyntaxKind.PlusPlusToken || n.operator === SyntaxKind.MinusMinusToken)
     )
       target(n.operand);
-    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && names.has(n.name.text))
-      found = true;
-    ts.forEachChild(n, visit);
+    if (isVariableDeclaration(n) && isIdentifier(n.name) && names.has(n.name.text)) found = true;
+    n.forEachChild(visit);
   };
   visit(region);
   return found;
 }
 
-function holdsHas(cond: ts.Expression, recv: string, key: string, sf: ts.SourceFile): boolean {
+function holdsHas(cond: Expression, recv: string, key: string, sf: SourceFile): boolean {
   return conjuncts(cond).some((c) => {
-    if (!ts.isCallExpression(c) || c.arguments.length !== 1) return false;
+    if (!isCallExpression(c) || c.arguments.length !== 1) return false;
     const f = c.expression;
     return (
-      ts.isPropertyAccessExpression(f) &&
+      isPropertyAccessExpression(f) &&
       f.name.text === 'has' &&
       f.expression.getText(sf) === recv &&
       c.arguments[0]!.getText(sf) === key
@@ -260,25 +292,23 @@ function holdsHas(cond: ts.Expression, recv: string, key: string, sf: ts.SourceF
   });
 }
 
-function guarded(node: ts.CallExpression, sf: ts.SourceFile): boolean {
-  const callee = node.expression as ts.PropertyAccessExpression;
+function guarded(node: CallExpression, sf: SourceFile): boolean {
+  const callee = node.expression as PropertyAccessExpression;
   const keyNode = node.arguments[0]!;
   if (!stable(keyNode)) return false;
   const recv = callee.expression.getText(sf);
   const key = keyNode.getText(sf);
   const names = namesIn(keyNode);
-  let child: ts.Node = node;
+  let child: Node = node;
   for (let n = node.parent; n !== undefined; child = n, n = n.parent) {
-    if (ts.isFunctionLike(n)) return false;
+    if (isFunctionLike(n)) return false;
     const region =
-      ts.isIfStatement(n) && child === n.thenStatement && holdsHas(n.expression, recv, key, sf)
+      isIfStatement(n) && child === n.thenStatement && holdsHas(n.expression, recv, key, sf)
         ? n.thenStatement
-        : ts.isConditionalExpression(n) &&
-            child === n.whenTrue &&
-            holdsHas(n.condition, recv, key, sf)
+        : isConditionalExpression(n) && child === n.whenTrue && holdsHas(n.condition, recv, key, sf)
           ? n.whenTrue
-          : ts.isBinaryExpression(n) &&
-              n.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+          : isBinaryExpression(n) &&
+              n.operatorToken.kind === SyntaxKind.AmpersandAmpersandToken &&
               child === n.right &&
               holdsHas(n.left, recv, key, sf)
             ? n.right

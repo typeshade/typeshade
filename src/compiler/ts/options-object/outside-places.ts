@@ -1,78 +1,102 @@
 // Implements: Rule 6.6 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import type {
+  FunctionDeclaration,
+  Identifier,
+  Node,
+  SourceFile,
+  TypeNode,
+  TypeReferenceNode,
+} from 'typescript/ast';
+import {
+  isClassElement,
+  isDecorator,
+  isFunctionDeclaration,
+  isFunctionLikeDeclaration,
+  isIdentifier,
+  isParameterDeclaration,
+  isParenthesizedTypeNode,
+  isPropertyDeclaration,
+  isPropertySignatureDeclaration,
+  isSourceFile,
+  isTypeAliasDeclaration,
+  isTypeElement,
+  isTypeReferenceNode,
+  isVariableStatement,
+} from 'typescript/ast/is';
 import { attributeArgumentsOf, attributeChainOf, isAttributeType } from '../attribute-types.js';
 import { aliasTargetsOf } from '../type-map/alias-targets.js';
-import { STAGE_ATTRIBUTES, attributeNameOf } from '../builtin-check.js';
+import { attributeNameOf } from '../attribute.js';
+import { STAGE_ATTRIBUTES } from '../builtin-check.js';
 import { TS_CODES } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { writtenText } from '../written-context.js';
 import { declarationOf } from './declared.js';
 
-function isEntry(fn: ts.FunctionDeclaration): boolean {
+function isEntry(fn: FunctionDeclaration): boolean {
   return (fn.modifiers ?? []).some(
-    (m) => ts.isDecorator(m) && STAGE_ATTRIBUTES.includes(attributeNameOf(m) ?? ''),
+    (m) => isDecorator(m) && STAGE_ATTRIBUTES.includes(attributeNameOf(m) ?? ''),
   );
 }
 
-function standsAtPlace(outer: ts.TypeNode): boolean {
+function standsAtPlace(outer: TypeNode): boolean {
   const at = outer.parent;
-  if (ts.isTypeAliasDeclaration(at)) return true;
-  if (ts.isPropertyDeclaration(at) || ts.isPropertySignature(at)) return true;
-  if (ts.isParameter(at)) return 'body' in at.parent;
-  return ts.isFunctionDeclaration(at) && at.type === outer && isEntry(at);
+  if (isTypeAliasDeclaration(at)) return true;
+  if (isPropertyDeclaration(at) || isPropertySignatureDeclaration(at)) return true;
+  if (isParameterDeclaration(at)) return isFunctionLikeDeclaration(at.parent);
+  return isFunctionDeclaration(at) && at.type === outer && isEntry(at);
 }
 
-function holderOf(node: ts.Node): ts.Node {
+function holderOf(node: Node): Node {
   let at = node;
   while (
     at.parent !== undefined &&
-    !ts.isSourceFile(at.parent) &&
-    !ts.isFunctionDeclaration(at) &&
-    !ts.isClassElement(at) &&
-    !ts.isTypeElement(at) &&
-    !ts.isVariableStatement(at)
+    !isSourceFile(at.parent) &&
+    !isFunctionDeclaration(at) &&
+    !isClassElement(at) &&
+    !isTypeElement(at) &&
+    !isVariableStatement(at)
   )
     at = at.parent;
   return at;
 }
 
-function genericOf(outer: ts.Node, sourceFile: ts.SourceFile): ts.Node {
+function genericOf(outer: Node, sourceFile: SourceFile): Node {
   const at = outer.parent;
-  if (!ts.isTypeReferenceNode(at) || !ts.isIdentifier(at.typeName)) return outer;
+  if (!isTypeReferenceNode(at) || !isIdentifier(at.typeName)) return outer;
   return declarationOf(sourceFile, at.typeName.text) ?? outer;
 }
 
-function outerOf(node: ts.TypeNode): ts.TypeNode {
-  let outer: ts.Node = node;
+function outerOf(node: TypeNode): TypeNode {
+  let outer: Node = node;
   while (
-    ts.isParenthesizedTypeNode(outer.parent) ||
-    (ts.isTypeReferenceNode(outer.parent) && isAttributeType(outer.parent))
+    isParenthesizedTypeNode(outer.parent) ||
+    (isTypeReferenceNode(outer.parent) && isAttributeType(outer.parent))
   )
     outer = outer.parent;
-  return outer as ts.TypeNode;
+  return outer as TypeNode;
 }
 
 function isAliasReference(
-  node: ts.TypeReferenceNode,
-  aliases: ReadonlyMap<string, ts.TypeNode>,
-): node is ts.TypeReferenceNode & { typeName: ts.Identifier } {
+  node: TypeReferenceNode,
+  aliases: ReadonlyMap<string, TypeNode>,
+): node is TypeReferenceNode & { typeName: Identifier } {
   return (
-    ts.isIdentifier(node.typeName) &&
+    isIdentifier(node.typeName) &&
     node.typeArguments === undefined &&
     aliases.has(node.typeName.text)
   );
 }
 
 function aliasHoldersOf(
-  node: ts.TypeReferenceNode,
-  sourceFile: ts.SourceFile,
-  aliases: ReadonlyMap<string, ts.TypeNode>,
-): readonly ts.Node[] {
-  const holders: ts.Node[] = attributeChainOf(node).map(holderOf);
+  node: TypeReferenceNode,
+  sourceFile: SourceFile,
+  aliases: ReadonlyMap<string, TypeNode>,
+): readonly Node[] {
+  const holders: Node[] = attributeChainOf(node).map(holderOf);
   const seen = new Set<string>();
-  let at: ts.TypeNode | undefined = node;
-  while (at !== undefined && ts.isTypeReferenceNode(at) && isAliasReference(at, aliases)) {
+  let at: TypeNode | undefined = node;
+  while (at !== undefined && isTypeReferenceNode(at) && isAliasReference(at, aliases)) {
     const name = at.typeName.text;
     if (seen.has(name)) break;
     seen.add(name);
@@ -83,11 +107,11 @@ function aliasHoldersOf(
   return holders;
 }
 
-function mayCarryOptions(node: ts.TypeNode, aliases: ReadonlyMap<string, ts.TypeNode>): boolean {
+function mayCarryOptions(node: TypeNode, aliases: ReadonlyMap<string, TypeNode>): boolean {
   const seen = new Set<string>();
-  let at: ts.TypeNode | undefined = node;
-  while (at !== undefined && ts.isTypeReferenceNode(at)) {
-    const reference: ts.TypeReferenceNode = at;
+  let at: TypeNode | undefined = node;
+  while (at !== undefined && isTypeReferenceNode(at)) {
+    const reference: TypeReferenceNode = at;
     const attribute = isAttributeType(reference) ? reference : undefined;
     if (attribute !== undefined) {
       const arguments_ = attributeArgumentsOf(attribute);
@@ -101,25 +125,25 @@ function mayCarryOptions(node: ts.TypeNode, aliases: ReadonlyMap<string, ts.Type
   return false;
 }
 
-function aliasOptionsOf(node: ts.TypeReferenceNode): ts.TypeNode | undefined {
+function aliasOptionsOf(node: TypeReferenceNode): TypeNode | undefined {
   return attributeChainOf(node)
     .map((ref) => attributeArgumentsOf(ref).options)
     .find((options) => options !== undefined);
 }
 
 export function refuseOptionsOutsidePlaces(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   const errors = diagnostics.filter((d) => d.category === 'error');
   const inside =
-    (node: ts.Node) =>
+    (node: Node) =>
     (d: TsCompilerDiagnostic): boolean =>
       d.start >= node.getStart(sourceFile) && d.start < node.getEnd();
-  const refused = (holder: ts.Node): boolean => errors.some(inside(holder));
+  const refused = (holder: Node): boolean => errors.some(inside(holder));
   const aliases = aliasTargetsOf(sourceFile);
-  const visit = (node: ts.Node): void => {
-    if (ts.isTypeReferenceNode(node) && isAliasReference(node, aliases)) {
+  const visit = (node: Node): void => {
+    if (isTypeReferenceNode(node) && isAliasReference(node, aliases)) {
       const outer = outerOf(node);
       const options =
         standsAtPlace(outer) || !mayCarryOptions(node, aliases) ? undefined : aliasOptionsOf(node);
@@ -141,7 +165,7 @@ export function refuseOptionsOutsidePlaces(
         );
       }
     }
-    if (ts.isTypeReferenceNode(node) && isAttributeType(node)) {
+    if (isTypeReferenceNode(node) && isAttributeType(node)) {
       const options = attributeArgumentsOf(node).options;
       const outer = outerOf(node);
       if (
@@ -161,7 +185,7 @@ export function refuseOptionsOutsidePlaces(
         );
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
 }

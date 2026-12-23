@@ -6,7 +6,7 @@ import {
   rawRead,
 } from './bindings.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import type ts from 'typescript';
+import type { BinaryExpression, Identifier, SourceFile } from 'typescript/ast';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -29,8 +29,8 @@ import { anOf } from './sentences.js';
 import { lowerOptionalOperand, once } from './operands.js';
 
 export function lowerNullish(
-  node: ts.BinaryExpression,
-  sourceFile: ts.SourceFile,
+  node: BinaryExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   contextual: ShaderType | undefined,
@@ -55,8 +55,7 @@ export function lowerNullish(
   const rightName = optionalBindingOf(node.right, scope);
   let right =
     rightName !== undefined &&
-    narrowedStateOf(sourceFile, skipParens(node.right) as ts.Identifier, rightName.type) !==
-      'present'
+    narrowedStateOf(sourceFile, skipParens(node.right) as Identifier, rightName.type) !== 'present'
       ? rawRead(rightName)
       : isMemberPath(node.right)
         ? scope.lower.expression(node.right, sourceFile, scope, diagnostics)
@@ -83,8 +82,8 @@ export function lowerNullish(
 }
 
 export function lowerNullishAssign(
-  node: ts.BinaryExpression,
-  sourceFile: ts.SourceFile,
+  node: BinaryExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {

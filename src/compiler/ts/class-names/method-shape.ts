@@ -1,25 +1,39 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { ConciseBody, Node, PropertyDeclaration } from 'typescript/ast';
+import {
+  isArrowFunction,
+  isBlock,
+  isFunctionExpression,
+  isFunctionLike,
+  isParenthesizedExpression,
+  isReturnStatement,
+} from 'typescript/ast/is';
 
-export function returnsThis(body: ts.Block | undefined): boolean {
+export function returnsThis(body: ConciseBody | undefined): boolean {
   if (body === undefined) return false;
+  if (!isBlock(body)) {
+    let e: Node = body;
+    while (isParenthesizedExpression(e)) e = e.expression;
+    return e.kind === SyntaxKind.ThisKeyword;
+  }
   let found = 0;
   let other = false;
-  const walk = (n: ts.Node): void => {
+  const walk = (n: Node): void => {
     if (other) return;
-    if (ts.isFunctionLike(n) && n !== body.parent) return;
-    if (ts.isReturnStatement(n)) {
+    if (isFunctionLike(n) && n !== body.parent) return;
+    if (isReturnStatement(n)) {
       let e = n.expression;
-      while (e !== undefined && ts.isParenthesizedExpression(e)) e = e.expression;
-      if (e !== undefined && e.kind === ts.SyntaxKind.ThisKeyword) found++;
+      while (e !== undefined && isParenthesizedExpression(e)) e = e.expression;
+      if (e !== undefined && e.kind === SyntaxKind.ThisKeyword) found++;
       else other = true;
       return;
     }
-    ts.forEachChild(n, walk);
+    n.forEachChild(walk);
   };
-  ts.forEachChild(body, walk);
+  body.forEachChild(walk);
   return found > 0 && !other;
 }
 
-export const holdsFunction = (member: ts.PropertyDeclaration): boolean =>
+export const holdsFunction = (member: PropertyDeclaration): boolean =>
   member.initializer !== undefined &&
-  (ts.isArrowFunction(member.initializer) || ts.isFunctionExpression(member.initializer));
+  (isArrowFunction(member.initializer) || isFunctionExpression(member.initializer));

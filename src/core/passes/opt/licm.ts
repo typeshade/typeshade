@@ -16,7 +16,8 @@ import type { Expr, Stmt, ModuleDecl, FuncDecl } from '../../ir/index.js';
 import { mapStmtExpr } from '../../ir/visit.js';
 import { freshTemp, namesVisibleIn, tempCounter } from '../fresh-names.js';
 import {
-  bodyHasEffectfulCall,
+  bodyHasStoringCall,
+  exprHasEffect,
   fnReads,
   fnWrites,
   type FnReads,
@@ -72,7 +73,7 @@ function entersLoop(s: ForStmt, bounds: TripBounds): boolean {
  *  prefix: a branch, store, break or return ends the prefix. Conditional expression
  *  operands keep their guards. All declarations and mutations anywhere in the loop
  *  (including nested scopes, update and hidden callee reads) exclude a dependency.
- *  The caller has already ruled out raw code and effectful/synchronising calls. */
+ *  The caller has already ruled out raw code and storing/synchronising calls. */
 function hoistLocalInputs(
   f: FuncDecl,
   writes: FnWrites,
@@ -102,7 +103,8 @@ function hoistLocalInputs(
               isCompound(e) &&
               isWorthHoisting(e) &&
               refsLocal(e, visible, reads) &&
-              !refsLocal(e, excluded, reads)
+              !refsLocal(e, excluded, reads) &&
+              !exprHasEffect(e, writes)
             ) {
               const key = keyOf(e);
               let name = temps.get(key);
@@ -165,8 +167,14 @@ function gatherExpr(
   locals: ReadonlySet<string>,
   out: Map<string, Expr>,
   reads: FnReads,
+  writes: FnWrites,
 ): void {
-  if (isCompound(e) && !copiesAWholeAggregate(e) && !refsLocal(e, locals, reads)) {
+  if (
+    isCompound(e) &&
+    !copiesAWholeAggregate(e) &&
+    !refsLocal(e, locals, reads) &&
+    !exprHasEffect(e, writes)
+  ) {
     out.set(keyOf(e), e);
     return;
   }
@@ -174,32 +182,32 @@ function gatherExpr(
     case 'binop':
     case 'compare':
     case 'logical':
-      gatherExpr(e.a, locals, out, reads);
-      gatherExpr(e.b, locals, out, reads);
+      gatherExpr(e.a, locals, out, reads, writes);
+      gatherExpr(e.b, locals, out, reads, writes);
       break;
     case 'unop':
-      gatherExpr(e.a, locals, out, reads);
+      gatherExpr(e.a, locals, out, reads, writes);
       break;
     case 'call':
     case 'construct':
-      for (const a of e.args) gatherExpr(a, locals, out, reads);
+      for (const a of e.args) gatherExpr(a, locals, out, reads, writes);
       break;
     case 'member':
-      gatherExpr(e.base, locals, out, reads);
+      gatherExpr(e.base, locals, out, reads, writes);
       break;
     case 'index':
-      gatherExpr(e.base, locals, out, reads);
-      gatherExpr(e.idx, locals, out, reads);
+      gatherExpr(e.base, locals, out, reads, writes);
+      gatherExpr(e.idx, locals, out, reads, writes);
       break;
     case 'select':
-      gatherExpr(e.cond, locals, out, reads);
-      gatherExpr(e.ifTrue, locals, out, reads);
-      gatherExpr(e.ifFalse, locals, out, reads);
+      gatherExpr(e.cond, locals, out, reads, writes);
+      gatherExpr(e.ifTrue, locals, out, reads, writes);
+      gatherExpr(e.ifFalse, locals, out, reads, writes);
       break;
     case 'matchExpr':
-      gatherExpr(e.scrutinee, locals, out, reads);
-      for (const [, v] of e.cases) gatherExpr(v, locals, out, reads);
-      gatherExpr(e.default, locals, out, reads);
+      gatherExpr(e.scrutinee, locals, out, reads, writes);
+      for (const [, v] of e.cases) gatherExpr(v, locals, out, reads, writes);
+      gatherExpr(e.default, locals, out, reads, writes);
       break;
     default:
       break; // lit / constref / param / varref
@@ -213,9 +221,10 @@ function gatherStmt(
   locals: ReadonlySet<string>,
   out: Map<string, Expr>,
   reads: FnReads,
+  writes: FnWrites,
 ): void {
   const ge = (e: Expr): void => {
-    if (inLoop) gatherExpr(e, locals, out, reads);
+    if (inLoop) gatherExpr(e, locals, out, reads, writes);
   };
   switch (s.s) {
     case 'let':
@@ -238,20 +247,22 @@ function gatherStmt(
     case 'if':
       for (const a of s.arms) {
         ge(a.cond);
-        for (const b of a.body) gatherStmt(b, inLoop, locals, out, reads);
+        for (const b of a.body) gatherStmt(b, inLoop, locals, out, reads, writes);
       }
-      if (s.elseBody) for (const b of s.elseBody) gatherStmt(b, inLoop, locals, out, reads);
+      if (s.elseBody) for (const b of s.elseBody) gatherStmt(b, inLoop, locals, out, reads, writes);
       break;
     case 'for':
-      gatherExpr(s.cond, locals, out, reads); // the loop cond runs every iteration
-      gatherStmt(s.init, inLoop, locals, out, reads); // init runs once
-      gatherStmt(s.update, true, locals, out, reads);
-      for (const b of s.body) gatherStmt(b, true, locals, out, reads);
+      gatherExpr(s.cond, locals, out, reads, writes); // the loop cond runs every iteration
+      gatherStmt(s.init, inLoop, locals, out, reads, writes); // init runs once
+      gatherStmt(s.update, true, locals, out, reads, writes);
+      for (const b of s.body) gatherStmt(b, true, locals, out, reads, writes);
       break;
     case 'switch':
       ge(s.scrut);
-      for (const c of s.cases) for (const b of c.body) gatherStmt(b, inLoop, locals, out, reads);
-      if (s.defaultBody) for (const b of s.defaultBody) gatherStmt(b, inLoop, locals, out, reads);
+      for (const c of s.cases)
+        for (const b of c.body) gatherStmt(b, inLoop, locals, out, reads, writes);
+      if (s.defaultBody)
+        for (const b of s.defaultBody) gatherStmt(b, inLoop, locals, out, reads, writes);
       break;
     default:
       break;
@@ -268,15 +279,15 @@ function licmFn(
   if (bodyHasRaw(f.body)) return f;
   // A call that writes a binding is not invariant, however constant its arguments: hoisting
   // it out of the loop would write once where the loop wrote every iteration (issue #47).
-  if (bodyHasEffectfulCall(f.body, writes)) return f;
+  if (bodyHasStoringCall(f.body, writes)) return f;
   // Non-invariant names: function locals AND any mutated name (incl. a read_write
   // binding written anywhere in the fn). A read of a mutated name is not loop-invariant.
   const noHoist = new Set<string>();
   collectLocals(f.body, noHoist);
-  collectMutatedRoots(f.body, noHoist);
+  collectMutatedRoots(f.body, noHoist, writes);
 
   const invariants = new Map<string, Expr>();
-  for (const s of f.body) gatherStmt(s, false, noHoist, invariants, reads);
+  for (const s of f.body) gatherStmt(s, false, noHoist, invariants, reads, writes);
   if (invariants.size === 0) return hoistLocalInputs(f, writes, reads, bounds, visibleIn);
 
   const temp = new Map<string, string>();

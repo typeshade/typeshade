@@ -11,7 +11,7 @@ export interface MoveOptions {
 }
 
 export const USAGE =
-  'Usage: bun scripts/move-declarations.ts --from <source.ts> --to <target.ts> --move <name>[,<name>...] [--closure] [--dry-run] [--json] [--keep] [--bake] [--repo <path>]';
+  'Usage: bun run move:declarations --from <source.ts> --to <target.ts> --move <name>[,<name>...] [--closure] [--dry-run] [--json] [--keep] [--bake] [--repo <path>]';
 
 const VALUE_FLAGS = new Set(['--from', '--to', '--move', '--repo']);
 const SWITCHES = new Set(['--closure', '--dry-run', '--json', '--keep', '--bake']);

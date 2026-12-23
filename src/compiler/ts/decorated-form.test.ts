@@ -1,6 +1,9 @@
 // Verifies: Rule 1.7, Rule 6.6, Rule 6.7 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind } from 'typescript/sync';
+import { withInMemoryProject } from './program/in-memory-program.js';
+import { parseSourceFile } from './program/source-file.js';
 import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { decoratedForms, usesDecoratedForm } from './decorated-form.js';
@@ -23,7 +26,7 @@ const edited = (source: string): string[] => {
     .map((d) => `${d.severity} ${String(d.code)} ${d.message}`);
 };
 
-const MIGRATE = 'or run "tshc migrate" (change 0111).';
+const MIGRATE = 'or run "typeshade migrate" (change 0111).';
 const warns = (written: string, write: string): string =>
   `warning TS8028 "${written}" is the decorated form, which the next release refuses: ${write}, ${MIGRATE}`;
 
@@ -70,7 +73,7 @@ const WARNINGS = [
   warns('@builtin("vertex_index")', 'write "i: builtin<"vertex_index">"'),
   'error TS8028 "@diagnostic(…)" is not a decorator the compiler reads (Rule 6.7). Delete it: ' +
     'the compiler rewrites each implicit-LOD sample or derivative it can reach (Rule 8.5) and ' +
-    'reports each other one with TS8052 and the reason. "tshc migrate" deletes it.',
+    'reports each other one with TS8052 and the reason. "typeshade migrate" deletes it.',
   warns('@builtin("global_invocation_id")', 'write "gid: builtin<"global_invocation_id">"'),
 ];
 
@@ -117,9 +120,7 @@ class Out {
 
   it('says nothing of the type form, whose decorators no one wrote', () => {
     const migrated = migrateSource(DECORATED).text;
-    expect(
-      decoratedForms(ts.createSourceFile('a.ts', migrated, ts.ScriptTarget.Latest, true)),
-    ).toEqual([]);
+    expect(decoratedForms(parseSourceFile('a.ts', migrated))).toEqual([]);
     expect(compiled(migrated)).toEqual([]);
     expect(edited(migrated)).toEqual([]);
   });
@@ -151,25 +152,28 @@ const typescriptCodes = (source: string): number[] => {
 };
 
 function plainTscCodes(source: string): number[] {
-  const files: Record<string, string> = { 'a.ts': source, 'shade.d.ts': SHADE_DTS };
-  const options: ts.CompilerOptions = {
-    strict: true,
-    noLib: true,
-    noEmit: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    types: [],
-  };
-  const host = ts.createCompilerHost(options);
-  host.getSourceFile = (name, version) =>
-    files[name] === undefined ? undefined : ts.createSourceFile(name, files[name]!, version, true);
-  host.fileExists = (name) => files[name] !== undefined;
-  host.readFile = (name) => files[name];
-  const program = ts.createProgram(Object.keys(files), options, host);
-  return ts
-    .getPreEmitDiagnostics(program)
-    .filter((d) => d.file?.fileName === 'a.ts')
-    .map((d) => d.code);
+  return withInMemoryProject(
+    [
+      { fileName: '/a.ts', text: source },
+      { fileName: '/shade.d.ts', text: SHADE_DTS },
+    ],
+    {
+      strict: true,
+      noLib: true,
+      noEmit: true,
+      target: ScriptTarget.ES2022,
+      module: ModuleKind.ESNext,
+      types: [],
+    },
+    ({ program }) =>
+      [
+        ...program.getSyntacticDiagnostics(),
+        ...program.getGlobalDiagnostics(),
+        ...program.getSemanticDiagnostics(),
+      ]
+        .filter((d) => d.fileName === '/a.ts')
+        .map((d) => d.code),
+  );
 }
 
 describe("the editor's TS1206 filter, and no TS2564 (change 0130)", () => {
@@ -189,9 +193,7 @@ export function fs(): vec4 { return vec4(u.a); }
   });
 
   it('drops TS1206 on a stage attribute in every file, with no warning in either half', () => {
-    expect(
-      usesDecoratedForm(ts.createSourceFile('a.ts', ATTRIBUTE, ts.ScriptTarget.Latest, true)),
-    ).toBe(false);
+    expect(usesDecoratedForm(parseSourceFile('a.ts', ATTRIBUTE))).toBe(false);
     expect(plainTscCodes(ATTRIBUTE).sort()).toEqual([1206, 2564]);
     expect(typescriptCodes(ATTRIBUTE)).toEqual([]);
     expect(compiled(ATTRIBUTE)).toEqual([]);
@@ -218,9 +220,7 @@ export function fs(): vec4 { let a: f32 = 0.; bump(a); return vec4(a); }
     const said = [
       'error TS8073 "@inout" was removed (change 0142): a number, a bool, a vector and a matrix are values. Return the value, and write [a, b] = f(a, b) for more than one.',
     ];
-    expect(
-      usesDecoratedForm(ts.createSourceFile('a.ts', source, ts.ScriptTarget.Latest, true)),
-    ).toBe(false);
+    expect(usesDecoratedForm(parseSourceFile('a.ts', source))).toBe(false);
     expect(plainTscCodes(source)).toEqual([1206, 1206]);
     expect(typescriptCodes(source)).toEqual([]);
     expect(compiled(source)).toEqual(said);

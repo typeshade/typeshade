@@ -10,7 +10,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { Node } from 'typescript/ast';
+import { getLeadingCommentRanges, getTrailingCommentRanges } from 'typescript/ast/scanner';
 import { describe, expect, it } from 'bun:test';
+import { parseSourceFile } from './compiler/ts/program/source-file.js';
 
 const SRC = fileURLToPath(new URL('.', import.meta.url));
 
@@ -37,9 +40,27 @@ const KNOWN: Readonly<Record<string, number>> = {
   'runtime/resource.ts': 3,
 };
 
-/** The number of markers in the text of a file. */
+/** The text of the comments of a file. A marker inside a string literal is data, not a comment:
+ *  `AMBIENT_LIB_FILE_TEXT` writes `// @ts-nocheck` into a file that it emits (change 0201). */
+function commentsOf(text: string): string {
+  const file = parseSourceFile('a.ts', text);
+  const found = new Map<number, string>();
+  const visit = (node: Node): void => {
+    for (const range of [
+      ...(getLeadingCommentRanges(text, node.pos) ?? []),
+      ...(getTrailingCommentRanges(text, node.end) ?? []),
+    ]) {
+      found.set(range.pos, text.slice(range.pos, range.end));
+    }
+    node.getChildren(file).forEach(visit);
+  };
+  visit(file);
+  return [...found.values()].join('\n');
+}
+
+/** The number of markers in the comments of a file. */
 export function markersIn(text: string): number {
-  return text.match(MARKER)?.length ?? 0;
+  return commentsOf(text).match(MARKER)?.length ?? 0;
 }
 
 function sourceFiles(dir: string): string[] {
@@ -87,5 +108,12 @@ describe('a source file gains no new way around a check', () => {
     expect(markersIn('// Refused for now: GLSL ES 3.00 has no such form.\nconst todo = 1;')).toBe(
       0,
     );
+  });
+
+  it('counts a marker in a comment, and not in a string that a file emits', () => {
+    const off = '@ts-' + 'nocheck';
+    expect(markersIn(`const text = \`// ${off}\n\`;`)).toBe(0);
+    expect(markersIn(`const text = \`\n\`; // ${off}`)).toBe(1);
+    expect(markersIn(`const a = [\n  1, // ${off}\n];\n// ${off}`)).toBe(2);
   });
 });

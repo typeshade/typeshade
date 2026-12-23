@@ -46,7 +46,7 @@ export interface HostFaceOptions {
   readonly cpuModule?: string | undefined;
   /** Write every shader text of the face and of its manifest through `minifyShaderText`: no
    *  comment, and a space only where two tokens would merge (change 0187). The Vite plugin sets
-   *  it in a build and the bake of the prebuilt faces sets it; `vite dev` and `tshc` leave it
+   *  it in a build and the bake of the prebuilt faces sets it; `vite dev` and the `typeshade` command leave it
    *  off. It has no effect with `ir: true`, whose manifest must emit again byte for byte
    *  (Rule 11.10). */
   readonly compact?: boolean | undefined;

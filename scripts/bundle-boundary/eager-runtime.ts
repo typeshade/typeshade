@@ -52,8 +52,19 @@ import { gzipSync } from 'node:zlib';
  *  and what the compiler shares with it counts as extra (scripts/bundle-boundary.ts, D38 of the record).
  *  Raised to 8338 on 2026-12-22 (#2543), the measured number: the 121 modules of the eager chunk and
  *  their rendered lengths equal those of main, and the 4 bytes are longer minified names.
- *  The bytes were not measured for each module. Lower it when a change brings the number down. */
-export const EAGER_SLACK_BYTES = 8338;
+ *  The bytes were not measured for each module. Lower it when a change brings the number down.
+ *  Raised to 8340 on 2026-12-22 (createDevice() refuses an unknown option key, OD-13), the measured
+ *  number: the list of the keys and its refusal.
+ *  Raised to 8464 on 2026-12-23 (configure(), device.load() and device.fuse() refuse an unknown
+ *  option key, OD-13), the measured number: the lists of the keys and their refusals. The bytes
+ *  were not measured for each module.
+ *  Set to 8131 on 2026-12-23, the measured number, with #2718: the kernel loops on WebGL2 size their
+ *  textures in `core/gl-texture-size.ts` and `core/gl-lost-context.ts`.
+ *  Raised to 8132 on 2026-12-23 (#2940), the measured number: the marker of a struct that the
+ *  compiler made is one more module that the compiler and the runtime share.
+ *  Raised to 8145 on 2026-12-23 (the third batch of fixes), the measured number: longer minified
+ *  names in the generated entry that loads the lazy chunks. */
+export const EAGER_SLACK_BYTES = 8145;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */

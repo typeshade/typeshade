@@ -1,5 +1,6 @@
 // Implements: Rule 11.27 (docs/language-design.md; traced in reqs/).
 import { type Builtin, type CpuValue, isArr } from './values.js';
+import { outsideElement } from './element-write.js';
 import { type Libm, makeLibm } from '../libm/index.js';
 import { nonMathBuiltins } from './non-math-builtins.js';
 import {
@@ -186,4 +187,10 @@ export const BUILTINS: Record<string, Builtin> = {
   },
 };
 
-export const LIBM: Libm = makeLibm({ B: BUILTINS, L: COMPONENTWISE, intDiv, intRem });
+export const LIBM: Libm = makeLibm({
+  B: BUILTINS,
+  L: COMPONENTWISE,
+  intDiv,
+  intRem,
+  outsideElement,
+});

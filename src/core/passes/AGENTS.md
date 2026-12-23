@@ -23,15 +23,16 @@ Every IR-to-IR rewrite, analysis and rule check. Score 20: about 143 top-level f
 
 ## Where to look
 
-| Task                                   | Location                                                                                |
-| -------------------------------------- | --------------------------------------------------------------------------------------- |
-| What a builtin does with each argument | `access.ts` (`eachOperand`, `callArgAccess`)                                            |
-| Function effects (reads, writes)       | `effects.ts`                                                                            |
-| Inlining                               | `inline.ts`, `inline-small.ts`, `inline-linear.ts`, `force-inline.ts`, `auto-inline.ts` |
-| Constant settling for WGSL             | `const-expr.ts`, `const-value.ts`, `const-matrix.ts`, `const-bind.ts`                   |
-| Capability gate                        | `required-caps.ts`                                                                      |
-| f32 rounding mode of the oracle        | `precision.ts`                                                                          |
-| Validation                             | `validate.ts`                                                                           |
+| Task                                   | Location                                                                                                                                |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| What a builtin does with each argument | `access.ts` (`eachOperand`, `callArgAccess`)                                                                                            |
+| Function effects (reads, writes)       | `effects.ts`                                                                                                                            |
+| Is this name written here              | `opt/expr-utils/roots.ts` (`collectMutatedRoots`, `localsWrittenIn`), calls included                                                    |
+| Inlining                               | `inline.ts`, `inline-small.ts`, `inline-linear.ts`, `inline-linear-places.ts`, `inline-capture.ts`, `force-inline.ts`, `auto-inline.ts` |
+| Constant settling for WGSL             | `const-expr.ts`, `const-value.ts`, `const-matrix.ts`, `const-bind.ts`                                                                   |
+| Capability gate                        | `required-caps.ts`                                                                                                                      |
+| f32 rounding mode of the oracle        | `precision.ts`                                                                                                                          |
+| Validation                             | `validate.ts`                                                                                                                           |
 
 ## Conventions
 

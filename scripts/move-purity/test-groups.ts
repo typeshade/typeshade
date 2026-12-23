@@ -1,4 +1,10 @@
-import ts from 'typescript';
+import {
+  isArrayLiteralExpression,
+  isIdentifier,
+  isStringLiteralLikeNode,
+  isVariableStatement,
+} from 'typescript/ast/is';
+import { parseSourceFile } from '../../src/compiler/ts/program/source-file.js';
 
 export const TEST_GROUPS_PATH = 'scripts/test-groups.ts';
 
@@ -7,24 +13,26 @@ export const KNOWN_PATH_LISTS: readonly string[] = [
   'FP64',
   'NO_INLINING',
   'NO_INLINING_MOCKS',
+  'NODE',
+  'NODE_PRELOAD',
 ];
 
 export function pathLists(text: string | undefined): Map<string, string[]> {
   const lists = new Map<string, string[]>();
   if (text === undefined) return lists;
-  const source = ts.createSourceFile(TEST_GROUPS_PATH, text, ts.ScriptTarget.Latest, true);
+  const source = parseSourceFile(TEST_GROUPS_PATH, text);
   for (const statement of source.statements) {
-    if (!ts.isVariableStatement(statement)) continue;
+    if (!isVariableStatement(statement)) continue;
     for (const declaration of statement.declarationList.declarations) {
       const initializer = declaration.initializer;
       if (
-        !ts.isIdentifier(declaration.name) ||
+        !isIdentifier(declaration.name) ||
         !initializer ||
-        !ts.isArrayLiteralExpression(initializer)
+        !isArrayLiteralExpression(initializer)
       ) {
         continue;
       }
-      const strings = initializer.elements.filter(ts.isStringLiteralLike).map((e) => e.text);
+      const strings = initializer.elements.filter(isStringLiteralLikeNode).map((e) => e.text);
       if (strings.length > 0) lists.set(declaration.name.text, strings);
     }
   }

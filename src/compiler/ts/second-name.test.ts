@@ -128,7 +128,7 @@ export function f(): f32 { const w = new W(); w.setIt(); return w.c.x * 10. + w.
   it('a second name that a function inside the body uses stays refused', () => {
     refuses(
       'export function f(): f32 { const a = new P(); const q = a; const g = (): void => { q.x = 1.; }; g(); return a.x; }',
-      'TS8099 "q" is a second name of an object that already has a name, and a function inside this one uses "q".',
+      'TS8099 "q" is a second name of an object that already has a name, and a function inside this one uses it, which is not supported yet (change 0142, stage 2). Use the first name in that function.',
     );
   });
 });

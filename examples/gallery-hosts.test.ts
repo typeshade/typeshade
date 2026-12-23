@@ -16,14 +16,15 @@
 //      reference computes (`gallery/_reference.ts`), and `compare()` sees a wrong value; a host
 //      that leaves `cpu` out is refused there with the Rule 8.24 message, and its reference holds
 //      on the phased oracle;
-//   4. each host file type-checks as an application's does: `tshc sync` writes the host views, and
+//   4. each host file type-checks as an application's does: `typeshade sync` writes the host views, and
 //      `tsc` reads `gallery/tsconfig.json` with 0 errors.
 
 import { describe, it, expect } from 'bun:test';
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { withConfiguredProject } from '../src/compiler/ts/program/configured-project.js';
+import { diagnosticLines, preEmitDiagnostics } from '../src/testing/diagnostic-lines.js';
 import { runCli, type CliHost } from '../src/cli/run.js';
 import { bothHalves, bothTake } from '../src/testing/both-halves.js';
 import { cpuSurface, driveOf, withCpuCanvas } from './_driver.js';
@@ -309,7 +310,7 @@ describe('the reference of a barrier module holds on the phased oracle, which ru
 });
 
 describe('each host file type-checks as an application does (surface §64)', () => {
-  it('tshc sync writes the views, and tsc over gallery/tsconfig.json reports 0 errors', () => {
+  it('typeshade sync writes the views, and tsc over gallery/tsconfig.json reports 0 errors', () => {
     const out: string[] = [];
     const host: CliHost = {
       cwd: HERE.replace(/\\/g, '/'),
@@ -321,6 +322,8 @@ describe('each host file type-checks as an application does (surface §64)', () 
         }
       },
       writeFile: (p, text) => writeFileSync(p, text),
+      isSymbolicLink: () => false,
+      realPath: (path: string) => path,
       kind: (p) => {
         const s = statSync(p, { throwIfNoEntry: false });
         return s === undefined ? undefined : s.isFile() ? 'file' : 'directory';
@@ -331,36 +334,22 @@ describe('each host file type-checks as an application does (surface §64)', () 
     };
     expect(runCli(['sync', 'gallery'], host, { version: 'test' }), out.join('')).toBe(0);
 
-    const config = ts.getParsedCommandLineOfConfigFile(join(GALLERY, 'tsconfig.json'), undefined, {
-      ...ts.sys,
-      onUnRecoverableConfigFileDiagnostic: (d) => {
-        throw new Error(ts.flattenDiagnosticMessageText(d.messageText, '\n'));
-      },
-    })!;
-    expect(config.fileNames.filter((f) => f.endsWith('/host.ts')).length).toBe(ids.length);
-    const errors = (program: ts.Program): string[] =>
-      ts.getPreEmitDiagnostics(program).map((d) => {
-        const at = d.file
-          ? `${d.file.fileName.slice(HERE.length + 1)}(${d.file.getLineAndCharacterOfPosition(d.start ?? 0).line + 1}): `
-          : '';
-        return `${at}TS${d.code} ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`;
-      });
-    const program = ts.createProgram(config.fileNames, config.options);
-    expect(errors(program)).toEqual([]);
+    const tsconfig = join(GALLERY, 'tsconfig.json');
+    const roots = withConfiguredProject(tsconfig, ({ program }) => program.getRootFileNames());
+    expect(roots.filter((f) => f.endsWith('/host.ts')).length).toBe(ids.length);
+    expect(
+      withConfiguredProject(tsconfig, (project) =>
+        diagnosticLines(preEmitDiagnostics(project), HERE),
+      ),
+    ).toEqual([]);
 
     const wrong = join(GALLERY, 'kernel-push', 'wrong.ts').replace(/\\/g, '/');
-    const base = ts.createCompilerHost(config.options);
     const text =
       "import { strong } from './kernel-push.shade.ts';\nexport const n = strong(new Float32Array(1), 0.5, 'out');\n";
-    const virtual: ts.CompilerHost = {
-      ...base,
-      fileExists: (f) => f === wrong || base.fileExists(f),
-      readFile: (f) => (f === wrong ? text : base.readFile(f)),
-      getSourceFile: (f, v, ...rest) =>
-        f === wrong ? ts.createSourceFile(f, text, v, true) : base.getSourceFile(f, v, ...rest),
-    };
-    const found = errors(
-      ts.createProgram([...config.fileNames, wrong], config.options, virtual, program),
+    const found = withConfiguredProject(
+      tsconfig,
+      (project) => diagnosticLines(preEmitDiagnostics(project), HERE),
+      { files: [{ fileName: wrong, text }] },
     );
     expect(found.length).toBeGreaterThan(0);
     expect(found[0]).toMatch(/^gallery\/kernel-push\/wrong\.ts\(2\): TS2/);

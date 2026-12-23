@@ -1,23 +1,49 @@
-import ts from 'typescript';
+import { NodeFlags } from 'typescript/ast';
+import type {
+  ArrowFunction,
+  FunctionDeclaration,
+  FunctionExpression,
+  Identifier,
+  Node,
+  VariableDeclaration,
+} from 'typescript/ast';
+import {
+  isArrowFunction,
+  isAsExpression,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isIdentifier,
+  isModuleBlock,
+  isModuleDeclaration,
+  isNonNullExpression,
+  isParenthesizedExpression,
+  isSourceFile,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
+import { getCombinedNodeFlags } from 'typescript/ast/utils';
+import { valueDeclaredIn } from '../declared-name.js';
+import { blockStatements } from '../scope-statements.js';
 import { declaredAt } from './declaration-of.js';
 
 export function calleeAt(
   name: string,
-  at: ts.Node,
+  at: Node,
   before = at.pos,
-): ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression | undefined {
-  for (let scope = at.parent as ts.Node | undefined; scope !== undefined; scope = scope.parent) {
-    if (ts.isBlock(scope) || ts.isSourceFile(scope)) {
-      for (const st of scope.statements) {
-        if (ts.isFunctionDeclaration(st) && st.name?.text === name) return st;
-      }
+): FunctionDeclaration | ArrowFunction | FunctionExpression | undefined {
+  for (let scope = at.parent as Node | undefined; scope !== undefined; scope = scope.parent) {
+    for (const st of isSourceFile(scope) ? scope.statements : blockStatements(scope)) {
+      if (isFunctionDeclaration(st) && st.name?.text === name) return st;
+    }
+    if (isModuleBlock(scope) || isModuleDeclaration(scope)) {
+      const value = valueDeclaredIn(scope, name);
+      if (value !== undefined && isFunctionDeclaration(value)) return value;
     }
     const d = declaredAt(scope, name, before);
     if (d !== undefined) {
       return d !== 'pattern' &&
-        ts.isVariableDeclaration(d) &&
+        isVariableDeclaration(d) &&
         d.initializer !== undefined &&
-        (ts.isArrowFunction(d.initializer) || ts.isFunctionExpression(d.initializer))
+        (isArrowFunction(d.initializer) || isFunctionExpression(d.initializer))
         ? d.initializer
         : undefined;
     }
@@ -25,46 +51,36 @@ export function calleeAt(
   return undefined;
 }
 
-type Callee = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
+type Callee = FunctionDeclaration | ArrowFunction | FunctionExpression;
 
-function heldName(d: ts.VariableDeclaration): ts.Identifier | undefined {
-  if ((ts.getCombinedNodeFlags(d) & ts.NodeFlags.Const) === 0) return undefined;
+function heldName(d: VariableDeclaration): Identifier | undefined {
+  if ((getCombinedNodeFlags(d) & NodeFlags.Const) === 0) return undefined;
   let e = d.initializer;
   while (
     e !== undefined &&
-    (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isNonNullExpression(e))
+    (isParenthesizedExpression(e) || isAsExpression(e) || isNonNullExpression(e))
   ) {
     e = e.expression;
   }
-  return e !== undefined && ts.isIdentifier(e) ? e : undefined;
+  return e !== undefined && isIdentifier(e) ? e : undefined;
 }
 
-function scopedDeclaration(name: string, at: ts.Node): ReturnType<typeof declaredAt> {
-  for (let scope = at.parent as ts.Node | undefined; scope !== undefined; scope = scope.parent) {
+function scopedDeclaration(name: string, at: Node): ReturnType<typeof declaredAt> {
+  for (let scope = at.parent as Node | undefined; scope !== undefined; scope = scope.parent) {
     const d = declaredAt(scope, name, at.pos);
     if (d !== undefined) return d;
   }
   return undefined;
 }
 
-export function heldCalleeAt(name: string, at: ts.Node, depth = 0): Callee | undefined {
+export function heldCalleeAt(name: string, at: Node, depth = 0): Callee | undefined {
   const d = depth > 8 ? undefined : scopedDeclaration(name, at);
   const held =
-    d !== undefined && d !== 'pattern' && ts.isVariableDeclaration(d) ? heldName(d) : undefined;
+    d !== undefined && d !== 'pattern' && isVariableDeclaration(d) ? heldName(d) : undefined;
   if (held === undefined) return undefined;
   return calleeAt(held.text, held) ?? heldCalleeAt(held.text, held, depth + 1);
 }
 
-export function declaredLocally(name: string, at: ts.Node): boolean {
+export function declaredLocally(name: string, at: Node): boolean {
   return scopedDeclaration(name, at) !== undefined;
-}
-
-export function functionNamed(
-  sourceFile: ts.SourceFile,
-  name: string,
-): ts.FunctionDeclaration | undefined {
-  for (const st of sourceFile.statements) {
-    if (ts.isFunctionDeclaration(st) && st.name?.text === name) return st;
-  }
-  return undefined;
 }

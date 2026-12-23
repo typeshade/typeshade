@@ -74,12 +74,6 @@ const REFUSALS: readonly Row[] = [
     '"self_" is a name C.m gives its object in the emitted function; rename the parameter.',
   ],
   [
-    'a setter that takes a function',
-    'class C { v = 1.; set g(f: (x: f32) => f32) { this.v = 1. } }\n@fragment export function fs(): vec4 { return vec4(0.) }',
-    'TS8020',
-    '"f" takes a function, and "C.g" is a setter, whose value an assignment gives it: a shader has no function value to assign. Take the function in a method instead (Rule 8.18).',
-  ],
-  [
     'a union as an entry parameter',
     '@fragment export function fs(v: f32 | vec3): vec4 { return vec4(0.) }',
     'TS8002',

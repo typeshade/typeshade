@@ -64,7 +64,7 @@ describe('a kernel function declares its workgroup size (proposal 0067)', () => 
     );
     const refusal = [
       "error TS8028 a kernel's size is an attribute on the function declaration: write " +
-        '"@workgroup_size([128]) export function scale(…)", or run "tshc migrate" (change 0130)',
+        '"@workgroup_size([128]) export function scale(…)", or run "typeshade migrate" (change 0130)',
     ];
     expect(compiled(called)).toEqual(refusal);
     expect(edited(called)).toEqual(refusal);

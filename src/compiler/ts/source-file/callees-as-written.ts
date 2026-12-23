@@ -1,8 +1,9 @@
-import ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
+import { isCallExpression } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 
 export function calleesAsWritten(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   funcs: readonly FuncDecl[],
 ): (call: Extract<Expr, { op: 'call' }>) => string | undefined {
   let calls: Map<string, string> | undefined;
@@ -13,14 +14,14 @@ export function calleesAsWritten(
     if (call.span !== undefined) {
       if (calls === undefined) {
         const index = new Map<string, string>();
-        const visit = (node: ts.Node): void => {
-          if (ts.isCallExpression(node)) {
+        const visit = (node: Node): void => {
+          if (isCallExpression(node)) {
             const start = node.getStart(sourceFile);
             const callee = node.expression;
             const at = callee.getStart(sourceFile);
             index.set(`${start}:${node.getEnd() - start}`, textOf(at, callee.getEnd() - at));
           }
-          ts.forEachChild(node, visit);
+          node.forEachChild(visit);
         };
         visit(sourceFile);
         calls = index;

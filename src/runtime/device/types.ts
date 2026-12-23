@@ -18,9 +18,9 @@ import type {
 import type { ZeroedElement } from '../../core/resident.js';
 import type { ChunkRate } from '../chunk.js';
 
-/** How `createDevice()` opens a device. `prefer` and `device` are exclusive in
- * TypeScript and at runtime (change 0085). Compose extra options with an intersection,
- * `DeviceOptions & { label?: string }`; an interface cannot extend this union. */
+/** How `createDevice()` opens a device. It refuses a key that is not listed here, and `prefer`
+ * with `device` (change 0085). A host's own type adds keys as `DeviceOptions & { label?: string }`
+ * (an interface cannot extend this union) and takes them off before the call. */
 export type DeviceOptions = {
   /** WebGPU limits required by this owner, independent of configure(). Requested devices
    * negotiate them with their adapter; supplied devices must already enable them.
@@ -171,7 +171,9 @@ export interface Device {
   sampler(options?: SamplerSource): Sampler;
   /** Load a program from its manifest, as a program runtime does (change 0174). A manifest with
    *  no CPU program is refused on the CPU tier.
-   *  @throws `TypeError` after `dispose()`. */
+   *  @throws `TypeError` after `dispose()`; on every tier, for a second argument that is neither
+   *    an object nor `undefined`, and for a key that `LoadOptions` does not take, also one that
+   *    holds `undefined` (OD-13). */
   load<E extends PackBindings>(program: Pack<E>, options?: LoadOptions): Program<E>;
   /** A frame of this device: the dispatches and passes it records are submitted together
    *  (change 0174). The frame layer is transitional (0174, decision 6).
@@ -206,7 +208,8 @@ export interface Device {
    *  does and stops the clock. It learns the rate of `key` (`chunkRates`), and the report carries
    *  the `chunk` row. The promise resolves after the fence. A plan with no `chunk` runs as before
    *  and does not wait for the fence.
-   *  @throws `TypeError`, as a rejection, for a `chunk` whose `key` is not a non-empty string or
+   *  @throws `TypeError`, as a rejection, for a key that the second argument or `chunk` does not
+   *    take, also one that holds `undefined` (OD-13); for a `chunk` whose `key` is not a non-empty string or
    *    whose `units` is not a whole number of 1 or more; and for a chunked plan inside the body
    *    of another `fuse()`, since it runs alone. */
   fuse(

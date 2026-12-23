@@ -1,4 +1,18 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  Expression,
+  FunctionLikeDeclaration,
+  Node,
+  ParameterDeclaration,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isIdentifier,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
+  isTypeNode,
+} from 'typescript/ast/is';
 import type { FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { TS_CODES } from '../../codes.js';
 import type { LoweringScope } from '../../context.js';
@@ -12,43 +26,47 @@ import { bodyDecidedValue, isBodyDecided } from '../function-signature/body-deci
 
 export function bindParameters(
   stub: FuncDecl,
-  node: ts.FunctionLikeDeclaration,
-  declaredParams: readonly (ts.ParameterDeclaration | undefined)[],
+  node: FunctionLikeDeclaration,
+  declaredParams: readonly (ParameterDeclaration | undefined)[],
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
   // Verifies: Rule 8.8. A whole write rebinds a value local, never the caller's argument.
-  const rebound = new Set<ts.Node>();
-  const seeTarget = (target: ts.Expression): void => {
+  const rebound = new Set<Node>();
+  const seeTarget = (target: Expression): void => {
     target = skipParens(target);
-    if (ts.isIdentifier(target)) {
+    if (isIdentifier(target)) {
       const declared = declarationOf(target);
-      if (declared !== undefined && declaredParams.includes(declared as ts.ParameterDeclaration))
+      if (declared !== undefined && declaredParams.includes(declared as ParameterDeclaration))
         rebound.add(declared);
     }
   };
-  const seeWrites = (at: ts.Node): void => {
-    if (ts.isTypeNode(at)) return;
-    let target: ts.Expression | undefined;
+  const seeWrites = (at: Node): void => {
+    if (isTypeNode(at)) return;
+    let target: Expression | undefined;
     if (
-      ts.isBinaryExpression(at) &&
-      at.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-      at.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+      isBinaryExpression(at) &&
+      at.operatorToken.kind >= SyntaxKind.FirstAssignment &&
+      at.operatorToken.kind <= SyntaxKind.LastAssignment
     )
       target = at.left;
     if (
-      (ts.isPrefixUnaryExpression(at) || ts.isPostfixUnaryExpression(at)) &&
-      (at.operator === ts.SyntaxKind.PlusPlusToken || at.operator === ts.SyntaxKind.MinusMinusToken)
+      (isPrefixUnaryExpression(at) || isPostfixUnaryExpression(at)) &&
+      (at.operator === SyntaxKind.PlusPlusToken || at.operator === SyntaxKind.MinusMinusToken)
     )
       target = at.operand;
     if (target !== undefined) seeTarget(target);
-    ts.forEachChild(at, seeWrites);
+    at.forEachChild(seeWrites);
   };
   if (node.body !== undefined) seeWrites(node.body);
   const parameterLocals: Stmt[] = [];
-  const copied: { declared: ts.ParameterDeclaration; param: FuncDecl['params'][number] }[] = [];
+  const copied: { declared: ParameterDeclaration; param: FuncDecl['params'][number] }[] = [];
   const offset = stub.params.length - declaredParams.length;
+  for (const { name, type } of stub.params.slice(0, offset)) {
+    if (name === 'self_') continue;
+    scope.define({ kind: 'param', name: `#hidden_${name}`, irName: name, type, mutable: true });
+  }
   const parameterNames = new Set<string>();
   stub.params.forEach((p, i) => {
     if (i < offset) return;

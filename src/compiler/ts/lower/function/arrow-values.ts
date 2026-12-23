@@ -1,4 +1,12 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, SourceFile } from 'typescript/ast';
+import {
+  isArrowFunction,
+  isBinaryExpression,
+  isCallExpression,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
+} from 'typescript/ast/is';
 import { type FuncDecl, type Stmt } from '../../../../core/ir/nodes.js';
 import { voidT, type ShaderType } from '../../../../core/ir/types.js';
 import { isIntegerWrittenRead } from '../../abstract-const.js';
@@ -13,23 +21,23 @@ import { noteCallerDecided, readsUndecided } from '../../use-inference.js';
 import { lowerVoidArrowBody } from '../statement/expression-statement.js';
 import { skipParens } from '../function/return-checks.js';
 import { callsVoidFunction } from '../calls-void-function.js';
+import { lowerIntoPlace } from '../counter-reading.js';
 
 export function inferredArrowValue(
-  expr: ts.Expression,
+  expr: Expression,
   stub: FuncDecl,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
   const bare = skipParens(expr);
-  const statement = ts.isPrefixUnaryExpression(bare)
-    ? bare.operator === ts.SyntaxKind.PlusPlusToken ||
-      bare.operator === ts.SyntaxKind.MinusMinusToken
-    : ts.isPostfixUnaryExpression(bare) ||
-      (ts.isBinaryExpression(bare) &&
-        bare.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-        bare.operatorToken.kind <= ts.SyntaxKind.LastAssignment) ||
-      (ts.isCallExpression(bare) && callsVoidFunction(bare, sourceFile, scope, diagnostics));
+  const statement = isPrefixUnaryExpression(bare)
+    ? bare.operator === SyntaxKind.PlusPlusToken || bare.operator === SyntaxKind.MinusMinusToken
+    : isPostfixUnaryExpression(bare) ||
+      (isBinaryExpression(bare) &&
+        bare.operatorToken.kind >= SyntaxKind.FirstAssignment &&
+        bare.operatorToken.kind <= SyntaxKind.LastAssignment) ||
+      (isCallExpression(bare) && callsVoidFunction(bare, sourceFile, scope, diagnostics));
   if (statement) {
     (stub as { ret: ShaderType }).ret = voidT;
     return lowerVoidArrowBody(expr, sourceFile, scope, diagnostics);
@@ -37,7 +45,7 @@ export function inferredArrowValue(
   const lowered = scope.lower.expression(expr, sourceFile, scope, diagnostics);
   if (!lowered) return [];
   if (
-    ts.isArrowFunction(expr.parent) &&
+    isArrowFunction(expr.parent) &&
     (isIntegerWrittenValue(expr) || isIntegerWrittenRead(expr) || readsUndecided(lowered))
   ) {
     noteCallerDecided(sourceFile, expr.parent);
@@ -50,13 +58,13 @@ export function inferredArrowValue(
 }
 
 export function lowerArrowValue(
-  expr: ts.Expression,
+  expr: Expression,
   stub: FuncDecl,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
-  const lowered = scope.lower.expression(expr, sourceFile, scope, diagnostics, stub.ret);
+  const lowered = lowerIntoPlace(expr, stub.ret, sourceFile, scope, diagnostics);
   if (!lowered) return [];
   const retargeted = retargetIntLitCtx(
     retargetIntegerSelection(lowered, expr, stub.ret),

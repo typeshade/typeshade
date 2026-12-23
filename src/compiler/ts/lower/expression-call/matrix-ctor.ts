@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { CallExpression, SourceFile } from 'typescript/ast';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
@@ -7,6 +7,7 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { refuseOptionalUse } from '../optional-values.js';
 import { TS_CODES } from '../../codes.js';
+import { lowerBeside } from '../counter-reading.js';
 import { pushDiag } from '../push-diag.js';
 
 export function broadcastComponentwiseScalar(fn: string, args: readonly Expr[]): Expr[] {
@@ -27,8 +28,8 @@ export function broadcastComponentwiseScalar(fn: string, args: readonly Expr[]):
 
 export function lowerMatrixCtor(
   shape: { cols: 2 | 3 | 4; rows: 2 | 3 | 4 },
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -37,8 +38,9 @@ export function lowerMatrixCtor(
   const shown = authorTypeText(type);
   const colT: ShaderType = { kind: 'vec', n: rows, elem: 'f32' };
   const args: Expr[] = [];
+  const component = node.arguments.length === cols * rows ? f32T : undefined;
   for (const arg of node.arguments) {
-    const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics);
+    const lowered = lowerBeside(arg, component, sourceFile, scope, diagnostics);
     if (!lowered) return undefined;
     if (refuseOptionalUse(lowered, arg, sourceFile, diagnostics)) return undefined;
     args.push(lowered);
