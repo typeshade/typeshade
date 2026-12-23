@@ -3,7 +3,7 @@ import { mapChildren } from '../ir/visit.js';
 import { eachBlockStmt as eachBodyStmt } from './opt/sroa/blocks.js';
 import { adoptTemp } from './inline-small-rename.js';
 import { exprHasEffect, fnWrites, type FnWrites } from './effects.js';
-import { bodyHasRaw } from './opt/expr-utils.js';
+import { inlineFacts, type InlineFacts } from './inline-small-facts.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
 import { familyIndices, nextFamilyIndex, type IndexCounter } from './fresh-names.js';
 import {
@@ -14,7 +14,6 @@ import {
   planOf,
   shadows,
   sensitiveFns,
-  countSites,
   type Plan,
 } from './inline-small-plan.js';
 import { mapExpr } from './opt/ir-transform.js';
@@ -198,7 +197,7 @@ function rewriteExpr(r: Rewriter, e: Expr, cond: boolean, lifted: Stmt[] | undef
   return res.result;
 }
 
-function rewriteBlock(r: Rewriter, body: readonly Stmt[]): Stmt[] {
+export function rewriteBlock(r: Rewriter, body: readonly Stmt[]): Stmt[] {
   const out: Stmt[] = [];
   for (const s of body) {
     const lifted: Stmt[] = [];
@@ -248,17 +247,23 @@ function rewriteBlock(r: Rewriter, body: readonly Stmt[]): Stmt[] {
   return out;
 }
 
-function inlineOne(m: ModuleDecl, plan: Plan, writes: FnWrites, counter: IndexCounter): ModuleDecl {
+function inlineOne(
+  m: ModuleDecl,
+  facts: InlineFacts,
+  plan: Plan,
+  writes: FnWrites,
+  counter: IndexCounter,
+): ModuleDecl {
   const r: Rewriter = { plan, writes, counter, changed: false };
+  const { name } = plan.fn;
   const funcs = m.funcs.map((f) =>
-    f === plan.fn || shadows(plan, f) ? f : { ...f, body: rewriteBlock(r, f.body) },
+    f === plan.fn || !facts.sites(f).has(name) || shadows(plan, f)
+      ? f
+      : { ...f, body: rewriteBlock(r, f.body) },
   );
   if (!r.changed) return m;
-  const stillCalled = countSites(
-    funcs.filter((f) => f.name !== plan.fn.name),
-    plan.fn.name,
-  );
-  return { ...m, funcs: stillCalled > 0 ? funcs : funcs.filter((f) => f.name !== plan.fn.name) };
+  const stillCalled = funcs.some((f) => f.name !== name && facts.sites(f).has(name));
+  return { ...m, funcs: stillCalled ? funcs : funcs.filter((f) => f.name !== name) };
 }
 
 const INLINE_FAMILY = /^_i(\d+)(?:_|[adr])/;
@@ -275,18 +280,19 @@ function tempCounterOf(m: ModuleDecl): IndexCounter {
 }
 
 export function inlineSmall(m: ModuleDecl): ModuleDecl {
-  if (!m.funcs.some(isEntry) || m.funcs.some((f) => bodyHasRaw(f.body))) return m;
+  const facts = inlineFacts();
+  if (!m.funcs.some(isEntry) || m.funcs.some(facts.raw)) return m;
   let cur = m;
   const tried = new Set<string>();
   const counter = tempCounterOf(m);
   for (let i = 0; i < m.funcs.length; i++) {
-    const writes = fnWrites(cur);
-    const sensitive = sensitiveFns(cur);
+    const writes = fnWrites(cur, facts.writes);
+    const sensitive = sensitiveFns(cur, facts);
     let plan: Plan | undefined;
     for (const f of cur.funcs) {
       if (tried.has(f.name)) continue;
-      const raw = planOf(f, cur.funcs, writes, sensitive);
-      const p = raw && settledPlan(raw, cur, writes, sensitive);
+      const raw = planOf(f, cur.funcs, facts, writes, sensitive);
+      const p = raw && settledPlan(raw, cur, facts, writes, sensitive);
       if (p !== undefined) {
         plan = p;
         break;
@@ -294,7 +300,7 @@ export function inlineSmall(m: ModuleDecl): ModuleDecl {
     }
     if (plan === undefined) break;
     tried.add(plan.fn.name);
-    cur = inlineOne(cur, plan, writes, counter);
+    cur = inlineOne(cur, facts, plan, writes, counter);
   }
   return cur;
 }

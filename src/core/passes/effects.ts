@@ -88,6 +88,27 @@ function directWrites(f: FuncDecl, out: Set<string>): void {
   walk(f.body);
 }
 
+export interface WriteFacts {
+  readonly direct: ReadonlySet<string>;
+  readonly calls: readonly (Expr & { op: 'call' })[];
+  readonly owned: ReadonlySet<string>;
+}
+
+export function writeFacts(f: FuncDecl): WriteFacts {
+  const direct = new Set<string>();
+  directWrites(f, direct);
+  const calls: (Expr & { op: 'call' })[] = [];
+  for (const s of f.body)
+    eachStmtExpr(s, (e) =>
+      eachExpr(e, (x) => {
+        if (x.op === 'call') calls.push(x);
+      }),
+    );
+  const owned = new Set<string>(f.params.filter((p) => p.mode !== 'inout').map((p) => p.name));
+  collectLocals(f.body, owned);
+  return { direct, calls, owned };
+}
+
 function inheritedWrites(
   call: Expr & { op: 'call' },
   callee: FuncDecl,
@@ -194,26 +215,21 @@ export function callReadsAny(
   return false;
 }
 
-export function fnWrites(m: ModuleDecl): FnWrites {
+export function fnWrites(m: ModuleDecl, factsOf = writeFacts): FnWrites {
   const hit = memo.get(m);
   if (hit !== undefined) return hit;
   const declared = new Set(m.funcs.map((f) => f.name));
   const writes = new Map<string, Set<string>>();
   const callees = new Map<string, Set<string>>();
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
+  const facts = new Map(m.funcs.map((f) => [f, factsOf(f)]));
+  const owned = new Map<string, ReadonlySet<string>>();
   for (const f of m.funcs) {
-    const w = new Set<string>();
-    directWrites(f, w);
-    writes.set(f.name, w);
-    const c = new Set<string>();
-    calleesOf(f, declared, c);
-    callees.set(f.name, c);
-  }
-  const owned = new Map<string, Set<string>>();
-  for (const f of m.funcs) {
-    const o = new Set<string>(f.params.filter((p) => p.mode !== 'inout').map((p) => p.name));
-    collectLocals(f.body, o);
-    owned.set(f.name, o);
+    const own = facts.get(f)!;
+    writes.set(f.name, new Set(own.direct));
+    const known = own.calls.filter((x) => x.declRef !== undefined || declared.has(x.fn));
+    callees.set(f.name, new Set(known.map((x) => x.fn)));
+    owned.set(f.name, own.owned);
   }
   let changed = true;
   while (changed) {
@@ -221,15 +237,10 @@ export function fnWrites(m: ModuleDecl): FnWrites {
     for (const f of m.funcs) {
       const w = writes.get(f.name)!;
       const before = w.size;
-      for (const s of f.body) {
-        eachStmtExpr(s, (e) => {
-          eachExpr(e, (x) => {
-            if (x.op !== 'call') return;
-            const callee = byName.get(x.fn);
-            if (callee === undefined) return;
-            inheritedWrites(x, callee, writes.get(x.fn) ?? new Set(), owned.get(f.name)!, w);
-          });
-        });
+      for (const x of facts.get(f)!.calls) {
+        const callee = byName.get(x.fn);
+        if (callee !== undefined)
+          inheritedWrites(x, callee, writes.get(x.fn) ?? new Set(), owned.get(f.name)!, w);
       }
       for (const callee of callees.get(f.name)!) {
         const decl = byName.get(callee);
