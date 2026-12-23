@@ -8737,14 +8737,17 @@ module constant or a constant of no fixed type (Rule 5.1). Arithmetic over those
 `new Array(A * B + 1).fill(0.)`, with `const A = 4` and `const B = 3`, is an `array<f32, 13>`.
 Each place takes these lengths:
 
-| Length                                   | Local or `return` | Class field with no written type | `N` of a written `array<T, N>` |
-| ---------------------------------------- | ----------------- | -------------------------------- | ------------------------------ |
-| an integer literal, `4`                  | yes               | yes                              | yes                            |
-| a constant, `A` or `const U: u32 = 12`   | yes               | yes                              | no                             |
-| a member of a namespace, `LIMITS.a`      | yes               | yes                              | no                             |
-| `+`, `-`, `*`, `/` and `%` over those    | yes               | yes                              | no                             |
+| Length                                                    | Local or `return` | Class field with no written type | `N` of a written `array<T, N>` |
+| --- | --- | --- | --- |
+| an integer literal, `4` | yes | yes | yes |
+| a constant, `A` or `const U: u32 = 12` | yes | yes | no |
+| a constant of a namespace, `LIMITS.a` | yes | yes | no |
+| `+`, `-`, `*`, `/` and `%` over those, `U / 5` as a `u32` | yes | yes | no |
+| any other constant expression, `Math.max(A, B)` or `u32(4)` | yes | no: write the type | no |
 
-A length that is no whole number of 1 or more, such as `A / B`, is refused in each place.
+The class field column holds for `new Array(N).fill(v)` and `new Float32Array(N)`; a field takes no
+`Array.from` yet. It reads a constant whose own value is one of the first four rows. A field also needs a whole number at each step, so `A / 8 * 2` needs a written
+type there. A length that is 0 or fractional is refused in each place.
 
 | Written                        | Its value       | What it holds                                                 |
 | ------------------------------ | --------------- | ------------------------------------------------------------- |

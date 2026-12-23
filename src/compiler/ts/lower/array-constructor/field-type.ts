@@ -11,7 +11,7 @@ import { f32T } from '../../../../core/ir/types.js';
 import { isIntegerLiteralTree } from '../../lit-coerce.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
 import { constructedLength, fillFormOf, unparenthesized } from './form.js';
-import { writtenLength } from './written-length.js';
+import { fieldLength } from './field-length.js';
 
 function fromElement(
   call: CallExpression,
@@ -30,7 +30,7 @@ export function constructedArrayType(
   elementOf: (e: Expression, sourceFile: SourceFile) => ShaderType | undefined,
 ): ShaderType | undefined {
   const length = constructedLength(e);
-  const n = length === undefined ? undefined : writtenLength(length);
+  const n = length === undefined ? undefined : fieldLength(length);
   if (n === undefined || n < 1) return undefined;
   const x = unparenthesized(e);
   let elem: ShaderType | undefined;
