@@ -6,6 +6,7 @@ import { logicalTypeKey as typeKey } from '../optional.js';
 import { writtenValueOf } from '../typed-float-lit.js';
 import { emittedNumber, oneNumber, type OneNumber } from './float-exact.js';
 import { foldConstNumber } from './fold-const.js';
+import { castOf } from '../../../core/ir/cast-of.js';
 
 function withRoundedConversions(e: Expr, scope: LoweringScope): Expr {
   if (e.op === 'lit' && typeof e.value === 'number') {
@@ -16,7 +17,7 @@ function withRoundedConversions(e: Expr, scope: LoweringScope): Expr {
     return written === undefined ? e : { op: 'lit', type: e.type, value: written };
   }
   const over = mapChildren(e, (c) => withRoundedConversions(c, scope));
-  const isConversion = over.op === 'call' && over.fn === 'f32' && over.args.length === 1;
+  const isConversion = over.op === 'call' && castOf(over) === 'f32' && over.args.length === 1;
   if (!isConversion || typeKey(over.type) !== 'f32') return over;
   const value = foldConstNumber(over.args[0]!, scope);
   return value === undefined ? over : { op: 'lit', type: over.type, value: Math.fround(value) };

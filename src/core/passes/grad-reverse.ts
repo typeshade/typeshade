@@ -1,6 +1,6 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt, StructDecl } from '../ir/nodes.js';
 import { type ShaderType, typeKey } from '../ir/types.js';
-import { isKnownIntrinsic } from '../intrinsics.js';
+import { isBuiltinCall } from '../builtin-ids.js';
 import { mapExpr } from './opt/ir-transform.js';
 import { F32, bin, call, lit, neg, zero } from './grad/expr-constructors.js';
 import { containsBreak } from './grad/control-flow.js';
@@ -43,8 +43,7 @@ const isMat = (t: ShaderType): boolean => t.kind === 'mat';
 const isUserCall = (
   funcs: ReadonlyMap<string, FuncDecl>,
   e: Extract<Expr, { op: 'call' }>,
-): FuncDecl | undefined =>
-  e.declRef === undefined && isKnownIntrinsic(e.fn) ? undefined : funcs.get(e.fn);
+): FuncDecl | undefined => (isBuiltinCall(e) ? undefined : funcs.get(e.fn));
 
 export function gradReverse(
   m: ModuleDecl,

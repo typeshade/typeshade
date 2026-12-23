@@ -56,6 +56,7 @@ import {
   type Value,
 } from './value.js';
 import { heldAs, vectorKind, writtenKind } from './written-kind.js';
+import { constructorCallee } from '../constructor-callee.js';
 
 const STEPS = 5000;
 const DEPTH = 200;
@@ -218,8 +219,9 @@ export class KnownValues {
     if (!isIdentifier(n.expression) || n.questionDotToken !== undefined) return undefined;
     const name = n.expression.text;
     const args = n.arguments;
-    if ((name === 'i32' || name === 'u32') && args.length === 1) {
-      return convertedTo(this.at(args[0]!, call), name);
+    const made = constructorCallee(n);
+    if ((made === 'i32' || made === 'u32') && args.length === 1) {
+      return convertedTo(this.at(args[0]!, call), made);
     }
     const f = calleeAt(name, n, Infinity);
     if (f !== undefined) return this.returned(f, n, call);
@@ -229,11 +231,12 @@ export class KnownValues {
       return this.chosen(args[2]!, args[1]!, args[0]!, call);
     }
     const types = n.typeArguments?.map((t) => t.getText()).join(',');
-    if (name === 'array' && n.typeArguments?.[0] !== undefined) {
+    if (made === 'array' && n.typeArguments?.[0] !== undefined) {
       const kind = { array: writtenKind(n.typeArguments[0]) };
       return heldAs(kind, this.list('array', args, call));
     }
-    const vector = vectorKind(types === undefined ? name : `${name}<${types}>`);
+    if (made === undefined) return undefined;
+    const vector = vectorKind(types === undefined ? made : `${made}<${types}>`);
     return vector === undefined ? undefined : this.constructed(vector, args, call);
   }
 

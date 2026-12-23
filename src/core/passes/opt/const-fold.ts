@@ -20,6 +20,7 @@ import { boolT } from '../../ir/index.js';
 import { mapExpr, mapModuleExprs } from './ir-transform.js';
 import { foldIntLit, intElemOf, wrapInt } from './expr-utils.js';
 import { EXACT_BUILTINS } from '../../scalar-arith.js';
+import { castOf, integerCastOf } from '../../ir/cast-of.js';
 
 /** An INTEGER conversion of an integer literal, folded to the literal the target holds (#154).
  *
@@ -42,7 +43,7 @@ import { EXACT_BUILTINS } from '../../scalar-arith.js';
  *  out-of-range float conversion is where the two targets genuinely differ, and the front end
  *  refuses that one rather than picking a winner. */
 function foldIntConvert(e: Extract<Expr, { op: 'call' }>): Expr | undefined {
-  if (e.declRef !== undefined || (e.fn !== 'i32' && e.fn !== 'u32')) return undefined;
+  if (integerCastOf(e) === undefined) return undefined;
   const to = intElemOf(e.type);
   if (to === undefined || e.args.length !== 1) return undefined;
   const arg = e.args[0]!;
@@ -57,7 +58,7 @@ function foldIntConvert(e: Extract<Expr, { op: 'call' }>): Expr | undefined {
  *  the oracle and this fold agree; a larger one may round, and is left to the target. An unrolled
  *  loop leaves `f32(1u)` where the counter was (#845). */
 function foldIntToF32(e: Extract<Expr, { op: 'call' }>): Expr | undefined {
-  if (e.declRef !== undefined || e.fn !== 'f32' || e.args.length !== 1) return undefined;
+  if (castOf(e) !== 'f32' || e.args.length !== 1) return undefined;
   if (e.type.kind !== 'scalar' || e.type.scalar !== 'f32') return undefined;
   const arg = e.args[0]!;
   if (arg.op !== 'lit' || typeof arg.value !== 'number' || intElemOf(arg.type) === undefined) {

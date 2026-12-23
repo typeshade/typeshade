@@ -13,6 +13,7 @@ const VALUES = {
   f32: Math.fround,
   i32: (v: number): number => Math.trunc(v) | 0,
   u32: (v: number): number => Math.trunc(v) >>> 0,
+  select: (no: unknown, yes: unknown, when: boolean): unknown => (when ? yes : no),
 };
 
 export const fragmentProgram = (body: string, before = ''): string =>
@@ -33,7 +34,9 @@ export function typescriptModule(
   ).outputText;
   const values = { ...VALUES, ...shims };
   const exports: Record<string, (...args: unknown[]) => unknown> = {};
-  new Function('exports', ...Object.keys(values), js)(exports, ...Object.values(values));
+  new Function(...Object.keys(values), `return (exports) => {${js}\n};`)(...Object.values(values))(
+    exports,
+  );
   return exports;
 }
 

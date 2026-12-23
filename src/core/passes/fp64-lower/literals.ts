@@ -1,9 +1,11 @@
 import { LARGEST_WHOLE_POWER } from '../../fp64/df64-lib/derived-scalar.js';
+import { castOf } from '../../ir/cast-of.js';
 import type { Expr } from '../../ir/nodes.js';
 import { isF64 } from '../../ir/types.js';
 
 export function literalValue(x: Expr): number | undefined {
-  if (x.op === 'call' && x.fn === 'f64' && x.args.length === 1) return literalValue(x.args[0]!);
+  if (x.op === 'call' && castOf(x) === 'f64' && x.args.length === 1)
+    return literalValue(x.args[0]!);
   if (x.op === 'unop') {
     const value = literalValue(x.a);
     return value && -value;

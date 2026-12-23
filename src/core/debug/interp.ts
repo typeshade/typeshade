@@ -53,6 +53,7 @@ import {
   matrixSlot,
   type Place,
 } from '../cpu-runtime/column-element.js';
+import { saturatingCastOf } from '../ir/cast-of.js';
 import { bindValue } from '../oracle/bind-value.js';
 export type {
   StepFrame,
@@ -166,10 +167,9 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
         });
         return undefined as unknown as CpuValue;
       }
-      if (e.fn === 'u32' || e.fn === 'i32') {
-        const from = elemKindOf(e.args[0]!.type);
-        if (from === 'f64' || from === 'f32')
-          return convertComponent(args[0] as number, from, e.fn);
+      const cast = saturatingCastOf(e);
+      if (cast !== undefined) {
+        return convertComponent(args[0] as number, elemKindOf(e.args[0]!.type)!, cast);
       }
       if (e.declRef === undefined && e.fn === 'transpose') {
         const t = e.args[0]!.type;
