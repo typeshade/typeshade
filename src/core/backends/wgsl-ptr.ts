@@ -49,8 +49,8 @@ type Token = PtrSpace | 'value';
 type Param = FuncDecl['params'][number];
 
 /** The space each pointer parameter of a declaration points into. Written by
- *  {@link pointerSpaces} and read by the backend's `paramDecl`; a declaration nothing put here
- *  has none, and `function` is what a pointer parameter defaults to. */
+ *  {@link pointerSpaces} and read by the backend's `paramDecl`; a parameter without this
+ *  property has none, and `function` is what a pointer parameter defaults to. */
 const SPACE: unique symbol = Symbol('address space');
 
 /** The space `p` points into: what {@link pointerSpaces} decided, or `function`. */
