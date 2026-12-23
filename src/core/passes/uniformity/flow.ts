@@ -16,7 +16,8 @@ export const afterLoop = (via: Via | undefined): Via =>
 export function writesIn(stmts: readonly Stmt[]): number {
   let n = 0;
   const count = (s: Stmt): void => {
-    if (s.s === 'let' || s.s === 'var' || s.s === 'assign' || s.s === 'assignOp') n++;
+    if (s.s === 'let' || s.s === 'var' || s.s === 'assign' || s.s === 'assignOp' || s.s === 'call')
+      n++;
     eachStmtExpr(s, () => undefined, count);
   };
   for (const s of stmts) count(s);

@@ -236,6 +236,7 @@ import { gateBrowserSettings, verifyGateGpu } from './gate-browser.js';
 import { RECURSION_SOURCE } from './compile-gate-recursion.js';
 import { TEMPORARY_NAME_SOURCES } from './compile-gate-temporary-names.js';
 import { HELPER_NAME_SOURCES } from './compile-gate-helper-names.js';
+import { STORAGE_COPY_SOURCES } from './compile-gate-storage-copies.js';
 import { WRITTEN_COUNTER_SOURCES } from './compile-gate-written-counter.js';
 import { mutantCorpus, mutantJobs, mutantVerdicts, type MutantInfo } from './mutant-arm.js';
 import {
@@ -247,6 +248,7 @@ import {
   type BoundForm,
 } from '../src/testing/const-bind-sources.js';
 import { compactJobs } from './compile-gate-compact.js';
+import { MODULE_OBJECT_NAME_SOURCES } from './compile-gate-module-object-names.js';
 import { rhiConformanceBundle, rhiConformanceVerdicts } from './rhi-conformance-arm.js';
 import { hostCanvasBundle, hostCanvasVerdicts } from './host-canvas-arm.js';
 import type { HostCanvasReport } from './host-canvas-cases.js';
@@ -1473,9 +1475,25 @@ const TEMPORARY_NAME_EXAMPLES = TEMPORARY_NAME_SOURCES.map(({ id, source }) => {
   return { id, module: c.module, renderable: true };
 });
 
+/** The programs that read a storage array whole (#2483), judged as examples are. */
+const STORAGE_COPY_EXAMPLES = STORAGE_COPY_SOURCES.map(({ id, source }) => {
+  const c = compile(source);
+  const errors = c.diagnostics.filter((d) => d.category === 'error');
+  if (errors.length > 0) throw new Error(`${id} does not compile: ${errors[0]!.message}`);
+  return { id, module: c.module, renderable: true };
+});
+
 /** The programs where an authored name has the spelling of a helper the compiler adds (#2141,
  *  Rule 3.2), judged as examples are. */
 const HELPER_NAME_EXAMPLES = HELPER_NAME_SOURCES.map(({ id, source }) => {
+  const c = compile(source);
+  const errors = c.diagnostics.filter((d) => d.category === 'error');
+  if (errors.length > 0) throw new Error(`${id} does not compile: ${errors[0]!.message}`);
+  return { id, module: c.module, renderable: true };
+});
+
+/** The programs where a parameter has the name of a module object (#2628), judged as examples are. */
+const MODULE_OBJECT_NAME_EXAMPLES = MODULE_OBJECT_NAME_SOURCES.map(({ id, source }) => {
   const c = compile(source);
   const errors = c.diagnostics.filter((d) => d.category === 'error');
   if (errors.length > 0) throw new Error(`${id} does not compile: ${errors[0]!.message}`);
@@ -2517,9 +2535,11 @@ function readableJobs(): Job[] {
     ...ENTRY_WRAPPER_EXAMPLES,
     ...MOVED_LOCAL_EXAMPLES,
     ...ENDLESS_LOOP_EXAMPLES,
+    ...MODULE_OBJECT_NAME_EXAMPLES,
     ...SHADOWED_CALL_EXAMPLES,
     ...TEMPORARY_NAME_EXAMPLES,
     ...HELPER_NAME_EXAMPLES,
+    ...STORAGE_COPY_EXAMPLES,
     ...WRITTEN_COUNTER_EXAMPLES,
     ...CONST_CALL_EXAMPLES,
     ...CONST_BIND_EXAMPLES,

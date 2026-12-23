@@ -29,10 +29,10 @@
 // place, or one that can change while the callee runs (below): that call keeps the copy it had.
 
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
-import { stageOf } from '../ir/nodes.js';
 import { mapStmt } from '../passes/opt/ir-transform.js';
 import { eachStmtExpr } from '../ir/visit.js';
 import { eachExpr } from '../ir/visit.js';
+import { readsInPlace } from '../passes/reads-in-place.js';
 import { fnWrites, SYNC_WRITE, type FnWrites } from '../passes/effects.js';
 
 /** A WGSL address space a pointer parameter can point into. `storage_read` is a pointer into a
@@ -93,23 +93,6 @@ function spaceOfArg(e: Expr, m: ModuleDecl): PtrSpace {
   if (v !== undefined) return v.space === 'workgroup' ? 'workgroup' : 'private';
   return 'function';
 }
-
-/** Whether a struct is the fp64 lowering's spelling of a `vec64` or a `mat64` (fp64-lower.ts
- *  reserves both prefixes): a vector or a matrix in the source, which Rule 8.28 does not
- *  cover, since a copy of one is a register move. */
-const isLoweredNumber = (name: string): boolean =>
-  name.startsWith('DF64Vec') || name.startsWith('DF64Mat');
-
-/** Whether `p` of `f` is a parameter the callee only reads and a call may hand a place by
- *  pointer (Rule 8.28): a struct or an array, taken by value, of a function that is
- *  not an entry point. A by-value parameter is never written in WGSL, which refuses an
- *  assignment to one, so the IR never writes it either. */
-const readsInPlace = (f: FuncDecl, p: Param): boolean =>
-  p.mode === undefined &&
-  stageOf(f) === undefined &&
-  p.builtin === undefined &&
-  p.location === undefined &&
-  ((p.type.kind === 'struct' && !isLoweredNumber(p.type.name)) || p.type.kind === 'array');
 
 /** The parameters of `f` a copy's key has a position for: each one it writes through, and each
  *  one it only reads that a place may reach by pointer. */
