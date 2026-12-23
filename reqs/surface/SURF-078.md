@@ -4,7 +4,7 @@ derived: false
 level: 78
 links:
 - RULE-1122: nwx5rIJLmy6dnWlPUr6iBujW_5A-6wD-6W47z5vwgrI=
-- RULE-1207: 1XMN0n7mE_J3WV3MD4NsmtvpLFc0XPCe9AVv-9iiZCA=
+- RULE-1207: R6I_DSNzqLMrGGBIADc7iwEtU29oQ1Qn4uMqqIMZVeQ=
 normative: true
 ref: ''
 reviewed: cSCDFfUVt0I0EInWMfOXICisMx0rDb-8p-2qEGNgeec=
