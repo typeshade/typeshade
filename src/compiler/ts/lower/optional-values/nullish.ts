@@ -29,7 +29,30 @@ import { refuseReadonlyWrite } from '../class-access.js';
 import { pushDiag } from './diagnostic.js';
 import { anOf } from './sentences.js';
 import { bindIndexes } from '../statement/bind-indexes.js';
-import { lowerOptionalOperand, once } from './operands.js';
+import { lowerOptionalOperand, narrowedScalarField, once } from './operands.js';
+
+function heldOrRight(
+  node: BinaryExpression,
+  held: Expr,
+  holder: Expr,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined {
+  const said: TsCompilerDiagnostic[] = [];
+  const lower = (): Expr | undefined => {
+    const mark = scope.hoistMark();
+    const right = scope.lower.expression(node.right, sourceFile, scope, said, held.type);
+    const setup = scope.takeHoisted(mark);
+    if (right === undefined || said.some((d) => d.category === 'error')) return undefined;
+    const other = retargetIntLitCtx(right, node.right, held.type);
+    if (typeKey(other.type) !== typeKey(held.type)) return undefined;
+    return scope.selectWithSetup(node, presentFlagOf(holder), held, other, [], setup);
+  };
+  const chosen = scope.keepingIf(lower, (made) => made !== undefined);
+  if (chosen !== undefined) diagnostics.push(...said);
+  return chosen;
+}
 
 export function lowerNullish(
   node: BinaryExpression,
@@ -42,6 +65,9 @@ export function lowerNullish(
   if (left === undefined) return undefined;
   const inner = optionalInner(left.type);
   if (inner === undefined) {
+    const holder = narrowedScalarField(left, node.left);
+    if (holder !== undefined)
+      return heldOrRight(node, left, holder, sourceFile, scope, diagnostics) ?? left;
     scope.withoutTrace(() => scope.lower.expression(node.right, sourceFile, scope, [], left.type));
     return left;
   }
