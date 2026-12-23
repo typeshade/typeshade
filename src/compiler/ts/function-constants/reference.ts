@@ -170,6 +170,12 @@ function holdsFunctions(expr: Expression, decl: ConstantSite): boolean {
   return of !== undefined && isVariableDeclaration(of) && of.end <= decl.pos && isFunctionData(of);
 }
 
+export function writesArrow(decl: ConstantSite): boolean {
+  const walk = (at: Node): true | undefined =>
+    isArrowFunction(at) || isFunctionExpression(at) ? true : at.forEachChild(walk);
+  return decl.initializer !== undefined && walk(decl.initializer) === true;
+}
+
 export function laterReadOf(at: Node, decl: ConstantSite): Identifier | undefined {
   if (isArrowFunction(at) || isFunctionExpression(at)) return undefined;
   if (isIdentifier(at)) {

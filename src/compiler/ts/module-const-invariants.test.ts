@@ -116,10 +116,18 @@ describe('a static field that shares its emitted name with another', () => {
 });
 
 describe('a static field that holds a function', () => {
-  it('is refused once, as a static method, and is no module constant', () => {
-    bothRefuse(
+  it('is a static method, and no module constant', () => {
+    bothTake(
       program(
         'class S { static twice = (x: f32): f32 => x * 2.; }',
+        'export function f(): f32 { return S.twice(1.); }',
+      ),
+    );
+  });
+  it('is refused once where the program writes it', () => {
+    bothRefuse(
+      program(
+        'class S { static twice = (x: f32): f32 => x * 2.; static set(): void { S.twice = S.twice; } }',
         'export function f(): f32 { return S.twice(1.); }',
       ),
       'TS8035',

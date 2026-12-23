@@ -14,7 +14,7 @@ import { holdsFunction } from '../class-names/method-shape.js';
 import { isStaticMember } from '../class-names/member-modifiers.js';
 import { emittedClassName, shadowedStaticFields } from '../class-names/static-fields.js';
 import { writtenStaticFields } from '../class-names.js';
-import type { LoweringScope } from '../context.js';
+import { refusedDeclarationsOf, type LoweringScope } from '../context.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { unknownIdentifierSentence } from '../unknown-sentences.js';
@@ -29,7 +29,14 @@ import { staticConstName } from '../static-const-name.js';
 import type { CollectedStruct } from '../struct-model.js';
 import type { DeclaredSymbolSink } from '../symbols.js';
 import { aliasTarget } from './alias.js';
-import { functionReference, isFunctionData, laterReadOf, type ConstantSite } from './reference.js';
+import {
+  functionReference,
+  isFunctionData,
+  laterReadOf,
+  writesArrow,
+  type ConstantSite,
+  type FunctionReference,
+} from './reference.js';
 import { noteStaticHolder } from './static-holders.js';
 
 export type ModuleTables = readonly [
@@ -82,10 +89,21 @@ function sitesOf(sourceFile: SourceFile): Site[] {
   return out;
 }
 
+function readyNow(
+  reference: FunctionReference,
+  scope: LoweringScope,
+  sourceFile: SourceFile,
+): boolean {
+  if (reference.generic) return false;
+  const target = scope.calleeTable().get(reference.emitted);
+  return target !== undefined && scope.calleeReady(target, reference.at, sourceFile, []);
+}
+
 export function holdFunctionConstants(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   tables: ModuleTables,
+  phase: 'ready' | 'all',
 ): FuncDecl[] {
   const [callees, consts, bindings, structs, symbols, overrides, vars] = tables;
   const added: FuncDecl[] = [];
@@ -110,10 +128,15 @@ export function holdFunctionConstants(
     if (site.cls !== undefined) scope.setStaticClass(emittedClassName(site.cls));
     return scope;
   };
+  let waiting = false;
   for (const site of sitesOf(sourceFile)) {
+    if (callees.has(site.aliasName) || consts.some((c) => c.name === site.aliasName)) continue;
+    if (refusedDeclarationsOf(callees).has(site.aliasName)) continue;
     const reference = functionReference(site.decl);
     if (reference !== undefined) {
-      if (callees.has(site.aliasName)) continue;
+      if (phase === 'ready' && !readyNow(reference, scopeAt(site, site.aliasName), sourceFile)) {
+        continue;
+      }
       const held = aliasTarget(
         { decl: site.decl, emitted: site.aliasName, reference },
         scopeAt(site, site.aliasName),
@@ -127,6 +150,8 @@ export function holdFunctionConstants(
       continue;
     }
     if (!isFunctionData(site.decl)) continue;
+    waiting ||= phase === 'ready' && writesArrow(site.decl);
+    if (waiting) continue;
     const later = laterReadOf(site.decl.initializer!, site.decl);
     if (later !== undefined) {
       const said = unknownIdentifierSentence(later, '');

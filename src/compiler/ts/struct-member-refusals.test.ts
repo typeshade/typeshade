@@ -312,7 +312,10 @@ describe('what the class body says once, and what a use adds nothing to', () => 
 
   it('a static field that holds a function is a static method', () => {
     refuses(
-      program(`class A { static f: () => f32 = () => 1.; x: f32 = 1.; }`, 'const a = new A();'),
+      program(
+        `class A { static f: () => f32 = () => 1.; x: f32 = 1.; static g(): void { A.f = A.f; } }`,
+        'const a = new A();',
+      ),
       [T35('A static field holding a function is a static method: write "static f(...) { ... }".')],
     );
   });

@@ -888,6 +888,8 @@ export function lowerSourceFunctions(
     }
     return progressed;
   };
+  const tables = [callees, consts, bindings, structs, symbols, overrides, vars] as const;
+  funcs.push(...holdFunctionConstants(sourceFile, diagnostics, tables, 'ready'));
   while (lowerAll([], false));
   lowerAll(diagnostics, true);
   bodiesOpen = true;
@@ -1556,8 +1558,7 @@ export function lowerSourceFunctions(
     fillLifted(mine, sf, diags);
     return stub;
   };
-  const tables = [callees, consts, bindings, structs, symbols, overrides, vars] as const;
-  funcs.push(...holdFunctionConstants(sourceFile, diagnostics, tables));
+  funcs.push(...holdFunctionConstants(sourceFile, diagnostics, tables, 'all'));
   for (const cf of classFns) {
     if (cf.takesFunctions !== undefined) continue;
     if (decidedByCallers.has(cf.stub) && cf.node !== undefined) {

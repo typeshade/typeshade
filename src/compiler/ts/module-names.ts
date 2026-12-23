@@ -33,6 +33,7 @@ import { foldConstComponents } from './loop-bound/const-components.js';
 import { intElemOf } from '../../core/passes/opt/expr-utils.js';
 import { isConstEvaluableMathFn } from './math-alias.js';
 import { eachNamespaceStatement, namespaceMemberName, qualifiedParts } from './namespaces.js';
+import { functionReference } from './function-constants/reference.js';
 import { localFunctionOf } from './lower/local-functions/model.js';
 import { declarationOf, importsName } from './lower/closures.js';
 import { newTargetOf } from './lower/new-target.js';
@@ -103,7 +104,8 @@ function callsDeclared(callee: Expression): boolean {
   if (dotted) return isClassDeclaration(decl) || isModuleDeclaration(decl);
   return (
     isFunctionDeclaration(decl) ||
-    (isVariableDeclaration(decl) && localFunctionOf(decl) !== undefined)
+    (isVariableDeclaration(decl) &&
+      (localFunctionOf(decl) !== undefined || functionReference(decl) !== undefined))
   );
 }
 
