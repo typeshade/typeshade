@@ -1,4 +1,5 @@
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
+import { stageOf } from '../ir/index.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../ir/visit.js';
 import { UnsupportedFeatureError } from '../backend.js';
 import { callArgAccess } from './access.js';
@@ -306,6 +307,7 @@ export function sequenceHostCalls(m: ModuleDecl): ModuleDecl {
       reads,
       discarding,
       shared,
+      stage: stageOf(f),
       names: tempCounter(['_hs'], taken, taken),
     };
     return { ...f, body: block(cx, f.body) };

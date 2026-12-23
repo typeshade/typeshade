@@ -1,4 +1,4 @@
-import type { Expr, ModuleDecl, ShaderType, Stmt } from '../../ir/index.js';
+import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../../ir/index.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../ir/visit.js';
 import {
   callReadsAny,
@@ -14,6 +14,7 @@ export interface Order {
   readonly reads: FnReads;
   readonly discarding: ReadonlySet<string>;
   readonly shared: ReadonlySet<string>;
+  readonly stage: FuncDecl['stage'];
 }
 
 export function discardingFns(m: ModuleDecl): ReadonlySet<string> {
@@ -85,8 +86,8 @@ const elementOf = (t: ShaderType & { kind: 'scalar' | 'vec' }): string =>
 export const keepsOperands = (bop: string, type: ShaderType): boolean =>
   bop !== '%' && floats(type);
 
-const keepsInPlace = (e: Expr): boolean =>
-  e.op === 'construct' ||
+const keepsInPlace = (order: Order, e: Expr): boolean =>
+  (e.op === 'construct' && (e.type.kind !== 'struct' || order.stage === 'vertex')) ||
   e.op === 'member' ||
   (e.op === 'unop' && floats(e.type)) ||
   (e.op === 'binop' && keepsOperands(e.bop, e.type));
@@ -107,7 +108,7 @@ export function directHostCall(
 ): Expr | undefined {
   if (e.op === 'call' && reachesHost(e.fn, order.writes))
     return e.args.some((a) => acts(order, a)) ? undefined : e;
-  if (!keepsInPlace(e)) return undefined;
+  if (!keepsInPlace(order, e)) return undefined;
   const kids = childrenOf(e);
   const at = kids.findIndex((k) => hostCallCount(k, order.writes) > 0);
   if (at < 0 || kids.slice(at + 1).some((k) => hasEffect(order, written, k))) return undefined;
