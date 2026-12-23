@@ -152,67 +152,37 @@ function constructorMatchesIn(fileName: string, text: string): string[] {
   return found;
 }
 
-const KNOWN: readonly string[] = [
-  'compiler/ts/abstract-const.ts: /^(i32|u32|f32|f16|bool|vec[234][iuf]?|mat[234](x[234])?f?|array)$/.test(callee.text)',
-  'compiler/ts/abstract-const.ts: CASTS.has(callee.text)',
-  'compiler/ts/abstract-const.ts: TYPED_BUILTIN.test(callee)',
-  'compiler/ts/abstract-const.ts: TYPED_BUILTIN.test(init.expression.text)',
-  'compiler/ts/abstract-const.ts: TYPED_BUILTIN.test(object.expression.text)',
-  'compiler/ts/abstract-const.ts: VALUE_TYPE.test(n.expression.text)',
-  "compiler/ts/abstract-const.ts: callee === 'f32'",
-  "compiler/ts/abstract-const.ts: callee === 'i32'",
-  "compiler/ts/abstract-const.ts: callee === 'u32'",
-  'compiler/ts/abstract-const.ts: scalarOfTypeText(callee)',
-  'compiler/ts/abstract-const.ts: scalarOfTypeText(e.expression.text)',
-  'compiler/ts/abstract-const/constant-value.ts: /^[iu]32$/.test(n.expression.getText())',
-  "compiler/ts/abstract-const/converting-readers.ts: p.expression.text === 'i32'",
-  "compiler/ts/abstract-const/converting-readers.ts: p.expression.text === 'u32'",
-  "compiler/ts/abstract-const/edited-quotient.ts: n.expression.getText() === 'f32'",
-  "compiler/ts/abstract-const/edited-quotient.ts: type !== 'f32'",
-  "compiler/ts/abstract-const/edited-quotient.ts: type !== 'i32'",
-  "compiler/ts/abstract-const/edited-quotient.ts: type !== 'u32'",
-  "compiler/ts/abstract-const/edited-quotient.ts: type === 'f32'",
-  'compiler/ts/abstract-const/element-stores.ts: TYPED_AGGREGATE.test(init.expression.text)',
-  'compiler/ts/abstract-const/float-valued.ts: FLOAT_TYPE.test(name)',
-  "compiler/ts/abstract-const/held-use.ts: p.expression.text === 'u32'",
-  "compiler/ts/abstract-const/i32-minimum.ts: isCall(up, 'i32')",
-  "compiler/ts/abstract-const/known-value/known-value.ts: name === 'array'",
-  "compiler/ts/abstract-const/known-value/known-value.ts: name === 'i32'",
-  "compiler/ts/abstract-const/known-value/known-value.ts: name === 'u32'",
-  'compiler/ts/abstract-const/known-value/known-value.ts: vectorKind(types === undefined ? name : `${name}<${types}>`)',
-  'compiler/ts/abstract-const/number-of.ts: isIntegerType(type)',
-  "compiler/ts/abstract-const/quotient-readers.ts: callee === 'f32'",
-  "compiler/ts/abstract-const/quotient-readers.ts: callee === 'i32'",
-  "compiler/ts/abstract-const/quotient-readers.ts: callee === 'u32'",
-  'compiler/ts/abstract-const/quotient-readers.ts: scalarOfTypeText(callee)',
-  'compiler/ts/abstract-const/reduce-reads.ts: INITIALS.has(initial.expression.text)',
-  'compiler/ts/abstract-const/syntax-lookup.ts: /^(vec[234]|mat[234]x[234])$/.test(callee.text)',
-  'compiler/ts/abstract-const/syntax-lookup.ts: /^(vec[234]|mat[234]x[234])[uifh]$/.test(callee.text)',
-  'compiler/ts/abstract-const/typed-node.ts: /^(i32|u32|f32|vec[234][iuf]?)$/.test(n.expression.text)',
-  'compiler/ts/abstract-const/written-conversion.ts: TYPED_CONSTRUCTOR.test(n.expression.text)',
-  'compiler/ts/abstract-const/written-conversion.ts: WRITTEN_CONVERSION.test(n.expression.text)',
-  "compiler/ts/abstract-const/written-syntax.ts: n.expression.getText() === 'i32'",
-  'compiler/ts/initializer-type.ts: lookupTypeName(e.expression.text)',
-  'compiler/ts/lower/control/for-header.ts: COUNTER_TYPES.includes(start.expression.text)',
-  'compiler/ts/lower/expression-call.ts: MAT_CTOR[name]',
-  'compiler/ts/lower/expression-call.ts: SCALAR_CAST[name]',
-  'compiler/ts/lower/expression-call.ts: VEC_CTOR[name]',
-  "compiler/ts/lower/expression-call.ts: name === 'array'",
-  'compiler/ts/lower/statement/pattern-element-source.ts: TYPE_CONSTRUCTOR.test(callee.text)',
-  "compiler/ts/lower/statement/pattern-element-source.ts: callee.text === 'array'",
-  'compiler/ts/lower/two-reading-consumer.ts: /^(u32|i32)$/.test(callee.text)',
-  "compiler/ts/lower/two-reading-consumer.ts: callee.text === 'array'",
-  'compiler/ts/lower/two-reading-value.ts: /^(u32|i32)$/.test(n.expression.getText())',
-  "compiler/ts/lower/written-check.ts: n.expression.text === 'array'",
-  'compiler/ts/lower/written-forms.ts: /^vec[234]([iu])?$/.exec(callee.text)',
-  "compiler/ts/lower/written-shape.ts: callee === 'array'",
-  "compiler/ts/lower/written-shape.ts: callee === 'i32'",
-  "compiler/ts/lower/written-shape.ts: callee === 'u32'",
-  "compiler/ts/rounded-float-lit.ts: n.expression.text === 'f32'",
-  "compiler/ts/written-literal.ts: ['i32', 'u32', 'f32'].includes(n.expression.text)",
-  'core/backends/glsl/value-range.ts: CONVERSIONS.has(fn)',
-  'core/passes/opt/if-convert/pure.ts: PURE_CALLS.has(e.fn)',
-];
+const RESOLVED_FIRST = 'the declaration of the name took the call in the lines above';
+const ASKED: ReadonlyMap<string, string> = new Map([
+  [
+    'compiler/ts/abstract-const.ts: CASTS.has(callee.text)',
+    'a declared name gives no origin on either side of the test',
+  ],
+  [
+    'compiler/ts/abstract-const.ts: scalarOfTypeText(e.expression.text)',
+    'the name follows `new`, so it names a class and no function',
+  ],
+  [
+    'compiler/ts/abstract-const/reduce-reads.ts: INITIALS.has(initial.expression.text)',
+    'the next test refuses a name that the file declares anywhere',
+  ],
+  [
+    'compiler/ts/lower/control/for-header.ts: COUNTER_TYPES.includes(start.expression.text)',
+    'the next test, `builtin`, resolves the name in the scope',
+  ],
+  ['compiler/ts/lower/expression-call.ts: MAT_CTOR[name]', RESOLVED_FIRST],
+  ['compiler/ts/lower/expression-call.ts: SCALAR_CAST[name]', RESOLVED_FIRST],
+  ['compiler/ts/lower/expression-call.ts: VEC_CTOR[name]', RESOLVED_FIRST],
+  ["compiler/ts/lower/expression-call.ts: name === 'array'", RESOLVED_FIRST],
+  [
+    'core/backends/glsl/value-range.ts: CONVERSIONS.has(fn)',
+    'each caller of `writesNoArgument` looks for a function of the module first',
+  ],
+  [
+    'core/passes/opt/if-convert/pure.ts: PURE_CALLS.has(e.fn)',
+    'the test before it is `e.declRef === undefined`',
+  ],
+]);
 
 describe('a match of a constructor name on a call asks for the declaration (Rule 9.5)', () => {
   const files = TREES.flatMap((tree) => sourceFiles(join(ROOT, tree)))
@@ -225,19 +195,20 @@ describe('a match of a constructor name on a call asks for the declaration (Rule
   ].sort();
 
   it('no source file gains a match on the name alone', () => {
-    const added = found.filter((match) => !KNOWN.includes(match));
+    const added = found.filter((match) => !ASKED.has(match));
     expect(
       added,
       'Each line is `file: match`, and the match reads the name of a call as a value constructor. ' +
         'A function the author declares under that name takes the call (Rule 9.5), so the name ' +
         'alone does not say that the call is a conversion. Ask `castOf` (src/core/ir/cast-of.ts) ' +
         'of a call of the IR, and `constructorCallee` ' +
-        '(src/compiler/ts/abstract-const/constructor-callee.ts) of a call in the source.',
+        '(src/compiler/ts/abstract-const/constructor-callee.ts) of a call in the source. A match ' +
+        'that asks another way goes in ASKED with the reason.',
     ).toEqual([]);
   });
 
-  it('KNOWN lists no match that is gone', () => {
-    expect(KNOWN.filter((match) => !found.includes(match))).toEqual([]);
+  it('ASKED lists no match that is gone', () => {
+    expect([...ASKED.keys()].filter((match) => !found.includes(match))).toEqual([]);
   });
 
   it('sees each form of a match, and spares a name that is no callee', () => {

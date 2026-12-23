@@ -3,8 +3,6 @@ import type { Node, TypeNode } from 'typescript/ast';
 import {
   findAncestor,
   isBinaryExpression,
-  isCallExpression,
-  isIdentifier,
   isPrefixUnaryExpression,
   isReturnStatement,
   isVariableDeclaration,
@@ -13,6 +11,7 @@ import { isCodeSignature } from '../syntax/code-signature.js';
 import { skipParenUp } from './syntax-lookup.js';
 import { heldIn, replacedBy, usesOf } from './uses-of.js';
 import { scalarOfTypeText, writtenTypeText } from './written-syntax.js';
+import { callsConstructor } from './constructor-callee.js';
 
 const BIT_READERS = new Set([
   SyntaxKind.BarToken,
@@ -37,13 +36,7 @@ export function readAsI32Bits(division: Node): boolean {
 export function writtenConversionReads(division: Node): boolean {
   const use = skipParenUp(division);
   const p = use.parent;
-  return (
-    isCallExpression(p) &&
-    isIdentifier(p.expression) &&
-    (p.expression.text === 'i32' || p.expression.text === 'u32') &&
-    p.arguments.length === 1 &&
-    p.arguments[0] === use
-  );
+  return callsConstructor(p, /^[iu]32$/) && p.arguments.length === 1 && p.arguments[0] === use;
 }
 
 const integerText = (type: TypeNode | undefined): boolean => {

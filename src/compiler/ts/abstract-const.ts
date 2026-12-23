@@ -127,6 +127,7 @@ import {
 } from './abstract-const/syntax-lookup.js';
 import { carriedParts } from './abstract-const/carried-parts.js';
 import { calleeAt, heldCalleeAt } from './abstract-const/callee-at.js';
+import { callsConstructor, constructorCallee } from './abstract-const/constructor-callee.js';
 import { fileFunctionNamed, namespaceMemberCallee, namespaceMemberOf } from './file-function.js';
 import { functionTainted, type FileTaint } from './abstract-const/file-taint.js';
 import { propertyScalar } from './abstract-const/property-scalar.js';
@@ -1396,7 +1397,7 @@ function peerScalar(e: Expression, cx: FlowContext, depth = 0): Scalar | undefin
     return undefined;
   }
   if (isCallExpression(e) && isIdentifier(e.expression)) {
-    const own = scalarOfTypeText(e.expression.text);
+    const own = scalarOfTypeText(constructorCallee(e) ?? '');
     if (own !== undefined) return own;
     const f = fileFunctionNamed(e.expression);
     const result = f === undefined ? undefined : writtenResultText(f, cx.sourceFile);
@@ -1479,8 +1480,8 @@ function flowScalars(
   if (isCallExpression(p) && p.expression !== n && isIdentifier(p.expression)) {
     const callee = p.expression.text;
     const index = p.arguments.indexOf(n);
-    if (callee === 'f32' || callee === 'i32' || callee === 'u32') return;
-    const vector = scalarOfTypeText(callee);
+    if (callsConstructor(p, /^[fiu]32$/)) return;
+    const vector = scalarOfTypeText(constructorCallee(p) ?? '');
     if (vector !== undefined) return add(vector);
     const f = fileFunctionNamed(p.expression);
     if (f !== undefined) {
@@ -1598,6 +1599,7 @@ function fileNames(sourceFile: SourceFile): FileNames {
   return names;
 }
 
+const TYPED_RESULT = /^(i32|u32|f32|f16|bool|vec[234][iuf]?|mat[234](x[234])?f?|array)$/;
 const VALUE_TYPE = /^(f32|f16|f64|i32|u32|bool|vec[234][fiuh]?|mat[234](x[234])?[fh]?|array)$/;
 
 function ownerOfType(
@@ -1679,9 +1681,7 @@ function ownerAt(n: Expression, sourceFile: SourceFile, depth: number): MemberOw
   }
   if (isCallExpression(n)) {
     if (isIdentifier(n.expression)) {
-      if (VALUE_TYPE.test(n.expression.text) && calleeAt(n.expression.text, n) === undefined) {
-        return 'value';
-      }
+      if (callsConstructor(n, VALUE_TYPE)) return 'value';
       const f = calleeAt(n.expression.text, n);
       return f === undefined ? undefined : ownerOfResult(f, sourceFile, depth);
     }
@@ -1811,13 +1811,7 @@ function fieldTypeWritten(
 ): boolean {
   if (writtenTypeText(m, sourceFile) !== undefined) return true;
   const init = m.initializer === undefined ? undefined : skipParenNodes(m.initializer);
-  return (
-    init !== undefined &&
-    isCallExpression(init) &&
-    isIdentifier(init.expression) &&
-    TYPED_BUILTIN.test(init.expression.text) &&
-    calleeAt(init.expression.text, init) === undefined
-  );
+  return init !== undefined && callsConstructor(init, TYPED_BUILTIN);
 }
 
 function callResultWritten(m: MemberDecl, sourceFile: SourceFile): boolean {
@@ -2693,7 +2687,7 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
       if (callee === 'select' && n.arguments.length === 3) {
         return arms([n.arguments[0]!, n.arguments[1]!]);
       }
-      if (TYPED_BUILTIN.test(callee)) return [];
+      if (callsConstructor(n, TYPED_BUILTIN)) return [];
       if (VALUE_BUILTINS.has(callee)) {
         const args = n.arguments.map((a) => readingsOfNode(a, sourceFile, w));
         const pure = () => readsOnly(n, sourceFile);
@@ -2771,9 +2765,7 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
     if (
       (member.getter && fileNames(sourceFile).typed.has(name)) ||
       typedNode(object) ||
-      (isCallExpression(object) &&
-        isIdentifier(object.expression) &&
-        TYPED_BUILTIN.test(object.expression.text))
+      callsConstructor(object, TYPED_BUILTIN)
     ) {
       return [];
     }
@@ -2905,9 +2897,7 @@ export function provenTyped(node: Expression, depth = 0): boolean {
   if (isCallExpression(n)) {
     const callee = n.expression;
     if (isIdentifier(callee)) {
-      if (/^(i32|u32|f32|f16|bool|vec[234][iuf]?|mat[234](x[234])?f?|array)$/.test(callee.text)) {
-        return true;
-      }
+      if (callsConstructor(n, TYPED_RESULT)) return true;
       const carried = carriedParts(n);
       if (carried !== undefined) return carried.some((e) => provenTyped(e, depth + 1));
       const f = calleeAt(callee.text, n);

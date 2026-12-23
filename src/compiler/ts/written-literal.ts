@@ -2,7 +2,6 @@ import type { Expression } from 'typescript/ast';
 import {
   isBinaryExpression,
   isCallExpression,
-  isIdentifier,
   isParenthesizedExpression,
   isPrefixUnaryExpression,
 } from 'typescript/ast/is';
@@ -12,12 +11,11 @@ import { abstractLiteralOf, noteF64Read } from './abstract-const.js';
 import { foldNumericLit } from './fold-numeric-lit.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import { stripParens } from './select-arms.js';
+import { callsConstructor } from './abstract-const/constructor-callee.js';
 
 export function statesType(n: Expression): boolean {
   if (isParenthesizedExpression(n)) return statesType(n.expression);
-  if (isCallExpression(n)) {
-    return isIdentifier(n.expression) && ['i32', 'u32', 'f32'].includes(n.expression.text);
-  }
+  if (isCallExpression(n)) return callsConstructor(n, /^[iuf]32$/);
   if (isPrefixUnaryExpression(n)) return statesType(n.operand);
   if (isBinaryExpression(n)) return statesType(n.left) || statesType(n.right);
   return false;

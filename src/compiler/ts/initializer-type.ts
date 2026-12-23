@@ -13,6 +13,7 @@ import { lookupTypeName } from './type-map.js';
 import { writtenInstanceName } from './generic-structs.js';
 import { constructedArrayType } from './lower/array-constructor/field-type.js';
 import { isArrayConstructorExpression as isArrayConstructor } from './lower/array-constructor/form.js';
+import { constructorCallee } from './abstract-const/constructor-callee.js';
 
 export function initializerType(init: Expression, sourceFile: SourceFile) {
   let e = init;
@@ -29,8 +30,8 @@ export function initializerType(init: Expression, sourceFile: SourceFile) {
   if (isNewExpression(e) && isIdentifier(e.expression)) {
     return structT(writtenInstanceName(e, sourceFile) ?? e.expression.text);
   }
-  if (isCallExpression(e) && isIdentifier(e.expression) && e.typeArguments === undefined) {
-    return lookupTypeName(e.expression.text);
+  if (isCallExpression(e) && e.typeArguments === undefined) {
+    return lookupTypeName(constructorCallee(e) ?? '');
   }
   return undefined;
 }
