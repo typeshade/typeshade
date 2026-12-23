@@ -1,0 +1,444 @@
+---
+id: '0216'
+title: An expression of written numbers has one value in every place and on every target
+status: draft
+rules:
+  - '5.6'
+  - '6.3'
+surface:
+  - 12
+  - 22
+  - 38
+  - 39
+  - 52
+exports: []
+exports-removed: []
+codes: []
+examples: []
+names: []
+downstream:
+  - repo: typeshade.github.io
+    what: Search the language guide and the f64 guide, en and ko, for a sentence that says that a constant keeps its builtin call or that an f64 constant rounds each f32 operation, and for a value that changes. Record 0216 in compiler-changes.md when the pin moves.
+  - repo: vscode-typeshade
+    what: Make the same search in the language reference of the skill. Record 0216 in compiler-changes.md when the pin moves.
+  - repo: radiance
+    what: Run the tests when the pin moves, since a builtin over written numbers can change its value. Record 0216 in compiler-changes.md.
+  - repo: typenn
+    what: The same as radiance.
+  - repo: typecv
+    what: The same as radiance.
+  - repo: typeaudio
+    what: The same as radiance, and a search for an f64 module constant that holds f32(…), i32(…) or u32(…).
+---
+
+<!-- doc-refs: skip-file — the proposal names Rule 5.6, which its implementation adds -->
+
+**Document control**
+
+| Field                         | Record                                                                                                                                                                                                                                                                                                                                                                               |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Identity and status           | Change proposal `0216`, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                   |
+| Date and attribution          | Drafted 2026-12-23 UTC by a Claude agent, in the session that delivered pull request #2801. Revised by the same agent after each independent review. The dates are dates of authorship.                                                                                                                                                                                              |
+| Request source                | The owner answered "추천대로" on 2026-12-23 to two recommendations of that session's report. The first was to give the `f32(…)` arithmetic of a module constant the value that it has in a function. The second review showed that this alone leaves two values. This text is wider: it changes functions too. The answer covers the writing of the proposal, not this wider change. |
+| Applicability / Effectivity   | The front end (`src/compiler/ts/`), the GLSL writer and the double-precision functions of the CPU runtime. All targets: WGSL, GLSL ES 3.00 and the CPU tiers. No release version is assigned.                                                                                                                                                                                        |
+| Review baseline               | `main` at `690d9de46`. Each measurement below ran on that commit, except where the text names another.                                                                                                                                                                                                                                                                               |
+| Review and revision authority | Pull request #3141. Git records the revisions. The owner's answer and the merge record the decision.                                                                                                                                                                                                                                                                                 |
+
+## What changes
+
+An _expression of written numbers_ holds only numbers that the author wrote, constants of `Math` and
+names for such numbers. `floor(0.7 / 0.1)` is one. Today its value depends on the place and on the
+device. After this change it has one value, and the value is TypeScript's.
+
+```ts
+"use typeshade";
+const CELLS: f32 = floor(0.7 / 0.1);
+
+export function constant(): f32 {
+  return CELLS;
+}
+
+export function inFunction(): f32 {
+  return floor(0.7 / 0.1);
+}
+```
+
+- **Before:** `inFunction()` is 7. `constant()` is 6 on WebGPU and 7 on WebGL2. No diagnostic says
+  so.
+- **After:** both are 6 on every target. In TypeScript `0.7 / 0.1` is 6.999999999999999, so its floor
+  is 6.
+
+The author writes the same program. The compiler computes the value and writes it:
+`const CELLS: f32 = floor((0.7 / 0.1));` becomes `const CELLS: f32 = 6.0;`, and `return 7.0;` becomes
+`return 6.0;`.
+
+An `f64` constant has a third reading today. `const K: f64 = f64(f32(0.1 * 0.2));` is
+0.020000001415610313. The same expression in a function is 0.019999999552965164, as in TypeScript.
+After this change both are 0.019999999552965164.
+
+| Expression              | A function           | An `f32` or `i32` constant on WebGPU | The same constant on WebGL2 and the CPU | An `f64` constant     | After, everywhere        |
+| ----------------------- | -------------------- | ------------------------------------ | --------------------------------------- | --------------------- | ------------------------ |
+| `floor(0.7 / 0.1)`      | 7                    | 6                                    | 7                                       | 7                     | **6**                    |
+| `sqrt(4.35)`            | 2.085665225982666    | 2.085665464401245                    | 2.085665225982666                       | 2.085665225982666     | **2.085665464401245**    |
+| `fract(4.35 * 100.)`    | 0                    | 1                                    | 0                                       | 0                     | **1**                    |
+| `0.1 ** 2`              | 0.010000000707805157 | 0.009999999776482582                 | 0.010000000707805157                    | 0.010000000707805157  | **0.009999999776482582** |
+| `0.1 * 0.2`             | 0.019999999552965164 | 0.019999999552965164                 | 0.019999999552965164                    | 0.020000001415610313  | **0.019999999552965164** |
+| `1.5 % 0.01`            | 0.009999999776482582 | 0.009999999776482582                 | 0.009999999776482582                    | 3.3527612686157227e-8 | **0.009999999776482582** |
+| `i32(4.35 * 100.)`      | 434                  | 434                                  | 434                                     | 435                   | **434**                  |
+| `i32(floor(0.7 / 0.1))` | 7                    | 6                                    | 7                                       | 7                     | **6**                    |
+
+The four columns in the middle are the values of today. The `f64` constant is `f64(f32(…))`, and
+`f64(i32(…))` in the last two rows. The values were read on WebGPU and WebGL2 (SwiftShader) and on the
+CPU. Every value of the last column is TypeScript's value, rounded to `f32` once.
+
+### The cause
+
+One expression has three readings today.
+
+| Place                             | The reading                                                                                    | Its source                                                                                                                                      |
+| --------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| A function                        | The arithmetic is computed in doubles. A builtin rounds its arguments to `f32` first.          | Change 0134, decision Q1, for the arithmetic. Issue #2998 reports the builtin. Issue #3140 reports an integer conversion that rounds each step. |
+| An `f32`, `i32` or `u32` constant | The emitted text keeps a builtin call. WGSL computes it in doubles, and GLSL ES 3.00 in `f32`. | Surface §12, from issue #73.                                                                                                                    |
+| An `f64` constant                 | Each `f32` operation and each call is rounded.                                                 | Rule 6.3, from change 0123.                                                                                                                     |
+
+### The new rule
+
+Section 5 of the design rules gets one rule:
+
+> **Rule 5.6.** An expression of written numbers must have one value in every place and on every
+> target. An _expression of written numbers_ is a float expression of written numbers, constants of
+> `Math`, `TAU` and constants of no fixed type (Rule 5.1). A sign, `+`, `-`, `*`, `/`, `%`, `**` and
+> math builtins may join them, and a math builtin may take an integer argument (`ldexp(0.1, 3)`).
+> The compiler must compute each of these operators and calls in double precision. An `f32` must
+> take the result rounded once, an `f64` must take it unrounded, and `i32(…)` and `u32(…)` must
+> convert it unrounded. An `f32` takes it in a declaration, an argument, a field or a result of type
+> `f32`. It also takes it in `f32(…)`, in `Math.fround(…)` and in a component of an `f32` vector. The
+> last place is an operation or a builtin call that has an operand of type `f32`. Such an operation or
+> call is no part of an expression of written numbers. In an initializer at module scope, Rule 6.3 says
+> how it is computed. `quantizeToF16`, a derivative and a subgroup builtin are no part of one either.
+> The emitted text must hold the value, or an operation that gives it on every target. A value that is
+> not finite follows Rule 11.27.
+
+In the third paragraph of Rule 6.3, the sentence that starts "Within this initializer" becomes:
+
+> In each `f64` part of an initializer at module scope, an expression of written numbers has the
+> value that Rule 5.6 gives. Every other `f32` operation or builtin call rounds its operands and its
+> result to `f32`, and widening preserves the rounded value.
+
+### What stays as it is
+
+- **An operation with an operand of type `f32`.** `f32(0.1) * f32(0.2)` stays an `f32` operation, and
+  so does `A * 0.2` with `const A: f32 = 0.1`. A function computes both in `f32`: 0.020000001415610313.
+  An `f32`, `i32` or `u32` constant computes them in doubles: 0.019999999552965164. A builtin over such an
+  operand can depend on the target too. `const Q: f32 = floor(f32(0.7 / 0.1));` is 6 on WebGPU and 7 on WebGL2
+  and the CPU. Draft change 0141 and issue #2787 hold that question.
+- **A variable.** `let x = 0.7 / 0.1;` holds an `f32`, so `floor(x)` is 7. A `const x = 0.7 / 0.1;` is
+  a name for the numbers (Rule 5.1), so `floor(x)` becomes 6.
+- **A name for a part with a builtin.** `const R = sqrt(0.01);` is an `f32` constant (Rule 5.1).
+  `R * R` multiplies two `f32` values. It is 0.010000000707805157, and
+  `sqrt(0.01) * sqrt(0.01)` becomes 0.009999999776482582.
+- **A builtin over a vector.** A vector of `f32` holds rounded values, so
+  `floor(vec2(0.7 / 0.1, 0.1)).x` is 7.
+- **`?:` and `select`.** Their result is an `f32`, and it is no part of such an expression. Beside an
+  `f64` each arm is a double, as today (surface §39).
+- **`quantizeToF16`, a derivative and a subgroup builtin.** Each takes an `f32`, and its call stays.
+- **A comparison.** `0.1 + 0.2 > 0.3` and `0.1 + 0.2 === 0.3` are both true today, and they stay true.
+  TypeScript gives true and false. Only a builtin inside a side changes its value.
+- **The definition of a builtin.** JavaScript has no `mix`, `fract` or `clamp`. Such a builtin keeps the formula of
+  the CPU runtime, computed in doubles. `Math.round(2.5)` is 2, the even neighbour, as `round(2.5)` is.
+  TypeScript gives 3.
+- **A value that is not finite.** The refusal or the run-time form of Rule 11.27 stays.
+- **A literal past the range of `f32`.** `1e40` is refused as written (Rule 5.4), also inside such an
+  expression.
+
+## Why
+
+**One expression has several values, and nothing says so.** An author who names `floor(0.7 / 0.1)`, to
+share it, gets another number on WebGPU. One constant can have two values in one program. With
+`const N: i32 = i32(floor(0.7 / 0.1));`, the label `case N:` reads 6. On WebGL2 a loop to `N` runs 7
+times.
+
+**An `f64` has this reading today.** `f64(floor(0.7 / 0.1))` is 6 in a function and in a constant
+(surface §39). `f64(f32(floor(0.7 / 0.1)))` is 7 in both.
+
+**The owner chose TypeScript's value on 2026-11-09.** Decision Q1 of change 0134 is "ECMAScript: 0.5",
+and the record adds: "The compiler folds every literal-only expression with ECMAScript semantics." The
+texts of the two constant readings are older. Issue #73 is from September, and change 0123 is from
+2026-11-06.
+
+**WGSL reads such an expression in the same way.** Its literals have the type AbstractFloat, which is
+a double. We wrote nine such expressions by hand. Tint gives JavaScript's value for each of them. ANGLE
+computes the same nine in GLSL ES 3.00 in `f32`, and it gives another value for each.
+
+**Issue #73 left this choice open on purpose.** Its second option was to compute `sin`, `sqrt` and `pow` of
+literals in doubles and to write the value. The text says: "Fine for most shaders, but a decision to take on purpose". This proposal takes that option
+for the expressions that an author writes. The optimizer's own list of builtins stays.
+
+**Measurement.** A scratch implementation and `main` compiled 5,935 generated expressions. 2,043 of them
+hold written numbers only, 1,101 of these with a builtin. The other 3,892 also hold an operand of type
+`f32`. A model that reads only the two rules gave the expected value of each. The table counts the
+expressions whose value is another one, at the `f32` precision of the CPU.
+
+| Place                                  | Written numbers only, today | After | With an `f32` operand, today | After |
+| -------------------------------------- | --------------------------- | ----- | ---------------------------- | ----- |
+| A function                             | 265                         | 4     | 174                          | 2     |
+| An `f32`, `i32` or `u32` constant      | 265                         | 5     | 305                          | 90    |
+| An `f64` constant                      | 451                         | 4     | 497                          | 2     |
+| A list or a struct of `f64`            | 368                         | 4     | 404                          | 2     |
+| More than one value among these places | 263                         | 1     | 427                          | 88    |
+
+- What stays in an `f32`, `i32` or `u32` constant is an operation or a conversion with an `f32` operand.
+  This change leaves it ("What stays as it is").
+- The other six have three causes. Four turn on the last digit of a compiler function (`log`, `expm1`,
+  `**`, `hypot`). One turns on the formula of `mix`, and one on a result below the range of `f32`.
+- 500 more expressions ran on WebGPU, on WebGL2 and on the CPU, each in a function, an `f32` constant and an
+  `f64` constant. Today 318 have one value in all nine readings. After the change 500 do, and the value
+  is TypeScript's.
+- The generated expressions hold many ties and steps on purpose, so these shares are no shares of real
+  programs. Of the 530 programs of this repository, 2 change their emitted text: the example
+  `capsule-corp-namek-class` and the journey `f64-module-constants`.
+
+**Alternatives.**
+
+- A. Keep the rules, and explain the three readings in the guide. The author then learns when one
+  expression has which value, and the compiler still says nothing.
+- B. Change `f64` constants only. The second text of this proposal did that. On WebGL2 and on the CPU,
+  `const Q: f32 = floor(0.7 / 0.1)` is then 7 and `f64(floor(0.7 / 0.1))` is 6.
+- C. Give each constant the value of a function. The first text did that. The author of
+  `floor(0.7 / 0.1)` then gets 7 everywhere, and issue #2998 calls that value wrong.
+- D. Round each step of the arithmetic in a function too. It reverses decision Q1 of change 0134.
+- E. Keep a call in the emitted text where the CPU's `f32` value agrees with the double's. A device
+  can then still differ: 7 of 142 expressions with a builtin did.
+
+**Costs.**
+
+1. **A value changes, in functions too.** Of the 5,935 expressions, 452 change in a function and 490 in an
+   `f32`, `i32` or `u32` constant on the CPU. 947 change in an `f64` constant, and 771 in a list or a struct.
+   Of these 2,660 changes, 1,084 are one step of `f32` and 967 more are up to 0.1%. 537 are larger. 72 have a
+   value that is not finite, before or after. In a function, arithmetic with no builtin changes in two cases:
+   - a step passes the range of `f32`. `3e38 * 10. / 10.` is Infinity in a function today, and 3e38 in an `f32`
+     constant. It becomes 3e38 in both;
+   - an integer conversion rounds each step. `i32(f32(10.) * -(0.1 - 0.7))` is 5 in a function today, and it
+     becomes 6, as in TypeScript (#3140).
+
+   An edit keeps the old value:
+   - in a function and in an `f64` constant, convert the argument. `floor(f32(0.7 / 0.1))` is 7,
+     `sqrt(f32(4.35))` is 2.085665225982666, and `f32(0.1) * f32(0.2)` is 0.020000001415610313;
+   - in an `f32` constant, write the number: `const CELLS: f32 = 7.;`.
+
+2. **Some `f64` constants become refused, and some become accepted.**
+   - `f64(f32(1. / (0.7 - (0.1 + 0.6))))` is -16777216 today. In doubles the divisor is 0. The constant is then
+     refused with today's sentence for a division with no finite value (`TS8003`). As a part of a vector it
+     becomes Infinity, as in a function.
+   - `f64(u32(16777216. - 16777217.))` is 0 today. It gets the refusal that a function gets: "u32(-1) is
+     out of range".
+   - `vec2f64(1., f64(i32(1. / (floor(0.7 / 0.1) - 6.))))` holds 1 today. It is refused: "i32() needs a
+     finite number."
+   - `f64(f32(1. / (0.1 + 0.2 - 0.3)))` is refused today, and it becomes 18014398509481984.
+   - Of the 5,935 expressions, 10 become accepted and none becomes refused. 781 more expressions each have a
+     step with no finite value. 8 of these become refused.
+   - A constant of another type becomes accepted where it reads a builtin of an `f64`. An example is
+     `const L: array<i32, 2> = [i32(floor(f64(f32(3.)))), 1];`. The same constant over `f64(3.)` follows.
+3. **An `f64` part with an `f32` operand can lose TypeScript's value.** `[f64(f32(0.0117 * f32(3.)))]` holds
+   0.035100001841783524 today, and 0.035099998116493225 after. A function gives that value, and so does
+   a scalar `f64` constant today. Of the 2,660 changes, 1,290 have an `f32` operand. 566 of them reach
+   TypeScript's value, 531 move nearer to it and 40 keep their distance. 80 move farther, and 73 leave it.
+4. **The emitted text holds a number in place of a call.** `const K: f32 = sin(1.);` is emitted as
+   `0.8414709848078965`. A reader of the WGSL no longer sees the call. No device loses work that it does
+   today: Tint and ANGLE compute such a call themselves, when they translate the text.
+5. **Compile time.** Lists of 400 parts and chains of 400 terms take the time that they take today. A chain of
+   400 `sqrt` takes 108 ms in place of 633 ms. Nested calls over written numbers in a function take exponential
+   time on `main`: 831 ms at a depth of 24, and 11.6 s at a depth of 28. After the change, a depth of 100 takes 145 ms.
+
+## Question for the owner
+
+**Which value does a math builtin over written numbers have?** The texts do not agree:
+
+- Decision Q1 of change 0134 says "every literal-only expression". Its examples are arithmetic.
+- Issue #2998 expects TypeScript's value for `Math.floor`.
+- Surface §12 says that the GPU computes its own `sin(1.0)`. Rule 6.3 rounds the call.
+
+|                                                         | `floor(0.7 / 0.1)` | `sqrt(4.35)`      | `fract(4.35 * 100.)` |
+| ------------------------------------------------------- | ------------------ | ----------------- | -------------------- |
+| TypeScript                                              | 6                  | 2.085665464401245 | 1                    |
+| Side 1: the builtin takes the double (recommended)      | 6                  | 2.085665464401245 | 1                    |
+| Side 2: the builtin rounds its arguments to `f32` first | 7                  | 2.085665225982666 | 0                    |
+
+Both sides give one value in every place and on every target.
+
+- **Side 1 (recommended).** One sentence describes every expression of written numbers: TypeScript's
+  value, rounded once. It follows Q1 and closes #2998. Its cost is that functions change (cost 1).
+- **Side 2.** A function keeps its values, and the constants change to them. A builtin then gives the same
+  value over a variable: with `let x = 0.7 / 0.1;`, `floor(x)` is 7 on both sides. The author learns that the
+  arithmetic follows TypeScript and that a builtin does not. #2998 is then answered with "as designed".
+
+This text is written for side 1. For side 2, Rule 5.6 loses the math builtins and `**`, and it gets a
+sentence that rounds their arguments.
+
+## Owner's decisions
+
+- OD-7: a number's type is inferred from its uses. Change 0134 records the design, and its decision Q1
+  is the reading that this proposal extends to each place.
+- OD-9: "What the compiler can decide at compile time, it may evaluate and replace with a constant". The
+  emitted text can hold 6.0 in place of the call.
+- OD-6: nothing is released, so a change of a value owes no warning release.
+- OD-14, change 4: the owner's answer to the question covers the merge of this proposal.
+
+This proposal reverses no entry.
+
+## Why the compiler cannot do it
+
+The proposal adds a rule, and it adds nothing for an author to write. The compiler computes every
+value. It needs the rule because the texts give three readings, and the compiler can follow only one.
+No evidence in a program tells which value its author expects.
+
+## What it touches
+
+- **Rule 5.6:** new, as above. **Rule 6.3:** the sentences above.
+- **The front end.** It computes the value where it lowers a function and where it settles a constant.
+- **The CPU runtime.** Its `Math.cbrt(0.001)` is 0.09999999999999999 today, so `floor(Math.cbrt(0.001) * 10.)`
+  would be 0 where JavaScript gives 1. The new function gives JavaScript's value for 20,000 of 20,000
+  random numbers (17,686 today). `Math.log10` becomes exact for each power of ten from 1e-30 to 1e30. It
+  misses 8 of these 61 today.
+- **The GLSL writer.** ANGLE reads only the first nine or ten digits of a literal. It read 93 of 20,480 random
+  doubles as a neighbour of their `f32`. For such a number the writer writes the `f32` value itself, and
+  ANGLE then read 20,480 of 20,480. `main` has this defect today: `0.0351 * 16777216.` is 588880.25 on
+  WebGL2 and 588880.3125 on WebGPU.
+- **Surface §12.** The sentence that a constant with a builtin is emitted as the call holds only for a call
+  with an operand of type `f32`. "`f64` constants" gets the one conversion.
+- **Surface §22.** The run-time form of an operation past the range of `f32` stays for a value past the range.
+  A step past the range inside an expression of written numbers has its double.
+- **Surface §38.** The front end computes such a call before the optimizer runs, so the determinism
+  report has no row for it. The list of the builtins that the optimizer folds stays.
+- **Surface §39.** "Module constants" names Rule 5.6.
+- **Surface §52.** The item on a constant call outside its domain changes. The run-time form stays for a call
+  with an operand of type `f32`, and for a value that is not finite.
+- **`AUTHORING.md`**, "Module constants", and
+  **`packages/mcp/skills/typeshade/references/language.md`**: the sentence on `f32(…)`.
+- **`CHANGELOG.md`:** an entry with the edits of cost 1 (Rule 13.9).
+- **The record of 0123:** a note that this change replaces its rounding of written numbers.
+- **The records of 0168 and 0169:** a note on a call outside the domain of its WGSL builtin. The value of
+  `(-2.) ** 2.` is 4, and 0169 (F8) lets the front end hold no value for it, because each device
+  computes it (Rule 11.27). After this change the compiler writes 4, so no device computes it. F8 stays
+  for a call with an operand of type `f32`.
+- **`reqs/`:** a new RULE-0506. RULE-0603, SURF-012, SURF-022, SURF-038, SURF-039 and SURF-052
+  are read again.
+
+Evidence that the implementation owes:
+
+1. Each row of the first table, in both halves (`bothTake`), at both precisions of the oracle and on
+   the three targets.
+2. One expression in each place:
+   - a function, a local `const` and a closure;
+   - a module constant with and without a type, an imported constant, a static field and a namespace;
+   - a vector, a matrix, an array, a list and a struct;
+   - a module variable.
+3. A list of expressions, fixed in the test, against JavaScript's values. It holds each math builtin.
+4. The refusals of cost 2, in both halves (`bothRefuse`), and its accepted constants (`bothTake`).
+5. A struct and a list with fields of other types. Only the expression of written numbers changes.
+6. Each item of "What stays as it is".
+7. An `i32` has no negative zero (#3175): `f64(f32(1.) / f32(i32(-1e-3)))` as a part of a vector becomes
+   Infinity on the CPU, as it is in a list, a struct and a function today.
+8. 100 nested calls over written numbers in a function compile (cost 5).
+9. The gates: `gate:compile`, `gate:differential`, `gate:journeys`, `gate:render` and `gate:boundary`.
+
+### Draft impact estimate
+
+The numbers come from the scratch implementation on `690d9de46`, 2026-12-23. It is not committed.
+
+- **Technical work.** Seven files of `src/` change, 265 lines added and 58 removed. One file is new
+  (`src/compiler/ts/lower/expression/double-part.ts`, 55 lines). `src/compiler/ts/lower/expression.ts` is at its
+  number in the size baseline, so a move out of it comes first.
+- **Tests that pin an old text or an old value.** 41 tests in 19 files. We read each one. Each pins the
+  emitted call of written numbers, or a value that the rounding of each step gave. No other value changes in the
+  28,000 tests of the run. The implementation changes these tests:
+  - `src/compiler/ts/`: `module-const-value` 3, `module-const-f64` 4, `module-run-time-forms` 2, `module-vars` 1,
+    `module-vars-rules` 1, `module-scope-forms` 1, `const-call-domain` 3, `const-call-domain-takes` 2,
+    `issue-2599-constant-fold` 1, `issue-2711-typed-constants` 1, `builtin-breadth` 1 and `int-lit-context` 1;
+  - `src/core/`: `backends/glsl/constant-initializers` 12, `backends/helper-names` 1, `passes/determinism` 1,
+    `passes/derivative-rewrite` 1 and `passes/derivative-rewrite.invariants` 2;
+  - `src/language-service/ambient-parity-math-object` 1, and the 2 golden texts of the example
+    `capsule-corp-namek-class`.
+- **A call that the compiler writes itself.** The pass that scales a gradient for `textureSampleBias` writes
+  `exp2(…)` of a number. The scratch computes that call too. Rule 5.6 does not ask for it, and OD-9 allows it.
+  Three of the failed tests pin the call.
+- **Bundles, gzipped.** `typeshade/emit` +87 bytes, `typeshade/algorithms` +327 and `typeshade/random` +308. The
+  other two do not change. Each number stays under its ceiling.
+- **Compatibility.** Costs 1 to 3. No export, name, diagnostic code or option changes.
+- **Order.** Pull request #3116 (change 0214) edits Rule 6.3 too, and it goes first.
+- **Issues that close.** #2998, and #3140: `i32(f32(10.) * -(0.1 - 0.7))` is 5 in a function today. The operation
+  has an `f32` operand, and it takes the written part rounded once (Rule 5.6). The value becomes 6, as in TypeScript.
+- **Records that stay open.** Draft 0141 and issue #2787 keep the question on a typed operand. Item 5 and the
+  questions Q5 and Q6 of 0141 rest on Rule 6.3, so they are read again after this change.
+- **Duration:** unknown.
+- **Before acceptance:** the owner's answer to the question.
+
+### Independent review record
+
+The proposal had three texts. The first copied the function's value into the constant. The second
+changed `f64` constants only. This is the third. Each answer below describes the third text.
+
+**First review.** An AI agent that did not write this proposal, 2026-12-23 UTC. Revision: the first
+text (`eb6fb54a4`), against `main` at `666f2a9fe`. The author measured each finding again.
+
+| #   | Severity   | Finding                                                                                        | Answer                                                                                                |
+| --- | ---------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| 1   | Must fix   | The text said that a function does not change. A function that reads `f64(R)` does.            | Fixed: the text says that functions change, and it counts them.                                       |
+| 2   | Must fix   | The text did not name the constants that keep their call (`sqrt(2.)`, `0.1 ** 2`).             | Fixed: they hold the value.                                                                           |
+| 3   | Must fix   | A module variable and a static field that code writes have the same rounding.                  | Fixed: the rule holds in every place.                                                                 |
+| 4   | Must fix   | An `f32`, `i32` or `u32` constant with an `f64` part changes too.                              | Fixed: "in each `f64` part of an initializer".                                                        |
+| 5   | Must fix   | The rule text named the function as the reference, and two of its sentences disagreed.         | Fixed: the rule names no function.                                                                    |
+| 6   | Must fix   | The scratch code refused other fields of a struct, and one element decided for its neighbours. | Fixed: it reads each part alone. Evidence 5.                                                          |
+| 7   | Should fix | The costs left out a count that drops by one, a `case` label and a refused `u32(…)`.           | Fixed: costs 1 and 2.                                                                                 |
+| 8   | Should fix | No number compared the constant with TypeScript.                                               | Fixed: Measurement.                                                                                   |
+| 9   | Should fix | No edit for an author, no `CHANGELOG.md` entry, and the skill file was not named.              | Fixed: cost 1 and "What it touches".                                                                  |
+| 10  | Should fix | A list and a struct round the argument of a builtin, and the text said that they do not.       | Fixed: one reading holds in every place.                                                              |
+| 11  | Should fix | A name for a part changes the value.                                                           | Kept as a limit for a part with a builtin: "What stays as it is".                                     |
+| 12  | Should fix | The two precisions of the CPU give one expression two values.                                  | Fixed: they now differ only by the last rounding to `f32`.                                            |
+| 13  | Should fix | The programs of the repository hold almost none of the forms.                                  | Fixed: Measurement says it.                                                                           |
+| 14  | Should fix | `f64(f32(1.) / f32(i32(-1e-3)))` keeps a negative zero, and an `i32` has none.                 | Fixed: evidence 7. The cause is #3175.                                                                |
+| 15  | Should fix | The definition of an `f32` part missed `Math.fround(…)`, an argument and `vec2(…)`.            | Fixed: Rule 5.6 names them.                                                                           |
+| 16  | Note       | `f64(f32(1. / 1e-46))` gets another sentence of `TS8003`.                                      | Kept: the division has the finite value 1e46, and the new sentence says that an `f32` cannot hold it. |
+| 17  | Note       | A scalar is refused where a vector compiles (OD-12).                                           | Kept: the refusal says "not supported yet" today. Cost 2.                                             |
+| 18  | Note       | Draft 0141 reads Rule 6.3 in its item 5, Q5 and Q6.                                            | Fixed: Draft impact estimate.                                                                         |
+| 19  | Note       | The measured tree was not named.                                                               | Fixed: the review baseline.                                                                           |
+| 20  | Note       | The date of change 0123 had no source.                                                         | Fixed: it is the date in the document control of 0123.                                                |
+
+**Second review.** An AI agent that did not write this proposal, 2026-12-23 UTC. Revision: the second
+text, not committed, against `main` at `406e10203`. Its main result was that the design split
+`Q` from `f64(Q)` on two of three targets. The third text answers that with a wider rule.
+
+| #   | Severity   | Finding                                                                                                     | Answer                                                                                                                                                                |
+| --- | ---------- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Must fix   | The scratch code refused `i32`, `u32` and `bool` constants that `main` takes.                               | Fixed: none of the reviewer's 1,764 constants of the types `bool`, `i32`, `u32` and `f32` is newly refused. At the `f32` precision of the CPU none changes its value. |
+| 2   | Must fix   | The numbers on `f64(Q)` held for WebGPU only. On WebGL2 and on the CPU, `Q` and `f64(Q)` became two values. | Fixed: `Q` itself has one value on the three targets.                                                                                                                 |
+| 3   | Must fix   | A value that is not finite depended on the target.                                                          | Fixed: 14 such expressions agree in every place on the three targets.                                                                                                 |
+| 4   | Should fix | The text left out results that speak against the proposal.                                                  | Fixed: the tables count each kind, and cost 3 names the loss.                                                                                                         |
+| 5   | Should fix | The reading missed `ldexp`, and `Math.log1p`, `expm1`, `log10` and `cbrt` over an `f32`.                    | Fixed: Rule 5.6 takes an integer argument. With an `f32` operand such a `Math` member is no expression of written numbers.                                            |
+| 6   | Should fix | A step past the range (`1e38 * 10. / 100.`) gave a constant and a function two values.                      | Fixed: 9.999999933815813e36 in every place.                                                                                                                           |
+| 7   | Should fix | Answer 11 of the first review was not true: `R * R`.                                                        | Fixed: answer 11 says so now.                                                                                                                                         |
+| 8   | Should fix | The rule text missed `Math.fround(…)`.                                                                      | Fixed.                                                                                                                                                                |
+| 9   | Should fix | The compile time of a chain of 400 terms rose from 39 ms to 991 ms.                                         | Fixed: cost 5.                                                                                                                                                        |
+| 10  | Note       | A vector can become refused too.                                                                            | Fixed: cost 2.                                                                                                                                                        |
+| 11  | Note       | `Math.round` rounds a half to the even neighbour.                                                           | Stated: "What stays as it is".                                                                                                                                        |
+
+**Third review.** This record does not yet apply.
+
+### Approval and plan record
+
+This record does not yet apply. Acceptance will require three things: the independent review, the owner's
+answer to the question with its costs, and the merge of pull request #3141.
+
+### Configuration and validation record
+
+This record does not yet apply. Delivery will require the evidence that "What it touches" lists.
+
+## What it owes downstream
+
+- `typeshade.github.io`: a search of the guide in both languages for the old sentences and for a value
+  that changes, and the record in `compiler-changes.md`.
+- `vscode-typeshade`: the same search in the language reference of the skill, and the record.
+- `radiance`, `typenn`, `typecv` and `typeaudio`: the tests at the new pin, and the record. A test that pins a
+  value can move by one step of `f32` or more.
+
+This session has not read those repositories.
