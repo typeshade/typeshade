@@ -259,7 +259,6 @@ function initialize(
   }
   shade.strings(['include'], ['**/*.shade.ts']);
   shade.strings(['exclude'], ['node_modules', 'dist']);
-  save(shade);
 
   for (const [key, prefix, fallback] of [
     ['prepare', SYNC, ''],
@@ -320,9 +319,10 @@ function initialize(
   const instructions: AgentPlan =
     agents === false
       ? { section: false }
-      : planAgentInstructions(root, host, read(AGENTS_FILE), agents ?? firstSetup);
+      : planAgentInstructions(root, host, agents ?? firstSetup, () => read(AGENTS_FILE));
   if (instructions.write !== undefined)
     changes.set(resolvePath(root, AGENTS_FILE), instructions.write);
+  save(shade);
 
   // Check every original before the first write. A conflict never leaves a partial setup.
   for (const path of changes.keys())

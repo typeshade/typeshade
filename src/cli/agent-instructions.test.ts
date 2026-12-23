@@ -28,25 +28,40 @@ const OLD = [
   '<!-- typeshade:end -->',
 ].join('\n');
 
-function app(extra: Record<string, string> = {}, root = '/repo/app', home?: string) {
+interface HostFaults {
+  readonly real?: Record<string, string>;
+  readonly refuses?: () => string | undefined;
+}
+
+function app(
+  extra: Record<string, string> = {},
+  root = '/repo/app',
+  home?: string,
+  faults: HostFaults = {},
+) {
+  const reads: string[] = [];
   const files: Record<string, string> = { [`${root}/package.json`]: PACKAGE };
   for (const [name, text] of Object.entries(extra))
-    files[name.startsWith('/') ? name : `${root}/${name}`] = text;
+    files[/^(?:[A-Z]:)?\//.test(name) ? name : `${root}/${name}`] = text;
   const out: string[] = [];
   const err: string[] = [];
   const writes: string[] = [];
   const host: CliHost = {
     cwd: root,
     home,
-    readFile: (p) => files[p],
+    readFile: (p) => {
+      reads.push(p);
+      return files[faults.real?.[p] ?? p];
+    },
     writeFile: (p, text) => {
+      if (p === faults.refuses?.()) throw new Error(`${p}: refused`);
       files[p] = text;
       writes.push(p);
     },
     isSymbolicLink: () => false,
-    realPath: (p) => p,
+    realPath: (p) => faults.real?.[p] ?? p,
     kind: (p) =>
-      Object.hasOwn(files, p)
+      Object.hasOwn(files, faults.real?.[p] ?? p)
         ? 'file'
         : Object.keys(files).some((f) => f.startsWith(`${p === '/' ? '' : p}/`))
           ? 'directory'
@@ -61,6 +76,7 @@ function app(extra: Record<string, string> = {}, root = '/repo/app', home?: stri
   };
   return {
     files,
+    reads,
     writes,
     run,
     agents: () => files[`${root}/AGENTS.md`],
@@ -241,10 +257,64 @@ describe('the CLAUDE.md hint of typeshade init (0205)', () => {
     expect(a.hint()).toEqual([]);
   });
 
-  it('names a file of the root of the file system with its own relative path', () => {
-    const a = app({ '/CLAUDE.md': '' });
+  it('does not look at the root of the file system', () => {
+    for (const [root, top, below] of [
+      ['/repo/app', '/CLAUDE.md', `/repo/CLAUDE${MD}`],
+      ['C:/repo/app', `C:/CLAUDE${MD}`, `C:/repo/CLAUDE${MD}`],
+    ] as const) {
+      const skipped = app({ [top]: '' }, root);
+      expect(skipped.run()).toBe(0);
+      expect(skipped.hint()).toEqual([]);
+      const named = app({ [below]: '' }, root);
+      expect(named.run()).toBe(0);
+      expect(named.hint()[0]).toContain(`Add the line @app/AGENTS${MD} to `);
+    }
+  });
+
+  it('knows the file of the user by its real path', () => {
+    const file = `/home/u/.claude/CLAUDE${MD}`;
+    const real = { [file]: `/data/u/.claude/CLAUDE${MD}` };
+    const a = app({ [`/data/u/.claude/CLAUDE${MD}`]: '' }, '/home/u/app', '/data/u', { real });
     expect(a.run()).toBe(0);
-    expect(a.hint()[0]).toContain(`Add the line @repo/app/AGENTS${MD} to /CLAUDE.md.`);
+    expect(a.hint()).toEqual([]);
+  });
+
+  it.each([
+    ['on one line', '<!-- @AGENTS.md -->\n'],
+    ['over lines', '<!--\n@AGENTS.md\n-->\n'],
+    ['with no end', '<!--\n@AGENTS.md\n'],
+  ])('does not take an import in a block comment %s', (_, text) => {
+    const a = app({ 'CLAUDE.md': text });
+    expect(a.run()).toBe(0);
+    expect(a.hint()).toHaveLength(1);
+  });
+
+  it.each([
+    ['after a block comment', '<!--\n```\n-->\n@AGENTS.md\n'],
+    ['on the line that ends one', '<!-- a --> @AGENTS.md\n'],
+    ['after a line that starts with a code span', '```npm test``` runs\n\n@AGENTS.md\n'],
+  ])('takes an import %s', (_, text) => {
+    const a = app({ 'CLAUDE.md': text });
+    expect(a.run()).toBe(0);
+    expect(a.hint()).toEqual([]);
+  });
+
+  it('reads each imported file once', () => {
+    const many = ['a', 'b', 'c', 'd'].map((name) => `@${name}${MD}`).join(' ');
+    const files = Object.fromEntries(['a', 'b', 'c', 'd'].map((name) => [`${name}${MD}`, many]));
+    const a = app({ 'CLAUDE.md': many, ...files });
+    expect(a.run()).toBe(0);
+    expect(a.reads.filter((path) => path === `/repo/app/a${MD}`)).toHaveLength(1);
+    expect(a.hint()).toHaveLength(1);
+  });
+
+  it('reads a long run of backticks fast', () => {
+    const text = `a ${'`'.repeat(4000)}${'b'.repeat(100000)}\n@AGENTS${MD}\n`;
+    const a = app({ 'CLAUDE.md': text });
+    const started = performance.now();
+    expect(a.run()).toBe(0);
+    expect(performance.now() - started).toBeLessThan(3000);
+    expect(a.hint()).toEqual([]);
   });
 
   it('writes a space of a path as Claude Code reads it', () => {
@@ -270,15 +340,97 @@ describe('the CLAUDE.md hint of typeshade init (0205)', () => {
     expect(a.run('--no-agents')).toBe(0);
     expect(a.hint()).toEqual([]);
   });
+});
 
-  it('does not write a link to CLAUDE.md that Git checked out as text', () => {
-    const a = app({ 'AGENTS.md': 'CLAUDE.md', 'CLAUDE.md': '# Mine\n' });
+describe('a link that Git checked out as text (0205)', () => {
+  it.each([
+    ['CLAUDE.md', 'CLAUDE.md'],
+    [`docs/ai${MD}`, `docs/ai${MD}`],
+    ['../shared/rules.txt', '../shared/rules.txt'],
+    [`my rules${MD}`, `my rules${MD}`],
+  ])('is not written: %s', (text, target) => {
+    const a = app({ 'AGENTS.md': text, [target]: '# Mine\n' });
     expect(a.run()).toBe(0);
-    expect(a.agents()).toBe('CLAUDE.md');
+    expect(a.agents()).toBe(text);
     expect(a.out()).toContain(
-      'AGENTS.md is a link to CLAUDE.md, which typeshade init does not edit.',
+      `AGENTS.md is a link to ${text}, so typeshade init did not write the TypeShade section.\n`,
     );
     expect(a.out()).not.toContain('wrote AGENTS.md');
+    expect(a.run()).toBe(0);
+    expect(a.out()).toBe('TypeShade setup is up to date.\n');
+  });
+
+  it.each(['# Mine', '@docs/rules', 'Run the tests.'])('is not a file that says %s', (text) => {
+    const a = app({ 'AGENTS.md': text });
+    expect(a.run()).toBe(0);
+    expect(a.agents()).toBe(`${text}\n\n${LF}\n`);
+  });
+});
+
+describe('markers in Markdown code (0205)', () => {
+  const marked = '<!-- typeshade:begin -->\nMY OWN NOTES\n<!-- typeshade:end -->';
+
+  it.each([
+    ['a backtick fence', `# Mine\n\n\`\`\`md\n${marked}\n\`\`\`\n\ntail\n`],
+    ['a tilde fence', `~~~\n${marked}\n~~~\n`],
+    ['a longer fence', `\`\`\`\`\n\`\`\`\n${marked}\n\`\`\`\`\n`],
+    ['a fence with CRLF', `\`\`\`\n${marked}\n\`\`\`\n`.replaceAll('\n', '\r\n')],
+    ['a fence with one marker', '```\n<!-- typeshade:end -->\n```\n'],
+  ])('leaves %s as it is, on a first set-up and later', (_, before) => {
+    const eol = before.includes('\r\n') ? '\r\n' : '\n';
+    const first = app({ 'AGENTS.md': before });
+    expect(first.run()).toBe(0);
+    expect(first.agents()).toStartWith(before);
+    expect(first.agents()).toEndWith(`${agentSection(eol)}${eol}`);
+    expect(first.run('--agents')).toBe(0);
+    expect(first.writes).toEqual([]);
+    const later = app();
+    expect(later.run('--no-agents')).toBe(0);
+    later.files[`/repo/app/AGENTS${MD}`] = before;
+    expect(later.run()).toBe(0);
+    expect(later.writes).toEqual([]);
+  });
+
+  it('renews the real section beside a fenced example', () => {
+    const example = `\`\`\`\n${marked}\n\`\`\`\n`;
+    const a = app({ 'AGENTS.md': `${example}\n${OLD}\n\n${example}` });
+    expect(a.run()).toBe(0);
+    expect(a.agents()).toBe(`${example}\n${LF}\n\n${example}`);
+  });
+
+  it('reads no fence in a line that starts with a code span', () => {
+    const a = app({ 'AGENTS.md': `\`\`\`npm test\`\`\` runs\n\n${OLD}\n` });
+    expect(a.run()).toBe(0);
+    expect(a.agents()).toBe(`\`\`\`npm test\`\`\` runs\n\n${LF}\n`);
+  });
+
+  it('adds no section inside a fence that has no end', () => {
+    const a = app({ 'AGENTS.md': '# Mine\n\n```\ncode\n' });
+    expect(a.run()).toBe(0);
+    expect(a.agents()).toBe('# Mine\n\n```\ncode\n');
+    expect(a.out()).toContain(
+      'AGENTS.md ends inside a code fence, so typeshade init did not write the TypeShade section.\n',
+    );
+    expect(a.run()).toBe(0);
+    expect(a.out()).toBe('TypeShade setup is up to date.\n');
+  });
+});
+
+describe('a failed write of typeshade init (0205)', () => {
+  it.each([
+    'tsconfig.json',
+    'tsconfig.shade.json',
+    'package.json',
+    'vite.config.ts',
+    '.gitignore',
+    'AGENTS.md',
+  ])('does not lose the section: %s', (name) => {
+    let refused: string | undefined = `/repo/app/${name}`;
+    const a = app({}, '/repo/app', undefined, { refuses: () => refused });
+    expect(a.run()).toBe(2);
+    refused = undefined;
+    expect(a.run()).toBe(0);
+    expect(a.agents()).toBe(`${LF}\n`);
   });
 });
 
@@ -313,23 +465,56 @@ describe('typeshade init on the real file system (0205)', () => {
     });
   });
 
-  it.each(['CLAUDE.md', `.claude/CLAUDE${MD}`])(
-    'does not write AGENTS.md, a link to %s',
-    (name) => {
-      project((dir, init) => {
-        mkdirSync(join(dir, '.claude'));
-        writeFileSync(join(dir, name), '# Mine\n');
-        symlinkSync(name, join(dir, 'AGENTS.md'));
-        expect(init()).toContain('which typeshade init does not edit');
-        expect(read(join(dir, name))).toBe('# Mine\n');
-      });
-    },
-  );
+  const linked = (to: string) =>
+    `AGENTS.md is a link to ${to}, so typeshade init did not write the TypeShade section.\n`;
 
-  it('creates no CLAUDE.md through a link to an absent file', () => {
+  it.each([
+    ['CLAUDE.md', ['CLAUDE.md'], 'CLAUDE.md'],
+    ['the file under .claude', [`.claude/CLAUDE${MD}`], `.claude/CLAUDE${MD}`],
+    ['another file', [`docs/ai${MD}`], `docs/ai${MD}`],
+    ['a chain through CLAUDE.md', ['CLAUDE.md', `docs/ai${MD}`], `docs/ai${MD}`],
+    ['a file that is not UTF-8', ['wide.txt'], 'wide.txt'],
+  ])('does not write AGENTS.md, a link to %s', (_, chain, shown) => {
     project((dir, init) => {
-      symlinkSync('CLAUDE.md', join(dir, 'AGENTS.md'));
-      expect(init()).toContain('AGENTS.md is a link to an absent file');
+      mkdirSync(join(dir, '.claude'));
+      mkdirSync(join(dir, 'docs'));
+      const body = shown === 'wide.txt' ? '#\0 \0' : '# Mine\n';
+      writeFileSync(join(dir, shown), body);
+      const links = ['AGENTS.md', ...chain.slice(0, -1)];
+      links.forEach((link, i) => symlinkSync(chain[i]!, join(dir, link)));
+      expect(init()).toContain(linked(shown));
+      expect(read(join(dir, shown))).toBe(body);
+      expect(existsSync(join(dir, 'tsconfig.shade.json'))).toBe(true);
+      expect(init()).not.toContain('is a link');
+    });
+  });
+
+  it('does not write a file outside the project through a link', () => {
+    project((dir, init) => {
+      const outside = `${dir}-outside.txt`;
+      writeFileSync(outside, 'outside\n');
+      try {
+        symlinkSync(outside, join(dir, 'AGENTS.md'));
+        expect(init()).toContain('AGENTS.md is a link to ');
+        expect(read(outside)).toBe('outside\n');
+      } finally {
+        rmSync(outside, { force: true });
+      }
+    });
+  });
+
+  it('goes on with the set-up beside a link to a directory', () => {
+    project((dir, init) => {
+      mkdirSync(join(dir, 'docs'));
+      symlinkSync('docs', join(dir, 'AGENTS.md'));
+      expect(init()).toContain(linked('docs'));
+    });
+  });
+
+  it.each(['CLAUDE.md', 'AGENTS.md'])('writes nothing through a link to an absent %s', (to) => {
+    project((dir, init) => {
+      symlinkSync(to, join(dir, 'AGENTS.md'));
+      expect(init()).toContain(linked('an absent file'));
       expect(existsSync(join(dir, 'CLAUDE.md'))).toBe(false);
     });
   });

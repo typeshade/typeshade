@@ -1,11 +1,12 @@
 import type { CliHost } from './run.js';
-import { resolvePath } from './paths.js';
-import { isClaudeFile, textLink } from './claude-import-hint.js';
+import { resolvePath, relativeTo } from './paths.js';
+import { linkText } from './claude-import-hint.js';
+import { markdownLines } from './markdown-lines.js';
 
 export const AGENTS_FILE = 'AGENTS.md';
 
-const BEGIN = /(?<=^\uFEFF?)<!-- typeshade:begin\b[^\r\n]*-->(?=[ \t]*\r?$)/gm;
-const END = /(?<=^\uFEFF?)<!-- typeshade:end -->(?=[ \t]*\r?$)/gm;
+const BEGIN = /^<!-- typeshade:begin\b.*-->(?=[ \t]*$)/;
+const END = /^<!-- typeshade:end -->(?=[ \t]*$)/;
 
 const SECTION = [
   '<!-- typeshade:begin (written by `npx typeshade init`; edits inside are replaced) -->',
@@ -34,17 +35,23 @@ function markedRange(text: string): { start: number; end: number } | undefined {
     throw new Error(
       `${AGENTS_FILE}: this file is not UTF-8 text. Save it as UTF-8 before running typeshade init.`,
     );
-  const begins = [...text.matchAll(BEGIN)];
-  const ends = [...text.matchAll(END)];
+  const lines = markdownLines(text).lines.filter((line) => !line.code);
+  const marks = (marker: RegExp): { start: number; end: number }[] =>
+    lines.flatMap(({ start, text: line }) => {
+      const found = marker.exec(line);
+      return found ? [{ start, end: start + found[0].length }] : [];
+    });
+  const begins = marks(BEGIN);
+  const ends = marks(END);
   const refuse = (what: string): never => {
     throw new Error(`${AGENTS_FILE}: ${what}. Repair the markers before running typeshade init.`);
   };
   if (begins.length > 1 || ends.length > 1) refuse('it has two TypeShade sections');
   if (begins.length !== ends.length) refuse('it has one TypeShade marker without the other');
   if (!begins.length) return undefined;
-  const start = begins[0]!.index;
-  if (ends[0]!.index < start) refuse('its TypeShade markers are in the wrong order');
-  return { start, end: ends[0]!.index + ends[0]![0].length };
+  const { start } = begins[0]!;
+  if (ends[0]!.start < start) refuse('its TypeShade markers are in the wrong order');
+  return { start, end: ends[0]!.end };
 }
 
 function edited(original: string | undefined, add: boolean): string | undefined {
@@ -61,32 +68,55 @@ function edited(original: string | undefined, add: boolean): string | undefined 
   return `${text}${gap}${agentSection(eol)}${eol}`;
 }
 
-function refusedLink(root: string, host: CliHost, text: string | undefined): string | undefined {
-  const path = resolvePath(root, AGENTS_FILE);
-  const linked = host.isSymbolicLink(path);
-  const target = linked ? host.realPath(path) : textLink(root, text);
-  if (linked && target === undefined)
-    return `${AGENTS_FILE} is a link to an absent file, so typeshade init does not write the TypeShade section through it.`;
-  if (target !== undefined && isClaudeFile(target))
-    return `${AGENTS_FILE} is a link to CLAUDE.md, which typeshade init does not edit. It did not write the TypeShade section.`;
-  return undefined;
-}
-
 export interface AgentPlan {
   readonly write?: string;
   readonly section: boolean;
   readonly note?: string;
 }
 
+const hasSection = (text: string | undefined): boolean =>
+  text !== undefined && markedRange(text) !== undefined;
+
+const skipped = (why: string): AgentPlan => ({
+  section: false,
+  note: `${AGENTS_FILE} ${why}, so typeshade init did not write the TypeShade section.`,
+});
+
+function textTarget(root: string, host: CliHost, text: string | undefined): string | undefined {
+  const target = linkText(text);
+  if (target === undefined) return undefined;
+  const path = !/\s/.test(target) && (target.includes('/') || /\.md$/i.test(target));
+  return path || host.kind(resolvePath(root, target)) !== undefined ? target : undefined;
+}
+
+function linkPlan(original: string | undefined, add: boolean, to: string): AgentPlan {
+  try {
+    if (edited(original, add) === original) return { section: hasSection(original) };
+  } catch {
+    if (!add) return { section: false };
+  }
+  return skipped(`is a link to ${to}`);
+}
+
 export function planAgentInstructions(
   root: string,
   host: CliHost,
-  original: string | undefined,
   add: boolean,
+  read: () => string | undefined,
 ): AgentPlan {
+  const path = resolvePath(root, AGENTS_FILE);
+  if (host.isSymbolicLink(path)) {
+    const target = host.realPath(path);
+    const to =
+      target === undefined ? 'an absent file' : relativeTo(host.realPath(root) ?? root, target);
+    return linkPlan(host.readFile(path), add, to);
+  }
+  const original = read();
+  const target = textTarget(root, host, original);
+  if (target !== undefined) return linkPlan(original, add, target);
   const next = edited(original, add);
-  const section = next !== undefined && markedRange(next) !== undefined;
-  if (next === undefined || next === original) return { section };
-  const note = refusedLink(root, host, original);
-  return note === undefined ? { write: next, section } : { section: false, note };
+  if (next === undefined || next === original) return { section: hasSection(next) };
+  if (!hasSection(original) && markdownLines(original ?? '').endsInFence)
+    return skipped('ends inside a code fence');
+  return { write: next, section: true };
 }

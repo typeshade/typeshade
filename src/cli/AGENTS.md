@@ -3,7 +3,7 @@
 
 # src/cli
 
-The `typeshade` command, which `@typeshade/cli` installs. Score 9: 26 files, one distinct domain, the Node boundary in `command.ts`. `src/AGENTS.md` describes the commands.
+The `typeshade` command, which `@typeshade/cli` installs. Score 9: 27 files, one distinct domain, the Node boundary in `command.ts`. `src/AGENTS.md` describes the commands.
 
 ## Where to look
 
@@ -15,6 +15,7 @@ The `typeshade` command, which `@typeshade/cli` installs. Score 9: 26 files, one
 | `typeshade init`                  | `init.ts` (`initializeProject`)             |
 | The `AGENTS.md` section           | `agent-instructions.ts`                     |
 | The `CLAUDE.md` hint              | `claude-import-hint.ts`                     |
+| Code fences and block comments    | `markdown-lines.ts` (`markdownLines`)       |
 | `typeshade migrate`               | `migrate.ts` (`migrateSource`)              |
 | Config and Vite edits             | `config-edit.ts`, `vite-config.ts`          |
 | `CliHost` as an `API` file system | `host-file-system.ts` (`cliHostFileSystem`) |
