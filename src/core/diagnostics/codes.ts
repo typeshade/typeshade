@@ -142,7 +142,7 @@ export const CODES = {
   SD0041: {
     code: 'SD0041',
     summary: 'unsupported operation on f64 operands',
-    hint: 'only + - * / compare, abs, min, max, sqrt, mix, floor, fract, round, sin, cos (and on vectors dot, length, distance, normalize) are emulated — narrow explicitly first: f32(x) on a scalar and vecN(v) on a vector in a "use typeshade" program, toF32(x) in the fn() EDSL',
+    hint: 'an f64 takes the operators, the comparisons, the math functions and the derivatives of an f32; what reads the bits or the format of an f32 (bitcast, the pack family, quantizeToF16) and the subgroup operations have no emulation — narrow explicitly first: f32(x) on a scalar and vecN(v) on a vector in a "use typeshade" program, toF32(x) in the fn() EDSL',
   },
   SD0042: {
     code: 'SD0042',

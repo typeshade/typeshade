@@ -1,3 +1,4 @@
+import { takesDouble } from '../../../builtin-signatures.js';
 import { ENGLISH } from '../../text/en/index.js';
 import type { Domain, Kind } from '../../text/form-types/facts.js';
 import type { FormText, FormTexts } from '../types.js';
@@ -22,15 +23,16 @@ export interface Shaping {
 }
 
 function typeParamTexts(s: Shaping, live: readonly string[]): Record<string, string> | undefined {
-  if (s.kind === 'plain') return undefined;
-  if (s.kind === 'vec') return { V: t.vectorTypeParameter(live, s.domain) };
-  if (s.kind === 'generic') {
-    const f64 = s.f64 === true;
+  const f64 = s.f64 === true;
+  if (s.kind === 'plain' && !f64) return undefined;
+  if (s.kind === 'vec') return { V: t.vectorTypeParameter(live, s.domain, f64) };
+  if (s.kind === 'generic')
     return s.vectorOnly === true
       ? { T: t.genericVectorTypeParameter(live, s.domain, f64) }
       : { T: t.genericTypeParameter(live, s.domain, f64) };
-  }
-  return Object.fromEntries(live.map((n) => [capitalized(n), t.scalarTypeParameter(n, s.domain)]));
+  return Object.fromEntries(
+    live.map((n) => [capitalized(n), t.scalarTypeParameter(n, s.domain, f64)]),
+  );
 }
 
 function argumentText(s: Shaping, text: string, rank: number, first: string): string {
@@ -52,7 +54,7 @@ export function shaped(s: Shaping, texts: OpTexts): FormText {
   );
   const returns =
     typeof texts.returns === 'string'
-      ? t.result(texts.returns, { kind: s.kind, domain: s.domain, first })
+      ? t.result(texts.returns, { kind: s.kind, domain: s.domain, first, f64: s.f64 === true })
       : (texts.returns[s.kind] ?? '');
   const typeParams = typeParamTexts(s, live);
   return {
@@ -64,7 +66,6 @@ export function shaped(s: Shaping, texts: OpTexts): FormText {
 }
 
 export interface TripleOptions {
-  readonly f64?: boolean;
   readonly tFirst?: boolean;
   readonly fixed?: Partial<Record<Kind, readonly number[]>>;
 }
@@ -99,7 +100,7 @@ export function triple(
         domain,
         names,
         ...(options.fixed?.[kind] === undefined ? {} : { fixed: options.fixed[kind] }),
-        ...(options.f64 === undefined ? {} : { f64: options.f64 }),
+        f64: takesDouble(name),
       },
       texts,
     );

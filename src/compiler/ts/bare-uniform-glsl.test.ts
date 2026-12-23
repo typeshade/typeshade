@@ -8,6 +8,7 @@ import { repack } from '../../emit.js';
 import { checkDocuments } from '../../language-service/check.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { emitGlslStages } from '../../core/backends/glsl.js';
+import { reflect } from '../../core/reflect.js';
 import { emitModule } from '../../core/backends/wgsl.js';
 import { minify, mangle } from '../../emit-prod.js';
 
@@ -177,17 +178,95 @@ declare const words: uniform<array<vec4u, 3>>;
     expect(result.glsl).toBeUndefined();
   });
 
-  it('keeps an f64 list as the struct-block shortfall, in both halves', () => {
-    const result = both(sourceOf('array<vec4<f64>, 2>', 'f32(U[0].x)'));
-    expect(result.diagnostics.map((d) => [d.code, d.category, d.message])).toEqual([
-      [
-        'TS8015',
-        'warning',
-        "Backend emit failed: glsl-es300: uniform binding 'U' must be a struct (a std140 UBO block)",
-      ],
+  it.each<[string, string, PackLayout | undefined, string]>([
+    [
+      'array<vec2<f64>, 2>',
+      'f32(U[1].y)',
+      {
+        kind: 'array',
+        length: 2,
+        stride: 16,
+        element: { kind: 'vector', size: 2, type: 'f64', lo: 8 },
+      },
+      'vec2(U._value_[1].hi.y, U._value_[1].lo.y)',
+    ],
+    [
+      'array<vec3<f64>, 2>',
+      'f32(U[1].z)',
+      {
+        kind: 'array',
+        length: 2,
+        stride: 32,
+        element: { kind: 'vector', size: 3, type: 'f64', lo: 16 },
+      },
+      'vec2(U._value_[1].hi.z, U._value_[1].lo.z)',
+    ],
+    [
+      'array<vec4<f64>, 2>',
+      'f32(U[1].x)',
+      {
+        kind: 'array',
+        length: 2,
+        stride: 32,
+        element: { kind: 'vector', size: 4, type: 'f64', lo: 16 },
+      },
+      'vec2(U._value_[1].hi.x, U._value_[1].lo.x)',
+    ],
+    [
+      'array<mat3<f64>, 2>',
+      'f32(U[1][2][0])',
+      undefined,
+      'vec2(U._value_[1].c2.hi.x, U._value_[1].c2.lo.x)',
+    ],
+  ])(
+    'gives a bare %s of doubles a block, one struct of two planes an element',
+    (type, value, layout, read) => {
+      const result = both(sourceOf(type, value));
+      expect(result.diagnostics).toEqual([]);
+      expect(result.glsl?.fragment).toMatch(
+        /layout\(std140\) uniform U_block_ \{\n  DF64\w+\[2\] _value_;/,
+      );
+      expect(result.glsl?.fragment).toContain(read);
+      const pack = packModule(result.module, { ir: true });
+      expect(pack.bindings.find((b) => b.name === 'U')!.layout).toEqual(layout);
+      const draw = pack.gl!.draws!.fs!;
+      if ('none' in draw) throw new Error(draw.none);
+      expect(draw.blocks).toEqual({ U: 'U_block_' });
+    },
+  );
+
+  it.each([
+    ['vec2f64', 'f32(dot(U, U))', 'DF64Vec2'],
+    ['vec3f64', 'f32(length(U))', 'DF64Vec3'],
+    ['vec4f64', 'f32((U + U).w)', 'DF64Vec4'],
+    ['mat2<f64>', 'f32((U * vec2f64(1., 2.)).x)', 'DF64Mat2'],
+  ])('holds a bare %s in a block of its own, beside its struct', (type, value, struct) => {
+    const result = both(sourceOf(type, value));
+    expect(result.diagnostics).toEqual([]);
+    const glsl = result.glsl!.fragment!;
+    expect(glsl).toContain(`layout(std140) uniform U_block_ {\n  ${struct} U;\n};`);
+    expect(glsl.indexOf(`struct ${struct} {`)).toBeGreaterThan(-1);
+    expect(glsl.indexOf(`struct ${struct} {`)).toBeLessThan(glsl.indexOf('uniform U_block_'));
+    expect(reflect(result.module).bindGroups[0]!.entries[0]!.glslBlock).toBe('U_block_');
+    const draw = packModule(result.module).gl!.draws!.fs!;
+    if ('none' in draw) throw new Error(draw.none);
+    expect(draw.blocks).toEqual({ U: 'U_block_' });
+  });
+
+  it('gives two uniforms of one double vector type two blocks', () => {
+    const result = both(`"use typeshade";
+declare const eye: uniform<vec2f64>;
+declare const at: uniform<vec2f64>;
+@fragment export function fs(): location<0, vec4> {
+  const seen = at - eye;
+  return vec4(f32(seen.x), f32(seen.y), 0., 1.);
+}`);
+    expect(result.diagnostics).toEqual([]);
+    const blocks = [...result.glsl!.fragment!.matchAll(/uniform (\w+) \{\n  (\w+ \w+);\n\};/g)];
+    expect(blocks.map(([, block, member]) => [block, member])).toEqual([
+      ['eye_block_', 'DF64Vec2 eye'],
+      ['at_block_', 'DF64Vec2 at'],
     ]);
-    expect(result.wgsl).toBeDefined();
-    expect(result.glsl).toBeUndefined();
   });
 
   it.each(['float', 'integer'] as const)(

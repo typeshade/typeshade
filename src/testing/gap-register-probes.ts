@@ -227,6 +227,30 @@ export const GAP_PROBES: readonly GapProbeSpec[] = [
   })),
   { id: 'A-12', decls: blendProbe('type Slot = 0 | 1;'), body: '' },
   { id: 'A-13', decls: interpolateProbe('type Mode = "flat" | "linear";'), body: '' },
+  { id: 'G-66', decls: 'function f(m: mat2x3<f64>): f64 { return m[0].x; }', body: '' },
+  { id: 'G-67', decls: 'const k: override<f64> = 0.5;', body: 'const x = f32(k);' },
+  { id: 'G-68', body: 'const x = f32(subgroupAdd(f64(s.w)));' },
+  {
+    id: 'G-69',
+    decls:
+      'export function mk(n: u32): array<f64> {\n  const out = new Array(n).fill(f64(0.5));\n' +
+      '  for (let i = 0; i < n; i++) { out[i] = f64(i); }\n  return out;\n}',
+    body: '',
+  },
+  {
+    id: 'G-70',
+    decls:
+      'class V { pos: builtin<"position">; d: location<0, f64, { interpolate: "flat" }>; }\n' +
+      '@vertex export function v(): V { return new V(); }',
+    body: '',
+  },
+  {
+    id: 'G-71',
+    decls:
+      '@vertex export function v(p: location<0, vec3f64>): builtin<"position"> { return vec4(vec3(p), 1.); }',
+    body: '',
+  },
+  { id: 'G-72', decls: 'const K: f64 = f64(1.) / f64(0.);', body: 'const x = f32(K);' },
   {
     id: 'A-14',
     decls:

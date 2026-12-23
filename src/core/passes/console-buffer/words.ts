@@ -1,5 +1,5 @@
 import type { Expr, StructDecl } from '../../ir/index.js';
-import { f32T, u32T, type ShaderType } from '../../ir/types.js';
+import { f32T, u32T, vec2fT, type ShaderType } from '../../ir/types.js';
 import type { ConsoleShape } from '../../console.js';
 
 export const lit = (value: number): Expr => ({ op: 'lit', type: u32T, value });
@@ -36,17 +36,8 @@ export function wordsOfValue(e: Expr, shape: ConsoleShape): Expr[] {
       case 'bool':
         return [{ op: 'select', type: u32T, cond: e, ifTrue: lit(1), ifFalse: lit(0) }];
       case 'f64': {
-        const hi = call('f32', f32T, [e]);
-        const lo = call('f32', f32T, [
-          {
-            op: 'binop',
-            type: { kind: 'f64' },
-            bop: '-',
-            a: e,
-            b: call('f64', { kind: 'f64' }, [hi]),
-          },
-        ]);
-        return [call('bitcastU32', u32T, [hi]), call('bitcastU32', u32T, [lo])];
+        const pair = call('f64Parts', vec2fT, [e]);
+        return ['x', 'y'].map((word) => call('bitcastU32', u32T, [member(pair, word, f32T)]));
       }
     }
   }

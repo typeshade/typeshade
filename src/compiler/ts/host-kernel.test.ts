@@ -382,7 +382,7 @@ export function stats(xs: array<f64>, k: f64): vec2f64 {
     expect(g.wgsl).toContain('var _fp64: texture_2d<f32>;');
     expect(g.wgslInteger).toBeDefined();
     expect(g.wgslInteger).not.toContain('_fp64');
-    expect(g.wgslInteger).toContain('fn df64_ipack');
+    expect(g.wgslInteger).toContain('fn df64_rounded');
     expect(g.wgslInteger).toContain('fn df64_mul');
     expect(g.loops[0]!.reduce!.vars.map((v) => [v.name, v.op, v.scalar, v.n])).toEqual([
       ['sum', '+', 'f64', 1],
@@ -891,7 +891,7 @@ export function axpy(a: f32, xs: array<f32>, ys: array<f32>, out: array<f32>) {
     const glsl = emitGlslModule(loop!.module, 'fragment');
     expect(glsl).toContain('_ret = floatBitsToUint(');
     expect(glsl).toContain('discard;');
-    expect(glsl).toContain('uniform sampler2D xs;');
+    expect(glsl).toContain('uniform highp sampler2D xs;');
   });
 
   it.each([

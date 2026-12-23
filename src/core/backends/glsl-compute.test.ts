@@ -90,7 +90,7 @@ describe('glsl-es300 — compute → fragment-GPGPU lowering (emulateCompute)', 
     // the output storage write → an R32UI draw buffer (out uint @location 0)
     expect(fs).toMatch(/layout\(location = 0\) out uint \w+;/);
     // the read storage array → a data texture sampled with texelFetch (storage-emul reuse)
-    expect(fs).toContain('uniform sampler2D feat_data;');
+    expect(fs).toContain('uniform highp sampler2D feat_data;');
     expect(fs).toContain('_sfetch(feat_data,');
     // u_count survives as a bare default-block uniform (gated behind emulateCompute)
     expect(fs).toContain('uniform uvec4 u_count;');

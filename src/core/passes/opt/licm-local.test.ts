@@ -43,11 +43,11 @@ describe('LICM with local inputs at the loop preheader', () => {
     const body = wgsl.slice(wgsl.indexOf('fn f('), wgsl.indexOf('\nfn df64_'));
     const loop = body.indexOf('for (');
     expect(loop).toBeGreaterThan(0);
-    expect(body.slice(0, loop)).toMatch(/df64_add\(fixed, \w+, _fp64_g\)/);
+    expect(body.slice(0, loop)).toMatch(/fixed = df64_settle\(df64_scale\(x, 2\.0\), _fp64_g\)/);
+    expect(body.slice(0, loop)).toMatch(/acc: vec2<f32> = df64_settle\(x, _fp64_g\)/);
     expect(body.slice(0, loop)).toContain('textureLoad(_fp64');
-    expect(body.slice(0, loop)).toContain('bitcast<f32>(bitcast<u32>(0.0))');
-    expect(body.slice(loop)).not.toContain('df64_add(fixed,');
-    expect(body.slice(loop)).toContain('df64_add(acc,');
+    expect(body.slice(loop)).not.toContain('settle');
+    expect(wgsl).toContain('bitcast<f32>(bitcast<u32>(0.0))');
   });
 
   it('moves an invariant after its local declaration, and preserves values across iterations', () => {

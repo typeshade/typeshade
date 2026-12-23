@@ -7,9 +7,10 @@ import {
 } from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
-import { f32T } from '../../../../core/ir/types.js';
+import { f32T, f64T, isF64 } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
+import { retargetLit } from '../../numeric.js';
 import { peekingReads } from '../../abstract-const.js';
 import { isIntegerWrittenValue } from '../../integer-literal-tree.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
@@ -67,16 +68,25 @@ export function lowerUntypedList(
     );
   }
   const found: (ShaderType | 'integer' | 'hole' | 'refused')[] = [];
+  const read: (Expr | undefined)[] = [];
   for (const element of list.elements) {
     if (isOmittedExpression(element)) {
       found.push('hole');
       continue;
     }
-    const type = peekingReads(() => scope.lower.expression(element, sourceFile, scope, []))?.type;
+    const value = peekingReads(() => scope.lower.expression(element, sourceFile, scope, []));
+    const type = value?.type;
+    read.push(value);
     if (type === undefined) scope.lower.expression(element, sourceFile, scope, diagnostics);
     found.push(type === undefined ? 'refused' : isIntegerWrittenValue(element) ? 'integer' : type);
   }
   if (found.includes('refused')) return undefined;
+  if (found.some((f) => typeof f !== 'string' && isF64(f))) {
+    for (const [i, value] of read.entries()) {
+      const element = list.elements[i]!;
+      if (value !== undefined && isF64(retargetLit(value, element, f64T).type)) found[i] = f64T;
+    }
+  }
   const typedAt = found.findIndex((f) => typeof f !== 'string');
   const integerAt = found.indexOf('integer');
   if (typedAt < 0) {

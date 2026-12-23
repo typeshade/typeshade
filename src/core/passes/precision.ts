@@ -21,6 +21,12 @@ import { mapExpr, mapStmt } from './opt/ir-transform.js';
 const isF32ish = (t: ShaderType): boolean =>
   (t.kind === 'scalar' && t.scalar === 'f32') || (t.kind === 'vec' && t.elem === 'f32');
 
+const narrowsMatrix = (e: Expr): boolean =>
+  e.op === 'construct' &&
+  e.type.kind === 'mat' &&
+  e.type.elem === 'f32' &&
+  e.args.some((a) => a.type.kind === 'mat' && a.type.elem === 'f64');
+
 /** The forms that COMPUTE an f32 value, and therefore need rounding after the fact.
  *
  *  What is missing from this list matters more than what is in it. `varref`, `member` and
@@ -114,7 +120,7 @@ function rounding(fn: FuncDecl | undefined, declared: ReadonlySet<string>): (e: 
       const inner = e.args[0];
       return inner !== undefined && isRounding(inner) ? inner : e;
     }
-    if (!isF32ish(e.type) || !COMPUTES_VALUE.has(e.op)) return e;
+    if (!narrowsMatrix(e) && !(isF32ish(e.type) && COMPUTES_VALUE.has(e.op))) return e;
     if (e.op === 'param' && byRef.has(e.name)) return e;
     return { op: 'call', type: e.type, fn: '__fround', args: [e] };
   };
