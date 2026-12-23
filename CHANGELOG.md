@@ -617,7 +617,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
-- **A recursive function takes an array on WebGL2** (#2940; Rule 8.4, OD-11). The stack of a call cycle held an array parameter, local or result as an array of arrays, which GLSL ES 3.00 has not, so `function r(b: array<f32, 2>, n: i32): f32 { … return r(b, n - 1) + b[1]; }` compiled with no diagnostic and WebGL2 refused its GLSL. The stack now holds each array in the one field of a struct (`_rs_box_array_f32_2`), in the WGSL and in the GLSL. `reflect().structs` lists that struct. A cycle that keeps no array compiles to the same bytes.
+- **A recursive function takes an array on WebGL2** (#2940; Rule 8.4, OD-11). The stack of a call cycle held an array parameter, local or result as an array of arrays, which GLSL ES 3.00 has not, so `function r(b: array<f32, 2>, n: i32): f32 { … return r(b, n - 1) + b[1]; }` compiled with no diagnostic and WebGL2 refused its GLSL. The stack now holds each array in the one field of a struct (`_rs_box_array_f32_2`), in the WGSL and in the GLSL. `reflect().structs` and the manifest do not list that struct, since the author did not write it. A cycle that keeps no array compiles to the same bytes. `typeshade/emit` rises from 139074 to 139143 gzip bytes.
 
 - **The hover text of `atomicStoreMax` and `atomicStoreMin` states where they run** (change 0194). It said that a WebGPU device without the `atomic-vec2u-min-max` feature, and WebGL2, are not supported yet. A `@compute` entry runs on both through added passes, with the same result.
 

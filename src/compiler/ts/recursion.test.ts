@@ -2,6 +2,8 @@
 
 import { describe, expect, it } from 'bun:test';
 import { bothTake, NO_LIBRARY_WARNING } from '../../testing/both-halves.js';
+import { buildManifest } from '../../core/manifest.js';
+import { reflect } from '../../core/reflect.js';
 import { evalEntry } from './eval-entry.js';
 import { compileTsSources } from './module.js';
 
@@ -218,6 +220,25 @@ describe('a function may take part in a call cycle (Rule 8.4, change 0163)', () 
       expect(r.glsl?.fragment ?? '').not.toMatch(arrayOfArrays);
     });
   }
+});
+
+describe('the struct that holds an array on the stack', () => {
+  const source = `"use typeshade";
+class Kept { a: f32 = 1.; }
+function r(b: array<f32, 2>, n: u32): f32 { if (n < 1) { return b[n]; } return r(b, n - 1) + b[1]; }
+@fragment export function fs(uv: location<0, vec2>): location<0, vec4> {
+  const b: array<f32, 2> = [uv.x, 2.];
+  const k = new Kept();
+  return vec4(r(b, 3), k.a, 0., 1.);
+}
+`;
+
+  it('is in the emit, and reflect() and the manifest list only what the author wrote', () => {
+    const { module, wgsl } = bothTake(source).result;
+    expect(wgsl).toContain('struct _rs_box_array_f32_2');
+    expect(reflect(module).structs.map((s) => s.name)).toEqual(['Kept']);
+    expect(buildManifest(module).structs.map((s) => s.name)).toEqual(['Kept']);
+  });
 });
 
 describe('a full stack is a RangeError, as in JavaScript', () => {

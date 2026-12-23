@@ -1,4 +1,5 @@
 import type { Expr, ModuleVarDecl, StructDecl } from '../../ir/index.js';
+import { compilerStruct } from '../../ir/compiler-structs.js';
 import { arrayT, typeKey, u32T, type ShaderType } from '../../ir/types.js';
 
 export const STACK_CAPACITY = 128;
@@ -30,7 +31,7 @@ export class ArrayBoxes {
     let box = this.byType.get(key);
     if (box === undefined) {
       const name = this.fresh(`_rs_box_${key.match(/[A-Za-z0-9]+/g)!.join('_')}`);
-      box = { name, fields: [{ name: HELD, type: held }] };
+      box = compilerStruct({ name, fields: [{ name: HELD, type: held }] });
       this.byType.set(key, box);
     }
     return { kind: 'struct', name: box.name };

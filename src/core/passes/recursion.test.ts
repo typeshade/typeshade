@@ -63,16 +63,19 @@ describe('the pass that lowers a call cycle (change 0163)', () => {
 
   it('keeps an array in a frame as the field of a struct, one struct for each array type', () => {
     const pair: ShaderType = { kind: 'array', elem: u32T, size: 2 };
-    const holder = (name: string): FuncDecl => ({
-      ...fn(name, ret(call(name, { op: 'param', type: pair, name: 'b' }))),
-      params: [{ name: 'b', type: pair }],
+    const triple: ShaderType = { kind: 'array', elem: u32T, size: 3 };
+    const holder = (name: string, type: ShaderType): FuncDecl => ({
+      ...fn(name, ret(call(name, { op: 'param', type, name: 'b' }))),
+      params: [{ name: 'b', type }],
     });
-    const out = lowerRecursion({ funcs: [holder('f'), holder('g')], vars: [], structs: [] });
+    const funcs = [holder('f', pair), holder('g', pair), holder('h', triple)];
+    const out = lowerRecursion({ funcs, vars: [], structs: [] });
     expect(out.structs).toEqual([
       { name: '_rs_box_array_u32_2', fields: [{ name: 'v', type: pair }] },
+      { name: '_rs_box_array_u32_3', fields: [{ name: 'v', type: triple }] },
     ]);
     const held = out.vars.map((v) => (v.type.kind === 'array' ? v.type.elem.kind : v.type.kind));
     expect(held).not.toContain('array');
-    expect(held.filter((k) => k === 'struct')).toHaveLength(2);
+    expect(held.filter((k) => k === 'struct')).toHaveLength(3);
   });
 });
