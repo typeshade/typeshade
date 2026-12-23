@@ -77,6 +77,13 @@ export const NAME_MISTAKES: readonly SameMistake[] = [
       'not declared, or a method of an array that the compiler refuses by name (`xs.reverse()`).',
   },
   {
+    typescript: 2576,
+    typeshade: new Set(['TS8022', 'TS8035']),
+    reason:
+      'The same, for a static member read or called on a value of the class, where the ' +
+      'compiler says that the member is static.',
+  },
+  {
     typescript: 2551,
     typeshade: new Set(['TS8022', 'TS8035']),
     reason:

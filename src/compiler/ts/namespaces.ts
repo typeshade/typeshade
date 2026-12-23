@@ -207,7 +207,7 @@ export function refuseNamespaceStatement(
   );
 }
 
-function declaredName(st: Statement, name: string): Node | undefined {
+export function declaredName(st: Statement, name: string): Node | undefined {
   if (
     (isClassDeclaration(st) ||
       isFunctionDeclaration(st) ||

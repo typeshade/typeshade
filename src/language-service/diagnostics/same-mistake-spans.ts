@@ -42,6 +42,7 @@ import { ruleCodeOf } from './rule-code.js';
 import { CALL_CODES, MEMBER_CODES, DUPLICATE_CODES, UNIMPLEMENTED_CODES } from './code-sets.js';
 import { callOf } from './failed-calls.js';
 import { sameFunctionWithNoBody } from './no-body.js';
+import { sameSecondDeclaration } from './second-declaration.js';
 
 const modifiersOf = (member: ClassElement): readonly ModifierLike[] =>
   (canHaveModifiers(member) ? member.getModifiers() : undefined) ?? [];
@@ -175,6 +176,8 @@ export function sameMistakeSpans(
     return sameUtilityOptionsMistake(context, diagnostic, error);
   }
   if (code === 2391) return sameFunctionWithNoBody(context, diagnostic, error);
+  if (code === 2576 && !error.message.includes(' is static')) return false;
+  if (code === 2717) return sameSecondDeclaration(context, diagnostic, error);
   if (code === 2790) return sameDeleteMistake(context, diagnostic, error);
   if (code === 2339 && error.code === TS_CODES.UNSUPPORTED) {
     return sameRefusedArrayMethod(context, diagnostic, error);

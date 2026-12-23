@@ -345,7 +345,8 @@ by an eighth (the last item):
 - **The same mistake.** A TypeScript error and a compiler error that its table pairs by code
   (TS2304, TS2583, TS2584, TS2591, TS2580, TS2552, TS2448 and TS2454 with the unknown-name
   codes `TS8022`, `TS8004` and `TS8002`, `Map`, `document` and `process` among them; TS2339 and
-  TS2551 with `TS8022` and `TS8035`; TS2353 and TS2561 with `TS8010`; TS2694 and TS2749 with
+  TS2551 with `TS8022` and `TS8035`, and TS2576, a static member on a value, with the same;
+  TS2717 with `TS8023`, a field that a second declaration of one struct types apart; TS2353 and TS2561 with `TS8010`; TS2694 and TS2749 with
   `TS8002`; TS2349 with `TS8004`; TS7009, TS2351, TS2693, TS2511 and TS2708 with `TS8035`, a
   `new` of a function, a value, a type, an `abstract` class or a namespace of types, and TS2708
   with `TS8022` too, such a namespace read as a value; TS2684 with `TS8035` too, a static that
