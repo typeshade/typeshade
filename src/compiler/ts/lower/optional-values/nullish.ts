@@ -28,7 +28,7 @@ import { retargetIntLitCtx } from '../../lit-coerce.js';
 import { refuseReadonlyWrite } from '../class-access.js';
 import { pushDiag } from './diagnostic.js';
 import { anOf } from './sentences.js';
-import { holdIndexesOnce } from '../second-name.js';
+import { bindIndexes } from '../statement/bind-indexes.js';
 import { lowerOptionalOperand, once } from './operands.js';
 
 export function lowerNullish(
@@ -84,15 +84,12 @@ export function lowerNullish(
   return undefined;
 }
 
-const placeOnce = (place: Expr, scope: LoweringScope): Expr | undefined =>
-  scope.runsCode(place) ? holdIndexesOnce(place, scope) : place;
-
 export function lowerNullishAssign(
   node: BinaryExpression,
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-): Stmt | undefined {
+): Stmt | Stmt[] | undefined {
   const b = optionalBindingOf(node.left, scope);
   if (b === undefined) {
     const target = skipParens(node.left);
@@ -100,18 +97,11 @@ export function lowerNullishAssign(
       isPropertyAccessExpression(target) || isElementAccessExpression(target)
         ? scope.lower.lvalue(node.left, sourceFile, scope, diagnostics)
         : lowerOptionalOperand(node.left, sourceFile, scope, diagnostics);
-    const place = written === undefined ? undefined : placeOnce(written, scope);
-    if (written !== undefined && place === undefined) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node.left,
-        `"${node.left.getText(sourceFile)}" is read and then written here, and its index runs ` +
-          `a call once, which is not supported yet where the write is the whole body of an arrow ` +
-          `function: write it in braces, or take the index in a const on a line of its own first.`,
-        TS_CODES.UNSUPPORTED,
-      );
-    }
+    const indexes: Stmt[] = [];
+    const place =
+      written !== undefined && scope.runsCode(written)
+        ? bindIndexes(written, scope, indexes)
+        : written;
     if (
       place === undefined ||
       refuseReadonlyWrite(place, node.left, sourceFile, scope, diagnostics)
@@ -141,7 +131,7 @@ export function lowerNullishAssign(
       );
       return undefined;
     }
-    return {
+    const store: Stmt = {
       s: 'if',
       arms: [
         {
@@ -150,6 +140,7 @@ export function lowerNullishAssign(
         },
       ],
     };
+    return indexes.length === 0 ? store : [...indexes, store];
   }
   if (refusesWrite(writeRules(b), false)) {
     pushDiag(

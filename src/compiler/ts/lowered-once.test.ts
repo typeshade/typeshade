@@ -97,16 +97,15 @@ describe('a call in an index of a receiver runs as often as TypeScript runs it (
     ]);
   });
 
-  it('refuses "??=" on a place with a call in its index as the whole body of an arrow function', () => {
-    bothRefuse(
-      programOf(['const k = () => ls[c()].o ??= 1.; k();']),
-      'TS8099',
-      '"ls[c()].o" is read and then written here, and its index runs a call once, which is not supported yet where the write is the whole body of an arrow function: write it in braces, or take the index in a const on a line of its own first.',
-    );
+  it('writes "??=" into the captured array, and runs the index once in each body and loop step', () => {
     expect(
       differencesFromTypeScript([
+        'const k = () => ls[c()].o ??= 1.; k();',
         'const k = () => { ls[c()].o ??= 1.; }; k();',
         'const k = () => { ls[1].o ??= 1.; }; k();',
+        'for (let i = 0; i < 2; ls[c()].o ??= 1., i++) { if (b()) { continue; } r += 1.; }',
+        'for (let i = 0; i < 2; ls[idx(i, 1)].o ??= 1., i++) { if (i === 0) { continue; } r += 1.; }',
+        'for (let i = 0; i < 2; r += e() ?? 1., i++) { if (b()) { continue; } r += 1.; }',
       ]),
     ).toEqual([]);
   });
