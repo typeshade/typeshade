@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { NO_TOKEN } from './publish-rehearse.js';
 
 interface Step {
   readonly uses?: string;
@@ -75,6 +76,15 @@ describe('publish.yml', () => {
       expect([earlier, run.indexOf(earlier)]).not.toEqual([earlier, -1]);
       expect(run.indexOf(earlier)).toBeLessThan(upload);
     }
+  });
+
+  it('asks npm for every package without a token, and uploads one tarball for each package', () => {
+    const pack = commands(workflow.jobs['pack']!);
+    const asked = /for package in (.*); do/.exec(pack)?.[1]?.split(' ');
+    expect(asked).toEqual([...NO_TOKEN]);
+    const summed = /for tarball in (.*); do/.exec(pack)?.[1]?.split(' ');
+    const expected = /then expected=(\d+); fi/.exec(commands(workflow.jobs['publish']!))?.[1];
+    expect([summed?.length, Number(expected)]).toEqual([NO_TOKEN.size + 1, NO_TOKEN.size + 1]);
   });
 
   it('checks out the whole history where it asks whether main holds the commit', () => {
