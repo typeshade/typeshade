@@ -9,15 +9,17 @@ export interface Declaration {
   readonly name: Identifier;
   readonly statement: Statement;
   readonly fixed: boolean;
+  readonly body: boolean;
 }
 
 export function otherDeclarations(sourceFile: SourceFile): readonly Declaration[] {
   return sourceFile.statements.flatMap((statement) => {
     const fixed = fixedNameOf(statement) !== undefined;
-    if (isFunctionDeclaration(statement) && (!fixed || isHostDeclaration(statement))) return [];
+    if (isHostDeclaration(statement)) return [];
+    const body = isFunctionDeclaration(statement) && !fixed;
     return declaredNames(statement)
       .filter((name) => !isHostGlobalDeclaration(name.parent))
-      .map((name) => ({ name, statement, fixed }));
+      .map((name) => ({ name, statement, fixed, body }));
   });
 }
 

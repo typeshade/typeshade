@@ -1,7 +1,7 @@
 // Implements: Rule 6.12
 
 import type { FunctionDeclaration, Identifier, SourceFile } from 'typescript/ast';
-import { isModuleBlock } from 'typescript/ast/is';
+import { isFunctionDeclaration, isModuleBlock } from 'typescript/ast/is';
 import { holderOf, type DeclaredFunction } from '../lower/declared-function.js';
 import { typeKey, type FuncDecl } from '../../../core/ir/index.js';
 import { isExternFn, type ExternDecl } from '../../../core/ir/host-functions.js';
@@ -136,7 +136,8 @@ function hostCollector(
 
   const others = otherDeclarations(sourceFile);
   const declaredBeside = (node: HostNode, name: string): boolean => {
-    const here = others.filter((o) => sameFile(o.name, node));
+    const global = !isFunctionDeclaration(node);
+    const here = others.filter((o) => sameFile(o.name, node) && (global || !o.body));
     if (here.some((o) => writtenName(o.name) === name)) {
       report(node, alsoDeclares(name), TS_CODES.DUPLICATE_SYMBOL);
       return true;
