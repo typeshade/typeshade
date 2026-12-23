@@ -130,6 +130,26 @@ const TWO_PLACES: readonly (readonly [string, string, number])[] = [
   ['two arguments', 'const h: F2 = n > 0 ? add : sub; return h(f(L), f(L)) + n * 10;', 46],
   ['a chosen function that gives nothing', 'const h: V = n > 0 ? up : down; h(f(L)); return n;', 4],
   [
+    'a name before a moved argument',
+    'const h: F2 = n > 0 ? add : sub; return h(n, f(L)) + n * 10;',
+    23,
+  ],
+  [
+    'a call before a moved argument',
+    'const h: F2 = n > 0 ? add : sub; return h(g(), f(L)) + n * 10;',
+    46,
+  ],
+  [
+    'a default and an optional parameter',
+    'const h: O = n > 0 ? low : opt; return h(n > 0 ? f(L) : 2, f(L)) + n * 10;',
+    50,
+  ],
+  [
+    'a function that writes its object',
+    'const h: W = n > 0 ? store : read; return h({ b: g(), a: n }, f(L)) + n * 10;',
+    48,
+  ],
+  [
     'an index of ??=',
     'let os: array<f32 | undefined, 2> = [undefined, 3]; os[i32(f(P)) % 2] ??= 4; return os[0] ?? 5;',
     4,
@@ -147,6 +167,8 @@ type F = (z: f32) => f32;
 type F2 = (y: f32, z: f32) => f32;
 type G = (r: R) => f32;
 type V = (z: f32) => void;
+type O = (y?: f32, z?: f32) => f32;
+type W = (r: R, z: f32) => f32;
 let n: f32 = 1;
 function g(): f32 { n *= 2; return n; }
 function p(z: f32): f32 { return z * 2; }
@@ -156,6 +178,10 @@ function dbl(z: f32): f32 { return z * 2; }
 function tpl(z: f32): f32 { return z * 3; }
 function add(y: f32, z: f32): f32 { return y + z; }
 function sub(y: f32, z: f32): f32 { return y - z; }
+function low(y: f32 = 4, z: f32 = 3): f32 { return y + z * 2; }
+function opt(y?: f32, z?: f32): f32 { return (y ?? 8) - (z ?? 9); }
+function store(r: R, z: f32): f32 { r.a += z; return r.a + r.b; }
+function read(r: R, z: f32): f32 { return r.a * z; }
 function up(z: f32): void { n += z; }
 function down(z: f32): void { n -= z; }
 function pick(z: f32): F { return n > 0 ? (a: f32): f32 => a + z : (a: f32): f32 => a * z; }

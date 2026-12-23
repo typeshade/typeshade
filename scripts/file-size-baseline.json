@@ -1,7 +1,7 @@
 {
   "src/compiler/ts/abstract-const.ts": 3168,
   "src/compiler/ts/builtin-check.ts": 433,
-  "src/compiler/ts/context.ts": 801,
+  "src/compiler/ts/context.ts": 792,
   "src/compiler/ts/host-face.ts": 715,
   "src/compiler/ts/host-view.ts": 706,
   "src/compiler/ts/lit-coerce.ts": 642,

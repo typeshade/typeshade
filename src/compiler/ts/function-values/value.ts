@@ -10,7 +10,6 @@ import {
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
 import { runningFirst } from '../sequence/moved.js';
-import { shareMoves } from '../sequence/shared-moves.js';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey, u32T, type ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
@@ -24,6 +23,7 @@ import { zeroOfInner } from '../optional/values.js';
 import { heldCaptureValues, type HeldCaptures } from './captured.js';
 import { lowerInvokedFunction } from './invoked.js';
 import { lowerPropertyAccess } from '../lower/expression-prop.js';
+import { argumentsOnce } from './arguments-once.js';
 import { cellRead } from './cells/registry.js';
 import { refuseCopiedPlaces } from './copied-places.js';
 import {
@@ -123,21 +123,32 @@ export function heldMemberCalls(
   }
   const takes = decls.map((d, i) => d.params.length - (layout.of.get(names[i]!) ?? []).length);
   const least = Math.min(...takes);
-  const hoisted =
-    written !== undefined && isElastic(signature) && written.arguments.length > least
-      ? hoistedArguments(
+  const once =
+    written === undefined || decls.length < 2
+      ? undefined
+      : argumentsOnce(
           written.arguments,
-          least,
           (i) => signature.params[i] ?? signature.rest,
-          written.expression.getText(sourceFile),
+          (i) => decls.some((d, k) => d.params[d.params.length - takes[k]! + i]?.mode === 'inout'),
           sourceFile,
           scope,
-          diagnostics,
-        )
-      : null;
+        );
+  const hoisted =
+    once !== undefined
+      ? once
+      : written !== undefined && isElastic(signature) && written.arguments.length > least
+        ? hoistedArguments(
+            written.arguments,
+            least,
+            (i) => signature.params[i] ?? signature.rest,
+            written.expression.getText(sourceFile),
+            sourceFile,
+            scope,
+            diagnostics,
+          )
+        : null;
   if (hoisted === undefined) return undefined;
   const calls: Expr[] = [];
-  let standing: readonly Stmt[] | undefined;
   for (const [i, decl] of decls.entries()) {
     if (decl === undefined) return undefined;
     const slots = layout.of.get(names[i]!) ?? [];
@@ -153,7 +164,6 @@ export function heldMemberCalls(
       return cell === undefined ? read : cellRead(cell, read);
     });
     const own: TsCompilerDiagnostic[] = [];
-    const mark = scope.hoistMark();
     const call = lowerUserCall(
       node,
       resultCopyOf(decl, signature.ret, sourceFile) ?? decl,
@@ -178,9 +188,6 @@ export function heldMemberCalls(
       diagnostics.push(...own);
       return undefined;
     }
-    const moved = shareMoves(standing ?? [], scope.takeHoisted(mark), call);
-    scope.keepHoisted(moved);
-    standing ??= moved;
     calls.push(runningFirst(call, hoisted ?? []));
   }
   return calls;

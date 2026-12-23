@@ -137,7 +137,6 @@ export class LoweringScope extends MovedStatements {
   private withheldMembers: WithheldTable = new Map();
   private readonlyMembers: ReadonlyFieldTable = new Map();
   private restrictedMembers: RestrictedFieldTable = new Map();
-  private readonly chainAliases = new Map<Node, (() => Expr) | undefined>();
   private readonly symbols: DeclaredSymbolSink | undefined;
   private loopDepth = 0;
   private atomicOperandDepth = 0;
@@ -736,14 +735,6 @@ export class LoweringScope extends MovedStatements {
     if (this.structs.has(name) || this.callees.has(name)) return true;
     for (const fn of this.callees.values()) if (fn.name === name) return true;
     return false;
-  }
-
-  setChainAlias(node: Node, make: (() => Expr) | undefined): void {
-    this.chainAliases.set(node, make);
-  }
-
-  chainAlias(node: Node): (() => Expr) | undefined {
-    return this.chainAliases.get(node);
   }
 
   private allocIrName(name: string, reserved: (n: string) => boolean = () => false): string {

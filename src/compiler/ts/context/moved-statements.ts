@@ -1,3 +1,4 @@
+import type { Node } from 'typescript/ast';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { EFFECTFUL_INTRINSICS } from '../../../core/passes/effects.js';
@@ -7,14 +8,29 @@ import { asOneUnit, heldForOrder, movedInto, movedTempOf } from '../sequence/mov
 export abstract class MovedStatements {
   private hoistable = false;
   private readonly hoisted: Stmt[] = [];
+  private readonly chainAliases = new Map<Node, (() => Expr) | undefined>();
+  private readonly aliasUndo: (() => void)[] = [];
 
   abstract defineTemp(prefix: string, type: ShaderType, mutable?: boolean): string;
 
   keepingIf<R>(lower: () => R, keeps: (value: R) => boolean): R {
-    const mark = this.hoistMark();
+    const [mark, aliases] = [this.hoistMark(), this.aliasUndo.length];
     const value = lower();
-    if (!keeps(value)) this.takeHoisted(mark);
+    if (!keeps(value)) {
+      this.takeHoisted(mark);
+      while (this.aliasUndo.length > aliases) this.aliasUndo.pop()!();
+    }
     return value;
+  }
+
+  setChainAlias(node: Node, make: (() => Expr) | undefined): void {
+    const before = this.chainAliases.get(node);
+    this.chainAliases.set(node, make);
+    this.aliasUndo.push(() => this.chainAliases.set(node, before));
+  }
+
+  chainAlias(node: Node): (() => Expr) | undefined {
+    return this.chainAliases.get(node);
   }
 
   withoutTrace<R>(lower: () => R): R {
@@ -96,9 +112,5 @@ export abstract class MovedStatements {
 
   takeHoisted(mark: number): Stmt[] {
     return this.hoisted.splice(mark);
-  }
-
-  keepHoisted(statements: readonly Stmt[]): void {
-    this.hoisted.push(...statements);
   }
 }
