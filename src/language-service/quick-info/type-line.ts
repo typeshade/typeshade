@@ -17,7 +17,7 @@ export function classLine(view: ProgramView, subject: Subject, word: string): st
 
 export function typeAliasLine(view: ProgramView, subject: Subject, word: string): string {
   const { node, symbol, declaration } = subject;
-  const written = writtenAliasLine(view, `${word} ${shownName(view, subject)}`, declaration);
+  const written = writtenAliasLine(`${word} ${shownName(view, subject)}`, declaration);
   if (written !== undefined) return written;
   const declared = view.checker.getDeclaredTypeOfSymbol(symbol);
   const head = classLine(view, subject, word);

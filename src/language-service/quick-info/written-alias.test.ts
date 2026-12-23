@@ -18,6 +18,12 @@ describe('the hover of a type alias is the written alias on one line', () => {
     ['type A =\n  | "a"\n  | "b"', 'type A = "a" | "b"'],
     ['type A = {\n  a: f32 // x\n  /** b */\n  b: vec3\n}', 'type A = { a: f32; b: vec3 }'],
     ['type A = { number: number; u: "http://x" }', 'type A = { number: f32; u: "http://x" }'],
+    ['type A = { vec2f: vec2f }', 'type A = { vec2f: vec2 }'],
+    ['type A = "two  spaces"', 'type A = "two  spaces"'],
+    ['type A = "( c" | "d; }"', 'type A = "( c" | "d; }"'],
+    ["type A = 'vec2f' | 'number'", 'type A = "vec2f" | "number"'],
+    ['type A = {a: f32; b: [f32,\n  vec3f,\n]}', 'type A = {a: f32; b: [f32, vec3]}'],
+    ['type A = `vec2f ${"a"}  b`', 'type A = `vec2f ${"a"}  b`'],
     [
       'type A<T extends f32 | i32 = f32> = array<T, 4>',
       'type A<T extends f32 | i32 = f32> = array<T, 4>',
