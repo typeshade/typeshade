@@ -6,6 +6,7 @@ import {
   isHeaderCounter,
   lowerHeaderCounter,
 } from './control/for-header.js';
+import { markUntypedCounter } from './control/untyped-counter.js';
 // Implements: Rule 7.5 (docs/language-design.md; traced in reqs/).
 import { isOpenCounter, noteOpenCounter } from '../use-inference.js';
 import { peekingReads } from '../abstract-const.js';
@@ -150,6 +151,7 @@ function lowerForLoop(
             return undefined;
           lowered = list === undefined ? [] : Array.isArray(list) ? list : [list];
         }
+        markUntypedCounter(decl, scope);
         if (mark !== undefined) pre.push(...scope.takeHoisted(mark));
         pre.push(...lowered);
       }

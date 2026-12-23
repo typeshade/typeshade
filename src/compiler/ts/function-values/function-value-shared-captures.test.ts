@@ -3,6 +3,7 @@ import { describe, it, expect } from 'bun:test';
 import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
 import { compileModule } from '../../../core/oracle.js';
 import { compileModuleJs } from '../../../core/cpu-codegen.js';
+import { emitModuleAt } from '../../../core/backends/wgsl.js';
 
 const HEAD = `"use typeshade";
 type F = (a: f32) => f32; function sq(a: f32): f32 { return a * a; }
@@ -273,6 +274,23 @@ class R { run(f: F, y: f32): f32 { const g = f; return g(y); } }
 function main(): f32 { return w(1.); }`,
       33,
     );
+  });
+});
+
+describe('a function that takes a cell keeps its own name (proposal 0162, D5)', () => {
+  const named = (name: string) =>
+    `interface P { k: f32 }
+function ${name}(p: P): F { return (a: f32) => a + p.k; }
+function main(): f32 { const p: P = { k: 3. }; const g = ${name}(p); p.k = 7.; return g(2.); }`;
+  it('is called by the name it is declared with where WGSL reserves the name', () => {
+    gives(named('use'), 9);
+    const { result } = bothTake(`${HEAD}${named('use')}${TAIL}`);
+    const wgsl = emitModuleAt(result.module, 'O0');
+    expect(wgsl).toContain('fn use_(');
+    expect(wgsl).toContain('= use_(');
+  });
+  it('is not taken for a builtin of the same name', () => {
+    gives(named('transpose'), 9);
   });
 });
 

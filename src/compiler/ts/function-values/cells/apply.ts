@@ -23,10 +23,13 @@ import type { Indexed } from './by-index.js';
 import { CELL_BYTES, tooLarge, twoWays, unbounded } from './refusals.js';
 import { reachedTwoWays } from './two-ways.js';
 
+type Call = Extract<Expr, { op: 'call' }>;
+
 interface Rewrite {
   readonly by: ReadonlyMap<string, CelledName>;
   readonly indexed: Indexed;
   readonly structs: ReadonlyMap<string, StructDecl>;
+  readonly unlinked: Call[];
 }
 
 function passedIndex(at: Rewrite, a: Expr, site: Node): Expr {
@@ -38,14 +41,15 @@ function passedIndex(at: Rewrite, a: Expr, site: Node): Expr {
 function rewriteExpr(at: Rewrite, e: Expr): Expr {
   const mine = e.op === 'call' ? at.indexed.get(e.fn) : undefined;
   if (e.op === 'call' && mine !== undefined) {
-    const { declRef: _, ...call } = e;
-    return {
-      ...call,
+    const call: Call = {
+      ...e,
       args: e.args.map((a, i) => {
         const site = mine.get(i);
         return site === undefined ? rewriteExpr(at, a) : passedIndex(at, a, site);
       }),
     };
+    at.unlinked.push(call);
+    return call;
   }
   const inner = mapChildren(e, (c) => rewriteExpr(at, c));
   if ((inner.op === 'varref' || inner.op === 'param') && at.by.has(inner.name)) {
@@ -131,10 +135,15 @@ export function applyCells(
 ): ModuleVarDecl[] {
   const structs = new Declarations(collected.map((s) => [s.decl.name, s.decl]));
   const indexed = settleShared(sourceFile, funcs, structs, diagnostics);
+  const unlinked: Call[] = [];
   const rewritten = funcs.map((f) => {
     const by = celledIn(f.name);
-    return by.size === 0 && indexed.size === 0 ? f : rewriteFunction(f, { by, indexed, structs });
+    return by.size === 0 && indexed.size === 0
+      ? f
+      : rewriteFunction(f, { by, indexed, structs, unlinked });
   });
+  const byName = new Map(rewritten.map((f) => [f.name, f]));
+  for (const call of unlinked) (call as { declRef?: FuncDecl }).declRef = byName.get(call.fn);
   const kinds = usedKinds(rewritten);
   if (kinds.length === 0) {
     funcs.splice(0, funcs.length, ...rewritten);
