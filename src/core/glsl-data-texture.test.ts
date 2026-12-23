@@ -9,6 +9,8 @@ import { reflect } from './reflect.js';
 
 /** A fragment entry that reads one field (or element) of `words`, so the read survives DCE. */
 const program = (decl: string, read: string): string => `'use typeshade';
+class Doubles { a: f64; b: f32; d: vec3f64; }
+class Mixed { a: u32; b: f64; }
 class Ints { a: u32; b: f32; c: i32; d: vec2; }
 class Floats { a: f32; b: f32; d: vec2; }
 ${decl}
@@ -44,7 +46,7 @@ describe('change 0046 — the GLSL data texture of a storage binding', () => {
     );
     expect(format).toBe('r32ui');
     expect(fs).toContain('uniform usampler2D words;');
-    expect(fs).not.toContain('uniform sampler2D words;');
+    expect(fs).not.toMatch(/uniform (?:highp )?sampler2D words;/);
     // a u32 lane as it is, an i32 lane through int(), a float lane through uintBitsToFloat
     expect(fs).toMatch(/float\(_sfetchU\(words, /);
     expect(fs).toMatch(/int\(_sfetchU\(words, /);
@@ -59,7 +61,7 @@ describe('change 0046 — the GLSL data texture of a storage binding', () => {
       'words[i].a + words[i].d.y',
     );
     expect(format).toBe('r32f');
-    expect(fs).toContain('uniform sampler2D words;');
+    expect(fs).toContain('uniform highp sampler2D words;');
     expect(fs).not.toContain('usampler2D');
     expect(fs).not.toContain('uintBitsToFloat');
   });
@@ -71,10 +73,14 @@ describe('change 0046 — the GLSL data texture of a storage binding', () => {
     ['storage<array<vec4>>', 'words[i].x', 'r32f'],
     ['storage<array<vec4u>>', 'f32(words[i].x)', 'r32ui'],
     ['storage<array<vec2i>>', 'f32(words[i].x)', 'r32i'],
+    ['storage<array<f64>>', 'f32(words[i])', 'r32f'],
+    ['storage<array<vec3f64>>', 'f32(words[i].x)', 'r32f'],
+    ['storage<array<Doubles>>', 'f32(words[i].d.y)', 'r32f'],
+    ['storage<array<Mixed>>', 'f32(words[i].b)', 'r32ui'],
   ] as const)('reports %s as %s', (type, read, expected) => {
     const { fs, format } = glslAndFormat(`declare const words: ${type};`, read);
     expect(format).toBe(expected);
-    const sampler = { r32f: 'sampler2D', r32ui: 'usampler2D', r32i: 'isampler2D' }[expected];
+    const sampler = { r32f: 'highp sampler2D', r32ui: 'usampler2D', r32i: 'isampler2D' }[expected];
     expect(fs).toContain(`uniform ${sampler} words;`);
   });
 

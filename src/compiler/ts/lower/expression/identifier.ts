@@ -5,14 +5,8 @@ import {
   noteForcedRead,
   readTypeFor,
 } from '../../abstract-const.js';
-import type { Identifier, Node, SourceFile } from 'typescript/ast';
-import {
-  isFunctionDeclaration,
-  isInterfaceDeclaration,
-  isModuleBlock,
-  isModuleDeclaration,
-  isTypeAliasDeclaration,
-} from 'typescript/ast/is';
+import type { Identifier, SourceFile } from 'typescript/ast';
+import { isFunctionDeclaration } from 'typescript/ast/is';
 import {
   functionAsValueSentence,
   lowerNamedFunctionValue,
@@ -34,27 +28,13 @@ import { mathBindingOf } from '../../math-binding.js';
 import { removedConstantSentence } from '../../removed-names.js';
 import { refuseBareAtomic } from '../atomics.js';
 import { declarationOf } from '../closures.js';
+import { declaresValue } from '../declares-value.js';
 import { readModuleConst } from '../module-read.js';
 import { markUntypedIntegerRead } from '../../untyped-integer.js';
 import { workgroupStageMessage } from '../../stage-restrictions.js';
 import { unknownNameAlreadyReported } from '../../refused-names.js';
 import { unknownValueSentence } from '../../unknown-sentences.js';
 import { carriedOf } from '../../inferred-origin.js';
-
-function declaresValue(decl: Node | undefined): boolean {
-  if (decl === undefined) return false;
-  if (!isModuleDeclaration(decl)) return true;
-  const body = decl.body;
-  if (body === undefined) return false;
-  if (isModuleDeclaration(body)) return declaresValue(body);
-  if (!isModuleBlock(body)) return false;
-  return body.statements.some(
-    (st) =>
-      !isInterfaceDeclaration(st) &&
-      !isTypeAliasDeclaration(st) &&
-      (!isModuleDeclaration(st) || declaresValue(st)),
-  );
-}
 
 export function lowerIdentifier(
   node: Identifier,

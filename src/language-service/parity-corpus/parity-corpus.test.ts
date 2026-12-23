@@ -3,7 +3,7 @@ import { CORPUS_CAP_BYTES } from './capture.js';
 import { CONSTRUCT_CLASSES } from './constructs.js';
 import { ALL_FEATURES, compareSource, type ParityDifference } from './compare.js';
 import { ENABLED_FEATURES } from './enabled-features.js';
-import { loadExpected, staleExpected, subtractExpected } from './expected.js';
+import { changedAnswers, loadExpected, staleExpected, subtractExpected } from './expected.js';
 import { corpusBytes, loadCorpus } from './load.js';
 import { createTypeshadeLanguageService } from '../service.js';
 import type { ParityServiceFactory, SourceCapture } from './types.js';
@@ -81,6 +81,7 @@ describe('the new service against the 5.6.3 corpus', () => {
         const listed = expected.filter((e) => e.feature === feature);
         expect(subtractExpected(differences, listed)).toEqual([]);
         expect(staleExpected(differences, listed)).toEqual([]);
+        expect(changedAnswers(differences, listed)).toEqual([]);
       },
       WHOLE_CORPUS_MS,
     );

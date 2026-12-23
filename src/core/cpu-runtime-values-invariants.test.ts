@@ -166,7 +166,10 @@ describe('arrays, collections and saturation', () => {
     expect(convertComponents([1.7, 2.9, -3.2], 'f32', 'u32')).toEqual([1, 2, 0]);
     expect(convertComponent(-1, 'i32', 'u32')).toBe(4294967295);
     expect(convertComponent(4294967295, 'u32', 'i32')).toBe(-1);
-    expect(convertComponent(1e20, 'f64', 'i32')).toBe(2147483520);
+    expect(convertComponent(1e20, 'f32', 'i32')).toBe(2147483520);
+    expect(convertComponent(1e20, 'f64', 'i32')).toBe(2147483647);
+    expect(convertComponent(1e20, 'f64', 'u32')).toBe(4294967295);
+    expect(convertComponent(Number.NaN, 'f64', 'u32')).toBe(0);
     expect(convertComponent(5, 'u32', 'f32')).toBe(5);
     const same = [1.7];
     expect(convertComponents(same, 'f32', 'f32')).toBe(same);

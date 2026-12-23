@@ -112,7 +112,7 @@ function computeModule(
     ret: { kind: 'void' },
     // The workgroup size is a literal and the override: the constant is an f32, which WGSL refuses
     // as a workgroup size, so it is read in the body only.
-    attrs: ['@compute', `@workgroup_size(2, ${n.override})`],
+    attrs: [`@compute @workgroup_size(2, ${n.override})`],
     workgroupSizeOverrides: [undefined, n.override, undefined] as [
       string | undefined,
       string | undefined,

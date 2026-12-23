@@ -536,11 +536,12 @@ A single raw anywhere in a module turns three things off, module wide:
 ## fp64
 
 `f64T` is the emulated double's token, and `vec2f64T`, `vec3f64T` and `vec4f64T` its vectors,
-built with `vec2f64(x, y)` and its siblings. `toF64(x)` and `x.f64()` widen exactly, `f64(1e-9)`
-splits a literal at build time, `toF32(x)` narrows, and `f64FromParts(hi, lo)` assembles a value
-from two `f32` halves that arrive already split, a vertex attribute pair for instance; the
-`"use typeshade"` surface has no such door. A module whose bind group layout is fixed passes
-`fp64Guard({ group, binding })` in `uses`.
+built with `vec2f64(x, y)` and its siblings. The operators, the comparisons, the math functions
+and the derivatives take a double as they take an `f32`. `toF64(x)` and `x.f64()` widen exactly,
+`f64(1e-9)` splits a literal at build time, `toF32(x)` narrows, and `f64FromParts(hi, lo)`
+assembles a value from two `f32` halves that arrive already split, a vertex attribute pair for
+instance; the `"use typeshade"` surface has no such door. A module whose bind group layout is
+fixed passes `fp64Guard({ group, binding })` in `uses`.
 
 ```ts
 import { fn, module, f32T, f64, f64FromParts, toF32, toF64 } from 'typeshade/core/ir'

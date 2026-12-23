@@ -94,6 +94,7 @@ import {
   numKindOf,
   copiedParams,
   isAggregateType,
+  isVectorType,
   elemKindOf,
   zeroOf,
   comparesAsF32,
@@ -327,7 +328,7 @@ function litJs(v: number | boolean): Js {
 /** How many components the runtime holds a value of `t` as, one number or bool each: a vector
  *  of any element, or an emulated-double vector. Undefined for any other type. */
 function widthOf(t: ShaderType | undefined): number | undefined {
-  return t !== undefined && (t.kind === 'vec' || t.kind === 'vec64') ? t.n : undefined;
+  return t !== undefined && isVectorType(t) ? t.n : undefined;
 }
 /** A type the runtime holds as one number or bool, which a vector operation hands every
  *  component. */
@@ -403,9 +404,6 @@ function callKind(e: Call, fnNames: ReadonlySet<string>): CallKind {
   if (intrinsic && isBarrierIntrinsic(e.fn)) return 'barrier';
   if (intrinsic && isAtomicIntrinsic(e.fn)) return 'atomic';
   if (intrinsic && (isCheckCall(e) || e.fn.startsWith('console.'))) return 'console';
-  // f32→u32/i32 SATURATES per WGSL — the SAME static-type branch the interpreter takes
-  // (oracle.ts 'call'), baked at compile time so the twins stay bit-identical. Integer sources
-  // fall through to the wrapping BUILTINS forms.
   if (e.fn === 'u32' || e.fn === 'i32') {
     const src = e.args[0]!.type;
     if (src.kind === 'f64' || (src.kind === 'scalar' && src.scalar === 'f32')) return 'saturate';
@@ -835,7 +833,7 @@ function constructLanes(
   n: number,
   S: FnCtx,
 ): Lanes | undefined {
-  const elem = e.type.kind === 'vec' ? e.type.elem : undefined;
+  const elem = elemKindOf(e.type);
   const splat = e.args.length === 1 && !isArrayValued(e.args[0]!.type);
   let count = 0;
   for (const a of e.args) {
@@ -1132,6 +1130,8 @@ function emitCall(e: Call, S: FnCtx): Js {
       };
     }
     case 'saturate':
+      if (elemKindOf(e.args[0]!.type) === 'f64')
+        return { js: `${helper(S, 'cvt')}(${args[0]}, "f64", ${q(e.fn)})` };
       return { js: `${helper(S, e.fn === 'u32' ? 'u32Sat' : 'i32Sat')}(${args[0]})` };
     case 'transpose': {
       const t = e.args[0]!.type as Extract<ShaderType, { kind: 'mat' }>;
@@ -1210,11 +1210,7 @@ function emitBinop(e: Extract<Expr, { op: 'binop' }>, S: FnCtx): Js {
   // interpreter dispatches (values are type-blind number[] at runtime).
   // The SHAPE is baked in from the static type: a flat list cannot tell a mat2x3 from a
   // mat3x2, and the two multiply differently (#149).
-  if (
-    e.bop === '*' &&
-    e.a.type.kind === 'mat' &&
-    (e.b.type.kind === 'vec' || e.b.type.kind === 'vec64')
-  )
+  if (e.bop === '*' && e.a.type.kind === 'mat' && isVectorType(e.b.type))
     return {
       js: `${helper(S, 'matVecShaped')}(${a}, ${b}, ${e.a.type.cols}, ${e.a.type.rows})`,
       fresh: true,
@@ -1225,7 +1221,7 @@ function emitBinop(e: Extract<Expr, { op: 'binop' }>, S: FnCtx): Js {
       fresh: true,
     };
   // vecR * matCxR — the row-vector product, `transpose(m) * v`.
-  if (e.bop === '*' && e.a.type.kind === 'vec' && e.b.type.kind === 'mat')
+  if (e.bop === '*' && isVectorType(e.a.type) && e.b.type.kind === 'mat')
     return {
       js: `${helper(S, 'vecMatShaped')}(${a}, ${b}, ${e.b.type.cols}, ${e.b.type.rows})`,
       fresh: true,
@@ -1292,8 +1288,8 @@ function emitConstruct(e: Extract<Expr, { op: 'construct' }>, S: FnCtx): Js {
   // kind differs from the constructed vector's is converted, which is the same
   // convertComponent(s) the interpreter calls — WGSL's element-CONVERTING constructor,
   // vecN<T>(v: vecN<S>).
-  const elem = e.type.kind === 'vec' ? e.type.elem : undefined;
-  const n = e.type.kind === 'vec' || e.type.kind === 'vec64' ? e.type.n : 0;
+  const elem = elemKindOf(e.type);
+  const n = isVectorType(e.type) ? e.type.n : 0;
   const cvt = (a: Expr): string => {
     const src = emitExpr(a, S);
     const from = elemKindOf(a.type);

@@ -23,7 +23,7 @@ import {
   isUnionTypeNode,
 } from 'typescript/ast/is';
 import { SyntaxKind } from 'typescript/ast';
-import type { ShaderType } from '../../../../core/ir/types.js';
+import { typeKey, type ShaderType } from '../../../../core/ir/types.js';
 import { TS_CODES } from '../../codes.js';
 import { authorTypeText } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -42,6 +42,7 @@ const VALUE_KINDS: ReadonlySet<ShaderType['kind']> = new Set([
   'scalar',
   'f64',
   'vec',
+  'vec64',
   'mat',
   'array',
 ]);
@@ -68,9 +69,9 @@ function fitsType(actual: ShaderType, bound: ShaderType): Fit {
   if (actual.kind === 'vec' && bound.kind === 'vec') {
     return when(actual.n === bound.n && actual.elem === bound.elem);
   }
-  if (actual.kind === 'mat' && bound.kind === 'mat') {
-    return when(actual.cols === bound.cols && actual.rows === bound.rows);
-  }
+  if (actual.kind === 'vec64' && bound.kind === 'vec64') return when(actual.n === bound.n);
+  if (actual.kind === 'mat' && bound.kind === 'mat')
+    return when(typeKey(actual) === typeKey(bound));
   if (actual.kind === 'array' && bound.kind === 'array') {
     if (actual.size === undefined || bound.size === undefined || bound.elem.kind === 'array') {
       return 'unknown';

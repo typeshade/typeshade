@@ -31,7 +31,7 @@ import {
   isTemplateExpression,
   isTypeAssertion,
 } from 'typescript/ast/is';
-import { lowerMethod, lowerWrittenFunctionValue } from '../function-values/written-function.js';
+import { lowerArrowExpression, lowerMethod } from '../function-values/written-function.js';
 import { lowerNumericLiteral } from './expression/numeric-literal.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -40,7 +40,7 @@ import type { QuotientSite } from './integer-quotient.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { refusedBySemantics } from '../semantic.js';
-import { f64WidenResultType } from '../numeric.js';
+import { widenBesideScalarDouble } from '../widen-to-double.js';
 import { refuseNumericMismatch } from './refuse-numeric-mismatch.js';
 import { retargetIntLitCtx } from '../lit-coerce.js';
 import { lowerIndex, lowerSelect } from './index-select.js';
@@ -59,7 +59,7 @@ import { refuseOperatorKind } from './operator-kinds.js';
 import { recordLoweredExpression } from '../symbols.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
 import { narrowedIdentifier } from '../tagged/narrow.js';
-import { settleUnionRead } from '../union/read.js';
+import { settleRead } from '../function-values/widen.js';
 import { lowerUnionBinary } from '../union/binary.js';
 import { lowerUnionUnary } from '../union/unary.js';
 import { lowerLogicalNot } from './expression/logical-not.js';
@@ -114,7 +114,7 @@ export function lowerExpression(
     lowerExpression,
   );
   if (literal !== 'none') return literal;
-  let value = settleUnionRead(
+  let value = settleRead(
     lowerExpressionNode(node, sourceFile, scope, diagnostics, contextual),
     node,
     contextual,
@@ -204,8 +204,8 @@ function lowerExpressionNode(
     return lowerMethod(node, contextual, sourceFile, scope, diagnostics);
   if (isElementAccessExpression(node)) return lowerIndex(node, sourceFile, scope, diagnostics);
   if (isArrowFunction(node) || isFunctionExpression(node)) {
-    const written = lowerWrittenFunctionValue(node, contextual, sourceFile, scope, diagnostics);
-    if (written !== undefined) return written;
+    const written = lowerArrowExpression(node, contextual, sourceFile, scope, diagnostics);
+    if (written !== undefined) return written.expr;
   }
   if (isConditionalExpression(node))
     return lowerSelect(node, sourceFile, scope, diagnostics, contextual);
@@ -347,7 +347,7 @@ function lowerBinary(
   if (equality !== 'not-optional') return equality;
   if (refuseKeyOperands(parts, left.type, right.type, sourceFile, diagnostics)) return undefined;
   if (
-    !scope.preservesConstantF32() ||
+    scope.f64ConstantType() === undefined ||
     typeKey(left.type) !== 'f32' ||
     typeKey(right.type) !== 'f32'
   ) {
@@ -390,13 +390,11 @@ function lowerBinary(
   }
   const cmp = compareOperator(node.operatorToken.kind);
   if (cmp !== undefined) {
+    [left, right] = widenBesideScalarDouble(left, right);
     if (typeKey(left.type) === 'f32' && typeKey(right.type) === 'f32') {
       const operands = [[left, node.left] as const, [right, node.right] as const];
       const exact = compareExactly(cmp, node, operands, sourceFile, scope);
       if (exact !== undefined) return exact;
-    }
-    if (f64WidenResultType(left.type, right.type, '-') !== undefined) {
-      return { op: 'compare', type: boolT, cop: cmp, a: left, b: right };
     }
     if (typeKey(left.type) !== typeKey(right.type)) {
       refuseNumericMismatch('compare', left, right, parts, sourceFile, diagnostics);

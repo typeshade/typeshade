@@ -15,17 +15,12 @@ function helpAt(source: string, needle: string, shift: number) {
 const wrap = (body: string) => `"use typeshade";\n${body}\n`;
 
 describe('getSignatureHelp: the written type arguments', () => {
-  it('lists the type parameters of a type, with their constraints and defaults', () => {
+  it('lists the type parameters of a library type, with their plain defaults', () => {
     const source = wrap('declare const data: storage<f32, "read_write">');
     const help = helpAt(source, 'storage<', 'storage<'.length);
     expect(help?.signatures).toHaveLength(1);
-    expect(help?.signatures[0]?.label).toBe(
-      'storage<T, A extends StorageBufferAccess = "read_write">',
-    );
-    expect(help?.signatures[0]?.parameters.map((p) => p.label)).toEqual([
-      'T',
-      'A extends StorageBufferAccess = "read_write"',
-    ]);
+    expect(help?.signatures[0]?.label).toBe('storage<T, A = "read_write">');
+    expect(help?.signatures[0]?.parameters.map((p) => p.label)).toEqual(['T', 'A = "read_write"']);
     expect(help?.activeParameter).toBe(0);
   });
 
@@ -73,6 +68,39 @@ describe('getSignatureHelp: the parameters of a function written in an argument'
         '  return a.reduce((acc, x) => {\n    const y = acc + x\n    return y\n  }, 0.)\n}',
     );
     expect(helpAt(source, 'const y', 'const '.length)).toBeUndefined();
+  });
+});
+
+describe('getSignatureHelp: the form of a builtin that the arguments choose', () => {
+  it.each([
+    ['mix(v, v, a)', 'mix(a: vec3f64, b: vec3f64, t: f64): vec3f64'],
+    ['mix(v, v, x)', 'mix(a: vec3f64, b: vec3f64, t: f32): vec3f64'],
+    ['refract(v, v, a)', 'refract(i: vec3f64, n: vec3f64, eta: f64): vec3f64'],
+    ['refract(v, v, x)', 'refract(i: vec3f64, n: vec3f64, eta: f32): vec3f64'],
+    ['ldexp(a, n)', 'ldexp(x: f64, e: i32): f64'],
+    ['length(v)', 'length(v: vec3f64): f64'],
+    ['distance(v, v)', 'distance(a: vec3f64, b: vec3f64): f64'],
+    ['dot(v, v)', 'dot(a: vec3f64, b: vec3f64): f64'],
+    ['atan(a, a)', 'atan(y: f64, x: f64): f64'],
+    ['atan(x, x)', 'atan(y: f32, x: f32): f32'],
+    ['atan(x)', 'atan(x: f32): f32'],
+    ['sin(v)', 'sin(x: vec3f64): vec3f64'],
+  ])('%s shows %s at each argument', (call, line) => {
+    const source = wrap(
+      `export function f(a: f64, x: f32, n: i32, v: vec3f64): void {\n  const r = ${call};\n}`,
+    );
+    const starts = [...call.matchAll(/[(] ?|, /g)].map((m) => m.index + m[0].length);
+    for (const [k, start] of [...starts, call.length - 1].entries()) {
+      const help = helpAt(source, call, start);
+      expect(help?.signatures[help.activeSignature]?.label).toBe(line);
+      expect(help?.activeParameter).toBe(Math.min(k, starts.length - 1));
+    }
+    service.openDocument('/a.shade.ts', source);
+    const hover = service.getHover(
+      '/a.shade.ts',
+      service.positionAt('/a.shade.ts', source.indexOf(call)),
+    );
+    expect(hover?.contents).toContain(`function ${line}\n`);
   });
 });
 

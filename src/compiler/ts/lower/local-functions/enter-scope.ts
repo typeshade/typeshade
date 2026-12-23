@@ -47,9 +47,11 @@ export function enterLocalFunctionScope(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
-  const written = new Set<CaptureKey>(
-    captures.length === 0 ? [] : use().captures.map((c) => c.decl),
-  );
+  const read = captures.length === 0 ? undefined : use();
+  const written = new Set<CaptureKey>([
+    ...(read?.captures.map((c) => c.decl) ?? []),
+    ...(read?.calls ?? []),
+  ]);
   for (const c of captures) {
     const named = c.byName && written.has(c.key) && !scope.hasInCurrent(c.binding.name);
     const ir = c.binding.irName ?? c.binding.name;

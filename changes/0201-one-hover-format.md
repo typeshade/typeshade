@@ -1332,14 +1332,14 @@ Configuration of the checks below, except where a row names #2888: `8b3029e9e` (
 | 14. The links, not gating             | Done by #2888                                                                                             | `bun run check:wgsl-anchors`: 0 of 246 anchors are missing from the live Editor's Draft                                                                                                                                                                                                                                                   |
 | 15. The gates                         | Passed for those run                                                                                      | `api-surface`, `comment-policy`, `file-size-policy`, `publish-manifest`, `layer-policy`, `layer-lint`, `bundle-ceiling-policy`, `escape-hatch-policy`, `surface-names`, `bun scripts/bundle-boundary.ts`. `docs:impact`, `reqs:sync` and `doorstop-check.py` did not run for this record. CI on the head: the four required checks passed |
 
-Open item known now: go to definition in the web build of vscode-typeshade (Go to definition, item 9). Amendment 9 recorded the measurement: candidate (b) works and is the design. The item stays open until vscode-typeshade implements (b), and the change is not done until then.
+Go to definition in the web build of vscode-typeshade (item 9) landed in vscode-typeshade#83 (`319d2fa5`, 2026-12-23), with candidate (b) of amendment 9.
 
-Downstream, read on `main` of vscode-typeshade on 2026-12-22. #72 (`a2ca64c`) measured item 9. #75 (`1023fdf0e`) moved the pin to `6cc14c4e9`, which holds batches 1 to 3. The build still writes `SHADE_DTS` as `lib.typeshade.d.ts`, not `AMBIENT_LIB_FILE_TEXT`. No file system provider of item 9 (b) is in `extension.web.ts`. `compiler-changes.md` has no `0201` entry. The other downstream work of items 7 to 10 was not checked. typeshade.github.io was not read.
+Downstream, read on `main` of vscode-typeshade on 2026-12-22. #72 (`a2ca64c`) measured item 9. #75 (`1023fdf0e`) moved the pin to `6cc14c4e9`, which holds batches 1 to 3. The build still writes `SHADE_DTS` as `lib.typeshade.d.ts`, not `AMBIENT_LIB_FILE_TEXT`. No file system provider of item 9 (b) is in `extension.web.ts`. `compiler-changes.md` has no `0201` entry. The other downstream work of items 7 to 10 was not checked. typeshade.github.io was not read. These measurements are older than #83.
 
 **Why the status stays `accepted`.**
 
-1. Item 9 of Go to definition says that the change is not done until the web part lands. It has not landed.
-2. Deviations 15, 29, 35 and 36 are open: the editor and the compiler disagree, or the editor shows a type that an author does not write (Rule 12.7).
+1. Deviations 15 and 29 are open: the editor and the compiler disagree (Rule 12.7).
+2. The downstream work of items 7, 8 and 10 was not checked.
 
 Closed by amendment 7: the composition time of `SHADE_DTS` with the text of D11 was measured (42 to 67 ms cold) and recorded as a cost of OD-20 (The cost). The owner sees it in the report after the implementation.
 
@@ -1377,7 +1377,7 @@ Added by amendment 13. Items 19 to 23 are from the bodies of batch 3, items 24 t
 25. #2736. Item 13 says that rename of `v.xy` needs code of its own. TypeScript 7.1 refuses it by itself (#2736). A destructured or merged name needs the code of #2736. Measured: rename of a pick, and of the name in `const { zy } = v`, gives no edit. Closed: the behaviour is as item 13 asks.
 26. #2736. F12 on `const { zy } = v` opens the vector's interface, where `main` opened the name itself. Kept.
 27. #2736. The measurements of items 12 and 13 are from TypeScript 5.6.3 and 6.0.3. At `8b3029e9e` the compiler reads TypeScript 7.1.2. #2736 reports 0 diagnostics in the opened file on 5.9.3, 6.0.3 and 7.1.2. Closed.
-28. #2736. Rename at the use of a destructured pick (`return xy`) writes `const { zz } = v`, which does not compile. `main` did the same. Open.
+28. #2736. Rename at the use of a destructured pick (`return xy`) writes `const { zz } = v`, which does not compile. `main` did the same. Closed by #3034: it writes `const { xy: zz } = v`, and each caret of one local gives the same edits.
 29. #2736. In a file with no `import` or `export`, an author's `interface vec3 { xy: f32 }` shows nothing on the interface. Measured: the editor reports `TS2322` where `v.xy` is used as a `vec2`, and `compile()` takes the program. `main` showed `TS2717` on the interface (#2736). This extends the cost of item 13. Open (Rule 12.7).
 30. #2736. `src/escape-hatch-policy.test.ts` counts a marker in comments only. Closed: amendment 12.
 31. At `array(1., 2.)`, the hover shows `array(...values: f32[]): array<f32, 2>`, and the active signature of signature help showed `array(...values: readonly T[]): array<T, N>`. Closed by #2888. With `array<f32, 2>(…)` the two agree.
@@ -1385,8 +1385,8 @@ Added by amendment 13. Items 19 to 23 are from the bodies of batch 3, items 24 t
 33. At `@compute([8])`, signature help showed `compute(workgroupSize: readonly number[]): (target: Function, context?: unknown) => void`, in TypeScript's types. Closed by #2888, which shows `@compute(workgroupSize)`. This text gives no form for the parameters of an attribute, so the form is a choice of #2888.
 34. The delivery record asks for the list of changed texts with their causes. The lists are spread over the pull request bodies. Open.
 
-35. #2888. In a binding call, `slot` and `binding` show `f32`, although they must be constant integers. Signature help inside the type arguments of `storage<…>` shows the TypeScript declaration. Open.
-36. Found by the review of #2888. With an author's generic `gen<T>`, the hover of `gen(1.5)` shows `gen<1.5>(x: 1.5): 1.5`, a literal type that the approved text excludes. Signature help and the hover of `gen(2)` differ. Open. The defect is older than #2888.
+35. #2888. In a binding call, `slot` and `binding` show `f32`, although they must be constant integers. Signature help inside the type arguments of `storage<…>` shows the TypeScript declaration. Closed by #3034: the two show `i32`, and the help shows the names of the type parameters and what each is. A default that is not one plain type shows as `?`.
+36. Found by the review of #2888. With an author's generic `gen<T>`, the hover of `gen(1.5)` shows `gen<1.5>(x: 1.5): 1.5`, a literal type that the approved text excludes. Signature help and the hover of `gen(2)` differ. The defect is older than #2888. Closed by #3034: the hover and signature help write one line from the types of the compiler. What remains: in a program that `compile()` refuses, such as `new Cell(1.)` with no type argument, the owner name of a method hover can show `Cell<number>`.
 
 Items 31 to 33 were measured at `8b3029e9e`. Which pull request first gave each text was not checked.
 

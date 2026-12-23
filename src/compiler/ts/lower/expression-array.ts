@@ -18,7 +18,8 @@ import {
 import { peekingReads } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr } from '../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../core/ir/types.js';
+import { f64T, isF64, type ShaderType } from '../../../core/ir/types.js';
+import { retargetLit } from '../numeric.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { arrayTypeOfArguments } from '../type-map.js';
@@ -28,6 +29,7 @@ import { typeArrayElement, zeroOfArrayElement } from './expression-array/element
 import { madeDeclarationAt } from './made-array/lower.js';
 import { lowerGrown } from './made-array/grown.js';
 import { pushDiag } from './push-diag.js';
+import { markUntypedList } from '../chosen-f32/declared.js';
 
 export function lowerArrayCtor(
   node: CallExpression,
@@ -122,6 +124,9 @@ function inferredArray(
     if (!lowered) return undefined;
     args.push(lowered);
   }
+  if (args.some((a) => isF64(a.type))) {
+    for (const [i, arg] of args.entries()) args[i] = retargetLit(arg, elements[i]!, f64T);
+  }
   const elem = args[0]!.type;
   const odd = args.findIndex((a) => typeKey(a.type) !== typeKey(elem));
   if (odd > 0) {
@@ -136,7 +141,8 @@ function inferredArray(
     );
     return undefined;
   }
-  return { op: 'construct', type: { kind: 'array', elem, size: args.length }, args };
+  const type: ShaderType = { kind: 'array', elem, size: args.length };
+  return markUntypedList({ op: 'construct', type, args }, elements, scope);
 }
 
 export function lowerInferredBindingArray(

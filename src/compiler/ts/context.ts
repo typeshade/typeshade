@@ -11,8 +11,8 @@ import type {
 import { CAS_RESULT_STRUCTS, type ShaderType } from '../../core/ir/types.js';
 import { optionalDeclOf } from './optional.js';
 import { authorTypeText } from './written-context.js';
-import type { Expr } from '../../core/ir/nodes.js';
-import type { FuncDecl, Stmt, StructDecl } from '../../core/ir/nodes.js';
+import type { Expr, FuncDecl, Stmt, StructDecl } from '../../core/ir/nodes.js';
+import { holding } from './chosen-f32/held-value.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { CollectedStruct, PrivateField, RestrictedField } from './struct-model.js';
 import { recordDeclaration, type DeclaredSymbol, type DeclaredSymbolSink } from './symbols.js';
@@ -131,7 +131,7 @@ export class LoweringScope {
   private readonly namespaces = new Set<string>();
   private site: Node | undefined;
   private staticOwner: string | undefined;
-  private constantF32Conversions = false;
+  private f64Constant: ShaderType | undefined;
   private privates: PrivateFieldTable = new Map();
   private withheldMembers: WithheldTable = new Map();
   private readonlyMembers: ReadonlyFieldTable = new Map();
@@ -438,18 +438,18 @@ export class LoweringScope {
     return this.staticOwner;
   }
 
-  withF64ConstPrecision<T>(lower: () => T): T {
-    const previous = this.constantF32Conversions;
-    this.constantF32Conversions = true;
+  withF64ConstPrecision<T>(type: ShaderType, lower: () => T): T {
+    const previous = this.f64Constant;
+    this.f64Constant = type;
     try {
       return lower();
     } finally {
-      this.constantF32Conversions = previous;
+      this.f64Constant = previous;
     }
   }
 
-  preservesConstantF32(): boolean {
-    return this.constantF32Conversions;
+  f64ConstantType(): ShaderType | undefined {
+    return this.f64Constant;
   }
 
   structByName(name: string): StructDecl | undefined {
@@ -639,13 +639,13 @@ export class LoweringScope {
   hoistTemp(prefix: string, init: Expr): Expr {
     const name = this.defineTemp(prefix, init.type);
     this.hoisted.push({ s: 'let', name, expr: init });
-    return { op: 'varref', type: init.type, name };
+    return holding({ op: 'varref', type: init.type, name }, init);
   }
 
   hoistVar(prefix: string, init: Expr): Expr {
     const name = this.defineTemp(prefix, init.type, true);
     this.hoisted.push({ s: 'var', name, type: init.type, init });
-    return { op: 'varref', type: init.type, name };
+    return holding({ op: 'varref', type: init.type, name }, init);
   }
 
   selectWithSetup(
@@ -667,7 +667,7 @@ export class LoweringScope {
         elseBody: [...no, { s: 'assign', target, expr: ifFalse }],
       },
     );
-    return target;
+    return holding(target, ifTrue, ifFalse);
   }
 
   hoistMark(): number {

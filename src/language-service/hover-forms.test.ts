@@ -131,10 +131,19 @@ describe('the fallbacks of Resolution', () => {
 
   it('reads an emulated double from the ambient declaration the Checker resolved', () => {
     const halves = bothTake(
-      `"use typeshade"\nexport function f(a: vec3f64, b: vec3f64): vec3f64 {\n  return mix(a, b, 0.5)\n}\n`,
+      `"use typeshade"\nexport function f(a: vec3f64, b: vec3f64, t: f32): vec3f64 {\n  return mix(a, b, t)\n}\n`,
     );
     expect(firstLineOf(halves.hover('mix(a'))).toBe(
       'function mix(a: vec3f64, b: vec3f64, t: f32): vec3f64',
+    );
+  });
+
+  it('gives a written number beside doubles the type that the compiler gives it (Rule 5.2)', () => {
+    const halves = bothTake(
+      `"use typeshade"\nexport function f(a: vec3f64, b: vec3f64): vec3f64 {\n  return mix(a, b, 0.5)\n}\n`,
+    );
+    expect(firstLineOf(halves.hover('mix(a'))).toBe(
+      'function mix(a: vec3f64, b: vec3f64, t: f64): vec3f64',
     );
   });
 
@@ -222,6 +231,14 @@ describe('away from a call the hover shows the first form and a count of the oth
     );
     expect(awayLine('mix')).toMatch(
       /^function mix\(a: vec2, b: vec2, t: f32\): vec2 \(\+\d+ overloads\)$/,
+    );
+  });
+
+  it('keeps the name of a type parameter that counts elements', () => {
+    expect(awayLine('fill')).toBe('function fill(value: T): array<T, N>');
+    const source = '"use typeshade"\nexport function f(xs: array<f32, 3>): f32 { return xs[0]; }\n';
+    expect(firstLineOf(bothTake(source).hover('array<f32'))).toBe(
+      'function array(...values: readonly T[]): array<T, N>',
     );
   });
 

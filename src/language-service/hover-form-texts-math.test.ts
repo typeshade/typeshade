@@ -24,9 +24,9 @@ const helpAt = (needle: string) =>
 describe('the hover and signature help of a call of a Math member', () => {
   it('shows the parameter and result texts of Math.pow', () => {
     expect(tagLines(halves.hover('pow(a'))).toEqual([
-      '*@param* `base` — The base, 0 or more. An `f32` scalar. A negative base gives an indeterminate result. WGSL names it `e1`.',
-      '*@param* `exponent` — The exponent. An `f32` scalar. WGSL names it `e2`.',
-      '*@returns* — `base` raised to the power `exponent`. Its type is `f32`.',
+      '*@param* `base` — The base, 0 or more. An `f32` or `f64` scalar. A negative base gives an indeterminate result. WGSL names it `e1`.',
+      '*@param* `exponent` — The exponent. An `f32` or `f64` scalar. WGSL names it `e2`.',
+      '*@returns* — `base` raised to the power `exponent`. It is an `f64` when an argument is one, and an `f32` otherwise.',
     ]);
   });
 
@@ -39,9 +39,9 @@ describe('the hover and signature help of a call of a Math member', () => {
 
   it('shows the texts of the two-argument form of Math.atan', () => {
     expect(tagLines(halves.hover('atan(a'))).toEqual([
-      '*@param* `y` — The y coordinate of the point. An `f32` scalar.',
-      '*@param* `x` — The x coordinate of the point. An `f32` scalar.',
-      '*@returns* — The angle in radians from the positive x-axis to the point (`x`, `y`), from -π to π. Its type is `f32`.',
+      '*@param* `y` — The y coordinate of the point. An `f32` or `f64` scalar.',
+      '*@param* `x` — The x coordinate of the point. An `f32` or `f64` scalar.',
+      '*@returns* — The angle in radians from the positive x-axis to the point (`x`, `y`), from -π to π. It is an `f64` when an argument is one, and an `f32` otherwise.',
     ]);
   });
 
@@ -51,9 +51,9 @@ describe('the hover and signature help of a call of a Math member', () => {
     expect(item?.label).toBe('hypot(a: f32, b: f32, c: f32): f32');
     expect(help?.activeParameter).toBe(2);
     expect(item?.parameters.map((p) => p.documentation)).toEqual([
-      'The first component of the vector. An `f32` scalar.',
-      'The second component of the vector. An `f32` scalar.',
-      'The third component of the vector. An `f32` scalar. Leave it out for a vector of two.',
+      'The first component of the vector. An `f32` or `f64` scalar.',
+      'The second component of the vector. An `f32` or `f64` scalar.',
+      'The third component of the vector. An `f32` or `f64` scalar. Leave it out for a vector of two.',
     ]);
   });
 });

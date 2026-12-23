@@ -86,9 +86,12 @@ change.
 
 explain reports, for each entry of a file and for WGSL and GLSL, the loops with
 their turns and why each stays a loop, and how often each function runs at most
-in one run of the entry, with the lines that call it. A number that the compiler
-does not have is "unknown", with its line and reason. The report gives no
-milliseconds and no advice: a driver may still unroll a loop that TypeShade keeps.
+in one run of the entry, with the lines that call it. It also gives the characters
+that each function adds to the emitted text, before any minifier; inlined text
+belongs to the function that holds it in the source. For the texture reads of one
+run it gives two bounds, at least and at most. A number that the compiler does not
+have is "unknown", with its line and reason. The report gives no milliseconds and no
+advice: a driver may still unroll a loop that TypeShade keeps.
 
 init configures a Vite project explicitly, preserves unrelated settings and comments,
 and refuses conflicts before writing. Repeating it makes no changes. The first set-up

@@ -167,7 +167,7 @@ describe('what a local function may not do', () => {
 }
 `)[0],
     ).toBe(
-      `${TS_CODES.FUNCTION_SHAPE} "f" is a function; its types are written on its own parameters and after them, not as a type on the const.`,
+      `${TS_CODES.FUNCTION_SHAPE} "f" holds a function, and "f32" is no function type: write one on the const, such as "(a: f32) => f32", or leave the type off.`,
     );
   });
 });

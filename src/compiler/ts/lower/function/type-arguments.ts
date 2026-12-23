@@ -15,7 +15,8 @@ import {
 } from 'typescript/ast/is';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { TS_CODES } from '../../codes.js';
-import { inferFrom, typeSuffix } from '../../generics.js';
+import { authorTypeText } from '../../context.js';
+import { inferFrom } from '../../generics.js';
 import { isImplicitParameter, widthsOfImplicitParameters } from '../../implicit-parameters.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
@@ -122,7 +123,7 @@ function readTypeArguments(
       `This call does not say what ${missing.map((n) => `"${n}"`).join(' and ')} ` +
         `${missing.length === 1 ? 'is' : 'are'} in "${shown}". A type argument is read off an ` +
         `argument whose parameter is written as it, or as array<it, N>; write it instead, as ` +
-        `"${shown}<${order.map((n) => (out.get(n) === undefined ? 'f32' : typeSuffix(out.get(n)!))).join(', ')}>(…)".`,
+        `"${shown}<${order.map((n) => (out.get(n) === undefined ? 'f32' : authorTypeText(out.get(n)!))).join(', ')}>(…)".`,
       TS_CODES.UNKNOWN_TYPE,
     );
     return undefined;
