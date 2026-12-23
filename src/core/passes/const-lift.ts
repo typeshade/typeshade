@@ -11,7 +11,11 @@ import { collectLocals } from './opt/expr-utils/statements.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
 import { asModuleConstant } from './constant-literals.js';
 
-export function liftRunTimeConstants(m: ModuleDecl, refused: (e: Expr) => boolean): ModuleDecl {
+export function liftRunTimeConstants(
+  m: ModuleDecl,
+  refused: (e: Expr) => boolean,
+  settle: (initializer: Expr) => Expr = (e) => e,
+): ModuleDecl {
   const taken = declaredNames(m);
   m.externs?.forEach((x) => taken.add(x.name));
   const spelled = new Map<string, string>();
@@ -60,7 +64,7 @@ export function liftRunTimeConstants(m: ModuleDecl, refused: (e: Expr) => boolea
           ? lateVars.map((v): Stmt => ({
               s: 'assign',
               target: { op: 'varref', type: v.type, name: to(v.name) },
-              expr: asModuleConstant(v.init!),
+              expr: asModuleConstant(settle(v.init!)),
             }))
           : []),
         ...fn.body,
@@ -68,7 +72,10 @@ export function liftRunTimeConstants(m: ModuleDecl, refused: (e: Expr) => boolea
       const lets = m.consts.reduceRight<Stmt[]>(
         (acc, c) =>
           used.has(c.name)
-            ? [{ s: 'let', name: to(c.name), expr: asModuleConstant(read(c.valueExpr!)) }, ...acc]
+            ? [
+                { s: 'let', name: to(c.name), expr: asModuleConstant(settle(read(c.valueExpr!))) },
+                ...acc,
+              ]
             : acc,
         [],
       );

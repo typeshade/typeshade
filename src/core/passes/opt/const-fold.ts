@@ -17,7 +17,7 @@
 
 import type { Expr, ModuleDecl, ShaderType } from '../../ir/index.js';
 import { boolT } from '../../ir/index.js';
-import { mapModuleExprs } from './ir-transform.js';
+import { mapExpr, mapModuleExprs } from './ir-transform.js';
 import { foldIntLit, intElemOf, wrapInt } from './expr-utils.js';
 import { EXACT_BUILTINS } from '../../scalar-arith.js';
 
@@ -69,10 +69,12 @@ function foldIntToF32(e: Extract<Expr, { op: 'call' }>): Expr | undefined {
 
 const heldByF32 = (v: number): boolean => Number.isFinite(Math.fround(v));
 
-const heldAs = (t: ShaderType): ((v: number) => number) =>
+type Held = (v: number) => number;
+
+const heldAs = (t: ShaderType): Held =>
   t.kind === 'scalar' && t.scalar === 'f32' ? Math.fround : Number;
 
-function foldNode(e: Expr): Expr {
+function foldNode(e: Expr, heldBy: (t: ShaderType) => Held = heldAs): Expr {
   if (e.op === 'call') {
     const converted = foldIntConvert(e) ?? foldIntToF32(e);
     if (converted) return converted;
@@ -89,7 +91,7 @@ function foldNode(e: Expr): Expr {
     // A builtin with one correct answer (`EXACT_BUILTINS` says which, and why the
     // transcendental ones are not among them), computed by the function the oracle applies.
     const f = EXACT_BUILTINS[e.fn as keyof typeof EXACT_BUILTINS] as (...args: number[]) => number;
-    const held = heldAs(e.type);
+    const held = heldBy(e.type);
     const v = held(f(...e.args.map((a) => held((a as { value: number }).value))));
     if (typeof v === 'number' && heldByF32(v)) {
       const int = intElemOf(e.type);
@@ -103,7 +105,7 @@ function foldNode(e: Expr): Expr {
     typeof e.a.value === 'number' &&
     typeof e.b.value === 'number'
   ) {
-    const held = heldAs(e.type);
+    const held = heldBy(e.type);
     const a = held(e.a.value),
       b = held(e.b.value);
     const int = intElemOf(e.type);
@@ -145,7 +147,7 @@ function foldNode(e: Expr): Expr {
     typeof e.a.value === 'number' &&
     typeof e.b.value === 'number'
   ) {
-    const held = heldAs(e.a.type);
+    const held = heldBy(e.a.type);
     const a = held(e.a.value),
       b = held(e.b.value);
     let v: boolean;
@@ -193,5 +195,8 @@ function foldNode(e: Expr): Expr {
 /** Fold literal-operand arithmetic throughout a module. Pure (module -> module).
  *  Raw-Stmt fns are skipped (X-GIS #763 P1). */
 export function constFold(m: ModuleDecl): ModuleDecl {
-  return mapModuleExprs(m, foldNode, { skipRawBodies: true });
+  return mapModuleExprs(m, (e) => foldNode(e), { skipRawBodies: true });
 }
+
+export const foldInDoubles = (initializer: Expr): Expr =>
+  mapExpr(initializer, (e) => foldNode(e, () => Number));
