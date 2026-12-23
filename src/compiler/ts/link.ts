@@ -19,6 +19,7 @@ import { assembleFrom, linkedFilesOf } from './link/assemble.js';
 import { layoutFilesOf } from './link/layout-files.js';
 import type { LayoutFile } from './link/layout-files.js';
 import { reservedSlotsOf } from './link/layout-slots.js';
+import { hostNamesOf } from './link/host-clash.js';
 export { hasModuleReference } from './link/module-syntax.js';
 export type {
   ImportHooks,
@@ -56,6 +57,7 @@ function linkFiles(link: LinkProject, discovery: Discovery): Linked {
       objects: [],
       placed: new Map(),
       silenced: [],
+      hostNames: hostNamesOf(files),
       readFiles: [...files.map((f) => f.name), ...discovery.plain.map((p) => p.target)],
     };
     return { program, layouts: [] };
@@ -98,6 +100,7 @@ function linkFiles(link: LinkProject, discovery: Discovery): Linked {
     objects: built.text.objects,
     placed: new Map(built.constants.map((c) => [c.name, c])),
     silenced,
+    hostNames: hostNamesOf(files),
     readFiles: [...new Set([...files.map((f) => f.name), ...discovery.library.names()])],
   };
   return { program, layouts: layoutFilesOf(analysis, built) };

@@ -1,7 +1,7 @@
 import type { Stmt } from '../../../core/ir/nodes.js';
 import { cloneIr } from '../context.js';
 import { countingLoop, withStep } from './step-in-body.js';
-import { checkLoopCondition } from './loop-condition.js';
+import { checkLoop } from './loop-condition.js';
 import { fresh } from './names.js';
 import { acts, pendingIn, pendingInAll } from './pending.js';
 import { runMoved } from './run-moved.js';
@@ -27,7 +27,7 @@ export function seqLoop(
   fn.runStatement(s.init, pre);
   const init = pre.pop()!;
   out.push(...pre);
-  checkLoopCondition(s.cond, fn);
+  checkLoop(s, fn);
   const body = seqBody(s.body);
   const step = stepOf(s.update, fn);
   if (step.length === 1) {
