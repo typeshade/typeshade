@@ -38,3 +38,16 @@ describe('a frame-held texture of the CPU tier', () => {
     }
   });
 });
+
+describe.each([
+  ['cpu', 'rgba8snorm', () => createDevice({ prefer: ['cpu'] })],
+  ['webgl2', 'r16unorm', () => createDevice({ device: fakeGl().gl })],
+] as const)('device.texture() after dispose() on %s', (_tier, format, open) => {
+  it('refuses a format that frames do not hold as a disposed device does', async () => {
+    const device = await open();
+    await device.dispose();
+    expect(() => device.texture({ size: [2, 2], format })).toThrow(
+      /^Device #\d+\.texture\(\): this Device was disposed\. Make a new one with createDevice\(\)\.$/,
+    );
+  });
+});

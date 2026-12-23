@@ -97,3 +97,29 @@ describe('compute(), whose module loads at the first call', () => {
     await new Promise((resolve) => setTimeout(resolve, 5));
   });
 });
+
+type Called = { callPipeline(entry: string): Promise<{ entry: string }> };
+
+const calledOn = (device: Device): Called => device.load(manifest()) as unknown as Called;
+
+describe('callPipeline(), the compute pipeline of an entry call', () => {
+  it('gives two concurrent first uses of one entry one GPU pipeline', async () => {
+    const { device, pipelines } = await made();
+    const program = calledOn(device);
+    const [a, b] = await Promise.all([
+      program.callPipeline('first'),
+      program.callPipeline('first'),
+    ]);
+    expect(a).toBe(b);
+    expect(pipelines).toHaveBeenCalledTimes(1);
+  });
+
+  it('succeeds at the call after one whose module load failed', async () => {
+    const { device } = await made();
+    const program = calledOn(device);
+    const failure = new TypeError('Failed to fetch dynamically imported module');
+    vi.spyOn(computeModule, 'load').mockImplementationOnce(() => Promise.reject(failure));
+    await expect(program.callPipeline('first')).rejects.toBe(failure);
+    expect((await program.callPipeline('first')).entry).toBe('first');
+  });
+});

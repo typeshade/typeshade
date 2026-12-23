@@ -1,6 +1,6 @@
 // Verifies: Rule 11.11 (docs/language-design.md; traced in reqs/).
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const SRC = import.meta.dirname;
@@ -98,6 +98,10 @@ describe('the first load of a page that opens a device and draws (#2877)', () =>
   it('holds the program runtime and the WebGPU device', () => {
     for (const module of ['runtime/program.ts', 'runtime/runtime.ts', 'rhi/webgpu.ts'])
       expect(eager).toContain(module);
+  });
+
+  it('names only modules that exist under src/', () => {
+    expect(NOT_NEEDED_TO_DRAW.filter((m) => !existsSync(join(SRC, m)))).toEqual([]);
   });
 
   it('holds no module that a draw does not need', () => {
