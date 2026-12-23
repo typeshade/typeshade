@@ -1,10 +1,21 @@
-import ts from 'typescript';
+import { nodeRunTable } from '../source-file/run-state.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Node } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isCallExpression,
+  isConditionalExpression,
+  isIdentifier,
+  isNumericLiteral,
+  isPrefixUnaryExpression,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import { isIntegerWritten } from '../integer-written.js';
 import { declarationOf } from './declaration-of.js';
 import { storedAgain } from './uses-of.js';
 import { skipParenNodes, writtenTypeText } from './written-syntax.js';
 
-const K = ts.SyntaxKind;
+const K = SyntaxKind;
 const DEPTH = 32;
 
 type IntegerType = 'i32' | 'u32';
@@ -23,25 +34,25 @@ const fits = (value: number, type: IntegerType | undefined): boolean =>
 
 function heldBy(
   name: string,
-  at: ts.Node,
-): { readonly held: ts.Expression; readonly type: IntegerType | undefined } | undefined {
+  at: Node,
+): { readonly held: Expression; readonly type: IntegerType | undefined } | undefined {
   const d = declarationOf(name, at);
-  if (d === undefined || !ts.isVariableDeclaration(d) || !ts.isIdentifier(d.name)) return undefined;
+  if (d === undefined || !isVariableDeclaration(d) || !isIdentifier(d.name)) return undefined;
   const written = writtenTypeText(d, d.getSourceFile());
   if (written !== undefined && !isIntegerType(written)) return undefined;
   if (d.initializer === undefined || storedAgain(d)) return undefined;
   return { held: d.initializer, type: written };
 }
 
-function integerConversion(n: ts.Expression): { type: IntegerType; of: ts.Expression } | undefined {
-  if (!ts.isCallExpression(n) || !ts.isIdentifier(n.expression)) return undefined;
+function integerConversion(n: Expression): { type: IntegerType; of: Expression } | undefined {
+  if (!isCallExpression(n) || !isIdentifier(n.expression)) return undefined;
   const type = n.expression.text;
   return isIntegerType(type) && n.arguments.length === 1
     ? { type, of: n.arguments[0]! }
     : undefined;
 }
 
-export function applied(op: ts.SyntaxKind, a: number, b: number): number | undefined {
+export function applied(op: SyntaxKind, a: number, b: number): number | undefined {
   switch (op) {
     case K.PlusToken:
       return a + b;
@@ -70,24 +81,24 @@ export function applied(op: ts.SyntaxKind, a: number, b: number): number | undef
 
 const DIVIDES = new Set([K.SlashToken, K.PercentToken]);
 
-function combine(op: ts.SyntaxKind, a: Integer, b: Integer): Integer | undefined {
+function combine(op: SyntaxKind, a: Integer, b: Integer): Integer | undefined {
   const type = a.type ?? b.type;
   if (DIVIDES.has(op) && (type === undefined || b.value === 0)) return undefined;
   const value = applied(op, a.value, b.value);
   return value === undefined ? undefined : { value: Math.trunc(value), type };
 }
 
-function read(n: ts.Expression, at: ts.Node | undefined, depth: number): Integer | undefined {
-  const next = (x: ts.Expression): Integer | undefined => evaluated(x, at, depth + 1);
-  if (ts.isNumericLiteral(n)) {
+function read(n: Expression, at: Node | undefined, depth: number): Integer | undefined {
+  const next = (x: Expression): Integer | undefined => evaluated(x, at, depth + 1);
+  if (isNumericLiteral(n)) {
     return isIntegerWritten(n) ? { value: Number(n.text), type: undefined } : undefined;
   }
-  if (ts.isIdentifier(n)) {
+  if (isIdentifier(n)) {
     const found = heldBy(n.text, at ?? n);
     const held = found && evaluated(found.held, undefined, depth + 1);
     return held && { value: held.value, type: found.type ?? held.type };
   }
-  if (ts.isPrefixUnaryExpression(n)) {
+  if (isPrefixUnaryExpression(n)) {
     const x = next(n.operand);
     if (x === undefined) return undefined;
     if (n.operator === K.MinusToken) return { ...x, value: 0 - x.value };
@@ -100,14 +111,14 @@ function read(n: ts.Expression, at: ts.Node | undefined, depth: number): Integer
     const { type } = conversion;
     return { value: type === 'i32' ? x.value | 0 : x.value >>> 0, type };
   }
-  if (!ts.isBinaryExpression(n)) return undefined;
+  if (!isBinaryExpression(n)) return undefined;
   const [a, b] = [next(n.left), next(n.right)];
   return a && b && combine(n.operatorToken.kind, a, b);
 }
 
-const integers = new WeakMap<ts.Node, Integer | null>();
+const integers = nodeRunTable<Node, Integer | null>();
 
-function evaluated(e: ts.Expression, at: ts.Node | undefined, depth = 0): Integer | undefined {
+function evaluated(e: Expression, at: Node | undefined, depth = 0): Integer | undefined {
   const n = skipParenNodes(e);
   if (depth > DEPTH) return undefined;
   const known = integers.get(n);
@@ -119,28 +130,27 @@ function evaluated(e: ts.Expression, at: ts.Node | undefined, depth = 0): Intege
   return kept;
 }
 
-export const integerOf = (e: ts.Expression, at?: ts.Node): number | undefined =>
-  evaluated(e, at)?.value;
+export const integerOf = (e: Expression, at?: Node): number | undefined => evaluated(e, at)?.value;
 
-function proves(n: ts.Expression, at: ts.Node | undefined, depth: number): boolean {
+function proves(n: Expression, at: Node | undefined, depth: number): boolean {
   const value = integerOf(n, at);
   if (value !== undefined) return value !== 0;
-  const next = (x: ts.Expression): boolean => provenNonZero(x, at, depth + 1);
-  if (ts.isIdentifier(n)) {
+  const next = (x: Expression): boolean => provenNonZero(x, at, depth + 1);
+  if (isIdentifier(n)) {
     const found = heldBy(n.text, at ?? n);
     return found !== undefined && provenNonZero(found.held, undefined, depth + 1);
   }
-  if (ts.isConditionalExpression(n)) return next(n.whenTrue) && next(n.whenFalse);
-  if (ts.isBinaryExpression(n)) {
+  if (isConditionalExpression(n)) return next(n.whenTrue) && next(n.whenFalse);
+  if (isBinaryExpression(n)) {
     return n.operatorToken.kind === K.BarToken && (next(n.left) || next(n.right));
   }
   const conversion = integerConversion(n);
   return conversion !== undefined && next(conversion.of);
 }
 
-const nonZero = new WeakMap<ts.Node, boolean>();
+const nonZero = nodeRunTable<Node, boolean>();
 
-export function provenNonZero(e: ts.Expression, at?: ts.Node, depth = 0): boolean {
+export function provenNonZero(e: Expression, at?: Node, depth = 0): boolean {
   const n = skipParenNodes(e);
   if (depth > DEPTH) return false;
   const known = nonZero.get(n);

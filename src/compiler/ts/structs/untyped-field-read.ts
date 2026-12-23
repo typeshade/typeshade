@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { settleF32Origin } from '../chosen-f32/origin.js';
 import type { LoweringScope } from '../context.js';
@@ -9,7 +9,7 @@ import { inferredFieldOf } from './field-shapes.js';
 export function inferredFieldUp(
   struct: string,
   field: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
 ): InferredValue | undefined {
   return [struct, ...scope.ancestorsOf(struct)]
@@ -21,7 +21,7 @@ export function untypedFieldRead(
   read: Expr,
   struct: string,
   field: string,
-  node: ts.Node,
+  node: Node,
   inferred: InferredValue | undefined,
 ): Expr {
   const literal = literalClassByName(node.getSourceFile(), struct);

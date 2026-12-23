@@ -51,6 +51,5 @@ export const LOAD_LEVEL = 'The mip level to read, an `i32` or `u32`. Level 0 is 
 export const SAMPLE_INDEX = 'The index of the sample to read, an `i32` or `u32`.';
 export const DIM_LEVEL =
   'The mip level to measure, an `i32` or `u32`. It defaults to 0, the largest level.';
-export const DEPTH_DIM_LEVEL = `${DIM_LEVEL} A multisampled depth texture takes no level.`;
 
 export const COLOR_VEC4 = 'The filtered texel as a `vec4`: red, green, blue and alpha.';

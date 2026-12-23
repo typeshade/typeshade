@@ -1,14 +1,16 @@
-import ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
+import { isBinaryExpression } from 'typescript/ast/is';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { NO_DIVISION } from '../remedies/contracts.js';
+import { readingsRefusalsOf } from './readings-refusals.js';
 
 const NEGATIVE_FOR_U32 = / -\d+ is outside u32, /;
 
 export function saysDivisionAgain(
   d: TsCompilerDiagnostic,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
 ): boolean {
   if (d.code !== TS_CODES.TYPE_MISMATCH || d.category !== 'error') return false;
   if (d.message.includes(NO_DIVISION)) return false;
@@ -17,7 +19,7 @@ export function saysDivisionAgain(
   if (d.start >= start && d.start + d.length <= end && NEGATIVE_FOR_U32.test(d.message))
     return true;
   return (
-    ts.isBinaryExpression(node) &&
+    isBinaryExpression(node) &&
     d.start >= start &&
     d.start + d.length <= end &&
     d.message.startsWith(`Type mismatch: cannot ${node.operatorToken.getText(sourceFile)} `)
@@ -25,9 +27,9 @@ export function saysDivisionAgain(
 }
 
 export function dropQuotientReads(
-  reads: readonly ts.Node[],
+  reads: readonly Node[],
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): void {
   if (reads.length > 0 && diagnostics.some((d) => d.message.includes(NO_DIVISION))) {
     for (let i = diagnostics.length - 1; i >= 0; i--) {
@@ -43,5 +45,16 @@ export function dropQuotientReads(
         diagnostics.splice(i, 1);
       }
     }
+  }
+}
+
+export function dropOperandReadings(
+  division: Node,
+  diagnostics: TsCompilerDiagnostic[],
+  sourceFile: SourceFile,
+): void {
+  for (const r of readingsRefusalsOf.get(sourceFile) ?? []) {
+    const at = r.operation === division ? diagnostics.indexOf(r.diagnostic) : -1;
+    if (at >= 0) diagnostics.splice(at, 1);
   }
 }

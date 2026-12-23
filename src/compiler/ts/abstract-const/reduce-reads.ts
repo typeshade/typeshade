@@ -1,50 +1,87 @@
-import ts from 'typescript';
+import { NodeFlags, SyntaxKind } from 'typescript/ast';
+import type {
+  ArrowFunction,
+  ClassDeclaration,
+  ClassElement,
+  Expression,
+  Identifier,
+  InterfaceDeclaration,
+  Node,
+  ParameterDeclaration,
+  SourceFile,
+  TypeElement,
+  TypeNode,
+  TypeReferenceNode,
+} from 'typescript/ast';
+import {
+  isArrowFunction,
+  isBinaryExpression,
+  isBlock,
+  isCallExpression,
+  isClassDeclaration,
+  isConditionalExpression,
+  isElementAccessExpression,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isNumericLiteral,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+  isPropertyDeclaration,
+  isPropertySignatureDeclaration,
+  isTypeReferenceNode,
+  isVariableDeclaration,
+  isVariableDeclarationList,
+} from 'typescript/ast/is';
 import { VALUE_BUILTINS } from './builtin-readings.js';
 import { declarationOf } from './declaration-of.js';
 import { TYPED_BUILTIN } from './written-conversion.js';
 import { COUNTING_BUILTINS } from './written-syntax.js';
+import { optionalMarkOf } from '../structs/optional-mark.js';
+import { declaredNameOf } from '../syntax/declared-name.js';
+import { fileRunTable } from '../source-file/run-state.js';
 
 const BINDINGS = new Set(['uniform', 'storage']);
 const INITIALS = new Set(['u32', 'i32']);
 const PREFIXES = new Set([
-  ts.SyntaxKind.MinusToken,
-  ts.SyntaxKind.PlusToken,
-  ts.SyntaxKind.TildeToken,
-  ts.SyntaxKind.ExclamationToken,
+  SyntaxKind.MinusToken,
+  SyntaxKind.PlusToken,
+  SyntaxKind.TildeToken,
+  SyntaxKind.ExclamationToken,
 ]);
 const OPERATORS = new Set([
-  ts.SyntaxKind.PlusToken,
-  ts.SyntaxKind.MinusToken,
-  ts.SyntaxKind.AsteriskToken,
-  ts.SyntaxKind.SlashToken,
-  ts.SyntaxKind.PercentToken,
-  ts.SyntaxKind.AmpersandToken,
-  ts.SyntaxKind.BarToken,
-  ts.SyntaxKind.CaretToken,
-  ts.SyntaxKind.LessThanLessThanToken,
-  ts.SyntaxKind.GreaterThanGreaterThanToken,
-  ts.SyntaxKind.GreaterThanGreaterThanGreaterThanToken,
-  ts.SyntaxKind.LessThanToken,
-  ts.SyntaxKind.LessThanEqualsToken,
-  ts.SyntaxKind.GreaterThanToken,
-  ts.SyntaxKind.GreaterThanEqualsToken,
-  ts.SyntaxKind.EqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsToken,
-  ts.SyntaxKind.EqualsEqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsEqualsToken,
-  ts.SyntaxKind.AmpersandAmpersandToken,
-  ts.SyntaxKind.BarBarToken,
+  SyntaxKind.PlusToken,
+  SyntaxKind.MinusToken,
+  SyntaxKind.AsteriskToken,
+  SyntaxKind.SlashToken,
+  SyntaxKind.PercentToken,
+  SyntaxKind.AmpersandToken,
+  SyntaxKind.BarToken,
+  SyntaxKind.CaretToken,
+  SyntaxKind.LessThanLessThanToken,
+  SyntaxKind.GreaterThanGreaterThanToken,
+  SyntaxKind.GreaterThanGreaterThanGreaterThanToken,
+  SyntaxKind.LessThanToken,
+  SyntaxKind.LessThanEqualsToken,
+  SyntaxKind.GreaterThanToken,
+  SyntaxKind.GreaterThanEqualsToken,
+  SyntaxKind.EqualsEqualsToken,
+  SyntaxKind.ExclamationEqualsToken,
+  SyntaxKind.EqualsEqualsEqualsToken,
+  SyntaxKind.ExclamationEqualsEqualsToken,
+  SyntaxKind.AmpersandAmpersandToken,
+  SyntaxKind.BarBarToken,
 ]);
 
-const declaredNamesMemo = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
+const declaredNamesMemo = fileRunTable<ReadonlySet<string>>();
 
-function declaredNames(sourceFile: ts.SourceFile): ReadonlySet<string> {
+function declaredNames(sourceFile: SourceFile): ReadonlySet<string> {
   const known = declaredNamesMemo.get(sourceFile);
   if (known !== undefined) return known;
   const names = new Set<string>();
-  const walk = (n: ts.Node): void => {
-    const name = (n as { name?: ts.Node }).name;
-    if (!ts.isPropertyAccessExpression(n) && name !== undefined && ts.isIdentifier(name)) {
+  const walk = (n: Node): void => {
+    const name = (n as { name?: Node }).name;
+    if (!isPropertyAccessExpression(n) && name !== undefined && isIdentifier(name)) {
       names.add(name.text);
     }
     n.forEachChild(walk);
@@ -61,75 +98,76 @@ const builtinCallee = (name: string, names: ReadonlySet<string>): boolean =>
     COUNTING_BUILTINS.has(name) ||
     name === 'select');
 
-function namedType(type: ts.TypeNode | undefined): string | undefined {
-  return type !== undefined && ts.isTypeReferenceNode(type) && ts.isIdentifier(type.typeName)
+function namedType(type: TypeNode | undefined): string | undefined {
+  return type !== undefined && isTypeReferenceNode(type) && isIdentifier(type.typeName)
     ? type.typeName.text
     : undefined;
 }
 
 function fieldType(
-  type: ts.TypeNode | undefined,
+  type: TypeNode | undefined,
   field: string,
-  sourceFile: ts.SourceFile,
-): ts.TypeNode | undefined {
+  sourceFile: SourceFile,
+): TypeNode | undefined {
   const name = namedType(type);
-  if (name === undefined || (type as ts.TypeReferenceNode).typeArguments !== undefined) {
+  if (name === undefined || (type as TypeReferenceNode).typeArguments !== undefined) {
     return undefined;
   }
   const owners = sourceFile.statements.filter(
-    (s): s is ts.ClassDeclaration | ts.InterfaceDeclaration =>
-      (ts.isClassDeclaration(s) || ts.isInterfaceDeclaration(s)) && s.name?.text === name,
+    (s): s is ClassDeclaration | InterfaceDeclaration =>
+      (isClassDeclaration(s) || isInterfaceDeclaration(s)) && s.name?.text === name,
   );
   if (owners.length !== 1 || (owners[0]!.heritageClauses ?? []).length > 0) return undefined;
-  const members = (owners[0]!.members as readonly (ts.ClassElement | ts.TypeElement)[]).filter(
-    (m) => m.name !== undefined && ts.isIdentifier(m.name) && m.name.text === field,
-  );
+  const members = (owners[0]!.members as readonly (ClassElement | TypeElement)[]).filter((m) => {
+    const name = declaredNameOf(m);
+    return name !== undefined && isIdentifier(name) && name.text === field;
+  });
   const m = members[0];
-  if (members.length !== 1 || !(ts.isPropertyDeclaration(m!) || ts.isPropertySignature(m!))) {
+  if (members.length !== 1 || !(isPropertyDeclaration(m!) || isPropertySignatureDeclaration(m!))) {
     return undefined;
   }
-  const isStatic = (ts.getModifiers(m) ?? []).some((k) => k.kind === ts.SyntaxKind.StaticKeyword);
-  return isStatic || m.questionToken !== undefined ? undefined : m.type;
+  const isStatic = (m.getModifiers() ?? []).some((k) => k.kind === SyntaxKind.StaticKeyword);
+  return isStatic || optionalMarkOf(m) !== undefined ? undefined : m.type;
 }
 
-function bindingArray(receiver: ts.Expression, names: ReadonlySet<string>): boolean {
+function bindingArray(receiver: Expression, names: ReadonlySet<string>): boolean {
   const fields: string[] = [];
-  let e: ts.Expression = receiver;
-  while (ts.isPropertyAccessExpression(e) && ts.isIdentifier(e.name) && !e.questionDotToken) {
+  let e: Expression = receiver;
+  while (isPropertyAccessExpression(e) && isIdentifier(e.name) && !e.questionDotToken) {
     fields.unshift(e.name.text);
     e = e.expression;
   }
-  if (!ts.isIdentifier(e)) return false;
+  if (!isIdentifier(e)) return false;
   const d = declarationOf(e.text, e);
-  if (d === undefined || !ts.isVariableDeclaration(d) || d.initializer !== undefined) return false;
+  if (d === undefined || !isVariableDeclaration(d) || d.initializer !== undefined) return false;
   const list = d.parent;
-  if (!ts.isVariableDeclarationList(list) || (list.flags & ts.NodeFlags.Const) === 0) return false;
+  if (!isVariableDeclarationList(list) || (list.flags & NodeFlags.Const) === 0) return false;
   const binding = namedType(d.type);
   if (binding === undefined || !BINDINGS.has(binding) || names.has(binding)) return false;
-  let type = (d.type as ts.TypeReferenceNode).typeArguments?.[0];
+  let type = (d.type as TypeReferenceNode).typeArguments?.[0];
   for (const field of fields) type = fieldType(type, field, e.getSourceFile());
   return namedType(type) === 'array' && !names.has('array');
 }
 
-function writtenInitial(initial: ts.Expression | undefined, names: ReadonlySet<string>): boolean {
+function writtenInitial(initial: Expression | undefined, names: ReadonlySet<string>): boolean {
   return (
     initial !== undefined &&
-    ts.isCallExpression(initial) &&
-    ts.isIdentifier(initial.expression) &&
+    isCallExpression(initial) &&
+    isIdentifier(initial.expression) &&
     INITIALS.has(initial.expression.text) &&
     !names.has(initial.expression.text) &&
     initial.typeArguments === undefined &&
     initial.arguments.length === 1 &&
-    ts.isNumericLiteral(initial.arguments[0]!) &&
+    isNumericLiteral(initial.arguments[0]!) &&
     /^(0|[1-9][0-9]*)$/.test(initial.arguments[0].text)
   );
 }
 
-function plainCallback(callback: ts.Expression | undefined): ts.ArrowFunction | undefined {
+function plainCallback(callback: Expression | undefined): ArrowFunction | undefined {
   if (
     callback === undefined ||
-    !ts.isArrowFunction(callback) ||
-    ts.isBlock(callback.body) ||
+    !isArrowFunction(callback) ||
+    isBlock(callback.body) ||
     callback.modifiers !== undefined ||
     callback.typeParameters !== undefined ||
     callback.parameters.length < 2 ||
@@ -137,8 +175,8 @@ function plainCallback(callback: ts.Expression | undefined): ts.ArrowFunction | 
   ) {
     return undefined;
   }
-  const plainParameter = (p: ts.ParameterDeclaration): boolean =>
-    ts.isIdentifier(p.name) &&
+  const plainParameter = (p: ParameterDeclaration): boolean =>
+    isIdentifier(p.name) &&
     p.initializer === undefined &&
     p.dotDotDotToken === undefined &&
     p.questionToken === undefined &&
@@ -147,32 +185,32 @@ function plainCallback(callback: ts.Expression | undefined): ts.ArrowFunction | 
 }
 
 function plainBody(
-  e: ts.Expression,
+  e: Expression,
   parameters: ReadonlySet<string>,
   names: ReadonlySet<string>,
 ): boolean {
-  const plain = (x: ts.Expression): boolean => plainBody(x, parameters, names);
-  if (ts.isNumericLiteral(e)) return true;
-  if (e.kind === ts.SyntaxKind.TrueKeyword || e.kind === ts.SyntaxKind.FalseKeyword) return true;
-  if (ts.isIdentifier(e)) return parameters.has(e.text);
-  if (ts.isParenthesizedExpression(e)) return plain(e.expression);
-  if (ts.isPropertyAccessExpression(e)) {
-    return ts.isIdentifier(e.name) && !e.questionDotToken && plain(e.expression);
+  const plain = (x: Expression): boolean => plainBody(x, parameters, names);
+  if (isNumericLiteral(e)) return true;
+  if (e.kind === SyntaxKind.TrueKeyword || e.kind === SyntaxKind.FalseKeyword) return true;
+  if (isIdentifier(e)) return parameters.has(e.text);
+  if (isParenthesizedExpression(e)) return plain(e.expression);
+  if (isPropertyAccessExpression(e)) {
+    return isIdentifier(e.name) && !e.questionDotToken && plain(e.expression);
   }
-  if (ts.isElementAccessExpression(e)) {
+  if (isElementAccessExpression(e)) {
     return !e.questionDotToken && plain(e.expression) && plain(e.argumentExpression);
   }
-  if (ts.isPrefixUnaryExpression(e)) return PREFIXES.has(e.operator) && plain(e.operand);
-  if (ts.isBinaryExpression(e)) {
+  if (isPrefixUnaryExpression(e)) return PREFIXES.has(e.operator) && plain(e.operand);
+  if (isBinaryExpression(e)) {
     return OPERATORS.has(e.operatorToken.kind) && plain(e.left) && plain(e.right);
   }
-  if (ts.isConditionalExpression(e)) {
+  if (isConditionalExpression(e)) {
     return plain(e.condition) && plain(e.whenTrue) && plain(e.whenFalse);
   }
-  if (ts.isCallExpression(e)) {
+  if (isCallExpression(e)) {
     const typeArguments = e.typeArguments ?? [];
     return (
-      ts.isIdentifier(e.expression) &&
+      isIdentifier(e.expression) &&
       !e.questionDotToken &&
       builtinCallee(e.expression.text, names) &&
       typeArguments.every((t) => namedType(t) !== undefined) &&
@@ -183,13 +221,13 @@ function plainBody(
 }
 
 export function reduceReads(
-  call: ts.Expression,
-  receiverMember: ts.Node | 'value' | undefined,
-): readonly ts.Expression[] | undefined {
+  call: Expression,
+  receiverMember: Node | 'value' | undefined,
+): readonly Expression[] | undefined {
   if (
     receiverMember !== undefined ||
-    !ts.isCallExpression(call) ||
-    !ts.isPropertyAccessExpression(call.expression) ||
+    !isCallExpression(call) ||
+    !isPropertyAccessExpression(call.expression) ||
     call.expression.name.text !== 'reduce' ||
     call.expression.questionDotToken !== undefined ||
     call.arguments.length !== 2
@@ -208,9 +246,9 @@ export function reduceReads(
   ) {
     return undefined;
   }
-  const parameters = new Set(f.parameters.map((p) => (p.name as ts.Identifier).text));
+  const parameters = new Set(f.parameters.map((p) => (p.name as Identifier).text));
   if (parameters.size !== f.parameters.length) return undefined;
-  return plainBody(f.body as ts.Expression, parameters, names)
-    ? [f.body as ts.Expression, receiver, initial!]
+  return plainBody(f.body as Expression, parameters, names)
+    ? [f.body as Expression, receiver, initial!]
     : undefined;
 }

@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import type { Expression } from 'typescript/ast';
+import { isBinaryExpression } from 'typescript/ast/is';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { BatchItem, SourceChange } from '../remedies/contracts.js';
 import { writtenText } from '../written-context.js';
@@ -18,14 +19,14 @@ function staysBetweenIntegers(quotient: number): boolean {
 }
 
 export function floatComparisonEdit(
-  division: ts.Expression,
+  division: Expression,
   floatDivision: string,
   peer: string | undefined,
 ): SourceChange | undefined {
   if (peer !== 'i32' && peer !== 'u32') return undefined;
   const use = skipParenUp(division);
   const comparison = use.parent;
-  if (!ts.isBinaryExpression(comparison)) return undefined;
+  if (!isBinaryExpression(comparison)) return undefined;
   if (!COMPARISONS.has(comparison.operatorToken.kind)) return undefined;
   const edited = parsedEdit(floatDivision);
   const quotient = edited && editedQuotient(edited, division);
@@ -50,7 +51,7 @@ interface Refusal {
 }
 
 export function floatComparisonItem(
-  division: ts.Expression,
+  division: Expression,
   floatDivision: string,
   peer: string | undefined,
   { diagnostic, name, generic }: Refusal,

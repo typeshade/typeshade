@@ -53,7 +53,7 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     name: '`GPUPowerPreference`',
     covers: ['GPUPowerPreference'],
     evidence:
-      'src/core/host-entry/request-device.ts#requestCallDevice~"requestAdapter"; node_modules/typescript/lib/lib.dom.d.ts:2125',
+      'src/core/host-entry/request-device.ts#requestCallDevice~"requestAdapter"; node_modules/@typescript/typescript-<platform>/lib/lib.dom.d.ts:3216',
     note: '2 members. requestAdapter() takes no options; WebGL2 context attribute powerPreference',
     webgpu: andGap(
       raw('createDevice({ device })', 'the host requests its own adapter and passes the device in'),

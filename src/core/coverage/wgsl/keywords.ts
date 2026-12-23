@@ -17,7 +17,7 @@ export const KEYWORDS_ROWS: readonly Row[] = [
     name: '`break`',
     covers: ['wgsl:keywords:break'],
     evidence:
-      'docs/language-design.md:565-570; src/compiler/ts/lower/statement.ts#lowerStatementKind~"ts.isBreakStatement"',
+      'docs/language-design.md:565-570; src/compiler/ts/lower/statement.ts#lowerStatementKind~"isBreakStatement"',
     webgpu: andGap(
       typed('src/core/ir/loop-count.test.ts'),
       12,
@@ -72,7 +72,7 @@ export const KEYWORDS_ROWS: readonly Row[] = [
     name: '`continue`',
     covers: ['wgsl:keywords:continue'],
     evidence:
-      'docs/use-typeshade-surface.md:1795; src/compiler/ts/lower/statement.ts#lowerStatementKind~"ts.isContinueStatement"',
+      'docs/use-typeshade-surface.md:1795; src/compiler/ts/lower/statement.ts#lowerStatementKind~"isContinueStatement"',
     webgpu: andGap(
       typed('src/core/ir/builder-ambient.test.ts'),
       12,
@@ -179,7 +179,7 @@ export const KEYWORDS_ROWS: readonly Row[] = [
     name: '`if`',
     covers: ['wgsl:keywords:if'],
     evidence:
-      'src/compiler/ts/lower/statement.ts#lowerStatementKind~"ts.isIfStatement"; src/compiler/ts/lower/statement.ts#lowerIf',
+      'src/compiler/ts/lower/statement.ts#lowerStatementKind~"isIfStatement"; src/compiler/ts/lower/statement.ts#lowerIf',
     webgpu: typed('examples/override-constants.test.ts'),
     webgl2: typed('examples/override-constants.test.ts'),
   },
@@ -272,7 +272,7 @@ export const KEYWORDS_ROWS: readonly Row[] = [
     name: '`while`',
     covers: ['wgsl:keywords:while'],
     evidence:
-      'docs/language-design.md:565-570; src/compiler/ts/lower/statement.ts#lowerStatementKind~"ts.isWhileStatement"',
+      'docs/language-design.md:565-570; src/compiler/ts/lower/statement.ts#lowerStatementKind~"isWhileStatement"',
     webgpu: andGap(
       typed('src/compiler/ts/runtime-loop-bound.test.ts', 'Rule 7.5'),
       12,

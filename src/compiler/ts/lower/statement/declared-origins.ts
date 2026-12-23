@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { Expression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { kindlessSource } from '../../abstract-const.js';
 import type { Binding, LoweringScope } from '../../context.js';
@@ -15,10 +15,10 @@ import { logicalTypeKey as typeKey } from '../../optional.js';
 export function markDeclaredOrigins(
   bound: Binding,
   init: Expr,
-  written: ts.Expression,
+  written: Expression,
   typed: boolean,
   isConst: boolean,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
 ): void {
   const refusedQuotient = isIntegerQuotient(init) || pendingKindlessRefusal(init) === 'quotient';

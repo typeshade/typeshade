@@ -1,4 +1,14 @@
-import ts from 'typescript';
+import { NodeFlags, SyntaxKind } from 'typescript/ast';
+import type { Expression, Node, ObjectLiteralExpression, SourceFile } from 'typescript/ast';
+import { getCombinedNodeFlags } from 'typescript/ast/utils';
+import {
+  isGetAccessorDeclaration,
+  isIdentifier,
+  isMethodDeclaration,
+  isPropertyAssignment,
+  isSetAccessorDeclaration,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import type { Expr, StructField } from '../../../core/ir/nodes.js';
 import { isChosenBinding } from '../chosen-f32/origin.js';
 import { untypedOrigin } from '../chosen-f32/declared.js';
@@ -17,24 +27,25 @@ import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { capturesOfLiteral, writesOf, writtenAfter } from './captures.js';
 import { literalClassName, wantLiteralClass, type LiteralCapture } from './registry.js';
+import { isShorthandProperty } from '../syntax/shorthand-property.js';
 
 interface LiteralField {
   readonly name: string;
-  readonly value: ts.Expression;
+  readonly value: Expression;
 }
 
 function fieldsOf(
-  node: ts.ObjectLiteralExpression,
-  sourceFile: ts.SourceFile,
+  node: ObjectLiteralExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): LiteralField[] | undefined {
   const out: LiteralField[] = [];
   for (const prop of node.properties) {
-    if (ts.isMethodDeclaration(prop)) {
+    if (isMethodDeclaration(prop)) {
       if (
-        ts.isIdentifier(prop.name) &&
+        isIdentifier(prop.name) &&
         prop.asteriskToken === undefined &&
-        !prop.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)
+        !prop.modifiers?.some((m) => m.kind === SyntaxKind.AsyncKeyword)
       )
         continue;
       pushDiag(
@@ -46,8 +57,8 @@ function fieldsOf(
       );
       return undefined;
     }
-    if (ts.isGetAccessorDeclaration(prop) || ts.isSetAccessorDeclaration(prop)) {
-      if (ts.isIdentifier(prop.name)) continue;
+    if (isGetAccessorDeclaration(prop) || isSetAccessorDeclaration(prop)) {
+      if (isIdentifier(prop.name)) continue;
       pushDiag(
         diagnostics,
         sourceFile,
@@ -57,11 +68,11 @@ function fieldsOf(
       );
       return undefined;
     }
-    if (ts.isShorthandPropertyAssignment(prop) && prop.objectAssignmentInitializer === undefined) {
+    if (isShorthandProperty(prop) && prop.objectAssignmentInitializer === undefined) {
       out.push({ name: prop.name.text, value: prop.name });
       continue;
     }
-    if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)) {
+    if (isPropertyAssignment(prop) && isIdentifier(prop.name)) {
       out.push({ name: prop.name.text, value: prop.initializer });
       continue;
     }
@@ -78,15 +89,13 @@ function fieldsOf(
   return out;
 }
 
-function declaredConst(decl: ts.Node): boolean {
-  return (
-    ts.isVariableDeclaration(decl) && (ts.getCombinedNodeFlags(decl) & ts.NodeFlags.Const) !== 0
-  );
+function declaredConst(decl: Node): boolean {
+  return isVariableDeclaration(decl) && (getCombinedNodeFlags(decl) & NodeFlags.Const) !== 0;
 }
 
 export function lowerLiteralClass(
-  node: ts.ObjectLiteralExpression,
-  sourceFile: ts.SourceFile,
+  node: ObjectLiteralExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {

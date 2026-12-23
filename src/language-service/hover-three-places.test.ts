@@ -1,10 +1,18 @@
 // Verifies: Rule 12.7
 
-import ts from 'typescript';
+import type { CallExpression, JSDocLink, Node } from 'typescript/ast';
+import { getJSDocTags, getTextOfJSDocComment } from 'typescript/ast';
+import {
+  isCallExpression,
+  isIdentifier,
+  isJSDocLink,
+  isJSDocParameterTag,
+} from 'typescript/ast/is';
 import { describe, expect, it } from 'bun:test';
 import { isRemovedCall } from '../compiler/ts/removed-names.js';
 import { COREDEF } from '../core/builtins/coredef.js';
 import { claimOf, OVERLAID_COREDEF } from '../core/builtins/overlay.js';
+import { inAmbientProgram } from '../testing/ambient-program.js';
 import { HEAD, instancesOf, witnessOf } from '../testing/coredef-witness.js';
 import { DECORATOR_NAMES } from './completions/decorator-names.js';
 import {
@@ -14,7 +22,7 @@ import {
   MATH_MEMBER_DOCS,
   TYPE_DOCS,
 } from './docs.js';
-import { TypeshadeHost } from './host.js';
+import { tagsOfDeclaration, tagsOfInfos } from './hover/tags-of.js';
 import { createTypeshadeLanguageService } from './service.js';
 
 const sectionsOf = (hover: string): string => hover.split('\n\n').slice(1).join('\n\n');
@@ -184,64 +192,85 @@ describe('a completion item carries the hover away from a call', () => {
 
 describe("TypeScript's readings of the tags of a declaration (Verification plan, item 12)", () => {
   const source = `"use typeshade";\nexport function f(uv: vec2): vec3 { return vec3(uv, 1.); }\n`;
-  const host = new TypeshadeHost({});
-  host.openDocument('a.shade.ts', source);
-  const languageService = ts.createLanguageService(host, ts.createDocumentRegistry());
-  const program = languageService.getProgram()!;
-  const sourceFile = program.getSourceFile('a.shade.ts')!;
-  const call = (function find(node: ts.Node): ts.CallExpression | undefined {
-    if (ts.isCallExpression(node) && node.expression.getText(sourceFile) === 'vec3') return node;
-    return ts.forEachChild(node, find);
-  })(sourceFile)!;
-  const signature = program.getTypeChecker().getResolvedSignature(call)!;
-
-  const seeFromParts = (parts: readonly ts.SymbolDisplayPart[]): [string, string] | undefined => {
-    const text = parts.find((p) => p.kind === 'linkText')?.text;
-    const split = text === undefined ? undefined : /^(\S+)\s+([\s\S]*)$/.exec(text);
-    return split === null || split === undefined ? undefined : [split[1]!, split[2]!];
-  };
+  const readings = inAmbientProgram(source, 'a.shade.ts', (view) => {
+    const sourceFile = view.sourceFile('a.shade.ts')!;
+    const call = (function find(node: Node): CallExpression | undefined {
+      if (isCallExpression(node) && node.expression.getText(sourceFile) === 'vec3') return node;
+      return node.forEachChild(find);
+    })(sourceFile)!;
+    const signature = view.checker.getResolvedSignature(call);
+    const declaration = signature.declaration!.resolve(view.project)!;
+    const symbol = view.checker.getSymbolAtLocation(call.expression)!;
+    const links = getJSDocTags(declaration)
+      .filter((t) => t.tagName.text === 'see')
+      .map((tag) => {
+        const link = (Array.isArray(tag.comment) ? tag.comment : []).find(isJSDocLink) as JSDocLink;
+        const name = link.name !== undefined && isIdentifier(link.name) ? link.name.text : '';
+        return `${name}${link.text}`.split(' | ');
+      });
+    const raw = getJSDocTags(declaration).map((tag) => ({
+      name: tag.tagName.text,
+      parameter: isJSDocParameterTag(tag) && isIdentifier(tag.name) ? tag.name.text : undefined,
+      comment: getTextOfJSDocComment(tag.comment) ?? '',
+    }));
+    return {
+      infos: view.checker.getJsDocTagsOfSymbol(symbol),
+      tags: tagsOfDeclaration(declaration),
+      links,
+      raw,
+    };
+  });
 
   it('gives no text that starts with a hyphen', () => {
-    const quick = languageService.getQuickInfoAtPosition('a.shade.ts', call.getStart(sourceFile))!;
-    const help = languageService.getSignatureHelpItems(
-      'a.shade.ts',
-      call.arguments.pos + 1,
-      undefined,
-    )!;
     const texts = [
-      ...(quick.tags ?? []).map((t) => ts.displayPartsToString(t.text)),
-      ...help.items.flatMap((i) => i.tags.map((t) => ts.displayPartsToString(t.text))),
-      ...signature.getJsDocTags().map((t) => ts.displayPartsToString(t.text)),
+      ...readings.infos.map((t) => t.text ?? ''),
+      ...readings.tags.map((t) => t.text),
+      ...tagsOfInfos(readings.infos).map((t) => t.text),
     ];
     expect(texts.length).toBeGreaterThan(0);
     expect(texts.filter((t) => t.startsWith('-'))).toEqual([]);
   });
 
-  it('gives one url and one text for a @see through the link parts and through the JSDocLink node', () => {
-    const declaration = signature.getDeclaration();
-    const nodes = ts.getJSDocTags(declaration).filter((t) => t.tagName.text === 'see');
-    const fromNodes = nodes.map((tag) => {
-      const link = (Array.isArray(tag.comment) ? tag.comment : []).find(ts.isJSDocLink)!;
-      const [url, text] = link
-        .getText()
-        .replace(/^\{@link\s+|\}$/g, '')
-        .split(' | ');
-      return [url, text];
-    });
-    const fromParts = signature
-      .getJsDocTags()
+  it('gives one url and one text for a @see through the tag text and through the JSDocLink node', () => {
+    const fromTags = readings.tags
       .filter((t) => t.name === 'see')
-      .map((t) => seeFromParts(t.text ?? []));
-    expect(fromNodes.length).toBeGreaterThanOrEqual(2);
-    expect<unknown>(fromParts).toEqual(fromNodes);
+      .map((t) => /^\[(.*)\]\((.*)\)$/.exec(t.text)!.slice(1).reverse());
+    expect(readings.links.length).toBeGreaterThanOrEqual(2);
+    expect(fromTags).toEqual(readings.links);
   });
 
   it('reads @param and @typeParam as a name and a text', () => {
-    const tags = signature.getJsDocTags();
-    expect(tags.some((t) => t.name === 'param' && t.text?.[0]?.kind === 'parameterName')).toBe(
+    expect(readings.tags.some((t) => t.name === 'param' && t.parameter !== undefined)).toBe(true);
+    expect(readings.tags.some((t) => t.name === 'typeParam' && t.parameter !== undefined)).toBe(
       true,
     );
-    expect(tags.some((t) => t.name === 'typeParam')).toBe(true);
+  });
+
+  it('reads each tag as the JSDoc nodes of the declaration write it', () => {
+    const joinedLines = (text: string) => text.replace(/\s*\n\s*/g, ' ');
+    expect(readings.raw.some((t) => t.comment.includes('\n'))).toBe(true);
+    const params = readings.raw.filter((t) => t.name === 'param');
+    expect(params.length).toBeGreaterThan(0);
+    for (const tag of params) {
+      expect(tag.parameter).toMatch(/^\w+$/);
+      expect(tag.comment).not.toMatch(/^-/);
+      expect(readings.tags).toContainEqual({
+        name: 'param',
+        parameter: tag.parameter,
+        text: joinedLines(tag.comment),
+      });
+    }
+    const typeParams = readings.raw.filter((t) => t.name === 'typeParam');
+    expect(typeParams.length).toBeGreaterThan(0);
+    for (const tag of typeParams) {
+      const [name, ...words] = joinedLines(tag.comment).split(' ');
+      expect(readings.tags).toContainEqual({
+        name: 'typeParam',
+        parameter: name,
+        text: words.join(' '),
+      });
+    }
+    expect(readings.tags.map((t) => t.name)).toEqual(readings.raw.map((t) => t.name));
   });
 });
 

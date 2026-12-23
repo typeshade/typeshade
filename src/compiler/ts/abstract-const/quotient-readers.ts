@@ -1,4 +1,19 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { BinaryExpression, Expression, Node } from 'typescript/ast';
+import {
+  findAncestor,
+  isBinaryExpression,
+  isCallExpression,
+  isConditionalExpression,
+  isExportSpecifier,
+  isFunctionDeclaration,
+  isIdentifier,
+  isNumericLiteral,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+  isReturnStatement,
+} from 'typescript/ast/is';
+import { isCodeSignature } from '../syntax/code-signature.js';
 import { calleeAt } from './callee-at.js';
 import {
   combined,
@@ -23,7 +38,7 @@ import {
   writtenTypeText,
 } from './written-syntax.js';
 
-const K = ts.SyntaxKind;
+const K = SyntaxKind;
 const DEPTH = 64;
 const LARGEST = 2147483647;
 const LARGEST_F32 = { i32: 2147483520, u32: 4294967040 };
@@ -44,10 +59,10 @@ const WHOLE = new Map<string, (x: number) => number>([
   ['abs', Math.abs],
 ]);
 
-const numberIn = (e: ts.Expression): number | undefined => {
+const numberIn = (e: Expression): number | undefined => {
   const n = skipParenNodes(e);
-  if (ts.isNumericLiteral(n)) return Number(n.text);
-  if (ts.isPrefixUnaryExpression(n) && n.operator === K.MinusToken) {
+  if (isNumericLiteral(n)) return Number(n.text);
+  if (isPrefixUnaryExpression(n) && n.operator === K.MinusToken) {
     const x = numberIn(n.operand);
     return x === undefined ? undefined : -x;
   }
@@ -115,10 +130,10 @@ function convertedAgrees(type: string, q: Quotient): boolean {
   return asInteger(type, q.known.ts) === fromF32(type, q.known.gpu);
 }
 
-function builtinName(callee: ts.Expression): string | undefined {
-  if (ts.isIdentifier(callee)) return callee.text;
-  return ts.isPropertyAccessExpression(callee) &&
-    ts.isIdentifier(callee.expression) &&
+function builtinName(callee: Expression): string | undefined {
+  if (isIdentifier(callee)) return callee.text;
+  return isPropertyAccessExpression(callee) &&
+    isIdentifier(callee.expression) &&
     callee.expression.text === 'Math'
     ? callee.name.text
     : undefined;
@@ -154,13 +169,13 @@ function heldLater(q: Quotient, stores: Stores): Quotient {
 }
 
 interface Walk {
-  readonly seen: ReadonlySet<ts.Node>;
+  readonly seen: ReadonlySet<Node>;
   readonly steps: { left: number };
 }
 
 const STEPS = 2000;
 
-function assignmentAgrees(p: ts.BinaryExpression, q: Quotient, first: boolean): boolean {
+function assignmentAgrees(p: BinaryExpression, q: Quotient, first: boolean): boolean {
   const op = p.operatorToken.kind;
   if (!first || q.type === 'f32') return agrees(q);
   if (op !== K.SlashEqualsToken && op !== K.PercentEqualsToken) return true;
@@ -168,23 +183,23 @@ function assignmentAgrees(p: ts.BinaryExpression, q: Quotient, first: boolean): 
 }
 
 export function readersAgree(
-  e: ts.Node,
+  e: Node,
   q: Quotient,
   walk: Walk = { seen: new Set(), steps: { left: STEPS } },
 ): boolean {
   const { seen, steps } = walk;
   if (seen.size > DEPTH || steps.left-- <= 0) return false;
-  const past = (d: ts.Node): Walk => ({ seen: new Set([...seen, d]), steps });
+  const past = (d: Node): Walk => ({ seen: new Set([...seen, d]), steps });
   const n = skipParenUp(e);
   const p = n.parent;
   if (!sameBits(q)) return false;
   const unread = unreadOf(q);
-  const on = (next: ts.Node, value: Quotient): boolean => readersAgree(next, value, walk);
-  if (ts.isPrefixUnaryExpression(p)) {
+  const on = (next: Node, value: Quotient): boolean => readersAgree(next, value, walk);
+  if (isPrefixUnaryExpression(p)) {
     if (p.operator === K.MinusToken) return on(p, negated(q));
     return p.operator === K.TildeToken || agrees(q);
   }
-  if (ts.isBinaryExpression(p)) {
+  if (isBinaryExpression(p)) {
     const op = p.operatorToken.kind;
     const first = p.left === n;
     if (op === K.GreaterThanGreaterThanToken && first && q.type === 'u32') {
@@ -224,32 +239,32 @@ export function readersAgree(
     const value = heldLater(held, storesOf(target));
     return usesOf(target).every((id) => readersAgree(id, value, past(target)));
   }
-  if (ts.isReturnStatement(p)) {
-    const fn = ts.findAncestor(p, ts.isFunctionLike);
+  if (isReturnStatement(p)) {
+    const fn = findAncestor(p, isCodeSignature);
     if (fn === undefined) return agrees(q);
     const result = writtenResultText(fn, fn.getSourceFile());
     const float = result !== undefined && scalarOfTypeText(result) === 'f32';
     if (result !== undefined && !float) return agrees(q);
     const held = float ? rounded(q) : q;
     const leaves = q.type === 'f32' && exportedFunction(fn, fn.getSourceFile());
-    if (!ts.isFunctionDeclaration(fn) || fn.name === undefined || seen.has(fn)) {
+    if (!isFunctionDeclaration(fn) || fn.name === undefined || seen.has(fn)) {
       return float || leaves || agrees(q);
     }
     return identifiersNamed(fn.getSourceFile(), fn.name.text)
-      .filter((id) => id !== fn.name && !ts.isExportSpecifier(id.parent))
+      .filter((id) => id !== fn.name && !isExportSpecifier(id.parent))
       .every((id) =>
-        ts.isCallExpression(id.parent) && id.parent.expression === id
+        isCallExpression(id.parent) && id.parent.expression === id
           ? readersAgree(id.parent, held, past(fn))
           : agrees(held),
       );
   }
-  if (ts.isCallExpression(p) && p.expression !== n) {
+  if (isCallExpression(p) && p.expression !== n) {
     const callee = builtinName(p.expression);
     if (callee === undefined) return agrees(q);
     if (callee === 'i32' || callee === 'u32') return convertedAgrees(callee, q);
     if (callee === 'f32') return on(p, rounded(q));
     if (scalarOfTypeText(callee) === 'f32') return true;
-    const index = p.arguments.indexOf(n as ts.Expression);
+    const index = p.arguments.indexOf(n as Expression);
     const fn = calleeAt(callee, p);
     if (fn !== undefined) {
       const param = fn.parameters[index];
@@ -281,6 +296,6 @@ export function readersAgree(
     if (callee !== 'abs' && Math.fround(exact) !== Math.fround(gpu)) return false;
     return on(p, value);
   }
-  if (ts.isConditionalExpression(p) && p.condition !== n) return on(p, q);
+  if (isConditionalExpression(p) && p.condition !== n) return on(p, q);
   return agrees(q);
 }

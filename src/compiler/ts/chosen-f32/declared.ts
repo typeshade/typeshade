@@ -1,4 +1,19 @@
-import ts from 'typescript';
+import type { CallExpression, Expression } from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isAsExpression,
+  isBinaryExpression,
+  isCallExpression,
+  isConditionalExpression,
+  isIdentifier,
+  isNonNullExpression,
+  isNumericLiteral,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+  isSatisfiesExpression,
+  isTypeAssertion,
+} from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { isIntegerWrittenRead } from '../abstract-const.js';
 import type { LoweringScope } from '../context.js';
@@ -15,50 +30,46 @@ import {
   type F32Origin,
 } from './origin.js';
 
-function bareOf(node: ts.Expression): ts.Expression {
-  return ts.isParenthesizedExpression(node) ||
-    ts.isAsExpression(node) ||
-    ts.isTypeAssertionExpression(node) ||
-    ts.isSatisfiesExpression(node) ||
-    ts.isNonNullExpression(node)
+function bareOf(node: Expression): Expression {
+  return isParenthesizedExpression(node) ||
+    isAsExpression(node) ||
+    isTypeAssertion(node) ||
+    isSatisfiesExpression(node) ||
+    isNonNullExpression(node)
     ? bareOf(node.expression)
     : node;
 }
 
-function callsBuiltin(node: ts.CallExpression, scope: LoweringScope): boolean {
+function callsBuiltin(node: CallExpression, scope: LoweringScope): boolean {
   const callee = bareOf(node.expression);
-  if (ts.isIdentifier(callee)) {
+  if (isIdentifier(callee)) {
     const named = scope.resolveCallee(callee.text) ?? scope.resolve(callee.text);
     return named === undefined && !STATED_TYPE.test(callee.text);
   }
   return (
-    ts.isPropertyAccessExpression(callee) &&
-    ts.isIdentifier(callee.expression) &&
+    isPropertyAccessExpression(callee) &&
+    isIdentifier(callee.expression) &&
     callee.expression.text === 'Math' &&
     callee.name.text !== 'fround' &&
     scope.resolve('Math') === undefined
   );
 }
 
-function writesOnlyIntegers(written: ts.Expression, scope: LoweringScope): boolean {
+function writesOnlyIntegers(written: Expression, scope: LoweringScope): boolean {
   const node = bareOf(written);
-  const next = (at: ts.Expression): boolean => writesOnlyIntegers(at, scope);
-  if (ts.isPrefixUnaryExpression(node)) return next(node.operand);
-  if (ts.isBinaryExpression(node)) return next(node.left) && next(node.right);
-  if (ts.isConditionalExpression(node)) {
+  const next = (at: Expression): boolean => writesOnlyIntegers(at, scope);
+  if (isPrefixUnaryExpression(node)) return next(node.operand);
+  if (isBinaryExpression(node)) return next(node.left) && next(node.right);
+  if (isConditionalExpression(node)) {
     const arms = [node.whenTrue, node.whenFalse].filter((arm) => absentLiteral(arm) === undefined);
     return arms.length > 0 && arms.every(next);
   }
-  if (ts.isCallExpression(node))
+  if (isCallExpression(node))
     return callsBuiltin(node, scope) && node.arguments.length > 0 && node.arguments.every(next);
-  return ts.isNumericLiteral(node) ? isIntegerWritten(node) : isIntegerWrittenRead(node);
+  return isNumericLiteral(node) ? isIntegerWritten(node) : isIntegerWrittenRead(node);
 }
 
-export function untypedOrigin(
-  value: Expr,
-  written: ts.Expression,
-  scope: LoweringScope,
-): F32Origin {
+export function untypedOrigin(value: Expr, written: Expression, scope: LoweringScope): F32Origin {
   if (!holdsF32(value.type)) return 'authored';
   const origin = f32OriginOf(value, scope);
   if (origin !== 'number') return origin;
@@ -67,7 +78,7 @@ export function untypedOrigin(
 
 export function markUntypedList(
   list: Expr,
-  elements: readonly ts.Expression[],
+  elements: readonly Expression[],
   scope: LoweringScope,
 ): Expr {
   if (list.op !== 'construct' || !holdsF32(list.type)) return list;
@@ -80,10 +91,10 @@ export function markUntypedList(
 export function markUntypedBinding(
   binding: Binding | undefined,
   value: Expr,
-  written: ts.Expression,
+  written: Expression,
   scope: LoweringScope,
 ): void {
   const bare = bareOf(written);
-  if (ts.isArrayLiteralExpression(bare)) markUntypedList(value, bare.elements, scope);
+  if (isArrayLiteralExpression(bare)) markUntypedList(value, bare.elements, scope);
   if (untypedOrigin(value, written, scope) === 'chosen') markChosenBinding(binding);
 }

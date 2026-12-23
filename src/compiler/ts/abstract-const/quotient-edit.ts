@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import { isBinaryExpression } from 'typescript/ast/is';
+import type { BinaryExpression, Expression, Node } from 'typescript/ast';
 import {
   declaredIntegerReads,
   readAsI32Bits,
@@ -6,11 +7,12 @@ import {
 } from './converting-readers.js';
 import { constant, integerDivision, runtime } from './edited-quotient.js';
 import { integerOf, provenNonZero } from './number-of.js';
+import { givesBack } from './same-tree.js';
 import { skipParenNodes } from './written-syntax.js';
 
 interface QuotientRefusal {
-  readonly node: ts.Expression;
-  readonly operation: ts.Node;
+  readonly node: Expression;
+  readonly operation: Node;
   readonly operator: string;
   readonly readings: { readonly ts: number; readonly unproven?: boolean };
 }
@@ -29,7 +31,7 @@ function editedValue(
   return declared && value !== r.readings.ts ? undefined : value;
 }
 
-const treeIsDividend = (division: ts.BinaryExpression, r: QuotientRefusal): boolean =>
+const treeIsDividend = (division: BinaryExpression, r: QuotientRefusal): boolean =>
   skipParenNodes(division.left) === skipParenNodes(r.node);
 
 export function editKeepsQuotient(
@@ -37,7 +39,8 @@ export function editKeepsQuotient(
   type: 'u32' | 'i32',
   declared: boolean,
 ): boolean {
-  if (!DIVISIONS.has(r.operator) || !ts.isBinaryExpression(r.operation)) return true;
+  if (!declared && givesBack(r.node, type, r.readings.unproven)) return false;
+  if (!DIVISIONS.has(r.operator) || !isBinaryExpression(r.operation)) return true;
   const division = r.operation;
   const left = treeIsDividend(division, r);
   const value = editedValue(r, type, declared);

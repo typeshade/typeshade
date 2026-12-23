@@ -1,5 +1,8 @@
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'bun:test';
-import ts from 'typescript';
+import { ScriptKind } from 'typescript/ast';
+import type { FunctionDeclaration, SourceFile, TypeNode } from 'typescript/ast';
+import { parseSourceFile } from './program/source-file.js';
 import { mapTsTypeToShaderType, lookupTypeName, SUPPORTED_TYPE_NAMES } from './type-map.js';
 import type { TsCompilerDiagnostic } from './source-file.js';
 import {
@@ -15,18 +18,12 @@ import {
 } from '../../core/ir/types.js';
 
 function parseType(annotation: string): {
-  typeNode: ts.TypeNode;
-  sourceFile: ts.SourceFile;
+  typeNode: TypeNode;
+  sourceFile: SourceFile;
 } {
   const source = `function _f(x: ${annotation}) {}`;
-  const sourceFile = ts.createSourceFile(
-    'type-map-test.ts',
-    source,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
-  const fn = sourceFile.statements[0] as ts.FunctionDeclaration;
+  const sourceFile = parseSourceFile('type-map-test.ts', source, ScriptKind.TS);
+  const fn = sourceFile.statements[0] as FunctionDeclaration;
   const param = fn.parameters[0]!;
   const typeNode = param.type;
   if (!typeNode) throw new Error(`failed to parse type: ${annotation}`);
@@ -111,12 +108,7 @@ describe('Phase 2 - type mapping', () => {
   });
 
   it('returns undefined and a diagnostic when the type node is missing', () => {
-    const sourceFile = ts.createSourceFile(
-      't.ts',
-      'function f(x) {}',
-      ts.ScriptTarget.Latest,
-      true,
-    );
+    const sourceFile = parseSourceFile('t.ts', 'function f(x) {}');
     const diagnostics: TsCompilerDiagnostic[] = [];
     const type = mapTsTypeToShaderType(undefined, sourceFile, diagnostics);
     expect(type).toBeUndefined();
@@ -167,7 +159,7 @@ describe('Phase 2 - type mapping', () => {
 
   it('records fileName and 1-based line/character on diagnostics', () => {
     const { diagnostics } = map('string');
-    expect(diagnostics[0]!.fileName).toBe('type-map-test.ts');
+    expect(diagnostics[0]!.fileName).toBe(resolve('type-map-test.ts'));
     expect(diagnostics[0]!.line).toBeGreaterThanOrEqual(1);
   });
 

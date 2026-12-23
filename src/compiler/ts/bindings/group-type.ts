@@ -1,4 +1,10 @@
-import ts from 'typescript';
+import type { SourceFile, TypeNode, TypeReferenceNode } from 'typescript/ast';
+import {
+  isIdentifier,
+  isLiteralTypeNode,
+  isNumericLiteral,
+  isTypeReferenceNode,
+} from 'typescript/ast/is';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
@@ -13,35 +19,35 @@ export const GROUP_RANGE_REFUSAL =
   `group<G, T> takes G up to ${GROUP_LARGEST}, the largest i32. ` +
   'Write "declare const obj: group<1, uniform<Obj>>".';
 
-export function isGroupType(type: ts.TypeNode | undefined): type is ts.TypeReferenceNode {
+export function isGroupType(type: TypeNode | undefined): type is TypeReferenceNode {
   return (
     type !== undefined &&
-    ts.isTypeReferenceNode(type) &&
-    ts.isIdentifier(type.typeName) &&
+    isTypeReferenceNode(type) &&
+    isIdentifier(type.typeName) &&
     type.typeName.text === 'group'
   );
 }
 
 export interface GroupedType {
   readonly group: number;
-  readonly type: ts.TypeNode;
+  readonly type: TypeNode;
 }
 
 export function unwrapGroup(
   name: string,
-  type: ts.TypeNode,
-  sourceFile: ts.SourceFile,
+  type: TypeNode,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): GroupedType | 'refused' | undefined {
   if (!isGroupType(type)) return undefined;
   const [first, inner, ...rest] = type.typeArguments ?? [];
-  const literal = first !== undefined && ts.isLiteralTypeNode(first) ? first.literal : undefined;
+  const literal = first !== undefined && isLiteralTypeNode(first) ? first.literal : undefined;
   if (
     first === undefined ||
     inner === undefined ||
     rest.length > 0 ||
     literal === undefined ||
-    !ts.isNumericLiteral(literal) ||
+    !isNumericLiteral(literal) ||
     !/^\d+$/.test(literal.text)
   ) {
     diagnostics.push(

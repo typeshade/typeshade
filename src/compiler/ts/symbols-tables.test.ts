@@ -1,6 +1,19 @@
-import ts from 'typescript';
+import type {
+  CallExpression,
+  Expression,
+  ExpressionStatement,
+  FunctionDeclaration,
+  Node,
+  SourceFile,
+  VariableDeclaration,
+  VariableStatement,
+} from 'typescript/ast';
+import { isExpression } from 'typescript/ast/is';
+import { parseSourceFile } from './program/source-file.js';
 import { describe, expect, it } from 'bun:test';
 import { f32T, u32T, vec3fT } from '../../core/ir/types.js';
+import type { Expr } from '../../core/ir/nodes.js';
+import type { ShaderType } from '../../core/ir/types.js';
 import {
   captureExpressionRecords,
   closeExpressionTable,
@@ -23,19 +36,21 @@ import {
 } from './symbols.js';
 import type { DeclaredSymbol } from './symbols.js';
 
-function parse(text: string): ts.SourceFile {
-  return ts.createSourceFile('a.ts', text, ts.ScriptTarget.Latest, true);
+function parse(text: string): SourceFile {
+  return parseSourceFile('a.ts', text);
 }
 
-function expressionOf(sf: ts.SourceFile, text: string): ts.Expression {
-  let found: ts.Expression | undefined;
-  const visit = (node: ts.Node): void => {
-    if (found === undefined && ts.isExpression(node) && node.getText(sf) === text) found = node;
-    ts.forEachChild(node, visit);
+function expressionOf(sf: SourceFile, text: string): Expression {
+  let found: Expression | undefined;
+  const visit = (node: Node): void => {
+    if (found === undefined && isExpression(node) && node.getText(sf) === text) found = node;
+    node.forEachChild(visit);
   };
   visit(sf);
   return found!;
 }
+
+const of = (type: ShaderType): Expr => ({ op: 'varref', name: 'sum', type });
 
 describe('inferred return table', () => {
   const sf = parse('function g() { return 1; }');
@@ -74,15 +89,15 @@ describe('lowered expression table', () => {
   const left = expressionOf(sf, 'b');
 
   it('records nothing while no table is open for the file', () => {
-    recordLoweredExpression(sf, sum, f32T);
+    recordLoweredExpression(sf, sum, of(f32T));
     expect(loweredTypeOf(sf, sum)).toBeUndefined();
     expect(closeExpressionTable(sf)).toEqual([]);
   });
 
   it('closes into source order, the longer span first at one start', () => {
     openExpressionTable(sf);
-    recordLoweredExpression(sf, left, u32T);
-    recordLoweredExpression(sf, sum, f32T);
+    recordLoweredExpression(sf, left, of(u32T));
+    recordLoweredExpression(sf, sum, of(f32T));
     const start = sum.getStart(sf);
     expect(closeExpressionTable(sf)).toEqual([
       { start, length: sum.getEnd() - start, type: f32T },
@@ -92,24 +107,24 @@ describe('lowered expression table', () => {
 
   it('drops a span lowered to two types, and stops recording once closed', () => {
     openExpressionTable(sf);
-    recordLoweredExpression(sf, sum, f32T);
-    recordLoweredExpression(sf, sum, u32T);
+    recordLoweredExpression(sf, sum, of(f32T));
+    recordLoweredExpression(sf, sum, of(u32T));
     expect(loweredTypeOf(sf, sum)).toBeUndefined();
     expect(closeExpressionTable(sf)).toEqual([]);
-    recordLoweredExpression(sf, sum, f32T);
+    recordLoweredExpression(sf, sum, of(f32T));
     expect(loweredTypeOf(sf, sum)).toBeUndefined();
   });
 
   it('answers the one type of a span while the table is open', () => {
     openExpressionTable(sf);
-    recordLoweredExpression(sf, sum, vec3fT);
+    recordLoweredExpression(sf, sum, of(vec3fT));
     expect(loweredTypeOf(sf, sum)).toEqual(vec3fT);
     closeExpressionTable(sf);
   });
 
   it('drops an earlier table when a new one opens', () => {
     openExpressionTable(sf);
-    recordLoweredExpression(sf, sum, f32T);
+    recordLoweredExpression(sf, sum, of(f32T));
     openExpressionTable(sf);
     expect(closeExpressionTable(sf)).toEqual([]);
   });
@@ -121,7 +136,7 @@ describe('captureExpressionRecords', () => {
 
   it('lowers without recording when no table is open, and commit does nothing', () => {
     const { value, commit } = captureExpressionRecords(sf, () => {
-      recordLoweredExpression(sf, sum, f32T);
+      recordLoweredExpression(sf, sum, of(f32T));
       return 7;
     });
     commit();
@@ -131,7 +146,9 @@ describe('captureExpressionRecords', () => {
 
   it('keeps the trial out of the table until commit', () => {
     openExpressionTable(sf);
-    const { commit } = captureExpressionRecords(sf, () => recordLoweredExpression(sf, sum, f32T));
+    const { commit } = captureExpressionRecords(sf, () =>
+      recordLoweredExpression(sf, sum, of(f32T)),
+    );
     expect(loweredTypeOf(sf, sum)).toBeUndefined();
     commit();
     expect(loweredTypeOf(sf, sum)).toEqual(f32T);
@@ -140,10 +157,10 @@ describe('captureExpressionRecords', () => {
 
   it('commits a trial that agrees with an earlier record, and voids one that disagrees', () => {
     openExpressionTable(sf);
-    recordLoweredExpression(sf, sum, f32T);
-    captureExpressionRecords(sf, () => recordLoweredExpression(sf, sum, f32T)).commit();
+    recordLoweredExpression(sf, sum, of(f32T));
+    captureExpressionRecords(sf, () => recordLoweredExpression(sf, sum, of(f32T))).commit();
     expect(loweredTypeOf(sf, sum)).toEqual(f32T);
-    captureExpressionRecords(sf, () => recordLoweredExpression(sf, sum, u32T)).commit();
+    captureExpressionRecords(sf, () => recordLoweredExpression(sf, sum, of(u32T))).commit();
     expect(loweredTypeOf(sf, sum)).toBeUndefined();
     closeExpressionTable(sf);
   });
@@ -152,11 +169,11 @@ describe('captureExpressionRecords', () => {
     openExpressionTable(sf);
     expect(() =>
       captureExpressionRecords(sf, () => {
-        recordLoweredExpression(sf, sum, f32T);
+        recordLoweredExpression(sf, sum, of(f32T));
         throw new Error('refused');
       }),
     ).toThrow('refused');
-    recordLoweredExpression(sf, sum, u32T);
+    recordLoweredExpression(sf, sum, of(u32T));
     expect(loweredTypeOf(sf, sum)).toEqual(u32T);
     closeExpressionTable(sf);
   });
@@ -164,8 +181,8 @@ describe('captureExpressionRecords', () => {
 
 describe('result copies table', () => {
   const sf = parse('function g() {} g(); g();');
-  const name = (sf.statements[0] as ts.FunctionDeclaration).name!;
-  const call = (sf.statements[1] as ts.ExpressionStatement).expression as ts.CallExpression;
+  const name = (sf.statements[0] as FunctionDeclaration).name!;
+  const call = (sf.statements[1] as ExpressionStatement).expression as CallExpression;
   const callee = call.expression;
 
   it('answers the copies of a function at the offset of its name', () => {
@@ -182,7 +199,7 @@ describe('result copies table', () => {
 
   it('answers undefined for a call that took two copies, and keeps it so', () => {
     const other = parse('function g() {} g();');
-    const at = ((other.statements[1] as ts.ExpressionStatement).expression as ts.CallExpression)
+    const at = ((other.statements[1] as ExpressionStatement).expression as CallExpression)
       .expression;
     recordCopyCall(other, at, f32T);
     recordCopyCall(other, at, f32T);
@@ -202,9 +219,9 @@ describe('result copies table', () => {
     const entry = parse('g();');
     const calls = linked.statements.slice(1);
     const [first, second] = calls.map(
-      (s) => ((s as ts.ExpressionStatement).expression as ts.CallExpression).expression,
-    ) as unknown as [ts.Node, ts.Node];
-    const declName = (linked.statements[0] as ts.FunctionDeclaration).name!;
+      (s) => ((s as ExpressionStatement).expression as CallExpression).expression,
+    ) as unknown as [Node, Node];
+    const declName = (linked.statements[0] as FunctionDeclaration).name!;
     recordResultCopies(linked, declName, 'g', [f32T]);
     recordCopyCall(linked, first, f32T, [u32T]);
     recordCopyCall(linked, second, u32T);
@@ -248,8 +265,7 @@ describe('result copies table', () => {
 describe('declaration sink', () => {
   const sf = parse('let value = 1;');
   const name = (
-    (sf.statements[0] as ts.VariableStatement).declarationList
-      .declarations[0] as ts.VariableDeclaration
+    (sf.statements[0] as VariableStatement).declarationList.declarations[0] as VariableDeclaration
   ).name;
 
   it('appends the symbol with the span of the name node, not of the declaration', () => {

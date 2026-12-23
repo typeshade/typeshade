@@ -1,5 +1,16 @@
 // Implements: Rule 8.23 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { NodeFlags } from 'typescript/ast';
+import type { Expression, Node, SourceFile, TypeNode, VariableDeclaration } from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isCallExpression,
+  isFunctionLike,
+  isIdentifier,
+  isNewExpression,
+  isReturnStatement,
+  isVariableDeclaration,
+  isVariableDeclarationList,
+} from 'typescript/ast/is';
 import type { StructDecl } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -15,6 +26,7 @@ import {
   isFloat32ArrayNew,
   unparenthesized,
 } from '../array-constructor/form.js';
+import type { DeclaredFunction } from '../declared-function.js';
 
 export const MADE_ELEMENTS: ReadonlySet<string> = new Set(['f32', 'i32', 'u32']);
 
@@ -32,70 +44,70 @@ export function madeElementAdmitted(
   return fields.length > 0 && fields.every((f) => madeElementAdmitted(f.type, structByName));
 }
 
-export function isMadeForm(e: ts.Expression): boolean {
+export function isMadeForm(e: Expression): boolean {
   const x = unparenthesized(e);
-  if (ts.isNewExpression(x)) return isFloat32ArrayNew(x);
-  return ts.isCallExpression(x) && (fillFormOf(x) !== undefined || fromFormOf(x) !== undefined);
+  if (isNewExpression(x)) return isFloat32ArrayNew(x);
+  return isCallExpression(x) && (fillFormOf(x) !== undefined || fromFormOf(x) !== undefined);
 }
 
-export function isGrownForm(decl: ts.VariableDeclaration): boolean {
+export function isGrownForm(decl: VariableDeclaration): boolean {
   const init = decl.initializer;
   return (
     decl.type !== undefined &&
     init !== undefined &&
-    ts.isArrayLiteralExpression(init) &&
+    isArrayLiteralExpression(init) &&
     init.elements.length === 0
   );
 }
 
-function returnsName(body: ts.Node, name: string): boolean {
+function returnsName(body: Node, name: string): boolean {
   let found = false;
-  const visit = (n: ts.Node): void => {
-    if (found || ts.isFunctionLike(n)) return;
-    if (ts.isReturnStatement(n) && n.expression !== undefined) {
+  const visit = (n: Node): void => {
+    if (found || isFunctionLike(n)) return;
+    if (isReturnStatement(n) && n.expression !== undefined) {
       const e = unparenthesized(n.expression);
-      if (ts.isIdentifier(e) && e.text === name) found = true;
+      if (isIdentifier(e) && e.text === name) found = true;
     }
-    ts.forEachChild(n, visit);
+    n.forEachChild(visit);
   };
-  ts.forEachChild(body, visit);
+  body.forEachChild(visit);
   return found;
 }
 
 export type MadeResult =
-  | { readonly kind: 'kernel'; readonly decl: ts.VariableDeclaration }
-  | { readonly kind: 'elsewhere'; readonly decl: ts.VariableDeclaration };
+  | { readonly kind: 'kernel'; readonly decl: VariableDeclaration }
+  | { readonly kind: 'elsewhere'; readonly decl: VariableDeclaration };
 
 export function madeCandidate(
-  node: ts.FunctionDeclaration,
+  node: DeclaredFunction,
   mayBeKernel: boolean,
 ): MadeResult | undefined {
   const body = node.body;
   if (body === undefined) return undefined;
-  let found: ts.VariableDeclaration | undefined;
-  const visit = (n: ts.Node): void => {
-    if (found !== undefined || ts.isFunctionLike(n)) return;
+  let found: VariableDeclaration | undefined;
+  const visit = (n: Node): void => {
+    if (found !== undefined || isFunctionLike(n)) return;
     if (
-      ts.isVariableDeclaration(n) &&
-      ts.isIdentifier(n.name) &&
+      isVariableDeclaration(n) &&
+      isIdentifier(n.name) &&
       n.initializer !== undefined &&
-      ts.isVariableDeclarationList(n.parent) &&
-      (n.parent.flags & ts.NodeFlags.Const) !== 0 &&
+      isVariableDeclarationList(n.parent) &&
+      (n.parent.flags & NodeFlags.Const) !== 0 &&
       (isMadeForm(n.initializer) || isGrownForm(n)) &&
       returnsName(body, n.name.text)
     )
       found = n;
-    ts.forEachChild(n, visit);
+    n.forEachChild(visit);
   };
-  ts.forEachChild(body, visit);
+  body.forEachChild(visit);
   if (found === undefined) return undefined;
   return { kind: mayBeKernel ? 'kernel' : 'elsewhere', decl: found };
 }
 
 export function refuseResultArray(
   mapped: ShaderType | undefined,
-  typeNode: ts.TypeNode,
-  sourceFile: ts.SourceFile,
+  typeNode: TypeNode,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   structByName: (name: string) => StructDecl | undefined,
   made: MadeResult['kind'] | undefined,

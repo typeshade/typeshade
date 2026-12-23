@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import type { SourceFile, TypeNode } from 'typescript/ast';
+import { isNumericLiteral } from 'typescript/ast/is';
 import { attributeArgumentsOf, attributeChainOf } from './attribute-types.js';
 import { TS_CODES } from './codes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
@@ -22,9 +23,9 @@ export interface OptionRefusals {
 }
 
 function interpolateRefusal(
-  value: ts.TypeNode,
+  value: TypeNode,
   bindings: Bindings,
-): { node: ts.TypeNode; text: string } | undefined {
+): { node: TypeNode; text: string } | undefined {
   const read = optionLiteralOf(value, bindings);
   const parts = read.kind === 'tuple' ? read.elements : [value];
   for (const part of parts) {
@@ -34,18 +35,18 @@ function interpolateRefusal(
   return undefined;
 }
 
-function blendRefusal(value: ts.TypeNode, bindings: Bindings): string | undefined {
+function blendRefusal(value: TypeNode, bindings: Bindings): string | undefined {
   const read = optionLiteralOf(value, bindings);
   const written = writtenText(value);
   if (read.kind === 'union') return blendUnionText(written);
   if (read.kind === 'unsupported') return blendUnsupportedText(written);
-  const numeric = read.kind === 'literal' && ts.isNumericLiteral(read.node.literal);
+  const numeric = read.kind === 'literal' && isNumericLiteral(read.node.literal);
   return read.kind === 'namespaced' || numeric ? undefined : blendOtherText(written);
 }
 
 export function refuseOptionValues(
-  type: ts.TypeNode | undefined,
-  sourceFile: ts.SourceFile,
+  type: TypeNode | undefined,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): OptionRefusals {
   if (refuseOptionsObjects(type, sourceFile, diagnostics)) return { any: true, blend: true };

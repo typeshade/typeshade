@@ -1,5 +1,16 @@
-import ts from 'typescript';
-import { parseDiagnosticsOf } from '../diagnostic.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Node } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isCallExpression,
+  isExpressionStatement,
+  isIdentifier,
+  isNumericLiteral,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
+import { parseSourceFile } from '../program/source-file.js';
 import { applied, integerOf, provenNonZero } from './number-of.js';
 import { skipParenNodes } from './written-syntax.js';
 
@@ -19,7 +30,7 @@ export interface Quotient {
 }
 
 const LOWEST = -2147483648;
-const K = ts.SyntaxKind;
+const K = SyntaxKind;
 
 const ARITHMETIC = new Set([
   K.PlusToken,
@@ -69,7 +80,7 @@ export function negated(x: Quotient): Quotient {
       };
 }
 
-export function combined(op: ts.SyntaxKind, a: Quotient, b: Quotient): Quotient {
+export function combined(op: SyntaxKind, a: Quotient, b: Quotient): Quotient {
   const type = a.type ?? b.type;
   const flags = joined(a, b, type);
   if (a.known === undefined || b.known === undefined) return flags;
@@ -110,28 +121,31 @@ export function integerDivision(
   };
 }
 
-export const parsedEdit = (text: string): ts.Expression | undefined => {
-  const file = ts.createSourceFile('edit.ts', `(${text});`, ts.ScriptTarget.Latest, true);
-  if (parseDiagnosticsOf(file).length > 0) return undefined;
-  const statement = file.statements[0];
-  return statement !== undefined && ts.isExpressionStatement(statement)
+export const parsedEdit = (text: string): Expression | undefined => {
+  const whole = `(${text});`;
+  const { statements } = parseSourceFile('edit.ts', whole);
+  const statement = statements.length === 1 ? statements[0] : undefined;
+  return statement !== undefined &&
+    isExpressionStatement(statement) &&
+    isParenthesizedExpression(statement.expression) &&
+    statement.expression.getEnd() === whole.length - 1
     ? statement.expression
     : undefined;
 };
 
-function divisorIn(e: ts.Expression): ts.Expression {
+function divisorIn(e: Expression): Expression {
   const n = skipParenNodes(e);
-  return ts.isCallExpression(n) && n.expression.getText() === 'f32' ? n.arguments[0]! : n;
+  return isCallExpression(n) && n.expression.getText() === 'f32' ? n.arguments[0]! : n;
 }
 
 function floatDivision(
   a: Quotient,
   b: Quotient,
-  dividend: ts.Expression,
+  dividend: Expression,
   nonZero: () => boolean,
 ): Quotient {
   const n = skipParenNodes(dividend);
-  const ofInteger = a.known === undefined && ts.isCallExpression(n) && a.type === 'f32';
+  const ofInteger = a.known === undefined && isCallExpression(n) && a.type === 'f32';
   const by = b.known?.ts;
   const over = ofInteger && by !== undefined && Number.isInteger(by) && by !== 0 ? by : undefined;
   const joinedQuotient = combined(K.SlashToken, a, b);
@@ -140,21 +154,17 @@ function floatDivision(
   return over === undefined ? quotient : { ...quotient, integerOver: over };
 }
 
-export function editedQuotient(
-  e: ts.Expression,
-  at: ts.Node,
-  declared?: EditType,
-): Quotient | undefined {
+export function editedQuotient(e: Expression, at: Node, declared?: EditType): Quotient | undefined {
   const n = skipParenNodes(e);
-  if (ts.isNumericLiteral(n)) {
+  if (isNumericLiteral(n)) {
     const value = Number(n.text);
     return constant(value, Number.isInteger(value) ? undefined : 'f32');
   }
-  if (ts.isPrefixUnaryExpression(n) && n.operator === K.MinusToken) {
+  if (isPrefixUnaryExpression(n) && n.operator === K.MinusToken) {
     const x = editedQuotient(n.operand, at, declared);
     return x === undefined ? undefined : negated(x);
   }
-  if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.arguments.length === 1) {
+  if (isCallExpression(n) && isIdentifier(n.expression) && n.arguments.length === 1) {
     const type = n.expression.text;
     if (type !== 'i32' && type !== 'u32' && type !== 'f32') return runtime();
     const x = editedQuotient(n.arguments[0]!, at, declared);
@@ -169,7 +179,7 @@ export function editedQuotient(
       known: { ts: exact, gpu: stored(type, x.known.gpu) },
     };
   }
-  if (ts.isBinaryExpression(n) && ARITHMETIC.has(n.operatorToken.kind)) {
+  if (isBinaryExpression(n) && ARITHMETIC.has(n.operatorToken.kind)) {
     const a = editedQuotient(n.left, at, declared);
     const b = editedQuotient(n.right, at, declared);
     if (a === undefined || b === undefined) return undefined;
@@ -181,7 +191,7 @@ export function editedQuotient(
       : floatDivision(a, b, n.left, nonZero);
   }
   const value = integerOf(n, at);
-  const named = ts.isIdentifier(n) || ts.isPropertyAccessExpression(n);
+  const named = isIdentifier(n) || isPropertyAccessExpression(n);
   const type = named ? declared : undefined;
   return value === undefined ? runtime(type) : constant(value, type);
 }

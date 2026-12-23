@@ -45,8 +45,17 @@ describe('a quotient of written integers over a constant 0 is 0 in an integer po
   });
 
   it('gives 0 as a u32 too', () => {
-    expect(valuesAt(program('return (3000000000|0) / 0;', 'u32'))).toEqual(at(0));
+    expect(valuesAt(program('return (7|0) / 0;', 'u32'))).toEqual(at(0));
     expect(valuesAt(program('return u32((7|0) / 0);', 'u32'))).toEqual(at(0));
+  });
+
+  it('refuses a dividend with two readings, as change 0202 says', () => {
+    bothRefuse(
+      program('return (3000000000|0) / 0;', 'u32'),
+      'TS8003',
+      '"3000000000|0" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "/" ' +
+        'does not say which value it means.',
+    );
   });
 
   it('gives 0 as an array element, an index, a vector component and a counter', () => {

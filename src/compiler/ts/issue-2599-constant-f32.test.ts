@@ -22,14 +22,28 @@ describe('a comparison of written numbers has one value at every level (#2599)',
   const QUOTIENT = (3000000000 | 0) / 3;
 
   it.each([
-    ['(3000000000|0) / 3 < -431655765', QUOTIENT < -431655765],
-    ['-431655765 > (3000000000|0) / 3', -431655765 > QUOTIENT],
-    ['(3000000000|0) / 3 >= -431655765', QUOTIENT >= -431655765],
-    ['(3000000000|0) / 3 == -431655776', QUOTIENT === -431655776],
-    ['(3000000000|0) / 3 != -431655776', QUOTIENT !== -431655776],
+    ['(-1294967296|0) / 3 < -431655765', QUOTIENT < -431655765],
+    ['-431655765 > (-1294967296|0) / 3', -431655765 > QUOTIENT],
+    ['(-1294967296|0) / 3 >= -431655765', QUOTIENT >= -431655765],
+    ['(-1294967296|0) / 3 == -431655776', QUOTIENT === -431655776],
+    ['(-1294967296|0) / 3 != -431655776', QUOTIENT !== -431655776],
     ['(5|0) / 2 > 2', 5 / 2 > 2],
   ])('reads the exact quotient of a tree, as TypeScript does: %s', (condition, value) => {
     expect(valuesAt(`return ${condition} ? 1 : 0;`)).toEqual(at(value ? 1 : 0));
+  });
+
+  it('refuses a tree with two readings under the "/", as change 0202 says', () => {
+    for (const body of [
+      'return (3000000000|0) / 3 < -431655765 ? 1 : 0;',
+      'while ((3000000000|0) / 3 < -431655765) {\n    return 2;\n  }\n  return 1;',
+    ]) {
+      bothRefuse(
+        program(body),
+        'TS8003',
+        '"3000000000|0" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "/" ' +
+          'does not say which value it means.',
+      );
+    }
   });
 
   it('orders two constants by their f32 values, in the emitted text too', () => {
@@ -45,7 +59,9 @@ describe('a comparison of written numbers has one value at every level (#2599)',
     ['Math.fround(-431655765)', '<', QUOTIENT < Math.fround(-431655765)],
     ['f32(-431655765)', '>', QUOTIENT > Math.fround(-431655765)],
   ])('reads the f32 value of a constant %s beside the quotient (%s)', (peer, op, value) => {
-    expect(valuesAt(`return (3000000000|0) / 3 ${op} ${peer} ? 1 : 0;`)).toEqual(at(value ? 1 : 0));
+    expect(valuesAt(`return (-1294967296|0) / 3 ${op} ${peer} ? 1 : 0;`)).toEqual(
+      at(value ? 1 : 0),
+    );
   });
 
   it.each([
@@ -73,9 +89,9 @@ describe('a comparison of written numbers has one value at every level (#2599)',
   });
 
   it.each([
-    ['(3000000000|0) / 3 == -431655776', 1],
-    ['(3000000000|0) / 3 != -431655776', 2],
-    ['(3000000000|0) / 3 < -431655765', 2],
+    ['(-1294967296|0) / 3 == -431655776', 1],
+    ['(-1294967296|0) / 3 != -431655776', 2],
+    ['(-1294967296|0) / 3 < -431655765', 2],
     ['(16777217|0) / 2 > 8388608', 2],
   ] as const)('reads the exact quotient in the condition of a loop: %s', (condition, value) => {
     for (const head of [`while (${condition})`, `for (; ${condition}; )`]) {

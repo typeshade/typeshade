@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import type { CallExpression, SourceFile } from 'typescript/ast';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
@@ -13,8 +13,8 @@ import { pushDiag } from '../push-diag.js';
 export function lowerGatherCall(
   id: string,
   args: readonly Expr[],
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -143,7 +143,15 @@ export function lowerGatherCall(
   }
   if (compare) {
     const k = want - 1;
-    const ref = floatArg(id, out[k]!, node.arguments[k]!, 'depth_ref', sourceFile, diagnostics);
+    const ref = floatArg(
+      id,
+      out[k]!,
+      node.arguments[k]!,
+      'depth_ref',
+      sourceFile,
+      scope,
+      diagnostics,
+    );
     if (!ref) return undefined;
     out[k] = ref;
   }

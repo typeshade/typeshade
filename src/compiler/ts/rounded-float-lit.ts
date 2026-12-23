@@ -1,16 +1,15 @@
-import ts from 'typescript';
+import type { Expression, Node } from 'typescript/ast';
+import { isCallExpression, isIdentifier, isPropertyAccessExpression } from 'typescript/ast/is';
 import type { Expr } from '../../core/ir/nodes.js';
 import { scalarBin } from '../../core/scalar-arith.js';
 
-const isFloatConversion = (n: ts.Node): boolean =>
-  ts.isCallExpression(n) &&
-  ((ts.isIdentifier(n.expression) && n.expression.text === 'f32') ||
-    (ts.isPropertyAccessExpression(n.expression) && n.expression.getText() === 'Math.fround'));
+const isFloatConversion = (n: Node): boolean =>
+  isCallExpression(n) &&
+  ((isIdentifier(n.expression) && n.expression.text === 'f32') ||
+    (isPropertyAccessExpression(n.expression) && n.expression.getText() === 'Math.fround'));
 
-function convertsToFloat(n: ts.Node): boolean {
-  return (
-    isFloatConversion(n) || ts.forEachChild(n, (c) => convertsToFloat(c) || undefined) === true
-  );
+function convertsToFloat(n: Node): boolean {
+  return isFloatConversion(n) || n.forEachChild((c) => convertsToFloat(c) || undefined) === true;
 }
 
 function roundedFloatValue(expr: Expr): number | undefined {
@@ -26,7 +25,7 @@ function roundedFloatValue(expr: Expr): number | undefined {
   return a === undefined || b === undefined ? undefined : Math.fround(scalarBin(expr.bop, a, b));
 }
 
-export function convertedValue(value: number, arg: Expr, node?: ts.Expression): number {
+export function convertedValue(value: number, arg: Expr, node?: Expression): number {
   if (node === undefined || !convertsToFloat(node)) return value;
   return roundedFloatValue(arg) ?? Math.fround(value);
 }

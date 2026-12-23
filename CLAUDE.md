@@ -230,8 +230,9 @@ in `scripts/run-tests.ts`). A test that depends on the order of the files passes
 in the next. On 2026-11-25 such a test was red on `main` for 100 minutes, and five pull requests
 failed on it.
 
-- A test file that calls `mock.module` or `jest.mock` is listed in `MOCKS` of
-  `scripts/test-groups.ts`, so that it runs isolated. `vi.mock` and `vi.doMock` are refused: under
+- A test file that calls `mock.module`, `jest.mock` or `resetModules` is listed in `MOCKS` of
+  `scripts/test-groups.ts`, so that it runs isolated. Without isolation `resetModules` leaves the
+  next files of the worker with two copies of each module that it reloads. `vi.mock` and `vi.doMock` are refused: under
   Bun 1.5 they do not reach a module that the code under test imports. `scripts/test-groups.test.ts` fails a file that is not listed.
 - A test that changes the state of the call layer with `configure()` restores it in an
   `afterEach` or a `finally`, so the state is the default after every test. A `beforeAll` that
@@ -333,6 +334,16 @@ ready for review. A draft runs no CI gate, so no CI result stands in for them. C
 gates on a ready pull request, and a red check costs a round trip. The installed Git hooks run the documentation checks above;
 the build, the lint, the format check and the tests are yours to run.
 
+A push, a draft and a manual run of CI skip the steps of `ci.yml` that only a pull request runs.
+On 2026-12-22 change 0198 failed on one of them after a manual run was green, and it needed a new
+branch. So, before you mark a pull request ready:
+
+1. Commit the work and fetch `origin/main`.
+2. Run `bun run pr:checks --title "<title>" --body-file <file>` with the title and the body of the
+   pull request. It reads those steps from `ci.yml` and runs them at the same time.
+3. When a public export or its type changed, run
+   `bun scripts/run-tests.ts src/api-surface.test.ts`.
+
 ## Merging
 
 `main` is protected by a GitHub ruleset: a pull request, a Code Owner review (`.github/CODEOWNERS`)
@@ -404,7 +415,7 @@ through the owner's account can too, so the rule is written here:
       `floor(measured * 1.03)`. `scripts/bundle-ceiling.json` records the reference commit, the
       date of the measurement, each measured number and each ceiling. `src/bundle-ceiling-policy.test.ts` holds each
       ceiling to that product, and each budget to its ceiling.
-    - `bun scripts/bundle-boundary.ts` passes on the head of the pull request.
+    - `bun run gate:boundary` passes on the head of the pull request.
     - The pull request sets each number that it exceeds to the measured number, and no more.
       Its `CHANGELOG.md` entry gives the bytes.
     - A `Move:` range may not change `scripts/bundle-budget.json`. Its rise goes first, in a pull

@@ -3,6 +3,7 @@
 
 import { checkOrThrow, isCheckCall } from './check-message.js';
 import type { Expr, Stmt, ModuleDecl, StructDecl, ShaderType, FuncDecl } from './ir/index.js';
+import { compoundValue } from './ir/compound-value.js';
 import { validate } from './passes/validate.js';
 import { autoVars } from './passes/opt/index.js';
 import { froundF32 } from './passes/precision.js';
@@ -18,7 +19,6 @@ import {
   type CpuValue,
   fieldIndex,
   isArr,
-  applyBin,
   BUILTINS,
   GPU_STUBS,
   zeroOf,
@@ -42,9 +42,6 @@ import {
   matTransposeShaped,
   matColumn,
   setMatColumn,
-  matVecShaped,
-  vecMatShaped,
-  matMulShaped,
 } from './cpu-runtime.js';
 import { barrierOutsideDispatch } from './barrier-error.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from './intrinsics.js';
@@ -52,8 +49,16 @@ import { NORMAL, type Signal } from './oracle/signal.js';
 import { fnWrites } from './passes/effects.js';
 import { consoleArgs, consoleTableRows, type ConsoleMethod, type ConsoleSink } from './console.js';
 import { dispatchCompute, type WorkgroupCount } from './debug/dispatch.js';
+import { binaryValue } from './cpu-runtime/binary-value.js';
 import { isColumnElement, matrixElement, type Place } from './cpu-runtime/column-element.js';
-import { elementPlace, writesInRange } from './cpu-runtime/element-write.js';
+import {
+  elementPlace,
+  fieldOf,
+  locate,
+  type Located,
+  placeAt,
+  slotPlace,
+} from './cpu-runtime/located.js';
 
 // Preserve the historical `typeshade` oracle surface: the value-model
 // types + the builtin/stub name sets moved to cpu-runtime.ts (single authority),
@@ -156,34 +161,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
     case 'binop': {
       const av = evalExpr(e.a, env, ctx),
         bv = evalExpr(e.b, env, ctx);
-      // mat * vec (column-major) — the MVP transform. Dispatched by the
-      // operand's static type since values are type-blind number[] at runtime.
-      if (
-        e.bop === '*' &&
-        e.a.type.kind === 'mat' &&
-        (e.b.type.kind === 'vec' || e.b.type.kind === 'vec64')
-      ) {
-        return matVecShaped(av as number[], bv as number[], e.a.type.cols, e.a.type.rows);
-      }
-      // A real column-major matrix product — needed for the mat64 (emulated
-      // double) matmul path, whose metamorphic gate evaluates the AUTHORED
-      // module here. (The native-mat*mat case stays supported by the same code.)
-      if (e.bop === '*' && e.a.type.kind === 'mat' && e.b.type.kind === 'mat') {
-        return matMulShaped(
-          av as number[],
-          bv as number[],
-          e.a.type.cols,
-          e.a.type.rows,
-          e.b.type.cols,
-        );
-      }
-      // Why: a row vector times a matrix is `transpose(m) * v` (wgsl.txt:9960-9995).
-      if (e.bop === '*' && e.a.type.kind === 'vec' && e.b.type.kind === 'mat') {
-        return vecMatShaped(av as number[], bv as number[], e.b.type.cols, e.b.type.rows);
-      }
-      // The RESULT type's numeric kind drives WGSL integer semantics (wrap, truncating
-      // `/`, `x / 0 = x`, i32 arithmetic `>>`) in the shared scalarBin (X-GIS #2274).
-      return applyBin(e.bop, av, bv, numKindOf(e.type));
+      return binaryValue(e, av, bv);
     }
     case 'unop': {
       // The negation of the least `i32` is itself on both targets, as `wrapValue` says.
@@ -299,13 +277,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
       throw new Error(`typeshade/cpu: unknown fn ${e.fn}`);
     }
     case 'member': {
-      const base = evalExpr(e.base, env, ctx);
-      if (isArr(base)) {
-        // Multi-char swizzle (.rgb / .xy) → a new vector; single → a scalar.
-        if (e.field.length > 1) return [...e.field].map((c) => base[fieldIndex(c)] as number);
-        return base[fieldIndex(e.field)] as CpuValue;
-      }
-      return (base as Record<string, CpuValue>)[e.field] as CpuValue;
+      return fieldOf(reach(e.base, env, ctx), e.field).value;
     }
     case 'construct': {
       // Array literal: keep each element intact (array<vec2,N> → [[x,y],…]).
@@ -353,11 +325,10 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
       return c ? evalExpr(e.ifTrue, env, ctx) : evalExpr(e.ifFalse, env, ctx);
     }
     case 'index': {
-      const base = evalExpr(e.base, env, ctx) as CpuValue[];
-      const i = evalExpr(e.idx, env, ctx) as number;
       // `m[j]` is COLUMN j, which is `rows` components of a flat list — not `base[j]`.
-      if (e.base.type.kind === 'mat') return matColumn(base as number[], i, e.base.type.rows);
-      return base[i] as CpuValue;
+      if (e.base.type.kind !== 'mat') return reach(e, env, ctx).value;
+      const base = evalExpr(e.base, env, ctx) as number[];
+      return matColumn(base, evalExpr(e.idx, env, ctx) as number, e.base.type.rows);
     }
     case 'matchExpr': {
       // CPU semantics mirror the WGSL pre-emit lowering: evaluate the
@@ -370,6 +341,11 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
   }
 }
 
+const zeroIn = (ctx: Ctx) => (t: ShaderType) => zeroOf(t, ctx.structs, ctx.overrides);
+
+const reach = (e: Expr, env: Map<string, CpuValue>, ctx: Ctx): Located =>
+  locate(e, (x) => evalExpr(x, env, ctx), zeroIn(ctx));
+
 /** A read-and-write handle on an assignment target, resolved ONCE: an atomic builtin reads
  *  the location and writes it back as one step, and resolving `xs[i]` twice would evaluate an
  *  index expression that may itself carry an atomic call twice. A bare binding name writes
@@ -380,54 +356,36 @@ function refOf(target: Expr, env: Map<string, CpuValue>, ctx: Ctx): Place {
     const name = target.name;
     if (env.has(name))
       return { get: () => env.get(name) as CpuValue, set: (v) => env.set(name, v) };
-    if (name in ctx.vars) {
-      return {
-        get: () => ctx.vars[name] as CpuValue,
-        set: (v) => {
-          ctx.vars[name] = v;
-        },
-      };
-    }
-    if (name in ctx.bindings) {
-      return {
-        get: () => ctx.bindings[name] as CpuValue,
-        set: (v) => {
-          ctx.bindings[name] = v;
-        },
-      };
-    }
+    if (name in ctx.vars) return slotPlace(ctx.vars, name);
+    if (name in ctx.bindings) return slotPlace(ctx.bindings, name);
     throw new Error(`typeshade/cpu: unbound ${name}`);
   }
   if (isColumnElement(target)) {
-    const m = evalExpr(target.base.base, env, ctx) as number[];
+    const m = reach(target.base.base, env, ctx);
     const column = evalExpr(target.base.idx, env, ctx) as number;
     const row = target.op === 'member' ? fieldIndex(target.field) : evalExpr(target.idx, env, ctx);
-    return matrixElement(m, column, target.base.base.type.rows, row as number);
+    const { rows } = target.base.base.type;
+    return placeAt(m.inside, matrixElement(m.value as number[], column, rows, row as number));
   }
   if (target.op === 'member') {
-    const base = evalExpr(target.base, env, ctx);
-    const key: string | number = isArr(base) ? fieldIndex(target.field) : target.field;
-    const obj = base as unknown as Record<string | number, CpuValue>;
-    return {
-      get: () => obj[key] as CpuValue,
-      set: (v) => {
-        obj[key] = v;
-      },
-    };
+    const base = reach(target.base, env, ctx);
+    const key: string | number = isArr(base.value) ? fieldIndex(target.field) : target.field;
+    return placeAt(base.inside, slotPlace(base.value, key));
   }
   if (target.op === 'index') {
-    const base = evalExpr(target.base, env, ctx) as CpuValue[];
+    const base = reach(target.base, env, ctx);
     const i = evalExpr(target.idx, env, ctx) as number;
     // A matrix's column is a slice of its flat column-major list (`matColumn`), a place a
     // reference may name (Rule 8.25).
     if (target.base.type.kind === 'mat') {
-      const rows = target.base.type.rows;
-      return {
-        get: () => matColumn(base as number[], i, rows),
-        set: (v) => setMatColumn(base as number[], i, rows, v as number[]),
-      };
+      const { rows } = target.base.type;
+      const m = base.value as number[];
+      return placeAt(base.inside, {
+        get: () => matColumn(m, i, rows),
+        set: (v) => setMatColumn(m, i, rows, v as number[]),
+      });
     }
-    return elementPlace(base, i, writesInRange(target));
+    return elementPlace(base, target, i, zeroIn(ctx));
   }
   throw new Error(`typeshade/cpu: bad atomic location ${target.op}`);
 }
@@ -600,15 +558,9 @@ function execBody(body: readonly Stmt[], env: Map<string, CpuValue>, ctx: Ctx): 
         setLValue(s.target, bindValue(evalExpr(s.expr, env, ctx), s.expr.type), env, ctx);
         break;
       case 'assignOp': {
-        const cur = evalExpr(s.target, env, ctx);
-        // X-GIS #763 O6 — thread the numeric kind exactly as the binop path does
-        // (oracle.ts binop case): `x >>= y` on an i32 target is an ARITHMETIC
-        // shift; the flag was once applied to one of the two eval sites only.
-        const kind = numKindOf(s.target.type);
-        // No bindValue here, in either backend: applyBin builds its result with `.map()`, so
-        // an aggregate one is always a fresh array and there is nothing to alias. A clone
-        // would be a copy per compound assignment in a hot loop, bought for nothing.
-        setLValue(s.target, applyBin(s.bop, cur, evalExpr(s.expr, env, ctx), kind), env, ctx);
+        const place = refOf(s.target, env, ctx);
+        const cur = place.get();
+        place.set(binaryValue(compoundValue(s), cur, evalExpr(s.expr, env, ctx)));
         break;
       }
       case 'return':

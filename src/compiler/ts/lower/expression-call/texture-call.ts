@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { CallExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { i32T, u32T, vec2uT, vec3uT } from '../../../../core/ir/types.js';
@@ -22,8 +22,8 @@ const SAMPLED_READS: ReadonlySet<string> = new Set([
 export function lowerTextureCall(
   id: string,
   args: readonly Expr[],
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -35,7 +35,7 @@ export function lowerTextureCall(
     return lowerStorageTextureCall(id, tex.type, args, node, sourceFile, diagnostics);
   }
   if (tex && tex.type.kind === 'depth-texture') {
-    return lowerDepthTextureCall(id, tex.type, args, node, sourceFile, diagnostics);
+    return lowerDepthTextureCall(id, tex.type, args, node, sourceFile, scope, diagnostics);
   }
   if (!tex || tex.type.kind !== 'texture') {
     pushDiag(
@@ -197,6 +197,7 @@ export function lowerTextureCall(
           node.arguments[k]!,
           id === 'textureSampleBias' ? 'bias' : 'level',
           sourceFile,
+          scope,
           diagnostics,
         );
         if (!lod) return undefined;
