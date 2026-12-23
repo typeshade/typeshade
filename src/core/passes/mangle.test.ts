@@ -66,15 +66,15 @@ const m = module({ funcs: [vsEntry, fsEntry], uses: [U, VsOut] });
 
 describe('emit-prod mangle() plugin through the { plugins } seam — authored vocabulary disappears', () => {
   it(
-    'WGSL: helper + plain-struct names are renamed; the renames map records them',
+    'WGSL: a helper name is renamed, an authored struct name is kept; the renames map records it',
     keepHelpers(() => {
       const renames = new Map<string, string>();
       const wgsl = emitModule(m, { plugins: [mangle({ renames })] });
       expect(wgsl).not.toContain('terrain_shade');
-      expect(wgsl).not.toContain('MangleVsOut');
+      expect(wgsl).toContain('MangleVsOut');
       expect(wgsl).not.toMatch(/\bdf64_/); // the injected df64 library is vocabulary too
       expect(renames.get('terrain_shade')).toMatch(SHORT);
-      expect(renames.get('MangleVsOut')).toMatch(SHORT);
+      expect(renames.has('MangleVsOut')).toBe(false);
     }),
   );
 

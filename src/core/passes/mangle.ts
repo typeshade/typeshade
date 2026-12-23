@@ -1,9 +1,9 @@
 // ═══ Shader DSL — identifier mangling (emit-time obfuscation) ═══
 //
 // mangleModule(m) renames every identifier the EMITTED TEXT does not need to
-// keep — the authored vocabulary (helper fn names, plain struct names, module
-// const names, helper PARAMS and every local) is what leaks a shader's design
-// through devtools/`shaderSource` interception, and no JS minifier can reach it.
+// keep: helper fn names, module const names, helper PARAMS, every local and the
+// compiler-made struct names. The authored ones leak a shader's design through
+// devtools/`shaderSource` interception, and no JS minifier can reach it.
 //
 // Names are BASE-52 short (`a`, `b`, … `aa`), not `_f0`-style tags: the
 // optimizer's machine names are themselves 3–5 chars and hugely repeated
@@ -24,8 +24,8 @@
 //   • binding names — hosts resolve them by name (`getUniformLocation`,
 //     reflection-driven bind points), incl. the fp64 guard `_fp64`, whose
 //     intrinsic SPELLING also names it textually (INTRINSIC_BINDING_REFS).
-//   • binding-STRUCT names — the tag of a host-owned block (`uniform Uniforms {…} u;`) is
-//     host-visible via getUniformBlockIndex; a planned block name is `BindEntry.glslBlock`.
+//   • authored STRUCT names — `reflect()` and the manifest name them (Rule 11.10), and the tag of
+//     a host-owned block is host-visible; a planned block name is `BindEntry.glslBlock`.
 //   • struct FIELD names — std140 host packing documentation + GLSL varying
 //     linkage (vertex `out` ↔ fragment `in` link BY NAME, and the two stages
 //     are emitted in separate calls).
@@ -51,6 +51,7 @@ import type {
 } from '../ir/index.js';
 import type { ShaderType } from '../ir/index.js';
 import { collectFnRefs, emptyRefSet } from '../ir/collect-refs.js';
+import { compilerStruct, isCompilerStruct, isNamedByTheCompiler } from '../ir/compiler-structs.js';
 import { mapStmtExpr } from '../ir/visit.js';
 import { mapExpr } from './opt/ir-transform.js';
 import { bodyHasRaw } from './opt/dce.js';
@@ -126,7 +127,7 @@ function collectDeclNames(body: readonly Stmt[], acc: Set<string>): void {
  *  ABI names are deliberately NOT renamed — entry-point function names and entry parameter
  *  names are what the host pipeline binds against, so mangling them would break the caller
  *  rather than shrink the shader. Everything else (helpers, locals, params of ordinary
- *  functions, struct fields) is fair game.
+ *  functions) is fair game, except struct names and struct fields, which reflection reports.
  *
  *  A module containing a raw WGSL/GLSL fragment is returned UNCHANGED, with an empty rename
  *  map. Raw text can reference any name textually and the mangler cannot see into it, so
@@ -149,8 +150,8 @@ export function mangleModule(m: ModuleDecl): MangleResult {
   // would desync the verbatim splice. Identity, like dce-fns / stageScope.
   if (m.funcs.some((f) => bodyHasRaw(f.body))) return { module: m, renames: new Map() };
 
-  const bindingStructNames = new Set<string>();
-  for (const b of m.bindings) if (b.type.kind === 'struct') bindingStructNames.add(b.type.name);
+  const boundTypes = new Set(m.bindings.map((b) => (b.type.kind === 'struct' ? b.type.name : '')));
+  const isRenamed = (s: StructDecl): boolean => isNamedByTheCompiler(s) && !boundTypes.has(s.name);
 
   // ── every spelling that SURVIVES the rename (the collision guard) ──
   // A generated name may not take any of these. Entry-fn names and entry PARAM
@@ -178,7 +179,7 @@ export function mangleModule(m: ModuleDecl): MangleResult {
     if (e.spelling?.wgsl) survivors.add(e.spelling.wgsl);
     if (e.spelling?.glsl) survivors.add(e.spelling.glsl);
   }
-  for (const n of bindingStructNames) survivors.add(n);
+  for (const s of m.structs) if (!isRenamed(s)) survivors.add(s.name);
 
   // ── rename maps, in declaration order (deterministic across emit calls) ──
   const fresh = pool(survivors);
@@ -187,7 +188,7 @@ export function mangleModule(m: ModuleDecl): MangleResult {
   for (const f of m.funcs) if (stageOf(f) === undefined) fnMap.set(f.name, fresh());
 
   const structMap = new Map<string, string>();
-  for (const s of m.structs) if (!bindingStructNames.has(s.name)) structMap.set(s.name, fresh());
+  for (const s of m.structs) if (isRenamed(s)) structMap.set(s.name, fresh());
 
   const constMap = new Map<string, string>();
   for (const c of m.consts) constMap.set(c.name, fresh());
@@ -285,14 +286,17 @@ export function mangleModule(m: ModuleDecl): MangleResult {
         : { attrs: f.attrs.map((attr) => renameWorkgroupSizeNames(attr, constMap)) }),
     };
   };
-  const rStruct = (s: StructDecl): StructDecl => ({
-    ...s,
-    name: structMap.get(s.name) ?? s.name,
-    fields: s.fields.map((f) => {
-      const t = renameType(f.type);
-      return t === f.type ? f : { ...f, type: t };
-    }),
-  });
+  const rStruct = (s: StructDecl): StructDecl => {
+    const renamed = {
+      ...s,
+      name: structMap.get(s.name) ?? s.name,
+      fields: s.fields.map((f) => {
+        const t = renameType(f.type);
+        return t === f.type ? f : { ...f, type: t };
+      }),
+    };
+    return isCompilerStruct(s) ? compilerStruct(renamed) : renamed;
+  };
   const rConst = (c: ConstDecl): ConstDecl => ({
     ...c,
     name: constMap.get(c.name)!,
@@ -310,10 +314,7 @@ export function mangleModule(m: ModuleDecl): MangleResult {
     type: renameType(v.type),
     ...(v.init !== undefined ? { init: rE(new Map())(v.init) } : {}),
   });
-  // Binding names AND top-level binding-struct names are the host ABI — only
-  // nested types (array elements) are renamed.
   const rBinding = (b: BindingDecl): BindingDecl => {
-    if (b.type.kind === 'struct') return b;
     const t = renameType(b.type);
     return t === b.type ? b : { ...b, type: t };
   };

@@ -50,7 +50,7 @@ export type { InlineOpaque, InlineDecision } from './core/passes/force-inline.js
 /** Identifier-mangling plugin: renames the authored vocabulary to short names, and returns
  *  the mapping so a production driver log can be read back.
  *
- *  It renames helper function names, plain struct names, module constants including the
+ *  It renames helper function names, module constants, the structs the compiler makes, the
  *  injected `df64_` emulation library, the params of ordinary helpers, and every local. Names
  *  come from a bijective base-52 pool, `a`, `b`, through `Z`, then `aa`. One pool names the
  *  module scope, and a fresh pool names each function's own scope, so the short end of the
@@ -67,11 +67,13 @@ export type { InlineOpaque, InlineDecision } from './core/passes/force-inline.js
  *    from its return struct's field name, in a separate emit call, so renaming one side links
  *    to nothing. Helper params have no such reader and are renamed;
  *  - binding names, the fp64 guard binding included, which hosts resolve by name;
- *  - binding-struct names, which are the GLSL uniform block tags;
+ *  - the struct names the author wrote, which {@link reflect} and the manifest report, and which
+ *    are the GLSL uniform block tags;
  *  - struct field names, which std140 packing and the vertex-to-fragment varying link both
  *    read by name.
  *
- *  So a host driven by {@link reflect} binds unchanged.
+ *  So a host driven by {@link reflect} binds unchanged, and the reflection of the renamed module
+ *  equals that of the module you compiled.
  *
  *  Renaming is deterministic per module, in declaration order, which the two GLSL stage emits
  *  depend on: they are separate calls, and a program links only if both agree on the shared
