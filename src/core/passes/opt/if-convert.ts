@@ -5,7 +5,7 @@ import { armValues, type LocalVar } from './if-convert/arms.js';
 import { isCheapAndPure } from './if-convert/pure.js';
 import { parallelAssign, selectValues } from './if-convert/sequence.js';
 import { bodyHasRaw, collectMutatedRoots } from './expr-utils.js';
-import { fnWrites } from '../effects.js';
+import { fnWrites, hostWrites, reachesHost } from '../effects.js';
 import { eachBlockStmt, eachBodyExpr, rewriteBlocks, type Fused } from './sroa/blocks.js';
 
 function localVars(f: FuncDecl): Map<string, LocalVar> {
@@ -156,7 +156,7 @@ function promoteUnwritten(
 }
 
 function convertFn(m: ModuleDecl, f: FuncDecl): FuncDecl {
-  if (bodyHasRaw(f.body)) return f;
+  if (bodyHasRaw(f.body) || reachesHost(f.name, hostWrites(m))) return f;
   const locals = localVars(f);
   const reads = readCounts(f);
   const fresh = namer(m, f);
