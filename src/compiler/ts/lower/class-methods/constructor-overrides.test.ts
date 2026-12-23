@@ -209,6 +209,17 @@ export function t(): f32 { return new B().t; }`,
     );
   });
 
+  it('may not read a private field, where JavaScript throws', () => {
+    bothRefuse(
+      `${BASE}class B extends A { #p: f32 = 2.; override v(): f32 { return this.#p; } }
+${madeB}`,
+      'TS8035',
+      `"B.v" reads "this.#p" while the constructor of "A" runs, before "B" gives "#p" a value: ` +
+        `JavaScript throws a TypeError there. Move the call out of "A", to the constructor of ` +
+        `"B" after "super(...)".`,
+    );
+  });
+
   it('may read it in the two forms that the sentence names', () => {
     expect(
       at2(`"use typeshade";
@@ -225,6 +236,45 @@ class A { t: f32; constructor(public a: f32, public b: f32) { this.t = this.v();
 class B extends A { constructor(a: f32, b: f32) { super(a, b); } override v(): f32 { return this.a * this.b; } }
 export function t(x: f32): f32 { return new B(x, 3.).t; }`),
     ).toBe(6);
+  });
+
+  it('may read it where the base constructor ran an override that sets it', () => {
+    const source = (body: string, init: string): string => `"use typeshade";
+class A {
+  t: f32 = 0.;
+  constructor(public a: f32) { ${body} }
+  init(): void {}
+  v(): f32 { return this.a; }
+}
+class B extends A {
+  n: f32 = 5.;
+  override init(): void { ${init} }
+  override v(): f32 { return this.n; }
+}
+export function t(x: f32): f32 { const b = new B(x); return b.t * 10. + b.n; }`;
+    expect(at2(source('this.init(); this.t = this.v();', 'this.n = 3.;'))).toBe(35);
+    for (const [body, init] of [
+      ['this.t = this.v(); this.init();', 'this.n = 3.;'],
+      ['this.init(); this.t = this.v();', 'if (this.a > 1.) { return; } this.n = 3.;'],
+      ['if (a > 9.) { this.init(); this.t = this.v(); } this.t = this.v();', 'this.n = 3.;'],
+    ] as const) {
+      bothRefuse(source(body, init), 'TS8035', early('B.v', 'n'));
+    }
+  });
+
+  it('is no fault of an override that a method handed "this" does not call', () => {
+    const source = (cmp: string, v: string): string => `"use typeshade";
+class A {
+  t: f32;
+  constructor(public a: f32) { this.t = this.cmp(this); }
+  cmp(o: A): f32 { return ${cmp}; }
+  v(): f32 { return this.a; }
+}
+class B extends A { b: f32 = 2.; override v(): f32 { return ${v}; } }
+export function t(x: f32): f32 { return new B(x).t; }`;
+    expect(at2(source('o.a', 'this.b'))).toBe(2);
+    expect(at2(source('o.v()', 'this.a * 3.'))).toBe(6);
+    bothRefuse(source('o.v()', 'this.b'), 'TS8035', early('B.v', 'b'));
   });
 
   it('is no fault of a class that nothing constructs', () => {

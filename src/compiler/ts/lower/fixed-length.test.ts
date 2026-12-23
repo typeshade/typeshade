@@ -1,4 +1,4 @@
-// Verifies: Rule 6.5 (docs/language-design.md; traced in reqs/).
+// Verifies: Rule 3.2, Rule 6.5 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
 import { compileModuleJs } from '../../../core/cpu-codegen.js';
 import { compileModule } from '../../../core/oracle.js';
@@ -57,6 +57,7 @@ describe('the length of a workgroup array that an override sizes', () => {
     ],
     ['added to a u32', 'let m: u32 = 1; m += w.length; out[0] = f32(m);', [3, 6, 2]],
     ['in the bits of a u32', 'let m: u32 = 8; m |= w.length; out[0] = f32(m);', [10, 13, 9]],
+    ['in arithmetic with a u32', 'const k: u32 = 3; out[0] = f32(k * (w.length - 1));', [3, 12, 0]],
     ['added to an f32', 'out[0] += w.length;', [2, 5, 1]],
     ['as an index', `${FILL}out[0] = w[w.length - 1];`, [2, 5, 1]],
     ['in a for loop', `${FILL}for (let i = 0; i < w.length; i++) { out[0] += w[i]; }`, [3, 15, 1]],
@@ -112,9 +113,55 @@ describe('the length of a workgroup array that an override sizes', () => {
     expect(got.wgsl).toContain('out[0] = f32(n);');
   });
 
+  it('is the override in a function whose parameter has the name of the override', () => {
+    const more = `function g(n: f32): f32 {
+  let s = 0.;
+  for (let i = 0; i < 3; i++) { s += n + f32(w.length); }
+  for (const x of w) { s += x; }
+  return s;
+}`;
+    const got = runs(program('w.fill(1.); out[0] = g(10.);', more));
+    expect([...got.values]).toEqual(['[38,50,34]']);
+    expect(got.wgsl).toContain('fn g(n_: f32)');
+    expect(got.wgsl).toContain('(n_ + f32(i32(n)))');
+  });
+
+  it('is the override in an entry whose parameter has the name of the override', () => {
+    const source = program('out[n] = f32(w.length);').replace(
+      'main()',
+      'main(n: builtin<"local_invocation_index">)',
+    );
+    const got = runs(source);
+    expect([...got.values]).toEqual(['[2,5,1]']);
+    expect(got.wgsl).toContain('@builtin(local_invocation_index) n_: u32');
+    expect(got.wgsl).toContain('out[n_] = f32(i32(n));');
+  });
+
   it('stays a number where the type writes one', () => {
     const source = program('out[0] = f32(fixed.length);', 'let fixed: workgroup<array<f32, 3>>;');
     expect(runs(source).wgsl).toContain('out[0] = 3.0;');
+  });
+
+  it('is no constant', () => {
+    bothRefuse(
+      program('switch (i32(n)) { case w.length: { out[0] = 1.; break; } default: { } }'),
+      'TS8017',
+      'switch case must be an integer constant: a literal or a module const.',
+    );
+    const made = 'Array.from({ length: w.length }, (_, i) => f32(i))';
+    bothRefuse(
+      program(`const a = ${made}; out[0] = a[0];`),
+      'TS8099',
+      `"${made}" takes its length from "w.length", which is no constant, and an array whose ` +
+        `length is known only when the shader runs is not supported yet here. Write a constant ` +
+        `length: an integer literal or a module constant.`,
+    );
+    bothRefuse(
+      program('out[0] = max(n > 3 ? w : v);', 'let v: workgroup<array<f32, n>>;'),
+      'TS8003',
+      `max(xs) of array<f32, n>, whose length is an override, takes a workgroup variable by its ` +
+        `name. Take it of each array, and choose between the results.`,
+    );
   });
 
   it('is no length of a new array', () => {

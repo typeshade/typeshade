@@ -1,7 +1,10 @@
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { isCopy } from '../../copied-value.js';
-import { addPlaces, chainOf, isObject, NEW_OBJECT, within, type Place } from './place.js';
+import { isOptional } from '../../optional.js';
+import { ParameterReads } from './parameter-reads.js';
+import { addPlaces, chainOf, isObject, NEW_OBJECT, replaces, within, type Place } from './place.js';
+import { Replacements } from './replacements.js';
 
 type Places = Map<string, Place>;
 
@@ -12,6 +15,8 @@ export class ObjectEffects {
   private readonly written = new Map<string, Places>();
   private readonly held = new Map<string, Map<string, Places>>();
   readonly byName: ReadonlyMap<string, FuncDecl>;
+  readonly parameterReads: ParameterReads;
+  readonly replacements: Replacements;
 
   constructor(
     funcs: readonly FuncDecl[],
@@ -23,6 +28,8 @@ export class ObjectEffects {
       this.written.set(f.name, new Map());
       this.held.set(f.name, new Map());
     }
+    this.parameterReads = new ParameterReads(funcs, this.byName);
+    this.replacements = new Replacements(funcs, variables);
     let grew = true;
     while (grew) {
       grew = false;
@@ -58,6 +65,8 @@ export class ObjectEffects {
         return [...this.objectsOf(root.ifTrue, f), ...this.objectsOf(root.ifFalse, f)];
       case 'matchExpr':
         return [...root.cases.map(([, v]) => v), root.default].flatMap((v) => this.objectsOf(v, f));
+      case 'construct':
+        return isOptional(root.type) ? this.objectsOf(root.args[0]!, f) : ANOTHER;
       default:
         return ANOTHER;
     }
@@ -75,6 +84,11 @@ export class ObjectEffects {
 
   private read(f: FuncDecl): boolean {
     let grew = false;
+    const gone: Place[] = [];
+    const write = (places: readonly Place[]): void => {
+      const reaching = places.filter((p) => !gone.some((whole) => replaces(whole, p)));
+      if (addPlaces(this.written.get(f.name)!, reaching)) grew = true;
+    };
     const locals = this.held.get(f.name)!;
     const hold = (name: string, value: Expr): void => {
       if (!isObject(value.type)) return;
@@ -96,20 +110,21 @@ export class ObjectEffects {
         if (steps.length === 0 && root.op === 'varref' && locals.has(root.name)) {
           hold(root.name, s.expr);
         }
-        const own = this.writesTo(s.target, f);
-        if (addPlaces(this.written.get(f.name)!, own)) grew = true;
+        write(this.writesTo(s.target, f));
       }
       eachStmtExpr(
         s,
         (e) =>
           eachExpr(e, (x) => {
-            if (x.op !== 'call') return;
-            if (addPlaces(this.written.get(f.name)!, this.writesOf(x, f))) grew = true;
+            if (x.op === 'call') write(this.writesOf(x, f));
           }),
         visit,
       );
     };
-    for (const s of f.body as readonly Stmt[]) visit(s);
+    for (const s of f.body as readonly Stmt[]) {
+      visit(s);
+      gone.push(...this.replacements.madeBy(s));
+    }
     return grew;
   }
 

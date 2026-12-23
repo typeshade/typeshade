@@ -1,5 +1,6 @@
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
+import { isOptional } from '../../optional.js';
 
 export type Step = string | number | undefined;
 
@@ -43,6 +44,14 @@ export function stepsInside(object: Place, write: Place): readonly Step[] | unde
     : undefined;
 }
 
+export const replaces = (whole: Place, write: Place): boolean =>
+  whole.root === write.root &&
+  whole.steps.length < write.steps.length &&
+  whole.steps.every((step, i) => step !== undefined && step === write.steps[i]);
+
+export const isPresenceTest = (e: Expr): boolean =>
+  e.op === 'member' && e.field !== 'value' && isOptional(e.base.type);
+
 export interface Chain {
   readonly root: Expr;
   readonly steps: readonly Step[];
@@ -54,8 +63,9 @@ export function chainOf(e: Expr): Chain {
   const indexes: Expr[] = [];
   let at = e;
   while (at.op === 'member' || at.op === 'index') {
-    if (at.op === 'member') steps.unshift(at.field);
-    else {
+    if (at.op === 'member') {
+      if (!isOptional(at.base.type)) steps.unshift(at.field);
+    } else {
       steps.unshift(
         at.idx.op === 'lit' && typeof at.idx.value === 'number' ? at.idx.value : undefined,
       );

@@ -1,12 +1,7 @@
 import { SyntaxKind } from 'typescript/ast';
 import type { Node, SourceFile } from 'typescript/ast';
-import {
-  isBinaryExpression,
-  isBlock,
-  isExpressionStatement,
-  isPropertyAccessExpression,
-} from 'typescript/ast/is';
-import { emittedMemberName } from '../../class-names/member-names.js';
+import { isBinaryExpression, isPropertyAccessExpression } from 'typescript/ast/is';
+import { emittedMemberName, isPrivateName } from '../../class-names/member-names.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { CollectedStruct } from '../../struct-model.js';
 import { isFieldFunction, memberNameOf } from '../../structs/field-function.js';
@@ -26,14 +21,6 @@ const assignsField = (node: Node, field: string): boolean =>
 
 const assignsWithin = (node: Node, field: string): boolean =>
   assignsField(node, field) || node.forEachChild((child) => assignsWithin(child, field)) === true;
-
-function assignedBefore({ at, field, by }: EarlyField): boolean {
-  const body = by?.node.body;
-  if (body === undefined || !isBlock(body)) return false;
-  return body.statements.some(
-    (s) => s.end <= at.pos && isExpressionStatement(s) && assignsField(s.expression, field),
-  );
-}
 
 function fieldOwner(chain: ClassChain, level: number, field: string): CollectedStruct {
   const emitted = emittedMemberName(field);
@@ -59,19 +46,21 @@ function fieldSentence(early: EarlyField, chain: ClassChain, level: number): str
   const own = nameOf(owner);
   const reader =
     by === undefined ? 'A function called here' : `"${nameOf(chain[by.depth]!)}.${by.member}"`;
+  const isPrivate = isPrivateName(field);
   const remedy =
-    `Move the call out of "${base}", to the constructor of "${own}" after "super(...)", or ` +
-    `declare "${field}" in "${base}".`;
-  if (use === 'set') {
+    `Move the call out of "${base}", to the constructor of "${own}" after "super(...)"` +
+    `${isPrivate ? '' : `, or declare "${field}" in "${base}"`}.`;
+  if (use === 'set' && !isPrivate) {
     return setsAfterSuper(owner, field)
       ? undefined
       : `${reader} writes "this.${field}" while the constructor of "${base}" runs, and the ` +
           `declaration of "${field}" in "${own}" then sets it to undefined in JavaScript. ${remedy}`;
   }
-  return assignedBefore(early)
+  return !isPrivate && early.isAssigned
     ? undefined
-    : `${reader} reads "this.${field}" while the constructor of "${base}" runs, before "${own}" ` +
-        `gives "${field}" a value: JavaScript reads undefined there. ${remedy}`;
+    : `${reader} ${use === 'set' ? 'writes' : 'reads'} "this.${field}" while the constructor of ` +
+        `"${base}" runs, before "${own}" gives "${field}" a value: JavaScript ` +
+        `${isPrivate ? 'throws a TypeError' : 'reads undefined'} there. ${remedy}`;
 }
 
 export function reportEarlyFields(

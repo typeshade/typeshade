@@ -14,7 +14,8 @@ function deep(): void { w(); }
 function wb(): void { gb[0] = 9.; }
 function wx(): void { gs.x = 7.; }
 function wa(): void { gs.a[0] = 7.; }
-function anew(): void { ga = [5., 6.]; }
+function wv(): f32 { w(); return 0.; }
+function first(s: S): f32 { return s.a[0]; }
 function gt(): array<f32, 2> { return ga; }
 function hop(): array<f32, 2> { const q = ga; return q; }
 function part(): array<f32, 2> { return gs.a; }
@@ -42,6 +43,9 @@ const named = (
   `two names, which is not supported yet (change 0142, stage 2). ` +
   `${sole ? `Name the variable itself, "const ${name} = ${object}", or read` : 'Read'} what you ` +
   `need from "${name}" before that.`;
+
+const NEW = `function anew(): void { ga = [5., 6.]; }
+function renew(): void { ga = [0., 0.]; ga[0] = 6.; }`;
 
 describe('a name for a module array that a call gives back', () => {
   const stale: readonly [string, string, string][] = [
@@ -117,12 +121,49 @@ describe('a name for a module array that a call gives back', () => {
       bothRefuse(program(body), 'TS8099', message);
     });
 
+  it('is refused for a part that a pattern takes', () => {
+    const part = named('q', 'whole()', 'gs.a', 'wa', 'gs').replace(
+      'name the object',
+      'name a part of the object',
+    );
+    bothRefuse(program('const { x: k, a: q } = whole(); wa(); return k + q[0];'), 'TS8099', part);
+  });
+
+  it('is refused for an optional that holds the array', () => {
+    const more = `function perhaps(b: bool): array<f32, 2> | undefined { return b ? ga : undefined; }`;
+    bothRefuse(
+      program('const p = perhaps(x > 1.); w(); return p !== undefined ? p[0] : 0.;', more),
+      'TS8099',
+      named('p', 'perhaps(x > 1.)', 'ga', 'w', 'ga', false),
+    );
+  });
+
+  it('is refused with no name for the variable where the source cannot write one', () => {
+    const only = (message: string): string =>
+      message.replace(/Name the variable itself, ".*", or read/, 'Read');
+    bothRefuse(
+      program('const ga = 5.; const p = gt(); w(); return p[0] + ga;'),
+      'TS8099',
+      only(named('p', 'gt()', 'ga', 'w', 'ga')),
+    );
+    const grid = `type R = { v: f32 };
+let grid: array<R, 2> = [{ v: 1. }, { v: 2. }];
+function row(i: i32): R { return grid[i]; }
+function wg(): void { grid[1].v = 7.; }`;
+    bothRefuse(
+      program('const p = row(1); wg(); return p.v;', grid),
+      'TS8099',
+      only(named('p', 'row(1)', 'grid[…]', 'wg', 'grid')),
+    );
+  });
+
   const taken: readonly [string, string, number][] = [
     ['the form that the sentence names', 'const p = ga; w(); return p[0];', 7],
     ['a read before the write', 'const p = gt(); const q = p[0]; w(); return q;', 1],
     ['a write before the name', 'w(); const p = gt(); return p[0];', 7],
     ['a write of another variable', 'const p = gt(); wb(); return p[0];', 1],
     ['a write of another field', 'const p = part(); wx(); return p[0];', 1],
+    ['a number that a pattern takes', 'const { x: k } = whole(); wx(); return k;', 1],
     ['a write of a field that is not read', 'const p = whole(); wx(); return p.a[0];', 1],
     ['a write that returns', 'const p = gt(); if (x > 9.) { w(); return 0.; } return p[0];', 1],
     [
@@ -130,6 +171,18 @@ describe('a name for a module array that a call gives back', () => {
       'let s = 0.; for (let i = 0; i < 3; i++) { const p = gt(); s += p[0]; w(); } return s;',
       15,
     ],
+    [
+      'a new array in the variable that the function then writes',
+      'const p = gt(); renew(); return p[0];',
+      1,
+    ],
+    [
+      'a new array in the variable, and a write after it',
+      'const p = gt(); ga = [5., 6.]; w(); return p[0];',
+      1,
+    ],
+    ['a write in the arm that does not read', 'const p = gt(); return x > 5. ? wv() : p[0];', 1],
+    ['a function that reads another field', 'const p = whole(); wx(); return first(p);', 1],
     ['a new array in the variable', 'const p = gt(); anew(); return p[0];', 1],
     ['a slice', 'const p = sliced(); w(); return p[0];', 1],
     ['a structured clone', 'const p = cloned(); w(); return p[0];', 1],
@@ -137,8 +190,23 @@ describe('a name for a module array that a call gives back', () => {
   ];
   for (const [name, body, value] of taken)
     it(`is taken with the value of JavaScript: ${name}`, () => {
-      expect(bothTake(program(body)).result.eval('t', [2])).toBe(value);
+      expect(bothTake(program(body, NEW)).result.eval('t', [2])).toBe(value);
     });
+});
+
+describe('the walk of a module array that a call gives back', () => {
+  it('is refused where the function it is handed writes the array, and taken on the array', () => {
+    const walk = (list: string): string =>
+      program(`let s = 0.; ${list}.forEach((v) => { s += v; ga[1] = 50.; }); return s;`);
+    bothRefuse(
+      walk('gt()'),
+      'TS8074',
+      `"gt().forEach" walks "ga", and the function it is handed writes "ga" by its name: one ` +
+        `object under two names, which is not supported yet (change 0142, stage 2). Call the ` +
+        `method on "ga" by its name.`,
+    );
+    expect(bothTake(walk('ga')).result.eval('t', [2])).toBe(51);
+  });
 });
 
 describe('a module array handed to a function that writes it by its name', () => {

@@ -1,12 +1,18 @@
 // Implements: Rule 8.8 (docs/language-design.md; traced in reqs/).
-import type { Expression, Node, SourceFile, VariableDeclaration } from 'typescript/ast';
-import { isIdentifier, isVariableDeclaration } from 'typescript/ast/is';
+import type { Expression, Identifier, Node, SourceFile } from 'typescript/ast';
+import {
+  isBindingElement,
+  isIdentifier,
+  isSourceFile,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import type { FuncDecl, ModuleVarDecl } from '../../../../core/ir/nodes.js';
 import { sourceSpanOf } from '../../../../core/ir/span.js';
 import { staticFieldsByVariable } from '../../class-names/static-variables.js';
-import { TS_CODES, type TsCode } from '../../codes.js';
+import { TS_CODES } from '../../codes.js';
 import { diagnosticAtSpan, makeDiagnostic, type TsCompilerDiagnostic } from '../../diagnostic.js';
 import { moduleVarSourceName } from '../../module-var-names.js';
+import { declaresAgain } from '../../object-reference/places.js';
 import { heldRefusal } from '../pending-shares.js';
 import { ObjectEffects } from './effects.js';
 import { isObject, type Place } from './place.js';
@@ -19,27 +25,42 @@ import {
 
 const NOT_YET = 'which is not supported yet (change 0142, stage 2)';
 
-function declarationNamed(
-  copy: CopyOfModule,
-  sourceFile: SourceFile,
-): VariableDeclaration | undefined {
+interface Declared {
+  readonly name: Identifier;
+  readonly from: Expression;
+  readonly isPart: boolean;
+}
+
+function declarationNamed(copy: CopyOfModule, sourceFile: SourceFile): Declared | undefined {
   const span = copy.statement === undefined ? undefined : sourceSpanOf(copy.statement);
   if (span === undefined) return undefined;
-  let found: VariableDeclaration | undefined;
-  const visit = (n: Node): void => {
+  let found: Declared | undefined;
+  const visit = (n: Node, from: Expression | undefined): void => {
     if (n.end <= span.start || n.pos >= span.start + span.length) return;
+    const value = isVariableDeclaration(n) ? n.initializer : from;
     if (
-      isVariableDeclaration(n) &&
+      (isVariableDeclaration(n) || isBindingElement(n)) &&
+      value !== undefined &&
+      n.name !== undefined &&
       isIdentifier(n.name) &&
       n.name.getStart(sourceFile) >= span.start &&
       (copy.name === n.name.text || copy.name.startsWith(`${n.name.text}_`))
     ) {
-      found ??= n;
+      found ??= { name: n.name, from: value, isPart: isBindingElement(n) };
     }
-    n.forEachChild(visit);
+    n.forEachChild((child) => visit(child, value));
   };
-  visit(sourceFile);
+  visit(sourceFile, undefined);
   return found;
+}
+
+function canBeNamedAt({ steps }: Place, variable: string, at: Identifier): boolean {
+  const [root] = variable.split('.');
+  if (variable.includes('#') || steps.includes(undefined) || root === at.text) return false;
+  for (let scope: Node | undefined = at.parent; scope !== undefined; scope = scope.parent) {
+    if (!isSourceFile(scope) && declaresAgain(scope, root!)) return false;
+  }
+  return true;
 }
 
 const textOf = (e: Expression, sourceFile: SourceFile): string =>
@@ -109,39 +130,54 @@ export function checkModuleCopies(
       const declared = declarationNamed(copy, sourceFile);
       const object = copy.objects.find((o) => o.root === write.place.root)!;
       const variable = written.get(write.place.root as string)!;
-      if (declared?.initializer === undefined) return;
-      const name = (declared.name as { readonly text?: string }).text!;
+      if (declared === undefined) return;
+      const name = declared.name.text;
       if (heldRefusal(diagnostics, name, copy.type)) return;
       const isSole = copy.objects.length === 1;
-      const remedy = isSole
+      const isNameable =
+        isSole &&
+        !effects.replacements.isReplaced(object.root) &&
+        canBeNamedAt(object, variable, declared.name);
+      const remedy = isNameable
         ? `Name the variable itself, "const ${name} = ${shownPlace(object)}", or read`
         : 'Read';
+      const text = textOf(declared.from, sourceFile);
+      const place = shownPlace(object);
+      const source = place.startsWith(text)
+        ? `"${place}"`
+        : `${declared.isPart ? 'a part of ' : ''}the object that "${text}" gives back, which ` +
+          `${isSole ? 'is' : 'may be'} "${place}"`;
       const message =
-        `"${name}" would name the object that "${textOf(declared.initializer, sourceFile)}" gives ` +
-        `back, which ${isSole ? 'is' : 'may be'} "${shownPlace(object)}", and ${writer(write, variable)} before "${name}" ` +
+        `"${name}" would name ${source}, and ${writer(write, variable)} before "${name}" ` +
         `is read: one object under two names, ${NOT_YET}. ` +
         `${remedy} what you need from "${name}" before that.`;
       once(makeDiagnostic(sourceFile, declared.name, message, TS_CODES.UNSUPPORTED));
     },
     (f, call, stale, object) => {
+      const span = sourceSpanOf(call);
+      const isSaid = diagnostics.some(
+        (d) => d.code === TS_CODES.REFERENCE_ALIAS && d.start === span?.start,
+      );
+      if (isSaid) return;
       const callee = effects.byName.get(call.fn)!;
       const shown = shownOf(call.fn);
       const param = callee.params[stale.param]!.name;
       const variable = written.get(stale.write.place.root as string)!;
-      const code: TsCode = TS_CODES.REFERENCE_ALIAS;
-      const receiver = param === 'self_';
-      once(
-        diagnosticAtSpan(
-          sourceFile,
-          sourceSpanOf(call),
-          fallbackOf(f.name),
-          `This call hands "${shownPlace(object)}" to "${shown}", which reads ` +
-            `${receiver ? '"this"' : `its parameter "${param}"`} after ` +
+      const remedy = effects.replacements.isReplaced(object.root)
+        ? `Read the parameter before that.`
+        : `Read "${variable}" by its name inside "${shown}" after the write, or read the ` +
+          `parameter before it.`;
+      const message =
+        callee.span !== undefined
+          ? `This call hands "${shownPlace(object)}" to "${shown}", which reads ` +
+            `${param === 'self_' ? '"this"' : `its parameter "${param}"`} after ` +
             `${writer(stale.write, variable)} by its name: one object under two names inside ` +
-            `"${shown}", ${NOT_YET}. Read "${variable}" by its name inside "${shown}" after the ` +
-            `write, or read the parameter before it.`,
-          code,
-        ),
+            `"${shown}", ${NOT_YET}. ${remedy}`
+          : `"${shown}" walks "${shownPlace(object)}", and the function it is handed writes ` +
+            `"${variable}" by its name: one object under two names, ${NOT_YET}. Call the ` +
+            `method on "${shownPlace(object)}" by its name.`;
+      once(
+        diagnosticAtSpan(sourceFile, span, fallbackOf(f.name), message, TS_CODES.REFERENCE_ALIAS),
       );
     },
   );

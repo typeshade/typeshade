@@ -4,6 +4,7 @@ import type {
   CallExpression,
   Expression,
   FunctionDeclaration,
+  MethodDeclaration,
   Identifier,
   Node,
 } from 'typescript/ast';
@@ -15,6 +16,7 @@ import {
   isFunctionDeclaration,
   isFunctionLike,
   isIdentifier,
+  isMethodDeclaration,
   isNonNullExpression,
   isObjectBindingPattern,
   isParameterDeclaration,
@@ -33,8 +35,10 @@ import { returnsThis } from '../../class-names/method-shape.js';
 import type { CollectedStruct } from '../../struct-model.js';
 import { memberNameOf } from '../../structs/field-function.js';
 import { declaredFieldsOf } from '../../tagged/hierarchy.js';
+import { membersNamed } from '../../source-types/members.js';
 import { declarationOf } from '../closures.js';
 import { memberUses, type MemberUse } from './accessed-member.js';
+import { assignedField, isSkippable, returnsEarly } from './certain-assignment.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
 import type { MemberFunction } from './model.js';
 
@@ -49,6 +53,7 @@ export interface EarlyField {
   readonly field: string;
   readonly use: MemberUse;
   readonly by: EffectiveMember | undefined;
+  readonly isAssigned: boolean;
 }
 
 export interface ConstructorReach {
@@ -106,6 +111,19 @@ function functionNamed(callee: Identifier): FunctionDeclaration | ArrowFunction 
     : undefined;
 }
 
+type Callee = FunctionDeclaration | ArrowFunction | MethodDeclaration;
+
+function calleesOf(call: CallExpression): readonly Callee[] {
+  const { expression } = call;
+  if (isIdentifier(expression)) {
+    const named = functionNamed(expression);
+    return named === undefined ? [] : [named];
+  }
+  if (!isPropertyAccessExpression(expression)) return [];
+  const named = membersNamed(expression.name.text, call.getSourceFile());
+  return named.every(isMethodDeclaration) ? named : [];
+}
+
 export function constructorReach(chain: ClassChain, level: number): ConstructorReach {
   const members = new Map<MemberFunction, EffectiveMember>();
   const earlyFields = new Map<Node, EarlyField>();
@@ -115,8 +133,9 @@ export function constructorReach(chain: ClassChain, level: number): ConstructorR
       .map((f) => f.name)
       .filter((f) => !known.has(f)),
   );
-  const visited = new Set<Node>();
+  const visited = new Map<Node, ReadonlySet<string>>();
   const selves = new Set<Node>();
+  let assigned: ReadonlySet<string> = new Set();
 
   const enter = (found: EffectiveMember): void => {
     members.set(found.node, found);
@@ -153,27 +172,37 @@ export function constructorReach(chain: ClassChain, level: number): ConstructorR
       const found = memberFrom(chain, from, member, use);
       if (found !== undefined) enter(found);
       else if (early.has(emittedMemberName(member))) {
-        earlyFields.set(at, { at, field: member, use: uses[0]!, by });
+        earlyFields.set(at, {
+          at,
+          field: member,
+          use: uses[0]!,
+          by,
+          isAssigned: assigned.has(member) && earlyFields.get(at)?.isAssigned !== false,
+        });
       }
     }
   };
   const handOver = (call: CallExpression, self: Expression): void => {
-    const callee = isIdentifier(call.expression) ? functionNamed(call.expression) : undefined;
-    const param = callee?.parameters[call.arguments.indexOf(self)];
+    const callees = calleesOf(call);
+    const at = call.arguments.indexOf(self);
+    const params = callees.map((callee) => callee.parameters[at]);
     if (
-      callee?.body === undefined ||
-      param === undefined ||
-      !isIdentifier(param.name) ||
-      param.dotDotDotToken !== undefined
+      callees.length === 0 ||
+      params.some((p) => p === undefined || !isIdentifier(p.name) || p.dotDotDotToken !== undefined)
     ) {
       enterEveryOverride();
       return;
     }
-    if (!selves.has(param)) visited.delete(callee.body);
-    selves.add(param);
-    walkOnce(callee.body, chain.length, undefined, false);
+    callees.forEach((callee, i) => {
+      if (callee.body === undefined) return;
+      if (!selves.has(params[i]!)) visited.delete(callee.body);
+      selves.add(params[i]!);
+      const own = [...members.values()].find((m) => m.node === callee);
+      if (own === undefined) walkOnce(callee.body, chain.length, undefined, false);
+      else walkOnce(callee.body, own.depth, own);
+    });
   };
-  const use = (self: Expression, depth: number, by: EffectiveMember | undefined): void => {
+  const followUse = (self: Expression, depth: number, by: EffectiveMember | undefined): void => {
     let at: Expression = self;
     while (
       isParenthesizedExpression(at.parent) ||
@@ -226,8 +255,11 @@ export function constructorReach(chain: ClassChain, level: number): ConstructorR
     by: EffectiveMember | undefined,
     bindsThis = true,
   ): void => {
-    if (body === undefined || visited.has(body)) return;
-    visited.add(body);
+    if (body === undefined) return;
+    const before = visited.get(body);
+    if (before !== undefined && [...before].every((field) => assigned.has(field))) return;
+    visited.set(body, new Set([...assigned].filter((field) => before?.has(field) ?? true)));
+    const atEntry = assigned;
     aliasesIn(body, bindsThis);
     const walk = (n: Node, binds: boolean): void => {
       if (isClassLikeDeclaration(n)) return;
@@ -242,16 +274,24 @@ export function constructorReach(chain: ClassChain, level: number): ConstructorR
         !(isIdentifier(n) && isParameterDeclaration(n.parent)) &&
         isSelf(n as Expression, binds)
       ) {
-        use(n as Expression, depth, by);
+        followUse(n as Expression, depth, by);
       }
       const inner = binds && !(isFunctionLike(n) && !isArrowFunction(n));
-      n.forEachChild((child) => walk(child, inner));
+      const mayBeSkipped = isSkippable(n);
+      const outside = assigned;
+      n.forEachChild((child) => {
+        walk(child, inner);
+        if (mayBeSkipped) assigned = outside;
+      });
+      const field = binds ? assignedField(n) : undefined;
+      if (field !== undefined) assigned = new Set([...assigned, field]);
     };
     walk(body, bindsThis);
+    if (returnsEarly(body)) assigned = atEntry;
   };
 
   const cls = chain[level]!;
-  walkOnce(cls.members?.ctor?.body, level, undefined);
   for (const f of cls.members?.fieldInits ?? []) walkOnce(f.init, level, undefined);
+  walkOnce(cls.members?.ctor?.body, level, undefined);
   return { members: [...members.values()], earlyFields: [...earlyFields.values()] };
 }

@@ -18,7 +18,12 @@ export function extremumRefusal(fn: 'min' | 'max', elem: ShaderType): string | u
 
 export function unrollMinMax(fn: 'min' | 'max', xs: Expr): Expr | string {
   const n = arraySize(xs.type);
-  if (n === undefined) return `${fn}(xs) needs a fixed-size array.`;
+  if (n === undefined) {
+    return xs.type.kind === 'array' && xs.type.sizeOverride !== undefined
+      ? `${fn}(xs) of ${authorTypeText(xs.type)}, whose length is an override, takes a workgroup ` +
+          'variable by its name. Take it of each array, and choose between the results.'
+      : `${fn}(xs) needs a fixed-size array.`;
+  }
   const elem = xs.type.kind === 'array' ? xs.type.elem : undefined;
   if (!elem) return `${fn}(xs) needs an array.`;
   const refusal = extremumRefusal(fn, elem);

@@ -13,11 +13,32 @@ export function lengthRead(as: LengthAs): Expr {
   return read;
 }
 
+const LENGTH_ARITHMETIC: ReadonlySet<string> = new Set(['+', '-', '*']);
+
 export function retargetLength(expr: Expr, target: ShaderType): Expr {
-  const as = lengths.get(expr);
-  return as !== undefined &&
-    target.kind === 'scalar' &&
-    (target.scalar === 'u32' || target.scalar === 'f32')
-    ? as(target.scalar)
+  if (target.kind !== 'scalar' || (target.scalar !== 'u32' && target.scalar !== 'f32')) return expr;
+  return lengthAs(expr, target.scalar) ?? expr;
+}
+
+export const retargetLengthArithmetic = (expr: Expr, target: ShaderType): Expr =>
+  holdsLength(expr) && target.kind === 'scalar' && target.scalar === 'u32'
+    ? (arithmeticAsU32(expr, target) ?? expr)
     : expr;
+
+const lengthAs = (expr: Expr, scalar: LengthScalar): Expr | undefined =>
+  lengths.get(expr)?.(scalar);
+
+const holdsLength = (expr: Expr): boolean =>
+  expr.op === 'binop'
+    ? holdsLength(expr.a) || holdsLength(expr.b)
+    : expr.op !== 'lit' && lengths.has(expr);
+
+function arithmeticAsU32(expr: Expr, type: ShaderType): Expr | undefined {
+  if (expr.op === 'lit') {
+    return typeof expr.value === 'number' && expr.value >= 0 ? { ...expr, type } : undefined;
+  }
+  if (expr.op !== 'binop' || !LENGTH_ARITHMETIC.has(expr.bop)) return lengthAs(expr, 'u32');
+  const a = arithmeticAsU32(expr.a, type);
+  const b = arithmeticAsU32(expr.b, type);
+  return a === undefined || b === undefined ? undefined : { ...expr, type, a, b };
 }

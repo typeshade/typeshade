@@ -5267,7 +5267,7 @@ class B extends A {
 ```
 
 At that moment the fields of the derived class have no value yet. An override that reads one is
-refused (TS8035) where a program constructs the class, since JavaScript reads `undefined` there:
+refused (TS8035) where the program constructs the class or exports it, since JavaScript reads `undefined` there:
 `"B.v" reads "this.b" while the constructor of "A" runs, before "B" gives "b" a value: JavaScript
 reads undefined there. Move the call out of "A", to the constructor of "B" after "super(...)", or
 declare "b" in "A".` So is a write to such a field that nothing sets after `super(...)`, which

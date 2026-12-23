@@ -4,8 +4,10 @@ import type { ObjectEffects } from './effects.js';
 import {
   chainOf,
   isObject,
+  isPresenceTest,
   NEW_OBJECT,
   placeKey,
+  replaces,
   stepsInside,
   stepsMeet,
   within,
@@ -30,27 +32,37 @@ export interface StaleArgument {
   readonly steps: Place['steps'];
 }
 
-type State = ReadonlyMap<string, readonly WriteSeen[]>;
+interface Since {
+  readonly writes: readonly WriteSeen[];
+  readonly gone: readonly Place[];
+}
+
+type State = ReadonlyMap<string, Since>;
+
+const NOTHING_YET: Since = { writes: [], gone: [] };
 
 interface Loop {
   readonly breaks: State[];
   readonly continues: State[];
 }
 
-const isPlace = (e: Expr): boolean => {
-  const { op } = chainOf(e).root;
-  return op === 'varref' || op === 'param' || op === 'constref' || op === 'externref';
-};
+function joinSince(a: Since, b: Since): Since {
+  const known = new Set(a.writes.map((w) => placeKey(w.place)));
+  const both = new Set(b.gone.map(placeKey));
+  return {
+    writes: [...a.writes, ...b.writes.filter((w) => !known.has(placeKey(w.place)))],
+    gone: a.gone.filter((place) => both.has(placeKey(place))),
+  };
+}
 
 function join(states: readonly (State | undefined)[]): State | undefined {
   const live = states.filter((s): s is State => s !== undefined);
   if (live.length === 0) return undefined;
-  const out = new Map<string, readonly WriteSeen[]>();
+  const out = new Map<string, Since>();
   for (const state of live) {
-    for (const [name, writes] of state) {
-      const known = new Map((out.get(name) ?? []).map((w) => [placeKey(w.place), w]));
-      for (const w of writes) if (!known.has(placeKey(w.place))) known.set(placeKey(w.place), w);
-      out.set(name, [...known.values()]);
+    for (const [name, since] of state) {
+      const known = out.get(name);
+      out.set(name, known === undefined ? since : joinSince(known, since));
     }
   }
   return out;
@@ -72,7 +84,7 @@ export class StaleReads {
       object: Place,
     ) => void,
   ) {
-    const start = new Map<string, readonly WriteSeen[]>();
+    const start = new Map<string, Since>();
     f.params.forEach((p, i) => {
       if (p.mode === 'inout' || !isObject(p.type)) return;
       this.copies.set(p.name, {
@@ -81,7 +93,7 @@ export class StaleReads {
         type: p.type,
         objects: [{ root: i, steps: [] }],
       });
-      start.set(p.name, []);
+      start.set(p.name, NOTHING_YET);
     });
     this.block(f.body as readonly Stmt[], start);
   }
@@ -111,7 +123,8 @@ export class StaleReads {
         if (steps.length === 0 && root.op === 'varref' && this.copies.has(root.name)) {
           return this.declare(s, root.name, s.expr, state);
         }
-        return this.write(this.effects.writesTo(s.target, this.f), undefined, state);
+        state = this.write(this.effects.writesTo(s.target, this.f), undefined, state);
+        return this.replace(this.effects.replacements.madeBy(s), state);
       }
       case 'assignOp': {
         const state = this.expression(s.expr, this.expression(s.target, from));
@@ -174,7 +187,7 @@ export class StaleReads {
 
   private declare(s: Stmt, name: string, value: Expr | undefined, from: State): State {
     const objects =
-      value === undefined || isPlace(value)
+      value === undefined
         ? []
         : this.effects.objectsOf(value, this.f).filter((o) => typeof o.root === 'string');
     const namesModule = objects.some((o) => o.root !== NEW_OBJECT);
@@ -183,7 +196,7 @@ export class StaleReads {
     this.copies.delete(name);
     if (namesModule) {
       this.copies.set(name, { statement: s, name, type: value!.type, objects });
-      state.set(name, []);
+      state.set(name, NOTHING_YET);
     }
     return state;
   }
@@ -192,13 +205,22 @@ export class StaleReads {
     const ofModule = places.filter((p) => typeof p.root === 'string');
     if (ofModule.length === 0) return from;
     const state = new Map(from);
-    for (const [name, seen] of from) {
-      state.set(name, [...seen, ...ofModule.map((place) => ({ place, by }))]);
+    for (const [name, { writes, gone }] of from) {
+      const reaching = ofModule.filter((place) => !gone.some((whole) => replaces(whole, place)));
+      state.set(name, { writes: [...writes, ...reaching.map((place) => ({ place, by }))], gone });
     }
     return state;
   }
 
+  private replace(places: readonly Place[], from: State): State {
+    if (places.length === 0) return from;
+    return new Map(
+      [...from].map(([name, since]) => [name, { ...since, gone: [...since.gone, ...places] }]),
+    );
+  }
+
   private expression(e: Expr, from: State): State {
+    if (isPresenceTest(e)) return from;
     let state = from;
     const chain = chainOf(e);
     if (chain.root !== e) {
@@ -215,7 +237,6 @@ export class StaleReads {
     switch (e.op) {
       case 'binop':
       case 'compare':
-      case 'logical':
         return this.expression(e.b, this.expression(e.a, state));
       case 'unop':
         return this.expression(e.a, state);
@@ -223,26 +244,48 @@ export class StaleReads {
         for (const a of e.args) state = this.expression(a, state);
         return state;
       case 'select':
-        for (const a of [e.cond, e.ifTrue, e.ifFalse]) state = this.expression(a, state);
-        return state;
+        return this.oneOf([e.ifTrue, e.ifFalse], this.expression(e.cond, state));
+      case 'logical': {
+        const left = this.expression(e.a, state);
+        return join([left, this.expression(e.b, left)])!;
+      }
       case 'matchExpr':
-        for (const a of [e.scrutinee, ...e.cases.map(([, v]) => v), e.default]) {
-          state = this.expression(a, state);
-        }
-        return state;
+        return this.oneOf(
+          [...e.cases.map(([, v]) => v), e.default],
+          this.expression(e.scrutinee, state),
+        );
       case 'call':
-        for (const a of e.args) state = this.expression(a, state);
+        e.args.forEach((_, i) => (state = this.argument(e, i, state)));
         this.callWith(e);
-        return this.write(this.effects.writesOf(e, this.f), e.fn, state);
+        return this.replace(
+          this.effects.replacements.madeByCall(e),
+          this.write(this.effects.writesOf(e, this.f), e.fn, state),
+        );
       default:
         return state;
     }
   }
 
+  private oneOf(arms: readonly Expr[], from: State): State {
+    return join(arms.map((arm) => this.expression(arm, from)))!;
+  }
+
+  private argument(call: Expr & { op: 'call' }, i: number, from: State): State {
+    const argument = call.args[i]!;
+    const { root, steps, indexes } = chainOf(argument);
+    if (root.op !== 'varref' && root.op !== 'param') return this.expression(argument, from);
+    let state = from;
+    for (const at of indexes) state = this.expression(at, state);
+    for (const read of this.effects.parameterReads.of(call, i)) {
+      this.readOf(root.name, [...steps, ...read], state);
+    }
+    return state;
+  }
+
   private readOf(name: string, steps: Place['steps'], state: State): void {
     const copy = this.copies.get(name);
     if (copy === undefined) return;
-    for (const write of state.get(name) ?? []) {
+    for (const write of state.get(name)?.writes ?? []) {
       for (const object of copy.objects) {
         if (typeof object.root === 'number') {
           this.noteArgument({ param: object.root, write, steps });
