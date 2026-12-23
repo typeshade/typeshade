@@ -157,7 +157,7 @@ jobs:
         with:
           repository: typeshade/vscode-typeshade
           # Update deliberately so a downstream change cannot silently change this gate.
-          ref: 9709b0303cecde90abf2a572cf63d0a201400247
+          ref: 7c1fe27edcbd81b4c2992a9aee5ee8ec1187fb9e
           path: .downstream/vscode-typeshade
           persist-credentials: false
       - name: replace the downstream compiler with the candidate
