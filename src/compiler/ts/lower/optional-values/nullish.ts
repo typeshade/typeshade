@@ -40,7 +40,7 @@ export function lowerNullish(
   if (left === undefined) return undefined;
   const inner = optionalInner(left.type);
   if (inner === undefined) {
-    scope.lower.expression(node.right, sourceFile, scope, [], left.type);
+    scope.withoutTrace(() => scope.lower.expression(node.right, sourceFile, scope, [], left.type));
     return left;
   }
   const v = once(left, node.left, sourceFile, scope, diagnostics);
