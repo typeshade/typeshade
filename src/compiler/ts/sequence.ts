@@ -24,7 +24,7 @@ import {
 import { fresh, bind, noteNames } from './sequence/names.js';
 import { chosenInto, runsInAnArm } from './sequence/match-arms.js';
 import { choiceFor, quietChoices } from './sequence/receiver-choice.js';
-import { seqLoop } from './sequence/loop.js';
+import { seqLoop } from './sequence/ordered-loop.js';
 
 export function sequenceEffects(
   m: ModuleDecl,
