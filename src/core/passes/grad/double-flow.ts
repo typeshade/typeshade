@@ -1,5 +1,6 @@
 import type { Expr, FuncDecl, ModuleDecl } from '../../ir/nodes.js';
 import { isBuiltinCall } from '../../builtin-ids.js';
+import { constantsOf } from './double-flow/constants.js';
 import { Contexts } from './double-flow/contexts.js';
 import { levelsOf, whole, type Flow, type Loss } from './double-flow/flow.js';
 import type { Names } from './double-flow/names.js';
@@ -12,6 +13,7 @@ import { isDiffType } from './tangent-types.js';
 class DoubleFlow implements Program {
   readonly shapes: Shapes;
   readonly moduleNames: ReadonlySet<string>;
+  readonly constants: ReturnType<typeof constantsOf>;
   private readonly funcs: ReadonlyMap<string, FuncDecl>;
   private readonly outcomes = new Map<string, Outcome | undefined>();
   private readonly read = new Set<string>();
@@ -25,6 +27,7 @@ class DoubleFlow implements Program {
     readonly ownAdjoint: ReadonlySet<string>,
   ) {
     this.shapes = new Shapes(m.structs);
+    this.constants = constantsOf(m);
     this.moduleNames = new Set([...(m.vars ?? []), ...m.bindings].map((v) => v.name));
     this.funcs = new Map(m.funcs.map((g) => [g.name, g]));
   }
