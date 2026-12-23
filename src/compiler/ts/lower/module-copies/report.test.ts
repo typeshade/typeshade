@@ -170,6 +170,19 @@ function big(q: array<f32, 2>): f32 | undefined { return q[0] > 5. ? 1. : undefi
       'TS8099',
       only(named('p', 'gt()', 'ga', 'w', 'ga')),
     );
+    bothRefuse(
+      `"use typeshade";
+let ga: array<f32, 2> = [1., 2.];
+function gt(): array<f32, 2> { return ga; }
+function w(): void { ga[0] = 9.; }
+namespace N {
+  const ga: array<f32, 2> = [30., 40.];
+  export function q(): f32 { const p = gt(); w(); return p[0] + ga[1]; }
+}
+export function t(x: f32): f32 { return N.q(); }`,
+      'TS8099',
+      only(named('p', 'gt()', 'ga', 'w', 'ga')),
+    );
     const grid = `type R = { v: f32 };
 let grid: array<R, 2> = [{ v: 1. }, { v: 2. }];
 function row(i: i32): R { return grid[i]; }

@@ -1,4 +1,5 @@
-import type { Expr } from '../../../core/ir/nodes.js';
+import type { Expr, Stmt } from '../../../core/ir/nodes.js';
+import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
 import { isCopy } from '../copied-value.js';
@@ -15,6 +16,7 @@ export interface Child {
   readonly expr: Expr;
   readonly place?: boolean;
   readonly live?: boolean;
+  readonly keptObject?: boolean;
 }
 
 function isReference(t: ShaderType): boolean {
@@ -48,15 +50,23 @@ function objectsIn(e: Expr, fn: Fn): Objects {
   };
 }
 
-function refuseLostObject(call: Call, fn: Fn): void {
+const readsBefore =
+  `may write into it and also put another one in its place. The function then reads the object ` +
+  `from before, with what was written into it, which is not supported yet. To read the new ` +
+  `object, take the later argument in a const on a line of its own first. To read the object ` +
+  `as it was, pass a copy of it.`;
+
+const writesBefore =
+  `may put another one in its place. The function writes into the object from before, which is ` +
+  `not supported yet here. To write into the new object, take the later argument in a const on a line of its own ` +
+  `first. To write into an object that nothing else reads, pass a copy that a let holds.`;
+
+function refuseLostObject(call: Call, fn: Fn, reason: string): void {
   const span = call.span;
   const text = span && fn.sourceFile.text.slice(span.start, span.start + span.length);
   const message =
-    `${text === undefined ? 'A call' : `"${text}"`} passes an object, and a later argument may ` +
-    `write into it and also put another one in its place. The function then reads the object ` +
-    `from before, with what was written into it, which is not supported yet. To read the new ` +
-    `object, take the later argument in a const on a line of its own first. To read the object ` +
-    `as it was, pass a copy of it.`;
+    `${text === undefined ? 'A call' : `"${text}"`} passes an object, and a later argument ` +
+    reason;
   const known = fn.diagnostics.some((d) => d.message === message && d.start === span?.start);
   if (known) return;
   fn.diagnostics.push(
@@ -64,19 +74,71 @@ function refuseLostObject(call: Call, fn: Fn): void {
   );
 }
 
+const runsAny = (later: readonly Expr[], fn: Fn): boolean =>
+  later.some((a) => hasWrite(a, fn) || pendingIn(a, fn).length > 0);
+
+const rootOf = (e: Expr): string | undefined =>
+  e.op === 'member' || e.op === 'index'
+    ? rootOf(e.base)
+    : e.op === 'varref' || e.op === 'param'
+      ? e.name
+      : undefined;
+
+function isOfTheCaller(object: Expr, fn: Fn): boolean {
+  const root = rootOf(object);
+  const params = new Set(fn.self.params.map((p) => p.name));
+  return fn.self.body.some(
+    (s) =>
+      s.s === 'var' &&
+      s.name === root &&
+      s.init !== undefined &&
+      isPlace(s.init) &&
+      params.has(rootOf(s.init)!),
+  );
+}
+
+function mayGiveBack(call: Call, i: number, fn: Fn): boolean {
+  const callee = fn.byName.get(call.fn);
+  if (callee?.ret === undefined || !isReference(callee.ret)) return false;
+  const { name } = callee.params[i]!;
+  let found = false;
+  const look = (e: Expr): Expr => {
+    if (!isPlace(e)) return mapChildren(e, look);
+    if (rootOf(e) === name && isReference(e.type)) found = true;
+    return e;
+  };
+  const visit = (s: Stmt): void => {
+    if (s.s === 'return' && s.expr !== undefined) look(s.expr);
+    eachStmtExpr(s, () => undefined, visit);
+  };
+  callee.body.forEach(visit);
+  return found;
+}
+
+function writtenArgument(call: Call, i: number, later: readonly Expr[], fn: Fn): Child {
+  const expr = call.args[i]!;
+  const byName = isReadAtCall(expr) || !fn.byName.has(call.fn) || !isReference(expr.type);
+  if (byName || !runsAny(later, fn)) return { expr, place: true };
+  const fate = fn.objects.fateOf(expr, later, fn.self, waitingStatements(fn));
+  const isApart = !mayGiveBack(call, i, fn) && !isOfTheCaller(expr, fn);
+  if (fate === 'surely replaced' && isApart) return { expr, keptObject: true };
+  if (fate.endsWith('replaced')) refuseLostObject(call, fn, writesBefore);
+  return { expr, place: true };
+}
+
 export function argumentsOf(call: Call, fn: Fn): Child[] {
   return call.args.map((expr, i) => {
-    if (placeArg(call, i, fn)) return { expr, place: true };
+    const later = call.args.slice(i + 1);
+    if (placeArg(call, i, fn)) return writtenArgument(call, i, later, fn);
     if (isReadAtCall(expr)) return { expr, live: true, place: isPlace(expr) };
     if (!fn.byName.has(call.fn) || !isReference(expr.type)) return { expr };
-    const later = call.args.slice(i + 1);
     const { places, settled } = objectsIn(expr, fn);
-    const runs = later.some((a) => hasWrite(a, fn) || pendingIn(a, fn).length > 0);
+    const runs = runsAny(later, fn);
     const waiting = runs ? waitingStatements(fn) : new Map();
     const fates = runs ? places.map((o) => fn.objects.fateOf(o, later, fn.self, waiting)) : [];
     const written = fates.some((fate) => fate.startsWith('changed'));
     const replaced = fates.some((fate) => fate.endsWith('replaced'));
-    if (written && (replaced || !settled)) refuseLostObject(call, fn);
+    if (written && (replaced || !settled)) refuseLostObject(call, fn, readsBefore);
     return { expr, place: settled && !replaced };
   });
 }

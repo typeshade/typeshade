@@ -1,5 +1,6 @@
 // Why: WGSL's own name for the space, `private`, is a reserved word in strict mode, so no spelling.
 
+import { refusedWrittenHolder } from './function-constants/held-writes.js';
 import { moduleIndexConst, moduleScalarValue } from './index-bound.js';
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
 import type { SourceFile, TypeNode, VariableDeclaration } from 'typescript/ast';
@@ -154,13 +155,12 @@ export function collectModuleVars(
   const writtenStatics = writtenStaticFields(sourceFile);
   for (const { cls, name: owner, emitted } of namedClassesOf(sourceFile)) {
     scope.setSite(cls);
-    const shadowed = shadowedStaticFields(cls);
     for (const member of cls.members) {
       if (!isPropertyDeclaration(member) || !isStaticMember(member)) continue;
-      if (holdsFunction(member)) continue;
-      if (shadowed.has(member)) continue;
+      if (holdsFunction(member) || shadowedStaticFields(cls).has(member)) continue;
       const written = writtenMemberName(member.name);
       if (written === undefined || !writtenStatics.has(`${owner}.${written}`)) continue;
+      if (refusedWrittenHolder(member, owner, scope, diagnostics)) continue;
       const name = staticConstName(owner, emittedMemberName(written));
       scope.setStaticClass(emitted);
       const one = lowerPlain(member, name, sourceFile, scope, diagnostics);

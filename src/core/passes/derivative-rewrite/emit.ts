@@ -1,3 +1,4 @@
+import type { BuiltIf } from '../uniformity/types.js';
 import {
   factsOf,
   localWrites,
@@ -93,7 +94,7 @@ export function applyRewrite(
   m: ModuleDecl,
   chain: readonly Level[],
   targets: readonly { call: Call; plan: TargetPlan; site: Site }[],
-  builtIfs: Map<Stmt, 'short-circuit' | 'conditional'>,
+  builtIfs: Map<Stmt, BuiltIf>,
   clones: Set<string>,
 ): ModuleDecl {
   const facts = factsOf(m);

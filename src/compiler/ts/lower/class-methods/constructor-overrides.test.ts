@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
+import { compile } from '../../compile.js';
 
 const BASE = `"use typeshade";
 class A {
@@ -333,6 +334,204 @@ export function t(x: f32): f32 { return new B(x).t; }`;
       'const me = new B(1.); me.b = 3.;',
     ];
     for (const body of refused) bothRefuse(source(body), 'TS8035', early('B.v', 'b'));
+  });
+
+  const EARLY = `"use typeshade";
+class A { k: f32 = 0.; constructor() { this.k = this.v(); } v(): f32 { return 1.; } }`;
+  const readsEarly = (body: string): string => `${EARLY}
+class B extends A {
+  b: f32 = 5.;
+  s(q: f32): f32 { this.b = 2.; return q; }
+  w(q: f32): f32 { return q + this.b; }
+  set z(q: f32) { this.b = q; }
+  override v(): f32 { ${body} }
+}
+export function t(x: f32): f32 { const b = new B(); return b.k * 10. + b.b; }`;
+
+  it.each([
+    ['if (this.k > 9.) { this.b = 1.; } else { this.b = 2.; } return this.b;', 25],
+    ['const c = this.k > 9. ? this.s(1.) : this.s(2.); return this.b + c;', 45],
+    ['if (this.k > 9.) { this.s(1.); } this.s(1.); return this.b;', 25],
+    ['return this.w(this.s(1.));', 35],
+    ['this.z = 4.; return this.b;', 45],
+    ['if (this.k > 9.) { return 2.; } else { this.b = 1.; } return this.b;', 15],
+    ['if (this.s(1.) > 9.) { return 0.; } return this.b;', 25],
+    [
+      'switch (i32(this.k)) { case 0: this.b = 1.; break; default: this.b = 2.; } return this.b;',
+      15,
+    ],
+    [
+      'switch (i32(this.k)) { case 0: { this.k = 0.; this.s(1.); break; } default: { this.s(1.); } } return this.b;',
+      25,
+    ],
+    ['(this.z) = 3.; return this.b;', 35],
+    ['(this).b = 3.; return this.b;', 35],
+    ['const me = this as B; me.b = 3.; return me.b;', 35],
+    ['let me = this; me.b = 3.; return me.b;', 35],
+    ['const me = this; const you = me; you.b = 3.; return you.b;', 35],
+  ])('may read a field that every path sets first: %s', (body, value) => {
+    expect(at2(readsEarly(body))).toBe(value);
+  });
+
+  it.each([
+    ['return this.s(this.b);'],
+    ['this.z = this.b; return 1.;'],
+    ['if (this.k > 9.) { this.b = 1.; } else { this.k = 2.; } return this.b;'],
+    ['if (this.k > 9.) { this.s(1.); } return this.b;'],
+    ['switch (i32(this.k)) { case 0: this.b = 1.; break; case 1: this.b = 2.; } return this.b;'],
+    ['switch (i32(this.k)) { case 0: break; default: this.b = 2.; } return this.b;'],
+    ['for (let i = 0; i < 1; i++) { if (i < 1) { continue; } this.b = 3.; } return this.b;'],
+    ['for (let i = 0; i < 1; i++) { if (this.k < 1.) { break; } this.b = 3.; } return this.b;'],
+  ])('may not read a field before every path sets it: %s', (body) => {
+    bothRefuse(readsEarly(body), 'TS8035', early('B.v', 'b'));
+  });
+
+  it('does not take a write to another object for a write to its own', () => {
+    bothRefuse(
+      `${EARLY}
+class B extends A {
+  b: f32 = 5.;
+  s(q: f32): f32 { this.b = 2.; return q; }
+  m<Q extends B>(q: Q): f32 { const y = this.s(1.); return q.b; }
+}
+class C extends B {
+  override v(): f32 {
+    const o = new B();
+    if (this.k > 9.) { const y = this.m(o); }
+    return o.m(this);
+  }
+}
+export function t(x: f32): f32 { const c = new C(); return c.k * 10. + c.b; }`,
+      'TS8035',
+      early('B.m', 'b'),
+    );
+  });
+
+  it.each([
+    [
+      'a function of a namespace',
+      'namespace N { export function f(o: B): f32 { return o.k; } }',
+      'const r = N.f(this); this.b = 3.; return r + this.b;',
+      35,
+    ],
+    [
+      'a function that gives its parameter back',
+      'function id(o: B): B { return o; }',
+      'const r = id(this).k; this.b = 3.; return r + this.b;',
+      35,
+    ],
+    [
+      'a condition',
+      'function f(o: B): f32 { return o.k; }',
+      'const r = f(this.k > 0. ? this : this); this.b = 3.; return r + this.b;',
+      35,
+    ],
+    [
+      'a member that has the name of a holder',
+      '',
+      'const k = this; return k.k + this.s(1.) + this.b;',
+      35,
+    ],
+    [
+      'a member of another object that has the name of a holder',
+      'class V { b: f32 = 1.; }\nfunction g(b: B, q: V): f32 { return q.b; }',
+      'const q = new V(); return g(this, q) + this.s(1.) + this.b;',
+      45,
+    ],
+  ])('may set the field after the object goes to %s', (_, more, body, value) => {
+    expect(at2(`${readsEarly(body)}\n${more}`)).toBe(value);
+  });
+
+  it('knows what a method sets, whatever another branch had set before it', () => {
+    const source = `"use typeshade";
+class A { t: f32 = 0.; constructor(public a: f32) { this.t = this.v(); } v(): f32 { return this.a; } }
+class B extends A {
+  b: f32 = 0.;
+  c: f32 = 0.;
+  i(): void { this.c = 3.; }
+  override v(): f32 {
+    switch (i32(this.a)) {
+      case 0: { this.b = 1.; this.i(); break; }
+      case 1: { this.c = 1.; this.i(); break; }
+      default: { this.i(); }
+    }
+    return this.c;
+  }
+}
+export function t(x: f32): f32 { return new B(x).t; }`;
+    expect(at2(source)).toBe(3);
+  });
+
+  it('ends on a recursion that hands on many objects in many orders', () => {
+    const names = Array.from({ length: 12 }, (_, i) => `p${String(i)}`);
+    const [first, second, ...rest] = names;
+    const orders = [
+      [second, ...rest, first],
+      [second, first, ...rest],
+      [first, first, ...rest],
+    ];
+    const source = `"use typeshade";
+class A { t: f32 = 0.; constructor(public a: f32) { this.t = this.v(); } v(): f32 { return this.a; } }
+class B extends A {
+  b: f32 = 0.;
+  override v(): f32 {
+    const o = new A(1.);
+    return f(3, ${names.map((_, i) => (i % 2 === 0 ? 'this' : 'o')).join(', ')});
+  }
+}
+function f(k: i32, ${names.map((n) => `${n}: A`).join(', ')}): f32 {
+  let r = 0.;
+  if (k > 0) { ${orders.map((order) => `r += f(k - 1, ${order.join(', ')});`).join(' ')} }
+  return r + p0.a;
+}
+export function t(x: f32): f32 { return new B(x).t; }`;
+    const codes = compile(source, { fileName: 'many.shade.ts' }).diagnostics.map((d) => d.code);
+    expect(codes).not.toContain('TS8035');
+  });
+
+  it('follows a method that hands "this" to itself', () => {
+    bothRefuse(
+      `${EARLY}
+class B extends A {
+  b: f32 = 5.;
+  h(p: B, i: f32): f32 { return i < 1. ? p.b : 1. + this.h(this, i - 1.); }
+  override v(): f32 { return this.h(this, 2.); }
+}
+export function t(x: f32): f32 { return new B().k; }`,
+      'TS8035',
+      early('B.h', 'b'),
+    );
+  });
+
+  it('keeps the value of an override only where the derived constructor sets it again', () => {
+    const source = (after: string): string => `${EARLY}
+class B extends A {
+  b!: f32;
+  constructor(q: f32) { super(); ${after} }
+  r(): f32 { return this.b; }
+  override v(): f32 { this.b = 3.; return 1.; }
+}
+export function t(x: f32): f32 { return new B(x).b; }`;
+    expect(at2(source('this.b = 8.;'))).toBe(8);
+    expect(at2(source('const me = this; me.b = 8.;'))).toBe(8);
+    expect(at2(source('if (q > 9.) { this.b = 8.; } else { this.b = 7.; }'))).toBe(7);
+    expect(at2(source('this.b = q; if (q > 3.) { return; } this.k = q;'))).toBe(2);
+    expect(at2(source('for (this.b = 3.; this.b < 2.; this.b = 9.) { this.k = 1.; }'))).toBe(3);
+    expect(at2(source('if (q > 3.) { this.b = 1.; return; } this.b = q;'))).toBe(2);
+    for (const after of [
+      'if (q > 9.) { this.b = 8.; }',
+      'for (let i = 0; i < 0; i++) { this.b = 8.; }',
+      'this.b = 8. + this.b;',
+      'this.k = this.r(); this.b = 8.;',
+    ]) {
+      bothRefuse(
+        source(after),
+        'TS8035',
+        `"B.v" writes "this.b" while the constructor of "A" runs, and the declaration of "b" in ` +
+          `"B" then sets it to undefined in JavaScript. Move the call out of "A", to the ` +
+          `constructor of "B" after "super(...)", or declare "b" in "A".`,
+      );
+    }
   });
 
   it('is no fault of a class that nothing constructs', () => {

@@ -45,7 +45,7 @@ const paramsOf = new WeakMap<FnWrites, ReadonlyMap<string, FuncDecl['params']>>(
 
 const sharedOf = new WeakMap<FnWrites, readonly string[]>();
 
-const targetRoot = (e: Expr): Expr =>
+export const targetRoot = (e: Expr): Expr =>
   e.op === 'index' || e.op === 'member' ? targetRoot(e.base) : e;
 
 export function atomicWriteRoot(x: Expr): string | undefined {

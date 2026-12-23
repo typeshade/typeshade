@@ -223,10 +223,12 @@ export function collectClassFunctions(
         (stub as { nameSpan?: SourceSpan }).nameSpan = spanOf(sourceFile, memberNameOf(method));
         const copied =
           half === undefined &&
+          !('apply' in signature) &&
           (takesWidthCopies(method) ||
             (usesOwnTypeParameter(method) && !('callerClass' in signature)));
         if (fnAt.size === 0 && !copied)
           recordParamDefaults(stub, ownParameters(method), isStatic ? 0 : 1);
+        if ('apply' in signature) signature.apply?.(stub);
         const cf: ClassFunction = {
           stub,
           kind: isStatic ? 'static' : 'method',

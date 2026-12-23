@@ -3,6 +3,7 @@ import { eachStmtExpr, mapChildren } from '../../ir/visit.js';
 import { DERIVATIVE_INTRINSICS, SUBGROUP_INTRINSICS } from '../../intrinsics.js';
 import type {
   Uniformity,
+  BuiltIf,
   Via,
   UniformityViolation,
   UniformityObservation,
@@ -58,7 +59,7 @@ export function walkFunction(
   let loopBase: Uniformity = entry.at;
   let armDepth = 0;
 
-  const narrowed = (flow: Flow, cond: Expr, via: 'short-circuit' | 'conditional'): Flow => {
+  const narrowed = (flow: Flow, cond: Expr, via: BuiltIf): Flow => {
     const c = classify(cx, flow.env, cond);
     if (c.at !== 'non-uniform') return flow;
     const to = degrade({ at: flow.at, why: flow.why, via: flow.via }, { ...c, via });

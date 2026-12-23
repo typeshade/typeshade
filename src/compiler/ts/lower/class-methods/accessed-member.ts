@@ -6,15 +6,17 @@ import {
   isPostfixUnaryExpression,
   isPrefixUnaryExpression,
 } from 'typescript/ast/is';
+import { skipParenUp } from '../../abstract-const/syntax-lookup.js';
 
 export type MemberUse = 'method' | 'get' | 'set';
 
 export function memberUses(access: Expression): readonly MemberUse[] {
-  const parent: Node = access.parent;
-  if (isCallExpression(parent) && parent.expression === access) return ['method'];
+  const at = skipParenUp(access);
+  const parent: Node = at.parent;
+  if (isCallExpression(parent) && parent.expression === at) return ['method'];
   if (
     isBinaryExpression(parent) &&
-    parent.left === access &&
+    parent.left === at &&
     parent.operatorToken.kind >= SyntaxKind.FirstAssignment &&
     parent.operatorToken.kind <= SyntaxKind.LastAssignment
   ) {
