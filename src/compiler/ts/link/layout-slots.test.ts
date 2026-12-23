@@ -177,7 +177,8 @@ describe('each subset of a layout file takes the slots of that file alone (D2)',
     }
   }, 60_000);
 
-  it.each([['z'], ['peek', 'w'], ['m'], ['c']])('holds in both halves for %s', (...reads) => {
+  it.each(['z', 'peek w', 'm', 'c'])('holds in both halves for %s', (names) => {
+    const reads = names.split(' ');
     const slots = taken({ '/p/m.shade.ts': reading(reads), '/p/layout.shade.ts': MIXED });
     const alone: Record<string, string> = MIXED_ALONE;
     for (const [name, slot] of Object.entries(slots)) expect(slot).toBe(alone[name]!);
