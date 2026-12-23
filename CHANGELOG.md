@@ -633,6 +633,8 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A read stays before the call that writes what it reads** (#2627; OD-5). #2886 made `memberFold` and `unrollLoops` read the writes of a called function. Three faults of the same kind remained, and the default WGSL and GLSL computed a value that TypeScript does not. In `const h = heavy(x); const z = bump(q); if (q.a > 9.) { … h … }` the condition was also evaluated before `bump(q)`, to skip `heavy`, so `h` could be 0 in the branch that reads it (`guardProducers`). A function whose parameter has the name of a module variable, and that writes both, was recorded as writing one of them, so `const c = g; const z = named(q); return c;` read `g` after the call, and `g + named(q)` did so at every level. A copy of workgroup or `"read_write"` storage memory was read again after a barrier (`copyProp`, `memberFold`). A function with no barrier, and with no call that writes, compiles to the same bytes. `typeshade/emit` rises from 139359 to 139467 gzip bytes.
+
 - **A method of an object literal writes the caller's object** (#2902; OD-5, Rule 8.25). A method, a
   getter, a setter or a nested function of an object literal that wrote an object parameter of the
   function around it wrote a copy, with no diagnostic. Where

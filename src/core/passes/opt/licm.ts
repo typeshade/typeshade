@@ -273,7 +273,7 @@ function licmFn(
   // binding written anywhere in the fn). A read of a mutated name is not loop-invariant.
   const noHoist = new Set<string>();
   collectLocals(f.body, noHoist);
-  collectMutatedRoots(f.body, noHoist);
+  collectMutatedRoots(f.body, noHoist, writes);
 
   const invariants = new Map<string, Expr>();
   for (const s of f.body) gatherStmt(s, false, noHoist, invariants, reads);

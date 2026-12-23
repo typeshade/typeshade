@@ -128,7 +128,7 @@ export function boundWrittenIn(
   const exit = readCond(cond, name, scope);
   if (!exit || exit.value !== undefined) return undefined;
   const written = new Set<string>();
-  collectMutatedRoots(body, written);
+  collectMutatedRoots(body, written, undefined);
   let hit: string | undefined;
   eachBoundRead(exit.bound, (x) => {
     if (hit !== undefined) return;
