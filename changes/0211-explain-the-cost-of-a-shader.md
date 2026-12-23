@@ -248,7 +248,7 @@ The approved scope is M1 to M3, one pull request each. The merge of PR #3026 rec
 ### Configuration and validation record
 
 **M1 is delivered** (PR #3066): the command, the text and the JSON, the entries, the loops, and the turns and calls in one run. **M2 is delivered** (PR #3077): the
-characters of each function on both targets, and the call sites inlined. **M3 is delivered**: the two bounds of the texture reads on both targets. The work of
+characters of each function on both targets, and the call sites inlined. **M3 is delivered** (PR #3094): the two bounds of the texture reads on both targets. The work of
 this repository is complete, so the status is `implemented`. The downstream work of the front matter is still owed.
 
 | Item               | Where                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -299,7 +299,7 @@ Deviations of M2 from the text above. Each one was reviewed with PR #3077 and is
 8. In the JSON, each function and each entry has an `id`, because two functions of one line can have one name. The `id` is unique in a file of one report.
    `inRecursion` says that the text of a function is in the loop of its recursion. The text says so in "in the text".
 
-Deviations of M3 from the text above. Each one is open until the review of its pull request.
+Deviations of M3 from the text above. Each one was reviewed with PR #3094 and is closed.
 
 1. "Every branch counts as taken" holds for turns and calls. For the texture reads, "at most" takes the larger arm of an `if`, a `switch` or a `?:`, because one
    run takes one arm. So the bounds can be closer than those of the prototype, such as the 4 and 17 of sample 2. The source of sample 2 is not in the tree, so it was not run again.
