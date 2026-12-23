@@ -17,6 +17,7 @@ export const check = (files: Files): { status: number; text: string } => {
     readFile: (path) => disk[path],
     writeFile: (path, text) => void (disk[path] = text),
     isSymbolicLink: () => false,
+    realPath: (path) => path,
     kind(path) {
       if (disk[path] !== undefined) return 'file';
       return Object.keys(disk).some((f) => f.startsWith(`${path}/`)) ? 'directory' : undefined;
