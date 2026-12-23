@@ -129,8 +129,8 @@ export const vs = vertex((i: builtin<"vertex_index">) => ({ pos: vec4(f32(i), 0.
 export const fs = fragment((v: VsOut) => ({ color: vec4(v.uv, 0., 1.) }));
 `;
     const refusals = [
-      'TS8028 a stage is an attribute on the function declaration: write "@vertex export function vs(…)", or run "tshc migrate" (change 0130)',
-      'TS8028 a stage is an attribute on the function declaration: write "@fragment export function fs(…)", or run "tshc migrate" (change 0130)',
+      'TS8028 a stage is an attribute on the function declaration: write "@vertex export function vs(…)", or run "typeshade migrate" (change 0130)',
+      'TS8028 a stage is an attribute on the function declaration: write "@fragment export function fs(…)", or run "typeshade migrate" (change 0130)',
     ];
     expect(errorsOf(src)).toEqual(refusals);
     expect(editorErrorsOf(src)).toEqual(refusals);

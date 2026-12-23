@@ -1,7 +1,7 @@
 import type { CallExpression, SourceFile } from 'typescript/ast';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
-import { boolT, f32T, i32T, u32T } from '../../../../core/ir/types.js';
+import { boolT, f32T, f64T, i32T, u32T } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { resolveMathExpand } from '../../math-alias.js';
@@ -21,6 +21,7 @@ import { foldF64ModuleConst } from '../../module-const-f64.js';
 import { pendingKindlessRefusal, readingsOf } from '../../lit-coerce.js';
 import { convertedQuotientArg } from '../integer-quotient.js';
 import { incongruentReadings } from '../../abstract-const/exact-product.js';
+import { lowerBeside } from '../counter-reading.js';
 import { pushDiag } from '../push-diag.js';
 import { TS_CODES } from '../../codes.js';
 import { eachExpr } from '../../../../core/ir/visit.js';
@@ -61,7 +62,8 @@ export function lowerScalarCastCall(
     );
     return undefined;
   }
-  let lowered = scope.lower.expression(node.arguments[0]!, sourceFile, scope, diagnostics);
+  const wants = name === 'f64' ? f64T : undefined;
+  let lowered = lowerBeside(node.arguments[0]!, wants, sourceFile, scope, diagnostics);
   if (!lowered || refuses(lowered)) return undefined;
   if (name === 'f32') {
     const arg = node.arguments[0]!;
@@ -138,7 +140,7 @@ export function lowerExpandCall(
   if (!id) return undefined;
   const args: Expr[] = [];
   for (const arg of node.arguments) {
-    const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics);
+    const lowered = lowerBeside(arg, f32T, sourceFile, scope, diagnostics);
     if (!lowered) return undefined;
     args.push(lowered);
   }
@@ -223,7 +225,7 @@ export function lowerRandomCall(
     );
     return undefined;
   }
-  const seed = scope.lower.expression(node.arguments[0]!, sourceFile, scope, diagnostics);
+  const seed = lowerBeside(node.arguments[0]!, f32T, sourceFile, scope, diagnostics);
   if (!seed) return undefined;
   const hashed = lowerRandomHash(seed);
   if (!hashed) {

@@ -40,7 +40,7 @@ export function shaderCacheKeyGenerator(configuration: string): CacheKeyGenerato
       requireDirective: true,
       readDocument,
     });
-    const files = linked?.linked.files.map((f) => f.name) ?? [hostName];
+    const files = linked?.linked.readFiles ?? [hostName];
     const imported = files
       .filter((file) => file !== path)
       .map((file) => `${file}\n${readDocument(file) ?? ''}`);

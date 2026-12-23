@@ -47,7 +47,7 @@ export function versionOfTsc(tscBin: string): string {
 function linkPackage(root: string, modules: string, name: string): void {
   const target = join(modules, name);
   mkdirSync(dirname(target), { recursive: true });
-  symlinkSync(join(root, 'node_modules', name), target, 'dir');
+  symlinkSync(resolve(root, 'node_modules', name), target, 'junction');
 }
 
 export function stagePublishedConsumer(

@@ -81,21 +81,26 @@ function mk(): () => f32 { const p: P = { x: 1. }; const q = p; q.x = 5.; const 
       [5, 0, 0, 1],
     );
   });
-  it('refuses a cell that a function called in a loop creates', () => {
-    bothRefuse(
-      `"use typeshade";
-function mk(): () => f32 { let n = 0.; const next = (): f32 => { n += 1.; return n; }; return next; }
+  it('counts the cells that a function called in a counted loop creates', () => {
+    agrees(
+      `function mk(): () => f32 { let n = 0.; const next = (): f32 => { n += 1.; return n; }; return next; }
 function once(): f32 { const a = mk(); return a(); }
 @fragment export function fs(): vec4 { let s = 0.; for (let i = 0; i < 3; i++) { s += once(); } return vec4(s, 0., 0., 1.); }`,
-      'TS8099',
-      'This function value holds a variable in a cell, and a loop (or a function that a loop calls) creates cells without a count the compiler knows: that is not supported yet (change 0162, deviation D5: the cell of a by-reference capture). Create the function value outside the loop, or pass the variable as an argument.',
+      [3, 0, 0, 1],
     );
   });
-  it('refuses a cell that a loop creates, as not supported yet', () => {
+  it('counts the cells that a counted loop creates', () => {
+    agrees(
+      `function mk(): () => f32 { let n = 0.; const next = (): f32 => { n += 1.; return n; }; return next; }
+@fragment export function fs(): vec4 { let s = 0.; for (let i = 0; i < 3; i++) { const a = mk(); s += a(); } return vec4(s, 0., 0., 1.); }`,
+      [3, 0, 0, 1],
+    );
+  });
+  it('refuses a cell that a while loop creates, as not supported yet', () => {
     bothRefuse(
       `"use typeshade";
 function mk(): () => f32 { let n = 0.; const next = (): f32 => { n += 1.; return n; }; return next; }
-@fragment export function fs(): vec4 { let s = 0.; for (let i = 0; i < 3; i++) { const a = mk(); s += a(); } return vec4(s, 0., 0., 1.); }`,
+@fragment export function fs(): vec4 { let s = 0.; let i = 0; while (i < 3) { const a = mk(); s += a(); i++; } return vec4(s, 0., 0., 1.); }`,
       'TS8099',
       'This function value holds a variable in a cell, and a loop (or a function that a loop calls) creates cells without a count the compiler knows: that is not supported yet (change 0162, deviation D5: the cell of a by-reference capture). Create the function value outside the loop, or pass the variable as an argument.',
     );

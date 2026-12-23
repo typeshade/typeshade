@@ -39,6 +39,7 @@ export interface Binding {
   readonly constValue?: number | boolean | undefined;
   readonly abstract?: AbstractConst | undefined;
   readonly untypedInteger?: number | undefined;
+  readonly untypedCounter?: { readonly exactInF32: boolean };
   readonly inferred?: InferredValue;
   readonly carries?: Carried;
   readonly indexConstValue?: number | undefined;

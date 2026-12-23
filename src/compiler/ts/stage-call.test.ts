@@ -36,7 +36,7 @@ const bothSay = (source: string, expected: readonly string[]): void => {
 
 const refused = (callee: string, written: string, options = ''): string =>
   `error TS8028 «${callee}» ${callee === 'workgroup_size' ? `a kernel's size` : 'a stage'} is an ` +
-  `attribute on the function declaration: write "${written}", or run "tshc migrate" ` +
+  `attribute on the function declaration: write "${written}", or run "typeshade migrate" ` +
   `(change 0130)${options}`;
 
 const refusedElsewhere = (callee: string, written: string): string =>
@@ -154,7 +154,7 @@ describe('a stage call is refused with one TS8028, in the compiler and in the ed
       expect(compiled(attribute).wgsl).toBeDefined();
     });
 
-    it(`${name}: "tshc migrate" rewrites the refused form to one that compiles to the same WGSL, GLSL ES 3.00 and reflection`, () => {
+    it(`${name}: "typeshade migrate" rewrites the refused form to one that compiles to the same WGSL, GLSL ES 3.00 and reflection`, () => {
       const migrated = migrateSource(called);
       expect(migrated.skipped).toEqual([]);
       expect(migrated.changes).toBe(refusals.length);
@@ -277,7 +277,7 @@ export const scale = workgroup_size([128], function scale(xs: array<f32>): void 
     );
   });
 
-  it('"tshc migrate" deletes the filter with the call, and the sample is rewritten (Rule 8.5)', () => {
+  it('"typeshade migrate" deletes the filter with the call, and the sample is rewritten (Rule 8.5)', () => {
     const migrated = migrateSource(
       SAMPLE.replace('OPTIONS', '{ diagnostic: ["off", "derivative_uniformity"] },'),
     );
@@ -555,10 +555,7 @@ export const scale = workgroup_size([128], function scale(xs: array<f32>): void 
   it('the attribute keeps its signature, and a function of the file named vertex keeps its own', () => {
     expect(
       signatures(`"use typeshade";\n@compute([8]) export function main(): void {}\n`, '@compute('),
-    ).toEqual([
-      'compute(workgroupSize: readonly number[]): (target: Function, context?: unknown) => void',
-      'compute(target: Function, context?: unknown): void',
-    ]);
+    ).toEqual(['@compute(workgroupSize)']);
     expect(
       signatures(
         `"use typeshade";
@@ -576,7 +573,7 @@ function vertex(x: f32): f32 { return x; }
 describe('a refused stage call keeps the checks and the name of the entry it stood for (Rule 12.4)', () => {
   const H = '"use typeshade";\n';
   const stageText = (name: string, call: string): string =>
-    `a stage is an attribute on the function declaration: write "@${call} export function ${name}(…)", or run "tshc migrate" (change 0130)`;
+    `a stage is an attribute on the function declaration: write "@${call} export function ${name}(…)", or run "typeshade migrate" (change 0130)`;
   const said = (source: string) => {
     const halves = bothHalves(source);
     return {

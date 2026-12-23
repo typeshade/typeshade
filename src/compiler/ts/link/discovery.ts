@@ -21,17 +21,26 @@ import {
 import type { ReadDocument } from '../specifier.js';
 import { shownPath } from './generated-names.js';
 import { beginsWithDirective } from './module-syntax.js';
-import { refusalSentence } from './refusal-sentences.js';
-import type { DiscoveredFile, ImportHooks, LinkRoot } from './types.js';
+import { plainLibraryOf, writtenTarget } from './plain/library.js';
+import type { PlainLibrary } from './plain/library.js';
+import { defaultImportSentence, refusalSentence } from './refusal-sentences.js';
+import type { DiscoveredFile, ImportHooks, LinkRoot, PlainTarget } from './types.js';
 
 export interface Discovery {
   readonly order: readonly DiscoveredFile[];
   readonly resolved: readonly ResolvedImport[];
   readonly refused: readonly RefusedImport[];
+  readonly plain: readonly PlainImport[];
+  readonly library: PlainLibrary;
   readonly diagnostics: readonly TsCompilerDiagnostic[];
 }
 
 export interface RefusedImport {
+  readonly file: DiscoveredFile;
+  readonly statement: Statement;
+}
+
+export interface PlainImport extends PlainTarget {
   readonly file: DiscoveredFile;
   readonly statement: Statement;
 }
@@ -65,8 +74,10 @@ export function discoverFiles(roots: readonly LinkRoot[], hooks: ImportHooks): D
   const resolved: ResolvedImport[] = [];
   const refused: RefusedImport[] = [];
   const notShader = new Set<string>();
+  const plain: PlainImport[] = [];
   const byPackageKey = new Map<string, DiscoveredFile>();
   const read = readerOf(hooks.readDocument);
+  const library = plainLibraryOf(hooks, read);
 
   const refuse = (file: DiscoveredFile, node: Node, message: string): void => {
     diagnostics.push({
@@ -124,18 +135,23 @@ export function discoverFiles(roots: readonly LinkRoot[], hooks: ImportHooks): D
       return known;
     }
     const viaPackage = !isRelativeSpecifier(specifier);
-    const notAShader = (): undefined =>
-      fail(
-        viaPackage
-          ? `"${specifier}" resolves to "${shownPath(target)}", which does not begin with ` +
-              `"use typeshade". A package publishes its shader modules under the "typeshade" ` +
-              `condition of "exports".`
-          : `"${specifier}" is not a shader module: it does not begin with "use typeshade". A ` +
-              `shader module imports only another shader module.`,
+    const asPlain = (found: string): undefined => {
+      if (isImportDeclaration(declaration)) {
+        plain.push({ file: from, statement: declaration, specifier, target: found });
+        return undefined;
+      }
+      return fail(
+        `"${specifier}" is a plain TypeScript file, and re-exporting from one in a shader ` +
+          `module is not supported yet. Import the names you use, and export constants of them.`,
       );
-    if (notShader.has(target)) return notAShader();
+    };
+    if (notShader.has(target)) return asPlain(target);
     if (read === undefined) return fail(NO_READ_DOCUMENT(specifier));
-    const text = read(target);
+    let text = read(target);
+    if (text === undefined) {
+      target = writtenTarget(target, specifier, read);
+      text = read(target);
+    }
     if (text === undefined) {
       return fail(
         `Cannot find the shader module "${specifier}" (looked for "${viaPackage ? shownPath(target) : target}").`,
@@ -143,7 +159,7 @@ export function discoverFiles(roots: readonly LinkRoot[], hooks: ImportHooks): D
     }
     if (!beginsWithDirective(target, text)) {
       notShader.add(target);
-      return notAShader();
+      return asPlain(target);
     }
     const file = parse(target, text, false, pkg?.name);
     if (key !== undefined) byPackageKey.set(key, file);
@@ -168,12 +184,7 @@ export function discoverFiles(roots: readonly LinkRoot[], hooks: ImportHooks): D
           continue;
         }
         if (clause.name !== undefined) {
-          refuse(
-            file,
-            clause.name,
-            `A shader module has no default export. Import the names you use: ` +
-              `import { name } from "${specifier}".`,
-          );
+          refuse(file, clause.name, defaultImportSentence(file.name, specifier, library));
           if (clause.namedBindings === undefined) {
             refused.push({ file, statement: s });
             continue;
@@ -207,5 +218,5 @@ export function discoverFiles(roots: readonly LinkRoot[], hooks: ImportHooks): D
     if (!files.has(fileName)) parse(fileName, root.text, true);
   }
   for (const file of [...order]) if (file.root) visit(file);
-  return { order, resolved, refused, diagnostics };
+  return { order, resolved, refused, plain, library, diagnostics };
 }

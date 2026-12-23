@@ -4,7 +4,7 @@ import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { f32T, i32T, storageTexel, u32T, vec2uT, voidT } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import { authorTypeText } from '../../context.js';
+import { authorTypeText, type LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
 import { lowerMultisampledCall } from './multisampled.js';
 import { arraySuffix } from './array-suffix.js';
@@ -131,6 +131,7 @@ export function lowerDepthTextureCall(
   args: readonly Expr[],
   node: CallExpression,
   sourceFile: SourceFile,
+  scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   if (tex.dim === '2d-ms')
@@ -191,6 +192,7 @@ export function lowerDepthTextureCall(
       node.arguments[refIndex]!,
       'depth_ref',
       sourceFile,
+      scope,
       diagnostics,
     );
     if (!ref) return undefined;

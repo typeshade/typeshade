@@ -1,6 +1,7 @@
-import type { DeviceOptions } from './device/types.js';
-import { keyRefusal } from './program.js';
+import type { Device, DeviceOptions } from './device/types.js';
+import { refuseUnknownKey } from '../core/option-keys.js';
 import type { SamplerOptions, TextureOptions } from './resources.js';
+import type { LoadOptions } from './runtime.js';
 
 const SAMPLER_KEYS: Record<keyof SamplerOptions, true> = {
   filter: true,
@@ -37,16 +38,25 @@ const DEVICE_KEYS: Record<KeyOfAny<DeviceOptions>, true> = {
   device: true,
 };
 
-function refuseUnknownKey(
-  call: string,
-  owner: string,
-  options: object,
-  table: Record<string, true>,
-): void {
-  const keys = Object.keys(table);
-  const key = Object.keys(options).find((k) => !keys.includes(k));
-  if (key !== undefined) throw new TypeError(keyRefusal(call, key, owner, keys));
-}
+const LOAD_KEYS: Record<keyof LoadOptions, true> = { console: true };
+
+type FuseOptions = NonNullable<Parameters<Device['fuse']>[1]>;
+
+const FUSE_KEYS: Record<keyof FuseOptions, true> = { chunk: true };
+
+const CHUNK_KEYS: Record<keyof NonNullable<FuseOptions['chunk']>, true> = {
+  key: true,
+  units: true,
+};
+
+export const refuseUnknownLoadKey = (options: object): void =>
+  refuseUnknownKey('device.load()', 'LoadOptions', options, LOAD_KEYS);
+
+export const refuseUnknownFuseKey = (at: string, options: object): void =>
+  refuseUnknownKey(at, 'the options object', options, FUSE_KEYS);
+
+export const refuseUnknownChunkKey = (at: string, chunk: object): void =>
+  refuseUnknownKey(at, 'chunk', chunk, CHUNK_KEYS, 'chunk.');
 
 export const refuseUnknownSamplerKey = (options: object): void =>
   refuseUnknownKey('device.sampler()', 'SamplerOptions', options, SAMPLER_KEYS);

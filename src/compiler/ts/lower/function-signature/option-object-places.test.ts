@@ -147,7 +147,7 @@ describe('a type that is also a value type stays a struct there (N9, L9, V1, N10
     const named = bothHalves(source('U'));
     const written = bothHalves(source('u32'));
     const warning =
-      '"vertex_index" has the type WGSL gives it, u32: write builtin<"vertex_index">, or run "tshc migrate".';
+      '"vertex_index" has the type WGSL gives it, u32: write builtin<"vertex_index">, or run "typeshade migrate".';
     expect(named.compiler).toEqual([]);
     expect(named.editor).toEqual([`typeshade TS8028: ${warning}`]);
     expect(written.editor).toEqual(named.editor);

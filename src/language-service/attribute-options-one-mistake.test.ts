@@ -167,13 +167,13 @@ describe('a wrong options type on builtin<...> or location<...>', () => {
     const halves = bothHalves(`${PRELUDE}${field}\n`);
     expect(halves.compiler).toEqual([]);
     expect(halves.editor).toEqual([
-      'typeshade TS8028: "frag_depth" has the type WGSL gives it, f32: write builtin<"frag_depth">, or run "tshc migrate".',
+      'typeshade TS8028: "frag_depth" has the type WGSL gives it, f32: write builtin<"frag_depth">, or run "typeshade migrate".',
     ]);
     const parameter = `@fragment export function fs(p: builtin<"position", vec4, { invariant: true }>): vec4 { return vec4(1.); }`;
     const second = bothHalves(`${PRELUDE}${parameter}\n`);
     expect(second.compiler).toEqual([]);
     expect(second.editor).toEqual([
-      'typeshade TS8028: "position" has the type WGSL gives it, vec4: write builtin<"position", { invariant: true }>, or run "tshc migrate".',
+      'typeshade TS8028: "position" has the type WGSL gives it, vec4: write builtin<"position", { invariant: true }>, or run "typeshade migrate".',
     ]);
   });
 });
