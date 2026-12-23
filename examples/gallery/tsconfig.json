@@ -1,9 +1,9 @@
 {
   // The gallery's project (change 0145, M4.7): each `host.ts` is checked as an application's host
   // file is, with the setup surface §64 documents, as `path/tsconfig.json` does for the path
-  // examples. `tshc sync` writes the host view of each `.shade.ts` beside it, and `moduleSuffixes`
+  // examples. `typeshade sync` writes the host view of each `.shade.ts` beside it, and `moduleSuffixes`
   // makes `./name.shade.ts` resolve to that view. `examples/gallery-hosts.test.ts` runs
-  // `tshc sync` and then `tsc -p` over this file.
+  // `typeshade sync` and then `tsc -p` over this file.
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "rootDir": "../..",

@@ -27,7 +27,7 @@ About 100 examples in the `"use typeshade"` source form. Each has a shader sourc
 
 - A `.shade.ts` file starts with `"use typeshade";`. It is not plain TypeScript.
 - A file that starts with `_` is a harness file. It is not an example.
-- `examples/gallery/tsconfig.json` sets `moduleSuffixes` to `[".typeshade", ""]`. So an import of a shader source resolves to the host view that `tshc sync` writes beside the source. The view is git-ignored.
+- `examples/gallery/tsconfig.json` sets `moduleSuffixes` to `[".typeshade", ""]`. So an import of a shader source resolves to the host view that `typeshade sync` writes beside the source. The view is git-ignored.
 - That tsconfig includes `*/host.ts` and `_drive.ts`. It excludes `**/*.shade.ts`.
 - Files use CRLF line endings.
 - Tests live in `examples`, never in a gallery folder.
@@ -42,7 +42,7 @@ About 100 examples in the `"use typeshade"` source form. Each has a shader sourc
 ## Commands
 
 ```bash
-bun run tshc sync    # write host views (gallery-hosts.test.ts runs it)
+bun run typeshade sync    # write host views (gallery-hosts.test.ts runs it)
 tsc -p examples/gallery/tsconfig.json
 bun run bake:goldens # after an intended emit change only
 ```
