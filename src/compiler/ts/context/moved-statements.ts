@@ -10,6 +10,17 @@ export abstract class MovedStatements {
 
   abstract defineTemp(prefix: string, type: ShaderType, mutable?: boolean): string;
 
+  keepingIf<R>(lower: () => R, keeps: (value: R) => boolean): R {
+    const mark = this.hoistMark();
+    const value = lower();
+    if (!keeps(value)) this.takeHoisted(mark);
+    return value;
+  }
+
+  withoutTrace<R>(lower: () => R): R {
+    return this.keepingIf(lower, () => false);
+  }
+
   withHoisting<R>(allowed: boolean, f: () => R): R {
     const saved = this.hoistable;
     this.hoistable = allowed;

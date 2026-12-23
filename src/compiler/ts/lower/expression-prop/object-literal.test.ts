@@ -95,3 +95,45 @@ ${FRAGMENT}`;
       givesEverywhere(result.module, want);
     });
 });
+
+const RECEIVERS: readonly (readonly [string, string, number])[] = [
+  ['the result of a call', 'f({ b: g(), a: 5, c: 0 }).b', 22],
+  ['a field of the literal', '({ b: g(), a: 5, c: 0 } as T).b', 22],
+  ['an arm of a choice', '(n > 0 ? ({ b: g(), a: 5, c: 0 } as T) : f({ a: 0, b: 0, c: 0 })).b', 22],
+  ['a list', '([{ b: g(), a: 5, c: 0 }] as array<T, 1>)[0].b', 22],
+  ['a new object', 'new C({ b: g(), a: 5, c: 0 }).s', 72],
+  ['a method of a new object', 'new C({ b: g(), a: 5, c: 0 }).twice()', 124],
+  ['a method of a list', 'la({ b: g(), a: 5, c: 0 }).reduce((s, v) => s + v, 0)', 27],
+  ['a call behind ?? too', 'f({ b: e() ?? 1, a: n, c: 0 }).b', 121],
+];
+
+describe('a literal in a receiver runs its calls once (Rule 7.9)', () => {
+  for (const [label, expression, want] of RECEIVERS)
+    it(`${label}: the oracle, the generated CPU code, WGSL and GLSL`, () => {
+      const source = `${HEAD.replace('function f(q: Q, v: f32): f32 { return q.p + q.r.a * 10 + q.r.b * 100 + v; }\n', '')}interface T { a: f32; b: f32; c: f32 }
+class C { s: f32; constructor(r: T) { this.s = r.a * 10 + r.b; } twice(): f32 { return this.s * 2; } }
+function f(r: T): T { return { a: r.a + 1, b: r.b, c: r.c }; }
+function la(r: T): array<f32, 3> { return [r.a, r.b, r.c]; }
+function t(): f32 { n = 1; return ${expression} + n * 10; }
+${FRAGMENT}`;
+      givesEverywhere(bothTake(source).result.module, want);
+    });
+});
+
+describe('a replaced value whose call only discards (Rule 7.9)', () => {
+  it('keeps the call in WGSL and GLSL', () => {
+    const { result, compiler, editor } = bothHalves(`"use typeshade";
+interface R { a: f32; b: f32 }
+function d(x: f32): f32 { if (x > 0.5) { discard; } return x; }
+@fragment export function fs(uv: location<0, vec2>): vec4 {
+  const r: R = { a: d(uv.x), a: 1, b: 2 };
+  return vec4(r.a, r.b, 0, 1);
+}
+`);
+    expect(compiler).toEqual([]);
+    expect(editor.map((x) => /^typescript (\d+):/.exec(x)?.[1])).toEqual(['1117']);
+    expect(result.wgsl).toMatch(/[^n] d\(/);
+    expect(emitGlslModule(result.module, 'fragment')).toMatch(/discard/);
+    expect(result.wgsl).toMatch(/discard/);
+  });
+});
