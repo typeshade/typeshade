@@ -29,6 +29,8 @@ import { pushDiag } from '../push-diag.js';
 import { lowerBody } from './body.js';
 import { objectWrites } from '../../object-reference/written.js';
 import { arrayLengthOf } from '../expression-prop.js';
+import { lengthIsKnown } from '../../array-size.js';
+import { fixedLengthOf } from '../fixed-length.js';
 import { holdIndexesOnce } from '../second-name.js';
 import { defineLoopElement } from '../for-of-element.js';
 import { isCodeSignature } from '../../syntax/code-signature.js';
@@ -154,9 +156,8 @@ function lowerForOfOver(
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
   const length =
-    array.type.size !== undefined
-      ? ({ op: 'lit', type: u32T, value: array.type.size } as const)
-      : arrayLengthOf(array, node.expression, sourceFile, scope, diagnostics);
+    fixedLengthOf(array.type, 'u32', scope) ??
+    arrayLengthOf(array, node.expression, sourceFile, scope, diagnostics);
   if (!length) return undefined;
   const elemType = array.type.elem;
   const mutable = (list.flags & NodeFlags.Let) !== 0;
@@ -252,9 +253,7 @@ function lowerForOfOver(
         op: 'add',
         step: 1,
         start: 0,
-        ...(array.type.size !== undefined
-          ? { bound: array.type.size, trips: array.type.size }
-          : {}),
+        ...(lengthIsKnown(array.type) ? { bound: array.type.size, trips: array.type.size } : {}),
       },
     };
   } finally {

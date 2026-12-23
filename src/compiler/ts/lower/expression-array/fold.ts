@@ -13,6 +13,7 @@ import { captureArguments } from '../local-functions/captures.js';
 import type { FunctionShape } from '../function-types.js';
 import { liftWritten } from '../function-args.js';
 import { typeArrayElement } from './element.js';
+import { loopExtremum, moduleArrayOf } from './extremum-loop.js';
 import { pushDiag } from '../push-diag.js';
 import { namedCallee } from '../local-functions/named-callee.js';
 
@@ -117,7 +118,8 @@ export function lowerArrayFold(
   const first = args[0];
   const asArray = first && first.type.kind === 'array';
   if ((name === 'min' || name === 'max') && asArray && args.length === 1) {
-    const out = unrollMinMax(name, first!);
+    const loop = moduleArrayOf(first!, scope);
+    const out = loop === undefined ? unrollMinMax(name, first!) : loopExtremum(name, loop, scope);
     if (typeof out === 'string') {
       pushDiag(diagnostics, sourceFile, node, out, TS_CODES.TYPE_MISMATCH);
       return undefined;

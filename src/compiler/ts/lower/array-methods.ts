@@ -18,6 +18,8 @@ import { movePendingShares } from './pending-shares.js';
 import { push } from './array-methods/push.js';
 import { runningValue } from './array-methods/running-value.js';
 import { bare, rootKey, pathRoot, rebase, pathKey } from './array-methods/capture-path.js';
+import { lengthIsKnown } from '../array-size.js';
+import { fixedLengthOf } from './fixed-length.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 import { lowerValueMethod } from './array-methods/value-methods.js';
 import { loopFunction, type Method } from './array-methods/loop-function.js';
@@ -34,6 +36,15 @@ const METHODS: ReadonlyMap<string, string> = new Map([
   ['findLastIndex', 'p'],
 ]);
 const VALUE_METHODS: ReadonlySet<string> = new Set(['fill', 'indexOf', 'lastIndexOf', 'includes']);
+
+const mapOfOpenLength = (shown: string, list: string, override: string | undefined): string =>
+  override === undefined
+    ? `"${shown}" would build an array as long as "${list}", which has no size before the ` +
+      `host binds it, and an array with none exists only in storage. Run "${list}.forEach(…)" ` +
+      `instead and store each value into a storage binding.`
+    : `"${shown}" would build an array as long as "${list}", whose length is the override ` +
+      `"${override}", and only a workgroup variable holds an array of such a length. Run ` +
+      `"${list}.forEach(…)" instead and store each value into one, or into a storage binding.`;
 
 export const isArrayMethod = (name: string): boolean =>
   METHODS.has(name) || VALUE_METHODS.has(name);
@@ -104,14 +115,12 @@ export function lowerArrayMethod(
       TS_CODES.ARITY_MISMATCH,
     );
   }
-  if (method === 'map' && size === undefined) {
+  if (method === 'map' && !lengthIsKnown(arrayType)) {
     return push(
       diagnostics,
       sourceFile,
       node,
-      `"${shown}" would build an array as long as "${recvText}", which has no size before the ` +
-        `host binds it, and an array with none exists only in storage. Run "${recvText}.forEach(…)" ` +
-        `instead and store each value into a storage binding.`,
+      mapOfOpenLength(shown, recvText, arrayType.sizeOverride),
       TS_CODES.UNSUPPORTED,
     );
   }
@@ -352,6 +361,7 @@ export function lowerArrayMethod(
         counter,
         outName,
         accName,
+        fixedLength: fixedLengthOf(arrayType, 'i32', scope),
         kernel: kernelArray,
         through,
       }),

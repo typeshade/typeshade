@@ -2,10 +2,18 @@ import { isZeroValue, zeroArrayOf } from './large-zero/marker.js';
 import type { Expr, FuncDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { i32T } from '../../core/ir/types.js';
+import { arraySize } from './array-size.js';
 import { authorTypeText } from './context.js';
 
-export function arraySize(t: ShaderType): number | undefined {
-  return t.kind === 'array' ? t.size : undefined;
+export function extremumRefusal(fn: 'min' | 'max', elem: ShaderType): string | undefined {
+  const numeric =
+    (elem.kind === 'scalar' && elem.scalar !== 'bool') ||
+    (elem.kind === 'vec' && elem.elem !== 'bool') ||
+    elem.kind === 'f64' ||
+    elem.kind === 'vec64';
+  return numeric
+    ? undefined
+    : `${fn}(xs) cannot compare ${authorTypeText(elem)} elements. Pass an array of numeric scalars or vectors.`;
 }
 
 export function unrollMinMax(fn: 'min' | 'max', xs: Expr): Expr | string {
@@ -13,13 +21,8 @@ export function unrollMinMax(fn: 'min' | 'max', xs: Expr): Expr | string {
   if (n === undefined) return `${fn}(xs) needs a fixed-size array.`;
   const elem = xs.type.kind === 'array' ? xs.type.elem : undefined;
   if (!elem) return `${fn}(xs) needs an array.`;
-  const numeric =
-    (elem.kind === 'scalar' && elem.scalar !== 'bool') ||
-    (elem.kind === 'vec' && elem.elem !== 'bool') ||
-    elem.kind === 'f64' ||
-    elem.kind === 'vec64';
-  if (!numeric)
-    return `${fn}(xs) cannot compare ${authorTypeText(elem)} elements. Pass an array of numeric scalars or vectors.`;
+  const refusal = extremumRefusal(fn, elem);
+  if (refusal !== undefined) return refusal;
   let acc: Expr = { op: 'index', type: elem, base: xs, idx: { op: 'lit', type: i32T, value: 0 } };
   for (let i = 1; i < n; i++) {
     acc = {
@@ -38,6 +41,13 @@ export function unrollZip(
   fn: FuncDecl,
   leading: readonly Expr[] = [],
 ): Expr | string {
+  const open = [xs, ys].find((e) => e.type.kind === 'array' && e.type.sizeOverride !== undefined);
+  if (open !== undefined) {
+    return (
+      `zip builds an array of the length of its two, and ${authorTypeText(open.type)} takes its ` +
+      'length from an override: write a loop that stores each value.'
+    );
+  }
   const nx = arraySize(xs.type);
   const ny = arraySize(ys.type);
   if (nx === undefined || ny === undefined) return 'zip needs fixed-size arrays.';

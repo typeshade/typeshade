@@ -2427,6 +2427,12 @@ The emitted WGSL keeps `WG_SIZE` in both declarations. The host chooses a specia
 is supported only as the outer array in workgroup memory, and WebGPU accepts only positive sizes
 within the active device's limits.
 
+`scratch.length` is the value that the pipeline gives, on every tier: `i32(WG_SIZE)` in the WGSL.
+A loop over the array, an array method and `max(scratch)` visit each element that the pipeline
+allocates. `scratch.map(f)` is refused (TS8099), since only workgroup memory holds an array of such a
+length: run `scratch.forEach(…)` and store each value. The length is no constant, so it is no
+`case` and no length of a new array.
+
 **An override may not take the name of a struct field or a resource.** That `#define` is a
 preprocessor substitution, so it rewrites every later occurrence of the name, a declaration
 included: an override called `uv` beside a `@location(0) uv` varying emitted `#define uv 0.85`
