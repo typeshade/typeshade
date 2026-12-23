@@ -194,9 +194,9 @@ export function lowerObjectLiteral(
   }
   const at = new Map(match.fields.map((f, i) => [f.name, i]));
   const lastWritten = new Map(given.map((g, i) => [g.name, i]));
-  const order = given.flatMap(({ name, expr }, i): Written[] => {
-    if (lastWritten.get(name) === i) return [at.get(name)!];
-    return scope.runsCode(expr) ? [expr] : [];
+  const order = given.flatMap(({ name, expr, node: from }, i): Written[] => {
+    if (lastWritten.get(name) === i) return [{ value: at.get(name)!, from }];
+    return scope.runsCode(expr) ? [{ value: expr, from }] : [];
   });
   return constructInOrder({ op: 'construct', type: structT(match.name), args }, order, scope);
 }
@@ -367,7 +367,7 @@ function lowerRecordLiteral(
   }
   return constructInOrder(
     { op: 'construct', type: t, args },
-    [...values.keys()].map((k) => rec.keys.indexOf(k)),
+    [...values].map(([k, from]) => ({ value: rec.keys.indexOf(k), from })),
     scope,
   );
 }

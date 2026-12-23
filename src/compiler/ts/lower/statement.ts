@@ -71,6 +71,7 @@ import { lowerSwitch } from './control/switch.js';
 import { refusedBySemantics } from '../semantic.js';
 import { withSpan } from '../span.js';
 import { TS_CODES } from '../codes.js';
+import { peeking } from './peek.js';
 import { pushDiag } from './push-diag.js';
 import { truncate } from './statement/truncate.js';
 import { lowerSuperCall } from './statement/declaration-forms.js';
@@ -116,7 +117,7 @@ export function lowerStatement(
   }
   if (lowered === undefined) {
     for (const s of hoisted) withSpan(s, sourceFile, node);
-    return hoisted.length > 0 ? hoisted : undefined;
+    return hoisted.length > 0 ? asOneUnit(hoisted, []) : undefined;
   }
   const list = Array.isArray(lowered) ? lowered : [lowered];
   for (const s of list) withSpan(s, sourceFile, node);
@@ -199,10 +200,12 @@ function lowerStatementKind(
       scope.returnType() ?? entryResultStruct(node.expression, sourceFile, scope, diagnostics);
     if (contextual === null) return undefined;
     const returning = scope.ownerNode();
-    let expr =
+    const first = scope.tentatively(() =>
       returning !== undefined && isCallerDecided(sourceFile, returning)
-        ? lowerExpression(node.expression, sourceFile, scope, diagnostics, contextual)
-        : lowerIntoPlace(node.expression, contextual, sourceFile, scope, diagnostics);
+        ? lowerExpression(node.expression!, sourceFile, scope, diagnostics, contextual)
+        : lowerIntoPlace(node.expression!, contextual, sourceFile, scope, diagnostics),
+    );
+    let expr = first.value;
     if (expr && scope.inferredReturn() !== undefined && contextual === undefined) {
       const builtin = (callee: string): boolean =>
         scope.resolveCallee(callee) === undefined && scope.resolve(callee) === undefined;
@@ -212,11 +215,12 @@ function lowerStatementKind(
           ? mainReadTypes(origin.reaches, sourceFile)
           : undefined;
       if (onMain !== undefined) {
-        const scratch: TsCompilerDiagnostic[] = [];
-        const again = withReadTypes(onMain, () =>
-          lowerExpression(node.expression!, sourceFile, scope, scratch),
-        );
-        if (again !== undefined && scratch.length === 0) expr = again;
+        const again = (said: TsCompilerDiagnostic[]): Expr | undefined =>
+          withReadTypes(onMain, () => lowerExpression(node.expression!, sourceFile, scope, said));
+        if (peeking(scope, (said) => again(said) !== undefined && said.length === 0)) {
+          first.drop();
+          expr = again([]);
+        }
       }
       const fnNode = scope.ownerNode();
       if (

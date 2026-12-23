@@ -1,40 +1,45 @@
-import type { Node } from 'typescript/ast';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../core/ir/types.js';
 import { EFFECTFUL_INTRINSICS } from '../../../core/passes/effects.js';
 import { eachExpr } from '../../../core/ir/visit.js';
+import type { ShaderType } from '../../../core/ir/types.js';
+import { RevertibleNames } from './revertible-names.js';
+import { StandingMoves, type MovedFrom } from './standing-moves.js';
 import { asOneUnit, heldForOrder, movedInto, movedTempOf } from '../sequence/moved.js';
 
-export abstract class MovedStatements {
+export interface Tentative<R> {
+  readonly value: R;
+  readonly drop: () => void;
+}
+
+export abstract class MovedStatements extends RevertibleNames {
   private hoistable = false;
   private readonly hoisted: Stmt[] = [];
-  private readonly chainAliases = new Map<Node, (() => Expr) | undefined>();
-  private readonly aliasUndo: (() => void)[] = [];
+  private readonly moves = new StandingMoves();
 
-  abstract defineTemp(prefix: string, type: ShaderType, mutable?: boolean): string;
-
-  keepingIf<R>(lower: () => R, keeps: (value: R) => boolean): R {
-    const [mark, aliases] = [this.hoistMark(), this.aliasUndo.length];
-    const value = lower();
-    if (!keeps(value)) {
-      this.takeHoisted(mark);
-      while (this.aliasUndo.length > aliases) this.aliasUndo.pop()!();
+  tentatively<R>(lower: () => R): Tentative<R> {
+    const [statements, names] = [this.hoisted.length, this.namesMark()];
+    const drop = (): void => {
+      this.hoisted.splice(statements);
+      this.revertNames(names);
+    };
+    try {
+      return { value: lower(), drop };
+    } catch (thrown) {
+      drop();
+      throw thrown;
     }
-    return value;
-  }
-
-  setChainAlias(node: Node, make: (() => Expr) | undefined): void {
-    const before = this.chainAliases.get(node);
-    this.chainAliases.set(node, make);
-    this.aliasUndo.push(() => this.chainAliases.set(node, before));
-  }
-
-  chainAlias(node: Node): (() => Expr) | undefined {
-    return this.chainAliases.get(node);
   }
 
   withoutTrace<R>(lower: () => R): R {
-    return this.keepingIf(lower, () => false);
+    const { value, drop } = this.tentatively(lower);
+    drop();
+    return value;
+  }
+
+  keepingIf<R>(lower: () => R, keeps: (value: R) => boolean): R {
+    const { value, drop } = this.tentatively(lower);
+    if (!keeps(value)) drop();
+    return value;
   }
 
   withHoisting<R>(allowed: boolean, f: () => R): R {
@@ -51,16 +56,34 @@ export abstract class MovedStatements {
     return this.hoistable;
   }
 
-  hoistTemp(prefix: string, init: Expr): Expr {
-    const name = this.defineTemp(prefix, init.type);
-    this.hoisted.push(movedInto(name, { s: 'let', name, expr: init }));
-    return { op: 'varref', type: init.type, name };
+  hoistTemp(prefix: string, init: Expr, from: MovedFrom): Expr {
+    return this.movedOnce(from, prefix, [init], init.type, false, (name) => [
+      { s: 'let', name, expr: init },
+    ]);
   }
 
-  hoistOperand(prefix: string, operand: Expr): Expr {
-    const temp = this.hoistTemp(prefix, operand);
-    heldForOrder(this.hoisted.at(-1)!);
-    return temp;
+  hoistOperand(prefix: string, operand: Expr, from: MovedFrom): Expr {
+    return this.movedOnce(from, prefix, [operand], operand.type, false, (name) => [
+      heldForOrder({ s: 'let', name, expr: operand }),
+    ]);
+  }
+
+  private movedOnce(
+    from: MovedFrom,
+    prefix: string,
+    parts: readonly (Expr | Stmt)[],
+    type: ShaderType,
+    mutable: boolean,
+    make: (name: string) => Stmt[],
+  ): Expr {
+    const standing = this.moves.tempOf(from, prefix, parts, this.hoisted);
+    if (standing !== undefined) return { ...standing };
+    const name = this.defineTemp(prefix, type, mutable);
+    const statements = make(name).map((s) => movedInto(name, s));
+    this.hoisted.push(...statements);
+    const temp: Expr = { op: 'varref', type, name };
+    this.moves.record(from, { prefix, parts, temp, statements });
+    return { ...temp };
   }
 
   runsCode(e: Expr): boolean {
@@ -77,13 +100,14 @@ export abstract class MovedStatements {
     return this.hoisted.some((s) => movedTempOf(s) === name);
   }
 
-  hoistVar(prefix: string, init: Expr): Expr {
-    const name = this.defineTemp(prefix, init.type, true);
-    this.hoisted.push(movedInto(name, { s: 'var', name, type: init.type, init }));
-    return { op: 'varref', type: init.type, name };
+  hoistVar(prefix: string, init: Expr, from: MovedFrom): Expr {
+    return this.movedOnce(from, prefix, [init], init.type, true, (name) => [
+      { s: 'var', name, type: init.type, init },
+    ]);
   }
 
   selectWithSetup(
+    from: MovedFrom,
     cond: Expr,
     ifTrue: Expr,
     ifFalse: Expr,
@@ -92,18 +116,19 @@ export abstract class MovedStatements {
   ): Expr {
     if (yes.length === 0 && no.length === 0)
       return { op: 'select', type: ifTrue.type, cond, ifTrue, ifFalse };
-    const name = this.defineTemp('_opt_branch', ifTrue.type, true);
-    const target: Expr = { op: 'varref', type: ifTrue.type, name };
-    const branch: Stmt = {
-      s: 'if',
-      arms: [{ cond, body: asOneUnit(yes, [{ s: 'assign', target, expr: ifTrue }]) }],
-      elseBody: asOneUnit(no, [{ s: 'assign', target, expr: ifFalse }]),
-    };
-    this.hoisted.push(
-      movedInto(name, { s: 'var', name, type: ifTrue.type }),
-      movedInto(name, branch),
-    );
-    return target;
+    const { type } = ifTrue;
+    const parts = [cond, ...yes, ...no, ifTrue, ifFalse];
+    return this.movedOnce(from, '_opt_branch', parts, type, true, (name) => {
+      const target: Expr = { op: 'varref', type, name };
+      return [
+        { s: 'var', name, type },
+        {
+          s: 'if',
+          arms: [{ cond, body: asOneUnit(yes, [{ s: 'assign', target, expr: ifTrue }]) }],
+          elseBody: asOneUnit(no, [{ s: 'assign', target, expr: ifFalse }]),
+        },
+      ];
+    });
   }
 
   hoistMark(): number {

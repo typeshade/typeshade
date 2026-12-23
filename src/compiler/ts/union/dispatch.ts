@@ -149,7 +149,7 @@ export function dispatchOnTags(
   };
   return afterOperands(
     build(0, []),
-    settled.map((s) => s.value),
+    settled.map((s) => ({ node: s.operand.node, value: s.value })),
     scope,
   );
 }

@@ -8,6 +8,7 @@ import {
 } from './bindings.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { BinaryExpression, Identifier, SourceFile } from 'typescript/ast';
+import { isElementAccessExpression, isPropertyAccessExpression } from 'typescript/ast/is';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -27,6 +28,7 @@ import { retargetIntLitCtx } from '../../lit-coerce.js';
 import { refuseReadonlyWrite } from '../class-access.js';
 import { pushDiag } from './diagnostic.js';
 import { anOf } from './sentences.js';
+import { bindIndexes } from '../statement/bind-indexes.js';
 import { lowerOptionalOperand, once } from './operands.js';
 
 export function lowerNullish(
@@ -65,12 +67,12 @@ export function lowerNullish(
   if (right === undefined) return undefined;
   right = retargetIntLitCtx(right, node.right, inner);
   if (typeKey(right.type) === typeKey(inner)) {
-    return scope.selectWithSetup(presentFlagOf(v), valueOf(v, inner), right, [], rightSetup);
+    return scope.selectWithSetup(node, presentFlagOf(v), valueOf(v, inner), right, [], rightSetup);
   }
   if (isOptional(right.type) && typeKey(optionalInner(right.type)!) === typeKey(inner)) {
     const present =
       typeKey(right.type) === typeKey(v.type) ? v : presentOf(right.type, valueOf(v, inner));
-    return scope.selectWithSetup(presentFlagOf(v), present, right, [], rightSetup);
+    return scope.selectWithSetup(node, presentFlagOf(v), present, right, [], rightSetup);
   }
   pushDiag(
     diagnostics,
@@ -87,12 +89,19 @@ export function lowerNullishAssign(
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-): Stmt | undefined {
+): Stmt | Stmt[] | undefined {
   const b = optionalBindingOf(node.left, scope);
   if (b === undefined) {
-    const place = isMemberPath(node.left)
-      ? scope.lower.lvalue(node.left, sourceFile, scope, diagnostics)
-      : lowerOptionalOperand(node.left, sourceFile, scope, diagnostics);
+    const target = skipParens(node.left);
+    const written =
+      isPropertyAccessExpression(target) || isElementAccessExpression(target)
+        ? scope.lower.lvalue(node.left, sourceFile, scope, diagnostics)
+        : lowerOptionalOperand(node.left, sourceFile, scope, diagnostics);
+    const indexes: Stmt[] = [];
+    const place =
+      written !== undefined && scope.runsCode(written)
+        ? bindIndexes(written, scope, indexes)
+        : written;
     if (
       place === undefined ||
       refuseReadonlyWrite(place, node.left, sourceFile, scope, diagnostics)
@@ -122,7 +131,7 @@ export function lowerNullishAssign(
       );
       return undefined;
     }
-    return {
+    const store: Stmt = {
       s: 'if',
       arms: [
         {
@@ -131,6 +140,7 @@ export function lowerNullishAssign(
         },
       ],
     };
+    return indexes.length === 0 ? store : [...indexes, store];
   }
   if (refusesWrite(writeRules(b), false)) {
     pushDiag(

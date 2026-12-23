@@ -25,7 +25,7 @@ export function once(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   if (readsOnce(value)) return value;
-  if (scope.canHoist()) return scope.hoistTemp('_opt', value);
+  if (scope.canHoist()) return scope.hoistTemp('_opt', value, node);
   pushDiag(
     diagnostics,
     sourceFile,

@@ -30,8 +30,8 @@ export function argumentsOnce(
         if (value === undefined) return undefined;
         const staysThere = isObject(value.type) && isPlace(value) && !scope.runsCode(value);
         if (staysThere || value.op === 'lit') once.push(value);
-        else if (writes(i)) once.push(scope.hoistVar('_arg', value));
-        else once.push(scope.hoistOperand('_arg', value));
+        else if (writes(i)) once.push(scope.hoistVar('_arg', value, args[i]!));
+        else once.push(scope.hoistOperand('_arg', value, args[i]!));
       }
       return once;
     },

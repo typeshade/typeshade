@@ -110,8 +110,6 @@ export function cloneIr<T>(value: T): T {
 
 export class LoweringScope extends MovedStatements {
   private readonly frames: Map<string, Binding>[] = [new Map()];
-  private readonly takenIr = new Set<string>();
-  private readonly byIr = new Map<string, Binding>();
   private ownerDecl: FuncDecl | undefined;
   private resourceStructs: ReadonlySet<string> = new Set();
   private superCtorInfo: SuperCtor | undefined;
@@ -708,15 +706,11 @@ export class LoweringScope extends MovedStatements {
             binding.irName ?? binding.name,
             reserveModuleNames ? (n) => this.namesModuleDecl(n) : undefined,
           );
-    this.takenIr.add(ir);
+    this.takeIrName(ir);
     const stored: Binding = ir === binding.name ? binding : { ...binding, irName: ir };
     top.set(binding.name, stored);
-    this.byIr.set(ir, stored);
+    this.bindIr(ir, stored);
     return stored;
-  }
-
-  sourceNames(): Map<string, string> {
-    return new Map([...this.byIr].map(([ir, b]) => [ir, b.name]));
   }
 
   defineAlias(name: string, target: Binding): void {
@@ -725,31 +719,10 @@ export class LoweringScope extends MovedStatements {
     top.set(name, target);
   }
 
-  defineTemp(prefix: string, type: ShaderType, mutable = false): string {
-    const ir = this.allocIrName(prefix, (n) => this.namesModuleDecl(n));
-    this.byIr.set(ir, { kind: 'local', name: ir, type, mutable });
-    return ir;
-  }
-
-  private namesModuleDecl(name: string): boolean {
+  protected namesModuleDecl(name: string): boolean {
     if (this.structs.has(name) || this.callees.has(name)) return true;
     for (const fn of this.callees.values()) if (fn.name === name) return true;
     return false;
-  }
-
-  private allocIrName(name: string, reserved: (n: string) => boolean = () => false): string {
-    const free = (n: string): boolean => !this.takenIr.has(n) && !reserved(n);
-    if (free(name)) {
-      this.takenIr.add(name);
-      return name;
-    }
-    for (let n = 1; ; n++) {
-      const candidate = `${name}_${n}`;
-      if (free(candidate)) {
-        this.takenIr.add(candidate);
-        return candidate;
-      }
-    }
   }
 
   resolve(name: string): Binding | undefined {
@@ -763,10 +736,6 @@ export class LoweringScope extends MovedStatements {
 
   resolveModuleValue(emitted: string): Binding | undefined {
     return this.frames[0]!.get(emitted);
-  }
-
-  resolveIr(name: string): Binding | undefined {
-    return this.byIr.get(name);
   }
 
   hasInCurrent(name: string): boolean {
