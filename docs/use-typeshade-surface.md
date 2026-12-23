@@ -6246,7 +6246,8 @@ keep the explicit conversion. Each is refused without it (Rule 5.3):
 - a typed `f32` as one arm of `?:`, `??` or `select` whose other arm is a double: write `f64(x)`.
 
 A double goes into the place of an `f32` through a conversion too: `f32(a)`, `vec3(w)`, `mat3(n)`. The
-refusal of an operator, an assignment or a declaration names the conversion, where one compiles:
+refusal of an operator, an assignment or a declaration names the conversion of a number, or of a
+vector or a matrix of numbers, where one compiles:
 
 ```
 Type mismatch: cannot * mat3x3 and f64. A matrix of f32 is not widened to a matrix of doubles; convert it with mat3x3<f64>(x).
@@ -6331,7 +6332,8 @@ meaning yet (OD-9, OD-12). `docs/gap-register.md` §3.10 has the work that each 
   (§64, §67). A kernel function that takes such a matrix runs on the CPU tier (§65);
 - a loop of a kernel function that writes an `array<f64>`, on WebGL2: the call runs on the CPU tier
   (§65);
-- `grad` of a function that computes with doubles.
+- `grad` with respect to a double, and a derivative that reaches the result through one. A double
+  that feeds only a comparison, an integer or a step function is taken.
 
 **Across an entry boundary.** A double cannot be a varying. A `location<n, T>` field interpolates
 each of its two `f32` words on its own, and the interpolation of the words is not the

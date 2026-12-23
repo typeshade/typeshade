@@ -69,7 +69,7 @@ export function t(n: i32, m: u32): f32 {
   });
 
   it.each(['i += 16777216;', '[i, k] = [i + 16777216, k + 1];'])(
-    'splits the integer of a small header whose body writes the counter by %s',
+    'converts all the bits of the counter of a small header whose body writes it by %s',
     (write) => {
       const source = `"use typeshade";
 export function t(): f32 {

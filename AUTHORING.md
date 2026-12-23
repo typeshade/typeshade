@@ -1759,9 +1759,11 @@ vector parameter, pass `{ direction: [...] }` and the result is the derivative a
 A construct with no derivative rule is refused with `SD0118` naming it, a texture sample, a
 derivative builtin, a conversion from an `f64` or a struct the parameter would flow into among
 them, and only when the parameter reaches it; the pass never returns a zero derivative it did not
-derive. A conversion from an `f64` is refused only when the result reads its value too. The
-generated function is checked against a central finite difference on the oracle, which is how to
-check one of your own.
+derive. A conversion from an `f64` is refused only when the result reads its value too. The pass
+follows the statements in order, and each lane, field and element of its own: a value that is
+written over before the result reads it is taken, and so is `v.y` where `v.x` holds the conversion.
+A branch counts as one that may run or not, and so does the body of a loop. The generated function
+is checked against a central finite difference on the oracle, which is how to check one of your own.
 
 `grad(m, fn, wrt, { mode: 'reverse' })` differentiates with respect to every name of `wrt` at
 once (change 0056). The new function, `<fn>_vjp` by default, takes the same arguments followed

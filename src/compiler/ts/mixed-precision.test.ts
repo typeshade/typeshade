@@ -95,7 +95,7 @@ describe('a refusal beside a double names a conversion that compiles', () => {
     ['let r = a; r += v;', '+= f64 and vec3', 'Types must match.'],
     ['const r = vb * a;', '* vec3b and f64', 'Types must match.'],
     ['let r = vb; r += w;', '+= vec3b and vec3f64', `${ELEMENT}.`],
-  ])('`%s` has none, and names none', (written, types, why) => {
+  ])('`%s` names none', (written, types, why) => {
     const sentence = `Type mismatch: cannot ${types}. ${why}`;
     expect(bothRefuse(program(written), 'TS8003', sentence).compiler).toHaveLength(1);
   });

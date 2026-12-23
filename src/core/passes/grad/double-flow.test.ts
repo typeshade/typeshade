@@ -2,7 +2,8 @@ import { describe, expect, it } from 'bun:test';
 import { compile } from '../../../compiler/ts/compile.js';
 import { compileModule } from '../../oracle.js';
 import { grad, type GradOptions } from '../grad.js';
-import type { ModuleDecl } from '../../ir/nodes.js';
+import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
+import { boolT, f32T } from '../../ir/types.js';
 
 const MODES = ['forward', 'reverse'] as const;
 
@@ -38,6 +39,7 @@ class Sum {
   twice(v: f64): void { this.add(v); this.add(v); }
   grown(v: f64): bool { this.a += v; return v < 0.; }
   note(v: f64): void { this.b = f32(v); }
+  clear(): void { this.a = 4.; this.b = 2.; }
 }
 function square(a: f64): f64 { return a * a; }
 function narrowed(a: f64): f32 { return f32(a) * 2.; }
@@ -46,6 +48,7 @@ function store(v: f64): void { kept = v; }
 function stored(): f32 { return f32(kept); }
 function second(a: f64, b: f64): f64 { return b; }
 function chosen(a: f64, b: f32): f32 { return a > 1. ? b * b : b; }
+function forgotten(): f32 { kept = 2.; return 1.; }
 `;
 const NEW_SUM = 'const p = new Sum();';
 
@@ -57,6 +60,9 @@ const lost = (fn: string, from: string, to: string): string =>
 const LOST = lost('f', 'f64', 'f32');
 
 const TWICE = 'const d = f32(f64(x) * 2.);';
+const HELD = 'let d = f32(f64(x) * 2.);';
+const TURNS = 'let d = 0.; let y = 0.; for (let i = 0; i < 3; i++)';
+const PAIR = 'let v = vec2(1.); v.x = f32(f64(x));';
 
 describe.each(MODES)('grad (%s): a derivative that an f64 would lose is refused', (mode) => {
   it.each([
@@ -112,6 +118,42 @@ describe.each(MODES)('grad (%s): a derivative that an f64 would lose is refused'
       lost('stored', 'f64', 'f32'),
     ],
     ['a static field', 'Sum.put(f64(x) * x); return f32(Sum.last);', LOST],
+    ['one arm of a conditional', 'const d = x > 9. ? x : f32(f64(x)); return d * x;', LOST],
+    ['a conditional of doubles', 'const a: f64 = x > 9. ? f64(2.) : f64(x); return f32(a);', LOST],
+    ['a value that one branch leaves', `${HELD} if (x > 9.) { d = x; } return d * x;`, LOST],
+    ['a value that a branch returns', `${HELD} if (x < 9.) { return d; } d = x; return d;`, LOST],
+    [
+      'a value that one case leaves',
+      `${HELD} switch (i32(x)) { case 1: d = x; break; case 2: break; default: d = x; } return d;`,
+      LOST,
+    ],
+    [
+      'a value that no case may take',
+      `${HELD} switch (i32(x)) { case 1: d = x; break; } return d;`,
+      LOST,
+    ],
+    [
+      'a turn that continues',
+      `${TURNS} { y += d; d = f32(f64(x)); if (i < 2) { continue; } d = 0.; } return y;`,
+      LOST,
+    ],
+    [
+      'a turn that breaks',
+      `${TURNS} { d = f32(f64(x)); if (i > 1) { break; } d = 0.; } return d;`,
+      LOST,
+    ],
+    ['a lane that a product mixes', `${PAIR} return dot(v, vec2(0., x));`, LOST],
+    ['a swizzle that takes the lane', `${PAIR} const w = v.yx; return w.y * x;`, LOST],
+    [
+      'an element at a varying index',
+      'const xs: array<f32, 2> = [f32(f64(x)), 2.]; let k = 0; for (let i = 0; i < 2; i++) { k = i; } return xs[k] * x;',
+      LOST,
+    ],
+    [
+      'a module variable that a call may overwrite',
+      'kept = f64(x); const u = x > 9. ? forgotten() : 1.; return f32(kept) * u;',
+      LOST,
+    ],
   ])('%s: %s', (_what, body, message) => {
     expect(refusal(`${HELPERS}export function f(x: f32): f32 { ${body} }`, { mode })).toBe(message);
   });
@@ -134,6 +176,39 @@ describe.each(MODES)('grad (%s): a derivative that an f64 would lose is refused'
     ['a converted value that nothing reads', `${TWICE} return x * x;`, 3, 6],
     ['an argument that the helper leaves out', 'return x * f32(second(f64(x), f64(2.)));', 3, 2],
     ['a method whose field the result does not read', `${NEW_SUM} p.note(f64(x)); return x;`, 3, 1],
+    ['a value written over', `${HELD} d = x; return d * x;`, 3, 6],
+    ['a double written over', 'let a = f64(x); a = 4.; return f32(a) * x;', 3, 4],
+    [
+      'a value that both branches write over',
+      `${HELD} if (x > 1.) { d = x; } else { d = 1.; } return d * x;`,
+      3,
+      6,
+    ],
+    [
+      'a value that every case writes over',
+      `${HELD} switch (i32(x)) { case 1: d = 1.; break; default: d = x; } return d * x;`,
+      3,
+      6,
+    ],
+    [
+      'a value that every turn writes over',
+      `${TURNS} { d = f32(f64(x)); d = x; if (i > 1) { break; } y += d; } return y * x;`,
+      3,
+      12,
+    ],
+    ['another lane', `${PAIR} v.y = x; return v.y * x;`, 3, 6],
+    ['another lane of a sum', `${PAIR} const w = sin(v) + v; return w.y;`, 3, 0],
+    ['another lane of a swizzle', `${PAIR} const w = v.yx; return w.x * x;`, 3, 1],
+    ['another column', 'const m = mat2(vec2(f32(f64(x))), vec2(5.)); return m[1].x * x;', 3, 5],
+    ['another element', 'const xs: array<f32, 2> = [f32(f64(x)), 2.]; return xs[1] * x;', 3, 2],
+    ['another field', `${NEW_SUM} p.add(f64(x)); p.b = 3.; return p.b * x;`, 3, 3],
+    ['a field that a method resets', `${NEW_SUM} p.note(f64(x)); p.clear(); return p.b * x;`, 3, 2],
+    [
+      'a double that a method resets',
+      `${NEW_SUM} p.add(f64(x)); p.clear(); return f32(p.a) * x;`,
+      3,
+      4,
+    ],
   ])('differentiates beside %s: %s', (_what, body, at, want) => {
     const source = `${HELPERS}export function f(x: f32): f32 { ${body} }`;
     expect(derivative(source, at, { mode })).toBeCloseTo(want, 12);
@@ -143,6 +218,59 @@ describe.each(MODES)('grad (%s): a derivative that an f64 would lose is refused'
 it('grad (forward) differentiates beside a module variable that the result does not read', () => {
   const source = `${HELPERS}export function f(x: f32): f32 { store(f64(x)); return x * x; }`;
   expect(derivative(source, 3, { mode: 'forward' })).toBe(6);
+});
+
+it('grad (forward) differentiates beside a module variable that is written over', () => {
+  const source = `${HELPERS}export function f(x: f32): f32 { store(f64(x)); const u = forgotten(); return f32(kept) * u * x; }`;
+  expect(derivative(source, 3, { mode: 'forward' })).toBe(2);
+});
+
+it('grad (forward) refuses only a lane along which it differentiates', () => {
+  const { module } = compile(`"use typeshade";
+export function f(v: vec2): f32 { return v.x * f32(f64(v.y) * 2.); }`);
+  const along = (direction: readonly number[]) => {
+    const made = grad(module!, 'f', 'v', { direction });
+    return compileModule(made.module).fns[made.name]!([3, 5]);
+  };
+  expect(along([1, 0])).toBe(10);
+  expect(() => along([1, 1])).toThrow(LOST);
+});
+
+it('grad ends on a function that calls itself', () => {
+  const module = moduleOf(`function g(a: f64): f32 { return f32(a); }
+export function f(x: f32): f32 { return g(f64(x)); }`);
+  const [g, f] = module.funcs as [FuncDecl, FuncDecl];
+  const a: Expr = { op: 'param', type: { kind: 'f64' }, name: 'a' };
+  const small: Expr = {
+    op: 'compare',
+    type: boolT,
+    cop: '<',
+    a,
+    b: { op: 'lit', type: { kind: 'f64' }, value: 1 },
+  };
+  const again: Stmt = { s: 'return', expr: { op: 'call', type: f32T, fn: 'g', args: [a] } };
+  const body: Stmt[] = [{ s: 'if', arms: [{ cond: small, body: g.body }] }, again];
+  const recursive = { ...module, funcs: [{ ...g, body }, f] };
+  expect(() => grad(recursive, 'f', 'x')).toThrow(lost('g', 'f64', 'f32'));
+});
+
+it('grad reads an argument by reference when the call begins', () => {
+  const module = moduleOf(`export function f(x: f32): f32 {
+  let d = x;
+  const put = (): f32 => { d = f32(f64(x)); return 1.; };
+  const h = (k: f32): f32 => { d *= k; return d; };
+  return h(put());
+}`);
+  const [f, ...helpers] = module.funcs as [FuncDecl, ...FuncDecl[]];
+  const [first, put, last] = f.body as [
+    Stmt,
+    Extract<Stmt, { s: 'let' }>,
+    Extract<Stmt, { s: 'return' }>,
+  ];
+  const h = last.expr as Extract<Expr, { op: 'call' }>;
+  const nested: Stmt = { s: 'return', expr: { ...h, args: [h.args[0]!, put.expr] } };
+  const inOneCall = { ...module, funcs: [{ ...f, body: [first, nested] }, ...helpers] };
+  expect(() => grad(inOneCall, 'f', 'x')).toThrow(lost('f_put', 'f64', 'f32'));
 });
 
 describe('grad (reverse): an adjoint of the author', () => {

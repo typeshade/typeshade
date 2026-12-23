@@ -113,7 +113,12 @@ export function grad(
         'reverse mode takes no direction: it returns the adjoint of every name of wrt for the seed dy',
       );
     const names = typeof wrt === 'string' ? [wrt] : wrt;
-    refuseDoubleFlow(m, fn, names, Object.keys(opts.custom ?? {}));
+    refuseDoubleFlow(
+      m,
+      fn,
+      new Map(names.map((name) => [name, 'kept'])),
+      Object.keys(opts.custom ?? {}),
+    );
     return gradReverse(m, fn, names, opts.name, opts.checkpoints, opts.custom);
   }
   if (typeof wrt !== 'string') {
@@ -140,7 +145,8 @@ export function grad(
   if (taken.has(name))
     throw refuse(`the module already has a function "${name}"; pass another name as opts.name`);
   taken.add(name);
-  refuseDoubleFlow(m, fn, [param], []);
+  const along = opts?.direction?.map((d) => (d === 0 ? 'none' : 'kept')) ?? 'kept';
+  refuseDoubleFlow(m, fn, new Map([[param, along]]), []);
 
   const ctx = new GradContext(m, taken);
   const env = new Map<string, Expr | null>();
