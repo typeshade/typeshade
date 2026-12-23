@@ -52,4 +52,9 @@ describe('a vector written with an element type argument (change 0155)', () => {
     expect(out).toHaveLength(source.length);
     expect(out.replace(/\s+/g, ' ')).toBe('let a: vec3i , b: array<vec4 , 2>, c: vec3<Foo>');
   });
+
+  it('keeps the argument of a vector name that the module declares as generic', () => {
+    const text = '"use typeshade";\nexport class vec3<T> { q: T }\nlet a: vec3<f32>;';
+    expect(vectorTypeArgumentsAsShortNames(text)).toBe(text);
+  });
 });

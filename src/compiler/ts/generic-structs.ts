@@ -28,6 +28,7 @@ import {
 import type { ShaderType } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic } from './diagnostic.js';
+import { refusedTypesOf } from './type-map/refused-types.js';
 import { TS_CODES } from './codes.js';
 import { instanceName, typeParameterNames } from './generics.js';
 import { declaresContractMember } from './structs/contract-declared.js';
@@ -97,6 +98,7 @@ export function writtenInstances(
     if (key === undefined) return;
     const args = at.typeArguments ?? [];
     const base = writtenText(nameNodeOf(at));
+    if (refusedTypesOf(sourceFile)?.has(base) === true) return;
     const params = generics.get(key)!;
     const read = readArguments(args, params);
     if (read === undefined) {

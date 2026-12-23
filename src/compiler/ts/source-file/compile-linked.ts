@@ -101,6 +101,8 @@ function compileLinkedText(
         unit,
         projection,
         numbering: { first: 0, reserved: linked.reserved },
+        refusedNames: linked.refusedNames,
+        emit: linked.refusedNames.size === 0 && (options.emit ?? true),
         exportedConstants: undefined,
         readDocument: undefined,
         resolveImport: undefined,

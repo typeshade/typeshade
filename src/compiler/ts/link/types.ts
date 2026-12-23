@@ -56,6 +56,7 @@ export interface LinkedProgram {
   readonly silenced: readonly SilencedUse[];
   readonly readFiles: readonly string[];
   readonly hostNames: readonly string[];
+  readonly refusedNames: ReadonlySet<string>;
   readonly reserved: readonly SlotReservation[];
 }
 
