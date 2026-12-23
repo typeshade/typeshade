@@ -129,11 +129,17 @@ export function sanitizeVariableNames(
   };
   const constantNames = new Set(module.consts.map((c) => c.name));
   const functionNames = new Set(module.funcs.map((f) => f.name));
+  const overrideNames = new Set((module.overrides ?? []).map((o) => o.name));
+  const overridesRead = new Map<FuncDecl, ReadonlySet<string>>();
   const constantsRead = new Map<FuncDecl, ReadonlySet<string>>();
   const functionsCalled = new Map<FuncDecl, ReadonlySet<string>>();
   const hidesModuleName = (func: FuncDecl, name: string): boolean =>
     (constantNames.has(name) &&
       mentions(constantsRead, func, (e) => (e.op === 'constref' ? e.name : undefined)).has(name)) ||
+    (overrideNames.has(name) &&
+      mentions(overridesRead, func, (e) => (e.op === 'overrideref' ? e.name : undefined)).has(
+        name,
+      )) ||
     (functionNames.has(name) &&
       mentions(functionsCalled, func, (e) => (e.op === 'call' ? e.fn : undefined)).has(name));
   if (

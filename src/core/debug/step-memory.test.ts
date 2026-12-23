@@ -33,8 +33,9 @@ let tile: workgroup<array<f32, 4>>;
 const PASSING = `"use typeshade";
 let G: array<f32, 2> = [1., 2.];
 function f(a: array<f32, 2>): f32 {
+  const before = a[0];
   G[0] = 9.;
-  return a[0];
+  return before;
 }
 export function t(): f32 {
   return f(G);

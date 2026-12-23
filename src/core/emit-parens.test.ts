@@ -110,7 +110,7 @@ describe("emitExpr — 'minimal' drops parens precedence already implies", () =>
 });
 
 // X-GIS #2350: an intrinsic whose SPELLING re-embeds an argument in a tighter position
-// (`mod`'s `/` operand on WGSL, `pack4x8unorm`'s `.x` base on GLSL) cannot take the
+// (`mod`'s `/` operand on WGSL, the operand of `~`) cannot take the
 // argument slot's `need` 1 — a bare `a + b` re-associates there, silently changing
 // the parse under 'minimal' only. Those templates force their arguments to ATOM.
 // The `max(a * b, c)` case above is the negative control: a pass-through spelling
@@ -128,7 +128,7 @@ describe("emitExpr — 'minimal' keeps the parse inside a re-embedding intrinsic
     expect(min(div)).toBe('(a - (b + c) * floor(a / (b + c)))');
   });
 
-  it('glsl pack4x8unorm() splices its argument as a postfix BASE', () => {
+  it('glsl pack4x8unorm() passes the whole argument to its helper', () => {
     const prod: Expr = {
       op: 'binop',
       type: vec4fT,
@@ -138,10 +138,7 @@ describe("emitExpr — 'minimal' keeps the parse inside a re-embedding intrinsic
     } as Expr;
     const call: Expr = { op: 'call', type: f32T, fn: 'pack4x8unorm', args: [prod] } as Expr;
     const glsl = emitExpr(call, glslEs300Backend, 'minimal');
-    expect(glsl).toContain('clamp((vv * s).x, 0.0, 1.0)');
-    expect(glsl).toContain('clamp((vv * s).w, 0.0, 1.0)');
-    // `vv * s.x` is a different expression, and with a scalar `s` not even legal GLSL.
-    expect(glsl).not.toContain('vv * s.x');
+    expect(glsl).toBe('_pack4x8unorm(vv * s)');
   });
 });
 

@@ -25,6 +25,7 @@ import {
 import { statesType } from '../../written-literal.js';
 import type { BinOp, Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { isF64, isVec, isVec64, type ShaderType } from '../../../../core/ir/types.js';
+import { retargetLength } from '../../length-read.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { LoweringScope, authorTypeText } from '../../context.js';
 import { refuseOperatorKind } from '../operator-kinds.js';
@@ -248,6 +249,8 @@ function lowerAssignOpTo(
     value = { op: 'lit', type: target.type, value: value.value };
   } else if (isVec(target.type) || holdsDoubles(target.type)) {
     value = retargetLit(value, right, target.type);
+  } else {
+    value = retargetLength(value, target.type);
   }
   if (holdsDoubles(target.type)) value = widenToDouble(value);
   if (provenTyped(left)) value = untypedIntegerAt(value, right, target.type);

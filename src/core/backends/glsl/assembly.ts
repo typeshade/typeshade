@@ -12,6 +12,7 @@ import { collectFnRefs, emptyRefSet, typeStructNames } from '../../ir/collect-re
 import { eachExpr, eachStmtExpr } from '../../ir/visit.js';
 import { UnsupportedFeatureError } from '../../backend.js';
 import { INTRINSIC_HELPERS } from '../../intrinsics.js';
+import { ldexpHelperDefs } from '../../intrinsics/bit-formats.js';
 import { BIT_HELPER_OF, bitHelperDefs } from '../glsl-bits.js';
 import { intDivHelper, intHelperDefs, intHelperUses, type IntHelperUse } from '../glsl-int.js';
 import { fragmentRequires, type FragmentDeclares } from '../../fragment.js';
@@ -244,19 +245,22 @@ function assembleGlslParts(
 
   const helperRefs = emptyRefSet();
   for (const f of [...helpers, ...entries]) collectFnRefs(f, helperRefs);
-  const helperDefs = Object.entries(INTRINSIC_HELPERS)
-    .filter(([id]) => helperRefs.calls.has(id))
-    .map(([, h]) => h.def);
-  if (helperDefs.length) parts.push(helperDefs.join('\n\n'));
   const declared = new Set(lowered.funcs.map((f) => f.name));
+  const helperDefs = Object.entries(INTRINSIC_HELPERS)
+    .filter(([id]) => id !== 'ldexp' && helperRefs.calls.has(id) && !declared.has(id))
+    .map(([, h]) => h.def);
   const bitCalls: { fn: string; argType: ShaderType }[] = [];
+  const ldexpTypes: ShaderType[] = [];
   const seeBitCall = (e: Expr): void => {
-    if (e.op !== 'call' || !(e.fn in BIT_HELPER_OF) || declared.has(e.fn)) return;
-    if (e.args[0] !== undefined) bitCalls.push({ fn: e.fn, argType: e.args[0].type });
+    if (e.op !== 'call' || declared.has(e.fn) || e.args[0] === undefined) return;
+    if (e.fn === 'ldexp') ldexpTypes.push(e.args[0].type);
+    else if (e.fn in BIT_HELPER_OF) bitCalls.push({ fn: e.fn, argType: e.args[0].type });
   };
   for (const f of [...helpers, ...entries]) {
     for (const st of f.body) eachStmtExpr(st, (e) => eachExpr(e, seeBitCall));
   }
+  const formatDefs = [...helperDefs, ...ldexpHelperDefs(ldexpTypes)];
+  if (formatDefs.length) parts.push(formatDefs.join('\n\n'));
   const bitDefs = bitHelperDefs(bitCalls);
   if (bitDefs.length) parts.push(bitDefs.join('\n\n'));
   const intUses: IntHelperUse[] = [];

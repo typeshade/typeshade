@@ -889,7 +889,7 @@ carries. Beyond the set that was already there (`sin` … `clamp`, `mix`, `smoot
 | `a ** b` | WGSL's `pow(a, b)`, the one spelling of it (change 0112). Both operands must have one type; splat a scalar exponent |
 | `reflect(i, n)`, `refract(i, n, eta)`, `faceForward(n, i, nref)` | the geometry three; `faceforward` in GLSL. `eta` is a scalar |
 | `transpose(m)`, `determinant(m)` | on a `mat4`; `determinant` is an `f32` |
-| `ldexp(x, e)` | `x · 2ᵉ`; `e` is an `i32`, or an integer vector of `x`'s shape. A bare literal `e` is an `i32`. GLSL ES 3.00 has no `ldexp`, so it is `x * intBitsToFloat(((e >> 1) + 127) << 23) * intBitsToFloat(((e - (e >> 1)) + 127) << 23)` there, the scale built in two halves so that every legal exponent, -149 to 128, agrees with WGSL (§38) |
+| `ldexp(x, e)` | `x · 2ᵉ`; `e` is an `i32`, or an integer vector of `x`'s shape. A bare literal `e` is an `i32`. GLSL ES 3.00 has no `ldexp`, so a helper computes `x * intBitsToFloat(((e >> 1) + 127) << 23) * intBitsToFloat(((e - (e >> 1)) + 127) << 23)` there, the scale built in two halves so that every legal exponent, -149 to 128, agrees with WGSL (§38) |
 | `countOneBits(x)`, `reverseBits(x)` | on a `u32` or `i32` or a vector of them; the `_popcnt` / `_brev` helpers in GLSL (see below) |
 | `countLeadingZeros(x)`, `countTrailingZeros(x)` | 32 for zero; the `_clz` / `_ctz` helpers in GLSL |
 | `firstLeadingBit(x)`, `firstTrailingBit(x)` | the result keeps `x`'s type (all ones for "none": `0xffffffff` on a `u32`, `-1` on an `i32`); the `_msb` / `_lsb` helpers in GLSL |
@@ -2458,6 +2458,12 @@ The emitted WGSL keeps `WG_SIZE` in both declarations. The host chooses a specia
 is supported only as the outer array in workgroup memory, and WebGPU accepts only positive sizes
 within the active device's limits.
 
+`scratch.length` is the value that the pipeline gives, on every tier: `i32(WG_SIZE)` in the WGSL.
+A loop over the array, an array method and `max(scratch)` visit each element that the pipeline
+allocates. `scratch.map(f)` is refused (TS8099), since only workgroup memory holds an array of such a
+length: run `scratch.forEach(…)` and store each value. The length is no constant, so it is no
+`case` and no length of a new array.
+
 **An override may not take the name of a struct field or a resource.** That `#define` is a
 preprocessor substitution, so it rewrites every later occurrence of the name, a declaration
 included: an override called `uv` beside a `@location(0) uv` varying emitted `#define uv 0.85`
@@ -3591,8 +3597,8 @@ that is its only spelling: `let seed: u32 = 7` is what a module-level `let` mean
 reader, a value this run of the program owns, and in a shader the run is the invocation.
 Workgroup memory has no TypeScript counterpart, so it is always written out, as a wrapper type on
 the annotation the way a resource is a `declare const` with `uniform<T>` or `storage<T>`:
-`let tile: workgroup<array<f32, 64>>`. Its outer array length may instead be an `override<u32>`
-name so one pipeline value specializes both the workgroup size and scratch capacity (§15). No
+`let tile: workgroup<array<f32, 64>>`. A constant may name its length, as in every written `array<T, N>` (§63). Its
+outer array length may instead be an `override<u32>` name so one pipeline value specializes both the workgroup size and scratch capacity (§15). No
 `declare`: `declare` stays the mark of a value the host
 provides, and a module variable is the module's own.
 
@@ -3635,8 +3641,9 @@ export function k(
 - `workgroup<T>` emits `var<workgroup> tile: array<f32, 64>;`. It takes no initializer (WGSL
   forbids one) and is zero at the start of each workgroup. Only a compute entry, and the helpers
   it calls, may read or write it; a vertex or fragment entry that names it is refused (TS8033).
-  A symbolic array count is allowed only for the outer count of an array stored in workgroup
-  memory, and it must be an integer override whose name is declared in the module.
+  A constant may name any count of the array, and the WGSL holds its number (§63). An override may
+  name only the outer count of an array stored in workgroup memory, and it must be an integer override
+  whose name is declared in the module.
 - `T` is a scalar, a vector, a matrix, a sized array or a struct of those, and in
   `workgroup<T>` an `atomic<u32>` or `atomic<i32>` (WGSL allows atomics in workgroup memory; §23's
   builtins take a workgroup location too). A texture, a sampler, a runtime-sized array, or an
@@ -5283,6 +5290,35 @@ against this class as `Ring_super_Circle_sdf`. The base is named as well as the 
 re-lowered two steps down still counts its own `super` from where it was written, and a chain of
 three terminates.
 
+A method or an accessor that a base constructor calls on `this` is the one of the class that `new`
+names, as in JavaScript. Where a derived class overrides something the base constructor runs, the
+base constructor is emitted once more for the derived class, on its own object
+(`Ring_super_Circle_new`), and `super(...)` calls that one:
+
+```ts
+class A {
+  t: f32;
+  constructor(public a: f32) {
+    this.t = this.v();
+  }
+  v(): f32 {
+    return this.a;
+  }
+}
+class B extends A {
+  override v(): f32 {
+    return this.a * 3.0;
+  } // new B(2.).t is 6
+}
+```
+
+At that moment the fields of the derived class have no value yet. An override that reads one is
+refused (TS8035) where the program constructs the class or exports it, since JavaScript reads `undefined` there:
+`"B.v" reads "this.b" while the constructor of "A" runs, before "B" gives "b" a value: JavaScript
+reads undefined there. Move the call out of "A", to the constructor of "B" after "super(...)", or
+declare "b" in "A".` So is a write to such a field that nothing sets after `super(...)`, which
+JavaScript loses, and an override that is a field holding a function.
+
 **Refused, each with the reason.** A base this file does not declare as a struct; a cycle, named
 through its chain; a field that changes type on the way down; and a generic base, which is one
 declaration per argument set and belongs with generics. A base that is a CALL is the mixin
@@ -6336,7 +6372,7 @@ correctly rounded operations, the same room WGSL leaves `fma`; `mod` is spelled
 `target` row is the case where the two can part on an input WGSL settles. The four packs are
 there for the same tie, reached two ways: `pack2x16unorm` and `pack2x16snorm` are native GLSL
 builtins defined with `round()`, whose exact half goes in an implementation-chosen direction,
-while `pack4x8unorm` and `pack4x8snorm` have no GLSL form at all and are hand-inlined as
+while `pack4x8unorm` and `pack4x8snorm` have no GLSL form at all, and a helper function computes
 `floor(0.5 + x)` — the rule WGSL itself states — against a driver measured to round that same
 half to even. `quantizeToF16` is a `packHalf2x16` round trip on GLSL and parts on a binary16
 half, on a magnitude past the largest finite binary16 and on one below the smallest normal.
@@ -6895,16 +6931,18 @@ beside them:
 
 | Written | WGSL | GLSL ES 3.00 |
 | --- | --- | --- |
-| `pack4x8unorm(v)`, `pack4x8snorm(v)` | the builtin | hand-inlined (ES 3.10 has the builtin, ES 3.00 does not) |
-| `unpack4x8unorm(u)`, `unpack4x8snorm(u)` | the builtin | hand-inlined |
+| `pack4x8unorm(v)`, `pack4x8snorm(v)` | the builtin | a helper function (ES 3.10 has the builtin, ES 3.00 does not) |
+| `unpack4x8unorm(u)`, `unpack4x8snorm(u)` | the builtin | a helper function |
 | `pack2x16float/unorm/snorm(v)` | the builtin | `packHalf2x16` / `packUnorm2x16` / `packSnorm2x16` |
 | `unpack2x16float/unorm/snorm(u)` | the builtin | `unpackHalf2x16` / `unpackUnorm2x16` / `unpackSnorm2x16` |
 | `bitcast<u32>(x)`, `bitcast<f32>(x)` | `bitcast<T>(x)` | `floatBitsToUint` / `uintBitsToFloat` |
 | `bitcast<vec2u/vec3u/vec4u>(v)`, `bitcast<vec2/vec3/vec4>(v)` | `bitcast<vecN<T>>(v)` | `floatBitsToUint` / `uintBitsToFloat` on the vector |
-| `quantizeToF16(x)` | the builtin | `unpackHalf2x16(packHalf2x16(...))`, two components at a time |
+| `quantizeToF16(x)` | the builtin | `unpackHalf2x16(packHalf2x16(...))`, one round trip for each component, in a helper function for a vector |
 
 A pack takes exactly the vector its name says and yields a `u32`; an unpack takes a `u32` and
-yields the vector. There is one overload each, and a wrong shape says so:
+yields the vector. A helper function takes the value, so the argument runs one time. The
+initializer of a module constant or variable calls no helper in GLSL, which allows none there.
+There is one overload each, and a wrong shape says so:
 `pack4x8unorm takes a vec4; got vec2. WGSL gives it one overload, and GLSL ES 3.00
 the same.` The bit pattern of an unpack may be written as
 a bare number — `unpack2x16unorm(65536)` — because an integer literal is retargeted in every
@@ -6949,7 +6987,7 @@ divergences rather than one: at an exact half the GLSL round trip rounds to near
 WGSL driver moved; above the largest finite binary16 WGSL gives an infinity and the GLSL round
 trip a NaN; below the smallest normal one the driver flushed to zero and the GLSL round trip
 kept the subnormal. Both 4×8 packs are `target` rows too — writing WGSL's own `floor(0.5 + x)`
-into the GLSL inline does not make the two agree, because the WGSL driver rounded the same tie
+into the GLSL helper does not make the two agree, because the WGSL driver rounded the same tie
 to even.
 
 ### The constructors
@@ -7319,8 +7357,8 @@ matching overload for 'operator + (u32, i32)'".
 
 ### Not supported yet on the WebGL2 tier, and not an extension
 
-The GLSL backend has no lowering for the eight packed-byte builtins yet (Rule 10.3). It inlines
-`pack4x8unorm` by hand (§44), and these eight have no such lowering. So a module that uses one
+The GLSL backend has no lowering for the eight packed-byte builtins yet (Rule 10.3). It writes
+a helper for `pack4x8unorm` (§44), and these eight have no such lowering. So a module that uses one
 derives the `packed4x8Dot` capability and fails closed on that target. The WGSL half still emits,
 and the GLSL half is absent with the capability named, the same shape the storage-texture rows
 use. `examples/gallery/packed-bytes/packed-bytes.shade.ts` is registered `renderable: false` until the lowering
@@ -9050,15 +9088,60 @@ Each place takes these lengths:
 | Length                                                    | Local or `return` | Class field with no written type | `N` of a written `array<T, N>` |
 | --- | --- | --- | --- |
 | an integer literal, `4` | yes | yes | yes |
-| a constant, `A` or `const U: u32 = 12` | yes | yes | no |
-| a constant of a namespace, `LIMITS.a` | yes | yes | no |
-| arithmetic or bit operators over those, `U / 5` as a `u32` | yes | yes | no |
+| a constant, `A` or `const U: u32 = 12` | yes | yes | yes |
+| a constant of a namespace, `LIMITS.a` | yes | yes | yes |
+| arithmetic or bit operators over those, `U / 5` as a `u32` | yes | yes | with a name: `const N = U / 5` |
+| a member of an enum, `Lanes.four` | yes | yes | yes |
 | any other constant expression, `Math.max(A, B)` or `u32(4)` | yes | no: write the type | no |
 
 The class field column holds for `new Array(N).fill(v)` and `new Float32Array(N)`; a field takes no
 `Array.from` yet. It reads a constant whose own value is one of the first four rows. Each step of a
 field's length is a whole number that its type holds without wrapping, so `A / 8 * 2` needs a written
 type there. A length that is 0 or fractional is refused in each place.
+
+**A constant names the length where the type is written (change 0215).** `array<T, N>` takes the value of the
+constant `N` in every place that takes a written type: a binding, a workgroup variable, a parameter, a result, a
+local, a field and an alias.
+
+```ts
+"use typeshade";
+const A = 4;
+const B = 3;
+const SIZE = A * B + 1;
+declare const weights: uniform<array<vec4f, SIZE>>;
+
+function clear(xs: array<f32, SIZE>): void {
+  for (let i = 0; i < xs.length; i++) xs[i] = 0.;
+}
+
+export function f(): f32 {
+  const xs = new Array(SIZE).fill(1.);
+  clear(xs);
+  return xs[0] + weights[2].x;
+}
+```
+
+Each `SIZE` is 13, and the emitted WGSL and GLSL hold that number. The constant may be imported, also from a plain
+TypeScript file (§68). A `type` that is a number, `type Four = 4`, is a length too. An expression in the type,
+`array<f32, A * B>`, does not parse as TypeScript: give the value a name. A function that only reads its
+array needs no written type: `function sum(xs) { … }` is made once for each length.
+
+`typeof N` is a length where TypeScript gives the constant a literal type (`const N = 4`). The type of `SIZE` is `number`, which holds
+every number, so `typeof SIZE` is refused.
+
+A length is refused with the step that is no proof of one value:
+
+| Written | The reason in `TS8002` |
+| --- | --- |
+| `let n = 4`, or a parameter | it can have more than one value |
+| `const N = 5 / 2` | `5 / 2 is 2.5, and each step of a length is a whole number` |
+| `const N = U - 13` with `const U: u32 = 12` | `12 - 13 is -1, which u32 does not hold` |
+| `const N = A - 4` | `it is 0, and an array with no elements is not supported yet` |
+| `const N = Math.max(A, B)` | `"Math.max(A, B)" is not supported yet in the length of a written array type` |
+| a constant and a type of one name | it has two meanings |
+| an override outside the outer size of a workgroup array | the host can change it (§24) |
+
+In the editor the name is a use of the constant: hover, go-to-definition, find references and rename read it.
 
 | Written                        | Its value       | What it holds                                                 |
 | ------------------------------ | --------------- | ------------------------------------------------------------- |
@@ -13061,8 +13144,9 @@ array or the element is `TS8099`.
 
 **A second name.** An object that has two names is one object, as in JavaScript. The compiler
 never compiles a program to a copy that JavaScript would not make. Six rules keep that
-(change 0142, Amendments A3 and A4; Rule 8.8). Rules 1 to 5 read one function. Rule 6 reads the
-whole program. A refusal is `TS8099`, not supported yet, unless a rule names another code. The
+(change 0142, Amendments A3 and A4; Rule 8.8). Rules 1 to 5 read one function, and rule 4 reads
+the functions that it calls too where the object is a module variable. Rule 6 reads the whole
+program. A refusal is `TS8099`, not supported yet, unless a rule names another code. The
 snippets below use these types:
 
 ```ts
@@ -13162,7 +13246,11 @@ export function f(): f32 {
    `let`, and a `const` where the function writes an object after the declaration, is `TS8099`:
    `"c" would name an object that "pick(a, b)" gives back, which may already have a name, and the
    function writes an object after that`. A call that is read directly, `pick(a, b).x`, is no
-   declaration and no refusal.
+   declaration and no refusal. A function that the body calls after the declaration counts too
+   where the object is a module variable: `const p = current(); step(); return p[0];`, where
+   `current` returns the module array `ga` and `step` writes it, is `TS8099`, and the sentence
+   names the form that works, `const p = ga`. A read of `p` that no such write comes before is
+   taken.
 
 ```ts
 // accepted: rule 4. The function writes no object after the declaration.
@@ -13334,8 +13422,9 @@ every target reads the write through the reference.
 names. Stage 1 refuses it where a target could disagree. One call must not take two arguments
 whose places share a root, the local, module variable or binding they are reached through, when
 the callee writes either. It must not take a module variable or a binding that the callee also
-reads or writes by its name, when either side is written. A method's object and a variable a
-local function writes count. Each is `TS8074`, which names the variable and says "not supported
+reads or writes by its name, when either side is written. Where the callee only reads its
+parameter, that is refused when a read of the parameter comes after the write of the variable. A
+method's object and a variable a local function writes count. Each is `TS8074`, which names the variable and says "not supported
 yet (change 0142, stage 2)":
 
 ```ts
