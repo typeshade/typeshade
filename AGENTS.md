@@ -126,7 +126,7 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   `bun install --frozen-lockfile`. Commit dependency updates with `bun.lock`. CI uses the same
   versions and frozen baseline; the package pins one TypeScript (change 0198).
 - `bun run build`: `tsc --build --force` (dist and `.d.ts`), then `tsc -p tsconfig.tests.json`, the
-  noEmit pass over tests, examples and scripts, then `node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/consumer-gate.ts` (change 0182):
+  noEmit pass over tests, examples and scripts, then `node --import ./scripts/node/register.mjs scripts/consumer-gate.ts` (change 0182):
   the entries of `package.json` `exports`, each in the setting of a consumer with `strict`,
   `verbatimModuleSyntax`, `isolatedModules`, `noPropertyAccessFromIndexSignature`,
   `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. The gate has no baseline: it fails
@@ -306,8 +306,8 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   `lib: ["ES2022", "DOM", "DOM.Iterable"]`, `skipLibCheck: false` and no `@types/node`, imports each entry
   and fails on any error (`scripts/consumer-gate/published.ts`). TypeScript 6 and later get no
   `@webgpu/types`, which conflicts with their DOM lib.
-- A script that loads the front end runs under Node, as `node --import
-./scripts/node/register.mjs <script>`: the native sync transport of `typescript/sync` fails under
+- A script that loads the front end runs under Node, as
+  `node --import ./scripts/node/register.mjs <script>`: the native sync transport of `typescript/sync` fails under
   Bun 1.4.4 and 1.5.0. Under Bun the front end starts the wasm build of
   `@typescript/typescript-wasip1-wasm` instead, which is slower to start. `package.json` names each such script that way (`gate:compile`,
   `gate:journeys`, `gate:render`, `gate:boundary`, `gate:differential`, `gate:perf`, `build`). The
