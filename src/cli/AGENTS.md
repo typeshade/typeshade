@@ -3,7 +3,7 @@
 
 # src/cli
 
-The `typeshade` command, which `@typeshade/cli` installs. Score 9: 22 files, one distinct domain, the Node boundary in `command.ts`. `src/AGENTS.md` describes the commands.
+The `typeshade` command, which `@typeshade/cli` installs. Score 9: 26 files, one distinct domain, the Node boundary in `command.ts`. `src/AGENTS.md` describes the commands.
 
 ## Where to look
 
@@ -13,13 +13,15 @@ The `typeshade` command, which `@typeshade/cli` installs. Score 9: 22 files, one
 | Source entry                      | `bin.ts`                                    |
 | Dispatcher, `USAGE`, `CliHost`    | `run.ts` (`runCli`)                         |
 | `typeshade init`                  | `init.ts` (`initializeProject`)             |
+| The `AGENTS.md` section           | `agent-instructions.ts`                     |
+| The `CLAUDE.md` hint              | `claude-import-hint.ts`                     |
 | `typeshade migrate`               | `migrate.ts` (`migrateSource`)              |
 | Config and Vite edits             | `config-edit.ts`, `vite-config.ts`          |
 | `CliHost` as an `API` file system | `host-file-system.ts` (`cliHostFileSystem`) |
 
 ## Conventions
 
-- `run.ts` touches no Node API. It takes a `CliHost` (`readFile`, `writeFile`, `kind`, `isSymbolicLink`, `list`, `stdout`, `stderr`, `cwd`). `command.ts` supplies the Node one.
+- `run.ts` touches no Node API. It takes a `CliHost` (`readFile`, `writeFile`, `kind`, `isSymbolicLink`, `realPath`, `list`, `stdout`, `stderr`, `cwd`, `home`). `command.ts` supplies the Node one.
 - `command.ts` loads `node:fs`, `node:url` and `process` by a string-typed dynamic import and its own interfaces (`NodeFs`, `NodeProcess`, `NodeUrl`).
 - Paths use forward slashes. `command.ts` converts `cwd`.
 - `command.ts` reads the version from the nearest `package.json`, so it works from source and from `dist`.

@@ -30,6 +30,8 @@ export interface CliHost {
   /** `'file'`, `'directory'`, or `undefined` when nothing is at `path`. */
   kind(path: string): 'file' | 'directory' | undefined;
   isSymbolicLink(path: string): boolean;
+  realPath(path: string): string | undefined;
+  readonly home?: string | undefined;
   /** The names directly inside the directory at `path`. */
   list(path: string): readonly string[];
   stdout(text: string): void;
@@ -49,7 +51,7 @@ const SHADE_SUFFIX = '.shade.ts';
 
 export const USAGE = `Usage: typeshade check [options] [paths...]
        typeshade sync [--check] [--allow-empty] [paths...]
-       typeshade init [--project <host-tsconfig.json>] [directory]
+       typeshade init [--project <host-tsconfig.json>] [--agents | --no-agents] [directory]
        typeshade migrate [--check] [paths...]
 
 Checks "use typeshade" files the way the editor does, and runs the WGSL and GLSL
@@ -81,11 +83,15 @@ fails when a file would
 change.
 
 init configures a Vite project explicitly, preserves unrelated settings and comments,
-and refuses conflicts before writing. Repeating it makes no changes.
+and refuses conflicts before writing. Repeating it makes no changes. The first set-up
+also writes a marked section for coding agents in AGENTS.md; a later run renews the
+section that is there. It never edits a CLAUDE.md.
 
 Options:
   --allow-empty               check/sync: succeed when no shader file exists yet
   --project <path>            init: select the host tsconfig within the project
+  --agents                    init: add the AGENTS.md section to a set-up project
+  --no-agents                 init: leave AGENTS.md as it is
   --check                     sync: check the views instead of writing them
                               migrate: report the files instead of rewriting them
   --format <text|short|json>  text (default): each diagnostic with its source line
@@ -152,15 +158,19 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
       args.format !== 'text'
     ) {
       host.stderr(
-        'typeshade init: use one project directory and optional --project <host-tsconfig.json>.\n',
+        'typeshade init: use one project directory and optional --project <host-tsconfig.json>, --agents or --no-agents.\n',
       );
       return 2;
     }
     const root = resolvePath(host.cwd, args.paths[0] ?? '.');
-    return initializeProject(root, host, info.version, args.project);
+    return initializeProject(root, host, info.version, args.project, args.agents);
   }
   if (args.project !== undefined) {
     host.stderr('typeshade: --project belongs to typeshade init.\n');
+    return 2;
+  }
+  if (args.agents !== undefined) {
+    host.stderr('typeshade: --agents and --no-agents belong to typeshade init.\n');
     return 2;
   }
   if (args.command !== 'check' && args.command !== 'sync' && args.command !== 'migrate') {

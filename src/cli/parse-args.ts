@@ -8,6 +8,7 @@ interface ParsedArgs {
   readonly check: boolean;
   readonly allowEmpty: boolean;
   readonly project?: string | undefined;
+  readonly agents?: boolean | undefined;
   readonly help: boolean;
   readonly version: boolean;
   readonly error?: string;
@@ -21,6 +22,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
   let check = false;
   let allowEmpty = false;
   let project: string | undefined;
+  let agents: boolean | undefined;
   let help = false;
   let version = false;
   for (let i = 0; i < argv.length; i++) {
@@ -30,7 +32,20 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
     else if (arg === '--deprecations') deprecations = true;
     else if (arg === '--check') check = true;
     else if (arg === '--allow-empty') allowEmpty = true;
-    else if (arg === '--project' || arg.startsWith('--project=')) {
+    else if (arg === '--agents' || arg === '--no-agents') {
+      if (agents === (arg !== '--agents'))
+        return {
+          paths,
+          format,
+          deprecations,
+          check,
+          allowEmpty,
+          help,
+          version,
+          error: '--agents and --no-agents cannot be used together.',
+        };
+      agents = arg === '--agents';
+    } else if (arg === '--project' || arg.startsWith('--project=')) {
       project = arg === '--project' ? argv[++i] : arg.slice('--project='.length);
       if (!project)
         return {
@@ -74,5 +89,16 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
     } else if (command === undefined) command = arg;
     else paths.push(arg);
   }
-  return { command, paths, format, deprecations, check, allowEmpty, project, help, version };
+  return {
+    command,
+    paths,
+    format,
+    deprecations,
+    check,
+    allowEmpty,
+    project,
+    agents,
+    help,
+    version,
+  };
 }
