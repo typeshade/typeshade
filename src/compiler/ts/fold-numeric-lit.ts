@@ -3,6 +3,7 @@ import { mapChildren } from '../../core/ir/visit.js';
 import { foldIntLit, intElemOf, wrapInt } from '../../core/passes/opt/expr-utils.js';
 import { foldFloatLit } from './lit-fold-float.js';
 import {
+  holdsConversion,
   isTypedFloatLit,
   typedFloatLit,
   withWrittenValue,
@@ -22,7 +23,7 @@ export function foldNumericLit(expr: Expr): Expr {
       value: int === 'i32' ? wrapInt(-expr.a.value, 'i32') : -expr.a.value,
     };
     const written = -writtenOf(expr.a);
-    return isTypedFloatLit(expr.a)
+    return holdsConversion(expr.a)
       ? typedFloatLit(negated, written)
       : withWrittenValue(negated, int === 'i32' ? wrapInt(written, 'i32') : written);
   }
@@ -55,7 +56,9 @@ export function foldNumericLit(expr: Expr): Expr {
       const lit: Expr = { op: 'lit', type: expr.type, value: held(v) };
       const operands = [writtenOf(a), writtenOf(b)] as const;
       const written = foldFloatLit(expr.type, expr.bop, ...operands) ?? held(v);
-      return typed ? typedFloatLit(lit, written) : withWrittenValue(lit, written);
+      return holdsConversion(a) || holdsConversion(b)
+        ? typedFloatLit(lit, written)
+        : withWrittenValue(lit, written);
     }
   }
   return expr;

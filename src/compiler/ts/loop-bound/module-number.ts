@@ -4,8 +4,8 @@ import { mapChildren } from '../../../core/ir/visit.js';
 import type { LoweringScope } from '../context.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { writtenValueOf } from '../typed-float-lit.js';
-import { emittedNumber, type OneNumber } from './float-exact.js';
-import { foldConstNumber, foldConstValue } from './fold-const.js';
+import { emittedNumber, oneNumber, type OneNumber } from './float-exact.js';
+import { foldConstNumber } from './fold-const.js';
 
 function withRoundedConversions(e: Expr, scope: LoweringScope): Expr {
   if (e.op === 'lit' && typeof e.value === 'number') {
@@ -22,32 +22,13 @@ function withRoundedConversions(e: Expr, scope: LoweringScope): Expr {
   return value === undefined ? over : { op: 'lit', type: over.type, value: Math.fround(value) };
 }
 
-const writtenConst = (
-  init: Expr,
-  type: ShaderType,
-  scope: LoweringScope,
-): number | boolean | undefined =>
-  foldConstValue(withRoundedConversions(init, scope), scope, typeKey(type) === 'f32');
-
-export function foldModuleConst(
-  init: Expr,
-  type: ShaderType,
-  scope: LoweringScope,
-): number | boolean | undefined {
-  const written = writtenConst(init, type, scope);
-  const unrounded = foldConstNumber(init, scope);
-  if (typeof written !== 'number' || unrounded === undefined) return written;
-  const isSame = typeKey(type) === 'f32' && Math.fround(written) === Math.fround(unrounded);
-  return isSame ? unrounded : written;
-}
-
 export function moduleNumber(
   init: Expr,
   type: ShaderType,
-  value: number,
+  literal: number | undefined,
   scope: LoweringScope,
-): OneNumber {
-  const written = writtenConst(init, type, scope);
-  const emitted = emittedNumber(type, value);
-  return typeof written === 'number' ? { held: emitted.held, written } : emitted;
+): OneNumber | undefined {
+  if (literal === undefined) return oneNumber(init, scope);
+  const written = foldConstNumber(withRoundedConversions(init, scope), scope);
+  return { ...emittedNumber(type, literal), ...(written === undefined ? {} : { written }) };
 }

@@ -57,9 +57,7 @@ describe('a module constant and a module variable that fold (change 0168, P5, A1
       const halves = takeForm(read, '', `${declare}: f32 = clamp(0.5, 2., 1.);`);
       expect(expectValue(halves, 1)).toBe(1);
       for (const level of LEVELS)
-        expect(wgslAt(halves, level)).toContain(
-          read === 'K' ? 'const K: f32 = 1.0;' : 'min(max(0.5, 2.0), 1.0)',
-        );
+        expect(wgslAt(halves, level)).toContain('min(max(0.5, 2.0), 1.0)');
     }
   });
 });

@@ -358,7 +358,7 @@
   "src/core/passes/parallel-loop.test.ts": 35,
   "src/core/passes/portable-kernel.test.ts": 53,
   "src/core/passes/portable-kernel.ts": 101,
-  "src/core/passes/precision.test.ts": 29,
+  "src/core/passes/precision.test.ts": 31,
   "src/core/passes/precision.ts": 59,
   "src/core/passes/predeclared-names.ts": 7,
   "src/core/passes/rename-predeclared.test.ts": 33,

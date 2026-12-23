@@ -264,6 +264,18 @@ describe('an f32 step that rounds away never ends the loop (TS8007, Rule 7.5)', 
       'for (j = 16777208; j < 16777218; j += 1) runs 8 times in f32 and 10 times as written: the bound is 16777216 in f32, not 16777218.',
     ],
     [
+      'let j: f32 = 16777208.; j < CAST; j += 1.',
+      'for (j = 16777208; j < 16777218; j += 1) runs 8 times in f32 and 10 times as written: the bound is 16777216 in f32, not 16777218.',
+    ],
+    [
+      'let j = f32(16777208); j < LARGER + 0.; j++',
+      'for (j = 16777208; j < 16777218; j += 1) runs 8 times in f32 and 10 times as written: the bound is 16777216 in f32, not 16777218.',
+    ],
+    [
+      'let j = f32(16777208); j < Math.max(CAST, 1.); j++',
+      'for (j = 16777208; j < 16777218; j += 1) runs 8 times in f32 and 10 times as written: the bound is 16777216 in f32, not 16777218.',
+    ],
+    [
       'let j = f32(16777200); j < f32(16777216) + 1 + 1; j++',
       'for (j = 16777200; j < 16777218; j += 1) runs 16 times in f32 and 18 times as written: the bound is 16777216 in f32, not 16777218.',
     ],
@@ -308,6 +320,15 @@ describe('an f32 step that rounds away never ends the loop (TS8007, Rule 7.5)', 
     ],
   ])('takes the neighbour that counts as written: %s', (loop, value) => {
     takesTypeScriptValue(loop, value);
+  });
+
+  it('refuses a header over a local copy of a module const that f32 rounds', () => {
+    const sentence =
+      'for (j = 16777208; j < 16777218; j += 1) runs 8 times in f32 and 10 times as written: the bound is 16777216 in f32, not 16777218.';
+    refuses(
+      'const s = CAST; for (let j = f32(16777208); j < s; j++) { a += 1.; }',
+      `${sentence} ${integers(sentence)}`,
+    );
   });
 
   it.each([
@@ -361,33 +382,8 @@ describe('an f32 step that rounds away never ends the loop (TS8007, Rule 7.5)', 
       PAST_BIG,
     ],
     [
-      'a module const over an f32',
-      'for (let j: f32 = 16777208.; j < CAST; j += 1.) { a += 1.; }',
-      PAST_BIG,
-    ],
-    [
-      'a module const over a call',
-      'for (let j = f32(16777208); j < LARGER + 0.; j++) { a += 1.; }',
-      PAST_BIG,
-    ],
-    [
-      'a local const of a module const',
-      'const s = CAST; for (let j = f32(16777208); j < s; j++) { a += 1.; }',
-      PAST_BIG,
-    ],
-    [
-      'a builtin over a module const',
-      'for (let j = f32(16777208); j < Math.max(CAST, 1.); j++) { a += 1.; }',
-      PAST_BIG,
-    ],
-    [
       'a step held in a local const',
       'const s = BIG - 16777215; for (let j = f32(BIG); j < 16777220; j += s) { a += 1.; }',
-      AT_START,
-    ],
-    [
-      'a module const over a quotient',
-      'for (let j = f32(BIG); j < QUOTIENT; j++) { a += 1.; }',
       AT_START,
     ],
   ])('refuses a loop that never ends over %s, which holds its written value', (_, loop, text) => {
@@ -409,8 +405,9 @@ describe('an f32 step that rounds away never ends the loop (TS8007, Rule 7.5)', 
   });
 
   it('decides no header over an f32 quotient, which a device can round', () => {
-    const header = 'let j = f32(BIG); j < f32(BIG) / 1 + 4; j++';
-    bothTake(program(`for (${header}) { a += 1.; }`));
+    for (const bound of ['f32(BIG) / 1 + 4', 'QUOTIENT']) {
+      bothTake(program(`for (let j = f32(BIG); j < ${bound}; j++) { a += 1.; }`));
+    }
   });
 
   it('refuses a stuck loop whose body reads the counter only as an index', () => {

@@ -121,7 +121,7 @@ const V = vec2(1., 2.);
 let w: f32 = 3.;
 @fragment export function fs(uv: location<0, vec2>): vec4 { return vec4(K, V.y, w, 1.); }
 `);
-    expect(result.wgsl).toContain('const K: f32 = 2.0;');
+    expect(result.wgsl).toContain('const K: f32 = sqrt(4.0);');
     expect(result.wgsl).toContain('const V: vec2<f32> = vec2<f32>(1.0, 2.0);');
     expect(result.wgsl).toContain('var<private> w: f32 = 3.0;');
     expect(result.wgsl).not.toContain('_k_');
