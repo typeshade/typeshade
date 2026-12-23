@@ -382,9 +382,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   reportUndeclaredValues(sourceFile, diagnostics);
   reportWrittenReadings(sourceFile, diagnostics, divisionEditCheck(sourceFile, compileTsProgram));
   warnMigrationForms(sourceFile, diagnostics);
-  vars = [
-    ...lowerCallCycles(sourceFile, funcs, vars, emittedStructDecls(structs), declared, diagnostics),
-  ];
+  vars = [...lowerCallCycles(sourceFile, funcs, vars, structs, declared, diagnostics)];
   vars = settleLargeZeros(funcs, consts, vars);
   dropRepeatedDiagnostics(diagnostics);
   sortDiagnosticsByPosition(diagnostics);
