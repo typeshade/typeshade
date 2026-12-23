@@ -96,6 +96,13 @@ function writtenParameterType(node: TypeNode | undefined): string {
     .join(' | ');
 }
 
+const SLOT_CALLS: ReadonlySet<string> = new Set(['uniform', 'storage']);
+
+export function numberElement(name: string): 'i32' | 'u32' | undefined {
+  if (SLOT_CALLS.has(name) || /^vec[234]i$/.test(name)) return 'i32';
+  return /^vec[234]u$/.test(name) ? 'u32' : undefined;
+}
+
 export function declaredForm(
   library: AmbientLibrary,
   name: string,
@@ -113,12 +120,7 @@ export function declaredForm(
       written = `${name}<bool>`;
     }
   }
-  const element =
-    /^vec[234]([iu])$/.exec(name)?.[1] === 'i'
-      ? 'i32'
-      : /^vec[234]u$/.test(name)
-        ? 'u32'
-        : undefined;
+  const element = numberElement(name);
   const tidied = (raw: string): string =>
     tidyTypeText(
       substituteTypeParameters(
