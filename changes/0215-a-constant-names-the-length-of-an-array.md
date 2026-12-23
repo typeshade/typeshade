@@ -1,7 +1,7 @@
 ---
 id: '0215'
 title: A constant names the length of an array where its type is written
-status: draft
+status: accepted
 rules:
 - '6.5'
 surface:
@@ -23,11 +23,11 @@ downstream:
 
 | Field                         | Record                                                                                                                         |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Identity and status           | Change 0215, `draft`.                                                                                                          |
+| Identity and status           | Change 0215, `accepted`.                                                                                                       |
 | Date and attribution          | 2026-12-23, KST (authorship). Written by an agent session for item B1 of issue #2626.                                          |
 | Applicability / Effectivity   | Rule 6.5, surface §24 and §63; `src/compiler/ts/type-map/`; the language service. All targets. No release version is assigned. |
 | Review baseline               | `main` at `ec154eaea`. The measurements below ran at that commit, with Bun 1.5.0.                                              |
-| Review and revision authority | The pull request that adds this file. Git records the revisions.                                                               |
+| Review and revision authority | Pull request #3111. Git records the revisions.                                                                                 |
 
 ## What changes
 
@@ -237,7 +237,14 @@ running them.
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the owner's answer on the form and an independent review.
+- Decision: the owner accepted the proposal with the form `array<f32, SIZE>` on 2026-12-23 (KST), in the conversation: "네 array<f32, SIZE>로
+  승인합니다, 진행해주세요" (English: "Yes, I approve it as `array<f32, SIZE>`; please go on"). The question named the revision
+  `48ad811ae` and asked for the merge of this proposal and the start of the implementation.
+- Scope: "What changes" of that revision. The question asked whether to accept `typeof SIZE` alone or the name; the text on `typeof` holds as
+  it is written.
+- Responsibility: the agent session of issue #2626 implements the change.
+- Milestones: one implementing pull request, with the compiler, the editor's four features and the documents. No duration is estimated.
+- Required evidence: the tests and gates that "What it touches" lists, `bun run docs:impact` and the Doorstop check.
 
 ### Configuration and validation record
 
