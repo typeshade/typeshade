@@ -46,8 +46,7 @@ function respelledUses({ uses, book }: EditInputs, f: ProgramFile): ReadonlySet<
 function variableOfItsName(id: Identifier): Identifier | undefined {
   const { parent } = id;
   if (!isFunctionExpression(parent) || parent.name !== id) return undefined;
-  const name = variableOfOwnName(parent)?.name;
-  return name !== undefined && isIdentifier(name) ? name : undefined;
+  return variableOfOwnName(parent)?.name as Identifier | undefined;
 }
 
 function nameOfVariable(
@@ -83,7 +82,8 @@ export function localNamesOf(
           if (own !== undefined && name !== undefined) localNames.set(own, name);
           continue;
         }
-        if (!declaresLocalName(id, respelled) || ownNames.has(id.text)) continue;
+        if (!declaresLocalName(id, respelled)) continue;
+        if (ownNames.has(id.text) && !respelled.has(id.text)) continue;
         if ((book.owner.get(id.text) ?? f) === f) continue;
         const symbol = symbols.symbolAt(id);
         if (symbol === undefined || units.topNameOf(symbol) !== undefined || localNames.has(symbol))

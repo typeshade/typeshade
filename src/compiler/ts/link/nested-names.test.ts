@@ -13,6 +13,7 @@ type Files = Readonly<Record<string, string>>;
 
 const MAIN = '/app/main.shade.ts';
 const LIB = '/app/lib.shade.ts';
+const OTHER = '/app/other.shade.ts';
 const D = '"use typeshade";\n';
 
 function typescriptValue(files: Files, x: number): unknown {
@@ -31,11 +32,7 @@ function typescriptValue(files: Files, x: number): unknown {
   return run(MAIN)['g']!(x);
 }
 
-function gives(library: string, want: number): BothHalves {
-  const files: Files = {
-    [MAIN]: `${D}import { r } from './lib.shade';\nfunction q(n: i32): i32 { return 100; }\nexport function g(x: i32): i32 { return r(x) + q(1); }\n`,
-    [LIB]: `${D}${library}\n`,
-  };
+function linked(files: Files, want: number): BothHalves {
   const halves = bothTake(files[MAIN]!, {
     fileName: MAIN,
     allowedWarnings: [NO_LIBRARY_WARNING],
@@ -49,6 +46,16 @@ function gives(library: string, want: number): BothHalves {
   );
   expect(values).toEqual(Array(6).fill(want));
   return halves;
+}
+
+function gives(library: string, want: number): BothHalves {
+  return linked(
+    {
+      [MAIN]: `${D}import { r } from './lib.shade';\nfunction q(n: i32): i32 { return 100; }\nexport function g(x: i32): i32 { return r(x) + q(1); }\n`,
+      [LIB]: `${D}${library}\n`,
+    },
+    want,
+  );
 }
 
 const FUNCTION = 'function q(n: i32): i32 { return 7; }';
@@ -144,4 +151,36 @@ describe('a name inside a top-level const of a library is no name of the file (#
       124,
     );
   });
+});
+
+describe('a nested name never hides an import whose emitted name is the same', () => {
+  const NAMESPACE =
+    'namespace N { export const q: i32 = 3; export function f(n: i32): i32 { return q + z + n; } }\n';
+  const SHAPES: readonly (readonly [string, string, number])[] = [
+    ['a const', 'const p = (n: i32): i32 => { const q = n; return q + z; };', 1004],
+    ['a const of a function', 'function p(n: i32): i32 { const q = n; return q + z; }', 1004],
+    ['a parameter', 'const p = (q: i32): i32 => q + z;', 1004],
+    [
+      'a counter',
+      'const p = (n: i32): i32 => { let s = 0; for (let q = 0; q < n; q++) { s += z + q; } return s; };',
+      4006,
+    ],
+    ['a member of a namespace', `${NAMESPACE}const p = (n: i32): i32 => N.f(n) + N.q;`, 1010],
+  ];
+
+  for (const [beside, own, read] of [
+    ['a function', FUNCTION, 'q(1)'],
+    ['a constant', CONSTANT, 'q'],
+  ] as const) {
+    it.each(SHAPES)(`%s, beside ${beside} of the file`, (_name, p, want) => {
+      linked(
+        {
+          [OTHER]: `${D}export const q: i32 = 1000;\nexport const w: i32 = 1;\n`,
+          [LIB]: `${D}import { q as z } from './other.shade';\n${own}\n${p}\nexport function r(n: i32): i32 { return p(n) + ${read}; }\n`,
+          [MAIN]: `${D}import { w } from './other.shade';\nimport { r } from './lib.shade';\nexport function g(x: i32): i32 { return r(x) + w; }\n`,
+        },
+        want + 8,
+      );
+    });
+  }
 });

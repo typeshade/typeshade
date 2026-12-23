@@ -1,14 +1,14 @@
 import type { Identifier } from 'typescript/ast';
+import { isFunctionExpression } from 'typescript/ast/is';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { LoweringScope } from '../../context.js';
-import { functionAround, readsAnExpressionName, variableRead } from '../closures.js';
+import { functionAround, variableRead } from '../closures.js';
 import { declaresFunction } from './model.js';
 
 export function namesAVariable(id: Identifier, scope: LoweringScope): boolean {
-  if (readsAnExpressionName(id)) return true;
   const decl = variableRead(id);
-  if (decl !== undefined && functionAround(decl) !== undefined && !declaresFunction(decl)) {
-    return true;
+  if (decl !== undefined && !declaresFunction(decl)) {
+    if (isFunctionExpression(decl) || functionAround(decl) !== undefined) return true;
   }
   return scope.localFunctions()?.has(id.text) !== true && scope.resolve(id.text) !== undefined;
 }

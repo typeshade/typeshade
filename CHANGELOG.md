@@ -784,7 +784,8 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   linker took a `const` or a `let` inside `const p = (n: i32): i32 => { … }` for the declaration of
   the file with that name, and it renamed the use without the declaration. The library then called
   the wrong function, or read the wrong constant, with no diagnostic. A function declaration was
-  right before.
+  right before. A nested name, a parameter or a member of a namespace also hid an import under
+  another name (`import { q as z }`) where the file declares `q` too: `z` read the nested `q`.
 - **The own name of a function expression never reads the function of the file** (#3147; Rule 3.2,
   OD-13). In `const h = function q(n: i32): i32 { const k = q; … }`, `q` gave the function `q` of the
   file, with no diagnostic. It is refused now, as a call `q(…)` there was: as a value, `TS8022` or

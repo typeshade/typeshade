@@ -3,7 +3,6 @@ import type {
   Expression,
   FunctionDeclaration,
   FunctionExpression,
-  Identifier,
   Node,
   SourceFile,
   VariableDeclaration,
@@ -57,7 +56,7 @@ export function localFunctionOf(decl: LocalFunctionDecl): LocalFunctionNode | un
 function functionWritten(decl: VariableDeclaration, init: Expression): Expression {
   if (functionAround(decl) === undefined) return writtenUnder(init);
   const inside = writtenInside(init);
-  return inside !== init && readsItself(decl, inside, isValueRead) ? inside : init;
+  return inside !== init && readsItself(decl, inside) ? inside : init;
 }
 
 function holdsAsValue(decl: VariableDeclaration): boolean {
@@ -68,18 +67,11 @@ function holdsAsValue(decl: VariableDeclaration): boolean {
   );
 }
 
-function readsItself(
-  decl: VariableDeclaration,
-  at: Node,
-  counts: (id: Identifier) => boolean = () => true,
-): boolean {
-  if (isIdentifier(at)) {
-    const names = at === decl.name || (isFunctionExpression(at.parent) && at.parent.name === at);
-    return !names && variableRead(at) === decl && counts(at);
-  }
+function readsItself(decl: VariableDeclaration, at: Node): boolean {
+  if (isIdentifier(at)) return isValueRead(at) && variableRead(at) === decl;
   let found = false;
   at.forEachChild((child) => {
-    found = found || readsItself(decl, child, counts);
+    found = found || readsItself(decl, child);
   });
   return found;
 }

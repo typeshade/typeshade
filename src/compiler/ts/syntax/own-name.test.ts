@@ -174,6 +174,20 @@ describe('a function that calls itself keeps its name under a claim (#3173)', ()
     );
   });
 
+  it.each([
+    ['a function expression', 'function q(n: i32): i32 { const s: P = { q: n }; return s.q * 2; }'],
+    ['an arrow function', '(n) => { const s: P = { q: n }; return s.q * 2; }'],
+  ])('leaves a let as a value where %s writes a field of its name', (_name, f) => {
+    takesAsTypeScript(
+      program(
+        `interface P { q: i32 }\nfunction z(n: i32): i32 { return 3; }\nexport function g(x: i32): i32 { let q: ${TYPE} = ${f}; const a = q(x); q = z; return a + q(x); }`,
+      ),
+      'g',
+      [5],
+      13,
+    );
+  });
+
   it('is refused where the claim gives another type', () => {
     bothRefuse(
       program(
