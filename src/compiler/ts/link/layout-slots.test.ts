@@ -243,6 +243,16 @@ describe('what moves a shared group (D3, D4, D5)', () => {
     expect(taken(module('d'))).toEqual(all);
   });
 
+  it('counts the files in the order of the imports, also beside the "export *"', () => {
+    const imports = `${from('d', 'l2')}\nexport * from "./both.shade.ts";`;
+    expect(taken({ '/p/m.shade.ts': fragment(imports, sum('d')), ...SPLIT })).toEqual({
+      c: '1:0',
+      d: '1:1',
+      a: '1:2',
+      b: '1:3',
+    });
+  });
+
   it('gives no gap for a function of a library that reads no binding (D5)', () => {
     const files = {
       '/p/lib.shade.ts': `${D}${uniforms(0, 'unused')}export function twice(x: f32): f32 { return x * 2.; }\nexport function of(): vec4 { return unused; }\n`,
@@ -420,6 +430,20 @@ describe('the bindings the compiler makes stand after the highest held slot (D7)
     ).result;
     expect(result.wgsl).toContain('@group(0) @binding(1) var<uniform> b');
     expect(result.wgsl).toContain('@group(0) @binding(2) var _fp64');
+  });
+
+  it('places the record of a run-time error', () => {
+    const module = `${D}${from('b')}
+declare const out: group<1, storage<array<f32>, "read_write">>;
+function down(n: i32): i32 { return n <= 0 ? 0 : down(n - 1) + 1; }
+@compute([1]) export function main() { out[0] = f32(down(i32(b.x))); }
+`;
+    const { wgsl } = bothTake(
+      module,
+      optionsOf({ '/p/m.shade.ts': module, '/p/layout.shade.ts': layout }),
+    ).result;
+    expect(wgsl).toContain('@group(0) @binding(1) var<uniform> b');
+    expect(wgsl).toContain('@group(0) @binding(2) var<storage, read_write> _err');
   });
 });
 

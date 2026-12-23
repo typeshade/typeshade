@@ -8,6 +8,7 @@ import { bothTake } from '../testing/both-halves.js';
 import { cpuProgramOf } from '../testing/cpu-program.js';
 import { cpuRuntime } from './cpu.js';
 import { createDevice } from './device.js';
+import { deriveLimits } from './limits.js';
 import type { RuntimeImpl } from './runtime.js';
 import { fakeDevice } from './testing/fake-device.js';
 
@@ -65,6 +66,10 @@ describe('a program with a gap in group 0 and in group 1', () => {
     const layouts = fake.layouts as { entries: { binding: number }[] }[];
     expect(layouts.map((l) => slots(l.entries))).toEqual([[1], [1, 2]]);
     expect(fake.groups.map((g) => slots(g.entries))).toEqual([[1], [1, 2]]);
+  });
+
+  it('asks for the highest slot plus one', () => {
+    expect(deriveLimits([manifest()], false)['maxBindingsPerBindGroup']).toBe(3);
   });
 
   it('computes through the gap on the CPU tier', async () => {

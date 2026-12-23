@@ -1117,8 +1117,8 @@ export function vs(pos: vec3): vec4 {
 ```
 
 The slot is the declaration's place in the file: each `declare const` takes the next binding
-of group 0, and `reflect()` reports it to the host. A declaration in an imported file keeps its
-place too, also when the module does not read it (see below). `uniform<T>` takes no access mode, since a
+of group 0, and `reflect()` reports it to the host. The bindings of an imported file keep
+their places when the module reads one of them in that group (see below). `uniform<T>` takes no access mode, since a
 uniform buffer is read-only.
 
 A uniform may also hold one scalar or vector, `declare const mode: uniform<u32>`, on WGSL.
@@ -1225,7 +1225,8 @@ export function fs(uv: location<0, vec2>): location<0, vec4> {
 A module that imports only `image` and `imageSampler` gives them the slots 1 and 2, as the layout
 file does alone. The slot of `tint` stays empty in that module. Keep the whole group in one file.
 Share a group other than 0, because the compiler's own bindings stand in group 0. The host joins
-the `stages` and the `sampleType` of the modules' `reflect()` rows for one bind group layout.
+the modules' `reflect()` rows for one bind group layout: the union of the `stages`, and the
+`sampleType` `float` when a module reports `float`.
 
 ### Textures and samplers
 
