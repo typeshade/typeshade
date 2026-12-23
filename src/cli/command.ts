@@ -4,6 +4,7 @@ import { runCli, type CliHost } from './run.js';
 interface NodeFs extends LinkFs {
   readFileSync(path: string, encoding: 'utf8'): string;
   writeFileSync(path: string, text: string): void;
+  realpathSync(path: string): string;
   readdirSync(path: string): string[];
   statSync(
     path: string,
@@ -14,6 +15,7 @@ interface NodeFs extends LinkFs {
 interface NodeProcess {
   readonly argv: readonly string[];
   cwd(): string;
+  readonly env: { readonly HOME?: string; readonly USERPROFILE?: string };
   exitCode?: number;
   readonly stdout: { write(text: string): unknown };
   readonly stderr: { write(text: string): unknown };
@@ -64,6 +66,7 @@ export async function runCommand(launcherVersion?: string): Promise<void> {
 
   const host: CliHost = {
     cwd: proc.cwd().replace(/\\/g, '/'),
+    home: (proc.env.HOME ?? proc.env.USERPROFILE)?.replace(/\\/g, '/'),
     readFile(path) {
       try {
         return fs.readFileSync(path, 'utf8');
@@ -81,6 +84,13 @@ export async function runCommand(launcherVersion?: string): Promise<void> {
       }
     },
     isSymbolicLink: (path) => isSymbolicLink(fs, path),
+    realPath(path) {
+      try {
+        return fs.realpathSync(path).replace(/\\/g, '/');
+      } catch {
+        return undefined;
+      }
+    },
     list: (path) => fs.readdirSync(path),
     stdout: (text) => void proc.stdout.write(text),
     stderr: (text) => void proc.stderr.write(text),
