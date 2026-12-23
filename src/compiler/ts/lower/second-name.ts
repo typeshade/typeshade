@@ -27,7 +27,7 @@ import { aliasedCall, isNewObject, isObjectType } from '../new-object.js';
 import { deferRefusal } from './pending-shares.js';
 import { objectWrittenAround, usesOfDeclared, wholeWrite } from '../object-share/uses.js';
 import { bare } from '../object-reference/places.js';
-import { isPlace } from '../place-chain.js';
+import { isPlace, isPlaceOfConstant } from '../place-chain.js';
 
 function pushDiag(
   diagnostics: TsCompilerDiagnostic[],
@@ -110,7 +110,7 @@ export function secondNameOf(
     (target.kind === 'local' || target.kind === 'param' || target.kind === 'binding') &&
     typeKey(target.type) === typeKey(type);
   const followed = !isBinaryExpression(direct);
-  if (!sameType || !(plain || (followed && isPlace(init)))) {
+  if (!sameType || !(plain || (followed && isPlace(init) && !isPlaceOfConstant(init)))) {
     if (
       optionalInner(type) === undefined &&
       optionalInner(init.type) === undefined &&

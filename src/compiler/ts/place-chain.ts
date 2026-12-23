@@ -5,6 +5,9 @@ export const isPlace = (e: Expr): boolean =>
     ? isPlace(e.base)
     : e.op === 'varref' || e.op === 'param' || e.op === 'constref' || e.op === 'externref';
 
+export const isPlaceOfConstant = (e: Expr): boolean =>
+  e.op === 'member' || e.op === 'index' ? isPlaceOfConstant(e.base) : e.op === 'constref';
+
 export function rootName(e: Expr): string | undefined {
   let at = e;
   while (at.op === 'member' || at.op === 'index') at = at.base;
