@@ -1,14 +1,16 @@
 ---
 id: '0214'
-title: A constant at the top of a file holds a function as one inside a function does, with a function type written on it or not
+title: A constant at the top of a file and a static field hold a function as a constant inside a function does
 status: draft
 rules:
   - '6.3'
+  - '8.13'
   - '8.17'
   - '8.18'
 surface:
   - 12
   - 14
+  - 26
 exports: []
 exports-removed: []
 codes: []
@@ -48,19 +50,25 @@ const double: F = (a) => a * 2.;
 - **Before:** `TS8020 "double" is a function; its types are written on its own parameters and after them, not as a type on the const.` The author writes `const double = (a: f32): f32 => a * 2.;`.
 - **After:** the program compiles, and `double(3.)` is 6. The emitted shader is the one that the long form gives today.
 
-Three parts, each measured on `main`:
+Four parts, each measured on `main`:
 
-| Part | Form at the top of a file or of a namespace                                                                                   | Today                                                                    | Inside a function today |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------------------- |
-| P1   | `const g: F = (a) => a * 2.;`, also exported, as a function expression, with `satisfies F`, with fewer or optional parameters | `TS8020`; with `satisfies`, `TS8099`                                     | compiles                |
-| P2   | `const g = sq;`, `const g: F = sq;`, `const g: Op = sq;` where `sq` takes fewer parameters than `Op` passes                   | `TS8022 Unknown identifier "sq"`, which is false: the file declares `sq` | compiles                |
-| P3   | `const gs: array<F, 2> = [sq, (a) => a + 1.];`, `const gs = [sq, tw];`, `const o: { g: F } = { g: sq };`                      | `TS8022`                                                                 | compiles                |
+| Part | Form                                                                                                                                                                          | Today                                                                    | Inside a function today                            |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------- |
+| P1   | At the top: `const g: F = (a) => a * 2.;`, also exported, as a function expression, with `satisfies F`, with fewer or optional parameters                                     | `TS8020`; with `satisfies`, `TS8099`                                     | compiles                                           |
+| P1   | At the top and inside a function: `const f: F = (n) => n <= 0. ? 0. : n + f(n - 1.);`                                                                                         | `TS8020`                                                                 | `TS8020`; without `: F` it compiles in both places |
+| P2   | At the top: `const g = sq;`, `const g: F = sq;`, `const g: Op = sq;` where `sq` takes fewer parameters, `const g = h;` of another such constant, a generic function under `F` | `TS8022 Unknown identifier "sq"`, which is false: the file declares `sq` | compiles                                           |
+| P2   | At the top: `const g = K.h;`, a static method                                                                                                                                 | `TS8022 "K" is a class of static members, not a value`                   | compiles                                           |
+| P3   | At the top: `const gs: array<F, 2> = [sq, (a) => a + 1.];`, `const gs = [sq, tw];`, `const o: { g: F } = { g: sq };`                                                          | `TS8022`; for an arrow function alone, `TS8099`                          | compiles                                           |
+| P4   | In a class: `static g = sq;`, `static g: F = sq;`, `static gs = [sq, tw];`                                                                                                    | `TS8022 Unknown identifier "sq"`                                         | not legal there                                    |
+| P4   | In a class: `static g: F = (a) => a * 2.;`, with or without `: F`                                                                                                             | `TS8035`: write `static g(...) { ... }`                                  | not legal there                                    |
 
-**P1. A function written on the constant.** It is a function of the module, as
+"At the top" means the top of a file or of a namespace.
+
+**P1. A function written on the constant.** It is the function that the long form
 `const g = (a: f32): f32 => a * 2.` is. A parameter with no written type takes its type from the
-function type on the constant. The function may call itself, as the long form does today, because
-it is a function and not a value that reads itself. A function that does not fit the type is
-refused with the sentence that the same mistake gets inside a function.
+function type on the constant. The function may call itself, in both places, as the long form
+does. A function that does not fit the type is refused with the sentence that the same mistake
+gets inside a function.
 
 **P2. A function named on the constant.** The constant is another name of that function. The order
 of the declarations follows JavaScript: a `function` is there before its declaration, and a
@@ -68,21 +76,39 @@ of the declarations follows JavaScript: a `function` is there before its declara
 
 **P3. An array or an object that holds functions.** It is a module constant whose elements are
 function values (change 0162). A constant index picks its function at compile time. An index that
-the shader computes is a branch on the tag, as inside a function.
+the shader computes is a branch on the tag, as inside a function. A write (`gs[0] = tw`) is
+refused with `TS8005`, as a write to each module constant is. Inside a function it compiles.
 
-**The cost in the shader.** P1 and P2 add nothing: the call is a direct call. P3 costs what the
-same array costs inside a function.
+**P4. A static field.** A static field that nothing writes is a module constant (Rule 8.13), so it
+takes P1, P2 and P3. An arrow function on it is the static method that the author would write.
+
+**The cost in the shader.** P1, P2 and P4 emit what the long form or the static method emits today.
+A call is a direct call. A function that calls itself needs the stack that Rule 8.4 gives each
+recursive function. P3 costs what the same array costs inside a function.
+
+**The host view does not change.** The host cannot call `export const g = (a: f32): f32 => a * 2.`
+today: its view is `never`, with the reason "it was not lowered to one function of the module". An
+exported constant of P1 or P2 gets the same view. An exported constant of P3 is `never` too,
+because the set of functions that the host could give is open (change 0162).
 
 ### Excluded
 
-- `const g: F = q > 1. ? sq : tw;` at the top of a file. Rule 6.3 takes no `?:` in any module
-  constant: `const k = q > 1. ? 5. : 6.;` is refused too (`TS8003`). It is a gap of its own, and it
-  is not about functions.
-- `let g: F = (a) => a * 2.;` at the top of a file (`TS8020`). It is a variable that each
-  invocation owns, and a function assigned to it can capture. It needs its own measurement. Under
-  OD-12 it stays open work. It is not a form that this proposal decides to refuse.
-- A module constant in a binding, or in an entry's input or output, keeps the refusal of change 0162.
-- `===` of two function values keeps the refusal of change 0162. Its meaning is the owner's to decide.
+Each form here that TypeScript accepts is a gap. It stays open work under OD-12. This proposal
+does not decide to refuse it.
+
+- `const g: F = q > 1. ? sq : tw;` at the top. Rule 6.3 takes no `?:` in any module constant:
+  `const k = q > 1. ? 5. : 6.;` is refused too (`TS8003`).
+- `const g: F = mk();` at the top, where `mk` returns a function. No module constant calls a
+  declared function: `const g: f32 = n2();` is refused with the same `TS8003`.
+- `const [g, k] = [sq, tw];` at the top (`TS8014`). It is refused for numbers too.
+- `let g: F = (a) => a * 2.;` at the top (`TS8020`), and a static field that the program writes. It
+  is a variable that each invocation owns, and a function assigned to it can capture. It needs its
+  own measurement.
+- A constant with a generic function type, `const g: <T extends f32>(a: T) => T = (a) => a;`. It
+  is refused inside a function too, with a poor sentence:
+  `Argument 1 of "fs_value" type mismatch.` (`TS8003`).
+- A host call of an exported constant that holds a function.
+- `===` of two function values. Its meaning is the owner's to decide (change 0162).
 
 ## Why
 
@@ -117,20 +143,23 @@ It is a proposal because Rules 8.17 and 8.18 and the 0162 record state today's l
 
 ## What it touches
 
-- **Rule 6.3:** one sentence. A module constant may hold a function, or an array or an object of
-  functions.
+- **Rule 6.3:** two sentences. A top-level `const` that is a function or names one declares a
+  function, not a module constant. A module constant may be an array or an object of functions.
+- **Rule 8.13:** a static field that nothing writes may hold a function. An arrow function on it is
+  a static method.
 - **Rule 8.17:** the sentence on a `const` with a function type "inside a function's body" covers
-  the top of a file and of a namespace. There the function may call itself.
+  the top of a file and of a namespace. The part that refuses a function that calls itself goes.
 - **Rule 8.18:** a function that a module constant names is handed over as the function itself.
-- **Surface §12** gains the array of functions. **Surface §14** gains the typed constant.
+- **Surface §12** gains the array of functions. **Surface §14** gains the typed constant. **Surface §26** gains the static field.
 - **The record of 0162:** the text "one at the top of a module (change 0089, check 8) stay refused" is corrected.
 
 Evidence that the implementation owes:
 
-1. Both halves accept each form of P1 to P3, on one source (`bothTake`).
+1. Both halves accept each form of P1 to P4, on one source (`bothTake`).
 2. Both CPU tiers give the value that the same text gives as JavaScript. Tint and WebGL2 accept the
    WGSL and the GLSL.
-3. For P1 and P2 the emitted shader equals the shader of the long form.
+3. For P1, P2 and P4 the emitted shader equals the shader of the long form or of the static method,
+   recursion included.
 4. A constant that another file exports works through an import, a re-export and a namespace.
 5. Each refusal gives one sentence, the same on both halves: a function that does not fit, a type
    that is no function type, and a constant read before its declaration.
@@ -147,7 +176,24 @@ Evidence that the implementation owes:
 
 ### Independent review record
 
-No review has run on this draft yet.
+A second agent, which did not write this text, reviewed commit `6360feda` on 2026-12-23. It
+measured each row of the table and argued against the proposal. The author measured each finding
+again before the answer.
+
+| Finding                                                                                                                                      | Answer                                                                                                                         |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| 1. The host view of an exported constant is not stated.                                                                                      | Fixed: "The host view does not change".                                                                                        |
+| 2. "P1 and P2 add nothing" is false for a function that calls itself.                                                                        | Fixed in the cost paragraph.                                                                                                   |
+| 3. A typed constant that calls itself would compile at the top and stay refused inside a function.                                           | Fixed: P1 takes it in both places.                                                                                             |
+| 4. Neighbouring forms are neither in nor out: a static method, an alias of a constant, a generic function, a call, a pattern, static fields. | Fixed: P2 and the new P4 take five of them. The call and the pattern are in "Excluded", because numbers are refused there too. |
+| 5. P3 is not writable, and the same array inside a function is.                                                                              | Fixed in P3.                                                                                                                   |
+| 6. An arrow function alone in an array gives `TS8099`, not `TS8022`.                                                                         | Fixed in the table.                                                                                                            |
+| 7. The line on a module constant in a binding says nothing.                                                                                  | Fixed: removed.                                                                                                                |
+| 8. A generic function type gets a poor sentence inside a function.                                                                           | Kept out of scope, and listed in "Excluded".                                                                                   |
+
+The five questions of `README.md`: an author learns nothing new. The compiler does the work. No
+entry is reversed. The example stands in "What changes". The change removes the `TS8020` sentence
+at the top of a file, a false `TS8022` and a `TS8035`.
 
 ### Approval and plan record
 
