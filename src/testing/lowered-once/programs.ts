@@ -1,4 +1,4 @@
-const DECLARATIONS = `"use typeshade"
+const DECLARATIONS = `"use typeshade";
 let n: f32 = 0.;
 let s: f32 = 1.;
 let on: bool = true;
