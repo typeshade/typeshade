@@ -109,3 +109,18 @@ function g(): f32 { const p: P = { k: w(2.), a: n + 3. }; return p.a * 10. + p.k
       expect(inOrder(text, ['w(2.0)', '+ 3.0'])).toBe(true);
   });
 });
+
+describe('a host call writes nothing that the module declares', () => {
+  it('leaves a read of a local and of a module variable in place, on both targets', () => {
+    const decls = `let n = 3.;
+function g(): f32 { let p: f32 = 1.; p = p * 2. + n + h(5.); n = p; return p; }`;
+    for (const text of textsOf(decls, 'g()'))
+      expect(text).toContain('p = (((p * 2.0) + n) + _seq0);');
+  });
+
+  it('holds a read of a host global before the call, on both targets', () => {
+    const decls = 'declare const u_n: extern<f32>;\nfunction g(): f32 { return u_n + h(5.); }';
+    for (const text of textsOf(decls, 'g()'))
+      expect(inOrder(text, ['_seq0 = u_n;', '_seq1 = h(5.0);', '(_seq0 + _seq1)'])).toBe(true);
+  });
+});

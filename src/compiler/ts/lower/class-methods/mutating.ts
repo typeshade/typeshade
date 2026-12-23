@@ -1,5 +1,4 @@
 import { peek } from '../peek.js';
-import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
 import {
   isCallExpression,
@@ -7,6 +6,7 @@ import {
   isNewExpression,
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
+import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { readOnlyPhrase, writableRemedy, type LoweringScope, writeRules } from '../../context.js';
@@ -20,6 +20,7 @@ import {
   memberFunctionOf,
 } from '../class-access/checks.js';
 import { pushDiag } from './push-diag.js';
+import { checkPlaceWritable } from '../statement/writable.js';
 import {
   copiesByArguments,
   copiesByWidth,
@@ -137,7 +138,10 @@ export function mutatingReceiver(
 ): Expr | undefined {
   const bare = unparen(obj);
   const alias = scope.chainAlias(bare);
-  if (alias !== undefined) return alias();
+  if (alias !== undefined) {
+    const place = alias();
+    return checkPlaceWritable(place, node, sourceFile, scope, diagnostics) ? place : undefined;
+  }
   if (isIdentifier(bare)) {
     const found = scope.resolve(bare.text);
     const b = found === undefined ? undefined : writeRules(found);

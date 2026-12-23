@@ -1,6 +1,6 @@
-import { logicalTypeKey as typeKey } from '../optional.js';
 import type { CallExpression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import { isArrowFunction, isFunctionExpression, isIdentifier } from 'typescript/ast/is';
+import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT, i32T, voidT } from '../../../core/ir/types.js';
@@ -18,25 +18,18 @@ import { movePendingShares } from './pending-shares.js';
 import { push } from './array-methods/push.js';
 import { runningValue } from './array-methods/running-value.js';
 import { bare, rootKey, pathRoot, rebase, pathKey } from './array-methods/capture-path.js';
+import { CALLBACK_METHODS } from '../object-reference/callback-methods.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 import { lowerValueMethod } from './array-methods/value-methods.js';
 import { loopFunction, type Method } from './array-methods/loop-function.js';
+import { writtenReceiver } from './array-methods/written-receiver.js';
 import { errorsOf } from './function/errors-of.js';
 import { noteMisfit } from '../use-inference/running-double.js';
 
-const METHODS: ReadonlyMap<string, string> = new Map([
-  ['map', 'f'],
-  ['forEach', 'f'],
-  ['some', 'p'],
-  ['every', 'p'],
-  ['reduce', 'f'],
-  ['findIndex', 'p'],
-  ['findLastIndex', 'p'],
-]);
 const VALUE_METHODS: ReadonlySet<string> = new Set(['fill', 'indexOf', 'lastIndexOf', 'includes']);
 
 export const isArrayMethod = (name: string): boolean =>
-  METHODS.has(name) || VALUE_METHODS.has(name);
+  CALLBACK_METHODS.has(name) || VALUE_METHODS.has(name);
 
 // Implements: Rule 8.22
 export const otherArrayMethod = (name: string): string =>
@@ -56,7 +49,7 @@ export function lowerArrayMethod(
   if (VALUE_METHODS.has(callee.name.text))
     return lowerValueMethod(node, callee, recv, sourceFile, scope, diagnostics);
   const method = callee.name.text as Method;
-  const hint = METHODS.get(method)!;
+  const hint = CALLBACK_METHODS.get(method)!;
   const written = callee.expression.getText(sourceFile);
   const recvText = written.length > 40 ? 'the array' : written;
   const shown = `${written.length > 40 ? 'xs' : written}.${method}`;
@@ -273,19 +266,16 @@ export function lowerArrayMethod(
     );
   }
 
-  if (kernelArray && method !== 'forEach' && method !== 'reduce' && method !== 'map') {
-    const through = f.params.slice(0, keys.length).find((p) => p.mode === 'inout');
-    if (through !== undefined)
-      return push(
-        diagnostics,
-        sourceFile,
-        args[0]!,
-        `The function "${shown}" is handed writes "${through.name}", and on a kernel function's ` +
-          `array it runs for every element, where ECMAScript stops at the first that decides. ` +
-          `Write "${through.name}" in a forEach or a for loop instead.`,
-        TS_CODES.UNSUPPORTED,
-      );
-  }
+  const receiver = writtenReceiver(
+    f.params.slice(0, keys.length),
+    f.params.slice(keys.length, keys.length + own),
+    recv,
+    { receiver: callee.expression, callback: fnNode, init, shown, method, kernelArray },
+    sourceFile,
+    scope,
+    diagnostics,
+  );
+  if (receiver === undefined) return undefined;
   const capParams = f.params.slice(0, keys.length).map((p) => ({ ...p }));
   const taken = new Set(capParams.map((p) => p.name));
   const fresh = (base: string): string => {
@@ -308,7 +298,7 @@ export function lowerArrayMethod(
   } else {
     const x = bare(callee.expression);
     const name = fresh(isIdentifier(x) ? x.text : 'xs');
-    byValue = { name, arg: recv };
+    byValue = { name, arg: receiver.place ?? recv };
     arrayIn = { op: 'param', type: arrayType, name };
     reading = 'value';
   }
@@ -346,6 +336,7 @@ export function lowerArrayMethod(
     (name) =>
       loopFunction(name, method, f!, own, capParams, arrayIn, arrayType, {
         byValue: byValue?.name,
+        inout: receiver.place !== undefined,
         hoisted,
         initName,
         acc,
