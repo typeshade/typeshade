@@ -1,7 +1,9 @@
 import type { Expr, FuncDecl, ModuleDecl } from '../../ir/nodes.js';
 import { isKnownIntrinsic } from '../../intrinsics.js';
 import { moduleUsesF64 } from '../fp64-lower/usage.js';
+import { Contexts } from './double-flow/contexts.js';
 import { levelsOf, whole, type Flow } from './double-flow/flow.js';
+import type { Names } from './double-flow/names.js';
 import { Shapes } from './double-flow/shapes.js';
 import { Walk, type Outcome, type Program } from './double-flow/walk.js';
 import { refuse } from './refusal.js';
@@ -12,6 +14,9 @@ class DoubleFlow implements Program {
   private readonly funcs: ReadonlyMap<string, FuncDecl>;
   private readonly outcomes = new Map<string, Outcome | undefined>();
   private readonly read = new Set<string>();
+  private readonly contexts = new Contexts(() => {
+    this.grew = true;
+  });
   private grew = false;
 
   constructor(
@@ -22,7 +27,7 @@ class DoubleFlow implements Program {
     this.funcs = new Map(m.funcs.map((g) => [g.name, g]));
   }
 
-  resultOf(f: FuncDecl, seeds: ReadonlyMap<string, Flow>): Flow {
+  resultOf(f: FuncDecl, seeds: Names): Flow {
     let outcome: Outcome | undefined;
     do {
       this.grew = false;
@@ -36,8 +41,8 @@ class DoubleFlow implements Program {
     return e.declRef === undefined && isKnownIntrinsic(e.fn) ? undefined : this.funcs.get(e.fn);
   }
 
-  outcomeOf(f: FuncDecl, names: ReadonlyMap<string, Flow>): Outcome | undefined {
-    const key = JSON.stringify([f.name, ...names]);
+  outcomeOf(f: FuncDecl, given: Names): Outcome | undefined {
+    const { key, names } = this.contexts.of(f.name, given);
     if (this.read.has(key)) return this.outcomes.get(key);
     this.read.add(key);
     const outcome = new Walk(this, f, names).outcome();
@@ -57,7 +62,7 @@ export function refuseDoubleFlow(
   if (f === undefined || !isDiffType(f.ret) || !moduleUsesF64(m)) return;
   const taken = f.params.filter((p) => isDiffType(p.type)).map((p) => p.name);
   if (![...seeds.keys()].every((name) => taken.includes(name))) return;
-  const result = whole(new DoubleFlow(m, new Set(ownAdjoint)).resultOf(f, seeds));
+  const result = whole(new DoubleFlow(m, new Set(ownAdjoint)).resultOf(f, new Map(seeds)));
   if (typeof result === 'object')
     throw refuse(
       `${result.sentence}; grad carries a derivative through f32, float-vector and float-matrix values only`,

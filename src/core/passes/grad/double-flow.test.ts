@@ -273,6 +273,49 @@ it('grad reads an argument by reference when the call begins', () => {
   expect(() => grad(inOneCall, 'f', 'x')).toThrow(lost('f_put', 'f64', 'f32'));
 });
 
+it('grad applies a call inside a written place once', () => {
+  const module = moduleOf(`export function f(x: f32): f32 {
+  let a: f64 = f64(x);
+  let b: f64 = 2.;
+  const xs: array<f32, 2> = [1., 2.];
+  const swap = (): i32 => { const t = a; a = b; b = t; return 0; };
+  xs[swap()] += 1.;
+  return f32(b);
+}`);
+  const [f, ...helpers] = module.funcs as [FuncDecl, ...FuncDecl[]];
+  const swap = f.body.find((s) => s.s === 'let') as Extract<Stmt, { s: 'let' }>;
+  const written = f.body.find((s) => s.s === 'assignOp') as Extract<Stmt, { s: 'assignOp' }>;
+  const target = { ...written.target, idx: swap.expr } as Expr;
+  const body = f.body
+    .filter((s) => s !== swap)
+    .map((s) => (s === written ? { ...written, target } : s));
+  const inThePlace = { ...module, funcs: [{ ...f, body }, ...helpers] };
+  expect(() => grad(inThePlace, 'f', 'x')).toThrow(LOST);
+});
+
+describe.each(MODES)('grad (%s): a function that is called in more than 32 states', (mode) => {
+  const STATES = [1, 2, 3, 4, 5, 6, 7];
+  const source = (last: string): string => `${STATES.map((i) => `let m${i}: f64 = 0.;`).join('\n')}
+function g0(d: f64): f32 { return ${last}; }
+${STATES.map(
+  (i) => `function g${i}(d: f64): f32 {
+  m${i} = d;
+  const a = g${i - 1}(d);
+  m${i} = 0.;
+  return a + g${i - 1}(d);
+}`,
+).join('\n')}
+export function f(x: f32): f32 { return g7(f64(x)) * x; }`;
+
+  it('carries a derivative that no double holds', () => {
+    expect(derivative(source('m1 > 1. ? 1. : 2.'), 0.5, { mode })).toBe(256);
+  });
+
+  it('refuses one that a double holds in one of the states', () => {
+    expect(refusal(source('f32(m7)'), { mode })).toBe(lost('g0', 'f64', 'f32'));
+  });
+});
+
 describe('grad (reverse): an adjoint of the author', () => {
   const source = (body: string): string => `interface Adjoint { a: f32; }
 function g(a: f32): f32 { return f32(f64(a) * a); }

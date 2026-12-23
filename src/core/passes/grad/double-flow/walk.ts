@@ -4,10 +4,10 @@ import { holdsF64 } from '../../fp64-lower/usage.js';
 import { shown } from '../refusal.js';
 import { collectNames, hasZeroDerivative, isDiffType, isLanewise } from '../tangent-types.js';
 import { joined, levelsOf, lost, partAt, partsOf, whole, withPart, type Flow } from './flow.js';
+import { copied, merged, type Names } from './names.js';
 import { isVector, type Part, type Shapes } from './shapes.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
-type Names = Map<string, Flow>;
 
 export interface Outcome {
   readonly result: Flow;
@@ -18,7 +18,7 @@ export interface Program {
   readonly shapes: Shapes;
   readonly ownAdjoint: ReadonlySet<string>;
   calleeOf(e: Call): FuncDecl | undefined;
-  outcomeOf(f: FuncDecl, names: ReadonlyMap<string, Flow>): Outcome | undefined;
+  outcomeOf(f: FuncDecl, names: Names): Outcome | undefined;
 }
 
 const SHARED = '@';
@@ -32,17 +32,6 @@ const isProduct = (e: Extract<Expr, { op: 'binop' }>): boolean =>
   (e.a.type.kind === 'mat' || e.b.type.kind === 'mat') &&
   [e.a.type, e.b.type].every((t) => t.kind === 'mat' || isVector(t));
 
-const copied = (names: Names | undefined): Names | undefined => names && new Map(names);
-
-function merged(states: readonly (Names | undefined)[]): Names | undefined {
-  const [first, ...others] = states.filter((names) => names !== undefined);
-  if (first === undefined) return undefined;
-  const all = new Map(first);
-  for (const names of others)
-    for (const [name, flow] of names) all.set(name, joined(all.get(name) ?? 'none', flow));
-  return all;
-}
-
 export class Walk {
   private readonly own: ReadonlySet<string>;
   private names: Names | undefined;
@@ -54,7 +43,7 @@ export class Walk {
   constructor(
     private readonly program: Program,
     private readonly f: FuncDecl,
-    names: ReadonlyMap<string, Flow>,
+    names: Names,
   ) {
     const own = new Set(f.params.map((p) => p.name));
     collectNames(f.body, own);
@@ -95,6 +84,7 @@ export class Walk {
         this.set(s.name, s.init === undefined ? 'none' : this.read(s.init));
         return;
       case 'assign':
+        this.read(s.target);
         this.assign(s.target, this.read(s.expr));
         return;
       case 'assignOp': {
@@ -195,9 +185,8 @@ export class Walk {
       this.set(target.name, flow);
     } else if (target.op === 'member' || target.op === 'index') {
       const { shapes } = this.program;
-      if (target.op === 'index') this.read(target.idx);
       const count = shapes.countOf(target.base.type);
-      const base = withPart(this.read(target.base), count, shapes.placesOf(target), flow);
+      const base = withPart(this.held(target.base), count, shapes.placesOf(target), flow);
       this.assign(target.base, base);
     }
   }
@@ -211,6 +200,13 @@ export class Walk {
     const before = copied(this.names);
     const flow = this.read(e);
     this.names = merged([this.names, before]);
+    return flow;
+  }
+
+  private held(place: Expr): Flow {
+    const before = copied(this.names);
+    const flow = this.read(place);
+    this.names = before;
     return flow;
   }
 
@@ -290,7 +286,7 @@ export class Walk {
     if (this.names === undefined) return 'none';
     const given = callee.params.map((p, i): readonly [string, Flow] => [
       p.name,
-      p.mode === 'inout' ? this.read(call.args[i]!) : args[i]!,
+      p.mode === 'inout' ? this.held(call.args[i]!) : args[i]!,
     ]);
     const names = new Map([...[...this.names].filter(([name]) => isShared(name)), ...given]);
     const outcome = this.program.outcomeOf(callee, names);
