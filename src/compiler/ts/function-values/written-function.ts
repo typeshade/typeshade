@@ -32,6 +32,8 @@ import { namespaceMemberCallee, emittedMemberAt } from '../file-function.js';
 import { functionAsValueSentence, lowerNamedFunctionValue, saidWhyNoResult } from './named.js';
 import { emittedCallee } from '../emitted-callee.js';
 import { nodeRunTable } from '../source-file/run-state.js';
+import { parametersOf } from '../lower/param-defaults.js';
+import { heldMemberAt, reachesHeld } from '../function-constants/static-holders.js';
 
 export function lowerWrittenFunctionValue(
   node: FunctionArgument,
@@ -65,12 +67,17 @@ export function lowerArrowExpression(
   return expr !== undefined || diagnostics.length > before ? { expr } : undefined;
 }
 
+function writtenOf(method: MethodValue): readonly (ParameterDeclaration | undefined)[] {
+  const node = method.cf.node;
+  return node === undefined ? [] : parametersOf(method.decl, ownParameters(node));
+}
+
 function omittedParameters(
-  written: readonly ParameterDeclaration[],
+  written: readonly (ParameterDeclaration | undefined)[],
   types: readonly ShaderType[],
 ): { readonly params: ShaderType[]; readonly omittable?: boolean[] } | null {
   const omittable = written.map(
-    (p) => p.questionToken !== undefined || p.initializer !== undefined,
+    (p) => p?.questionToken !== undefined || p?.initializer !== undefined,
   );
   const params: ShaderType[] = [];
   for (const [i, t] of types.entries()) {
@@ -150,12 +157,12 @@ function parameterTypes(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): ShaderType[] | undefined {
-  const written = method.cf.node === undefined ? [] : ownParameters(method.cf.node);
+  const written = writtenOf(method);
   const own = method.decl.params.slice(method.receivers);
   const types: ShaderType[] = [];
   let next = 0;
   for (const [i, p] of written.entries()) {
-    const functionType = method.cf.takesFunctions?.has(i) ? functionTypeOf(p.type) : undefined;
+    const functionType = method.cf.takesFunctions?.has(i) ? functionTypeOf(p?.type) : undefined;
     const type =
       functionType === undefined
         ? own[next++]?.type
@@ -173,6 +180,11 @@ export function lowerMethod(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  const held = heldMemberAt(node, sourceFile, scope);
+  if (held !== undefined) {
+    if (!reachesHeld(node, held, sourceFile, scope, diagnostics)) return undefined;
+    return lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);
+  }
   if (namespaceMemberCallee(node) !== undefined) {
     const reported = diagnostics.length;
     const held = lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);
@@ -192,7 +204,7 @@ export function lowerMethod(
   if (method === undefined || method.cf.node === undefined) {
     return lowerPropertyAccess(node, sourceFile, scope, diagnostics, readReceiver);
   }
-  const written = ownParameters(method.cf.node);
+  const written = writtenOf(method);
   const signature = functionValueSignature(contextual);
   if (method.cf.infers === true && !scope.calleeReady(method.decl, node, sourceFile, diagnostics)) {
     return undefined;
@@ -200,7 +212,7 @@ export function lowerMethod(
   const types = parameterTypes(method, sourceFile, diagnostics);
   if (types === undefined) return undefined;
   const count = signature?.params.length ?? types.length;
-  const passes = written.some((p) => p.dotDotDotToken !== undefined)
+  const passes = written.some((p) => p?.dotDotDotToken !== undefined)
     ? count
     : Math.min(count, types.length);
   const own = signature === undefined ? omittedParameters(written, types) : undefined;
@@ -221,19 +233,12 @@ export function lowerMethod(
   const receiver = method.receiver;
   const writesItsObject = method.decl.params[0]?.mode === 'inout';
   if (receiver !== undefined && containsCall(receiver.value)) {
-    diagnostics.push(...receiver.diagnostics);
     if (!writesItsObject) {
-      return lowerHeldReceiver(
-        node,
-        receiver.value,
-        type!,
-        count,
-        passes,
-        sourceFile,
-        scope,
-        diagnostics,
-      );
+      const held = scope.lower.expression(node.expression, sourceFile, scope, diagnostics);
+      if (held === undefined) return undefined;
+      return lowerHeldReceiver(node, held, type!, count, passes, sourceFile, scope, diagnostics);
     }
+    diagnostics.push(...receiver.diagnostics);
     const shown = method.cf.shown;
     const before = diagnostics.length;
     if (

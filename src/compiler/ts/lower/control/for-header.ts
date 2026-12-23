@@ -1,4 +1,4 @@
-import { asOneUnit } from '../../sequence/moved.js';
+import { asOneUnit, inTheUnitOf } from '../../sequence/moved.js';
 import type { AsExpression, SatisfiesExpression, TypeAssertion } from 'typescript/ast';
 import {
   isAsExpression,
@@ -10,6 +10,7 @@ import { counterDefaultI32, inferredReadAt, readsUndecided } from '../../use-inf
 import { originOf, withReadTypes } from '../../abstract-const.js';
 import { peeking } from '../peek.js';
 import { copyOfStep } from './step-copies.js';
+import { countingLoop, withStep } from '../../sequence/step-in-body.js';
 import type { AbstractConst } from '../../abstract-const/types.js';
 import { localNumericInference } from '../../local-numeric-inference.js';
 import { SyntaxKind } from 'typescript/ast';
@@ -33,6 +34,7 @@ import {
 } from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
+import { eachExpr } from '../../../../core/ir/visit.js';
 import { i32T, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
@@ -85,6 +87,27 @@ export function lowerHeaderClause(
   return list;
 }
 
+function choosesAValue(init: Expr | undefined): boolean {
+  let found = false;
+  if (init !== undefined)
+    eachExpr(init, (e) => {
+      if (e.op === 'matchExpr') found = true;
+    });
+  return found;
+}
+
+type Start = Stmt & { s: 'var' };
+
+export function startAhead(
+  init: Start,
+  scope: LoweringScope,
+): { readonly ahead: readonly Stmt[]; readonly init: Start } {
+  if (init.init === undefined || !choosesAValue(init.init)) return { ahead: [], init };
+  const name = scope.defineTemp('_start', init.init.type);
+  const held = inTheUnitOf(init, { s: 'let', name, expr: init.init });
+  return { ahead: [held], init: { ...init, init: { op: 'varref', type: init.init.type, name } } };
+}
+
 export function openFor(
   pre: readonly Stmt[],
   cond: Expr,
@@ -101,64 +124,21 @@ export function openFor(
     (step!.s === 'assign' || step!.s === 'assignOp') &&
     step!.target.op === 'varref'
   ) {
-    return { s: 'for', init: first!, cond, update: step!, body };
+    const { ahead, init } = startAhead(first as Start, scope);
+    const loop: Stmt = { s: 'for', init, cond, update: step!, body };
+    return ahead.length === 0 ? loop : [...ahead, loop];
   }
   const name = scope.defineTemp('_w', i32T, true);
-  const w = { op: 'varref' as const, type: i32T, name };
-  const loop: Stmt = {
-    s: 'for',
-    init: { s: 'var', name, type: i32T, init: { op: 'lit', type: i32T, value: 0 } },
-    cond,
-    update: {
-      s: 'assign',
-      target: w,
-      expr: { op: 'binop', type: i32T, bop: '+', a: w, b: { op: 'lit', type: i32T, value: 1 } },
-    },
-    body: update.length === 0 ? body : withUpdates(body, update, true, scope),
-  };
+  const stepped =
+    update.length === 0
+      ? body
+      : withStep(
+          body,
+          () => copyOfStep(update, scope),
+          () => update.map((s) => cloneIr(s)),
+        );
+  const loop = countingLoop(name, cond, stepped);
   return pre.length === 0 ? loop : [...pre, loop];
-}
-
-function withUpdates(
-  body: readonly Stmt[],
-  update: readonly Stmt[],
-  atEnd: boolean,
-  scope: LoweringScope,
-): Stmt[] {
-  const out: Stmt[] = [];
-  for (const s of body) {
-    switch (s.s) {
-      case 'continue':
-        out.push(...copyOfStep(update, scope), s);
-        break;
-      case 'if':
-        out.push({
-          ...s,
-          arms: s.arms.map((a) => ({ ...a, body: withUpdates(a.body, update, false, scope) })),
-          ...(s.elseBody !== undefined
-            ? { elseBody: withUpdates(s.elseBody, update, false, scope) }
-            : {}),
-        });
-        break;
-      case 'switch':
-        out.push({
-          ...s,
-          cases: s.cases.map((c) => ({ ...c, body: withUpdates(c.body, update, false, scope) })),
-          ...(s.defaultBody !== undefined
-            ? { defaultBody: withUpdates(s.defaultBody, update, false, scope) }
-            : {}),
-        });
-        break;
-      default:
-        out.push(s);
-    }
-  }
-  const last = out[out.length - 1];
-  const leaves =
-    last !== undefined &&
-    (last.s === 'continue' || last.s === 'break' || last.s === 'return' || last.s === 'discard');
-  if (atEnd && !leaves) out.push(...update.map((s) => cloneIr(s)));
-  return out;
 }
 
 export function isHeaderCounter(decl: VariableDeclaration, sourceFile: SourceFile): boolean {

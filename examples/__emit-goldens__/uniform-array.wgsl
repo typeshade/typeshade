@@ -1,3 +1,5 @@
+const WEIGHTS: f32 = 4.0;
+
 struct _Pad16_f32 {
   @size(16) v: f32,
 }

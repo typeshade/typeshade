@@ -1,17 +1,14 @@
 import type { SourceFile } from 'typescript/ast'; // Implements: Rule 7.9 (docs/language-design.md; traced in reqs/).
 import type { Expr, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
-import { boolT } from '../../core/ir/types.js';
-import { fnWrites } from '../../core/passes/effects.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';
 import { runWithNext, stripMoved, unitOf } from './sequence/moved.js';
 import { argumentsOf, type Child } from './sequence/arguments.js';
-import { ObjectWrites } from './sequence/object-writes.js';
 import { afterItsOperands, heldAcross, runMoved, waitForMoved } from './sequence/run-moved.js';
 import { runRemaining } from './sequence/run-remaining.js';
 import { lanesAfter, type Lane } from './sequence/lanes.js';
 import { acts, pendingIn, pendingInAll, writesAfterEach } from './sequence/pending.js';
-import { passStateOf } from './sequence/pass-state.js';
+import { factsOf, passStateOf } from './sequence/pass-state.js';
 import {
   NONE,
   writesOf,
@@ -21,33 +18,34 @@ import {
   type Call,
   type Fn,
 } from './sequence/writes.js';
-import { fresh, bind, noteNames } from './sequence/names.js';
+import { fresh, bind, keepObject, noteNames, same } from './sequence/names.js';
+import { runsTheRight } from './sequence/short-circuit.js';
 import { chosenInto, runsInAnArm } from './sequence/match-arms.js';
-import { checkLoop } from './sequence/loop-condition.js';
+import {
+  choiceFor,
+  nameChainBranches,
+  quietChoices,
+  writtenAs,
+} from './sequence/receiver-choice.js';
+import { seqLoop } from './sequence/ordered-loop.js';
 
 export function sequenceEffects(
   m: ModuleDecl,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
-): ReadonlyMap<Stmt, 'short-circuit' | 'conditional'> {
-  const built = new Map<Stmt, 'short-circuit' | 'conditional'>();
-  const byName = new Map(m.funcs.map((f) => [f.name, f]));
-  const shared = {
-    writes: fnWrites(m),
-    byName,
-    objects: new ObjectWrites(m.funcs),
-    built,
-    sourceFile,
-    diagnostics,
-  };
+): Fn['built'] {
+  const built: Fn['built'] = new Map();
+  const shared = { ...factsOf(m), built, sourceFile, diagnostics };
   for (const f of m.funcs) {
     const fn = passStateOf(m, f, shared, (s, out) => seqStmt(s, out, fn));
+    (f as { body: readonly Stmt[] }).body = quietChoices(f.body, fn);
     if (!f.body.some((s) => unitOf(s) !== undefined || acts(s, fn))) continue;
     for (const s of f.body) noteNames(s, fn.taken);
     const body = seqBody(f.body, fn);
     if (body !== f.body) (f as { body: readonly Stmt[] }).body = body;
   }
   stripOrdered(m);
+  nameChainBranches(m.funcs, built);
   stripMoved(m.funcs);
   return built;
 }
@@ -64,6 +62,7 @@ function seqList(
     fn,
   );
   return children.map((c, i) => {
+    if (c.keptObject) return keepObject(seqPlace(c.expr, out, fn, NONE), out, fn);
     if (c.place) return seqPlace(c.expr, out, fn, later[i]!);
     let r = seqExpr(c.expr, out, false, fn);
     if (!c.live && readsAny(r, later[i]!, fn)) r = bind(r, out, fn);
@@ -114,8 +113,6 @@ function seqPlace(p: Expr, out: Stmt[], fn: Fn, after: ReadonlySet<string>): Exp
   return rebuild(p);
 }
 
-const same = (a: readonly Expr[], b: readonly Expr[]): boolean => a.every((x, i) => x === b[i]);
-
 function seqExpr(e: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
   if (!hasWrite(e, fn) && pendingIn(e, fn).length === 0) return e;
   if (whole) return seqNode(e, out, true, fn);
@@ -150,6 +147,8 @@ function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
       return a === e.a ? e : { ...e, a: a! };
     }
     case 'construct': {
+      const choice = choiceFor(e, fn);
+      if (choice !== undefined) return seqExpr(choice, out, whole, fn);
       const args = seqList(
         e.args.map((expr) => ({ expr })),
         out,
@@ -175,16 +174,7 @@ function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
       const t: Expr = { op: 'varref', type: e.type, name };
       const body: Stmt[] = [];
       assignInto(t, e.b, body, fn);
-      const cond: Expr =
-        e.lop === '&&'
-          ? t
-          : {
-              op: 'compare',
-              type: boolT,
-              cop: '==',
-              a: t,
-              b: { op: 'lit', type: boolT, value: false },
-            };
+      const cond = runsTheRight(e.lop, t);
       const branch: Stmt = { s: 'if', arms: [{ cond, body }] };
       fn.built.set(branch, 'short-circuit');
       out.push(branch);
@@ -215,7 +205,7 @@ function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
       assignInto(t, e.ifTrue, then, fn);
       assignInto(t, e.ifFalse, otherwise, fn);
       const branch: Stmt = { s: 'if', arms: [{ cond, body: then }], elseBody: otherwise };
-      fn.built.set(branch, 'conditional');
+      fn.built.set(branch, writtenAs(e));
       out.push(branch);
       return t;
     }
@@ -371,13 +361,7 @@ function seqStmtIn(s: Stmt, out: Stmt[], fn: Fn): void {
       return;
     }
     case 'for': {
-      runMoved([...pendingIn(s.cond, fn), ...pendingInAll([s.update, ...s.body], fn)], out, fn);
-      const pre: Stmt[] = [];
-      seqStmt(s.init, pre, fn);
-      const init = pre.pop()!;
-      out.push(...pre);
-      checkLoop(s, fn);
-      out.push({ ...s, init, body: seqBody(s.body, fn) });
+      seqLoop(s, (body) => seqBody(body, fn), out, fn);
       return;
     }
     case 'switch': {

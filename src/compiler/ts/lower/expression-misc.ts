@@ -15,9 +15,13 @@ import { functionContextOf, withoutValueArguments } from '../function-values/arg
 import { isFunctionValue } from '../function-values/registry.js';
 import { captureArguments } from './local-functions/captures.js';
 import { lowerReferenceArgument } from './references.js';
+import { refuseCopiedPlaces } from '../function-values/copied-places.js';
+import { isObjectType } from '../new-object.js';
+import { calleesOf } from '../object-reference/callees.js';
+import { referenceOf } from '../object-reference/written.js';
 import { pushDiag } from './push-diag.js';
 import { TS_CODES } from '../codes.js';
-import { declaresParamDefault, requiredParamCount } from './param-defaults.js';
+import { calledShapeOf, declaresParamDefault, requiredParamCount } from './param-defaults.js';
 import { defaultInScope, refuseHiddenReference } from './default-readers.js';
 import { refuseUnsupportedDefault } from './local-default-reads.js';
 import { absentLiteral, absentOf, isOptional, optionalInner, presentOf } from '../optional.js';
@@ -28,6 +32,7 @@ import type { FunctionShape } from './function-types.js';
 import {
   hoistedArguments,
   isElastic,
+  refuseShortRestCall,
   takenArguments,
   type ElasticShape,
 } from './omitted-arguments.js';
@@ -94,9 +99,15 @@ export function lowerUserCall(
     return undefined;
   }
   if (!scope.calleeReady(decl, node, sourceFile, diagnostics)) return undefined;
-  const handed = opts.shape ?? handedShapeOf(node, scope, sourceFile);
+  const handed = opts.shape ?? handedShapeOf(node, scope, sourceFile) ?? calledShapeOf(decl);
   const takes = decl.params.length - leading.length;
   const all = opts.written ?? (isCallOrNew(node) ? (node.arguments ?? []) : []);
+  if (
+    opts.shape === undefined &&
+    calledShapeOf(decl) !== undefined &&
+    refuseShortRestCall(node, all.length, decl, leading.length, sourceFile, diagnostics)
+  )
+    return undefined;
   const hoisted =
     opts.lowered === undefined && isElastic(handed) && all.length > takes
       ? hoistedArguments(
@@ -133,6 +144,19 @@ export function lowerUserCall(
       ? valueOrDefault(value, filling(arg, at))
       : value;
   if (preLowered !== undefined) {
+    if (
+      refuseCopiedPlaces(
+        decl,
+        leading.length,
+        preLowered,
+        node,
+        shown,
+        sourceFile,
+        scope,
+        diagnostics,
+      )
+    )
+      return undefined;
     for (const [i, value] of preLowered.entries()) {
       const want = decl.params[leading.length + i]?.type;
       const inner = optionalInner(want);
@@ -324,7 +348,8 @@ export function lowerGenericCall(
       continue;
     }
     const deferred = absentLiteral(arg) !== undefined;
-    const one = deferred
+    const mark = scope.hoistMark();
+    const read = deferred
       ? undefined
       : (lowerOptionalInitializer(arg, sourceFile, scope) ??
         scope.lower.expression(
@@ -334,7 +359,15 @@ export function lowerGenericCall(
           diagnostics,
           functionContextOf(functionParams, i, sourceFile),
         ));
-    if (!deferred && !one) return undefined;
+    if (!deferred && !read) return undefined;
+    let one = read;
+    const p = calleesOf(node)[0]?.parameters[i];
+    if (read !== undefined && p !== undefined && isObjectType(read.type) && referenceOf(p)) {
+      scope.takeHoisted(mark);
+      const taken = { name: p.name.getText(), type: read.type, mode: 'inout' } as const;
+      one = lowerReferenceArgument(arg, taken, shown, sourceFile, scope, diagnostics);
+      if (one === undefined) return undefined;
+    }
     lowered.push(one);
     written.push(arg);
     argTypes.push(one?.type);

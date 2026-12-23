@@ -1,3 +1,4 @@
+import type { BuiltIf } from '../uniformity/types.js';
 import type { Expr, Stmt } from '../../ir/nodes.js';
 import { mapChildren } from '../../ir/visit.js';
 
@@ -23,7 +24,7 @@ export function rebuild(
   replace: Replacements,
   before: Stmt,
   inserted: readonly Stmt[],
-  builtIfs: Map<Stmt, 'short-circuit' | 'conditional'>,
+  builtIfs: Map<Stmt, BuiltIf>,
 ): Stmt[] {
   const out: Stmt[] = [];
   for (const s of stmts) {
@@ -38,7 +39,7 @@ function rebuildStmt(
   replace: Replacements,
   before: Stmt,
   inserted: readonly Stmt[],
-  builtIfs: Map<Stmt, 'short-circuit' | 'conditional'>,
+  builtIfs: Map<Stmt, BuiltIf>,
 ): Stmt {
   const E = (e: Expr): Expr => replaceExpr(e, replace.exprs);
   const B = (b: readonly Stmt[]): Stmt[] => rebuild(b, replace, before, inserted, builtIfs);
@@ -120,7 +121,7 @@ function rebuildStmt(
 export function deepCopy(
   stmts: readonly Stmt[],
   replace: ReadonlyMap<Expr, Expr>,
-  builtIfs: Map<Stmt, 'short-circuit' | 'conditional'>,
+  builtIfs: Map<Stmt, BuiltIf>,
 ): Stmt[] {
   const E = (e: Expr): Expr => {
     const hit = replace.get(e);

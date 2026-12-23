@@ -588,6 +588,11 @@ describe('grad reverse: calls that write, beside a test and an adjoint of the au
       'const s: R = { a: 1., b: 0. }; let y = x; if (grown(s)) { y = y * x; } return y * s.a;',
     ],
     ['a while', 'let y = x; while (tick() < 5.) { y = y * x; } return y * g;'],
+    ['a while that is one call', 'let y = x; while (more()) { y = y * x; } return y * g;'],
+    [
+      'a while in an object',
+      'const s: R = { a: 1., b: 0. }; let y = x; while (grown(s)) { y = y * x; } return y * s.a;',
+    ],
     [
       'a while that goes on and breaks',
       'let y = x; while (tick() < 9.) { if (g == 3.) { continue; } if (g > 6.) { break; } y = y * x; } return y * g;',
@@ -609,17 +614,13 @@ describe('grad reverse: calls that write, beside a test and an adjoint of the au
   });
 
   it('the test of a loop of the builder may be a call that writes', () => {
-    const m = moduleOf('let y = x; while (tick() < 5.) { y = y * x; } return y * g;');
+    const m = moduleOf('let y = x; for (let i = 0; i < 9; i++) { y = y * x; } return y * g;');
     const bare = replacedTest(
       m,
       m.funcs.find(({ name }) => name === 'more')!,
     );
-    const want = difference(bare, 1.3);
-    expect(want).toBeCloseTo(
-      difference(moduleOf('let y = x; while (tick() < 5.) { y = y * x; } return y * g;'), 1.3),
-      4,
-    );
-    expect(Math.abs(derivativeAt(bare, 'reverse', 1.3) / want - 1)).toBeLessThan(1e-4);
+    expect(difference(bare, 1.3)).toBeCloseTo(20 * 1.3 ** 3, 4);
+    expect(derivativeAt(bare, 'reverse', 1.3)).toBeCloseTo(20 * 1.3 ** 3, 4);
   });
 
   it('a module variable that the adjoint writes is put back', () => {

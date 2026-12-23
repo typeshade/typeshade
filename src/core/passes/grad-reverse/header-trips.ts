@@ -1,14 +1,14 @@
 import type { Expr, Stmt } from '../../ir/nodes.js';
 import { bin } from '../grad/expr-constructors.js';
 import { eachExpr } from '../../ir/visit.js';
-import { isKnownIntrinsic } from '../../intrinsics.js';
+import { isBuiltinCall } from '../../builtin-ids.js';
 import { BOOL, I32, ilit, readNames } from './expressions.js';
 import { writtenRoots, type Node } from './nodes.js';
 
 function callsAFunction(e: Expr): boolean {
   let found = false;
   eachExpr(e, (x) => {
-    if (x.op === 'call' && (x.declRef !== undefined || !isKnownIntrinsic(x.fn))) found = true;
+    if (x.op === 'call' && !isBuiltinCall(x)) found = true;
   });
   return found;
 }

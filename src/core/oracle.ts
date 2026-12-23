@@ -62,6 +62,7 @@ import {
   placeAt,
   slotPlace,
 } from './cpu-runtime/located.js';
+import { saturatingCastOf } from './ir/cast-of.js';
 import { bindValue } from './oracle/bind-value.js';
 import type { CpuModule } from './oracle/cpu-module.js';
 export type { CpuModule, DispatchReport } from './oracle/cpu-module.js';
@@ -191,10 +192,9 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
           });
         return undefined as unknown as CpuValue;
       }
-      if (e.fn === 'u32' || e.fn === 'i32') {
-        const from = elemKindOf(e.args[0]!.type);
-        if (from === 'f64' || from === 'f32')
-          return convertComponent(args[0] as number, from, e.fn);
+      const cast = saturatingCastOf(e);
+      if (cast !== undefined) {
+        return convertComponent(args[0] as number, elemKindOf(e.args[0]!.type)!, cast);
       }
       // `transpose` needs the matrix's SHAPE, and a flat column-major list cannot carry it:
       // six numbers are a mat2x3 or a mat3x2, and the two transpose to different things. The

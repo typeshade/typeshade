@@ -8,7 +8,9 @@ import {
   isParenthesizedExpression,
   isReturnStatement,
 } from 'typescript/ast/is';
+import { writtenUnder } from '../syntax/written-under.js';
 import { isStoredField } from '../structs/stored-fields.js';
+import { isStaticMember } from './member-modifiers.js';
 
 export function returnsThis(body: ConciseBody | undefined): boolean {
   if (body === undefined) return false;
@@ -35,7 +37,8 @@ export function returnsThis(body: ConciseBody | undefined): boolean {
   return found > 0 && !other;
 }
 
-export const holdsFunction = (member: PropertyDeclaration): boolean =>
-  !isStoredField(member) &&
-  member.initializer !== undefined &&
-  (isArrowFunction(member.initializer) || isFunctionExpression(member.initializer));
+export const holdsFunction = (member: PropertyDeclaration): boolean => {
+  if (isStoredField(member) || member.initializer === undefined) return false;
+  const held = isStaticMember(member) ? writtenUnder(member.initializer) : member.initializer;
+  return isArrowFunction(held) || isFunctionExpression(held);
+};

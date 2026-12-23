@@ -1,7 +1,7 @@
 ---
 id: '0215'
 title: A constant names the length of an array where its type is written
-status: accepted
+status: implemented
 rules:
 - '6.5'
 surface:
@@ -23,7 +23,7 @@ downstream:
 
 | Field                         | Record                                                                                                                         |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Identity and status           | Change 0215, `accepted`.                                                                                                       |
+| Identity and status           | Change 0215, `implemented`.                                                                                                    |
 | Date and attribution          | 2026-12-23, KST (authorship). Written by an agent session for item B1 of issue #2626.                                          |
 | Applicability / Effectivity   | Rule 6.5, surface §24 and §63; `src/compiler/ts/type-map/`; the language service. All targets. No release version is assigned. |
 | Review baseline               | `main` at `ec154eaea`. The measurements below ran at that commit, with Bun 1.5.0.                                              |
@@ -248,7 +248,36 @@ running them.
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the implementing pull request, its commits and the results of the gates.
+The work of this repository is complete with the implementing pull request, which holds the results of the gates. The downstream work of the front matter is
+still owed.
+
+| Item                 | Where                                                                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The value of a name  | `src/compiler/ts/array-limits/named-length.ts`, with `length-name.ts` (the forms of the name) and `length-fault.ts` (the step that is no proof)         |
+| Names of other files | `src/compiler/ts/link/array-sizes.ts`, `uses.ts` and `plain-uses.ts`: a shader file, `import * as`, and a plain TypeScript file                         |
+| The editor           | `src/language-service/projection/length-names.ts` serves the name as `typeof N extends never ? 0 : 13`, so TypeScript reads 13 and resolves `N`         |
+| Tests of both halves | `src/compiler/ts/array-limits/named-length.test.ts`: eight places whose WGSL and GLSL equal those of the number, the names, the refusals, the CPU value |
+| Tests of the editor  | `src/language-service/projection/length-names.test.ts`: hover, definition, references and rename in nine programs, each compiled again after the rename |
+| Compile gate         | The examples `workgroup-tile-2d` (a workgroup array of `SIDE * SIDE`) and `uniform-array` (a uniform) name their lengths                                |
+
+Deviations from the text above. Each is open until the review of the implementing pull request.
+
+1. The sentences of the refusals have one form, `"N" is not the length of an array: <reason>.`, and the reason gives the step and its values.
+2. An object of a plain TypeScript file, `LIM.SIZE`, is read too, as its use in an expression is (change 0208).
+3. A member of an `enum` is read as the length, where its value is a number, a constant or the next number. The text above counts it as "not supported yet". But
+   `array<f32, E.A>` compiled already: an imported `E.A` was the number, and one of the same file gave an array with no size and no word.
+4. The compiler reads the name in the constructor `array<f32, N>(…)` too.
+
+An agent (Opus) that did not write the code reviewed the commit `ce5b64741` and reported twelve findings. The two blocking ones are fixed: in a file with an import, the linker
+looked a length up at the top of the file and not at its place, and it refused a local constant. Eight others are fixed. Two stay as they are: `typeof N`
+of a constant of a plain TypeScript file is refused (`TS8072`), and an author can write the conditional type that the editor uses, which gives the same value.
+
+A second agent (Opus) reviewed the commit `e93e7605e` and reported eight defects. All eight are fixed. The two worst were in programs that hold a name twice: an enum member
+that reads an earlier member took a constant of that name, which gave a wrong length, and `LIMITS.COUNT` was refused where an imported file also holds a `COUNT`.
+A `<<` whose value `i32` does not hold is now refused as a length. A return type does not see the constants of its body, and there the editor shows the number and does not
+resolve the name. A type-only import brings no constant for a length (the owner, 2026-11-10), also through `import type * as lib`: `lib.SIZE` is `TS8022`.
+Two gaps stay open. The editor does not offer `SIZE` while its name is not yet complete. In one file, the value `E.B` of
+`const A = 10; enum E { A = 2, B = A + 1 }` is 11 in an expression, as before this change, where TypeScript and the length give 3.
 
 ## What it owes downstream
 

@@ -5,7 +5,13 @@ import type { ShaderType } from '../../../core/ir/types.js';
 import { RevertibleNames } from './revertible-names.js';
 import { holding } from '../chosen-f32/held-value.js';
 import { StandingMoves, type MovedFrom } from './standing-moves.js';
-import { asOneUnit, heldForOrder, movedInto, movedTempOf } from '../sequence/moved.js';
+import {
+  asOneUnit,
+  choiceOnReceiver,
+  heldForOrder,
+  movedInto,
+  movedTempOf,
+} from '../sequence/moved.js';
 
 export interface Tentative<R> {
   readonly value: R;
@@ -133,6 +139,7 @@ export abstract class MovedStatements extends RevertibleNames {
     ifFalse: Expr,
     yes: readonly Stmt[] = [],
     no: readonly Stmt[] = [],
+    marked: (branch: Stmt) => Stmt = (branch) => branch,
   ): Expr {
     if (yes.length === 0 && no.length === 0)
       return { op: 'select', type: ifTrue.type, cond, ifTrue, ifFalse };
@@ -148,15 +155,25 @@ export abstract class MovedStatements extends RevertibleNames {
         const target: Expr = { op: 'varref', type, name };
         return [
           { s: 'var', name, type },
-          {
+          marked({
             s: 'if',
             arms: [{ cond, body: asOneUnit(yes, [{ s: 'assign', target, expr: ifTrue }]) }],
             elseBody: asOneUnit(no, [{ s: 'assign', target, expr: ifFalse }]),
-          },
+          }),
         ];
       },
       [ifTrue, ifFalse],
     );
+  }
+
+  readBehindReceiver(
+    from: MovedFrom,
+    flag: Expr,
+    there: Expr,
+    absent: Expr,
+    setup: readonly Stmt[],
+  ): Expr {
+    return this.selectWithSetup(from, flag, there, absent, setup, [], choiceOnReceiver);
   }
 
   matchWithSetup(

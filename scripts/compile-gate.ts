@@ -179,6 +179,7 @@
 //         — the executable is playwright's installed chromium-headless-shell unless named.
 //
 // Verifies: Rule 1.1, Rule 9.5, Rule 11.3, Rule 11.8, Rule 13.3 (docs/language-design.md; traced in reqs/).
+import { emitModuleAt } from '../src/core/backends/wgsl.js';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { chromium } from 'playwright';
@@ -659,6 +660,35 @@ declare const out: storage<array<f32>, "read_write">;
   },
 ];
 
+const OVERRIDE_LENGTH_SOURCE = `"use typeshade";
+const n: override<u32> = 2;
+declare const out: storage<array<f32>, "read_write">;
+let w: workgroup<array<f32, n>>;
+@compute([1]) export function cs(): void {
+  w.fill(4.);
+  let k: u32 = 1;
+  k += w.length;
+  for (let i = 0; i < w.length; i++) { out[0] += w[i]; }
+  for (const x of w) { out[1] += x; }
+  out[2] = w.reduce((a, b) => a + b, 0.) + max(w) + w[w.length - 1];
+  out[3] = f32(w.length) + f32(w.indexOf(4.)) + f32(k);
+}
+`;
+
+function overrideLengthJobs(): Job[] {
+  const c = compile(OVERRIDE_LENGTH_SOURCE, { fileName: 'override-length.shade.ts' });
+  const errors = c.diagnostics.filter((d) => d.category === 'error');
+  if (errors.length > 0)
+    throw new Error(`compile-gate: override-length does not compile: ${errors[0]!.message}`);
+  return (['O0', 'O2'] as const).map((level): Job => ({
+    id: `override-length/${level}`,
+    wgsl: emitModuleAt(c.module, level),
+    glsl: null,
+    pipeline: null,
+    pipelineSkip: 'a compute entry with workgroup memory',
+  }));
+}
+
 /** The WGSL of each compute entry of {@link PASS_PROGRAM_SOURCES} and the vertex stage of its
  *  WebGL2 pass program (#2103). Its block names are what the host passes to
  *  `getUniformBlockIndex`, so ANGLE judges each one. */
@@ -719,12 +749,13 @@ const PASS_EXAMPLES = ALL_EXAMPLES.flatMap((ex) =>
 
 /** A module that declares and calls `fract`, `sqrt`, `exp2` and `f32`, beside the builtins of the
  *  same names: `random()` expands to a call of the builtin `fract`, `Math.sqrt` is the builtin `sqrt`,
- *  and a call of `f32` is the cast, which no declaration of the name takes (Rule 9.5). */
+ *  and `Math.fround` of an integer is the builtin conversion `f32`, which a call of `f32` is not
+ *  beside the declaration (Rule 9.5, change 0206). */
 const DECLARED_NAMES_SOURCE = `"use typeshade";
 function fract(x: f32): f32 { return x - floor(x) + 0.5; }
 function sqrt(x: f32): f32 { return x * x; }
 function exp2(x: f32): f32 { return x * 3.; }
-function f32(x: f32): f32 { return x; }
+function f32(x: f32): f32 { return x * 0.5; }
 interface VsOut {
   pos: builtin<"position">;
   uv: location<0, vec2>;
@@ -733,7 +764,7 @@ interface Color {
   color: location<0, vec4>;
 }
 @vertex export function vs(i: builtin<"vertex_index">): VsOut {
-  const x = f32(i) * 0.25;
+  const x = Math.fround(i) * 0.25;
   return { pos: vec4(fract(x), sqrt(x), 0., 1.), uv: vec2(exp2(x), x) };
 }
 @fragment export function fs(v: VsOut): Color {
@@ -2597,6 +2628,7 @@ function readableJobs(): Job[] {
       kernelTextJobs('kernel-closures', kernelClosureModule()),
       kernelTextJobs('kernel-closures', kernelCollectionClosureModule()),
       passProgramJobs(),
+      overrideLengthJobs(),
       glslLibraryJobs(),
       hostSymbolJobs(),
       declaredNamesJobs(),
@@ -3770,9 +3802,9 @@ function f32(x: f32): f32 { return 7.; }
 }
 `,
     initial: [0, 1.25, 0, 0, 0, 0],
-    // The declarations, the builtin `sqrt` a `Math.sqrt` is (the root of 1.25), `random()` reaching the
-    // builtin `fract` (a declaration of it would make it 99), and the cast `f32` is.
-    means: [99, 1.25, 101.25 + Math.sqrt(1.25), 3.75, [0, 1], 3],
+    // The declarations, `f32` among them, the builtin `sqrt` a `Math.sqrt` is (the root of 1.25),
+    // and `random()` reaching the builtin `fract` (a declaration of it would make it 99).
+    means: [99, 1.25, 101.25 + Math.sqrt(1.25), 3.75, [0, 1], 7],
   },
   {
     id: 'const-exprs',

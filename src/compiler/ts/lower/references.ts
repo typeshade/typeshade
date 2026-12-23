@@ -1,5 +1,4 @@
 // Implements: Rule 8.25 (docs/language-design.md; traced in reqs/).
-import { logicalTypeKey as typeKey } from '../optional.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { CallExpression, Expression, Identifier, Node, SourceFile } from 'typescript/ast';
 import {
@@ -16,7 +15,8 @@ import {
   isPrefixUnaryExpression,
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
-import { isNewObject } from '../new-object.js';
+import { logicalTypeKey as typeKey } from '../optional.js';
+import { givenObject, isNewObject } from '../new-object.js';
 import type {
   BindingDecl,
   Expr,
@@ -42,9 +42,14 @@ import { diagnosticAtSpan, makeDiagnostic } from '../diagnostic.js';
 import { shownCellName } from '../function-values/cells/cell-names.js';
 import { isWholeCell } from '../function-values/cells/index-arguments.js';
 import { TS_CODES } from '../codes.js';
-import { fileFunction } from '../object-reference/places.js';
-import { referenceOf } from '../object-reference/written.js';
-import { checkPlaceWritable } from './statement/writable.js';
+import { isArgumentName } from '../function-values/made-function.js';
+import { bare as bareObject } from '../object-reference/places.js';
+import { writesArgument } from '../object-reference/written.js';
+import { checkPlaceWritable, TAKE_THE_OBJECT } from './statement/writable.js';
+import { partAtOnce, partsReadOf, stepsOfPlace, type Steps } from './place-parts.js';
+import { canRunAhead } from './hoist-order.js';
+import { refuseLostObjectWrites } from './caller-object-writes.js';
+import { checkModuleCopies } from './module-copies/report.js';
 import { placedReadOf } from '../written-context.js';
 import { writeSentence } from '../link/plain/sentences.js';
 
@@ -53,8 +58,7 @@ export function writesThroughArgument(
   index: number,
   sourceFile: SourceFile,
 ): boolean {
-  const p = fileFunction(call)?.parameters[index];
-  return p !== undefined && referenceOf(p, sourceFile) !== undefined;
+  return writesArgument(call, index, sourceFile);
 }
 
 function bare(e: Expression): Expression {
@@ -75,9 +79,14 @@ export function copiedPlaceRefusal(
   shown: string,
   copy: string,
 ): string {
+  if (isArgumentName(copy))
+    return (
+      `${writesItsParameter(param, shown)}, and an array method hands a copy of each element to ` +
+      `a function that a name or a choice holds. Write a for loop that calls the function.`
+    );
   return (
     `${writesItsParameter(param, shown)}, and "${copy}" is a parameter that holds a copy of ` +
-    `its caller's value, which this function cannot hand on as a place. Copy it into a let.`
+    `its caller's value, which this function cannot hand on as a place. ${TAKE_THE_OBJECT}`
   );
 }
 
@@ -94,7 +103,12 @@ export function lowerReferenceArgument(
     return undefined;
   };
   const takes = writesItsParameter(param, shown);
-  const place = bare(arg);
+  const place = givenObject(arg);
+  if (place !== bareObject(arg)) {
+    const errors = diagnostics.length;
+    scope.withoutTrace(() => scope.lower.expression(arg, sourceFile, scope, diagnostics));
+    if (diagnostics.length > errors) return undefined;
+  }
   if (isIdentifier(place)) {
     const held = scope.resolve(place.text);
     if (held !== undefined && writeRules(held).reference === true) {
@@ -151,11 +165,11 @@ export function lowerReferenceArgument(
         place,
         `"${shown}" writes its parameter "${param.name}", and "${place.getText(sourceFile)}" ` +
           `may be an object that already has a name. Passing it on from an expression is not ` +
-          `supported yet (change 0142, stage 2): name it first, const r = ` +
-          `${place.getText(sourceFile)}, and pass r.`,
+          `supported yet (change 0142, stage 2). Write an if that calls "${shown}" with each ` +
+          `object by its name.`,
       );
     }
-    if (object && scope.canHoist()) {
+    if (object && canRunAhead(scope)) {
       const value = scope.lower.expression(place, sourceFile, scope, diagnostics, param.type);
       if (value === undefined) return undefined;
       if (typeKey(value.type) === typeKey(param.type)) return scope.hoistVar('_arg', value, place);
@@ -215,31 +229,6 @@ function rootOf(e: Expr): string | undefined {
   }
 }
 
-function stepsOfPlace(e: Expr): (string | number | undefined)[] {
-  const steps: (string | number | undefined)[] = [];
-  for (let at = e; at.op === 'member' || at.op === 'index'; at = at.base) {
-    if (at.op === 'member') steps.unshift(at.field);
-    else
-      steps.unshift(
-        at.idx.op === 'lit' && typeof at.idx.value === 'number' ? at.idx.value : undefined,
-      );
-  }
-  return steps;
-}
-
-function partAtOnce(a: Expr, b: Expr): boolean {
-  const x = stepsOfPlace(a);
-  const y = stepsOfPlace(b);
-  for (let i = 0; i < Math.min(x.length, y.length); i++) {
-    const p = x[i];
-    const q = y[i];
-    if (typeof p === 'string' || typeof q === 'string') {
-      if (p !== q) return true;
-    } else if (p !== undefined && q !== undefined && p !== q) return true;
-  }
-  return false;
-}
-
 export function checkReferenceAliases(
   funcs: readonly FuncDecl[],
   bindings: readonly BindingDecl[],
@@ -249,6 +238,8 @@ export function checkReferenceAliases(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
+  refuseLostObjectWrites(funcs, fallbackOf, sourceFile, diagnostics);
+  checkModuleCopies(funcs, vars, shownOf, fallbackOf, sourceFile, diagnostics);
   if (!funcs.some((f) => f.params.some((p) => p.mode === 'inout'))) return;
   const module = { funcs, bindings, vars, structs: [], consts: [] } as unknown as ModuleDecl;
   const reads = fnReads(module);
@@ -263,17 +254,25 @@ export function checkReferenceAliases(
       if (callee === undefined) return;
       const written = writes.get(callee.name) ?? new Set<string>();
       const touched = new Set([...(reads.get(callee.name) ?? []), ...written]);
-      const refs: { root: string; writes: boolean; place: Expr; taken: boolean }[] = [];
+      const refs: {
+        root: string;
+        writes: boolean;
+        taken: boolean;
+        place: Expr;
+        places: Steps[];
+      }[] = [];
       callee.params.forEach((p, i) => {
         const object = p.type.kind === 'struct' || p.type.kind === 'array';
-        if (p.mode !== 'inout' && !object) return;
+        const parts = p.mode === 'inout' ? [[]] : object ? partsReadOf(callee, p.name) : [];
+        if (parts.length === 0) return;
         const root = x.args[i] === undefined ? undefined : rootOf(x.args[i]!);
         if (root !== undefined)
           refs.push({
             root,
             writes: p.mode === 'inout' && written.has(p.name),
-            place: x.args[i]!,
+            places: parts.map((part) => [...stepsOfPlace(x.args[i]!), ...part]),
             taken: p.mode === 'inout',
+            place: x.args[i]!,
           });
       });
       const report = (message: string): void => {
@@ -296,8 +295,10 @@ export function checkReferenceAliases(
             isWholeCell(refs[j]!.place)
           )
             continue;
-          if (!(refs[i]!.taken && refs[j]!.taken) && partAtOnce(refs[i]!.place, refs[j]!.place))
-            continue;
+          const apart = refs[i]!.places.every((a) =>
+            refs[j]!.places.every((b) => partAtOnce(a, b)),
+          );
+          if (!(refs[i]!.taken && refs[j]!.taken) && apart) continue;
           report(
             `This call hands "${shownCellName(refs[i]!.root)}" to "${shown}" twice, and "${shown}" writes one ` +
               `of the two: one object under two names inside "${shown}", which is not ` +

@@ -14,6 +14,9 @@ import {
   isStaticMember,
   keywordAccessOf,
 } from '../class-names/member-modifiers.js';
+import { writtenStaticFields } from '../class-names.js';
+import { writtenHolderSentence } from '../function-constants/held-writes.js';
+import { writtenUnder } from '../syntax/written-under.js';
 import { writtenText } from '../context.js';
 import { initializerType } from '../initializer-type.js';
 import { isIntegerLiteralTree } from '../lit-coerce.js';
@@ -29,6 +32,14 @@ import { inferredFieldType } from './field-shapes.js';
 import { optionalFieldType } from './optional-field.js';
 import { optionalMarkOf } from './optional-mark.js';
 
+function isWritten(member: PropertyDeclaration, memberName: string): boolean {
+  const cls = member.parent;
+  return (
+    isClassLikeDeclaration(cls) &&
+    writtenStaticFields(member.getSourceFile()).has(`${cls.name?.text ?? ''}.${memberName}`)
+  );
+}
+
 export function functionFieldRefusal(
   member: PropertyDeclaration,
   fn: ArrowFunction | FunctionExpression,
@@ -36,13 +47,8 @@ export function functionFieldRefusal(
   memberName: string,
 ): { at: Node; message: string } | undefined {
   const shown = `${structName}.${memberName}`;
-  if (isStaticMember(member)) {
-    return {
-      at: member,
-      message:
-        `A static field holding a function is a static method: write ` +
-        `"static ${memberName}(...) { ... }".`,
-    };
+  if (isStaticMember(member) && isWritten(member, memberName)) {
+    return { at: member, message: writtenHolderSentence(shown) };
   }
   if ((fn.typeParameters?.length ?? 0) > 0) {
     return {
@@ -60,7 +66,7 @@ export function collectFunctionField(
   member: PropertyDeclaration,
   memberName: string,
 ): void {
-  const fn = member.initializer as ArrowFunction | FunctionExpression;
+  const fn = writtenUnder(member.initializer!) as ArrowFunction | FunctionExpression;
   const why = functionFieldRefusal(member, fn, build.structName, memberName);
   if (why !== undefined) {
     build.state.diagnostics.push(classDiag(build.state.sourceFile, why.at, why.message));
@@ -71,6 +77,7 @@ export function collectFunctionField(
   const shownAs = build.shownMember(member, memberName);
   if (!build.claimFunction(emittedMemberName(memberName), shownAs, member.name, twice)) return;
   if (!build.claimKind(memberName, 'method', member.name, memberName)) return;
+  if (isStaticMember(member)) build.staticFunctions++;
   build.methods.push(fn);
 }
 
