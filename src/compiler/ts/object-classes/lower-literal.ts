@@ -13,12 +13,8 @@ import type { Expr, StructField } from '../../../core/ir/nodes.js';
 import { structT, u32T } from '../../../core/ir/types.js';
 import { irNameOf, type LoweringScope } from '../context.js';
 import { cellOwnBinding } from '../function-values/captured.js';
-import {
-  cellIndexName,
-  isCelled,
-  noteCelled,
-  wantCell,
-} from '../function-values/cells/registry.js';
+import { cellIndexName } from '../function-values/cells/index-names.js';
+import { isCelled, noteCelled, wantCell } from '../function-values/cells/registry.js';
 import { functionAround } from '../lower/closures.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
