@@ -526,6 +526,37 @@ position that lands in no identifier looks at the one ending exactly there. The 
 where an editor leaves the caret after typing it, so it is the position a reader is most often
 at. `nodeAtPosition` itself is unchanged, for the callers written against its half-open rule.
 
+A call of a generic function of the author shows the types that the compiler gives, in the hover and
+in signature help (`hover/generic-call.ts`), for a function and for a method of a generic class. Both
+write the line from the declared parameter types. A type parameter takes the written type argument,
+or else the type of the argument. A type parameter with no known type shows as its name, and no line
+holds a literal type, `number` or `boolean` for it.
+
+The compiler lowers nothing in a file with a syntax error, in a generic declaration that nothing
+uses, or beside some errors. A type parameter then takes a type only where it is certain
+(`hover/checker-type.ts`, `hover/operand-type.ts`): a named or a branded type, `bool`, a numeric
+literal that alone binds it, or an operator on such operands. TypeScript types an operator as
+`number`, so an inferred `number` shows as the name of the type parameter. The call of a method that a base class declares follows the `extends`
+clauses (`hover/receiver-types.ts`). A syntax error does not refuse a call.
+
+Inside the type arguments of a library generic, signature help shows the names of the type parameters
+and what each argument is, and no TypeScript declaration (`signature-help/ambient-type-help.ts`). A
+default that is not one plain type shows as `?`. The form stays when the author writes more type
+arguments than it declares. In a binding call, the group and the binding show
+`i32`.
+
+On a call that the compiler refuses, signature help lists only declared forms. It does not put the
+types of the written arguments into a form. A call is refused when the compiler gives it no type and
+an error lies wholly inside it: an error of an enclosing expression does not refuse it. A written
+type argument of an author generic still binds its type parameter.
+
+The hover of a type alias shows the alias as the author wrote it, on one line, with the type names in
+the spelling of TypeShade (`quick-info/written-alias.ts`). Comments inside the type are not shown.
+
+Rename of a name in `const { v } = s` or in the literal `{ v }` changes one of the two names that `v`
+stands for. A rename of the local writes `v: zz`. A rename of the field writes `zz: v`
+(`rename/shorthand.ts`).
+
 One text for one name (change 0201, Rule 12.7). A hover, a signature in signature help and a
 completion item's `detail` and `documentation` read one model of the name, `HoverName`
 (`src/language-service/hover/name-model.ts`), and one renderer (`render-name.ts`). A hover has
@@ -717,8 +748,8 @@ constant shows TypeScript's name and the compiler's type, `const Tone.GAMMA: f32
 hover shows neither under its flattened name (#1221). A member that is a constant of no fixed type is no such
 case: it reads as the paragraph above says, in every file. A declaration that the front end lowered as instances of different types, a generic
 function or a field of a generic class with two instances in the program, has no one type: each
-use keeps TypeScript's quick info, which names the instance of that use
-(`twice<vec3>(x: vec3): vec3`), in one file and across an import. A field that the instances
+use keeps TypeScript's quick info, in one file and across an import. A call shows the types of
+that call (`twice(x: vec3): vec3`). A field that the instances
 type alike (a field of a mixin, a field of a generic class whose type is no type parameter)
 keeps the compiler's type, and TypeScript's name for its owner, since no one struct owns it:
 `(property) Box<f32>.n: vec2`. The name of an imported

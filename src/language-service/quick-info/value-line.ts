@@ -4,7 +4,7 @@ import { isTypeParameterDeclaration } from 'typescript/ast/is';
 import { readViewName } from '../hover/read-view.js';
 import type { ProgramView } from '../session/program-view.js';
 import { pickLineName } from '../swizzle/swizzle-picks.js';
-import { nameText, signatureText, typeText, writtenText } from './display-text.js';
+import { calledText, nameText, signatureText, typeText, writtenText } from './display-text.js';
 import { invokingCallOf } from './invoking-call.js';
 import { overloadsText, signatureAtCall } from './signature-choice.js';
 import type { FunctionLine } from './function-line.js';
@@ -35,9 +35,9 @@ export function valueLine(
   const call = invokingCallOf(node);
   const called = call === undefined ? undefined : signatureAtCall(view, call, type);
   const shown =
-    called === undefined
+    call === undefined || called === undefined
       ? typeWithConstraint(view, type, node)
-      : `${signatureText(view, called.signature, node, true)}${overloadsText(called.all)}`;
+      : `${calledText(subject, call, true) ?? signatureText(view, called.signature, node, true)}${overloadsText(called.all)}`;
   const name =
     subject.aliasName ?? pickLineName(view, node, symbol) ?? nameText(view, symbol, node);
   const valueName = `${word} ${name}`;
