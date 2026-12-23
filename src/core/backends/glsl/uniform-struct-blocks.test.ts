@@ -8,6 +8,8 @@ import { Let, fn, module, vec4, vec4fT } from '../../ir/index.js';
 import { builtin, hostBlock, ioStruct, uniformStruct } from '../../sot.js';
 import { UnsupportedFeatureError } from '../../backend.js';
 import { emitGlslModule } from '../glsl.js';
+import { packModule } from '../../../compiler/ts/pack.js';
+import { obfuscate } from '../../../emit-prod.js';
 import { uninlined } from '../../testing/keep-helpers.js';
 
 const FRAGMENT = (decls: string, body: string): string => `"use typeshade";
@@ -181,6 +183,77 @@ interface VsOut {
     expect(fragment).toContain('_sel0 = a;');
     expect(fragment).toContain('float f_fs_c() {\n  return fs_c.k.y;');
     expect(fragment).not.toContain('P_value');
+  });
+
+  describe('a bare uniform of a type that is a struct on GLSL (issue #3106)', () => {
+    const CASES = [
+      ['vec2f64', 'DF64Vec2', 'a * f64(2.)', 'b.x'],
+      ['vec3f64', 'DF64Vec3', 'a * f64(2.)', 'b.x'],
+      ['vec4f64', 'DF64Vec4', 'a * f64(2.)', 'b.x'],
+      [
+        'mat3x3<f64>',
+        'DF64Mat3',
+        'a * vec3f64(f64(1.), f64(2.), f64(3.))',
+        '(b * vec3f64(f64(1.))).x',
+      ],
+      [
+        'mat4x4<f64>',
+        'DF64Mat4',
+        'a * vec4f64(f64(1.), f64(2.), f64(3.), f64(4.))',
+        '(b * vec4f64(f64(1.))).x',
+      ],
+    ] as const;
+
+    it.each(CASES)(
+      'declares the struct of %s once and one block for each binding',
+      (type, struct, use, read) => {
+        const { fragment, entries } = glslOf(
+          FRAGMENT(
+            `declare const a: uniform<${type}>;\ndeclare const b: uniform<${type}>;`,
+            `  const p = ${use};\n  return vec4(f32(p.x), f32(${read}), 0., 1.);`,
+          ),
+        );
+        expect(fragment.split(`struct ${struct} {`)).toHaveLength(2);
+        expect(fragment).toContain(`layout(std140) uniform a_block_ {\n  ${struct} a;\n};`);
+        expect(fragment).toContain(`layout(std140) uniform b_block_ {\n  ${struct} b;\n};`);
+        expect(blocksOf(fragment)).toEqual(['a_block_', 'b_block_']);
+        expect(entries.filter((e) => e.glslBlock !== undefined).map((e) => e.glslBlock)).toEqual([
+          'a_block_',
+          'b_block_',
+        ]);
+      },
+    );
+
+    it('gives the manifest the block that the shipped GLSL declares, also under obfuscate()', () => {
+      const { result } = bothTake(`"use typeshade";
+declare const a: uniform<vec2f64>;
+@vertex export function vs(i: builtin<"vertex_index">): builtin<"position"> {
+  return vec4(f32(i), 0., 0., 1.);
+}
+@fragment export function fs(): vec4 {
+  const p = a * f64(2.);
+  return vec4(f32(p.x));
+}
+`);
+      for (const plugins of [[], obfuscate()]) {
+        const pack = packModule(result.module, { emit: { plugins } });
+        const draw = pack.gl?.draws?.['fs'];
+        if (draw === undefined || 'none' in draw) throw new Error(draw?.none ?? 'no draw');
+        expect(draw.blocks).toEqual({ a: 'a_block_' });
+        expect(draw.fragment.match(/uniform a_block_ ?\{/gu)).toHaveLength(1);
+      }
+    });
+
+    it('takes a bare list of an emulated vector, which WebGPU takes too', () => {
+      const { fragment, entries } = glslOf(
+        FRAGMENT(
+          'declare const a: uniform<array<vec2f64, 2>>;',
+          '  const p = a[1] * f64(2.);\n  return vec4(f32(p.x));',
+        ),
+      );
+      expect(fragment).toMatch(/uniform a_block_ \{\n {2}DF64Vec2\[2\] _value_;\n\} a;/u);
+      expect(entries.find((e) => e.name === 'a')?.glslBlock).toBe('a_block_');
+    });
   });
 
   describe('a struct that is also the block of a host-owned binding (open item, case 2)', () => {

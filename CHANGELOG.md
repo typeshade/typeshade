@@ -640,6 +640,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A bare uniform of an emulated-double vector or matrix compiles on WebGL2** (issue #3106; Rule 3.4). `declare const o: uniform<vec2f64>` gave a std140 block with the name of the struct that the GLSL also needs, `DF64Vec2`, so the driver refused the shader when it did arithmetic on the value. Two such uniforms of one type gave two blocks of one name, which the driver refused also when they were only read. The block now has the planned name of each other bare uniform, `o_block_`, and `reflect()` and the manifest carry it as `glslBlock`. This covers `vec2f64`, `vec3f64`, `vec4f64`, `mat3x3<f64>` and the other `f64` matrices. A bare list such as `uniform<array<vec2f64, 2>>`, which the compiler refused, draws too. A host that wrote the old block name `DF64Vec2` by hand reads the new one from `glslBlock`. Bundles (gzip): `typeshade/emit` 145,398 to 145,404; `typeshade/fuse` 137,542 to 137,570, its split total 137,134 to 137,143.
 - **A texture that `fwidth` of a sampled value needs early is read once** (#3009; Rule 8.5). A branch
   that differs per pixel, or the code after such a return, read the texture a second time with
   `textureSampleGrad` (`textureGrad` on GLSL ES 3.00), although the early `textureSample` already

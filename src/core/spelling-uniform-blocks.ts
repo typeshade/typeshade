@@ -1,4 +1,5 @@
 import type { ModuleDecl, ShaderType } from './ir/index.js';
+import { isMat64, isVec64 } from './ir/types.js';
 import { freshSpelling } from './passes/variable-names.js';
 
 export interface UniformBlockSpelling {
@@ -6,11 +7,14 @@ export interface UniformBlockSpelling {
   readonly member: string;
 }
 
+const isLoweredToStruct = (type: ShaderType): boolean => isVec64(type) || isMat64(type);
+
 function isBareBlockElem(type: ShaderType): boolean {
   return (
     (type.kind === 'vec' && type.elem !== 'bool') ||
     (type.kind === 'mat' && isBareBlockType(type)) ||
-    type.kind === 'struct'
+    type.kind === 'struct' ||
+    isLoweredToStruct(type)
   );
 }
 
@@ -27,8 +31,7 @@ export function isModuleOwnedStructUniform(b: ModuleDecl['bindings'][number]): b
   return (
     b.space === 'uniform' &&
     b.owner !== 'host' &&
-    b.type.kind === 'struct' &&
-    !b.type.name.startsWith('_Ph')
+    (b.type.kind === 'struct' ? !b.type.name.startsWith('_Ph') : isLoweredToStruct(b.type))
   );
 }
 
@@ -58,7 +61,7 @@ export function planUniformBlocks(
     const block = fresh(`${b.name}_block`);
     out.set(b.name, {
       block,
-      member: b.type.kind === 'struct' ? bindingSpelling(b.name) : fresh('_value'),
+      member: isModuleOwnedStructUniform(b) ? bindingSpelling(b.name) : fresh('_value'),
     });
   }
   return out;
