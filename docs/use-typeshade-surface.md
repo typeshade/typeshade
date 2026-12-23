@@ -1549,8 +1549,8 @@ non-constant amount, the compound forms, and an exported function's result), als
 binding, `?:`, `select`, a function's result (a generic one's included), a module `let`,
 arithmetic, a compound assignment and a plain assignment (`a = 3000000000 | 0`), is refused
 with a verified edit: `u32(3000000000|0)`, `i32(…)` where the value flows to an `i32` or into
-`f32()`, or the declaration of an assignment's target or a constant with its type. Where no form
-compiles and the refusal is the module's only one, the sentence names none. This holds over the truncation above. With `let c = (3000000000|0); let d = c;`, `return d / 7;` in a `u32` result is refused with the edit `u32(d)`, and `u32(d / 7)` with the edit `i32(d)`. An `i32` result or annotation, `f32()` and an operand of another operator (`d / 7 + vi`) keep the refusal of a `/` over integers by inference (the owner's decision of 2026-11-17, Amendment A8). A comparison over such a quotient (`d / 7 > 5`) is refused with the edit `i32(d)`, also beside a peer that states no type or an `f32`. `7 / d < f` is refused with no edit. The edit for `d / 7 + vi` is `u32(i32(d) / 7)`. A refusal whose quotient reaches `u32()` or an index through arithmetic (`u32(d / 7 / 1)`, `xs[d / 1000000000]`) names no edit (Amendment A8). A position that states an integer type refuses a `/` over a signed `i32` tree whose two readings differ, with the edit `i32(…)`. With `let a = 1 << 30; let b = a + a;`, `return i32(b / 7);` in an `i32` result is refused with the edit `i32(b)` (Amendment A8). A division, a remainder, a comparison or an equality between `b` and a typed `i32` is refused too: `b / ii`, `b % ii` and `b < ii`. A comparison of such a quotient beside a typed `i32` is refused (`b / 7 > ii`). Beside a peer that states no type or an `f32`, the comparison is refused too. `b / 7 > 5` is refused with the edit `i32(b)`. `b / 7 > f` is refused with no edit (Amendment A8). A typed `i32` position that such a tree reaches (`let b: i32 = a + a`, an argument of a parameter `x: i32`) still reads its wrapped value, an open deviation, #1380. The edit that `b /= 7` names, `let b: i32 = a + a`, gives -306783378, where TypeScript gives 306783378. A call `div(b, ii)` of a function whose parameters are typed `i32` compiles to the wrapped quotient. The result of `+ - * & | ^ << ~` beside a typed `u32` keeps the two readings, so `f32(a + vi)` with `let a = (0xF0000000|0)` is refused; a mask of low bits makes them agree, and `f32((a + vi) & 0xFF)` is 7. An integer that comes out of a tree, a bit operator over operands with no written type, keeps its wrapped `i32` bits and TypeScript's value through bindings, accumulators, `+ - * <<` and unary minus: `let a = 1 << 31; f32(a + a)` is refused with the edit `i32(a + a)`, unless a constant fold or a constant trip count proves the range, where the variable's stores, its initializer included, run at most 24 times in all. Such a tree is refused beside a typed `i32` too (`f32(h + h + ii)` with `let h = 1 << 30`), while an integer typed only by its peer (`let s = 0; s += ii`) keeps its WGSL arithmetic (Rule 1.3) (the owner's decisions of 2026-11-16 to 2026-11-18, Amendments A7 and A8). A function with no
+`f32()`, or the conversion of the stored tree for an assignment's target or a constant (`a = u32(3000000000 | 0)`, change 0202). Where no form
+compiles and the refusal is the module's only one, the sentence names none. This holds over the truncation above. With `let c = (3000000000|0); let d = c;`, `return d / 7;` in a `u32` result is refused with the edit `u32(d)`, and `u32(d / 7)` with the edit `i32(d)`. An `i32` result or annotation, `f32()` and an operand of another operator (`d / 7 + vi`) keep the refusal of a `/` over integers by inference (the owner's decision of 2026-11-17, Amendment A8). A comparison over such a quotient (`d / 7 > 5`) is refused with the edit `i32(d)`, also beside a peer that states no type or an `f32`. `7 / d < f` is refused with no edit. The edit for `d / 7 + vi` is `u32(i32(d) / 7)`. A refusal whose quotient reaches `u32()` or an index through arithmetic (`u32(d / 7 / 1)`, `xs[d / 1000000000]`) names no edit (Amendment A8). A position that states an integer type refuses a `/` over a signed `i32` tree whose two readings differ, with the edit `i32(…)`. With `let a = 1 << 30; let b = a + a;`, `return i32(b / 7);` in an `i32` result is refused with the edit `i32(b)` (Amendment A8). A division, a remainder, a comparison or an equality between `b` and a typed `i32` is refused too: `b / ii`, `b % ii` and `b < ii`. A comparison of such a quotient beside a typed `i32` is refused (`b / 7 > ii`). Beside a peer that states no type or an `f32`, the comparison is refused too. `b / 7 > 5` and `b / 7 > f` are refused with no edit (Amendment A8, decision (c); #1446). A typed `i32` position that such a tree reaches (`let b: i32 = a + a`, an argument of a parameter `x: i32`) is refused with the edit `i32(…)`, as every written integer type above is (change 0202). The result of `+ - * & | ^ << ~` beside a typed `u32` keeps the two readings, so `f32(a + vi)` with `let a = (0xF0000000|0)` is refused; a mask of low bits makes them agree, and `f32((a + vi) & 0xFF)` is 7. An integer that comes out of a tree, a bit operator over operands with no written type, keeps its wrapped `i32` bits and TypeScript's value through bindings, accumulators, `+ - * <<` and unary minus: `let a = 1 << 31; f32(a + a)` is refused with the edit `i32(a + a)`, unless a constant fold or a constant trip count proves the range, where the variable's stores, its initializer included, run at most 24 times in all. A `&`, `|` or `^` beside a typed `i32` operand has TypeScript's value where the tree's bits are congruent to it modulo 2^32, and is accepted. Such a tree is refused beside a typed `i32` too (`f32(h + h + ii)` with `let h = 1 << 30`), while an integer typed only by its peer (`let s = 0; s += ii`) keeps its WGSL arithmetic (Rule 1.3) (the owner's decisions of 2026-11-16 to 2026-11-18, Amendments A7 and A8). A function with no
 written result that returns a bit tree gives a result that is an integer by its bit operator,
 and so does a module `const K = 1 | 2`. An exported constant whose own file refuses its quotient keeps the
 `f32` its importers read (Amendment A5); any other exported constant is read as it is. Only a type
@@ -1571,7 +1571,14 @@ The sentence states the two readings as numbers only where no variable it involv
 verified edit `f32(K)` (E3). Every edit a refusal names, a `>>`'s and a value form's too, is verified: it compiles with the module's other edits, and the edited program gives TypeScript's value (an edit under `abs` over a nested conversion still does not, an open deviation, #1388). So `f32(abs(h + h))` with `let h = 1 << 30` names no edit, and `abs` over an `i32` the compiler proves to be the `i32` minimum is refused with no edit; `abs` of a run-time `i32` keeps WGSL's rule (the owner's decisions of 2026-11-18). A refusal that names no edit offers no wrap that the structure shows would not choose the
 division, and says "Declare the type of the division's operands to choose it." (the owner's
 decision of 2026-11-13).
-An annotation ends the origin (the owner's decisions of 2026-11-12). A compound assignment's
+A written integer type that such a tree or a value that carries its two readings reaches (an annotation, a written result type, a typed parameter, a component of an integer vector constructor, a component of an integer vector reached by a store or a compound assignment, a field or an array element whose type is written, reached by a store, an object-literal property, an array-literal element or an array argument, a type assertion `as`, an argument of an atomic builtin, and the stored result of an assignment or a compound assignment to a variable of a written type) holds the bits read as that type; where that differs from TypeScript's value, or the compiler cannot prove that it agrees, the position must be refused with the verified edit `u32(…)` at a `u32` and `i32(…)` at an `i32`, and where the two agree the written type ends the origin (change 0202, OD-13). Each such position gets its own refusal. A refusal over a `Math` call whose argument differs between the two readings names no edit, since the edited program does not give TypeScript's value. A call through a function value or a method is such a position too. A consumer of a value with two readings that differ, or that the compiler cannot prove agree, is refused unless it carries the value to a node the walk follows, makes the two readings one (`u32(…)`, `i32(…)`, a proven `| 0` or mask, or a typed peer or element type at which the two agree) or discards it; a consumer that no rule names is refused
+(change 0202, Amendment 4). A conversion makes two readings one only where they are congruent modulo 2^32, proven or
+by structure (Rule 5.1): a `+`, `-`, `<<` or bit operator, a `*` within 2^53, `?:`, `select`, a
+function of the 32 bits, a stored value that is itself congruent and a value from a store the
+compiler cannot read keep it, and `/`, `%`, a
+comparison, a float and every other builtin do not, so `u32()` and `i32()` refuse a value
+built from them over operands that are not equal integers, as they refuse `firstLeadingBit` or `extractBits` over arguments that do not
+agree at their types. A compound assignment's
 right side is an operand: `g *= (5 | 0) / 2` is refused as `g = g * ((5 | 0) / 2)` is.
 
 A conversion written on an operand, also inside
@@ -11037,7 +11044,8 @@ retains the drawing order above.
 
 ## 68. Importing another shader module
 
-A `"use typeshade"` file imports what another one exports (Rule 3.9, change 0022), a file of its
+A `"use typeshade"` file also imports the value of a constant of a plain TypeScript file (below,
+change 0208). A `"use typeshade"` file imports what another one exports (Rule 3.9, change 0022), a file of its
 own project by a relative path or one a package publishes by the package's name (change 0024).
 The file a compile starts from and every shader file it imports, directly or through another, are
 one program, which emits one WGSL module, one pair of GLSL ES 3.00 stages and one CPU module.
@@ -11125,6 +11133,80 @@ directory named `node_modules` skipped, the order Node and TypeScript search in.
 The language service resolves an import by the same rule, `resolveSpecifier` in
 `src/compiler/ts/specifier.ts`. A file is a shader module by its directive (Rule 3.1), not by its
 name; `*.shade.ts` stays the name a host imports (Rule 3.8).
+
+**A constant of a plain TypeScript file** (Rule 3.9, change 0208). A plain file is one that does
+not begin with `"use typeshade"`. The shader takes the value that the constant has in TypeScript,
+and reads it as if the author had written that value there.
+
+```ts
+// layout.ts, plain TypeScript that host code also uses
+export const LAYOUT = { shift: 8, mask: (1 << 8) - 1 } as const;
+```
+
+<!-- doc-snippets: skip — it imports layout.ts, the plain file of the block above -->
+```ts
+"use typeshade";
+import { LAYOUT } from "./layout";
+
+export function plane(id: u32): u32 {
+  return (id >> LAYOUT.shift) & LAYOUT.mask;
+}
+```
+
+`plane` means `(id >> 8) & 255`. The compiler computes the value from the declaration and never
+runs the file. It computes as ECMAScript does, with the names of the plain file: `Math.round(2.5)`
+is 3, and a `Math` or a `round` that the file declares or imports is that one. A value comes from
+literals, operators, `?:`, array and object literals, destructuring, a spread of a constant, enum
+members, `Math` (not `Math.random`) and other constants, through imports and re-exports between
+plain files. What else the file holds is not checked and is not in the program.
+
+- A whole number is an integer-written literal and any other number a float-written one, at each
+  use. `true` and `false` are themselves.
+- A numeric enum member is also an array size, `array<f32, Mode.Count>`.
+- A name that the file declares in any way hides the global one: a `var` hoisted from a block or a
+  `for` head and an `import =` alias too. `Math` is refused where a plain file in the program may
+  change it: it writes `Math` or a member, or passes `Math` on as a value.
+- A member that no source states needs a run: a name that a module namespace does not visibly
+  export (a CommonJS file, `export =`), or a property of a number, a list or an enum. An absent
+  field of an object literal and an index past the end of a list are `undefined`.
+- A plain file that re-exports a CommonJS file with `export *` gives only the names that it exports
+  itself. The names of the CommonJS file are not known, and one of them can hide another.
+- A name that a plain file exports only as a type does not export a constant of that name.
+- The editor does not report the `undefined` of an optional field, such as
+  `{ size?: number }`, where the compiler takes the value.
+- An import that a plain file uses only as a type does not order the files.
+- A `.tsx`, `.jsx` or `.js` file is read with its JSX. A default import is not supported; write
+  `import { default as name }`.
+- `LAYOUT.shift`, a nested field and an enum member are the value they hold. The shader has no
+  struct for the object.
+- An array is what `const` of its values is in a shader module, and an index may be computed at
+  run time. A list that holds a fraction is all float-written.
+- `as const`, `satisfies` and a type annotation do not change a value. Where the compiler takes an
+  assignment or a comparison, the editor does not report the literal type that `as const` gave the
+  value.
+
+A list or an object is read with or without `as const`. It is refused where its file writes it by
+its own name. A write through another name, through `Object.assign` or from another file is not
+seen, and the shader keeps the declared value.
+
+| What the shader imports or reads | `TS8072` |
+| --- | --- |
+| a function or a class | `"pack" is a function of "./layout.ts", a plain TypeScript file. A shader module imports only constants from one.` |
+| a `let` or a `var` | `"scale" is a variable of "./layout.ts", and host code can change it. Declare it with const, or pass it as a uniform.` |
+| a value that needs a run | `"SIZE" of "./layout.ts" has no value at compile time: it calls "readSize()".` |
+| a string, `null`, `undefined` or a `bigint` | `"LAYOUT.name" of "./layout.ts" is a string, which a shader has no value for.` |
+| a `NaN` or an infinity | `"RATIO" of "./layout.ts" is NaN, which is not a constant a shader can hold.` |
+| a constant read too early, or through a cycle | `"K" of "./layout.ts" has no value at compile time: it reads "B" before its declaration.` |
+| what the compiler does not compute, such as `Math.random` or a namespace merged with an enum | a sentence that names it, `has no value at compile time: it needs a run of "Math.random".` |
+| a default import | `"./layout" is a plain TypeScript file, and a default import of one is not supported. Import it by name: import { default as D } from "./layout".` |
+| a list or an object that its file writes | `"LAYOUT" of "./layout.ts" is not constant: line 9 writes "LAYOUT.shift".` |
+| a type | `"Params" is a type of "./layout.ts", a plain TypeScript file. A shader module imports only constants from one.` |
+| an enum where a type is written | `"Mode" of "./layout.ts" gives a value and is not a type.` |
+| a write by the shader | `"LAYOUT.shift" of "./layout.ts" is a constant of a plain TypeScript file, and a shader cannot write it.` |
+| an object as a whole, a computed key, a list of objects, a re-export from a shader module | a sentence that says it is not supported yet |
+
+A field that the shader does not read is never reported, so a host object may keep a
+`name: "id"` beside its numbers.
 
 **Publishing a package.** The `typeshade` condition lets one package publish its shader modules
 beside the JavaScript it publishes for hosts, the way `types` sits beside `import`:
@@ -11252,7 +11334,8 @@ directory up. `tshc check` checks a shader module a checked file imports too, a 
 included, once, under its own path. The language service reads an import as its TypeScript half
 does, from an open document or the host's `readDocument`, which it asks for `package.json` as
 well, and shows a mistake in an imported file on that file, as `tsc` does. A host that serves
-only files that begin with the directive serves `package.json` too.
+only files that begin with the directive serves `package.json` and each plain file that a shader
+imports too. The Vite plugin compiles a shader again when a plain file it read changes.
 
 **What is refused.** One code, `TS8072`, on the import, for every import the compiler does not
 follow; a use of what it would have bound reports nothing more (Rule 12.4), and the editor merges
@@ -11263,11 +11346,10 @@ TypeScript's report of the same mistake (`TS2307`, `TS2305`, `TS2724`, `TS2459`,
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | a path that names no file                    | `Cannot find the shader module "./nosie.shade.ts" (looked for "src/nosie.shade.ts").`                                                 |
 | a compile with no `readDocument`             | `"./noise.shade.ts" was not read: this compile has no readDocument. Pass compile() a readDocument that returns the file's text.`       |
-| a file without the directive                 | `"./util.ts" is not a shader module: it does not begin with "use typeshade". A shader module imports only another shader module.`     |
+| a re-export from a file without the directive | `"./util" is a plain TypeScript file, and re-exporting from one in a shader module is not supported yet. Import the names you use, and export constants of them.` |
 | a package no `node_modules` holds            | `Cannot find the package "shade-noise" (looked in node_modules from "src" up).`                                                       |
 | a subpath `exports` does not name, or maps to `null` | `"shade-noise" does not export "./warp": its package.json "exports" names no module for it.`                                   |
 | the name alone, with no `exports`            | `"shade-noise" has no module to import by its name alone: its package.json has no "exports". Import one of its files, such as "shade-noise/noise.shade.ts".` The example is its `main`, or an `index.shade.ts` at its root or in `src/`, when that is a shader module; with none, `Import one of its files by its path in the package, "shade-noise/<path>".` |
-| a package's file without the directive       | `"shade-noise" resolves to "node_modules/shade-noise/dist/index.js", which does not begin with "use typeshade". A package publishes its shader modules under the "typeshade" condition of "exports".` |
 | a `#` specifier (a package's `imports` field) | `"#noise" names a package's own import map, which a shader module does not read. Import the file by a relative path.`                |
 | neither a relative path nor a package name   | `"/src/noise.shade.ts" is not a relative path or a package name. A shader module imports a file of its program by a relative path, such as "./noise.shade.ts", or a package by its name.` |
 | a name the file declares and does not export | `"./noise.shade.ts" declares "hash" and does not export it. Export it there, or declare what you need in this file.`                  |

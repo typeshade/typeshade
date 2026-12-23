@@ -146,7 +146,10 @@ export function applyCells(
       : rewriteFunction(f, { by, indexed, structs, unlinked });
   });
   const byName = new Map(rewritten.map((f) => [f.name, f]));
-  for (const call of unlinked) (call as { declRef: FuncDecl }).declRef = byName.get(call.fn)!;
+  for (const call of unlinked) {
+    const decl = byName.get(call.fn);
+    if (decl !== undefined) (call as { declRef?: FuncDecl }).declRef = decl;
+  }
   const kinds = usedKinds(rewritten);
   if (kinds.length === 0) {
     funcs.splice(0, funcs.length, ...rewritten);

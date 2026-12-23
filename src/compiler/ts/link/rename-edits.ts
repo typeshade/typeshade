@@ -25,6 +25,7 @@ export interface EditInputs extends CarryInputs {
   readonly book: NameBook;
   readonly plan: ExportPlan;
   readonly uses: UseTable;
+  readonly plainEdits: ReadonlyMap<ProgramFile, readonly Edit[]>;
 }
 
 function respelledUses({ uses, book }: EditInputs, f: ProgramFile): ReadonlySet<string> {
@@ -169,6 +170,7 @@ export function editsOf(
   localRenames(inputs, localNames, f, edits);
   declarationEdits(inputs, f, edits);
   useEdits(inputs, f, edits);
+  edits.push(...(inputs.plainEdits.get(f) ?? []));
   edits.sort((a, b) => a.start - b.start || b.end - a.end);
   const out: Edit[] = [];
   for (const e of edits) {

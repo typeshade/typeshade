@@ -1,61 +1,53 @@
-import { SyntaxKind } from 'typescript/ast';
-import type { Expression, Node } from 'typescript/ast';
-import {
-  isBinaryExpression,
-  isCallExpression,
-  isClassDeclaration,
-  isConditionalExpression,
-  isIdentifier,
-  isParenthesizedExpression,
-  isPropertyDeclaration,
-} from 'typescript/ast/is';
+import type { ClassElement, ClassLikeDeclaration, Expression, SourceFile } from 'typescript/ast';
+import { isClassLikeDeclaration, isNumericLiteral, isPropertyDeclaration } from 'typescript/ast/is';
 import { writtenStaticFields } from '../class-names.js';
-import { loweredTypeOf } from '../symbols.js';
-import { isStaticMember } from '../class-names/member-modifiers.js';
 import { writtenMemberName } from '../class-names/member-names.js';
+import { declaredNameOf } from '../syntax/declared-name.js';
+import { baseClassOf, fileClasses, isStaticMember, type MemberOwner } from './class-members.js';
+import { skipParenNodes, writtenTypeText } from './written-syntax.js';
 
-const DIVISIONS: ReadonlySet<SyntaxKind> = new Set([
-  SyntaxKind.SlashToken,
-  SyntaxKind.PercentToken,
-]);
+const DEPTH = 32;
 
-type IsTyped = (node: Expression) => boolean;
-
-function isUnsigned(node: Expression): boolean {
-  const type = loweredTypeOf(node.getSourceFile(), node);
-  return type?.kind === 'vec'
-    ? type.elem === 'u32'
-    : type?.kind === 'scalar' && type.scalar === 'u32';
+function staticsNamed(c: ClassLikeDeclaration, name: string): readonly ClassElement[] {
+  return c.members.filter((m) => {
+    const written = declaredNameOf(m);
+    return isStaticMember(m) && written !== undefined && writtenMemberName(written) === name;
+  });
 }
 
-function besideTypedPeer(node: Expression, isTyped: IsTyped): boolean {
-  const parent = node.parent;
-  if (isParenthesizedExpression(parent)) return besideTypedPeer(parent, isTyped);
-  if (isBinaryExpression(parent)) {
-    if (isTyped(parent.left === node ? parent.right : parent.left)) return true;
-    return !DIVISIONS.has(parent.operatorToken.kind) && besideTypedPeer(parent, isTyped);
-  }
-  if (isConditionalExpression(parent) && parent.condition !== node) {
-    if (isTyped(parent.whenTrue === node ? parent.whenFalse : parent.whenTrue)) return true;
-    return besideTypedPeer(parent, isTyped);
-  }
-  if (isCallExpression(parent) && isIdentifier(parent.expression)) {
-    return parent.arguments.some((a) => a !== node && isTyped(a));
-  }
-  return false;
-}
-
-export function constantStaticInitializer(
-  member: Node,
-  read: Expression,
-  isTyped: IsTyped,
+function constantInitializer(
+  m: ClassElement,
+  c: ClassLikeDeclaration,
+  name: string,
+  sourceFile: SourceFile,
 ): Expression | undefined {
-  if (!isPropertyDeclaration(member) || !isStaticMember(member)) return undefined;
-  const owner = member.parent;
-  if (!isClassDeclaration(owner) || owner.name === undefined) return undefined;
-  const field = `${owner.name.text}.${writtenMemberName(member.name) ?? ''}`;
-  if (writtenStaticFields(member.getSourceFile()).has(field)) return undefined;
-  return besideTypedPeer(read, (peer) => isTyped(peer) && isUnsigned(peer))
-    ? member.initializer
-    : undefined;
+  if (!isPropertyDeclaration(m) || m.initializer === undefined || c.name === undefined) {
+    return undefined;
+  }
+  if (writtenStaticFields(sourceFile).has(`${c.name.text}.${name}`)) return undefined;
+  const typed = writtenTypeText(m, sourceFile) !== undefined;
+  return typed && !isNumericLiteral(skipParenNodes(m.initializer)) ? undefined : m.initializer;
+}
+
+export function constantStaticsRead(
+  owner: MemberOwner | undefined,
+  name: string,
+  sourceFile: SourceFile,
+): readonly Expression[] | undefined {
+  if (owner === undefined || owner === 'value' || !owner.static) return undefined;
+  if (!isClassLikeDeclaration(owner.cls)) return undefined;
+  let holder: ClassLikeDeclaration | undefined = owner.cls;
+  for (let i = 0; holder !== undefined && staticsNamed(holder, name).length === 0; i++) {
+    holder = i < DEPTH ? baseClassOf(holder) : undefined;
+  }
+  if (holder === undefined) return undefined;
+  const found: (Expression | undefined)[] = [];
+  const collect = (c: ClassLikeDeclaration, depth: number): void => {
+    if (depth > DEPTH) return void found.push(undefined);
+    found.push(...staticsNamed(c, name).map((m) => constantInitializer(m, c, name, sourceFile)));
+    for (const s of fileClasses(sourceFile).subclasses.get(c) ?? []) collect(s, depth + 1);
+  };
+  collect(holder, 0);
+  const values = found.filter((e) => e !== undefined);
+  return values.length === found.length ? values : undefined;
 }
