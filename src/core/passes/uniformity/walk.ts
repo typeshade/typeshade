@@ -20,7 +20,7 @@ import type {
 } from './types.js';
 import { join, UNKNOWN, rank, joinKnown, degrade, sameEnv, mergeEnv } from './lattice.js';
 import { classify } from './classify.js';
-import { afterCalls } from './call-writes.js';
+import { afterCalls } from './after-calls.js';
 import { targetIndices, isCaptured, bind } from './places.js';
 import { targetRoot } from '../opt/expr-utils/roots.js';
 import { joinExit, afterLoop, writesIn, pickedBySelect } from './flow.js';

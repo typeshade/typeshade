@@ -16,6 +16,7 @@
 
 import type { CpuValue } from './cpu-runtime.js';
 import { kernelQueue } from './submission.js';
+import { cpuTextures, isCpuTexture } from './cpu-texture-brand.js';
 import {
   levelSize,
   planWrite,
@@ -141,6 +142,7 @@ export class CpuTexture {
     this.#offsets = offsets;
     const total = offsets[levels]!;
     this.texels = new ARRAYS[f.e](memory ?? new ArrayBuffer(total * BYTES[f.e]), 0, total);
+    cpuTextures.add(this);
   }
 
   /** The CPU tier's copy of an `ImageData`: an `rgba8unorm` texture of its bytes. */
@@ -291,7 +293,7 @@ export const hasCpuMemory = (v: unknown): v is HasCpuMemory =>
   typeof (v as { [CPU_MEMORY]?: unknown })[CPU_MEMORY] === 'function';
 
 /** Whether `v` is a texture of the CPU tier's memory. */
-export const isCpuTexture = (v: unknown): v is CpuTexture => v instanceof CpuTexture;
+export { isCpuTexture };
 
 function decode(e: Element, v: number): number {
   if (e === 'unorm8') return v / 255;

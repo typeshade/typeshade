@@ -39,10 +39,14 @@ import {
   type LoweringScope,
 } from '../context.js';
 import { diagnosticAtSpan, makeDiagnostic } from '../diagnostic.js';
+import { shownCellName } from '../function-values/cells/cell-names.js';
+import { isWholeCell } from '../function-values/cells/index-arguments.js';
 import { TS_CODES } from '../codes.js';
 import { fileFunction } from '../object-reference/places.js';
 import { referenceOf } from '../object-reference/written.js';
 import { checkPlaceWritable } from './statement/writable.js';
+import { placedReadOf } from '../written-context.js';
+import { writeSentence } from '../link/plain/sentences.js';
 
 export function writesThroughArgument(
   call: CallExpression,
@@ -114,6 +118,8 @@ export function lowerReferenceArgument(
     }
     if (b !== undefined && !b.mutable && b.toVar !== undefined) b.toVar();
     if (b !== undefined && !b.mutable) {
+      const read = b.kind === 'module' ? placedReadOf(sourceFile, root.text) : undefined;
+      if (read !== undefined) return push(place, `${takes}, and ${writeSentence(read)}`);
       const shared = b.kind === 'local' && b.type.kind === 'struct';
       return push(
         place,
@@ -283,10 +289,17 @@ export function checkReferenceAliases(
       for (let i = 0; i < refs.length; i++) {
         for (let j = i + 1; j < refs.length; j++) {
           if (refs[i]!.root !== refs[j]!.root || !(refs[i]!.writes || refs[j]!.writes)) continue;
+          if (
+            refs[i]!.taken &&
+            refs[j]!.taken &&
+            isWholeCell(refs[i]!.place) &&
+            isWholeCell(refs[j]!.place)
+          )
+            continue;
           if (!(refs[i]!.taken && refs[j]!.taken) && partAtOnce(refs[i]!.place, refs[j]!.place))
             continue;
           report(
-            `This call hands "${refs[i]!.root}" to "${shown}" twice, and "${shown}" writes one ` +
+            `This call hands "${shownCellName(refs[i]!.root)}" to "${shown}" twice, and "${shown}" writes one ` +
               `of the two: one object under two names inside "${shown}", which is not ` +
               `supported yet (change 0142, stage 2). Pass two variables, or give "${shown}" one ` +
               `parameter for it.`,

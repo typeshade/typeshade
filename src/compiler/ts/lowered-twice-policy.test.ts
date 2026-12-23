@@ -15,11 +15,11 @@ import { generated, programOf } from '../../testing/lowered-once/programs.js';
 import { parseSourceFile } from './program/source-file.js';
 
 const KNOWN: Readonly<Record<string, string>> = {
-  'function-values/written-function.ts lowerMethod > lower/class-access.ts lowerAccessorRead':
+  'function-values/written-function.ts methodOn > lower/class-access.ts lowerAccessorRead':
     'the receiver of a getter that writes, after the question whether the name is a method',
-  'function-values/written-function.ts lowerMethod > lower/expression-prop.ts lowerPropertyAccessOf':
+  'function-values/written-function.ts methodOn > lower/expression-prop.ts lowerPropertyAccessOf':
     'the receiver, after the question whether the name is a method; #2607 lowers it once',
-  'function-values/written-function.ts lowerMethod > lower/optional-values.ts lowerOptionalChain':
+  'function-values/written-function.ts methodOn > lower/optional-values.ts lowerOptionalChain':
     'the receiver in an optional chain, after the same question',
   'lower/class-access.ts receiverFor > lower/class-access.ts receiverFor':
     'the receiver of the setter and of the getter of one compound write',
@@ -140,6 +140,8 @@ const LOWERS: ReadonlySet<string> = new Set([
 ]);
 
 const KEPT_WITH_NO_WORD: Readonly<Record<string, string>> = {
+  'function-values/value.ts':
+    'a callee whose receiver the call reads again: a drop would lose the temporaries that it names',
   'lower/chains.ts': 'the root of a chain, whose indexes are temporaries already',
   'tagged/type-test.ts': 'the left side of instanceof, whose value is the test',
 };

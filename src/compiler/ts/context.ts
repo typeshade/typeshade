@@ -22,7 +22,7 @@ import type { FunctionArgument } from './function-values/made-function.js';
 import type { LoweringDispatch } from './lowering-dispatch.js';
 import type { FunctionShape } from './lower/function-types.js';
 import type { ClassFunction } from './lower/class-methods/model.js';
-import { declaredNameAt } from './declared-name.js';
+import { declaredNameAt, declaredVariableAt } from './declared-name.js';
 import { blockNamesAt } from './lower/local-functions/block-names.js';
 
 export {
@@ -101,9 +101,9 @@ export { refuseModuleName, refusedModuleNames } from './context/refused-module-n
 export function cloneIr<T>(value: T): T {
   if (Array.isArray(value)) return value.map((v) => cloneIr(v)) as T;
   if (value === null || typeof value !== 'object') return value;
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    out[k] = k === 'type' || k === 'span' || k === 'declRef' ? v : cloneIr(v);
+  const [from, out] = [value as Record<string, unknown>, {} as Record<string, unknown>];
+  for (const k of Reflect.ownKeys(from) as string[]) {
+    out[k] = k === 'type' || k === 'span' || k === 'declRef' ? from[k] : cloneIr(from[k]);
   }
   return out as T;
 }
@@ -730,7 +730,7 @@ export class LoweringScope extends MovedStatements {
       const hit = this.frames[i]!.get(name);
       if (hit) return hit;
     }
-    const declared = this.declaredName(name);
+    const declared = this.site === undefined ? name : declaredVariableAt(this.site, name);
     return declared === undefined ? undefined : this.resolveModuleValue(declared);
   }
 

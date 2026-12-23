@@ -99,7 +99,7 @@ const HOLDS_LIST =
   'const none = (): array<f32, 2> | undefined => { if (n > 9.) { return [5., 6.]; } return undefined; }; ';
 
 const listProgram = (body: string): string =>
-  `"use typeshade"\n${COUNTING}\nlet gz: array<f32, 2> = [1., 2.];\nclass Held { k: f32 = 0.; get now(): array<f32, 2> { return ga; } }\nclass Two { a: array<f32, 2> = [3., 4.]; b: array<f32, 2> = [5., 6.]; }\n@fragment export function fs(): vec4 { ` +
+  `"use typeshade"\n${COUNTING}\nlet gz: array<f32, 2> = [1., 2.];\nclass Held { k: f32 = 0.; get now(): array<f32, 2> { return ga; } }\nclass Two { a: array<f32, 2> = [3., 4.]; b: array<f32, 2> = [5., 6.]; dup(): array<f32, 2> { return this.a.slice(); } get flipped(): array<f32, 2> { return [this.a[1], this.a[0]]; } own(c: bool): array<f32, 2> { if (c) { return this.a; } return this.a.slice(); } }\nclass Far { a: vec2 = vec2(1., 2.); }\n@fragment export function fs(): vec4 { ` +
   `${HOLDS_LIST}${body} return vec4(ga[0], ga[1], gz[1], n); }\n`;
 
 const changed = (place: string): string =>
@@ -127,6 +127,7 @@ const LOST_LISTS: readonly (readonly [string, string])[] = [
   ['[ga[1], ga[0]] = n < 1. ? ga : whole()', givenBack('whole()')],
   ['[ga[1], ga[0]] = named() ?? ga', givenBack('named()', '(named() ?? ga)')],
   ['[ga[1], ga[0]] = held.now', givenBack('held.now')],
+  ['[ga[1], ga[0]] = new Two().own(n < 1.)', givenBack('new Two().own(n < 1.)')],
 ];
 
 const EDITED: readonly (readonly [string, readonly [number, number, number, number]])[] = [
@@ -137,9 +138,23 @@ const EDITED: readonly (readonly [string, readonly [number, number, number, numb
   ['[ga[1], ga[0]] = none() ?? ga;', [1, 1, 2, 0]],
   ['const r = new Two(); [r.a[at()], r.a[0]] = r.b; ga[0] = r.a[0]; ga[1] = r.a[1];', [6, 5, 2, 0]],
   ['[ga[1], ga[0]] = whole().slice();', [2, 1, 2, 0]],
+  ['const r = new Two(); [ga[1], ga[0]] = r.dup();', [4, 3, 2, 0]],
+  [
+    'const r = new Two(); [r.a[1], r.a[0]] = r.dup(); ga[0] = r.a[0]; ga[1] = r.a[1];',
+    [4, 3, 2, 0],
+  ],
+  [
+    'const r = new Two(); [r.a[1], r.a[0]] = r.flipped; ga[0] = r.a[0]; ga[1] = r.a[1];',
+    [3, 4, 2, 0],
+  ],
   ['[ga[1], ga[0]] = ga.slice();', [2, 1, 2, 0]],
   ['const h = () => [ga[1], ga[0]] = n < 1. ? ga.slice() : gz; h();', [2, 1, 2, 0]],
   ['[gz[poke()], n] = ga.slice();', [1, 9, 2, 2]],
+  [
+    'let c = 0.; const inc = (): f32 => { c += 1.; return c; }; const u = inc; u(); ' +
+      '[gz[poke()], n] = (n < 1. ? ga : gz).slice();',
+    [1, 9, 2, 2],
+  ],
   [
     'if (n < 1.) { [ga[1], ga[0]] = ga; } else { [ga[1], ga[0]] = [maybe() ?? 1., 2.]; }',
     [1, 1, 2, 0],

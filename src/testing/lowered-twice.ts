@@ -11,6 +11,7 @@ const FORWARDS = new RegExp(
     'context\\.ts',
     'abstract-const\\.ts',
     'lower/peek',
+    'lower/receiver\\.ts',
     'lower/expression\\.ts',
     'lower/counter-reading',
     'lower/optional-values/(operands|value-types)',

@@ -1,0 +1,113 @@
+import { followAliases } from './alias-chain.js';
+import { emitLinkedText } from './emit-text.js';
+import type { LinkedText } from './emit-text.js';
+import { assignNames } from './emitted-names.js';
+import type { NameBook } from './emitted-names.js';
+import { collectEntryExports } from './entry-exports.js';
+import type { ExportRef } from './entry-exports.js';
+import { carries } from './carried-statements.js';
+import { planExports } from './export-plan.js';
+import { keepReachable } from './keep-units.js';
+import type { LinkProject } from './link-project.js';
+import type { LinkSymbols } from './link-symbols.js';
+import { placePlain } from './plain-constants.js';
+import type { PlainConstant } from './plain-constants.js';
+import type { PlainUses } from './plain-uses.js';
+import { editsOf, localNamesOf } from './rename-edits.js';
+import type { Edit, LinkedFile, ProgramFile, SilencedUse } from './types.js';
+import type { Units } from './units.js';
+import { silenceUse } from './uses.js';
+import type { UseTable } from './uses.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
+
+export interface Analysis {
+  readonly link: LinkProject;
+  readonly symbols: LinkSymbols;
+  readonly units: Units;
+  readonly uses: UseTable;
+  readonly plain: PlainUses;
+}
+
+export interface Assembly {
+  readonly all: readonly LinkedFile[];
+  readonly text: LinkedText;
+  readonly exports: readonly ExportRef[];
+  readonly book: NameBook;
+  readonly constants: readonly PlainConstant[];
+}
+
+export function linkedFilesOf(
+  files: readonly ProgramFile[],
+  kept: ReadonlySet<ProgramFile>,
+): LinkedFile[] {
+  return files.map((f) => ({
+    name: f.name,
+    sourceFile: f.sf,
+    kept: kept.has(f),
+  }));
+}
+
+export function assembleFrom(
+  analysis: Analysis,
+  files: readonly ProgramFile[],
+  roots: readonly ProgramFile[],
+  diagnostics: TsCompilerDiagnostic[],
+  silenced: SilencedUse[],
+): Assembly {
+  const { link, symbols, units, uses, plain } = analysis;
+  const entry = files[0]!;
+  const { whole, aliasTarget } = followAliases(entry, roots, link.importedBy);
+  const entryExports = collectEntryExports(entry, link.refused, symbols, units);
+  const reach = keepReachable(
+    units.units,
+    units.unitOfStatement,
+    whole,
+    entryExports,
+    uses.globalsOf,
+  );
+  const { book, dropped } = assignNames({
+    files,
+    entry,
+    units: units.units,
+    kept: reach,
+    written: uses.written,
+    diagnostics,
+  });
+  for (const [f, fileUses] of uses.usesOf) {
+    for (const use of fileUses) if (dropped.has(use.unit)) silenceUse(silenced, f, use.id);
+  }
+  const plan = planExports(entry, entryExports, units.overloadsOf, book);
+  const carry = {
+    entry,
+    aliasTarget,
+    unitOfStatement: units.unitOfStatement,
+    kept: reach.kept,
+    dropped,
+  };
+  const placed = placePlain(plain, book, uses.written, reach.globals, (f, stmt) =>
+    carries(carry, f, stmt),
+  );
+  const editsByFile = new Map<ProgramFile, Edit[]>();
+  const editInputs = {
+    ...carry,
+    symbols,
+    units,
+    book,
+    plan,
+    uses,
+    plainEdits: placed.edits,
+  };
+  const localNames = localNamesOf(editInputs, files);
+  for (const f of reach.keptFiles) editsByFile.set(f, editsOf(editInputs, localNames, f));
+  const all = linkedFilesOf(files, reach.keptFiles);
+  const text = emitLinkedText({
+    ...carry,
+    files,
+    keptFiles: reach.keptFiles,
+    plan,
+    editsByFile,
+    constants: placed.constants,
+    linkedOf: new Map(files.map((f, i) => [f, all[i]!])),
+  });
+  return { all, text, exports: entryExports, book, constants: placed.constants };
+}

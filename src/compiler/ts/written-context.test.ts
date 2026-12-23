@@ -48,6 +48,7 @@ function linked(): { origin: LinkedOrigin; a: Identifier; b: Identifier } {
     origin: {
       sourceFile: sf,
       files: ['entry.shade.ts', 'library.shade.ts'],
+      placed: () => undefined,
       written: (start, end) => ({
         file: start >= b.getStart() ? 'library.shade.ts' : 'entry.shade.ts',
         text: sf.text.slice(start, end).replace(/\bb\b/g, 'libraryValue'),

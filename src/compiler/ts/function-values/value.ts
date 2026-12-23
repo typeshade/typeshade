@@ -23,6 +23,7 @@ import { zeroOfInner } from '../optional/values.js';
 import { heldCaptureValues, type HeldCaptures } from './captured.js';
 import { lowerInvokedFunction } from './invoked.js';
 import { lowerPropertyAccess } from '../lower/expression-prop.js';
+import { readsItsOwnReceiver, type ReceiverRead } from '../lower/receiver.js';
 import { cellRead } from './cells/registry.js';
 import { refuseCopiedPlaces } from './copied-places.js';
 import {
@@ -243,6 +244,7 @@ function heldCallee(
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
+  receiver?: ReceiverRead,
 ): Expr | undefined {
   if (isParenthesizedExpression(callee))
     return heldCallee(callee.expression, sourceFile, scope, diagnostics);
@@ -261,13 +263,12 @@ function heldCallee(
   }
   const isHeld = (value: Expr | undefined): boolean =>
     functionValueSignature(value?.type) !== undefined;
-  const value = scope.keepingIf(
-    () =>
-      isPropertyAccessExpression(callee)
-        ? lowerPropertyAccess(callee, sourceFile, scope, [])
-        : scope.lower.expression(callee, sourceFile, scope, []),
-    isHeld,
-  );
+  const read = (): Expr | undefined =>
+    isPropertyAccessExpression(callee)
+      ? lowerPropertyAccess(callee, sourceFile, scope, [], receiver)
+      : scope.lower.expression(callee, sourceFile, scope, []);
+  const receiverIsShared = receiver !== undefined && !readsItsOwnReceiver(callee);
+  const value = receiverIsShared ? read() : scope.keepingIf(read, isHeld);
   return isHeld(value) ? value : undefined;
 }
 
@@ -276,10 +277,12 @@ export function lowerHeldCallOf(
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
+  receiver: ReceiverRead | undefined,
 ): { readonly expr: Expr | undefined } | undefined {
   const invoked = lowerInvokedFunction(node, sourceFile, scope, diagnostics);
   if (invoked !== undefined) return invoked;
-  const value = heldCallee(node.expression, sourceFile, scope, diagnostics);
+  const value = heldCallee(node.expression, sourceFile, scope, diagnostics, receiver);
   if (value === undefined) return undefined;
+  receiver?.(diagnostics);
   return { expr: lowerHeldCall(node, value, sourceFile, scope, diagnostics) };
 }

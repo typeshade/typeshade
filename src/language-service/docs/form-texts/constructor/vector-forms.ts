@@ -1,18 +1,14 @@
 import type { FormText } from '../types.js';
-import {
-  componentPhrase,
-  conversionSentence,
-  laneNames,
-  listed,
-  parseVectorType,
-  vectorTypeName,
-  withArticle,
-} from './element-kinds.js';
-import type { Element } from './element-kinds.js';
+import { laneNames, parseVectorType, vectorTypeName } from './element-kinds.js';
+import { ENGLISH } from '../../text/en/index.js';
+import type { ResultVector, ScalarArgument } from '../../text/form-types/constructor.js';
+import type { Element, Lanes } from '../../text/form-types/facts.js';
+
+const t = ENGLISH.forms.constructors.vector;
 
 export interface VectorForm {
   readonly name: string;
-  readonly lanes: 2 | 3 | 4;
+  readonly lanes: Lanes;
   readonly element: Element;
   readonly generic: boolean;
   readonly typeParameter: 'none' | 'defaulted' | 'open';
@@ -24,72 +20,57 @@ const NATIVE: readonly Element[] = ['f32', 'i32', 'u32', 'bool'];
 const takesVectors = (form: VectorForm): boolean =>
   form.generic && form.types.some((type) => parseVectorType(type) !== undefined);
 
-const resultNoun = (form: VectorForm): string =>
+const resultVector = (form: VectorForm): ResultVector =>
   form.generic && !takesVectors(form)
-    ? `A ${String(form.lanes)}-component vector of element type \`T\``
-    : `A \`${form.generic ? `vec${String(form.lanes)}` : vectorTypeName(form.element, form.lanes)}\``;
+    ? { kind: 'ofTypeParameter', lanes: form.lanes }
+    : {
+        kind: 'named',
+        type: form.generic ? `vec${String(form.lanes)}` : vectorTypeName(form.element, form.lanes),
+      };
 
-const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
-
-function scalarDescription(form: VectorForm, argument: string): string {
-  if (takesVectors(form)) return 'an `f32`';
-  if (form.generic)
-    return argument === 'bool'
-      ? 'a `bool`. `T` is `bool`'
-      : 'of the element type `T`. A literal takes that type, but an `f64` needs `f64(…)`';
-  return form.element === 'f64'
-    ? 'an `f64`. Widen an `f32` with `f64(…)` first'
-    : withArticle(form.element);
+function scalarArgument(form: VectorForm, argument: string): ScalarArgument {
+  if (takesVectors(form)) return { kind: 'element', element: 'f32' };
+  if (!form.generic) return { kind: 'element', element: form.element };
+  return {
+    kind: argument === 'bool' ? 'boolForTypeParameter' : 'typeParameter',
+  };
 }
 
-const described = (form: VectorForm, argument: string): string =>
-  `, ${scalarDescription(form, argument)}`;
-
 function laneText(form: VectorForm, letters: string, type: string): string {
-  const where = `${capital(componentPhrase(letters))} of the result`;
-  if (parseVectorType(type) === undefined) return `${where}${described(form, type)}.`;
-  return `${where}, taken from ${withArticle(type)}.`;
+  if (parseVectorType(type) === undefined) return t.fromScalar(letters, scalarArgument(form, type));
+  return t.fromVector(letters, type);
 }
 
 function valueText(form: VectorForm, type: string): string {
   const from = parseVectorType(type);
-  if (from === undefined)
-    return `The value for every component of the result${described(form, type)}.`;
+  if (from === undefined) return t.everyComponent(scalarArgument(form, type));
   if (form.generic) {
-    if (type === `vec${String(form.lanes)}`) return `The \`${type}\` to copy.`;
-    return `The \`${type}\` to convert. Each component is converted to \`f32\`. Write \`${vectorTypeName(from.element, form.lanes)}(…)\` for another element type.`;
+    if (type === `vec${String(form.lanes)}`) return t.copyParam(type);
+    return t.convertToF32Param(type, vectorTypeName(from.element, form.lanes));
   }
-  if (from.element === form.element) return `The \`${type}\` to copy.`;
-  return `The \`${type}\` to convert. ${conversionSentence(from.element, form.element)}`;
+  if (from.element === form.element) return t.copyParam(type);
+  return t.convertParam(type, from.element, form.element);
 }
 
 function resultText(form: VectorForm, names: readonly string[]): string {
-  const noun = resultNoun(form);
+  const result = resultVector(form);
   if (form.types.length === 0)
-    return form.generic || form.element !== 'bool'
-      ? `${noun} with every component 0.`
-      : `${noun} with every component \`false\`.`;
-  if (form.types.length > 1) return `${noun} made of ${listed(names)}, in this order.`;
+    return t.zero(result, form.generic || form.element !== 'bool' ? 'zero' : 'false');
+  if (form.types.length > 1) return t.madeOf(result, names);
   const from = parseVectorType(form.types[0]!);
-  if (from === undefined) return `${noun} with \`value\` in every component.`;
-  if (!form.generic && from.element === form.element) return `${noun} that copies \`value\`.`;
-  if (form.generic && form.types[0] === `vec${String(form.lanes)}`) return `A copy of \`value\`.`;
-  const target = form.generic ? '`f32`' : `\`${form.element}\``;
-  const shown = form.generic ? `A \`vec${String(form.lanes)}\`` : noun;
-  return `${shown} with each component of \`value\` converted to ${target}.`;
+  if (from === undefined) return t.splat(result);
+  if (!form.generic && from.element === form.element) return t.copies(result);
+  if (form.generic && form.types[0] === `vec${String(form.lanes)}`) return t.copyResult;
+  if (!form.generic) return t.converted(result, form.element);
+  return t.converted({ kind: 'named', type: `vec${String(form.lanes)}` }, 'f32');
 }
 
 function typeParameters(form: VectorForm): FormText['typeParams'] {
   if (form.typeParameter === 'none') return undefined;
-  if (takesVectors(form))
-    return {
-      T: 'Leave `T` out. A form with a vector argument takes `f32`. Write `vec3i(…)` for another element type.',
-    };
-  if (form.typeParameter === 'open')
-    return { T: 'The element type of the result. For `bool` arguments it is `bool`.' };
-  const admitted =
-    form.types.length === 0 ? '`f32`, `i32`, `u32` or `bool`' : '`f32`, `i32`, `u32` or `f64`';
-  return { T: `The element type of the result: ${admitted}. Defaults to \`f32\`.` };
+  if (takesVectors(form)) return { T: t.leftOutType };
+  if (form.typeParameter === 'open') return { T: t.boolResultType };
+  const last: Element = form.types.length === 0 ? 'bool' : 'f64';
+  return { T: t.resultElementType(['f32', 'i32', 'u32', last]) };
 }
 
 export function vectorText(form: VectorForm): FormText {
@@ -109,7 +90,7 @@ export function vectorText(form: VectorForm): FormText {
 export function vectorForms(
   name: string,
   element: Element,
-  lanes: 2 | 3 | 4,
+  lanes: Lanes,
   generic: boolean,
 ): VectorForm[] {
   const scalar = element === 'bool' ? 'bool' : 'number';
@@ -152,6 +133,11 @@ export function vectorForms(
     for (const other of NATIVE)
       if (other !== element) forms.push(make([vectorTypeName(other, lanes)]));
   if (element === 'f32')
-    forms.push(make([vectorTypeName('f64', lanes)], { generic: false, typeParameter: 'none' }));
+    forms.push(
+      make([vectorTypeName('f64', lanes)], {
+        generic: false,
+        typeParameter: 'none',
+      }),
+    );
   return forms;
 }

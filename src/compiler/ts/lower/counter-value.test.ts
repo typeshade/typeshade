@@ -69,6 +69,20 @@ export function t(n: i32, m: u32): f32 {
     expect(wgslOf('let i = -16777217; i < 0; i++')).toContain('>>');
   });
 
+  it.each(['i += 16777216;', '[i, k] = [i + 16777216, k + 1];'])(
+    'splits the integer of a small header whose body writes the counter by %s',
+    (write) => {
+      const source = `"use typeshade";
+export function t(): f32 {
+  let d = f64(0.5);
+  let k = 0;
+  for (let i = 0; i < 16; i++) { if (k < 1) { k = 0; ${write} } d += i; }
+  return f32(d);
+}`;
+      expect(bothTake(source).result.wgsl!).toContain('(f32((i >> 16u)) * 65536.0)');
+    },
+  );
+
   it('keeps the refusal of f64() of an integer that is no such counter', () => {
     const text = (type: string): string =>
       `f64() widens an f32, got ${type}. Cast to f32 first, e.g. f64(f32(x)).`;

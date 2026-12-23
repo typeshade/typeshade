@@ -615,6 +615,20 @@ function r(p: P, i: f32): f32 { return p.k + i; }
       expect(compileModule(result.module).fns['fs']!()).toEqual([4, 0, 0, 1]);
     });
 
+  it('reads the object of a field after a call wrote it, in a function with a cell', () => {
+    const { result } = bothTake(`"use typeshade";
+interface P { k: f32 }
+interface W { o: P }
+function bump(p: P): f32 { p.k += 1.; return 0.; }
+function r(p: P, i: f32): f32 { return p.k + i; }
+@fragment export function fs(): vec4 {
+  let c = 0.; const inc = (): f32 => { c += 1.; return c; }; const u = inc; u();
+  const w: W = { o: { k: 3. } }; return vec4(r(w.o, bump(w.o)), c, 0., 1.);
+}
+`);
+    expect(compileModule(result.module).fns['fs']!()).toEqual([4, 1, 0, 1]);
+  });
+
   for (const [label, source] of REFUSED)
     it(`refuses an object that a later argument changes and may replace: ${label}`, () => {
       bothRefuse(
