@@ -1,10 +1,10 @@
 import type { Expr, Stmt } from '../ir/nodes.js';
 import { boolT, i32T } from '../ir/types.js';
 import { mapChildren } from '../ir/visit.js';
-import { exprHasEffect } from './effects.js';
+import { DISCARD_EFFECT, SYNC_WRITE, exprHasEffect } from './effects.js';
 import { bodyHasRaw } from './opt/expr-utils/statements.js';
 import { collectMutatedRoots, refsLocal } from './opt/expr-utils/roots.js';
-import { mapPlace, mustPrecede, operandsOf, writesAPlace } from './hoist-in-place/operands.js';
+import { mapPlace, mustPrecede, operandsOf, effectNames } from './hoist-in-place/operands.js';
 import type { Effects, Rewrite } from './hoist-in-place/operands.js';
 
 type ForStmt = Extract<Stmt, { s: 'for' }>;
@@ -206,8 +206,12 @@ class InPlaceHoister {
 
   private runsAhead(arm: Expr): boolean {
     const { effects, isCollective } = this.rules;
-    if (!this.holds(arm) || writesAPlace(arm, effects)) return false;
-    return this.depth(arm) >= MAX_NESTED || isCollective(arm) || exprHasEffect(arm, effects.writes);
+    if (!this.holds(arm)) return false;
+    const names = effectNames(arm, effects);
+    if ([...names].some((name) => name !== SYNC_WRITE && name !== DISCARD_EFFECT)) return false;
+    if (isCollective(arm)) return true;
+    if (names.has(DISCARD_EFFECT)) return false;
+    return this.depth(arm) >= MAX_NESTED || exprHasEffect(arm, effects.writes);
   }
 
   private assigned(target: Expr, e: Expr): Stmt[] {

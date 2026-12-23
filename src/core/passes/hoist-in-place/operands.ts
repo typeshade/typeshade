@@ -3,7 +3,6 @@ import type { ShaderType } from '../../ir/types.js';
 import { eachExpr, mapChildren } from '../../ir/visit.js';
 import { callArgAccess } from '../access.js';
 import {
-  SYNC_WRITE,
   calleeWritesOf,
   callWrites,
   exprHasEffect,
@@ -38,13 +37,12 @@ export function readsWhatIsWrittenBy(
   return refsLocal(reader, written, reads);
 }
 
-export function writesAPlace(e: Expr, { writes }: Effects): boolean {
-  let found = false;
+export function effectNames(e: Expr, { writes }: Effects): ReadonlySet<string> {
+  const names = new Set<string>();
   eachExpr(e, (x) => {
-    if (x.op !== 'call') return;
-    for (const name of callWrites(x, writes)) if (name !== SYNC_WRITE) found = true;
+    if (x.op === 'call') for (const name of callWrites(x, writes)) names.add(name);
   });
-  return found;
+  return names;
 }
 
 export const mustPrecede = (earlier: Expr, later: readonly Expr[], effects: Effects): boolean =>

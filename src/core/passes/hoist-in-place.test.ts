@@ -184,13 +184,15 @@ describe('an operand on the left of a match', () => {
 });
 
 describe('the limits of a target', () => {
-  it('keeps a derivative out of the switch of a match that is not uniform', () => {
-    const { wgsl } = bothTake(`"use typeshade";
+  it.each(['', 'if (x > 9.) { discard; } '])(
+    'keeps a derivative out of the switch of a match that is not uniform (%s)',
+    (leave) => {
+      const { wgsl } = bothTake(`"use typeshade";
 class U { k: f32; }
 declare const u: uniform<U>;
 function A(x: f32): f32 { return x * 2.; }
 function C(x: f32): f32 { return x + 3.; }
-function E(x: f32, z: i32): f32 { return dpdx(x) * f32(z); }
+function E(x: f32, z: i32): f32 { const s = dpdx(x); ${leave}return s * f32(z); }
 function F(x: f32, z: i32): f32 { return x; }
 @fragment export function fs(uv: location<0, vec2>): location<0, vec4> {
   const h = uv.x > 0.5 ? A : C; const d = u.k > 0.5 ? E : F;
@@ -198,7 +200,21 @@ function F(x: f32, z: i32): f32 { return x; }
   n = h(d(n, 1)); return vec4(n);
 }
 `).result;
-    expect(wgsl).toMatch(/\n  switch d\b[^]* = E\([^]*\n  \}\n[^]*\n  switch h\b/);
+      expect(wgsl).toMatch(/\n  switch d\b[^]* = E\([^]*\n  \}\n[^]*\n  switch h\b/);
+    },
+  );
+
+  it('keeps a discard inside the arm of the match that takes it', () => {
+    const { wgsl } = bothTake(`"use typeshade";
+function A(x: f32): f32 { return x * 2.; }
+function B(x: f32): f32 { return x + 3.; }
+function C(x: f32): f32 { if (x > 9.) { discard; } return x; }
+@fragment export function fs(uv: location<0, vec2>): location<0, vec4> {
+  const h = uv.x > 0.5 ? A : B; const d = uv.y > 0.5 ? C : B;
+  return vec4(uv.x > 0.2 ? h(d(uv.x)) : 1.);
+}
+`).result;
+    expect(wgsl).toMatch(/if \(\([^]*0\.2[^]*\{\n[^]*switch h[^]*C\([^]*\} else \{/);
   });
 
   const deepest = (text: string): number => {
