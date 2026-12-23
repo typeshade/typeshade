@@ -300,6 +300,19 @@ export declare const b: group<1, uniform<vec4>>;
     });
   });
 
+  it('counts a binding that shares its statement with an override', () => {
+    const layout = `${D}export declare const gain: override<f32>, a: uniform<vec4>;
+export declare const b: uniform<vec4>;
+`;
+    const module = (...names: string[]): Files => ({
+      '/p/m.shade.ts': fragment(from(names.join(', ')), sum(...names)),
+      '/p/layout.shade.ts': layout,
+    });
+    expect(taken({ '/p/layout.shade.ts': layout })).toEqual({ a: '0:0', b: '0:1' });
+    expect(taken(module('b'))).toEqual({ b: '0:1' });
+    expect(taken(module('b', 'a'))).toEqual({ a: '0:0', b: '0:1' });
+  });
+
   it('counts in group 0 too', () => {
     const module = fragment(from('b'), sum('b'));
     const layout = `${D}${uniforms(0, 'a', 'b')}`;

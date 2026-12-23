@@ -29,7 +29,8 @@ Do not put an entry method on a class. Do not use a class as a bind group.
 
 ## 1. Resources — `declare`
 
-Host-owned. No initializer. Slot index = source order of `declare` in the file. Every resource
+Host-owned. No initializer. Slot index = source order of `declare` in the file within the group;
+an imported file keeps its places (§68). Every resource
 is declared `const`, and a storage binding says in its TYPE how the shader may touch it.
 
 **The access mode is inferred** (Rule 6.2, change 0114, S3). A `storage<T>` binding that some
@@ -157,7 +158,7 @@ Each number is a whole-number literal from 0 to 2147483647, the largest `i32`, a
 `group<G, T>`. Any other is `TS8028`, which names the part and a line that compiles:
 `The group of "a" must be a whole-number literal from 0 to 2147483647, the largest i32. Write "const a = uniform<A>({ group: 1 })".`
 
-Product code should use `declare`. A `declare` binding is in group 0 unless its type says otherwise: `declare const obj: group<1, uniform<Obj>>` puts it in group 1 (change 0190). The compiler keeps one slot counter for each group, and a binding takes the next free slot of its group. `group<G, T>` takes a whole-number literal `G` from 0 and a binding type `T`, and it has the type `T` in every other respect. A bad `G` is `TS8028`, `"group<G, T> takes a whole number from 0 and a binding type. Write \"declare const obj: group<1, uniform<Obj>>\"."`. Mixing `declare` and call form in one file shares the counter of each group; collisions still error.
+Product code should use `declare`. A `declare` binding is in group 0 unless its type says otherwise: `declare const obj: group<1, uniform<Obj>>` puts it in group 1 (change 0190). The compiler keeps one slot counter for each group, and a binding takes the next free slot of its group. An imported file keeps its own places: a binding that the module does not read still takes its place in the count (change 0210, §68). `group<G, T>` takes a whole-number literal `G` from 0 and a binding type `T`, and it has the type `T` in every other respect. A bad `G` is `TS8028`, `"group<G, T> takes a whole number from 0 and a binding type. Write \"declare const obj: group<1, uniform<Obj>>\"."`. Mixing `declare` and call form in one file shares the counter of each group; collisions still error.
 
 Only the `const` half of the sketch form still compiles. Since a top-level `let` became a module
 variable (§24), `let xs = storage<f32>()` is read as one as well and draws `TS8004 Unknown
@@ -11243,7 +11244,8 @@ checks.
   `shade_noise_noise_hash_2`. The entry file's declarations are emitted first, so its names are
   its own. An entry point, a binding and an override keep the name written in the host contract. A target
   may spell one under a fresh emitted name, which the manifest records; two of one name in one module are `TS8023`, naming
-  both files.
+  both files. For a binding, the sentence names the two remedies: declare it in one file and import
+  it, or rename one.
 - A program holds one copy of a package version. A file of a package is keyed by the package's
   `name`, its `version` and the file's path inside it, so two paths that reach one version, as a
   pnpm layout or a nested install gives a dependent its own, read one file: a binding it declares
@@ -11251,9 +11253,53 @@ checks.
   files, each with its own scope, as two relative files are.
 - A `declare` binding with no slot is numbered after the entry's own, so an import never moves a
   slot of the entry's.
+- The bindings of an imported file keep their places (change 0210, Rule 6.1). The module can hold
+  a binding of group `G` from that file. Then each `declare` binding of the file in group `G` takes
+  its place in the count, read or not. A binding that the module does not read leaves a gap and no
+  text. A file of which the module holds no binding of `G` adds nothing to the count of `G`. A call
+  form with a written slot keeps it. A written slot can then meet a counted one, and that is
+  `TS8099`.
 - A generic function or class is compiled once per set of type arguments the program uses
   (Rule 8.9), and a static field is a constant when nothing in the program writes it (Rule 8.13).
 - Two files may import each other. A call cycle through them is accepted like any other (Rule 8.4).
+
+**One layout file for a shared group.** Modules that share a bind group import one layout file:
+
+```ts
+// layout.shade.ts
+'use typeshade';
+export interface Camera {
+  matrix: mat4x4;
+}
+export declare const camera: group<1, uniform<Camera>>;
+export declare const image: group<1, texture_2d<f32>>;
+export declare const imageSampler: group<1, sampler>;
+
+// fs.shade.ts
+'use typeshade';
+import { image, imageSampler } from './layout.shade.ts';
+
+@fragment
+export function fs(uv: location<0, vec2>): location<0, vec4> {
+  return textureSample(image, imageSampler, uv);
+}
+```
+
+In `fs.shade.ts`, `image` is binding 1 and `imageSampler` is binding 2, as in the layout file. A
+vertex module that imports `camera` gets binding 0. When one file declares each binding of
+group `G`, each module gives a binding of `G` the slot that the layout file has alone. Three
+conditions apply:
+
+- Declare each binding of the group in that file. A stage file that declares its own binding in
+  the group is counted first, and it moves the others. A layout that is split over two files can
+  differ between modules. The compiler reports neither case.
+- Use one layout file for each shared group.
+- Share a group other than 0. The compiler's own bindings stand in group 0, after the highest
+  binding that the module holds (§1, Rule 6.11).
+
+`reflect()` of one module reports the stages and the `sampleType` of its own reads. A host that
+builds one bind group layout for several modules joins their rows. It takes the union of
+`stages`, and the `sampleType` of the module that reads the texture.
 
 **A pure root alias (Rule 3.9, change 0126).** A requested file containing only the directive
 and one value export-star preserves its terminal target as a whole module.

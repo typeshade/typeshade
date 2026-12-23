@@ -2,6 +2,7 @@ import type { Statement } from 'typescript/ast';
 import { directiveStatementOf } from '../directive-statement.js';
 import { carries } from './carried-statements.js';
 import type { CarryInputs } from './carried-statements.js';
+import { declaresBinding } from './statements.js';
 import type { ExportPlan } from './export-plan.js';
 import type { PlainConstant } from './plain-constants.js';
 import type { Edit, LinkedFile, MappedSpan, Piece, ProgramFile } from './types.js';
@@ -35,7 +36,7 @@ function pieceAtOffset(pieces: readonly Piece[], offset: number): Piece | undefi
 }
 
 export function emitLinkedText(inputs: EmitInputs): LinkedText {
-  const { entry, files, keptFiles, plan, editsByFile, unitOfStatement } = inputs;
+  const { entry, files, keptFiles, plan, editsByFile } = inputs;
   const pieces: Piece[] = [];
   let text = '';
   const write = (s: string, file: ProgramFile | undefined, anchor?: Piece['anchor']): void => {
@@ -74,13 +75,11 @@ export function emitLinkedText(inputs: EmitInputs): LinkedText {
     end: entryDirective?.getEnd() ?? 0,
   });
   for (const c of inputs.constants) write(`${c.text}\n`, c.file, c.anchor);
-  const isBinding = (stmt: Statement): boolean =>
-    unitOfStatement.get(stmt)?.fixedName === 'binding';
   const bindingSpans = new Map<Statement, { start: number; end: number }>();
   for (const f of files) {
     if (!keptFiles.has(f)) continue;
     for (const stmt of f.sf.statements) {
-      if (!isBinding(stmt) || !carries(inputs, f, stmt)) continue;
+      if (!declaresBinding(stmt) || !carries(inputs, f, stmt)) continue;
       const start = text.length;
       writeStatement(f, stmt);
       bindingSpans.set(stmt, { start, end: text.length });
@@ -93,7 +92,7 @@ export function emitLinkedText(inputs: EmitInputs): LinkedText {
     for (const dep of f.imports) place(dep);
     if (!keptFiles.has(f)) return;
     for (const stmt of f.sf.statements) {
-      if (!isBinding(stmt) && carries(inputs, f, stmt)) writeStatement(f, stmt);
+      if (!declaresBinding(stmt) && carries(inputs, f, stmt)) writeStatement(f, stmt);
     }
   };
   for (const f of files) if (f.root && f !== entry) place(f);

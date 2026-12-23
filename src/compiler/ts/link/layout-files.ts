@@ -1,6 +1,7 @@
 import type { Statement } from 'typescript/ast';
 import { assembleFrom } from './assemble.js';
 import type { Analysis, Assembly } from './assemble.js';
+import { declaresBinding } from './statements.js';
 import type { ProgramFile } from './types.js';
 
 export interface LayoutStatement {
@@ -21,7 +22,7 @@ export function layoutFilesOf(analysis: Analysis, program: Assembly): LayoutFile
   const held = program.text.bindingSpans;
   return link.files.slice(1).flatMap((file) => {
     const declared = units.units
-      .filter((u) => u.file === file && u.fixedName === 'binding')
+      .filter((u) => u.file === file && declaresBinding(u.stmt))
       .map((u) => u.stmt);
     if (!declared.some((s) => held.has(s)) || declared.every((s) => held.has(s))) return [];
     return [layoutFileOf(analysis, file, declared, held)];
