@@ -3,7 +3,7 @@
 
 # src/cli
 
-The `typeshade` command, which `@typeshade/cli` installs. Score 9: 22 files, one distinct domain, the Node boundary in `command.ts`. `src/AGENTS.md` describes the commands.
+The `typeshade` command, which `@typeshade/cli` installs. Score 9: 27 files, one distinct domain, the Node boundary in `command.ts`. `src/AGENTS.md` describes the commands.
 
 ## Where to look
 
@@ -13,13 +13,16 @@ The `typeshade` command, which `@typeshade/cli` installs. Score 9: 22 files, one
 | Source entry                      | `bin.ts`                                    |
 | Dispatcher, `USAGE`, `CliHost`    | `run.ts` (`runCli`)                         |
 | `typeshade init`                  | `init.ts` (`initializeProject`)             |
+| The `AGENTS.md` section           | `agent-instructions.ts`                     |
+| The `CLAUDE.md` hint              | `claude-import-hint.ts`                     |
+| Code fences and block comments    | `markdown-lines.ts` (`markdownLines`)       |
 | `typeshade migrate`               | `migrate.ts` (`migrateSource`)              |
 | Config and Vite edits             | `config-edit.ts`, `vite-config.ts`          |
 | `CliHost` as an `API` file system | `host-file-system.ts` (`cliHostFileSystem`) |
 
 ## Conventions
 
-- `run.ts` touches no Node API. It takes a `CliHost` (`readFile`, `writeFile`, `kind`, `isSymbolicLink`, `list`, `stdout`, `stderr`, `cwd`). `command.ts` supplies the Node one.
+- `run.ts` touches no Node API. It takes a `CliHost` (`readFile`, `writeFile`, `kind`, `isSymbolicLink`, `realPath`, `list`, `stdout`, `stderr`, `cwd`, `home`). `command.ts` supplies the Node one.
 - `command.ts` loads `node:fs`, `node:url` and `process` by a string-typed dynamic import and its own interfaces (`NodeFs`, `NodeProcess`, `NodeUrl`).
 - Paths use forward slashes. `command.ts` converts `cwd`.
 - `command.ts` reads the version from the nearest `package.json`, so it works from source and from `dist`.
@@ -33,4 +36,4 @@ The `typeshade` command, which `@typeshade/cli` installs. Score 9: 22 files, one
 - Do not add a static `node:*` import or an `@types/node` import to a file the library build compiles. The library build has `types: []`.
 - `typeshade/cli` runs nothing on import. `packages/cli/src/bin.js` calls `runCommand`.
 - Keep both run paths working: `dist/src/cli/command.js` under Node and `bun run typeshade` here.
-- `run.ts` and `migrate.ts` are near the limit of 400 lines. Put new commands in a new file.
+- `migrate.ts` is near the limit of 400 lines. Put new commands in a new file. `parse-args.ts` reads the argument list.

@@ -3,9 +3,11 @@ import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import { TS_CODES } from '../../codes.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
+import type { CaptureKey } from '../../file-functions.js';
 import { retargetIntLitCtx } from '../../lit-coerce.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { withoutHoists } from '../on-trial.js';
+import type { ClosureUse } from '../closures.js';
 import { isLocalDefaults, unsupportedDefaultOf } from '../param-defaults.js';
 import { pushDiag } from '../push-diag.js';
 import type { CaptureBinding } from './captures.js';
@@ -42,11 +44,15 @@ export function enterLocalFunctionScope(
   captures: readonly CaptureBinding[],
   scope: LoweringScope,
   stub: FuncDecl,
+  use: () => ClosureUse,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
+  const written = new Set<CaptureKey>(
+    captures.length === 0 ? [] : use().captures.map((c) => c.decl),
+  );
   for (const c of captures) {
-    const named = c.byName && !scope.hasInCurrent(c.binding.name);
+    const named = c.byName && written.has(c.key) && !scope.hasInCurrent(c.binding.name);
     const ir = c.binding.irName ?? c.binding.name;
     const stored = scope.define(named ? c.binding : { ...c.binding, name: `#${ir}`, irName: ir });
     scope.bindDeclaration(c.key, stored);

@@ -1,6 +1,7 @@
 import type { Sampling } from '../../core/host-entry.js';
 import type { RhiDevice, RhiTexture } from '../../rhi/rhi.js';
 import { GL_IMAGE, type GlImage } from '../../core/gl-image.js';
+import { keptContext, refuseLostContext } from '../../core/gl-lost-context.js';
 import { webgpuDevice } from '../../rhi/webgpu.js';
 import { RuntimeImpl } from '../runtime.js';
 import type { Sampler } from '../resources.js';
@@ -66,29 +67,36 @@ export function wordsOf(bytes: ArrayBuffer): Uint32Array {
   return new Uint32Array(padded.buffer);
 }
 
-const runtimes = new WeakMap<object, RuntimeImpl | Promise<GlRuntimeImpl>>();
+const runtimes = new WeakMap<object, RuntimeImpl>();
 
 const cpuTier: { runtime?: RuntimeImpl } = {};
 
 export function webgpuRuntimeOf(device: object): RuntimeImpl {
-  let rt = runtimes.get(device) as RuntimeImpl | undefined;
+  let rt = runtimes.get(device);
   if (rt === undefined)
     runtimes.set(device, (rt = new RuntimeImpl(webgpuDevice(device as never), {}, false)));
   return rt;
 }
 
-export function glRuntimeOf(gl: object): Promise<GlRuntimeImpl> {
-  let rt = runtimes.get(gl) as Promise<GlRuntimeImpl> | undefined;
-  if (rt === undefined) {
-    rt = import('../gl.js').then(
-      ({ GlRuntimeImpl }) => new GlRuntimeImpl(gl as WebGL2RenderingContext),
-    );
-    runtimes.set(gl, rt);
+const glRuntimes = new WeakMap<
+  WebGL2RenderingContext,
+  { readonly rt: Promise<GlRuntimeImpl>; readonly kept: () => boolean }
+>();
+
+export async function glRuntimeOf(gl: WebGL2RenderingContext, who: string): Promise<GlRuntimeImpl> {
+  refuseLostContext(gl, who);
+  let of = glRuntimes.get(gl);
+  if (of === undefined || !of.kept()) {
+    const rt = import('../gl.js').then(({ GlRuntimeImpl }) => new GlRuntimeImpl(gl));
+    glRuntimes.set(gl, (of = { rt, kept: keptContext(gl) }));
   }
-  return rt;
+  return of.rt;
 }
 
 export async function cpuRuntimeOf(): Promise<RuntimeImpl> {
-  const { cpuDevice } = await import('../../rhi/cpu.js');
-  return (cpuTier.runtime ??= new RuntimeImpl(cpuDevice(), {}, true));
+  const [{ cpuDevice }, { CpuMemoryTexture }] = await Promise.all([
+    import('../../rhi/cpu.js'),
+    import('../runtime/cpu-memory-texture.js'),
+  ]);
+  return (cpuTier.runtime ??= new RuntimeImpl(cpuDevice(), {}, true, {}, false, CpuMemoryTexture));
 }

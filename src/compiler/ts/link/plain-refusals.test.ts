@@ -234,11 +234,7 @@ describe('what a shader cannot do with an imported value', () => {
       );
     use(
       'const l = O;',
-      '"O" of "./p.ts" is an object, and reading it as a whole is not supported yet. Read one field of it.',
-    );
-    use(
-      'const l = O.n;',
-      '"O.n" of "./p.ts" is an object, and reading it as a whole is not supported yet. Read one field of it.',
+      '"O.objects" of "./p.ts" is a list that holds objects, which is not supported yet.',
     );
     use(
       'const l = O[k];',

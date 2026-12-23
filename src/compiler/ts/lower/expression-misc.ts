@@ -18,6 +18,7 @@ import { refuseCopiedPlaces } from '../function-values/copied-places.js';
 import { isObjectType } from '../new-object.js';
 import { calleesOf } from '../object-reference/callees.js';
 import { referenceOf } from '../object-reference/written.js';
+import { afterDropped } from '../hoisted.js';
 import { pushDiag } from './push-diag.js';
 import { TS_CODES } from '../codes.js';
 import { declaresParamDefault, paramDefault, requiredParamCount } from './param-defaults.js';
@@ -65,6 +66,7 @@ export function lowerUserCall(
     readonly shown?: string;
     readonly lowered?: readonly Expr[];
     readonly written?: readonly Expression[];
+    readonly dropped?: readonly Expr[];
     readonly shape?: ElasticShape;
   } = {},
 ): Expr | undefined {
@@ -253,7 +255,10 @@ export function lowerUserCall(
       return undefined;
     }
   }
-  const call = userCallExpr(decl, args, node, sourceFile);
+  const call = afterDropped(
+    userCallExpr(decl, args, node, sourceFile),
+    hoisted?.slice(takes) ?? opts.dropped,
+  );
   return wrapHandedResult(call, node, scope, sourceFile, diagnostics);
 }
 

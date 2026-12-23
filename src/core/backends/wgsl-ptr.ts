@@ -49,12 +49,13 @@ type Token = PtrSpace | 'value';
 type Param = FuncDecl['params'][number];
 
 /** The space each pointer parameter of a declaration points into. Written by
- *  {@link pointerSpaces} and read by the backend's `paramDecl`; a declaration nothing put here
- *  has none, and `function` is what a pointer parameter defaults to. */
-const SPACES = new WeakMap<Param, PtrSpace>();
+ *  {@link pointerSpaces} and read by the backend's `paramDecl`; a parameter without this
+ *  property has none, and `function` is what a pointer parameter defaults to. */
+const SPACE: unique symbol = Symbol('address space');
 
 /** The space `p` points into: what {@link pointerSpaces} decided, or `function`. */
-export const ptrSpaceOf = (p: Param): PtrSpace => SPACES.get(p) ?? 'function';
+export const ptrSpaceOf = (p: Param): PtrSpace =>
+  (p as { readonly [SPACE]?: PtrSpace })[SPACE] ?? 'function';
 
 /** The WGSL pointer type of a pointer parameter: `ptr<storage, T, read_write>` for one the
  *  callee writes into a storage element, `ptr<storage, T, read>` for one it reads from a `read`
@@ -100,7 +101,7 @@ const isLoweredNumber = (name: string): boolean =>
   name.startsWith('DF64Vec') || name.startsWith('DF64Mat');
 
 /** Whether `p` of `f` is a parameter the callee only reads and a call may hand a place by
- *  pointer (Rule 8.28): a struct or a fixed-size array, taken by value, of a function that is
+ *  pointer (Rule 8.28): a struct or an array, taken by value, of a function that is
  *  not an entry point. A by-value parameter is never written in WGSL, which refuses an
  *  assignment to one, so the IR never writes it either. */
 const readsInPlace = (f: FuncDecl, p: Param): boolean =>
@@ -108,8 +109,7 @@ const readsInPlace = (f: FuncDecl, p: Param): boolean =>
   stageOf(f) === undefined &&
   p.builtin === undefined &&
   p.location === undefined &&
-  ((p.type.kind === 'struct' && !isLoweredNumber(p.type.name)) ||
-    (p.type.kind === 'array' && p.type.size !== undefined));
+  ((p.type.kind === 'struct' && !isLoweredNumber(p.type.name)) || p.type.kind === 'array');
 
 /** The parameters of `f` a copy's key has a position for: each one it writes through, and each
  *  one it only reads that a place may reach by pointer. */
@@ -173,7 +173,8 @@ export function pointerSpaces(m: ModuleDecl): ModuleDecl {
         token = binding.access === 'read_write' ? 'storage' : 'storage_read';
       else if (v !== undefined) token = v.space === 'workgroup' ? 'workgroup' : 'private';
     }
-    if (token === 'value') return token;
+    const type = byName.get(call.fn)!.params[at]!.type;
+    if (token === 'value' || (type.kind === 'array' && type.size === undefined)) return token;
     const written = writes.get(call.fn) ?? new Set<string>();
     // 1. The callee, or a function it calls, writes the place by its name.
     if (held === undefined && written.has(root)) return 'value';
@@ -289,8 +290,11 @@ export function pointerSpaces(m: ModuleDecl): ModuleDecl {
         if (token === 'value') return { ...p };
         // A read-only parameter handed a place is spelled as one the callee takes by pointer;
         // nothing after this pass reads the IR's `inout` for anything but the spelling.
-        const copy: Param = { ...p, mode: 'inout' };
-        SPACES.set(copy, token);
+        const copy: Param & { readonly [SPACE]: PtrSpace } = {
+          ...p,
+          mode: 'inout',
+          [SPACE]: token,
+        };
         return copy;
       });
       const copy: FuncDecl = { ...f, name, params };

@@ -456,6 +456,18 @@ function main(): f32 { const p: P = { k: 3. }; const g: F = mk(p); return g(2.);
       '"mk" is exported, so a host passes it the object itself',
     );
   });
+  it('names a variable that a function reaches through another function', () => {
+    for (const before of ['', 'let p = 2.;\n']) {
+      refuses(
+        `interface P { k: f32 }
+${before}export function w(p: P): f32 { const h = (a: f32): f32 => p.k + a; const g = (): f32 => { const v: F = h; return v(1.); }; p.k = 4.; return g(); }
+function main(): f32 { return 1.; }`,
+        'h',
+        'p',
+        '"w" is exported, so a host passes it the object itself',
+      );
+    }
+  });
   it('refuses a loop counter that the body writes', () => {
     bothRefuse(
       `${HEAD}function main(): f32 { let g: F = sq; for (let n = 0; n < 1; n++) { n += 0; g = (a: f32): f32 => a + f32(n); } return g(2.); }${TAIL}`,

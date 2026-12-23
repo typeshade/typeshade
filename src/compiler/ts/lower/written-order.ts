@@ -2,7 +2,7 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import type { LoweringScope } from '../context.js';
-import { hoistedOf, UNORDERED, type Hoisted } from '../hoisted.js';
+import { droppedBy, hoistedOf, UNORDERED, type Hoisted } from '../hoisted.js';
 import { isPlace, rootName } from '../place-chain.js';
 import { isOrderedSelect } from '../sequence/ordered-select.js';
 import {
@@ -75,8 +75,8 @@ class Turns {
   private unreadFrom(list: readonly Stmt[]): ReadonlySet<number> {
     const unread = new Set(this.hoisted.keys());
     const read = (e: Expr): void => {
-      if (e.op !== 'varref') return;
-      for (const i of this.naming.get(e.name) ?? [])
+      const names = e.op === 'varref' ? [e.name] : droppedBy(e);
+      for (const i of names.flatMap((name) => this.naming.get(name) ?? []))
         if (unread.delete(i)) eachStmtExpr(this.hoisted[i]!, (x) => eachExpr(x, read));
     };
     for (const s of list) eachStmtExpr(s, (e) => eachExpr(e, read));
@@ -105,7 +105,12 @@ class Turns {
   }
 
   private demand(e: Expr): void {
-    if (e.op === 'varref') for (const i of this.naming.get(e.name) ?? []) this.runHoisted(i);
+    if (e.op === 'varref') this.runNamed(e.name);
+    else droppedBy(e).forEach((name) => this.runNamed(name));
+  }
+
+  private runNamed(name: string): void {
+    for (const i of this.naming.get(name) ?? []) this.runHoisted(i);
   }
 
   private demandAll(s: Stmt): void {
@@ -187,10 +192,12 @@ class Turns {
   }
 
   private evaluate(e: Expr): Expr {
-    this.demand(e);
     const children: Expr[] = [];
     mapChildren(e, (c) => (children.push(c), c));
-    if (children.length === 0) return e;
+    if (children.length === 0) {
+      this.demand(e);
+      return e;
+    }
     const ordered = e.op === 'select' && (isOrderedSelect(e) || e.cond.type.kind === 'vec');
     const lazy = !ordered && (e.op === 'select' || e.op === 'logical' || e.op === 'matchExpr');
     const operands = children.map((expr, i) => ({
@@ -203,7 +210,7 @@ class Turns {
         )
       : ordered
         ? this.inTurn([...operands].reverse()).reverse()
-        : this.inTurn(operands);
+        : this.inTurn(operands, () => this.demand(e));
     if (out.every((c, i) => c === children[i])) return e;
     let at = 0;
     return mapChildren(e, (c) => out[at++] ?? c);

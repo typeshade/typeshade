@@ -1,11 +1,19 @@
 import { ScriptTarget } from 'typescript/ast';
 import { ModuleKind } from 'typescript/sync';
+import { compileModuleJs } from '../core/cpu-codegen.js';
 import { compileModule } from '../core/oracle.js';
-import { optimizeAt, type OptLevel } from '../core/passes/opt/optimize.js';
+import { optimizeAt } from '../core/passes/opt/optimize.js';
 import { NO_LIBRARY_WARNING, bothTake, type BothHalves } from './both-halves.js';
+import { LEVELS } from './direct-form.js';
 import { withSharedApi } from '../compiler/ts/program/session.js';
 
-const LEVELS: readonly OptLevel[] = ['O0', 'O1', 'O2'];
+type HostFunction = (...args: readonly number[]) => number;
+
+const VALUES = {
+  f32: Math.fround,
+  i32: (v: number): number => Math.trunc(v) | 0,
+  u32: (v: number): number => Math.trunc(v) >>> 0,
+};
 
 export const fragmentProgram = (body: string, before = ''): string =>
   '"use typeshade"\n' +
@@ -23,29 +31,38 @@ export function typescriptModule(
       compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
     }),
   ).outputText;
+  const values = { ...VALUES, ...shims };
   const exports: Record<string, (...args: unknown[]) => unknown> = {};
-  new Function('exports', 'f32', 'i32', 'u32', ...Object.keys(shims), js)(
-    exports,
-    Math.fround,
-    (x: number) => Math.trunc(x) | 0,
-    (x: number) => Math.trunc(x) >>> 0,
-    ...Object.values(shims),
-  );
+  new Function('exports', ...Object.keys(values), js)(exports, ...Object.values(values));
   return exports;
 }
 
-export const typescriptValue = (source: string): number =>
-  typescriptModule(source)['f']!() as number;
+export const typescriptValue = (source: string, fn = 'f', args: readonly number[] = []): number =>
+  typescriptModule(source)[fn]!(...args) as number;
+
+export function takesAsTypeScript(
+  source: string,
+  fn: string,
+  args: readonly number[],
+  want: number,
+): BothHalves {
+  const halves = bothTake(source, { allowedWarnings: [NO_LIBRARY_WARNING] });
+  const host = typescriptValue(source, fn, args);
+  if (!Object.is(host, want)) throw new Error(`TypeScript gives ${host}, not ${want}`);
+  for (const level of LEVELS) {
+    const module = optimizeAt(halves.result.module!, level);
+    for (const [engine, run] of [
+      ['tree', compileModule(module, { precision: 'f32' })],
+      ['js', compileModuleJs(module, { precision: 'f32' })],
+    ] as const) {
+      const got = (run.fns[fn] as HostFunction)(...args);
+      if (!Object.is(got, want)) throw new Error(`${level} ${engine} gives ${got}, not ${want}`);
+    }
+  }
+  return halves;
+}
 
 export function agreesWithTypeScript(body: string, before = ''): BothHalves {
   const source = fragmentProgram(body, before);
-  const halves = bothTake(source, { allowedWarnings: [NO_LIBRARY_WARNING] });
-  const want = typescriptValue(source);
-  for (const level of LEVELS) {
-    const oracle = compileModule(optimizeAt(halves.result.module, level), { precision: 'f32' });
-    const got = oracle.fns['f']!();
-    if (!Object.is(got, want))
-      throw new Error(`${level} gives ${String(got)}, and TypeScript gives ${String(want)}`);
-  }
-  return halves;
+  return takesAsTypeScript(source, 'f', [], typescriptValue(source));
 }

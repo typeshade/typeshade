@@ -13,6 +13,7 @@ class Host {
   me(): f32 { return this.v + more(this.q); }
 }
 interface Pair { v: f32; w: f32; }
+function first(x: f32): f32 { return x; }
 function bump(): f32 { g += 1.; return g; }
 function add(c: Cell): void { c.v += 1.; }
 function mk(x: f32): array<Cell, 2> {
@@ -27,7 +28,19 @@ function takePair(s: Pair): f32 { s.w += 1.; return s.v * 10. + s.w; }
 `;
 const CELLS = 'const d = new Cell(); const e = new Cell(); ';
 
+const TAKES_ONE = 'const one: (x: f32, y?: f32) => f32 = first; ';
+
 const PROGRAMS: Readonly<Record<string, string>> = {
+  'an argument that the callee does not take, before a call on its right': `${TAKES_ONE}
+    return one(1., bump()) + bump() * 10. + g * 100.;`,
+  'an argument that the callee does not take, after an operand on its left': `${TAKES_ONE}
+    return bump() + one(g, bump() * bump()) * 10. + g * 100.;`,
+  'an argument that the callee does not take, in the first of two declarators': `${TAKES_ONE}
+    const a = one(1., bump()), b = g;
+    return a + b * 10.;`,
+  'an argument that the callee does not take, on the right of a list pattern': `${TAKES_ONE}
+    const [a, b] = [one(g, bump()), bump()];
+    return a + b * 10. + g * 100.;`,
   'a value held for one operand stays behind the operand on its left': `${CELLS}
     return d.v * 100. + (step(d) * 10. + more(touch(e)));`,
   'two values held for one statement keep their order': `${CELLS}

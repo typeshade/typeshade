@@ -23,3 +23,17 @@ export function assignedByArms(target: Expr, cond: Expr, yes: Arm, no: Arm): Stm
   const body = ([setup, expr]: Arm): Stmt[] => [...setup[UNORDERED], { s: 'assign', target, expr }];
   return { s: 'if', arms: [{ cond, body: body(yes) }], elseBody: body(no) };
 }
+
+export function putBack(held: Hoisted, waiting: Stmt[]): void {
+  waiting.push(...held[UNORDERED].filter((s) => !waiting.includes(s)));
+}
+
+const DROPPED: unique symbol = Symbol('dropped');
+
+export const droppedBy = (e: Expr): readonly string[] =>
+  (e as { readonly [DROPPED]?: readonly string[] })[DROPPED] ?? [];
+
+export function afterDropped(call: Expr, dropped: readonly Expr[] = []): Expr {
+  const names = dropped.flatMap((e) => (e.op === 'varref' ? [e.name] : []));
+  return names.length === 0 ? call : Object.assign({ ...call }, { [DROPPED]: names });
+}

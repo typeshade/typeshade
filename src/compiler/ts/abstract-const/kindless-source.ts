@@ -69,7 +69,7 @@ export function kindlessSource(node: Expression, depth = 0): boolean {
   if (carried !== undefined) {
     return carried.every((e) => part(e)) && carried.some((e) => kindlessSource(e, depth + 1));
   }
-  if (isCallExpression(n) && isIdentifier(n.expression)) {
+  if (isCallExpression(n)) {
     const f = fileFunctionNamed(n.expression);
     if (f?.body === undefined) return false;
     const generic = genericArgument(f, n, sourceFile);

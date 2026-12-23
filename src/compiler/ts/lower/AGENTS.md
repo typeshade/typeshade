@@ -28,6 +28,7 @@ no import from outside except three). It is a distinct domain from the checks th
 | A call to a builtin                     | `expression-call/`, `expression-misc/`, `atomics.ts`, `barriers.ts`        |
 | Class methods, `this`, `new`            | `class-methods/`, `class-access/`, `new-target/`                           |
 | Arrays                                  | `array-constructor/`, `array-methods/`, `made-array/`, `expression-array/` |
+| An array method in a kernel's closure   | `kernel-closures.ts`, `kernel-methods.ts`, `kernel-order.ts`               |
 | Function signatures, defaults, closures | `function-signature/`, `function/`, `local-functions/`, `closures.ts`      |
 | Optional values                         | `optional-values/` and `optional-values.ts`                                |
 | Object property forms                   | `expression-prop/`                                                         |
@@ -53,4 +54,7 @@ no import from outside except three). It is a distinct domain from the checks th
 - Do not emit `matchExpr` nodes that reach an emitter. The lowering pass of `core` hoists them.
 - Do not mutate a lowered node to attach a location. Use the side table of
   `src/core/diagnostics/loc.ts`.
+- Do not lower the receiver `a` of `a.b` once to look at its type and again to read it: each step of a
+  chain then doubles the work. Take it from `receiverOf` (`receiver.ts`), and hand the same
+  `ReceiverRead` on to the read.
 - Do not duplicate a refusal sentence. Reuse `../remedies/` and `../unknown-sentences.ts`.

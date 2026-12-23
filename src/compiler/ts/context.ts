@@ -1,6 +1,6 @@
 // Implements: Rule 6.2, the remedy a read-only resource names (docs/language-design.md; traced in reqs/).
 
-import { assignedByArms, joined, NO_HOISTED, type Hoisted } from './hoisted.js';
+import { assignedByArms, joined, NO_HOISTED, putBack, type Hoisted } from './hoisted.js';
 import type {
   Declaration,
   Expression,
@@ -22,7 +22,7 @@ import type { FunctionArgument } from './function-values/made-function.js';
 import type { LoweringDispatch } from './lowering-dispatch.js';
 import type { FunctionShape } from './lower/function-types.js';
 import type { ClassFunction } from './lower/class-methods/model.js';
-import { declaredNameAt } from './declared-name.js';
+import { declaredNameAt, declaredVariableAt } from './declared-name.js';
 import { blockNamesAt } from './lower/local-functions/block-names.js';
 
 export {
@@ -667,9 +667,9 @@ export class LoweringScope {
     return target;
   }
 
-  hoistMark(): number {
-    return this.hoisted.length;
-  }
+  readonly hoistMark = (): number => this.hoisted.length;
+
+  readonly hoistAgain = (held: Hoisted): void => putBack(held, this.hoisted);
 
   takeHoisted(mark: number, after = NO_HOISTED): Hoisted {
     return joined(after, this.hoisted.splice(mark));
@@ -820,7 +820,7 @@ export class LoweringScope {
       const hit = this.frames[i]!.get(name);
       if (hit) return hit;
     }
-    const declared = this.declaredName(name);
+    const declared = this.site === undefined ? name : declaredVariableAt(this.site, name);
     return declared === undefined ? undefined : this.resolveModuleValue(declared);
   }
 

@@ -2,16 +2,20 @@
 
 import { NodeFlags } from 'typescript/ast';
 import type {
+  Expression,
   Node,
   SourceFile,
   VariableDeclaration,
   VariableDeclarationList,
 } from 'typescript/ast';
 import {
+  isConditionalExpression,
+  isElementAccessExpression,
   isFunctionLike,
   isBinaryExpression,
   isClassLikeDeclaration,
   isIdentifier,
+  isPropertyAccessExpression,
   isTypeNode,
   isVariableStatement,
 } from 'typescript/ast/is';
@@ -28,6 +32,8 @@ import { deferRefusal } from './pending-shares.js';
 import { objectWrittenAround, usesOfDeclared, wholeWrite } from '../object-share/uses.js';
 import { bare } from '../object-reference/places.js';
 import { isPlace, isPlaceOfConstant } from '../place-chain.js';
+import { writtenAfterNamingSentence, type Read } from '../link/plain/sentences.js';
+import { placedReadOf } from '../written-context.js';
 
 function pushDiag(
   diagnostics: TsCompilerDiagnostic[],
@@ -54,6 +60,21 @@ export function holdIndexesOnce(e: Expr, scope: LoweringScope): Expr | undefined
   return e;
 }
 
+function placedRead(
+  expression: Expression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): Read | undefined {
+  const e = bare(expression);
+  if (isConditionalExpression(e)) {
+    return placedRead(e.whenTrue, sourceFile, scope) ?? placedRead(e.whenFalse, sourceFile, scope);
+  }
+  if (isPropertyAccessExpression(e) || isElementAccessExpression(e))
+    return placedRead(e.expression, sourceFile, scope);
+  if (!isIdentifier(e) || scope.resolve(e.text)?.kind !== 'module') return undefined;
+  return placedReadOf(sourceFile, e.text);
+}
+
 export function copyOfObject(
   decl: VariableDeclaration,
   name: Node,
@@ -61,20 +82,26 @@ export function copyOfObject(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   type: ShaderType,
+  scope: LoweringScope,
 ): boolean {
   if (isConst && !objectWrittenAround(decl, sourceFile)) return true;
+  const written = name.getText(sourceFile);
+  const value = decl.initializer;
+  const read = value && placedRead(value, sourceFile, scope);
   const call = (decl.initializer ?? decl).getText(sourceFile).replace(/\s+/g, ' ');
   deferRefusal(diagnostics, {
     sourceFile,
     node: name,
     type,
-    name: name.getText(sourceFile),
+    name: written,
     code: TS_CODES.UNSUPPORTED,
     message:
-      `"${name.getText(sourceFile)}" would name an object that "${call}" gives back, which may ` +
-      `already have a name, and the function writes an object after that. One object under two ` +
-      `names is not supported yet (change 0142, stage 2). Read what you need from the call ` +
-      `first, or write through the name that holds the object.`,
+      read !== undefined
+        ? writtenAfterNamingSentence(written, read)
+        : `"${written}" would name an object that "${call}" gives back, which may ` +
+          `already have a name, and the function writes an object after that. One object under ` +
+          `two names is not supported yet (change 0142, stage 2). Read what you need from the ` +
+          `call first, or write through the name that holds the object.`,
   });
   return true;
 }
@@ -119,7 +146,7 @@ export function secondNameOf(
       typeKey(type) !== typeKey(init.type)
     )
       return 'none';
-    copyOfObject(decl, decl.name, isConst, sourceFile, diagnostics, init.type);
+    copyOfObject(decl, decl.name, isConst, sourceFile, diagnostics, init.type, scope);
     return 'none';
   }
   let region: Node = list.parent;

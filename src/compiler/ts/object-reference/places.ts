@@ -1,10 +1,12 @@
 import { SyntaxKind } from 'typescript/ast';
 import type {
   CallExpression,
+  EntityName,
   Expression,
   FunctionDeclaration,
   Identifier,
   Node,
+  QualifiedName,
   SourceFile,
   TypeNode,
 } from 'typescript/ast';
@@ -14,11 +16,14 @@ import {
   isAsExpression,
   isBinaryExpression,
   isClassDeclaration,
+  isClassLikeDeclaration,
   isConditionalExpression,
   isElementAccessExpression,
   isIdentifier,
   isInterfaceDeclaration,
   isLiteralTypeNode,
+  isModuleBlock,
+  isModuleDeclaration,
   isNonNullExpression,
   isOmittedExpression,
   isParenthesizedExpression,
@@ -26,7 +31,9 @@ import {
   isPostfixUnaryExpression,
   isPrefixUnaryExpression,
   isPropertyAccessExpression,
+  isQualifiedName,
   isSatisfiesExpression,
+  isSourceFile,
   isSpreadElement,
   isTupleTypeNode,
   isTypeAliasDeclaration,
@@ -37,10 +44,33 @@ import {
 import { fileFunctionNamed } from '../file-function.js';
 import { namespaceClassAt } from '../namespaces.js';
 import { isReadonlyArrayOperator } from '../type-map/readonly-array.js';
+import { isCodeSignature } from '../syntax/code-signature.js';
 import { presenceOf } from './absent.js';
 
 const VALUE_TYPE =
   /^(f16|f32|f64|i32|u32|bool|number|boolean|string|Map|Set|ReadonlyMap|ReadonlySet|vec[234][fiuh]?|mat[234]x[234][fh]?|mat[234][fh]?|atomic|texture\w*|sampler\w*|builtin|location)$/;
+
+function startsAtANamespace(name: QualifiedName): boolean {
+  let root: EntityName = name;
+  while (isQualifiedName(root)) root = root.left;
+  const { text } = root;
+  for (let at: Node | undefined = name.parent; at !== undefined; at = at.parent) {
+    if (!isSourceFile(at) && !isModuleBlock(at)) continue;
+    if (at.statements.some((st) => isModuleDeclaration(st) && st.name.text === text)) return true;
+  }
+  return false;
+}
+
+function namesATypeParameter(name: Identifier): boolean {
+  for (let at: Node | undefined = name.parent; at !== undefined; at = at.parent) {
+    const declared =
+      isCodeSignature(at) || isClassLikeDeclaration(at) || isTypeAliasDeclaration(at)
+        ? at.typeParameters
+        : undefined;
+    if (declared?.some((p) => p.name.text === name.text)) return true;
+  }
+  return false;
+}
 
 export function writesAnObject(
   type: TypeNode | undefined,
@@ -60,7 +90,8 @@ export function writesAnObject(
     );
   }
   if (isArrayTypeNode(at) || isTypeLiteralNode(at) || isTupleTypeNode(at)) return true;
-  if (!isTypeReferenceNode(at) || !isIdentifier(at.typeName)) return false;
+  if (!isTypeReferenceNode(at)) return false;
+  if (isQualifiedName(at.typeName)) return startsAtANamespace(at.typeName);
   return namedTypeWritesAnObject(at.typeName, at.typeArguments?.[0], sourceFile, seen);
 }
 
@@ -75,8 +106,9 @@ export function namedTypeWritesAnObject(
   if (name === 'uniform' || name === 'storage' || name === 'override' || name === 'workgroup') {
     return writesAnObject(firstArgument, sourceFile, seen);
   }
-  if (VALUE_TYPE.test(name) || seen.has(name)) return false;
+  if (seen.has(name)) return false;
   seen.add(name);
+  if (namesATypeParameter(named)) return true;
   if (namespaceClassAt(named, name) !== undefined) return true;
   let alias: TypeNode | undefined;
   let declared = false;
@@ -86,7 +118,8 @@ export function namedTypeWritesAnObject(
       declared = true;
   }
   if (declared) return true;
-  return alias === undefined || writesAnObject(alias, sourceFile, seen);
+  if (alias === undefined) return !VALUE_TYPE.test(name);
+  return writesAnObject(alias, sourceFile, seen);
 }
 
 export function bare(e: Expression): Expression {

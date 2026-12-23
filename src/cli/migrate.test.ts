@@ -21,6 +21,29 @@ import { withEditor } from '../testing/both-halves.js';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 describe('migrateSource', () => {
+  it.each([
+    'import * as M from "./lib.shade";',
+    'import { M } from "./mid.shade";',
+    'import { L as M } from "./mid.shade";',
+    'import type { M } from "./mid.shade";',
+    'import M from "./mid.shade";',
+  ])('keeps the qualifier on a type of the namespace of %s, which may be a number', (line) => {
+    const source =
+      `"use typeshade";\n${line}\n` + 'function w(@inout s: M.S): void { s = s + 1.; }\n';
+    const migrated = migrateSource(source, 'a.shade.ts');
+    expect(migrated.text).toBe(source);
+    expect(migrated.skipped).toHaveLength(1);
+  });
+
+  it('deletes the qualifier from an object of a class of a namespace of the file', () => {
+    const source =
+      '"use typeshade";\nnamespace M { export class P { x: f32 = 1.; } }\n' +
+      'function w(@inout p: M.P): void { p.x = 5.; }\n';
+    const migrated = migrateSource(source, 'a.shade.ts');
+    expect(migrated.text).toBe(source.replace('@inout ', ''));
+    expect(migrated.skipped).toEqual([]);
+  });
+
   it('rewrites each stage call to its attribute, and keeps the rest of the text', () => {
     const before = `"use typeshade";
 // A comment the rewrite keeps.
@@ -338,6 +361,7 @@ describe('typeshade migrate', () => {
       readFile: (path) => files[path],
       writeFile: (path, text) => void (files[path] = text),
       isSymbolicLink: () => false,
+      realPath: (path) => path,
       kind: (path) =>
         files[path] !== undefined
           ? 'file'

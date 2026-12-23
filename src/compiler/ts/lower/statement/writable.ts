@@ -20,7 +20,7 @@ import {
   writeRules,
 } from '../../context.js';
 import { classFunctionOf } from '../class-methods/model.js';
-import { inheritedStaticWrite, staticConstantWrite } from '../static-field-access.js';
+import { inheritedStaticWrite, constantWrite } from '../static-field-access.js';
 import { unknownIdentifierSentence } from '../../unknown-sentences.js';
 import { TS_CODES } from '../../codes.js';
 import { readonlyWriteThrough } from '../readonly-promise.js';
@@ -70,7 +70,7 @@ export function checkRootNamed(
   }
   if (statik !== undefined) {
     const inherited = statik.whole
-      ? inheritedStaticWrite(statik.owner, statik.written, scope, sourceFile)
+      ? inheritedStaticWrite(statik.owner, statik.at, scope, sourceFile)
       : undefined;
     if (inherited !== undefined) {
       pushDiag(diagnostics, sourceFile, node, inherited, TS_CODES.CONST_ASSIGN);
@@ -81,7 +81,7 @@ export function checkRootNamed(
       diagnostics,
       sourceFile,
       node,
-      staticConstantWrite(statik.owner, statik.written, sourceFile),
+      constantWrite(statik.at, statik.owner, sourceFile),
       TS_CODES.CONST_ASSIGN,
     );
     return false;

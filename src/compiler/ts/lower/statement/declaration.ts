@@ -9,6 +9,7 @@ import type {
 import type { Stmt } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
+import { inWrittenOrder } from '../written-order.js';
 import { lowerChainPrelude } from '../chains.js';
 import { localFunctionOf } from '../local-functions/model.js';
 import { lowerDeclarationKind } from './declaration-kind.js';
@@ -34,6 +35,7 @@ export function lowerDeclarationList(
   const single = declarations.length === 1;
   const results: Stmt[] = [];
   for (const decl of declarations) {
+    const mark = scope.hoistMark();
     const one = lowerVariableDeclaration(
       decl,
       isConst,
@@ -42,8 +44,8 @@ export function lowerDeclarationList(
       diagnostics,
       single ? statement : decl,
     );
-    if (Array.isArray(one)) results.push(...one);
-    else if (one) results.push(one);
+    const lowered = one === undefined || Array.isArray(one) ? (one ?? []) : [one];
+    results.push(...(single ? lowered : inWrittenOrder(scope.takeHoisted(mark), lowered, scope)));
   }
   if (results.length === 0) return undefined;
   return results.length === 1 ? results[0] : results;

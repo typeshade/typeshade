@@ -39,6 +39,8 @@ import {
   type LoweringScope,
 } from '../context.js';
 import { diagnosticAtSpan, makeDiagnostic } from '../diagnostic.js';
+import { shownCellName } from '../function-values/cells/cell-names.js';
+import { isWholeCell } from '../function-values/cells/index-arguments.js';
 import { TS_CODES } from '../codes.js';
 import { isArgumentName } from '../function-values/made-function.js';
 import { bare as bareObject } from '../object-reference/places.js';
@@ -48,6 +50,8 @@ import { partAtOnce, partsReadOf, stepsOfPlace, type Steps } from './place-parts
 import { withoutHoists } from './on-trial.js';
 import { canRunAhead } from './hoist-order.js';
 import { refuseLostObjectWrites } from './caller-object-writes.js';
+import { placedReadOf } from '../written-context.js';
+import { writeSentence } from '../link/plain/sentences.js';
 
 export function writesThroughArgument(
   call: CallExpression,
@@ -128,6 +132,8 @@ export function lowerReferenceArgument(
     }
     if (b !== undefined && !b.mutable && b.toVar !== undefined) b.toVar();
     if (b !== undefined && !b.mutable) {
+      const read = b.kind === 'module' ? placedReadOf(sourceFile, root.text) : undefined;
+      if (read !== undefined) return push(place, `${takes}, and ${writeSentence(read)}`);
       const shared = b.kind === 'local' && b.type.kind === 'struct';
       return push(
         place,
@@ -247,7 +253,13 @@ export function checkReferenceAliases(
       if (callee === undefined) return;
       const written = writes.get(callee.name) ?? new Set<string>();
       const touched = new Set([...(reads.get(callee.name) ?? []), ...written]);
-      const refs: { root: string; writes: boolean; taken: boolean; places: Steps[] }[] = [];
+      const refs: {
+        root: string;
+        writes: boolean;
+        taken: boolean;
+        place: Expr;
+        places: Steps[];
+      }[] = [];
       callee.params.forEach((p, i) => {
         const object = p.type.kind === 'struct' || p.type.kind === 'array';
         const parts = p.mode === 'inout' ? [[]] : object ? partsReadOf(callee, p.name) : [];
@@ -259,6 +271,7 @@ export function checkReferenceAliases(
             writes: p.mode === 'inout' && written.has(p.name),
             places: parts.map((part) => [...stepsOfPlace(x.args[i]!), ...part]),
             taken: p.mode === 'inout',
+            place: x.args[i]!,
           });
       });
       const report = (message: string): void => {
@@ -274,12 +287,19 @@ export function checkReferenceAliases(
       for (let i = 0; i < refs.length; i++) {
         for (let j = i + 1; j < refs.length; j++) {
           if (refs[i]!.root !== refs[j]!.root || !(refs[i]!.writes || refs[j]!.writes)) continue;
+          if (
+            refs[i]!.taken &&
+            refs[j]!.taken &&
+            isWholeCell(refs[i]!.place) &&
+            isWholeCell(refs[j]!.place)
+          )
+            continue;
           const apart = refs[i]!.places.every((a) =>
             refs[j]!.places.every((b) => partAtOnce(a, b)),
           );
           if (!(refs[i]!.taken && refs[j]!.taken) && apart) continue;
           report(
-            `This call hands "${refs[i]!.root}" to "${shown}" twice, and "${shown}" writes one ` +
+            `This call hands "${shownCellName(refs[i]!.root)}" to "${shown}" twice, and "${shown}" writes one ` +
               `of the two: one object under two names inside "${shown}", which is not ` +
               `supported yet (change 0142, stage 2). Pass two variables, or give "${shown}" one ` +
               `parameter for it.`,

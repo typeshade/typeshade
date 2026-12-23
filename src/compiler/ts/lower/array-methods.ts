@@ -24,6 +24,7 @@ import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 import { lowerValueMethod } from './array-methods/value-methods.js';
 import { loopFunction, type Method } from './array-methods/loop-function.js';
 import { writtenReceiver } from './array-methods/written-receiver.js';
+import { namedCallee } from './local-functions/named-callee.js';
 import { lowerIntoPlace } from './counter-reading.js';
 
 const VALUE_METHODS: ReadonlySet<string> = new Set(['fill', 'indexOf', 'lastIndexOf', 'includes']);
@@ -153,7 +154,7 @@ export function lowerArrayMethod(
       acc = mapTsTypeToShaderType(firstParam.type, sourceFile, diagnostics);
       if (acc === undefined) return undefined;
     } else if (argument === undefined && isIdentifier(fnNode)) {
-      const named = scope.resolveCallee(fnNode.text);
+      const named = namedCallee(fnNode, scope);
       const captured = named === undefined ? 0 : scope.capturesOf(named.name).length;
       acc = named?.params[captured]?.type;
     }

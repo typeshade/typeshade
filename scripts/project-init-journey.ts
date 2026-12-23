@@ -70,7 +70,13 @@ export async function initializedProject(options: {
     'tsconfig.shade.json',
     'vite.config.ts',
     '.gitignore',
+    'AGENTS.md',
   ];
+  check(
+    first.includes('wrote AGENTS.md') &&
+      readFileSync(join(app, 'AGENTS.md'), 'utf8').includes('npx typeshade check'),
+    'initialization writes the section for coding agents',
+  );
   const before = tracked.map((p) => readFileSync(join(app, p), 'utf8'));
   const repeat = run('npx', ['--no-install', 'typeshade', 'init']);
   check(
