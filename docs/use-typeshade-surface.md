@@ -5238,6 +5238,35 @@ against this class as `Ring_super_Circle_sdf`. The base is named as well as the 
 re-lowered two steps down still counts its own `super` from where it was written, and a chain of
 three terminates.
 
+A method or an accessor that a base constructor calls on `this` is the one of the class that `new`
+names, as in JavaScript. Where a derived class overrides something the base constructor runs, the
+base constructor is emitted once more for the derived class, on its own object
+(`Ring_super_Circle_new`), and `super(...)` calls that one:
+
+```ts
+class A {
+  t: f32;
+  constructor(public a: f32) {
+    this.t = this.v();
+  }
+  v(): f32 {
+    return this.a;
+  }
+}
+class B extends A {
+  override v(): f32 {
+    return this.a * 3.0;
+  } // new B(2.).t is 6
+}
+```
+
+At that moment the fields of the derived class have no value yet. An override that reads one is
+refused (TS8035) where a program constructs the class, since JavaScript reads `undefined` there:
+`"B.v" reads "this.b" while the constructor of "A" runs, before "B" gives "b" a value: JavaScript
+reads undefined there. Move the call out of "A", to the constructor of "B" after "super(...)", or
+declare "b" in "A".` So is a write to such a field that nothing sets after `super(...)`, which
+JavaScript loses, and an override that is a field holding a function.
+
 **Refused, each with the reason.** A base this file does not declare as a struct; a cycle, named
 through its chain; a field that changes type on the way down; and a generic base, which is one
 declaration per argument set and belongs with generics. A base that is a CALL is the mixin

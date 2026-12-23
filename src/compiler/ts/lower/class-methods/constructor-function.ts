@@ -1,0 +1,146 @@
+import type { ClassLikeDeclaration, Identifier, SourceFile } from 'typescript/ast';
+import {
+  findAncestor,
+  isClassLikeDeclaration,
+  isIdentifier,
+  isParameterPropertyDeclaration,
+} from 'typescript/ast/is';
+import type { FuncDecl } from '../../../../core/ir/nodes.js';
+import type { SourceSpan } from '../../../../core/ir/span.js';
+import { structT } from '../../../../core/ir/types.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
+import { pushTypeArguments } from '../../generics.js';
+import { logicalTypeKey as typeKey } from '../../optional.js';
+import { spanOf } from '../../span.js';
+import type { CollectedStruct, FieldInit } from '../../struct-model.js';
+import { parseParams } from '../function-signature/parameters.js';
+import { functionParams } from '../function-types.js';
+import { recordParamDefaults } from '../param-defaults.js';
+import type { BaseConstructors } from './base-constructors.js';
+import {
+  baseCtorFnName,
+  callsSuper,
+  ctorSuperMethods,
+  superCtorOf,
+} from './constructor-analysis.js';
+import { effectiveCtor } from './constructor-owner.js';
+import { ctorFnName, registry, type ClassFunction } from './model.js';
+import { ancestorsOf } from './super-refs.js';
+
+export interface ConstructorSite {
+  readonly fieldInits: readonly FieldInit[];
+  readonly bases: BaseConstructors;
+  readonly byName: ReadonlyMap<string, CollectedStruct>;
+  readonly constructed: ReadonlySet<string>;
+  readonly superTargets: ReadonlySet<string>;
+  readonly sourceFile: SourceFile;
+  readonly diagnostics: TsCompilerDiagnostic[];
+  readonly structs: readonly CollectedStruct[];
+  readonly shown: string;
+  readonly refused: Set<string> | undefined;
+}
+
+export function constructorFunction(
+  target: CollectedStruct,
+  struct: CollectedStruct,
+  site: ConstructorSite,
+): ClassFunction | undefined {
+  const { byName, sourceFile, diagnostics, structs, shown, fieldInits } = site;
+  const name = struct.decl.name;
+  const targetName = target.decl.name;
+  const selfT = structT(targetName);
+  const fnName = target === struct ? ctorFnName(name) : baseCtorFnName(targetName, name);
+  const found =
+    struct.abstract && target === struct && !site.superTargets.has(ctorFnName(name))
+      ? struct.members?.ctor
+        ? { node: struct.members.ctor, owner: struct }
+        : undefined
+      : effectiveCtor(struct, byName);
+  const ctor = found?.node;
+  if (struct.abstract && ctor === undefined) return undefined;
+  if (ctor === undefined && fieldInits.length === 0 && !site.constructed.has(name)) {
+    return undefined;
+  }
+  pushTypeArguments(found?.owner.binding);
+  const ctorFnAt = ctor ? functionParams(ctor) : new Set<number>();
+  const params = ctor
+    ? parseParams(
+        ctor.parameters.filter((_, i) => !ctorFnAt.has(i)),
+        sourceFile,
+        diagnostics,
+        structs,
+        undefined,
+        { owner: shown, forbidSelf: true },
+      )
+    : [];
+  if (!params) {
+    site.refused?.add(fnName);
+    return undefined;
+  }
+  const stub: FuncDecl = { name: fnName, params, ret: selfT, body: [] };
+  if (ctor && ctorFnAt.size === 0) recordParamDefaults(stub, ctor.parameters);
+  const propNames = new Set(
+    (ctor?.parameters ?? [])
+      .filter((p) => isParameterPropertyDeclaration(p, ctor!) && isIdentifier(p.name))
+      .map((p) => (p.name as Identifier).text),
+  );
+  const paramProps = params
+    .filter(
+      (p) =>
+        propNames.has(p.name) &&
+        struct.decl.fields.some((f) => f.name === p.name && typeKey(f.type) === typeKey(p.type)),
+    )
+    .map((p) => ({ name: p.name, type: p.type }));
+  const at = ctor ?? struct.members?.node;
+  if (at !== undefined) (stub as { span?: SourceSpan }).span = spanOf(sourceFile, at);
+  const superCtor = found
+    ? superCtorOf(found.owner, byName, { name: targetName, specialized: site.bases.specialized })
+    : undefined;
+  const chain: readonly (ClassLikeDeclaration | undefined)[] = [
+    struct,
+    ...ancestorsOf(name, byName),
+  ].map((c) => c.classNode);
+  const ownerAt = found?.owner.classNode ? chain.indexOf(found.owner.classNode) : -1;
+  const afterSuperRuns =
+    superCtor !== undefined && ctor?.body !== undefined && callsSuper(ctor.body);
+  const first: FieldInit[] = [];
+  const atOwner: FieldInit[] = [];
+  const below: FieldInit[] = [];
+  for (const f of fieldInits) {
+    const cls = findAncestor(f.init, isClassLikeDeclaration);
+    const depth = ownerAt < 0 || cls === undefined ? -1 : chain.indexOf(cls);
+    if (depth < 0) first.push(f);
+    else if (depth > ownerAt) {
+      if (superCtor === undefined) first.push(f);
+    } else if (depth === ownerAt) atOwner.push(f);
+    else below.push(f);
+  }
+  const cf: ClassFunction = {
+    stub,
+    kind: 'ctor',
+    struct: target,
+    shown,
+    node: ctor,
+    receiver: {
+      type: selfT,
+      mode: 'ctor',
+      fieldInits: first,
+      shown,
+      ...(superCtor !== undefined ? { superCtor } : {}),
+      superMethods: ctorSuperMethods(target, found?.owner.decl.name ?? name, byName, ctor),
+      ...(paramProps.length > 0 && !afterSuperRuns ? { paramProps } : {}),
+      ...(afterSuperRuns
+        ? { afterSuper: { paramProps, fieldInits: atOwner } }
+        : atOwner.length > 0
+          ? { ownInits: atOwner }
+          : {}),
+      ...(below.length > 0 ? { afterBody: below } : {}),
+    },
+    mutates: false,
+    ...(target === struct ? {} : { inherited: true as const }),
+    ...(ctorFnAt.size > 0 ? { takesFunctions: ctorFnAt } : {}),
+    typeArguments: found?.owner.binding,
+  };
+  registry.set(stub, cf);
+  return cf;
+}
