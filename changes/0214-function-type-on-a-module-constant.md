@@ -1,0 +1,167 @@
+---
+id: '0214'
+title: A constant at the top of a file holds a function as one inside a function does, with a function type written on it or not
+status: draft
+rules:
+  - '6.3'
+  - '8.17'
+  - '8.18'
+surface:
+  - 12
+  - 14
+exports: []
+exports-removed: []
+codes: []
+examples: []
+names: []
+downstream:
+  - repo: typeshade.github.io
+    what: The functions guide, en and ko, gains one example of a constant with a function type at the top of a file. Record 0214 in compiler-changes.md when the pin moves.
+  - repo: vscode-typeshade
+    what: Search the hover and completion tests for the TS8020 sentence on such a constant. Not read in this draft. Record 0214 in compiler-changes.md when the pin moves.
+---
+
+<!-- doc-refs: skip-file — a draft proposal names tests that a later implementation adds -->
+
+**Document control**
+
+| Field                         | Record                                                                                                                                                                                                                                                              |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Change proposal `0214`, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                  |
+| Date and attribution          | Drafted 2026-12-23 UTC by a Claude agent. On that day the owner answered "네" to the question whether to write a proposal that allows `const g: F = (a) => a * 2.` at the top of a file. That answer asks for this text. It does not approve it.                    |
+| Applicability / Effectivity   | The front end: `src/compiler/ts/lower/local-functions.ts`, `src/compiler/ts/module-const.ts`, `src/compiler/ts/function-values/` and the editor, which reads the same front end. All targets: WGSL, GLSL ES 3.00 and the CPU tiers. No release version is assigned. |
+| Review baseline               | `main` at `30e068e60e03771ef2674a1a00caa182333e033d`. Each measurement below ran at that commit, on both halves (`src/testing/both-halves.ts`) and on both CPU tiers.                                                                                               |
+| Review and revision authority | The pull request that holds this file. Git records the revisions. The owner's answer and the merge record the decision.                                                                                                                                             |
+
+## What changes
+
+One example, with `type F = (a: f32) => f32`:
+
+```ts
+const double: F = (a) => a * 2.;
+
+@fragment export function fs(): vec4 {
+  return vec4(double(3.), 0., 0., 1.);
+}
+```
+
+- **Before:** `TS8020 "double" is a function; its types are written on its own parameters and after them, not as a type on the const.` The author writes `const double = (a: f32): f32 => a * 2.;`.
+- **After:** the program compiles, and `double(3.)` is 6. The emitted shader is the one that the long form gives today.
+
+Three parts, each measured on `main`:
+
+| Part | Form at the top of a file or of a namespace                                                                                   | Today                                                                    | Inside a function today |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------------------- |
+| P1   | `const g: F = (a) => a * 2.;`, also exported, as a function expression, with `satisfies F`, with fewer or optional parameters | `TS8020`; with `satisfies`, `TS8099`                                     | compiles                |
+| P2   | `const g = sq;`, `const g: F = sq;`, `const g: Op = sq;` where `sq` takes fewer parameters than `Op` passes                   | `TS8022 Unknown identifier "sq"`, which is false: the file declares `sq` | compiles                |
+| P3   | `const gs: array<F, 2> = [sq, (a) => a + 1.];`, `const gs = [sq, tw];`, `const o: { g: F } = { g: sq };`                      | `TS8022`                                                                 | compiles                |
+
+**P1. A function written on the constant.** It is a function of the module, as
+`const g = (a: f32): f32 => a * 2.` is. A parameter with no written type takes its type from the
+function type on the constant. The function may call itself, as the long form does today, because
+it is a function and not a value that reads itself. A function that does not fit the type is
+refused with the sentence that the same mistake gets inside a function.
+
+**P2. A function named on the constant.** The constant is another name of that function. The order
+of the declarations follows JavaScript: a `function` is there before its declaration, and a
+`const` is not.
+
+**P3. An array or an object that holds functions.** It is a module constant whose elements are
+function values (change 0162). A constant index picks its function at compile time. An index that
+the shader computes is a branch on the tag, as inside a function.
+
+**The cost in the shader.** P1 and P2 add nothing: the call is a direct call. P3 costs what the
+same array costs inside a function.
+
+### Excluded
+
+- `const g: F = q > 1. ? sq : tw;` at the top of a file. Rule 6.3 takes no `?:` in any module
+  constant: `const k = q > 1. ? 5. : 6.;` is refused too (`TS8003`). It is a gap of its own, and it
+  is not about functions.
+- `let g: F = (a) => a * 2.;` at the top of a file (`TS8020`). It is a variable that each
+  invocation owns, and a function assigned to it can capture. It needs its own measurement. Under
+  OD-12 it stays open work. It is not a form that this proposal decides to refuse.
+- A module constant in a binding, or in an entry's input or output, keeps the refusal of change 0162.
+- `===` of two function values keeps the refusal of change 0162. Its meaning is the owner's to decide.
+
+## Why
+
+TypeScript accepts each of these forms, and each has one meaning. The compiler takes all of them
+inside a function since change 0162, part 2g (#3038). So the same line compiles or fails by the
+place where it stands. An author who moves a constant out of a function, to share it, gets an error.
+
+The refusal was not a design. Proposal 0089 measured the form (check 8), left it out as
+alternative (d) and named it "a candidate proposal of its own". Its text says that the form gives
+the author TypeScript's own check of a function against a published type
+(`export const sample: ScalarCurve = (x) => ...`). TypePlot's callbacks are the case that it names.
+
+**Alternatives.**
+
+- P1 alone. It leaves the false sentence of P2 (`Unknown identifier "sq"`) and the difference
+  between the two places.
+- Keep the refusal with a better sentence. OD-12 excludes it.
+
+## Owner's decisions
+
+- OD-12: a form that TypeScript accepts is not refused because the compiler does not implement it.
+- OD-13: a form with one meaning is read.
+- OD-3: the author does not write the parameter types twice for the compiler.
+- OD-9: P3 has no direct WGSL form, and the compiler provides it.
+
+This proposal reverses no entry. It adds no author-facing name.
+
+## Why the compiler cannot do it
+
+Not applicable: the proposal adds no name, no rule and no diagnostic code. It is compiler work.
+It is a proposal because Rules 8.17 and 8.18 and the 0162 record state today's limit.
+
+## What it touches
+
+- **Rule 6.3:** one sentence. A module constant may hold a function, or an array or an object of
+  functions.
+- **Rule 8.17:** the sentence on a `const` with a function type "inside a function's body" covers
+  the top of a file and of a namespace. There the function may call itself.
+- **Rule 8.18:** a function that a module constant names is handed over as the function itself.
+- **Surface §12** gains the array of functions. **Surface §14** gains the typed constant.
+- **The record of 0162:** the text "one at the top of a module (change 0089, check 8) stay refused" is corrected.
+
+Evidence that the implementation owes:
+
+1. Both halves accept each form of P1 to P3, on one source (`bothTake`).
+2. Both CPU tiers give the value that the same text gives as JavaScript. Tint and WebGL2 accept the
+   WGSL and the GLSL.
+3. For P1 and P2 the emitted shader equals the shader of the long form.
+4. A constant that another file exports works through an import, a re-export and a namespace.
+5. Each refusal gives one sentence, the same on both halves: a function that does not fit, a type
+   that is no function type, and a constant read before its declaration.
+6. A program that compiles today emits the same shader.
+
+### Draft impact estimate
+
+- Compatibility: each program affected is refused today, so no program changes its meaning.
+- Editor: it reads the same front end. No projection change is expected; this is an inference.
+- Bundle: the browser runtime does not import these files, so no budget should move. `bun run gate:boundary` decides.
+- Duration and cost: unknown.
+- Risk: P1 turns a refused constant into a function of the module before the types are known. An
+  imported file and a namespace collect their functions in the same step, so both need tests.
+
+### Independent review record
+
+No review has run on this draft yet.
+
+### Approval and plan record
+
+This record does not yet apply. Acceptance will require the owner's answer and an independent
+review.
+
+### Configuration and validation record
+
+This record does not yet apply. Delivery will require the evidence that "What it touches" lists.
+
+## What it owes downstream
+
+- `typeshade.github.io`: one example in the functions guide, in English and in Korean, and the
+  record in `compiler-changes.md`. A search of its `main` at `6ae8a83b` found no text that
+  describes the refusal.
+- `vscode-typeshade`: the record in `compiler-changes.md`, and a search of its tests for the
+  removed sentence. This session has not read that repository.
