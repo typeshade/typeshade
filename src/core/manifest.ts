@@ -16,9 +16,6 @@ import { withoutKernels } from './ir/kernels.js';
 
 import { inheritSpellings, spellingsOf } from './spelling-plan.js';
 import { stageOf, type FuncDecl, type ModuleDecl } from './ir/nodes.js';
-import { typeKey } from './ir/types.js';
-import { layoutOf } from './manifest/layout.js';
-import { dataTextureOf } from './manifest/data-texture.js';
 import { glStageOf } from './manifest/gl-stage.js';
 import { packStructs } from './manifest/structs.js';
 export { layoutOf } from './manifest/layout.js';
@@ -29,13 +26,12 @@ import { wgslBackend } from './backends/wgsl.js';
 import { glslNamesOf, glslSourcesOf, type GlslSources } from './manifest/glsl-entries.js';
 import { emitModuleLowered, loweredWithPlugins, type EmitOptions } from './emit.js';
 import { featuresOf } from './manifest/features.js';
-import { reflect, type BindGroup } from './reflect.js';
+import { reflect } from './reflect.js';
+import { packBindings } from './manifest/bindings.js';
 import { reflectModule } from './reflect/module.js';
 import {
   PACK_SCHEMA,
-  packLayout,
   type Pack,
-  type PackBinding,
   type PackEntry,
   type PackGlCompute,
   type PackGlDraw,
@@ -45,7 +41,6 @@ import { emitPlanOf, type EmitPlan } from './manifest/emit-plan.js';
 import { consoleBuffer, hasConsoleCall } from './passes/console-buffer.js';
 import { glComputeOf } from './manifest/gl-compute.js';
 import { toDrawBinding } from './manifest/draw-binding.js';
-import { typeOfInjected } from './manifest/injected-type.js';
 import { atomicFallbackOf } from './manifest/atomic-fallback.js';
 import type { OptLevel } from './passes/opt/index.js';
 import { toPortable } from './ir/portable.js';
@@ -167,65 +162,6 @@ export function glVertexOf(
 export { dataTextureOf } from './manifest/data-texture.js';
 
 // ─── the manifest ────────────────────────────────────────────────────────────────────────────
-
-const STAGES = ['vertex', 'fragment', 'compute'] as const;
-
-/** The bindings of `m`, as `reflect()` reports them under the `f64` flavor the program is emitted
- *  with: the `'float'` flavor (the default) binds the `_fp64` guard, and the `'integer'` one does
- *  not (change 0028). */
-function packBindings(m: ModuleDecl, bindGroups: readonly BindGroup[]): PackBinding[] {
-  const structs = new Map(m.structs.map((s) => [s.name, s]));
-  const decls = new Map(m.bindings.map((b) => [b.name, b]));
-  const out: PackBinding[] = [];
-  for (const group of bindGroups)
-    for (const e of group.entries) {
-      const {
-        group: g,
-        binding,
-        name,
-        emitted,
-        emittedGlsl,
-        space,
-        access,
-        stages,
-        owner: _owner,
-        glslSpelling: _glsl,
-        ...resource
-      } = e;
-      const decl = decls.get(name);
-      const base = {
-        name,
-        emitted,
-        ...(emittedGlsl !== undefined ? { emittedGlsl } : {}),
-        space,
-        group: g,
-        binding,
-        ...(access !== undefined ? { access } : {}),
-        type: decl !== undefined ? typeKey(decl.type) : typeOfInjected(e),
-        resource,
-        stages: STAGES.filter((s) => stages.includes(s)),
-      };
-      if (decl === undefined) {
-        out.push({ ...base, injected: true });
-        continue;
-      }
-      const isBuffer = e.resourceKind === 'uniform-buffer' || e.resourceKind === 'storage-buffer';
-      if (!isBuffer) {
-        out.push(base);
-        continue;
-      }
-      const rule = space === 'uniform' ? 'std140' : 'std430';
-      const l = layoutOf(decl.type, rule, structs);
-      const dataTexture = dataTextureOf(decl, structs);
-      out.push({
-        ...base,
-        rule,
-        ...('none' in l ? { noLayout: l.none } : { layout: packLayout(l) }),
-        ...(dataTexture !== undefined ? { dataTexture } : {}),
-      });
-    }
-  return out;
-}
 
 /** `m` as WGSL under the plan's options and level. With none it is `emitModule(m)`. */
 const emitWgsl = (m: ModuleDecl, plan: EmitPlan): string => emittedWgsl(m, plan).code;

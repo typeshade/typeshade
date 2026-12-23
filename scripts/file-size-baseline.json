@@ -31,7 +31,6 @@
   "src/core/ir/builder.ts": 1686,
   "src/core/ir/node.ts": 2502,
   "src/core/ir/nodes.ts": 550,
-  "src/core/manifest.ts": 446,
   "src/core/oracle.ts": 767,
   "src/core/passes/gl-compute.ts": 492,
   "src/core/passes/grad-reverse.ts": 1753,

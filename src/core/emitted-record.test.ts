@@ -41,7 +41,7 @@ const moduleOf = () => {
 
 describe('the emitted-name record (Rule 11.10)', () => {
   it('pins the schema the manifest carries and the runtime reads', () => {
-    expect(PACK_SCHEMA).toBe(4);
+    expect(PACK_SCHEMA).toBe(5);
     const m = packModule(moduleOf());
     expect(m.schema).toBe(5);
     expect(() => checkManifest(m)).not.toThrow();
