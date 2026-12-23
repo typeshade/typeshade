@@ -9,6 +9,9 @@ const endlessSentence = (shown: string, cause: string): string =>
   `"${shown}" calls itself, ${cause} made anew for each call, so there is no last copy of it ` +
   `to compile. This is not supported yet (change 0163).`;
 
+export const endlessCopySentence = (shown: string): string =>
+  endlessSentence(shown, 'through the functions it is handed, with a function');
+
 export interface CopyRequest {
   readonly name: string;
   readonly written: Node;
@@ -30,7 +33,7 @@ export class CopiesInProgress {
     if (this.endless.has(written)) return true;
     if (handsFunctions) {
       if (!this.open.some((o) => o.name === name)) return false;
-      const text = endlessSentence(shown, 'through the functions it is handed, with a function');
+      const text = endlessCopySentence(shown);
       pushDiag(diagnostics, sourceFile, node, text, TS_CODES.RECURSION);
       return true;
     }

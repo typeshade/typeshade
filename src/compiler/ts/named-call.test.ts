@@ -201,7 +201,7 @@ const refused: readonly (readonly [string, string, string, string])[] = [
     'export function f(): f32 { switch (i32(1.)) { default: ' +
       'function mk() { return 3000000000 | 0; } const a = mk(); return f32(a % 7); } }',
     'TS8003',
-    '"a" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "%" does not say which value it means. Write "const a: u32 = mk()" for the u32 value.',
+    '"a" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "%" does not say which value it means. Write "const a = u32(mk())" for the u32 value.',
   ],
   [
     'a parameter that hides a function of the file',

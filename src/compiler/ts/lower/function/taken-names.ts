@@ -23,6 +23,16 @@ export function freeName(base: string, isTaken: (name: string) => boolean): stri
   return name;
 }
 
+export function copyName(
+  template: string,
+  parts: readonly string[],
+  copies: readonly Names[],
+  isTaken: (name: string) => boolean,
+): string {
+  const base = parts.join('_');
+  return base === template && !copies.some((t) => t.has(base)) ? base : freeName(base, isTaken);
+}
+
 export const sharedNameSentence = (emitted: string, local: string): string =>
   `"${emitted}" is both a function of this module and the emitted name of the local "${local}"; ` +
   `rename one of them.`;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
+import { NO_LIBRARY_WARNING, bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 import { takesAsTypeScript } from '../../../../testing/typescript-value.js';
 
 const program = (body: string, top = ''): string =>
@@ -230,5 +230,19 @@ describe('the name the compiler gives a local function is one that nothing else 
   it('keeps the name of a local that nothing else has', () => {
     const { result } = bothTake(program(`${G}return g(x) + g(1.);`));
     expect(result.module!.funcs.map((f) => f.name).sort()).toEqual(['h', 'h_g']);
+  });
+});
+
+describe('the name of a copy that has no part of its own', () => {
+  it('is the name of the function, which no other function takes', () => {
+    const { result } = bothTake(
+      program(
+        'const g = mk(x + 1.);\nreturn w(g, x);',
+        'type F = (y: f32) => f32;\nfunction mk(k: f32): F { return (y: f32) => y * k; }\n' +
+          'function w(g: F, y: f32): f32 { return g(y); }',
+      ),
+      { allowedWarnings: [NO_LIBRARY_WARNING] },
+    );
+    expect(result.module!.funcs.map((f) => f.name)).toContain('w');
   });
 });

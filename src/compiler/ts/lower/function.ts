@@ -56,7 +56,7 @@ import {
   type LocalCopy,
   type LocalTemplate,
 } from './local-functions/generic-copies.js';
-import { CopiesInProgress } from './local-functions/copies-in-progress.js';
+import { CopiesInProgress, endlessCopySentence } from './local-functions/copies-in-progress.js';
 import { hiddenNames, recordModuleValues } from './local-functions/hidden-names.js';
 import { reachedCaptures } from './local-functions/reached-captures.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
@@ -174,7 +174,13 @@ import {
   collectReturns,
   twoResultTypesText,
 } from './function/return-checks.js';
-import { freeName, markDeclared, sharedNameSentence, takenNames } from './function/taken-names.js';
+import {
+  copyName,
+  freeName,
+  markDeclared,
+  sharedNameSentence,
+  takenNames,
+} from './function/taken-names.js';
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleMadeArray } from './made-array/settle.js';
 import { InstanceSaid } from './function/instance-said.js';
@@ -955,18 +961,11 @@ export function lowerSourceFunctions(
         const had = instances.get(key);
         if (had !== undefined) return instanceSaid.deliver(had, diags);
         if (fnAt.size > 0 && making.includes(name)) {
-          pushDiag(
-            diags,
-            sf,
-            node,
-            `"${name}" calls itself, through the functions it is handed, with a function made ` +
-              `anew for each call, so there is no last copy of it to compile. This is not supported yet ` +
-              `(change 0163).`,
-            TS_CODES.RECURSION,
-          );
+          pushDiag(diags, sf, node, endlessCopySentence(name), TS_CODES.RECURSION);
           return undefined;
         }
-        const emitted = freshName([typed, ...targets.map((t) => t.fn.name)].join('_'));
+        const parts = [typed, ...targets.map((t) => t.fn.name)];
+        const emitted = copyName(name, parts, [callees, refused], isTaken);
         const signatureFrom = diags.length;
         const stub = parseSignature(generic.node, sf, diags, structs, emitted, fnAt);
         const signatureSaid = diags.slice(signatureFrom);
@@ -1291,15 +1290,7 @@ export function lowerSourceFunctions(
     const had = memberCopies.get(key);
     if (had !== undefined) return had;
     if (makingMembers.includes(cf.stub.name)) {
-      pushDiag(
-        diags,
-        sf,
-        node,
-        `"${cf.shown}" calls itself, through the functions it is handed, with a function made ` +
-          `anew for each call, so there is no last copy of it to compile. This is not supported yet ` +
-          `(change 0163).`,
-        TS_CODES.RECURSION,
-      );
+      pushDiag(diags, sf, node, endlessCopySentence(cf.shown), TS_CODES.RECURSION);
       return undefined;
     }
     const emitted = freshName(
