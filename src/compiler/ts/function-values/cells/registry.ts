@@ -3,7 +3,6 @@ import type { Node, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl, StructDecl } from '../../../../core/ir/nodes.js';
 import { typeKey, u32T, type ShaderType } from '../../../../core/ir/types.js';
 import { fileRunTable } from '../../source-file/run-state.js';
-import { CELL_MAKER } from './called.js';
 import { settleRequests, type Holder } from './requests.js';
 
 export interface CellKind {
@@ -25,9 +24,8 @@ export interface CelledName {
   readonly checked?: Holder;
 }
 
-const sanitized = (type: ShaderType): string => typeKey(type).replace(/[^A-Za-z0-9]+/g, '_');
-
 const kinds = new Map<string, CellKind>();
+const makers = new Set<string>();
 const celled = new Map<string, Map<string, CelledName>>();
 
 interface Wishes {
@@ -61,6 +59,7 @@ export function settleCells(sourceFile: SourceFile): boolean {
 
 export function forgetCells(): void {
   kinds.clear();
+  makers.clear();
   celled.clear();
 }
 
@@ -71,18 +70,18 @@ function element(box: StructDecl | undefined, type: ShaderType, base: Expr, idx:
 }
 
 export function cellKindOf(type: ShaderType): CellKind {
-  const key = sanitized(type);
+  const key = typeKey(type);
   let kind = kinds.get(key);
   if (kind === undefined) {
     const box: StructDecl | undefined =
       type.kind === 'array'
-        ? { name: `cell_box_${key}`, fields: [{ name: 'v', type }] }
+        ? { name: `#cell_box:${key}`, fields: [{ name: 'v', type }] }
         : undefined;
     const elem: ShaderType = box === undefined ? type : { kind: 'struct', name: box.name };
     const array = { kind: 'array' as const, elem, size: 1 };
-    const arrayName = `cells_${key}`;
-    const topName = `cells_top_${key}`;
-    const makeName = `${CELL_MAKER}${key}`;
+    const arrayName = `#cells:${key}`;
+    const topName = `#cells_top:${key}`;
+    const makeName = `#cell_new:${key}`;
     const slot = (): Expr => ({ op: 'varref', type: u32T, name: 'at' });
     const top: Expr = { op: 'varref', type: u32T, name: topName };
     const helper: FuncDecl = {
@@ -121,9 +120,12 @@ export function cellKindOf(type: ShaderType): CellKind {
       ...(box === undefined ? {} : { box }),
     };
     kinds.set(key, kind);
+    makers.add(makeName);
   }
   return kind;
 }
+
+export const isCellMaker = (fn: string): boolean => makers.has(fn);
 
 export const cellKinds = (): readonly CellKind[] => [...kinds.values()];
 
