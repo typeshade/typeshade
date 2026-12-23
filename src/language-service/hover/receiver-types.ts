@@ -2,19 +2,26 @@ import {
   SyntaxKind,
   type CallExpression,
   type ClassDeclaration,
+  type Expression,
   type ExpressionWithTypeArguments,
   type TypeParameterDeclaration,
 } from 'typescript/ast';
 import {
   isClassDeclaration,
+  isConstructorDeclaration,
   isExpressionWithTypeArguments,
+  isIdentifier,
+  isNewExpression,
   isPropertyAccessExpression,
+  isTypeReferenceNode,
+  isVariableDeclaration,
 } from 'typescript/ast/is';
 import { ObjectFlags, SymbolFlags, type Symbol, type TypeReference } from 'typescript/sync';
 import { spellTypeNode, type BoundTypes } from '../quick-info/type-node-text.js';
 import { siteKey } from '../references/symbol-references.js';
 import type { ProgramView } from '../session/program-view.js';
 import { checkerTypeName } from './checker-type.js';
+import { LITERAL, operandType } from './operand-type.js';
 
 function classOf(view: ProgramView, symbol: Symbol | undefined): ClassDeclaration | undefined {
   if (symbol === undefined) return undefined;
@@ -47,6 +54,33 @@ function passedUp(
   return passed;
 }
 
+function constructedFrom(
+  view: ProgramView,
+  receiver: Expression,
+  name: string,
+): string | undefined {
+  if (isIdentifier(receiver)) {
+    const declaration = view.checker
+      .getSymbolAtLocation(receiver)
+      ?.valueDeclaration?.resolve(view.project);
+    const initializer =
+      declaration && isVariableDeclaration(declaration) ? declaration.initializer : undefined;
+    return initializer && constructedFrom(view, initializer, name);
+  }
+  if (!isNewExpression(receiver)) return undefined;
+  const built = classOf(view, view.checker.getSymbolAtLocation(receiver.expression));
+  const constructor = built?.members.find(isConstructorDeclaration);
+  const at = constructor?.parameters.findIndex(
+    ({ type }) =>
+      type !== undefined &&
+      isTypeReferenceNode(type) &&
+      isIdentifier(type.typeName) &&
+      type.typeName.text === name,
+  );
+  const argument = at === undefined ? undefined : receiver.arguments?.[at];
+  return argument && operandType(view, argument) === LITERAL ? 'f32' : undefined;
+}
+
 export function receiverTypes(
   view: ProgramView,
   call: CallExpression,
@@ -61,7 +95,9 @@ export function receiverTypes(
   if (((receiver as TypeReference).objectFlags & ObjectFlags.Reference) !== 0) {
     checker.getTypeArguments(receiver as TypeReference).forEach((type, i) => {
       const name = declaration?.typeParameters?.[i]?.name.text;
-      const text = checkerTypeName(view, type, call);
+      const text =
+        checkerTypeName(view, type, call) ??
+        (name === undefined ? undefined : constructedFrom(view, callee.expression, name));
       if (name !== undefined && text !== undefined && text !== name) bound.set(name, text);
     });
   }

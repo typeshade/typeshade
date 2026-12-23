@@ -161,3 +161,63 @@ describe('a generic call keeps its types when another function has a syntax erro
     expect(read.help).toBe(hover.slice(hover.indexOf('.') + 1));
   });
 });
+
+const OPERANDS = `interface P { a: f32 }
+export function g(n: i32, u: u32, k: f32, v: vec3, w: vec3, m3: mat3x3, d2: vec2f64): void {
+  `;
+
+const PICK = 'function pr<T>(a: T, b: T): T { return a }\n';
+
+const DECLARED = { gen: 'gen<T>(x: T): T', pr: 'pr<T>(a: T, b: T): T' } as const;
+
+const OPERAND_CALLS: readonly (readonly [
+  call: string,
+  clean: string | undefined,
+  broken: string,
+])[] = [
+  ['gen(n + 1)', 'i32', 'i32'],
+  ['gen(-n)', 'i32', 'i32'],
+  ['gen(n * n)', 'i32', 'i32'],
+  ['gen(u + 1)', 'u32', 'u32'],
+  ['gen(k * 2.)', 'f32', 'f32'],
+  ['gen(k)', 'f32', 'f32'],
+  ['gen(v * 2.)', 'vec3', 'vec3'],
+  ['gen(m3 * v)', 'vec3', 'vec3'],
+  ['gen(d2 * 2.)', 'vec2f64', 'vec2f64'],
+  ['gen(v < w)', 'vec3b', 'vec3b'],
+  ['gen(n > 1)', 'bool', 'bool'],
+  ['gen(m3)', 'mat3x3', 'mat3x3'],
+  ['gen(mat4x4(1.))', undefined, 'mat4x4'],
+  ['gen(n > 1 ? n : 2)', 'i32', 'T'],
+  ['pr(1, n)', undefined, 'T'],
+  ['gen([1., 2.])', undefined, 'T'],
+];
+
+describe('the broken file shows the clean line, or the declared `T` form, and nothing else', () => {
+  it.each(OPERAND_CALLS)('%s', (call, clean, broken) => {
+    const head = `${HEAD.slice(0, HEAD.indexOf('export function f('))}${PICK}${OPERANDS}`;
+    const text = (extra: string) => `${head}const a = ${call}\n}\n${extra}`;
+    const name = call.startsWith('pr') ? 'pr' : 'gen';
+    const offset = head.length + 'const a = '.length;
+    const line = (type: string) =>
+      type === 'T' ? DECLARED[name] : DECLARED[name].replace('<T>', '').replaceAll('T', type);
+    if (clean === undefined) {
+      expect(bothHalves(text('')).compiler).not.toEqual([]);
+    } else {
+      expect(bothHalves(text('')).compiler).toEqual([]);
+      expect(shown(text(''), offset).help).toBe(line(clean));
+    }
+    for (const [what, extra] of Object.entries(BROKEN)) {
+      expect(shown(text(extra), offset), what).toEqual({
+        hover: `function ${line(broken)}`,
+        help: line(broken),
+      });
+    }
+  });
+
+  it('writes no type for a string, which compile() refuses', () => {
+    const head = `${HEAD}const a = `;
+    const text = `${head}gen("x")\n  return 1. }\n${BROKEN['an argument that is not written']}`;
+    expect(shown(text, head.length).help).toBe(DECLARED.gen);
+  });
+});

@@ -1,6 +1,7 @@
 import type {
   CallExpression,
   ClassDeclaration,
+  Node,
   ParameterDeclaration,
   SignatureDeclaration,
   SourceFile,
@@ -23,6 +24,7 @@ import { isAmbientDeclaration } from './ambient-declarations.js';
 import { resolvedDeclaration } from './call-line.js';
 import { checkerTypeName } from './checker-type.js';
 import { callTypesAt, isRefusedCall } from './call-types.js';
+import { LITERAL, operandType } from './operand-type.js';
 import { parameterText, type FormParameter } from './forms.js';
 import { structNamesOf } from './program-index.js';
 import { receiverTypes } from './receiver-types.js';
@@ -52,20 +54,48 @@ function ownerClassOf(declaration: SignatureDeclaration): ClassDeclaration | und
   return isClassDeclaration(owner) ? owner : undefined;
 }
 
+function mentions(node: Node, name: string): boolean {
+  if (isTypeReferenceNode(node) && isIdentifier(node.typeName) && node.typeName.text === name) {
+    return true;
+  }
+  return node.forEachChild((child) => (mentions(child, name) ? true : undefined)) === true;
+}
+
 function boundByChecker(
   view: ProgramView,
   call: CallExpression,
   signature: Signature,
-  parameters: readonly TypeParameterDeclaration[],
+  declaration: SignatureDeclaration,
   bound: Map<string, string>,
 ): void {
+  const parameters: readonly TypeParameterDeclaration[] = declaration.typeParameters ?? [];
   if (parameters.length === 0) return;
-  view.checker.getTypeArgumentsForResolvedSignature(signature).forEach((type, i) => {
-    const name = parameters[i]?.name.text;
-    const text = checkerTypeName(view, type, call);
-    if (name !== undefined && text !== undefined && !bound.has(name)) bound.set(name, text);
+  const inferred = view.checker.getTypeArgumentsForResolvedSignature(signature);
+  parameters.forEach((parameter, i) => {
+    const name = parameter.name.text;
+    if (bound.has(name)) return;
+    const passed = declaration.parameters.flatMap((p, at) => {
+      const argument = call.arguments[at];
+      const { type } = p;
+      return argument !== undefined && type !== undefined && mentions(type, name)
+        ? [{ argument, type }]
+        : [];
+    });
+    const [only] = passed;
+    const alone = passed.length === 1 && only !== undefined && isBare(only.type, name);
+    const type = inferred[i];
+    const text = alone
+      ? operandType(view, only.argument)
+      : type && checkerTypeName(view, type, call);
+    if (text !== undefined) bound.set(name, text === LITERAL ? 'f32' : text);
   });
 }
+
+const isBare = (node: TypeNode, name: string): boolean =>
+  isTypeReferenceNode(node) &&
+  isIdentifier(node.typeName) &&
+  node.typeName.text === name &&
+  node.typeArguments === undefined;
 
 function memberName(
   view: ProgramView,
@@ -147,7 +177,7 @@ export function genericCallAt(
   if (declaration.type !== undefined && types?.result !== undefined) {
     boundByLowered(declaration.type, types.result, names, bound, spell);
   }
-  if (!refused) boundByChecker(view, call, signature, own, bound);
+  if (!refused) boundByChecker(view, call, signature, declaration, bound);
 
   const typeOf = (parameter: ParameterDeclaration, i: number): string => {
     if (parameter.type !== undefined) return spellTypeNode(parameter.type, bound);

@@ -530,8 +530,10 @@ or else the type of the argument. A type parameter with no known type shows as i
 holds a literal type, `number` or `boolean` for it.
 
 The compiler lowers nothing in a file with a syntax error, in a generic declaration that nothing
-uses, or beside some errors. A type parameter then takes the type that the Checker infers
-(`hover/checker-type.ts`). The call of a method that a base class declares follows the `extends`
+uses, or beside some errors. A type parameter then takes a type only where it is certain
+(`hover/checker-type.ts`, `hover/operand-type.ts`): a named or a branded type, `bool`, a numeric
+literal that alone binds it, or an operator on such operands. TypeScript types an operator as
+`number`, so an inferred `number` shows as the name of the type parameter. The call of a method that a base class declares follows the `extends`
 clauses (`hover/receiver-types.ts`). A syntax error does not refuse a call.
 
 Inside the type arguments of a library generic, signature help shows the names of the type parameters
