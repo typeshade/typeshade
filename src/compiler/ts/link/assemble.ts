@@ -2,6 +2,7 @@ import { followAliases } from './alias-chain.js';
 import { emitLinkedText } from './emit-text.js';
 import type { LinkedText } from './emit-text.js';
 import { assignNames } from './emitted-names.js';
+import { namesUnderEnumMembers } from './under-enum-members.js';
 import type { NameBook } from './emitted-names.js';
 import { collectEntryExports } from './entry-exports.js';
 import type { ExportRef } from './entry-exports.js';
@@ -76,6 +77,7 @@ export function assembleFrom(
     units: units.units,
     kept: reach,
     written: uses.written,
+    underMembers: namesUnderEnumMembers(uses.usesOf),
     diagnostics,
   });
   for (const [f, fileUses] of uses.usesOf) {
