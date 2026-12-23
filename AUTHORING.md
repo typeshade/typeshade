@@ -2318,9 +2318,9 @@ preprocessor. A program is a file and what it imports, so the thing that varies 
 file you compile, and the code the variants share is a file they both import. The emitted
 program carries the winning variant's code with no dispatch chain around it.
 
-Three questions hide under "the program changes", and each one has its own answer: the shape
-of the program differs, a single value differs, or the choice belongs to the host. A
-capability the device may or may not have is a fourth question, and
+Four questions hide under "the program changes", and each one has its own answer: the shape
+of the program differs, only its outputs differ, a single value differs, or the choice belongs
+to the host. A capability the device may or may not have is a fifth question, and
 [Capabilities & extensions](/guide/authoring/capabilities-extensions/) answers it.
 
 ### One file per variant
@@ -2381,6 +2381,102 @@ binding slot.
 
 Some choices cannot be made until draw time. Those stay as a runtime branch on a uniform,
 which the GPU evaluates. Specializing is for a choice you already know when you build.
+
+### One body with different outputs
+
+Two passes can draw the same surface into different render targets: a colour pass writes a
+colour, and a picking pass writes the colour and an id. The outputs of an entry are its return
+type, and no `override` changes a type. Write the body once as a function, and one entry for
+each set of outputs, in one file:
+
+```ts
+"use typeshade";
+
+class Scene {
+  tint: vec4;
+}
+
+declare const scene: uniform<Scene>;
+declare const ids: texture_2d<u32>;
+
+export class Varyings {
+  position: builtin<"position">;
+  uv: location<0, vec2>;
+}
+
+export class Picked {
+  color: location<0, vec4>;
+  id: location<1, u32>;
+}
+
+@vertex
+export function vs(i: builtin<"vertex_index">): Varyings {
+  const uv = vec2(f32((i << 1) & 2), f32(i & 2));
+  return { position: vec4(uv * 2. - 1., 0., 1.), uv };
+}
+
+function shade(v: Varyings): vec4 {
+  if (length(v.uv - 0.5) > 0.5) {
+    discard;
+  }
+  return vec4(v.uv, 0., 1.) * scene.tint;
+}
+
+@fragment
+export function color(v: Varyings): vec4 {
+  return shade(v);
+}
+
+@fragment
+export function pick(v: Varyings): Picked {
+  const id = textureLoad(ids, vec2u(0), 0).x;
+  return { color: shade(v), id };
+}
+```
+
+A change of `shade` reaches both passes, its `discard` included.
+
+The program runtime picks the entry when it makes the pipeline, on WebGPU and on WebGL2. The
+default export of a module that the Vite plugin imports is its program:
+
+```ts
+import { createDevice } from 'typeshade/runtime'
+import scene from './scene.shade.ts'
+
+const program = (await createDevice()).load(scene)
+const color = await program.render({ vertex: 'vs', fragment: 'color', targets: ['rgba8unorm'] })
+const pick = await program.render({
+  vertex: 'vs',
+  fragment: 'pick',
+  targets: ['rgba8unorm', 'r32uint'],
+})
+```
+
+A host that creates its own WebGPU pipelines compiles the one WGSL text and names the entry in the
+pipeline. For WebGL2 it emits each program by the name of its entry, with the override values of
+that program:
+
+```ts
+import { compile, emitGlslStages, packModule } from 'typeshade'
+
+const { module } = compile(source)
+const color = emitGlslStages(module, { fragmentEntry: 'color' })
+const pick = emitGlslStages(module, { fragmentEntry: 'pick' })
+
+// With `declare const quality: override<f32>` in the file:
+const fine = emitGlslStages(module, { fragmentEntry: 'color', overrideValues: { quality: 2 } })
+
+packModule(module).entries // each entry with the `bindings` that it reaches
+```
+
+- Each GLSL program declares only what its entry reaches, so `color.fragment` does not declare
+  `ids`. The WGSL text holds both entries and every binding. `packModule(module).entries` says
+  which bindings an entry needs.
+- A file may hold no vertex entry. Then `vertex` has no `main()`, so do not compile it. The
+  host's own vertex shader writes the inputs of the fragment by name, here `out vec2 uv`.
+- `compile(source).glsl` is `undefined` for this file, and `typeshade check` prints a `TS8015`
+  warning that names both entries. A GLSL ES 3.00 shader has one `main()`, so the compiler does
+  not choose an entry for you. The warning does not concern a program that names its entry.
 
 ### A value that differs with override
 
@@ -3153,7 +3249,7 @@ takes the same options, so the manifest a runtime loads carries the shipped text
 ### Shorter names
 
 Mangling is renaming the identifiers the emitted text does not need to keep. `mangle()`
-renames helper functions, plain structs, module consts, helper parameters and every local
+renames helper functions, module consts, helper parameters and every local
 to short base-52 names, `a`, `b`, and on to `aa`. Function-scoped names restart from the
 same pool in every function, so the short end of the alphabet is reused instead of
 counting upward, and that reuse is where most of the bytes are. The rename is
@@ -3273,10 +3369,21 @@ binding. Five kinds are left alone. Entry-point names, because a WebGPU pipeline
 `entryPoint`. Entry-point parameter names, because a non-struct entry parameter is the GLSL
 varying name, and the vertex side spells that varying from its return struct's field name in
 a separate emit call. Binding names, including the `_fp64` guard, because hosts resolve them
-by name. Binding-struct names, because that is the GLSL uniform block tag. Struct field
+by name. Struct names, because `reflect()` gives a host each struct of the module by name,
+and one can be the GLSL uniform block tag. Struct field
 names, because they carry std140 packing and because GLSL varyings link the two stages by
 name. A module the IR builder assembled with a raw statement in it is left unmangled
 altogether ([`docs/ir-builder.md`](docs/ir-builder.md)).
+
+A helper, a const or a local that made the compiler respell one of these names keeps its name
+too. Beside a function `uv`, an entry parameter `uv` is written `uv_`, and `mangle()` leaves
+the function alone.
+
+So after `obfuscate()`, `reflect()` of the shipped module equals `reflect()` of the module you
+tested. `inline()` can remove such a function, and then the parameter is `uv` again. The cost is
+that the name of a struct only your helper functions use is readable in the shipped text. The
+example corpus ships 1.1% more characters for it, and a small shader with several such
+structs grows by more.
 
 ```ts
 const renames = new Map<string, string>()
@@ -3314,7 +3421,7 @@ budgets only the residue. Text-stage plugins explain nothing, because the compar
 sees emitted text, so declaring the whole production array is safe.
 
 Over the example corpus in this repository `obfuscate()` with `parens: 'minimal'` takes
-plain emit from 182,437 characters to 93,753, and two gates hold it to its properties.
+plain emit from 192,810 characters to 100,632, and two gates hold it to its properties.
 `examples/minify-safety.test.ts` asserts that the lexed token stream and every literal's
 f32 value survive minification and that the pass is idempotent.
 `examples/reserved-word-safety.test.ts` runs the corpus through `obfuscate()` and through
@@ -3343,6 +3450,7 @@ spelling to the page that explains it, and read the note for what changes.
 | `#ifdef FEATURE` where this module decides     | [one file per variant](/guide/authoring/conditional-programs/)                                 | no preprocessor                                 | the variant that does not declare a binding never has it                                                                                                               |
 | `#ifdef FEATURE` where the host decides        | [`variantFamily`](/guide/authoring/conditional-programs/)                                      | one module per point in the matrix              | `emitGuarded` generates the `#if` ladder for a GLSL host that owns the define, and every arm is byte-identical to the standalone variant                               |
 | a variant that changes only a value            | [`override<T>` with `overrideValues`](/guide/authoring/conditional-programs/)                  | `override` plus pipeline constants              | building a separate variant for this multiplies pipelines for nothing                                                                                                  |
+| a variant that writes other render targets     | [one file, one entry for each set of outputs](/guide/authoring/conditional-programs/)          | one module, one entry point for each            | `render({ fragment })` or `emitGlslStages(m, { fragmentEntry })` names the entry                                                                                       |
 | `#include "helper.glsl"`                       | [`import` from another shader file](/guide/authoring/functions-and-entry-points/)              | one module                                      | for a host that composes its own program, `emitGlslFragment` and `emitFragment` return a module fragment                                                               |
 | `precision mediump float;`                     | [the `floatPrecision` emit option](/guide/authoring/glsl-float-precision/)                     | nothing, since WGSL has no precision qualifiers | it sets the stage-wide default at emit                                                                                                                                 |
 | `usampler2D` and `isampler2D`                  | [`texture_2d<u32>` and `texture_2d<i32>`](/guide/authoring/layouts-and-resources/)             | `texture_2d<u32>` and `texture_2d<i32>`         | the sampler precision line is emitted for you                                                                                                                          |
