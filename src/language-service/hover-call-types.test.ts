@@ -182,6 +182,6 @@ const transform = uniform<mat4x4<f32>>(1, 1);
     ['storage<array<vec3', 'storage<array<vec3u>>', 'array<vec3u>'],
     ['uniform<mat4x4', 'uniform<mat4x4<f32>>', 'mat4x4'],
   ])('at %s', (needle, name, result) => {
-    expect(bindings.line(needle)).toBe(`function ${name}(slot: f32, binding: f32): ${result}`);
+    expect(bindings.line(needle)).toBe(`function ${name}(slot: i32, binding: i32): ${result}`);
   });
 });

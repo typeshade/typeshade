@@ -14,7 +14,14 @@ import { paramName } from '../builtin-signatures.js';
 import { doubleQuoted } from '../quick-info/printed-text.js';
 import type { ProgramView } from '../session/program-view.js';
 import { tidyTypeText } from './declared-types.js';
-import { declaredForm, formLine, overloadsSuffix, type Form, type FormParameter } from './forms.js';
+import {
+  declaredForm,
+  formLine,
+  numberElement,
+  overloadsSuffix,
+  type Form,
+  type FormParameter,
+} from './forms.js';
 import { callTypesAt } from './call-types.js';
 import { readViewName } from './read-view.js';
 import { spellShaderType } from './spell-type.js';
@@ -126,8 +133,6 @@ function omitted(form: Form, written: number): readonly FormParameter[] {
   return form.parameters.slice(written).filter((p) => !p.rest);
 }
 
-const NAMED_ELEMENT: Readonly<Record<string, string>> = { i: 'i32', u: 'u32', b: 'bool' };
-
 function retyped(
   args: readonly ShaderType[],
   call: CallExpression,
@@ -201,9 +206,9 @@ export function selectAtCall(
   const index =
     declared >= 0 ? declared : instantiatedIndex(view, target.forms, call, resolved.signature);
   const base = target.forms[index] ?? declaredForm(library, target.name, resolved.declaration);
-  const element = NAMED_ELEMENT[/^vec[234]([iub])$/.exec(target.name)?.[1] ?? ''];
+  const element = /^vec[234]b$/.test(target.name) ? 'bool' : numberElement(target.name);
   const scalar = (text: string): string =>
-    element !== undefined && /^(?:f32|i32|u32|bool)$/.test(text) ? element : text;
+    element === undefined ? text : text.replace(/\b(?:f32|i32|u32|bool)\b/g, element);
   const parameters = [
     ...parametersOf(
       resolved.declaration,
