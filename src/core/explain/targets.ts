@@ -24,6 +24,7 @@ import { sharesOf, type Shares, type Write } from './shares.js';
 export const PASS_PROGRAM_NOT_REPORTED = 'the WebGL2 pass program of a @compute entry';
 
 export interface EntryProgram {
+  readonly entry: FuncDecl;
   readonly module: ModuleDecl;
   readonly functions: readonly FuncDecl[];
   readonly characters: Characters;
@@ -61,6 +62,7 @@ class Lowered {
       return known;
     });
     return {
+      entry,
       module: this.module,
       functions,
       characters: charactersOf(shares, text),

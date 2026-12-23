@@ -26,8 +26,8 @@ import type { EmitPlugin } from './emit.js';
  *
  *  - `'names'`: the spelling of every internal identifier, meaning helper function names,
  *    struct names that are not bound as resources, module const names, and function-scoped
- *    parameters and locals. These are the same identifiers a renaming pass such as
- *    `mangleModule` may rewrite. Names a host binds by are compared either way: entry
+ *    parameters and locals. A renaming pass may rewrite these; `mangleModule` rewrites
+ *    all of them but the struct names. Names a host binds by are compared either way: entry
  *    points and their parameters, binding names, binding struct names, struct field
  *    names, override names, and intrinsic call ids.
  *  - `'declOrder'`: the position of a declaration or statement within its list. */
@@ -99,8 +99,8 @@ export const isSemanticallyEqual = (d: SemanticDiff): boolean =>
 
 // ── canonical naming ──────────────────────────────────────────────────────────
 //
-// Mirrors mangleModule's partition exactly (mangle.ts's header states the ABI
-// boundary this derives from): helper fns, non-binding structs, module consts and
+// Covers every name mangleModule renames (mangle.ts's header), and the structs that no binding
+// names directly, which it keeps: helper fns, non-binding structs, module consts and
 // function-scoped names are internal and get positional canonical ids; everything
 // else keeps its authored spelling. Positional ids are safe against mangling because
 // mangle preserves declaration order, so the i-th internal decl on each side is the
