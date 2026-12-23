@@ -2,17 +2,7 @@ import { stringToToken } from 'typescript/ast/scanner';
 import type { Declaration, Node, SourceFile } from 'typescript/ast';
 import { SyntaxKind } from 'typescript/ast';
 import { isIdentifier, isVariableStatement } from 'typescript/ast/is';
-import type {
-  BindingDecl,
-  Expr,
-  FuncDecl,
-  ModuleVarDecl,
-  Stmt,
-  StructDecl,
-} from '../../core/ir/nodes.js';
-import { eachExpr, eachStmtExpr } from '../../core/ir/visit.js';
-import { atomicWriteRoot, fnWrites } from '../../core/passes/effects.js';
-import { collectLocals } from '../../core/passes/opt/expr-utils.js';
+import type { BindingDecl, FuncDecl, ModuleVarDecl, StructDecl } from '../../core/ir/nodes.js';
 import type { SourceSpan } from '../../core/ir/span.js';
 import { checkHostShareable } from './bindings/host-shareable.js';
 import { emittedMemberName } from './class-names/member-names.js';
@@ -23,30 +13,20 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { moduleVarSourceName } from './module-var-names.js';
 import { authorNameOf, innermostAt } from './lost-writes/author-name.js';
 import { declarationKey, referencesOfUnlowered } from './lost-writes/unlowered.js';
+import {
+  callObservesWrite,
+  callersIn,
+  readersOf,
+  reaching,
+  reachedFrom,
+  readsReached,
+  usesOf,
+  writtenAt,
+  type Write,
+} from './lost-writes/uses.js';
 import { staticConstName } from './static-const-name.js';
 import { authorTypeText, programFileOf } from './written-context.js';
 import type { ShaderType } from '../../core/ir/types.js';
-
-interface Write {
-  readonly variable: string;
-  readonly span: SourceSpan | undefined;
-  readonly in: FuncDecl;
-  readonly step: Step;
-  readonly argument: Expr | undefined;
-}
-
-interface Step {
-  readonly reads: Set<string>;
-  readonly readAt: Set<Expr>;
-  readonly calls: Map<FuncDecl, SourceSpan | undefined>;
-}
-
-interface Uses {
-  readonly writes: Write[];
-  readonly steps: Step[];
-}
-
-const rootOf = (e: Expr): Expr => (e.op === 'index' || e.op === 'member' ? rootOf(e.base) : e);
 
 export const lostWriteMessage = (
   written: string,
@@ -116,110 +96,12 @@ function hostDeclaration(
 function isReservedWord(name: string): boolean {
   const kind = stringToToken(name);
   return (
-    kind !== undefined &&
-    kind >= SyntaxKind.FirstReservedWord &&
-    kind <= SyntaxKind.LastFutureReservedWord
+    name === 'eval' ||
+    name === 'arguments' ||
+    (kind !== undefined &&
+      kind >= SyntaxKind.FirstReservedWord &&
+      kind <= SyntaxKind.LastFutureReservedWord)
   );
-}
-
-function usesOf(
-  funcs: readonly FuncDecl[],
-  vars: ReadonlySet<string>,
-): ReadonlyMap<FuncDecl, Uses> {
-  const byName = new Map(funcs.map((f) => [f.name, f]));
-  const paramWrites = fnWrites({
-    consts: [],
-    structs: [],
-    bindings: [],
-    funcs: [...funcs],
-  });
-  const out = new Map<FuncDecl, Uses>();
-  for (const fn of funcs) {
-    const owned = new Set(fn.params.map((p) => p.name));
-    collectLocals(fn.body, owned);
-    const uses: Uses = { writes: [], steps: [] };
-    const walk = (stmt: Stmt): void => {
-      const step: Step = {
-        reads: new Set(),
-        readAt: new Set(),
-        calls: new Map(),
-      };
-      uses.steps.push(step);
-      let overwritten = stmt.s === 'assign' ? rootOf(stmt.target) : undefined;
-      const write = (
-        target: Expr | undefined,
-        span: SourceSpan | undefined,
-        throughArgument = false,
-      ): void => {
-        if (target === undefined) return;
-        const root = rootOf(target);
-        if (root.op !== 'varref' || !vars.has(root.name) || owned.has(root.name)) return;
-        const argument = throughArgument ? root : undefined;
-        uses.writes.push({ variable: root.name, span, in: fn, step, argument });
-      };
-      if (stmt.s === 'assign' || stmt.s === 'assignOp') write(stmt.target, stmt.span);
-      eachStmtExpr(
-        stmt,
-        (expr) =>
-          eachExpr(expr, (e) => {
-            if (e === overwritten) overwritten = undefined;
-            else if (e.op === 'varref' && vars.has(e.name) && !owned.has(e.name)) {
-              step.reads.add(e.name);
-              step.readAt.add(e);
-            }
-            if (e.op !== 'call') return;
-            const callee = e.declRef ?? byName.get(e.fn);
-            if (callee === undefined) {
-              const root = atomicWriteRoot(e);
-              if (root !== undefined) write(e.args[0], e.span ?? stmt.span, true);
-              return;
-            }
-            if (!step.calls.has(callee)) step.calls.set(callee, e.span ?? stmt.span);
-            callee.params.forEach((p, i) => {
-              if (p.mode === 'inout' && paramWrites.get(callee.name)?.has(p.name) === true)
-                write(e.args[i], e.span ?? stmt.span, true);
-            });
-          }),
-        walk,
-      );
-    };
-    for (const stmt of fn.body) walk(stmt);
-    out.set(fn, uses);
-  }
-  return out;
-}
-
-function reachedFrom(
-  entry: FuncDecl,
-  uses: ReadonlyMap<FuncDecl, Uses>,
-  skipped?: Step,
-): ReadonlySet<FuncDecl> {
-  const seen = new Set<FuncDecl>([entry]);
-  for (const fn of seen)
-    for (const step of uses.get(fn)?.steps ?? [])
-      if (step !== skipped) for (const callee of step.calls.keys()) seen.add(callee);
-  return seen;
-}
-
-const readsReached = (
-  from: ReadonlySet<FuncDecl>,
-  uses: ReadonlyMap<FuncDecl, Uses>,
-  variable: string,
-  skipped?: Step,
-): boolean =>
-  [...from].some((f) =>
-    uses.get(f)?.steps.some((step) => step !== skipped && step.reads.has(variable)),
-  );
-
-function writtenAt(write: Write, uses: ReadonlyMap<FuncDecl, Uses>): readonly Write[] {
-  if (write.span !== undefined) return [write];
-  const callers = [...uses].flatMap(([caller, { steps }]) =>
-    steps.flatMap((step) => {
-      const span = step.calls.get(write.in);
-      return span === undefined ? [] : [{ ...write, span, in: caller, step }];
-    }),
-  );
-  return callers.length === 0 ? [write] : callers;
 }
 
 const isOwn = (node: Node | undefined): boolean => node === undefined || programFileOf(node) === 0;
@@ -299,29 +181,35 @@ export function warnLostWrites(
     sourceFile.statements.filter(isOwn),
     new Set(funcs.map((f) => declarationKey(nodes.get(f.name)))),
   );
+  const declaredFuncs = ownFuncs.flatMap((fn) => {
+    const node = declarationKey(nodes.get(fn.name));
+    return node === undefined ? [] : [{ fn, node }];
+  });
+  const callers = callersIn(uses);
   const isReadBack = (w: Write, declaration: Declaration): boolean => {
-    const readsBeside = [...w.step.readAt].some(
-      (e) => e !== w.argument && e.op === 'varref' && e.name === w.variable,
-    );
-    if (w.argument !== undefined && readsBeside) return true;
-    const reachesWrite = (f: FuncDecl): boolean => reachedFrom(f, uses).has(w.in);
-    const reachesRead = (f: FuncDecl): boolean =>
-      readsReached(reachedFrom(f, uses, w.step), uses, w.variable, w.step);
+    if (callObservesWrite(w, uses)) return true;
+    const toWrite = reaching([w.in], callers);
+    const toRead = reaching(readersOf(uses, w.variable, w.step), callers, w.step);
+    const reachesWrite = (f: FuncDecl): boolean => toWrite.has(f);
+    const reachesRead = (f: FuncDecl): boolean => toRead.has(f);
     if (ownFuncs.some((f) => reachesWrite(f) && reachesRead(f))) return true;
     return pending.some((references) => {
-      const used = ownFuncs.filter((f) => {
-        const node = declarationKey(nodes.get(f.name));
-        return node !== undefined && references.has(node);
-      });
+      const used = declaredFuncs.filter(({ node }) => references.has(node)).map(({ fn }) => fn);
       return used.some(reachesWrite) && (references.has(declaration) || used.some(reachesRead));
     });
   };
   const siteOf = (w: Write): string | Write =>
     w.span === undefined ? w : `${String(w.span.start)}:${w.variable}`;
+  const readerOf = new Map(
+    [...perInvocation.keys()].map((variable) => [
+      variable,
+      reached.find((r) => readsReached(r.funcs, uses, variable)),
+    ]),
+  );
   const lost = ownFuncs.flatMap((fn) =>
     (uses.get(fn)?.writes ?? []).flatMap((w) => {
       if (!perInvocation.has(w.variable) || reachedWrites.has(w.variable)) return [];
-      const reader = reached.find((r) => readsReached(r.funcs, uses, w.variable));
+      const reader = readerOf.get(w.variable);
       if (reader === undefined) return [];
       return writtenAt(w, uses)
         .filter((at) => ownFuncs.includes(at.in))
@@ -348,7 +236,7 @@ export function warnLostWrites(
       lostWriteMessage(
         written,
         writerName(w, nodes.get(fn.name), sourceFile),
-        reader.entry.name,
+        authorNameOf(nodes.get(reader.entry.name)) ?? reader.entry.name,
         field === undefined ? 'let' : 'static',
         hostDeclaration(written, decl.type, structs, sourceFile, nodes.get(fn.name) ?? sourceFile),
       ),

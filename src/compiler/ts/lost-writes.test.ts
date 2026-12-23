@@ -945,3 +945,106 @@ ${entryReads('a[1]')}`,
     });
   });
 });
+
+describe('TS8082 counts what the called function reads through its parameter', () => {
+  const array = 'let a: array<f32, 4> = [0., 0., 0., 0.];\n';
+  const reader = entryReads('a[0]');
+
+  it.each([
+    [
+      'the function returns it',
+      `function fill(x: array<f32, 4>): f32 { x[0] = 5.; return x[0]; }
+export function f(): f32 { return fill(a); }`,
+    ],
+    [
+      'the function gives it on',
+      `function fill(x: array<f32, 4>): void { x[0] = 5.; }
+function first(x: array<f32, 4>): f32 { return x[0]; }
+function wrap(x: array<f32, 4>): f32 { fill(x); return first(x); }
+export function f(): f32 { return wrap(a); }`,
+    ],
+    [
+      'the statement calls a function that reads the variable',
+      `function fill(x: array<f32, 4>): f32 { x[0] = 5.; return 0.; }
+function first(): f32 { return a[0]; }
+export function f(): f32 { return fill(a) + first(); }`,
+    ],
+  ])('silent when %s', (_, functions) => {
+    bothTake(program(`${array}${functions}\n${reader}`));
+  });
+
+  it('silent when a method returns the field that it writes', () => {
+    bothTake(
+      program(`class P { x: f32 = 1.; inc(): f32 { this.x += 4.; return this.x; } }
+let p: P;
+export function f(): f32 { return p.inc(); }
+${entryReads('p.x')}`),
+    );
+  });
+
+  it('warns when the function reads its parameter in the write statement only', () => {
+    warnsBoth(
+      program(`${array}function add(x: array<f32, 4>): void { x[0] += 5.; }
+export function f(): void { add(a); }
+${reader}`),
+      [message('a', 'f', 'storage<array<f32, 4>>')],
+      ['add(a)'],
+    );
+  });
+});
+
+describe('TS8082 reads an unlowered function wherever it is written', () => {
+  const setter = `let time: f32 = 0;
+export function setTime(v: f32) { time = v; }`;
+
+  it.each([
+    [
+      'a generic function of a namespace',
+      'export namespace N { export function both<T>(x: T): f32 { setTime(1.); return time; } }',
+    ],
+    [
+      'a method of a generic class of a namespace',
+      'export namespace N { export class G<T> { both(x: T): f32 { setTime(1.); return time; } } }',
+    ],
+    [
+      'a generic function of a function',
+      'export function h(): f32 { function both<T>(x: T): f32 { setTime(1.); return time; } return 1.; }',
+    ],
+    [
+      'a field value of a class with no constructor',
+      `class B0 { x: f32 = time; }
+export function both<T>(x: T): f32 { setTime(1.); return new B0().x; }`,
+    ],
+  ])('silent through %s', (_, declared) => {
+    bothTake(program(`${setter}\n${declared}\n${readsTime}`));
+  });
+});
+
+describe('TS8082 writes a name as the author did', () => {
+  it('names an entry of a namespace without the name of the emit', () => {
+    warnsBoth(
+      program(`let time: f32 = 0;
+export function setTime(v: f32) { time = v; }
+export namespace N { ${readsTime} }`),
+      [message('time', 'setTime', 'uniform<f32>')],
+      ['time = v'],
+    );
+  });
+
+  it('names the writer in a file that begins with a byte order mark', () => {
+    const halves = bothHalves(`\uFEFF${issue}`);
+    const sentence = message('time', 'setTime', 'uniform<f32>');
+    expect(halves.result.diagnostics.map((d) => d.message)).toEqual([sentence]);
+    expect(halves.editor).toEqual([`typeshade TS8082: ${sentence}`]);
+  });
+
+  it.each(['eval', 'arguments'])('suggests no declaration named %s', (name) => {
+    const halves = bothHalves(
+      program(`class C { static ${name}: f32 = 0; static put() { C.${name} = 1.; } }
+${entryReads(`C.${name}`)}`),
+    );
+    const sentence = message(`C.${name}`, 'C.put', undefined, 'a static field');
+    expect(halves.result.diagnostics.map((d) => d.message)).toEqual([sentence]);
+    expect(halves.editor).toEqual([`typeshade TS8082: ${sentence}`]);
+  });
+});

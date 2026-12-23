@@ -4,12 +4,17 @@ import {
   isClassLikeDeclaration,
   isConstructorDeclaration,
   isFunctionExpression,
+  isIdentifier,
+  isPrivateIdentifier,
   isPropertyAssignment,
   isPropertyDeclaration,
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { isCodeSignature } from '../syntax/code-signature.js';
 import { declaredNameOf } from '../syntax/declared-name.js';
+
+const writtenIn = (name: Node): string =>
+  isIdentifier(name) || isPrivateIdentifier(name) ? name.text : name.getText();
 
 const inClass = (declaration: Node, name: string): string => {
   const holder = declaration.parent;
@@ -25,14 +30,14 @@ function declaredName(node: Node): string | undefined {
     return isVariableDeclaration(holder) ||
       isPropertyDeclaration(holder) ||
       isPropertyAssignment(holder)
-      ? inClass(holder, holder.name.getText())
+      ? inClass(holder, writtenIn(holder.name))
       : isFunctionExpression(node)
         ? node.name?.text
         : undefined;
   }
   if (isConstructorDeclaration(node)) return inClass(node, 'constructor');
   const name = declaredNameOf(node);
-  return name === undefined ? undefined : inClass(node, name.getText());
+  return name === undefined ? undefined : inClass(node, writtenIn(name));
 }
 
 export function authorNameOf(node: Node | undefined): string | undefined {
@@ -49,10 +54,4 @@ export function innermostAt(sourceFile: SourceFile, position: number): Node {
       child.getStart(sourceFile) <= position && position < child.end ? down(child) : undefined,
     ) ?? node;
   return down(sourceFile);
-}
-
-export function calledBy(node: Node | undefined): string | undefined {
-  const name = authorNameOf(node);
-  const parts = name?.split('.');
-  return parts?.at(-1) === 'constructor' ? parts.at(-2) : parts?.at(-1);
 }

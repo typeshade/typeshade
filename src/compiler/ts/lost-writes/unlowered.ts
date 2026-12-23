@@ -1,4 +1,5 @@
 import type {
+  ClassDeclaration,
   Expression,
   FunctionLikeDeclaration,
   Identifier,
@@ -22,6 +23,8 @@ import {
   isIdentifier,
   isLabeledStatement,
   isMethodDeclaration,
+  isModuleBlock,
+  isModuleDeclaration,
   isObjectBindingPattern,
   isPrivateIdentifier,
   isPropertyAccessExpression,
@@ -38,27 +41,61 @@ import {
   anyMembersNamed,
   declarationNamed,
   isCalled,
+  isStaticMember,
   membersNamed,
   receiverOf,
 } from './resolve.js';
 
-type Declared = FunctionLikeDeclaration;
+type Declared = FunctionLikeDeclaration | ClassDeclaration;
+
+const fieldValues = (holder: ClassDeclaration): readonly Expression[] =>
+  holder.members.flatMap((m) =>
+    isPropertyDeclaration(m) && !isStaticMember(m) && m.initializer !== undefined
+      ? [m.initializer]
+      : [],
+  );
+
+function nestedGenerics(root: Node): readonly Declared[] {
+  const found: Declared[] = [];
+  const visit = (node: Node): void => {
+    if (
+      (isFunctionDeclaration(node) || isArrowFunction(node) || isFunctionExpression(node)) &&
+      node.typeParameters !== undefined
+    )
+      found.push(node);
+    node.forEachChild(visit);
+  };
+  root.forEachChild(visit);
+  return found;
+}
 
 function functionsOf(statement: Statement): readonly Declared[] {
   const held = (e: Expression | undefined): Declared[] =>
     e !== undefined && (isArrowFunction(e) || isFunctionExpression(e)) ? [e] : [];
+  if (isModuleDeclaration(statement)) {
+    const body = statement.body;
+    if (body === undefined) return [];
+    return isModuleBlock(body)
+      ? body.statements.flatMap(functionsOf)
+      : isModuleDeclaration(body)
+        ? functionsOf(body)
+        : [];
+  }
   if (isFunctionDeclaration(statement)) return [statement];
   if (isVariableStatement(statement))
     return statement.declarationList.declarations.flatMap((d) => held(d.initializer));
   if (!isClassDeclaration(statement)) return [];
-  return statement.members.flatMap((m) =>
+  const members = statement.members.flatMap((m) =>
     isPropertyDeclaration(m)
       ? held(m.initializer)
       : isMethodDeclaration(m) || isConstructorDeclaration(m) || isAccessor(m)
         ? [m]
         : [],
   );
+  return members.some(isConstructorDeclaration) ? members : [...members, statement];
 }
+
+const withNested = (fn: Declared): readonly Declared[] => [fn, ...nestedGenerics(fn)];
 
 export function declarationKey(node: Node | undefined): Node | undefined {
   if (node === undefined) return undefined;
@@ -139,7 +176,12 @@ function referencesIn(fn: Declared, sourceFile: SourceFile): Set<Node> {
       node.forEachChild(visit);
     }
   };
-  if (fn.body !== undefined) visit(fn.body);
+  if (isClassDeclaration(fn)) fieldValues(fn).forEach(visit);
+  else {
+    if (isConstructorDeclaration(fn) && isClassDeclaration(fn.parent))
+      fieldValues(fn.parent).forEach(visit);
+    if (fn.body !== undefined) visit(fn.body);
+  }
   return references;
 }
 
@@ -148,7 +190,9 @@ export function referencesOfUnlowered(
   statements: readonly Statement[],
   lowered: ReadonlySet<Node | undefined>,
 ): readonly ReadonlySet<Node>[] {
-  const unlowered = statements.flatMap(functionsOf).filter((fn) => !lowered.has(fn));
+  const unlowered = [...new Set(statements.flatMap(functionsOf).flatMap(withNested))].filter(
+    (fn) => !lowered.has(fn),
+  );
   const pending = unlowered.map((fn) => ({
     fn,
     references: referencesIn(fn, sourceFile),

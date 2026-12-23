@@ -125,7 +125,7 @@ interface Receiver {
 export const isAccessor = (node: Node): node is AccessorDeclaration =>
   isGetAccessorDeclaration(node) || isSetAccessorDeclaration(node);
 
-const isStaticMember = (member: ClassElement): boolean =>
+export const isStaticMember = (member: ClassElement): boolean =>
   isClassStaticBlockDeclaration(member) || hasStaticModifier(member);
 
 function thisAt(node: Node): Receiver | undefined {
