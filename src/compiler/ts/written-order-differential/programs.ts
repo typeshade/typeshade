@@ -24,6 +24,9 @@ function pair(s: Pair): f32 { s.w += 1.; return s.v * 2. + s.w; }
 function wrap(x: f32): f32 { return x % 97.; }
 function three(a: f32, b: f32, c: f32): f32 { return wrap(a * 3. + b * 5. + c * 7.); }
 function sum(a: array<f32, 3>): f32 { return wrap(a[0] + a[1] * 2. + a[2] * 4.); }
+class Box { f: () => f32; constructor(f: () => f32) { this.f = f; } go(): f32 { return this.f(); } }
+function run(f: () => f32): f32 { return f(); }
+function choose(b: bool, f: () => f32, h: () => f32): () => f32 { return b ? f : h; }
 `;
 
 const LOCALS = `const d = new Cell();
@@ -34,6 +37,16 @@ const a: array<f32, 3> = [1., 2., 4.];
 let k: f32 = 1.;
 const inc = (): f32 => { k += 1.; return k; };
 const lift = (): f32 => { d.v += 1.; return d.v; };
+const dec = (): f32 => { k -= 1.; return k; };
+const shift = (y: f32): f32 => { k += y; return k; };
+const drop = (y: f32): f32 => { k -= y; return k; };
+const chosen = k > 0. ? inc : dec;
+const listed = [inc, dec];
+const box = new Box(inc);
+const given = choose(k > 0., dec, inc);
+let later = inc;
+if (k > 0.) { later = dec; }
+const ones: array<f32, 2> = [1., 1.];
 let x: f32 = 1.;`;
 
 const DIGEST =
@@ -55,7 +68,7 @@ interface Names {
 }
 
 const IN_A_FUNCTION: Names = {
-  reads: ['d.v', 'd.v', 'e.v', 'q[0].v', 'q[1].v', 'a[1]', 'k', 'g', 'x', 'd.seen', '2.'],
+  reads: ['d.v', 'd.v', 'e.v', 'q[0].v', 'q[1].v', 'a[1]', 'k', 'k', 'g', 'x', 'd.seen', '2.'],
   calls: [
     'step(d)',
     'step(e)',
@@ -73,6 +86,25 @@ const IN_A_FUNCTION: Names = {
   cells: ['d', 'e'],
   numbers: 'a',
 };
+
+const HELD_CALLS = [
+  'chosen()',
+  'listed[0]()',
+  'listed[u32(abs(k)) % 2]()',
+  'box.f()',
+  'box.go()',
+  'given()',
+  'later()',
+  'run(k > 2. ? inc : dec)',
+  'ones.map(k > 2. ? drop : shift)[1]',
+];
+
+const WITH_HELD_CALLS: Names = {
+  ...IN_A_FUNCTION,
+  calls: [...IN_A_FUNCTION.calls, ...HELD_CALLS],
+};
+
+const WITHOUT_HELD_CALLS: ReadonlySet<string> = new Set(['for update', 'callback']);
 
 const IN_A_KERNEL: Names = {
   reads: ['p[i]', 'p[i]', 'p[0]', 'd.v', '2.'],
@@ -167,7 +199,7 @@ export function orderedKernels(count: number): string {
 export function orderedPrograms(form: string, count: number): readonly string[] {
   return Array.from({ length: count }, (_, seed) => {
     const pick = random(seed * 7919 + form.length * 104729);
-    const value = operands(pick, IN_A_FUNCTION);
+    const value = operands(pick, WITHOUT_HELD_CALLS.has(form) ? IN_A_FUNCTION : WITH_HELD_CALLS);
     const operand = (): string => value(pick([0, 0, 1, 1, 2]));
     const index = (): string => `u32(abs(${value(1)})) % 3`;
     const body = FORMS[form]!(operand, index, pick);

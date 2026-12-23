@@ -12,6 +12,7 @@ import {
   overtakes,
   type Effects,
 } from './written-order/effects.js';
+import { sharedNamesOf, type IsShared } from './written-order/shared.js';
 
 interface Operand {
   readonly expr: Expr;
@@ -38,12 +39,14 @@ class Turns {
   private readonly waiting: Set<number>;
   private readonly naming = new Map<string, number[]>();
   private readonly unread: ReadonlySet<number>;
+  private readonly isShared: IsShared;
 
   constructor(
     private readonly hoisted: readonly Stmt[],
     private readonly list: readonly Stmt[],
     private readonly scope: LoweringScope,
   ) {
+    this.isShared = sharedNamesOf(scope);
     this.waiting = new Set(hoisted.keys());
     hoisted.forEach((s, i) => this.note(s, i));
     this.unread = this.unreadFrom(list);
@@ -236,10 +239,10 @@ class Turns {
 
   private overtaken(e: Expr, at: number): boolean {
     if (e.op === 'lit' || at === this.done.length) return false;
-    const waits = effectsOf(e, this.scope);
+    const waits = effectsOf(e, this.scope, this.isShared);
     return this.done
       .slice(at)
-      .some((d) => overtakes((d.effects ??= effectsOf(d.stmt, this.scope)), waits));
+      .some((d) => overtakes((d.effects ??= effectsOf(d.stmt, this.scope, this.isShared)), waits));
   }
 
   private hold(expr: Expr, at: number): Expr {

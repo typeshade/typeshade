@@ -782,7 +782,7 @@ export class LoweringScope {
 
   defineTemp(prefix: string, type: ShaderType, mutable = false): string {
     const ir = this.allocIrName(prefix, (n) => this.namesModuleDecl(n));
-    this.byIr.set(ir, { kind: 'local', name: ir, type, mutable });
+    this.byIr.set(ir, { kind: 'local', name: ir, type, mutable, temporary: true });
     return ir;
   }
 

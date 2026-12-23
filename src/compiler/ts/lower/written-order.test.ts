@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { NO_LIBRARY_WARNING, bothTake } from '../../../testing/both-halves.js';
 import { agreesWithTypeScript } from '../../../testing/typescript-value.js';
 
 // Verifies: Rule 7.9, Rule 8.25
@@ -88,6 +89,74 @@ const PROGRAMS: Readonly<Record<string, string>> = {
     for (const c of q) { more(q); r = r * 10. + c.v; }
     return r;`,
 };
+
+const HELD = `${HELPERS}
+class Box { f: () => f32; constructor(f: () => f32) { this.f = f; } go(): f32 { return this.f(); } }
+function run(f: () => f32): f32 { return f(); }
+function choose(b: bool, f: () => f32, h: () => f32): () => f32 { return b ? f : h; }
+`;
+
+const HELD_FUNCTIONS: Readonly<Record<string, readonly [string, string]>> = {
+  'a choice of two': ['const f = k > 0. ? inc : dec;', 'f()'],
+  'an element of a list': ['const fs = [inc, dec];', 'fs[0]()'],
+  'an element of a list at an index': ['const fs = [inc, dec]; let i: u32 = 1;', 'fs[i]()'],
+  'a field': ['const w = new Box(inc);', 'w.f()'],
+  'a field that a method calls': ['const w = new Box(inc);', 'w.go()'],
+  'a value that a call returns': ['const f = choose(k > 0., inc, dec);', 'f()'],
+  'a variable that an if assigns': ['let f = inc; if (k > 0.) { f = dec; }', 'f()'],
+  'an argument': ['', 'run(k > 5. ? inc : dec)'],
+  'a callback': [
+    `const xs: array<f32, 2> = [1., 2.];
+     const up = (x: f32): f32 => { k += x; return k; };
+     const down = (x: f32): f32 => { k -= x; return k; };`,
+    'xs.map(k > 0. ? up : down)[1]',
+  ],
+};
+
+describe('a call of a function value stays behind a read of the variable it captures', () => {
+  for (const [name, [before, call]] of Object.entries(HELD_FUNCTIONS))
+    for (const [form, value] of [
+      ['a write of its argument', `k * 100. + more(mk(${call}))`],
+      ['an object literal', `takePair({ v: ${call}, w: k }) * 10. + k`],
+    ] as const)
+      it(`${name}, in ${form}`, () => {
+        agreesWithTypeScript(
+          `let k: f32 = 1.;
+           const inc = (): f32 => { k += 1.; return k; };
+           const dec = (): f32 => { k -= 1.; return k; };
+           ${before}
+           return ${value};`,
+          HELD,
+        );
+      });
+});
+
+describe('a call that writes a storage texture', () => {
+  const kernel = (value: string): string => `"use typeshade";
+${HELPERS}
+declare const st: texture_storage_2d<"r32float", "read_write">;
+declare const buf: storage<array<f32>, "read_write">;
+function put(): f32 { textureStore(st, vec2i(0, 0), vec4(5., 0., 0., 0.)); return 1.; }
+@compute([1]) export function main(): void { buf[0] = ${value}; }
+`;
+  const emitted = (value: string): string => {
+    const { result } = bothTake(kernel(value), { allowedWarnings: [NO_LIBRARY_WARNING] });
+    const wgsl = result.wgsl ?? '';
+    return wgsl.slice(wgsl.indexOf('fn main('));
+  };
+
+  it('stays behind a textureLoad on its left', () => {
+    const main = emitted('textureLoad(st, vec2i(0, 0)).x * 100. + more(mk(put()))');
+    expect(main.indexOf('textureLoad(')).toBeGreaterThan(0);
+    expect(main.indexOf('textureLoad(')).toBeLessThan(main.indexOf('put()'));
+  });
+
+  it('stays before a textureLoad on its right', () => {
+    const main = emitted('put() * 100. + takePair({ v: textureLoad(st, vec2i(0, 0)).x, w: 0. })');
+    expect(main.indexOf('put()')).toBeGreaterThan(0);
+    expect(main.indexOf('put()')).toBeLessThan(main.indexOf('textureLoad('));
+  });
+});
 
 describe('a value held in a statement of its own runs in its written place', () => {
   for (const [name, body] of Object.entries(PROGRAMS))

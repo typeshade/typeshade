@@ -50,6 +50,7 @@ export interface Binding {
   readonly irName?: string;
   readonly capture?: { readonly of: Binding; readonly byRef: () => void };
   readonly reference?: boolean;
+  readonly temporary?: boolean;
 }
 
 export const writeRules = (b: Binding): Binding => b.capture?.of ?? b;
