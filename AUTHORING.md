@@ -7,8 +7,8 @@ same way.
 
 ### What you write and what comes out
 
-You write a shader as an ordinary TypeScript file whose first statement is the directive
-`"use typeshade"`. The file uses TypeScript's own syntax: `function`, `const` and `let`,
+You write a shader as a `.ts` file whose first statement is the directive `"use typeshade"`.
+TypeShade is a language of its own, and it borrows TypeScript's syntax: `function`, `const` and `let`,
 `if`, `for`, `class`, operators and literals. The types are the GPU's: `f32`, `u32`, `vec3`,
 `mat4`, `array<f32, 16>`. A stage attribute such as `@fragment` marks the function the GPU calls.
 A wrong type or a misspelt field is an error in your editor, at the line you wrote.
@@ -1847,6 +1847,8 @@ function, and reaches no binding and no GPU-only builtin. Everything else the mo
 appears to the host as `never`, with the reason, so calling it is a type error where you wrote
 the call. With the published or built packages `typeshade` and `@typeshade/cli`, run `npx typeshade init` in an existing Vite project
 to configure the plugin, host views and synchronization scripts (change 0085).
+The first set-up also writes a section for coding agents in `AGENTS.md`; `--no-agents` leaves it out,
+and `--agents` adds it to a project that is already set up (change 0205).
 An installed GitHub source archive requires `bun node_modules/typeshade/src/cli/bin.ts init`.
 It has no generated `typeshade/shade` declaration, and its CLI and Vite plugin cannot run under Node.
 Initialization does not remove those limits; see [installation](./README.md#getting-started), which also says what to do until `@typeshade/cli` is on npm.

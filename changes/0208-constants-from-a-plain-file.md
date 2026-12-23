@@ -81,8 +81,12 @@ the declaration. It never runs the file.
   number is a float-written one. So Rule 5.1 and the width checks apply as they do to a written literal: `id & LAYOUT.mask` is a `u32` operation,
   and `uv.x * LAYOUT.mask` is an `f32` one.
 - **A boolean** is `true` or `false`.
-- **A field of an object** (`LAYOUT.shift`, also of a nested one) and **a member of an enum** are the value they hold. The
-  shader has no struct for the object, and a struct that it declares never matches it by its field names.
+- **A field of an object** (`LAYOUT.shift`, also of a nested one) and **a member of an enum** are the value they hold. A
+  field read makes no struct, and no struct of the shader changes its type.
+- **An object that is read as a whole** (Amendment 1), as in `get(word, PLANE.layer)`, is a module constant, as
+  `const PLANE_layer = { at: 13, bits: 11 }` in the shader module would be. The one struct of the program that has its
+  fields is its type, as for that written constant. It is refused where no struct or more than one has them, and where a
+  function writes its parameter. Each field is read, so each needs a value that a shader can hold.
 - **An array** is the list of its values, as `const XS = [1, 2, 3]` in the shader module would be. An index may be
   computed at run time.
   A list that holds a fraction is a list of float-written values, so `[1, 2.5]` is `[1.0, 2.5]`.
@@ -108,8 +112,8 @@ numbers, and an enum may hold a string member.
 Every remedy that a sentence names must be one that the author can write in the shader file, or in the plain file as
 TypeScript.
 
-These forms have one meaning, and are "not supported yet" with that sentence: the object as a whole
-(`const l = LAYOUT`, or an argument), a computed key of an object (`LAYOUT[k]`), and a list that holds objects.
+These forms have one meaning, and are "not supported yet" with that sentence: an enum object as a
+whole, an object as a whole that no one struct of the program takes, a computed key of an object (`LAYOUT[k]`), and a list that holds objects.
 
 A package file follows the same rule. The specifier resolves as today (the conditions `typeshade`, `import` and
 `default`), and a `.js` file it reaches is read as a plain file. Rule 3.9 reads `./b.js` as `./b.ts`; where that file is
@@ -263,6 +267,29 @@ request), and found the text ready with them made. They are made.
 | 11  | The value loses the spelling `2.0`, for a division and for a list.                                                                   | Recorded as a cost for the division. Fixed for a list.                                                                                                               |
 | 12  | A published package's `./b.js` did not resolve.                                                                                      | Fixed: the written file is tried.                                                                                                                                    |
 
+### Amendments
+
+**Amendment 1.** 2026-12-23, KST. The text listed the object as a whole as one of the forms that have one meaning and
+are "not supported yet". Item 1 of issue #2638 needs that form, so that one definition of a bit layout serves the host
+and the shader:
+
+```ts
+// layout.ts, a plain file
+export const PLANE = { layer: { at: 13, bits: 11 } };
+
+// the shader module
+function get(word: u32, f: { at: u32; bits: u32 }): u32 {
+  return extractBits(word, f.at, f.bits);
+}
+const layer = get(word, PLANE.layer);
+```
+
+Before, `PLANE.layer` was refused, and the author wrote `get(word, { at: PLANE.layer.at, bits: PLANE.layer.bits })`.
+The amendment moves the form to "How the shader reads it". The answer to finding 4 of the review stands for a field
+read: `LAYOUT.shift` never takes a type from a struct. No rule number, surface section, export, code, name or example
+is added. The session asked the owner on 2026-12-23 whether item 1 goes on with this improvement, one of the WebGL2
+output and an example in the documents, in place of a proposal for a `bits` helper. The owner answered "네" ("yes").
+
 ### Approval and plan record
 
 - **Decision.** The owner's answer of 2026-12-22, as quoted under Owner's decisions. Under OD-14, change 4, it covers the merge
@@ -277,15 +304,16 @@ request), and found the text ready with them made. They are made.
 
 **Deviations from the approved text.**
 
-| Difference                                                                                                                                                                                     | Disposition |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| A shader module's re-export from a plain file (`export … from`, `export *`, `export {N}`) is refused as not supported yet. The text does not cover it.                                         | Open        |
-| A plain file with a syntax error gives no constant. The text does not cover it.                                                                                                                | Open        |
-| The text calls `Math.sin` and the like inexact and asks for a measurement. Node 22.24 against Bun 1.5.0, 14 functions, 28,000 inputs: 1,112 doubles differ, none after rounding to `f32`.      | Closed      |
-| A write through another name or from another file is not seen (accepted risk of the text).                                                                                                     | Accepted    |
-| `Math` is refused where a plain file writes it or passes it on as a value. The member `E.A` of an imported enum is an array size. A default import has its own sentence.                       | Open        |
-| A plain file that re-exports a CommonJS file with `export *` gives only the names that it exports itself. The text does not cover it.                                                          | Open        |
-| The editor does not report a wrong enum value that shares one error with an optional field, as in `i > 2 ? CFG.size : F.C` for a parameter of the enum `E`. `compile()` takes the program too. | Open        |
+| Difference                                                                                                                                                                                                                | Disposition |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| A shader module's re-export from a plain file (`export … from`, `export *`, `export {N}`) is refused as not supported yet. The text does not cover it.                                                                    | Open        |
+| A plain file with a syntax error gives no constant. The text does not cover it.                                                                                                                                           | Open        |
+| The text calls `Math.sin` and the like inexact and asks for a measurement. Node 22.24 against Bun 1.5.0, 14 functions, 28,000 inputs: 1,112 doubles differ, none after rounding to `f32`.                                 | Closed      |
+| A write through another name or from another file is not seen (accepted risk of the text).                                                                                                                                | Accepted    |
+| `Math` is refused where a plain file writes it or passes it on as a value. The member `E.A` of an imported enum is an array size. A default import has its own sentence.                                                  | Open        |
+| A plain file that re-exports a CommonJS file with `export *` gives only the names that it exports itself. The text does not cover it.                                                                                     | Open        |
+| The editor does not report a wrong enum value that shares one error with an optional field, as in `i > 2 ? CFG.size : F.C` for a parameter of the enum `E`. `compile()` takes the program too.                            | Open        |
+| Where a plain file declares wide element types for a list, such as `(number \| string)[]`, the editor reports no mismatch with the parameter, for a list and for an object that holds one. `compile()` checks the values. | Open        |
 
 **Observed checks.** A differential test generates plain files, with namespace imports of files that lack the member and
 CommonJS files, and runs them in Bun. Seeds 20261223 and 5150, 11,000 programs each: no value differed from the host's
