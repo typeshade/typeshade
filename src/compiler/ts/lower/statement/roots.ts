@@ -1,5 +1,11 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { Expression, Identifier, SourceFile, ThisExpression } from 'typescript/ast';
+import type {
+  Expression,
+  Identifier,
+  PropertyAccessExpression,
+  SourceFile,
+  ThisExpression,
+} from 'typescript/ast';
 import {
   isElementAccessExpression,
   isIdentifier,
@@ -7,9 +13,10 @@ import {
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
 import { LoweringScope, type Binding } from '../../context.js';
-import { emittedMemberName } from '../../class-names/member-names.js';
+import { staticName } from '../../class-names/static-fields.js';
 import {
   inheritedPrivateStaticField,
+  namespaceOwnerOf,
   staticFieldRead,
   staticOwnerOf,
 } from '../static-field-access.js';
@@ -30,7 +37,7 @@ export function staticRootOf(
   sourceFile: SourceFile,
   into = false,
 ):
-  | { binding: Binding; owner: string; written: string; whole: boolean }
+  | { binding: Binding; owner: string; at: PropertyAccessExpression; whole: boolean }
   | { refused: string }
   | { said: true }
   | undefined {
@@ -38,13 +45,13 @@ export function staticRootOf(
   let at = target;
   for (;;) {
     if (isPropertyAccessExpression(at)) {
-      const owner = staticOwnerOf(at.expression, scope);
+      const owner = staticOwnerOf(at.expression, scope) ?? namespaceOwnerOf(at, scope);
       if (owner !== undefined) {
-        const binding = staticFieldRead(owner, at.name.text, scope, sourceFile)?.binding;
+        const binding = staticFieldRead(owner, at, scope, sourceFile)?.binding;
         if (binding !== undefined) {
-          return { binding, owner, written: at.name.text, whole: at === target && !into };
+          return { binding, owner, at, whole: at === target && !into };
         }
-        if (scope.declarationRefused(`${owner}_${emittedMemberName(at.name.text)}`)) {
+        if (scope.declarationRefused(staticName(owner, at.name.text, sourceFile))) {
           return { said: true };
         }
         const refused = inheritedPrivateStaticField(owner, at.name.text, scope, sourceFile);

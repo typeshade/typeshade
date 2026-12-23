@@ -62,8 +62,8 @@ function selectArms(node: Expression, scope: LoweringScope): readonly Expression
 function readsWrittenStatic(node: PropertyAccessExpression, scope: LoweringScope): boolean {
   const owner = staticOwnerOf(node.expression, scope);
   if (owner === undefined) return false;
-  const read = staticFieldRead(owner, node.name.text, scope, node.getSourceFile());
-  return read?.overridden !== true && read?.binding.abstract?.integerWritten === true;
+  const read = staticFieldRead(owner, node, scope, node.getSourceFile());
+  return read?.binding.abstract?.integerWritten === true;
 }
 
 function readingOf(node: Expression, scope: LoweringScope): CounterReading | undefined {

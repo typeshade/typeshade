@@ -4827,7 +4827,7 @@ loop over an explicit stack. A cycle through a setter, or through any function t
 parameter, is `TS8031` and not supported yet:
 
 ```
-TS8031  Recursion in "N_set_v" that writes the parameter "self_" is not supported yet (change 0163)
+TS8031  "N.v" is in a call cycle that writes "this". This is not supported yet (change 0163).
 ```
 
 A body a class inherits is lowered once more for that class, and each instance of a generic
@@ -5304,7 +5304,7 @@ carry their own copy of its methods, exactly as two classes extending one base d
 `AnyClass` is the ambient lib's name for the constructor type TypeScript needs before it will
 take `class extends Base`: `new (...args: any[]) => object`. It is there so a shader author does
 not have to know the incantation; declaring your own, as the TypeScript handbook does, reads the
-same to this compiler, which never looks at the constraint. What it does mean is that a mixin
+same to this compiler, which never looks at the constraint of a mixin. What it does mean is that a mixin
 type-checks in the editor before it compiles, which is the point of writing it in TypeScript.
 
 **A mixin is a function whose body is one `return class … { … }`.** Its class expression may
@@ -5380,7 +5380,10 @@ this compiler sees it. A generic here composes calls, selects, indexes and field
 already generic over `Numeric`.
 
 **Refused, each in one sentence.** A call nothing in which says what the type parameter is; the
-wrong number of type arguments; a type argument that names no type. An argument whose type is
+wrong number of type arguments; a type argument that names no type; a type argument that does not
+fit the constraint of its type parameter, `id(x)` of an `f32` where `id<T extends vec2>` (`TS8003`:
+`"T" of "id" extends vec2, and this call makes it f32, which does not fit.`). The compiler reads a constraint of numbers,
+booleans, vectors, matrices and arrays; one that names members is the editor's to check. An argument whose type is
 not the parameter's is the ordinary mismatch, reported against the instance once it exists.
 
 A generic CLASS is §32, by the same rule and for the same reason.
@@ -8934,6 +8937,31 @@ It adds `typeshade` and `@typeshade/cli` to `devDependencies`, each where it is 
 The command creates or merges the plugin configuration, host-view settings, shader project and synchronization scripts.
 It prints each changed file. Unrelated settings, script commands and JSONC comments are retained.
 A repeated successful invocation changes no file. Conflicts are refused before the first write.
+
+**The section for coding agents** (change 0205). The command also writes a short section in
+`AGENTS.md` of the project directory. The section tells an agent how to check a shader, where the
+guide is, how to repair the setup and which files are generated. It stands between the lines
+`<!-- typeshade:begin … -->` and `<!-- typeshade:end -->`.
+
+- The first set-up, which is the run that creates `tsconfig.shade.json`, creates the file or adds the
+  section at its end.
+- A later run renews a section that is there, and does not add one.
+- `npx typeshade init --agents` adds the section to a project that is already set up.
+- `--no-agents` leaves `AGENTS.md` as it is. The command refuses the two options together.
+- The command keeps each byte outside the markers, line endings and a byte order mark included.
+- A marker inside a Markdown code fence is text, not a marker. The command adds no section to a file
+  that ends inside a fence, and prints a line that says so.
+- These are conflicts, and the command then writes no file: one marker without the other, markers in
+  the wrong order, two sections, and a text that holds U+FFFD or NUL.
+- The command never writes through a link: a symbolic link to any target, or the one-line file that
+  Git checks out in its place. Where the run would change the text, it prints a line that names
+  `AGENTS.md`, and the rest of the set-up goes on. It never edits a `CLAUDE.md`.
+- It looks for `CLAUDE.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md` in the project directory and
+  above, up to the directory that holds `.git`, and never in the root of the file system above the
+  project. `~/.claude/CLAUDE.md` does not count. If one of these files exists and none imports the
+  project's `AGENTS.md`, it prints one line that names a file and the import to add. A `CLAUDE.md`
+  that is a link to `AGENTS.md` imports it. An import in a code span, a code fence or a block HTML
+  comment does not count.
 
 A GitHub source archive instead points the CLI and exports at TypeScript inside `node_modules`.
 Node refuses that installation with `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`.

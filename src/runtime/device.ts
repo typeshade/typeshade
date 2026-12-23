@@ -30,30 +30,30 @@ import { ownerInUse, textureOwners } from '../core/owner.js';
 import { BUILT_TIERS, TIERS, inBuild, tierNames, tiersLeftOut, type Tier } from '../core/tiers.js';
 import type { Sampler, SamplerSource, Texture, TextureOptions } from './resources.js';
 import type { Pack, PackBindings } from '../core/manifest-types.js';
-import type { Frame, LoadOptions, ProgramRuntime } from './runtime.js';
+import type { Frame, LoadOptions } from './runtime.js';
 import type { Program } from './program.js';
 import { checkKey, chunkOf } from './device/chunk-option.js';
 import { chunkedPlan } from './device/chunk-plan.js';
 import { FrameLayer } from './device/frame-layer.js';
 import { BYTES, elementOf, rezero, type PooledElement, type Slot } from './device/pooled.js';
 import { checkCapabilities, requestFor } from './device/request.js';
-import { cpuRuntime, webgl2Runtime, webgpuRuntime } from './device/runtimes.js';
+import { cpuRuntime, webgl2Runtime, webgpuRuntime, type TierRuntime } from './device/runtimes.js';
 import { readSettings } from './device/settings.js';
 import { checkHostGl, HOST_GL_TIERS, hostGl, lostOf, type HostGl } from './device/host-gl.js';
-import { checkTextureOptions, kernelOnlyTexture } from './device/texture-options.js';
+import { checkTextureOptions } from './device/texture-options.js';
 import {
   checkCompressedTexture,
   compressionOf,
   type CompressionReport,
 } from './device/texture-compression.js';
-import {
-  forgetOwner,
-  type AnyBuffer,
-  type Buffer,
-  type ElementOfTyped,
-  type ScalarArray,
-  type ZeroedBufferElement,
+import type {
+  AnyBuffer,
+  Buffer,
+  ElementOfTyped,
+  ScalarArray,
+  ZeroedBufferElement,
 } from './resource.js';
+import { forgetOwner } from './exported-buffers.js';
 import { fitChunk, type ChunkRate } from './chunk.js';
 import { FreePool } from './free-pool.js';
 import { defaultDevice, endUse, pushUse } from './default-device.js';
@@ -109,7 +109,7 @@ class DeviceImpl implements Device {
     poolBytes: number,
     fp64Flavor: 'auto' | Fp64Flavor,
     timeBudgetMs: number,
-    makeRuntime: () => ProgramRuntime,
+    runtime: TierRuntime,
     subgroups: SubgroupObservation | null = null,
     host: WebGL2RenderingContext | null = null,
   ) {
@@ -125,7 +125,7 @@ class DeviceImpl implements Device {
     this.#own = own;
     this.#free = new FreePool(poolBytes, (slot) => this.#drop(slot));
     this.label = `Device #${++count}`;
-    this.#frames = new FrameLayer(this, makeRuntime, this.#host?.refuse);
+    this.#frames = new FrameLayer(this, runtime, this.#host?.refuse);
     this.limits = gpu === null ? Object.freeze({}) : reportOf(gpu).limits;
     this.lost = lostOf(gpu, this.#host);
     this.owner = Object.freeze({
@@ -225,7 +225,7 @@ class DeviceImpl implements Device {
     const at = `${this.label}.texture()`;
     const plain = checkTextureOptions(at, options);
     if (plain) checkCompressedTexture(options as TextureOptions, () => this.#report().rhi);
-    const memory = plain ? kernelOnlyTexture(at, this.tier, options as TextureOptions) : undefined;
+    const memory = plain ? this.#frames.memoryTexture(at, options as TextureOptions) : undefined;
     if (memory !== undefined) {
       textureOwners.set(memory, this.owner);
       return memory as unknown as Texture;
@@ -489,7 +489,7 @@ export async function createDevice(options: DeviceOptions = {}): Promise<Device>
   const { frames, request, poolBytes, timeBudgetMs, fp64Flavor } = readSettings(options);
   const onHost = (
     gpu: GpuDevice | null,
-    run: () => ProgramRuntime,
+    run: TierRuntime,
     observed: SubgroupObservation | null,
     host: WebGL2RenderingContext | null = null,
   ): Device =>
