@@ -1,78 +1,78 @@
 {
-  "reference": "bf93eb7fc317c5212851e5fcfadac5d92c9bf5c9",
+  "reference": "3ff96210e5c42dad50922b1e866b95c4525201fc",
   "date": "2026-12-23",
   "factor": 1.03,
   "measured": {
     "typeshade/runtime": {
-      "bytes": 118429,
+      "bytes": 118619,
       "split": {
-        "initial": 68491,
-        "total": 122750
+        "initial": 60490,
+        "total": 123869
       }
     },
     "typeshade/emit": {
-      "bytes": 139074,
+      "bytes": 139463,
       "split": {
-        "initial": 139074,
-        "total": 139074
+        "initial": 139463,
+        "total": 139463
       }
     },
     "typeshade/fuse": {
-      "bytes": 131687,
+      "bytes": 131988,
       "split": {
-        "initial": 17962,
-        "total": 131246
+        "initial": 13169,
+        "total": 131736
       }
     },
     "typeshade/algorithms": {
-      "bytes": 73300,
+      "bytes": 73446,
       "split": {
-        "initial": 70852,
-        "total": 72613
+        "initial": 70776,
+        "total": 72537
       }
     },
     "typeshade/random": {
-      "bytes": 54031,
+      "bytes": 54174,
       "split": {
-        "initial": 53346,
-        "total": 53762
+        "initial": 53387,
+        "total": 53803
       }
     }
   },
   "ceilings": {
     "typeshade/runtime": {
-      "bytes": 121981,
+      "bytes": 122177,
       "split": {
-        "initial": 70545,
-        "total": 126432
+        "initial": 62304,
+        "total": 127585
       }
     },
     "typeshade/emit": {
-      "bytes": 143246,
+      "bytes": 143646,
       "split": {
-        "initial": 143246,
-        "total": 143246
+        "initial": 143646,
+        "total": 143646
       }
     },
     "typeshade/fuse": {
-      "bytes": 135637,
+      "bytes": 135947,
       "split": {
-        "initial": 18500,
-        "total": 135183
+        "initial": 13564,
+        "total": 135688
       }
     },
     "typeshade/algorithms": {
-      "bytes": 75499,
+      "bytes": 75649,
       "split": {
-        "initial": 72977,
-        "total": 74791
+        "initial": 72899,
+        "total": 74713
       }
     },
     "typeshade/random": {
-      "bytes": 55651,
+      "bytes": 55799,
       "split": {
-        "initial": 54946,
-        "total": 55374
+        "initial": 54988,
+        "total": 55417
       }
     }
   }
