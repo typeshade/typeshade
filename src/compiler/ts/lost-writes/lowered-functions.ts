@@ -1,5 +1,5 @@
 import type { Declaration, Node } from 'typescript/ast';
-import { isClassLikeDeclaration } from 'typescript/ast/is';
+import { isClassLikeDeclaration, isIdentifier } from 'typescript/ast/is';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { isCodeSignature } from '../syntax/code-signature.js';
@@ -17,6 +17,9 @@ function answersThroughItsIr(key: Node, copies: readonly FuncDecl[]): boolean {
     copies.every(
       (fn) =>
         fn.params.length === key.parameters.length &&
+        key.parameters.every(
+          ({ name }, i) => isIdentifier(name) && name.text === fn.params[i]!.name,
+        ) &&
         !holdsObject(fn.ret) &&
         !fn.params.some((p) => holdsObject(p.type)),
     )

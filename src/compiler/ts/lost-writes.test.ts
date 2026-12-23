@@ -1910,3 +1910,65 @@ ${readsTime}`),
     );
   });
 });
+
+describe('TS8082 stays silent for a function that an object literal holds (#3100)', () => {
+  const setter = `let time: f32 = 0;
+export function setTime(v: f32) { time = v; }`;
+  const g = (body: string): string =>
+    `export function g<U>(x: U, v: f32): f32 { setTime(v); ${body} }`;
+  const types = 'interface M { r: () => f32 }\ninterface S { m: M }';
+
+  it.each([
+    [
+      'which another method calls through this, inside a class',
+      `class C {
+  static r(): f32 { return 1.; }
+  static m<V>(q: V): f32 {
+    const o = { r(): f32 { return time; }, s(): f32 { return this.r(); } };
+    return o.s();
+  }
+}
+${g('return C.m(x);')}`,
+    ],
+    [
+      'which a parameter of a written type gives as a value',
+      `function u<V>(z: V, p: { r: () => f32 }): f32 { const f = p.r; return f(); }
+${g('return u(x, { r: () => time });')}`,
+    ],
+    [
+      'which a nested pattern takes out',
+      `${types}\n${g('const q: S = { m: { r: () => time } }; const { m: { r } } = q; return r();')}`,
+    ],
+    [
+      'which an array pattern takes out',
+      `${types}\n${g('const [{ r }]: array<M, 1> = [{ r: () => time }]; return r();')}`,
+    ],
+  ])('%s', (_, declared) => {
+    bothTake(program(`${setter}\n${declared}\n${readsTime}`));
+  });
+
+  it('which a function of the host gives to another one', () => {
+    bothTake(
+      program(`${setter}
+interface P { r: () => f32 }
+function u(p: P): f32 { return p.r(); }
+export function host(v: f32): f32 { setTime(v); return u({ r: () => time }); }
+${readsTime}`),
+    );
+  });
+
+  it('beside a copy of the called function that captures an array', () => {
+    bothTake(
+      program(`${setter}
+function rd(): f32 { return time; }
+function ap(f: () => f32): f32 { return f(); }
+export function w(k: f32): f32 {
+  let a: array<f32, 2> = [k, k];
+  const q = ap(() => { a[0] = 1.; return 1.; });
+  return q + a[0];
+}
+${g('return ap(rd);')}
+${readsTime}`),
+    );
+  });
+});

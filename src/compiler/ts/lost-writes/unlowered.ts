@@ -1,11 +1,11 @@
 import type {
+  BindingPattern,
   ClassDeclaration,
   ClassLikeDeclaration,
   Expression,
   FunctionLikeDeclaration,
   Identifier,
   Node,
-  ObjectBindingPattern,
   SourceFile,
   Statement,
 } from 'typescript/ast';
@@ -207,23 +207,27 @@ function referencesIn(
       for (const parameter of defaultsLeftOut(key, at)) references.add(parameter);
     }
   };
-  const access = (from: Expression, name: string, use: MemberUse, at: Node): void => {
+  const access = (from: Expression | undefined, name: string, use: MemberUse, at: Node): void => {
     const inNamespace =
-      use !== 'written' && namesNamespace(sourceFile, from)
+      from !== undefined && use !== 'written' && namesNamespace(sourceFile, from)
         ? namespaceMembersNamed(sourceFile, name)
         : [];
     add(inNamespace, at);
-    if (inNamespace.length === 0 || !isNamespace(sourceFile, from))
+    if (from === undefined || inNamespace.length === 0 || !isNamespace(sourceFile, from))
       add(membersOf(sourceFile, from, name, use), at);
   };
-  const destructure = (pattern: ObjectBindingPattern, from: Expression): void => {
+  const destructure = (pattern: BindingPattern, from: Expression | undefined): void => {
     for (const element of pattern.elements) {
+      if (element.name === undefined) continue;
       const member = element.propertyName ?? element.name;
-      if (member === undefined) continue;
-      if (element.dotDotDotToken !== undefined)
-        add(receiverOf(from)?.holder.members ?? [], element);
-      else if (isIdentifier(member) || isStringLiteral(member) || isPrivateIdentifier(member))
+      if (isObjectBindingPattern(pattern) && element.dotDotDotToken !== undefined)
+        add((from === undefined ? undefined : receiverOf(from))?.holder.members ?? [], element);
+      else if (
+        isObjectBindingPattern(pattern) &&
+        (isIdentifier(member) || isStringLiteral(member) || isPrivateIdentifier(member))
+      )
         access(from, member.text, 'read', element);
+      if (!isIdentifier(element.name)) destructure(element.name, undefined);
     }
   };
   const visitReceiver = (from: Expression): void => {
@@ -279,11 +283,7 @@ function referencesIn(
         .forEach(visit);
     } else if (isClassLikeDeclaration(node)) valuesOfMade(node).forEach(visit);
     else {
-      if (
-        isVariableDeclaration(node) &&
-        isObjectBindingPattern(node.name) &&
-        node.initializer !== undefined
-      )
+      if (isVariableDeclaration(node) && !isIdentifier(node.name) && node.initializer !== undefined)
         destructure(node.name, node.initializer);
       node.forEachChild(visit);
     }

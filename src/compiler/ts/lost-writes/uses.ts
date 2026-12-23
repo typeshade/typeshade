@@ -134,7 +134,7 @@ export function usesOf(
               step.readAt.set(e, key);
             }
             if (e.op !== 'call') return;
-            const callee = e.declRef ?? byName.get(e.fn);
+            const callee = byName.get(e.fn) ?? e.declRef;
             if (callee === undefined) {
               const root = atomicWriteRoot(e);
               if (root !== undefined)

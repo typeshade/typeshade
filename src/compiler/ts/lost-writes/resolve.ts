@@ -234,6 +234,8 @@ function thisAt(node: Node): Receiver | undefined {
     if (isClassElement(at) && isClassLikeDeclaration(at.parent))
       return { holder: at.parent, isStatic: isStaticMember(at) };
     if (isFunctionDeclaration(at) || isFunctionExpression(at)) return undefined;
+    if (isObjectLiteralExpression(at.parent) && (isMethodDeclaration(at) || isAccessor(at)))
+      return undefined;
   }
   return undefined;
 }
@@ -312,7 +314,8 @@ function constantMembersNamed(from: Expression, name: string): readonly Member[]
     isVariableDeclaration(named) &&
     (named.parent.flags & NodeFlags.Const) !== 0 &&
     named.initializer !== undefined &&
-    isObjectLiteralExpression(named.initializer)
+    isObjectLiteralExpression(named.initializer) &&
+    !named.initializer.properties.some(isSpreadAssignment)
     ? literalMembersNamed(named.initializer, name)
     : [];
 }
@@ -323,14 +326,20 @@ const holdsFunction = (member: Member): boolean =>
 
 export function membersOf(
   sourceFile: SourceFile,
-  from: Expression,
+  from: Expression | undefined,
   name: string,
   use: MemberUse,
 ): readonly Member[] {
-  const receiver = receiverOf(from);
+  const receiver = from === undefined ? undefined : receiverOf(from);
   const own =
-    receiver === undefined ? constantMembersNamed(from, name) : membersNamed(receiver, name);
-  const isExact = own.length > 0 && (receiver?.isStatic !== false || isNewExpression(from));
+    receiver !== undefined
+      ? membersNamed(receiver, name)
+      : from === undefined
+        ? []
+        : constantMembersNamed(from, name);
+  const isExact =
+    own.length > 0 &&
+    (receiver?.isStatic !== false || (from !== undefined && isNewExpression(from)));
   const { classes, literals } = placesIn(sourceFile);
   const all = isExact
     ? own
@@ -340,13 +349,14 @@ export function membersOf(
         ...literals.flatMap((literal) => literalMembersNamed(literal, name)),
       ];
   if (use === 'written') return all.filter(isAccessor);
-  const isValue = use === 'read' && holdsNoMethod(from);
+  const isValue = use === 'read' && from !== undefined && holdsNoMethod(from);
   return all.filter(
     (m) =>
       own.includes(m) ||
       isAccessor(m) ||
       (isPropertyDeclaration(m) && (isStaticMember(m) || use === 'called')) ||
-      ((isMethodDeclaration(m) || holdsFunction(m)) && !isValue),
+      holdsFunction(m) ||
+      (isMethodDeclaration(m) && (isObjectLiteralExpression(m.parent) || !isValue)),
   );
 }
 
