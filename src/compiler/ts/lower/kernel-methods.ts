@@ -3,7 +3,7 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
-import { renameTemps } from '../sequence/moved.js';
+import { withRenamedTemps } from '../sequence/moved.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 import { movesPastItsOperands } from './kernel-order.js';
 
@@ -247,19 +247,15 @@ function written(
     }
   };
   collect(lead);
-  const withTempsOf = <N extends Stmt | Expr>(copy: N): N => {
-    renameTemps(copy, (name) => locals.get(name));
-    return copy;
-  };
   const expr = (e: Expr): Expr => {
-    const x = withTempsOf({ ...mapChildren(e, expr) });
+    const x = withRenamedTemps(mapChildren(e, expr), locals);
     if (x.op === 'param' && subst.has(x.name)) return subst.get(x.name)!;
     if (x.op === 'varref' && locals.has(x.name)) return { ...x, name: locals.get(x.name)! };
     return x;
   };
   const at = KERNEL_LOOPS.has(fn) ? call.span : undefined;
   const stmt = (s: Stmt): Stmt => {
-    const t0 = withTempsOf({ ...mapStmtExpr(s, expr, stmt) });
+    const t0 = withRenamedTemps(mapStmtExpr(s, expr, stmt), locals);
     const t = at !== undefined && t0.span === undefined ? ({ ...t0, span: at } as Stmt) : t0;
     if ((t.s === 'let' || t.s === 'var') && locals.has(t.name))
       return { ...t, name: locals.get(t.name)! };

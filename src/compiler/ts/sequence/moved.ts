@@ -67,6 +67,17 @@ export function renameTemps(
   if (first !== undefined) marks(node)[FIRST] = first.map((name) => renamed(name) ?? name);
 }
 
+export function withRenamedTemps<N extends Stmt | Expr>(
+  node: N,
+  renamed: ReadonlyMap<string, string>,
+): N {
+  const { [INTO]: into, [UNIT]: unit, [FIRST]: first = [] } = marks(node);
+  if (![into, unit, ...first].some((name) => name !== undefined && renamed.has(name))) return node;
+  const copy = { ...node };
+  renameTemps(copy, (name) => renamed.get(name));
+  return copy;
+}
+
 export function writesLanesOf(snapshot: string, statements: readonly Stmt[]): void {
   for (const s of statements) marks(s)[LANES] = snapshot;
 }
