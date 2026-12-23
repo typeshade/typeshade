@@ -10,6 +10,7 @@
 // ask, where `isKnownIntrinsic` (public) leaves out the ids a pre-emit pass rewrites away.
 
 import { INTRINSICS, PORTABLE_INTRINSICS, PRE_EMIT_INTRINSICS } from './intrinsics.js';
+import type { Expr } from './ir/nodes.js';
 
 /** Every id a builtin call can carry: a registry entry, an identity-spelled builtin, and one a
  *  pre-emit pass rewrites away (`f64`). */
@@ -26,3 +27,6 @@ export const BUILTIN_IDS: ReadonlySet<string> = new Set([
  *  @param name The `call` id to test.
  */
 export const isBuiltinId = (name: string): boolean => BUILTIN_IDS.has(name);
+
+export const isBuiltinCall = (e: Extract<Expr, { op: 'call' }>): boolean =>
+  e.declRef === undefined && isBuiltinId(e.fn);

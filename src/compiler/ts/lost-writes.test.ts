@@ -7,6 +7,8 @@ import { bothHalves, bothTake } from '../../testing/both-halves.js';
 import { SHADE_DTS } from '../../language-service/ambient.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { compile } from './compile.js';
+import { referencesOfUnlowered } from './lost-writes/unlowered.js';
+import { usesOf } from './lost-writes/uses.js';
 import { parseSourceFile } from './program/source-file.js';
 
 const message = (
@@ -1691,5 +1693,51 @@ namespace N { export function s<U>(x: U): f32 { return n(a); } }
 export function g<U>(x: U, v: f32): f32 { put(v); return N.s(x); }
 ${entryReads('a[0]')}`),
     );
+  });
+});
+
+describe('TS8082 counts an argument of a host function as a read (change 0209)', () => {
+  const type = { kind: 'array', elem: { kind: 'scalar', scalar: 'f32' }, size: 2 } as const;
+
+  it('in the IR, where the call has no declaration', () => {
+    const fn: FuncDecl = {
+      name: 'f',
+      params: [],
+      ret: voidT,
+      body: [
+        {
+          s: 'call',
+          expr: {
+            op: 'call',
+            type: voidT,
+            fn: 'host',
+            host: true,
+            args: [{ op: 'varref', type, name: 'a' }],
+          },
+        },
+      ],
+    };
+    const uses = usesOf([fn], new Set(['a'])).get(fn)!;
+    expect(uses.writes).toEqual([]);
+    expect(uses.steps.map((s) => [...s.reads])).toEqual([['a']]);
+  });
+
+  it('in the source of a function that nothing instantiates', () => {
+    const sourceFile = parseSourceFile(
+      'a.shade.ts',
+      program(`declare function host(x: array<f32, 2>): f32;
+let a: array<f32, 2>;
+export function g<U>(x: U): f32 { return host(a); }`),
+    );
+    const found = referencesOfUnlowered(
+      sourceFile,
+      sourceFile.statements,
+      new Set(),
+      () => false,
+    ).map(({ read }) => [...read].map((n) => n.getText(sourceFile)));
+    expect(found).toEqual([
+      [],
+      ['declare function host(x: array<f32, 2>): f32;', 'a: array<f32, 2>'],
+    ]);
   });
 });

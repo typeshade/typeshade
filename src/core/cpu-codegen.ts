@@ -76,7 +76,9 @@ import { workgroupShapeOf } from './ir/index.js';
 import { resolveWorkgroupShape } from './ir/workgroup.js';
 import { eachExpr, eachStmtExpr } from './ir/visit.js';
 import { compoundValue } from './ir/compound-value.js';
-import { validate } from './passes/validate.js';
+import { validateForCpu } from './passes/host-lowering.js';
+import { noHostValue } from './host-value-error.js';
+import { isPlaceholder } from './host-spelling.js';
 import { autoVars } from './passes/opt/index.js';
 import { froundF32 } from './passes/precision.js';
 import { treeCombine, treeLoops, type TreeLoop } from './passes/parallel-loop.js';
@@ -86,19 +88,19 @@ import { consoleTableRows, type ConsoleSink } from './console.js';
 import {
   type CpuValue,
   type NumKind,
-  type Componentwise,
   FIELD_IDX,
   BUILTINS,
-  COMPONENTWISE,
   GPU_STUBS,
   numKindOf,
   copiedParams,
   isAggregateType,
+  isVectorType,
   elemKindOf,
   zeroOf,
   comparesAsF32,
   TYPED_BIT_BUILTINS,
 } from './cpu-runtime.js';
+import { componentwiseOf } from './cpu-codegen/componentwise-of.js';
 import { compileModule, type CpuModule } from './oracle.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from './intrinsics.js';
 import { fnWrites } from './passes/effects.js';
@@ -326,7 +328,7 @@ function litJs(v: number | boolean): Js {
 /** How many components the runtime holds a value of `t` as, one number or bool each: a vector
  *  of any element, or an emulated-double vector. Undefined for any other type. */
 function widthOf(t: ShaderType | undefined): number | undefined {
-  return t !== undefined && (t.kind === 'vec' || t.kind === 'vec64') ? t.n : undefined;
+  return t !== undefined && isVectorType(t) ? t.n : undefined;
 }
 /** A type the runtime holds as one number or bool, which a vector operation hands every
  *  component. */
@@ -385,13 +387,6 @@ function wrapped(js: string, t: ShaderType, S: FnCtx): string {
 /** `terms` added up from 0 in order, the way `reduce((s, t) => s + t, 0)` adds them. */
 const sumOf = (terms: readonly string[]): string => terms.reduce((s, t) => `(${s} + ${t})`, '0');
 
-/** The per-component builtin `name`, if it is one. */
-function componentwiseOf(name: string): Componentwise | undefined {
-  return Object.hasOwn(COMPONENTWISE, name)
-    ? (COMPONENTWISE as Readonly<Record<string, Componentwise>>)[name]
-    : undefined;
-}
-
 /** Where a call goes, decided in the interpreter's order (oracle.ts, `evalExpr`'s `call`). */
 type CallKind =
   | 'barrier'
@@ -409,9 +404,6 @@ function callKind(e: Call, fnNames: ReadonlySet<string>): CallKind {
   if (intrinsic && isBarrierIntrinsic(e.fn)) return 'barrier';
   if (intrinsic && isAtomicIntrinsic(e.fn)) return 'atomic';
   if (intrinsic && (isCheckCall(e) || e.fn.startsWith('console.'))) return 'console';
-  // f32→u32/i32 SATURATES per WGSL — the SAME static-type branch the interpreter takes
-  // (oracle.ts 'call'), baked at compile time so the twins stay bit-identical. Integer sources
-  // fall through to the wrapping BUILTINS forms.
   if (e.fn === 'u32' || e.fn === 'i32') {
     const src = e.args[0]!.type;
     if (src.kind === 'f64' || (src.kind === 'scalar' && src.scalar === 'f32')) return 'saturate';
@@ -841,7 +833,7 @@ function constructLanes(
   n: number,
   S: FnCtx,
 ): Lanes | undefined {
-  const elem = e.type.kind === 'vec' ? e.type.elem : undefined;
+  const elem = elemKindOf(e.type);
   const splat = e.args.length === 1 && !isArrayValued(e.args[0]!.type);
   let count = 0;
   for (const a of e.args) {
@@ -998,7 +990,7 @@ function emit(e: Expr, S: FnCtx): Js {
     // the honest answer; substituting 0 would make the oracle silently disagree with the
     // GPU, which is the one thing a reference implementation must never do.
     case 'externref':
-      throw new CodegenUnsupported(`host-provided global '${e.name}' has no CPU value`);
+      throw new CodegenUnsupported(noHostValue('cpu', 'global', e.name));
     case 'param':
     case 'varref':
       return { js: readVar(e.name, S), atom: true };
@@ -1031,6 +1023,7 @@ function emit(e: Expr, S: FnCtx): Js {
       return { js: e.lop === '&&' ? `(${a} && ${b})` : `(${a} || ${b})` };
     }
     case 'call':
+      if (isPlaceholder(e.fn)) throw new CodegenUnsupported(noHostValue('cpu', 'function', e.fn));
       return emitCall(e, S);
     case 'member': {
       if (isArrayValued(e.base.type)) {
@@ -1137,6 +1130,8 @@ function emitCall(e: Call, S: FnCtx): Js {
       };
     }
     case 'saturate':
+      if (elemKindOf(e.args[0]!.type) === 'f64')
+        return { js: `${helper(S, 'cvt')}(${args[0]}, "f64", ${q(e.fn)})` };
       return { js: `${helper(S, e.fn === 'u32' ? 'u32Sat' : 'i32Sat')}(${args[0]})` };
     case 'transpose': {
       const t = e.args[0]!.type as Extract<ShaderType, { kind: 'mat' }>;
@@ -1215,11 +1210,7 @@ function emitBinop(e: Extract<Expr, { op: 'binop' }>, S: FnCtx): Js {
   // interpreter dispatches (values are type-blind number[] at runtime).
   // The SHAPE is baked in from the static type: a flat list cannot tell a mat2x3 from a
   // mat3x2, and the two multiply differently (#149).
-  if (
-    e.bop === '*' &&
-    e.a.type.kind === 'mat' &&
-    (e.b.type.kind === 'vec' || e.b.type.kind === 'vec64')
-  )
+  if (e.bop === '*' && e.a.type.kind === 'mat' && isVectorType(e.b.type))
     return {
       js: `${helper(S, 'matVecShaped')}(${a}, ${b}, ${e.a.type.cols}, ${e.a.type.rows})`,
       fresh: true,
@@ -1230,7 +1221,7 @@ function emitBinop(e: Extract<Expr, { op: 'binop' }>, S: FnCtx): Js {
       fresh: true,
     };
   // vecR * matCxR — the row-vector product, `transpose(m) * v`.
-  if (e.bop === '*' && e.a.type.kind === 'vec' && e.b.type.kind === 'mat')
+  if (e.bop === '*' && isVectorType(e.a.type) && e.b.type.kind === 'mat')
     return {
       js: `${helper(S, 'vecMatShaped')}(${a}, ${b}, ${e.b.type.cols}, ${e.b.type.rows})`,
       fresh: true,
@@ -1297,8 +1288,8 @@ function emitConstruct(e: Extract<Expr, { op: 'construct' }>, S: FnCtx): Js {
   // kind differs from the constructed vector's is converted, which is the same
   // convertComponent(s) the interpreter calls — WGSL's element-CONVERTING constructor,
   // vecN<T>(v: vecN<S>).
-  const elem = e.type.kind === 'vec' ? e.type.elem : undefined;
-  const n = e.type.kind === 'vec' || e.type.kind === 'vec64' ? e.type.n : 0;
+  const elem = elemKindOf(e.type);
+  const n = isVectorType(e.type) ? e.type.n : 0;
   const cvt = (a: Expr): string => {
     const src = emitExpr(a, S);
     const from = elemKindOf(a.type);
@@ -1670,7 +1661,7 @@ export function generateModuleJs(
   // materialises plain-const assignables into var bindings; froundF32 makes f32
   // arithmetic round like the target's — X-GIS #2426, and it must be the same rewrite in
   // the same place, or the two engines stop being differentials of each other).
-  validate(m);
+  m = validateForCpu(m);
   const av = autoVars(m);
   const mv = opts?.precision === 'f32' ? froundF32(av) : av;
 

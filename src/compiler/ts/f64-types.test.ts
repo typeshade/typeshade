@@ -4,12 +4,11 @@ import { describe, expect, it } from 'bun:test';
 import { compile } from '../../index.js';
 import { compileTsSource } from './source-file.js';
 import { compileModule } from '../../core/oracle.js';
-import { LIBM } from '../../core/cpu-runtime.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { startDebugSession } from '../../debug/session.js';
 import { fp64Lower } from '../../core/passes/fp64-lower.js';
 import { splitF64 } from '../../core/fp64/df64-lib.js';
-import { F64_SCALAR_TWINS, F64_VEC_TWINS } from '../../core/fp64/twins.js';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { TS_CODES } from './codes.js';
 
@@ -44,56 +43,7 @@ function bothWays(src: string, args: readonly number[]): { double: number; emula
   return { double, emulated: lowered[0]! + lowered[1]! };
 }
 
-const SCALAR_TWINS: Readonly<Record<string, { call: string; args: number[]; want: number }>> = {
-  sqrt: { call: 'sqrt(a)', args: [2], want: Math.sqrt(2) },
-  abs: { call: 'abs(a)', args: [-0.75], want: 0.75 },
-  floor: { call: 'floor(a)', args: [-2.25], want: -3 },
-  fract: { call: 'fract(a)', args: [2.25], want: 0.25 },
-  round: { call: 'round(a)', args: [2.5], want: 2 },
-  min: { call: 'min(a, b)', args: [0.25, -0.5], want: -0.5 },
-  max: { call: 'max(a, b)', args: [0.25, -0.5], want: 0.25 },
-  mix: { call: 'mix(a, b, 0.25)', args: [1, 3], want: 1.5 },
-  sin: { call: 'sin(a)', args: [0.5], want: LIBM.sinF64(0.5) },
-  cos: { call: 'cos(a)', args: [0.5], want: LIBM.cosF64(0.5) },
-};
-
-describe('every builtin the fp64 pass has a twin for', () => {
-  it('the case table covers the twin table exactly, so a new twin cannot land untested', () => {
-    expect(Object.keys(SCALAR_TWINS).sort()).toEqual([...F64_SCALAR_TWINS]);
-  });
-
-  it.each(Object.entries(SCALAR_TWINS))(
-    'lowers %s from source on an f64 and the CPU matches the double',
-    (name, { call, args, want }) => {
-      const params = args.map((_, i) => `${'ab'[i]}: f64`).join(', ');
-      const { double, emulated } = bothWays(
-        `"use typeshade"\nexport function k(${params}): f64 { return ${call} }\n`,
-        args,
-      );
-      expect(double, `${name} on the f64 oracle`).toBe(want);
-      expect(Math.abs(emulated - want), `${name} on the lowered f32 oracle`).toBeLessThan(
-        Math.max(Math.abs(want), 1) * 1e-6,
-      );
-    },
-  );
-
-  it.each([...F64_VEC_TWINS])('accepts %s on a vec64 from source', (name) => {
-    const arity = name === 'min' || name === 'max' || name === 'dot' || name === 'distance' ? 2 : 1;
-    const args = ['a', 'b'].slice(0, arity).join(', ');
-    const call = name === 'mix' ? 'mix(a, b, 0.25)' : `${name}(${args})`;
-    const params =
-      name === 'mix'
-        ? 'a: vec3f64, b: vec3f64'
-        : arity === 2
-          ? 'a: vec3f64, b: vec3f64'
-          : 'a: vec3f64';
-    const ret = name === 'dot' || name === 'length' || name === 'distance' ? 'f64' : 'vec3f64';
-    expect(
-      errorsOf(`"use typeshade"\nexport function k(${params}): ${ret} { return ${call} }\n`),
-      name,
-    ).toEqual([]);
-  });
-
+describe('round and length of an f64 lowered by the fp64 pass', () => {
   const TIES: readonly (readonly [number, number])[] = [
     [0.5, 0],
     [1.5, 2],
@@ -134,59 +84,23 @@ export function k(a: f64, b: f64, c: f64): f64 {
   });
 });
 
-const NO_TWIN = ['ceil', 'trunc', 'sign', 'exp', 'log', 'pow', 'tan', 'step', 'inverseSqrt'];
-
-describe('every builtin it has no twin for', () => {
-  it('none of the NO_TWIN names is actually a twin', () => {
-    expect(
-      NO_TWIN.filter((n) => F64_SCALAR_TWINS.includes(n) || F64_VEC_TWINS.includes(n)),
-    ).toEqual([]);
-  });
-
-  it.each(NO_TWIN)('refuses %s at the call span with the twin list', (name) => {
-    const arity = name === 'pow' || name === 'step' ? 2 : 1;
-    const params = ['a: f64', 'b: f64'].slice(0, arity).join(', ');
-    const args = ['a', 'b'].slice(0, arity).join(', ');
-    const spelled = name === 'pow' ? 'Math.pow' : name;
-    const errors = errorsOf(
-      `"use typeshade"\nexport function k(${params}): f64 { return ${spelled}(${args}) }\n`,
+describe('a builtin that has no f64 form', () => {
+  it('refuses an f64 by the sentence of its own signature, on both halves', () => {
+    bothRefuse(
+      `"use typeshade";\nexport function k(a: f64): f32 { return quantizeToF16(a); }\n`,
+      'TS8003',
+      'quantizeToF16 takes an f32 or a vector of them; got f64.',
     );
-    expect(errors).toHaveLength(1);
-    expect(errors[0]).toBe(
-      `${spelled} has no emulated-double form; got f64. On an f64 the pass lowers ` +
-        `abs, cos, floor, fract, max, min, mix, round, sin and sqrt — narrow first, ` +
-        `e.g. ${spelled}(f32(x)).`,
+    bothRefuse(
+      `"use typeshade";\nexport function k(a: vec2f64): u32 { return pack2x16float(a); }\n`,
+      'TS8003',
+      'pack2x16float takes a vec2; got vec2f64. WGSL gives it one overload, and GLSL ES 3.00 the same.',
     );
-  });
-
-  it('names the vec64 list, reductions included, on a vector operand', () => {
-    const errors = errorsOf(
-      `"use typeshade"\nexport function k(a: vec3f64): vec3f64 { return ceil(a) }\n`,
-    );
-    expect(errors).toEqual([
-      'ceil has no emulated-double form; got vec3f64. On a vector of doubles the pass ' +
-        'lowers abs, cos, distance, dot, floor, fract, length, max, min, mix, normalize, ' +
-        'round and sin — narrow first, e.g. ceil(vec3(v)).',
-    ]);
-    expect(
-      errorsOf(`"use typeshade"\nexport function k(p: vec3f64): f32 { return f32(p) }\n`),
-    ).not.toEqual([]);
-    expect(
-      errorsOf(`"use typeshade"\nexport function k(p: vec3f64): vec3 { return ceil(vec3(p)) }\n`),
-    ).toEqual([]);
-  });
-
-  it('refuses an f64 blend factor, which the df64 mix body takes as a plain f32', () => {
-    expect(
-      errorsOf(
-        `"use typeshade"\nexport function k(a: f64, b: f64, t: f64): f64 { return mix(a, b, t) }\n`,
-      ),
-    ).toEqual(['mix blends emulated doubles by a plain f32 interpolant; got f64. Write f32(t).']);
   });
 });
 
 describe('the reductions on a vec64', () => {
-  it('types length, distance and dot on a vec64 as f64 and refuses determinant', () => {
+  it('types length, distance, dot and determinant as f64', () => {
     expect(
       errorsOf(`"use typeshade";
 export function k(a: vec3f64, b: vec3f64): f64 {
@@ -197,13 +111,7 @@ export function k(a: vec3f64, b: vec3f64): f64 {
 }
 `),
     ).toEqual([]);
-    expect(
-      errorsOf(`"use typeshade"\nexport function k(m: mat4<f64>): f64 { return determinant(m) }\n`),
-    ).toEqual([
-      'determinant has no emulated-double form; got mat4x4<f64>: the fp64 pass lowers only ' +
-        '* and transpose on a matrix of doubles, so declare the matrix mat4 where you need ' +
-        'its determinant.',
-    ]);
+    bothTake(`"use typeshade";\nexport function k(m: mat4<f64>): f64 { return determinant(m); }\n`);
     expect(
       errorsOf(
         `"use typeshade"\nexport function k(m: mat4<f64>): mat4<f64> { return transpose(m) }\n`,
@@ -251,7 +159,7 @@ export function k(a: vec${n}f64, b: vec${n}f64): vec${n}b {
   it('refuses a vec64 beside a scalar, and names the splat that compiles', () => {
     const refusal = (op: string, pair: string, n: number): string =>
       `${TS_CODES.TYPE_MISMATCH} Type mismatch: cannot ${op} ${pair}. A vector of doubles ` +
-      `combines with a scalar only through + - * /; splat the scalar with vec${n}f64(f64(x)) ` +
+      `combines with a scalar only through + - * / %; splat the scalar with vec${n}f64(f64(x)) ` +
       `to get a vector.`;
     for (const [params, ret, body, want] of [
       ['a: vec3f64, b: f64', 'vec3b', 'return a < b;', refusal('compare', 'vec3f64 and f64', 3)],
@@ -290,13 +198,19 @@ export function declared(a: vec3f64, b: f64): vec3b { const v: vec3f64 = vec3f64
   });
 
   it('still refuses a vec64 beside another width or a vector of f32, whose fix is no splat', () => {
-    for (const b of ['vec2f64', 'vec3']) {
+    for (const [b, why] of [
+      ['vec2f64', 'Vectors must have the same size.'],
+      [
+        'vec3',
+        'A vector of f32 is not widened to a vector of doubles; convert it with vec3f64(x).',
+      ],
+    ] as const) {
       expect(
         codedErrorsOf(
           `"use typeshade";\nexport function k(a: vec3f64, b: ${b}): vec3b { return a < b; }\n`,
         ),
       ).toEqual([
-        `${TS_CODES.TYPE_MISMATCH} Type mismatch: cannot compare vec3f64 and ${b}. Types must match.`,
+        `${TS_CODES.TYPE_MISMATCH} Type mismatch: cannot compare vec3f64 and ${b}. ${why}`,
       ]);
     }
     for (const [body, want] of [
@@ -313,33 +227,52 @@ export function declared(a: vec3f64, b: f64): vec3b { const v: vec3f64 = vec3f64
         `"use typeshade";\nexport function k(a: vec3f64, b: f64): vec3f64 { return a & b; }\n`,
       ),
     ).toEqual([
-      `${TS_CODES.TYPE_MISMATCH} Bitwise "&" needs i32 or u32 operands, got vec3f64. Narrow ` +
-        `and convert first, e.g. vec3u(vec3(a)) & vec3u(vec3(b)).`,
+      `${TS_CODES.TYPE_MISMATCH} Bitwise "&" needs i32 or u32 operands, got vec3f64. Convert ` +
+        `first, e.g. vec3u(a) & vec3u(b).`,
     ]);
   });
 
-  it('refuses a select of vec64 arms by a mask with the reason, not a count the arms meet', () => {
-    for (const n of [2, 3, 4]) {
-      expect(
-        codedErrorsOf(`"use typeshade";
-export function k(a: vec${n}f64, b: vec${n}f64): vec${n}f64 { return select(a, b, a < b); }
-`),
-        `vec${n}f64`,
-      ).toEqual([
-        `${TS_CODES.TYPE_MISMATCH} select with a vec${n}b condition has no emulated-double ` +
-          `form; got vec${n}f64 arms. The fp64 pass picks a vector of doubles whole, by one ` +
-          `bool — narrow the arms, select(vec${n}(a), vec${n}(b), m), or keep the doubles with ` +
-          `min(a, b) or max(a, b) where the pick is a componentwise minimum or maximum.`,
-      ]);
-    }
+  const WIDE = 'A vector of f32 is not widened to a vector of doubles; convert it with vec3f64(x).';
+  const NARROW =
+    'A vector of doubles is not narrowed to a vector of f32; convert the value with vec3(x).';
+  it.each([
+    ['const r: vec3 = a;', 'let/const r vec3 and vec3f64', NARROW, 'const r: vec3 = vec3(a);'],
+    ['let r = b; r = a;', 'assign vec3f64 to vec3', NARROW, 'let r = b; r = vec3(a);'],
+    ['let r = b; r += a;', '+= vec3 and vec3f64', NARROW, 'let r = b; r += vec3(a);'],
+    ['const r: vec3f64 = b;', 'let/const r vec3f64 and vec3', WIDE, 'const r = vec3f64(b);'],
+    ['let r = a; r = b;', 'assign vec3 to vec3f64', WIDE, 'let r = a; r = vec3f64(b);'],
+    ['let r = a; r += b;', '+= vec3f64 and vec3', WIDE, 'let r = a; r += vec3f64(b);'],
+    ['const r = b + a;', '+ vec3 and vec3f64', WIDE, 'const r = vec3f64(b) + a;'],
+    [
+      'const r: vec3i = a;',
+      'let/const r vec3i and vec3f64',
+      'Vectors must have the same element type; convert the value with vec3i(x).',
+      'const r: vec3i = vec3i(a);',
+    ],
+  ])('names the conversion that `%s` needs', (written, types, why, fixed) => {
+    const program = (body: string): string =>
+      `"use typeshade";\nexport function f(a: vec3f64, b: vec3): void { ${body} }\n`;
+    bothRefuse(program(written), TS_CODES.TYPE_MISMATCH, `Type mismatch: cannot ${types}. ${why}`);
+    bothTake(program(fixed));
+  });
+
+  it('takes a select of vec64 arms by a mask, and refuses a mask of another width', () => {
+    const picked = bothTake(`"use typeshade";
+export function k(a: vec3f64, b: vec3f64): vec3f64 { return select(a, b, a < b); }
+`).result;
     expect(
-      codedErrorsOf(`"use typeshade";
+      picked.eval('k', [
+        [1, 5, 3],
+        [4, 2, 6],
+      ]),
+    ).toEqual([4, 5, 6]);
+    bothRefuse(
+      `"use typeshade";
 export function k(a: vec3f64, b: vec3f64, m: vec2b): vec3f64 { return select(a, b, m); }
-`),
-    ).toEqual([
-      `${TS_CODES.TYPE_MISMATCH} select with a vec2b condition picks per component and ` +
-        `needs 2-component arms; got vec3f64.`,
-    ]);
+`,
+      'TS8003',
+      'select with a vec2b condition picks per component and needs 2-component arms; got vec3f64.',
+    );
   });
 
   it('names only picks that compile, each the one the refused select meant', () => {
@@ -475,30 +408,34 @@ export function k(s: f64, t: f32): f64 {
     }
   });
 
-  it('keeps f64() of a negated integer refused, on both halves', () => {
-    const src = `"use typeshade";\nexport function k(): f64 { return f64(-i32(3)); }\n`;
-    const refusal = 'TS8003 f64() widens an f32, got i32. Cast to f32 first, e.g. f64(f32(x)).';
-    expect(codedErrorsOf(src)).toEqual([refusal]);
-    expect(editorSays(src)).toEqual([refusal]);
+  it('widens a negated integer by f64(), on both halves', () => {
+    const { result } = bothTake(
+      `"use typeshade";\nexport function k(): f64 { return f64(-i32(3)); }\n`,
+    );
+    expect(result.eval('k', [])).toBe(-3);
   });
 
-  it('refuses % on an f64 AT THE OPERATOR, not from the backend', () => {
-    for (const body of [
-      'export function k(a: f64, b: f64): f64 { return a % b }',
-      'export function k(a: f64): f64 { return a % 2. }',
-      'export function k(a: vec3f64, b: vec3f64): vec3f64 { return a % b }',
-    ]) {
-      const errors = errorsOf(`"use typeshade"\n${body}\n`);
-      expect(errors, body).toHaveLength(1);
-      expect(errors[0], body).toMatch(
-        /^Cannot % (f64|vec3f64): the emulated double has no remainder/,
-      );
-    }
-    const compound = errorsOf(
-      `"use typeshade"\nexport function k(a: f64): f64 { let x: f64 = a; x %= 2.; return x }\n`,
+  it('gives a math call of written numbers the double, and leaves Math.fround an f32', () => {
+    const { result } = bothTake(`"use typeshade";
+export function root(): f64 { const r: f64 = Math.sqrt(2); return r; }
+`);
+    expect(result.eval('root', [])).toBe(Math.sqrt(2));
+    bothRefuse(
+      `"use typeshade";\nexport function k(): f64 { const r: f64 = Math.fround(0.1); return r; }\n`,
+      'TS8003',
+      'Type mismatch: cannot let/const r f64 and f32. An f32 is not widened here; convert it with f64(x).',
     );
-    expect(compound).toHaveLength(1);
-    expect(compound[0]).toMatch(/^Cannot %= f64: the emulated double has no remainder/);
+  });
+
+  it('takes the remainder of an f64, as an operator and as a compound assignment', () => {
+    const { result } = bothTake(`"use typeshade";
+export function k(a: f64, b: f64): f64 { return a % b; }
+export function written(a: f64): f64 { return a % 2; }
+export function assigned(a: f64): f64 { let x: f64 = a; x %= 2; return x; }
+`);
+    expect(result.eval('k', [7.5, 2])).toBe(1.5);
+    expect(result.eval('written', [7.5])).toBe(1.5);
+    expect(result.eval('assigned', [-7.5])).toBe(-1.5);
   });
 });
 
@@ -508,42 +445,27 @@ describe('a vec64 built from an f32', () => {
       .diagnostics.filter((d) => d.category === 'error')
       .map((d) => `${d.code} ${d.message}`);
 
-  it('refuses an f32 splat, and names the f64() that compiles', () => {
-    expect(refused('', 'vec3f64', 'vec3f64(0.5)')).toEqual([
-      'TS8019 vec3f64 splats an f64; got f32. Widen the scalar first: vec3f64(f64(x)).',
-    ]);
+  it('refuses a typed f32 splat, and names the f64() that compiles', () => {
     const splat = (spelled: string, n: number): string =>
       `TS8019 ${spelled} splats an f64; got f32. Widen the scalar first: vec${n}f64(f64(x)).`;
     for (const [params, ret, body, want] of [
       ['t: f32', 'vec3f64', 'vec3f64(t)', splat('vec3f64', 3)],
-      ['', 'vec3f64', 'vec3f64(-0.5)', splat('vec3f64', 3)],
-      ['', 'vec3f64', 'vec3f64(Math.PI)', splat('vec3f64', 3)],
-      ['', 'vec3f64', 'vec3f64(1. / 3.)', splat('vec3f64', 3)],
       ['p: vec3', 'vec3f64', 'vec3f64(p.y)', splat('vec3f64', 3)],
-      ['', 'vec2f64', 'vec2f64(0.5)', splat('vec2f64', 2)],
       ['t: f32', 'vec4f64', 'vec4f64(t)', splat('vec4f64', 4)],
-      ['', 'vec3f64', 'vec3<f64>(0.5)', splat('vec3<f64>', 3)],
+      ['t: f32', 'vec2f64', 'vec2<f64>(t)', splat('vec2<f64>', 2)],
     ] as const) {
       expect(refused(params, ret, body), body).toEqual([want]);
     }
   });
 
-  it('refuses f32 components, and names f64() of each', () => {
-    expect(refused('', 'vec3f64', 'vec3f64(0.5, 0.5, 0.5)')).toEqual([
-      'TS8003 vec3f64 takes f64 components; got f32. Widen each f32 component first, e.g. ' +
-        'vec3f64(f64(x), f64(y), f64(z)).',
-    ]);
+  it('refuses typed f32 components, and names f64() of each', () => {
     const compose = (spelled: string, lanes: string): string =>
       `TS8003 ${spelled} takes f64 components; got f32. Widen each f32 component first, e.g. ` +
       `vec${lanes.length}f64(${[...lanes].map((c) => `f64(${c})`).join(', ')}).`;
     for (const [params, ret, body, want] of [
       ['t: f32', 'vec3f64', 'vec3f64(t, t, t)', compose('vec3f64', 'xyz')],
       ['s: f64, t: f32', 'vec3f64', 'vec3f64(s, t, s)', compose('vec3f64', 'xyz')],
-      ['v: vec2f64', 'vec3f64', 'vec3f64(v, 0.5)', compose('vec3f64', 'xyz')],
       ['v: vec2f64, t: f32', 'vec3f64', 'vec3f64(t, v)', compose('vec3f64', 'xyz')],
-      ['s: f64', 'vec2f64', 'vec2f64(s, 0.5)', compose('vec2f64', 'xy')],
-      ['', 'vec4f64', 'vec4f64(1., 2., 3., 4.)', compose('vec4f64', 'xyzw')],
-      ['', 'vec3f64', 'vec3<f64>(0.5, 0.5, 0.5)', compose('vec3<f64>', 'xyz')],
     ] as const) {
       expect(refused(params, ret, body), body).toEqual([want]);
     }
@@ -560,7 +482,6 @@ describe('a vec64 built from an f32', () => {
       ['', 'vec3f64', 'vec3f64(0.5, 0.5)', count],
       ['i: i32', 'vec3f64', 'vec3f64(i, i, i)', element('f64')],
       ['i: i32', 'vec3f64', 'vec3f64(i, 0.5, 0.5)', element('f64')],
-      ['v: vec3', 'vec3f64', 'vec3f64(v)', element('f64')],
       ['v: vec2', 'vec3f64', 'vec3f64(v, 0.5)', element('f64')],
       ['t: f32', 'vec3u', 'vec3u(t)', count],
       ['t: f32', 'vec3i', 'vec3i(t, t, t)', element('i32')],
@@ -630,14 +551,10 @@ export function k(a: f64, b: f64, c: f64): f64 {
     expect(emulated).toBe(123);
   });
 
-  it('refuses a dynamic lane, which is a swizzle by a value neither target spells', () => {
-    expect(
-      errorsOf(`"use typeshade"\nexport function k(a: vec3f64, i: i32): f64 { return a[i] }\n`),
-    ).toEqual([
-      'A vec3f64 is indexed by a constant lane, since an emulated double is a pair of ' +
-        'hi/lo planes and a lane of it is a swizzle of both; write v.x, v.y or a whole-number ' +
-        'index.',
-    ]);
+  it('takes a lane by a run-time index, read and written', () => {
+    bothTake(`"use typeshade";
+export function k(a: vec3f64, i: i32): f64 { let r = a; r[i] *= 2; return r[i] + a[i]; }
+`);
   });
 
   it('refuses a lane past the end', () => {

@@ -1,3 +1,4 @@
+import { asOneUnit } from '../../sequence/moved.js';
 import type { AsExpression, SatisfiesExpression, TypeAssertion } from 'typescript/ast';
 import {
   isAsExpression,
@@ -6,7 +7,9 @@ import {
   isTypeAssertion,
 } from 'typescript/ast/is';
 import { counterDefaultI32, inferredReadAt, readsUndecided } from '../../use-inference.js';
-import { originOf, withReadTypes, peekingReads } from '../../abstract-const.js';
+import { originOf, withReadTypes } from '../../abstract-const.js';
+import { peeking } from '../peek.js';
+import { copyOfStep } from './step-copies.js';
 import type { AbstractConst } from '../../abstract-const/types.js';
 import { localNumericInference } from '../../local-numeric-inference.js';
 import { SyntaxKind } from 'typescript/ast';
@@ -77,7 +80,7 @@ export function lowerHeaderClause(
   );
   const hoisted = scope.takeHoisted(mark);
   if (lowered === undefined) return undefined;
-  const list = [...hoisted, ...(Array.isArray(lowered) ? lowered : [lowered])];
+  const list = asOneUnit(hoisted, Array.isArray(lowered) ? lowered : [lowered]);
   if (stamp) for (const s of list) withSpan(s, sourceFile, clause);
   return list;
 }
@@ -111,32 +114,38 @@ export function openFor(
       target: w,
       expr: { op: 'binop', type: i32T, bop: '+', a: w, b: { op: 'lit', type: i32T, value: 1 } },
     },
-    body: update.length === 0 ? body : withUpdates(body, update, true),
+    body: update.length === 0 ? body : withUpdates(body, update, true, scope),
   };
   return pre.length === 0 ? loop : [...pre, loop];
 }
 
-function withUpdates(body: readonly Stmt[], update: readonly Stmt[], atEnd: boolean): Stmt[] {
-  const copy = (): Stmt[] => update.map((s) => cloneIr(s));
+function withUpdates(
+  body: readonly Stmt[],
+  update: readonly Stmt[],
+  atEnd: boolean,
+  scope: LoweringScope,
+): Stmt[] {
   const out: Stmt[] = [];
   for (const s of body) {
     switch (s.s) {
       case 'continue':
-        out.push(...copy(), s);
+        out.push(...copyOfStep(update, scope), s);
         break;
       case 'if':
         out.push({
           ...s,
-          arms: s.arms.map((a) => ({ ...a, body: withUpdates(a.body, update, false) })),
-          ...(s.elseBody !== undefined ? { elseBody: withUpdates(s.elseBody, update, false) } : {}),
+          arms: s.arms.map((a) => ({ ...a, body: withUpdates(a.body, update, false, scope) })),
+          ...(s.elseBody !== undefined
+            ? { elseBody: withUpdates(s.elseBody, update, false, scope) }
+            : {}),
         });
         break;
       case 'switch':
         out.push({
           ...s,
-          cases: s.cases.map((c) => ({ ...c, body: withUpdates(c.body, update, false) })),
+          cases: s.cases.map((c) => ({ ...c, body: withUpdates(c.body, update, false, scope) })),
           ...(s.defaultBody !== undefined
-            ? { defaultBody: withUpdates(s.defaultBody, update, false) }
+            ? { defaultBody: withUpdates(s.defaultBody, update, false, scope) }
             : {}),
         });
         break;
@@ -148,7 +157,7 @@ function withUpdates(body: readonly Stmt[], update: readonly Stmt[], atEnd: bool
   const leaves =
     last !== undefined &&
     (last.s === 'continue' || last.s === 'break' || last.s === 'return' || last.s === 'discard');
-  if (atEnd && !leaves) out.push(...copy());
+  if (atEnd && !leaves) out.push(...update.map((s) => cloneIr(s)));
   return out;
 }
 
@@ -235,7 +244,10 @@ export function lowerHeaderCounter(
   const annotated = decl.type
     ? mapTsTypeToShaderType(decl.type, sourceFile, diagnostics)
     : undefined;
-  let init = scope.lower.expression(written, sourceFile, scope, diagnostics);
+  const first = scope.tentatively(() =>
+    scope.lower.expression(written, sourceFile, scope, diagnostics),
+  );
+  let init = first.value;
   if (!init) return undefined;
   let start: Expression = written;
   while (isParenthesizedExpression(start)) start = start.expression;
@@ -243,7 +255,7 @@ export function lowerHeaderCounter(
   const boundExpr =
     bound === undefined
       ? undefined
-      : peekingReads(() => scope.lower.expression(bound, sourceFile, scope, []));
+      : peeking(scope, (unsaid) => scope.lower.expression(bound, sourceFile, scope, unsaid));
   const boundType = boundExpr?.type;
   const stated = unwrapStart(written);
   const floatWritten = isNumericLiteral(stated) && !isIntegerWritten(stated);
@@ -253,11 +265,12 @@ export function lowerHeaderCounter(
   const fromConstant = origin !== undefined && origin.reaches.length > 0;
   const onMain = fromConstant ? mainReadTypes(origin.reaches, sourceFile) : undefined;
   if (onMain !== undefined) {
-    const scratch: TsCompilerDiagnostic[] = [];
-    const again = withReadTypes(onMain, () =>
-      scope.lower.expression(written, sourceFile, scope, scratch),
-    );
-    if (again !== undefined) init = again;
+    const again = (said: TsCompilerDiagnostic[]): Expr | undefined =>
+      withReadTypes(onMain, () => scope.lower.expression(written, sourceFile, scope, said));
+    if (peeking(scope, again) !== undefined) {
+      first.drop();
+      init = again([])!;
+    }
   }
   const conversion = decl.type === undefined && statesItsType(stated, builtin, sourceFile);
   const quotient = annotated === undefined && readsRefusedQuotient(init);

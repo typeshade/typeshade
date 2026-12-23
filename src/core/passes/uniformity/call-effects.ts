@@ -1,4 +1,5 @@
 import type { Expr, FuncDecl, Stmt } from '../../ir/nodes.js';
+import { isHostCall } from '../../ir/host-functions.js';
 import { DERIVATIVE_INTRINSICS } from '../../intrinsics.js';
 import { eachOperand } from '../access.js';
 import { pickedBySelect } from './flow.js';
@@ -53,6 +54,7 @@ export function effectsOf(
   placed: ReadonlySet<number>,
   callee: (call: Call, places: ReadonlySet<string>) => Effects | undefined,
   sourceOf: (name: string) => NonUniformSource | undefined,
+  hostFns: ReadonlySet<string>,
 ): Effects {
   let result = NONE;
   const objects = new Map<number, Taint>();
@@ -79,8 +81,9 @@ export function effectsOf(
     if (e.op === 'call') {
       const summary = callee(e, places);
       if (summary !== undefined) return callOf(e, summary, at);
-      if (e.declRef === undefined && e.fn === 'workgroupUniformLoad') return NONE;
-      if (e.declRef === undefined && DERIVATIVE_INTRINSICS.has(e.fn))
+      const builtin = e.declRef === undefined && !isHostCall(e, hostFns);
+      if (builtin && e.fn === 'workgroupUniformLoad') return NONE;
+      if (builtin && DERIVATIVE_INTRINSICS.has(e.fn))
         return union({ params: new Set(), nonUniform: 'derivative' });
     }
     const parts: Taint[] = [];

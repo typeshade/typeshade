@@ -1,4 +1,5 @@
 // Implements: Rule 3.2, Rule 6.6 (docs/language-design.md; traced in reqs/).
+import { hostSpellingsOf } from './host-spelling.js';
 import type { ModuleDecl } from './ir/index.js';
 import { freshSpelling } from './passes/variable-names.js';
 import { stageOf } from './ir/index.js';
@@ -86,7 +87,7 @@ export function respellEntryInterface(
       spelled.funcs,
       m.funcs.filter((f) => stageOf(f) === undefined).map((f) => f.name),
     ),
-    ...(m.externs ?? []).map((x) => x.spelling?.glsl ?? x.name),
+    ...hostSpellingsOf(m, 'glsl'),
   ]);
   for (const [name, kinds] of entryInterfaceGlobals(m, hostStructs)) {
     const clashes = (c: string): boolean =>

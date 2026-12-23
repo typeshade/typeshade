@@ -9,11 +9,11 @@ import { shiftParamDefaults } from '../param-defaults.js';
 export function withHandedCaptures(
   own: readonly CaptureKey[],
   targets: readonly { readonly fn: FuncDecl }[],
-  known: ReadonlyMap<string, readonly CaptureKey[]>,
+  keysOf: (fn: string) => readonly CaptureKey[],
 ): CaptureKey[] {
   const keys = [...own];
   for (const t of targets) {
-    for (const k of known.get(t.fn.name) ?? []) {
+    for (const k of keysOf(t.fn.name)) {
       if (keys.includes(k)) continue;
       if (k === THIS_CAPTURE) keys.unshift(k);
       else keys.push(k);
@@ -23,15 +23,10 @@ export function withHandedCaptures(
 }
 
 export function takeHiddenCaptures(
-  targets: readonly { readonly fn: FuncDecl }[],
+  keys: readonly CaptureKey[],
   stub: FuncDecl,
-  known: ReadonlyMap<string, readonly CaptureKey[]>,
   scope: LoweringScope,
-): {
-  readonly keys: CaptureKey[];
-  readonly captures: CaptureBinding[];
-} {
-  const keys = withHandedCaptures([], targets, known);
+): CaptureBinding[] {
   const hiddenName = hiddenNames(stub.params, scope.calleeTable());
   const captures: CaptureBinding[] = [];
   const hidden = keys.map((k): FuncDecl['params'][number] => {
@@ -48,5 +43,5 @@ export function takeHiddenCaptures(
   });
   (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
   shiftParamDefaults(stub, hidden.length);
-  return { keys, captures };
+  return captures;
 }

@@ -4,6 +4,7 @@ import { THIS_CAPTURE } from './context.js';
 import type { CaptureKey } from './file-functions.js';
 import { functionAround } from './lower/closures.js';
 import { capturedName } from './lower/local-functions/captures.js';
+import { isOuterThis } from './lower/this-owner.js';
 import { classFunctionOf } from './lower/class-methods/model.js';
 import { writtenFunctionOf } from './namespaces.js';
 import { fileRunTable } from './source-file/run-state.js';
@@ -37,6 +38,7 @@ function parametersOf(f: FuncDecl, captured: readonly CaptureKey[]): WrittenPara
   return f.params.map((p, i) => {
     const key = captured[i];
     if (key === THIS_CAPTURE || (hasObject && p.name === 'self_')) return OBJECT;
+    if (key !== undefined && isOuterThis(key)) return { name: 'this', from: 'around' };
     return key === undefined
       ? { name: p.name, from: 'parameter' }
       : { name: capturedName(key), from: isAround(key, f) ? 'around' : 'handed' };

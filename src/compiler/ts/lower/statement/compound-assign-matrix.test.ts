@@ -235,4 +235,35 @@ describe('*= by a matrix whose product is not the target type (#2673)', () => {
       `Type mismatch: ${sentence}. Types must match.`,
     );
   });
+
+  const WIDEN =
+    'A matrix of f32 is not widened to a matrix of doubles; convert it with mat3x3<f64>(x).';
+  const onDoubles = (body: string): string => `"use typeshade";
+export function f(v: vec3f64, m: mat3<f64>, n: mat2<f64>, k: mat3): void { ${body} }
+`;
+
+  it.each([
+    [
+      'let r = v; r *= n;',
+      'cannot *= vec3f64 and mat2x2<f64>. *= on a vec3f64 takes a mat3x3<f64>.',
+    ],
+    [
+      'let r = m; r *= n;',
+      'cannot *= mat3x3<f64> and mat2x2<f64>. *= on a mat3x3<f64> takes a mat3x3<f64>.',
+    ],
+    ['let r = v; r *= k;', `cannot *= vec3f64 and mat3x3. ${WIDEN}`],
+    ['let r = m; r *= k;', `cannot *= mat3x3<f64> and mat3x3. ${WIDEN}`],
+    [
+      'let r = k; r *= m;',
+      'cannot *= mat3x3 and mat3x3<f64>. A matrix of doubles is not narrowed to a matrix of f32; convert the value with mat3x3(x).',
+    ],
+    ['let r = m; r *= v;', 'cannot *= mat3x3<f64> and vec3f64. Types must match.'],
+    [
+      'let r = m; r *= i32(2);',
+      'cannot *= mat3x3<f64> and i32. A matrix takes a scalar of its own element type. Cast the scalar: f64(x).',
+    ],
+    ['let r = m; r /= 2.;', 'cannot /= mat3x3<f64> and f64. Types must match.'],
+  ])('refuses on doubles: %s', (body, sentence) => {
+    bothRefuse(onDoubles(body), 'TS8003', `Type mismatch: ${sentence}`);
+  });
 });

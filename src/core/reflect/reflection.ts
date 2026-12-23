@@ -121,12 +121,12 @@ export interface Reflection {
    *  ```
    */
   readonly requiredLanguageFeatures: readonly LanguageFeature[];
-  /** The host-provided globals this module references but does not declare: one entry per
-   *  {@link externVar} declarator, reported so a composer can check them against what the
-   *  host's prelude actually supplies. Always present; empty for a module that expects
-   *  nothing from its host. Host-provided functions ({@link externFn}) have no declaration to
-   *  report here; the `requires` list of an emitted fragment ({@link emitFragment}) covers
-   *  those by walking call sites. */
+  /** The host symbols the module expects and does not declare: each function of an
+   *  {@link externFn} declaration and each global of an {@link externVar} declaration that is
+   *  listed in `externs` and that a function of the module calls or reads. A composer checks them
+   *  against what the host supplies. Empty for a module that expects nothing from its host. A
+   *  function from a handle that is not listed has no declaration to report here; the `requires`
+   *  list of an emitted fragment ({@link emitFragment}) covers it. */
   readonly requires: readonly ExternRequirement[];
 }
 

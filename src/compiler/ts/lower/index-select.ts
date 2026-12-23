@@ -49,6 +49,9 @@ import {
 } from '../key-types.js';
 import { foldConstValue } from '../loop-bound/fold-const.js';
 import { foldIndexConst } from '../index-bound.js';
+import { vectorCtorType } from './expression-call/vector-ctor.js';
+import { productType } from '../operand-types.js';
+import { holdsDoubles, widenToDouble } from '../widen-to-double.js';
 import { carriedOf } from '../inferred-origin.js';
 
 export function lowerIndex(
@@ -131,32 +134,6 @@ function lowerIndexOf(
   if (ik !== 'i32' && ik !== 'u32') {
     pushDiag(diagnostics, sourceFile, node, 'Index must be i32 or u32.', TS_CODES.TYPE_MISMATCH);
     return undefined;
-  }
-  if (base.type.kind === 'vec64') {
-    if (idx.op !== 'lit' || typeof idx.value !== 'number' || !Number.isInteger(idx.value)) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `A ${authorTypeText(base.type)} is indexed by a constant lane, since an emulated double is a ` +
-          `pair of hi/lo planes and a lane of it is a swizzle of both; write v.x, v.y or a ` +
-          `whole-number index.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
-    const i = idx.value;
-    if (i < 0 || i >= base.type.n) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `Index ${i} is out of range for length ${base.type.n}.`,
-        TS_CODES.INDEX_OOB,
-      );
-      return undefined;
-    }
-    return { op: 'member', type: f64T, base, field: 'xyzw'[i]! };
   }
   const elem = indexElem(base.type);
   if (!elem) {
@@ -276,42 +253,27 @@ export function lowerSelect(
     pushDiag(diagnostics, sourceFile, node, refusal, TS_CODES.TYPE_MISMATCH);
     return undefined;
   }
-  return scope.selectWithSetup(cond, ifTrue, ifFalse, trueSetup, falseSetup);
+  return scope.selectWithSetup(node, cond, ifTrue, ifFalse, trueSetup, falseSetup);
 }
 
 export function matVecMul(left: Expr, right: Expr): Expr | undefined {
-  const lt = left.type;
-  const rt = right.type;
-  const mul = (type: ShaderType): Expr => ({ op: 'binop', type, bop: '*', a: left, b: right });
-  if (lt.kind === 'mat' && rt.kind === 'mat' && lt.elem === rt.elem && lt.cols === rt.rows) {
-    return mul({ kind: 'mat', cols: rt.cols, rows: lt.rows, elem: lt.elem });
-  }
-  if (lt.kind === 'mat' && rt.kind === 'vec' && lt.elem === rt.elem && lt.cols === rt.n) {
-    return mul({ kind: 'vec', n: lt.rows, elem: rt.elem });
-  }
-  if (lt.kind === 'vec' && rt.kind === 'mat' && lt.elem === rt.elem && rt.rows === lt.n) {
-    return mul({ kind: 'vec', n: rt.cols, elem: lt.elem });
-  }
-  if (lt.kind === 'mat' && lt.elem === 'f64' && rt.kind === 'vec64' && lt.cols === rt.n) {
-    return mul(rt);
-  }
-  if (lt.kind === 'mat' && lt.elem === 'f32' && rt.kind === 'scalar' && rt.scalar === 'f32')
-    return mul(lt);
-  if (lt.kind === 'scalar' && lt.scalar === 'f32' && rt.kind === 'mat' && rt.elem === 'f32')
-    return mul(rt);
-  return undefined;
+  const type = productType(left.type, right.type);
+  if (type === undefined) return undefined;
+  const [a, b] = holdsDoubles(type) ? [left, right].map(widenToDouble) : [left, right];
+  return { op: 'binop', type, bop: '*', a: a!, b: b! };
 }
 
 function indexElem(t: ShaderType): ShaderType | undefined {
   if (t.kind === 'array') return t.elem;
   if (t.kind === 'vec') return { kind: 'scalar', scalar: t.elem };
-  if (t.kind === 'mat' && t.elem === 'f32') return { kind: 'vec', n: t.rows, elem: 'f32' };
+  if (t.kind === 'vec64') return f64T;
+  if (t.kind === 'mat') return vectorCtorType(t.rows, t.elem);
   return undefined;
 }
 
 function indexBound(t: ShaderType): number | undefined {
   if (t.kind === 'array') return t.size;
-  if (t.kind === 'vec') return t.n;
+  if (t.kind === 'vec' || t.kind === 'vec64') return t.n;
   if (t.kind === 'mat') return t.cols;
   return undefined;
 }

@@ -80,7 +80,12 @@ describe('what an f64 counter costs an author, each with a sentence (OD-13)', ()
   it.each([
     ['j < 8', 'a += xs[j];', 'Index must be i32 or u32.'],
     ['j < 8', 'a += f32(hi(j));', 'Argument 1 of "hi" type mismatch.'],
-    ['j < ii', 'a += 1.;', 'Type mismatch: cannot compare f64 and i32. Types must match.'],
+    [
+      'j < ii',
+      'a += 1.;',
+      'Type mismatch: cannot compare f64 and i32 — no implicit int/float conversion. ' +
+        'Cast explicitly: f64(intVal) or i32(floatVal) / u32(floatVal).',
+    ],
   ])('for (let j = f64(0); %s; j++) { %s } is refused', (condition, body, sentence) => {
     bothRefuse(program(`for (let j = f64(0); ${condition}; j++) { ${body} }`), 'TS8003', sentence);
   });

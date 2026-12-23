@@ -9,6 +9,9 @@
 // noise the backends and optimizer passes introduce. Byte-level comparison already
 // has an owner (examples/emit-goldens.test.ts).
 
+import { isolateHostSymbols } from './passes/host-symbols.js';
+import { authoredOf } from './host-spelling.js';
+import { resolvedLines } from './semantic-diff/resolved-lines.js';
 import { typeKey, type ShaderType } from './ir/types.js';
 import {
   stageOf,
@@ -21,6 +24,7 @@ import {
 import { eachStmtExpr } from './ir/visit.js';
 import { reflect } from './reflect.js';
 import type { EmitPlugin } from './emit.js';
+import { declaredNames } from './semantic-diff/declared-names.js';
 
 /** An axis of difference {@link semanticDiff} can be told to disregard.
  *
@@ -119,24 +123,6 @@ const EMPTY_CANON: Canon = {
   consts: new Map(),
   locals: new Map(),
 };
-
-/** Names DECLARED by a body — the `let`/`var` binding sites, in source order.
- *  Mirrors mangle's own collector; a Set so a shadowed spelling counts once. */
-function declaredNames(body: readonly Stmt[], acc: Set<string>): void {
-  for (const s of body) {
-    if (s.s === 'let' || s.s === 'var') acc.add(s.name);
-    else if (s.s === 'if') {
-      for (const a of s.arms) declaredNames(a.body, acc);
-      if (s.elseBody) declaredNames(s.elseBody, acc);
-    } else if (s.s === 'for') {
-      declaredNames([s.init], acc);
-      declaredNames(s.body, acc);
-    } else if (s.s === 'switch') {
-      for (const c of s.cases) declaredNames(c.body, acc);
-      if (s.defaultBody) declaredNames(s.defaultBody, acc);
-    }
-  }
-}
 
 function buildCanon(m: ModuleDecl): Canon {
   const bindingStructs = new Set<string>();
@@ -315,7 +301,7 @@ function exprSig(e: Expr, c: Canon, locals: ReadonlyMap<string, string>): string
     // X-GIS #1713 — a host-provided global's name is ABI (the host's prelude spells it), so it is
     // compared even under `ignore: ['names']`, same as an override.
     case 'externref':
-      return `(extern ${e.name}:${t})`;
+      return `(extern ${authoredOf(e.name)}:${t})`;
     case 'param':
     case 'varref':
       return `(${e.op} ${locals.get(e.name) ?? e.name}:${t})`;
@@ -326,7 +312,7 @@ function exprSig(e: Expr, c: Canon, locals: ReadonlyMap<string, string>): string
     case 'logical':
       return `(${e.lop}:${t} ${kids()})`;
     case 'call':
-      return `(call ${c.fns.get(e.fn) ?? e.fn}:${t} ${kids()})`;
+      return `(call ${c.fns.get(e.fn) ?? authoredOf(e.fn)}:${t} ${kids()})`;
     case 'member':
       return `(.${e.field}:${t} ${kids()})`;
     case 'matchExpr':
@@ -447,7 +433,8 @@ interface ModuleFacts {
 
 const BUCKETS = ['interface', 'resources', 'constants', 'controlFlow'] as const;
 
-function moduleFacts(m: ModuleDecl, canonNames: boolean): ModuleFacts {
+function moduleFacts(authored: ModuleDecl, canonNames: boolean): ModuleFacts {
+  const m = isolateHostSymbols(authored);
   const c = canonNames ? buildCanon(m) : EMPTY_CANON;
   return {
     interface: interfaceFacts(m, c),
@@ -463,21 +450,6 @@ const diffAllFacts = (fa: ModuleFacts, fb: ModuleFacts, order: boolean): Semanti
   constants: diffFacts(fa.constants, fb.constants, order),
   controlFlow: diffFacts(fa.controlFlow, fb.controlFlow, order),
 });
-
-/** Multiset of lines present in `prev` and gone from `next` — the differences one
- *  transform step resolved. Lines a step INTRODUCES are not attributed to it; they
- *  flow into later steps and, if never resolved, into the final buckets. */
-function resolvedLines(prev: readonly string[], next: readonly string[]): string[] {
-  const counts = new Map<string, number>();
-  for (const l of prev) counts.set(l, (counts.get(l) ?? 0) + 1);
-  for (const l of next) {
-    const n = counts.get(l);
-    if (n !== undefined) counts.set(l, n - 1);
-  }
-  const out: string[] = [];
-  for (const [line, n] of counts) for (let i = 0; i < n; i++) out.push(line);
-  return out;
-}
 
 // Why: no `target` option, because X-GIS #1714's cross-backend arm was vacuous (reflect() takes no backend).
 // `ignore` has no 'temporaries': it could not tell a temporary's name from a changed statement tree.

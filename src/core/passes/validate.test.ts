@@ -84,6 +84,7 @@ describe('X-GIS #763 V1 — CORE rule firing fixtures', () => {
   it('X-GIS #763 V2 — CORE_RULES id catalogue is exactly the structural invariants', () => {
     expect(CORE_RULES.map((r) => r.id)).toEqual([
       'dup-struct',
+      'host-symbol-names',
       'dup-func',
       'binding-collision',
       'all-paths-return',
