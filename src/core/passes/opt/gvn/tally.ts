@@ -1,5 +1,5 @@
 import type { Expr, Stmt } from '../../../ir/index.js';
-import type { FnReads, FnWrites } from '../../effects.js';
+import { exprHasEffect, type FnReads, type FnWrites } from '../../effects.js';
 import { isCompound, isWorthHoisting, keyOf, refsLocal } from '../expr-utils.js';
 import { exprsRunOncePerBlockRun } from './positions.js';
 
@@ -18,9 +18,14 @@ export interface TallyScope {
 }
 
 function tallyExpr(e: Expr, stmt: number, guarded: boolean, scope: TallyScope, into: Tally): void {
-  const { localSet, loadRoots, reads } = scope;
+  const { localSet, loadRoots, reads, writes } = scope;
   const [unguarded, guardedKeys] = into;
-  if (isCompound(e) && isWorthHoisting(e, loadRoots) && refsLocal(e, localSet, reads)) {
+  if (
+    isCompound(e) &&
+    isWorthHoisting(e, loadRoots) &&
+    refsLocal(e, localSet, reads) &&
+    !exprHasEffect(e, writes)
+  ) {
     const k = keyOf(e);
     if (guarded) {
       guardedKeys.add(k);
