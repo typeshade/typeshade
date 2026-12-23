@@ -242,6 +242,7 @@ describe('what stays taken', () => {
     'export namespace vec3 { export const a: f32 = 1.; }\nexport function f(): f32 { return vec3.a; }',
     'export function vec3(): f32 { return 1.; }\nexport function f(): f32 { return vec3(); }',
     'export interface vec3<T> { q: T }\nexport function f(a: vec3f): f32 { return a.x; }',
+    'export interface builtin<T> { q: T }\nexport function f(): f32 { return 1.; }',
     ...['f32', 'u32', 'vec3f', 'mat3', 'mat4x4f', 'bool', 'f64'].map(
       (n) =>
         `export class ${n}<T> { q: T }\nexport function f(a: ${n}<i32>): i32 { const v: ${n}<i32> = a; return v.q; }`,
@@ -282,6 +283,54 @@ describe('a generic class of a scalar name shadows the builtin', () => {
   });
 });
 
+describe('a class in an ambient module', () => {
+  it.each([
+    [
+      'declare global',
+      'declare global',
+      '"declare namespace global" has no members to emit; declare the namespace in this file.',
+    ],
+    [
+      'declare namespace',
+      'declare namespace N',
+      '"declare namespace N" has no members to emit; declare the namespace in this file.',
+    ],
+  ])('%s keeps its sentence alone', (_name, head, sentence) => {
+    const { compiler, editor } = bothHalves(
+      `${U}export {};\n${head} { class vec3 { x: f32 } }\nexport function f(): f32 { return 1.; }`,
+    );
+    expect(compiler).toEqual([`typeshade TS8014: ${sentence}`]);
+    expect(editor).toEqual([...compiler]);
+  });
+
+  it('declare module keeps its sentence, and TypeScript adds its own', () => {
+    const { compiler, editor } = bothHalves(
+      `${U}export {};\ndeclare module 'x' { class vec3 { x: f32 } }\nexport function f(): f32 { return 1.; }`,
+    );
+    const sentence =
+      'typeshade TS8014: A namespace is declared with a plain name, "namespace Palette { ... }".';
+    expect(compiler).toEqual([sentence]);
+    expect(editor).toEqual([
+      "typescript 2664: Invalid module name in augmentation, module 'x' cannot be found.",
+      sentence,
+    ]);
+  });
+});
+
+describe('a bare vector name beside a refused generic class', () => {
+  it('reports the declaration alone', () => {
+    const { compiler, editor } = bothHalves(
+      `${U}export class vec3<T> { q: f32 = 0. }\nexport function f(a: vec3): f32 { return a.q; }`,
+    );
+    const refusal = `typeshade TS8099: ${builtinDeclarationSentence('vec3')}`;
+    expect(compiler).toEqual([refusal]);
+    expect(editor).toEqual([
+      refusal,
+      "typescript 2314: Generic type 'vec3<T>' requires 1 type argument(s).",
+    ]);
+  });
+});
+
 describe('what has a sentence of its own gets no second one', () => {
   it.each([
     'export namespace N { export interface vec3 { q: f32 } }\nexport function f(): f32 { return 1.; }',
@@ -289,6 +338,7 @@ describe('what has a sentence of its own gets no second one', () => {
     'export type vec3 = vec3;\nexport function f(): f32 { return 1.; }',
     'export function f(): f32 { interface vec3 { q: f32 } return 1.; }',
     'export declare enum vec3 { A }\nexport function f(): f32 { return 1.; }',
+    'export declare enum builtin { A }\nexport function f(): f32 { return 1.; }',
     'export interface vec3<T> { q: T }\nexport function f(a: vec3<f32>): f32 { return 1.; }',
   ])('%s', (source) => {
     const { compiler, editor } = bothHalves(U + source);

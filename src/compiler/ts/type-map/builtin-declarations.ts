@@ -24,7 +24,6 @@ import {
   isInterfaceDeclaration,
   isModuleBlock,
   isModuleDeclaration,
-  isNamedImports,
   isParenthesizedTypeNode,
   isQualifiedName,
   isSourceFile,
@@ -80,24 +79,25 @@ function isSameType(name: string, alias: TypeAliasDeclaration, names: TypeNames)
 const isGeneric = (node: Node): boolean =>
   !!(node as { typeParameters?: NodeArray<TypeParameterDeclaration> }).typeParameters?.length;
 
-const isDeclaredEnum = (node: Node): boolean =>
-  isEnumDeclaration(node) &&
-  node.modifiers?.some((m) => m.kind === SyntaxKind.DeclareKeyword) === true;
+const isAmbient = (node: Node): boolean =>
+  (node as { modifiers?: NodeArray<Node> }).modifiers?.some(
+    (m) => m.kind === SyntaxKind.DeclareKeyword,
+  ) === true;
+
+const isDeclaredEnum = (node: Node): boolean => isEnumDeclaration(node) && isAmbient(node);
 
 function isUnreadDeclaration(name: string, declaration: Node, names: TypeNames): boolean {
+  if (isDeclaredEnum(declaration)) return false;
+  if (isInterfaceDeclaration(declaration) && isGeneric(declaration)) return false;
   if (ATTRIBUTE_NAMES.has(name)) return true;
-  if (!isLibraryTypeName(name) || isDeclaredEnum(declaration)) return false;
+  if (!isLibraryTypeName(name)) return false;
   if (isGeneric(declaration)) {
     if (isTypeAliasDeclaration(declaration)) return true;
-    if (isInterfaceDeclaration(declaration)) return false;
     return VECTOR_CONSTRUCTORS.test(name) || HANDLE_MAP[name] !== undefined;
   }
   if (builtinTypeOf(name) === undefined) return false;
   return !isTypeAliasDeclaration(declaration) || !isSameType(name, declaration, names);
 }
-
-const isMisreadImport = (name: string, target: Node): boolean =>
-  VECTOR_CONSTRUCTORS.test(name) && isClassDeclaration(target) && isGeneric(target);
 
 const declaresType = (node: Node): boolean =>
   isClassDeclaration(node) ||
@@ -107,18 +107,6 @@ const declaresType = (node: Node): boolean =>
 
 const declaredNameOf = (node: Node): string | undefined =>
   (node as { name?: Identifier }).name?.text;
-
-function importedNamesOf(sourceFile: SourceFile): readonly Identifier[] {
-  return sourceFile.statements.flatMap((statement) => {
-    if (!isImportDeclaration(statement) || statement.importClause === undefined) return [];
-    const { name, namedBindings } = statement.importClause;
-    const named =
-      namedBindings !== undefined && isNamedImports(namedBindings)
-        ? namedBindings.elements.map((element) => element.name as Identifier)
-        : [];
-    return name === undefined ? named : [name, ...named];
-  });
-}
 
 function attributeTypeParametersOf(sourceFile: SourceFile): readonly Identifier[] {
   const out: Identifier[] = [];
@@ -146,7 +134,8 @@ export const isModule = (sourceFile: SourceFile): boolean =>
 
 function namespaceClassesOf(statements: readonly Statement[], nested: boolean): Statement[] {
   return statements.flatMap((statement) => {
-    if (isModuleDeclaration(statement) && statement.body !== undefined) {
+    if (isModuleDeclaration(statement)) {
+      if (statement.body === undefined || isAmbient(statement)) return [];
       const body = statement.body;
       if (isModuleBlock(body)) return namespaceClassesOf([...body.statements], true);
       return isModuleDeclaration(body) ? namespaceClassesOf([body], true) : [];
@@ -172,17 +161,8 @@ export function unreadBuiltinDeclarations(
 ): readonly Identifier[] {
   const nested = unreadNamesOf(namespaceClassesOf([...sourceFile.statements], false), names);
   if (!isModule(sourceFile)) return nested;
-  const declared = unreadNamesOf([...sourceFile.statements], names);
-  const imported = importedNamesOf(sourceFile).filter((name) => {
-    const target = names.declarationOf(name);
-    return (
-      target !== undefined &&
-      declaredNameOf(target) !== name.text &&
-      isMisreadImport(name.text, target)
-    );
-  });
   const once = new Map<string, Identifier>();
-  for (const name of [...declared, ...imported])
+  for (const name of unreadNamesOf([...sourceFile.statements], names))
     if (!once.has(name.text)) once.set(name.text, name);
   return [...once.values(), ...nested, ...attributeTypeParametersOf(sourceFile)];
 }

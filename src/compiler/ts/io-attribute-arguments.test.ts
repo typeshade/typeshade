@@ -312,6 +312,7 @@ describe('attribute declarations in imported and uncollected types', () => {
   }
   for (const body of [
     'interface Host { seed: number; callback: () => number; } type RecordType = { text: string }; export {};',
+    'interface location<I, T> { value: T; } interface Host { x: location<0.5, number>; } export {};',
     'class Host<L extends number> { value: location<L, f32>; } export {};',
   ]) {
     it(`does not collect or reinterpret host-only declarations: ${body}`, () => {
@@ -331,10 +332,6 @@ describe('attribute declarations in imported and uncollected types', () => {
     [
       'builtin',
       'class builtin<I, T> { value: T; } type Host = { x: builtin<3, number> }; export {};',
-    ],
-    [
-      'location',
-      'interface location<I, T> { value: T; } interface Host { x: location<0.5, number>; } export {};',
     ],
     ['location', 'class Host<location> { value: location; } export {};'],
   ])('refuses the %s that a host-only file declares (change 0217): %s', (name, body) => {
