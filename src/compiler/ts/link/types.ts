@@ -1,5 +1,6 @@
 import type { Identifier, SourceFile, Statement } from 'typescript/ast';
 import type { Diagnostic } from 'typescript/sync';
+import type { SlotReservation } from '../bindings/numbering.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 
 export interface ImportHooks {
@@ -35,6 +36,7 @@ export interface LinkedProgram {
   map(start: number, end: number): MappedSpan | undefined;
   readonly silenced: readonly SilencedUse[];
   readonly readFiles: readonly string[];
+  readonly reserved: readonly SlotReservation[];
 }
 
 export interface SilencedUse {

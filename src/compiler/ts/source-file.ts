@@ -278,7 +278,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
     sourceFile,
     diagnostics,
     symbols,
-    0,
+    options.numbering,
     emittedStructDecls(structs),
   );
   const consts = collectModuleConsts(sourceFile, diagnostics, symbols, emittedStructDecls(structs));

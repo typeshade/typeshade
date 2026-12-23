@@ -17,6 +17,7 @@ export interface EmitInputs extends CarryInputs {
 
 export interface LinkedText {
   readonly source: string;
+  readonly bindingSpans: ReadonlyMap<Statement, { readonly start: number; readonly end: number }>;
   map(start: number, end: number): MappedSpan | undefined;
 }
 
@@ -75,10 +76,14 @@ export function emitLinkedText(inputs: EmitInputs): LinkedText {
   for (const c of inputs.constants) write(`${c.text}\n`, c.file, c.anchor);
   const isBinding = (stmt: Statement): boolean =>
     unitOfStatement.get(stmt)?.fixedName === 'binding';
+  const bindingSpans = new Map<Statement, { start: number; end: number }>();
   for (const f of files) {
     if (!keptFiles.has(f)) continue;
     for (const stmt of f.sf.statements) {
-      if (isBinding(stmt) && carries(inputs, f, stmt)) writeStatement(f, stmt);
+      if (!isBinding(stmt) || !carries(inputs, f, stmt)) continue;
+      const start = text.length;
+      writeStatement(f, stmt);
+      bindingSpans.set(stmt, { start, end: text.length });
     }
   }
   const placed = new Set<ProgramFile>();
@@ -116,5 +121,5 @@ export function emitLinkedText(inputs: EmitInputs): LinkedText {
     }
     return { file: inputs.linkedOf.get(first.file)!, start: from, end: Math.max(from, to) };
   };
-  return { source: text, map };
+  return { source: text, bindingSpans, map };
 }
