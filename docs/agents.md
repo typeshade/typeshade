@@ -87,7 +87,8 @@ Code plugin (§5). The split is the one `@typeshade/cli` has with `src/cli/`.
 
 Three things follow. Each compiler pull request runs the server's and the skill's tests. The server
 bundles the compiler of its own commit, with no pin to move. And it keeps its documents with
-`DocumentSync` (`typeshade/language-service`), the class that the tsserver plugin uses too (§3.2).
+`DocumentSync` (`typeshade/language-service`), the class that the tsserver plugin will use too,
+after its next compiler pin (§3.2).
 
 It adds no dependency to the compiler, which keeps the compiler's near-zero-dependency rule
 (`AGENTS.md`) intact: the MCP SDK and zod are the server's own dependencies, not anything the
@@ -114,7 +115,8 @@ Three conventions hold for every tool, and each is there for the model reading t
   on the line is an error that quotes the line, so the next attempt can be right.
 - **Answers are text shaped like compiler output.** `error TS8004 [typeshade] a.shade.ts:5:13`, the
   message, the line with a caret under the span. The source is printed beside the code because
-  TypeShade's codes overlap TypeScript's from 8001 to 8039 (the editor design §3).
+  TypeShade's codes, TS8001 to TS8099, reuse numbers that TypeScript's own diagnostics have (the
+  editor design §3).
 - **A mistake the agent made is a tool result, not a protocol error.** A path outside the
   workspace, a missing function, arguments of the wrong shape: each comes back with `isError`
   and a sentence, because clients show protocol errors to the person and tool results to the
@@ -140,13 +142,13 @@ refuses, as a `BACKEND` (`TS8015`) warning. So the check also runs `compile()` a
 server assembled the same list itself until the compiler exported the function; two copies of
 one check are two answers about one file as soon as either changes.
 
-### 3.2 Files come from the disk, through the sync the tsserver plugin uses
+### 3.2 Files come from the disk, through `DocumentSync`
 
 `DocumentSync` keeps a TypeShade program in step with a host's documents, and its three rules (the
 editor design §1.1) are exactly what a long-lived server needs. The one that matters most is the
 third: the service's host caches a shader it reached through an import and never re-reads it, so an
 agent that edits `lib.shade.ts` would otherwise get stale answers about `main.shade.ts`. The server
-feeds the class from the disk instead of from tsserver's snapshots: a script version is a hash of
+feeds the class from the disk, where a tsserver plugin would feed it from snapshots: a script version is a hash of
 the file's current text, read at most once per request. The test
 `sees an edit to an imported shader from the file that imports it` pins it.
 

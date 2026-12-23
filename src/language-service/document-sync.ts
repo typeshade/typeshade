@@ -1,7 +1,9 @@
 import type { TypeshadeLanguageService } from './service.js';
 
 /** What {@link DocumentSync} reads from its host: script texts, their versions, the project's
- *  file set, and a version that changes whenever that set might have.
+ *  file set, and a version that changes whenever that set might have. `getScriptFileNames` is
+ *  read only when the host has `getProjectVersion`; without it no document is closed for leaving
+ *  the project.
  *
  *  Exported from `typeshade/language-service`. */
 export interface SyncHost {
@@ -14,9 +16,9 @@ export interface SyncHost {
   getProjectVersion?(): string;
 }
 
-/** Mirrors a host's documents into a `TypeshadeLanguageService`: the tsserver plugin feeds it
- *  from tsserver's snapshots, and the MCP server from the disk. The owner supplies the rule for
- *  "is this text a shader". Every entry point is cheap when nothing changed.
+/** Mirrors a host's documents into a `TypeshadeLanguageService`. The MCP server feeds it from the
+ *  disk, and a tsserver plugin would feed it from tsserver's snapshots. The owner supplies the rule
+ *  for "is this text a shader". Every entry point is cheap when nothing changed.
  *
  *  Exported from `typeshade/language-service`. */
 export class DocumentSync {

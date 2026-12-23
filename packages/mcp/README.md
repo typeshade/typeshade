@@ -30,7 +30,8 @@ resource `typeshade://ambient/shade.d.ts`.
 ## Install
 
 An MCP client starts the server with `npx -y @typeshade/mcp`, which is what the snippets below
-do. It needs Node 20 or newer, and npm installs TypeScript 7.1 beside it.
+do. It needs Node 20.16 or newer. From 0.3.0, npm installs TypeScript 7.1 beside it; 0.2.0, the
+version on npm now, installs TypeScript 5.
 
 **Claude Code.** The plugin installs the server together with the TypeShade skill:
 
