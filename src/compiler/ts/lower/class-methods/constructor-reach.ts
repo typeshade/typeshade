@@ -4,6 +4,7 @@ import {
   isArrowFunction,
   isAsExpression,
   isBinaryExpression,
+  isBindingElement,
   isBreakOrContinueStatement,
   isCallExpression,
   isClassLikeDeclaration,
@@ -16,6 +17,7 @@ import {
   isParameterDeclaration,
   isParenthesizedExpression,
   isPropertyAccessExpression,
+  isPropertyAssignment,
   isReturnStatement,
   isSwitchStatement,
   isVariableDeclaration,
@@ -67,6 +69,12 @@ interface Frame {
   readonly by: EffectiveMember | undefined;
 }
 
+const isNameOnly = (n: Node): boolean =>
+  isParameterDeclaration(n.parent) ||
+  (isPropertyAccessExpression(n.parent) && n.parent.name === n) ||
+  (isPropertyAssignment(n.parent) && n.parent.name === n) ||
+  (isBindingElement(n.parent) && n.parent.propertyName === n);
+
 export function constructorReach(
   chain: ClassChain,
   level: number,
@@ -98,7 +106,11 @@ export function constructorReach(
     walkBody(found.node.body, { self, depth: found.depth, by: found }, []);
   };
   const enterEveryOverride = (): void => {
-    for (const m of overriddenBelow(chain, level)) enter(m, 'sometimes');
+    const before = assigned;
+    for (const m of overriddenBelow(chain, level)) {
+      enter(m, 'always');
+      assigned = before;
+    }
   };
   const invoke = (
     call: CallExpression,
@@ -295,7 +307,7 @@ export function constructorReach(
     }
     if (
       (n.kind === SyntaxKind.ThisKeyword || isIdentifier(n)) &&
-      !(isIdentifier(n) && isParameterDeclaration(n.parent)) &&
+      !isNameOnly(n) &&
       selves.naming(n as Expression, self) !== undefined
     ) {
       followUse(n as Expression, frame);

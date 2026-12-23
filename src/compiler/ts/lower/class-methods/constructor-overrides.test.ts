@@ -400,6 +400,41 @@ export function t(x: f32): f32 { const c = new C(); return c.k * 10. + c.b; }`,
     );
   });
 
+  it.each([
+    [
+      'a function of a namespace',
+      'namespace N { export function f(o: B): f32 { return o.k; } }',
+      'const r = N.f(this); this.b = 3.; return r + this.b;',
+      35,
+    ],
+    [
+      'a function that gives its parameter back',
+      'function id(o: B): B { return o; }',
+      'const r = id(this).k; this.b = 3.; return r + this.b;',
+      35,
+    ],
+    [
+      'a condition',
+      'function f(o: B): f32 { return o.k; }',
+      'const r = f(this.k > 0. ? this : this); this.b = 3.; return r + this.b;',
+      35,
+    ],
+    [
+      'a member that has the name of a holder',
+      '',
+      'const k = this; return k.k + this.s(1.) + this.b;',
+      35,
+    ],
+    [
+      'a member of another object that has the name of a holder',
+      'class V { b: f32 = 1.; }\nfunction g(b: B, q: V): f32 { return q.b; }',
+      'const q = new V(); return g(this, q) + this.s(1.) + this.b;',
+      45,
+    ],
+  ])('may set the field after the object goes to %s', (_, more, body, value) => {
+    expect(at2(`${readsEarly(body)}\n${more}`)).toBe(value);
+  });
+
   it('follows a method that hands "this" to itself', () => {
     bothRefuse(
       `${EARLY}
