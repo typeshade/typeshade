@@ -333,14 +333,14 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   existing candidates. Without `--base`, `--documents` selects all document candidates. Mixed
   code changes, a dirty worktree or an unresolved base retain the full unit suite because the
   document-only scope cannot be established.
-  A skipped job reports success to the ruleset. A push to `main`, a dispatch and a release run
-  every job, the whole unit suite among them.
+  A skipped job reports success to the ruleset. A run for a push to `main`, a dispatch or a release
+  runs every job of its workflow, the whole unit suite among them.
 - CI's scopes of a pull request, read by the `scope` job (`change scope`) of `ci.yml`:
   - `draft`: a pull request that is a draft (the `draft` output of `scope`). It runs `change scope`
     and no other job, in `ci.yml`, `package-smoke.yml` and `downstream.yml`. Verify the work
     locally. CI runs when the pull request is marked ready for review (`ready_for_review`) and
-    on each push while it is ready. GitHub cannot merge a draft. A push to `main`, a dispatch,
-    a release and the weekly schedule are never drafts and run every job.
+    on each push while it is ready. GitHub cannot merge a draft. A run for a push to `main`, a dispatch,
+    a release or the weekly schedule is never a draft and runs every job of its workflow.
   - `documents`: as the bullet above.
   - `move comments`: a code pull request whose range declares `Move: comments` and passes
     `scripts/move-purity.ts`. It runs `source and policy checks`, the pinned TypeScript unit
@@ -350,7 +350,7 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   - `move pure`: the same for a range that declares `Move: pure` and passes the checker, but the
     compile gate and the user journeys run, and the package smoke runs on `ubuntu-latest` with
     Node 24 only. The TypeNN build runs.
-  - `code`: every other pull request that is ready for review, and every push to `main`, dispatch and release. Every job runs.
+  - `code`: every other pull request that is ready for review, and every run for a push to `main`, a dispatch or a release. Every job runs.
     The `move` output of `scope` is `comments` or `pure` only when the job's own run of
     `bun run move:check --base "origin/$BASE" --require --title "$PR_TITLE" --json` exits 0 and
     its JSON has `pure: true` and `declared` equal to that mode. Any other result is `none`. The job
@@ -361,7 +361,7 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
     checker, so a range could lie to skip gates. For a merge under decision D5 the orchestrating
     agent runs the checker of `main` on the range first (`docs/structure-refactoring-plan.md`,
     section 9.1). A skipped gate runs again on `main`, in the run of the merge commit or of a later
-    one. In `ci.yml`, `package-smoke.yml` and `downstream.yml` the pushes to `main` share one
+    one. When the run of the newest commit of `main` is cancelled, the merging agent runs it again. In `ci.yml`, `package-smoke.yml` and `downstream.yml` the pushes to `main` share one
     `concurrency` group with `cancel-in-progress` false: the run in progress finishes, and a later
     push replaces only the run that waits (change `0213`, Rule 13.4). A commit of `main` can
     therefore have no run of its own, and a red run names a range of merges

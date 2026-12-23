@@ -14,7 +14,7 @@ name: ci
 # scripts/move-purity.ts runs fewer jobs before the merge (change `0147`, Rule 13.4 of
 # docs/language-design.md); the skipped jobs run on main after the merge.
 #
-# TypeShade's gate. The jobs below, on every push to main and every pull request:
+# TypeShade's gate. The jobs below, in every run for a push to main or a pull request:
 #
 #   quality       lint (`bun lint`), format, `bun check`, runtime bundle boundary and pull-request document/policy
 #                 checks, parallel with the unit workers.
@@ -61,7 +61,7 @@ name: ci
 #                 still match; the build, lint and format scopes stay whole. It skips
 #                 `consumer-types`, `compile-gate`, `user-journeys` and `render-gate`, which
 #                 read none. A skipped job reports success, so a required check is not left
-#                 waiting. A push to main, a dispatch and a release run every job.
+#                 waiting. A run for a push to main, a dispatch or a release runs every job.
 #   move scope    a pull request that is code and whose range declares `Move: comments` or
 #                 `Move: pure` and passes scripts/move-purity.ts (the `move` output of `scope`)
 #                 skips more. `comments` runs `quality`, `unit-pinned`, `check` and `traceability`.

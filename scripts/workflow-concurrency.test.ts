@@ -28,6 +28,7 @@ const push: Github = { ref: main, event_name: 'push', run_attempt: 1, run_id: 1 
 const notReplacedByAPush: [string, Github][] = [
   ['a dispatch on main', { ...push, event_name: 'workflow_dispatch', run_id: 2 }],
   ['the schedule', { ...push, event_name: 'schedule', run_id: 3 }],
+  ['a dry run of publish.yml on main', { ...push, event_name: 'workflow_dispatch', run_id: 4 }],
   ['a re-run of a push to main', { ...push, run_attempt: 2 }],
   ['a release through publish.yml', { ...push, event_name: 'release', ref: 'refs/tags/v1.0.0' }],
   ['a pull request', { ...push, event_name: 'pull_request', ref: 'refs/pull/7/merge' }],
