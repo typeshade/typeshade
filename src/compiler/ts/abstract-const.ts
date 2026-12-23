@@ -4,10 +4,12 @@ import { hasNoWrittenResult, hasNoWrittenType } from './written-annotation.js';
 import { bitRootValue, operatorValue } from './abstract-const/operator-value.js';
 import * as products from './abstract-const/exact-product.js';
 import ts from 'typescript';
+import { noteConstantRead } from './abstract-const/literal-of.js';
+export { abstractLiteralOf } from './abstract-const/literal-of.js';
 import { divisionOrigin, writtenDivisionsOf } from './abstract-const/written-divisions.js';
 import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
-import { f32T, f64T, i32T, u32T } from '../../core/ir/types.js';
+import { f64T, i32T, u32T } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic, noteUse } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
@@ -167,7 +169,6 @@ interface Division {
   anyInteger?: boolean;
 }
 
-const readByExpr = new WeakMap<Expr, AbstractConst>();
 interface NodeMarks {
   readonly read: Map<ts.Node, AbstractConst>;
   readonly carried: Map<ts.Node, Carried>;
@@ -360,7 +361,7 @@ export function markAbstractRead<E extends Expr>(
   info: AbstractConst | undefined,
 ): E {
   if (info !== undefined) {
-    readByExpr.set(expr, info);
+    noteConstantRead(expr, info);
     readByNode.set(node, info);
     lowerRead(node, expr.type);
   }
@@ -545,40 +546,6 @@ export function isIntegerWrittenRead(node: ts.Expression): boolean {
 export function isAbstractRead(node: ts.Expression): boolean {
   const info = readByNode.get(skipParenNodes(node));
   return info !== undefined && !readTypes.has(info);
-}
-
-export function abstractLiteralOf(expr: Expr): Expr | undefined {
-  let found = false;
-  const walk = (e: Expr): number | undefined => {
-    const read = readByExpr.get(e);
-    if (read !== undefined) {
-      found = true;
-      return read.value;
-    }
-    if (e.op === 'lit') return typeof e.value === 'number' ? e.value : undefined;
-    if (e.op === 'unop') {
-      const a = walk(e.a);
-      return a === undefined ? undefined : -a;
-    }
-    if (e.op === 'binop' && ['+', '-', '*', '/', '%'].includes(e.bop)) {
-      const a = walk(e.a);
-      const b = walk(e.b);
-      if (a === undefined || b === undefined) return undefined;
-      if ((e.bop === '/' || e.bop === '%') && b === 0) return undefined;
-      return e.bop === '+'
-        ? a + b
-        : e.bop === '-'
-          ? a - b
-          : e.bop === '*'
-            ? a * b
-            : e.bop === '/'
-              ? a / b
-              : a % b;
-    }
-    return undefined;
-  };
-  const value = walk(expr);
-  return found && value !== undefined ? { op: 'lit', type: f32T, value } : undefined;
 }
 
 function withSources(info: AbstractConst, into = new Set<AbstractConst>()): Set<AbstractConst> {
