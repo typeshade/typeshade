@@ -18,12 +18,12 @@
     }
   },
   "typeshade/fuse": {
-    "bytes": 133517,
+    "bytes": 133549,
     "floor": 35700,
     "split": {
       "initial": 13565,
       "floor": 6700,
-      "total": 133264
+      "total": 133284
     }
   },
   "typeshade/algorithms": {
