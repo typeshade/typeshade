@@ -14167,7 +14167,8 @@ assignment, `+=`, `++` or a write of a component is `TS8005`. `declare let`, `gr
 and an initializer are refused. `extern<T>` marks a `declare const` only: it is no type of a local
 variable, a parameter, a result or a field. A read of it in a module constant, a module variable's
 initializer or an `override` default, and its name as an array size, are refused. Its uniformity is
-unknown.
+unknown. A wrapper inside it (`extern<uniform<f32>>`) is refused: it takes the type alone. In a file
+that declares its own type named `extern`, a `declare const x: extern<T>` is refused.
 
 **Where it stands.** A shader file declares it at its top. It may be exported and imported (§68). Two
 files that declare one name with one signature, or one type, declare one symbol. A function is only
@@ -14177,7 +14178,9 @@ initializer and an `override` default cannot call it.
 **What the compiler assumes.** A host function can have an effect, read and write the host's state,
 use a derivative or discard. So each written call runs where it is written, as often as it is
 written and in order: `h(x) + h(x)` calls twice, and a call whose result is not used still runs.
-A read of an `extern<T>` is not merged with a read across a host call, which can write it.
+A read of an `extern<T>` is not merged with a read across a host call, which can write it. A
+derivative under a branch is not moved before it when a host call runs between the read and that
+place.
 Write `const q = h(x);` for one call. In a loop condition the call may be one side of the comparison,
 as a call of a function that writes may (§26): `i < count(p)` and `depth(q) > 0.` compile, and
 `while (more(p))` is `TS8006`. A call in a loop update is not supported yet: call it at the end of
