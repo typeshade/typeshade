@@ -159,6 +159,21 @@ describe('a conditional inside an arm of another one', () => {
   });
 });
 
+describe('a call of a function value in the argument of another one', () => {
+  it('runs once, in the case that is taken', () => {
+    agrees(
+      `function count(p: P, x: f32): f32 { p.b = p.b + 1.; return x; }
+      function keep(p: P, x: f32): f32 { return x + 2.; }
+      export function t(x: f32): f32 {
+        const q = new P();
+        const inner = x < 5. ? count : keep;
+        const outer = x > 1. ? twice : more;
+        return outer(inner(q, x)) + q.b * 100.; }`,
+      [0, 2, 7],
+    );
+  });
+});
+
 describe('an operand on the left of a match', () => {
   const PASSED = `function add(p: P, k: f32): f32 { p.a = p.a + k + 1.; return p.a; }
     function peek(p: P, k: f32): f32 { return p.b + k; }
