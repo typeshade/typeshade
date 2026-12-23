@@ -46,7 +46,8 @@ variable; a namespace.
   alias: the compiler follows it, through further aliases, to the first file that is not one, and
   compiles that file as the root, with its entry points. Any other statement makes the file an
   ordinary root.
-- The path is relative (`./`, `../`) to the importing file. `./x.shade.js` and `./x.shade.mjs` <!-- doc-refs: skip — example specifiers of an author project -->
+  <!-- doc-refs: skip — example specifiers of an author project -->
+- The path is relative (`./`, `../`) to the importing file. `./x.shade.js` and `./x.shade.mjs`
   name `x.shade.ts`, and `.ts` is appended to any other path, so `./x.shade` names it too.
 - A package is imported by its name, `"shade-noise"`, or a subpath, `"shade-noise/hash"`. The
   package is the first `node_modules/shade-noise/package.json` from the importing file's
@@ -641,7 +642,7 @@ JavaScript primitive is.
 - A function that gives back a number or a vector returns it. For more than one, it returns a
   tuple and the caller destructures it: `const [lo, hi] = order(a, b)`.
 - `@inout` and `@out` are removed. A parameter that carries one is `TS8073`, and the message says
-  what to write instead; `tshc migrate` deletes them.
+  what to write instead; `typeshade migrate` deletes them.
 - Where the compiler does not yet implement JavaScript's sharing for a form, it refuses the
   program with a diagnostic that says "not supported yet".
 

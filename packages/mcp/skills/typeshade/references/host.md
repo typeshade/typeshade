@@ -30,10 +30,10 @@ export default defineConfig({ plugins: [typeshade()] })
 "exclude": ["src/**/*.shade.ts"]
 ```
 
-Add `"prepare": "tshc sync"` to `package.json` and `*.shade.typeshade.ts` to `.gitignore`.
-`tshc` is the command the `typeshade` package installs. The plugin writes a host view,
+Add `"prepare": "typeshade sync"` to `package.json` and `*.shade.typeshade.ts` to `.gitignore`.
+`typeshade` is the command that the package `@typeshade/cli` installs. The plugin writes a host view,
 `name.shade.typeshade.ts`, beside each module, and `moduleSuffixes` makes `tsc` and the editor
-read it in place of the source. `tshc sync` writes every view before `tsc` runs on a clean
+read it in place of the source. `typeshade sync` writes every view before `tsc` runs on a clean
 checkout.
 
 ```ts

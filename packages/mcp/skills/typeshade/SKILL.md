@@ -393,7 +393,7 @@ fs(canvas, { frame: { time, scale: 0.02 } }) // a full-screen @fragment entry dr
 A vector is a tuple of numbers, a struct an object of its fields, a kernel function's array a
 typed array, and an entry's bindings object has one property for each binding the entry reaches. `tsc` reads a generated host view,
 `terrain.shade.typeshade.ts`, through `"moduleSuffixes": [".typeshade", ""]` and an `exclude` of
-the shader sources. `tshc sync` writes the views.
+the shader sources. `typeshade sync`, of the package `@typeshade/cli`, writes the views.
 
 A host that calls several kernel functions over the same arrays can run the chain as one plan with
 `fuse` from `typeshade/fuse`. The body is synchronous, and every array that a call in it writes is a

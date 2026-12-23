@@ -106,6 +106,12 @@ describe('the skill', () => {
     }
   });
 
+  it('names no command that the CLI no longer has', () => {
+    for (const { file, text } of skillFiles()) {
+      expect([file, /\btshc\b/i.test(text)]).toEqual([file, false]);
+    }
+  });
+
   it('keeps to the portable Agent Skills frontmatter', () => {
     const text = readFileSync(join(SKILL, 'SKILL.md'), 'utf8');
     const front = /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1] ?? '';
