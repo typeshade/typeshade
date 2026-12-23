@@ -14,6 +14,7 @@ import {
   isPropertyDeclaration,
   isSatisfiesExpression,
 } from 'typescript/ast/is';
+import { isStaticMember } from '../class-names/member-modifiers.js';
 import type { ClassMethod, FieldFunction } from '../struct-model.js';
 import { functionParams } from '../lower/function-types.js';
 
@@ -59,3 +60,6 @@ export const ownParameters = (
 
 export const memberFunctionParams = (member: Member): ReadonlySet<number> =>
   functionParams(member, ownParameters(member));
+
+export const isStaticArrow = (node: Node): boolean =>
+  isArrowFunction(node) && isFieldFunction(node) && isStaticMember(node);

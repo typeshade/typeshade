@@ -15,7 +15,7 @@ import { methodFnName, MISSING_HALF, superFieldKey } from './model.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
 import { ancestorsOf, superKey, eachSuperRef, superTargetOf } from './super-refs.js';
 import type { ClassBody, MemberCollision } from './collected-types.js';
-import { memberNameOf } from '../../structs/field-function.js';
+import { isStaticArrow, memberNameOf } from '../../structs/field-function.js';
 
 export function effectiveMembers(
   struct: CollectedStruct,
@@ -82,6 +82,7 @@ export function effectiveMembers(
         continue;
       }
       claimed.set(fnName, { key, owner: owner.decl.name, shown, written });
+      if (owner !== struct && isStaticArrow(m)) continue;
       see(m, owner.decl.name, fnName, written, false);
     }
   }
@@ -117,6 +118,11 @@ export function effectiveMembers(
       }
       if ('field' in found) {
         superMethods.set(superFieldKey(ref.member), found.field);
+        return;
+      }
+      if (isStaticArrow(found.node)) {
+        const shared = methodFnName(found.owner, emittedMemberName(ref.member));
+        superMethods.set(superKey(ref), shared);
         return;
       }
       superMethods.set(superKey(ref), found.fnName);

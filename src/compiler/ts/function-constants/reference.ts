@@ -23,6 +23,7 @@ import {
   isPropertyAssignment,
   isPropertyDeclaration,
   isShorthandPropertyAssignment,
+  isTypeNode,
   isSpreadElement,
   isVariableDeclaration,
   isVariableDeclarationList,
@@ -177,11 +178,14 @@ export function writesArrow(decl: ConstantSite): boolean {
 }
 
 export function laterReadOf(at: Node, decl: ConstantSite): Identifier | undefined {
-  if (isArrowFunction(at) || isFunctionExpression(at)) return undefined;
+  if (isArrowFunction(at) || isFunctionExpression(at) || isTypeNode(at)) return undefined;
   if (isIdentifier(at)) {
     const of = declarationOf(at);
     if (of !== undefined && isVariableDeclaration(of) && of.end > decl.pos) return at;
+    return undefined;
   }
+  if (isPropertyAccessExpression(at)) return laterReadOf(at.expression, decl);
+  if (isPropertyAssignment(at)) return laterReadOf(at.initializer, decl);
   return at.forEachChild((child) => laterReadOf(child, decl));
 }
 

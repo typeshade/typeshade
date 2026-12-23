@@ -21,6 +21,7 @@ import { inheritedStaticWrite, constantWrite } from '../static-field-access.js';
 import { unknownIdentifierSentence } from '../../unknown-sentences.js';
 import { TS_CODES } from '../../codes.js';
 import { readonlyWriteThrough } from '../readonly-promise.js';
+import { writesHeldConstant } from '../../function-constants/held-writes.js';
 import { unknownNameAlreadyReported } from '../../refused-names.js';
 import { isComposite, constCopyWrite } from './composite.js';
 import { pushDiag } from '../push-diag.js';
@@ -86,6 +87,7 @@ export function checkRootNamed(
   const binding = scope.resolve(rootName);
   if (!binding && scope.declarationRefused(rootName)) return false;
   if (!binding) {
+    if (writesHeldConstant(node, sourceFile, diagnostics)) return false;
     if (rootName !== 'this' && unknownNameAlreadyReported(node, rootName, sourceFile, diagnostics))
       return false;
     pushDiag(

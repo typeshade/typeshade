@@ -37,7 +37,8 @@ import {
   type ConstantSite,
   type FunctionReference,
 } from './reference.js';
-import { noteStaticHolder } from './static-holders.js';
+import { shareInheritedArrows } from './inherited-arrows.js';
+import { noteHolder } from './static-holders.js';
 
 export type ModuleTables = readonly [
   Map<string, FuncDecl>,
@@ -128,6 +129,7 @@ export function holdFunctionConstants(
     if (site.cls !== undefined) scope.setStaticClass(emittedClassName(site.cls));
     return scope;
   };
+  shareInheritedArrows(sourceFile, callees, structs);
   let waiting = false;
   for (const site of sitesOf(sourceFile)) {
     if (callees.has(site.aliasName) || consts.some((c) => c.name === site.aliasName)) continue;
@@ -146,7 +148,11 @@ export function holdFunctionConstants(
       if (held === undefined) continue;
       callees.set(site.aliasName, held.target);
       if (held.added !== undefined) added.push(held.added);
-      if (site.cls !== undefined) noteStaticHolder(sourceFile, site.aliasName);
+      noteHolder(
+        sourceFile,
+        site.aliasName,
+        isPropertyDeclaration(site.decl) ? site.decl : undefined,
+      );
       continue;
     }
     if (!isFunctionData(site.decl)) continue;
@@ -154,7 +160,7 @@ export function holdFunctionConstants(
     if (waiting) continue;
     const later = laterReadOf(site.decl.initializer!, site.decl);
     if (later !== undefined) {
-      const said = unknownIdentifierSentence(later, '');
+      const said = unknownIdentifierSentence(later, `Unknown identifier "${later.text}".`);
       diagnostics.push(makeDiagnostic(sourceFile, later, said, TS_CODES.UNKNOWN_NAME));
     }
     const c = lowerOne(

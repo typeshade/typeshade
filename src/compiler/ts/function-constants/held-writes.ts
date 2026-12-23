@@ -1,0 +1,63 @@
+import type { Node, PropertyDeclaration, SourceFile } from 'typescript/ast';
+import {
+  isElementAccessExpression,
+  isIdentifier,
+  isPropertyAccessExpression,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
+import { emittedMemberName, writtenMemberName } from '../class-names/member-names.js';
+import { TS_CODES } from '../codes.js';
+import { refuseModuleName, refusedDeclarationsOf, type LoweringScope } from '../context.js';
+import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
+import { declarationOf } from '../lower/closures.js';
+import { staticConstName } from '../static-const-name.js';
+import { isFunctionConstant } from './reference.js';
+
+export function writesHeldConstant(
+  target: Node,
+  sourceFile: SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  let root = target;
+  while (isPropertyAccessExpression(root) || isElementAccessExpression(root)) {
+    root = root.expression;
+  }
+  if (!isIdentifier(root)) return false;
+  const decl = declarationOf(root);
+  if (decl === undefined || !isVariableDeclaration(decl) || !isFunctionConstant(decl)) {
+    return false;
+  }
+  diagnostics.push(
+    makeDiagnostic(
+      sourceFile,
+      target,
+      `Cannot assign to "${root.text}" — it is a module const.`,
+      TS_CODES.CONST_ASSIGN,
+    ),
+  );
+  return true;
+}
+
+export function refusedWrittenHolder(
+  field: PropertyDeclaration,
+  owner: string,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  const name = writtenMemberName(field.name);
+  if (name === undefined || !isFunctionConstant(field)) return false;
+  const sourceFile = field.getSourceFile();
+  diagnostics.push(
+    makeDiagnostic(
+      sourceFile,
+      field,
+      `Static field "${owner}.${name}" holds a function and the program writes it, so it is a ` +
+        `variable of the module, and a module variable that holds a function is not supported yet.`,
+      TS_CODES.CLASS_MEMBER,
+    ),
+  );
+  const emitted = staticConstName(owner, emittedMemberName(name));
+  refusedDeclarationsOf(scope.calleeTable()).add(emitted);
+  refuseModuleName(sourceFile, emitted);
+  return true;
+}

@@ -1,0 +1,42 @@
+import type { SourceFile } from 'typescript/ast';
+import { isMethodDeclaration, isPropertyDeclaration } from 'typescript/ast/is';
+import type { FuncDecl } from '../../../core/ir/nodes.js';
+import { emittedMemberName, writtenMemberName } from '../class-names/member-names.js';
+import { isStaticMember } from '../class-names/member-modifiers.js';
+import { methodFnName } from '../lower/class-methods/model.js';
+import { ancestorsOf } from '../lower/class-methods/super-refs.js';
+import type { CollectedStruct } from '../struct-model.js';
+import { isStaticArrow } from '../structs/field-function.js';
+import { writtenUnder } from '../lower/local-functions/typed-signature.js';
+import { noteHolder } from './static-holders.js';
+
+export function shareInheritedArrows(
+  sourceFile: SourceFile,
+  callees: Map<string, FuncDecl>,
+  structs: readonly CollectedStruct[],
+): void {
+  const byName = new Map(structs.map((s) => [s.decl.name, s]));
+  for (const struct of structs) {
+    const own = struct.decl.name;
+    const seen = new Set<string>();
+    for (const owner of [struct, ...ancestorsOf(own, byName)]) {
+      for (const member of owner.classNode?.members ?? []) {
+        if (!isMethodDeclaration(member) && !isPropertyDeclaration(member)) continue;
+        if (!isStaticMember(member)) continue;
+        const written = writtenMemberName(member.name);
+        if (written === undefined || seen.has(written)) continue;
+        seen.add(written);
+        if (owner === struct || !isPropertyDeclaration(member)) continue;
+        if (member.initializer === undefined || !isStaticArrow(writtenUnder(member.initializer))) {
+          continue;
+        }
+        const emitted = emittedMemberName(written);
+        const target = callees.get(methodFnName(owner.decl.name, emitted));
+        const alias = methodFnName(own, emitted);
+        if (target === undefined || callees.has(alias)) continue;
+        callees.set(alias, target);
+        noteHolder(sourceFile, alias);
+      }
+    }
+  }
+}

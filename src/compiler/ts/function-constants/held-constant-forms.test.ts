@@ -1,0 +1,189 @@
+import { describe, expect, it } from 'bun:test';
+import { bothHalves, bothTake } from '../../../testing/both-halves.js';
+import { compile } from '../compile.js';
+import { compileModule } from '../../../core/oracle.js';
+import { compileModuleJs } from '../../../core/cpu-codegen.js';
+
+const head = `"use typeshade";
+type F = (a: f32) => f32;
+type Op = (a: f32, b: f32) => f32;
+function sq(a: f32): f32 { return a * a; }
+function tw(a: f32): f32 { return a * 2.; }
+class K { static h(a: f32): f32 { return a * 3.; } }
+function ap(g: F, x: f32): f32 { return g(x); }
+function ap2(g: Op, x: f32): f32 { return g(x, x); }
+`;
+
+const program = (decl: string, body: string): string =>
+  `${head}${decl}\n@fragment export function fs(): vec4 { ${body} }`;
+
+const of = (value: string): string => `return ${value};`;
+
+function gives(decl: string, value: string, expected: number[]) {
+  const { result } = bothTake(program(decl, of(value)));
+  for (const run of [compileModule, compileModuleJs])
+    expect(run(result.module).fns.fs!(), run.name).toEqual(expected);
+}
+
+function runs(decl: string, body: string, expected: number[]) {
+  const { result } = bothTake(program(decl, body));
+  for (const run of [compileModule, compileModuleJs])
+    expect(run(result.module).fns.fs!(), run.name).toEqual(expected);
+}
+
+describe('a constant whose name is a field it holds (change 0214)', () => {
+  it('is read through the field', () => {
+    gives(
+      'const g: { g: F, n: f32 } = { g: sq, n: 2. };',
+      'vec4(g.g(g.n), 0., 0., 1.)',
+      [4, 0, 0, 1],
+    );
+  });
+});
+
+describe('a namespace constant that names a function, used as a value (change 0214)', () => {
+  it.each([
+    ['namespace M { export const g = sq; }', 9],
+    ['namespace M { export const g = K.h; }', 9],
+    [
+      'namespace N { export const q = (a: f32): f32 => a; } namespace M { export const g = N.q; }',
+      3,
+    ],
+    ['const c0 = sq; namespace M { export const g = c0; }', 9],
+    [
+      'function id<T extends f32>(a: T): T { return a; } namespace M { export const g: F = id; }',
+      3,
+    ],
+    ['namespace M { export const c0 = sq; export const g = c0; }', 9],
+    ['namespace N { export const c = sq; } namespace M { export const g = N.c; }', 9],
+  ])('is handed over and called: %s', (decl, value) => {
+    gives(decl, 'vec4(ap(M.g, 3.), M.g(3.), 0., 1.)', [value, value, 0, 1]);
+  });
+});
+
+describe('a static method behind a namespace constant or a static field (change 0214)', () => {
+  it.each([
+    ['namespace S { export const g = K.h; }', 9],
+    ['class S { static g = K.h; }', 9],
+    ['class S { static h(a: f32): f32 { return a; } static g = S.h; }', 3],
+  ])('is called: %s', (decl, value) => {
+    gives(decl, 'vec4(S.g(3.), ap(S.g, 3.), 0., 1.)', [value, value, 0, 1]);
+  });
+  it('keeps a private field private', () => {
+    const halves = bothHalves(
+      program('class S { private static g = sq; }', of('vec4(S.g(1.), 0., 0., 1.)')),
+    );
+    expect(halves.compiler).toEqual([
+      'typeshade TS8035: "S.g" is private, so only the body of "S" may name it. Reach it through a public member of "S".',
+    ]);
+  });
+});
+
+describe('an arrow of fewer parameters on a typed static field (change 0214)', () => {
+  it('is handed over, held and called', () => {
+    gives(
+      'class S { static g: Op = (a) => a * 2.; }',
+      'vec4(S.g(3., 1.), ap2(S.g, 3.), 0., 1.)',
+      [6, 6, 0, 1],
+    );
+    runs(
+      'class S { static g: Op = (a) => a * 2.; }',
+      'const q: Op = S.g; return vec4(q(3., 1.), 0., 0., 1.);',
+      [6, 0, 0, 1],
+    );
+    gives(
+      'class S { static g: F = () => 3.; }',
+      'vec4(S.g(1.), ap(S.g, 1.), 0., 1.)',
+      [3, 3, 0, 1],
+    );
+  });
+});
+
+describe('a write the program makes to a held constant (change 0214)', () => {
+  const written = (name: string): string =>
+    `typeshade TS8035: Static field "S.${name}" holds a function and the program writes it, so it is a variable of the module, and a module variable that holds a function is not supported yet.`;
+  it.each([
+    ['static g: F = sq; static w(): void { S.g = tw; }', 'g'],
+    ['static g = sq; static w(): void { S.g = tw; }', 'g'],
+    ['static gs: array<F, 2> = [sq, tw]; static w(): void { S.gs[0] = tw; }', 'gs'],
+  ])('says so of a static field: %s', (members, name) => {
+    const halves = bothHalves(program(`class S { ${members} }`, of('vec4(1.)')));
+    expect(halves.compiler).toEqual([written(name)]);
+    expect(halves.editor).toContain(written(name));
+  });
+  it.each([
+    ['const g = sq;', 'g = tw;'],
+    ['const g: F = (a) => a;', 'g = tw;'],
+    ['const g = sq;', 'g += 1.;'],
+    ['const g = sq;', 'g++;'],
+  ])('refuses a write to %s as to a module constant: %s', (decl, write) => {
+    const halves = bothHalves(program(decl, `${write} return vec4(1.);`));
+    expect(halves.compiler).toEqual([
+      'typeshade TS8005: Cannot assign to "g" — it is a module const.',
+    ]);
+    expect(halves.editor).toContain(halves.compiler[0]!);
+  });
+});
+
+describe('this in an arrow function on a static field is the declaring class (change 0214)', () => {
+  const chain = (field: string, more = ''): string =>
+    `class S { static k = 10.; static h(a: f32): f32 { return a; } static g: F = ${field}; }
+class U extends S { static k = 100.; static h(a: f32): f32 { return a * 50.; }${more} }`;
+  it.each([
+    [chain('(a) => a * this.k'), 'vec4(U.g(2.) + S.g(1.), ap(U.g, 2.), 0., 1.)', [30, 20, 0, 1]],
+    [chain('(a) => this.h(a) + 1.'), 'vec4(U.g(2.), ap(U.g, 2.), 0., 1.)', [3, 3, 0, 1]],
+    [
+      'class S { static k = 10.; static g = (a: f32): f32 => a * this.k; }\nclass U extends S { static k = 100.; }',
+      'vec4(U.g(2.), ap(U.g, 2.), 0., 1.)',
+      [20, 20, 0, 1],
+    ],
+    [
+      chain('(a) => a * this.k', ' static m(x: f32): f32 { return super.g(x) + this.g(x); }'),
+      'vec4(U.m(1.), 0., 0., 1.)',
+      [20, 0, 0, 1],
+    ],
+    [
+      'class S { static g: F = (a) => a * 10.; }\nclass U extends S { static g: F = (a) => a + 1.; }\nclass V extends U {}',
+      'vec4(U.g(2.), V.g(2.), S.g(2.), 1.)',
+      [3, 3, 20, 1],
+    ],
+  ])('gives the JavaScript value: %s', (decl, value, expected) => {
+    gives(decl, value, expected);
+  });
+  it('calls one function through the class that extends', () => {
+    const emit = (value: string) =>
+      compile(program(chain('(a) => a * this.k'), of(value)), { fileName: 'a.shade.ts' }).wgsl;
+    expect(emit('vec4(U.g(2.) + S.g(1.))')).toBe(emit('vec4(S.g(2.) + S.g(1.))'));
+  });
+  it('keeps the this of the call for a function expression', () => {
+    const { module, diagnostics } = compile(
+      program(chain('function (a) { return a * this.k; }'), of('vec4(U.g(2.), S.g(1.), 0., 1.)')),
+      { fileName: 'a.shade.ts' },
+    );
+    expect(diagnostics).toEqual([]);
+    for (const run of [compileModule, compileModuleJs])
+      expect(run(module).fns.fs!(), run.name).toEqual([200, 10, 0, 1]);
+  });
+});
+
+describe('f64 constants that hold functions (change 0214)', () => {
+  it('takes a typed constant, a name and an array', () => {
+    const { result } = bothTake(
+      `"use typeshade";
+type G = (a: f64) => f64;
+function sq(a: f64): f64 { return a * a; }
+const typed: G = (a) => a + a;
+const named: G = sq;
+const gs: array<G, 2> = [sq, typed];
+@fragment export function fs(i: location<0, f32>): vec4 {
+  const x: f64 = f64(3.);
+  return vec4(f32(typed(x)), f32(named(x)), f32(gs[u32(i)](x)), 1.);
+}`,
+      { allowedWarnings: ['Backend emit failed'] },
+    );
+    for (const run of [compileModule, compileModuleJs]) {
+      expect(run(result.module).fns.fs!(0), run.name).toEqual([6, 9, 9, 1]);
+      expect(run(result.module).fns.fs!(1), run.name).toEqual([6, 9, 6, 1]);
+    }
+  });
+});

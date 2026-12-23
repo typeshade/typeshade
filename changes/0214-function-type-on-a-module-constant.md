@@ -221,6 +221,9 @@ Functional checks, run on 2026-12-23 with Bun 1.5.0: both halves and both CPU ti
 
 Deviations and open items:
 
+- "What changes" says that an arrow function on a static field is the static method that the author would write. That holds except for `this`: it is the class that declares the field, as in JavaScript and by Rule 8.13's own reason. So such a field has one function, and a class that extends calls that one, also through `super` and as a value. A `function` expression keeps the `this` of the call, as a static method. The orchestrating session's review of 2026-12-23 found it.
+- A field that the program writes and that holds a named function or an array of functions is refused with `TS8035`, which says that the program writes the field. A write to a constant of this change is `TS8005`.
+
 - A constant of a generic function type stays refused, as "Excluded" says. Its sentence at the top of a file is the one that `main` gives.
 - A function type alias that imports from another namespace by a qualified name is not read on a constant, as inside a function.
 - An arrow function in an array with no written type is refused (`TS8099`), as inside a function.

@@ -16,7 +16,7 @@ import { declaresParamDefault } from '../lower/param-defaults.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { namedCallee } from '../lower/local-functions/named-callee.js';
 import { takingFewer } from './fewer-parameters.js';
-import { heldStaticAt } from '../function-constants/static-holders.js';
+import { heldMemberAt } from '../function-constants/static-holders.js';
 import { lowerWrittenFunctionValue } from './written-function.js';
 
 function fitsSignature(
@@ -46,7 +46,7 @@ function calleeNamed(
   scope: LoweringScope,
 ): FuncDecl | undefined {
   if (isIdentifier(node)) return namedCallee(node, scope);
-  const held = heldStaticAt(node, sourceFile, scope);
+  const held = heldMemberAt(node, sourceFile, scope);
   if (held !== undefined) return held;
   const emitted = emittedMemberAt(node);
   return emitted === undefined ? undefined : emittedCallee(scope, emitted);
