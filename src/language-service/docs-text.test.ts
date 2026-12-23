@@ -15,6 +15,6 @@ describe('language service documentation text', () => {
       .update(JSON.stringify({ ...docs }, byName))
       .digest('hex');
     expect(Object.keys(docs)).toHaveLength(15);
-    expect(sha256).toBe('1670c4f4f7ff354655abfd7f2cb4b7cc426d7667c300545892d604e3a9ef7060');
+    expect(sha256).toBe('ec066bfcb14e98bd6a4fad712f3388d405f1ddcfd47b8df8e99dc24940836418');
   });
 });

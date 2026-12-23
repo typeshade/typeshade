@@ -22,7 +22,7 @@ import { slotLayoutOf, type CaptureSlot } from './state.js';
 import { markValueRefusals } from './value-refusals.js';
 import { cellIndexName } from './cells/index-names.js';
 import { isCelled, newCell, noteCelled, wantCell } from './cells/registry.js';
-import { isIndexed } from './cells/requests.js';
+import { isIndexed, noteHolder } from './cells/requests.js';
 import {
   counterLoopOf,
   holdShared,
@@ -165,6 +165,7 @@ export function heldCaptureValues(
     if (own !== undefined) {
       const irName = irNameOf(own);
       const site = keys[i] as Node;
+      noteHolder(site, shown);
       noteCelled(scope.owner()!.name, { irName, type: own.type, site, checked: shown });
       values[i] = { op: 'varref', type: u32T, name: cellIndexName(irName) };
       slots.push({ type: u32T, cell: own.type });
