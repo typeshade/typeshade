@@ -119,6 +119,8 @@
     "src/language-service/program-refusal-location-fixtures.ts",
     "src/language-service/projection-fixtures.ts",
     "src/language-service/parity-corpus/**",
+    "src/mcp/fixtures.ts",
+    "src/mcp/test-project.ts",
     "src/compiler/ts/remedy-lines/sites.ts",
     "src/testing/growing-load.ts",
     "examples/**/*.test.ts",

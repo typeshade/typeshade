@@ -3,38 +3,38 @@ import { isTypeshadeSource } from '../compiler/ts/source-file.js';
 import { DocumentSync, type SyncHost } from './document-sync.js';
 import { createTypeshadeLanguageService } from './service.js';
 
-const CLEAN = `"use typeshade"
+const CLEAN = `"use typeshade";
 
 class Color {
-  color: location<0, vec4>
+  color: location<0, vec4>;
 }
 
 export function tint(x: f32): f32 {
-  return x * 0.5
+  return x * 0.5;
 }
 
 @fragment
 export function fs(): Color {
-  return { color: vec4(tint(1.), 0., 0., 1.) }
+  return { color: vec4(tint(1.), 0., 0., 1.) };
 }
 `;
 
-const CLEAN_WITHOUT_DIRECTIVE = CLEAN.replace('"use typeshade"\n', '');
+const CLEAN_WITHOUT_DIRECTIVE = CLEAN.replace('"use typeshade";\n', '');
 
-const LIB = `"use typeshade"
+const LIB = `"use typeshade";
 
 export function double(x: f32): f32 {
-  return x * 2.
+  return x * 2.;
 }
 `;
 
-const MAIN = `"use typeshade"
+const MAIN = `"use typeshade";
 
-import { double } from './lib.shade.js'
+import { double } from './lib.shade.js';
 
 @fragment
 export function fs(): f32 {
-  return double(2.)
+  return double(2.);
 }
 `;
 
@@ -71,9 +71,14 @@ function memoryProject(files: Readonly<Record<string, string>>) {
 
 function setup(files: Readonly<Record<string, string>>) {
   const project = memoryProject(files);
-  let sync: DocumentSync | undefined;
-  const shade = createTypeshadeLanguageService({ readDocument: (uri) => sync?.readDocument(uri) });
-  sync = new DocumentSync((_, text) => isTypeshadeSource(text), project.host, shade);
+  const shade = createTypeshadeLanguageService({
+    readDocument: (uri): string | undefined => sync.readDocument(uri),
+  });
+  const sync: DocumentSync = new DocumentSync(
+    (_, text) => isTypeshadeSource(text),
+    project.host,
+    shade,
+  );
   return { project, shade, sync };
 }
 
