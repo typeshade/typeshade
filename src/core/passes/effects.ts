@@ -335,6 +335,7 @@ export function calleeWritesOf(s: Stmt, writes: FnWrites, out: Set<string>): voi
       eachExpr(e, (x) => {
         if (x.op !== 'call') return;
         for (const name of callWrites(x, writes)) out.add(name);
+        for (const name of namesPassedByReference(x, writes)) out.add(name);
         if (synchronizes(x, writes)) for (const name of sharedOf.get(writes) ?? []) out.add(name);
       });
     },
@@ -356,3 +357,12 @@ export function hostCallCount(e: Expr, writes: FnWrites): number {
 
 export const reachesHost = (name: string, writes: FnWrites | undefined): boolean =>
   writes?.get(name)?.has(HOST_STATE) === true;
+
+function namesPassedByReference(x: Expr & { op: 'call' }, writes: FnWrites): string[] {
+  const params = paramsOf.get(writes)?.get(x.fn) ?? x.declRef?.params ?? [];
+  return params.flatMap((p, at) => {
+    const arg = x.args[at];
+    const root = p.mode === 'inout' && arg !== undefined ? targetRoot(arg) : undefined;
+    return root?.op === 'varref' || root?.op === 'param' ? [root.name] : [];
+  });
+}

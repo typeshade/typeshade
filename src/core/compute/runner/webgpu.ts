@@ -35,6 +35,7 @@ interface GpuPipelineLike {
 }
 
 export interface GpuDeviceApi {
+  readonly limits?: Readonly<Partial<Record<keyof typeof LEAST_LIMITS, number>>>;
   createShaderModule(d: { code: string }): unknown;
   createComputePipeline(d: {
     layout: 'auto';
@@ -64,6 +65,32 @@ const GPU_USAGE = {
 } as const;
 const GPU_MAP_READ = 0x0001;
 
+const LEAST_LIMITS = {
+  maxComputeWorkgroupsPerDimension: 65535,
+  maxStorageBufferBindingSize: 134217728,
+  maxBufferSize: 268435456,
+} as const;
+
+function checkLimits(device: GpuDeviceApi, inBytes: number, n: number, perGroup: number): void {
+  const most = (name: keyof typeof LEAST_LIMITS): number =>
+    device.limits?.[name] ?? LEAST_LIMITS[name];
+  const groups = Math.ceil(n / perGroup);
+  const inOne = most('maxComputeWorkgroupsPerDimension');
+  if (groups > inOne)
+    throw new TypeError(
+      `createComputeRunner: ${String(n)} invocations take ${String(groups)} workgroups of ${String(perGroup)}, and this WebGPU device dispatches at most ${String(inOne)} (maxComputeWorkgroupsPerDimension). More is not supported yet (Rule 11.8).`,
+    );
+  for (const [what, bytes] of [
+    ['input', inBytes],
+    ['result', n * 4],
+  ] as const)
+    for (const name of ['maxStorageBufferBindingSize', 'maxBufferSize'] as const)
+      if (bytes > most(name))
+        throw new TypeError(
+          `createComputeRunner: the ${what} is ${String(bytes)} bytes, and a storage buffer of this WebGPU device holds at most ${String(most(name))} (${name}). More is not supported yet (Rule 11.8).`,
+        );
+}
+
 export function createWebGpuRunner(
   device: GpuDeviceApi,
   m: ModuleDecl,
@@ -84,6 +111,7 @@ export function createWebGpuRunner(
     async run(input: Float32Array, invocations?: number): Promise<Uint32Array> {
       if (disposed) throw new Error('createComputeRunner: runner has been disposed');
       const n = invocations ?? input.length;
+      checkLimits(device, input.byteLength, n, wg);
       const outBytes = Math.max(4, n * 4);
 
       const inBuf = device.createBuffer({

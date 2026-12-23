@@ -10,14 +10,14 @@ import {
   MAX_GUARD_TERMS,
   termCount,
 } from './guard-expr.js';
-import { addNamesOf, namesIn } from './names.js';
+import { namesIn, namesReadBy } from './names.js';
 import { producersBefore } from './producers.js';
 
 export interface ChainScope {
   readonly safe: (e: Expr) => boolean;
   readonly safeFns: ReadonlySet<string>;
-  readonly counter: { n: number };
   readonly writes: FnWrites;
+  readonly counter: { n: number };
 }
 
 const noCall = (e: Expr): boolean => {
@@ -93,7 +93,7 @@ export function guardOneChain(
     const chain = body[c]!;
     if (chain.s !== 'if' || !chain.arms.every((a) => noCall(a.cond))) continue;
     const readByConditions = new Set<string>();
-    for (const a of chain.arms) addNamesOf(a.cond, readByConditions);
+    for (const a of chain.arms) namesReadBy(a.cond, readByConditions);
     const readAfterChain = new Set<string>();
     for (const s of body.slice(c + 1)) for (const n of namesIn(s)) readAfterChain.add(n);
 

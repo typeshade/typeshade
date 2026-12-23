@@ -34,6 +34,13 @@ export type LoopRefusal =
       readonly target: Expr;
       readonly at?: SourceSpan | undefined;
     }
+  /** A call in the header of the loop writes `name`. */
+  | {
+      readonly rule: 'R3';
+      readonly why: 'header';
+      readonly name: string;
+      readonly at?: SourceSpan | undefined;
+    }
   /** `name` is pushed onto, and written another way too (change 0078). */
   | {
       readonly rule: 'R3';

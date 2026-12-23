@@ -10,7 +10,7 @@ import { checkDrawnPair, targetsOf } from './program/entry-checks.js';
 import {
   at,
   constantsOf,
-  wgslConstants,
+  pipelineConstants,
   specializedWorkgroupShape,
   checkWorkgroupShape,
 } from '../core/overrides.js';
@@ -1321,7 +1321,7 @@ export class ProgramImpl implements Program {
           module: this.shaderModule(),
           entryPoint: e.emitted,
           ...(constants !== undefined
-            ? { constants: wgslConstants(this.manifest, constants.values) }
+            ? { constants: pipelineConstants(this, constants.values) }
             : {}),
         })
         .catch((err: unknown) => {
@@ -1439,7 +1439,7 @@ export class ProgramImpl implements Program {
           ? { fragment: { entryPoint: fs.emitted, targets: plan.targets } }
           : {}),
         ...(plan.constants !== undefined
-          ? { constants: wgslConstants(this.manifest, plan.constants) }
+          ? { constants: pipelineConstants(this, plan.constants) }
           : {}),
         primitive: plan.primitive,
         ...(plan.depth !== undefined ? { depthStencil: plan.depth } : {}),
