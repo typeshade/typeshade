@@ -1729,15 +1729,184 @@ describe('TS8082 counts an argument of a host function as a read (change 0209)',
 let a: array<f32, 2>;
 export function g<U>(x: U): f32 { return host(a); }`),
     );
-    const found = referencesOfUnlowered(
-      sourceFile,
-      sourceFile.statements,
-      new Set(),
-      () => false,
-    ).map(({ read }) => [...read].map((n) => n.getText(sourceFile)));
+    const found = referencesOfUnlowered(sourceFile, sourceFile.statements, {
+      holds: () => false,
+      answers: () => false,
+      ignoresArgument: () => false,
+    }).map(({ read }) => [...read].map((n) => n.getText(sourceFile)));
     expect(found).toEqual([
       [],
       ['declare function host(x: array<f32, 2>): f32;', 'a: array<f32, 2>'],
     ]);
+  });
+});
+
+describe('TS8082 resolves a name of a namespace as TypeScript does (#3100)', () => {
+  const setter = `let time: f32 = 0;
+export function setTime(v: f32) { time = v; }`;
+  const g = (read: string): string =>
+    `export function g<U>(x: U, v: f32): f32 { setTime(v); return ${read}; }`;
+  const file = 'function r(): f32 { return time; }';
+  const one = 'export function r(): f32 { return 1.; }';
+  const calls = 'export function s<U>(x: U): f32 { return r(); }';
+
+  it.each([
+    [
+      'a member that another block does not export',
+      `namespace N { const time = 1.; }
+namespace N { export function s<U>(x: U): f32 { return time; } }
+${g('N.s(x)')}`,
+    ],
+    [
+      'a namespace of the same last name in another one',
+      `${file}
+namespace P { export namespace M { ${one} } }
+namespace Q { export namespace M { ${calls} } }
+${g('Q.M.s(x)')}`,
+    ],
+    [
+      'a dotted namespace of the same last name',
+      `${file}\nnamespace P.M { ${one} }\nnamespace Q.M { ${calls} }\n${g('Q.M.s(x)')}`,
+    ],
+    [
+      'the outer namespace of a dotted one',
+      `function r(): f32 { return 1.; }
+namespace A { export ${file} }
+namespace A.B { ${calls} }
+${g('A.B.s(x)')}`,
+    ],
+  ])('silent beside %s', (_, declared) => {
+    bothTake(program(`${setter}\n${declared}\n${readsTime}`));
+  });
+});
+
+describe('TS8082 counts a method of an object literal as a function (#3100)', () => {
+  it.each([
+    [
+      'given back by a function',
+      `export function setTime(v: f32) { time = v; }
+interface P { r(): f32 }
+function mk(): P { return { r(): f32 { return time; } }; }
+export function g<U>(x: U, v: f32): f32 { setTime(v); return mk().r(); }`,
+    ],
+    [
+      'that writes',
+      `const o = { set(v: f32): void { time = v; } };
+export function g<U>(x: U, v: f32): f32 { o.set(v); return time; }`,
+    ],
+  ])('silent for one %s', (_, declared) => {
+    bothTake(program(`let time: f32 = 0;\n${declared}\n${readsTime}`));
+  });
+});
+
+describe('TS8082 reads the types of a called function from the IR (#3100)', () => {
+  const setter = `let time: f32 = 0;
+export function setTime(v: f32) { time = v; }
+class K { r(): f32 { return time; } }
+class Q { r(): f32 { return 1.; } }`;
+  const rest = `export function g<U>(x: U): f32 { setTime(1.); return q(1.); }
+${readsTime}`;
+
+  it.each([
+    ['leaves out its result type', 'function q(v: f32) { return 2. * new Q().r() * v; }'],
+    ['is an arrow with no result type', 'const q = (v: f32) => new Q().r() * v;'],
+    [
+      'names its types by an alias',
+      'type Meters = f32;\nfunction q(v: Meters): Meters { return new Q().r() * v; }',
+    ],
+    [
+      'holds a comment in its type',
+      'function q(v: f32 /* a-b */): f32 /* c-d */ { return new Q().r() * v; }',
+    ],
+  ])('warns when it %s', (_, declared) => {
+    warnsBoth(
+      program(`${setter}\n${declared}\n${rest}`),
+      [message('time', 'setTime', 'uniform<f32>')],
+      ['time = v'],
+    );
+  });
+
+  it('silent for a class whose name is one of a value type', () => {
+    bothTake(
+      program(`${setter}
+class mat2i { r(): f32 { return 0.; } }
+class turn extends mat2i { r(): f32 { return time; } }
+function q(o: mat2i): f32 { return o.r(); }
+export function g<U>(x: U): f32 { setTime(1.); return q(new turn()); }
+${readsTime}`),
+    );
+  });
+
+  it('warns beside a closure that nothing calls', () => {
+    warnsBoth(
+      program(`${setter}
+function mk(): () => f32 { const u = () => time; return () => 1.; }
+export function g<U>(x: U): f32 { setTime(1.); return mk()(); }
+${readsTime}`),
+      [message('time', 'setTime', 'uniform<f32>')],
+      ['time = v'],
+    );
+  });
+});
+
+describe('TS8082 counts only the member that an unlowered function uses (#3100)', () => {
+  const setter = `let time: f32 = 0;
+export function setTime(v: f32) { time = v; }`;
+  const g = (read: string): string =>
+    `export function g<U>(x: U): f32 { setTime(1.); return ${read}; }`;
+  const reads = 'r(): f32 { return time; }';
+  const other = 'r(): f32 { return 1.; }';
+
+  it.each([
+    [
+      'another method of a constant object',
+      `const o = { ${reads}, s(): f32 { return 1.; } };`,
+      'o.s()',
+    ],
+    [
+      'another method of a returned object',
+      `interface O { r(): f32; s(): f32 }\nfunction mk(): O { return { ${reads}, s(): f32 { return 1.; } }; }`,
+      'mk().s()',
+    ],
+    [
+      'a method of that name of another class',
+      `class A { ${reads} }\nclass B { ${other} }`,
+      'new B().r()',
+    ],
+  ])('warns beside %s', (_, declared, read) => {
+    warnsBoth(
+      program(`${setter}\n${declared}\n${g(read)}\n${readsTime}`),
+      [message('time', 'setTime', 'uniform<f32>')],
+      ['time = v'],
+    );
+  });
+
+  it.each([
+    [
+      'a constant object of a namespace, beside a function of that name',
+      `namespace N { export function ${other} export const o = { ${reads} }; }`,
+      'N.o.r()',
+    ],
+    [
+      'a method that calls another one through this',
+      `const o = { ${reads}, s(): f32 { return this.r(); } };`,
+      'o.s()',
+    ],
+    [
+      'an arrow of a returned object',
+      `interface O { r: () => f32 }\nfunction mk(): O { return { r: () => time }; }`,
+      'mk().r()',
+    ],
+  ])('silent through %s', (_, declared, read) => {
+    bothTake(program(`${setter}\n${declared}\n${g(read)}\n${readsTime}`));
+  });
+
+  it('silent when an assignment to an accessor of a constant object writes', () => {
+    bothTake(
+      program(`let time: f32 = 0;
+const o = { get t(): f32 { return time; }, set t(v: f32) { time = v; } };
+export function g<U>(x: U, v: f32): f32 { o.t = v; return time; }
+${readsTime}`),
+    );
   });
 });

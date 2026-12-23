@@ -10,11 +10,11 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { moduleVarSourceName } from './module-var-names.js';
 import { authorNameOf, innermostAt } from './lost-writes/author-name.js';
 import { hostDeclarations, type Structs } from './lost-writes/host-declaration.js';
+import { loweredFunctions } from './lost-writes/lowered-functions.js';
 import { declarationKey, referencesOfUnlowered } from './lost-writes/unlowered.js';
 import {
   callObservesWrite,
   callersIn,
-  ignoresObject,
   readersOf,
   reaching,
   reachedFrom,
@@ -119,11 +119,7 @@ export function warnLostWrites(
   const pending = referencesOfUnlowered(
     sourceFile,
     sourceFile.statements.filter(isOwn),
-    new Set(funcs.map((f) => declarationKey(nodes.get(f.name)))),
-    (called, index) => {
-      const copies = declaredFuncs.filter(({ node }) => node === called);
-      return copies.length > 0 && copies.every(({ fn }) => ignoresObject(fn, index, uses));
-    },
+    loweredFunctions(funcs, nodes, uses),
   );
   const callers = callersIn(uses);
   const isReadBack = (w: Write, declaration: Declaration): boolean => {

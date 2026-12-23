@@ -10,6 +10,8 @@ import type {
   Expression,
   ModuleDeclaration,
   Node,
+  ObjectLiteralElementLike,
+  ObjectLiteralExpression,
   SourceFile,
   Statement,
   VariableDeclarationList,
@@ -17,6 +19,7 @@ import type {
 } from 'typescript/ast';
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
 import {
+  isArrowFunction,
   isBlock,
   isCallExpression,
   isCaseBlock,
@@ -37,11 +40,13 @@ import {
   isMethodDeclaration,
   isModuleBlock,
   isModuleDeclaration,
+  isNewExpression,
   isNonNullExpression,
   isParenthesizedExpression,
   isObjectLiteralExpression,
   isParameterDeclaration,
   isPropertyAccessExpression,
+  isPropertyAssignment,
   isPropertyDeclaration,
   isSourceFile,
   isSpreadAssignment,
@@ -116,19 +121,23 @@ function declaredIn(scope: Node, name: string): Node | undefined {
   return isClassExpression(scope) && scope.name?.text === name ? scope : undefined;
 }
 
+function pathOf(space: ModuleDeclaration): string {
+  let path = '';
+  for (let at: Node = space; !isSourceFile(at); at = at.parent)
+    if (isModuleDeclaration(at) && isIdentifier(at.name)) path = `${at.name.text}.${path}`;
+  return path;
+}
+
+const isExported = (statement: Statement): boolean =>
+  (statement as { readonly modifiers?: readonly Node[] }).modifiers?.some(
+    (m) => m.kind === SyntaxKind.ExportKeyword,
+  ) === true;
+
 function inOtherBlocks(scope: Node, name: string): Node | undefined {
   const space = scope.parent;
-  if (!isModuleBlock(scope) || !isModuleDeclaration(space)) return undefined;
-  for (const { name: other, body } of placesIn(scope.getSourceFile()).namespaces) {
-    const isSame =
-      isIdentifier(other) && isIdentifier(space.name) && other.text === space.name.text;
-    const found =
-      isSame && body !== undefined && isModuleBlock(body)
-        ? inStatements(body.statements, name)
-        : undefined;
-    if (found !== undefined) return found;
-  }
-  return undefined;
+  if (space === undefined || !isModuleDeclaration(space)) return undefined;
+  const statements = placesIn(scope.getSourceFile()).exportedOf.get(pathOf(space)) ?? [];
+  return inStatements(statements, name);
 }
 
 export function declarationNamed(name: string, at: Node): Node | undefined {
@@ -141,7 +150,9 @@ export function declarationNamed(name: string, at: Node): Node | undefined {
 
 interface Places {
   readonly classes: readonly ClassLikeDeclaration[];
+  readonly literals: readonly ObjectLiteralExpression[];
   readonly namespaces: readonly ModuleDeclaration[];
+  readonly exportedOf: ReadonlyMap<string, readonly Statement[]>;
 }
 
 const placesOf = new WeakMap<SourceFile, Places>();
@@ -150,14 +161,26 @@ function placesIn(sourceFile: SourceFile): Places {
   const known = placesOf.get(sourceFile);
   if (known !== undefined) return known;
   const classes: ClassLikeDeclaration[] = [];
+  const literals: ObjectLiteralExpression[] = [];
   const namespaces: ModuleDeclaration[] = [];
+  const exportedOf = new Map<string, Statement[]>();
   const visit = (node: Node): void => {
     if (isClassLikeDeclaration(node)) classes.push(node);
-    if (isModuleDeclaration(node)) namespaces.push(node);
+    if (isObjectLiteralExpression(node)) literals.push(node);
+    if (isModuleDeclaration(node)) {
+      namespaces.push(node);
+      const { body } = node;
+      const path = pathOf(node);
+      const exported =
+        body !== undefined && isModuleBlock(body) ? body.statements.filter(isExported) : [];
+      const known = exportedOf.get(path);
+      if (known === undefined) exportedOf.set(path, exported);
+      else known.push(...exported);
+    }
     node.forEachChild(visit);
   };
   visit(sourceFile);
-  const places = { classes, namespaces };
+  const places = { classes, literals, namespaces, exportedOf };
   placesOf.set(sourceFile, places);
   return places;
 }
@@ -173,8 +196,15 @@ export function namesNamespace(sourceFile: SourceFile, expression: Expression): 
   );
 }
 
-export function isNamespace(expression: Expression): boolean {
-  if (isPropertyAccessExpression(expression)) return isNamespace(expression.expression);
+export function isNamespace(sourceFile: SourceFile, expression: Expression): boolean {
+  if (isPropertyAccessExpression(expression)) {
+    const { text } = expression.name;
+    return (
+      isNamespace(sourceFile, expression.expression) &&
+      placesIn(sourceFile).namespaces.some((n) => isIdentifier(n.name) && n.name.text === text) &&
+      namespaceMembersNamed(sourceFile, text).every(isModuleDeclaration)
+    );
+  }
   const named = isIdentifier(expression)
     ? declarationNamed(expression.text, expression)
     : undefined;
@@ -223,6 +253,12 @@ export function receiverOf(expression: Expression): Receiver | undefined {
     const base = own === undefined ? undefined : baseOf(own.holder);
     return base === undefined ? undefined : { holder: base, isStatic: own!.isStatic };
   }
+  if (isNewExpression(expression) && isIdentifier(expression.expression)) {
+    const made = declarationNamed(expression.expression.text, expression);
+    return made !== undefined && isClassDeclaration(made)
+      ? { holder: made, isStatic: false }
+      : undefined;
+  }
   if (!isIdentifier(expression)) return undefined;
   const found = declarationNamed(expression.text, expression);
   return found !== undefined && isClassDeclaration(found)
@@ -263,37 +299,45 @@ function holdsNoMethod(from: Expression): boolean {
   );
 }
 
-function holdsLiteralWith(from: Expression, name: string): boolean {
+type Member = ClassElement | ObjectLiteralElementLike;
+
+const literalMembersNamed = (literal: ObjectLiteralExpression, name: string): readonly Member[] =>
+  literal.properties.filter(
+    (p) => !isSpreadAssignment(p) && isIdentifier(p.name) && p.name.text === name,
+  );
+
+function constantMembersNamed(from: Expression, name: string): readonly Member[] {
   const named = isIdentifier(from) ? declarationNamed(from.text, from) : undefined;
-  return (
-    named !== undefined &&
+  return named !== undefined &&
     isVariableDeclaration(named) &&
     (named.parent.flags & NodeFlags.Const) !== 0 &&
     named.initializer !== undefined &&
-    isObjectLiteralExpression(named.initializer) &&
-    named.initializer.properties.some(
-      (p) => !isSpreadAssignment(p) && isIdentifier(p.name) && p.name.text === name,
-    )
-  );
+    isObjectLiteralExpression(named.initializer)
+    ? literalMembersNamed(named.initializer, name)
+    : [];
 }
+
+const holdsFunction = (member: Member): boolean =>
+  isPropertyAssignment(member) &&
+  (isArrowFunction(member.initializer) || isFunctionExpression(member.initializer));
 
 export function membersOf(
   sourceFile: SourceFile,
   from: Expression,
   name: string,
   use: MemberUse,
-): readonly ClassElement[] {
-  if (holdsLiteralWith(from, name)) return [];
+): readonly Member[] {
   const receiver = receiverOf(from);
-  const own = receiver === undefined ? [] : membersNamed(receiver, name);
-  const isExact = own.length > 0 && receiver?.isStatic === true;
+  const own =
+    receiver === undefined ? constantMembersNamed(from, name) : membersNamed(receiver, name);
+  const isExact = own.length > 0 && (receiver?.isStatic !== false || isNewExpression(from));
+  const { classes, literals } = placesIn(sourceFile);
   const all = isExact
     ? own
     : [
         ...own,
-        ...placesIn(sourceFile).classes.flatMap((holder) =>
-          holder.members.filter((m) => nameOf(m) === name),
-        ),
+        ...classes.flatMap((holder) => holder.members.filter((m) => nameOf(m) === name)),
+        ...literals.flatMap((literal) => literalMembersNamed(literal, name)),
       ];
   if (use === 'written') return all.filter(isAccessor);
   const isValue = use === 'read' && holdsNoMethod(from);
@@ -302,7 +346,7 @@ export function membersOf(
       own.includes(m) ||
       isAccessor(m) ||
       (isPropertyDeclaration(m) && (isStaticMember(m) || use === 'called')) ||
-      (isMethodDeclaration(m) && !isValue),
+      ((isMethodDeclaration(m) || holdsFunction(m)) && !isValue),
   );
 }
 

@@ -12,7 +12,6 @@ import type {
 import { SyntaxKind } from 'typescript/ast';
 import { isCodeSignature } from '../syntax/code-signature.js';
 import { heritageTarget } from '../syntax/heritage-target.js';
-import { writtenText } from '../written-context.js';
 import {
   isArrowFunction,
   isBinaryExpression,
@@ -34,10 +33,12 @@ import {
   isModuleBlock,
   isModuleDeclaration,
   isObjectBindingPattern,
+  isObjectLiteralExpression,
   isPostfixUnaryExpression,
   isPrefixUnaryExpression,
   isPrivateIdentifier,
   isPropertyAccessExpression,
+  isPropertyAssignment,
   isPropertyDeclaration,
   isShorthandPropertyAssignment,
   isStringLiteral,
@@ -115,7 +116,7 @@ export function declarationKey(node: Node | undefined): Node | undefined {
   if (isClassDeclaration(node))
     return node.members.find((m) => isConstructorDeclaration(m) && m.body !== undefined) ?? node;
   if (
-    (isVariableDeclaration(node) || isPropertyDeclaration(node)) &&
+    (isVariableDeclaration(node) || isPropertyDeclaration(node) || isPropertyAssignment(node)) &&
     node.initializer !== undefined &&
     (isArrowFunction(node.initializer) || isFunctionExpression(node.initializer))
   )
@@ -146,27 +147,6 @@ function writtenBy(node: Node): Expression | undefined {
     : undefined;
 }
 
-const VALUE_TYPE =
-  /^(?:f16|f32|f64|i32|u32|bool|number|boolean|void|array|(?:vec[234]|mat[234](?:x[234])?)(?:b|f|h|i|u|f64)?|\d+)$/;
-
-function isValueType(type: Node | undefined): boolean {
-  const text = type === undefined ? '' : writtenText(type);
-  return (
-    /^[\w<>,\s]+$/.test(text) &&
-    text.split(/\W+/).every((word) => word === '' || VALUE_TYPE.test(word))
-  );
-}
-
-function answersThroughItsIr(key: Node): boolean {
-  if (isClassLikeDeclaration(key) || isClassLikeDeclaration(key.parent)) return false;
-  return (
-    isCodeSignature(key) &&
-    key.typeParameters === undefined &&
-    isValueType(key.type) &&
-    key.parameters.every(({ type }) => isValueType(type))
-  );
-}
-
 const isGiven = (argument: Expression): boolean =>
   isNumericLiteral(argument) ||
   isPrefixUnaryExpression(argument) ||
@@ -186,7 +166,7 @@ function defaultsLeftOut(key: Node, reference: Node): readonly Node[] {
 }
 
 function readBy(key: Node): readonly Node[] {
-  if (isVariableDeclaration(key) || isParameterDeclaration(key))
+  if (isVariableDeclaration(key) || isParameterDeclaration(key) || isPropertyAssignment(key))
     return key.initializer === undefined ? [] : [key.initializer];
   if (isClassDeclaration(key)) return valuesOfNew(key);
   if (!isCodeSignature(key)) return [];
@@ -198,12 +178,26 @@ function readBy(key: Node): readonly Node[] {
   ];
 }
 
-export type IgnoresArgument = (called: Node, index: number) => boolean;
+export interface LoweredFunctions {
+  holds(key: Node | undefined): boolean;
+  answers(key: Node): boolean;
+  ignoresArgument(key: Node, index: number): boolean;
+}
+
+const isFunctionValue = (node: Node): boolean =>
+  isArrowFunction(node) || isFunctionExpression(node);
+
+const isLiteralMember = (node: Node): boolean =>
+  isObjectLiteralExpression(node.parent)
+    ? isMethodDeclaration(node) || isAccessor(node)
+    : isFunctionValue(node) &&
+      isPropertyAssignment(node.parent) &&
+      isObjectLiteralExpression(node.parent.parent);
 
 function referencesIn(
   nodes: readonly Node[],
   sourceFile: SourceFile,
-  ignores: IgnoresArgument,
+  lowered: LoweredFunctions,
 ): ReadonlySet<Node> {
   const references = new Set<Node>();
   const add = (named: readonly Node[], at: Node): void => {
@@ -219,7 +213,7 @@ function referencesIn(
         ? namespaceMembersNamed(sourceFile, name)
         : [];
     add(inNamespace, at);
-    if (inNamespace.length === 0 || !isNamespace(from))
+    if (inNamespace.length === 0 || !isNamespace(sourceFile, from))
       add(membersOf(sourceFile, from, name, use), at);
   };
   const destructure = (pattern: ObjectBindingPattern, from: Expression): void => {
@@ -248,10 +242,11 @@ function referencesIn(
   const isIgnored = (argument: Expression, index: number, callee: Expression): boolean => {
     if (!isIdentifier(argument) || !isIdentifier(callee)) return false;
     const key = declarationKey(declarationNamed(callee.text, callee));
-    return key !== undefined && answersThroughItsIr(key) && ignores(key, index);
+    return key !== undefined && lowered.answers(key) && lowered.ignoresArgument(key, index);
   };
   const visit = (node: Node): void => {
-    if (isArrowFunction(node) || isFunctionExpression(node)) references.add(node);
+    if (isLiteralMember(node)) return;
+    if (isFunctionValue(node) && !isVariableDeclaration(node.parent)) references.add(node);
     const target = writtenBy(node);
     if (target !== undefined) {
       visitTarget(target);
@@ -307,24 +302,21 @@ const NOTHING: ReadonlySet<Node> = new Set();
 export function referencesOfUnlowered(
   sourceFile: SourceFile,
   statements: readonly Statement[],
-  lowered: ReadonlySet<Node | undefined>,
-  ignores: IgnoresArgument,
+  lowered: LoweredFunctions,
 ): readonly References[] {
   const known = new Map<Node, References>();
   const referencesOf = (key: Node): References => {
     const found = known.get(key);
     if (found !== undefined) return found;
-    const isLowered = lowered.has(key);
+    const isLowered = lowered.holds(key);
     const used =
-      isLowered && answersThroughItsIr(key)
-        ? NOTHING
-        : referencesIn(readBy(key), sourceFile, ignores);
+      isLowered && lowered.answers(key) ? NOTHING : referencesIn(readBy(key), sourceFile, lowered);
     const references = { used, read: isLowered ? NOTHING : used };
     known.set(key, references);
     return references;
   };
   return [...new Set(statements.flatMap(functionsOf))]
-    .filter((fn) => !lowered.has(fn))
+    .filter((fn) => !lowered.holds(fn))
     .map((fn) => {
       const used = new Set<Node>([fn, ...defaultsLeftOut(fn, fn)]);
       const read = new Set<Node>();
