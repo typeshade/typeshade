@@ -76,7 +76,7 @@ describe('the face of a module in a build with no CPU tier (change 0195)', () =>
     expect(sine.code).toContain('createCodegenRuntime');
   });
 
-  it('writes the same view, so tshc sync and the plugin agree', () => {
+  it('writes the same view, so typeshade sync and the plugin agree', () => {
     expect(gpu.view).toBe(whole.view);
     expect(gpu.exports).toEqual(whole.exports);
   });

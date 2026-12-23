@@ -1,7 +1,7 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 import type { Node, SourceFile } from 'typescript/ast';
-import { isFunctionLike, isIterationStatement } from 'typescript/ast/is';
-import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
+import { isFunctionLike, isIterationStatement, isParameterDeclaration } from 'typescript/ast/is';
+import type { Expr, FuncDecl, StructDecl } from '../../../core/ir/nodes.js';
 import { u32T, type ShaderType } from '../../../core/ir/types.js';
 import {
   THIS_CAPTURE,
@@ -20,7 +20,18 @@ import { optionalInner } from '../optional/registry.js';
 import { isFunctionValue } from './registry.js';
 import { slotLayoutOf, type CaptureSlot } from './state.js';
 import { markValueRefusals } from './value-refusals.js';
-import { cellIndexName, isCelled, newCell, noteCelled, wantCell } from './cells/registry.js';
+import { cellIndexName } from './cells/index-names.js';
+import { isCelled, newCell, noteCelled, wantCell } from './cells/registry.js';
+import { isIndexed } from './cells/requests.js';
+import {
+  counterLoopOf,
+  holdShared,
+  isFixedSize,
+  isHanded,
+  sharedBinding,
+  writtenInBody,
+  writtenInLoop,
+} from './shared-capture.js';
 
 export function isValueType(t: ShaderType): boolean {
   switch (t.kind) {
@@ -62,10 +73,16 @@ function captureProblem(
 ): HeldCapture | undefined {
   if (key === THIS_CAPTURE) return { name: 'this', reason: 'object' };
   const name = capturedName(key);
+  const counted = counterLoopOf(key);
+  if (counted !== undefined) {
+    return writtenInBody(key, counted) ? { name, reason: 'written' } : undefined;
+  }
   if (
     decl.params[i]?.mode === 'inout' ||
     writtenAfter(key, outermostLoop(at)) !== undefined ||
-    writesOf(key).some((w) => functionAround(w) !== functionAround(key))
+    writesOf(key).some((w) => functionAround(w) !== functionAround(key)) ||
+    ((scope.bindingOfDeclaration(key)?.capture !== undefined || isHanded(key, scope)) &&
+      writtenInLoop(key))
   ) {
     return { name, reason: 'written' };
   }
@@ -76,23 +93,26 @@ function captureProblem(
   return undefined;
 }
 
-const cellableKinds: ReadonlySet<ShaderType['kind']> = new Set([
+export const cellableKinds: ReadonlySet<ShaderType['kind']> = new Set([
   'scalar',
   'f64',
   'vec',
   'vec64',
   'mat',
   'struct',
+  'array',
 ]);
 
 export function cellOwnBinding(key: Node | typeof THIS_CAPTURE, scope: LoweringScope) {
-  if (key === THIS_CAPTURE) return undefined;
+  if (key === THIS_CAPTURE || counterLoopOf(key) !== undefined) return undefined;
   const b = scope.bindingOfDeclaration(key);
   if (b === undefined || b.capture !== undefined || scope.owner() === undefined) return undefined;
+  if (isHanded(key, scope)) return undefined;
   if ((b.kind !== 'local' && b.kind !== 'param') || !cellableKinds.has(b.type.kind)) {
     return undefined;
   }
-  if (b.kind === 'param' && b.type.kind === 'struct' && !isValueType(b.type)) return undefined;
+  if (isParameterDeclaration(key) && !isValueType(b.type)) return undefined;
+  if (!isFixedSize(b.type)) return undefined;
   return b;
 }
 
@@ -112,9 +132,17 @@ export function heldCaptureValues(
 ): HeldCaptures | undefined {
   const keys = scope.capturesOf(decl.name);
   const celled = new Map<number, Binding>();
+  const shared = new Map<number, { readonly binding: Binding; readonly changed: boolean }>();
   let pending = false;
   for (const [i, key] of keys.entries()) {
     const problem = captureProblem(decl, i, key, node, scope);
+    const theirs = sharedBinding(key, scope);
+    const changed = problem?.reason === 'written';
+    if (theirs !== undefined && isFixedSize(theirs.type)) {
+      const indexed = isIndexed(sourceFile, scope.owner()!.name, irNameOf(theirs));
+      if (problem !== undefined || indexed) shared.set(i, { binding: theirs, changed });
+      continue;
+    }
     if (problem === undefined) continue;
     const own = cellOwnBinding(key, scope);
     if (own === undefined) {
@@ -133,11 +161,26 @@ export function heldCaptureValues(
   const slots: CaptureSlot[] = [];
   for (const [i, value] of values.entries()) {
     const own = celled.get(i);
+    const theirs = shared.get(i);
     if (own !== undefined) {
       const irName = irNameOf(own);
-      noteCelled(scope.owner()!.name, { irName, type: own.type, site: keys[i] as Node });
+      const site = keys[i] as Node;
+      noteCelled(scope.owner()!.name, { irName, type: own.type, site, checked: shown });
       values[i] = { op: 'varref', type: u32T, name: cellIndexName(irName) };
       slots.push({ type: u32T, cell: own.type });
+    } else if (theirs !== undefined) {
+      const at = { node, shown, structName };
+      const held = holdShared(
+        theirs.binding,
+        value,
+        keys[i]!,
+        theirs.changed,
+        at,
+        sourceFile,
+        scope,
+      );
+      values[i] = held.value;
+      slots.push(held.slot);
     } else if (!isValueType(value.type)) {
       refuseHeldCapture(
         { name: authorTypeText(value.type), reason: 'object' },
@@ -147,7 +190,7 @@ export function heldCaptureValues(
         diagnostics,
       );
       return undefined;
-    } else if (holdsItself([value], structName, sourceFile)) {
+    } else if (holdsItself([value], structName, sourceFile, (n) => scope.structByName(n))) {
       values[i] = newCell(value.type, value, node);
       slots.push({ type: u32T, cell: value.type });
     } else {
@@ -187,17 +230,19 @@ export function holdsItself(
   captured: readonly Expr[],
   target: string,
   sourceFile: SourceFile,
-  seen: ReadonlySet<string> = new Set(),
+  structByName: (name: string) => StructDecl | undefined,
 ): boolean {
-  return captured.some((c) => {
-    const t = c.type;
-    if (t.kind !== 'struct' || !isFunctionValue(t) || seen.has(t.name)) return false;
+  const seen = new Set<string>();
+  const holds = (t: ShaderType): boolean => {
+    if (t.kind === 'array') return holds(t.elem);
+    if (t.kind !== 'struct') return false;
     if (t.name === target) return true;
-    const inner = slotLayoutOf(sourceFile, t.name).slots.map((type): Expr => ({
-      op: 'lit',
-      type,
-      value: 0,
-    }));
-    return holdsItself(inner, target, sourceFile, new Set([...seen, t.name]));
-  });
+    if (seen.has(t.name)) return false;
+    seen.add(t.name);
+    const inner = isFunctionValue(t)
+      ? slotLayoutOf(sourceFile, t.name).slots
+      : (structByName(t.name)?.fields.map((f) => f.type) ?? []);
+    return inner.some(holds);
+  };
+  return captured.some((c) => holds(c.type));
 }
