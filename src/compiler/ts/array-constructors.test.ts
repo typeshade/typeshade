@@ -123,7 +123,7 @@ describe('Array.from({ length: N }, f) calls f(undefined, i) for each index', ()
     const taken = [
       ['() => vec2u(1, 2)', 'array<vec2<u32>, 4>', 'vec2u(1, 2)'],
       ['() => (vec2f(-1., 2.))', 'array<vec2<f32>, 4>', 'vec2f(-1., 2.)'],
-      ['(_, j) => u32(3)', 'array<u32, 4>', 'u32(3)'],
+      ['() => u32(3)', 'array<u32, 4>', 'u32(3)'],
     ] as const;
     for (const [producer, type, value] of taken) {
       const read = type.includes('vec2') ? 'f32(w[i].y)' : 'f32(w[i])';
@@ -141,10 +141,26 @@ describe('Array.from({ length: N }, f) calls f(undefined, i) for each index', ()
       expect(bothTake(inFunction(made)).result.wgsl).toMatch(/fn array_from_\w+\(/);
     calls('Array.from({ length: 4 }, (_, j) => f32(j))');
     calls('Array.from({ length: 4 }, () => f32(i))');
+    calls('Array.from({ length: 4 }, (_, j) => f32(2.))');
     calls('Array.from({ length: 257 }, () => f32(2.))');
     expect(
       bothTake(inFunction('Array.from({ length: 256 }, () => f32(2.))')).result.wgsl,
     ).not.toContain('array_from');
+  });
+
+  it('checks the signature of a function whose element is constant', () => {
+    const refused = [
+      ['(_, j: u32) => f32(2.)', 'TS8003'],
+      ['(...r) => f32(2.)', 'TS8020'],
+      ['<T,>() => f32(2.)', 'TS8020'],
+      ['(_: string) => f32(2.)', 'TS8002'],
+      ['(a, a) => f32(2.)', 'TS8023'],
+    ] as const;
+    for (const [producer, code] of refused) {
+      const { compiler, editor } = bothHalves(inFunction(`Array.from({ length: 4 }, ${producer})`));
+      expect(compiler.join('\n')).toContain(code);
+      expect(editor).not.toEqual([]);
+    }
   });
 
   it('refuses a wrong constant element once, in both halves', () => {

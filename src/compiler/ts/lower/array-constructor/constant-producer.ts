@@ -4,7 +4,6 @@ import {
   isArrowFunction,
   isBlock,
   isCallExpression,
-  isIdentifier,
   isNumericLiteral,
   isPrefixUnaryExpression,
 } from 'typescript/ast/is';
@@ -31,10 +30,8 @@ export function producedConstant(
   n: number,
 ): Expression | undefined {
   if (n > LARGEST_WRITTEN_OUT || !isArrowFunction(fn) || isBlock(fn.body)) return undefined;
-  if (fn.type !== undefined) return undefined;
-  if (!fn.parameters.every((p) => isIdentifier(p.name) && p.initializer === undefined)) {
-    return undefined;
-  }
+  if (fn.type !== undefined || fn.typeParameters !== undefined) return undefined;
+  if (fn.parameters.length > 0) return undefined;
   const value = unparenthesized(fn.body);
   return isWrittenConversion(value) ? value : undefined;
 }
