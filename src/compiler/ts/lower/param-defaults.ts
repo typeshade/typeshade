@@ -32,6 +32,18 @@ export function recordParamDefaults(
   if (slots) DEFAULTS.set(stub, slots);
 }
 
+export function shareParamDefaults(from: FuncDecl, to: FuncDecl): void {
+  const slots = DEFAULTS.get(from);
+  if (slots) DEFAULTS.set(to, slots);
+}
+
+export function defaultNodeOf(stub: FuncDecl, i: number): Expression | 'absent' | undefined {
+  const slot = DEFAULTS.get(stub)?.[i];
+  if (slot === undefined) return undefined;
+  if ('absent' in slot) return 'absent';
+  return 'node' in slot ? slot.node : slot.unsupported;
+}
+
 export function shiftParamDefaults(stub: FuncDecl, by: number): void {
   const slots = DEFAULTS.get(stub);
   if (slots) DEFAULTS.set(stub, [...new Array<Slot | undefined>(by).fill(undefined), ...slots]);

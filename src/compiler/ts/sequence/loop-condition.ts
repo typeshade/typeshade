@@ -1,31 +1,21 @@
 // Implements: Rule 7.9
 
-import type { SourceFile } from 'typescript/ast';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { HOST_STATE } from '../../../core/passes/effects.js';
 import { TS_CODES } from '../codes.js';
-import { diagnosticAtSpan, type TsCompilerDiagnostic } from '../diagnostic.js';
+import { diagnosticAtSpan } from '../diagnostic.js';
+import { namesAStore, readsAny, stores, writesOf, type Call, type Fn } from './writes.js';
 
-type Call = Extract<Expr, { op: 'call' }>;
-
-export interface LoopProbe {
-  readonly sourceFile: SourceFile;
-  readonly diagnostics: TsCompilerDiagnostic[];
-  stores(e: Expr): boolean;
-  storesOf(x: Call): ReadonlySet<string>;
-  readsAny(e: Expr, written: ReadonlySet<string>): boolean;
+export function checkLoop(s: Extract<Stmt, { s: 'for' }>, fn: Fn): void {
+  if (!refuseHostInUpdate(s, fn)) checkLoopCondition(s.cond, fn);
 }
 
-export function checkLoop(s: Extract<Stmt, { s: 'for' }>, probe: LoopProbe): void {
-  if (!refuseHostInUpdate(s, probe)) checkLoopCondition(s.cond, probe);
-}
-
-const shownCall = (call: Call | undefined, probe: LoopProbe, otherwise: string): string => {
+const shownCall = (call: Call | undefined, fn: Fn, otherwise: string): string => {
   const span = call?.span;
   return span === undefined
     ? otherwise
-    : probe.sourceFile.text.slice(span.start, span.start + span.length);
+    : fn.sourceFile.text.slice(span.start, span.start + span.length);
 };
 
 function firstCall(e: Expr, is: (x: Call) => boolean): Call | undefined {
@@ -36,22 +26,22 @@ function firstCall(e: Expr, is: (x: Call) => boolean): Call | undefined {
   return found;
 }
 
-const reachesHost = (probe: LoopProbe, x: Call): boolean => probe.storesOf(x).has(HOST_STATE);
+const reachesHost = (fn: Fn, x: Call): boolean => writesOf(x, fn).has(HOST_STATE);
 
-function refuseHostInUpdate(s: Extract<Stmt, { s: 'for' }>, probe: LoopProbe): boolean {
+function refuseHostInUpdate(s: Extract<Stmt, { s: 'for' }>, fn: Fn): boolean {
   let call: Call | undefined;
   eachStmtExpr(
     s.update,
-    (e) => (call ??= firstCall(e, (x) => reachesHost(probe, x))),
+    (e) => (call ??= firstCall(e, (x) => reachesHost(fn, x))),
     () => {},
   );
   if (call === undefined) return false;
-  probe.diagnostics.push(
+  fn.diagnostics.push(
     diagnosticAtSpan(
-      probe.sourceFile,
+      fn.sourceFile,
       call.span,
       undefined,
-      `A loop update runs "${shownCall(call, probe, `${call.fn}()`)}", and a call that reaches a ` +
+      `A loop update runs "${shownCall(call, fn, `${call.fn}()`)}", and a call that reaches a ` +
         `function the host supplies is not supported yet there. Call it at the end of the body.`,
       TS_CODES.LOOP_BOUND,
     ),
@@ -59,30 +49,30 @@ function refuseHostInUpdate(s: Extract<Stmt, { s: 'for' }>, probe: LoopProbe): b
   return true;
 }
 
-function checkLoopCondition(cond: Expr, probe: LoopProbe): void {
-  if (!probe.stores(cond)) return;
-  if (cond.op === 'compare' && probe.stores(cond.a) !== probe.stores(cond.b)) {
-    const [call, other] = probe.stores(cond.a) ? [cond.a, cond.b] : [cond.b, cond.a];
+function checkLoopCondition(cond: Expr, fn: Fn): void {
+  if (!stores(cond, fn)) return;
+  if (cond.op === 'compare' && stores(cond.a, fn) !== stores(cond.b, fn)) {
+    const [call, other] = stores(cond.a, fn) ? [cond.a, cond.b] : [cond.b, cond.a];
     if (
       call.op === 'call' &&
-      !call.args.some((a) => probe.stores(a)) &&
-      !probe.readsAny(other, probe.storesOf(call))
+      !call.args.some((a) => stores(a, fn)) &&
+      !readsAny(other, writesOf(call, fn), fn)
     ) {
       return;
     }
   }
-  const first = firstCall(cond, (x) => probe.storesOf(x).size > 0);
+  const first = firstCall(cond, (x) => namesAStore(writesOf(x, fn)));
   const span = first?.span;
-  const text = shownCall(first, probe, 'a call that writes');
+  const text = shownCall(first, fn, 'a call that writes');
   const what =
-    first === undefined || !reachesHost(probe, first)
+    first === undefined || !reachesHost(fn, first)
       ? 'a call that writes'
       : first.host === true
         ? 'a call of a function the host supplies'
         : 'a call that reaches a function the host supplies';
-  probe.diagnostics.push(
+  fn.diagnostics.push(
     diagnosticAtSpan(
-      probe.sourceFile,
+      fn.sourceFile,
       span,
       undefined,
       `A while condition runs "${text}" on every iteration, and ${what} can stand ` +

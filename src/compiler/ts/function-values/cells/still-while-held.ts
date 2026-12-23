@@ -10,7 +10,7 @@ import { isTaggedBase } from '../../tagged/state.js';
 import { isFunctionValue } from '../registry.js';
 import { calledFunction } from './called.js';
 import type { Program } from './by-index.js';
-import { ownObjects } from './own-objects.js';
+import { ownObjects, type OwnObjects } from './own-objects.js';
 import { SELF, isWritten, rootName, writtenObjects, type Structs } from './objects.js';
 import { LITERAL_METHOD, type SharedCapture } from './requests.js';
 
@@ -76,6 +76,36 @@ function storesOutside(
   return out;
 }
 
+interface Running {
+  readonly funcs: readonly FuncDecl[];
+  readonly own: OwnObjects;
+}
+
+function runningIn(owner: FuncDecl, program: Program): Running {
+  const funcs = reachedFrom(owner.name, program.funcs);
+  return { funcs, own: ownObjects(program, owner, funcs) };
+}
+
+function writes(
+  type: ShaderType,
+  { funcs, own }: Running,
+  program: Program,
+  capturing: ReadonlySet<string>,
+): boolean {
+  const written = writtenObjects(funcs, capturing, (f) => own.get(f)!);
+  return isWritten(type, written, program.structs);
+}
+
+export function isWrittenWhileRuns(
+  name: string,
+  type: ShaderType,
+  program: Program,
+  capturing: ReadonlySet<string>,
+): boolean {
+  const owner = program.funcs.get(name);
+  return owner === undefined || writes(type, runningIn(owner, program), program, capturing);
+}
+
 export function stillWhileHeld(
   capture: SharedCapture,
   program: Program,
@@ -86,9 +116,7 @@ export function stillWhileHeld(
   const owner = program.funcs.get(capture.owner);
   if (capture.shown !== LITERAL_METHOD || owner === undefined) return false;
   if (holds(owner.ret)) return false;
-  const running = reachedFrom(capture.owner, program.funcs);
-  const own = ownObjects(program, owner, running);
-  if (running.some((f) => storesOutside(f, own.get(f)!, holds))) return false;
-  const written = writtenObjects(running, capturing, (f) => own.get(f)!);
-  return !isWritten(capture.type, written, program.structs);
+  const running = runningIn(owner, program);
+  if (running.funcs.some((f) => storesOutside(f, running.own.get(f)!, holds))) return false;
+  return !writes(capture.type, running, program, capturing);
 }

@@ -65,6 +65,11 @@ export function assembleFrom(
     entryExports,
     uses.globalsOf,
   );
+  for (const { file, id, at, refusal } of uses.typeOnlyReads) {
+    if (at !== undefined && !reach.kept.has(at)) continue;
+    diagnostics.push(refusal);
+    silenceUse(silenced, file, id, { nameOnly: true });
+  }
   const { book, dropped } = assignNames({
     files,
     entry,

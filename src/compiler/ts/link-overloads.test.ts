@@ -203,22 +203,21 @@ describe('an overloaded function is imported whole: the implementation is linked
     'Function "lum" needs a body. If the host\'s shader text supplies it, write "declare function lum(…)".';
   const typeshadeOf = (list: readonly TypeshadeDiagnostic[]): string[] =>
     list.filter((d) => d.source === 'typeshade').map((d) => `${d.code} ${d.message}`);
-  const NO_BODY: readonly (readonly [string, string, number])[] = [
-    ['a signature and no body', 'export function lum(c: vec3): f32;\n', 1],
+  const NO_BODY: readonly (readonly [string, string])[] = [
+    ['a signature and no body', 'export function lum(c: vec3): f32;\n'],
     [
       'two signatures and no body',
       'export function lum(c: vec3): f32;\nexport function lum(c: vec3): f32;\n',
-      2,
     ],
   ];
-  for (const [name, lum, count] of NO_BODY) {
+  for (const [name, lum] of NO_BODY) {
     it(`an imported function with ${name} stays refused, in both halves`, () => {
       const files: Files = {
         '/p/main.shade.ts': `${D}import { lum } from "./lib.shade.ts";\n${FS}`,
         '/p/lib.shade.ts': `${D}${lum}`,
       };
       const one: Files = { '/p/main.shade.ts': `${D}${lum}${FS}` };
-      const expected = Array.from({ length: count }, () => `TS8020 ${SENTENCE}`);
+      const expected = [`TS8020 ${SENTENCE}`];
       const said = (list: readonly string[]): string[] =>
         list.map((line) => line.slice(line.indexOf(' ') + 1));
       expect(said(errorsOf(one))).toEqual(expected);

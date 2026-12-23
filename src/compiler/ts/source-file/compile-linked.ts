@@ -1,5 +1,5 @@
 import { cycleMembers } from '../../../core/passes/recursion.js';
-import { projectedReaderOf } from '../abstract-const.js';
+import { projectedReaderOf } from '../abstract-const/projected-readers.js';
 import { withSourceUnit } from '../program/compile-unit.js';
 import type { ParsedSource, SourceUnit } from '../program/compile-unit.js';
 import { reportMisplacedDirective } from './misplaced-directive.js';
@@ -16,6 +16,7 @@ import {
 import { sortFileDiagnosticsByPosition } from '../diagnostic.js';
 import { linkProgram } from '../link.js';
 import { carryDroppedHosts } from '../../../core/host-externs.js';
+import { isSilenced } from '../link/silenced.js';
 import type { ImportHooks, LinkedProgram } from '../link/types.js';
 import type { LinkedCompile, ProgramCompile, ProgramOptions } from './program-types.js';
 import { resolveSpecifierFile } from '../specifier.js';
@@ -80,12 +81,8 @@ function compileLinkedText(
 ): ProgramCompile {
   const entry = parsed.sourceFile;
   const sourceFile = unit.sourceFile;
-  const projection = linkedProjectionOf(
-    sourceFile,
-    entry,
-    linked,
-    options.readDocument === undefined ? undefined : projectedReaderOf(options.readDocument),
-  );
+  const projected = projectedReaderOf(options.readDocument);
+  const projection = linkedProjectionOf(sourceFile, entry, linked, projected);
   const origin: LinkedOrigin = {
     sourceFile,
     files: linked.files.map((f) => f.name),
@@ -127,12 +124,7 @@ function compileLinkedText(
       m !== undefined &&
       d.code !== undefined &&
       UNKNOWN_NAME_CODES.has(d.code) &&
-      linked.silenced.some(
-        (u) =>
-          u.file === m.file.name &&
-          (u.start === start ||
-            (u.start >= start && u.end <= end && d.message.includes(`"${u.name}"`))),
-      )
+      isSilenced(linked.silenced, m, d.message)
     ) {
       return undefined;
     }
@@ -150,7 +142,7 @@ function compileLinkedText(
     };
   };
   const located = locateProgramErrors({
-    entry,
+    entryName: parsed.hostName,
     linked,
     linkedSource: sourceFile,
     roots: new Set([parsed.hostName, ...(options.roots ?? []).map((r) => r.fileName)]),
@@ -173,12 +165,13 @@ function compileLinkedText(
         ? undefined
         : value,
     ),
+    projected,
     ownProgram: (file) =>
       compileText(file.sourceFile.text, {
         ...options,
         fileName: file.name,
         unit: undefined,
-        projection: undefined,
+        projection: projected?.(file.name),
         exportedConstants: undefined,
         roots: undefined,
         emit: false,

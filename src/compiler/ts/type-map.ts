@@ -82,7 +82,7 @@ import {
   namespaceStructsOf,
 } from './type-map/namespace-structs.js';
 import { boundTypeArgument } from './generics.js';
-import { genericStructName, isGenericClass } from './generic-structs.js';
+import { namesGenericClass } from './generic-structs.js';
 import { TS_CODES, type TsCode } from './codes.js';
 import {
   declaredValueNamesOf,
@@ -106,6 +106,8 @@ export { aliasTargetsOf };
 import { isReadonlyArrayOperator } from './type-map/readonly-array.js';
 import { memoizedAlias, withAliasMemo } from './type-map/alias-memo.js';
 import { aliasTargetsOf } from './type-map/alias-targets.js';
+import { circularAliasSentence } from './type-map/circular-alias-sentence.js';
+import { mapGenericClass } from './type-map/generic-class.js';
 import { writtenName } from './written-context.js';
 import { matrixTypeOf } from './type-map/matrix.js';
 import { SCALAR_AND_VEC_MAP, authorTypeName } from './type-map/scalar-names.js';
@@ -319,7 +321,7 @@ function mappedWhereWritten(generic: TypeReferenceNode, sourceFile: SourceFile):
     if (isNewExpression(outer)) return false;
     if (!isTypeReferenceNode(outer)) return true;
     const name = typeNameOf(outer) ?? dottedTypeName(outer.typeName);
-    if (isGenericClass(name, sourceFile)) return false;
+    if (namesGenericClass(outer, sourceFile)) return false;
     if (name === undefined || !MAPS_ITS_ARGUMENT.has(name)) return true;
     if (fileDeclaresType(outer, name, sourceFile)) return true;
   }
@@ -495,14 +497,11 @@ function mapType(
       }
       return HANDLE_MAP[name];
     }
-    const generic = name ?? dottedTypeName(typeNode.typeName);
-    if (generic !== undefined && isGenericClass(generic, sourceFile)) {
-      const instance = genericStructName(generic, typeNode.typeArguments, sourceFile);
-      if (instance !== undefined) return structT(instance);
-      if (typeNode.typeArguments?.some((a) => writesUndeclaredType(a, sourceFile))) {
-        return undefined;
-      }
-      return structT(generic);
+    if (namesGenericClass(typeNode, sourceFile)) {
+      const written = name ?? dottedTypeName(typeNode.typeName)!;
+      return mapGenericClass(written, typeNode, sourceFile, diagnostics, (a, into) =>
+        mapType(a, sourceFile, into, resolving),
+      );
     }
     if (name !== undefined && refusedTypesOf(sourceFile)?.has(name) === true) {
       return undefined;
@@ -542,12 +541,11 @@ function mapType(
     if (alias !== undefined) {
       if (resolving?.has(name)) {
         const chain = [...resolving.values()];
-        const cycle = [...chain.slice(chain.indexOf(name)), name].join(' -> ');
         pushDiag(
           diagnostics,
           sourceFile,
           typeNode,
-          `Type alias "${name}" is defined in terms of itself (${cycle}), so it names no type.`,
+          circularAliasSentence([...chain.slice(chain.indexOf(name)), name]),
         );
         return undefined;
       }
