@@ -124,6 +124,8 @@ import {
   type PlaceSpeller,
 } from './cpu-codegen/element-place.js';
 import { LoopRange } from './cpu-codegen/loop-range.js';
+import { paramUses } from './cpu-codegen/param-uses.js';
+import { isScalar, widthOf } from './cpu-codegen/shapes.js';
 
 const q = (s: string): string => JSON.stringify(s);
 
@@ -325,14 +327,6 @@ function litJs(v: number | boolean): Js {
   return { js: jsNum(v), atom: true, stable: true, num: v, rounded: Object.is(Math.fround(v), v) };
 }
 
-/** How many components the runtime holds a value of `t` as, one number or bool each: a vector
- *  of any element, or an emulated-double vector. Undefined for any other type. */
-function widthOf(t: ShaderType | undefined): number | undefined {
-  return t !== undefined && (t.kind === 'vec' || t.kind === 'vec64') ? t.n : undefined;
-}
-/** A type the runtime holds as one number or bool, which a vector operation hands every
- *  component. */
-const isScalar = (t: ShaderType): boolean => t.kind === 'scalar' || t.kind === 'f64';
 /** An operand an operation of `n` components reads per component: a vector of `n`, or a
  *  scalar. */
 const fits = (t: ShaderType, n: number): boolean => widthOf(t) === n || isScalar(t);
@@ -1559,76 +1553,6 @@ function emitBody(body: readonly Stmt[], S: FnCtx): string {
   return body.map((s) => emitStmt(s, S)).join('\n');
 }
 
-/** How the body of a function uses one of its parameters. */
-interface ParamUse {
-  /** Every read of it, a rounding's included. */
-  reads: number;
-  /** The reads the precision pass rounds (`__fround(p)`) with the parameter's own shape, which
-   *  a parameter rounded at entry serves. */
-  wrapped: number;
-  /** Anything may write it: an assignment into it, an atomic on it, an `inout` argument, or a
-   *  local of its name, which the flat environment makes the same variable. */
-  written: boolean;
-}
-
-/** How `f`'s body uses each of its parameters, by name. A name two parameters share counts as
- *  written, so neither is rounded at entry. */
-function paramUses(f: FuncDecl, mod: ModCtx): ReadonlyMap<string, ParamUse> {
-  const uses = new Map<string, ParamUse>();
-  const types = new Map<string, ShaderType>();
-  for (const p of f.params) {
-    uses.set(p.name, { reads: 0, wrapped: 0, written: uses.has(p.name) });
-    types.set(p.name, p.type);
-  }
-  const shaped = (t: ShaderType, decl: ShaderType): boolean => {
-    const w = widthOf(decl);
-    return w === undefined ? isScalar(t) : widthOf(t) === w;
-  };
-  const write = (e: Expr | undefined): void => {
-    let x = e;
-    while (x !== undefined && (x.op === 'member' || x.op === 'index' || x.op === 'call'))
-      x = x.op === 'call' ? x.args[0] : x.base;
-    if (x !== undefined && (x.op === 'param' || x.op === 'varref')) {
-      const u = uses.get(x.name);
-      if (u !== undefined) u.written = true;
-    }
-  };
-  const visit = (x: Expr): void => {
-    if (x.op === 'param' || x.op === 'varref') {
-      const u = uses.get(x.name);
-      if (u !== undefined) u.reads++;
-      return;
-    }
-    if (x.op !== 'call') return;
-    const a = x.args[0];
-    if (
-      x.fn === '__fround' &&
-      x.args.length === 1 &&
-      !(x.declRef !== undefined && mod.fnNames.has(x.fn)) &&
-      a !== undefined &&
-      a.op === 'param'
-    ) {
-      const u = uses.get(a.name);
-      const t = types.get(a.name);
-      if (u !== undefined && t !== undefined && shaped(a.type, t) && shaped(x.type, t)) u.wrapped++;
-    }
-    if (x.declRef === undefined && isAtomicIntrinsic(x.fn)) write(a);
-    mod.params.get(x.fn)?.forEach((p, i) => {
-      if (p.mode === 'inout') write(x.args[i]);
-    });
-  };
-  const stmt = (s: Stmt): void => {
-    if (s.s === 'let' || s.s === 'var') {
-      const u = uses.get(s.name);
-      if (u !== undefined) u.written = true;
-    }
-    if (s.s === 'assign' || s.s === 'assignOp') write(s.target);
-    eachStmtExpr(s, (e) => eachExpr(e, visit), stmt);
-  };
-  for (const s of f.body) stmt(s);
-  return uses;
-}
-
 /** What {@link generateModuleJs} writes for a module: the source of the factory
  *  {@link compileModuleJs} hands to `new Function`, and the pieces it is made of, for a caller
  *  that writes the code into a module of its own instead (the Vite plugin, through
@@ -1771,7 +1695,7 @@ export function generateModuleJs(
       // array as before. A parameter read ONLY that way needs no copy either, since nothing
       // reads the caller's value after this point.
       const copies = copiedParams(f.params, (writes.get(f.name)?.size ?? 0) > 0);
-      const uses = paramUses(f, mod);
+      const uses = paramUses(f, mod.fnNames, mod.params);
       const entry: string[] = [];
       f.params.forEach((p, i) => {
         const id = params[i]!;
