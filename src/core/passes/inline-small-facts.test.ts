@@ -80,7 +80,7 @@ function planFrom(
   return shapeOf(f);
 }
 
-function referenceInlineSmall(m: ModuleDecl, keepUncalled = false): ModuleDecl {
+function referenceInlineSmall(m: ModuleDecl): ModuleDecl {
   if (!m.funcs.some(isEntry) || m.funcs.some((f) => bodyHasRaw(f.body))) return m;
   let next = 0;
   for (const f of m.funcs)
@@ -122,9 +122,7 @@ function referenceInlineSmall(m: ModuleDecl, keepUncalled = false): ModuleDecl {
     const chosen = plan;
     const r = { plan: chosen, writes, counter, changed: false };
     const funcs = cur.funcs.map((f) =>
-      f === chosen.fn || shadows(chosen, f) || (keepUncalled && sitesOf([f], chosen.fn.name) === 0)
-        ? f
-        : { ...f, body: rewriteBlock(r, f.body) },
+      f === chosen.fn || shadows(chosen, f) ? f : { ...f, body: rewriteBlock(r, f.body) },
     );
     if (!r.changed) continue;
     const others = funcs.filter((f) => f.name !== chosen.fn.name);
@@ -179,8 +177,15 @@ function q(x: f32): f32 { const t = p(x); return x * x + x; }${entry(
   `return { color: vec4(p(uv.x), p(uv.y), q(uv.x) + q(uv.y), s(uv.x)) };`,
 )}`;
 
+const CALLER_BEFORE_ITS_CALLEE = `
+function h(x: f32): f32 { return g(x); }
+function g(x: f32): f32 {
+  const a = x * x + 1; const b = a * x + a; const c = b * b + a * x; return b * a * c + b + x;
+}${entry(`return { color: vec4(h(uv.x), h(uv.y), 0, 1) };`)}`;
+
 const CORPUS: readonly (readonly [string, ModuleDecl])[] = [
   ...[...examples, ...shadeExamples].map((e) => [e.id, e.module] as const),
+  ['a caller before its callee', moduleOf(CALLER_BEFORE_ITS_CALLEE)],
   ['a large helper in an unused local', moduleOf(LARGE_HELPER_IN_AN_UNUSED_LOCAL)],
   ...Array.from({ length: 48 }, (_, i) => [`generated ${i}`, generated(i)] as const),
 ];
@@ -226,43 +231,44 @@ describe('inlineSmall with facts kept per function object', () => {
   });
 });
 
-function bodyReads(n: number, run: (m: ModuleDecl) => ModuleDecl, sites: number): number {
+function readsOfOther(n: number, run: (m: ModuleDecl) => ModuleDecl): number {
   const helpers = Array.from(
     { length: n },
     (_, i) => `function f${i}(x: f32): f32 { return x * ${i} + 1; }`,
   );
-  const calls = Array.from({ length: n * sites }, (_, i) => `f${i % n}(uv.x)`);
+  const calls = Array.from({ length: n }, (_, i) => `f${i}(uv.x)`);
   const m = lowerModule(
     moduleOf(
-      `${helpers.join('\n')}${entry(`return { color: vec4(${calls.join(' + ')}, 0, 0, 1) };`)}`,
+      `function other(x: f32): f32 { let r = x; for (let i = 0; i < 3; i++) { r = r * 77; } return r; }
+${helpers.join('\n')}${entry(`return { color: vec4(other(uv.y) + ${calls.join(' + ')}, 0, 0, 1) };`)}`,
     ),
   );
   let reads = 0;
-  const counted = m.funcs.map((f): FuncDecl => {
-    const { body, ...rest } = f;
-    return {
-      ...rest,
-      get body() {
+  let counted = 0;
+  const other = m.funcs.find((f) => f.name === 'other')!;
+  eachBodyExpr(other.body, (e) => {
+    if (e.op !== 'lit' || Number(e.value) !== 77) return;
+    counted++;
+    Object.defineProperty(e, 'op', {
+      enumerable: true,
+      get: () => {
         reads++;
-        return body;
+        return 'lit';
       },
-    };
+    });
   });
-  expect(run({ ...m, funcs: counted }).funcs).toHaveLength(1);
+  expect(counted).toBe(1);
+  expect(run(m).funcs.map((f) => f.name)).toEqual(['other', 'fs']);
   return reads;
 }
 
-describe('inlineSmall reads each function body a fixed number of times', () => {
-  for (const sites of [1, 2]) {
-    it(`grows linearly with the number of functions, ${sites} call of each`, () => {
-      const [small, large] = [10, 40].map((n) => bodyReads(n, inlineSmall, sites) / (n + 1));
-      expect(large!).toBeLessThan(small! * 1.2);
-    });
-  }
+describe('inlineSmall and a function that it does not change', () => {
+  it('reads it as often for 40 inlined functions as for 10', () => {
+    expect(readsOfOther(40, inlineSmall)).toBe(readsOfOther(10, inlineSmall));
+  });
 
-  it('is a count that sees the reference grow with the square', () => {
-    const everyCopyCounted = (m: ModuleDecl) => referenceInlineSmall(m, true);
-    const [small, large] = [10, 40].map((n) => bodyReads(n, everyCopyCounted, 1) / (n + 1));
-    expect(large!).toBeGreaterThan(small! * 2);
+  it('is a count that sees the reference read it again for each inlined function', () => {
+    const [small, large] = [10, 40].map((n) => readsOfOther(n, referenceInlineSmall));
+    expect(large!).toBeGreaterThan(small! * 3);
   });
 });

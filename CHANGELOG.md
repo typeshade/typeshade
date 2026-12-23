@@ -19,8 +19,8 @@ OD-6).
 
 ### Changed
 
-- The pass that inlines small functions reads what it needs from each function once, not once for
-  each function it inlines, so a module of many small functions compiles faster (#2945). The
+- The pass that inlines small functions no longer reads a function again when the round before did
+  not change it, so a module of many small functions compiles faster (#2945). The
   emitted text does not change. The budget of `typeshade/emit` rises from 139,074 to 139,422
   gzipped bytes (`bytes`, `split.initial` and `split.total`).
 - A program of several files asks TypeScript for fewer names and parses each imported file once,
