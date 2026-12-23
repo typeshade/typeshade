@@ -12,6 +12,8 @@ import { isExpression } from 'typescript/ast/is';
 import { parseSourceFile } from './program/source-file.js';
 import { describe, expect, it } from 'bun:test';
 import { f32T, u32T, vec3fT } from '../../core/ir/types.js';
+import type { Expr } from '../../core/ir/nodes.js';
+import type { ShaderType } from '../../core/ir/types.js';
 import {
   captureExpressionRecords,
   closeExpressionTable,
@@ -47,6 +49,8 @@ function expressionOf(sf: SourceFile, text: string): Expression {
   visit(sf);
   return found!;
 }
+
+const of = (type: ShaderType): Expr => ({ op: 'varref', name: 'sum', type });
 
 describe('inferred return table', () => {
   const sf = parse('function g() { return 1; }');
@@ -85,15 +89,15 @@ describe('lowered expression table', () => {
   const left = expressionOf(sf, 'b');
 
   it('records nothing while no table is open for the file', () => {
-    recordLoweredExpression(sf, sum, f32T);
+    recordLoweredExpression(sf, sum, of(f32T));
     expect(loweredTypeOf(sf, sum)).toBeUndefined();
     expect(closeExpressionTable(sf)).toEqual([]);
   });
 
   it('closes into source order, the longer span first at one start', () => {
     openExpressionTable(sf);
-    recordLoweredExpression(sf, left, u32T);
-    recordLoweredExpression(sf, sum, f32T);
+    recordLoweredExpression(sf, left, of(u32T));
+    recordLoweredExpression(sf, sum, of(f32T));
     const start = sum.getStart(sf);
     expect(closeExpressionTable(sf)).toEqual([
       { start, length: sum.getEnd() - start, type: f32T },
@@ -103,24 +107,24 @@ describe('lowered expression table', () => {
 
   it('drops a span lowered to two types, and stops recording once closed', () => {
     openExpressionTable(sf);
-    recordLoweredExpression(sf, sum, f32T);
-    recordLoweredExpression(sf, sum, u32T);
+    recordLoweredExpression(sf, sum, of(f32T));
+    recordLoweredExpression(sf, sum, of(u32T));
     expect(loweredTypeOf(sf, sum)).toBeUndefined();
     expect(closeExpressionTable(sf)).toEqual([]);
-    recordLoweredExpression(sf, sum, f32T);
+    recordLoweredExpression(sf, sum, of(f32T));
     expect(loweredTypeOf(sf, sum)).toBeUndefined();
   });
 
   it('answers the one type of a span while the table is open', () => {
     openExpressionTable(sf);
-    recordLoweredExpression(sf, sum, vec3fT);
+    recordLoweredExpression(sf, sum, of(vec3fT));
     expect(loweredTypeOf(sf, sum)).toEqual(vec3fT);
     closeExpressionTable(sf);
   });
 
   it('drops an earlier table when a new one opens', () => {
     openExpressionTable(sf);
-    recordLoweredExpression(sf, sum, f32T);
+    recordLoweredExpression(sf, sum, of(f32T));
     openExpressionTable(sf);
     expect(closeExpressionTable(sf)).toEqual([]);
   });
@@ -132,7 +136,7 @@ describe('captureExpressionRecords', () => {
 
   it('lowers without recording when no table is open, and commit does nothing', () => {
     const { value, commit } = captureExpressionRecords(sf, () => {
-      recordLoweredExpression(sf, sum, f32T);
+      recordLoweredExpression(sf, sum, of(f32T));
       return 7;
     });
     commit();
@@ -142,7 +146,9 @@ describe('captureExpressionRecords', () => {
 
   it('keeps the trial out of the table until commit', () => {
     openExpressionTable(sf);
-    const { commit } = captureExpressionRecords(sf, () => recordLoweredExpression(sf, sum, f32T));
+    const { commit } = captureExpressionRecords(sf, () =>
+      recordLoweredExpression(sf, sum, of(f32T)),
+    );
     expect(loweredTypeOf(sf, sum)).toBeUndefined();
     commit();
     expect(loweredTypeOf(sf, sum)).toEqual(f32T);
@@ -151,10 +157,10 @@ describe('captureExpressionRecords', () => {
 
   it('commits a trial that agrees with an earlier record, and voids one that disagrees', () => {
     openExpressionTable(sf);
-    recordLoweredExpression(sf, sum, f32T);
-    captureExpressionRecords(sf, () => recordLoweredExpression(sf, sum, f32T)).commit();
+    recordLoweredExpression(sf, sum, of(f32T));
+    captureExpressionRecords(sf, () => recordLoweredExpression(sf, sum, of(f32T))).commit();
     expect(loweredTypeOf(sf, sum)).toEqual(f32T);
-    captureExpressionRecords(sf, () => recordLoweredExpression(sf, sum, u32T)).commit();
+    captureExpressionRecords(sf, () => recordLoweredExpression(sf, sum, of(u32T))).commit();
     expect(loweredTypeOf(sf, sum)).toBeUndefined();
     closeExpressionTable(sf);
   });
@@ -163,11 +169,11 @@ describe('captureExpressionRecords', () => {
     openExpressionTable(sf);
     expect(() =>
       captureExpressionRecords(sf, () => {
-        recordLoweredExpression(sf, sum, f32T);
+        recordLoweredExpression(sf, sum, of(f32T));
         throw new Error('refused');
       }),
     ).toThrow('refused');
-    recordLoweredExpression(sf, sum, u32T);
+    recordLoweredExpression(sf, sum, of(u32T));
     expect(loweredTypeOf(sf, sum)).toEqual(u32T);
     closeExpressionTable(sf);
   });

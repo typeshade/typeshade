@@ -55,7 +55,7 @@ describe('the hover and signature help of a call of a subgroup function', () => 
   it('gives signature help the text of the parameter at the cursor', () => {
     const help = helpAt('subgroupBroadcast(total, ');
     const item = help?.signatures[help.activeSignature ?? 0];
-    expect(item?.label).toBe('subgroupBroadcast(value: u32, sourceLaneIndex: i32): u32');
+    expect(item?.label).toBe('subgroupBroadcast(value: u32, sourceLaneIndex: u32): u32');
     expect(help?.activeParameter).toBe(1);
     expect(item?.parameters.map((p) => p.documentation)).toEqual([
       'The value that this lane offers to the other lanes. WGSL names it `e`.',

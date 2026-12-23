@@ -33,6 +33,11 @@ import {
   hostViewPath,
   isShaderModulePath,
 } from './compiler/ts/host-face.js';
+import {
+  isSymbolicLink,
+  linkedViewRefusal,
+  type LinkFs,
+} from './compiler/ts/host-face/view-link.js';
 import type { HostFace } from './compiler/ts/host-face/contracts.js';
 import { GL_QUERY, resolveGlModule } from './vite-gl-module.js';
 import { CPU_QUERY, resolveCpuModule } from './vite-cpu-module.js';
@@ -61,9 +66,10 @@ interface Compiled {
 import { hostConsole } from './core/host-globals.js';
 import { WASM_PACKAGE } from './compiler/ts/program/wasm-version.js';
 
-interface NodeFs {
+interface NodeFs extends LinkFs {
   readFileSync(path: string, encoding: 'utf8'): string;
   writeFileSync(path: string, text: string): void;
+  statSync(path: string): { isFile(): boolean };
 }
 
 let fsPromise: Promise<NodeFs> | undefined;
@@ -337,11 +343,14 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
       const viewPath = hostViewPath(path);
       let current: string | undefined;
       try {
-        current = fs.readFileSync(viewPath, 'utf8');
+        if (fs.statSync(viewPath).isFile()) current = fs.readFileSync(viewPath, 'utf8');
       } catch {
         current = undefined;
       }
-      if (current !== face.view) fs.writeFileSync(viewPath, face.view);
+      if (current !== face.view) {
+        if (isSymbolicLink(fs, viewPath)) throw new Error(linkedViewRefusal(viewPath));
+        fs.writeFileSync(viewPath, face.view);
+      }
       return { code: dev ? `import 'typeshade/fuse';\n${face.code}` : face.code, map: null };
     },
   };

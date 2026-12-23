@@ -20,6 +20,7 @@ export function add(a: f32, b: f32): f32 {
 - Language builtins (`f32`, `vec3`, `sin`, `vec4(...)`) are global. No import.
 - User code uses `import` / `export`: a file imports what another shader file exports, by a
   relative path, or what a package publishes, by the package's name (Rule 3.9, surface §68).
+  It also imports the value of a constant of a plain TypeScript file (surface §68).
 - `Math.sin` / `Math.PI` are aliases onto the same IR.
 
 ## Modules
@@ -38,6 +39,23 @@ export function square(x: f32): f32 {
 import { square } from "./math";
 export function foo(x: f32): f32 {
   return square(x) + 1.;
+}
+```
+
+A constant of a plain TypeScript file, one without the directive, is read as its value:
+
+```ts
+// layout.ts
+export const LAYOUT = { shift: 8, mask: (1 << 8) - 1 } as const;
+```
+
+<!-- doc-snippets: skip — it imports layout.ts, the plain file of the block above -->
+
+```ts
+"use typeshade";
+import { LAYOUT } from "./layout";
+export function plane(id: u32): u32 {
+  return (id >> LAYOUT.shift) & LAYOUT.mask;
 }
 ```
 

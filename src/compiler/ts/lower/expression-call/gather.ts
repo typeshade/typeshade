@@ -143,7 +143,15 @@ export function lowerGatherCall(
   }
   if (compare) {
     const k = want - 1;
-    const ref = floatArg(id, out[k]!, node.arguments[k]!, 'depth_ref', sourceFile, diagnostics);
+    const ref = floatArg(
+      id,
+      out[k]!,
+      node.arguments[k]!,
+      'depth_ref',
+      sourceFile,
+      scope,
+      diagnostics,
+    );
     if (!ref) return undefined;
     out[k] = ref;
   }

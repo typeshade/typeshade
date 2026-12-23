@@ -101,7 +101,7 @@ export function secondNameOf(
   const list = decl.parent as VariableDeclarationList;
   const isConst = (list.flags & NodeFlags.Const) !== 0;
   const direct = bare(decl.initializer);
-  const from = isIdentifier(direct) ? direct : aliasedCall(decl, sourceFile)?.argument;
+  const from = isIdentifier(direct) ? direct : aliasedCall(decl)?.argument;
   const target = from === undefined ? undefined : scope.resolve(from.text);
   const refuse = (node: Node, message: string): 'refused' => {
     pushDiag(diagnostics, sourceFile, node, message, TS_CODES.UNSUPPORTED);
@@ -185,8 +185,8 @@ export function secondNameOf(
 function capturedSecondName(name: string): string {
   return (
     `"${name}" is a second name of an object that already has a name, and a function inside ` +
-    `this one uses "${name}". A second name that a local function captures is not ` +
-    `supported yet (change 0142, stage 2). Use the first name in that function.`
+    `this one uses it, which is not supported yet (change 0142, stage 2). Use the first name ` +
+    `in that function.`
   );
 }
 
