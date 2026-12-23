@@ -26,6 +26,7 @@ import { lowerCopyCall } from './mutating.js';
 import type { Receiver } from './model.js';
 import { ctorFnName, classFunctionOf, unparen } from './model.js';
 import { pushDiag } from './push-diag.js';
+import { markInitializer } from './construction-marks.js';
 import { selfRef } from './member-lookup.js';
 import { emittedCallee } from '../../emitted-callee.js';
 
@@ -160,7 +161,10 @@ function initAssigns(
     }
     out.push({
       s: 'assign',
-      target: { op: 'member', type: f.type, base: selfRef(type, scope), field: f.name },
+      target: markInitializer(
+        { op: 'member', type: f.type, base: selfRef(type, scope), field: f.name },
+        f.init,
+      ),
       expr: init,
     });
   }

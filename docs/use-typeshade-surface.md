@@ -5332,6 +5332,17 @@ reads undefined there. Move the call out of "A", to the constructor of "B" after
 declare "b" in "A".` So is a write to such a field that nothing sets after `super(...)`, which
 JavaScript loses, and an override that is a field holding a function.
 
+The object may reach the read through any form: a function that gives it back (`id(this).b`), a
+getter, a copy (`{ ...this }`), an array, a field of another object or a function value. The read is
+refused (TS8035) with the same reason: `This reads "b" of an object while the constructor of "A"
+runs, …`. A private method or accessor of the derived class is refused there too, since JavaScript
+throws a TypeError.
+
+A derived class may declare a field of its base again. With no value (`override b!: f32;`)
+JavaScript sets the field to undefined after the constructor of the base, so the declaration is
+refused (TS8035) where no constructor surely sets the field after it. `declare b: f32;` keeps the
+value of the base.
+
 **Refused, each with the reason.** A base this file does not declare as a struct; a cycle, named
 through its chain; a field that changes type on the way down; and a generic base, which is one
 declaration per argument set and belongs with generics. A base that is a CALL is the mixin
