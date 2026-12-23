@@ -2,6 +2,7 @@ import type { CpuValue } from '../../core/cpu-runtime.js';
 import type { FuncDecl, ModuleDecl, StructDecl } from '../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../core/ir/visit.js';
 import { typeKey } from '../../core/ir/types.js';
+import { nameTable } from '../../core/name-table.js';
 import { coerceValue, isUnsized, shapeError, zeroValueOf } from '../../core/debug/value.js';
 
 /** The module's bindings by declared name, checked against their declared types.
@@ -49,7 +50,7 @@ export function resolveBindings(
       );
     }
   }
-  const out: Record<string, CpuValue> = {};
+  const out = nameTable<CpuValue>();
   for (const [name, type] of declared) {
     if (reached && !reached.has(name)) continue;
     if (
