@@ -2,12 +2,8 @@
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { u32T, type ShaderType } from '../../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
-import {
-  mapBlock,
-  placeRoot,
-  rangeOf,
-  type ForStmt,
-} from '../../../../core/passes/kernel-lower-ir.js';
+import { mapBlock, rangeOf, type ForStmt } from '../../../../core/passes/kernel-lower-ir.js';
+import { localsWrittenIn } from '../../../../core/passes/opt/expr-utils.js';
 import { freeParamName } from './length.js';
 import type { MadeSource } from './registry.js';
 
@@ -40,16 +36,6 @@ function namesOf(e: Expr): Set<string> {
   return names;
 }
 
-function assignedIn(body: readonly Stmt[]): Set<string> {
-  const names = new Set<string>();
-  eachStmt(body, (st) => {
-    if (st.s !== 'assign' && st.s !== 'assignOp') return;
-    const root = placeRoot(st.target);
-    if (root.op === 'varref' || root.op === 'param') names.add(root.name);
-  });
-  return names;
-}
-
 const withoutSpans = (e: Expr): string =>
   JSON.stringify(e, (key, v: unknown) => (key === 'span' ? undefined : v));
 
@@ -71,7 +57,7 @@ function writesEvery(
   loop: ForStmt,
   param: string,
   lengths: readonly Expr[],
-  assigned: Set<string>,
+  assigned: ReadonlySet<string>,
 ): boolean {
   const range = rangeOf(loop);
   const c = loop.counted;
@@ -79,7 +65,7 @@ function writesEvery(
   if (c.op !== 'add' || c.step !== 1 || c.start !== 0) return false;
   const length = lengths.find((l) => withoutSpans(l) === withoutSpans(range.bound));
   if (length === undefined || [...namesOf(length)].some((n) => assigned.has(n))) return false;
-  if (assignedIn(loop.body).has(c.name) || leavesEarly(loop.body, false)) return false;
+  if (localsWrittenIn(loop.body).has(c.name) || leavesEarly(loop.body, false)) return false;
   return loop.body.some(
     (st) =>
       isWholeWrite(st, param) &&
@@ -94,7 +80,7 @@ export function writtenOf(stub: FuncDecl, param: string, lengths: readonly Expr[
   let any = false;
   eachStmt(stub.body, (st) => (any ||= isWholeWrite(st, param)));
   if (!any) return 'none';
-  const assigned = assignedIn(stub.body);
+  const assigned = localsWrittenIn(stub.body);
   return stub.body.some((st) => st.s === 'for' && writesEvery(st, param, lengths, assigned))
     ? 'every'
     : 'some';
