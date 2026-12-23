@@ -37,7 +37,7 @@ import {
   isUnionTypeNode,
 } from 'typescript/ast/is';
 import { returnsThis } from '../class-names/method-shape.js';
-import { fileRunTable } from '../source-file/run-state.js';
+import { fileRunTable, nodeRunTable } from '../source-file/run-state.js';
 import type { Reader } from '../source-types.js';
 import { elementType, type SourceType } from '../source-types/element-type.js';
 import { membersNamed } from '../source-types/members.js';
@@ -99,26 +99,33 @@ export function ownerOfType(
     : undefined;
 }
 
+const MEMBERS = nodeRunTable<Owner, ReadonlyMap<string, readonly Node[]>>();
+
+function membersOf(owner: Owner): ReadonlyMap<string, readonly Node[]> {
+  const known = MEMBERS.get(owner);
+  if (known !== undefined) return known;
+  const members = new Map<string, Node[]>();
+  const add = (n: Node): void => {
+    const name = isParameterDeclaration(n) ? n.name : declaredNameOf(n);
+    if (name === undefined || !(isIdentifier(name) || isPrivateIdentifier(name))) return;
+    const same = members.get(name.text);
+    if (same === undefined) members.set(name.text, [n]);
+    else same.push(n);
+  };
+  owner.members.forEach(add);
+  for (const m of owner.members)
+    if (isConstructorDeclaration(m)) m.parameters.filter((p) => p.modifiers?.length).forEach(add);
+  MEMBERS.set(owner, members);
+  return members;
+}
+
 export function memberOf(
   owner: Owner,
   name: string,
   sourceFile: SourceFile,
   seen: readonly Owner[] = [],
 ): readonly Node[] {
-  const named = (n: Node): boolean => {
-    const written = isParameterDeclaration(n) ? n.name : declaredNameOf(n);
-    return (
-      written !== undefined &&
-      (isIdentifier(written) || isPrivateIdentifier(written)) &&
-      written.text === name
-    );
-  };
-  const held = [
-    ...owner.members,
-    ...owner.members.flatMap((m): readonly Node[] =>
-      isConstructorDeclaration(m) ? m.parameters.filter((p) => p.modifiers?.length) : [],
-    ),
-  ].filter(named);
+  const held = membersOf(owner).get(name) ?? [];
   if (held.length > 0) return held;
   const base = isClassDeclaration(owner) ? baseNameOf(owner) : undefined;
   const above = base === undefined ? undefined : ownerNamed(base.text, sourceFile);

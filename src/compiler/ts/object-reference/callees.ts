@@ -59,7 +59,7 @@ export type Callee = FunctionDeclaration | MethodDeclaration | ConstructorDeclar
 export type Call = CallExpression | NewExpression;
 type WrittenHere = ArrowFunction | FunctionExpression;
 
-const heldBy = heldValues<Callee>();
+export const HELD = heldValues<Callee>();
 const OF_ELEMENTS = new Map([...CALLBACK_METHODS.keys()].map((m) => [m, m === 'reduce' ? 1 : 0]));
 const FIELDS = fileRunTable<ReadonlyMap<string, readonly Expression[]>>();
 const CALLS = fileRunTable<readonly Call[]>();
@@ -133,7 +133,7 @@ function functionsReturnedBy(callee: Callee): readonly Callee[] {
   const { body } = callee;
   if (body === undefined) return [];
   if (!isBlock(body)) return functionsGivenBy(body as Expression);
-  return heldBy(callee.getSourceFile(), callee, () => {
+  return HELD.of(callee.getSourceFile(), callee, () => {
     const given: Callee[] = [];
     eachOwn(body, (n) => {
       if (isReturnStatement(n) && n.expression !== undefined)
@@ -144,7 +144,7 @@ function functionsReturnedBy(callee: Callee): readonly Callee[] {
 }
 
 const assignedTo = (variable: VariableDeclaration): readonly Callee[] =>
-  heldBy(variable.getSourceFile(), variable, () => {
+  HELD.of(variable.getSourceFile(), variable, () => {
     const reader = new Reader(variable.getSourceFile());
     const values = variable.initializer === undefined ? [] : [variable.initializer];
     const loop = variable.parent.parent;
@@ -167,7 +167,7 @@ function handedTo(parameter: ParameterDeclaration): readonly Callee[] {
   const taker = parameter.parent;
   if (!isCodeSignature(taker)) return [];
   const at = taker.parameters.findIndex((q) => q === parameter);
-  return heldBy(parameter.getSourceFile(), parameter, () =>
+  return HELD.of(parameter.getSourceFile(), parameter, () =>
     callsIn(parameter.getSourceFile()).flatMap((call) => {
       if (iterates(call, taker, at)) return functionsGivenBy(call.expression.expression);
       const value = call.arguments?.[at];
@@ -197,7 +197,7 @@ function heldInField(name: string, sourceFile: SourceFile): readonly Callee[] {
   FIELDS.set(sourceFile, fields);
   const values = fields.get(name);
   if (values === undefined) return [];
-  return heldBy(sourceFile, name, () => values.flatMap(functionsGivenBy));
+  return HELD.of(sourceFile, name, () => values.flatMap(functionsGivenBy));
 }
 
 function fieldValues(sourceFile: SourceFile): ReadonlyMap<string, readonly Expression[]> {

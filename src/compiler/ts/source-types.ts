@@ -1,18 +1,13 @@
 import { SyntaxKind } from 'typescript/ast';
 import type {
   BindingElement,
-  BindingName,
   CallExpression,
   Expression,
   FunctionLikeDeclaration,
   MethodDeclaration,
   Node,
-  ParameterDeclaration,
   PropertyDeclaration,
   SourceFile,
-  Statement,
-  VariableDeclaration,
-  VariableDeclarationList,
 } from 'typescript/ast';
 import {
   isArrayBindingPattern,
@@ -21,14 +16,10 @@ import {
   isBindingElement,
   isBlock,
   isCallExpression,
-  isCaseClause,
   isClassDeclaration,
   isConditionalExpression,
-  isDefaultClause,
   isElementAccessExpression,
-  isForInStatement,
   isForOfStatement,
-  isForStatement,
   isFunctionDeclaration,
   isFunctionExpression,
   isIdentifier,
@@ -46,17 +37,16 @@ import {
   isPropertyAccessExpression,
   isPropertyDeclaration,
   isPropertySignatureDeclaration,
-  isSourceFile,
   isTypeAliasDeclaration,
   isTypeLiteralNode,
   isTypeReferenceNode,
   isVariableDeclaration,
   isVariableDeclarationList,
-  isVariableStatement,
 } from 'typescript/ast/is';
 import type { ShaderType } from '../../core/ir/types.js';
 import { declaredNameAt, valueDeclaredIn } from './declared-name.js';
 import { namespaceClassAt } from './namespaces.js';
+import { declaredIn, type Decl } from './source-types/declared-in.js';
 import { elementType, type SourceType } from './source-types/element-type.js';
 import { memberType, membersRead } from './object-reference/members.js';
 import {
@@ -65,7 +55,6 @@ import {
   namedTypeWritesAnObject,
   writesAnObject,
 } from './object-reference/places.js';
-import { isCodeSignature } from './syntax/code-signature.js';
 import { membersNamed } from './source-types/members.js';
 export {
   eachOwn,
@@ -93,55 +82,14 @@ export class Reader {
     readonly lowered?: (e: Expression) => ShaderType | undefined,
   ) {}
 
-  declOf(
-    name: string,
-    at: Node,
-  ): ParameterDeclaration | VariableDeclaration | BindingElement | undefined {
-    type Decl = ParameterDeclaration | VariableDeclaration | BindingElement;
-    const inName = (d: Decl, n: BindingName): Decl | undefined => {
-      if (isIdentifier(n)) return n.text === name ? d : undefined;
-      for (const el of n.elements) {
-        if (el.name === undefined) continue;
-        const hit = inName(el, el.name);
-        if (hit !== undefined) return hit;
-      }
-      return undefined;
-    };
-    const inList = (list: VariableDeclarationList): Decl | undefined => {
-      for (const d of list.declarations) {
-        const hit = inName(d, d.name);
-        if (hit !== undefined) return hit;
-      }
-      return undefined;
-    };
-    const inStatements = (statements: readonly Statement[]): Decl | undefined => {
-      for (const st of statements) {
-        if (!isVariableStatement(st)) continue;
-        const hit = inList(st.declarationList);
-        if (hit !== undefined) return hit;
-      }
-      return undefined;
-    };
+  declOf(name: string, at: Node): Decl | undefined {
     for (let scope = at.parent; scope !== undefined; scope = scope.parent) {
-      let hit: Decl | undefined;
       if (isModuleBlock(scope) || isModuleDeclaration(scope)) {
         const value = valueDeclaredIn(scope, name);
         if (value === undefined) continue;
         return isVariableDeclaration(value) || isBindingElement(value) ? value : undefined;
       }
-      if (isBlock(scope) || isSourceFile(scope)) hit = inStatements(scope.statements);
-      else if (isCaseClause(scope) || isDefaultClause(scope)) hit = inStatements(scope.statements);
-      else if (isForStatement(scope) || isForOfStatement(scope) || isForInStatement(scope))
-        hit =
-          scope.initializer !== undefined && isVariableDeclarationList(scope.initializer)
-            ? inList(scope.initializer)
-            : undefined;
-      else if (isCodeSignature(scope)) {
-        for (const q of scope.parameters) {
-          hit = inName(q, q.name);
-          if (hit !== undefined) break;
-        }
-      }
+      const hit = declaredIn(scope, name, this.sourceFile);
       if (hit !== undefined) return hit;
     }
     return undefined;

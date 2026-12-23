@@ -21,16 +21,17 @@ import {
   isTypeReferenceNode,
   isVariableDeclaration,
 } from 'typescript/ast/is';
-import { fileRunTable } from '../source-file/run-state.js';
+import { fileRunTable, nodeRunTable } from '../source-file/run-state.js';
 import { Reader } from '../source-types.js';
-import { functionsGivenBy, type Callee } from './callees.js';
+import { HELD, functionsGivenBy, type Callee } from './callees.js';
 import { fileFunctionNamed } from '../file-function.js';
 import { mayRun } from './members.js';
 import { bare } from './places.js';
 
 type Signature = Pick<Callee, 'parameters' | 'type'>;
 
-const VALUES = fileRunTable<readonly Callee[]>();
+const VALUES = fileRunTable<readonly Expression[]>();
+const TEXTS = nodeRunTable<TypeNode, string>();
 
 export function functionsRunBy(value: Expression): readonly Callee[] {
   return holdsAFunction(value) ? withTheOthers(value) : functionsGivenBy(value);
@@ -42,12 +43,20 @@ export function functionsRunAsACallback(value: Expression): readonly Callee[] {
     : functionsGivenBy(value);
 }
 
-function withTheOthers(value: Expression): readonly Callee[] {
+function readTheOthers(value: Expression): readonly Callee[] {
   const flow = functionsGivenBy(value);
   const written = writtenTypeOf(value);
   const alike = (f: Callee): boolean =>
     [...(written === undefined ? [] : [written]), ...flow].some((taken) => sameTypes(taken, f));
   return [...new Set([...flow, ...functionValues(value.getSourceFile()).filter(alike)])];
+}
+
+type FunctionsOf = (value: Expression) => readonly Callee[];
+let others: FunctionsOf | undefined;
+
+function withTheOthers(value: Expression): readonly Callee[] {
+  others ??= HELD.once(readTheOthers);
+  return others(value);
 }
 
 function holdsAFunction(value: Expression): boolean {
@@ -99,20 +108,28 @@ function sameTypes(taken: Signature, given: Signature): boolean {
   );
 }
 
-const typeText = (type: TypeNode): string =>
-  aliased(type, type.getSourceFile()).getText().replace(/\s+/g, '');
+function typeText(type: TypeNode): string {
+  let text = TEXTS.get(type);
+  if (text === undefined) {
+    text = aliased(type, type.getSourceFile()).getText().replace(/\s+/g, '');
+    TEXTS.set(type, text);
+  }
+  return text;
+}
 
-function functionValues(sourceFile: SourceFile): readonly Callee[] {
+const functionValues = (sourceFile: SourceFile): readonly Callee[] =>
+  HELD.of(sourceFile, sourceFile, () => valuesIn(sourceFile).flatMap(functionsNamedBy));
+
+function valuesIn(sourceFile: SourceFile): readonly Expression[] {
   const known = VALUES.get(sourceFile);
   if (known !== undefined) return known;
-  const found = new Set<Callee>();
+  const values: Expression[] = [];
   const visit = (n: Node): void => {
     if (isPropertyAccessExpression(n) ? isValue(n) && namesAMethod(n) : isStored(n))
-      for (const f of functionsNamedBy(n as Expression)) found.add(f);
+      values.push(n as Expression);
     n.forEachChild(visit);
   };
   visit(sourceFile);
-  const values = [...found];
   VALUES.set(sourceFile, values);
   return values;
 }
