@@ -164,7 +164,14 @@ export function inferenceConflict(sourceFile: SourceFile, decl: Node): string | 
   return states.get(sourceFile)?.conflicts.get(keyOf(decl));
 }
 
-export { currentCopy, homeTagOf, inCopy, keyOf, setHomeTag } from './use-inference-copies.js';
+export {
+  calleeKeyOf,
+  currentCopy,
+  homeTagOf,
+  inCopy,
+  keyOf,
+  setHomeTag,
+} from './use-inference-copies.js';
 
 export function noteCallerDecided(sourceFile: SourceFile, decl: Node): void {
   const state = states.get(sourceFile);
@@ -197,16 +204,6 @@ export function callersSwitchedOff(sourceFile: SourceFile): boolean {
   return states.get(sourceFile)?.callersOff === true;
 }
 
-const calleeKeys = new WeakMap<Node, Map<string, object>>();
-
-export function calleeKeyOf(node: Node, instance = ''): object {
-  let byInstance = calleeKeys.get(node);
-  if (byInstance === undefined) calleeKeys.set(node, (byInstance = new Map()));
-  let key = byInstance.get(instance);
-  if (key === undefined) byInstance.set(instance, (key = { node, instance }));
-  return key;
-}
-
 export function askedOf(sourceFile: SourceFile, key: object): ReadonlyMap<string, ShaderType> {
   return states.get(sourceFile)?.askedBefore.get(key) ?? new Map();
 }
@@ -223,6 +220,8 @@ const callerDecidedStubs = new WeakMap<FuncDecl, CallerDecidedInfo>();
 export function registerCallerDecided(stub: FuncDecl, info: CallerDecidedInfo): void {
   callerDecidedStubs.set(stub, info);
 }
+
+export const resultKeyOf = (stub: FuncDecl): object => callerDecidedStubs.get(stub)?.key ?? stub;
 
 export function callerDecidedCall(
   decl: FuncDecl,

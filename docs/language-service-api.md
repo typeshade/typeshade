@@ -100,9 +100,10 @@ Rules that follow from the picture:
   the emit backends except through the one method that produces compiled output on demand.
 - Adapters do coordinate conversion, debouncing, marker ownership, JSON-RPC, and nothing
   semantic. If an adapter grows logic about TypeShade, that logic belongs in the service.
-- The Language Server and the VS Code extension live in a separate repository
-  (`typeshade/vscode-typeshade`, server and client together) and depend on the published
-  package. They are not started until the package installs from npm (see §9).
+- The MCP adapter is here: `src/mcp/` holds what each tool does, and `packages/mcp/` is
+  `@typeshade/mcp` (change 0212, `docs/agents.md`). It bundles the compiler of its own commit.
+- The tsserver plugin and the VS Code extension live in a separate repository
+  (`typeshade/vscode-typeshade`). No LSP server exists yet.
 
 ## 2. Conventions
 
@@ -486,8 +487,8 @@ by an eighth (the last item):
 cannot compute: the backends' `TS8015`, and the opt-in deprecation warnings of Rule 13.10 when a
 window is open (none is today). That check is exported from this
 subpath as `checkDocuments(docs, options)`, and as `checkOpenDocument(service, doc, options)` for
-a tool that keeps its own service and documents open across requests, such as the MCP server in
-typeshade/vscode-typeshade; calling it, rather than assembling the list again, is what keeps two
+a tool that keeps its own service and documents open across requests, such as the MCP server of
+this repository (`src/mcp/`); calling it, rather than assembling the list again, is what keeps two
 tools from giving two answers about one file (Rule 12.7). `FOREIGN_NAMES`, the GLSL and HLSL
 names the compiler's refusals translate (#218), is exported beside it.
 
@@ -629,6 +630,7 @@ After function bodies, inherited-body diagnostics and recursion checks are settl
 It retains separate walks for fragment/vertex restrictions and compute-only resources and barriers.
 The walks preserve their existing order and call-resolution rules. Shared emitted-call-name
 collection lives in `src/compiler/ts/function-call-graph.ts`; inherited-body diagnostics use it too.
+Its last step is `warnLostWrites` (`src/compiler/ts/lost-writes.ts`), the `TS8082` warning.
 
 A function whose callers decide its result (Rule 8.19, change 0134 part 4b) hovers as the one type
 they gave it, `function g(): u32`. One whose calls ask two or more types, or an exported one whose
@@ -1088,6 +1090,7 @@ each meaning copied from that file's own comment):
 | `TS8077` | `KERNEL_WORKGROUP_REDUCES`  | An error on a kernel function with `@workgroup_size([n])` that has a loop which reduces: a reduction always runs in workgroups of 256, so the attribute cannot be honored. The remedy is to remove the attribute, or to put the reduction in a function of its own.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `TS8079` | `HOST_RESERVED_FIELD`       | An error on the declaration of a field, named like a member of its host accessor, of the class of an exported binding that is a host resource (an exported class, not abstract, with the layout): `set` on the class of an exported `uniform<T>` or of an exported storage array's element and on every struct it holds, `needsUpdate` or `dispose` on the class of an exported `uniform<T>` (Rule 6.1, change 0138, Amendment A5, D3). The host reaches each field as a property of the accessor, so such a field has none; the remedy is to rename the field.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `TS8081` | `COMPILER_NOT_INITIALIZED`  | An error at the start of the file when the host has no compiler yet: a browser page, a Worker or another host with no native TypeScript binary, before `initCompiler()` of `typeshade/wasm` resolved (change 0198, Decision 4). Other sentences report a source that nests too deeply for the wasm build, a wasm build that stopped after an internal failure (it starts again by itself), and a missing or wrong wasm build on a host with no native binary. `compile()` and `getDiagnostics` report it with the same text; the other requests of the language service give no answer. The remedy is to compile at build time with `typeshade/vite`. A page that compiles at run time, such as a playground, awaits `initCompiler()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `TS8082` | `MODULE_VAR_WRITE_LOST`     | A WARNING, not an error: a write of a per-invocation module variable (a top-level `let`, or a static field that code writes) in a function that no entry reaches, where the checked file declares the variable, one of its entries reads it, no entry writes it, and no function outside the entries reaches both the write and a read (surface doc §24, OD-13). The write never reaches that entry or a later call. On each such write; the remedy is a `declare const` with `uniform<T>` or `storage<T>`, given at the call, or the sentence without one where no such spelling is taken by both halves. A kernel function counts as an entry.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `TS8099` | `UNSUPPORTED`               | Catch-all for a diagnostic whose site does not yet deserve its own code; parked past the sequential range instead of at its head. (Codes from TS8038 on are drawn from per-branch blocks, so the sequence has gaps there — `codes.ts` says why.)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 ### A local built by vector arithmetic (#162)
@@ -1145,7 +1148,11 @@ the front end's own record already. An array's `reduce` from a value, `xs.reduce
 x, 0.)`, gets the front end's type of the call as its type argument, and the array's size after
 it: `xs.reduce<f32, 3>(…)`. TypeScript takes the running value's type from `0.`, a `number`,
 before it reads the function, so the call was a `number` where the front end has an `f32` (0015's
-class C); the type comes from the front end's table of lowered expressions. The return type comes from a
+class C); the type comes from the front end's table of lowered expressions. The length of an array
+constructor that is no number literal is read as the size the front end computed,
+`new Array((A * B) as 12)`, since TypeScript types `A * B` as `number` (#2617). Where the front end
+refuses such a constructor, the diagnostic keeps the sentence of the written text. An imported file
+that is not open gets no insertion of any kind, so its exports keep the types TypeScript infers. The return type comes from a
 side table the front end fills as it lowers each body (`recordInferredReturn` in
 `compiler/ts/symbols.ts`, keyed by the node's offset, and left empty for a node lowered to two
 types, as a generic function's instances or the copies of a function that takes a function are),
@@ -1234,6 +1241,37 @@ Document versions, for either adapter:
 - A file pulled in through `readDocument` gets a version of its own, `imported.<revision>`,
   which cannot collide with an adapter's version; opening that uri in the editor replaces the
   read copy, closing it drops the copy so the next request re-reads the file.
+
+### Keeping documents in step with a host: `DocumentSync`
+
+A host that holds its own documents (files on disk, or an editor's snapshots) keeps the service in
+step with `DocumentSync`. The two refer to each other, so the host builds them in this order: the
+service reads an imported file through `sync.readDocument`, and the service exists before the sync
+that needs it.
+
+```ts
+import {
+  createTypeshadeLanguageService,
+  DocumentSync,
+  type SyncHost,
+} from 'typeshade/language-service';
+
+declare const host: SyncHost;
+declare const isShader: (fileName: string, text: string) => boolean;
+
+const service = createTypeshadeLanguageService({
+  readDocument: (uri): string | undefined => sync.readDocument(uri),
+});
+const sync: DocumentSync = new DocumentSync(isShader, host, service);
+
+if (sync.sync('a.shade.ts', true)) service.getDiagnostics('a.shade.ts');
+```
+
+- `sync(fileName, isTypeshade)` is called with the file a request is about, before the request.
+- `getScriptFileNames` is read only when the host has `getProjectVersion`, to close a document that
+  left the project.
+- A file that loses its directive is closed. A file that imports it keeps its old answer until a
+  call names the file again.
 
 ## 8. Incrementality and performance
 
@@ -1353,6 +1391,8 @@ dist/src/compiler/ts/source-file.js`. A direct dependency installs the front end
   authoring `.shade.ts` files outside the service can put `"types": ["typeshade/shade"]` in a
   `lib: []` project. Before that the string, which the service loads itself as a virtual
   library file, was the only form.
+- `@typeshade/mcp` (`packages/mcp/`) is a package of its own, with its own version and a build
+  that bundles `src/`. It adds no `exports` subpath to `typeshade`.
 - Public exports are governed by `src/__api__/surface.md` and `api-doc-coverage.test.ts` like
   everything else.
 
@@ -1379,11 +1419,11 @@ dist/src/compiler/ts/source-file.js`. A direct dependency installs the front end
    `typeshade/shade` subpath have landed (§9). Still missing: an npm publish.
 7. **Not started: Monaco adapter** in the site, replacing the Playground's inline logic; the
    Playground pins the published package or the public subpath, never a deep path.
-8. **Not started: LSP adapter and the `vscode-typeshade`** repository, server (document sync,
-   JSON-RPC, token encoding) and extension (client, TextMate grammar reused from the site's
-   `typeshade-syntax.mjs`).
-9. **Not started: MCP adapter.** The same "adapters convert, the service decides" rule as §1
-   applies here too; nothing in this repository or a sibling one implements it yet.
+8. **Partly done, in `typeshade/vscode-typeshade`:** a tsserver plugin and a VS Code extension.
+   Not started: an LSP adapter (document sync, JSON-RPC, token encoding).
+9. **Done: MCP adapter** (`src/mcp/`, `packages/mcp/`, change 0212), written in
+   vscode-typeshade and moved here. The same "adapters convert, the service decides" rule as §1
+   applies to it.
 10. **Done: one cached front-end analysis per document** (§8), read by `getDiagnostics`,
     `getDocumentSymbols`, `getSemanticTokens`, `getHover` and `getCompiledOutput`, keyed by the
     document's version and the versions of everything it imports.
@@ -1398,8 +1438,7 @@ dist/src/compiler/ts/source-file.js`. A direct dependency installs the front end
     `vec4` snippets appear only where a value expression can start; `getCompiledOutput`
     reports an emit exception as a `BACKEND` diagnostic (§8); and `nodeAtPosition` is one
     exported helper in `positions.ts`.
-12. **Not started: the rest.** The LSP adapter and `vscode-typeshade` (item 8), the MCP
-    adapter (item 9), and the VS Code extension itself.
+12. **Not started: the rest.** The Monaco adapter (item 7) and the LSP adapter (item 8).
 
 ## 11. Open questions
 

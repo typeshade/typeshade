@@ -124,7 +124,8 @@ function typeInScope(
       namespaces
         .get(keyOf(inside))
         ?.get(last)
-        ?.find((d) => inside.length === 0 || isExported(d) || holds(d.parent, use));
+        ?.filter((d) => !namesValue(use) || isClassDeclaration(d) || isEnumDeclaration(d))
+        .find((d) => inside.length === 0 || isExported(d) || holds(d.parent, use));
     if (path.length > 1) {
       if (!namespaces.has(keyOf([...around, head]))) continue;
       return declared([...around, ...path.slice(0, -1)]) ?? 'missing';

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { compile } from '../compile.js';
 import { checkDocuments } from '../../../language-service/check.js';
 import { bothRefuse, bothTake, type BothHalvesOptions } from '../../../testing/both-halves.js';
 
@@ -193,5 +194,16 @@ export function f(x: f32): f32 { return new Other<f32>(x).v; }
       LIB,
     );
     expect(result.eval('f', [5])).toBe(5);
+  });
+
+  it('a base class is a value, so an interface of its name nearer to it does not hide it', () => {
+    const { diagnostics } = compile(`${USE}class Box<T> { constructor(public v: T) {} }
+namespace N {
+  interface Box { w: f32; }
+  export class D extends Box<f32> { constructor(v: f32) { super(v); } }
+}
+export function f(x: f32): f32 { return new N.D(x).v; }
+`);
+    expect(diagnostics.map((d) => d.code)).toEqual(['TS8014']);
   });
 });

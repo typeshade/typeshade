@@ -177,6 +177,18 @@ describe('the vertex results that refuse an imported fragment entry (#1212)', ()
     expect(compilerSays(files, 'a.shade.ts')).toEqual([alone]);
   });
 
+  it('a host that gives relative names: a clash with an imported entry stands where rooted names put it', () => {
+    const inFolder = (folder: string): Files => ({
+      [`${folder}frag.shade.ts`]: HALF.replace('n: vec3', 'uv: vec3').replace('v.n', 'v.uv'),
+      [`${folder}b.shade.ts`]: `${HEAD}${reExports('./frag.shade.ts')}${VS}`,
+    });
+    const rooted = compilerSays(inFolder('/p/'), B);
+    expect(rooted.map((d) => d.file)).toEqual(['b.shade.ts']);
+    expect(compilerSays(inFolder(''), 'b.shade.ts')).toEqual(rooted);
+    const said = editorSays(opened(inFolder('')), inFolder(''), 'b.shade.ts');
+    expect(said.map((d) => d.message)).toEqual(rooted.map((d) => d.message));
+  });
+
   it('a file that only brings the two entries together: on the vertex entry it names', () => {
     const files = {
       [FRAG]: HALF,

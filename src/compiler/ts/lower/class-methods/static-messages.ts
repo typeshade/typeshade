@@ -1,7 +1,16 @@
 import { ModifierFlags } from 'typescript/ast';
-import type { ClassElement, Node, PropertyAccessExpression, SourceFile } from 'typescript/ast';
+import type {
+  ClassElement,
+  Node,
+  PropertyAccessExpression,
+  SourceFile,
+  Statement,
+} from 'typescript/ast';
 import {
   isBlock,
+  isCaseBlock,
+  isIdentifier,
+  isMethodDeclaration,
   isModuleDeclaration,
   isPrivateIdentifier,
   isSetAccessorDeclaration,
@@ -9,6 +18,7 @@ import {
 import { getCombinedModifierFlags } from 'typescript/ast/utils';
 import { structT } from '../../../../core/ir/types.js';
 import { declaredName, namespaceMember } from '../../namespaces.js';
+import { isCodeSignature } from '../../syntax/code-signature.js';
 import { declaredNameOf } from '../../syntax/declared-name.js';
 import { classOfStruct, type LoweringScope } from '../../context.js';
 import { authorTypeText, sameFile } from '../../written-context.js';
@@ -40,15 +50,26 @@ function readable(member: ClassElement): boolean {
   return (
     !isSetAccessorDeclaration(member) &&
     !(name !== undefined && isPrivateIdentifier(name)) &&
+    !(isMethodDeclaration(member) && member.typeParameters !== undefined) &&
     (getCombinedModifierFlags(member) & HIDDEN) === 0
   );
 }
 
+const statementsIn = (scope: Node): readonly Statement[] =>
+  isBlock(scope)
+    ? scope.statements
+    : isCaseBlock(scope)
+      ? scope.clauses.flatMap((clause) => [...clause.statements])
+      : [];
+
+const takes = (scope: Node, name: string): boolean =>
+  isCodeSignature(scope) &&
+  scope.parameters.some((p) => isIdentifier(p.name) && p.name.text === name);
+
 function shadowed(read: Node, name: string): boolean {
   for (let at: Node | undefined = read.parent; at !== undefined; at = at.parent) {
-    if (isBlock(at) && at.statements.some((st) => declaredName(st, name) !== undefined)) {
-      return true;
-    }
+    if (statementsIn(at).some((st) => declaredName(st, name) !== undefined)) return true;
+    if (takes(at, name)) return true;
     if (isModuleDeclaration(at) && namespaceMember(at, name, read) !== undefined) return true;
   }
   return false;

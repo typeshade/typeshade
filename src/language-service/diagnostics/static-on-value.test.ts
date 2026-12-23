@@ -50,6 +50,30 @@ export function f(x: i32): i32 { const b = new B(); return b.v; }
     ).toEqual(['v']);
   });
 
+  it.each([
+    [
+      'a constant of another clause of the switch',
+      `export function f(x: i32): i32 { const a = new A(); switch (x) {
+  case 0: return a.v; case 1: const A = 2; return A; default: return 0; } }`,
+    ],
+    [
+      'a parameter that takes a function',
+      `class B extends A { z: i32 = 0; }
+function h(A: (y: i32) => i32, b: B): i32 { return b.v + A(1); }
+export function f(x: i32): i32 { return h((y) => y, new B()); }`,
+    ],
+  ])('names no read that %s hides', (what, body) => {
+    const cls = what.startsWith('a parameter') ? 'B' : 'A';
+    expect(at(`${USE}${A}${body}\n`, 'TS8022', noWayIn('v', cls))).toEqual(['v']);
+  });
+
+  it('names no read of a generic function, which is no value', () => {
+    const source = `${USE}class A { static id<T>(y: T): T { return y; } w: i32 = 0; }
+export function f(x: i32): i32 { const g = new A().id; return g(x); }
+`;
+    expect(at(source, 'TS8022', noWayIn('id', 'A'))).toEqual(['id']);
+  });
+
   it('names no read that the file cannot write', () => {
     const inNamespace = `${USE}namespace N { export ${A}}
 export function f(x: i32): i32 { const a = new N.A(); return a.v; }

@@ -8,6 +8,7 @@ import {
   isParenthesizedExpression,
   isReturnStatement,
 } from 'typescript/ast/is';
+import { isStoredField } from '../structs/stored-fields.js';
 
 export function returnsThis(body: ConciseBody | undefined): boolean {
   if (body === undefined) return false;
@@ -35,5 +36,6 @@ export function returnsThis(body: ConciseBody | undefined): boolean {
 }
 
 export const holdsFunction = (member: PropertyDeclaration): boolean =>
+  !isStoredField(member) &&
   member.initializer !== undefined &&
   (isArrowFunction(member.initializer) || isFunctionExpression(member.initializer));
