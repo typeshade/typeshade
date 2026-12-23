@@ -280,3 +280,32 @@ declare const n: texture_2d<u32>;
     expect(refusal(m, { mode })).toBe('taken');
   });
 });
+
+describe.each(MODES)('grad (%s): a declared function under the name of a builtin', (mode) => {
+  const of = (declared: string, body: string): ModuleDecl =>
+    bothTake(`"use typeshade";\n${declared}\nexport function f(x: f32): f32 { ${body} }`).result
+      .module;
+
+  it.each([
+    ['u32', 'function u32(b: u32): u32 { return b >> 23; }', 'x * f32(u32(bitcast<u32>(x)))', 127],
+    ['i32', 'function i32(b: u32): i32 { return 5; }', 'x * f32(i32(bitcast<u32>(x)))', 5],
+    ['floor', 'function floor(v: f32): f32 { return v * v; }', 'floor(x)', 2.6],
+    [
+      'pack2x16float',
+      'function pack2x16float(v: vec2): u32 { return 3; }',
+      'x * f32(pack2x16float(vec2(x, 1.)))',
+      3,
+    ],
+  ])('%s takes the call, and its result does not hold the bits', (_, declared, value, want) => {
+    expect(derivativeAt(of(declared, `return ${value};`), mode, 1.3)).toBeCloseTo(want, 5);
+  });
+
+  it.each([
+    ['u32', 'function u32(b: u32): u32 { return b ^ 1; }', 'f32(u32(bitcast<u32>(x)))', 'f'],
+    ['i32', 'function i32(v: f32): u32 { return bitcast<u32>(v); }', 'bitcast<f32>(i32(x))', 'i32'],
+    ['floor', 'function floor(v: f32): u32 { return bitcast<u32>(v); }', 'f32(floor(x))', 'floor'],
+    ['min', 'function min(a: u32, b: u32): u32 { return a; }', 'f32(min(bitcast<u32>(x), 1))', 'f'],
+  ])('%s takes the call, and its result holds the bits', (_, declared, value, reader) => {
+    expect(refusal(of(declared, `return ${value};`), { mode })).toBe(refused(reader));
+  });
+});
