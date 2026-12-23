@@ -1,3 +1,4 @@
+import { cycleMembers } from '../../../core/passes/recursion.js';
 import { projectedReaderOf } from '../abstract-const/projected-readers.js';
 import { withSourceUnit } from '../program/compile-unit.js';
 import type { ParsedSource, SourceUnit } from '../program/compile-unit.js';
@@ -178,6 +179,7 @@ function compileLinkedText(
   sortFileDiagnosticsByPosition(diagnostics, parsed.hostName);
   remapSpans(linked, [
     ...inner.funcs,
+    ...cycleMembers(inner.funcs),
     ...inner.consts,
     ...inner.bindings,
     ...inner.structs.map((s) => s.decl),

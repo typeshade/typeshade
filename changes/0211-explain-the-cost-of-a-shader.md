@@ -247,7 +247,36 @@ The approved scope is M1 to M3, one pull request each. The merge of PR #3026 rec
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the commits of M1 to M3, the results of the tests, the bundle sizes of M2, and the document audit.
+**M1 is delivered**: the command, the text and the JSON, the entries, the loops, and the turns and calls in one run. M2 (characters and inlined call
+sites) and M3 (texture reads) are not started. Neither format has a field for them. The proposal stays `accepted` until M3 is delivered.
+
+| Item          | Where                                                                                                                                                                                   |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Numbers       | `src/core/explain/`, which only `src/cli/` imports. The recursion lowering keeps the functions of a cycle as written (`src/core/passes/recursion/written.ts`), and no lowering changes  |
+| Command       | `src/cli/explain/`, `src/cli/run.ts`, `src/cli/parse-args.ts`                                                                                                                           |
+| Tests 2, 3, 5 | `src/cli/explain/examples.test.ts`, over each `*.shade.ts` of `examples/`: the marks change no emitted byte, the copies, the turns of the emitted headers, and names against the source |
+| Test 6        | `src/cli/explain/explain.test.ts`, with the snapshots of sample 1; `src/core/explain/*.test.ts` for each form of a function and each reason                                             |
+| Bundles       | `src/cli/explain/boundary.test.ts` holds that no module outside `src/cli/` reaches the new code. No budget changes. A bundle that holds `compile()` grows by 301 bytes, minified        |
+| Not delivered | Tests 1 and 4, which belong to M2 and M3                                                                                                                                                |
+
+Deviations of M1 from the text above. Each one is open until the review of its pull request.
+
+1. The JSON has more fields: `unknown` (the lines and reasons) on each row, `alsoAt` and `byCompiler` on a loop, `notReported` and `reachedByNoEntry`
+   on a file, and `diagnostics` and `notListed` on the report. The text shows them too: the functions that no entry reaches, and the errors and warnings of `check`.
+2. Functions are sorted by their runs, unknown first, because characters come with M2. The text shows 12, and the entry is always one of them.
+3. A loop that the compiler wrote, such as the one of `reduce`, is listed at the line of the call with `*`. The functions of a recursion run in such a loop, which is
+   listed at their lines. They keep their own rows, loops and call lines, and their runs are `unknown`. A loop that calls into the recursion or returns has no `for` of
+   its own in the text: its turns are steps of the `*` loop. Its `form` is `in-recursion`, a fourth value, with `copies` 0. For this, the recursion lowering of the front end
+   keeps the functions as written, under a symbol key that no JSON holds. When a copy of the program loses them, the command stops with an internal error. So M1 touches a pass, where the plan said that no pass changes.
+4. The span of each expression, which the table of Why gives as a need of M2, is set in M1 already. It is how a loop of the emitted program leads back to its source.
+5. GLSL is judged for each entry, as the entry's own program. One entry can therefore have GLSL numbers where `compile()` gives no `glsl` for the file.
+6. A file with an error does not stop the report of the other files. The text prints its diagnostics last, and the exit status is 1.
+7. Loop turns are `unknown` when the body writes the counter, where the front end records a count. The report trusts no such count.
+8. A `const` that holds an arrow function gives its variable name, where rule 1 names an arrow function by its line. An arrow function with no variable is named by its line.
+9. `why` reads the emitted loop first. A loop with `unknown` turns can say "more than 8 turns", when each of its copies in the text has a known count.
+
+Open: a generic function, a member of a generic class, or a function that takes a function is not in the compiled program when nothing calls it. The report does not name
+it, and it says so in one sentence, `notListed` in the JSON.
 
 ## What it owes downstream
 
