@@ -300,3 +300,31 @@ describe('the neighbours keep their emitted names', () => {
     expect(values(halves, [4])).toEqual(Array(6).fill(5));
   });
 });
+
+describe('a function expression of a library that calls itself by the name of its variable', () => {
+  const fact = (name: string): string =>
+    `const ${name} = function ${name}(n: i32): i32 { return n <= 1 ? 1 : n * ${name}(n - 1); };`;
+  const entry = (imported: string, call: string, name: string): string =>
+    `${D}import ${imported} from './lib.shade';\nfunction ${name}(n: i32): i32 { return 100; }\n@fragment export function main(): vec4 { return vec4(g(0) > 0 ? 1. : 0.); }\nexport function g(x: i32): i32 { return x + ${call} + ${name}(2); }\n`;
+
+  it.each(['q', 'i32', 'sin'])('keeps the call where the entry declares %s too', (name) => {
+    for (const [imported, call, library] of [
+      [
+        '{ run }',
+        'run(5)',
+        `${fact(name)}\nexport function run(n: i32): i32 { return ${name}(n); }`,
+      ],
+      [
+        '{ run }',
+        'run(5)',
+        `export function run(n: i32): i32 { ${fact(name)} return ${name}(n); }`,
+      ],
+      ['* as L', `L.${name}(5)`, `export ${fact(name)}`],
+      [`{ ${name} as w }`, 'w(5)', `export ${fact(name)}`],
+    ] as const) {
+      const files = { [MAIN]: entry(imported, call, name), [LIB]: `${D}${library}\n` };
+      expect(values(take(files), [0]), library).toEqual(Array(6).fill(220));
+      expect(typescriptValue(files, [0])).toBe(220);
+    }
+  });
+});

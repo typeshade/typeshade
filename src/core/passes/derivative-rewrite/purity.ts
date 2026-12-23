@@ -2,7 +2,8 @@ import type { Expr, ModuleDecl, Stmt } from '../../ir/nodes.js';
 import type { ShaderType } from '../../ir/types.js';
 import { externVarsOf, hostNames, isHostCall } from '../../ir/host-functions.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../ir/visit.js';
-import { isAtomicIntrinsic, isKnownIntrinsic, SUBGROUP_INTRINSICS } from '../../intrinsics.js';
+import { isAtomicIntrinsic, SUBGROUP_INTRINSICS } from '../../intrinsics.js';
+import { isBuiltinCall } from '../../builtin-ids.js';
 import { argAccess } from '../access.js';
 import { EFFECTFUL_INTRINSICS, SYNC_WRITE, fnReads, fnWrites } from '../effects.js';
 import { Refusal, refuse, type DerivativeRewriteReason } from './refusal.js';
@@ -26,7 +27,7 @@ export function factsOf(m: ModuleDecl): ModuleFacts {
 }
 
 const isUserCall = (facts: ModuleFacts, c: Call): boolean =>
-  c.declRef !== undefined || (facts.byName.has(c.fn) && !isKnownIntrinsic(c.fn));
+  !isBuiltinCall(c) && (c.declRef !== undefined || facts.byName.has(c.fn));
 
 const TEXTURE_MEASURES: ReadonlySet<string> = new Set([
   'textureDimensions',

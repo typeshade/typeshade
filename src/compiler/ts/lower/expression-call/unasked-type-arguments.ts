@@ -43,6 +43,7 @@ function signaturesOf(callee: Expression, depth = 0): readonly Signature[] {
       ? namespaceMemberOf(callee)
       : undefined;
   if (declared === undefined) return [];
+  if (isFunctionExpression(declared)) return [declared];
   if (isFunctionDeclaration(declared)) return overloadsOf(declared.name!.text, declared.parent);
   if (isParameterDeclaration(declared)) return signatureOfType(declared.type);
   if (!isVariableDeclaration(declared)) return [];

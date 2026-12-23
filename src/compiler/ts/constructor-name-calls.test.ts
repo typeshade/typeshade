@@ -167,6 +167,18 @@ describe('a call reaches the function declared under a constructor name (change 
     },
   );
 
+  it.each(['dpdx(Math.fround(d * uv.x))', 'fwidth(Math.fround(d * uv.x))'])(
+    'takes %s under a condition beside a declared f64 that writes',
+    (value) => {
+      for (const name of ['q', 'f64'])
+        bothTake(
+          program(
+            `let calls = 0.;\nfunction ${name}(n: f64): f64 { calls += 1.; return n; }\n@fragment export function main(uv: location<0, vec2>): vec4 { const d: f64 = 0.5; if (uv.x > 0.5) { const z = ${value}; return vec4(z); } return vec4(0.); }\nexport function g(a: f64): f64 { return ${name}(a); }`,
+          ),
+        );
+    },
+  );
+
   it('picks the overload that the argument fits', () => {
     gives(
       program(

@@ -9,6 +9,11 @@ describe('type arguments on a call of a function that declares none (change 0206
   it.each([
     ['a function', 'q', `function q(x: f32): f32 { return x; }\n${g('return q<f32>(x);')}`],
     [
+      'a function expression inside itself',
+      'q',
+      `const q = function q(y: f32): f32 { return y > 9. ? y : q<f32>(y + 1.); };\n${g('return q(x);')}`,
+    ],
+    [
       'a function named like a cast',
       'f32',
       `function f32(x: f32): f32 { return x; }\n${g('return f32<f32>(x);')}`,
