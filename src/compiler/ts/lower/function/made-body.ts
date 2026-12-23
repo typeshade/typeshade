@@ -9,6 +9,8 @@ import { literalCapturePrologue } from '../../object-classes/prologue.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { spanOf, withSpan } from '../../span.js';
 import { ctorParts } from '../class-methods/construct.js';
+import { readsUse } from '../closures.js';
+import { declaresFunction } from '../local-functions/model.js';
 import { enterLocalFunctionScope } from '../local-functions/enter-scope.js';
 import type { ArgumentCaptures } from './argument-captures.js';
 import { retargetIntLit } from '../../lit-coerce.js';
@@ -66,7 +68,8 @@ export function fillMadeBody(
   }
   const self = scope.resolve('this');
   if (self !== undefined) scope.bindDeclaration(THIS_CAPTURE, self);
-  enterLocalFunctionScope(held.captures, scope, stub, sourceFile, diagnostics);
+  const use = () => readsUse(made.site, made.reads, declaresFunction);
+  enterLocalFunctionScope(held.captures, scope, stub, use, sourceFile, diagnostics);
   const locals = literalCapturePrologue(stub, scope, sourceFile);
   const typeOf = (name: string): ShaderType =>
     stub.params.find((p) => p.name === name)?.type ?? u32T;

@@ -18,16 +18,26 @@ function refuse(members: readonly FuncDecl[]): void {
     if (f.stage !== undefined || f.kernel === true)
       throw new RecursionRefusal(
         f.name,
-        `Recursion through the entry "${f.name}" is not supported yet`,
+        { kind: 'entry' },
+        `Recursion runs through the entry "${f.name}"`,
       );
-    for (const p of f.params) {
-      if (p.mode === 'inout' || p.builtin !== undefined)
-        throw new RecursionRefusal(
-          f.name,
-          `Recursion in "${f.name}" that writes the parameter "${p.name}" is not supported yet`,
-        );
-      framedType(f.name, p.type);
-    }
+  }
+  const writes = members.flatMap((f) =>
+    f.params.flatMap((p, param) =>
+      p.mode === 'inout' || p.builtin !== undefined ? [{ fn: f.name, param }] : [],
+    ),
+  );
+  if (writes.length > 0) {
+    const { fn, param } = writes[0]!;
+    const name = members.find((f) => f.name === fn)!.params[param]!.name;
+    throw new RecursionRefusal(
+      fn,
+      { kind: 'writes', writes },
+      `Recursion in "${fn}" writes the parameter "${name}"`,
+    );
+  }
+  for (const f of members) {
+    for (const p of f.params) framedType(f.name, p.type);
     if (f.ret.kind !== 'void') framedType(f.name, f.ret);
   }
 }
