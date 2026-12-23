@@ -34,6 +34,7 @@ import {
   fnWrites,
   type FnWrites,
 } from '../effects.js';
+import { withoutEmptyControl } from './dce/empty-control.js';
 import { isKnownIntrinsic } from '../../intrinsics.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../ir/visit.js';
 
@@ -209,6 +210,11 @@ function dropDead(
   scalarStores: ReadonlySet<string>,
 ): Stmt[] {
   const out: Stmt[] = [];
+  const block = (b: readonly Stmt[]): Stmt[] => dropDead(b, used, writes, pure, scalarStores);
+  const pushUnlessEmpty = (s: Stmt): void => {
+    const kept = withoutEmptyControl(s, (e) => canDiscard(e, writes, pure));
+    if (kept !== undefined) out.push(kept);
+  };
   for (const s of body) {
     if ((s.s === 'let' || s.s === 'var') && !used.has(s.name)) {
       // A dead local, unless its initializer does something besides produce the value. A
@@ -234,26 +240,18 @@ function dropDead(
     )
       continue;
     if (s.s === 'if') {
-      out.push({
+      pushUnlessEmpty({
         ...s,
-        arms: s.arms.map((a) => ({
-          cond: a.cond,
-          body: dropDead(a.body, used, writes, pure, scalarStores),
-        })),
-        elseBody: s.elseBody ? dropDead(s.elseBody, used, writes, pure, scalarStores) : undefined,
+        arms: s.arms.map((a) => ({ cond: a.cond, body: block(a.body) })),
+        elseBody: s.elseBody && block(s.elseBody),
       });
     } else if (s.s === 'for') {
-      out.push({ ...s, body: dropDead(s.body, used, writes, pure, scalarStores) });
+      pushUnlessEmpty({ ...s, body: block(s.body) });
     } else if (s.s === 'switch') {
-      out.push({
+      pushUnlessEmpty({
         ...s,
-        cases: s.cases.map((c) => ({
-          values: c.values,
-          body: dropDead(c.body, used, writes, pure, scalarStores),
-        })),
-        defaultBody: s.defaultBody
-          ? dropDead(s.defaultBody, used, writes, pure, scalarStores)
-          : undefined,
+        cases: s.cases.map((c) => ({ values: c.values, body: block(c.body) })),
+        defaultBody: s.defaultBody && block(s.defaultBody),
       });
     } else {
       out.push(s);
