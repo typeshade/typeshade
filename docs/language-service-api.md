@@ -530,7 +530,8 @@ holds a literal type, `number` or `boolean` for it.
 
 Inside the type arguments of a library generic, signature help shows the names of the type parameters
 and what each argument is, and no TypeScript declaration (`signature-help/ambient-type-help.ts`). A
-default that is not one plain type shows as `?`. In a binding call, the group and the binding show
+default that is not one plain type shows as `?`. The form stays when the author writes more type
+arguments than it declares. In a binding call, the group and the binding show
 `i32`.
 
 On a call that the compiler refuses, signature help lists only declared forms. It does not put the

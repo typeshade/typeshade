@@ -9,6 +9,7 @@ import {
   isTypeReferenceNode,
 } from 'typescript/ast/is';
 import type { Symbol } from 'typescript/sync';
+import { TYPE_PARAMETER_DOCS } from '../ambient/type-parameter-docs.js';
 import { writtenText } from '../hover/ambient-library.js';
 import { tidyTypeText } from '../hover/declared-types.js';
 import { documentationOfDeclaration, tagsOfDeclaration } from '../hover/tags-of.js';
@@ -28,13 +29,13 @@ function declarationFor(
   const called = isCallExpression(list.owner) || isNewExpression(list.owner);
   const generics = declarations.filter(isGeneric);
   const inPlace = generics.filter((d) => isFunctionDeclaration(d) === called);
-  return (inPlace.length > 0 ? inPlace : generics)
-    .filter((d) => d.typeParameters.length >= list.argumentCount)
-    .reduce<Generic | undefined>(
-      (best, d) =>
-        best === undefined || d.typeParameters.length > best.typeParameters.length ? d : best,
-      undefined,
-    );
+  const candidates = inPlace.length > 0 ? inPlace : generics;
+  const accepting = candidates.filter((d) => d.typeParameters.length >= list.argumentCount);
+  return (accepting.length > 0 ? accepting : candidates).reduce<Generic | undefined>(
+    (best, d) =>
+      best === undefined || d.typeParameters.length > best.typeParameters.length ? d : best,
+    undefined,
+  );
 }
 
 const isDocumented = (declaration: Declaration): boolean =>
@@ -58,12 +59,13 @@ export function ambientTypeArgumentHelp(
 ): TypeshadeSignatureHelp | undefined {
   const declaration = declarationFor(declarations, list);
   if (declaration === undefined) return undefined;
-  const described = declarations.filter(isFunctionDeclaration).find(isDocumented) ?? declaration;
+  const described = [declaration, ...declarations].find(isDocumented) ?? declaration;
   const tags = tagsOfDeclaration(described);
   const parameters = declaration.typeParameters.map((p) => ({
     label: labelOf(p),
     documentation:
-      tags.find((t) => t.name === 'typeParam' && t.parameter === p.name.text)?.text || undefined,
+      tags.find((t) => t.name === 'typeParam' && t.parameter === p.name.text)?.text ||
+      TYPE_PARAMETER_DOCS[symbol.name]?.find((t) => t.name === p.name.text)?.text,
   }));
   return {
     signatures: [

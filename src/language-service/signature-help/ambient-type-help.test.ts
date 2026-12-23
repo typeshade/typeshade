@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { bothTake } from '../../testing/both-halves.js';
+import { bothHalves, bothTake } from '../../testing/both-halves.js';
 import { createTypeshadeLanguageService } from '../service.js';
 
 const SOURCE =
@@ -51,5 +51,26 @@ describe('signature help in the type arguments of a library generic', () => {
     expect(helpAt(source, 'storage<')!.signatures.map((s) => s.label)).toEqual([
       'storage<T, A = "read_write">',
     ]);
+  });
+
+  it.each([
+    [
+      'declare const a: array<',
+      ['The type of each element.', 'The number of elements. A storage array can omit it.'],
+    ],
+    ['declare const a: override<', ['The type of the constant that the pipeline sets.']],
+    ['declare const a: uniform<', ['The type that the uniform buffer holds.']],
+  ])('says what the type parameters are in `%s`', (written, documentation) => {
+    const source = `"use typeshade";\n${written}f32>\n`;
+    const [signature] = helpAt(source, written)!.signatures;
+    expect(signature!.parameters.map((p) => p.documentation)).toEqual(documentation);
+  });
+
+  it('keeps the form after more type arguments than the library declares', () => {
+    const source = '"use typeshade";\nconst s = storage<array<f32>, "read_write", 3>(0)\n';
+    const help = helpAt(source, '"read_write", ')!;
+    expect(help.signatures.map((s) => s.label)).toEqual(['storage<T, A = "read_write">']);
+    expect(help.activeParameter).toBe(2);
+    expect(bothHalves(source).compiler).toEqual([]);
   });
 });
