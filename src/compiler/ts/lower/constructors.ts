@@ -1,8 +1,3 @@
-// Implements: Rule 9.5 (docs/language-design.md; traced in reqs/).
-
-import { SCALAR_CAST } from '../numeric.js';
-import { USER_FIRST_BUILTINS } from '../math-alias.js';
-
 export type VecCtorElem = 'f32' | 'i32' | 'u32' | 'f64' | 'bool';
 
 export const VEC_CTOR: Readonly<Record<string, { n: 2 | 3 | 4; elem: VecCtorElem }>> = {
@@ -36,16 +31,3 @@ export const MAT_CTOR: Readonly<Record<string, { cols: 2 | 3 | 4; rows: 2 | 3 | 
       ]),
     ),
   );
-
-export function isValueConstructor(name: string): boolean {
-  return (
-    name === 'array' ||
-    (Object.hasOwn(SCALAR_CAST, name) && !USER_FIRST_BUILTINS.has(name)) ||
-    Object.hasOwn(VEC_CTOR, name) ||
-    Object.hasOwn(MAT_CTOR, name)
-  );
-}
-
-export const constructorCallbackMessage = (name: string, taker: string): string =>
-  `"${name}" is a value constructor, and a declared function of that name does not take its call ` +
-  `(Rule 9.5); ${taker} takes a function declared in this file under another name.`;

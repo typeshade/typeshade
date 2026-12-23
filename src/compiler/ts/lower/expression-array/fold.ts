@@ -6,9 +6,7 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { fillArray, unrollMinMax, unrollZip } from '../../array-ops.js';
 import { arrayTypeOfArguments } from '../../type-map.js';
-import { constructorCallbackMessage, isValueConstructor } from '../constructors.js';
 import { TS_CODES } from '../../codes.js';
-import { namesLocalFunction } from '../local-functions.js';
 import { captureArguments } from '../local-functions/captures.js';
 import type { FunctionShape } from '../function-types.js';
 import { liftWritten } from '../function-args.js';
@@ -90,17 +88,6 @@ export function lowerArrayFold(
     }
     if (isIdentifier(arg)) {
       const decl = namedCallee(arg, scope);
-      const local = namesLocalFunction(arg);
-      if (decl && !local && isValueConstructor(arg.text)) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          arg,
-          constructorCallbackMessage(arg.text, name),
-          TS_CODES.TYPE_MISMATCH,
-        );
-        return undefined;
-      }
       if (decl) {
         const captured = captureArguments(decl, arg.text, arg, sourceFile, scope, diagnostics);
         if (captured === undefined) return undefined;

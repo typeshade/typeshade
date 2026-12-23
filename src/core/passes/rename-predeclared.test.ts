@@ -6,7 +6,6 @@
 import { keepHelpers } from '../testing/keep-helpers.js';
 import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
-import { isValueConstructor } from '../../compiler/ts/lower/constructors.js';
 import type { Expr, ModuleDecl, Stmt } from '../ir/index.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { INTRINSICS, PORTABLE_INTRINSICS, PRE_EMIT_INTRINSICS } from '../intrinsics.js';
@@ -176,12 +175,12 @@ declare const out: storage<array<f32>, "read_write">;
 });
 
 describe('which target renames what', () => {
-  // Every name is declared, and each is called that a call reaches: a value constructor keeps its
-  // precedence over a declaration (Rule 9.5), so a call of `array` is the constructor.
+  // Every name is declared and called: the declaration takes the call of a value constructor's name
+  // too (Rule 9.5).
   const declaring = (names: readonly string[]): ModuleDecl =>
     moduleOf(
       `"use typeshade";\n${names.map((n) => `function ${n}(x: f32): f32 { return x; }`).join('\n')}\n` +
-        `export function g(x: f32): f32 { return ${['x', ...names.filter((n) => !isValueConstructor(n)).map((n) => `${n}(x)`)].join(' + ')}; }\n`,
+        `export function g(x: f32): f32 { return ${['x', ...names.map((n) => `${n}(x)`)].join(' + ')}; }\n`,
     );
   const renamed = (m: ModuleDecl, target: 'wgsl' | 'glsl'): string[] =>
     renamePredeclaredFunctions(m, target)

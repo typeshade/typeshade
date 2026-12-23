@@ -6,7 +6,7 @@ import { compileTsSource } from './source-file.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { emitModule, emitGlslModule } from '../../index.js';
-import { bothTake } from '../../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 const errorsOf = (src: string): string[] =>
   compileTsSource(src)
@@ -229,16 +229,22 @@ export function f(m: mat3<f64>, s: f64, x: f32): mat3<f64> { return m * s + s * 
     }
   });
 
-  it('lets a matrix constructor keep its precedence over a function the file declares', () => {
+  it('lets a function the file declares take the call of a matrix constructor', () => {
+    const declared = 'function mat3(x: f32): f32 { return x * 2.; }';
     const r = compile(`"use typeshade";
-function mat3(x: f32): f32 { return x * 2.; }
-export function f(a: vec3, b: vec3, c: vec3): mat3 { return mat3(a, b, c); }
+${declared}
+export function f(m: mat3): f32 { return mat3(m[0].x); }
 `);
     expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-    expect(compileModule(r.module).fns.f!([1, 2, 3], [4, 5, 6], [7, 8, 9])).toEqual([
-      1, 2, 3, 4, 5, 6, 7, 8, 9,
-    ]);
-    expect(r.wgsl).toContain('mat3x3<f32>(a, b, c)');
+    expect(compileModule(r.module).fns.f!([1, 2, 3, 4, 5, 6, 7, 8, 9])).toBe(2);
+    bothRefuse(
+      `"use typeshade";
+${declared}
+export function f(a: vec3, b: vec3, c: vec3): f32 { return mat3(a, b, c); }
+`,
+      'TS8019',
+      '"mat3" expects 1 argument(s), got 3.',
+    );
   });
 });
 

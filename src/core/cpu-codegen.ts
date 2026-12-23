@@ -127,6 +127,7 @@ import {
   type PlaceSpeller,
 } from './cpu-codegen/element-place.js';
 import { LoopRange } from './cpu-codegen/loop-range.js';
+import { saturatingCastOf } from './ir/cast-of.js';
 import { paramUses } from './cpu-codegen/param-uses.js';
 import { isScalar, widthOf } from './cpu-codegen/shapes.js';
 
@@ -399,10 +400,7 @@ function callKind(e: Call, fnNames: ReadonlySet<string>): CallKind {
   if (intrinsic && isBarrierIntrinsic(e.fn)) return 'barrier';
   if (intrinsic && isAtomicIntrinsic(e.fn)) return 'atomic';
   if (intrinsic && (isCheckCall(e) || e.fn.startsWith('console.'))) return 'console';
-  if (e.fn === 'u32' || e.fn === 'i32') {
-    const src = e.args[0]!.type;
-    if (src.kind === 'f64' || (src.kind === 'scalar' && src.scalar === 'f32')) return 'saturate';
-  }
+  if (saturatingCastOf(e) !== undefined) return 'saturate';
   // `transpose` needs the matrix's SHAPE, baked in here from the static type: a flat
   // column-major list cannot tell a mat2x3 from a mat3x2, and `BUILTINS.transpose` recovers its
   // dimension from the array length, which is only right for a square one (#149).
@@ -1129,7 +1127,9 @@ function emitCall(e: Call, S: FnCtx): Js {
     case 'saturate':
       if (elemKindOf(e.args[0]!.type) === 'f64')
         return { js: `${helper(S, 'cvt')}(${args[0]}, "f64", ${q(e.fn)})` };
-      return { js: `${helper(S, e.fn === 'u32' ? 'u32Sat' : 'i32Sat')}(${args[0]})` };
+      return {
+        js: `${helper(S, saturatingCastOf(e) === 'u32' ? 'u32Sat' : 'i32Sat')}(${args[0]})`,
+      };
     case 'transpose': {
       const t = e.args[0]!.type as Extract<ShaderType, { kind: 'mat' }>;
       return {

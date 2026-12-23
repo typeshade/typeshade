@@ -28,6 +28,7 @@ import { mapChildren } from '../ir/visit.js';
 import { liftRunTimeConstants } from './const-lift.js';
 import { foldInDoubles } from './opt/const-fold.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
+import { castOf } from '../ir/cast-of.js';
 
 const liftFloating = (
   m: ModuleDecl,
@@ -142,7 +143,7 @@ function settleNode(e: Expr, env: Env, writes: () => FnWrites): Expr {
       );
     }
     case 'call': {
-      if (e.fn !== 'u32' || e.declRef !== undefined || e.args.length !== 1) return e;
+      if (castOf(e) !== 'u32' || e.args.length !== 1) return e;
       const arg = e.args[0]!;
       if (arg.op === 'select' && arg.type.kind === 'scalar') {
         const arm = (x: Expr): Expr => {

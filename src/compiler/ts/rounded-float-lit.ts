@@ -1,13 +1,15 @@
 import type { Expression, Node } from 'typescript/ast';
-import { isCallExpression, isIdentifier, isPropertyAccessExpression } from 'typescript/ast/is';
+import { isCallExpression, isPropertyAccessExpression } from 'typescript/ast/is';
 import type { Expr } from '../../core/ir/nodes.js';
 import { scalarBin } from '../../core/scalar-arith.js';
 import { foldsInDoubles } from './typed-float-lit.js';
+import { callsConstructor } from './abstract-const/constructor-callee.js';
 
 const isFloatConversion = (n: Node): boolean =>
-  isCallExpression(n) &&
-  ((isIdentifier(n.expression) && n.expression.text === 'f32') ||
-    (isPropertyAccessExpression(n.expression) && n.expression.getText() === 'Math.fround'));
+  callsConstructor(n, /^f32$/) ||
+  (isCallExpression(n) &&
+    isPropertyAccessExpression(n.expression) &&
+    n.expression.getText() === 'Math.fround');
 
 function convertsToFloat(n: Node): boolean {
   return isFloatConversion(n) || n.forEachChild((c) => convertsToFloat(c) || undefined) === true;
