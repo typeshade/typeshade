@@ -170,6 +170,8 @@ describe('a static field that nothing writes (change 0214, P4)', () => {
     'class C { static g: F = (a) => a * 2.; }',
     'class C { static g = (a: f32): f32 => a * 2.; }',
     'class C { static g = (a: f32) => a * 2.; }',
+    'class C { static g = ((a) => a * 2.) satisfies F; }',
+    'class C { static g: F = function (a) { return a * 2.; }; }',
   ])('holds an arrow function as a static method: %s', (decl) => {
     gives(decl, 'vec4(C.g(3.), ap(C.g, 1.), 0., 1.)', [6, 2, 0, 1]);
   });

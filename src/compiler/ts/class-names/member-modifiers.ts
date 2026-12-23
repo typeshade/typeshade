@@ -6,11 +6,13 @@ import {
   isFunctionExpression,
   isPropertyDeclaration,
 } from 'typescript/ast/is';
+import { holderOfValue } from '../structs/field-function.js';
 
-const modifiedNode = (node: Node): Node =>
-  (isArrowFunction(node) || isFunctionExpression(node)) && isPropertyDeclaration(node.parent)
-    ? node.parent
-    : node;
+const modifiedNode = (node: Node): Node => {
+  if (!isArrowFunction(node) && !isFunctionExpression(node)) return node;
+  const holder = holderOfValue(node);
+  return isPropertyDeclaration(holder) ? holder : node;
+};
 
 export const isStaticMember = (node: Node): boolean => {
   const at = modifiedNode(node);

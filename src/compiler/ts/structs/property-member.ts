@@ -15,6 +15,7 @@ import {
   keywordAccessOf,
 } from '../class-names/member-modifiers.js';
 import { writtenStaticFields } from '../class-names.js';
+import { writtenUnder } from '../lower/local-functions/typed-signature.js';
 import { writtenText } from '../context.js';
 import { initializerType } from '../initializer-type.js';
 import { isIntegerLiteralTree } from '../lit-coerce.js';
@@ -69,7 +70,7 @@ export function collectFunctionField(
   member: PropertyDeclaration,
   memberName: string,
 ): void {
-  const fn = member.initializer as ArrowFunction | FunctionExpression;
+  const fn = writtenUnder(member.initializer!) as ArrowFunction | FunctionExpression;
   const why = functionFieldRefusal(member, fn, build.structName, memberName);
   if (why !== undefined) {
     build.state.diagnostics.push(classDiag(build.state.sourceFile, why.at, why.message));
