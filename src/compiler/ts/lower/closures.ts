@@ -2,6 +2,8 @@ import { SyntaxKind } from 'typescript/ast';
 import type {
   ArrowFunction,
   BindingName,
+  EnumDeclaration,
+  EnumMember,
   FunctionDeclaration,
   FunctionExpression,
   Identifier,
@@ -104,6 +106,16 @@ export function declaredIn(statements: readonly Statement[], name: string): Node
   return undefined;
 }
 
+export function enumMemberNamed(owner: EnumDeclaration, name: string): EnumMember | undefined {
+  const home = owner.parent;
+  const beside: readonly Node[] =
+    isSourceFile(home) || isModuleBlock(home) ? home.statements : [owner];
+  return beside
+    .filter((d): d is EnumDeclaration => isEnumDeclaration(d) && d.name.text === owner.name.text)
+    .flatMap((d) => d.members)
+    .find((m) => isIdentifier(m.name) && m.name.text === name);
+}
+
 export const declarationOf = (id: Identifier): Node | undefined => declarationNamed(id.text, id);
 
 export function declarationNamed(name: string, site: Node): Node | undefined {
@@ -114,6 +126,10 @@ export function declarationNamed(name: string, site: Node): Node | undefined {
         if (hit !== undefined) return isIdentifier(p.name) ? p : hit;
       }
       if (isFunctionExpression(at) && at.name?.text === name) return at;
+    }
+    if (isEnumDeclaration(at)) {
+      const hit = enumMemberNamed(at, name);
+      if (hit !== undefined) return hit;
     }
     if (isBlock(at) || isSourceFile(at) || isModuleBlock(at) || isModuleDeclaration(at)) {
       const hit = isBlock(at) ? declaredIn(at.statements, name) : valueDeclaredIn(at, name);
