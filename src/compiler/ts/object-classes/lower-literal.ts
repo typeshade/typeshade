@@ -1,5 +1,7 @@
 import ts from 'typescript';
 import type { Expr, StructField } from '../../../core/ir/nodes.js';
+import { isChosenBinding } from '../chosen-f32/origin.js';
+import { untypedOrigin } from '../chosen-f32/declared.js';
 import { structT, u32T } from '../../../core/ir/types.js';
 import { irNameOf, type LoweringScope } from '../context.js';
 import { cellOwnBinding } from '../function-values/captured.js';
@@ -92,10 +94,12 @@ export function lowerLiteralClass(
   if (given === undefined) return undefined;
   const fields: StructField[] = [];
   const args: Expr[] = [];
+  const chosenF32 = new Set<string>();
   for (const f of given) {
     const expr = scope.lower.expression(f.value, sourceFile, scope, diagnostics);
     if (expr === undefined) return undefined;
     fields.push({ name: f.name, type: expr.type });
+    if (untypedOrigin(expr, f.value, scope) === 'chosen') chosenF32.add(f.name);
     args.push(expr);
   }
   const captured = capturesOfLiteral(node);
@@ -114,6 +118,7 @@ export function lowerLiteralClass(
       noteCelled(scope.owner()!.name, { irName, type: own.type, site: c.decl });
       const field = `captured_${c.name}`;
       fields.push({ name: field, type: u32T });
+      if (isChosenBinding(own)) chosenF32.add(field);
       args.push({ op: 'varref', type: u32T, name: cellIndexName(irName) });
       captures.push({
         field,
@@ -143,6 +148,7 @@ export function lowerLiteralClass(
     if (expr === undefined) return undefined;
     const field = `captured_${c.name}`;
     fields.push({ name: field, type: expr.type });
+    if (untypedOrigin(expr, c.use, scope) === 'chosen') chosenF32.add(field);
     args.push(expr);
     captures.push({ field, name: c.name, decl: c.decl });
   }
@@ -151,6 +157,7 @@ export function lowerLiteralClass(
     name,
     fields,
     captures,
+    chosenF32,
     localFunctions: scope.localFunctions(),
   });
   return { op: 'construct', type: structT(name), args };

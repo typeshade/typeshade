@@ -1,5 +1,6 @@
 // Implements: Rule 5.1 (docs/language-design.md; traced in reqs/).
 
+import { STATED_TYPE } from './stated-type.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import ts from 'typescript';
 import type { Expr } from '../../core/ir/nodes.js';
@@ -396,8 +397,6 @@ export function markReadingsBinding(
 export function kindlessDeclaration(binding: object | undefined): string | undefined {
   return binding === undefined ? undefined : kindlessBindings.get(binding);
 }
-
-const STATED_TYPE = /^(f32|f16|f64|i32|u32|bool|vec[234][fiuh]?|mat[234](x[234])?[fh]?|array)$/;
 
 export function kindlessOrigin(
   expr: Expr,

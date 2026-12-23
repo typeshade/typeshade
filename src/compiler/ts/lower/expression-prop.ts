@@ -1,6 +1,6 @@
 import { markAbstractRead, markCarriedRead } from '../abstract-const.js';
 import { markInferredRead } from '../use-inference.js';
-import { inferredFieldOf } from '../structs/field-shapes.js';
+import { inferredFieldUp, untypedFieldRead } from '../structs/untyped-field-read.js';
 import ts from 'typescript';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { f32T, i32T, type ShaderType } from '../../../core/ir/types.js';
@@ -278,17 +278,17 @@ function lowerPropertyAccessOf(
     }
     if (refuseBareAtomic(ft, node, sourceFile, scope, diagnostics)) return undefined;
     const field = emittedMemberName(prop);
-    const inferred = [base.type.name, ...scope.ancestorsOf(base.type.name)]
-      .map((n) => inferredFieldOf(sourceFile, n, field))
-      .find((v) => v !== undefined);
+    const inferred = inferredFieldUp(base.type.name, field, sourceFile, scope);
     return lowerOptionalMember(
       node,
-      markInferredRead(
+      untypedFieldRead(
         markCarriedRead(
           { op: 'member', type: ft, base, field },
           node,
           carriedOf(undefined, inferred),
         ),
+        base.type.name,
+        field,
         node,
         inferred,
       ),

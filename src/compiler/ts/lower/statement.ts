@@ -48,6 +48,8 @@ import { refusedBySemantics } from '../semantic.js';
 import { withSpan } from '../span.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from './push-diag.js';
+import { noteFirstResultOrigin } from '../chosen-f32/origin.js';
+import { untypedOrigin } from '../chosen-f32/declared.js';
 import { unwrapParens } from './statement/roots.js';
 import { truncate } from './statement/truncate.js';
 import { lowerSuperCall } from './statement/declaration-forms.js';
@@ -218,6 +220,8 @@ function lowerStatementKind(
       ownerNode !== undefined &&
       (scope.inferredReturn() !== undefined || hasNoWrittenResult(ownerNode, sourceFile))
     ) {
+      if (absentLiteral(node.expression) === undefined)
+        noteFirstResultOrigin(owner, untypedOrigin(expr, node.expression, scope));
       noteCarriedReturn(
         sourceFile,
         owner.name,
