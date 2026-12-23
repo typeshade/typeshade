@@ -125,7 +125,7 @@ function t(x: f32): f32 { const n: P = { k: x }; const q: P = { k: 5. };
   const r = two(n, q, 1); return o.m() * 100. + n.k * 10. + q.k + r; }
 ${ENTRY}`,
         'TS8031',
-        'Recursion in "two" that writes the parameter "a" is not supported yet (change 0163)',
+        '"two" is in a call cycle that writes "a", its parameter. This is not supported yet (change 0163).',
       );
     });
 
