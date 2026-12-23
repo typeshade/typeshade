@@ -1,4 +1,5 @@
-import type { Node } from 'typescript/ast';
+import type { Node, SourceFile } from 'typescript/ast';
+import { markRefused } from '../../semantic/refused-nodes.js';
 
 interface Names {
   has(name: string): boolean;
@@ -26,7 +27,12 @@ export const sharedNameSentence = (emitted: string, local: string): string =>
   `"${emitted}" is both a function of this module and the emitted name of the local "${local}"; ` +
   `rename one of them.`;
 
-export const nodeNamed = (
+export function markDeclared(
   emitted: string,
+  generics: ReadonlyMap<string, { readonly node: Node }>,
   declared: readonly { readonly stub: Named; readonly node?: Node | undefined }[],
-): Node | undefined => declared.find((d) => d.stub.name === emitted)?.node;
+  sourceFile: SourceFile,
+): void {
+  const node = generics.get(emitted)?.node ?? declared.find((d) => d.stub.name === emitted)?.node;
+  if (node !== undefined) markRefused(sourceFile, node);
+}

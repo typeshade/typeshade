@@ -204,6 +204,21 @@ describe('the name the compiler gives a local function is one that nothing else 
     );
   });
 
+  it('says nothing more of a variable that holds a call of the first of two held functions', () => {
+    const plain = 'namespace N { export const g = (y: f32): f32 => y; }';
+    const takes = 'const N_g = (f: (p: f32) => f32, y: f32): f32 => f(y);';
+    for (const [top, local] of [
+      [`${plain}\n${takes}`, 'N_g'],
+      [`${takes}\n${plain}`, 'g'],
+    ] as const) {
+      bothRefuse(
+        program('let s = N.g(x);\ns += 1.;\nreturn s;', top),
+        'TS8023',
+        `"N_g" is both a function of this module and the emitted name of the local "${local}"; rename one of them.`,
+      );
+    }
+  });
+
   it('gives no author the generated name to call', () => {
     bothRefuse(
       program(`${G}return g(x) + h_g(x);`),

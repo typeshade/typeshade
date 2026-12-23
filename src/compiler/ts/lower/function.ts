@@ -71,7 +71,6 @@ import {
 } from '../namespaces.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { refusalWithin } from '../semantic.js';
-import { markRefused } from '../semantic/refused-nodes.js';
 import { isAsyncOrGenerator } from '../semantic/async-generator.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf } from '../span.js';
@@ -175,7 +174,7 @@ import {
   collectReturns,
   twoResultTypesText,
 } from './function/return-checks.js';
-import { freeName, nodeNamed, sharedNameSentence, takenNames } from './function/taken-names.js';
+import { freeName, markDeclared, sharedNameSentence, takenNames } from './function/taken-names.js';
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleMadeArray } from './made-array/settle.js';
 import { InstanceSaid } from './function/instance-said.js';
@@ -346,9 +345,9 @@ export function lowerSourceFunctions(
         const text = sharedNameSentence(fn.stub.name, fn.localName);
         pushDiag(said, sourceFile, fn.decl, text, TS_CODES.DUPLICATE_SYMBOL);
         if ([fn.takesFunctions, fns.fnParams.get(fn.stub.name)].every((at) => !at?.size)) continue;
-        const written = [...ready, ...classFns, ...[...localTemplates.values()].map((t) => t.fn)];
-        const other = generics.get(fn.stub.name)?.node ?? nodeNamed(fn.stub.name, written);
-        if (other !== undefined) markRefused(sourceFile, other);
+        const held = [...kept, ...[...lifted, ...localTemplates.values()].map((t) => t.fn)];
+        const written = [...ready, ...classFns, ...held];
+        markDeclared(fn.stub.name, generics, written, sourceFile);
         for (const table of [callees, fns.generics]) table.delete(fn.stub.name);
         refused.add(fn.stub.name);
         continue;
