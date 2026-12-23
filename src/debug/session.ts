@@ -3,7 +3,7 @@ import { consoleInvocation } from '../core/console.js';
 import { zeroOf } from '../core/cpu-runtime.js';
 import type { FuncDecl, ModuleDecl } from '../core/ir/index.js';
 import type { CpuPrecision } from '../core/oracle.js';
-import { validate } from '../core/passes/validate.js';
+import { validateForCpu } from '../core/passes/host-lowering.js';
 import { autoVars } from '../core/passes/opt/index.js';
 import { treeLoops } from '../core/passes/parallel-loop.js';
 import { froundF32 } from '../core/passes/precision.js';
@@ -84,7 +84,7 @@ export function startDebugSession(
   args: readonly CpuValue[] = [],
   opts?: DebugSessionOptions,
 ): DebugSession {
-  validate(m);
+  m = validateForCpu(m);
   const unrounded = autoVars(m);
   const precision: CpuPrecision = opts?.precision ?? 'f32';
   const prepared = precision === 'f32' ? froundF32(unrounded) : unrounded;

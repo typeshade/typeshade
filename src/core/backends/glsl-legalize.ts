@@ -73,8 +73,8 @@
 //     raw text is opaque to every IR walk, so neither the discard seed nor the call
 //     edges are trustworthy there).
 //   • A callee that is not a module function — an intrinsic, an `externFn`, a df64
-//     helper — simply misses the name map and counts as NON-discarding. None of them
-//     can execute `discard` today.
+//     helper — simply misses the name map and counts as NON-discarding. A host
+//     function can discard; `passes/host-sequence.ts` binds its call first.
 //
 // ORTHOGONAL, PRE-EXISTING, NOT ADDRESSED HERE: WGSL's `select` evaluates BOTH arms
 // while the GLSL ternary short-circuits, so a side-effecting arm already means something
