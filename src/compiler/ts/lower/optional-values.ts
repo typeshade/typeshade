@@ -183,13 +183,11 @@ export function lowerOptionalChain(
   if (obj === undefined) return undefined;
   const inner = optionalInner(obj.type);
   if (inner === undefined) {
-    scope.setChainAlias(node.expression, () => obj);
-    return read();
+    return scope.withChainAlias(node.expression, () => obj, read);
   }
   const o = once(obj, node.expression, sourceFile, scope, diagnostics);
   if (o === undefined) return undefined;
-  scope.setChainAlias(node.expression, () => valueOf(o, inner));
-  const member = read();
+  const member = scope.withChainAlias(node.expression, () => valueOf(o, inner), read);
   if (member === undefined) return undefined;
   const memberInner = optionalInner(member.type);
   if (memberInner !== undefined) {

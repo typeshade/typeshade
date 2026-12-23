@@ -107,7 +107,7 @@ export function lowerForOf(
     return undefined;
   }
   const iterated = copiesItsArray(node.expression, fixed, sourceFile, scope)
-    ? scope.hoistTemp('_copy', fixed)
+    ? scope.hoistTemp('_copy', fixed, node.expression)
     : fixed;
   return lowerForOfOver(
     node,

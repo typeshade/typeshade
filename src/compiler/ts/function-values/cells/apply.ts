@@ -3,6 +3,7 @@ import type { Node, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl, ModuleVarDecl, Stmt, StructDecl } from '../../../../core/ir/nodes.js';
 import { u32T, type ShaderType } from '../../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../../../core/ir/visit.js';
+import { inTheUnitOf, isReadAtCall, readAtCall } from '../../sequence/moved.js';
 import { typeLayout } from '../../../../core/reflect/layout.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { CollectedStruct } from '../../struct-model.js';
@@ -53,7 +54,9 @@ function rewriteExpr(at: Rewrite, e: Expr): Expr {
   const inner = mapChildren(e, (c) => rewriteExpr(at, c));
   if ((inner.op === 'varref' || inner.op === 'param') && at.by.has(inner.name)) {
     const name = at.by.get(inner.name)!;
-    return cellRead(name.type, { op: 'varref', type: u32T, name: cellIndexName(inner.name) });
+    const index: Expr = { op: 'varref', type: u32T, name: cellIndexName(inner.name) };
+    const read = cellRead(name.type, index);
+    return isReadAtCall(e) ? readAtCall(read) : read;
   }
   return inner;
 }
@@ -64,13 +67,13 @@ function rewriteStmt(at: Rewrite, s: Stmt): Stmt {
     const init = s.s === 'var' ? s.init : s.expr;
     const value: Expr =
       init === undefined ? zeroOfInner(name.type, (n) => at.structs.get(n)) : rewriteExpr(at, init);
-    return {
+    return inTheUnitOf(s, {
       s: 'var',
       name: cellIndexName(s.name),
       type: u32T,
       init: name.existing === true ? value : newCell(name.type, value, name.site),
       ...(s.span !== undefined ? { span: s.span } : {}),
-    };
+    });
   }
   return mapStmtExpr(
     s,

@@ -33,16 +33,11 @@ import { refuseUnionUse } from '../union/read.js';
 import { parseSwizzle } from '../swizzle.js';
 import { declaredTypeNamesOf, isLibraryTypeName } from '../type-map.js';
 import { recordKeyText, recordOf, type RecordKeys } from '../key-types.js';
-import {
-  continuesOptionalChain,
-  lowerOptionalChain,
-  lowerOptionalMember,
-  refuseOptionalUse,
-} from './optional-values.js';
+import { lowerOptionalChain, lowerOptionalMember, refuseOptionalUse } from './optional-values.js';
 import { refuseBareAtomic } from './atomics.js';
 import { builtinResultType } from '../../../core/builtins/resolve.js';
 import { isArrayMethod, otherArrayMethod } from './array-methods.js';
-import { receiverOf, type ReceiverRead } from './receiver.js';
+import { readsItsOwnReceiver, receiverOf, type ReceiverRead } from './receiver.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { pushDiag } from './push-diag.js';
 import { TS_CODES } from '../codes.js';
@@ -88,7 +83,7 @@ export function lowerPropertyAccess(
   diagnostics: TsCompilerDiagnostic[],
   receiver: ReceiverRead = receiverOf(node, sourceFile, scope, diagnostics),
 ): Expr | undefined {
-  if (node.questionDotToken !== undefined || continuesOptionalChain(node.expression)) {
+  if (readsItsOwnReceiver(node)) {
     return lowerOptionalChain(node, sourceFile, scope, diagnostics, () =>
       lowerPropertyAccessOf(
         node,

@@ -8,8 +8,11 @@ import {
   vec4fT,
   vec2,
   vec4,
-  If,
+  f32,
+  toF32,
   Let,
+  Loop,
+  Var,
   type Stmt,
 } from '../../ir/index.js';
 import { ioStruct, builtin, location } from '../../sot.js';
@@ -152,10 +155,11 @@ describe('optimize — write-once struct local → constructor (X-GIS #1867)', (
           ({ idx }) => {
             const o = IoOut.var();
             o.pos.assign(vec4(idx, 0, 0, 1));
-            If(idx.gt(0), () => {
-              Let(idx.mul(2));
+            const sum = Var(f32(0));
+            Loop(96, (i) => {
+              sum.assign(sum.add(idx.mul(toF32(i))));
             });
-            o.uv.assign(vec2(idx, idx));
+            o.uv.assign(vec2(sum, idx));
             return o.$;
           },
           { stage: 'vertex' },

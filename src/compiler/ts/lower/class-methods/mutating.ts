@@ -1,4 +1,4 @@
-import { peekingReads } from '../../abstract-const.js';
+import { peek } from '../peek.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
 import {
@@ -181,7 +181,7 @@ export function mutatingReceiver(
   }
   if (isCallExpression(bare) && isPropertyAccessExpression(bare.expression)) {
     const receiver = bare.expression.expression;
-    const inner = peekingReads(() => scope.lower.expression(receiver, sourceFile, scope, []));
+    const inner = peek(receiver, sourceFile, scope);
     const link =
       inner?.type.kind === 'struct'
         ? memberFunctionOf(inner.type.name, bare.expression.name.text, 'method', scope)
@@ -221,9 +221,9 @@ export function lowerMutatingCall(
   if (!isPropertyAccessExpression(callee)) return 'not-a-mutating-call';
   const obj = callee.expression;
   const member = callee.name.text;
-  const peek = peekingReads(() => scope.lower.expression(obj, sourceFile, scope, []));
-  if (!peek || peek.type.kind !== 'struct') return 'not-a-mutating-call';
-  const name = peek.type.name;
+  const seen = peek(obj, sourceFile, scope);
+  if (!seen || seen.type.kind !== 'struct') return 'not-a-mutating-call';
+  const name = seen.type.name;
   const found = memberFunctionOf(name, member, 'method', scope);
   if (
     found === undefined ||

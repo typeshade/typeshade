@@ -140,7 +140,7 @@ describe('matchExpr — walk semantics (hoist scope)', () => {
     }
   });
 
-  it('nested matchExpr depth-2 → deepest lowered first, outer references first slot', () => {
+  it('nested matchExpr depth-2 → the inner switch stands in the case of the outer one, on one slot', () => {
     const inner = matchExpr(u32(0) as Node<'u32'>, [[10, i32(100)]], i32(999));
     const outer = matchExpr(
       u32(0) as Node<'u32'>,
@@ -152,21 +152,16 @@ describe('matchExpr — walk semantics (hoist scope)', () => {
     ]);
     const lowered = lowerModule(mod);
     const body = lowered.funcs[0]!.body;
-    expect(body.length).toBe(5);
-    expect(body[0]!.s).toBe('var');
-    expect(body[1]!.s).toBe('switch');
-    expect(body[2]!.s).toBe('var');
-    expect(body[3]!.s).toBe('switch');
-    expect(body[4]!.s).toBe('return');
+    expect(body.map((x) => x.s)).toEqual(['var', 'switch', 'return']);
     if (body[0]!.s === 'var') expect(body[0]!.name).toBe('_mr_0');
-    if (body[2]!.s === 'var') expect(body[2]!.name).toBe('_mr_1');
-    if (body[3]!.s === 'switch') {
-      const innerCaseAssign = body[3]!.cases[0]!.body[0]!;
-      expect(innerCaseAssign.s).toBe('assign');
-      if (innerCaseAssign.s === 'assign') {
-        expect((innerCaseAssign.expr as { op: string; name?: string }).op).toBe('varref');
-        expect((innerCaseAssign.expr as { name?: string }).name).toBe('_mr_0');
-      }
+    if (body[1]!.s === 'switch') {
+      const [inner, ...rest] = body[1]!.cases[0]!.body;
+      expect(rest).toEqual([]);
+      expect(inner!.s).toBe('switch');
+      if (inner!.s === 'switch')
+        expect(inner!.cases[0]!.body).toMatchObject([
+          { s: 'assign', target: { op: 'varref', name: '_mr_0' }, expr: { op: 'lit', value: 100 } },
+        ]);
     }
   });
 });

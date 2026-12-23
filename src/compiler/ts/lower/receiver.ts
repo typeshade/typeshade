@@ -3,8 +3,13 @@ import type { Expression, PropertyAccessExpression, SourceFile } from 'typescrip
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { continuesOptionalChain } from './optional-values.js';
 
 export type ReceiverRead = (into: TsCompilerDiagnostic[]) => Expr | undefined;
+
+export const readsItsOwnReceiver = (e: Expression): boolean =>
+  isPropertyAccessExpression(e) &&
+  (e.questionDotToken !== undefined || continuesOptionalChain(e.expression));
 
 function takeWithin(
   node: Expression,
