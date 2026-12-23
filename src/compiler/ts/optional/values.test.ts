@@ -174,6 +174,33 @@ describe('a scalar field that a call set after it was narrowed keeps its state (
   });
 });
 
+const NAMED: readonly (readonly [string, string])[] = [
+  ['a let', 'w.u = 2; let k = 0; const r = w.u ?? k; k = k - 1; return f32(k);'],
+  ['an element', 'w.u = 2; const xs = [3, 5]; const r = w.u ?? xs[0]; return f32(xs[0] - xs[1]);'],
+  ['a product', 'w.i = 2; let k = 100000; const r = w.i ?? k; k = k * k; return f32(k);'],
+  ['a half', 'w.i = 2; const k = 7; return f32(w.i ?? k) + k / 2;'],
+  ['a write of a fraction', 'w.i = 2; let k = 7; const r = w.i ?? k; k = k * .5; return k;'],
+  [
+    'a counter',
+    'w.i = 2; let r = 0.; for (let j = 0; j < 3; j += 0.5) { r += f32(w.i ?? j); } return r;',
+  ],
+  [
+    'the value of a constant',
+    'w.i = 2; const cl = (): void => { w.i = undefined; }; cl(); const k = 7; return f32(w.i ?? k) + k / 2;',
+  ],
+  [
+    'two whole numbers',
+    'w.u = 2; const cl = (): void => { w.u = undefined; }; cl(); return f32(w.u ?? (w.q > 5. ? 7 : 3));',
+  ],
+];
+
+describe('a number with no type on the right side of ?? keeps the type of its other uses', () => {
+  for (const [label, body] of NAMED)
+    it(`${label}`, () => {
+      agreesWithTypeScript(`const w = new F(); ${body}`, FIELDS);
+    });
+});
+
 describe('a narrowed object, list or vector on the left of ?? is the field itself', () => {
   it('sees a write that runs after it', () => {
     agreesWithTypeScript(

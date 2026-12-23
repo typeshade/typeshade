@@ -1498,9 +1498,10 @@ hold one. Read each resource where it is used, and select between the results.` 
 
 - **`??` on a scalar field reads the state of the field** (#3190; Rule 7.10, OD-5). After `w.p = 2.;`
   and a call of a closure that sets `w.p = undefined;`, `w.p ?? 19.` gave 0 with no diagnostic, where
-  TypeScript gives 19. It gives the field when the field is there and the right side when it is not.
-  `w.p === undefined` on such a field reads the state too, where it was refused (`TS8003`). This holds
-  for `f32`, `i32`, `u32`, `f16` and `bool`; a vector, an object, a list and an `f64` stay as they were.
+  TypeScript gives 19. An `f32`, `i32`, `u32` or `bool` field on the left takes the right side when the
+  field is absent and the right side has the type of the field or is a constant whole number that fits it. `w.p === undefined` on such a field
+  reads the state too, where it was refused (`TS8003`). A field of another type, and a right side that
+  is optional or has another type, stay as they were (#3220).
 - **An enum member as the value of `invariant` is refused, and says why** (bug fix, Rule 6.6 and
   OD-13, pull request #2106). Before, `builtin<"position", { invariant: E.A }>` at a vertex result
   compiled with the `invariant` promise dropped and no diagnostic in either half, with
