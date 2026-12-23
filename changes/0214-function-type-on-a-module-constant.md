@@ -209,7 +209,23 @@ to start the implementation in a new session after the merge. The owner answered
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the evidence that "What it touches" lists.
+**Delivered** (pull request #3116, 2026-12-23): parts P1 to P4.
+
+- P1: `lower/local-functions/typed-signature.ts` takes the parameter and result types from the type on the constant, and `collectLocalFunctions` takes the path of the long form. A written function of fewer parameters gets the parameters of the type that it does not take, so a call passes them and runs each argument once. A constant inside a function that calls itself takes the same path.
+- P2: `function-constants/` resolves a name, a static method, a namespace member, a generic function under a function type and another such constant, and registers it in the callee table before the defaults are lowered. A wider or elastic function type gets one forwarding function.
+- P3: `function-constants/hold.ts` lowers an array or object of functions with the callees in scope, before the bodies are filled. The declarations of its function value structs come from the types of the constants too (`optional/order.ts`).
+- P4: a static field that nothing writes takes P2 and P3; an arrow function on it is a static method (`structs/property-member.ts`, `lower/class-methods/method-signature.ts`).
+- The host view of an exported constant of P2 or P3 is `never`, as for P1.
+
+Functional checks, run on 2026-12-23 with Bun 1.5.0: both halves and both CPU tiers (`lower/local-functions/module-const-function.test.ts`, `function-constants/function-constants.test.ts`), and Tint and WebGL2 accept the WGSL and the GLSL of one program for each part. The other checks are on the pull request.
+
+Deviations and open items:
+
+- A constant of a generic function type stays refused, as "Excluded" says. Its sentence at the top of a file is the one that `main` gives.
+- A function type alias that imports from another namespace by a qualified name is not read on a constant, as inside a function.
+- An arrow function in an array with no written type is refused (`TS8099`), as inside a function.
+- A field that the program writes and that holds an arrow function stays `TS8035`.
+- The text of rules 6.3, 8.13, 8.17 and 8.18, surface §12, §14 and §26, and the `reqs/` items are owed.
 
 ## What it owes downstream
 
