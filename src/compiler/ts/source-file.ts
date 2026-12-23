@@ -310,7 +310,9 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
       vars,
     ),
   );
-  vars = [...vars, ...applyCells(sourceFile, funcs, structs, diagnostics)];
+  const declared = [...consts, ...bindings, ...overrides].map((d) => d.name);
+  const names = [...declared, ...vars.map((v) => v.name)];
+  vars = [...vars, ...applyCells(sourceFile, funcs, structs, names, diagnostics)];
   giveEntryLocations(sourceFile, diagnostics, structs, funcs);
   settleLoweredStorageAccess(sourceFile, { funcs, bindings, symbols }, diagnostics);
   funcs.unshift(...helpersCalledBy(funcs, [consts, bindings, overrides, vars, structs]));
@@ -382,14 +384,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   reportWrittenReadings(sourceFile, diagnostics, divisionEditCheck(sourceFile, compileTsProgram));
   warnMigrationForms(sourceFile, diagnostics);
   vars = [
-    ...lowerCallCycles(
-      sourceFile,
-      funcs,
-      vars,
-      emittedStructDecls(structs),
-      [...consts, ...bindings, ...overrides].map((d) => d.name),
-      diagnostics,
-    ),
+    ...lowerCallCycles(sourceFile, funcs, vars, emittedStructDecls(structs), declared, diagnostics),
   ];
   vars = settleLargeZeros(funcs, consts, vars);
   dropRepeatedDiagnostics(diagnostics);
