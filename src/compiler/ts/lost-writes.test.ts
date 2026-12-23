@@ -1127,3 +1127,131 @@ ${readsTime}`,
     );
   });
 });
+
+describe('TS8082 counts no read where a function never uses the object it is given (#3100)', () => {
+  const reader = entryReads('a[0]');
+  const array = 'let a: array<f32, 4>;';
+  const host = 'export function f(v: f32): f32 { a[0] = v; return n(a); }';
+
+  it('warns a method that calls a method which reads nothing of its object', () => {
+    warnsBoth(
+      program(`class P {
+  x: f32 = 1.;
+  k(): f32 { return 2.; }
+  reset(v: f32): void { this.x = v; const q = this.k(); }
+}
+let p: P;
+export function g(v: f32): void { p.reset(v); }
+${entryReads('p.x')}`),
+      [message('p', 'g', 'uniform<P>')],
+      ['p.reset(v)'],
+    );
+  });
+
+  it.each([
+    ['ignores its array', 'function n(x: array<f32, 4>): f32 { return 2.; }'],
+    ['takes the length only', 'function n(x: array<f32, 4>): f32 { return f32(x.length); }'],
+    [
+      'gives it to a function that ignores it',
+      'function m(x: array<f32, 4>): f32 { return 1.; }\nfunction n(x: array<f32, 4>): f32 { return m(x); }',
+    ],
+  ])('warns when the called function %s', (_, declared) => {
+    warnsBoth(
+      program(`${array}\n${declared}\n${host}\n${reader}`),
+      [message('a', 'f', 'storage<array<f32, 4>>')],
+      ['a[0] = v'],
+    );
+  });
+
+  it.each([
+    [
+      'gives it to a function that reads it',
+      'function m(x: array<f32, 4>): f32 { return x[0]; }\nfunction n(x: array<f32, 4>): f32 { return m(x); }',
+    ],
+    [
+      'reads it through a second name',
+      'function n(x: array<f32, 4>): f32 { const y = x; return y[0]; }',
+    ],
+    [
+      'reads it in a closure',
+      'function n(x: array<f32, 4>): f32 { const y = () => x[0]; return y(); }',
+    ],
+  ])('silent when the called function %s', (_, declared) => {
+    bothTake(program(`${array}\n${declared}\n${host}\n${reader}`));
+  });
+
+  it('silent when an entry only gives the variable to a function that ignores it', () => {
+    bothTake(
+      program(`${array}
+function n(x: array<f32, 4>): f32 { return 2.; }
+export function f(v: f32): void { a[0] = v; }
+${entryReads('n(a)')}`),
+    );
+  });
+});
+
+describe('TS8082 follows what an unlowered function makes, calls and leaves out (#3100)', () => {
+  const setter = `let time: f32 = 0;
+export function setTime(v: f32) { time = v; }`;
+  const after = (read: string): string =>
+    `export function g<U>(x: U): f32 { setTime(1.); return ${read}; }`;
+  const base = 'class B0 { x: f32 = time; }';
+
+  it.each([
+    ['a field value of a base class', `${base}\nclass B1 extends B0 {}`, 'new B1().x'],
+    [
+      'a field value two classes up',
+      `${base}\nclass B1 extends B0 {}\nclass B2 extends B1 {}`,
+      'new B2().x',
+    ],
+    [
+      'a field value of a generic base class',
+      'class B0<T> { x: f32 = time; }\nclass B1 extends B0<f32> {}',
+      'new B1().x',
+    ],
+    [
+      'a constructor of a base class',
+      'class B0 { x: f32; constructor() { this.x = time; } }\nclass B1 extends B0 {}',
+      'new B1().x',
+    ],
+    ['a class of a namespace', `namespace N { export ${base} }`, 'new N.B0().x'],
+    [
+      'a function of a namespace',
+      'namespace N { export function r(): f32 { return time; } }',
+      'N.r()',
+    ],
+    [
+      'a function of a nested namespace',
+      'namespace N.M { export function r(): f32 { return time; } }',
+      'N.M.r()',
+    ],
+    ['a default value of a parameter', 'function r(y: f32 = time): f32 { return y; }', 'r()'],
+    [
+      'a method of an object that a constant holds',
+      'const o = { r(): f32 { return time; } };',
+      'o.r()',
+    ],
+  ])('silent through %s', (_, declared, read) => {
+    bothTake(program(`${setter}\n${declared}\n${after(read)}\n${readsTime}`));
+  });
+
+  it('silent through a function of another block of the same namespace', () => {
+    bothTake(
+      program(`${setter}
+namespace N { export function r(): f32 { return time; } }
+namespace N { ${after('r()')} }
+${readsTime}`),
+    );
+  });
+
+  it('warns beside a property that shares the name of a function of a namespace', () => {
+    warnsBoth(
+      program(`${setter}
+namespace N { export function r(): f32 { return time; } }
+export function g<U>(x: U, p: { r: f32 }): f32 { setTime(1.); return p.r; }
+${readsTime}`),
+      [message('time', 'setTime', 'uniform<f32>')],
+      ['time = v'],
+    );
+  });
+});

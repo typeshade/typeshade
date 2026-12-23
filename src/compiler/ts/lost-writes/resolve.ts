@@ -8,6 +8,7 @@ import type {
   ClassElement,
   ClassLikeDeclaration,
   Expression,
+  ModuleDeclaration,
   Node,
   SourceFile,
   Statement,
@@ -38,6 +39,7 @@ import {
   isModuleDeclaration,
   isNonNullExpression,
   isParenthesizedExpression,
+  isPropertyAccessExpression,
   isPropertyDeclaration,
   isSourceFile,
   isVariableDeclarationList,
@@ -116,6 +118,33 @@ export function declarationNamed(name: string, at: Node): Node | undefined {
   }
   return undefined;
 }
+
+function namespacesIn(statements: readonly Statement[]): readonly ModuleDeclaration[] {
+  return statements.filter(isModuleDeclaration).flatMap((space) => {
+    const { body } = space;
+    if (body === undefined) return [space];
+    if (isModuleDeclaration(body)) return [space, ...namespacesIn([body])];
+    return isModuleBlock(body) ? [space, ...namespacesIn(body.statements)] : [space];
+  });
+}
+
+export function namesNamespace(sourceFile: SourceFile, expression: Expression): boolean {
+  if (isPropertyAccessExpression(expression))
+    return namesNamespace(sourceFile, expression.expression);
+  return (
+    isIdentifier(expression) &&
+    namespacesIn(sourceFile.statements).some(
+      ({ name }) => isIdentifier(name) && name.text === expression.text,
+    )
+  );
+}
+
+export const namespaceMembersNamed = (sourceFile: SourceFile, name: string): readonly Node[] =>
+  namespacesIn(sourceFile.statements).flatMap(({ body }) => {
+    const found =
+      body !== undefined && isModuleBlock(body) ? inStatements(body.statements, name) : undefined;
+    return found === undefined ? [] : [found];
+  });
 
 interface Receiver {
   readonly holder: ClassLikeDeclaration;

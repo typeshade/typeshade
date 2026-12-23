@@ -9,6 +9,8 @@ import type {
   Statement,
 } from 'typescript/ast';
 import { SyntaxKind } from 'typescript/ast';
+import { isCodeSignature } from '../syntax/code-signature.js';
+import { heritageTarget } from '../syntax/heritage-target.js';
 import {
   isArrowFunction,
   isBinaryExpression,
@@ -43,6 +45,8 @@ import {
   isCalled,
   isStaticMember,
   membersNamed,
+  namesNamespace,
+  namespaceMembersNamed,
   receiverOf,
 } from './resolve.js';
 
@@ -54,6 +58,13 @@ const fieldValues = (holder: ClassDeclaration): readonly Expression[] =>
       ? [m.initializer]
       : [],
   );
+
+const valuesOfNew = (holder: ClassDeclaration): readonly Node[] => [
+  ...fieldValues(holder),
+  ...(holder.heritageClauses ?? [])
+    .filter((c) => c.token === SyntaxKind.ExtendsKeyword)
+    .flatMap((c) => c.types.map(heritageTarget)),
+];
 
 function functionsOf(statement: Statement): readonly Declared[] {
   const held = (e: Expression | undefined): Declared[] =>
@@ -105,7 +116,15 @@ const isName = (node: Identifier): boolean => {
 function referencesIn(fn: Declared, sourceFile: SourceFile): Set<Node> {
   const references = new Set<Node>();
   const add = (nodes: readonly (Node | undefined)[]): void => {
-    for (const node of nodes) if (node !== undefined) references.add(declarationKey(node)!);
+    for (const node of nodes) {
+      const key = declarationKey(node);
+      if (key === undefined || references.has(key)) continue;
+      references.add(key);
+      if (isVariableDeclaration(key) && key.initializer !== undefined) visit(key.initializer);
+      if (isCodeSignature(key))
+        for (const { initializer } of key.parameters)
+          if (initializer !== undefined) visit(initializer);
+    }
   };
   const destructure = (pattern: ObjectBindingPattern, from: Expression): void => {
     const receiver = receiverOf(from);
@@ -119,8 +138,11 @@ function referencesIn(fn: Declared, sourceFile: SourceFile): Set<Node> {
             ? anyMembersNamed(sourceFile, key.text, false)
             : membersNamed(receiver, key.text),
         );
+      if (isIdentifier(key)) add(inNamespace(from, key.text));
     }
   };
+  const inNamespace = (from: Expression, name: string): readonly Node[] =>
+    namesNamespace(sourceFile, from) ? namespaceMembersNamed(sourceFile, name) : [];
   const access = (from: Expression, name: string, called: boolean): void => {
     const receiver = receiverOf(from);
     add(
@@ -128,6 +150,7 @@ function referencesIn(fn: Declared, sourceFile: SourceFile): Set<Node> {
         ? anyMembersNamed(sourceFile, name, called)
         : membersNamed(receiver, name),
     );
+    add(inNamespace(from, name));
   };
   const visitReceiver = (from: Expression): void => {
     const named = isIdentifier(from) ? declarationNamed(from.text, from) : undefined;
@@ -137,7 +160,9 @@ function referencesIn(fn: Declared, sourceFile: SourceFile): Set<Node> {
     if (isExpressionWithTypeArguments(node)) visit(node.expression);
     else if (isTypeNode(node)) return;
     else if (isIdentifier(node)) {
-      if (!isName(node)) add([declarationNamed(node.text, node)]);
+      if (isName(node)) return;
+      const named = declarationNamed(node.text, node);
+      add(named === undefined ? namespaceMembersNamed(sourceFile, node.text) : [named]);
     } else if (isPropertyAccessExpression(node)) {
       access(node.expression, node.name.text, isCalled(node));
       visitReceiver(node.expression);
@@ -164,12 +189,9 @@ function referencesIn(fn: Declared, sourceFile: SourceFile): Set<Node> {
       node.forEachChild(visit);
     }
   };
-  if (isClassDeclaration(fn)) fieldValues(fn).forEach(visit);
-  else {
-    if (isConstructorDeclaration(fn) && isClassDeclaration(fn.parent))
-      fieldValues(fn.parent).forEach(visit);
-    if (fn.body !== undefined) visit(fn.body);
-  }
+  const made = isConstructorDeclaration(fn) ? fn.parent : fn;
+  if (isClassDeclaration(made)) valuesOfNew(made).forEach(visit);
+  if (!isClassDeclaration(fn) && fn.body !== undefined) visit(fn.body);
   return references;
 }
 
