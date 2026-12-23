@@ -1,6 +1,7 @@
 import type { Expr, FuncDecl, ModuleDecl } from '../ir/nodes.js';
 import { plainParam } from './grad/plain-param.js';
 import { gradReverse } from './grad-reverse.js';
+import { refuseDoubleFlow } from './grad/double-flow.js';
 import { refuse, shown } from './grad/refusal.js';
 import { isDiffType } from './grad/tangent-types.js';
 import { GradContext } from './grad/tangent-transform.js';
@@ -66,9 +67,9 @@ export interface GradResult {
  *  Both modes differentiate `f32`, float-vector and float-matrix arithmetic, the
  *  component-wise builtins (`sin`, `exp`, `pow`, `mix`, `smoothstep`, `dot`, `length`,
  *  `normalize` and the rest), `if`, `switch` and `for`, and calls to other functions of the module. `floor`, `ceil`, `round`, `trunc`, `sign` and
- *  `step` have a zero derivative. A construct with no derivative rule, a texture sample or a
- *  derivative builtin among them, is refused by name when the parameter reaches it, never
- *  given a zero derivative.
+ *  `step` have a zero derivative. A construct with no derivative rule, a texture sample, a
+ *  derivative builtin or a conversion from an `f64` among them, is refused by name when the
+ *  parameter reaches it, never given a zero derivative.
  *
  *  Exported from `typeshade`.
  *
@@ -111,14 +112,9 @@ export function grad(
       throw refuse(
         'reverse mode takes no direction: it returns the adjoint of every name of wrt for the seed dy',
       );
-    return gradReverse(
-      m,
-      fn,
-      typeof wrt === 'string' ? [wrt] : wrt,
-      opts.name,
-      opts.checkpoints,
-      opts.custom,
-    );
+    const names = typeof wrt === 'string' ? [wrt] : wrt;
+    refuseDoubleFlow(m, fn, names, Object.keys(opts.custom ?? {}));
+    return gradReverse(m, fn, names, opts.name, opts.checkpoints, opts.custom);
   }
   if (typeof wrt !== 'string') {
     if (wrt.length !== 1)
@@ -144,6 +140,7 @@ export function grad(
   if (taken.has(name))
     throw refuse(`the module already has a function "${name}"; pass another name as opts.name`);
   taken.add(name);
+  refuseDoubleFlow(m, fn, [param], []);
 
   const ctx = new GradContext(m, taken);
   const env = new Map<string, Expr | null>();

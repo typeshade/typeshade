@@ -88,8 +88,13 @@ describe('matrix names in scope', () => {
     expect(compileWatch(EMPTY, scope, 'm').type).toEqual(matT(cols, rows));
   });
 
-  it('declines an f64 matrix', () => {
-    const scope = new Map<string, ShaderType>([['m', matT(3, 3, 'f64')]]);
+  it.each([2, 3, 4] as const)('spells mat%i<f64>', (n) => {
+    const scope = new Map<string, ShaderType>([['m', matT(n, n, 'f64')]]);
+    expect(compileWatch(EMPTY, scope, 'm').type).toEqual(matT(n, n, 'f64'));
+  });
+
+  it('declines an f64 matrix that is not square, which no source can declare', () => {
+    const scope = new Map<string, ShaderType>([['m', matT(2, 3, 'f64')]]);
     expect(problemsOf(EMPTY, scope, 'm')).toMatch(/Unknown identifier "m"/);
   });
 });

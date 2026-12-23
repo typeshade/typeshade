@@ -1119,8 +1119,8 @@ each function that reads it computes it.
 `const` with no annotation whose initializer is written numbers, or `+`, `-`, `*` and `/` over
 written numbers and such constants, takes its type where it is read. An integer-written one is
 an `i32`, a `u32`, an `f32` or an `f64` at each read. A float-written one (`const C = 0.1`) is
-an `f32` or an `f64`. A constant of `Math` counts as a float-written number, so
-`const TAU = 2 * Math.PI` is one. Each read takes the type the written number would take in the
+an `f32` or an `f64`. A constant of `Math` and the language's own `TAU` count as float-written
+numbers, so `const DEG = Math.PI / 180` is one. Each read takes the type the written number would take in the
 same place:
 
 ```ts
@@ -6214,7 +6214,7 @@ computes such an expression, and one that reads a module constant or a `const` o
 so the shader holds the pair: `x * (Math.PI / 180.)` is one product. An expression that has no
 finite pair is computed when the shader runs.
 
-A `const` of written numbers and of constants of `Math` keeps the double for each `f64` that reads
+A `const` of written numbers, constants of `Math` and `TAU` keeps the double for each `f64` that reads
 it (§12): with `const DEG = Math.PI / 180`, `x * DEG` is the same product. A `const` that calls a
 builtin and says no type is an `f32`, as `const R = sqrt(2.)` is. `const R: f64 = sqrt(2.)` keeps
 the double.
@@ -6284,8 +6284,8 @@ the sign of the divisor. Both need the whole part of the quotient. Past a quotie
 pair does not hold it, and the result is 0. `round` is WGSL's: the nearest integer with ties
 going to the **even** one, which is what the CPU oracle answers.
 
-**What is refused.** Four groups stay refused, each at the operation and with the conversion to
-write:
+**What is refused.** Four groups stay refused, each at the operation. Convert the operand first,
+with `f32(a)` or `u32(a)`, where that value is the one you mean:
 
 - An operation on the bits of a value: `&`, `|`, `^`, `~`, the shifts, `bitcast`, the `pack…`
   functions and `quantizeToF16`. The bits of a pair are not the bits of a double.
@@ -6368,7 +6368,8 @@ instead (§65).
 (`src/core/testing/f64-forms/`):
 
 - A sum, a difference, a product, a quotient and a root that is a whole number of up to 46 bits
-  is exact. `floor(a / b)` of two whole numbers is therefore the number that TypeScript gives.
+  is exact. `floor(a / b)` of two whole numbers of that size is therefore the number that TypeScript
+  gives.
 - `floor`, `ceil`, `round`, `trunc`, `min`, `max`, `clamp`, `step`, `sign`, `abs`, a comparison and
   a conversion are exact for every value.
 - `+ - * /`, `sqrt` and the other builtins of a scalar are right to 44 bits or more, `pow` and `**`
@@ -6420,11 +6421,17 @@ flavor keeps the exponent apart from the digits. These limits stay:
 
 **Past the range.** A result past the largest `f32` is an infinity on both flavors, as `Math.fround`
 gives it for the double, and two of them compare equal whatever made them. A later operation reads
-the infinity as TypeScript does (`1 / Infinity` is 0, `Infinity - Infinity` is NaN). The float
-flavor does not keep the sign of a zero divisor, so `x / -0` is `x / 0` there. Two more values
-differ from TypeScript: `min`, `max`, `clamp` and `saturate` of a NaN can give the other operand,
-and `(-Infinity) ** y` is NaN where `y` is not whole. WGSL guarantees none of this: it lets an
-implementation give any value where a computation makes an infinity (WGSL §15.7.2).
+the infinity as TypeScript does (`1 / Infinity` is 0, `Infinity - Infinity` is NaN). These results
+differ from TypeScript:
+
+- Most operations give `+0` where TypeScript gives `-0`. So `1 / (a * b)` is `Infinity` for `a = 0`
+  and `b = -3`, and `Math.atan2(a * b, -1.)` is π. The float flavor does not read the sign of a zero
+  operand either: `x / -0` is `x / 0` there.
+- `min`, `max`, `clamp` and `saturate` of a NaN can give the other operand.
+- `(-Infinity) ** y` is NaN where `y` is not whole.
+
+WGSL guarantees none of this: it lets an implementation give any value where a computation makes an
+infinity (WGSL §15.7.2).
 
 ## 40. Matrices: every `matCxR`
 

@@ -190,6 +190,8 @@ export const RULES: Readonly<Record<string, Rule>> = {
   select: (a, d, T) => call('select', [d[0] ?? zero(T), d[1] ?? zero(T), a[2]!], T),
 };
 
+export const hasZeroDerivative = (fn: string): boolean => RULES[fn] === flat;
+
 function splat(v: number, T: ShaderType): Expr {
   return T.kind === 'vec' ? { op: 'construct', type: T, args: [lit(v)] } : lit(v);
 }

@@ -1229,6 +1229,9 @@ ${Object.entries(PLACES)
     ['in a function', '', 'const K = Math.SQRT2 * 2.;', 'K', Math.SQRT2 * 2],
     ['taken out of Math', 'const { PI } = Math;\nconst K = PI / 2.;', '', 'K', Math.PI / 2],
     ['as a static field', 'class C { static readonly K = Math.LN2; }', '', 'C.K', Math.LN2],
+    ['from TAU', 'const K = TAU / 360.;', '', 'K', Math.PI / 180],
+    ['from TAU beside a type of its name', 'type TAU = f32;\nconst K = TAU;', '', 'K', 2 * Math.PI],
+    ["from the file's own TAU", 'const TAU = 0.1;\nconst K = TAU * 3.;', '', 'K', 0.1 * 3],
   ])('carries the full double %s: %s', (_where, top, inside, name, value) => {
     const { fns } = compileModule(accepted(everyPlace(top, inside, name)).module!, {
       precision: 'f32',

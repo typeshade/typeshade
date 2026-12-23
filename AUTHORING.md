@@ -1757,10 +1757,10 @@ and `step` have a zero derivative, which is the derivative everywhere but at the
 vector parameter, pass `{ direction: [...] }` and the result is the derivative along it.
 
 A construct with no derivative rule is refused with `SD0118` naming it, a texture sample, a
-derivative builtin or a struct the parameter would flow into among them, and only when the
-parameter reaches it; the pass never returns a zero derivative it did not derive. The generated
-function is checked against a central finite difference on the oracle, which is how to check
-one of your own.
+derivative builtin, a conversion from an `f64` or a struct the parameter would flow into among
+them, and only when the parameter reaches it; the pass never returns a zero derivative it did not
+derive. The generated function is checked against a central finite difference on the oracle, which
+is how to check one of your own.
 
 `grad(m, fn, wrt, { mode: 'reverse' })` differentiates with respect to every name of `wrt` at
 once (change 0056). The new function, `<fn>_vjp` by default, takes the same arguments followed
@@ -2767,8 +2767,8 @@ trigonometric and hyperbolic functions, and the members of `Math`. The derivativ
 fragment entry. §39 of `docs/use-typeshade-surface.md` has the whole list.
 
 What stays refused has no meaning for a pair of f32 words: the operators on bits, `bitcast` and the
-packing builtins. So does a slot that the target takes as an f32, such as a mip level. The error
-names the conversion to write.
+packing builtins. So does a slot that the target takes as an f32, such as a mip level. Convert the
+operand first there, with `f32(a)` or `u32(a)`.
 
 An operation is right to 44 bits or more, and `**` to 39. `sin` and `cos` have an absolute error of
 at most 2^-45, for an argument of any size. Whole numbers of up to 46 bits are exact through
