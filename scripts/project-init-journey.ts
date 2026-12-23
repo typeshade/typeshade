@@ -18,10 +18,11 @@ export async function initializedProject(options: {
   readonly repo: string;
   readonly work: string;
   readonly tarball: string;
+  readonly cliTarball: string;
   readonly dependencies: readonly string[];
   readonly browserSettings: GateBrowserSettings;
 }): Promise<number> {
-  const { repo, work, tarball, dependencies, browserSettings } = options;
+  const { repo, work, tarball, cliTarball, dependencies, browserSettings } = options;
   const app = join(work, 'project-init');
   mkdirSync(join(app, 'src'), { recursive: true });
   const run = (cmd: string, args: readonly string[]): string => {
@@ -56,11 +57,12 @@ export async function initializedProject(options: {
   );
   cpSync(join(repo, 'journeys/_project-init/index.html'), join(app, 'index.html'));
   writeFileSync(join(app, 'src/main.ts'), 'export {};\n');
-  run('npm', ['install', '--silent', '--no-audit', '--no-fund', tarball, ...dependencies]);
-  const first = run('npx', ['--no-install', 'tshc', 'init']);
+  const packages = [tarball, cliTarball, ...dependencies];
+  run('npm', ['install', '--silent', '--no-audit', '--no-fund', ...packages]);
+  const first = run('npx', ['--no-install', 'typeshade', 'init']);
   check(
     first.includes('wrote vite.config.ts') && first.includes('wrote tsconfig.json'),
-    'installed tshc creates the Vite and TypeScript setup',
+    'installed typeshade creates the Vite and TypeScript setup',
   );
   const tracked = [
     'package.json',
@@ -68,9 +70,15 @@ export async function initializedProject(options: {
     'tsconfig.shade.json',
     'vite.config.ts',
     '.gitignore',
+    'AGENTS.md',
   ];
+  check(
+    first.includes('wrote AGENTS.md') &&
+      readFileSync(join(app, 'AGENTS.md'), 'utf8').includes('npx typeshade check'),
+    'initialization writes the section for coding agents',
+  );
   const before = tracked.map((p) => readFileSync(join(app, p), 'utf8'));
-  const repeat = run('npx', ['--no-install', 'tshc', 'init']);
+  const repeat = run('npx', ['--no-install', 'typeshade', 'init']);
   check(
     !repeat.includes('wrote ') &&
       before.every((text, i) => text === readFileSync(join(app, tracked[i]!), 'utf8')),

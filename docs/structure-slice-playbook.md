@@ -55,31 +55,31 @@ Before step A — the shape report (it changes no file).
 
 Step A — tests for the invariants the comments state (an ordinary pull request).
 
-1. `bun scripts/remove-comments.ts <file> --dry-run` lists the banned comments and marks the "invariant candidates".
+1. `bun run comments:remove <file> --dry-run` lists the banned comments and marks the "invariant candidates".
 2. Read every comment the removal would delete, candidates included. A comment that states behaviour (an order, a rounding rule, a refusal, a unit, "never", "always", "must") states an invariant. For each, find the test that would fail if the behaviour changed. If none does, add a small behavioural test next to the module's tests (at most 400 lines per test file, aim for 200; no comments; a test file that names a `TS8xxx` code must also read the language service — `src/both-halves-policy.test.ts`; if the test is about something an author writes, use `bothTake`/`bothRefuse` of `src/testing/both-halves.ts`). Prove each new test bites: mutate the source, see it fail, restore the source.
 3. A comment that states what no test, name or assert can hold (where a method comes from, what a target or a specification forces) stays: rewrite it to begin with `Why:` in this step (the policy spares it; `Why:` comments may take at most 1% of the lines of `src/`).
 4. This pull request changes tests (and `Why:` comment text) only. Commit trailer: `Change: none, tests of existing behaviour; no export, rule, diagnostic or example changes`. If no test was missing and no `Why:` was needed, skip the pull request and say so in step B's body with the list of comment → test that holds it.
 
 Step B — remove the banned comments (`Move: comments`).
 
-1. `bun scripts/remove-comments.ts <file>` (without `--keep-invariants`, now that step A is merged), then `bun run bake:comment-baseline` and `bun run bake:file-size-baseline`.
+1. `bun run comments:remove <file>` (without `--keep-invariants`, now that step A is merged), then `bun run bake:comment-baseline` and `bun run bake:file-size-baseline`.
 2. One commit; its message has the lines `Change: none, comment removal without behaviour change` and `Move: comments`; the pull request title starts with `Move:`.
 
 Step C — move the declarations (`Move: pure`).
 
-1. Plan first: list the top-level units (`bun scripts/move-purity.ts --clean-report --json`, or the TypeScript AST), group them by the shape rule above, order the moves so that what others depend on moves first.
-2. Move ONLY with `bun scripts/move-declarations.ts --from <file> --to <new file> --move <A,B,...> [--closure] [--dry-run] [--bake]`. Run `--dry-run` first. Never retype, rename or edit a body. If the tool refuses, read the reason and change the grouping (two declarations that need each other move together); never work around a refusal by hand. A group the tool cannot move stays in the original file: say so. Two classes that name each other, even in a type position only, are a cycle to the tool. To separate them, give one of them a narrow type of what it uses of the other, in an ordinary pull request between two `Move:` pull requests (tests first, then the change, with every body edit listed in the pull request), and move the classes after it.
-   A cut that adds a line to a file at its exact baseline is part of such a pull request. Examples: a cycle cut that adds a parameter, and an `export` that `bun fmt` re-wraps. Do this:
+1. Plan first: list the top-level units (`bun run move:check --clean-report --json`, or the TypeScript AST), group them by the shape rule above, order the moves so that what others depend on moves first.
+2. Move ONLY with `bun run move:declarations --from <file> --to <new file> --move <A,B,...> [--closure] [--dry-run] [--bake]`. Run `--dry-run` first. Never retype, rename or edit a body. If the tool refuses, read the reason and change the grouping (two declarations that need each other move together); never work around a refusal by hand. A group the tool cannot move stays in the original file: say so. Two classes that name each other, even in a type position only, are a cycle to the tool. To separate them, give one of them a narrow type of what it uses of the other, in an ordinary pull request between two `Move:` pull requests (tests first, then the change, with every body edit listed in the pull request), and move the classes after it.
+   A cut that adds a line to a file at its exact baseline is part of such a pull request. Examples: a cycle cut that adds a parameter, and an `export` that Prettier re-wraps. Do this:
    1. Make one ordinary pull request. It holds the cut and its tool-made moves.
    2. Give no commit a `Move:` line. Do not begin the title with "Move:".
    3. List in the body the changed lines of each ordinary commit.
-   4. List in the body, for each move commit, the output of `bun scripts/move-purity.ts --base <commit>~1 --head <commit> --require`.
+   4. List in the body, for each move commit, the output of `bun run move:check --base <commit>~1 --head <commit> --require`.
    5. Run every gate.
    6. Have the orchestrating session run the checker of `main` on each move commit and merge the pull request.
 
    Reason: `scripts/file-size-policy.test.ts` holds each file of the baseline to its exact size. CI checks the whole range as soon as one commit declares `Move: pure`.
 
-3. One commit per moved group, each with `Change: none, declarations move between files without behaviour change` and `Move: pure`; after each, `bun scripts/move-purity.ts --base HEAD~1 --head HEAD --require` prints "pure". The pull request title starts with `Move:`.
+3. One commit per moved group, each with `Change: none, declarations move between files without behaviour change` and `Move: pure`; after each, `bun run move:check --base HEAD~1 --head HEAD --require` prints "pure". The pull request title starts with `Move:`.
 4. A declaration that signal 5 (OWNERSHIP) names gets no file of its own. It stays where it is.
    1. Add it to the list "Design problems found" in the body of the pull request.
    2. Give for each entry the signal, the file, the line and the remedy that the signal points to.
@@ -120,10 +120,10 @@ Each rule names the pull request that showed it.
 ## Before every push
 
 - Check the open pull requests for your file (`mcp__github__list_pull_requests`, then the files of any that might touch it). If another open pull request edits the file, skip to your next file and come back later; if it is still open when everything else is done, stop and list it.
-- For a pull request that declares `Move:`, run the purity check over the whole range as CI does: `bun scripts/move-purity.ts --base origin/main --require`. Do not run it on one commit only.
+- For a pull request that declares `Move:`, run the purity check over the whole range as CI does: `bun run move:check --base origin/main --require`. Do not run it on one commit only.
 - `bun run precommit --message-file <file>` for each commit; if it lists review items, read each location and add a truthful `Docs-Impact:` line. Never write that line without reading.
-- `bunx tsc --noEmit -p tsconfig.json`, `bunx tsc -p tsconfig.tests.json --noEmit`, `bun run lint`, `bun run format:check`, `bun run docs:refs`. `tsconfig.json` does not include the test files. `bun run build` runs the second command, so a type error in a test fails every job that builds; #1584 was red for that on 2026-11-24.
-- `bun scripts/bundle-boundary.ts` before step C is pushed. A split of a file that a bundle contains can raise the gzip size of that bundle (`docs/structure-refactoring-plan.md`, decision D14). If the check prints FAIL for a budget, follow "The bundle budget" below.
+- `bun check -p tsconfig.json`, `bun check -p tsconfig.tests.json`, `bun run lint`, `bun run format:check`, `bun run docs:refs`. `tsconfig.json` does not include the test files. `bun run build` checks the second project with `tsc`, so a type error in a test fails every job that builds; #1584 was red for that on 2026-11-24.
+- `bun run gate:boundary` before step C is pushed. A split of a file that a bundle contains can raise the gzip size of that bundle (`docs/structure-refactoring-plan.md`, decision D14). If the check prints FAIL for a budget, follow "The bundle budget" below.
 - Tests: let the shell expand the glob and name files, not directories — `bun scripts/run-tests.ts src/*.test.ts <the test files of your directory> src/core/spec-conformance/*.test.ts`. A quoted glob such as `'src/*-policy.test.ts'` is an error: the name is not in the inventory of `scripts/test-inventory.ts`. Three root test files fail in this container on a clean `main` and pass in CI: `scripts/affected-tests.test.ts`, `scripts/doc-test-selection.test.ts`, and `scripts/publish-manifest.test.ts` when there is no build output. Any other failure is yours.
 - Traps that broke CI before: in no tracked `.ts` file, fixtures included, write a literal traceability marker (the word Verifies or Implements, a colon, then "Rule N.M" — build such a string from parts) unless you mean to register it; a relative import specifier that climbs out of the package; a non-existent repository-looking path with an extension. A file that a rule of `docs/language-design.md` names in its "Enforced by" line must contain the text `Rule N.M` (`src/reqs.test.ts`); when the moves will leave only re-exports in it, step A puts the marker `// Implements: Rule N.M` in place of one of its comment lines, so the file does not grow. An evidence citation in `src/core/coverage/**` is a symbol anchor (`path#Symbol`), never `path:line`; if a moved declaration is cited there, the anchor follows it only through a re-export — run `bun run bake:capability-coverage` and, if it reports a defect, stop that move (a `Move:` range may not edit the coverage rows) and report.
 - Never raise a number in `scripts/comment-baseline.json` or `scripts/file-size-baseline.json`. Never skip, disable or weaken a test. Never push to `main`.
@@ -134,7 +134,7 @@ A `Move:` range may not change `scripts/bundle-budget.json`. The rise that a `Mo
 
 If a number would pass its ceiling, stop and report to the orchestrating session. The owner decides, or the rise waits for the reset at the end of the milestone. A pull request never raises a ceiling.
 
-Do this when `bun scripts/bundle-boundary.ts` prints FAIL for a budget at the head of step C:
+Do this when `bun run gate:boundary` prints FAIL for a budget at the head of step C:
 
 1. Run the same command on `origin/main`. If it fails there, stop and report: your range is not the cause.
 2. Push the branch of step C, and open its pull request as a draft.
@@ -189,9 +189,11 @@ After the batch merges:
 
 ## Merging — you close your own work
 
-- A `Move: comments` or `Move: pure` pull request is approved in advance (`CLAUDE.md`, Merging). Before the merge, run the checker of `main` on the range and read "pure": `git worktree add --detach /tmp/mainwt origin/main && ln -s "$PWD/node_modules" /tmp/mainwt/node_modules && (cd /tmp/mainwt && bun scripts/move-purity.ts --repo <your checkout> --base origin/main --head <your branch> --require); git worktree remove --force /tmp/mainwt`. Merge (method `merge`) only when every required check is green on the current head (`typecheck + unit`, `traceability (Doorstop)`, `compile gate (Tint + WebGL2)`, `user journeys (packed tarball, WebGPU)`; a skipped GPU gate counts as passed — change 0147 skips the two GPU gates for `Move: comments`; `typecheck + unit` and `traceability (Doorstop)` must show `success`, because `skipped` on those two means the checks of the draft) and there is no conflict. A red check is fixed, never bypassed.
+- A `Move: comments` or `Move: pure` pull request is approved in advance (`CLAUDE.md`, Merging). Before the merge, run the checker of `main` on the range and read "pure": `git worktree add --detach /tmp/mainwt origin/main && ln -s "$PWD/node_modules" /tmp/mainwt/node_modules && (cd /tmp/mainwt && bun run move:check --repo <your checkout> --base origin/main --head <your branch> --require); git worktree remove --force /tmp/mainwt`. Merge (method `merge`) only when every required check is green on the current head (`typecheck + unit`, `traceability (Doorstop)`, `compile gate (Tint + WebGL2)`, `user journeys (packed tarball, WebGPU)`; a skipped GPU gate counts as passed — change 0147 skips the two GPU gates for `Move: comments`; `typecheck + unit` and `traceability (Doorstop)` must show `success`, because `skipped` on those two means the checks of the draft) and there is no conflict. A red check is fixed, never bypassed.
 - A step A pull request (tests and `Why:` text only) and a documentation-only pull request: merge when every required check is green, under the owner's words quoted above. Record those words, as relayed by the orchestrating session with the date, in the pull request body.
-- After each merge, have a Haiku sub-agent read the workflow runs on `main` for the merge commit (the gates a `Move:` pull request skipped run there). If one is red because of your change, fix forward at once in a new pull request; if you cannot within one attempt, revert your merge with a pull request and report.
+- After each merge, have a Haiku sub-agent read the workflow runs on `main` for the merge commit (the gates a `Move:` pull request skipped run there). A later push can replace the run while it waits for its concurrency group: it shows `cancelled` with no job. Then read the first finished run on `main` whose commit contains your merge, and report which commit that was (Rule 13.4, change `0213`). When the run of the newest commit of `main` is cancelled, run it again.
+- A red run on `main` names a range of merges. To find the first red one: take the newest green run of the same workflow before it, list `git log --first-parent --oneline <green>..<red>`, and run the failing check locally on those commits by bisection. For a check that does not run locally (a Windows or macOS smoke), re-run the cancelled run of a commit, within 30 days.
+- If the failure comes from your change, fix forward at once in a new pull request; if you cannot within one attempt, revert your merge with a pull request and report.
 - Conflicts: other sessions merge slices all day, and all of them edit the two baseline files. When your branch conflicts, merge `origin/main` into it (no rebase of pushed commits, no force-push), re-run the two bake commands rather than resolving a baseline by hand, re-run the checks, and for a `Move:` range re-run the checker of `main` (a merge commit in the range is fine if the checker still reads "pure"; if it does not, open a fresh branch from `main` and replay the moves with the tool).
 
 ## Stop and report instead of acting when

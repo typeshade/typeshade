@@ -1,10 +1,29 @@
 // JSONC edits for explicit project initialization (0085). Keep untouched text and comments.
-import ts from 'typescript';
+import { ScriptKind } from 'typescript/ast';
+import type {
+  ArrayLiteralExpression,
+  Expression,
+  Node,
+  ObjectLiteralExpression,
+  PropertyAssignment,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isExpressionStatement,
+  isIdentifier,
+  isObjectLiteralExpression,
+  isPropertyAssignment,
+  isStringLiteral,
+} from 'typescript/ast/is';
+import { flattenDiagnosticMessage } from 'typescript/sync';
+import { parseSourceFile } from '../compiler/ts/program/source-file.js';
+import { withSharedApi } from '../compiler/ts/program/session.js';
 
 /** A document the initializer can edit without reprinting unrelated properties. */
 export class ConfigDocument {
-  private source!: ts.JsonSourceFile;
-  private object!: ts.ObjectLiteralExpression;
+  private source!: SourceFile;
+  private object!: ObjectLiteralExpression;
   private value!: Record<string, unknown>;
 
   constructor(
@@ -15,52 +34,43 @@ export class ConfigDocument {
   }
 
   private parse(): void {
-    const result = ts.parseConfigFileTextToJson(this.file, this.text);
-    if (result.error)
-      throw new Error(
-        `${this.file}: ${ts.flattenDiagnosticMessageText(result.error.messageText, ' ')}`,
-      );
-    if (!result.config || typeof result.config !== 'object' || Array.isArray(result.config))
+    const { config, error } = withSharedApi((api) =>
+      api.parseConfigFileTextToJson(this.file, this.text),
+    );
+    if (error) throw new Error(`${this.file}: ${flattenDiagnosticMessage(error, ' ')}`);
+    if (!config || typeof config !== 'object' || Array.isArray(config))
       throw new Error(`${this.file}: expected a JSON object.`);
-    this.value = result.config as Record<string, unknown>;
-    this.source = ts.parseJsonText(this.file, this.text);
+    this.value = config as Record<string, unknown>;
+    this.source = parseSourceFile(this.file, this.text, ScriptKind.JSON);
     const first = this.source.statements[0];
-    if (
-      !first ||
-      !ts.isExpressionStatement(first) ||
-      !ts.isObjectLiteralExpression(first.expression)
-    )
+    if (!first || !isExpressionStatement(first) || !isObjectLiteralExpression(first.expression))
       throw new Error(`${this.file}: expected a JSON object.`);
     this.object = first.expression;
-    const visit = (node: ts.Node): void => {
-      if (ts.isObjectLiteralExpression(node)) {
+    const visit = (node: Node): void => {
+      if (isObjectLiteralExpression(node)) {
         const names = new Set<string>();
         for (const p of node.properties) {
-          if (!ts.isPropertyAssignment(p))
-            throw new Error(`${this.file}: expected JSON properties.`);
+          if (!isPropertyAssignment(p)) throw new Error(`${this.file}: expected JSON properties.`);
           const name = this.name(p);
           if (names.has(name))
             throw new Error(`${this.file}: duplicate property ${JSON.stringify(name)}.`);
           names.add(name);
         }
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(this.object);
   }
 
-  private name(p: ts.PropertyAssignment): string {
-    if (!ts.isIdentifier(p.name) && !ts.isStringLiteral(p.name))
+  private name(p: PropertyAssignment): string {
+    if (!isIdentifier(p.name) && !isStringLiteral(p.name))
       throw new Error(`${this.file}: expected a literal property name.`);
     return p.name.text;
   }
 
-  private property(
-    object: ts.ObjectLiteralExpression,
-    name: string,
-  ): ts.PropertyAssignment | undefined {
+  private property(object: ObjectLiteralExpression, name: string): PropertyAssignment | undefined {
     return object.properties.find(
-      (p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && this.name(p) === name,
+      (p): p is PropertyAssignment => isPropertyAssignment(p) && this.name(p) === name,
     );
   }
 
@@ -75,10 +85,10 @@ export class ConfigDocument {
     return value;
   }
 
-  private node(path: readonly string[]): ts.Expression {
-    let node: ts.Expression = this.object;
+  private node(path: readonly string[]): Expression {
+    let node: Expression = this.object;
     for (const name of path) {
-      if (!ts.isObjectLiteralExpression(node))
+      if (!isObjectLiteralExpression(node))
         throw new Error(`${this.file}: ${path.join('.')} needs an object parent.`);
       const p = this.property(node, name);
       if (!p) throw new Error(`${this.file}: missing ${path.join('.')}.`);
@@ -96,7 +106,7 @@ export class ConfigDocument {
     return /^[\t ]*/.exec(this.text.slice(this.text.lastIndexOf('\n', at - 1) + 1, at))![0];
   }
 
-  private append(node: ts.ObjectLiteralExpression | ts.ArrayLiteralExpression, item: string): void {
+  private append(node: ObjectLiteralExpression | ArrayLiteralExpression, item: string): void {
     this.text = appendList(this.text, node, this.source, item);
     this.parse();
   }
@@ -105,7 +115,7 @@ export class ConfigDocument {
     const parent = path.slice(0, -1);
     if (parent.length && this.get(parent) === undefined) this.set(parent, {});
     const object = this.node(parent);
-    if (!ts.isObjectLiteralExpression(object))
+    if (!isObjectLiteralExpression(object))
       throw new Error(`${this.file}: ${parent.join('.')} needs an object.`);
     const name = path[path.length - 1]!;
     const p = this.property(object, name);
@@ -119,7 +129,7 @@ export class ConfigDocument {
     if (current === undefined) this.set(path, value);
     else if (JSON.stringify(current) !== JSON.stringify(value))
       throw new Error(
-        `${this.file}: ${path.join('.')} conflicts with ${JSON.stringify(value)}. Resolve it before running tshc init.`,
+        `${this.file}: ${path.join('.')} conflicts with ${JSON.stringify(value)}. Resolve it before running typeshade init.`,
       );
   }
 
@@ -133,12 +143,12 @@ export class ConfigDocument {
       throw new Error(`${this.file}: ${path.join('.')} must be an array of strings.`);
     if (first && current.includes(wanted[0]) && current[0] !== wanted[0])
       throw new Error(
-        `${this.file}: ${path.join('.')} must put ${JSON.stringify(wanted[0])} first. Resolve it before running tshc init.`,
+        `${this.file}: ${path.join('.')} must put ${JSON.stringify(wanted[0])} first. Resolve it before running typeshade init.`,
       );
     for (const [i, value] of wanted.entries()) {
       if (current.includes(value)) continue;
       const node = this.node(path);
-      if (!ts.isArrayLiteralExpression(node)) throw new Error(`${this.file}: expected an array.`);
+      if (!isArrayLiteralExpression(node)) throw new Error(`${this.file}: expected an array.`);
       if (first && i === 0 && node.elements.length) {
         const multiline = this.text.slice(node.pos, node.end).includes('\n');
         const eol = this.text.includes('\r\n') ? '\r\n' : '\n';
@@ -162,11 +172,11 @@ function indentAt(text: string, at: number): string {
 /** Append one property or element, preserving existing list text and trailing comments. */
 export function appendList(
   text: string,
-  node: ts.ObjectLiteralExpression | ts.ArrayLiteralExpression,
-  source: ts.SourceFile,
+  node: ObjectLiteralExpression | ArrayLiteralExpression,
+  source: SourceFile,
   item: string,
 ): string {
-  const items = ts.isObjectLiteralExpression(node) ? node.properties : node.elements;
+  const items = isObjectLiteralExpression(node) ? node.properties : node.elements;
   const last = items[items.length - 1];
   const close = node.end - 1;
   const eol = text.includes('\r\n') ? '\r\n' : '\n';

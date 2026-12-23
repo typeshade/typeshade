@@ -6,6 +6,7 @@ on:
     paths:
       - 'src/**'
       - 'examples/**'
+      - 'packages/cli/**'
       - 'scripts/**'
       - 'package.json'
       - 'bun.lock'
@@ -22,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: package-compatibility-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  group: package-compatibility-${{ github.ref != 'refs/heads/main' && github.ref || github.event_name == 'push' && github.run_attempt == 1 && 'main' || github.run_id }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -81,10 +82,11 @@ jobs:
       - run: bun install --frozen-lockfile
       - id: versions
         run: |
-          node --input-type=module -e 'import { readFileSync, appendFileSync } from "node:fs"; const p = JSON.parse(readFileSync("package.json")); for (const k of ["typescript", "vite"]) appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${p.devDependencies[k]}\n`);'
+          node --input-type=module -e 'import { readFileSync, appendFileSync } from "node:fs"; const p = JSON.parse(readFileSync("package.json")); appendFileSync(process.env.GITHUB_OUTPUT, `typescript=${p.dependencies.typescript}\nvite=${p.devDependencies.vite}\n`);'
       - run: bun run build
       - run: bun scripts/publish-manifest.ts --write
       - run: npm pack --pack-destination "$RUNNER_TEMP"
+      - run: npm pack ./packages/cli --pack-destination "$RUNNER_TEMP"
       - uses: actions/upload-artifact@v4
         with:
           name: consumer-package

@@ -1,24 +1,26 @@
-import ts from 'typescript';
+import type { SourceFile } from 'typescript/ast';
+import { isArrayLiteralExpression, isIdentifier, isVariableDeclaration } from 'typescript/ast/is';
+import type { Checker } from 'typescript/sync';
 import { TS_CODES } from '../../compiler/ts/codes.js';
 import { nodeAtPosition } from '../positions.js';
 import type { TypeshadeDiagnostic } from '../types.js';
 import { spanOfNode } from './spans.js';
 
 export function repeatsRefusedListUses(
-  context: { readonly sourceFile: ts.SourceFile; readonly checker: ts.TypeChecker | undefined },
+  context: { readonly sourceFile: SourceFile; readonly checker: Checker | undefined },
   diagnostic: TypeshadeDiagnostic,
   compilerErrors: readonly TypeshadeDiagnostic[],
 ): boolean {
   if (diagnostic.source !== 'typescript' || diagnostic.code !== 2345) return false;
   if (context.checker === undefined) return false;
   const argument = nodeAtPosition(context.sourceFile, diagnostic.span.start);
-  if (!ts.isIdentifier(argument)) return false;
-  const declaration = context.checker.getSymbolAtLocation(argument)?.valueDeclaration;
+  if (!isIdentifier(argument)) return false;
+  const declaration = context.checker.getSymbolAtLocation(argument)?.valueDeclaration?.resolve();
   if (
     declaration === undefined ||
-    !ts.isVariableDeclaration(declaration) ||
+    !isVariableDeclaration(declaration) ||
     declaration.initializer === undefined ||
-    !ts.isArrayLiteralExpression(declaration.initializer)
+    !isArrayLiteralExpression(declaration.initializer)
   ) {
     return false;
   }

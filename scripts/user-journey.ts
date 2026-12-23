@@ -18,7 +18,7 @@
 //      only `typeshade`, and checks each journey through the compiler, the language service,
 //      plain `tsc`, WebGPU (headless Chromium on SwiftShader) and the CPU oracle;
 //   4. the import path (change 0009): `journeys/_host-import/` becomes a fresh Vite project with
-//      the documented setup, whose `prepare` runs `tshc sync`. Its host file type-checks
+//      the documented setup, whose `prepare` runs `typeshade sync`. Its host file type-checks
 //      with plain `tsc` (and a wrong call is caught), `vite build` bundles it, and Node runs the
 //      bundle, which must print what the plain-JavaScript reference computes and ship no compiler.
 //      One of its shader modules imports a package by its name (Rule 3.9, change 0024):
@@ -27,6 +27,11 @@
 //   5. the host examples (change 0061): `examples/hosts/` is built with Vite in that project, and
 //      each host's `run()` is called in a page with WebGPU, held to `examples/hosts/_reference.ts`,
 //      the reference the unit suite holds the CPU tier to.
+//   6. compile() in a page (change 0198): `scripts/browser-compile-journey.ts` runs
+//      `journeys/_browser-compile/` from `vite build`, under a Content Security Policy and from
+//      `vite dev`, on the main thread and in a Worker, after `initCompiler()` of `typeshade/wasm`.
+//   7. an older TypeScript at the root (change 0198): `scripts/older-typescript-journey.ts`
+//      installs the tarball beside `typescript@6.0.3`, and `typeshade/vite` builds there.
 //
 // TYPESHADE_CHROMIUM points at a Chromium binary, as for the compile gate; without it Playwright
 // launches its own. TYPESHADE_JOURNEY_KEEP=1 keeps the temporary project for inspection.
@@ -53,6 +58,8 @@ import { automaticFusion } from './automatic-fuse-journey.js';
 import { initializedProject } from './project-init-journey.js';
 import { consoleVariants } from './console-variant-journey.js';
 import { compilerEntry } from './compiler-entry-journey.js';
+import { browserCompile } from './browser-compile-journey.js';
+import { olderTypescriptHost } from './older-typescript-journey.js';
 import {
   gateBrowserSettings,
   verifyGateGpu,
@@ -120,6 +127,13 @@ async function main(): Promise<number> {
       .trim()
       .split('\n')
       .pop()!;
+    const cliTarball = join(
+      work,
+      sh('npm', ['pack', '--silent', '--pack-destination', work], join(REPO, 'packages', 'cli'))
+        .trim()
+        .split('\n')
+        .pop()!,
+    );
     // The shader package a module of the import path imports (change 0024), packed from a copy
     // the way npm publishes it.
     const shadeStage = join(work, 'shade-package');
@@ -212,39 +226,69 @@ async function main(): Promise<number> {
     )
       return 1;
 
+    if (
+      olderTypescriptHost({
+        repo: REPO,
+        work,
+        tarball: join(work, tarball),
+        vite: HOST_DEPS[0]!,
+        typescript: TYPESCRIPT_DEP,
+      }) !== 0
+    )
+      return 1;
+
+    if (
+      (await browserCompile({
+        repo: REPO,
+        work,
+        tarball: join(work, tarball),
+        dependencies: HOST_DEPS,
+        typescriptVersion: TYPESCRIPT_DEP.slice('typescript@'.length),
+        browserSettings,
+      })) !== 0
+    )
+      return 1;
+
     // 4. Explicit setup from a clean Vite project, then the manually configured import path.
     const setup = await initializedProject({
       repo: REPO,
       work,
       tarball: join(work, tarball),
+      cliTarball,
       dependencies: HOST_DEPS,
       browserSettings,
     });
-    return setup + (await hostImport(work, join(work, tarball), shadePackage, browserSettings));
+    const packages = { tarball: join(work, tarball), cliTarball, shadePackage };
+    return setup + (await hostImport(work, packages, browserSettings));
   } finally {
     if (process.env['TYPESHADE_JOURNEY_KEEP'] === '1') console.log(`kept ${work}`);
     else rmSync(work, { recursive: true, force: true });
   }
 }
 
-/** Versions the import journey installs beside the tarball: the repository's own TypeScript pin,
+/** Versions the import journey installs beside the tarball: the TypeScript the package depends on
+ *  (the consumer's own `tsc` is the same install),
  *  and the Vite line the proposal measured (change 0009). */
 const TYPESCRIPT_DEP = `typescript@${
   (
     JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8')) as {
-      devDependencies: Record<string, string>;
+      dependencies: Record<string, string>;
     }
-  ).devDependencies['typescript']
+  ).dependencies['typescript']
 }`;
 const HOST_DEPS = ['vite@^7.3.6', TYPESCRIPT_DEP];
 
 /** Step 4: a Vite project that imports a `.shade.ts` and calls it, set up as surface §64 says. */
 async function hostImport(
   work: string,
-  tarball: string,
-  shadePackage: string,
+  packages: {
+    readonly tarball: string;
+    readonly cliTarball: string;
+    readonly shadePackage: string;
+  },
   browserSettings: GateBrowserSettings,
 ): Promise<number> {
+  const { tarball, cliTarball, shadePackage } = packages;
   const app = join(work, 'host-import');
   cpSync(join(REPO, 'journeys', '_host-import'), app, { recursive: true });
   // Journey shaders that `src/gpu.ts` runs through the import on WebGPU.
@@ -262,7 +306,7 @@ async function hostImport(
         version: '1.0.0',
         private: true,
         type: 'module',
-        scripts: { prepare: 'tshc sync' },
+        scripts: { prepare: 'typeshade sync' },
       },
       null,
       2,
@@ -270,7 +314,16 @@ async function hostImport(
   );
   sh(
     'npm',
-    ['install', '--silent', '--no-audit', '--no-fund', tarball, shadePackage, ...HOST_DEPS],
+    [
+      'install',
+      '--silent',
+      '--no-audit',
+      '--no-fund',
+      tarball,
+      cliTarball,
+      shadePackage,
+      ...HOST_DEPS,
+    ],
     app,
   );
   // A plain `npm install`, as a clone of the project runs it, runs `prepare`, so the views exist
@@ -282,7 +335,7 @@ async function hostImport(
     if (!ok) failures.push(what);
   };
   check(existsSync(join(app, 'src', 'terrain.shade.typeshade.ts')), 'prepare wrote the host view');
-  // `relief.shade.ts` imports `shade-contour` by its name, which `tshc sync` read from the
+  // `relief.shade.ts` imports `shade-contour` by its name, which `typeshade sync` read from the
   // `node_modules` npm laid out (change 0024).
   check(
     existsSync(join(app, 'node_modules', 'shade-contour', 'src', 'contour.shade.ts')) &&

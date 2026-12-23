@@ -2,8 +2,8 @@
 //
 // Drops a function-local `let`/`var` whose name is never read, and a `call` statement
 // whose call has no effect. Conservative + safe: exprs are pure EXCEPT for a call to a
-// function that writes a binding or its caller's value, or to an effectful intrinsic
-// (passes/effects.ts), so an unread binding whose initializer has no effect has no observable
+// function that writes a binding or its caller's value or can `discard`, or to an effectful
+// intrinsic (passes/effects.ts), so an unread binding whose initializer has no effect has no observable
 // effect, and a `call` statement is kept exactly when its call has one (issue #47). An unread
 // binding whose initializer DOES have an effect keeps it: `const r = rng.next()` with `r`
 // never read still advances `rng`, so the binding becomes the call statement it amounts to.
@@ -42,16 +42,6 @@ import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../ir/visit
 // keeps the ORIGINAL whole-module proof. Cycles and missing bodies remain unknown.
 const discardableFunctions = new WeakMap<FnWrites, ReadonlySet<string>>();
 
-function bodyDiscards(body: readonly Stmt[]): boolean {
-  let found = false;
-  const scan = (s: Stmt): void => {
-    if (s.s === 'discard') found = true;
-    eachStmtExpr(s, () => {}, scan);
-  };
-  for (const s of body) scan(s);
-  return found;
-}
-
 function canDiscard(e: Expr, writes: FnWrites, pure: ReadonlySet<string>): boolean {
   if (exprHasEffect(e, writes)) return false;
   let safe = true;
@@ -79,8 +69,7 @@ export function prepareDce(m: ModuleDecl): void {
         pure.has(f.name) ||
         (writes.get(f.name)?.size ?? 0) > 0 ||
         f.params.some((p) => p.mode === 'inout') ||
-        bodyHasRaw(f.body) ||
-        bodyDiscards(f.body)
+        bodyHasRaw(f.body)
       )
         continue;
       let safe = true;

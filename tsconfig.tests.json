@@ -16,7 +16,13 @@
     "rootDir": ".",
     "types": ["node", "@webgpu/types", "bun-types/test"]
   },
-  "include": ["src/**/*.ts", "examples/**/*.ts", "scripts/**/*.ts", "packages/*/src/**/*.ts"],
+  "include": [
+    "src/**/*.ts",
+    "examples/**/*.ts",
+    "scripts/**/*.ts",
+    "packages/*/src/**/*.ts",
+    "packages/*/*.ts"
+  ],
   "exclude": [
     "examples/**/*.shade.ts",
     "src/**/*.shade.ts",

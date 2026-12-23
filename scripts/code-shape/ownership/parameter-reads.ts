@@ -1,43 +1,66 @@
-import ts from 'typescript';
+import type {
+  ArrowFunction,
+  Declaration,
+  FunctionDeclaration,
+  FunctionExpression,
+  Identifier,
+  Node,
+  ObjectBindingPattern,
+  ParameterDeclaration,
+} from 'typescript/ast';
+import {
+  isBindingElement,
+  isElementAccessExpression,
+  isIdentifier,
+  isObjectBindingPattern,
+  isPropertyAccessExpression,
+  isShorthandPropertyAssignment,
+  isStringLiteral,
+  isStringLiteralLikeNode,
+  isTypeNode,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
+import { SymbolFlags } from 'typescript/sync';
+import type { Checker, Symbol } from 'typescript/sync';
 
-export type FunctionNode = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
+export type FunctionNode = FunctionDeclaration | ArrowFunction | FunctionExpression;
 
-function isNameSlot(id: ts.Identifier): boolean {
+function isNameSlot(id: Identifier): boolean {
   const parent = id.parent;
-  if (ts.isBindingElement(parent) && parent.propertyName === id) return true;
-  if (ts.isShorthandPropertyAssignment(parent)) return false;
+  if (isBindingElement(parent) && parent.propertyName === id) return true;
+  if (isShorthandPropertyAssignment(parent)) return false;
   return 'name' in parent && parent.name === id;
 }
 
-function bindingMembers(pattern: ts.ObjectBindingPattern): string[] | undefined {
+function bindingMembers(pattern: ObjectBindingPattern): string[] | undefined {
   const names: string[] = [];
   for (const element of pattern.elements) {
     if (element.dotDotDotToken !== undefined) return undefined;
     const key = element.propertyName ?? element.name;
-    if (!ts.isIdentifier(key) && !ts.isStringLiteral(key)) return undefined;
+    if (key === undefined || (!isIdentifier(key) && !isStringLiteral(key))) return undefined;
     names.push(key.text);
   }
   return names;
 }
 
-function memberOfUse(id: ts.Identifier): string[] | undefined {
+function memberOfUse(id: Identifier): string[] | undefined {
   const parent = id.parent;
-  if (ts.isPropertyAccessExpression(parent) && parent.expression === id) return [parent.name.text];
-  if (ts.isElementAccessExpression(parent) && parent.expression === id) {
+  if (isPropertyAccessExpression(parent) && parent.expression === id) return [parent.name.text];
+  if (isElementAccessExpression(parent) && parent.expression === id) {
     const key = parent.argumentExpression;
-    return ts.isStringLiteralLike(key) ? [key.text] : undefined;
+    return isStringLiteralLikeNode(key) ? [key.text] : undefined;
   }
   if (
-    ts.isVariableDeclaration(parent) &&
+    isVariableDeclaration(parent) &&
     parent.initializer === id &&
-    ts.isObjectBindingPattern(parent.name)
+    isObjectBindingPattern(parent.name)
   ) {
     return bindingMembers(parent.name);
   }
   return undefined;
 }
 
-function isOutside(declaration: ts.Declaration, fn: FunctionNode): boolean {
+function isOutside(declaration: Declaration, fn: FunctionNode): boolean {
   const inside =
     declaration.getSourceFile() === fn.getSourceFile() &&
     declaration.pos >= fn.pos &&
@@ -46,23 +69,23 @@ function isOutside(declaration: ts.Declaration, fn: FunctionNode): boolean {
 }
 
 export function membersReadOnly(
-  checker: ts.TypeChecker,
+  checker: Checker,
   fn: FunctionNode,
-  parameter: ts.ParameterDeclaration,
+  parameter: ParameterDeclaration,
 ): string[] | undefined {
   const members = new Set<string>();
   let clean = true;
-  let parameterSymbol: ts.Symbol | undefined;
-  if (ts.isObjectBindingPattern(parameter.name)) {
+  let parameterSymbol: Symbol | undefined;
+  if (isObjectBindingPattern(parameter.name)) {
     const names = bindingMembers(parameter.name);
     if (names === undefined) return undefined;
     names.forEach((name) => members.add(name));
   } else {
     parameterSymbol = checker.getSymbolAtLocation(parameter.name);
   }
-  const reach = (id: ts.Identifier): void => {
+  const reach = (id: Identifier): void => {
     if (isNameSlot(id)) return;
-    const symbol = ts.isShorthandPropertyAssignment(id.parent)
+    const symbol = isShorthandPropertyAssignment(id.parent)
       ? checker.getShorthandAssignmentValueSymbol(id.parent)
       : checker.getSymbolAtLocation(id);
     if (symbol === undefined) return;
@@ -72,17 +95,17 @@ export function membersReadOnly(
       else used.forEach((name) => members.add(name));
       return;
     }
-    if (symbol.flags & ts.SymbolFlags.Alias) {
+    if (symbol.flags & SymbolFlags.Alias) {
       clean = false;
       return;
     }
-    if ((symbol.declarations ?? []).some((declaration) => isOutside(declaration, fn)))
-      clean = false;
+    const declarations = symbol.declarations.flatMap((handle) => handle.resolve() ?? []);
+    if (declarations.some((declaration) => isOutside(declaration, fn))) clean = false;
   };
-  const visit = (node: ts.Node): void => {
-    if (ts.isTypeNode(node)) return;
-    if (ts.isIdentifier(node)) reach(node);
-    else ts.forEachChild(node, visit);
+  const visit = (node: Node): void => {
+    if (isTypeNode(node)) return;
+    if (isIdentifier(node)) reach(node);
+    else node.forEachChild(visit);
   };
   if (fn.body !== undefined) visit(fn.body);
   return clean && members.size > 0 ? [...members].sort() : undefined;

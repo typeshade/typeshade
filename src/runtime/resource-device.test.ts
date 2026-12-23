@@ -16,11 +16,12 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { hostFace } from '../compiler/ts/host-face.js';
 import { compile } from '../compiler/ts/compile.js';
 import { createTypeshadeLanguageService } from '../language-service/service.js';
-import { tscDiagnostics } from '../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../testing/tsc-diagnostics.js';
 import { array, configure, createDevice, uniform, zeros, type Device } from '../runtime.js';
 import { kernelQueue } from '../core/resident.js';
 import { deviceCopies, type Buffer, type Uniform } from './resource.js';
@@ -360,7 +361,7 @@ describe('a device disposed while an exported binding holds its copy (S2)', () =
 });
 
 describe('a host program over the view types a block of a device', () => {
-  it('accepts using _ = (await createDevice(…)).use() around the calls', async () => {
+  it('accepts using _ = (await createDevice(…)).use() around the calls', () => {
     const f = face();
     const dir = mkdtempSync(join(tmpdir(), 'typeshade-resource-device-view-'));
     dirs.push(dir);
@@ -380,12 +381,12 @@ const out: { life: number }[] = await xs.read();
 export { out };
 `,
     );
-    const found = await tscDiagnostics([app], {
+    const found = tscDiagnostics([app], {
       strict: true,
       noEmit: true,
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      target: ScriptTarget.ES2022,
+      module: ModuleKind.ESNext,
+      moduleResolution: ModuleResolutionKind.Bundler,
       allowImportingTsExtensions: true,
       moduleSuffixes: ['.typeshade', ''],
       lib: ['lib.es2022.d.ts', 'lib.esnext.disposable.d.ts', 'lib.dom.d.ts'],

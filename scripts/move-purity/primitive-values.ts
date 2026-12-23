@@ -1,15 +1,22 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression } from 'typescript/ast';
+import {
+  isNoSubstitutionTemplateLiteral,
+  isNumericLiteral,
+  isPrefixUnaryExpression,
+  isStringLiteral,
+} from 'typescript/ast/is';
 
-export function isPrimitiveLiteral(node: ts.Expression): boolean {
-  if (ts.isPrefixUnaryExpression(node)) {
-    return node.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(node.operand);
+export function isPrimitiveLiteral(node: Expression): boolean {
+  if (isPrefixUnaryExpression(node)) {
+    return node.operator === SyntaxKind.MinusToken && isNumericLiteral(node.operand);
   }
   return (
-    ts.isNumericLiteral(node) ||
-    ts.isStringLiteral(node) ||
-    ts.isNoSubstitutionTemplateLiteral(node) ||
-    node.kind === ts.SyntaxKind.TrueKeyword ||
-    node.kind === ts.SyntaxKind.FalseKeyword ||
-    node.kind === ts.SyntaxKind.NullKeyword
+    isNumericLiteral(node) ||
+    isStringLiteral(node) ||
+    isNoSubstitutionTemplateLiteral(node) ||
+    node.kind === SyntaxKind.TrueKeyword ||
+    node.kind === SyntaxKind.FalseKeyword ||
+    node.kind === SyntaxKind.NullKeyword
   );
 }

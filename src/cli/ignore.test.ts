@@ -1,4 +1,4 @@
-// The `.gitignore` reader of the `tshc` directory walk (#1001): each pattern form of gitignore(5)
+// The `.gitignore` reader of the `typeshade` directory walk (#1001): each pattern form of gitignore(5)
 // it reads, the order that decides, the rules from above a directory, and the forms it leaves
 // alone. The walk itself is held in run.test.ts; here the matcher stands alone, on paths as the
 // walk spells them.
@@ -171,20 +171,16 @@ describe('the rules from above the directory a walk starts in', () => {
     '/r/pkg/app/src/a.shade.ts': '',
   };
   const names = (start: string, f: Record<string, string> = files): string[] =>
-    inheritedRules(hostOf(f), start).map((r) => `${r.base}:${r.pattern.source}`);
+    inheritedRules(hostOf(f), start).map((r) => `${r.base}:${r.glob.source}`);
 
   it('reads the .gitignore files from the repository root down to the parent, root first', () => {
-    expect(names('/r/pkg/app/src')).toEqual([
-      '/r:^(?:.*\\/)?one$',
-      '/r/pkg:^(?:.*\\/)?two$',
-      '/r/pkg/app:^(?:.*\\/)?three$',
-    ]);
-    expect(names('/r/pkg')).toEqual(['/r:^(?:.*\\/)?one$']);
+    expect(names('/r/pkg/app/src')).toEqual(['/r:one', '/r/pkg:two', '/r/pkg/app:three']);
+    expect(names('/r/pkg')).toEqual(['/r:one']);
   });
 
   it('leaves the .gitignore of the start itself to the walk', () => {
     expect(names('/r')).toEqual([]);
-    expect(names('/r/pkg/app').includes('/r/pkg/app:^(?:.*\\/)?three$')).toBe(false);
+    expect(names('/r/pkg/app').includes('/r/pkg/app:three')).toBe(false);
   });
 
   it('reads none when no repository is around, since no file above is a project ignore file', () => {
@@ -195,13 +191,13 @@ describe('the rules from above the directory a walk starts in', () => {
   it('stops at the nearest repository: a repository inside another reads its own files only', () => {
     expect(
       names('/r/pkg/app/src', { ...files, '/r/pkg/.git': 'gitdir: ../.git/worktrees/x' }),
-    ).toEqual(['/r/pkg:^(?:.*\\/)?two$', '/r/pkg/app:^(?:.*\\/)?three$']);
+    ).toEqual(['/r/pkg:two', '/r/pkg/app:three']);
     expect(names('/r/pkg', { ...files, '/r/pkg/.git/HEAD': '' })).toEqual([]);
   });
 
   it('reads a root on a Windows drive, and stops at the top', () => {
     const win = { 'D:/w/.git/HEAD': '', 'D:/w/.gitignore': 'one\n', 'D:/w/app/a.shade.ts': '' };
-    expect(names('D:/w/app', win)).toEqual(['D:/w:^(?:.*\\/)?one$']);
+    expect(names('D:/w/app', win)).toEqual(['D:/w:one']);
     expect(names('D:/w/app', { 'D:/w/.gitignore': 'one\n' })).toEqual([]);
   });
 });
@@ -214,7 +210,7 @@ const gitReady = process.platform !== 'win32' && spawnSync('git', ['--version'])
 
 describe.runIf(gitReady)('the rows are what git check-ignore says', () => {
   it('gives the verdict of Git on every row', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'tshc-ignore-git-'));
+    const dir = mkdtempSync(join(tmpdir(), 'typeshade-ignore-git-'));
     const env = {
       ...process.env,
       HOME: dir,

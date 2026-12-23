@@ -188,7 +188,7 @@ let m = max(vec2(K, 1.), vec2(0.5));`,
   it('takes written integers as an integer, as a function does', () => {
     const halves = bothTake(
       program(
-        `const K = 1;\nconst J = 2;\nlet f = K | J;\nexport function g(): i32 { f = f + 1; return f; }`,
+        `const K = 1;\nconst J = 2;\nlet f = K | J;\nexport function g(): i32 { f = f + 1; return i32(f); }`,
       ),
     );
     expect(halves.result.wgsl).toContain('var<private> f: i32 = 3;');

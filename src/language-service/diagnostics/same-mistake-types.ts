@@ -99,6 +99,11 @@ export const TYPE_MISTAKES: readonly SameMistake[] = [
   },
   {
     typescript: 2344,
+    typeshade: new Set(['TS8003']),
+    reason: 'A written type argument that does not fit the constraint of its type parameter.',
+  },
+  {
+    typescript: 2344,
     typeshade: new Set(['TS8028']),
     reason:
       'A type at an options place that is no object type, or is an object type of options ' +

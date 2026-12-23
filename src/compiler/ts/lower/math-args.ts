@@ -1,6 +1,6 @@
 // Implements: Rule 9.2 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import type { CallExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -148,6 +148,14 @@ export function mathTakesElem(fn: string, elem: string): boolean {
   return spec === undefined || (spec.elems as readonly string[]).includes(elem);
 }
 
+export function mathTakesScalarAt(fn: string, index: number, width: number): boolean {
+  const spec = MATH_ARG_SPECS[fn];
+  if (spec === undefined) return false;
+  const role = spec.roles?.[index] ?? 'same';
+  if (spec.vector === true) return role === 'scalar';
+  return role === 'sameOrScalar' || role === 'scalar' || (role === 'same' && width === 1);
+}
+
 const VEC_SUFFIX: Readonly<Record<string, string>> = {
   f32: '',
   i32: 'i',
@@ -263,8 +271,8 @@ export function checkMathArgs(
   fn: string,
   display: string,
   args: readonly Expr[],
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const refuse = (index: number, message: string): false => {

@@ -1,31 +1,42 @@
 // Implements: Rule 7.9, Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import type {
+  ArrowFunction,
+  ConditionalExpression,
+  Expression,
+  FunctionExpression,
+  Identifier,
+  Node,
+  SourceFile,
+} from 'typescript/ast';
+import { isConditionalExpression, isIdentifier } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
-import { typeKey, u32T } from '../../../core/ir/types.js';
-import type { LoweringScope } from '../context.js';
+import { typeKey, u32T, type ShaderType } from '../../../core/ir/types.js';
+import { authorTypeText, type LoweringScope } from '../context.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { containsCall } from '../expression-calls.js';
 import { zeroOfInner } from '../optional/values.js';
 import { optionalConditionSentence } from '../lower/optional-values.js';
+import { lowerUserCall } from '../lower/expression-misc.js';
+import { captureArguments } from '../lower/local-functions/captures.js';
+import { mapTsTypeToShaderType } from '../type-map.js';
 import { functionValueSignature } from './registry.js';
 import { slotLayoutOf } from './state.js';
-import {
-  argumentNames,
-  at,
-  callMade,
-  isWritten,
-  madeArrow,
-  named,
-  setBody,
-  unparenthesized,
-} from './made-arrow.js';
+import { lowerHeldCall } from './value.js';
+import { argumentNames, isWritten, unparenthesized, type MadeBody } from './made-function.js';
 import type { HeldCallback } from './held-callback.js';
+import { callWrittenFunction } from './written-call.js';
+import { refuseCopiedPlaces } from './copied-places.js';
+import { retargetIntLit } from '../lit-coerce.js';
+import { logicalTypeKey } from '../optional.js';
+import { refuseLiteralPastPeer } from '../lower/refuse-numeric-mismatch.js';
+import { selectArmRefusal } from '../lower/expression-call/select-arm-refusal.js';
+import { namedCallee } from '../lower/local-functions/named-callee.js';
 
-export function choosesAWrittenFunction(callback: ts.Expression): boolean {
+export function choosesAWrittenFunction(callback: Expression): boolean {
   const x = unparenthesized(callback);
   return (
-    ts.isConditionalExpression(x) &&
+    isConditionalExpression(x) &&
     [x.whenTrue, x.whenFalse].some((arm) => {
       const a = unparenthesized(arm);
       return isWritten(a) || choosesAWrittenFunction(a);
@@ -34,12 +45,13 @@ export function choosesAWrittenFunction(callback: ts.Expression): boolean {
 }
 
 interface Leaf {
-  readonly node: ts.Expression;
+  readonly node: Expression;
   readonly arity: number;
   readonly held?: string;
 }
 
 interface Fork {
+  readonly node: ConditionalExpression;
   readonly name: string;
   readonly whenTrue: Tree;
   readonly whenFalse: Tree;
@@ -53,7 +65,7 @@ interface Reading {
   readonly leaves: Leaf[];
   readonly bound: Expr[];
   readonly boundNames: string[];
-  readonly sourceFile: ts.SourceFile;
+  readonly sourceFile: SourceFile;
   readonly scope: LoweringScope;
   readonly diagnostics: TsCompilerDiagnostic[];
 }
@@ -92,9 +104,9 @@ function bind(prefix: string, value: Expr, path: Path, r: Reading): string {
   return name;
 }
 
-function leafOf(x: ts.Expression, path: Path, r: Reading): Leaf | undefined {
+function leafOf(x: Expression, path: Path, r: Reading): Leaf | undefined {
   if (isWritten(x)) return { node: x, arity: x.parameters.length };
-  const callee = ts.isIdentifier(x) ? r.scope.resolveCallee(x.text) : undefined;
+  const callee = isIdentifier(x) ? namedCallee(x, r.scope) : undefined;
   if (callee !== undefined) {
     return { node: x, arity: callee.params.length - r.scope.capturesOf(callee.name).length };
   }
@@ -104,7 +116,7 @@ function leafOf(x: ts.Expression, path: Path, r: Reading): Leaf | undefined {
   return { node: x, arity: signature.params.length, held: bind('callback_held', value, path, r) };
 }
 
-function conditionOf(x: ts.ConditionalExpression, r: Reading): Expr | undefined {
+function conditionOf(x: ConditionalExpression, r: Reading): Expr | undefined {
   const optional = optionalConditionSentence(x.condition, r.scope, r.sourceFile);
   const condition =
     optional === undefined
@@ -124,67 +136,98 @@ function conditionOf(x: ts.ConditionalExpression, r: Reading): Expr | undefined 
   return undefined;
 }
 
-function treeOf(x: ts.Expression, path: Path, r: Reading): Tree | undefined {
+function treeOf(x: Expression, path: Path, r: Reading): Tree | undefined {
   const u = unparenthesized(x);
-  if (ts.isConditionalExpression(u) && choosesAWrittenFunction(u)) {
+  if (isConditionalExpression(u) && choosesAWrittenFunction(u)) {
     const condition = conditionOf(u, r);
     if (condition === undefined) return undefined;
     const name = bind('callback_choice', condition, path, r);
     const whenTrue = treeOf(u.whenTrue, [...path, { condition, arm: true }], r);
     if (whenTrue === undefined) return undefined;
     const whenFalse = treeOf(u.whenFalse, [...path, { condition, arm: false }], r);
-    return whenFalse === undefined ? undefined : { name, whenTrue, whenFalse };
+    return whenFalse === undefined ? undefined : { node: u, name, whenTrue, whenFalse };
   }
   const leaf = leafOf(u, path, r);
   return leaf === undefined ? undefined : r.leaves.push(leaf) - 1;
 }
 
-function leafCall(
-  leaf: Leaf,
-  names: readonly string[],
-  parent: ts.Node,
-): ts.Expression | undefined {
-  return callMade(
-    (made) => {
-      if (leaf.held !== undefined) return named(leaf.held, leaf.node, made);
-      if (!isWritten(leaf.node)) return named((leaf.node as ts.Identifier).text, leaf.node, made);
-      return at(ts.factory.createParenthesizedExpression(leaf.node), leaf.node, made);
-    },
-    names.slice(0, leaf.arity),
-    leaf.node,
-    parent,
-  );
+function writtenLeafValue(
+  written: ArrowFunction | FunctionExpression,
+  args: readonly Expr[],
+  body: MadeBody,
+): Expr | undefined {
+  const { scope, sourceFile, diagnostics } = body;
+  const params: ShaderType[] = [];
+  for (const [i, p] of written.parameters.entries()) {
+    const type =
+      p.type !== undefined ? mapTsTypeToShaderType(p.type, sourceFile, diagnostics) : args[i]?.type;
+    if (type === undefined) return undefined;
+    params.push(type);
+  }
+  return callWrittenFunction(written, params, written, args, sourceFile, scope, diagnostics);
 }
 
-function bodyOf(
+function leafValue(leaf: Leaf, names: readonly string[], body: MadeBody): Expr | undefined {
+  const { scope, sourceFile, diagnostics } = body;
+  const args = names.slice(0, leaf.arity).map(body.param);
+  if (leaf.held !== undefined) {
+    return lowerHeldCall(leaf.node, body.param(leaf.held), sourceFile, scope, diagnostics, args);
+  }
+  if (isWritten(leaf.node)) return writtenLeafValue(leaf.node, args, body);
+  const name = (leaf.node as Identifier).text;
+  const decl = scope.resolveCallee(name);
+  if (decl === undefined) return undefined;
+  const leading = captureArguments(decl, name, leaf.node, sourceFile, scope, diagnostics);
+  if (leading === undefined) return undefined;
+  if (refuseCopiedPlaces(decl, leading.length, args, leaf.node, name, sourceFile, diagnostics)) {
+    return undefined;
+  }
+  return lowerUserCall(leaf.node, decl, sourceFile, scope, diagnostics, {
+    leading,
+    shown: name,
+    lowered: args,
+    written: args.map(() => leaf.node),
+  });
+}
+
+function valueOf(
   tree: Tree,
-  r: Reading,
+  leaves: readonly Leaf[],
   names: readonly string[],
-  from: ts.Node,
-  parent: ts.Node,
-): ts.Expression | undefined {
-  if (typeof tree === 'number') return leafCall(r.leaves[tree]!, names, parent);
-  const blank = (): ts.Identifier => ts.factory.createIdentifier('_');
-  const made = at(
-    ts.factory.createConditionalExpression(blank(), undefined, blank(), undefined, blank()),
-    from,
-    parent,
-  );
-  const whenTrue = bodyOf(tree.whenTrue, r, names, from, made);
-  const whenFalse = bodyOf(tree.whenFalse, r, names, from, made);
-  if (whenTrue === undefined || whenFalse === undefined) return undefined;
-  (made as { condition: ts.Expression }).condition = named(tree.name, from, made);
-  (made as { whenTrue: ts.Expression }).whenTrue = whenTrue;
-  (made as { whenFalse: ts.Expression }).whenFalse = whenFalse;
-  return made;
+  body: MadeBody,
+  root?: ConditionalExpression,
+): Expr | undefined {
+  if (typeof tree === 'number') return leafValue(leaves[tree]!, names, body);
+  const { scope, sourceFile, diagnostics } = body;
+  const { node } = tree;
+  const site = root ?? node;
+  const trueValue = valueOf(tree.whenTrue, leaves, names, body, site);
+  const falseValue = valueOf(tree.whenFalse, leaves, names, body, site);
+  if (trueValue === undefined || falseValue === undefined) return undefined;
+  const ifTrue = retargetIntLit(trueValue, node.whenTrue, falseValue.type);
+  const ifFalse = retargetIntLit(falseValue, node.whenFalse, ifTrue.type);
+  const agree = logicalTypeKey(ifTrue.type) === logicalTypeKey(ifFalse.type);
+  if (
+    !agree &&
+    refuseLiteralPastPeer(ifTrue, node.whenTrue, ifFalse, node.whenFalse, sourceFile, diagnostics)
+  )
+    return undefined;
+  const refusal = agree
+    ? selectArmRefusal(ifTrue.type, scope, 'A ternary')
+    : `Ternary arm type mismatch: ${authorTypeText(ifTrue.type)} vs ${authorTypeText(ifFalse.type)}.`;
+  if (refusal !== undefined) {
+    diagnostics.push(makeDiagnostic(sourceFile, site, refusal, TS_CODES.TYPE_MISMATCH));
+    return undefined;
+  }
+  return { op: 'select', type: ifTrue.type, cond: body.param(tree.name), ifTrue, ifFalse };
 }
 
 export function tooManyParameters(
-  at: ts.Node,
+  at: Node,
   takes: number,
   most: number,
   label: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): HeldCallback {
   return {
     refused: [
@@ -200,10 +243,10 @@ export function tooManyParameters(
 }
 
 export function choiceCallback(
-  callback: ts.Expression,
+  callback: Expression,
   most: number,
   label: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
 ): HeldCallback | undefined {
   const r: Reading = { leaves: [], bound: [], boundNames: [], sourceFile, scope, diagnostics: [] };
@@ -215,14 +258,17 @@ export function choiceCallback(
   const over = r.leaves.find((l) => l.arity > most);
   if (over !== undefined) return tooManyParameters(over.node, over.arity, most, label, sourceFile);
   const names = argumentNames(count);
-  const arrow = madeArrow(callback, [...names, ...r.boundNames]);
-  const body = bodyOf(tree, r, names, callback, arrow);
-  return body === undefined
-    ? undefined
-    : {
-        arrow: setBody(arrow, body),
-        parameterCount: count,
-        bound: r.bound,
-        diagnostics: r.diagnostics,
-      };
+  const leaves = r.leaves;
+  return {
+    made: {
+      kind: 'made-function',
+      site: callback,
+      parameters: [...names, ...r.boundNames],
+      reads: leaves.filter((l) => l.held === undefined).map((l) => l.node),
+      value: (body) => valueOf(tree, leaves, names, body),
+    },
+    parameterCount: count,
+    bound: r.bound,
+    diagnostics: r.diagnostics,
+  };
 }

@@ -18,10 +18,9 @@ function check(body: string): ReturnType<typeof compile> {
   return result;
 }
 
-const captured =
-  'const xs: array<f32, 2> = [1., 2.]; const sq = (a: f32): f32 => { xs[0] += a; return xs[0]; };';
+const captured = 'const sq = (a: f32): f32 => a + f32(textureDimensions(t).x);';
 const valueError =
-  '"sq" is a function value, and it reads "xs", which it or the code around it writes after the value exists: a function value that holds a changing variable is not supported yet (change 0162, deviation D5: the cell of a by-reference capture). Pass "xs" as an argument, or call "sq" where its value is needed.';
+  '"sq" is a function value, and it reads "t", an object that a function value would hold by reference: that is not supported yet (change 0162, deviation D5: the cell of a by-reference capture). Pass "t" as an argument, or call "sq" where its value is needed.';
 const lengthError =
   '"trace" uses "N" as an array length, but generic parameters name types, not lengths (Rule 8.9). Write a helper for each fixed length, or export a kernel taking an unsized array and a separate size argument.';
 const trace = `function trace<N extends number>(a: array<f64, N>, n: u32): f64 {
@@ -34,7 +33,9 @@ describe('diagnostic causes and usable remedies', () => {
   it.each(['return g(x);', 'const h = g; return h(x);'])(
     'keeps only the function-value refusal through a failed alias: %s',
     (use) => {
-      const r = check(`export function pick(x: f32): f32 { ${captured} const g = sq; ${use} }`);
+      const r = check(
+        `export function pick(x: f32, t: texture_2d<f32>): f32 { ${captured} const g = sq; ${use} }`,
+      );
       expect(r.diagnostics).toMatchObject([{ code: 'TS8099', message: valueError }]);
       expect(r.diagnostics).toHaveLength(1);
     },
@@ -42,14 +43,14 @@ describe('diagnostic causes and usable remedies', () => {
 
   it('still reports an independent error in the refused call argument', () => {
     const r = check(
-      `export function pick(x: f32): f32 { ${captured} const g = sq; return g(missing); }`,
+      `export function pick(x: f32, t: texture_2d<f32>): f32 { ${captured} const g = sq; return g(missing); }`,
     );
     expect(r.diagnostics.map((d) => d.code)).toEqual(['TS8099', 'TS8022']);
     expect(r.diagnostics[1]!.message).toBe('Unknown identifier "missing".');
   });
 
   it('does not suppress an unknown callee in a sibling scope', () => {
-    const r = check(`export function pick(x: f32): f32 {
+    const r = check(`export function pick(x: f32, t: texture_2d<f32>): f32 {
       ${captured}
       if (x > 0.) { const g = sq; }
       return g(x);

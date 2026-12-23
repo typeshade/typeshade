@@ -9,6 +9,7 @@ describe('a compound assignment of a negative integer literal to an integer (Rul
     ['i32', 'b += -1;', 4],
     ['i32', 'b -= -1;', 6],
     ['i32', 'b *= -2;', -10],
+    ['i32', 'b |= -1;', -1],
     ['i32', 'b += -2147483648;', -2147483643],
     ['i32', 'b += -(1);', 4],
   ];

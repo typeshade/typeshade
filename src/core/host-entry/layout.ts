@@ -1,3 +1,4 @@
+// Implements: Rule 8.21
 import { missingField } from '../host-key.js';
 import { fixedSize, readLane, readNumber } from './layout-reads.js';
 import type { LayoutNumber, Layout } from './layout-types.js';

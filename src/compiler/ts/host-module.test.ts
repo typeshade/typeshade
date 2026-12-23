@@ -1,4 +1,6 @@
-import ts from 'typescript';
+import type { NamedExports } from 'typescript/ast';
+import { isExportDeclaration } from 'typescript/ast/is';
+import { parseSourceFile } from './program/source-file.js';
 import { describe, expect, it } from 'bun:test';
 import type { generateModuleJs } from '../../core/cpu-codegen.js';
 import type { Pack } from '../../core/manifest.js';
@@ -33,10 +35,10 @@ describe('the generated module', () => {
   );
 
   it.each([['g'], ['class'], ['$a_1']])('exports a name that is an identifier: %s', (name) => {
-    const sf = ts.createSourceFile('m.mjs', textOf(name), ts.ScriptTarget.Latest, true);
-    const exported = sf.statements.filter(ts.isExportDeclaration);
+    const sf = parseSourceFile('m.mjs', textOf(name));
+    const exported = sf.statements.filter(isExportDeclaration);
     expect(exported).toHaveLength(1);
-    const clause = exported[0]!.exportClause as ts.NamedExports;
+    const clause = exported[0]!.exportClause as NamedExports;
     expect(clause.elements.map((e) => e.name.getText(sf))).toEqual([name]);
   });
 });
@@ -91,5 +93,63 @@ describe('a generated host function', () => {
     const mine = returns().filter((l) => l.includes(`.${call}(`));
     expect(mine.length).toBeGreaterThan(0);
     for (const line of mine) expect(line).toMatch(last);
+  });
+});
+
+const RESULTS_SOURCE = `"use typeshade";
+export class Body {
+  mass: f32 = 0.;
+}
+export interface Plain {
+  w: f32;
+}
+export function bodies(xs: array<f32>): array<Body, 2> {
+  return [{ mass: xs[0] }, { mass: xs[0] }];
+}
+export function plains(xs: array<f32>): array<Plain, 2> {
+  return [{ w: xs[0] }, { w: xs[0] }];
+}
+export function made(xs: array<f32>): Body[] {
+  const out = new Array<Body>(2).fill({ mass: 0. });
+  for (let k: u32 = 0; k < 2; k++) {
+    out[k] = { mass: xs[k] };
+  }
+  return out;
+}
+export function scalars(xs: array<f32>): array<f32, 2> {
+  return [xs[0], xs[0]];
+}
+`;
+
+describe('the face of a kernel function', () => {
+  const faces = (source: string): string[] => {
+    const face = hostFace(source, {
+      fileName: '/app/m.shade.ts',
+      runtime: 'typeshade/runtime/internal',
+    });
+    expect(face.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
+    return face.code!.split('\n').filter((l) => /^const __ts_e\d+ = /.test(l));
+  };
+  const faceOf = (lines: readonly string[], name: string): string =>
+    lines.find((l) => l.includes(`"name":"${name}"`))!;
+
+  it('names the maker of a Buffer of structs where the result holds an array of structs', () => {
+    const lines = faces(RESULTS_SOURCE);
+    for (const name of ['bodies', 'plains', 'made'])
+      expect(faceOf(lines, name)).toContain('structResults: __ts_rt.structResults }');
+    expect(faceOf(lines, 'scalars')).not.toContain('structResults');
+  });
+
+  it('names it in a module that exports no class', () => {
+    const lines = faces(
+      RESULTS_SOURCE.replace('export class', 'class').replace(
+        /export function (bodies|made)[^]*?\n}\n/g,
+        '',
+      ),
+    );
+    expect(faceOf(lines, 'plains')).toMatch(
+      /\{ \.\.\..*, structResults: __ts_rt\.structResults \};$/,
+    );
+    expect(faceOf(lines, 'plains')).not.toContain('P: () => __ts_P');
   });
 });

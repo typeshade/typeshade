@@ -16,9 +16,13 @@ export class GlFrameImpl implements Frame {
   readonly #runs: (() => Promise<void> | void)[] = [];
   readonly #written = new Set<ResidentArrayState>();
   readonly #releases: (() => void)[] = [];
+  readonly #recorded = new Set<ResidentArrayState>();
   #submitted = false;
 
-  constructor(private readonly drawing: GlDrawing) {
+  constructor(
+    private readonly drawing: GlDrawing,
+    private readonly kept: () => boolean = () => true,
+  ) {
     abandoned.register(this, this.#releases, this);
   }
 
@@ -53,7 +57,11 @@ export class GlFrameImpl implements Frame {
   }
 
   pass(targets: PassTargets, record: (pass: RenderPass) => void): void {
-    this.record(recordPass(this.drawing, targets, record), []);
+    const { value, states } = this.drawing.collectingRecords(() =>
+      recordPass(this.drawing, targets, record),
+    );
+    for (const s of states) this.#recorded.add(s);
+    this.record(value, []);
   }
 
   generateMipmaps(texture: Texture): void {
@@ -72,11 +80,29 @@ export class GlFrameImpl implements Frame {
     }, []);
   }
 
+  async #runAll(): Promise<void> {
+    const check = (): void => {
+      if (!this.kept())
+        throw new TypeError(
+          'The WebGL2 context of this frame was lost, and what the frame recorded and drew is lost with it. After "webglcontextrestored", record the frame again on a new Device.',
+        );
+    };
+    for (const run of this.#runs) {
+      check();
+      try {
+        await run();
+      } finally {
+        check();
+      }
+    }
+  }
+
   async runNow(): Promise<void> {
     this.#submitted = true;
+    this.drawing.sealRecords(this.#recorded);
     abandoned.unregister(this);
     try {
-      for (const run of this.#runs) await run();
+      await this.#runAll();
     } finally {
       for (const release of this.#releases) release();
     }
@@ -88,15 +114,15 @@ export class GlFrameImpl implements Frame {
         new TypeError('This frame was submitted already; make a new one with device.frame().'),
       );
     this.#submitted = true;
+    this.drawing.sealRecords(this.#recorded);
     abandoned.unregister(this);
-    const runs = this.#runs;
     const releases = this.#releases;
     const written = [...this.#written];
     let done: ReturnType<typeof kernelQueue.run<{ console: never[] }>>;
     try {
       done = kernelQueue.run(async () => {
         try {
-          for (const run of runs) await run();
+          await this.#runAll();
         } finally {
           for (const release of releases) release();
         }

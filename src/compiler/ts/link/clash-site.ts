@@ -1,10 +1,10 @@
-import type ts from 'typescript';
+import type { Identifier } from 'typescript/ast';
 import type { ProgramFile, Unit } from './types.js';
 
 export interface ClashSite {
   readonly first: ProgramFile;
-  readonly sf: ts.SourceFile;
-  readonly at: ts.Identifier;
+  readonly file: ProgramFile;
+  readonly at: Identifier;
 }
 
 export function clashSite(
@@ -12,7 +12,7 @@ export function clashSite(
   entry: ProgramFile,
   owner: ReadonlyMap<string, ProgramFile>,
   later: ProgramFile,
-  id: ts.Identifier,
+  id: Identifier,
 ): ClashSite {
   const first = owner.get(id.text)!;
   const inEntry =
@@ -23,6 +23,6 @@ export function clashSite(
           .flatMap((u) => u.names)
           .find((n) => n.text === id.text);
   return inEntry === undefined
-    ? { first, sf: later.sf, at: id }
-    : { first, sf: entry.sf, at: inEntry };
+    ? { first, file: later, at: id }
+    : { first, file: entry, at: inEntry };
 }

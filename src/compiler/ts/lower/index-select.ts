@@ -12,7 +12,14 @@ import {
   type Absence,
   presentOf,
 } from '../optional.js';
-import ts from 'typescript';
+import type {
+  ConditionalExpression,
+  ElementAccessExpression,
+  Expression,
+  Node,
+  SourceFile,
+} from 'typescript/ast';
+import { isNumericLiteral, isStringLiteral } from 'typescript/ast/is';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { f64T, i32T } from '../../../core/ir/types.js';
@@ -20,6 +27,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
+import { retargetArmsTogether } from './beside-peer.js';
 import { integerQuotientAt, retargetIntLit, retypeKindlessDeclared } from '../lit-coerce.js';
 import {
   continuesOptionalChain,
@@ -44,8 +52,8 @@ import { foldIndexConst } from '../index-bound.js';
 import { carriedOf } from '../inferred-origin.js';
 
 export function lowerIndex(
-  node: ts.ElementAccessExpression,
-  sourceFile: ts.SourceFile,
+  node: ElementAccessExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -58,8 +66,8 @@ export function lowerIndex(
 }
 
 function lowerIndexOf(
-  node: ts.ElementAccessExpression,
-  sourceFile: ts.SourceFile,
+  node: ElementAccessExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -68,7 +76,7 @@ function lowerIndexOf(
   if (refuseOptionalUse(base, node.expression, sourceFile, diagnostics)) return undefined;
   if (refuseUnionUse(base, node.expression, sourceFile, scope, diagnostics)) return undefined;
   const rec = recordOf(base.type);
-  if (rec !== undefined && rec.numeric !== true && ts.isNumericLiteral(node.argumentExpression)) {
+  if (rec !== undefined && rec.numeric !== true && isNumericLiteral(node.argumentExpression)) {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -81,7 +89,7 @@ function lowerIndexOf(
   }
   const arg = node.argumentExpression;
   let idx: Expr | undefined =
-    rec?.numeric === true && ts.isStringLiteral(arg) && rec.keys.includes(arg.text)
+    rec?.numeric === true && isStringLiteral(arg) && rec.keys.includes(arg.text)
       ? { op: 'lit', type: i32T, value: Number(arg.text) }
       : scope.lower.expression(arg, sourceFile, scope, diagnostics, rec?.key);
   if (!idx) return undefined;
@@ -183,8 +191,8 @@ function lowerIndexOf(
 }
 
 export function lowerSelect(
-  node: ts.ConditionalExpression,
-  sourceFile: ts.SourceFile,
+  node: ConditionalExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   contextual?: ShaderType,
@@ -205,7 +213,7 @@ export function lowerSelect(
   };
   const trueAbsent = absentLiteral(node.whenTrue);
   const falseAbsent = absentLiteral(node.whenFalse);
-  const readArm = (arm: ts.Expression, context?: ShaderType): Expr | undefined =>
+  const readArm = (arm: Expression, context?: ShaderType): Expr | undefined =>
     context === undefined
       ? (lowerOptionalInitializer(arm, sourceFile, scope) ??
         scope.lower.expression(arm, sourceFile, scope, diagnostics))
@@ -226,7 +234,7 @@ export function lowerSelect(
       (falseAbsent ?? optionalAbsence(ifFalse?.type) ?? 0);
     if (inner !== undefined && mask !== 0) {
       const target = optionalT(inner, mask as Absence);
-      const fit = (v: Expr | undefined, arm: ts.Expression): Expr | undefined => {
+      const fit = (v: Expr | undefined, arm: Expression): Expr | undefined => {
         if (v === undefined)
           return scope.lower.expression(arm, sourceFile, scope, diagnostics, target);
         if (optionalInner(v.type) !== undefined)
@@ -248,8 +256,7 @@ export function lowerSelect(
     );
     return undefined;
   }
-  ifTrue = retargetIntLit(ifTrue, node.whenTrue, ifFalse.type);
-  ifFalse = retargetIntLit(ifFalse, node.whenFalse, ifTrue.type);
+  [ifTrue, ifFalse] = retargetArmsTogether(ifTrue, ifFalse, node, 'whenTrue');
   if (typeKey(ifTrue.type) !== typeKey(ifFalse.type)) {
     if (
       refuseLiteralPastPeer(ifTrue, node.whenTrue, ifFalse, node.whenFalse, sourceFile, diagnostics)
@@ -311,8 +318,8 @@ function indexBound(t: ShaderType): number | undefined {
 
 function pushDiag(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   message: string,
   code: TsCode,
 ): void {

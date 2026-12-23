@@ -1,9 +1,12 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { isIdentifier } from 'typescript/ast/is';
+import type { Identifier, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { f32T, type ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { emittedCallee } from '../emitted-callee.js';
+import { emittedMemberAt } from '../file-function.js';
 import { askResultOf, isCallerDecidedResult } from '../use-inference.js';
 import { genericInstanceFor } from './generic-instance.js';
 import { functionValueSignature, functionValueT, type FunctionSignature } from './registry.js';
@@ -11,6 +14,7 @@ import { isElastic } from '../lower/omitted-arguments.js';
 import { misfitParameters } from '../lower/function-types.js';
 import { declaresParamDefault } from '../lower/param-defaults.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
+import { namedCallee } from '../lower/local-functions/named-callee.js';
 
 function fitsSignature(
   own: FuncDecl['params'],
@@ -27,16 +31,41 @@ function fitsSignature(
   );
 }
 
+export const functionAsValueSentence = (name: string): string =>
+  `"${name}" is a function, and a shader has no function values: nothing at run ` +
+  `time can hold one, return one or choose between two. Call it where its value is ` +
+  `needed, "${name}(...)", or hand it to a parameter that takes a function ` +
+  `(Rule 8.18).`;
+
+function calleeNamed(
+  node: Identifier | PropertyAccessExpression,
+  scope: LoweringScope,
+): FuncDecl | undefined {
+  if (isIdentifier(node)) return namedCallee(node, scope);
+  const emitted = emittedMemberAt(node);
+  return emitted === undefined ? undefined : emittedCallee(scope, emitted);
+}
+
+export function saidWhyNoResult(
+  node: Identifier | PropertyAccessExpression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): boolean {
+  const decl = calleeNamed(node, scope);
+  return decl !== undefined && !scope.calleeReady(decl, node, sourceFile, []);
+}
+
 export function lowerNamedFunctionValue(
-  node: ts.Identifier,
+  node: Identifier | PropertyAccessExpression,
   contextual: ShaderType | undefined,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const signature = functionValueSignature(contextual);
+  const shown = isIdentifier(node) ? node.text : node.getText(sourceFile);
   const decl =
-    scope.resolveCallee(node.text) ??
+    calleeNamed(node, scope) ??
     (signature === undefined
       ? undefined
       : genericInstanceFor(node, signature.params, sourceFile, scope, diagnostics));
@@ -50,7 +79,7 @@ export function lowerNamedFunctionValue(
     fitsSignature(own, decl, scope.capturesOf(decl.name).length, signature) &&
     askResultOf(decl, node, sourceFile, signature.ret)
   ) {
-    return lowerFunctionValue(decl, node, sourceFile, scope, diagnostics, contextual, node.text);
+    return lowerFunctionValue(decl, node, sourceFile, scope, diagnostics, contextual, shown);
   }
   return lowerFunctionValue(
     decl,
@@ -65,6 +94,6 @@ export function lowerNamedFunctionValue(
           fitsSignature(own, decl, scope.capturesOf(decl.name).length, signature)
         ? contextual
         : undefined,
-    node.text,
+    shown,
   );
 }

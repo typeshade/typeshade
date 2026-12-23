@@ -1,10 +1,10 @@
-import ts from 'typescript';
+import type { CallExpression, SourceFile } from 'typescript/ast';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { f32T, i32T, storageTexel, u32T, vec2uT, voidT } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import { authorTypeText } from '../../context.js';
+import { authorTypeText, type LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
 import { lowerMultisampledCall } from './multisampled.js';
 import { arraySuffix } from './array-suffix.js';
@@ -15,8 +15,8 @@ export function lowerStorageTextureCall(
   id: string,
   tex: Extract<ShaderType, { kind: 'storage-texture' }>,
   args: readonly Expr[],
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const isArray = tex.dim === '2d-array';
@@ -129,8 +129,9 @@ export function lowerDepthTextureCall(
   id: string,
   tex: Extract<ShaderType, { kind: 'depth-texture' }>,
   args: readonly Expr[],
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   if (tex.dim === '2d-ms')
@@ -191,6 +192,7 @@ export function lowerDepthTextureCall(
       node.arguments[refIndex]!,
       'depth_ref',
       sourceFile,
+      scope,
       diagnostics,
     );
     if (!ref) return undefined;

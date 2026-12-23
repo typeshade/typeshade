@@ -6,7 +6,7 @@
 // in `backend.ts`). Backends provide those fragments; they do NOT re-implement
 // the control-flow walk (no duplicated if/for/switch/return logic that can drift).
 
-import { withoutKernels } from './ir/kernels.js';
+import { withoutHostFunctions } from './passes/without-host-functions.js';
 import { UnsupportedFeatureError, type Backend } from './backend.js';
 import type { Expr, Stmt, ModuleDecl, ShaderType, FuncDecl } from './ir/index.js';
 import { stageOf } from './ir/index.js';
@@ -29,6 +29,7 @@ import { renameFunctions, renameTargetOf } from './passes/rename-predeclared.js'
 import { spellModule } from './passes/spell-names.js';
 import { assertHostOwnedSpellable, inheritSpellings, spellingsOf } from './spelling-plan.js';
 import { CPU_ONLY_IDS } from './cpu-only-ids.js';
+import { oncePerNeed } from './emit/once-per-need.js';
 
 const pad = (depth: number): string => '  '.repeat(depth);
 
@@ -63,7 +64,7 @@ export function emitExpr(
   // `a-b-c` re-parses identically); its RIGHT child demands strictly more, which
   // is what keeps `a-(b-c)` and `a+(b+c)` parenthesized — reassociating those is
   // a different float result, not a spelling change.
-  const go = (x: Expr, need: number): string => {
+  const go = oncePerNeed((x, need) => {
     const wrap = (s: string, prec: number): string => (prec < need ? `(${s})` : s);
     const full = parens === 'full';
     const r = (y: Expr) => go(y, full ? 0 : 1);
@@ -81,8 +82,7 @@ export function emitExpr(
         ) {
           return be.floatMod(go(x.a, PREC_ATOM), go(x.b, PREC_ATOM));
         }
-        // An integer `/`, `%` or shift whose bare operator leaves an input WGSL settles without
-        // a result on this target (GLSL ES 3.00, Rule 11.12): the backend's helper or mask.
+        // An integer `/`, `%` or shift that the target leaves without a result (Rule 11.12).
         if (be.intBinop !== undefined) {
           const settled = be.intBinop(x.bop, x.b, go(x.a, PREC_ATOM), go(x.b, PREC_ATOM), x.type);
           if (settled !== undefined) return settled;
@@ -131,7 +131,7 @@ export function emitExpr(
           (y) => go(y, full ? 0 : PREC_ATOM),
         );
     }
-  };
+  });
   return go(e, need);
 }
 
@@ -411,10 +411,10 @@ export function lowerForBackend(
   fp64Flavor?: Fp64Flavor,
   onStage?: StageSink,
 ): ModuleDecl {
-  // A kernel function runs on the host's side of the call (Rule 8.22): no target emits it. The
-  // spelling plan (Proposal 0070) is the plan of this kernel-free module, and every module the
+  // A kernel function runs on the host's side of the call (Rule 8.22): no target emits it,
+  // nor a helper that takes its objects. The plan (Proposal 0070) is `m`'s, and every module the
   // lowering derives from it inherits that plan, so the writers and the records read one answer.
-  const authored = inheritSpellings(withoutKernels(m), m);
+  const authored = inheritSpellings(withoutHostFunctions(m), m);
   // The host names a host-owned binding and its struct, so the plan never renames them: one the
   // target cannot spell is refused here, with a clear error (Rule 3.2, Proposal 0070, Q3).
   const target = renameTargetOf(be.id);
