@@ -102,6 +102,11 @@ export class Workspace {
     return this.files.paths.sep === '\\' ? path.replace(/\\/g, '/') : path;
   }
 
+  inlineUri(ordinal?: number): string {
+    const suffix = ordinal === undefined ? '' : `-${ordinal}`;
+    return `${this.uri(this.roots[0]!)}/typeshade-inline${suffix}.shade.ts`;
+  }
+
   display(path: string): string {
     const native = this.files.paths.sep === '\\' ? path.replace(/\//g, '\\') : path;
     for (const root of this.roots) {

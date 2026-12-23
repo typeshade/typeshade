@@ -6,7 +6,7 @@ import { resolveBindings } from '../debug/config/bindings.js';
 import { ToolError } from './errors.js';
 import { checkArguments } from './run/arguments.js';
 import { notStarted } from './run/not-started.js';
-import { describeLog, describeStop, stopsHeading } from './run/report.js';
+import { describeStop, describeTrace } from './run/report.js';
 import { STOP_LIMIT, type RunRequest, type RunSource } from './run/request.js';
 import { signatureOf } from './run/type-names.js';
 import { startSession } from './run/start.js';
@@ -44,16 +44,9 @@ export function runOnCpu(
       problems.push(`${signatureOf(decl)} needs its arguments, as \`args\`.`);
     }
   }
+  const given = (request.bindings ?? {}) as Record<string, CpuValue>;
   const bindings =
-    args === undefined
-      ? undefined
-      : resolveBindings(
-          module,
-          (request.bindings ?? {}) as Record<string, CpuValue>,
-          structs,
-          problems,
-          decl,
-        );
+    args === undefined ? undefined : resolveBindings(module, given, structs, problems, decl);
   if (problems.length > 0) throw notStarted(problems);
 
   const precision = request.precision ?? 'f32';
@@ -61,13 +54,16 @@ export function runOnCpu(
   const { source } = options;
   const stops: string[] = [];
   const logged: ConsoleEvent[] = [];
+  const trace = (): string[] => describeTrace(logged, stops, format, source, request);
   let failure: string | undefined;
   try {
     const session = startSession({
       module,
       decl,
       args,
+      given,
       bindings,
+      precision,
       request,
       source,
       maxSteps: options.maxSteps,
@@ -95,9 +91,8 @@ export function runOnCpu(
           'GPU computes, and so does anything computed from them.',
       );
     }
-    if (logged.length > 0) out.push(describeLog(logged, format, source));
-    if (stops.length > 0) out.push(`${stopsHeading(stops.length, request)}\n${stops.join('\n')}`);
-    else if ((request.breakpoints ?? []).length > 0) {
+    out.push(...trace());
+    if (stops.length === 0 && (request.breakpoints ?? []).length > 0) {
       out.push('No breakpoint was reached: those lines hold no statement this run executed.');
     }
     return out.join('\n\n');
@@ -105,8 +100,5 @@ export function runOnCpu(
     if (error instanceof ToolError) throw error;
     failure = error instanceof Error ? error.message : String(error);
   }
-  const report = [`The run of ${decl.name} failed: ${failure}`];
-  if (logged.length > 0) report.push(describeLog(logged, format, source));
-  if (stops.length > 0) report.push(`${stopsHeading(stops.length, request)}\n${stops.join('\n')}`);
-  throw new ToolError(report.join('\n\n'));
+  throw new ToolError([`The run of ${decl.name} failed: ${failure}`, ...trace()].join('\n\n'));
 }

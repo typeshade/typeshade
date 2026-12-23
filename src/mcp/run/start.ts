@@ -12,7 +12,9 @@ export interface SessionStart {
   readonly module: ModuleDecl;
   readonly decl: FuncDecl;
   readonly args: CpuValue[] | undefined;
+  readonly given: Record<string, CpuValue>;
   readonly bindings: ReturnType<typeof resolveBindings> | undefined;
+  readonly precision: 'f32' | 'f64';
   readonly request: RunRequest;
   readonly maxSteps: number | undefined;
   readonly source: RunSource | undefined;
@@ -20,8 +22,7 @@ export interface SessionStart {
 }
 
 export function startSession(start: SessionStart): DebugSession {
-  const { module, decl, args, bindings, request, source, consoleSink } = start;
-  const precision = request.precision ?? 'f32';
+  const { module, decl, args, given, bindings, precision, request, source, consoleSink } = start;
   const breakpoints = (request.breakpoints ?? []).map((line) => ({
     line: line - 1,
     ...(source !== undefined ? { file: source.file } : {}),
@@ -48,7 +49,7 @@ export function startSession(start: SessionStart): DebugSession {
         precision,
         ...(request.gpuStubs === true ? { derivatives: 'zero' as const } : {}),
         invocation: (request.invocation ?? {}) as DebugInvocation,
-        bindings: (request.bindings ?? {}) as Record<string, CpuValue>,
+        bindings: given,
         breakpoints,
       },
       { consoleSink },

@@ -36,7 +36,7 @@ export function fromCompilerDiagnostic(d: TsCompilerDiagnostic): Problem {
   };
 }
 
-export function countProblems(problems: readonly Problem[]): string {
+function countProblems(problems: readonly Problem[]): string {
   const errors = problems.filter((p) => p.severity === 'error').length;
   const warnings = problems.filter((p) => p.severity === 'warning').length;
   const others = problems.length - errors - warnings;

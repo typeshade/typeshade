@@ -22,7 +22,7 @@ export function sourceOf({ workspace }: ToolContext, input: SourceInput): Entry 
   if (input.source !== undefined) {
     return {
       display: '<source>',
-      fileName: `${workspace.uri(workspace.roots[0]!)}/typeshade-inline.shade.ts`,
+      fileName: workspace.inlineUri(),
       text: input.source,
     };
   }

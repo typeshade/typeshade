@@ -58,7 +58,7 @@ export class DiskDocuments {
   }
 
   withInline<T>(text: string, use: (file: OpenedFile) => T): T {
-    const uri = `${this.workspace.uri(this.workspace.roots[0]!)}/typeshade-inline-${++this.inlineCount}.shade.ts`;
+    const uri = this.workspace.inlineUri(++this.inlineCount);
     const isShader = isTypeshadeSource(text);
     this.shade.openDocument(uri, text, 1);
     try {

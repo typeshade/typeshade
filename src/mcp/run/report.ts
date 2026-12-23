@@ -4,7 +4,7 @@ import type { ShaderType } from '../../core/ir/index.js';
 import type { DebugPause } from '../../debug/session.js';
 import { LOG_LIMIT, STOP_LIMIT, type RunRequest, type RunSource } from './request.js';
 
-export function describeLog(
+function describeLog(
   logged: readonly ConsoleEvent[],
   format: (value: CpuValue, type?: ShaderType) => string,
   source: RunSource | undefined,
@@ -41,11 +41,24 @@ function tableRows(
   return [`  ${format(value)}`];
 }
 
-export function stopsHeading(count: number, request: RunRequest): string {
+function stopsHeading(count: number, request: RunRequest): string {
   const lines = (request.breakpoints ?? []).join(', ');
   return count >= STOP_LIMIT
     ? `Stopped ${count} times at line ${lines}; later hits were run through without stopping.`
     : `Stopped ${count === 1 ? 'once' : `${count} times`} at line ${lines}:`;
+}
+
+export function describeTrace(
+  logged: readonly ConsoleEvent[],
+  stops: readonly string[],
+  format: (value: CpuValue, type?: ShaderType) => string,
+  source: RunSource | undefined,
+  request: RunRequest,
+): string[] {
+  const trace: string[] = [];
+  if (logged.length > 0) trace.push(describeLog(logged, format, source));
+  if (stops.length > 0) trace.push(`${stopsHeading(stops.length, request)}\n${stops.join('\n')}`);
+  return trace;
 }
 
 export function describeStop(

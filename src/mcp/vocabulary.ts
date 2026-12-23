@@ -137,7 +137,7 @@ function normalize(raw: string): { name: string; mathOnly: boolean } {
   return { name, mathOnly: false };
 }
 
-export interface Declarations {
+interface Declarations {
   readonly functions: ReadonlyMap<string, readonly string[]>;
   readonly constants: ReadonlyMap<string, readonly string[]>;
   readonly math: ReadonlyMap<string, readonly string[]>;

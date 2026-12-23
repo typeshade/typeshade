@@ -1,12 +1,12 @@
-import { ToolError } from './errors.js';
-import { runOnCpu } from './run.js';
 import type { RunRequest } from './run/request.js';
 import { check, type CheckInput } from './tools/check.js';
 import { compileShader, type OutputKind } from './tools/compile.js';
 import { createContext, type ToolContext } from './tools/context.js';
+import { docs } from './tools/docs.js';
 import { definition, hover, references, type LocationInput } from './tools/navigate.js';
 import { outline } from './tools/outline.js';
-import { compileProgram, problemsByFile, sourceOf, type SourceInput } from './tools/source.js';
+import { runShader } from './tools/run.js';
+import type { SourceInput } from './tools/source.js';
 import type { Workspace } from './workspace.js';
 
 export class TypeshadeTools {
@@ -41,26 +41,10 @@ export class TypeshadeTools {
   }
 
   docs(input: { name?: string }): string {
-    return input.name === undefined || input.name.trim() === ''
-      ? this.context.vocabulary().index()
-      : this.context.vocabulary().lookup(input.name);
+    return docs(this.context, input);
   }
 
   run(input: SourceInput & RunRequest): string {
-    this.context.documents.beginRequest();
-    const entry = sourceOf(this.context, input);
-    const result = compileProgram(this.context, entry);
-    if (result.diagnostics.some((d) => d.category === 'error')) {
-      throw new ToolError(
-        `${entry.display} does not compile, so nothing can run.\n\n` +
-          problemsByFile(this.context, entry, result.diagnostics),
-      );
-    }
-    return runOnCpu(result.module, input, {
-      source: {
-        file: entry.fileName,
-        display: (file) => this.context.workspace.display(file),
-      },
-    });
+    return runShader(this.context, input);
   }
 }
