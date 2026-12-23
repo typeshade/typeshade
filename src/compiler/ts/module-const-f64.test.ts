@@ -401,6 +401,37 @@ export function k(i: i32): f64 { return T[i] + POINT.y + SQUARE[0].x + ROOT; }
   });
 });
 
+describe('a component of a module constant converts a constant of another type to a double', () => {
+  it.each([
+    ['vec2f64', 'vec2f64(f64(TENTH), f64(3))', '.x', Math.fround(0.1)],
+    ['vec2f64', 'vec2f64(f64(COUNT) / 7., 1.)', '.x', 3 / 7],
+    ['vec2f64', 'vec2f64(sqrt(f64(COUNT)), 1.)', '.x', Math.sqrt(3)],
+    ['vec2f64', 'vec2f64(f64(f32(0.1)), 1.)', '.x', Math.fround(0.1)],
+    ['vec3f64', '-vec3f64(f64(ON), f64(TOP), 1.)', '.y', -4294967295],
+    ['array<f64, 2>', '[f64(TENTH), D * f64(COUNT)]', '[1]', 0.1 * 3],
+    ['array<vec2f64, 2>', '[vec2f64(f64(TENTH)), vec2f64(D, 1.)]', '[0].y', Math.fround(0.1)],
+    ['mat2<f64>', 'mat2<f64>(f64(TENTH), 0., 0., 1.)', '[0].x', Math.fround(0.1)],
+    ['Point', '{ x: f64(TENTH), y: 1. }', '.x', Math.fround(0.1)],
+  ] as const)('%s = %s', (type, value, read, want) => {
+    const { result } = bothTake(`"use typeshade";
+interface Point { x: f64; y: f32 }
+const TENTH: f32 = 0.1;
+const COUNT = countOneBits(7);
+const TOP: u32 = 4294967295;
+const ON = true;
+const D: f64 = 0.1;
+const K: ${type} = ${value};
+export function k(): f64 { return K${read}; }
+`);
+    expect(result.eval('k', [])).toBe(want);
+    for (const flavor of ['float', 'integer'] as const) {
+      const lowered = fp64Lower(result.module, { flavor });
+      expect(compileModule(lowered, { precision: 'f32' }).fns.k!()).toEqual(splitF64(want));
+      expect(emitModule(result.module, { fp64Flavor: flavor })).not.toMatch(/^const .*df64_/m);
+    }
+  });
+});
+
 describe('a module constant whose double has no pair of finite words is computed by its reader', () => {
   it.each([
     ['vec2f64', 'vec2f64(1., 2.) / vec2f64(0., 1.)', [Infinity, 2]],

@@ -157,7 +157,7 @@ export function isFoldableValueExpr(
     case 'call':
       return (
         e.declRef === undefined &&
-        isConstEvaluableMathFn(e.fn) &&
+        (e.fn === 'f64' || isConstEvaluableMathFn(e.fn)) &&
         e.args.every((a) => isFoldableValueExpr(a, scope, valueExprs))
       );
     default:

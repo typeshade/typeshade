@@ -18,10 +18,13 @@ describe('a module variable of doubles starts at a value, not at a call', () => 
     ['mat2<f64>', 'mat2<f64>(1., 2., 3., 4.) * 0.1', 'k[1].y', 4 * 0.1],
     ['array<f64, 2>', '[f64(0.1) * 3., C]', 'k[0]', 0.1 * 3],
     ['T', '{ a: f64(0.1) * 3., b: 1. }', 'k.a', 0.1 * 3],
+    ['vec2f64', 'vec2f64(f64(HALF), 1.)', 'k.x', 0.5],
+    ['array<f64, 2>', '[f64(HALF), 1.]', 'k[0]', 0.5],
   ] as const)('%s = %s', (type, value, read, want) => {
     const { result } = bothTake(`"use typeshade";
 class T { a: f64; b: f32; }
 const C: f64 = 0.1;
+const HALF: f32 = 0.5;
 let k: ${type} = ${value};
 export function start(): f64 { return ${read}; }
 `);
