@@ -91,27 +91,36 @@ The module still holds only what it reads. The binding that it does not read lea
 `G` takes its place in the count, held or not. The order stays as it is today: the bindings of the entry file first, then
 those of each imported file.
 
-**D2. What the author can rely on.** When every binding of group `G` stands in one file, each module gives a binding of `G` the
+A declaration counts when the imported file, compiled alone, gives it a slot. So a binding that is not exported counts, and an
+`override` does not. A declaration that the compiler would refuse counts for nothing, and it gives no diagnostic when the module
+does not hold it, as today. The rule is the same for each group, group 0 included: one rule is easier to know than two.
+
+**D2. What the author can rely on.** When every binding of group `G` is declared in one file (declared there, not re-exported), each module gives a binding of `G` the
 same slot. That slot is also the one that the layout file gets when it is compiled alone. This is the sentence of the
 documentation.
 
 **D3. The condition of D2.** A stage file that declares a binding of its own in the shared group moves the others. Measured, with
 `declare const tint: group<1, uniform<vec4>>` in the fragment file: `tint` 0, `camera` 1, `image` 2, `imageSampler` 3. The
-compiler sees one module at a time, so it cannot report this. The order is not changed here, because surface §68 promises that
+compiler does not report this. It can see that two files declare in one group, and it cannot know that another module shares the
+group (design 7). The order is not changed here, because surface §68 promises that
 "an import never moves a slot of the entry's". The remedy is to declare the binding in the layout file. A new binding at the
 end of that file moves no other slot.
 
 **D4. Two shared groups.** Each group has its own counter. One layout file for each group is the clear form, and then the order of
-the imports has no effect. Two files that both declare in group 1 are numbered in the order of the imports.
+the imports has no effect. Two files that both
+declare in group 1 are not safe, also behind one file that re-exports both. Take `l1.shade.ts` with `a` and `b`, `l2.shade.ts` with
+`c` and `d`, and a file with `export *` of each. A module that reads `a` and `d` gives `d` slot 3. A module that reads only `d`
+gives it slot 1, because `l1.shade.ts` has no held binding (D5). A layout file that imports a binding of the same group from
+another file has the same fault. The `export *` in each stage file keeps such a split layout equal, as it does today.
 
 **D5. A file with no held binding in `G`** adds nothing to the count of `G`. A program that calls one function of a library
-does not get gaps for the bindings of that library.
+does not get gaps for the bindings of that library, when the function reads no binding.
 
 **D6. The call form.** `uniform<T>({ group, binding })` keeps its written slot, and the counter goes past it as today. A call
-form that the module does not hold counts in the same way and raises no error.
+form that the module does not hold counts in the same way and raises no error. One whose slot is not readable counts for nothing.
 
-**D7. The bindings that the compiler makes** are `_console` (Rule 6.11), the `_fp64` guard and `_atomicLog` (change 0194). They
-stand in group 0, after the highest slot of the bindings that the module holds. That does not change. The compiler makes no
+**D7. The bindings that the compiler makes** are `_console` (Rule 6.11), the `_fp64` guard, `_atomicLog` (change 0194) and `_err`, the
+run-time error record (change 0161), which needs no option. They stand in group 0, after the highest slot of the bindings that the module holds. That does not change. The compiler makes no
 sampler binding. In a shared group 0 they can meet a binding of the other module, and one module that records the console also
 moves `_fp64` (Measured by the review). So the documentation says to share a group other than 0. No binding that the compiler
 makes is there.
@@ -167,7 +176,7 @@ What each way of today costs:
 - **F2 and F3**: one WGSL text of 517 characters for both stages, in place of 294 and 223. The GLSL has the same bytes as two
   compiles. The order of the re-exports gives the slots: with `fs` first, `image` is 0 and `camera` is 2. Each pair is one compile,
   so a host with many modules cannot keep them apart.
-- **F4**: 393 and 316 characters, in place of 294 and 223, for the declarations that a stage does not read. The GLSL has the same
+- **F4**, today: 393 and 316 characters, in place of 294 and 223, for the declarations that a stage does not read. The GLSL has the same
   bytes. The host view of a stage file lists each binding of the layout file. The `export *` is easy to forget (F5).
 
 F6. The call form of a texture and a sampler is refused, as the issue says (`TS8004`, `TS8022`). F7. `compile()` has the option
@@ -198,6 +207,9 @@ F6. The call form of a texture and a sampler is refused, as the issue says (`TS8
 5. **A layout from the `reflect()` of the other module.** Against: the second compile then depends on the first, and it needs
    design 1 to pass the numbers.
 6. **The documentation of F4 alone.** It costs no code. Against: the trap of F5 stays, and it is silent.
+7. **A warning for a group other than 0 that two files declare in**, beside the recommendation. It shows the silent cases of D3 and
+   D4. Against: a program that is one module, such as an entry file with a library that has a binding in the same group, is right,
+   and it gets the warning too. It is not recommended, and it can be added later.
 
 ## Owner's decisions
 
@@ -211,21 +223,22 @@ The proposal rests on these entries of `docs/owner-decisions.md`, and it reverse
 - OD-14: the meaning of a slot changes, and no entry answers it, so the owner decides.
 - OD-21: the slots are fixed in the build, and `typeshade/runtime` does not grow.
 
-It keeps change 0190, Decision 2: the author states the group, and the compiler numbers the slots.
+It keeps the choice of change 0190, Decision 2: the author states the group, and the compiler numbers the slots. The words of that
+decision, "the next free slot", are no longer exact for an imported binding.
 
 ### Questions for the owner
 
 1. The numbering. Recommended: accept D1 to D8. Reason: one layout file ends the collision of #2941 and the overwrite step of
    #2358, with nothing new to write. Risk: a program that reads only some bindings of an imported file gets new slot numbers with
-   gaps, so a host that writes the numbers by hand must read `reflect()`. It can be undone before a release.
-2. The option. Recommended: do not add it now. Reason: it keeps the layout in two places, and neither issue shows a slot that
-   something outside TypeShade fixed. Risk: a host whose engine dictates the numbers of a texture still edits the compiled module.
+   gaps, in group 0 too, so a host that writes the numbers by hand must read `reflect()`. A layout split over two files
+   still collides with no word (D3, D4), and the compiler gives no warning (design 7). It can be undone before a release.
+2. The option. Recommended: do not add it now. Reason: it keeps the layout in two places, and the issues do not say whether the numbers of the host are free. Risk: a host whose engine dictates the numbers of a texture still edits the compiled module.
    Question for you: are the numbers of your host free, or does something else fix them? If something fixes them, add the option
    with the rules below. It can be added later without a break.
 
 ### The option, if the owner wants it too
 
-These rules make the option ready to accept. It would then be a member of `resources`, `{ image: { group: 1, binding: 1 } }`: that
+The rules of the option are below. It would then be a member of `resources`, `{ image: { group: 1, binding: 1 } }`: that
 record already maps a binding name to what the host declares, with the error for an unknown name, and `externs` of change 0209
 (draft) has the same shape. The name `bindings` of the issue is possible with the same rules.
 
@@ -233,9 +246,10 @@ record already maps a binding name to what the host declares, with the error for
   each kind of binding. The WGSL, `reflect()` and the manifest carry it. The GLSL does not change.
 - **The group** stays in the source, as change 0190 decided against its S5. `group` in the option is a check. A difference is an
   error, also for a binding with no `group<G, T>`, which is in group 0. So the host of #2358 writes its groups in the source.
-- **A partial map.** Each other binding takes, in source order, the next slot that the option does not name. A fixed binding does
-  not move the counter. So `{ image: { binding: 0 } }` moves a `camera` before it from 0 to 1, and `{ image: { binding: 5 } }`
-  gives `imageSampler` the slot after `camera`. Two modules that share a group name each binding of it.
+- **A partial map.** The count of D1 does not change: a fixed binding still takes its place in it, and that place stays empty. So
+  `{ image: { binding: 5 } }` leaves `camera` at 0 and `imageSampler` at 2, also in a module that does not hold `image`. A binding
+  whose place is a slot that the option names goes to the next free one, and the count goes on from there: `{ image: { binding: 0 } }`
+  moves `camera` to 1. Only this second case can differ between two modules, so two modules that share a group name each binding.
 - **A call form that states its slot** keeps it. The option may repeat the number and changes nothing. A different number is an
   error (OD-13).
 - **The errors.** Each is an `error`, and the editor does not see it, as for a format today:
@@ -251,7 +265,8 @@ record already maps a binding name to what the host declares, with the error for
   | A `group` or a `binding` that differs from the source       | `TS8003`, with both numbers and the line of that source form.                             |
   | A slot over the limit of the device                         | No compile error. The runtime refuses the pipeline by name (change 0051), or WebGPU does. |
 
-- **The compiler's own bindings** take the slots after the highest one of group 0, fixed slots included.
+- **The compiler's own bindings** take the slots after the highest one of group 0, fixed slots included. A slot past 2147483647
+  that the compiler would have to give is an error.
 - **The routes.** `compile()` and what reads its module. The Vite plugin takes no `resources` (change 0181, O2).
 - **What it adds to this proposal**: Rule 11.10, whose text says that `resources` "leaves the emitted text as it is", surface
   §15, the export `ResourceDeclaration`, and one milestone. The front matter then changes before acceptance.
@@ -268,8 +283,9 @@ states it with a file and an `import`.
   imported file (D1). Rules 1.8, 3.9, 6.11 and 11.10 hold as they are: the module holds the same bindings.
 - Surface §1: the paragraph on the counter. Surface §68: the line on the numbering of an imported binding, and the layout file with
   its condition (D2 to D4, D7) and the duty of the host.
-- Code: the linker drops the unread `declare` lines in `src/compiler/ts/link/emit-text.ts`, before `collectBindings` numbers the rest.
-  The numbering must learn what was dropped. The text of D8 is in `src/compiler/ts/link/emitted-names.ts`.
+- Code: the linker drops the unread `declare` lines in `src/compiler/ts/link/emit-text.ts`, before `collectBindings`
+  numbers the rest. The dropped lines must pass from `src/compiler/ts/link.ts` through `src/compiler/ts/source-file/compile-linked.ts`
+  and `src/compiler/ts/source-file.ts` to the numbering. The text of D8 is in `src/compiler/ts/link/emitted-names.ts`.
 - `AUTHORING.md`: its sentence on the slot. `CHANGELOG.md`.
 
 ### Draft impact estimate
@@ -281,40 +297,58 @@ Two milestones, one pull request each. Duration is unknown.
    WebGPU, with the pixels of the one-module program. The same pair links on WebGL2.
 
 Compatibility: a program with no import compiles to the same bytes. A program that holds some but not all bindings of an
-imported file in one group can get other slots. The number of such programs downstream is unknown. A gap raises the need for
+imported file in one group can get other slots, in group 0 too, although it shares nothing. The files that are numbered after that
+file move with it, and so do the compiler's own bindings. The number of such programs downstream is unknown. A gap raises the need for
 `maxBindingsPerBindGroup`, which is one more than the highest slot (change 0051).
 
 Validation required:
 
 - The two modules of the issue with a layout file, and the host of #2358: two groups, and the same slots in each module.
 - The property of D2: the slots of a module equal those of the layout file compiled alone, for each subset of its bindings.
-- D3 to D6, each with a test that pins the numbers, and a package beside a relative file.
+- D3 to D6, each with a test that pins the numbers: the split layout of D4, a layout file that imports another, a private binding,
+  a refused declaration, and a package beside a relative file.
+- A program with a gap in a group runs on the three tiers.
 - `bothTake` for the programs and `bothRefuse` for `TS8023`.
 - The GLSL of each program has the same bytes as before.
 - The gates of `AGENTS.md#tests` that each milestone reaches.
 
-It removes the need for the `export *`, and the need to edit the slots of a compiled module.
+It removes the need for the `export *` when one file declares the group, and the need to edit the slots of a compiled module.
 
 ### Independent review record
 
 One review, by an agent that did not write the draft (model Opus 5.6), on 2026-12-23, of the revision `01a1f748`. That revision
 recommended the option and documented F4. The reviewer measured F1, F2, F4 and F5 again, without WebGPU, and found them true.
 It found no entry reversed. After the review the recommendation changed to the numbering of D1, because the option fails two of
-the questions of #2358. **No review has read D1 to D6.**
+the questions of #2358. A second review then read the new text (below).
 
 - R1. Rule 11.10 says that `resources` leaves the emitted text as it is. Fixed: named in the section of the option.
 - R2. A binding of the stage file's own moves the layout. Fixed: D3, and the condition in D2.
 - R3. The `_fp64` slots differ when one module records the console. Fixed: D7.
 - R4. The partial map and the call form contradicted each other. Fixed: a written slot is not a fixed one.
 - R5. An entry with no `binding` was undefined. Fixed: only an entry with a `binding` fixes a slot.
-- R6. One entry moves other bindings with no word. Fixed: the counter ignores a fixed slot, with both orders shown.
-- R7. The next slot after 2147483647 is out of range. Fixed for the option, whose counter does not follow a fixed slot. The call
-  form has this fault today: it is a bug of its own, and it is open.
+- R6. One entry moves other bindings with no word. Fixed: both orders are shown.
+- R7. The next slot after 2147483647 is out of range. Fixed for the option: it is an error. The call form has this fault today: it
+  is a bug of its own, and it is open.
 - R8. Two texts did not fit each source form. Fixed: the line of that source form.
 - R9. The list of code was incomplete, and `TS8023` has three subjects. Fixed: D8 and "What it touches".
 - R10. The relation to change 0190, Decision 2, was not shown. Fixed: the recommendation keeps it, and design 3 names it.
 - R11. The script of #2358 also moves the group. Fixed: the rule of the group in the option.
 - R12. The host must join the stages of two modules. Fixed: "Against the host of #2358".
+
+The second review, by the same reviewer on the same day, read the revision `add19592`. It found that D2 holds when one file declares
+the group, that the linker can do it, and that no entry is reversed. It read the code for a need of dense slots and found none; no
+program with a gap was run.
+
+- S1. The option contradicted D1, and two modules with one layout file could differ. Fixed: a fixed binding keeps its place.
+- S2. A layout behind a file that re-exports two others fails with no word. Fixed: D2 and D4, with the numbers.
+- S3. The compiler can see that two files declare in one group. Fixed: D3, design 7 and question 1.
+- S4. `_err` was missing. Fixed: D7.
+- S5. The count of a private, a refused and an unreadable declaration was open. Fixed: D1 and D6.
+- S6. The compatibility text said too little. Fixed: group 0, the later files and the compiler's own bindings.
+- S7. The path from the linker to the numbering was missing. Fixed: "What it touches".
+- S8. The words of change 0190 and of question 2 were not exact. Fixed.
+
+No finding is open for the owner, except the choice of design 7 in question 1. No review has read the fixes of S1 to S8.
 
 ### Approval and plan record
 
