@@ -1,3 +1,4 @@
+import type { ModuleBlock, ModuleDeclaration } from 'typescript/ast';
 import { isClassDeclaration } from 'typescript/ast/is';
 import { parseSourceFile } from './program/source-file.js';
 import { describe, expect, it } from 'bun:test';
@@ -125,7 +126,14 @@ describe('a call to a function whose declaration was refused', () => {
   it('is known by a namespace-qualified name inside the namespace only', () => {
     const scope = scopeAfter(['N_f']);
     expect(scope.declarationRefused('f')).toBe(false);
-    scope.setNamespacePrefix('N');
+    const file = parseSourceFile(
+      '/a.ts',
+      'namespace N { function f() {} function g() {} } function h() {}',
+    );
+    const block = (file.statements[0] as ModuleDeclaration).body as ModuleBlock;
+    scope.setSite(file.statements[1]);
+    expect(scope.declarationRefused('f')).toBe(false);
+    scope.setSite(block.statements[1]);
     expect(scope.declarationRefused('f')).toBe(true);
   });
 });

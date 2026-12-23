@@ -16,7 +16,7 @@
 //      reference computes (`gallery/_reference.ts`), and `compare()` sees a wrong value; a host
 //      that leaves `cpu` out is refused there with the Rule 8.24 message, and its reference holds
 //      on the phased oracle;
-//   4. each host file type-checks as an application's does: `tshc sync` writes the host views, and
+//   4. each host file type-checks as an application's does: `typeshade sync` writes the host views, and
 //      `tsc` reads `gallery/tsconfig.json` with 0 errors.
 
 import { describe, it, expect } from 'bun:test';
@@ -310,7 +310,7 @@ describe('the reference of a barrier module holds on the phased oracle, which ru
 });
 
 describe('each host file type-checks as an application does (surface §64)', () => {
-  it('tshc sync writes the views, and tsc over gallery/tsconfig.json reports 0 errors', () => {
+  it('typeshade sync writes the views, and tsc over gallery/tsconfig.json reports 0 errors', () => {
     const out: string[] = [];
     const host: CliHost = {
       cwd: HERE.replace(/\\/g, '/'),
@@ -322,6 +322,8 @@ describe('each host file type-checks as an application does (surface §64)', () 
         }
       },
       writeFile: (p, text) => writeFileSync(p, text),
+      isSymbolicLink: () => false,
+      realPath: (path: string) => path,
       kind: (p) => {
         const s = statSync(p, { throwIfNoEntry: false });
         return s === undefined ? undefined : s.isFile() ? 'file' : 'directory';

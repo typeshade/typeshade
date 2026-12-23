@@ -14,7 +14,7 @@ CI, release and review configuration. Score 10, distinct domain: YAML workflows 
 | Main gate and required checks           | `workflows/ci.yml`                        |
 | One unit-shard set                      | `workflows/ci-unit.yml` (`workflow_call`) |
 | Release to npm                          | `workflows/publish.yml`                   |
-| TypeNN downstream build                 | `workflows/downstream.yml`                |
+| TypeNN and vscode-typeshade downstream  | `workflows/downstream.yml`                |
 | Tarball install on OS and Node matrix   | `workflows/package-smoke.yml`             |
 | Issue context pack                      | `workflows/issue-scope.yml`               |
 | MNIST WebGL2 stage checks               | `workflows/mnist-webgl2-validation.yml`   |
@@ -29,8 +29,8 @@ CI, release and review configuration. Score 10, distinct domain: YAML workflows 
 - `workflows/publish.yml` job `verify` calls `workflows/ci.yml` by `workflow_call`. Do not copy the checks into `workflows/publish.yml`.
 - The composite action has inputs `event`, `base` and `title`, and the output `move` (`none`, `comments` or `pure`). `workflows/ci.yml`, `workflows/downstream.yml` and `workflows/package-smoke.yml` call it in a job named `scope`.
 - The job `consumer-types` of `workflows/ci.yml` runs `../scripts/consumer-gate.ts --tsc <tsc>` with TypeScript 5.9.3 and 6.0.3 (7.1.2 runs in `bun run build`), on the source entries and on `dist/` installed under the publish manifest with `skipLibCheck: false`. It is not a required check. The versions are literals of that job.
-- A script that loads the TypeScript front end runs under Node: `node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs <script>`. The native sync transport of `typescript/sync` fails under Bun. `../scripts/affected-tests.ts` is the exception: it starts `bun test`, so `workflows/ci-unit.yml` runs it under Bun, where the front end starts the wasm build.
-- A run on `main` is never cancelled. `cancel-in-progress` is false for `main` in `workflows/ci.yml`, `workflows/package-smoke.yml` and `workflows/downstream.yml` (change 0147, Rule 13.4).
+- A script that loads the TypeScript front end runs under Node: `node --import ./scripts/node/register.mjs <script>`. The native sync transport of `typescript/sync` fails under Bun. `../scripts/affected-tests.ts` is the exception: it starts `bun test`, so `workflows/ci-unit.yml` runs it under Bun, where the front end starts the wasm build.
+- The pushes to `main` share one `concurrency` group in each of `workflows/ci.yml`, `workflows/package-smoke.yml` and `workflows/downstream.yml`, with `cancel-in-progress` false. The run in progress finishes and only the newest waiting run is kept (change 0213, Rule 13.4). A dispatch, the schedule, a re-run and a release have groups of their own. `../scripts/workflow-concurrency.test.ts` holds this.
 - Scripts that a job runs are in `../scripts`. A job installs with `bun install --frozen-lockfile` and reads `.node-version` and `.bun-version`.
 - `workflows/issue-scope.yml` never interpolates the issue text into a shell. It reads the issue through `../scripts/scope.ts`.
 - Inline Node in `run:` steps is allowed in `workflows/ci-unit.yml`, `workflows/downstream.yml` and `workflows/package-smoke.yml`. Keep it short. Move larger logic to `../scripts`.

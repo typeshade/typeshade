@@ -1,33 +1,37 @@
-import type { Expr, ShaderType } from '../ir/index.js';
-import type { Place } from './column-element.js';
+import type { ShaderType } from '../ir/index.js';
 import type { CpuValue } from './values.js';
 
 export function isList(v: unknown): v is ArrayLike<unknown> {
-  return Array.isArray(v) || (ArrayBuffer.isView(v) && !(v instanceof DataView));
+  return (
+    typeof v === 'object' && v !== null && typeof (v as { length?: unknown }).length === 'number'
+  );
 }
 
-export function hasSlot(list: unknown, i: number): list is CpuValue[] {
-  return isList(list) && Number.isInteger(i) && i >= 0 && i < list.length;
+export function typeExtent(t: ShaderType): number | undefined {
+  if (t.kind === 'vec' || t.kind === 'vec64') return t.n;
+  return t.kind === 'array' && t.sizeOverride === undefined ? t.size : undefined;
 }
 
-export function hasFixedExtent(t: ShaderType): boolean {
-  return t.kind === 'vec' || (t.kind === 'array' && t.size !== undefined);
+export function hasSlot(list: unknown, i: number, extent?: number): list is CpuValue[] {
+  if (!isList(list) || !Number.isInteger(i)) return false;
+  return i >= 0 && i < list.length && (extent === undefined || i < extent);
 }
 
-export function setElement(list: CpuValue[], i: number, v: CpuValue): void {
-  if (hasSlot(list, i)) list[i] = v;
+export function elementAt(
+  list: CpuValue[],
+  i: number,
+  extent: number | undefined,
+  zero: () => CpuValue,
+): CpuValue {
+  return hasSlot(list, i, extent) ? list[i]! : outsideElement(list, extent, zero);
 }
 
-export function elementPlace(list: CpuValue[], i: number, fixedExtent: boolean): Place {
-  return {
-    get: () => list[i] as CpuValue,
-    set: (v) => {
-      if (!fixedExtent) list[i] = v;
-      else setElement(list, i, v);
-    },
-  };
-}
-
-export function writesInRange(target: Extract<Expr, { op: 'index' }>): boolean {
-  return hasFixedExtent(target.base.type) || target.type.kind === 'atomic';
+export function outsideElement(
+  list: CpuValue[],
+  extent: number | undefined,
+  zero: () => CpuValue,
+): CpuValue {
+  if (!isList(list)) return (list as CpuValue[])[0]!;
+  const length = Math.min(list.length, extent ?? list.length);
+  return length > 0 ? list[length - 1]! : zero();
 }

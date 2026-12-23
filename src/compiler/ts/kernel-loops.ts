@@ -155,6 +155,12 @@ class Wording {
       case 'R3':
         if (r.why === 'carried')
           return `${why} ${this.line(r.at)} writes "${this.value(r.name)}", which the next iteration reads. Declare it inside the loop, or combine it with one of ${COMBINE}.`;
+        if (r.why === 'matrix-product')
+          return `${why} ${this.line(r.at)} writes "${this.value(r.name)}" with a matrix product, which depends on the order of the iterations. Declare it inside the loop if each iteration starts it over.`;
+        if (r.why === 'matrix-scale')
+          return `${why} ${this.line(r.at)} multiplies the matrix "${this.value(r.name)}" by a number, and a kernel loop does not combine a matrix with * yet. Declare it inside the loop if each iteration starts it over.`;
+        if (r.why === 'header')
+          return `${why} its header, on ${this.line(r.at)}, calls a function that writes "${this.value(r.name)}". Make that call before the loop.`;
         if (r.why === 'push-mixed')
           return `${why} ${this.line(r.at)} writes "${this.local(r.name)}" in place, and the loop also pushes onto it. Push every element, or write every element in place.`;
         if (r.target.type.kind === 'storage-texture')

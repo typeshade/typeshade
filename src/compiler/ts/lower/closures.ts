@@ -48,6 +48,7 @@ import {
   isVariableDeclarationList,
   isVariableStatement,
 } from 'typescript/ast/is';
+import { valueDeclaredIn } from '../declared-name.js';
 import { isCodeSignature } from '../syntax/code-signature.js';
 
 export type LocalFunctionLike = ArrowFunction | FunctionExpression | FunctionDeclaration;
@@ -111,8 +112,8 @@ export function declarationOf(id: Identifier): Node | undefined {
       }
       if (isFunctionExpression(at) && at.name?.text === name) return at;
     }
-    if (isBlock(at) || isSourceFile(at) || isModuleBlock(at)) {
-      const hit = declaredIn(at.statements, name);
+    if (isBlock(at) || isSourceFile(at) || isModuleBlock(at) || isModuleDeclaration(at)) {
+      const hit = isBlock(at) ? declaredIn(at.statements, name) : valueDeclaredIn(at, name);
       if (hit !== undefined) return hit;
     }
     if (isCaseBlock(at)) {
@@ -161,7 +162,7 @@ export function functionAround(node: Node): SignatureDeclaration | undefined {
 const within = (outer: Node, inner: Node): boolean =>
   inner.pos >= outer.pos && inner.end <= outer.end;
 
-function isValueRead(id: Identifier): boolean {
+export function isValueRead(id: Identifier): boolean {
   const p = id.parent;
   if (isPropertyAccessExpression(p) && p.name === id) return false;
   if (isQualifiedName(p)) return false;

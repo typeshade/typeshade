@@ -228,7 +228,10 @@ declare const c: storage<array<f32>, "read">;`);
 describe('the number of a binding', () => {
   const collect = (source: string, first: number): [string, number][] => {
     const sf = parseSourceFile('t.ts', source, ScriptKind.TS);
-    return collectBindings(sf, [] as never, undefined, first).map((b) => [b.name, b.binding]);
+    return collectBindings(sf, [] as never, undefined, { first, reserved: [] }).map((b) => [
+      b.name,
+      b.binding,
+    ]);
   };
 
   it('starts at the slot the file is given', () => {

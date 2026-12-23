@@ -1,6 +1,14 @@
-import { NodeFlags } from 'typescript/ast';
-import type { Node, SourceFile } from 'typescript/ast';
+import { NodeFlags, SyntaxKind } from 'typescript/ast';
+import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
+import {
+  isCallExpression,
+  isNumericLiteral,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+} from 'typescript/ast/is';
+import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
+import { isIntegerLiteralTree } from '../integer-literal-tree.js';
 import { fileRunTable } from '../source-file/run-state.js';
 
 export interface LoweredExpression {
@@ -9,21 +17,28 @@ export interface LoweredExpression {
   readonly type: ShaderType;
 }
 
-interface Recorded {
-  readonly type: ShaderType | null;
-  readonly size: number | null;
+type Types = Map<string, ShaderType | null>;
+type Sizes = Map<string, number | null>;
+
+interface Table {
+  readonly own: Types;
+  readonly asArgument: Types;
+  readonly sizes: Sizes;
 }
 
-const loweredExpressions = new WeakMap<SourceFile, Map<string, Recorded>>();
+const loweredExpressions = new WeakMap<SourceFile, Table>();
 const loweredArraySizes = fileRunTable<ReadonlyMap<string, number>>();
 
-function agreed(seen: Recorded | undefined, next: Recorded): Recorded {
-  if (seen === undefined) return next;
-  const isSameType = seen.type !== null && JSON.stringify(seen.type) === JSON.stringify(next.type);
-  return {
-    type: isSameType ? next.type : null,
-    size: seen.size === next.size ? next.size : null,
-  };
+const emptyTable = (): Table => ({ own: new Map(), asArgument: new Map(), sizes: new Map() });
+
+function merge(into: Types, key: string, type: ShaderType | null): void {
+  const seen = into.get(key);
+  if (seen === undefined) into.set(key, type);
+  else if (seen !== null && JSON.stringify(seen) !== JSON.stringify(type)) into.set(key, null);
+}
+
+function mergeSize(into: Sizes, key: string, size: number | null): void {
+  into.set(key, into.has(key) && into.get(key) !== size ? null : size);
 }
 
 function keyOf(sourceFile: SourceFile, node: Node): string {
@@ -37,7 +52,7 @@ export function captureExpressionRecords<T>(
 ): { value: T; commit: () => void } {
   const previous = loweredExpressions.get(sourceFile);
   if (previous === undefined) return { value: lower(), commit: () => {} };
-  const trial = new Map<string, Recorded>();
+  const trial = emptyTable();
   loweredExpressions.set(sourceFile, trial);
   let value: T;
   try {
@@ -48,29 +63,61 @@ export function captureExpressionRecords<T>(
   return {
     value,
     commit: () => {
-      for (const [key, next] of trial) previous.set(key, agreed(previous.get(key), next));
+      for (const [key, type] of trial.own) merge(previous.own, key, type);
+      for (const [key, type] of trial.asArgument) merge(previous.asArgument, key, type);
+      for (const [key, size] of trial.sizes) mergeSize(previous.sizes, key, size);
     },
   };
 }
 
 export function openExpressionTable(sourceFile: SourceFile): void {
-  loweredExpressions.set(sourceFile, new Map());
+  loweredExpressions.set(sourceFile, emptyTable());
 }
 
-export function recordLoweredExpression(
+function isNumberWritten(node: Expression): boolean {
+  if (isParenthesizedExpression(node)) return isNumberWritten(node.expression);
+  if (isPrefixUnaryExpression(node) && node.operator === SyntaxKind.MinusToken) {
+    return isNumberWritten(node.operand);
+  }
+  return isNumericLiteral(node) || isIntegerLiteralTree(node);
+}
+
+function recordArguments(
+  table: Table,
   sourceFile: SourceFile,
-  node: Node,
-  type: ShaderType,
+  node: CallExpression,
+  args: readonly Expr[],
 ): void {
+  if (args.length !== node.arguments.length) return;
+  for (const [i, argument] of node.arguments.entries()) {
+    if (!isNumberWritten(argument)) continue;
+    merge(table.asArgument, keyOf(sourceFile, argument), args[i]!.type);
+  }
+}
+
+export function recordRetargetedSelect(node: Node, value: Extract<Expr, { op: 'select' }>): void {
+  const sourceFile = node.getSourceFile();
+  const table = loweredExpressions.get(sourceFile);
+  if (table === undefined || !isCallExpression(node)) return;
+  merge(table.asArgument, keyOf(sourceFile, node), value.type);
+  recordArguments(table, sourceFile, node, [value.ifFalse, value.ifTrue, value.cond]);
+}
+
+export function recordLoweredExpression(sourceFile: SourceFile, node: Node, value: Expr): void {
   const table = loweredExpressions.get(sourceFile);
   if (table === undefined || (node.flags & NodeFlags.Synthesized) !== 0) return;
   const key = keyOf(sourceFile, node);
-  const size = type.kind === 'array' ? (type.size ?? null) : null;
-  table.set(key, agreed(table.get(key), { type, size }));
+  merge(table.own, key, value.type);
+  mergeSize(table.sizes, key, value.type.kind === 'array' ? (value.type.size ?? null) : null);
+  if (isCallExpression(node) && (value.op === 'call' || value.op === 'construct')) {
+    recordArguments(table, sourceFile, node, value.args);
+  }
 }
 
 export function loweredTypeOf(sourceFile: SourceFile, node: Node): ShaderType | undefined {
-  return loweredExpressions.get(sourceFile)?.get(keyOf(sourceFile, node))?.type ?? undefined;
+  const table = loweredExpressions.get(sourceFile);
+  if (table === undefined) return undefined;
+  return table.own.get(keyOf(sourceFile, node)) ?? undefined;
 }
 
 export function loweredArraySize(sourceFile: SourceFile, node: Node): number | undefined {
@@ -81,11 +128,11 @@ export function closeExpressionTable(sourceFile: SourceFile): LoweredExpression[
   const table = loweredExpressions.get(sourceFile);
   loweredExpressions.delete(sourceFile);
   if (table === undefined) return [];
-  const out: LoweredExpression[] = [];
   const sizes = new Map<string, number>();
+  for (const [key, size] of table.sizes) if (size !== null) sizes.set(key, size);
   loweredArraySizes.set(sourceFile, sizes);
-  for (const [key, { type, size }] of table) {
-    if (size !== null) sizes.set(key, size);
+  const out: LoweredExpression[] = [];
+  for (const [key, type] of new Map([...table.own, ...table.asArgument])) {
     if (type === null) continue;
     const [start, length] = key.split(':').map(Number) as [number, number];
     out.push({ start, length, type });

@@ -26,6 +26,7 @@ import { compileModule } from '../src/core/oracle.js';
 import { lowerKernel, type KernelPlan } from '../src/core/passes/kernel-lower.js';
 import { proveKernels } from '../src/core/passes/parallel-loop.js';
 import { generateKernelModule, mulberry32 } from '../src/core/testing/random-ir.js';
+import { KERNEL_CLOSURES, kernelClosureModule } from './kernel-closure-cases.js';
 import { copy, scheduleKernelPlan } from '../src/core/testing/kernel-plan.js';
 import { readFileSync } from 'node:fs';
 import { CORPUS_FILES } from '../examples/_example-file.js';
@@ -193,12 +194,14 @@ function caseOf(
   };
   const wantValues = run('f32');
   const exactValues = run('f64');
-  const grew = f.params.some(
-    (p, i) =>
-      p.type.kind === 'array' &&
-      (wantValues[i] as unknown as unknown[]).length !== (args[i] as unknown as unknown[]).length,
-  );
-  if (grew)
+  const lengthOf = (name: string): number =>
+    (args[f.params.findIndex((p) => p.name === name)] as unknown as unknown[]).length;
+  const writesPast = gl.loops.some((l: KernelGlLoop, j) => {
+    const { start, step, n } = ranges[j]!;
+    const last = start + step * (n - 1);
+    return n > 0 && (Math.min(start, last) < 0 || Math.max(start, last) >= lengthOf(l.out));
+  });
+  if (writesPast)
     return { refused: 'the arguments index past an array, which the call refuses (Rule 8.22)' };
   const outs = [...new Set(gl.loops.map((l: KernelGlLoop) => l.out))];
   const outScalars = new Map(gl.loops.map((l: KernelGlLoop) => [l.out, l.outScalar] as const));
@@ -367,6 +370,10 @@ export async function glKernelArm(page: Page): Promise<number> {
     .filter((x) => /^(addi|bits|fromStruct|fromVec|strided|twoLoops|skip)$/.test(x.name))
     .map((x) => x.name);
   const mapsRun = mapNames.filter((fn) => calls(`maps/${fn}`, maps.module, fn, new Set()));
+  const closures = kernelClosureModule();
+  for (const fn of KERNEL_CLOSURES)
+    if (!calls(`closures/${fn}`, closures, fn, new Set()))
+      fail(`the WebGL2 tier refused the closure kernel ${fn}, which it must run`);
   for (const file of CORPUS_FILES) {
     const r = compile(readFileSync(join('examples', file), 'utf8'), { fileName: file });
     if (r.diagnostics.some((d) => d.category === 'error')) continue;

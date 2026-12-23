@@ -50,13 +50,27 @@ export function writesIn(body: readonly Stmt[], c: Ctx): Write[] {
   return out;
 }
 
-export function combineOf(st: Stmt & { s: 'assign' | 'assignOp' }): Pick<Write, 'combine'> {
+function matrixProductOf(op: string, a: Expr, b: Expr): Write['ordered'] {
+  if (op !== '*' || (a.type.kind !== 'mat' && b.type.kind !== 'mat')) return undefined;
+  return a.type.kind === 'scalar' || b.type.kind === 'scalar' ? 'matrix-scale' : 'matrix-product';
+}
+
+export function combineOf(
+  st: Stmt & { s: 'assign' | 'assignOp' },
+): Pick<Write, 'combine' | 'ordered'> {
   if (st.s === 'assignOp') {
+    const ordered = matrixProductOf(st.bop, st.target, st.expr);
+    if (ordered !== undefined) return { ordered };
     return REDUCE_BOPS.has(st.bop)
       ? { combine: { op: st.bop as LoopReduction['op'], with: st.expr } }
       : {};
   }
   const e = st.expr;
+  const ordered = e.op === 'binop' ? matrixProductOf(e.bop, e.a, e.b) : undefined;
+  if (ordered !== undefined) {
+    const root = rootName(st.target);
+    return root !== undefined && reads(e, root) ? { ordered } : {};
+  }
   if (e.op === 'binop' && REDUCE_BOPS.has(e.bop)) {
     if (sameExpr(e.a, st.target))
       return { combine: { op: e.bop as LoopReduction['op'], with: e.b } };

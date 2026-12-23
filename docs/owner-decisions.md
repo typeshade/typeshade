@@ -353,6 +353,16 @@ and every person reads this file before any other document of this repository.
     loop that a constant leaves with no exit ("Infinite loop detected"), and `compile()` takes
     the program: the front end cannot see the fold. Three such forms are new with #2147
     (`while (true) { if (false) { return x; } }`), and four were taken before it.
+  - 2026-12-22, #2616. `createDevice()` refuses an option key that `DeviceOptions` does not take
+    (`TypeError`), where it dropped the key with no word before. An object of type
+    `DeviceOptions & { label?: string }` compiles and is refused at run time, so a host takes its
+    own keys off before the call. Change 0085 (`changes/0085-host-api-defaults.md`) tells such a
+    host to compose the type through an intersection. The check adds 107 gzip bytes to
+    `typeshade/runtime` (117815 to 117922).
+  - 2026-12-23, #2883. `configure()`, `device.load()` and `device.fuse()` refuse an unknown key in
+    the same way, so a host that passes an object with keys of its own takes them off first.
+    `device.load(m, null)` is refused on the CPU tier, where it loaded before. The checks add 262
+    gzip bytes to `typeshade/runtime` (118167 to 118429).
 - Reviews (OD-16):
   - 2026-12-08. The list held five lines. The agent showed the five costs and three choices
     (keep, amend, withdraw), and it recommended to keep the entry. OD-16 lets the agent recommend

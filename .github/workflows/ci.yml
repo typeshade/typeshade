@@ -7,12 +7,14 @@ name: ci
 # marked ready for review (`ready_for_review`) and on every push while it is ready. GitHub cannot
 # merge a draft, so no merge rests on the skipped checks of a draft.
 #
-# A run on main is never cancelled by a later push (`concurrency` below); a pull request run is
-# cancelled by a newer push to its branch. A pull request that declares `Move: comments` or
-# `Move: pure` and passes scripts/move-purity.ts runs fewer jobs before the merge (change `0147`,
-# Rule 13.4 of docs/language-design.md); the skipped jobs run on main after the merge.
+# On main a later push cancels no run in progress and replaces only the run that waits
+# (`concurrency` below, change `0213`), so a commit of main can have no run of its own. A dispatch,
+# a release and a re-run are not replaced by a push. A pull request run is cancelled by a newer push
+# to its branch. A pull request that declares `Move: comments` or `Move: pure` and passes
+# scripts/move-purity.ts runs fewer jobs before the merge (change `0147`, Rule 13.4 of
+# docs/language-design.md); the skipped jobs run on main after the merge.
 #
-# TypeShade's gate. The jobs below, on every push to main and every pull request:
+# TypeShade's gate. The jobs below, in every run for a push to main or a pull request:
 #
 #   quality       lint (`bun lint`), format, `bun check`, runtime bundle boundary and pull-request document/policy
 #                 checks, parallel with the unit workers.
@@ -59,7 +61,7 @@ name: ci
 #                 still match; the build, lint and format scopes stay whole. It skips
 #                 `consumer-types`, `compile-gate`, `user-journeys` and `render-gate`, which
 #                 read none. A skipped job reports success, so a required check is not left
-#                 waiting. A push to main, a dispatch and a release run every job.
+#                 waiting. A run for a push to main, a dispatch or a release runs every job.
 #   move scope    a pull request that is code and whose range declares `Move: comments` or
 #                 `Move: pure` and passes scripts/move-purity.ts (the `move` output of `scope`)
 #                 skips more. `comments` runs `quality`, `unit-pinned`, `check` and `traceability`.
@@ -88,7 +90,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  group: ci-${{ github.ref != 'refs/heads/main' && github.ref || github.event_name == 'push' && github.run_attempt == 1 && 'main' || github.run_id }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # LINT.IfChange(jobs)
@@ -191,7 +193,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
-        run: node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/move-purity.ts --base "origin/${{ github.base_ref }}" --title "$PR_TITLE"
+        run: node --import ./scripts/node/register.mjs scripts/move-purity.ts --base "origin/${{ github.base_ref }}" --title "$PR_TITLE"
       # Rule 13.1: a diff the proposal criteria catch cites a rule in the description.
       - name: rule citation (Rule 13.1)
         if: github.event_name == 'pull_request'
@@ -248,10 +250,10 @@ jobs:
             npm install --prefix "$RUNNER_TEMP/typescript-$version" --no-audit --no-fund --ignore-scripts "typescript@$version"
           done
       - name: the declarations type-check with TypeScript 5.9.3
-        run: node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/consumer-gate.ts --tsc "$RUNNER_TEMP/typescript-5.9.3/node_modules/typescript/bin/tsc"
+        run: node --import ./scripts/node/register.mjs scripts/consumer-gate.ts --tsc "$RUNNER_TEMP/typescript-5.9.3/node_modules/typescript/bin/tsc"
       - name: the declarations type-check with TypeScript 6.0.3
         if: success() || failure()
-        run: node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/consumer-gate.ts --tsc "$RUNNER_TEMP/typescript-6.0.3/node_modules/typescript/bin/tsc"
+        run: node --import ./scripts/node/register.mjs scripts/consumer-gate.ts --tsc "$RUNNER_TEMP/typescript-6.0.3/node_modules/typescript/bin/tsc"
 
   traceability:
     name: traceability (Doorstop)

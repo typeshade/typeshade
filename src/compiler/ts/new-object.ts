@@ -3,7 +3,6 @@
 import { ModifierFlags, SyntaxKind } from 'typescript/ast';
 import type {
   CallExpression,
-  ClassDeclaration,
   Declaration,
   Expression,
   FunctionDeclaration,
@@ -12,6 +11,7 @@ import type {
   Node,
   PropertyAccessExpression,
   SourceFile,
+  TypeNode,
   VariableDeclaration,
 } from 'typescript/ast';
 import {
@@ -22,7 +22,6 @@ import {
   isClassDeclaration,
   isConditionalExpression,
   isElementAccessExpression,
-  isFunctionDeclaration,
   isFunctionExpression,
   isGetAccessorDeclaration,
   isIdentifier,
@@ -36,7 +35,10 @@ import {
 } from 'typescript/ast/is';
 import { getCombinedModifierFlags } from 'typescript/ast/utils';
 import type { ShaderType } from '../../core/ir/types.js';
+import { fileFunctionNamed } from './file-function.js';
+import { localFunctionNamed, resultTypeOfParameter } from './local-function.js';
 import { optionalInner } from './optional.js';
+import { declarationOf } from './lower/closures.js';
 import { isArrayConstructorExpression } from './lower/array-constructor/form.js';
 import { callsArrayMethod } from './array-receiver.js';
 import { Reader, eachOwn, isPropertyName } from './source-types.js';
@@ -58,6 +60,39 @@ export function isNewObject(e: Expression, sourceFile: SourceFile, lowered?: Sha
   );
 }
 
+export function callGivesNewObject(
+  e: Expression,
+  sourceFile: SourceFile,
+  lowered: ShaderType,
+): boolean {
+  if (isNewObject(e, sourceFile, lowered)) return true;
+  const x = bare(e);
+  if (isPropertyAccessExpression(x)) {
+    const getters = membersNamed(x.name.text, sourceFile);
+    return (
+      getters.length > 0 &&
+      getters.every((m) => isGetAccessorDeclaration(m) && makesNewObject(m, sourceFile))
+    );
+  }
+  if (!isCallExpression(x)) return false;
+  const local = new Reader(sourceFile).localFunction(x);
+  if (local !== undefined) return makesNewObject(local, sourceFile);
+  if (!isPropertyAccessExpression(x.expression)) return false;
+  const members = membersNamed(x.expression.name.text, sourceFile);
+  return (
+    members.length > 0 &&
+    members.every((m) => isMethodDeclaration(m) && makesNewObject(m, sourceFile))
+  );
+}
+
+function makesNewObject(fn: FunctionLikeDeclaration, sourceFile: SourceFile): boolean {
+  if (fn.body === undefined || isBlock(fn.body)) return returnsNew(fn, sourceFile);
+  return isAbsent(bare(fn.body)) || newObject(fn.body, new Reader(sourceFile));
+}
+
+export const isAbsent = (e: Expression): boolean =>
+  e.kind === SyntaxKind.NullKeyword || (isIdentifier(e) && e.text === 'undefined');
+
 export function isObjectType(t: ShaderType): boolean {
   const inner = optionalInner(t);
   if (inner !== undefined) return isObjectType(inner);
@@ -73,11 +108,7 @@ export function newObject(e: Expression, reader: Reader): boolean {
   if (isConditionalExpression(x)) {
     const arm = (a: Expression): boolean => {
       const v = bare(a);
-      return (
-        v.kind === SyntaxKind.NullKeyword ||
-        (isIdentifier(v) && v.text === 'undefined') ||
-        newObject(v, reader)
-      );
+      return isAbsent(v) || newObject(v, reader);
     };
     return arm(x.whenTrue) && arm(x.whenFalse);
   }
@@ -85,7 +116,7 @@ export function newObject(e: Expression, reader: Reader): boolean {
   if (!isCallExpression(x)) return false;
   const callee = x.expression;
   if (isIdentifier(callee)) {
-    const f = fileFunction(x, sf);
+    const f = fileFunction(x);
     if (f !== undefined) return returnsNew(f, sf);
     return (
       callee.text !== 'select' &&
@@ -94,6 +125,8 @@ export function newObject(e: Expression, reader: Reader): boolean {
     );
   }
   if (!isPropertyAccessExpression(callee)) return false;
+  const ofNamespace = fileFunction(x);
+  if (ofNamespace !== undefined) return returnsNew(ofNamespace, sf);
   if (
     callee.name.text === 'slice' &&
     x.arguments.length === 0 &&
@@ -112,14 +145,8 @@ export function newObject(e: Expression, reader: Reader): boolean {
       if (f.type !== undefined) return !writesAnObject(f.type, sf);
       return !isBlock(f.body) && !reader.isObject(f.body);
     }
-    const g =
-      f !== undefined && isIdentifier(f)
-        ? sf.statements.find(
-            (st): st is FunctionDeclaration =>
-              isFunctionDeclaration(st) && st.name?.text === f.text,
-          )
-        : undefined;
-    if (g?.type !== undefined) return !writesAnObject(g.type, sf);
+    const result = f === undefined ? undefined : resultTypeOf(f);
+    if (result !== undefined) return !writesAnObject(result, sf);
   }
   if (staticFactory(callee, 'method', reader)) return true;
   const methods = membersNamed(callee.name.text, sf).filter(isMethodDeclaration);
@@ -131,6 +158,13 @@ export function newObject(e: Expression, reader: Reader): boolean {
   );
 }
 
+function resultTypeOf(f: Expression): TypeNode | undefined {
+  const named = fileFunctionNamed(f);
+  if (named !== undefined || !isIdentifier(f)) return named?.type;
+  const local = localFunctionNamed(f);
+  return local === undefined ? resultTypeOfParameter(f) : local.type;
+}
+
 function staticFactory(
   x: PropertyAccessExpression,
   kind: 'get' | 'method',
@@ -140,11 +174,10 @@ function staticFactory(
   const owner = bare(x.expression);
   if (!isIdentifier(owner)) return false;
   const members = membersNamed(x.name.text, sf);
-  const classes = sf.statements.filter(
-    (st): st is ClassDeclaration => isClassDeclaration(st) && st.name?.text === owner.text,
-  );
+  const cls = declarationOf(owner);
   return (
-    classes.length > 0 &&
+    cls !== undefined &&
+    isClassDeclaration(cls) &&
     members.length > 0 &&
     members.every(
       (m) =>
@@ -180,7 +213,7 @@ function returnsNew(fn: FunctionLikeDeclaration, sourceFile: SourceFile): boolea
     if (!isReturnStatement(n) || n.expression === undefined) return;
     returns++;
     const v = bare(n.expression);
-    every &&= newObject(v, reader) || (isIdentifier(v) && builtLocal(v, fn, reader));
+    every &&= isAbsent(v) || newObject(v, reader) || (isIdentifier(v) && builtLocal(v, fn, reader));
   });
   NEW.set(fn, every && returns > 0);
   return every && returns > 0;
@@ -244,12 +277,11 @@ export function returnsItsParameter(callee: FunctionDeclaration): number | undef
 
 export function aliasedCall(
   decl: VariableDeclaration,
-  sourceFile: SourceFile,
 ): { readonly argument: Identifier; readonly call: CallExpression } | undefined {
   if (decl.initializer === undefined) return undefined;
   const call = bare(decl.initializer);
   if (!isCallExpression(call)) return undefined;
-  const callee = fileFunction(call, sourceFile);
+  const callee = fileFunction(call);
   const exact = callee === undefined ? undefined : returnsItsParameter(callee);
   const a = exact === undefined ? undefined : call.arguments[exact];
   if (a === undefined) return undefined;

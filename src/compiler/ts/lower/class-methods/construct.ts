@@ -3,6 +3,7 @@ import { SyntaxKind } from 'typescript/ast';
 import type { NewExpression, Node, SourceFile } from 'typescript/ast';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
+import { writtenOwner } from '../../class-names/static-fields.js';
 import { boolT, f32T, i32T, u32T } from '../../../../core/ir/types.js';
 import { zeroArrayOf } from '../../large-zero/marker.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -116,7 +117,9 @@ function initAssigns(
   const out: Stmt[] = [];
   for (const f of inits) {
     if (type.kind === 'struct' && scope.isWithheld(type.name, f.name)) continue;
-    const lowered = scope.lower.expression(f.init, sourceFile, scope, diagnostics, f.type);
+    const lowered = scope.withSite(f.init, () =>
+      scope.lower.expression(f.init, sourceFile, scope, diagnostics, f.type),
+    );
     if (!lowered) continue;
     const retargeted = retargetIntLitCtx(lowered, f.init, f.type);
     const init =
@@ -180,7 +183,7 @@ export function lowerThis(
       sourceFile,
       node,
       cls !== undefined
-        ? `In a static member, "this" is the class "${cls}", which is not a value. Name one of ` +
+        ? `In a static member, "this" is the class "${writtenOwner(cls, sourceFile)}", which is not a value. Name one of ` +
             `its statics through it, "this.K" or "this.f()".`
         : '"this" names a method\'s object; a static function and a top-level function have none.',
     );
@@ -211,7 +214,7 @@ export function lowerNew(
       return undefined;
     }
     flat = cls;
-    shown = cls;
+    shown = writtenOwner(cls, sourceFile);
     dotted = cls;
   } else {
     const target = newTargetOf(node, sourceFile);
@@ -229,9 +232,9 @@ export function lowerNew(
       return undefined;
     }
   }
-  const name = instance ?? scope.qualifiedStruct(flat);
-  const struct = name === undefined ? undefined : scope.structByName(name);
-  if (name === undefined || struct === undefined) return undefined;
+  const name = instance ?? flat;
+  const struct = scope.structByName(name);
+  if (struct === undefined) return undefined;
   const decl = emittedCallee(scope, ctorFnName(name));
   const cf = decl === undefined ? undefined : classFunctionOf(decl);
   if (decl === undefined || cf?.kind !== 'ctor') {

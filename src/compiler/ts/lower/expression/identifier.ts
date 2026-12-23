@@ -13,7 +13,11 @@ import {
   isModuleDeclaration,
   isTypeAliasDeclaration,
 } from 'typescript/ast/is';
-import { lowerNamedFunctionValue } from '../../function-values/named.js';
+import {
+  functionAsValueSentence,
+  lowerNamedFunctionValue,
+  saidWhyNoResult,
+} from '../../function-values/named.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { f32T } from '../../../../core/ir/types.js';
@@ -31,6 +35,7 @@ import { removedConstantSentence } from '../../removed-names.js';
 import { refuseBareAtomic } from '../atomics.js';
 import { declarationOf } from '../closures.js';
 import { readModuleConst } from '../module-read.js';
+import { markUntypedIntegerRead } from '../../untyped-integer.js';
 import { workgroupStageMessage } from '../../stage-restrictions.js';
 import { unknownNameAlreadyReported } from '../../refused-names.js';
 import { unknownValueSentence } from '../../unknown-sentences.js';
@@ -88,6 +93,7 @@ export function lowerIdentifier(
     const asValue = lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);
     if (asValue !== undefined) return asValue;
     if (diagnostics.length > reported) return undefined;
+    if (saidWhyNoResult(node, sourceFile, scope)) return undefined;
     if (
       scope.resolveCallee(node.text) !== undefined ||
       scope.isGenericFunction(node.text) ||
@@ -99,10 +105,7 @@ export function lowerIdentifier(
         diagnostics,
         sourceFile,
         node,
-        `"${node.text}" is a function, and a shader has no function values: nothing at run ` +
-          `time can hold one, return one or choose between two. Call it where its value is ` +
-          `needed, "${node.text}(...)", or hand it to a parameter that takes a function ` +
-          `(Rule 8.18).`,
+        functionAsValueSentence(node.text),
         TS_CODES.UNSUPPORTED,
       );
       return undefined;
@@ -123,7 +126,10 @@ export function lowerIdentifier(
       return markInferredRead(
         markCarriedRead(
           markAbstractRead(
-            { op: 'param', type: binding.type, name: irNameOf(binding) },
+            markUntypedIntegerRead(
+              { op: 'param', type: binding.type, name: irNameOf(binding) },
+              binding,
+            ),
             node,
             binding.abstract,
           ),
@@ -177,7 +183,10 @@ export function lowerIdentifier(
         markCarriedRead(
           markAbstractRead(
             markQuotientRead(
-              { op: 'varref', type: binding.type, name: irNameOf(binding) },
+              markUntypedIntegerRead(
+                { op: 'varref', type: binding.type, name: irNameOf(binding) },
+                binding,
+              ),
               binding,
               node,
             ),

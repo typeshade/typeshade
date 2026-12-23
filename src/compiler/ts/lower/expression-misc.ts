@@ -16,14 +16,10 @@ import { captureArguments } from './local-functions/captures.js';
 import { lowerReferenceArgument } from './references.js';
 import { pushDiag } from './push-diag.js';
 import { TS_CODES } from '../codes.js';
-import {
-  declaresParamDefault,
-  noteFilledCall,
-  paramDefault,
-  requiredParamCount,
-} from './param-defaults.js';
+import { declaresParamDefault, requiredParamCount } from './param-defaults.js';
+import { defaultInScope, refuseHiddenReference } from './default-readers.js';
+import { noteReference } from '../sequence/references.js';
 import { refuseUnsupportedDefault } from './local-default-reads.js';
-import { eachExpr } from '../../../core/ir/visit.js';
 import { absentLiteral, absentOf, isOptional, optionalInner, presentOf } from '../optional.js';
 import { convertOptional, lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
 import { functionTypeOf, shapeOf } from './function-types.js';
@@ -31,11 +27,18 @@ import type { FunctionShape } from './function-types.js';
 import {
   hoistedArguments,
   isElastic,
-  optionalForDefault,
   takenArguments,
-  valueOrDefault,
   type ElasticShape,
 } from './omitted-arguments.js';
+import { lowerIntoPlace, readsCounterAs } from './counter-reading.js';
+import {
+  noteFilled,
+  optionalForDefault,
+  reachesDefault,
+  type Filling,
+  valueOrDefault,
+  writtenDefault,
+} from './optional-arguments.js';
 
 const isCallOrNew = (node: Expression): node is CallExpression | NewExpression =>
   isCallExpression(node) || isNewExpression(node);
@@ -111,54 +114,75 @@ export function lowerUserCall(
   const preLowered =
     given !== undefined && (hoisted !== null || isElastic(handed)) ? given.slice(0, takes) : given;
   const args: Expr[] = [...leading];
+  const owner = scope.owner();
+  const mayOmit = (at: number): boolean =>
+    handed === undefined || handed.omittable?.[at - leading.length] === true;
+  const filling = (arg: Expression, at: number): Filling => ({
+    decl,
+    index: at,
+    arg,
+    later: written.slice(at - leading.length + 1),
+    shown,
+    scope,
+    sourceFile,
+    diagnostics,
+  });
+  const orDefault = (value: Expr, arg: Expression, at: number): Expr | null | undefined =>
+    (mayOmit(at) || isIdentifier(arg)) && reachesDefault(value, decl, at)
+      ? valueOrDefault(value, filling(arg, at))
+      : value;
   if (preLowered !== undefined) {
     for (const [i, value] of preLowered.entries()) {
       const want = decl.params[leading.length + i]?.type;
       const inner = optionalInner(want);
       const fitted =
         inner === undefined
-          ? isOptional(value.type) && declaresParamDefault(decl, leading.length + i)
-            ? (valueOrDefault(value, want!, decl, leading.length + i, scope) ?? value)
-            : value
+          ? orDefault(value, written[i]!, leading.length + i)
           : typeKey(value.type) === typeKey(inner)
             ? presentOf(want!, value)
             : convertOptional(value, want!, written[i]!, sourceFile, scope, diagnostics);
-      if (fitted === undefined) return undefined;
+      if (!fitted) return undefined;
       args.push(fitted);
     }
   } else {
     for (const [i, arg] of written.entries()) {
-      const param = decl.params[leading.length + i];
+      const at = leading.length + i;
+      const param = decl.params[at];
       if (param?.mode === 'inout') {
         const place = lowerReferenceArgument(arg, param, shown, sourceFile, scope, diagnostics);
         if (!place) return undefined;
         args.push(place);
         continue;
       }
-      const optionalHeld = optionalForDefault(arg, decl, leading.length + i, scope);
-      const lowered = scope.lower.expression(
+      const filled = mayOmit(at) ? writtenDefault(filling(arg, at), owner, node) : undefined;
+      if (filled === null) return undefined;
+      if (filled !== undefined) {
+        args.push(filled);
+        continue;
+      }
+      const lowered = lowerIntoPlace(
         arg,
+        (mayOmit(at) || isIdentifier(arg)
+          ? optionalForDefault(arg, decl, at, sourceFile, scope)
+          : undefined) ?? param?.type,
         sourceFile,
         scope,
         diagnostics,
-        optionalHeld ?? decl.params[leading.length + i]?.type,
       );
       if (!lowered) return undefined;
-      const chosen =
-        optionalHeld === undefined
-          ? lowered
-          : valueOrDefault(lowered, param!.type, decl, leading.length + i, scope);
-      if (chosen === undefined) return undefined;
+      const chosen = orDefault(lowered, arg, at);
+      if (!chosen) return undefined;
       args.push(chosen);
     }
   }
   const supplied = args.length;
   let broken = false;
-  const owner = scope.owner();
   // Implements: Rule 8.18
   for (let i = args.length; i < decl.params.length; i++) {
+    if (refuseHiddenReference(decl, i, shown, node, sourceFile, scope, diagnostics))
+      return undefined;
     const filled =
-      paramDefault(decl, i, (n) => scope.structByName(n)) ??
+      defaultInScope(decl, i, scope) ??
       (handed?.omittable?.[i - leading.length] === true && isOptional(decl.params[i]!.type)
         ? absentOf(decl.params[i]!.type, optionalInner(decl.params[i]!.type)!, (n) =>
             scope.structByName(n),
@@ -169,11 +193,7 @@ export function lowerUserCall(
       break;
     }
     args.push(filled);
-    if (owner) {
-      eachExpr(filled, (e) => {
-        if (e.op === 'call' && e.declRef !== undefined) noteFilledCall(owner, e.fn, node);
-      });
-    }
+    if (owner) noteFilled(filled, owner, node);
   }
   if (broken) {
     for (let i = args.length; i < decl.params.length; i++)
@@ -220,6 +240,8 @@ export function lowerUserCall(
       return undefined;
     }
   }
+  for (const [i, arg] of args.entries())
+    if (i < supplied) noteReference(arg, written[i - leading.length], sourceFile);
   const call = userCallExpr(decl, args, node, sourceFile);
   return wrapHandedResult(call, node, scope, sourceFile, diagnostics);
 }
@@ -269,15 +291,28 @@ export function mathResultType(fn: string, args: readonly Expr[]): ShaderType {
   return first;
 }
 
-export function lowerGenericCall(
+export function lowerNamedGenericCall(
   node: CallExpression,
   name: string,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined {
+  const emitted = scope.genericName(name);
+  return emitted === undefined
+    ? undefined
+    : lowerGenericCall(node, emitted, name, sourceFile, scope, diagnostics);
+}
+
+export function lowerGenericCall(
+  node: CallExpression,
+  emitted: string,
   shown: string,
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const functionParams = scope.functionParamsOf(name);
+  const functionParams = scope.functionParamsOf(emitted);
   const takesFunction = withoutValueArguments(functionParams, node, sourceFile, scope);
   const lowered: (Expr | undefined)[] = [];
   const written: Expression[] = [];
@@ -303,7 +338,7 @@ export function lowerGenericCall(
     written.push(arg);
     argTypes.push(one?.type);
   }
-  const decl = scope.instantiateGeneric(name, node, argTypes, sourceFile, diagnostics);
+  const decl = scope.instantiateGeneric(emitted, node, argTypes, sourceFile, diagnostics);
   if (!decl) return undefined;
   const leading = captureArguments(decl, shown, node, sourceFile, scope, diagnostics);
   if (leading === undefined) return undefined;
@@ -311,9 +346,9 @@ export function lowerGenericCall(
   for (const [i, value] of lowered.entries()) {
     const want = decl.params[leading.length + i]?.type;
     const one =
-      value !== undefined && !wantsContext(value, want)
+      value !== undefined && !wantsContext(value, want) && !readsCounterAs(want, written[i]!, scope)
         ? value
-        : scope.lower.expression(written[i]!, sourceFile, scope, diagnostics, want);
+        : lowerIntoPlace(written[i]!, want, sourceFile, scope, diagnostics);
     if (one === undefined) return undefined;
     values.push(one);
   }

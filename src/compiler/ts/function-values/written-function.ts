@@ -8,6 +8,7 @@ import { authorTypeText, type LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { liftWritten } from '../lower/function-args.js';
 import { lowerPropertyAccess } from '../lower/expression-prop.js';
+import { receiverOf, type ReceiverRead } from '../lower/receiver.js';
 import { memberFunctionOf } from '../lower/class-access/checks.js';
 import { classFunctionOf, methodFnName } from '../lower/class-methods/model.js';
 import type { ClassFunction } from '../lower/class-methods/model.js';
@@ -27,6 +28,8 @@ import { isOptional, mayBeOptional, optionalT } from '../optional.js';
 import { isElastic } from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT } from './registry.js';
 import { ownParameters } from '../structs/field-function.js';
+import { namespaceMemberCallee, emittedMemberAt } from '../file-function.js';
+import { functionAsValueSentence, lowerNamedFunctionValue, saidWhyNoResult } from './named.js';
 import { emittedCallee } from '../emitted-callee.js';
 import { nodeRunTable } from '../source-file/run-state.js';
 
@@ -103,6 +106,7 @@ function staticMethodOf(
   if (scope.resolve(on.text) !== undefined || scope.structByName(on.text) === undefined) {
     return undefined;
   }
+  if (scope.declaredName(on.text) !== on.text) return undefined;
   const decl = emittedCallee(scope, methodFnName(on.text, emittedMemberName(node.name.text)));
   const cf = decl === undefined ? undefined : classFunctionOf(decl);
   return decl !== undefined && cf?.kind === 'static' && cf.member === node.name.text
@@ -112,12 +116,12 @@ function staticMethodOf(
 
 function instanceMethodOf(
   node: PropertyAccessExpression,
-  sourceFile: SourceFile,
   scope: LoweringScope,
+  readReceiver: ReceiverRead,
 ): MethodValue | undefined {
   if (node.questionDotToken !== undefined) return undefined;
   const diagnostics: TsCompilerDiagnostic[] = [];
-  const receiver = scope.lower.expression(node.expression, sourceFile, scope, diagnostics);
+  const receiver = readReceiver(diagnostics);
   const owner = receiver?.type.kind === 'struct' ? receiver.type.name : undefined;
   const found =
     owner === undefined ? undefined : memberFunctionOf(owner, node.name.text, 'method', scope);
@@ -156,9 +160,24 @@ export function lowerMethod(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const method = staticMethodOf(node, scope) ?? instanceMethodOf(node, sourceFile, scope);
+  if (namespaceMemberCallee(node) !== undefined) {
+    const reported = diagnostics.length;
+    const held = lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);
+    if (held !== undefined || diagnostics.length > reported) return held;
+    if (
+      scope.declarationRefused(emittedMemberAt(node)!) ||
+      saidWhyNoResult(node, sourceFile, scope)
+    ) {
+      return undefined;
+    }
+    const message = functionAsValueSentence(node.getText(sourceFile));
+    diagnostics.push(makeDiagnostic(sourceFile, node, message, TS_CODES.UNSUPPORTED));
+    return undefined;
+  }
+  const readReceiver = receiverOf(node, sourceFile, scope, diagnostics);
+  const method = staticMethodOf(node, scope) ?? instanceMethodOf(node, scope, readReceiver);
   if (method === undefined || method.cf.node === undefined) {
-    return lowerPropertyAccess(node, sourceFile, scope, diagnostics);
+    return lowerPropertyAccess(node, sourceFile, scope, diagnostics, readReceiver);
   }
   const written = ownParameters(method.cf.node);
   const signature = functionValueSignature(contextual);

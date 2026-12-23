@@ -26,13 +26,21 @@ export function targetRoot(e: Expr): string | undefined {
   return rootName(e);
 }
 
+const NO_FUNCTION_TABLE: FnWrites = new Map();
+
+export function localsWrittenIn(body: readonly Stmt[]): ReadonlySet<string> {
+  const out = new Set<string>();
+  collectMutatedRoots(body, out, NO_FUNCTION_TABLE);
+  return out;
+}
+
 export function collectMutatedRoots(
   body: readonly Stmt[],
   out: Set<string>,
-  writes?: FnWrites,
+  writes: FnWrites,
 ): void {
   for (const s of body) {
-    if (writes !== undefined) calleeWritesOf(s, writes, out);
+    calleeWritesOf(s, writes, out);
     if (s.s === 'assign' || s.s === 'assignOp') {
       const r = targetRoot(s.target);
       if (r !== undefined) out.add(r);

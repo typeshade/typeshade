@@ -47,8 +47,14 @@ export function proveLoop(
   const early = earlyExit(loop.body);
   if (early !== undefined) return refuse(early);
 
-  const effect = callEffects(loop.body, c);
+  const header: ForStmt = { ...loop, body: [] };
+  const effect = callEffects([header, ...loop.body], c);
   if (effect !== undefined) return refuse(effect);
+  const writtenByHeader = writesIn([header], c).find((w) => w.root !== i);
+  if (writtenByHeader !== undefined) {
+    const { root: name, at } = writtenByHeader;
+    return refuse({ rule: 'R3', why: 'header', name, at });
+  }
 
   const local = new Set<string>();
   const lets = new Map(outerLets);
@@ -63,8 +69,11 @@ export function proveLoop(
   walk(loop.body, (st) => {
     if (st.s === 'for' && st.counted !== undefined) {
       local.add(st.counted.name);
-      if (st.counted.op === 'add' && st.counted.step === 1 && st.counted.start === 0)
-        inner.set(st.counted.name, boundOf(st));
+      const steadyRange =
+        st.counted.op === 'add' && st.counted.step === 1 && st.counted.start === 0;
+      const { name } = st.counted;
+      if (steadyRange && !writesIn(st.body, c).some((w) => w.root === name))
+        inner.set(name, boundOf(st));
     }
   });
 
@@ -106,7 +115,12 @@ export function proveLoop(
     if (whole && first.target.type.kind !== 'array') {
       const op = first.combine?.op;
       if (op === undefined || ws.some((w) => w.combine?.op !== op || reads(w.combine.with, root)))
-        return refuse({ rule: 'R3', why: 'carried', name: root, at: first.at });
+        return refuse({
+          rule: 'R3',
+          why: ws.find((w) => w.ordered !== undefined)?.ordered ?? 'carried',
+          name: root,
+          at: first.at,
+        });
       reductions.push({ name: root, op, type: first.target.type });
       continue;
     }

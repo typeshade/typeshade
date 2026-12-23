@@ -52,7 +52,8 @@ export interface WordMemory {
 
 export interface JournalEntry {
   readonly undo: () => void;
-  readonly redo: () => void;
+  readonly redo: (holderNow: <T extends object>(holder: T) => T) => void;
+  readonly replaced?: readonly [before: object, after: object];
 }
 
 export type Step<T> = Generator<StepEvent, T, void>;

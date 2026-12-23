@@ -1,32 +1,37 @@
-// === The `tshc` command, over an injected host ===
+// === The `typeshade` command, over an injected host ===
 //
 // Argument parsing, file discovery and output, with every filesystem and process call behind
-// `CliHost`. `bin.ts` supplies the Node host; a test supplies an in-memory one. Keeping the
+// `CliHost`. `command.ts` supplies the Node host; a test supplies an in-memory one. Keeping the
 // command host-free is what keeps `src/` free of host types (tsconfig.json `types: []`), which
 // the library has never needed and the command should not be the reason it starts to.
 
 import { checkDocuments, type CheckDocument } from '../language-service/check.js';
-import { CHECK_FORMATS, formatCheckReport, type CheckFormat } from './format.js';
+import { formatCheckReport } from './format.js';
 import { resolvePath, relativeTo } from './paths.js';
 import { inheritedRules, isIgnored, parseIgnoreFile, type IgnoreRule } from './ignore.js';
 import { initializeProject } from './init.js';
 import { migrateSource } from './migrate.js';
+import { unwrittenView } from './unwritten-view.js';
 import {
   formatBuildErrors,
   hostFace,
   hostViewPath,
   isShaderModulePath,
 } from '../compiler/ts/host-face.js';
+import { parseArgs } from './parse-args.js';
 
 /** What the command needs from its host. Paths are absolute, joined with `/`. */
 export interface CliHost {
   /** The working directory, absolute. */
   readonly cwd: string;
   readFile(path: string): string | undefined;
-  /** Write `text` to the file at `path`, replacing it; `tshc sync` writes host views. */
+  /** Write `text` to the file at `path`, replacing it; `typeshade sync` writes host views. */
   writeFile(path: string, text: string): void;
   /** `'file'`, `'directory'`, or `undefined` when nothing is at `path`. */
   kind(path: string): 'file' | 'directory' | undefined;
+  isSymbolicLink(path: string): boolean;
+  realPath(path: string): string | undefined;
+  readonly home?: string | undefined;
   /** The names directly inside the directory at `path`. */
   list(path: string): readonly string[];
   stdout(text: string): void;
@@ -44,10 +49,10 @@ const SKIPPED_DIRECTORIES = new Set(['node_modules', 'dist', '.git']);
 /** The file suffix a directory walk collects, the same default filter the Vite plugin uses. */
 const SHADE_SUFFIX = '.shade.ts';
 
-export const USAGE = `Usage: tshc check [options] [paths...]
-       tshc sync [--check] [--allow-empty] [paths...]
-       tshc init [--project <host-tsconfig.json>] [directory]
-       tshc migrate [--check] [paths...]
+export const USAGE = `Usage: typeshade check [options] [paths...]
+       typeshade sync [--check] [--allow-empty] [paths...]
+       typeshade init [--project <host-tsconfig.json>] [--agents | --no-agents] [directory]
+       typeshade migrate [--check] [paths...]
 
 Checks "use typeshade" files the way the editor does, and runs the WGSL and GLSL
 backends the way compile() does. A directory is searched for *.shade.ts files
@@ -78,11 +83,15 @@ fails when a file would
 change.
 
 init configures a Vite project explicitly, preserves unrelated settings and comments,
-and refuses conflicts before writing. Repeating it makes no changes.
+and refuses conflicts before writing. Repeating it makes no changes. The first set-up
+also writes a marked section for coding agents in AGENTS.md; a later run renews the
+section that is there. It never edits a CLAUDE.md.
 
 Options:
   --allow-empty               check/sync: succeed when no shader file exists yet
   --project <path>            init: select the host tsconfig within the project
+  --agents                    init: add the AGENTS.md section to a set-up project
+  --no-agents                 init: leave AGENTS.md as it is
   --check                     sync: check the views instead of writing them
                               migrate: report the files instead of rewriting them
   --format <text|short|json>  text (default): each diagnostic with its source line
@@ -121,83 +130,6 @@ function walk(
   }
 }
 
-interface ParsedArgs {
-  readonly command?: string | undefined;
-  readonly paths: readonly string[];
-  readonly format: CheckFormat;
-  readonly deprecations: boolean;
-  readonly check: boolean;
-  readonly allowEmpty: boolean;
-  readonly project?: string | undefined;
-  readonly help: boolean;
-  readonly version: boolean;
-  readonly error?: string;
-}
-
-function parseArgs(argv: readonly string[]): ParsedArgs {
-  let command: string | undefined;
-  const paths: string[] = [];
-  let format: CheckFormat = 'text';
-  let deprecations = false;
-  let check = false;
-  let allowEmpty = false;
-  let project: string | undefined;
-  let help = false;
-  let version = false;
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]!;
-    if (arg === '-h' || arg === '--help') help = true;
-    else if (arg === '-v' || arg === '--version') version = true;
-    else if (arg === '--deprecations') deprecations = true;
-    else if (arg === '--check') check = true;
-    else if (arg === '--allow-empty') allowEmpty = true;
-    else if (arg === '--project' || arg.startsWith('--project=')) {
-      project = arg === '--project' ? argv[++i] : arg.slice('--project='.length);
-      if (!project)
-        return {
-          paths,
-          format,
-          deprecations,
-          check,
-          allowEmpty,
-          help,
-          version,
-          error: '--project needs a host tsconfig path.',
-        };
-    } else if (arg === '--format' || arg.startsWith('--format=')) {
-      const value = arg === '--format' ? argv[++i] : arg.slice('--format='.length);
-      if (!(CHECK_FORMATS as readonly string[]).includes(value ?? '')) {
-        return {
-          paths,
-          format,
-          deprecations,
-          check,
-          allowEmpty,
-          project,
-          help,
-          version,
-          error: `--format takes one of ${CHECK_FORMATS.join(', ')}; got ${value === undefined ? 'nothing' : JSON.stringify(value)}.`,
-        };
-      }
-      format = value as CheckFormat;
-    } else if (arg.startsWith('-')) {
-      return {
-        paths,
-        format,
-        deprecations,
-        check,
-        allowEmpty,
-        project,
-        help,
-        version,
-        error: `Unknown option ${arg}.`,
-      };
-    } else if (command === undefined) command = arg;
-    else paths.push(arg);
-  }
-  return { command, paths, format, deprecations, check, allowEmpty, project, help, version };
-}
-
 /**
  * Runs the command line `argv` (the arguments after the program name) against `host` and
  * returns the exit status: 0 when no error diagnostic was found, 1 when one was, and 2 when
@@ -206,7 +138,7 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
 export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): number {
   const args = parseArgs(argv);
   if (args.error !== undefined) {
-    host.stderr(`tshc: ${args.error}\n\n${USAGE}`);
+    host.stderr(`typeshade: ${args.error}\n\n${USAGE}`);
     return 2;
   }
   if (args.version) {
@@ -226,18 +158,23 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
       args.format !== 'text'
     ) {
       host.stderr(
-        'tshc init: use one project directory and optional --project <host-tsconfig.json>.\n',
+        'typeshade init: use one project directory and optional --project <host-tsconfig.json>, --agents or --no-agents.\n',
       );
       return 2;
     }
-    return initializeProject(resolvePath(host.cwd, args.paths[0] ?? '.'), host, args.project);
+    const root = resolvePath(host.cwd, args.paths[0] ?? '.');
+    return initializeProject(root, host, info.version, args.project, args.agents);
   }
   if (args.project !== undefined) {
-    host.stderr('tshc: --project belongs to tshc init.\n');
+    host.stderr('typeshade: --project belongs to typeshade init.\n');
+    return 2;
+  }
+  if (args.agents !== undefined) {
+    host.stderr('typeshade: --agents and --no-agents belong to typeshade init.\n');
     return 2;
   }
   if (args.command !== 'check' && args.command !== 'sync' && args.command !== 'migrate') {
-    host.stderr(`tshc: unknown command ${JSON.stringify(args.command)}.\n\n${USAGE}`);
+    host.stderr(`typeshade: unknown command ${JSON.stringify(args.command)}.\n\n${USAGE}`);
     return 2;
   }
 
@@ -246,7 +183,7 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
     const path = resolvePath(host.cwd, given);
     const kind = host.kind(path);
     if (kind === undefined) {
-      host.stderr(`tshc: no file or directory at ${given}.\n`);
+      host.stderr(`typeshade: no file or directory at ${given}.\n`);
       return 2;
     }
     if (kind === 'file') files.push(path);
@@ -261,7 +198,7 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
       return 0;
     }
     host.stderr(
-      `tshc: no ${SHADE_SUFFIX} files under ${args.paths.length > 0 ? args.paths.join(', ') : 'the working directory'}.\n`,
+      `typeshade: no ${SHADE_SUFFIX} files under ${args.paths.length > 0 ? args.paths.join(', ') : 'the working directory'}.\n`,
     );
     return 2;
   }
@@ -273,7 +210,7 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
   for (const path of unique) {
     const text = host.readFile(path);
     if (text === undefined) {
-      host.stderr(`tshc: cannot read ${relativeTo(host.cwd, path)}.\n`);
+      host.stderr(`typeshade: cannot read ${relativeTo(host.cwd, path)}.\n`);
       return 2;
     }
     docs.push({ path: relativeTo(host.cwd, path), uri: path, text });
@@ -295,7 +232,7 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
 }
 
 /**
- * `tshc sync`: write the host view of each shader module beside it (surface §64), or with
+ * `typeshade sync`: write the host view of each shader module beside it (surface §64), or with
  * `check`, report each one that is missing or stale and write nothing. A module that does not
  * compile has no view; its errors are printed, and the status is 1.
  */
@@ -307,13 +244,13 @@ function sync(files: readonly string[], host: CliHost, check: boolean): number {
     const shown = relativeTo(host.cwd, path);
     if (!isShaderModulePath(path)) {
       host.stderr(
-        `tshc: ${shown} is not named *.shade.ts; a host imports a shader module by that name (Rule 3.8).\n`,
+        `typeshade: ${shown} is not named *.shade.ts; a host imports a shader module by that name (Rule 3.8).\n`,
       );
       return 2;
     }
     const text = host.readFile(path);
     if (text === undefined) {
-      host.stderr(`tshc: cannot read ${shown}.\n`);
+      host.stderr(`typeshade: cannot read ${shown}.\n`);
       return 2;
     }
     // The shader files the module imports, read from disk (Rule 3.9): beside it, or a package's,
@@ -334,14 +271,13 @@ function sync(files: readonly string[], host: CliHost, check: boolean): number {
     }
     const viewPath = hostViewPath(path);
     const viewShown = relativeTo(host.cwd, viewPath);
-    if (host.readFile(viewPath) === face.view) {
+    if (host.kind(viewPath) === 'file' && host.readFile(viewPath) === face.view) {
       current++;
       continue;
     }
-    if (check) {
-      host.stderr(
-        `${viewShown} is ${host.kind(viewPath) === 'file' ? 'stale' : 'missing'}; run tshc sync.\n`,
-      );
+    const unwritten = unwrittenView(host, viewPath, viewShown, check);
+    if (unwritten !== undefined) {
+      host.stderr(unwritten);
       status = 1;
       continue;
     }
@@ -360,7 +296,7 @@ function sync(files: readonly string[], host: CliHost, check: boolean): number {
 }
 
 /**
- * `tshc migrate`: rewrite each file to the language's own forms, the stage attributes of change
+ * `typeshade migrate`: rewrite each file to the language's own forms, the stage attributes of change
  * 0130, the attribute types of change 0111 and the built-in value without its type of change
  * 0135, or with `check`, name each file that would change and write nothing.
  * A form the rewrite leaves as written is printed with its line; it does not fail the command.
@@ -371,14 +307,15 @@ function migrate(files: readonly string[], host: CliHost, check: boolean): numbe
     const shown = relativeTo(host.cwd, path);
     const text = host.readFile(path);
     if (text === undefined) {
-      host.stderr(`tshc: cannot read ${shown}.\n`);
+      host.stderr(`typeshade: cannot read ${shown}.\n`);
       return 2;
     }
     const result = migrateSource(text, path);
     for (const why of result.skipped) host.stderr(`${shown}: ${why}; left as written.\n`);
     if (result.text === text) continue;
     changed++;
-    if (check) host.stderr(`${shown} writes a form tshc migrate rewrites; run tshc migrate.\n`);
+    if (check)
+      host.stderr(`${shown} writes a form typeshade migrate rewrites; run typeshade migrate.\n`);
     else {
       host.writeFile(path, result.text);
       host.stdout(`migrated ${shown}\n`);

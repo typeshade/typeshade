@@ -4,7 +4,7 @@ import { calleeAt, declaredLocally } from './callee-at.js';
 
 const WRITTEN_CONVERSION = /^(f32|f16|f64|i32|u32|bool|vec[234][fiuh]|mat[234](x[234])?[fh])$/;
 export const TYPED_BUILTIN =
-  /^(f32|f16|f64|i32|u32|bool|vec[234][fiuh]?|mat[234](x[234])?[fh]?|array)$/;
+  /^(__f64ToI32|f32|f16|f64|i32|u32|bool|vec[234][fiuh]?|mat[234](x[234])?[fh]?|array)$/;
 
 const TYPED_CONSTRUCTOR = /^(f32|f16|f64|i32|u32|bool|vec[234][fiuh]?|mat[234](x[234])?[fh]?)$/;
 

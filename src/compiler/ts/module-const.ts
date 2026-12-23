@@ -1,12 +1,7 @@
 // Implements: Rule 6.3, Rule 7.4 (docs/language-design.md; traced in reqs/).
 
 import { exportedConstant } from './abstract-const.js';
-import {
-  abstractConstFor,
-  hasNoWrittenType,
-  noteIntegerRead,
-  recordModuleAbstractConst,
-} from './abstract-const.js';
+import { abstractConstFor, hasNoWrittenType, noteIntegerRead } from './abstract-const.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import { SyntaxKind } from 'typescript/ast';
 import type {
@@ -31,8 +26,7 @@ import {
 import { isValueExprType } from './module-const/value-expr-type.js';
 import { isStageCall } from './stage-call.js';
 import type { ConstDecl, Expr, StructDecl } from '../../core/ir/nodes.js';
-import type { ShaderType } from '../../core/ir/types.js';
-import { f64T } from '../../core/ir/types.js';
+import { f64T, type ShaderType } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import {
   LoweringScope,
@@ -42,8 +36,7 @@ import {
   sameFile,
   writtenText,
 } from './context.js';
-import type { DeclaredSymbolSink } from './symbols.js';
-import { captureExpressionRecords } from './symbols.js';
+import { captureExpressionRecords, type DeclaredSymbolSink } from './symbols.js';
 import { captureValueTypes } from './lower/optional-values/value-types.js';
 import { mapTsTypeToShaderType } from './type-map.js';
 import { refuseOptionalAt } from './optional.js';
@@ -75,7 +68,7 @@ import { writtenStaticFields } from './class-names.js';
 import { emittedMemberName, writtenMemberName } from './class-names/member-names.js';
 import { holdsFunction } from './class-names/method-shape.js';
 import { isStaticMember } from './class-names/member-modifiers.js';
-import { shadowedStaticFields } from './class-names/static-fields.js';
+import { emittedClassName, shadowedStaticFields } from './class-names/static-fields.js';
 import {
   declaredCallIn,
   writtenModuleName,
@@ -84,6 +77,8 @@ import {
 } from './module-names.js';
 import { staticConstName } from './static-const-name.js';
 import { collectEnum } from './module-const/enum-consts.js';
+import { recordModuleConstant } from './abstract-const/module-constants.js';
+import { untypedIntegerConst } from './untyped-integer.js';
 
 const constantShown = (
   decl: VariableDeclaration | PropertyDeclaration,
@@ -121,9 +116,8 @@ export function collectModuleConsts(
   symbols?: DeclaredSymbolSink,
   structs: readonly StructDecl[] = [],
 ): ConstDecl[] {
-  const scope = createLoweringScope(undefined, symbols);
+  const scope = createLoweringScope(undefined, symbols, 'constant');
   scope.setStructs(structs);
-  scope.markModuleScope('constant');
   const out: ConstDecl[] = [];
   const valueExprs = new Map<string, Expr>();
   const sites: { stmt: Statement; prefix: string }[] = [];
@@ -131,6 +125,7 @@ export function collectModuleConsts(
     sites.push({ stmt, prefix });
   });
   for (const { stmt, prefix } of sites) {
+    scope.setSite(stmt);
     if (isClassDeclaration(stmt) && stmt.name) {
       const written = writtenStaticFields(sourceFile);
       const shadowed = shadowedStaticFields(stmt);
@@ -154,7 +149,7 @@ export function collectModuleConsts(
           continue;
         }
         const previousClass = scope.staticClass();
-        scope.setStaticClass(stmt.name.text);
+        scope.setStaticClass(emittedClassName(stmt));
         let c: ConstDecl | undefined;
         try {
           c = lowerOne(
@@ -209,7 +204,7 @@ export function collectModuleConsts(
       if (moduleVarSpace(decl.type) !== undefined) continue;
       if (localFunctionOf(decl) !== undefined) continue;
       if (decl.initializer !== undefined && isStageCall(decl.initializer)) continue;
-      if (isMixinApplication(decl, sourceFile)) continue;
+      if (isMixinApplication(decl)) continue;
       const c = lowerOne(
         decl,
         sourceFile,
@@ -580,14 +575,19 @@ function lowerOne(
           isPropertyDeclaration(decl) ? 'static' : 'const',
         )
       : undefined;
-  if (abstract !== undefined) recordModuleAbstractConst(sourceFile, name, abstract);
+  const constant = recordModuleConstant(sourceFile, name, {
+    ...(abstract !== undefined ? { abstract } : {}),
+    ...(hasNoWrittenType(decl, sourceFile)
+      ? untypedIntegerConst(type, init, decl.initializer)
+      : {}),
+  });
   scope.define({
     kind: 'module',
     name,
     type,
     mutable: false,
     constValue: typeof folded === 'boolean' ? folded : value,
-    ...(abstract !== undefined ? { abstract } : {}),
+    ...constant,
   });
   scope.recordDeclaration(sourceFile, decl.name, { name, kind: 'const', type });
   return called

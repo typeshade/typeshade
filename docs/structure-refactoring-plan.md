@@ -110,7 +110,7 @@ The non-test lines of the baseline fell from 147,411 to 147,393.
   The tree has 267 files above 400 lines, so four are skipped:
   `src/algorithms/face.ts`, `src/core/libm/explog.generated.ts`, `src/core/libm/explog.shade.ts`
   and `src/core/libm/trig.shade.ts`.
-  Their split belongs to their generators (`scripts/bake-common-modules.ts`, `bun run bake:libm`, `tshc sync`), not to this plan.
+  Their split belongs to their generators (`scripts/bake-common-modules.ts`, `bun run bake:libm`, `typeshade sync`), not to this plan.
 - `src/core/coverage/*` is typed data that `scripts/bake-capability-coverage.ts` reads and checks.
   The script writes `docs/capability-coverage.md` and parts of `docs/language-design.md`, not these files.
   A split of `src/core/coverage/` keeps the output of `bun run bake:capability-coverage` byte-identical.
@@ -946,7 +946,7 @@ Items 2, 5, 7 and 8 are CI work for a slice (item 10), and item 6 with one excep
 the affected set took 11 minutes for one comment-removal slice, and CI runs the pinned unit shards on every slice.
 
 1. `bun install --frozen-lockfile`
-2. CI runs `bun run build`. Locally run `bunx tsc --noEmit -p tsconfig.json`.
+2. CI runs `bun run build`. Locally run `bun check -p tsconfig.json`.
 3. `bun run lint`
 4. `bun run format:check`
 5. The tests that read the text of other files, not the affected set:
@@ -1169,20 +1169,20 @@ What a pass does not prove:
     A draft pull request runs no gate (owner request, 2026-11-24: "CI랑 관계없이 로컬에서 먼저 처리한 다음, 머지 직전이 아니라면 CI는 넘기는 방법은 안될까요"). Work is verified locally.
     CI runs once the pull request is marked ready for review, and on each push while it is ready.
 
-    | Job                                                 | documents | `Move: comments` | `Move: pure`                 | code (and every push to `main`) |
-    | --------------------------------------------------- | --------- | ---------------- | ---------------------------- | ------------------------------- |
-    | `change scope`                                      | runs      | runs             | runs                         | runs                            |
-    | `source and policy checks`                          | runs      | runs             | runs                         | runs                            |
-    | `pinned TypeScript unit shards` (3)                 | runs      | runs             | runs                         | runs                            |
-    | `typecheck + unit` (required)                       | runs      | runs             | runs                         | runs                            |
-    | `traceability (Doorstop)` (required)                | runs      | runs             | runs                         | runs                            |
-    | `consumer types (TypeScript 5.9.3, 6.0.3)`          | skipped   | skipped          | skipped                      | runs                            |
-    | `compile gate (Tint + WebGL2)` (required)           | skipped   | skipped          | runs                         | runs                            |
-    | `user journeys (packed tarball, WebGPU)` (required) | skipped   | skipped          | runs                         | runs                            |
-    | `render gate (WebGPU + pixel golden)`               | skipped   | skipped          | skipped                      | runs                            |
-    | `perf gate (instrument, SwiftShader)`               | skipped   | skipped          | skipped                      | runs                            |
-    | `package-smoke.yml`: build, then smoke              | not run   | skipped          | one smoke, Linux and Node 24 | five smokes                     |
-    | `downstream.yml`: `TypeNN candidate (build + CPU)`  | not run   | skipped          | runs                         | runs                            |
+    | Job                                                 | documents | `Move: comments` | `Move: pure`                 | code (and a run on `main`) |
+    | --------------------------------------------------- | --------- | ---------------- | ---------------------------- | -------------------------- |
+    | `change scope`                                      | runs      | runs             | runs                         | runs                       |
+    | `source and policy checks`                          | runs      | runs             | runs                         | runs                       |
+    | `pinned TypeScript unit shards` (3)                 | runs      | runs             | runs                         | runs                       |
+    | `typecheck + unit` (required)                       | runs      | runs             | runs                         | runs                       |
+    | `traceability (Doorstop)` (required)                | runs      | runs             | runs                         | runs                       |
+    | `consumer types (TypeScript 5.9.3, 6.0.3)`          | skipped   | skipped          | skipped                      | runs                       |
+    | `compile gate (Tint + WebGL2)` (required)           | skipped   | skipped          | runs                         | runs                       |
+    | `user journeys (packed tarball, WebGPU)` (required) | skipped   | skipped          | runs                         | runs                       |
+    | `render gate (WebGPU + pixel golden)`               | skipped   | skipped          | skipped                      | runs                       |
+    | `perf gate (instrument, SwiftShader)`               | skipped   | skipped          | skipped                      | runs                       |
+    | `package-smoke.yml`: build, then smoke              | not run   | skipped          | one smoke, Linux and Node 24 | five smokes                |
+    | `downstream.yml`: `TypeNN candidate (build + CPU)`  | not run   | skipped          | runs                         | runs                       |
 
     A skipped required check reports success to the ruleset, as it does for a documents-only pull request.
     `package-smoke.yml` and `downstream.yml` cannot read a job of `ci.yml`.
@@ -1190,11 +1190,11 @@ What a pass does not prove:
 
     Limits:
     - A skipped gate runs on the push to `main` after the merge (`on.push.branches: [main]` of each workflow).
-      A run on `main` is never cancelled by a later push: `concurrency` of the three workflows sets
-      `cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}`.
-      Each commit of `main` also has its own `concurrency` group (`github.sha`), because GitHub replaces a waiting run of a group with a newer one.
-      Rule 13.4 and change `0147` record this exception.
-      A failure there marks the commit on `main` red and notifies the account that merged and the watchers of Actions.
+      The pushes to `main` share one `concurrency` group in each of the three workflows, with `cancel-in-progress` false for `main`.
+      The run in progress finishes, and GitHub keeps only the newest waiting run, so a commit of `main` can have no run of its own.
+      A later run holds its change. When the run of the newest commit of `main` is cancelled, the merging agent runs it again.
+      Rule 13.4 and change `0213` record this.
+      A failure there marks the commit of that run red and notifies the account that merged it and the watchers of Actions.
       No workflow opens an issue or reverts the commit.
     - A pull request runs its own copy of the workflow, the action and the checker. A range could lie to skip gates.
       A range that edits `.github/` or `scripts/move-purity/` is not pure, but the orchestrating agent still runs

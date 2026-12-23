@@ -48,6 +48,17 @@ export function t(vi: u32): u32 {
 `;
 const MISMATCH = 'Function "t" return type mismatch: declared u32, got i32.';
 
+const MINIMUM_WRITTEN = (written: string): string => `"use typeshade";
+function g(p: i32): i32 { return abs(p); }
+export function gg()${written} { return (1 << 30); }
+export function t(): f32 { return f32(g(gg() + gg())); }
+`;
+const UNPROVEN_ABS =
+  'The compiler cannot prove that the u32 bits and the TypeScript value of "p" agree, so the "abs" does not say which value it means.';
+
+const UNPROVEN_SUM =
+  'The compiler cannot prove that the u32 bits and the TypeScript value of "gg() + gg()" agree, so the "i32" written for "p" of "g" does not say which value it means.';
+
 const STATIC_WRITTEN = (written: string): string => `"use typeshade";
 class S { static K${written} = 16777217; }
 export function t(vi: u32): u32 { return vi + u32(S.K); }
@@ -70,6 +81,23 @@ describe('an annotation the author wrote is read as written, after the editor pr
       service.updateDocument(SHOWN, accepted);
       expect(shown()).toEqual([['TS8003', MISMATCH]]);
       expect(codesOf(SHOWN, accepted)).toEqual([['TS8003', MISMATCH]]);
+    } finally {
+      service.closeDocument(SHOWN);
+    }
+  });
+
+  it('proves the i32 minimum under abs from the written result type, not from the shown file', () => {
+    const accepted = MINIMUM_WRITTEN(': i32');
+    bothRefuse(accepted, 'TS8003', UNPROVEN_ABS, { fileName: ELSEWHERE });
+    bothRefuse(MINIMUM_WRITTEN(''), 'TS8003', UNPROVEN_SUM, { fileName: ELSEWHERE });
+    const service = createTypeshadeLanguageService();
+    const shown = (): string[] => service.getDiagnostics(SHOWN).map((d) => d.message);
+    service.openDocument(SHOWN, MINIMUM_WRITTEN(''));
+    try {
+      expect(shown()).toEqual([UNPROVEN_SUM]);
+      expect(codesOf(SHOWN, accepted)).toEqual([['TS8003', UNPROVEN_ABS]]);
+      expect(codesOf(SHOWN, accepted)).toEqual([['TS8003', UNPROVEN_ABS]]);
+      expect(shown()).toEqual([UNPROVEN_SUM]);
     } finally {
       service.closeDocument(SHOWN);
     }
@@ -167,6 +195,111 @@ describe('a method held as a value lowers the same in each run of one text', () 
       expect(service.getDiagnostics(HELD)).toEqual([]);
     } finally {
       service.closeDocument(HELD);
+    }
+  });
+});
+
+const INTEGER = '/p/integer.shade.ts';
+const INTEGER_ELSEWHERE = '/p/integer-elsewhere.shade.ts';
+const FLAG_READ = (written: string): string => `"use typeshade";
+enum F { A = 1, C = 7 }
+const S${written} = 5 | 2;
+export function t(w: u32): u32 { return (w & S) + (w & F.C); }
+`;
+const OVERRIDDEN = `"use typeshade";
+enum F { A = 1 }
+class G { static V = 1; static r(w: u32): u32 { return w + (F.A | this.V); } }
+class K extends G { static get V(): i32 { return 6; } }
+export function t(w: u32): u32 { return G.r(w) + K.r(w); }
+`;
+
+describe('a named integer constant reads the same in each run of one text', () => {
+  it.each([
+    ['a constant with no written type', FLAG_READ(''), []],
+    [
+      'a constant written i32',
+      FLAG_READ(': i32'),
+      [
+        'Type mismatch: cannot bitwise u32 and i32 — WGSL has no implicit integer conversion. ' +
+          'Cast one side: u32(…) or i32(…), e.g. a + u32(b).',
+      ],
+    ],
+    [
+      'a static field that a getter replaces',
+      OVERRIDDEN,
+      [
+        'Type mismatch: cannot + u32 and i32 — WGSL has no implicit integer conversion. ' +
+          'Cast one side: u32(…) or i32(…), e.g. a + u32(b).',
+      ],
+    ],
+  ])('%s, compile after compile, while the editor holds the file', (_, text, refusals) => {
+    const alone = compile(text, { fileName: INTEGER_ELSEWHERE });
+    expect(alone.diagnostics.map((d) => d.message)).toEqual(refusals);
+    const service = createTypeshadeLanguageService();
+    service.openDocument(INTEGER, FLAG_READ(''));
+    try {
+      expect(service.getDiagnostics(INTEGER)).toEqual([]);
+      service.updateDocument(INTEGER, text);
+      const shown = () => service.getDiagnostics(INTEGER).map((d) => d.message);
+      expect(shown()).toEqual(refusals);
+      for (const run of [1, 2]) {
+        const held = compile(text, { fileName: INTEGER });
+        expect(
+          held.diagnostics.map((d) => d.message),
+          `run ${run}`,
+        ).toEqual(refusals);
+        expect(held.wgsl, `run ${run}`).toBe(alone.wgsl);
+      }
+      service.updateDocument(INTEGER, FLAG_READ(''));
+      expect(service.getDiagnostics(INTEGER)).toEqual([]);
+      service.updateDocument(INTEGER, text);
+      expect(shown()).toEqual(refusals);
+    } finally {
+      service.closeDocument(INTEGER);
+    }
+  });
+
+  it('gives each import context its own answer', () => {
+    const entry = `"use typeshade";
+import { S } from "./k.shade.ts";
+export function t(w: u32): u32 { return w & S; }
+`;
+    const against = (written: string) =>
+      compile(entry, {
+        fileName: ENTRY,
+        readDocument: (name) =>
+          name === LIB ? `"use typeshade";\nexport const S${written} = 5 | 2;\n` : undefined,
+      });
+    expect(against('').wgsl).toContain('(w & 7u)');
+    expect(against(': i32').diagnostics.map((d) => d.code)).toEqual(['TS8003']);
+    expect(against('').wgsl).toContain('(w & 7u)');
+  });
+});
+
+const CYCLE = (name: string): string => `"use typeshade";
+export function t(n: i32): i32 {
+  let ${name} = 0;
+  function down(k: i32): i32 { ${name} += k; return k <= 0 ? ${name} : down(k - 1); }
+  return down(n);
+}
+`;
+const WRITES = (name: string): string =>
+  `"down" is in a call cycle that writes "${name}", a variable of a function around it. This is not supported yet (change 0163).`;
+
+describe('the names of a refused recursion are those of the compiled text', () => {
+  it('compile after compile, while the editor holds the file with another name', () => {
+    bothRefuse(CYCLE('sum'), 'TS8031', WRITES('sum'), { fileName: ELSEWHERE });
+    const service = createTypeshadeLanguageService();
+    service.openDocument(SHOWN, CYCLE('all'));
+    try {
+      const shown = () => service.getDiagnostics(SHOWN).map((d) => [String(d.code), d.message]);
+      expect(shown()).toEqual([['TS8031', WRITES('all')]]);
+      expect(codesOf(SHOWN, CYCLE('sum'))).toEqual([['TS8031', WRITES('sum')]]);
+      expect(codesOf(SHOWN, CYCLE('all'))).toEqual([['TS8031', WRITES('all')]]);
+      expect(codesOf(SHOWN, CYCLE('sum'))).toEqual([['TS8031', WRITES('sum')]]);
+      expect(shown()).toEqual([['TS8031', WRITES('all')]]);
+    } finally {
+      service.closeDocument(SHOWN);
     }
   });
 });

@@ -18,11 +18,14 @@ import {
   noteIntegerRead,
   noteQuotientRead,
 } from './abstract-const.js';
+import type { NamedRead, QuotientAt } from './named-read.js';
 import { foldNumericLit } from './fold-numeric-lit.js';
-import { selectArmNodes, stripParens } from './select-arms.js';
+import { retypedSelect, selectArmNodes, stripParens } from './select-arms.js';
 import { outOfRangeInArithmetic } from './out-of-range-arithmetic.js';
 import { fitsTarget, intLiteralRangeMessage, isIntScalar } from './int-range.js';
-import { retargetF64DeclaredLit, statesType } from './written-literal.js';
+import { retargetF64DeclaredLit } from './written-literal.js';
+import { retargetWrittenIntLit } from './retarget-written-int-lit.js';
+import { isUntypedArm, untypedIntegerAt } from './untyped-integer.js';
 import { isKindlessModuleConst } from './lit-coerce/kindless-module-consts.js';
 export {
   fitsTarget,
@@ -442,15 +445,9 @@ export function kindlessOrigin(
   return bits || each.includes('kindless') ? 'kindless' : 'written';
 }
 
-const integerQuotients = new WeakMap<
-  Expr,
-  (target: ShaderType, declared: boolean) => Expr | undefined
->();
+const integerQuotients = new WeakMap<Expr, QuotientAt>();
 
-export function markIntegerQuotient(
-  float: Expr,
-  at: (target: ShaderType, declared: boolean) => Expr | undefined,
-): Expr {
+export function markIntegerQuotient(float: Expr, at: QuotientAt): Expr {
   integerQuotients.set(float, at);
   return float;
 }
@@ -482,9 +479,10 @@ export function integerQuotientAt(
   expr: Expr,
   target: ShaderType,
   declared: boolean,
+  named = declared,
 ): Expr | undefined {
   const at = integerQuotients.get(expr);
-  return at === undefined || !isIntScalar(target) ? undefined : at(target, declared);
+  return at === undefined || !isIntScalar(target) ? undefined : at(target, declared, named);
 }
 
 function armTakesPeer(arm: Expr, node: Expression): boolean {
@@ -492,6 +490,7 @@ function armTakesPeer(arm: Expr, node: Expression): boolean {
     arm.op === 'select' ||
     isKindlessBitwise(arm) ||
     abstractLiteralOf(arm) !== undefined ||
+    isUntypedArm(arm, node) ||
     isIntegerLiteralTree(stripParens(node), true)
   );
 }
@@ -507,7 +506,7 @@ function retargetSelectArms(expr: Expr, node: Expression, peer: ShaderType): Exp
   const ifFalse = retargetArm(expr.ifFalse, arms.whenFalse, peer);
   if (ifTrue === expr.ifTrue && ifFalse === expr.ifFalse) return expr;
   if (typeKey(ifTrue.type) !== typeKey(ifFalse.type)) return expr;
-  return { ...expr, type: ifTrue.type, ifTrue, ifFalse };
+  return retypedSelect(expr, node, ifTrue, ifFalse);
 }
 
 export function retargetIntLit(expr: Expr, node: Expression, peer: ShaderType): Expr {
@@ -535,20 +534,8 @@ export function retargetIntLit(expr: Expr, node: Expression, peer: ShaderType): 
     noteIntegerRead(node, kind);
     return { op: 'lit', type: peer, value: abstract.value };
   }
-  return retargetWrittenIntLit(expr, node, peer);
-}
-
-function retargetWrittenIntLit(expr: Expr, node: Expression, peer: ShaderType): Expr {
-  const folded = foldNumericLit(expr);
-  if (folded.op !== 'lit' || typeof folded.value !== 'number') return folded;
-  if (!isIntScalar(peer)) return folded;
-  if (statesType(node)) return folded;
-  if (!isIntegerLiteralNode(node) && folded === expr) return folded;
-  if (!isIntegerLiteralNode(node) && !Number.isInteger(folded.value)) return folded;
-  if (!isIntegerLiteralNode(node) && expr.op !== 'unop' && expr.op !== 'binop') return folded;
-  if (!isIntegerLiteralNode(node) && expr.op === 'lit') return folded;
-  if (!fitsTarget(folded.value, peer)) return expr;
-  return { op: 'lit', type: peer, value: folded.value };
+  const read = untypedIntegerAt(expr, node, peer);
+  return read === expr ? retargetWrittenIntLit(expr, node, peer) : read;
 }
 
 export function retargetIntLitCtx(
@@ -556,6 +543,7 @@ export function retargetIntLitCtx(
   node: Expression,
   target: ShaderType,
   declared = true,
+  named: NamedRead = 'everywhere',
 ): Expr {
   noteDemand(expr, target);
   if (isIntScalar(target)) noteIntegerContext(node, typeKey(target) === 'u32' ? 'u32' : 'i32');
@@ -563,17 +551,19 @@ export function retargetIntLitCtx(
   if (!isIntScalar(target)) return expr;
   const kindless = retypeKindless(expr, target, declared);
   if (kindless !== undefined) return kindless;
-  const quotient = integerQuotientAt(expr, target, declared);
+  const quotient = integerQuotientAt(expr, target, declared, named === 'everywhere');
   if (quotient !== undefined) return quotient;
   const inner = stripParens(node);
   const arms = selectArmNodes(expr, inner);
-  if (arms === undefined && !isIntegerLiteralTree(inner, true)) return expr;
+  if (arms === undefined && !isIntegerLiteralTree(inner, true)) {
+    return named === 'none' ? expr : untypedIntegerAt(expr, node, target);
+  }
   if (expr.op === 'select' && arms !== undefined) {
-    const ifTrue = retargetIntLitCtx(expr.ifTrue, arms.whenTrue, target);
-    const ifFalse = retargetIntLitCtx(expr.ifFalse, arms.whenFalse, target);
+    const ifTrue = retargetIntLitCtx(expr.ifTrue, arms.whenTrue, target, true, named);
+    const ifFalse = retargetIntLitCtx(expr.ifFalse, arms.whenFalse, target, true, named);
     if (ifTrue === expr.ifTrue && ifFalse === expr.ifFalse) return expr;
     if (typeKey(ifTrue.type) !== typeKey(ifFalse.type)) return expr;
-    return { ...expr, type: ifTrue.type, ifTrue, ifFalse };
+    return retypedSelect(expr, node, ifTrue, ifFalse);
   }
   return retargetIntLit(expr, node, target);
 }
@@ -642,7 +632,7 @@ function bitsEdit(expr: Expr, value: number, target: ShaderType): string {
   const tree = kindlessBitwise.get(expr);
   if (tree === undefined) return '';
   if (typeKey(target) === 'i32' && value > 2147483647 && value <= 4294967295) {
-    return ` Write the i32 with the same bits, ${String(value | 0)}, or declare a u32.`;
+    return ` Write the i32 with the same bits, ${String(value | 0)}.`;
   }
   if (typeKey(target) !== 'u32' || value >= 0 || value < -2147483648) return '';
   const bitwise =

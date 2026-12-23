@@ -1,5 +1,8 @@
+import type { Read } from './plain/sentences.js';
+import type { Value } from './plain/values.js';
 import type { Identifier, SourceFile, Statement } from 'typescript/ast';
 import type { Diagnostic } from 'typescript/sync';
+import type { SlotReservation } from '../bindings/numbering.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 
 export interface ImportHooks {
@@ -25,6 +28,21 @@ export interface MappedSpan {
   readonly end: number;
 }
 
+export interface PlacedObject {
+  readonly from: number;
+  readonly to: number;
+  readonly file: LinkedFile;
+  readonly read: Read;
+  readonly start: number;
+  readonly end: number;
+}
+
+export interface PlacedConstant {
+  readonly read: Read;
+  readonly written: string;
+  readonly value: Value;
+}
+
 export interface LinkedProgram {
   readonly fatal: boolean;
   readonly diagnostics: readonly TsCompilerDiagnostic[];
@@ -33,7 +51,11 @@ export interface LinkedProgram {
   readonly files: readonly LinkedFile[];
   readonly exports: readonly LinkedExport[];
   map(start: number, end: number): MappedSpan | undefined;
+  readonly objects: readonly PlacedObject[];
+  readonly placed: ReadonlyMap<string, PlacedConstant>;
   readonly silenced: readonly SilencedUse[];
+  readonly readFiles: readonly string[];
+  readonly reserved: readonly SlotReservation[];
 }
 
 export interface SilencedUse {
@@ -86,4 +108,9 @@ export interface Piece {
   readonly file: ProgramFile | undefined;
   readonly from: number;
   readonly anchor?: { readonly start: number; readonly end: number };
+}
+
+export interface PlainTarget {
+  readonly specifier: string;
+  readonly target: string;
 }

@@ -36,6 +36,7 @@ import {
 } from '../../lit-coerce.js';
 import { integerTypeOfArms, retargetIntegerSelection } from '../../retarget-integer-selection.js';
 import { lowerExpression } from '../expression.js';
+import { lowerIntoPlace } from '../counter-reading.js';
 import { withSpan } from '../../span.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
@@ -55,8 +56,10 @@ import { localNumericInference } from '../../local-numeric-inference.js';
 import { foldConstValue } from '../../loop-bound/fold-const.js';
 import { isComposite } from './composite.js';
 import { defineLocal } from './define-local.js';
+import { becomesVarOnWrite } from './var-on-write.js';
 import { lowerBindingPattern } from './binding-pattern.js';
 import { bindRuntimeArrayAlias } from './runtime-array-alias.js';
+import { untypedIntegerConst } from '../../untyped-integer.js';
 import { builtThisType, redeclaresVar } from './declaration-checks.js';
 import { lowerUninitialized } from './uninitialized.js';
 
@@ -191,7 +194,9 @@ export function lowerDeclarationKind(
       annotated === undefined
         ? (lowerOptionalInitializer(decl.initializer, sourceFile, scope) ??
           lowerExpression(decl.initializer, sourceFile, scope, diagnostics, annotated))
-        : lowerExpression(decl.initializer, sourceFile, scope, diagnostics, annotated);
+        : writtenType === undefined
+          ? lowerExpression(decl.initializer, sourceFile, scope, diagnostics, annotated)
+          : lowerIntoPlace(decl.initializer, annotated, sourceFile, scope, diagnostics);
   }
   if (!init) return undefined;
   noteAssignedTag(decl, init);
@@ -299,6 +304,9 @@ export function lowerDeclarationKind(
         )
       : undefined,
     inferredValue ?? listValueOf(init),
+    isConst && writtenType === undefined
+      ? untypedIntegerConst(bindingType, init, decl.initializer)
+      : {},
   );
   if (!bound) return undefined;
   const refusedQuotient = isIntegerQuotient(init) || pendingKindlessRefusal(init) === 'quotient';
@@ -323,17 +331,7 @@ export function lowerDeclarationKind(
   if (isConst) {
     if (bindingType.kind === 'vec') (bound as { valueExpr?: Expr }).valueExpr = init;
     const stmt = withSpan({ s: 'let', name: ir, expr: init } as Stmt, sourceFile, spanNode);
-    if (isComposite(bindingType) && fresh) {
-      (bound as { toVar?: () => void }).toVar = (): void => {
-        const st = stmt as { s: string; type?: ShaderType; init?: Expr | undefined; expr?: Expr };
-        if (st.s === 'var') return;
-        st.s = 'var';
-        st.type = bindingType;
-        st.init = st.expr;
-        delete st.expr;
-        (bound as { mutable: boolean }).mutable = true;
-      };
-    }
+    if (isComposite(bindingType) && fresh) becomesVarOnWrite(bound, stmt, bindingType);
     return stmt;
   }
   return withSpan({ s: 'var', name: ir, type: bindingType, init } as Stmt, sourceFile, spanNode);

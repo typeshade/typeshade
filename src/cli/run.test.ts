@@ -1,4 +1,4 @@
-// The `tshc` command over an in-memory host: argument handling, the directory walk and
+// The `typeshade` command over an in-memory host: argument handling, the directory walk and
 // the exit status. One test runs the real Node host (`bin.ts`) end to end.
 
 import { describe, it, expect } from 'bun:test';
@@ -38,6 +38,8 @@ function memoryHost(files: Record<string, string>, cwd = '/p') {
     cwd,
     readFile: (path) => files[path],
     writeFile: (path, text) => void (files[path] = text),
+    isSymbolicLink: () => false,
+    realPath: (path) => path,
     kind(path) {
       if (files[path] !== undefined) return 'file';
       return Object.keys(files).some((f) => f.startsWith(`${path}/`)) ? 'directory' : undefined;
@@ -60,7 +62,7 @@ const run = (argv: string[], files: Record<string, string>, cwd?: string) => {
   return { status, stdout: m.stdout(), stderr: m.stderr() };
 };
 
-describe('tshc (command line)', () => {
+describe('typeshade (command line)', () => {
   it('exits 0 on a clean tree and 1 when an error is found', () => {
     expect(run(['check'], { '/p/src/a.shade.ts': GOOD })).toMatchObject({
       status: 0,
@@ -161,7 +163,7 @@ describe('tshc (command line)', () => {
     );
     expect(run(['check', 'D:\\elsewhere'], files, 'D:/work')).toMatchObject({
       status: 2,
-      stderr: 'tshc: no file or directory at D:\\elsewhere.\n',
+      stderr: 'typeshade: no file or directory at D:\\elsewhere.\n',
     });
 
     const m = memoryHost({ 'D:/work/src/lib/f.shade.ts': GOOD }, 'D:/work');
@@ -182,26 +184,26 @@ describe('tshc (command line)', () => {
   it('exits 2 when it cannot run, and says why', () => {
     expect(run(['check', 'nope'], { '/p/a.shade.ts': GOOD })).toMatchObject({
       status: 2,
-      stderr: 'tshc: no file or directory at nope.\n',
+      stderr: 'typeshade: no file or directory at nope.\n',
     });
     expect(run(['check'], { '/p/readme.md': '' })).toMatchObject({
       status: 2,
-      stderr: 'tshc: no .shade.ts files under the working directory.\n',
+      stderr: 'typeshade: no .shade.ts files under the working directory.\n',
     });
     const badFormat = run(['check', '--format', 'xml'], { '/p/a.shade.ts': GOOD });
     expect(badFormat.status).toBe(2);
     expect(badFormat.stderr).toContain('--format takes one of text, short, json; got "xml".');
-    expect(run(['check', '--frob'], {}).stderr).toContain('tshc: Unknown option --frob.');
-    expect(run(['lint'], {}).stderr).toContain('tshc: unknown command "lint".');
+    expect(run(['check', '--frob'], {}).stderr).toContain('typeshade: Unknown option --frob.');
+    expect(run(['lint'], {}).stderr).toContain('typeshade: unknown command "lint".');
     expect(run([], {})).toMatchObject({ status: 2, stderr: USAGE });
   });
 
-  it('names itself tshc, the command the typeshade package installs (change 0023)', () => {
+  it('names itself typeshade, the command @typeshade/cli installs (change 0204)', () => {
     expect(USAGE.split('\n').slice(0, 2)).toEqual([
-      'Usage: tshc check [options] [paths...]',
-      '       tshc sync [--check] [--allow-empty] [paths...]',
+      'Usage: typeshade check [options] [paths...]',
+      '       typeshade sync [--check] [--allow-empty] [paths...]',
     ]);
-    expect(USAGE).not.toMatch(/\btypeshade (check|sync)\b/);
+    expect(USAGE).not.toContain('tshc');
   });
 
   it('answers --help and --version on stdout', () => {
@@ -211,7 +213,7 @@ describe('tshc (command line)', () => {
   });
 
   it('runs end to end on the Node host (bin.ts) against a real directory', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'tshc-check-'));
+    const dir = mkdtempSync(join(tmpdir(), 'typeshade-check-'));
     try {
       mkdirSync(join(dir, 'src'));
       writeFileSync(join(dir, 'src', 'b.shade.ts'), BAD);
@@ -241,7 +243,7 @@ describe('tshc (command line)', () => {
 // and a build directory out of Git, and a deeper `.gitignore` leaves out generated modules. Each
 // ignored directory holds a module that does not compile, so a walk that enters one fails the
 // command, and a `sync` that enters one writes a host view beside a file that is not the project's.
-describe('tshc (the directory walk and .gitignore)', () => {
+describe('typeshade (the directory walk and .gitignore)', () => {
   const project: Record<string, string> = {
     '/p/.gitignore': '# kept out of Git\n.cache/\n/build\n',
     '/p/src/.gitignore': 'gen/\n',
@@ -321,7 +323,7 @@ describe('tshc (the directory walk and .gitignore)', () => {
     expect(run(['check', 'src/gen'], project).status).toBe(1);
     expect(
       run(['check', '.cache'], { ...project, '/p/.cache/.gitignore': 'typeshade/\n' }),
-    ).toMatchObject({ status: 2, stderr: 'tshc: no .shade.ts files under .cache.\n' });
+    ).toMatchObject({ status: 2, stderr: 'typeshade: no .shade.ts files under .cache.\n' });
   });
 
   it('keeps the node_modules, dist and .git rule when no .gitignore names them', () => {
@@ -338,7 +340,7 @@ describe('tshc (the directory walk and .gitignore)', () => {
   // Git ignores, on the real Node host. Before the fix, `sync` wrote a host view into the checkout
   // through the link and `sync --check` then listed the checkout's modules as missing.
   it('does not read through a link under an ignored directory (bin.ts, a real directory)', () => {
-    const base = mkdtempSync(join(tmpdir(), 'tshc-ignore-'));
+    const base = mkdtempSync(join(tmpdir(), 'typeshade-ignore-'));
     try {
       const checkout = join(base, 'checkout');
       const dir = join(base, 'project');
@@ -353,26 +355,26 @@ describe('tshc (the directory walk and .gitignore)', () => {
       } catch {
         return; // a system that lets this user make no link has no link to follow
       }
-      const tshc = (...args: string[]) =>
+      const typeshade = (...args: string[]) =>
         spawnSync('bun', [join(PKG_DIR, 'src/cli/bin.ts'), ...args], {
           cwd: dir,
           encoding: 'utf8',
         });
-      const check = tshc('check');
+      const check = typeshade('check');
       expect(check.error, 'could not start bun').toBeUndefined();
       expect(check.stdout).toBe('No problems found in 1 file.\n');
       expect(check.status, check.stderr).toBe(0);
-      const sync = tshc('sync');
+      const sync = typeshade('sync');
       expect(sync.stdout).toBe(
         'wrote src/a.shade.typeshade.ts\n1 host view written, 0 up to date.\n',
       );
       expect(existsSync(join(checkout, 'b.shade.typeshade.ts'))).toBe(false);
-      const again = tshc('sync', '--check');
+      const again = typeshade('sync', '--check');
       expect(again.stderr).toBe('');
       expect(again.stdout).toBe('1 host view up to date.\n');
       expect(again.status).toBe(0);
       // Named on the command line, the link is followed, as any path is.
-      expect(tshc('check', '.cache').status).toBe(1);
+      expect(typeshade('check', '.cache').status).toBe(1);
     } finally {
       rmSync(base, { recursive: true, force: true });
     }

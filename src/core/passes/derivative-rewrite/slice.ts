@@ -1,4 +1,4 @@
-import { localWrites, addReads } from './purity.js';
+import { localWrites, addReads, headerWrites } from './purity.js';
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
 import { mapChildren } from '../../ir/visit.js';
 import { refuse } from './refusal.js';
@@ -6,7 +6,36 @@ import type { Region, ModuleFacts, Needs } from './types.js';
 import { blocksOf } from './walk.js';
 import { rootName, targetIndices } from './site.js';
 
+function refuseAWriteOfANeed(facts: ModuleFacts, s: Stmt, needs: Needs): void {
+  for (const n of headerWrites(facts, s)) if (needs.locals.has(n)) refuse({ kind: 'other' });
+}
+
+const leavesTheSwitch = (s: Stmt): boolean =>
+  s.s === 'break' ||
+  (s.s === 'if' &&
+    (s.arms.some((a) => a.body.some(leavesTheSwitch)) || !!s.elseBody?.some(leavesTheSwitch)));
+
+function keepsAStatementPastABreak(
+  facts: ModuleFacts,
+  body: readonly Stmt[],
+  after: ReadonlySet<string>,
+  needs: Needs,
+): boolean {
+  const local: Needs = { ...needs, locals: new Set(after) };
+  let keptLater = false;
+  for (const s of [...body].reverse()) {
+    if (leavesTheSwitch(s)) {
+      if (keptLater) return true;
+      const inner = s.s === 'if' ? [...s.arms.map((a) => a.body), s.elseBody ?? []] : [];
+      if (inner.some((b) => keepsAStatementPastABreak(facts, b, local.locals, needs))) return true;
+    }
+    if (sliceStmt(facts, s, local) !== undefined) keptLater = true;
+  }
+  return false;
+}
+
 function sliceStmt(facts: ModuleFacts, s: Stmt, needs: Needs): Stmt | undefined {
+  refuseAWriteOfANeed(facts, s, needs);
   switch (s.s) {
     case 'let':
     case 'var': {
@@ -27,11 +56,8 @@ function sliceStmt(facts: ModuleFacts, s: Stmt, needs: Needs): Stmt | undefined 
       for (const i of targetIndices(s.target)) addReads(facts, i, needs);
       return s;
     }
-    case 'call': {
-      const w = localWrites(facts, [s]);
-      for (const n of w) if (needs.locals.has(n)) refuse({ kind: 'other' });
+    case 'call':
       return undefined;
-    }
     case 'if': {
       const after = new Set(needs.locals);
       let union = new Set<string>();
@@ -75,6 +101,12 @@ function sliceStmt(facts: ModuleFacts, s: Stmt, needs: Needs): Stmt | undefined 
         union = new Set([...union, ...local.locals]);
       } else union = new Set([...union, ...after]);
       if (!kept) return undefined;
+      if (
+        [...s.cases.map((c) => c.body), s.defaultBody ?? []].some((b) =>
+          keepsAStatementPastABreak(facts, b, after, needs),
+        )
+      )
+        refuse({ kind: 'other' });
       needs.locals.clear();
       for (const n of union) needs.locals.add(n);
       addReads(facts, s.scrut, needs);
@@ -138,10 +170,16 @@ export function sliceRegion(
   region: Region,
   seeds: readonly { at: number; add: (needs: Needs) => void }[],
 ): { kept: Map<number, Stmt>; needs: Needs } {
-  const needs: Needs = { locals: new Set(), types: new Map(), params: new Set() };
+  const needs: Needs = {
+    locals: new Set(),
+    types: new Map(),
+    params: new Set(),
+    loadedTextures: new Set(),
+  };
   const kept = new Map<number, Stmt>();
   for (let p = region.items.length; p >= 0; p--) {
     for (const s of seeds) if (s.at === p) s.add(needs);
+    for (const o of region.owners) if (o.at === p) refuseAWriteOfANeed(facts, o.stmt, needs);
     for (const l of region.loops) {
       if (l.at !== p) continue;
       const writes = localWrites(facts, [l.loop]);

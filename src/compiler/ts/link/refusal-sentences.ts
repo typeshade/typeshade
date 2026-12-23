@@ -1,4 +1,5 @@
 import { beginsWithDirective } from './module-syntax.js';
+import type { PlainLibrary } from './plain/library.js';
 import { suggestedFile } from './suggested-file.js';
 import { resolveRelativeSpecifier } from '../specifier.js';
 import type { ReadDocument, Resolution } from '../specifier.js';
@@ -64,4 +65,24 @@ export function refusalSentence(
       );
     }
   }
+}
+
+export function defaultImportSentence(
+  from: string,
+  specifier: string,
+  library: PlainLibrary,
+): string {
+  const target = library.resolve(from, specifier);
+  const file = target === undefined ? undefined : library.load(target);
+  if (file === undefined || file === 'shader') {
+    return (
+      `A shader module has no default export. Import the names you use: ` +
+      `import { name } from "${specifier}".`
+    );
+  }
+  const form = file.exports.has('default') ? 'default as D' : 'name';
+  return (
+    `"${specifier}" is a plain TypeScript file, and a default import of one is not supported. ` +
+    `Import it by name: import { ${form} } from "${specifier}".`
+  );
 }

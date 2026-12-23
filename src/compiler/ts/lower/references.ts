@@ -1,26 +1,15 @@
 // Implements: Rule 8.25 (docs/language-design.md; traced in reqs/).
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { SyntaxKind } from 'typescript/ast';
-import type {
-  CallExpression,
-  Expression,
-  FunctionDeclaration,
-  Identifier,
-  Node,
-  SourceFile,
-  Statement,
-} from 'typescript/ast';
+import type { CallExpression, Expression, Identifier, Node, SourceFile } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
   isBinaryExpression,
   isCallExpression,
   isConditionalExpression,
   isElementAccessExpression,
-  isFunctionDeclaration,
   isIdentifier,
   isLiteralExpression,
-  isModuleBlock,
-  isModuleDeclaration,
   isNewExpression,
   isObjectLiteralExpression,
   isParenthesizedExpression,
@@ -50,46 +39,21 @@ import {
   type LoweringScope,
 } from '../context.js';
 import { diagnosticAtSpan, makeDiagnostic } from '../diagnostic.js';
+import { shownCellName } from '../function-values/cells/cell-names.js';
+import { isWholeCell } from '../function-values/cells/index-arguments.js';
 import { TS_CODES } from '../codes.js';
+import { fileFunction } from '../object-reference/places.js';
 import { referenceOf } from '../object-reference/written.js';
 import { checkPlaceWritable } from './statement/writable.js';
-
-export function fileFunctionCalled(
-  call: CallExpression,
-  sourceFile: SourceFile,
-): FunctionDeclaration | undefined {
-  const path: string[] = [];
-  let at: Expression = call.expression;
-  while (isPropertyAccessExpression(at)) {
-    path.unshift(at.name.text);
-    at = at.expression;
-  }
-  if (!isIdentifier(at)) return undefined;
-  path.unshift(at.text);
-  let statements: readonly Statement[] = sourceFile.statements;
-  for (const [i, name] of path.entries()) {
-    const last = i === path.length - 1;
-    let next: readonly Statement[] | undefined;
-    for (const st of statements) {
-      if (last && isFunctionDeclaration(st) && st.name?.text === name && st.body) return st;
-      if (!last && isModuleDeclaration(st) && st.name.text === name) {
-        let b = st.body;
-        while (b !== undefined && isModuleDeclaration(b)) b = b.body;
-        if (b !== undefined && isModuleBlock(b)) next = b.statements;
-      }
-    }
-    if (next === undefined) return undefined;
-    statements = next;
-  }
-  return undefined;
-}
+import { placedReadOf } from '../written-context.js';
+import { writeSentence } from '../link/plain/sentences.js';
 
 export function writesThroughArgument(
   call: CallExpression,
   index: number,
   sourceFile: SourceFile,
 ): boolean {
-  const p = fileFunctionCalled(call, sourceFile)?.parameters[index];
+  const p = fileFunction(call)?.parameters[index];
   return p !== undefined && referenceOf(p, sourceFile) !== undefined;
 }
 
@@ -154,6 +118,8 @@ export function lowerReferenceArgument(
     }
     if (b !== undefined && !b.mutable && b.toVar !== undefined) b.toVar();
     if (b !== undefined && !b.mutable) {
+      const read = b.kind === 'module' ? placedReadOf(sourceFile, root.text) : undefined;
+      if (read !== undefined) return push(place, `${takes}, and ${writeSentence(read)}`);
       const shared = b.kind === 'local' && b.type.kind === 'struct';
       return push(
         place,
@@ -323,10 +289,17 @@ export function checkReferenceAliases(
       for (let i = 0; i < refs.length; i++) {
         for (let j = i + 1; j < refs.length; j++) {
           if (refs[i]!.root !== refs[j]!.root || !(refs[i]!.writes || refs[j]!.writes)) continue;
+          if (
+            refs[i]!.taken &&
+            refs[j]!.taken &&
+            isWholeCell(refs[i]!.place) &&
+            isWholeCell(refs[j]!.place)
+          )
+            continue;
           if (!(refs[i]!.taken && refs[j]!.taken) && partAtOnce(refs[i]!.place, refs[j]!.place))
             continue;
           report(
-            `This call hands "${refs[i]!.root}" to "${shown}" twice, and "${shown}" writes one ` +
+            `This call hands "${shownCellName(refs[i]!.root)}" to "${shown}" twice, and "${shown}" writes one ` +
               `of the two: one object under two names inside "${shown}", which is not ` +
               `supported yet (change 0142, stage 2). Pass two variables, or give "${shown}" one ` +
               `parameter for it.`,

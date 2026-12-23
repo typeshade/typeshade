@@ -5,22 +5,24 @@ import type {
   FunctionExpression,
   Identifier,
   Node,
-  SourceFile,
   VariableDeclaration,
 } from 'typescript/ast';
 import {
   isArrowFunction,
   isAsExpression,
-  isBlock,
   isFunctionDeclaration,
   isFunctionExpression,
   isIdentifier,
+  isModuleBlock,
+  isModuleDeclaration,
   isNonNullExpression,
   isParenthesizedExpression,
   isSourceFile,
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { getCombinedNodeFlags } from 'typescript/ast/utils';
+import { valueDeclaredIn } from '../declared-name.js';
+import { blockStatements } from '../scope-statements.js';
 import { declaredAt } from './declaration-of.js';
 
 export function calleeAt(
@@ -29,10 +31,12 @@ export function calleeAt(
   before = at.pos,
 ): FunctionDeclaration | ArrowFunction | FunctionExpression | undefined {
   for (let scope = at.parent as Node | undefined; scope !== undefined; scope = scope.parent) {
-    if (isBlock(scope) || isSourceFile(scope)) {
-      for (const st of scope.statements) {
-        if (isFunctionDeclaration(st) && st.name?.text === name) return st;
-      }
+    for (const st of isSourceFile(scope) ? scope.statements : blockStatements(scope)) {
+      if (isFunctionDeclaration(st) && st.name?.text === name) return st;
+    }
+    if (isModuleBlock(scope) || isModuleDeclaration(scope)) {
+      const value = valueDeclaredIn(scope, name);
+      if (value !== undefined && isFunctionDeclaration(value)) return value;
     }
     const d = declaredAt(scope, name, before);
     if (d !== undefined) {
@@ -79,14 +83,4 @@ export function heldCalleeAt(name: string, at: Node, depth = 0): Callee | undefi
 
 export function declaredLocally(name: string, at: Node): boolean {
   return scopedDeclaration(name, at) !== undefined;
-}
-
-export function functionNamed(
-  sourceFile: SourceFile,
-  name: string,
-): FunctionDeclaration | undefined {
-  for (const st of sourceFile.statements) {
-    if (isFunctionDeclaration(st) && st.name?.text === name) return st;
-  }
-  return undefined;
 }

@@ -25,6 +25,12 @@ import { getNameOfDeclaration } from 'typescript/ast/utils';
 import { argumentSitesOf } from '../../syntax/written-arguments.js';
 import { declaredFunctionName, type DeclaredFunction } from '../declared-function.js';
 import { stageCallOfFunction } from '../../stage-call.js';
+import { keepsConstraints } from './type-constraints.js';
+
+type HandedTypes = ReadonlyMap<
+  number,
+  { readonly params: readonly ShaderType[]; readonly ret: ShaderType }
+>;
 
 export function arrayLengthParameters(decl: DeclaredFunction): TypeParameterDeclaration[] {
   const used = new Set<string>();
@@ -56,18 +62,15 @@ function shownName(decl: SignatureDeclaration): string {
   return held?.text ?? 'this function';
 }
 
-export function typeArgumentsFor(
+function readTypeArguments(
   decl: SignatureDeclaration,
   order: readonly string[],
   node: Expression,
   argTypes: readonly (ShaderType | undefined)[],
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
-  named: ReadonlyMap<
-    number,
-    { readonly params: readonly ShaderType[]; readonly ret: ShaderType }
-  > = new Map(),
-  shown: string = shownName(decl),
+  named: HandedTypes,
+  shown: string,
 ): Map<string, ShaderType> | undefined {
   if (order.length === 0) return new Map();
   const out = new Map<string, ShaderType>();
@@ -125,4 +128,55 @@ export function typeArgumentsFor(
     return undefined;
   }
   return out;
+}
+
+function mentions(type: Node | undefined, parameter: string): boolean {
+  if (type === undefined) return false;
+  if (isTypeReferenceNode(type) && isIdentifier(type.typeName)) {
+    if (type.typeName.text === parameter) return true;
+  }
+  return type.forEachChild((child) => mentions(child, parameter)) ?? false;
+}
+
+export function typeArgumentsFor(
+  decl: SignatureDeclaration,
+  order: readonly string[],
+  node: Expression,
+  argTypes: readonly (ShaderType | undefined)[],
+  sourceFile: SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+  named: HandedTypes = new Map(),
+  shown: string = shownName(decl),
+): Map<string, ShaderType> | undefined {
+  const bound = readTypeArguments(
+    decl,
+    order,
+    node,
+    argTypes,
+    sourceFile,
+    diagnostics,
+    named,
+    shown,
+  );
+  if (bound === undefined) return undefined;
+  const settledAt = (parameter: string): Node | undefined => {
+    const written = isCallExpression(node)
+      ? node.typeArguments?.[order.indexOf(parameter)]
+      : undefined;
+    if (written !== undefined) return written;
+    const by = decl.parameters.filter((p) => mentions(p.type, parameter));
+    const callback = by.some((p) => functionTypeOf(p.type) !== undefined);
+    return callback || by[0] === undefined
+      ? undefined
+      : argumentSitesOf(node, argTypes.length)[decl.parameters.indexOf(by[0])];
+  };
+  const kept = keepsConstraints(
+    shown,
+    decl.typeParameters ?? [],
+    bound,
+    settledAt,
+    sourceFile,
+    diagnostics,
+  );
+  return kept ? bound : undefined;
 }

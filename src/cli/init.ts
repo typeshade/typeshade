@@ -7,9 +7,11 @@ import { ConfigDocument } from './config-edit.js';
 import { cliHostFileSystem } from './host-file-system.js';
 import { resolvePath, relativeTo } from './paths.js';
 import { configureVite } from './vite-config.js';
+import { AGENTS_FILE, planAgentInstructions, type AgentPlan } from './agent-instructions.js';
+import { claudeImportHint } from './claude-import-hint.js';
 
-const SYNC = 'tshc sync --allow-empty';
-const CHECK = 'tshc check --allow-empty';
+const SYNC = 'typeshade sync --allow-empty';
+const CHECK = 'typeshade check --allow-empty';
 const BEFORE_CHECK = `${SYNC} && ${CHECK}`;
 const EMPTY_FILES_LIST = 18002;
 const NO_INPUTS_FOUND = 18003;
@@ -35,28 +37,53 @@ function effectiveOptions(api: API, doc: ConfigDocument, path: string): ParsedCo
   return result;
 }
 
+function upgraded(script: string): string {
+  return script
+    .replace(/^tshc sync --allow-empty && tshc check --allow-empty(?= && |$)/, BEFORE_CHECK)
+    .replace(/^tshc sync --allow-empty(?= && |$)/, SYNC)
+    .replace(/^(?:tshc|typeshade) sync(?= && |$)/, SYNC);
+}
+
+function scriptsWithOldCommand(scripts: unknown): string[] {
+  return Object.entries(record(scripts) ? scripts : {}).flatMap(([name, script]) =>
+    typeof script === 'string' && /(?<![\w./@-])tshc(?![\w./-])/.test(script) ? [name] : [],
+  );
+}
+
 function prefixed(value: unknown, prefix: string, fallback: string, label: string): string {
   if (value !== undefined && typeof value !== 'string')
     throw new Error(`${label} must be a string.`);
-  const original =
-    typeof value === 'string' ? value.replace(/^tshc sync(?= && |$)/, SYNC) : fallback;
+  const original = typeof value === 'string' ? upgraded(value) : fallback;
   if (original === prefix || original.startsWith(`${prefix} && `)) return original;
   return original ? `${prefix} && ${original}` : prefix;
 }
 
 /** Initialize a Vite host project, refusing every configuration conflict before writing. */
-export function initializeProject(root: string, host: CliHost, project?: string): number {
+export function initializeProject(
+  root: string,
+  host: CliHost,
+  version: string,
+  project?: string,
+  agents?: boolean,
+): number {
   try {
     return withFileSystemApi(root, cliHostFileSystem(host), (api) =>
-      initialize(api, root, host, project),
+      initialize(api, root, host, version, project, agents),
     );
   } catch (error) {
-    host.stderr(`tshc init: ${error instanceof Error ? error.message : String(error)}\n`);
+    host.stderr(`typeshade init: ${error instanceof Error ? error.message : String(error)}\n`);
     return 2;
   }
 }
 
-function initialize(api: API, root: string, host: CliHost, project?: string): number {
+function initialize(
+  api: API,
+  root: string,
+  host: CliHost,
+  version: string,
+  project?: string,
+  agents?: boolean,
+): number {
   if (host.kind(root) !== 'directory') throw new Error(`${root}: expected a project directory.`);
   const originals = new Map<string, string | undefined>();
   const changes = new Map<string, string>();
@@ -78,11 +105,11 @@ function initialize(api: API, root: string, host: CliHost, project?: string): nu
 
   const packageText = read('package.json');
   if (packageText === undefined)
-    throw new Error('package.json: tshc init needs an existing Vite project.');
+    throw new Error('package.json: typeshade init needs an existing Vite project.');
   try {
     JSON.parse(packageText.replace(/^\uFEFF/, ''));
   } catch {
-    throw new Error('package.json: fix its JSON before running tshc init.');
+    throw new Error('package.json: fix its JSON before running typeshade init.');
   }
   const pkg = new ConfigDocument('package.json', packageText);
   const viteNames = [
@@ -96,12 +123,12 @@ function initialize(api: API, root: string, host: CliHost, project?: string): nu
   const existingVite = viteNames.filter((name) => host.kind(resolvePath(root, name)) !== undefined);
   if (existingVite.length > 1)
     throw new Error(
-      `Multiple Vite configurations: ${existingVite.join(', ')}. Select one before running tshc init.`,
+      `Multiple Vite configurations: ${existingVite.join(', ')}. Select one before running typeshade init.`,
     );
   const dependencies = [pkg.get(['dependencies']), pkg.get(['devDependencies'])];
   if (!existingVite.length && !dependencies.some((d) => record(d) && typeof d['vite'] === 'string'))
     throw new Error(
-      'package.json: tshc init supports Vite projects. Install Vite before running it.',
+      'package.json: typeshade init supports Vite projects. Install Vite before running it.',
     );
 
   const initialHost = `${JSON.stringify(
@@ -136,7 +163,7 @@ function initialize(api: API, root: string, host: CliHost, project?: string): nu
         );
         if (apps.length !== 1)
           throw new Error(
-            'tsconfig.json: project references are ambiguous. Run tshc init --project <host-tsconfig.json>.',
+            'tsconfig.json: project references are ambiguous. Run typeshade init --project <host-tsconfig.json>.',
           );
         configName = relativeTo(root, resolvePath(root, apps[0].path as string));
       }
@@ -164,7 +191,7 @@ function initialize(api: API, root: string, host: CliHost, project?: string): nu
   for (const key of ['noEmit', 'allowImportingTsExtensions'] as const) {
     if (effective.options[key] === false)
       throw new Error(
-        `${configName}: compilerOptions.${key} conflicts with true. Resolve it before running tshc init.`,
+        `${configName}: compilerOptions.${key} conflicts with true. Resolve it before running typeshade init.`,
       );
     config.require(['compilerOptions', key], true);
   }
@@ -173,7 +200,7 @@ function initialize(api: API, root: string, host: CliHost, project?: string): nu
     (effective.options.declaration && !effective.options.noEmit)
   )
     throw new Error(
-      `${configName}: tshc init needs a Vite host project that does not emit declarations. Select it with --project.`,
+      `${configName}: typeshade init needs a Vite host project that does not emit declarations. Select it with --project.`,
     );
   if (
     config.get(['compilerOptions', 'moduleSuffixes']) === undefined &&
@@ -218,7 +245,7 @@ function initialize(api: API, root: string, host: CliHost, project?: string): nu
       JSON.stringify(written) !== JSON.stringify(Reflect.get(expected.options, key))
     )
       throw new Error(
-        `tsconfig.shade.json: compilerOptions.${key} conflicts with ${JSON.stringify(value)}. Resolve it before running tshc init.`,
+        `tsconfig.shade.json: compilerOptions.${key} conflicts with ${JSON.stringify(value)}. Resolve it before running typeshade init.`,
       );
     shade.require(['compilerOptions', key], value);
   }
@@ -232,7 +259,6 @@ function initialize(api: API, root: string, host: CliHost, project?: string): nu
   }
   shade.strings(['include'], ['**/*.shade.ts']);
   shade.strings(['exclude'], ['node_modules', 'dist']);
-  save(shade);
 
   for (const [key, prefix, fallback] of [
     ['prepare', SYNC, ''],
@@ -256,6 +282,13 @@ function initialize(api: API, root: string, host: CliHost, project?: string): nu
         `package.json: scripts.${key}`,
       ),
     );
+  for (const name of ['typeshade', '@typeshade/cli'])
+    if (
+      ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'].every(
+        (table) => pkg.get([table, name]) === undefined,
+      )
+    )
+      pkg.set(['devDependencies', name], version);
   save(pkg);
 
   const viteName =
@@ -282,11 +315,20 @@ function initialize(api: API, root: string, host: CliHost, project?: string): nu
     );
   }
 
+  const firstSetup = originals.get(resolvePath(root, shade.file)) === undefined;
+  const instructions: AgentPlan =
+    agents === false
+      ? { section: false }
+      : planAgentInstructions(root, host, agents ?? firstSetup, () => read(AGENTS_FILE));
+  if (instructions.write !== undefined)
+    changes.set(resolvePath(root, AGENTS_FILE), instructions.write);
+  save(shade);
+
   // Check every original before the first write. A conflict never leaves a partial setup.
   for (const path of changes.keys())
     if (host.readFile(path) !== originals.get(path))
       throw new Error(
-        `${relativeTo(root, path)} changed during initialization. Run tshc init again.`,
+        `${relativeTo(root, path)} changed during initialization. Run typeshade init again.`,
       );
   for (const [path, text] of changes) {
     host.writeFile(path, text);
@@ -297,5 +339,14 @@ function initialize(api: API, root: string, host: CliHost, project?: string): nu
       ? 'TypeShade setup is ready. Install and run the project scripts normally.\n'
       : 'TypeShade setup is up to date.\n',
   );
+  for (const name of scriptsWithOldCommand(pkg.get(['scripts'])))
+    host.stdout(
+      `package.json: scripts.${name} still runs tshc, which no package installs. Write typeshade in its place.\n`,
+    );
+  const notes = [
+    instructions.note,
+    instructions.section ? claudeImportHint(root, host, AGENTS_FILE) : undefined,
+  ];
+  for (const note of notes) if (note !== undefined) host.stdout(`${note}\n`);
   return 0;
 }

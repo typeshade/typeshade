@@ -1,5 +1,5 @@
 import { ScriptTarget } from 'typescript/ast';
-import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
+import { JsxEmit, ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import type { RawCompilerOptions } from 'typescript/sync';
 
 export const TYPESHADE_COMPILER_OPTIONS: RawCompilerOptions = {
@@ -12,5 +12,7 @@ export const TYPESHADE_COMPILER_OPTIONS: RawCompilerOptions = {
   strictPropertyInitialization: false,
   experimentalDecorators: true,
   noEmit: true,
+  allowJs: true,
+  jsx: JsxEmit.Preserve,
   skipLibCheck: false,
 };

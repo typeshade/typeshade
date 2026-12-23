@@ -37,6 +37,7 @@ import { makeDiagnostic } from '../diagnostic.js';
 import { retargetDeclaredIntLit } from '../lit-coerce.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { collectionKeyOf } from '../key-types.js';
+import { lowerIntoPlace } from './counter-reading.js';
 
 export const COLLECTION_BUILTINS = [
   'collectionAdd',
@@ -108,7 +109,7 @@ function valueOf(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics, want);
+  const lowered = lowerIntoPlace(arg, want, sourceFile, scope, diagnostics);
   if (lowered === undefined) return undefined;
   const value = retargetDeclaredIntLit(lowered, arg, want);
   if (typeKey(value.type) !== typeKey(want))
@@ -158,6 +159,13 @@ export function lowerCollectionCall(
   const key = keyOf(args[0]!, t, at, sourceFile, scope, diagnostics);
   if (key === undefined) return undefined;
   if (name === 'add' || name === 'set') {
+    if (scope.owner()?.kernel !== true)
+      return diag(
+        diagnostics,
+        sourceFile,
+        node,
+        `${at} in a local function is not supported yet. Write it in a loop of the kernel function itself, on a line of its own.`,
+      );
     if (!scope.inLoop() || !isExpressionStatement(node.parent))
       return diag(
         diagnostics,

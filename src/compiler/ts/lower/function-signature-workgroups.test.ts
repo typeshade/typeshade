@@ -90,13 +90,13 @@ const REFUSALS: readonly Row[] = [
     'a workgroup_size written as a call',
     'export const k = workgroup_size([128], function k(a: array<f32>) { })',
     'TS8028',
-    'a kernel\'s size is an attribute on the function declaration: write "@workgroup_size([128]) export function k(…)", or run "tshc migrate" (change 0130)',
+    'a kernel\'s size is an attribute on the function declaration: write "@workgroup_size([128]) export function k(…)", or run "typeshade migrate" (change 0130)',
   ],
   [
     'a stage written as a call',
     'export const vs = vertex(function vs(): vec4 { return vec4(0.) })',
     'TS8028',
-    'a stage is an attribute on the function declaration: write "@vertex export function vs(…)", or run "tshc migrate" (change 0130)',
+    'a stage is an attribute on the function declaration: write "@vertex export function vs(…)", or run "typeshade migrate" (change 0130)',
   ],
 ];
 

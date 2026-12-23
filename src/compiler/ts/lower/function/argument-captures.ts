@@ -5,6 +5,7 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
 import type { Receiver } from '../class-methods/model.js';
 import { capturedName, type CaptureBinding } from '../local-functions/captures.js';
+import { hiddenNames } from '../local-functions/hidden-names.js';
 import { pushDiag } from '../push-diag.js';
 
 type Param = FuncDecl['params'][number];
@@ -21,8 +22,7 @@ export function argumentCaptures(
   ownerName: string,
   scope: LoweringScope,
 ): ArgumentCaptures | { readonly unbound: string } {
-  const taken = new Set(params.map((p) => p.name));
-  taken.add('self_');
+  const hiddenName = hiddenNames(params, scope.calleeTable());
   const captures: CaptureBinding[] = [];
   let receiver: Receiver | undefined;
   const hidden: Param[] = [];
@@ -48,9 +48,7 @@ export function argumentCaptures(
       continue;
     }
     const base = capturedName(k);
-    let pname = base;
-    for (let n = 1; taken.has(pname); n++) pname = `${base}_${String(n)}`;
-    taken.add(pname);
+    const pname = hiddenName(base);
     const param: Param = { name: pname, type: held.type };
     hidden.push(param);
     const of = writeRules(held);

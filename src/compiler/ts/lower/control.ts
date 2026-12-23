@@ -6,6 +6,7 @@ import {
   isHeaderCounter,
   lowerHeaderCounter,
 } from './control/for-header.js';
+import { markUntypedCounter } from './control/untyped-counter.js';
 // Implements: Rule 7.5 (docs/language-design.md; traced in reqs/).
 import { isOpenCounter, noteOpenCounter } from '../use-inference.js';
 import { peekingReads } from '../abstract-const.js';
@@ -33,6 +34,7 @@ import { unknownNameAlreadyReported } from '../refused-names.js';
 import { optionalConditionSentence } from './optional-values.js';
 import { pushDiag } from './push-diag.js';
 import { lowerBody } from './control/body.js';
+import { lowerLoopTest, testedInBody, type LoopTest } from './loop-test.js';
 import { lowerUpdate } from './control/for-update.js';
 import { bodyHasExit } from './control/while.js';
 import { countedFact } from './control/for-of.js';
@@ -149,6 +151,7 @@ function lowerForLoop(
             return undefined;
           lowered = list === undefined ? [] : Array.isArray(list) ? list : [list];
         }
+        markUntypedCounter(decl, scope);
         if (mark !== undefined) pre.push(...scope.takeHoisted(mark));
         pre.push(...lowered);
       }
@@ -161,16 +164,19 @@ function lowerForLoop(
       }
     }
     let cond: Expr = { op: 'lit', type: boolT, value: true };
+    let test: LoopTest = { cond, setup: [] };
     if (node.condition !== undefined) {
       const optional = optionalConditionSentence(node.condition, scope, sourceFile);
       if (optional !== undefined) {
         pushDiag(diagnostics, sourceFile, node.condition, optional, TS_CODES.TYPE_MISMATCH);
         return undefined;
       }
-      const lowered = scope.withHoisting(false, () =>
+      const tried = lowerLoopTest(scope, () =>
         scope.lower.expression(node.condition!, sourceFile, scope, diagnostics),
       );
-      if (!lowered) return undefined;
+      if (!tried) return undefined;
+      test = tried;
+      const lowered = tried.cond;
       if (typeKey(lowered.type) !== 'bool') {
         pushDiag(
           diagnostics,
@@ -232,6 +238,8 @@ function lowerForLoop(
       }
     }
     const body = lowerBody(node.statement, sourceFile, scope, diagnostics);
+    const tested = testedInBody(test, body, node.condition ?? node, sourceFile);
+    if (test.setup.length > 0) counted = undefined;
     if (counted !== undefined && boundWrittenIn(cond, counter!.name, scope, body) === undefined) {
       return [
         ...pre.filter((s) => s !== counter),
@@ -239,7 +247,7 @@ function lowerForLoop(
       ];
     }
     if (writtenCounter !== undefined) noteOpenCounter(sourceFile, writtenCounter);
-    return openFor(pre, cond, update, body, scope);
+    return openFor(pre, tested.cond, update, tested.body, scope);
   } finally {
     scope.exitLoop();
     scope.pop();

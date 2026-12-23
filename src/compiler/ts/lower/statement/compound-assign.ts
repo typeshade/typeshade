@@ -50,8 +50,11 @@ import {
   retargetIntLitCtx,
   reportIntLitRange,
 } from '../../lit-coerce.js';
-import { lowerExpression } from '../expression.js';
+import { lowerBeside, readsCounterAs } from '../counter-reading.js';
+import { floatBeside } from '../expression/beside-counter.js';
+import { matVecMul } from '../index-select.js';
 import { TS_CODES } from '../../codes.js';
+import { untypedIntegerAt } from '../../untyped-integer.js';
 import { pushDiag } from '../push-diag.js';
 import { lowerLValue } from './lvalue.js';
 import { carriedOf } from '../../inferred-origin.js';
@@ -138,11 +141,14 @@ function lowerAssignOpTo(
       diagnostics,
     );
   }
-  let value = lowerExpression(right, sourceFile, scope, diagnostics);
+  const place =
+    undecidedTarget(left, scope, target) === undefined ? floatBeside(bop, target.type) : undefined;
+  const readsAsFloat = readsCounterAs(place, right, scope);
+  let value = lowerBeside(right, place, sourceFile, scope, diagnostics);
   if (!value) return undefined;
   if (!isOptional(target.type) && refuseOptionalUse(value, right, sourceFile, diagnostics))
     return undefined;
-  if (target.op === 'varref' && ['+', '-', '*'].includes(bop)) {
+  if (!readsAsFloat && target.op === 'varref' && ['+', '-', '*'].includes(bop)) {
     markReadingsWith(
       scope.resolveIr(target.name),
       readingsOf(value, (n) => scope.resolveIr(n)) ?? twoReadingsOf(right),
@@ -171,7 +177,8 @@ function lowerAssignOpTo(
       return undefined;
     }
   }
-  if (bop === '/' && isBinaryExpression(left.parent) && target.op === 'varref') {
+  const quotient = bop === '/' && !readsAsFloat && isBinaryExpression(left.parent);
+  if (quotient && target.op === 'varref') {
     const inner = isParenthesizedExpression(left) ? left.expression : left;
     const untyped =
       isIdentifier(inner) &&
@@ -197,7 +204,7 @@ function lowerAssignOpTo(
       noteWrittenDivision(left.parent, sourceFile, left.getText(sourceFile), declared, 'integer');
     }
   }
-  if (bop === '/' && isBinaryExpression(left.parent)) {
+  if (quotient) {
     const inner = isParenthesizedExpression(left) ? left.expression : left;
     if (isIdentifier(inner)) {
       const bound = scope.resolve(inner.text);
@@ -245,8 +252,21 @@ function lowerAssignOpTo(
   } else if (isVec(target.type) || isVec64(target.type) || isF64(target.type)) {
     value = retargetLit(value, right, target.type);
   }
+  if (provenTyped(left)) value = untypedIntegerAt(value, right, target.type);
   noteStoredType(undecidedTarget(left, scope, target), value, value.type);
-  if (typeKey(target.type) !== typeKey(value.type)) {
+  if (bop === '*' && isProductByMatrix(target.type, value.type)) {
+    const product = matVecMul(target, value);
+    if (product === undefined || typeKey(product.type) !== typeKey(target.type)) {
+      pushDiag(
+        diagnostics,
+        sourceFile,
+        right,
+        productMismatch(target.type, value.type, product?.type),
+        TS_CODES.TYPE_MISMATCH,
+      );
+      return undefined;
+    }
+  } else if (typeKey(target.type) !== typeKey(value.type) && !scalesMatrix(bop, target, value)) {
     const broadcast =
       broadcastResultType(target.type, value.type, bop) ??
       f64WidenResultType(target.type, value.type, bop);
@@ -271,21 +291,6 @@ function lowerAssignOpTo(
   if (refuseOperatorKind(bop, target.type, left, sourceFile, diagnostics, true)) {
     return undefined;
   }
-  if (bop === '*' && target.type.kind === 'mat' && value.type.kind === 'mat') {
-    if (target.type.cols !== value.type.rows) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        right,
-        `Type mismatch: cannot *= ${authorTypeText(target.type)} and ${authorTypeText(value.type)}. WGSL's ` +
-          `matrix product is matKxR * matCxK -> matCxR: the target's ` +
-          `${String(target.type.cols)} columns must meet the right operand's ` +
-          `${String(value.type.rows)} rows, and the product must keep the target's own shape.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
-  }
   if ((bop === '/' || bop === '%') && target.type.kind === 'mat') {
     pushDiag(
       diagnostics,
@@ -309,6 +314,28 @@ function lowerAssignOpTo(
     return undefined;
   }
   return { s: 'assignOp', target, bop, expr: value };
+}
+
+const scalesMatrix = (bop: BinOp, target: Expr, value: Expr): boolean =>
+  bop === '*' && value.type.kind === 'scalar' && matVecMul(target, value) !== undefined;
+
+type ProductTarget = Extract<ShaderType, { kind: 'vec' | 'mat' }>;
+
+const isProductByMatrix = (target: ShaderType, value: ShaderType): target is ProductTarget =>
+  (target.kind === 'vec' || (target.kind === 'mat' && target.elem === 'f32')) &&
+  value.kind === 'mat' &&
+  target.elem === value.elem;
+
+function productMismatch(target: ProductTarget, value: ShaderType, product?: ShaderType): string {
+  const left = authorTypeText(target);
+  const mat = authorTypeText(value);
+  const size = target.kind === 'vec' ? target.n : target.cols;
+  const square = authorTypeText({ kind: 'mat', cols: size, rows: size, elem: 'f32' });
+  return (
+    `Type mismatch: cannot *= ${left} and ${mat}. ` +
+    (product === undefined ? '' : `The product ${left} * ${mat} is ${authorTypeText(product)}. `) +
+    `*= on a ${left} takes a ${square}.`
+  );
 }
 
 function isNumericScalar(t: ShaderType): boolean {

@@ -14,7 +14,7 @@ import {
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { isVec, u32T, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import { LoweringScope, authorTypeText } from '../../context.js';
+import { LoweringScope, authorTypeText, cloneIr } from '../../context.js';
 import { parseSwizzle } from '../../swizzle.js';
 import { lowerAccessorTarget, refuseReadonlyWrite } from '../class-access.js';
 import type { AccessorTarget } from '../class-access/accessor-target.js';
@@ -28,10 +28,13 @@ import {
   reportIntLitRange,
 } from '../../lit-coerce.js';
 import { lowerExpression } from '../expression.js';
+import { lowerIntoPlace, readsCounterAs } from '../counter-reading.js';
 import { withSpan } from '../../span.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
 import { truncate } from './truncate.js';
+import { refuseAliasedList } from './list-alias.js';
+import { storeFromList } from './list-source.js';
 import { lowerLValue } from './lvalue.js';
 import { repeatedAssign } from './repeated-assign.js';
 import { undecidedTarget } from './undecided-target.js';
@@ -156,8 +159,6 @@ export function lowerListAssign(
     return undefined;
   }
   const elem = value.type.elem;
-  const list = scope.canHoist() ? scope.hoistTemp('_list', value) : value;
-  const out: Stmt[] = [];
   for (const [i, target] of left.elements.entries()) {
     const place = places[i]!;
     if (typeKey(place.type) !== typeKey(elem)) {
@@ -171,19 +172,15 @@ export function lowerListAssign(
       );
       return undefined;
     }
-    out.push(
-      withSpan(
-        {
-          s: 'assign',
-          target: place,
-          expr: { op: 'index', type: elem, base: list, idx: { op: 'lit', type: u32T, value: i } },
-        } as Stmt,
-        sourceFile,
-        target,
-      ),
-    );
   }
-  return out;
+  if (refuseAliasedList(places, value, right, sourceFile, scope, diagnostics)) return undefined;
+  return storeFromList(places, value, scope, (list) =>
+    left.elements.map((target, i) => {
+      const idx: Expr = { op: 'lit', type: u32T, value: i };
+      const expr: Expr = { op: 'index', type: elem, base: list, idx };
+      return withSpan<Stmt>({ s: 'assign', target: cloneIr(places[i]!), expr }, sourceFile, target);
+    }),
+  );
 }
 
 export function lowerAssign(
@@ -209,17 +206,17 @@ export function lowerAssign(
     (bound.inferred === undefined &&
       !(isIdentifier(inner) && declaredWithoutType(inner)) &&
       (target?.op !== 'varref' || kindlessDeclaration(scope.resolveIr(target.name)) === undefined));
-  let value = lowerExpression(
-    right,
-    sourceFile,
-    scope,
-    diagnostics,
-    stated || !isIntScalar(want) ? want : undefined,
-  );
+  const context = stated || !isIntScalar(want) ? want : undefined;
+  const place = undecidedTarget(left, scope, target) === undefined ? context : undefined;
+  let value =
+    place !== undefined
+      ? lowerIntoPlace(right, place, sourceFile, scope, diagnostics)
+      : lowerExpression(right, sourceFile, scope, diagnostics, context);
   if (!value) return undefined;
   value = retargetIntLitCtx(value, right, want, stated);
   value = reportIntLitRange(value, right, want, sourceFile, diagnostics) ?? value;
-  if (target?.op === 'varref' && isIdentifier(inner) && declaredWithoutType(inner)) {
+  const untyped = isIdentifier(inner) && declaredWithoutType(inner);
+  if (untyped && target?.op === 'varref' && !readsCounterAs(place, right, scope)) {
     markReadingsWith(
       scope.resolveIr(target.name),
       readingsOf(value, (n) => scope.resolveIr(n)) ?? assignedReadings(right),

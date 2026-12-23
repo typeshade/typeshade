@@ -22,6 +22,8 @@ import { bare, rootKey, pathRoot, rebase, pathKey } from './array-methods/captur
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 import { lowerValueMethod } from './array-methods/value-methods.js';
 import { loopFunction, type Method } from './array-methods/loop-function.js';
+import { namedCallee } from './local-functions/named-callee.js';
+import { lowerIntoPlace } from './counter-reading.js';
 
 const METHODS: ReadonlyMap<string, string> = new Map([
   ['map', 'f'],
@@ -159,12 +161,12 @@ export function lowerArrayMethod(
       acc = mapTsTypeToShaderType(firstParam.type, sourceFile, diagnostics);
       if (acc === undefined) return undefined;
     } else if (argument === undefined && isIdentifier(fnNode)) {
-      const named = scope.resolveCallee(fnNode.text);
+      const named = namedCallee(fnNode, scope);
       const captured = named === undefined ? 0 : scope.capturesOf(named.name).length;
       acc = named?.params[captured]?.type;
     }
     if (init !== undefined) {
-      const lowered = scope.lower.expression(init, sourceFile, scope, diagnostics, acc);
+      const lowered = lowerIntoPlace(init, acc, sourceFile, scope, diagnostics);
       if (lowered === undefined) return undefined;
       initExpr = acc === undefined ? lowered : retargetDeclaredIntLit(lowered, init, acc);
       if (acc === undefined) acc = initExpr.type;

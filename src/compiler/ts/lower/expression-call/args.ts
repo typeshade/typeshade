@@ -1,3 +1,4 @@
+import { readsUntypedInteger } from '../../untyped-integer.js';
 import {
   abstractLiteralOf,
   besideI32Readings,
@@ -21,6 +22,7 @@ import {
 import { selectArmNodes, stripParens } from '../../select-arms.js';
 import { TS_CODES } from '../../codes.js';
 import { noteDemand } from '../../use-inference.js';
+import { lowerCounterAs, readsCounterAs } from '../counter-reading.js';
 import { pushDiag } from '../push-diag.js';
 
 export const absPeerKey = (a: Expr, arg: Expression, callee: string): string =>
@@ -120,8 +122,12 @@ export function floatArg(
   node: Expression,
   what: string,
   sourceFile: SourceFile,
+  scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  if (readsCounterAs(f32T, node, scope)) {
+    return lowerCounterAs(node, f32T, sourceFile, scope, diagnostics);
+  }
   const lit = foldNumericLit(arg);
   if (isBareNumber(node) && lit.op === 'lit' && typeof lit.value === 'number')
     return typeKey(lit.type) === 'f32' ? arg : { op: 'lit', type: f32T, value: lit.value };
@@ -173,7 +179,7 @@ function takePositionArms(
   const inner = armsOf(arg, node);
   if (inner === undefined) return arg;
   if (reportIntLitRange(arg, inner, want, sourceFile, diagnostics)) return undefined;
-  const retargeted = retargetIntLit(arg, inner, want);
+  const retargeted = readsUntypedInteger(arg) ? arg : retargetIntLit(arg, inner, want);
   const key = typeKey(retargeted.type);
   if (key !== 'i32' && key !== 'u32') return arg;
   const negative = negativeLiteralArm(retargeted);

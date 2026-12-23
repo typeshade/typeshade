@@ -2,8 +2,10 @@ import type { Statement } from 'typescript/ast';
 import { directiveStatementOf } from '../directive-statement.js';
 import { carries } from './carried-statements.js';
 import type { CarryInputs } from './carried-statements.js';
+import { declaresBinding } from './statements.js';
 import type { ExportPlan } from './export-plan.js';
-import type { Edit, LinkedFile, MappedSpan, Piece, ProgramFile } from './types.js';
+import type { PlainConstant } from './plain-constants.js';
+import type { Edit, LinkedFile, MappedSpan, Piece, PlacedObject, ProgramFile } from './types.js';
 
 export interface EmitInputs extends CarryInputs {
   readonly files: readonly ProgramFile[];
@@ -11,11 +13,14 @@ export interface EmitInputs extends CarryInputs {
   readonly plan: ExportPlan;
   readonly editsByFile: ReadonlyMap<ProgramFile, readonly Edit[]>;
   readonly linkedOf: ReadonlyMap<ProgramFile, LinkedFile>;
+  readonly constants: readonly PlainConstant[];
 }
 
 export interface LinkedText {
   readonly source: string;
+  readonly bindingSpans: ReadonlyMap<Statement, { readonly start: number; readonly end: number }>;
   map(start: number, end: number): MappedSpan | undefined;
+  readonly objects: readonly PlacedObject[];
 }
 
 function pieceAtOffset(pieces: readonly Piece[], offset: number): Piece | undefined {
@@ -32,7 +37,7 @@ function pieceAtOffset(pieces: readonly Piece[], offset: number): Piece | undefi
 }
 
 export function emitLinkedText(inputs: EmitInputs): LinkedText {
-  const { entry, files, keptFiles, plan, editsByFile, unitOfStatement } = inputs;
+  const { entry, files, keptFiles, plan, editsByFile } = inputs;
   const pieces: Piece[] = [];
   let text = '';
   const write = (s: string, file: ProgramFile | undefined, anchor?: Piece['anchor']): void => {
@@ -70,12 +75,22 @@ export function emitLinkedText(inputs: EmitInputs): LinkedText {
     start: entryDirective?.getStart(entry.sf) ?? 0,
     end: entryDirective?.getEnd() ?? 0,
   });
-  const isBinding = (stmt: Statement): boolean =>
-    unitOfStatement.get(stmt)?.fixedName === 'binding';
+  const objects: PlacedObject[] = [];
+  for (const c of inputs.constants) {
+    const from = text.length;
+    write(`${c.text}\n`, c.file, c.anchor);
+    if (c.object === undefined) continue;
+    const at = { from, to: text.length, file: inputs.linkedOf.get(c.file)! };
+    objects.push({ read: c.read, ...c.object, ...at });
+  }
+  const bindingSpans = new Map<Statement, { start: number; end: number }>();
   for (const f of files) {
     if (!keptFiles.has(f)) continue;
     for (const stmt of f.sf.statements) {
-      if (isBinding(stmt) && carries(inputs, f, stmt)) writeStatement(f, stmt);
+      if (!declaresBinding(stmt) || !carries(inputs, f, stmt)) continue;
+      const start = text.length;
+      writeStatement(f, stmt);
+      bindingSpans.set(stmt, { start, end: text.length });
     }
   }
   const placed = new Set<ProgramFile>();
@@ -85,7 +100,7 @@ export function emitLinkedText(inputs: EmitInputs): LinkedText {
     for (const dep of f.imports) place(dep);
     if (!keptFiles.has(f)) return;
     for (const stmt of f.sf.statements) {
-      if (!isBinding(stmt) && carries(inputs, f, stmt)) writeStatement(f, stmt);
+      if (!declaresBinding(stmt) && carries(inputs, f, stmt)) writeStatement(f, stmt);
     }
   };
   for (const f of files) if (f.root && f !== entry) place(f);
@@ -113,5 +128,5 @@ export function emitLinkedText(inputs: EmitInputs): LinkedText {
     }
     return { file: inputs.linkedOf.get(first.file)!, start: from, end: Math.max(from, to) };
   };
-  return { source: text, map };
+  return { source: text, bindingSpans, map, objects };
 }

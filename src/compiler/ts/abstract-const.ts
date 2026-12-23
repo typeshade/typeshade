@@ -1,8 +1,12 @@
 // Implements: Rule 5.1, Rule 5.2 (docs/language-design.md; traced in reqs/).
 
+import { resetModuleConstants } from './abstract-const/module-constants.js';
+import { readsConstantStatic } from './abstract-const/constant-static-position.js';
+import { constantStaticsRead } from './abstract-const/constant-static.js';
 import { hasNoWrittenResult, hasNoWrittenType } from './written-annotation.js';
 import { bitRootValue, operatorValue } from './abstract-const/operator-value.js';
 import * as products from './abstract-const/exact-product.js';
+import * as typedOperand from './abstract-const/typed-operand.js';
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
 import type {
   ArrowFunction,
@@ -91,7 +95,6 @@ import {
   constantTree,
   ARITH,
   reachedBy,
-  COUNTING_BUILTINS,
   isBitwise,
   wrapList,
   BITWISE,
@@ -111,12 +114,14 @@ import {
   writtenBitTree,
   writtenNumber,
   writtenResultText,
+  writesResult,
   writtenTypeText,
 } from './abstract-const/written-syntax.js';
 import {
   floatPositionOperands,
   identifiersNamed,
   inIntegerSlot,
+  isMemberName,
   isTypedConstructor,
   nodeAtOffset,
   nodeSpanning,
@@ -124,7 +129,11 @@ import {
   skipParenUp,
 } from './abstract-const/syntax-lookup.js';
 import { carriedParts } from './abstract-const/carried-parts.js';
-import { calleeAt, functionNamed, heldCalleeAt } from './abstract-const/callee-at.js';
+import { calleeAt, heldCalleeAt } from './abstract-const/callee-at.js';
+import { fileFunctionNamed, namespaceMemberCallee, namespaceMemberOf } from './file-function.js';
+import { functionTainted, type FileTaint } from './abstract-const/file-taint.js';
+import { propertyScalar } from './abstract-const/property-scalar.js';
+import { constantOf } from './abstract-const/constant-of.js';
 import { TYPED_BUILTIN, writtenConversion } from './abstract-const/written-conversion.js';
 import { exportedConstant, exportedFunction } from './abstract-const/exported.js';
 export {
@@ -135,12 +144,7 @@ export {
 import { saysDivisionAgain } from './abstract-const/division-repeat.js';
 import { floatStored } from './abstract-const/float-valued.js';
 import { groupExecutions } from './abstract-const/trip-count.js';
-import {
-  absOfI32Minimum,
-  declaredWith,
-  readingsRemedy,
-  readingsSentenceOf,
-} from './abstract-const/readings-sentence.js';
+import { absOfI32Minimum, readingsSentenceOf } from './abstract-const/readings-sentence.js';
 import { provesI32Minimum } from './abstract-const/i32-minimum.js';
 import { editKeepsQuotient } from './abstract-const/quotient-edit.js';
 import {
@@ -148,7 +152,7 @@ import {
   READING_ROUNDS,
   READING_STEP_LIMIT,
   AGREEING,
-  CONGRUENT,
+  EXACT_CONGRUENT,
   INCONGRUENT,
   UNKNOWN,
   UNPROVEN,
@@ -156,7 +160,6 @@ import {
   boundedReadings,
   heldByTreeVariable,
   mergedPicks,
-  exactSigned,
   signedPair,
   signedReading,
   plainUnproven,
@@ -168,7 +171,11 @@ import {
   type Reading,
 } from './abstract-const/reading.js';
 import type { AbstractConst, Carried, IntegerRead, Origin } from './abstract-const/types.js';
-import { VALUE_BUILTINS, builtinReadingsOf } from './abstract-const/builtin-readings.js';
+import {
+  VALUE_BUILTINS,
+  bitBuiltinReadingsOf,
+  builtinReadingsOf,
+} from './abstract-const/builtin-readings.js';
 import * as flow from './abstract-const/reaching.js';
 import { heldWraps, readsNegativeAsWgsl } from './abstract-const/held-use.js';
 import { declarationOf } from './abstract-const/declaration-of.js';
@@ -176,6 +183,14 @@ import { kindlessSource } from './abstract-const/kindless-source.js';
 import { ONE, isLiteralOne, type LiteralOne } from './abstract-const/literal-one.js';
 import { reduceReads } from './abstract-const/reduce-reads.js';
 import { nameAt } from './abstract-const/name-at.js';
+import { FLOAT_MISMATCH, SHIFT_EDIT, VALUE_EDIT } from './abstract-const/edit-patterns.js';
+import {
+  compoundTarget,
+  readingsRefusalsOf,
+  saysNoEdit,
+  readingsRemedy,
+} from './abstract-const/readings-refusals.js';
+export { declarationWithType, refuseTwoReadings } from './abstract-const/readings-refusals.js';
 import {
   classAt,
   isStaticMember,
@@ -197,7 +212,6 @@ import {
   elementSources,
   elementStore,
   sharersOf,
-  type ElementReads,
   type ElementStore,
 } from './abstract-const/element-stores.js';
 import { walkDeclarationOf, type WalkDeclaration } from './abstract-const/walk-declaration.js';
@@ -216,7 +230,7 @@ import {
 import { typedNode, untypedConstant } from './abstract-const/typed-node.js';
 import { reassignedAnywhere } from './abstract-const/reassigned-anywhere.js';
 export { reassignedAnywhere } from './abstract-const/reassigned-anywhere.js';
-import { declarationChange } from './abstract-const/declaration-change.js';
+import { conversionAt, declarationChange } from './abstract-const/declaration-change.js';
 import { twoReadingsAmong, type TwoReadings } from './abstract-const/two-readings.js';
 export type { TwoReadings } from './abstract-const/two-readings.js';
 export { declaredWithoutType } from './abstract-const/typed-node.js';
@@ -268,7 +282,6 @@ const readByNode = {
   has: (node: Node): boolean => marksOf(node).read.has(node),
   set: (node: Node, info: AbstractConst): void => void marksOf(node).read.set(node, info),
 };
-const byDeclName = new WeakMap<SourceFile, Map<string, AbstractConst>>();
 const divisionsOf = new WeakMap<SourceFile, Map<Node, Division>>();
 const divisionByNode = nodeRunTable<Node, Division>();
 
@@ -348,18 +361,8 @@ export {
 } from './abstract-const/projected.js';
 export { hasNoWrittenType, hasNoWrittenResult };
 
-export function recordModuleAbstractConst(
-  sourceFile: SourceFile,
-  irName: string,
-  info: AbstractConst,
-): void {
-  let table = byDeclName.get(sourceFile);
-  if (table === undefined) byDeclName.set(sourceFile, (table = new Map()));
-  table.set(irName, info);
-}
-
 export function resetAbstractConsts(sourceFile: SourceFile): void {
-  byDeclName.delete(sourceFile);
+  resetModuleConstants(sourceFile);
   divisionsOf.delete(sourceFile);
   writtenDivisionsOf.delete(sourceFile);
   readingsRefusalsOf.delete(sourceFile);
@@ -367,13 +370,6 @@ export function resetAbstractConsts(sourceFile: SourceFile): void {
   checkedRefusalsOf.delete(sourceFile);
   nodeMarks.delete(sourceFile);
   carriedByFunction.delete(sourceFile);
-}
-
-export function moduleAbstractConst(
-  sourceFile: SourceFile | undefined,
-  irName: string,
-): AbstractConst | undefined {
-  return sourceFile === undefined ? undefined : byDeclName.get(sourceFile)?.get(irName);
 }
 
 const readTypes = new Map<AbstractConst, ShaderType>();
@@ -1018,7 +1014,7 @@ export function reportAbstractDivisions(
           const change =
             variable === undefined
               ? undefined
-              : declarationChange(variable.name, node.left, variable.type);
+              : declarationChange(variable.name, node.left, variable.type, true);
           const decl = variable === undefined ? undefined : declarationOf(variable.name, node.left);
           const use =
             decl !== undefined && isVariableDeclaration(decl) && decl.initializer !== undefined
@@ -1134,12 +1130,13 @@ export function reportAbstractDivisions(
           }
           const use = typesFromUse(decl.initializer, undefined, cx);
           const asked = (t: Scalar): Scalar => (t === 'f32' ? declared : t);
-          const editIn = (t: Scalar) => w.edit.replace(/: (i32|u32) =/, `: ${t} =`);
+          const editIn = (t: Scalar) =>
+            w.edit.replace(/: (i32|u32) =( \1\()?/, (_, __, c) => `: ${t} =${c ? ` ${t}(` : ''}`);
           return {
             diagnostic: () => current,
             sets: [
-              declarationChange(name, node.left, asked(use.first)),
-              declarationChange(name, node.left, asked(use.second)),
+              declarationChange(name, node.left, asked(use.first), true),
+              declarationChange(name, node.left, asked(use.second), true),
             ],
             conflict: use.conflict,
             name: (set) => {
@@ -1231,12 +1228,12 @@ export function reportAbstractDivisions(
         }
         const text = skipParenNodes(r.node).getText(sourceFile);
         const constant = untypedConstant(r.node);
-        const declared = r.target || constant !== undefined;
+        const declared = r.written === undefined && (r.target || constant !== undefined);
         const keeps = (t: 'u32' | 'i32'): boolean => editKeepsQuotient(r, t, declared);
         if (!keeps(first) && keeps(second)) first = second;
         const both = keeps('u32') && keeps('i32');
         const elsewhere =
-          constant !== undefined && programFileOf(constant) !== programFileOf(r.node);
+          declared && constant !== undefined && programFileOf(constant) !== programFileOf(r.node);
         const wgslAbs = absOfI32Minimum(r, readingsFrom(r.node), READS);
         const change = (t: 'u32' | 'i32'): SourceChange | undefined =>
           elsewhere ||
@@ -1245,8 +1242,8 @@ export function reportAbstractDivisions(
           (wgslAbs && (t === 'i32' || r.operator === 'f32()'))
             ? undefined
             : declared
-              ? declarationChange(text, r.node, t)
-              : { start: r.node.getStart(sourceFile), end: r.node.getEnd(), text: `${t}(${text})` };
+              ? declarationChange(text, r.node, t, compoundTarget(r))
+              : conversionAt(r.node, t);
         const say = (type: 'u32' | 'i32' | null | 'none') => {
           const next = makeDiagnostic(
             sourceFile,
@@ -1266,12 +1263,10 @@ export function reportAbstractDivisions(
           conflict: false,
           name: (set) => {
             const t = set === 0 ? first : second;
-            if (t !== 'u32' || declared) say(t);
+            if (t !== (r.peer ?? 'u32') || declared) say(t);
           },
           generic: () =>
-            say(
-              r.readings.noEdit === true || !both || (first === 'i32' && wgslAbs) ? 'none' : null,
-            ),
+            say(saysNoEdit(r) || !both || (first === 'i32' && wgslAbs) ? 'none' : null),
           bare: () => say('none'),
         };
       },
@@ -1367,13 +1362,6 @@ export function reportAbstractDivisions(
 
 type Scalar = 'f32' | 'i32' | 'u32';
 
-const SHIFT_EDIT = / Write "(?<edit>u32\([^"]*\) >> [^"]*)" for the u32 shift\.$/;
-const VALUE_EDIT =
-  / Write the (?:u32|i32) with the same bits, (?<edit>0x[0-9a-f]+|-?\d+)(?:, or declare a u32)?\.$/;
-
-const FLOAT_MISMATCH =
-  /(?:cannot \S+ (?:i32|u32) and f32|cannot \S+ f32 and (?:i32|u32)|cannot let\/const \S+ f32 and (?:i32|u32)|return type mismatch: declared f32, got (?:i32|u32)|Vector constructor element type mismatch: expected f32|takes an f32[^;]*; got (?:i32|u32)|the first is (?:i32|u32), this one f32|the first is f32, this one (?:i32|u32)|Argument \d+ of "[^"]+" type mismatch|(?:Ternary|select) arm type mismatch: (?:(?:i32|u32) vs f32|f32 vs (?:i32|u32)))/;
-
 function isTreeOperand(e: Expression): boolean {
   const n = skipParenNodes(e);
   if (writtenBitTree(n) || kindlessSource(n)) return true;
@@ -1403,19 +1391,6 @@ function scalarOfType(t: ShaderType | undefined): Scalar | undefined {
   if (t === undefined) return undefined;
   const s = t.kind === 'scalar' ? t.scalar : t.kind === 'vec' ? t.elem : undefined;
   return s === 'f32' || s === 'i32' || s === 'u32' ? s : undefined;
-}
-
-function propertyScalar(sourceFile: SourceFile, name: string): Scalar | undefined {
-  let found: Scalar | undefined;
-  for (const id of identifiersNamed(sourceFile, name)) {
-    const d = id.parent;
-    if (!(isPropertyDeclaration(d) || isPropertySignatureDeclaration(d)) || d.name !== id) continue;
-    const written = writtenTypeText(d, sourceFile);
-    const s = written === undefined ? undefined : scalarOfTypeText(written);
-    if (s === undefined || (found !== undefined && found !== s)) return undefined;
-    found = s;
-  }
-  return found;
 }
 
 const ARITHMETIC = new Set([
@@ -1494,10 +1469,9 @@ function peerScalar(e: Expression, cx: FlowContext, depth = 0): Scalar | undefin
     return undefined;
   }
   if (isCallExpression(e) && isIdentifier(e.expression)) {
-    const callee = e.expression.text;
-    const own = scalarOfTypeText(callee);
+    const own = scalarOfTypeText(e.expression.text);
     if (own !== undefined) return own;
-    const f = functionNamed(cx.sourceFile, callee);
+    const f = fileFunctionNamed(e.expression);
     const result = f === undefined ? undefined : writtenResultText(f, cx.sourceFile);
     return result === undefined ? undefined : scalarOfTypeText(result);
   }
@@ -1581,7 +1555,7 @@ function flowScalars(
     if (callee === 'f32' || callee === 'i32' || callee === 'u32') return;
     const vector = scalarOfTypeText(callee);
     if (vector !== undefined) return add(vector);
-    const f = functionNamed(cx.sourceFile, callee);
+    const f = fileFunctionNamed(p.expression);
     if (f !== undefined) {
       const param = f.parameters[index];
       const declared = param === undefined ? undefined : writtenTypeText(param, cx.sourceFile);
@@ -1761,13 +1735,6 @@ export function besideI32Readings(arg: Expression, callee: string): TwoReadings 
 
 const READS = { readingsFrom, constNumber, declarationOf, writtenTypeText, reassignedAnywhere };
 
-const constantOf = (id: Identifier): readonly [Expression, boolean] | undefined => {
-  const d = declarationOf(id.text, id);
-  if (d === undefined || !isVariableDeclaration(d) || !(d.parent.flags & NodeFlags.Const))
-    return undefined;
-  return d.initializer && [d.initializer, writtenTypeText(d, id.getSourceFile()) !== undefined];
-};
-
 interface FileNames {
   readonly accessors: Set<string>;
   readonly members: Set<string>;
@@ -1940,7 +1907,7 @@ function ownerOfMember(
     : undefined;
 }
 
-function memberOfAccess(
+export function memberOfAccess(
   n: PropertyAccessExpression,
   sourceFile: SourceFile,
 ): MemberDecl | 'value' | undefined {
@@ -1996,7 +1963,7 @@ function memberOfBinding(be: BindingElement, sourceFile: SourceFile): MemberDecl
   return m;
 }
 
-function memberTyped(m: MemberDecl, sourceFile: SourceFile): boolean {
+export function memberTyped(m: MemberDecl, sourceFile: SourceFile): boolean {
   return isGetAccessorDeclaration(m) || isMethodDeclaration(m) || isMethodSignatureDeclaration(m)
     ? writtenResultText(m, sourceFile) !== undefined
     : isSetAccessorDeclaration(m)
@@ -2119,7 +2086,7 @@ function declarationAt(id: Identifier, sourceFile: SourceFile): WalkDeclaration 
   const memo = readingMemo(sourceFile).declarations;
   const known = memo.get(id);
   if (known !== undefined) return known ?? undefined;
-  const d = walkDeclarationOf(id.text, id);
+  const d = isMemberName(id) ? undefined : walkDeclarationOf(id.text, id);
   memo.set(id, d ?? null);
   return d;
 }
@@ -2129,7 +2096,10 @@ function pulledType(v: Node, sourceFile: SourceFile): 'u32' | 'i32' | false {
   return !taint.pulled.has(v) ? false : taint.pulledU32.has(v) ? 'u32' : 'i32';
 }
 
-function storesOf(d: VariableDeclaration | ParameterDeclaration, sourceFile: SourceFile): Store[] {
+export function storesOf(
+  d: VariableDeclaration | ParameterDeclaration,
+  sourceFile: SourceFile,
+): Store[] {
   const memo = readingMemo(sourceFile).stores;
   const known = memo.get(d);
   if (known !== undefined) return known;
@@ -2175,24 +2145,16 @@ function storesOf(d: VariableDeclaration | ParameterDeclaration, sourceFile: Sou
   return stores;
 }
 
-interface FileTaint {
-  readonly vars: Set<Node>;
-  readonly names: Set<string>;
-  readonly members: Set<Node>;
-  readonly memberNames: Set<string>;
-  readonly fieldNames: Set<string>;
-  readonly untypedFieldNames: Set<string>;
-  readonly groups: Map<Node, readonly VariableDeclaration[]>;
-  readonly pulled: Map<Node, Expression[]>;
-  readonly pulledU32: Set<Node>;
-  elementReads?: ElementReads;
-}
-
 function accessTainted(
   p: PropertyAccessExpression,
   taint: FileTaint,
   sourceFile: SourceFile,
 ): boolean {
+  const ofNamespace = namespaceMemberOf(p);
+  if (ofNamespace !== undefined) {
+    const callee = namespaceMemberCallee(p);
+    return callee === undefined ? taint.vars.has(ofNamespace) : taint.functions.has(callee);
+  }
   const m = memberOfAccess(p, sourceFile);
   if (m === 'value') return false;
   return m !== undefined && !isSetAccessorDeclaration(m)
@@ -2200,12 +2162,13 @@ function accessTainted(
     : taint.memberNames.has(p.name.text);
 }
 
-function fileTaint(sourceFile: SourceFile): FileTaint {
+export function fileTaint(sourceFile: SourceFile): FileTaint {
   const memo = readingMemo(sourceFile);
   if (memo.taint !== undefined) return memo.taint;
   const taint: FileTaint = {
     vars: new Set(),
     names: new Set(),
+    functions: new Set(),
     members: new Set(),
     memberNames: new Set(),
     fieldNames: new Set(),
@@ -2226,7 +2189,7 @@ function fileTaint(sourceFile: SourceFile): FileTaint {
     member?: MemberDecl;
     names?: readonly string[];
   }[] = [];
-  const named: { name: string; exprs: Expression[] }[] = [];
+  const named: { name: string; f: Node; exprs: Expression[] }[] = [];
   const members = new Map<Node, { name: string; field: boolean; exprs: Expression[] }>();
   const memberEntry = (d: Node, name: string, field: boolean): Expression[] => {
     let entry = members.get(d);
@@ -2267,7 +2230,7 @@ function fileTaint(sourceFile: SourceFile): FileTaint {
             ? n.parent.name.text
             : undefined;
       if (name !== undefined) {
-        named.push({ name, exprs: isBlock(n.body) ? returnsOf(n.body) : [n.body] });
+        named.push({ name, f: n, exprs: isBlock(n.body) ? returnsOf(n.body) : [n.body] });
       }
     }
     if (
@@ -2387,7 +2350,7 @@ function fileTaint(sourceFile: SourceFile): FileTaint {
       const d = declarationAt(e, sourceFile);
       if (d !== undefined && taint.vars.has(d)) return true;
       const p = e.parent;
-      if (heldFunction(e, d) && taint.names.has(e.text)) return true;
+      if (heldFunction(e, d) && functionTainted(e, taint)) return true;
       if (isPropertyAccessExpression(p) && p.name === e && accessTainted(p, taint, sourceFile)) {
         return true;
       }
@@ -2429,8 +2392,9 @@ function fileTaint(sourceFile: SourceFile): FileTaint {
       }
     }
     for (const f of named) {
-      if (!taint.names.has(f.name) && f.exprs.some(reaches)) {
+      if (!taint.functions.has(f.f) && f.exprs.some(reaches)) {
         taint.names.add(f.name);
+        taint.functions.add(f.f);
         changed = true;
       }
     }
@@ -2451,7 +2415,7 @@ function fileTaint(sourceFile: SourceFile): FileTaint {
   }
   const big = reachedBy(
     [...vars.map((v) => [v.d, v.exprs] as const), ...taint.pulled],
-    (e, from) => from.has(declarationAt(e, sourceFile)!) || taint.names.has(e.text),
+    (e, from) => from.has(declarationAt(e, sourceFile)!) || functionTainted(e, taint),
   );
   for (const d of taint.pulled.keys()) if (big.has(d)) taint.pulledU32.add(d);
   const keyOfName = (name: string): string => `name:${name}`;
@@ -2465,7 +2429,7 @@ function fileTaint(sourceFile: SourceFile): FileTaint {
         const d = declarationAt(e, sourceFile);
         if (d !== undefined && taint.vars.has(d)) out.push(d);
         const p = e.parent;
-        if (isCallExpression(p) && p.expression === e && taint.names.has(e.text)) {
+        if (isCallExpression(p) && p.expression === e && functionTainted(e, taint)) {
           out.push(keyOfName(e.text));
         }
         if (isPropertyAccessExpression(p) && p.name === e) {
@@ -2565,7 +2529,7 @@ function taintedNode(node: Node, sourceFile: SourceFile): boolean {
     const p = node.parent;
     result =
       (d !== undefined && taint.vars.has(d)) ||
-      (heldFunction(node, d) && taint.names.has(node.text)) ||
+      (heldFunction(node, d) && functionTainted(node, taint)) ||
       (isPropertyAccessExpression(p) && p.name === node && accessTainted(p, taint, sourceFile));
   } else {
     result = eachValueChild(node, (c) => (taintedNode(c, sourceFile) ? true : undefined)) === true;
@@ -2676,7 +2640,7 @@ function variableReadings(
   const reassigned = group.some((v) => storesOf(v, sourceFile).length > (v.initializer ? 1 : 0));
   const executions = groupExecutions(group, (v) => storesOf(v, sourceFile));
   let round = 0;
-  const widths: number[] = [];
+  const spans: products.Span[] = [];
   for (; round < Math.min(READING_ROUNDS, executions) && !settled; round++) {
     settled = true;
     for (const v of group) {
@@ -2687,13 +2651,13 @@ function variableReadings(
       values.set(v, bounded);
       w.pending.set(v, bounded);
     }
-    widths.push(products.widestOf([...values.values()].flat()));
+    spans.push(products.spanOf([...values.values()].flat()));
     if (own.steps > READING_STEP_LIMIT) break;
   }
   if (round === executions && own.steps <= READING_STEP_LIMIT) settled = true;
   for (const v of group) {
     const found = markReassigned(values.get(v)!, reassigned);
-    const unsettled = products.unsettled(widths, executions);
+    const unsettled = products.unsettled(spans, executions);
     values.set(v, settled ? found : [...found, found.some((x) => x.tree) ? unsettled : UNKNOWN]);
     w.pending.delete(v);
     own.deps.delete(v);
@@ -2738,7 +2702,7 @@ function sourceReadings(sources: readonly Source[], sourceFile: SourceFile, w: R
   return all.some((a) => a.length > 0) ? all.flatMap((a) => (a.length > 0 ? a : [UNKNOWN])) : [];
 }
 
-function elementReadings(
+export function elementReadings(
   array: Expression,
   sourceFile: SourceFile,
   w: ReadingWalk,
@@ -2849,13 +2813,18 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
           : [];
     }
     return of(n.operand).map((p) => {
-      if (p.unknown || p.unproven) return p;
-      if (p.agreeing === true) return { ...CONGRUENT, picks: p.picks };
+      if (p.unknown || p.unproven) return typedOperand.withoutOneValue(p);
+      if (p.agreeing === true) return { ...EXACT_CONGRUENT, picks: p.picks };
       const t = tilde ? ~p.ts : -p.ts;
       if (!p.tree) return tilde ? signedReading(t, p.picks) : { ...p, u32: t, ts: t };
       const wrapped = tilde ? ~p.u32 : -p.u32;
       return { ...p, u32: p.signed === true ? wrapped | 0 : wrapped >>> 0, ts: t };
     });
+  }
+  const held = isPropertyAccessExpression(n) ? namespaceMemberOf(n) : undefined;
+  if (held !== undefined && isVariableDeclaration(held)) {
+    if (writtenTypeText(held, sourceFile) !== undefined) return [];
+    return variableReadings(held, sourceFile, w);
   }
   if (isIdentifier(n)) {
     const d = declarationAt(n, sourceFile);
@@ -2880,10 +2849,12 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
     }
     return arms([n.whenTrue, n.whenFalse]);
   }
-  if (isCallExpression(n) && isIdentifier(n.expression)) {
-    const callee = n.expression.text;
-    const f = calleeAt(callee, n) ?? heldCalleeAt(callee, n);
-    if (f === undefined && declarationAt(n.expression, sourceFile) !== undefined) return unproven();
+  const ofNamespace = isCallExpression(n) ? namespaceMemberCallee(n.expression) : undefined;
+  if (isCallExpression(n) && (isIdentifier(n.expression) || ofNamespace !== undefined)) {
+    const callee = n.expression.getText(sourceFile);
+    const f = ofNamespace ?? calleeAt(callee, n) ?? heldCalleeAt(callee, n);
+    const id = n.expression as Identifier;
+    if (f === undefined && declarationAt(id, sourceFile) !== undefined) return unproven();
     if (f === undefined) {
       if (callee === 'select' && n.arguments.length === 3) {
         return arms([n.arguments[0]!, n.arguments[1]!]);
@@ -2893,14 +2864,10 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
         const args = n.arguments.map((a) => readingsOfNode(a, sourceFile, w));
         const pure = () => readsOnly(n, sourceFile);
         const together = (x: Reading, y: Reading) => flow.coexist(x, y, n, flowSources(sourceFile));
-        return builtinReadingsOf(callee, args, () => taintedNode(n, sourceFile), pure, w, together);
+        const tainted = () => taintedNode(n, sourceFile);
+        return builtinReadingsOf(callee, n.arguments, args, tainted, pure, w, together);
       }
-      const args = n.arguments.map(of);
-      if (args.some((a) => a.some((x) => x.tree && !exactSigned(x)))) return [UNPROVEN];
-      if (args.some((a) => a.some(exactSigned))) {
-        return COUNTING_BUILTINS.has(callee) ? [{ ...AGREEING, bound: 32 }] : [UNPROVEN];
-      }
-      return args.some((a) => a.length > 0) ? [UNKNOWN] : [];
+      return bitBuiltinReadingsOf(callee, n.arguments, n.arguments.map(of));
     }
     if (f.body === undefined) return unproven();
     const result = writtenResultText(f, sourceFile);
@@ -2933,6 +2900,12 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
     if (reduced !== undefined) return unpicked(arms(reduced));
     if (m === 'value' && !member.getter && (name === 'reduce' || name === 'map')) return unproven();
     if (m === 'value') return [];
+    const untyped = m === undefined || !memberTyped(m, sourceFile);
+    if (untyped && member.getter && readsConstantStatic(n, provenTyped)) {
+      const owner = ownerOfExpr(member.access.expression, sourceFile);
+      const statics = constantStaticsRead(owner, name, sourceFile);
+      if (statics !== undefined) return unpicked(arms(statics));
+    }
     if (m !== undefined && !isSetAccessorDeclaration(m)) {
       const callable = isMethodDeclaration(m) || isMethodSignatureDeclaration(m);
       if (member.getter === callable) return unproven();
@@ -2974,7 +2947,7 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
   return unproven();
 }
 
-function binaryReadingsOf(
+export function binaryReadingsOf(
   node: Node,
   k: SyntaxKind,
   left: Expression,
@@ -3026,9 +2999,7 @@ function binaryReadingsOf(
     return [products.unprovenBesideTyped(k, [...as, ...bs])];
   }
   if (shiftByTypedAmount && as.some((x) => x.tree && !(x.u32 === 0 && x.ts === 0))) {
-    const exact = as.every((x) => !x.tree || exactSigned(x));
-    if (as.some(products.incongruentReading)) return [INCONGRUENT];
-    return [exact ? AGREEING : keepsCongruence ? CONGRUENT : UNPROVEN];
+    return [typedOperand.treeShiftedByTyped(as, keepsCongruence)];
   }
   const typedSide =
     as.length === 0 ? left : bs.length === 0 && !isLiteralOne(right) ? right : undefined;
@@ -3043,13 +3014,15 @@ function binaryReadingsOf(
     });
     const differing = besideTyped.some((x) => x.congruent === true || provenDiffering(x));
     if (products.incongruentBesideTyped(k, besideTyped, differing, peer)) return [INCONGRUENT];
-    if (peer === 'i32' && besideTyped.some(pastInt32)) return [UNPROVEN];
+    if (peer === 'i32' && besideTyped.some(pastInt32))
+      return [typedOperand.pastTreeBesideI32(besideTyped, bit)];
     const typedMask =
       k === SyntaxKind.AmpersandToken ? maskValue(typedSide, constantOf) : undefined;
     if (typedMask !== undefined && !besideTyped.some((x) => x.unknown || plainUnproven(x))) {
       return [{ ...AGREEING, bound: typedMask }];
     }
-    if (peer !== 'i32' && peer !== 'f32' && differing) return [CONGRUENT];
+    if (peer !== 'i32' && peer !== 'f32' && differing)
+      return [products.congruentAfter(k, besideTyped)];
   }
   const wrapped = (x: number, y: number): number =>
     k === SyntaxKind.AsteriskToken ? Math.imul(x, y) : op(x, y, false) | 0;
@@ -3091,41 +3064,6 @@ function binaryReadingsOf(
   return boundedReadings(out);
 }
 
-interface ReadingsRefusal {
-  readonly node: Expression;
-  readonly operation: Node;
-  readonly operator: string;
-  readonly readings: TwoReadings;
-  readonly peer?: 'i32' | 'u32';
-  readonly target: boolean;
-  diagnostic: TsCompilerDiagnostic;
-}
-
-const readingsRefusalsOf = new WeakMap<SourceFile, ReadingsRefusal[]>();
-
-export function refuseTwoReadings(
-  sourceFile: SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-  info: Omit<ReadingsRefusal, 'diagnostic'>,
-): void {
-  const r = products.withoutUnverifiedEdit(info, readingsFrom(info.node)) as ReadingsRefusal;
-  r.diagnostic = makeDiagnostic(
-    sourceFile,
-    info.node,
-    readingsSentenceOf(r, readingsRemedy(r, 'u32')),
-    TS_CODES.TYPE_MISMATCH,
-  );
-  diagnostics.push(r.diagnostic);
-  let list = readingsRefusalsOf.get(sourceFile);
-  if (list === undefined) readingsRefusalsOf.set(sourceFile, (list = []));
-  list.push(r);
-}
-
-function writesResult(f: SignatureDeclaration): boolean {
-  const result = writtenResultText(f, f.getSourceFile());
-  return result !== undefined && !(f.typeParameters ?? []).some((t) => t.name.text === result);
-}
-
 export function provenTyped(node: Expression, depth = 0): boolean {
   const n = skipParenNodes(node);
   if (depth > 32) return false;
@@ -3143,6 +3081,8 @@ export function provenTyped(node: Expression, depth = 0): boolean {
       return n.arguments.length === 0 || n.arguments.some((e) => provenTyped(e, depth + 1));
     }
     if (isPropertyAccessExpression(callee)) {
+      const ofNamespace = namespaceMemberCallee(callee);
+      if (ofNamespace !== undefined) return writesResult(ofNamespace);
       const sourceFile = n.getSourceFile();
       const m = memberOfAccess(callee, sourceFile);
       if (m === 'value') return true;
@@ -3213,8 +3153,4 @@ function memberNameTyped(name: string, sourceFile: SourceFile): boolean {
     .map((id) => id.parent)
     .filter((p): p is GetAccessorDeclaration => isGetAccessorDeclaration(p))
     .every(writesResult);
-}
-
-export function declarationWithType(name: string, at: Node, type: string): string | undefined {
-  return declaredWith(name, at, type);
 }
