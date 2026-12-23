@@ -137,6 +137,16 @@ describe('the update of a for that calls a function that writes', () => {
     );
   });
 
+  it('runs the function that gives a called function once, in the update and in the test', () => {
+    const made =
+      'const mk = (a: f32): (b: f32) => f32 => a > 5. ? (b: f32): f32 => b + a : (b: f32): f32 => b * a;';
+    gives(`${made} for (let i = 0.; i < 9.; i += mk(step(6.))(1.)) { s += i; }`, [7, 66, 0]);
+    gives(
+      `${made} for (let i = 0.; mk(step(1.))(i) < 9.; i += (i > 2. ? mk(step(2.))(4.) : 3.)) { if (i > 2.) { continue; } s += 1.; }`,
+      [1, 1121, 0],
+    );
+  });
+
   it('names the ?: and the && of the body in a barrier diagnostic, as beside a plain header', () => {
     const source = (update: string, body: string): string => `"use typeshade";
 declare const out: storage<array<f32>, "read_write">;

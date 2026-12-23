@@ -1,4 +1,4 @@
-import { asOneUnit } from '../../sequence/moved.js';
+import { asOneUnit, inTheUnitOf } from '../../sequence/moved.js';
 import type { AsExpression, SatisfiesExpression, TypeAssertion } from 'typescript/ast';
 import {
   isAsExpression,
@@ -34,6 +34,7 @@ import {
 } from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
+import { eachExpr } from '../../../../core/ir/visit.js';
 import { i32T, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
@@ -86,6 +87,27 @@ export function lowerHeaderClause(
   return list;
 }
 
+function choosesAValue(init: Expr | undefined): boolean {
+  let found = false;
+  if (init !== undefined)
+    eachExpr(init, (e) => {
+      if (e.op === 'matchExpr') found = true;
+    });
+  return found;
+}
+
+type Start = Stmt & { s: 'var' };
+
+export function startAhead(
+  init: Start,
+  scope: LoweringScope,
+): { readonly ahead: readonly Stmt[]; readonly init: Start } {
+  if (init.init === undefined || !choosesAValue(init.init)) return { ahead: [], init };
+  const name = scope.defineTemp('_start', init.init.type);
+  const held = inTheUnitOf(init, { s: 'let', name, expr: init.init });
+  return { ahead: [held], init: { ...init, init: { op: 'varref', type: init.init.type, name } } };
+}
+
 export function openFor(
   pre: readonly Stmt[],
   cond: Expr,
@@ -102,7 +124,9 @@ export function openFor(
     (step!.s === 'assign' || step!.s === 'assignOp') &&
     step!.target.op === 'varref'
   ) {
-    return { s: 'for', init: first!, cond, update: step!, body };
+    const { ahead, init } = startAhead(first as Start, scope);
+    const loop: Stmt = { s: 'for', init, cond, update: step!, body };
+    return ahead.length === 0 ? loop : [...ahead, loop];
   }
   const name = scope.defineTemp('_w', i32T, true);
   const stepped =

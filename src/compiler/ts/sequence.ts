@@ -18,7 +18,7 @@ import {
   type Call,
   type Fn,
 } from './sequence/writes.js';
-import { fresh, bind, noteNames } from './sequence/names.js';
+import { fresh, bind, keepObject, noteNames, same } from './sequence/names.js';
 import { runsTheRight } from './sequence/short-circuit.js';
 import { chosenInto, runsInAnArm } from './sequence/match-arms.js';
 import {
@@ -62,6 +62,7 @@ function seqList(
     fn,
   );
   return children.map((c, i) => {
+    if (c.keptObject) return keepObject(seqPlace(c.expr, out, fn, NONE), out, fn);
     if (c.place) return seqPlace(c.expr, out, fn, later[i]!);
     let r = seqExpr(c.expr, out, false, fn);
     if (!c.live && readsAny(r, later[i]!, fn)) r = bind(r, out, fn);
@@ -111,8 +112,6 @@ function seqPlace(p: Expr, out: Stmt[], fn: Fn, after: ReadonlySet<string>): Exp
   };
   return rebuild(p);
 }
-
-const same = (a: readonly Expr[], b: readonly Expr[]): boolean => a.every((x, i) => x === b[i]);
 
 function seqExpr(e: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
   if (!hasWrite(e, fn) && pendingIn(e, fn).length === 0) return e;

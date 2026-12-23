@@ -2,7 +2,7 @@ import type { Expr, StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT, f32T, i32T, typeKey, u32T } from '../../../core/ir/types.js';
 import { zeroArrayOf } from '../large-zero/marker.js';
-import { optionalAbsence } from './registry.js';
+import { logicalTypeKey, optionalAbsence } from './registry.js';
 
 export type StructLookup = (name: string) => StructDecl | undefined;
 
@@ -83,15 +83,32 @@ export function absentOf(
   };
 }
 
+const isPlace = (e: Expr): boolean =>
+  e.op === 'varref' ||
+  e.op === 'param' ||
+  (e.op === 'member' && isPlace(e.base)) ||
+  (e.op === 'index' && isPlace(e.base) && (e.idx.op === 'lit' || isPlace(e.idx)));
+
+function optionalHolding(value: Expr): Expr | undefined {
+  if (value.op !== 'member' || value.field !== 'value') return undefined;
+  return optionalAbsence(value.base.type) !== undefined && isPlace(value.base)
+    ? value.base
+    : undefined;
+}
+
 export function presentOf(opt: ShaderType, value: Expr): Expr {
+  const holder = optionalHolding(value);
+  if (holder !== undefined && logicalTypeKey(holder.type) === logicalTypeKey(opt)) return holder;
+  const flag: Expr =
+    holder === undefined ? { op: 'lit', type: boolT, value: true } : presentFlagOf(holder);
+  const isNull: Expr =
+    holder !== undefined && optionalAbsence(holder.type) === 2
+      ? notOf(flag)
+      : { op: 'lit', type: boolT, value: false };
   return {
     op: 'construct',
     type: opt,
-    args: [
-      value,
-      { op: 'lit', type: boolT, value: true },
-      ...(optionalAbsence(opt) === 3 ? [{ op: 'lit' as const, type: boolT, value: false }] : []),
-    ],
+    args: [value, flag, ...(optionalAbsence(opt) === 3 ? [isNull] : [])],
   };
 }
 
