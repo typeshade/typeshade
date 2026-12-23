@@ -617,6 +617,13 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 ### Fixed
 
 - **The derivative rewrite writes no variable of the author** (#2569; Rules 1.3 and 8.5). The rewrite repeats the statements that the operand of a derivative needs at a place before a non-uniform early return. A repeated whole assignment (`k = 4.;`) wrote the author's own `k`, so `let k = 1.; if (…) { return vec4(k); } if (…) { k = 4.; … dpdx(b) … }` returned 4 where TypeScript returns 1, with no diagnostic; where `k` was declared after the return, Tint refused the WGSL. The repeated assignment now writes a copy. An operand that loads a `"read_write"` storage texture that the module writes had the value from before the write, and is now refused with TS8052 (`its operand reads "acc", which the branch writes`), as a written storage buffer is. An operand that depends on a subgroup operation is refused with a sentence of its own. Two more silent wrong values of the same rewrite are now refused with TS8052 (`its operand depends on a value the compiler cannot recompute there`): a call inside an expression or a condition that writes the object the operand reads, also another field of it (`const r = p.up(); dpdx(p.height)`), and a `switch` case that an `if` leaves with `break` before an assignment that the operand needs. Write the call or the choice before the return.
+- **The optimizer keeps a write that a called function makes** (#2886; Rule 1.3). A `for` with a
+  small constant bound was unrolled although an arrow function, a nested function or a callback of
+  its body wrote the counter: `for (let i = 0; i < 5; i++) { const b = (): f32 => { i += 1; return 0.5; }; s += b(); }`
+  passed `&0` to the function, which no WebGPU driver accepts. A component read back out of a vector
+  or a struct took the later value of a variable that a function or a method changed after the vector
+  was built: `const v = vec2(c.x, 2.); c.next(); v.x` read the new `c.x`, with no error. The CPU
+  gave the right value in both cases.
 - **Nested vector constructors and nested reference arguments no longer take exponential time to
   compile** (#1266, with #2874). The emit walk spelled each operand once for each position only for an
   operator. A vector constructor with one argument (`length(vec3(length(vec3(x))))`) was still spelled
