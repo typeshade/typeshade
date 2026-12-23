@@ -3,6 +3,7 @@ import type { CompileTsSourceOptions, CompileTsSourceResult } from '../source-fi
 import type { LinkRoot, LinkedProgram } from '../link/types.js';
 import type { SourceUnit } from '../program/compile-unit.js';
 import type { DeclaredSymbol } from '../symbols.js';
+import type { SlotNumbering } from '../bindings/numbering.js';
 
 export interface LinkedCompile {
   readonly linked: LinkedProgram;
@@ -19,6 +20,7 @@ export type ProgramOptions = CompileTsSourceOptions & {
   readonly projection?: ProjectedAnnotations | undefined;
   readonly roots?: readonly LinkRoot[] | undefined;
   readonly unit?: SourceUnit | undefined;
+  readonly numbering?: SlotNumbering | undefined;
   readonly exportedConstants?: ReadonlySet<string> | undefined;
 };
 

@@ -48,6 +48,7 @@ function numberFn(
       localSet,
       loadRoots,
       reads,
+      writes,
       next: tempCounter(['_gv'], localSet, visible),
       deny: deniedKeysByBlock,
       minted,
