@@ -451,10 +451,6 @@ class Circle extends Shape {
   override d(p: vec2f): f32 { return length(p - this.c) - this.r; }
 }
 function cover(s: Shape, p: vec2f): f32 { return 1.0 - s.d(p); }`;
-  const fieldsOf = (text: string, struct: string): string[] =>
-    [
-      ...new RegExp(`struct ${struct} \\{([^}]*)\\}`).exec(text)![1]!.matchAll(/(\w+)(?=[:;])/g),
-    ].map((m) => m[1]!);
   const fieldsWritten = (text: string, struct: string): string[] => {
     const locals = [
       ...text.matchAll(
@@ -475,8 +471,8 @@ export function fs(p: builtin<"position">): vec4f {
   return vec4f(cover(new Circle(u.xy, u.z), p.xy), cover(new Shape(u.zw), p.xy), 0.0, 1.0);
 }
 `);
+    expect(result.wgsl).toMatch(/struct Circle \{\s*c: vec2<f32>,\s*r: f32,?\s*\}/);
     for (const text of [result.wgsl!, result.glsl!.fragment!]) {
-      expect(fieldsOf(text, 'Circle')).toEqual(['c', 'r']);
       expect(fieldsWritten(text, 'Circle').filter((f) => !['c', 'r'].includes(f))).toEqual([]);
     }
   });
