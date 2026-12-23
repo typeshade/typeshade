@@ -87,6 +87,31 @@ describe('the guard of a producer reads the condition after everything that writ
   });
 });
 
+describe('a parameter that has the name of a module variable hides no write of either', () => {
+  const NAMED = `${HELPERS}
+function setG(v: f32): f32 { g = g + v; return g; }
+function named(g: P): f32 { g.a = g.a + 1.; return setG(2.); }
+`;
+
+  it('when a copy of the module variable is read after the call', () => {
+    everyEmitAgreesWithTypeScript(
+      'const q = new P(); const c = g; const z = named(q); return c + z * 10. + q.a * 100.;',
+      NAMED,
+    );
+  });
+
+  it('when the module variable is read before the call in one expression', () => {
+    everyEmitAgreesWithTypeScript('const q = new P(); return g + named(q) + g * 10.;', NAMED);
+  });
+
+  it('when the argument is a local of a function that is called twice', () => {
+    everyEmitAgreesWithTypeScript(
+      'const k = own(); return k + own() + g * 100.;',
+      `${NAMED}function own(): f32 { const g = new P(); return named(g); }\n`,
+    );
+  });
+});
+
 describe('a read of shared memory stays before the barrier that follows it', () => {
   const held = (barrier: string): string =>
     bothTake(`"use typeshade";
