@@ -236,6 +236,11 @@ declare const acc: storage<Acc, "read">;
       program: write('declare let gain: uniform<f32>', 'let n = gain * 2.'),
     },
     {
+      what: 'declare let on a global of the host',
+      site: 'host-functions/global-signature.ts, the keyword arm',
+      program: write('declare let gain: extern<f32>', 'let n = gain * 2.'),
+    },
+    {
       what: 'a call-form storage binding declared let',
       site: 'bindings.ts fromCall, the keyword arm',
       program: write('let xs = storage<array<f32>>()', 'xs[gid.x] = 1.'),
@@ -624,6 +629,12 @@ describe('every refusal that names a line is pinned above', () => {
       note: 'the `declare function f(…)` head with its parameters and result left open (change 0209)',
     },
     {
+      file: 'host-functions/global-signature.ts',
+      sites: 1,
+      lines: 1,
+      note: 'declare let on a global of the host names its declare const line (change 0209)',
+    },
+    {
       file: 'host-functions/host-signature.ts',
       sites: 1,
       lines: 0,
@@ -723,6 +734,6 @@ export function f(): u32 {
   });
 
   it('pastes back every sentence that quotes a whole declaration', () => {
-    expect(expected.reduce((n, row) => n + row.lines, 0)).toBe(12);
+    expect(expected.reduce((n, row) => n + row.lines, 0)).toBe(13);
   });
 });

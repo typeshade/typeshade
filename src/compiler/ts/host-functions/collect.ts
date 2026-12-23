@@ -152,14 +152,14 @@ function hostCollector(
     return true;
   };
 
-  const clash = (node: HostNode, name: string): boolean => {
+  const clash = (node: HostNode, decl: ExternDecl, name: string): boolean => {
     for (const target of ['wgsl', 'glsl'] satisfies HostTarget[]) {
       const spelling = hostSpelling({ name }, target);
       const key = `${target}:${spelling}`;
       const other = spelled.get(key);
       if (other !== undefined && other !== name) {
         const bothFunctions =
-          'params' in node && externs.every((x) => isExternFn(x) || x.name !== hostKey(other));
+          isExternFn(decl) && externs.every((x) => isExternFn(x) || x.name !== hostKey(other));
         report(
           node,
           `Host ${bothFunctions ? 'functions' : 'symbols'} "${other}" and "${name}" are both ` +
@@ -178,7 +178,7 @@ function hostCollector(
     const name = writtenName(nameOf(node));
     const first = declared.get(name);
     if (first !== undefined) return void again(first, node, decl);
-    if (declaredBeside(node, name) || clash(node, name)) return void refused.add(decl.name);
+    if (declaredBeside(node, name) || clash(node, decl, name)) return void refused.add(decl.name);
     const key = hostKey(decl.name);
     renamed.set(key, name);
     declared.set(name, { node, decl });

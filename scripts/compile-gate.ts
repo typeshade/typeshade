@@ -200,6 +200,7 @@ import {
   type UniformStructBlockReport,
 } from './uniform-struct-block-cases.js';
 import { glslLibraryCases } from './glsl-library-cases.js';
+import { hostSymbolCases } from './host-symbol-cases.js';
 import {
   compile,
   compileModuleJs,
@@ -645,6 +646,16 @@ function glslLibraryJobs(): Job[] {
     glsl: { vertex: c.vertex, fragment: c.fragment },
     pipeline: null,
     pipelineSkip: 'a helper module pasted into a host shader (change 0176)',
+  }));
+}
+
+function hostSymbolJobs(): Job[] {
+  return hostSymbolCases().map((c): Job => ({
+    id: c.id,
+    wgsl: c.wgsl,
+    glsl: { vertex: c.vertex, fragment: c.fragment },
+    pipeline: null,
+    pipelineSkip: "a module joined with the host's own shader text (change 0209)",
   }));
 }
 
@@ -2465,6 +2476,7 @@ function readableJobs(): Job[] {
       kernelNamesJobs(),
       passProgramJobs(),
       glslLibraryJobs(),
+      hostSymbolJobs(),
       declaredNamesJobs(),
       refusedSpellingJobs(),
       wrapperSpellingJobs(),
