@@ -317,6 +317,40 @@ function main(): f32 { const o = { k: 2., m(): f32 { return this.k; } }; const g
   });
 });
 
+describe('the cells of a program that is read more than once (proposal 0162, D5)', () => {
+  const P = `class P { j: f32 = 2.; k: f32 = 1.; }
+`;
+  it('declares the cells of a function that nothing calls', () => {
+    const source = `${P}function mk(q: P): F { return (a: f32) => { q.k += a; return q.k; }; }
+function main(): f32 { const h: array<F, 2> = [sq, sq]; return h[0](2.); }`;
+    gives(source, 4);
+    const { result } = bothTake(`${HEAD}${source}${TAIL}`);
+    expect(result.wgsl).toContain('cells_struct_P[');
+    expect(result.wgsl).toContain('var<private> cells_struct_P:');
+  });
+  it('follows a function value whose captures change from one reading to the next', () => {
+    gives(
+      `${P}function main(): f32 {
+  const q = new P(); q.k = 3.;
+  const g: array<F, 2> = [(a: f32): f32 => q.j, (a: f32): f32 => q.k];
+  const h: array<F, 2> = [sq, sq];
+  for (let i = 0; i < 2; i++) { const z = 1.; h[i] = (a: f32) => z + f32(i); }
+  return g[0](1.) + g[1](1.) * 10. + h[1](2.);
+}`,
+      34,
+    );
+  });
+  it('keeps a parameter whose name is the name of an index', () => {
+    gives(
+      `${P}function mk(p: P, p_cell: f32): F {
+  let g: F = sq; g = (a: f32) => { p.k += a; return p.k + p_cell; }; return g;
+}
+function main(): f32 { const p = new P(); const g = mk(p, 100.); return g(3.) + p.k; }`,
+      108,
+    );
+  });
+});
+
 describe('a compile that starts after another one stopped', () => {
   it('keeps no cell of the earlier program', () => {
     const lost: ShaderType = { kind: 'struct', name: 'Lost' };

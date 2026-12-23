@@ -20,7 +20,8 @@ import { optionalInner } from '../optional/registry.js';
 import { isFunctionValue } from './registry.js';
 import { slotLayoutOf, type CaptureSlot } from './state.js';
 import { markValueRefusals } from './value-refusals.js';
-import { cellIndexName, isCelled, newCell, noteCelled, wantCell } from './cells/registry.js';
+import { cellIndexName } from './cells/index-names.js';
+import { isCelled, newCell, noteCelled, wantCell } from './cells/registry.js';
 import { isIndexed } from './cells/requests.js';
 import {
   counterLoopOf,

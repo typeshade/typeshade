@@ -13,7 +13,7 @@ import { u32T, type ShaderType } from '../../../core/ir/types.js';
 import { THIS_CAPTURE, irNameOf, type Binding, type LoweringScope } from '../context.js';
 import { optionalInner } from '../optional/registry.js';
 import { writesOf } from '../object-classes/captures.js';
-import { cellIndexName } from './cells/registry.js';
+import { cellIndexName } from './cells/index-names.js';
 import { isIndexed, noteCopy, noteIndexed, type SharedCapture } from './cells/requests.js';
 import { cellableKinds, isValueType, holdsItself } from './captured.js';
 import type { CaptureSlot } from './state.js';

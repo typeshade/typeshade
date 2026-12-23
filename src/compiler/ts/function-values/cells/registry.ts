@@ -137,8 +137,6 @@ export function newCell(type: ShaderType, init: Expr, site: Node): Expr {
   return { op: 'call', type: u32T, fn: kind.makeName, args: [init] };
 }
 
-export const cellIndexName = (irName: string): string => `${irName.replace(/_+$/, '')}_cell`;
-
 export function noteCelled(owner: string, name: CelledName): void {
   let mine = celled.get(owner);
   if (mine === undefined) celled.set(owner, (mine = new Map()));
