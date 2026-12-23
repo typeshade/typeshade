@@ -8,6 +8,7 @@ Editor service over the compiler. Score 19: 193 files, 7 subdirectories, barrel 
 ## Structure
 
 - `index.ts`: public barrel (the `./language-service` export). `service.ts`: `createTypeshadeLanguageService`. `types.ts`: shared `Typeshade*` types.
+- `document-sync.ts`: `DocumentSync` and `SyncHost`, which keep a service's documents in step with a host's (change 0212). The MCP server of `src/mcp/` uses it.
 - `ambient.ts`, `docs.ts`: thin barrels over `ambient/` and `docs/`. `service/` holds the implementation behind `service.ts`.
 - `diagnostics/` (31 files) is the largest part. `hover/`, `projection/`: one part each.
 - `quick-info/` reads the symbol under a position on the 7.1 Checker and composes its display line, documentation, tags and span (`quick-info.ts`; `declaration-word.ts` is the table of the words a line starts with). `hover/` adds TypeShade's own lines to that, and renders one model of a name, `HoverName` (`name-model.ts`, `render-name.ts`, change 0201), for the hover, signature help and the completion's detail. A builtin's line comes from its forms (`forms.ts`, `call-line.ts`, `builtin-target.ts`, `builtin-hover.ts`): the `core.def` rows that `resolveBuiltinRow` selects and the ambient declarations. `ambient-library.ts` indexes the declarations of the ambient file once per text and holds the forms, written from the declarations' own type nodes, so a builtin away from a call costs no round trip and the forms survive snapshots; at a call only the resolved signature is asked (`hover/round-trips.test.ts` holds the bounds). The 7.1 API has no display parts and no documentation of a signature, so `tags-of.ts` reads the TSDoc of a declaration from its JSDoc nodes and renders a `{@link}` as Markdown. `signature-help/builtin-help.ts` gives the signatures of a builtin call from the same forms, and `signature-help/decorator-help.ts` gives an attribute written as a call its parameter names, with no TypeScript type. `definition/` gives the declaration sites of the node under a position (`definition-sites.ts`); `definition-entries.ts` filters them by position (decorator, builtin id, type or value, resolved call) and `definition.ts` turns them into locations.
@@ -52,4 +53,4 @@ Editor service over the compiler. Score 19: 193 files, 7 subdirectories, barrel 
 - `src/code-shape-core.test.ts` lets this directory import `core` only, among the layers it models.
 - `src/both-halves-policy.test.ts` skips this directory by design.
 - `src/api-surface.test.ts` pins the export count of `./language-service`, and `src/author-names.test.ts` pins `SHADE_DTS`. A new public export needs a re-bake: `bake:api-surface`, `bake:author-names`.
-- Hotspot: `projection.ts` (360). Do not grow it.
+- Hotspot: `projection.ts` (355). Do not grow it.

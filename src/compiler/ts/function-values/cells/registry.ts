@@ -129,6 +129,9 @@ export const isCellMaker = (fn: string): boolean => makers.has(fn);
 
 export const cellKinds = (): readonly CellKind[] => [...kinds.values()];
 
+export const isCellArray = (name: string): boolean =>
+  cellKinds().some((kind) => kind.arrayName === name);
+
 export function cellRead(type: ShaderType, at: Expr): Expr {
   const kind = cellKindOf(type);
   return element(kind.box, type, { op: 'varref', type: kind.array, name: kind.arrayName }, at);

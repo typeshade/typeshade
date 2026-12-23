@@ -57,8 +57,8 @@ jobs:
           base: ${{ github.base_ref }}
           title: ${{ github.event.pull_request.title }}
       # The editor job takes about as long again as TypeNN's, so on a pull request it runs only
-      # when a file the editor names changes: the entry points it imports, and the diagnostic
-      # codes its skill test lists. On a push to main that this workflow takes, it always runs.
+      # when a file the editor reads changes: the entry points it imports, and the diagnostic
+      # codes that it shows. On a push to main that this workflow takes, it always runs.
       # A diff that fails runs it too: this step must not skip the TypeNN job.
       - id: editor
         if: github.event_name == 'pull_request'
@@ -157,7 +157,7 @@ jobs:
         with:
           repository: typeshade/vscode-typeshade
           # Update deliberately so a downstream change cannot silently change this gate.
-          ref: 2c4125cade2a250da50f0958d20a1395cdb911d9
+          ref: 078375964a63b7c17e5d5ead3aa1348c9ae0eb0c
           path: .downstream/vscode-typeshade
           persist-credentials: false
       - name: replace the downstream compiler with the candidate

@@ -41,6 +41,7 @@ import { captureValueTypes } from './lower/optional-values/value-types.js';
 import { mapTsTypeToShaderType } from './type-map.js';
 import { refuseOptionalAt } from './optional.js';
 import { foldConstValue } from './loop-bound/fold-const.js';
+import { moduleNumber } from './loop-bound/module-number.js';
 import { foldF64ModuleConst } from './module-const-f64.js';
 import {
   kindlessOrigin,
@@ -527,8 +528,7 @@ function lowerOne(
   }
   const numeric = typeof folded === 'boolean' ? (folded ? 1 : 0) : folded;
   if (k === 'i32' || k === 'u32') {
-    const lo = k === 'i32' ? -2147483648 : 0;
-    const hi = k === 'i32' ? 2147483647 : 4294967295;
+    const [lo, hi] = k === 'i32' ? [-2147483648, 2147483647] : [0, 4294967295];
     if (!Number.isInteger(numeric)) {
       diagnostics.push(
         makeDiagnostic(
@@ -576,6 +576,7 @@ function lowerOne(
         )
       : undefined;
   const constant = recordModuleConstant(sourceFile, name, {
+    oneNumber: moduleNumber(init, type, called ? undefined : value, scope),
     ...(abstract !== undefined ? { abstract } : {}),
     ...(hasNoWrittenType(decl, sourceFile)
       ? untypedIntegerConst(type, init, decl.initializer)
@@ -590,7 +591,6 @@ function lowerOne(
     ...constant,
   });
   scope.recordDeclaration(sourceFile, decl.name, { name, kind: 'const', type });
-  return called
-    ? { name, type, wgslValue: value, cpuValue: value, valueExpr: init }
-    : { name, type, wgslValue: value, cpuValue: value };
+  const emitted = called ? { valueExpr: init } : {};
+  return { name, type, wgslValue: value, cpuValue: value, ...emitted };
 }

@@ -184,17 +184,20 @@ Each principle comes with the question a reviewer asks of a new public API.
 
 ## The two layers
 
-| Primary path: what a TypeScript developer uses               | Escape hatch: what an expert reaches for                                          |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| `import { f } from './x.shade.ts'`, then `f(args)` (item 16) | `compile(source)`, `reflect(module)`, the emitted WGSL and GLSL                   |
-| An ordinary `for` loop that becomes a kernel (item 15)       | An explicit `@compute([64])` or `@compute([8, 8])` entry with `declare`d bindings |
-| `grad(f, 'k')` on an imported function, returning a function | `grad(module, 'f', 'k')` on a `ModuleDecl` (#194)                                 |
-| `explain(f)` (planned)                                       | `compile().determinism`, `typeshade/debug`, `decodeShaderLog`                     |
+| Primary path: what a TypeScript developer uses                    | Escape hatch: what an expert reaches for                                          |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `import { f } from './x.shade.ts'`, then `f(args)` (item 16)      | `compile(source)`, `reflect(module)`, the emitted WGSL and GLSL                   |
+| An ordinary `for` loop that becomes a kernel (item 15)            | An explicit `@compute([64])` or `@compute([8, 8])` entry with `declare`d bindings |
+| `grad(f, 'k')` on an imported function, returning a function      | `grad(module, 'f', 'k')` on a `ModuleDecl` (#194)                                 |
+| `typeshade explain` (loops, calls, sizes); `explain(f)` (planned) | `compile().determinism`, `typeshade/debug`, `decodeShaderLog`                     |
 
 The primary path exists for supported Vite host imports (changes 0009/0016),
 proven parallel kernel loops (0013), and explicit WebGPU/WebGL2 programs
 (the latter also has the phased compute executor, change 0054).
-The imported-function form `grad(f, 'k')` and the `explain` report remain goals;
+The command `typeshade explain <file>` gives the first part of the `explain` report: the
+loops of each entry, how often its functions run and how much text each one adds, by their lines
+in the source (change 0211, milestones M1 and M2). The imported-function form `grad(f, 'k')` and `explain(f)`, with where a call
+runs and what crosses to the GPU, remain goals;
 the lower-level `grad(module, 'f', 'k')` already exists, including a scoped
 function-level reverse mode and `gradCheck`. This is not evidence of automatic
 gradients for storage-backed GPU training graphs. The runtime remains a thin
