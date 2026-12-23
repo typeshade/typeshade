@@ -66,8 +66,10 @@ const lost = (call: string): string =>
 const program = (body: string, more = ''): string =>
   `${DECLARATIONS}${more}\n@compute([1, 1, 1]) export function k(): void {\n  const acc = new Acc(); ${body}\n}\n`;
 
+const UNCALLED = ['n is written in maybe', 'gz is written in poke'];
+
 function gives(body: string, want: number, more = ''): string {
-  const { result } = bothTake(program(body, more));
+  const { result } = bothTake(program(body, more), { allowedWarnings: UNCALLED });
   for (const make of [compileModule, compileModuleJs]) {
     const cpu = make(result.module);
     const out = [0];

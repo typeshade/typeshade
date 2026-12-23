@@ -29,7 +29,7 @@ const program = (body: string): string =>
   `${DECLARATIONS}@compute([1, 1, 1]) export function k(): void {\n  let on = gi === 0; ${body}\n}\n`;
 
 function gives(body: string, want: readonly number[]): string {
-  const { result } = bothTake(program(body));
+  const { result } = bothTake(program(body), { allowedWarnings: ['gi is written in call'] });
   for (const make of [compileModule, compileModuleJs]) {
     const cpu = make(result.module);
     const out = want.map(() => 0);
