@@ -1,3 +1,4 @@
+import { isFunctionConstant, type ConstantSite } from './function-constants/reference.js';
 import { shaderField } from '../../core/host-key.js';
 import { type ClassExport, type ClassMember, type FaceExport } from './host-face-contracts.js';
 
@@ -75,3 +76,12 @@ export const sameField = (a: string, b: string): boolean => shaderField(a) === s
 
 export const propName = (key: string): string =>
   /^[A-Za-z_$][\w$]*$/.test(key) ? key : JSON.stringify(key);
+
+export const listedConstant = <T>(
+  consts: ReadonlyMap<string, T>,
+  local: string,
+  decl: ConstantSite,
+): T | undefined => (isFunctionConstant(decl) ? undefined : consts.get(local));
+
+export const unlistedReason = (decl: ConstantSite): string =>
+  isFunctionConstant(decl) ? REASON.notLowered : REASON.unknown;
