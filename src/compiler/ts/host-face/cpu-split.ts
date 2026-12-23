@@ -10,7 +10,7 @@ export interface FormSplit {
   readonly cpu: FormPart;
 }
 
-const FUNCTION_KEY = /^("(?:[^"\\]|\\.)*"): function/;
+const FUNCTION_KEY = /^\[?("(?:[^"\\]|\\.)*")\]?: function/;
 const CONST_DECL = /^const (\$[A-Za-z_]\w*) = ([\s\S]*)$/;
 const IDENTIFIER = /\$[A-Za-z_]\w*/g;
 
