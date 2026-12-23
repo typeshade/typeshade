@@ -257,10 +257,11 @@ export function checkEntryStageUses(
   nodes: ReadonlyMap<string, Declaration>,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
+  consts: readonly { readonly name: string }[],
 ): void {
   checkFragmentOnlyOps(funcs, nodes, sourceFile, diagnostics);
   checkVertexReadsWritten(funcs, bindings, nodes, sourceFile, diagnostics);
   checkComputeOnlyUses(funcs, vars, nodes, sourceFile, diagnostics);
   const byName = new Map(structs.map((s) => [s.decl.name, s.decl]));
-  warnLostWrites(funcs, vars, byName, nodes, sourceFile, diagnostics);
+  warnLostWrites(funcs, vars, byName, nodes, sourceFile, diagnostics, [...bindings, ...consts]);
 }

@@ -3603,11 +3603,14 @@ host calls such a function by itself, so the value it writes is gone before an e
 program still compiles, and the emit is the same. For `time` written in `setTime` and read in `fs`,
 it says `time is written in setTime, and no write of it reaches fs: a top-level let is per
 invocation, so a write in a host call or in another file's entry never reaches fs or a later call.
-Pass the value from the host instead: declare const time: uniform<f32>, and give it at the call.`
-A static field that code writes is such a variable too (§26). The warning does not apply to
-`workgroup<T>`, to a variable that no entry reads, or when an entry, or a function it calls, also
-writes the variable. A kernel function (§65) counts as an entry here. A module with an error
-reports no `TS8082`.
+Pass the value from the host instead: declare const time: uniform<f32>, and give it at the call.` A
+static field that code writes is such a variable too (§26). The suggested name is the name of the
+variable or of the field. When the module or the language already holds the name of the field, when
+another warning suggests it for another field, or when the file has no name for the type, the text
+suggests no declaration and ends `Pass the value from the host instead: declare it as a uniform or
+storage binding and give it at the call.` The warning does not apply to `workgroup<T>`, to a
+variable that no entry reads, or when an entry, or a function it calls, also writes the variable. A
+kernel function (§65) counts as an entry here. A module with an error reports no `TS8082`.
 
 A write does not warn when a function that no entry reaches, the writer or one of its callers,
 reaches both the write and a read of the variable: that host call observes the value. So `waveAt(v)`

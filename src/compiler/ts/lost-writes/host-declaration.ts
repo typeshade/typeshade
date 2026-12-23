@@ -1,11 +1,13 @@
 import { stringToToken } from 'typescript/ast/scanner';
-import type { Node, SourceFile } from 'typescript/ast';
+import type { Declaration, SourceFile } from 'typescript/ast';
 import { SyntaxKind } from 'typescript/ast';
+import { isVariableDeclaration } from 'typescript/ast/is';
 import type { BindingDecl, StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { checkHostShareable } from '../bindings/host-shareable.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import { authorTypeText } from '../written-context.js';
+import { authorTypeText, writtenText } from '../written-context.js';
+import { createTakenNames } from './taken-names.js';
 
 export type Structs = ReadonlyMap<string, StructDecl>;
 
@@ -29,32 +31,62 @@ const isArrayFree = (t: ShaderType, structs: Structs): boolean =>
   (t.kind !== 'struct' ||
     structs.get(t.name)?.fields.every((f) => isArrayFree(f.type, structs)) === true);
 
-export function hostDeclaration(
-  written: string,
-  type: ShaderType,
-  structs: Structs,
-  sourceFile: SourceFile,
-  node: Node,
+interface Suggested {
+  readonly variable: string;
+  readonly written: string;
+  readonly type: ShaderType;
+  readonly declaration: Declaration;
+}
+
+function structOf(type: ShaderType): string | undefined {
+  if (type.kind === 'array') return structOf(type.elem);
+  return type.kind === 'struct' ? type.name : undefined;
+}
+
+function spelledIn(
+  { type, declaration }: Suggested,
+  named: ReadonlySet<string>,
 ): string | undefined {
-  const name = written.slice(written.lastIndexOf('.') + 1).replace(/^#/, '');
+  const struct = structOf(type);
   const author = authorTypeText(type);
-  const spelled = author.replace(/^bool$/, 'u32').replace(/^vec([234])b$/, 'vec$1u');
-  if (/[|{]|=>/.test(spelled) || isReservedWord(name)) return undefined;
-  if (type.kind === 'array') {
-    const taken = type.sizeOverride === undefined && isStorageElement(type.elem, structs);
-    return taken ? `${name}: storage<${spelled}>` : undefined;
-  }
-  if (!isArrayFree(type, structs)) return undefined;
-  const refused: TsCompilerDiagnostic[] = [];
-  if (spelled === author)
-    checkHostShareable(
-      { name, type, space: 'uniform' } as BindingDecl,
-      structs,
-      sourceFile,
-      node,
-      refused,
-    );
-  return refused.length === 0 ? `${name}: uniform<${spelled}>` : undefined;
+  if (struct === undefined) return author;
+  const root = authorTypeText({ kind: 'struct', name: struct }).split(/[.<]/)[0]!;
+  if (named.has(struct) || named.has(root)) return author;
+  const annotation = isVariableDeclaration(declaration) ? declaration.type : undefined;
+  return annotation === undefined ? undefined : writtenText(annotation);
+}
+
+export function hostDeclarations(
+  sourceFile: SourceFile,
+  structs: Structs,
+  emitted: Iterable<string>,
+): (suggested: Suggested) => string | undefined {
+  const names = createTakenNames(sourceFile, emitted);
+  return (suggested) => {
+    const { variable, written, type, declaration } = suggested;
+    const name = written.slice(written.lastIndexOf('.') + 1).replace(/^#/, '');
+    const author = spelledIn(suggested, names.ofTypes());
+    const spelled = author?.replace(/^bool$/, 'u32').replace(/^vec([234])b$/, 'vec$1u');
+    if (spelled === undefined || /[|{]|=>/.test(spelled) || isReservedWord(name)) return undefined;
+    if (type.kind === 'array') {
+      if (type.sizeOverride !== undefined || !isStorageElement(type.elem, structs))
+        return undefined;
+    } else {
+      if (!isArrayFree(type, structs)) return undefined;
+      const refused: TsCompilerDiagnostic[] = [];
+      if (spelled === author)
+        checkHostShareable(
+          { name, type, space: 'uniform' } as BindingDecl,
+          structs,
+          sourceFile,
+          declaration,
+          refused,
+        );
+      if (refused.length > 0) return undefined;
+    }
+    if (written !== name && !names.take(name, variable)) return undefined;
+    return `${name}: ${type.kind === 'array' ? 'storage' : 'uniform'}<${spelled}>`;
+  };
 }
 
 function isReservedWord(name: string): boolean {
@@ -62,6 +94,8 @@ function isReservedWord(name: string): boolean {
   return (
     name === 'eval' ||
     name === 'arguments' ||
+    name === 'undefined' ||
+    name === 'globalThis' ||
     (kind !== undefined &&
       kind >= SyntaxKind.FirstReservedWord &&
       kind <= SyntaxKind.LastFutureReservedWord)

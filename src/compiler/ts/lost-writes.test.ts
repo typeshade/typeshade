@@ -4,6 +4,7 @@ import { voidT } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { warnLostWrites } from './lost-writes.js';
 import { bothHalves, bothTake } from '../../testing/both-halves.js';
+import { SHADE_DTS } from '../../language-service/ambient.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { compile } from './compile.js';
 import { parseSourceFile } from './program/source-file.js';
@@ -275,6 +276,7 @@ describe('warnLostWrites', () => {
       new Map(),
       parseSourceFile('a.shade.ts', ''),
       diagnostics,
+      [],
     );
     expect(diagnostics).toEqual([]);
   });
@@ -1253,5 +1255,133 @@ ${readsTime}`),
       [message('time', 'setTime', 'uniform<f32>')],
       ['time = v'],
     );
+  });
+});
+
+const general = 'declare it as a uniform or storage binding and give it at the call.';
+const isGeneral = (sentence: string): boolean => sentence.endsWith(general);
+
+const suggestedIn = (sentences: readonly string[]): string[] =>
+  sentences.flatMap((s) => /declare const (.*), and give it at the call\.$/.exec(s)?.[1] ?? []);
+
+const lostIn = (source: string, options = {}): string[] => {
+  const halves = bothHalves(source, options);
+  const sentences = halves.result.diagnostics.map((d) => d.message);
+  expect(halves.result.diagnostics.map((d) => d.code)).toEqual(sentences.map(() => 'TS8082'));
+  expect(halves.editor).toEqual(sentences.map((m) => `typeshade TS8082: ${m}`));
+  return sentences;
+};
+
+const written = (holder: string, field: string): string =>
+  `class ${holder} { static ${field}: f32 = 0; static put(v: f32): void { ${holder}.${field} = v; } }`;
+
+describe('TS8082 suggests a name that nothing else holds (#2507)', () => {
+  const beside = (declared: string, reads: string, field = 'out'): string =>
+    program(`${declared}\n${written('K', field)}\n${entryReads(`K.${field} + ${reads}`)}`);
+
+  it.each([
+    ['a binding', beside('declare const out: uniform<f32>;', 'out')],
+    ['a constant', beside('const out = 1.;', 'out')],
+    ['a function', beside('function out(): f32 { return 1.; }', 'out()')],
+    ['a type', beside('interface out { a: f32 }', '1.')],
+    ['a local', beside('function g(): f32 { const out = 1.; return out; }', 'g()')],
+    [
+      'a destructured local',
+      beside(
+        'interface S { n: f32 }\nfunction g(): f32 { const s: S = { n: 1. }; const { n: out } = s; return out; }',
+        'g()',
+      ),
+    ],
+    ['a parameter', beside('function g(out: f32): f32 { return out; }', 'g(1.)')],
+    ['a function of the language', beside('', 'sin(1.)', 'sin')],
+    ['a constant of the language', beside('', '1.', 'TAU')],
+    ['the emitted name of a constant', beside('class Q { static w: f32 = 2.; }', 'Q.w', 'Q_w')],
+  ])('suggests none when the name of the field is the name of %s', (_, source) => {
+    expect(lostIn(source).map(isGeneral)).toEqual([true]);
+  });
+
+  it('keeps the name of the field when only a member has the same name', () => {
+    const source = beside(
+      'interface S { out: f32 }\nfunction g(): f32 { const s: S = { out: 1. }; return s.out; }',
+      'g()',
+    );
+    expect(suggestedIn(lostIn(source))).toEqual(['out: uniform<f32>']);
+  });
+
+  it('gives one name to one field only, at each write of it', () => {
+    const source =
+      program(`class A { static n: f32 = 0; static a(): void { A.n = 1.; } static b(): void { A.n = 2.; } }
+${written('B', 'n')}
+${entryReads('A.n + B.n')}`);
+    const sentences = lostIn(source);
+    expect(suggestedIn(sentences)).toEqual(['n: uniform<f32>', 'n: uniform<f32>']);
+    expect(sentences.map(isGeneral)).toEqual([false, false, true]);
+    expect(lostIn(`${source}declare const n: uniform<f32>;\n`).every(isGeneral)).toBe(true);
+  });
+
+  it('suggests no name that the ambient library declares, in a file with no export', () => {
+    const declared = [
+      ...SHADE_DTS.matchAll(
+        /^\s*(?:export )?(?:declare )?(?:function|const|class|let|var|namespace) ([\w$]+)/gm,
+      ),
+    ].map((m) => m[1]!);
+    const names = [...new Set([...declared, 'undefined', 'globalThis', 'speed'])];
+    expect(names.length).toBeGreaterThan(200);
+    const source = program(`class K {
+${names.map((n) => `static ${n}: f32 = 0;`).join('\n')}
+static put(v: f32): void { ${names.map((n) => `K.${n} = v;`).join(' ')} }
+}
+@fragment function fs(): vec4 { return vec4(${names.map((n) => `K.${n}`).join(' + ')}); }`);
+    const offered = suggestedIn(lostIn(source));
+    expect(offered).toEqual(['speed: uniform<f32>']);
+  });
+
+  it('suggests a text that both halves take beside the program as it is', () => {
+    const source = program(`interface S { a: f32; b: vec3 }
+class A { static n: f32 = 0; static s: S = { a: 0., b: vec3(0.) }; static on: bool = false;
+  static list: array<f32, 2> = [0., 0.];
+  static put(): void { A.n = 1.; A.s.a = 1.; A.on = true; A.list[0] = 1.; } }
+${written('B', 'n')}
+${entryReads('A.n + A.s.a + A.list[0] + B.n + select(0., 1., A.on)')}`);
+    const offered = suggestedIn(lostIn(source));
+    expect(offered).toEqual([
+      'n: uniform<f32>',
+      's: uniform<S>',
+      'on: uniform<u32>',
+      'list: storage<array<f32, 2>>',
+    ]);
+    const pasted = `${source}${offered.map((o) => `declare const ${o};`).join('\n')}\n`;
+    expect(lostIn(pasted).every(isGeneral)).toBe(true);
+  });
+});
+
+describe('TS8082 suggests a type as the checked file names it (#2507)', () => {
+  const lib = 'export interface S { a: f32 }\nexport const zero: S = { a: 0. };';
+  const reads = `export function set(): void { v.a = 1.; }\n${entryReads('v.a')}`;
+  const inMain = (main: string) => acrossFiles(main, lib).main.compiler.map((d) => d[2]!);
+
+  it.each([
+    ['an import', `import { S } from './lib.shade.ts';`, 'S'],
+    ['an import under another name', `import { S as T } from './lib.shade.ts';`, 'T'],
+    ['an import of the whole file', `import * as L from './lib.shade.ts';`, 'L.S'],
+  ])('through %s', (_, imported, type) => {
+    expect(suggestedIn(inMain(`${imported}\nlet v: ${type} = { a: 0. };\n${reads}`))).toEqual([
+      `v: uniform<${type}>`,
+    ]);
+    const pasted = `${imported}\ndeclare const v: uniform<${type}>;\n${entryReads('v.a')}`;
+    expect(acrossFiles(pasted, lib).main).toEqual(silent);
+  });
+
+  it('and suggests none when the file has no name for it', () => {
+    const got = inMain(`import { zero } from './lib.shade.ts';\nlet v = zero;\n${reads}`);
+    expect(got.map(isGeneral)).toEqual([true]);
+  });
+
+  it('and suggests no name that an imported file gives a binding', () => {
+    const got = acrossFiles(
+      `import { h } from './lib.shade.ts';\n${written('K', 'out')}\n${entryReads('K.out + h()')}`,
+      'declare const out: uniform<f32>;\nexport function h(): f32 { return out; }',
+    );
+    expect(got.main.compiler.map((d) => isGeneral(d[2]!))).toEqual([true]);
   });
 });

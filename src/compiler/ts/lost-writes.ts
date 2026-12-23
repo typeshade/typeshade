@@ -9,7 +9,7 @@ import { diagnosticAtSpan } from './diagnostic.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { moduleVarSourceName } from './module-var-names.js';
 import { authorNameOf, innermostAt } from './lost-writes/author-name.js';
-import { hostDeclaration, type Structs } from './lost-writes/host-declaration.js';
+import { hostDeclarations, type Structs } from './lost-writes/host-declaration.js';
 import { declarationKey, referencesOfUnlowered } from './lost-writes/unlowered.js';
 import {
   callObservesWrite,
@@ -23,7 +23,7 @@ import {
   type Write,
 } from './lost-writes/uses.js';
 import { staticConstName } from './static-const-name.js';
-import { programFileOf } from './written-context.js';
+import { isOwn } from './lost-writes/taken-names.js';
 
 export const lostWriteMessage = (
   written: string,
@@ -39,8 +39,6 @@ export const lostWriteMessage = (
   (binding === undefined
     ? 'declare it as a uniform or storage binding and give it at the call.'
     : `declare const ${binding}, and give it at the call.`);
-
-const isOwn = (node: Node | undefined): boolean => node === undefined || programFileOf(node) === 0;
 
 function ownVariables(
   sourceFile: SourceFile,
@@ -83,6 +81,7 @@ export function warnLostWrites(
   nodes: ReadonlyMap<string, Declaration>,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
+  emitted: readonly { readonly name: string }[],
 ): void {
   const statics = new Map(
     [...staticFieldDeclarations(sourceFile).keys()].map((field) => {
@@ -159,6 +158,11 @@ export function warnLostWrites(
       )
       .map(({ w }) => siteOf(w)),
   );
+  const bindingFor = hostDeclarations(
+    sourceFile,
+    structs,
+    [...emitted, ...funcs, ...vars, ...structs.values()].map((d) => d.name),
+  );
   const seen = new Set<string>();
   for (const { fn, w, reader } of lost) {
     if (observed.has(siteOf(w))) continue;
@@ -174,7 +178,12 @@ export function warnLostWrites(
         writerName(w, nodes.get(fn.name), sourceFile),
         authorNameOf(nodes.get(reader.entry.name)) ?? reader.entry.name,
         field === undefined ? 'let' : 'static',
-        hostDeclaration(written, decl.type, structs, sourceFile, nodes.get(fn.name) ?? sourceFile),
+        bindingFor({
+          variable: w.variable,
+          written,
+          type: decl.type,
+          declaration: declaredHere.get(moduleVarSourceName(decl))!,
+        }),
       ),
       TS_CODES.MODULE_VAR_WRITE_LOST,
       'warning',
