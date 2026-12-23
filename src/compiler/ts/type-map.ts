@@ -82,7 +82,7 @@ import {
   namespaceStructsOf,
 } from './type-map/namespace-structs.js';
 import { boundTypeArgument } from './generics.js';
-import { genericStructName, namesGenericClass } from './generic-structs.js';
+import { namesGenericClass } from './generic-structs.js';
 import { TS_CODES, type TsCode } from './codes.js';
 import {
   declaredValueNamesOf,
@@ -106,6 +106,8 @@ export { aliasTargetsOf };
 import { isReadonlyArrayOperator } from './type-map/readonly-array.js';
 import { memoizedAlias, withAliasMemo } from './type-map/alias-memo.js';
 import { aliasTargetsOf } from './type-map/alias-targets.js';
+import { circularAliasSentence } from './type-map/circular-alias-sentence.js';
+import { mapGenericClass } from './type-map/generic-class.js';
 import { writtenName } from './written-context.js';
 import { SCALAR_AND_VEC_MAP, authorTypeName } from './type-map/scalar-names.js';
 import { isIntegerWritten } from './integer-written.js';
@@ -493,12 +495,10 @@ function mapType(
       return HANDLE_MAP[name];
     }
     if (namesGenericClass(typeNode, sourceFile)) {
-      const instance = genericStructName(typeNode, sourceFile);
-      if (instance !== undefined) return structT(instance);
-      if (typeNode.typeArguments?.some((a) => writesUndeclaredType(a, sourceFile))) {
-        return undefined;
-      }
-      return structT(name ?? dottedTypeName(typeNode.typeName)!);
+      const written = name ?? dottedTypeName(typeNode.typeName)!;
+      return mapGenericClass(written, typeNode, sourceFile, diagnostics, (a, into) =>
+        mapType(a, sourceFile, into, resolving),
+      );
     }
     if (name !== undefined && refusedTypesOf(sourceFile)?.has(name) === true) {
       return undefined;
@@ -538,12 +538,11 @@ function mapType(
     if (alias !== undefined) {
       if (resolving?.has(name)) {
         const chain = [...resolving.values()];
-        const cycle = [...chain.slice(chain.indexOf(name)), name].join(' -> ');
         pushDiag(
           diagnostics,
           sourceFile,
           typeNode,
-          `Type alias "${name}" is defined in terms of itself (${cycle}), so it names no type.`,
+          circularAliasSentence([...chain.slice(chain.indexOf(name)), name]),
         );
         return undefined;
       }

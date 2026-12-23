@@ -105,6 +105,17 @@ export const TYPE_MISTAKES: readonly SameMistake[] = [
       'is none of its members, or a member over a number (change 0081).',
   },
   {
+    typescript: 2456,
+    typeshade: new Set(['TS8002']),
+    reason:
+      'A type alias that is defined in terms of itself, on the name of each alias of the circle.',
+  },
+  {
+    typescript: 2315,
+    typeshade: new Set(['TS8002']),
+    reason: 'The same, where such an alias takes a type argument.',
+  },
+  {
     typescript: 2344,
     typeshade: new Set(['TS8003']),
     reason: 'A written type argument that does not fit the constraint of its type parameter.',

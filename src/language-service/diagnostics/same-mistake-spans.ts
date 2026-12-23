@@ -44,6 +44,7 @@ import { callOf } from './failed-calls.js';
 import { sameFunctionWithNoBody } from './no-body.js';
 import { sameSecondDeclaration } from './second-declaration.js';
 import { sameTypeParameterMistake } from './type-parameter.js';
+import { sameCircularAlias } from './same-mistake-circular-alias.js';
 
 const modifiersOf = (member: ClassElement): readonly ModifierLike[] =>
   (canHaveModifiers(member) ? member.getModifiers() : undefined) ?? [];
@@ -181,6 +182,7 @@ export function sameMistakeSpans(
   if (ofParameter !== undefined) return ofParameter;
   if (code === 2576 && !error.message.includes(' is static')) return false;
   if (code === 2717) return sameSecondDeclaration(context, diagnostic, error);
+  if (code === 2456 || code === 2315) return sameCircularAlias(context, diagnostic, error);
   if (code === 2790) return sameDeleteMistake(context, diagnostic, error);
   if (code === 2339 && error.code === TS_CODES.UNSUPPORTED) {
     return sameRefusedArrayMethod(context, diagnostic, error);

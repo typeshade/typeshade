@@ -216,6 +216,8 @@ function ownTypeParameters(node: Node): readonly string[] {
 export function genericStructName(
   use: TypeReferenceNode | ExpressionWithTypeArguments,
   sourceFile: SourceFile,
+  mapArgument: (node: TypeNode) => ShaderType | undefined = (node) =>
+    mapTsTypeToShaderType(node, sourceFile, undefined),
 ): string | undefined {
   const generics = classesOf(sourceFile);
   const key = genericKeyAt(use, generics, sourceFile);
@@ -224,7 +226,7 @@ export function genericStructName(
   if (read === undefined) return undefined;
   const bound: ShaderType[] = [];
   for (const node of read) {
-    const mapped = mapTsTypeToShaderType(node, sourceFile, undefined);
+    const mapped = mapArgument(node);
     if (!mapped) return undefined;
     bound.push(mapped);
   }
