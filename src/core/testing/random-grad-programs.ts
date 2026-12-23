@@ -53,11 +53,12 @@ class Programs {
     const helpers = this.helpers();
     const body = Array.from({ length: this.below(4) }, () => this.statement(scope, 2));
     const last = this.below(3) === 0 ? this.fresh('v') : undefined;
-    if (last !== undefined) body.push(this.loop(scope, last, 1));
+    if (last !== undefined) body.push(this.loop(scope, last, 2));
     const result = last === undefined ? this.value(scope, 2) : `${last} * ${this.value(scope, 0)}`;
     return `"use typeshade";
 interface R { a: f32; b: f32 }
 let g: f32 = 0.5;
+let n: f32 = 0.;
 ${helpers.join('\n')}
 export function f(x: f32, k: f32): f32 {
   const s: R = { a: 1.25, b: 0.75 };
@@ -109,6 +110,9 @@ export function f(x: f32, k: f32): f32 {
       `function hold(v: f32): bool { g = ${of('g', 'v')}; return v < 1000.; }`,
       `function held(v: f32): f32 { return ${of('g', 'v')}; }`,
       `function tick(): f32 { ${this.step('g')} return g; }`,
+      `function more(): bool { ${this.step('g')} return sin(g) > 0.; }`,
+      `function draws(q: R): bool { ${this.step('q.a')} return sin(q.a) > 0.; }`,
+      `function turn(): f32 { n = n + 1.; return n; }`,
       `function ticked(v: f32): f32 { ${this.step('g')} return v * g; }`,
       `function draw(q: R): f32 { ${this.step('q.a')} return q.a; }`,
       `function drawn(q: R, v: f32): f32 { ${this.step('q.a')} return v * q.a + sin(v) * q.b; }`,
@@ -212,6 +216,7 @@ export function f(x: f32, k: f32): f32 {
         '',
         ` if (${turn} > ${this.below(3)}) { break; }`,
         ` if (${turn} == 2) { continue; }`,
+        ` if (more()) { break; }`,
         ` if (${turn} > 2) { return ${name} * ${beside}; }`,
       ]);
     const update = this.pick([
@@ -227,8 +232,10 @@ export function f(x: f32, k: f32): f32 {
       `for (let ${turn} = 0; ${turn} < 4; ${update}) { ${work} }`,
       `for (let ${turn} = 0; ${turn} < 4; ${update}) { ${work} }`,
       `for (let ${turn} = 0; ${turn} < 4; ${update}) { ${work} }`,
+      `let ${turn} = 0; ${depth === 2 ? 'n = 0.; while (turn() < 5.)' : `while (${turn} < 4)`} { ${work} }`,
       `let ${turn} = 0; while (${turn} < 4) { ${work} } ${beside} = ${beside} * f32(${turn});`,
       `for (let ${turn} = 0; ${turn} < 3; ${turn}++) { ${body} ${next}${exit()} }`,
+      `let ${turn} = 0; for (let ${turn}t = 2.5 + 0.1 * sin(x); ${turn}t > 0.; ${turn}t = sqrt(${turn}t)) { ${turn}++; ${turn}t = ${turn}t - 1.; if (${turn}t < 0.) { break; } ${body} ${name} = ${name} * ${turn}t + ${this.value(own, 1)}; }`,
     ]);
     scope.numbers.push(name, beside);
     scope.written.push(name);
@@ -238,8 +245,14 @@ export function f(x: f32, k: f32): f32 {
   private branch(scope: Scope, name: string, depth: number): string {
     const own = inner(scope);
     const body = this.statement(own, depth - 1);
-    const test = this.pick(['k > 0.', 'x > 1.', 'tick() < 1000.']);
-    const text = `let ${name}: f32 = x; if (${test}) { ${body} ${name} = ${this.value(own, 1)}; } else { ${name} = ${this.value(inner(scope), 1)}; }`;
+    const tests = ['k > 0.', 'x > 1.', 'tick() < 1000.', 'more()', 'more()', 'draws(s)'];
+    const other = this.pick([
+      '',
+      '',
+      ` else if (${this.pick(tests)}) { ${name} = ${this.value(inner(scope), 1)}; }`,
+    ]);
+    const test = this.pick(tests);
+    const text = `let ${name}: f32 = x; if (${test}) { ${body} ${name} = ${this.value(own, 1)}; }${other} else { ${name} = ${this.value(inner(scope), 1)}; }`;
     scope.numbers.push(name);
     scope.written.push(name);
     return text;
