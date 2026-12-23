@@ -9168,7 +9168,8 @@ ECMAScript's `Array.prototype.fill` does, so `new Array(N).fill(v)` is that arra
 call in it is computed once, as ECMAScript computes it, and the copies are stored by a function of
 the module (`array_fill`). `Array.from` hands its function `undefined` and the index, an `i32` as
 `map` hands it, and the call is a function of the module that builds each element in a counted
-loop (`array_from_f`). An integer-written `v` takes the element type of a declared type,
+loop (`array_from_f`). An arrow function whose body is a conversion of written numbers, `() => vec2u(0, 0)`,
+makes the same text as `fill` with that value, up to 256 elements. An integer-written `v` takes the element type of a declared type,
 `const w: array<u32, 3> = new Array(3).fill(1)`.
 
 Refused, each in both halves with `TS8099`, not supported yet, unless it says otherwise:
