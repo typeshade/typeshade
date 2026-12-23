@@ -655,6 +655,12 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   levels spelled one literal 4,096 times. Each node is now spelled once for each position. The emitted
   text does not change, and no bundle budget rises. A chain of float `%` on GLSL ES 3.00 (#2552) and
   a chain of property reads or methods (#2551) still grow.
+- **An array that a function makes no longer reads a value from before a call that writes it** (#2954; Rule 8.23).
+  `const o: S = { n: n }; const f = (): void => { o.n += 3; }; f(); const out = new Array<u32>(o.n).fill(1);`
+  gave an array of the old length, with no error. It is refused now, as with `o.n += 3;` in place of the
+  call (`TS8099`). A fill value and the bound of a loop that pushes are read the same way. A loop whose bound
+  a called function writes in its body (`i < m`) was refused in a function that grows an array; it now runs.
+  A struct element that such a loop skips keeps the one object of the fill, as in JavaScript.
 - **A function that grows an array sees a counter that an arrow function writes** (#2931; Rule 8.23).
   `for (let j: u32 = 0; j < out.length; j++) { const f = (): void => { j += 1; }; f(); s += out[j]; }`
   read past the length of `out` with no error, and gave a wrong value. It throws the `RangeError` that

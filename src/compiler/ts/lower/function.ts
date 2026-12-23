@@ -163,7 +163,8 @@ import {
   twoResultTypesText,
 } from './function/return-checks.js';
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
-import { settleMadeArray } from './made-array/settle.js';
+import { uncountBoundsCallsWrite } from '../loop-bound/called-bound-writes.js';
+import { quietRepeats, settleMadeArray } from './made-array/settle.js';
 import { InstanceSaid } from './function/instance-said.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
@@ -1615,7 +1616,6 @@ export function lowerSourceFunctions(
   }
   for (const r of ready) {
     if (pendingFill.has(r.stub)) runPending(r.stub);
-    // A result its callers decided is lowered as one the author wrote.
     else if (decidedByCallers.has(r.stub)) fillReady(r, false);
     // An entry that writes no return type returns what its body does (Rule 8.19, change 0136).
     else if (!hasNoWrittenResult(r.node, sourceFile) || r.stub.stage !== undefined)
@@ -1628,13 +1628,12 @@ export function lowerSourceFunctions(
   }
   fillLifted(lifted, sourceFile, diagnostics);
   propagateCaptureRefs(
-    [...file.captures.keys()].flatMap((n) => {
-      const f = callees.get(n);
-      return f === undefined ? [] : [f];
-    }),
+    [...file.captures.keys()].flatMap((n) => callees.get(n) ?? []),
     callees,
     file,
   );
+  funcs.forEach(uncountBoundsCallsWrite);
+  for (const f of funcs) settleMadeArray(f, sourceFile, diagnostics);
   sayInherited(inheritedSaid, funcs, new Set(classFns.map((cf) => cf.stub)), diagnostics);
   checkEntryStageUses(funcs, vars, bindings, nodeByName, sourceFile, diagnostics);
   checkDefiniteAssignment(sourceFile, diagnostics);
@@ -1671,6 +1670,7 @@ export function lowerFunctionDeclaration(
   const table = callees ?? new Map<string, FuncDecl>();
   if (!table.has(stub.name)) table.set(stub.name, stub);
   fillFunctionBody(node, stub, sourceFile, diagnostics, table);
+  settleMadeArray(stub, sourceFile, diagnostics);
   return stub;
 }
 
@@ -1681,7 +1681,7 @@ export function fillFunctionBody(
   const fill = (): void => unpeekedReads(() => fillFunctionBodyNow(...args));
   if (home === undefined) fill();
   else inCopy(home, fill);
-  settleMadeArray(args[1], args[2], args[3]);
+  quietRepeats(args[1], args[2], args[3]);
 }
 
 function fillFunctionBodyNow(

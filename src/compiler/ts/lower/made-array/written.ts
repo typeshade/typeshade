@@ -8,6 +8,7 @@ import {
   rangeOf,
   type ForStmt,
 } from '../../../../core/passes/kernel-lower-ir.js';
+import { namesCallsWrite } from '../../../../core/passes/name-writes.js';
 import { freeParamName } from './length.js';
 import type { MadeSource } from './registry.js';
 
@@ -41,7 +42,7 @@ function namesOf(e: Expr): Set<string> {
 }
 
 function assignedIn(body: readonly Stmt[]): Set<string> {
-  const names = new Set<string>();
+  const names = namesCallsWrite(body);
   eachStmt(body, (st) => {
     if (st.s !== 'assign' && st.s !== 'assignOp') return;
     const root = placeRoot(st.target);

@@ -139,7 +139,7 @@ export function boundWrittenIn(
   return hit;
 }
 
-function eachBoundRead(e: Expr, visit: (e: Expr) => void): void {
+export function eachBoundRead(e: Expr, visit: (e: Expr) => void): void {
   visit(e);
   eachOperand(e, (c, access) => {
     if (access !== 'length') eachBoundRead(c, visit);

@@ -104,7 +104,7 @@ function readable(
   return { r, length: made.length };
 }
 
-function quietRepeats(
+export function quietRepeats(
   stub: FuncDecl,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
@@ -138,7 +138,6 @@ export function settleMadeArray(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
-  quietRepeats(stub, sourceFile, diagnostics);
   const made = madeLoweringOf(stub);
   if (made === undefined || stub.ret.kind !== 'array') return;
   const read = readable(stub, made, sourceFile, diagnostics);
