@@ -16,14 +16,7 @@ import {
   withPart,
   type Flow,
 } from './flow.js';
-import {
-  bitsOfBinop,
-  bitsOfCall,
-  holdsInteger,
-  inInteger,
-  mixedBits,
-  negatedBits,
-} from './integer-bits.js';
+import { bitsOfBinop, bitsOfCall, holdsInteger, inInteger, mixedBits } from './integer-bits.js';
 import {
   lostByReference,
   lostInArgument,
@@ -263,7 +256,7 @@ export class Walk {
           ? this.get(e.name)
           : lost(this.get(e.name), lostInSharedVariable(this.f.name, e.name));
       case 'unop':
-        return holdsInteger(e.type) ? negatedBits(this.read(e.a)) : this.read(e.a);
+        return holdsInteger(e.type) ? mixedBits(this.read(e.a)) : this.read(e.a);
       case 'binop': {
         const [a, b] = [this.read(e.a), this.read(e.b)];
         if (holdsInteger(e.type)) return bitsOfBinop(e, a, b, this.constantOf);
@@ -298,7 +291,9 @@ export class Walk {
   }
 
   private partOf(e: Part, base: Flow): Flow {
-    const part = partAt(base, this.program.shapes.placesOf(e));
+    const { shapes } = this.program;
+    const counted = shapes.countOf(e.base.type) !== undefined;
+    const part = counted ? partAt(base, shapes.placesOf(e)) : base;
     if (!isDiffType(e.type) || !holdsParts(e.base.type)) return part;
     const root = targetRoot(e.base);
     return lost(
@@ -324,7 +319,9 @@ export class Walk {
         : e.type.kind === 'mat' && x.type.kind === 'mat';
       return spreads ? partsOf(flow, this.program.shapes.countOf(x.type)!) : [flow];
     });
-    return parts.length === this.program.shapes.countOf(e.type) ? parts : whole(parts);
+    const count = this.program.shapes.countOf(e.type);
+    if (count === undefined) return parts.reduce(joined, 'none');
+    return parts.length === count ? parts : whole(parts);
   }
 
   private call(e: Call): Flow {
@@ -339,7 +336,7 @@ export class Walk {
       this.assign(e.args[0]!, joined(this.held(e.args[0]!), mixedBits(whole(args.slice(1)))));
     if (e.declRef !== undefined) return whole(given);
     if (holdsInteger(e.type))
-      return bitsOfCall(e, args, (reader) => lostInBits(this.f.name, reader), this.constantOf);
+      return bitsOfCall(e, args, (reader) => lostInBits(this.f.name, reader));
     if (hasZeroDerivative(e.fn)) return 'none';
     return isLanewise(e.fn) ? given.reduce(joined, 'none') : whole(given);
   }

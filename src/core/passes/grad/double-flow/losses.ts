@@ -20,7 +20,8 @@ export const lostInConversion = (fn: string, from: ShaderType, to: ShaderType): 
 
 export const lostInBits = (fn: string, reader: string): Loss => ({
   sentence: `"${fn}" reads the bits of a value that depends on the parameter with ${reader}()`,
-  insteadWrite: 'write the operation on those bits with f32 arithmetic',
+  insteadWrite:
+    'write that step with f32 arithmetic, or put it in a function of its own and give that function an adjoint in opts.custom of reverse mode',
 });
 
 export const lostInHolder = (fn: string, holder: ShaderType): Loss => ({

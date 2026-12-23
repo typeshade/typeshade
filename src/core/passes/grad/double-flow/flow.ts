@@ -4,6 +4,8 @@ export interface Loss {
   readonly bits?: number;
 }
 
+export const EVERY_BIT = -1;
+
 type Leaf = 'none' | 'kept' | Loss;
 
 export type Flow = Leaf | readonly Flow[];
@@ -43,7 +45,9 @@ export const lossesOf = (flow: Flow): Flow =>
   mapped(flow, (leaf) => (leaf === 'kept' ? 'none' : leaf));
 
 export const asBits = (flow: Flow, loss: Loss, bits: number): Flow =>
-  mapped(lost(flow, loss), (leaf) => (typeof leaf === 'object' ? { ...leaf, bits } : leaf));
+  mapped(lost(flow, loss), (leaf) =>
+    typeof leaf === 'object' ? { ...leaf, bits: leaf.bits === undefined ? bits : EVERY_BIT } : leaf,
+  );
 
 export const withBits = (flow: Flow, change: (bits: number) => number): Flow =>
   mapped(flow, (leaf) => {
@@ -69,8 +73,8 @@ export function withPart(
   at: readonly number[] | undefined,
   part: Flow,
 ): Flow {
-  if (count === undefined || (at !== undefined && at.length !== 1))
-    return joinedLeaves(whole(flow), whole(part));
+  if (count === undefined) return joined(flow, part);
+  if (at !== undefined && at.length !== 1) return joinedLeaves(whole(flow), whole(part));
   return partsOf(flow, count).map((old, i) =>
     at === undefined ? joined(old, part) : i === at[0] ? part : old,
   );

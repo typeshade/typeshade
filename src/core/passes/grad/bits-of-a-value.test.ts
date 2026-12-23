@@ -14,22 +14,23 @@ const EXPONENT: u32 = 23;
 const FIELD: u32 = 255;
 let held: u32 = 0;
 declare const cell: storage<array<atomic<u32>>, "read_write">;
-declare const rows: storage<array<u32>, "read_write">;
 function bits(v: f32): u32 { return bitcast<u32>(v); }
 function unbits(u: u32): f32 { return bitcast<f32>(u); }
 function made(v: f32): I { return { u: bitcast<u32>(v), k: 2. }; }
 function keep(v: f32): bool { held = bitcast<u32>(v); return true; }
 function put(q: I, v: f32): bool { q.u = bitcast<u32>(v); return true; }
 function exponent(v: f32): i32 { return i32((bitcast<u32>(v) >> EXPONENT) & FIELD) - 127; }
-function rowed(v: f32): f32 { rows[0] = bitcast<u32>(v); return 1.; }
-function added(v: f32): f32 { const t = atomicAdd(cell[0], bitcast<u32>(v)); return 1.; }
+function hash(u: u32): u32 { const t = (u ^ (u >> 16)) * 73244475; return t ^ (t >> 15); }
 `;
 
 const moduleOf = (body: string): ModuleDecl =>
   bothTake(`"use typeshade";\n${LIBRARY}export function f(x: f32): f32 { ${body} }`).result.module;
 
-const call = (m: ModuleDecl, name: string, make = compileModule, ...args: number[]): unknown =>
-  (make(m).fns[name] as (...args: number[]) => unknown)(...args);
+function call(m: ModuleDecl, name: string, make = compileModule, ...args: number[]): unknown {
+  const cpu = make(m);
+  if (m.bindings.some((held) => held.name === 'cell')) cpu.setBinding('cell', [0]);
+  return (cpu.fns[name] as (...args: number[]) => unknown)(...args);
+}
 
 function derivativeAt(m: ModuleDecl, mode: Mode, x: number, make = compileModule): number {
   const { module, name } = grad(m, 'f', 'x', { mode });
@@ -52,10 +53,17 @@ function refusal(m: ModuleDecl, options: GradOptions): string {
   return 'taken';
 }
 
+const STORAGE_LOST: Readonly<Record<Mode, readonly [string, string]>> = {
+  forward: ['taken', 'reads the bits'],
+  reverse: ['cannot put back', 'cannot put back'],
+};
+
 const refused = (fn: string, reader = 'bitcast<u32>'): string =>
   `typeshade [SD0118]: grad cannot differentiate this function — "${fn}" reads the bits of a ` +
   `value that depends on the parameter with ${reader}(); grad carries a derivative through f32, ` +
-  'float-vector and float-matrix values only, so write the operation on those bits with f32 arithmetic';
+  'float-vector and float-matrix values only, so write that step with f32 ' +
+  'arithmetic, or put it in a function of its own and give that function an adjoint in ' +
+  'opts.custom of reverse mode';
 
 describe.each(MODES)('grad (%s): the bits of a value that depends on the parameter', (mode) => {
   it.each<[string, string, string?, string?]>([
@@ -83,6 +91,22 @@ describe.each(MODES)('grad (%s): the bits of a value that depends on the paramet
     ['a count of bits', 'return f32(countOneBits(bitcast<u32>(x)));'],
     ['a field of the mantissa', 'return f32(extractBits(bitcast<u32>(x), 20, 8));'],
     ['the larger of two', 'return f32(max(bitcast<u32>(x), 3));'],
+    ['a hash of the bits', 'return f32(hash(bitcast<u32>(x)) & 255);'],
+    ['a mask that is no constant', 'const n = u32(x); return f32(bitcast<u32>(x) & n);'],
+    [
+      'the bits of the bits as a number',
+      'return f32(bitcast<u32>(bitcast<f32>(bitcast<u32>(x) << 16)) >> 23);',
+    ],
+    ['a negative number of bits', 'return f32((-i32(bitcast<u32>(x))) >> 31);'],
+    ['an atomic', 'atomicStore(cell[0], bitcast<u32>(x)); return f32(atomicLoad(cell[0]));'],
+    [
+      'an atomic that adds them up',
+      'atomicAdd(cell[0], bitcast<u32>(x) & 1); return f32(atomicLoad(cell[0]) >> 8);',
+    ],
+    [
+      'an array of more than 64 objects',
+      'let a: array<I, 65> = array<I, 65>(); a[3].u = bitcast<u32>(x); return bitcast<f32>(a[3].u);',
+    ],
     ['a choice', 'const u = x > 0. ? bitcast<u32>(x) : 0; return bitcast<f32>(u);'],
     ['a helper that returns it', 'return unbits(bits(x));', 'bits'],
     ['a field of an object', 'return bitcast<f32>(made(x).u);', 'made'],
@@ -123,13 +147,6 @@ describe.each(MODES)('grad (%s): the bits of a value that depends on the paramet
   });
 
   it.each([
-    ['a storage buffer', 'const t = rowed(x); return t * bitcast<f32>(rows[0]);'],
-    ['an atomic', 'const t = added(x); return t * f32(atomicLoad(cell[0]));'],
-  ])('%s that holds them is refused', (_, body) => {
-    expect(refusal(moduleOf(body), { mode })).toContain('[SD0118]');
-  });
-
-  it.each([
     ['a conversion', 'return f32(i32(x));'],
     ['a conversion beside the value', 'return f32(u32(x)) * x;'],
     ['a vector converted', 'return f32(vec2i(vec2(x, 1.)).x) * x;'],
@@ -138,10 +155,21 @@ describe.each(MODES)('grad (%s): the bits of a value that depends on the paramet
     ['the exponent by a mask', 'return x * bitcast<f32>(bitcast<u32>(x) & 0x7f800000);'],
     ['the exponent by a local', 'const k: u32 = 23; return x * f32(bitcast<u32>(x) >> k);'],
     ['the exponent of a lane', 'return x * f32((bitcast<vec2u>(vec2(x, 1.)) >> vec2u(23)).x);'],
-    ['the exponent by extractBits', 'return x * f32(extractBits(bitcast<u32>(x), 23, 8));'],
+    ['the exponent of an i32', 'return x * f32((i32(bitcast<u32>(x)) >> 23) & 255);'],
+    ['a hash of a whole number', 'return x * f32(hash(u32(x)) & 255);'],
+    ['a hash of a floor', 'return x * unbits((hash(u32(floor(x))) & 0x7fffff) | 0x3f800000);'],
+    [
+      'a hash of the bits of a floor',
+      'return x * unbits((hash(bitcast<u32>(floor(x))) & 0x7fffff) | 0x3f800000);',
+    ],
     ['the exponent, shifted twice', 'return x * f32((bitcast<u32>(x) << 1) >> 24);'],
     ['a power of two', 'return bitcast<f32>((u32(x) + 127) << 23) * x;'],
     ['the other lane', 'const u = bitcast<vec2u>(vec2(x, 3.)); return bitcast<f32>(u.y) * x;'],
+    ['a whole number made from them', 'return x * f32(i32(bitcast<f32>(bitcast<u32>(floor(x)))));'],
+    [
+      'a field beside them in more than 64 objects',
+      'let a: array<I, 65> = array<I, 65>(); a[3].u = bitcast<u32>(x); a[3].k = 2.; return x * f32(i32(a[3].k)) * x;',
+    ],
     ['bits that are written over', 'let u = bitcast<u32>(x); u = 3; return f32(u) * x;'],
     ['bits of a constant', 'return unbits(1065353216) * x;'],
     ['bits of a whole number', 'return x * unbits(bits(floor(x)));'],
@@ -158,4 +186,63 @@ describe.each(MODES)('grad (%s): the bits of a value that depends on the paramet
 it('grad (forward): a field beside the bits is taken', () => {
   const m = moduleOf('return made(x).k * x;');
   expect(derivativeAt(m, 'forward', 1.3)).toBeCloseTo(2, 6);
+});
+
+it.each(MODES)('grad (%s): the bits of another parameter go through each operation', (mode) => {
+  const { module } = bothTake(
+    `"use typeshade";\n${LIBRARY}export function f(x: f32, k: f32): f32 {
+  const u = bitcast<u32>(k); const v = bitcast<vec2u>(vec2(k, 1.));
+  const a = bitcast<f32>(u ^ 0x80000000) + f32(hash(u) & 255) + unbits(u + 1) + f32(extractBits(v.x, 20, 8));
+  const b = unpack2x16float(pack2x16float(vec2(k, 1.))).x + bitcast<f32>(max(u, v.y) & 0xfffff000);
+  return x * x * (a + b); }`,
+  ).result;
+  const { module: made, name } = grad(module, 'f', 'x', { mode });
+  const got = call(made, name, compileModule, 1.3, 2.7, 1);
+  const factor = (call(module, 'f', compileModule, 1, 2.7) as number) * 2 * 1.3;
+  expect((mode === 'forward' ? got : (got as { x: number }).x) as number).toBeCloseTo(factor, 3);
+});
+
+describe('grad: the ways that the refusal of the bits names', () => {
+  it.each(MODES)('f32 arithmetic in place of the bits, in %s mode', (mode) => {
+    const m = moduleOf('return -abs(x) * 2.;');
+    expect(derivativeAt(m, mode, 1.3)).toBe(-2);
+  });
+
+  it('a function of its own with an adjoint in opts.custom', () => {
+    const { module } = bothTake(`"use typeshade";
+interface A { v: f32 }
+function flipped(v: f32): f32 { return bitcast<f32>(bitcast<u32>(v) ^ 0x80000000); }
+export function adjoint(v: f32, dy: f32): A { return { v: -dy }; }
+export function f(x: f32): f32 { return flipped(x * x) * 2.; }`).result;
+    expect(refusal(module, { mode: 'reverse' })).toBe(refused('flipped'));
+    const custom = { flipped: 'adjoint' };
+    const { module: made, name } = grad(module, 'f', 'x', { mode: 'reverse', custom });
+    expect((call(made, name, compileModule, 1.3, 1) as { x: number }).x).toBeCloseTo(-5.2, 6);
+  });
+});
+
+describe.each(MODES)('grad (%s): bits in a storage array', (mode) => {
+  const RECORDS = `interface M { hash: u32; value: f32 }
+declare const recs: storage<array<M>, "read_write">;
+declare const t: texture_2d<f32>;
+`;
+  const of = (body: string): ModuleDecl =>
+    bothTake(`"use typeshade";\n${RECORDS}export function f(x: f32): f32 { ${body} }`).result
+      .module;
+  const [beside, same] = STORAGE_LOST[mode];
+
+  it('a field beside them does not hold them', () => {
+    const m = of('recs[0].hash = bitcast<u32>(x); return x * recs[0].value;');
+    expect(refusal(m, { mode })).toContain(beside);
+  });
+
+  it('their own field does', () => {
+    const m = of('recs[0].hash = bitcast<u32>(x); return bitcast<f32>(recs[0].hash);');
+    expect(refusal(m, { mode })).toContain(same);
+  });
+
+  it('a texel coordinate may read them', () => {
+    const m = of('return x * textureLoad(t, vec2i(i32(bitcast<u32>(x) & 1), 0), 0).x;');
+    expect(refusal(m, { mode })).toBe('taken');
+  });
 });
