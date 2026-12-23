@@ -73,7 +73,7 @@ export type LoopRefusal =
     }
   | {
       readonly rule: 'R6';
-      readonly why: 'console' | 'barrier' | 'workgroup';
+      readonly why: 'console' | 'barrier' | 'workgroup' | 'host';
       readonly name: string;
       readonly at?: SourceSpan | undefined;
     };
@@ -155,7 +155,7 @@ export type LoopVerdict =
 
 export type ShapeRefusal =
   | {
-      readonly why: 'outside';
+      readonly why: 'outside' | 'host';
       readonly what?: string | undefined;
       readonly at?: SourceSpan | undefined;
     }

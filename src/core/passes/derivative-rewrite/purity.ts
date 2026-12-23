@@ -1,5 +1,6 @@
 import type { Expr, ModuleDecl, Stmt } from '../../ir/nodes.js';
 import type { ShaderType } from '../../ir/types.js';
+import { externVarsOf, hostNames, isHostCall } from '../../ir/host-functions.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../ir/visit.js';
 import { isAtomicIntrinsic, isKnownIntrinsic, SUBGROUP_INTRINSICS } from '../../intrinsics.js';
 import { argAccess } from '../access.js';
@@ -12,11 +13,13 @@ import { rootName } from './site.js';
 export function factsOf(m: ModuleDecl): ModuleFacts {
   const writes = fnWrites(m);
   const written = new Set<string>();
-  for (const w of writes.values()) for (const n of w) if (n !== SYNC_WRITE) written.add(n);
+  for (const f of m.funcs)
+    for (const n of writes.get(f.name) ?? []) if (n !== SYNC_WRITE) written.add(n);
   return {
     m,
     byName: new Map(m.funcs.map((f) => [f.name, f])),
-    memory: new Set([...m.bindings.map((b) => b.name), ...(m.vars ?? []).map((v) => v.name)]),
+    hosts: hostNames(m),
+    memory: new Set([...m.bindings, ...(m.vars ?? []), ...externVarsOf(m)].map((x) => x.name)),
     written,
     pure: new Map(),
   };
@@ -78,6 +81,7 @@ function checkPureCall(facts: ModuleFacts, name: string): void {
     f!.body.forEach(stmt);
     walkExprs(f!.body, (e) => {
       if (e.op !== 'call') return;
+      if (isHostCall(e, facts.hosts)) refuse({ kind: 'other' });
       if (isUserCall(facts, e)) checkPureCall(facts, e.fn);
       else checkIntrinsic(e.fn);
       e.args.forEach((a, i) => {
@@ -178,7 +182,11 @@ export function addReads(facts: ModuleFacts, e: Expr, needs: Needs): void {
       case 'param':
         needs.params.add(x.name);
         return;
+      case 'externref':
+        checkMemory(facts, x.name);
+        return;
       case 'call':
+        if (isHostCall(x, facts.hosts)) refuse({ kind: 'other' });
         if (isUserCall(facts, x)) checkPureCall(facts, x.fn);
         else checkIntrinsic(x.fn);
         x.args.forEach((a, i) => {
