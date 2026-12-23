@@ -1381,6 +1381,10 @@ where a `u32` is declared. There is no implicit conversion between types. Only a
 type of its own until something states one, and a named integer constant with no written type
 is read as its value beside a `u32` (below).
 
+One name converts itself: the counter of a `for` whose header writes no type. It is an integer, and
+it is read as `f32(i)` where a float is wanted, so `s += i * 0.5` and `vec2f(i, 0.)` compile (change
+0207). §17 gives the places and the forms that stay refused.
+
 Three edges of the rule, each of which the diagnostics still cover:
 
 - **It is about how the number is WRITTEN, not what it folds to.** `return 2 + 3` in a `u32`
@@ -2694,6 +2698,60 @@ start is a non-negative integer literal takes the type of a `u32` bound, so `t` 
 Otherwise it is an `i32`, as it always was: with an annotation, a negative or computed start, or
 an `i32` bound. Before this, the loop above was `TS8003 cannot compare i32 and u32`, about a type
 the author never wrote.
+
+**A counter with no written type is read as a float where a float is wanted** (Rule 7.5, change
+0207). The counter keeps its integer type, and its hover shows it. Where a float is wanted, the
+compiler reads `i` as `f32(i)`, so the author writes no cast:
+
+```ts
+"use typeshade";
+
+declare const weights: storage<array<f32>>;
+
+export function weighted(p: vec2f): f32 {
+  let s = 0.;
+  for (let i = 0; i < weights.length; i++) {
+    s += weights[i] * i; // weights[i] * f32(i)
+  }
+  for (let x = -1; x <= 1; x++) {
+    s = min(s, length(vec2f(x, 0.) - p)); // vec2f(f32(x), 0.)
+    s += (x - 2) * 0.5; // (f32(x) - 2.) * 0.5
+  }
+  return s;
+}
+```
+
+A float is wanted beside a float scalar, vector or matrix in an arithmetic operator, beside a
+float scalar in a comparison, in an argument of a float parameter or builtin, in an element of a
+float vector or matrix constructor, and in an assignment, a typed declaration, a field or a
+`return` whose place is a float. The loop need not be counted, and a header may declare several
+such names. A start that reads a typed name, or a builtin whose result has one type, has a stated
+type: the counters of `let i = n` with `n: i32` and of `let i = textureDimensions(t).x` take the
+written cast.
+
+`+`, `-`, `*` and unary `-` over counters and integers written with no type convert each counter,
+not the result: `(i - 2) * 0.5` starts at `-1` for a `u32` counter too, where `f32(i - 2)` wraps.
+Past 2^24 an `f32` no longer holds each integer, so write the cast of the whole expression where
+the integer result matters. An `f64` place (`const d: f64 = i`) and `f64(i)` hold the exact value
+of every counter.
+
+An integer place takes the integer: an index, a bit operator, `i / 2` where an integer is wanted,
+and a call whose parameter is `f32 | i32` or that has an overload on `i32`. These stay refused
+where a float is wanted:
+
+| Form                                                 | What to write                                           |
+| ---------------------------------------------------- | ------------------------------------------------------- |
+| `let i: i32 = 0` or `let i = i32(0)`, then `i * 0.5` | `f32(i) * 0.5`: the author stated the type              |
+| `s += i / 2`                                         | `f32(i) / 2` for the float division, which the text says |
+| `const k = i - 2; k * 0.5`                           | `f32(k) * 0.5`: `k` has a type of its own               |
+| `(i % 2) * 0.5`, `(i & 1) * 0.5`, `abs(i - 2) * 0.5` | `f32(i % 2) * 0.5`: the value is an integer result      |
+| `(c ? i : 0) * 0.5`, `select(0, i, c) * 0.5`         | `f32(c ? i : 0) * 0.5`                                  |
+| `i < p.x` in the header                              | `f32(i) < p.x`                                          |
+| `[i, 1.5]`, `array<f32, 2>(i, 1.)`                   | `[f32(i), 1.5]`, `array<f32, 2>(f32(i), 1.)`            |
+| `g(i)` with `g(x: f32 \| vec2f)` or such overloads   | `g(f32(i))`: only a parameter that is a float takes it  |
+| `o ?? i` with `o: f32 \| undefined`                  | `o ?? f32(i)`                                           |
+
+All but the first two rows have one meaning and are not supported yet.
 
 The start may be a runtime value too, which is how a kernel strides over data:
 `for (let i: u32 = lid; i < params.count; i += 64)`. Both targets accept the loop as written;
