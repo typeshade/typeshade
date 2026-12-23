@@ -39,7 +39,7 @@ const USES: Readonly<Record<string, string>> = {
   _lsb: `f32(firstTrailingBit(${UA}))`,
   _clz: `f32(countLeadingZeros(${UA}))`,
   _ctz: `f32(countTrailingZeros(${UA}))`,
-  _xbits: `f32(extractBits(${UA}, 1, 2))`,
+  _xbits: `f32(extractBits(${UA}, ${UB}, 2))`,
   _ibits: `f32(insertBits(${UA}, ${UB}, 1, 2))`,
   _idot: `f32(dot(vec3<i32>(${A}, ${B}, 1), vec3<i32>(${B}, ${A}, 2)))`,
   _sfetch: 'st[0]',

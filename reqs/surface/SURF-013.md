@@ -9,7 +9,7 @@ links:
 - RULE-0504: WqD69QRYWcR_9QMOeBQ0DfCQ1Z200AdXuK9jHOsQFys=
 - RULE-0505: CWT9etTOBhqjd2LtMs46V11RoOPT8hdKURHLsY_Lfnc=
 - RULE-1204: Ys-uHcven_ep611-Sn0fWqObOqF0X34MMLbNFPTjzAE=
-- RULE-1310: xKSAUImHZVs81HvQWiyu0CxEpBDebb1YynWJbit_EMc=
+- RULE-1310: neUUXJ7EHngtHjv2O_wS75gQzf7_d-bqBC0HhDHGKKc=
 normative: true
 ref: ''
 reviewed: FP9xQk6p24szIqvgmK8nsTw2XkfZVYjFpQ2V_Xdx0co=

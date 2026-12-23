@@ -4825,5 +4825,1373 @@
     "feature": "hover",
     "at": "12:14 textureLoad",
     "cause": "The level of textureLoad is a literal, and the compiler gives it u32. The hover showed f32, the type the literal had before the call was lowered (change 0201)."
+  },
+  {
+    "source": "example/gallery/array-length/array-length.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/array-literal-ramp/array-literal-ramp.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/array-methods/array-methods.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/atomic-histogram/atomic-histogram.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/bare-position/bare-position.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/bit-bump/bit-bump.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/bitfield-bands/bitfield-bands.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/block-scope/block-scope.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/bool-select/bool-select.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/class-builder/class-builder.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/clip-planes/clip-planes.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/closures/closures.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/compute-sync/compute-sync.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/convert-grid/convert-grid.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/cube-array-gather/cube-array-gather.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/cube-env/cube-env.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/cutout/cutout.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/default-args/default-args.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/domain-warp-twin/domain-warp-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/feedback-trail/feedback-trail.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/feedback-trail/trail.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/fp64-burning-ship-twin/fp64-burning-ship-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/fp64-cancellation-twin/fp64-cancellation-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/fp64-checker-plane-twin/fp64-checker-plane-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/fp64-clock-twin/fp64-clock-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/fp64-deep-zoom-twin/fp64-deep-zoom-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/fp64-julia-twin/fp64-julia-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/fp64-lane-stripes/fp64-lane-stripes.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/fp64-loran-twin/fp64-loran-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/fp64-mandelbrot-de-twin/fp64-mandelbrot-de-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/fp64-newton-twin/fp64-newton-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/fp64-rtc-twin/fp64-rtc-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/fp64-sine-sweep-twin/fp64-sine-sweep-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/generic-helpers/generic-helpers.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/gpu-console/gpu-console.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/gradient-twin/gradient-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/hello-uniform-struct/hello-uniform-struct.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/hello-uniform/hello-uniform.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/hello-vsin/hello-vsin.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/hello-vsout/hello-vsout.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/hello/hello.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/higher-order/higher-order.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/hillshade-twin/hillshade-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/id-pick/id-pick.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/imported-noise/imported-noise.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/imported-noise/noise.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/integer-math/integer-math.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/julia-twin/julia-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/kaleidoscope-twin/kaleidoscope-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/kernel-image-invert/kernel-image-invert.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/loop-kernel/loop-kernel.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/loop-on-cpu/loop-on-cpu.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/loop-reduction/loop-reduction.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/loop-struct-array/loop-struct-array.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/loops-over-data/loops-over-data.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/mandelbrot-twin/mandelbrot-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/module-const/module-const.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/msaa-resolve/msaa-resolve.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/normal-matrix/normal-matrix.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/ocean-twin/ocean-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/optional-fields/optional-fields.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/optional-values/optional-values.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/packed-bytes/packed-bytes.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/packing-bitcast/packing-bitcast.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/palette-const/palette-const.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/path-tracer/path-tracer.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/pick-composite/pick-composite.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/plasma-twin/plasma-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/private-state/private-state.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/reference-parameters/reference-parameters.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/sample-branch/sample-branch.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/separable-blur/blur-x.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/separable-blur/separable-blur.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/shadow-compare/shadow-compare.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/starfield-twin/starfield-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/storage-texture/storage-texture.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/subgroup-reduce/subgroup-reduce.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/textured-quad/textured-quad.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/tunnel-twin/tunnel-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/tuple-and-brand/tuple-and-brand.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/twin-structs/twin-structs.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/uniform-array/uniform-array.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/voronoi-twin/voronoi-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/workgroup-override/workgroup-override.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/workgroup-reduce/workgroup-reduce.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/workgroup-scratch/workgroup-scratch.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/workgroup-tile-2d/workgroup-tile-2d.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/hosts/host-draw/host-draw.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/hosts/host-helper/host-helper.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/hosts/host-kernel/host-kernel.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/hosts/host-program/host-program.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/hosts/host-set-unique/host-set-unique.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/hosts/loop-fuse/loop-fuse.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/hosts/string-keys-record/string-keys-record.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/path/first-color/first-color.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/path/fractal/fractal.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/path/histogram/histogram.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/path/image-blur/image-blur.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/path/moving-wave/moving-wave.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/path/palette/palette.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/path/parallel-sum/parallel-sum.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/path/sdf-shapes/sdf-shapes.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/path/tile-pattern/tile-pattern.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/path/uv-gradient/uv-gradient.shade.ts",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "fixture/entry-location-hover-imports/SHARED",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/DECLARATIONS",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/FILES",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "fixture/program-refusal-location/ACCEPTS",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "fixture/program-refusal-location/FS_IN",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "fixture/program-refusal-location/SAME",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "fixture/program-refusal-location/VS",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "fixture/projection/SOURCE",
+    "feature": "completions",
+    "labels": ["atomicStoreMax", "atomicStoreMin"],
+    "cause": "`atomicStoreMax` and `atomicStoreMin` state that a compute entry runs without the device feature and on WebGL2 (Rule 11.8, surface §23, change 0194); 5.6.3 answered that both are not supported yet"
+  },
+  {
+    "source": "example/gallery/array-length/array-length.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/array-literal-ramp/array-literal-ramp.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/array-methods/array-methods.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/atomic-histogram/atomic-histogram.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/bare-position/bare-position.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/bit-bump/bit-bump.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/bitfield-bands/bitfield-bands.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/block-scope/block-scope.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/bool-select/bool-select.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/class-builder/class-builder.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/clip-planes/clip-planes.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/closures/closures.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/compute-sync/compute-sync.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/convert-grid/convert-grid.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/cube-array-gather/cube-array-gather.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/cube-env/cube-env.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/cutout/cutout.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/default-args/default-args.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/domain-warp-twin/domain-warp-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/feedback-trail/feedback-trail.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/feedback-trail/trail.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/fp64-burning-ship-twin/fp64-burning-ship-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/fp64-cancellation-twin/fp64-cancellation-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/fp64-checker-plane-twin/fp64-checker-plane-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/fp64-clock-twin/fp64-clock-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/fp64-deep-zoom-twin/fp64-deep-zoom-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/fp64-julia-twin/fp64-julia-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/fp64-lane-stripes/fp64-lane-stripes.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/fp64-loran-twin/fp64-loran-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/fp64-mandelbrot-de-twin/fp64-mandelbrot-de-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/fp64-newton-twin/fp64-newton-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/fp64-rtc-twin/fp64-rtc-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/fp64-sine-sweep-twin/fp64-sine-sweep-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/generic-helpers/generic-helpers.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/gpu-console/gpu-console.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/gradient-twin/gradient-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/hello-uniform-struct/hello-uniform-struct.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/hello-uniform/hello-uniform.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/hello-vsin/hello-vsin.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/hello-vsout/hello-vsout.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/hello/hello.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/higher-order/higher-order.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/hillshade-twin/hillshade-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/id-pick/id-pick.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/imported-noise/imported-noise.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/imported-noise/noise.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/integer-math/integer-math.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/julia-twin/julia-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/kaleidoscope-twin/kaleidoscope-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/kernel-image-invert/kernel-image-invert.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/loop-kernel/loop-kernel.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/loop-on-cpu/loop-on-cpu.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/loop-reduction/loop-reduction.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/loop-struct-array/loop-struct-array.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/loops-over-data/loops-over-data.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/mandelbrot-twin/mandelbrot-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/module-const/module-const.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/msaa-resolve/msaa-resolve.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/normal-matrix/normal-matrix.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/ocean-twin/ocean-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/optional-fields/optional-fields.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/optional-values/optional-values.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/packed-bytes/packed-bytes.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/packing-bitcast/packing-bitcast.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/palette-const/palette-const.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/path-tracer/path-tracer.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/pick-composite/pick-composite.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/plasma-twin/plasma-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/private-state/private-state.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/reference-parameters/reference-parameters.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/sample-branch/sample-branch.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/separable-blur/blur-x.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/separable-blur/separable-blur.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/shadow-compare/shadow-compare.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/starfield-twin/starfield-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/storage-texture/storage-texture.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/subgroup-reduce/subgroup-reduce.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/textured-quad/textured-quad.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/tunnel-twin/tunnel-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/tuple-and-brand/tuple-and-brand.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/twin-structs/twin-structs.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/uniform-array/uniform-array.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/voronoi-twin/voronoi-twin.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/workgroup-override/workgroup-override.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/workgroup-reduce/workgroup-reduce.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/workgroup-scratch/workgroup-scratch.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/gallery/workgroup-tile-2d/workgroup-tile-2d.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/hosts/host-draw/host-draw.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/hosts/host-helper/host-helper.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/hosts/host-kernel/host-kernel.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/hosts/host-program/host-program.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/hosts/host-set-unique/host-set-unique.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/hosts/loop-fuse/loop-fuse.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/hosts/string-keys-record/string-keys-record.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/path/first-color/first-color.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/path/fractal/fractal.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/path/histogram/histogram.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/path/image-blur/image-blur.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/path/moving-wave/moving-wave.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/path/palette/palette.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/path/parallel-sum/parallel-sum.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/path/sdf-shapes/sdf-shapes.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/path/tile-pattern/tile-pattern.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "example/path/uv-gradient/uv-gradient.shade.ts",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "fixture/entry-location-hover-imports/SHARED",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/DECLARATIONS",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/FILES",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "fixture/program-refusal-location/ACCEPTS",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "fixture/program-refusal-location/FS_IN",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "fixture/program-refusal-location/SAME",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "fixture/program-refusal-location/VS",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
+  },
+  {
+    "source": "fixture/projection/SOURCE",
+    "feature": "completions",
+    "labels": ["extractBits"],
+    "cause": "The text of `extractBits` says that GLSL ES 3.00 writes a constant field in shifts and a mask, and calls `_xbits` for others (#2638). 5.6.3 named the helper only"
   }
 ]
