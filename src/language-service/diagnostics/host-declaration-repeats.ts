@@ -1,4 +1,4 @@
-import type { Node } from 'typescript/ast';
+import type { Identifier, Node } from 'typescript/ast';
 import { isFunctionDeclaration, isIdentifier } from 'typescript/ast/is';
 import { nodeAtPosition } from '../positions.js';
 import type { TypeshadeDiagnostic } from '../types.js';
@@ -9,9 +9,13 @@ const IMPLEMENTATION_NAME = 2389;
 
 const NEEDS_A_BODY = (name: string): string => `Function "${name}" needs a body.`;
 
-function signatureBefore(context: DiagnosticFilterContext, name: Node): string | undefined {
+function signatureBefore(context: DiagnosticFilterContext, name: Identifier): string | undefined {
   const { statements } = context.sourceFile;
   const at = statements.findIndex((st) => st === name.parent);
+  const isApart = statements.some(
+    (st, i) => i !== at && isFunctionDeclaration(st) && st.name?.text === name.text,
+  );
+  if (isApart) return undefined;
   const before = statements[at - 1];
   return at > 0 && before !== undefined && isFunctionDeclaration(before)
     ? before.name?.text
@@ -33,7 +37,6 @@ const SAID_BY: ReadonlyMap<number, readonly Said[]> = new Map([
   [2339, [(name) => `"${name}" is declared with "declare" inside a namespace`]],
   [2383, OVERLOADS],
   [2384, OVERLOADS],
-  [2391, [NEEDS_A_BODY]],
   [2394, OVERLOADS],
   [2395, [SUPPLIED]],
   [2440, [SUPPLIED]],
