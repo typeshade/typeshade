@@ -332,7 +332,8 @@ function sameModuleVariableMistake(
   if (isTypeReferenceNode(parent) && parent.typeName === name) {
     const wrapper =
       (code === 2304 && name.text === 'perInvocation') ||
-      (code === 2314 && name.text === 'workgroup' && !parent.typeArguments?.length);
+      (code === 2314 && name.text === 'workgroup' && !parent.typeArguments?.length) ||
+      (code === 2314 && name.text === 'extern');
     return wrapper && matches(parent, error.span);
   }
   if (code !== 1155 || !isVariableDeclaration(parent) || parent.name !== name) return false;
