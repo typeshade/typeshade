@@ -1,7 +1,7 @@
 ---
 id: '0206'
 title: A function the author declares under a value constructor's name takes the call, as every other declared function does
-status: accepted
+status: implemented
 rules:
 - '9.5'
 surface:
@@ -21,7 +21,7 @@ downstream: []
 
 | Field                         | Record                                                                                                                                                                                                                                                                                               |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change 0206, `accepted`.                                                                                                                                                                                                                                                                             |
+| Identity and status           | Change 0206, `implemented`.                                                                                                                                                                                                                                                                          |
 | Date and attribution          | 2026-12-22, KST (authorship). Written by an agent session for issue #2318. The question was put to the owner by the orchestrating session.                                                                                                                                                           |
 | Applicability / Effectivity   | Rule 9.5, surface §10 and §68; the front end (`src/compiler/ts/`); `src/core/` (the two CPU engines, the debugger, the parallel-loop proof, the kernel stores, the f64 lowering, the GLSL writer); the language service, which repeats the diagnostics. All targets. No release version is assigned. |
 | Review baseline               | `main` at `c9197b4`. The measurements below ran at `45ec273570`.                                                                                                                                                                                                                                     |
@@ -231,7 +231,7 @@ first. The direction holds.
 | M4. The review ran after the owner's answer.                                                                | Kept: recorded under Owner's decisions. The open findings go to the owner.    |
 | N1. `const f32 = 3.; f32(2.)` gives 2 with no word.                                                         | Kept outside: a separate defect, #2659.                                       |
 | N2, N3, N4, N6, N7. Signatures, the record of 0029, the pull request, the tests and one more contradiction. | Fixed.                                                                        |
-| N5. The downstream repositories were not searched.                                                          | Open: this session cannot read them (below).                                  |
+| N5. The downstream repositories were not searched.                                                          | Closed on 2026-12-24: searched (below).                                       |
 
 The same reviewer read revision `e995efd` on 2026-12-22 and closed B1 to B4, M1, M2, M4, N2 to N4, N6 and N7. Verdict: accept with the edits below.
 
@@ -251,9 +251,31 @@ The same reviewer read revision `e995efd` on 2026-12-22 and closed B1 to B4, M1,
 
 ### Configuration and validation record
 
-This record does not yet apply. It will hold the commits, the pull requests, the checks that ran and each deviation.
+**Delivered** (pull request #2535, head `f8bea8b35`, merged on 2026-12-23 as `8b567fdf7`). Bun 1.5.0. A Claude Code child session wrote
+the implementation. The orchestrating session merged it.
+
+- In the source, `constructorCallee` (`src/compiler/ts/abstract-const/constructor-callee.ts`) says which constructor a call names, and says none where a declaration hides it. In the IR, `castOf` (`src/core/ir/cast-of.ts`) says none for a call with a `declRef`.
+- `src/constructor-name-policy.test.ts` finds each place that matches a constructor's name on a call and does not ask for a declaration. It found 104. Ten stay, each with its reason in the test.
+- `grad` and the derivative rewrite ask the declaration too.
+
+Functional checks:
+
+1. CI of the merged head `f8bea8b35`, on 2026-12-23: `typecheck + unit`, `traceability (Doorstop)`, `compile gate (Tint + WebGL2)` and
+   `user journeys (packed tarball, WebGPU)` pass.
+2. The pull request reports `gate:compile` at `424ea8dcc` (618 examples, 0 failures), and `gate:differential` and `gate:boundary`, which pass.
+3. The pull request reports five independent reviews. Each silent wrong value and each regression that they found was fixed with tests before the merge. Faults that `main` had
+   already are #3124, #3147, #3171, #3172 and #3173.
+
+Not run: a device with a real GPU.
+
+Deviations and open items:
+
+- Type arguments on a call of any declared function that declares none are refused, whatever its name. The text left that reach open. Rule 12.7 and OD-13 decide it. Closed. `new` and methods are left: #3076.
+- A function expression that calls itself by another name than its variable's is refused with `TS8004`, under every name. Closed.
+- Rule 6.12 and surface §79 (change 0209) gave a reason that this change makes false. Closed by #3183 (`1549bd594`).
 
 ## What it owes downstream
 
-No hand-written page is known to be owed. Change 0029 searched typeshade.dev and vscode-typeshade for text on which of a builtin and a declared function a call reaches, and found none. The site renders Rule 9.5 from the pin, so that page changes when the pin moves. This session cannot read those repositories, so the search was not repeated. The implementation repeats it before it sets
-`status: implemented`.
+No hand-written page is known to be owed. Change 0029 searched typeshade.dev and vscode-typeshade for text on which of a builtin and a declared function a call reaches, and found none. The site renders Rule 9.5 from the pin, so that page changes when the pin moves. The search was
+repeated on 2026-12-24, KST, by another agent session, over typeshade/web at `265e99e` and vscode-typeshade at `7c1fe27`. Its matches are host code. No shader source there
+declares a function under a value constructor's name, so nothing is owed.
