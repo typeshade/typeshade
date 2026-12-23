@@ -59,3 +59,16 @@ export function callOf(node: Node): CallExpression | undefined {
   }
   return undefined;
 }
+
+export function isRefusedCall(
+  analysis: CompileTsSourceResult,
+  sourceFile: SourceFile,
+  uri: string,
+  call: CallExpression,
+): boolean {
+  const start = call.getStart(sourceFile);
+  return analysis.diagnostics.some(
+    (d) =>
+      d.category === 'error' && d.fileName === uri && d.start >= start && d.start < call.getEnd(),
+  );
+}

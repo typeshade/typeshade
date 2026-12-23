@@ -154,7 +154,7 @@ describe('signature help at a call that is not complete', () => {
     ['array(\n  1|.,\n  2.,\n)', 'array(...values: f32[]): array<f32, 2>'],
     ['atan(1|.)', 'atan(x: f32): f32'],
     ['atan(1., x|)', 'atan(y: f32, x: f32): f32'],
-    ['vec3(vec2(x), |)', 'vec3(x: vec2, y: f32, z: f32): vec3'],
+    ['vec3(vec2(x), |)', 'vec3(xy: vec2, z: f32): vec3'],
   ])('shows a form that holds what is written in %j', (call, label) => {
     expect(activeAt(call)).toBe(label);
   });

@@ -65,6 +65,6 @@ describe('a call of an author generic function shows the types the compiler give
 
   it('keeps the written parameter types before an argument is written', () => {
     const source = `${GEN}export function f(): f32 { return gen() }\n`;
-    expect(signatureAt(source, 'gen()', 4)).toEqual(['gen(x: T): T']);
+    expect(signatureAt(source, 'gen()', 4)).toEqual(['gen<T>(x: T): T']);
   });
 });

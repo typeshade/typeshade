@@ -11,6 +11,7 @@ import { SignatureKind } from 'typescript/sync';
 import { normalizeSourcePath } from '../../compiler/ts/specifier.js';
 import { STAGE_CALLEES } from '../../compiler/ts/stage-call.js';
 import { genericCallAt, genericSignature, type GenericCallContext } from '../hover/generic-call.js';
+import { isRefusedCall } from '../hover/call-types.js';
 import { parameterText } from '../hover/forms.js';
 import type { DocumentAnalysisEntry } from '../service/document-analyses.js';
 import type { ProgramView } from '../session/program-view.js';
@@ -117,9 +118,18 @@ function argumentHelp(
   const resolvedTarget = (resolved.getTarget() ?? resolved).id;
   const callee = checker.getSymbolAtLocation(calleeNameNode(invocation));
   const name = callee?.name ?? '';
+  const refused =
+    entry !== undefined &&
+    isCallExpression(invocation) &&
+    isRefusedCall(entry.analysis, invocation.getSourceFile(), normalizeSourcePath(uri), invocation);
   const candidates = () =>
     declared.map((signature) =>
-      candidateOf(view, signature.id === resolvedTarget ? resolved : signature, name, invocation),
+      candidateOf(
+        view,
+        !refused && signature.id === resolvedTarget ? resolved : signature,
+        name,
+        invocation,
+      ),
     );
   const builtin =
     callee === undefined ||
@@ -132,6 +142,7 @@ function argumentHelp(
           symbol: callee,
           argumentIndex,
           argumentCount,
+          refused,
           selectedIndex: () => activeSignatureIndex(candidates(), resolved, argumentCount),
         });
   if (builtin !== undefined) return builtin;
