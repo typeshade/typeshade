@@ -1,10 +1,11 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 import type { Node, SourceFile } from 'typescript/ast';
+import { compilerStruct } from '../../../../core/ir/compiler-structs.js';
 import type { Expr, FuncDecl, StructDecl } from '../../../../core/ir/nodes.js';
 import { typeKey, u32T, type ShaderType } from '../../../../core/ir/types.js';
 import { fileRunTable } from '../../source-file/run-state.js';
 import { CELL_MAKER } from './called.js';
-import { settleRequests } from './requests.js';
+import { settleRequests, type Holder } from './requests.js';
 
 export interface CellKind {
   readonly type: ShaderType;
@@ -22,7 +23,7 @@ export interface CelledName {
   readonly type: ShaderType;
   readonly site: Node;
   readonly existing?: boolean;
-  readonly checked?: string;
+  readonly checked?: Holder;
 }
 
 const sanitized = (type: ShaderType): string => typeKey(type).replace(/[^A-Za-z0-9]+/g, '_');
@@ -76,7 +77,7 @@ export function cellKindOf(type: ShaderType): CellKind {
   if (kind === undefined) {
     const box: StructDecl | undefined =
       type.kind === 'array'
-        ? { name: `cell_box_${key}`, fields: [{ name: 'v', type }] }
+        ? compilerStruct({ name: `cell_box_${key}`, fields: [{ name: 'v', type }] })
         : undefined;
     const elem: ShaderType = box === undefined ? type : { kind: 'struct', name: box.name };
     const array = { kind: 'array' as const, elem, size: 1 };

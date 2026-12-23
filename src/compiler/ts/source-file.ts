@@ -395,7 +395,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
       sourceFile,
       funcs,
       vars,
-      emittedStructDecls(structs),
+      structs,
       [...consts, ...bindings, ...overrides].map((d) => d.name),
       diagnostics,
     ),

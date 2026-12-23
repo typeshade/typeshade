@@ -1,6 +1,7 @@
 // Implements: Rule 11.12 (docs/language-design.md; traced in reqs/).
 import type { BinOp, Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../ir/visit.js';
+import { constantBitField } from './constant-bit-field.js';
 import { floatToIntHelper, intDivHelper, settledRight, shiftNeedsMask } from '../glsl-int.js';
 import {
   elemOf,
@@ -97,10 +98,33 @@ export function settleIntegers(m: ModuleDecl, fullPrecision: boolean): ModuleDec
     return settles(bop, rangeIn(a, ranges) ?? type, rangeIn(b, ranges)) ? settledRight(b) : b;
   };
 
+  const hasEffect = (e: Expr): boolean => {
+    let found = false;
+    eachExpr(e, (x) => {
+      found ||= x.op === 'call' && (declared.has(x.fn) || !writesNoArgument(x.fn));
+    });
+    return found;
+  };
+
+  const constantOf = (e: Expr, ranges: Ranges): number | undefined => {
+    if (hasEffect(e)) return undefined;
+    const r = rangeIn(e, ranges);
+    return r !== undefined && r.lo === r.hi ? r.lo : undefined;
+  };
+
+  const bitField = (x: Extract<Expr, { op: 'call' }>, ranges: Ranges): Expr => {
+    const offset = constantOf(x.args[1]!, ranges);
+    const count = constantOf(x.args[2]!, ranges);
+    if (offset === undefined || count === undefined) return x;
+    return constantBitField(x.args[0]!, offset, count) ?? x;
+  };
+
   const rewrite = (e: Expr, ranges: Ranges): Expr => {
     const x = mapChildren(e, (c) => rewrite(c, ranges));
     if (x.op === 'binop') return { ...x, b: right(x.bop, x.a, x.b, ranges) };
-    if (x.op !== 'call' || x.args.length !== 1 || declared.has(x.fn)) return x;
+    if (x.op !== 'call' || declared.has(x.fn)) return x;
+    if (x.fn === 'extractBits') return bitField(x, ranges);
+    if (x.args.length !== 1) return x;
     if ((x.fn !== 'i32' && x.fn !== 'u32') || x.type.kind !== 'scalar') return x;
     const source = x.args[0]!;
     if (floatToIntHelper(x.type, source.type) === undefined) return x;
