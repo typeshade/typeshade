@@ -1,5 +1,5 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { VariableDeclaration } from 'typescript/ast';
+import type { ParameterDeclaration, VariableDeclaration } from 'typescript/ast';
 import {
   isBinaryExpression,
   isIdentifier,
@@ -9,7 +9,7 @@ import {
 import { declarationOf } from './declaration-of.js';
 import { identifiersNamed, skipParenUp } from './syntax-lookup.js';
 
-export function reassignedAnywhere(d: VariableDeclaration): boolean {
+export function reassignedAnywhere(d: VariableDeclaration | ParameterDeclaration): boolean {
   if (!isIdentifier(d.name)) return false;
   const name = d.name.text;
   return identifiersNamed(d.getSourceFile(), name).some((id) => {
