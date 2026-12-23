@@ -10522,6 +10522,7 @@ before the body runs:
 
 - `configure() sets perfer, which the options object does not take; the options object takes the keys prefer, runtime, limits, features and fp64Flavor.`
 - `device.load() sets consle, which LoadOptions does not take; LoadOptions takes the key console.`
+- `device.load(): the second argument takes an object, { console }.`, for `null`, `true` and every other value that is neither an object nor `undefined`
 - `Device #1.fuse() sets chunck, which the options object does not take; the options object takes the key chunk.`
 - `Device #1.fuse() sets chunk.unit, which chunk does not take; chunk takes the keys key and units.`
 

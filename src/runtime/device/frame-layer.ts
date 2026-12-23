@@ -41,7 +41,11 @@ export class FrameLayer {
 
   load<E extends PackBindings>(program: Pack<E>, options?: LoadOptions): Program<E> {
     const runtime = this.#usable('load()');
-    if (options !== undefined) refuseUnknownLoadKey(options);
+    if (options !== undefined) {
+      if (typeof options !== 'object' || options === null)
+        throw new TypeError('device.load(): the second argument takes an object, { console }.');
+      refuseUnknownLoadKey(options);
+    }
     const loaded = runtime.load(program, options);
     this.#guard(loaded, ['compute', 'render'], 'a Program', (made) =>
       this.#guard(made, ['dispatch', 'draw'], 'a pipeline'),

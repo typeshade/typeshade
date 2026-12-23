@@ -196,6 +196,14 @@ describe.each(TIERS)('device.load() and device.fuse() on the %s tier (OD-13)', (
       );
     }));
 
+  it.each([null, true])('load() refuses %p as its second argument', (options) =>
+    withDevice((device) => {
+      expect(() => device.load(manifest(), options as unknown as object)).toThrow(
+        new TypeError('device.load(): the second argument takes an object, { console }.'),
+      );
+    }),
+  );
+
   it('load() takes console', () =>
     withDevice((device) => {
       expect(() => device.load(manifest(), { console: false })).not.toThrow();

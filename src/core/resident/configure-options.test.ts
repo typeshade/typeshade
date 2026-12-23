@@ -50,6 +50,15 @@ describe('configure() refuses a key that its options do not take (OD-13)', () =>
     expect(state()).toEqual(before);
   });
 
+  it('keeps the tier order and the flavor that were set when it refuses', () => {
+    configure({ prefer: ['cpu'], fp64Flavor: 'integer' });
+    expect(() => configure({ perfer: ['cpu'] } as object)).toThrow(
+      new TypeError(sentence('perfer')),
+    );
+    expect([...preferredTiers()]).toEqual(['cpu']);
+    expect(configuredFp64Flavor()).toBe('integer');
+  });
+
   it('takes each of its keys', () => {
     const device = {};
     configure({ prefer: ['cpu'], fp64Flavor: 'integer' });

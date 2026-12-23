@@ -171,8 +171,9 @@ export interface Device {
   sampler(options?: SamplerSource): Sampler;
   /** Load a program from its manifest, as a program runtime does (change 0174). A manifest with
    *  no CPU program is refused on the CPU tier.
-   *  @throws `TypeError` after `dispose()`, and for a key that `LoadOptions` does not take, also
-   *    one that holds `undefined` (OD-13), on every tier. */
+   *  @throws `TypeError` after `dispose()`; on every tier, for a second argument that is neither
+   *    an object nor `undefined`, and for a key that `LoadOptions` does not take, also one that
+   *    holds `undefined` (OD-13). */
   load<E extends PackBindings>(program: Pack<E>, options?: LoadOptions): Program<E>;
   /** A frame of this device: the dispatches and passes it records are submitted together
    *  (change 0174). The frame layer is transitional (0174, decision 6).
