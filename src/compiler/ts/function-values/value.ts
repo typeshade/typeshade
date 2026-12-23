@@ -21,6 +21,7 @@ import { functionValueSignature, functionValueT, type FunctionSignature } from '
 import { zeroOfInner } from '../optional/values.js';
 import { heldCaptureValues, type HeldCaptures } from './captured.js';
 import { lowerInvokedFunction } from './invoked.js';
+import { withoutHoists } from '../lower/on-trial.js';
 import { lowerPropertyAccess } from '../lower/expression-prop.js';
 import { cellRead } from './cells/registry.js';
 import { refuseCopiedPlaces } from './copied-places.js';
@@ -210,10 +211,14 @@ export function lowerHeldVoidCall(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): { readonly stmt: Stmt | undefined } | undefined {
-  const held = heldCallee(node.expression, sourceFile, scope, []);
-  if (held === undefined || functionValueSignature(held.type)!.ret.kind !== 'void') {
-    return undefined;
-  }
+  const isVoid = (held: Expr | undefined): held is Expr =>
+    functionValueSignature(held?.type)?.ret.kind === 'void';
+  const held = withoutHoists(
+    scope,
+    () => heldCallee(node.expression, sourceFile, scope, []),
+    isVoid,
+  );
+  if (!isVoid(held)) return undefined;
   const calls = heldMemberCalls(node, held, sourceFile, scope, diagnostics);
   if (calls === undefined) return { stmt: undefined };
   const bodies = calls.map((expr): Stmt[] => [{ s: 'call', expr }]);
@@ -249,10 +254,17 @@ function heldCallee(
   ) {
     return undefined;
   }
-  const value = isPropertyAccessExpression(callee)
-    ? lowerPropertyAccess(callee, sourceFile, scope, [])
-    : scope.lower.expression(callee, sourceFile, scope, []);
-  return functionValueSignature(value?.type) === undefined ? undefined : value;
+  const isHeld = (value: Expr | undefined): boolean =>
+    functionValueSignature(value?.type) !== undefined;
+  const value = withoutHoists(
+    scope,
+    () =>
+      isPropertyAccessExpression(callee)
+        ? lowerPropertyAccess(callee, sourceFile, scope, [])
+        : scope.lower.expression(callee, sourceFile, scope, []),
+    isHeld,
+  );
+  return isHeld(value) ? value : undefined;
 }
 
 export function lowerHeldCallOf(

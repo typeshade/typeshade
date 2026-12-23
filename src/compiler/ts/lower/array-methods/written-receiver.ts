@@ -15,6 +15,7 @@ import { TS_CODES } from '../../codes.js';
 import { isNewObject, onlyGivesBack, returnsNewOrParameter } from '../../new-object.js';
 import { functionsRunAsACallback } from '../../object-reference/held-functions.js';
 import { bare, rootOf } from '../../object-reference/places.js';
+import { withoutHoists } from '../on-trial.js';
 import { copiedObjectWrite } from '../statement/writable.js';
 import type { Method } from './loop-function.js';
 import { push } from './push.js';
@@ -85,8 +86,13 @@ export function writtenReceiver(
       copiedObjectWrite(root!.text),
       TS_CODES.ASSIGN_TARGET,
     );
-  const place = scope.lower.lvalue(named, sourceFile, scope, diagnostics, true);
-  return place === undefined ? undefined : { place };
+  const direct = named === bare(site.receiver);
+  const place = withoutHoists(
+    scope,
+    () => scope.lower.lvalue(named, sourceFile, scope, diagnostics, true),
+    () => !direct,
+  );
+  return place === undefined ? undefined : { place: direct ? recv : place };
 }
 
 function placeIn(receiver: Expression): Expression | undefined {

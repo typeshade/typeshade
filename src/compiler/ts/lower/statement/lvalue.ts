@@ -9,6 +9,7 @@ import {
   writableRemedy,
   writeRules,
 } from '../../context.js';
+import { withoutHoists } from '../on-trial.js';
 import { TS_CODES } from '../../codes.js';
 import { type TsCompilerDiagnostic } from '../../diagnostic.js';
 import {
@@ -72,7 +73,9 @@ export function lowerLValue(
   }
   if (isElementAccessExpression(node)) {
     if (!checkRootNamed(node, sourceFile, scope, diagnostics)) return undefined;
-    const baseExpr = scope.lower.expression(node.expression, sourceFile, scope, diagnostics);
+    const baseExpr = withoutHoists(scope, () =>
+      scope.lower.expression(node.expression, sourceFile, scope, diagnostics),
+    );
     if (
       baseExpr !== undefined &&
       refuseVec64LaneWrite(baseExpr.type, 'an indexed lane', node, sourceFile, diagnostics)

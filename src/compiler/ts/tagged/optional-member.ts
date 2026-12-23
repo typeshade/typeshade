@@ -5,7 +5,7 @@ import { boolT, u32T } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { memberFunctionOf } from '../lower/class-access/checks.js';
-import { peekingReads } from '../abstract-const.js';
+import { onTrial } from '../lower/on-trial.js';
 import { hierarchyOf, TAG_FIELD } from './hierarchy.js';
 
 export function optionalMemberTest(
@@ -46,7 +46,7 @@ export function optionalMethodPresence(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined | 'none' {
   if (!isPropertyAccessExpression(tested)) return 'none';
-  const receiver = peekingReads(() =>
+  const receiver = onTrial(scope, () =>
     scope.lower.expression(tested.expression, sourceFile, scope, []),
   );
   if (receiver?.type.kind !== 'struct') return 'none';

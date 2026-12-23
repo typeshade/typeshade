@@ -10,7 +10,7 @@ import type { ShaderType } from '../../../../core/ir/types.js';
 import { f32T } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
-import { peekingReads } from '../../abstract-const.js';
+import { onTrial } from '../on-trial.js';
 import { isIntegerWrittenValue } from '../../integer-literal-tree.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { TS_CODES } from '../../codes.js';
@@ -71,7 +71,7 @@ export function lowerUntypedList(
       found.push('hole');
       continue;
     }
-    const type = peekingReads(() => scope.lower.expression(element, sourceFile, scope, []))?.type;
+    const type = onTrial(scope, () => scope.lower.expression(element, sourceFile, scope, []))?.type;
     if (type === undefined) scope.lower.expression(element, sourceFile, scope, diagnostics);
     found.push(type === undefined ? 'refused' : isIntegerWrittenValue(element) ? 'integer' : type);
   }

@@ -1,4 +1,4 @@
-import { peekingReads } from '../../abstract-const.js';
+import { onTrial } from '../on-trial.js';
 import type { CallExpression, SourceFile } from 'typescript/ast';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
@@ -168,7 +168,7 @@ export function lowerBoolReduce(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const operand = node.arguments[0]!;
-  const peek = peekingReads(() => scope.lower.expression(operand, sourceFile, scope, []));
+  const peek = onTrial(scope, () => scope.lower.expression(operand, sourceFile, scope, []));
   if (!peek) return scope.lower.expression(operand, sourceFile, scope, diagnostics);
   if (peek.type.kind === 'scalar' && peek.type.scalar === 'bool') {
     return scope.lower.expression(operand, sourceFile, scope, diagnostics);

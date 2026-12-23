@@ -1,4 +1,4 @@
-import { peekingReads } from '../abstract-const.js';
+import { onTrial } from './on-trial.js';
 import { SyntaxKind } from 'typescript/ast';
 import type {
   CallExpression,
@@ -97,7 +97,7 @@ export function lowerChainPrelude(
   const isNew = isNewExpression(root);
   if (calls.length === 0 && !isNew) return 'not-a-chain';
   if (!isNew && !isPlace(root)) return 'not-a-chain';
-  const peek = peekingReads(() => scope.lower.expression(root, sourceFile, scope, []));
+  const peek = onTrial(scope, () => scope.lower.expression(root, sourceFile, scope, []));
   if (peek === undefined || peek.type.kind !== 'struct') return 'not-a-chain';
   const struct = peek.type.name;
   for (const call of calls) {

@@ -1,5 +1,5 @@
 import { markInferredRead } from '../use-inference.js';
-import { peekingReads } from '../abstract-const.js';
+import { onTrial } from './on-trial.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { Expression, Node, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import {
@@ -155,7 +155,7 @@ export function lowerAccessorTarget(
     if (staticFieldRead(owner, written, scope, sourceFile) !== undefined) return 'not-an-accessor';
     struct = owner;
   } else {
-    const peek = peekingReads(() => scope.lower.expression(obj, sourceFile, scope, []));
+    const peek = onTrial(scope, () => scope.lower.expression(obj, sourceFile, scope, []));
     if (peek === undefined || peek.type.kind !== 'struct') return 'not-an-accessor';
     if (visibleField(peek.type.name, written, node.name, scope) !== undefined) {
       return 'not-an-accessor';

@@ -1,4 +1,4 @@
-import { peekingReads } from '../../abstract-const.js';
+import { onTrial } from '../on-trial.js';
 import type { CallExpression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import { isStringLiteral } from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
@@ -33,7 +33,7 @@ export function vectorMethodMessage(
     if (recv.type.kind === 'vec' && recv.type.elem === 'bool') return call([]);
   } else if (isCanonicalMathFn(method) && SCALAR_CAST[method] === undefined) {
     const scratch: TsCompilerDiagnostic[] = [];
-    const args = peekingReads(() =>
+    const args = onTrial(scope, () =>
       node.arguments.map((a) => scope.lower.expression(a, sourceFile, scope, scratch)),
     );
     const takes = (list: Expr[]): boolean =>

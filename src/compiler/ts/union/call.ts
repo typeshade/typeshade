@@ -13,7 +13,7 @@ import {
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import { peekingReads } from '../abstract-const.js';
+import { onTrial } from '../lower/on-trial.js';
 import { typeKey } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
@@ -67,17 +67,13 @@ const isPath = (node: Node): boolean =>
 function readsUnionPath(node: Node, sourceFile: SourceFile, scope: LoweringScope): boolean {
   if (isFunctionLike(node)) return false;
   if (isPath(node)) {
-    const mark = scope.hoistMark();
-    const peeked = peekingReads(() =>
+    const peeked = onTrial(scope, () =>
       scope.lower.expression(node as Expression, sourceFile, scope, []),
     );
-    scope.takeHoisted(mark);
     return isUnion(peeked?.type);
   }
   if (isCallExpression(node) && namesPlainFunction(callName(node), scope)) {
-    const mark = scope.hoistMark();
-    const peeked = peekingReads(() => scope.lower.expression(node, sourceFile, scope, []));
-    scope.takeHoisted(mark);
+    const peeked = onTrial(scope, () => scope.lower.expression(node, sourceFile, scope, []));
     if (isUnion(peeked?.type)) return true;
   }
   const children: Node[] = [];

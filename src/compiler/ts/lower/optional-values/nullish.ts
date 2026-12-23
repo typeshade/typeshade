@@ -24,6 +24,7 @@ import {
 } from '../../optional.js';
 import { retargetIntLitCtx } from '../../lit-coerce.js';
 import { refuseReadonlyWrite } from '../class-access.js';
+import { withoutHoists } from '../on-trial.js';
 import { pushDiag } from './diagnostic.js';
 import { anOf } from './sentences.js';
 import { lowerOptionalOperand, once } from './operands.js';
@@ -39,7 +40,9 @@ export function lowerNullish(
   if (left === undefined) return undefined;
   const inner = optionalInner(left.type);
   if (inner === undefined) {
-    scope.lower.expression(node.right, sourceFile, scope, [], left.type);
+    withoutHoists(scope, () =>
+      scope.lower.expression(node.right, sourceFile, scope, [], left.type),
+    );
     return left;
   }
   const v = once(left, node.left, sourceFile, scope, diagnostics);

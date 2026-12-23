@@ -1,5 +1,6 @@
 import { counterDefaultI32, inferredReadAt, readsUndecided } from '../../use-inference.js';
-import { originOf, withReadTypes, peekingReads } from '../../abstract-const.js';
+import { originOf, withReadTypes } from '../../abstract-const.js';
+import { onTrial } from '../on-trial.js';
 import type { AbstractConst } from '../../abstract-const/types.js';
 import { localNumericInference } from '../../local-numeric-inference.js';
 import { SyntaxKind } from 'typescript/ast';
@@ -194,7 +195,7 @@ export function lowerHeaderCounter(
   const boundExpr =
     bound === undefined
       ? undefined
-      : peekingReads(() => scope.lower.expression(bound, sourceFile, scope, []));
+      : onTrial(scope, () => scope.lower.expression(bound, sourceFile, scope, []));
   const boundType = boundExpr?.type;
   let startLiteral: Expression = start;
   while (isPrefixUnaryExpression(startLiteral) && startLiteral.operator === SyntaxKind.PlusToken) {

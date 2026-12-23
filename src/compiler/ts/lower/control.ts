@@ -8,7 +8,7 @@ import {
 } from './control/for-header.js';
 // Implements: Rule 7.5 (docs/language-design.md; traced in reqs/).
 import { isOpenCounter, noteOpenCounter } from '../use-inference.js';
-import { peekingReads } from '../abstract-const.js';
+import { onTrial } from './on-trial.js';
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
 import type {
   Expression,
@@ -120,7 +120,7 @@ function lowerForLoop(
           isLet &&
           decl.initializer !== undefined &&
           ((): boolean => {
-            const t = peekingReads(() =>
+            const t = onTrial(scope, () =>
               scope.lower.expression(decl.initializer!, sourceFile, scope, []),
             )?.type;
             return t !== undefined && (t.kind === 'struct' || t.kind === 'array');

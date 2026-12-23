@@ -5,6 +5,7 @@ import { authorTypeText, type LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { retargetIntLitCtx } from '../../lit-coerce.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
+import { withoutHoists } from '../on-trial.js';
 import { isLocalDefaults, unsupportedDefaultOf } from '../param-defaults.js';
 import { pushDiag } from '../push-diag.js';
 import type { CaptureBinding } from './captures.js';
@@ -20,9 +21,9 @@ function checkDefaultTypes(
     const node = unsupportedDefaultOf(stub, i);
     if (node === undefined) continue;
     const want = param.type;
-    const mark = scope.hoistMark();
-    const lowered = scope.lower.expression(node, sourceFile, scope, [], want);
-    scope.takeHoisted(mark);
+    const lowered = withoutHoists(scope, () =>
+      scope.lower.expression(node, sourceFile, scope, [], want),
+    );
     if (lowered === undefined) continue;
     const fixed = retargetIntLitCtx(lowered, node, want);
     if (typeKey(fixed.type) === typeKey(want)) continue;

@@ -15,7 +15,7 @@ import {
   isPropertyAccessExpression,
   isSpreadElement,
 } from 'typescript/ast/is';
-import { peekingReads } from '../abstract-const.js';
+import { onTrial } from './on-trial.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -274,7 +274,7 @@ function spreadElements(
   scope: LoweringScope,
 ): string | undefined {
   const operand = spread.expression;
-  const type = peekingReads(() => scope.lower.expression(operand, sourceFile, scope, []))?.type;
+  const type = onTrial(scope, () => scope.lower.expression(operand, sourceFile, scope, []))?.type;
   const written = operand.getText(sourceFile);
   const shown =
     isIdentifier(operand) ||

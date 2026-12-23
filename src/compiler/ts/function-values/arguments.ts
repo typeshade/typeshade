@@ -12,6 +12,7 @@ import {
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { ShaderType } from '../../../core/ir/types.js';
+import { withoutHoists } from '../lower/on-trial.js';
 import { FunctionParams, functionTypeOf } from '../lower/function-types.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { isFunctionValue } from './registry.js';
@@ -42,7 +43,10 @@ function holdsAValue(
   if (isArrowFunction(x) || isFunctionExpression(x)) return false;
   if (isIdentifier(x) && scope.resolveCallee(x.text) !== undefined) return false;
   const scratch: TsCompilerDiagnostic[] = [];
-  return isFunctionValue(scope.lower.expression(x, sourceFile, scope, scratch, contextual)?.type);
+  return isFunctionValue(
+    withoutHoists(scope, () => scope.lower.expression(x, sourceFile, scope, scratch, contextual))
+      ?.type,
+  );
 }
 
 export function withoutValueArguments(

@@ -18,6 +18,7 @@ import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { methodCalling } from './method-wrapper.js';
 import { isMadeFunction, type FunctionArgument, type MadeFunction } from './made-function.js';
+import { onTrial } from '../lower/on-trial.js';
 import { lowerHeldReceiver } from './held-receiver.js';
 import { mutatingReceiver } from '../lower/class-methods/mutating.js';
 import { markValueRefusals } from './value-refusals.js';
@@ -118,7 +119,9 @@ function instanceMethodOf(
 ): MethodValue | undefined {
   if (node.questionDotToken !== undefined) return undefined;
   const diagnostics: TsCompilerDiagnostic[] = [];
-  const receiver = scope.lower.expression(node.expression, sourceFile, scope, diagnostics);
+  const receiver = onTrial(scope, () =>
+    scope.lower.expression(node.expression, sourceFile, scope, diagnostics),
+  );
   const owner = receiver?.type.kind === 'struct' ? receiver.type.name : undefined;
   const found =
     owner === undefined ? undefined : memberFunctionOf(owner, node.name.text, 'method', scope);
@@ -190,19 +193,12 @@ export function lowerMethod(
   const receiver = method.receiver;
   const writesItsObject = method.decl.params[0]?.mode === 'inout';
   if (receiver !== undefined && containsCall(receiver.value)) {
-    diagnostics.push(...receiver.diagnostics);
     if (!writesItsObject) {
-      return lowerHeldReceiver(
-        node,
-        receiver.value,
-        type!,
-        count,
-        passes,
-        sourceFile,
-        scope,
-        diagnostics,
-      );
+      const held = scope.lower.expression(node.expression, sourceFile, scope, diagnostics);
+      if (held === undefined) return undefined;
+      return lowerHeldReceiver(node, held, type!, count, passes, sourceFile, scope, diagnostics);
     }
+    diagnostics.push(...receiver.diagnostics);
     const shown = method.cf.shown;
     const before = diagnostics.length;
     if (
