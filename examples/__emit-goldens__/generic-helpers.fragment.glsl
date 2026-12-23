@@ -11,5 +11,5 @@ void main() {
   vec3 tint = mix(vec3(0.2, 0.6, 0.9), vec3(0.9, 0.4, 0.3), bvec3((uv.y > 0.5)));
   float _i0a0 = uv.x;
   float _i0a1 = uv.y;
-  _ret = vec4(((tint * gain) * ((_i0a0 + _i0a1) + 0.2)), 1.0);
+  _ret = vec4(((tint * gain) * ((_i0a0 + _i0a1) + 0.20000000298023224)), 1.0);
 }

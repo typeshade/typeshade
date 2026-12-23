@@ -1,6 +1,6 @@
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
-import { BUILTINS } from '../../../core/cpu-runtime.js';
+import { BUILTINS, TYPED_BIT_BUILTINS, bitBuiltin } from '../../../core/cpu-runtime.js';
 import { OUTSIDE_DOMAIN } from '../../../core/builtin-domain.js';
 import { isConstEvaluableMathFn } from '../math-alias.js';
 import { foldIntLit, intElemOf, wrapInt } from '../../../core/passes/opt/expr-utils.js';
@@ -91,8 +91,12 @@ export function foldConstNumber(expr: Expr, scope: LoweringScope): number | unde
     }
     const outside = (xs: number[]): boolean => OUTSIDE_DOMAIN[expr.fn]?.(xs[0]!, xs[1]!) === true;
     if (outside(args) && outside(args.map(Math.fround))) return undefined;
-    const v = f(...args);
-    return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+    const v = TYPED_BIT_BUILTINS.has(expr.fn)
+      ? bitBuiltin(expr.fn, args, intElemOf(expr.args[0]!.type) ?? 'u32')
+      : f(...args);
+    if (typeof v !== 'number' || !Number.isFinite(v)) return undefined;
+    const int = intElemOf(expr.type);
+    return int === undefined ? v : wrapInt(v, int);
   }
   return undefined;
 }

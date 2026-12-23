@@ -90,8 +90,8 @@ export function functionScope(
       mutable: false,
       constValue: moduleScalarValue(c),
       indexConstValue: moduleIndexConst(c, scope),
+      ...valueExprBinding(c, scope),
       ...moduleConstant(sourceFile, c.name),
-      ...valueExprBinding(c),
     });
   }
   for (const b of bindings) {
