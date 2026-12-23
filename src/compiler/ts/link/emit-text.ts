@@ -3,6 +3,7 @@ import { directiveStatementOf } from '../directive-statement.js';
 import { carries } from './carried-statements.js';
 import type { CarryInputs } from './carried-statements.js';
 import type { ExportPlan } from './export-plan.js';
+import type { PlainConstant } from './plain-constants.js';
 import type { Edit, LinkedFile, MappedSpan, Piece, ProgramFile } from './types.js';
 
 export interface EmitInputs extends CarryInputs {
@@ -11,6 +12,7 @@ export interface EmitInputs extends CarryInputs {
   readonly plan: ExportPlan;
   readonly editsByFile: ReadonlyMap<ProgramFile, readonly Edit[]>;
   readonly linkedOf: ReadonlyMap<ProgramFile, LinkedFile>;
+  readonly constants: readonly PlainConstant[];
 }
 
 export interface LinkedText {
@@ -70,6 +72,7 @@ export function emitLinkedText(inputs: EmitInputs): LinkedText {
     start: entryDirective?.getStart(entry.sf) ?? 0,
     end: entryDirective?.getEnd() ?? 0,
   });
+  for (const c of inputs.constants) write(`${c.text}\n`, c.file, c.anchor);
   const isBinding = (stmt: Statement): boolean =>
     unitOfStatement.get(stmt)?.fixedName === 'binding';
   for (const f of files) {
