@@ -26,6 +26,7 @@ import { topoSortStructs, topoSortFuncs } from './topo-sort.js';
 import { entryGlobals, isEntry, stageScope } from './stage-scope.js';
 import { structByName } from './entry-builtins.js';
 import { glslModuleVar, glslEs300Backend } from './backend.js';
+import { overrideLines, overridesAsMacros, readOverridesAsConstants } from './override-macros.js';
 import { isMovedLocal, movedLocalReached } from './moved-locals.js';
 import { assertHostBlockStructsAreNotShared } from './host-block-structs.js';
 import { spellingsOf } from '../../spelling-plan.js';
@@ -76,16 +77,28 @@ export function assembleGlsl(
   stage: 'vertex' | 'fragment' | undefined,
   opts?: GlslEmitOptions,
   keepEntry?: string,
-  omitEntries?: boolean,
+  fragment?: { readonly omitEntries: boolean },
 ): GlslAssembly {
-  return withDeclaredFns(lowered, () =>
-    assembleGlslParts(extHeader, lowered, writtenBindings, stage, opts, keepEntry, omitEntries),
+  const { module, constantOf } =
+    fragment === undefined ? readOverridesAsConstants(lowered) : overridesAsMacros(lowered);
+  return withDeclaredFns(module, () =>
+    assembleGlslParts(
+      extHeader,
+      module,
+      constantOf,
+      writtenBindings,
+      stage,
+      opts,
+      keepEntry,
+      fragment?.omitEntries,
+    ),
   );
 }
 
 function assembleGlslParts(
   extHeader: string,
   lowered: ModuleDecl,
+  constantOf: ReadonlyMap<string, string>,
   writtenBindings: ReadonlyMap<string, string>,
   stage: 'vertex' | 'fragment' | undefined,
   opts?: GlslEmitOptions,
@@ -163,16 +176,18 @@ function assembleGlslParts(
 
   const pins = nameTable(opts?.overrideValues);
 
-  // Why: the GLSL preprocessor's `#if` evaluates integer constant expressions only, so an override is a `#define` that a runtime `if` reads and the compiler folds.
+  // Why: the GLSL preprocessor's `#if` evaluates integer constant expressions only, so an override is a `#define` whose value a runtime `if` reads and the compiler folds.
   const writtenOverrides = new Map([...overridePlan].map(([name, spelled]) => [spelled, name]));
   if (lowered.overrides?.length)
     parts.push(
       lowered.overrides
         .map((o) => {
           const pinned = pins[writtenOverrides.get(o.name) ?? o.name];
-          return pinned !== undefined
-            ? `#define ${o.name} ${glslEs300Backend.literal(pinned, o.type)}`
-            : `#ifndef ${o.name}\n#define ${o.name} ${glslEs300Backend.literal(o.default, o.type)}\n#endif`;
+          const define =
+            pinned !== undefined
+              ? `#define ${o.name} ${glslEs300Backend.literal(pinned, o.type)}`
+              : `#ifndef ${o.name}\n#define ${o.name} ${glslEs300Backend.literal(o.default, o.type)}\n#endif`;
+          return overrideLines(o, define, constantOf);
         })
         .join('\n'),
     );

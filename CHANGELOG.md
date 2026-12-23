@@ -672,7 +672,18 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
-- **`compile()` refuses a builtin argument of a type parameter with no constraint where that is certain** (change 0201 deviation 15, Rule 12.7; surface §30). `function g<T>(v: T) { return normalize(v); }` compiled, and the editor refused it with TypeScript's `TS2769`. Both halves now give one sentence: `"T" has no constraint, so "normalize" does not take a value of it. Write a constraint that "normalize" takes.` (`TS8003`). The call must pass a parameter or a variable with the written type `T`, and the other arguments must be simple. Surface §30 lists the conditions. In every other case only the editor refuses, as before.
+- **An override may be named `x`, `a` or like the parameter of an entry point on WebGL2** (#3192;
+  Rule 3.2). GLSL ES 3.00 takes an override as a `#define`, which rewrote each later occurrence of
+  the name: a vector component (`p.x`), a parameter of a helper of the compiler (`a`), a field of a
+  struct of the compiler, a layout qualifier or a parameter of the entry point. The shader did not
+  compile, with no diagnostic. The GLSL now reads the `#define` into a constant and ends it with
+  `#undef` before any other text. An override named `defined` or `GL_…` takes a fresh GLSL spelling;
+  one named `GL_ES` read 1 in place of its default. The host sets each override by the name written,
+  and WGSL does not change. `emitGlslFragment`, `glsl.library`, a variant
+  family and a module with raw GLSL text keep the plain `#define`, since other text may read it. A host
+  that writes its own `#define` into the text of a whole program gives it a constant of the type of
+  the override. Bundle (gzip): `typeshade/emit`
+  161,993 to 162,308, `typeshade/fuse` 154,646 to 154,657 and its split total 153,276 to 153,332.
 - **An emulated builtin of WebGL2 runs its argument once** (#3080; Rule 7.9). GLSL ES 3.00 has no
   `pack4x8unorm`, `pack4x8snorm`, `unpack4x8unorm`, `unpack4x8snorm` or `ldexp`, and the GLSL text
   wrote the argument of each one, and of `quantizeToF16` on a vector, several times. A call that
@@ -683,6 +694,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   161,906, `typeshade/fuse` 154,129 to 154,543 and its split total 152,856 to 153,205;
   `EAGER_SLACK_BYTES` 8289 to 8293.
 - **A declaration written by hand quotes only the specification's overload that matches its parameter types** (change 0201 deviation 5, D11; OD-20). `mix(vec3, vec3, number)` also quoted `mix(T, T, T)` in its `@remarks`, the file that go to definition opens. `mix(vec2 | vec3 | vec4, …, number)` now quote `mix(T2, T2, T)` only, `mix<T extends Numeric>(T, T, T)` quotes `mix(T, T, T)` only, and `select` of a composite value quotes the overload with one `bool` condition only.
+- **`compile()` refuses a builtin argument of a type parameter with no constraint where that is certain** (change 0201 deviation 15, Rule 12.7; surface §30). `function g<T>(v: T) { return normalize(v); }` compiled, and the editor refused it with TypeScript's `TS2769`. Both halves now give one sentence: `"T" has no constraint, so "normalize" does not take a value of it. Write a constraint that "normalize" takes.` (`TS8003`). The call must pass a parameter or a variable with the written type `T`, and the other arguments must be simple. Surface §30 lists the conditions. In every other case only the editor refuses, as before.
 - **A kernel function that writes a struct or fixed-size array parameter is refused** (#2814; OD-5, change 0142, stage 2). The call copies such an object and does not write it back, so the write was lost with no diagnostic. It is now `TS8018` at each write, in the compiler and in the editor. Before: `export function k(p: array<f32>, c: Cell): void { …; c.v = 5.; }` compiled, and after `await k(p, { v: 0 })` the host's object still held 0. After: `Cannot write through parameter "c" of a kernel function: the host's object is not written back after the call yet (change 0142, stage 2). Write into an array<T> parameter, or return a new value.` A function that returned the written parameter, `c.v = 5.; return c;`, gave the written value in its result and is refused too: build a new object and return it. So is a function that used the parameter as scratch space: `c.v = 5.; for (let i: u32 = 0; i < p.length; i++) { p[i] = c.v; }` gave `[5, 5, 5]`, and a local holds that value now. Reads and writes to an `array<T>` parameter are unchanged, and so is a write after `c = new Cell()` where that assignment always runs first.
 - **A write to a caller's object is no longer lost with no diagnostic in more forms** (#2814; OD-5, Rules 8.8 and 8.25, change 0142, stage 2). They hold for a kernel function, for a function that an entry calls and for a host call.
   - An assignment of the whole parameter that does not always run before the write, `if (b) { c = new Cell(); } c.v = 5.;`, made every write of the function a write to a copy. It is now `TS8099`: `"c" is assigned another object here, and a later write may still reach the object it named until now. A name that names one object on one path and another object on another is not supported yet (change 0142, stage 2). Declare a local for the other object.` `c = new Cell()` before every write stays accepted, also in a loop that always runs, `while (true) { c = new Cell(); break; }`, and in a local function that is called before the write.
@@ -1506,6 +1518,12 @@ hold one. Read each resource where it is used, and select between the results.` 
   is 130835. `typeshade/runtime` rises from 186798 to 186841 (`bytes`; ceiling 188665) and
   `typeshade/fuse` from 127495 to 127526 (`bytes`) and from 127785 to 127823 (`split.total`).
 
+- **`??` on a scalar field reads the state of the field** (#3190; Rule 7.10, OD-5). After `w.p = 2.;`
+  and a call of a closure that sets `w.p = undefined;`, `w.p ?? 19.` gave 0 with no diagnostic, where
+  TypeScript gives 19. An `f32`, `i32`, `u32` or `bool` field on the left takes the right side when the
+  field is absent and the right side has the type of the field or is a constant whole number that fits it. `w.p === undefined` on such a field
+  reads the state too, where it was refused (`TS8003`). A field of another type, and a right side that
+  is optional or has another type, stay as they were (#3220).
 - **An enum member as the value of `invariant` is refused, and says why** (bug fix, Rule 6.6 and
   OD-13, pull request #2106). Before, `builtin<"position", { invariant: E.A }>` at a vertex result
   compiled with the `invariant` promise dropped and no diagnostic in either half, with
