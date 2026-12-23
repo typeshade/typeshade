@@ -54,8 +54,3 @@ export function constantNamed(e: Named): VariableDeclaration | undefined {
   const d = declarationNamed(e);
   return isConstant(d) && !isOverride(d) ? d : undefined;
 }
-
-export function isEnumMember(e: Named): boolean {
-  const owner = isQualifiedName(e) ? declarationNamed(e.left) : undefined;
-  return owner !== undefined && isEnumDeclaration(owner);
-}

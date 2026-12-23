@@ -1,4 +1,5 @@
-import type { Expression, SyntaxKind, VariableDeclaration } from 'typescript/ast';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, VariableDeclaration } from 'typescript/ast';
 import { isBinaryExpression, isNumericLiteral } from 'typescript/ast/is';
 import { applied, fits, isIntegerType, type Integer } from '../../abstract-const/number-of.js';
 import { writtenTypeText } from '../../abstract-const/written-syntax.js';
@@ -6,9 +7,25 @@ import { nodeRunTable } from '../../source-file/run-state.js';
 import { constantNamed } from './constant-named.js';
 import { unparenthesized } from './form.js';
 
+const BITS: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.BarToken,
+  SyntaxKind.AmpersandToken,
+  SyntaxKind.CaretToken,
+]);
+
+export function stepped(operator: SyntaxKind, a: Integer, b: Integer): number | undefined {
+  if (operator === SyntaxKind.LessThanLessThanToken)
+    return b.value < 0 || b.value > 31 ? NaN : a.value * 2 ** b.value;
+  const unsigned = (a.type ?? b.type) === 'u32';
+  if (operator === SyntaxKind.GreaterThanGreaterThanToken)
+    return b.value < 0 || b.value > 31 ? NaN : Math.floor(a.value / 2 ** b.value);
+  const value = applied(operator, a.value, b.value);
+  return unsigned && value !== undefined && BITS.has(operator) ? value >>> 0 : value;
+}
+
 function combined(operator: SyntaxKind, a: Integer, b: Integer): Integer | undefined {
   const type = a.type ?? b.type;
-  const value = applied(operator, a.value, b.value);
+  const value = stepped(operator, a, b);
   if (value === undefined || !Number.isFinite(value)) return undefined;
   return { value: type === undefined ? value : Math.trunc(value), type };
 }

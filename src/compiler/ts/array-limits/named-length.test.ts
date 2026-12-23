@@ -7,7 +7,10 @@ const B = 3;
 const SIZE = A * B + 1;
 const TYPED: u32 = 12;
 const FIFTH = TYPED / 5;
+const HIGH: u32 = 0x80000000;
+const SHIFTED = HIGH >> 29;
 namespace LIMITS { export const a = 9; export namespace Inner { export const c = 2; } }
+enum Lanes { one = 1, two, four = A, five }
 type Four = 4;
 type Queried = typeof A;
 `;
@@ -51,12 +54,22 @@ describe('a constant is the length of a written array type', () => {
     ['FIFTH', 2],
     ['LIMITS.a', 9],
     ['LIMITS.Inner.c', 2],
+    ['Lanes.two', 2],
+    ['Lanes.five', 5],
     ['Four', 4],
     ['Queried', 4],
     ['typeof A', 4],
+    ['(A)', 4],
+    ['SHIFTED', 4],
   ])('reads %s', (length, size) => {
     const halves = bothTake(reader(length).replace('new Array(SIZE)', `new Array(${size})`));
-    expect(halves.hover('xs: array')).toContain(`array<f32, ${size}>`);
+    expect(halves.hover('xs: array')).toMatch(/array<f32, (\d+|Lanes\.\w+)>/);
+    expect(halves.result.wgsl).toContain(`array<f32, ${size}>`);
+  });
+
+  it('reads the constant in the constructor of an array', () => {
+    const body = 'export function f(): f32 { const xs = array<f32, B>(1., 2., 3.); return xs[2]; }';
+    expect(bothTake(inFile(body)).result.eval!('f')).toBe(3);
   });
 
   it('reads a constant of the body, and the nearest one', () => {
@@ -87,6 +100,7 @@ let w: workgroup<array<f32, O>>;
 const TS8002 = 'TS8002';
 const WHY = (name: string, reason: string): string =>
   `"${name}" is not the length of an array: ${reason}.`;
+const NO_VALUE = 'it names no value here. A length is a number or a const';
 const NO_CONSTANT = 'it names no constant. A length is a number or a const';
 const MANY = (what: string): string =>
   `it is a ${what}, so it can have more than one value. A length is a number or a const`;
@@ -116,17 +130,28 @@ describe('a refused length says which step has no proof', () => {
       'N',
       '300000 * 300000 is 90000000000, which no integer type holds',
     ],
+    ['const N = 5 << 30;', 'N', '5 << 30 is 5368709120, which no integer type holds'],
+    [
+      'namespace Q { export const S: override<u32> = 8; }',
+      'Q.S',
+      'an override of a namespace is not supported yet as the size of an array',
+    ],
     ['const N = true;', 'N', 'true is a bool'],
     ['const N = Math.max(A, B);', 'N', UNREAD('Math.max(A, B)')],
     ['const N = -A;', 'N', UNREAD('-A')],
-    ['enum E { n = 4 }', 'E.n', 'a member of an enum is not supported yet in a written array type'],
+    ['enum E { n = 0 }', 'E.n', 'it is 0, and an array with no elements is not supported yet'],
+    [
+      'enum E { a = 1, n = a | 2 }',
+      'E.n',
+      'the value of this enum member is not supported yet in a written array type',
+    ],
     [
       'type N = 8; const N = 4;',
       'N',
       'it is a type and a constant, so it has two meanings. Rename one of them',
     ],
     ['type N = 3 | 4;', 'N', 'it is a type that is no single number'],
-    ['', 'Missing', NO_CONSTANT],
+    ['', 'Missing', NO_VALUE],
     ['function h(): f32 { return 1.; }', 'h', NO_CONSTANT],
   ])('%s', (declared, length, reason) => {
     const { compiler } = bothRefuse(`${taker(length)}${declared}\n`, TS8002, WHY(length, reason));
@@ -147,7 +172,7 @@ export function f(): f32 { return 1.; }`);
   it('a constant of the body in the signature', () => {
     const source = inFile(`function g(): array<f32, K> { const K = 2; return [1., 2.]; }
 export function f(): f32 { return 1.; }`);
-    bothRefuse(source, TS8002, WHY('K', NO_CONSTANT));
+    bothRefuse(source, TS8002, WHY('K', NO_VALUE));
   });
 
   it('a type parameter of a function that hides a constant', () => {

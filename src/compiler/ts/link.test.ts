@@ -972,6 +972,8 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
   const SENTENCE =
     'The outer size of a workgroup array must name an integer override with a positive ' +
     'default; "N" does not.';
+  const NO_LENGTH = (reason: string): string => `"N" is not the length of an array: ${reason}`;
+  const UNSEEN = NO_LENGTH('it names no value here. A length is a number or a const.');
   const TWICE = (first: string, second: string): string =>
     `Override "N" is declared in both "${first}" and "${second}". A program is one module, ` +
     `and the host knows an override by its name; rename one.`;
@@ -1166,7 +1168,6 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
     ['an override that is not an integer', 'export const N: override<f32> = 2.;\n'],
     ['an override with no default', 'export const N: override<u32>;\n'],
     ['an override whose default is not positive', 'export const N: override<u32> = 0;\n'],
-    ['a constant, which is no override', 'export const N: u32 = 2;\n'],
   ];
   for (const [name, size] of REFUSED_SIZES) {
     it(`${name} still sizes no imported array, for the three readers`, () => {
@@ -1185,7 +1186,18 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
     });
   }
 
-  it('a constant the module renames is renamed in the size too, and the sentence names it as written (Rule 12.5)', () => {
+  it('a constant sizes an imported array by its value (change 0215)', () => {
+    const files: Files = {
+      '/p/main.shade.ts': `${D}${IMPORT}${MAIN}`,
+      '/p/lib.shade.ts': `${D}export const N: u32 = 2;\n${TILE}`,
+    };
+    expect(errorsOf(files)).toEqual([]);
+    expect(editedEach(files)).toEqual([]);
+    expect(checkStatus(files)).toBe(0);
+    expect(compiled(files).wgsl).toContain('var<workgroup> tile: array<f32, 2>;');
+  });
+
+  it('a constant the module renames is renamed in the size too (Rule 3.9)', () => {
     const lib = `const N: u32 = 2;\n${TILE}`;
     for (const mine of ['const N: f32 = 7.;\n', 'const N: override<u32> = 7;\n']) {
       const files: Files = {
@@ -1195,21 +1207,22 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
       expect(linkedSource(files)).toContain(
         'const lib_N: u32 = 2;\nlet tile: workgroup<array<f32, lib_N>>;',
       );
-      expect(errorsOf(files)).toEqual([`/p/lib.shade.ts:3:39 TS8002 ${SENTENCE}`]);
-      expect(typeshadeOf(edited(files, '/p/lib.shade.ts'))).toEqual([`TS8002 ${SENTENCE}`]);
-      expect(checkStatus(files)).toBe(1);
+      expect(errorsOf(files)).toEqual([]);
+      expect(editedEach(files)).toEqual([]);
+      expect(checkStatus(files)).toBe(0);
+      expect(compiled(files).wgsl).toContain('var<workgroup> tile: array<f32, 2>;');
     }
   });
 
   describe('a size that names no value of its own file reads no other file (B4)', () => {
-    const at = (where: string): string[] => [`${where} TS8002 ${SENTENCE}`];
+    const at = (where: string): string[] => [`${where} TS8002 ${UNSEEN}`];
     it('the entry sizes an array by an override it did not import', () => {
       const files: Files = {
         '/p/main.shade.ts': `${D}${IMPORT}export let mine: workgroup<array<f32, N>>;\n@compute([1]) export function main() { tile[0] = mine[1] + 1.; }\n`,
         '/p/lib.shade.ts': LIB,
       };
       expect(errorsOf(files)).toEqual(at('/p/main.shade.ts:3:39'));
-      expect(typeshadeOf(edited(files))).toEqual([`TS8002 ${SENTENCE}`]);
+      expect(typeshadeOf(edited(files))).toEqual([`TS8002 ${UNSEEN}`]);
       expect(checkStatus(files)).toBe(1);
     });
 
@@ -1219,7 +1232,7 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
         '/p/lib.shade.ts': `${D}${SIZE}export function count(): u32 { return N; }\n`,
       };
       expect(errorsOf(files)).toEqual(at('/p/main.shade.ts:3:39'));
-      expect(typeshadeOf(edited(files))).toEqual([`TS8002 ${SENTENCE}`]);
+      expect(typeshadeOf(edited(files))).toEqual([`TS8002 ${UNSEEN}`]);
       expect(checkStatus(files)).toBe(1);
       expect(linkedSource(files)).toContain('let mine: workgroup<array<f32, main_N>>;');
     });
@@ -1230,7 +1243,7 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
         '/p/lib.shade.ts': `${D}${TILE}`,
       };
       expect(errorsOf(files)).toEqual(at('/p/lib.shade.ts:2:39'));
-      expect(typeshadeOf(edited(files, '/p/lib.shade.ts'))).toEqual([`TS8002 ${SENTENCE}`]);
+      expect(typeshadeOf(edited(files, '/p/lib.shade.ts'))).toEqual([`TS8002 ${UNSEEN}`]);
       expect(checkStatus(files)).toBe(1);
     });
 
@@ -1291,11 +1304,13 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
     ];
     for (const [name, files, where] of PROGRAMS) {
       it(`${name}: TS8002 for the three readers, as one file says of a type`, () => {
-        expect(errorsOf(one)).toEqual([`/p/main.shade.ts:3:39 TS8002 ${SENTENCE}`]);
-        expect(errorsOf(files)).toEqual([`${where} TS8002 ${SENTENCE}`]);
+        expect(errorsOf(one)).toEqual([
+          `/p/main.shade.ts:3:39 TS8002 ${NO_LENGTH('it is a type that is no single number.')}`,
+        ]);
+        expect(errorsOf(files)).toEqual([`${where} TS8002 ${UNSEEN}`]);
         expect(compiled(files).wgsl).toBeUndefined();
         const file = where.slice(0, where.indexOf(':'));
-        expect(typeshadeOf(edited(files, file))).toEqual([`TS8002 ${SENTENCE}`]);
+        expect(typeshadeOf(edited(files, file))).toEqual([`TS8002 ${UNSEEN}`]);
         expect(checkStatus(one)).toBe(1);
         expect(checkStatus(files)).toBe(1);
       });
@@ -1306,8 +1321,8 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
         '/p/main.shade.ts': `${D}import { type N, count } from "./lib.shade.ts";\n${TILE}@compute([1]) export function main() { tile[0] = f32(count()); }\n`,
         '/p/lib.shade.ts': `${D}${SIZE}export function count(): u32 { return N; }\n`,
       };
-      expect(errorsOf(files)).toEqual([`/p/main.shade.ts:3:39 TS8002 ${SENTENCE}`]);
-      expect(typeshadeOf(edited(files))).toEqual([`TS8002 ${SENTENCE}`]);
+      expect(errorsOf(files)).toEqual([`/p/main.shade.ts:3:39 TS8002 ${UNSEEN}`]);
+      expect(typeshadeOf(edited(files))).toEqual([`TS8002 ${UNSEEN}`]);
       expect(checkStatus(files)).toBe(1);
     });
 
@@ -1417,9 +1432,9 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
           expect(compiled(files).wgsl).toBe(compiled(ONE).wgsl);
           return;
         }
-        expect(errorsOf(files)).toEqual([`${where} TS8002 ${SENTENCE}`]);
+        expect(errorsOf(files)).toEqual([`${where} TS8002 ${UNSEEN}`]);
         const file = where.slice(0, where.indexOf(':'));
-        expect(typeshadeOf(edited(files, file))).toEqual([`TS8002 ${SENTENCE}`]);
+        expect(typeshadeOf(edited(files, file))).toEqual([`TS8002 ${UNSEEN}`]);
         expect(checkStatus(files)).toBe(1);
       });
     }
@@ -1468,7 +1483,7 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
       '/p/c.shade.ts': `${D}export type { N } from "./a.shade.ts";\n`,
       '/p/a.shade.ts': `${D}${SIZE}`,
     };
-    const sentence = SENTENCE.replace('"N"', '"M"');
+    const sentence = UNSEEN.replace('"N"', '"M"');
     expect(errorsOf(files)).toEqual([`/p/main.shade.ts:3:39 TS8002 ${sentence}`]);
     expect(typeshadeOf(edited(files))).toEqual([`TS8002 ${sentence}`]);
     expect(checkStatus(files)).toBe(1);
@@ -1483,8 +1498,8 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
     });
     for (const entry of ['c', 'b']) {
       const files = between(entry);
-      expect(errorsOf(files)).toEqual([`/p/main.shade.ts:3:39 TS8002 ${SENTENCE}`]);
-      expect(typeshadeOf(edited(files))).toEqual([`TS8002 ${SENTENCE}`]);
+      expect(errorsOf(files)).toEqual([`/p/main.shade.ts:3:39 TS8002 ${UNSEEN}`]);
+      expect(typeshadeOf(edited(files))).toEqual([`TS8002 ${UNSEEN}`]);
       expect(checkStatus(files)).toBe(1);
     }
   });
@@ -1501,14 +1516,14 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
     };
     const index = 'TS8003 Cannot index array<f32, N>.';
     expect(errorsOf(one).map((line) => line.slice(line.indexOf(' ') + 1))).toEqual([
-      `TS8002 ${SENTENCE}`,
+      `TS8002 ${UNSEEN}`,
       index,
     ]);
     expect(errorsOf(files)).toEqual([
-      `/p/main.shade.ts:3:29 TS8002 ${SENTENCE}`,
+      `/p/main.shade.ts:3:29 TS8002 ${UNSEEN}`,
       `/p/main.shade.ts:5:40 ${index}`,
     ]);
-    expect(typeshadeOf(edited(files))).toEqual([`TS8002 ${SENTENCE}`, index]);
+    expect(typeshadeOf(edited(files))).toEqual([`TS8002 ${UNSEEN}`, index]);
     expect(checkStatus(files)).toBe(1);
     const generic: Files = {
       '/p/main.shade.ts': `${D}${IMPORT}type N<T> = vec2<T>;\nexport function h(x: N<f32>): f32 { return x.x; }\n${MAIN}`,

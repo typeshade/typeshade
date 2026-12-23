@@ -4,7 +4,6 @@ import type {
   Expression,
   Identifier,
   ImportSpecifier,
-  Node,
   TypeNode,
 } from 'typescript/ast';
 import {
@@ -12,29 +11,23 @@ import {
   isExportDeclaration,
   isExportSpecifier,
   isImportDeclaration,
-  isIdentifier,
   isImportSpecifier,
-  isInterfaceDeclaration,
   isQualifiedName,
+  isShorthandPropertyAssignment,
   isSourceFile,
-  isTypeAliasDeclaration,
   isTypeOnlyImportOrExportDeclaration,
   isTypeQueryNode,
   isTypeReferenceNode,
 } from 'typescript/ast/is';
 import { SymbolFlags } from 'typescript/sync';
 import type { Symbol } from 'typescript/sync';
+import { isLengthPosition } from '../array-limits/length-name.js';
 import type { LinkSymbols } from './link-symbols.js';
-import { topStatementOf } from './statements.js';
-import type { ProgramFile, Unit } from './types.js';
+import type { Unit } from './types.js';
 import type { Units } from './units.js';
 
 export interface ArraySizes {
-  isArraySize(id: Identifier): boolean;
-  sizeValueOf(
-    file: ProgramFile,
-    id: Identifier,
-  ): { unit: Unit; name: string } | 'refused' | undefined;
+  sizeValueOf(id: Identifier): { unit: Unit; name: string } | 'refused' | 'local' | undefined;
 }
 
 function moduleSpecifierOf(spec: ImportSpecifier | ExportSpecifier): Expression | undefined {
@@ -42,16 +35,6 @@ function moduleSpecifierOf(spec: ImportSpecifier | ExportSpecifier): Expression 
   return isImportDeclaration(declaration) || isExportDeclaration(declaration)
     ? declaration.moduleSpecifier
     : undefined;
-}
-
-function isSize(size: Node): boolean {
-  const arrayType = size.parent;
-  return (
-    isTypeReferenceNode(arrayType) &&
-    isIdentifier(arrayType.typeName) &&
-    arrayType.typeName.text === 'array' &&
-    arrayType.typeArguments?.[1] === size
-  );
 }
 
 function wholeName(id: Identifier): EntityName {
@@ -62,11 +45,19 @@ function wholeName(id: Identifier): EntityName {
 
 export function sizeThatNames(id: Identifier): TypeNode | undefined {
   const named = wholeName(id).parent;
-  if (isTypeReferenceNode(named)) return isSize(named) ? named : undefined;
+  if (isTypeReferenceNode(named)) return isLengthPosition(named) ? named : undefined;
   const projected = named.parent;
-  return isTypeQueryNode(named) && isConditionalTypeNode(projected) && isSize(projected)
+  return isTypeQueryNode(named) && isConditionalTypeNode(projected) && isLengthPosition(projected)
     ? projected
     : undefined;
+}
+
+export const isArraySize = (id: Identifier): boolean =>
+  isTypeReferenceNode(id.parent) && isLengthPosition(id.parent);
+
+export function symbolRead(symbols: LinkSymbols, id: Identifier): Symbol | undefined {
+  if (isShorthandPropertyAssignment(id.parent)) return symbols.shorthandValueOf(id.parent);
+  return (isArraySize(id) ? symbols.valueAt(id) : undefined) ?? symbols.symbolAt(id);
 }
 
 export function createArraySizes(symbols: LinkSymbols, units: Units): ArraySizes {
@@ -110,25 +101,19 @@ export function createArraySizes(symbols: LinkSymbols, units: Units): ArraySizes
     const name = (spec.propertyName ?? spec.name).text;
     return module !== undefined && exportedTypeOnly(module, name, seen) === true;
   };
+  const typeNamed = (id: Identifier) => {
+    const written = symbols.symbolAt(id);
+    const symbol = written && symbols.resolveAlias(written);
+    if (symbol === undefined || (symbol.flags & SymbolFlags.Type) === 0) return undefined;
+    if (symbols.declarationsOf(symbol).length === 0) return undefined;
+    return units.topNameOf(symbol) ?? 'local';
+  };
   return {
-    isArraySize(id) {
-      return isTypeReferenceNode(id.parent) && isSize(id.parent);
-    },
-    sizeValueOf(file, id) {
-      const local = symbols.valuesInScope(file).get(id.text);
-      if (local === undefined || importsTypeOnly(local)) return undefined;
+    sizeValueOf(id) {
+      const local = symbols.valueAt(id);
+      if (local === undefined || importsTypeOnly(local)) return typeNamed(id);
       const symbol = symbols.resolveAlias(local);
-      if (symbol === undefined) return 'refused';
-      for (const d of symbols.declarationsOf(symbol)) {
-        if (isInterfaceDeclaration(d) || isTypeAliasDeclaration(d)) continue;
-        const stmt = topStatementOf(d);
-        const unit = stmt === undefined ? undefined : units.unitOfStatement.get(stmt);
-        const name = (d as { name?: Node }).name;
-        if (unit !== undefined && name !== undefined && isIdentifier(name)) {
-          return { unit, name: name.text };
-        }
-      }
-      return undefined;
+      return symbol === undefined ? 'refused' : (units.topNameOf(symbol) ?? 'local');
     },
   };
 }

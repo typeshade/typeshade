@@ -1,6 +1,6 @@
 import type { EntityName, Node, SourceFile } from 'typescript/ast';
-import { isIdentifier, isTypeReferenceNode } from 'typescript/ast/is';
-import { projectedLength } from '../../compiler/ts/array-limits/length-name.js';
+import { isTypeReferenceNode } from 'typescript/ast/is';
+import { isLengthPosition, projectedLength } from '../../compiler/ts/array-limits/length-name.js';
 import { isTypeParameterAt } from '../../compiler/ts/array-limits/named-length.js';
 import { declarationNamed } from '../../compiler/ts/lower/array-constructor/constant-named.js';
 import { recordedLength } from '../../compiler/ts/symbols.js';
@@ -9,15 +9,8 @@ import type { Insertion } from '../projection.js';
 export function lengthNames(sourceFile: SourceFile): EntityName[] {
   const out: EntityName[] = [];
   const visit = (node: Node): void => {
-    if (
-      isTypeReferenceNode(node) &&
-      isIdentifier(node.typeName) &&
-      node.typeName.text === 'array'
-    ) {
-      const length = node.typeArguments?.[1];
-      if (length && isTypeReferenceNode(length) && length.typeArguments === undefined)
-        out.push(length.typeName);
-    }
+    if (isTypeReferenceNode(node) && node.typeArguments === undefined && isLengthPosition(node))
+      out.push(node.typeName);
     node.forEachChild(visit);
   };
   visit(sourceFile);
@@ -36,3 +29,7 @@ export function lengthNameInsertions(sourceFile: SourceFile): Insertion[] {
     ];
   });
 }
+
+const PROJECTED = /typeof (\S+) extends never \? 0 : \w+/g;
+
+export const withWrittenLengths = (shown: string): string => shown.replace(PROJECTED, '$1');

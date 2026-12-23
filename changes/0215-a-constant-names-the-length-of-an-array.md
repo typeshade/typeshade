@@ -264,6 +264,13 @@ Deviations from the text above. Each is open until the review of the implementin
 
 1. The sentences of the refusals have one form, `"N" is not the length of an array: <reason>.`, and the reason gives the step and its values.
 2. An object of a plain TypeScript file, `LIM.SIZE`, is read too, as its use in an expression is (change 0208).
+3. A member of an `enum` is read as the length, where its value is a number, a constant or the next number. The text above counts it as "not supported yet". But
+   `array<f32, E.A>` compiled already: an imported `E.A` was the number, and one of the same file gave an array with no size and no word.
+4. The compiler reads the name in the constructor `array<f32, N>(…)` too.
+
+An agent (Opus) that did not write the code reviewed the commit `ce5b64741` and reported twelve findings. The two blocking ones are fixed: in a file with an import, the linker
+looked a length up at the top of the file and not at its place, and it refused a local constant. Eight others are fixed. Two stay as they are: `typeof N`
+of a constant of a plain TypeScript file is refused (`TS8072`), and an author can write the conditional type that the editor uses, which gives the same value.
 
 ## What it owes downstream
 

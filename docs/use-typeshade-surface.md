@@ -8827,7 +8827,8 @@ Each place takes these lengths:
 | a constant, `A` or `const U: u32 = 12` | yes | yes | yes |
 | a constant of a namespace, `LIMITS.a` | yes | yes | yes |
 | arithmetic or bit operators over those, `U / 5` as a `u32` | yes | yes | with a name: `const N = U / 5` |
-| any other constant expression, `Math.max(A, B)` or `u32(4)` | yes | no: write the type with a number | no |
+| a member of an enum, `Lanes.four` | yes | no: write the type | yes |
+| any other constant expression, `Math.max(A, B)` or `u32(4)` | yes | no: write the type | no |
 
 The class field column holds for `new Array(N).fill(v)` and `new Float32Array(N)`; a field takes no
 `Array.from` yet. It reads a constant whose own value is one of the first four rows. Each step of a

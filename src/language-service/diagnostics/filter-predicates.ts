@@ -24,12 +24,14 @@ import {
   isParameterDeclaration,
   isParenthesizedExpression,
   isPropertyAccessExpression,
+  isQualifiedName,
   isReturnStatement,
   isSourceFile,
   isTypeReferenceNode,
 } from 'typescript/ast/is';
 import { isUnionType, SymbolFlags, TypeFlags } from 'typescript/sync';
 import type { Checker, Diagnostic } from 'typescript/sync';
+import { isLengthPosition } from '../../compiler/ts/array-limits/length-name.js';
 import { isImplicitParameter } from '../../compiler/ts/implicit-parameters.js';
 import { isRemovedCall } from '../../compiler/ts/removed-names.js';
 import { QUALIFIER_DECORATORS } from '../../compiler/ts/decorated-form.js';
@@ -110,17 +112,8 @@ export function isArraySizeValueTypeArgument(
   diagnostic: Diagnostic,
 ): boolean {
   let node: Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.pos);
-  while (node !== undefined && !isIdentifier(node)) node = node.parent;
-  if (node === undefined || !isTypeReferenceNode(node.parent) || node.parent.typeName !== node) {
-    return false;
-  }
-  const arrayType = node.parent.parent;
-  return (
-    isTypeReferenceNode(arrayType) &&
-    isIdentifier(arrayType.typeName) &&
-    arrayType.typeName.text === 'array' &&
-    arrayType.typeArguments?.[1] === node.parent
-  );
+  while (node !== undefined && (isIdentifier(node) || isQualifiedName(node))) node = node.parent;
+  return node !== undefined && isTypeReferenceNode(node) && isLengthPosition(node);
 }
 
 function literalLacksOnlyMethods(

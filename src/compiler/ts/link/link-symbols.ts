@@ -1,5 +1,10 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { ExportSpecifier, Node, ShorthandPropertyAssignment } from 'typescript/ast';
+import type {
+  ExportSpecifier,
+  Identifier,
+  Node,
+  ShorthandPropertyAssignment,
+} from 'typescript/ast';
 import { isExportDeclaration, isImportDeclaration } from 'typescript/ast/is';
 import { escapeLeadingUnderscores } from 'typescript/ast/utils';
 import { SymbolFlags } from 'typescript/sync';
@@ -18,7 +23,7 @@ export interface LinkSymbols {
   resolveAlias(symbol: Symbol): Symbol | undefined;
   isModule(symbol: Symbol): boolean;
   declarationsOf(symbol: Symbol): readonly Node[];
-  valuesInScope(file: ProgramFile): ReadonlyMap<string, Symbol>;
+  valueAt(name: Identifier): Symbol | undefined;
 }
 
 function namesToQuery(files: readonly ProgramFile[]): Node[] {
@@ -44,7 +49,7 @@ export function createLinkSymbols(link: LinkProject): LinkSymbols {
   });
   const ownedPaths = new Set(link.virtualFiles.programNames);
   const declarations = new Map<Symbol, readonly Node[]>();
-  const scopes = new Map<ProgramFile, ReadonlyMap<string, Symbol>>();
+  const values = new Map<Identifier, Symbol | undefined>();
 
   const declarationsOf = (symbol: Symbol): readonly Node[] => {
     let found = declarations.get(symbol);
@@ -74,17 +79,12 @@ export function createLinkSymbols(link: LinkProject): LinkSymbols {
     isModule: (symbol) =>
       symbol.declarations.some((handle) => handle.kind === SyntaxKind.SourceFile),
     declarationsOf,
-    valuesInScope(file) {
-      let scope = scopes.get(file);
-      if (scope === undefined) {
-        scope = new Map(
-          checker
-            .getSymbolsInScope(file.sf, SymbolFlags.Value | SymbolFlags.Alias)
-            .map((symbol) => [symbol.name, symbol]),
-        );
-        scopes.set(file, scope);
+    valueAt(name) {
+      if (!values.has(name)) {
+        const meaning = SymbolFlags.Value | SymbolFlags.Alias;
+        values.set(name, checker.resolveName(name.text, meaning, name, true));
       }
-      return scope;
+      return values.get(name);
     },
   };
 }

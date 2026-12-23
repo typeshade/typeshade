@@ -9,13 +9,13 @@ import {
   constantNamed,
   declarationNamed,
   isConstant,
-  isEnumMember,
   isOverride,
 } from '../lower/array-constructor/constant-named.js';
 import { held } from '../lower/array-constructor/field-length.js';
 import { unparenthesized } from '../lower/array-constructor/form.js';
 import { aliasTargetsOf } from '../type-map/alias-targets.js';
 import { writtenText } from '../written-context.js';
+import { enumLength } from './enum-length.js';
 import { constantFault } from './length-fault.js';
 import { lengthNameOf, type LengthName } from './length-name.js';
 import { writtenLength } from './written-length.js';
@@ -58,12 +58,17 @@ function lengthOfConstant(
   const value = held(constant)?.value;
   if (given !== undefined && value !== undefined && given !== value)
     return refused(name, `it is ${value}, and its type gives ${given}`);
-  if (value === undefined) return refused(name, constantFault(constant));
+  return value === undefined
+    ? refused(name, constantFault(constant))
+    : lengthOfValue(name, value, true);
+}
+
+function lengthOfValue(name: EntityName, value: number, ofConstant: boolean): NamedLength {
   if (value === 0)
     return refused(name, 'it is 0, and an array with no elements is not supported yet');
   return value < 0
     ? refused(name, `it is ${value}, and a length is 1 or more`)
-    : { kind: 'length', value, ofConstant: true };
+    : { kind: 'length', value, ofConstant };
 }
 
 function lengthOfAlias(
@@ -77,6 +82,8 @@ function lengthOfAlias(
   const next = seen.has(alias) ? undefined : lengthNameOf(alias);
   if (next === undefined) return refused(name, 'it is a type that is no single number');
   const found = namedLength(next, sourceFile, new Set([...seen, alias]));
+  if (found.kind === 'refused' && !next.queried)
+    return refused(name, 'it is a type that is no single number');
   return found.kind === 'override' ? found : { ...found, ofConstant: false };
 }
 
@@ -98,6 +105,8 @@ export function namedLength(
   if (!queried && isTypeParameterAt(name))
     return refused(name, 'it is a type parameter, which names a type (Rule 8.9)');
   const value = declarationNamed(name);
+  if (isConstant(value) && isOverride(value) && !isIdentifier(name))
+    return refused(name, 'an override of a namespace is not supported yet as the size of an array');
   if (isConstant(value) && isOverride(value)) return { kind: 'override', name: name.getText() };
   const alias =
     !queried && isIdentifier(name) ? aliasTargetsOf(sourceFile).get(name.text) : undefined;
@@ -113,7 +122,15 @@ export function namedLength(
       `it is a ${isVariableDeclaration(value) ? 'variable' : 'parameter'}, so it can have more ` +
         'than one value. A length is a number or a const',
     );
-  if (isEnumMember(name))
-    return refused(name, 'a member of an enum is not supported yet in a written array type');
-  return refused(name, 'it names no constant. A length is a number or a const');
+  const member = enumLength(name);
+  if (member !== undefined)
+    return member.value === undefined
+      ? refused(name, 'the value of this enum member is not supported yet in a written array type')
+      : lengthOfValue(name, member.value, false);
+  return refused(
+    name,
+    value === undefined
+      ? 'it names no value here. A length is a number or a const'
+      : 'it names no constant. A length is a number or a const',
+  );
 }

@@ -1,10 +1,10 @@
 import { SyntaxKind } from 'typescript/ast';
 import type { BinaryExpression, Expression, Node, VariableDeclaration } from 'typescript/ast';
 import { isBinaryExpression, isNumericLiteral } from 'typescript/ast/is';
-import { applied, type Integer } from '../abstract-const/number-of.js';
+import type { Integer } from '../abstract-const/number-of.js';
 import { writtenTypeText } from '../abstract-const/written-syntax.js';
 import { constantNamed } from '../lower/array-constructor/constant-named.js';
-import { evaluated } from '../lower/array-constructor/field-length.js';
+import { evaluated, stepped } from '../lower/array-constructor/field-length.js';
 import { unparenthesized } from '../lower/array-constructor/form.js';
 import { writtenText } from '../written-context.js';
 
@@ -14,7 +14,7 @@ const unread = (node: Node): string =>
   `"${writtenText(node)}" is not supported yet in the length of a written array type`;
 
 function stepFault(step: BinaryExpression, a: Integer, b: Integer): string {
-  const value = applied(step.operatorToken.kind, a.value, b.value);
+  const value = stepped(step.operatorToken.kind, a, b);
   if (value === undefined) return unread(step);
   const type = a.type ?? b.type;
   const shown = `${a.value} ${step.operatorToken.getText()} ${b.value}`;

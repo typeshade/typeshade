@@ -121,6 +121,19 @@ describe('the name of a length is a use of its declaration', () => {
     expect(serviceOver(after).getDiagnostics(MAIN)).toEqual([]);
   });
 
+  it.each([
+    ['a constant', 'const N = 2;'],
+    ['an override', 'const N: override<u32> = 2;'],
+  ])('shows the written type of %s in a hover and in signature help', (_name, declared) => {
+    const source = `${D}${declared}\ntype Row = array<f32, N>;\nfunction g(a: array<f32, N>, b: f32): f32 { return a[0]; }\nexport function f(r: Row): f32 { return g(r, 1.); }\n`;
+    const service = serviceOver({ [MAIN]: source });
+    const at = (needle: string) => service.positionAt(MAIN, source.indexOf(needle));
+    expect(service.getHover(MAIN, at('Row ='))!.contents).toContain('type Row = array<f32, N>');
+    const help = service.getSignatureHelp(MAIN, at('r, 1.'))!.signatures[0]!;
+    expect(help.label).toContain('a: array<f32, N>');
+    expect(help.parameters[0]!.label).toBe('a: array<f32, N>');
+  });
+
   it('leaves the name of a type and of a type parameter as it is written', () => {
     const source = `${D}type Four = 4;\n${uses('4').replace('array<f32, 4>', 'array<f32, Four>')}`;
     const service = serviceOver({ [MAIN]: source });
