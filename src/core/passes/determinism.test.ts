@@ -117,9 +117,10 @@ export function xform(m: mat4, p: vec4, n: vec3, k: f32): vec4 {
 
   it('reads a module constant initializer, attributed to the constant', () => {
     const r = moduleOf(`"use typeshade";
-const K: f32 = sin(1.);
+const K: vec2 = vec2(sin(1.), 0.);
+const FOLDED: f32 = cos(1.);
 export function f(a: f32): f32 {
-  return a * K;
+  return a * K.x + FOLDED;
 }`);
     expect(rows(r)).toEqual([['sin', 'f32', 'absolute', 1, ['K']]]);
   });

@@ -1139,11 +1139,18 @@ constant.
 The value must be **constant**: a literal, a **whole** constant declared earlier in the file,
 a constructor over those, arithmetic over those, or a **math
 builtin** over those (`const K: f32 = sin(1.)`, `const UP: vec3 = normalize(vec3(1., 1., 0.))`,
-`const N: i32 = max(i32(4), 8)`). An integer constant must still have a value at compile time: `const N: i32 = i32(sqrt(-1.))` is refused, since a conversion to an integer is no math builtin over constants. A typed integer divisor that is zero folds: `const K: i32 = i32(7) / 0` is 7. A float division or remainder by a constant zero compiles in a module constant: each function that reads it computes it when the shader runs (§22). A scalar `f64` constant is the exception (below). Except for a scalar `f64` constant described below, a constant that calls a builtin is emitted as the call, since
-a builtin over constants is a constant expression in WGSL and in GLSL ES 3.00, so the GPU
-computes its own `sin(1.0)`; the front end still knows the value, so an integer one can bound
-a loop, and the CPU oracle computes the same call. A constant whose call Rule 11.27 binds in a function is the exception: it is emitted as a `let` in each function that reads it, and the front end holds no value for it. The annotation has to agree with the call's
-type: `const K: i32 = floor(2.7)` is refused, since the emitted line would carry both. It may
+`const N: i32 = max(i32(4), 8)`). An integer constant must still have a value at compile time: `const N: i32 = i32(sqrt(-1.))` is refused, since a conversion to an integer is no math builtin over constants. A typed integer divisor that is zero folds: `const K: i32 = i32(7) / 0` is 7. A float division or remainder by a constant zero compiles in a module constant: each function that reads it computes it when the shader runs (§22). A scalar `f64` constant is the exception (below). A scalar constant has one value in the program (Rule 6.3), the value that the front end computes in
+double precision. A `case`, a loop bound, another constant and every target read it, and the CPU
+oracle gives it too. The declaration is emitted as that value. An `f32` whose initializer calls a builtin or converts
+a value is written as the nearest `f32`:
+`const N: i32 = max(i32(4), 8)` emits `const N: i32 = 8;`, and `const K: f32 = sin(1.)` emits
+`const K: f32 = 0.8414709568023682;`. With `const F: f32 = 0.13`, `const K = i32(F * 900.0)` emits
+`const K: i32 = 117;`, TypeScript's value. The same expression over a run-time `f32` of 0.13 is an
+`f32` product, 116.99999, and gives 116 on a device. A vector, a matrix, an array or a struct that calls a
+builtin is emitted as the call, which is a constant expression in WGSL and in GLSL ES 3.00. A
+constant whose value the front end cannot compute, because Rule 11.27 binds its call in a function,
+is emitted as a `let` in each function that reads it. The annotation has to agree with the call's
+type: `const K: i32 = floor(2.7)` is refused, since the annotation and the type of the call differ. It may
 not call a declared function or a derivative (`fwidth`, `dpdx`, `dpdy`), read a resource, or
 take a component, field or element — `vec3(UP.x, 0., 0.)` is refused even though both writers
 would fold it. `XS.length` is a constant too, so an array constant can bound a loop. An array
@@ -1211,11 +1218,10 @@ arithmetic uses double precision. These rules apply to the new module-constant c
 they do not change function-body evaluation or the existing scalar constant paths.
 
 An earlier scalar constant supplies its **recorded compile-time value**, rounded to `f32`
-when its type is `f32`. This does not re-evaluate its retained builtin expression as the GPU
-does. For example, with `A` above and `const B: f32 = abs((A + 1) - A)`, the existing collector
-records `B` as 1 for the oracle, while a GPU may compute its typed `f32` expression as zero.
-The new `const C = f64(B)` folds the recorded value to 1. If the runtime GPU evaluation is
-required, perform the conversion inside the function instead of declaring a new module constant.
+when its type is `f32`. For example, with `A` above and `const B: f32 = abs((A + 1) - A)`, `B` is 1
+on the oracle and on each target, and `const C = f64(B)` is 1. A run-time `f32` evaluation of the
+same expression can give zero. If that evaluation is required, write the expression in the
+function instead of a module constant.
 
 The final double and both words produced by the existing split must be finite; an out-of-range
 or nonfinite result is `TS8003` at the declaration. This gives the significand of the emulation,
