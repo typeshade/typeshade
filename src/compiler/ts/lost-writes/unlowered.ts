@@ -131,6 +131,11 @@ function writtenBy(node: Node): Expression | undefined {
     : undefined;
 }
 
+const defaultsOf = (key: Node): readonly Node[] =>
+  isCodeSignature(key)
+    ? key.parameters.flatMap((p) => (p.initializer === undefined ? [] : [p.initializer]))
+    : [];
+
 function readBy(key: Node): readonly Node[] {
   if (isVariableDeclaration(key)) return key.initializer === undefined ? [] : [key.initializer];
   if (isClassDeclaration(key)) return valuesOfNew(key);
@@ -139,12 +144,12 @@ function readBy(key: Node): readonly Node[] {
   const { body } = key as { readonly body?: Node };
   return [
     ...(isClassDeclaration(made) ? valuesOfNew(made) : []),
-    ...key.parameters.flatMap((p) => (p.initializer === undefined ? [] : [p.initializer])),
+    ...defaultsOf(key),
     ...(body === undefined ? [] : [body]),
   ];
 }
 
-function referencesIn(key: Node, sourceFile: SourceFile): ReadonlySet<Node> {
+function referencesIn(nodes: readonly Node[], sourceFile: SourceFile): ReadonlySet<Node> {
   const references = new Set<Node>();
   const add = (nodes: readonly (Node | undefined)[]): void => {
     for (const node of nodes) if (node !== undefined) references.add(declarationKey(node)!);
@@ -207,26 +212,39 @@ function referencesIn(key: Node, sourceFile: SourceFile): ReadonlySet<Node> {
       node.forEachChild(visit);
     }
   };
-  readBy(key).forEach(visit);
+  nodes.forEach(visit);
   return references;
+}
+
+export interface References {
+  readonly used: ReadonlySet<Node>;
+  readonly read: ReadonlySet<Node>;
 }
 
 export function referencesOfUnlowered(
   sourceFile: SourceFile,
   statements: readonly Statement[],
   lowered: ReadonlySet<Node | undefined>,
-): readonly ReadonlySet<Node>[] {
-  const known = new Map<Node, ReadonlySet<Node>>();
-  const referencesOf = (key: Node): ReadonlySet<Node> => {
-    const found = known.get(key) ?? referencesIn(key, sourceFile);
-    known.set(key, found);
-    return found;
+): readonly References[] {
+  const known = new Map<Node, References>();
+  const referencesOf = (key: Node): References => {
+    const found = known.get(key);
+    if (found !== undefined) return found;
+    const used = referencesIn(readBy(key), sourceFile);
+    const read = lowered.has(key) ? referencesIn(defaultsOf(key), sourceFile) : used;
+    known.set(key, { used, read });
+    return { used, read };
   };
   return [...new Set(statements.flatMap(functionsOf))]
     .filter((fn) => !lowered.has(fn))
     .map((fn) => {
-      const all = new Set(referencesOf(fn));
-      for (const reference of all) for (const next of referencesOf(reference)) all.add(next);
-      return all;
+      const used = new Set([fn as Node]);
+      const read = new Set<Node>();
+      for (const reference of used) {
+        const next = referencesOf(reference);
+        for (const node of next.used) used.add(node);
+        for (const node of next.read) read.add(node);
+      }
+      return { used, read };
     });
 }

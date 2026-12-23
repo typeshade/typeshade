@@ -49,7 +49,8 @@ function spelledIn({ type, declaration }: Suggested, sourceFile: SourceFile): st
     isVariableDeclaration(declaration) || isPropertyDeclaration(declaration)
       ? declaration.type
       : undefined;
-  return annotation === undefined ? undefined : writtenText(annotation).replace(/\s+/g, ' ');
+  const text = annotation === undefined ? undefined : writtenText(annotation);
+  return text === undefined || /\/[/*]/.test(text) ? undefined : text.replace(/\s+/g, ' ');
 }
 
 export function hostDeclarations(

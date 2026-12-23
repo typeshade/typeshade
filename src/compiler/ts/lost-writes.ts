@@ -128,9 +128,9 @@ export function warnLostWrites(
     const reachesWrite = (f: FuncDecl): boolean => toWrite.has(f);
     const reachesRead = (f: FuncDecl): boolean => toRead.has(f);
     if (ownFuncs.some((f) => reachesWrite(f) && reachesRead(f))) return true;
-    return pending.some((references) => {
-      const used = declaredFuncs.filter(({ node }) => references.has(node)).map(({ fn }) => fn);
-      return used.some(reachesWrite) && (references.has(declaration) || used.some(reachesRead));
+    return pending.some(({ used, read }) => {
+      const called = declaredFuncs.filter(({ node }) => used.has(node)).map(({ fn }) => fn);
+      return called.some(reachesWrite) && (read.has(declaration) || called.some(reachesRead));
     });
   };
   const siteOf = (w: Write): string | Write =>

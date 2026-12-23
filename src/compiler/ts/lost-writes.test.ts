@@ -1522,3 +1522,49 @@ ${entryReads('K.v.a + K.w[0].a')}`,
     ]);
   });
 });
+
+describe('TS8082 warns a writer that an unlowered function calls and does not observe', () => {
+  const calls = 'export function g<U>(x: U): U { put(1.); put(2.); return x; }';
+
+  it.each([
+    ['reads the variable in its write', 'let t: f32 = 0.;', 't = t * 0.9 + v', 't', 'f32', 't'],
+    [
+      'calls a method',
+      `class P { x: vec3; kick(v: f32): void { this.x += vec3(v); } }\nlet t: P;`,
+      't.kick(v)',
+      't',
+      'P',
+      't.x.x',
+    ],
+    [
+      'calls a function that only writes',
+      'let t: array<f32, 4>;\nfunction fill(x: array<f32, 4>, v: f32): void { x[0] = v; }',
+      'fill(t, v)',
+      't',
+      'array<f32, 4>',
+      't[0]',
+    ],
+    ['fills an array', 'let t: array<f32, 4>;', 't.fill(v)', 't', 'array<f32, 4>', 't[0]'],
+  ])('when it %s', (_, declared, write, variable, type, read) => {
+    const space = type.startsWith('array') ? 'storage' : 'uniform';
+    warnsBoth(
+      program(
+        `${declared}\nexport function put(v: f32): void { ${write}; }\n${calls}\n${entryReads(read)}`,
+      ),
+      [message(variable, 'put', `${space}<${type}>`)],
+      [write],
+    );
+  });
+});
+
+it('TS8082 suggests no type of a program of two files that holds a comment', () => {
+  const got = acrossFiles(
+    `import { S } from './lib.shade.ts';
+let v: array<S, // two
+  2>;
+export function set(): void { v[0].a = 1.; }
+${entryReads('v[0].a')}`,
+    'export interface S { a: f32 }',
+  );
+  expect(got.main.compiler.map((d) => isGeneral(d[2]!))).toEqual([true]);
+});
