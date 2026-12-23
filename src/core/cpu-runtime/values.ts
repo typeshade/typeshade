@@ -43,14 +43,11 @@ export type ElemKind = NumKind | 'f64' | 'bool';
 
 export type Builtin = (...args: CpuValue[]) => CpuValue;
 
+export const isVectorType = (t: ShaderType): t is Extract<ShaderType, { kind: 'vec' | 'vec64' }> =>
+  t.kind === 'vec' || t.kind === 'vec64';
+
 export function isAggregateType(t: ShaderType): boolean {
-  return (
-    t.kind === 'vec' ||
-    t.kind === 'vec64' ||
-    t.kind === 'mat' ||
-    t.kind === 'array' ||
-    t.kind === 'struct'
-  );
+  return isVectorType(t) || t.kind === 'mat' || t.kind === 'array' || t.kind === 'struct';
 }
 
 export function cloneValue(v: CpuValue): CpuValue {

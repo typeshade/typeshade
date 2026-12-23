@@ -20,15 +20,18 @@ export const EXTENSION_TEXTS: ExtensionTexts = {
       "The storage buffer, of type `T`, that a program can write when `A` is `'read_write'`. Otherwise a read-only view of `T`.",
   },
   mod: {
+    dividendType: 'The scalar type of `a`: `f32` or `f64`.',
+    divisorType: 'The scalar type of `b`: `f32` or `f64`.',
     dividend: 'The dividend.',
     scalarDivisor: 'The divisor. The result takes its sign.',
-    scalarResult: 'The remainder of `a` divided by `b`, with the sign of `b`.',
+    scalarResult:
+      'The remainder of `a` divided by `b`, with the sign of `b`: an `f64` when an argument is one.',
     vectorDividend: 'The dividend, one value for each component.',
     vectorDivisor:
       'The divisor. One scalar applies to every component of `a`. The result takes its sign.',
     vectorResult: (type) =>
       `A \`${type}\` that holds the remainder of each component of \`a\` divided by \`b\`.`,
-    genericType: 'The type of `a` and `b`: `f32`, `vec2`, `vec3` or `vec4`.',
+    genericType: 'The type of `a` and `b`: `f32`, `f64`, or a vector of one of them.',
     genericDividend: 'The dividend. For a vector, the remainder is taken for each component.',
     genericDivisor: 'The divisor, of the same type as `a`. The result takes its sign.',
     genericResult: 'The remainder of `a` divided by `b`, of the type `T`, with the sign of `b`.',

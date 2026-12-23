@@ -27,10 +27,16 @@ export const f32ToU32Sat = (v: number): number =>
 export const f32ToI32Sat = (v: number): number =>
   Number.isNaN(v) ? 0 : Math.min(2147483520, Math.max(-2147483648, Math.trunc(v)));
 
+const f64ToIntSat = (v: number, least: number, largest: number): number =>
+  Number.isNaN(v) ? 0 : Math.min(largest, Math.max(least, Math.trunc(v)));
+
 export const convertComponent = (v: number, from: ElemKind, to: ElemKind): number => {
   if (from === to) return v;
-  if (to === 'u32') return from === 'f32' || from === 'f64' ? f32ToU32Sat(v) : v >>> 0;
-  if (to === 'i32') return from === 'f32' || from === 'f64' ? f32ToI32Sat(v) : v | 0;
+  if (to === 'bool') return (v !== 0) as unknown as number;
+  if (from === 'f64' && to === 'u32') return f64ToIntSat(v, 0, 4294967295);
+  if (from === 'f64' && to === 'i32') return f64ToIntSat(v, -2147483648, 2147483647);
+  if (to === 'u32') return from === 'f32' ? f32ToU32Sat(v) : v >>> 0;
+  if (to === 'i32') return from === 'f32' ? f32ToI32Sat(v) : v | 0;
   return Number(v);
 };
 
@@ -40,6 +46,6 @@ export const convertComponents = (v: number[], from: ElemKind, to: ElemKind): nu
 export function elemKindOf(t: ShaderType): ElemKind | undefined {
   if (t.kind === 'vec') return t.elem;
   if (t.kind === 'scalar') return t.scalar;
-  if (t.kind === 'f64') return 'f64';
+  if (t.kind === 'f64' || t.kind === 'vec64') return 'f64';
   return undefined;
 }

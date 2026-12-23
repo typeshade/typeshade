@@ -11,6 +11,7 @@ import { settleFunctionValues } from '../function-values/state.js';
 import { settleCells } from '../function-values/cells/registry.js';
 import { settleStoredFields } from '../structs/stored-fields.js';
 import { settleLiteralClasses } from '../object-classes/registry.js';
+import { settleRunningDoubles } from '../use-inference/running-double.js';
 
 export function settleAll(
   sourceFile: SourceFile,
@@ -31,6 +32,7 @@ export function settleAll(
     refuseTaggedHostLayouts(sourceFile, result as CompileTsSourceResult);
     (result.diagnostics as TsCompilerDiagnostic[]).push(...lost.refusals);
   }
-  const inferred = settleInference(sourceFile, result);
-  return classesChanged || ((inferred || tagsChanged) && !lastPass);
+  const othersChanged = settleInference(sourceFile, result) || tagsChanged;
+  const changed = settleRunningDoubles(sourceFile, othersChanged) || othersChanged;
+  return classesChanged || (changed && !lastPass);
 }

@@ -27,11 +27,15 @@ export function liftRunTimeConstants(
     taken.add(spelling);
     spelled.set(name, spelling);
   };
+  const functions = new Set(m.funcs.map((f) => f.name));
   const taints = (e: Expr | undefined): boolean => {
     let hit = false;
     if (e) {
       eachExpr(e, (x) => {
-        hit ||= (x.op === 'constref' && spelled.has(x.name)) || refused(x);
+        hit ||=
+          (x.op === 'constref' && spelled.has(x.name)) ||
+          (x.op === 'call' && functions.has(x.fn)) ||
+          refused(x);
       });
     }
     return hit;

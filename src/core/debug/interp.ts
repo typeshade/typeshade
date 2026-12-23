@@ -14,8 +14,6 @@ import {
   zeroOf,
   matTransposeShaped,
   matColumn,
-  f32ToU32Sat,
-  f32ToI32Sat,
   numKindOf,
   wrapValue,
   elemKindOf,
@@ -29,6 +27,7 @@ import {
   bitBuiltin,
   cloneValue,
   copiedParams,
+  isVectorType,
 } from '../cpu-runtime.js';
 import { barrierOutsideDispatch } from '../barrier-error.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from '../intrinsics.js';
@@ -163,10 +162,9 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
         return undefined as unknown as CpuValue;
       }
       if (e.fn === 'u32' || e.fn === 'i32') {
-        const src = e.args[0]!.type;
-        if (src.kind === 'f64' || (src.kind === 'scalar' && src.scalar === 'f32')) {
-          return e.fn === 'u32' ? f32ToU32Sat(args[0] as number) : f32ToI32Sat(args[0] as number);
-        }
+        const from = elemKindOf(e.args[0]!.type);
+        if (from === 'f64' || from === 'f32')
+          return convertComponent(args[0] as number, from, e.fn);
       }
       if (e.declRef === undefined && e.fn === 'transpose') {
         const t = e.args[0]!.type;
@@ -217,7 +215,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
         }
         return obj as CpuValue;
       }
-      const elem = e.type.kind === 'vec' ? e.type.elem : undefined;
+      const elem = elemKindOf(e.type);
       const out: number[] = [];
       for (const a of e.args) {
         const v = yield* evalExpr(a, env, ctx);
@@ -230,7 +228,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
         if (isArr(v)) out.push(...convertComponents(v as number[], from, elem));
         else out.push(convertComponent(v as number, from, elem));
       }
-      if ((e.type.kind === 'vec' || e.type.kind === 'vec64') && out.length === 1)
+      if (isVectorType(e.type) && out.length === 1)
         return new Array(e.type.n as number).fill(out[0]);
       return out;
     }

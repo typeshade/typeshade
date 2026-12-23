@@ -145,7 +145,7 @@ export function collectModuleVars(
       name: c.name,
       type: c.type,
       mutable: false,
-      constValue: moduleScalarValue(c),
+      constValue: c.type.kind === 'f64' ? c.cpuValue : moduleScalarValue(c),
       indexConstValue: moduleIndexConst(c, scope),
       ...valueExprBinding(c, scope),
       ...moduleConstant(sourceFile, c.name),

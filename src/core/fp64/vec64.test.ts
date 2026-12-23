@@ -1,10 +1,3 @@
-// ═══ vecN<f64> tests — authoring surface, lowering shapes, known answers ═══
-//
-// The vector milestone of the fp64 feature: same operator syntax, vec64 kinds.
-// Known answers run under the SAME f32-rounding oracle as the scalar suite
-// (every f32 op frounded), so the vectorized EFT bodies are exercised as a
-// correctly-rounding f32 machine would run them.
-
 import { describe, it, expect } from 'bun:test';
 import {
   fn,
@@ -13,8 +6,8 @@ import {
   f64T,
   f32,
   f32T,
-  vec3fT,
   vec2f64,
+  vec3,
   vec3f64,
   vec3f64T,
   vec2f64T,
@@ -29,16 +22,15 @@ import {
   mix,
   fract,
   floor,
-  exp,
   toF32,
-  type ModuleDecl,
 } from '../ir/index.js';
 import { uniformStruct } from '../sot.js';
-import { compileModule, type CpuValue } from '../oracle.js';
 import { fp64Lower } from '../passes/fp64-lower.js';
 import { emitModule } from '../backends/wgsl.js';
 import { wgslLayout } from '../reflect.js';
-import { splitF64, FP64_GUARD_NAME } from './df64-lib.js';
+import { callsIn } from '../testing/f64-forms/library.js';
+import { emulatedRun } from '../testing/f64-forms/parity.js';
+import { FP64_GUARD_NAME } from './df64-lib.js';
 
 // ── Authoring surface ──
 
@@ -66,7 +58,7 @@ describe('vec64 authoring surface', () => {
 
   it('mixed widths / ints reject at author time', () => {
     expect(() => vec3f64(1, 2, 3).add(vec2f64(1, 2) as never)).toThrow(/SD0002/);
-    expect(() => vec3f64(1, 2, 3).mod(vec3f64(1, 2, 3))).toThrow(/SD0041/);
+    expect(() => vec3f64(1, 2, 3).mod(vec3(1, 2, 3) as never)).toThrow(/SD0004/);
   });
 });
 
@@ -93,12 +85,10 @@ describe('vec64 lowering', () => {
     expect(wgsl).toContain('df64_narrow(vec2<f32>(a.hi.x, a.lo.x))');
   });
 
-  it('dot composes scalar df64 mul/add chains across lanes', () => {
+  it('dot calls the dot helper of its width', () => {
     const k = fn('k', { a: vec2f64T, b: vec2f64T }, (p) => toF32(dot(p.a, p.b)));
-    const wgsl = emitModule(module({ funcs: [k] }));
-    expect(wgsl).toContain(
-      'df64_add(df64_mul(vec2<f32>(a.hi.x, a.lo.x), vec2<f32>(b.hi.x, b.lo.x), _fp64_g), df64_mul(vec2<f32>(a.hi.y, a.lo.y), vec2<f32>(b.hi.y, b.lo.y), _fp64_g), _fp64_g)',
-    );
+    const lowered = fp64Lower(module({ funcs: [k] }));
+    expect(callsIn(lowered.funcs[0]!)).toContain('df64_v2_dot');
   });
 
   it('a vec64 uniform field maps to the DF64VecN struct field', () => {
@@ -108,42 +98,21 @@ describe('vec64 lowering', () => {
     expect(wgsl).toContain('origin: DF64Vec3,');
   });
 
-  it('componentwise builtins lower to df64_vN_* and pull the scalar helpers', () => {
+  it('componentwise builtins call df64_vN_*, and only used helpers are declared', () => {
     const k = fn('k', { a: vec3f64T, b: vec3f64T }, (p) =>
       normalize(abs(p.a).add(min(p.a, max(p.a, p.b)))),
     );
     const lowered = fp64Lower(module({ funcs: [k] }));
-    const names = lowered.funcs.map((f) => f.name);
-    expect(names).toContain('df64_v3_abs');
-    expect(names).toContain('df64_v3_min');
-    expect(names).toContain('df64_v3_max');
-    expect(names).toContain('df64_v3_normalize');
-    // per-lane composition inside the helper bodies → closure pulls the
-    // scalar fns (and normalize's length chain needs sqrt).
-    expect(names).toContain('df64_abs');
-    expect(names).toContain('df64_min');
-    expect(names).toContain('df64_sqrt');
-    const wgsl = emitModule(module({ funcs: [k] }));
-    expect(wgsl).toContain('df64_v3_normalize(');
+    const [entry, ...helpers] = lowered.funcs;
+    for (const name of ['abs', 'min', 'max', 'normalize'])
+      expect(callsIn(entry!)).toContain(`df64_v3_${name}`);
+    const reached = new Set(callsIn(entry!));
+    for (const helper of [...helpers].reverse())
+      if (reached.has(helper.name)) callsIn(helper).forEach((c) => reached.add(c));
+    expect(helpers.map((h) => h.name).filter((n) => !reached.has(n))).toEqual([]);
   });
 
-  it('vec64 mix broadcasts a/b operands and takes a SCALAR f32 interpolant only', () => {
-    const ok = fn('k', { a: vec3f64T, t: f32T }, (p) => mix(p.a, f64(1), p.t));
-    const names = fp64Lower(module({ funcs: [ok] })).funcs.map((f) => f.name);
-    expect(names).toContain('df64_v3_mix');
-    const bad = fn('k', { a: vec3f64T, b: vec3f64T, t: vec3fT }, (p) =>
-      mix(p.a, p.b, p.t as never),
-    );
-    expect(() => fp64Lower(module({ funcs: [bad] }))).toThrow(/SD0041/);
-  });
-
-  it('unsupported builtins / attributes / assigns fail loud', () => {
-    // exp is NOT emulated on vec64 (sin/cos ARE — see the known-answer block).
-    // The key-domain bound now rejects this at tsc too; the runtime SD0041 stays
-    // the backstop for raw-IR authoring that bypasses the typed surface.
-    // @ts-expect-error — exp's key domain is FloatKey (no f64/vec64)
-    const s = fn('s', { a: vec3f64T }, (p) => exp(p.a));
-    expect(() => fp64Lower(module({ funcs: [s] }))).toThrow(/SD0041/);
+  it('an f64 vector attribute of a vertex stage is refused (SD0041)', () => {
     const attr = fn('vs', { pos: { type: vec3f64T, attr: '@location(0)', location: 0 } }, (p) =>
       toF32(length(p.pos)),
     );
@@ -160,15 +129,7 @@ describe('vec64 lowering', () => {
   });
 });
 
-// ── Known answers under the f32-rounding oracle ──
-
-/** The f32 oracle: `fp64Lower`'s output evaluated as a correctly-rounding f32 machine, which
- *  is what the GPU is. `precision: 'f32'` (X-GIS #2426) replaced a copy of this wrapper in each of
- *  these six files; it additionally rounds literals and parameters, which the copies did not. */
-const f32Oracle = (m: ModuleDecl, opts?: Parameters<typeof fp64Lower>[1]) =>
-  compileModule(fp64Lower(m, opts), { precision: 'f32' });
-
-const m = module({
+const source = module({
   funcs: [
     fn('v_add', { a: vec3f64T, b: vec3f64T }, (p) => p.a.add(p.b)),
     fn('v_mul', { a: vec3f64T, b: vec3f64T }, (p) => p.a.mul(p.b)),
@@ -182,35 +143,20 @@ const m = module({
     fn('v_norm', { a: vec3f64T }, (p) => normalize(p.a)),
   ],
 });
-const cpu = f32Oracle(m);
 
-/** Host packing of a vec3<f64>: the DF64Vec3 CpuStruct { hi, lo } planes. */
-const packV3 = (v: [number, number, number]): CpuValue => {
-  const parts = v.map(splitF64);
-  return { hi: parts.map((p) => p[0]), lo: parts.map((p) => p[1]) };
-};
-const sum = (r: CpuValue): number => {
-  const [hi, lo] = r as number[];
-  return hi! + lo!;
-};
+describe.each(['float', 'integer'] as const)('vec64 known answers, %s flavour', (flavor) => {
+  const run = emulatedRun(source, flavor);
 
-describe('vec64 known answers (f32-rounding oracle)', () => {
   it('componentwise add recovers per-lane cancellations f32 loses', () => {
     const a: [number, number, number] = [2 ** 20 + 2 ** -20, 1e8 + 0.5, 1];
     const b: [number, number, number] = [-(2 ** 20), -1e8, 1];
-    const r = cpu.fns.v_add!(packV3(a), packV3(b)) as { hi: number[]; lo: number[] };
-    expect(r.hi[0]! + r.lo[0]!).toBe(2 ** -20);
-    expect(r.hi[1]! + r.lo[1]!).toBe(0.5);
-    expect(r.hi[2]! + r.lo[2]!).toBe(2);
+    expect(run('v_add', a, b)).toEqual([2 ** -20, 0.5, 2]);
   });
 
   it('componentwise mul carries cross terms f32 drops', () => {
     const x = 1 + 2 ** -30;
-    const r = cpu.fns.v_mul!(packV3([x, 2, 3]), packV3([x, 2, 3])) as {
-      hi: number[];
-      lo: number[];
-    };
-    expect(Math.abs(r.hi[0]! + r.lo[0]! - x * x)).toBeLessThan(2 ** -45);
+    const [first] = run('v_mul', [x, 2, 3], [x, 2, 3]);
+    expect(Math.abs(first! - x * x)).toBeLessThan(2 ** -45);
     expect(Math.fround(Math.fround(x) * Math.fround(x))).toBe(1); // f32 loses it
   });
 
@@ -218,22 +164,19 @@ describe('vec64 known answers (f32-rounding oracle)', () => {
     // a·b = 1e8·1 + 1·(−1e8) + 0.5·1 = 0.5 — f32 dot loses the tail entirely.
     const a: [number, number, number] = [1e8, 1, 0.5];
     const b: [number, number, number] = [1, -1e8, 1];
-    expect(sum(cpu.fns.v_dot!(packV3(a), packV3(b)))).toBe(0.5);
+    expect(run('v_dot', a, b)).toEqual([0.5]);
   });
 
   it('length matches the exact hypot past f32 precision', () => {
     const a: [number, number, number] = [3e7, 4e7, 0.25];
     const exact = Math.hypot(...a);
-    const got = sum(cpu.fns.v_len!(packV3(a)));
+    const got = run('v_len', a)[0]!;
     expect(Math.abs(got - exact)).toBeLessThan(exact * 2 ** -40);
   });
 
   it('abs preserves the lo word f32 loses', () => {
     const x = 1e8 + 0.5; // splits exactly: (1e8, 0.5)
-    const r = cpu.fns.v_abs!(packV3([-x, 2 ** -30, -2])) as { hi: number[]; lo: number[] };
-    expect(r.hi[0]! + r.lo[0]!).toBe(x);
-    expect(r.hi[1]! + r.lo[1]!).toBe(2 ** -30);
-    expect(r.hi[2]! + r.lo[2]!).toBe(2);
+    expect(run('v_abs', [-x, 2 ** -30, -2])).toEqual([x, 2 ** -30, 2]);
     expect(Math.fround(Math.abs(Math.fround(-x)))).toBe(1e8); // f32 loses the 0.5
   });
 
@@ -243,97 +186,38 @@ describe('vec64 known answers (f32-rounding oracle)', () => {
     // lane 0: hi ties at 1e8, lo decides; lane 1: plain; lane 2: negatives.
     const a: [number, number, number] = [1e8 + lo3, 1, -6];
     const b: [number, number, number] = [1e8 + lo4, 2, -5];
-    const r = cpu.fns.v_min!(packV3(a), packV3(b)) as { hi: number[]; lo: number[] };
-    expect(r.hi[0]! + r.lo[0]!).toBe(1e8 + lo3);
-    expect(r.hi[1]! + r.lo[1]!).toBe(1);
-    expect(r.hi[2]! + r.lo[2]!).toBe(-6);
+    expect(run('v_min', a, b)).toEqual([1e8 + lo3, 1, -6]);
     expect(Math.fround(1e8 + lo3)).toBe(Math.fround(1e8 + lo4)); // f32 cannot order them
   });
 
   it('mix lands on midpoints f32 collapses', () => {
     const b = 1e8 + 0.5;
-    const r = cpu.fns.v_mix!(packV3([0, 0, 0]), packV3([b, 2, 4]), 0.5) as {
-      hi: number[];
-      lo: number[];
-    };
-    expect(r.hi[0]! + r.lo[0]!).toBe(5e7 + 0.25);
-    expect(r.hi[1]! + r.lo[1]!).toBe(1);
+    const [first, second] = run('v_mix', [0, 0, 0], [b, 2, 4], 0.5);
+    expect(first).toBe(5e7 + 0.25);
+    expect(second).toBe(1);
     expect(Math.fround(Math.fround(b) * 0.5)).toBe(5e7); // f32 drops the 0.25
   });
 
   it('floor/fract recover the sub-integer part at 1e8 (f32 renders it 0)', () => {
     const frac = Math.fround(0.7);
     const a: [number, number, number] = [1e8 + frac, -1.5, 2];
-    const rFloor = cpu.fns.v_floor!(packV3(a)) as { hi: number[]; lo: number[] };
-    expect(rFloor.hi[0]! + rFloor.lo[0]!).toBe(1e8);
-    expect(rFloor.hi[1]! + rFloor.lo[1]!).toBe(-2);
-    const rFract = cpu.fns.v_fract!(packV3(a)) as { hi: number[]; lo: number[] };
-    expect(rFract.hi[0]! + rFract.lo[0]!).toBe(frac);
-    expect(rFract.hi[1]! + rFract.lo[1]!).toBe(0.5);
+    expect(run('v_floor', a).slice(0, 2)).toEqual([1e8, -2]);
+    expect(run('v_fract', a).slice(0, 2)).toEqual([frac, 0.5]);
     expect(Math.fround(Math.fround(1e8 + frac) - Math.floor(Math.fround(1e8 + frac)))).toBe(0);
   });
 
   it('normalize holds unit length to df64 precision (f32 sits ~2^-23)', () => {
     const a: [number, number, number] = [3e7, 4e7, 0.25];
     const exact = Math.hypot(...a);
-    const r = cpu.fns.v_norm!(packV3(a)) as { hi: number[]; lo: number[] };
+    const lanes = run('v_norm', a);
     let sq = 0;
     for (let i = 0; i < 3; i++) {
-      const lane = r.hi[i]! + r.lo[i]!;
+      const lane = lanes[i]!;
       expect(Math.abs(lane - a[i]! / exact)).toBeLessThanOrEqual(
         Math.abs(a[i]! / exact) * 2 ** -40,
       );
       sq += lane * lane;
     }
     expect(Math.abs(Math.sqrt(sq) - 1)).toBeLessThan(2 ** -40);
-  });
-});
-
-describe('vec64 metamorphic gate — oracle(fp64Lower(m)) ≈ oracle(m)', () => {
-  const authored = compileModule(m);
-  const lowered = compileModule(fp64Lower(m));
-
-  it('componentwise + reductions agree across the two paths', () => {
-    const a: [number, number, number] = [123456.789, -0.000123, 9876.5];
-    const b: [number, number, number] = [Math.PI, Math.E, -12345.678];
-    const exactDot = authored.fns.v_dot!(a, b) as number;
-    const lowDot = sum(lowered.fns.v_dot!(packV3(a), packV3(b)));
-    expect(Math.abs(lowDot - exactDot)).toBeLessThanOrEqual(Math.abs(exactDot) * 2 ** -40);
-    const exactAdd = authored.fns.v_add!(a, b) as number[];
-    const lowAdd = lowered.fns.v_add!(packV3(a), packV3(b)) as { hi: number[]; lo: number[] };
-    for (let i = 0; i < 3; i++) {
-      expect(Math.abs(lowAdd.hi[i]! + lowAdd.lo[i]! - exactAdd[i]!)).toBeLessThanOrEqual(
-        Math.abs(exactAdd[i]!) * 2 ** -40,
-      );
-    }
-  });
-
-  it('componentwise builtins agree across the two paths', () => {
-    const a: [number, number, number] = [-123456.789, 0.000123, -9876.5];
-    const b: [number, number, number] = [Math.PI, -Math.E, 12345.678];
-    const perLane = (
-      name: string,
-      args: CpuValue[],
-      lowArgs: CpuValue[],
-    ): { exact: number[]; low: { hi: number[]; lo: number[] } } => ({
-      exact: authored.fns[name]!(...args) as number[],
-      low: lowered.fns[name]!(...lowArgs) as { hi: number[]; lo: number[] },
-    });
-    for (const [name, args, lowArgs] of [
-      ['v_abs', [a], [packV3(a)]],
-      ['v_min', [a, b], [packV3(a), packV3(b)]],
-      ['v_mix', [a, b, 0.25], [packV3(a), packV3(b), 0.25]],
-      ['v_fract', [a], [packV3(a)]],
-      ['v_floor', [a], [packV3(a)]],
-      ['v_norm', [a], [packV3(a)]],
-    ] as [string, CpuValue[], CpuValue[]][]) {
-      const { exact, low } = perLane(name, args, lowArgs);
-      for (let i = 0; i < 3; i++) {
-        const got = low.hi[i]! + low.lo[i]!;
-        expect(Math.abs(got - exact[i]!), `${name} lane ${i}`).toBeLessThanOrEqual(
-          Math.max(Math.abs(exact[i]!), 1) * 2 ** -40,
-        );
-      }
-    }
   });
 });

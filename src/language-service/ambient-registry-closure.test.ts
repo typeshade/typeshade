@@ -172,6 +172,10 @@ const AUTHORABLE_NOT_DECLARED: Readonly<Record<string, string>> = {
   bitcastVec4F32: VEC_BITCAST,
   f64FromParts: EDSL_ONLY('audit F64-13: the f64 lane bridge has no author spelling', '#151'),
   f64Parts: EDSL_ONLY('audit F64-13: the f64 lane bridge has no author spelling', '#151'),
+  f64Cbrt: INTERNAL('the id `Math.cbrt` of an f64 lowers to'),
+  f64Expm1: INTERNAL('the id `Math.expm1` of an f64 lowers to'),
+  f64Log10: INTERNAL('the id `Math.log10` of an f64 lowers to'),
+  f64Log1p: INTERNAL('the id `Math.log1p` of an f64 lowers to'),
   '~': 'an operator is spelled by syntax, not by a name, so the ambient library has nothing to declare for it (#160 added it, §52)',
   arrayLength: INTERNAL(
     'the builtin `xs.length` lowers to on a runtime-sized storage array; its free spelling was removed (change 0112)',

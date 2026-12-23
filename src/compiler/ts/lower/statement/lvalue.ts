@@ -16,14 +16,13 @@ import {
   checkRootNamed,
   checkRootWritable,
   refuseParamWrite,
-  refuseVec64LaneWrite,
 } from './writable.js';
 import { constCopyWrite, isComposite } from './composite.js';
 import { lowerStaticFieldTarget } from '../class-access.js';
 import { getterInChain, refuseWriteThroughGetter } from '../class-access/getter-use.js';
 import { heldRefusal } from '../pending-shares.js';
 import { recordLoweredExpression } from '../../symbols.js';
-import { isVec } from '../../../../core/ir/types.js';
+import { isVec, isVec64 } from '../../../../core/ir/types.js';
 import { unknownIdentifierSentence } from '../../unknown-sentences.js';
 import { pushDiag } from '../push-diag.js';
 import { recordOf } from '../../key-types.js';
@@ -74,15 +73,6 @@ export function lowerLValue(
   }
   if (isElementAccessExpression(node)) {
     if (!checkRootNamed(node, sourceFile, scope, diagnostics)) return undefined;
-    const baseExpr = scope.withoutTrace(() =>
-      scope.lower.expression(node.expression, sourceFile, scope, diagnostics),
-    );
-    if (
-      baseExpr !== undefined &&
-      refuseVec64LaneWrite(baseExpr.type, 'an indexed lane', node, sourceFile, diagnostics)
-    ) {
-      return undefined;
-    }
     const idx = scope.lower.expression(node, sourceFile, scope, diagnostics);
     if (!idx) return undefined;
     if (idx.op !== 'index') {
@@ -198,9 +188,8 @@ function lowerMemberLValue(
     return undefined;
   }
   const base = target.base.type;
-  if (refuseVec64LaneWrite(base, `the lane ".${target.field}"`, node, sourceFile, diagnostics))
-    return undefined;
-  const repeated = isVec(base) ? repeatedComponent(target.field) : undefined;
+  const lanes = isVec(base) || isVec64(base);
+  const repeated = lanes ? repeatedComponent(target.field) : undefined;
   if (repeated !== undefined) {
     pushDiag(
       diagnostics,
@@ -212,7 +201,7 @@ function lowerMemberLValue(
     );
     return undefined;
   }
-  if (isVec(base) && target.field.length > 1 && !multiSwizzle) {
+  if (lanes && target.field.length > 1 && !multiSwizzle) {
     pushDiag(
       diagnostics,
       sourceFile,

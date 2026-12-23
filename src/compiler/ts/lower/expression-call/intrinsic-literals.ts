@@ -6,9 +6,10 @@ import {
   isPrefixUnaryExpression,
 } from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
-import { f32T, i32T, isF64, u32T, type ShaderType } from '../../../../core/ir/types.js';
+import { i32T, type ShaderType } from '../../../../core/ir/types.js';
 import { lacksDeclaredKind } from '../beside-peer.js';
 import { isAbstractRead } from '../../abstract-const.js';
+import { FIXED_LITERAL_KINDS } from '../../fixed-literal-kinds.js';
 import {
   isIntegerLiteralTree,
   isKindlessBitwise,
@@ -19,6 +20,7 @@ import { logicalTypeKey as typeKey } from '../../optional.js';
 import { literalPeerType } from '../../numeric.js';
 import { untypedIntegerOf } from '../../untyped-integer.js';
 import { isUndecidedRead } from '../../use-inference.js';
+import { argumentsBesideDouble } from '../../widen-to-double.js';
 import { mathTakesElem } from '../math-args.js';
 import { retargetPositionArms } from './args.js';
 
@@ -29,12 +31,6 @@ function isBareNumericLiteral(node: Expression): boolean {
   }
   return isNumericLiteral(node) || isAbstractRead(node) || isUndecidedRead(node);
 }
-
-export const FIXED_LITERAL_KINDS: Readonly<Record<string, Readonly<Record<number, ShaderType>>>> = {
-  ldexp: { 1: i32T },
-  extractBits: { 1: u32T, 2: u32T },
-  insertBits: { 2: u32T, 3: u32T },
-};
 
 function typedPeerIndex(
   args: readonly Expr[],
@@ -63,13 +59,18 @@ export function retargetIntrinsicLiterals(
   node: CallExpression,
   intrinsicId: string,
 ): void {
-  if (intrinsicId === 'length' || intrinsicId === 'distance' || intrinsicId === 'dot') return;
   const fixed = FIXED_LITERAL_KINDS[intrinsicId] ?? {};
   for (const [index, kind] of Object.entries(fixed)) {
     const i = Number(index);
     const argNode = node.arguments[i];
     if (argNode && args[i]) args[i] = retargetIntLitCtx(args[i]!, argNode, kind);
   }
+  const doubles = argumentsBesideDouble(args, node.arguments, (i) => fixed[i] !== undefined);
+  if (doubles !== undefined) {
+    args.splice(0, args.length, ...doubles);
+    return;
+  }
+  if (intrinsicId === 'length' || intrinsicId === 'distance' || intrinsicId === 'dot') return;
   if (!mathTakesElem(intrinsicId, 'f32') && mathTakesElem(intrinsicId, 'i32')) {
     for (let i = 0; i < args.length; i++) {
       const argNode = node.arguments[i];
@@ -109,10 +110,6 @@ export function retargetIntrinsicLiterals(
     if (fixed[i] !== undefined) continue;
     const argNode = node.arguments[i];
     if (!argNode) continue;
-    if (intrinsicId === 'mix' && i === 2 && isF64(target)) {
-      args[i] = retargetIntLitCtx(args[i]!, argNode, f32T);
-      continue;
-    }
     args[i] = toPeer(args[i]!, argNode, target);
   }
 }

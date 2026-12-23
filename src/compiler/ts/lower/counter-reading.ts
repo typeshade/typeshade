@@ -206,7 +206,7 @@ export function lowerCounterAs(
   return counterAs(node, want, sourceFile, scope, diagnostics);
 }
 
-const isFloatScalar = (type: ShaderType): boolean => isF64(type) || typeKey(type) === 'f32';
+export const isFloatScalar = (type: ShaderType): boolean => isF64(type) || typeKey(type) === 'f32';
 
 export function readsCounterAs(
   want: ShaderType | undefined,
