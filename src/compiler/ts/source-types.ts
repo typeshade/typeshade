@@ -67,7 +67,7 @@ import {
   writesAnObject,
 } from './object-reference/places.js';
 import { isCodeSignature } from './syntax/code-signature.js';
-import { membersNamed } from './source-types/members.js';
+import { fieldsRead, membersNamed } from './source-types/members.js';
 export {
   eachOwn,
   loopsAround,
@@ -209,14 +209,15 @@ export class Reader {
       return undefined;
     }
     if (isPropertyAccessExpression(x)) {
-      const types = membersNamed(x.name.text, this.sourceFile)
+      const types = fieldsRead(x, this.sourceFile)
         .map((m) =>
           isMethodDeclaration(m) || isMethodSignatureDeclaration(m)
             ? undefined
             : (m as PropertyDeclaration).type,
         )
         .filter((t): t is TypeNode => t !== undefined);
-      return types.length === 1 ? types[0] : undefined;
+      const texts = new Set(types.map((type) => type.getText(this.sourceFile)));
+      return texts.size === 1 ? types[0] : undefined;
     }
     if (isElementAccessExpression(x)) return elementType(this.typeOf(x.expression));
     if (isCallExpression(x)) return fileFunction(x)?.type;

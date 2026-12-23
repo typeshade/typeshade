@@ -261,35 +261,21 @@ describe('issue 1309: a tree-origin integer keeps its two readings (D2)', () => 
   });
 
   it.each([
-    ['max', `return f32(max(h + h, ii));`, 'h + h', 'max', Math.max((h + h) | 0, ii)],
-    ['min', `return f32(min(h + h, ii));`, 'h + h', 'min', Math.min((h + h) | 0, ii)],
-    [
-      'clamp',
-      `return f32(clamp(h + h, ii, 10));`,
-      'h + h',
-      'clamp',
-      Math.min(Math.max((h + h) | 0, ii), 10),
-    ],
-    [
-      'max under a comparison',
-      `return max(h + h, ii) > 0 ? 1.0 : 0.0;`,
-      'h + h',
-      'max',
-      Math.max((h + h) | 0, ii) > 0 ? 1 : 0,
-    ],
-    [
-      'max of a binding',
-      `let d = h + h;\n  let e = max(d, ii);\n  return f32(e);`,
-      'd',
-      'max',
-      Math.max((h + h) | 0, ii),
-    ],
+    ['max', `return f32(max(h + h, ii));`, 'h + h', 'max'],
+    ['min', `return f32(min(h + h, ii));`, 'h + h', 'min'],
+    ['clamp', `return f32(clamp(h + h, ii, 10));`, 'h + h', 'clamp'],
+    ['sign', `return f32(sign(h + h));`, 'h + h', 'sign'],
+    ['max under a comparison', `return max(h + h, ii) > 0 ? 1.0 : 0.0;`, 'h + h', 'max'],
+    ['max of a binding', `let d = h + h;\n  let e = max(d, ii);\n  return f32(e);`, 'd', 'max'],
+    ['max of a pattern', `const [d, e] = [h + h, h];\n  return f32(max(d, ii));`, 'd', 'max'],
   ] as const)(
-    'review of #1358: a builtin beside a typed i32 refuses the operand, and its edit gives the value: %s',
-    (_, body, subject, at, value) => {
-      const source = program(H + body, 'f32');
-      bothRefuse(source, 'TS8003', unproven(subject, at, `i32(${subject})`));
-      expect(run(source.replace(`${at}(${subject},`, `${at}(i32(${subject}),`))).toBe(value);
+    'a builtin over a tree past i32 names no edit, which no i32 verifies (#2603, #2815): %s',
+    (_, body, subject, at) => {
+      bothRefuse(
+        program(H + body, 'f32'),
+        'TS8003',
+        `The compiler cannot prove that the u32 bits and the TypeScript value of "${subject}" agree, so the "${at}" does not say which value it means.`,
+      );
     },
   );
 
