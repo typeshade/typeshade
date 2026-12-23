@@ -32,7 +32,7 @@ import { refuseQualifierTypes, refuseRemovedQualifiers } from './decorated-form.
 import { warnMigrationForms } from './migration-warnings.js';
 import { emitWgslKept } from './source-file/wgsl-lowered.js';
 import { reportMisplacedDirective } from './source-file/misplaced-directive.js';
-import { settleLargeZeros } from './large-zero/settle.js';
+import { settleConstants } from './settle-constants.js';
 import { kernelLoopDiagnostics } from './kernel-loops.js';
 import { arrayLimitDiagnostics } from './array-limits/module-check.js';
 import { directiveStatementOf, USE_TYPESHADE } from './directive-statement.js';
@@ -40,11 +40,12 @@ import { hasUseTypeshadeDirective } from './directive.js';
 import { settleAll, settleLoweredStorageAccess } from './tagged/settle.js';
 import { withCapNotes } from './source-file/cap-notes.js';
 import { applyCells } from './function-values/cells/apply.js';
+import { refuseChangedLists } from './changed-list.js';
 import { refuseReplacedPlaces } from './replaced-place.js';
 import { sequenceEffects } from './sequence.js';
 import { analyzeSemantics, reportUndeclaredValues } from './semantic.js';
 import { reportWrittenReadings } from './lower/written-positions.js';
-import { collectModuleConsts } from './module-const.js';
+import { collectModuleConsts } from './module-const/collect-in-doubles.js';
 import { collectBindings } from './bindings.js';
 import { collectOverrides } from './overrides.js';
 import { collectModuleVars } from './module-vars.js';
@@ -54,7 +55,7 @@ import { collectStructs, emittedStructDecls } from './structs/with-shapes.js';
 import type { DeclaredSymbol, LoweredExpression } from './symbols.js';
 import { closeExpressionTable, openExpressionTable, recordAbstractConstTable } from './symbols.js';
 import { orderedStructDecls, typesOfFunctions, usedOptionalDecls } from './optional.js';
-import { optionalHelpersOf } from './optional/helpers.js';
+import { helpersCalledBy } from './optional/helpers.js';
 import { TS_CODES } from './codes.js';
 import {
   backendDiagnostic,
@@ -312,7 +313,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   vars = [...vars, ...applyCells(sourceFile, funcs, structs, names, diagnostics)];
   giveEntryLocations(sourceFile, diagnostics, structs, funcs);
   settleLoweredStorageAccess(sourceFile, { funcs, bindings, symbols }, diagnostics);
-  funcs.unshift(...optionalHelpersOf(funcs));
+  funcs.unshift(...helpersCalledBy(funcs, [consts, bindings, overrides, vars, structs]));
   const optionals = usedOptionalDecls([
     ...typesOfFunctions(funcs),
     ...structs.flatMap((s) => s.decl.fields.map((f) => f.type)),
@@ -334,6 +335,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
     overrides: [...overrides],
     vars: [...vars],
   });
+  refuseChangedLists(shape(), sourceFile, diagnostics);
   refuseReplacedPlaces(shape(), sourceFile, diagnostics);
   const builtIfs = sequenceEffects(shape(), sourceFile, diagnostics);
   for (const m of interstageMismatches(emittedStructDecls(structs), funcs, authorTypeText)) {
@@ -381,7 +383,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   reportWrittenReadings(sourceFile, diagnostics, editCheckOf(parsed, options, compileTsProgram));
   warnMigrationForms(sourceFile, diagnostics);
   vars = [...lowerCallCycles(sourceFile, funcs, vars, structs, declared, diagnostics)];
-  vars = settleLargeZeros(funcs, consts, vars);
+  vars = settleConstants(funcs, consts, vars);
   dropRepeatedDiagnostics(diagnostics);
   sortDiagnosticsByPosition(diagnostics);
   let wgsl: string | undefined;

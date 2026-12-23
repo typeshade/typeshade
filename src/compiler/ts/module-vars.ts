@@ -147,8 +147,8 @@ export function collectModuleVars(
       mutable: false,
       constValue: moduleScalarValue(c),
       indexConstValue: moduleIndexConst(c, scope),
+      ...valueExprBinding(c, scope),
       ...moduleConstant(sourceFile, c.name),
-      ...valueExprBinding(c),
     });
   }
   const writtenStatics = writtenStaticFields(sourceFile);

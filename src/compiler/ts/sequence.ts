@@ -6,10 +6,13 @@ import { eachExpr } from '../../core/ir/visit.js';
 import { isAtomicIntrinsic } from '../../core/intrinsics.js';
 import { callWrites, DISCARD_EFFECT, fnWrites, type FnWrites } from '../../core/passes/effects.js';
 import { namesVisibleIn } from '../../core/passes/fresh-names.js';
-import { collectLocals } from '../../core/passes/opt/expr-utils.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { diagnosticAtSpan } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
+import { noteNames } from './sequence/names.js';
+import { ObjectWrites, REPLACED_LATER } from './sequence/object-writes.js';
+import { namesOfItsOwn } from './sequence/own-names.js';
+import { referenceIn } from './sequence/references.js';
 import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
@@ -20,9 +23,11 @@ interface Child {
 }
 
 interface Fn {
+  readonly self: FuncDecl;
   readonly writes: FnWrites;
   readonly byName: ReadonlyMap<string, FuncDecl>;
   readonly locals: ReadonlySet<string>;
+  readonly objects: ObjectWrites;
   readonly taken: Set<string>;
   next: number;
   readonly sourceFile: SourceFile;
@@ -43,13 +48,15 @@ export function sequenceEffects(
   const built = new Map<Stmt, 'short-circuit' | 'conditional'>();
   const writes = fnWrites(m);
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
+  const objects = new ObjectWrites(m.funcs);
   for (const f of m.funcs) {
-    const locals = new Set<string>(f.params.filter((p) => p.mode !== 'inout').map((p) => p.name));
-    collectLocals(f.body, locals);
+    const locals = namesOfItsOwn(f, m);
     const fn: Fn = {
+      self: f,
       writes,
       byName,
       locals,
+      objects,
       taken: namesVisibleIn(m, f),
       next: 0,
       sourceFile,
@@ -176,6 +183,18 @@ function placeArg(x: Call, i: number, fn: Fn): boolean {
   return i === 0 && isAtomicIntrinsic(x.fn);
 }
 
+function readInPlace(x: Call, i: number, fn: Fn): boolean {
+  const object = referenceIn(x.args[i]!);
+  const later = x.args.slice(i + 1);
+  if (object === undefined || !later.some((a) => hasWrite(a, fn))) return false;
+  const fate = fn.objects.fateOf(object, later, fn.self);
+  if (fate === 'changed and replaced')
+    fn.diagnostics.push(
+      diagnosticAtSpan(fn.sourceFile, x.span, undefined, REPLACED_LATER, TS_CODES.UNSUPPORTED),
+    );
+  return fate === 'changed';
+}
+
 function fresh(fn: Fn): string {
   for (;;) {
     const name = `_seq${fn.next++}`;
@@ -191,52 +210,6 @@ function bind(e: Expr, out: Stmt[], fn: Fn): Expr {
   const span = e.op === 'call' ? e.span : undefined;
   out.push(span !== undefined ? { s: 'let', name, expr: e, span } : { s: 'let', name, expr: e });
   return { op: 'varref', type: e.type, name };
-}
-
-function noteNames(s: Stmt, taken: Set<string>): void {
-  const see = (e: Expr): void =>
-    eachExpr(e, (x) => {
-      if (x.op === 'varref' || x.op === 'param') taken.add(x.name);
-    });
-  switch (s.s) {
-    case 'let':
-      see(s.expr);
-      return;
-    case 'var':
-      if (s.init !== undefined) see(s.init);
-      return;
-    case 'assign':
-    case 'assignOp':
-      see(s.target);
-      see(s.expr);
-      return;
-    case 'call':
-      see(s.expr);
-      return;
-    case 'return':
-      if (s.expr !== undefined) see(s.expr);
-      return;
-    case 'if':
-      for (const a of s.arms) {
-        see(a.cond);
-        for (const b of a.body) noteNames(b, taken);
-      }
-      for (const b of s.elseBody ?? []) noteNames(b, taken);
-      return;
-    case 'for':
-      noteNames(s.init, taken);
-      see(s.cond);
-      noteNames(s.update, taken);
-      for (const b of s.body) noteNames(b, taken);
-      return;
-    case 'switch':
-      see(s.scrut);
-      for (const c of s.cases) for (const b of c.body) noteNames(b, taken);
-      for (const b of s.defaultBody ?? []) noteNames(b, taken);
-      return;
-    default:
-      return;
-  }
 }
 
 function seqList(
@@ -261,6 +234,8 @@ function seqList(
 }
 
 function seqPlace(p: Expr, out: Stmt[], fn: Fn, after: ReadonlySet<string>): Expr {
+  if (p.op === 'construct')
+    return { ...p, args: p.args.map((a) => (referenceIn(a) ? seqPlace(a, out, fn, after) : a)) };
   const idxs: Expr[] = [];
   const collect = (e: Expr): void => {
     if (e.op === 'member') collect(e.base);
@@ -311,7 +286,7 @@ function seqNode(e: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
   switch (e.op) {
     case 'call': {
       const args = seqList(
-        e.args.map((expr, i) => ({ expr, place: placeArg(e, i, fn) })),
+        e.args.map((expr, i) => ({ expr, place: placeArg(e, i, fn) || readInPlace(e, i, fn) })),
         out,
         fn,
       );
