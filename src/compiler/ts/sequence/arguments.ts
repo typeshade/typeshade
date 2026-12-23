@@ -38,14 +38,16 @@ interface Objects {
   readonly fromCall?: boolean;
 }
 
-function objectsIn(e: Expr, fn: Fn): Objects {
+function objectsIn(e: Expr, fn: Fn, asksCalls: boolean): Objects {
   if (isCopy(e)) return { places: [], settled: false };
   if (isPlace(e)) return { places: [e], settled: true };
   if (isConstant(e)) return { places: [], settled: true };
-  if (e.op === 'construct' && optionalInner(e.type) !== undefined) return objectsIn(e.args[0]!, fn);
-  if (e.op !== 'select') return { places: objectsGivenBy(e, fn), settled: false, fromCall: true };
+  if (e.op === 'construct' && optionalInner(e.type) !== undefined)
+    return objectsIn(e.args[0]!, fn, asksCalls);
+  if (e.op !== 'select')
+    return { places: asksCalls ? objectsGivenBy(e, fn) : [], settled: false, fromCall: true };
   const arms = [e.ifTrue, e.ifFalse];
-  const inside = arms.map((arm) => objectsIn(arm, fn));
+  const inside = arms.map((arm) => objectsIn(arm, fn, asksCalls));
   const runs = arms.some((arm) => hasWrite(arm, fn) || pendingIn(arm, fn).length > 0);
   return {
     places: inside.flatMap((o) => o.places),
@@ -142,8 +144,8 @@ export function argumentsOf(call: Call, fn: Fn): Child[] {
     if (placeArg(call, i, fn)) return writtenArgument(call, i, later, fn);
     if (isReadAtCall(expr)) return { expr, live: true, place: isPlace(expr) };
     if (!fn.byName.has(call.fn) || !isReference(expr.type)) return { expr };
-    const { places, settled, fromCall } = objectsIn(expr, fn);
     const runs = runsAny(later, fn);
+    const { places, settled, fromCall } = objectsIn(expr, fn, runs);
     const waiting = runs ? waitingStatements(fn) : new Map();
     const fates = runs ? places.map((o) => fn.objects.fateOf(o, later, fn.self, waiting)) : [];
     const written = fates.some((fate) => fate.startsWith('changed'));
