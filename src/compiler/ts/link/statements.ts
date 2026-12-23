@@ -15,6 +15,7 @@ import {
   isDecorator,
   isEnumDeclaration,
   isFunctionDeclaration,
+  isFunctionExpression,
   isIdentifier,
   isInterfaceDeclaration,
   isModuleDeclaration,
@@ -42,11 +43,10 @@ export function topStatementOf(node: Node): Statement | undefined {
 }
 
 export function isTopLevelDeclaration(decl: Node): boolean {
-  if (isVariableDeclaration(decl) || isBindingElement(decl)) {
-    const stmt = topStatementOf(decl);
-    return stmt !== undefined && isVariableStatement(stmt);
-  }
-  return decl.parent !== undefined && isSourceFile(decl.parent);
+  let held = decl;
+  while (isBindingElement(held)) held = held.parent.parent;
+  const stmt = isVariableDeclaration(held) ? held.parent.parent : held;
+  return stmt.parent !== undefined && isSourceFile(stmt.parent);
 }
 
 export function declaresLocalName(id: Identifier, respelled: ReadonlySet<string>): boolean {
@@ -54,6 +54,7 @@ export function declaresLocalName(id: Identifier, respelled: ReadonlySet<string>
   if (
     isClassDeclaration(parent) ||
     isModuleDeclaration(parent) ||
+    isFunctionExpression(parent) ||
     isTypeParameterDeclaration(parent)
   )
     return parent.name === id && respelled.has(id.text);
