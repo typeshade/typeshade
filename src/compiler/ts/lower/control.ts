@@ -1,5 +1,6 @@
 import { asOneUnit } from '../sequence/moved.js';
 import {
+  counterNamed,
   counterShown,
   headerText,
   lowerHeaderClause,
@@ -27,7 +28,9 @@ import { boolT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { analyzeCountedFor, type CountedLoop, boundWrittenIn } from '../loop-bound/counted-for.js';
+import { refusedFloatHeader } from '../loop-bound/float-header.js';
 import { openLoopError } from '../loop-bound/open-loop.js';
+import { storesCounter } from './control/stores-counter.js';
 import { isIntegerLiteralTree } from '../lit-coerce.js';
 import { withSpan } from '../span.js';
 import { TS_CODES } from '../codes.js';
@@ -135,7 +138,7 @@ function lowerForLoop(
           if (!one) return undefined;
           withSpan(one, sourceFile, single ? init : decl);
           lowered = [one];
-          if (single) counter = one;
+          if (single && typeKey(one.type) !== 'f64') counter = one;
         } else {
           const before = diagnostics.length;
           const list = scope.lower.declarationList(
@@ -227,12 +230,13 @@ function lowerForLoop(
       }
     }
     if (counted === undefined) {
-      const err = openLoopError(
-        cond,
-        scope,
-        bodyHasExit(node.statement),
-        `for (${headerText(node, sourceFile)})`,
-      );
+      const hasExit = bodyHasExit(node.statement);
+      const writtenInBody = (name: string): boolean =>
+        counterNamed(node, name) === undefined ||
+        storesCounter(node.statement, counterNamed(node, name)!);
+      const err =
+        openLoopError(cond, scope, hasExit, `for (${headerText(node, sourceFile)})`) ??
+        (hasExit ? undefined : refusedFloatHeader(pre, cond, update, scope, writtenInBody));
       if (err) {
         pushDiag(diagnostics, sourceFile, node, err.message, err.code);
         return undefined;

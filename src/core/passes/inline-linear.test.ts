@@ -447,9 +447,9 @@ describe('inlineLinearAll — conservative exclusions', () => {
     const inlineP = { name: 'inline', transformIR: inlineLinearAll };
     const mangleP = { name: 'mangle', transformIR: (x: ModuleDecl) => mangleModule(x).module };
     const countFns = (src: string): number => (src.match(/^fn /gm) ?? []).length;
-    // The df64 closure for one add is twoSum / quickTwoSum / add / narrow, + `kf`.
-    expect(countFns(emitModule(mf, { plugins: [inlineP, mangleP] }))).toBe(5);
-    expect(countFns(emitModule(mf, { plugins: [mangleP, inlineP] }))).toBe(5);
+    // The df64 closure for one add is twoSum / quickTwoSum / addInRange / add / narrow, + `kf`.
+    expect(countFns(emitModule(mf, { plugins: [inlineP, mangleP] }))).toBe(6);
+    expect(countFns(emitModule(mf, { plugins: [mangleP, inlineP] }))).toBe(6);
   });
 });
 

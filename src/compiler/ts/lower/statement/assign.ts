@@ -13,7 +13,7 @@ import {
   isSpreadElement,
 } from 'typescript/ast/is';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
-import { isVec, u32T, type ShaderType } from '../../../../core/ir/types.js';
+import { isVec, isVec64, u32T, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { LoweringScope, authorTypeText, cloneIr } from '../../context.js';
 import { parseSwizzle } from '../../swizzle.js';
@@ -47,7 +47,8 @@ export function splitSwizzleWrite(
 ): Stmt | Stmt[] | undefined {
   if (stmt === undefined || (stmt.s !== 'assign' && stmt.s !== 'assignOp')) return stmt;
   const t = stmt.target;
-  if (t.op !== 'member' || !isVec(t.base.type) || t.field.length < 2) return stmt;
+  if (t.op !== 'member' || t.field.length < 2) return stmt;
+  if (!isVec(t.base.type) && !isVec64(t.base.type)) return stmt;
   const out: Stmt[] = [];
   const base = bindIndexes(t.base, scope, out);
   const read: Expr = { ...t, base };

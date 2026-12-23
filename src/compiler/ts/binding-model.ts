@@ -1,3 +1,4 @@
+import type { OneNumber } from './loop-bound/float-exact.js';
 import type { AbstractConst, Carried } from './abstract-const/types.js';
 import type { InferredValue } from './use-inference.js';
 import type { ShaderType } from '../../core/ir/types.js';
@@ -37,6 +38,7 @@ export interface Binding {
   readonly type: ShaderType;
   readonly mutable: boolean;
   readonly constValue?: number | boolean | undefined;
+  readonly oneNumber?: OneNumber | undefined;
   readonly abstract?: AbstractConst | undefined;
   readonly untypedInteger?: number | undefined;
   readonly untypedCounter?: { readonly exactInF32: boolean };
@@ -54,6 +56,20 @@ export interface Binding {
 }
 
 export const writeRules = (b: Binding): Binding => b.capture?.of ?? b;
+
+export type ValueFacts = Pick<Binding, 'constValue' | 'abstract' | 'inferred' | 'carries'>;
+
+export const valueFactsOf = (b: Binding): ValueFacts => ({
+  ...(b.constValue !== undefined && !b.mutable ? { constValue: b.constValue } : {}),
+  ...(b.abstract !== undefined ? { abstract: b.abstract } : {}),
+  ...(b.inferred !== undefined ? { inferred: b.inferred } : {}),
+  ...(b.carries !== undefined ? { carries: b.carries } : {}),
+});
+
+export const capturedFactsOf = (of: Binding): ValueFacts & Pick<Binding, 'mutable'> => ({
+  mutable: of.mutable,
+  ...valueFactsOf(of),
+});
 
 export const irNameOf = (b: Binding): string => b.irName ?? b.name;
 

@@ -15,7 +15,7 @@ export interface VectorForm {
   readonly types: readonly string[];
 }
 
-const NATIVE: readonly Element[] = ['f32', 'i32', 'u32', 'bool'];
+const ELEMENTS: readonly Element[] = ['f32', 'i32', 'u32', 'bool', 'f64'];
 
 const takesVectors = (form: VectorForm): boolean =>
   form.generic && form.types.some((type) => parseVectorType(type) !== undefined);
@@ -44,7 +44,7 @@ function laneText(form: VectorForm, letters: string, type: string): string {
 function valueText(form: VectorForm, type: string): string {
   const from = parseVectorType(type);
   if (from === undefined) return t.everyComponent(scalarArgument(form, type));
-  if (form.generic) {
+  if (form.generic && from.element !== 'f64') {
     if (type === `vec${String(form.lanes)}`) return t.copyParam(type);
     return t.convertToF32Param(type, vectorTypeName(from.element, form.lanes));
   }
@@ -69,8 +69,11 @@ function typeParameters(form: VectorForm): FormText['typeParams'] {
   if (form.typeParameter === 'none') return undefined;
   if (takesVectors(form)) return { T: t.leftOutType };
   if (form.typeParameter === 'open') return { T: t.boolResultType };
-  const last: Element = form.types.length === 0 ? 'bool' : 'f64';
-  return { T: t.resultElementType(['f32', 'i32', 'u32', last]) };
+  return {
+    T: t.resultElementType(
+      form.types.length === 0 ? ELEMENTS : ELEMENTS.filter((element) => element !== 'bool'),
+    ),
+  };
 }
 
 export function vectorText(form: VectorForm): FormText {
@@ -105,7 +108,7 @@ export function vectorForms(
     ...over,
   });
   const forms: VectorForm[] = [];
-  if (element !== 'f64') forms.push(make([]));
+  forms.push(make([]));
   if (lanes === 2) forms.push(make([scalar, scalar]));
   if (lanes === 3)
     forms.push(
@@ -129,15 +132,7 @@ export function vectorForms(
       make(Array<string>(lanes).fill('bool'), { typeParameter: 'open' }),
       make(['bool'], { typeParameter: 'open' }),
     );
-  if (element !== 'f64')
-    for (const other of NATIVE)
-      if (other !== element) forms.push(make([vectorTypeName(other, lanes)]));
-  if (element === 'f32')
-    forms.push(
-      make([vectorTypeName('f64', lanes)], {
-        generic: false,
-        typeParameter: 'none',
-      }),
-    );
+  for (const other of ELEMENTS)
+    if (other !== element) forms.push(make([vectorTypeName(other, lanes)]));
   return forms;
 }

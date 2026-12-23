@@ -7,26 +7,35 @@ import type { Expr, ModuleDecl, Stmt } from '../ir/nodes.js';
 import { stageOf } from '../ir/index.js';
 import { eachExpr, mapStmtExpr } from '../ir/visit.js';
 import { mapExpr } from './opt/ir-transform.js';
-import { checkedOperand } from './const-bind.js';
 import { collectLocals } from './opt/expr-utils/statements.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
-import type { Env } from './const-value.js';
+import { asModuleConstant } from './constant-literals.js';
 
-export function liftRunTimeConstants(m: ModuleDecl, floating: readonly Env[]): ModuleDecl {
+export function liftRunTimeConstants(
+  m: ModuleDecl,
+  refused: (e: Expr) => boolean,
+  settle: (initializer: Expr) => Expr = (e) => e,
+): ModuleDecl {
   const taken = declaredNames(m);
   m.externs?.forEach((x) => taken.add(x.name));
   const spelled = new Map<string, string>();
   const spell = (name: string): void => {
-    let spelling = `_k_${name.replace(/\W/g, '_')}`;
-    while (taken.has(spelling)) spelling += '_';
+    const stem = name.replace(/[\W_]+/g, '_').replace(/^_|_$/g, '');
+    const base = `_k_${stem || 'value'}`;
+    let spelling = taken.has(base) ? `${base}_` : base;
+    for (let n = 1; taken.has(spelling); n++) spelling = `${base}_${String(n)}`;
     taken.add(spelling);
     spelled.set(name, spelling);
   };
+  const functions = new Set(m.funcs.map((f) => f.name));
   const taints = (e: Expr | undefined): boolean => {
     let hit = false;
     if (e) {
       eachExpr(e, (x) => {
-        hit ||= (x.op === 'constref' && spelled.has(x.name)) || !!checkedOperand(x, floating);
+        hit ||=
+          (x.op === 'constref' && spelled.has(x.name)) ||
+          (x.op === 'call' && functions.has(x.fn)) ||
+          refused(x);
       });
     }
     return hit;
@@ -59,7 +68,7 @@ export function liftRunTimeConstants(m: ModuleDecl, floating: readonly Env[]): M
           ? lateVars.map((v): Stmt => ({
               s: 'assign',
               target: { op: 'varref', type: v.type, name: to(v.name) },
-              expr: v.init!,
+              expr: asModuleConstant(settle(v.init!)),
             }))
           : []),
         ...fn.body,
@@ -67,7 +76,10 @@ export function liftRunTimeConstants(m: ModuleDecl, floating: readonly Env[]): M
       const lets = m.consts.reduceRight<Stmt[]>(
         (acc, c) =>
           used.has(c.name)
-            ? [{ s: 'let', name: to(c.name), expr: read(c.valueExpr!) }, ...acc]
+            ? [
+                { s: 'let', name: to(c.name), expr: asModuleConstant(settle(read(c.valueExpr!))) },
+                ...acc,
+              ]
             : acc,
         [],
       );

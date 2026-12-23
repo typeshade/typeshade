@@ -3,6 +3,7 @@ import { EFFECTFUL_INTRINSICS } from '../../../core/passes/effects.js';
 import { eachExpr } from '../../../core/ir/visit.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { RevertibleNames } from './revertible-names.js';
+import { holding } from '../chosen-f32/held-value.js';
 import { StandingMoves, type MovedFrom } from './standing-moves.js';
 import { asOneUnit, heldForOrder, movedInto, movedTempOf } from '../sequence/moved.js';
 
@@ -57,15 +58,27 @@ export abstract class MovedStatements extends RevertibleNames {
   }
 
   hoistTemp(prefix: string, init: Expr, from: MovedFrom): Expr {
-    return this.movedOnce(from, prefix, [init], init.type, false, (name) => [
-      { s: 'let', name, expr: init },
-    ]);
+    return this.movedOnce(
+      from,
+      prefix,
+      [init],
+      init.type,
+      false,
+      (name) => [{ s: 'let', name, expr: init }],
+      [init],
+    );
   }
 
   hoistOperand(prefix: string, operand: Expr, from: MovedFrom): Expr {
-    return this.movedOnce(from, prefix, [operand], operand.type, false, (name) => [
-      heldForOrder({ s: 'let', name, expr: operand }),
-    ]);
+    return this.movedOnce(
+      from,
+      prefix,
+      [operand],
+      operand.type,
+      false,
+      (name) => [heldForOrder({ s: 'let', name, expr: operand })],
+      [operand],
+    );
   }
 
   private movedOnce(
@@ -75,15 +88,16 @@ export abstract class MovedStatements extends RevertibleNames {
     type: ShaderType,
     mutable: boolean,
     make: (name: string) => Stmt[],
+    held: readonly Expr[],
   ): Expr {
     const standing = this.moves.tempOf(from, prefix, parts, this.hoisted);
-    if (standing !== undefined) return { ...standing };
+    if (standing !== undefined) return holding({ ...standing }, ...held);
     const name = this.defineTemp(prefix, type, mutable);
     const statements = make(name).map((s) => movedInto(name, s));
     this.hoisted.push(...statements);
     const temp: Expr = { op: 'varref', type, name };
     this.moves.record(from, { prefix, parts, temp, statements });
-    return { ...temp };
+    return holding({ ...temp }, ...held);
   }
 
   runsCode(e: Expr): boolean {
@@ -101,9 +115,15 @@ export abstract class MovedStatements extends RevertibleNames {
   }
 
   hoistVar(prefix: string, init: Expr, from: MovedFrom): Expr {
-    return this.movedOnce(from, prefix, [init], init.type, true, (name) => [
-      { s: 'var', name, type: init.type, init },
-    ]);
+    return this.movedOnce(
+      from,
+      prefix,
+      [init],
+      init.type,
+      true,
+      (name) => [{ s: 'var', name, type: init.type, init }],
+      [init],
+    );
   }
 
   selectWithSetup(
@@ -118,17 +138,25 @@ export abstract class MovedStatements extends RevertibleNames {
       return { op: 'select', type: ifTrue.type, cond, ifTrue, ifFalse };
     const { type } = ifTrue;
     const parts = [cond, ...yes, ...no, ifTrue, ifFalse];
-    return this.movedOnce(from, '_opt_branch', parts, type, true, (name) => {
-      const target: Expr = { op: 'varref', type, name };
-      return [
-        { s: 'var', name, type },
-        {
-          s: 'if',
-          arms: [{ cond, body: asOneUnit(yes, [{ s: 'assign', target, expr: ifTrue }]) }],
-          elseBody: asOneUnit(no, [{ s: 'assign', target, expr: ifFalse }]),
-        },
-      ];
-    });
+    return this.movedOnce(
+      from,
+      '_opt_branch',
+      parts,
+      type,
+      true,
+      (name) => {
+        const target: Expr = { op: 'varref', type, name };
+        return [
+          { s: 'var', name, type },
+          {
+            s: 'if',
+            arms: [{ cond, body: asOneUnit(yes, [{ s: 'assign', target, expr: ifTrue }]) }],
+            elseBody: asOneUnit(no, [{ s: 'assign', target, expr: ifFalse }]),
+          },
+        ];
+      },
+      [ifTrue, ifFalse],
+    );
   }
 
   matchWithSetup(
@@ -147,19 +175,29 @@ export abstract class MovedStatements extends RevertibleNames {
         default: arms[last]!.value,
       };
     const parts = [scrutinee, ...arms.flatMap((a) => [...a.setup, a.value])];
-    return this.movedOnce(from, '_held', parts, type, true, (name) => {
-      const target: Expr = { op: 'varref', type, name };
-      const bodies = arms.map((a) => asOneUnit(a.setup, [{ s: 'assign', target, expr: a.value }]));
-      return [
-        { s: 'var', name, type },
-        {
-          s: 'switch',
-          scrut: scrutinee,
-          cases: bodies.slice(0, last).map((body, tag) => ({ values: [tag], body })),
-          defaultBody: bodies[last]!,
-        },
-      ];
-    });
+    return this.movedOnce(
+      from,
+      '_held',
+      parts,
+      type,
+      true,
+      (name) => {
+        const target: Expr = { op: 'varref', type, name };
+        const bodies = arms.map((a) =>
+          asOneUnit(a.setup, [{ s: 'assign', target, expr: a.value }]),
+        );
+        return [
+          { s: 'var', name, type },
+          {
+            s: 'switch',
+            scrut: scrutinee,
+            cases: bodies.slice(0, last).map((body, tag) => ({ values: [tag], body })),
+            defaultBody: bodies[last]!,
+          },
+        ];
+      },
+      arms.map((a) => a.value),
+    );
   }
 
   hoistMark(): number {

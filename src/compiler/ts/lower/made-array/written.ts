@@ -87,27 +87,37 @@ export function writtenOf(stub: FuncDecl, param: string, lengths: readonly Expr[
     : 'some';
 }
 
-export function markWrites(stub: FuncDecl, param: string): string {
+export function markWrites(
+  stub: FuncDecl,
+  param: string,
+  movesIndex: (store: WholeWrite) => boolean,
+): string {
   const name = freeParamName(stub, `${param}_written`);
+  const at = freeParamName(stub, `${param}_at`);
   const one: Expr = { op: 'lit', type: u32T, value: 1 };
-  (stub as { body: readonly Stmt[] }).body = mapBlock(stub.body, (st) =>
-    isWholeWrite(st, param)
-      ? [
-          st,
-          inTheUnitOf(st, {
-            s: 'assign',
-            target: {
-              op: 'index',
-              type: u32T,
-              base: { op: st.target.base.op as 'param', type: MARKS, name },
-              idx: st.target.idx,
-            },
-            expr: one,
-            ...(st.span !== undefined ? { span: st.span } : {}),
-          }),
-        ]
-      : undefined,
-  );
+  let bound = 0;
+  (stub as { body: readonly Stmt[] }).body = mapBlock(stub.body, (st) => {
+    if (!isWholeWrite(st, param)) return undefined;
+    const span = st.span !== undefined ? { span: st.span } : {};
+    const lead: Stmt[] = [];
+    let idx = st.target.idx;
+    if (movesIndex(st)) {
+      const once = freeParamName(stub, `${at}${String(bound++)}`);
+      lead.push(inTheUnitOf(st, { s: 'let', name: once, expr: idx, ...span }));
+      idx = { op: 'varref', type: idx.type, name: once };
+    }
+    const base = { op: st.target.base.op as 'param', type: MARKS, name };
+    return [
+      ...lead,
+      { ...st, target: { ...st.target, idx } },
+      inTheUnitOf(st, {
+        s: 'assign',
+        target: { op: 'index', type: u32T, base, idx },
+        expr: one,
+        ...span,
+      }),
+    ];
+  });
   (stub.params as FuncDecl['params'][number][]).push({ name, type: MARKS, mode: 'inout' });
   return name;
 }

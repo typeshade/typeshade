@@ -125,6 +125,18 @@ describe('the type a remedy spells is the one an author writes', () => {
       names: 'declare const dv: storage<array<vec2f64>, "read_write">',
     },
     {
+      what: 'a lane of a vector of doubles',
+      decl: 'declare const dv: storage<array<vec2f64>, "read">',
+      body: 'dv[gid.x].x = 1.',
+      names: 'declare const dv: storage<array<vec2f64>, "read_write">',
+    },
+    {
+      what: 'a column of a matrix of doubles',
+      decl: 'declare const md: storage<mat3<f64>, "read">',
+      body: 'md[0] = vec3f64(1., 2., 3.)',
+      names: 'declare const md: storage<mat3x3<f64>, "read_write">',
+    },
+    {
       what: 'a struct',
       decl: 'declare const p: storage<Params, "read">',
       body: 'p.scale = 1.',
@@ -423,18 +435,11 @@ describe('a refusal names no line when it could not make the line good', () => {
     says: readonly string[];
   }[] = [
     {
-      what: 'an f64 matrix, which no access mode makes indexable',
-      read: 'declare const md: storage<mat3<f64>>',
-      writable: 'declare const md: storage<mat3<f64>, "read_write">',
-      body: 'md[0] = vec3f64(f64(1.), f64(2.), f64(3.))',
-      says: ['TS8003 Cannot index mat3x3<f64>.'],
-    },
-    {
       what: 'a matrix with no emulated-double form, recovered',
       read: 'declare const mnd: storage<mat2x3<f64>, "read">',
       writable: 'declare const mnd: storage<mat2x3<f64>, "read_write">',
       body: 'mnd[0] = vec3f64(f64(1.), f64(2.), f64(3.))',
-      says: ['TS8027 mat2x3<f64> has no emulated-double form'],
+      says: ['TS8027 mat2x3<f64> is not supported yet: a matrix of doubles is square'],
     },
     {
       what: 'an array of an unknown element type, recovered',
@@ -445,13 +450,6 @@ describe('a refusal names no line when it could not make the line good', () => {
         'TS8002 Unknown type "vec2h"',
         'TS8004 Unknown function "vec2h". Did you mean "vec2"?',
       ],
-    },
-    {
-      what: 'a lane of an emulated-double vector, which is a read on either mode',
-      read: 'declare const dv: storage<array<vec2f64>>',
-      writable: 'declare const dv: storage<array<vec2f64>, "read_write">',
-      body: 'dv[0].x = f64(1.)',
-      says: ['TS8018 Cannot assign to the lane ".x" of a vec2f64'],
     },
     {
       what: 'a swizzle that names a component twice',
@@ -477,7 +475,7 @@ describe('a refusal names no line when it could not make the line good', () => {
       what: 'a matrix with no emulated-double form',
       decl: 'declare const mnd: storage<mat2x3<f64>, "read">',
       body: 'mnd = mat2x3(vec3(1.), vec3(2.))',
-      first: 'TS8027 mat2x3<f64> has no emulated-double form',
+      first: 'TS8027 mat2x3<f64> is not supported yet: a matrix of doubles is square',
     },
     {
       what: 'a scalar this surface does not have',
@@ -621,9 +619,9 @@ describe('every refusal that names a line is pinned above', () => {
     { file: 'lower/function-signature/stage.ts', sites: 1, lines: 0, note: 'an attribute edit' },
     {
       file: 'lower/expression/kindless-division.ts',
-      sites: 3,
+      sites: 4,
       lines: 0,
-      note: "names `u32(0xF0000000) >> 28` for a `>>` over a written number only a u32 holds whose u32 and TypeScript readings differ: an expression, not a declaration; `use-inference.test.ts` applies it and holds the result to compile clean in both halves with the u32 value (issue 1261, the owner's decision of 2026-11-11). The second names the edit for a `/` of a tree of written integers whose quotient is no integer (verdict 4 of THE RULE in `lit-coerce.ts`): `f32(1 | 2) / 2`, or `i32(1 << 3) / 3` beside an integer peer; `use-inference.test.ts` applies each and holds it to compile clean in both halves (D-b). The third names the one edit that chooses the division of a tree whose operand no integer type holds, `f32(4294967296)/3`, where the module's edits do not compile together (the owner's decision of 2026-11-12); `use-inference.test.ts` applies it and holds that the refusal is gone and no error is added in both halves.",
+      note: "names `u32(0xF0000000) >> 28` for a `>>` over a written number only a u32 holds whose u32 and TypeScript readings differ: an expression, not a declaration; `use-inference.test.ts` applies it and holds the result to compile clean in both halves with the u32 value (issue 1261, the owner's decision of 2026-11-11). The second names the edit for a `/` of a tree of written integers whose quotient is no integer (verdict 4 of THE RULE in `lit-coerce.ts`): `f32(1 | 2) / 2`, or `i32(1 << 3) / 3` beside an integer peer; `use-inference.test.ts` applies each and holds it to compile clean in both halves (D-b). The third names the one edit that chooses the division of a tree whose operand no integer type holds, `f32(4294967296)/3`, where the module's edits do not compile together (the owner's decision of 2026-11-12); `use-inference.test.ts` applies it and holds that the refusal is gone and no error is added in both halves. The fourth names the comparison of the quotient beside a typed integer in f32, `f32(5 | 0) / 2 > f32(ii)`, an expression; `issue-2603-typed-comparison-edit.test.ts` applies it in both halves (the owner's decision of 2026-12-22).",
     },
     {
       file: 'lower/function-types.ts',
@@ -639,9 +637,15 @@ describe('every refusal that names a line is pinned above', () => {
     },
     {
       file: 'abstract-const.ts',
-      sites: 3,
+      sites: 2,
       lines: 0,
-      note: 'names one edit for a `/` that reaches a constant of no fixed type, built from the source of the `/`: the constant declared with the type the position asks, or the `/` with each value converted; the author chooses which division is meant, so no case pastes it mechanically here; `abstract-const.test.ts` applies each edit and holds the result to compile clean in both halves (change 0134). The second names the edit for a `/` over a bitwise expression of written integers, `f32(1 | 2) / 2` or the declaration with its type for a `/=`; `use-inference.test.ts` applies each and holds it to compile clean in both halves (issue 1261, D-b). The third names `f32(…)` around a tree of written integers in a position that takes an `f32` (`Write \"f32(K)\" for the float value.`, E3 of 2026-11-13); the module\'s check verifies it, and `ts-syntax.test.ts` and `use-inference.test.ts` apply it in both halves',
+      note: 'names one edit for a `/` that reaches a constant of no fixed type, built from the source of the `/`: the constant declared with the type the position asks, or the `/` with each value converted; the author chooses which division is meant, so no case pastes it mechanically here; `abstract-const.test.ts` applies each edit and holds the result to compile clean in both halves (change 0134). The second names the edit for a `/` over a bitwise expression of written integers, `f32(1 | 2) / 2` or the declaration with its type for a `/=`; `use-inference.test.ts` applies each and holds it to compile clean in both halves (issue 1261, D-b)',
+    },
+    {
+      file: 'abstract-const/message-edits.ts',
+      sites: 1,
+      lines: 0,
+      note: 'names `f32(…)` around a tree of written integers in a position that takes an `f32` (`Write "f32(K)" for the float value.`, E3 of 2026-11-13); the module\'s check verifies it, and `ts-syntax.test.ts` and `use-inference.test.ts` apply it in both halves',
     },
     {
       file: 'abstract-const/edit-patterns.ts',

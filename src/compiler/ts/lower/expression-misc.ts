@@ -25,6 +25,7 @@ import { declaresParamDefault, requiredParamCount } from './param-defaults.js';
 import { defaultInScope, refuseHiddenReference } from './default-readers.js';
 import { refuseUnsupportedDefault } from './local-default-reads.js';
 import { absentLiteral, absentOf, isOptional, optionalInner, presentOf } from '../optional.js';
+import { holdsDoubles } from '../widen-to-double.js';
 import { convertOptional, lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
 import { functionTypeOf, shapeOf } from './function-types.js';
 import type { FunctionShape } from './function-types.js';
@@ -235,7 +236,7 @@ export function lowerUserCall(
     const argNode = written[i - leading.length]!;
     const want = decl.params[i]!.type;
     args[i] = retargetIntLitCtx(args[i]!, argNode, want);
-    args[i] = readonlyClassUpcast(args[i]!, want, scope, sourceFile);
+    args[i] = readonlyClassUpcast(args[i]!, want, argNode, scope, sourceFile);
     args[i] = reportIntLitRange(args[i]!, argNode, want, sourceFile, diagnostics) ?? args[i]!;
     if (!isOptional(want) && refuseOptionalUse(args[i], argNode, sourceFile, diagnostics))
       return undefined;
@@ -299,8 +300,9 @@ export function mathResultType(fn: string, args: readonly Expr[]): ShaderType {
   );
   if (fromTable !== undefined) return fromTable;
   const first = args[0]!.type;
-  if ((fn === 'length' || fn === 'distance' || fn === 'dot') && first.kind === 'vec64') return f64T;
-  if (fn === 'length' || fn === 'distance' || fn === 'dot' || fn === 'determinant') return f32T;
+  if (fn === 'length' || fn === 'distance' || fn === 'dot' || fn === 'determinant') {
+    return holdsDoubles(first) ? f64T : f32T;
+  }
   if (fn === 'transpose' && first.kind === 'mat') {
     return { kind: 'mat', cols: first.rows, rows: first.cols, elem: first.elem };
   }

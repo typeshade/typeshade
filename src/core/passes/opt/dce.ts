@@ -2,8 +2,8 @@
 //
 // Drops a function-local `let`/`var` whose name is never read, and a `call` statement
 // whose call has no effect. Conservative + safe: exprs are pure EXCEPT for a call to a
-// function that writes a binding or its caller's value, or to an effectful intrinsic
-// (passes/effects.ts), so an unread binding whose initializer has no effect has no observable
+// function that writes a binding or its caller's value or can `discard`, or to an effectful
+// intrinsic (passes/effects.ts), so an unread binding whose initializer has no effect has no observable
 // effect, and a `call` statement is kept exactly when its call has one (issue #47). An unread
 // binding whose initializer DOES have an effect keeps it: `const r = rng.next()` with `r`
 // never read still advances `rng`, so the binding becomes the call statement it amounts to.
@@ -34,6 +34,7 @@ import {
   fnWrites,
   type FnWrites,
 } from '../effects.js';
+import { withoutEmptyControl } from './dce/empty-control.js';
 import { isKnownIntrinsic } from '../../intrinsics.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../ir/visit.js';
 
@@ -41,16 +42,6 @@ import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../ir/visit
 // Key this proof by the inherited effect table, so a one-function optimization view
 // keeps the ORIGINAL whole-module proof. Cycles and missing bodies remain unknown.
 const discardableFunctions = new WeakMap<FnWrites, ReadonlySet<string>>();
-
-function bodyDiscards(body: readonly Stmt[]): boolean {
-  let found = false;
-  const scan = (s: Stmt): void => {
-    if (s.s === 'discard') found = true;
-    eachStmtExpr(s, () => {}, scan);
-  };
-  for (const s of body) scan(s);
-  return found;
-}
 
 function canDiscard(e: Expr, writes: FnWrites, pure: ReadonlySet<string>): boolean {
   if (exprHasEffect(e, writes)) return false;
@@ -79,8 +70,7 @@ export function prepareDce(m: ModuleDecl): void {
         pure.has(f.name) ||
         (writes.get(f.name)?.size ?? 0) > 0 ||
         f.params.some((p) => p.mode === 'inout') ||
-        bodyHasRaw(f.body) ||
-        bodyDiscards(f.body)
+        bodyHasRaw(f.body)
       )
         continue;
       let safe = true;
@@ -209,6 +199,11 @@ function dropDead(
   scalarStores: ReadonlySet<string>,
 ): Stmt[] {
   const out: Stmt[] = [];
+  const block = (b: readonly Stmt[]): Stmt[] => dropDead(b, used, writes, pure, scalarStores);
+  const pushUnlessEmpty = (s: Stmt): void => {
+    const kept = withoutEmptyControl(s, (e) => canDiscard(e, writes, pure));
+    if (kept !== undefined) out.push(kept);
+  };
   for (const s of body) {
     if ((s.s === 'let' || s.s === 'var') && !used.has(s.name)) {
       // A dead local, unless its initializer does something besides produce the value. A
@@ -234,26 +229,18 @@ function dropDead(
     )
       continue;
     if (s.s === 'if') {
-      out.push({
+      pushUnlessEmpty({
         ...s,
-        arms: s.arms.map((a) => ({
-          cond: a.cond,
-          body: dropDead(a.body, used, writes, pure, scalarStores),
-        })),
-        elseBody: s.elseBody ? dropDead(s.elseBody, used, writes, pure, scalarStores) : undefined,
+        arms: s.arms.map((a) => ({ cond: a.cond, body: block(a.body) })),
+        elseBody: s.elseBody && block(s.elseBody),
       });
     } else if (s.s === 'for') {
-      out.push({ ...s, body: dropDead(s.body, used, writes, pure, scalarStores) });
+      pushUnlessEmpty({ ...s, body: block(s.body) });
     } else if (s.s === 'switch') {
-      out.push({
+      pushUnlessEmpty({
         ...s,
-        cases: s.cases.map((c) => ({
-          values: c.values,
-          body: dropDead(c.body, used, writes, pure, scalarStores),
-        })),
-        defaultBody: s.defaultBody
-          ? dropDead(s.defaultBody, used, writes, pure, scalarStores)
-          : undefined,
+        cases: s.cases.map((c) => ({ values: c.values, body: block(c.body) })),
+        defaultBody: s.defaultBody && block(s.defaultBody),
       });
     } else {
       out.push(s);

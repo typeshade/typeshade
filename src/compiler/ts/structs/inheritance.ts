@@ -169,9 +169,7 @@ export function basesOf(
   for (const type of extendsClause.types) {
     const target = heritageTarget(type);
     if (type.typeArguments && type.typeArguments.length > 0) {
-      const instance = isIdentifier(target)
-        ? genericStructName(target.text, type.typeArguments, sourceFile)
-        : undefined;
+      const instance = isIdentifier(target) ? genericStructName(type, sourceFile) : undefined;
       if (instance === undefined) {
         diagnostics.push(
           diag(

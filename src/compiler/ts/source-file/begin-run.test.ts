@@ -356,3 +356,51 @@ describe('the names of a refused recursion are those of the compiled text', () =
     }
   });
 });
+
+describe('a class that a narrowing loses reads the same in each run of one text', () => {
+  const LOST = '/p/lost.shade.ts';
+  const CLASSES = `"use typeshade";
+class B { v: f32 = 1.; q(): f32 { return 1.; } }
+class C extends B { q(): f32 { return 7.; } }
+class D extends C { q(): f32 { return 70.; } }
+function g(c: C): f32 { return c.q(); }
+function f(b: B): f32 { if (b instanceof C) { return g(b); } return b.q(); }
+`;
+
+  it('gives the text of a fresh compile while the editor holds the file', () => {
+    const program = `${CLASSES}export function t(): f32 { return f(new D()); }\n`;
+    const text = (fileName: string): string | undefined => {
+      const { diagnostics, wgsl } = compile(program, { fileName });
+      expect(diagnostics.filter((d) => d.category === 'error')).toEqual([]);
+      return wgsl;
+    };
+    const fresh = text(ELSEWHERE);
+    const service = createTypeshadeLanguageService();
+    service.openDocument(LOST, program);
+    try {
+      expect(service.getDiagnostics(LOST)).toEqual([]);
+      expect(text(LOST)).toBe(fresh);
+      expect(text(LOST)).toBe(fresh);
+      expect(service.getDiagnostics(LOST)).toEqual([]);
+    } finally {
+      service.closeDocument(LOST);
+    }
+  });
+
+  it('says the refusal of a bound class once, compile after compile', () => {
+    const bound = `${CLASSES}declare const s: storage<array<C>, "read">;
+export function k(b: B): f32 { return f(new D()) + s[0].v + g(s[0]); }
+@fragment export function fs(uv: location<0, vec2>): vec4 { return vec4(k(new B()), 0., 0., 1.); }
+`;
+    const want = codesOf(ELSEWHERE, bound);
+    expect(want.map(([code]) => code)).toEqual(['TS8002']);
+    const service = createTypeshadeLanguageService();
+    service.openDocument(LOST, bound);
+    try {
+      expect(codesOf(LOST, bound)).toEqual(want);
+      expect(codesOf(LOST, bound)).toEqual(want);
+    } finally {
+      service.closeDocument(LOST);
+    }
+  });
+});

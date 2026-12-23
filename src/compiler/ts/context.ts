@@ -12,13 +12,13 @@ import { MovedStatements } from './context/moved-statements.js';
 import { CAS_RESULT_STRUCTS, type ShaderType } from '../../core/ir/types.js';
 import { optionalDeclOf } from './optional.js';
 import { authorTypeText } from './written-context.js';
-import type { Expr } from '../../core/ir/nodes.js';
-import type { FuncDecl, Stmt, StructDecl } from '../../core/ir/nodes.js';
+import type { Expr, FuncDecl, Stmt, StructDecl } from '../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { CollectedStruct, PrivateField, RestrictedField } from './struct-model.js';
 import { recordDeclaration, type DeclaredSymbol, type DeclaredSymbolSink } from './symbols.js';
 import type { CaptureKey, FileFunctions } from './file-functions.js';
 import type { FunctionArgument } from './function-values/made-function.js';
+import { builtFor, capturesIn } from './lower/capture-views.js';
 import type { LoweringDispatch } from './lowering-dispatch.js';
 import type { FunctionShape } from './lower/function-types.js';
 import type { ClassFunction } from './lower/class-methods/model.js';
@@ -95,7 +95,6 @@ export function fileFunctionsOf(callees: Map<string, FuncDecl>): FileFunctions {
 
 export const refusedDeclarationsOf = (callees: Map<string, FuncDecl>): Set<string> =>
   fileFunctionsOf(callees).refused;
-
 export { refuseModuleName, refusedModuleNames } from './context/refused-module-names.js';
 
 export function cloneIr<T>(value: T): T {
@@ -130,7 +129,7 @@ export class LoweringScope extends MovedStatements {
   private readonly namespaces = new Set<string>();
   private site: Node | undefined;
   private staticOwner: string | undefined;
-  private constantF32Conversions = false;
+  private f64Constant: ShaderType | undefined;
   private privates: PrivateFieldTable = new Map();
   private withheldMembers: WithheldTable = new Map();
   private readonlyMembers: ReadonlyFieldTable = new Map();
@@ -218,7 +217,7 @@ export class LoweringScope extends MovedStatements {
     captures: readonly CaptureKey[],
     build: (name: string) => FuncDecl,
   ): FuncDecl | undefined {
-    return this.fns.build?.(key, base, shown, captures, build);
+    return builtFor(this, this.fns, this.fns.build?.(key, base, shown, captures, build), captures);
   }
 
   calleeReady(
@@ -437,18 +436,18 @@ export class LoweringScope extends MovedStatements {
     return this.staticOwner;
   }
 
-  withF64ConstPrecision<T>(lower: () => T): T {
-    const previous = this.constantF32Conversions;
-    this.constantF32Conversions = true;
+  withF64ConstPrecision<T>(type: ShaderType, lower: () => T): T {
+    const previous = this.f64Constant;
+    this.f64Constant = type;
     try {
       return lower();
     } finally {
-      this.constantF32Conversions = previous;
+      this.f64Constant = previous;
     }
   }
 
-  preservesConstantF32(): boolean {
-    return this.constantF32Conversions;
+  f64ConstantType(): ShaderType | undefined {
+    return this.f64Constant;
   }
 
   structByName(name: string): StructDecl | undefined {
@@ -635,7 +634,7 @@ export class LoweringScope extends MovedStatements {
   }
 
   capturesOf(fn: string): readonly CaptureKey[] {
-    return fileFunctionsOf(this.callees).captures.get(fn) ?? [];
+    return capturesIn(this, fn, fileFunctionsOf(this.callees));
   }
 
   defineCallee(fn: FuncDecl): void {

@@ -102,8 +102,10 @@ describe('a float operand that is no const-expression the pass evaluates is left
   });
 
   it('an integer builtin the pass does not evaluate is no const-expression', () => {
-    const e = bin('/', X, call('countOneBits', u32T, u(0)));
-    expect(settle(e)).toEqual(e);
+    for (const fn of ['dot4U8Packed', 'toString', 'valueOf']) {
+      const e = bin('/', X, call(fn, u32T, u(0), u(1)));
+      expect(settle(e), fn).toEqual(e);
+    }
   });
 
   it('a constructor over another element type is not evaluated', () => {
@@ -141,6 +143,31 @@ describe('an integer builtin over constants is a constant the pass evaluates', (
     expect(settleSigned(bin('/', XI, toI(u(4294967295))))).toEqual(
       bin('/', XI, toI(u(4294967295))),
     );
+  });
+
+  it('a conversion between integer vectors keeps the bits', () => {
+    const x = param('x', vec2iT);
+    const zeros = (b: number): Expr => ({
+      op: 'construct',
+      type: vec2iT,
+      args: [vec2u(0, b)],
+    });
+    const settled = settleBody(
+      vec2iT,
+      [{ s: 'return', expr: bin('/', x, zeros(4294967295)) }],
+      [],
+      vec2iT,
+    );
+    expect(settled).toEqual([
+      {
+        s: 'return',
+        expr: bin('/', x, { op: 'construct', type: vec2iT, args: [i(1), i(-1)] }),
+      },
+    ]);
+    const kept: Stmt[] = [
+      { s: 'return', expr: bin('/', x, { op: 'construct', type: vec2iT, args: [vec2u(2, 3)] }) },
+    ];
+    expect(settleBody(vec2iT, kept, [], vec2iT)).toEqual(kept);
   });
 
   it('a remainder of the most negative i32 by -1 is refused over a converted operand', () => {

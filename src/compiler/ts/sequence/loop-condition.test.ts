@@ -124,3 +124,39 @@ describe('a test that the target can keep in the header', () => {
       expect(valueOf(lowered), target).toBe(300);
   });
 });
+
+describe('a test that can discard', () => {
+  const emitted = (test: string): readonly string[] => {
+    const { result } = bothTake(`"use typeshade";
+let n: f32 = 0.;
+function clip(x: f32): f32 { if (x > 3.5) { discard; } return x; }
+function bump(): f32 { n += 1.; return n; }
+@fragment export function fs(uv: location<0, vec2>): location<0, vec4> {
+  let i: f32 = uv.x; while (${test}) { i += 1.; } return vec4(i, n, 0., 1.);
+}
+`);
+    const wgsl = result.wgsl!.slice(result.wgsl!.indexOf('fn fs'));
+    const glsl = emitGlslModule(result.module, 'fragment');
+    return [wgsl, glsl.slice(glsl.indexOf('void main'))];
+  };
+  const inOrder = (text: string, words: readonly string[]): boolean =>
+    words.every((w, i) => i === 0 || text.indexOf(words[i - 1]!) < text.indexOf(w)) &&
+    words.every((w) => text.split(w).length === 2);
+
+  it('discards before or after the write beside it, as written', () => {
+    for (const text of emitted('clip(i) + bump() < 6.'))
+      expect(inOrder(text, ['clip(i)', 'bump()', 'break;']) || text).toBe(true);
+    for (const text of emitted('bump() + clip(i) < 6.'))
+      expect(inOrder(text, ['bump()', 'clip(i)', 'break;']) || text).toBe(true);
+  });
+
+  it('discards only in the arm that holds the call', () => {
+    for (const test of ['(i > 1. ? clip(i) : 1.) < 3.', '(i > 1. ? clip(i) + bump() : 1.) < 3.'])
+      for (const text of emitted(test))
+        expect(text).toMatch(/for \([^]*if \(+i > 1\.0\)+ \{[^}]*clip\(i\)[^}]*\} else[^]*break;/);
+  });
+
+  it('stays in the header where nothing writes', () => {
+    for (const text of emitted('clip(i) < 3.')) expect(text).toMatch(/for \(.*clip\(i\) < 3\.0/);
+  });
+});

@@ -71,6 +71,23 @@ describe('liftConstants (change 0169, P1, P2)', () => {
     expect(out.consts.map((c) => c.name)).toEqual(['M']);
   });
 
+  it('takes a constant and a variable that call a function of the module, which WGSL refuses there', () => {
+    const lifted = liftConstants(
+      moduleOf({
+        consts: [decl('C', times(call('own'), f(2))), decl('P', times(f(2), f(3)))],
+        vars: [{ name: 'v', type: f32T, init: call('own'), space: 'private' } as never],
+        funcs: [helper('own', [ret(f(1))]), entry('e', [ret(times(constref('C'), varref('v')))])],
+      }),
+    );
+    expect(lifted.consts.map((c) => c.name)).toEqual(['P']);
+    expect(lifted.vars!.map((v) => v.init)).toEqual([undefined]);
+    expect(lifted.funcs[1]!.body).toEqual([
+      { s: 'let', name: '_k_C', expr: times(call('own'), f(2)) },
+      assign('v', call('own')),
+      ret(times(varref('_k_C'), varref('v'))),
+    ]);
+  });
+
   it('starts a function with the lets it reads, through another tainted constant, in declaration order', () => {
     const [h, e, plain] = out.funcs as [FuncDecl, FuncDecl, FuncDecl];
     expect(names(h.body)).toEqual(['_k_K', '_k_L']);
@@ -153,6 +170,6 @@ describe('settleConstExprs after the lift (change 0169, P7)', () => {
         funcs: [entry('e', [ret(times(constref('K'), constref('_k_K')))])],
       }),
     );
-    expect(names(out.funcs[0]!.body)).toEqual(['_k_K__']);
+    expect(names(out.funcs[0]!.body)).toEqual(['_k_K_1']);
   });
 });

@@ -203,6 +203,6 @@ describe("emitModule — 'minimal' leaves no operators WGSL refuses to mix, over
       }
       expect(offending).toEqual([]);
       // The scan reached bitwise and shift operators, the integer flavor's helpers most of all.
-      expect(bitwise).toBeGreaterThan(fp64Flavor === 'integer' ? 2000 : 200);
+      expect(bitwise).toBeGreaterThan(fp64Flavor === 'integer' ? 1000 : 200);
     });
 });

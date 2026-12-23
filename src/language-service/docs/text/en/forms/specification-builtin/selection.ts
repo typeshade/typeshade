@@ -51,7 +51,7 @@ export const SELECTION_TEXTS: SpecificationBuiltinTexts['selection'] = {
     returns: `${PICK} Its type is the scalar type of \`falseValue\`.`,
   },
   generic: {
-    type: 'The scalar or vector type of `falseValue` and `trueValue`: `f32`, `i32`, `u32`, `bool`, `f64`, or a vector of one of them. An `f64` vector takes a `bool` condition only.',
+    type: 'The scalar or vector type of `falseValue` and `trueValue`: `f32`, `i32`, `u32`, `bool`, `f64`, or a vector of one of them.',
     params: [
       `${FALSE_VALUE} It is a scalar or a vector.`,
       `${TRUE_VALUE} ${HAS_FALSE_TYPE}`,

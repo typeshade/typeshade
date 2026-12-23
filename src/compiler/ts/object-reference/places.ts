@@ -75,8 +75,9 @@ function namesATypeParameter(name: Identifier): boolean {
 export function writesAnObject(
   type: TypeNode | undefined,
   sourceFile: SourceFile,
-  seen = new Set<string>(),
+  followed: ReadonlySet<string> = new Set(),
 ): boolean {
+  const seen = new Set(followed);
   let at = type;
   while (at !== undefined && isParenthesizedTypeNode(at)) at = at.type;
   if (at === undefined) return false;
@@ -86,7 +87,7 @@ export function writesAnObject(
       (t) =>
         t.kind !== SyntaxKind.UndefinedKeyword &&
         !(isLiteralTypeNode(t) && t.literal.kind === SyntaxKind.NullKeyword) &&
-        writesAnObject(t, sourceFile),
+        writesAnObject(t, sourceFile, seen),
     );
   }
   if (isArrayTypeNode(at) || isTypeLiteralNode(at) || isTupleTypeNode(at)) return true;

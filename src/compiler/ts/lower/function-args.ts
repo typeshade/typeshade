@@ -30,11 +30,14 @@ import {
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import { namesLocalFunction } from './local-functions.js';
+import { keyAt, receiverFirst } from './capture-views.js';
+import { isOuterThis, thisOwnerOf } from './this-owner.js';
 import { thisWhereCalled } from './function/local-hidden-captures.js';
 import { captureArguments } from './local-functions/captures.js';
 import { capturesReachedByReads, reachedCaptures } from './local-functions/reached-captures.js';
 import { constructorCallbackMessage, isValueConstructor } from './constructors.js';
 import { misfit } from './function-types.js';
+import { isFunctionValue } from '../function-values/registry.js';
 import { genericInstanceFor } from '../function-values/generic-instance.js';
 import { askResultOf, resultCopyOf } from '../use-inference.js';
 import { isAsyncOrGenerator } from '../semantic/async-generator.js';
@@ -47,6 +50,7 @@ import { isMadeFunction, type FunctionArgument } from '../function-values/made-f
 import { writtenArgumentsOf } from '../syntax/written-arguments.js';
 import { declaresParamDefault } from './param-defaults.js';
 import { namedCallee } from './local-functions/named-callee.js';
+import { takingFewer } from '../function-values/fewer-parameters.js';
 
 function push(
   diagnostics: TsCompilerDiagnostic[],
@@ -73,26 +77,29 @@ const capturesOfHanded =
   (scope: LoweringScope) =>
   (param: Node): readonly CaptureKey[] => {
     const called = functionOfDeclaration(param, scope);
-    const { captures } = fileFunctionsOf(scope.calleeTable());
-    return called === undefined ? [] : (captures.get(called.name) ?? []);
+    if (called !== undefined) return scope.capturesOf(called.name);
+    return isFunctionValue(scope.bindingOfDeclaration(param)?.type) ? [param] : [];
   };
 
-const boundAt =
-  (scope: LoweringScope) =>
-  (key: CaptureKey): boolean =>
-    key !== THIS_CAPTURE || thisWhereCalled(scope) !== undefined;
+function writtenAt(site: Node, scope: LoweringScope, keys: readonly CaptureKey[]): CaptureKey[] {
+  const own = thisOwnerOf(site);
+  const here = keys.map((k) => (k === own ? THIS_CAPTURE : keyAt(scope, k)));
+  return receiverFirst(here).filter(
+    (k) => k !== THIS_CAPTURE || thisWhereCalled(scope) !== undefined,
+  );
+}
 
 export const capturesOfArgument = (
   node: ArrowFunction | FunctionExpression,
   scope: LoweringScope,
-): CaptureKey[] => reachedCaptures(node, capturesOfHanded(scope)).filter(boundAt(scope));
+): CaptureKey[] => writtenAt(node, scope, reachedCaptures(node, capturesOfHanded(scope)));
 
 export const capturesOfReads = (
   site: Node,
   reads: readonly Node[],
   scope: LoweringScope,
 ): CaptureKey[] =>
-  capturesReachedByReads(site, reads, capturesOfHanded(scope)).filter(boundAt(scope));
+  writtenAt(site, scope, capturesReachedByReads(site, reads, capturesOfHanded(scope)));
 
 export function liftWritten(
   node: FunctionArgument,
@@ -110,6 +117,7 @@ export function liftWritten(
   const refused = keys.some(
     (k) =>
       k !== THIS_CAPTURE &&
+      !isOuterThis(k) &&
       k.getEnd() <= at &&
       scope.bindingOfDeclaration(k) === undefined &&
       variableRefused(k, sourceFile, diagnostics),
@@ -180,6 +188,10 @@ export function functionArgument(
       const captured = fileFunctionsOf(scope.calleeTable()).captures.get(decl.name)?.length ?? 0;
       const own = decl.params.slice(captured).map((p) => p.type);
       const asked = shape.ret !== undefined && askResultOf(decl, x, sourceFile, shape.ret);
+      const fewer = takingFewer(x, decl, captured, shape, asked ? shape.ret! : decl.ret);
+      if (fewer !== undefined) {
+        return liftWritten(fewer, shape, pname, scope, sourceFile, diagnostics);
+      }
       const why = misfit(own, asked ? shape.ret! : decl.ret, shape, (i) =>
         declaresParamDefault(decl, captured + i),
       );

@@ -59,7 +59,7 @@ export const BIT_TEXTS: SpecificationBuiltinTexts['bits'] = {
     scalarExponent: 'The exponent: the power of 2 to scale by. It is an `i32`.',
     genericExponent:
       'The exponent: the power of 2 to scale by. It is an `i32`, or an `i32` vector of the size of `x`.',
-    valueType: 'The scalar type of `x`: `f32`.',
+    valueType: 'The scalar type of `x`: `f32` or `f64`.',
     exponentType: 'The scalar type of `e`: `i32`.',
   },
 };

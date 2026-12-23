@@ -8,8 +8,6 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { TS_CODES } from '../codes.js';
 import { refusedAsValue } from './class-methods/refused-as-value.js';
-import { retargetDeclaredIntLit } from '../lit-coerce.js';
-import { mapTsTypeToShaderType } from '../type-map.js';
 import { spanOf } from '../span.js';
 import { captureArguments } from './local-functions/captures.js';
 import { type FunctionShape } from './function-types.js';
@@ -18,14 +16,15 @@ import { namedFunction } from './array-methods/named-function.js';
 import { heldCallback } from '../function-values/held-callback.js';
 import { movePendingShares } from './pending-shares.js';
 import { push } from './array-methods/push.js';
+import { runningValue } from './array-methods/running-value.js';
 import { bare, rootKey, pathRoot, rebase, pathKey } from './array-methods/capture-path.js';
 import { CALLBACK_METHODS } from '../object-reference/callback-methods.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 import { lowerValueMethod } from './array-methods/value-methods.js';
 import { loopFunction, type Method } from './array-methods/loop-function.js';
 import { writtenReceiver } from './array-methods/written-receiver.js';
-import { namedCallee } from './local-functions/named-callee.js';
-import { lowerIntoPlace } from './counter-reading.js';
+import { errorsOf } from './function/errors-of.js';
+import { noteMisfit } from '../use-inference/running-double.js';
 
 const VALUE_METHODS: ReadonlySet<string> = new Set(['fill', 'indexOf', 'lastIndexOf', 'includes']);
 
@@ -149,32 +148,11 @@ export function lowerArrayMethod(
   const argument = writtenArrow ?? plan?.made;
   const bound = plan?.bound ?? [];
   if (method === 'reduce') {
-    const firstParam = writtenArrow?.parameters[0];
-    if (firstParam?.type !== undefined) {
-      acc = mapTsTypeToShaderType(firstParam.type, sourceFile, diagnostics);
-      if (acc === undefined) return undefined;
-    } else if (argument === undefined && isIdentifier(fnNode)) {
-      const named = namedCallee(fnNode, scope);
-      const captured = named === undefined ? 0 : scope.capturesOf(named.name).length;
-      acc = named?.params[captured]?.type;
-    }
-    if (init !== undefined) {
-      const lowered = lowerIntoPlace(init, acc, sourceFile, scope, diagnostics);
-      if (lowered === undefined) return undefined;
-      initExpr = acc === undefined ? lowered : retargetDeclaredIntLit(lowered, init, acc);
-      if (acc === undefined) acc = initExpr.type;
-      if (typeKey(initExpr.type) !== typeKey(acc)) {
-        return push(
-          diagnostics,
-          sourceFile,
-          init,
-          `"${shown}" starts from "${init.getText(sourceFile)}", a ${authorTypeText(initExpr.type)}, ` +
-            `and its function takes a ${authorTypeText(acc)} for the running value.`,
-          TS_CODES.TYPE_MISMATCH,
-        );
-      }
-    }
-    acc ??= elem;
+    const held = argument !== undefined && writtenArrow === undefined;
+    const running = runningValue(fnNode, held, init, elem, shown, sourceFile, scope, diagnostics);
+    if (running === undefined) return undefined;
+    acc = running.type;
+    initExpr = running.start;
     full.unshift(acc);
     names.unshift('acc');
   }
@@ -214,7 +192,10 @@ export function lowerArrayMethod(
     diagnostics.push(...(plan?.diagnostics ?? []));
     movePendingShares(plan?.diagnostics ?? [], diagnostics);
     const params = [...shape.params, ...bound.map((b) => b.type)];
+    const before = errorsOf(diagnostics);
     f = liftWritten(argument, { ...shape, params }, hint, scope, sourceFile, diagnostics);
+    if (init !== undefined && errorsOf(diagnostics) > before)
+      noteMisfit(sourceFile, init, initExpr!, elem);
     if (f === undefined || !scope.calleeReady(f, writtenArrow ?? fnNode, sourceFile, diagnostics)) {
       return undefined;
     }

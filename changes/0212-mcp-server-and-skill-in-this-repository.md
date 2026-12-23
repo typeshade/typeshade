@@ -349,8 +349,8 @@ The files exist in both `main` branches between two merges.
    - delete `packages/mcp-server/`, `plugins/` and `docs/agents.md`;
    - point the marketplace entry at the commit of step 1 (D6);
    - update `README.md`, `CLAUDE.md`, the build, type check, test and lock files.
-4. Merge in typeshade.github.io, with step 3 or before it: the link to the server's README and
-   the repository of the server (D9). Step 3 deletes the target of that link.
+4. Merge in typeshade/web (`apps/typeshade`), with step 3 or before it: the link to the
+   server's README and the repository of the server (D9). Step 3 deletes the target of that link.
 5. Move the open issue vscode-typeshade #81 (the server ends when the system blocks the native
    TypeScript program) to this repository.
 
@@ -366,17 +366,17 @@ vscode-typeshade #84 asked for the bundled compiler version in the server info. 
 
 ### D9. Texts that place these in the other repository
 
-| Text                                                       | Change                                                                    |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `docs/language-service-api.md`, section 1                  | The MCP adapter is here. The extension and the Language Server stay there |
-| `docs/language-service-api.md`, section 9                  | Add `@typeshade/mcp`                                                      |
-| `docs/language-service-api.md`, section 5                  | It places the MCP server in vscode-typeshade: place it here               |
-| `docs/language-service-api.md`, section 10, items 9 and 12 | They say that no MCP adapter exists: correct both                         |
-| `src/language-service/check.ts`, a doc comment             | "the MCP server of this repository"                                       |
-| `docs/agents.md` of vscode-typeshade                       | Moves here. Sections 1 and 6 and each reference to that repository change |
-| The server's README and the skill's `language.md`          | Each reference to a file of vscode-typeshade changes                      |
-| `typeshade.github.io`: `en.ts`, `ko.ts`, `links.ts`        | The repository of the server, and the README link, which would break      |
-| Proposals 0197 and 0205                                    | Unchanged. Each states a fact of its date                                 |
+| Text                                                            | Change                                                                    |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `docs/language-service-api.md`, section 1                       | The MCP adapter is here. The extension and the Language Server stay there |
+| `docs/language-service-api.md`, section 9                       | Add `@typeshade/mcp`                                                      |
+| `docs/language-service-api.md`, section 5                       | It places the MCP server in vscode-typeshade: place it here               |
+| `docs/language-service-api.md`, section 10, items 9 and 12      | They say that no MCP adapter exists: correct both                         |
+| `src/language-service/check.ts`, a doc comment                  | "the MCP server of this repository"                                       |
+| `docs/agents.md` of vscode-typeshade                            | Moves here. Sections 1 and 6 and each reference to that repository change |
+| The server's README and the skill's `language.md`               | Each reference to a file of vscode-typeshade changes                      |
+| `apps/typeshade` of typeshade/web: `en.ts`, `ko.ts`, `links.ts` | The repository of the server, and the README link, which would break      |
+| Proposals 0197 and 0205                                         | Unchanged. Each states a fact of its date                                 |
 
 ## Why
 
@@ -589,10 +589,20 @@ read-only. It found no reversed entry.
 This record does not yet apply. Delivery requires the validation items above, with the commit,
 the tool versions and the results.
 
+Deviations of 2026-12-23, M2 (pull request #3060):
+
+1. `typeshade.github.io` is archived, and the site is `apps/typeshade` of typeshade/web. D8 step 4,
+   D9 and "What it owes downstream" now name it; typeshade/web#98 carries step 4. Open: the front
+   matter `downstream:` and `DOWNSTREAM_REPOS` in `scripts/changes.ts` still name the archived
+   repository (issue #3067).
+2. D5: a manual run that uploads does so only from the tag of its path, and a dry run off `main`
+   warns. An upload is rehearsed first, and its tag is checked again. The publish job takes the npm
+   of the Node in `.node-version` and installs nothing.
+
 ## What it owes downstream
 
-- **typeshade.github.io.** D9, at D8 step 4: the coding-agent section of the editor page, in
-  English and Korean, and the link to the server's README.
+- **typeshade/web** (`apps/typeshade`, the site). D9, at D8 step 4: the coding-agent section of
+  the editor page, in English and Korean, and the link to the server's README.
 - **vscode-typeshade.** D8. `docs/design.md` keeps the editor design and loses its statements about
   the server. The extension's own tests of `DocumentSync` behaviour through tsserver stay.
 

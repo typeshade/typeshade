@@ -1,5 +1,6 @@
 import type { Expr, FuncDecl, Stmt } from '../../ir/nodes.js';
 import { sourceSpanOf } from '../../ir/span.js';
+import { isF64, isMat, isScalar } from '../../ir/types.js';
 import { eachExpr } from '../../ir/visit.js';
 import { callArgAccess, eachOperand, writesPlace } from '../access.js';
 import { isName, reads, sameExpr } from './expression-equality.js';
@@ -50,9 +51,11 @@ export function writesIn(body: readonly Stmt[], c: Ctx): Write[] {
   return out;
 }
 
+const isNumber = ({ type }: Expr): boolean => isScalar(type) || isF64(type);
+
 function matrixProductOf(op: string, a: Expr, b: Expr): Write['ordered'] {
-  if (op !== '*' || (a.type.kind !== 'mat' && b.type.kind !== 'mat')) return undefined;
-  return a.type.kind === 'scalar' || b.type.kind === 'scalar' ? 'matrix-scale' : 'matrix-product';
+  if (op !== '*' || (!isMat(a.type) && !isMat(b.type))) return undefined;
+  return isNumber(a) || isNumber(b) ? 'matrix-scale' : 'matrix-product';
 }
 
 export function combineOf(

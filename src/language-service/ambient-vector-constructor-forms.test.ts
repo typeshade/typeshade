@@ -62,8 +62,8 @@ describe('the zero value of a vector constructor', () => {
     takes('const a = vec3()\n const b = vec2i()\n const c = vec4u()\n const d = vec3b()');
   });
 
-  it('has no spelling on an emulated-double vector', () => {
-    refuses('const a = vec3f64()', 2554, 'TS8019');
+  it('is spelled the same way on an emulated-double vector', () => {
+    takes('const a = vec3f64()');
   });
 });
 
@@ -100,17 +100,16 @@ describe('the whole-vector forms of a vector constructor', () => {
     refuses('const w = vec2i(1, 2)\n const a = vec3i(w)', 2769, 'TS8019');
   });
 
-  it('gives a constructor of doubles no converting form', () => {
-    refuses('const w = vec3(1., 2., 3.)\n const a = vec3f64(w)', 2769, 'TS8003');
+  it('gives a constructor of doubles the converting forms', () => {
+    takes('const w = vec3(1., 2., 3.)\n const a = vec3f64(w)\n const b = vec3f64(vec3i(1, 2, 3))');
   });
 
   it('narrows a vector of doubles in the f32 constructor of its own size', () => {
     takes(`${F64_VECTOR}const b = vec3(a)\n const c: vec3 = vec3(a)`);
   });
 
-  it('narrows a vector of doubles in no other constructor', () => {
-    refuses(`${F64_VECTOR}const b = vec3i(a)`, 2769, 'TS8003');
-    refuses(`${F64_VECTOR}const b = vec3u(a)`, 2769, 'TS8003');
+  it('converts a vector of doubles in the other constructors of its size', () => {
+    takes(`${F64_VECTOR}const b = vec3i(a)\n const c = vec3u(a)\n const d = vec3b(a)`);
   });
 });
 
@@ -122,16 +121,10 @@ describe('the element aliases of a vector', () => {
   });
 
   it('keeps one element kind apart from another', () => {
-    const codeOf: Readonly<Record<string, number>> = {
-      vec3i: 2345,
-      vec3b: 2345,
-      vec3d: 2739,
-      vec3u: 2345,
-    };
     for (const alias of ['vec3i', 'vec3b', 'vec3d', 'vec3u']) {
       refuses(
         `function g(v: ${alias}): f32 { return 1. }\n const w = vec3(1., 2., 3.)\n const a = g(w)`,
-        codeOf[alias],
+        2345,
         'TS8003',
       );
     }

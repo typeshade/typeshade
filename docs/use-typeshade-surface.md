@@ -699,7 +699,7 @@ Do not start Execution Graph or class methods before 2–4 are green. (Class met
 | an access word outside `"read"` and `"read_write"` | `TS8002`. `storage<T, Access> Access is "read" or "read_write"; got "write". A storage BUFFER has no write-only mode; that is a storage texture's, texture_storage_2d<Format, "write">.` Collected as `read_write` (§1); TS2344 in the editor |
 | a second type argument on a `uniform<T>` | `TS8002`. `uniform<T> takes one type argument. A uniform buffer is read-only, so it has no access mode to write.` TS2314 in the editor |
 | the retired `{ access }` option on the call form | `TS8099`, naming the type-argument spelling to write (§1). Reported and ignored: the mode comes from the type argument |
-| assign to a read resource: a `uniform<T>`, a `storage<T, "read">` or a `storage<readonly T[]>` (a `storage<T>` that no `"read"` or `readonly` promises is inferred `read_write` by a write that some entry reaches, and a write in a function that no entry reaches is accepted, Rule 6.2) | `TS8005`, whose sentence names the `storage<T, "read_write">` line to write when the target is a storage binding, the compiler READ its declared type (a recovered type names no line: the line would drop what it could not read) and the target is a place on some mode (`md[0]` on an `f64` matrix, `src.length`, an emulated-double lane `dv[0].x` and a swizzle that repeats a component `v.xx` are each the same refusal on either mode, and name no line). TS2542 on an index and TS2540 on a field in the editor, before `compile()` is called (§1) |
+| assign to a read resource: a `uniform<T>`, a `storage<T, "read">` or a `storage<readonly T[]>` (a `storage<T>` that no `"read"` or `readonly` promises is inferred `read_write` by a write that some entry reaches, and a write in a function that no entry reaches is accepted, Rule 6.2) | `TS8005`, whose sentence names the `storage<T, "read_write">` line to write when the target is a storage binding, the compiler READ its declared type (a recovered type names no line: the line would drop what it could not read) and the target is a place on some mode (`src.length` and a swizzle that repeats a component, `v.xx`, are each the same refusal on either mode, and name no line). TS2542 on an index and TS2540 on a field in the editor, before `compile()` is called (§1) |
 | a storage binding the module writes that a vertex entry reads | `TS8099` at the vertex entry, one sentence: `WebGPU allows no writable storage buffer in the vertex stage, and the module writes "pos" that the vertex entry "vs" reads: give the vertex stage a separate binding, or declare "pos" readonly and write nothing to it.` (§1, Rule 6.2) |
 | a storage binding declared `"read_write"` that a vertex entry reads, and that no other entry writes | `TS8099` at the vertex entry, one sentence: `WebGPU allows no writable storage buffer in the vertex stage, and "xs" is declared "read_write" while the vertex entry "vs" reads it: remove the "read_write" argument from "xs", or give the vertex stage a separate binding.` (§1, Rule 6.2) |
 | a storage binding a vertex entry writes itself | `TS8099` at the vertex entry, one sentence: `WebGPU allows no writable storage buffer in the vertex stage, and the vertex entry "vs" writes "xs": write it from a compute or fragment entry, or give the vertex stage a separate binding.` (§1, Rule 6.2) |
@@ -838,8 +838,8 @@ before the right-hand side. The emitted code is a `let` of the result and one wr
 component, on WGSL and on GLSL ES 3.00 alike, so no `swizzle_assignment` extension is needed.
 A swizzle that names a component twice (`v.xx = …`) is rejected with `TS8018`, which names the
 repeated component. `++` and `--` still take one
-component, and a lane of an emulated-double vector is no place (§39). `v.r` `v.g` `v.b` `v.a`
-are components like `v.x` … `v.w`.
+component. A lane and a swizzle of an emulated-double vector are places in the same way (§39).
+`v.r` `v.g` `v.b` `v.a` are components like `v.x` … `v.w`.
 
 `++` and `--` step a **numeric scalar**: `f32`, `i32`, `u32` and `f64`. On a member or element
 target they lower to the compound form (`ps[i].a += 1.`), so the target is written once instead
@@ -855,9 +855,9 @@ v = v + vec3(1., 1., 1.);   // instead of v++ on a vec3
 ```
 
 An `i32` or `u32` vector takes the same addition with bare literals, `v = v + vec2i(1, 1)`,
-because a literal inside a vector constructor takes the constructor's element type (§13); a
-`vec3f64` has no literal spelling at all, so its addition needs values that are already `f64`.
-The refusal names an example only for the kinds whose example compiles.
+because a literal inside a vector constructor takes the constructor's element type (§13), and so
+does a `vec3f64`, `v = v + vec3f64(1., 1., 1.)`. The refusal names the example in the vector's own
+type.
 
 Lowering is the same `assign` / `assignOp` the EDSL's `v.x.assign(a)` and `o.pos.assign(v)`
 produce, so the two surfaces stay IR-equal here.
@@ -869,8 +869,8 @@ Binding a value to another name **copies** it, as it does on both GPU targets: a
 
 The scalar casts are `f32(x)`, `i32(x)`, `u32(x)`, `bool(x)` and `f64(x)`. `bool(x)` is
 "x is not zero", WGSL's own conversion, and is spelled with the compare it means. `f64(x)`
-widens an `f32` to the emulated double; casting a value to the type it already has is that
-value.
+converts an `f32`, an `i32`, a `u32` or a `bool` to the emulated double, each exactly (§39);
+casting a value to the type it already has is that value.
 
 Free builtin functions, callable without a `Math.` prefix, are the GLSL / WGSL names the IR
 carries. Beyond the set that was already there (`sin` … `clamp`, `mix`, `smoothstep`, `step`,
@@ -938,8 +938,10 @@ exponent (a `vec3i` for a `vec3` `x`), `extractBits` and `insertBits` a `u32` of
 `determinant` a matrix. Each builtin has its element kinds: the float ones refuse an integer
 (`sin(vec3i)`, `mix` on integer vectors), `abs`, `min`, `max` and `clamp` take any number, `sign`
 an `f32` or `i32`, the bit builtins an `i32` or `u32`. The diagnostic sits on the offending
-argument. An emulated double (`f64`, `vec3f64`) is left to the fp64 pass, whose lifting rules are
-its own. The result type follows the operand deciding the shape: `dot` of integer vectors is that
+argument. An emulated double follows the same rows: a math builtin that takes an `f32` takes an `f64`,
+one that takes a `vec3` takes a `vec3f64`, and an `f32` beside an `f64` widens. §39 names the
+builtins that refuse a double. The result
+type follows the operand deciding the shape: `dot` of integer vectors is that
 integer, and a written number in the first position takes an integer peer's kind (§13).
 
 A function the file declares or imports (§68) wins over every builtin function of its name: a name
@@ -1076,8 +1078,8 @@ stay rejected, as WGSL rejects them.
 
 The conversion follows **WGSL's** scalar conversion, which is what WebGPU and the CPU oracle
 both give you: a float source saturates into an integer target (`vec3u(vec3(-3.2, …))` is
-`0`, not `-3`), and `i32` and `u32` are reinterpreted two's-complement. An emulated-double
-vector is not converted this way.
+`0`, not `-3`), and `i32` and `u32` are reinterpreted two's-complement. A vector of doubles
+converts component by component too, in both directions (§39).
 
 **GLSL ES 3.00 does not promise that, so the GLSL writer does it** (Rule 11.12, change 0027). GLSL
 leaves an out-of-range or NaN float→int conversion undefined, and the WebGL2 context the compile
@@ -1131,7 +1133,9 @@ each function that reads it computes it.
 `const` with no annotation whose initializer is written numbers, or `+`, `-`, `*` and `/` over
 written numbers and such constants, takes its type where it is read. An integer-written one is
 an `i32`, a `u32`, an `f32` or an `f64` at each read. A float-written one (`const C = 0.1`) is
-an `f32` or an `f64`. Each read takes the type the written number would take in the same place:
+an `f32` or an `f64`. A constant of `Math` and the language's own `TAU` count as float-written
+numbers, so `const DEG = Math.PI / 180` is one. Each read takes the type the written number would take in the
+same place:
 
 ```ts
 "use typeshade";
@@ -1162,10 +1166,12 @@ constant.
 The value must be **constant**: a literal, a **whole** constant declared earlier in the file,
 a constructor over those, arithmetic over those, or a **math
 builtin** over those (`const K: f32 = sin(1.)`, `const UP: vec3 = normalize(vec3(1., 1., 0.))`,
-`const N: i32 = max(i32(4), 8)`). An integer constant must still have a value at compile time: `const N: i32 = i32(sqrt(-1.))` is refused, since a conversion to an integer is no math builtin over constants. A typed integer divisor that is zero folds: `const K: i32 = i32(7) / 0` is 7. A float division or remainder by a constant zero compiles in a module constant: each function that reads it computes it when the shader runs (§22). A scalar `f64` constant is the exception (below). Except for a scalar `f64` constant described below, a constant that calls a builtin is emitted as the call, since
+`const N: i32 = max(i32(4), 8)`). An integer constant must still have a value at compile time: `const N: i32 = i32(sqrt(-1.))` is refused, since a conversion to an integer is no math builtin over constants. A typed integer divisor that is zero folds: `const K: i32 = i32(7) / 0` is 7. A float division or remainder by a constant zero compiles in a module constant: each function that reads it computes it when the shader runs (§22). A constant of doubles is the exception (below). Except for a constant of doubles, described below, a constant that calls a builtin is emitted as the call, since
 a builtin over constants is a constant expression in WGSL and in GLSL ES 3.00, so the GPU
 computes its own `sin(1.0)`; the front end still knows the value, so an integer one can bound
-a loop, and the CPU oracle computes the same call. A constant whose call Rule 11.27 binds in a function is the exception: it is emitted as a `let` in each function that reads it, and the front end holds no value for it. The annotation has to agree with the call's
+a loop, and the CPU oracle computes the same call. A constant whose call Rule 11.27 binds in a function is the exception: it is emitted as a `let` in each function that reads it, and the front end holds no value for it. On GLSL ES 3.00, an operation that the writer spells with a helper function
+(a bit builtin, some integer `/` and `%`, and a conversion of an `f32` to an integer) is no constant expression, so the GLSL holds its value:
+`const K = countOneBits(7);` is `const int K = 3;`. A conversion of a float computation (`i32(round(2.5))`, `i32(A * 900.)` with `const A: f32 = 0.13`) is not held as a value, since it depends on the rounding of the device: each function that reads the constant computes it. A module variable that starts from such a constant is not supported yet on GLSL ES 3.00. The annotation has to agree with the call's
 type: `const K: i32 = floor(2.7)` is refused, since the emitted line would carry both. It may
 not call a declared function or a derivative (`fwidth`, `dpdx`, `dpdy`), read a resource, or
 take a component, field or element — `vec3(UP.x, 0., 0.)` is refused even though both writers
@@ -1202,13 +1208,13 @@ apart at module scope, where the field names alone cannot answer:
 const ORIGIN: P = { x: 0., y: 1. }; // → const ORIGIN: P = P(0.0, 1.0);
 ```
 
-### Scalar `f64` constants
+### `f64` constants
 
-A scalar `f64` module constant folds to a JavaScript double for the CPU and a literal pair of
+An `f64` module constant folds to a JavaScript double for the CPU and a literal pair of
 `f32` words for both GPU targets (Rule 6.3, change 0123). A builtin in this initializer is
 evaluated at compile time through the oracle's definition; an emulation helper cannot be
-called at module scope. The existing ten scalar `f64` builtins in §39 and their refusals apply.
-This does not add a new vector, matrix or aggregate constant form.
+called at module scope. Every builtin of §39 may stand in it, and its refusals apply. A constant
+that holds doubles in a vector, a matrix, a list or a struct folds component by component:
 
 ```ts
 "use typeshade";
@@ -1218,20 +1224,23 @@ const HALF: f64 = TAU / 2;
 const ROOT: f64 = sqrt(f64(2));
 const NARROW: f32 = 0.1;
 const WIDE = f64(NARROW);
+const ORIGIN: vec2f64 = vec2f64(127.0276, 37.4979);
 
-export function phase(x: f64): f64 {
-  return x / TAU + HALF + ROOT + WIDE;
+export function phase(x: f64, p: vec2f64): f64 {
+  return x / TAU + HALF + ROOT + WIDE + length(p - ORIGIN);
 }
 ```
 
-Numeric literals and `Math` constants in a literal-only `f64` expression keep the double:
-`f64(1 / 3)` is the JavaScript value of `1 / 3`. A written `f32(...)` establishes a rounding
+Numeric literals and `Math` constants in a literal-only `f64` expression keep the double, a
+builtin's arguments included: `f64(1 / 3)` is the JavaScript value of `1 / 3`, and
+`f64(sin(0.1))` is `Math.sin(0.1)`, as `const S: f64 = sin(0.1)` is. A written `f32(...)` establishes a rounding
 boundary, even inside parentheses or unary minus. Within this initializer, `f32` arithmetic
 and builtin calls round their operands and results to `f32` at each operation or call.
 `f64(f32(0.1))` therefore stores `Math.fround(0.1)`. With `const A: f32 = 16777216`,
 `f64((A + 1) - A)` stores zero. Widening preserves that rounded value, and subsequent `f64`
-arithmetic uses double precision. These rules apply to the new module-constant calculation;
-they do not change function-body evaluation or the existing scalar constant paths.
+arithmetic uses double precision. These rules apply to a module constant. In a function, an `f32`
+expression is evaluated when the shader runs, and an `f64` expression of written numbers and
+module constants is folded to its double in the same way (§39).
 
 An earlier scalar constant supplies its **recorded compile-time value**, rounded to `f32`
 when its type is `f32`. This does not re-evaluate its retained builtin expression as the GPU
@@ -1240,12 +1249,20 @@ records `B` as 1 for the oracle, while a GPU may compute its typed `f32` express
 The new `const C = f64(B)` folds the recorded value to 1. If the runtime GPU evaluation is
 required, perform the conversion inside the function instead of declaring a new module constant.
 
-The final double and both words produced by the existing split must be finite; an out-of-range
-or nonfinite result is `TS8003` at the declaration. This gives the significand of the emulation,
-not binary64's exponent range. Tiny values follow the existing split's underflow behavior.
-The CPU preserves negative zero; the GPU zero sign is not guaranteed. A division or remainder by a proven
-zero gets the "not supported yet" refusal of §22. Declared-function calls, resources, field or
-element reads and nonconstant operands retain their refusals. Namespace constants and unwritten static fields (§26) use the same rules.
+The final double of a scalar `f64` constant and both words produced by the existing split must be
+finite; an out-of-range or nonfinite result is `TS8003` at the declaration. This gives the
+significand of the emulation, not binary64's exponent range. Tiny values follow the existing
+split's underflow behavior. The CPU preserves negative zero; the GPU zero sign is not guaranteed.
+A division or remainder by a proven zero in a scalar `f64` constant gets the "not supported yet"
+refusal of §22.
+
+A vector, a matrix, a list or a struct with a double that has no finite pair compiles, and so does
+an `f32` constant that narrows one. Each function that reads the constant computes it when the
+shader runs (Rule 6.3), as it does for an `f32` operation past the range (§22):
+`const FAR: vec2f64 = vec2f64(1e30, 1.) * 1e30;` is an infinity and `1e30` on the GPU.
+
+Declared-function calls, resources, field or element reads and nonconstant operands retain their
+refusals. Namespace constants and unwritten static fields (§26) use the same rules.
 
 ### A `Math` member bound to a name
 
@@ -1547,21 +1564,35 @@ once. It names the edits only when that adds no error. Where they do not compile
 names the operands to wrap instead, with the types its positions take:
 `Write i32(…), u32(…) or f32(…) around "k" to choose the division.`
 A `/=` names the variable to declare with a type.
+An integer edit of a `/` is named only where the divisor is proven not to be 0, for example a
+written integer, a `|` with one that is not 0, or a binding of either that nothing stores again. So with
+`let a = 1 << 30; let b = a + a;`, `(b / 7) | 0` names `i32(b)`, and `(b / ii) | 0` names no edit,
+since WGSL's `x / 0` is `x` and TypeScript's is not. An `i32` edit of the lowest `i32` by -1 is
+named only where a conversion or a bit operator reads it, and an `f32` edit only where its rounding
+changes no value that a comparison or an integer conversion reads. Elsewhere the refusal names no
+edit, and the refusal of a `/=` names no declaration (#2503, #2504).
 
 A quotient of written integers that is no integer (`(5 | 0) / 2`) is read truncated toward zero
 where a position states an integer type (`let j: i32 = (5 | 0) / 2` is 2), and exactly by a
 comparison beside a peer that states no type or an `f32` (`(5 | 0) / 2 > 2` is true). A
-comparison beside a typed `i32` or `u32` (`(5 | 0) / 2 > ii`) is refused with a verified edit,
-as is any other position. In an integer position the quotient over operands of one integer type is the integer division of that type, and `i32()` and `u32()` convert it as TypeScript does: `u32((-7|0) / 2)` is 4294967293. A quotient of an inferred `i32` and an inferred `u32` operand is refused where `u32()` or `i32()` reads it (Amendment A8 of change 0134). A read through a binding or arithmetic names an edit that gives a wrong value (an open deviation, #1467). Only those two convert it across integer types, so `let j: u32 = a / 2` over `i32` operands stays refused with its edit. A divisor that is zero at run time gives TypeScript's 0 there, not WGSL's `x / 0 = x` (the owner's decisions of 2026-11-17, Amendment A8). A tree over a written number only a `u32` holds is that
+comparison beside a typed `i32` or `u32` is refused, and the refusal names an edit only where
+the comparison keeps its value (the owner's decision of 2026-12-22, #2603). `(5 | 0) / 2 < ii`
+names `i32(5 | 0) / 2`, since 2 and 2.5 are below the same integers. `(5 | 0) / 2 > ii` names
+the comparison `f32(5 | 0) / 2 > f32(ii)`, since `i32(5 | 0) / 2` gives false for an `ii` of 2.
+Where the `f32` quotient is close to an integer for its size, as in `(16777217 | 0) / 2 > ii`,
+and where a binding holds the quotient, it can name no edit. The other operand keeps its typed
+value: `ii / 2` in `(5 | 0) / 2 > ii / 2` truncates in the edited program as it does elsewhere
+(Rule 1.3). Any
+other position is refused too. In an integer position the quotient over operands of one integer type is the integer division of that type, and `i32()` and `u32()` convert it as TypeScript does: `u32((-7|0) / 2)` is 4294967293. A quotient of an inferred `i32` and an inferred `u32` operand is refused where `u32()` or `i32()` reads it (Amendment A8 of change 0134). A read through a binding or arithmetic names an edit that gives a wrong value (an open deviation, #1467). Only those two convert it across integer types, so `let j: u32 = a / 2` over `i32` operands stays refused with its edit. A divisor that is zero at run time gives TypeScript's 0 there, not WGSL's `x / 0 = x` (the owner's decisions of 2026-11-17, Amendment A8). A tree over a written number only a `u32` holds is that
 `u32`'s bits (`3000000000 | 0` is 3000000000). Beside a typed `u32`, `+ - * & | ^ << ~` read the
 bits, which agree with TypeScript's -1294967296 modulo 2^32. Every operation where the two
-differ (`/`, `%`, a comparison, `max`, `min`, `clamp`, `abs`, `sign`, `f32()`, `>>` by a
+differ (`/`, `%`, a comparison, `max`, `min`, `clamp`, `abs`, `sign`, `f32()`, `f64()`, `>>` by a
 non-constant amount, the compound forms, and an exported function's result), also through a
 binding, `?:`, `select`, a function's result (a generic one's included), a module `let`,
 arithmetic, a compound assignment and a plain assignment (`a = 3000000000 | 0`), is refused
 with a verified edit: `u32(3000000000|0)`, `i32(…)` where the value flows to an `i32` or into
-`f32()`, or the conversion of the stored tree for an assignment's target or a constant (`a = u32(3000000000 | 0)`, change 0202). Where no form
-compiles and the refusal is the module's only one, the sentence names none. This holds over the truncation above. With `let c = (3000000000|0); let d = c;`, `return d / 7;` in a `u32` result is refused with the edit `u32(d)`, and `u32(d / 7)` with the edit `i32(d)`. An `i32` result or annotation, `f32()` and an operand of another operator (`d / 7 + vi`) keep the refusal of a `/` over integers by inference (the owner's decision of 2026-11-17, Amendment A8). A comparison over such a quotient (`d / 7 > 5`) is refused with the edit `i32(d)`, also beside a peer that states no type or an `f32`. `7 / d < f` is refused with no edit. The edit for `d / 7 + vi` is `u32(i32(d) / 7)`. A refusal whose quotient reaches `u32()` or an index through arithmetic (`u32(d / 7 / 1)`, `xs[d / 1000000000]`) names no edit (Amendment A8). A position that states an integer type refuses a `/` over a signed `i32` tree whose two readings differ, with the edit `i32(…)`. With `let a = 1 << 30; let b = a + a;`, `return i32(b / 7);` in an `i32` result is refused with the edit `i32(b)` (Amendment A8). A division, a remainder, a comparison or an equality between `b` and a typed `i32` is refused too: `b / ii`, `b % ii` and `b < ii`. A comparison of such a quotient beside a typed `i32` is refused (`b / 7 > ii`). Beside a peer that states no type or an `f32`, the comparison is refused too. `b / 7 > 5` and `b / 7 > f` are refused with no edit (Amendment A8, decision (c); #1446). A typed `i32` position that such a tree reaches (`let b: i32 = a + a`, an argument of a parameter `x: i32`) is refused with the edit `i32(…)`, as every written integer type above is (change 0202). The result of `+ - * & | ^ << ~` beside a typed `u32` keeps the two readings, so `f32(a + vi)` with `let a = (0xF0000000|0)` is refused; a mask of low bits makes them agree, and `f32((a + vi) & 0xFF)` is 7. An integer that comes out of a tree, a bit operator over operands with no written type, keeps its wrapped `i32` bits and TypeScript's value through bindings, accumulators, `+ - * <<` and unary minus: `let a = 1 << 31; f32(a + a)` is refused with the edit `i32(a + a)`, unless a constant fold or a constant trip count proves the range, where the variable's stores, its initializer included, run at most 24 times in all. A `&`, `|` or `^` beside a typed `i32` operand has TypeScript's value where the tree's bits are congruent to it modulo 2^32, and is accepted. Such a tree is refused beside a typed `i32` too (`f32(h + h + ii)` with `let h = 1 << 30`), while an integer typed only by its peer (`let s = 0; s += ii`) keeps its WGSL arithmetic (Rule 1.3) (the owner's decisions of 2026-11-16 to 2026-11-18, Amendments A7 and A8). A function with no
+`f32()` or `f64()`, or the conversion of the stored tree for an assignment's target or a constant (`a = u32(3000000000 | 0)`, change 0202). Where no form
+compiles and the refusal is the module's only one, the sentence names none. This holds over the truncation above. With `let c = (3000000000|0); let d = c;`, `return d / 7;` in a `u32` result is refused with the edit `u32(d)`, and `u32(d / 7)` with the edit `i32(d)`. An `i32` result or annotation, `f32()` and an operand of another operator (`d / 7 + vi`) keep the refusal of a `/` over integers by inference (the owner's decision of 2026-11-17, Amendment A8). A comparison over such a quotient (`d / 7 > 5`) is refused with the edit `i32(d)`, since that quotient is exact. `d / 7 > f` is refused with no edit. `7 / d < f` is refused with no edit. The edit for `d / 7 + vi` is `u32(i32(d) / 7)`. A refusal whose quotient reaches `u32()` or an index through arithmetic (`u32(d / 7 / 1)`, `xs[d / 1000000000]`) names no edit (Amendment A8). A position that states an integer type refuses a `/` over a signed `i32` tree whose two readings differ, with the edit `i32(…)`. With `let a = 1 << 30; let b = a + a;`, `return i32(b / 7);` in an `i32` result is refused with the edit `i32(b)` (Amendment A8). A division, a remainder, a comparison or an equality between `b` and a typed `i32` is refused too: `b / ii`, `b % ii` and `b < ii`. A comparison of such a quotient beside a typed `i32` is refused (`b / 7 > ii`). Beside a peer that states no type or an `f32`, the comparison is refused too. `b / 7 > 5` and `b / 7 > f` are refused with no edit (Amendment A8, decision (c); #1446). A typed `i32` position that such a tree reaches (`let b: i32 = a + a`, an argument of a parameter `x: i32`) is refused with the edit `i32(…)`, as every written integer type above is (change 0202). The result of `+ - * & | ^ << ~` beside a typed `u32` keeps the two readings, so `f32(a + vi)` with `let a = (0xF0000000|0)` is refused; a mask of low bits makes them agree, and `f32((a + vi) & 0xFF)` is 7. An integer that comes out of a tree, a bit operator over operands with no written type, keeps its wrapped `i32` bits and TypeScript's value through bindings, accumulators, `+ - * <<` and unary minus: `let a = 1 << 31; f32(a + a)` is refused with the edit `i32(a + a)`, unless a constant fold or a constant trip count proves the range, where the variable's stores, its initializer included, run at most 24 times in all. A `&`, `|` or `^` beside a typed `i32` operand has TypeScript's value where the tree's bits are congruent to it modulo 2^32, and is accepted. Such a tree is refused beside a typed `i32` too (`f32(h + h + ii)` with `let h = 1 << 30`), while an integer typed only by its peer (`let s = 0; s += ii`) keeps its WGSL arithmetic (Rule 1.3) (the owner's decisions of 2026-11-16 to 2026-11-18, Amendments A7 and A8). A function with no
 written result that returns a bit tree gives a result that is an integer by its bit operator,
 and so does a module `const K = 1 | 2`. An exported constant whose own file refuses its quotient keeps the
 `f32` its importers read (Amendment A5); any other exported constant is read as it is. Only a type
@@ -1711,9 +1742,25 @@ with the edit that compiles, as above.
 `let`, read it as TypeScript's ToUint32 and ToInt32 do and wrap (change 0134 Amendment A9, issue
 #1353). With `let k = 5; k -= 8;`, `u32(k)` is 4294967293 and `i32(k)` is -3. The conversion
 truncates toward zero, then wraps modulo 2^32, on the `f32` value that the program computes.
-Arithmetic over such a value and written numbers (`u32(k * 2)`) is read the same way. An `f32`
-that the author typed or wrote as a float keeps the saturating conversion of the targets
-(`u32(f - 10.0)` with `f: f32` is 0).
+Arithmetic, a builtin or a conditional over such values and written numbers (`u32(k * 2)`) is read
+the same way. A written number may have a decimal point there: `u32(k + 0.5)` wraps.
+
+A name that takes its type from such a value is one too (change 0134 Amendment A13, issue #1510):
+
+- a copy, and a copy of a copy: `u32(j)` is 4294967293 after `let j = k`;
+- a destructured name: `let [a, b] = [5, 6]`, and a field pattern over such a field;
+- a list of such values, and its elements;
+- a name in a closure, and a field or a captured name of an object literal;
+- the result of a function with no written result, whose first `return` decides.
+
+The declaration decides this. A later store of an author's `f32` into `j` does not change it, as it
+does not for `k`. A local declared `number` states no GPU type, and `as`, `satisfies` and `!`
+convert nothing, so none of them changes the origin. Amendment A13 lists the forms that are not
+read this way yet, such as a parameter with no written type.
+
+An `f32` that the author typed, or declared with a written float, keeps the saturating conversion of
+the targets. An expression that takes its value from one keeps it too. `u32(f - 10.0)` with `f: f32` is 0, and
+`u32(j)` is 0 after `let j = k + f`, `let j: f32 = k` and `let j = 5.0; j -= 8`.
 `compile(source, { deprecations: true })` stays as the mechanism of Rule 13.10 and reports
 nothing until a window opens (`RELEASING.md` §7).
 
@@ -2147,12 +2194,14 @@ A call hands a function over by its name, a local one included, or as an arrow f
 function expression written in the call, or hands over any function value: one held in a
 variable, a field or an element, the result of a call, or a choice at run time (`c ? sq : cube`,
 change 0162). A function written and called where it is written, `(() => 1.)()`, and a method
-read as a value, `o.m`, are function values too. A function written in the call is a local function of the body
+read as a value, `o.m`, are function values too. A `const` inside a function that writes a function
+type, `const g: (x: f32) => f32 = (x) => x * 2.`, holds one, and its function takes its types from
+that type. A function written in the call is a local function of the body
 the call is in, so it reads and writes that body's variables as §14's local functions do, and the
 copy takes what it captures and passes it on: `total` above is written through a pointer from
 `shade_body`, by way of `times_shade_body`. It takes its parameters' types from the parameter's
 type, and its return type too, where it writes none; it may leave parameters off at the end, as
-TypeScript allows; and when the type returns `void`, an expression body runs as a statement, so
+TypeScript allows, and so may a function handed over by its name or held in a variable; and when the type returns `void`, an expression body runs as a statement, so
 `times(() => n += k)` adds. Inside the function that takes it, a parameter of function type is
 called, or handed on to another such parameter (`twice(f)` calling `apply(f, x)` makes
 `apply_…` for whatever `f` was).
@@ -2361,6 +2410,10 @@ override<f32>` has nowhere to put one and takes the type's zero. It must be a sc
 each backend emits carries it, so it has to be known here, and `override<bool> = 1` is refused
 rather than emitted as `override q: bool = 1.0;`, which neither compiler accepts. WGSL emits
 `override q: f32 = 0.5;`; GLSL ES 3.00 has no equivalent and emits a `#define`.
+WebGPU evaluates an operation over overrides when it creates the pipeline, and an integer division
+by an override that is 0 fails there. The compiler reads the override from a `let` in such an
+operation (`let _c1 = O;` and `(i / _c1)`), so it has the value of the run-time form on every
+target (Rules 7.4 and 11.27).
 
 For compute specialization, declare an `override<u32>` and reuse its name in the workgroup
 dimensions and the outer length of a workgroup array:
@@ -2673,7 +2726,10 @@ export function ramp(): f32 {
 A name the header declares with no type and a value written as an integer is still an `i32`,
 or a `u32` against a `u32` bound, so `for (let i = 0; i < 10; i++)` counts in `i32` as it always
 did. A name declared with any other value takes that value's type, as a `let` does:
-`for (let x = 0.; …)` counts in `f32`. The IR `for` holds one initializer and one update, as
+`for (let x = 0.; …)` counts in `f32`. A start `i32(…)`, `u32(…)`, `f32(…)` or `f64(…)`, or an `as` that
+states its type, gives the counter that type: `for (let j = f32(3); j < 8; j++)` counts
+in `f32`, and `j / 2` is `1.5` on the first trip. An `f32` counter is no index (`xs[i32(j)]` converts it), it is compared with an `f32`, and a
+kernel function's loop over one is not counted, so it runs on the CPU with `TS8070` (§65). The IR `for` holds one initializer and one update, as
 WGSL's header does, so a header with two declarations or a comma update runs its declarations
 ahead of the loop and its updates at the end of the body and at each `continue`:
 
@@ -2691,7 +2747,21 @@ What stays refused is the loop the compiler proves never ends, by the rule a `wh
 with no condition, or one that folds to `true`, and no `break` or `return` that leaves it, is
 `TS8007 for (;;) has no break or return in its body, so it never ends. Leave it with a break, or write the exit into the condition.`;
 a constant header whose step never moves the counter, never reaches its bound or leaves its type
-first keeps its sentence below. A `++` used as a value stays `TS8099 ++/-- is a statement, not a
+first keeps its sentence below. An `f32` counter can also stop where its step rounds away: at 2^24, `j + 1`
+is `j` in `f32`. The compiler walks an `f32` header in `f32` when its start, bound and step are constants
+and its condition is one comparison of the counter. A counter that stops, or swings between two
+values, before the condition fails is refused, unless the body has a `break` or a `return` or
+writes the counter (a `discard` does not leave a loop, as in `for (;;)`):
+`TS8007 for (j = 16777216; j < 16777220; j += 1) does not exit: "j += 1" leaves "j" at 16777216 in f32.`
+A header whose start, bound and step are whole numbers as written, and whose step does not divide, is refused
+too when `f32` runs it another number of times than the numbers say. `f32` does not hold every whole number
+past 2^24, and it rounds a fraction on the way to one:
+`TS8007 for (j = 16777200; j < 16777217; j += 1) runs 16 times in f32 and 17 times as written: the bound is 16777216 in f32, not 16777217. Count in an integer: start the counter with i32(...) or u32(...).`
+A step of a decimal fraction is not counted this way: `for (let j = 0.; j < 1.; j += 0.1)` runs 10 times in
+`f32` and 11 times in TypeScript (Rule 1.3).
+An `f64` header is walked in the same way, as doubles, and its sentence ends in `in f64.` For the
+`f32` loop above, a step of 2 (`j += 2`) or an integer counter ends. Appendix B of the language design lists
+the headers that are not walked. A `++` used as a value stays `TS8099 ++/-- is a statement, not a
 value.` (`for (let i = 0; i++ < 5;)`), and an update that is no statement is refused as the same
 statement in a body is.
 
@@ -2723,9 +2793,9 @@ export function main(gid: builtin<"global_invocation_id">): void {
 
 The counter needs no annotation. `verts.length` is a `u32`, and an unannotated counter whose
 start is a non-negative integer literal takes the type of a `u32` bound, so `t` is a `u32` here.
-Otherwise it is an `i32`, as it always was: with an annotation, a negative or computed start, or
-an `i32` bound. Before this, the loop above was `TS8003 cannot compare i32 and u32`, about a type
-the author never wrote.
+Otherwise an integer-written counter is an `i32`, as it always was: with an `i32` annotation, a
+negative or computed start (`3 + 1`), or an `i32` bound. Before this, the
+loop above was `TS8003 cannot compare i32 and u32`, about a type the author never wrote.
 
 **A counter with no written type is read as a float where a float is wanted** (Rule 7.5, change
 0207). The counter keeps its integer type, and its hover shows it. Where a float is wanted, the
@@ -2760,8 +2830,9 @@ written cast.
 `+`, `-`, `*` and unary `-` over counters and integers written with no type convert each counter,
 not the result: `(i - 2) * 0.5` starts at `-1` for a `u32` counter too, where `f32(i - 2)` wraps.
 Past 2^24 an `f32` no longer holds each integer, so write the cast of the whole expression where
-the integer result matters. An `f64` place (`const d: f64 = i`) and `f64(i)` hold the exact value
-of every counter.
+the integer result matters. Beside a double (`d * i`) and in an `f64` place (`const d: f64 = i`)
+the counter is read as `f64(i)`, which holds the exact value of every counter (§39). So is each
+counter in an expression of written numbers there: `d + i * 0.1` is `d + f64(i) * 0.1`.
 
 An integer place takes the integer: an index, a bit operator, `i / 2` where an integer is wanted,
 and a call whose parameter is `f32 | i32` or that has an overload on `i32`. These stay refused
@@ -3116,21 +3187,24 @@ name '_'") on the `_` of that statement and nowhere else: `_ = max(a, 1.)` is cl
 reads as the compiler's one refusal, and a `_` read as a value is an unknown name, the
 compiler's `TS8022`.
 
-**A call that writes a binding is the one impure expression the IR has**, and the optimizer
-knows it. The effect table (`src/core/passes/effects.ts`) names the bindings each function
-writes, itself or through the functions it calls, and a write through a method's object as the
-caller's receiver (§26). Dead-code elimination keeps a `call` statement exactly when its call
-has an effect, and a `let` nobody reads whose initializer writes becomes the call statement it
-amounts to: `const unused = next()` still calls `next`. Common-subexpression elimination, value
-numbering and loop-invariant motion leave a function that makes an effectful call alone, and
-a read of a binding some callee writes is never shared across the call: two `bump(i)` in a
-row stay two, and a `dst[i]` read after them is a second read; nor is a copy taken before a
-method changes its object, `const before = p` ahead of `p.bump()`. A struct assembled field by
-field is not folded into a constructor when a field's value writes, since the constructor would
-evaluate the fields in declaration order rather than the order they were assigned. The linear
-inliner does not lift a helper whose prelude holds a call statement, since splicing it ahead of
-the `if` that guarded the call site would run the effect on a path that never called. Such a
-call inside a larger expression is put in source order before any of this runs (§26, Rule 7.9).
+**A call that writes a binding or can `discard` is the one impure expression the IR has**, and
+the optimizer knows it. The effect table (`src/core/passes/effects.ts`) names the bindings each
+function writes, itself or through the functions it calls, a write through a method's object as
+the caller's receiver (§26), and a `discard` the function can reach. Dead-code elimination keeps
+a `call` statement exactly when its call has an effect, and a `let` nobody reads whose
+initializer writes becomes the call statement it amounts to: `const unused = next()` still calls
+`next`. An algebraic rewrite keeps an operand that holds such a call, so `clip(x) * 0` still
+calls `clip` where `noise(x) * 0` is `0`. Common-subexpression elimination, value numbering and
+loop-invariant motion leave a function that makes a writing call alone, and never share or move
+a call that can `discard`; and a read of a binding some callee writes is never shared across the
+call: two `bump(i)` in a row stay two, and a `dst[i]` read after them is a second read; nor is a
+copy taken before a method changes its object, `const before = p` ahead of `p.bump()`. A struct
+assembled field by field is not folded into a constructor when a field's value writes, since the
+constructor would evaluate the fields in declaration order rather than the order they were
+assigned. The linear inliner does not lift a helper whose prelude holds a call statement, since
+splicing it ahead of the `if` that guarded the call site would run the effect on a path that
+never called. Such a call, a call that can `discard` included, inside a larger expression is put
+in source order before any of this runs (§26, Rule 7.9).
 
 **What this does not cover.** The portable compute tier (§ the `portable` kernel shape) refuses
 a call statement anywhere in the entry's reach: its single store is a plain assignment written
@@ -3326,7 +3400,8 @@ const or a module variable.
   constant divided by a proven zero is not supported yet: `"f64(1.) / f64(0.)" is evaluated when the
   shader runs, and a module constant has no such time. A module constant with this form is not
   supported yet. The form compiles inside a function.` (`TS8003`; `moduleRunTimeSentence`, as
-  today).
+  today). A vector, a matrix and a list of `f64` divided by a proven zero compile as the `f32`
+  forms do.
 - Where no operand has a declared type and a position that states an integer type reads the
   quotient (§13), a divisor that is zero at run time gives TypeScript's value instead, 0 (the
   owner's decision of 2026-11-17, Amendment A8 of change 0134). With
@@ -3337,7 +3412,8 @@ const or a module variable.
   initializer is f32.` Issue #1965 holds that case.
 
 The zero test is a generated helper, `_opt_div0_i32_i32_` or `_opt_div0_u32_u32_`. It evaluates
-each operand once and in order, so a divisor that is a call runs once. A quotient of an inferred
+each operand once and in order, so a divisor that is a call runs once. A constant 0 as the divisor
+gives 0 too, and a written integer over a written 0 is the literal 0, with no helper. A quotient of an inferred
 `i32` and an inferred `u32` operand is refused where `u32()` or `i32()` reads it, and the edit
 named for a read through a binding or arithmetic is an open deviation (#1467).
 
@@ -3546,6 +3622,61 @@ value every call sees. In a shader each invocation has its own copy, and nothing
 writes to it reaches another. Memory the invocations of one workgroup share is `workgroup<T>`;
 memory every invocation shares is a `storage` binding.
 
+**A write that nothing keeps.** A variable that an entry reads, and that is written only in
+functions that no entry reaches, is a `TS8082` warning on each such write (Rule 12.3, OD-13): the
+host calls such a function by itself, so the value it writes is gone before an entry runs. The
+program still compiles, and the emit is the same. For `time` written in `setTime` and read in `fs`,
+it says `time is written in setTime, and no write of it reaches fs: a top-level let is per
+invocation, so a write in a host call or in another file's entry never reaches fs or a later call.
+Pass the value from the host instead: declare const time: uniform<f32>, and give it at the call.`
+A static field that code writes is such a variable too (§26). The warning does not apply to
+`workgroup<T>`, to a variable that no entry reads, or when an entry, or a function it calls, also
+writes the variable. A kernel function (§65) counts as an entry here. A module with an error
+reports no `TS8082`.
+
+A write does not warn when a function that no entry reaches, the writer or one of its callers,
+reaches both the write and a read of the variable: that host call observes the value. So
+`waveAt(v)` with `t = v; return wave();`, where `wave` reads `t`, is silent. A read inside the write
+statement itself (`time += v`, `t = t * 2.`, or in a function the statement calls, as in
+`t = v + wave()`) does not count, so a write whose only read is there still warns. A write through a
+call argument is the exception: another read of the variable in the statement counts, so
+`return fill(a) + a[0];` is silent. So does a read in a function that the statement calls, and a
+read that the called function makes through its parameter in another statement than the write, as
+in `x[0] = 5.; return x[0];`. A read of another element or field counts too, as in
+`this.x = 4.; return this.y;`. Giving the variable to a function that only writes it is no read, so
+`fill(a); fill(a);` warns twice. A function that the module does not hold, such as a generic
+function that nothing instantiates, counts in the same way: the check reads its source, and counts a
+name only when it resolves by scope to the variable or to a function of the file. A generic function
+inside another function counts only as part of that function. A method call whose
+receiver the source does not name, such as `o.bump()`, counts each method `bump` of the file's
+classes. A read of a property of
+such a receiver, such as `k.n` or a destructured `n`, counts each static field `n` of those classes.
+
+The check reads one file. It warns for a variable that the checked file declares, and it counts
+only that file's entries and kernels, so `compile()` of a file and the editor on it give the same
+warnings. It is silent in these cases:
+
+- the module has no entry, so a lib file is silent although an importer's entry reads its variable;
+- the only writer is a generic function or method that nothing instantiates;
+- only functions that are not entries read the variable;
+- the same entry writes the variable, even after its read;
+- an entry writes `a[0]` and the host writes `a[1]`, since the check does not tell elements apart;
+- a host function reads the variable before it writes it, since the check reads no order;
+- a caller reads it in a statement before the write, as in `setTime(time + v)`;
+- one arm of an `if` or `switch` writes and another reads, or the `if` condition reads it;
+- the variable is declared in another file.
+
+An error that only TypeScript reports, such as `TS2578`, does not remove `TS8082`. A write inside a
+closure names the closure as the writer, such as `w`.
+
+A lib file with its own entry warns for that entry although an importer's entry calls the writer:
+the write does not reach the lib's entry.
+
+To follow the remedy, also remove a host-called reader of the variable, such as `getTime`: a
+function that reaches a binding is not callable from the host (Rule 8.20). A uniform has no
+initializer, so the host supplies the initial value. A `bool` is given as `uniform<u32>`, so each
+read of `x` becomes `x != 0`.
+
 **What is refused.** A `let` with neither a type nor an initializer, a list without an array
 type, a resource type without `declare` (`let x: storage<array<f32>>` is a binding that lost
 its `declare`), a non-constant initializer, an initializer of another type, and a type the
@@ -3571,7 +3702,8 @@ effect table (§19) counts a write to a module variable as a write, so a helper 
 
 A variable whose initializer holds a constant operation that WGSL refuses at module scope (`let v: f32 = acos(1.5)`) is declared with no
 initializer, and each entry sets it first. On the CPU the variable still starts from its
-initializer.
+initializer. An initializer of doubles folds to its pair of `f32` words, as a constant does (§12):
+`let origin: f64 = f64(0.1) * 3.;` emits the pair. One with no finite pair is set by each entry.
 
 **On the CPU.** The oracle runs one invocation per call. A per-invocation variable starts from
 its initializer at every host-facing call, and keeps its value across the calls that
@@ -4688,6 +4820,11 @@ may be held in a variable, chosen with `?:`, stored, returned and handed to a pa
 type, as §14 says of any function value. It holds its object, as a method value does (Rule 8.10).
 A call of a held value is a switch on its tag.
 
+The program may assign another function to such a field, `lens.curve = cube`, when the field
+writes its function type (`curve: (x: f32) => f32 = (x) => x * x`) and its function does not read
+`this` (change 0162). The field then stores a function value, and so does each field of that name
+in the classes above and below. Any other such assignment is refused (TS8018).
+
 ```ts
 "use typeshade";
 class Lens {
@@ -5404,12 +5541,32 @@ this compiler sees it. A generic here composes calls, selects, indexes and field
 `<T extends number>` is the constraint that admits scalar arithmetic, and the math builtins are
 already generic over `Numeric`.
 
+**A member read is TypeScript's limit too.** A value of a type parameter with no constraint has no
+members, so `q.v` in `function g<Q>(q: Q) { return q.v; }` is refused in both halves:
+`"Q" has no constraint, so a value of it has no "v". Write <Q extends A>.` (`TS8022`). The sentence
+names the one class or interface of the file that has the members, and else an example of the
+form, `<Q extends { v: f32 }>`. A constraint of `unknown`, or of another such type parameter,
+gives no members either. The compiler follows a parameter, a local, a field of `this` and an
+element of an array. It leaves to the editor a read through a call (`id(q).v`), and a read in a
+function that tests the value (`q instanceof A`, `isA(q)`), which may narrow it. A type parameter of
+a function or a class whose constraint leads back to it is refused once: `Type parameter "Q" extends
+itself: its constraint, A | Q, leads back to "Q". Write <Q extends A>.` (`TS8002`).
+
 **Refused, each in one sentence.** A call nothing in which says what the type parameter is; the
 wrong number of type arguments; a type argument that names no type; a type argument that does not
 fit the constraint of its type parameter, `id(x)` of an `f32` where `id<T extends vec2>` (`TS8003`:
 `"T" of "id" extends vec2, and this call makes it f32, which does not fit.`). The compiler reads a constraint of numbers,
 booleans, vectors, matrices and arrays; one that names members is the editor's to check. An argument whose type is
 not the parameter's is the ordinary mismatch, reported against the instance once it exists.
+
+**A method takes type parameters too**, an instance one and a static one (Rule 8.9). It is compiled
+once for each set of type arguments its calls use, as the function is: with `m<T>(x: T): T` in a class
+`C`, `c.m(1.5)` calls `C_m_f32` and `c.m(u32(1))` calls `C_m_u32`. A class that inherits it has instances
+of its own, and in a generic class the method reads the type arguments of both. A method that never
+writes its type parameter is one function, as if it declared none. Two forms are not
+supported yet, and each refusal says so: a call on an object whose class is known only at run time (a
+base type or an interface that holds one of several classes, `TS8099`), and a field that holds a generic
+function (`TS8035`), which a generic method replaces.
 
 A generic CLASS is §32, by the same rule and for the same reason.
 
@@ -5554,7 +5711,8 @@ binding they were written for. Before this item that was refused, with "one decl
 argument set" as the reason — which is what a generic class now is.
 
 **Arithmetic on a type parameter is TypeScript's limit here too**, so a generic class holds,
-selects, indexes and returns, and the arithmetic happens on what it gives back.
+selects, indexes and returns, and the arithmetic happens on what it gives back. A member read of
+a value of a type parameter, and a type parameter that extends itself, are refused as in §30.
 
 **Refused, each in one sentence.** A type argument that is itself a type parameter, because it
 names no layout until the declaration around it is instantiated; the wrong number of type
@@ -6103,7 +6261,7 @@ past it (§65).
 | `unbounded` | the spec asks only for a pragmatically useful result                                                                                       | `dpdx`, `dpdy`, `fwidth` and their coarse and fine forms, `determinant`                                                                   |
 | `filtered`  | a texture read whose footprint, filtering and level of detail selection are implementation-defined                                         | every `textureSample*`, the comparison forms included, and `textureGather`, whose four texels the footprint selects                       |
 | `target`    | one answer on WGSL, but the GLSL ES 3.00 spelling may answer differently on some input                                                     | the four packs — `pack4x8unorm`, `pack4x8snorm`, `pack2x16unorm`, `pack2x16snorm` — at an exact half; the four `quantizeToF16` widths     |
-| `emulated`  | an `f64` operation: f32 pairs whose error terms hold while the driver neither reassociates nor fuses them                                  | every arithmetic operator, `floor`, and every bounded builtin on `f64`, `vecNf64` and `matNf64`                                            |
+| `emulated`  | an `f64` operation: f32 pairs whose error terms hold while the driver neither reassociates nor fuses them                                  | every arithmetic operator, `floor`, `ceil`, `round`, `trunc`, `Math.cbrt`, `Math.expm1`, `Math.log10`, `Math.log1p`, and every bounded builtin on `f64`, `vecNf64` and `matNf64` |
 | `order`     | a floating-point reduction of a kernel function's loop (§65): one answer on every tier, the tree of Rule 7.2, which is not the loop's sequential order | `s += x` and `s *= x` on `f32` or `f64`, listed under the kernel function after its own operations                                          |
 | `order`     | an `f32` scatter with `+=` at a computed index (§65): one answer on the CPU tier, the tree of Rule 7.2 over the iterations; no GPU tier lowers it yet, so the answer holds only where it runs | `g[idx[i]] += x[i]` on an `f32` parameter array, listed under the kernel function after its own operations                                                     |
 
@@ -6215,77 +6373,135 @@ export function stripes(t: f32): f64 {
 }
 ```
 
-A literal is retyped only where the surrounding type *says* `f64` — a declaration, a parameter,
-a field, a return, or the other side of an operator. `f64(0.1)` says it explicitly and is left
-alone; it carries the whole double too (the cast folds a literal argument at full precision),
-so the two spellings emit the same pair. What the retype buys is that the natural one compiles:
+A written number becomes an `f64` wherever a double is declared for it or stands beside it: a
+declaration, a parameter, a field, a return, the other side of an operator, an argument of a
+builtin or of a constructor of doubles, the other arm of a conditional or of `select`, and an
+element of a list that holds a double. `f64(0.1)` says it explicitly and is left alone; it
+carries the whole double too (the cast folds a literal argument at full precision), so the two
+spellings emit the same pair. What the retype buys is that the natural one compiles:
 `const k: f64 = 0.1` used to be a type mismatch, `f64` against the `f32` every bare literal
 lowers to, and the only way to write an f64 constant was the explicit cast.
 
-Neither the retype nor the cast takes a call for a literal. `f32(0.1)` says which precision it
-means, so `f64(f32(0.1))` widens that `f32` exactly, to the pair `(0.10000000149011612, 0.0)`,
-as `s * f32(0.1)` widens it beside an `f64`.
+An expression of written numbers is read in the same way, each number in it as a double: a sign,
+an operator, a conditional and a math builtin may join them. So `const r: f64 = sqrt(2) / 2`,
+`x * sin(0.1)` and `f64(1 / 3)` give what JavaScript gives, to the precision below. The compiler
+computes such an expression, and one that reads a module constant or a `const` of written numbers,
+so the shader holds the pair: `x * (Math.PI / 180.)` is one product. An expression that has no
+finite pair is computed when the shader runs. So is one that reads the counter of a `for` whose
+header writes no type, which counts as a written number here (§17): each part of `x + i * 0.1` is a
+double.
 
-**Module constants.** Scalar `f64` constants can also stand outside a function (Rule 6.3,
-change 0123). `const TAU: f64 = 2 * Math.PI` keeps the double for the CPU and emits a literal
-pair on the GPU. Arithmetic and permitted builtin calls fold at compile time; no `df64_*`
-call remains in a module initializer. Section 12 specifies the explicit `f32` boundaries,
-the recorded value used for an earlier constant, and the finite-pair range check. Namespace
-constants and unwritten static fields use that same scalar rule. Aggregate forms and the
-operation table below are unchanged.
+A `const` of written numbers, constants of `Math` and `TAU` keeps the double for each `f64` that reads
+it (§12): with `const DEG = Math.PI / 180`, `x * DEG` is the same product. A `const` that says no
+type is an `f32` where it calls a builtin, raises to a power or chooses by a condition, as
+`const R = sqrt(2.)`, `const Q = Math.PI ** 2` and `const d = near ? 0.1 : 0.2` do.
+`const R: f64 = sqrt(2.)` keeps the double.
+
+A number in `f32(…)` is an `f32`. The call says which precision it means, so `f64(f32(0.1))`
+widens that `f32` exactly, to the pair `(0.10000000149011612, 0.0)`, as `s * f32(0.1)` widens it
+beside an `f64`.
+
+**Widening.** An `f32` beside an `f64` widens, and the widening is exact. The `f32` may stand on
+either side of an operator (`%` and `**` included), in any argument of a math builtin, and beside a
+vector or a matrix of doubles: `v * x`, `min(x, a)`, `m * x`. The counter of a `for` whose header
+writes no type widens in the same places, as `f64(i)` (§17). Only a scalar widens, and three places
+keep the explicit conversion. Each is refused without it (Rule 5.3):
+
+- a vector or a matrix of `f32` beside a double, or beside a vector or a matrix of doubles: write
+  `vec3f64(v) * a`, `mat3<f64>(m) * w`;
+- a typed `f32` where a double is declared, such as a variable, a field, a parameter, a return or a
+  component of a constructor: write `f64(x)`;
+- a typed `f32` as one arm of `?:`, `??` or `select` whose other arm is a double: write `f64(x)`.
+
+A double goes into the place of an `f32` through a conversion too: `f32(a)`, `vec3(w)`, `mat3(n)`. The
+refusal of an operator, an assignment or a declaration names the conversion of a number, or of a
+vector or a matrix of numbers, where one compiles:
+
+```
+Type mismatch: cannot * mat3x3 and f64. A matrix of f32 is not widened to a matrix of doubles; convert it with mat3x3<f64>(x).
+Type mismatch: cannot let/const r f32 and f64. A double is not narrowed to an f32; convert the value with f32(x).
+```
+
+**Conversions.** `f64(x)` takes an `f32`, an `i32`, a `u32` or a `bool`, each without rounding,
+and `f64()` is zero. The way back is `f32(a)`, which rounds, `i32(a)` and `u32(a)`, which truncate
+toward zero, and `bool(a)`. A value that the integer cannot hold has no promised result, as with
+an `f32` (§45). A vector and a matrix convert each component in the same way, in both directions:
+`vec3f64(v)`, `vec3(w)`, `vec3i(w)`, `mat3<f64>(m)`, `mat3(n)`.
+
+**Module constants.** An `f64` constant can also stand outside a function (Rule 6.3, change
+0123). `const TAU: f64 = 2 * Math.PI` keeps the double for the CPU and emits a literal pair on
+the GPU. Arithmetic and builtin calls fold at compile time; no `df64_*` call remains in a module
+initializer. A vector, a matrix, a list and a struct of doubles fold in the same way, component
+by component. Section 12 specifies the explicit `f32` boundaries, the recorded value used for an
+earlier constant, and the finite-pair range check. Namespace constants and unwritten static
+fields use the same rule.
 
 **Vectors.** `vec2f64`, `vec3f64` and `vec4f64` are vectors of doubles. They swizzle and index
-like any other vector — a lane is a swizzle of the hi and lo planes the pass lowers the vector
-into — and `vecN(v)` narrows one per lane, which is `f32(lane)` N times.
+like any other vector, also with an index that only the shader knows. A lane, an element and a
+swizzle of distinct lanes are places too:
 
 ```ts
-export function lanes(p: vec3f64): vec3 {
-  const x = p.x;        // f64
-  const first = p[1];   // f64 — a CONSTANT lane; p[i] with a variable i has no lowering
-  const pair = p.xy;    // vec2f64
-  return vec3(p);       // the per-lane narrow
+export function lanes(p: vec3f64, i: i32, a: f64): vec3 {
+  let q = p;
+  q.x = p[1] + a;       // a lane is an f64, read and written
+  q[i] *= 0.1;          // an index of run time
+  q.yz = q.zy;          // a swizzle, on either side
+  return vec3(q);       // the per-lane narrow
 }
 ```
 
-`length`, `distance` and `dot` on a `vec3f64` are `f64`, not `f32`: the pass composes each from
-the scalar transforms and hands back the pair. `determinant` is the exception — a matrix of
-doubles carries only `*` and `transpose`, so `determinant` on one is refused at the call, and
-the remedy is to declare that matrix `mat4`.
+`length`, `distance` and `dot` on a vector of doubles are an `f64`, not an `f32`, and so is
+`determinant` on a matrix of them.
 
-**What is emulated, and what is refused.** There is a `df64_*` body for ten builtins on a scalar
-and thirteen on a vector, and for nothing else:
+**What is emulated.** An `f64` takes every operation that its `f32` form takes, with the same
+spelling, and gives an `f64`:
 
-| shape | lowered |
+| shape | operations |
 | --- | --- |
-| `f64` | `abs`, `cos`, `floor`, `fract`, `max`, `min`, `mix`, `round`, `sin`, `sqrt`, and `+ - * /` with the six comparisons |
-| `vecN<f64>` | the same, minus `sqrt`, plus `normalize`, and the reductions `dot`, `length`, `distance` |
-| `matNxN<f64>` | `*` and `transpose` |
+| `f64` and `vecN<f64>` | `+ - * / %` and their compound assignments, `**`, unary `-`, the six comparisons, `++` and `--` on a scalar or a lane, `select` and `?:` |
+| `f64` and `vecN<f64>` | `abs`, `acos`, `acosh`, `asin`, `asinh`, `atan`, `atan(y, x)`, `atanh`, `ceil`, `clamp`, `cos`, `cosh`, `degrees`, `exp`, `exp2`, `floor`, `fma`, `fract`, `inverseSqrt`, `ldexp`, `log`, `log2`, `max`, `min`, `mix`, `mod`, `radians`, `round`, `saturate`, `sign`, `sin`, `sinh`, `smoothstep`, `sqrt`, `step`, `tan`, `tanh`, `trunc` |
+| `f64` | each member of `Math` that an `f32` takes, `Math.cbrt`, `Math.expm1`, `Math.hypot`, `Math.log10` and `Math.log1p` among them; `Math.fround(a)` is `f32(a)` |
+| `vecN<f64>` | `dot`, `length`, `distance`, `normalize`, `reflect`, `refract`, `faceForward`, and `cross` on a `vec3f64` |
+| `array<f64, N>` | the methods of an array (§63), the three searches among them |
+| `matNxN<f64>` | `+`, `-`, the products with a matrix, a vector and a scalar, `+=` and `-=` by a matrix, `*=` by a matrix and by a scalar, `transpose`, `determinant`, and a column or an element read and written (§40) |
+| in a fragment entry | `dpdx`, `dpdy`, `fwidth` and their coarse and fine forms |
+| in a compute entry | `workgroupUniformLoad`, and an array of doubles in workgroup memory |
 
-Everything else is refused **at the call**, naming the list and the narrow:
+`%` is TypeScript's remainder, with the sign of the dividend, and `mod` is the floor modulo, with
+the sign of the divisor. Both need the whole part of the quotient. Past a quotient of 2⁴⁶ the
+pair does not hold it, and the result is 0. `round` is WGSL's: the nearest integer with ties
+going to the **even** one, which is what the CPU oracle answers.
 
-```
-ceil has no emulated-double form; got f64. On an f64 the pass lowers abs, cos, floor,
-fract, max, min, mix, round, sin and sqrt — narrow first, e.g. ceil(f32(x)).
-```
+**What is refused.** Convert the operand first, with `f32(a)` or `u32(a)`, where that value is the
+one you mean:
 
-On a vector the same refusal names the vector narrow, `ceil(vec3(v))`: `f32(v)` on a `vec64`
-is not a narrow at all and the pass has no body for it.
-
-`%` is refused too, at the operator — there is no df64 remainder — and so are `i32(x)` and
-`u32(x)` on a double, which have no direct body either: narrow to `f32` first, `i32(f32(x))`.
-A lane is a READ. `v.x = …` and `v[0] = …` are refused, because after lowering the vector is
-two separate hi/lo planes and a lane of it is a swizzle of both, which is not a place; rebuild
-the whole vector instead.
-
-`round` is WGSL's: the nearest integer with ties going to the **even** one, which is what the
-CPU oracle answers. (The library also carries `nint`, whose ties go toward +∞ because the
-mod-2π reduction needs that convention; the two disagree at every half-integer, and `round` is
-not it.) `%` has no emulation and stays refused, as does an `f64` in any slot a target takes as
-a plain `f32` — a mip level, a sampling bias, a comparison's reference depth:
+- An operation on the bits of a value: `&`, `|`, `^`, `~`, the shifts, `bitcast`, the `pack…`
+  functions and `quantizeToF16`. The bits of a pair are not the bits of a double.
+- An argument that is an `f32` by its declaration: a mip level, a sampling bias, a comparison's
+  reference depth, the seed of `random`. A conversion between two types is written (Rule 5.3).
+- What an `f32` does not take either: `a + n` and `a ** n` with an integer `n`, `v ** a` with a
+  scalar, `-m` and `m / s` on a matrix.
 
 ```
-textureSampleLevel's level must be an f32; got f64. Write f32(x).
+Bitwise "&" needs i32 or u32 operands, got f64. Convert first, e.g. u32(a) & u32(b).
+
+textureSampleLevel level must be an f32; got f64. Write f32(x).
 ```
+
+**What is not supported yet.** Each of these has one meaning, and the compiler does not give it that
+meaning yet (OD-9, OD-12). `docs/gap-register.md` §3.10 has the work that each one needs:
+
+- a matrix of doubles that is not square (Rule 4.8, §40);
+- an `override` of a double (§15), and a subgroup operation on one (§77);
+- an array of doubles that a kernel function makes and returns (Rule 8.23, §65);
+- a double in the struct of an entry, and a vertex attribute of more than one double (below);
+- a scalar module constant with no finite value, such as `f64(1) / f64(0)` (§22) or `sqrt(-1.)`;
+- a host value for a `uniform`, a `storage` binding or a `Buffer` that holds a matrix of doubles
+  (§64, §67). A kernel function that takes such a matrix runs on the CPU tier (§65);
+- a loop of a kernel function that writes an `array<f64>`, on WebGL2: the call runs on the CPU tier
+  (§65);
+- `grad` with respect to a double, and a derivative that reaches the result through one. A double
+  that feeds only a comparison, an integer or a step function is taken.
 
 **Across an entry boundary.** A double cannot be a varying. A `location<n, T>` field interpolates
 each of its two `f32` words on its own, and the interpolation of the words is not the
@@ -6335,27 +6551,90 @@ under a host preamble that lowers the default.
 
 **The flavor, and the choice at run time.** The lowering has two flavors (§69). The `'float'`
 flavor computes the error terms in `f32` arithmetic and binds the guard above. The `'integer'`
-flavor computes the same terms through integer primitives, which a fast-math compiler cannot
-reassociate, and binds no guard. Apple's Metal compiler collapses the float flavor's terms on the
+flavor computes the digits of each sum, product, quotient, root and dot product in integers, and
+rounds them once into the pair. A fast-math compiler cannot reassociate integer arithmetic, so
+that flavor binds no guard. Apple's Metal compiler collapses the float flavor's terms on the
 device, so `recommendFp64Flavor(signals)` names `'integer'` for any Apple signal (a WebGPU
 adapter's `info`, a WebGL2 renderer string, the user agent) and `'float'` elsewhere. A module the
 Vite plugin builds carries both lowerings when it emulates `f64` (§64), and the owner of a call
 picks one at run time: `createDevice({ fp64Flavor })` for a device, `configure({ fp64Flavor })`
 for the default owner (§65). Both default to `'auto'`: actual device signals select `'integer'`
 on Apple or Metal and `'float'` elsewhere. CPU selects `'float'`. Missing GPU signals retain
-the float fallback; they do not prove precision on unidentified hardware. `recommendFp64Flavor`, `isAppleGpu`
-and `Fp64FlavorSignals` are exported from `typeshade` and from `typeshade/runtime`.
+the float fallback; they do not prove precision on unidentified hardware. `recommendFp64Flavor`,
+`isAppleGpu` and `Fp64FlavorSignals` are exported from `typeshade` and from `typeshade/runtime`.
+The WebGL2 tier runs the `'float'` flavor whatever the choice is, so on an Apple GPU a draw and a
+`@compute` entry keep about the precision of an `f32` there. A kernel call goes on to the CPU tier
+instead (§65).
 
-**What the 48 bits rest on.** The pair keeps its extra bits only while every `f32` `+`, `-` and
-`*` inside the error-free transforms rounds to nearest, ties to even. Under any other rounding a
-two-sum or a split leaves an error term that is not the exact residual. That is hardware
-practice, not a promise either target's specification makes: GLSL ES 3.00 (§4.5.1) calls those
-three operations correctly rounded but leaves the rounding mode undefined and lets any
-operation flush a subnormal to zero, and WGSL fixes no rounding mode either (§38). Every
+**Accuracy.** Both flavors keep the same bounds, and the tests hold each form to them
+(`src/core/testing/f64-forms/`):
+
+- A sum, a difference, a product, a quotient and a root that is a whole number of up to 46 bits
+  is exact. `floor(a / b)` of two whole numbers of that size is therefore the number that TypeScript
+  gives.
+- `floor`, `ceil`, `round`, `trunc`, `min`, `max`, `clamp`, `step`, `sign`, `abs`, a comparison and
+  a conversion are exact for every value.
+- `+ - * /`, `sqrt` and the other builtins of a scalar are right to 44 bits or more, `pow` and `**`
+  to 39. `sin` and `cos` have an absolute error of at most 2⁻⁴⁵, for an argument of any size. `tan`
+  is their quotient, so it has fewer digits close to a zero or a pole.
+- An operation that adds terms (`dot`, `mix`, `mod`, `distance`, `reflect`, a product of matrices,
+  `determinant`, a sum with a product in it such as `a * b + c`) keeps its bits relative to its
+  largest term. Where the terms cancel, the result has fewer digits, as it has in a double.
+
+The bounds hold on a device whose own `/`, `sqrt` and `inverseSqrt` are as far off as WGSL allows
+(§15.7.4: 2.5 units in the last place for a quotient, 2 for `inverseSqrt`, and for `sqrt` what the
+two give together). The tests run each form of a scalar and of a vector on such a device.
+
+**What the 48 bits rest on.** On the `'float'` flavor the pair keeps its extra bits only while
+every `f32` `+`, `-` and `*` inside the error-free transforms rounds to nearest, ties to even.
+Under any other rounding a two-sum or a split leaves an error term that is not the exact residual.
+That is hardware practice, not a promise either target's specification makes: GLSL ES 3.00
+(§4.5.1) calls those three operations correctly rounded but leaves the rounding mode undefined and
+lets any operation flush a subnormal to zero, and WGSL fixes no rounding mode either (§38). Every
 shipping GPU rounds `f32` addition, subtraction and multiplication to nearest even, and the
-48-bit figure is stated on that basis. Where a driver flushes subnormals, a result smaller than
-about 2⁻¹⁰² keeps only its high word, because its low word is then below the smallest normal
-`f32`.
+48-bit figure is stated on that basis.
+
+The `'integer'` flavor rests on one operation: the conversion of an `i32` that an `f32` cannot hold.
+It has to give the nearest `f32`, ties to even. Metal does so, also under its fast math (Metal
+Shading Language Specification, sections 2.23 and 8.6). WGSL lets a device give either neighbour
+(§15.7.4). On such a device the two words of a result can overlap, and a comparison, which reads
+the first word before the second, can be wrong for two values that differ in their last bits only.
+
+**The range.** An operation gives its result to the precision of the pair where the exact result
+fits an `f32`, however large the operands are (#2678). The float flavor scales its operands by a
+power of two where a step could overflow (`src/core/fp64/df64-lib/range.ts`), and the integer
+flavor keeps the exponent apart from the digits. These limits stay:
+
+- A sum or a product within one `f32` step of the largest `f32` may be an infinity, since the first
+  word is rounded before the second one corrects it. A quotient there is right to the precision of
+  the pair.
+- On the float flavor each product and each partial sum inside `dot` and inside a matrix multiply
+  is a result of its own, so it has to fit. The integer flavor adds the exact products and rounds
+  once, so only the result has to fit.
+- A builtin that is made of several operations takes each of them as a result of its own, as an
+  expression does: the product in `fma`, the two differences in `smoothstep`, the products in
+  `cross`, `reflect`, `refract` and `determinant`.
+- On the float flavor a sum or a difference with the largest `f32` itself as an operand can keep
+  the bits of an `f32` only: the two-sum rounds that operand again (#2810). One step below it the
+  result has the precision of the pair.
+- A word below the smallest normal `f32`, 2⁻¹²⁶, counts as 0 on a device that flushes subnormals,
+  and in a product on the integer flavor. An operand or a result above about 2⁻⁷⁸ loses nothing by
+  it. One below about 2⁻¹⁰² keeps its high word only, and a subnormal one is 0.
+
+**Past the range.** A result past the largest `f32` is an infinity on both flavors, as `Math.fround`
+gives it for the double, and two of them compare equal whatever made them. A later operation reads
+the infinity as TypeScript does (`1 / Infinity` is 0, `Infinity - Infinity` is NaN). These results
+differ from TypeScript:
+
+- Most operations give `+0` where TypeScript gives `-0`. So `1 / (a * b)` is `Infinity` for `a = 0`
+  and `b = -3`, and `Math.atan2(a * b, -1.)` is π. The float flavor does not read the sign of a zero
+  operand either: `x / -0` is `x / 0` there.
+- `min`, `max`, `clamp` and `saturate` of a NaN can give the other operand.
+- `(-Infinity) ** y` is NaN where `y` is not whole.
+- `Math.hypot` of an infinity and a NaN is NaN, as it is for an `f32`.
+
+WGSL guarantees none of this: it lets an implementation give any value where a computation makes an
+infinity (WGSL §15.7.2).
 
 ## 40. Matrices: every `matCxR`
 
@@ -6425,7 +6704,8 @@ accepted when the product has the target's type, so `m` is square: as many rows 
 has components, or as many as the matrix `a` has columns. The target is a name, a swizzle of a
 vector (`q.xz *= m`), a field or an element. Any other matrix of the same element type is refused
 with `TS8003`, `Type mismatch: cannot *= vec3 and mat2x3. The product vec3 * mat2x3 is vec2. *= on
-a vec3 takes a mat3x3.` `a *= s` with an `f32` `s` scales the matrix `a`, as `a = a * s` does.
+a vec3 takes a mat3x3.` `a *= s` with an `f32` `s` scales the matrix `a`, as `a = a * s` does. Each
+form takes vectors, matrices and scalars of doubles in the same way.
 A kernel loop that multiplies an outer variable by a matrix, or an outer matrix by a number, runs
 on the CPU (§65).
 
@@ -6458,9 +6738,11 @@ no such rule and all nine shapes are admitted: std430 does not round a column up
 so the two targets agree on every shape. (A three-row column is still padded from 12 bytes to
 16 in both layouts, because that is `vec3`'s own alignment rather than std140's rounding.)
 
-**Emulated doubles stay square.** `mat2<f64>`, `mat3<f64>` and `mat4<f64>` carry `*` and
-`transpose`; a non-square one is refused, because the fp64 pass has one `df64` body per
-dimension rather than per shape. §39 has the rest of the `f64` surface.
+**Emulated doubles stay square.** `mat2<f64>`, `mat3<f64>` and `mat4<f64>` take the
+constructors, the operators, the builtins and the reads and writes of the `f32` ones. A non-square
+one is not supported yet: the fp64 pass has one `df64` body per dimension rather than per shape.
+A matrix of `f32` beside one of doubles is converted by hand, `mat3<f64>(m)`. §39 has the rest of
+the `f64` surface.
 
 ## 42. Every texture argument is checked before emit
 
@@ -6675,8 +6957,7 @@ them out as it writes `vec3()`, so `array<u32, 32>()` emits 32 `0u` on both targ
 value change 0043's `TS8075` asks a local array to be declared with. A count other than `N` is
 still `TS8019`. An array with no size has no zero value in WGSL, so `array<u32>()` is `TS8099`,
 `array<u32>() has no zero value: an array with no size lives only in a storage binding, which the host fills. Give it a size: array<u32, 4>().`
-An emulated `f64` element has no zero literal on this path, so `array<f64, 2>()` is `TS8019`,
-as `vec2f64()` is refused.
+An emulated `f64` element has its zero too: `array<f64, 2>()` and `vec2f64()`.
 
 ### `all` and `any` on a plain bool
 
@@ -7153,17 +7434,15 @@ program that compiles, which stops an author who was right. Eight such rows are 
 `select` takes any scalar or vector WGSL gives it, bools and emulated doubles included
 (wgsl.txt:21338-21352). The call `select(f, t, c)` also takes a matrix, a struct or a fixed-size array with a `bool`
 `c`, which §31 lowers to an `if`, and the editor takes it as `compile()` does (Rule 12.7). The vector constructors take a component vector anywhere, not only
-first (20889/20987). A cast takes a `bool`, which is 1 or 0 (20207) — except `f64`, which
-WIDENS an `f32` and takes nothing else. A square matrix's column is a `vecN`, as a non-square
+first (20889/20987). A cast takes a `bool`, which is 1 or 0 (20207), `f64` included. A square
+matrix's column is a `vecN`, as a non-square
 one's always was (§40). The square aliases take their element as a type argument, `mat4<f64>`
 being a matrix of emulated doubles (§39), and the argument used to be read by assignability,
 under which an `f32` passes for an `f64`. So the default `mat4` was a matrix of doubles to the
-editor, and a column of doubles is `never`, since the compiler refuses to index one. A vector
-and an `f32` matrix take any integer index, a runtime one included, as WGSL indexes them, and the
-library gave both numeric LITERAL keys only, which is the emulated double's rule (§39): they
-take an index signature now, as `array<T, N>` does. A matrix of doubles still takes no runtime
-index (TS7053 beside `TS8003 Cannot index mat4x4<f64>.`), and what the signature admits and the
-compiler refuses is the section "An index only the compiler refuses" below. A swizzle is any pick
+editor, whose column was then `never`. A vector and a matrix take any integer index, a runtime one
+included, as WGSL indexes them, and the library gave both numeric LITERAL keys only: they
+take an index signature now, as `array<T, N>` does, those of doubles included. What the signature
+admits and the compiler refuses is the section "An index only the compiler refuses" below. A swizzle is any pick
 of one to four letters from one set, repeats and any order included (`parseSwizzle`,
 `src/compiler/ts/swizzle.ts`), and the library declared the eight components and the six prefix
 swizzles only (`xy`, `xyz`, `xyzw`, `rg`, `rgb`, `rgba`), so `v.yx` was red on a program that
@@ -7232,8 +7511,8 @@ differs. Recorded as the Appendix B row for design rule 6.2 in `docs/language-de
 
 ### An index only the compiler refuses
 
-The index signature a vector and an `f32` matrix take admits what an array's does, and the
-compiler alone refuses the rest:
+The index signature a vector and a matrix take admits what an array's does, and the compiler
+alone refuses the rest:
 
 | spelling | the compiler | the editor |
 | --- | --- | --- |
@@ -7328,8 +7607,8 @@ to read, and no declaration is generated for it (change 0112). `dot(a, b)` on tw
 `vec3u` is a `u32` in the editor as it is in the compiler, and `max(n, u32(3))` a `u32`, where
 both said `number`. A row over a scalar gives each argument its own type parameter and returns
 `ScalarOf<…>` over those type parameters, which the ambient library declares once (proposal 0063, §9.3 of the language
-design rules): the scalar of the first argument that carries a brand, `bool` for a boolean, and
-`number` when none does. The hover does not show that emulation (change 0201, Rule 12.7). At a
+design rules): `f64` where any argument is one, or else the scalar of the first argument that
+carries a brand, `bool` for a boolean, and `number` when none does. The hover does not show that emulation (change 0201, Rule 12.7). At a
 call the compiler lowered, it shows the form that the compiler's argument types select, in the
 compiler's types and with the declaration's parameter names: `atan2(a, b)` on two `f32` values
 hovers as `function atan2(y: f32, x: f32): f32`, under it the TSDoc of the declaration, and the
@@ -8051,8 +8330,8 @@ narrows nothing, as a jump's condition does not. **So does an arm of a `?:` that
 an `if`**: its `select` takes a scalar or a vector, so a `?:` that picks a struct, an array, a
 matrix or a vector of doubles is an `if` and an `else` there, and a call in either arm is under
 the condition. A `?:` that picks a scalar or a vector is `select`, which evaluates both arms,
-and narrows nothing. Where a helper that writes stands on the right of `&&` or `||`, or in an
-arm of `?:`, the compiler writes that operand as an `if` of its own (§26); the walk reads it as
+and narrows nothing. Where a helper that writes or can `discard` stands on the right of `&&` or
+`||`, or in an arm of `?:`, the compiler writes that operand as an `if` of its own (§26); the walk reads it as
 the operator the author wrote, and names it so.
 
 **The compiler rewrites what it can reach (change 0132).** An implicit-LOD sample or a
@@ -8074,6 +8353,11 @@ recomputes, then derives:
    `textureSampleBias` multiplies both gradients by `exp2(clamp(bias, -16.0, 15.99))`. A
    `textureSampleCompare`, and a sample of a `texture_1d`, have no gradient form, so the whole
    call is recomputed at the hoist point and its value used inside.
+   A `const` or `let` on the way to the call, whose value the recomputation at the hoist point
+   holds as a statement of its own, reads that value instead when nothing assigns the variable or
+   an input of its value (#2334, #3009). This covers a value that is one sample, with or without a
+   swizzle. A value that joins a sample with something else samples again, and so does a
+   declaration inside an earlier `if` or loop that the recomputation repeats.
 5. A helper between the hoist point and the call is specialized: a copy takes the gradients as
    extra parameters, and the call site that needs them calls the copy. The original stays,
    for its other callers and for host code that calls an exported one.
@@ -8475,6 +8759,7 @@ A fragment entry has one location input of a name (`TS8010`), since a value betw
 A bare uniform of a WebGL2 pass program has a block type named `_PhU_` and its name. A name with a leading underscore gives a block name that GLSL can spell: `_x` gives `ts_PhU_x`.
 The host reads that name from the program.
 A module-owned `uniform<P>` binding `a` is spelled on GLSL as the struct `P`, declared once with the other structs of the stage, and one std140 block that has no instance name and holds the binding: `layout(std140) uniform a_block_ { P a; };`. The block is named `<binding>_block_`, or a fresh spelling when that name is taken, in the sorted order of the authored binding names, and one name serves both stages. Two bindings of one struct then declare two blocks, and the body of a function still reads `a.k`. `reflect()` and the manifest carry the block name as `glslBlock` (Proposal 0178). A host-owned `std140-block` binding keeps `layout(std140) uniform <Struct> { … } <name>;`, since the host names that block, and its `glslBlock` is the struct name.
+A uniform that is a vector or a matrix of doubles is held like a `uniform<P>`, because the lowering makes its type a struct (§39): `declare const eye: uniform<vec2f64>` is `layout(std140) uniform eye_block_ { DF64Vec2 eye; };`, so a function can take `eye` whole and a program can hold two such uniforms.
 
 ```ts
 "use typeshade";
@@ -8641,7 +8926,9 @@ take fewer than the method passes: `scaled.map(sq)` hands `sq` the element alone
 writes no return type returns what its body does (Rule 8.19). What it captures, the call passes,
 by reference where it writes it: `glow` above. `reduce`'s running value has the type of the
 function's first parameter where that is written, and otherwise the type of the value to start
-from, where a `0` nothing declares an integer is an `f32` (Rule 5.1).
+from. A `0` nothing declares an integer is an `f32` there (Rule 5.1), and an `f64` where the
+function gives a double back: `ds.reduce((acc, d) => acc + d, 0)` over an `array<f64, 4>` is an
+`f64`.
 
 **What it lowers to.** Each call is a call of a function of the module, made once for each array
 type and function handed over: a counted loop over the indices that calls the function, which
@@ -8716,7 +9003,22 @@ TypeScript, and an array of objects follows rules 3 and 4 of §70.
 
 **An array built with a constant length (change 0114, S2).** Three of ECMAScript's
 constructors build an `array<T, N>` when the length `N` is a constant: an integer literal, a
-module constant or a constant of no fixed type (Rule 5.1).
+module constant or a constant of no fixed type (Rule 5.1). Arithmetic over those is a constant too:
+`new Array(A * B + 1).fill(0.)`, with `const A = 4` and `const B = 3`, is an `array<f32, 13>`.
+Each place takes these lengths:
+
+| Length                                                    | Local or `return` | Class field with no written type | `N` of a written `array<T, N>` |
+| --- | --- | --- | --- |
+| an integer literal, `4` | yes | yes | yes |
+| a constant, `A` or `const U: u32 = 12` | yes | yes | no |
+| a constant of a namespace, `LIMITS.a` | yes | yes | no |
+| arithmetic or bit operators over those, `U / 5` as a `u32` | yes | yes | no |
+| any other constant expression, `Math.max(A, B)` or `u32(4)` | yes | no: write the type | no |
+
+The class field column holds for `new Array(N).fill(v)` and `new Float32Array(N)`; a field takes no
+`Array.from` yet. It reads a constant whose own value is one of the first four rows. Each step of a
+field's length is a whole number that its type holds without wrapping, so `A / 8 * 2` needs a written
+type there. A length that is 0 or fractional is refused in each place.
 
 | Written                        | Its value       | What it holds                                                 |
 | ------------------------------ | --------------- | ------------------------------------------------------------- |
@@ -9908,7 +10210,8 @@ write the whole element, `out[i] = { a: x, c: 3 }`), a fill value that calls a c
 constructor, such an array in a helper or an entry, one made under a
 branch, inside a loop or after a loop or a store, a length that reads another operand,
 `Array.from({ length: n }, f)` with such a length, another `return`, `out.push(v)` on such an
-array, a second name or an argument of a call, and a 2D storage texture beside it. A call inside
+array, a second name, an argument of a call or a local function that uses it, and a 2D storage
+texture beside it. A call inside
 `fuse()` throws a `TypeError` that says so. Each tier runs the call as it runs the function with
 an array parameter of `n` elements in place of `out` (Rule 11.8; proposal 0114, Amendment A1,
 item 8): WebGL2 draws a loop that writes an `f32`, `i32` or `u32` element at `i` into the data
@@ -9978,7 +10281,8 @@ push outside every loop; a loop at the top level whose start or bound reads anot
 range the device holds included, unless the bound reads the length of the array itself (Route 3,
 below); an element a made array may not hold (above); pushes of
 a struct that the compiler cannot tell are one object or new ones (one object mixed with new
-ones, or one the body changes); and a read or a write of an element before the first loop.
+ones, or one the body changes); a read or a write of an element before the first loop; and a
+local function that uses the array.
 A loop nested in a top-level loop may start or end at the counter of a loop around it, or at an
 element of an array parameter, when the function qualifies for a count pass (proposal 0114,
 Amendment A12, form 2, Route 2): the proof of Rule 8.22 accepts every loop, the only write of the
@@ -10629,8 +10933,15 @@ like any other: each double is two `f32`s in the buffers (§39), the runtime spl
 and binds the module's `_fp64` guard, and an `f64` reduction folds by the same 256-wide tree with
 the emulation's own add, min and max. Its `min` and `max` start from the largest finite `f32`,
 the emulation's range. The CPU tier computes each double as JavaScript does, so the two tiers
-agree to the emulation's precision, about 2^-44, not bit for bit. The WebGL2 tier does not read
-or write 8-byte `f64` array elements. A read of `.length` alone uses the supplied element count.
+agree to the emulation's precision, about 2^-44, not bit for bit.
+
+The WebGL2 tier runs a loop that computes with doubles too (Rule 11.8). It reads an `array<f64>`,
+an array of double vectors and a struct that holds doubles from a data texture of their words. It
+takes a parameter that is an `f64`, or a vector of them, as its high and its low word, and it binds
+the guard on a texture unit of its own. A loop that writes an `array<f64>` is not supported yet on
+the WebGL2 tier, and the call goes on to the CPU tier. So does a call that computes with doubles on
+an Apple GPU, since the WebGL2 tier has the `'float'` flavor only (§39). A read of `.length` alone
+uses the supplied element count.
 
 **The flavor of the emulated double.** The owner of a call picks which lowering of `f64` it runs
 (§39): `createDevice({ fp64Flavor })` for a device, which `dev.fp64Flavor` reports, and
@@ -11068,9 +11379,10 @@ requestAnimationFrame(frame);
   and rebuilds device-specific drawing resources.
 - **When a tier cannot draw it.** The WebGL2 tier does not support a storage binding in a draw
   yet (OD-11), so an entry that reads a storage buffer draws on WebGPU or the CPU. A scalar,
-  vector or supported matrix uniform uses a private WebGL2 block;
+  vector or supported matrix uniform, a double or a vector of them, and a sized list of vectors,
+  matrices or structs use a private WebGL2 block;
   the host still supplies the same number or tuple. Two-row uniform matrices remain refused,
-  and a list of lists, an f64 list or another GLSL backend shortfall leaves the WebGL2 tier out. A texture has no CPU tier.
+  and a list of lists or another GLSL backend shortfall leaves the WebGL2 tier out. A texture has no CPU tier.
   When the canvas's tier cannot draw the entry,
   the draw is refused with a `TypeError` that names why.
 
@@ -11436,9 +11748,11 @@ from, which is the last. Each candidate has a place for the error: the declarati
 expression in the first file; else the outermost use the file writes; else, where the front end
 records no use, its re-export of the entry point that holds the use; else its import of the file below. The error stands in the first
 candidate that reports the same error at that place when it is compiled on its own, and at that
-place: the same code and sentence, about the same span, reported on the same span. Two spans are
+place: the same code and sentence, about the same span, reported on the same span. Two sentences
+that differ only in the remedy after the claim are the same, and the owner's is the one shown. Two spans are
 the same when they end together and start together or with only `export`, optionally
-`default`, and whitespace and comments between their starts; a nested expression is another span. So an error
+`default`, and whitespace and comments between their starts; a nested expression is another span. An error of a
+whole declaration starts at its `export`, whichever file the compile starts from. So an error
 located in an imported file is one that file reports there when it is compiled on its own, and a
 mistake of a file in the middle of a chain of imports is reported in that file and not again in each file above it. A
 middle file whose own program reports the refusal at another of its calls (it makes the
@@ -11479,6 +11793,15 @@ TypeScript's report of the same mistake (`TS2307`, `TS2305`, `TS2724`, `TS2459`,
 | an import that names nothing                 | `This import names nothing, and importing a shader module does nothing else. Import the names you use: import { name } from "./noise.shade.ts".` |
 | `import(...)`, `require(...)` or `import x = require(...)` | `A shader module is imported by an import declaration at the top of the file: import { name } from "./noise.shade.ts".` |
 | a module namespace used as a value           | `"noise" is a module namespace, read one name at a time (noise.name). It is not a value.`                                             |
+
+**A type-only import brings no value.** `import type { N }`, `import { type N }` and
+`import type * as lib` bring what a type names, as TypeScript reads them, and so does a name that an
+`export type` drops on its way. A read of one as a value (an operand, an argument, a call, `new`, a
+static field, a base class, an override in `@compute([N])`) is `TS8022`, on the name, at each read,
+in place of TypeScript's TS1361 and TS1362:
+`"N" is a type here, not a value: this file imports it with "type". Write import { N } from "./noise.shade.ts".`,
+or `"N" is a type here, not a value: a "type" import or export on its way to this file drops the value. Write that one without "type".`
+As the size of an array it is the `TS8002` of any name that is no override (§24).
 
 **Not yet.** A host file that imports a package's `.shade.ts` itself, through the Vite plugin: the
 plugin writes a module's host view beside it, and a package's directory is not the project's to

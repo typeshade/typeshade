@@ -2,6 +2,13 @@ import type { SameMistake } from './same-mistake-type.js';
 
 export const TYPE_MISTAKES: readonly SameMistake[] = [
   {
+    typescript: 2717,
+    typeshade: new Set(['TS8023']),
+    reason:
+      'A field that two declarations of one struct type apart, on the field, where the compiler ' +
+      'refuses the second declaration.',
+  },
+  {
     typescript: 2353,
     typeshade: new Set(['TS8010']),
     reason: 'An object literal that names a field its struct does not have.',
@@ -96,6 +103,17 @@ export const TYPE_MISTAKES: readonly SameMistake[] = [
     reason:
       'A `case` label that is no value of the switch: a number over a key type, a string that ' +
       'is none of its members, or a member over a number (change 0081).',
+  },
+  {
+    typescript: 2456,
+    typeshade: new Set(['TS8002']),
+    reason:
+      'A type alias that is defined in terms of itself, on the name of each alias of the circle.',
+  },
+  {
+    typescript: 2315,
+    typeshade: new Set(['TS8002']),
+    reason: 'The same, where such an alias takes a type argument.',
   },
   {
     typescript: 2344,

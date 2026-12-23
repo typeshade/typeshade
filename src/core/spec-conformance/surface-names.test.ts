@@ -215,7 +215,6 @@ const TYPESHADE_EXTENSIONS: readonly { name: string; reason: string }[] = [
   { name: 'vec2d', reason: 'the short spelling of `vec2f64`, a type name and never a call' },
   { name: 'vec3d', reason: 'the short spelling of `vec3f64`, a type name and never a call' },
   { name: 'vec4d', reason: 'the short spelling of `vec4f64`, a type name and never a call' },
-  { name: 'vec64Tag', reason: 'the brand symbol of the three `f64` vector types' },
 
   // Bindings and module variables. WGSL declares these with `var<uniform>`, `var<storage>`,
   // `var<workgroup>` and `override`, which TypeScript has no syntax to borrow. `var<private>` has
@@ -271,7 +270,7 @@ const TYPESHADE_EXTENSIONS: readonly { name: string; reason: string }[] = [
   // earlier row of this name, with another meaning, left the table with change 0007 (#210).
   {
     name: 'ScalarOf',
-    reason: "the scalar a builtin's scalar overload returns, read off its first brand",
+    reason: "the scalar a builtin's scalar overload returns, read off the brands of its arguments",
   },
   { name: 'Mat', reason: 'the matrix brand shape' },
   { name: 'MatColumn', reason: "a matrix column's vector type, per its element" },
@@ -414,22 +413,24 @@ function signatureMessage(name: string, params: readonly string[], why: string):
 }
 
 /** Every signature of `f64` and of the three `vecNf64` constructors that is not one of WGSL's
- *  value-constructor forms (wgsl #value-constructor-builtin-function). `f64(x)` is the one-
- *  argument scalar constructor, as `f32(x)` is. A `vecNf64` takes what `vecN<T>(...)` takes: a
- *  splat (one scalar), N scalar components, or a narrower `f64` vector plus scalar components
- *  that add up to N. A scalar component is spelled `number` (the untyped literal or an `f64`,
- *  which the library types as a branded number); nothing of the family takes an `f32` vector,
- *  since the only thing an f32 vector could be to an f64 constructor is a hi or a lo plane. */
+ *  value-constructor forms (wgsl #value-constructor-builtin-function). `f64` takes nothing (the
+ *  zero value) or one argument, as `f32` does. A `vecNf64` takes what `vecN<T>(...)` takes:
+ *  nothing, a splat (one scalar), N scalar components, a narrower `f64` vector plus scalars that
+ *  add up to N, or one vector of N components to convert. A scalar component is spelled `number`
+ *  (the untyped literal or an `f64`, which the library types as a branded number). No form takes
+ *  an `f32` vector beside another argument: the two could only be a hi and a lo plane. */
 function f64FamilySignatureStrays(dts: string): string[] {
   const out: string[] = [];
   for (const params of functionSignatures(dts, 'f64')) {
-    if (params.length !== 1) {
-      out.push(signatureMessage('f64', params, 'a scalar constructor takes exactly one argument'));
+    if (params.length > 1) {
+      out.push(signatureMessage('f64', params, 'a scalar constructor takes at most one argument'));
     }
   }
   for (const n of [2, 3, 4] as const) {
     const name = `vec${String(n)}f64`;
     for (const params of functionSignatures(dts, name)) {
+      const conversion = new RegExp(`^vec${String(n)}[iub]?$`);
+      if (params.length === 0 || (params.length === 1 && conversion.test(params[0]!))) continue;
       // How many of the N components each parameter supplies, or undefined for a type no
       // constructor form takes (`f32`, `vec2`, `vec2f`, a matrix, …).
       const widths = params.map((type) => {
@@ -722,7 +723,7 @@ describe('the f64 family has the constructor signatures of the type it stands in
     const overloadReport = f64FamilySignatureStrays(asOverload);
     expect(overloadReport).toHaveLength(1);
     expect(overloadReport[0]).toContain('f64(f32, f32)');
-    expect(overloadReport[0]).toContain('exactly one argument');
+    expect(overloadReport[0]).toContain('at most one argument');
 
     const asPlanes = `${SHADE_DTS}\ndeclare function vec2f64(hi: vec2, lo: vec2): vec2f64\n`;
     expect(unaccounted(asPlanes)).toEqual([]);
@@ -740,7 +741,7 @@ describe('the f64 family has the constructor signatures of the type it stands in
       '"use typeshade"\nexport function f(a: f32, b: f32): f64 { return f64(a, b) }\n',
     );
     const codes = result.diagnostics.map((d) => `${d.code} ${d.message}`);
-    expect(codes).toContain('TS8019 f64() expects 1 argument.');
+    expect(codes).toContain('TS8019 f64() expects 1 argument, or none for the zero value.');
     expect(result.wgsl).toBeUndefined();
   });
 });

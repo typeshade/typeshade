@@ -736,7 +736,7 @@ export function run(): f32 { return Derived.make().x }${TAIL}`;
     const at = fixed.indexOf('Derived.make()') + 'Derived.m'.length;
     expect(
       service.getHover('/f.shade.ts', service.positionAt('/f.shade.ts', at))?.contents,
-    ).toContain('make<Derived>');
+    ).toContain('make(this: { new (): Derived; SCALE: f32 }): Derived');
     const alone = src
       .replace('class Derived extends Base {}\n', '')
       .replace('Derived.make()', 'Base.make()');
@@ -842,9 +842,11 @@ class Square extends Oscillator {
     const hover = (needle: string, skip = 0): unknown =>
       service.getHover('/m.shade.ts', service.positionAt('/m.shade.ts', src.indexOf(needle) + skip))
         ?.contents;
-    expect(hover('Saw.at(0.25', 'Saw.'.length)).toContain('at<Saw>(this: new () => Saw');
+    expect(hover('Saw.at(0.25', 'Saw.'.length)).toContain(
+      'at(this: { new (): Saw }, f: f32, sr: f32): Saw',
+    );
     expect(hover('Square.at(0.125', 'Square.'.length)).toContain(
-      'at<Square>(this: new () => Square',
+      'at(this: { new (): Square }, f: f32, sr: f32): Square',
     );
     expect(hover('let a', 'let '.length)).toContain('let a: Saw');
     expect(hover('let b', 'let '.length)).toContain('let b: Square');
@@ -1681,7 +1683,7 @@ describe('a field that holds a function (Rule 8.16)', () => {
       `${M} A static field holding a function is a static method: write "static f(...) { ... }".`,
     );
     expect(only(C('f = <T>(v: T): T => v'))).toBe(
-      `${M} "A.f" takes type parameters, and a method does not; write it as a generic function of the module.`,
+      `${M} "A.f" is a field that holds a generic function, which is not supported yet; write it as a generic method of the class.`,
     );
     expect(errorsOf(C('f = () => this.x'))).toEqual([]);
     expect(only(C('f = async (): Promise<f32> => 1.'))).toBe(

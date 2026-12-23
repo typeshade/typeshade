@@ -192,7 +192,7 @@ npx @typeshade/cli check src/         # with nothing installed
 bun vendor/typeshade/src/cli/bin.ts check src/    # from a submodule, which resolves to source
 ```
 
-A directory is searched for `*.shade.ts` files, skipping `node_modules`, `dist`, `.git` and every path a `.gitignore` excludes; a file named on the command line is checked whatever its name. The `.gitignore` files are read as Git reads them, from the root of the repository (the nearest directory with a `.git`) down to each directory searched. A path named on the command line is searched even when a `.gitignore` excludes it, and `.git/info/exclude` and the global ignore file are not read. A symbolic link to a directory that no `.gitignore` excludes is followed. The same search serves `typeshade sync` and `typeshade migrate`. Each diagnostic prints with the line it points at:
+A directory is searched for `*.shade.ts` files, skipping `node_modules`, `dist`, `.git` and every path a `.gitignore` excludes; a file named on the command line is checked whatever its name. The `.gitignore` files are read as Git reads them, from the root of the repository (the nearest directory with a `.git`) down to each directory searched. A path named on the command line is searched even when a `.gitignore` excludes it, and `.git/info/exclude` and the global ignore file are not read. A symbolic link to a directory that no `.gitignore` excludes is followed. The same search serves `typeshade sync`, `typeshade migrate` and `typeshade explain`. Each diagnostic prints with the line it points at:
 
 ```text
 src/light.shade.ts:4:10 - error TS8003: Type mismatch: cannot + vec3 and vec2. Vectors must have the same size.
@@ -213,6 +213,52 @@ What it inherits from the language service, it inherits whole:
 
 - **Each file is analysed on its own**, so a function imported from another shader file is `TS8004` ([#187](https://github.com/typeshade/typeshade/issues/187)).
 - **A mistake both halves see is reported once**, in the compiler's sentence, as the editor shows it: a write to a `const` is the compiler's `TS8005`, not that and TypeScript's `TS2588` beside it. A misspelled name is the compiler's too, which names the fix itself: `Unknown function "clmap". Did you mean "clamp"?`.
+
+## Finding what is large in a shader
+
+`typeshade explain` reads the same files and reports, for each entry, the loops and the functions that it runs, the characters that each function adds to the emitted text, and the texture reads of one run (change 0211). It names only what the source names.
+
+```sh
+npx typeshade explain src/map.shade.ts
+```
+
+```text
+fs, @fragment, line 15
+
+                                          WGSL  GLSL
+  characters in the functions it reaches   989   871
+  texture reads in one run, at least         0     0
+  texture reads in one run, at most          0     0
+
+  loops    turns  at most in one run    WGSL    GLSL  why it stays a loop
+  line 11     12                3204  1 loop  1 loop  more than 8 turns
+  line 19   2000                2000  1 loop  1 loop  more than 8 turns
+  line 17    264                 264  1 loop  1 loop  more than 8 turns
+
+  functions             line  at most in one run      WGSL      GLSL  called at line    in the text
+  resolveColour            6                 267  508  51%  456  52%  17, 18 (3 times)  1 function
+  fs                      15                   1  481  49%  415  48%  the entry         1 function
+  no source line known                              0   0%    0   0%
+```
+
+`turns` is the most turns each time the loop starts. `at most in one run` counts them through all enclosing loops and calls in one run of the entry, with every branch taken. A loop is `written out` when the target's text holds its body once for each turn, and `removed` when the text holds nothing of it. A function that calls itself runs in one loop that the compiler writes, marked `*`; a loop whose turns became steps of that loop is `in recursion`. A number that the compiler does not have is `unknown`, with the line and the reason. A target that cannot hold an entry gives its reason instead. The report gives no milliseconds, and a driver may still unroll a loop that TypeShade keeps.
+
+The characters are the text of the functions that the entry reaches, before any minifier. The declarations of structs, bindings, constants, inputs and outputs are not in them. Text belongs to the function that the author wrote it in, also after the compiler inlines it, and the rows add up to the total. `no source line known` is text that the compiler adds, such as the emulated `f64` functions and the loop of a `reduce`. It can also hold code that the author wrote. `call sites inlined` counts the calls that the compiler replaced with the body of the function. When it copies a function that holds a call, the call counts again in each copy: two calls in a function that it inlines at two places are four call sites. Copies that it makes after it inlines do not count. A function that calls itself, directly or through another function, is `in the loop of its recursion`, because its text is in that loop. When two functions share a value, its text belongs to one of them, and a function whose value the compiler computed has 0 characters. So a share does not say how much smaller the shader is without the function.
+
+`texture reads in one run` gives two bounds. No run makes fewer reads than `at least` or more than `at most`, and it is possible that no run makes exactly that number. They count the emitted code of each target: one arm of an `if`, a `switch` or a `?:`, no read of the right side of `&&` or `||` at least, and an early `return`, `discard`, `break` or `continue`. A `?:` with `textureSample` in an arm runs both arms, because the sample takes its level from the neighbouring pixels. A loop with `unknown` turns that reads a texture makes `at most` unknown. The bounds can be wider in GLSL than in WGSL for a `continue` inside a `switch` of a loop, because GLSL carries that `continue` in a variable that the report does not follow. Each call of `textureSample*`, `textureLoad` or `textureGather*` is one read, however many texels the filter uses, and a size query is none. In GLSL a read of a storage buffer is a texture read, because WebGL2 holds the buffer in a texture. With `f64` numbers the compiler adds a read of a texture of one texel. The report says when it counts one of these two.
+
+`--format json` prints the whole report as data with a `version`, and `null` for an unknown number. The report ends with the errors and warnings of `typeshade check`, and it names each function that no entry reaches. That list does not hold a generic function, a member of a generic class or a function that takes a function when nothing calls it, because the compiled program does not hold it; the report says so. The exit status is 1 when a file has an error, 0 when none has and 2 when the command could not run. The kernels that a host calls and the WebGL2 pass program of a `@compute` entry are not there yet, and the report names them as `not reported yet`.
+
+## Coding agents
+
+`@typeshade/mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server that gives a coding agent the diagnostics, the emitted WGSL and GLSL, the vocabulary and a CPU run of a `"use typeshade"` file. In Claude Code, the plugin installs the server together with the TypeShade skill:
+
+```text
+/plugin marketplace add typeshade/vscode-typeshade
+/plugin install typeshade@typeshade
+```
+
+Any other MCP client starts the server with `npx -y @typeshade/mcp`. Its [README](./packages/mcp/README.md) has the configuration of each client, and [`docs/agents.md`](./docs/agents.md) the design.
 
 ## Calling a shader's helpers from host code, on the CPU
 
@@ -313,7 +359,7 @@ There are 194 of those in 100 of the files: one on each stage attribute, `@workg
 
 TS1206 fires on `@vertex` / `@fragment` / `@compute`, on `@workgroup_size` and on an `@inout` or `@out` parameter, because TypeScript does not allow decorators on function declarations or their parameters at all. TypeShade borrows TypeScript's syntax and is a language of its own, so whether `tsc` accepts a shader file is not a criterion for the language (`docs/language-design.md` Rule 1.8). No `.d.ts` can turn that off, because it is a grammar rule rather than a resolution failure. The language service drops it for exactly those positions, a function at the top level or in a namespace and its parameters, since the TypeShade grammar defines them, and on a decorator nothing reads (on a constant, a binding, an enum, an interface, a type alias, a namespace, a local function, a constructor, an overload signature), which the compiler refuses itself as `TS8028`; `tsc` on its own cannot. So the practical shape of this subpath is:
 
-- **Covered.** Every type, resource and builtin name resolves: `f32`, `vec4`, `mat4`, `array<T>`, `uniform<T>`, `storage<T>`, `storage<T, "read_write">`, the `Math` aliases, the ids of `builtin<"...">`. Wrong types, misspelled fields and wrong arities are caught, and so is a write to a resource that is read-only: `src[i] = x` on a `declare const src: storage<array<f32>>` is TS2542 and `camera.fov = 1.` on a `uniform<Camera>` is TS2540, which is the write `compile()` refuses with `TS8005`. A `storage<T, "read_write">` binding is writable in the editor exactly as it is in the compiler. A vector lane and an `f32` matrix column take a runtime index (`v[i]`, `m[i]`) as they do in the compiler, and a `mat4<f64>` takes no runtime index in either. Every swizzle the compiler takes type-checks, `v.yx`, `p.xz` and `c.bgra` included.
+- **Covered.** Every type, resource and builtin name resolves: `f32`, `vec4`, `mat4`, `array<T>`, `uniform<T>`, `storage<T>`, `storage<T, "read_write">`, the `Math` aliases, the ids of `builtin<"...">`. Wrong types, misspelled fields and wrong arities are caught, and so is a write to a resource that is read-only: `src[i] = x` on a `declare const src: storage<array<f32>>` is TS2542 and `camera.fov = 1.` on a `uniform<Camera>` is TS2540, which is the write `compile()` refuses with `TS8005`. A `storage<T, "read_write">` binding is writable in the editor exactly as it is in the compiler. A vector lane and a matrix column take a runtime index (`v[i]`, `m[i]`) as they do in the compiler, of `f32` and of `f64` alike. Every swizzle the compiler takes type-checks, `v.yx`, `p.xz` and `c.bgra` included.
 - **Not covered.** TS1206 on stage attributes and parameter qualifiers. Expect it on every entry point, and filter it in your build if the noise matters. Arithmetic operators on vector and matrix values: the compiler accepts `a + b` on two `vec3`s, and `tsc` reports it, because the ambient types cannot overload an operator. The language service does better: it reads the local, and a function that writes no return type, with the type the compiler gave it, so the editor shows no error there and completes `uv.` and `glow(uv).` (#162). For an override-sized workgroup array, `tsc` reports TS2749 because it sees `WG_SIZE` in a type position, and TS2454 at reads of the module-level workgroup array because it cannot see TypeShade's zero-initialization semantics; `compile()` and the language service understand both forms. A WHOLE-binding write — `s = 1.` on a `declare const s: storage<f32, "read_write">`, as opposed to the `out[i] = x` and `p.field = x` a kernel actually writes — is TS2588 in the editor, because a binding is `declare const` and TypeScript will not assign to a const whatever its value type is; the compiler emits it, and `"use typeshade"` surface §49 has the row. An index past the end (`m[4]` on a `mat4`, `v[4]` on a `vec4`) or an `f32` index is the compiler's to refuse, as it is on an `array`: the language service shows its `TS8016` or `TS8003`, and `tsc` says nothing.
 - **The authority is still the compiler.** `compile()` reports what TypeShade actually accepts, and the compile gate gives the emitted WGSL and GLSL to real drivers. `typeshade/shade` is an editor and CI convenience layered on top, never a second definition of the language.
 

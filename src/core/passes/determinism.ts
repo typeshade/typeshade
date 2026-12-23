@@ -2,6 +2,7 @@
 
 import type { Expr, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
+import { DOUBLE_ONLY_MATH, F64_DERIVATIVES } from '../fp64/twins.js';
 import { compoundValue } from '../ir/compound-value.js';
 import { proveKernels } from './parallel-loop.js';
 import { SUBGROUP_FOLDS, SUBGROUP_LANE_READS } from '../intrinsics.js';
@@ -48,7 +49,21 @@ function binopName(e: Extract<Expr, { op: 'binop' }>): string {
 
 type Hit = Omit<DeterminismEntry, 'count' | 'where'>;
 
-const F64_EMULATED: ReadonlySet<string> = new Set(['+', '-', '*', '/', '%', 'floor']);
+const F64_EMULATED: ReadonlySet<string> = new Set([
+  '+',
+  '-',
+  '*',
+  '/',
+  '%',
+  'ceil',
+  'cbrt',
+  'expm1',
+  'log10',
+  'log1p',
+  'floor',
+  'round',
+  'trunc',
+]);
 
 const PACK_FLOAT_ARG: ReadonlySet<string> = new Set([
   'pack4x8unorm',
@@ -67,7 +82,7 @@ function floatReadOf(op: string, e: Extract<Expr, { op: 'call' }>): ShaderType {
 function hitOf(e: Expr): Hit | undefined {
   let op: string;
   if (e.op === 'binop') op = binopName(e);
-  else if (e.op === 'call' && e.declRef === undefined) op = e.fn;
+  else if (e.op === 'call' && e.declRef === undefined) op = DOUBLE_ONLY_MATH[e.fn] ?? e.fn;
   else return undefined;
   const elem = floatElemOf(e.op === 'call' ? floatReadOf(op, e) : e.type);
   if (elem === undefined) return undefined;
@@ -78,7 +93,7 @@ function hitOf(e: Expr): Hit | undefined {
     return { op, elem, kind: 'target', accuracy: SUBGROUP_LANE_BOUND, note: SUBGROUP_LANE_NOTE };
   }
   const acc = accuracyOf(op);
-  if (elem === 'f64') {
+  if (elem === 'f64' && !F64_DERIVATIVES.has(op)) {
     const listed =
       F64_EMULATED.has(op) ||
       op.startsWith('mat') ||
@@ -131,13 +146,13 @@ function orderHits(m: ModuleDecl): ReadonlyMap<string, readonly Hit[]> {
  *  inherited from a formula the driver may reassociate or fuse (`pow`, `mix`, `normalize`,
  *  `fma`, `fract`, the matrix products), a derivative or `determinant`, a filtered texture read
  *  or gather, an operation the GLSL ES 3.00 spelling may answer differently (the `pack`
- *  builtins, `quantizeToF16`), every emulated `f64` arithmetic operator and bounded builtin,
- *  and each floating-point reduction of a kernel function's loop, which runs in the tree order
- *  (`order`, after the function's own operations). Empty
- *  when every operation in the module has one answer under the assumption the module header
- *  states, which is when a GPU result and the CPU oracle can differ only by the oracle's own
- *  rounding and never by the driver's choice. A `raw` statement is opaque and contributes
- *  nothing; a call to the module's own helper is not listed itself, its body is.
+ *  builtins, `quantizeToF16`), every emulated `f64` arithmetic operator, rounding builtin and
+ *  bounded builtin, and each floating-point reduction of a kernel function's loop, which runs
+ *  in the tree order (`order`, after the function's own operations). Empty when every operation
+ *  in the module has one answer under the assumption the module header states, which is when a
+ *  GPU result and the CPU oracle can differ only by the oracle's own rounding and never by the
+ *  driver's choice. A `raw` statement is opaque and contributes nothing; a call to the module's
+ *  own helper is not listed itself, its body is.
  *  {@link accuracyOf} answers for a single operation.
  *
  *  Exported from `typeshade`; `compile()` returns it as `determinism`.

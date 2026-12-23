@@ -4,7 +4,7 @@ import { isTypeParameterDeclaration } from 'typescript/ast/is';
 import { readViewName } from '../hover/read-view.js';
 import type { ProgramView } from '../session/program-view.js';
 import { pickLineName } from '../swizzle/swizzle-picks.js';
-import { nameText, signatureText, typeText, writtenText } from './display-text.js';
+import { calledText, nameText, signatureText, typeText, writtenText } from './display-text.js';
 import { invokingCallOf } from './invoking-call.js';
 import { overloadsText, signatureAtCall } from './signature-choice.js';
 import type { FunctionLine } from './function-line.js';
@@ -25,19 +25,25 @@ function typeWithConstraint(view: ProgramView, type: Type, node: Node): string {
   return constraint === undefined ? text : `${text} extends ${constraint}`;
 }
 
-export function valueLine(view: ProgramView, subject: Subject, word: string): FunctionLine {
+export function valueLine(
+  view: ProgramView,
+  subject: Subject,
+  word: string,
+): FunctionLine & { readonly valueName: string } {
   const { node, symbol } = subject;
   const type = view.checker.getTypeOfSymbolAtLocation(symbol, node);
   const call = invokingCallOf(node);
   const called = call === undefined ? undefined : signatureAtCall(view, call, type);
   const shown =
-    called === undefined
+    call === undefined || called === undefined
       ? typeWithConstraint(view, type, node)
-      : `${signatureText(view, called.signature, node, true)}${overloadsText(called.all)}`;
+      : `${calledText(subject, call, true) ?? signatureText(view, called.signature, node, true)}${overloadsText(called.all)}`;
   const name =
     subject.aliasName ?? pickLineName(view, node, symbol) ?? nameText(view, symbol, node);
+  const valueName = `${word} ${name}`;
   return {
-    text: `${word} ${name}: ${shown}`,
+    text: `${valueName}: ${shown}`,
+    valueName,
     signature: called?.signature,
   };
 }

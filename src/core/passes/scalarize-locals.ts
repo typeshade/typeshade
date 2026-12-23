@@ -1,8 +1,8 @@
-// Scalar replacement inside a synthesized, effect-free helper. Small fixed arrays
+// Scalar replacement inside a synthesized helper that stores nothing. Small fixed arrays
 // and plain structs become field snapshots; full-value uses reconstruct a value.
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js';
-import { bodyHasEffectfulCall, fnWrites, type FnWrites } from './effects.js';
+import { bodyHasStoringCall, fnWrites, type FnWrites } from './effects.js';
 import { bodyHasRaw, collectLocals, collectMutatedRoots, refsLocal } from './opt/expr-utils.js';
 import { targetRoot } from './opt/expr-utils/roots.js';
 import { seedSuffix, tryUnroll } from './opt/unroll.js';
@@ -47,7 +47,7 @@ export function scalarizeLocals(
   expandLoopsWithLocals = true,
 ): FuncDecl {
   const writes = fnWrites(m);
-  if (bodyHasRaw(f.body) || bodyHasEffectfulCall(f.body, writes)) return f;
+  if (bodyHasRaw(f.body) || bodyHasStoringCall(f.body, writes)) return f;
   const parts = new Map<string, { type: ShaderType; pieces: Piece[]; mutable: boolean }>();
   const collect = (s: Stmt): void => {
     if (s.s === 'var' || s.s === 'let') {
@@ -92,6 +92,20 @@ export function scalarizeLocals(
     eachStmtExpr(s, () => {}, headers);
   };
   for (const s of f.body) headers(s);
+  const declared = new Map(m.funcs.map((g) => [g.name, g]));
+  const passedAsPlaces = (s: Stmt): void =>
+    eachStmtExpr(
+      s,
+      (e) =>
+        eachExpr(e, (x) => {
+          if (x.op !== 'call') return;
+          for (const [i, p] of (declared.get(x.fn) ?? x.declRef)?.params.entries() ?? [])
+            if (p.mode === 'inout' && x.args[i] !== undefined)
+              parts.delete(targetRoot(x.args[i]) ?? '');
+        }),
+      passedAsPlaces,
+    );
+  for (const s of f.body) passedAsPlaces(s);
   if (!parts.size) return f;
   const taken = new Set(f.params.map((p) => p.name));
   collectLocals(f.body, taken);

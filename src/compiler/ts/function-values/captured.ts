@@ -8,6 +8,7 @@ import {
   authorTypeText,
   irNameOf,
   type Binding,
+  type CaptureKey,
   type LoweringScope,
 } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -15,10 +16,11 @@ import { TS_CODES } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { capturedName, captureArguments } from '../lower/local-functions/captures.js';
 import { functionAround } from '../lower/closures.js';
+import { isOuterThis } from '../lower/this-owner.js';
 import { writesOf, writtenAfter } from '../object-classes/captures.js';
 import { optionalInner } from '../optional/registry.js';
 import { isFunctionValue } from './registry.js';
-import { slotLayoutOf, type CaptureSlot } from './state.js';
+import { heldSlotTypes, type CaptureSlot } from './state.js';
 import { markValueRefusals } from './value-refusals.js';
 import { cellIndexName } from './cells/index-names.js';
 import { isCelled, newCell, noteCelled, wantCell } from './cells/registry.js';
@@ -67,11 +69,11 @@ function outermostLoop(at: Node): Node {
 function captureProblem(
   decl: FuncDecl,
   i: number,
-  key: Node | typeof THIS_CAPTURE,
+  key: CaptureKey,
   at: Node,
   scope: LoweringScope,
 ): HeldCapture | undefined {
-  if (key === THIS_CAPTURE) return { name: 'this', reason: 'object' };
+  if (key === THIS_CAPTURE || isOuterThis(key)) return { name: 'this', reason: 'object' };
   const name = capturedName(key);
   const counted = counterLoopOf(key);
   if (counted !== undefined) {
@@ -103,11 +105,13 @@ export const cellableKinds: ReadonlySet<ShaderType['kind']> = new Set([
   'array',
 ]);
 
-export function cellOwnBinding(key: Node | typeof THIS_CAPTURE, scope: LoweringScope) {
-  if (key === THIS_CAPTURE || counterLoopOf(key) !== undefined) return undefined;
+export function cellOwnBinding(key: CaptureKey, scope: LoweringScope) {
+  if (key === THIS_CAPTURE || isOuterThis(key) || counterLoopOf(key) !== undefined)
+    return undefined;
   const b = scope.bindingOfDeclaration(key);
   if (b === undefined || b.capture !== undefined || scope.owner() === undefined) return undefined;
   if (isHanded(key, scope)) return undefined;
+  if (b.reference === true && !isParameterDeclaration(key)) return undefined;
   if ((b.kind !== 'local' && b.kind !== 'param') || !cellableKinds.has(b.type.kind)) {
     return undefined;
   }
@@ -241,7 +245,7 @@ export function holdsItself(
     if (seen.has(t.name)) return false;
     seen.add(t.name);
     const inner = isFunctionValue(t)
-      ? slotLayoutOf(sourceFile, t.name).slots
+      ? heldSlotTypes(sourceFile, t.name)
       : (structByName(t.name)?.fields.map((f) => f.type) ?? []);
     return inner.some(holds);
   };

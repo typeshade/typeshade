@@ -65,6 +65,25 @@ describe('an object of a plain file, read as a whole (Rule 3.9)', () => {
     expect(out).toContain('S(In(1.5, 2.0), true, -3, array<f32, 2>(1.0, 2.5), 4u)');
   });
 
+  it('gives a field of an f64 the whole double, in a list and in an object too (Rule 5.2)', () => {
+    const source = shader(
+      '{ O }',
+      'interface In { a: f64; b: u32 }',
+      'interface S { k: f64; v: array<f64, 2>; in: In }',
+      'function h(s: S): f64 { return s.k * s.v[0] + s.v[1] + s.in.a; }',
+      'export function f(): f64 { return h(O); }',
+    );
+    const plain = 'export const O = { k: 0.1, v: [3, 123456789.123], in: { a: Math.PI, b: 4 } };';
+    const { result } = bothTake(source, layout(plain));
+    expect(result.eval('f', [])).toBe(0.1 * 3 + 123456789.123 + Math.PI);
+    bothRefuse(
+      source,
+      'TS8072',
+      '"O.k" of "./layout.ts" is true, which a field of type f64 cannot hold.',
+      layout(plain.replace('0.1', 'true')),
+    );
+  });
+
   it('takes a list field where the parameter states no struct name', () => {
     wgsl(
       shader(

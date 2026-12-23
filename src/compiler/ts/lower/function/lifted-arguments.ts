@@ -1,32 +1,26 @@
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { FunctionArgument } from '../../function-values/made-function.js';
-
-interface LiftedArgument {
-  readonly made: FuncDecl;
-  readonly said: readonly TsCompilerDiagnostic[];
-}
+import type { InstanceSaid } from './instance-said.js';
 
 export class LiftedArguments {
-  private readonly byNode = new Map<FunctionArgument, Map<FuncDecl, LiftedArgument>>();
+  private readonly byNode = new Map<FunctionArgument, Map<FuncDecl, FuncDecl>>();
 
-  of(
+  constructor(private readonly said: InstanceSaid) {}
+
+  liftOnce(
     node: FunctionArgument,
     owner: FuncDecl,
-    diagnostics: TsCompilerDiagnostic[],
+    into: TsCompilerDiagnostic[],
     lift: () => FuncDecl | undefined,
   ): FuncDecl | undefined {
     const had = this.byNode.get(node)?.get(owner);
-    if (had !== undefined) {
-      diagnostics.push(...had.said);
-      return had.made;
-    }
-    const before = diagnostics.length;
+    if (had !== undefined) return this.said.deliver(had, into);
+    const from = into.length;
     const made = lift();
     if (made === undefined) return undefined;
-    const byOwner = this.byNode.get(node) ?? new Map<FuncDecl, LiftedArgument>();
-    this.byNode.set(node, byOwner);
-    byOwner.set(owner, { made, said: diagnostics.slice(before) });
+    this.byNode.set(node, new Map([...(this.byNode.get(node) ?? []), [owner, made]]));
+    this.said.keep(made, into.slice(from));
     return made;
   }
 }

@@ -79,6 +79,10 @@ describe('an object literal reads a local object that is written while the liter
       before,
     );
     agreesWithTypeScript(
+      'let p: P = { k: 3. }; const o = { w(): void { hand(p); } }; o.w(); return p.k;',
+      before,
+    );
+    agreesWithTypeScript(
       `${O} const o: K = { m(): f32 { return p.k; } }; hand(p); return tk(o);`,
       `${before}function tk(o: K): f32 { return o.m(); }\n`,
     );

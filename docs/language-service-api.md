@@ -100,9 +100,10 @@ Rules that follow from the picture:
   the emit backends except through the one method that produces compiled output on demand.
 - Adapters do coordinate conversion, debouncing, marker ownership, JSON-RPC, and nothing
   semantic. If an adapter grows logic about TypeShade, that logic belongs in the service.
-- The Language Server and the VS Code extension live in a separate repository
-  (`typeshade/vscode-typeshade`, server and client together) and depend on the published
-  package. They are not started until the package installs from npm (see §9).
+- The MCP adapter is here: `src/mcp/` holds what each tool does, and `packages/mcp/` is
+  `@typeshade/mcp` (change 0212, `docs/agents.md`). It bundles the compiler of its own commit.
+- The tsserver plugin and the VS Code extension live in a separate repository
+  (`typeshade/vscode-typeshade`). No LSP server exists yet.
 
 ## 2. Conventions
 
@@ -345,18 +346,21 @@ by an eighth (the last item):
 - **The same mistake.** A TypeScript error and a compiler error that its table pairs by code
   (TS2304, TS2583, TS2584, TS2591, TS2580, TS2552, TS2448 and TS2454 with the unknown-name
   codes `TS8022`, `TS8004` and `TS8002`, `Map`, `document` and `process` among them; TS2339 and
-  TS2551 with `TS8022` and `TS8035`; TS2353 and TS2561 with `TS8010`; TS2694 and TS2749 with
-  `TS8002`; TS2349 with `TS8004`; TS7009, TS2351, TS2693, TS2511 and TS2708 with `TS8035`, a
+  TS2551 with `TS8022` and `TS8035`, and TS2576, a static member on a value, with the same;
+  TS2717 with `TS8023`, a field that a second declaration of one struct types apart; TS2353 and TS2561 with `TS8010`; TS2694 and TS2749 with
+  `TS8002`; TS2456 on each alias of a circle, and TS2315 on such an alias, with `TS8002`; TS2349 with `TS8004`; TS7009, TS2351, TS2693, TS2511 and TS2708 with `TS8035`, a
   `new` of a function, a value, a type, an `abstract` class or a namespace of types, and TS2708
   with `TS8022` too, such a namespace read as a value; TS2684 with `TS8035` too, a static that
   builds its value with `new this()` (change 0020) called through an `abstract` class; TS7009
   and TS7017 with `TS8022`, a `new` of a name a file compiled on its own imports and cannot
   see, or of a member of `globalThis`; TS2693 with `TS8022` and `TS8004` too, a type the
   library declares read or called (`Number(x)`); TS2588 and TS2540 with `TS8005`;
+  TS2391 with `TS8020`, a function with no body, on any of its signatures;
   TS2554 with `TS8019`; TS2322 with `TS8003`; TS2345 and TS2769 with `TS8003`, `TS8019` and
   `TS8036`; TS2365 and TS2367 with `TS8003`, for a comparison of a vector with a vector of
   another size or with a scalar; TS1215, TS1210 and TS1100 with `TS8068`, a declaration that
-  binds `eval` or `arguments`, and with `TS8022`, a write of one nothing declares), where one
+  binds `eval` or `arguments`, and with `TS8022`, a write of one nothing declares; TS1361 and
+  TS1362 with `TS8022`, a value read of a type-only import), where one
   span contains the other, are one mistake. TypeScript's span is widened
   to the whole call for a code about a call, since TypeScript reports a failed overload on the
   callee (`max`) and the compiler on the argument at fault (`w`), and to the whole `new` for a
@@ -483,8 +487,8 @@ by an eighth (the last item):
 cannot compute: the backends' `TS8015`, and the opt-in deprecation warnings of Rule 13.10 when a
 window is open (none is today). That check is exported from this
 subpath as `checkDocuments(docs, options)`, and as `checkOpenDocument(service, doc, options)` for
-a tool that keeps its own service and documents open across requests, such as the MCP server in
-typeshade/vscode-typeshade; calling it, rather than assembling the list again, is what keeps two
+a tool that keeps its own service and documents open across requests, such as the MCP server of
+this repository (`src/mcp/`); calling it, rather than assembling the list again, is what keeps two
 tools from giving two answers about one file (Rule 12.7). `FOREIGN_NAMES`, the GLSL and HLSL
 names the compiler's refusals translate (#218), is exported beside it.
 
@@ -521,6 +525,37 @@ follows. The shared `nodeAtPosition` helper tests a half-open span, so one offse
 position that lands in no identifier looks at the one ending exactly there. The end of a name is
 where an editor leaves the caret after typing it, so it is the position a reader is most often
 at. `nodeAtPosition` itself is unchanged, for the callers written against its half-open rule.
+
+A call of a generic function of the author shows the types that the compiler gives, in the hover and
+in signature help (`hover/generic-call.ts`), for a function and for a method of a generic class. Both
+write the line from the declared parameter types. A type parameter takes the written type argument,
+or else the type of the argument. A type parameter with no known type shows as its name, and no line
+holds a literal type, `number` or `boolean` for it.
+
+The compiler lowers nothing in a file with a syntax error, in a generic declaration that nothing
+uses, or beside some errors. A type parameter then takes a type only where it is certain
+(`hover/checker-type.ts`, `hover/operand-type.ts`): a named or a branded type, `bool`, a numeric
+literal that alone binds it, or an operator on such operands. TypeScript types an operator as
+`number`, so an inferred `number` shows as the name of the type parameter. The call of a method that a base class declares follows the `extends`
+clauses (`hover/receiver-types.ts`). A syntax error does not refuse a call.
+
+Inside the type arguments of a library generic, signature help shows the names of the type parameters
+and what each argument is, and no TypeScript declaration (`signature-help/ambient-type-help.ts`). A
+default that is not one plain type shows as `?`. The form stays when the author writes more type
+arguments than it declares. In a binding call, the group and the binding show
+`i32`.
+
+On a call that the compiler refuses, signature help lists only declared forms. It does not put the
+types of the written arguments into a form. A call is refused when the compiler gives it no type and
+an error lies wholly inside it: an error of an enclosing expression does not refuse it. A written
+type argument of an author generic still binds its type parameter.
+
+The hover of a type alias shows the alias as the author wrote it, on one line, with the type names in
+the spelling of TypeShade (`quick-info/written-alias.ts`). Comments inside the type are not shown.
+
+Rename of a name in `const { v } = s` or in the literal `{ v }` changes one of the two names that `v`
+stands for. A rename of the local writes `v: zz`. A rename of the field writes `zz: v`
+(`rename/shorthand.ts`).
 
 One text for one name (change 0201, Rule 12.7). A hover, a signature in signature help and a
 completion item's `detail` and `documentation` read one model of the name, `HoverName`
@@ -624,6 +659,7 @@ After function bodies, inherited-body diagnostics and recursion checks are settl
 It retains separate walks for fragment/vertex restrictions and compute-only resources and barriers.
 The walks preserve their existing order and call-resolution rules. Shared emitted-call-name
 collection lives in `src/compiler/ts/function-call-graph.ts`; inherited-body diagnostics use it too.
+Its last step is `warnLostWrites` (`src/compiler/ts/lost-writes.ts`), the `TS8082` warning.
 
 A function whose callers decide its result (Rule 8.19, change 0134 part 4b) hovers as the one type
 they gave it, `function g(): u32`. One whose calls ask two or more types, or an exported one whose
@@ -706,14 +742,14 @@ program declares (a host-side declaration) is in no table. A member is recorded 
 name than the hovered one (`Ray.reach` for a method, a getter and a static function, `Ray_UP`
 for a static field, `Tone_map` for a member of a namespace, `Mode_Lit` for a member of an
 enum), so it reads as TypeScript's quick info across an import. In the file that declares it,
-a member reads as TypeScript's quick info too, except where the file also declares a name of the
-member's short name: then the hover takes the member's own symbol, and shows the compiler's
-type under the module's name, `function Tone_map(x: f32): f32` for a file that declares a
-function `map` beside `namespace Tone`. A member that is a constant of no fixed type is no such
+it has the same name, also where the file declares a name of the member's short name. There a
+constant shows TypeScript's name and the compiler's type, `const Tone.GAMMA: f32` for a file that declares a constant
+`GAMMA` beside `namespace Tone`, and a function as `function Tone.map(x: f32): f32`. The
+hover shows neither under its flattened name (#1221). A member that is a constant of no fixed type is no such
 case: it reads as the paragraph above says, in every file. A declaration that the front end lowered as instances of different types, a generic
 function or a field of a generic class with two instances in the program, has no one type: each
-use keeps TypeScript's quick info, which names the instance of that use
-(`twice<vec3>(x: vec3): vec3`), in one file and across an import. A field that the instances
+use keeps TypeScript's quick info, in one file and across an import. A call shows the types of
+that call (`twice(x: vec3): vec3`). A field that the instances
 type alike (a field of a mixin, a field of a generic class whose type is no type parameter)
 keeps the compiler's type, and TypeScript's name for its owner, since no one struct owns it:
 `(property) Box<f32>.n: vec2`. The name of an imported
@@ -902,7 +938,7 @@ and the matrices with a required unique-symbol property, and that brand is exact
 arithmetic check demands. Un-branding the vector types would take every real vector check with
 them, so the service filters these diagnostics instead, deciding from the type checker rather
 than from the syntax: each rule resolves the operand's TypeScript type and drops the diagnostic
-only when that type carries one of `GPU_BRAND_TAGS` (`vecTag`, `vec64Tag`, `matTag`), matched
+only when that type carries one of `GPU_BRAND_TAGS` (`vecTag`, `matTag`), matched
 structurally as the `__@<tag>@<id>` property the checker reports, never by type name, or when
 the operand is itself an operation on such a type, which TypeScript has typed as a `number` or a
 `boolean` and whose shape the rules restore from its own operands. Arithmetic is not the only
@@ -1002,12 +1038,13 @@ not show. Since 0017, a math name's overloads are generated from Tint's overload
 with, and a row over a scalar gives each argument its own type parameter, which is what stops a
 literal argument settling a type parameter to its own literal type (the job the all-scalar
 `(x: number, ...): number` overload did before, and still does for a name the table does not
-generate). The scalar row returns `ScalarOf<X, …>`, with one type parameter named for each argument (`X`, `Low`, `High`), the scalar of its first branded argument
+generate). The scalar row returns `ScalarOf<X, …>`, with one type parameter named for each argument (`X`, `Low`, `High`), the scalar of its first branded argument, or `f64` where any argument is one
 (change 0063). `mix`'s rows give it `mix(vecN, vecN, vecN)`, `mix(vecN, vecN, f32)` and the scalar form.
-What follows the generated overloads by hand is what the table has no row for: `mix(vecNf64,
-vecNf64, f32)` for N = 2, 3, 4, the one vec64 form the fp64 pass lowers (`core/passes/fp64-lower.ts`
-refuses every other one itself, with "mix() on vec64 needs a scalar f32 interpolant"), the other
-emulated-double forms, and the generic same-shape overload each name had before, last.
+`core.def` has no row for an emulated double. A row over an `f32` or over a vector of them takes the
+double form too, where the fp64 pass lowers the name (`takesDouble`, which reads the lists of
+`core/fp64/twins.ts`). What follows the generated overloads by hand is what the table has no row
+for: `mix(vecN, vecN, number)` for the vectors of `f32` and of `f64`, `min`, `max` and `mod` of a
+vector and a scalar, and the generic same-shape overload each name had before, last.
 
 The vector-beside-scalar shapes deliberately NOT declared are the ones a GPU compiler refuses, and
 they stay undeclared so that TypeScript is the thing reporting them: `clamp(vecN, s, s)` (Tint: `no
@@ -1025,9 +1062,8 @@ to `f32` too. `mix(vec3, vec3, i32)` (Tint: `no matching call to 'mix(vec3<f32>,
 i32)'`), the `u32` form, and the `f64` form therefore all passed TypeScript; so did a blend
 factor whose vector brand the arithmetic already erased, `mix(a, b, c * 2.)` with a `vec2` `c`,
 which types as `number`, matches the declared overload outright, and never reaches the TS2769
-rule to be judged. The `i32`, `u32` and erased-vector forms are the compiler's `TS8036` now, which
-the service reports like any compiler diagnostic; the `f64` form belongs to the fp64 pass and is
-still caught only at emit, as `SD0041`. `ambient-vector-math.test.ts` pins each.
+rule to be judged. All four are the compiler's `TS8036` now, which the service reports like any
+compiler diagnostic. `ambient-vector-math.test.ts` pins each.
 
 Two more gaps the ambient lib cannot close by itself, because both are about names the lib was
 never going to declare: a misspelled attribute (`@vertx`) has no ambient declaration to resolve
@@ -1063,7 +1099,7 @@ each meaning copied from that file's own comment):
 | `TS8026` | `WORKGROUP_SHAPE`           | A warning: `@compute([x, y, z])`, or `@workgroup_size([n])` on a kernel function, exceeds one of WebGPU's default compute limits (`x` and `y` 256, `z` 64, 256 invocations in all), so a device requested without raising that limit refuses the pipeline. It was the error that refused a `y` or `z` other than `1` before the backend carried all three extents.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `TS8037` | `WORKGROUP_ARG`             | `@compute(...)`, or `@workgroup_size(...)` on a kernel function, with an argument that is not an array literal of one to three whole numbers (an object, a bare number, an identifier, an empty or four-wide array). It used to default to 64 with no diagnostic (#118).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `TS8038` | `F64_ENTRY_IO`              | An emulated double (`f64`, a `vec64`) on an entry's IO boundary: a `@location` parameter, a `@location` field of an IO struct, or an entry's return (#151, surface doc §39). A varying interpolates each of the double's two `f32` words on its own; the remedy is to narrow with `f32(x)`, or read the double in the stage that needs it from a uniform or storage binding.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `TS8027` | `MAT_UNSUPPORTED`           | A non-square `matCxR<f64>`: the fp64 pass carries a square matrix of doubles only (`mat2`, `mat3`, `mat4`). Every `matCxR<f32>` is a type (#149), so this no longer marks `mat2`/`mat3`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `TS8027` | `MAT_UNSUPPORTED`           | A non-square `matCxR<f64>`, which is not supported yet: a matrix of doubles is square (`mat2<f64>`, `mat3<f64>`, `mat4<f64>`). Every `matCxR<f32>` is a type (#149), so this no longer marks `mat2`/`mat3`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `TS8028` | `ATTRIBUTE_NAME`            | A decorator identifier outside the attribute vocabulary `"use typeshade"` defines (`@vertex`, `@fragment`, `@compute`, `@builtin`, `@location`, `@interpolate`, `@invariant`, `@blend_src`), e.g. a misspelled `@vertx`; a WGSL attribute written another way here, or not borrowed (`@workgroup_size`, `@size`, `@group`, `@binding`, `@id`, `@diagnostic`, which change 0132 removed), named as WGSL's with where its intent goes; one of the list where the place does not apply it; and any decorator nothing reads. Also a malformed location argument, which requires one non-negative integer literal. Also an option value that the compiler does not read as written: `interpolate takes a type…`, the bare `blend_src` of a result, and a value of `invariant`, `interpolate` or `blend_src` that resolves to more than one literal (`boolean` for `invariant`), that is another type, or that is a form not supported yet. Also an options object that is a named type or is written in place and has no single reading: a member that is not an option name, a union of option types, an intersection that gives one option two values, or a form not supported yet (`Readonly<O>`); the editor keeps the one sentence and hides TypeScript's report of the same options (change 0171). |
 | `TS8029` | `STRUCT_FIELD_MISSING_ATTR` | A user-defined input of a compute entry: a parameter, or a field of its struct, that carries no `builtin<…>`, with a `location<…>` or with no attribute. A compute entry has no user-defined input, so this is caught at the front end instead of reaching the backend as invalid emitted WGSL. On a vertex or a fragment entry a value with no attribute takes its location from the compiler (Rule 6.6, change 0135).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `TS8030` | `SYNTAX`                    | A TypeScript parse error (an unclosed parenthesis, a missing brace, an unexpected token) in a `"use typeshade"` file, carried through as a TypeShade diagnostic so a `compile()` caller sees it without running `tsc`. The language service drops these in favour of TypeScript's own syntactic diagnostics, which carry the real `TS1005`-style code.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -1083,6 +1119,7 @@ each meaning copied from that file's own comment):
 | `TS8077` | `KERNEL_WORKGROUP_REDUCES`  | An error on a kernel function with `@workgroup_size([n])` that has a loop which reduces: a reduction always runs in workgroups of 256, so the attribute cannot be honored. The remedy is to remove the attribute, or to put the reduction in a function of its own.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `TS8079` | `HOST_RESERVED_FIELD`       | An error on the declaration of a field, named like a member of its host accessor, of the class of an exported binding that is a host resource (an exported class, not abstract, with the layout): `set` on the class of an exported `uniform<T>` or of an exported storage array's element and on every struct it holds, `needsUpdate` or `dispose` on the class of an exported `uniform<T>` (Rule 6.1, change 0138, Amendment A5, D3). The host reaches each field as a property of the accessor, so such a field has none; the remedy is to rename the field.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `TS8081` | `COMPILER_NOT_INITIALIZED`  | An error at the start of the file when the host has no compiler yet: a browser page, a Worker or another host with no native TypeScript binary, before `initCompiler()` of `typeshade/wasm` resolved (change 0198, Decision 4). Other sentences report a source that nests too deeply for the wasm build, a wasm build that stopped after an internal failure (it starts again by itself), and a missing or wrong wasm build on a host with no native binary. `compile()` and `getDiagnostics` report it with the same text; the other requests of the language service give no answer. The remedy is to compile at build time with `typeshade/vite`. A page that compiles at run time, such as a playground, awaits `initCompiler()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `TS8082` | `MODULE_VAR_WRITE_LOST`     | A WARNING, not an error: a write of a per-invocation module variable (a top-level `let`, or a static field that code writes) in a function that no entry reaches, where the checked file declares the variable, one of its entries reads it, no entry writes it, and no function outside the entries reaches both the write and a read (surface doc §24, OD-13). The write never reaches that entry or a later call. On each such write; the remedy is a `declare const` with `uniform<T>` or `storage<T>`, given at the call, or the sentence without one where no such spelling is taken by both halves. A kernel function counts as an entry.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `TS8099` | `UNSUPPORTED`               | Catch-all for a diagnostic whose site does not yet deserve its own code; parked past the sequential range instead of at its head. (Codes from TS8038 on are drawn from per-branch blocks, so the sequence has gaps there — `codes.ts` says why.)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 ### A local built by vector arithmetic (#162)
@@ -1140,7 +1177,11 @@ the front end's own record already. An array's `reduce` from a value, `xs.reduce
 x, 0.)`, gets the front end's type of the call as its type argument, and the array's size after
 it: `xs.reduce<f32, 3>(…)`. TypeScript takes the running value's type from `0.`, a `number`,
 before it reads the function, so the call was a `number` where the front end has an `f32` (0015's
-class C); the type comes from the front end's table of lowered expressions. The return type comes from a
+class C); the type comes from the front end's table of lowered expressions. The length of an array
+constructor that is no number literal is read as the size the front end computed,
+`new Array((A * B) as 12)`, since TypeScript types `A * B` as `number` (#2617). Where the front end
+refuses such a constructor, the diagnostic keeps the sentence of the written text. An imported file
+that is not open gets no insertion of any kind, so its exports keep the types TypeScript infers. The return type comes from a
 side table the front end fills as it lowers each body (`recordInferredReturn` in
 `compiler/ts/symbols.ts`, keyed by the node's offset, and left empty for a node lowered to two
 types, as a generic function's instances or the copies of a function that takes a function are),
@@ -1152,7 +1193,7 @@ An insertion never spans a line break, so the two texts have the same lines. Onl
 document is projected; a file pulled in through `readDocument` is read as written. An open
 document that another document imports is linked into that document's program as TypeScript
 holds it, projected. The service records each file's insertion offsets beside its reader
-(`markProjectedReader` in `src/compiler/ts/abstract-const/projected.ts`), and the linked program reads none of the inserted
+(`markProjectedReader` in `src/compiler/ts/abstract-const/projected-readers.ts`), and the linked program reads none of the inserted
 annotations as written, in an import and in the importing entry, so `compile()` and the editor
 give the same answer with the import open or closed (#1299). A named edit is checked without
 those annotations, as `compile()` reads the files, so the editor names the same edit with the
@@ -1230,6 +1271,37 @@ Document versions, for either adapter:
   which cannot collide with an adapter's version; opening that uri in the editor replaces the
   read copy, closing it drops the copy so the next request re-reads the file.
 
+### Keeping documents in step with a host: `DocumentSync`
+
+A host that holds its own documents (files on disk, or an editor's snapshots) keeps the service in
+step with `DocumentSync`. The two refer to each other, so the host builds them in this order: the
+service reads an imported file through `sync.readDocument`, and the service exists before the sync
+that needs it.
+
+```ts
+import {
+  createTypeshadeLanguageService,
+  DocumentSync,
+  type SyncHost,
+} from 'typeshade/language-service';
+
+declare const host: SyncHost;
+declare const isShader: (fileName: string, text: string) => boolean;
+
+const service = createTypeshadeLanguageService({
+  readDocument: (uri): string | undefined => sync.readDocument(uri),
+});
+const sync: DocumentSync = new DocumentSync(isShader, host, service);
+
+if (sync.sync('a.shade.ts', true)) service.getDiagnostics('a.shade.ts');
+```
+
+- `sync(fileName, isTypeshade)` is called with the file a request is about, before the request.
+- `getScriptFileNames` is read only when the host has `getProjectVersion`, to close a document that
+  left the project.
+- A file that loses its directive is closed. A file that imports it keeps its old answer until a
+  call names the file again.
+
 ## 8. Incrementality and performance
 
 - One TypeScript 7.1 program snapshot per service instance; an edit updates it and a request reads
@@ -1293,10 +1365,16 @@ Document versions, for either adapter:
   point that holds the use (the name); else the module specifier of its import of the file
   below. The error is located in the first candidate whose own program reports the same error
   at that place, and at that place. "The same error" is the same code, the same sentence with
-  each name as its file writes it, and the same span of what it is about; "at that place" is the
+  each name as its file writes it, and the same span of what it is about; a sentence that
+  differs only in the remedy after its claim is the same, and the owner's own sentence is shown (#1314). Two
+  refusals that the vertex results make (`"n" has no location and the vertex results give "n" none`)
+  are the same only when neither program has a vertex entry, or when the file's own program has one
+  and each of its vertex entries is one of the program's (#1212); "at that place" is the
   same span as the place. Two spans are the same when they end together and start together or
   with only `export`, optionally `default`, and whitespace and comments between their starts,
-  which the linked program can drop. A nested expression is another span. So a mistake of an imported file itself is located in that
+  which the linked program can drop. A nested expression is another span. An error of a whole
+  declaration starts at its `export` in every reader, in `compile()` of a file that imports it
+  too (`fromExport`, #1227). So a mistake of an imported file itself is located in that
   file, and that file's document shows it. A clash between a declaration of the entry and one of an imported file (`TS8023`: a binding, an override or an entry point of one name) is located at the entry's declaration, so the entry's document shows it. A refusal that only a use makes is located in the
   first file of the chain that reports it at its place: the file that writes the use when its
   own program makes the refusal there, and a file above it shows nothing. A file whose own
@@ -1306,9 +1384,13 @@ Document versions, for either adapter:
   the document shows nothing of it until that file is fixed. The diagnostic carries what the
   error is about as `relatedInformation`, with that file's URI and range. Two refusals that land
   on one use with one sentence are one diagnostic with both places; on an import they stay two.
-  A warning stays where it is written. Not covered yet (#1212): a file that holds a struct and
-  the fragment entry that takes it, and no vertex entry, reports the same sentence on its own for
-  another reason, so the error is located in that file and not in the document.
+  A warning stays where it is written. A file that holds a fragment entry and no vertex entry
+  reports that sentence on its own, because no vertex entry is there. A program that adds a vertex
+  entry with no such field reports its own error (#1212), so two documents show the sentence,
+  each for its own program. When no other file writes a use, that error is located where the own program
+  of an imported file that does not import the document reports it, whatever its place; else in the document, on the result type of
+  its vertex entry, or on its import or re-export when it writes no vertex entry. The field is the
+  `relatedInformation`.
 - Nothing in the service is asynchronous. Cancellation is the adapter's concern (drop results
   whose version is stale).
 
@@ -1338,6 +1420,8 @@ dist/src/compiler/ts/source-file.js`. A direct dependency installs the front end
   authoring `.shade.ts` files outside the service can put `"types": ["typeshade/shade"]` in a
   `lib: []` project. Before that the string, which the service loads itself as a virtual
   library file, was the only form.
+- `@typeshade/mcp` (`packages/mcp/`) is a package of its own, with its own version and a build
+  that bundles `src/`. It adds no `exports` subpath to `typeshade`.
 - Public exports are governed by `src/__api__/surface.md` and `api-doc-coverage.test.ts` like
   everything else.
 
@@ -1364,11 +1448,11 @@ dist/src/compiler/ts/source-file.js`. A direct dependency installs the front end
    `typeshade/shade` subpath have landed (§9). Still missing: an npm publish.
 7. **Not started: Monaco adapter** in the site, replacing the Playground's inline logic; the
    Playground pins the published package or the public subpath, never a deep path.
-8. **Not started: LSP adapter and the `vscode-typeshade`** repository, server (document sync,
-   JSON-RPC, token encoding) and extension (client, TextMate grammar reused from the site's
-   `typeshade-syntax.mjs`).
-9. **Not started: MCP adapter.** The same "adapters convert, the service decides" rule as §1
-   applies here too; nothing in this repository or a sibling one implements it yet.
+8. **Partly done, in `typeshade/vscode-typeshade`:** a tsserver plugin and a VS Code extension.
+   Not started: an LSP adapter (document sync, JSON-RPC, token encoding).
+9. **Done: MCP adapter** (`src/mcp/`, `packages/mcp/`, change 0212), written in
+   vscode-typeshade and moved here. The same "adapters convert, the service decides" rule as §1
+   applies to it.
 10. **Done: one cached front-end analysis per document** (§8), read by `getDiagnostics`,
     `getDocumentSymbols`, `getSemanticTokens`, `getHover` and `getCompiledOutput`, keyed by the
     document's version and the versions of everything it imports.
@@ -1383,8 +1467,7 @@ dist/src/compiler/ts/source-file.js`. A direct dependency installs the front end
     `vec4` snippets appear only where a value expression can start; `getCompiledOutput`
     reports an emit exception as a `BACKEND` diagnostic (§8); and `nodeAtPosition` is one
     exported helper in `positions.ts`.
-12. **Not started: the rest.** The LSP adapter and `vscode-typeshade` (item 8), the MCP
-    adapter (item 9), and the VS Code extension itself.
+12. **Not started: the rest.** The Monaco adapter (item 7) and the LSP adapter (item 8).
 
 ## 11. Open questions
 

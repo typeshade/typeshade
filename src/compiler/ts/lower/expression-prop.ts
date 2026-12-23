@@ -2,12 +2,12 @@ import { abstractTreeOf, markCarriedRead } from '../abstract-const.js';
 import { markOverriddenStatic } from '../abstract-const/overridden-static.js';
 import { readConstant } from './module-read.js';
 import { markInferredRead } from '../use-inference.js';
-import { inferredFieldOf } from '../structs/field-shapes.js';
+import { inferredFieldUp, untypedFieldRead } from '../structs/untyped-field-read.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { Node, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { f32T, i32T, type ShaderType } from '../../../core/ir/types.js';
-import { authorTypeText, irNameOf, writtenText, type LoweringScope } from '../context.js';
+import { irNameOf, writtenText, type LoweringScope } from '../context.js';
 import { kernelStaticReadNames } from '../kernel-loops.js';
 import {
   MATH_MEMBER_NAMES,
@@ -44,6 +44,7 @@ import { TS_CODES } from '../codes.js';
 import { enumMemberNames, staticMemberNames, unknownNameSentence } from '../unknown-names.js';
 import { staticName, writtenOwner } from '../class-names/static-fields.js';
 import { staticFieldRefused } from '../refused-names.js';
+import { unknownField } from './class-methods/static-messages.js';
 import { lowerCollectionSize } from './collections.js';
 import { storageRooted } from './expression-prop/rooted.js';
 import { JS_ARRAY_METHODS } from './expression-prop/js-array-methods.js';
@@ -277,9 +278,13 @@ function lowerPropertyAccessOf(
         hidden !== undefined && hidden.written === prop
           ? `"${prop}" is private to "${owner}", and this code is outside its class body. Reach ` +
               `it through a member "${owner}" declares without the "#".`
-          : unknownNameSentence(`Unknown field "${prop}" on ${authorTypeText(base.type)}.`, prop, [
+          : unknownField(
+              node,
+              base.type.name,
               publicFieldNames(base.type.name, scope),
-            ]),
+              scope,
+              sourceFile,
+            ),
         hidden !== undefined ? TS_CODES.CLASS_MEMBER : TS_CODES.UNKNOWN_NAME,
       );
       return undefined;
@@ -289,17 +294,17 @@ function lowerPropertyAccessOf(
     }
     if (refuseBareAtomic(ft, node, sourceFile, scope, diagnostics)) return undefined;
     const field = emittedMemberName(prop);
-    const inferred = [base.type.name, ...scope.ancestorsOf(base.type.name)]
-      .map((n) => inferredFieldOf(sourceFile, n, field))
-      .find((v) => v !== undefined);
+    const inferred = inferredFieldUp(base.type.name, field, sourceFile, scope);
     return lowerOptionalMember(
       node,
-      markInferredRead(
+      untypedFieldRead(
         markCarriedRead(
           { op: 'member', type: ft, base, field },
           node,
           carriedOf(undefined, inferred),
         ),
+        base.type.name,
+        field,
         node,
         inferred,
       ),

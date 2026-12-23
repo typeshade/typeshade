@@ -6,7 +6,7 @@ export const INTERPOLATION_TEXTS: SpecificationBuiltinTexts['interpolation'] = {
     'The value that the result equals where `t` is 1.',
   ],
   returns: '`a * (1 - t) + b * t`: the linear blend of `a` and `b`.',
-  scalarFactor: 'The blend factor, an `f32`. The one factor applies to every component.',
+  scalarFactor: 'The blend factor, a scalar. The one factor applies to every component.',
   vectorFactor: 'The blend factors, one for each component.',
   factor: 'The blend factor.',
   broadcast: (type) => ({
