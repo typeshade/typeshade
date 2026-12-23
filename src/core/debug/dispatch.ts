@@ -134,9 +134,11 @@ export function needsLockstep(
   if (decl === undefined || stageOf(decl) !== 'compute') return true;
   const seen = new Set<string>();
   const pending: FuncDecl[] = [decl];
+  const visited = new Set<object>();
   let found = false;
   const visit = (x: unknown): void => {
-    if (found || x === null || typeof x !== 'object') return;
+    if (found || x === null || typeof x !== 'object' || visited.has(x)) return;
+    visited.add(x);
     if (Array.isArray(x)) {
       for (const y of x) visit(y);
       return;
