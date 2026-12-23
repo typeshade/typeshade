@@ -29,7 +29,8 @@ import type { LoweringScope } from '../context.js';
 import { wrapChosenF32 } from './wrapped-float-conversion.js';
 
 function guardZero(div: Expr & { op: 'binop' }): Expr {
-  if (div.b.op === 'lit') return div;
+  if (div.b.op === 'lit' && div.b.value !== 0) return div;
+  if (div.a.op === 'lit' && div.b.op === 'lit') return { op: 'lit', type: div.type, value: 0 };
   return optionalHelper('div0', [div.a, div.b], ([a, b]) => ({
     op: 'select',
     type: div.type,
