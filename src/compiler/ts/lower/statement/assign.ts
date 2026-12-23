@@ -29,6 +29,7 @@ import {
 } from '../../lit-coerce.js';
 import { inWrittenOrder } from '../written-order.js';
 import { lowerExpression } from '../expression.js';
+import { lowerIntoPlace, readsCounterAs } from '../counter-reading.js';
 import { withSpan } from '../../span.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
@@ -212,17 +213,17 @@ export function lowerAssign(
     (bound.inferred === undefined &&
       !(isIdentifier(inner) && declaredWithoutType(inner)) &&
       (target?.op !== 'varref' || kindlessDeclaration(scope.resolveIr(target.name)) === undefined));
-  let value = lowerExpression(
-    right,
-    sourceFile,
-    scope,
-    diagnostics,
-    stated || !isIntScalar(want) ? want : undefined,
-  );
+  const context = stated || !isIntScalar(want) ? want : undefined;
+  const place = undecidedTarget(left, scope, target) === undefined ? context : undefined;
+  let value =
+    place !== undefined
+      ? lowerIntoPlace(right, place, sourceFile, scope, diagnostics)
+      : lowerExpression(right, sourceFile, scope, diagnostics, context);
   if (!value) return undefined;
   value = retargetIntLitCtx(value, right, want, stated);
   value = reportIntLitRange(value, right, want, sourceFile, diagnostics) ?? value;
-  if (target?.op === 'varref' && isIdentifier(inner) && declaredWithoutType(inner)) {
+  const untyped = isIdentifier(inner) && declaredWithoutType(inner);
+  if (untyped && target?.op === 'varref' && !readsCounterAs(place, right, scope)) {
     markReadingsWith(
       scope.resolveIr(target.name),
       readingsOf(value, (n) => scope.resolveIr(n)) ?? assignedReadings(right),

@@ -1082,6 +1082,13 @@ which clamp to the largest integers an `f32` holds in the target's range and tur
 every source but NaN converts the same way on every target, and nothing needs clamping first. An
 integer source is reinterpreted as it was.
 
+The writer leaves the helper out of a scalar conversion where the compiler proves that the source
+is a number in the target's range: `u32(f32(i) * 0.5)` with a counter `i` of a `for` loop is
+`uint((float(i) * 0.5))`. A value that a varying, a uniform or a texture gives can be NaN, and a
+`clamp` does not remove a NaN, so `u32(clamp(uv.x, 0., 9.))` keeps the helper. So do a vector
+conversion, a conversion under `floatPrecision: 'mediump'`, and each one of `emitGlslFragment`,
+whose host states the precision.
+
 A NaN source has no one answer: WGSL leaves its conversion indeterminate. The oracle and the GLSL
 writer give 0, and the WebGPU adapter the compile gate uses gave `i32(NaN)` the least `i32` and
 `u32(NaN)` 0.
@@ -1379,6 +1386,10 @@ A literal that is not an integer stays what it is and is diagnosed against the d
 where a `u32` is declared. There is no implicit conversion between types. Only a literal has no
 type of its own until something states one, and a named integer constant with no written type
 is read as its value beside a `u32` (below).
+
+One name converts itself: the counter of a `for` whose header writes no type. It is an integer, and
+it is read as `f32(i)` where a float is wanted, so `s += i * 0.5` and `vec2f(i, 0.)` compile (change
+0207). §17 gives the places and the forms that stay refused.
 
 Three edges of the rule, each of which the diagnostics still cover:
 
@@ -2695,6 +2706,60 @@ Otherwise it is an `i32`, as it always was: with an annotation, a negative or co
 an `i32` bound. Before this, the loop above was `TS8003 cannot compare i32 and u32`, about a type
 the author never wrote.
 
+**A counter with no written type is read as a float where a float is wanted** (Rule 7.5, change
+0207). The counter keeps its integer type, and its hover shows it. Where a float is wanted, the
+compiler reads `i` as `f32(i)`, so the author writes no cast:
+
+```ts
+"use typeshade";
+
+declare const weights: storage<array<f32>>;
+
+export function weighted(p: vec2f): f32 {
+  let s = 0.;
+  for (let i = 0; i < weights.length; i++) {
+    s += weights[i] * i; // weights[i] * f32(i)
+  }
+  for (let x = -1; x <= 1; x++) {
+    s = min(s, length(vec2f(x, 0.) - p)); // vec2f(f32(x), 0.)
+    s += (x - 2) * 0.5; // (f32(x) - 2.) * 0.5
+  }
+  return s;
+}
+```
+
+A float is wanted beside a float scalar, vector or matrix in an arithmetic operator, beside a
+float scalar in a comparison, in an argument of a float parameter or builtin, in an element of a
+float vector or matrix constructor, and in an assignment, a typed declaration, a field or a
+`return` whose place is a float. The loop need not be counted, and a header may declare several
+such names. A start that reads a typed name, or a builtin whose result has one type, has a stated
+type: the counters of `let i = n` with `n: i32` and of `let i = textureDimensions(t).x` take the
+written cast.
+
+`+`, `-`, `*` and unary `-` over counters and integers written with no type convert each counter,
+not the result: `(i - 2) * 0.5` starts at `-1` for a `u32` counter too, where `f32(i - 2)` wraps.
+Past 2^24 an `f32` no longer holds each integer, so write the cast of the whole expression where
+the integer result matters. An `f64` place (`const d: f64 = i`) and `f64(i)` hold the exact value
+of every counter.
+
+An integer place takes the integer: an index, a bit operator, `i / 2` where an integer is wanted,
+and a call whose parameter is `f32 | i32` or that has an overload on `i32`. These stay refused
+where a float is wanted:
+
+| Form                                                 | What to write                                           |
+| ---------------------------------------------------- | ------------------------------------------------------- |
+| `let i: i32 = 0` or `let i = i32(0)`, then `i * 0.5` | `f32(i) * 0.5`: the author stated the type              |
+| `s += i / 2`                                         | `f32(i) / 2` for the float division, which the text says |
+| `const k = i - 2; k * 0.5`                           | `f32(k) * 0.5`: `k` has a type of its own               |
+| `(i % 2) * 0.5`, `(i & 1) * 0.5`, `abs(i - 2) * 0.5` | `f32(i % 2) * 0.5`: the value is an integer result      |
+| `(c ? i : 0) * 0.5`, `select(0, i, c) * 0.5`         | `f32(c ? i : 0) * 0.5`                                  |
+| `i < p.x` in the header                              | `f32(i) < p.x`                                          |
+| `[i, 1.5]`, `array<f32, 2>(i, 1.)`                   | `[f32(i), 1.5]`, `array<f32, 2>(f32(i), 1.)`            |
+| `g(i)` with `g(x: f32 \| vec2f)` or such overloads   | `g(f32(i))`: only a parameter that is a float takes it  |
+| `o ?? i` with `o: f32 \| undefined`                  | `o ?? f32(i)`                                           |
+
+All but the first two rows have one meaning and are not supported yet.
+
 The start may be a runtime value too, which is how a kernel strides over data:
 `for (let i: u32 = lid; i < params.count; i += 64)`. Both targets accept the loop as written;
 #203 measured `for (…; i < data.length; …)` (the emitted `arrayLength(&data)`) and a uniform-bounded `for` and `while` on
@@ -3208,7 +3273,8 @@ amount included, so no form is refused (change 0168, Rule 7.4). `x << 40` is `x 
 vector amount. At module scope the amount folds the same way: `const K: i32 = 1 << 40` is 256,
 `const K: i32 = 1 << -1` is -2147483648 and `const K: u32 = u32(3) >> 32` is 3. A run-time amount
 passes, and the GLSL writer masks it the way WGSL does, `x << (n & 31u)`, so `x << n` with `n` at 32
-is `x` on every target (Rule 11.12).
+is `x` on every target (Rule 11.12). An amount that the compiler proves below 32 needs no mask:
+`x << (n & 15)` stays as written.
 
 **A division or remainder by a constant zero compiles.** WGSL makes a constant divisor of zero a
 shader-creation error, and gives a run-time divisor that is zero a value. The compiler gives the
@@ -3219,7 +3285,9 @@ const or a module variable.
 - An integer form. Where an operand has a declared integer type, such a divisor gives WGSL's
   answer on every target: `x / 0` is `x`, and `x % 0` is 0. The GLSL writer spells an integer `/`
   and `%` by a run-time divisor through `_idiv`, `_irem`, `_udiv` and `_urem`, which also give
-  WGSL's least `i32` over -1 and its truncating remainder of a negative operand (Rule 11.12). At
+  WGSL's least `i32` over -1 and its truncating remainder of a negative operand (Rule 11.12). It
+  keeps the bare operator where the compiler proves that no such operand reaches it: with
+  `const n = max(count, 1)` on a `u32`, `x / n` and `x % n` stay as written, in a loop too. At
   module scope the front end folds the integer form to that value: `const K: i32 = i32(7) / 0` is
   7, and `const K: u32 = u32(7) % 0` is 0.
 - A float form, written in a function. The compiler binds the numerator to a `let`, and the
@@ -10530,6 +10598,17 @@ An interface that extended the previous `DeviceOptions` interface must migrate t
 them, so take the host's own keys off before the call. A misspelled key is a `TypeError`:
 `createDevice() sets preffer, which DeviceOptions does not take; DeviceOptions takes the keys limits, features, poolBytes, fp64Flavor, subgroups, timeBudgetMs, programs, console, consoleBytes, emit, prefer and device.`
 
+`configure()`, `device.load()` and `device.fuse()` refuse a key that they do not take in the same way,
+one that holds `undefined` among them (OD-13). A refused `configure()` changes nothing. `load()`
+refuses on every tier. `fuse()` checks its second argument and `chunk`, and rejects its promise
+before the body runs:
+
+- `configure() sets perfer, which the options object does not take; the options object takes the keys prefer, runtime, limits, features and fp64Flavor.`
+- `device.load() sets consle, which LoadOptions does not take; LoadOptions takes the key console.`
+- `device.load(): the second argument takes an object, { console }.`, for `null`, `true` and every other value that is neither an object nor `undefined`
+- `Device #1.fuse() sets chunck, which the options object does not take; the options object takes the key chunk.`
+- `Device #1.fuse() sets chunk.unit, which chunk does not take; chunk takes the keys key and units.`
+
 **A long kernel in chunks.** A GPU watchdog resets a device whose one submission runs too long:
 Windows after about two seconds, iOS Safari with no reason. A kernel that iterates inside one
 dispatch (solver sweeps, RANSAC trials) can run that long. Cut its loop yourself: the kernel runs
@@ -10961,7 +11040,8 @@ retains the drawing order above.
 
 ## 68. Importing another shader module
 
-A `"use typeshade"` file imports what another one exports (Rule 3.9, change 0022), a file of its
+A `"use typeshade"` file also imports the value of a constant of a plain TypeScript file (below,
+change 0208). A `"use typeshade"` file imports what another one exports (Rule 3.9, change 0022), a file of its
 own project by a relative path or one a package publishes by the package's name (change 0024).
 The file a compile starts from and every shader file it imports, directly or through another, are
 one program, which emits one WGSL module, one pair of GLSL ES 3.00 stages and one CPU module.
@@ -11049,6 +11129,80 @@ directory named `node_modules` skipped, the order Node and TypeScript search in.
 The language service resolves an import by the same rule, `resolveSpecifier` in
 `src/compiler/ts/specifier.ts`. A file is a shader module by its directive (Rule 3.1), not by its
 name; `*.shade.ts` stays the name a host imports (Rule 3.8).
+
+**A constant of a plain TypeScript file** (Rule 3.9, change 0208). A plain file is one that does
+not begin with `"use typeshade"`. The shader takes the value that the constant has in TypeScript,
+and reads it as if the author had written that value there.
+
+```ts
+// layout.ts, plain TypeScript that host code also uses
+export const LAYOUT = { shift: 8, mask: (1 << 8) - 1 } as const;
+```
+
+<!-- doc-snippets: skip — it imports layout.ts, the plain file of the block above -->
+```ts
+"use typeshade";
+import { LAYOUT } from "./layout";
+
+export function plane(id: u32): u32 {
+  return (id >> LAYOUT.shift) & LAYOUT.mask;
+}
+```
+
+`plane` means `(id >> 8) & 255`. The compiler computes the value from the declaration and never
+runs the file. It computes as ECMAScript does, with the names of the plain file: `Math.round(2.5)`
+is 3, and a `Math` or a `round` that the file declares or imports is that one. A value comes from
+literals, operators, `?:`, array and object literals, destructuring, a spread of a constant, enum
+members, `Math` (not `Math.random`) and other constants, through imports and re-exports between
+plain files. What else the file holds is not checked and is not in the program.
+
+- A whole number is an integer-written literal and any other number a float-written one, at each
+  use. `true` and `false` are themselves.
+- A numeric enum member is also an array size, `array<f32, Mode.Count>`.
+- A name that the file declares in any way hides the global one: a `var` hoisted from a block or a
+  `for` head and an `import =` alias too. `Math` is refused where a plain file in the program may
+  change it: it writes `Math` or a member, or passes `Math` on as a value.
+- A member that no source states needs a run: a name that a module namespace does not visibly
+  export (a CommonJS file, `export =`), or a property of a number, a list or an enum. An absent
+  field of an object literal and an index past the end of a list are `undefined`.
+- A plain file that re-exports a CommonJS file with `export *` gives only the names that it exports
+  itself. The names of the CommonJS file are not known, and one of them can hide another.
+- A name that a plain file exports only as a type does not export a constant of that name.
+- The editor does not report the `undefined` of an optional field, such as
+  `{ size?: number }`, where the compiler takes the value.
+- An import that a plain file uses only as a type does not order the files.
+- A `.tsx`, `.jsx` or `.js` file is read with its JSX. A default import is not supported; write
+  `import { default as name }`.
+- `LAYOUT.shift`, a nested field and an enum member are the value they hold. The shader has no
+  struct for the object.
+- An array is what `const` of its values is in a shader module, and an index may be computed at
+  run time. A list that holds a fraction is all float-written.
+- `as const`, `satisfies` and a type annotation do not change a value. Where the compiler takes an
+  assignment or a comparison, the editor does not report the literal type that `as const` gave the
+  value.
+
+A list or an object is read with or without `as const`. It is refused where its file writes it by
+its own name. A write through another name, through `Object.assign` or from another file is not
+seen, and the shader keeps the declared value.
+
+| What the shader imports or reads | `TS8072` |
+| --- | --- |
+| a function or a class | `"pack" is a function of "./layout.ts", a plain TypeScript file. A shader module imports only constants from one.` |
+| a `let` or a `var` | `"scale" is a variable of "./layout.ts", and host code can change it. Declare it with const, or pass it as a uniform.` |
+| a value that needs a run | `"SIZE" of "./layout.ts" has no value at compile time: it calls "readSize()".` |
+| a string, `null`, `undefined` or a `bigint` | `"LAYOUT.name" of "./layout.ts" is a string, which a shader has no value for.` |
+| a `NaN` or an infinity | `"RATIO" of "./layout.ts" is NaN, which is not a constant a shader can hold.` |
+| a constant read too early, or through a cycle | `"K" of "./layout.ts" has no value at compile time: it reads "B" before its declaration.` |
+| what the compiler does not compute, such as `Math.random` or a namespace merged with an enum | a sentence that names it, `has no value at compile time: it needs a run of "Math.random".` |
+| a default import | `"./layout" is a plain TypeScript file, and a default import of one is not supported. Import it by name: import { default as D } from "./layout".` |
+| a list or an object that its file writes | `"LAYOUT" of "./layout.ts" is not constant: line 9 writes "LAYOUT.shift".` |
+| a type | `"Params" is a type of "./layout.ts", a plain TypeScript file. A shader module imports only constants from one.` |
+| an enum where a type is written | `"Mode" of "./layout.ts" gives a value and is not a type.` |
+| a write by the shader | `"LAYOUT.shift" of "./layout.ts" is a constant of a plain TypeScript file, and a shader cannot write it.` |
+| an object as a whole, a computed key, a list of objects, a re-export from a shader module | a sentence that says it is not supported yet |
+
+A field that the shader does not read is never reported, so a host object may keep a
+`name: "id"` beside its numbers.
 
 **Publishing a package.** The `typeshade` condition lets one package publish its shader modules
 beside the JavaScript it publishes for hosts, the way `types` sits beside `import`:
@@ -11176,7 +11330,8 @@ directory up. `tshc check` checks a shader module a checked file imports too, a 
 included, once, under its own path. The language service reads an import as its TypeScript half
 does, from an open document or the host's `readDocument`, which it asks for `package.json` as
 well, and shows a mistake in an imported file on that file, as `tsc` does. A host that serves
-only files that begin with the directive serves `package.json` too.
+only files that begin with the directive serves `package.json` and each plain file that a shader
+imports too. The Vite plugin compiles a shader again when a plain file it read changes.
 
 **What is refused.** One code, `TS8072`, on the import, for every import the compiler does not
 follow; a use of what it would have bound reports nothing more (Rule 12.4), and the editor merges
@@ -11187,11 +11342,10 @@ TypeScript's report of the same mistake (`TS2307`, `TS2305`, `TS2724`, `TS2459`,
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | a path that names no file                    | `Cannot find the shader module "./nosie.shade.ts" (looked for "src/nosie.shade.ts").`                                                 |
 | a compile with no `readDocument`             | `"./noise.shade.ts" was not read: this compile has no readDocument. Pass compile() a readDocument that returns the file's text.`       |
-| a file without the directive                 | `"./util.ts" is not a shader module: it does not begin with "use typeshade". A shader module imports only another shader module.`     |
+| a re-export from a file without the directive | `"./util" is a plain TypeScript file, and re-exporting from one in a shader module is not supported yet. Import the names you use, and export constants of them.` |
 | a package no `node_modules` holds            | `Cannot find the package "shade-noise" (looked in node_modules from "src" up).`                                                       |
 | a subpath `exports` does not name, or maps to `null` | `"shade-noise" does not export "./warp": its package.json "exports" names no module for it.`                                   |
 | the name alone, with no `exports`            | `"shade-noise" has no module to import by its name alone: its package.json has no "exports". Import one of its files, such as "shade-noise/noise.shade.ts".` The example is its `main`, or an `index.shade.ts` at its root or in `src/`, when that is a shader module; with none, `Import one of its files by its path in the package, "shade-noise/<path>".` |
-| a package's file without the directive       | `"shade-noise" resolves to "node_modules/shade-noise/dist/index.js", which does not begin with "use typeshade". A package publishes its shader modules under the "typeshade" condition of "exports".` |
 | a `#` specifier (a package's `imports` field) | `"#noise" names a package's own import map, which a shader module does not read. Import the file by a relative path.`                |
 | neither a relative path nor a package name   | `"/src/noise.shade.ts" is not a relative path or a package name. A shader module imports a file of its program by a relative path, such as "./noise.shade.ts", or a package by its name.` |
 | a name the file declares and does not export | `"./noise.shade.ts" declares "hash" and does not export it. Export it there, or declare what you need in this file.`                  |
@@ -13011,6 +13165,8 @@ chunk. These are the refusals, each a `TypeError` that rejects the promise:
 
 | Refused                                         | Wording                                                                                                                        |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| a key that the second argument does not take   | `Device #1.fuse() sets chunck, which the options object does not take; the options object takes the key chunk.`               |
+| a key that `chunk` does not take                | `Device #1.fuse() sets chunk.unit, which chunk does not take; chunk takes the keys key and units.`                            |
 | a `key` that is not a non-empty string          | `Device #1.fuse(): chunk.key takes a non-empty string that names the kernel loop.`                                             |
 | `units` that is not a whole number of 1 or more | `Device #1.fuse(): chunk.units takes a whole number of 1 or more.`                                                             |
 | a chunked plan inside another `fuse()` body     | `the kernel queue: a call that joins it cannot run inside fuse(), which records kernel calls only. Call it outside fuse().`    |

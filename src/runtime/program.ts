@@ -4,6 +4,7 @@
 // state is the host's, written in `RenderState`.
 
 export type { Geometry } from './geometry.js';
+import { keyRefusal } from '../core/option-keys.js';
 import { shown } from './program/pass-calls.js';
 import { checkDrawnPair, targetsOf } from './program/entry-checks.js';
 import {
@@ -462,10 +463,6 @@ export function entryOf(manifest: Pack, name: string | undefined, stage: string)
   return e;
 }
 
-/** `a, b and c`; `a`; `a and b`. */
-const and = (xs: readonly string[]): string =>
-  xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
-
 /** `a, b or c`. */
 const or = (xs: readonly string[]): string =>
   xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`;
@@ -473,15 +470,6 @@ const or = (xs: readonly string[]): string =>
 /** Whether `v` is a plain object: what a state's nested objects must be. */
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
-
-/** The sentence for a key an object does not take: `owner` is the object's name in the sentence. */
-export const keyRefusal = (
-  prefix: string,
-  name: string,
-  owner: string,
-  takes: readonly string[],
-): string =>
-  `${prefix} sets ${name}, which ${owner} does not take; ${owner} takes the ${takes.length === 1 ? 'key' : 'keys'} ${and(takes)}.`;
 
 /** The normalised state of one render pipeline: every field filled, the blend constant as four
  *  numbers, each target resolved, and the two keys of the caches (WebGPU's pipeline and WebGL2's

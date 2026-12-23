@@ -24,6 +24,7 @@ import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 import { lowerValueMethod } from './array-methods/value-methods.js';
 import { loopFunction, type Method } from './array-methods/loop-function.js';
 import { writtenReceiver } from './array-methods/written-receiver.js';
+import { lowerIntoPlace } from './counter-reading.js';
 
 const VALUE_METHODS: ReadonlySet<string> = new Set(['fill', 'indexOf', 'lastIndexOf', 'includes']);
 
@@ -157,7 +158,7 @@ export function lowerArrayMethod(
       acc = named?.params[captured]?.type;
     }
     if (init !== undefined) {
-      const lowered = scope.lower.expression(init, sourceFile, scope, diagnostics, acc);
+      const lowered = lowerIntoPlace(init, acc, sourceFile, scope, diagnostics);
       if (lowered === undefined) return undefined;
       initExpr = acc === undefined ? lowered : retargetDeclaredIntLit(lowered, init, acc);
       if (acc === undefined) acc = initExpr.type;
