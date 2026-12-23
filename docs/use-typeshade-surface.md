@@ -9975,7 +9975,8 @@ write the whole element, `out[i] = { a: x, c: 3 }`), a fill value that calls a c
 constructor, such an array in a helper or an entry, one made under a
 branch, inside a loop or after a loop or a store, a length that reads another operand,
 `Array.from({ length: n }, f)` with such a length, another `return`, `out.push(v)` on such an
-array, a second name or an argument of a call, and a 2D storage texture beside it. A call inside
+array, a second name, an argument of a call or a local function that uses it, and a 2D storage
+texture beside it. A call inside
 `fuse()` throws a `TypeError` that says so. Each tier runs the call as it runs the function with
 an array parameter of `n` elements in place of `out` (Rule 11.8; proposal 0114, Amendment A1,
 item 8): WebGL2 draws a loop that writes an `f32`, `i32` or `u32` element at `i` into the data
@@ -10045,7 +10046,8 @@ push outside every loop; a loop at the top level whose start or bound reads anot
 range the device holds included, unless the bound reads the length of the array itself (Route 3,
 below); an element a made array may not hold (above); pushes of
 a struct that the compiler cannot tell are one object or new ones (one object mixed with new
-ones, or one the body changes); and a read or a write of an element before the first loop.
+ones, or one the body changes); a read or a write of an element before the first loop; and a
+local function that uses the array.
 A loop nested in a top-level loop may start or end at the counter of a loop around it, or at an
 element of an array parameter, when the function qualifies for a count pass (proposal 0114,
 Amendment A12, form 2, Route 2): the proof of Rule 8.22 accepts every loop, the only write of the
