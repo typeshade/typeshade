@@ -533,6 +533,9 @@ default that is not one plain type shows as `?`. In a binding call, the group an
 On a call that the compiler refuses, signature help lists only declared forms. It does not put the
 types of the written arguments into a form.
 
+The hover of a type alias shows the alias as the author wrote it, on one line, with the type names in
+the spelling of TypeShade (`quick-info/written-alias.ts`). Comments inside the type are not shown.
+
 One text for one name (change 0201, Rule 12.7). A hover, a signature in signature help and a
 completion item's `detail` and `documentation` read one model of the name, `HoverName`
 (`src/language-service/hover/name-model.ts`), and one renderer (`render-name.ts`). A hover has
