@@ -245,6 +245,7 @@ function compileReady(source: string, options: CompileOptions): CompileResult {
     result: r,
     hostName,
     sourceFile,
+    linked,
   } = compileTsProgram(source, {
     fileName: options.fileName,
     ...(options.deprecations === true ? { deprecations: true } : {}),
@@ -260,6 +261,7 @@ function compileReady(source: string, options: CompileOptions): CompileResult {
     vars: [...r.vars],
     enables: [...r.enables],
   };
+  const emittedNames = new Map(linked?.linked.exports.map((e) => [e.name, e.emitted]));
   const diagnostics = [...r.diagnostics];
   if (options.resources !== undefined && !diagnostics.some((d) => d.category === 'error')) {
     const applied = applyResources(sourceFile, module, options.resources);
@@ -349,7 +351,7 @@ function compileReady(source: string, options: CompileOptions): CompileResult {
             `${err.fileName}:${err.line}:${err.character}${code} ${err.message}`,
         );
       }
-      return evalEntry(module, name, args, options.consoleSink);
+      return evalEntry(module, emittedNames.get(name) ?? name, args, options.consoleSink);
     },
   };
 }
