@@ -27,21 +27,3 @@ export function projectedAnnotationStarts(sourceFile: SourceFile): ReadonlySet<n
 export function projectedSpansOf(sourceFile: SourceFile): readonly ProjectedSpan[] {
   return projectedSpans.get(sourceFile) ?? [];
 }
-
-const projectedReaders = new WeakMap<
-  (fileName: string) => string | undefined,
-  (fileName: string) => readonly number[] | undefined
->();
-
-export function markProjectedReader(
-  readDocument: (fileName: string) => string | undefined,
-  offsets: (fileName: string) => readonly number[] | undefined,
-): void {
-  projectedReaders.set(readDocument, offsets);
-}
-
-export function projectedReaderOf(
-  readDocument: (fileName: string) => string | undefined,
-): ((fileName: string) => readonly number[] | undefined) | undefined {
-  return projectedReaders.get(readDocument);
-}

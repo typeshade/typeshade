@@ -16,7 +16,7 @@ import { structT, type ShaderType } from '../../core/ir/types.js';
 import { checkLocationType } from './builtin-check/location-type.js';
 import { TS_CODES } from './codes.js';
 import { authorTypeText } from './context.js';
-import { makeDiagnostic, noteUse } from './diagnostic.js';
+import { makeDiagnostic, noteCauses, noteUse } from './diagnostic.js';
 import { refuseF64EntryIo, type F64IoPlace } from './lower/function-signature/entry-refusals.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { hasRefusedIoAttribute } from './structs/entry-io.js';
@@ -76,8 +76,14 @@ export function giveEntryLocations(
   const declOf = (type: ShaderType): StructDecl | undefined =>
     type.kind === 'struct' ? structs.find((s) => s.decl.name === type.name)?.decl : undefined;
   const shown = (decl: StructDecl): string => authorTypeText(structT(decl.name));
-  const say = (node: Node | undefined, message: string, use?: Node): void => {
+  const say = (
+    node: Node | undefined,
+    message: string,
+    use?: Node,
+    causes: readonly Node[] = [],
+  ): void => {
     const diagnostic = makeDiagnostic(sourceFile, node, message, TS_CODES.STRUCT_FIELD);
+    noteCauses(diagnostic, causes, sourceFile);
     if (use !== node) noteUse(diagnostic, use, sourceFile);
     diagnostics.push(diagnostic);
   };
@@ -225,6 +231,9 @@ export function giveEntryLocations(
 
   const locationOf = (f: StructField): number | undefined => f.location ?? settled.get(f);
   const vertexResults: StructDecl[] = [];
+  const vertexAnchors = entries
+    .filter((fn) => fn.stage === 'vertex')
+    .flatMap((fn) => resultAnchor(fn) ?? []);
   for (const fn of entries) {
     const decl = fn.stage === 'vertex' ? declOf(fn.ret) : undefined;
     if (decl !== undefined && !vertexResults.includes(decl)) vertexResults.push(decl);
@@ -274,6 +283,7 @@ export function giveEntryLocations(
             fieldNode(sourceFile, decl.name, f.name) ?? anchor,
             unlinked(`${shown(decl)}.${f.name}`, f.name, location.why),
             anchor,
+            vertexAnchors,
           );
         }
         continue;
@@ -283,7 +293,7 @@ export function giveEntryLocations(
       const location = byName(p.name);
       if (location === undefined) continue;
       if (typeof location === 'number') given.set(p, location);
-      else say(anchor, unlinked(p.name, p.name, location.why));
+      else say(anchor, unlinked(p.name, p.name, location.why), undefined, vertexAnchors);
     }
   }
   for (const [field, list] of demands) {

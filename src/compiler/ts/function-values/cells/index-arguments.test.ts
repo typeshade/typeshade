@@ -80,6 +80,15 @@ function t(x: f32): f32 { let n = x; let q = 5.; ${M}
   return o.m() * 100. + n * 10. + q + t_sw_cells(1.); }`,
     1561,
   ],
+  [
+    'a captured variable that an argument of the call writes first',
+    `function t(x: f32): f32 { let n = x; let q = 5.; ${M.replace('n + q', 'n * 10. + q')}
+  const up = (a: f32): f32 => { n += a; return n; }; const rd = (a: f32): f32 => n + a;
+  const mb = (a: f32): f32 | undefined => { n += a; return n; };
+  const sw = (): f32 => { q += 1.; return rd(mb(1.) ?? 0.); };
+  const r = sw(); return o.m() * 100. + r + up(0.) * 0.; }`,
+    4608,
+  ],
 ];
 
 describe('a call that hands on two cells of one type (Rule 8.17)', () => {
