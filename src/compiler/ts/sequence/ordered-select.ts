@@ -1,5 +1,6 @@
 import type { Expr, ModuleDecl } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
+import { stripWrittenOrder } from './written-order.js';
 
 const ORDERED = '__orderedSelect';
 type Marked = Expr & { [ORDERED]?: true };
@@ -18,6 +19,7 @@ export function stripOrdered(m: ModuleDecl): void {
     if (root === undefined) return;
     eachExpr(root, (e) => {
       if (isOrderedSelect(e)) delete (e as Marked)[ORDERED];
+      stripWrittenOrder(e);
     });
   };
   for (const f of m.funcs) for (const s of f.body) eachStmtExpr(s, strip);

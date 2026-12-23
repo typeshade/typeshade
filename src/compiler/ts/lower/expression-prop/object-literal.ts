@@ -33,6 +33,7 @@ import { hasLiteralMethod } from '../../object-classes/literal-struct.js';
 import { lowerLiteralClass } from '../../object-classes/lower-literal.js';
 import { isShorthandProperty, type ShorthandProperty } from '../../syntax/shorthand-property.js';
 import { lowerIntoPlace } from '../counter-reading.js';
+import { markWrittenOrder } from '../../sequence/written-order.js';
 
 export function lowerObjectLiteral(
   node: ObjectLiteralExpression,
@@ -191,7 +192,14 @@ export function lowerObjectLiteral(
     }
     args.push(expr);
   }
-  return { op: 'construct', type: structT(match.name), args };
+  const at = new Map(given.map((g, i) => [g.name, i]));
+  const byWriting = match.fields
+    .map((field, arg) => ({ arg, at: at.get(field.name) ?? given.length }))
+    .sort((a, b) => a.at - b.at);
+  return markWrittenOrder(
+    { op: 'construct', type: structT(match.name), args },
+    byWriting.map((w) => w.arg),
+  );
 }
 
 type LiteralProp =
@@ -358,5 +366,6 @@ function lowerRecordLiteral(
     }
     args.push(fixed);
   }
-  return { op: 'construct', type: t, args };
+  const written = [...values.keys()].map((k) => rec.keys.indexOf(k));
+  return markWrittenOrder({ op: 'construct', type: t, args }, written);
 }

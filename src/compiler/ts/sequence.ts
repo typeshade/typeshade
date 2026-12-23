@@ -1,6 +1,5 @@
 import type { SourceFile } from 'typescript/ast'; // Implements: Rule 7.9 (docs/language-design.md; traced in reqs/).
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
-import type { ShaderType } from '../../core/ir/types.js';
 import { boolT } from '../../core/ir/types.js';
 import { eachExpr } from '../../core/ir/visit.js';
 import { isAtomicIntrinsic } from '../../core/intrinsics.js';
@@ -11,6 +10,8 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';
 import { checkLoop } from './sequence/loop-condition.js';
 import { noteNames } from './sequence/note-names.js';
+import { isHandle, isPlace } from './sequence/shapes.js';
+import { inWrittenOrder } from './sequence/written-order.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
 
@@ -152,23 +153,6 @@ function readsAny(e: Expr, written: ReadonlySet<string>, fn: Fn): boolean {
   return hit;
 }
 
-function isHandle(t: ShaderType): boolean {
-  return (
-    t.kind === 'texture' ||
-    t.kind === 'storage-texture' ||
-    t.kind === 'depth-texture' ||
-    t.kind === 'sampler' ||
-    t.kind === 'sampler-comparison' ||
-    t.kind === 'void'
-  );
-}
-
-function isPlace(e: Expr): boolean {
-  if (e.op === 'varref' || e.op === 'param') return true;
-  if (e.op === 'member' || e.op === 'index') return isPlace(e.base);
-  return false;
-}
-
 function placeArg(x: Call, i: number, fn: Fn): boolean {
   const arg = x.args[i];
   if (arg === undefined || !isPlace(arg)) return false;
@@ -283,11 +267,8 @@ function seqNode(e: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
       return a === e.a ? e : { ...e, a: a! };
     }
     case 'construct': {
-      const args = seqList(
-        e.args.map((expr) => ({ expr })),
-        out,
-        fn,
-      );
+      const list = (values: readonly Expr[]) => values.map((expr) => ({ expr }));
+      const args = inWrittenOrder(e, (values) => seqList(list(values), out, fn));
       return same(args, e.args) ? e : { ...e, args };
     }
     case 'member': {
