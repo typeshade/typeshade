@@ -624,7 +624,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
-- **`fuse()` loads its executor again after a load that failed** (Rule 11.13). One failed fetch of the executor chunk made each later `fuse()` of the page fail. The next `fuse()` now loads the chunk again. The budget of `typeshade/runtime` rises by the code of the retry: `bytes` 118,619 to 118,642 and `split.total` 123,869 to 123,881.
+- **`fuse()` loads its executor again after a load that failed** (Rule 11.13). One failed fetch of the executor chunk made each later `fuse()` of the page fail. The runtime no longer keeps the failure: the next `fuse()` calls `import()` again. Whether the browser then fetches the chunk again depends on the browser, since its module map can keep a failed load. The budget of `typeshade/runtime` rises by the code of the retry: `bytes` 118,619 to 118,642 and `split.total` 123,869 to 123,881.
 - **A method of an object literal writes the caller's object** (#2902; OD-5, Rule 8.25). A method, a
   getter, a setter or a nested function of an object literal that wrote an object parameter of the
   function around it wrote a copy, with no diagnostic. Where
