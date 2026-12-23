@@ -59,7 +59,7 @@ import {
 } from '../optional.js';
 import { optionalHelper } from '../optional/helpers.js';
 import { narrowingAt } from '../narrowing.js';
-import { holdsCall } from '../context/moved-statements.js';
+import { readOnReceiver } from '../sequence/moved.js';
 import { placeOf } from './place-of.js';
 import { pushDiag } from './optional-values/diagnostic.js';
 import { noteValueType } from './optional-values/value-types.js';
@@ -199,14 +199,13 @@ export function lowerOptionalChain(
     const converted = convertOptional(member, out, node, sourceFile, scope, diagnostics);
     if (converted === undefined) return undefined;
     const absent = absentOf(out, memberInner, (n) => scope.structByName(n), 1);
-    return scope.selectWithSetup(node, presentFlagOf(o), converted, absent, setup);
+    return scope.readBehindReceiver(node, presentFlagOf(o), converted, absent, setup);
   }
-  if (setup.length > 0 || holdsCall(member)) {
-    const out = optionalT(member.type);
-    const absent = absentOf(out, member.type, (n) => scope.structByName(n), 1);
-    return scope.selectWithSetup(node, presentFlagOf(o), presentOf(out, member), absent, setup);
-  }
-  return { op: 'construct', type: optionalT(member.type), args: [member, presentFlagOf(o)] };
+  const out = optionalT(member.type);
+  const absent = absentOf(out, member.type, (n) => scope.structByName(n), 1);
+  if (setup.length > 0)
+    return scope.readBehindReceiver(node, presentFlagOf(o), presentOf(out, member), absent, setup);
+  return readOnReceiver({ op: 'construct', type: out, args: [member, presentFlagOf(o)] }, absent);
 }
 
 export function optionalConditionSentence(

@@ -8,6 +8,8 @@ const FIRST = '__runsFirst';
 const LANES = '__lanesOf';
 const HELD = '__heldForOrder';
 const LIVE = '__readAtCall';
+const ABSENT = '__absentReceiver';
+const CHOICE = '__onReceiver';
 
 interface Marks {
   [INTO]?: string;
@@ -15,6 +17,8 @@ interface Marks {
   [LANES]?: string;
   [HELD]?: true;
   [LIVE]?: true;
+  [ABSENT]?: Expr;
+  [CHOICE]?: true;
   [COPIED]?: true;
   [FIRST]?: readonly string[];
 }
@@ -31,6 +35,8 @@ export const unitOf = (s: Stmt): string | undefined => marks(s)[UNIT];
 export const lanesOf = (s: Stmt): string | undefined => marks(s)[LANES];
 export const isHeld = (s: Stmt): boolean => marks(s)[HELD] === true;
 export const isReadAtCall = (e: Expr): boolean => marks(e)[LIVE] === true;
+export const absentOfReceiver = (e: Expr): Expr | undefined => marks(e)[ABSENT];
+export const choosesOnReceiver = (s: Stmt): boolean => marks(s)[CHOICE] === true;
 export const runsFirst = (e: Expr): readonly string[] => marks(e)[FIRST] ?? [];
 
 export function asOneUnit(moved: readonly Stmt[], owners: readonly Stmt[]): Stmt[] {
@@ -48,6 +54,24 @@ export function heldForOrder(statement: Stmt): Stmt {
 export function readAtCall(e: Expr): Expr {
   marks(e)[LIVE] = true;
   return e;
+}
+
+export function readOnReceiver(e: Expr, absent: Expr): Expr {
+  marks(e)[ABSENT] = absent;
+  return e;
+}
+
+export function choiceOnReceiver(s: Stmt): Stmt {
+  marks(s)[CHOICE] = true;
+  return s;
+}
+
+export function besideInUnit(original: Stmt, statement: Stmt): Stmt {
+  const unit = unitOf(original);
+  if (unit === undefined) return statement;
+  const copy = { ...statement };
+  marks(copy)[UNIT] = unit;
+  return copy;
 }
 
 export function inTheUnitOf(original: Stmt, statement: Stmt): Stmt {
@@ -111,7 +135,7 @@ export const runWithNext = (s: Stmt, next: Stmt): boolean =>
 
 export function stripMoved(funcs: readonly FuncDecl[]): void {
   const strip = (node: Stmt | Expr): void => {
-    for (const mark of [INTO, UNIT, LANES, FIRST, HELD, LIVE, COPIED] as const)
+    for (const mark of [INTO, UNIT, LANES, FIRST, HELD, LIVE, ABSENT, CHOICE, COPIED] as const)
       delete marks(node)[mark];
   };
   for (const f of funcs)

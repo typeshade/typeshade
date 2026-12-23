@@ -14137,7 +14137,7 @@ D2, a recorded divergence, Rule 7.2); its sentence names the copy to test: `TS80
 | Written | Lowered |
 | --- | --- |
 | `v ?? d` | `select(d, v.value, v.present)`; an `if` when `d` writes, so `d` runs only when `v` is absent (Rule 7.9), and when `d` is costly (change 0097, §31); `d` optional makes the result optional (`a ?? b ?? 1e3`) |
-| `o?.f`, `o?.xy`, `o?.[i]` | an optional of the member, `{ value: o.value.f, present: o.present }`; the member of an absent `o` is its zero, and the flag alone says what the result is. A member whose read calls a function (`o?.xs[f()]`, a getter) is read in an `if (o.present)`, so the call runs only when `o` is there (Rule 7.9) |
+| `o?.f`, `o?.xy`, `o?.[i]` | an optional of the member, `{ value: o.value.f, present: o.present }`; the member of an absent `o` is its zero, and the flag alone says what the result is. A member whose read calls a function that writes (`o?.xs[f()]`, a getter) is read in an `if (o.present)`, so the call runs only when `o` is there (Rule 7.9) |
 | `v === undefined`, `v !== undefined` | `!v.present`, `v.present` |
 | `v === x`, `x` a `T` | `v.present && v.value == x`; `!==` is its negation |
 | `v === w`, both optional | equal flags and, when both are present, equal values: two absent values are equal |

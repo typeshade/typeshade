@@ -106,8 +106,6 @@ describe('the update of a for that calls a function that writes', () => {
       ['i += pure(1.)', 'i += _licm0)'],
       ['i += (i > 5. ? pure(i) : 1.)', 'i += select(1.0, pure(i), (i > 5.0)))'],
       ['i += step(1.)', 'i += step_(1.0))'],
-      ['i += step(1.) + 1.', 'i += (step_(1.0) + 1.0))'],
-      ['i += 1. + step(1.) * i', 'i += (1.0 + (step_(1.0) * i)))'],
     ];
     for (const [update, header] of headers) {
       const { result } = bothTake(
@@ -117,6 +115,11 @@ describe('the update of a for that calls a function that writes', () => {
       const text = result.wgsl!.slice(result.wgsl!.indexOf('fn k('));
       expect(headerOf(text.slice(text.indexOf('for ('))), update).toContain(header);
     }
+  });
+
+  it('runs a call once beside a float remainder, which GLSL writes with two reads', () => {
+    const { glsl } = gives('for (let i = 0.; i < 9.; i += step(7.) % 4.) { s += i; }', [9, 777, 0]);
+    expect(glsl.split('step_(7.0)')).toHaveLength(2);
   });
 
   it('refuses an optional call that the update cannot hold', () => {

@@ -23,6 +23,7 @@ import {
 } from './sequence/writes.js';
 import { fresh, bind, noteNames } from './sequence/names.js';
 import { chosenInto, runsInAnArm } from './sequence/match-arms.js';
+import { choiceFor, quietChoices } from './sequence/receiver-choice.js';
 import { seqLoop } from './sequence/loop.js';
 
 export function sequenceEffects(
@@ -42,6 +43,7 @@ export function sequenceEffects(
   };
   for (const f of m.funcs) {
     const fn = passStateOf(m, f, shared, (s, out) => seqStmt(s, out, fn));
+    (f as { body: readonly Stmt[] }).body = quietChoices(f.body, fn);
     if (!f.body.some((s) => unitOf(s) !== undefined || acts(s, fn))) continue;
     for (const s of f.body) noteNames(s, fn.taken);
     const body = seqBody(f.body, fn);
@@ -150,6 +152,8 @@ function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
       return a === e.a ? e : { ...e, a: a! };
     }
     case 'construct': {
+      const choice = choiceFor(e, fn);
+      if (choice !== undefined) return seqExpr(choice, out, whole, fn);
       const args = seqList(
         e.args.map((expr) => ({ expr })),
         out,

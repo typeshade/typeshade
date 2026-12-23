@@ -37,7 +37,7 @@ function stepBeforeContinue(body: readonly Stmt[], step: Step): readonly Stmt[] 
   return out.length === body.length && out.every((s, i) => s === body[i]) ? body : out;
 }
 
-function withBodies(s: Stmt, inside: (b: readonly Stmt[]) => readonly Stmt[]): Stmt {
+export function withBodies(s: Stmt, inside: (b: readonly Stmt[]) => readonly Stmt[]): Stmt {
   if (s.s === 'if') {
     const arms = s.arms.map((a) => ({ ...a, body: inside(a.body) }));
     const elseBody = s.elseBody && inside(s.elseBody);

@@ -5,20 +5,17 @@ import type { ShaderType } from '../../../core/ir/types.js';
 import { RevertibleNames } from './revertible-names.js';
 import { holding } from '../chosen-f32/held-value.js';
 import { StandingMoves, type MovedFrom } from './standing-moves.js';
-import { asOneUnit, heldForOrder, movedInto, movedTempOf } from '../sequence/moved.js';
+import {
+  asOneUnit,
+  choiceOnReceiver,
+  heldForOrder,
+  movedInto,
+  movedTempOf,
+} from '../sequence/moved.js';
 
 export interface Tentative<R> {
   readonly value: R;
   readonly drop: () => void;
-}
-
-export function holdsCall(e: Expr): boolean {
-  let found = false;
-  eachExpr(e, (x) => {
-    if (x.op === 'call' && (x.declRef !== undefined || EFFECTFUL_INTRINSICS.has(x.fn)))
-      found = true;
-  });
-  return found;
 }
 
 export abstract class MovedStatements extends RevertibleNames {
@@ -110,11 +107,13 @@ export abstract class MovedStatements extends RevertibleNames {
   }
 
   runsCode(e: Expr): boolean {
-    let moved = false;
+    let found = false;
     eachExpr(e, (x) => {
-      if (x.op === 'varref' && this.isMoved(x.name)) moved = true;
+      if (x.op === 'call' && (x.declRef !== undefined || EFFECTFUL_INTRINSICS.has(x.fn)))
+        found = true;
+      if (x.op === 'varref' && this.isMoved(x.name)) found = true;
     });
-    return moved || holdsCall(e);
+    return found;
   }
 
   private isMoved(name: string): boolean {
@@ -140,6 +139,7 @@ export abstract class MovedStatements extends RevertibleNames {
     ifFalse: Expr,
     yes: readonly Stmt[] = [],
     no: readonly Stmt[] = [],
+    marked: (branch: Stmt) => Stmt = (branch) => branch,
   ): Expr {
     if (yes.length === 0 && no.length === 0)
       return { op: 'select', type: ifTrue.type, cond, ifTrue, ifFalse };
@@ -155,15 +155,25 @@ export abstract class MovedStatements extends RevertibleNames {
         const target: Expr = { op: 'varref', type, name };
         return [
           { s: 'var', name, type },
-          {
+          marked({
             s: 'if',
             arms: [{ cond, body: asOneUnit(yes, [{ s: 'assign', target, expr: ifTrue }]) }],
             elseBody: asOneUnit(no, [{ s: 'assign', target, expr: ifFalse }]),
-          },
+          }),
         ];
       },
       [ifTrue, ifFalse],
     );
+  }
+
+  readBehindReceiver(
+    from: MovedFrom,
+    flag: Expr,
+    there: Expr,
+    absent: Expr,
+    setup: readonly Stmt[],
+  ): Expr {
+    return this.selectWithSetup(from, flag, there, absent, setup, [], choiceOnReceiver);
   }
 
   matchWithSetup(

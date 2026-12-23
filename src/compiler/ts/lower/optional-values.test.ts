@@ -85,4 +85,38 @@ describe('what stands after "?." runs only where the receiver is there (#2934)',
       '"?." before a call tests a function value, and a shader has none. Test the object first, "if (op(pick[0]) !== undefined)", and call it there.',
     );
   });
+
+  it('keeps the value and the flag beside a call that writes nothing, also in a for update', () => {
+    const { result } = bothTake(`"use typeshade";
+class R { v: f32 = 3.; get twice(): f32 { return this.v * 2.; } }
+function mk(x: f32): R | undefined { return x > 2. ? new R() : undefined; }
+function id(a: f32 | undefined): f32 { return a ?? 4.; }
+export function t(x: f32): f32 {
+  let s = 0.; const r = mk(x);
+  for (let i = 0.; i < 25.; i += id(r?.twice)) { s += i; }
+  return s;
+}
+`);
+    for (const text of [result.wgsl!, result.glsl!.fragment]) {
+      expect(text).toMatch(/; i \+= id\(_opt_f32_\(R_get_twice.*?, \w+\.present\)\)\) \{/);
+    }
+  });
+
+  it('takes a texture sample behind "?.", which cannot stand in a branch on the receiver', () => {
+    for (const read of ['m?.fbm', 'm?.k[i32(fbm(uv)) & 1]', 'm?.k[i32(look(uv) ?? 1.) & 1]']) {
+      const { result } = bothTake(`"use typeshade";
+declare const tex: texture_2d<f32>; declare const smp: sampler;
+function fbm(at: vec2): f32 {
+  let a = 0.; let p = at;
+  for (let i = 0; i < 3; i++) { p = p * 2. + vec2(a); a += textureSample(tex, smp, p).x; }
+  return a;
+}
+function look(at: vec2): f32 | undefined { return fbm(at); }
+class M { uv: vec2 = vec2(0., 0.); k: array<f32, 2> = [1., 2.]; get fbm(): f32 { return fbm(this.uv); } }
+function mk(p: vec2): M | undefined { if (p.x > .5) { return undefined; } const m = new M(); m.uv = p; return m; }
+@fragment export function fs(uv: location<0, vec2>): vec4 { const m = mk(uv); return vec4(${read} ?? 0.); }
+`);
+      expect(result.wgsl, read).toContain('textureSample');
+    }
+  });
 });
