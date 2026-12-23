@@ -57,10 +57,8 @@ import { gzipSync } from 'node:zlib';
  *  number: the list of the keys and its refusal.
  *  Raised to 8464 on 2026-12-23 (configure(), device.load() and device.fuse() refuse an unknown
  *  option key, OD-13), the measured number: the lists of the keys and their refusals. The bytes
- *  were not measured for each module.
- *  Raised to 8465 on 2026-12-23 (#2940), the measured number: the marker of a struct that the
- *  compiler made is one more module that the compiler and the runtime share. */
-export const EAGER_SLACK_BYTES = 8465;
+ *  were not measured for each module. */
+export const EAGER_SLACK_BYTES = 8464;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */
