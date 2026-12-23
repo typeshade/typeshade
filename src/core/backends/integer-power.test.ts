@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../../testing/both-halves.js';
+import { inline } from '../../emit-prod.js';
 import { compileModule } from '../oracle.js';
 import { grad } from '../passes/grad.js';
 import { emitModule, emitModuleAt } from '../emit.js';
@@ -226,6 +227,14 @@ describe('the rewrite makes no constant expression', () => {
       const { wgsl, glsl } = emitted(shader(body));
       for (const text of [wgsl, glsl]) expect(text, body).toContain('_pow_zero_f32(x, 0.0)');
     }
+  });
+
+  it('keeps n = 0 a call under the inline plugin', () => {
+    const { read } = emitted(
+      shader('return f32(1 << u32(x ** 0.0 * 40.0)) + f32(5 / i32(x ** 0.0 - 1.0));'),
+    );
+    const text = emitModule(read.result.module, wgslBackend, { plugins: [inline()] });
+    expect(count(text, '_pow_zero_f32(x, 0.0)')).toBe(1);
   });
 
   it('keeps the bound exponent of a constant base with n = 1', () => {

@@ -58,7 +58,8 @@ function defined(kind: Kind, x: Expr, n: Expr): Expr {
 function helperDecl(name: string, kind: Kind, t: ShaderType): FuncDecl {
   const params = ['x', 'n'].map((p) => ({ name: p, type: t }));
   const [x, n] = params.map((p): Expr => ({ op: 'param', ...p }));
-  return { name, params, ret: t, body: [{ s: 'return', expr: defined(kind, x!, n!) }] };
+  const body: FuncDecl['body'] = [{ s: 'return', expr: defined(kind, x!, n!) }];
+  return { name, params, ret: t, body, opaque: kind === 'zero' };
 }
 
 export function integerPowers(m: ModuleDecl): ModuleDecl {
