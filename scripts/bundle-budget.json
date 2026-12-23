@@ -5,7 +5,7 @@
     "split": {
       "initial": 62304,
       "floor": 18000,
-      "total": 125419
+      "total": 125452
     }
   },
   "typeshade/emit": {
@@ -18,12 +18,12 @@
     }
   },
   "typeshade/fuse": {
-    "bytes": 136565,
+    "bytes": 136571,
     "floor": 35700,
     "split": {
       "initial": 13564,
       "floor": 6700,
-      "total": 136235
+      "total": 136258
     }
   },
   "typeshade/algorithms": {
