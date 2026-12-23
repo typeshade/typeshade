@@ -16,6 +16,7 @@ import type { Symbol } from 'typescript/sync';
 import { TS_CODES } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { unknownNameSentence } from '../unknown-names.js';
+import { refuseImportedHostNames } from './host-clash.js';
 import { diagnosticInFile } from './host-diagnostic.js';
 import type { LinkProject } from './link-project.js';
 import type { LinkSymbols } from './link-symbols.js';
@@ -121,5 +122,6 @@ export function deadAliasesOf(
 ): Set<Symbol> {
   const dead = deadImportBindings(link, symbols);
   refuseUnknownExports(link, symbols, dead, diagnostics);
+  refuseImportedHostNames(link, diagnostics);
   return dead;
 }

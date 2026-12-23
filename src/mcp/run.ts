@@ -2,6 +2,9 @@ import type { ConsoleEvent } from '../core/console.js';
 import type { CpuValue } from '../core/cpu-runtime.js';
 import { createValueFormatter } from '../core/debug/value.js';
 import { stageOf, type ModuleDecl } from '../core/ir/index.js';
+import { hostSymbolsUsed } from '../core/ir/host-functions.js';
+import { listed } from '../core/host-refusal.js';
+import { authoredOf } from '../core/host-spelling.js';
 import { resolveBindings } from '../debug/config/bindings.js';
 import { ToolError } from './errors.js';
 import { checkArguments } from './run/arguments.js';
@@ -26,6 +29,14 @@ export function runOnCpu(
   }
   const structs = new Map(module.structs.map((s) => [s.name, s]));
   const problems: string[] = [];
+  const supplied = hostSymbolsUsed(module, decl.name).map(authoredOf).sort();
+  if (supplied.length > 0) {
+    throw notStarted([
+      `${decl.name} uses ${listed(supplied.map((n) => `"${n}"`))}, which the host supplies, and ` +
+        'this tool does not take implementations of host symbols yet. Use ' +
+        'compile(source, { externs }) from code.',
+    ]);
+  }
   const stage = stageOf(decl);
 
   let args: CpuValue[] | undefined;
