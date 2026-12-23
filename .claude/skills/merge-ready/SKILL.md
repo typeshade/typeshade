@@ -39,7 +39,7 @@ cd ../wt-merge
 git merge --no-edit <head>
 bun scripts/run-tests.ts scripts/file-size-policy.test.ts scripts/comment-policy.test.ts \
   scripts/test-groups.test.ts scripts/code-shape/layer-policy.test.ts src/bundle-ceiling-policy.test.ts
-bunx tsc --noEmit -p tsconfig.json
+bun check -p tsconfig.json
 bun scripts/run-tests.ts <the test files that the pull request adds or changes>
 bun run gate:boundary                        # when a file of src/ changed
 cd - && git worktree remove --force ../wt-merge
@@ -67,6 +67,6 @@ WARNING: a merge cannot be undone. Never push to `main`, and never force-push it
 ## After the merge
 
 1. When a file of `src/` changed, run `bun run gate:boundary` on the new `origin/main`.
-2. Read the `ci` run of `main` for the merge commit when it has finished. Report it as not read until then.
+2. Read the `ci` run of `main` for the merge commit when it has finished. A later push can replace it while it waits for its concurrency group: it shows `cancelled` with no job. Then read the first finished `ci` run of `main` whose commit contains the merge, and report which commit that was (Rule 13.4). When the run of the newest commit of `main` is cancelled, run it again. Report the run as not read until then.
 3. Report to the owner: the pull request, the merge commit, the checks that ran with their results, and what did not run.
 4. For a case of OD-14, add what the owner has not seen: one example before and after, the texts of each changed diagnostic before and after.
