@@ -4,6 +4,7 @@ import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { boolT } from '../../../../core/ir/types.js';
+import { asCopy } from '../../copied-value.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { REMOVED_FOLDS } from '../../removed-names.js';
@@ -73,7 +74,7 @@ export function lowerStructuredClone(
     );
     return undefined;
   }
-  return value;
+  return asCopy(value);
 }
 
 export function lowerSelectCall(
