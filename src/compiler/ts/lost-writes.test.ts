@@ -1601,6 +1601,12 @@ function q(v: f32): f32 { return new Q().r() * v; }`,
       'd(2.)',
     ],
     [
+      'through a function whose default value a number takes the place of',
+      `function d(y: f32 = time): f32 { return y; }
+function q<V>(z: V, k: f32): f32 { const m: f32 = k; return d(k) + d(m); }`,
+      'q(x, 2.)',
+    ],
+    [
       'through a field of a class that a mixin makes, beside a static method that reads',
       `type Ctor = new (...a: any[]) => object;
 function M<T extends Ctor>(b: T) { return class extends b { y: f32 = 1.; static s(): f32 { return time; } }; }
@@ -1632,6 +1638,12 @@ ${entryReads('a[1]')}`),
     const declared = 'function d(y: f32 = time): f32 { return y; }';
     bothTake(program(`${setter}\n${declared}\n${calls('d()')}\n${readsTime}`));
     bothTake(program(`${setter}\n${declared}\n${calls('d(undefined)')}\n${readsTime}`));
+    bothTake(
+      program(`${setter}
+${declared}
+export function g<U>(x: U, k?: f32): f32 { setTime(1.); return d(k); }
+${readsTime}`),
+    );
   });
 });
 

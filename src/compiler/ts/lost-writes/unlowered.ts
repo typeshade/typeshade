@@ -43,6 +43,7 @@ import {
   isShorthandPropertyAssignment,
   isStringLiteral,
   isTypeNode,
+  isTypeReferenceNode,
   isVariableDeclaration,
   isVariableStatement,
   isNewExpression,
@@ -147,7 +148,23 @@ function writtenBy(node: Node): Expression | undefined {
     : undefined;
 }
 
+function isWrittenNumber(name: Identifier): boolean {
+  const named = declarationNamed(name.text, name);
+  if (named === undefined || !(isParameterDeclaration(named) || isVariableDeclaration(named)))
+    return false;
+  const isOptional = isParameterDeclaration(named) && named.questionToken !== undefined;
+  const { type } = named;
+  return (
+    !isOptional &&
+    type !== undefined &&
+    isTypeReferenceNode(type) &&
+    isIdentifier(type.typeName) &&
+    ['f32', 'i32', 'u32'].includes(type.typeName.text)
+  );
+}
+
 const isGiven = (argument: Expression): boolean =>
+  (isIdentifier(argument) && isWrittenNumber(argument)) ||
   isNumericLiteral(argument) ||
   isPrefixUnaryExpression(argument) ||
   isBinaryExpression(argument) ||
