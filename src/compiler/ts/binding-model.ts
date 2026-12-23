@@ -37,6 +37,7 @@ export interface Binding {
   readonly type: ShaderType;
   readonly mutable: boolean;
   readonly constValue?: number | boolean | undefined;
+  readonly isOneNumber?: boolean;
   readonly abstract?: AbstractConst | undefined;
   readonly inferred?: InferredValue;
   readonly carries?: Carried;

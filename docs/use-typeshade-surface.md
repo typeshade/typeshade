@@ -2624,7 +2624,10 @@ export function ramp(): f32 {
 A name the header declares with no type and a value written as an integer is still an `i32`,
 or a `u32` against a `u32` bound, so `for (let i = 0; i < 10; i++)` counts in `i32` as it always
 did. A name declared with any other value takes that value's type, as a `let` does:
-`for (let x = 0.; …)` counts in `f32`. The IR `for` holds one initializer and one update, as
+`for (let x = 0.; …)` counts in `f32`. A start `i32(…)`, `u32(…)` or `f32(…)`, or an `as` that
+states one of these types, gives the counter that type: `for (let j = f32(3); j < 8; j++)` counts
+in `f32`, and `j / 2` is `1.5` on the first trip. (A start `f64(3)` still counts in `i32`, #2561.) An `f32` counter is no index (`xs[i32(j)]` converts it), it is compared with an `f32`, and a
+kernel function's loop over one is not counted, so it runs on the CPU with `TS8070` (§65). The IR `for` holds one initializer and one update, as
 WGSL's header does, so a header with two declarations or a comma update runs its declarations
 ahead of the loop and its updates at the end of the body and at each `continue`:
 
@@ -2642,7 +2645,14 @@ What stays refused is the loop the compiler proves never ends, by the rule a `wh
 with no condition, or one that folds to `true`, and no `break` or `return` that leaves it, is
 `TS8007 for (;;) has no break or return in its body, so it never ends. Leave it with a break, or write the exit into the condition.`;
 a constant header whose step never moves the counter, never reaches its bound or leaves its type
-first keeps its sentence below. A `++` used as a value stays `TS8099 ++/-- is a statement, not a
+first keeps its sentence below. An `f32` counter can also stop where its step rounds away: at 2^24, `j + 1`
+is `j` in `f32`. The compiler walks a header in `f32` when its start, bound and step are constants
+and its condition is one comparison of the counter. A counter that stops, or swings between two
+values, before the condition fails is refused, unless the body has a `break` or a `return` or
+writes the counter (a `discard` does not leave a loop, as in `for (;;)`):
+`TS8007 for (j = 16777216; j < 16777220; j += 1) does not exit: "j += 1" leaves "j" at 16777216 in f32.`
+There, a step of 2 (`j += 2`) or an integer counter ends. Appendix B of the language design lists
+the headers that are not walked. A `++` used as a value stays `TS8099 ++/-- is a statement, not a
 value.` (`for (let i = 0; i++ < 5;)`), and an update that is no statement is refused as the same
 statement in a body is.
 
@@ -2674,9 +2684,9 @@ export function main(gid: builtin<"global_invocation_id">): void {
 
 The counter needs no annotation. `verts.length` is a `u32`, and an unannotated counter whose
 start is a non-negative integer literal takes the type of a `u32` bound, so `t` is a `u32` here.
-Otherwise it is an `i32`, as it always was: with an annotation, a negative or computed start, or
-an `i32` bound. Before this, the loop above was `TS8003 cannot compare i32 and u32`, about a type
-the author never wrote.
+Otherwise an integer-written counter is an `i32`, as it always was: with an `i32` annotation, a
+negative or computed start (`3 + 1`), or an `i32` bound. Before this, the
+loop above was `TS8003 cannot compare i32 and u32`, about a type the author never wrote.
 
 The start may be a runtime value too, which is how a kernel strides over data:
 `for (let i: u32 = lid; i < params.count; i += 64)`. Both targets accept the loop as written;
