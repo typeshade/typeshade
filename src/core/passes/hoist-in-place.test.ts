@@ -249,6 +249,7 @@ describe('a module of the IR builder', () => {
       lit(4),
     );
     runs(vThen(inArm), 1, 410);
+    runs(vThen(chosen(xIs(1), called(io, ref('v')), picked([], lit(3)))), 5, 310);
     runs(vThen(picked([[1, called(io, ref('v'))]], lit(3))), 1, 111);
     runs(vThen(picked([[1, called(io, ref('v'))]], lit(3))), 5, 310);
   });

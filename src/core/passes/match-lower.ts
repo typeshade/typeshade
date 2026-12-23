@@ -15,8 +15,7 @@ import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { namesVisibleIn } from './fresh-names.js';
 import { hoistInPlace } from './hoist-in-place.js';
-import { effectsOf } from './hoist-in-place/operands.js';
-import { collectiveFunctions, holdsCollective, mustStayConditional } from './select-composite.js';
+import { conditionalRules } from './select-composite.js';
 
 function containsMatch(e: Expr): boolean {
   let found = false;
@@ -65,19 +64,10 @@ function refuseMatchInHeader(s: Stmt): void {
  */
 export function lowerModule(m: ModuleDecl): ModuleDecl {
   if (!m.funcs.some((f) => f.body.some(statementHolds))) return m;
-  const declared = new Set(m.funcs.map((f) => f.name));
-  const collective = collectiveFunctions(m);
-  const effects = effectsOf(m);
-  const conditional = (e: Expr): boolean => mustStayConditional(e, declared, effects);
-  const needsStatement = (e: Expr): boolean => {
-    if (e.op === 'matchExpr') return true;
-    if (e.op !== 'select' || e.cond.type.kind !== 'scalar') return false;
-    const arms = [e.ifTrue, e.ifFalse];
-    return (
-      arms.some((arm) => containsMatch(arm) && conditional(arm)) &&
-      !arms.some((arm) => holdsCollective(arm, collective))
-    );
-  };
+  const { effects, mustStayConditional, becomesIf } = conditionalRules(m);
+  const needsStatement = (e: Expr): boolean =>
+    e.op === 'matchExpr' ||
+    (e.op === 'select' && [e.ifTrue, e.ifFalse].some(containsMatch) && becomesIf(e));
   const lowerFunc = (f: FuncDecl): FuncDecl => {
     f.body.forEach(refuseMatchInHeader);
     const taken = namesVisibleIn(m, f);
@@ -87,7 +77,7 @@ export function lowerModule(m: ModuleDecl): ModuleDecl {
       while (taken.has(name)) name = `_mr_${String(slots++)}`;
       return name;
     };
-    const rules = { effects, needsStatement, mustStayConditional: conditional, freshName };
+    const rules = { effects, needsStatement, mustStayConditional, freshName };
     return { ...f, body: hoistInPlace(f.body, rules) };
   };
   return { ...m, funcs: m.funcs.map(lowerFunc) };

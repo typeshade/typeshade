@@ -83,7 +83,7 @@ export function armCost(e: Expr, declared: ReadonlySet<string>): number {
 
 /** Whether `e` calls a collective operation (a derivative, an implicit-LOD sample, a barrier)
  *  or a function of `collective`, the module's functions that reach one. */
-export function holdsCollective(e: Expr, collective: ReadonlySet<string>): boolean {
+function holdsCollective(e: Expr, collective: ReadonlySet<string>): boolean {
   let found = false;
   eachExpr(e, (x) => {
     if (x.op !== 'call') return;
@@ -130,11 +130,29 @@ export function collectiveFunctions(m: ModuleDecl): ReadonlySet<string> {
 const hasOperator = (t: ShaderType): boolean =>
   t.kind === 'scalar' || t.kind === 'vec' || t.kind === 'f64' || t.kind === 'vec64';
 
-export const mustStayConditional = (
-  e: Expr,
-  declared: ReadonlySet<string>,
-  { writes }: Effects,
-): boolean => armCost(e, declared) >= COSTLY_ARM || exprHasEffect(e, writes);
+export interface ConditionalRules {
+  readonly effects: Effects;
+  readonly mustStayConditional: (e: Expr) => boolean;
+  readonly becomesIf: (e: Expr) => boolean;
+}
+
+export function conditionalRules(m: ModuleDecl): ConditionalRules {
+  const declared = new Set(m.funcs.map((f) => f.name));
+  const collective = collectiveFunctions(m);
+  const effects = effectsOf(m);
+  const mustStayConditional = (e: Expr): boolean =>
+    armCost(e, declared) >= COSTLY_ARM || exprHasEffect(e, effects.writes);
+  const becomesIf = (e: Expr): boolean => {
+    if (e.op !== 'select' || e.cond.type.kind !== 'scalar') return false;
+    if (!hasOperator(e.type)) return true;
+    const arms = [e.ifTrue, e.ifFalse];
+    const isOperator =
+      !arms.some(mustStayConditional) &&
+      !arms.some((arm) => readsWhatIsWrittenBy(arm, [e.cond], effects));
+    return !isOperator && !arms.some((arm) => holdsCollective(arm, collective));
+  };
+  return { effects, mustStayConditional, becomesIf };
+}
 
 const isFixedArray = (t: ShaderType): boolean => t.kind === 'array' && t.size !== undefined;
 
@@ -152,18 +170,7 @@ function directTarget(s: Stmt): { target: Expr; value: Expr } | undefined {
  *  costly arm (change 0097), into a slot and an `if`. Identity for a module with neither. */
 export function selectComposite(m: ModuleDecl): ModuleDecl {
   if (!holdsSelect(m)) return m;
-  const declared = new Set(m.funcs.map((f) => f.name));
-  const collective = collectiveFunctions(m);
-  const effects = effectsOf(m);
-  const conditional = (e: Expr): boolean => mustStayConditional(e, declared, effects);
-  const needsStatement = (e: Expr): boolean => {
-    if (e.op !== 'select' || e.cond.type.kind !== 'scalar') return false;
-    if (!hasOperator(e.type)) return true;
-    const arms = [e.ifTrue, e.ifFalse];
-    const isOperator =
-      !arms.some(conditional) && !arms.some((arm) => readsWhatIsWrittenBy(arm, [e.cond], effects));
-    return !isOperator && !arms.some((arm) => holdsCollective(arm, collective));
-  };
+  const { effects, mustStayConditional, becomesIf } = conditionalRules(m);
   let slots = 0;
   return {
     ...m,
@@ -176,8 +183,8 @@ export function selectComposite(m: ModuleDecl): ModuleDecl {
       };
       const body = hoistInPlace(f.body, {
         effects,
-        needsStatement,
-        mustStayConditional: conditional,
+        needsStatement: becomesIf,
+        mustStayConditional,
         freshName,
         directTarget,
       });
