@@ -1,23 +1,10 @@
-import type {
-  ExportSpecifier,
-  Expression,
-  Identifier,
-  ImportSpecifier,
-  Node,
-} from 'typescript/ast';
+import type { Identifier, Node } from 'typescript/ast';
 import {
-  isExportDeclaration,
-  isExportSpecifier,
-  isImportDeclaration,
   isIdentifier,
-  isImportSpecifier,
   isInterfaceDeclaration,
-  isSourceFile,
   isTypeAliasDeclaration,
-  isTypeOnlyImportOrExportDeclaration,
   isTypeReferenceNode,
 } from 'typescript/ast/is';
-import { SymbolFlags } from 'typescript/sync';
 import type { Symbol } from 'typescript/sync';
 import type { LinkSymbols } from './link-symbols.js';
 import { topStatementOf } from './statements.js';
@@ -32,54 +19,11 @@ export interface ArraySizes {
   ): { unit: Unit; name: string } | 'refused' | undefined;
 }
 
-function moduleSpecifierOf(spec: ImportSpecifier | ExportSpecifier): Expression | undefined {
-  const declaration = isImportSpecifier(spec) ? spec.parent.parent.parent : spec.parent.parent;
-  return isImportDeclaration(declaration) || isExportDeclaration(declaration)
-    ? declaration.moduleSpecifier
-    : undefined;
-}
-
-export function createArraySizes(symbols: LinkSymbols, units: Units): ArraySizes {
-  const exportedTypeOnly = (
-    module: Symbol,
-    name: string,
-    seen: Set<Symbol>,
-  ): boolean | undefined => {
-    if (seen.has(module)) return true;
-    seen.add(module);
-    const own = symbols.exportNamed(module, name);
-    if (own !== undefined) return importsTypeOnly(own, seen);
-    let typeOnly: boolean | undefined;
-    const sf = symbols.declarationsOf(module).find(isSourceFile);
-    for (const st of sf?.statements ?? []) {
-      if (!isExportDeclaration(st) || st.exportClause !== undefined) continue;
-      const target = st.moduleSpecifier && symbols.symbolAt(st.moduleSpecifier);
-      if (target === undefined) continue;
-      if (!symbols.exportsOf(target).some((e) => e.name === name)) continue;
-      const via = st.isTypeOnly ? true : exportedTypeOnly(target, name, seen);
-      if (via === false) return false;
-      if (via === true) typeOnly = true;
-    }
-    return typeOnly;
-  };
-  const importsTypeOnly = (symbol: Symbol, seen = new Set<Symbol>()): boolean => {
-    if ((symbol.flags & SymbolFlags.Alias) === 0 || seen.has(symbol)) return false;
-    seen.add(symbol);
-    const decl = symbols.declarationsOf(symbol)[0];
-    if (decl === undefined) return false;
-    if (isTypeOnlyImportOrExportDeclaration(decl)) return true;
-    // Why: `import { N } from "./c"` and `export { N } from "./c"` name a module, whose export
-    // of `N` may come through an `export *`, which leaves no alias symbol to walk.
-    const spec = isImportSpecifier(decl) || isExportSpecifier(decl) ? decl : undefined;
-    const from = spec === undefined ? undefined : moduleSpecifierOf(spec);
-    if (spec === undefined || from === undefined) {
-      const next = symbols.immediateAliasOf(symbol);
-      return next !== undefined && importsTypeOnly(next, seen);
-    }
-    const module = symbols.symbolAt(from);
-    const name = (spec.propertyName ?? spec.name).text;
-    return module !== undefined && exportedTypeOnly(module, name, seen) === true;
-  };
+export function createArraySizes(
+  symbols: LinkSymbols,
+  units: Units,
+  importsTypeOnly: (symbol: Symbol) => boolean,
+): ArraySizes {
   return {
     isArraySize(id) {
       const size = id.parent;

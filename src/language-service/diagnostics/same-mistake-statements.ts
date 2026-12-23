@@ -2,14 +2,26 @@ import type { SameMistake } from './same-mistake-type.js';
 
 export const STATEMENT_MISTAKES: readonly SameMistake[] = [
   {
+    typescript: 2391,
+    typeshade: new Set(['TS8020']),
+    reason:
+      'A function with no body, of one signature or several, which the compiler reports once, ' +
+      'on its last signature.',
+  },
+  {
     typescript: 1155,
     typeshade: new Set(['TS8033']),
     reason: 'A workgroup variable declared const without an initializer must instead use let.',
   },
   {
     typescript: 2314,
-    typeshade: new Set(['TS8033']),
-    reason: 'A bare workgroup type is missing the type argument the compiler names.',
+    typeshade: new Set(['TS8033', 'TS8002']),
+    reason: 'A workgroup or an extern type with the wrong number of type arguments.',
+  },
+  {
+    typescript: 1039,
+    typeshade: new Set(['TS8099']),
+    reason: 'An initializer on a global the host supplies.',
   },
   {
     typescript: 1108,

@@ -11,7 +11,7 @@ import { f32T, f64T, isF64 } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { retargetLit } from '../../numeric.js';
-import { peekingReads } from '../../abstract-const.js';
+import { peeking } from '../peek.js';
 import { isIntegerWrittenValue } from '../../integer-literal-tree.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { TS_CODES } from '../../codes.js';
@@ -74,7 +74,9 @@ export function lowerUntypedList(
       found.push('hole');
       continue;
     }
-    const value = peekingReads(() => scope.lower.expression(element, sourceFile, scope, []));
+    const value = peeking(scope, (unsaid) =>
+      scope.lower.expression(element, sourceFile, scope, unsaid),
+    );
     const type = value?.type;
     read.push(value);
     if (type === undefined) scope.lower.expression(element, sourceFile, scope, diagnostics);

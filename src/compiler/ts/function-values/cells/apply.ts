@@ -3,11 +3,14 @@ import type { Node, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl, ModuleVarDecl, Stmt, StructDecl } from '../../../../core/ir/nodes.js';
 import { u32T, type ShaderType } from '../../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../../../core/ir/visit.js';
+import { inTheUnitOf, isReadAtCall, readAtCall } from '../../sequence/moved.js';
 import { typeLayout } from '../../../../core/reflect/layout.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { CollectedStruct } from '../../struct-model.js';
 import { optionalDeclOf, optionalInner } from '../../optional/registry.js';
 import { zeroOfInner } from '../../optional/values.js';
+import { renamedOf } from '../../host-functions/registry.js';
+import { settleCopiedCaptures } from '../../object-classes/copied-captures.js';
 import { calledFunction } from './called.js';
 import {
   cellKinds,
@@ -52,7 +55,9 @@ function rewriteExpr(at: Rewrite, e: Expr): Expr {
   const inner = mapChildren(e, (c) => rewriteExpr(at, c));
   if ((inner.op === 'varref' || inner.op === 'param') && at.by.has(inner.name)) {
     const name = at.by.get(inner.name)!;
-    return cellRead(name.type, { op: 'varref', type: u32T, name: cellIndexName(inner.name) });
+    const index: Expr = { op: 'varref', type: u32T, name: cellIndexName(inner.name) };
+    const read = cellRead(name.type, index);
+    return isReadAtCall(e) ? readAtCall(read) : read;
   }
   return inner;
 }
@@ -63,13 +68,13 @@ function rewriteStmt(at: Rewrite, s: Stmt): Stmt {
     const init = s.s === 'var' ? s.init : s.expr;
     const value: Expr =
       init === undefined ? zeroOfInner(name.type, (n) => at.structs.get(n)) : rewriteExpr(at, init);
-    return {
+    return inTheUnitOf(s, {
       s: 'var',
       name: cellIndexName(s.name),
       type: u32T,
       init: name.existing === true ? value : newCell(name.type, value, name.site),
       ...(s.span !== undefined ? { span: s.span } : {}),
-    };
+    });
   }
   return mapStmtExpr(
     s,
@@ -135,6 +140,8 @@ function cellBytes(type: ShaderType, structs: ReadonlyMap<string, StructDecl>): 
   return Math.ceil(size / align) * align;
 }
 
+const isError = (d: TsCompilerDiagnostic): boolean => d.category === 'error';
+
 function usedKinds(funcs: readonly FuncDecl[]): readonly CellKind[] {
   const used = new Set<string>();
   const read = (e: Expr): void =>
@@ -158,6 +165,7 @@ export function applyCells(
 ): ModuleVarDecl[] {
   const structs = new Declarations(collected.map((s) => [s.decl.name, s.decl]));
   const indexed = settleShared(sourceFile, funcs, structs, diagnostics);
+  settleCopiedCaptures(sourceFile, funcs, diagnostics, (name) => structs.get(name));
   const rewritten = funcs.map((f) => {
     const by = celledIn(f.name);
     return nameCellIndexes(
@@ -183,11 +191,11 @@ export function applyCells(
   }
   const first = kinds.find((k) => k.sites.length > 0)?.sites[0];
   const twice = reachedTwoWays(rewritten);
-  if (twice !== undefined && first !== undefined)
+  if (twice !== undefined && first !== undefined && !diagnostics.some(isError))
     diagnostics.push(twoWays(sourceFile, first, twice.callee));
   if (bytes > CELL_BYTES && first !== undefined)
     diagnostics.push(tooLarge(sourceFile, first, bytes));
-  const names = [...declared, ...structs.keys()];
+  const names = [...declared, ...structs.keys(), ...renamedOf(sourceFile).values()];
   const passed = takeIndexes(rewritten, exportedNames(sourceFile), names);
   const named = nameCells([...passed.funcs, ...passed.added], kinds, names);
   writeBack(

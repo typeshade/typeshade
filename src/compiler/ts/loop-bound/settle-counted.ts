@@ -61,15 +61,11 @@ function namesWrittenIn(
   return { byFunctions, ofTheModule };
 }
 
-const moduleOf = (funcs: readonly FuncDecl[]): ModuleDecl => ({
-  consts: [],
-  structs: [],
-  bindings: [],
-  funcs,
-});
-
-export function openLoopsWhoseBoundACallWrites(funcs: readonly FuncDecl[]): void {
-  const m = moduleOf(funcs);
+export function openLoopsWhoseBoundACallWrites(
+  funcs: readonly FuncDecl[],
+  host: Pick<ModuleDecl, 'externs'>,
+): void {
+  const m: ModuleDecl = { consts: [], structs: [], bindings: [], funcs, ...host };
   const writes = fnWrites(m);
   const reads = fnReads(m);
   for (const f of funcs) {

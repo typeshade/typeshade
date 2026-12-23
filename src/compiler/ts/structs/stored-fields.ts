@@ -14,6 +14,7 @@ import {
   isIdentifier,
   isPropertyDeclaration,
 } from 'typescript/ast/is';
+import { peek } from '../lower/peek.js';
 import type { LoweringScope } from '../context.js';
 import { isReadonlyMember } from '../class-names/member-modifiers.js';
 import { forgetFunctionValueMembers } from '../function-values/state.js';
@@ -95,9 +96,7 @@ export function wantStoredField(
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): boolean {
-  const mark = scope.hoistMark();
-  const owner = scope.lower.expression(node.expression, sourceFile, scope, []);
-  scope.takeHoisted(mark);
+  const owner = peek(node.expression, sourceFile, scope);
   if (owner?.type.kind !== 'struct') return false;
   const found = memberFunctionOf(owner.type.name, node.name.text, 'method', scope);
   const held = found?.cf.node;

@@ -12,12 +12,14 @@ import { withLinkProject } from './link/link-project.js';
 import type { LinkProject } from './link/link-project.js';
 import { createLinkSymbols } from './link/link-symbols.js';
 import type { LinkedProgram, ImportHooks, LinkRoot, SilencedUse } from './link/types.js';
+import { typeOnlyImports } from './link/type-only.js';
 import { unitsOfFiles } from './link/units.js';
 import { collectUses, silenceUse } from './link/uses.js';
 import { assembleFrom, linkedFilesOf } from './link/assemble.js';
 import { layoutFilesOf } from './link/layout-files.js';
 import type { LayoutFile } from './link/layout-files.js';
 import { reservedSlotsOf } from './link/layout-slots.js';
+import { hostNamesOf } from './link/host-clash.js';
 export { hasModuleReference } from './link/module-syntax.js';
 export type {
   ImportHooks,
@@ -55,6 +57,7 @@ function linkFiles(link: LinkProject, discovery: Discovery): Linked {
       objects: [],
       placed: new Map(),
       silenced: [],
+      hostNames: hostNamesOf(files),
       readFiles: [...files.map((f) => f.name), ...discovery.plain.map((p) => p.target)],
     };
     return { program, layouts: [] };
@@ -66,12 +69,14 @@ function linkFiles(link: LinkProject, discovery: Discovery): Linked {
   const dead = deadAliasesOf(link, symbols, diagnostics);
   const bindings = plainBindingsOf(link, discovery.library, symbols, diagnostics);
   const plain = createPlainUses(bindings, diagnostics, (f, id) => silenceUse(silenced, f, id));
+  const importsTypeOnly = typeOnlyImports(symbols);
   const uses = collectUses({
     plain,
     files,
     symbols,
     units,
-    sizes: createArraySizes(symbols, units),
+    sizes: createArraySizes(symbols, units, importsTypeOnly),
+    importsTypeOnly,
     dead,
     diagnostics,
     silenced,
@@ -95,6 +100,7 @@ function linkFiles(link: LinkProject, discovery: Discovery): Linked {
     objects: built.text.objects,
     placed: new Map(built.constants.map((c) => [c.name, c])),
     silenced,
+    hostNames: hostNamesOf(files),
     readFiles: [...new Set([...files.map((f) => f.name), ...discovery.library.names()])],
   };
   return { program, layouts: layoutFilesOf(analysis, built) };

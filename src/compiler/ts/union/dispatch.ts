@@ -12,6 +12,7 @@ import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { once } from '../lower/optional-values/operands.js';
 import { unionOf } from './coerce.js';
+import { afterOperands } from './ordered-operands.js';
 import { mayBeUnionMember, unionMembers, unionSlotName, unionT } from './registry.js';
 
 export interface TaggedOperand {
@@ -146,7 +147,11 @@ export function dispatchOnTags(
       default: inner[count - 1]!,
     };
   };
-  return build(0, []);
+  return afterOperands(
+    build(0, []),
+    settled.map((s) => ({ node: s.operand.node, value: s.value })),
+    scope,
+  );
 }
 
 function indexOf(prefix: readonly number[], counts: readonly number[]): number {

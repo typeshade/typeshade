@@ -2,7 +2,7 @@ import type { Node, Statement } from 'typescript/ast';
 import { isFunctionDeclaration, isIdentifier } from 'typescript/ast/is';
 import type { Symbol } from 'typescript/sync';
 import type { LinkSymbols } from './link-symbols.js';
-import { declaredNames, fixedNameOf, isTopLevelDeclaration, topStatementOf } from './statements.js';
+import { declaredNames, isTopLevelDeclaration, topStatementOf } from './statements.js';
 import type { ProgramFile, Unit } from './types.js';
 
 export interface Units {
@@ -37,7 +37,7 @@ export function unitsOfFiles(files: readonly ProgramFile[], symbols: LinkSymbols
     for (const stmt of f.sf.statements) {
       const names = declaredNames(stmt);
       if (names.length === 0) continue;
-      const unit: Unit = { file: f, stmt, names, fixedName: fixedNameOf(stmt), refs: new Set() };
+      const unit: Unit = { file: f, stmt, names, refs: new Set() };
       units.push(unit);
       unitOfStatement.set(stmt, unit);
     }

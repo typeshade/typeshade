@@ -13,7 +13,7 @@ export interface AbstractConst {
   readonly nameNode: Node;
   readonly written: string;
   readonly sources: readonly AbstractConst[];
-  readonly integerReads: IntegerRead[];
+  integerReads: IntegerRead[];
   readonly openCounter?: true;
 }
 

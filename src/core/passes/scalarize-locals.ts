@@ -92,6 +92,20 @@ export function scalarizeLocals(
     eachStmtExpr(s, () => {}, headers);
   };
   for (const s of f.body) headers(s);
+  const declared = new Map(m.funcs.map((g) => [g.name, g]));
+  const passedAsPlaces = (s: Stmt): void =>
+    eachStmtExpr(
+      s,
+      (e) =>
+        eachExpr(e, (x) => {
+          if (x.op !== 'call') return;
+          for (const [i, p] of (declared.get(x.fn) ?? x.declRef)?.params.entries() ?? [])
+            if (p.mode === 'inout' && x.args[i] !== undefined)
+              parts.delete(targetRoot(x.args[i]) ?? '');
+        }),
+      passedAsPlaces,
+    );
+  for (const s of f.body) passedAsPlaces(s);
   if (!parts.size) return f;
   const taken = new Set(f.params.map((p) => p.name));
   collectLocals(f.body, taken);
