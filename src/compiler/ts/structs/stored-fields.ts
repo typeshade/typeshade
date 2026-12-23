@@ -1,3 +1,4 @@
+// Implements: Rule 8.16 (docs/language-design.md; traced in reqs/).
 import { SyntaxKind } from 'typescript/ast';
 import type {
   ClassLikeDeclaration,

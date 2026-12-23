@@ -1,3 +1,4 @@
+// Implements: Rule 8.18 (docs/language-design.md; traced in reqs/).
 import type { Identifier, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';

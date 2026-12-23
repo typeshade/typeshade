@@ -1,3 +1,4 @@
+// Verifies: Rule 8.17 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 import { compileModule } from '../../../../core/oracle.js';
