@@ -218,15 +218,17 @@ export function lowerHeldCallStatement(
   if (calls === undefined) return { stmt: undefined };
   if (calls.length === 0 || calls.some((call) => call.op !== 'call')) return undefined;
   if (calls.length === 1) recordLoweredExpression(sourceFile, node, calls[0]!);
+  return { stmt: heldSwitch(held, calls) };
+}
+
+export function heldSwitch(held: Expr, calls: readonly Expr[]): Stmt {
   const bodies = calls.map((expr): Stmt[] => [{ s: 'call', expr }]);
-  if (bodies.length === 1) return { stmt: { s: 'call', expr: calls[0]! } };
+  if (bodies.length === 1) return bodies[0]![0]!;
   return {
-    stmt: {
-      s: 'switch',
-      scrut: { op: 'member', type: u32T, base: held, field: 'tag' },
-      cases: bodies.slice(0, -1).map((body, tag) => ({ values: [tag], body })),
-      defaultBody: bodies[bodies.length - 1]!,
-    },
+    s: 'switch',
+    scrut: { op: 'member', type: u32T, base: held, field: 'tag' },
+    cases: bodies.slice(0, -1).map((body, tag) => ({ values: [tag], body })),
+    defaultBody: bodies[bodies.length - 1]!,
   };
 }
 

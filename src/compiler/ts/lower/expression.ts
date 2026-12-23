@@ -65,7 +65,7 @@ import { refuseOperatorKind } from './operator-kinds.js';
 import { recordLoweredExpression } from '../symbols.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
 import { narrowedIdentifier } from '../tagged/narrow.js';
-import { settleUnionRead } from '../union/read.js';
+import { settleRead } from '../function-values/widen.js';
 import { lowerUnionBinary } from '../union/binary.js';
 import { lowerUnionUnary } from '../union/unary.js';
 import { lowerLogicalNot } from './expression/logical-not.js';
@@ -119,7 +119,7 @@ export function lowerExpression(
     lowerExpression,
   );
   if (literal !== 'none') return literal;
-  let value = settleUnionRead(
+  let value = settleRead(
     lowerExpressionNode(node, sourceFile, scope, diagnostics, contextual),
     node,
     contextual,
