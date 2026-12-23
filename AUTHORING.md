@@ -1849,8 +1849,7 @@ from the header of a counted `for`, or from a count sweep that runs a `while` or
 iterations the body runs about three times forward and once backward. Past `C²` the time grows
 as `N² / C`. `d.tapeBytes` reports the function memory the schedule takes per call. A `discard` or a call such as `console.log()` in the loop itself would
 repeat its effect when an iteration runs again, so it is refused with `SD0118`, and so is a write to a binding. A write to a module
-variable is taken when the value does not depend on the parameter. A call that writes a variable
-cannot stand in the test of a loop.
+variable is taken when the value does not depend on the parameter.
 
 `opts.custom` gives a function an author-written adjoint: `{ custom: { g: 'g_adjoint' } }` makes
 each call to `g` take its adjoints from `g_adjoint(g's arguments, dy)`, which returns a struct
