@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { takesAsTypeScript } from '../../../testing/typescript-value.js';
 import { LoweringScope } from '../context.js';
 import type { LoweringDispatch } from '../lowering-dispatch.js';
 import { compile } from '../compile.js';
@@ -200,4 +201,24 @@ export function f(v: vec3): f32 { return (tick() ?? v).x + count; }`,
     expect(result.wgsl?.match(/= tick\(\)|^\s*tick\(\)/gm)).toHaveLength(1);
     expect(result.eval?.('f', [[5, 6, 7]])).toBe(6);
   });
+
+  const FIELDS = `interface R { a: f32; b: f32 }
+class V { constructor(public v: f32) {} add(y: f32): V { return new V(this.v + y); } }
+let n: f32 = 0.;
+function g(): f32 { n += 1.; return n; }
+function same(r: R): R { return r; }
+function mk(r: R): V { return new V(r.a + r.b); }
+function list(r: R): array<f32, 2> { return [r.a, r.b]; }
+`;
+  const ONCE: readonly (readonly [string, string, number])[] = [
+    ['of a field read', 'same({ b: g(), a: x }).b + n * 10.', 11],
+    ['of a chain', 'mk({ b: g(), a: x }).add(mk({ b: g(), a: 1. }).v).add(g()).v + n * 100.', 312],
+    ['of an array method', 'list({ b: g(), a: x }).map((e) => e * 2.)[0] + n * 100.', 110],
+  ];
+  for (const [name, value, want] of ONCE) {
+    it(`happens once, and is not lost, for the moved fields of the receiver ${name}`, () => {
+      const source = `"use typeshade";\n${FIELDS}export function h(x: f32): f32 { n = 0.; return ${value}; }\n`;
+      takesAsTypeScript(source, 'h', [5], want);
+    });
+  }
 });
