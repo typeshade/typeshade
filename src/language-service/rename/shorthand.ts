@@ -72,7 +72,6 @@ function identifiersNamed(root: Node, name: string): Node[] {
 }
 
 export function renamedAt(view: ProgramView, token: Node): Renamed | undefined {
-  const { checker } = view;
   const literal = shorthandNameOf(token) === 'literal';
   const symbol = valueSymbolOf(view, token);
   return symbol === undefined

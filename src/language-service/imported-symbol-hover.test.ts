@@ -268,9 +268,9 @@ export function fs(): vec4 {
   });
 
   it('each call of a generic function names its own instance', () => {
-    expect(at(MAIN, 'twice(vec3')).toBe(bare('(alias) twice<vec3>(x: vec3): vec3\nimport twice'));
+    expect(at(MAIN, 'twice(vec3')).toBe(bare('(alias) twice(x: vec3): vec3\nimport twice'));
     expect(at(MAIN, 'twice(1.')).toBe(bare('(alias) twice(x: f32): f32\nimport twice'));
-    expect(at(ONE, 'twice(vec3')).toBe(bare('function twice<vec3>(x: vec3): vec3'));
+    expect(at(ONE, 'twice(vec3')).toBe(bare('function twice(x: vec3): vec3'));
     expect(at(ONE, 'twice(1.')).toBe(bare('function twice(x: f32): f32'));
     expect(at(MAIN, 'twice(1.')).not.toContain('vec3');
     expect(at(ONE, 'twice(1.')).not.toContain('vec3');

@@ -1,4 +1,4 @@
-import type { CallExpression, Node } from 'typescript/ast';
+import type { Node } from 'typescript/ast';
 import { SyntaxKind } from 'typescript/ast';
 import {
   isCallExpression,
@@ -10,7 +10,8 @@ import {
 import { SignatureKind } from 'typescript/sync';
 import { normalizeSourcePath } from '../../compiler/ts/specifier.js';
 import { STAGE_CALLEES } from '../../compiler/ts/stage-call.js';
-import { genericCallAt, genericSignature, type GenericCallContext } from '../hover/generic-call.js';
+import { genericCallAt, genericSignature, type GenericCall } from '../hover/generic-call.js';
+import { siteKey } from '../references/symbol-references.js';
 import { isRefusedCall } from '../hover/call-types.js';
 import { parameterText } from '../hover/forms.js';
 import type { DocumentAnalysisEntry } from '../service/document-analyses.js';
@@ -73,16 +74,18 @@ function helpFrom(
 }
 
 function instantiated(
+  view: ProgramView,
   candidate: SignatureCandidate,
   name: string,
-  context: GenericCallContext,
-  invocation: CallExpression,
+  found: GenericCall,
 ): SignatureCandidate {
-  const found = genericCallAt(context, invocation);
-  if (found === undefined) return candidate;
+  const declaration = candidate.signature.declaration?.resolve(view.project);
+  if (declaration === undefined || siteKey(declaration) !== siteKey(found.declaration)) {
+    return candidate;
+  }
   return {
     ...candidate,
-    label: genericSignature(name, found),
+    label: `${name}${genericSignature(found)}`,
     parameters: candidate.parameters.map((parameter, i) => ({
       ...parameter,
       label:
@@ -146,26 +149,24 @@ function argumentHelp(
           selectedIndex: () => activeSignatureIndex(candidates(), resolved, argumentCount),
         });
   if (builtin !== undefined) return builtin;
+  const generic =
+    entry === undefined || !isCallExpression(invocation)
+      ? undefined
+      : genericCallAt(
+          {
+            view,
+            sourceFile: invocation.getSourceFile(),
+            analysis: entry.analysis,
+            uri: normalizeSourcePath(uri),
+            tree: entry.tree,
+          },
+          invocation,
+        );
   const found = candidates();
   const all =
-    entry === undefined || !isCallExpression(invocation)
+    generic === undefined
       ? found
-      : found.map((candidate) =>
-          candidate.signature.id === resolved.id
-            ? instantiated(
-                candidate,
-                name,
-                {
-                  view,
-                  sourceFile: invocation.getSourceFile(),
-                  analysis: entry.analysis,
-                  uri: normalizeSourcePath(uri),
-                  tree: entry.tree,
-                },
-                invocation,
-              )
-            : candidate,
-        );
+      : found.map((candidate) => instantiated(view, candidate, name, generic));
   return helpFrom(all, activeSignatureIndex(all, resolved, argumentCount), argumentIndex);
 }
 

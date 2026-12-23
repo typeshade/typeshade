@@ -523,7 +523,10 @@ where an editor leaves the caret after typing it, so it is the position a reader
 at. `nodeAtPosition` itself is unchanged, for the callers written against its half-open rule.
 
 A call of a generic function of the author shows the types that the compiler gives, in the hover and
-in signature help (`hover/generic-call.ts`). No line holds a literal type such as `1.5`.
+in signature help (`hover/generic-call.ts`), for a function and for a method of a generic class. Both
+write the line from the declared parameter types. A type parameter takes the written type argument,
+or else the type of the argument. A type parameter with no known type shows as its name, and no line
+holds a literal type, `number` or `boolean` for it.
 
 Inside the type arguments of a library generic, signature help shows the names of the type parameters
 and what each argument is, and no TypeScript declaration (`signature-help/ambient-type-help.ts`). A
@@ -730,8 +733,8 @@ type under the module's name, `function Tone_map(x: f32): f32` for a file that d
 function `map` beside `namespace Tone`. A member that is a constant of no fixed type is no such
 case: it reads as the paragraph above says, in every file. A declaration that the front end lowered as instances of different types, a generic
 function or a field of a generic class with two instances in the program, has no one type: each
-use keeps TypeScript's quick info, which names the instance of that use
-(`twice<vec3>(x: vec3): vec3`), in one file and across an import. A field that the instances
+use keeps TypeScript's quick info, in one file and across an import. A call shows the types of
+that call (`twice(x: vec3): vec3`). A field that the instances
 type alike (a field of a mixin, a field of a generic class whose type is no type parameter)
 keeps the compiler's type, and TypeScript's name for its owner, since no one struct owns it:
 `(property) Box<f32>.n: vec2`. The name of an imported

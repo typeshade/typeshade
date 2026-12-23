@@ -1,6 +1,6 @@
 // Implements: Rule 6.6, Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import type { Identifier } from 'typescript/ast';
+import type { Identifier, Node } from 'typescript/ast';
 import { getTouchingPropertyName } from 'typescript/ast';
 import { isIdentifier } from 'typescript/ast/is';
 import { linkedCompileOf } from '../../compiler/ts/source-file.js';
@@ -16,7 +16,12 @@ import { bindingLine, resourceBindingLine } from './binding-line.js';
 import { isReferenceParam, referenceLine, declarationLine } from './declaration-line.js';
 import { builtinNameAtNode } from './builtin-hover.js';
 import { callOf } from './call-types.js';
-import { genericHoverLine } from './generic-call.js';
+import {
+  genericCallAt,
+  genericSignature,
+  type GenericCall,
+  type GenericCallContext,
+} from './generic-call.js';
 import { earlyHoverName } from './early-name.js';
 import { entryLocationLines } from './entry-location-lines.js';
 import { importedSymbolOf } from './imported-symbol.js';
@@ -57,7 +62,18 @@ export function getHover(
       range: rangeForSpan(sourceFile.text, found.span),
     };
   }
-  const quickInfo = quickInfoOf(view, found);
+  const generic = genericCallOf(node, {
+    view,
+    sourceFile,
+    analysis,
+    uri: fileName,
+    tree,
+  });
+  const quickInfo = quickInfoOf(
+    view,
+    found,
+    generic && ((_call, arrow) => genericSignature(generic, arrow)),
+  );
   if (quickInfo === undefined) return undefined;
   const named =
     isIdentifier(node) &&
@@ -105,17 +121,6 @@ export function getHover(
           : writtenParams(sourceFile, shown.start, program, shown, struct);
     return declarationLine(shown, moduleVar, struct, params, owner);
   };
-  const genericLine = (): string | undefined => {
-    const call = isIdentifier(node) ? callOf(node) : undefined;
-    return call === undefined
-      ? undefined
-      : genericHoverLine(
-          { view, sourceFile, analysis, uri: fileName, tree },
-          call,
-          (node as Identifier).text,
-          quickInfo.display,
-        );
-  };
   const display =
     abstractConstLine(
       node,
@@ -127,18 +132,18 @@ export function getHover(
       imported !== undefined && imported.program !== self ? imported.program.tree : undefined,
     ) ??
     resultCopiesLine(node, defs, fileName, sourceFile, analysis, tree, struct) ??
-    importedCallLine(
-      node,
-      imported?.symbol.kind === 'function' ? line() : undefined,
-      quickInfo.display,
-      defs,
-      fileName,
-      tree,
-      sourceFile,
-      struct,
-    ) ??
-    line() ??
-    genericLine() ??
+    (generic?.refused !== true
+      ? (importedCallLine(
+          node,
+          imported?.symbol.kind === 'function' ? line() : undefined,
+          quickInfo.display,
+          defs,
+          fileName,
+          tree,
+          sourceFile,
+          struct,
+        ) ?? line())
+      : undefined) ??
     quickInfo.display;
   const resource =
     imported?.binding !== undefined
@@ -159,4 +164,9 @@ export function getHover(
     contents: renderHoverName(name),
     range: rangeForSpan(sourceFile.text, quickInfo.span),
   };
+}
+
+function genericCallOf(node: Node, context: GenericCallContext): GenericCall | undefined {
+  const call = isIdentifier(node) ? callOf(node) : undefined;
+  return call === undefined ? undefined : genericCallAt(context, call);
 }
