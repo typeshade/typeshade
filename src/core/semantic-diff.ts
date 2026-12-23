@@ -48,8 +48,8 @@ export interface SemanticDiffOptions {
    *  accounts for moves out of the four buckets into
    *  {@link ClassifiedSemanticDiff.explained}, attributed to that plugin. Differences
    *  no declared transform explains stay in the buckets, so a regression cannot hide
-   *  behind a declaration. Text-stage plugins (`minify`, `aliasTypes`, `prune`)
-   *  contribute nothing here, because the comparison never sees emitted text. */
+   *  behind a declaration. The text stage of a plugin (`minify`, `aliasTypes`,
+   *  `prune`) contributes nothing here, because the comparison never sees emitted text. */
   readonly transforms?: readonly EmitPlugin[] | undefined;
 }
 
