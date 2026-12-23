@@ -3,7 +3,7 @@ import type { Identifier, SourceFile } from 'typescript/ast';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { grownAccesses } from './bounds.js';
-import { nestTerms, once } from './nest.js';
+import { bodyStoresToCounter, loopNode, nestTerms, once } from './nest.js';
 import type { GrownTerm, MadeLowering, UnreadLoop } from './registry.js';
 import type { Readable } from './readable.js';
 
@@ -21,9 +21,9 @@ export function grownCapacity(
   diagnostics: TsCompilerDiagnostic[],
 ): GrownCapacity | undefined {
   const name = (made.decl.name as Identifier).text;
-  const writes = grownAccesses(stub.body, made.param).filter(
-    (a) => a.mode === 'write' && !a.proven,
-  );
+  const writes = grownAccesses(stub.body, made.param, (loop) =>
+    bodyStoresToCounter(loopNode(made, loop, sourceFile)),
+  ).filter((a) => a.mode === 'write' && !a.proven);
   const nested = writes.find(
     (a) => a.loop !== undefined && (a.depth > 1 || !stub.body.includes(a.loop)),
   );

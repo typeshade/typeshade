@@ -3,6 +3,7 @@ import type { Expr, FuncDecl, Stmt } from '../ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { rangeOf } from './kernel-lower-ir.js';
 import { deviceRangeLoops } from './kernel-stores.js';
+import { writesName } from './name-writes.js';
 import type { LoopVerdict, LoopWrite } from './parallel-loop.js';
 
 type ForStmt = Stmt & { s: 'for' };
@@ -23,7 +24,7 @@ export function plainCount(loop: ForStmt): boolean {
   return (
     t.kind === 'scalar' &&
     (t.scalar === 'u32' || t.scalar === 'i32') &&
-    !assigns(loop.body, loop.counted.name)
+    !writesName(loop.body, loop.counted.name)
   );
 }
 
@@ -48,17 +49,6 @@ function inEachStmt(
   body.forEach((st) => visit(st, loops));
 }
 
-function assigns(body: readonly Stmt[], name: string): boolean {
-  let found = false;
-  const walk = (s: Stmt): void => {
-    if ((s.s === 'assign' || s.s === 'assignOp') && s.target.op === 'varref')
-      found ||= s.target.name === name;
-    eachStmtExpr(s, () => undefined, walk);
-  };
-  body.forEach(walk);
-  return found;
-}
-
 function countsUpToLength(loop: ForStmt, name: string, array: string): boolean {
   const c = loop.counted;
   if (c?.name !== name || c.op !== 'add' || c.step !== 1) return false;
@@ -68,7 +58,7 @@ function countsUpToLength(loop: ForStmt, name: string, array: string): boolean {
   if (!isCall(cond.b, 'arrayLength') || !isParam(cond.b.args[0], array)) return false;
   const init = loop.init;
   const unsigned = init.s === 'var' && init.type.kind === 'scalar' && init.type.scalar === 'u32';
-  return (unsigned || (c.start !== undefined && c.start >= 0)) && !assigns(loop.body, name);
+  return (unsigned || (c.start !== undefined && c.start >= 0)) && !writesName(loop.body, name);
 }
 
 function readsAtOwnCounter(fn: FuncDecl, loops: readonly ForStmt[], name: string): boolean {

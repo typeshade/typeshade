@@ -1823,7 +1823,7 @@ export function run(): f32 { return new N().a }`),
       R(`class N { x: f32 = 1.; set v(a: f32) { this.x = a; this.w = a } set w(a: f32) { this.v = a } }
 export function run(): f32 { let n = new N(); n.v = 2.; return n.x }`),
     ).toEqual([
-      `${TS_CODES.RECURSION} Recursion in "N_set_v" that writes the parameter "self_" is not supported yet (change 0163)`,
+      `${TS_CODES.RECURSION} "N.v" is in a call cycle that writes "this". This is not supported yet (change 0163).`,
     ]);
     expect(
       R(`class N { x: f32 = 1.; constructor() { this.x = new N().x } }

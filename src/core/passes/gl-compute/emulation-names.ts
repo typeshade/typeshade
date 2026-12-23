@@ -78,7 +78,7 @@ export function clearEmulationNames(m: ModuleDecl): ClearedModule {
   const authoredBindings = new Map([...bindings].map(([from, to]) => [to, from] as const));
   const module = spellsNothing(renames)
     ? m
-    : spellModule(bindNamedCalls(m, renames.funcs), renames, 'glsl');
+    : spellModule(bindNamedCalls(m, renames.funcs), renames, 'glsl', 'some names');
   return { module: sealHostSymbols(module, 'glsl'), authoredBindings };
 }
 
