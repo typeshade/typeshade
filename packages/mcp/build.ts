@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import type { BunBundler } from '../../scripts/bun-build/types.js';
 
 const PACKAGE = fileURLToPath(new URL('.', import.meta.url));
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -18,7 +19,10 @@ function commit(): string {
   }
 }
 
-const result = await Bun.build({
+const bun = (globalThis as { Bun?: BunBundler }).Bun;
+if (bun === undefined) throw new Error('packages/mcp/build.ts runs under Bun only');
+
+const result = await bun.build({
   entrypoints: [`${PACKAGE}src/stdio.ts`],
   naming: 'index.js',
   outdir: `${PACKAGE}dist`,
