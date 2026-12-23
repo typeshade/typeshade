@@ -10,15 +10,11 @@ import {
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
+import type { ProjectedInsertions } from './abstract-const/projected-readers.js';
 import type { LinkedFile, LinkedProgram } from './link/types.js';
 import { relatedSitesOf, setRelatedSites, usesOf, type DiagnosticSite } from './diagnostic.js';
-import {
-  mistakeKey,
-  mistakesOf,
-  reports,
-  type Span,
-  type Mistakes,
-} from './program-refusals/mistakes.js';
+import { mistakesOf, reportedAs, type Span, type Mistakes } from './program-refusals/mistakes.js';
+import { fromExport } from './program-refusals/from-export.js';
 import { programEdges, importWays, type Place } from './program-refusals/import-ways.js';
 
 // Why: one compile of a file as its own program serves every program above it, and an editor's
@@ -69,6 +65,7 @@ export function locateProgramErrors(input: {
   readonly resolve: (from: string, specifier: string) => string | undefined;
   readonly ownProgram: (file: LinkedFile) => readonly TsCompilerDiagnostic[];
   readonly optionsKey: string;
+  readonly projected: ProjectedInsertions | undefined;
 }): TsCompilerDiagnostic[] {
   const { entry, linked, linkedSource, roots, errors } = input;
   const files = new Map(linked.files.map((f) => [f.name, f]));
@@ -106,7 +103,8 @@ export function locateProgramErrors(input: {
     let h = textHashes.get(name);
     if (h === undefined) {
       const text = files.get(name)?.sourceFile.text ?? '';
-      h = `${hash53(text)}${hash53(text, 1)}`;
+      const inserted = JSON.stringify(input.projected?.(name)) ?? '';
+      h = `${hash53(text)}${hash53(text, 1)}${hash53(inserted)}`;
       textHashes.set(name, h);
     }
     return h;
@@ -132,7 +130,11 @@ export function locateProgramErrors(input: {
   };
   const outermost = !OWN_PROGRAMS_RUNNING.has(entry.fileName);
   if (outermost) OWN_PROGRAMS_RUNNING.add(entry.fileName);
-  const owns = (file: LinkedFile, key: string, site: Span, place: Span): boolean | undefined => {
+  const ownSentence = (
+    file: LinkedFile,
+    said: TsCompilerDiagnostic,
+    place: Span,
+  ): string | undefined => {
     const id = ownKey(file);
     let own = OWN_PROGRAMS.get(id);
     if (own === undefined) {
@@ -151,7 +153,13 @@ export function locateProgramErrors(input: {
       OWN_PROGRAMS.delete(id);
       OWN_PROGRAMS.set(id, own);
     }
-    return reports(own, key, site, place, (name) => files.get(name)?.sourceFile.text);
+    return reportedAs(
+      own,
+      { code: said.code, sentence: said.message },
+      said,
+      place,
+      (name) => files.get(name)?.sourceFile.text,
+    );
   };
 
   try {
@@ -160,15 +168,14 @@ export function locateProgramErrors(input: {
     let ways: ReturnType<typeof importWays> | undefined;
     for (const error of errors) {
       const { raised } = error;
-      const said = written(error.mapped.message);
-      const mapped =
-        said === error.mapped.message ? error.mapped : { ...error.mapped, message: said };
-      const site = files.get(mapped.fileName);
+      const site = files.get(error.mapped.fileName);
+      const placed = site ? fromExport(error.mapped, site.sourceFile) : error.mapped;
+      const said = written(placed.message);
+      const mapped = said === placed.message ? placed : { ...placed, message: said };
       if (mapped.category !== 'error' || site === undefined || mapped.fileName === entry.fileName) {
         out.push(mapped);
         continue;
       }
-      const key = mistakeKey(mapped.code, mapped.message);
       const chain: Place[] = [];
       for (const use of usesOf(raised)) {
         const m = linked.map(use.start, use.end);
@@ -188,13 +195,19 @@ export function locateProgramErrors(input: {
         start: c.start,
         length: c.end - c.start,
       });
+      const own = ownSentence(site, mapped, mapped);
+      if (own !== undefined) {
+        out.push({ ...mapped, message: own });
+        continue;
+      }
+      let sentence = mapped.message;
       const owner =
-        owns(site, key, mapped, mapped) === true
-          ? undefined
-          : (chain.find(
-              (c) =>
-                c.file.name === entry.fileName || owns(c.file, key, mapped, placeOf(c)) === true,
-            ) ?? chain.find((c) => c.use && roots.has(c.file.name)));
+        chain.find((c) => {
+          if (c.file.name === entry.fileName) return true;
+          const reported = ownSentence(c.file, mapped, placeOf(c));
+          sentence = reported ?? sentence;
+          return reported !== undefined;
+        }) ?? chain.find((c) => c.use && roots.has(c.file.name));
       if (owner === undefined) {
         out.push(mapped);
         continue;
@@ -204,6 +217,7 @@ export function locateProgramErrors(input: {
       const e = source.getLineAndCharacterOfPosition(owner.end);
       const moved: TsCompilerDiagnostic = {
         ...mapped,
+        message: sentence,
         fileName: owner.file.name,
         start: owner.start,
         length: owner.end - owner.start,

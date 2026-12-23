@@ -2,6 +2,13 @@ import type { SameMistake } from './same-mistake-type.js';
 
 export const STATEMENT_MISTAKES: readonly SameMistake[] = [
   {
+    typescript: 2391,
+    typeshade: new Set(['TS8020']),
+    reason:
+      'A function with no body, of one signature or several, which the compiler reports once, ' +
+      'on its last signature.',
+  },
+  {
     typescript: 1155,
     typeshade: new Set(['TS8033']),
     reason: 'A workgroup variable declared const without an initializer must instead use let.',

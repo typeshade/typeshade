@@ -1,5 +1,5 @@
 import type { API } from 'typescript/sync';
-import { markProjectedReader } from '../../compiler/ts/abstract-const.js';
+import { markProjectedReader } from '../../compiler/ts/abstract-const/projected-readers.js';
 import type { ImportHooks } from '../../compiler/ts/link.js';
 import { normalizeSourcePath } from '../../compiler/ts/specifier.js';
 import type { TypeshadeLanguageServiceHost } from '../service/types.js';
@@ -95,7 +95,7 @@ export class LanguageSession {
     if (this.hooks?.plan !== plan) {
       const readDocument = (uri: string): string | undefined =>
         plan.programTextOf(uri) ?? this.workspace.textOf(uri);
-      markProjectedReader(readDocument, (uri) => plan.projectionOf(uri)?.insertionStarts());
+      markProjectedReader(readDocument, plan.insertionsOf);
       this.hooks = {
         plan,
         hooks: {

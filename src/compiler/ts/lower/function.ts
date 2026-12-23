@@ -1,6 +1,5 @@
 // Implements: Rule 2.3, Rule 8.3, Rule 8.8, Rule 8.23 (docs/language-design.md; traced in reqs/).
 
-import { SyntaxKind } from 'typescript/ast';
 import type {
   ArrowFunction,
   Block,
@@ -178,6 +177,7 @@ import {
   sharedNameSentence,
   takenNames,
 } from './function/taken-names.js';
+import { signaturesOfOneFunction } from './function/body-less.js';
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleLoops } from './settle-loops.js';
 import { InstanceSaid } from './function/instance-said.js';
@@ -200,9 +200,7 @@ export function lowerSourceFunctions(
   vars: readonly ModuleVarDecl[] = [],
 ): FuncDecl[] {
   const decls = namespaceFunctionsOf(sourceFile, diagnostics);
-  const implemented = new Set<string>();
-  for (const { node, name, irName } of decls)
-    if (node.body && name !== undefined) implemented.add(irName ?? name);
+  const signatures = signaturesOfOneFunction(decls);
   const callees = new Map<string, FuncDecl>();
   const fns = fileFunctionsOf(callees);
   const refused = fns.refused;
@@ -216,15 +214,8 @@ export function lowerSourceFunctions(
     return true;
   };
   for (const { node: stmt, irName, prefix } of decls) {
+    if (signatures.has(stmt)) continue;
     const written = declaredFunctionName(stmt);
-    if (
-      !stmt.body &&
-      written !== undefined &&
-      !stmt.modifiers?.some((m) => m.kind === SyntaxKind.DeclareKeyword) &&
-      implemented.has(irName ?? written.text)
-    ) {
-      continue;
-    }
     if (isAsyncOrGenerator(stmt)) {
       refused.add(irName ?? written?.text ?? '');
       continue;

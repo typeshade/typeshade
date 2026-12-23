@@ -1,4 +1,4 @@
-import { projectedReaderOf } from '../abstract-const.js';
+import { projectedReaderOf } from '../abstract-const/projected-readers.js';
 import { withSourceUnit } from '../program/compile-unit.js';
 import type { ParsedSource, SourceUnit } from '../program/compile-unit.js';
 import { reportMisplacedDirective } from './misplaced-directive.js';
@@ -77,12 +77,8 @@ function compileLinkedText(
 ): ProgramCompile {
   const entry = parsed.sourceFile;
   const sourceFile = unit.sourceFile;
-  const projection = linkedProjectionOf(
-    sourceFile,
-    entry,
-    linked,
-    options.readDocument === undefined ? undefined : projectedReaderOf(options.readDocument),
-  );
+  const projected = projectedReaderOf(options.readDocument);
+  const projection = linkedProjectionOf(sourceFile, entry, linked, projected);
   const origin: LinkedOrigin = {
     sourceFile,
     files: linked.files.map((f) => f.name),
@@ -170,12 +166,13 @@ function compileLinkedText(
         ? undefined
         : value,
     ),
+    projected,
     ownProgram: (file) =>
       compileText(file.sourceFile.text, {
         ...options,
         fileName: file.name,
         unit: undefined,
-        projection: undefined,
+        projection: projected?.(file.name),
         exportedConstants: undefined,
         roots: undefined,
         emit: false,

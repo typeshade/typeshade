@@ -1,5 +1,6 @@
 import type { Node, SourceFile } from 'typescript/ast';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { withMessage } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import type { BatchItem, SourceChange } from '../remedies/contracts.js';
 import { programFileOf, writtenText } from '../written-context.js';
@@ -24,19 +25,20 @@ export function messageEdits(
       continue;
     if (d.code !== TS_CODES.TYPE_MISMATCH && d.code !== TS_CODES.MATH_ARGUMENT) continue;
     const at = nodeSpanning(sourceFile, d.start, d.start + d.length);
-    if (at === undefined || programFileOf(at) !== 0) continue;
+    if (at === undefined) continue;
     const trees = floatPositionOperands(at, d.message).filter(isTreeOperand);
     if (trees.length !== 1) continue;
     const tree = skipParenNodes(trees[0]!);
     const text = writtenText(tree).replace(/\s+/g, ' ');
     const said = `"${text}" is an integer by its bit operator, and this position takes an f32.`;
-    let current: TsCompilerDiagnostic = {
-      ...d,
-      message: `${said} Write "f32(${text})" for the float value.`,
-    };
+    if (programFileOf(at) !== 0) {
+      diagnostics[i] = withMessage(d, said);
+      continue;
+    }
+    let current = withMessage(d, `${said} Write "f32(${text})" for the float value.`);
     diagnostics[i] = current;
     const restate = (message: string): void => {
-      const next = { ...current, message };
+      const next = withMessage(current, message);
       const j = diagnostics.indexOf(current);
       if (j >= 0) diagnostics[j] = next;
       current = next;
@@ -64,7 +66,7 @@ export function messageEdits(
     let current = d;
     const edit = named.groups!['edit']!;
     const restate = (message: string): void => {
-      const next = { ...current, message };
+      const next = withMessage(current, message);
       const i = diagnostics.indexOf(current);
       if (i >= 0) diagnostics[i] = next;
       current = next;

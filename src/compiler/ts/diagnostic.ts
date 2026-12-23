@@ -247,6 +247,15 @@ export function keepUses(copy: TsCompilerDiagnostic, diagnostic: TsCompilerDiagn
   if (uses !== undefined) USES.set(copy, [...uses]);
 }
 
+export function withMessage(
+  diagnostic: TsCompilerDiagnostic,
+  message: string,
+): TsCompilerDiagnostic {
+  const said = { ...diagnostic, message };
+  keepUses(said, diagnostic);
+  return said;
+}
+
 export function setRelatedSites(
   diagnostic: TsCompilerDiagnostic,
   sites: readonly DiagnosticSite[],
