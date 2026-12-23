@@ -12,6 +12,7 @@ const program = (loop: string): string => `"use typeshade";
 const EIGHT = 8;
 const BIG = 16777216;
 const TENTH = 0.1;
+const ZERO: f32 = 0.;
 const CAST: f32 = f32(BIG) + 1 + 1;
 const LARGER = Math.max(BIG + 1, 0) + 1;
 const FOLDED = BIG + 2 + 2;
@@ -418,6 +419,14 @@ describe('an f32 step that rounds away never ends the loop (TS8007, Rule 7.5)', 
     [
       'let j = f32(0); j < Math.max(1. / 0., 2) - 2; j++',
       'for (j = 0; j < Infinity; j += 1) does not exit: "j += 1" leaves "j" at 16777216 in f32.',
+    ],
+    [
+      'let j: f32 = 1. / ZERO; j > 0.; j -= 1.',
+      'for (j = Infinity; j > 0; j -= 1) does not exit: "j -= 1" leaves "j" at Infinity in f32.',
+    ],
+    [
+      'let j: f32 = 0.; j !== ZERO / ZERO; j += 1.',
+      'for (j = 0; j != NaN; j += 1) does not exit: "j += 1" leaves "j" at 16777216 in f32.',
     ],
     [
       'let j = f32(0); j < 1. / 0.; j++',

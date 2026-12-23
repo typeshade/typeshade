@@ -103,8 +103,7 @@ function read(e: Expr, scope: LoweringScope): Reading | undefined {
 
 export function oneNumber(e: Expr, scope: LoweringScope): OneNumber | undefined {
   const reading = read(e, scope);
-  if (reading === undefined || Number.isNaN(reading.held)) return undefined;
-  return { held: reading.held, written: reading.written };
+  return reading && { held: reading.held, written: reading.written };
 }
 
 export const emittedNumber = (type: ShaderType, value: number): OneNumber => ({
