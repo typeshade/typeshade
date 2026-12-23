@@ -221,7 +221,7 @@ describe('one mistake is one diagnostic: a declaration that already has an error
   it('a stage call', () => {
     only(
       `export const vs = vertex((): ${POS} => vec4(0.));`,
-      'typeshade TS8028: a stage is an attribute on the function declaration: write "@vertex export function vs(…)", or run "tshc migrate" (change 0130)',
+      'typeshade TS8028: a stage is an attribute on the function declaration: write "@vertex export function vs(…)", or run "typeshade migrate" (change 0130)',
     );
   });
 

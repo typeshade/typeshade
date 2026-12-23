@@ -266,7 +266,7 @@ declare const shadowSmp: sampler_comparison;
     service.openDocument('a.shade.ts', `"use typeshade";\n${filtered}`);
     const refusal = [
       'TS8028 a stage is an attribute on the function declaration: write "@fragment export ' +
-        'function fs(…)", or run "tshc migrate" (change 0130). The attribute takes no options: ' +
+        'function fs(…)", or run "typeshade migrate" (change 0130). The attribute takes no options: ' +
         'delete "diagnostic: [...]"',
     ];
     expect(c.diagnostics.map((d) => `${d.code} ${d.message}`)).toEqual(refusal);
