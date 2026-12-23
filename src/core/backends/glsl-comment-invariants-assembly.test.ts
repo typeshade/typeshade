@@ -18,9 +18,13 @@ const VERTEX = [
   '#ifndef tint',
   '#define tint 0.85',
   '#endif',
+  'const highp float ov_tint_ = tint;',
+  '#undef tint',
   '#ifndef count',
   '#define count 3u',
   '#endif',
+  'const highp uint ov_count_ = count;',
+  '#undef count',
   'struct Frame {',
   '  float scale;',
   '  vec2 offset;',
@@ -66,9 +70,13 @@ const FRAGMENT = [
   '#ifndef tint',
   '#define tint 0.85',
   '#endif',
+  'const highp float ov_tint_ = tint;',
+  '#undef tint',
   '#ifndef count',
   '#define count 3u',
   '#endif',
+  'const highp uint ov_count_ = count;',
+  '#undef count',
   'struct Inner {',
   '  float v;',
   '};',
@@ -112,8 +120,8 @@ const FRAGMENT = [
   '  Out v;',
   '  v.pos = gl_FragCoord;',
   '  v.uv = uv;',
-  '  float _c4 = tint;',
-  '  int _c5 = int(count);',
+  '  float _c4 = ov_tint_;',
+  '  int _c5 = int(ov_count_);',
   '  int n = int(_popcnt(vi32(v)));',
   '  vec4 a = (texture(atlas, vec3(v.uv, float(1))) + texture(tex, v.uv));',
   '  held.w = (_c4 * SCALE);',
@@ -138,7 +146,10 @@ describe('a stage is assembled section by section, in one order', () => {
     const text = preserved(() =>
       emitGlslModule(kitchen.module, 'fragment', { overrideValues: { tint: 0.5, count: 7 } }),
     );
-    expect(text).toContain('#define tint 0.5\n#define count 7u\nstruct Inner {');
+    expect(text).toContain(
+      '#define tint 0.5\nconst highp float ov_tint_ = tint;\n#undef tint\n' +
+        '#define count 7u\nconst highp uint ov_count_ = count;\n#undef count\nstruct Inner {',
+    );
     expect(text).not.toContain('#ifndef');
   });
   it('emits every section of the whole module when no stage is named', () => {
