@@ -670,7 +670,8 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   a call of a helper function that takes the value. The values are the same, and WGSL does not
   change. The initializer of a module constant or variable keeps the inline text, because GLSL ES
   3.00 allows no function of the program there. Bundle (gzip): `typeshade/emit` 161,283 to
-  161,768, `typeshade/fuse` 153,919 to 154,227 and its split total 152,692 to 152,981.
+  161,830, `typeshade/fuse` 153,919 to 154,255 and its split total 152,692 to 153,015;
+  `EAGER_SLACK_BYTES` 8289 to 8293.
 - **A texture that `fwidth` of a sampled value needs early is read once** (#3009; Rule 8.5). A branch
   that differs per pixel, or the code after such a return, read the texture a second time with
   `textureSampleGrad` (`textureGrad` on GLSL ES 3.00), although the early `textureSample` already

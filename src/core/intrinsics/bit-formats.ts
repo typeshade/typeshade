@@ -1,3 +1,4 @@
+import { GLSL_BIT_FORMAT_PARAMETERS } from '../glsl-writer-names.js';
 import type { ShaderType } from '../ir/types.js';
 
 const join = (args: readonly string[]): string => args.join(', ');
@@ -37,6 +38,8 @@ const quantized =
       .map((c) => `unpackHalf2x16(packHalf2x16(vec2(${v}.${c}, 0.0))).x`)
       .join(', ')})`;
 
+const [VALUE, EXPONENT] = GLSL_BIT_FORMAT_PARAMETERS;
+
 const helper = (
   fn: string,
   ret: string,
@@ -55,16 +58,36 @@ const LDEXP_TYPES = [
 ] as const;
 
 const ldexpDef = ([x, e]: (typeof LDEXP_TYPES)[number]): string =>
-  helper('_ldexp', `highp ${x}`, `highp ${x} _a, ${e} _e`, ldexpText('_a', '_e')).def;
+  helper(
+    '_ldexp',
+    `highp ${x}`,
+    `highp ${x} ${VALUE}, highp ${e} ${EXPONENT}`,
+    ldexpText(VALUE, EXPONENT),
+  ).def;
 
 const quantizeHelper = (n: 2 | 3 | 4): { readonly fn: string; readonly def: string } =>
-  helper('_quantizeF16', `highp vec${String(n)}`, `highp vec${String(n)} _a`, quantized(n)('_a'));
+  helper(
+    '_quantizeF16',
+    `highp vec${String(n)}`,
+    `highp vec${String(n)} ${VALUE}`,
+    quantized(n)(VALUE),
+  );
 
 export const BIT_FORMAT_HELPERS = {
-  pack4x8unorm: helper('_pack4x8unorm', 'uint', 'highp vec4 _a', packUnorm('_a')),
-  pack4x8snorm: helper('_pack4x8snorm', 'uint', 'highp vec4 _a', packSnorm('_a')),
-  unpack4x8unorm: helper('_unpack4x8unorm', 'highp vec4', 'uint _a', unpackUnorm('_a')),
-  unpack4x8snorm: helper('_unpack4x8snorm', 'highp vec4', 'uint _a', unpackSnorm('_a')),
+  pack4x8unorm: helper('_pack4x8unorm', 'highp uint', `highp vec4 ${VALUE}`, packUnorm(VALUE)),
+  pack4x8snorm: helper('_pack4x8snorm', 'highp uint', `highp vec4 ${VALUE}`, packSnorm(VALUE)),
+  unpack4x8unorm: helper(
+    '_unpack4x8unorm',
+    'highp vec4',
+    `highp uint ${VALUE}`,
+    unpackUnorm(VALUE),
+  ),
+  unpack4x8snorm: helper(
+    '_unpack4x8snorm',
+    'highp vec4',
+    `highp uint ${VALUE}`,
+    unpackSnorm(VALUE),
+  ),
   ldexp: { fn: '_ldexp', def: LDEXP_TYPES.map(ldexpDef).join('\n\n') },
   quantizeToF16Vec2: quantizeHelper(2),
   quantizeToF16Vec3: quantizeHelper(3),

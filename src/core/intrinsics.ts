@@ -927,7 +927,7 @@ export const INTRINSIC_BINDING_REFS: Readonly<Record<string, readonly string[]>>
  *  calls a function the shader never defines. Each definition calls only GLSL builtins, so the
  *  definitions can be emitted in any order at the top of the function section, with no
  *  prototype. A helper that nothing calls compiles but adds bytes, so key the emit off the calls
- *  actually collected.
+ *  actually collected. GLSL ES 3.00 allows no such call in the initializer of a global.
  *
  *  Only the GLSL target has helpers: WGSL indexes storage buffers directly. Exported from
  *  `typeshade`.

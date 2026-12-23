@@ -12,8 +12,8 @@ layout(std140) uniform frame_block_ {
 layout(std140) uniform size_block_ {
   vec2 _value_;
 } size;
-highp float _ldexp(highp float _a, int _e) {
-  return (_a * intBitsToFloat(((_e >> 1) + 127) << 23) * intBitsToFloat(((_e - (_e >> 1)) + 127) << 23));
+highp float _ldexp(highp float _fv, highp int _fe) {
+  return (_fv * intBitsToFloat(((_fe >> 1) + 127) << 23) * intBitsToFloat(((_fe - (_fe >> 1)) + 127) << 23));
 }
 uint _popcnt(uint x) {
   x = x - ((x >> 1u) & uint(0x55555555u));

@@ -2,24 +2,24 @@
 precision highp float;
 precision highp int;
 
-uint _pack4x8unorm(highp vec4 _a) {
-  return (uint(floor(0.5 + clamp(_a.x, 0.0, 1.0) * 255.0)) | (uint(floor(0.5 + clamp(_a.y, 0.0, 1.0) * 255.0)) << 8) | (uint(floor(0.5 + clamp(_a.z, 0.0, 1.0) * 255.0)) << 16) | (uint(floor(0.5 + clamp(_a.w, 0.0, 1.0) * 255.0)) << 24));
+highp uint _pack4x8unorm(highp vec4 _fv) {
+  return (uint(floor(0.5 + clamp(_fv.x, 0.0, 1.0) * 255.0)) | (uint(floor(0.5 + clamp(_fv.y, 0.0, 1.0) * 255.0)) << 8) | (uint(floor(0.5 + clamp(_fv.z, 0.0, 1.0) * 255.0)) << 16) | (uint(floor(0.5 + clamp(_fv.w, 0.0, 1.0) * 255.0)) << 24));
 }
 
-uint _pack4x8snorm(highp vec4 _a) {
-  return (uint(int(floor(0.5 + clamp(_a.x, -1.0, 1.0) * 127.0)) & 0xFF) | (uint(int(floor(0.5 + clamp(_a.y, -1.0, 1.0) * 127.0)) & 0xFF) << 8) | (uint(int(floor(0.5 + clamp(_a.z, -1.0, 1.0) * 127.0)) & 0xFF) << 16) | (uint(int(floor(0.5 + clamp(_a.w, -1.0, 1.0) * 127.0)) & 0xFF) << 24));
+highp uint _pack4x8snorm(highp vec4 _fv) {
+  return (uint(int(floor(0.5 + clamp(_fv.x, -1.0, 1.0) * 127.0)) & 0xFF) | (uint(int(floor(0.5 + clamp(_fv.y, -1.0, 1.0) * 127.0)) & 0xFF) << 8) | (uint(int(floor(0.5 + clamp(_fv.z, -1.0, 1.0) * 127.0)) & 0xFF) << 16) | (uint(int(floor(0.5 + clamp(_fv.w, -1.0, 1.0) * 127.0)) & 0xFF) << 24));
 }
 
-highp vec4 _unpack4x8unorm(uint _a) {
-  return (vec4(uvec4(_a, _a >> 8, _a >> 16, _a >> 24) & 0xFFu) / 255.0);
+highp vec4 _unpack4x8unorm(highp uint _fv) {
+  return (vec4(uvec4(_fv, _fv >> 8, _fv >> 16, _fv >> 24) & 0xFFu) / 255.0);
 }
 
-highp vec4 _unpack4x8snorm(uint _a) {
-  return max(vec4(ivec4(uvec4(_a, _a >> 8, _a >> 16, _a >> 24) << 24) >> 24) / 127.0, vec4(-1.0));
+highp vec4 _unpack4x8snorm(highp uint _fv) {
+  return max(vec4(ivec4(uvec4(_fv, _fv >> 8, _fv >> 16, _fv >> 24) << 24) >> 24) / 127.0, vec4(-1.0));
 }
 
-highp vec3 _quantizeF16(highp vec3 _a) {
-  return vec3(unpackHalf2x16(packHalf2x16(vec2(_a.x, 0.0))).x, unpackHalf2x16(packHalf2x16(vec2(_a.y, 0.0))).x, unpackHalf2x16(packHalf2x16(vec2(_a.z, 0.0))).x);
+highp vec3 _quantizeF16(highp vec3 _fv) {
+  return vec3(unpackHalf2x16(packHalf2x16(vec2(_fv.x, 0.0))).x, unpackHalf2x16(packHalf2x16(vec2(_fv.y, 0.0))).x, unpackHalf2x16(packHalf2x16(vec2(_fv.z, 0.0))).x);
 }
 in vec2 uv;
 layout(location = 0) out vec4 _ret;

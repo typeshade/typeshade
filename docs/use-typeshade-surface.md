@@ -7278,8 +7278,8 @@ matching overload for 'operator + (u32, i32)'".
 
 ### Not supported yet on the WebGL2 tier, and not an extension
 
-The GLSL backend has no lowering for the eight packed-byte builtins yet (Rule 10.3). It inlines
-`pack4x8unorm` by hand (§44), and these eight have no such lowering. So a module that uses one
+The GLSL backend has no lowering for the eight packed-byte builtins yet (Rule 10.3). It writes
+a helper for `pack4x8unorm` (§44), and these eight have no such lowering. So a module that uses one
 derives the `packed4x8Dot` capability and fails closed on that target. The WGSL half still emits,
 and the GLSL half is absent with the capability named, the same shape the storage-texture rows
 use. `examples/gallery/packed-bytes/packed-bytes.shade.ts` is registered `renderable: false` until the lowering

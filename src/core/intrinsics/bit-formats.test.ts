@@ -3,6 +3,7 @@ import { bothTake } from '../../testing/both-halves.js';
 import { INTRINSIC_HELPERS, INTRINSICS } from '../intrinsics.js';
 import { compileModule } from '../oracle.js';
 import { f32T, u32T, vec4fT, type Expr } from '../ir/index.js';
+import { GLSL_BIT_FORMAT_PARAMETERS } from '../glsl-writer-names.js';
 import { emitGlslModule } from '../backends/glsl.js';
 import { constantSpelling } from './bit-formats.js';
 
@@ -32,16 +33,16 @@ describe('a GLSL spelling writes each argument at most once (Rule 7.9, #3080)', 
 
   it('each helper reads its parameters, and the arithmetic is WGSL’s', () => {
     expect(INTRINSIC_HELPERS['pack4x8unorm']!.def).toContain(
-      'uint(floor(0.5 + clamp(_a.x, 0.0, 1.0) * 255.0))',
+      'uint(floor(0.5 + clamp(_fv.x, 0.0, 1.0) * 255.0))',
     );
     expect(INTRINSIC_HELPERS['pack4x8snorm']!.def).toContain(
-      '(uint(int(floor(0.5 + clamp(_a.w, -1.0, 1.0) * 127.0)) & 0xFF) << 24)',
+      '(uint(int(floor(0.5 + clamp(_fv.w, -1.0, 1.0) * 127.0)) & 0xFF) << 24)',
     );
     expect(INTRINSIC_HELPERS['ldexp']!.def).toContain(
-      '_a * intBitsToFloat(((_e >> 1) + 127) << 23) * intBitsToFloat(((_e - (_e >> 1)) + 127) << 23)',
+      '_fv * intBitsToFloat(((_fe >> 1) + 127) << 23) * intBitsToFloat(((_fe - (_fe >> 1)) + 127) << 23)',
     );
     expect(INTRINSIC_HELPERS['quantizeToF16Vec2']!.def).toContain(
-      'vec2(unpackHalf2x16(packHalf2x16(vec2(_a.x, 0.0))).x, unpackHalf2x16(packHalf2x16(vec2(_a.y, 0.0))).x)',
+      'vec2(unpackHalf2x16(packHalf2x16(vec2(_fv.x, 0.0))).x, unpackHalf2x16(packHalf2x16(vec2(_fv.y, 0.0))).x)',
     );
   });
 });
@@ -126,6 +127,19 @@ describe('the helpers that a module declares', () => {
       'vec2',
     ]);
     expect(glsl).not.toContain('_pack4x8');
+  });
+});
+
+describe('an override named like a parameter of a helper', () => {
+  it.each(GLSL_BIT_FORMAT_PARAMETERS)('%s takes another name in the GLSL', (name) => {
+    const glsl = bothTake(`"use typeshade";
+const ${name}: override<i32> = 2;
+@fragment export function fs(p: builtin<"position">): vec4f {
+  return unpack4x8unorm(u32(p.x)) * ldexp(p.x, ${name});
+}
+`).result.glsl!.fragment;
+    expect(glsl).toContain(`#define ${name}_ `);
+    expect(glsl).not.toContain(`#define ${name} `);
   });
 });
 
