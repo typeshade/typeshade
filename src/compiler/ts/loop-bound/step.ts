@@ -1,4 +1,4 @@
-import type { Stmt } from '../../../core/ir/nodes.js';
+import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import { foldConstNumber } from './fold-const.js';
 import { isInduct } from './exit-compare.js';
@@ -8,33 +8,39 @@ export type Step =
   | { readonly op: 'mul'; readonly by: number }
   | { readonly op: 'div'; readonly by: number };
 
-export function readStep(update: Stmt, name: string, scope: LoweringScope): Step | undefined {
+export interface StepOperand {
+  readonly bop: '+' | '-' | '*' | '/';
+  readonly by: Expr;
+}
+
+export function stepOperand(update: Stmt, name: string): StepOperand | undefined {
   if (update.s === 'assignOp') {
-    if (!isInduct(update.target, name)) return undefined;
-    const c = foldConstNumber(update.expr, scope);
-    if (c === undefined) return undefined;
-    if (update.bop === '+') return { op: 'add', by: c };
-    if (update.bop === '-') return { op: 'add', by: -c };
-    if (update.bop === '*') return { op: 'mul', by: c };
-    if (update.bop === '/') return { op: 'div', by: c };
+    const { bop } = update;
+    const steps = bop === '+' || bop === '-' || bop === '*' || bop === '/';
+    return steps && isInduct(update.target, name) ? { bop, by: update.expr } : undefined;
+  }
+  if (update.s !== 'assign' || !isInduct(update.target, name) || update.expr.op !== 'binop') {
     return undefined;
   }
-  if (update.s === 'assign' && isInduct(update.target, name) && update.expr.op === 'binop') {
-    const e = update.expr;
-    if (e.bop === '+') {
-      const c = isInduct(e.a, name)
-        ? foldConstNumber(e.b, scope)
-        : isInduct(e.b, name)
-          ? foldConstNumber(e.a, scope)
-          : undefined;
-      return c === undefined ? undefined : { op: 'add', by: c };
-    }
-    if (e.bop === '-' && isInduct(e.a, name)) {
-      const c = foldConstNumber(e.b, scope);
-      return c === undefined ? undefined : { op: 'add', by: -c };
-    }
+  const { bop, a, b } = update.expr;
+  if ((bop === '+' || bop === '-') && isInduct(a, name)) return { bop, by: b };
+  return bop === '+' && isInduct(b, name) ? { bop, by: a } : undefined;
+}
+
+export function readStep(update: Stmt, name: string, scope: LoweringScope): Step | undefined {
+  const operand = stepOperand(update, name);
+  const by = operand && foldConstNumber(operand.by, scope);
+  if (operand === undefined || by === undefined) return undefined;
+  switch (operand.bop) {
+    case '+':
+      return { op: 'add', by };
+    case '-':
+      return { op: 'add', by: -by };
+    case '*':
+      return { op: 'mul', by };
+    case '/':
+      return { op: 'div', by };
   }
-  return undefined;
 }
 
 export function stepText(name: string, step: Step): string {

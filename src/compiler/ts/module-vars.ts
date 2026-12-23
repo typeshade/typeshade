@@ -143,7 +143,7 @@ export function collectModuleVars(
       ...(moduleAbstractConst(sourceFile, c.name) !== undefined
         ? { abstract: moduleAbstractConst(sourceFile, c.name) }
         : {}),
-      ...valueExprBinding(c),
+      ...valueExprBinding(c, scope),
     });
   }
   const writtenStatics = writtenStaticFields(sourceFile);
