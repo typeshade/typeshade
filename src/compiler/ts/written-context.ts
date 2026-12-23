@@ -35,6 +35,7 @@ export interface LinkedOrigin {
     end: number,
   ) => { readonly file: string; readonly text: string } | undefined;
   readonly placed: (name: string) => Read | undefined;
+  readonly unbound: (start: number, end: number) => boolean;
 }
 
 let LINKED_ORIGIN: LinkedOrigin | undefined;
@@ -53,6 +54,11 @@ export const isLinkedSource = (sf: SourceFile): boolean => LINKED_ORIGIN?.source
 
 export function placedReadOf(sf: SourceFile, name: string): Read | undefined {
   return LINKED_ORIGIN?.sourceFile === sf ? LINKED_ORIGIN.placed(name) : undefined;
+}
+
+export function isUnboundName(id: Identifier): boolean {
+  const sf = id.getSourceFile();
+  return LINKED_ORIGIN?.sourceFile === sf && LINKED_ORIGIN.unbound(id.getStart(sf), id.getEnd());
 }
 
 export function writtenName(id: Identifier): string {

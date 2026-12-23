@@ -672,6 +672,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **`compile()` refuses a builtin argument of a type parameter with no constraint where that is certain** (change 0201 deviation 15, Rule 12.7; surface §30). `function g<T>(v: T) { return normalize(v); }` compiled, and the editor refused it with TypeScript's `TS2769`. Both halves now give one sentence: `"T" has no constraint, so "normalize" does not take a value of it. Write a constraint that "normalize" takes.` (`TS8003`). The call must pass a parameter or a variable with the written type `T`, and the other arguments must be simple. Surface §30 lists the conditions. In every other case only the editor refuses, as before.
 - **An emulated builtin of WebGL2 runs its argument once** (#3080; Rule 7.9). GLSL ES 3.00 has no
   `pack4x8unorm`, `pack4x8snorm`, `unpack4x8unorm`, `unpack4x8snorm` or `ldexp`, and the GLSL text
   wrote the argument of each one, and of `quantizeToF16` on a vector, several times. A call that
