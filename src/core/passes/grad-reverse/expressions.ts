@@ -96,3 +96,11 @@ export function readNames(e: Expr, into: Set<string>): void {
   if (e.op === 'varref' || e.op === 'param') into.add(e.name);
   forChildren(e, (c) => readNames(c, into));
 }
+
+export const forLoop = (init: Stmt, cond: Expr, update: Stmt, body: Stmt[]): Stmt => ({
+  s: 'for',
+  init,
+  cond,
+  update,
+  body,
+});

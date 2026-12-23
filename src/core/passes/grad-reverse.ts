@@ -19,6 +19,7 @@ import {
   carries,
   eq,
   forChildren,
+  forLoop,
   ilit,
   lvalue,
   outer,
@@ -30,7 +31,7 @@ import { checkedRequest } from './grad-reverse/checked-request.js';
 import { authored } from './grad-reverse/authored-adjoint.js';
 import { headerTrips } from './grad-reverse/header-trips.js';
 import { unb } from './grad-reverse/summed-adjoint.js';
-import { dropDone, writtenRoots, type Node } from './grad-reverse/nodes.js';
+import { dropDone, rootsWrittenIn, type Node } from './grad-reverse/nodes.js';
 import { words } from './grad-reverse/tape-words.js';
 import { isUserCall } from './grad-reverse/user-call.js';
 import { collectWrittenParams } from './grad-reverse/written-params.js';
@@ -601,6 +602,7 @@ class Reverse {
     nodes: Node[];
     exits: Set<string>;
   } {
+    const before = new Set(this.locals.keys());
     this.scopes.push(new Map());
     const init = this.stmt(s.init);
     const loop = {
@@ -628,7 +630,6 @@ class Reverse {
         this.value(vref(loop.cont, BOOL), { op: 'lit', type: BOOL, value: false }, true),
       );
     }
-    iteration.push(...body.nodes, ...update.nodes);
     const stops: string[] = [];
     if (loop.brkUsed) {
       this.locals.set(loop.brk, BOOL);
@@ -638,14 +639,20 @@ class Reverse {
     }
     const returns = body.exits.has(this.doneName);
     if (returns) stops.push(this.doneName);
+    const outlives = (n: string): boolean => before.has(n) || this.ofModule.has(n);
+    const guarded = stops.length > 0 && [...rootsWrittenIn(update.nodes)].some(outlives);
+    iteration.push(
+      ...body.nodes,
+      ...(guarded
+        ? [{ k: 'if', arms: [{ cond: this.notAny(stops), body: update.nodes }] } as const]
+        : update.nodes),
+    );
     const cond: Expr =
       stops.length === 0
         ? cond0
         : { op: 'logical', type: BOOL, lop: '&&', a: cond0, b: this.notAny(stops) };
 
-    const written = new Set<string>();
-    writtenRoots(iteration, written);
-    const state = [...written].filter((n) => !inner.has(n) && n !== loop.cont);
+    const state = [...rootsWrittenIn(iteration)].filter((n) => !inner.has(n) && n !== loop.cont);
     for (const st of stops) if (!state.includes(st)) state.push(st);
 
     const trips = !loop.brkUsed && !returns ? headerTrips(s, cond0, iteration, state) : undefined;
@@ -1438,11 +1445,3 @@ class Reverse {
     });
   }
 }
-
-const forLoop = (init: Stmt, cond: Expr, update: Stmt, body: Stmt[]): Stmt => ({
-  s: 'for',
-  init,
-  cond,
-  update,
-  body,
-});

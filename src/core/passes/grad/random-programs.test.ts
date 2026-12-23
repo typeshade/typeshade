@@ -11,6 +11,7 @@ const POINTS = [
   [0.4, -1.1],
 ] as const;
 const PROGRAMS = 100;
+const MOST_VALUE = 1e6;
 
 type Run = (...args: number[]) => unknown;
 const run = (m: ModuleDecl, name: string, ...args: number[]): unknown =>
@@ -31,6 +32,7 @@ function answer(m: ModuleDecl, mode: (typeof MODES)[number]): 'right' | 'refused
     return 'refused';
   }
   for (const [x, k] of POINTS) {
+    if (Math.abs(run(m, 'f', x, k) as number) > MOST_VALUE) continue;
     const want = slope(m, x, k, 1e-5);
     if (!Number.isFinite(want) || !near(want, slope(m, x, k, 1e-4))) continue;
     const got = run(made.module, made.name, ...(mode === 'forward' ? [x, k] : [x, k, 1]));

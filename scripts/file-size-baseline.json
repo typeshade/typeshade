@@ -30,7 +30,7 @@
   "src/core/ir/nodes.ts": 550,
   "src/core/oracle.ts": 760,
   "src/core/passes/gl-compute.ts": 492,
-  "src/core/passes/grad-reverse.ts": 1448,
+  "src/core/passes/grad-reverse.ts": 1447,
   "src/core/passes/kernel-lower.ts": 756,
   "src/core/passes/memory-words.ts": 562,
   "src/core/passes/phase-split.ts": 892,
