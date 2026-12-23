@@ -2,7 +2,13 @@
 import { describe, expect, it } from 'bun:test';
 import type { Expr, FuncDecl } from '../ir/index.js';
 import { u32T, type ShaderType } from '../ir/types.js';
-import { lowerRecursion, RecursionRefusal } from './recursion.js';
+import {
+  cycleMembers,
+  cycleOf,
+  hasMachineShape,
+  lowerRecursion,
+  RecursionRefusal,
+} from './recursion.js';
 import { recursiveGroups } from './recursion/groups.js';
 
 const call = (fn: string, ...args: Expr[]): Expr => ({ op: 'call', type: u32T, fn, args });
@@ -33,6 +39,16 @@ describe('the pass that lowers a call cycle (change 0163)', () => {
     const funcs = [fn('h', ret(n)), fn('g', ret(call('h', n)))];
     const out = lowerRecursion({ funcs, vars: [], structs: [] });
     expect(out.funcs).toBe(funcs);
+  });
+
+  it('keeps the functions of a cycle as written, and no JSON holds them', () => {
+    const funcs = [fn('a', ret(call('b', n))), fn('b', ret(call('a', n))), fn('h', ret(n))];
+    const out = lowerRecursion({ funcs, vars: [], structs: [] });
+    const machine = out.funcs.find((f) => cycleOf(f) !== undefined)!;
+    expect(cycleOf({ ...machine })).toEqual(funcs.slice(0, 2));
+    expect(out.funcs.filter(hasMachineShape)).toEqual([machine]);
+    expect(cycleMembers(out.funcs)).toEqual(funcs.slice(0, 2));
+    expect(Object.keys(machine)).toEqual(['name', 'params', 'ret', 'body']);
   });
 
   it('keeps the name and signature of each function and adds one machine for the cycle', () => {
