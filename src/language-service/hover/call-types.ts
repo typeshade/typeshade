@@ -66,9 +66,13 @@ export function isRefusedCall(
   uri: string,
   call: CallExpression,
 ): boolean {
+  if (loweredTypeAt(analysis, sourceFile, call) !== undefined) return false;
   const start = call.getStart(sourceFile);
   return analysis.diagnostics.some(
     (d) =>
-      d.category === 'error' && d.fileName === uri && d.start >= start && d.start < call.getEnd(),
+      d.category === 'error' &&
+      d.fileName === uri &&
+      d.start >= start &&
+      d.start + d.length <= call.getEnd(),
   );
 }
