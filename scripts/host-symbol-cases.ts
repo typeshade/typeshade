@@ -36,6 +36,17 @@ export interface HostSymbolCase {
   readonly fragment: string;
 }
 
+const USES: readonly (readonly [string, RegExp])[] = [
+  ['the call of hostProject', /\bhostProject\(/],
+  ['the read of u_gain', /\bu_gain\b/],
+];
+
+export function requireHostUses(target: string, emitted: string): void {
+  for (const [what, pattern] of USES)
+    if (!pattern.test(emitted))
+      throw new Error(`compile-gate: host-symbols/joined: the ${target} lost ${what}`);
+}
+
 export function hostSymbolCases(): HostSymbolCase[] {
   const { module, wgsl, diagnostics } = compile(SOURCE, { fileName: 'host-symbols.shade.ts' });
   if (diagnostics.length > 0 || wgsl === undefined)
@@ -43,6 +54,8 @@ export function hostSymbolCases(): HostSymbolCase[] {
       `compile-gate: host-symbols/joined does not compile: ${diagnostics[0]?.message}`,
     );
   const vertex = emitGlslFragment(module, 'vertex', { entryPoints: true });
+  requireHostUses('WGSL', wgsl);
+  requireHostUses('GLSL', vertex.source);
   return [
     {
       id: 'host-symbols/joined',
