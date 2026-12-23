@@ -50,7 +50,8 @@ function sourceTypeName(t: ShaderType): string | undefined {
     case 'vec64':
       return `vec${t.n}f64`;
     case 'mat':
-      return t.elem === 'f32' ? `mat${t.cols}x${t.rows}` : undefined;
+      if (t.elem === 'f32') return `mat${t.cols}x${t.rows}`;
+      return t.cols === t.rows ? `mat${t.cols}<f64>` : undefined;
     case 'struct':
       return t.name;
     case 'array': {
@@ -69,8 +70,9 @@ function zeroLiteral(t: ShaderType): string | undefined {
       return t.scalar === 'bool' ? 'false' : t.scalar === 'f32' ? '0.' : '0';
     case 'f64':
       return '0.';
-    case 'vec': {
-      const zero = t.elem === 'f32' ? '0.' : '0';
+    case 'vec':
+    case 'vec64': {
+      const zero = t.kind === 'vec64' || t.elem === 'f32' ? '0.' : '0';
       return `${sourceTypeName(t)!}(${Array(t.n).fill(zero).join(', ')})`;
     }
     default:

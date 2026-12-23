@@ -61,6 +61,7 @@
 // subpath that imports this file.
 
 import { emitModule } from './backends/wgsl.js';
+import { guardSlotOf } from './fp64/wgsl-guard.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
 import type { ComputeEntry, DrawBinding, EntryBinding } from './host-entry.js';
 import type { FuseLoop, KernelFace, KernelLoop, KernelParam } from './host-kernel.js';
@@ -304,12 +305,6 @@ function merged<T extends { readonly name: string }>(
         );
     }
   return [...out.values()].map((x) => x.decl);
-}
-
-/** The `_fp64` guard binding the WGSL of a module that emulates `f64` declares, if any. */
-function guardOf(wgsl: string): { group: number; binding: number } | undefined {
-  const m = /@group\((\d+)\)\s*@binding\((\d+)\)\s*var\s+_fp64\b/.exec(wgsl);
-  return m === null ? undefined : { group: Number(m[1]), binding: Number(m[2]) };
 }
 
 function assemble(
@@ -848,7 +843,7 @@ function assemble(
   }));
   // An emulated `f64` makes the writer declare the `_fp64` guard under the `'float'` flavor, which
   // the runtime binds; the `'integer'` flavor declares none.
-  const guard = guardOf(wgsl);
+  const guard = guardSlotOf(wgsl);
   const handles: DrawBinding[] =
     guard === undefined
       ? []

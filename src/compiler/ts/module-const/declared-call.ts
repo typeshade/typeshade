@@ -9,14 +9,7 @@ import { isIdentifier, isNewExpression, isPropertyDeclaration } from 'typescript
 import { sameFile, writtenText } from '../context.js';
 import { declarationOf, importsName } from '../lower/closures.js';
 import { callsHostDeclaration } from '../host-functions/declaration.js';
-import { writtenModuleName } from '../module-names.js';
-
-export const constantShown = (
-  decl: VariableDeclaration | PropertyDeclaration,
-  sourceFile: SourceFile,
-): string =>
-  `${isPropertyDeclaration(decl) ? 'Static field' : 'Module const'} ` +
-  `"${writtenModuleName(decl, sourceFile)}"`;
+import { constantShown } from './constant-shown.js';
 
 export function declaredCallMessage(
   decl: VariableDeclaration | PropertyDeclaration,

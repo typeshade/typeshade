@@ -677,8 +677,8 @@ describe('a class named while the structs are collected, and a sentence about a 
       '}',
     ].join('\n');
     const expected = [
-      'TS8027 mat2x3<f64> has no emulated-double form: the fp64 pass carries a square matrix of ' +
-        'doubles only (mat2, mat3, mat4). Declare it mat2x3 and narrow, or use a square shape.',
+      'TS8027 mat2x3<f64> is not supported yet: a matrix of doubles is square (mat2<f64>, ' +
+        'mat3<f64> or mat4<f64>). Declare it mat2x3 and narrow, or use a square shape.',
       'TS8002 Unknown type "vec2h". Did you mean "vec2"?',
     ];
     expect(said(source)).toEqual(expected);
@@ -700,8 +700,8 @@ describe('a class named while the structs are collected, and a sentence about a 
     ].join('\n');
     const vec2h = 'TS8002 Unknown type "vec2h". Did you mean "vec2"?';
     const mat2x3 =
-      'TS8027 mat2x3<f64> has no emulated-double form: the fp64 pass carries a square matrix of ' +
-      'doubles only (mat2, mat3, mat4). Declare it mat2x3 and narrow, or use a square shape.';
+      'TS8027 mat2x3<f64> is not supported yet: a matrix of doubles is square (mat2<f64>, ' +
+      'mat3<f64> or mat4<f64>). Declare it mat2x3 and narrow, or use a square shape.';
     for (const [body, call] of [
       ['function g() { return vh[0].x; }', 'o[0] = g();'],
       ['function g(i: u32) { return f32(mnd[i].x); }', 'o[0] = g(u32(0)) * 2.;'],

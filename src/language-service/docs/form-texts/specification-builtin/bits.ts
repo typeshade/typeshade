@@ -73,7 +73,7 @@ export const BIT_FORM_TEXTS: FormTexts = merged(
       t.insert,
     ),
     'fn ldexp<N: num, T: f32_f16, U: i32>(vec<N, T>, vec<N, U>) -> vec<N, T>': shaped(
-      { kind: 'vec', domain: 'f32_f16', names: ['x', 'e'], fixed: [1] },
+      { kind: 'vec', domain: 'f32_f16', names: ['x', 'e'], fixed: [1], f64: true },
       {
         params: [t.ldexp.value, t.ldexp.vectorExponent],
         returns: t.ldexp.returns,
@@ -81,7 +81,7 @@ export const BIT_FORM_TEXTS: FormTexts = merged(
     ),
     'fn ldexp<T: f32_f16, U: i32>(T, U) -> T': {
       ...shaped(
-        { kind: 'scalar', domain: 'f32_f16', names: ['x', 'e'], fixed: [1] },
+        { kind: 'scalar', domain: 'f32_f16', names: ['x', 'e'], fixed: [1], f64: true },
         {
           params: [t.ldexp.value, t.ldexp.scalarExponent],
           returns: t.ldexp.returns,
@@ -93,7 +93,7 @@ export const BIT_FORM_TEXTS: FormTexts = merged(
       },
     },
     'ldexp(T, Numeric)': shaped(
-      { kind: 'generic', domain: 'f32_f16', names: ['x', 'e'], fixed: [1] },
+      { kind: 'generic', domain: 'f32_f16', names: ['x', 'e'], fixed: [1], f64: true },
       {
         params: [t.ldexp.value, t.ldexp.genericExponent],
         returns: t.ldexp.returns,

@@ -443,7 +443,7 @@ declare const ps: storage<array<vec3f64>, "read_write">;
     expect(code).toContain(', wgsl: __ts_wgsl, wgslInteger: __ts_wgsl_integer };');
     const integer = /const __ts_wgsl_integer = ("(?:[^"\\]|\\.)*");/.exec(code)![1]!;
     expect(JSON.parse(integer) as string).not.toContain('_fp64');
-    expect(JSON.parse(integer) as string).toContain('fn df64_ipack');
+    expect(JSON.parse(integer) as string).toContain('fn df64_rounded');
     const plain = face(`"use typeshade";
 declare const xs: storage<array<f32>, "read_write">;
 @compute([64]) export function twice(gid: builtin<"global_invocation_id">) {

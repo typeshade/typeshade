@@ -11,7 +11,7 @@ const REFUSALS: readonly Row[] = [
     'an f64 matrix as a vertex attribute',
     '@vertex export function vs(m: location<0, mat2<f64>>): vec4 { return vec4(0.) }',
     'TS8038',
-    'Parameter "m" carries mat2x2<f64>: a vertex attribute is one slot per @location, and only a scalar f64 fits one — this shape needs more. Narrow it with f32(x), or compute the double in the stage that needs it — a uniform or storage binding carries an f64 and every stage can read one.',
+    'Parameter "m" carries mat2x2<f64>: a vertex attribute is one slot per @location, and only a scalar f64 fits one — a wider one is not supported yet. Narrow it with f32(x), or compute the double in the stage that needs it — a uniform or storage binding carries an f64 and every stage can read one.',
   ],
   [
     'a parameter marked @location in a function that is not an entry',
@@ -191,13 +191,13 @@ const REFUSALS: readonly Row[] = [
     'a vec64 vertex attribute',
     '@vertex export function vs(x: location<0, vec2d>): vec4 { return vec4(0.) }',
     'TS8038',
-    'Parameter "x" carries vec2f64: a vertex attribute is one slot per @location, and only a scalar f64 fits one — this shape needs more. Narrow it with f32(x), or compute the double in the stage that needs it — a uniform or storage binding carries an f64 and every stage can read one.',
+    'Parameter "x" carries vec2f64: a vertex attribute is one slot per @location, and only a scalar f64 fits one — a wider one is not supported yet. Narrow it with f32(x), or compute the double in the stage that needs it — a uniform or storage binding carries an f64 and every stage can read one.',
   ],
   [
     'an array of f64 as a vertex attribute',
     '@vertex export function vs(m: location<0, array<f64, 2>>): vec4 { return vec4(0.) }',
     'TS8038',
-    'Parameter "m" carries array<f64, 2>: a vertex attribute is one slot per @location, and only a scalar f64 fits one — this shape needs more. Narrow it with f32(x), or compute the double in the stage that needs it — a uniform or storage binding carries an f64 and every stage can read one.',
+    'Parameter "m" carries array<f64, 2>: a vertex attribute is one slot per @location, and only a scalar f64 fits one — a wider one is not supported yet. Narrow it with f32(x), or compute the double in the stage that needs it — a uniform or storage binding carries an f64 and every stage can read one.',
   ],
   [
     'an f64 entry result',
@@ -209,7 +209,7 @@ const REFUSALS: readonly Row[] = [
     'an f64 field of an entry IO struct',
     'interface S { pos: builtin<"position">; x: location<0, f64> }\n@vertex export function vs(): S { return { pos: vec4(0.), x: 1.0 } }',
     'TS8038',
-    'Struct "S" field "x", a vertex output, carries f64: the fp64 pass carries no emulated double in an entry IO struct, whichever direction it faces — a scalar one rides a bare @location parameter, if that is what you meant. Narrow it with f32(x), or compute the double in the stage that needs it — a uniform or storage binding carries an f64 and every stage can read one.',
+    'Struct "S" field "x", a vertex output, carries f64: an emulated double in an entry IO struct is not supported yet, whichever direction it faces — a scalar one rides a bare @location parameter, if that is what you meant. Narrow it with f32(x), or compute the double in the stage that needs it — a uniform or storage binding carries an f64 and every stage can read one.',
   ],
   [
     'a return type that names no type',

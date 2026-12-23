@@ -19,10 +19,6 @@ export const COMPARISON_TEXTS: SpecificationBuiltinTexts['comparison'] = {
       `The \`${scalarType}\` that every component of \`a\` is compared with.`,
     broadcastResult: (which, type) =>
       `A \`${type}\`. Each component is ${LESSER_OR_GREATER[which]} of that component of \`a\` and \`b\`.`,
-    wideFirst: (type) => `The first \`${type}\` to compare.`,
-    wideSecond: (type) => `The second \`${type}\` to compare.`,
-    wideResult: (which, type) =>
-      `A \`${type}\`. Each component is ${LESSER_OR_GREATER[which]} of the same components of \`a\` and \`b\`.`,
     wideScalarParam: 'The scalar that every component of `a` is compared with.',
     elementType: 'The element type of `xs`.',
     arrayParam: 'The array whose elements to compare.',

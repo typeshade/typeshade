@@ -287,11 +287,10 @@ function isFoldableStepType(t: ShaderType): boolean {
 }
 
 function stepHint(t: ShaderType): string {
-  if (!isVec(t)) return '';
-  const one = t.elem === 'f32' ? '1.' : t.elem === 'i32' || t.elem === 'u32' ? '1' : undefined;
-  if (one === undefined) return '';
-  const suffix = t.elem === 'f32' ? '' : t.elem === 'i32' ? 'i' : 'u';
-  return `, e.g. v = v + vec${t.n}${suffix}(${Array.from({ length: t.n }, () => one).join(', ')})`;
+  if (!isVec(t) && !isVec64(t)) return '';
+  if (isVec(t) && t.elem === 'bool') return '';
+  const one = isVec64(t) || t.elem === 'f32' ? '1.' : '1';
+  return `, e.g. v = v + ${authorTypeText(t)}(${Array.from({ length: t.n }, () => one).join(', ')})`;
 }
 
 function isSteppable(t: ShaderType): boolean {

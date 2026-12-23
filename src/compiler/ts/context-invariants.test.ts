@@ -116,8 +116,8 @@ describe('the remedy a read-only storage binding names', () => {
       COMPUTE('declare const mnd: storage<mat2x3<f64>>;', '  mnd[0] = mnd[0];'),
     );
     const refusal =
-      'typeshade TS8027: mat2x3<f64> has no emulated-double form: the fp64 pass carries a square ' +
-      'matrix of doubles only (mat2, mat3, mat4). Declare it mat2x3 and narrow, or use a square shape.';
+      'typeshade TS8027: mat2x3<f64> is not supported yet: a matrix of doubles is square (mat2<f64>, ' +
+      'mat3<f64> or mat4<f64>). Declare it mat2x3 and narrow, or use a square shape.';
     expect(halves.compiler).toEqual([refusal]);
     expect(halves.editor.filter((l) => l.startsWith('typeshade'))).toEqual([refusal]);
   });

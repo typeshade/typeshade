@@ -108,7 +108,8 @@ function lowerOne(
       diag(
         sourceFile,
         decl,
-        `override "${name}" must be f32, i32, u32 or bool, not ${authorTypeText(type)}.`,
+        `override "${name}" must be f32, i32, u32 or bool, not ${authorTypeText(type)}.` +
+          (k === 'f64' ? ` An override of a double is not supported yet.` : ''),
       ),
     );
     return undefined;

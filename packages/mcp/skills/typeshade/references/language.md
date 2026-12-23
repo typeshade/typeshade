@@ -10,10 +10,10 @@ compiler's normative surface, `docs/use-typeshade-surface.md` in `typeshade/type
   and `const enum`; `namespace`; module constants (`const K: f32 = 2.`); overrides
   (`const q: override<f32> = 1.`); resources (`declare const`); module variables
   (a top-level `let`); `"enable <extension>"` directives; `import` and `export`.
-- A scalar `f64` module constant folds at compile time: `const TAU2: f64 = 2 * Math.PI`. Its
-  initializer may use literals, `Math` constants, earlier scalar constants, `f64(...)`, `+ - * /`
-  and `abs`, `cos`, `floor`, `fract`, `max`, `min`, `mix`, `round`, `sin` and `sqrt`. A value that
-  is not finite is `TS8003`. An `f32(...)` inside it rounds to `f32` there.
+- A module constant of `f64` folds at compile time: `const TAU2: f64 = 2 * Math.PI`. Its
+  initializer may use literals, `Math` constants, earlier constants, `f64(...)`, the arithmetic
+  operators and the math builtins. A vector, a matrix, a list or a struct of doubles folds too. A
+  scalar value that is not finite is `TS8003`. An `f32(...)` inside it rounds to `f32` there.
 - Refused at the top level: an expression, an `if` or a `var` (`TS8014`), `declare function`
   (`TS8020`).
 - `export` is conventional on entries and helpers, and is what another shader file imports.
@@ -123,19 +123,19 @@ publishes for host code. Write `typeshade` first, so plain `tsc` with `customCon
 
 ## Types
 
-| Kind            | Spellings                                                                                                                                                             | Notes                                                                                     |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| scalars         | `f32` `i32` `u32` `bool`                                                                                                                                              | `boolean` is `bool`; `number` takes its width from its uses; `string`, `any` are `TS8002` |
-| emulated double | `f64`, `vec2f64` `vec3f64` `vec4f64` (also `vec2d` ...)                                                                                                               | two f32s; a few operations only; never on stage input or output (`TS8038`)                |
-| float vectors   | `vec2` `vec3` `vec4`, the same as `vec2f` ..., `vec3<f32>`                                                                                                            |                                                                                           |
-| other vectors   | `vec2i` ... `vec4i`, `vec2u` ... `vec4u`, `vec2b` ... `vec4b`                                                                                                         | a `vecNb` is what comparing two vectors gives                                             |
-| matrices        | `mat2` `mat3` `mat4`, every `matCxR` (`mat2x3`, `mat4x3` ...) and WGSL's `matCxRf` aliases (`mat4x4f`)                                                                | column-major: `m[j]` is column `j`                                                        |
-| arrays          | `array<T, N>`; `array<T>` runtime-sized, storage only                                                                                                                 | `T[]` is `array<T>` where that is accepted; an array of arrays is refused, so flatten     |
-| tuples          | `[f32, f32]` is `array<f32, 2>`                                                                                                                                       | a mixed tuple is refused: declare a struct                                                |
-| structs         | `class`, `interface`, `type X = { ... }`                                                                                                                              | the same struct; an IO field's type may be `builtin<...>` or `location<...>`              |
-| enums           | numeric `enum`, `const enum`                                                                                                                                          | members are `i32` constants; a string member is `TS8003`                                  |
-| aliases         | `type Meters = f32`                                                                                                                                                   |                                                                                           |
-| handles         | `texture_2d<f32>`, `texture_2d_array`, `texture_cube`, `texture_3d`, `texture_depth_2d`, `sampler`, `sampler_comparison`, `texture_storage_2d<"rgba8unorm", "write">` | declared bare and `const`                                                                 |
+| Kind            | Spellings                                                                                                                                                             | Notes                                                                                                   |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| scalars         | `f32` `i32` `u32` `bool`                                                                                                                                              | `boolean` is `bool`; `number` takes its width from its uses; `string`, `any` are `TS8002`               |
+| emulated double | `f64`, `vec2f64` `vec3f64` `vec4f64` (also `vec2d` ...)                                                                                                               | two f32s; the operations of an `f32`, but no bits or packing; never on stage input or output (`TS8038`) |
+| float vectors   | `vec2` `vec3` `vec4`, the same as `vec2f` ..., `vec3<f32>`                                                                                                            |                                                                                                         |
+| other vectors   | `vec2i` ... `vec4i`, `vec2u` ... `vec4u`, `vec2b` ... `vec4b`                                                                                                         | a `vecNb` is what comparing two vectors gives                                                           |
+| matrices        | `mat2` `mat3` `mat4`, every `matCxR` (`mat2x3`, `mat4x3` ...) and WGSL's `matCxRf` aliases (`mat4x4f`)                                                                | column-major: `m[j]` is column `j`                                                                      |
+| arrays          | `array<T, N>`; `array<T>` runtime-sized, storage only                                                                                                                 | `T[]` is `array<T>` where that is accepted; an array of arrays is refused, so flatten                   |
+| tuples          | `[f32, f32]` is `array<f32, 2>`                                                                                                                                       | a mixed tuple is refused: declare a struct                                                              |
+| structs         | `class`, `interface`, `type X = { ... }`                                                                                                                              | the same struct; an IO field's type may be `builtin<...>` or `location<...>`                            |
+| enums           | numeric `enum`, `const enum`                                                                                                                                          | members are `i32` constants; a string member is `TS8003`                                                |
+| aliases         | `type Meters = f32`                                                                                                                                                   |                                                                                                         |
+| handles         | `texture_2d<f32>`, `texture_2d_array`, `texture_cube`, `texture_3d`, `texture_depth_2d`, `sampler`, `sampler_comparison`, `texture_storage_2d<"rgba8unorm", "write">` | declared bare and `const`                                                                               |
 
 ### Optional and nullable values
 

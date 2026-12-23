@@ -98,10 +98,10 @@ export interface CompileResult {
    * driver may reassociate or fuse (`pow`, `mix`, `fma`, `fract`, the matrix products), a
    * derivative, a filtered texture read or gather, an operation the GLSL ES 3.00 spelling may
    * answer differently (`ldexp`, the `pack` builtins), and every emulated `f64` arithmetic
-   * operator and bounded builtin, each with the spec's bound in words, its count and where it
-   * occurs. Empty when every operation has one answer, so a GPU result and the CPU oracle can
-   * differ only by the oracle's own rounding. Computed on the front end's IR even when
-   * `diagnostics` has an error, since a partial module still says what it uses. See
+   * operator, rounding builtin and bounded builtin, each with the spec's bound in words, its
+   * count and where it occurs. Empty when every operation has one answer, so a GPU result and
+   * the CPU oracle can differ only by the oracle's own rounding. Computed on the front end's IR
+   * even when `diagnostics` has an error, since a partial module still says what it uses. See
    * {@link determinismReport}.
    */
   readonly determinism: readonly DeterminismEntry[];

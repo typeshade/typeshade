@@ -42,6 +42,29 @@ describe('a loop counter beside a float operand (change 0207)', () => {
   });
 
   it.each([
+    ['d += @;'],
+    ['d += d * @ - @ / d;'],
+    ['d %= @ + 1;'],
+    ['d += d % (@ + 1) + @ % d;'],
+    ['d += d ** @ + @ ** d;'],
+    ['if (d < @ || @ === d) { s += 1.; }'],
+    ['e = e * @ + e / (@ + 1);'],
+    ['e = e % (@ + 1) - @ % e;'],
+    ['e *= @; e %= @ + 1;'],
+    ['m = m * @ + @ * m;'],
+    ['m *= @;'],
+  ])('reads %s with f64(i) beside doubles', (body) => {
+    const wgsl = (counter: string): string =>
+      wgslOf(
+        `let d = f64(p); let e = vec2f64(d); let m = mat2<f64>(e, e);
+         ${body.replaceAll('@', counter)} s += f32(d) + f32((m * e).x);`,
+        'let i = 0; i < i32(p); i++',
+      );
+    expect(wgsl('i')).toBe(wgsl('f64(i)'));
+    expect(wgsl('i')).toContain('df64_fromI32(i,');
+  });
+
+  it.each([
     ['a u32 bound', 'let i = 0; i < a.length; i++'],
     ['two names', 'let i = 0, j = 3; i < 40; i++, j--'],
     ['two tests', 'let i = 0; i < 40 && s < 9.; i++'],
