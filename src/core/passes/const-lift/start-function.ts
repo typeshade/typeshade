@@ -3,6 +3,7 @@
 
 import type { Expr, FuncDecl, ModuleDecl, ModuleVarDecl, Stmt } from '../../ir/nodes.js';
 import { boolT, voidT } from '../../ir/types.js';
+import { hostSpellingsOf } from '../../host-spelling.js';
 import { eachExpr, eachStmtExpr } from '../../ir/visit.js';
 import { asModuleConstant } from '../constant-literals.js';
 import { collectLocals } from '../opt/expr-utils/statements.js';
@@ -85,7 +86,13 @@ export function startInFunctions(
   fresh: (name: string) => string,
   settle: (initializer: Expr) => Expr,
 ): ModuleDecl {
-  const starts = new Map(late.map((v) => [v.name, startOf(v, fresh, settle)]));
+  const host = new Set([...hostSpellingsOf(m, 'wgsl'), ...hostSpellingsOf(m, 'glsl')]);
+  const free = (name: string): string => {
+    let spelling = fresh(name);
+    while (host.has(spelling)) spelling = fresh(name);
+    return spelling;
+  };
+  const starts = new Map(late.map((v) => [v.name, startOf(v, free, settle)]));
   const all = [...starts.values()];
   return {
     ...m,

@@ -3,10 +3,11 @@
 
 import { describe, expect, it } from 'bun:test';
 import { emitGlslFragment } from '../../core/backends/glsl.js';
-import { emitFragment } from '../../core/backends/wgsl.js';
+import { emitFragment, emitModule } from '../../core/backends/wgsl.js';
 import { compileModule } from '../../core/oracle.js';
 import { settleConstExprs } from '../../core/passes/const-expr.js';
 import type { EntryOwner } from '../../core/passes/const-lift.js';
+import { obfuscate } from '../../emit-prod.js';
 import { bothTake } from '../../testing/both-halves.js';
 
 const DECLARED = `"use typeshade";
@@ -154,5 +155,44 @@ export function h(): f32 { return K; }
 `).result;
     expect(wgsl).toContain('fn _k_start_K_() {');
     expect(wgsl).toContain('fn _k_start_K() -> f32 {\n  _k_start_K_();');
+  });
+
+  it('gives the generated names no name of a host symbol', () => {
+    const { module } = bothTake(
+      `${DECLARED}declare function _k_start_K(): f32;
+declare const _k_started_K: extern<f32>;
+export function h(): f32 { return K + _k_start_K() + _k_started_K; }
+`,
+      { allowedWarnings: ['Backend emit failed: the module needs host symbols'] },
+    ).result;
+    for (const text of [emitFragment(module).source, emitGlslFragment(module).source]) {
+      expect(text).toContain('_k_start_K_();');
+      expect(text).toContain('_k_started_K_ = true;');
+    }
+  });
+
+  it('starts a static field, a held function and a double on both targets', () => {
+    const source = `"use typeshade";
+const C = 1. / 0.;
+class A { static K: f32 = C; static bump(): void { A.K += 1.; } }
+const twice = (x: f32): f32 => x * 2.;
+let o: f64 = f64(1e38) * 10.;
+export function h(): f32 { A.bump(); return twice(A.K) + f32(o); }
+`;
+    const { result } = bothTake(source);
+    for (const text of [result.wgsl!, result.glsl!.library!]) {
+      expect(text).toContain('_k_start_A_K();');
+      expect(text).toContain('_k_start_o();');
+    }
+  });
+
+  it('keeps each call and each name through obfuscate', () => {
+    const { module } = bothTake(LIBRARY).result;
+    const renames = new Map<string, string>();
+    const text = emitModule(module, { plugins: obfuscate({ renames }) });
+    const start = renames.get('_k_start_K')!;
+    expect(text.split(`${start}()`)).toHaveLength(3);
+    expect(text).toContain('var<private>_k_started_K:bool=false;');
+    expect(text).toContain('_k_started_K=true;K=');
   });
 });
