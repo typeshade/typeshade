@@ -8600,8 +8600,8 @@ TypeScript, and an array of objects follows rules 3 and 4 of §70.
 - a function that takes the array itself from a runtime-sized one, which no function can take:
   it reads the binding by its name instead;
 - a function handed over by its name that writes its element, on a kernel function's array with no
-  size, on an array that a call gives back and that may have a name already, or on a new array
-  where no local can hold it, which is not supported yet (`TS8099`, §70);
+  size, or on an array that a call gives back and that may have a name already, which is not
+  supported yet (`TS8099`, §70);
 - a second argument to `map`, `forEach`, `some` or `every` (`thisArg`), since an arrow function
   reads the `this` around it already;
 - every refusal Rule 8.18 makes of a function handed over: one that does not fit, a builtin or a
@@ -12373,8 +12373,9 @@ parameter, each call writes the element of `q`. Where the compiler cannot write 
 place, the call is `TS8099`, not supported yet (change 0142, stage 2). The array is a kernel
 function's array with no size, or one that a call gives back and that may have a name already
 (`b.me().cells.forEach(set)`). A new array, `make().forEach(set)`, is accepted, also in the condition
-of a loop, where each turn gets a new array. So is `same(q).forEach(set)`, where `same` is a function of the file that only returns its parameter. A `reduce` whose function writes the
-object it starts from is refused in the same way, unless that object is new and the function
+of a loop, where each turn gets a new array. So is `same(q).forEach(set)`, where `same` is a function
+of the file that only returns its parameter, and no other argument has an effect. A `reduce` whose
+function writes the object it starts from is refused in the same way, unless that object is new and the function
 returns it. The sentence says to write a `for` loop that calls the function. An arrow function
 written there takes values, so a write to its parameter is `TS8018`.
 
@@ -12636,7 +12637,9 @@ turn has a new value. Refused as `TS8073`, with the edit:
   object that already has a name. Passing it on from an expression is not supported yet
   (change 0142, stage 2): name it first, const r = pick(a, a), and pass r.` A `const` of a call
   of a function whose every `return` names one parameter is the same place (rule 1), so
-  `const r = id(a)` and `nudge(r)` is accepted.
+  `const r = id(a)` and `nudge(r)` is accepted. `nudge(id(a))` is accepted too where `id` is a
+  function of the file that does nothing but return its parameter, and no other argument has an
+  effect: the call passes `a`.
 
 **What each target writes.** The IR marks the parameter as one the callee writes through,
 which is what a method that changes its object already is, and each target spells it its own

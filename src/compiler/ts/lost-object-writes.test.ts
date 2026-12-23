@@ -572,6 +572,23 @@ describe('a function handed to an array method by its name (#2814)', () => {
     );
   });
 
+  it('refuses the array of a function where another argument has an effect', () => {
+    bothRefuse(
+      called(
+        'function keep(q: array<Cell, 2>, n: f32): array<Cell, 2> { return q; } ' +
+          'function step(c: Cell): f32 { c.v += 1.; return c.v; }',
+        `${CELL} ${CELLS} keep(q, step(d)).forEach(set); return q[0].v + d.v;`,
+      ),
+      'TS8099',
+      forLoop(
+        'set',
+        'c',
+        '"keep(q, step(d))" may be an array that already has a name',
+        'keep(q, step(d)).forEach',
+      ),
+    );
+  });
+
   it("refuses a kernel function's array with no size", () => {
     bothRefuse(
       `${HEAD}export function k(q: array<Cell>): void { q.forEach(set); }`,

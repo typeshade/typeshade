@@ -2,7 +2,6 @@
 import { SyntaxKind } from 'typescript/ast';
 import type { Expression, SourceFile } from 'typescript/ast';
 import {
-  isCallExpression,
   isElementAccessExpression,
   isIdentifier,
   isParenthesizedExpression,
@@ -12,7 +11,7 @@ import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { writeRules, type LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
-import { isNewObject, onlyGivesBack, returnsNewOrParameter } from '../../new-object.js';
+import { givenObject, isNewObject, returnsNewOrParameter } from '../../new-object.js';
 import { functionsRunAsACallback } from '../../object-reference/held-functions.js';
 import { bare, rootOf } from '../../object-reference/places.js';
 import { canRunAhead } from '../hoist-order.js';
@@ -97,9 +96,7 @@ export function writtenReceiver(
 }
 
 function placeIn(receiver: Expression): Expression | undefined {
-  const e = bare(receiver);
-  const given = isCallExpression(e) ? onlyGivesBack(e) : undefined;
-  if (given !== undefined) return placeIn(given);
+  const e = givenObject(receiver);
   return isPlace(e) ? e : undefined;
 }
 

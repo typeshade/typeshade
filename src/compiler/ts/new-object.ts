@@ -49,6 +49,7 @@ import {
   writeTargets,
   writesAnObject,
 } from './object-reference/places.js';
+import { hasEffect } from './lower/hoist-order.js';
 import { nodeRunTable } from './source-file/run-state.js';
 
 export function isNewObject(e: Expression, sourceFile: SourceFile, lowered?: ShaderType): boolean {
@@ -263,10 +264,17 @@ export function returnsItsParameter(callee: FunctionDeclaration): number | undef
   return ok ? at : undefined;
 }
 
-export function onlyGivesBack(call: CallExpression): Expression | undefined {
+function onlyGivesBack(call: CallExpression): Expression | undefined {
   const callee = fileFunction(call);
   const at = callee === undefined ? undefined : returnsItsParameter(callee);
-  return at === undefined || callee?.body?.statements.length !== 1 ? undefined : call.arguments[at];
+  if (at === undefined || callee?.body?.statements.length !== 1) return undefined;
+  return call.arguments.some((a, i) => i !== at && hasEffect(a)) ? undefined : call.arguments[at];
+}
+
+export function givenObject(e: Expression): Expression {
+  const x = bare(e);
+  const given = isCallExpression(x) ? onlyGivesBack(x) : undefined;
+  return given === undefined ? x : givenObject(given);
 }
 
 export function aliasedCall(

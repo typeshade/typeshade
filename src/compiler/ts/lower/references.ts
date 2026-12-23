@@ -16,7 +16,7 @@ import {
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../optional.js';
-import { isNewObject } from '../new-object.js';
+import { givenObject, isNewObject } from '../new-object.js';
 import type {
   BindingDecl,
   Expr,
@@ -40,8 +40,10 @@ import {
 } from '../context.js';
 import { diagnosticAtSpan, makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
+import { bare as bareObject } from '../object-reference/places.js';
 import { writesArgument } from '../object-reference/written.js';
 import { checkPlaceWritable } from './statement/writable.js';
+import { withoutHoists } from './on-trial.js';
 import { canRunAhead } from './hoist-order.js';
 import { refuseLostObjectWrites } from './caller-object-writes.js';
 
@@ -90,7 +92,12 @@ export function lowerReferenceArgument(
     return undefined;
   };
   const takes = writesItsParameter(param, shown);
-  const place = bare(arg);
+  const place = givenObject(arg);
+  if (place !== bareObject(arg)) {
+    const errors = diagnostics.length;
+    withoutHoists(scope, () => scope.lower.expression(arg, sourceFile, scope, diagnostics));
+    if (diagnostics.length > errors) return undefined;
+  }
   if (isIdentifier(place)) {
     const held = scope.resolve(place.text);
     if (held !== undefined && writeRules(held).reference === true) {

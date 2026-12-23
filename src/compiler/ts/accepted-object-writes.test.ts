@@ -219,6 +219,26 @@ const objects: readonly Case[] = [
   ['that array, asked with some', '', 'if (same(q).some(over)) { s = 1.; }'],
   ['a new array', '', 'make().forEach(set);'],
   ['a new array, asked with some', '', 'if (make().some(over)) { s = 1.; }'],
+  ['the object a function gives back as it is, handed on', '', 's = q[0].v + go(same(q)) * 10.;'],
+  ['that object, handed on through two calls', '', 's = go(same(same(q)));'],
+  [
+    'that object, handed to a function that writes it itself',
+    'function put(q: array<Cell, 2>): f32 { q[0].v += 1.; return q[0].v; }',
+    's = q[0].v + put(same(q)) * 10.;',
+  ],
+  [
+    'an element, given back and handed on',
+    'function one(c: Cell): Cell { return c; } ' +
+      'function at(c: Cell): i32 { c.v += 1.; return 1; }',
+    'set(one(q[at(d)]));',
+  ],
+  [
+    'a parameter, given back and handed on in a method',
+    'class K { go(p: array<Cell, 2>): f32 { return go(same(p)); } }',
+    's = new K().go(q);',
+  ],
+  ['a new array, given back and handed on', '', 's = go(same(make()));'],
+  ['an array given back in the test of a loop', '', 'while (go(same(q)) < 12.) { s += 1.; }'],
   ['an accumulator that starts new', '', 's = q.reduce(count, new Cell()).v;'],
   [
     'an accumulator that starts new, over the array of a returned this',
