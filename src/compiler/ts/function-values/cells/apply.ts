@@ -2,7 +2,7 @@
 import type { Node, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl, ModuleVarDecl, Stmt, StructDecl } from '../../../../core/ir/nodes.js';
 import { u32T, type ShaderType } from '../../../../core/ir/types.js';
-import { eachExpr, mapChildren, mapStmtExpr } from '../../../../core/ir/visit.js';
+import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../../../core/ir/visit.js';
 import { typeLayout } from '../../../../core/reflect/layout.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { CollectedStruct } from '../../struct-model.js';
@@ -38,9 +38,8 @@ function passedIndex(at: Rewrite, a: Expr, site: Node): Expr {
 function rewriteExpr(at: Rewrite, e: Expr): Expr {
   const mine = e.op === 'call' ? at.indexed.get(e.fn) : undefined;
   if (e.op === 'call' && mine !== undefined) {
-    const { declRef: _, ...call } = e;
     return {
-      ...call,
+      ...e,
       args: e.args.map((a, i) => {
         const site = mine.get(i);
         return site === undefined ? rewriteExpr(at, a) : passedIndex(at, a, site);
@@ -91,6 +90,17 @@ function rewriteFunction(f: FuncDecl, at: Rewrite): FuncDecl {
   );
   const rest = f.body.map((s) => rewriteStmt(at, s));
   return { ...f, params, body: [...entry, ...rest] };
+}
+
+function linkCalls(funcs: readonly FuncDecl[], indexed: Indexed): void {
+  const byName = new Map(funcs.map((f) => [f.name, f]));
+  const link = (e: Expr): void =>
+    eachExpr(e, (x) => {
+      const decl = x.op === 'call' && indexed.has(x.fn) ? byName.get(x.fn) : undefined;
+      if (decl !== undefined) (x as { declRef?: FuncDecl }).declRef = decl;
+    });
+  const walk = (s: Stmt): void => eachStmtExpr(s, link, walk);
+  if (indexed.size > 0) for (const f of funcs) f.body.forEach(walk);
 }
 
 class Declarations extends Map<string, StructDecl> {
@@ -145,6 +155,7 @@ export function applyCells(
       by.size === 0 && indexed.size === 0 ? f : rewriteFunction(f, { by, indexed, structs }),
     );
   });
+  linkCalls(rewritten, indexed);
   const kinds = usedKinds(rewritten);
   if (kinds.length === 0) {
     funcs.splice(0, funcs.length, ...rewritten);

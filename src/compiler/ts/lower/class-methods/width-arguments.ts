@@ -7,6 +7,7 @@ import { isImplicitParameter, takesWidthCopies } from '../../implicit-parameters
 import { lowerReferenceArgument } from '../references.js';
 import type { ClassFunction } from './model.js';
 import { ownParameters } from '../../structs/field-function.js';
+import { lowerIntoPlace } from '../counter-reading.js';
 
 export interface WidthArguments {
   readonly argTypes: (ShaderType | undefined)[];
@@ -41,13 +42,7 @@ export function lowerWidthArguments(
     const value =
       param?.mode === 'inout'
         ? lowerReferenceArgument(arg, param, cf.shown, sourceFile, scope, diagnostics)
-        : scope.lower.expression(
-            arg,
-            sourceFile,
-            scope,
-            diagnostics,
-            implicit ? undefined : param?.type,
-          );
+        : lowerIntoPlace(arg, implicit ? undefined : param?.type, sourceFile, scope, diagnostics);
     if (value === undefined) return undefined;
     values.push(value);
     argTypes.push(value.type);
