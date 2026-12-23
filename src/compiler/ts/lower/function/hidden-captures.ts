@@ -6,6 +6,22 @@ import { capturedName, type CaptureBinding } from '../local-functions/captures.j
 import { hiddenNames } from '../local-functions/hidden-names.js';
 import { shiftParamDefaults } from '../param-defaults.js';
 
+export function withHandedCaptures(
+  own: readonly CaptureKey[],
+  targets: readonly { readonly fn: FuncDecl }[],
+  known: ReadonlyMap<string, readonly CaptureKey[]>,
+): CaptureKey[] {
+  const keys = [...own];
+  for (const t of targets) {
+    for (const k of known.get(t.fn.name) ?? []) {
+      if (keys.includes(k)) continue;
+      if (k === THIS_CAPTURE) keys.unshift(k);
+      else keys.push(k);
+    }
+  }
+  return keys;
+}
+
 export function takeHiddenCaptures(
   targets: readonly { readonly fn: FuncDecl }[],
   stub: FuncDecl,
@@ -15,14 +31,7 @@ export function takeHiddenCaptures(
   readonly keys: CaptureKey[];
   readonly captures: CaptureBinding[];
 } {
-  const keys: CaptureKey[] = [];
-  for (const t of targets) {
-    for (const k of known.get(t.fn.name) ?? []) {
-      if (keys.includes(k)) continue;
-      if (k === THIS_CAPTURE) keys.unshift(k);
-      else keys.push(k);
-    }
-  }
+  const keys = withHandedCaptures([], targets, known);
   const hiddenName = hiddenNames(stub.params, scope.calleeTable());
   const captures: CaptureBinding[] = [];
   const hidden = keys.map((k): FuncDecl['params'][number] => {

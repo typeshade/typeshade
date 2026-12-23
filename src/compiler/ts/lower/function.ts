@@ -105,7 +105,7 @@ import { handedSignatures } from './function/handed-signatures.js';
 import { classOuterNames, classSelf } from './function/class-self.js';
 import { withoutValueArguments } from '../function-values/arguments.js';
 import { ownLocalParameters, ownMemberParameters } from '../function-values/held-parameters.js';
-import { takeHiddenCaptures } from './function/hidden-captures.js';
+import { takeHiddenCaptures, withHandedCaptures } from './function/hidden-captures.js';
 import { hasCallerCopies, isHostCopy } from './function/exported-copies.js';
 import { bindParameters } from './function/bind-parameters.js';
 import { collectClassFunctions } from './class-methods.js';
@@ -1129,14 +1129,7 @@ export function lowerSourceFunctions(
       const called = outerHanded.get(param);
       return called === undefined ? [] : (file.captures.get(called.name) ?? []);
     }).filter((k) => k !== THIS_CAPTURE || thisWhereCalled(scope) !== undefined);
-    const keys = [...mine];
-    for (const x of targets) {
-      for (const k of file.captures.get(x.fn.name) ?? []) {
-        if (keys.includes(k)) continue;
-        if (k === THIS_CAPTURE) keys.unshift(k);
-        else keys.push(k);
-      }
-    }
+    const keys = withHandedCaptures(mine, targets, file.captures);
     const emitted = freshName(
       [name, widths?.suffix ?? '', ...targets.map((x) => x.fn.name)]
         .filter((part) => part !== '')

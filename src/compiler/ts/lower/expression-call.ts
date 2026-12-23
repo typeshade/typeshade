@@ -1,12 +1,7 @@
 // Implements: Rule 8.22 (docs/language-design.md; traced in reqs/).
 import { lowerHeldCallOf } from '../function-values/value.js';
-import { absPeerKey, isTypedU32 } from './expression-call/args.js';
-import {
-  isAbstractRead,
-  refuseTwoReadings,
-  twoReadingsOf,
-  besideI32Readings,
-} from '../abstract-const.js';
+import { isTypedU32 } from './expression-call/args.js';
+import { refuseTwoReadings, twoReadingsOf, besideI32Readings } from '../abstract-const.js';
 import type { CallExpression, Node, SourceFile } from 'typescript/ast';
 import {
   isIdentifier,
@@ -16,7 +11,6 @@ import {
   isStringLiteralLikeNode,
   isTemplateExpression,
 } from 'typescript/ast/is';
-import { statesType } from '../written-literal.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { f32T, f64T, u32T, voidT } from '../../../core/ir/types.js';
@@ -34,7 +28,6 @@ import { isMathIdentifier, mathBindingOf } from '../math-binding.js';
 import { SCALAR_CAST } from '../numeric.js';
 import { removedCallSentence, removedFoldSentence } from '../removed-names.js';
 import {
-  isKindlessBitwise,
   retargetIntLitCtx,
   reportIntLitRange,
   retargetDeclaredIntLit,
@@ -102,14 +95,13 @@ import {
 } from './expression-call/vector-ctor.js';
 import { vectorMethodMessage } from './expression-call/vector-method-message.js';
 import { lowerUnionCall } from '../union/call.js';
+import { READINGS_SENSITIVE, peerKeysOf } from './expression-call/reading-peers.js';
 import { retargetIntrinsicLiterals } from './expression-call/intrinsic-literals.js';
 import {
   SHORT_SUFFIX,
   TYPE_ARG_ELEM,
   isFunctionArgument,
 } from './expression-call/call-spellings.js';
-
-const READINGS_SENSITIVE: ReadonlySet<string> = new Set(['min', 'max', 'clamp', 'abs', 'sign']);
 
 export function lowerCall(
   node: CallExpression,
@@ -556,15 +548,7 @@ export function lowerCall(
     READINGS_SENSITIVE.has(callee.text) &&
     scope.resolveCallee(callee.text) === undefined
   ) {
-    const peers = args.map((a, i) =>
-      readingsOf(a, (n) => scope.resolveIr(n)) === undefined &&
-      twoReadingsOf(node.arguments[i]!) === undefined &&
-      (a.op !== 'lit' || statesType(node.arguments[i]!)) &&
-      !isAbstractRead(node.arguments[i]!) &&
-      !isKindlessBitwise(a)
-        ? absPeerKey(a, node.arguments[i]!, callee.text)
-        : undefined,
-    );
+    const peers = peerKeysOf(args, node.arguments, callee.text, scope);
     const held = (a: Expr, i: number) =>
       (a.op === 'varref' ? readingsOf(a, (n) => scope.resolveIr(n)) : undefined) ??
       besideI32Readings(node.arguments[i]!, callee.text);
