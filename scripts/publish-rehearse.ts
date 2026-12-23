@@ -1,6 +1,6 @@
 // Rehearses every upload of a publish run before the first one (change 0212, D5): npm runs each
 // `publish --dry-run`, which refuses a version that cannot take `latest` and a prerelease with no
-// tag, and which tries the OIDC exchange. `@typeshade/cli` and `@typeshade/mcp` have no token, so an
+// tag, and which tries the OIDC exchange. Only `typeshade` has a token, so for every other package an
 // exchange that did not succeed stops an upload there.
 // Usage: node scripts/publish-rehearse.ts <tarball>... ; DRY_RUN=true only warns about the exchange.
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -11,7 +11,11 @@ import { fileURLToPath } from 'node:url';
 // The line of `lib/utils/oidc.js` of npm 11.17.0, the npm of the Node in `.node-version`.
 export const EXCHANGED = 'verbose oidc Successfully retrieved and set token';
 
-const NO_TOKEN: ReadonlySet<string> = new Set(['@typeshade/cli', '@typeshade/mcp']);
+export const NO_TOKEN: ReadonlySet<string> = new Set([
+  '@typeshade/cli',
+  '@typeshade/mcp',
+  '@typeshade/prettier-plugin',
+]);
 
 export interface Rehearsal {
   readonly name: string;
