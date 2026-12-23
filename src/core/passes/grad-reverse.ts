@@ -1,7 +1,7 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt, StructDecl } from '../ir/nodes.js';
 import { type ShaderType, typeKey } from '../ir/types.js';
 import { mapExpr } from './opt/ir-transform.js';
-import { F32, bin, call, lit, neg, zero } from './grad/expr-constructors.js';
+import { F32, bin, call, callOf, lit, neg, zero } from './grad/expr-constructors.js';
 import { containsBreak } from './grad/control-flow.js';
 import { refuse, shown } from './grad/refusal.js';
 import {
@@ -89,7 +89,7 @@ class ReverseContext {
   readonly generated: FuncDecl[] = [];
   readonly structs: StructDecl[] = [];
   readonly funcs: Map<string, FuncDecl>;
-  private readonly vjps = new Map<string, { name: string; struct: StructDecl }>();
+  private readonly vjps = new Map<string, { decl: FuncDecl; struct: StructDecl }>();
   private readonly inProgress = new Set<string>();
   readonly bytes = new Map<string, number>();
   readonly adjointWrites = new Map<string, AdjointWrites>();
@@ -147,14 +147,14 @@ class ReverseContext {
     };
   }
 
-  vjpOf(g: FuncDecl): { name: string; struct: StructDecl } {
+  vjpOf(g: FuncDecl): { decl: FuncDecl; struct: StructDecl } {
     const done = this.vjps.get(g.name);
     if (done !== undefined) return done;
     const own = this.custom[g.name];
     if (own !== undefined) {
       const r = authored(this.structDecls, g, this.funcs.get(own)!);
       this.vjps.set(g.name, r);
-      this.bytes.set(r.name, 0);
+      this.bytes.set(r.decl.name, 0);
       return r;
     }
     if (this.inProgress.has(g.name))
@@ -174,17 +174,17 @@ class ReverseContext {
     const rev = new Reverse(this, g, new Set(wrt.map((p) => p.name)), this.slots);
     const body = rev.build(struct);
     this.record(name, rev);
-    this.generated.push({
+    const decl: FuncDecl = {
       name,
       params: [...g.params.map(({ name: n, type }) => ({ name: n, type })), body.dy],
       ret: { kind: 'struct', name: struct.name },
       body: body.stmts,
       ...(g.lintDisable !== undefined ? { lintDisable: g.lintDisable } : {}),
-    });
-    const r = { name, struct };
-    this.vjps.set(g.name, r);
+    };
+    this.generated.push(decl);
+    this.vjps.set(g.name, { decl, struct });
     this.inProgress.delete(g.name);
-    return r;
+    return { decl, struct };
   }
 }
 
@@ -1345,11 +1345,11 @@ class Reverse {
         throw refuse(
           `"${g.name}" returns ${shown(g.ret)} and is called with an argument that depends on the parameter; grad differentiates through a function that returns f32, an f32 vector or an f32 matrix`,
         );
-      const { name, struct } = this.ctx.vjpOf(g);
+      const { decl, struct } = this.ctx.vjpOf(g);
+      const { name, ret: st } = decl;
       this.callees.add(name);
-      const st: ShaderType = { kind: 'struct', name: struct.name };
       const r = this.fresh('a');
-      const vjp = call(name, [...e.args, a], st);
+      const vjp = callOf(decl, [...e.args, a]);
       const stores = this.storesOf(vjp);
       this.readBack.addAdjointCall({ name, of: g.name }, stores, this.ctx.adjointWrites.get(name));
       const { held, restore } = setBack(stores, ({ ref }) => this.fresh(`kept_${ref.name}`));
