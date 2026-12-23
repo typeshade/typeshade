@@ -33,11 +33,15 @@ const holdsLength = (expr: Expr): boolean =>
     ? holdsLength(expr.a) || holdsLength(expr.b)
     : expr.op !== 'lit' && lengths.has(expr);
 
+const staysPositive = (length: Expr, less: Expr): boolean =>
+  lengths.has(length) && less.op === 'lit' && Number(less.value) <= 1;
+
 function arithmeticAsU32(expr: Expr, type: ShaderType): Expr | undefined {
   if (expr.op === 'lit') {
     return typeof expr.value === 'number' && expr.value >= 0 ? { ...expr, type } : undefined;
   }
   if (expr.op !== 'binop' || !LENGTH_ARITHMETIC.has(expr.bop)) return lengthAs(expr, 'u32');
+  if (expr.bop === '-' && !staysPositive(expr.a, expr.b)) return undefined;
   const a = arithmeticAsU32(expr.a, type);
   const b = arithmeticAsU32(expr.b, type);
   return a === undefined || b === undefined ? undefined : { ...expr, type, a, b };

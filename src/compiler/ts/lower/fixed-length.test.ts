@@ -113,6 +113,24 @@ describe('the length of a workgroup array that an override sizes', () => {
     expect(got.wgsl).toContain('out[0] = f32(n);');
   });
 
+  it('is no u32 where the difference may be below 0', () => {
+    const mismatch = (operation: string, first: string, other: string): string =>
+      `Type mismatch: cannot ${operation} — WGSL has no implicit integer conversion. Cast one ` +
+      `side: ${first}(…) or ${other}(…), e.g. a + ${first}(b).`;
+    bothRefuse(
+      program('const k: u32 = 1; out[0] = k > w.length - 3 ? 1. : 0.;'),
+      'TS8003',
+      mismatch('compare u32 and i32', 'u32', 'i32'),
+    );
+    bothRefuse(
+      program('const k: u32 = 4; out[0] = f32((w.length - 3) % k);'),
+      'TS8003',
+      mismatch('% i32 and u32', 'i32', 'u32'),
+    );
+    const loop = 'for (let i: u32 = 0; i < w.length - 1; i++) { out[0] += 1.; }';
+    expect([...runs(program(loop)).values]).toEqual(['[1,4,0]']);
+  });
+
   it('is the override in a function whose parameter has the name of the override', () => {
     const more = `function g(n: f32): f32 {
   let s = 0.;

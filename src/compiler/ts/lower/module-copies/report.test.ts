@@ -138,6 +138,30 @@ describe('a name for a module array that a call gives back', () => {
     );
   });
 
+  it('is refused where a test against undefined holds the write or the read', () => {
+    const more = `function wo(): f32 | undefined { w(); return 1.; }
+function big(q: array<f32, 2>): f32 | undefined { return q[0] > 5. ? 1. : undefined; }`;
+    bothRefuse(
+      program('const p = gt(); if (wo() !== undefined) { return p[0]; } return 0.;', more),
+      'TS8099',
+      named('p', 'gt()', 'ga', 'wo', 'ga'),
+    );
+    bothRefuse(
+      program('const p = gt(); w(); return big(p) !== undefined ? 1. : 0.;', more),
+      'TS8099',
+      named('p', 'gt()', 'ga', 'w', 'ga'),
+    );
+  });
+
+  it('is refused where a later argument of the same call writes the array', () => {
+    const more = 'function two(a: array<f32, 2>, b: f32): f32 { return a[0] * 100. + b; }';
+    bothRefuse(
+      program('const p = gt(); return two(p, wv());', more),
+      'TS8099',
+      named('p', 'gt()', 'ga', 'wv', 'ga'),
+    );
+  });
+
   it('is refused with no name for the variable where the source cannot write one', () => {
     const only = (message: string): string =>
       message.replace(/Name the variable itself, ".*", or read/, 'Read');

@@ -35,12 +35,13 @@ export class ParameterReads {
   }
 
   private collect(e: Expr, f: FuncDecl, found: Place[]): void {
-    if (isPresenceTest(e)) return;
     const { root, steps, indexes } = chainOf(e);
     for (const i of indexes) this.collect(i, f, found);
     if (root.op === 'param' || root.op === 'varref') {
       const param = f.params.findIndex((p) => p.name === root.name);
-      if (param >= 0) found.push(within({ root: param, steps: [] }, steps));
+      if (param >= 0 && !isPresenceTest(e)) {
+        found.push(within({ root: param, steps: [] }, steps));
+      }
       return;
     }
     if (root.op === 'call') {

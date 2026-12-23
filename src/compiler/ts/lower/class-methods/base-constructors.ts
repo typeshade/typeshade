@@ -18,7 +18,9 @@ export function baseConstructorsOf(
   const chain = [target, ...ancestorsOf(target.decl.name, byName)];
   const reaches = new Map<number, ConstructorReach>();
   const reachOf = (level: number): ConstructorReach => {
-    const known = reaches.get(level) ?? constructorReach(chain, level);
+    const above = (): ReadonlySet<string> =>
+      level + 1 < chain.length ? reachOf(level + 1).assigned : new Set();
+    const known = reaches.get(level) ?? constructorReach(chain, level, above());
     reaches.set(level, known);
     return known;
   };

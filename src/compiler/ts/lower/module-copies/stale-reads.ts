@@ -220,7 +220,6 @@ export class StaleReads {
   }
 
   private expression(e: Expr, from: State): State {
-    if (isPresenceTest(e)) return from;
     let state = from;
     const chain = chainOf(e);
     if (chain.root !== e) {
@@ -230,7 +229,7 @@ export class StaleReads {
       for (const i of chain.indexes) state = this.expression(i, state);
     }
     if (chain.root.op === 'varref' || chain.root.op === 'param') {
-      this.readOf(chain.root.name, chain.steps, state);
+      if (!isPresenceTest(e)) this.readOf(chain.root.name, chain.steps, state);
       return state;
     }
     if (chain.root !== e) return state;
@@ -255,7 +254,8 @@ export class StaleReads {
           this.expression(e.scrutinee, state),
         );
       case 'call':
-        e.args.forEach((_, i) => (state = this.argument(e, i, state)));
+        for (const a of e.args) state = this.beforeCall(a, state);
+        e.args.forEach((_, i) => this.readByCallee(e, i, state));
         this.callWith(e);
         return this.replace(
           this.effects.replacements.madeByCall(e),
@@ -270,16 +270,21 @@ export class StaleReads {
     return join(arms.map((arm) => this.expression(arm, from)))!;
   }
 
-  private argument(call: Expr & { op: 'call' }, i: number, from: State): State {
+  private beforeCall(argument: Expr, from: State): State {
+    const { root, indexes } = chainOf(argument);
+    const isHanded = isObject(argument.type) && (root.op === 'varref' || root.op === 'param');
+    return isHanded
+      ? indexes.reduce((state, at) => this.expression(at, state), from)
+      : this.expression(argument, from);
+  }
+
+  private readByCallee(call: Expr & { op: 'call' }, i: number, state: State): void {
     const argument = call.args[i]!;
-    const { root, steps, indexes } = chainOf(argument);
-    if (root.op !== 'varref' && root.op !== 'param') return this.expression(argument, from);
-    let state = from;
-    for (const at of indexes) state = this.expression(at, state);
+    const { root, steps } = chainOf(argument);
+    if (!isObject(argument.type) || (root.op !== 'varref' && root.op !== 'param')) return;
     for (const read of this.effects.parameterReads.of(call, i)) {
       this.readOf(root.name, [...steps, ...read], state);
     }
-    return state;
   }
 
   private readOf(name: string, steps: Place['steps'], state: State): void {

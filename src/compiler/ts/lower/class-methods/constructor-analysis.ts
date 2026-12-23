@@ -113,10 +113,13 @@ export function superCtorOf(
   const base = baseConstructedBy(owner, byName);
   if (base === undefined) return undefined;
   const name = base.decl.name;
-  const fields = declaredFieldsOf(base);
   return target?.specialized.has(name) === true
-    ? { fn: baseCtorFnName(target.name, name), type: structT(target.name), fields }
-    : { fn: ctorFnName(name), type: structT(name), fields };
+    ? {
+        fn: baseCtorFnName(target.name, name),
+        type: structT(target.name),
+        fields: declaredFieldsOf(byName.get(target.name)!),
+      }
+    : { fn: ctorFnName(name), type: structT(name), fields: declaredFieldsOf(base) };
 }
 
 export const baseCtorFnName = (target: string, base: string): string =>

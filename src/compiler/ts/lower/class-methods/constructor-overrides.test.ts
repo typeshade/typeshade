@@ -262,6 +262,51 @@ export function t(x: f32): f32 { const b = new B(x); return b.t * 10. + b.n; }`;
     }
   });
 
+  it('keeps a value that an override set while the classes between run', () => {
+    const source = `"use typeshade";
+class A { t: f32 = 0.; constructor(public a: f32) { this.init(); } init(): void {} v(): f32 { return 0.; } }
+class M extends A { m: f32 = this.v(); constructor(a: f32) { super(a); this.t = this.v(); } }
+class B extends M {
+  n: f32 = 5.;
+  constructor(a: f32) { super(a); }
+  override init(): void { this.n = 3.; }
+  override v(): f32 { return this.n; }
+}
+export function t(x: f32): f32 { const b = new B(x); return b.t * 100. + b.m * 10. + b.n; }`;
+    expect(at2(source)).toBe(335);
+  });
+
+  it('keeps such a value until the initializer of the field ends', () => {
+    const source = `"use typeshade";
+class A { constructor(public a: f32) { this.init(); } init(): void {} v(): f32 { return 0.; } }
+class C extends A { n: f32 = this.v(); constructor(a: f32) { super(a); } override init(): void { this.n = 4.; } }
+class D extends C { constructor(a: f32) { super(a); } override v(): f32 { return this.n * 2.; } }
+export function t(x: f32): f32 { return new D(x).n; }`;
+    expect(at2(source)).toBe(8);
+  });
+
+  it('is no value where another method of the name would set the field', () => {
+    bothRefuse(
+      `"use typeshade";
+class K { z: f32 = 0.; go<T extends A>(q: T): f32 { q.init(); return 1.; } }
+class L { z: f32 = 0.; go<T extends A>(q: T): f32 { return 2.; } }
+class A {
+  t: f32 = 0.;
+  constructor(public a: f32) { const l = new L(); const r = l.go(this); this.t = this.v() + r; }
+  init(): void {}
+  v(): f32 { return 0.; }
+}
+class B extends A {
+  n: f32 = 5.;
+  override init(): void { this.n = 3.; }
+  override v(): f32 { return this.n; }
+}
+${madeB}`,
+      'TS8035',
+      early('B.v', 'n'),
+    );
+  });
+
   it('is no fault of an override that a method handed "this" does not call', () => {
     const source = (cmp: string, v: string): string => `"use typeshade";
 class A {

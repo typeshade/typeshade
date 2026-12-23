@@ -59,6 +59,7 @@ export interface EarlyField {
 export interface ConstructorReach {
   readonly members: readonly EffectiveMember[];
   readonly earlyFields: readonly EarlyField[];
+  readonly assigned: ReadonlySet<string>;
 }
 
 export type ClassChain = readonly CollectedStruct[];
@@ -124,7 +125,11 @@ function calleesOf(call: CallExpression): readonly Callee[] {
   return named.every(isMethodDeclaration) ? named : [];
 }
 
-export function constructorReach(chain: ClassChain, level: number): ConstructorReach {
+export function constructorReach(
+  chain: ClassChain,
+  level: number,
+  assignedAbove: ReadonlySet<string>,
+): ConstructorReach {
   const members = new Map<MemberFunction, EffectiveMember>();
   const earlyFields = new Map<Node, EarlyField>();
   const known = new Set(declaredFieldsOf(chain[level]!).map((f) => f.name));
@@ -135,7 +140,7 @@ export function constructorReach(chain: ClassChain, level: number): ConstructorR
   );
   const visited = new Map<Node, ReadonlySet<string>>();
   const selves = new Set<Node>();
-  let assigned: ReadonlySet<string> = new Set();
+  let assigned = assignedAbove;
 
   const enter = (found: EffectiveMember): void => {
     members.set(found.node, found);
@@ -193,14 +198,18 @@ export function constructorReach(chain: ClassChain, level: number): ConstructorR
       enterEveryOverride();
       return;
     }
-    callees.forEach((callee, i) => {
-      if (callee.body === undefined) return;
+    const before = assigned;
+    const after = callees.map((callee, i) => {
+      assigned = before;
+      if (callee.body === undefined) return before;
       if (!selves.has(params[i]!)) visited.delete(callee.body);
       selves.add(params[i]!);
       const own = [...members.values()].find((m) => m.node === callee);
       if (own === undefined) walkOnce(callee.body, chain.length, undefined, false);
       else walkOnce(callee.body, own.depth, own);
+      return assigned;
     });
+    assigned = new Set([...after[0]!].filter((field) => after.every((one) => one.has(field))));
   };
   const followUse = (self: Expression, depth: number, by: EffectiveMember | undefined): void => {
     let at: Expression = self;
@@ -293,5 +302,5 @@ export function constructorReach(chain: ClassChain, level: number): ConstructorR
   const cls = chain[level]!;
   for (const f of cls.members?.fieldInits ?? []) walkOnce(f.init, level, undefined);
   walkOnce(cls.members?.ctor?.body, level, undefined);
-  return { members: [...members.values()], earlyFields: [...earlyFields.values()] };
+  return { members: [...members.values()], earlyFields: [...earlyFields.values()], assigned };
 }
