@@ -219,8 +219,10 @@ export function collectClassFunctions(
         };
         (stub as { span?: SourceSpan }).span = spanOf(sourceFile, memberSiteOf(method));
         (stub as { nameSpan?: SourceSpan }).nameSpan = spanOf(sourceFile, memberNameOf(method));
-        if (fnAt.size === 0 && !(half === undefined && takesWidthCopies(method)))
+        const widths = half === undefined && !('apply' in signature) && takesWidthCopies(method);
+        if (fnAt.size === 0 && !widths)
           recordParamDefaults(stub, ownParameters(method), isStatic ? 0 : 1);
+        if ('apply' in signature) signature.apply?.(stub);
         const cf: ClassFunction = {
           stub,
           kind: isStatic ? 'static' : 'method',
@@ -251,9 +253,7 @@ export function collectClassFunctions(
           ...('fromGetter' in signature && signature.fromGetter === true
             ? { valueFromGetter: true as const }
             : {}),
-          ...(fnAt.size > 0 || (half === undefined && takesWidthCopies(method))
-            ? { takesFunctions: fnAt }
-            : {}),
+          ...(fnAt.size > 0 || widths ? { takesFunctions: fnAt } : {}),
         };
         registry.set(stub, cf);
         if (

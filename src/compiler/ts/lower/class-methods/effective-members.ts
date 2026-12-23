@@ -9,6 +9,7 @@ import {
   writtenMemberName,
 } from '../../class-names/member-names.js';
 import { isStaticMember } from '../../class-names/member-modifiers.js';
+import { holdsFunction } from '../../class-names/method-shape.js';
 import type { MemberFunction } from './model.js';
 import { methodFnName, MISSING_HALF, superFieldKey } from './model.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
@@ -86,7 +87,7 @@ export function effectiveMembers(
   }
   if (struct.binding === undefined) {
     for (const f of struct.classNode?.members ?? []) {
-      if (!isPropertyDeclaration(f) || !isStaticMember(f)) continue;
+      if (!isPropertyDeclaration(f) || !isStaticMember(f) || holdsFunction(f)) continue;
       const written = writtenMemberName(f.name);
       if (written === undefined) continue;
       const fnName = methodFnName(target, emittedMemberName(written));

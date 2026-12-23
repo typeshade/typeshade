@@ -29,7 +29,11 @@ import { declarationOf, functionAround } from './closures.js';
 import { functionParams, functionTypeOf } from './function-types.js';
 import { isGenericLocal } from './local-functions/generic-copies.js';
 import { markLocalDefaults, recordParamDefaults } from './param-defaults.js';
-import { contractTypeOf, typedSignature } from './local-functions/typed-signature.js';
+import {
+  contractTypeOf,
+  refusedContractSentence,
+  typedSignature,
+} from './local-functions/typed-signature.js';
 import {
   declaresFunction,
   localFunctionOf,
@@ -48,12 +52,7 @@ function typedConstSentence(
 ): string | undefined {
   const written = functionTypeOf(type);
   if (written !== undefined && written.typeParameters === undefined) return undefined;
-  if (written === undefined) {
-    return (
-      `"${local}" holds a function, and "${type.getText(sourceFile)}" is no function type: ` +
-      `write one on the const, such as "(a: f32) => f32", or leave the type off.`
-    );
-  }
+  if (written === undefined) return refusedContractSentence(local, type, sourceFile);
   if (functionAround(decl) === undefined) {
     return (
       `"${local}" is a function; its types are written on its own parameters and after ` +

@@ -3,6 +3,7 @@ import type {
   Expression,
   FunctionExpression,
   Node,
+  PropertyDeclaration,
   SourceFile,
   TypeNode,
   VariableDeclaration,
@@ -32,7 +33,9 @@ function satisfiedType(init: Expression | undefined): TypeNode | undefined {
   return undefined;
 }
 
-export function contractTypeOf(decl: VariableDeclaration): TypeNode | undefined {
+export type ContractSite = VariableDeclaration | PropertyDeclaration;
+
+export function contractTypeOf(decl: ContractSite): TypeNode | undefined {
   return decl.type ?? satisfiedType(decl.initializer);
 }
 
@@ -42,8 +45,19 @@ export interface TypedSignature {
   readonly apply: (stub: FuncDecl) => void;
 }
 
+export function refusedContractSentence(
+  name: string,
+  contract: TypeNode,
+  sourceFile: SourceFile,
+): string | undefined {
+  return functionTypeOf(contract) !== undefined
+    ? undefined
+    : `"${name}" holds a function, and "${contract.getText(sourceFile)}" is no function type: ` +
+        `write one on the const, such as "(a: f32) => f32", or leave the type off.`;
+}
+
 export function typedSignature(
-  decl: VariableDeclaration,
+  decl: ContractSite,
   node: ArrowFunction | FunctionExpression,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],

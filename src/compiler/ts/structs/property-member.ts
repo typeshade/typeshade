@@ -14,6 +14,7 @@ import {
   isStaticMember,
   keywordAccessOf,
 } from '../class-names/member-modifiers.js';
+import { writtenStaticFields } from '../class-names.js';
 import { writtenText } from '../context.js';
 import { initializerType } from '../initializer-type.js';
 import { isIntegerLiteralTree } from '../lit-coerce.js';
@@ -29,6 +30,14 @@ import { inferredFieldType } from './field-shapes.js';
 import { optionalFieldType } from './optional-field.js';
 import { optionalMarkOf } from './optional-mark.js';
 
+function isWritten(member: PropertyDeclaration, memberName: string): boolean {
+  const cls = member.parent;
+  return (
+    isClassLikeDeclaration(cls) &&
+    writtenStaticFields(member.getSourceFile()).has(`${cls.name?.text ?? ''}.${memberName}`)
+  );
+}
+
 export function functionFieldRefusal(
   member: PropertyDeclaration,
   fn: ArrowFunction | FunctionExpression,
@@ -36,7 +45,7 @@ export function functionFieldRefusal(
   memberName: string,
 ): { at: Node; message: string } | undefined {
   const shown = `${structName}.${memberName}`;
-  if (isStaticMember(member)) {
+  if (isStaticMember(member) && isWritten(member, memberName)) {
     return {
       at: member,
       message:
@@ -71,6 +80,7 @@ export function collectFunctionField(
   const shownAs = build.shownMember(member, memberName);
   if (!build.claimFunction(emittedMemberName(memberName), shownAs, member.name, twice)) return;
   if (!build.claimKind(memberName, 'method', member.name, memberName)) return;
+  if (isStaticMember(member)) build.staticFunctions++;
   build.methods.push(fn);
 }
 
