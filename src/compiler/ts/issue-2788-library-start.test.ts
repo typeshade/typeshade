@@ -195,4 +195,20 @@ export function h(): f32 { A.bump(); return twice(A.K) + f32(o); }
     expect(text).toContain('var<private>_k_started_K:bool=false;');
     expect(text).toContain('_k_started_K=true;K=');
   });
+
+  it('starts a late variable in a function that holds raw text, which may name it', () => {
+    const { module } = bothTake(LIBRARY + ENTRY).result;
+    const raw = {
+      ...module,
+      funcs: module.funcs.map((fn) =>
+        fn.name === 'h'
+          ? { ...fn, body: [{ s: 'raw' as const, wgsl: 'return K;', glsl: 'return K;' }] }
+          : fn,
+      ),
+    };
+    const wgsl = emitFragment(raw, { entryPoints: true }).source;
+    const glsl = emitGlslFragment(raw, undefined, { entryPoints: true }).source;
+    expect(wgsl).toContain('fn h() -> f32 {\n  _k_start_K();\n  return K;\n}');
+    expect(glsl).toContain('float h() {\n  _k_start_K();\n  return K;\n}');
+  });
 });

@@ -6,6 +6,7 @@ import { boolT, voidT } from '../../ir/types.js';
 import { hostSpellingsOf } from '../../host-spelling.js';
 import { eachExpr, eachStmtExpr } from '../../ir/visit.js';
 import { asModuleConstant } from '../constant-literals.js';
+import { bodyHasRaw } from '../opt/dce.js';
 import { collectLocals } from '../opt/expr-utils/statements.js';
 
 export const startAssignments = (
@@ -19,7 +20,8 @@ export const startAssignments = (
     expr: asModuleConstant(settle(v.init!)),
   }));
 
-function names(fn: FuncDecl, name: string): boolean {
+function mayName(fn: FuncDecl, name: string): boolean {
+  if (bodyHasRaw(fn.body)) return true;
   const own = new Set(fn.params.map((p) => p.name));
   collectLocals(fn.body, own);
   if (own.has(name)) return false;
@@ -100,7 +102,7 @@ export function startInFunctions(
     funcs: [
       ...all.map((s) => s.fn),
       ...m.funcs.map((fn) => {
-        const calls = [...starts].filter(([name]) => names(fn, name)).map(([, s]) => s.call);
+        const calls = [...starts].filter(([name]) => mayName(fn, name)).map(([, s]) => s.call);
         return calls.length === 0 ? fn : { ...fn, body: [...calls, ...fn.body] };
       }),
     ],
