@@ -223,6 +223,7 @@ const TYPESHADE_EXTENSIONS: readonly { name: string; reason: string }[] = [
   { name: 'storage', reason: "declares a binding in WGSL's storage address space" },
   { name: 'workgroup', reason: "declares a module variable in WGSL's workgroup address space" },
   { name: 'override', reason: 'declares a pipeline-overridable constant, WGSL `override`' },
+  { name: 'extern', reason: "declares a global that the host's own shader text supplies" },
 
   // Vectors of bool. WGSL writes `vec2<bool>` and predeclares no alias for it, but every
   // comparison over vectors produces one, so the surface needs a spelling.
@@ -627,17 +628,22 @@ describe('the TypeShade allowlist shrinks', () => {
     expect(redundant).toEqual([]);
   });
 
-  it('the rows that are WGSL keywords or reserved words are exactly the three §9.3 records', () => {
+  it('the rows that are WGSL keywords or reserved words are exactly the four §9.3 records', () => {
     // `override` and `discard` are WGSL keywords given the same meaning here, and `mod` is a WGSL
-    // reserved word, a token the specification reserves and gives no meaning. The document's
-    // §9.3 records the three; a new row that collides with either list is recorded there first,
+    // reserved word, a token the specification reserves and gives no meaning, as `extern` is. The
+    // document's §9.3 records the four; a new row that collides with either list is recorded there first,
     // which is what turning this case red asks for.
     const keywords = new Set(wgsl.keywords.names);
     const reserved = new Set(wgsl.reservedWords.names);
     const colliding = TYPESHADE_EXTENSIONS.filter(
       (row) => keywords.has(row.name) || reserved.has(row.name),
     ).map((row) => `${row.name} (${keywords.has(row.name) ? 'keyword' : 'reserved word'})`);
-    expect(colliding).toEqual(['override (keyword)', 'mod (reserved word)', 'discard (keyword)']);
+    expect(colliding).toEqual([
+      'override (keyword)',
+      'extern (reserved word)',
+      'mod (reserved word)',
+      'discard (keyword)',
+    ]);
   });
 
   it('every row is named once and carries a reason', () => {

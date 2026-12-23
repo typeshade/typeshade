@@ -27,6 +27,7 @@ const isKnownBuiltin = (id: string): boolean =>
   id.startsWith('console.');
 
 export function mayWriteAnything(x: Call, byName: ByName): boolean {
+  if (x.host === true) return false;
   if (x.declRef === undefined && isKnownBuiltin(x.fn)) {
     const writes = WRITES_ITS_FIRST.has(x.fn) || (isAtomicIntrinsic(x.fn) && x.fn !== 'atomicLoad');
     return writes && atomicWriteRoot(x) === undefined;

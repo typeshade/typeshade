@@ -51,14 +51,10 @@ function f(x: f32, y?: f32): f32 { return x }`,
     expect(wgsl.match(/fn f\(/g)).toHaveLength(1);
   });
 
-  it('refuses a signature with no implementation and an ambient declaration', () => {
+  it('refuses a signature with no implementation', () => {
     bothSay(
       entry('function f(x: f32): f32', 'f(1.)'),
-      'Function "f" needs a body (no ambient declarations).',
-    );
-    bothSay(
-      entry('declare function f(x: f32): f32', 'f(1.)'),
-      'Function "f" needs a body (no ambient declarations).',
+      'Function "f" needs a body. If the host\'s shader text supplies it, write "declare function f(…)".',
     );
   });
 

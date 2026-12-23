@@ -231,9 +231,9 @@ const REFUSALS: readonly Row[] = [
   ],
   [
     'a declaration with no body',
-    'declare function f(): f32;\n@fragment export function fs(): vec4 { return vec4(0.) }',
+    'function f(): f32;\n@fragment export function fs(): vec4 { return vec4(0.) }',
     'TS8020',
-    'Function "f" needs a body (no ambient declarations).',
+    'Function "f" needs a body. If the host\'s shader text supplies it, write "declare function f(…)".',
   ],
   [
     'a generic function that writes through a parameter',

@@ -21,7 +21,7 @@ import {
 } from './sequence/writes.js';
 import { fresh, bind, noteNames } from './sequence/names.js';
 import { chosenInto, runsInAnArm } from './sequence/match-arms.js';
-import { testedInOrder } from './sequence/loop-condition.js';
+import { refuseHostInUpdate, testedInOrder } from './sequence/loop-condition.js';
 
 export function sequenceEffects(
   m: ModuleDecl,
@@ -366,6 +366,7 @@ function seqStmtIn(s: Stmt, out: Stmt[], fn: Fn): void {
       seqStmt(s.init, pre, fn);
       const init = pre.pop()!;
       out.push(...pre);
+      refuseHostInUpdate(s, fn);
       const loop = testedInOrder(s, fn);
       out.push({ ...loop, init, body: seqBody(loop.body, fn) });
       return;

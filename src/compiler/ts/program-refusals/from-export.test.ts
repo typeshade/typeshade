@@ -13,7 +13,8 @@ export function f(x: f32): f32 { return lum(x); }
 
 const ASYNC =
   '"lum" is async, and a shader function runs to completion in one call: there is no event loop to wait on. Remove "async" and each "await".';
-const BODY = 'Function "lum" needs a body (no ambient declarations).';
+const BODY =
+  'Function "lum" needs a body. If the host\'s shader text supplies it, write "declare function lum(…)".';
 const DUPLICATE = 'Duplicate function "lum".';
 
 const ONE = 'export function lum(c: f32): f32 { return c; }\n';

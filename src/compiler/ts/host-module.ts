@@ -138,7 +138,15 @@ export function moduleText(
     ...body.map((line) => `  ${line}`),
     `} }[${q(name)}];`,
   ];
+  const needs = pack.requires?.map((r) => r.name);
   for (const e of exports) {
+    if (needs !== undefined && (e.kind === 'compute' || e.kind === 'fragment')) {
+      const [params, given] =
+        e.kind === 'compute' ? [['bindings'], ', bindings'] : [['target', 'bindings'], ''];
+      const refused = `${RT}.refuseHostCall(${q(stem)}, ${JSON.stringify(needs)}${given})`;
+      out.push(...callable(e.name, params, [`return ${refused};`]));
+      continue;
+    }
     switch (e.kind) {
       case 'function': {
         const types = e.params.map((p) => {
