@@ -10,6 +10,7 @@
 // has an owner (examples/emit-goldens.test.ts).
 
 import { isolateHostSymbols } from './passes/host-symbols.js';
+import { authoredOf } from './host-spelling.js';
 import { resolvedLines } from './semantic-diff/resolved-lines.js';
 import { typeKey, type ShaderType } from './ir/types.js';
 import {
@@ -300,7 +301,7 @@ function exprSig(e: Expr, c: Canon, locals: ReadonlyMap<string, string>): string
     // X-GIS #1713 — a host-provided global's name is ABI (the host's prelude spells it), so it is
     // compared even under `ignore: ['names']`, same as an override.
     case 'externref':
-      return `(extern ${e.name}:${t})`;
+      return `(extern ${authoredOf(e.name)}:${t})`;
     case 'param':
     case 'varref':
       return `(${e.op} ${locals.get(e.name) ?? e.name}:${t})`;
@@ -311,7 +312,7 @@ function exprSig(e: Expr, c: Canon, locals: ReadonlyMap<string, string>): string
     case 'logical':
       return `(${e.lop}:${t} ${kids()})`;
     case 'call':
-      return `(call ${c.fns.get(e.fn) ?? e.fn}:${t} ${kids()})`;
+      return `(call ${c.fns.get(e.fn) ?? authoredOf(e.fn)}:${t} ${kids()})`;
     case 'member':
       return `(.${e.field}:${t} ${kids()})`;
     case 'matchExpr':

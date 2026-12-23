@@ -160,8 +160,8 @@ export const usesAtomicVec2u = (m: ModuleDecl): boolean =>
 export const OPTIONAL_CAPABILITIES: ReadonlySet<Capability> = new Set(['atomicVec2uMinMax']);
 
 /** The capabilities a module's emit requires. */
-export function requiredCaps(authored: ModuleDecl): Capability[] {
-  const m = isolateHostSymbols(authored);
+export function requiredCaps(m: ModuleDecl): Capability[] {
+  m = isolateHostSymbols(m);
   const caps = new Set<Capability>();
   for (const b of m.bindings) {
     if (b.space === 'storage') caps.add('storageBuffer');

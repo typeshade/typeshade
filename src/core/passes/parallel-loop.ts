@@ -6,6 +6,7 @@ import type { SourceSpan } from '../ir/span.js';
 import { sourceSpanOf } from '../ir/span.js';
 import { eachExpr } from '../ir/visit.js';
 import { fnWrites, hostCallCount } from './effects.js';
+import { hostNames } from '../ir/host-functions.js';
 import { lastLoopOf, storeAfterLoops } from './kernel-stores.js';
 import { isName, readsAny } from './parallel-loop/expression-equality.js';
 import type {
@@ -82,6 +83,7 @@ function ctxOf(m: ModuleDecl): Ctx {
   return {
     byName: new Map(m.funcs.map((f) => [f.name, f])),
     writes: fnWrites(m),
+    hosts: hostNames(m),
     moduleNames: new Set([...m.bindings.map((b) => b.name), ...(m.vars ?? []).map((v) => v.name)]),
     workgroup: new Set((m.vars ?? []).filter((v) => v.space === 'workgroup').map((v) => v.name)),
   };

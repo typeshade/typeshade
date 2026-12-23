@@ -4,7 +4,7 @@ import { sourceSpanOf } from '../../ir/span.js';
 import { eachExpr } from '../../ir/visit.js';
 import { isBarrierIntrinsic } from '../../intrinsics.js';
 import { isName } from './expression-equality.js';
-import { reachesHost } from '../effects.js';
+import { isHostCall } from '../../ir/host-functions.js';
 import type { LoopRefusal, Ctx } from './types.js';
 import { walk, exprsOf } from './statement-walk.js';
 
@@ -72,7 +72,7 @@ export function callEffects(body: readonly Stmt[], c: Ctx): LoopRefusal | undefi
           return;
         }
         if (x.op !== 'call') return;
-        if (x.host === true && reachesHost(x.fn, c.writes)) {
+        if (isHostCall(x, c.hosts)) {
           found = { rule: 'R6', why: 'host', name: x.fn, at };
           return;
         }

@@ -35,7 +35,9 @@ export type ExternFn<P extends ParamSpec, R extends ShaderType> = {
   /** Positional call. Arguments are matched to the parameters in declaration order. */
   (...args: NodeLike[]): Node<KeyOf<R>>;
   /** The declaration to hand `module({ externs })` when the host's shader text defines the
-   *  function. */
+   *  function. A listed function is a host symbol: `reflect().requires` describes it, the
+   *  optimizer keeps each call where it is written, and a target that reserves or predeclares
+   *  the name spells it `name_`. */
   readonly decl: ExternFnDecl;
 };
 /** Forward-declare a callable whose real definition (`fn(...)`) is authored somewhere else,
@@ -43,11 +45,14 @@ export type ExternFn<P extends ParamSpec, R extends ShaderType> = {
  *  real `fn()` and its {@link FnHandle} whenever the callee is importable at the call site.
  *  `externFn` buys a typed call for the genuine forward-reference case, at a cost: the
  *  caller has no declaration to list in `module({ funcs })`, so the host that owns the body
- *  links it in at emit.
+ *  links it in at emit. Where that body is in the host's shader text, list `.decl` in
+ *  `module({ externs })`.
  *
  *  Exported from `typeshade/core/ir`.
  *
- *  @param name - the callee's emitted name, which the linked-in definition must match.
+ *  @param name - the callee's emitted name, which the linked-in definition must match. For a
+ *    handle whose `.decl` is listed in `module({ externs })`, a target that reserves or
+ *    predeclares the name writes it as `name_`, and the definition must have that name there.
  *  @param params - the parameter record, in declaration order.
  *  @param ret - the return type.
  *  @returns a callable handle carrying only the signature.
@@ -91,7 +96,8 @@ export interface ExternVarHandle<K extends string> {
  *  `reflect().requires` (and in a fragment's `requires`) so a host can check the module's
  *  expectations against what its prelude provides.
  *
- *  `spelling` maps the logical name onto each target. When another host exposes the same
+ *  `spelling` maps the logical name onto each target, and wins over the default: without it, a
+ *  target that reserves or predeclares `name` writes `name_`. When another host exposes the same
  *  value differently, as a WGSL struct member or a bound uniform in place of a GLSL prelude
  *  global, the change is confined to the spelling map.
  *

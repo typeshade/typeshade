@@ -76,7 +76,9 @@ import { workgroupShapeOf } from './ir/index.js';
 import { resolveWorkgroupShape } from './ir/workgroup.js';
 import { eachExpr, eachStmtExpr } from './ir/visit.js';
 import { compoundValue } from './ir/compound-value.js';
-import { validateForCpu, hostNameOf } from './passes/host-lowering.js';
+import { validateForCpu } from './passes/host-lowering.js';
+import { noHostValue } from './host-value-error.js';
+import { isPlaceholder } from './host-spelling.js';
 import { autoVars } from './passes/opt/index.js';
 import { froundF32 } from './passes/precision.js';
 import { treeCombine, treeLoops, type TreeLoop } from './passes/parallel-loop.js';
@@ -991,7 +993,7 @@ function emit(e: Expr, S: FnCtx): Js {
     // the honest answer; substituting 0 would make the oracle silently disagree with the
     // GPU, which is the one thing a reference implementation must never do.
     case 'externref':
-      throw new CodegenUnsupported(`host-provided global '${hostNameOf(e.name)}' has no CPU value`);
+      throw new CodegenUnsupported(noHostValue('cpu', 'global', e.name));
     case 'param':
     case 'varref':
       return { js: readVar(e.name, S), atom: true };
@@ -1024,6 +1026,7 @@ function emit(e: Expr, S: FnCtx): Js {
       return { js: e.lop === '&&' ? `(${a} && ${b})` : `(${a} || ${b})` };
     }
     case 'call':
+      if (isPlaceholder(e.fn)) throw new CodegenUnsupported(noHostValue('cpu', 'function', e.fn));
       return emitCall(e, S);
     case 'member': {
       if (isArrayValued(e.base.type)) {

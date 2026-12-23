@@ -20,6 +20,7 @@
 // composer merges and de-duplicates those lines across the fragments it assembles.
 
 import { hostNameOf, isPlaceholder } from './host-spelling.js';
+import { bodyHasRaw } from './passes/opt/dce.js';
 import { hostUses } from './passes/host-symbols.js';
 import { collectFnRefs, emptyRefSet } from './ir/collect-refs.js';
 import { isKnownIntrinsic } from './intrinsics.js';
@@ -89,6 +90,9 @@ export function externCallNames(
  *  `target` text holds. Sorted and de-duplicated. */
 export function fragmentRequires(m: ModuleDecl, walk: readonly FuncDecl[]): readonly string[] {
   const out = new Set(externCallNames(walk, new Set(m.funcs.map((f) => f.name))));
-  for (const used of hostUses(walk)) out.add(hostNameOf(used));
+  const used = walk.some((f) => bodyHasRaw(f.body))
+    ? (m.externs ?? []).map((x) => x.name)
+    : hostUses(walk);
+  for (const name of used) out.add(hostNameOf(name));
   return [...out].sort();
 }

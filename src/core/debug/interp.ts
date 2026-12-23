@@ -29,7 +29,9 @@ import {
   cloneValue,
   copiedParams,
 } from '../cpu-runtime.js';
-import { barrierOutsideDispatch, noHostValue } from '../barrier-error.js';
+import { barrierOutsideDispatch } from '../barrier-error.js';
+import { noHostValue } from '../host-value-error.js';
+import { isPlaceholder } from '../host-spelling.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from '../intrinsics.js';
 import { gpuStubCall } from './gpu-stub-call.js';
 import { kernelTree, reductionIdentity, ScatterRun } from '../kernel-tree.js';
@@ -79,7 +81,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
       return v;
     }
     case 'externref':
-      throw new Error(noHostValue('debug', e.name));
+      throw new Error(noHostValue('debug', 'global', e.name));
     case 'param':
     case 'varref': {
       if (env.has(e.name)) {
@@ -112,6 +114,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
       return a ? true : ((yield* evalExpr(e.b, env, ctx)) as boolean);
     }
     case 'call': {
+      if (isPlaceholder(e.fn)) throw new Error(noHostValue('debug', 'function', e.fn));
       if (e.declRef === undefined && isBarrierIntrinsic(e.fn)) {
         if (!ctx.lockstep) throw barrierOutsideDispatch(e.fn);
         return 0;

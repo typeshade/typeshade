@@ -4,12 +4,14 @@ import { isExternFn } from '../ir/host-functions.js';
 import { authoredOf, hostSpelling } from '../host-spelling.js';
 import { hostUses, isolateHostSymbols } from '../passes/host-symbols.js';
 import type { ExternRequirement } from './entry-types.js';
+import { bodyHasRaw } from '../passes/opt/dce.js';
 
 export function hostRequirements(m: ModuleDecl): readonly ExternRequirement[] {
   const isolated = isolateHostSymbols(m);
   const used = hostUses(isolated.funcs);
+  const all = isolated.funcs.some((f) => bodyHasRaw(f.body));
   return (isolated.externs ?? [])
-    .filter((x) => used.has(x.name))
+    .filter((x) => all || used.has(x.name))
     .map((x): ExternRequirement => {
       const name = authoredOf(x.name);
       const spelled = {

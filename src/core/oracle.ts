@@ -4,7 +4,7 @@
 import { checkOrThrow, isCheckCall } from './check-message.js';
 import type { Expr, Stmt, ModuleDecl, StructDecl, ShaderType, FuncDecl } from './ir/index.js';
 import { compoundValue } from './ir/compound-value.js';
-import { validateForCpu, hostNameOf } from './passes/host-lowering.js';
+import { validateForCpu } from './passes/host-lowering.js';
 import { autoVars } from './passes/opt/index.js';
 import { froundF32 } from './passes/precision.js';
 import {
@@ -42,7 +42,9 @@ import {
   matColumn,
   setMatColumn,
 } from './cpu-runtime.js';
-import { barrierOutsideDispatch, noHostValue } from './barrier-error.js';
+import { barrierOutsideDispatch } from './barrier-error.js';
+import { noHostValue } from './host-value-error.js';
+import { isPlaceholder } from './host-spelling.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from './intrinsics.js';
 import { NORMAL, type Signal } from './oracle/signal.js';
 import { fnWrites } from './passes/effects.js';
@@ -150,7 +152,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
     }
     // X-GIS #1713 — see cpu-codegen: no host here, so no value. Throw rather than fabricate.
     case 'externref':
-      throw new Error(noHostValue('cpu', e.name));
+      throw new Error(noHostValue('cpu', 'global', e.name));
     case 'param':
     case 'varref': {
       if (env.has(e.name)) return env.get(e.name) as CpuValue;
@@ -186,6 +188,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
       return a ? true : (evalExpr(e.b, env, ctx) as boolean);
     }
     case 'call': {
+      if (isPlaceholder(e.fn)) throw new Error(noHostValue('cpu', 'function', e.fn));
       // A barrier waits for the other invocations of the workgroup, and a function called one
       // invocation at a time has none; `dispatch` runs the workgroup in lockstep (#82).
       if (e.declRef === undefined && isBarrierIntrinsic(e.fn)) throw barrierOutsideDispatch(e.fn);
@@ -274,7 +277,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
       }
       const user = ctx.fns[e.fn];
       if (user) return storeBack(e, user(...args), env, ctx, places);
-      throw new Error(`typeshade/cpu: unknown fn ${hostNameOf(e.fn)}`);
+      throw new Error(`typeshade/cpu: unknown fn ${e.fn}`);
     }
     case 'member': {
       return fieldOf(reach(e.base, env, ctx), e.field).value;
