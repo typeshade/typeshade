@@ -620,6 +620,16 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A function takes two cells of one type** (#2970; Rule 8.17). A function that writes two captured
+  variables of one type was handed two pointers into the array of cells, which WGSL refuses:
+  `const sw = (): void => { n += 1.; q += n; };` beside a literal that reads `n` and `q` gave WGSL that
+  Tint refuses, with no diagnostic. Such a function takes the two indexes now. A function value that
+  writes two captured variables of one type compiles too: it was `TS8074`, as one object under two
+  names.
+- **A list assignment writes the variable that a function holds** (#2913; OD-5, Rule 8.17). After
+  `const o = { m(): f32 { return n; } };`, `[n, q] = [q, n];` left the method with the old `n`, with no
+  diagnostic. A method, an accessor and a function value read the new value now.
+
 - **A name of the file that is also a name of the cells stays apart** (#2914; OD-5, Rules 3.2 and
   8.17). A variable that a function value or a method of an object literal holds lives in
   `cells_<type>`, and the compiler did not ask whether the file declares that name. With
