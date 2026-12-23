@@ -1810,7 +1810,22 @@ written over before the result reads it is taken, and so is `v.y` where `v.x` ho
 Four things stand for all their parts: an element at an index that is no constant, an element of an
 array of more than 64, the product of a matrix with a vector or a matrix, and a builtin that mixes
 components, such as `dot`.
-A branch counts as one that may run or not, and so does the body of a loop. The generated function
+A branch counts as one that may run or not, and so does the body of a loop.
+
+A derivative does not follow a value through a struct, an array, an optional value or a variable
+that another function writes. Both modes refuse such a function with `SD0118` when the result reads
+the value from there: `mk(x).a`, `mb(x) ?? 2.`, `rd({ a: x, b: 1. })`, or a local that a closure
+writes. Write a function that takes the number and returns the number instead.
+
+A helper can change a place that does not depend on the parameter, such as the counter of a random
+sequence in an object. The derivative runs such a helper more than once, and it puts the place back
+between the runs. It can do this for a local and for a module variable, and it copies the whole
+variable each time. It cannot do this for a storage buffer or for workgroup memory. A call that
+writes one is refused where its value depends on the parameter, and in reverse mode also in a loop,
+or after a value that the backward sweep reads again. Make such a write in a function that
+you call as a statement, outside a loop and outside a helper that the parameter reaches.
+
+The generated function
 is checked against a central finite difference on the oracle, which is how to check one of your own.
 
 `grad(m, fn, wrt, { mode: 'reverse' })` differentiates with respect to every name of `wrt` at
@@ -1835,16 +1850,18 @@ from the header of a counted `for`, or from a count sweep that runs a `while` or
 `break` once more. The loop's state is saved every `ceil(N / C)` iterations into `C` slots
 (`opts.checkpoints`, 32 by default), and each segment is run again from its slot. Up to `C²`
 iterations the body runs about three times forward and once backward. Past `C²` the time grows
-as `N² / C`. `d.tapeBytes` reports the function memory the schedule takes per call. A call or a
-`discard` whose effect would repeat when an iteration runs again is refused with `SD0118`, and so
-is a write to a module variable or a binding.
+as `N² / C`. `d.tapeBytes` reports the function memory the schedule takes per call. A `discard` or a call such as `console.log()` in the loop itself would
+repeat its effect when an iteration runs again, so it is refused with `SD0118`, and so is a write to a binding. A write to a module
+variable is taken when the value does not depend on the parameter. A call that writes a variable
+cannot stand in the test of a loop.
 
 `opts.custom` gives a function an author-written adjoint: `{ custom: { g: 'g_adjoint' } }` makes
 each call to `g` take its adjoints from `g_adjoint(g's arguments, dy)`, which returns a struct
 with a field for each float parameter of `g`. The adjoint stands for those parameters alone, so a
 call is refused with `SD0118` where the result of `g` also reads the parameter through an `f64`: an
-argument, a field of an object, or a module variable. Use it for a recurrence you can invert, such
-as the transmittance of front-to-back compositing.
+argument, a field of an object, or a module variable. An adjoint may write a storage buffer, for
+example to add up a gradient. The buffer must be one that the backward sweep does not read. Use an
+adjoint for a recurrence you can invert, such as the transmittance of front-to-back compositing.
 
 `gradCheck(m, fn, { wrt, at, mode })` compares a derivative of either mode with a central
 difference on the `f64` oracle at the argument lists `at`, and returns `{ ok, checked, worst }`.
