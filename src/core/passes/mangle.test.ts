@@ -66,7 +66,7 @@ const m = module({ funcs: [vsEntry, fsEntry], uses: [U, VsOut] });
 
 describe('emit-prod mangle() plugin through the { plugins } seam — authored vocabulary disappears', () => {
   it(
-    'WGSL: helper names are renamed, an entry IO struct is kept; the renames map records it',
+    'WGSL: helper names are renamed, a struct keeps its name; the renames map records both',
     keepHelpers(() => {
       const renames = new Map<string, string>();
       const wgsl = emitModule(m, { plugins: [mangle({ renames })] });

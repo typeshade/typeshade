@@ -35,6 +35,7 @@ import {
   type InlineOpaque,
   type InlineDecision,
 } from './core/passes/force-inline.js';
+import { inheritSpellings } from './core/spelling-plan.js';
 import { settleConstExprs } from './core/passes/const-expr.js';
 import { autoVars } from './core/passes/opt/index.js';
 import { smoothstepEqualEdges } from './core/backends/smoothstep-helper.js';
@@ -50,9 +51,8 @@ export type { InlineOpaque, InlineDecision } from './core/passes/force-inline.js
 /** Identifier-mangling plugin: renames the authored vocabulary to short names, and returns
  *  the mapping so a production driver log can be read back.
  *
- *  It renames helper function names, the names of structs that only the shader sees, module
- *  constants including the injected `df64_` emulation library, the params of ordinary helpers,
- *  and every local. Names
+ *  It renames helper function names including the injected `df64_` emulation library, module
+ *  constants, the params of ordinary helpers, and every local. Names
  *  come from a bijective base-52 pool, `a`, `b`, through `Z`, then `aa`. One pool names the
  *  module scope, and a fresh pool names each function's own scope, so the short end of the
  *  alphabet is reused in every function instead of the counter climbing. That reuse is where
@@ -68,14 +68,13 @@ export type { InlineOpaque, InlineDecision } from './core/passes/force-inline.js
  *    from its return struct's field name, in a separate emit call, so renaming one side links
  *    to nothing. Helper params have no such reader and are renamed;
  *  - binding names, the fp64 guard binding included, which hosts resolve by name;
- *  - the names of the structs a host sees: each struct that a binding's type reaches, an array
- *    element or a nested field included, and each struct that an entry point takes or returns.
- *    {@link reflect} names them, and one can be a GLSL uniform block tag;
+ *  - struct names, since {@link reflect} gives a host each struct of the module by name, and one
+ *    can be a GLSL uniform block tag;
  *  - struct field names, which std140 packing and the vertex-to-fragment varying link both
  *    read by name.
  *
- *  So a host driven by {@link reflect} binds unchanged. A struct that only the shader's own
- *  functions use is renamed, and `reflect().structs` lists it under its short name.
+ *  So a host driven by {@link reflect} binds unchanged. The name of a struct that only the
+ *  shader's own functions use is therefore readable in the shipped text too.
  *
  *  Renaming is deterministic per module, in declaration order, which the two GLSL stage emits
  *  depend on: they are separate calls, and a program links only if both agree on the shared
@@ -241,9 +240,12 @@ export function inline(opts?: {
     name: 'inline',
     transformIR: (m) => {
       const flat = inlineModule(m, opaque, { maxGrowth: opts?.maxGrowth, report: opts?.report });
-      return flat === m || holdsAutoVars(m)
-        ? flat
-        : settleConstExprs(smoothstepEqualEdges(flat, 'constant'));
+      return inheritSpellings(
+        flat === m || holdsAutoVars(m)
+          ? flat
+          : settleConstExprs(smoothstepEqualEdges(flat, 'constant')),
+        m,
+      );
     },
   };
 }

@@ -6,7 +6,7 @@
 // `l`. The Map is the shader source map. This is the half that USES it.
 //
 // The map is authored → emitted, and inverting it is where the honesty lives:
-//   • module-scope names (helper fns, plain structs, module consts) and type
+//   • module-scope names (helper fns, module consts) and type
 //     aliases invert UNIQUELY — one `b`, one authored name. These are what a
 //     driver names, and they decode cleanly.
 //   • function-scoped names (params, locals) deliberately REUSE the short end of
@@ -56,7 +56,7 @@ export function invertRenames(
  *  substring replace of a name like `b` would corrupt every word containing it.
  *
  *  A name that inverts uniquely is replaced. Module-scope names, helper functions, plain
- *  structs, module constants and type aliases are unique by construction, and they are what a
+ *  module constants and type aliases are unique by construction, and they are what a
  *  driver actually names, so those decode cleanly.
  *
  *  A name that inverts to several is annotated instead of guessed at:

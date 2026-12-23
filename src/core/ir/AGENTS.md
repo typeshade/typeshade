@@ -16,8 +16,7 @@ The IR types, nodes, the `Node` runtime and the builder. Score 17: about 68 file
 | `node.ts`                                                  | the `Node` / `ReadonlyNode` runtime class                                                                   |
 | `builder.ts`                                               | `fn()`, `Let`, `Var`, `If`, `Switch`, `.assign()`                                                           |
 | `span.ts`                                                  | source span type                                                                                            |
-| `visit.ts`, `collect-refs.ts`, `reached-structs.ts`        | tree walks                                                                                                  |
-| `host-structs.ts`                                          | the structs whose names a host sees: those a binding's type or an entry's signature reaches                 |
+| `visit.ts`, `collect-refs.ts`                              | tree walks                                                                                                  |
 | `kernels.ts`, `portable.ts`, `workgroup.ts`, `entry-io.ts` | readers for kernel, portable and entry facts                                                                |
 
 ## Conventions
