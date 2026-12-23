@@ -214,6 +214,17 @@ What it inherits from the language service, it inherits whole:
 - **Each file is analysed on its own**, so a function imported from another shader file is `TS8004` ([#187](https://github.com/typeshade/typeshade/issues/187)).
 - **A mistake both halves see is reported once**, in the compiler's sentence, as the editor shows it: a write to a `const` is the compiler's `TS8005`, not that and TypeScript's `TS2588` beside it. A misspelled name is the compiler's too, which names the fix itself: `Unknown function "clmap". Did you mean "clamp"?`.
 
+## Coding agents
+
+`@typeshade/mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server that gives a coding agent the diagnostics, the emitted WGSL and GLSL, the vocabulary and a CPU run of a `"use typeshade"` file. In Claude Code, the plugin installs the server together with the TypeShade skill:
+
+```text
+/plugin marketplace add typeshade/vscode-typeshade
+/plugin install typeshade@typeshade
+```
+
+Any other MCP client starts the server with `npx -y @typeshade/mcp`. Its [README](./packages/mcp/README.md) has the configuration of each client, and [`docs/agents.md`](./docs/agents.md) the design.
+
 ## Calling a shader's helpers from host code, on the CPU
 
 A host file imports a `.shade.ts` and calls the helper functions it exports. **The call runs on the CPU, not on the GPU:** the module's own code, at `f32` precision, so a host-side height query, a picking test or a unit test computes what the shader computes, with plain values (a `vec2` is `[x, y]`, a struct an object). A `@compute` entry is the part that runs on the GPU: `await entry(bindings, workgroups)` dispatches it on WebGPU, then on WebGL2 as its pass program, then on the CPU tier (Rule 8.24), and reads what it wrote back into your arrays, and `entry(canvas, bindings)` draws a full-screen fragment entry into a canvas on WebGPU, then WebGL2 ([surface §67](./docs/use-typeshade-surface.md#67-calling-an-entry-point-from-host-code)). A function that loops over an `array<f32>` is a kernel function: `await render(k, 512, img)` runs each loop the compiler proves independent on the GPU, one invocation per iteration, and a loop it cannot prove runs on the CPU with a warning that names the line ([surface §65](./docs/use-typeshade-surface.md#65-a-loop-that-runs-as-a-kernel)).

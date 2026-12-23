@@ -78,7 +78,7 @@
 
 import type { Expr, ModuleDecl, StructDecl } from '../../ir/index.js';
 import { typeKey } from '../../ir/types.js';
-import { fnWrites } from '../effects.js';
+import { exprHasEffect, fnWrites } from '../effects.js';
 import { mapModuleExprsPerFunc } from './ir-transform.js';
 import { collectLets, collectMutatedRoots, eachExpr, refsLocal } from './expr-utils.js';
 
@@ -136,6 +136,7 @@ function pickField(
 export function memberFold(m: ModuleDecl): ModuleDecl {
   const structs = new Map(m.structs.map((s) => [s.name, s]));
   const writes = fnWrites(m);
+  const losesAnEffect = (construct: Expr): boolean => exprHasEffect(construct, writes);
   return mapModuleExprsPerFunc(m, (f) => {
     const mutated = new Set<string>();
     collectMutatedRoots(f.body, mutated, writes);
@@ -171,6 +172,7 @@ export function memberFold(m: ModuleDecl): ModuleDecl {
       if (base === undefined) return e;
       const picked = pickField(base, e.field, structs);
       if (picked === undefined || typeKey(picked.type) !== typeKey(e.type)) return e;
+      if (e.base.op === 'construct' && losesAnEffect(e.base)) return e;
       return callsAnything(picked) ? e : picked;
     };
   });
