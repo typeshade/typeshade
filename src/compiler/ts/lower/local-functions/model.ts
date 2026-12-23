@@ -1,5 +1,6 @@
 import type {
   ArrowFunction,
+  Expression,
   FunctionDeclaration,
   FunctionExpression,
   Node,
@@ -19,7 +20,8 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { TS_CODES } from '../../codes.js';
 import { makeDiagnostic } from '../../diagnostic.js';
 import { functionTypeOf } from '../function-types.js';
-import { declarationOf, functionAround } from '../closures.js';
+import { functionAround, isValueRead, variableRead } from '../closures.js';
+import { writtenInside } from '../../syntax/own-name.js';
 import { writtenUnder } from '../../syntax/written-under.js';
 
 export function declaresFunction(decl: Node): boolean {
@@ -46,10 +48,15 @@ export interface LocalFunction {
 export function localFunctionOf(decl: LocalFunctionDecl): LocalFunctionNode | undefined {
   if (isFunctionDeclaration(decl)) return decl.body !== undefined ? decl : undefined;
   if (!decl.initializer || holdsAsValue(decl)) return undefined;
-  const init =
-    functionAround(decl) === undefined ? writtenUnder(decl.initializer) : decl.initializer;
+  const init = functionWritten(decl, decl.initializer);
   if (isArrowFunction(init) || isFunctionExpression(init)) return init;
   return undefined;
+}
+
+function functionWritten(decl: VariableDeclaration, init: Expression): Expression {
+  if (functionAround(decl) === undefined) return writtenUnder(init);
+  const inside = writtenInside(init);
+  return inside !== init && readsItself(decl, inside) ? inside : init;
 }
 
 function holdsAsValue(decl: VariableDeclaration): boolean {
@@ -61,7 +68,7 @@ function holdsAsValue(decl: VariableDeclaration): boolean {
 }
 
 function readsItself(decl: VariableDeclaration, at: Node): boolean {
-  if (isIdentifier(at) && declarationOf(at) === decl) return at !== decl.name;
+  if (isIdentifier(at)) return isValueRead(at) && variableRead(at) === decl;
   let found = false;
   at.forEachChild((child) => {
     found = found || readsItself(decl, child);

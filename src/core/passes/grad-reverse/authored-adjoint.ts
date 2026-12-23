@@ -7,7 +7,7 @@ export function authored(
   structs: ReadonlyMap<string, StructDecl>,
   g: FuncDecl,
   adj: FuncDecl,
-): { name: string; struct: StructDecl } {
+): { decl: FuncDecl; struct: StructDecl } {
   const bad = (why: string) =>
     refuse(`"${adj.name}", the adjoint opts.custom gives "${g.name}", ${why}`);
   const n = g.params.length;
@@ -31,5 +31,5 @@ export function authored(
     if (fl === undefined || typeKey(fl.type) !== typeKey(p.type))
       throw bad(`returns ${st.name}, which has no field "${p.name}" of type ${shown(p.type)}`);
   }
-  return { name: adj.name, struct: st };
+  return { decl: adj, struct: st };
 }
