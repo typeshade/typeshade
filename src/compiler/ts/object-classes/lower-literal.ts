@@ -13,13 +13,9 @@ import type { Expr, StructField } from '../../../core/ir/nodes.js';
 import { structT, u32T } from '../../../core/ir/types.js';
 import { irNameOf, type LoweringScope } from '../context.js';
 import { cellOwnBinding } from '../function-values/captured.js';
-import { noteLiteralSite } from '../function-values/cells/requests.js';
-import {
-  cellIndexName,
-  isCelled,
-  noteCelled,
-  wantCell,
-} from '../function-values/cells/registry.js';
+import { LITERAL_METHOD, noteHolder } from '../function-values/cells/requests.js';
+import { cellIndexName } from '../function-values/cells/index-names.js';
+import { isCelled, noteCelled, wantCell } from '../function-values/cells/registry.js';
 import { functionAround } from '../lower/closures.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
@@ -141,7 +137,7 @@ export function lowerLiteralClass(
         return undefined;
       }
       const irName = irNameOf(own);
-      noteLiteralSite(c.decl);
+      noteHolder(c.decl, LITERAL_METHOD);
       noteCelled(scope.owner()!.name, { irName, type: own.type, site: c.decl });
       const field = `captured_${c.name}`;
       fields.push({ name: field, type: u32T });

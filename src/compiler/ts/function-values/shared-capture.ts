@@ -13,10 +13,11 @@ import { u32T, type ShaderType } from '../../../core/ir/types.js';
 import { THIS_CAPTURE, irNameOf, type Binding, type LoweringScope } from '../context.js';
 import { optionalInner } from '../optional/registry.js';
 import { writesOf } from '../object-classes/captures.js';
-import { cellIndexName } from './cells/registry.js';
+import { cellIndexName } from './cells/index-names.js';
 import {
   isIndexed,
   noteCopy,
+  noteHolder,
   noteIndexed,
   type Holder,
   type SharedCapture,
@@ -96,6 +97,7 @@ export function holdShared(
     noteCopy(capture);
     return { value, slot: { type: value.type } };
   }
+  noteHolder(capture.site, at.shown);
   noteIndexed(capture);
   return {
     value: { op: 'varref', type: u32T, name: cellIndexName(irName) },

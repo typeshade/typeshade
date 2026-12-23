@@ -54,9 +54,13 @@ export function settleCells(sourceFile: SourceFile): boolean {
   const changed = w.wanted.size > 0 || requested;
   for (const key of w.wanted) w.known.add(key);
   w.wanted.clear();
+  forgetCells();
+  return changed;
+}
+
+export function forgetCells(): void {
   kinds.clear();
   celled.clear();
-  return changed;
 }
 
 function element(box: StructDecl | undefined, type: ShaderType, base: Expr, idx: Expr): Expr {
@@ -132,8 +136,6 @@ export function newCell(type: ShaderType, init: Expr, site: Node): Expr {
   kind.sites.push(site);
   return { op: 'call', type: u32T, fn: kind.makeName, args: [init] };
 }
-
-export const cellIndexName = (irName: string): string => `${irName.replace(/_+$/, '')}_cell`;
 
 export function noteCelled(owner: string, name: CelledName): void {
   let mine = celled.get(owner);

@@ -46,7 +46,7 @@ export function settleShared(
   };
   for (const copy of copiedCaptures()) {
     if (!isWritten(copy.type, program.written, structs)) continue;
-    if (!stillWhileHeld(copy, program.funcs, structs, capturing)) wantIndexed(sourceFile, copy);
+    if (!stillWhileHeld(copy, program, capturing, sourceFile)) wantIndexed(sourceFile, copy);
   }
   const indexed: Indexed = new Map();
   for (const capture of indexedCaptures()) {

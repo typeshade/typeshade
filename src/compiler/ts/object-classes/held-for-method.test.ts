@@ -195,12 +195,96 @@ describe('a copy of the parameter where nothing writes while the literal lives (
     );
     expect(wgsl).not.toContain('_cell');
   });
+  const LATE = 'const p: P = { k: 3. };\nconst f = mk(p);\np.k = 7.;\nreturn f();';
+  const KEEP = 'const o = { m(): f32 { return p.k; } };';
+  it('holds the object where a function value takes the literal out of the function', () => {
+    gives(`${P}type F = () => f32;\nfunction mk(p: P): F { ${KEEP} return () => o.m(); }`, LATE, 7);
+    gives(
+      `${P}type F = () => f32;\nfunction mk(p: P): F { const f: F = p.k > 0. ? () => p.k : () => 0.; ${KEEP} o.m(); return f; }`,
+      LATE,
+      7,
+    );
+    gives(
+      `${P}type F = () => f32;\ninterface H { f: F }\nfunction set(p: P, h: H): void { ${KEEP} h.f = () => o.m(); }`,
+      'const p: P = { k: 3. };\nconst h: H = { f: () => 1. };\nset(p, h);\np.k = 7.;\nreturn h.f();',
+      7,
+    );
+  });
+  it('holds the object where the literal is stored in an array or a returned object', () => {
+    gives(
+      `${P}interface K { m(): f32 }\nfunction put(p: P, a: array<K, 1>): void { a[0] = { m(): f32 { return p.k; } }; }`,
+      'const p: P = { k: 3. };\nconst a: array<K, 1> = [{ m(): f32 { return 1.; } }];\nput(p, a);\np.k = 7.;\nreturn a[0].m();',
+      7,
+    );
+    gives(
+      `${P}interface K { m(): f32 }\ninterface H { a: K }\nfunction mk(p: P): H { const h: H = { a: { m(): f32 { return p.k; } } }; return h; }`,
+      'const p: P = { k: 3. };\nconst h = mk(p);\np.k = 7.;\nreturn h.a.m();',
+      7,
+    );
+  });
+  const own: readonly (readonly [string, string, string, number])[] = [
+    ['a field of its own object', '', `const a: P = { k: 0. }; a.k += p.k; ${KEEP}`, 10],
+    ['its own variable as a whole', '', `let a: P = { k: 0. }; a = { k: 2. }; ${KEEP}`, 7],
+    [
+      'the field of an object that it builds',
+      'class C { a: P; constructor() { this.a = { k: 2. }; } }',
+      `const c = new C(); const a = c.a; ${KEEP}`,
+      7,
+    ],
+  ];
+  for (const [name, before, body, value] of own)
+    it(`keeps the copy where the function writes ${name}`, () => {
+      gives(
+        `${P}${before}\nfunction w(p: P): f32 { ${body} return o.m() + a.k; }`,
+        'const q: Q = { p: { k: 3. } };\nq.p.k = 5.;\nreturn w(q.p);',
+        value,
+      );
+    });
+  it('keeps the copy where the function returns another object', () => {
+    gives(
+      `${P}function step(p: P): P { ${KEEP} const r: P = { k: 0. }; r.k = o.m() + 1.; return r; }`,
+      'const q: Q = { p: { k: 3. } };\nconst r = step(q.p);\nq.p.k = 8.;\nreturn r.k * 10. + q.p.k;',
+      48,
+    );
+  });
   it('holds the object where the literal leaves the function', () => {
     refuses(
       `${P}function mk(p: P) { return { m(): f32 { return p.k; } }; }`,
       'const q: Q = { p: { k: 3. } };\nconst o = mk(q.p);\nq.p.k = 7.;\nreturn o.m();',
       'a call passes it something that is no variable of its own, such as a field or an element',
     );
+  });
+});
+
+describe('the index of a cell beside the names of the author (issue #2902)', () => {
+  it('takes a name that nothing in the function has', () => {
+    const wgsl = gives(
+      `${P}function w(p: P, p_cell: f32): f32 { ${BUMP} return o.bump() + p_cell; }`,
+      'const p: P = { k: 3. };\nconst r = w(p, 100.);\nreturn r * 100. + p.k;',
+      10404,
+    );
+    expect(wgsl).toContain('fn w(p_cell_1: u32, p_cell: f32)');
+    gives(
+      `${P}let p_cell = 100.;\nfunction w(p: P): f32 { const o = { m(): f32 { p.k += 1.; return p.k + p_cell; } }; return o.m(); }`,
+      CALL,
+      10404,
+    );
+    gives(
+      `${P}function w(p: P, p_: P): f32 { ${BUMP} const u = { m(): f32 { p_.k += 1.; return p_.k; } }; return o.bump() + u.m(); }`,
+      'const p: P = { k: 3. };\nconst q: P = { k: 6. };\nreturn w(p, q) * 100. + p.k;',
+      1104,
+    );
+  });
+});
+
+describe('a function value that calls a method of a literal (issue #2902)', () => {
+  it('compiles where the literal is local, and leaves the next compile alone', () => {
+    gives(
+      `${P}type F = () => f32;\nfunction w(p: P): f32 { ${BUMP} const g: F = p.k > 100. ? () => 1. : () => o.bump(); return g(); }`,
+      CALL,
+      404,
+    );
+    gives('', 'return 1.;', 1);
   });
 });
 
@@ -235,6 +319,22 @@ describe('a form that cannot hold the caller object is refused (issue #2902)', (
       `${P}function w(p: P): P { ${BUMP} o.bump(); return p; }`,
       'const p: P = { k: 3. };\nconst q = w(p);\nreturn q.k;',
       'the object of "p" is also stored, returned or given a second name',
+    );
+  });
+  it('a parameter that a method gives back while a later argument writes it', () => {
+    refuses(
+      `${P}function ad(q: P, v: f32): f32 { return q.k * 10. + v; }\nfunction w(p: P): f32 { const o = { m(): P { return p; }, s(): f32 { p.k += 1.; return p.k; } }; return ad(o.m(), o.s()); }`,
+      CALL,
+      'the object of "p" is also stored, returned or given a second name',
+    );
+  });
+  it('names the function value where both hold the variable', () => {
+    bothRefuse(
+      fragmentProgram(
+        'let t = 0.;\nwhile (t < 3.) { let n = 0.; const f = (): void => { n += 1.; }; const g: () => void = f; g(); const o = { q(): f32 { return n; } }; t += o.q(); }\nreturn t;',
+      ),
+      'TS8099',
+      'This function value holds a variable in a cell, and a loop (or a function that a loop calls) creates cells without a count the compiler knows: that is not supported yet (change 0162, deviation D5: the cell of a by-reference capture). Create the function value outside the loop, or pass the variable as an argument.',
     );
   });
   it('one object that a call reaches two ways', () => {

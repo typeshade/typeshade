@@ -3,7 +3,7 @@ import type { Node, SourceFile } from 'typescript/ast';
 import { TS_CODES } from '../../codes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../../diagnostic.js';
 import { markValueRefusals } from '../value-refusals.js';
-import { LITERAL_METHOD, isLiteralSite, type Holder } from './requests.js';
+import { LITERAL_METHOD, isHeldByLiteral, type Holder } from './requests.js';
 
 export const CELL_BYTES = 4096;
 
@@ -13,7 +13,7 @@ interface HolderWords {
 }
 
 const wordsOf = (at: Node): HolderWords =>
-  isLiteralSite(at)
+  isHeldByLiteral(at)
     ? { holds: 'A method of an object literal holds', made: 'object literal' }
     : { holds: 'This function value holds', made: 'function value' };
 
@@ -70,7 +70,7 @@ export const twoWays = (sourceFile: SourceFile, at: Node, callee: string): TsCom
   refusal(
     sourceFile,
     at,
-    `${isLiteralSite(at) ? 'A method of an object literal' : 'A function value'} holds a variable ` +
+    `${isHeldByLiteral(at) ? 'A method of an object literal' : 'A function value'} holds a variable ` +
       `or an object in a cell, and a call passes it to "${callee}" ` +
       `while code that "${callee}" runs reads or writes the cell: one object reached two ways in ` +
       `one call is not supported yet ${DEVIATION}. Read what the call needs from it before the ` +

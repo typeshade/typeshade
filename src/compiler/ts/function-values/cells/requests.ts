@@ -19,7 +19,7 @@ export interface SharedCapture {
 const copies = new Map<string, SharedCapture>();
 const indexed = new Map<string, SharedCapture>();
 const captureCounts = new Map<string, number>();
-const literalSites = new Set<Node>();
+const holders = new Map<Node, Holder>();
 
 interface Wishes {
   readonly known: Set<string>;
@@ -43,7 +43,8 @@ export function wantIndexed(sourceFile: SourceFile, capture: SharedCapture): voi
 }
 
 export function noteCopy(capture: SharedCapture): void {
-  copies.set(keyOf(capture), capture);
+  const holder = capture.shown === LITERAL_METHOD ? 'literal' : 'value';
+  copies.set(`${holder}:${keyOf(capture)}`, capture);
 }
 
 export function noteIndexed(capture: SharedCapture): void {
@@ -54,11 +55,11 @@ export const copiedCaptures = (): readonly SharedCapture[] => [...copies.values(
 
 export const indexedCaptures = (): readonly SharedCapture[] => [...indexed.values()];
 
-export function noteLiteralSite(site: Node): void {
-  literalSites.add(site);
+export function noteHolder(site: Node, holder: Holder): void {
+  if (typeof holders.get(site) !== 'string') holders.set(site, holder);
 }
 
-export const isLiteralSite = (site: Node): boolean => literalSites.has(site);
+export const isHeldByLiteral = (site: Node): boolean => holders.get(site) === LITERAL_METHOD;
 
 export function noteCaptureCount(fn: string, count: number): void {
   captureCounts.set(fn, count);
@@ -75,9 +76,13 @@ export function settleRequests(sourceFile: SourceFile): boolean {
     changed = true;
   }
   w.wanted.clear();
+  forgetRequests();
+  return changed;
+}
+
+export function forgetRequests(): void {
   copies.clear();
   indexed.clear();
   captureCounts.clear();
-  literalSites.clear();
-  return changed;
+  holders.clear();
 }

@@ -4,8 +4,9 @@ import type { Expr } from '../../../core/ir/nodes.js';
 import { u32T, type ShaderType } from '../../../core/ir/types.js';
 import { irNameOf, type LoweringScope } from '../context.js';
 import { isValueType } from '../function-values/captured.js';
-import { celledIn, cellIndexName } from '../function-values/cells/registry.js';
-import { LITERAL_METHOD, isIndexed, noteLiteralSite } from '../function-values/cells/requests.js';
+import { cellIndexName } from '../function-values/cells/index-names.js';
+import { celledIn } from '../function-values/cells/registry.js';
+import { LITERAL_METHOD, isIndexed } from '../function-values/cells/requests.js';
 import { holdShared, isFixedSize, sharedBinding } from '../function-values/shared-capture.js';
 
 export function heldForMethod(
@@ -24,7 +25,6 @@ export function heldForMethod(
   if (isValueType(binding.type) && !changed && !isIndexed(sourceFile, owner, irName)) {
     return undefined;
   }
-  noteLiteralSite(decl);
   const value: Expr = {
     op: binding.kind === 'param' ? 'param' : 'varref',
     type: binding.type,
