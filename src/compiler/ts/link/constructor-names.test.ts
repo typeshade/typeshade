@@ -9,6 +9,7 @@ import { compileModule } from '../../../core/oracle.js';
 import { optimizeAt } from '../../../core/passes/opt/index.js';
 import { bothRefuse, bothTake, type BothHalves } from '../../../testing/both-halves.js';
 import { withSharedApi } from '../program/session.js';
+import { builtinDeclarationSentence } from '../type-map/builtin-declarations.js';
 
 type Files = Readonly<Record<string, string>>;
 
@@ -235,10 +236,10 @@ describe('every use that is no aliased read keeps its meaning beside one (#2318)
       5,
     ],
     [
-      'an interface of the name, read in its own file',
+      'an alias of the name, read in its own file',
       {
         [MAIN]: `${D}import { h, vec3 as V } from "./lib.shade";\nexport function g(x: f32): f32 { return h(V(x)); }\n`,
-        [LIB]: `${D}export interface vec3 { x: f32; y: f32; z: f32 }\nexport function vec3(x: f32): vec3f { return vec3f(x + 1., x, x); }\nexport function h(v: vec3): f32 { return v.x; }\n`,
+        [LIB]: `${D}export type vec3 = vec3f;\nexport function vec3(x: f32): vec3f { return vec3f(x + 1., x, x); }\nexport function h(v: vec3): f32 { return v.x; }\n`,
       },
       5,
     ],
@@ -280,6 +281,13 @@ describe('every use that is no aliased read keeps its meaning beside one (#2318)
   });
 });
 
+describe('a struct under a constructor name (change 0217)', () => {
+  it('is refused in the file that declares it, also beside a function of the name', () => {
+    const library = `${D}export interface vec3 { x: f32; y: f32; z: f32 }\nexport function vec3(x: f32): vec3f { return vec3f(x + 1., x, x); }\nexport function h(v: vec3): f32 { return v.x; }\n`;
+    bothRefuse(library, 'TS8099', builtinDeclarationSentence('vec3'));
+  });
+});
+
 describe('the neighbours keep their emitted names', () => {
   it.each([
     ['an ordinary function', 'g1', 'export function g1(x: f32): f32 { return x + 1.; }', 'fn g1('],
@@ -289,9 +297,9 @@ describe('the neighbours keep their emitted names', () => {
       'export function bool(x: f32): f32 { return x + 1.; }',
       'fn bool_(',
     ],
-    ['a class', 'vec3', 'export class vec3 { a: f32 = 5.; }', 'struct vec3_ '],
+    ['a class', 'array', 'export class array { a: f32 = 5.; }', 'struct array_ '],
   ])('%s under an alias', (_name, name, declaration, emitted) => {
-    const call = name === 'vec3' ? 'new w().a' : 'w(x)';
+    const call = name === 'array' ? 'new w().a' : 'w(x)';
     const halves = take({
       [MAIN]: `${D}import { ${name} as w } from "./lib.shade";\nexport function g(x: f32): f32 { return ${call}; }\n`,
       [LIB]: `${D}${declaration}\n`,

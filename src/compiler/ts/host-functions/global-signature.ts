@@ -18,6 +18,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { writtenName } from '../written-context.js';
 import { hostType } from './types.js';
+import { refusedTypesOf } from '../type-map/refused-types.js';
 
 const WRAPPERS: ReadonlySet<string> = new Set([
   'uniform',
@@ -73,6 +74,7 @@ export function globalSignature(
         `it: give the global another name in the host's text and here.`,
       TS_CODES.UNSUPPORTED,
     );
+  if (refusedTypesOf(sourceFile)?.has('extern') === true) return undefined;
   if (fileDeclaresType(written, 'extern', sourceFile))
     return refuse(
       written,

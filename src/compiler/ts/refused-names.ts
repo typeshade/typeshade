@@ -44,6 +44,7 @@ import {
 } from 'typescript/ast/is';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { refusalWithin } from './semantic.js';
+import { refusedTypesOf } from './type-map/refused-types.js';
 import { heritageTarget } from './syntax/heritage-target.js';
 import { isCodeSignature } from './syntax/code-signature.js';
 
@@ -209,6 +210,7 @@ function typeRefused(
   diagnostics: readonly TsCompilerDiagnostic[],
   seen: Set<string> = new Set(),
 ): boolean {
+  if (refusedTypesOf(sourceFile)?.has(name) === true) return true;
   if (seen.has(name)) return false;
   seen.add(name);
   return sourceFile.statements.some(
