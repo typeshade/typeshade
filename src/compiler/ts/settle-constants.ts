@@ -31,6 +31,15 @@ const leafAs =
 const roundedAtEachStep = leafAs(typedFloatLit);
 const roundedOnce = leafAs((lit) => lit);
 
+export function settledFloat(e: Expr): number | undefined {
+  if (e.op === 'unop') {
+    const x = settledFloat(e.a);
+    return x === undefined ? undefined : -x;
+  }
+  if (e.op !== 'binop' || typeKey(e.type) !== 'f32') return undefined;
+  return heldValue(foldedTree(e, constantRead));
+}
+
 function everyTargetAgrees(e: Expr, held: number): boolean {
   return (
     !holdsRemainder(e) &&
@@ -44,14 +53,11 @@ class Settler {
   changed = false;
 
   readonly expr = (e: Expr): Expr => {
-    if (e.op === 'binop' && typeKey(e.type) === 'f32') {
-      const value = foldedTree(e, constantRead);
-      const held = heldValue(value);
-      if (held !== undefined) {
-        if (everyTargetAgrees(e, held)) return e;
-        this.changed = true;
-        return value;
-      }
+    const held = e.op === 'binop' ? settledFloat(e) : undefined;
+    if (held !== undefined) {
+      if (everyTargetAgrees(e, held)) return e;
+      this.changed = true;
+      return foldedTree(e, constantRead);
     }
     return mapChildren(e, this.expr);
   };
