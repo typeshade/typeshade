@@ -27,14 +27,14 @@ import {
   vref,
 } from './grad-reverse/expressions.js';
 import { checkedRequest } from './grad-reverse/checked-request.js';
-import { authored, refuseUnrestored } from './grad-reverse/authored-adjoint.js';
+import { authored } from './grad-reverse/authored-adjoint.js';
 import { headerTrips } from './grad-reverse/header-trips.js';
 import { unb } from './grad-reverse/summed-adjoint.js';
 import { dropDone, writtenRoots, type Node } from './grad-reverse/nodes.js';
 import { words } from './grad-reverse/tape-words.js';
 import { isUserCall } from './grad-reverse/user-call.js';
 import { collectWrittenParams } from './grad-reverse/written-params.js';
-import { ReadBack, cannotPutBack } from './grad-reverse/read-back.js';
+import { ReadBack, refusedWrite, type AdjointWrites } from './grad-reverse/read-back.js';
 
 export interface ReverseResult {
   readonly module: ModuleDecl;
@@ -90,6 +90,7 @@ class ReverseContext {
   private readonly vjps = new Map<string, { name: string; struct: StructDecl }>();
   private readonly inProgress = new Set<string>();
   readonly bytes = new Map<string, number>();
+  readonly adjointWrites = new Map<string, AdjointWrites>();
   readonly structDecls: Map<string, StructDecl>;
   readonly stored: StoredPlaces;
 
@@ -97,7 +98,7 @@ class ReverseContext {
     readonly m: ModuleDecl,
     private readonly taken: Set<string>,
     readonly slots: number,
-    private readonly custom: Readonly<Record<string, string>>,
+    readonly custom: Readonly<Record<string, string>>,
   ) {
     this.funcs = new Map(m.funcs.map((g) => [g.name, g]));
     this.stored = new StoredPlaces(m);
@@ -113,6 +114,7 @@ class ReverseContext {
   }
 
   private record(name: string, r: Reverse): void {
+    this.adjointWrites.set(name, r.readBack.adjointWrites);
     let deepest = 0;
     for (const c of r.callees) deepest = Math.max(deepest, this.bytes.get(c) ?? 0);
     this.bytes.set(name, r.tapeWords() * 4 + deepest);
@@ -211,7 +213,7 @@ class Reverse {
   readonly callees = new Set<string>();
   private readonly loopVars = new Map<Node, LoopVars>();
   private readonly ofModule = new Map<string, ShaderType>();
-  private readonly readBack: ReadBack;
+  readonly readBack: ReadBack;
   private afterVjp: readonly Stmt[] = [];
 
   constructor(
@@ -223,7 +225,7 @@ class Reverse {
     this.names = new Set(f.params.map((p) => p.name));
     collectNames(f.body, this.names);
     for (const name of moduleNames(ctx.m)) this.names.add(name);
-    this.readBack = new ReadBack(ctx.m, f.name);
+    this.readBack = new ReadBack(ctx.m, f.name, ctx.custom, this.own);
   }
 
   private fresh(base: string): string {
@@ -288,6 +290,7 @@ class Reverse {
     if (retAdj !== undefined) backward.push(assign(vref(retAdj, f.ret), vref(dyName, f.ret)));
     const forward: Stmt[] = [];
     this.sweep(nodes, forward, backward);
+    this.readBack.refuseAdjointWrites();
 
     for (const [name, type] of this.ofModule) {
       const last = this.fresh(`last_${name}`);
@@ -330,7 +333,7 @@ class Reverse {
     if (l !== undefined) return l;
     const p = this.f.params.find((q) => q.name === n);
     if (p === undefined && this.ofModule.has(n)) return this.ofModule.get(n)!;
-    if (p === undefined) throw refuse(cannotPutBack(this.f.name, n));
+    if (p === undefined) throw refusedWrite(this.f.name, n, this.active.has(n));
     return p.type;
   }
 
@@ -768,11 +771,7 @@ class Reverse {
         const root = rootOf(n.target)!;
         const valueActive = this.act(n.expr);
         if (!this.locals.has(root) && (valueActive || !this.ofModule.has(root)))
-          throw refuse(
-            valueActive
-              ? `"${this.f.name}" writes a value that depends on the parameter to "${root}", a module variable or a binding; grad carries a derivative through the variables of a function only`
-              : cannotPutBack(this.f.name, root),
-          );
+          throw refusedWrite(this.f.name, root, valueActive);
         const rootType = this.typeOf(root);
         if (valueActive && !isDiffType(rootType))
           throw refuse(
@@ -902,9 +901,9 @@ class Reverse {
   }
 
   private refuseSecondRun(e: Expr, stores: Stores): void {
-    if (stores.beyond.length > 0) throw refusedSecondWrite(this.f.name, stores);
     if (!this.ctx.stored.isWholeCall(e, this.own))
       this.ctx.stored.refuseInside(this.f.name, e, this.own);
+    if (stores.beyond.length > 0) throw refusedSecondWrite(this.f.name, stores);
   }
 
   private refuseEffectInLoop(e: Expr, stores: Stores): void {
@@ -1355,7 +1354,7 @@ class Reverse {
       const r = this.fresh('a');
       const vjp = call(name, [...e.args, a], st);
       const stores = this.storesOf(vjp);
-      refuseUnrestored(name, g.name, stores);
+      this.readBack.addAdjointCall({ name, of: g.name }, stores, this.ctx.adjointWrites.get(name));
       const { held, restore } = setBack(stores, ({ ref }) => this.fresh(`kept_${ref.name}`));
       for (const { ref, copy } of held) out.push({ s: 'let', name: copy.name, expr: ref });
       out.push({ s: 'let', name: r, expr: vjp }, ...restore, ...this.afterVjp);

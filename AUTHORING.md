@@ -1847,9 +1847,8 @@ from the header of a counted `for`, or from a count sweep that runs a `while` or
 `break` once more. The loop's state is saved every `ceil(N / C)` iterations into `C` slots
 (`opts.checkpoints`, 32 by default), and each segment is run again from its slot. Up to `C²`
 iterations the body runs about three times forward and once backward. Past `C²` the time grows
-as `N² / C`. `d.tapeBytes` reports the function memory the schedule takes per call. A statement
-that would repeat its effect when an iteration runs again, a `discard` or a call such as
-`console.log()`, is refused with `SD0118`, and so is a write to a binding. A write to a module
+as `N² / C`. `d.tapeBytes` reports the function memory the schedule takes per call. A `discard` or a call such as `console.log()` in the loop itself would
+repeat its effect when an iteration runs again, so it is refused with `SD0118`, and so is a write to a binding. A write to a module
 variable is taken when the value does not depend on the parameter. A call that writes a variable
 cannot stand in the test of a loop.
 
@@ -1857,8 +1856,9 @@ cannot stand in the test of a loop.
 each call to `g` take its adjoints from `g_adjoint(g's arguments, dy)`, which returns a struct
 with a field for each float parameter of `g`. The adjoint stands for those parameters alone, so a
 call is refused with `SD0118` where the result of `g` also reads the parameter through an `f64`: an
-argument, a field of an object, or a module variable. Use it for a recurrence you can invert, such
-as the transmittance of front-to-back compositing.
+argument, a field of an object, or a module variable. An adjoint may write a storage buffer, for
+example to add up a gradient. The buffer must be one that the backward sweep does not read. Use an
+adjoint for a recurrence you can invert, such as the transmittance of front-to-back compositing.
 
 `gradCheck(m, fn, { wrt, at, mode })` compares a derivative of either mode with a central
 difference on the `f64` oracle at the argument lists `at`, and returns `{ ok, checked, worst }`.

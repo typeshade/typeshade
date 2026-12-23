@@ -349,6 +349,12 @@ function set(q: Q): void { q.a = q.a + 1.; }
       '"f" writes "buf", a module variable or a binding that reverse mode cannot put back; make the write in a function that you call as a statement outside a loop',
     ],
     [
+      'the function writes a value that depends on the parameter',
+      'reverse',
+      'buf[0] = x * x; return x * x;',
+      '"f" writes a value that depends on the parameter to "buf", a module variable or a binding; grad carries a derivative through the variables of a function only',
+    ],
+    [
       'the write is in a loop',
       'reverse',
       'let y = x; for (let i = 0; i < 3; i++) { const t = next(); y = y * t; } return y;',
@@ -492,17 +498,60 @@ export function adjoint(v: f32, dy: f32): A { g = 7.; return { v: dy }; }
     expect(run(1.3, 1).x).toBe(4);
   });
 
-  it('an adjoint that writes a buffer is refused', () => {
-    const m = moduleOf(
-      'const a = buf[0] * x; const b = plain(a); return b * b;',
-      `interface A { v: f32 }
+  const ADJOINTS = `interface A { v: f32 }
 declare const buf: storage<array<f32>, "read_write">;
-function plain(v: f32): f32 { return v; }
-export function adjoint(v: f32, dy: f32): A { buf[0] = 7.; return { v: dy }; }
-`,
-    );
-    expect(refusal(m, { mode: 'reverse', custom: { plain: 'adjoint' } })).toBe(
-      'typeshade [SD0118]: grad cannot differentiate this function — "adjoint", the adjoint opts.custom gives "plain", writes "buf", which reverse mode cannot put back; an adjoint returns its values and writes no binding',
+declare const sum: storage<array<f32>, "read_write">;
+function plain(v: f32): f32 { return v * v; }
+function below(v: f32): f32 { return plain(v) * 2.; }
+function next(): f32 { buf[0] = buf[0] + 1.; return buf[0]; }
+export function adding(v: f32, dy: f32): A { sum[0] = sum[0] + dy; return { v: 2. * v * dy }; }
+export function setting(v: f32, dy: f32): A { buf[0] = 7.; return { v: 2. * v * dy }; }
+export function reading(v: f32, dy: f32): A { return { v: 2. * v * dy * buf[0] / 2. }; }
+`;
+  const withAdjoint = (adjoint: string): GradOptions => ({
+    mode: 'reverse',
+    custom: { plain: adjoint },
+  });
+
+  it.each<[string, string, number, number]>([
+    [
+      'in a loop',
+      'let y = x; for (let i = 0; i < 3; i++) { y = plain(y); } return y;',
+      8 * 1.3 ** 7,
+      1 + 2 * 1.3 ** 4 + 4 * 1.3 ** 6,
+    ],
+    ['below another helper', 'return below(x) * x;', 6 * 1.3 ** 2, 2 * 1.3],
+  ])('an adjoint adds up a gradient in a buffer %s', (_, body, want, added) => {
+    const made = grad(moduleOf(body, ADJOINTS), 'f', 'x', withAdjoint('adding'));
+    const cpu = compileModule(made.module);
+    const sum = [0];
+    cpu.setBinding('sum', sum);
+    cpu.setBinding('buf', [2]);
+    const run = cpu.fns[made.name] as (x: number, dy: number) => { x: number };
+    expect(run(1.3, 1).x).toBeCloseTo(want, 6);
+    expect(sum[0]).toBeCloseTo(added, 6);
+  });
+
+  it.each([
+    ['the function reads', 'const a = buf[0] * x; const b = plain(a); return b * b;'],
+    [
+      'a loop reads',
+      'let y = x; for (let i = 0; i < 3; i++) { const c = buf[0]; y = plain(y) * c; } return y;',
+    ],
+    ['the function reads, below another helper', 'const a = buf[0] * x; return below(a) * a;'],
+  ])('an adjoint that writes a buffer that %s is refused', (_, body) => {
+    expect(refusal(moduleOf(body, ADJOINTS), withAdjoint('setting'))).toBe(
+      'typeshade [SD0118]: grad cannot differentiate this function — "setting", the adjoint opts.custom gives "plain", writes "buf", which the backward sweep of "f" reads; let the adjoint write a binding that "f" does not read',
     );
   });
+
+  it.each(['plain', 'below'])(
+    'a buffer that the adjoint of %s reads and a later call writes is refused',
+    (callee) => {
+      const m = moduleOf(`const a = ${callee}(x); const b = next(); return a * b;`, ADJOINTS);
+      expect(refusal(m, withAdjoint('reading'))).toBe(
+        'typeshade [SD0118]: grad cannot differentiate this function — "f" calls "next", which writes "buf", after a call whose adjoint in opts.custom reads "buf"; the backward sweep would read the later value, so pass that value to the function as an argument, which its adjoint takes too',
+      );
+    },
+  );
 });

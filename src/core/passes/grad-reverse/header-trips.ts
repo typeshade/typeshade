@@ -8,7 +8,7 @@ import { writtenRoots, type Node } from './nodes.js';
 function callsAFunction(e: Expr): boolean {
   let found = false;
   eachExpr(e, (x) => {
-    if (x.op === 'call' && !isKnownIntrinsic(x.fn)) found = true;
+    if (x.op === 'call' && (x.declRef !== undefined || !isKnownIntrinsic(x.fn))) found = true;
   });
   return found;
 }
