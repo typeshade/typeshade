@@ -54,9 +54,13 @@ export function settleCells(sourceFile: SourceFile): boolean {
   const changed = w.wanted.size > 0 || requested;
   for (const key of w.wanted) w.known.add(key);
   w.wanted.clear();
+  forgetCells();
+  return changed;
+}
+
+export function forgetCells(): void {
   kinds.clear();
   celled.clear();
-  return changed;
 }
 
 function element(box: StructDecl | undefined, type: ShaderType, base: Expr, idx: Expr): Expr {

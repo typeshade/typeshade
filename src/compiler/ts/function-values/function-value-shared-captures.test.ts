@@ -1,6 +1,9 @@
 // Verifies: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 import { describe, it, expect } from 'bun:test';
-import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import type { Node } from 'typescript/ast';
+import type { ShaderType } from '../../../core/ir/types.js';
+import { newCell } from './cells/registry.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
 import { compileModule } from '../../../core/oracle.js';
 import { compileModuleJs } from '../../../core/cpu-codegen.js';
 import { emitModuleAt } from '../../../core/backends/wgsl.js';
@@ -293,6 +296,32 @@ function main(): f32 { const p: P = { k: 3. }; const g = ${name}(p); p.k = 7.; r
   });
   it('is not taken for a builtin of the same name', () => {
     gives(named('transpose'), 9);
+  });
+});
+
+describe('a function value that calls a method of an object literal (proposal 0162, D5)', () => {
+  const literal = (more: string) =>
+    `let c: f32 = 1.;
+function main(): f32 { const o = { k: 2., m(): f32 { return this.k; } }; const g: F = c > 5. ? sq : (a: f32) => o.m() + a; ${more} return g(1.); }`;
+  it('reads the object, whose struct a later pass declares', () => {
+    gives(literal(''), 3);
+  });
+  it('reads the object after the code around it writes it', () => {
+    gives(literal('o.k = 7.;'), 8);
+  });
+  it('refuses more storage than the cells may take', () => {
+    const { result } = bothHalves(
+      `${HEAD}${literal('').replace('k: 2.,', 'k: 2., xs: array<f32, 2000>(),')}${TAIL}`,
+    );
+    expect(result.diagnostics.map((d) => d.code)).toContain('TS8099');
+  });
+});
+
+describe('a compile that starts after another one stopped', () => {
+  it('keeps no cell of the earlier program', () => {
+    const lost: ShaderType = { kind: 'struct', name: 'Lost' };
+    newCell(lost, { op: 'construct', type: lost, args: [] }, {} as Node);
+    gives('function main(): f32 { return sq(3.); }', 9);
   });
 });
 

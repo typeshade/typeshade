@@ -64,8 +64,12 @@ export function settleRequests(sourceFile: SourceFile): boolean {
     changed = true;
   }
   w.wanted.clear();
+  forgetRequests();
+  return changed;
+}
+
+export function forgetRequests(): void {
   copies.clear();
   indexed.clear();
   captureCounts.clear();
-  return changed;
 }

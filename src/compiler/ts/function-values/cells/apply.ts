@@ -103,9 +103,17 @@ class Declarations extends Map<string, StructDecl> {
   }
 }
 
+function isCollected(type: ShaderType, structs: ReadonlyMap<string, StructDecl>): boolean {
+  if (type.kind === 'array') return isCollected(type.elem, structs);
+  if (type.kind !== 'struct') return true;
+  const fields = structs.get(type.name)?.fields;
+  return fields !== undefined && fields.every((f) => isCollected(f.type, structs));
+}
+
 function cellBytes(type: ShaderType, structs: ReadonlyMap<string, StructDecl>): number {
   const inner = optionalInner(type);
   if (inner !== undefined) return cellBytes(inner, structs) + 16;
+  if (!isCollected(type, structs)) return 0;
   const { size, align } = typeLayout(type, 'std430', structs);
   return Math.ceil(size / align) * align;
 }
