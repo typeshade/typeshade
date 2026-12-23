@@ -7297,5 +7297,11 @@
     "feature": "rename",
     "at": "28:4 t",
     "cause": "rename of a shorthand name writes the field and the local apart, so the program keeps its meaning (Rule 12.7); 5.6.3 wrote the new name alone"
+  },
+  {
+    "source": "fixture/program-refusal-location/SAME",
+    "feature": "hover",
+    "at": "5:9 same",
+    "cause": "a call of an author generic writes no `<…>` list when its type parameter is bound, here to the type parameter of the enclosing function (Rule 12.7)"
   }
 ]
