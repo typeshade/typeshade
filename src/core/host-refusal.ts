@@ -9,6 +9,3 @@ export function hostTextRefusal(path: string | undefined, names: readonly string
       `with yours in the build.`,
   );
 }
-
-export const refuseHostCall = (file: string, names: readonly string[]): Promise<never> =>
-  Promise.reject(hostTextRefusal(file, names));

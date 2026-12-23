@@ -17,7 +17,7 @@ export {
   type Layout,
 } from '../../core/host-entry.js';
 export { callDraw } from './draw.js';
-export { refuseHostCall } from '../../core/host-refusal.js';
+export { refuseHostCall } from '../../core/host-call-refusal.js';
 export type { FragmentEntry } from '../../core/fragment-entry.js';
 export {
   callKernel,

@@ -3,9 +3,8 @@ import { type ModuleDecl } from '../ir/index.js';
 import { createCpuRunner } from './runner/cpu.js';
 import { TIERS } from '../tiers.js';
 import { hostTextRefusal } from '../host-refusal.js';
-import { hostSymbolsUsed } from '../ir/host-functions.js';
-import { authoredOf } from '../host-spelling.js';
-import { sourceSpanOf } from '../ir/span.js';
+import { hostRequirements } from '../reflect/requires.js';
+import { moduleFileOf } from '../host-module-file.js';
 import type {
   ComputeBackend,
   RejectedBackend,
@@ -38,11 +37,11 @@ export async function createComputeRunner(
   m: ModuleDecl,
   opts?: ComputeRunnerOptions,
 ): Promise<ComputeRunner> {
-  const needs = hostSymbolsUsed(m);
+  const needs = hostRequirements(m);
   if (needs.length > 0)
     throw hostTextRefusal(
-      m.funcs.map(sourceSpanOf).find((s) => s !== undefined)?.file,
-      needs.map(authoredOf),
+      moduleFileOf(m),
+      needs.map((r) => r.name),
     );
   const plan = planKernel(m);
   const prefer = opts?.prefer ?? DEFAULT_PREFER;

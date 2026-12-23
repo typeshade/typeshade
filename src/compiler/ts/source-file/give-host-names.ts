@@ -1,6 +1,7 @@
 import type { ParsedSource } from '../program/compile-unit.js';
 import { relatedSitesOf, renamedDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import type { ProgramCompile } from './program-types.js';
+import { recordModuleFile } from '../../../core/host-module-file.js';
 import { rewriteSpans } from './rewrite-spans.js';
 
 export function giveHostNamesToDiagnostics(
@@ -17,6 +18,7 @@ export function giveHostNamesToDiagnostics(
 }
 
 export function giveHostNames(compiled: ProgramCompile, parsed: ParsedSource): void {
+  recordModuleFile(compiled.result.externs, parsed.hostName);
   const programName = parsed.sourceFile.fileName;
   if (programName === parsed.hostName) return;
   const { result } = compiled;

@@ -53,7 +53,8 @@ describe('the manifest of a module with a host symbol (D6)', () => {
       ['function', 'hostProject', 'hostProject', 'hostProject'],
       ['global', 'u_gain', 'u_gain', 'u_gain'],
     ]);
-    expect(repack(manifest).requires).toEqual(manifest.requires);
+    expect(manifest.file).toBe('a.shade.ts');
+    expect(repack(manifest)).toEqual(manifest);
   });
 
   it('has no field when no function uses a host symbol', () => {

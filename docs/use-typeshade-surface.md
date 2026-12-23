@@ -9202,9 +9202,9 @@ The view writes a sentence for these exports and no others (change 0184):
 The plugin rewrites a view when its module changes, in `vite dev` and in `vite build`. On a clean
 checkout `tsc` often runs before Vite (create-vite's `build` script is `tsc && vite build`), so
 `typeshade sync` writes every view first; `typeshade sync --check` fails on one that is missing or
-stale. A module that uses a function or a global the host supplies (§79) has a view and no build for
-`typeshade/runtime`: `typeshade sync` writes the view, prints the error of the refused build and
-exits 1, with and without `--check`. A change to a comment alone makes the view stale. The views are generated files, and
+stale. A module that uses a function or a global the host supplies (§79) builds, and
+`typeshade/runtime` does not run it yet: `typeshade sync` writes the view, prints a note for each
+symbol and exits 0, with and without `--check`. A change to a comment alone makes the view stale. The views are generated files, and
 git-ignored. When a view is missing or stale and a symbolic link stands at its path, no view is
 written. The plugin fails the build and `typeshade sync` exits 1, each with an error that names the
 link. The file that the link names keeps its text.
@@ -11080,10 +11080,13 @@ entry that reads what a vertex entry writes (#204, the rendering design, adds a 
 retains the drawing order above.
 
 An entry of a module in which a function uses a function or a global that the host's shader text
-supplies (§79) is not supported yet through an import. The call rejects on each tier, before any
+supplies (§79) is not supported yet through an import. The call is refused on each tier, before any
 shader module is made: `"scene.shade.ts" needs hostProject and u_gain, which the host's shader
 text supplies. typeshade/runtime does not take host shader text yet: join the text of
-emitGlslFragment() or compile() with yours in the build.` The import does not throw.
+emitGlslFragment() or compile() with yours in the build.` A call that binds no `Buffer` and no
+`Uniform` returns a promise that rejects with it. A call that binds one, a draw among them, and any
+call inside a `fuse` body, throws it, so the `fuse` scope rejects and runs none of its calls. The
+import does not throw.
 
 ## 68. Importing another shader module
 
@@ -11646,7 +11649,7 @@ await frame.submit(); // console lines print here
   await sums.read(); // what the dispatch wrote
   ```
 - **A program** comes from `device.load(manifest)`, which refuses another schema, a manifest with
-  `requires` (a host symbol, §79) and a feature the device lacks. `program.compute(entry, options)` resolves to a cached pipeline, laid out from the
+  `requires` (a host symbol, §79; beside it, `file` names the module) and a feature the device lacks. `program.compute(entry, options)` resolves to a cached pipeline, laid out from the
   manifest: the bindings its entries reach, visible to the stages that reach them. `program.render(state)`
   resolves to a cached `RenderPipeline`. The same state, with a default written or omitted, gives
   the same object. A state that differs only in `blendConstant` or in `depth.stencil.reference` gives a new `RenderPipeline` over

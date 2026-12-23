@@ -14,7 +14,7 @@ export function checkManifest(program: unknown): asserts program is Pack {
     );
   if (m.requires !== undefined && m.requires.length > 0)
     throw hostTextRefusal(
-      m.entries.find((e) => e.line !== undefined)?.line?.file,
+      m.file,
       m.requires.map((r) => r.name),
     );
 }

@@ -139,11 +139,9 @@ export function moduleText(
   for (const e of exports) {
     if (needs !== undefined && (e.kind === 'compute' || e.kind === 'fragment')) {
       out.push(
-        ...callable(
-          e.name,
-          [],
-          [`return ${RT}.refuseHostCall(${q(stem)}, ${JSON.stringify(needs)});`],
-        ),
+        ...callable(e.name, e.kind === 'compute' ? ['bindings'] : ['target', 'bindings'], [
+          `return ${RT}.refuseHostCall(${q(stem)}, ${JSON.stringify(needs)}, bindings);`,
+        ]),
       );
       continue;
     }

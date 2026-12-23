@@ -319,10 +319,11 @@ export interface Pack<E extends PackBindings = PackBindings> {
     readonly storage?: StructLayout;
   }[];
   readonly overrides: readonly PackOverride[];
-  /** The host symbols that a function of the program uses, as `reflect().requires` lists them,
-   *  and absent when there is none. `typeshade/runtime` refuses to load a program that has one
-   *  (Rule 11.10). */
+  /** The host symbols that the program uses, as `reflect().requires` lists them; absent when none.
+   *  `typeshade/runtime` refuses to load a program that has one (Rule 11.10). */
   readonly requires?: readonly ExternRequirement[];
+  /** The module's file name, beside `requires`: what the refusal of the load names. */
+  readonly file?: string;
   /** The `GPUFeatureName`s a device must have to create the program's pipelines. */
   readonly features: readonly string[];
   /** The `GPUFeatureName`s the program uses when the device has them and runs without when it
