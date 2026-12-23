@@ -14,7 +14,7 @@ import {
 } from '../../class-names/member-names.js';
 import { keywordAccessOf, type KeywordAccess } from '../../class-names/member-modifiers.js';
 import { privateOwner } from '../../class-names/private-owner.js';
-import { staticFieldDeclarations } from '../../class-names/static-fields.js';
+import { staticFieldDeclaration } from '../../class-names/static-fields.js';
 import { classFunctionOf, methodFnName } from '../class-methods/model.js';
 import type { ClassFunction } from '../class-methods/model.js';
 import { memberSiteOf } from '../../structs/field-function.js';
@@ -161,7 +161,7 @@ export function checkStaticFieldAccess(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
-  const decl = staticFieldDeclarations(sourceFile).get(`${declaredOn}.${written}`);
+  const decl = staticFieldDeclaration(declaredOn, emittedMemberName(written), sourceFile);
   if (decl === undefined) return true;
   return checkKeywordAccess(
     keywordAccessOf(decl),

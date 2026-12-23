@@ -1,3 +1,4 @@
+import { receiverOf, type ReceiverRead } from '../receiver.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { SyntaxKind } from 'typescript/ast';
 import type {
@@ -198,6 +199,7 @@ export function lowerClassCall(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   seen: { recv?: Expr } = {},
+  receiver: ReceiverRead = receiverOf(callee, sourceFile, scope, diagnostics),
 ): Expr | undefined | 'not-a-class-call' {
   const obj = callee.expression;
   const member = callee.name.text;
@@ -277,7 +279,7 @@ export function lowerClassCall(
     }
     return lowerUserCall(node, decl!, sourceFile, scope, diagnostics, { shown });
   }
-  const recv = scope.lower.expression(obj, sourceFile, scope, diagnostics);
+  const recv = receiver(diagnostics);
   if (!recv) return undefined;
   if (recv.type.kind !== 'struct') {
     seen.recv = recv;

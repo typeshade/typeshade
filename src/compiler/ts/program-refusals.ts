@@ -90,6 +90,9 @@ export function locateProgramErrors(input: {
         node.forEachChild(visit);
       };
       visit(linkedSource);
+      for (const [name, constant] of linked.placed) {
+        if (name !== constant.written) found.set(name, constant.written);
+      }
       renames = found;
     }
     if (renames.size === 0) return message;

@@ -1,7 +1,12 @@
-import { objectListSentence, valueSentence } from './sentences.js';
+import {
+  fieldNameSentence,
+  objectListSentence,
+  valueSentence,
+  wholeObjectSentence,
+} from './sentences.js';
 import type { Read } from './sentences.js';
 import { isCompound } from './values.js';
-import type { Value } from './values.js';
+import type { ObjectValue, Value } from './values.js';
 
 export const numberText = (value: number, float: boolean): string => {
   if (Object.is(value, -0)) return float ? '-0.0' : '-0';
@@ -19,9 +24,9 @@ const holdsFraction = (value: Value): boolean =>
     ? value.of === 'array' && value.items.some(holdsFraction)
     : typeof value === 'number' && !Number.isInteger(value);
 
-export type ListText = { readonly text: string } | { readonly refusal: string };
+export type ConstantText = { readonly text: string } | { readonly refusal: string };
 
-export function listText(read: Read, list: Value): ListText {
+export function listText(read: Read, list: Value): ConstantText {
   const float = holdsFraction(list);
   let refusal: string | undefined;
   const text = (value: Value, shown: string): string => {
@@ -36,5 +41,43 @@ export function listText(read: Read, list: Value): ListText {
     return typeof value === 'number' ? numberText(value, float) : String(value);
   };
   const written = text(list, read.shown);
+  return refusal === undefined ? { text: written } : { refusal };
+}
+
+const FIELD_NAME = /^[\p{ID_Start}_$][\p{ID_Continue}$\u200c\u200d]*$/u;
+
+export const structLike = (value: Value): ObjectValue | undefined =>
+  isCompound(value) &&
+  value.of === 'object' &&
+  value.open === undefined &&
+  value.enumeration !== true
+    ? value
+    : undefined;
+
+export function objectText(read: Read, object: ObjectValue): ConstantText {
+  let refusal: string | undefined;
+  const text = (value: Value, shown: string): string => {
+    const here = { shown, file: read.file };
+    const struct = structLike(value);
+    if (struct !== undefined) {
+      const fields = [...struct.fields].map(([key, field]) => {
+        if (!FIELD_NAME.test(key) || key === '__proto__') refusal ??= fieldNameSentence(here, key);
+        return `${key}: ${text(field, `${shown}.${key}`)}`;
+      });
+      return fields.length === 0 ? '{}' : `{ ${fields.join(', ')} }`;
+    }
+    if (isCompound(value) && value.of === 'array') {
+      const list = listText(here, value);
+      if ('text' in list) return list.text;
+      refusal ??= list.refusal;
+      return '';
+    }
+    refusal ??=
+      isCompound(value) && (value.of === 'object' || value.of === 'namespace')
+        ? wholeObjectSentence(here)
+        : valueSentence(here, value);
+    return typeof value === 'number' ? numberText(value, false) : String(value);
+  };
+  const written = text(object, read.shown);
   return refusal === undefined ? { text: written } : { refusal };
 }
