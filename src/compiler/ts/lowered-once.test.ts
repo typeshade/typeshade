@@ -34,6 +34,8 @@ const ONCE: readonly string[] = [
   'if (on && ls[h() ?? 0].v.x > 0.) { r = 1.; }',
   '[xs[h() ?? 0], xs[1]] = [3., 4.];',
   'r = op()?.v.x ?? 1.;',
+  'r = op()?.q.w ?? 2.;',
+  'r = f32(op()?.q.k.length ?? 7);',
   'r = op()?.q.k[1] ?? 1.;',
   'rows[c()].ps[0].o ??= 1.;',
   'ls[b() ? 1 : 0].o ??= 1.;',
@@ -41,6 +43,7 @@ const ONCE: readonly string[] = [
 
 const COUNTED: readonly (readonly [string, number])[] = [
   ['const o: Pair = { b: f32(c()), a: f32(c()) }; r = o.a * 2. + o.b;', 2],
+  ['const o = (p: Pair): Pair => p; r = ls[i32(o({ b: 1., a: f32(c()) }).b)].bump();', 1],
   ['const o: Pair = { b: ls[h() ?? 0].v.x, a: n }; r = o.a * 2. + o.b;', 1],
   ['let t: i32 | undefined = 1; r = f32(t ?? (h() ?? 1));', 0],
   ['ls[u() ?? c()].v.x = 7.;', 2],

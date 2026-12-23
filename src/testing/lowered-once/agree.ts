@@ -43,10 +43,11 @@ function asJavaScript(source: string): Functions {
     }),
   );
   const exports: Record<string, () => unknown> = {};
-  new Function('exports', 'vec2', 'f32', outputText)(
+  new Function('exports', 'vec2', 'f32', 'i32', outputText)(
     exports,
     (x: number, y: number) => new Vec2(x, y),
     Math.fround,
+    Math.trunc,
   );
   return exports;
 }
