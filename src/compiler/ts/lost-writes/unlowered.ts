@@ -19,6 +19,7 @@ import {
   isClassDeclaration,
   isConstructorDeclaration,
   isElementAccessExpression,
+  isExpressionStatement,
   isExpressionWithTypeArguments,
   isFunctionDeclaration,
   isFunctionExpression,
@@ -28,6 +29,8 @@ import {
   isModuleBlock,
   isModuleDeclaration,
   isObjectBindingPattern,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
   isPrivateIdentifier,
   isPropertyAccessExpression,
   isPropertyDeclaration,
@@ -40,14 +43,14 @@ import {
 } from 'typescript/ast/is';
 import {
   isAccessor,
-  anyMembersNamed,
   declarationNamed,
   isCalled,
   isStaticMember,
-  membersNamed,
+  membersOf,
   namesNamespace,
   namespaceMembersNamed,
   receiverOf,
+  type MemberUse,
 } from './resolve.js';
 
 type Declared = FunctionLikeDeclaration | ClassDeclaration;
@@ -113,73 +116,88 @@ const isName = (node: Identifier): boolean => {
   return (parent as { readonly name?: Node }).name === node;
 };
 
-function referencesIn(fn: Declared, sourceFile: SourceFile): Set<Node> {
+const isAssignment = (kind: SyntaxKind): boolean =>
+  kind >= SyntaxKind.FirstAssignment && kind <= SyntaxKind.LastAssignment;
+
+function writtenBy(node: Node): Expression | undefined {
+  if (isBinaryExpression(node) && isAssignment(node.operatorToken.kind))
+    return node.operatorToken.kind === SyntaxKind.EqualsToken || isExpressionStatement(node.parent)
+      ? node.left
+      : undefined;
+  return (isPrefixUnaryExpression(node) || isPostfixUnaryExpression(node)) &&
+    (node.operator === SyntaxKind.PlusPlusToken || node.operator === SyntaxKind.MinusMinusToken) &&
+    isExpressionStatement(node.parent)
+    ? node.operand
+    : undefined;
+}
+
+function readBy(key: Node): readonly Node[] {
+  if (isVariableDeclaration(key)) return key.initializer === undefined ? [] : [key.initializer];
+  if (isClassDeclaration(key)) return valuesOfNew(key);
+  if (!isCodeSignature(key)) return [];
+  const made = isConstructorDeclaration(key) && isClassDeclaration(key.parent) ? key.parent : key;
+  const { body } = key as { readonly body?: Node };
+  return [
+    ...(isClassDeclaration(made) ? valuesOfNew(made) : []),
+    ...key.parameters.flatMap((p) => (p.initializer === undefined ? [] : [p.initializer])),
+    ...(body === undefined ? [] : [body]),
+  ];
+}
+
+function referencesIn(key: Node, sourceFile: SourceFile): ReadonlySet<Node> {
   const references = new Set<Node>();
   const add = (nodes: readonly (Node | undefined)[]): void => {
-    for (const node of nodes) {
-      const key = declarationKey(node);
-      if (key === undefined || references.has(key)) continue;
-      references.add(key);
-      if (isVariableDeclaration(key) && key.initializer !== undefined) visit(key.initializer);
-      if (isCodeSignature(key))
-        for (const { initializer } of key.parameters)
-          if (initializer !== undefined) visit(initializer);
-    }
+    for (const node of nodes) if (node !== undefined) references.add(declarationKey(node)!);
+  };
+  const access = (from: Expression, name: string, use: MemberUse): void => {
+    add(membersOf(sourceFile, from, name, use));
+    if (use !== 'written' && namesNamespace(sourceFile, from))
+      add(namespaceMembersNamed(sourceFile, name));
   };
   const destructure = (pattern: ObjectBindingPattern, from: Expression): void => {
-    const receiver = receiverOf(from);
     for (const element of pattern.elements) {
-      const key = element.propertyName ?? element.name;
-      if (key === undefined) continue;
-      if (element.dotDotDotToken !== undefined) add(receiver?.holder.members ?? []);
-      else if (isIdentifier(key) || isStringLiteral(key) || isPrivateIdentifier(key))
-        add(
-          receiver === undefined
-            ? anyMembersNamed(sourceFile, key.text, false)
-            : membersNamed(receiver, key.text),
-        );
-      if (isIdentifier(key)) add(inNamespace(from, key.text));
+      const member = element.propertyName ?? element.name;
+      if (member === undefined) continue;
+      if (element.dotDotDotToken !== undefined) add(receiverOf(from)?.holder.members ?? []);
+      else if (isIdentifier(member) || isStringLiteral(member) || isPrivateIdentifier(member))
+        access(from, member.text, 'read');
     }
-  };
-  const inNamespace = (from: Expression, name: string): readonly Node[] =>
-    namesNamespace(sourceFile, from) ? namespaceMembersNamed(sourceFile, name) : [];
-  const access = (from: Expression, name: string, called: boolean): void => {
-    const receiver = receiverOf(from);
-    add(
-      receiver === undefined
-        ? anyMembersNamed(sourceFile, name, called)
-        : membersNamed(receiver, name),
-    );
-    add(inNamespace(from, name));
   };
   const visitReceiver = (from: Expression): void => {
     const named = isIdentifier(from) ? declarationNamed(from.text, from) : undefined;
     if (named === undefined || !isClassDeclaration(named)) visit(from);
   };
+  const visitTarget = (target: Expression): void => {
+    if (isPropertyAccessExpression(target)) {
+      access(target.expression, target.name.text, 'written');
+      visitTarget(target.expression);
+    } else if (isElementAccessExpression(target)) {
+      visit(target.argumentExpression);
+      visitTarget(target.expression);
+    } else if (!isIdentifier(target)) visit(target);
+  };
   const visit = (node: Node): void => {
-    if (isExpressionWithTypeArguments(node)) visit(node.expression);
+    const target = writtenBy(node);
+    if (target !== undefined) {
+      visitTarget(target);
+      if (isBinaryExpression(node)) visit(node.right);
+    } else if (isExpressionWithTypeArguments(node)) visit(node.expression);
     else if (isTypeNode(node)) return;
     else if (isIdentifier(node)) {
       if (isName(node)) return;
       const named = declarationNamed(node.text, node);
       add(named === undefined ? namespaceMembersNamed(sourceFile, node.text) : [named]);
     } else if (isPropertyAccessExpression(node)) {
-      access(node.expression, node.name.text, isCalled(node));
+      access(node.expression, node.name.text, isCalled(node) ? 'called' : 'read');
       visitReceiver(node.expression);
     } else if (
       isElementAccessExpression(node) &&
       (isStringLiteral(node.argumentExpression) ||
         isNoSubstitutionTemplateLiteral(node.argumentExpression))
     ) {
-      access(node.expression, node.argumentExpression.text, isCalled(node));
+      access(node.expression, node.argumentExpression.text, isCalled(node) ? 'called' : 'read');
       visitReceiver(node.expression);
-    } else if (
-      isBinaryExpression(node) &&
-      node.operatorToken.kind === SyntaxKind.EqualsToken &&
-      isIdentifier(node.left)
-    )
-      visit(node.right);
-    else {
+    } else {
       if (
         isVariableDeclaration(node) &&
         isObjectBindingPattern(node.name) &&
@@ -189,9 +207,7 @@ function referencesIn(fn: Declared, sourceFile: SourceFile): Set<Node> {
       node.forEachChild(visit);
     }
   };
-  const made = isConstructorDeclaration(fn) ? fn.parent : fn;
-  if (isClassDeclaration(made)) valuesOfNew(made).forEach(visit);
-  if (!isClassDeclaration(fn) && fn.body !== undefined) visit(fn.body);
+  readBy(key).forEach(visit);
   return references;
 }
 
@@ -200,16 +216,17 @@ export function referencesOfUnlowered(
   statements: readonly Statement[],
   lowered: ReadonlySet<Node | undefined>,
 ): readonly ReadonlySet<Node>[] {
-  const unlowered = [...new Set(statements.flatMap(functionsOf))].filter((fn) => !lowered.has(fn));
-  const pending = unlowered.map((fn) => ({
-    fn,
-    references: referencesIn(fn, sourceFile),
-  }));
-  return pending.map(({ references }) => {
-    const all = new Set(references);
-    for (const reference of all)
-      for (const other of pending)
-        if (other.fn === reference) for (const n of other.references) all.add(n);
-    return all;
-  });
+  const known = new Map<Node, ReadonlySet<Node>>();
+  const referencesOf = (key: Node): ReadonlySet<Node> => {
+    const found = known.get(key) ?? referencesIn(key, sourceFile);
+    known.set(key, found);
+    return found;
+  };
+  return [...new Set(statements.flatMap(functionsOf))]
+    .filter((fn) => !lowered.has(fn))
+    .map((fn) => {
+      const all = new Set(referencesOf(fn));
+      for (const reference of all) for (const next of referencesOf(reference)) all.add(next);
+      return all;
+    });
 }

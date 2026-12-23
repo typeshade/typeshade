@@ -39,9 +39,11 @@ import {
   isModuleDeclaration,
   isNonNullExpression,
   isParenthesizedExpression,
+  isParameterDeclaration,
   isPropertyAccessExpression,
   isPropertyDeclaration,
   isSourceFile,
+  isTypeLiteralNode,
   isVariableDeclarationList,
   isVariableStatement,
   isGetAccessorDeclaration,
@@ -119,13 +121,27 @@ export function declarationNamed(name: string, at: Node): Node | undefined {
   return undefined;
 }
 
-function namespacesIn(statements: readonly Statement[]): readonly ModuleDeclaration[] {
-  return statements.filter(isModuleDeclaration).flatMap((space) => {
-    const { body } = space;
-    if (body === undefined) return [space];
-    if (isModuleDeclaration(body)) return [space, ...namespacesIn([body])];
-    return isModuleBlock(body) ? [space, ...namespacesIn(body.statements)] : [space];
-  });
+interface Places {
+  readonly classes: readonly ClassLikeDeclaration[];
+  readonly namespaces: readonly ModuleDeclaration[];
+}
+
+const placesOf = new WeakMap<SourceFile, Places>();
+
+function placesIn(sourceFile: SourceFile): Places {
+  const known = placesOf.get(sourceFile);
+  if (known !== undefined) return known;
+  const classes: ClassLikeDeclaration[] = [];
+  const namespaces: ModuleDeclaration[] = [];
+  const visit = (node: Node): void => {
+    if (isClassLikeDeclaration(node)) classes.push(node);
+    if (isModuleDeclaration(node)) namespaces.push(node);
+    node.forEachChild(visit);
+  };
+  visit(sourceFile);
+  const places = { classes, namespaces };
+  placesOf.set(sourceFile, places);
+  return places;
 }
 
 export function namesNamespace(sourceFile: SourceFile, expression: Expression): boolean {
@@ -133,14 +149,14 @@ export function namesNamespace(sourceFile: SourceFile, expression: Expression): 
     return namesNamespace(sourceFile, expression.expression);
   return (
     isIdentifier(expression) &&
-    namespacesIn(sourceFile.statements).some(
+    placesIn(sourceFile).namespaces.some(
       ({ name }) => isIdentifier(name) && name.text === expression.text,
     )
   );
 }
 
 export const namespaceMembersNamed = (sourceFile: SourceFile, name: string): readonly Node[] =>
-  namespacesIn(sourceFile.statements).flatMap(({ body }) => {
+  placesIn(sourceFile).namespaces.flatMap(({ body }) => {
     const found =
       body !== undefined && isModuleBlock(body) ? inStatements(body.statements, name) : undefined;
     return found === undefined ? [] : [found];
@@ -193,7 +209,7 @@ const nameOf = (member: ClassElement): string | undefined => {
   return name === undefined || isComputedPropertyName(name) ? undefined : name.text;
 };
 
-export function membersNamed(receiver: Receiver, name: string): readonly ClassElement[] {
+function membersNamed(receiver: Receiver, name: string): readonly ClassElement[] {
   const seen = new Set<ClassLikeDeclaration>();
   for (
     let holder: ClassLikeDeclaration | undefined = receiver.holder;
@@ -209,22 +225,44 @@ export function membersNamed(receiver: Receiver, name: string): readonly ClassEl
   return [];
 }
 
-export function anyMembersNamed(
+export type MemberUse = 'read' | 'called' | 'written';
+
+function holdsNoMethod(from: Expression): boolean {
+  const named = isIdentifier(from) ? declarationNamed(from.text, from) : undefined;
+  return (
+    named !== undefined &&
+    isParameterDeclaration(named) &&
+    named.type !== undefined &&
+    isTypeLiteralNode(named.type)
+  );
+}
+
+export function membersOf(
   sourceFile: SourceFile,
+  from: Expression,
   name: string,
-  called: boolean,
+  use: MemberUse,
 ): readonly ClassElement[] {
-  return sourceFile.statements
-    .filter(isClassDeclaration)
-    .flatMap((holder) =>
-      holder.members.filter(
-        (m) =>
-          nameOf(m) === name &&
-          (isAccessor(m) ||
-            (isPropertyDeclaration(m) && isStaticMember(m)) ||
-            (called && (isMethodDeclaration(m) || isPropertyDeclaration(m)))),
-      ),
-    );
+  const receiver = receiverOf(from);
+  const own = receiver === undefined ? [] : membersNamed(receiver, name);
+  const isExact = own.length > 0 && receiver?.isStatic === true;
+  const all = isExact
+    ? own
+    : [
+        ...own,
+        ...placesIn(sourceFile).classes.flatMap((holder) =>
+          holder.members.filter((m) => nameOf(m) === name),
+        ),
+      ];
+  if (use === 'written') return all.filter(isAccessor);
+  const isValue = use === 'read' && holdsNoMethod(from);
+  return all.filter(
+    (m) =>
+      own.includes(m) ||
+      isAccessor(m) ||
+      (isPropertyDeclaration(m) && (isStaticMember(m) || use === 'called')) ||
+      (isMethodDeclaration(m) && !isValue),
+  );
 }
 
 export function isCalled(node: Expression): boolean {

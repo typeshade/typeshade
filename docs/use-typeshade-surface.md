@@ -3606,11 +3606,12 @@ invocation, so a write in a host call or in another file's entry never reaches f
 Pass the value from the host instead: declare const time: uniform<f32>, and give it at the call.` A
 static field that code writes is such a variable too (§26). The suggested name is the name of the
 variable or of the field. When the module or the language already holds the name of the field, when
-another warning suggests it for another field, or when the file has no name for the type, the text
-suggests no declaration and ends `Pass the value from the host instead: declare it as a uniform or
-storage binding and give it at the call.` The warning does not apply to `workgroup<T>`, to a
-variable that no entry reads, or when an entry, or a function it calls, also writes the variable. A
-kernel function (§65) counts as an entry here. A module with an error reports no `TS8082`.
+another warning suggests it for another field, or when the type comes from a program of several
+files and the declaration does not write it, the text suggests no declaration and ends `Pass the
+value from the host instead: declare it as a uniform or storage binding and give it at the call.`
+The warning does not apply to `workgroup<T>`, to a variable that no entry reads, or when an entry,
+or a function it calls, also writes the variable. A kernel function (§65) counts as an entry here. A
+module with an error reports no `TS8082`.
 
 A write does not warn when a function that no entry reaches, the writer or one of its callers,
 reaches both the write and a read of the variable: that host call observes the value. So `waveAt(v)`
@@ -3625,11 +3626,13 @@ or an array to a function that only writes it, or that never uses it, is no read
 fill(a);` warns twice. A function that the module does not hold, such as a generic function that
 nothing instantiates, counts in the same way: the check reads its source, and counts a name only
 when it resolves by scope to the variable or to a function of the file. A generic function inside
-another function counts only as part of that function. A method call whose receiver the source does
-not name, such as `o.bump()`, counts each method `bump` of the file's classes. `new B()` counts the
-field values and the constructor of `B` and of its base classes, and a call counts the default
+another function counts only as part of that function. The check follows the functions that such a
+function calls by their source too. A use of a method whose receiver the source does not name, such
+as `o.bump()` or `q(o.bump)`, counts each method `bump` of the file's classes. So does a call
+through `this`, which an override can answer, and a member that a mixin can add. `new B()` counts
+the field values and the constructor of `B` and of its base classes, and a call counts the default
 values of the parameters. A read of a property of such a receiver, such as `k.n` or a destructured
-`n`, counts each static field `n` of those classes.
+`n`, counts each static field and each getter `n` of those classes.
 
 The check reads one file. It warns for a variable that the checked file declares, and it counts
 only that file's entries and kernels, so `compile()` of a file and the editor on it give the same

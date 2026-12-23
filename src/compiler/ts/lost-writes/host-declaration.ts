@@ -1,13 +1,13 @@
 import { stringToToken } from 'typescript/ast/scanner';
 import type { Declaration, SourceFile } from 'typescript/ast';
 import { SyntaxKind } from 'typescript/ast';
-import { isVariableDeclaration } from 'typescript/ast/is';
+import { isPropertyDeclaration, isVariableDeclaration } from 'typescript/ast/is';
 import type { BindingDecl, StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { checkHostShareable } from '../bindings/host-shareable.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, writtenText } from '../written-context.js';
-import { createTakenNames } from './taken-names.js';
+import { createTakenNames, isOwn } from './taken-names.js';
 
 export type Structs = ReadonlyMap<string, StructDecl>;
 
@@ -38,22 +38,18 @@ interface Suggested {
   readonly declaration: Declaration;
 }
 
-function structOf(type: ShaderType): string | undefined {
-  if (type.kind === 'array') return structOf(type.elem);
-  return type.kind === 'struct' ? type.name : undefined;
-}
+const holdsStruct = (type: ShaderType): boolean =>
+  type.kind === 'array' ? holdsStruct(type.elem) : type.kind === 'struct';
 
-function spelledIn(
-  { type, declaration }: Suggested,
-  named: ReadonlySet<string>,
-): string | undefined {
-  const struct = structOf(type);
-  const author = authorTypeText(type);
-  if (struct === undefined) return author;
-  const root = authorTypeText({ kind: 'struct', name: struct }).split(/[.<]/)[0]!;
-  if (named.has(struct) || named.has(root)) return author;
-  const annotation = isVariableDeclaration(declaration) ? declaration.type : undefined;
-  return annotation === undefined ? undefined : writtenText(annotation);
+const isOneFile = (sourceFile: SourceFile): boolean => sourceFile.statements.every(isOwn);
+
+function spelledIn({ type, declaration }: Suggested, sourceFile: SourceFile): string | undefined {
+  if (!holdsStruct(type) || isOneFile(sourceFile)) return authorTypeText(type);
+  const annotation =
+    isVariableDeclaration(declaration) || isPropertyDeclaration(declaration)
+      ? declaration.type
+      : undefined;
+  return annotation === undefined ? undefined : writtenText(annotation).replace(/\s+/g, ' ');
 }
 
 export function hostDeclarations(
@@ -65,7 +61,7 @@ export function hostDeclarations(
   return (suggested) => {
     const { variable, written, type, declaration } = suggested;
     const name = written.slice(written.lastIndexOf('.') + 1).replace(/^#/, '');
-    const author = spelledIn(suggested, names.ofTypes());
+    const author = spelledIn(suggested, sourceFile);
     const spelled = author?.replace(/^bool$/, 'u32').replace(/^vec([234])b$/, 'vec$1u');
     if (spelled === undefined || /[|{]|=>/.test(spelled) || isReservedWord(name)) return undefined;
     if (type.kind === 'array') {

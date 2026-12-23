@@ -263,5 +263,5 @@ export function checkEntryStageUses(
   checkVertexReadsWritten(funcs, bindings, nodes, sourceFile, diagnostics);
   checkComputeOnlyUses(funcs, vars, nodes, sourceFile, diagnostics);
   const byName = new Map(structs.map((s) => [s.decl.name, s.decl]));
-  warnLostWrites(funcs, vars, byName, nodes, sourceFile, diagnostics, [...bindings, ...consts]);
+  warnLostWrites(funcs, vars, byName, nodes, sourceFile, diagnostics, consts);
 }

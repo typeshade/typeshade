@@ -1,15 +1,10 @@
 import type { Identifier, Node, SourceFile } from 'typescript/ast';
 import {
   isBindingElement,
-  isClassDeclaration,
   isClassElement,
-  isEnumDeclaration,
   isIdentifier,
-  isInterfaceDeclaration,
-  isModuleDeclaration,
   isPropertyAccessExpression,
   isPropertyAssignment,
-  isTypeAliasDeclaration,
   isTypeElement,
 } from 'typescript/ast/is';
 import { builtinValueNames } from '../builtin-names.js';
@@ -72,33 +67,14 @@ function identifiersOf(sourceFile: SourceFile): Set<string> {
   return found;
 }
 
-const typesOf = (sourceFile: SourceFile): Set<string> =>
-  new Set(
-    sourceFile.statements.flatMap((st) =>
-      (isClassDeclaration(st) ||
-        isInterfaceDeclaration(st) ||
-        isTypeAliasDeclaration(st) ||
-        isEnumDeclaration(st) ||
-        isModuleDeclaration(st)) &&
-      st.name !== undefined &&
-      isIdentifier(st.name) &&
-      isOwn(st)
-        ? [st.name.text]
-        : [],
-    ),
-  );
-
 interface TakenNames {
-  ofTypes(): ReadonlySet<string>;
   take(name: string, variable: string): boolean;
 }
 
 export function createTakenNames(sourceFile: SourceFile, emitted: Iterable<string>): TakenNames {
   const suggested = new Map<string, string>();
-  let types: ReadonlySet<string> | undefined;
   let held: ReadonlySet<string> | undefined;
   return {
-    ofTypes: () => (types ??= typesOf(sourceFile)),
     take(name, variable) {
       held ??= new Set([
         ...identifiersOf(sourceFile),
