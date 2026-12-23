@@ -2281,8 +2281,9 @@ is TypeScript's own error before it reaches here. The same holds inside a `names
 flattened name, and on a method, a static function and a constructor, which took this shape
 already.
 
-Two body-less declarations are not overloads and keep their error: one with no implementation
-anywhere, and `declare function`, which names a function no module can emit.
+A body-less declaration with no implementation anywhere is not an overload and keeps its error,
+which now names the other form: `declare function` declares a function that the host's shader
+text supplies (§79).
 
 ## 15. Textures, samplers and overrides
 
@@ -8547,6 +8548,10 @@ reserved in ES 1.00, so spelling any of them afresh at 300 would rename a name a
 driver compiles — while `shared` and `with` are WGSL reserved words, which is what the WGSL column
 says and what Tint enforces.
 
+A function that the host's shader text supplies (§79) keeps one rule of its own: its name is the
+contract with that text, so it takes no `half_1`. Where a target reserves or predeclares the name,
+it is the authored name with `_` after it, and another name of the module that meets it gives way.
+
 ## 63. An array's methods
 
 An array has eleven of the methods of ECMAScript's `Array.prototype`, and `slice()` with no
@@ -9733,6 +9738,10 @@ browser, computes the face with `hostFace` from `typeshade/language-service`:
 reading each file the module imports from where the tool keeps it. The tool gives the generated
 module the package's `typeshade/runtime/internal`, as a bundler does; that specifier is what a
 generated module imports, not API for a host to import.
+
+An exported function that the host's shader text supplies (§79) is `never` in the host view, since
+it has no body for a host call to run. A module in which a function uses one is not supported yet
+in a build for `typeshade/runtime`.
 
 ## 65. A loop that runs as a kernel
 
@@ -11037,6 +11046,9 @@ entry that reads what a vertex entry writes (#204, the rendering design, adds a 
 `configure` orders a default-owner compute entry's and kernel function's tiers; an unowned draw
 retains the drawing order above.
 
+An entry that reaches a function the host's shader text supplies (§79) is not supported yet through
+an import: the build refuses its module and names the function.
+
 ## 68. Importing another shader module
 
 A `"use typeshade"` file also imports the value of a constant of a plain TypeScript file (below,
@@ -11357,6 +11369,10 @@ TypeScript's report of the same mistake (`TS2307`, `TS2305`, `TS2724`, `TS2459`,
 **Not yet.** A host file that imports a package's `.shade.ts` itself, through the Vite plugin: the
 plugin writes a module's host view beside it, and a package's directory is not the project's to
 write. A package's `imports` map (`#name`) is refused, as above.
+
+A `declare function` of §79 is imported as any function is. Two files that declare one name with one
+signature declare one function of the host, and two signatures are refused. A function of another
+file with that name takes a fresh spelling, since the host's name cannot change.
 
 ## 69. Running a compiled program
 
@@ -14045,3 +14061,75 @@ who knows the operands are finite and wants the fold now writes `base` in the so
 leftover `{ numerics: [...] }` on `vertex`, `fragment` or `compute` is one `TS8028`, as any other
 option is (§3). `workgroup_size` takes no options, so a third argument to it is one `TS8028`. The
 determinism report (§38) has no `contract` row.
+
+## 79. A function that the host's shader text supplies
+
+A map or engine library adds its own shader text to a shader before it compiles it. A shader that
+runs there calls a function of that text: the author knows its name and its signature and has no
+body. A bare `declare function` says so (Rule 6.12, change 0209), and the compiler writes the call
+and no definition.
+
+```ts
+"use typeshade";
+declare function hostProject(p: vec2, height: f32): vec4;
+
+interface VsOut {
+  pos: builtin<"position">;
+}
+
+@vertex
+export function vs(p: location<0, vec2>): VsOut {
+  return { pos: hostProject(p * 2., 0.) };
+}
+```
+
+The GLSL `main` holds `vec4 _seq0 = hostProject((p * 2.0), 0.0);`, and the WGSL holds the same call.
+`reflect().requires` lists `hostProject` with its spelling on each target, its parameter types and
+its result type.
+
+**Joining the texts.** The join is a step of the build, and the page receives one finished text:
+
+```ts
+// build script
+const { module, wgsl } = compile(source);
+const vertex = emitGlslFragment(module, "vertex", { entryPoints: true });
+const glslText = [...vertex.preamble, GLSL_PRELUDE, vertex.source].join("\n");
+const wgslText = `${wgsl}\n${WGSL_PRELUDE}`;
+```
+
+GLSL ES 3.00 needs a declaration before its use, so the host's GLSL goes between the header and the
+source. `compile().glsl.vertex` holds its header, and it does not compile alone. WGSL reads
+module-scope declarations in any order, so the host's WGSL goes after the text, and it declares
+`fn hostProject(p: vec2<f32>, height: f32) -> vec4<f32>`.
+
+**The name is the contract.** No pass renames it, `mangle()` and `obfuscate()` among them. Where a
+target reserves or predeclares it (`ref` in WGSL, `smooth` in GLSL, `sin`), that target spells it
+with `_` after it, and the host defines that spelling. A name that WGSL cannot spell is refused. A
+name that only GLSL cannot spell (`a__b`) gives no GLSL, with a `TS8015` warning.
+
+**The types.** A parameter and a result are `f32`, `i32`, `u32`, `bool`, or a vector or matrix of
+them; a result may also be `void`. A struct, an array, a texture and a sampler are not supported
+yet: pass the fields or the elements. `f64` is refused: declare the parameter `f32` and pass
+`f32(x)`.
+
+**Where it stands.** At the top of a shader file. It may be exported and imported (§68). It is only
+called: passing it as a value is not supported yet. A module constant, a module variable's
+initializer and an `override` default cannot call it.
+
+**What the compiler assumes.** A host function can have an effect, read and write the host's state,
+use a derivative or discard. So each written call runs where it is written, as often as it is
+written and in order: `h(x) + h(x)` calls twice, and a call whose result is not used still runs.
+Write `const q = h(x);` for one call. A call that reaches a host function in a loop condition or a
+loop update is not supported yet: call it before the loop or in the body. A loop that holds such a
+call does not become a kernel (§65). The host function does not touch what the module declares. The
+compiler cannot see a derivative inside it, so a call under non-uniform control flow gets no
+diagnostic, and WebGPU refuses the joined text where the function takes one.
+
+**Not supported yet.** `eval` of a function that reaches a host function, `compile().glsl.library`
+for a module that uses one, and a build for `typeshade/runtime` (`packModule()`, the bundler
+plugin) of such a module. The runtime makes its shader modules from the manifest's text, so no
+host text can reach them.
+
+A misspelled name compiles: `compile()` cannot know what the host's text holds. Compare
+`reflect().requires` with the host's text, or the driver reports an undeclared name.
+

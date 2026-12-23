@@ -27,6 +27,7 @@ table of `src/AGENTS.md` names the main modules. This file adds the rules for wo
 | Optional values                            | `optional.ts` and `optional/`                                                                                                                                                                                                   |
 | Host face and view of a shader file        | `host-face.ts` and `host-face/`, `host-view.ts`, `host-module.ts`, `host-module-gl.ts`, `host-module-cpu.ts`, `compact-shader-text.ts` (the `compact` option, change 0187)                                                      |
 | Loop bounds                                | `loop-bound/`                                                                                                                                                                                                                   |
+| Host functions (change 0209)               | `host-functions/`: the `declare function` of a host symbol (checks, call, linking of one name, the guards of `eval` and of a build); `sequence/loop-condition.ts` refuses it in a loop condition                                |
 | Refusal sentences and remedies             | `refused-names.ts`, `unknown-names.ts`, `remedies/`, `remedy-lines/`                                                                                                                                                            |
 
 ## Structure
