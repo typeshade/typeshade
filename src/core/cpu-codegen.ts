@@ -86,10 +86,8 @@ import { consoleTableRows, type ConsoleSink } from './console.js';
 import {
   type CpuValue,
   type NumKind,
-  type Componentwise,
   FIELD_IDX,
   BUILTINS,
-  COMPONENTWISE,
   GPU_STUBS,
   numKindOf,
   copiedParams,
@@ -99,6 +97,7 @@ import {
   comparesAsF32,
   TYPED_BIT_BUILTINS,
 } from './cpu-runtime.js';
+import { componentwiseOf } from './cpu-codegen/componentwise-of.js';
 import { compileModule, type CpuModule } from './oracle.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from './intrinsics.js';
 import { fnWrites } from './passes/effects.js';
@@ -385,13 +384,6 @@ function wrapped(js: string, t: ShaderType, S: FnCtx): string {
 
 /** `terms` added up from 0 in order, the way `reduce((s, t) => s + t, 0)` adds them. */
 const sumOf = (terms: readonly string[]): string => terms.reduce((s, t) => `(${s} + ${t})`, '0');
-
-/** The per-component builtin `name`, if it is one. */
-function componentwiseOf(name: string): Componentwise | undefined {
-  return Object.hasOwn(COMPONENTWISE, name)
-    ? (COMPONENTWISE as Readonly<Record<string, Componentwise>>)[name]
-    : undefined;
-}
 
 /** Where a call goes, decided in the interpreter's order (oracle.ts, `evalExpr`'s `call`). */
 type CallKind =

@@ -23,6 +23,7 @@ import {
 import { eachStmtExpr } from './ir/visit.js';
 import { reflect } from './reflect.js';
 import type { EmitPlugin } from './emit.js';
+import { declaredNames } from './semantic-diff/declared-names.js';
 
 /** An axis of difference {@link semanticDiff} can be told to disregard.
  *
@@ -121,24 +122,6 @@ const EMPTY_CANON: Canon = {
   consts: new Map(),
   locals: new Map(),
 };
-
-/** Names DECLARED by a body — the `let`/`var` binding sites, in source order.
- *  Mirrors mangle's own collector; a Set so a shadowed spelling counts once. */
-function declaredNames(body: readonly Stmt[], acc: Set<string>): void {
-  for (const s of body) {
-    if (s.s === 'let' || s.s === 'var') acc.add(s.name);
-    else if (s.s === 'if') {
-      for (const a of s.arms) declaredNames(a.body, acc);
-      if (s.elseBody) declaredNames(s.elseBody, acc);
-    } else if (s.s === 'for') {
-      declaredNames([s.init], acc);
-      declaredNames(s.body, acc);
-    } else if (s.s === 'switch') {
-      for (const c of s.cases) declaredNames(c.body, acc);
-      if (s.defaultBody) declaredNames(s.defaultBody, acc);
-    }
-  }
-}
 
 function buildCanon(m: ModuleDecl): Canon {
   const bindingStructs = new Set<string>();

@@ -29,7 +29,6 @@ import {
   cloneValue,
   copiedParams,
   inoutReturn,
-  isAggregateType,
   convertComponent,
   convertComponents,
   elemKindOf,
@@ -59,6 +58,7 @@ import {
   placeAt,
   slotPlace,
 } from './cpu-runtime/located.js';
+import { bindValue } from './oracle/bind-value.js';
 
 // Preserve the historical `typeshade` oracle surface: the value-model
 // types + the builtin/stub name sets moved to cpu-runtime.ts (single authority),
@@ -459,20 +459,6 @@ function setLValue(target: Expr, value: CpuValue, env: Map<string, CpuValue>, ct
 
 // Why: one flat env per call matches WGSL block scoping only while a binding is reached through
 // the Node b.let()/b.var()/forRange returns; a read of a binding by name would diverge from it.
-/** A value about to be STORED under a name — bound to a `let`/`var`, or assigned to an
- *  existing one: copied when it is an aggregate, so the store has the value semantics both
- *  GPU targets give it. A freshly built value would not need the copy, but telling those
- *  apart statically is the kind of special case that drifts from the generator; both backends
- *  apply the one rule.
- *
- *  The binding half alone was not enough. `w = v` assigns without binding, so it stored the
- *  same array under the second name and a later `w.x = 100.` reached through to `v` — the CPU
- *  said 100 where both GPU targets say 3. The rule belongs at every store, not at declaration
- *  sites only. */
-function bindValue(v: CpuValue, t: ShaderType): CpuValue {
-  return isAggregateType(t) ? cloneValue(v) : v;
-}
-
 /** A kernel function's reduction loop (Rule 7.2): each iteration combines into the variable
  *  from the identity, what it holds after the iteration is collected, and after the loop the
  *  variable is combined with the collection folded in the tree order (`kernel-tree.ts`). The

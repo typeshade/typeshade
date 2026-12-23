@@ -1,6 +1,6 @@
 import { checkOrThrow, isCheckCall } from '../check-message.js';
 import { consoleArgs, consoleTableRows, type ConsoleMethod } from '../console.js';
-import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
+import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import type { SourceSpan } from '../ir/span.js';
 import { compoundValue } from '../ir/compound-value.js';
 import { parameterLocalsOf } from '../ir/parameter-locals.js';
@@ -28,7 +28,6 @@ import {
   bitBuiltin,
   cloneValue,
   copiedParams,
-  isAggregateType,
 } from '../cpu-runtime.js';
 import { barrierOutsideDispatch, noHostValue } from '../barrier-error.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from '../intrinsics.js';
@@ -49,6 +48,7 @@ import {
   matrixSlot,
   type Place,
 } from '../cpu-runtime/column-element.js';
+import { bindValue } from '../oracle/bind-value.js';
 export type {
   StepFrame,
   StepEvent,
@@ -401,10 +401,6 @@ function* setLValue(
     return;
   }
   throw new Error(`typeshade/debug: bad assignment target ${target.op}`);
-}
-
-export function bindValue(v: CpuValue, t: ShaderType): CpuValue {
-  return isAggregateType(t) ? cloneValue(v) : v;
 }
 
 export function* execBody(
