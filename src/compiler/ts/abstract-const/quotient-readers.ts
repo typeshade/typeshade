@@ -37,6 +37,7 @@ import {
   writtenResultText,
   writtenTypeText,
 } from './written-syntax.js';
+import { constructorCallee } from './constructor-callee.js';
 
 const K = SyntaxKind;
 const DEPTH = 64;
@@ -261,9 +262,10 @@ export function readersAgree(
   if (isCallExpression(p) && p.expression !== n) {
     const callee = builtinName(p.expression);
     if (callee === undefined) return agrees(q);
-    if (callee === 'i32' || callee === 'u32') return convertedAgrees(callee, q);
-    if (callee === 'f32') return on(p, rounded(q));
-    if (scalarOfTypeText(callee) === 'f32') return true;
+    const made = constructorCallee(p);
+    if (made === 'i32' || made === 'u32') return convertedAgrees(made, q);
+    if (made === 'f32') return on(p, rounded(q));
+    if (made !== undefined && scalarOfTypeText(made) === 'f32') return true;
     const index = p.arguments.indexOf(n as Expression);
     const fn = calleeAt(callee, p);
     if (fn !== undefined) {

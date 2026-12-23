@@ -8,9 +8,18 @@ import { checkAttributeName } from '../builtin-check.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { pushDiag } from '../lower/push-diag.js';
-import { isValueConstructor } from '../lower/constructors.js';
+import { MAT_CTOR, VEC_CTOR } from '../lower/constructors.js';
 import { writtenName } from '../written-context.js';
 import { hostType } from './types.js';
+
+const REFUSED_NAMES: ReadonlySet<string> = new Set([
+  'array',
+  'f32',
+  'i32',
+  'u32',
+  ...Object.keys(VEC_CTOR),
+  ...Object.keys(MAT_CTOR),
+]);
 
 export function hostSignature(
   node: FunctionDeclaration,
@@ -23,12 +32,11 @@ export function hostSignature(
     text: string,
     code: TsCode = TS_CODES.FUNCTION_SHAPE,
   ) => void pushDiag(diagnostics, sourceFile, at, text, code);
-  if (isValueConstructor(name))
+  if (REFUSED_NAMES.has(name))
     return refuse(
       node.name!,
-      `"${name}" is a value constructor, so a call of it builds a value and never reaches a ` +
-        `host function of that name (Rule 9.5): give the function another name in the host's ` +
-        `text and here.`,
+      `"${name}" is a value constructor, and a host function with the name of one is not ` +
+        `supported yet (Rule 6.12): give the function another name in the host's text and here.`,
       TS_CODES.UNSUPPORTED,
     );
   if (writtenDecoratorsOf(node).length > 0)

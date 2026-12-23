@@ -1,12 +1,8 @@
 import { SyntaxKind } from 'typescript/ast';
 import type { Expression, Identifier } from 'typescript/ast';
-import {
-  isBinaryExpression,
-  isCallExpression,
-  isIdentifier,
-  isPrefixUnaryExpression,
-} from 'typescript/ast/is';
+import { isBinaryExpression, isIdentifier, isPrefixUnaryExpression } from 'typescript/ast/is';
 import { skipParenNodes, writtenNumber } from './written-syntax.js';
+import { callsConstructor } from './constructor-callee.js';
 
 export function maskValue(
   node: Expression,
@@ -16,7 +12,7 @@ export function maskValue(
   const n = skipParenNodes(node);
   const constant = isIdentifier(n) ? constantOf(n) : undefined;
   if (constant !== undefined) return maskValue(constant[0], constantOf, constant[1]);
-  const call = isCallExpression(n) && /^[iu]32$/.test(n.expression.getText()) ? n : undefined;
+  const call = callsConstructor(n, /^[iu]32$/) ? n : undefined;
   const v = declared ? writtenNumber(n) : call && writtenNumber(call.arguments[0]!);
   return v !== undefined && Number.isInteger(v) && v >= 0 && v <= 0x7fffffff ? v : undefined;
 }

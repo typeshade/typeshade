@@ -962,12 +962,17 @@ the builtin that takes the vector (`sqrt(v)`, `max(v, 0.)`; `v ** w` for `pow`).
 stays on the free WGSL names above. A name bound to a member (§12) takes the member's scalar
 signature the same way, `min` and `max` included.
 
-A value constructor is the one thing that does not give way. A declaration named like a scalar
-cast, a vector, a matrix or `array` (`f32`, `vec3`, `mat2x2f` …) does not take a call of that
-name, as a type name wins over an alias of the same name (§2): `f32(x)` beside a declared `f32`
-is the cast, and the declaration is a function nothing calls by that name. `bool` and `f64` stay
-the declaration's: files declared functions of those names before they were builtins, and an
-addition does not change what a program means.
+A function named like a value constructor (`f32`, `vec3`, `mat2x2f`, `array` …) takes the call too:
+beside `function f32(x: f32): f32 { return x + 1.; }`, `f32(2.)` is 3. The name decides, whatever
+the arguments are. `vec3(1., 2., 3.)` beside a `vec3` that takes one argument is refused (`TS8019`),
+and it never falls back to the constructor. A type keeps its meaning, so `x: f32` is the builtin
+type beside the function. In the scope of that `f32`, `f32(i)` converts nothing, also in the body of
+the function itself, where it is a call of itself. A message then offers no `f32(…)`, and says that
+the declaration hides the conversion. To convert there, use another spelling where one exists
+(`vec3f` for `vec3`, `Math.fround(x)` for `f32(x)`), or give the function another name.
+
+A call with type arguments of a function that declares none is refused, as TypeScript refuses it:
+`q<f32>(2.)` is `TS8019`, "takes 0 type argument(s), got 1".
 
 A name a body declares, a local function (§14) or a parameter that takes a function, wins over
 every builtin in the same way, as TypeScript's lookup finds it first. `step(i)` on a parameter
@@ -1049,11 +1054,10 @@ by the name the file gave it.
 
 The same precedence holds for a function handed by its name to a fold, to an array method or to a
 function that takes one. `zip(xs, ys, atan2)` beside a declared `atan2` calls the declaration, as a
-plain `atan2(a, b)` does and as `zip(xs, ys, fma)` beside a declared `fma` always did. The one name
-that cannot be handed over is a value constructor's: `zip(xs, ys, f32)`, `xs.map(u32)` and
-`apply(vec3, x)` beside a declaration of the name are refused with the rule named, since a call of
-the name is the constructor and no callback is one. A local function or a parameter of the name is
-the body's own, and is handed over.
+plain `atan2(a, b)` does and as `zip(xs, ys, fma)` beside a declared `fma` always did. A function named
+like a value constructor is handed over in the same way: `xs.map(u32)` beside a declared `u32` calls
+the declaration. With no declaration of the name it is refused, since a constructor is no function
+that can be handed over: write `xs.map((x) => u32(x))`.
 
 ---
 
@@ -3649,29 +3653,37 @@ host calls such a function by itself, so the value it writes is gone before an e
 program still compiles, and the emit is the same. For `time` written in `setTime` and read in `fs`,
 it says `time is written in setTime, and no write of it reaches fs: a top-level let is per
 invocation, so a write in a host call or in another file's entry never reaches fs or a later call.
-Pass the value from the host instead: declare const time: uniform<f32>, and give it at the call.`
-A static field that code writes is such a variable too (§26). The warning does not apply to
-`workgroup<T>`, to a variable that no entry reads, or when an entry, or a function it calls, also
-writes the variable. A kernel function (§65) counts as an entry here. A module with an error
-reports no `TS8082`.
+Pass the value from the host instead: declare const time: uniform<f32>, and give it at the call.` A
+static field that code writes is such a variable too (§26). The suggested name is the name of the
+variable or of the field. When the module or the language already holds the name of the field, when
+another warning suggests it for another field, or when the type comes from a program of several
+files and the declaration does not write it, the text suggests no declaration and ends `Pass the
+value from the host instead: declare it as a uniform or storage binding and give it at the call.`
+The warning does not apply to `workgroup<T>`, to a variable that no entry reads, or when an entry,
+or a function it calls, also writes the variable. A kernel function (§65) counts as an entry here. A
+module with an error reports no `TS8082`.
 
 A write does not warn when a function that no entry reaches, the writer or one of its callers,
-reaches both the write and a read of the variable: that host call observes the value. So
-`waveAt(v)` with `t = v; return wave();`, where `wave` reads `t`, is silent. A read inside the write
-statement itself (`time += v`, `t = t * 2.`, or in a function the statement calls, as in
-`t = v + wave()`) does not count, so a write whose only read is there still warns. A write through a
-call argument is the exception: another read of the variable in the statement counts, so
-`return fill(a) + a[0];` is silent. So does a read in a function that the statement calls, and a
-read that the called function makes through its parameter in another statement than the write, as
-in `x[0] = 5.; return x[0];`. A read of another element or field counts too, as in
-`this.x = 4.; return this.y;`. Giving the variable to a function that only writes it is no read, so
-`fill(a); fill(a);` warns twice. A function that the module does not hold, such as a generic
-function that nothing instantiates, counts in the same way: the check reads its source, and counts a
-name only when it resolves by scope to the variable or to a function of the file. A generic function
-inside another function counts only as part of that function. A method call whose
-receiver the source does not name, such as `o.bump()`, counts each method `bump` of the file's
-classes. A read of a property of
-such a receiver, such as `k.n` or a destructured `n`, counts each static field `n` of those classes.
+reaches both the write and a read of the variable: that host call observes the value. So `waveAt(v)`
+with `t = v; return wave();`, where `wave` reads `t`, is silent. A read inside the write statement
+itself (`time += v`, `t = t * 2.`, or in a function the statement calls, as in `t = v + wave()`)
+does not count, so a write whose only read is there still warns. A write through a call argument is
+the exception: another read of the variable in the statement counts, so `return fill(a) + a[0];` is
+silent. So does a read in a function that the statement calls, and a read that the called function
+makes through its parameter in another statement than the write, as in `x[0] = 5.; return x[0];`. A
+read of another element or field counts too, as in `this.x = 4.; return this.y;`. Giving an object
+or an array to a function that only writes it, or that never uses it, is no read, so `fill(a);
+fill(a);` warns twice. A function that the module does not hold, such as a generic function that
+nothing instantiates, counts in the same way: the check reads its source, and counts a name only
+when it resolves by scope to the variable or to a function of the file. A generic function inside
+another function counts only as part of that function. Where such a function gives an object to a
+function, gets one or a function from it, or calls a method, the check follows the source of the
+called one too. A use of a method whose receiver the source does not name, such as `o.bump()` or
+`q(o.bump)`, counts each method `bump` of the file's classes and object literals. So does a call
+through `this`, which an override can answer, and a member that a mixin can add. `new B()` counts
+the field values and the constructor of `B` and of its base classes, and a call counts the default
+value of each parameter that it can leave out. A read of a property of such a receiver, such as
+`k.n` or a destructured `n`, counts each static field and each getter `n` of those classes.
 
 The check reads one file. It warns for a variable that the checked file declares, and it counts
 only that file's entries and kernels, so `compile()` of a file and the editor on it give the same
@@ -11679,7 +11691,9 @@ checks.
   file of a package the package's name made a name before it, `shade_noise_noise_hash`, so the
   WGSL says where the function came from. A second rename of one name takes a number,
   `shade_noise_noise_hash_2`. The entry file's declarations are emitted first, so its names are
-  its own. An entry point, a binding and an override keep the name written in the host contract. A target
+  its own. An imported function named like a value constructor (`f32`, `vec3`, `array`) takes the calls of
+  that name in the file that imports it, and a file that does not import it keeps the constructor
+  (§10). An entry point, a binding and an override keep the name written in the host contract. A target
   may spell one under a fresh emitted name, which the manifest records; two of one name in one module are `TS8023`, naming
   both files. For a binding, the sentence names the two remedies: declare it in one file and import
   it, or rename one.

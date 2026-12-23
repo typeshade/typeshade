@@ -60,13 +60,7 @@ import { closeExpressionTable, openExpressionTable, recordAbstractConstTable } f
 import { orderedStructDecls, typesOfFunctions, usedOptionalDecls } from './optional.js';
 import { helpersCalledBy } from './optional/helpers.js';
 import { TS_CODES } from './codes.js';
-import {
-  backendDiagnostic,
-  dropRepeatedDiagnostics,
-  sortDiagnosticsByPosition,
-  makeDiagnostic,
-  syntaxDiagnostics,
-} from './diagnostic.js';
+import { backendDiagnostic, makeDiagnostic, syntaxDiagnostics } from './diagnostic.js';
 import { collectEnables } from './enables.js';
 import { linkedCompileOf, noteLinkedCompile } from './source-file/linked-compiles.js';
 import { hasModuleReference } from './link.js';
@@ -80,6 +74,7 @@ import { calleesAsWritten } from './source-file/callees-as-written.js';
 import type { CollectedStruct } from './struct-model.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { compileLinked } from './source-file/compile-linked.js';
+import { settleDiagnostics } from './source-file/settle-diagnostics.js';
 import { interstageDiagnostics } from './source-file/interstage.js';
 import { reportCrossDeclarationCollisions } from './source-file/collisions.js';
 export { reportCrossDeclarationCollisions } from './source-file/collisions.js';
@@ -367,8 +362,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   vars = [...lowerCallCycles(sourceFile, funcs, vars, structs, declared, diagnostics)];
   vars = settleModule(funcs, consts, vars);
   externs = restoreHostNames(sourceFile, { funcs, consts, vars, structs }, diagnostics);
-  dropRepeatedDiagnostics(diagnostics);
-  sortDiagnosticsByPosition(diagnostics);
+  settleDiagnostics(sourceFile, diagnostics);
   let wgsl: string | undefined;
   const shouldEmit = options.emit ?? true;
   if (shouldEmit && funcs.length > 0 && !diagnostics.some((d) => d.category === 'error')) {
