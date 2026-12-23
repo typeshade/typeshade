@@ -13,6 +13,18 @@ interface BundleChunk extends BundleEntry {
   dynamicImports: string[];
 }
 
+export type Parse = (code: string) => unknown;
+
+interface SyntaxNode {
+  readonly type: string;
+  readonly start: number;
+  readonly end: number;
+  readonly callee?: SyntaxNode;
+  readonly object?: SyntaxNode;
+  readonly property?: { readonly name?: string };
+  readonly source?: { readonly value?: unknown };
+}
+
 const normalized = (path: string): string => path.replace(/\\/g, '/');
 
 const MENTIONS_FUSE = /\bfuse\b/;
@@ -70,7 +82,32 @@ function reachable(chunks: readonly BundleChunk[]): Set<string> {
   return seen;
 }
 
-export function dropFusePlanner(bundle: Record<string, BundleEntry>): boolean {
+function eachNode(node: unknown, visit: (node: SyntaxNode) => void): void {
+  if (Array.isArray(node)) {
+    for (const child of node) eachNode(child, visit);
+    return;
+  }
+  if (typeof node !== 'object' || node === null) return;
+  if (typeof (node as SyntaxNode).type === 'string') visit(node as SyntaxNode);
+  for (const child of Object.values(node)) eachNode(child, visit);
+}
+
+function withoutProjection(code: string, file: string, parse: Parse): string {
+  const cuts: { from: number; to: number; keep: string }[] = [];
+  eachNode(parse(code), (node) => {
+    const callee = node.type === 'CallExpression' ? node.callee : undefined;
+    const imported = callee?.type === 'MemberExpression' ? callee.object : undefined;
+    if (callee?.property?.name !== 'then' || imported?.type !== 'ImportExpression') return;
+    const source = imported.source?.value;
+    if (typeof source !== 'string' || basename(source) !== file) return;
+    cuts.push({ from: node.start, to: node.end, keep: code.slice(imported.start, imported.end) });
+  });
+  return cuts
+    .sort((a, b) => b.from - a.from)
+    .reduce((out, c) => out.slice(0, c.from) + c.keep + out.slice(c.to), code);
+}
+
+export function dropFusePlanner(bundle: Record<string, BundleEntry>, parse: Parse): boolean {
   const chunks = Object.values(bundle).filter(isChunk);
   const planner = chunks.find((c) => holds(c, PLANNER));
   const inOrder = chunks.find((c) => facadeOf(c, IN_ORDER));
@@ -84,7 +121,7 @@ export function dropFusePlanner(bundle: Record<string, BundleEntry>): boolean {
     return false;
   const importers = chunks.filter((c) => c.dynamicImports.includes(planner.fileName));
   for (const chunk of importers) {
-    chunk.code = chunk.code
+    chunk.code = withoutProjection(chunk.code, basename(planner.fileName), parse)
       .replaceAll(planner.fileName, inOrder.fileName)
       .replaceAll(basename(planner.fileName), basename(inOrder.fileName));
     chunk.dynamicImports = [
