@@ -280,6 +280,7 @@ export function lowerClassCall(
     }
     return lowerUserCall(node, decl!, sourceFile, scope, diagnostics, { shown });
   }
+  const receiverMark = scope.hoistMark();
   const recv = receiver(diagnostics);
   if (!recv) return undefined;
   if (recv.type.kind !== 'struct') {
@@ -354,7 +355,9 @@ export function lowerClassCall(
     return undefined;
   }
   if (cf.takesFunctions !== undefined) {
-    return lowerCopyCall(node, cf, obj, recv, false, sourceFile, scope, diagnostics);
+    const again = scope.takeHoisted(receiverMark).length > 0;
+    const once = again ? undefined : recv;
+    return lowerCopyCall(node, cf, obj, once, false, sourceFile, scope, diagnostics);
   }
   if (cf.mutates) {
     if (!scope.calleeReady(decl, node, sourceFile, diagnostics)) return undefined;
@@ -367,6 +370,7 @@ export function lowerClassCall(
       );
       return undefined;
     }
+    scope.takeHoisted(receiverMark);
     const target = mutatingReceiver(node, obj, shown, sourceFile, scope, diagnostics);
     if (!target) return undefined;
     return lowerUserCall(node, decl, sourceFile, scope, diagnostics, { shown, leading: [target] });

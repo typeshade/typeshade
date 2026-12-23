@@ -128,7 +128,11 @@ export function typedCopyFor(
       site.diags,
       site.structs,
       undefined,
-      { owner: fn.shown, ...(fn.forbidSelf === true ? { forbidSelf: true } : {}) },
+      {
+        owner: fn.shown,
+        references: true,
+        ...(fn.forbidSelf === true ? { forbidSelf: true } : {}),
+      },
     );
     const result = writesOwnTypeParameter(node.type, node)
       ? parseReturnType(node.type, site.sf, site.diags, site.structs, undefined)

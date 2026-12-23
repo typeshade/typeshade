@@ -133,7 +133,7 @@ export function parseSignature(
   const params = parseParams(parameters, sourceFile, diagnostics, structs, stageInfo.stage, {
     fnName: name,
     mayBeKernel: stageInfo.stage === undefined && isExportedFunction(node),
-    references: stageInfo.stage === undefined && node.typeParameters === undefined,
+    references: stageInfo.stage === undefined,
   });
   if (!params) return undefined;
   const beforeResult = diagnostics.length;

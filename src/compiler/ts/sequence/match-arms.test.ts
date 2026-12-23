@@ -81,12 +81,15 @@ describe('a call in an arm of a held function value runs once, where the arm run
       'TS8073',
       `${writes}"KEPT" is a module const; declare it with let.`,
     );
-    bothRefuse(
-      `${program('')}function via(p: P, x: f32): f32 {
+  });
+  it('takes a candidate that writes a parameter, whose caller then holds the write', () => {
+    const { module } = bothTake(
+      `${program('r = via(ps[0], x);')}function via(p: P, x: f32): f32 {
   const h: (p: P, z: f32) => f32 = x > 2. ? adds : reads; return h(p, g(1.)); }\n`,
-      'TS8073',
-      `${writes}"p" is a parameter that holds a copy of its caller's value, which this function ` +
-        'cannot hand on as a place. Copy it into a let.',
-    );
+    ).result;
+    for (const make of [compileModule, compileModuleJs]) {
+      expect(make(module).fns.fs!([3])).toEqual([3303, 1, 0, 1]);
+      expect(make(module).fns.fs!([1.5])).toEqual([3202, 1, 0, 1]);
+    }
   });
 });
