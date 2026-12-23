@@ -32,6 +32,14 @@ const CLOSING: ReadonlySet<SyntaxKind> = new Set([
   SyntaxKind.CloseBracketToken,
 ]);
 
+const SHORT_NAME = /^(?:vec[234](?:[iub]|f64)?|mat[234]x[234](?:f64)?|mat[234](?:f64)?)$/;
+
+const ATTACHED: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.CommaToken,
+  SyntaxKind.SemicolonToken,
+  SyntaxKind.OpenBracketToken,
+]);
+
 const SEPARATORS: ReadonlySet<SyntaxKind> = new Set([
   SyntaxKind.CommaToken,
   SyntaxKind.SemicolonToken,
@@ -135,19 +143,23 @@ export function spellTypeNode(node: Node, bound: BoundTypes = new Map()): string
     }
   }
   let out = '';
-  let last: SyntaxKind | undefined;
+  let last: (typeof pieces)[number] | undefined;
+  const opened: boolean[] = [];
   pieces.forEach((piece, i) => {
     const next = pieces[i + 1]?.kind;
     const closes = next === SyntaxKind.CloseBraceToken || (next && CLOSING.has(next));
     if (SEPARATORS.has(piece.kind) && closes) return;
+    if (last?.kind === SyntaxKind.OpenBraceToken) opened.push(piece.spaced);
+    const spaced = piece.kind === SyntaxKind.CloseBraceToken ? opened.pop() : piece.spaced;
     const space =
       last !== undefined &&
-      piece.spaced &&
-      !OPENING.has(last) &&
+      spaced === true &&
+      !OPENING.has(last.kind) &&
       !CLOSING.has(piece.kind) &&
-      !(last === SyntaxKind.OpenBraceToken && piece.kind === SyntaxKind.CloseBraceToken);
+      !(ATTACHED.has(piece.kind) && SHORT_NAME.test(last.text)) &&
+      !(last.kind === SyntaxKind.OpenBraceToken && piece.kind === SyntaxKind.CloseBraceToken);
     out += `${space ? ' ' : ''}${piece.text}`;
-    last = piece.kind;
+    last = piece;
   });
   return out;
 }

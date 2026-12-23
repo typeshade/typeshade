@@ -29,7 +29,8 @@ export function functionLine(view: ProgramView, subject: Subject, word: string):
   const all = signaturesOf(type, construct);
   const chosen = call === undefined ? undefined : signatureAtCall(view, call, type);
   const signature = chosen?.signature ?? signatureOfNamedDeclaration(view, subject, all) ?? all[0];
-  const name = subject.aliasName ?? nameText(view, symbol, node);
+  const member = call === undefined ? undefined : subject.called?.name;
+  const name = subject.aliasName ?? member ?? nameText(view, symbol, node);
   const head = `${word} ${name}`;
   return {
     text:

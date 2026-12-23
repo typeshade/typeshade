@@ -72,7 +72,10 @@ export function getHover(
   const quickInfo = quickInfoOf(
     view,
     found,
-    generic && ((_call, arrow) => genericSignature(generic, arrow)),
+    generic && {
+      name: generic.member,
+      text: (_call, arrow) => genericSignature(generic, arrow),
+    },
   );
   if (quickInfo === undefined) return undefined;
   const named =

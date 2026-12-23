@@ -11,6 +11,12 @@ describe('the hover of a type alias is the written alias on one line', () => {
     ['type A = vec3<i32>', 'type A = vec3i'],
     ['type A = mat3x3f', 'type A = mat3x3'],
     ['type A = array<vec2f, 3>', 'type A = array<vec2, 3>'],
+    ['type A = array<vec3<f32>, 4>', 'type A = array<vec3, 4>'],
+    ['type A = array<array<vec2<f32>, 2>, 4>', 'type A = array<array<vec2, 2>, 4>'],
+    [
+      'type A = { a: vec3<f32>; b: [vec3<f32>,mat2x2<f32>] }',
+      'type A = { a: vec3; b: [vec3,mat2x2] }',
+    ],
     ['type A = uniform<vec4>', 'type A = uniform<vec4>'],
     ['type A = storage<array<f32>>', 'type A = storage<array<f32>>'],
     ['type A = atomic<u32>', 'type A = atomic<u32>'],

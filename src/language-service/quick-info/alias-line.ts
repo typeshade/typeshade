@@ -34,7 +34,7 @@ export function aliasTarget(view: ProgramView, subject: Subject): AliasTarget | 
       declaration,
       named: true,
       aliasName: symbol.name === 'default' ? undefined : symbol.name,
-      callText: subject.callText,
+      called: subject.called,
     },
     trailer: importOrExport(first, symbol.name),
   };

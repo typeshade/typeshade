@@ -1,5 +1,6 @@
 import type { CallExpression, Node, SourceFile } from 'typescript/ast';
 import { isCallExpression, isPropertyAccessExpression } from 'typescript/ast/is';
+import { TS_CODES } from '../../compiler/ts/codes.js';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import { typeEq, type ShaderType } from '../../core/ir/types.js';
 
@@ -71,6 +72,7 @@ export function isRefusedCall(
   return analysis.diagnostics.some(
     (d) =>
       d.category === 'error' &&
+      d.code !== TS_CODES.SYNTAX &&
       d.fileName === uri &&
       d.start >= start &&
       d.start + d.length <= call.getEnd(),

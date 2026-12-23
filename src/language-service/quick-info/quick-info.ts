@@ -18,7 +18,7 @@ import { effectiveFlagsOf } from './symbol-flags.js';
 import { displayLine } from './display-line.js';
 import { nameText, typeText } from './display-text.js';
 import { meaningOf } from './meaning.js';
-import type { CallText, Subject } from './subject.js';
+import type { CalledLine, Subject } from './subject.js';
 
 export interface QuickInfo {
   readonly display: string;
@@ -42,7 +42,7 @@ function subjectOf(
   node: Node,
   symbol: Symbol,
   declarations: readonly Declaration[],
-  callText: CallText | undefined,
+  called: CalledLine | undefined,
 ): Subject {
   const named = declarations.find((d) => {
     const name = getNameOfDeclaration(d);
@@ -57,7 +57,7 @@ function subjectOf(
     declaration: named ?? declarations[0],
     named: named !== undefined,
     aliasName: undefined,
-    callText,
+    called,
   };
 }
 
@@ -177,7 +177,7 @@ export function quickSymbolAt(
 export function quickInfoOf(
   view: ProgramView,
   found: QuickSymbol,
-  callText?: CallText,
+  called?: CalledLine,
 ): QuickInfo | undefined {
   const { node, sourceFile, located, symbol, declarations } = found;
   if (node.kind === SyntaxKind.ThisKeyword) return typeOnlyInfo(view, node, sourceFile);
@@ -186,7 +186,7 @@ export function quickInfoOf(
       ? typeOnlyInfo(view, node, sourceFile)
       : undefined;
   }
-  const subject = subjectOf(view, node, symbol, declarations, callText);
+  const subject = subjectOf(view, node, symbol, declarations, called);
   const line = displayLine(view, subject);
   if (line === undefined) return typeOnlyInfo(view, node, sourceFile);
   const signatureOwner = line.signature?.declaration?.resolve(view.project);

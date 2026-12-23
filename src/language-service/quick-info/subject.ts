@@ -8,7 +8,10 @@ export interface DisplayLine {
   readonly word: string;
 }
 
-export type CallText = (call: CallExpression, arrow: boolean) => string | undefined;
+export interface CalledLine {
+  readonly name: string | undefined;
+  text(call: CallExpression, arrow: boolean): string;
+}
 
 export interface Subject {
   readonly node: Node;
@@ -18,5 +21,5 @@ export interface Subject {
   readonly declaration: Declaration | undefined;
   readonly named: boolean;
   readonly aliasName: string | undefined;
-  readonly callText: CallText | undefined;
+  readonly called: CalledLine | undefined;
 }

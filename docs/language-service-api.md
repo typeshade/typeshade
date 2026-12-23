@@ -528,6 +528,11 @@ write the line from the declared parameter types. A type parameter takes the wri
 or else the type of the argument. A type parameter with no known type shows as its name, and no line
 holds a literal type, `number` or `boolean` for it.
 
+The compiler lowers nothing in a file with a syntax error, in a generic declaration that nothing
+uses, or beside some errors. A type parameter then takes the type that the Checker infers
+(`hover/checker-type.ts`). The call of a method that a base class declares follows the `extends`
+clauses (`hover/receiver-types.ts`). A syntax error does not refuse a call.
+
 Inside the type arguments of a library generic, signature help shows the names of the type parameters
 and what each argument is, and no TypeScript declaration (`signature-help/ambient-type-help.ts`). A
 default that is not one plain type shows as `?`. The form stays when the author writes more type

@@ -63,7 +63,7 @@ export function calledText(
   call: CallExpression | NewExpression,
   arrow = false,
 ): string | undefined {
-  return isCallExpression(call) ? subject.callText?.(call, arrow) : undefined;
+  return isCallExpression(call) ? subject.called?.text(call, arrow) : undefined;
 }
 
 export function nameText(view: ProgramView, symbol: Symbol, at: Node): string {

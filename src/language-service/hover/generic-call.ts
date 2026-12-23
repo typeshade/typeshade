@@ -1,5 +1,6 @@
 import type {
   CallExpression,
+  ClassDeclaration,
   ParameterDeclaration,
   SignatureDeclaration,
   SourceFile,
@@ -13,20 +14,23 @@ import {
   isPropertyAccessExpression,
   isTypeReferenceNode,
 } from 'typescript/ast/is';
-import { ObjectFlags, TypeFlags, type Type, type TypeReference } from 'typescript/sync';
+import { SymbolFlags, SymbolFormatFlags, type Signature } from 'typescript/sync';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { spellTypeNode } from '../quick-info/type-node-text.js';
 import type { ProgramView } from '../session/program-view.js';
 import { isAmbientDeclaration } from './ambient-declarations.js';
-import { resolvedDeclaration, spelledType } from './call-line.js';
+import { resolvedDeclaration } from './call-line.js';
+import { checkerTypeName } from './checker-type.js';
 import { callTypesAt, isRefusedCall } from './call-types.js';
 import { parameterText, type FormParameter } from './forms.js';
 import { structNamesOf } from './program-index.js';
+import { receiverTypes } from './receiver-types.js';
 import { spellShaderType } from './spell-type.js';
 
 export interface GenericCall {
   readonly declaration: SignatureDeclaration;
+  readonly member: string | undefined;
   readonly generics: string;
   readonly parameters: readonly FormParameter[];
   readonly result: string;
@@ -43,29 +47,46 @@ export interface GenericCallContext {
 
 type Spell = (type: ShaderType) => string;
 
-function classParametersOf(declaration: SignatureDeclaration): readonly TypeParameterDeclaration[] {
+function ownerClassOf(declaration: SignatureDeclaration): ClassDeclaration | undefined {
   const owner = declaration.parent;
-  return isClassDeclaration(owner) ? (owner.typeParameters ?? []) : [];
+  return isClassDeclaration(owner) ? owner : undefined;
 }
 
-function boundByReceiver(
+function boundByChecker(
   view: ProgramView,
   call: CallExpression,
+  signature: Signature,
   parameters: readonly TypeParameterDeclaration[],
   bound: Map<string, string>,
 ): void {
-  const callee = call.expression;
-  if (parameters.length === 0 || !isPropertyAccessExpression(callee)) return;
-  const { checker } = view;
-  const receiver = checker.getTypeAtLocation(callee.expression);
-  if (((receiver as TypeReference).objectFlags & ObjectFlags.Reference) === 0) return;
-  checker.getTypeArguments(receiver as TypeReference).forEach((type: Type, i) => {
+  if (parameters.length === 0) return;
+  view.checker.getTypeArgumentsForResolvedSignature(signature).forEach((type, i) => {
     const name = parameters[i]?.name.text;
-    const unknown = TypeFlags.NumberLike | TypeFlags.BooleanLike;
-    if (name !== undefined && (type.flags & unknown) === 0) {
-      bound.set(name, spelledType(view, type, call));
-    }
+    const text = checkerTypeName(view, type, call);
+    if (name !== undefined && text !== undefined && !bound.has(name)) bound.set(name, text);
   });
+}
+
+function memberName(
+  view: ProgramView,
+  call: CallExpression,
+  owner: ClassDeclaration,
+  bound: ReadonlyMap<string, string>,
+): string | undefined {
+  const callee = call.expression;
+  const symbol = owner.name && view.checker.getSymbolAtLocation(owner.name);
+  const parameters = owner.typeParameters ?? [];
+  if (!isPropertyAccessExpression(callee) || symbol === undefined || parameters.length === 0) {
+    return undefined;
+  }
+  const qualified = view.checker.symbolToString(
+    symbol,
+    call.getSourceFile(),
+    SymbolFlags.None,
+    SymbolFormatFlags.UseOnlyExternalAliasing,
+  );
+  const args = parameters.map((p) => bound.get(p.name.text) ?? p.name.text);
+  return `${qualified}<${args.join(', ')}>.${callee.name.text}`;
 }
 
 function boundByLowered(
@@ -96,9 +117,10 @@ export function genericCallAt(
   const { view, sourceFile, analysis, uri, tree } = context;
   const resolved = resolvedDeclaration(view, call);
   if (resolved === undefined || isAmbientDeclaration(resolved.declaration)) return undefined;
-  const { declaration } = resolved;
+  const { signature, declaration } = resolved;
   const own: readonly TypeParameterDeclaration[] = declaration.typeParameters ?? [];
-  const outer = classParametersOf(declaration);
+  const owner = ownerClassOf(declaration);
+  const outer: readonly TypeParameterDeclaration[] = owner?.typeParameters ?? [];
   if (own.length + outer.length === 0) return undefined;
 
   const bound = new Map<string, string>();
@@ -106,7 +128,9 @@ export function genericCallAt(
     const name = own[i]?.name.text;
     if (name !== undefined) bound.set(name, spellTypeNode(argument));
   });
-  boundByReceiver(view, call, outer, bound);
+  if (owner !== undefined && outer.length > 0) {
+    for (const [name, text] of receiverTypes(view, call, owner)) bound.set(name, text);
+  }
 
   const struct = structNamesOf({ uri, analysis, tree }, sourceFile, view);
   const spell: Spell = (type) => spellShaderType(type, struct);
@@ -123,6 +147,7 @@ export function genericCallAt(
   if (declaration.type !== undefined && types?.result !== undefined) {
     boundByLowered(declaration.type, types.result, names, bound, spell);
   }
+  if (!refused) boundByChecker(view, call, signature, own, bound);
 
   const typeOf = (parameter: ParameterDeclaration, i: number): string => {
     if (parameter.type !== undefined) return spellTypeNode(parameter.type, bound);
@@ -146,6 +171,7 @@ export function genericCallAt(
     : [];
   return {
     declaration,
+    member: owner && memberName(view, call, owner, bound),
     generics: generics.length === 0 ? '' : `<${generics.join(', ')}>`,
     parameters,
     result,
@@ -162,7 +188,7 @@ function inferredResult(
   const signature = view.checker.getSignatureFromDeclaration(declaration);
   if (signature === undefined) return 'unknown';
   const type = view.checker.getReturnTypeOfSignature(signature);
-  const text = spelledType(view, type, call);
+  const text = checkerTypeName(view, type, call) ?? 'unknown';
   return bound.get(text) ?? text;
 }
 
