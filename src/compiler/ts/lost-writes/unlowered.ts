@@ -55,20 +55,6 @@ const fieldValues = (holder: ClassDeclaration): readonly Expression[] =>
       : [],
   );
 
-function nestedGenerics(root: Node): readonly Declared[] {
-  const found: Declared[] = [];
-  const visit = (node: Node): void => {
-    if (
-      (isFunctionDeclaration(node) || isArrowFunction(node) || isFunctionExpression(node)) &&
-      node.typeParameters !== undefined
-    )
-      found.push(node);
-    node.forEachChild(visit);
-  };
-  root.forEachChild(visit);
-  return found;
-}
-
 function functionsOf(statement: Statement): readonly Declared[] {
   const held = (e: Expression | undefined): Declared[] =>
     e !== undefined && (isArrowFunction(e) || isFunctionExpression(e)) ? [e] : [];
@@ -94,8 +80,6 @@ function functionsOf(statement: Statement): readonly Declared[] {
   );
   return members.some(isConstructorDeclaration) ? members : [...members, statement];
 }
-
-const withNested = (fn: Declared): readonly Declared[] => [fn, ...nestedGenerics(fn)];
 
 export function declarationKey(node: Node | undefined): Node | undefined {
   if (node === undefined) return undefined;
@@ -145,6 +129,10 @@ function referencesIn(fn: Declared, sourceFile: SourceFile): Set<Node> {
         : membersNamed(receiver, name),
     );
   };
+  const visitReceiver = (from: Expression): void => {
+    const named = isIdentifier(from) ? declarationNamed(from.text, from) : undefined;
+    if (named === undefined || !isClassDeclaration(named)) visit(from);
+  };
   const visit = (node: Node): void => {
     if (isExpressionWithTypeArguments(node)) visit(node.expression);
     else if (isTypeNode(node)) return;
@@ -152,14 +140,14 @@ function referencesIn(fn: Declared, sourceFile: SourceFile): Set<Node> {
       if (!isName(node)) add([declarationNamed(node.text, node)]);
     } else if (isPropertyAccessExpression(node)) {
       access(node.expression, node.name.text, isCalled(node));
-      visit(node.expression);
+      visitReceiver(node.expression);
     } else if (
       isElementAccessExpression(node) &&
       (isStringLiteral(node.argumentExpression) ||
         isNoSubstitutionTemplateLiteral(node.argumentExpression))
     ) {
       access(node.expression, node.argumentExpression.text, isCalled(node));
-      visit(node.expression);
+      visitReceiver(node.expression);
     } else if (
       isBinaryExpression(node) &&
       node.operatorToken.kind === SyntaxKind.EqualsToken &&
@@ -190,9 +178,7 @@ export function referencesOfUnlowered(
   statements: readonly Statement[],
   lowered: ReadonlySet<Node | undefined>,
 ): readonly ReadonlySet<Node>[] {
-  const unlowered = [...new Set(statements.flatMap(functionsOf).flatMap(withNested))].filter(
-    (fn) => !lowered.has(fn),
-  );
+  const unlowered = [...new Set(statements.flatMap(functionsOf))].filter((fn) => !lowered.has(fn));
   const pending = unlowered.map((fn) => ({
     fn,
     references: referencesIn(fn, sourceFile),

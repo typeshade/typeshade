@@ -1007,10 +1007,6 @@ export function setTime(v: f32) { time = v; }`;
       'export namespace N { export class G<T> { both(x: T): f32 { setTime(1.); return time; } } }',
     ],
     [
-      'a generic function of a function',
-      'export function h(): f32 { function both<T>(x: T): f32 { setTime(1.); return time; } return 1.; }',
-    ],
-    [
       'a field value of a class with no constructor',
       `class B0 { x: f32 = time; }
 export function both<T>(x: T): f32 { setTime(1.); return new B0().x; }`,
@@ -1046,5 +1042,88 @@ ${entryReads(`C.${name}`)}`),
     const sentence = message(`C.${name}`, 'C.put', undefined, 'a static field');
     expect(halves.result.diagnostics.map((d) => d.message)).toEqual([sentence]);
     expect(halves.editor).toEqual([`typeshade TS8082: ${sentence}`]);
+  });
+});
+
+describe('TS8082 counts no read where a function is only given the variable to write', () => {
+  const array = `let a: array<f32, 4> = [0., 0., 0., 0.];
+function fill(x: array<f32, 4>): void { x[0] = 5.; }
+function next(x: array<f32, 4>): void { x[1] = 6.; }`;
+  const lost = message('a', 'f', 'storage<array<f32, 4>>');
+
+  it.each([
+    ['a function that writes and gives it on', 'x[1] = 1.; fill(x);'],
+    ['a function that gives it on twice', 'fill(x); next(x);'],
+    ['a function that fills and writes', 'x.fill(0.); x[0] = 1.;'],
+  ])('warns for %s', (_, body) => {
+    warnsBoth(
+      program(`${array}
+function wrap(x: array<f32, 4>): void { ${body} }
+export function f(): void { wrap(a); }
+${entryReads('a[0]')}`),
+      [lost],
+      ['wrap(a)'],
+    );
+  });
+
+  it('warns each of two calls that only write, and only the last when it reads the first', () => {
+    warnsBoth(
+      program(`${array}\nexport function f(): void { fill(a); next(a); }\n${entryReads('a[0]')}`),
+      [lost, lost],
+      ['fill(a)', 'next(a)'],
+    );
+    warnsBoth(
+      program(`${array}
+function twice(x: array<f32, 4>): void { x[0] = x[0] * 2.; }
+function through(x: array<f32, 4>): void { twice(x); }
+export function f(): void { fill(a); through(a); }
+${entryReads('a[0]')}`),
+      [lost],
+      ['through(a)'],
+    );
+  });
+
+  it('warns a method that calls methods which only write', () => {
+    warnsBoth(
+      program(`class P {
+  x: f32 = 1.;
+  y: f32 = 2.;
+  sx(): void { this.x = 4.; }
+  sy(): void { this.y = 4.; }
+  reset(): void { this.sx(); this.sy(); }
+}
+let p: P;
+export function f(): void { p.reset(); }
+${entryReads('p.x')}`),
+      [message('p', 'f', 'uniform<P>')],
+      ['p.reset()'],
+    );
+  });
+});
+
+describe('TS8082 counts an unlowered function only where a host can run it', () => {
+  const setter = `let time: f32 = 0;
+export function setTime(v: f32) { time = v; }`;
+
+  it.each([
+    [
+      'reads a static of a class whose field value reads the variable',
+      `class B0 { static K: f32 = 1.; x: f32 = time; }
+export function g<U>(x: U): f32 { setTime(1.); return B0.K; }
+${readsTime}`,
+    ],
+    [
+      'stands in an entry that never calls it',
+      `@fragment export function fs(p: builtin<"position">): vec4 {
+  function g<U>(x: U): f32 { setTime(1.); return time; }
+  return vec4(sin(time), 0., 0., 1.);
+}`,
+    ],
+  ])('warns when it %s', (_, rest) => {
+    warnsBoth(
+      program(`${setter}\n${rest}`),
+      [message('time', 'setTime', 'uniform<f32>')],
+      ['time = v'],
+    );
   });
 });

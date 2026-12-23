@@ -33,6 +33,42 @@ const parameterKey = (name: string): string => `param ${name}`;
 
 const rootOf = (e: Expr): Expr => (e.op === 'index' || e.op === 'member' ? rootOf(e.base) : e);
 
+interface Handed {
+  readonly step: Step;
+  readonly root: Expr;
+  readonly variable: string;
+  readonly callee: FuncDecl;
+  readonly parameter: string;
+}
+
+function dropHandedOn(uses: ReadonlyMap<FuncDecl, Uses>, handed: readonly Handed[]): void {
+  const roots = new Set(handed.map((h) => h.root));
+  const reading = new Map<FuncDecl, Set<string>>();
+  for (const [fn, { steps }] of uses)
+    reading.set(
+      fn,
+      new Set(
+        steps.flatMap((s) => [...s.readAt].flatMap(([e, key]) => (roots.has(e) ? [] : [key]))),
+      ),
+    );
+  const holder = new Map(
+    [...uses].flatMap(([fn, { steps }]) => steps.map((s) => [s, fn] as const)),
+  );
+  const isRead = (h: Handed): boolean =>
+    reading.get(h.callee)?.has(parameterKey(h.parameter)) !== false;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const h of handed) {
+      const own = reading.get(holder.get(h.step)!)!;
+      if (own.has(h.variable) || !isRead(h)) continue;
+      own.add(h.variable);
+      changed = true;
+    }
+  }
+  for (const h of handed) if (!isRead(h)) h.step.readAt.delete(h.root);
+}
+
 export function usesOf(
   funcs: readonly FuncDecl[],
   vars: ReadonlySet<string>,
@@ -45,6 +81,7 @@ export function usesOf(
     funcs: [...funcs],
   });
   const out = new Map<FuncDecl, Uses>();
+  const handed: Handed[] = [];
   for (const fn of funcs) {
     const owned = new Set(fn.params.map((p) => p.name));
     collectLocals(fn.body, owned);
@@ -73,6 +110,14 @@ export function usesOf(
         const variable = keyOf(root);
         if (variable === undefined) return;
         const argument = through === undefined ? undefined : { ...through, root };
+        if (argument?.callee !== undefined)
+          handed.push({
+            step,
+            root,
+            variable,
+            callee: argument.callee,
+            parameter: argument.parameter,
+          });
         uses.writes.push({ variable, span, in: fn, step, argument });
       };
       if (stmt.s === 'assign' || stmt.s === 'assignOp') write(stmt.target, stmt.span);
@@ -83,7 +128,6 @@ export function usesOf(
             const key = keyOf(e);
             if (e === overwritten) overwritten = undefined;
             else if (key !== undefined) {
-              step.reads.add(key);
               step.readAt.set(e, key);
             }
             if (e.op !== 'call') return;
@@ -106,6 +150,9 @@ export function usesOf(
     for (const stmt of fn.body) walk(stmt);
     out.set(fn, uses);
   }
+  dropHandedOn(out, handed);
+  for (const { steps } of out.values())
+    for (const step of steps) for (const key of step.readAt.values()) step.reads.add(key);
   return out;
 }
 
