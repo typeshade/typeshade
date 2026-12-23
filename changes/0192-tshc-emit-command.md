@@ -1,6 +1,6 @@
 ---
 id: '0192'
-title: A host writes the compiled WGSL, GLSL and manifest of its shader modules to files with one `tshc` command
+title: A host writes the compiled WGSL, GLSL and manifest of its shader modules to files with one command, `typeshade emit`
 status: accepted
 rules: []
 surface:
@@ -392,6 +392,15 @@ The five review questions of `changes/README.md`, answered briefly:
 - Milestones. Not set. If the dispatch needs room in `src/cli/run.ts` (F7), a move goes first, in a commit of its own.
 - Validation required. The tests in "Tests (Proposal)", the gates of `AGENTS.md#tests` that the change reaches, `bun run docs:impact`, `bun run docs:refs`, `bun run reqs:sync`, `python scripts/doorstop-check.py -C` and `bun scripts/bundle-boundary.ts`.
 - Resources. Not estimated. See "Draft impact estimate".
+
+### Amendment A1. The command is `typeshade emit` (2026-12-23)
+
+- Authority. Change 0204 renames the command `tshc` to `typeshade` and moves it to the package `@typeshade/cli`. The owner approved it on 2026-12-22 ("승인"). Its section "What it touches" says that the command of this proposal becomes `typeshade emit`. Pull request #2739 delivered 0204 as `f02faede`.
+- Before: `npx tshc emit --out-dir build src/`. After: `npx typeshade emit --out-dir build src/`.
+- Read each `tshc` of this document as `typeshade`: the command, the prefix of its error lines and `run tshc emit` in the text for a stale file. The text above stays as the record of what was reviewed.
+- The Node host of the command is `src/cli/command.ts`, which `@typeshade/cli` runs. `src/cli/bin.ts` is only the source entry. A member that this change adds to `CliHost` goes to `src/cli/command.ts`.
+- The command `emit`, its flags, its files, its exit codes and the answers to the six questions do not change. The front matter changes only in its title.
+- The implementing pull request still waits for the owner's "merge" (OD-14).
 
 ### Configuration and validation record
 
