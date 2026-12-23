@@ -87,7 +87,7 @@ export function startDebugSession(
   args: readonly CpuValue[] = [],
   opts?: DebugSessionOptions,
 ): DebugSession {
-  const host = hostRun(m, opts?.externs);
+  const host = hostRun(m, opts?.externs, 'startDebugSession(module, entry, args');
   m = validateForCpu(m);
   const unrounded = autoVars(m);
   const precision: CpuPrecision = opts?.precision ?? 'f32';

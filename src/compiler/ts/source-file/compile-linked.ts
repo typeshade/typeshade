@@ -13,6 +13,7 @@ import {
 } from '../symbols.js';
 import { sortFileDiagnosticsByPosition } from '../diagnostic.js';
 import { linkProgram } from '../link.js';
+import { carryDroppedHosts } from '../../../core/host-externs.js';
 import type { ImportHooks, LinkedProgram } from '../link/types.js';
 import type { LinkedCompile, ProgramCompile, ProgramOptions } from './program-types.js';
 import { resolveSpecifierFile } from '../specifier.js';
@@ -221,8 +222,10 @@ function compileLinkedText(
   }
   resetResultCopies(entry);
   mapResultCopies(sourceFile, entry, (offset) => inEntry(offset, 1)?.start);
+  const externs = carryDroppedHosts(inner.externs, linked.hostNames);
   const result: ProgramCompile['result'] = {
     ...inner,
+    ...(externs === undefined ? {} : { externs }),
     diagnostics,
     symbols,
     expressions,

@@ -220,7 +220,7 @@ export function compileWatch(
   const called = fn === undefined ? undefined : hostCalled(m, fn.body);
   if (called !== undefined) {
     throw new DebugWatchError(expression, [
-      `a watch that calls "${called}", which the host supplies, is not supported yet`,
+      `a watch that calls "${called}", which the host supplies, is not supported yet: watch a local that holds its result`,
     ]);
   }
   const stmt = fn?.body[0];

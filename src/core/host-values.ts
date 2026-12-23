@@ -84,7 +84,7 @@ function describe(v: unknown): string {
   if (ArrayBuffer.isView(v)) return `a ${v.constructor.name}`;
   if (typeof v === 'object') return 'an object';
   if (typeof v === 'string') return `the string ${JSON.stringify(v)}`;
-  return `${typeof v} ${String(v)}`;
+  return v === undefined ? 'undefined' : `${typeof v} ${String(v)}`;
 }
 
 /** An `ArrayLike` of length `n`, or why `v` is not one. */

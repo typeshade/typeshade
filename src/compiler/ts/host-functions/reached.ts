@@ -1,8 +1,6 @@
 import type { ModuleDecl } from '../../../core/ir/nodes.js';
 import { externFnsOf } from '../../../core/ir/host-functions.js';
-
-const listed = (names: readonly string[]): string =>
-  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`;
+import { listed } from '../../../core/host-externs.js';
 
 type Kind = 'function' | 'global' | 'symbol';
 

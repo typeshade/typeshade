@@ -2,7 +2,10 @@
 
 import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
+import { compileTsSource } from '../compiler/ts/source-file.js';
 import { startDebugSession } from '../debug/session.js';
+import type { ModuleDecl } from './ir/nodes.js';
+import { mangleModule } from './passes/mangle.js';
 import { bothTake } from '../testing/both-halves.js';
 import { compileModuleJs } from './cpu-codegen.js';
 import type { HostImplementations } from './host-externs.js';
@@ -67,6 +70,31 @@ describe('one externs table for the declarations of a library (D4)', () => {
   }
 });
 
+describe('a module made from that of compile()', () => {
+  const source = `${D}import { hp } from './lib.shade.ts';
+export function f(): f32 { return hp(2.); }
+`;
+  const options = { readDocument };
+  const allowedWarnings = ['Backend emit failed'];
+
+  it('keeps the names that the linker dropped', () => {
+    const { module } = bothTake(source, { compile: options, allowedWarnings }).result;
+    const read = compileTsSource(source, { ...options, fileName: 'a.shade.ts' });
+    const built: ModuleDecl = {
+      consts: [...read.consts],
+      structs: [],
+      bindings: [...read.bindings],
+      funcs: [...read.funcs],
+      externs: read.externs!,
+    };
+    for (const made of [{ ...module }, mangleModule(module).module, built]) {
+      const name = made.funcs.at(-1)!.name;
+      expect(compileModule(made, { externs: TABLE }).fns[name]!()).toBe(2);
+      expect(() => compileModule(made, { externs: { nope: 1 } })).toThrow(TypeError);
+    }
+  });
+});
+
 describe('a watch of a paused run (§79)', () => {
   const SOURCE = `${D}declare function h(x: f32): f32;
 declare const g: extern<f32>;
@@ -97,7 +125,7 @@ export function used(): f32 { return g; }
   it('asks for a value where the global has none', () => {
     expect(() => pausedWith({}).evaluate('g + x')).toThrow(
       'Cannot evaluate "g + x": it uses "g", which the host supplies. Pass a value: ' +
-        'compile(source, { externs: { g: … } }).',
+        'startDebugSession(module, entry, args, { externs: { g: … } }).',
     );
   });
 
@@ -106,7 +134,8 @@ export function used(): f32 { return g; }
     const session = pausedWith({ h: () => ++calls, g: 1 });
     for (const expression of ['h(x)', 'helper(x) + 1.']) {
       expect(() => session.evaluate(expression)).toThrow(
-        'a watch that calls "h", which the host supplies, is not supported yet',
+        'a watch that calls "h", which the host supplies, is not supported yet: ' +
+          'watch a local that holds its result',
       );
     }
     expect(calls).toBe(0);

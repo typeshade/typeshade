@@ -21,13 +21,23 @@ export interface HostRun {
   expect(label: string, e: Expr): void;
 }
 
-const declaredByProgram = new WeakMap<ModuleDecl, readonly string[]>();
+type Externs = NonNullable<ModuleDecl['externs']>;
 
-export function noteDeclaredHosts(m: ModuleDecl, names: readonly string[] | undefined): void {
-  if (names !== undefined) declaredByProgram.set(m, names);
+const DROPPED: unique symbol = Symbol('typeshade.droppedHosts');
+
+type Carrying = Externs & { readonly [DROPPED]?: readonly string[] };
+
+export function carryDroppedHosts(
+  externs: ModuleDecl['externs'],
+  declared: readonly string[],
+): ModuleDecl['externs'] {
+  const kept = new Set((externs ?? []).map((x) => authoredOf(x.name)));
+  const dropped = declared.filter((name) => !kept.has(name));
+  if (dropped.length === 0) return externs;
+  return Object.assign([...(externs ?? [])], { [DROPPED]: dropped });
 }
 
-const listed = (names: readonly string[]): string =>
+export const listed = (names: readonly string[]): string =>
   names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`;
 
 const quoted = (names: readonly string[]): string => listed(names.map((n) => `"${n}"`));
@@ -74,19 +84,18 @@ const isWhole = (t: HostType): boolean => {
   return kind === 'i32' || kind === 'u32';
 };
 
-const unsigned = (v: CpuValue): CpuValue =>
+const withoutNegativeZero = (v: CpuValue): CpuValue =>
   Array.isArray(v) ? (v as number[]).map((x) => x + 0) : (v as number) + 0;
 
 function checked(t: ShaderType, v: unknown, name: string, must: string): CpuValue {
   const type = hostTypeOf(t, name);
   try {
     const value = convertIn(type, v, '');
-    return isWhole(type) ? unsigned(value) : value;
+    return isWhole(type) ? withoutNegativeZero(value) : value;
   } catch (e) {
     if (!(e instanceof Misfit)) throw e;
     const at = e.path === '' ? '' : `at ${e.path}, `;
-    const problem = e.problem.replace('undefined undefined', 'undefined');
-    throw new TypeError(`${must} ${type.s}: ${at}${problem}.`);
+    throw new TypeError(`${must} ${type.s}: ${at}${e.problem}.`);
   }
 }
 
@@ -104,7 +113,7 @@ export function bindExterns(
   externs: HostImplementations | undefined,
 ): HostImplementations {
   const declared = declaredIn(m);
-  const elsewhere = new Set(declaredByProgram.get(m));
+  const elsewhere = new Set((m.externs as Carrying | undefined)?.[DROPPED]);
   const bound: [string, HostImplementations[string]][] = [];
   for (const [name, given] of Object.entries(externs ?? {})) {
     const x = declared.get(name);
@@ -140,6 +149,7 @@ function missingText(
   entry: string,
   missing: readonly string[],
   declared: ReadonlyMap<string, ExternDecl>,
+  call: string,
 ): string {
   const entries = missing.map((n) => {
     const x = declared.get(n)!;
@@ -155,13 +165,14 @@ function missingText(
         : 'Pass a value';
   return (
     `Cannot evaluate "${entry}": it uses ${quoted(missing)}, which the host supplies. ` +
-    `${ask}: compile(source, { externs: { ${entries.join(', ')} } }).`
+    `${ask}: ${call}, { externs: { ${entries.join(', ')} } }).`
   );
 }
 
 export function hostRun(
   m: ModuleDecl,
   externs: HostImplementations | undefined,
+  call: string,
 ): HostRun | undefined {
   const bound = bindExterns(m, externs);
   if ((m.externs ?? []).length === 0) return undefined;
@@ -171,7 +182,7 @@ export function hostRun(
   const reached = new Map<string, readonly string[]>();
   const require = (label: string, used: Iterable<string>): void => {
     const missing = [...used].filter((n) => given(n) === undefined).sort();
-    if (missing.length > 0) throw new Error(missingText(label, missing, declared));
+    if (missing.length > 0) throw new Error(missingText(label, missing, declared, call));
   };
   return {
     call(name, args) {

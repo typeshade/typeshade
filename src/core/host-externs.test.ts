@@ -300,26 +300,29 @@ export function two(x: f32): f32 { return h(x); }
 export function three(): f32 { return two(g); }
 export function four(): f32 { return g; }
 `;
-  const PROJECT =
+  const missing = (call: string): string =>
     'Cannot evaluate "vs": it uses "hostProject", which the host supplies. Pass an ' +
-    'implementation: compile(source, { externs: { hostProject: (p, height) => … } }).';
+    `implementation: ${call}, { externs: { hostProject: (p, height) => … } }).`;
 
   it('is an error of each run of a function that reaches it, and of no other', () => {
     const m = moduleOf(HELPERS);
-    for (const compileFor of [compileModule, compileModuleJs]) {
+    for (const [compileFor, call] of [
+      [compileModule, 'compileModule(module'],
+      [compileModuleJs, 'compileModuleJs(module'],
+    ] as const) {
       const { fns } = compileFor(m, {});
       expect(fns.one!()).toBe(1);
       expect(() => fns.two!(1)).toThrow(
         'Cannot evaluate "two": it uses "h", which the host supplies. Pass an implementation: ' +
-          'compile(source, { externs: { h: (x) => … } }).',
+          `${call}, { externs: { h: (x) => … } }).`,
       );
       expect(() => fns.four!()).toThrow(
         'Cannot evaluate "four": it uses "g", which the host supplies. Pass a value: ' +
-          'compile(source, { externs: { g: … } }).',
+          `${call}, { externs: { g: … } }).`,
       );
       expect(() => fns.three!()).toThrow(
         'Cannot evaluate "three": it uses "g" and "h", which the host supplies. Pass them: ' +
-          'compile(source, { externs: { g: …, h: (x) => … } }).',
+          `${call}, { externs: { g: …, h: (x) => … } }).`,
       );
     }
   });
@@ -337,14 +340,25 @@ export function f() { first(); second(); }
     expect(seen).toEqual([]);
   });
 
-  it('is the error of compile().eval and of both debugger entry points', () => {
+  it('names the call of each entry point', () => {
     const { result } = bothTake(EXAMPLE);
-    const u_gain = { u_gain: 1 };
-    expect(() => compile(EXAMPLE, { externs: u_gain }).eval('vs', [[0, 0]])).toThrow(PROJECT);
-    expect(() => startDebugSession(result.module, 'vs', [], { externs: u_gain })).toThrow(PROJECT);
-    expect(() =>
-      startDebugSessionFromConfig(result.module, { entry: 'vs' }, { externs: u_gain }),
-    ).toThrow(PROJECT);
+    const externs = { u_gain: 1 };
+    const { module } = result;
+    for (const [run, call] of [
+      [() => compile(EXAMPLE, { externs }).eval('vs', [[0, 0]]), 'compile(source'],
+      [() => compileModule(module, { externs }).fns.vs!([0, 0]), 'compileModule(module'],
+      [() => compileModuleJs(module, { externs }).fns.vs!([0, 0]), 'compileModuleJs(module'],
+      [
+        () => startDebugSession(module, 'vs', [], { externs }),
+        'startDebugSession(module, entry, args',
+      ],
+      [
+        () => startDebugSessionFromConfig(module, { entry: 'vs' }, { externs }),
+        'startDebugSessionFromConfig(module, config',
+      ],
+    ] as const) {
+      expect(run).toThrow(missing(call));
+    }
     const session = startDebugSessionFromConfig(
       result.module,
       { entry: 'vs' },
@@ -482,5 +496,37 @@ describe('a module of the IR builder', () => {
     expect(() => compileModule(m, { externs: { odd: () => [1, 2] } }).fns.g!()).toThrow(
       'The host symbol "odd" has the type kind "array", which is not supported yet on the CPU.',
     );
+  });
+});
+
+describe('what externs reads, and what a run shares (§79)', () => {
+  const source = `${D}declare function h(): f32;
+let count: f32 = 0.;
+export function bump(): f32 { count += 1.; return count; }
+export function f(): f32 { const a = h(); return a * 10. + bump(); }
+`;
+
+  it('does not count the methods of a class instance', () => {
+    class Host {
+      h(): number {
+        return 1;
+      }
+    }
+    const externs = new Host() as unknown as HostImplementations;
+    expect(() => compileModule(moduleOf(source), { externs }).fns.f!()).toThrow(
+      'it uses "h", which the host supplies',
+    );
+  });
+
+  it('shares the module variables with a call into the same CPU module', () => {
+    for (const compileFor of [compileModule, compileModuleJs]) {
+      const inner: { call?: () => unknown } = {};
+      const cpu = compileFor(moduleOf(source), {
+        externs: { h: () => inner.call!() as number },
+      });
+      inner.call = cpu.fns.bump as () => unknown;
+      expect(cpu.fns.bump!()).toBe(1);
+      expect(cpu.fns.f!()).toBeGreaterThan(0);
+    }
   });
 });

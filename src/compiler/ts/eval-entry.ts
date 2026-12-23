@@ -1,7 +1,7 @@
 import type { ModuleDecl } from '../../core/ir/nodes.js';
 import { compileModule } from '../../core/oracle.js';
 import { consoleInvocation, type ConsoleSink } from '../../core/console.js';
-import type { HostImplementations } from '../../core/host-externs.js';
+import { hostRun, type HostImplementations } from '../../core/host-externs.js';
 
 export function evalEntry(
   m: ModuleDecl,
@@ -10,6 +10,7 @@ export function evalEntry(
   consoleSink?: ConsoleSink,
   externs?: HostImplementations,
 ): unknown {
+  hostRun(m, externs, 'compile(source')?.check(name);
   const cpu = compileModule(m, {
     gpuStubs: true,
     externs,

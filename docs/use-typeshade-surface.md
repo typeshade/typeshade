@@ -14229,7 +14229,7 @@ configuration is data and holds no function.
 - A host function gets fresh copies of its arguments. Its result is checked against the declared
   type and rounded to `f32`. A result of the wrong shape, kind or range is a `TypeError`, such as
   `The implementation of "hostProject" must return vec4: got an array of length 3.` An argument is
-  typed `never` in a function with no annotation: to call a method on one, annotate it, as in
+  typed `never` in a function with no annotation: to use an array member of one, annotate it, as in
   `(v: number[]) => v.length`. The result of
   a `void` function is ignored. An error that the function throws reaches the caller.
 - Each call runs where it is written, in order, once, as on the GPU. So a function that returns

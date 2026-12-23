@@ -701,7 +701,8 @@ symbol (`externs`, surface §79) goes in the third argument of `startDebugSessio
 beside `consoleSink`, and in the options of `startDebugSession`. A run that reaches a symbol with
 no implementation throws when it starts.
 A statement with a host call whose order matters runs that call before the pause at the statement,
-into a temporary that the variables view shows as `_hs0`, as the emitted text does.
+into a temporary, as the emitted text does. The variables view shows it as `_seq0` for a shader
+file, and as `_hs0` for a module of the IR builder.
 
 A watch of a host global (`session.evaluate('g')`) gives its value from `externs`. Without a value it
 gives the sentence of a missing value. A watch that calls a host function, itself or through a
