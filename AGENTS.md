@@ -203,7 +203,7 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   or a local named like a function its function calls, and an entry parameter named like a helper
   function, which Tint and ANGLE refused until the writers respelled them (#1010), an entry
   parameter named like a struct its entry builds, which they refused until the plan respelled it
-  (#2053), a scalar
+  (#2053), two declarations of different kinds that get one emitted name (`A.K` and `A_K`, #2577), a scalar
   cast of a written number used as a value of its type (`u32(7) / 2`, `xs[u32(7) / 2]`), which
   the writer emitted as `3.5` or refused as a `u32` literal `3.5` until the fold kept the
   cast's type, every accepted mutant of the examples, which Tint and WebGL2 must accept unless

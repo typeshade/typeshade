@@ -34,6 +34,7 @@ import { lowerLiteralClass } from '../../object-classes/lower-literal.js';
 import { isShorthandProperty, type ShorthandProperty } from '../../syntax/shorthand-property.js';
 import { lowerIntoPlace } from '../counter-reading.js';
 import { markWrittenOrder } from '../../sequence/written-order.js';
+import { lowerFieldValue, placedObjectOf } from './plain-field.js';
 
 export function lowerObjectLiteral(
   node: ObjectLiteralExpression,
@@ -141,6 +142,7 @@ export function lowerObjectLiteral(
     }
   }
   const fieldType = new Map(match.fields.map((f) => [f.name, f.type]));
+  const object = placedObjectOf(node, sourceFile);
   const given: { name: string; expr: Expr; node: Expression | undefined }[] = [];
   for (const p of props) {
     if ('ready' in p) {
@@ -149,7 +151,7 @@ export function lowerObjectLiteral(
     }
     if (withheld(p)) continue;
     const hint = fieldType.get(p.name);
-    const expr = lowerIntoPlace(p.value, hint, sourceFile, scope, diagnostics);
+    const expr = lowerFieldValue(p.value, hint, object, p.name, sourceFile, scope, diagnostics);
     if (!expr) return undefined;
     given.push({ name: p.name, expr, node: p.value });
   }

@@ -23,7 +23,7 @@ import type { FunctionArgument } from './function-values/made-function.js';
 import type { LoweringDispatch } from './lowering-dispatch.js';
 import type { FunctionShape } from './lower/function-types.js';
 import type { ClassFunction } from './lower/class-methods/model.js';
-import { declaredNameAt } from './declared-name.js';
+import { declaredNameAt, declaredVariableAt } from './declared-name.js';
 import { blockNamesAt } from './lower/local-functions/block-names.js';
 
 export {
@@ -818,7 +818,7 @@ export class LoweringScope {
       const hit = this.frames[i]!.get(name);
       if (hit) return hit;
     }
-    const declared = this.declaredName(name);
+    const declared = this.site === undefined ? name : declaredVariableAt(this.site, name);
     return declared === undefined ? undefined : this.resolveModuleValue(declared);
   }
 

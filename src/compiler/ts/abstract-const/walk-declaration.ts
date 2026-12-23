@@ -6,6 +6,7 @@ import type {
   VariableDeclaration,
 } from 'typescript/ast';
 import {
+  isBindingElement,
   isBlock,
   isCaseOrDefaultClause,
   isCatchClause,
@@ -14,11 +15,14 @@ import {
   isForStatement,
   isIdentifier,
   isModuleBlock,
+  isModuleDeclaration,
   isSourceFile,
+  isVariableDeclaration,
   isVariableDeclarationList,
   isVariableStatement,
 } from 'typescript/ast/is';
 import { isCodeSignature } from '../syntax/code-signature.js';
+import { valueDeclaredIn } from '../declared-name.js';
 
 export type WalkDeclaration = ParameterDeclaration | VariableDeclaration | BindingElement;
 
@@ -55,7 +59,12 @@ export function walkDeclarationOf(name: string, at: Node): WalkDeclaration | und
         if (found !== undefined) return found;
       }
     }
-    if (isBlock(n) || isSourceFile(n) || isModuleBlock(n) || isCaseOrDefaultClause(n)) {
+    if (isModuleBlock(n) || isModuleDeclaration(n)) {
+      const value = valueDeclaredIn(n, name);
+      if (value === undefined) continue;
+      return isVariableDeclaration(value) || isBindingElement(value) ? value : undefined;
+    }
+    if (isBlock(n) || isSourceFile(n) || isCaseOrDefaultClause(n)) {
       for (const st of n.statements) {
         const d = isVariableStatement(st) ? fromList(st.declarationList) : undefined;
         if (d !== undefined) return d;
