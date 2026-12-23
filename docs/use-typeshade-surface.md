@@ -1147,7 +1147,14 @@ a value is written as the nearest `f32`:
 `const K: f32 = 0.8414709568023682;`. With `const F: f32 = 0.13`, `const K = i32(F * 900.0)` emits
 `const K: i32 = 117;`, TypeScript's value. The same expression over a run-time `f32` of 0.13 is an
 `f32` product, 116.99999, and gives 116 on a device. A vector, a matrix, an array or a struct that calls a
-builtin is emitted as the call, which is a constant expression in WGSL and in GLSL ES 3.00. A
+builtin is emitted as the call, which is a constant expression in WGSL and in GLSL ES 3.00. On
+GLSL ES 3.00, an operation that the writer spells with a helper function (a bit builtin, some
+integer `/` and `%`, and a conversion of an `f32` to an integer) is no constant expression, so the
+GLSL holds its value there: `const V = countOneBits(vec2i(7, 1));` is
+`const ivec2 V = ivec2(3, 1);`. A conversion of a float computation inside such a vector is not
+held as a value, since it depends on the rounding of the device: each function that reads the
+constant computes it. A module variable that starts from such a constant is not supported yet on
+GLSL ES 3.00. A
 constant whose value the front end cannot compute, because Rule 11.27 binds its call in a function,
 is emitted as a `let` in each function that reads it. The annotation has to agree with the call's
 type: `const K: i32 = floor(2.7)` is refused, since the annotation and the type of the call differ. It may

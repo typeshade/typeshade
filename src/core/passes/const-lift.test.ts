@@ -153,6 +153,6 @@ describe('settleConstExprs after the lift (change 0169, P7)', () => {
         funcs: [entry('e', [ret(times(constref('K'), constref('_k_K')))])],
       }),
     );
-    expect(names(out.funcs[0]!.body)).toEqual(['_k_K__']);
+    expect(names(out.funcs[0]!.body)).toEqual(['_k_K_1']);
   });
 });
