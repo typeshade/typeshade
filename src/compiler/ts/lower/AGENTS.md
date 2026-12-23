@@ -52,5 +52,6 @@ no import from outside except three). It is a distinct domain from the checks th
   `src/core/diagnostics/loc.ts`.
 - Do not lower an expression only to learn its type with `scope.lower.expression(…, [])`: the call
   that it moved stays in the statement and runs. Use `peek` (`peek.ts`), or `scope.withoutTrace`
-  and `scope.keepingIf` where the value may be kept.
+  and `scope.keepingIf` where the value may be kept. `lowered-twice-policy.test.ts` holds the list of
+  the places that lower one expression twice, and fails for a new one.
 - Do not duplicate a refusal sentence. Reuse `../remedies/` and `../unknown-sentences.ts`.
