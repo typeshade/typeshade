@@ -6,6 +6,7 @@ import type { Expr, Stmt, ModuleDecl, StructDecl, ShaderType, FuncDecl } from '.
 import { compoundValue } from './ir/compound-value.js';
 import { validate } from './passes/validate.js';
 import { nameTable } from './name-table.js';
+import { setOwnField } from './own-field.js';
 import { autoVars } from './passes/opt/index.js';
 import { froundF32 } from './passes/precision.js';
 import {
@@ -283,9 +284,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
         const decl = ctx.structs.get(e.type.name);
         if (decl === undefined) throw new Error(`oracle: struct '${e.type.name}' not declared`);
         const obj: Record<string, CpuValue> = {};
-        decl.fields.forEach((f, i) => {
-          obj[f.name] = evalExpr(e.args[i]!, env, ctx);
-        });
+        decl.fields.forEach((f, i) => setOwnField(obj, f.name, evalExpr(e.args[i]!, env, ctx)));
         return obj as CpuValue;
       }
       // Vector constructor: flatten scalar/vec args into one component list, each component
