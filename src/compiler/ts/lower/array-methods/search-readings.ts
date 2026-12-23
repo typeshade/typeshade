@@ -3,6 +3,7 @@ import type { Expr } from '../../../../core/ir/nodes.js';
 import { elementTwoReadingsOf, refuseTwoReadings, twoReadingsOf } from '../../abstract-const.js';
 import type { LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
+import { followOnsOf } from '../../abstract-const/readings-refusals.js';
 import { TS_CODES } from '../../codes.js';
 import { readingsOf, retractKindlessRefusal } from '../../lit-coerce.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
@@ -40,6 +41,9 @@ export function refuseSearchReadings(
         `i32(…) around the elements of "${site.recvText}" to choose their value.`,
       TS_CODES.TYPE_MISMATCH,
     );
+    let list = followOnsOf.get(sourceFile);
+    if (list === undefined) followOnsOf.set(sourceFile, (list = []));
+    list.push({ node: site.receiver, diagnostic: diagnostics[diagnostics.length - 1]! });
     return true;
   }
   const own = readingsOf(site.value, (n) => scope.resolveIr(n)) ?? twoReadingsOf(site.arg);
