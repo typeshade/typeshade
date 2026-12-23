@@ -1,21 +1,53 @@
-// Scalar replacement inside a synthesized, effect-free helper. Small fixed arrays
+// Scalar replacement inside a synthesized helper that stores nothing. Small fixed arrays
 // and plain structs become field snapshots; full-value uses reconstruct a value.
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js';
-import { bodyHasEffectfulCall, fnWrites } from './effects.js';
-import { entryFieldNames } from './fresh-names.js';
-import { bodyHasRaw, collectLocals } from './opt/expr-utils.js';
+import { bodyHasStoringCall, fnWrites, type FnWrites } from './effects.js';
+import { bodyHasRaw, collectLocals, collectMutatedRoots, refsLocal } from './opt/expr-utils.js';
+import { targetRoot } from './opt/expr-utils/roots.js';
 import { seedSuffix, tryUnroll } from './opt/unroll.js';
 import { rewriteBlocks } from './specialize-calls.js';
 
 type Piece = { name: string; type: ShaderType; field: string | number };
 
+function declaresALocal(loop: Extract<Stmt, { s: 'for' }>): boolean {
+  const own = new Set<string>();
+  collectLocals(loop.body, own);
+  return own.size > 0;
+}
+
+function repeatsALoad(
+  loop: Extract<Stmt, { s: 'for' }>,
+  storage: ReadonlySet<string>,
+  writes: FnWrites,
+): boolean {
+  const own = new Set<string>();
+  collectLocals(loop.body, own);
+  collectLocals([loop.init], own);
+  collectMutatedRoots(loop.body, own, writes);
+  let repeats = false;
+  const visit = (s: Stmt): void =>
+    eachStmtExpr(
+      s,
+      (e) =>
+        eachExpr(e, (x) => {
+          if (x.op !== 'index' || !storage.has(targetRoot(x) ?? '')) return;
+          if (!refsLocal(x, own)) repeats = true;
+        }),
+      visit,
+    );
+  loop.body.forEach(visit);
+  return repeats;
+}
+
 export function scalarizeLocals(
   f: FuncDecl,
   m: ModuleDecl,
   fresh: (label: string) => string,
+  expandLoopsWithLocals = true,
 ): FuncDecl {
-  if (bodyHasRaw(f.body) || bodyHasEffectfulCall(f.body, fnWrites(m))) return f;
+  const writes = fnWrites(m);
+  if (bodyHasRaw(f.body) || bodyHasStoringCall(f.body, writes)) return f;
   const parts = new Map<string, { type: ShaderType; pieces: Piece[]; mutable: boolean }>();
   const collect = (s: Stmt): void => {
     if (s.s === 'var' || s.s === 'let') {
@@ -60,6 +92,20 @@ export function scalarizeLocals(
     eachStmtExpr(s, () => {}, headers);
   };
   for (const s of f.body) headers(s);
+  const declared = new Map(m.funcs.map((g) => [g.name, g]));
+  const passedAsPlaces = (s: Stmt): void =>
+    eachStmtExpr(
+      s,
+      (e) =>
+        eachExpr(e, (x) => {
+          if (x.op !== 'call') return;
+          for (const [i, p] of (declared.get(x.fn) ?? x.declRef)?.params.entries() ?? [])
+            if (p.mode === 'inout' && x.args[i] !== undefined)
+              parts.delete(targetRoot(x.args[i]) ?? '');
+        }),
+      passedAsPlaces,
+    );
+  for (const s of f.body) passedAsPlaces(s);
   if (!parts.size) return f;
   const taken = new Set(f.params.map((p) => p.name));
   collectLocals(f.body, taken);
@@ -73,8 +119,8 @@ export function scalarizeLocals(
     ...(m.overrides ?? []),
   ])
     taken.add(x.name);
-  for (const field of entryFieldNames(m, f)) taken.add(field);
   const counter = { n: seedSuffix(f.body) };
+  const storage = new Set(m.bindings.filter((b) => b.space === 'storage').map((b) => b.name));
   // Expand only a bounded loop writing one of these local arrays. This exposes
   // the producer's constant elements without unrolling unrelated numeric loops.
   const unrolled = rewriteBlocks(f.body, (s) => {
@@ -92,13 +138,9 @@ export function scalarizeLocals(
     };
     for (const b of s.body) scan(b);
     if (!writesArray) return [s];
-    const expanded = tryUnroll(s, counter, 256, 16, undefined, taken);
-    if (!expanded) return [s];
-    const locals = new Set<string>();
-    collectLocals(expanded, locals);
-    if ([...locals].some((n) => taken.has(n))) return [s];
-    for (const n of locals) taken.add(n);
-    return expanded;
+    if (declaresALocal(s) && (!expandLoopsWithLocals || repeatsALoad(s, storage, writes)))
+      return [s];
+    return tryUnroll(s, counter, writes, 256, 16, undefined, taken) ?? [s];
   });
   // A dynamic index needs the original array. Never replace it with a guessed
   // component or with a select tree that changes bounds behaviour.

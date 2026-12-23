@@ -1,20 +1,24 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { SourceFile } from 'typescript/ast';
+import { isIdentifier } from 'typescript/ast/is';
 import type { CollectedStruct } from '../struct-model.js';
 import { methodsOf, satisfies } from './contract-members.js';
 import { genericStructName } from '../generic-structs.js';
 import { pushTypeArguments } from '../generics.js';
 import { markTagged } from '../tagged/state.js';
+import { heritageTarget } from '../syntax/heritage-target.js';
 
-function implementsNames(struct: CollectedStruct, sourceFile: ts.SourceFile): Set<string> {
+function implementsNames(struct: CollectedStruct, sourceFile: SourceFile): Set<string> {
   const names = new Set<string>();
   const unbind = pushTypeArguments(struct.binding);
   try {
     for (const h of struct.classNode?.heritageClauses ?? []) {
-      if (h.token !== ts.SyntaxKind.ImplementsKeyword) continue;
+      if (h.token !== SyntaxKind.ImplementsKeyword) continue;
       for (const type of h.types) {
-        if (!ts.isIdentifier(type.expression)) continue;
-        const written = type.expression.text;
-        names.add(genericStructName(written, type.typeArguments, sourceFile) ?? written);
+        const target = heritageTarget(type);
+        if (!isIdentifier(target)) continue;
+        const written = target.text;
+        names.add(genericStructName(type, sourceFile) ?? written);
       }
     }
   } finally {
@@ -25,7 +29,7 @@ function implementsNames(struct: CollectedStruct, sourceFile: ts.SourceFile): Se
 
 export function withContractSets(
   structs: readonly CollectedStruct[],
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
 ): CollectedStruct[] {
   const contracts = structs.filter((s) => s.contract !== undefined);
   if (contracts.length === 0) return [...structs];

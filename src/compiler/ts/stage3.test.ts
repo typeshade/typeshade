@@ -75,14 +75,15 @@ describe('builtin name allow-list (BUILTIN_NAME)', () => {
   });
 
   it('gives the BUILTIN_NAME diagnostic a span over the string literal argument', () => {
-    const r = diag(`
+    const source = `
       "use typeshade";
       @vertex export function vs(@builtin("vertex_idx") i: u32): vec4 {
         return vec4(0., 0., 0., 1.);
       }
-    `);
+    `;
+    const r = diag(source);
     const d = r.diagnostics.find((d) => d.code === TS_CODES.BUILTIN_NAME)!;
-    expect(r.sourceFile.text.slice(d.start, d.start + d.length)).toBe('"vertex_idx"');
+    expect(source.slice(d.start, d.start + d.length)).toBe('"vertex_idx"');
   });
 });
 
@@ -375,7 +376,7 @@ describe('every matCxR is a type, and the f64 ones are square-only (MAT_UNSUPPOR
     }
   });
 
-  it('still refuses a NON-SQUARE matrix of emulated doubles, which the fp64 pass has no body for', () => {
+  it('still refuses a NON-SQUARE matrix of emulated doubles, which waits for the fp64 pass', () => {
     const r = diag(`
       "use typeshade";
       export function f(m: mat2x3<f64>): f32 {
@@ -384,7 +385,7 @@ describe('every matCxR is a type, and the f64 ones are square-only (MAT_UNSUPPOR
     `);
     const d = r.diagnostics.find((d) => d.code === TS_CODES.MAT_UNSUPPORTED);
     expect(d, 'expected a MAT_UNSUPPORTED diagnostic').toBeDefined();
-    expect(d!.message).toContain('square matrix of doubles only');
+    expect(d!.message).toContain('is not supported yet: a matrix of doubles is square');
   });
 
   it('keeps the SQUARE emulated-double matrices working', () => {

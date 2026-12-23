@@ -1,18 +1,31 @@
 // Implements: Rule 6.2, the remedy a read-only resource names (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import { hostCalleeReady } from './host-functions/call.js';
+import { scopeKey, valueNamed } from './host-functions/scope-names.js';
+import { calleeNamed, isHostStub, withoutHostMark } from './host-functions/registry.js';
+import type {
+  Declaration,
+  Expression,
+  Node,
+  SignatureDeclaration,
+  SourceFile,
+  Statement,
+} from 'typescript/ast';
+import { MovedStatements } from './context/moved-statements.js';
 import { CAS_RESULT_STRUCTS, type ShaderType } from '../../core/ir/types.js';
 import { optionalDeclOf } from './optional.js';
 import { authorTypeText } from './written-context.js';
-import type { Expr } from '../../core/ir/nodes.js';
-import type { FuncDecl, Stmt, StructDecl } from '../../core/ir/nodes.js';
+import type { Expr, FuncDecl, Stmt, StructDecl } from '../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { CollectedStruct, PrivateField, RestrictedField } from './struct-model.js';
 import { recordDeclaration, type DeclaredSymbol, type DeclaredSymbolSink } from './symbols.js';
 import type { CaptureKey, FileFunctions } from './file-functions.js';
+import type { FunctionArgument } from './function-values/made-function.js';
+import { builtFor, capturesIn } from './lower/capture-views.js';
 import type { LoweringDispatch } from './lowering-dispatch.js';
 import type { FunctionShape } from './lower/function-types.js';
 import type { ClassFunction } from './lower/class-methods/model.js';
+import { declaredNameAt, declaredVariableAt } from './declared-name.js';
 import { blockNamesAt } from './lower/local-functions/block-names.js';
 
 export {
@@ -33,13 +46,15 @@ export type PrivateFieldTable = ReadonlyMap<string, ReadonlyMap<string, PrivateF
 
 export type WithheldTable = ReadonlyMap<string, ReadonlySet<string>>;
 
-export type ReadonlyFieldTable = ReadonlyMap<string, ReadonlyMap<string, ts.Declaration>>;
+export type ReadonlyFieldTable = ReadonlyMap<string, ReadonlyMap<string, Declaration>>;
 
 export type RestrictedFieldTable = ReadonlyMap<string, ReadonlyMap<string, RestrictedField>>;
 
 export { irNameOf, readOnlyPhrase, refusesWrite, writeRules } from './binding-model.js';
 export type { Binding, BindingKind, SuperCtor } from './binding-model.js';
 import type { Binding, SuperCtor } from './binding-model.js';
+import { cloneIr } from './context/clone-ir.js';
+export { cloneIr } from './context/clone-ir.js';
 
 export type {
   ArgumentLifter,
@@ -50,6 +65,15 @@ export type {
   Instantiator,
   MemberInstantiator,
 } from './file-functions.js';
+
+export {
+  dropsRecoveredUse,
+  isRecoveredBinding,
+  recordCallFormBinding,
+  recordRecoveredBinding,
+  recoveredUsesDroppedSoFar,
+  writableRemedy,
+} from './binding-records.js';
 
 export const THIS_CAPTURE = 'this' as const;
 
@@ -76,80 +100,10 @@ export function fileFunctionsOf(callees: Map<string, FuncDecl>): FileFunctions {
 
 export const refusedDeclarationsOf = (callees: Map<string, FuncDecl>): Set<string> =>
   fileFunctionsOf(callees).refused;
+export { refuseModuleName, refusedModuleNames } from './context/refused-module-names.js';
 
-const REFUSED_MODULE_NAMES = new WeakMap<ts.SourceFile, Set<string>>();
-
-export function refuseModuleName(sourceFile: ts.SourceFile, name: string): void {
-  const names = REFUSED_MODULE_NAMES.get(sourceFile) ?? new Set<string>();
-  names.add(name);
-  REFUSED_MODULE_NAMES.set(sourceFile, names);
-}
-
-export const refusedModuleNames = (sourceFile: ts.SourceFile): ReadonlySet<string> =>
-  REFUSED_MODULE_NAMES.get(sourceFile) ?? new Set();
-
-const CALL_FORM_BINDINGS = new WeakMap<ts.SourceFile, Map<string, string>>();
-
-export function recordCallFormBinding(
-  sourceFile: ts.SourceFile,
-  name: string,
-  argsText: string,
-): void {
-  const found = CALL_FORM_BINDINGS.get(sourceFile);
-  if (found) found.set(name, argsText);
-  else CALL_FORM_BINDINGS.set(sourceFile, new Map([[name, argsText]]));
-}
-
-const RECOVERED_BINDINGS = new WeakMap<ts.SourceFile, Set<string>>();
-
-export function recordRecoveredBinding(sourceFile: ts.SourceFile, name: string): void {
-  const found = RECOVERED_BINDINGS.get(sourceFile);
-  if (found) found.add(name);
-  else RECOVERED_BINDINGS.set(sourceFile, new Set([name]));
-}
-
-export function isRecoveredBinding(sourceFile: ts.SourceFile, name: string): boolean {
-  return RECOVERED_BINDINGS.get(sourceFile)?.has(name) ?? false;
-}
-
-let recoveredUsesDropped = 0;
-
-export function dropsRecoveredUse(sourceFile: ts.SourceFile, binding: Binding): boolean {
-  if (binding.kind !== 'binding' || !isRecoveredBinding(sourceFile, binding.name)) return false;
-  recoveredUsesDropped++;
-  return true;
-}
-
-export function recoveredUsesDroppedSoFar(): number {
-  return recoveredUsesDropped;
-}
-
-export function writableRemedy(binding: Binding, sourceFile?: ts.SourceFile): string {
-  if (binding.kind !== 'binding' || binding.space !== 'storage') return '';
-  if (sourceFile && isRecoveredBinding(sourceFile, binding.name)) return '';
-  const type = `storage<${authorTypeText(binding.type)}, \"read_write\">`;
-  const args = sourceFile && CALL_FORM_BINDINGS.get(sourceFile)?.get(binding.name);
-  const line =
-    args !== undefined
-      ? `const ${binding.name} = ${type}${args}`
-      : `declare const ${binding.name}: ${type}`;
-  return ` Write "${line}" to write to it.`;
-}
-
-export function cloneIr<T>(value: T): T {
-  if (Array.isArray(value)) return value.map((v) => cloneIr(v)) as T;
-  if (value === null || typeof value !== 'object') return value;
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    out[k] = k === 'type' || k === 'span' || k === 'declRef' ? v : cloneIr(v);
-  }
-  return out as T;
-}
-
-export class LoweringScope {
+export class LoweringScope extends MovedStatements {
   private readonly frames: Map<string, Binding>[] = [new Map()];
-  private readonly takenIr = new Set<string>();
-  private readonly byIr = new Map<string, Binding>();
   private ownerDecl: FuncDecl | undefined;
   private resourceStructs: ReadonlySet<string> = new Set();
   private superCtorInfo: SuperCtor | undefined;
@@ -168,21 +122,20 @@ export class LoweringScope {
   private classStructs: readonly CollectedStruct[] = [];
   private readonly enums = new Set<string>();
   private readonly namespaces = new Set<string>();
-  private namespacePrefix: string | undefined;
+  private site: Node | undefined;
   private staticOwner: string | undefined;
-  private constantF32Conversions = false;
+  private f64Constant: ShaderType | undefined;
   private privates: PrivateFieldTable = new Map();
   private withheldMembers: WithheldTable = new Map();
   private readonlyMembers: ReadonlyFieldTable = new Map();
   private restrictedMembers: RestrictedFieldTable = new Map();
-  private readonly chainAliases = new Map<ts.Node, (() => Expr) | undefined>();
   private readonly symbols: DeclaredSymbolSink | undefined;
   private loopDepth = 0;
   private atomicOperandDepth = 0;
   private stage: 'vertex' | 'fragment' | 'compute' | undefined;
   private retType: ShaderType | undefined;
   private inferInto: FuncDecl | undefined;
-  private ownerNodeDecl: ts.SignatureDeclaration | undefined;
+  private ownerNodeDecl: SignatureDeclaration | undefined;
   private switchDepth = 0;
 
   constructor(
@@ -190,6 +143,7 @@ export class LoweringScope {
     symbols?: DeclaredSymbolSink,
     private readonly dispatch?: LoweringDispatch,
   ) {
+    super();
     this.callees = callees ?? new Map();
     this.symbols = symbols;
     this.fns = fileFunctionsOf(this.callees);
@@ -208,46 +162,44 @@ export class LoweringScope {
   }
 
   isFileGenericFunction(name: string): boolean {
-    if (this.fns.generics.has(name)) return true;
-    for (const qualified of this.qualifiedNames(name)) {
-      if (this.fns.generics.has(qualified)) return true;
-    }
-    return false;
+    return this.isGenericDeclaration(this.declaredName(name));
+  }
+
+  isGenericDeclaration(emitted: string | undefined): boolean {
+    return emitted !== undefined && this.fns.generics.has(emitted);
   }
 
   instantiateGeneric(
-    name: string,
-    node: ts.CallExpression,
+    emitted: string,
+    node: Expression,
     argTypes: readonly (ShaderType | undefined)[],
-    sourceFile: ts.SourceFile,
+    sourceFile: SourceFile,
     diagnostics: TsCompilerDiagnostic[],
   ): FuncDecl | undefined {
-    const written = this.genericName(name);
-    if (written === undefined) return undefined;
-    return this.fns.instantiate?.(written, node, argTypes, sourceFile, diagnostics, this);
+    if (!this.isGenericDeclaration(emitted)) return undefined;
+    return this.fns.instantiate?.(emitted, node, argTypes, sourceFile, diagnostics, this);
   }
 
   instantiateMember(
     cf: ClassFunction,
-    node: ts.CallExpression | ts.NewExpression,
-    on: ts.Expression | undefined,
+    node: Expression,
+    on: Expression | undefined,
     argTypes: readonly (ShaderType | undefined)[],
-    sourceFile: ts.SourceFile,
+    sourceFile: SourceFile,
     diagnostics: TsCompilerDiagnostic[],
   ): { readonly decl: FuncDecl; readonly writes: boolean } | undefined {
     return this.fns.instantiateMember?.(cf, node, on, argTypes, sourceFile, diagnostics, this);
   }
 
-  functionParamsOf(name: string): ReadonlySet<number> | undefined {
-    const written = this.genericName(name);
-    return written === undefined ? undefined : this.fns.fnParams.get(written);
+  functionParamsOf(emitted: string): ReadonlySet<number> | undefined {
+    return this.isGenericDeclaration(emitted) ? this.fns.fnParams.get(emitted) : undefined;
   }
 
   liftArgument(
-    node: ts.ArrowFunction | ts.FunctionExpression,
+    node: FunctionArgument,
     shape: FunctionShape,
     hint: string,
-    sourceFile: ts.SourceFile,
+    sourceFile: SourceFile,
     diagnostics: TsCompilerDiagnostic[],
   ): FuncDecl | undefined {
     return this.fns.lift?.(node, shape, hint, this, sourceFile, diagnostics);
@@ -260,26 +212,24 @@ export class LoweringScope {
     captures: readonly CaptureKey[],
     build: (name: string) => FuncDecl,
   ): FuncDecl | undefined {
-    return this.fns.build?.(key, base, shown, captures, build);
+    return builtFor(this, this.fns, this.fns.build?.(key, base, shown, captures, build), captures);
   }
 
   calleeReady(
     decl: FuncDecl,
-    at: ts.Node,
-    sourceFile: ts.SourceFile,
+    at: Node,
+    sourceFile: SourceFile,
     diagnostics: TsCompilerDiagnostic[],
   ): boolean {
+    if (isHostStub(decl)) return hostCalleeReady(decl, at, sourceFile, diagnostics);
     return this.fns.ensure?.(decl, at, sourceFile, diagnostics) ?? true;
   }
 
-  private genericName(name: string): string | undefined {
+  genericName(name: string): string | undefined {
     const local = this.localFunctions()?.get(name);
-    if (local !== undefined && this.fns.generics.has(local)) return local;
-    if (this.fns.generics.has(name)) return name;
-    for (const qualified of this.qualifiedNames(name)) {
-      if (this.fns.generics.has(qualified)) return qualified;
-    }
-    return undefined;
+    if (this.isGenericDeclaration(local)) return local;
+    const declared = this.declaredName(name);
+    return this.isGenericDeclaration(declared) ? declared : undefined;
   }
 
   declarationRefused(name: string): boolean {
@@ -288,15 +238,13 @@ export class LoweringScope {
     if (local !== undefined && this.refusedDecls.has(local)) return true;
     const owner = this.ownerDecl?.name;
     if (owner !== undefined && this.refusedDecls.has(`${owner}_${name}`)) return true;
-    for (const qualified of this.qualifiedNames(name)) {
-      if (this.refusedDecls.has(qualified)) return true;
-    }
-    return false;
+    const declared = this.declaredName(name);
+    return declared !== undefined && this.refusedDecls.has(declared);
   }
 
   recordDeclaration(
-    sourceFile: ts.SourceFile,
-    nameNode: ts.Node,
+    sourceFile: SourceFile,
+    nameNode: Node,
     symbol: Omit<DeclaredSymbol, 'start' | 'length'>,
   ): void {
     recordDeclaration(this.symbols, sourceFile, nameNode, symbol);
@@ -446,7 +394,7 @@ export class LoweringScope {
     this.readonlyMembers = table;
   }
 
-  readonlyField(structName: string, field: string): ts.Declaration | undefined {
+  readonlyField(structName: string, field: string): Declaration | undefined {
     return this.readonlyMembers.get(structName)?.get(field);
   }
 
@@ -484,18 +432,18 @@ export class LoweringScope {
     return this.staticOwner;
   }
 
-  withF64ConstPrecision<T>(lower: () => T): T {
-    const previous = this.constantF32Conversions;
-    this.constantF32Conversions = true;
+  withF64ConstPrecision<T>(type: ShaderType, lower: () => T): T {
+    const previous = this.f64Constant;
+    this.f64Constant = type;
     try {
       return lower();
     } finally {
-      this.constantF32Conversions = previous;
+      this.f64Constant = previous;
     }
   }
 
-  preservesConstantF32(): boolean {
-    return this.constantF32Conversions;
+  f64ConstantType(): ShaderType | undefined {
+    return this.f64Constant;
   }
 
   structByName(name: string): StructDecl | undefined {
@@ -657,71 +605,12 @@ export class LoweringScope {
     return this.moduleKind;
   }
 
-  setOwnerNode(node: ts.SignatureDeclaration | undefined): void {
+  setOwnerNode(node: SignatureDeclaration | undefined): void {
     this.ownerNodeDecl = node;
   }
 
-  ownerNode(): ts.SignatureDeclaration | undefined {
+  ownerNode(): SignatureDeclaration | undefined {
     return this.ownerNodeDecl;
-  }
-
-  private hoistable = false;
-  private readonly hoisted: Stmt[] = [];
-
-  withHoisting<R>(allowed: boolean, f: () => R): R {
-    const saved = this.hoistable;
-    this.hoistable = allowed;
-    try {
-      return f();
-    } finally {
-      this.hoistable = saved;
-    }
-  }
-
-  canHoist(): boolean {
-    return this.hoistable;
-  }
-
-  hoistTemp(prefix: string, init: Expr): Expr {
-    const name = this.defineTemp(prefix, init.type);
-    this.hoisted.push({ s: 'let', name, expr: init });
-    return { op: 'varref', type: init.type, name };
-  }
-
-  hoistVar(prefix: string, init: Expr): Expr {
-    const name = this.defineTemp(prefix, init.type, true);
-    this.hoisted.push({ s: 'var', name, type: init.type, init });
-    return { op: 'varref', type: init.type, name };
-  }
-
-  selectWithSetup(
-    cond: Expr,
-    ifTrue: Expr,
-    ifFalse: Expr,
-    yes: readonly Stmt[] = [],
-    no: readonly Stmt[] = [],
-  ): Expr {
-    if (yes.length === 0 && no.length === 0)
-      return { op: 'select', type: ifTrue.type, cond, ifTrue, ifFalse };
-    const name = this.defineTemp('_opt_branch', ifTrue.type, true);
-    const target: Expr = { op: 'varref', type: ifTrue.type, name };
-    this.hoisted.push(
-      { s: 'var', name, type: ifTrue.type },
-      {
-        s: 'if',
-        arms: [{ cond, body: [...yes, { s: 'assign', target, expr: ifTrue }] }],
-        elseBody: [...no, { s: 'assign', target, expr: ifFalse }],
-      },
-    );
-    return target;
-  }
-
-  hoistMark(): number {
-    return this.hoisted.length;
-  }
-
-  takeHoisted(mark: number): Stmt[] {
-    return this.hoisted.splice(mark);
   }
 
   bindDeclaration(node: CaptureKey, binding: Binding): void {
@@ -741,7 +630,7 @@ export class LoweringScope {
   }
 
   capturesOf(fn: string): readonly CaptureKey[] {
-    return fileFunctionsOf(this.callees).captures.get(fn) ?? [];
+    return capturesIn(this, fn, fileFunctionsOf(this.callees));
   }
 
   defineCallee(fn: FuncDecl): void {
@@ -757,7 +646,7 @@ export class LoweringScope {
     return new Map([...(this.localFns ?? []), ...this.blockFns.flatMap((names) => [...names])]);
   }
 
-  withBlockFunctions<T>(statements: readonly ts.Statement[], lower: () => T): T {
+  withBlockFunctions<T>(statements: readonly Statement[], lower: () => T): T {
     const names = blockNamesAt(this.localFns, statements);
     if (names === undefined) return lower();
     this.blockFns.push(names);
@@ -769,58 +658,31 @@ export class LoweringScope {
   }
 
   resolveFileCallee(name: string): FuncDecl | undefined {
-    const direct = this.callees.get(name);
-    if (direct !== undefined) return direct;
-    for (const qualified of this.qualifiedNames(name)) {
-      const hit = this.callees.get(qualified);
-      if (hit !== undefined) return hit;
-    }
-    return undefined;
+    const declared = this.declaredName(name);
+    return declared === undefined ? undefined : calleeNamed(this.callees, declared);
   }
 
   resolveCallee(name: string): FuncDecl | undefined {
     const local = this.localFunctions()?.get(name);
-    if (local !== undefined) return this.callees.get(local);
-    const direct = this.callees.get(name);
-    if (direct !== undefined) return direct;
-    for (const qualified of this.qualifiedNames(name)) {
-      const hit = this.callees.get(qualified);
-      if (hit !== undefined) return hit;
-    }
-    return undefined;
+    return local !== undefined ? this.callees.get(local) : this.resolveFileCallee(name);
   }
 
-  private *qualifiedNames(name: string): Generator<string> {
-    let prefix = this.namespacePrefix;
-    while (prefix !== undefined && prefix !== '') {
-      yield `${prefix}_${name}`;
-      const cut = prefix.lastIndexOf('_');
-      prefix = cut < 0 ? '' : prefix.slice(0, cut);
+  setSite(site: Node | undefined): void {
+    this.site = site;
+  }
+
+  withSite<T>(site: Node, lower: () => T): T {
+    const previous = this.site;
+    this.site = site;
+    try {
+      return lower();
+    } finally {
+      this.site = previous;
     }
   }
 
-  setNamespacePrefix(prefix: string | undefined): void {
-    this.namespacePrefix = prefix;
-  }
-
-  namespaceOf(): string | undefined {
-    return this.namespacePrefix;
-  }
-
-  qualifiedStruct(name: string): string | undefined {
-    if (this.structByName(name) !== undefined) return name;
-    for (const qualified of this.qualifiedNames(name)) {
-      if (this.structByName(qualified) !== undefined) return qualified;
-    }
-    return undefined;
-  }
-
-  qualifiedNamespace(name: string): string | undefined {
-    if (this.namespaces.has(name)) return name;
-    for (const qualified of this.qualifiedNames(name)) {
-      if (this.namespaces.has(qualified)) return qualified;
-    }
-    return undefined;
+  declaredName(name: string): string | undefined {
+    return this.site === undefined ? name : declaredNameAt(this.site, name);
   }
 
   calleeTable(): Map<string, FuncDecl> {
@@ -829,7 +691,7 @@ export class LoweringScope {
 
   define(binding: Binding, reserveModuleNames = false, fixedInputName = false): Binding {
     const top = this.frames[this.frames.length - 1]!;
-    if (top.has(binding.name)) {
+    if (top.has(scopeKey(binding))) {
       throw new Error(`Duplicate binding "${binding.name}" in current scope frame`);
     }
     const ir =
@@ -839,15 +701,11 @@ export class LoweringScope {
             binding.irName ?? binding.name,
             reserveModuleNames ? (n) => this.namesModuleDecl(n) : undefined,
           );
-    this.takenIr.add(ir);
+    this.takeIrName(ir);
     const stored: Binding = ir === binding.name ? binding : { ...binding, irName: ir };
-    top.set(binding.name, stored);
-    this.byIr.set(ir, stored);
+    top.set(scopeKey(binding), stored);
+    this.bindIr(ir, stored);
     return stored;
-  }
-
-  sourceNames(): Map<string, string> {
-    return new Map([...this.byIr].map(([ir, b]) => [ir, b.name]));
   }
 
   defineAlias(name: string, target: Binding): void {
@@ -856,68 +714,23 @@ export class LoweringScope {
     top.set(name, target);
   }
 
-  defineTemp(prefix: string, type: ShaderType, mutable = false): string {
-    const ir = this.allocIrName(prefix, (n) => this.namesModuleDecl(n));
-    this.byIr.set(ir, { kind: 'local', name: ir, type, mutable });
-    return ir;
-  }
-
-  private namesModuleDecl(name: string): boolean {
+  protected namesModuleDecl(name: string): boolean {
     if (this.structs.has(name) || this.callees.has(name)) return true;
-    for (const fn of this.callees.values()) if (fn.name === name) return true;
+    for (const fn of this.callees.values()) if (withoutHostMark(fn.name) === name) return true;
     return false;
   }
 
-  setChainAlias(node: ts.Node, make: (() => Expr) | undefined): void {
-    this.chainAliases.set(node, make);
-  }
-
-  chainAlias(node: ts.Node): (() => Expr) | undefined {
-    return this.chainAliases.get(node);
-  }
-
-  private allocIrName(name: string, reserved: (n: string) => boolean = () => false): string {
-    const free = (n: string): boolean => !this.takenIr.has(n) && !reserved(n);
-    if (free(name)) {
-      this.takenIr.add(name);
-      return name;
-    }
-    for (let n = 1; ; n++) {
-      const candidate = `${name}_${n}`;
-      if (free(candidate)) {
-        this.takenIr.add(candidate);
-        return candidate;
-      }
-    }
-  }
-
   resolve(name: string): Binding | undefined {
-    for (let i = this.frames.length - 1; i >= 0; i--) {
+    for (let i = this.frames.length - 1; i > 0; i--) {
       const hit = this.frames[i]!.get(name);
       if (hit) return hit;
     }
-    for (const qualified of this.qualifiedNames(name)) {
-      for (let i = this.frames.length - 1; i >= 0; i--) {
-        const hit = this.frames[i]!.get(qualified);
-        if (hit) return hit;
-      }
-    }
-    return undefined;
+    const declared = this.site === undefined ? name : declaredVariableAt(this.site, name);
+    return valueNamed(this.frames[0]!, this.site, name, declared);
   }
 
-  resolveModuleValue(name: string): Binding | undefined {
-    const module = this.frames[0]!;
-    const direct = module.get(name);
-    if (direct) return direct;
-    for (const qualified of this.qualifiedNames(name)) {
-      const hit = module.get(qualified);
-      if (hit) return hit;
-    }
-    return undefined;
-  }
-
-  resolveIr(name: string): Binding | undefined {
-    return this.byIr.get(name);
+  resolveModuleValue(emitted: string): Binding | undefined {
+    return this.frames[0]!.get(emitted);
   }
 
   hasInCurrent(name: string): boolean {

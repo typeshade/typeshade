@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { expectValue, takeForm, wgslAt } from '../../testing/direct-form.js';
 
 const program = (...lines: string[]): string => `"use typeshade"\n${lines.join('\n')}`;
@@ -104,30 +104,34 @@ describe('a module constant of a vector with a divisor it can prove is zero (cha
 
 describe('a static field that shares its emitted name with another', () => {
   it('is declared once, and the second is the one the sentence names', () => {
-    const halves = bothHalves(
+    bothRefuse(
       program(
         'class S { static K: f32 = 1.; static #K: f32 = 2.; static get(): f32 { return S.K; } }',
         'export function f(): f32 { return S.get(); }',
       ),
+      'TS8035',
+      '"S.K" and "S.#K" would both be the module constant "S_K": a private name is emitted without its "#". Rename one of them.',
     );
-    const refusals = [
-      'typeshade TS8035: "S.K" and "S.#K" would both be the module constant "S_K": a private name is emitted without its "#". Rename one of them.',
-      'typeshade TS8022: "S" has no static field "K".',
-    ];
-    expect(halves.compiler).toEqual(refusals);
-    expect(halves.editor).toEqual(refusals);
   });
 });
 
 describe('a static field that holds a function', () => {
-  it('is refused once, as a static method, and is no module constant', () => {
-    bothRefuse(
+  it('is a static method, and no module constant', () => {
+    bothTake(
       program(
         'class S { static twice = (x: f32): f32 => x * 2.; }',
         'export function f(): f32 { return S.twice(1.); }',
       ),
+    );
+  });
+  it('is refused once where the program writes it', () => {
+    bothRefuse(
+      program(
+        'class S { static twice = (x: f32): f32 => x * 2.; static set(): void { S.twice = S.twice; } }',
+        'export function f(): f32 { return S.twice(1.); }',
+      ),
       'TS8035',
-      'A static field holding a function is a static method: write "static twice(...) { ... }".',
+      'Static field "S.twice" holds a function and the program writes it, so it is a variable of the module, and a module variable that holds a function is not supported yet.',
     );
   });
 });

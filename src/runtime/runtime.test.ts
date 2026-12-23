@@ -252,8 +252,8 @@ describe('the program runtime (Rule 11.11)', () => {
     const fake = fakeDevice();
     const device = await createDevice({ device: fake.device });
     const m = manifest(SCALE);
-    expect(() => device.load({ ...m, schema: 5 } as unknown as typeof m)).toThrow(
-      /This manifest is schema 5 \(written by typeshade .*\); this runtime \(typeshade .*\) reads schema 4\./,
+    expect(() => device.load({ ...m, schema: 6 } as unknown as typeof m)).toThrow(
+      /This manifest is schema 6 \(written by typeshade .*\); this runtime \(typeshade .*\) reads schema 5\./,
     );
     expect(() => device.load({ ...m, features: ['shader-f16'] })).toThrow(
       'The program needs the "shader-f16" feature, which this device lacks; request it, or pass the program in createDevice({ programs }).',
@@ -2219,6 +2219,8 @@ describe('the WebGL2 tier of the program runtime (change 0054 decision 2, Rule 1
     ({
       getParameter: () => 0,
       createTransformFeedback: () => ({}),
+      fenceSync: () => ({}),
+      isSync: () => true,
       getExtension: () => null,
       // What a runtime's drawing state makes when it first draws.
       createFramebuffer: () => ({}),

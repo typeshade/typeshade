@@ -1,6 +1,6 @@
-import ts from 'typescript';
+import type { CallExpression, Node, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
-import { u32T } from '../../../core/ir/types.js';
+import { i32T, u32T, type ShaderType } from '../../../core/ir/types.js';
 import { builtinResultType, supportedRows } from '../../../core/builtins/resolve.js';
 import { scalarDomain, valueRowTypes } from '../../../core/builtins/row-types.js';
 import { COREDEF } from '../../../core/builtins/coredef.js';
@@ -11,11 +11,12 @@ import { TS_CODES, type TsCode } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { isIntegerLiteralTree, retargetIntLitCtx } from '../lit-coerce.js';
 import { withSpan } from '../span.js';
+import { holdsDoubles } from '../widen-to-double.js';
 
 function pushDiag(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   message: string,
   code: TsCode,
 ): void {
@@ -50,11 +51,15 @@ function takesSentence(name: string): string {
       : named;
 }
 
+function missesDoubles(name: string, type: ShaderType): boolean {
+  return holdsDoubles(type) && takesSentence(name).includes('f32');
+}
+
 export function lowerSubgroupCall(
   name: string,
   args: Expr[],
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const rows = supportedRows(name);
@@ -83,7 +88,9 @@ export function lowerSubgroupCall(
       );
       return undefined;
     }
-    args[1] = retargetIntLitCtx(args[1]!, laneNode, u32T);
+    const takesI32Lane = builtinResultType(name, [args[0]!.type, i32T]) !== undefined;
+    const named = takesI32Lane ? 'none' : 'everywhere';
+    args[1] = retargetIntLitCtx(args[1]!, laneNode, u32T, true, named);
   }
   const type = builtinResultType(
     name,
@@ -98,7 +105,8 @@ export function lowerSubgroupCall(
     const message =
       wrong === lane
         ? `${name}'s lane must be a u32; got ${authorTypeText(lane.type)}.`
-        : `${name} takes ${takesSentence(name)}; got ${authorTypeText(wrong.type)}.`;
+        : `${name} takes ${takesSentence(name)}; got ${authorTypeText(wrong.type)}.` +
+          (missesDoubles(name, wrong.type) ? ` ${name} of a double is not supported yet.` : '');
     pushDiag(
       diagnostics,
       sourceFile,

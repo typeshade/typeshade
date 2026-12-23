@@ -1,11 +1,22 @@
 // Implements: Rule 6.6, Rule 6.8 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import type { ClassElement, Node, SourceFile, Statement, TypeElement } from 'typescript/ast';
+import {
+  isClassDeclaration,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isModuleBlock,
+  isModuleDeclaration,
+  isPropertyDeclaration,
+  isPropertySignatureDeclaration,
+  isTypeAliasDeclaration,
+  isTypeLiteralNode,
+} from 'typescript/ast/is';
 import type { FuncDecl, StructDecl, StructField } from '../../core/ir/nodes.js';
 import { structT, type ShaderType } from '../../core/ir/types.js';
 import { checkLocationType } from './builtin-check/location-type.js';
 import { TS_CODES } from './codes.js';
 import { authorTypeText } from './context.js';
-import { makeDiagnostic, noteUse } from './diagnostic.js';
+import { makeDiagnostic, noteCauses, noteUse } from './diagnostic.js';
 import { refuseF64EntryIo, type F64IoPlace } from './lower/function-signature/entry-refusals.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { hasRefusedIoAttribute } from './structs/entry-io.js';
@@ -13,39 +24,40 @@ import { isAttributed, take, type Param, type Demand } from './entry-locations/n
 import { entryNode } from './entry-locations/entry-node.js';
 import { refuseRepeatedIo } from './entry-locations/repeated-io.js';
 import type { CollectedStruct } from './struct-model.js';
+import { writtenNameOf } from './lower/declared-function.js';
 
-function fieldNode(sourceFile: ts.SourceFile, struct: string, field: string): ts.Node | undefined {
-  let found: ts.Node | undefined;
-  const named = (members: readonly (ts.ClassElement | ts.TypeElement)[]): ts.Node | undefined =>
+function fieldNode(sourceFile: SourceFile, struct: string, field: string): Node | undefined {
+  let found: Node | undefined;
+  const named = (members: readonly (ClassElement | TypeElement)[]): Node | undefined =>
     members.find(
       (m) =>
-        (ts.isPropertyDeclaration(m) || ts.isPropertySignature(m)) &&
-        ts.isIdentifier(m.name) &&
+        (isPropertyDeclaration(m) || isPropertySignatureDeclaration(m)) &&
+        isIdentifier(m.name) &&
         m.name.text === field,
     );
-  const visit = (statements: readonly ts.Statement[], prefix: string): void => {
+  const visit = (statements: readonly Statement[], prefix: string): void => {
     for (const st of statements) {
       if (found !== undefined) return;
-      if (ts.isModuleDeclaration(st) && ts.isIdentifier(st.name)) {
+      if (isModuleDeclaration(st) && isIdentifier(st.name)) {
         let body = st.body;
         let name = `${prefix}${st.name.text}_`;
-        while (body !== undefined && ts.isModuleDeclaration(body)) {
+        while (body !== undefined && isModuleDeclaration(body)) {
           name += `${body.name.text}_`;
           body = body.body;
         }
-        if (body !== undefined && ts.isModuleBlock(body)) visit(body.statements, name);
+        if (body !== undefined && isModuleBlock(body)) visit(body.statements, name);
         continue;
       }
       if (
-        (ts.isClassDeclaration(st) || ts.isInterfaceDeclaration(st)) &&
+        (isClassDeclaration(st) || isInterfaceDeclaration(st)) &&
         st.name !== undefined &&
         `${prefix}${st.name.text}` === struct
       )
         found = named(st.members);
       else if (
-        ts.isTypeAliasDeclaration(st) &&
+        isTypeAliasDeclaration(st) &&
         `${prefix}${st.name.text}` === struct &&
-        ts.isTypeLiteralNode(st.type)
+        isTypeLiteralNode(st.type)
       )
         found = named(st.type.members);
     }
@@ -55,7 +67,7 @@ function fieldNode(sourceFile: ts.SourceFile, struct: string, field: string): ts
 }
 
 export function giveEntryLocations(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   structs: readonly CollectedStruct[],
   funcs: readonly FuncDecl[],
@@ -64,23 +76,29 @@ export function giveEntryLocations(
   const declOf = (type: ShaderType): StructDecl | undefined =>
     type.kind === 'struct' ? structs.find((s) => s.decl.name === type.name)?.decl : undefined;
   const shown = (decl: StructDecl): string => authorTypeText(structT(decl.name));
-  const say = (node: ts.Node | undefined, message: string, use?: ts.Node): void => {
+  const say = (
+    node: Node | undefined,
+    message: string,
+    use?: Node,
+    causes: readonly Node[] = [],
+  ): void => {
     const diagnostic = makeDiagnostic(sourceFile, node, message, TS_CODES.STRUCT_FIELD);
+    noteCauses(diagnostic, causes, sourceFile);
     if (use !== node) noteUse(diagnostic, use, sourceFile);
     diagnostics.push(diagnostic);
   };
 
-  const paramAnchor = (fn: FuncDecl, name: string): ts.Node | undefined => {
+  const paramAnchor = (fn: FuncDecl, name: string): Node | undefined => {
     const node = entryNode(sourceFile, fn.name);
     return (
-      node?.parameters.find((p) => ts.isIdentifier(p.name) && p.name.text === name) ??
-      node?.name ??
+      node?.parameters.find((p) => isIdentifier(p.name) && p.name.text === name) ??
+      writtenNameOf(node) ??
       node
     );
   };
-  const resultAnchor = (fn: FuncDecl): ts.Node | undefined => {
+  const resultAnchor = (fn: FuncDecl): Node | undefined => {
     const node = entryNode(sourceFile, fn.name);
-    return node?.type ?? node?.name ?? node;
+    return node?.type ?? writtenNameOf(node) ?? node;
   };
 
   const unfit = new Set<StructField>();
@@ -90,8 +108,8 @@ export function giveEntryLocations(
     name: string,
     what: string,
     place: F64IoPlace,
-    node: ts.Node | undefined,
-    use?: ts.Node,
+    node: Node | undefined,
+    use?: Node,
   ): boolean => {
     const at = node ?? sourceFile;
     const before = diagnostics.length;
@@ -113,7 +131,7 @@ export function giveEntryLocations(
     field: StructField,
     stage: string,
     direction: string,
-    anchor: ts.Node | undefined,
+    anchor: Node | undefined,
   ): boolean => {
     if (field.builtin !== undefined || field.location !== undefined) return false;
     if (hasRefusedIoAttribute(field)) return false;
@@ -133,13 +151,13 @@ export function giveEntryLocations(
   };
 
   const demands = new Map<StructField, Demand[]>();
-  const home = new Map<StructField, { decl: StructDecl; anchor: ts.Node | undefined }>();
+  const home = new Map<StructField, { decl: StructDecl; anchor: Node | undefined }>();
   const demand = (
     decl: StructDecl,
     field: StructField,
     location: number,
     where: string,
-    anchor: ts.Node | undefined,
+    anchor: Node | undefined,
   ): void => {
     if (!home.has(field)) home.set(field, { decl, anchor });
     const list = demands.get(field) ?? [];
@@ -152,7 +170,7 @@ export function giveEntryLocations(
     decl: StructDecl,
     stage: string,
     where: string,
-    anchor: ts.Node | undefined,
+    anchor: Node | undefined,
   ): void => {
     const held = new Set<number>();
     for (const f of decl.fields) if (f.location !== undefined) held.add(f.location);
@@ -213,6 +231,9 @@ export function giveEntryLocations(
 
   const locationOf = (f: StructField): number | undefined => f.location ?? settled.get(f);
   const vertexResults: StructDecl[] = [];
+  const vertexAnchors = entries
+    .filter((fn) => fn.stage === 'vertex')
+    .flatMap((fn) => resultAnchor(fn) ?? []);
   for (const fn of entries) {
     const decl = fn.stage === 'vertex' ? declOf(fn.ret) : undefined;
     if (decl !== undefined && !vertexResults.includes(decl)) vertexResults.push(decl);
@@ -262,6 +283,7 @@ export function giveEntryLocations(
             fieldNode(sourceFile, decl.name, f.name) ?? anchor,
             unlinked(`${shown(decl)}.${f.name}`, f.name, location.why),
             anchor,
+            vertexAnchors,
           );
         }
         continue;
@@ -271,7 +293,7 @@ export function giveEntryLocations(
       const location = byName(p.name);
       if (location === undefined) continue;
       if (typeof location === 'number') given.set(p, location);
-      else say(anchor, unlinked(p.name, p.name, location.why));
+      else say(anchor, unlinked(p.name, p.name, location.why), undefined, vertexAnchors);
     }
   }
   for (const [field, list] of demands) {

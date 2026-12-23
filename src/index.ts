@@ -14,18 +14,15 @@ export {
   type DeterminismEntry,
   type DeterminismKind,
 } from './core/passes/determinism.js';
+export { hostDeterminism, type HostDeterminismEntry } from './core/passes/determinism/host.js';
 export {
   compileTsSource,
   isTypeshadeSource,
   type CompileTsSourceOptions,
   type CompileTsSourceResult,
 } from './compiler/ts/source-file.js';
-export {
-  USE_TYPESHADE,
-  hasUseTypeshadeDirective,
-  isUseTypeshadeDirective,
-  findUseTypeshadeDirective,
-} from './compiler/ts/directive.js';
+export { USE_TYPESHADE } from './compiler/ts/directive-statement.js';
+export { hasUseTypeshadeDirective, findUseTypeshadeDirective } from './compiler/ts/directive.js';
 export { packModule, packJson } from './compiler/ts/pack.js';
 export type { Pack, PackBinding, PackEntry, PackGlCompute, PackOptions } from './core/manifest.js';
 
@@ -195,6 +192,7 @@ export {
   type StructDecl,
   type AddressSpace,
   type BindingDecl,
+  type ExternFnDecl,
   type ExternVarDecl,
   type FuncDecl,
   type Capability,

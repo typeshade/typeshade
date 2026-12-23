@@ -3,13 +3,13 @@ active: true
 derived: false
 level: 64
 links:
-- RULE-0308: _TfNe6TlCZMeZ7gPKt8lmIA0qtsrfbJqTK1dBYTiVIQ=
-- RULE-0601: 5oLR4ymUfT5U2hfw9MMiyqeUOYRd2xGukpUuoWxA8_0=
-- RULE-0820: zDHs0ULziOPmKHZX2Eu28rtcqv4_dH5HnuzQY1KCtC4=
-- RULE-0821: bSPM1IRuY-OhbmeJgkZ3k-pDic_WGCHw2T9vvHxEaoA=
-- RULE-0824: lnlE2YygnwvWDVx0_U11QoVHjdcZhT3nH_GtCj8D_oI=
-- RULE-1107: F_LQQueS1RRIYetkEVqLIIRvBO2bvue4VnTUAydQ9_Q=
-- RULE-1108: jX04TXB5uYjyhSHtFnf54cRxCPhUipI8WaQDJsXyPOA=
+- RULE-0308: o6sBGc-l8PORqio33lGn9QDt7lYKsW-Vgt8DUbLv7es=
+- RULE-0601: eIoIhKEVeZcUZ5OGDO0u6PsvYfd0XylshI97zM6nBU0=
+- RULE-0820: beG7Lsp5owrg21IH8xGq0H8X2dZ66Mj7S1xYhwBOGaY=
+- RULE-0821: auDpcG43eAV9m56ldNLaW9i6Z4jpcXlptJfgtJ_dfO4=
+- RULE-0824: gJ5-EhR--KOuQqPUymNuqhNVfwmpcFhb70nOcfMU1gs=
+- RULE-1107: l_3W0Bcp_ocThcmyXSkeu8vSXotKnK0bvv8IycU4zJI=
+- RULE-1108: j5xHEMPfl09u3W5EswgDFa-F9ZTdPY1d1pUCYwZmj30=
 normative: true
 ref: ''
 reviewed: h-NKvrZy54dvamazReN1qJ9vo_DaWlmItb6VVQYtTeY=

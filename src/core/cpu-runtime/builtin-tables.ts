@@ -1,5 +1,6 @@
 // Implements: Rule 11.27 (docs/language-design.md; traced in reqs/).
 import { type Builtin, type CpuValue, isArr } from './values.js';
+import { outsideElement } from './element-write.js';
 import { type Libm, makeLibm } from '../libm/index.js';
 import { nonMathBuiltins } from './non-math-builtins.js';
 import {
@@ -11,6 +12,7 @@ import {
   roundTiesToEven,
 } from '../scalar-arith.js';
 import { map1, zip2 } from './lanes.js';
+import { doubleMath } from './double-math.js';
 
 export interface Componentwise {
   readonly lane: (...xs: number[]) => number;
@@ -50,7 +52,7 @@ export const COMPONENTWISE = {
   mod: { lane: (a: number, b: number): number => a - b * Math.floor(a / b), vector: 0 },
   pow: { lane: (x: number, y: number): number => LIBM.powF64(x, y), vector: 0 },
   ldexp: { lane: (x: number, e: number): number => LIBM.ldexpF64(x, e), vector: 0 },
-  fma: { lane: (x: number, y: number, z: number): number => Math.fround(x * y + z), vector: 0 },
+  fma: { lane: (x: number, y: number, z: number): number => x * y + z, vector: 0 },
   min: { lane: minNum, vector: 'any' },
   max: { lane: maxNum, vector: 'any' },
   clamp: { lane: EXACT_BUILTINS.clamp, vector: 0 },
@@ -101,6 +103,7 @@ function mixVal(a: CpuValue, b: CpuValue, t: CpuValue): CpuValue {
 
 export const BUILTINS: Record<string, Builtin> = {
   ...nonMathBuiltins,
+  ...doubleMath(() => LIBM),
   ldexp: zip2(CW.ldexp.lane),
   __fround: map1(Math.fround),
   sin: map1(CW.sin.lane),
@@ -186,4 +189,10 @@ export const BUILTINS: Record<string, Builtin> = {
   },
 };
 
-export const LIBM: Libm = makeLibm({ B: BUILTINS, L: COMPONENTWISE, intDiv, intRem });
+export const LIBM: Libm = makeLibm({
+  B: BUILTINS,
+  L: COMPONENTWISE,
+  intDiv,
+  intRem,
+  outsideElement,
+});

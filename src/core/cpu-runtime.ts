@@ -9,6 +9,7 @@ export {
   isArr,
   type ElemKind,
   isAggregateType,
+  isVectorType,
   cloneValue,
   copiedParams,
   inoutReturn,

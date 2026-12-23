@@ -1,21 +1,22 @@
-import { peekingReads } from '../../abstract-const.js';
-import type ts from 'typescript';
+import { peek } from '../peek.js';
+import type { CallExpression, SourceFile } from 'typescript/ast';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { boolT } from '../../../../core/ir/types.js';
+import { asCopy } from '../../copied-value.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { REMOVED_FOLDS } from '../../removed-names.js';
-import { retargetIntLit } from '../../lit-coerce.js';
+import { retargetArmsTogether } from '../beside-peer.js';
 import { TS_CODES } from '../../codes.js';
 import { markOrderedSelect } from '../../sequence/ordered-select.js';
 import { pushDiag } from '../push-diag.js';
 import { selectArmRefusal } from './select-arm-refusal.js';
 
 export function lowerStructuredClone(
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -73,12 +74,12 @@ export function lowerStructuredClone(
     );
     return undefined;
   }
-  return value;
+  return asCopy(value);
 }
 
 export function lowerSelectCall(
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -113,8 +114,8 @@ export function lowerSelectCall(
     );
     return undefined;
   }
-  ifFalse = retargetIntLit(ifFalse, node.arguments[0]!, ifTrue.type);
-  ifTrue = retargetIntLit(ifTrue, node.arguments[1]!, ifFalse.type);
+  const nodes = { whenTrue: node.arguments[1]!, whenFalse: node.arguments[0]! };
+  [ifTrue, ifFalse] = retargetArmsTogether(ifTrue, ifFalse, nodes, 'whenFalse');
   if (typeKey(ifTrue.type) !== typeKey(ifFalse.type)) {
     pushDiag(
       diagnostics,
@@ -130,57 +131,45 @@ export function lowerSelectCall(
     pushDiag(diagnostics, sourceFile, node, refusal, TS_CODES.TYPE_MISMATCH);
     return undefined;
   }
-  if (perComponent && cond.type.kind === 'vec') {
-    if (ifTrue.type.kind === 'vec64' && ifTrue.type.n === cond.type.n) {
-      const n = cond.type.n;
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `select with a ${authorTypeText(cond.type)} condition has no emulated-double form; got ` +
-          `${authorTypeText(ifTrue.type)} arms. The fp64 pass picks a vector of doubles whole, by one ` +
-          `bool — narrow the arms, select(vec${n}(a), vec${n}(b), m), or keep the doubles with ` +
-          `min(a, b) or max(a, b) where the pick is a componentwise minimum or maximum.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
-    if (ifTrue.type.kind !== 'vec' || ifTrue.type.n !== cond.type.n) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `select with a ${authorTypeText(cond.type)} condition picks per component and needs ` +
-          `${cond.type.n}-component arms; got ${authorTypeText(ifTrue.type)}.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
+  if (
+    perComponent &&
+    cond.type.kind === 'vec' &&
+    ((ifTrue.type.kind !== 'vec' && ifTrue.type.kind !== 'vec64') || ifTrue.type.n !== cond.type.n)
+  ) {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      `select with a ${authorTypeText(cond.type)} condition picks per component and needs ` +
+        `${cond.type.n}-component arms; got ${authorTypeText(ifTrue.type)}.`,
+      TS_CODES.TYPE_MISMATCH,
+    );
+    return undefined;
   }
   return markOrderedSelect({ op: 'select', type: ifTrue.type, cond, ifTrue, ifFalse });
 }
 
 export function lowerBoolReduce(
   name: 'any' | 'all',
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const operand = node.arguments[0]!;
-  const peek = peekingReads(() => scope.lower.expression(operand, sourceFile, scope, []));
-  if (!peek) return scope.lower.expression(operand, sourceFile, scope, diagnostics);
-  if (peek.type.kind === 'scalar' && peek.type.scalar === 'bool') {
+  const seen = peek(operand, sourceFile, scope);
+  if (!seen) return scope.lower.expression(operand, sourceFile, scope, diagnostics);
+  if (seen.type.kind === 'scalar' && seen.type.scalar === 'bool') {
     return scope.lower.expression(operand, sourceFile, scope, diagnostics);
   }
-  if (peek.type.kind !== 'vec' || peek.type.elem !== 'bool') {
+  if (seen.type.kind !== 'vec' || seen.type.elem !== 'bool') {
     pushDiag(
       diagnostics,
       sourceFile,
       node,
       `${name}(v) takes a bool or a vector of bools, which a comparison of two vectors gives ` +
-        `(§27); got ${authorTypeText(peek.type)}.` +
-        (peek.type.kind === 'array'
+        `(§27); got ${authorTypeText(seen.type)}.` +
+        (seen.type.kind === 'array'
           ? ` For an array, ${name}(xs, p) was removed: write ${REMOVED_FOLDS[name]}.`
           : ''),
       TS_CODES.TYPE_MISMATCH,

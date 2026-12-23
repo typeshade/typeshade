@@ -1,5 +1,6 @@
 import type { Expr, FuncDecl, Stmt } from '../../ir/nodes.js';
 import { sourceSpanOf } from '../../ir/span.js';
+import { isF64, isMat, isScalar } from '../../ir/types.js';
 import { eachExpr } from '../../ir/visit.js';
 import { callArgAccess, eachOperand, writesPlace } from '../access.js';
 import { isName, reads, sameExpr } from './expression-equality.js';
@@ -50,13 +51,29 @@ export function writesIn(body: readonly Stmt[], c: Ctx): Write[] {
   return out;
 }
 
-export function combineOf(st: Stmt & { s: 'assign' | 'assignOp' }): Pick<Write, 'combine'> {
+const isNumber = ({ type }: Expr): boolean => isScalar(type) || isF64(type);
+
+function matrixProductOf(op: string, a: Expr, b: Expr): Write['ordered'] {
+  if (op !== '*' || (!isMat(a.type) && !isMat(b.type))) return undefined;
+  return isNumber(a) || isNumber(b) ? 'matrix-scale' : 'matrix-product';
+}
+
+export function combineOf(
+  st: Stmt & { s: 'assign' | 'assignOp' },
+): Pick<Write, 'combine' | 'ordered'> {
   if (st.s === 'assignOp') {
+    const ordered = matrixProductOf(st.bop, st.target, st.expr);
+    if (ordered !== undefined) return { ordered };
     return REDUCE_BOPS.has(st.bop)
       ? { combine: { op: st.bop as LoopReduction['op'], with: st.expr } }
       : {};
   }
   const e = st.expr;
+  const ordered = e.op === 'binop' ? matrixProductOf(e.bop, e.a, e.b) : undefined;
+  if (ordered !== undefined) {
+    const root = rootName(st.target);
+    return root !== undefined && reads(e, root) ? { ordered } : {};
+  }
   if (e.op === 'binop' && REDUCE_BOPS.has(e.bop)) {
     if (sameExpr(e.a, st.target))
       return { combine: { op: e.bop as LoopReduction['op'], with: e.b } };

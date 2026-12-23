@@ -5,12 +5,11 @@ refuses a stage attribute on a function declaration (`@vertex`, `@fragment`, `@c
 and an attribute on a parameter with `Decorators are not valid here`. This plugin formats them
 (change 0197, `changes/0197-prettier-plugin.md`).
 
-The package is not released yet. It is `private`, and its entry is TypeScript source: a release
-needs a build to JavaScript first (`RELEASING.md`).
-
 ## Setup
 
-1. Install `prettier` 3 and `typescript` (`>=5.6.3 <6.1.0`) in the project.
+1. Install Prettier 3 and the plugin: `npm install -D prettier @typeshade/prettier-plugin`. The plugin depends on `typescript` 7.1.2 itself, and
+   reads the decorators through its API; it runs under Node, since the native sync transport of
+   `typescript` 7.1 fails under Bun.
 2. Add the plugin to `.prettierrc`:
 
 ```json
@@ -21,8 +20,8 @@ needs a build to JavaScript first (`RELEASING.md`).
 
 Prettier 3.6 and later then format every `*.shade.ts` file with the parser `typeshade`.
 
-A `"use typeshade"` file with another name, or any shader file on Prettier 3.5, needs an
-`overrides` entry. Prettier 3.5 selects its own `typescript` parser for `.shade.ts`.
+A `"use typeshade"` file with another name, or any shader file on Prettier before 3.6, needs an
+`overrides` entry. Prettier before 3.6 selects its own `typescript` parser for `.shade.ts`.
 
 ```json
 {

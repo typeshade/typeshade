@@ -1,9 +1,10 @@
 import type { Expr, Stmt } from '../../ir/index.js';
 import { eachStmtExpr } from '../../ir/visit.js';
-import { zeroValue } from '../error-record/zero.js';
+import { zeroValue } from '../zero-value.js';
 import type { Ctx } from './context.js';
 import { framedType, RecursionRefusal } from './frames.js';
 import { hasCallTo } from './groups.js';
+import { keepsLoop } from './written.js';
 import { assign, lowerCallStatement, lowerExpr, rename } from './lower-expr.js';
 
 function holdsGroupCall(s: Stmt, c: Ctx): boolean {
@@ -77,13 +78,14 @@ function plain(s: Stmt, hidden: Set<string>, c: Ctx): Stmt {
     case 'for': {
       const inner = new Set(hidden);
       const init = plain(s.init, inner, c);
-      return {
+      const kept = {
         ...s,
         init,
         cond: rename(s.cond, c, inner),
         update: plain(s.update, inner, c),
         body: block(s.body, inner),
       };
+      return keepsLoop(kept, s);
     }
     case 'switch':
       return {
@@ -234,7 +236,8 @@ function stmt(s: Stmt, c: Ctx): void {
     default:
       throw new RecursionRefusal(
         c.fn.name,
-        `Recursion in "${c.fn.name}" meets a statement that carries target text, which is not supported yet`,
+        { kind: 'raw' },
+        `Recursion in "${c.fn.name}" meets a statement that carries target text`,
       );
   }
 }

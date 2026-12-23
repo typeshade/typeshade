@@ -1,7 +1,7 @@
-import { peekingReads } from '../../abstract-const.js';
-import ts from 'typescript';
+import { peeking } from '../peek.js';
+import type { CallExpression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
+import { isStringLiteral } from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
-import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { expectedArity, isCanonicalMathFn } from '../../math-alias.js';
 import { SCALAR_CAST } from '../../numeric.js';
@@ -9,10 +9,10 @@ import { checkMathArgs } from '../math-args.js';
 import { parseSwizzle } from '../../swizzle.js';
 
 export function vectorMethodMessage(
-  node: ts.CallExpression,
-  callee: ts.PropertyAccessExpression,
+  node: CallExpression,
+  callee: PropertyAccessExpression,
   recv: Expr,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
 ): string {
   const v = callee.expression.getText(sourceFile);
@@ -20,7 +20,7 @@ export function vectorMethodMessage(
   const vector = authorTypeText(recv.type);
   const head = `${vector} has no method "${method}"`;
   const only = node.arguments.length === 1 ? node.arguments[0] : undefined;
-  if (method === 'swizzle' && only !== undefined && ts.isStringLiteral(only)) {
+  if (method === 'swizzle' && only !== undefined && isStringLiteral(only)) {
     if (parseSwizzle(recv.type, only.text).ok) {
       return `${head}: a swizzle is written as a member, ${v}.${only.text}.`;
     }
@@ -31,9 +31,8 @@ export function vectorMethodMessage(
   if ((method === 'any' || method === 'all') && node.arguments.length === 0) {
     if (recv.type.kind === 'vec' && recv.type.elem === 'bool') return call([]);
   } else if (isCanonicalMathFn(method) && SCALAR_CAST[method] === undefined) {
-    const scratch: TsCompilerDiagnostic[] = [];
-    const args = peekingReads(() =>
-      node.arguments.map((a) => scope.lower.expression(a, sourceFile, scope, scratch)),
+    const args = peeking(scope, (unsaid) =>
+      node.arguments.map((a) => scope.lower.expression(a, sourceFile, scope, unsaid)),
     );
     const takes = (list: Expr[]): boolean =>
       (expectedArity(method) ?? list.length) === list.length &&

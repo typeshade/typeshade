@@ -1,12 +1,21 @@
-import { factsOf, localWrites, addReads } from './purity.js';
+import type { BuiltIf } from '../uniformity/types.js';
+import {
+  factsOf,
+  localWrites,
+  addReads,
+  addTextureRead,
+  assignedWithoutDeclaration,
+  isStorageTexture,
+} from './purity.js';
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
 import type { ShaderType } from '../../ir/types.js';
 import { rebuild, deepCopy } from './rebuild.js';
 import { refuse } from './refusal.js';
 import type { Call, TargetPlan, Site, Level, Region, Needs, Tap } from './types.js';
-import { sliceRegion, Names, namesOf, duplicable, Renamer } from './slice.js';
+import { sliceRegion, crossingOf, Names, namesOf, duplicable, Renamer } from './slice.js';
 import { regionOf } from './chain.js';
 import { operandsOf, handleTypes, replacementOf } from './plan.js';
+import { EarlyValues } from './reuse.js';
 
 const varref = (name: string, type: ShaderType): Expr => ({ op: 'varref', type, name });
 
@@ -85,7 +94,7 @@ export function applyRewrite(
   m: ModuleDecl,
   chain: readonly Level[],
   targets: readonly { call: Call; plan: TargetPlan; site: Site }[],
-  builtIfs: Map<Stmt, 'short-circuit' | 'conditional'>,
+  builtIfs: Map<Stmt, BuiltIf>,
   clones: Set<string>,
 ): ModuleDecl {
   const facts = factsOf(m);
@@ -101,9 +110,15 @@ export function applyRewrite(
 
   const slices: { kept: Map<number, Stmt>; needs: Needs; region: Region }[] = [];
   let paramSeed: Set<string> = new Set();
+  let loadedSeed: Set<string> = new Set();
+  const above = chain.map((level) => {
+    const region = regionOf(level);
+    return crossingOf(facts, region, level.call)(region.items.length, true);
+  });
   for (let i = k; i >= 0; i--) {
     const level = chain[i]!;
     const region = i === k ? longest : regionOf(level);
+    const loaded = loadedSeed;
     const seeds =
       i === k
         ? taps.map((t) => ({
@@ -120,21 +135,31 @@ export function applyRewrite(
                 callee.params.forEach((p, pos) => {
                   if (!paramSeed.has(p.name)) return;
                   if (p.mode === 'inout') refuse({ kind: 'other' });
-                  addReads(facts, level.call.args[pos]!, needs);
+                  const arg = level.call.args[pos]!;
+                  if (isStorageTexture(arg)) addTextureRead(facts, arg, loaded.has(p.name), needs);
+                  else addReads(facts, arg, needs);
                 });
               },
             },
           ];
-    const s = sliceRegion(facts, region, seeds);
+    const here = crossingOf(facts, region, level.call);
+    const s = sliceRegion(
+      facts,
+      region,
+      seeds,
+      (at, seeded) => above.slice(0, i).includes(true) || here(at, seeded),
+    );
     if (i > 0 && s.needs.locals.size > 0) refuse({ kind: 'other' });
     slices[i] = { ...s, region };
     paramSeed = s.needs.params;
+    loadedSeed = s.needs.loadedTextures;
   }
 
   const f0 = chain[0]!.fn;
   const names = new Names(namesOf(m, f0));
   const hoisted: Stmt[] = [];
   const handles = new Map<Call, Expr[]>();
+  const early = new EarlyValues(facts, f0);
   let renamer = new Renamer(new Map(), new Map());
   for (let i = 0; i <= k; i++) {
     const level = chain[i]!;
@@ -163,13 +188,21 @@ export function applyRewrite(
       });
       renamer = new Renamer(new Map(), params);
     }
+    for (const [n, type] of assignedWithoutDeclaration([...kept.values()])) {
+      if (renamer.locals.has(n)) continue;
+      const name = names.fresh(n);
+      hoisted.push({ s: 'var', name, type });
+      renamer.locals.set(n, varref(name, type));
+    }
     for (let p = 0; p <= region.items.length; p++) {
       if (i === k) {
         for (const t of taps)
           if (t.at === p) handles.set(t.call, emitTap(t, renamer, names, hoisted));
       }
       const s = kept.get(p);
-      if (s !== undefined) hoisted.push(emitStmt(s, renamer, names));
+      if (s === undefined) continue;
+      hoisted.push(emitStmt(s, renamer, names));
+      if (i === 0) early.record(s, renamer.locals);
     }
   }
 
@@ -179,7 +212,13 @@ export function applyRewrite(
     const replace = new Map<Expr, Expr>();
     for (const t of targets)
       replace.set(t.call, replacementOf(t.call, t.plan, handles.get(t.call)!));
-    const body = rebuild(f0.body, replace, hoistStmt, hoisted, builtIfs);
+    const body = rebuild(
+      f0.body,
+      { exprs: replace, values: early.byDeclaration },
+      hoistStmt,
+      hoisted,
+      builtIfs,
+    );
     funcs[funcs.indexOf(f0)] = { ...f0, body };
     return { ...m, funcs };
   }
@@ -222,7 +261,13 @@ export function applyRewrite(
   ]);
   funcs[funcs.indexOf(f0)] = {
     ...f0,
-    body: rebuild(f0.body, replace, hoistStmt, hoisted, builtIfs),
+    body: rebuild(
+      f0.body,
+      { exprs: replace, values: early.byDeclaration },
+      hoistStmt,
+      hoisted,
+      builtIfs,
+    ),
   };
   for (const { of, copy } of copies) {
     const at = funcs.findIndex((f) => f.name === of.name);

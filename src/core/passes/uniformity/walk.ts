@@ -1,12 +1,9 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
 import { eachStmtExpr, mapChildren } from '../../ir/visit.js';
-import {
-  BARRIER_INTRINSICS,
-  DERIVATIVE_INTRINSICS,
-  SUBGROUP_INTRINSICS,
-} from '../../intrinsics.js';
+import { DERIVATIVE_INTRINSICS, SUBGROUP_INTRINSICS } from '../../intrinsics.js';
 import type {
   Uniformity,
+  BuiltIf,
   Via,
   UniformityViolation,
   UniformityObservation,
@@ -20,14 +17,13 @@ import type {
 } from './types.js';
 import { join, UNKNOWN, rank, joinKnown, degrade, sameEnv, mergeEnv } from './lattice.js';
 import { classify } from './classify.js';
-import { targetIndices, rootVarref, bind } from './places.js';
+import { hostNames, isHostCall } from '../../ir/host-functions.js';
+import { afterCalls } from './after-calls.js';
+import { targetIndices, isCaptured, bind } from './places.js';
+import { targetRoot } from '../opt/expr-utils/roots.js';
+import { isWorkgroupUniformCall } from './workgroup-uniform-call.js';
 import { joinExit, afterLoop, writesIn, pickedBySelect } from './flow.js';
-
-// Why: `workgroupUniformLoad` has a barrier on each side (wgsl.txt:26057), and Tint applies the
-// barrier's rule to it (measured). It stays apart from `BARRIER_INTRINSICS`, which the CPU oracle
-// reads as a statement to wait at.
-const isWorkgroupUniformCall = (fn: string): boolean =>
-  BARRIER_INTRINSICS.has(fn) || fn === 'workgroupUniformLoad';
+import { isBuiltinCall } from '../../builtin-ids.js';
 
 export function walkFunction(
   m: ModuleDecl,
@@ -46,7 +42,14 @@ export function walkFunction(
     into.set(key, prior === undefined ? at : join(prior, at));
   };
   const entry: Flow = {
-    env: new Map(),
+    env: new Map(
+      f.params.flatMap((p) => {
+        const at = paramAt.get(p.name);
+        return p.mode === 'inout' && at !== undefined && at.at !== 'unknown'
+          ? [[p.name, at] as const]
+          : [];
+      }),
+    ),
     at: start?.at ?? 'unknown',
     why: start?.why ?? 'the control flow this function is called under',
     ...(start?.via === undefined ? {} : { via: start.via }),
@@ -56,7 +59,7 @@ export function walkFunction(
   let loopBase: Uniformity = entry.at;
   let armDepth = 0;
 
-  const narrowed = (flow: Flow, cond: Expr, via: 'short-circuit' | 'conditional'): Flow => {
+  const narrowed = (flow: Flow, cond: Expr, via: BuiltIf): Flow => {
     const c = classify(cx, flow.env, cond);
     if (c.at !== 'non-uniform') return flow;
     const to = degrade({ at: flow.at, why: flow.why, via: flow.via }, { ...c, via });
@@ -87,12 +90,9 @@ export function walkFunction(
     const own: Known = { at: flow.at, why: flow.why, via: flow.via };
     const { at, why, via } = flow.diverged === undefined ? own : degrade(flow.diverged, own);
     if (observe !== undefined) note(observe.call, x, at);
-    record(
-      x.fn,
-      { at, why, via },
-      x.args.map((a) => classify(cx, flow.env, a)),
-    );
-    if (x.declRef !== undefined) return;
+    const args = x.args.map((a) => classify(cx, flow.env, a));
+    if (!isBuiltinCall(x)) record(x.fn, { at, why, via }, args);
+    if (x.declRef !== undefined || isHostCall(x, hostNames(cx.m))) return;
     if (DERIVATIVE_INTRINSICS.has(x.fn)) {
       if (at === 'non-uniform') {
         found.push({
@@ -150,19 +150,27 @@ export function walkFunction(
         (e) => checkExpr(e, cur),
         () => undefined,
       );
+      const before = cur;
+      if (s.s !== 'for') {
+        eachStmtExpr(
+          s,
+          (e) => (cur = afterCalls(cx, e, cur)),
+          () => undefined,
+        );
+      }
       switch (s.s) {
         case 'let':
-          cur = { ...cur, env: bind(cur, s.name, classify(cx, cur.env, s.expr)) };
+          cur = { ...cur, env: bind(cur, s.name, classify(cx, before.env, s.expr)) };
           break;
         case 'var':
           cur = {
             ...cur,
-            env: bind(cur, s.name, s.init ? classify(cx, cur.env, s.init) : UNKNOWN),
+            env: bind(cur, s.name, s.init ? classify(cx, before.env, s.init) : UNKNOWN),
           };
           break;
         case 'assign':
         case 'assignOp': {
-          const root = rootVarref(s.target);
+          const root = targetRoot(s.target);
           if (root !== undefined) {
             const v = classify(cx, cur.env, s.expr);
             const under: Known = { at: cur.at, why: cur.why };
@@ -171,8 +179,10 @@ export function walkFunction(
               joinKnown(v, under),
             );
             const old =
-              s.s === 'assign' && s.target.op === 'varref' ? undefined : cur.env.get(root);
-            cur = { ...cur, env: bind(cur, root, old ? joinKnown(old, whole) : whole) };
+              s.s === 'assign' && s.target.op === 'varref' ? undefined : before.env.get(root);
+            const next = old ? joinKnown(old, whole) : whole;
+            const held = next.at === 'unknown' && isCaptured(s.target) ? old : next;
+            cur = { ...cur, env: bind(cur, root, held) };
           }
           break;
         }
@@ -185,12 +195,15 @@ export function walkFunction(
           let armsCond: Known = { at: 'uniform', why: cur.why };
           for (const arm of s.arms) {
             const c = classify(cx, cur.env, arm.cond);
+            if (armsCond.at === 'non-uniform')
+              checkExpr(arm.cond, { ...cur, ...degrade(cur, { ...armsCond, via }) });
+            const reached = armsCond.at === 'non-uniform' ? joinKnown(c, armsCond) : c;
             armsCond = joinKnown(armsCond, c);
             const inner = walkBody(arm.body, {
               env: new Map(cur.env),
-              at: join(cur.at, c.at),
-              why: c.at === 'uniform' ? cur.why : c.why,
-              via: c.at === 'uniform' ? cur.via : via,
+              at: join(cur.at, reached.at),
+              why: reached.at === 'uniform' ? cur.why : reached.why,
+              via: reached.at === 'uniform' ? cur.via : via,
               diverged: cur.diverged,
             });
             merged = merged === undefined ? inner.env : mergeEnv(merged, inner.env);
@@ -239,7 +252,7 @@ export function walkFunction(
             };
             checkExpr(s.cond, { ...iteration, at: enter.at, why: enter.why, via: enter.via });
             loopBase = iteration.at;
-            const body = walk(s.body, iteration);
+            const body = walk(s.body, afterCalls(cx, s.cond, iteration));
             const afterUpdate = walk([s.update], {
               ...body,
               env: body.continued ? mergeEnv(body.env, body.continued.env) : body.env,

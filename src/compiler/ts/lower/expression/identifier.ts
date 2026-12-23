@@ -5,8 +5,13 @@ import {
   noteForcedRead,
   readTypeFor,
 } from '../../abstract-const.js';
-import ts from 'typescript';
-import { lowerNamedFunctionValue } from '../../function-values/named.js';
+import type { Identifier, SourceFile } from 'typescript/ast';
+import { isFunctionDeclaration } from 'typescript/ast/is';
+import {
+  functionAsValueSentence,
+  lowerNamedFunctionValue,
+  saidWhyNoResult,
+} from '../../function-values/named.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { f32T } from '../../../../core/ir/types.js';
@@ -22,31 +27,21 @@ import { resolveLangConst, resolveMathConst } from '../../math-alias.js';
 import { mathBindingOf } from '../../math-binding.js';
 import { removedConstantSentence } from '../../removed-names.js';
 import { refuseBareAtomic } from '../atomics.js';
-import { declarationOf } from '../closures.js';
+import { declarationOf, readsAnExpressionName } from '../closures.js';
+import { declaresValue } from '../declares-value.js';
 import { readModuleConst } from '../module-read.js';
+import { markUntypedIntegerRead } from '../../untyped-integer.js';
 import { workgroupStageMessage } from '../../stage-restrictions.js';
 import { unknownNameAlreadyReported } from '../../refused-names.js';
 import { unknownValueSentence } from '../../unknown-sentences.js';
+import { isHostDeclaration } from '../../host-functions/declaration.js';
+import { readInside, usedAsValue } from '../../host-functions/refusals.js';
+import { isHostGlobalDeclaration } from '../../host-functions/global-declaration.js';
 import { carriedOf } from '../../inferred-origin.js';
 
-function declaresValue(decl: ts.Node | undefined): boolean {
-  if (decl === undefined) return false;
-  if (!ts.isModuleDeclaration(decl)) return true;
-  const body = decl.body;
-  if (body === undefined) return false;
-  if (ts.isModuleDeclaration(body)) return declaresValue(body);
-  if (!ts.isModuleBlock(body)) return false;
-  return body.statements.some(
-    (st) =>
-      !ts.isInterfaceDeclaration(st) &&
-      !ts.isTypeAliasDeclaration(st) &&
-      (!ts.isModuleDeclaration(st) || declaresValue(st)),
-  );
-}
-
 export function lowerIdentifier(
-  node: ts.Identifier,
-  sourceFile: ts.SourceFile,
+  node: Identifier,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   contextual?: ShaderType,
@@ -64,7 +59,7 @@ export function lowerIdentifier(
     );
     return undefined;
   }
-  const binding = scope.resolve(node.text);
+  const binding = readsAnExpressionName(node) ? undefined : scope.resolve(node.text);
   if (!binding) {
     if (node.text === 'undefined') {
       return lowerUndefinedValue(node, contextual, sourceFile, scope, diagnostics);
@@ -81,26 +76,33 @@ export function lowerIdentifier(
     const asValue = lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);
     if (asValue !== undefined) return asValue;
     if (diagnostics.length > reported) return undefined;
+    if (saidWhyNoResult(node, sourceFile, scope)) return undefined;
     if (
       scope.resolveCallee(node.text) !== undefined ||
       scope.isGenericFunction(node.text) ||
       (declared !== undefined &&
-        ts.isFunctionDeclaration(declared) &&
+        isFunctionDeclaration(declared) &&
         !scope.declarationRefused(node.text))
     ) {
       pushDiag(
         diagnostics,
         sourceFile,
         node,
-        `"${node.text}" is a function, and a shader has no function values: nothing at run ` +
-          `time can hold one, return one or choose between two. Call it where its value is ` +
-          `needed, "${node.text}(...)", or hand it to a parameter that takes a function ` +
-          `(Rule 8.18).`,
+        functionAsValueSentence(node.text),
         TS_CODES.UNSUPPORTED,
       );
       return undefined;
     }
     if (scope.declarationRefused(node.text)) return undefined;
+    const host = declarationOf(node);
+    if (host !== undefined && isHostDeclaration(host)) {
+      pushDiag(diagnostics, sourceFile, node, usedAsValue(node.text), TS_CODES.UNSUPPORTED);
+      return undefined;
+    }
+    if (host !== undefined && isHostGlobalDeclaration(host)) {
+      pushDiag(diagnostics, sourceFile, node, readInside(node.text), TS_CODES.UNSUPPORTED);
+      return undefined;
+    }
     if (unknownNameAlreadyReported(node, node.text, sourceFile, diagnostics)) return undefined;
     const sentence = unknownValueSentence(node);
     if (sentence !== undefined) {
@@ -116,7 +118,10 @@ export function lowerIdentifier(
       return markInferredRead(
         markCarriedRead(
           markAbstractRead(
-            { op: 'param', type: binding.type, name: irNameOf(binding) },
+            markUntypedIntegerRead(
+              { op: 'param', type: binding.type, name: irNameOf(binding) },
+              binding,
+            ),
             node,
             binding.abstract,
           ),
@@ -170,7 +175,10 @@ export function lowerIdentifier(
         markCarriedRead(
           markAbstractRead(
             markQuotientRead(
-              { op: 'varref', type: binding.type, name: irNameOf(binding) },
+              markUntypedIntegerRead(
+                { op: 'varref', type: binding.type, name: irNameOf(binding) },
+                binding,
+              ),
               binding,
               node,
             ),
@@ -185,6 +193,8 @@ export function lowerIdentifier(
       );
     case 'override':
       return { op: 'overrideref', type: binding.type, name: binding.name };
+    case 'extern':
+      return { op: 'externref', type: binding.type, name: irNameOf(binding) };
     default: {
       const never: never = binding.kind;
       throw new Error(`typeshade: unhandled BindingKind ${String(never)}`);

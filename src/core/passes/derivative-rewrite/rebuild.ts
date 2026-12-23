@@ -1,3 +1,4 @@
+import type { BuiltIf } from '../uniformity/types.js';
 import type { Expr, Stmt } from '../../ir/nodes.js';
 import { mapChildren } from '../../ir/visit.js';
 
@@ -13,12 +14,17 @@ function replaceExpr(e: Expr, replace: ReadonlyMap<Expr, Expr>): Expr {
   return changed ? out : e;
 }
 
+export interface Replacements {
+  readonly exprs: ReadonlyMap<Expr, Expr>;
+  readonly values: ReadonlyMap<Stmt, Expr>;
+}
+
 export function rebuild(
   stmts: readonly Stmt[],
-  replace: ReadonlyMap<Expr, Expr>,
+  replace: Replacements,
   before: Stmt,
   inserted: readonly Stmt[],
-  builtIfs: Map<Stmt, 'short-circuit' | 'conditional'>,
+  builtIfs: Map<Stmt, BuiltIf>,
 ): Stmt[] {
   const out: Stmt[] = [];
   for (const s of stmts) {
@@ -30,24 +36,24 @@ export function rebuild(
 
 function rebuildStmt(
   s: Stmt,
-  replace: ReadonlyMap<Expr, Expr>,
+  replace: Replacements,
   before: Stmt,
   inserted: readonly Stmt[],
-  builtIfs: Map<Stmt, 'short-circuit' | 'conditional'>,
+  builtIfs: Map<Stmt, BuiltIf>,
 ): Stmt {
-  const E = (e: Expr): Expr => replaceExpr(e, replace);
+  const E = (e: Expr): Expr => replaceExpr(e, replace.exprs);
   const B = (b: readonly Stmt[]): Stmt[] => rebuild(b, replace, before, inserted, builtIfs);
   const same = (a: readonly Stmt[], b: readonly Stmt[]): boolean =>
     a.length === b.length && a.every((x, i) => x === b[i]);
   let out: Stmt = s;
   switch (s.s) {
     case 'let': {
-      const expr = E(s.expr);
+      const expr = replace.values.get(s) ?? E(s.expr);
       if (expr !== s.expr) out = { ...s, expr };
       break;
     }
     case 'var': {
-      const init = s.init === undefined ? undefined : E(s.init);
+      const init = s.init === undefined ? undefined : (replace.values.get(s) ?? E(s.init));
       if (init !== s.init) out = { ...s, init };
       break;
     }
@@ -115,7 +121,7 @@ function rebuildStmt(
 export function deepCopy(
   stmts: readonly Stmt[],
   replace: ReadonlyMap<Expr, Expr>,
-  builtIfs: Map<Stmt, 'short-circuit' | 'conditional'>,
+  builtIfs: Map<Stmt, BuiltIf>,
 ): Stmt[] {
   const E = (e: Expr): Expr => {
     const hit = replace.get(e);

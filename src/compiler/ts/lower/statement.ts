@@ -1,6 +1,7 @@
 // Implements: Rule 7.4, Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import { noteCallerDecided, readsUndecided } from '../use-inference.js';
+import { asOneUnit } from '../sequence/moved.js';
+import { isCallerDecided, noteCallerDecided, readsUndecided } from '../use-inference.js';
 import {
   hasNoWrittenResult,
   noteCarriedReturn,
@@ -11,11 +12,33 @@ import {
 } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { writtenIntegerTree } from './written-type.js';
-import ts from 'typescript';
+import { ModifierFlags, SyntaxKind } from 'typescript/ast';
+import type { Node, SourceFile, Statement } from 'typescript/ast';
+import {
+  isBlock,
+  isBreakStatement,
+  isCallExpression,
+  isConstructorDeclaration,
+  isContinueStatement,
+  isDoStatement,
+  isExpressionStatement,
+  isForOfStatement,
+  isForStatement,
+  isFunctionDeclaration,
+  isFunctionLike,
+  isIfStatement,
+  isLabeledStatement,
+  isReturnStatement,
+  isSetAccessorDeclaration,
+  isSwitchStatement,
+  isVariableStatement,
+  isWhileStatement,
+} from 'typescript/ast/is';
+import { getCombinedModifierFlags } from 'typescript/ast/utils';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { type ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import { LoweringScope, authorTypeText } from '../context.js';
+import { type LoweringScope } from '../context.js';
 import { lowerExpressionStatement } from './statement/expression-statement.js';
 import { lowerChainPrelude } from './chains.js';
 import { absentUnion } from '../union/coerce.js';
@@ -38,6 +61,7 @@ import {
 } from '../lit-coerce.js';
 import { retargetIntegerSelection } from '../retarget-integer-selection.js';
 import { lowerExpression } from './expression.js';
+import { lowerIntoPlace, readsCounterAs } from './counter-reading.js';
 import { lowerFor } from './control.js';
 import { lowerForOf } from './control/for-of.js';
 import { noteRefusedStatement } from '../fall-through-refusal.js';
@@ -47,16 +71,19 @@ import { lowerSwitch } from './control/switch.js';
 import { refusedBySemantics } from '../semantic.js';
 import { withSpan } from '../span.js';
 import { TS_CODES } from '../codes.js';
+import { peeking } from './peek.js';
 import { pushDiag } from './push-diag.js';
-import { unwrapParens } from './statement/roots.js';
+import { noteFirstResultOrigin } from '../chosen-f32/origin.js';
+import { untypedOrigin } from '../chosen-f32/declared.js';
 import { truncate } from './statement/truncate.js';
 import { lowerSuperCall } from './statement/declaration-forms.js';
 import { lowerVariableStatement } from './statement/declaration.js';
 import { lowerBlock, lowerIf } from './statement/branch.js';
+import { entryResultStruct } from './statement/entry-result.js';
 
 export function lowerStatements(
-  statements: readonly ts.Statement[],
-  sourceFile: ts.SourceFile,
+  statements: readonly Statement[],
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
@@ -73,8 +100,8 @@ export function lowerStatements(
 }
 
 export function lowerStatement(
-  node: ts.Statement,
-  sourceFile: ts.SourceFile,
+  node: Statement,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | Stmt[] | undefined {
@@ -92,27 +119,27 @@ export function lowerStatement(
   }
   if (lowered === undefined) {
     for (const s of hoisted) withSpan(s, sourceFile, node);
-    return hoisted.length > 0 ? hoisted : undefined;
+    return hoisted.length > 0 ? asOneUnit(hoisted, []) : undefined;
   }
   const list = Array.isArray(lowered) ? lowered : [lowered];
   for (const s of list) withSpan(s, sourceFile, node);
   for (const s of hoisted) withSpan(s, sourceFile, node);
-  if (hoisted.length > 0) return [...hoisted, ...list];
+  if (hoisted.length > 0) return asOneUnit(hoisted, list);
   return Array.isArray(lowered) ? lowered : lowered;
 }
 
 function lowerStatementNode(
-  node: ts.Statement,
-  sourceFile: ts.SourceFile,
+  node: Statement,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | Stmt[] | undefined {
   const whole =
-    ts.isExpressionStatement(node) &&
-    ts.isCallExpression(node.expression) &&
-    node.expression.expression.kind !== ts.SyntaxKind.SuperKeyword
+    isExpressionStatement(node) &&
+    isCallExpression(node.expression) &&
+    node.expression.expression.kind !== SyntaxKind.SuperKeyword
       ? node.expression
-      : ts.isReturnStatement(node)
+      : isReturnStatement(node)
         ? node.expression
         : undefined;
   if (whole !== undefined) {
@@ -128,20 +155,20 @@ function lowerStatementNode(
 }
 
 function lowerStatementKind(
-  node: ts.Statement,
-  sourceFile: ts.SourceFile,
+  node: Statement,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | Stmt[] | undefined {
-  if (ts.isBlock(node)) return lowerBlock(node, sourceFile, scope, diagnostics);
+  if (isBlock(node)) return lowerBlock(node, sourceFile, scope, diagnostics);
   if (
-    ts.isExpressionStatement(node) &&
-    ts.isCallExpression(node.expression) &&
-    node.expression.expression.kind === ts.SyntaxKind.SuperKeyword
+    isExpressionStatement(node) &&
+    isCallExpression(node.expression) &&
+    node.expression.expression.kind === SyntaxKind.SuperKeyword
   ) {
     return lowerSuperCall(node.expression, sourceFile, scope, diagnostics);
   }
-  if (ts.isReturnStatement(node)) {
+  if (isReturnStatement(node)) {
     if (!node.expression) {
       const ret = scope.returnType();
       const inner = ret === undefined ? undefined : optionalInner(ret);
@@ -174,7 +201,13 @@ function lowerStatementKind(
     const contextual =
       scope.returnType() ?? entryResultStruct(node.expression, sourceFile, scope, diagnostics);
     if (contextual === null) return undefined;
-    let expr = lowerExpression(node.expression, sourceFile, scope, diagnostics, contextual);
+    const returning = scope.ownerNode();
+    const first = scope.tentatively(() =>
+      returning !== undefined && isCallerDecided(sourceFile, returning)
+        ? lowerExpression(node.expression!, sourceFile, scope, diagnostics, contextual)
+        : lowerIntoPlace(node.expression!, contextual, sourceFile, scope, diagnostics),
+    );
+    let expr = first.value;
     if (expr && scope.inferredReturn() !== undefined && contextual === undefined) {
       const builtin = (callee: string): boolean =>
         scope.resolveCallee(callee) === undefined && scope.resolve(callee) === undefined;
@@ -184,11 +217,12 @@ function lowerStatementKind(
           ? mainReadTypes(origin.reaches, sourceFile)
           : undefined;
       if (onMain !== undefined) {
-        const scratch: TsCompilerDiagnostic[] = [];
-        const again = withReadTypes(onMain, () =>
-          lowerExpression(node.expression!, sourceFile, scope, scratch),
-        );
-        if (again !== undefined && scratch.length === 0) expr = again;
+        const again = (said: TsCompilerDiagnostic[]): Expr | undefined =>
+          withReadTypes(onMain, () => lowerExpression(node.expression!, sourceFile, scope, said));
+        if (peeking(scope, (said) => again(said) !== undefined && said.length === 0)) {
+          first.drop();
+          expr = again([]);
+        }
       }
       const fnNode = scope.ownerNode();
       if (
@@ -197,8 +231,8 @@ function lowerStatementKind(
         scope.returnType() === undefined &&
         scope.returnsAbsence() === 0 &&
         fnNode !== undefined &&
-        !ts.isConstructorDeclaration(fnNode) &&
-        !ts.isSetAccessorDeclaration(fnNode) &&
+        !isConstructorDeclaration(fnNode) &&
+        !isSetAccessorDeclaration(fnNode) &&
         (writtenIntegerTree(node.expression, scope) || readsUndecided(expr))
       ) {
         noteCallerDecided(sourceFile, fnNode);
@@ -218,6 +252,8 @@ function lowerStatementKind(
       ownerNode !== undefined &&
       (scope.inferredReturn() !== undefined || hasNoWrittenResult(ownerNode, sourceFile))
     ) {
+      if (absentLiteral(node.expression) === undefined)
+        noteFirstResultOrigin(owner, untypedOrigin(expr, node.expression, scope));
       noteCarriedReturn(
         sourceFile,
         owner.name,
@@ -230,13 +266,14 @@ function lowerStatementKind(
       return [withSpan({ s: 'call', expr }, sourceFile, node), { s: 'return' }];
     }
     const ret = scope.returnType();
-    let fn: ts.Node | undefined = node.parent;
-    while (fn !== undefined && !ts.isFunctionLike(fn)) fn = fn.parent;
+    let fn: Node | undefined = node.parent;
+    while (fn !== undefined && !isFunctionLike(fn)) fn = fn.parent;
     if (
       fn !== undefined &&
-      ts.isFunctionDeclaration(fn) &&
+      isFunctionDeclaration(fn) &&
       hasNoWrittenResult(fn, sourceFile) &&
-      ts.getCombinedModifierFlags(fn) & ts.ModifierFlags.Export
+      getCombinedModifierFlags(fn) & ModifierFlags.Export &&
+      !readsCounterAs(expr.type, node.expression, scope)
     ) {
       const readings =
         readingsOf(expr, (n) => scope.resolveIr(n)) ?? twoReadingsOf(node.expression);
@@ -282,12 +319,12 @@ function lowerStatementKind(
         reportIntLitRange(retargeted, node.expression, ret, sourceFile, diagnostics) ?? retargeted,
     };
   }
-  if (ts.isIfStatement(node)) return lowerIf(node, sourceFile, scope, diagnostics);
-  if (ts.isForStatement(node)) return lowerFor(node, sourceFile, scope, diagnostics);
-  if (ts.isWhileStatement(node)) return lowerWhile(node, sourceFile, scope, diagnostics);
-  if (ts.isForOfStatement(node)) return lowerForOf(node, sourceFile, scope, diagnostics);
-  if (ts.isSwitchStatement(node)) return lowerSwitch(node, sourceFile, scope, diagnostics);
-  if (ts.isBreakStatement(node)) {
+  if (isIfStatement(node)) return lowerIf(node, sourceFile, scope, diagnostics);
+  if (isForStatement(node)) return lowerFor(node, sourceFile, scope, diagnostics);
+  if (isWhileStatement(node)) return lowerWhile(node, sourceFile, scope, diagnostics);
+  if (isForOfStatement(node)) return lowerForOf(node, sourceFile, scope, diagnostics);
+  if (isSwitchStatement(node)) return lowerSwitch(node, sourceFile, scope, diagnostics);
+  if (isBreakStatement(node)) {
     if (!scope.inLoop() && !scope.inSwitch()) {
       pushDiag(
         diagnostics,
@@ -300,7 +337,7 @@ function lowerStatementKind(
     }
     return { s: 'break' };
   }
-  if (ts.isContinueStatement(node)) {
+  if (isContinueStatement(node)) {
     if (!scope.inLoop()) {
       pushDiag(
         diagnostics,
@@ -313,12 +350,12 @@ function lowerStatementKind(
     }
     return { s: 'continue' };
   }
-  if (ts.isVariableStatement(node))
+  if (isVariableStatement(node))
     return lowerVariableStatement(node, sourceFile, scope, diagnostics);
-  if (ts.isExpressionStatement(node))
+  if (isExpressionStatement(node))
     return lowerExpressionStatement(node, sourceFile, scope, diagnostics);
-  if (ts.isFunctionDeclaration(node) && node.body !== undefined) return [];
-  if (ts.isDoStatement(node)) {
+  if (isFunctionDeclaration(node) && node.body !== undefined) return [];
+  if (isDoStatement(node)) {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -330,7 +367,7 @@ function lowerStatementKind(
     );
     return undefined;
   }
-  if (ts.isLabeledStatement(node)) {
+  if (isLabeledStatement(node)) {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -351,39 +388,4 @@ function lowerStatementKind(
     TS_CODES.UNSUPPORTED,
   );
   return undefined;
-}
-
-function entryResultStruct(
-  expression: ts.Expression,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): ShaderType | null | undefined {
-  if (scope.inferredReturn() === undefined || scope.currentStage() === undefined) return undefined;
-  const literal = unwrapParens(expression);
-  if (!ts.isObjectLiteralExpression(literal)) return undefined;
-  const names: string[] = [];
-  for (const p of literal.properties) {
-    if (
-      (ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) &&
-      ts.isIdentifier(p.name)
-    ) {
-      names.push(p.name.text);
-    } else return undefined;
-  }
-  const found = scope.entryResultMatches(names);
-  if (found.length === 1) return { kind: 'struct', name: found[0]!.name };
-  const which =
-    found.length === 0
-      ? 'no struct an entry can return'
-      : `${found.map((f) => `"${authorTypeText({ kind: 'struct', name: f.name })}"`).join(' and ')} alike`;
-  pushDiag(
-    diagnostics,
-    sourceFile,
-    literal,
-    `Object literal { ${[...new Set(names)].join(', ')} } matches ${which}, so the entry's result ` +
-      `is not known: write the return type.`,
-    TS_CODES.UNKNOWN_NAME,
-  );
-  return null;
 }

@@ -1,3 +1,4 @@
+import type { HostRun } from '../../host-externs.js';
 import type { ConsoleSink } from '../../console.js';
 import type { FuncDecl, ShaderType, Stmt, StructDecl } from '../../ir/index.js';
 import type { SourceSpan } from '../../ir/span.js';
@@ -34,6 +35,7 @@ export interface StepCtx {
   readonly bindingNames: Set<string>;
   readonly gpuStubs: boolean;
   readonly consoleSink?: ConsoleSink;
+  readonly host?: HostRun | undefined;
   readonly invocation?: readonly number[];
   readonly frames: StepFrame[];
   readonly stubbed: Set<string>;
@@ -50,9 +52,16 @@ export interface WordMemory {
   store(root: number, word: number, bits: number): void;
 }
 
+export interface Replacement {
+  readonly seen: object;
+  readonly taken: object;
+  readonly after: object;
+}
+
 export interface JournalEntry {
   readonly undo: () => void;
-  readonly redo: () => void;
+  readonly redo: (holderNow: <T extends object>(holder: T) => T) => Replacement | undefined;
+  readonly replacesParts?: boolean;
 }
 
 export type Step<T> = Generator<StepEvent, T, void>;

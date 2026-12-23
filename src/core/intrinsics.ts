@@ -10,6 +10,7 @@
 // identically by both targets (`name(args)`), which also covers user-defined
 // function calls (they flow through the same `call` op and pass through).
 import { UnsupportedFeatureError as Unsupported } from './backend.js';
+import { BIT_FORMAT_HELPERS, BIT_FORMAT_SPELLINGS } from './intrinsics/bit-formats.js';
 /** The emit target that {@link spellIntrinsic} and the {@link INTRINSICS} table spell for:
  *  `'wgsl'` or `'glsl'`. The value names a column of the registry only; a backend identifies
  *  itself separately through `Backend.id`, and the GLSL backend's id is `'glsl-es300'`. A third
@@ -56,7 +57,7 @@ const IN_STAGE = 'in a GLSL ES 3.00 stage';
 // this text does not exist until the writer produces it, so the repetition is invisible
 // to all of them by construction. It reached the baked corpus as `textureSize(t, 0).x`
 // 998 times — exactly twice per fetch site — and a fetch nested inside `unpack4x8unorm`
-// (itself 4x `${a[0]}`) multiplied out to four identical texelFetches in ONE expression.
+// (which then spliced `${a[0]}` 4x) multiplied out to four identical texelFetches in ONE expression.
 // Binding the width once inside a helper is the same value with none of the repetition:
 // -8.1% raw / -4.6% gzip / -3.5% brotli over the baked GLSL.
 //
@@ -484,41 +485,6 @@ export const INTRINSICS: Readonly<Record<string, Spelling>> = {
   },
   extractBits: { wgsl: (a) => `extractBits(${join(a)})`, glsl: (a) => `_xbits(${join(a)})` },
   insertBits: { wgsl: (a) => `insertBits(${join(a)})`, glsl: (a) => `_ibits(${join(a)})` },
-  // ldexp(x, e) = x * 2^e. GLSL ES 3.00 has no ldexp (ES 3.10 added it); the power of two is
-  // built from its bits, which is exact where exp2 need not be. `e` is an i32 or a vector of
-  // them, so the shift broadcasts.
-  //
-  // The scale is built in TWO HALVES (#141), because one biased exponent cannot hold the range
-  // WGSL admits. `(e + 127) << 23` is the bit pattern of 2^e only while `e + 127` lands in
-  // [1, 254]; outside that it is a pattern of something else entirely. Measured on a WebGL2
-  // driver against WGSL over every legal exponent, -149 to 128, with x = 1.0 and x = 0.75:
-  //
-  //   the single-scale form   disagreed on 22 of 278 exponents (23 for 0.75)
-  //   the two-half form       disagreed on 0 of 278, for both
-  //
-  // and the disagreements were not near misses. At `e = 128` the pattern is `0x7F800000`, so
-  // `ldexp(0.5, 128)` was +Inf where WGSL gives the finite 2^127. Worse, at the bottom of the
-  // range the sum goes NEGATIVE and the pattern becomes a large negative float:
-  // `ldexp(1.0, -149)` was -1.6225928e32 where WGSL gives 0. Splitting `e` into `e >> 1` and
-  // `e - (e >> 1)` keeps each half inside the representable band for every `e` in range, and
-  // the two multiplies are each correctly rounded on both targets.
-  //
-  // The exponent string is spliced THREE times, which is safe here for the reason it is safe
-  // in `pack4x8unorm` above (which splices its argument eight): a shader expression is pure,
-  // so repeating it repeats work and nothing else, and a driver's CSE collapses it. `atomArgs`
-  // parenthesises each occurrence, so an argument like `a + b` still binds as one operand.
-  //
-  // The halving is a signed `>>`, and the alternative `e / 2` was swept too: both agreed with
-  // WGSL on all 278 exponents for both mantissas, so the driver's right shift of a negative
-  // value is the arithmetic one. The shift is kept because it is the form measured first; if a
-  // driver is ever found whose signed `>>` is logical, `e / 2` is the drop-in, already checked.
-  ldexp: {
-    wgsl: (a) => `ldexp(${join(a)})`,
-    glsl: (a) =>
-      `(${a[0]} * intBitsToFloat(((${a[1]} >> 1) + 127) << 23) * intBitsToFloat(((${a[1]} - (${a[1]} >> 1)) + 127) << 23))`,
-    // Both operands land inside operators — see `atomArgs` above.
-    atomArgs: true,
-  },
   // mod(x, y) — FLOOR-mod with identical semantics on both targets (X-GIS #839).
   // Float `%` is TRUNC-mod on WGSL and integer-only (invalid on floats) in
   // GLSL ES 3.00; GLSL's mod() IS floor-mod. Spelling WGSL inline as
@@ -552,124 +518,7 @@ export const INTRINSICS: Readonly<Record<string, Spelling>> = {
   // a plain f32 product when building df64 twoProd error terms (aHi·bLo etc.). That is why the
   // id exists; it is an observation about a compiler, not a promise the language makes.
   fma: { wgsl: (a) => `fma(${join(a)})`, glsl: (a) => `((${a[0]}) * (${a[1]}) + (${a[2]}))` },
-  // ── 2×16 pack/unpack — NATIVE on both targets, divergent NAME only ──
-  // WGSL pack2x16float/unorm/snorm ↔ GLSL ES 3.00 packHalf2x16 / packUnorm2x16 /
-  // packSnorm2x16 (§8.4): identical bit layout (component 0 in the 16 LOW bits)
-  // and identical quantisation formulas, so unlike the 4×8 pair below (ES 3.10-
-  // only, hand-inlined) these six are straight renames.
-  pack2x16float: {
-    wgsl: (a) => `pack2x16float(${join(a)})`,
-    glsl: (a) => `packHalf2x16(${join(a)})`,
-  },
-  unpack2x16float: {
-    wgsl: (a) => `unpack2x16float(${join(a)})`,
-    glsl: (a) => `unpackHalf2x16(${join(a)})`,
-  },
-  pack2x16unorm: {
-    wgsl: (a) => `pack2x16unorm(${join(a)})`,
-    glsl: (a) => `packUnorm2x16(${join(a)})`,
-  },
-  unpack2x16unorm: {
-    wgsl: (a) => `unpack2x16unorm(${join(a)})`,
-    glsl: (a) => `unpackUnorm2x16(${join(a)})`,
-  },
-  pack2x16snorm: {
-    wgsl: (a) => `pack2x16snorm(${join(a)})`,
-    glsl: (a) => `packSnorm2x16(${join(a)})`,
-  },
-  unpack2x16snorm: {
-    wgsl: (a) => `unpack2x16snorm(${join(a)})`,
-    glsl: (a) => `unpackSnorm2x16(${join(a)})`,
-  },
-  // GLSL ES 3.00 (WebGL2) has NO packUnorm4x8/unpackUnorm4x8 — those are GLSL 4.00 /
-  // ES 3.10 only. Inline the WGSL semantics by hand (round(clamp(v,0,1)*255), byte 0 in
-  // the low bits). Verified against the CPU oracle on a real WebGL2 GPU.
-  // `floor(0.5 + v)`, not `round(v)` (#141). GLSL ES 3.00 §8.3 says of `round`: "The fraction
-  // 0.5 will round in a direction chosen by the implementation", while WGSL §17.12 DEFINES the
-  // pack as `⌊ 0.5 + 255 × min(1, max(0, e)) ⌋`. For `e = 0.5` the product 127.5 is exact, so a
-  // driver was free to answer 127 where WGSL and the oracle answer 128. Spelling WGSL's own
-  // formula removes the freedom rather than relying on a driver to resolve it the same way.
-  // Measured: the two spellings agree on this driver (`0x80808080` for `vec4(0.5)` from both),
-  // so nothing that worked moves — what changes is what another driver is allowed to do.
-  pack4x8unorm: {
-    wgsl: (a) => `pack4x8unorm(${join(a)})`,
-    glsl: (a) =>
-      `(uint(floor(0.5 + clamp(${a[0]}.x, 0.0, 1.0) * 255.0)) | (uint(floor(0.5 + clamp(${a[0]}.y, 0.0, 1.0) * 255.0)) << 8) | (uint(floor(0.5 + clamp(${a[0]}.z, 0.0, 1.0) * 255.0)) << 16) | (uint(floor(0.5 + clamp(${a[0]}.w, 0.0, 1.0) * 255.0)) << 24))`,
-    // The argument is a `.x`/`.y`/`.z`/`.w` postfix BASE — see `atomArgs` above.
-    atomArgs: true,
-  },
-  unpack4x8unorm: {
-    wgsl: (a) => `unpack4x8unorm(${join(a)})`,
-    glsl: (a) =>
-      `(vec4(uvec4(${a[0]}, ${a[0]} >> 8, ${a[0]} >> 16, ${a[0]} >> 24) & 0xFFu) / 255.0)`,
-  },
-  // 4×8 SNORM, the signed twin of the pair above (#150). GLSL ES 3.00 has no
-  // packSnorm4x8/unpackSnorm4x8 either (ES 3.10 / GLSL 4.00), so both are inlined by hand.
-  //
-  // WGSL §17.10: pack4x8snorm quantises each component as ⌊0.5 + 127 × clamp(e, -1, 1)⌋ and
-  // keeps the low 8 bits of the two's complement; component 0 is the LOW byte. `floor(0.5 + x)`
-  // is not `round(x)` on this half: GLSL's `round` is implementation-chosen at an exact half
-  // and `roundEven` goes to even, while WGSL rounds -0.5 toward +∞ to 0. Written as the floor
-  // form so the two targets agree on -0.5/127 and 0.5/127, which is the divergence #141 records
-  // for the UNORM twin above.
-  pack4x8snorm: {
-    wgsl: (a) => `pack4x8snorm(${join(a)})`,
-    glsl: (a) =>
-      `(uint(int(floor(0.5 + clamp(${a[0]}.x, -1.0, 1.0) * 127.0)) & 0xFF) | ` +
-      `(uint(int(floor(0.5 + clamp(${a[0]}.y, -1.0, 1.0) * 127.0)) & 0xFF) << 8) | ` +
-      `(uint(int(floor(0.5 + clamp(${a[0]}.z, -1.0, 1.0) * 127.0)) & 0xFF) << 16) | ` +
-      `(uint(int(floor(0.5 + clamp(${a[0]}.w, -1.0, 1.0) * 127.0)) & 0xFF) << 24))`,
-    // The argument is a `.x`/`.y`/`.z`/`.w` postfix BASE — see `atomArgs` above.
-    atomArgs: true,
-  },
-  // The inverse: sign-extend each byte, then `max(v / 127, -1)` (WGSL §17.11 — the -128
-  // pattern would give -1.0079, which the max clamps). Sign extension is a 24-bit left shift
-  // into an ivec4 followed by an ARITHMETIC right shift, which is what `>>` is on a signed
-  // integer in GLSL ES 3.00 §5.9.
-  unpack4x8snorm: {
-    wgsl: (a) => `unpack4x8snorm(${join(a)})`,
-    glsl: (a) =>
-      `max(vec4(ivec4(uvec4(${a[0]}, ${a[0]} >> 8, ${a[0]} >> 16, ${a[0]} >> 24) << 24) >> 24) ` +
-      `/ 127.0, vec4(-1.0))`,
-    // `${a[0]} >> 8` re-embeds the argument as an operator operand.
-    atomArgs: true,
-  },
-  // `quantizeToF16(e)` (#150, wgsl.txt:23036): round to what an IEEE-754 binary16 can hold and
-  // come back as an f32, so a shader can see the precision an f16 pipeline would give it
-  // without the shader-f16 extension. GLSL ES 3.00 has no such builtin, but it has the pair
-  // that does exactly this: pack a half and unpack it again.
-  //
-  // One id per WIDTH, as the texture reads do, because the registry spells argument STRINGS
-  // and has no type to switch on: WGSL's overload takes an f32 or a vecN<f32>, and the GLSL
-  // round trip is two components at a time.
-  quantizeToF16: {
-    wgsl: (a) => `quantizeToF16(${join(a)})`,
-    glsl: (a) => `unpackHalf2x16(packHalf2x16(vec2(${a[0]}, 0.0))).x`,
-  },
-  // ONE COMPONENT AT A TIME, never two per round trip. A paired `packHalf2x16(v)` was the
-  // obvious spelling and is wrong: measured on a real driver, the half-encode of a component
-  // that overflows binary16 yields a 17-bit value whose carry lands in the OTHER half
-  // (`0x3C00` became `0x3C02` beside an infinite neighbour), so one component silently
-  // corrupted the next. WGSL's `quantizeToF16` is per-component and cannot do that, so neither
-  // does this.
-  quantizeToF16Vec2: {
-    wgsl: (a) => `quantizeToF16(${join(a)})`,
-    glsl: (a) =>
-      `vec2(${['x', 'y'].map((c) => `unpackHalf2x16(packHalf2x16(vec2(${a[0]}.${c}, 0.0))).x`).join(', ')})`,
-    atomArgs: true,
-  },
-  quantizeToF16Vec3: {
-    wgsl: (a) => `quantizeToF16(${join(a)})`,
-    glsl: (a) =>
-      `vec3(${['x', 'y', 'z'].map((c) => `unpackHalf2x16(packHalf2x16(vec2(${a[0]}.${c}, 0.0))).x`).join(', ')})`,
-    atomArgs: true,
-  },
-  quantizeToF16Vec4: {
-    wgsl: (a) => `quantizeToF16(${join(a)})`,
-    glsl: (a) =>
-      `vec4(${['x', 'y', 'z', 'w'].map((c) => `unpackHalf2x16(packHalf2x16(vec2(${a[0]}.${c}, 0.0))).x`).join(', ')})`,
-    atomArgs: true,
-  },
+  ...BIT_FORMAT_SPELLINGS,
   // The two PORTABLE lies the spec audit found (#154): `abs` and `dot` are spelled identically
   // on both targets for every element kind, and GLSL ES 3.00 has neither an unsigned `abs` nor
   // an integer `dot`. Measured on a WebGL2 driver: `abs(uvec3)`, `abs(uint)`, `dot(ivec3,
@@ -1072,12 +921,13 @@ export const INTRINSIC_BINDING_REFS: Readonly<Record<string, readonly string[]>>
 // sort. `fn` is the name the spelling calls, exposed so a consumer can assert the pairing
 // rather than re-derive it from the definition text.
 /** The helper functions an intrinsic's GLSL spelling calls, keyed by intrinsic id. `fn` is the
- *  name the spelling calls and `def` is the GLSL definition of that function. A GLSL writer must
+ *  name the spelling calls and `def` is the GLSL definition of that function, one overload for
+ *  each argument type the id takes. A GLSL writer must
  *  emit `def` for every listed intrinsic that a reachable function calls; otherwise the spelling
  *  calls a function the shader never defines. Each definition calls only GLSL builtins, so the
  *  definitions can be emitted in any order at the top of the function section, with no
  *  prototype. A helper that nothing calls compiles but adds bytes, so key the emit off the calls
- *  actually collected.
+ *  actually collected. GLSL ES 3.00 allows no such call in the initializer of a global.
  *
  *  Only the GLSL target has helpers: WGSL indexes storage buffers directly. Exported from
  *  `typeshade`.
@@ -1085,9 +935,10 @@ export const INTRINSIC_BINDING_REFS: Readonly<Record<string, readonly string[]>>
 export const INTRINSIC_HELPERS: Readonly<
   Record<string, { readonly fn: string; readonly def: string }>
 > = {
-  storageFetchF32: { fn: '_sfetch', def: storageFetchDef('float', 'sampler2D', '_sfetch') },
+  storageFetchF32: { fn: '_sfetch', def: storageFetchDef('float', 'highp sampler2D', '_sfetch') },
   storageFetchU32: { fn: '_sfetchU', def: storageFetchDef('uint', 'usampler2D', '_sfetchU') },
   storageFetchI32: { fn: '_sfetchI', def: storageFetchDef('int', 'isampler2D', '_sfetchI') },
+  ...BIT_FORMAT_HELPERS,
 };
 
 /** Spells a call for one target. When `name` has an {@link INTRINSICS} entry, returns that
@@ -1217,19 +1068,11 @@ export const PORTABLE_INTRINSICS: ReadonlySet<string> = new Set([
   'cross',
 ]);
 
-// ── Pre-emit-consumed builtins (the THIRD classification) ──
-//
-// Ids the authoring surface emits that are consumed ENTIRELY by a pre-emit
-// pass and must NEVER reach spellIntrinsic on any target: the fp64 widen
-// `'f64'` (toF64 / the implicit f32→f64 widen), `'f64FromParts'` (hi/lo lane
-// pair → f64), and `'f64Parts'` (f64 → its vec2 pair) are rewritten by
-// fp64Lower into constructs / the identity. The CPU oracle evaluates them
-// natively (BUILTINS); if one leaked to a backend the emitted call is invalid
-// GLSL — the wgslType/glslType SD0040 backstops make the leak loud.
 /** The builtin ids that {@link fp64Lower} rewrites away before any backend runs: `'f64'` (the
  *  widen from `f32` to `f64`), `'f64FromParts'` (an `f64` assembled from its high and low `f32`
- *  parts) and `'f64Parts'` (an `f64` split into that pair). Ids in {@link PORTABLE_INTRINSICS}
- *  do reach {@link spellIntrinsic}; these must not. {@link isKnownIntrinsic} excludes them, so
+ *  parts), `'f64Parts'` (an `f64` split into that pair), and the `Math` members over an `f64` that
+ *  no target has a builtin for (`'f64Cbrt'`, `'f64Expm1'`, `'f64Log10'`, `'f64Log1p'`). The CPU
+ *  oracle evaluates each of them. Ids in {@link PORTABLE_INTRINSICS} do reach {@link spellIntrinsic}; these must not. {@link isKnownIntrinsic} excludes them, so
  *  if one survives to a backend, that backend throws `SD0040` when it is asked to spell the
  *  `f64` type the call carries, and the failure is reported before the driver sees invalid
  *  source.
@@ -1238,7 +1081,11 @@ export const PORTABLE_INTRINSICS: ReadonlySet<string> = new Set([
  */
 export const PRE_EMIT_INTRINSICS: ReadonlySet<string> = new Set([
   'f64',
+  'f64Cbrt',
+  'f64Expm1',
   'f64FromParts',
+  'f64Log10',
+  'f64Log1p',
   'f64Parts',
 ]);
 

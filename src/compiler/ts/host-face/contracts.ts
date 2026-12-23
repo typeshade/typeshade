@@ -46,7 +46,7 @@ export interface HostFaceOptions {
   readonly cpuModule?: string | undefined;
   /** Write every shader text of the face and of its manifest through `minifyShaderText`: no
    *  comment, and a space only where two tokens would merge (change 0187). The Vite plugin sets
-   *  it in a build and the bake of the prebuilt faces sets it; `vite dev` and `tshc` leave it
+   *  it in a build and the bake of the prebuilt faces sets it; `vite dev` and the `typeshade` command leave it
    *  off. It has no effect with `ir: true`, whose manifest must emit again byte for byte
    *  (Rule 11.10). */
   readonly compact?: boolean | undefined;
@@ -62,8 +62,9 @@ export interface HostFaceOptions {
 
 /** The host face of one shader module. */
 export interface HostFace {
-  /** The module's own diagnostics. When one is an error, the module does not compile and
-   *  `exports`, `view` and `code` are absent: a build fails with these. */
+  /** The module's own diagnostics. When one is an error, `code` is absent and a build fails
+   *  with these, and `exports` and `view` are absent too. A `message` diagnostic names a symbol
+   *  that the host's shader text supplies, which `typeshade/runtime` does not load. */
   readonly diagnostics: readonly TsCompilerDiagnostic[];
   readonly exports?: readonly HostExport[];
   /** The host view's text (`name.shade.typeshade.ts`). */

@@ -332,7 +332,7 @@ describe('the bool and f64 casts', () => {
     expect(stmt.expr.args[0]!.op).toBe('param');
   });
 
-  it('rejects bool() of a vector and f64() of an integer', () => {
+  it('rejects bool() of a vector, and takes f64() of an integer', () => {
     expect(
       diagnose(`
         export function f(v: vec3): f32 {
@@ -340,13 +340,7 @@ describe('the bool and f64 casts', () => {
         }
       `),
     ).toBe('bool() takes a numeric scalar, got vec3.');
-    expect(
-      diagnose(`
-        export function f(i: i32): f64 {
-          return f64(i);
-        }
-      `),
-    ).toBe('f64() widens an f32, got i32. Cast to f32 first, e.g. f64(f32(x)).');
+    bothTake('"use typeshade";\nexport function f(i: i32): f64 { return f64(i); }\n');
   });
 });
 
@@ -468,18 +462,19 @@ describe('discard', () => {
   });
 
   it('escapes a local named discard without turning it into a discard statement', () => {
-    const r = compileTsSource(`
+    const source = `
       "use typeshade";
       export function f(x: f32): f32 {
         let discard = x;
         discard = x + 1.;
         return discard;
       }
-    `);
+    `;
+    const r = compileTsSource(source);
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).not.toMatch(/\bvar discard:/);
     expect(r.funcs[0]!.body.some((s) => s.s === 'discard')).toBe(false);
-    expect(compile(r.sourceFile.text).eval('f', [2])).toBe(3);
+    expect(compile(source).eval('f', [2])).toBe(3);
   });
 });
 

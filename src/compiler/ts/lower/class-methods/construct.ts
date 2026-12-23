@@ -1,20 +1,27 @@
+import { isIdentifier } from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { NewExpression, Node, SourceFile } from 'typescript/ast';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
+import { writtenOwner } from '../../class-names/static-fields.js';
 import { boolT, f32T, i32T, u32T } from '../../../../core/ir/types.js';
 import { zeroArrayOf } from '../../large-zero/marker.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { FieldInit } from '../../struct-model.js';
-import { irNameOf, type LoweringScope } from '../../context.js';
+import { authorTypeText, irNameOf, type LoweringScope } from '../../context.js';
+import { currentTypeArguments, withTypeArguments } from '../../generics.js';
 import { ambiguousNew, newInstanceName } from '../../generic-structs.js';
 import { newRefusal, newTargetOf, thisObjectNewMessage } from '../new-target.js';
 import { TS_CODES } from '../../codes.js';
+import { writtenText } from '../../written-context.js';
 import { withSpan } from '../../span.js';
 import { reportIntLitRange, retargetIntLitCtx } from '../../lit-coerce.js';
 import { numericMismatch } from '../../numeric.js';
 import { lowerUserCall } from '../expression-misc.js';
-import { writesUndeclaredType } from '../../type-map.js';
+import { refusedCallsOf } from '../../function-askers.js';
+import { refusalWithin } from '../../semantic.js';
+import { mapTsTypeToShaderType, writesUndeclaredType } from '../../type-map.js';
 import { lowerCopyCall } from './mutating.js';
 import type { Receiver } from './model.js';
 import { ctorFnName, classFunctionOf, unparen } from './model.js';
@@ -64,7 +71,7 @@ export function zeroExprOf(type: ShaderType, scope: LoweringScope): Expr | undef
 export function ctorPrologue(
   receiver: Receiver,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
   const parts = ctorParts(receiver, scope, sourceFile, diagnostics);
@@ -74,7 +81,7 @@ export function ctorPrologue(
 export function ctorParts(
   receiver: Receiver,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): { prologue: Stmt[]; afterSuper: Stmt[]; afterBody: Stmt[] } {
   const prologue = ctorStart(receiver, scope, sourceFile, diagnostics);
@@ -109,14 +116,35 @@ function initAssigns(
   inits: readonly FieldInit[],
   type: ShaderType,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
   const out: Stmt[] = [];
   for (const f of inits) {
     if (type.kind === 'struct' && scope.isWithheld(type.name, f.name)) continue;
-    const lowered = scope.lower.expression(f.init, sourceFile, scope, diagnostics, f.type);
-    if (!lowered) continue;
+    const lowered = withTypeArguments(f.typeArguments, () =>
+      scope.withSite(f.init, () =>
+        scope.lower.expression(f.init, sourceFile, scope, diagnostics, f.type),
+      ),
+    );
+    if (!lowered) {
+      const owner = scope.owner();
+      const isSaidLater = owner !== undefined && refusedCallsOf(owner).length > 0;
+      if (
+        !isSaidLater &&
+        !diagnostics.some((d) => d.category === 'error') &&
+        !refusalWithin(f.init)
+      )
+        pushDiag(
+          diagnostics,
+          sourceFile,
+          f.init,
+          `The initializer of "${f.name}" is not supported yet, and the field would start as zero ` +
+            `without it: assign the field in a constructor.`,
+          TS_CODES.UNSUPPORTED,
+        );
+      continue;
+    }
     const retargeted = retargetIntLitCtx(lowered, f.init, f.type);
     const init =
       reportIntLitRange(retargeted, f.init, f.type, sourceFile, diagnostics) ?? retargeted;
@@ -142,7 +170,7 @@ function initAssigns(
 function ctorStart(
   receiver: Receiver,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
   const self = scope.define(
@@ -166,8 +194,8 @@ function ctorStart(
 }
 
 export function lowerThis(
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -179,7 +207,7 @@ export function lowerThis(
       sourceFile,
       node,
       cls !== undefined
-        ? `In a static member, "this" is the class "${cls}", which is not a value. Name one of ` +
+        ? `In a static member, "this" is the class "${writtenOwner(cls, sourceFile)}", which is not a value. Name one of ` +
             `its statics through it, "this.K" or "this.f()".`
         : '"this" names a method\'s object; a static function and a top-level function have none.',
     );
@@ -193,16 +221,23 @@ export function lowerThis(
 const noConstructorMessage = (shown: string): string =>
   `"${shown}" has no constructor here; build it as an object literal, { field: value }.`;
 
+function writesBoundType(node: NewExpression): boolean {
+  const bound = currentTypeArguments();
+  const writes = (type: Node): boolean =>
+    (isIdentifier(type) && bound?.has(type.text) === true) || type.forEachChild(writes) === true;
+  return node.typeArguments?.some(writes) === true;
+}
+
 export function lowerNew(
-  node: ts.NewExpression,
-  sourceFile: ts.SourceFile,
+  node: NewExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   let flat: string;
   let shown: string;
-  let dotted: string;
-  if (unparen(node.expression).kind === ts.SyntaxKind.ThisKeyword) {
+  let written: string;
+  if (unparen(node.expression).kind === SyntaxKind.ThisKeyword) {
     const cls = scope.resolve('this') === undefined ? scope.staticClass() : undefined;
     if (newRefusal(node, sourceFile) !== undefined) return undefined;
     if (cls === undefined) {
@@ -210,27 +245,43 @@ export function lowerNew(
       return undefined;
     }
     flat = cls;
-    shown = cls;
-    dotted = cls;
+    shown = writtenOwner(cls, sourceFile);
+    written = cls;
   } else {
     const target = newTargetOf(node, sourceFile);
     if (target.kind !== 'class') return undefined;
     flat = target.flat;
     shown = unparen(node.expression).getText(sourceFile);
-    dotted = target.dotted;
+    written = writtenText(unparen(node.expression));
   }
   const instance = newInstanceName(node, flat, sourceFile);
   if (instance === undefined) {
     if (node.typeArguments?.some((t) => writesUndeclaredType(t, sourceFile))) return undefined;
-    const why = ambiguousNew(dotted, sourceFile);
+    const why = ambiguousNew(flat, written, sourceFile);
     if (why !== undefined) {
       pushDiag(diagnostics, sourceFile, node, why);
       return undefined;
     }
   }
-  const name = instance ?? scope.qualifiedStruct(flat);
-  const struct = name === undefined ? undefined : scope.structByName(name);
-  if (name === undefined || struct === undefined) return undefined;
+  const name = instance ?? flat;
+  const struct = scope.structByName(name);
+  if (instance !== undefined && struct === undefined && writesBoundType(node)) {
+    const args = (node.typeArguments ?? []).map((type) => {
+      const mapped = mapTsTypeToShaderType(type, sourceFile, undefined);
+      return mapped === undefined ? type.getText(sourceFile) : authorTypeText(mapped);
+    });
+    const built = `${node.expression.getText(sourceFile)}<${args.join(', ')}>`;
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      `"${node.getText(sourceFile)}" builds a "${built}" here, from a type parameter, ` +
+        `and no other place of the file writes that type. A struct is collected before a type ` +
+        `parameter has a value: write the type once, as "type Made = ${built};" (surface §32).`,
+      TS_CODES.UNKNOWN_TYPE,
+    );
+  }
+  if (struct === undefined) return undefined;
   const decl = emittedCallee(scope, ctorFnName(name));
   const cf = decl === undefined ? undefined : classFunctionOf(decl);
   if (decl === undefined || cf?.kind !== 'ctor') {

@@ -3,15 +3,11 @@ import { isGlslReserved } from '../backends/glsl-sanitize.js';
 import type { BindingDecl, Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
 import { u32T } from '../ir/types.js';
-import { mapStmtExpr } from '../ir/visit.js';
-import { freshSpelling } from './variable-names.js';
+import { eachStmtExpr, mapStmtExpr } from '../ir/visit.js';
+import { functionsReadingArrays } from './kernel-lower/gl-closures.js';
 import { KERNEL_WORKGROUP } from '../kernel-tree.js';
 import { GL_DISPATCH, GL_START } from '../gl-host-uniforms.js';
-import {
-  GLSL_ES300_BUILTIN_FUNCTIONS,
-  GLSL_WRITER_GLOBALS,
-  glslCannotSpell,
-} from '../reserved-words.js';
+import { GLSL_WRITER_GLOBALS } from '../reserved-words.js';
 import {
   boolT,
   declaredNames,
@@ -19,7 +15,6 @@ import {
   isRuntimeArray,
   iterationOf,
   KERNEL_WRITER_NAMES,
-  moduleScopeNames,
   kRef,
   mapStmt,
   rangeOf,
@@ -29,6 +24,7 @@ import {
 } from './kernel-lower-ir.js';
 import { deviceRangeLoops, storeAfterLoops } from './kernel-stores.js';
 import { authoredIn, respelledKernel } from './kernel-lower-ir/respell-locals.js';
+import { scalarUniforms, type KernelGlUniform } from './kernel-lower-gl/scalar-uniforms.js';
 import { mapExpr } from './opt/ir-transform.js';
 import { type KernelProof } from './parallel-loop.js';
 
@@ -44,14 +40,7 @@ export interface KernelGlLoopPlan {
   readonly outScalar: 'f32' | 'i32' | 'u32';
   /** The arrays the loop reads: each by its parameter and by the sampler the program names it. */
   readonly reads: readonly { readonly param: string; readonly name: string }[];
-  /** The loose uniforms: scalar parameters, `_start`, and the array lengths the body reads. */
-  readonly uniforms: readonly {
-    readonly name: string;
-    readonly type: ShaderType;
-    /** The authored array parameter whose checked element count supplies this uniform. */
-    readonly lengthOf?: string;
-    readonly glsl?: string;
-  }[];
+  readonly uniforms: readonly KernelGlUniform[];
 }
 
 export { GL_DISPATCH };
@@ -101,33 +90,12 @@ export function lowerKernelGl(
     (name) =>
       isGlslReserved(name) || KERNEL_WRITER_NAMES.has(name) || GLSL_WRITER_GLOBALS.has(name),
   );
-  const moduleScope = moduleScopeNames(m);
-  const glScalarTaken = new Set([...declaredNames(m), ...glNames.values()]);
-  const glScalars = new Map<string, string>();
-  const unfit = (name: string): boolean =>
-    glslCannotSpell(name) ||
-    KERNEL_WRITER_NAMES.has(name) ||
-    GLSL_ES300_BUILTIN_FUNCTIONS.has(name) ||
-    GLSL_WRITER_GLOBALS.has(name) ||
-    moduleScope.has(name);
-  for (const p of scalars) {
-    if (!unfit(p.name)) continue;
-    const fresh = freshSpelling(p.name, (c) => glScalarTaken.has(c), unfit);
-    glScalarTaken.add(fresh);
-    glScalars.set(p.name, fresh);
-  }
-  for (const p of scalars) {
-    const t = p.type;
-    const s = t.kind === 'scalar' ? t.scalar : t.kind === 'vec' ? t.elem : undefined;
-    if (s !== 'f32' && s !== 'i32' && s !== 'u32')
-      return {
-        noWebgl2: `parameter "${p.name}" is not a number or a vector, which a uniform holds`,
-      };
-  }
-  const device = deviceRangeLoops(f);
-  const arraySet = new Set(arrays.map((p) => p.name));
   const argsStruct = `${f.name}_GlArgs`;
   const argsBinding = `${f.name}_glargs`;
+  const held = scalarUniforms(scalars, m, glNames.values(), argsBinding);
+  if ('noWebgl2' in held) return held;
+  const device = deviceRangeLoops(f);
+  const arraySet = new Set(arrays.map((p) => p.name));
   const plans: KernelGlLoopPlan[] = [];
   const prelude: Stmt[] = [];
   let j = 0;
@@ -168,14 +136,7 @@ export function lowerKernelGl(
       };
     const header = rangeOf(st);
     if (header === undefined) return { noWebgl2: `loop ${loopNo} compares its counter oddly` };
-    const uniforms: KernelGlLoopPlan['uniforms'][number][] = [
-      ...scalars.map((p) => ({
-        name: p.name,
-        type: p.type,
-        ...(glScalars.has(p.name) ? { glsl: glScalars.get(p.name)! } : {}),
-      })),
-      { name: GL_START, type: header.type },
-    ];
+    const uniforms: KernelGlUniform[] = [...held.uniforms, { name: GL_START, type: header.type }];
     const c: LoopCtx = {
       f,
       // WebGL2 has no workgroup, so the size of the function is not read here (proposal 0067).
@@ -199,7 +160,7 @@ export function lowerKernelGl(
       // The program keeps its early return (change 0096, decision D3): no lane is masked.
       skip: false,
       bindingNames: glNames,
-      scalarFields: glScalars,
+      scalarFields: held.fields,
     };
     const vec3uT: ShaderType = { kind: 'vec', n: 3, elem: 'u32' };
     const gidParam: Expr = { op: 'param', type: vec3uT, name: '_gid' };
@@ -295,34 +256,19 @@ export function lowerKernelGl(
         field: name,
       };
     };
-    const body = (
-      [
-        { s: 'let', name: '_k', expr: gidX },
-        {
-          s: 'if',
-          arms: [
-            {
-              cond: { op: 'compare', type: boolT, cop: '>=', a: kRef, b: count },
-              body: [{ s: 'return' }],
-            },
-          ],
-        },
-        ...iterationOf(c, undefined, []).map(toTexel),
-      ] satisfies Stmt[]
-    ).map((s) => mapStmt(s, (e) => mapExpr(e, lengthUniform)));
-    // What the body reads of the arrays: each is a data texture of its name.
-    const read = new Set<string>();
-    const names = new Set(arrays.map((p) => glNames.get(p.name) ?? p.name));
-    const see = (e: Expr): void => {
-      if (e.op === 'varref' && names.has(e.name)) read.add(e.name);
-      forEachChild(e, see);
-    };
-    body.forEach((s) =>
-      mapStmt(s, (e) => {
-        see(e);
-        return e;
-      }),
-    );
+    const body = [
+      { s: 'let', name: '_k', expr: gidX },
+      {
+        s: 'if',
+        arms: [
+          {
+            cond: { op: 'compare', type: boolT, cop: '>=', a: kRef, b: count },
+            body: [{ s: 'return' }],
+          },
+        ],
+      },
+      ...iterationOf(c, undefined, []).map(toTexel),
+    ] satisfies Stmt[];
     const entry: FuncDecl = {
       name: `${f.name}_gl${loopNo - 1}`,
       params: [{ name: '_gid', type: vec3uT, builtin: 'global_invocation_id' }],
@@ -333,6 +279,17 @@ export function lowerKernelGl(
       workgroupSize: KERNEL_WORKGROUP,
       attrs: [`@compute @workgroup_size(${KERNEL_WORKGROUP})`],
     };
+    const read = new Set<string>();
+    const names = new Set(arrays.map((p) => glNames.get(p.name) ?? p.name));
+    const see = (e: Expr): void => {
+      if (e.op === 'varref' && names.has(e.name) && isRuntimeArray(e.type)) read.add(e.name);
+      forEachChild(e, see);
+    };
+    const measured = functionsReadingArrays(m, entry, arrays, glNames).map((x): FuncDecl => ({
+      ...x,
+      body: x.body.map((s) => mapStmt(s, (e) => mapExpr(e, (y) => held.read(lengthUniform(y))))),
+    }));
+    for (const x of measured) for (const s of x.body) eachStmtExpr(s, see);
     const module: ModuleDecl = {
       consts: m.consts,
       structs: [
@@ -377,7 +334,7 @@ export function lowerKernelGl(
           type: outT,
         },
       ],
-      funcs: [...m.funcs.filter((x) => x.kernel !== true && x.stage === undefined), entry],
+      funcs: measured,
       overrides: m.overrides ?? [],
       vars: (m.vars ?? []).filter((x) => x.space !== 'workgroup'),
     };

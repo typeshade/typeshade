@@ -1,9 +1,10 @@
-import type ts from 'typescript';
+import type { BinaryExpression, Expression, SourceFile } from 'typescript/ast';
 import type { BinOp, Expr } from '../../../core/ir/nodes.js';
-import { isScalar, type ShaderType } from '../../../core/ir/types.js';
+import type { ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
 import { fitsTarget, isIntScalar } from '../lit-coerce.js';
-import { numericMismatch } from '../numeric.js';
+import { compoundMismatch } from '../compound-mismatch.js';
+import { logicalTypeKey as typeKey } from '../optional.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { originOf } from '../abstract-const.js';
 import type { TsCompilerDiagnostic } from '../source-file.js';
@@ -11,13 +12,13 @@ import { pushDiag } from './push-diag.js';
 import { writesFloatLiteral } from './written-type.js';
 
 export function refuseStepThatDoesNotFit(
-  at: ts.BinaryExpression,
-  step: { readonly bop: BinOp; readonly by: ts.Expression },
+  at: BinaryExpression,
+  step: { readonly bop: BinOp; readonly by: Expression },
   counterType: ShaderType,
   rhs: Expr,
   folded: number | undefined,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const { bop } = step;
@@ -27,22 +28,15 @@ export function refuseStepThatDoesNotFit(
       step.by,
       (callee) => scope.resolveCallee(callee) === undefined && scope.resolve(callee) === undefined,
     ) === undefined;
-  const mismatched =
-    isScalar(counterType) &&
-    isScalar(rhs.type) &&
-    counterType.scalar !== rhs.type.scalar &&
-    (folded === undefined ||
-      writtenType ||
-      rhs.type.scalar !== 'f32' ||
-      (isIntScalar(counterType) && Number.isInteger(folded) && writesFloatLiteral(step.by)));
-  if (mismatched) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      at,
-      numericMismatch(`${bop}=`, counterType, rhs.type),
-      TS_CODES.TYPE_MISMATCH,
-    );
+  const writtenWhole =
+    folded !== undefined &&
+    !writtenType &&
+    !(isIntScalar(counterType) && Number.isInteger(folded) && writesFloatLiteral(step.by));
+  const fits =
+    typeKey(rhs.type) === typeKey(counterType) || (typeKey(rhs.type) === 'f32' && writtenWhole);
+  const mismatch = fits ? undefined : compoundMismatch(bop, counterType, rhs.type);
+  if (mismatch !== undefined) {
+    pushDiag(diagnostics, sourceFile, at, mismatch, TS_CODES.TYPE_MISMATCH);
     return true;
   }
   if (folded === undefined) return false;

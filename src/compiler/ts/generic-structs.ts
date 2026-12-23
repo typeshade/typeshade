@@ -1,12 +1,41 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  ClassDeclaration,
+  ExpressionWithTypeArguments,
+  Identifier,
+  InterfaceDeclaration,
+  NewExpression,
+  Node,
+  SourceFile,
+  Statement,
+  TypeReferenceNode,
+  TypeNode,
+} from 'typescript/ast';
+import {
+  isClassDeclaration,
+  isExpressionWithTypeArguments,
+  isFunctionDeclaration,
+  isHeritageClause,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isMethodDeclaration,
+  isModuleBlock,
+  isModuleDeclaration,
+  isNewExpression,
+  isTypeAliasDeclaration,
+  isTypeReferenceNode,
+} from 'typescript/ast/is';
 import type { ShaderType } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic } from './diagnostic.js';
+import { refusedTypesOf } from './type-map/refused-types.js';
 import { TS_CODES } from './codes.js';
 import { instanceName, typeParameterNames } from './generics.js';
 import { declaresContractMember } from './structs/contract-declared.js';
 import { mapTsTypeToShaderType } from './type-map.js';
-import { authorTypeText } from './written-context.js';
+import { authorTypeText, writtenText } from './written-context.js';
+import { genericKeyAt, nameNodeOf, type GenericUse } from './generic-structs/scope.js';
+import { fileRunTable } from './source-file/run-state.js';
 
 export interface StructInstance {
   readonly name: string;
@@ -16,35 +45,34 @@ export interface StructInstance {
 
 interface GenericParam {
   readonly name: string;
-  readonly fallback: ts.TypeNode | undefined;
+  readonly fallback: TypeNode | undefined;
 }
 
 function genericDeclaration(
-  stmt: ts.Statement,
+  stmt: Statement,
   prefix: string,
-): ((ts.ClassDeclaration | ts.InterfaceDeclaration) & { name: ts.Identifier }) | undefined {
-  if (ts.isClassDeclaration(stmt) && stmt.name)
-    return stmt as ts.ClassDeclaration & { name: ts.Identifier };
-  if (ts.isInterfaceDeclaration(stmt) && prefix === '' && declaresContractMember(stmt.members))
+): ((ClassDeclaration | InterfaceDeclaration) & { name: Identifier }) | undefined {
+  if (isClassDeclaration(stmt) && stmt.name) return stmt as ClassDeclaration & { name: Identifier };
+  if (isInterfaceDeclaration(stmt) && prefix === '' && declaresContractMember(stmt.members))
     return stmt;
   return undefined;
 }
 
-export function genericClasses(sourceFile: ts.SourceFile): Map<string, readonly GenericParam[]> {
+export function genericClasses(sourceFile: SourceFile): Map<string, readonly GenericParam[]> {
   const out = new Map<string, readonly GenericParam[]>();
-  const walk = (statements: readonly ts.Statement[], prefix: string): void => {
+  const walk = (statements: readonly Statement[], prefix: string): void => {
     for (const stmt of statements) {
-      if (ts.isModuleDeclaration(stmt) && stmt.body) {
+      if (isModuleDeclaration(stmt) && stmt.body) {
         const inner = prefix === '' ? stmt.name.text : `${prefix}_${stmt.name.text}`;
-        if (ts.isModuleBlock(stmt.body)) walk(stmt.body.statements, inner);
-        else if (ts.isModuleDeclaration(stmt.body)) walk([stmt.body], inner);
+        if (isModuleBlock(stmt.body)) walk(stmt.body.statements, inner);
+        else if (isModuleDeclaration(stmt.body)) walk([stmt.body], inner);
         continue;
       }
       const declared = genericDeclaration(stmt, prefix);
       if (declared === undefined) continue;
       const params = (declared.typeParameters ?? []).map((p) => ({
         name: p.name.text,
-        fallback: p.default,
+        fallback: p.defaultType,
       }));
       if (params.length > 0) {
         out.set(prefix === '' ? declared.name.text : `${prefix}_${declared.name.text}`, params);
@@ -55,37 +83,22 @@ export function genericClasses(sourceFile: ts.SourceFile): Map<string, readonly 
   return out;
 }
 
-function resolveName(
-  written: string,
-  generics: ReadonlyMap<string, readonly GenericParam[]>,
-): string | undefined {
-  const dotted = written.split('.').join('_');
-  if (generics.has(dotted)) return dotted;
-  const suffix = `_${dotted}`;
-  const hits = [...generics.keys()].filter((k) => k.endsWith(suffix));
-  return hits.length === 1 ? hits[0]! : undefined;
-}
-
 export function writtenInstances(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   generics: ReadonlyMap<string, readonly GenericParam[]>,
-  mapType: (node: ts.TypeNode) => ShaderType | undefined,
+  mapType: (node: TypeNode) => ShaderType | undefined,
   diagnostics: TsCompilerDiagnostic[],
 ): Map<string, StructInstance[]> {
   const out = new Map<string, StructInstance[]>();
   if (generics.size === 0) return out;
   const seen = new Set<string>();
   const inScope: string[] = [];
-  const record = (
-    base: string,
-    args: readonly ts.TypeNode[],
-    at: ts.Node,
-    shown: string,
-    lenient?: true,
-    skipScoped?: true,
-  ): void => {
-    const key = resolveName(base, generics);
+  const record = (at: GenericUse, shown: string, lenient?: true, skipScoped?: true): void => {
+    const key = genericKeyAt(at, generics, sourceFile);
     if (key === undefined) return;
+    const args = at.typeArguments ?? [];
+    const base = writtenText(nameNodeOf(at));
+    if (refusedTypesOf(sourceFile)?.has(base) === true) return;
     const params = generics.get(key)!;
     const read = readArguments(args, params);
     if (read === undefined) {
@@ -144,53 +157,34 @@ export function writtenInstances(
     out.set(key, into);
   };
 
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     const own = ownTypeParameters(node);
     if (own.length > 0) inScope.push(...own);
-    if (ts.isTypeReferenceNode(node)) {
-      const written = entityName(node.typeName);
-      if (written !== undefined) {
-        record(written, node.typeArguments ?? [], node, node.getText(sourceFile));
-      }
+    if (isTypeReferenceNode(node)) {
+      record(node, node.getText(sourceFile), undefined, implemented(node) ? true : undefined);
     }
-    if (ts.isExpressionWithTypeArguments(node) && ts.isIdentifier(node.expression)) {
-      record(
-        node.expression.text,
-        node.typeArguments ?? [],
-        node,
-        node.getText(sourceFile),
-        undefined,
-        implementsClauseOf(node) ? true : undefined,
-      );
+    if (isExpressionWithTypeArguments(node) && isIdentifier(node.expression)) {
+      record(node, node.getText(sourceFile));
     }
-    if (ts.isNewExpression(node)) {
-      const written = newTargetName(node.expression);
-      if (written !== undefined) {
-        record(
-          written,
-          node.typeArguments ?? [],
-          node,
-          `new ${node.getText(sourceFile).slice(4)}`,
-          true,
-        );
-      }
+    if (isNewExpression(node)) {
+      record(node, `new ${node.getText(sourceFile).slice(4)}`, true);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
     if (own.length > 0) inScope.length -= own.length;
   };
-  ts.forEachChild(sourceFile, visit);
+  sourceFile.forEachChild(visit);
   return out;
 }
 
-function implementsClauseOf(node: ts.ExpressionWithTypeArguments): boolean {
-  return ts.isHeritageClause(node.parent) && node.parent.token === ts.SyntaxKind.ImplementsKeyword;
+function implemented(node: TypeReferenceNode): boolean {
+  return isHeritageClause(node.parent) && node.parent.token === SyntaxKind.ImplementsKeyword;
 }
 
 function readArguments(
-  args: readonly ts.TypeNode[],
+  args: readonly TypeNode[],
   params: readonly GenericParam[],
-): readonly ts.TypeNode[] | undefined {
-  const out: ts.TypeNode[] = [];
+): readonly TypeNode[] | undefined {
+  const out: TypeNode[] = [];
   for (const [i, param] of params.entries()) {
     const node = args[i] ?? param.fallback;
     if (node === undefined) return undefined;
@@ -208,28 +202,13 @@ function arityMessage(base: string, params: readonly GenericParam[], got: number
   return `"${base}" takes ${takes} type argument(s), got ${String(got)}.`;
 }
 
-function newTargetName(node: ts.Expression): string | undefined {
-  if (ts.isIdentifier(node)) return node.text;
-  if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.name)) {
-    const left = newTargetName(node.expression);
-    return left === undefined ? undefined : `${left}.${node.name.text}`;
-  }
-  return undefined;
-}
-
-function entityName(name: ts.EntityName): string | undefined {
-  if (ts.isIdentifier(name)) return name.text;
-  const left = entityName(name.left);
-  return left === undefined ? undefined : `${left}.${name.right.text}`;
-}
-
-function ownTypeParameters(node: ts.Node): readonly string[] {
+function ownTypeParameters(node: Node): readonly string[] {
   if (
-    ts.isFunctionDeclaration(node) ||
-    ts.isClassDeclaration(node) ||
-    ts.isMethodDeclaration(node) ||
-    ts.isInterfaceDeclaration(node) ||
-    ts.isTypeAliasDeclaration(node)
+    isFunctionDeclaration(node) ||
+    isClassDeclaration(node) ||
+    isMethodDeclaration(node) ||
+    isInterfaceDeclaration(node) ||
+    isTypeAliasDeclaration(node)
   ) {
     return [...typeParameterNames(node.typeParameters)];
   }
@@ -237,32 +216,36 @@ function ownTypeParameters(node: ts.Node): readonly string[] {
 }
 
 export function genericStructName(
-  name: string | undefined,
-  typeArguments: readonly ts.TypeNode[] | undefined,
-  sourceFile: ts.SourceFile,
+  use: TypeReferenceNode | ExpressionWithTypeArguments,
+  sourceFile: SourceFile,
+  mapArgument: (node: TypeNode) => ShaderType | undefined = (node) =>
+    mapTsTypeToShaderType(node, sourceFile, undefined),
 ): string | undefined {
-  if (name === undefined) return undefined;
   const generics = classesOf(sourceFile);
-  const key = resolveName(name, generics);
+  const key = genericKeyAt(use, generics, sourceFile);
   if (key === undefined) return undefined;
-  const read = readArguments(typeArguments ?? [], generics.get(key)!);
+  const read = readArguments(use.typeArguments ?? [], generics.get(key)!);
   if (read === undefined) return undefined;
   const bound: ShaderType[] = [];
   for (const node of read) {
-    const mapped = mapTsTypeToShaderType(node, sourceFile, undefined);
+    const mapped = mapArgument(node);
     if (!mapped) return undefined;
     bound.push(mapped);
   }
   return instanceName(key, bound);
 }
 
-export function isGenericClass(name: string | undefined, sourceFile: ts.SourceFile): boolean {
-  return name !== undefined && resolveName(name, classesOf(sourceFile)) !== undefined;
+export function namesGenericClass(use: GenericUse, sourceFile: SourceFile): boolean {
+  return genericKeyAt(use, classesOf(sourceFile), sourceFile) !== undefined;
 }
 
-const CLASSES = new WeakMap<ts.SourceFile, Map<string, readonly GenericParam[]>>();
+export function isGenericClass(emitted: string, sourceFile: SourceFile): boolean {
+  return classesOf(sourceFile).has(emitted);
+}
 
-function classesOf(sourceFile: ts.SourceFile): Map<string, readonly GenericParam[]> {
+const CLASSES = fileRunTable<Map<string, readonly GenericParam[]>>();
+
+function classesOf(sourceFile: SourceFile): Map<string, readonly GenericParam[]> {
   const hit = CLASSES.get(sourceFile);
   if (hit !== undefined) return hit;
   const made = genericClasses(sourceFile);
@@ -271,14 +254,13 @@ function classesOf(sourceFile: ts.SourceFile): Map<string, readonly GenericParam
 }
 
 export function newInstanceName(
-  node: ts.NewExpression,
-  written: string,
-  sourceFile: ts.SourceFile,
+  node: NewExpression,
+  key: string,
+  sourceFile: SourceFile,
 ): string | undefined {
   const args = node.typeArguments ?? [];
   const generics = classesOf(sourceFile);
-  const key = resolveName(written, generics);
-  if (key === undefined) return undefined;
+  if (!generics.has(key)) return undefined;
   if (args.length === 0) {
     const only = instancesOf(sourceFile).get(key) ?? [];
     if (only.length === 1) return only[0]!.name;
@@ -294,9 +276,20 @@ export function newInstanceName(
   return instanceName(key, bound);
 }
 
-export function ambiguousNew(written: string, sourceFile: ts.SourceFile): string | undefined {
-  const key = resolveName(written, classesOf(sourceFile));
-  if (key === undefined) return undefined;
+export function writtenInstanceName(
+  node: NewExpression,
+  sourceFile: SourceFile,
+): string | undefined {
+  const key = genericKeyAt(node, classesOf(sourceFile), sourceFile);
+  return key === undefined ? undefined : newInstanceName(node, key, sourceFile);
+}
+
+export function ambiguousNew(
+  key: string,
+  written: string,
+  sourceFile: SourceFile,
+): string | undefined {
+  if (!classesOf(sourceFile).has(key)) return undefined;
   const instances = (instancesOf(sourceFile).get(key) ?? []).map(
     (i) =>
       `${written}<${i.args ?? [...(i.binding?.values() ?? [])].map(authorTypeText).join(', ')}>`,
@@ -315,9 +308,9 @@ export function ambiguousNew(written: string, sourceFile: ts.SourceFile): string
   );
 }
 
-const INSTANCES = new WeakMap<ts.SourceFile, Map<string, StructInstance[]>>();
+const INSTANCES = fileRunTable<Map<string, StructInstance[]>>();
 
-function instancesOf(sourceFile: ts.SourceFile): Map<string, StructInstance[]> {
+function instancesOf(sourceFile: SourceFile): Map<string, StructInstance[]> {
   const hit = INSTANCES.get(sourceFile);
   if (hit !== undefined) return hit;
   const made = writtenInstances(
@@ -330,7 +323,7 @@ function instancesOf(sourceFile: ts.SourceFile): Map<string, StructInstance[]> {
   return made;
 }
 
-export function writtenInstanceArgs(name: string, sourceFile: ts.SourceFile): string | undefined {
+export function writtenInstanceArgs(name: string, sourceFile: SourceFile): string | undefined {
   for (const list of instancesOf(sourceFile).values()) {
     const hit = list.find((i) => i.name === name);
     if (hit !== undefined) return hit.args;
@@ -338,13 +331,13 @@ export function writtenInstanceArgs(name: string, sourceFile: ts.SourceFile): st
   return undefined;
 }
 
-const INSTANCE_USES = new WeakMap<ts.SourceFile, Map<string, ts.Node[]>>();
-const usesOfInstances = (sourceFile: ts.SourceFile): Map<string, ts.Node[]> => {
+const INSTANCE_USES = fileRunTable<Map<string, Node[]>>();
+const usesOfInstances = (sourceFile: SourceFile): Map<string, Node[]> => {
   let uses = INSTANCE_USES.get(sourceFile);
   if (uses === undefined) INSTANCE_USES.set(sourceFile, (uses = new Map()));
   return uses;
 };
 
-export function instanceUsesOf(sourceFile: ts.SourceFile, name: string): readonly ts.Node[] {
+export function instanceUsesOf(sourceFile: SourceFile, name: string): readonly Node[] {
   return INSTANCE_USES.get(sourceFile)?.get(name) ?? [];
 }

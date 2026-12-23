@@ -55,6 +55,7 @@ it('frees a scratch array of a plan that failed to load', async () => {
     const out = owner.array(Float32Array.of(7, 8));
     const cpu: GeneratedCpu = { F: { copy: () => 0 }, $: { bindings: {}, vars: {} } };
     let scratch!: ScratchState;
+    const loads = failure.loads;
     const plan = owner.fuse((scope) => {
       scratch = residentState(scope.scratch(2)) as ScratchState;
       void callKernel(cpu, copy, 2, [out, scope.scratch(2)]);
@@ -62,7 +63,7 @@ it('frees a scratch array of a plan that failed to load', async () => {
     expect(scratch.phase).toBe('open');
     await plan.catch(() => undefined);
     expect(scratch.phase).toBe('done');
-    expect(failure.loads).toBe(1);
+    expect(failure.loads).toBe(loads + 1);
   } finally {
     await owner.dispose();
   }

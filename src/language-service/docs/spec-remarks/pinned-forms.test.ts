@@ -1,4 +1,5 @@
-import ts from 'typescript';
+import { isFunctionDeclaration } from 'typescript/ast/is';
+import { parseSourceFile } from '../../../compiler/ts/program/source-file.js';
 import { describe, expect, it } from 'bun:test';
 import { SHADE_DTS } from '../../ambient.js';
 import { flatSignature, parseFunctionSignature } from '../../ambient/declared-function.js';
@@ -23,10 +24,10 @@ function addedDeclarationCounts(): Record<string, number> {
   const generated = new Set(
     [...generatedOverloads().values()].flat().map((overload) => flat(overload)),
   );
-  const file = ts.createSourceFile('a.d.ts', SHADE_DTS, ts.ScriptTarget.Latest, true);
+  const file = parseSourceFile('a.d.ts', SHADE_DTS);
   const counts: Record<string, number> = {};
   file.forEachChild((node) => {
-    if (!ts.isFunctionDeclaration(node) || node.name === undefined) return;
+    if (!isFunctionDeclaration(node) || node.name === undefined) return;
     if (generated.has(flat(node.getText())) || !(node.name.text in FUNCTION_DOCS)) return;
     const types = node.parameters.map((p) => collapse(p.type?.getText() ?? ''));
     if (isAddedByTypeShade(node.name.text, types))
@@ -66,10 +67,11 @@ describe('the forms with no description', () => {
 
   it('pins the declarations that TypeShade adds, by name, with the reason "added by TypeShade"', () => {
     expect(addedDeclarationCounts()).toEqual({
+      determinant: 3,
       atan: 1,
       bool: 3,
       f32: 2,
-      f64: 1,
+      f64: 2,
       fill: 1,
       i32: 2,
       mat2: 12,
@@ -93,10 +95,10 @@ describe('the forms with no description', () => {
       mat4x3f: 5,
       mat4x4: 4,
       mat4x4f: 4,
-      max: 16,
-      min: 16,
+      max: 13,
+      min: 13,
       mix: 3,
-      mod: 5,
+      mod: 8,
       random: 1,
       storage: 1,
       structuredClone: 1,
@@ -104,23 +106,23 @@ describe('the forms with no description', () => {
       u32: 2,
       uniform: 1,
       vec2: 10,
-      vec2b: 7,
+      vec2b: 8,
       vec2f: 8,
-      vec2f64: 3,
-      vec2i: 7,
-      vec2u: 7,
+      vec2f64: 8,
+      vec2i: 8,
+      vec2u: 8,
       vec3: 12,
-      vec3b: 9,
+      vec3b: 10,
       vec3f: 10,
-      vec3f64: 5,
-      vec3i: 9,
-      vec3u: 9,
+      vec3f64: 10,
+      vec3i: 10,
+      vec3u: 10,
       vec4: 16,
-      vec4b: 13,
+      vec4b: 14,
       vec4f: 14,
-      vec4f64: 9,
-      vec4i: 13,
-      vec4u: 13,
+      vec4f64: 14,
+      vec4i: 14,
+      vec4u: 14,
       zip: 1,
     });
   });

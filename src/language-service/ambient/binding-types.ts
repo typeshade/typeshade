@@ -26,7 +26,7 @@ type StorageBufferAccess = ${storageBufferAccessUnion}
  * optional property stays optional (\`[arrayTag]?\`, so \`const xs: array<f32, 3> = [1., 2., 3.]\`
  * still compiles). \`K extends string | number\` is what RECURSES: a named field, a numeric lane
  * and an index signature each go through \`ReadView\` again, while the SYMBOL-keyed brand
- * (\`[arrayTag]\`, \`[vecTag]\`, \`[vec64Tag]\`, \`[matTag]\`, \`[atomicTag]\`, the texture tags)
+ * (\`[arrayTag]\`, \`[vecTag]\`, \`[matTag]\`, \`[atomicTag]\`, the texture tags)
  * passes through as \`T[K]\`. Mapping a brand rewrites the tuple inside it and the view stops
  * being a view of its own type: measured, \`readonly [f32, 4]\` came back as an object with
  * \`0\`/\`1\`/\`length\` keys, \`array<f32, 4>\` stopped being assignable to \`array<f32, 4>\` and
@@ -88,6 +88,8 @@ declare function storage<T, A extends StorageBufferAccess = 'read_write'>(slot?:
  * pipeline.\` */
 type override<T> = T
 
+type extern<T> = ReadView<T>
+
 declare const atomicTag: unique symbol
 /** An atomic integer in storage memory (roadmap 0.2 item 4). Opaque, like a texture handle:
  * the value is reached only through \`atomicLoad\`, \`atomicStore\` and the read-modify-write
@@ -112,7 +114,7 @@ type workgroup<T> = T
 
 /** Puts a \`declare\` binding in bind group \`G\`, as WGSL's \`@group(G)\`. TRANSPARENT: it has the
  * type \`T\`. \`G\` is a whole-number literal, and its slot is the next free slot of that group.
- * A binding with no \`group<…>\` is in group 0: \`declare const obj: group<1, uniform<Obj>>\`. */
+ * The bindings of an imported file keep the places that they have in that file. A binding with no \`group<…>\` is in group 0: \`declare const obj: group<1, uniform<Obj>>\`. */
 type group<G extends number, T> = T
 
 `;

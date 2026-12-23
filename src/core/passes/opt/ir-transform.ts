@@ -9,6 +9,7 @@
 import type { Expr, Stmt, ModuleDecl, FuncDecl } from '../../ir/index.js';
 import { mapStmtExpr } from '../../ir/visit.js';
 import { bodyHasRaw } from './dce.js';
+import { hostCallCount, hostWrites } from '../effects.js';
 
 /** Bottom-up expression rewrite: map children first, then apply `f` to the
  *  rebuilt node. */
@@ -83,6 +84,15 @@ export function mapStmt(s: Stmt, f: (e: Expr) => Expr): Stmt {
   );
 }
 
+function keepingHostCalls(m: ModuleDecl): (f: (e: Expr) => Expr) => (e: Expr) => Expr {
+  const writes = hostWrites(m);
+  if (writes === undefined) return (f) => f;
+  return (f) => (e) => {
+    const out = f(e);
+    return hostCallCount(out, writes) === hostCallCount(e, writes) ? out : e;
+  };
+}
+
 /** Apply an Expr rewrite to every function body in a module. With
  *  `skipRawBodies` (X-GIS #763 P1) a fn containing a raw WGSL Stmt is returned
  *  UNTOUCHED — the "raw fns emit verbatim" charter (wgsl.ts) applies to
@@ -94,12 +104,13 @@ export function mapModuleExprs(
   f: (e: Expr) => Expr,
   opts?: { skipRawBodies?: boolean },
 ): ModuleDecl {
+  const kept = keepingHostCalls(m)(f);
   return {
     ...m,
     funcs: m.funcs.map((fn): FuncDecl =>
       opts?.skipRawBodies && bodyHasRaw(fn.body)
         ? fn
-        : { ...fn, body: fn.body.map((s) => mapStmt(s, f)) },
+        : { ...fn, body: fn.body.map((s) => mapStmt(s, kept)) },
     ),
   };
 }
@@ -114,12 +125,13 @@ export function mapModuleExprsPerFunc(
   m: ModuleDecl,
   makeF: (fn: FuncDecl) => ((e: Expr) => Expr) | undefined,
 ): ModuleDecl {
+  const keep = keepingHostCalls(m);
   return {
     ...m,
     funcs: m.funcs.map((fn): FuncDecl => {
       if (bodyHasRaw(fn.body)) return fn;
       const f = makeF(fn);
-      return f === undefined ? fn : { ...fn, body: fn.body.map((s) => mapStmt(s, f)) };
+      return f === undefined ? fn : { ...fn, body: fn.body.map((s) => mapStmt(s, keep(f))) };
     }),
   };
 }

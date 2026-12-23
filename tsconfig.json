@@ -75,27 +75,30 @@
   // `src/testing/coredef-witness.ts` is the support of `coredef-overloads.test.ts`: the both-halves
   // witness (0017). No export reaches it, so it is test code in all but name, and it stays out
   // of dist/ as the tests do. So does `src/api-subpaths.ts`, the one list of API subpaths that
-  // `api-doc-coverage.test.ts` and `api-surface.test.ts` both read, and the two files the test
-  // runner alone loads: `src/core/testing/tsc-diagnostics.ts`, the thread the host-view tests
-  // type-check on (it imports `node:worker_threads`, which `types: []` withholds), and
+  // `api-doc-coverage.test.ts` and `api-surface.test.ts` both read, and the files the test
+  // runner alone loads: `src/compiler/ts/program/api-child-processes.ts`, which lists and kills
+  // the API's child processes (it imports `node:child_process`, which `types: []` withholds), and
   // `src/testing/bun-typeshade-plugin.ts`, the plugin of `bunfig.toml` (it imports `bun`).
   // The excluded files that import `bun:test` or `bun` are read only by `tsconfig.tests.json`.
   "exclude": [
     "src/**/*.test.ts",
     "src/api-subpaths.ts",
     "src/testing/coredef-witness.ts",
+    "src/compiler/ts/program/api-child-processes.ts",
+    "src/compiler/ts/program/process-exit.fixture.ts",
     "src/testing/ambient-form-map.ts",
     "src/testing/ambient-function-docs.ts",
     "src/testing/declared-forms.ts",
     "src/testing/math-forms.ts",
-    "src/core/testing/tsc-diagnostics.ts",
     "src/testing/bun-typeshade-plugin.ts",
     "src/testing/bun-runtime.ts",
+    "src/testing/compiler-transport-defaults.ts",
     "src/compiler/ts/uniform-layout-compiled.ts",
     "src/core/testing/call-layer-defaults.ts",
     "src/core/testing/no-inlining.ts",
     "src/runtime/gl-compute-host-harness.ts",
     "src/testing/dims.ts",
+    "src/testing/kernel-agreement.ts",
     "src/testing/kernel-lower-refusal-helpers.ts",
     "src/testing/option-value-fixtures.ts",
     "src/testing/options-object-fixtures.ts",
@@ -116,13 +119,16 @@
     "src/language-service/imported-symbol-hover-fixtures.ts",
     "src/language-service/program-refusal-location-fixtures.ts",
     "src/language-service/projection-fixtures.ts",
+    "src/language-service/parity-corpus/**",
+    "src/mcp/fixtures.ts",
+    "src/mcp/test-project.ts",
     "src/compiler/ts/remedy-lines/sites.ts",
     "src/testing/growing-load.ts",
     "examples/**/*.test.ts",
     "examples/**/*.shade.ts",
     "src/**/*.shade.ts",
     // The host examples (change 0061): each host file imports its module as an application does,
-    // so `examples/hosts/tsconfig.json` checks them, with the host views `tshc sync` writes. What
+    // so `examples/hosts/tsconfig.json` checks them, with the host views `typeshade sync` writes. What
     // `typeshade/examples` reaches of that directory is `hosts/index.ts`, their text.
     "examples/hosts/*/*.ts",
     "examples/hosts/_*.ts",

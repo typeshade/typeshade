@@ -1,15 +1,19 @@
 // Verifies: Rule 8.17
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind } from 'typescript/sync';
 import { describe, expect, it } from 'bun:test';
 import { NO_LIBRARY_WARNING, bothTake } from '../../../testing/both-halves.js';
+import { withSharedApi } from '../program/session.js';
 
 function typescriptValue(source: string): number {
-  const js = ts.transpileModule(source, {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2022,
-    },
-  }).outputText;
+  const js = withSharedApi((api) =>
+    api.transpileModule(source, {
+      compilerOptions: {
+        module: ModuleKind.CommonJS,
+        target: ScriptTarget.ES2022,
+      },
+    }),
+  ).outputText;
   const exports: Record<string, () => number> = {};
   new Function('exports', 'f32', js)(exports, Math.fround);
   return exports['f']!();
@@ -113,5 +117,17 @@ describe('an accessor of an object literal reaches the enclosing function (issue
     const glsl = halves.result.glsl?.fragment ?? '';
     expect(glsl).toContain('uint a_cell = cell_new_f32(0.0);');
     expect(glsl).toContain('return cells_f32[a_cell];');
+  });
+});
+
+describe('a literal with many captures (issue #2554)', () => {
+  it('puts each captured let that is written later in its cell in one pass', () => {
+    const names = Array.from({ length: 20 }, (_, i) => `a${String(i)}`);
+    const { result } = agrees(
+      `${names.map((n) => `let ${n} = 0.;`).join('\n')}\n` +
+        `const o = { m(): f32 { return ${names.join(' + ')}; } };\n` +
+        `${names.map((n) => `${n} = 1.;`).join('\n')}\nreturn o.m();`,
+    );
+    expect(result.eval('f', [])).toBe(20);
   });
 });

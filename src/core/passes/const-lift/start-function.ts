@@ -4,16 +4,18 @@
 import type { Expr, FuncDecl, ModuleDecl, ModuleVarDecl, Stmt } from '../../ir/nodes.js';
 import { boolT, voidT } from '../../ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../ir/visit.js';
+import { asModuleConstant } from '../constant-literals.js';
 import { collectLocals } from '../opt/expr-utils/statements.js';
 
 export const startAssignments = (
   vars: readonly ModuleVarDecl[],
   spelling: (name: string) => string,
+  settle: (initializer: Expr) => Expr,
 ): Stmt[] =>
   vars.map((v) => ({
     s: 'assign',
     target: { op: 'varref', type: v.type, name: spelling(v.name) },
-    expr: v.init!,
+    expr: asModuleConstant(settle(v.init!)),
   }));
 
 function names(fn: FuncDecl, name: string): boolean {
@@ -38,7 +40,11 @@ interface Start {
 
 const literal = (value: boolean): Expr => ({ op: 'lit', type: boolT, value });
 
-function startOf(v: ModuleVarDecl, fresh: (name: string) => string): Start {
+function startOf(
+  v: ModuleVarDecl,
+  fresh: (name: string) => string,
+  settle: (initializer: Expr) => Expr,
+): Start {
   const name = fresh(`start_${v.name}`);
   const flag: ModuleVarDecl = {
     name: fresh(`started_${v.name}`),
@@ -59,7 +65,7 @@ function startOf(v: ModuleVarDecl, fresh: (name: string) => string): Start {
             cond: { op: 'compare', type: boolT, cop: '==', a: started, b: literal(false) },
             body: [
               { s: 'assign', target: started, expr: literal(true) },
-              ...startAssignments([v], (own) => own),
+              ...startAssignments([v], (own) => own, settle),
             ],
           },
         ],
@@ -77,8 +83,9 @@ export function startInFunctions(
   m: ModuleDecl,
   late: readonly ModuleVarDecl[],
   fresh: (name: string) => string,
+  settle: (initializer: Expr) => Expr,
 ): ModuleDecl {
-  const starts = new Map(late.map((v) => [v.name, startOf(v, fresh)]));
+  const starts = new Map(late.map((v) => [v.name, startOf(v, fresh, settle)]));
   const all = [...starts.values()];
   return {
     ...m,

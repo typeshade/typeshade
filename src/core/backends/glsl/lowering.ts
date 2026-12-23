@@ -9,6 +9,7 @@ import { lowerSubgroupsToOneLane } from '../../passes/subgroups-one-lane.js';
 import { sanitizeReservedIdents } from '../glsl-sanitize.js';
 import { renamePredeclaredFunctions } from '../../passes/rename-predeclared.js';
 import { spellModule } from '../../passes/spell-names.js';
+import { sealHostSymbols } from '../../passes/host-lowering.js';
 import { inheritSpellings, spellingsOf } from '../../spelling-plan.js';
 import { hoistDiscardingCtorArgs } from '../glsl-legalize.js';
 import { lowerSwitchContinues } from '../glsl-switch-continue.js';
@@ -16,11 +17,14 @@ import { lowerUniformBlockValues } from '../glsl-block-values.js';
 import { lowerBareUniforms } from '../glsl-bare-uniforms.js';
 import { lowerGlobalPlaceArguments } from '../glsl-global-places.js';
 import { readLocalsInPlace } from '../../passes/local-places.js';
+import { freeModuleObjectNames } from './module-object-names.js';
 import { lowerHostLooseBlocks } from './host-loose-blocks.js';
 import { lowerComputeToFragment } from './compute-lowering.js';
 import { moveLocalPlaces } from './moved-locals.js';
 import { lowerStorageToDataTexture } from './storage-emulation.js';
+import { settleIntegers } from './settled-integers.js';
 import { glslEs300Backend } from './backend.js';
+import { settleConstantInitializers } from './constant-initializers.js';
 import type { GlslEmitOptions } from './options.js';
 
 export function glslEntryName(m: ModuleDecl, name: string | undefined): string | undefined {
@@ -37,8 +41,8 @@ export function lowerForGlsl(
   entries: EntryOwner = 'module',
 ): ModuleDecl {
   const plan = spellingsOf(authored);
-  let m = lowerSubgroupsToOneLane(authored);
-  m = renamePredeclaredFunctions(m, 'glsl');
+  let m = lowerSubgroupsToOneLane(sealHostSymbols(authored, 'glsl'));
+  m = freeModuleObjectNames(renamePredeclaredFunctions(m, 'glsl'), plan);
   const hasStorage = m.bindings.some((b) => b.space === 'storage');
   const hasComputeEntry = m.funcs.some(
     (f) => f.stage === 'compute' || f.attrs?.some((a) => a.startsWith('@compute')),
@@ -72,8 +76,11 @@ export function lowerForGlsl(
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- preserve the deprecated option's existing loose-uniform contract.
   const blocks = opts?.emulateCompute ? plugged : lowerBareUniforms(plugged, plan.glsl);
   const legalized = hoistDiscardingCtorArgs(lowerUniformBlockValues(blocks));
+  const written = moveLocalPlaces(
+    lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(settleConstantInitializers(legalized)))),
+  );
   return inheritSpellings(
-    moveLocalPlaces(lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(legalized)))),
+    entries === 'module' ? settleIntegers(written, opts?.floatPrecision !== 'mediump') : written,
     authored,
   );
 }

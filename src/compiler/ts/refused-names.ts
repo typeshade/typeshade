@@ -1,96 +1,134 @@
 // Implements: Rule 12.4 (docs/language-design.md; traced in reqs/).
-import ts from 'typescript';
+import { NodeFlags, SyntaxKind } from 'typescript/ast';
+import type {
+  BindingName,
+  ForInitializer,
+  Identifier,
+  Node,
+  PropertyDeclaration,
+  PropertySignatureDeclaration,
+  SourceFile,
+  Statement,
+  VariableDeclarationList,
+  VariableStatement,
+} from 'typescript/ast';
+import {
+  isBlock,
+  isCaseClause,
+  isClassDeclaration,
+  isClassLikeDeclaration,
+  isDefaultClause,
+  isEnumDeclaration,
+  isForInStatement,
+  isForOfStatement,
+  isForStatement,
+  isFunctionDeclaration,
+  isFunctionLike,
+  isIdentifier,
+  isImportDeclaration,
+  isInterfaceDeclaration,
+  isModuleBlock,
+  isModuleDeclaration,
+  isNamedImports,
+  isParameterDeclaration,
+  isPropertyAccessExpression,
+  isPropertyAssignment,
+  isPropertyDeclaration,
+  isPropertySignatureDeclaration,
+  isSourceFile,
+  isTypeAliasDeclaration,
+  isTypeNode,
+  isTypeReferenceNode,
+  isVariableDeclarationList,
+  isVariableStatement,
+} from 'typescript/ast/is';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { refusalWithin } from './semantic.js';
+import { refusedTypesOf } from './type-map/refused-types.js';
+import { heritageTarget } from './syntax/heritage-target.js';
+import { isCodeSignature } from './syntax/code-signature.js';
 
 interface Range {
   readonly start: number;
   readonly end: number;
 }
 
-const rangeOf = (node: ts.Node, sourceFile: ts.SourceFile): Range => ({
+const rangeOf = (node: Node, sourceFile: SourceFile): Range => ({
   start: node.getStart(sourceFile),
   end: node.getEnd(),
 });
 
-function binds(pattern: ts.BindingName, name: string): boolean {
-  if (ts.isIdentifier(pattern)) return pattern.text === name;
-  return pattern.elements.some((e) => !ts.isOmittedExpression(e) && binds(e.name, name));
+function binds(pattern: BindingName, name: string): boolean {
+  if (isIdentifier(pattern)) return pattern.text === name;
+  return pattern.elements.some((e) => e.name !== undefined && binds(e.name, name));
 }
 
 function declaringStatement(
-  statements: readonly ts.Statement[],
+  statements: readonly Statement[],
   name: string,
   before?: number,
-): ts.Statement | undefined {
+): Statement | undefined {
   for (const s of statements) {
-    if (ts.isFunctionDeclaration(s) && s.name?.text === name) return s;
+    if (isFunctionDeclaration(s) && s.name?.text === name) return s;
     if (before !== undefined && s.getEnd() > before) continue;
-    if (ts.isClassDeclaration(s) && s.name?.text === name) return s;
-    if (ts.isEnumDeclaration(s) && s.name.text === name) return s;
-    if (!ts.isVariableStatement(s)) continue;
+    if (isClassDeclaration(s) && s.name?.text === name) return s;
+    if (isEnumDeclaration(s) && s.name.text === name) return s;
+    if (!isVariableStatement(s)) continue;
     if (s.declarationList.declarations.some((d) => binds(d.name, name))) return s;
   }
   return undefined;
 }
 
 function declaringList(
-  list: ts.ForInitializer | undefined,
+  list: ForInitializer | undefined,
   name: string,
-): ts.VariableDeclarationList | undefined {
-  if (list === undefined || !ts.isVariableDeclarationList(list)) return undefined;
+): VariableDeclarationList | undefined {
+  if (list === undefined || !isVariableDeclarationList(list)) return undefined;
   return list.declarations.some((d) => binds(d.name, name)) ? list : undefined;
 }
 
-function declaringVar(body: ts.Node, name: string): ts.VariableStatement | undefined {
-  let found: ts.VariableStatement | undefined;
-  const visit = (node: ts.Node): void => {
-    if (found !== undefined || ts.isFunctionLike(node) || ts.isClassLike(node)) return;
+function declaringVar(body: Node, name: string): VariableStatement | undefined {
+  let found: VariableStatement | undefined;
+  const visit = (node: Node): void => {
+    if (found !== undefined || isFunctionLike(node) || isClassLikeDeclaration(node)) return;
     if (
-      ts.isVariableStatement(node) &&
-      (node.declarationList.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) === 0 &&
+      isVariableStatement(node) &&
+      (node.declarationList.flags & (NodeFlags.Let | NodeFlags.Const)) === 0 &&
       node.declarationList.declarations.some((d) => binds(d.name, name))
     ) {
       found = node;
       return;
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
-  ts.forEachChild(body, visit);
+  body.forEachChild(visit);
   return found;
 }
 
-function declaringClassOrImport(
-  statements: readonly ts.Statement[],
-  name: string,
-): ts.Node | undefined {
+function declaringClassOrImport(statements: readonly Statement[], name: string): Node | undefined {
   for (const s of statements) {
-    if (ts.isClassDeclaration(s) && s.name?.text === name) return s;
-    const bindings = ts.isImportDeclaration(s) ? s.importClause?.namedBindings : undefined;
-    if (bindings === undefined || !ts.isNamedImports(bindings)) continue;
+    if (isClassDeclaration(s) && s.name?.text === name) return s;
+    const bindings = isImportDeclaration(s) ? s.importClause?.namedBindings : undefined;
+    if (bindings === undefined || !isNamedImports(bindings)) continue;
     if (bindings.elements.some((el) => el.name.text === name)) return s;
   }
   return undefined;
 }
 
-function visibleDeclaration(
-  use: ts.Node,
-  name: string,
-  sourceFile: ts.SourceFile,
-): ts.Node | undefined {
+function visibleDeclaration(use: Node, name: string, sourceFile: SourceFile): Node | undefined {
   const at = use.getStart(sourceFile);
-  for (let p: ts.Node | undefined = use.parent; p !== undefined; p = p.parent) {
-    let found: ts.Node | undefined;
-    if (ts.isBlock(p) || ts.isModuleBlock(p) || ts.isCaseClause(p) || ts.isDefaultClause(p)) {
+  for (let p: Node | undefined = use.parent; p !== undefined; p = p.parent) {
+    let found: Node | undefined;
+    if (isBlock(p) || isModuleBlock(p) || isCaseClause(p) || isDefaultClause(p)) {
       found =
         declaringStatement(p.statements, name, at) ?? declaringClassOrImport(p.statements, name);
-    } else if (ts.isForStatement(p) || ts.isForOfStatement(p) || ts.isForInStatement(p)) {
+    } else if (isForStatement(p) || isForOfStatement(p) || isForInStatement(p)) {
       found = declaringList(p.initializer, name);
-    } else if (ts.isFunctionLike(p)) {
+    } else if (isCodeSignature(p)) {
       found =
         p.parameters.find((q) => binds(q.name, name)) ??
         ('body' in p && p.body !== undefined ? declaringVar(p.body, name) : undefined);
-    } else if (ts.isSourceFile(p)) {
+    } else if (isSourceFile(p)) {
       found = declaringStatement(p.statements, name) ?? declaringClassOrImport(p.statements, name);
     }
     if (found !== undefined) return found;
@@ -100,7 +138,7 @@ function visibleDeclaration(
 
 const hasErrorWithin = (
   range: Range,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: readonly TsCompilerDiagnostic[],
 ): boolean =>
   diagnostics.some(
@@ -111,41 +149,41 @@ const hasErrorWithin = (
       d.start + d.length <= range.end,
   );
 
-function namesRead(declaration: ts.Node): ts.Identifier[] {
-  const initializers = ts.isVariableStatement(declaration)
+function namesRead(declaration: Node): Identifier[] {
+  const initializers = isVariableStatement(declaration)
     ? declaration.declarationList.declarations.map((d) => d.initializer)
-    : ts.isVariableDeclarationList(declaration)
+    : isVariableDeclarationList(declaration)
       ? declaration.declarations.map((d) => d.initializer)
-      : ts.isParameter(declaration)
+      : isParameterDeclaration(declaration)
         ? [declaration.initializer]
-        : ts.isClassDeclaration(declaration)
-          ? (declaration.heritageClauses ?? []).flatMap((h) => h.types.map((t) => t.expression))
+        : isClassDeclaration(declaration)
+          ? (declaration.heritageClauses ?? []).flatMap((h) => h.types.map(heritageTarget))
           : [];
-  const out: ts.Identifier[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isIdentifier(node)) {
+  const out: Identifier[] = [];
+  const visit = (node: Node): void => {
+    if (isIdentifier(node)) {
       const parent = node.parent;
       const isName =
-        (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
-        (ts.isPropertyAssignment(parent) && parent.name === node);
+        (isPropertyAccessExpression(parent) && parent.name === node) ||
+        (isPropertyAssignment(parent) && parent.name === node);
       if (!isName) out.push(node);
       return;
     }
-    if (ts.isTypeNode(node)) return;
-    ts.forEachChild(node, visit);
+    if (isTypeNode(node)) return;
+    node.forEachChild(visit);
   };
   for (const initializer of initializers) if (initializer !== undefined) visit(initializer);
   return out;
 }
 
-function typeNames(node: ts.Node, out: string[] = []): string[] {
-  if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName)) out.push(node.typeName.text);
-  ts.forEachChild(node, (child) => void typeNames(child, out));
+function typeNames(node: Node, out: string[] = []): string[] {
+  if (isTypeReferenceNode(node) && isIdentifier(node.typeName)) out.push(node.typeName.text);
+  node.forEachChild((child) => void typeNames(child, out));
   return out;
 }
 
-function typesNamed(declaration: ts.Node): string[] {
-  if (ts.isFunctionLike(declaration)) {
+function typesNamed(declaration: Node): string[] {
+  if (isCodeSignature(declaration)) {
     return [...declaration.parameters.map((p) => p.type), declaration.type].flatMap((t) =>
       t === undefined ? [] : typeNames(t),
     );
@@ -153,30 +191,31 @@ function typesNamed(declaration: ts.Node): string[] {
   return typeNames(declaration);
 }
 
-function typesHeld(declaration: ts.Statement): string[] {
-  if (ts.isTypeAliasDeclaration(declaration)) return typeNames(declaration.type);
-  const members: readonly ts.Node[] = ts.isInterfaceDeclaration(declaration)
-    ? declaration.members.filter(ts.isPropertySignature)
-    : ts.isClassDeclaration(declaration)
-      ? declaration.members.filter(ts.isPropertyDeclaration)
+function typesHeld(declaration: Statement): string[] {
+  if (isTypeAliasDeclaration(declaration)) return typeNames(declaration.type);
+  const members: readonly Node[] = isInterfaceDeclaration(declaration)
+    ? declaration.members.filter(isPropertySignatureDeclaration)
+    : isClassDeclaration(declaration)
+      ? declaration.members.filter(isPropertyDeclaration)
       : [];
   return members.flatMap((m) => {
-    const type = (m as ts.PropertySignature | ts.PropertyDeclaration).type;
+    const type = (m as PropertySignatureDeclaration | PropertyDeclaration).type;
     return type === undefined ? [] : typeNames(type);
   });
 }
 
 function typeRefused(
   name: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: readonly TsCompilerDiagnostic[],
   seen: Set<string> = new Set(),
 ): boolean {
+  if (refusedTypesOf(sourceFile)?.has(name) === true) return true;
   if (seen.has(name)) return false;
   seen.add(name);
   return sourceFile.statements.some(
     (s) =>
-      (ts.isInterfaceDeclaration(s) || ts.isTypeAliasDeclaration(s) || ts.isClassDeclaration(s)) &&
+      (isInterfaceDeclaration(s) || isTypeAliasDeclaration(s) || isClassDeclaration(s)) &&
       s.name?.text === name &&
       (hasErrorWithin(rangeOf(s, sourceFile), sourceFile, diagnostics) ||
         typesHeld(s).some((n) => typeRefused(n, sourceFile, diagnostics, seen))),
@@ -184,10 +223,10 @@ function typeRefused(
 }
 
 function refusedWithReason(
-  declaration: ts.Node,
-  sourceFile: ts.SourceFile,
+  declaration: Node,
+  sourceFile: SourceFile,
   diagnostics: readonly TsCompilerDiagnostic[],
-  seen: Set<ts.Node> = new Set(),
+  seen: Set<Node> = new Set(),
 ): boolean {
   if (hasErrorWithin(rangeOf(declaration, sourceFile), sourceFile, diagnostics)) return true;
   if (refusalWithin(declaration)) return true;
@@ -206,22 +245,22 @@ function refusedWithReason(
   });
 }
 
-function namespaceBodies(statements: readonly ts.Statement[], name: string): ts.Statement[][] {
-  const out: ts.Statement[][] = [];
+function namespaceBodies(statements: readonly Statement[], name: string): Statement[][] {
+  const out: Statement[][] = [];
   for (const s of statements) {
-    if (!ts.isModuleDeclaration(s) || !ts.isIdentifier(s.name) || s.name.text !== name) continue;
-    if (s.body !== undefined && ts.isModuleBlock(s.body)) out.push([...s.body.statements]);
-    else if (s.body !== undefined && ts.isModuleDeclaration(s.body)) out.push([s.body]);
+    if (!isModuleDeclaration(s) || !isIdentifier(s.name) || s.name.text !== name) continue;
+    if (s.body !== undefined && isModuleBlock(s.body)) out.push([...s.body.statements]);
+    else if (s.body !== undefined && isModuleDeclaration(s.body)) out.push([s.body]);
   }
   return out;
 }
 
-function namespaceMemberAt(use: ts.Node, sourceFile: ts.SourceFile): ts.Statement | undefined {
-  if (!ts.isIdentifier(use)) return undefined;
+function namespaceMemberAt(use: Node, sourceFile: SourceFile): Statement | undefined {
+  if (!isIdentifier(use)) return undefined;
   let bodies = namespaceBodies(sourceFile.statements, use.text);
-  for (let at: ts.Node = use; bodies.length > 0;) {
+  for (let at: Node = use; bodies.length > 0;) {
     const access = at.parent;
-    if (!ts.isPropertyAccessExpression(access) || access.expression !== at) return undefined;
+    if (!isPropertyAccessExpression(access) || access.expression !== at) return undefined;
     const member = access.name.text;
     const inner = bodies.flatMap((b) => namespaceBodies(b, member));
     if (inner.length > 0) {
@@ -241,25 +280,25 @@ function namespaceMemberAt(use: ts.Node, sourceFile: ts.SourceFile): ts.Statemen
 export function staticFieldRefused(
   owner: string,
   member: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: readonly TsCompilerDiagnostic[],
 ): boolean {
   let found = false;
-  const walk = (statements: readonly ts.Statement[], prefix: string): void => {
+  const walk = (statements: readonly Statement[], prefix: string): void => {
     for (const s of statements) {
-      if (ts.isModuleDeclaration(s) && ts.isIdentifier(s.name)) {
+      if (isModuleDeclaration(s) && isIdentifier(s.name)) {
         const inner = prefix === '' ? s.name.text : `${prefix}_${s.name.text}`;
-        if (s.body !== undefined && ts.isModuleBlock(s.body)) walk(s.body.statements, inner);
-        else if (s.body !== undefined && ts.isModuleDeclaration(s.body)) walk([s.body], inner);
+        if (s.body !== undefined && isModuleBlock(s.body)) walk(s.body.statements, inner);
+        else if (s.body !== undefined && isModuleDeclaration(s.body)) walk([s.body], inner);
         continue;
       }
-      if (!ts.isClassDeclaration(s) || s.name === undefined) continue;
+      if (!isClassDeclaration(s) || s.name === undefined) continue;
       if ((prefix === '' ? s.name.text : `${prefix}_${s.name.text}`) !== owner) continue;
       found ||= s.members.some(
         (m) =>
-          ts.isPropertyDeclaration(m) &&
+          isPropertyDeclaration(m) &&
           m.name.getText(sourceFile) === member &&
-          (ts.getModifiers(m)?.some((k) => k.kind === ts.SyntaxKind.StaticKeyword) ?? false) &&
+          (m.getModifiers()?.some((k) => k.kind === SyntaxKind.StaticKeyword) ?? false) &&
           hasErrorWithin(rangeOf(m, sourceFile), sourceFile, diagnostics),
       );
     }
@@ -269,9 +308,9 @@ export function staticFieldRefused(
 }
 
 export function unknownNameAlreadyReported(
-  use: ts.Node,
+  use: Node,
   name: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: readonly TsCompilerDiagnostic[],
 ): boolean {
   if (hasErrorWithin(rangeOf(use, sourceFile), sourceFile, diagnostics)) return true;
@@ -282,15 +321,15 @@ export function unknownNameAlreadyReported(
 }
 
 export function variableRefused(
-  decl: ts.Node,
-  sourceFile: ts.SourceFile,
+  decl: Node,
+  sourceFile: SourceFile,
   diagnostics: readonly TsCompilerDiagnostic[],
 ): boolean {
-  for (let at: ts.Node | undefined = decl; at !== undefined; at = at.parent) {
+  for (let at: Node | undefined = decl; at !== undefined; at = at.parent) {
     if (
-      ts.isVariableStatement(at) ||
-      ts.isParameter(at) ||
-      (ts.isVariableDeclarationList(at) && !ts.isVariableStatement(at.parent))
+      isVariableStatement(at) ||
+      isParameterDeclaration(at) ||
+      (isVariableDeclarationList(at) && !isVariableStatement(at.parent))
     )
       return refusedWithReason(at, sourceFile, diagnostics);
   }

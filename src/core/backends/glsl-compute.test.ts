@@ -90,7 +90,7 @@ describe('glsl-es300 — compute → fragment-GPGPU lowering (emulateCompute)', 
     // the output storage write → an R32UI draw buffer (out uint @location 0)
     expect(fs).toMatch(/layout\(location = 0\) out uint \w+;/);
     // the read storage array → a data texture sampled with texelFetch (storage-emul reuse)
-    expect(fs).toContain('uniform sampler2D feat_data;');
+    expect(fs).toContain('uniform highp sampler2D feat_data;');
     expect(fs).toContain('_sfetch(feat_data,');
     // u_count survives as a bare default-block uniform (gated behind emulateCompute)
     expect(fs).toContain('uniform uvec4 u_count;');
@@ -99,12 +99,12 @@ describe('glsl-es300 — compute → fragment-GPGPU lowering (emulateCompute)', 
     expect(fs).toMatch(/floor/);
     expect(fs).toContain('u_count.y');
     // the packed colour is written bit-exact. GLSL ES 3.00 has NO packUnorm4x8 (4.00/3.10
-    // only), so pack4x8unorm lowers to the hand-inlined floor(0.5 + clamp(v,0,1)*255) byte
+    // only), so pack4x8unorm calls a helper that computes floor(0.5 + clamp(v,0,1)*255) byte
     // pack — WGSL's own formula, rather than a round() whose exact half a driver may resolve
     // either way (#141)
     // (verified byte-equal vs the oracle on real WebGL2 — the _compute-parity gate).
     expect(fs).not.toContain('packUnorm4x8('); // not a GLSL ES 3.00 builtin
-    expect(fs).toContain('floor(0.5 + clamp('); // the hand-inlined byte pack, WGSL's own rule
+    expect(fs).toContain('floor(0.5 + clamp('); // the byte pack of the helper, WGSL's own rule
     expect(fs).toContain('255.0');
     expect(fs).toContain('<< 24'); // the alpha byte shifted to the high bits
     // the per-fid guard early-out lowers to discard

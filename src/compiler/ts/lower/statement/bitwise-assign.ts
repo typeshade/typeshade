@@ -8,10 +8,12 @@ import {
 } from '../../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { takesIntLiteral } from '../written-type.js';
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, SourceFile } from 'typescript/ast';
 import { shiftAmountMessage } from '../../shift-amount.js';
 import type { BinOp, Stmt } from '../../../../core/ir/nodes.js';
 import { u32T } from '../../../../core/ir/types.js';
+import { retargetLength } from '../../length-read.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { LoweringScope, authorTypeText } from '../../context.js';
 import { finishAccessorWrite, lowerAccessorTarget, refuseReadonlyWrite } from '../class-access.js';
@@ -32,21 +34,22 @@ import { foldNumericLit } from '../../lit-coerce.js';
 import { constShiftAmountOutOfRange } from '../../loop-bound/const-proofs.js';
 import { foldShiftAmount } from '../../loop-bound/shift-amount-fold.js';
 import { TS_CODES } from '../../codes.js';
+import { untypedIntegerAt } from '../../untyped-integer.js';
 import { pushDiag } from '../push-diag.js';
 import { lowerLValue } from './lvalue.js';
 import { undecidedTarget } from './undecided-target.js';
 
-export function bitwiseAssignOp(kind: ts.SyntaxKind): BinOp | undefined {
+export function bitwiseAssignOp(kind: SyntaxKind): BinOp | undefined {
   switch (kind) {
-    case ts.SyntaxKind.AmpersandEqualsToken:
+    case SyntaxKind.AmpersandEqualsToken:
       return '&';
-    case ts.SyntaxKind.BarEqualsToken:
+    case SyntaxKind.BarEqualsToken:
       return '|';
-    case ts.SyntaxKind.CaretEqualsToken:
+    case SyntaxKind.CaretEqualsToken:
       return '^';
-    case ts.SyntaxKind.LessThanLessThanEqualsToken:
+    case SyntaxKind.LessThanLessThanEqualsToken:
       return '<<';
-    case ts.SyntaxKind.GreaterThanGreaterThanEqualsToken:
+    case SyntaxKind.GreaterThanGreaterThanEqualsToken:
       return '>>';
     default:
       return undefined;
@@ -54,10 +57,10 @@ export function bitwiseAssignOp(kind: ts.SyntaxKind): BinOp | undefined {
 }
 
 export function lowerBitwiseAssignOp(
-  left: ts.Expression,
+  left: Expression,
   bop: BinOp,
-  right: ts.Expression,
-  sourceFile: ts.SourceFile,
+  right: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
@@ -71,10 +74,10 @@ export function lowerBitwiseAssignOp(
 
 function lowerBitwiseAssignOpTo(
   accessor: AccessorTarget | 'not-an-accessor',
-  left: ts.Expression,
+  left: Expression,
   bop: BinOp,
-  right: ts.Expression,
-  sourceFile: ts.SourceFile,
+  right: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
@@ -137,6 +140,7 @@ function lowerBitwiseAssignOpTo(
     if (!isShift && reportIntLitRange(value, right, want, sourceFile, diagnostics))
       return undefined;
   }
+  value = retargetLength(untypedIntegerAt(value, right, want), want);
   const folded = foldNumericLit(
     abstractTreeOf(right)?.integerWritten === true ? (abstractLiteralOf(value) ?? value) : value,
   );

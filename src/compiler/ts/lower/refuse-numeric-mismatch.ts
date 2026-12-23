@@ -1,4 +1,6 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, SourceFile } from 'typescript/ast';
+import { isBinaryExpression } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { TS_CODES } from '../codes.js';
 import {
@@ -11,14 +13,17 @@ import { intLiteralRangeMessage } from '../int-range.js';
 import { numericMismatch } from '../numeric.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { TsCompilerDiagnostic } from '../source-file.js';
+import { typeAsWritten } from '../widen-to-double.js';
 import { skipParens } from './expression/parentheses.js';
 import { pushDiag } from './push-diag.js';
+import { isLiteralOne } from '../abstract-const/literal-one.js';
+import type { BinaryParts } from './expression/binary-parts.js';
 
 function refusePastRange(
   written: Expr,
-  writtenNode: ts.Expression,
+  writtenNode: Expression,
   peer: Expr,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   if (typeKey(written.type) !== 'f32' || !isIntScalar(peer.type)) return false;
@@ -27,10 +32,10 @@ function refusePastRange(
 
 export function refuseLiteralPastPeer(
   left: Expr,
-  leftNode: ts.Expression,
+  leftNode: Expression,
   right: Expr,
-  rightNode: ts.Expression,
-  sourceFile: ts.SourceFile,
+  rightNode: Expression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   return (
@@ -43,39 +48,42 @@ export function refuseNumericMismatch(
   op: string,
   left: Expr,
   right: Expr,
-  at: ts.BinaryExpression,
-  sourceFile: ts.SourceFile,
+  at: BinaryParts,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
-  if (refuseLiteralPastPeer(left, at.left, right, at.right, sourceFile, diagnostics)) return;
+  const pastPeer = isLiteralOne(at.right)
+    ? refusePastRange(left, at.left, right, sourceFile, diagnostics)
+    : refuseLiteralPastPeer(left, at.left, right, at.right, sourceFile, diagnostics);
+  if (pastPeer) return;
   pushDiag(
     diagnostics,
     sourceFile,
-    at,
-    numericMismatch(op, left.type, right.type),
+    at.site,
+    numericMismatch(op, typeAsWritten(left), typeAsWritten(right)),
     TS_CODES.TYPE_MISMATCH,
   );
 }
 
 const ARITHMETIC_FOLDS = new Set([
-  ts.SyntaxKind.PlusToken,
-  ts.SyntaxKind.MinusToken,
-  ts.SyntaxKind.AsteriskToken,
-  ts.SyntaxKind.SlashToken,
-  ts.SyntaxKind.PercentToken,
+  SyntaxKind.PlusToken,
+  SyntaxKind.MinusToken,
+  SyntaxKind.AsteriskToken,
+  SyntaxKind.SlashToken,
+  SyntaxKind.PercentToken,
 ]);
 
-function isArithmeticFold(node: ts.Expression): boolean {
+function isArithmeticFold(node: Expression): boolean {
   const inner = skipParens(node);
-  return ts.isBinaryExpression(inner) && ARITHMETIC_FOLDS.has(inner.operatorToken.kind);
+  return isBinaryExpression(inner) && ARITHMETIC_FOLDS.has(inner.operatorToken.kind);
 }
 
 export function refuseKindlessPastTypedPeer(
   left: Expr,
-  leftNode: ts.Expression,
+  leftNode: Expression,
   right: Expr,
-  rightNode: ts.Expression,
-  sourceFile: ts.SourceFile,
+  rightNode: Expression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   for (const [written, node, peer] of [

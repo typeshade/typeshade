@@ -1,4 +1,4 @@
-import type { Expr } from '../../ir/nodes.js';
+import type { Expr, FuncDecl } from '../../ir/nodes.js';
 import { type ShaderType, typeKey } from '../../ir/types.js';
 import { refuse, shown } from './refusal.js';
 
@@ -19,6 +19,13 @@ export const call = (fn: string, args: readonly Expr[], type: ShaderType): Expr 
   type,
   fn,
   args,
+});
+export const callOf = (decl: FuncDecl, args: readonly Expr[]): Expr => ({
+  op: 'call',
+  type: decl.ret,
+  fn: decl.name,
+  args,
+  declRef: decl,
 });
 export const cmp = (cop: '<' | '>', a: Expr, b: Expr): Expr => ({
   op: 'compare',

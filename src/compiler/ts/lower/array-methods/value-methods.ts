@@ -1,27 +1,35 @@
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import type ts from 'typescript';
+import type { CallExpression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
-import { boolT, i32T, u32T, voidT } from '../../../../core/ir/types.js';
+import { boolT, f32T, i32T, isF64, u32T, voidT } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, writableRemedy, type LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
 import { lowerScalarCast } from '../../numeric.js';
 import { retargetDeclaredIntLit } from '../../lit-coerce.js';
+import { widenToDouble } from '../../widen-to-double.js';
 import { spanOf } from '../../span.js';
 import { searchElementRefusal, sharedFillRefusal } from './value-refusals.js';
 import { push } from './push.js';
 import { refuseSearchReadings } from './search-readings.js';
 import { pathRoot, rebase, pathKey } from './capture-path.js';
 import { I32_MAX, KERNEL_LOOPS } from './loop-limits.js';
+import { lowerIntoPlace } from '../counter-reading.js';
+import { fixedLengthOf } from '../fixed-length.js';
 
 type ValueMethod = 'fill' | 'indexOf' | 'lastIndexOf' | 'includes';
 
+const SEARCHED: ReadonlySet<string> = new Set(['f32', 'f64', 'i32', 'u32', 'bool']);
+
+const asSingle = (x: Expr): Expr =>
+  isF64(x.type) ? { op: 'call', type: f32T, fn: 'f32', args: [x] } : x;
+
 export function lowerValueMethod(
-  node: ts.CallExpression,
-  callee: ts.PropertyAccessExpression,
+  node: CallExpression,
+  callee: PropertyAccessExpression,
   recv: Expr,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -55,8 +63,8 @@ export function lowerValueMethod(
     );
   }
   const search = method !== 'fill';
-  const scalar = elem.kind === 'scalar' ? elem.scalar : undefined;
-  if (search && scalar !== 'f32' && scalar !== 'i32' && scalar !== 'u32' && scalar !== 'bool') {
+  const scalar = isF64(elem) ? 'f64' : elem.kind === 'scalar' ? elem.scalar : undefined;
+  if (search && (scalar === undefined || !SEARCHED.has(scalar))) {
     return searchElementRefusal(elem, shown, recvText, callee.name, sourceFile, diagnostics);
   }
   if (scope.owner() === undefined) {
@@ -70,9 +78,10 @@ export function lowerValueMethod(
     );
   }
   const arg = args[0]!;
-  const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics, elem);
+  const lowered = lowerIntoPlace(arg, elem, sourceFile, scope, diagnostics);
   if (lowered === undefined) return undefined;
-  const value = retargetDeclaredIntLit(lowered, arg, elem);
+  const typed = retargetDeclaredIntLit(lowered, arg, elem);
+  const value = search && isF64(elem) ? widenToDouble(typed) : typed;
   if (typeKey(value.type) !== typeKey(elem)) {
     return push(
       diagnostics,
@@ -180,11 +189,9 @@ export function lowerValueMethod(
       const i: Expr = { op: 'varref', type: counterT, name: counter };
       const index: Expr = kernel ? (lowerScalarCast('i32', i) as Expr) : i;
       const length: Expr = { op: 'call', type: u32T, fn: 'arrayLength', args: [arrayIn] };
-      const bound: Expr = fixed
-        ? lit(i32T, arrayType.size!)
-        : kernel
-          ? length
-          : (lowerScalarCast('i32', length) as Expr);
+      const bound: Expr =
+        fixedLengthOf(arrayType, 'i32', scope) ??
+        (kernel ? length : (lowerScalarCast('i32', length) as Expr));
       const at = (idx: Expr): Expr => ({ op: 'index', type: elem, base: arrayIn, idx });
       const v: Expr = { op: 'param', type: elem, name: valueName };
       const loop = (body: Stmt[]): Stmt => ({
@@ -209,14 +216,14 @@ export function lowerValueMethod(
           op: 'binop',
           type: u32T,
           bop: '&',
-          a: { op: 'call', type: u32T, fn: 'bitcastU32', args: [x] },
+          a: { op: 'call', type: u32T, fn: 'bitcastU32', args: [asSingle(x)] },
           b: lit(u32T, 0x7fffffff),
         },
         b: lit(u32T, 0x7f800000),
       });
       const same = (x: Expr): Expr => {
         const eq: Expr = { op: 'compare', type: boolT, cop: '==', a: x, b: v };
-        return method === 'includes' && scalar === 'f32'
+        return method === 'includes' && (scalar === 'f32' || scalar === 'f64')
           ? {
               op: 'logical',
               type: boolT,

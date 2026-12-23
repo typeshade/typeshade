@@ -38,7 +38,6 @@ describe('profileEmit', () => {
       'fp64Lower',
       'selectComposite',
       'lowerEmptyStructs',
-      'spellExterns',
       'preOptimize',
       'optimize',
       'settleConstExprs',

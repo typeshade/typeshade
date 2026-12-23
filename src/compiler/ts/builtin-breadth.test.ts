@@ -81,10 +81,7 @@ describe('builtin breadth: geometry, matrices and exponents', () => {
       [12, 2, 1, 1],
     );
     expect(r.wgsl).toContain('let e = ldexp(1.5, 3);');
-    expect(r.glsl?.fragment).toContain(
-      'vec2 v = (vec2(1.0, 2.0) * intBitsToFloat(((ivec2(1, -1) >> 1) + 127) << 23) * ' +
-        'intBitsToFloat(((ivec2(1, -1) - (ivec2(1, -1) >> 1)) + 127) << 23));',
-    );
+    expect(r.glsl?.fragment).toContain('vec2 v = _ldexp(vec2(1.0, 2.0), ivec2(1, -1));');
   });
 });
 
@@ -160,12 +157,21 @@ describe('builtin breadth: the bit builtins', () => {
     );
     expect(r.wgsl).toContain('let a = extractBits(u.k, 4u, 8u);');
     expect(r.wgsl).toContain('let b = insertBits(u.k, 15u, 4u, 4u);');
-    expect(r.glsl?.fragment).toContain('uint a = _xbits(u.k, 4u, 8u);');
+    expect(r.glsl?.fragment).toContain('uint a = ((u.k >> 4u) & 255u);');
     expect(r.glsl?.fragment).toContain('uint b = _ibits(u.k, 15u, 4u, 4u);');
-    expect(r.glsl?.fragment).toContain('int c = _xbits(u.s, 1u, 4u);');
+    expect(r.glsl?.fragment).toContain('int c = ((u.s << 27u) >> 28u);');
+    expect(r.glsl?.fragment).not.toContain('_xbits');
+    expect(r.glsl?.fragment).toContain('uint _ibits(uint e, uint n, uint o, uint c) {');
+  });
+
+  it('extractBits by an offset of the run calls the helper of its type', () => {
+    const r = agree(
+      FS(`  const at = u.k & 1
+  return vec4(f32(extractBits(u.k, at, 8)), f32(extractBits(u.s, at + 1, 4)), 0., 0.)`),
+      [240, -4, 0, 0],
+    );
     expect(r.glsl?.fragment).toContain('uint _xbits(uint e, uint o, uint c) {');
     expect(r.glsl?.fragment).toContain('int _xbits(int e, uint o, uint c) {');
-    expect(r.glsl?.fragment).toContain('uint _ibits(uint e, uint n, uint o, uint c) {');
   });
 
   it('componentwise over an integer vector, with the vector GLSL spellings', () => {

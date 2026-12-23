@@ -17,6 +17,7 @@ export {
   type Layout,
 } from '../../core/host-entry.js';
 export { callDraw } from './draw.js';
+export { refuseHostCall } from '../../core/host-call-refusal.js';
 export type { FragmentEntry } from '../../core/fragment-entry.js';
 export {
   callKernel,
@@ -29,7 +30,7 @@ export { siteWanted, siteWantedFor } from '../../core/host-kernel/site-wanted.js
 export { configure } from '../../core/resident.js';
 export type { Pack } from '../../core/manifest-types.js';
 export type { Texture } from '../resources.js';
-export { exportedBinding, type Buffer, type Uniform } from '../resource.js';
+export { exportedBinding, structResults, type Buffer, type Uniform } from '../resource.js';
 export type {
   f32,
   f64,

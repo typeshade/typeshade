@@ -87,6 +87,8 @@ it('reports only the supplied WebGL context and leaves it owned by the host', as
     RENDERER: 2,
     createTransformFeedback: () => ({}),
     getParameter: () => 'supplied',
+    fenceSync: () => ({}),
+    isSync: () => true,
     getExtension: (name: string) => (name === 'WEBGL_lose_context' ? { loseContext } : null),
   };
   const device = await createDevice({ device: gl });

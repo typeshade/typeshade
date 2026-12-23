@@ -1,111 +1,135 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Identifier, Node, VariableDeclaration } from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isAsExpression,
+  isBinaryExpression,
+  isCallExpression,
+  isConditionalExpression,
+  isElementAccessExpression,
+  isIdentifier,
+  isModuleBlock,
+  isNonNullExpression,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+  isSatisfiesExpression,
+  isSpreadElement,
+  isTypeAssertion,
+  isVariableDeclaration,
+  isVariableStatement,
+} from 'typescript/ast/is';
+import { namespaceMemberOf } from '../file-function.js';
 import { skipParenUp } from './syntax-lookup.js';
 import { destructuringSource, skipParenNodes } from './written-syntax.js';
+import { callsConstructor } from './constructor-callee.js';
 
 export interface ElementStore {
-  readonly root: ts.Identifier;
-  readonly expr: ts.Expression;
+  readonly root: Identifier;
+  readonly expr: Expression;
   readonly exact: boolean;
 }
 
-type DeclarationOf = (id: ts.Identifier) => ts.Node | undefined;
+type DeclarationOf = (id: Identifier) => Node | undefined;
 
 const TYPED_AGGREGATE = /^(vec[234]|mat[234](x[234])?|array)[fiuh]?$/;
 
-function typedAggregate(d: ts.Node | undefined): boolean {
-  if (d === undefined || !ts.isVariableDeclaration(d) || d.initializer === undefined) return false;
+function typedAggregate(d: Node | undefined): boolean {
+  if (d === undefined || !isVariableDeclaration(d) || d.initializer === undefined) return false;
   const init = skipParenNodes(d.initializer);
-  return (
-    ts.isCallExpression(init) &&
-    ts.isIdentifier(init.expression) &&
-    TYPED_AGGREGATE.test(init.expression.text)
-  );
+  return callsConstructor(init, TYPED_AGGREGATE);
 }
 
-function bare(e: ts.Expression): ts.Expression {
+function bare(e: Expression): Expression {
   let n = e;
   while (
-    ts.isParenthesizedExpression(n) ||
-    ts.isNonNullExpression(n) ||
-    ts.isAsExpression(n) ||
-    ts.isSatisfiesExpression(n) ||
-    ts.isTypeAssertionExpression(n)
+    isParenthesizedExpression(n) ||
+    isNonNullExpression(n) ||
+    isAsExpression(n) ||
+    isSatisfiesExpression(n) ||
+    isTypeAssertion(n)
   ) {
     n = n.expression;
   }
   return n;
 }
 
-function rootOf(n: ts.Expression): ts.Identifier | undefined {
+function rootOf(n: Expression): Identifier | undefined {
   let root = bare(n);
-  while (ts.isElementAccessExpression(root)) root = bare(root.expression);
-  return ts.isIdentifier(root) ? root : undefined;
+  while (isElementAccessExpression(root)) root = bare(root.expression);
+  return isIdentifier(root) ? root : undefined;
 }
 
-function filled(n: ts.Node): ElementStore | undefined {
-  if (!ts.isCallExpression(n) || n.arguments.length === 0) return undefined;
+function filled(n: Node): ElementStore | undefined {
+  if (!isCallExpression(n) || n.arguments.length === 0) return undefined;
   const callee = n.expression;
-  if (!ts.isPropertyAccessExpression(callee) || callee.name.text !== 'fill') return undefined;
+  if (!isPropertyAccessExpression(callee) || callee.name.text !== 'fill') return undefined;
   const root = rootOf(callee.expression);
   if (root === undefined) return undefined;
-  return { root, expr: n.arguments[0]!, exact: bare(callee.expression) === root };
+  return {
+    root,
+    expr: n.arguments[0]!,
+    exact: bare(callee.expression) === root,
+  };
 }
 
-function storeAt(n: ts.Node): ElementStore | undefined {
-  if (!ts.isElementAccessExpression(n)) return filled(n);
+function storeAt(n: Node): ElementStore | undefined {
+  if (!isElementAccessExpression(n)) return filled(n);
   const root = rootOf(n);
   if (root === undefined) return undefined;
   const up = skipParenUp(n);
   const p = up.parent;
   if (
-    ts.isBinaryExpression(p) &&
+    isBinaryExpression(p) &&
     p.left === up &&
-    p.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-    p.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+    p.operatorToken.kind >= SyntaxKind.FirstAssignment &&
+    p.operatorToken.kind <= SyntaxKind.LastAssignment
   ) {
-    const exact = p.operatorToken.kind === ts.SyntaxKind.EqualsToken && bare(n.expression) === root;
+    const exact = p.operatorToken.kind === SyntaxKind.EqualsToken && bare(n.expression) === root;
     return { root, expr: p.right, exact };
   }
   const pattern = destructuringSource(up);
   return pattern === undefined ? undefined : { root, expr: pattern, exact: false };
 }
 
-export function elementStore(n: ts.Node, declarationOf: DeclarationOf): ElementStore | undefined {
+export function elementStore(n: Node, declarationOf: DeclarationOf): ElementStore | undefined {
   const store = storeAt(n);
   return store === undefined || typedAggregate(declarationOf(store.root)) ? undefined : store;
 }
 
 interface Stored {
-  readonly d: ts.Node;
-  readonly exprs: readonly ts.Expression[];
+  readonly d: Node;
+  readonly exprs: readonly Expression[];
 }
 
-function sharedNames(e: ts.Expression, declarationOf: DeclarationOf, out: Set<ts.Node>): void {
+function sharedNames(e: Expression, declarationOf: DeclarationOf, out: Set<Node>): void {
   const n = bare(e);
-  if (ts.isIdentifier(n)) {
+  if (isIdentifier(n)) {
     const found = declarationOf(n);
     if (found !== undefined) out.add(found);
-  } else if (ts.isConditionalExpression(n)) {
+  } else if (isPropertyAccessExpression(n)) {
+    const found = namespaceMemberOf(n);
+    if (found !== undefined) out.add(found);
+  } else if (isConditionalExpression(n)) {
     sharedNames(n.whenTrue, declarationOf, out);
     sharedNames(n.whenFalse, declarationOf, out);
-  } else if (ts.isCallExpression(n)) {
+  } else if (isCallExpression(n)) {
     for (const a of n.arguments) sharedNames(a, declarationOf, out);
   }
 }
 
-export type Sharers = (root: ts.Node | undefined) => ReadonlySet<ts.Node>;
+export type Sharers = (root: Node | undefined) => ReadonlySet<Node>;
 
 export function sharersOf(stored: readonly Stored[], declarationOf: DeclarationOf): Sharers {
   const mentioned = stored.map(({ d, exprs }) => {
-    const out = new Set<ts.Node>();
+    const out = new Set<Node>();
     for (const e of exprs) sharedNames(e, declarationOf, out);
     return [d, out] as const;
   });
-  const memo = new Map<ts.Node | undefined, ReadonlySet<ts.Node>>();
+  const memo = new Map<Node | undefined, ReadonlySet<Node>>();
   return (root) => {
     const known = memo.get(root);
     if (known !== undefined) return known;
-    const sharers = new Set<ts.Node>(root === undefined ? [] : [root]);
+    const sharers = new Set<Node>(root === undefined ? [] : [root]);
     for (let grew = true; grew;) {
       grew = false;
       for (const [d, reads] of mentioned) {
@@ -126,41 +150,57 @@ export interface ElementReads {
 }
 
 export interface ElementSources {
-  readonly values: readonly ts.Expression[];
+  readonly values: readonly Expression[];
   readonly opaque: boolean;
 }
 
+function namedArray(e: Expression, declarationOf: DeclarationOf): Node | undefined {
+  if (isIdentifier(e)) return declarationOf(e);
+  return isPropertyAccessExpression(e) ? namespaceMemberOf(e) : undefined;
+}
+
+function inNamespace(d: VariableDeclaration): boolean {
+  const statement = d.parent.parent;
+  return isVariableStatement(statement) && isModuleBlock(statement.parent);
+}
+
 export function elementSources(
-  array: ts.Expression,
+  array: Expression,
   reads: ElementReads,
   declarationOf: DeclarationOf,
-  storedOf: (d: ts.VariableDeclaration) => readonly (ts.Expression | undefined)[],
+  storedOf: (d: VariableDeclaration) => readonly (Expression | undefined)[],
 ): ElementSources | undefined {
   const root = bare(array);
-  const d = ts.isIdentifier(root) ? declarationOf(root) : undefined;
-  if (d === undefined || !ts.isVariableDeclaration(d) || typedAggregate(d)) return undefined;
+  const d = namedArray(root, declarationOf);
+  if (d === undefined || !isVariableDeclaration(d) || typedAggregate(d)) return undefined;
   const sharers = reads.sharers(d);
-  const values: ts.Expression[] = [];
+  const values: Expression[] = [];
   let opaque = false;
+  let localElements = false;
+  let namesMember = false;
   for (const s of reads.stores) {
     if (!sharers.has(declarationOf(s.root)!)) continue;
+    localElements = true;
     if (s.exact) values.push(s.expr);
     else opaque = true;
   }
   for (const sharer of sharers) {
-    if (!ts.isVariableDeclaration(sharer)) {
+    if (!isVariableDeclaration(sharer)) {
       opaque = true;
       continue;
     }
     for (const stored of storedOf(sharer)) {
       const e = stored === undefined ? undefined : bare(stored);
-      if (e !== undefined && ts.isArrayLiteralExpression(e)) {
-        if (e.elements.some(ts.isSpreadElement)) opaque = true;
+      if (e !== undefined && isPropertyAccessExpression(e)) namesMember = true;
+      if (e !== undefined && isArrayLiteralExpression(e)) {
+        if (e.elements.some(isSpreadElement)) opaque = true;
+        if (!inNamespace(sharer)) localElements = true;
         values.push(...e.elements);
-      } else if (e === undefined || !ts.isIdentifier(e) || !sharers.has(declarationOf(e)!)) {
+      } else if (e === undefined || !sharers.has(namedArray(e, declarationOf)!)) {
         opaque = true;
       }
     }
   }
-  return { values, opaque };
+  const mixed = localElements && namesMember && !inNamespace(d);
+  return { values, opaque: opaque || mixed };
 }

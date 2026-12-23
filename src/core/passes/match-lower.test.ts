@@ -57,6 +57,14 @@ describe('lowerModule for-loop header guard', () => {
     const m = loopWithUpdate({ s: 'assignOp', target: counter('k'), bop: '+', expr: picked() });
     expect(() => lowerModule(m)).toThrow(HEADER_REFUSAL);
   });
+
+  it('refuses one in a loop inside another statement', () => {
+    const m = loopWithUpdate({ s: 'assign', target: counter('k'), expr: picked() });
+    const yes: Expr = { op: 'lit', type: { kind: 'scalar', scalar: 'bool' }, value: true };
+    const body: Stmt[] = [{ s: 'if', arms: [{ cond: yes, body: m.funcs[0]!.body }] }];
+    const nested = { ...m, funcs: [{ ...m.funcs[0]!, body }] };
+    expect(() => lowerModule(nested)).toThrow(HEADER_REFUSAL);
+  });
 });
 
 describe('lowerModule slot names', () => {

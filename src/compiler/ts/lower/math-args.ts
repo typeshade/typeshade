@@ -1,17 +1,18 @@
 // Implements: Rule 9.2 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import type { CallExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText } from '../context.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
-import { F64_SCALAR_TWINS, F64_VEC_REDUCTIONS, F64_VEC_TWINS } from '../../../core/fp64/twins.js';
+import { F64_BUILTINS, F64_DERIVATIVES, F64_VECTOR_BUILTINS } from '../../../core/fp64/twins.js';
 import { COREDEF } from '../../../core/builtins/coredef.js';
 import { supportedRows } from '../../../core/builtins/resolve.js';
 import { scalarDomain, valueRowTypes } from '../../../core/builtins/row-types.js';
 import { MATH_FN_ARITY } from '../math-alias.js';
+import { typeAsWritten } from '../widen-to-double.js';
 
 type Elem = 'f32' | 'i32' | 'u32' | 'bool' | 'f64';
 
@@ -133,6 +134,10 @@ function derivedSpec(name: string): Spec | undefined {
   };
 }
 
+function takesDouble(name: string): boolean {
+  return F64_BUILTINS.has(name) || F64_VECTOR_BUILTINS.has(name) || F64_DERIVATIVES.has(name);
+}
+
 export const MATH_ARG_SPECS: Readonly<Record<string, Spec>> = (() => {
   const out: Record<string, Spec> = { ...UNDERIVED_SPECS };
   for (const name of Object.keys(MATH_FN_ARITY)) {
@@ -140,12 +145,23 @@ export const MATH_ARG_SPECS: Readonly<Record<string, Spec>> = (() => {
     const spec = derivedSpec(name);
     if (spec !== undefined) out[name] = spec;
   }
+  for (const [name, spec] of Object.entries(out)) {
+    if (!takesDouble(name)) out[name] = { ...spec, elems: spec.elems.filter((e) => e !== 'f64') };
+  }
   return out;
 })();
 
 export function mathTakesElem(fn: string, elem: string): boolean {
   const spec = MATH_ARG_SPECS[fn];
   return spec === undefined || (spec.elems as readonly string[]).includes(elem);
+}
+
+export function mathTakesScalarAt(fn: string, index: number, width: number): boolean {
+  const spec = MATH_ARG_SPECS[fn];
+  if (spec === undefined) return false;
+  const role = spec.roles?.[index] ?? 'same';
+  if (spec.vector === true) return role === 'scalar';
+  return role === 'sameOrScalar' || role === 'scalar' || (role === 'same' && width === 1);
 }
 
 const VEC_SUFFIX: Readonly<Record<string, string>> = {
@@ -161,22 +177,24 @@ function vectorSpelling(elem: Elem, n: number): string {
 }
 
 function classWord(elems: readonly Elem[]): string {
-  if (elems === FLOAT) return 'an f32, or a vector of them';
-  if (elems === INT) return 'an i32 or u32, or a vector of them';
-  if (elems === SIGNED) return 'an f32 or i32, or a vector of them';
-  return 'a number, or a vector of them';
+  if (!elems.includes('f32')) return 'an i32 or u32, or a vector of them';
+  if (elems.includes('u32')) return 'a number, or a vector of them';
+  if (elems.includes('i32')) return 'an f32 or i32, or a vector of them';
+  return 'an f32, or a vector of them';
+}
+
+function splatFix(scalar: Shape, vector: Shape): string {
+  const splat = vectorSpelling(vector.elem, vector.n);
+  if (scalar.elem === vector.elem) return ` Splat the scalar to the vector's size: ${splat}(x).`;
+  return scalar.elem === 'f32' && vector.elem === 'f64'
+    ? ` Splat the scalar to the vector's size as doubles: ${splat}(f64(x)).`
+    : '';
 }
 
 function sameFix(first: Shape, other: Shape, elems: readonly Elem[], arg: string): string {
-  if (first.elem === other.elem) {
-    if (first.n !== 1 && other.n === 1) {
-      return ` Splat the scalar to the vector's size: ${vectorSpelling(first.elem, first.n)}(x).`;
-    }
-    if (first.n === 1 && other.n !== 1) {
-      return ` Splat the scalar to the vector's size: ${vectorSpelling(other.elem, other.n)}(x).`;
-    }
-    return ' Give the vectors one size.';
-  }
+  if (first.n !== 1 && other.n === 1) return splatFix(other, first);
+  if (first.n === 1 && other.n !== 1) return splatFix(first, other);
+  if (first.elem === other.elem) return ' Give the vectors one size.';
   if (first.n === other.n && first.elem !== 'bool' && other.elem !== 'bool') {
     const cast = (s: Shape): string =>
       s.n === 1 ? `${s.elem}(x)` : `${vectorSpelling(s.elem, s.n)}(x)`;
@@ -189,82 +207,12 @@ function sameFix(first: Shape, other: Shape, elems: readonly Elem[], arg: string
   return '';
 }
 
-function checkF64Args(
-  fn: string,
-  display: string,
-  args: readonly Expr[],
-  shapes: readonly (Shape | undefined)[],
-  refuse: (index: number, message: string) => false,
-): boolean {
-  const head = shapes[0];
-  if (head === undefined) return true;
-  const vec = head.n > 1;
-  const twins = vec ? F64_VEC_TWINS : F64_SCALAR_TWINS;
-  if (!twins.includes(fn)) {
-    const narrow = vec ? `vec${head.n}(v)` : 'f32(x)';
-    return refuse(
-      0,
-      `${display} has no emulated-double form; got ${authorTypeText(args[0]!.type)}. ` +
-        `On ${vec ? 'a vector of doubles' : 'an f64'} the pass lowers ${listOf(twins)} — ` +
-        `narrow first, e.g. ${display}(${narrow}).`,
-    );
-  }
-  for (let i = 1; i < args.length; i++) {
-    const shape = shapes[i];
-    const got = authorTypeText(args[i]!.type);
-    if (fn === 'mix' && i === 2) {
-      if (shape !== undefined && shape.elem === 'f32' && shape.n === 1) continue;
-      return refuse(
-        i,
-        `${display} blends emulated doubles by a plain f32 interpolant; got ${got}. ` +
-          `Write f32(t).`,
-      );
-    }
-    if (F64_VEC_REDUCTIONS.includes(fn)) {
-      if (shape !== undefined && shape.elem === 'f64' && shape.n === head.n) continue;
-      return refuse(
-        i,
-        `${display} reduces two vectors of emulated doubles of one width; the first is ` +
-          `${authorTypeText(args[0]!.type)}, this one ${got}.`,
-      );
-    }
-    if (shape !== undefined && shape.elem === 'f64' && shape.n === head.n) continue;
-    if (fn === 'mix' && head.n > 1 && shape !== undefined && shape.n === 1) {
-      return refuse(
-        i,
-        `${display} takes arguments of one type; the first is ${authorTypeText(args[0]!.type)}, ` +
-          `this one ${got}. Splat the scalar to the vector's size` +
-          (shape.elem === 'f32' ? ' as doubles' : '') +
-          `: vec${head.n}f64(${shape.elem === 'f32' ? 'f64(x)' : 'x'}).`,
-      );
-    }
-    if (shape !== undefined && shape.n === 1 && (shape.elem === 'f64' || shape.elem === 'f32'))
-      continue;
-    return refuse(
-      i,
-      `${display} takes arguments of one type; the first is ${authorTypeText(args[0]!.type)}, ` +
-        `this one ${got}.` +
-        (shape !== undefined && shape.elem === 'f32' && shape.n > 1
-          ? ` A vector of f32 is not widened to a vector of doubles — build it with ` +
-            `vec${head.n}f64(...), or narrow the first argument with vec${head.n}(v).`
-          : ''),
-    );
-  }
-  return true;
-}
-
-function listOf(names: readonly string[]): string {
-  return names.length < 2
-    ? (names[0] ?? '')
-    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]!}`;
-}
-
 export function checkMathArgs(
   fn: string,
   display: string,
   args: readonly Expr[],
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const refuse = (index: number, message: string): false => {
@@ -287,50 +235,41 @@ export function checkMathArgs(
           `determinant — on a non-square matrix there is none to take.`,
       );
     }
-    if (first.type.elem === 'f64' && fn === 'determinant') {
-      return refuse(
-        0,
-        `${display} has no emulated-double form; got ${authorTypeText(first.type)}: the fp64 pass ` +
-          `lowers only * and transpose on a matrix of doubles, so declare the matrix ` +
-          `mat${first.type.cols} where you need its determinant.`,
-      );
-    }
     return true;
   }
   const spec = MATH_ARG_SPECS[fn];
   if (spec === undefined) return true;
   const shapes = args.map((a) => shapeOf(a.type));
-  if (shapes[0]?.elem === 'f64') {
-    return checkF64Args(fn, display, args, shapes, refuse);
-  }
   const head = shapes[0];
+  const written = args.map(typeAsWritten);
+  const texts = written.map(authorTypeText);
+  const firstText = texts[0]!;
+  const fixOf = (index: number): string => {
+    const [one, other] = [shapeOf(written[0]!), shapeOf(written[index]!)];
+    return one === undefined || other === undefined
+      ? ''
+      : sameFix(one, other, spec.elems, argText(index));
+  };
   if (head === undefined || !spec.elems.includes(head.elem)) {
-    return refuse(
-      0,
-      `${display} takes ${classWord(spec.elems)}; got ${authorTypeText(first.type)}.`,
-    );
+    return refuse(0, `${display} takes ${classWord(spec.elems)}; got ${firstText}.`);
   }
   if (spec.vec3 && head.n !== 3) {
-    return refuse(
-      0,
-      `${display} takes two ${vectorSpelling(head.elem, 3)}; got ${authorTypeText(first.type)}.`,
-    );
+    return refuse(0, `${display} takes two ${vectorSpelling(head.elem, 3)}; got ${firstText}.`);
   }
   if (spec.vector && head.n === 1) {
-    return refuse(0, `${display} takes vectors; got ${authorTypeText(first.type)}.`);
+    return refuse(0, `${display} takes vectors; got ${firstText}.`);
   }
   for (let i = 1; i < args.length; i++) {
-    const arg = args[i]!;
     const shape = shapes[i];
     const role: Role = spec.roles?.[i] ?? 'same';
-    const got = authorTypeText(arg.type);
+    const got = texts[i]!;
     switch (role) {
       case 'same':
         if (shape !== undefined && shape.elem === head.elem && shape.n === head.n) break;
         return refuse(
           i,
-          `${display} takes arguments of one type; the first is ${authorTypeText(first.type)}, this one ${got}.` +
-            (shape === undefined ? '' : sameFix(head, shape, spec.elems, argText(i))),
+          `${display} takes arguments of one type; the first is ${firstText}, this one ${got}.` +
+            fixOf(i),
         );
       case 'sameOrScalar':
         if (
@@ -343,9 +282,9 @@ export function checkMathArgs(
         return refuse(
           i,
           fn === 'min' || fn === 'max'
-            ? `${display} takes arguments of one type; the first is ${authorTypeText(first.type)}, this one ${got}.` +
-                (shape === undefined ? '' : sameFix(head, shape, spec.elems, argText(i)))
-            : `${display} takes this argument as ${authorTypeText(first.type)}, the first argument's type, or as ` +
+            ? `${display} takes arguments of one type; the first is ${firstText}, this one ${got}.` +
+                fixOf(i)
+            : `${display} takes this argument as ${firstText}, the first argument's type, or as ` +
                 `a scalar ${head.elem}; got ${got}.`,
         );
       case 'scalar':
@@ -358,7 +297,7 @@ export function checkMathArgs(
           head.n === 1
             ? `${display} takes an i32 exponent; got ${got}.`
             : `${display} takes a ${vectorSpelling('i32', head.n)} exponent for a ` +
-                `${authorTypeText(first.type)} x, one component each; got ${got}.`,
+                `${firstText} x, one component each; got ${got}.`,
         );
       case 'u32':
         if (shape !== undefined && shape.elem === 'u32' && shape.n === 1) break;

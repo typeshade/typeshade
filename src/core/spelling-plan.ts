@@ -16,8 +16,10 @@
 import type { ModuleDecl, ShaderType } from './ir/index.js';
 import { stageOf } from './ir/index.js';
 import { collectLocals } from './passes/opt/expr-utils.js';
-import { constantsReadBy } from './spelling-const-reads.js';
+import { namesReadBy } from './spelling-const-reads.js';
+import { sharedNames } from './spelling-shared-names.js';
 import { planUniformBlocks, type UniformBlockSpelling } from './spelling-uniform-blocks.js';
+import { clearOfEmulation, takesEmulationName } from './passes/gl-compute/emulation-prefix.js';
 import { predeclaredFunctionNames } from './passes/predeclared-names.js';
 import { freshSpelling } from './passes/variable-names.js';
 import {
@@ -30,12 +32,13 @@ import {
   GLSL_ES300_BUILTIN_FUNCTIONS,
   GLSL_WRITER_GLOBALS,
   GLSL_WRITER_OWNED,
-  glslCannotSpell,
+  unspellable,
   WGSL_PREDECLARED,
-  WGSL_RESERVED,
 } from './reserved-words.js';
+import { hostSpellingsOf } from './host-spelling.js';
 
 export { freshSpelling } from './passes/variable-names.js';
+export { unspellable } from './reserved-words.js';
 
 /** The two writers a plan spells for. */
 export type SpellTarget = 'wgsl' | 'glsl';
@@ -69,15 +72,6 @@ export interface TargetSpellings {
 export interface SpellingPlan {
   readonly wgsl: TargetSpellings;
   readonly glsl: TargetSpellings;
-}
-
-/** Whether `target` cannot spell `name` as an identifier. The same predicates the two writers
- *  apply: `wgsl.ts` `preOptimize` and `glsl-sanitize.ts` `sanitizeReservedIdents`. */
-export function unspellable(target: SpellTarget, name: string): boolean {
-  if (target === 'wgsl') {
-    return WGSL_RESERVED.has(name) || name.includes('$') || name.startsWith('__') || name === '_';
-  }
-  return glslCannotSpell(name);
 }
 
 /** Whether no name of `t` is renamed. */
@@ -154,11 +148,8 @@ function collisionSet(m: ModuleDecl, t: SpellTarget): Set<string> {
     for (const p of f.params) out.add(p.name);
     collectLocals(f.body, out);
   }
-  for (const x of m.externs ?? []) {
-    out.add(x.name);
-    const spelled = x.spelling?.[t];
-    if (spelled !== undefined) out.add(spelled);
-  }
+  for (const x of m.externs ?? []) out.add(x.name);
+  for (const spelled of hostSpellingsOf(m, t)) out.add(spelled);
   return out;
 }
 
@@ -168,21 +159,23 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   const taken = collisionSet(m, t);
   const predeclared = predeclaredFunctionNames(t);
   const unspell = (name: string): boolean => unspellable(t, name);
+  const host = hostSpellingsOf(m, t);
   const writerOwned = (name: string): boolean =>
     t === 'glsl' && (name === GLSL_FRAGMENT_OUTPUT || GLSL_WRITER_OWNED.has(name));
   const hidesPredeclared = (name: string): boolean =>
-    unspell(name) || predeclared.has(name) || writerOwned(name);
+    unspell(name) || predeclared.has(name) || writerOwned(name) || host.has(name);
   const hostStructs = hostStructNames(m);
 
   const allocate = (
     names: Iterable<string>,
     needsFresh: (name: string) => boolean,
     bad: (candidate: string) => boolean,
+    stem: (name: string) => string = (name) => name,
   ): Map<string, string> => {
     const out = new Map<string, string>();
     for (const name of new Set(names)) {
       if (!needsFresh(name)) continue;
-      const fresh = freshSpelling(name, (c) => taken.has(c), bad);
+      const fresh = freshSpelling(stem(name), (c) => taken.has(c), bad);
       taken.add(fresh);
       out.set(name, fresh);
     }
@@ -193,20 +186,24 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   const entries = m.funcs.filter((f) => stageOf(f) !== undefined).map((f) => f.name);
   const nonHostStructs = m.structs.filter((s) => !hostStructs.has(s.name));
 
-  // Helper functions: a name the target cannot spell or predeclares.
-  const funcs = allocate(helpers, hidesPredeclared, hidesPredeclared);
+  const { besideFunction, besideStruct, besideValue } = sharedNames(m, t, hostStructs);
+  const funcs = allocate(
+    helpers,
+    (name) => hidesPredeclared(name) || besideFunction.has(name),
+    hidesPredeclared,
+  );
   const predeclaredHere = t === 'wgsl' ? WGSL_PREDECLARED : GLSL_ES300_BUILTIN_FUNCTIONS;
   const shadowed = (name: string): boolean =>
-    unspell(name) || writerOwned(name) || predeclaredHere.has(name);
+    unspell(name) || writerOwned(name) || predeclaredHere.has(name) || host.has(name);
   // Constants and module variables: a name the target cannot spell, or WGSL predeclares.
   const consts = allocate(
     m.consts.map((c) => c.name),
-    shadowed,
+    (name) => shadowed(name) || besideValue.has(name),
     unspell,
   );
   const vars = allocate(
     (m.vars ?? []).map((v) => v.name),
-    shadowed,
+    (name) => shadowed(name) || besideValue.has(name),
     unspell,
   );
   // Entry points: WGSL also renames a name it predeclares (Q1: unconditionally); GLSL spells
@@ -230,12 +227,13 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   );
   const overrides = allocate(
     (m.overrides ?? []).map((o) => o.name),
-    shadowed,
+    (name) => shadowed(name) || besideValue.has(name) || (t === 'glsl' && takesEmulationName(name)),
     unspell,
+    t === 'glsl' ? clearOfEmulation : undefined,
   );
   const structs = allocate(
     nonHostStructs.map((s) => s.name),
-    shadowed,
+    (name) => shadowed(name) || besideStruct.has(name),
     unspell,
   );
   // Members: fields of the structs the host does not name, and entry-point parameters. An entry
@@ -252,6 +250,14 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   // is a second definition of it in GLSL, where the parameter is a global `in` (#1010). It takes a
   // fresh spelling whether the entry calls the function or not.
   const helperNames = new Set(helpers);
+  const byName = new Map(m.funcs.map((f) => [f.name, f] as const));
+  const hidesOverride = (name: string): boolean =>
+    m.funcs.some(
+      (f) =>
+        stageOf(f) !== undefined &&
+        f.params.some((p) => p.name === name) &&
+        namesReadBy('overrideref', f, byName).has(name),
+    );
   const structNames = new Set(m.structs.map((st) => structs.get(st.name) ?? st.name));
   const glslInterfaceNames: ReadonlySet<string> =
     t === 'glsl' ? new Set(entryInterfaceGlobals(m, hostStructs).keys()) : new Set();
@@ -259,10 +265,12 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
     memberNames,
     (name) =>
       unspell(name) ||
+      (entryParams.has(name) && host.has(name)) ||
       (entryParams.has(name) &&
         (t === 'wgsl' ? WGSL_PREDECLARED : GLSL_ES300_BUILTIN_FUNCTIONS).has(name)) ||
       (entryParams.has(name) && helperNames.has(name)) ||
       (entryParams.has(name) && structNames.has(name)) ||
+      (t === 'wgsl' && entryParams.has(name) && hidesOverride(name)) ||
       (t === 'glsl' && entryParams.has(name) && GLSL_WRITER_GLOBALS.has(name)) ||
       (glslInterfaceNames.has(name) && GLSL_ES300_BUILTIN_FUNCTIONS.has(name)),
     unspell,
@@ -275,12 +283,11 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   // GLSL declares the entry's input and the constant under one name. An entry's parameters are the
   // host's to see, so the constant takes the fresh spelling, and the parameter keeps its name. A
   // helper's parameter is the late pass's (`sanitizeVariableNames`), not the plan's.
-  const byName = new Map(m.funcs.map((f) => [f.name, f] as const));
   const hidden = new Set<string>();
   for (const f of m.funcs) {
     if (stageOf(f) === undefined) continue;
     const params = new Set(f.params.map((p) => members.get(p.name) ?? p.name));
-    for (const name of constantsReadBy(f, byName))
+    for (const name of namesReadBy('constref', f, byName))
       if (params.has(consts.get(name) ?? name)) hidden.add(name);
   }
   for (const [name, fresh] of allocate(hidden, () => true, unspell)) consts.set(name, fresh);

@@ -220,6 +220,14 @@ synchronized, Rule 6.3 was reviewed and the linked surface items were checked an
 Doorstop passed. Graph indexing, caller traces and change analysis covered 136 impacted symbols.
 No design deviation is open. All downstream obligations below remain pending.
 
+**Later revision, 2026-12-23** (pull request [#2801](https://github.com/typeshade/typeshade/pull/2801)).
+Two sentences of "What changes" no longer hold for an expression of written numbers. An annotation
+reads a builtin call in it as a double, so `const ROOT: f64 = sqrt(2)` is taken. An `f64(…)` reads
+the call in the same way: `f64(sin(0.1))` was the `f32` sine, 0.0998334214091301, and it is
+0.09983341664682815. The basis is Rules 5.2 and 6.3 ("Literal-only `f64` expressions keep double
+precision") and OD-7. A written `f32(…)` and a value whose type is `f32` keep the boundary above.
+Disposition: closed. The text above stays as the record of 2026-11-06.
+
 ## What it owes downstream
 
 Website baseline `bca213452566152ed4b1b55dbdf8294c10d9a33a` was inspected. Its

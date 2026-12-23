@@ -1,9 +1,27 @@
-import ts from 'typescript';
+import { NodeFlags } from 'typescript/ast';
+import type {
+  Expression,
+  ForOfStatement,
+  Identifier,
+  Node,
+  SourceFile,
+  VariableDeclaration,
+  VariableDeclarationList,
+} from 'typescript/ast';
+import {
+  isCallExpression,
+  isIdentifier,
+  isPropertyAccessExpression,
+  isPropertyAssignment,
+  isVariableDeclaration,
+  isVariableDeclarationList,
+} from 'typescript/ast/is';
 import { optionalInner } from '../../optional.js';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { boolT, u32T, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
+import { indexesOf, isPlace } from '../../place-chain.js';
 import { irNameOf } from '../../context.js';
 import type { CountedLoop } from '../../loop-bound/counted-for.js';
 import { withSpan } from '../../span.js';
@@ -12,15 +30,19 @@ import { pushDiag } from '../push-diag.js';
 import { lowerBody } from './body.js';
 import { objectWrites } from '../../object-reference/written.js';
 import { arrayLengthOf } from '../expression-prop.js';
+import { lengthIsKnown } from '../../array-size.js';
+import { fixedLengthOf } from '../fixed-length.js';
 import { holdIndexesOnce } from '../second-name.js';
 import { defineLoopElement } from '../for-of-element.js';
+import { isCodeSignature } from '../../syntax/code-signature.js';
 import { isNewObject } from '../../new-object.js';
 import { bare, rootOf } from '../../object-reference/places.js';
 import { writeRules } from '../../binding-model.js';
+import { Reader } from '../../source-types.js';
 
 export function lowerForOf(
-  node: ts.ForOfStatement,
-  sourceFile: ts.SourceFile,
+  node: ForOfStatement,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
@@ -35,13 +57,13 @@ export function lowerForOf(
     return undefined;
   }
   const list = node.initializer;
-  const decl = ts.isVariableDeclarationList(list) ? list.declarations[0] : undefined;
+  const decl = isVariableDeclarationList(list) ? list.declarations[0] : undefined;
   if (
-    !ts.isVariableDeclarationList(list) ||
+    !isVariableDeclarationList(list) ||
     list.declarations.length !== 1 ||
     !decl ||
-    !ts.isIdentifier(decl.name) ||
-    (list.flags & (ts.NodeFlags.Const | ts.NodeFlags.Let)) === 0
+    !isIdentifier(decl.name) ||
+    (list.flags & (NodeFlags.Const | NodeFlags.Let)) === 0
   ) {
     pushDiag(
       diagnostics,
@@ -65,7 +87,7 @@ export function lowerForOf(
     );
     return undefined;
   }
-  if (!isPlace(array)) {
+  if (!isNamedPlace(array)) {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -89,12 +111,12 @@ export function lowerForOf(
     return undefined;
   }
   const iterated = copiesItsArray(node.expression, fixed, sourceFile, scope)
-    ? scope.hoistTemp('_copy', fixed)
+    ? scope.hoistTemp('_copy', fixed, node.expression)
     : fixed;
   return lowerForOfOver(
     node,
     list,
-    decl as ts.VariableDeclaration & { readonly name: ts.Identifier },
+    decl as VariableDeclaration & { readonly name: Identifier },
     iterated as Expr & { readonly type: { readonly kind: 'array' } & ShaderType },
     sourceFile,
     scope,
@@ -103,9 +125,9 @@ export function lowerForOf(
 }
 
 function copiesItsArray(
-  source: ts.Expression,
+  source: Expression,
   array: Expr,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
 ): boolean {
   return (
@@ -116,9 +138,9 @@ function copiesItsArray(
   );
 }
 
-function copiesReadOnlyResource(source: ts.Expression, scope: LoweringScope): boolean {
+function copiesReadOnlyResource(source: Expression, scope: LoweringScope): boolean {
   let at = bare(source);
-  while (ts.isCallExpression(at) && ts.isPropertyAccessExpression(at.expression))
+  while (isCallExpression(at) && isPropertyAccessExpression(at.expression))
     at = bare(at.expression.expression);
   const root = rootOf(at);
   const found = root === undefined ? undefined : scope.resolve(root.name.text);
@@ -127,21 +149,20 @@ function copiesReadOnlyResource(source: ts.Expression, scope: LoweringScope): bo
 }
 
 function lowerForOfOver(
-  node: ts.ForOfStatement,
-  list: ts.VariableDeclarationList,
-  decl: ts.VariableDeclaration & { readonly name: ts.Identifier },
+  node: ForOfStatement,
+  list: VariableDeclarationList,
+  decl: VariableDeclaration & { readonly name: Identifier },
   array: Expr & { readonly type: { readonly kind: 'array' } & ShaderType },
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
   const length =
-    array.type.size !== undefined
-      ? ({ op: 'lit', type: u32T, value: array.type.size } as const)
-      : arrayLengthOf(array, node.expression, sourceFile, scope, diagnostics);
+    fixedLengthOf(array.type, 'u32', scope) ??
+    arrayLengthOf(array, node.expression, sourceFile, scope, diagnostics);
   if (!length) return undefined;
   const elemType = array.type.elem;
-  const mutable = (list.flags & ts.NodeFlags.Let) !== 0;
+  const mutable = (list.flags & NodeFlags.Let) !== 0;
   scope.push();
   scope.enterLoop();
   try {
@@ -166,11 +187,12 @@ function lowerForOfOver(
       mutable,
     });
     const read: Expr = { op: 'index', type: elemType, base: array, idx: i };
-    const through = objectWrites(decl.name.text, node.statement, sourceFile, node);
+    const through = objectWrites(decl.name.text, decl, node.statement, sourceFile);
     const inner = optionalInner(elemType);
     const held = inner ?? elemType;
     const object = held.kind === 'struct' || held.kind === 'array';
-    const names = object && inner === undefined && isPlace(array) && !through.whole;
+    const names =
+      object && inner === undefined && isNamedPlace(array) && through.wholeAt.length === 0;
     const arrayRoot = ((): string | undefined => {
       let at = array as Expr;
       while (at.op === 'member' || at.op === 'index') at = at.base;
@@ -179,9 +201,14 @@ function lowerForOfOver(
     if (
       object &&
       inner !== undefined &&
-      (through.member ||
+      (through.members.length > 0 ||
         (arrayRoot !== undefined &&
-          objectWrites(arrayRoot, node.statement, sourceFile, node).member))
+          objectWrites(
+            arrayRoot,
+            new Reader(sourceFile).declOf(arrayRoot, node),
+            node.statement,
+            sourceFile,
+          ).members.length > 0))
     ) {
       pushDiag(
         diagnostics,
@@ -234,9 +261,7 @@ function lowerForOfOver(
         op: 'add',
         step: 1,
         start: 0,
-        ...(array.type.size !== undefined
-          ? { bound: array.type.size, trips: array.type.size }
-          : {}),
+        ...(lengthIsKnown(array.type) ? { bound: array.type.size, trips: array.type.size } : {}),
       },
     };
   } finally {
@@ -245,23 +270,23 @@ function lowerForOfOver(
   }
 }
 
-function usesOf(name: string, body: ts.Node): ts.Identifier[] {
-  const out: ts.Identifier[] = [];
-  const walk = (n: ts.Node): void => {
+function usesOf(name: string, body: Node): Identifier[] {
+  const out: Identifier[] = [];
+  const walk = (n: Node): void => {
     if (
-      ts.isFunctionLike(n) &&
-      n.parameters.some((q) => ts.isIdentifier(q.name) && q.name.text === name)
+      isCodeSignature(n) &&
+      n.parameters.some((q) => isIdentifier(q.name) && q.name.text === name)
     )
       return;
-    if (ts.isIdentifier(n) && n.text === name) {
+    if (isIdentifier(n) && n.text === name) {
       const parent = n.parent;
       const property =
-        (ts.isPropertyAccessExpression(parent) && parent.name === n) ||
-        (ts.isPropertyAssignment(parent) && parent.name === n) ||
-        (ts.isVariableDeclaration(parent) && parent.name === n);
+        (isPropertyAccessExpression(parent) && parent.name === n) ||
+        (isPropertyAssignment(parent) && parent.name === n) ||
+        (isVariableDeclaration(parent) && parent.name === n);
       if (!property) out.push(n);
     }
-    ts.forEachChild(n, walk);
+    n.forEachChild(walk);
   };
   walk(body);
   return out;
@@ -278,18 +303,5 @@ export function countedFact(loop: CountedLoop): NonNullable<(Stmt & { s: 'for' }
   };
 }
 
-function isPlace(e: Expr): boolean {
-  switch (e.op) {
-    case 'varref':
-    case 'param':
-    case 'constref':
-    case 'externref':
-      return true;
-    case 'member':
-      return isPlace(e.base);
-    case 'index':
-      return isPlace(e.base) && (isPlace(e.idx) || e.idx.op === 'lit');
-    default:
-      return false;
-  }
-}
+const isNamedPlace = (e: Expr): boolean =>
+  isPlace(e) && indexesOf(e).every((i) => i.op === 'lit' || isNamedPlace(i));

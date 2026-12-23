@@ -1,9 +1,11 @@
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
-import { BUILTINS } from '../../../core/cpu-runtime.js';
+import { BUILTINS, TYPED_BIT_BUILTINS, bitBuiltin } from '../../../core/cpu-runtime.js';
 import { OUTSIDE_DOMAIN } from '../../../core/builtin-domain.js';
 import { isConstEvaluableMathFn } from '../math-alias.js';
 import { foldIntLit, intElemOf, wrapInt } from '../../../core/passes/opt/expr-utils.js';
+import { castOf } from '../../../core/ir/cast-of.js';
+import { logicalTypeKey as typeKey } from '../optional.js';
 
 export function foldConstNumber(expr: Expr, scope: LoweringScope): number | undefined {
   if (expr.op === 'lit' && typeof expr.value === 'number') return expr.value;
@@ -71,14 +73,12 @@ export function foldConstNumber(expr: Expr, scope: LoweringScope): number | unde
       ? undefined
       : wrapInt(~x, int);
   }
-  if (
-    expr.op === 'call' &&
-    (expr.fn === 'i32' || expr.fn === 'u32' || expr.fn === 'f32') &&
-    expr.args[0]
-  ) {
+  const cast = castOf(expr);
+  if (cast !== undefined && expr.op === 'call' && expr.args[0]) {
     const x = foldConstNumber(expr.args[0], scope);
     if (x === undefined) return undefined;
-    return expr.fn === 'f32' ? x : wrapInt(Math.trunc(x), expr.fn);
+    if (cast === 'f64') return typeKey(expr.args[0].type) === 'f32' ? Math.fround(x) : x;
+    return cast === 'f32' ? x : wrapInt(Math.trunc(x), cast);
   }
   if (expr.op === 'call' && expr.declRef === undefined && isConstEvaluableMathFn(expr.fn)) {
     const f = BUILTINS[expr.fn];
@@ -91,8 +91,12 @@ export function foldConstNumber(expr: Expr, scope: LoweringScope): number | unde
     }
     const outside = (xs: number[]): boolean => OUTSIDE_DOMAIN[expr.fn]?.(xs[0]!, xs[1]!) === true;
     if (outside(args) && outside(args.map(Math.fround))) return undefined;
-    const v = f(...args);
-    return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+    const v = TYPED_BIT_BUILTINS.has(expr.fn)
+      ? bitBuiltin(expr.fn, args, intElemOf(expr.args[0]!.type) ?? 'u32')
+      : f(...args);
+    if (typeof v !== 'number' || !Number.isFinite(v)) return undefined;
+    const int = intElemOf(expr.type);
+    return int === undefined ? v : wrapInt(v, int);
   }
   return undefined;
 }

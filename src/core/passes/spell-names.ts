@@ -12,6 +12,8 @@
 
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
 import { stageOf } from '../ir/index.js';
+import { isExternFn } from '../ir/host-functions.js';
+import { renameWorkgroupSizeNames } from '../ir/workgroup.js';
 import { mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { UnsupportedFeatureError } from '../backend.js';
 import { collectLocals, bodyHasRaw } from './opt/expr-utils.js';
@@ -29,7 +31,12 @@ const NO_SCOPE: Scope = { locals: new Set(), params: new Set(), entry: false };
 
 /** The lowered module `m` with every renamed declaration and reference spelled as `t` says.
  *  Identity when `t` renames nothing, or when `m` holds no name `t` renames. */
-export function spellModule(m: ModuleDecl, t: TargetSpellings, target: SpellTarget): ModuleDecl {
+export function spellModule(
+  m: ModuleDecl,
+  t: TargetSpellings,
+  target: SpellTarget,
+  renames: 'every shared name' | 'some names' = 'every shared name',
+): ModuleDecl {
   if (spellsNothing(t)) return m;
   for (const f of m.funcs) {
     if (!bodyHasRaw(f.body)) continue;
@@ -40,6 +47,7 @@ export function spellModule(m: ModuleDecl, t: TargetSpellings, target: SpellTarg
   }
 
   const hostStructs = t.hostStructs;
+  const workgroupNames = new Map([...t.overrides, ...t.consts]);
   const renameType = (ty: ShaderType): ShaderType => {
     if (ty.kind === 'struct') {
       const to = t.structs.get(ty.name);
@@ -132,7 +140,7 @@ export function spellModule(m: ModuleDecl, t: TargetSpellings, target: SpellTarg
     });
     const body = f.body.map((s) => spellStmt(s, sc, memo));
     const ret = renameType(f.ret);
-    const attrs = f.attrs?.map(workgroupAttr);
+    const attrs = f.attrs?.map((a) => renameWorkgroupSizeNames(a, workgroupNames));
     const unchanged =
       name === f.name &&
       ret === f.ret &&
@@ -148,25 +156,6 @@ export function spellModule(m: ModuleDecl, t: TargetSpellings, target: SpellTarg
       body,
       ...(attrs === undefined ? {} : { attrs }),
     };
-  };
-
-  // `@workgroup_size(TILE, WG_Y)` names constants and overrides in its text. The text is spelled
-  // here; the host keeps the authored names in `workgroupSizeOverrides`, which is not rewritten.
-  const workgroupAttr = (attr: string): string => {
-    const open = '@workgroup_size(';
-    if (!attr.startsWith(open) || !attr.endsWith(')')) return attr;
-    let changed = false;
-    const parts = attr
-      .slice(open.length, -1)
-      .split(',')
-      .map((part) => {
-        const id = part.trim();
-        const to = t.consts.get(id) ?? t.overrides.get(id);
-        if (to === undefined || to === id) return part;
-        changed = true;
-        return part.replace(id, to);
-      });
-    return changed ? `${open}${parts.join(',')})` : attr;
   };
 
   const spellConst = (c: ModuleDecl['consts'][number]): ModuleDecl['consts'][number] => {
@@ -216,6 +205,7 @@ export function spellModule(m: ModuleDecl, t: TargetSpellings, target: SpellTarg
     return name === o.name && type === o.type ? o : { ...o, name, type };
   });
   const externs = m.externs?.map((x) => {
+    if (isExternFn(x)) return x;
     const type = renameType(x.type);
     return type === x.type ? x : { ...x, type };
   });
@@ -241,7 +231,7 @@ export function spellModule(m: ModuleDecl, t: TargetSpellings, target: SpellTarg
     (overrides !== undefined && !same(overrides, m.overrides ?? [])) ||
     (externs !== undefined && !same(externs, m.externs ?? []));
   if (!changed) return m;
-  assertDistinct(out, t, target);
+  assertDistinct(out, t, target, renames === 'some names');
   return out;
 }
 
@@ -273,7 +263,12 @@ function firstRename(t: TargetSpellings): [string, string, string] {
 /** A lowered module must not declare two things under one name, and no local may take the
  *  spelling of a renamed name: a pass that mints a name the plan did not see would collide with it.
  *  Loud, never silent (Proposal 0070, section 2.4). */
-function assertDistinct(m: ModuleDecl, t: TargetSpellings, target: SpellTarget): void {
+function assertDistinct(
+  m: ModuleDecl,
+  t: TargetSpellings,
+  target: SpellTarget,
+  authoredNamesMayRepeat: boolean,
+): void {
   const emitted = new Map<string, string>();
   for (const map of [
     t.funcs,
@@ -303,7 +298,7 @@ function assertDistinct(m: ModuleDecl, t: TargetSpellings, target: SpellTarget):
   }
 
   const scope = [
-    ...m.funcs.map((f) => f.name),
+    ...m.funcs.filter((f) => target === 'wgsl' || stageOf(f) === undefined).map((f) => f.name),
     ...m.consts.map((c) => c.name),
     ...m.bindings.map((b) => b.name),
     ...(m.overrides ?? []).map((o) => o.name),
@@ -318,6 +313,7 @@ function assertDistinct(m: ModuleDecl, t: TargetSpellings, target: SpellTarget):
       continue;
     }
     const authored = emitted.get(name);
+    if (authored === undefined && authoredNamesMayRepeat) continue;
     throw new UnsupportedFeatureError(
       authored === undefined
         ? `${target}: '${name}' is declared twice in the lowered module`

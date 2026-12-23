@@ -52,8 +52,30 @@ import { gzipSync } from 'node:zlib';
  *  and what the compiler shares with it counts as extra (scripts/bundle-boundary.ts, D38 of the record).
  *  Raised to 8338 on 2026-12-22 (#2543), the measured number: the 121 modules of the eager chunk and
  *  their rendered lengths equal those of main, and the 4 bytes are longer minified names.
- *  The bytes were not measured for each module. Lower it when a change brings the number down. */
-export const EAGER_SLACK_BYTES = 8338;
+ *  The bytes were not measured for each module. Lower it when a change brings the number down.
+ *  Raised to 8340 on 2026-12-22 (createDevice() refuses an unknown option key, OD-13), the measured
+ *  number: the list of the keys and its refusal.
+ *  Raised to 8464 on 2026-12-23 (configure(), device.load() and device.fuse() refuse an unknown
+ *  option key, OD-13), the measured number: the lists of the keys and their refusals. The bytes
+ *  were not measured for each module.
+ *  Set to 8131 on 2026-12-23, the measured number, with #2718: the kernel loops on WebGL2 size their
+ *  textures in `core/gl-texture-size.ts` and `core/gl-lost-context.ts`.
+ *  Raised to 8132 on 2026-12-23 (#2940), the measured number: the marker of a struct that the
+ *  compiler made is one more module that the compiler and the runtime share.
+ *  Raised to 8145 on 2026-12-23 (the third batch of fixes), the measured number: longer minified
+ *  names in the generated entry that loads the lazy chunks.
+ *  Raised to 8206 on 2026-12-23 (#1279), the measured number: the bit counts are a table that the
+ *  CPU builtins and the constant evaluator share.
+ *  Raised to 8273 on 2026-12-23 (the operations of an `f64`), the measured number: both chunks gain
+ *  the same two modules, `core/fp64/host-words.ts` and `core/fp64/df64-lib/split.ts`, with equal
+ *  rendered lengths, and the 67 bytes are longer minified names.
+ *  Raised to 8274 on 2026-12-23 (#2803, #2824), the measured number: `core/own-field.ts` and
+ *  `core/workgroup-memory.ts` are two more modules.
+ *  Raised to 8289 on 2026-12-23 (host symbols in the IR, change 0209), the measured number. The
+ *  bytes were not measured for each module.
+ *  Raised to 8293 on 2026-12-24 (#3080), the measured number: the names of the GLSL helpers of the
+ *  packs and `ldexp`. The bytes were not measured for each module. */
+export const EAGER_SLACK_BYTES = 8293;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */

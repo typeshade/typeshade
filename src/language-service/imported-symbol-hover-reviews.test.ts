@@ -126,7 +126,7 @@ export function fs(): vec4 {
     expect(wgsl).toContain('struct Box_vec3 {');
     const service = opened(files);
     const at = (needle: string, skip = 0) => hoverAt(service, files, MAIN, needle, skip, 'fs()');
-    expect(at('twice(vec3')).toBe(bare('(alias) twice<vec3>(x: vec3): vec3\nimport twice'));
+    expect(at('twice(vec3')).toBe(bare('(alias) twice(x: vec3): vec3\nimport twice'));
     expect(at('twice(1.')).not.toContain('vec3');
     expect(at('bv.v', 3)).toBe(bare('(property) Box<vec3>.v: vec3'));
     expect(at('bf.v', 3)).toBe(bare('(property) Box<f32>.v: f32'));

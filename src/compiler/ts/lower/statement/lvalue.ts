@@ -16,17 +16,26 @@ import {
   checkRootNamed,
   checkRootWritable,
   refuseParamWrite,
-  refuseVec64LaneWrite,
 } from './writable.js';
 import { constCopyWrite, isComposite } from './composite.js';
 import { lowerStaticFieldTarget } from '../class-access.js';
 import { getterInChain, refuseWriteThroughGetter } from '../class-access/getter-use.js';
 import { heldRefusal } from '../pending-shares.js';
-import { isVec } from '../../../../core/ir/types.js';
+import { recordLoweredExpression } from '../../symbols.js';
+import { isVec, isVec64 } from '../../../../core/ir/types.js';
 import { unknownIdentifierSentence } from '../../unknown-sentences.js';
 import { pushDiag } from '../push-diag.js';
 import { recordOf } from '../../key-types.js';
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import { wantStoredField } from '../../structs/stored-fields.js';
+import type { Expression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
+import {
+  isElementAccessExpression,
+  isIdentifier,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
+import { writesHeldConstant } from '../../function-constants/held-writes.js';
 import { unknownNameAlreadyReported } from '../../refused-names.js';
 import { unwrapParens } from './roots.js';
 import { truncate } from './truncate.js';
@@ -42,36 +51,29 @@ function repeatedComponent(field: string): string | undefined {
 }
 
 export function lowerLValue(
-  expression: ts.Expression,
-  sourceFile: ts.SourceFile,
+  expression: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   into = false,
   multiSwizzle = false,
 ): Expr | undefined {
-  const node = ts.isParenthesizedExpression(expression) ? unwrapParens(expression) : expression;
+  const node = isParenthesizedExpression(expression) ? unwrapParens(expression) : expression;
   const alias = scope.chainAlias(node);
   if (alias !== undefined) return alias();
-  if (ts.isPropertyAccessExpression(node)) {
+  if (isPropertyAccessExpression(node)) {
     const statik = lowerStaticFieldTarget(node, sourceFile, scope, diagnostics, into);
     if (statik === 'refused') return undefined;
     if (statik !== undefined) return statik;
     return lowerMemberLValue(node, sourceFile, scope, diagnostics, multiSwizzle);
   }
-  if (node.kind === ts.SyntaxKind.ThisKeyword) {
+  if (node.kind === SyntaxKind.ThisKeyword) {
     if (!checkRootWritable(node, sourceFile, scope, diagnostics)) return undefined;
     const b = scope.resolve('this')!;
     return withSpan({ op: 'varref', type: b.type, name: irNameOf(b) } as Expr, sourceFile, node);
   }
-  if (ts.isElementAccessExpression(node)) {
+  if (isElementAccessExpression(node)) {
     if (!checkRootNamed(node, sourceFile, scope, diagnostics)) return undefined;
-    const baseExpr = scope.lower.expression(node.expression, sourceFile, scope, diagnostics);
-    if (
-      baseExpr !== undefined &&
-      refuseVec64LaneWrite(baseExpr.type, 'an indexed lane', node, sourceFile, diagnostics)
-    ) {
-      return undefined;
-    }
     const idx = scope.lower.expression(node, sourceFile, scope, diagnostics);
     if (!idx) return undefined;
     if (idx.op !== 'index') {
@@ -92,7 +94,7 @@ export function lowerLValue(
     if (!checkRootMutable(node, sourceFile, scope, diagnostics)) return undefined;
     return withSpan(idx, sourceFile, node);
   }
-  if (!ts.isIdentifier(node)) {
+  if (!isIdentifier(node)) {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -105,6 +107,7 @@ export function lowerLValue(
   const binding = scope.resolve(node.text);
   if (!binding && scope.declarationRefused(node.text)) return undefined;
   if (!binding) {
+    if (writesHeldConstant(node, sourceFile, diagnostics)) return undefined;
     if (unknownNameAlreadyReported(node, node.text, sourceFile, diagnostics)) return undefined;
     pushDiag(
       diagnostics,
@@ -143,7 +146,7 @@ export function lowerLValue(
   }
   if (dropsRecoveredUse(sourceFile, binding)) return undefined;
   binding.capture?.byRef();
-  return withSpan(
+  const target = withSpan(
     {
       op: binding.kind === 'param' ? 'param' : 'varref',
       type: binding.type,
@@ -152,16 +155,19 @@ export function lowerLValue(
     sourceFile,
     node,
   );
+  recordLoweredExpression(sourceFile, node, target);
+  return target;
 }
 
 function lowerMemberLValue(
-  node: ts.PropertyAccessExpression,
-  sourceFile: ts.SourceFile,
+  node: PropertyAccessExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   multiSwizzle = false,
 ): Expr | undefined {
   if (!checkRootNamed(node.expression, sourceFile, scope, diagnostics, true)) return undefined;
+  if (wantStoredField(node, sourceFile, scope)) return undefined;
   const target = scope.lower.expression(node, sourceFile, scope, diagnostics);
   if (!target) return undefined;
   const getter = getterInChain(target);
@@ -184,9 +190,8 @@ function lowerMemberLValue(
     return undefined;
   }
   const base = target.base.type;
-  if (refuseVec64LaneWrite(base, `the lane ".${target.field}"`, node, sourceFile, diagnostics))
-    return undefined;
-  const repeated = isVec(base) ? repeatedComponent(target.field) : undefined;
+  const lanes = isVec(base) || isVec64(base);
+  const repeated = lanes ? repeatedComponent(target.field) : undefined;
   if (repeated !== undefined) {
     pushDiag(
       diagnostics,
@@ -198,7 +203,7 @@ function lowerMemberLValue(
     );
     return undefined;
   }
-  if (isVec(base) && target.field.length > 1 && !multiSwizzle) {
+  if (lanes && target.field.length > 1 && !multiSwizzle) {
     pushDiag(
       diagnostics,
       sourceFile,

@@ -1,8 +1,11 @@
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
 
 import { describe, it, expect } from 'bun:test';
-import type ts from 'typescript';
-import { analyzeSourceFile, createTypeshadeLanguageServiceWith } from './service.js';
+import {
+  analyzeSourceFile,
+  createTypeshadeLanguageServiceWith,
+  type AnalyzeSourceFile,
+} from './service.js';
 import {
   Files,
   compiled,
@@ -209,9 +212,9 @@ export function fs(): vec4 {
 describe('the hover of an imported symbol runs no analysis that the service does not keep', () => {
   it('one analysis of the hovered document, and none after it', () => {
     let runs: string[] = [];
-    const analyze = (sf: ts.SourceFile, imports?: Parameters<typeof analyzeSourceFile>[1]) => {
-      runs.push(sf.fileName);
-      return analyzeSourceFile(sf, imports);
+    const analyze: AnalyzeSourceFile = (text, fileName, projection, imports) => {
+      runs.push(fileName);
+      return analyzeSourceFile(text, fileName, projection, imports);
     };
     const files: Files = { [LIB]: FILES[LIB]!, [MAIN]: FILES[MAIN]! };
     const service = opened(files, createTypeshadeLanguageServiceWith({}, analyze));
@@ -265,10 +268,10 @@ export function fs(): vec4 {
   });
 
   it('each call of a generic function names its own instance', () => {
-    expect(at(MAIN, 'twice(vec3')).toBe(bare('(alias) twice<vec3>(x: vec3): vec3\nimport twice'));
-    expect(at(MAIN, 'twice(1.')).toBe(bare('(alias) twice<1>(x: 1): 1\nimport twice'));
-    expect(at(ONE, 'twice(vec3')).toBe(bare('function twice<vec3>(x: vec3): vec3'));
-    expect(at(ONE, 'twice(1.')).toBe(bare('function twice<1>(x: 1): 1'));
+    expect(at(MAIN, 'twice(vec3')).toBe(bare('(alias) twice(x: vec3): vec3\nimport twice'));
+    expect(at(MAIN, 'twice(1.')).toBe(bare('(alias) twice(x: f32): f32\nimport twice'));
+    expect(at(ONE, 'twice(vec3')).toBe(bare('function twice(x: vec3): vec3'));
+    expect(at(ONE, 'twice(1.')).toBe(bare('function twice(x: f32): f32'));
     expect(at(MAIN, 'twice(1.')).not.toContain('vec3');
     expect(at(ONE, 'twice(1.')).not.toContain('vec3');
   });

@@ -1,16 +1,19 @@
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import ts from 'typescript';
+import type { Block, IfStatement, SourceFile, Statement } from 'typescript/ast';
+import { isBlock, isIfStatement } from 'typescript/ast/is';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { LoweringScope, authorTypeText } from '../../context.js';
 import { optionalConditionSentence } from '../optional-values.js';
+import { asOneUnit } from '../../sequence/moved.js';
+import { withSpan } from '../../span.js';
 import { lowerExpression } from '../expression.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
 
 export function lowerBlock(
-  node: ts.Block,
-  sourceFile: ts.SourceFile,
+  node: Block,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
@@ -23,8 +26,8 @@ export function lowerBlock(
 }
 
 export function lowerIf(
-  node: ts.IfStatement,
-  sourceFile: ts.SourceFile,
+  node: IfStatement,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
@@ -49,9 +52,14 @@ export function lowerIf(
   const ifArms: { cond: Expr; body: readonly Stmt[] }[] = [{ cond, body: thenBody }];
   let elseBody: readonly Stmt[] | undefined;
   if (node.elseStatement) {
-    if (ts.isIfStatement(node.elseStatement)) {
+    if (isIfStatement(node.elseStatement)) {
+      const mark = scope.hoistMark();
       const nested = lowerIf(node.elseStatement, sourceFile, scope, diagnostics);
-      if (nested && nested.s === 'if') {
+      const setup = scope.takeHoisted(mark);
+      if (nested && setup.length > 0) {
+        elseBody = asOneUnit(setup, [nested]);
+        for (const s of elseBody) withSpan(s, sourceFile, node.elseStatement);
+      } else if (nested && nested.s === 'if') {
         ifArms.push(...nested.arms);
         elseBody = nested.elseBody;
       }
@@ -63,12 +71,12 @@ export function lowerIf(
 }
 
 function lowerBranch(
-  node: ts.Statement,
-  sourceFile: ts.SourceFile,
+  node: Statement,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
-  if (ts.isBlock(node)) return lowerBlock(node, sourceFile, scope, diagnostics);
+  if (isBlock(node)) return lowerBlock(node, sourceFile, scope, diagnostics);
   scope.push();
   try {
     const one = scope.lower.statement(node, sourceFile, scope, diagnostics);

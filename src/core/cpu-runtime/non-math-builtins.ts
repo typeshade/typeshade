@@ -1,4 +1,5 @@
 import { type Builtin, type CpuValue, cloneValue, isArr, zeroLike } from './values.js';
+import { splitF64 } from '../fp64/df64-lib/split.js';
 import { PUSHED_BUILTINS, pushOnto } from '../pushed-index.js';
 import { maxNum, minNum } from '../scalar-arith.js';
 import { matDeterminant, matTranspose } from './matrix.js';
@@ -10,7 +11,7 @@ import {
   quantizeF16,
   u32BitsAsF32,
 } from './float-bits.js';
-import { bitBuiltin } from './bit-builtins.js';
+import { BIT_COUNTS, bitBuiltin } from './bit-builtins.js';
 import { map1, zip2 } from './lanes.js';
 
 const clampNum = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
@@ -65,20 +66,9 @@ export const nonMathBuiltins: Record<string, Builtin> = {
   },
   any: (v) => (v as boolean[]).some((x) => x === true),
   all: (v) => (v as boolean[]).every((x) => x === true),
-  countOneBits: map1((x) => {
-    let u = x >>> 0;
-    let c = 0;
-    while (u !== 0) {
-      u &= u - 1;
-      c++;
-    }
-    return c;
-  }),
-  countLeadingZeros: map1((x) => Math.clz32(x >>> 0)),
-  countTrailingZeros: map1((x) => {
-    const u = x >>> 0;
-    return u === 0 ? 32 : 31 - Math.clz32(u & -u);
-  }),
+  countOneBits: map1(BIT_COUNTS['countOneBits']!),
+  countLeadingZeros: map1(BIT_COUNTS['countLeadingZeros']!),
+  countTrailingZeros: map1(BIT_COUNTS['countTrailingZeros']!),
   '~': (x) => bitBuiltin('~', [x], 'u32'),
   reverseBits: (x) => bitBuiltin('reverseBits', [x], 'u32'),
   firstLeadingBit: (x) => bitBuiltin('firstLeadingBit', [x], 'u32'),
@@ -119,10 +109,7 @@ export const nonMathBuiltins: Record<string, Builtin> = {
   f64: (x) => Number(x),
   f64Guard: () => 1,
   f64FromParts: (hi, lo) => (hi as number) + (lo as number),
-  f64Parts: (x) => {
-    const hi = Math.fround(x as number);
-    return [hi, Math.fround((x as number) - hi)];
-  },
+  f64Parts: (x) => splitF64(x as number),
   i32: (x) => Math.trunc(x as number) | 0,
   u32: (x) => Math.trunc(x as number) >>> 0,
   bitcastVec2U32: map1(f32BitsAsU32),

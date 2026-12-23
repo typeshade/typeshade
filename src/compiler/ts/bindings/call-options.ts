@@ -1,39 +1,32 @@
-import ts from 'typescript';
+import type {
+  CallExpression,
+  ObjectLiteralElementLike,
+  ObjectLiteralExpression,
+  SourceFile,
+} from 'typescript/ast';
+import { isIdentifier, isPropertyAssignment, isStringLiteral } from 'typescript/ast/is';
 import { isStorageBufferAccess } from './storage-access-mode.js';
 
 export function callArgsText(
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  call: CallExpression,
+  sourceFile: SourceFile,
   keptOptions: string | undefined,
 ): string {
   if (keptOptions !== undefined) return keptOptions === '' ? '()' : `({ ${keptOptions} })`;
   return `(${call.arguments.map((a) => a.getText(sourceFile)).join(', ')})`;
 }
 
-export function parseOptions(obj: ts.ObjectLiteralExpression): {
-  group?: number;
-  binding?: number;
-  access?: ts.ObjectLiteralElementLike;
-  accessWord?: string;
+export function accessOption(obj: ObjectLiteralExpression): {
+  readonly access?: ObjectLiteralElementLike;
+  readonly accessWord?: string;
 } {
-  const out: {
-    group?: number;
-    binding?: number;
-    access?: ts.ObjectLiteralElementLike;
-    accessWord?: string;
-  } = {};
-  for (const prop of obj.properties) {
-    if (!ts.isPropertyAssignment(prop) || !ts.isIdentifier(prop.name)) continue;
-    const key = prop.name.text;
-    if ((key === 'group' || key === 'binding') && ts.isNumericLiteral(prop.initializer)) {
-      out[key] = Number(prop.initializer.text);
-    }
-    if (key === 'access') {
-      out.access = prop;
-      if (ts.isStringLiteral(prop.initializer)) out.accessWord = prop.initializer.text;
-    }
-  }
-  return out;
+  const prop = obj.properties
+    .filter(isPropertyAssignment)
+    .find((p) => isIdentifier(p.name) && p.name.text === 'access');
+  if (prop === undefined) return {};
+  return isStringLiteral(prop.initializer)
+    ? { access: prop, accessWord: prop.initializer.text }
+    : { access: prop };
 }
 
 export function accessOptionGoneText(

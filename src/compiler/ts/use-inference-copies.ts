@@ -1,10 +1,10 @@
-import type ts from 'typescript';
+import type { Node } from 'typescript/ast';
 import type { FuncDecl } from '../../core/ir/nodes.js';
 
 let copyTag: string | undefined;
-const copyKeys = new WeakMap<ts.Node, Map<string, object>>();
+const copyKeys = new WeakMap<Node, Map<string, object>>();
 
-export function keyOf(decl: ts.Node): object {
+export function keyOf(decl: Node): object {
   if (copyTag === undefined) return decl;
   let byTag = copyKeys.get(decl);
   if (byTag === undefined) copyKeys.set(decl, (byTag = new Map()));
@@ -35,4 +35,14 @@ export function homeTagOf(stub: FuncDecl): string | undefined {
 
 export function currentCopy(): string | undefined {
   return copyTag;
+}
+
+const calleeKeys = new WeakMap<Node, Map<string, object>>();
+
+export function calleeKeyOf(node: Node, instance = ''): object {
+  let byInstance = calleeKeys.get(node);
+  if (byInstance === undefined) calleeKeys.set(node, (byInstance = new Map()));
+  let key = byInstance.get(instance);
+  if (key === undefined) byInstance.set(instance, (key = { node, instance }));
+  return key;
 }

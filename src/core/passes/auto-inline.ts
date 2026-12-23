@@ -25,6 +25,8 @@ import type { Expr, ModuleDecl, FuncDecl } from '../ir/index.js';
 import { mapStmt } from './opt/ir-transform.js';
 import { bodyHasRaw } from './opt/dce.js';
 import { inlineFn } from './inline.js';
+import { hostBound } from './host-bound.js';
+import { hiddenAtACall } from './inline-capture.js';
 
 // Shared stage predicate (X-GIS #763 S4 — this site was MISSED in the Phase-S sweep:
 // it lives under passes/, not passes/opt/, and the sweep grepped opt/ only).
@@ -90,7 +92,7 @@ function countCalls(m: ModuleDecl, name: string): number {
  *  single-return fns are skipped (inlineFn keeps them; infinite expansion
  *  otherwise). A dead fn (0 calls) is left to deadFnElim, not inlining. */
 function inlinableRet(m: ModuleDecl, f: FuncDecl): Expr | undefined {
-  if (isEntry(f) || f.opaque === true) return undefined;
+  if (isEntry(f) || f.opaque === true || hostBound(m, f) || hiddenAtACall(m, f)) return undefined;
   const ret = singleReturnExpr(f);
   if (ret === undefined) return undefined;
   let recursive = false;

@@ -1,21 +1,39 @@
-import ts from 'typescript';
-import { peekingReads } from '../abstract-const.js';
+import type {
+  ArrayLiteralExpression,
+  CallExpression,
+  Expression,
+  Node,
+  SourceFile,
+  SpreadElement,
+} from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isCallExpression,
+  isElementAccessExpression,
+  isIdentifier,
+  isOmittedExpression,
+  isPropertyAccessExpression,
+  isSpreadElement,
+} from 'typescript/ast/is';
+import { peek } from './peek.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr } from '../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../core/ir/types.js';
+import { f64T, isF64, type ShaderType } from '../../../core/ir/types.js';
+import { retargetLit } from '../numeric.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
-import { mapTsTypeToShaderType } from '../type-map.js';
+import { arrayTypeOfArguments } from '../type-map.js';
 import { TS_CODES } from '../codes.js';
 import { nameListSpread } from '../semantic.js';
 import { typeArrayElement, zeroOfArrayElement } from './expression-array/element.js';
 import { madeDeclarationAt } from './made-array/lower.js';
 import { lowerGrown } from './made-array/grown.js';
 import { pushDiag } from './push-diag.js';
+import { markUntypedList } from '../chosen-f32/declared.js';
 
 export function lowerArrayCtor(
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
+  node: CallExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -23,8 +41,7 @@ export function lowerArrayCtor(
   if (!typeArgs || typeArgs.length < 1) {
     return inferredArray(node, node.arguments, sourceFile, scope, diagnostics);
   }
-  const fakeRef = ts.factory.createTypeReferenceNode('array', [...typeArgs]);
-  const mapped = mapTsTypeToShaderType(fakeRef, sourceFile, diagnostics);
+  const mapped = arrayTypeOfArguments(typeArgs, sourceFile, diagnostics);
   if (!mapped || mapped.kind !== 'array') return undefined;
   const n = mapped.size;
   if (node.arguments.length === 0) {
@@ -84,9 +101,9 @@ export function lowerArrayCtor(
 }
 
 function inferredArray(
-  node: ts.Node,
-  elements: readonly ts.Expression[],
-  sourceFile: ts.SourceFile,
+  node: Node,
+  elements: readonly Expression[],
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -107,6 +124,9 @@ function inferredArray(
     if (!lowered) return undefined;
     args.push(lowered);
   }
+  if (args.some((a) => isF64(a.type))) {
+    for (const [i, arg] of args.entries()) args[i] = retargetLit(arg, elements[i]!, f64T);
+  }
   const elem = args[0]!.type;
   const odd = args.findIndex((a) => typeKey(a.type) !== typeKey(elem));
   if (odd > 0) {
@@ -121,18 +141,19 @@ function inferredArray(
     );
     return undefined;
   }
-  return { op: 'construct', type: { kind: 'array', elem, size: args.length }, args };
+  const type: ShaderType = { kind: 'array', elem, size: args.length };
+  return markUntypedList({ op: 'construct', type, args }, elements, scope);
 }
 
 export function lowerInferredBindingArray(
-  node: ts.ArrayLiteralExpression,
-  sourceFile: ts.SourceFile,
+  node: ArrayLiteralExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   if (refuseListSpread(node, sourceFile, scope, diagnostics)) return undefined;
   for (const element of node.elements) {
-    if (ts.isOmittedExpression(element)) {
+    if (isOmittedExpression(element)) {
       pushDiag(
         diagnostics,
         sourceFile,
@@ -147,9 +168,9 @@ export function lowerInferredBindingArray(
 }
 
 export function lowerArrayLiteral(
-  node: ts.ArrayLiteralExpression,
+  node: ArrayLiteralExpression,
   target: ShaderType,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
@@ -190,7 +211,7 @@ export function lowerArrayLiteral(
   }
   if (refuseListSpread(node, sourceFile, scope, diagnostics)) return undefined;
   for (const element of node.elements) {
-    if (ts.isOmittedExpression(element)) {
+    if (isOmittedExpression(element)) {
       pushDiag(
         diagnostics,
         sourceFile,
@@ -213,7 +234,7 @@ export function lowerArrayLiteral(
   }
   const args: Expr[] = [];
   for (const [i, element] of node.elements.entries()) {
-    if (ts.isArrayLiteralExpression(element)) {
+    if (isArrayLiteralExpression(element)) {
       pushDiag(
         diagnostics,
         sourceFile,
@@ -241,12 +262,12 @@ export function lowerArrayLiteral(
 }
 
 export function refuseListSpread(
-  node: ts.ArrayLiteralExpression,
-  sourceFile: ts.SourceFile,
+  node: ArrayLiteralExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
-  const spreads = node.elements.filter(ts.isSpreadElement);
+  const spreads = node.elements.filter(isSpreadElement);
   for (const spread of spreads) {
     nameListSpread(spread, spreadElements(spread, sourceFile, scope), sourceFile, diagnostics);
   }
@@ -254,18 +275,18 @@ export function refuseListSpread(
 }
 
 function spreadElements(
-  spread: ts.SpreadElement,
-  sourceFile: ts.SourceFile,
+  spread: SpreadElement,
+  sourceFile: SourceFile,
   scope: LoweringScope,
 ): string | undefined {
   const operand = spread.expression;
-  const type = peekingReads(() => scope.lower.expression(operand, sourceFile, scope, []))?.type;
+  const type = peek(operand, sourceFile, scope)?.type;
   const written = operand.getText(sourceFile);
   const shown =
-    ts.isIdentifier(operand) ||
-    ts.isPropertyAccessExpression(operand) ||
-    ts.isElementAccessExpression(operand) ||
-    ts.isCallExpression(operand)
+    isIdentifier(operand) ||
+    isPropertyAccessExpression(operand) ||
+    isElementAccessExpression(operand) ||
+    isCallExpression(operand)
       ? written
       : `(${written})`;
   if (type?.kind === 'vec' || type?.kind === 'vec64') {
@@ -281,7 +302,7 @@ function spreadElements(
     n <= 4
       ? Array.from({ length: n }, (_, i) => at(i)).join(', ')
       : `${at(0)}, ${at(1)}, …, ${at(n - 1)}`;
-  const alone = ts.isArrayLiteralExpression(spread.parent) && spread.parent.elements.length === 1;
+  const alone = isArrayLiteralExpression(spread.parent) && spread.parent.elements.length === 1;
   const values = type.elem.kind !== 'struct' && type.elem.kind !== 'array';
   return alone && values ? `${each}, or ${shown}.slice() for a copy of the whole array` : each;
 }

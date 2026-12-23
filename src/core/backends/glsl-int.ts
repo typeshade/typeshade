@@ -15,8 +15,8 @@
 // inputs, and keeps the bare operator only where the operands cannot reach one:
 //   - an unsigned `/` or `%` by a literal that is not zero;
 //   - a signed `/` by a literal that is neither 0 nor -1;
-//   - a shift by a literal, which Rule 7.4 and `settleConstExprs` keep below 32.
-// A signed `%` always takes its helper, since its dividend may be negative.
+//   - a shift by a literal, which Rule 7.4 and `settleConstExprs` keep below 32;
+//   - a right operand `glsl/settled-integers.ts` marked, its ranges proved clear of them.
 //
 // Each helper is written once per type the module uses, a vector overload component by
 // component through the scalar one, ahead of the module's own functions.
@@ -24,6 +24,7 @@
 import { GLSL_INT_HELPERS } from '../glsl-writer-names.js';
 import type { BinOp, Expr } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
+import { integerCastOf } from '../ir/cast-of.js';
 
 /** The integer element of a `u32`/`i32` scalar or vector, else `undefined`. */
 function intElemOf(t: ShaderType): 'i32' | 'u32' | undefined {
@@ -44,6 +45,12 @@ function glslTypeOf(t: ShaderType): string {
   return n === 1 ? scalar : `${prefix}vec${String(n)}`;
 }
 
+const SETTLED_RIGHT = Symbol('typeshade.settledRight');
+
+export const settledRight = (e: Expr): Expr => Object.assign({ ...e }, { [SETTLED_RIGHT]: true });
+
+export const isSettledRight = (e: Expr): boolean => SETTLED_RIGHT in e;
+
 /** Every component of `e` when it is a literal, a negated literal, or a vector built of them. */
 function literalComponents(e: Expr): readonly number[] | undefined {
   if (e.op === 'lit') return typeof e.value === 'number' ? [e.value] : undefined;
@@ -62,7 +69,7 @@ function literalComponents(e: Expr): readonly number[] | undefined {
 export function intDivHelper(bop: BinOp, b: Expr, t: ShaderType): string | undefined {
   if (bop !== '/' && bop !== '%') return undefined;
   const elem = intElemOf(t);
-  if (elem === undefined) return undefined;
+  if (elem === undefined || isSettledRight(b)) return undefined;
   const divisor = literalComponents(b);
   if (elem === 'u32') {
     if (divisor?.every((v) => v !== 0) === true) return undefined;
@@ -75,7 +82,7 @@ export function intDivHelper(bop: BinOp, b: Expr, t: ShaderType): string | undef
 /** Whether a shift by `b` needs its amount masked: every amount but a literal one, which the
  *  front end and `settleConstExprs` keep below 32. */
 export function shiftNeedsMask(bop: BinOp, b: Expr): boolean {
-  return (bop === '<<' || bop === '>>') && literalComponents(b) === undefined;
+  return (bop === '<<' || bop === '>>') && !isSettledRight(b) && literalComponents(b) === undefined;
 }
 
 /** The GLSL for an integer `/`, `%` or shift of type `t` with WGSL's answer, over the operand
@@ -116,7 +123,7 @@ export function intHelperUses(e: Expr, out: IntHelperUse[]): void {
   if (e.op === 'binop') {
     const helper = intDivHelper(e.bop, e.b, e.type);
     if (helper !== undefined) out.push({ helper, type: e.type });
-  } else if (e.op === 'call' && (e.fn === 'i32' || e.fn === 'u32') && e.args.length === 1) {
+  } else if (e.op === 'call' && integerCastOf(e) !== undefined && e.args.length === 1) {
     const helper = floatToIntHelper(e.type, e.args[0]!.type);
     if (helper !== undefined) out.push({ helper, type: e.type });
   } else if (e.op === 'construct' && e.args.length === 1) {

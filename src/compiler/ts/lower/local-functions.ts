@@ -1,19 +1,39 @@
 import { hasNoWrittenResult } from '../abstract-const.js';
-import ts from 'typescript';
+import { NodeFlags } from 'typescript/ast';
+import type { Identifier, Node, SourceFile, TypeNode, VariableDeclaration } from 'typescript/ast';
+import {
+  isArrowFunction,
+  isClassDeclaration,
+  isConstructorDeclaration,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isFunctionLike,
+  isIdentifier,
+  isMethodDeclaration,
+  isModuleDeclaration,
+  isSourceFile,
+  isVariableDeclaration,
+  isVariableDeclarationList,
+} from 'typescript/ast/is';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { CollectedStruct } from '../struct-model.js';
 import { TS_CODES } from '../codes.js';
 import { spanOf } from '../span.js';
 import { takesWidthCopies } from '../implicit-parameters.js';
-import { isAsyncOrGenerator } from '../semantic.js';
+import { isAsyncOrGenerator } from '../semantic/async-generator.js';
 import { recordLocalFunction, recordNamespaceFunction } from '../namespaces.js';
 import { parseReturnType } from './function-signature.js';
 import { parseParams } from './function-signature/parameters.js';
 import { declarationOf, functionAround } from './closures.js';
-import { functionParams } from './function-types.js';
-import { isGenericLocal } from './local-functions/generic-copies.js';
+import { functionParams, functionTypeOf } from './function-types.js';
+import { isGenericSignature } from './function/typed-copies.js';
 import { markLocalDefaults, recordParamDefaults } from './param-defaults.js';
+import {
+  contractTypeOf,
+  refusedContractSentence,
+  typedSignature,
+} from './local-functions/typed-signature.js';
 import {
   declaresFunction,
   localFunctionOf,
@@ -24,7 +44,29 @@ import {
 
 export { aliasAt, bindLocal } from './local-functions/block-names.js';
 
-export function namesLocalFunction(id: ts.Identifier): boolean {
+function typedConstSentence(
+  local: string,
+  decl: VariableDeclaration,
+  type: TypeNode,
+  sourceFile: SourceFile,
+): string | undefined {
+  const written = functionTypeOf(type);
+  if (written !== undefined && written.typeParameters === undefined) return undefined;
+  if (written === undefined) return refusedContractSentence(local, type, sourceFile);
+  if (functionAround(decl) === undefined) {
+    return (
+      `"${local}" is a function; its types are written on its own parameters and after ` +
+      `them, not as a type on the const.`
+    );
+  }
+  return (
+    `"${local}" calls itself, and a const written with a function type holds a value that ` +
+    `cannot read itself yet (change 0162): leave the type off the const and write the ` +
+    `types on the function.`
+  );
+}
+
+export function namesLocalFunction(id: Identifier): boolean {
   const declared = declarationOf(id);
   return (
     declared !== undefined && functionAround(declared) !== undefined && declaresFunction(declared)
@@ -34,39 +76,48 @@ export function namesLocalFunction(id: ts.Identifier): boolean {
 export const localFnName = (owner: string, local: string): string =>
   owner === '' ? local : `${owner}_${local}`;
 
-export function declaredInFunction(decl: ts.Node): boolean {
-  for (let at: ts.Node | undefined = decl.parent; at !== undefined; at = at.parent) {
-    if (ts.isModuleDeclaration(at) || ts.isSourceFile(at)) return false;
-    if (ts.isFunctionLike(at)) return true;
+export function declaredInFunction(decl: Node): boolean {
+  for (let at: Node | undefined = decl.parent; at !== undefined; at = at.parent) {
+    if (isModuleDeclaration(at) || isSourceFile(at)) return false;
+    if (isFunctionLike(at)) return true;
   }
   return false;
+}
+
+export interface LocalNames {
+  readonly refused: Set<string>;
+  readonly isTaken: (name: string) => boolean;
 }
 
 export function collectLocalFunctions(
   decls: readonly LocalFunctionDecl[],
   ownerName: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   structs: readonly CollectedStruct[],
-  refused?: Set<string>,
+  names: LocalNames,
 ): LocalFunction[] {
   const out: LocalFunction[] = [];
   const taken = new Set<string>();
   for (const decl of decls) {
     const node = localFunctionOf(decl);
     if (!node) continue;
-    if (decl.name === undefined || !ts.isIdentifier(decl.name)) continue;
+    if (decl.name === undefined || !isIdentifier(decl.name)) continue;
     const local = decl.name.text;
     const shown = ownerName === '' ? local : `${local}" in "${ownerName}`;
-    const name = unusedName(localFnName(ownerName, local), taken);
+    const name = unusedName(
+      localFnName(ownerName, local),
+      taken,
+      declaredInFunction(decl) ? names.isTaken : () => false,
+    );
     const refuse = (): void => {
-      refused?.add(name);
+      names.refused.add(name);
     };
-    if (ts.isVariableDeclaration(decl) && isVar(decl)) {
+    if (isVariableDeclaration(decl) && isVar(decl)) {
       refuse();
       continue;
     }
-    if (ts.isVariableDeclaration(decl) && !isConst(decl)) {
+    if (isVariableDeclaration(decl) && !isConst(decl)) {
       push(
         diagnostics,
         sourceFile,
@@ -78,43 +129,46 @@ export function collectLocalFunctions(
       refuse();
       continue;
     }
-    if (ts.isVariableDeclaration(decl) && decl.type) {
-      push(
-        diagnostics,
-        sourceFile,
-        decl.type,
-        `"${local}" is a function; its types are written on its own parameters and after ` +
-          `them, not as a type on the const.`,
-        TS_CODES.FUNCTION_SHAPE,
-      );
-      refuse();
-      continue;
+    const contract = isVariableDeclaration(decl) ? contractTypeOf(decl) : undefined;
+    if (contract !== undefined) {
+      const sentence = typedConstSentence(local, decl as VariableDeclaration, contract, sourceFile);
+      if (sentence !== undefined) {
+        push(diagnostics, sourceFile, contract, sentence, TS_CODES.FUNCTION_SHAPE);
+        refuse();
+        continue;
+      }
     }
     if (isAsyncOrGenerator(node)) {
       refuse();
       continue;
     }
-    const fnAt = functionParams(node);
-    const params = parseParams(
-      node.parameters.filter((_, i) => !fnAt.has(i)),
-      sourceFile,
-      diagnostics,
-      structs,
-      undefined,
-      { owner: shown },
-    );
+    const typed =
+      contract !== undefined && !isFunctionDeclaration(node)
+        ? typedSignature(decl as VariableDeclaration, node, sourceFile, diagnostics)
+        : undefined;
+    if (contract !== undefined && typed === undefined) {
+      refuse();
+      continue;
+    }
+    const fnAt = typed === undefined ? functionParams(node) : new Set<number>();
+    const params =
+      typed?.params ??
+      parseParams(
+        node.parameters.filter((_, i) => !fnAt.has(i)),
+        sourceFile,
+        diagnostics,
+        structs,
+        undefined,
+        { owner: shown, references: true },
+      );
     if (!params) {
       refuse();
       continue;
     }
-    const infers = hasNoWrittenResult(node, sourceFile);
-    const ret = parseReturnType(
-      infers ? undefined : node.type,
-      sourceFile,
-      diagnostics,
-      structs,
-      undefined,
-    );
+    const infers = typed === undefined && hasNoWrittenResult(node, sourceFile);
+    const ret =
+      typed?.ret ??
+      parseReturnType(infers ? undefined : node.type, sourceFile, diagnostics, structs, undefined);
     if (!ret) {
       refuse();
       continue;
@@ -124,7 +178,8 @@ export function collectLocalFunctions(
     (stub as { nameSpan?: unknown }).nameSpan = spanOf(sourceFile, decl.name);
     if (declaredInFunction(decl)) recordLocalFunction(stub, local);
     else recordNamespaceFunction(stub, decl);
-    if (fnAt.size === 0) recordParamDefaults(stub, node.parameters, 0, takesWidthCopies(node));
+    if (typed !== undefined) typed.apply(stub);
+    else if (fnAt.size === 0) recordParamDefaults(stub, node.parameters, 0, takesWidthCopies(node));
     if (declaredInFunction(decl)) markLocalDefaults(stub);
     out.push({
       node,
@@ -133,7 +188,8 @@ export function collectLocalFunctions(
       ownerName,
       decl,
       infers,
-      ...(fnAt.size > 0 || takesWidthCopies(node) || isGenericLocal(node)
+      ...(typed === undefined &&
+      (fnAt.size > 0 || takesWidthCopies(node) || isGenericSignature(node))
         ? { takesFunctions: fnAt }
         : {}),
     });
@@ -141,49 +197,46 @@ export function collectLocalFunctions(
   return out;
 }
 
-function ownsItsBody(n: ts.Node): boolean {
+function ownsItsBody(n: Node): boolean {
   return (
-    ts.isArrowFunction(n) ||
-    ts.isFunctionExpression(n) ||
-    ts.isFunctionDeclaration(n) ||
-    ts.isMethodDeclaration(n) ||
-    ts.isConstructorDeclaration(n) ||
-    ts.isModuleDeclaration(n) ||
-    ts.isClassDeclaration(n)
+    isArrowFunction(n) ||
+    isFunctionExpression(n) ||
+    isFunctionDeclaration(n) ||
+    isMethodDeclaration(n) ||
+    isConstructorDeclaration(n) ||
+    isModuleDeclaration(n) ||
+    isClassDeclaration(n)
   );
 }
 
-export function declarationsIn(body: ts.Node): LocalFunctionDecl[] {
+export function declarationsIn(body: Node): LocalFunctionDecl[] {
   const out: LocalFunctionDecl[] = [];
-  const walk = (n: ts.Node): void => {
-    if (ts.isFunctionDeclaration(n)) {
+  const walk = (n: Node): void => {
+    if (isFunctionDeclaration(n)) {
       out.push(n);
       return;
     }
     if (ownsItsBody(n)) return;
-    if (ts.isVariableDeclaration(n)) out.push(n);
-    ts.forEachChild(n, walk);
+    if (isVariableDeclaration(n)) out.push(n);
+    n.forEachChild(walk);
   };
-  ts.forEachChild(body, walk);
+  body.forEachChild(walk);
   return out;
 }
 
-function unusedName(base: string, taken: Set<string>): string {
+function unusedName(base: string, taken: Set<string>, isTaken: (name: string) => boolean): string {
   let name = base;
-  for (let n = 1; taken.has(name); n++) name = `${base}_${String(n)}`;
+  for (let n = 1; taken.has(name) || isTaken(name); n++) name = `${base}_${String(n)}`;
   taken.add(name);
   return name;
 }
 
-function isVar(decl: ts.VariableDeclaration): boolean {
+function isVar(decl: VariableDeclaration): boolean {
   const list = decl.parent;
-  return (
-    ts.isVariableDeclarationList(list) &&
-    (list.flags & (ts.NodeFlags.Const | ts.NodeFlags.Let)) === 0
-  );
+  return isVariableDeclarationList(list) && (list.flags & (NodeFlags.Const | NodeFlags.Let)) === 0;
 }
 
-function isConst(decl: ts.VariableDeclaration): boolean {
+function isConst(decl: VariableDeclaration): boolean {
   const list = decl.parent;
-  return ts.isVariableDeclarationList(list) && (list.flags & ts.NodeFlags.Const) !== 0;
+  return isVariableDeclarationList(list) && (list.flags & NodeFlags.Const) !== 0;
 }

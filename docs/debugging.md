@@ -30,7 +30,7 @@ Three things already in the tree do most of the work a debugger needs.
   `Object.is`. `compile(src).eval` (`src/compiler/ts/eval-entry.ts`) already runs a
   `"use typeshade"` entry point on it.
 - **Exact TypeScript spans in the front end.** Every construct the source compiler lowers is
-  reached through a `ts.Node`, and `makeDiagnostic` (`src/compiler/ts/diagnostic.ts`) already
+  reached through a syntax node of the front end, and `makeDiagnostic` (`src/compiler/ts/diagnostic.ts`) already
   turns that node into `start` / `length` plus line and character. The positions a debugger
   needs are computed today and then thrown away everywhere except on diagnostics.
 - **An editor-neutral service.** `src/language-service/` resolves positions, symbols and
@@ -482,10 +482,10 @@ export interface SourceSpan {
 
 `start` and `length` are the authority. The other four are precomputed rather than derived on
 demand, and they earn their place on one argument: the consumer that needs them has no
-`ts.SourceFile` to convert with. A debug adapter holds a span and a protocol message; a
+parsed source file to convert with. A debug adapter holds a span and a protocol message; a
 source-map writer holds a span and a VLQ encoder. Neither has the parsed file, and neither
 should have to re-read the source to answer "which line". The compiler does hold it, so
-`getLineAndCharacterOfPosition` is one call per statement at the one moment it is free.
+`getLineAndCharacterOfPosition` is one call per statement at the one moment it is free. <!-- doc-refs: skip — a method of a SourceFile in TypeScript 7.1 -->
 
 Lines and characters are **zero-based**, matching `docs/language-service-api.md` §2 and LSP.
 `TsCompilerDiagnostic`'s own `line` and `character` are one-based, which looks like an
@@ -577,7 +577,7 @@ comment line resolves to the statement after it, which is what an author expects
 
 ### 3.4 Capture sites
 
-Capture is in the source compiler, at the sites that already have both the `ts.Node` and the
+Capture is in the source compiler, at the sites that already have both the syntax node and the
 finished IR node. In `src/compiler/ts/lower/statement.ts` that is `lowerStatement`, which
 stamps every statement it produced, plus the finer sites that stamp first:
 `lowerVariableDeclaration` for one declarator of a multi-declarator `let`. In
@@ -695,6 +695,18 @@ Exhaustion throws the existing error naming `maxSteps` and leaves the session fi
 With `stopOnEntry: false`, this can happen during `startDebugSessionFromConfig` itself.
 The budget is not a time limit or a count of loop iterations. An adapter can choose its own
 default budget; the shared launch configuration supplies none.
+
+A launch configuration is data and holds no function, so the CPU implementation of each host
+symbol (`externs`, surface §79) goes in the third argument of `startDebugSessionFromConfig`,
+beside `consoleSink`, and in the options of `startDebugSession`. A run that reaches a symbol with
+no implementation throws when it starts.
+A statement with a host call whose order matters runs that call before the pause at the statement,
+into a temporary, as the emitted text does. The variables view shows it as `_seq0` for a shader
+file, and as `_hs0` for a module of the IR builder.
+
+A watch of a host global (`session.evaluate('g')`) gives its value from `externs`. Without a value it
+gives the sentence of a missing value. A watch that calls a host function, itself or through a
+helper, is not supported yet.
 
 ### 4.2 The invocation
 

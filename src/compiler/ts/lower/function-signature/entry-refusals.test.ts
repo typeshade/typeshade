@@ -82,7 +82,7 @@ describe('a vertex result that stays the position', () => {
   it('keeps the TS8028 warning of builtin<"position", vec4> and its emit', () => {
     const halves = bothHalves(vertex('builtin<"position", vec4>', 'vec4(0.)'));
     const warning =
-      '"position" has the type WGSL gives it, vec4: write builtin<"position">, or run "tshc migrate".';
+      '"position" has the type WGSL gives it, vec4: write builtin<"position">, or run "typeshade migrate".';
     expect(halves.result.diagnostics.map((d) => `${d.category} ${d.code}: ${d.message}`)).toEqual([
       `warning TS8028: ${warning}`,
     ]);

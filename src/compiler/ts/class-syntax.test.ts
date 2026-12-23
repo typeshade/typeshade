@@ -736,7 +736,7 @@ export function run(): f32 { return Derived.make().x }${TAIL}`;
     const at = fixed.indexOf('Derived.make()') + 'Derived.m'.length;
     expect(
       service.getHover('/f.shade.ts', service.positionAt('/f.shade.ts', at))?.contents,
-    ).toContain('make<Derived>');
+    ).toContain('make(this: { new (): Derived; SCALE: f32 }): Derived');
     const alone = src
       .replace('class Derived extends Base {}\n', '')
       .replace('Derived.make()', 'Base.make()');
@@ -842,9 +842,11 @@ class Square extends Oscillator {
     const hover = (needle: string, skip = 0): unknown =>
       service.getHover('/m.shade.ts', service.positionAt('/m.shade.ts', src.indexOf(needle) + skip))
         ?.contents;
-    expect(hover('Saw.at(0.25', 'Saw.'.length)).toContain('at<Saw>(this: new () => Saw');
+    expect(hover('Saw.at(0.25', 'Saw.'.length)).toContain(
+      'at(this: { new (): Saw }, f: f32, sr: f32): Saw',
+    );
     expect(hover('Square.at(0.125', 'Square.'.length)).toContain(
-      'at<Square>(this: new () => Square',
+      'at(this: { new (): Square }, f: f32, sr: f32): Square',
     );
     expect(hover('let a', 'let '.length)).toContain('let a: Saw');
     expect(hover('let b', 'let '.length)).toContain('let b: Square');
@@ -1677,11 +1679,12 @@ describe('a field that holds a function (Rule 8.16)', () => {
   it('what is refused, with the fix', () => {
     const C = (member: string): string =>
       `"use typeshade"\nclass A { x: f32 = 1.; ${member} }\nexport function run(): f32 { return 1. }${RUN_TAIL}`;
-    expect(only(C('static f = (): f32 => 1.'))).toBe(
-      `${M} A static field holding a function is a static method: write "static f(...) { ... }".`,
+    expect(errorsOf(C('static f = (): f32 => 1.'))).toEqual([]);
+    expect(only(C('static f = (): f32 => 1.; static g(): void { A.f = A.f; }'))).toBe(
+      `${M} Static field "A.f" holds a function and the program writes it, so it is a variable of the module, and a module variable that holds a function is not supported yet.`,
     );
     expect(only(C('f = <T>(v: T): T => v'))).toBe(
-      `${M} "A.f" takes type parameters, and a method does not; write it as a generic function of the module.`,
+      `${M} "A.f" is a field that holds a generic function, which is not supported yet; write it as a generic method of the class.`,
     );
     expect(errorsOf(C('f = () => this.x'))).toEqual([]);
     expect(only(C('f = async (): Promise<f32> => 1.'))).toBe(
@@ -1823,7 +1826,7 @@ export function run(): f32 { return new N().a }`),
       R(`class N { x: f32 = 1.; set v(a: f32) { this.x = a; this.w = a } set w(a: f32) { this.v = a } }
 export function run(): f32 { let n = new N(); n.v = 2.; return n.x }`),
     ).toEqual([
-      `${TS_CODES.RECURSION} Recursion in "N_set_v" that writes the parameter "self_" is not supported yet (change 0163)`,
+      `${TS_CODES.RECURSION} "N.v" is in a call cycle that writes "this". This is not supported yet (change 0163).`,
     ]);
     expect(
       R(`class N { x: f32 = 1.; constructor() { this.x = new N().x } }
@@ -1888,11 +1891,13 @@ export function f(a: A): f32 { return a.m() }`,
 export function f(): f32 { let a: A = { x: 1. }; a.bump(); return a.x }`,
     'a field holding a function': `class A { x: f32; m = (a: f32): f32 => a }
 export function f(a: A): f32 { return a.m(a.x) }`,
+    'a static field holding a function': `class A { x: f32; static m = (a: f32): f32 => a }
+export function f(a: A): f32 { return A.m(a.x) }`,
     'a method that changes its object on a const that built it': `class A { x: f32; bump(): void { this.x = this.x + 1. } }
 export function f(): f32 { const a: A = { x: 1. }; a.bump(); return a.x }`,
   };
   const REFUSED: Record<string, string> = {
-    'a field holding a function when the field is static': `class A { x: f32; static m = (a: f32): f32 => a }
+    'a field holding a function when the field is static and written': `class A { x: f32; static m = (a: f32): f32 => a; static set(): void { A.m = A.m } }
 export function f(a: A): f32 { return a.x }`,
     'a name declared as another kind than the class it extends declares it': `class B { x: f32; m = (a: f32): f32 => a }
 class A extends B { m(a: f32): f32 { return a } }

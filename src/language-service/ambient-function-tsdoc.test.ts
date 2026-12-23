@@ -67,17 +67,17 @@ const MINIMAL_RETURNS = /^The result(, of type `[^`]+`)?\.$/;
 
 const MINIMAL_BEFORE_BATCH_3 = {
   atomic: { declarations: 13, params: 26, typeParams: 11, returns: 10 },
-  constructor: { declarations: 333, params: 613, typeParams: 35, returns: 333 },
-  extension: { declarations: 11, params: 20, typeParams: 11, returns: 11 },
+  constructor: { declarations: 358, params: 613, typeParams: 35, returns: 333 },
+  extension: { declarations: 14, params: 20, typeParams: 11, returns: 11 },
   packing: { declarations: 32, params: 32, typeParams: 0, returns: 32 },
   'specification builtin': {
-    declarations: 258,
+    declarations: 255,
     params: 384,
     typeParams: 202,
     returns: 256,
   },
   subgroup: { declarations: 38, params: 47, typeParams: 34, returns: 38 },
-  texture: { declarations: 66, params: 230, typeParams: 29, returns: 63 },
+  texture: { declarations: 67, params: 231, typeParams: 29, returns: 64 },
 };
 
 describe('the minimal texts that batch 3 replaces', () => {

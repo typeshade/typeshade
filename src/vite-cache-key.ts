@@ -35,12 +35,12 @@ export function shaderCacheKeyGenerator(configuration: string): CacheKeyGenerato
         return undefined;
       }
     };
-    const { result, linked } = compileTsProgram(sourceCode, {
+    const { linked, hostName } = compileTsProgram(sourceCode, {
       fileName: path,
       requireDirective: true,
       readDocument,
     });
-    const files = linked?.linked.files.map((f) => f.name) ?? [result.sourceFile.fileName];
+    const files = linked?.linked.readFiles ?? [hostName];
     const imported = files
       .filter((file) => file !== path)
       .map((file) => `${file}\n${readDocument(file) ?? ''}`);

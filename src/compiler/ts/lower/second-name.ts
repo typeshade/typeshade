@@ -1,7 +1,25 @@
 // Implements: Rule 6.10, Rule 8.8, Rule 8.28 (docs/language-design.md; traced in reqs/).
 
+import { NodeFlags } from 'typescript/ast';
+import type {
+  Expression,
+  Node,
+  SourceFile,
+  VariableDeclaration,
+  VariableDeclarationList,
+} from 'typescript/ast';
+import {
+  isConditionalExpression,
+  isElementAccessExpression,
+  isFunctionLike,
+  isBinaryExpression,
+  isClassLikeDeclaration,
+  isIdentifier,
+  isPropertyAccessExpression,
+  isTypeNode,
+  isVariableStatement,
+} from 'typescript/ast/is';
 import { copiedObjectsActive } from '../../../core/copied-objects.js';
-import ts from 'typescript';
 import { logicalTypeKey as typeKey, optionalInner } from '../optional.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -13,11 +31,14 @@ import { aliasedCall, isNewObject, isObjectType } from '../new-object.js';
 import { deferRefusal } from './pending-shares.js';
 import { objectWrittenAround, usesOfDeclared, wholeWrite } from '../object-share/uses.js';
 import { bare } from '../object-reference/places.js';
+import { isPlace, isPlaceOfConstant } from '../place-chain.js';
+import { writtenAfterNamingSentence, type Read } from '../link/plain/sentences.js';
+import { placedReadOf } from '../written-context.js';
 
 function pushDiag(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   message: string,
   code: TsCode,
 ): void {
@@ -34,63 +55,77 @@ export function holdIndexesOnce(e: Expr, scope: LoweringScope): Expr | undefined
     if (base === undefined) return undefined;
     if (e.idx.op === 'lit') return { ...e, base };
     if (!scope.canHoist()) return undefined;
-    return { ...e, base, idx: scope.hoistTemp('_at', e.idx) };
+    return { ...e, base, idx: scope.hoistTemp('_at', e.idx, e.idx) };
   }
   return e;
 }
 
-function isPlaceChain(e: Expr): boolean {
-  for (let at = e; ; at = at.base) {
-    if (at.op === 'varref' || at.op === 'param' || at.op === 'externref') return true;
-    if (at.op !== 'member' && at.op !== 'index') return false;
+function placedRead(
+  expression: Expression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): Read | undefined {
+  const e = bare(expression);
+  if (isConditionalExpression(e)) {
+    return placedRead(e.whenTrue, sourceFile, scope) ?? placedRead(e.whenFalse, sourceFile, scope);
   }
+  if (isPropertyAccessExpression(e) || isElementAccessExpression(e))
+    return placedRead(e.expression, sourceFile, scope);
+  if (!isIdentifier(e) || scope.resolve(e.text)?.kind !== 'module') return undefined;
+  return placedReadOf(sourceFile, e.text);
 }
 
 export function copyOfObject(
-  decl: ts.VariableDeclaration,
-  name: ts.Node,
+  decl: VariableDeclaration,
+  name: Node,
   isConst: boolean,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   type: ShaderType,
+  scope: LoweringScope,
 ): boolean {
   if (isConst && !objectWrittenAround(decl, sourceFile)) return true;
+  const written = name.getText(sourceFile);
+  const value = decl.initializer;
+  const read = value && placedRead(value, sourceFile, scope);
   const call = (decl.initializer ?? decl).getText(sourceFile).replace(/\s+/g, ' ');
   deferRefusal(diagnostics, {
     sourceFile,
     node: name,
     type,
-    name: name.getText(sourceFile),
+    name: written,
     code: TS_CODES.UNSUPPORTED,
     message:
-      `"${name.getText(sourceFile)}" would name an object that "${call}" gives back, which may ` +
-      `already have a name, and the function writes an object after that. One object under two ` +
-      `names is not supported yet (change 0142, stage 2). Read what you need from the call ` +
-      `first, or write through the name that holds the object.`,
+      read !== undefined
+        ? writtenAfterNamingSentence(written, read)
+        : `"${written}" would name an object that "${call}" gives back, which may ` +
+          `already have a name, and the function writes an object after that. One object under ` +
+          `two names is not supported yet (change 0142, stage 2). Read what you need from the ` +
+          `call first, or write through the name that holds the object.`,
   });
   return true;
 }
 
 export function secondNameOf(
-  decl: ts.VariableDeclaration,
+  decl: VariableDeclaration,
   init: Expr,
   annotated: ShaderType | undefined,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): 'bound' | 'refused' | 'none' {
   const type = annotated ?? init.type;
   if (!isObjectType(type) && !isObjectType(init.type)) return 'none';
-  if (copiedObjectsActive() || !ts.isIdentifier(decl.name) || decl.initializer === undefined)
+  if (copiedObjectsActive() || !isIdentifier(decl.name) || decl.initializer === undefined)
     return 'none';
   if (isNewObject(decl.initializer, sourceFile, init.type)) return 'none';
   const name = decl.name.text;
-  const list = decl.parent as ts.VariableDeclarationList;
-  const isConst = (list.flags & ts.NodeFlags.Const) !== 0;
+  const list = decl.parent as VariableDeclarationList;
+  const isConst = (list.flags & NodeFlags.Const) !== 0;
   const direct = bare(decl.initializer);
-  const from = ts.isIdentifier(direct) ? direct : aliasedCall(decl, sourceFile)?.argument;
+  const from = isIdentifier(direct) ? direct : aliasedCall(decl)?.argument;
   const target = from === undefined ? undefined : scope.resolve(from.text);
-  const refuse = (node: ts.Node, message: string): 'refused' => {
+  const refuse = (node: Node, message: string): 'refused' => {
     pushDiag(diagnostics, sourceFile, node, message, TS_CODES.UNSUPPORTED);
     return 'refused';
   };
@@ -101,7 +136,8 @@ export function secondNameOf(
     scope.chainAlias(from) === undefined &&
     (target.kind === 'local' || target.kind === 'param' || target.kind === 'binding') &&
     typeKey(target.type) === typeKey(type);
-  if (!sameType || !(plain || isPlaceChain(init))) {
+  const followed = !isBinaryExpression(direct);
+  if (!sameType || !(plain || (followed && isPlace(init) && !isPlaceOfConstant(init)))) {
     if (
       optionalInner(type) === undefined &&
       optionalInner(init.type) === undefined &&
@@ -110,11 +146,11 @@ export function secondNameOf(
       typeKey(type) !== typeKey(init.type)
     )
       return 'none';
-    copyOfObject(decl, decl.name, isConst, sourceFile, diagnostics, init.type);
+    copyOfObject(decl, decl.name, isConst, sourceFile, diagnostics, init.type, scope);
     return 'none';
   }
-  let region: ts.Node = list.parent;
-  if (ts.isVariableStatement(region)) region = region.parent;
+  let region: Node = list.parent;
+  if (isVariableStatement(region)) region = region.parent;
   const uses = usesOfDeclared(decl, region, sourceFile);
   if (uses.some((u) => functionBetween(u, region))) {
     return refuse(decl.name, capturedSecondName(name));
@@ -172,23 +208,23 @@ export function secondNameOf(
 function capturedSecondName(name: string): string {
   return (
     `"${name}" is a second name of an object that already has a name, and a function inside ` +
-    `this one uses "${name}". A second name that a local function captures is not ` +
-    `supported yet (change 0142, stage 2). Use the first name in that function.`
+    `this one uses it, which is not supported yet (change 0142, stage 2). Use the first name ` +
+    `in that function.`
   );
 }
 
 export function refuseCapturedRuntimeArray(
-  decl: ts.VariableDeclaration,
-  sourceFile: ts.SourceFile,
+  decl: VariableDeclaration,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
-  if (!ts.isIdentifier(decl.name)) return false;
-  let region: ts.Node = decl.parent.parent;
-  if (ts.isVariableStatement(region)) region = region.parent;
+  if (!isIdentifier(decl.name)) return false;
+  let region: Node = decl.parent.parent;
+  if (isVariableStatement(region)) region = region.parent;
   const uses = usesOfDeclared(decl, region, sourceFile);
   if (!uses.some((u) => localFunctionUses(u, region))) return false;
   const name = decl.name.text;
-  const named = decl.initializer !== undefined && ts.isIdentifier(bare(decl.initializer));
+  const named = decl.initializer !== undefined && isIdentifier(bare(decl.initializer));
   const message = named
     ? capturedSecondName(name)
     : `"${name}" is an array that this function makes, and a function inside this one ` +
@@ -197,17 +233,17 @@ export function refuseCapturedRuntimeArray(
   return true;
 }
 
-function localFunctionUses(n: ts.Node, region: ts.Node): boolean {
+function localFunctionUses(n: Node, region: Node): boolean {
   let inFunction = false;
   for (let at = n.parent; at !== undefined && at !== region; at = at.parent) {
-    if (ts.isTypeNode(at) || ts.isClassLike(at)) return false;
-    if (ts.isFunctionLike(at)) inFunction = true;
+    if (isTypeNode(at) || isClassLikeDeclaration(at)) return false;
+    if (isFunctionLike(at)) inFunction = true;
   }
   return inFunction;
 }
 
-function functionBetween(n: ts.Node, region: ts.Node): boolean {
+function functionBetween(n: Node, region: Node): boolean {
   for (let at = n.parent; at !== undefined && at !== region; at = at.parent)
-    if (ts.isFunctionLike(at)) return true;
+    if (isFunctionLike(at)) return true;
   return false;
 }

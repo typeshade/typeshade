@@ -3,12 +3,13 @@ import { consoleInvocation } from '../core/console.js';
 import { zeroOf } from '../core/cpu-runtime.js';
 import type { FuncDecl, ModuleDecl } from '../core/ir/index.js';
 import type { CpuPrecision } from '../core/oracle.js';
-import { validate } from '../core/passes/validate.js';
+import { validateForCpu } from '../core/passes/host-lowering.js';
 import { autoVars } from '../core/passes/opt/index.js';
 import { treeLoops } from '../core/passes/parallel-loop.js';
 import { froundF32 } from '../core/passes/precision.js';
 import { Session } from './session/stepped-session.js';
 import { makeCtx } from '../core/debug/interp.js';
+import { hostRun } from '../core/host-externs.js';
 import type { DebugSessionOptions, DebugSession } from './session/types.js';
 export type {
   DebugBreakpoint,
@@ -55,11 +56,13 @@ export type {
  *  @param entry - the name of the function to invoke.
  *  @param args - that function's parameters, positionally; a missing one is filled with the
  *    zero of its type, except a struct or array, whose zero is an empty object (see above).
- *  @param opts - precision, GPU stubs, binding values and initial breakpoints.
+ *  @param opts - precision, GPU stubs, binding values, host implementations and initial
+ *    breakpoints.
  *  @returns the session, stopped on the entry's first statement, or already finished when the
  *    module carries no spans.
- *  @throws {@link ValidationError} when the module fails a core rule, and `Error` when `entry`
- *    names no function in the module.
+ *  @throws {@link ValidationError} when the module fails a core rule, `TypeError` when
+ *    {@link DebugSessionOptions.externs} does not fit the declarations, and `Error` when `entry`
+ *    names no function in the module or reaches a host symbol with no implementation.
  *
  *  @example
  *  ```ts
@@ -84,19 +87,22 @@ export function startDebugSession(
   args: readonly CpuValue[] = [],
   opts?: DebugSessionOptions,
 ): DebugSession {
-  validate(m);
+  const host = hostRun(m, opts?.externs, 'startDebugSession(module, entry, args');
+  m = validateForCpu(m);
   const unrounded = autoVars(m);
   const precision: CpuPrecision = opts?.precision ?? 'f32';
   const prepared = precision === 'f32' ? froundF32(unrounded) : unrounded;
 
   const decl = prepared.funcs.find((f) => f.name === entry);
   if (!decl) throw new Error(`typeshade/debug: no function "${entry}" in module`);
+  host?.check(entry);
 
   const filled = fillArgs(decl, args);
   const sink = opts?.consoleSink;
   const invocation = sink && consoleInvocation(decl, filled, prepared.structs);
   const ctx: ReturnType<typeof makeCtx> = {
     ...makeCtx(prepared, opts?.gpuStubs ?? false),
+    host,
     trees: treeLoops(unrounded, prepared),
     f32: precision === 'f32',
     ...(sink ? { consoleSink: sink } : {}),

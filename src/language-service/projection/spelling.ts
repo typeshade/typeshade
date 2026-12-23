@@ -1,6 +1,7 @@
-import type ts from 'typescript';
+import type { Expression, Node } from 'typescript/ast';
 import type { ShaderType } from '../../core/ir/types.js';
 import { authorTypeText } from '../../compiler/ts/context.js';
+import { optionalInner } from '../../compiler/ts/optional.js';
 import { isArrayConstructorExpression } from '../../compiler/ts/lower/array-constructor/form.js';
 
 export function ambientSpelling(type: ShaderType): string | undefined {
@@ -16,12 +17,23 @@ export function ambientSpelling(type: ShaderType): string | undefined {
   return undefined;
 }
 
+export function memberSpelling(type: ShaderType): string | undefined {
+  if (type.kind === 'scalar') return type.scalar === 'bool' ? undefined : type.scalar;
+  if (type.kind === 'f64') return 'f64';
+  const inner = optionalInner(type);
+  if (inner !== undefined) {
+    const spelled = memberSpelling(inner);
+    return spelled === undefined ? undefined : `${spelled} | undefined`;
+  }
+  return ambientSpelling(type);
+}
+
 export function sizedArraySpelling(
   type: ShaderType | undefined,
-  field: ts.Node | undefined,
+  field: Node | undefined,
 ): string | undefined {
   if (type?.kind !== 'array' || type.size === undefined) return undefined;
-  const initializer = (field as { readonly initializer?: ts.Expression } | undefined)?.initializer;
+  const initializer = (field as { readonly initializer?: Expression } | undefined)?.initializer;
   if (
     field !== undefined &&
     (initializer === undefined || !isArrayConstructorExpression(initializer))

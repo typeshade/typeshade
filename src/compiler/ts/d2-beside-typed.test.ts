@@ -14,7 +14,7 @@ describe('issue 1307: the result of an operation beside a typed u32 keeps two re
   it.each([
     ['f32(a + vi)', 'f32', 'a + vi', 'f32()', 'f32(i32(a + vi))', -268435449],
     ['(a + vi) > vi ? 1.0 : 0.0', 'f32', 'a + vi', '>', 'u32(a + vi) > vi ? 1.0 : 0.0', 1],
-    ['(a + vi) / vi', 'u32', 'a + vi', '/', 'u32(a + vi) / vi', 575218835],
+    ['(a + vi) / (vi | 1)', 'u32', 'a + vi', '/', 'u32(a + vi) / (vi | 1)', 575218835],
     ['(a + vi) % 3', 'u32', 'a + vi', '%', 'u32(a + vi) % 3', 4026531847 % 3],
     ['max(a + vi, vi)', 'u32', 'a + vi', 'max', 'max(u32(a + vi), vi)', 4026531847],
     ['f32(~(a ^ vi))', 'f32', '~(a ^ vi)', 'f32()', 'f32(i32(~(a ^ vi)))', ~(-268435456 ^ 7)],
@@ -47,8 +47,6 @@ describe('issue 1307: the result of an operation beside a typed u32 keeps two re
   });
 
   it.each([
-    ['a + vi alone, in a u32 result', 'return a + vi;', 'u32', 4026531847],
-    ['an annotation ends the origin', 'let x: u32 = a + vi;\n  return f32(x);', 'f32', 4026531847],
     ['a mask whose readings agree', 'return f32((a & 0xFF) + vi);', 'f32', 7],
     ['a mask of the result', 'return f32((a + vi) & 0xFF);', 'f32', 7],
     ['a typed peer of a masked result', 'return f32(((a + vi) & 0xFF) + vi);', 'f32', 14],
@@ -57,6 +55,30 @@ describe('issue 1307: the result of an operation beside a typed u32 keeps two re
   ] as const)('a neighbour still compiles with its value: %s', (_, body, ret, value) => {
     expect(run(program(A + body, ret))).toBe(value);
   });
+
+  it.each([
+    ['a u32 result', 'return a + vi;', 'return u32(a + vi);', 'u32', 'the result of "t"'],
+    [
+      'an annotation',
+      'let x: u32 = a + vi;\n  return f32(x);',
+      'let x: u32 = u32(a + vi);\n  return f32(x);',
+      'f32',
+      '"x"',
+    ],
+  ] as const)(
+    'change 0202: a + vi alone is refused at %s, and takes the conversion',
+    (_, body, edited, ret, reader) => {
+      bothRefuse(
+        program(A + body, ret),
+        'TS8003',
+        unproven('a + vi', 'u32', 'u32(a + vi)').replace(
+          '"u32" does',
+          `"u32" written for ${reader} does`,
+        ),
+      );
+      expect(run(program(A + edited, ret))).toBe(4026531847);
+    },
+  );
 
   it('an exported function with no written result refuses to return such a value', () => {
     const exported = (ret: string): string =>

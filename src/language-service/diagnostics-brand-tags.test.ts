@@ -2,9 +2,10 @@
 // Verifies: Rule 12.7, Rule 2.1 (docs/language-design.md; traced in reqs/).
 
 import { describe, it, expect } from 'bun:test';
-import ts from 'typescript';
+import { isVariableStatement } from 'typescript/ast/is';
 import { compile } from '../compiler/ts/compile.js';
-import { TypeshadeHost } from './host.js';
+import { LanguageSession } from './session/language-session.js';
+import { request } from './session/request.js';
 import { GPU_BRAND_TAGS } from './ambient.js';
 import { SUPPORTED_TYPE_NAMES } from '../compiler/ts/type-map.js';
 import { URI, diagnosticsOf, typeScriptDiagnosticsOf, entry } from './diagnostics-fixtures.js';
@@ -14,20 +15,19 @@ function brandTagsOf(typeNames: readonly string[]): string[] {
     '"use typeshade"\n' +
     typeNames.map((name, i) => `declare const value${i}: ${name}`).join('\n') +
     '\n';
-  const host = new TypeshadeHost();
-  host.openDocument(URI, source);
-  const service = ts.createLanguageService(host, ts.createDocumentRegistry());
-  const program = service.getProgram()!;
-  const checker = program.getTypeChecker();
+  const session = new LanguageSession({});
+  session.openDocument(URI, source, undefined);
   const tags = new Set<string>();
-  program.getSourceFile(URI)!.forEachChild((node) => {
-    if (!ts.isVariableStatement(node)) return;
-    for (const declaration of node.declarationList.declarations) {
-      for (const property of checker.getTypeAtLocation(declaration.name).getProperties()) {
-        const tag = /^__@(.+)@\d+$/.exec(property.getName())?.[1];
-        if (tag !== undefined) tags.add(tag);
+  request(session, (view) => {
+    view.sourceFile(URI)!.forEachChild((node) => {
+      if (!isVariableStatement(node)) return;
+      for (const declaration of node.declarationList.declarations) {
+        for (const property of view.checker.getTypeAtLocation(declaration.name).getProperties()) {
+          const tag = /^__@(.+)@\d+$/.exec(property.name)?.[1];
+          if (tag !== undefined) tags.add(tag);
+        }
       }
-    }
+    });
   });
   return [...tags].sort();
 }
@@ -85,11 +85,7 @@ export function shade(n: vec3, l: vec3, albedo: vec3, d: f32): vec3 {
   const OPERATED_TYPES = [...VECTOR_AND_MATRIX_NAMES, 'mat2<f64>', 'mat3<f64>', 'mat4<f64>'];
   for (const type of OPERATED_TYPES) {
     it(`carries its type into a parameter of type ${type}`, () => {
-      const operation = /^vec\db$/.test(type)
-        ? 'a & a'
-        : type.endsWith('<f64>')
-          ? 'a * a'
-          : 'a + a';
+      const operation = /^vec\db$/.test(type) ? 'a & a' : 'a + a';
       const source = `"use typeshade"
 function g(v: ${type}): ${type} {
   return v
@@ -97,6 +93,9 @@ function g(v: ${type}): ${type} {
 export function f(a: ${type}): ${type} {
   const x = ${operation}
   return g(x)
+}
+export function h(a: ${type}): ${type} {
+  return g(${operation})
 }
 `;
       expect(typeScriptDiagnosticsOf(source), source).toEqual([]);

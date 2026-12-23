@@ -1,5 +1,22 @@
 import { logicalTypeKey as typeKey } from './optional.js';
-import ts from 'typescript';
+import { callsHostIn } from './host-functions/declaration.js';
+import { readsHostGlobalIn } from './host-functions/global-declaration.js';
+import { NodeFlags, SyntaxKind } from 'typescript/ast';
+import type {
+  Identifier,
+  Node,
+  SourceFile,
+  TypeNode,
+  TypeReferenceNode,
+  VariableDeclaration,
+} from 'typescript/ast';
+import {
+  isIdentifier,
+  isNumericLiteral,
+  isPrefixUnaryExpression,
+  isTypeReferenceNode,
+  isVariableStatement,
+} from 'typescript/ast/is';
 import type { OverrideDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 
@@ -12,17 +29,17 @@ import { F32_MAX } from '../../core/f32-max.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
 
-export function isOverrideType(type: ts.TypeNode | undefined): boolean {
+export function isOverrideType(type: TypeNode | undefined): boolean {
   return (
     type !== undefined &&
-    ts.isTypeReferenceNode(type) &&
-    ts.isIdentifier(type.typeName) &&
+    isTypeReferenceNode(type) &&
+    isIdentifier(type.typeName) &&
     type.typeName.text === 'override'
   );
 }
 
 export function collectOverrides(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   symbols?: DeclaredSymbolSink,
   glslNames: ReadonlySet<string> = new Set(),
@@ -30,10 +47,10 @@ export function collectOverrides(
   const out: OverrideDecl[] = [];
   const seen = new Set<string>();
   for (const stmt of sourceFile.statements) {
-    if (!ts.isVariableStatement(stmt)) continue;
-    const isConst = (stmt.declarationList.flags & ts.NodeFlags.Let) === 0;
+    if (!isVariableStatement(stmt)) continue;
+    const isConst = (stmt.declarationList.flags & NodeFlags.Let) === 0;
     for (const decl of stmt.declarationList.declarations) {
-      if (!ts.isIdentifier(decl.name) || !isOverrideType(decl.type)) continue;
+      if (!isIdentifier(decl.name) || !isOverrideType(decl.type)) continue;
       const one = lowerOne(decl, isConst, sourceFile, diagnostics);
       if (!one) continue;
       if (seen.has(one.name)) {
@@ -66,17 +83,17 @@ export function collectOverrides(
 }
 
 function lowerOne(
-  decl: ts.VariableDeclaration,
+  decl: VariableDeclaration,
   isConst: boolean,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): OverrideDecl | undefined {
-  const name = (decl.name as ts.Identifier).text;
+  const name = (decl.name as Identifier).text;
   if (!isConst) {
     diagnostics.push(diag(sourceFile, decl, `override "${name}" must be const, not let.`));
     return undefined;
   }
-  const inner = (decl.type as ts.TypeReferenceNode).typeArguments?.[0];
+  const inner = (decl.type as TypeReferenceNode).typeArguments?.[0];
   if (!inner) {
     diagnostics.push(diag(sourceFile, decl, `override<T> needs a type argument.`));
     return undefined;
@@ -91,7 +108,8 @@ function lowerOne(
       diag(
         sourceFile,
         decl,
-        `override "${name}" must be f32, i32, u32 or bool, not ${authorTypeText(type)}.`,
+        `override "${name}" must be f32, i32, u32 or bool, not ${authorTypeText(type)}.` +
+          (k === 'f64' ? ` An override of a double is not supported yet.` : ''),
       ),
     );
     return undefined;
@@ -102,21 +120,20 @@ function lowerOne(
 }
 
 function defaultValue(
-  decl: ts.VariableDeclaration,
+  decl: VariableDeclaration,
   type: ShaderType,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): number | boolean | undefined {
   const init = decl.initializer;
   const k = typeKey(type);
   if (!init) return k === 'bool' ? false : 0;
-  const name = (decl.name as ts.Identifier).text;
-  const unwrapped = ts.isPrefixUnaryExpression(init) ? init.operand : init;
-  const negated = ts.isPrefixUnaryExpression(init) && init.operator === ts.SyntaxKind.MinusToken;
-  const isBool =
-    init.kind === ts.SyntaxKind.TrueKeyword || init.kind === ts.SyntaxKind.FalseKeyword;
+  const name = (decl.name as Identifier).text;
+  const unwrapped = isPrefixUnaryExpression(init) ? init.operand : init;
+  const negated = isPrefixUnaryExpression(init) && init.operator === SyntaxKind.MinusToken;
+  const isBool = init.kind === SyntaxKind.TrueKeyword || init.kind === SyntaxKind.FalseKeyword;
   if (k === 'bool') {
-    if (isBool) return init.kind === ts.SyntaxKind.TrueKeyword;
+    if (isBool) return init.kind === SyntaxKind.TrueKeyword;
     diagnostics.push(
       diag(sourceFile, init, `override "${name}" is bool; its default must be true or false.`),
     );
@@ -128,7 +145,7 @@ function defaultValue(
     );
     return undefined;
   }
-  if (ts.isNumericLiteral(unwrapped)) {
+  if (isNumericLiteral(unwrapped)) {
     const v = negated ? -Number(unwrapped.text) : Number(unwrapped.text);
     if (k !== 'f32' && !Number.isInteger(v)) {
       diagnostics.push(
@@ -173,12 +190,16 @@ function defaultValue(
       sourceFile,
       init,
       `override "${name}" default must be a literal; ` +
-        `the declaration each backend emits carries it.`,
+        (callsHostIn(init, sourceFile)
+          ? `it calls a function the host supplies, so call it inside a function.`
+          : readsHostGlobalIn(init)
+            ? `it reads a global the host supplies, so read it inside a function.`
+            : `the declaration each backend emits carries it.`),
     ),
   );
   return undefined;
 }
 
-function diag(sf: ts.SourceFile, node: ts.Node, message: string): TsCompilerDiagnostic {
+function diag(sf: SourceFile, node: Node, message: string): TsCompilerDiagnostic {
   return makeDiagnostic(sf, node, message, TS_CODES.TOP_LEVEL);
 }

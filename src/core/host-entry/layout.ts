@@ -1,4 +1,7 @@
+// Implements: Rule 8.21
+import { setDouble } from '../fp64/host-words.js';
 import { missingField } from '../host-key.js';
+import { holdsField } from '../own-field.js';
 import { fixedSize, readLane, readNumber } from './layout-reads.js';
 import type { LayoutNumber, Layout } from './layout-types.js';
 
@@ -103,11 +106,8 @@ export function byteSize(l: Layout, v: unknown, path: string): number {
 }
 
 function writeNumber(dv: DataView, at: number, t: LayoutNumber, x: number): void {
-  if (t === 'f64') {
-    const hi = Math.fround(x);
-    dv.setFloat32(at, hi, true);
-    dv.setFloat32(at + 4, Math.fround(x - hi), true);
-  } else if (t === 'f32') dv.setFloat32(at, x, true);
+  if (t === 'f64') setDouble(dv, at, at + 4, x);
+  else if (t === 'f32') dv.setFloat32(at, x, true);
   else if (t === 'i32') dv.setInt32(at, x, true);
   else dv.setUint32(at, x, true);
 }
@@ -117,11 +117,8 @@ function writeLane(dv: DataView, at: number, l: Layout, j: number, x: number): v
     dv.setFloat32(at + Math.floor(j / l.r) * l.cs + 4 * (j % l.r), x, true);
     return;
   }
-  if (l.k === 'v' && l.t === 'f64') {
-    const hi = Math.fround(x);
-    dv.setFloat32(at + 4 * j, hi, true);
-    dv.setFloat32(at + (l.lo ?? 0) + 4 * j, Math.fround(x - hi), true);
-  } else writeNumber(dv, at + 4 * j, (l as { t: LayoutNumber }).t, x);
+  if (l.k === 'v' && l.t === 'f64') setDouble(dv, at + 4 * j, at + (l.lo ?? 0) + 4 * j, x);
+  else writeNumber(dv, at + 4 * j, (l as { t: LayoutNumber }).t, x);
 }
 
 function packField(
@@ -131,7 +128,7 @@ function packField(
   o: Record<string, unknown>,
   path: string,
 ): void {
-  if (!(name in o)) throw new Misfit(path, missingField(name));
+  if (!holdsField(o, name)) throw new Misfit(path, missingField(name));
   pack(dv, at + off, fl, o[name], path);
 }
 

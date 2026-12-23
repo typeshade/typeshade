@@ -1,25 +1,33 @@
-import ts from 'typescript';
+import type { ArrayLiteralExpression, Expression, Node, SourceFile } from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isAsExpression,
+  isOmittedExpression,
+  isTypeReferenceNode,
+} from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
-import { f32T } from '../../../../core/ir/types.js';
+import { f32T, f64T, isF64 } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
-import { peekingReads } from '../../abstract-const.js';
+import { retargetLit } from '../../numeric.js';
+import { peeking } from '../peek.js';
 import { isIntegerWrittenValue } from '../../integer-literal-tree.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { TS_CODES } from '../../codes.js';
 import { lowerArrayLiteral } from '../expression-array.js';
 import { lowerListByUses } from './list-uses.js';
 import { pushDiag } from '../push-diag.js';
+import { markUntypedList } from '../../chosen-f32/declared.js';
 
 export interface ListDeclaration {
   readonly said: string;
   readonly head: string;
-  readonly at: ts.Node;
+  readonly at: Node;
 }
 
 export interface ListLowering {
-  readonly sourceFile: ts.SourceFile;
+  readonly sourceFile: SourceFile;
   readonly scope: LoweringScope;
   readonly diagnostics: TsCompilerDiagnostic[];
 }
@@ -27,16 +35,16 @@ export interface ListLowering {
 const NUMERIC_SCALARS = new Set(['f32', 'f64', 'i32', 'u32']);
 
 export function untypedListOf(
-  initializer: ts.Expression,
+  initializer: Expression,
   readonly: boolean,
-): ts.ArrayLiteralExpression | undefined {
-  if (ts.isArrayLiteralExpression(initializer)) return initializer;
+): ArrayLiteralExpression | undefined {
+  if (isArrayLiteralExpression(initializer)) return initializer;
   if (
     readonly &&
-    ts.isAsExpression(initializer) &&
-    ts.isTypeReferenceNode(initializer.type) &&
+    isAsExpression(initializer) &&
+    isTypeReferenceNode(initializer.type) &&
     initializer.type.typeName.getText() === 'const' &&
-    ts.isArrayLiteralExpression(initializer.expression)
+    isArrayLiteralExpression(initializer.expression)
   ) {
     return initializer.expression;
   }
@@ -44,7 +52,7 @@ export function untypedListOf(
 }
 
 export function lowerUntypedList(
-  list: ts.ArrayLiteralExpression,
+  list: ArrayLiteralExpression,
   declared: ListDeclaration,
   { sourceFile, scope, diagnostics }: ListLowering,
 ): Expr | undefined {
@@ -60,16 +68,27 @@ export function lowerUntypedList(
     );
   }
   const found: (ShaderType | 'integer' | 'hole' | 'refused')[] = [];
+  const read: (Expr | undefined)[] = [];
   for (const element of list.elements) {
-    if (ts.isOmittedExpression(element)) {
+    if (isOmittedExpression(element)) {
       found.push('hole');
       continue;
     }
-    const type = peekingReads(() => scope.lower.expression(element, sourceFile, scope, []))?.type;
+    const value = peeking(scope, (unsaid) =>
+      scope.lower.expression(element, sourceFile, scope, unsaid),
+    );
+    const type = value?.type;
+    read.push(value);
     if (type === undefined) scope.lower.expression(element, sourceFile, scope, diagnostics);
     found.push(type === undefined ? 'refused' : isIntegerWrittenValue(element) ? 'integer' : type);
   }
   if (found.includes('refused')) return undefined;
+  if (found.some((f) => typeof f !== 'string' && isF64(f))) {
+    for (const [i, value] of read.entries()) {
+      const element = list.elements[i]!;
+      if (value !== undefined && isF64(retargetLit(value, element, f64T).type)) found[i] = f64T;
+    }
+  }
   const typedAt = found.findIndex((f) => typeof f !== 'string');
   const integerAt = found.indexOf('integer');
   if (typedAt < 0) {
@@ -103,7 +122,8 @@ export function lowerUntypedList(
       : '';
     return refuse(`${shared} ${first} and ${second}.${remedy}`);
   }
-  return lowerArrayLiteral(list, arrayOf(elem, count), sourceFile, scope, diagnostics);
+  const made = lowerArrayLiteral(list, arrayOf(elem, count), sourceFile, scope, diagnostics);
+  return made && markUntypedList(made, list.elements, scope);
 }
 
 function arrayOf(elem: ShaderType, size: number): ShaderType {

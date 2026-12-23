@@ -8,10 +8,12 @@
 // `typeshade/runtime`, so an application that imports a `.shade.ts` ships the op library and
 // not the generator (Rule 11.7).
 
+import type { HostRun } from './host-externs.js';
 import { cpuTextureCall } from './cpu-texture.js';
 import type { CmpOp } from './ir/nodes.js';
 import { consoleArgs, type ConsoleMethod, type ConsoleSink } from './console.js';
 import type { SourceSpan } from './ir/span.js';
+import { nameTable } from './name-table.js';
 import type { Componentwise } from './cpu-runtime/builtin-tables.js';
 import { cloneValue, inoutReturn, type Builtin, type CpuValue } from './cpu-runtime/values.js';
 import { applyBin, compareValues, selectComponents } from './cpu-runtime/operators.js';
@@ -26,7 +28,7 @@ import {
   setMatColumn,
   setMatElement,
 } from './cpu-runtime/matrix.js';
-import { hasSlot, setElement } from './cpu-runtime/element-write.js';
+import { elementAt, hasSlot, outsideElement } from './cpu-runtime/element-write.js';
 import { GPU_STUBS } from './cpu-runtime/gpu-stubs.js';
 import {
   convertComponent,
@@ -42,6 +44,7 @@ import { kernelTree, ScatterRun } from './kernel-tree.js';
 
 /** The runtime object closed over by every generated fn (the factory's `$`). */
 export interface CodegenRuntime {
+  host?: HostRun | undefined;
   applyBin: typeof applyBin;
   matVec: typeof matVec;
   matMul: typeof matMul;
@@ -50,7 +53,8 @@ export interface CodegenRuntime {
   matTransposeShaped: typeof matTransposeShaped;
   setMatColumn: typeof setMatColumn;
   setMatElement: typeof setMatElement;
-  setElement: typeof setElement;
+  elementAt: typeof elementAt;
+  outsideElement: typeof outsideElement;
   matMulShaped: typeof matMulShaped;
   vecMatShaped: typeof vecMatShaped;
   B: Readonly<Record<string, Builtin>>;
@@ -95,6 +99,7 @@ export interface CodegenRuntime {
     arg: number,
     kind: NumKind,
     store?: number,
+    extent?: number,
   ) => CpuValue;
   /** A barrier reached by a directly called invocation: throws, naming `dispatch`. */
   barrier: (fn: string) => never;
@@ -167,12 +172,13 @@ export function createRuntimeOver(
     matTransposeShaped,
     setMatColumn,
     setMatElement,
-    setElement,
+    elementAt,
+    outsideElement,
     B: tables.B,
     L: tables.L,
-    bindings: {},
-    overrides: opts?.overrides ?? {},
-    vars: {},
+    bindings: nameTable(),
+    overrides: nameTable(opts?.overrides),
+    vars: nameTable(),
     F: {},
     splat: (n, v) => new Array(n).fill(v),
     swiz: (a, idx) => idx.map((i) => a[i]!),
@@ -183,10 +189,13 @@ export function createRuntimeOver(
     selVec: selectComponents,
     u32Sat: f32ToU32Sat,
     i32Sat: f32ToI32Sat,
-    atomicAt: (fn, base, key, arg, kind, store) => {
+    atomicAt: (fn, base, key, arg, kind, store, extent) => {
       const obj = base as unknown as Record<string | number, CpuValue>;
-      const step = atomicStep(fn, obj[key] as number, arg, kind, store);
-      const outside = typeof key === 'number' && !hasSlot(base, key);
+      const outside = typeof key === 'number' && !hasSlot(base, key, extent);
+      const old = outside
+        ? outsideElement(base as unknown as CpuValue[], extent, () => 0)
+        : obj[key];
+      const step = atomicStep(fn, old as number, arg, kind, store);
       if (fn !== 'atomicLoad' && !outside) obj[key] = step.next;
       return step.result;
     },

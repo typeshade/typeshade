@@ -1,6 +1,20 @@
 // Implements: Rule 8.18 (docs/language-design.md; traced in reqs/).
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  ArrowFunction,
+  Expression,
+  FunctionExpression,
+  Node,
+  ParameterDeclaration,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  isArrowFunction,
+  isFunctionExpression,
+  isIdentifier,
+  isParenthesizedExpression,
+} from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../optional.js';
-import ts from 'typescript';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { voidT } from '../../../core/ir/types.js';
@@ -15,75 +29,93 @@ import {
 } from '../context.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES, type TsCode } from '../codes.js';
-import { closureUse } from './closures.js';
-import { namesLocalFunction } from './local-functions.js';
+import { keyAt, receiverFirst } from './capture-views.js';
+import { isOuterThis, thisOwnerOf } from './this-owner.js';
+import { thisWhereCalled } from './function/local-hidden-captures.js';
 import { captureArguments } from './local-functions/captures.js';
-import { declaresFunction } from './local-functions/model.js';
-import { constructorCallbackMessage, isValueConstructor } from './constructors.js';
+import { capturesReachedByReads, reachedCaptures } from './local-functions/reached-captures.js';
 import { misfit } from './function-types.js';
+import { isFunctionValue } from '../function-values/registry.js';
 import { genericInstanceFor } from '../function-values/generic-instance.js';
 import { askResultOf, resultCopyOf } from '../use-inference.js';
-import { isAsyncOrGenerator } from '../semantic.js';
+import { isAsyncOrGenerator } from '../semantic/async-generator.js';
+import { isObjectType } from '../new-object.js';
+import { referenceOf } from '../object-reference/written.js';
 import { optionalDeclaredType, fitsOptional } from '../optional.js';
 import { variableRefused } from '../refused-names.js';
 import type { FunctionShape } from './function-types.js';
+import { isMadeFunction, type FunctionArgument } from '../function-values/made-function.js';
+import { writtenArgumentsOf } from '../syntax/written-arguments.js';
 import { declaresParamDefault } from './param-defaults.js';
+import { namedCallee } from './local-functions/named-callee.js';
+import { takingFewer } from '../function-values/fewer-parameters.js';
 
 function push(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   message: string,
   code: TsCode,
 ): void {
   diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
 }
 
-function bare(e: ts.Expression): ts.Expression {
+function bare(e: Expression): Expression {
   let x = e;
-  while (ts.isParenthesizedExpression(x)) x = x.expression;
+  while (isParenthesizedExpression(x)) x = x.expression;
   return x;
 }
 
-function functionOfDeclaration(decl: ts.Node, scope: LoweringScope): FuncDecl | undefined {
-  const name = (decl as { name?: ts.Node }).name;
-  return name !== undefined && ts.isIdentifier(name) ? scope.resolveCallee(name.text) : undefined;
+function functionOfDeclaration(decl: Node, scope: LoweringScope): FuncDecl | undefined {
+  const name = (decl as { name?: Node }).name;
+  return name !== undefined && isIdentifier(name) ? scope.resolveCallee(name.text) : undefined;
 }
 
-export function capturesOfArgument(
-  node: ts.ArrowFunction | ts.FunctionExpression,
-  scope: LoweringScope,
-): CaptureKey[] {
-  const use = closureUse(node, declaresFunction);
-  const keys: CaptureKey[] = use.captures.map((c) => c.decl);
-  const add = (k: CaptureKey): void => {
-    if (keys.includes(k)) return;
-    if (k === THIS_CAPTURE) keys.unshift(k);
-    else keys.push(k);
+const capturesOfHanded =
+  (scope: LoweringScope) =>
+  (param: Node): readonly CaptureKey[] => {
+    const called = functionOfDeclaration(param, scope);
+    if (called !== undefined) return scope.capturesOf(called.name);
+    return isFunctionValue(scope.bindingOfDeclaration(param)?.type) ? [param] : [];
   };
-  if (use.usesThis && ts.isArrowFunction(node) && scope.resolve('this') !== undefined) {
-    add(THIS_CAPTURE);
-  }
-  const file = fileFunctionsOf(scope.calleeTable());
-  for (const d of use.calls) {
-    const called = functionOfDeclaration(d, scope);
-    for (const k of called === undefined ? [] : (file.captures.get(called.name) ?? [])) add(k);
-  }
-  return keys;
+
+function writtenAt(site: Node, scope: LoweringScope, keys: readonly CaptureKey[]): CaptureKey[] {
+  const own = thisOwnerOf(site);
+  const here = keys.map((k) => (k === own ? THIS_CAPTURE : keyAt(scope, k)));
+  return receiverFirst(here).filter(
+    (k) => k !== THIS_CAPTURE || thisWhereCalled(scope) !== undefined,
+  );
 }
+
+export const capturesOfArgument = (
+  node: ArrowFunction | FunctionExpression,
+  scope: LoweringScope,
+): CaptureKey[] => writtenAt(node, scope, reachedCaptures(node, capturesOfHanded(scope)));
+
+export const capturesOfReads = (
+  site: Node,
+  reads: readonly Node[],
+  scope: LoweringScope,
+): CaptureKey[] =>
+  writtenAt(site, scope, capturesReachedByReads(site, reads, capturesOfHanded(scope)));
 
 export function liftWritten(
-  node: ts.ArrowFunction | ts.FunctionExpression,
+  node: FunctionArgument,
   shape: FunctionShape,
   hint: string,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): FuncDecl | undefined {
-  const at = node.getStart(sourceFile);
-  const refused = capturesOfArgument(node, scope).some(
+  const made = isMadeFunction(node);
+  const at = (made ? node.site : node).getStart(sourceFile);
+  const keys = made
+    ? capturesOfReads(node.site, node.reads, scope)
+    : capturesOfArgument(node, scope);
+  const refused = keys.some(
     (k) =>
       k !== THIS_CAPTURE &&
+      !isOuterThis(k) &&
       k.getEnd() <= at &&
       scope.bindingOfDeclaration(k) === undefined &&
       variableRefused(k, sourceFile, diagnostics),
@@ -96,17 +128,17 @@ export function liftWritten(
 // lifts nothing and says nothing more, since that refusal is the one diagnostic of the one mistake
 // and "is not declared yet" would point away from it (Rule 12.4, #967).
 export function functionArgument(
-  node: ts.CallExpression,
+  node: Expression,
   index: number,
-  param: ts.ParameterDeclaration,
+  param: ParameterDeclaration,
   shape: FunctionShape,
   owner: string,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): FuncDecl | undefined {
-  const pname = ts.isIdentifier(param.name) ? param.name.text : `#${String(index + 1)}`;
-  const arg = node.arguments[index];
+  const pname = isIdentifier(param.name) ? param.name.text : `#${String(index + 1)}`;
+  const arg = writtenArgumentsOf(node)[index];
   if (arg === undefined) {
     push(
       diagnostics,
@@ -119,24 +151,13 @@ export function functionArgument(
     return undefined;
   }
   const x = bare(arg);
-  if (ts.isArrowFunction(x) || ts.isFunctionExpression(x)) {
+  if (isArrowFunction(x) || isFunctionExpression(x)) {
     return liftWritten(x, shape, pname, scope, sourceFile, diagnostics);
   }
-  if (ts.isIdentifier(x)) {
+  if (isIdentifier(x)) {
     const decl =
-      scope.resolveCallee(x.text) ??
-      genericInstanceFor(x, shape.params, sourceFile, scope, diagnostics);
+      namedCallee(x, scope) ?? genericInstanceFor(x, shape.params, sourceFile, scope, diagnostics);
     if (decl !== undefined) {
-      if (isValueConstructor(x.text) && !namesLocalFunction(x)) {
-        push(
-          diagnostics,
-          sourceFile,
-          x,
-          constructorCallbackMessage(x.text, `"${owner}"`),
-          TS_CODES.TYPE_MISMATCH,
-        );
-        return undefined;
-      }
       if (decl.stage !== undefined) {
         push(
           diagnostics,
@@ -155,6 +176,10 @@ export function functionArgument(
       const captured = fileFunctionsOf(scope.calleeTable()).captures.get(decl.name)?.length ?? 0;
       const own = decl.params.slice(captured).map((p) => p.type);
       const asked = shape.ret !== undefined && askResultOf(decl, x, sourceFile, shape.ret);
+      const fewer = takingFewer(x, decl, captured, shape, asked ? shape.ret! : decl.ret);
+      if (fewer !== undefined) {
+        return liftWritten(fewer, shape, pname, scope, sourceFile, diagnostics);
+      }
       const why = misfit(own, asked ? shape.ret! : decl.ret, shape, (i) =>
         declaresParamDefault(decl, captured + i),
       );
@@ -197,18 +222,18 @@ export function functionArgument(
 }
 
 export function argumentSignature(
-  node: ts.ArrowFunction | ts.FunctionExpression,
+  node: ArrowFunction | FunctionExpression,
   shape: FunctionShape,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ):
   | {
       readonly params: FuncDecl['params'][number][];
       readonly ret: ShaderType | undefined;
-      readonly written: readonly (ts.ParameterDeclaration | undefined)[];
+      readonly written: readonly (ParameterDeclaration | undefined)[];
     }
   | undefined {
-  const refuse = (at: ts.Node, message: string, code: TsCode): undefined => {
+  const refuse = (at: Node, message: string, code: TsCode): undefined => {
     push(diagnostics, sourceFile, at, message, code);
     return undefined;
   };
@@ -238,10 +263,10 @@ export function argumentSignature(
     );
   }
   const names = new Set(
-    node.parameters.flatMap((p) => (ts.isIdentifier(p.name) ? [p.name.text] : [])),
+    node.parameters.flatMap((p) => (isIdentifier(p.name) ? [p.name.text] : [])),
   );
   const params: FuncDecl['params'][number][] = [];
-  const written: (ts.ParameterDeclaration | undefined)[] = [];
+  const written: (ParameterDeclaration | undefined)[] = [];
   for (const [i, want] of wants.entries()) {
     const p = node.parameters[i];
     if (p === undefined) {
@@ -252,7 +277,7 @@ export function argumentSignature(
       written.push(undefined);
       continue;
     }
-    if (!ts.isIdentifier(p.name) || p.dotDotDotToken || p.initializer) {
+    if (!isIdentifier(p.name) || p.dotDotDotToken || p.initializer) {
       return refuse(
         p,
         'A parameter of a function written as an argument is a plain name, with no default, rest or destructuring.',
@@ -279,12 +304,13 @@ export function argumentSignature(
       }
       type = mapped;
     }
-    params.push({ name: p.name.text, type });
+    const mode = isObjectType(type) ? referenceOf(p, sourceFile) : undefined;
+    params.push({ name: p.name.text, type, ...(mode === undefined ? {} : { mode }) });
     written.push(p);
   }
   let ret = shape.ret;
   if (node.type !== undefined) {
-    if (node.type.kind === ts.SyntaxKind.VoidKeyword) ret = voidT;
+    if (node.type.kind === SyntaxKind.VoidKeyword) ret = voidT;
     else {
       const mapped = mapTsTypeToShaderType(node.type, sourceFile, diagnostics);
       if (mapped === undefined) return undefined;

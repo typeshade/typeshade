@@ -1,9 +1,12 @@
 import type { Expr } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
+import { BIT_COUNTS, TYPED_BIT_BUILTINS, bitBuiltin } from '../cpu-runtime/bit-builtins.js';
 import { OUTSIDE_DOMAIN } from '../builtin-domain.js';
+import { isPlaceholder } from '../host-spelling.js';
 import { scalarBin } from '../scalar-arith.js';
 import { involvesMatrix, matrixBinop, transposed } from './const-matrix.js';
 import { intElemOf, wrapInt } from './opt/expr-utils.js';
+import { integerCastOf } from '../ir/cast-of.js';
 
 export type Components = readonly number[];
 
@@ -69,8 +72,6 @@ function builtinValue(
       return args.length === 1 ? a!.map((v) => wrapInt(Math.abs(v), int)) : undefined;
     case 'sign':
       return args.length === 1 ? a!.map((v) => wrapInt(Math.sign(v), int)) : undefined;
-    case '~':
-      return args.length === 1 ? a!.map((v) => wrapInt(~v, int)) : undefined;
     case 'min':
       return args.length === 2 ? zip(a!, b!, Math.min) : undefined;
     case 'max':
@@ -79,8 +80,14 @@ function builtinValue(
       const lo = args.length === 3 ? zip(a!, b!, Math.max) : undefined;
       return lo === undefined ? undefined : zip(lo, c!, Math.min);
     }
-    default:
-      return undefined;
+    default: {
+      const count = Object.hasOwn(BIT_COUNTS, fn) ? BIT_COUNTS[fn] : undefined;
+      if (count !== undefined) return a!.map(count);
+      if (!TYPED_BIT_BUILTINS.has(fn)) return undefined;
+      const lanes = a!.length;
+      const perLane = args.map((v) => (v.length === 1 ? Array<number>(lanes).fill(v[0]!) : [...v]));
+      return bitBuiltin(fn, perLane, int) as number[];
+    }
   }
 }
 
@@ -111,10 +118,11 @@ function evaluate(e: Expr, env: Env): Components | undefined {
         return converted(e.args[0]!, int, env);
       const parts: number[] = [];
       for (const a of e.args) {
-        if (elemOf(a.type) !== t.elem) return undefined;
+        const reinterprets = int !== undefined && intElemOf(a.type) !== undefined;
+        if (!reinterprets && elemOf(a.type) !== t.elem) return undefined;
         const v = constValue(a, env);
         if (v === undefined) return undefined;
-        parts.push(...v);
+        parts.push(...(reinterprets ? v.map((x) => wrapInt(x, int)) : v));
       }
       if (parts.length === 1 && t.kind === 'vec') return Array<number>(n).fill(parts[0]!);
       return parts.length === n ? parts : undefined;
@@ -160,13 +168,14 @@ function evaluate(e: Expr, env: Env): Components | undefined {
       return t && f && (e.cond.value ? t : f);
     }
     case 'call': {
-      if (e.declRef !== undefined) return undefined;
+      if (e.declRef !== undefined || isPlaceholder(e.fn)) return undefined;
       if (e.fn === 'transpose' && e.args.length === 1) {
         const m = constValue(e.args[0]!, env);
         return m && transposed(m, e.args[0]!.type);
       }
       if (int === undefined) return env.round && floatCall(e, env.round, env);
-      if ((e.fn === 'i32' || e.fn === 'u32') && e.args.length === 1 && e.type.kind === 'scalar') {
+      const cast = integerCastOf(e);
+      if (cast !== undefined && e.args.length === 1 && e.type.kind === 'scalar') {
         const arg = e.args[0]!;
         if (arg.type.kind === 'scalar' && arg.type.scalar === 'f32')
           return converted(arg, int, env);
@@ -178,7 +187,7 @@ function evaluate(e: Expr, env: Env): Components | undefined {
         if (v === undefined) return undefined;
         args.push(v);
       }
-      if ((e.fn === 'i32' || e.fn === 'u32') && args.length === 1 && e.type.kind === 'scalar')
+      if (cast !== undefined && args.length === 1 && e.type.kind === 'scalar')
         return args[0]!.length === 1 ? [wrapInt(args[0]![0]!, int)] : undefined;
       return builtinValue(e.fn, args, int);
     }

@@ -7,7 +7,6 @@ import {
   MATH_CONST_ALIAS,
   MATH_EXPAND_ALIAS,
   MATH_FN_ALIAS,
-  USER_FIRST_BUILTINS,
 } from '../compiler/ts/math-alias.js';
 import { MAT_CTOR, VEC_CTOR } from '../compiler/ts/lower/constructors.js';
 import { compile } from '../compiler/ts/compile.js';
@@ -146,7 +145,8 @@ const LOWERABLE: ReadonlySet<string> = new Set([
   ...Object.keys(MATH_CONST_ALIAS),
   ...BREADTH_BUILTINS,
   ...EXTRA_BUILTIN_FUNCTIONS,
-  ...USER_FIRST_BUILTINS,
+  'bool',
+  'f64',
   ...Object.keys(VEC_CTOR),
   ...Object.keys(MAT_CTOR),
   ...Object.keys(EXPRESSION_FORMS),
@@ -172,6 +172,10 @@ const AUTHORABLE_NOT_DECLARED: Readonly<Record<string, string>> = {
   bitcastVec4F32: VEC_BITCAST,
   f64FromParts: EDSL_ONLY('audit F64-13: the f64 lane bridge has no author spelling', '#151'),
   f64Parts: EDSL_ONLY('audit F64-13: the f64 lane bridge has no author spelling', '#151'),
+  f64Cbrt: INTERNAL('the id `Math.cbrt` of an f64 lowers to'),
+  f64Expm1: INTERNAL('the id `Math.expm1` of an f64 lowers to'),
+  f64Log10: INTERNAL('the id `Math.log10` of an f64 lowers to'),
+  f64Log1p: INTERNAL('the id `Math.log1p` of an f64 lowers to'),
   '~': 'an operator is spelled by syntax, not by a name, so the ambient library has nothing to declare for it (#160 added it, §52)',
   arrayLength: INTERNAL(
     'the builtin `xs.length` lowers to on a runtime-sized storage array; its free spelling was removed (change 0112)',

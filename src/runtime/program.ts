@@ -4,12 +4,13 @@
 // state is the host's, written in `RenderState`.
 
 export type { Geometry } from './geometry.js';
+import { keyRefusal } from '../core/option-keys.js';
 import { shown } from './program/pass-calls.js';
 import { checkDrawnPair, targetsOf } from './program/entry-checks.js';
 import {
   at,
   constantsOf,
-  wgslConstants,
+  pipelineConstants,
   specializedWorkgroupShape,
   checkWorkgroupShape,
 } from '../core/overrides.js';
@@ -32,9 +33,7 @@ import { layoutEntry } from './program/layout-entry.js';
 import { checkBindingSizes } from './program/binding-sizes.js';
 import { refuseBufferOfOtherDevice } from './device-mismatch.js';
 import { residentGeometryBuffer, uploadedGeometryBuffer } from './program/geometry-buffers.js';
-import { VERSION } from '../core/version.js';
 import {
-  PACK_SCHEMA,
   layoutFromPack,
   type Pack,
   type PackBindings,
@@ -430,18 +429,7 @@ export interface RenderPipeline<B = Bindings> {
 
 const RESOURCE_KINDS = new Set(['uniform-buffer', 'storage-buffer']);
 
-/** `program` as a manifest this runtime reads, or a `TypeError` that says why it is not one. */
-export function checkManifest(program: unknown): asserts program is Pack {
-  if (typeof program !== 'object' || program === null || !('wgsl' in program))
-    throw new TypeError(
-      'load() takes a manifest: packModule()’s result, or a module’s default export.',
-    );
-  const m = program as Pack;
-  if (m.schema !== PACK_SCHEMA)
-    throw new TypeError(
-      `This manifest is schema ${String(m.schema)} (written by typeshade ${m.compiler ?? 'unknown'}); this runtime (typeshade ${VERSION}) reads schema ${PACK_SCHEMA}.`,
-    );
-}
+export { checkManifest } from './program/check-manifest.js';
 
 /** Entry `name` of `stage` in `manifest`: its only one of the stage when `name` is omitted. */
 export function entryOf(manifest: Pack, name: string | undefined, stage: string): PackEntry {
@@ -462,10 +450,6 @@ export function entryOf(manifest: Pack, name: string | undefined, stage: string)
   return e;
 }
 
-/** `a, b and c`; `a`; `a and b`. */
-const and = (xs: readonly string[]): string =>
-  xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
-
 /** `a, b or c`. */
 const or = (xs: readonly string[]): string =>
   xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`;
@@ -473,15 +457,6 @@ const or = (xs: readonly string[]): string =>
 /** Whether `v` is a plain object: what a state's nested objects must be. */
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
-
-/** The sentence for a key an object does not take: `owner` is the object's name in the sentence. */
-export const keyRefusal = (
-  prefix: string,
-  name: string,
-  owner: string,
-  takes: readonly string[],
-): string =>
-  `${prefix} sets ${name}, which ${owner} does not take; ${owner} takes the ${takes.length === 1 ? 'key' : 'keys'} ${and(takes)}.`;
 
 /** The normalised state of one render pipeline: every field filled, the blend constant as four
  *  numbers, each target resolved, and the two keys of the caches (WebGPU's pipeline and WebGL2's
@@ -1327,23 +1302,21 @@ export class ProgramImpl implements Program {
     if (p === undefined) {
       this.#checkPipelineLimits([e]);
       const shape = this.shapeOf([e]);
-      p = this.device
+      const gpu = this.device
         .createComputePipeline({
           layouts: shape.layouts,
           module: this.shaderModule(),
           entryPoint: e.emitted,
           ...(constants !== undefined
-            ? { constants: wgslConstants(this.manifest, constants.values) }
+            ? { constants: pipelineConstants(this, constants.values) }
             : {}),
         })
-        .then(
-          (gpu) => withResolve(this, e, shape, gpu, workgroupShape),
-          (err: unknown) => {
-            throw new Error(
-              `The compute pipeline of "${e.name}"${at(e)} could not be created: ${messageOf(err)}`,
-            );
-          },
-        );
+        .catch((err: unknown) => {
+          throw new Error(
+            `The compute pipeline of "${e.name}"${at(e)} could not be created: ${messageOf(err)}`,
+          );
+        });
+      p = computePipelineOf(this, e, shape, gpu, workgroupShape);
       p = cacheUnlessRejected(this.#pipelines, key, p);
     }
     return p as Promise<ComputePipeline>;
@@ -1365,14 +1338,13 @@ export class ProgramImpl implements Program {
     let p = this.#pipelines.get(key) as Promise<ComputePipelineImpl> | undefined;
     if (p === undefined) {
       const shape = this.shapeOf([e]);
-      p = this.device
-        .createComputePipeline({
-          layouts: shape.layouts,
-          module: this.shaderModule(),
-          entryPoint: e.emitted,
-          ...(constants !== undefined ? { constants } : {}),
-        })
-        .then((gpu) => withResolve(this, e, shape, gpu, e.workgroupSize ?? [1, 1, 1]));
+      const gpu = this.device.createComputePipeline({
+        layouts: shape.layouts,
+        module: this.shaderModule(),
+        entryPoint: e.emitted,
+        ...(constants !== undefined ? { constants } : {}),
+      });
+      p = computePipelineOf(this, e, shape, gpu, e.workgroupSize ?? [1, 1, 1]);
       p = cacheUnlessRejected(this.#pipelines, key, p);
     }
     return p;
@@ -1454,7 +1426,7 @@ export class ProgramImpl implements Program {
           ? { fragment: { entryPoint: fs.emitted, targets: plan.targets } }
           : {}),
         ...(plan.constants !== undefined
-          ? { constants: wgslConstants(this.manifest, plan.constants) }
+          ? { constants: pipelineConstants(this, plan.constants) }
           : {}),
         primitive: plan.primitive,
         ...(plan.depth !== undefined ? { depthStencil: plan.depth } : {}),
@@ -1622,9 +1594,10 @@ export class ProgramImpl implements Program {
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 import { CallBuffer, CallWords } from './program/call-values.js';
-import { ComputePipelineImpl, withResolve } from './program/compute-pipeline.js';
+import type { ComputePipelineImpl } from './program/compute-pipeline.js';
+import { computePipelineOf } from './program/compute-load.js';
 
-export { ComputePipelineImpl };
+export type { ComputePipelineImpl };
 
 export { CallBuffer, CallWords };
 

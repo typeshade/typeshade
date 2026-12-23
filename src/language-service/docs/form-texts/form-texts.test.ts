@@ -1,5 +1,6 @@
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
 
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'bun:test';
 import { declaredForms } from '../../../testing/declared-forms.js';
 import { FORM_TEXT_FAMILIES, formTextOf } from './index.js';
@@ -153,5 +154,19 @@ describe('the parameter-name table and the form table', () => {
       .filter((f) => named.has(declarationForm(f.name, f.parameterTypes)))
       .filter((f) => formTextOf(f.key) === undefined);
     expect(missing.map((f) => f.key)).toEqual([]);
+  });
+});
+
+const byName = (_key: string, value: unknown): unknown =>
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+    : value;
+
+describe('the form texts', () => {
+  it('keeps every text identical, in any order of the form keys', () => {
+    const sha256 = createHash('sha256')
+      .update(JSON.stringify(FORM_TEXT_FAMILIES, byName))
+      .digest('hex');
+    expect(sha256).toBe('fe4cfd44a8b9bb0b13fde524ab531931227b4e6461f4b926687e971630b61b7a');
   });
 });

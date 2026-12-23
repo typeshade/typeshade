@@ -58,7 +58,7 @@ $io3[0] = $a0, $io3[1] = $a1, $.inout.values = $io3;
 };
 return { F: $.F, C: {  }, $: $ };
 })(/*#__PURE__*/ __ts_rt.createCodegenRuntime({ consoleSink: __ts_rt.hostConsole }));
-export default {"schema":4,"compiler":"0.1.0","wgsl":"fn xorshift32(state:u32)->u32{var x:u32=state;x=(x^(x<<13u));x=(x^(x>>17u));x=(x^(x<<5u));return x;}fn hash32(x:u32)->u32{var h:u32=(x^(x>>16u));h=(h*2146121005u);h=(h^(h>>15u));h=(h*2221713035u);h=(h^(h>>16u));return h;}fn uniform_(word:u32)->f32{return(f32((word>>8u))*5.960464477539063e-8);}\n","bindings":[],"entries":[],"structs":[],"overrides":[],"features":[]};
+export default {"schema":5,"compiler":"0.1.0","wgsl":"fn xorshift32(state:u32)->u32{var x:u32=state;x=(x^(x<<13u));x=(x^(x>>17u));x=(x^(x<<5u));return x;}fn hash32(x:u32)->u32{var h:u32=(x^(x>>16u));h=(h*2146121005u);h=(h^(h>>15u));h=(h*2221713035u);h=(h^(h>>16u));return h;}fn uniform_(word:u32)->f32{return(f32((word>>8u))*5.960464477539063e-8);}\n","bindings":[],"entries":[],"structs":[],"overrides":[],"features":[]};
 let __ts_glp;
 const __ts_gl = () => (__ts_glp ??= import("./face.gl.js"));
 const __ts_t0 = {"k":"num","t":"u32","s":"u32"};

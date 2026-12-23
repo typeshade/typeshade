@@ -1,6 +1,6 @@
 // Implements: Rule 8.22, its TS8070 wording (docs/language-design.md; traced in reqs/).
 
-import type ts from 'typescript';
+import type { SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl, ModuleDecl } from '../../core/ir/nodes.js';
 import type { SourceSpan } from '../../core/ir/span.js';
 import { sourceSpanOf } from '../../core/ir/span.js';
@@ -34,7 +34,7 @@ const NO_NAMES: KernelNames = { locals: new Map(), values: new Map(), functions:
 
 export function kernelLoopDiagnostics(
   m: ModuleDecl,
-  sourceFileOf: (f: FuncDecl) => ts.SourceFile,
+  sourceFileOf: (f: FuncDecl) => SourceFile,
 ): TsCompilerDiagnostic[] {
   const out: TsCompilerDiagnostic[] = [];
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
@@ -93,7 +93,7 @@ export function kernelLoopDiagnostics(
   return out;
 }
 
-const warn = (sf: ts.SourceFile, span: SourceSpan | undefined, message: string) =>
+const warn = (sf: SourceFile, span: SourceSpan | undefined, message: string) =>
   diagnosticAtSpan(sf, span, undefined, message, TS_CODES.KERNEL_LOOP_ON_CPU, 'warning');
 
 export function describeRead(
@@ -113,7 +113,7 @@ const COMBINE = '+= *= min max & | ^';
 
 class Wording {
   constructor(
-    private readonly sf: ts.SourceFile | undefined,
+    private readonly sf: SourceFile | undefined,
     private readonly names: KernelNames,
   ) {}
 
@@ -143,6 +143,8 @@ class Wording {
 
   loop(r: LoopRefusal, counter: string | undefined): string {
     const why = 'This loop runs on the CPU because';
+    if (r.rule === 'R6' && r.why === 'host')
+      return `This loop is not a kernel: ${this.line(r.at)} calls ${this.fn(r.name)}(), which the host's shader text supplies. Call it outside the function.`;
     switch (r.rule) {
       case 'R1':
         return r.why === 'while'
@@ -155,6 +157,12 @@ class Wording {
       case 'R3':
         if (r.why === 'carried')
           return `${why} ${this.line(r.at)} writes "${this.value(r.name)}", which the next iteration reads. Declare it inside the loop, or combine it with one of ${COMBINE}.`;
+        if (r.why === 'matrix-product')
+          return `${why} ${this.line(r.at)} writes "${this.value(r.name)}" with a matrix product, which depends on the order of the iterations. Declare it inside the loop if each iteration starts it over.`;
+        if (r.why === 'matrix-scale')
+          return `${why} ${this.line(r.at)} multiplies the matrix "${this.value(r.name)}" by a number, and a kernel loop does not combine a matrix with * yet. Declare it inside the loop if each iteration starts it over.`;
+        if (r.why === 'header')
+          return `${why} its header, on ${this.line(r.at)}, calls a function that writes "${this.value(r.name)}". Make that call before the loop.`;
         if (r.why === 'push-mixed')
           return `${why} ${this.line(r.at)} writes "${this.local(r.name)}" in place, and the loop also pushes onto it. Push every element, or write every element in place.`;
         if (r.target.type.kind === 'storage-texture')
@@ -187,6 +195,8 @@ class Wording {
   }
 
   shape(r: ShapeRefusal): string {
+    if (r.why === 'host')
+      return `This function is not a kernel: ${this.line(r.at)} calls a function that the host's shader text supplies, outside its loops. Call it in the code that calls the function.`;
     if (r.why === 'split')
       return `This loop runs on the CPU because ${this.line(r.at)} reads "${this.value(r.name)}", which the loop on ${this.line(r.reducedAt)} combines. Split the function: return "${this.value(r.name)}" from one kernel function and pass it to the next.`;
     const what =

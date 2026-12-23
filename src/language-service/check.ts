@@ -3,13 +3,14 @@ import { compile } from '../compiler/ts/compile.js';
 import { relatedSitesOf } from '../compiler/ts/diagnostic.js';
 import { TS_CODES } from '../compiler/ts/codes.js';
 import type { TsCompilerDiagnostic } from '../compiler/ts/source-file.js';
-import ts from 'typescript';
 import {
   createTypeshadeLanguageService,
   importHooksOf,
   type TypeshadeLanguageService,
 } from './service.js';
+import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import { resolveSpecifierFile } from '../compiler/ts/specifier.js';
+import { importSpecifiersOf } from './service/import-specifiers.js';
 import { isTypeshadeSource } from '../compiler/ts/source-file.js';
 import type { TypeshadeDiagnostic } from './types.js';
 
@@ -121,13 +122,13 @@ const sameReport = (a: CheckDiagnostic, b: CheckDiagnostic): boolean =>
   a.code === b.code && a.offset === b.offset && a.length === b.length;
 
 /**
- * One document's diagnostics, as `tshc check` reports them: `service`'s merged list for
+ * One document's diagnostics, as `typeshade check` reports them: `service`'s merged list for
  * `doc.uri`, which the caller has opened in `service`, and then what `compile()` adds that the
  * service does not compute. In document order.
  *
  * For a tool that keeps one service and its documents open across requests, so that an import
- * resolves against the documents it holds: an editor host, or the MCP server in
- * typeshade/vscode-typeshade. `checkDocuments` is this over a service of its own.
+ * resolves against the documents it holds: an editor host, or the MCP server of this
+ * repository. `checkDocuments` is this over a service of its own.
  *
  * Exported from `typeshade/language-service`.
  */
@@ -250,12 +251,12 @@ function importedDocuments(
   const out: CheckDocument[] = [];
   const seen = new Set([doc.uri]);
   const visit = (uri: string, text: string): void => {
-    for (const ref of ts.preProcessFile(text, true, false).importedFiles) {
-      const dep = resolveSpecifierFile(uri, ref.fileName, readDocument);
+    for (const specifier of importSpecifiersOf(parseSourceFile(uri, text))) {
+      const dep = resolveSpecifierFile(uri, specifier, readDocument);
       if (dep === undefined || seen.has(dep)) continue;
       seen.add(dep);
       const depText = readDocument(dep);
-      if (depText === undefined || !isTypeshadeSource(depText, dep)) continue;
+      if (depText === undefined || !isTypeshadeSource(depText)) continue;
       const path = base !== '' && dep.startsWith(base) ? dep.slice(base.length) : dep;
       out.push({ path, uri: dep, text: depText });
       visit(dep, depText);

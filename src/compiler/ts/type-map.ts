@@ -1,11 +1,60 @@
 // Implements: Rule 4.1, Rule 4.8, Rule 6.6 (docs/language-design.md; traced in reqs/).
 
+import { declareMarkerRefusal } from './type-map/declare-marker.js';
 import { unsupportedTypeSyntax } from './type-map/unsupported-syntax.js';
+import { refusedTypesOf } from './type-map/refused-types.js';
 import { isBrandType, isShapeLiteral, shapeNameOf } from './type-map/shapes.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import { settleUnion } from './union/map.js';
 import { mapFunctionTypeNode } from './function-values/written-type.js';
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type {
+  Identifier,
+  IntersectionTypeNode,
+  LiteralTypeNode,
+  Node,
+  NodeArray,
+  NumericLiteral,
+  SourceFile,
+  StringLiteral,
+  TupleTypeNode,
+  TypeNode,
+  TypeParameterDeclaration,
+  TypeReferenceNode,
+  UnionTypeNode,
+} from 'typescript/ast';
+import {
+  isArrayTypeNode,
+  isClassDeclaration,
+  isClassLikeDeclaration,
+  isConditionalTypeNode,
+  isEnumDeclaration,
+  isExpressionWithTypeArguments,
+  isFunctionTypeNode,
+  isHeritageClause,
+  isIdentifier,
+  isImportClause,
+  isImportSpecifier,
+  isInferTypeNode,
+  isInterfaceDeclaration,
+  isIntersectionTypeNode,
+  isLiteralTypeNode,
+  isMappedTypeNode,
+  isModuleDeclaration,
+  isNamedTupleMember,
+  isNewExpression,
+  isNumericLiteral,
+  isOptionalTypeNode,
+  isParenthesizedTypeNode,
+  isPrefixUnaryExpression,
+  isRestTypeNode,
+  isStringLiteral,
+  isTupleTypeNode,
+  isTypeAliasDeclaration,
+  isTypeReferenceNode,
+  isUnionTypeNode,
+} from 'typescript/ast/is';
+import { numericRecordValues } from './type-map/numeric-record-values.js';
 import { ATTRIBUTE_TYPES, attributeArgumentsOf, builtinNameOf } from './attribute-types.js';
 import { type ShaderType } from '../../core/ir/types.js';
 import { mapAtomic } from './type-map/atomic.js';
@@ -14,7 +63,6 @@ import {
   f32T,
   i32T,
   boolT,
-  matT,
   structT,
   arrayT,
   samplerT,
@@ -34,7 +82,7 @@ import {
   namespaceStructsOf,
 } from './type-map/namespace-structs.js';
 import { boundTypeArgument } from './generics.js';
-import { genericStructName, isGenericClass } from './generic-structs.js';
+import { namesGenericClass } from './generic-structs.js';
 import { TS_CODES, type TsCode } from './codes.js';
 import {
   declaredValueNamesOf,
@@ -58,10 +106,15 @@ export { aliasTargetsOf };
 import { isReadonlyArrayOperator } from './type-map/readonly-array.js';
 import { memoizedAlias, withAliasMemo } from './type-map/alias-memo.js';
 import { aliasTargetsOf } from './type-map/alias-targets.js';
+import { circularAliasSentence } from './type-map/circular-alias-sentence.js';
+import { mapGenericClass } from './type-map/generic-class.js';
 import { writtenName } from './written-context.js';
+import { matrixTypeOf } from './type-map/matrix.js';
 import { SCALAR_AND_VEC_MAP, authorTypeName } from './type-map/scalar-names.js';
 import { isIntegerWritten } from './integer-written.js';
-import { refuseArrayLength, writtenLength } from './array-limits/written-length.js';
+import { isLengthPosition } from './array-limits/length-name.js';
+import { arrayOfArguments } from './type-map/array-arguments.js';
+import { fileRunTable } from './source-file/run-state.js';
 
 const MAT_SHAPE: Readonly<Record<string, readonly [2 | 3 | 4, 2 | 3 | 4]>> = Object.fromEntries(
   ([2, 3, 4] as const).flatMap((cols) =>
@@ -75,7 +128,7 @@ const MAT_SHAPE: Readonly<Record<string, readonly [2 | 3 | 4, 2 | 3 | 4]>> = Obj
 
 const spell = (t: ShaderType): string => authorTypeName(t) ?? typeKey(t);
 
-const HANDLE_MAP: Readonly<Record<string, ShaderType>> = {
+export const HANDLE_MAP: Readonly<Record<string, ShaderType>> = {
   sampler: samplerT,
   sampler_comparison: samplerComparisonT,
   texture_depth_2d: textureDepth2dT,
@@ -124,48 +177,49 @@ export const BUILTIN_TYPE_NAMES: readonly string[] = [
   'atomic',
   'override',
   'group',
+  'extern',
   ...Object.keys(ATTRIBUTE_TYPES),
 ];
 
-function enumNamesOf(sourceFile: ts.SourceFile): ReadonlySet<string> {
+function enumNamesOf(sourceFile: SourceFile): ReadonlySet<string> {
   const cached = ENUM_CACHE.get(sourceFile);
   if (cached) return cached;
   const out = new Set<string>();
   for (const stmt of sourceFile.statements) {
-    if (ts.isEnumDeclaration(stmt)) out.add(stmt.name.text);
+    if (isEnumDeclaration(stmt)) out.add(stmt.name.text);
   }
   ENUM_CACHE.set(sourceFile, out);
   return out;
 }
 
-const ENUM_CACHE = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
+const ENUM_CACHE = fileRunTable<ReadonlySet<string>>();
 
-export function declaredTypeNamesOf(sourceFile: ts.SourceFile): ReadonlySet<string> {
+export function declaredTypeNamesOf(sourceFile: SourceFile): ReadonlySet<string> {
   const cached = DECLARED_TYPES.get(sourceFile);
   if (cached) return cached;
   const out = new Set<string>();
-  const walk = (n: ts.Node): void => {
+  const walk = (n: Node): void => {
     if (
-      (ts.isClassDeclaration(n) ||
-        ts.isInterfaceDeclaration(n) ||
-        ts.isTypeAliasDeclaration(n) ||
-        ts.isEnumDeclaration(n) ||
-        ts.isModuleDeclaration(n) ||
-        ts.isImportSpecifier(n) ||
-        ts.isImportClause(n)) &&
+      (isClassDeclaration(n) ||
+        isInterfaceDeclaration(n) ||
+        isTypeAliasDeclaration(n) ||
+        isEnumDeclaration(n) ||
+        isModuleDeclaration(n) ||
+        isImportSpecifier(n) ||
+        isImportClause(n)) &&
       n.name !== undefined &&
-      ts.isIdentifier(n.name)
+      isIdentifier(n.name)
     ) {
       out.add(n.name.text);
     }
-    ts.forEachChild(n, walk);
+    n.forEachChild(walk);
   };
   walk(sourceFile);
   DECLARED_TYPES.set(sourceFile, out);
   return out;
 }
 
-const DECLARED_TYPES = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
+const DECLARED_TYPES = fileRunTable<ReadonlySet<string>>();
 
 const LIBRARY_TYPE_REMEDY: Readonly<Record<string, string>> = {
   Number: 'Write f32, i32 or u32.',
@@ -209,21 +263,19 @@ export function libraryNameSentence(
   return undefined;
 }
 
-function isTypeParameterAround(node: ts.Node, name: string): boolean {
-  const infers = (n: ts.Node): boolean =>
-    (ts.isInferTypeNode(n) && n.typeParameter.name.text === name) ||
-    (ts.forEachChild(n, infers) ?? false);
-  for (let at: ts.Node | undefined = node.parent; at !== undefined; at = at.parent) {
-    const params = (at as { typeParameters?: ts.NodeArray<ts.TypeParameterDeclaration> })
-      .typeParameters;
+function isTypeParameterAround(node: Node, name: string): boolean {
+  const infers = (n: Node): boolean =>
+    (isInferTypeNode(n) && n.typeParameter.name.text === name) || (n.forEachChild(infers) ?? false);
+  for (let at: Node | undefined = node.parent; at !== undefined; at = at.parent) {
+    const params = (at as { typeParameters?: NodeArray<TypeParameterDeclaration> }).typeParameters;
     if (params?.some((p) => p.name.text === name)) return true;
-    if (ts.isMappedTypeNode(at) && at.typeParameter.name.text === name) return true;
-    if (ts.isConditionalTypeNode(at) && infers(at.extendsType)) return true;
+    if (isMappedTypeNode(at) && at.typeParameter.name.text === name) return true;
+    if (isConditionalTypeNode(at) && infers(at.extendsType)) return true;
   }
   return false;
 }
 
-export function fileDeclaresType(node: ts.Node, name: string, sourceFile: ts.SourceFile): boolean {
+export function fileDeclaresType(node: Node, name: string, sourceFile: SourceFile): boolean {
   return declaredTypeNamesOf(sourceFile).has(name) || isTypeParameterAround(node, name);
 }
 
@@ -236,6 +288,7 @@ const GENERIC_TYPE_NAMES: ReadonlySet<string> = new Set([
   'workgroup',
   'override',
   'group',
+  'extern',
   ...Object.keys(ATTRIBUTE_TYPES),
 ]);
 
@@ -263,19 +316,19 @@ const MAPS_ITS_ARGUMENT: ReadonlySet<string> = new Set([
   'override',
 ]);
 
-function mappedWhereWritten(generic: ts.TypeReferenceNode, sourceFile: ts.SourceFile): boolean {
-  for (let at: ts.Node = generic; ; at = at.parent) {
+function mappedWhereWritten(generic: TypeReferenceNode, sourceFile: SourceFile): boolean {
+  for (let at: Node = generic; ; at = at.parent) {
     const outer = at.parent;
-    if (ts.isNewExpression(outer)) return false;
-    if (!ts.isTypeReferenceNode(outer)) return true;
+    if (isNewExpression(outer)) return false;
+    if (!isTypeReferenceNode(outer)) return true;
     const name = typeNameOf(outer) ?? dottedTypeName(outer.typeName);
-    if (isGenericClass(name, sourceFile)) return false;
+    if (namesGenericClass(outer, sourceFile)) return false;
     if (name === undefined || !MAPS_ITS_ARGUMENT.has(name)) return true;
     if (fileDeclaresType(outer, name, sourceFile)) return true;
   }
 }
 
-function namesNoType(node: ts.Node, name: string, sourceFile: ts.SourceFile): boolean {
+function namesNoType(node: Node, name: string, sourceFile: SourceFile): boolean {
   return (
     !isLibraryTypeName(name) &&
     boundTypeArgument(name) === undefined &&
@@ -283,11 +336,11 @@ function namesNoType(node: ts.Node, name: string, sourceFile: ts.SourceFile): bo
   );
 }
 
-function saidByOuterGeneric(node: ts.Node, sourceFile: ts.SourceFile): boolean {
+function saidByOuterGeneric(node: Node, sourceFile: SourceFile): boolean {
   const outer = node.parent;
   return (
-    ts.isTypeReferenceNode(outer) &&
-    ts.isIdentifier(outer.typeName) &&
+    isTypeReferenceNode(outer) &&
+    isIdentifier(outer.typeName) &&
     isLibraryTypeName(outer.typeName.text) &&
     !MAPS_ITS_ARGUMENT.has(outer.typeName.text) &&
     !fileDeclaresType(outer, outer.typeName.text, sourceFile) &&
@@ -295,30 +348,20 @@ function saidByOuterGeneric(node: ts.Node, sourceFile: ts.SourceFile): boolean {
   );
 }
 
-export function undeclaredTypeName(
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
-): ts.Identifier | undefined {
-  let id: ts.Node;
+export function undeclaredTypeName(node: Node, sourceFile: SourceFile): Identifier | undefined {
+  let id: Node;
   let isClassBase = false;
-  if (ts.isTypeReferenceNode(node)) {
-    if (
-      ts.isTypeReferenceNode(node.parent) &&
-      ts.isIdentifier(node.parent.typeName) &&
-      node.parent.typeName.text === 'array' &&
-      node.parent.typeArguments?.[1] === node
-    ) {
-      return undefined;
-    }
+  if (isTypeReferenceNode(node)) {
+    if (isLengthPosition(node)) return undefined;
     id = node.typeName;
-  } else if (ts.isExpressionWithTypeArguments(node) && ts.isHeritageClause(node.parent)) {
+  } else if (isExpressionWithTypeArguments(node) && isHeritageClause(node.parent)) {
     id = node.expression;
     isClassBase =
-      node.parent.token === ts.SyntaxKind.ExtendsKeyword && ts.isClassLike(node.parent.parent);
+      node.parent.token === SyntaxKind.ExtendsKeyword && isClassLikeDeclaration(node.parent.parent);
   } else {
     return undefined;
   }
-  if (!ts.isIdentifier(id) || (node.typeArguments?.length ?? 0) > 0) return undefined;
+  if (!isIdentifier(id) || (node.typeArguments?.length ?? 0) > 0) return undefined;
   if (saidByOuterGeneric(node, sourceFile)) return undefined;
   const name = id.text;
   if (
@@ -332,18 +375,18 @@ export function undeclaredTypeName(
 }
 
 export function undeclaredGenericBase(
-  node: ts.TypeReferenceNode,
-  sourceFile: ts.SourceFile,
-): ts.Identifier | undefined {
+  node: TypeReferenceNode,
+  sourceFile: SourceFile,
+): Identifier | undefined {
   const id = node.typeName;
-  if (!ts.isIdentifier(id) || (node.typeArguments?.length ?? 0) === 0) return undefined;
+  if (!isIdentifier(id) || (node.typeArguments?.length ?? 0) === 0) return undefined;
   if (saidByOuterGeneric(node, sourceFile)) return undefined;
   return namesNoType(node, id.text, sourceFile) ? id : undefined;
 }
 
-export const writesUndeclaredType = (node: ts.Node, sourceFile: ts.SourceFile): boolean =>
+export const writesUndeclaredType = (node: Node, sourceFile: SourceFile): boolean =>
   undeclaredTypeName(node, sourceFile) !== undefined ||
-  (ts.forEachChild(node, (child) => writesUndeclaredType(child, sourceFile) || undefined) ?? false);
+  (node.forEachChild((child) => writesUndeclaredType(child, sourceFile) || undefined) ?? false);
 
 export const RETIRED_VAR_WRAPPER = 'perInvocation';
 
@@ -351,25 +394,15 @@ export const retiredWrapperMessage = (fix: string): string =>
   `${RETIRED_VAR_WRAPPER}<T> was removed: a top-level let is already the per-invocation ` +
   `variable. ${fix}`;
 
-const REFUSED_TYPES = new WeakMap<ts.SourceFile, Set<string>>();
+export { refuseTypeName, setRefusedGenerics } from './type-map/refused-types.js';
 
-export function setRefusedGenerics(sourceFile: ts.SourceFile, names: ReadonlySet<string>): void {
-  REFUSED_TYPES.set(sourceFile, new Set(names));
-}
-
-export function refuseTypeName(sourceFile: ts.SourceFile, name: string): void {
-  const names = REFUSED_TYPES.get(sourceFile) ?? new Set<string>();
-  names.add(name);
-  REFUSED_TYPES.set(sourceFile, names);
-}
-
-export function writesRefusedType(typeNode: ts.Node, sourceFile: ts.SourceFile): boolean {
-  const refused = REFUSED_TYPES.get(sourceFile);
+export function writesRefusedType(typeNode: Node, sourceFile: SourceFile): boolean {
+  const refused = refusedTypesOf(sourceFile);
   if (refused === undefined || refused.size === 0) return false;
   const aliases = aliasTargetsOf(sourceFile);
   const followed = new Set<string>();
-  const walk = (node: ts.Node): boolean => {
-    if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName)) {
+  const walk = (node: Node): boolean => {
+    if (isTypeReferenceNode(node) && isIdentifier(node.typeName)) {
       const name = node.typeName.text;
       if (refused.has(name)) return true;
       const target = aliases.get(name);
@@ -378,14 +411,29 @@ export function writesRefusedType(typeNode: ts.Node, sourceFile: ts.SourceFile):
         if (walk(target)) return true;
       }
     }
-    return ts.forEachChild(node, (child) => (walk(child) ? true : undefined)) === true;
+    return node.forEachChild((child) => (walk(child) ? true : undefined)) === true;
   };
   return walk(typeNode);
 }
 
+export const arrayTypeOfArguments = (
+  args: readonly TypeNode[],
+  sourceFile: SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): ShaderType | undefined =>
+  withAliasMemo(true, () =>
+    arrayOfArguments(
+      args,
+      args[1] ?? args[0]!,
+      (element) => withoutCollections(() => mapType(element, sourceFile, diagnostics, undefined)),
+      sourceFile,
+      diagnostics,
+    ),
+  );
+
 export function mapTsTypeToShaderType(
-  typeNode: ts.TypeNode | undefined,
-  sourceFile: ts.SourceFile,
+  typeNode: TypeNode | undefined,
+  sourceFile: SourceFile,
   diagnostics?: TsCompilerDiagnostic[],
   sizeOverrides?: ReadonlyMap<
     string,
@@ -398,8 +446,8 @@ export function mapTsTypeToShaderType(
 }
 
 function mapType(
-  typeNode: ts.TypeNode | undefined,
-  sourceFile: ts.SourceFile,
+  typeNode: TypeNode | undefined,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[] | undefined,
   resolving: ReadonlySet<string> | undefined,
   sizeOverrides?: ReadonlyMap<
@@ -417,7 +465,7 @@ function mapType(
     return undefined;
   }
 
-  if (ts.isArrayTypeNode(typeNode)) {
+  if (isArrayTypeNode(typeNode)) {
     return unsizedArray(typeNode.elementType, sourceFile, diagnostics, resolving, sizeOverrides);
   }
   if (isReadonlyArrayOperator(typeNode)) {
@@ -430,11 +478,14 @@ function mapType(
     );
   }
 
-  if (ts.isTypeReferenceNode(typeNode)) {
+  if (isTypeReferenceNode(typeNode)) {
     const name = typeNameOf(typeNode);
     if (name !== undefined) {
       const bound = boundTypeArgument(name);
       if (bound !== undefined) return bound;
+    }
+    if (name !== undefined && refusedTypesOf(sourceFile)?.has(name) === true) {
+      return undefined;
     }
     if (name !== undefined && HANDLE_MAP[name]) {
       if (typeNode.typeArguments && typeNode.typeArguments.length > 0) {
@@ -443,17 +494,11 @@ function mapType(
       }
       return HANDLE_MAP[name];
     }
-    const generic = name ?? dottedTypeName(typeNode.typeName);
-    if (generic !== undefined && isGenericClass(generic, sourceFile)) {
-      const instance = genericStructName(generic, typeNode.typeArguments, sourceFile);
-      if (instance !== undefined) return structT(instance);
-      if (typeNode.typeArguments?.some((a) => writesUndeclaredType(a, sourceFile))) {
-        return undefined;
-      }
-      return structT(generic);
-    }
-    if (name !== undefined && REFUSED_TYPES.get(sourceFile)?.has(name) === true) {
-      return undefined;
+    if (namesGenericClass(typeNode, sourceFile)) {
+      const written = name ?? dottedTypeName(typeNode.typeName)!;
+      return mapGenericClass(written, typeNode, sourceFile, diagnostics, (a, into) =>
+        mapType(a, sourceFile, into, resolving),
+      );
     }
     if (typeNode.typeArguments && typeNode.typeArguments.length > 0) {
       return mapGeneric(name, typeNode, sourceFile, diagnostics, resolving, sizeOverrides);
@@ -490,12 +535,11 @@ function mapType(
     if (alias !== undefined) {
       if (resolving?.has(name)) {
         const chain = [...resolving.values()];
-        const cycle = [...chain.slice(chain.indexOf(name)), name].join(' -> ');
         pushDiag(
           diagnostics,
           sourceFile,
           typeNode,
-          `Type alias "${name}" is defined in terms of itself (${cycle}), so it names no type.`,
+          circularAliasSentence([...chain.slice(chain.indexOf(name)), name]),
         );
         return undefined;
       }
@@ -529,20 +573,20 @@ function mapType(
     return undefined;
   }
 
-  if (ts.isTupleTypeNode(typeNode))
+  if (isTupleTypeNode(typeNode))
     return mapTuple(typeNode, sourceFile, diagnostics, resolving, sizeOverrides);
 
   if (isStringLiteralType(typeNode)) return keyTypeT([stringLiteralText(typeNode)]);
 
-  if (ts.isUnionTypeNode(typeNode))
+  if (isUnionTypeNode(typeNode))
     return mapUnion(typeNode, sourceFile, diagnostics, resolving, sizeOverrides);
 
-  if (ts.isIntersectionTypeNode(typeNode)) {
+  if (isIntersectionTypeNode(typeNode)) {
     return mapIntersection(typeNode, sourceFile, diagnostics, resolving, sizeOverrides);
   }
 
-  if (typeNode.kind === ts.SyntaxKind.BooleanKeyword) return boolT;
-  if (typeNode.kind === ts.SyntaxKind.NumberKeyword) return f32T;
+  if (typeNode.kind === SyntaxKind.BooleanKeyword) return boolT;
+  if (typeNode.kind === SyntaxKind.NumberKeyword) return f32T;
 
   if (isKeywordTypeSyntax(typeNode)) {
     const text = typeNode.getText(sourceFile);
@@ -555,13 +599,13 @@ function mapType(
     return undefined;
   }
   if (isNull(typeNode)) {
-    pushDiag(diagnostics, sourceFile, typeNode, KEYWORD_ADVICE[ts.SyntaxKind.NullKeyword]!);
+    pushDiag(diagnostics, sourceFile, typeNode, KEYWORD_ADVICE[SyntaxKind.NullKeyword]!);
     return undefined;
   }
 
   if (isShapeLiteral(typeNode)) return structT(shapeNameOf(typeNode, sourceFile));
 
-  if (ts.isFunctionTypeNode(typeNode)) {
+  if (isFunctionTypeNode(typeNode)) {
     return mapFunctionTypeNode(typeNode, sourceFile, diagnostics, (t) =>
       mapType(t, sourceFile, diagnostics, resolving, sizeOverrides),
     );
@@ -571,51 +615,51 @@ function mapType(
   return undefined;
 }
 
-const KEYWORD_ADVICE: Readonly<Partial<Record<ts.SyntaxKind, string>>> = {
-  [ts.SyntaxKind.StringKeyword]:
+const KEYWORD_ADVICE: Readonly<Partial<Record<SyntaxKind, string>>> = {
+  [SyntaxKind.StringKeyword]:
     'A string has no GPU representation: there is nothing for it to be at run time. Text that ' +
     'picks between cases is a key type, a union of string literals such as "a" | "b", whose ' +
     'values the GPU holds as ids.',
-  [ts.SyntaxKind.SymbolKeyword]:
+  [SyntaxKind.SymbolKeyword]:
     'A symbol is a JS runtime value, and the GPU has no such type. A symbol used only as a ' +
     'brand key is erased, so "f32 & { readonly [k]: \'m\' }" is an f32; a symbol held as a ' +
     'value is not.',
-  [ts.SyntaxKind.NullKeyword]:
+  [SyntaxKind.NullKeyword]:
     'null alone is an absent value and no payload type. Write "T | null" for a value that may be absent: ' +
     'the compiler carries whether the value is there (Rule 7.10).',
-  [ts.SyntaxKind.UndefinedKeyword]:
+  [SyntaxKind.UndefinedKeyword]:
     'undefined alone is the absent value and no type. Write "T | undefined" for a value that ' +
     'may be absent: the compiler carries whether the value is there (Rule 7.10).',
 };
 
-function literalBase(node: ts.TypeNode): ShaderType | undefined {
-  if (!ts.isLiteralTypeNode(node)) return undefined;
+function literalBase(node: TypeNode): ShaderType | undefined {
+  if (!isLiteralTypeNode(node)) return undefined;
   const lit = node.literal;
-  if (lit.kind === ts.SyntaxKind.TrueKeyword || lit.kind === ts.SyntaxKind.FalseKeyword) {
+  if (lit.kind === SyntaxKind.TrueKeyword || lit.kind === SyntaxKind.FalseKeyword) {
     return boolT;
   }
-  if (ts.isNumericLiteral(lit)) return numericBase(lit);
-  if (ts.isPrefixUnaryExpression(lit) && ts.isNumericLiteral(lit.operand)) {
+  if (isNumericLiteral(lit)) return numericBase(lit);
+  if (isPrefixUnaryExpression(lit) && isNumericLiteral(lit.operand)) {
     return numericBase(lit.operand);
   }
   return undefined;
 }
 
-const numericBase = (lit: ts.NumericLiteral): ShaderType => (isIntegerWritten(lit) ? i32T : f32T);
+const numericBase = (lit: NumericLiteral): ShaderType => (isIntegerWritten(lit) ? i32T : f32T);
 
-const isNull = (node: ts.TypeNode): boolean =>
-  node.kind === ts.SyntaxKind.NullKeyword ||
-  (ts.isLiteralTypeNode(node) && node.literal.kind === ts.SyntaxKind.NullKeyword);
+const isNull = (node: TypeNode): boolean =>
+  node.kind === SyntaxKind.NullKeyword ||
+  (isLiteralTypeNode(node) && node.literal.kind === SyntaxKind.NullKeyword);
 
-const isStringLiteralType = (node: ts.TypeNode): boolean =>
-  ts.isLiteralTypeNode(node) && ts.isStringLiteral(node.literal);
+const isStringLiteralType = (node: TypeNode): boolean =>
+  isLiteralTypeNode(node) && isStringLiteral(node.literal);
 
-const stringLiteralText = (node: ts.TypeNode): string =>
-  ((node as ts.LiteralTypeNode).literal as ts.StringLiteral).text;
+const stringLiteralText = (node: TypeNode): string =>
+  ((node as LiteralTypeNode).literal as StringLiteral).text;
 
 function mapUnion(
-  typeNode: ts.UnionTypeNode,
-  sourceFile: ts.SourceFile,
+  typeNode: UnionTypeNode,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[] | undefined,
   resolving: ReadonlySet<string> | undefined,
   sizeOverrides?: ReadonlyMap<
@@ -628,11 +672,11 @@ function mapUnion(
   }
   const text = typeNode.getText(sourceFile);
   const members = typeNode.types.filter(
-    (m) => !isNull(m) && m.kind !== ts.SyntaxKind.UndefinedKeyword,
+    (m) => !isNull(m) && m.kind !== SyntaxKind.UndefinedKeyword,
   );
   let absence =
     (typeNode.types.some(isNull) ? 2 : 0) |
-    (typeNode.types.some((m) => m.kind === ts.SyntaxKind.UndefinedKeyword) ? 1 : 0);
+    (typeNode.types.some((m) => m.kind === SyntaxKind.UndefinedKeyword) ? 1 : 0);
   const mapped = members.map((m) => {
     const t = literalBase(m) ?? mapType(m, sourceFile, undefined, resolving, sizeOverrides);
     if (t === undefined) return undefined;
@@ -680,8 +724,8 @@ function mapUnion(
 }
 
 function mapTuple(
-  typeNode: ts.TupleTypeNode,
-  sourceFile: ts.SourceFile,
+  typeNode: TupleTypeNode,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[] | undefined,
   resolving: ReadonlySet<string> | undefined,
   sizeOverrides?: ReadonlyMap<
@@ -697,9 +741,9 @@ function mapTuple(
   }
   const loose = elements.find(
     (e) =>
-      ts.isRestTypeNode(e) ||
-      ts.isOptionalTypeNode(e) ||
-      (ts.isNamedTupleMember(e) && (e.dotDotDotToken ?? e.questionToken) !== undefined),
+      isRestTypeNode(e) ||
+      isOptionalTypeNode(e) ||
+      (isNamedTupleMember(e) && (e.dotDotDotToken ?? e.questionToken) !== undefined),
   );
   if (loose !== undefined) {
     pushDiag(
@@ -711,7 +755,7 @@ function mapTuple(
     );
     return undefined;
   }
-  const parts = elements.map((e) => (ts.isNamedTupleMember(e) ? e.type : e));
+  const parts = elements.map((e) => (isNamedTupleMember(e) ? e.type : e));
   const mapped = parts.map((p) => mapType(p, sourceFile, undefined, resolving, sizeOverrides));
   const bad = mapped.findIndex((t) => t === undefined);
   if (bad >= 0) return mapType(parts[bad], sourceFile, diagnostics, resolving, sizeOverrides);
@@ -733,8 +777,8 @@ function mapTuple(
 }
 
 function mapIntersection(
-  typeNode: ts.IntersectionTypeNode,
-  sourceFile: ts.SourceFile,
+  typeNode: IntersectionTypeNode,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[] | undefined,
   resolving: ReadonlySet<string> | undefined,
   sizeOverrides?: ReadonlyMap<
@@ -770,14 +814,14 @@ function mapIntersection(
 }
 
 function unsizedArray(
-  written: ts.TypeNode,
-  sourceFile: ts.SourceFile,
+  written: TypeNode,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[] | undefined,
   resolving: ReadonlySet<string> | undefined,
   sizeOverrides: Parameters<typeof mapType>[4],
 ): ShaderType | undefined {
   let elemNode = written;
-  while (ts.isParenthesizedTypeNode(elemNode)) elemNode = elemNode.type;
+  while (isParenthesizedTypeNode(elemNode)) elemNode = elemNode.type;
   const elem = withoutCollections(() =>
     mapType(elemNode, sourceFile, diagnostics, resolving, sizeOverrides),
   );
@@ -786,8 +830,8 @@ function unsizedArray(
 
 function mapGeneric(
   name: string | undefined,
-  typeNode: ts.TypeReferenceNode,
-  sourceFile: ts.SourceFile,
+  typeNode: TypeReferenceNode,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[] | undefined,
   resolving: ReadonlySet<string> | undefined,
   sizeOverrides?: ReadonlyMap<
@@ -813,50 +857,15 @@ function mapGeneric(
   if (name === 'Record' && !namesInScope(typeNode, 'type').some((g) => g.includes(name)))
     return mapRecord(typeNode, sourceFile, diagnostics, resolving, sizeOverrides);
   if (name === 'array') {
-    const elem = withoutCollections(() =>
-      mapType(args[0], sourceFile, diagnostics, resolving, sizeOverrides),
-    );
-    const nNode = args[1];
-    const n = writtenLength(nNode);
-    if (refuseArrayLength(n, elem, nNode, typeNode, sourceFile, diagnostics)) return undefined;
-    if (nNode !== undefined && ts.isTypeReferenceNode(nNode) && ts.isIdentifier(nNode.typeName)) {
-      const sizeName = nNode.typeName.text;
-      const size = sizeOverrides?.get(sizeName);
-      if (
-        size === undefined ||
-        size.type.kind !== 'scalar' ||
-        (size.type.scalar !== 'u32' && size.type.scalar !== 'i32') ||
-        typeof size.default !== 'number' ||
-        !Number.isInteger(size.default) ||
-        size.default < 1
-      ) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          nNode,
-          `The outer size of a workgroup array must name an integer override with a positive ` +
-            `default; "${writtenName(nNode.typeName)}" does not.`,
-        );
-        return undefined;
-      }
-      if (elem) return { kind: 'array', elem, size: size.default, sizeOverride: sizeName };
-      return undefined;
-    }
-    if (elem === undefined) return undefined;
-    return arrayT(elem, n);
+    const mapElement = (element: TypeNode | undefined): ShaderType | undefined =>
+      withoutCollections(() => mapType(element, sourceFile, diagnostics, resolving, sizeOverrides));
+    return arrayOfArguments(args, typeNode, mapElement, sourceFile, diagnostics, sizeOverrides);
   }
   if (name === 'uniform' || name === 'storage') {
     return mapType(args[0], sourceFile, diagnostics, resolving, sizeOverrides);
   }
-  if (name === 'group') {
-    diagnostics?.push(
-      makeDiagnostic(
-        sourceFile,
-        typeNode,
-        'group<G, T> marks a binding of a declare statement. It is not a type of a local variable, a parameter or a field.',
-        TS_CODES.UNKNOWN_TYPE,
-      ),
-    );
+  if (name === 'group' || (name === 'extern' && !fileDeclaresType(typeNode, name, sourceFile))) {
+    diagnostics?.push(declareMarkerRefusal(name, sourceFile, typeNode));
     return undefined;
   }
   if (name !== undefined && Object.hasOwn(ATTRIBUTE_TYPES, name)) {
@@ -921,36 +930,7 @@ function mapGeneric(
   }
   const matShape = name === undefined ? undefined : MAT_SHAPE[name];
   if (matShape !== undefined) {
-    const [cols, rows] = matShape;
-    const elemName = typeNameOfArg(args[0]);
-    if (elemName === 'u32' || elemName === 'i32' || elemName === 'bool') {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        typeNode,
-        `${name} is floating-point only (${name}<f32>). WGSL gives matCxR<T> only f32, f16 ` +
-          `and AbstractFloat (wgsl.txt:4621), and GLSL ES 3.00 has no integer matrix either.`,
-      );
-      return undefined;
-    }
-    if (elemName === 'f64') {
-      if (cols !== rows) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          typeNode,
-          `${name}<f64> has no emulated-double form: the fp64 pass carries a square matrix ` +
-            `of doubles only (mat2, mat3, mat4). Declare it ${name} and narrow, or use a ` +
-            `square shape.`,
-          TS_CODES.MAT_UNSUPPORTED,
-        );
-        return undefined;
-      }
-      return matT(cols, rows, 'f64');
-    }
-    if (elemName === 'f32' || elemName === undefined) return matT(cols, rows);
-    pushDiag(diagnostics, sourceFile, typeNode, `${name}<T> T must be f32 or f64.`);
-    return undefined;
+    return matrixTypeOf(name!, matShape, args[0], typeNode, sourceFile, diagnostics);
   }
   const base = undeclaredGenericBase(typeNode, sourceFile);
   if (base !== undefined) {
@@ -967,21 +947,21 @@ function mapGeneric(
     sourceFile,
     typeNode,
     `Type arguments are not supported yet (got "${
-      ts.isIdentifier(typeNode.typeName) ? writtenName(typeNode.typeName) : name
+      isIdentifier(typeNode.typeName) ? writtenName(typeNode.typeName) : name
     }<...>").`,
   );
   return undefined;
 }
 
-function typeNameOf(node: ts.TypeReferenceNode): string | undefined {
+function typeNameOf(node: TypeReferenceNode): string | undefined {
   const name = node.typeName;
-  if (ts.isIdentifier(name)) return name.text;
+  if (isIdentifier(name)) return name.text;
   return undefined;
 }
 
-function typeNameOfArg(node: ts.TypeNode | undefined): string | undefined {
+function typeNameOfArg(node: TypeNode | undefined): string | undefined {
   if (!node) return undefined;
-  if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName)) return node.typeName.text;
+  if (isTypeReferenceNode(node) && isIdentifier(node.typeName)) return node.typeName.text;
   return undefined;
 }
 
@@ -1009,8 +989,8 @@ const MAP_VALUE_KINDS: ReadonlySet<ShaderType['kind']> = new Set([
 
 function mapCollection(
   name: 'Map' | 'Set',
-  typeNode: ts.TypeReferenceNode,
-  sourceFile: ts.SourceFile,
+  typeNode: TypeReferenceNode,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[] | undefined,
   resolving: ReadonlySet<string> | undefined,
 ): ShaderType | undefined {
@@ -1072,8 +1052,8 @@ function withoutCollections<T>(fn: () => T): T {
 
 function pushDiag(
   diagnostics: TsCompilerDiagnostic[] | undefined,
-  sourceFile: ts.SourceFile,
-  node: ts.Node | undefined,
+  sourceFile: SourceFile,
+  node: Node | undefined,
   message: string,
   code: TsCode = TS_CODES.UNKNOWN_TYPE,
 ): void {
@@ -1086,8 +1066,8 @@ export function lookupTypeName(name: string): ShaderType | undefined {
 }
 
 function mapRecord(
-  typeNode: ts.TypeReferenceNode,
-  sourceFile: ts.SourceFile,
+  typeNode: TypeReferenceNode,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[] | undefined,
   resolving: ReadonlySet<string> | undefined,
   sizeOverrides?: ReadonlyMap<
@@ -1138,57 +1118,3 @@ function mapRecord(
   }
   return recordT(values === undefined ? key! : numericDomainT(i32T, () => values), elem, values);
 }
-
-function numericRecordValues(
-  node: ts.TypeNode,
-  sourceFile: ts.SourceFile,
-): readonly number[] | undefined {
-  let query = NUMERIC_RECORD_QUERIES.get(sourceFile);
-  if (query === undefined) {
-    const copy = ts.createSourceFile(
-      sourceFile.fileName,
-      sourceFile.text,
-      ts.ScriptTarget.Latest,
-      true,
-    );
-    const host: ts.CompilerHost = {
-      getSourceFile: (name) => (name === copy.fileName ? copy : undefined),
-      getDefaultLibFileName: () => '',
-      writeFile: () => {},
-      getCurrentDirectory: () => '',
-      getCanonicalFileName: (name) => name,
-      useCaseSensitiveFileNames: () => true,
-      getNewLine: () => '\n',
-      fileExists: (name) => name === copy.fileName,
-      readFile: () => undefined,
-    };
-    const checker = ts
-      .createProgram([copy.fileName], { noLib: true, noResolve: true, types: [] }, host)
-      .getTypeChecker();
-    const nodes = new Map<string, ts.TypeNode>();
-    const walk = (n: ts.Node): void => {
-      if (ts.isTypeNode(n)) nodes.set(`${n.getStart(copy)}:${n.end}`, n);
-      ts.forEachChild(n, walk);
-    };
-    walk(copy);
-    query = (original) => {
-      const cloned = nodes.get(`${original.getStart(sourceFile)}:${original.end}`);
-      if (cloned === undefined) return undefined;
-      const type = checker.getTypeFromTypeNode(cloned);
-      if (type.symbol?.declarations?.some((d) => ts.isEnumDeclaration(d) && d.members.length === 0))
-        return [];
-      const members = type.isUnion() ? type.types : [type];
-      if (!members.every((t) => t.isNumberLiteral())) return undefined;
-      return [...new Set(members.map((t) => (t as ts.NumberLiteralType).value))].sort(
-        (a, b) => a - b,
-      );
-    };
-    NUMERIC_RECORD_QUERIES.set(sourceFile, query);
-  }
-  return query(node);
-}
-
-const NUMERIC_RECORD_QUERIES = new WeakMap<
-  ts.SourceFile,
-  (node: ts.TypeNode) => readonly number[] | undefined
->();

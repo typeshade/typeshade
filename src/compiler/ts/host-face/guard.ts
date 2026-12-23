@@ -1,11 +1,11 @@
+import { guardSlotOf, type GuardSlot } from '../../../core/fp64/wgsl-guard.js';
 import type { DrawBinding } from '../../../core/host-entry.js';
 
-export function guardOf(wgsl: string | undefined): { guard?: { group: number; binding: number } } {
-  const m =
-    wgsl === undefined ? null : /@group\((\d+)\)\s*@binding\((\d+)\)\s*var\s+_fp64\b/.exec(wgsl);
-  return m === null ? {} : { guard: { group: Number(m[1]), binding: Number(m[2]) } };
+export function guardOf(wgsl: string | undefined): { guard?: GuardSlot } {
+  const guard = wgsl === undefined ? undefined : guardSlotOf(wgsl);
+  return guard === undefined ? {} : { guard };
 }
 
-export function guardBinding(at: { group: number; binding: number }): DrawBinding {
+export function guardBinding(at: GuardSlot): DrawBinding {
   return { name: '_fp64', ...at, space: 'texture', s: 'texture_2d<f32>', guard: true };
 }

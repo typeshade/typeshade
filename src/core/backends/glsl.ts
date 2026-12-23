@@ -122,9 +122,9 @@ export function emitGlslEntries(
  *  inlined into `main()`, and `main()` itself. A `uniform` struct binding becomes a std140
  *  block whose byte offsets are the ones {@link wgslLayout} reports, so a host packs one
  *  buffer for both backends. A `storage` binding, which WebGL2 cannot express, is read from
- *  a data texture instead: `array<f32>`, `array<u32>`, `array<i32>`, `array<vecN<f32>>` and
- *  arrays of structs with `f32`, `u32` and `vecN<f32>` fields are supported, and `data[i]`
- *  becomes a `texelFetch` at `(i % width, i / width)` in a `sampler2D` (`R32F`),
+ *  a data texture instead: arrays of a number, of an `f64`, of a vector of either and of a
+ *  struct with fields of `f32`, `u32`, `i32`, `f64` and vectors of floats work, and `data[i]`
+ *  becomes a `texelFetch` at `(i % width, i / width)` in a `highp sampler2D` (`R32F`),
  *  `usampler2D` (`R32UI`) or `isampler2D` (`R32I`) of the same name. A compute entry
  *  declared `portable: true` is emitted as a fragment pass; see
  *  {@link lowerComputeToFragment}.

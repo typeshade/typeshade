@@ -1,4 +1,5 @@
 import type { StructDecl } from '../ir/nodes.js';
+import { isCompilerStruct } from '../ir/compiler-structs.js';
 import { ioAttrOf } from '../ir/entry-io.js';
 import { emittedName, type TargetSpellings } from '../spelling-plan.js';
 import { hasValidLayout, structLayout, type StructLayout } from './layout.js';
@@ -40,7 +41,7 @@ export function reflectedStructs(
   wgsl: TargetSpellings,
 ): ReflectedStruct[] {
   return [...structs.values()]
-    .filter((s) => !isEntryInterface(s))
+    .filter((s) => !isEntryInterface(s) && !isCompilerStruct(s))
     .map((s) => ({
       name: s.name,
       emitted: emittedName(wgsl.structs, s.name),

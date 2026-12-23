@@ -15,23 +15,20 @@
 // Invocation index order is the order of the workgroups (x fastest, then y, then z) and,
 // within one, of `local_invocation_index`.
 
+import type { HostRun } from '../host-externs.js';
 import { zeroOf, type CpuValue } from '../cpu-runtime.js';
 import { stageOf, workgroupShapeOf, type ModuleDecl } from '../ir/index.js';
 import { resolveWorkgroupShape } from '../ir/workgroup.js';
+import { nameTable } from '../name-table.js';
 import { sourceSpanOf } from '../ir/span.js';
-import { validate } from '../passes/validate.js';
+import { validateForCpu } from '../passes/host-lowering.js';
 import { autoVars } from '../passes/opt/index.js';
 import { froundF32 } from '../passes/precision.js';
 import { initialPrivates } from './privates.js';
+import { holdsOneObjectTwice, isObject } from './shared-objects.js';
 import { splitPhases, type PhaseCut, type PhasePlan } from '../passes/phase-split.js';
-import {
-  drain,
-  evalExpr,
-  makeCtx,
-  runFunction,
-  type JournalEntry,
-  type StepCtx,
-} from './interp.js';
+import { evalExpr, makeCtx, runFunction, type JournalEntry, type StepCtx } from './interp.js';
+import { drain } from './interp/drain.js';
 import { paramValue, type WorkgroupCount } from './dispatch.js';
 import { runPasses } from '../phase-schedule.js';
 import type { ConsoleSink } from '../console.js';
@@ -58,6 +55,7 @@ export interface PhasedOptions {
   readonly gpuStubs?: boolean;
   readonly precision?: CpuPrecision;
   readonly consoleSink?: ConsoleSink | undefined;
+  readonly host?: HostRun | undefined;
   /** The write log's size; four by default (change 0054, decision 4). */
   readonly logEntries?: number;
   readonly overrides?: Readonly<Record<string, CpuValue>>;
@@ -72,7 +70,7 @@ export function dispatchPhased(
   bindings: Record<string, CpuValue>,
   opts?: PhasedOptions,
 ): PhasedReport {
-  validate(m);
+  m = validateForCpu(m);
   let prepared = autoVars(m);
   if (opts?.precision === 'f32') prepared = froundF32(prepared);
   const decl = prepared.funcs.find((f) => f.name === entry);
@@ -100,7 +98,7 @@ export function runPlan(
   const decl = m.funcs.find((f) => f.name === plan.entry)!;
   const declaredShape: Vec3 = workgroupShapeOf(decl) ?? [64, 1, 1];
   const nwg: Vec3 = typeof workgroups === 'number' ? [workgroups, 1, 1] : workgroups;
-  const base = makeCtx(m, opts?.gpuStubs ?? false, opts?.overrides);
+  const base = { ...makeCtx(m, opts?.gpuStubs ?? false, opts?.overrides), host: opts?.host };
   const size = resolveWorkgroupShape(declaredShape, decl.workgroupSizeOverrides, base.overrides);
   for (const [k, v] of Object.entries(bindings)) base.bindings[k] = v;
   const vars = m.vars ?? [];
@@ -110,7 +108,7 @@ export function runPlan(
     for (let wy = 0; wy < nwg[1]; wy++) {
       for (let wx = 0; wx < nwg[0]; wx++) {
         const wid: Vec3 = [wx, wy, wz];
-        const shared: Record<string, CpuValue> = {};
+        const shared = nameTable<CpuValue>();
         for (const v of vars) {
           if (v.space === 'workgroup')
             shared[v.name] = zeroOf(v.type, base.structs, base.overrides);
@@ -149,6 +147,9 @@ export function runPlan(
     stubbed: new Set<string>(),
     stubHits: 0,
   });
+  let keepsApart: boolean | undefined;
+  const hostKeepsApart = (): boolean =>
+    (keepsApart ??= !holdsOneObjectTwice(Object.values(base.bindings)));
   const { passes, barrierPhases } = schedulePasses(plan, invocations, size, {
     pass(runnable) {
       // Each invocation runs against memory as the pass found it, plus its own writes.
@@ -158,9 +159,34 @@ export function runPlan(
         for (let i = journal.length - 1; i >= 0; i--) journal[i]!.undo();
         inv.log = journal;
       }
-      // The scatter, in invocation index order.
+      const followsParts =
+        runnable.some((inv) => inv.log.some((entry) => entry.replacesParts)) && hostKeepsApart();
+      const successor = new Map<object, object>();
+      const holderNow = <T extends object>(holder: T): T => {
+        const passed = new Set<object>();
+        let at: object = holder;
+        while (successor.has(at) && !passed.has(at)) {
+          passed.add(at);
+          at = successor.get(at)!;
+        }
+        if (followsParts) for (const old of passed) successor.set(old, at);
+        return at as T;
+      };
+      const succeed = (before: object, after: object): void => {
+        successor.set(before, after);
+        const parts = new Map<string, unknown>(Object.entries(after));
+        for (const [key, part] of Object.entries(before)) {
+          const next = parts.get(key);
+          if (isObject(part) && isObject(next)) succeed(part, next);
+        }
+      };
       for (const inv of runnable) {
-        for (const entry of inv.log) entry.redo();
+        const replacements = inv.log.map((entry) => entry.redo(holderNow));
+        for (const r of replacements) {
+          if (r === undefined) continue;
+          successor.set(r.seen, r.after);
+          if (followsParts) succeed(r.taken, r.after);
+        }
         inv.log = [];
       }
     },

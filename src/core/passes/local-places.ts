@@ -31,6 +31,7 @@
 // after the optimizer, so no pass binds the place back to a copy; GLSL before its storage
 // emulation, which can then read the element field by field.
 
+import { hostNames } from '../ir/host-functions.js';
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { namesVisibleIn } from './fresh-names.js';
@@ -41,6 +42,8 @@ import {
   fnWrites,
   SYNC_WRITE,
   type FnWrites,
+  writesOutside,
+  writesThroughParams,
 } from './effects.js';
 import { bodyHasRaw } from './opt/dce.js';
 
@@ -169,17 +172,14 @@ function writePathsIn(
   });
   eachBodyExpr(body, (x) => {
     if (x.op === 'call') {
-      const written = writes.get(x.fn) ?? new Set<string>();
-      const inout = new Set<string>();
+      const through = writesThroughParams(x.fn, writes);
       byName.get(x.fn)?.params.forEach((p, i) => {
-        if (p.mode !== 'inout') return;
-        inout.add(p.name);
         const arg = x.args[i];
         const r = arg === undefined ? undefined : targetRoot(arg);
-        if (written.has(p.name) && r !== undefined) add(r, pathOf(arg!));
+        if (p.mode === 'inout' && through.has(p.name) && r !== undefined) add(r, pathOf(arg!));
       });
       // Each module name the callee writes, itself or below, is written whole.
-      for (const n of written) if (!inout.has(n)) add(n, []);
+      for (const n of writesOutside(x.fn, writes)) add(n, []);
     }
     const r = atomicWriteRoot(x);
     if (r !== undefined) add(r, []);
@@ -218,7 +218,7 @@ function holdsOneValue(
   let ok = true;
   eachExpr(e, (x) => {
     if (x.op === 'call' && (fns.has(x.fn) || EFFECTFUL_INTRINSICS.has(x.fn))) ok = false;
-    if (x.op === 'varref' || x.op === 'param') {
+    if (x.op === 'varref' || x.op === 'externref' || x.op === 'param') {
       if (written.has(x.name) || redeclared.has(x.name) || (synced && shared.has(x.name)))
         ok = false;
     }
@@ -231,13 +231,16 @@ function holdsOneValue(
 export function readLocalsInPlace(m: ModuleDecl): ModuleDecl {
   const writes = fnWrites(m);
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
-  const fns = new Set(byName.keys());
+  const fns = new Set([...byName.keys(), ...hostNames(m)]);
   const shared = new Set<string>([
     ...m.bindings
       .filter((b) => b.space === 'storage' && b.access === 'read_write')
       .map((b) => b.name),
     ...(m.vars ?? []).filter((v) => v.space === 'workgroup').map((v) => v.name),
   ]);
+  const fixed = new Set<string>(
+    m.bindings.filter((b) => b.space === 'storage' && b.access !== 'read_write').map((b) => b.name),
+  );
   let changed = false;
   const funcs = m.funcs.map((f) => {
     if (bodyHasRaw(f.body)) return f;
@@ -284,7 +287,7 @@ export function readLocalsInPlace(m: ModuleDecl): ModuleDecl {
         const init = s.s === 'let' ? s.expr : s.s === 'var' ? s.init : undefined;
         if (
           init === undefined ||
-          !isPlace(init) ||
+          !(isPlace(init) || (init.op === 'varref' && fixed.has(init.name))) ||
           !aggregate(init) ||
           loweredNumber(init) ||
           !declaredOnce((s as { name: string }).name)

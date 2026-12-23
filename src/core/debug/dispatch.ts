@@ -15,6 +15,7 @@
 // control flow, and a GPU would hang or misbehave on; here it is an error naming the barrier's
 // line and the counts, the first divergence report roadmap item 21 asks for.
 
+import type { HostRun } from '../host-externs.js';
 import { zeroOf, type CpuValue } from '../cpu-runtime.js';
 import {
   stageOf,
@@ -26,7 +27,7 @@ import {
 import { sourceSpanOf } from '../ir/span.js';
 import { resolveWorkgroupShape } from '../ir/workgroup.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from '../intrinsics.js';
-import { validate } from '../passes/validate.js';
+import { validateForCpu } from '../passes/host-lowering.js';
 import { autoVars } from '../passes/opt/index.js';
 import { froundF32 } from '../passes/precision.js';
 import { makeCtx, runFunction, type StepCtx } from './interp.js';
@@ -133,9 +134,11 @@ export function needsLockstep(
   if (decl === undefined || stageOf(decl) !== 'compute') return true;
   const seen = new Set<string>();
   const pending: FuncDecl[] = [decl];
+  const visited = new Set<object>();
   let found = false;
   const visit = (x: unknown): void => {
-    if (found || x === null || typeof x !== 'object') return;
+    if (found || x === null || typeof x !== 'object' || visited.has(x)) return;
+    visited.add(x);
     if (Array.isArray(x)) {
       for (const y of x) visit(y);
       return;
@@ -225,13 +228,14 @@ export function dispatchCompute(
     readonly gpuStubs?: boolean;
     readonly precision?: CpuPrecision;
     readonly consoleSink?: ConsoleSink | undefined;
+    readonly host?: HostRun | undefined;
     /** `'lockstep'` runs the scheduler below whatever the entry is: the differential tests
      *  hold the phased order to it. */
     readonly order?: 'phased' | 'lockstep';
     readonly overrides?: Readonly<Record<string, CpuValue>>;
   },
 ): DispatchReport {
-  validate(m);
+  m = validateForCpu(m);
   let prepared = autoVars(m);
   if (opts?.precision === 'f32') prepared = froundF32(prepared);
   const decl = prepared.funcs.find((f) => f.name === entry);
@@ -241,6 +245,7 @@ export function dispatchCompute(
       `typeshade/cpu: dispatch runs a @compute entry; "${entry}" is ${stageOf(decl) ?? 'a helper function'}`,
     );
   }
+  opts?.host?.check(entry);
   // The phased order (change 0054, decision 3a): the passes the WebGL2 tier runs, so the two
   // agree on every program, the values atomic operations return included. An entry the
   // splitter cannot cut yet runs in lockstep below. The two orders agree on every program
@@ -260,7 +265,7 @@ export function dispatchCompute(
   }
   const declaredShape: Vec3 = workgroupShapeOf(decl) ?? [64, 1, 1];
   const nwg: Vec3 = typeof workgroups === 'number' ? [workgroups, 1, 1] : workgroups;
-  const base = makeCtx(prepared, opts?.gpuStubs ?? false, opts?.overrides);
+  const base = { ...makeCtx(prepared, opts?.gpuStubs ?? false, opts?.overrides), host: opts?.host };
   const size = resolveWorkgroupShape(declaredShape, decl.workgroupSizeOverrides, base.overrides);
   for (const [k, v] of Object.entries(bindings)) base.bindings[k] = v;
   const vars = prepared.vars ?? [];

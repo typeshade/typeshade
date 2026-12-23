@@ -190,6 +190,21 @@ export const RULES: Readonly<Record<string, Rule>> = {
   select: (a, d, T) => call('select', [d[0] ?? zero(T), d[1] ?? zero(T), a[2]!], T),
 };
 
+export const hasZeroDerivative = (fn: string): boolean => RULES[fn] === flat;
+
+const BETWEEN_LANES: ReadonlySet<string> = new Set([
+  'dot',
+  'cross',
+  'length',
+  'distance',
+  'normalize',
+  'reflect',
+  'transpose',
+]);
+
+export const isLanewise = (fn: string): boolean =>
+  RULES[fn] !== undefined && !BETWEEN_LANES.has(fn);
+
 function splat(v: number, T: ShaderType): Expr {
   return T.kind === 'vec' ? { op: 'construct', type: T, args: [lit(v)] } : lit(v);
 }

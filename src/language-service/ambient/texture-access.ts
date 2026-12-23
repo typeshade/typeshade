@@ -88,10 +88,11 @@ declare function textureDimensions(
     | texture_depth_2d
     | texture_depth_2d_array
     | texture_depth_cube
-    | texture_depth_cube_array
-    | texture_depth_multisampled_2d,
+    | texture_depth_cube_array,
   level?: number,
 ): vec2u
+${renderJSDoc(docOf(FUNCTION_DOCS, 'textureDimensions'))}
+declare function textureDimensions(texture: texture_depth_multisampled_2d): vec2u
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureNumLayers'))}
 declare function textureNumLayers<E extends TextureElem = f32>(texture: texture_cube_array<E>): u32
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureNumLayers'))}

@@ -4,6 +4,7 @@ import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
 import { mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { stageOf } from '../ir/index.js';
 import { GLSL_RESERVED_PREFIXES } from '../reserved-words.js';
+import { hostNameOf } from '../host-spelling.js';
 
 /** The fresh emitted spelling of `name`: `$` becomes `_`, a non-ASCII character becomes `u<hex>`,
  *  runs of `_` collapse, a `gl_` prefix becomes `ts_gl_`, and a bare `_` becomes `value`. The
@@ -81,7 +82,7 @@ export function sanitizeVariableNames(
     ...(module.vars ?? []).map((v) => v.name),
     ...module.structs.flatMap((s) => [s.name, ...s.fields.map((f) => f.name)]),
     ...module.funcs.map((f) => f.name),
-    ...(module.externs ?? []).map((e) => e.name),
+    ...(module.externs ?? []).map((e) => hostNameOf(e.name)),
     ...planned,
   ]);
   for (const func of module.funcs) {
@@ -128,11 +129,17 @@ export function sanitizeVariableNames(
   };
   const constantNames = new Set(module.consts.map((c) => c.name));
   const functionNames = new Set(module.funcs.map((f) => f.name));
+  const overrideNames = new Set((module.overrides ?? []).map((o) => o.name));
+  const overridesRead = new Map<FuncDecl, ReadonlySet<string>>();
   const constantsRead = new Map<FuncDecl, ReadonlySet<string>>();
   const functionsCalled = new Map<FuncDecl, ReadonlySet<string>>();
   const hidesModuleName = (func: FuncDecl, name: string): boolean =>
     (constantNames.has(name) &&
       mentions(constantsRead, func, (e) => (e.op === 'constref' ? e.name : undefined)).has(name)) ||
+    (overrideNames.has(name) &&
+      mentions(overridesRead, func, (e) => (e.op === 'overrideref' ? e.name : undefined)).has(
+        name,
+      )) ||
     (functionNames.has(name) &&
       mentions(functionsCalled, func, (e) => (e.op === 'call' ? e.fn : undefined)).has(name));
   if (

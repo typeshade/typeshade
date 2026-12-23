@@ -1,18 +1,22 @@
 // Implements: Rule 8.19 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
+import { isCallExpression, isIdentifier, isPropertyAccessExpression } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { markCarriedRead } from '../abstract-const.js';
 import { recordCopyCall } from '../symbols.js';
 import { callerDecidedCall, markInferredRead } from '../use-inference.js';
 import { carriedOf } from '../inferred-origin.js';
+import { hostCallExpr } from '../host-functions/call.js';
+import { isHostStub } from '../host-functions/registry.js';
 
 export function userCallExpr(
   decl: FuncDecl,
   args: readonly Expr[],
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
 ): Expr {
+  if (isHostStub(decl)) return hostCallExpr(decl, args);
   const site = callerDecidedCall(decl, node, sourceFile);
   const target = site?.target ?? decl;
   if (site !== undefined) {
@@ -36,9 +40,9 @@ export function userCallExpr(
   );
 }
 
-function calleeNameOf(node: ts.Node): ts.Node | undefined {
-  const callee = ts.isCallExpression(node) ? node.expression : node;
-  if (ts.isPropertyAccessExpression(callee)) return callee.name;
-  if (ts.isIdentifier(callee)) return callee;
+function calleeNameOf(node: Node): Node | undefined {
+  const callee = isCallExpression(node) ? node.expression : node;
+  if (isPropertyAccessExpression(callee)) return callee.name;
+  if (isIdentifier(callee)) return callee;
   return undefined;
 }

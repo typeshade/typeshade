@@ -8,7 +8,7 @@ the array methods `ArrayOps` picks. `src/author-names.test.ts` fails when this f
 library disagree. `scripts/changes.ts` reads this file on both sides of a diff: a name it
 gains needs an accepted proposal that lists the name under `names:` (changes/README.md).
 
-## Declared names — 285
+## Declared names — 286
 
 ```
 AnyClass
@@ -57,6 +57,7 @@ VecElemOf
 VecFor2
 VecFor3
 VecFor4
+VecSwizzles
 WriteOnlyStorageFormat
 abs
 acos
@@ -115,6 +116,7 @@ dpdyCoarse
 dpdyFine
 exp
 exp2
+extern
 extractBits
 f32
 f32Tag
@@ -288,7 +290,6 @@ vec4f
 vec4f64
 vec4i
 vec4u
-vec64Tag
 vecTag
 vertex
 workgroup

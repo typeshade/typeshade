@@ -1,8 +1,13 @@
-import ts from 'typescript';
+import type { TypeNode, TypeParameterDeclaration } from 'typescript/ast';
+import { SyntaxKind } from 'typescript/ast';
+import {
+  isIdentifier,
+  isParenthesizedTypeNode,
+  isTypeReferenceNode,
+  isUnionTypeNode,
+} from 'typescript/ast/is';
+import { writtenText, type AmbientLibrary } from './ambient-library.js';
 import { spellShaderType } from './spell-type.js';
-
-const FORMAT =
-  ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope;
 
 const SCALAR_SUFFIX = { '': 'f32', f: 'f32', i: 'i32', u: 'u32', b: 'bool' } as const;
 
@@ -85,8 +90,22 @@ function resolveHelpers(text: string): string {
     .replace(/ \| undefined(?=[;}])/g, '');
 }
 
+function opening(text: string, at: number): number {
+  let depth = 0;
+  for (let i = at; i >= 0; i--) {
+    if (text[i] === '>' && text[i - 1] !== '=') depth++;
+    else if (text[i] === '<' && --depth < 0) return i;
+  }
+  return -1;
+}
+
+const dropUnsizedLength = (text: string): string =>
+  text.replace(/, number>/g, (whole, at: number) =>
+    text.slice(0, opening(text, at)).endsWith('array') ? '>' : whole,
+  );
+
 export function tidyTypeText(text: string): string {
-  return resolveHelpers(text)
+  return dropUnsizedLength(resolveHelpers(text))
     .replace(/\bvec([234])(f64|[fiub])?\b/g, (_, n: string, s: string | undefined) =>
       vectorName(n, s ?? ''),
     )
@@ -95,41 +114,49 @@ export function tidyTypeText(text: string): string {
     .replace(/\bboolean\b/g, 'bool');
 }
 
-export function rawTypeText(checker: ts.TypeChecker, type: ts.Type, at?: ts.Node): string {
-  return checker.typeToString(type, at, FORMAT);
-}
+const listsTypes = (node: TypeNode): boolean =>
+  isUnionTypeNode(node) || (isParenthesizedTypeNode(node) && listsTypes(node.type));
 
-export function typeText(checker: ts.TypeChecker, type: ts.Type, at?: ts.Node): string {
-  return tidyTypeText(rawTypeText(checker, type, at));
-}
-
-function firstOfTypeNode(
-  checker: ts.TypeChecker,
-  node: ts.TypeNode,
+export function firstOfTypeNode(
+  library: AmbientLibrary,
+  node: TypeNode,
   depth = 0,
 ): string | undefined {
   if (depth > 4) return undefined;
-  if (ts.isParenthesizedTypeNode(node)) return firstOfTypeNode(checker, node.type, depth + 1);
-  if (ts.isUnionTypeNode(node)) return firstOfTypeNode(checker, node.types[0]!, depth + 1);
-  if (ts.isTypeReferenceNode(node) && node.typeArguments === undefined) {
-    const symbol = checker.getSymbolAtLocation(node.typeName);
-    const alias = symbol?.declarations?.find(ts.isTypeAliasDeclaration);
-    if (alias !== undefined && alias.typeParameters === undefined) {
-      return firstOfTypeNode(checker, alias.type, depth + 1);
+  if (isParenthesizedTypeNode(node)) return firstOfTypeNode(library, node.type, depth + 1);
+  if (isUnionTypeNode(node)) return firstOfTypeNode(library, node.types[0]!, depth + 1);
+  if (
+    isTypeReferenceNode(node) &&
+    node.typeArguments === undefined &&
+    isIdentifier(node.typeName)
+  ) {
+    const alias = library.aliases.get(node.typeName.text);
+    if (alias !== undefined && alias.typeParameters === undefined && listsTypes(alias.type)) {
+      return firstOfTypeNode(library, alias.type, depth + 1);
     }
   }
-  return checker.typeToString(checker.getTypeFromTypeNode(node), undefined, FORMAT);
+  return writtenText(node);
 }
 
 export function firstAdmittedText(
-  checker: ts.TypeChecker,
-  parameter: ts.TypeParameter,
+  library: AmbientLibrary,
+  declaration: TypeParameterDeclaration,
 ): string | undefined {
-  const declaration = parameter.symbol?.declarations?.find(ts.isTypeParameterDeclaration);
-  if (declaration?.default !== undefined) return firstOfTypeNode(checker, declaration.default);
-  if (declaration?.constraint === undefined) return undefined;
-  if (declaration.constraint.kind === ts.SyntaxKind.NumberKeyword) return undefined;
-  return firstOfTypeNode(checker, declaration.constraint);
+  if (declaration.defaultType !== undefined) {
+    return firstOfTypeNode(library, declaration.defaultType);
+  }
+  if (declaration.constraint === undefined) return undefined;
+  if (declaration.constraint.kind === SyntaxKind.NumberKeyword) return undefined;
+  return firstOfTypeNode(library, declaration.constraint);
+}
+
+export function typesOfNumbers(result: TypeNode | undefined): ReadonlySet<string> {
+  const readsNumbers =
+    result !== undefined &&
+    isTypeReferenceNode(result) &&
+    isIdentifier(result.typeName) &&
+    result.typeName.text === 'ScalarOf';
+  return new Set(readsNumbers ? result.typeArguments?.map(writtenText) : []);
 }
 
 export function substituteTypeParameters(

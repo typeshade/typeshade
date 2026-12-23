@@ -56,6 +56,7 @@ interface GlContext {
   readonly INVALID_VALUE: number;
   readonly LINK_STATUS: number;
   readonly MAX_ARRAY_TEXTURE_LAYERS: number;
+  readonly MAX_TEXTURE_SIZE: number;
   readonly MAX_VERTEX_TEXTURE_IMAGE_UNITS: number;
   readonly NEAREST: number;
   readonly NO_ERROR: number;
@@ -204,6 +205,7 @@ interface GlContext {
   isContextLost(): boolean;
   isEnabled(cap: GLenum): GLboolean;
   isProgram(program: WebGLProgram | null): GLboolean;
+  isSync(sync: WebGLSync | null): GLboolean;
   linkProgram(program: WebGLProgram): void;
   pixelStorei(pname: GLenum, param: GLint | GLboolean): void;
   readBuffer(src: GLenum): void;

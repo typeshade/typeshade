@@ -5,18 +5,27 @@ import {
   noteAbstractDivision,
   noteWrittenDivision,
   declarationWithType,
-  kindlessSource,
   declaredWithoutType,
   provenTyped,
   refuseTwoReadings,
   twoReadingsOf,
 } from '../../abstract-const.js';
+import { kindlessSource } from '../../abstract-const/kindless-source.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { takesIntLiteral, writesFloatLiteral } from '../written-type.js';
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, SourceFile } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isIdentifier,
+  isNumericLiteral,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+} from 'typescript/ast/is';
 import { statesType } from '../../written-literal.js';
 import type { BinOp, Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { isF64, isVec, isVec64, type ShaderType } from '../../../../core/ir/types.js';
+import { retargetLength } from '../../length-read.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { LoweringScope, authorTypeText } from '../../context.js';
 import { refuseOperatorKind } from '../operator-kinds.js';
@@ -24,12 +33,9 @@ import { finishAccessorWrite, lowerAccessorTarget, refuseReadonlyWrite } from '.
 import type { AccessorTarget } from '../class-access/accessor-target.js';
 import { isOptional } from '../../optional.js';
 import { refuseOptionalUse } from '../optional-values.js';
-import {
-  broadcastResultType,
-  f64WidenResultType,
-  numericMismatch,
-  retargetLit,
-} from '../../numeric.js';
+import { retargetLit } from '../../numeric.js';
+import { compoundMismatch } from '../../compound-mismatch.js';
+import { holdsDoubles, widenToDouble } from '../../widen-to-double.js';
 import {
   fitsTarget,
   isIntScalar,
@@ -42,38 +48,41 @@ import {
   retargetIntLitCtx,
   reportIntLitRange,
 } from '../../lit-coerce.js';
-import { lowerExpression } from '../expression.js';
+import { lowerBeside, readsCounterAs } from '../counter-reading.js';
+import { floatBeside } from '../expression/beside-counter.js';
+import { matVecMul } from '../index-select.js';
 import { TS_CODES } from '../../codes.js';
+import { untypedIntegerAt } from '../../untyped-integer.js';
 import { pushDiag } from '../push-diag.js';
 import { lowerLValue } from './lvalue.js';
 import { carriedOf } from '../../inferred-origin.js';
 import { undecidedTarget } from './undecided-target.js';
 import { lowerUnionCompound, takesUnionCompound } from '../../union/compound.js';
 
-function isNegatedIntegerLiteral(node: ts.Expression): boolean {
+function isNegatedIntegerLiteral(node: Expression): boolean {
   let inner = node;
   let negated = false;
   while (
-    ts.isParenthesizedExpression(inner) ||
-    (ts.isPrefixUnaryExpression(inner) && inner.operator === ts.SyntaxKind.MinusToken)
+    isParenthesizedExpression(inner) ||
+    (isPrefixUnaryExpression(inner) && inner.operator === SyntaxKind.MinusToken)
   ) {
-    negated ||= !ts.isParenthesizedExpression(inner);
-    inner = ts.isParenthesizedExpression(inner) ? inner.expression : inner.operand;
+    negated ||= !isParenthesizedExpression(inner);
+    inner = isParenthesizedExpression(inner) ? inner.expression : inner.operand;
   }
-  return negated && ts.isNumericLiteral(inner) && !writesFloatLiteral(node);
+  return negated && isNumericLiteral(inner) && !writesFloatLiteral(node);
 }
 
-export function assignOp(kind: ts.SyntaxKind): BinOp | undefined {
+export function assignOp(kind: SyntaxKind): BinOp | undefined {
   switch (kind) {
-    case ts.SyntaxKind.PlusEqualsToken:
+    case SyntaxKind.PlusEqualsToken:
       return '+';
-    case ts.SyntaxKind.MinusEqualsToken:
+    case SyntaxKind.MinusEqualsToken:
       return '-';
-    case ts.SyntaxKind.AsteriskEqualsToken:
+    case SyntaxKind.AsteriskEqualsToken:
       return '*';
-    case ts.SyntaxKind.SlashEqualsToken:
+    case SyntaxKind.SlashEqualsToken:
       return '/';
-    case ts.SyntaxKind.PercentEqualsToken:
+    case SyntaxKind.PercentEqualsToken:
       return '%';
     default:
       return undefined;
@@ -81,10 +90,10 @@ export function assignOp(kind: ts.SyntaxKind): BinOp | undefined {
 }
 
 export function lowerAssignOp(
-  left: ts.Expression,
+  left: Expression,
   bop: BinOp,
-  right: ts.Expression,
-  sourceFile: ts.SourceFile,
+  right: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
@@ -98,10 +107,10 @@ export function lowerAssignOp(
 
 function lowerAssignOpTo(
   accessor: AccessorTarget | 'not-an-accessor',
-  left: ts.Expression,
+  left: Expression,
   bop: BinOp,
-  right: ts.Expression,
-  sourceFile: ts.SourceFile,
+  right: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
@@ -117,9 +126,9 @@ function lowerAssignOpTo(
     return undefined;
   }
   if (accessor === 'not-an-accessor' && takesUnionCompound(target, bop)) {
-    const operator = ts.isBinaryExpression(left.parent) ? left.parent.operatorToken : left.parent;
+    const operator = isBinaryExpression(left.parent) ? left.parent.operatorToken : left.parent;
     return lowerUnionCompound(
-      left.parent as ts.Expression,
+      left.parent as Expression,
       operator,
       left,
       bop,
@@ -130,11 +139,14 @@ function lowerAssignOpTo(
       diagnostics,
     );
   }
-  let value = lowerExpression(right, sourceFile, scope, diagnostics);
+  const place =
+    undecidedTarget(left, scope, target) === undefined ? floatBeside(bop, target.type) : undefined;
+  const readsAsFloat = readsCounterAs(place, right, scope);
+  let value = lowerBeside(right, place, sourceFile, scope, diagnostics);
   if (!value) return undefined;
   if (!isOptional(target.type) && refuseOptionalUse(value, right, sourceFile, diagnostics))
     return undefined;
-  if (target.op === 'varref' && ['+', '-', '*'].includes(bop)) {
+  if (!readsAsFloat && target.op === 'varref' && ['+', '-', '*'].includes(bop)) {
     markReadingsWith(
       scope.resolveIr(target.name),
       readingsOf(value, (n) => scope.resolveIr(n)) ?? twoReadingsOf(right),
@@ -163,10 +175,11 @@ function lowerAssignOpTo(
       return undefined;
     }
   }
-  if (bop === '/' && ts.isBinaryExpression(left.parent) && target.op === 'varref') {
-    const inner = ts.isParenthesizedExpression(left) ? left.expression : left;
+  const quotient = bop === '/' && !readsAsFloat && isBinaryExpression(left.parent);
+  if (quotient && target.op === 'varref') {
+    const inner = isParenthesizedExpression(left) ? left.expression : left;
     const untyped =
-      ts.isIdentifier(inner) &&
+      isIdentifier(inner) &&
       (scope.resolve(inner.text)?.inferred !== undefined || declaredWithoutType(inner))
         ? declarationWithType(inner.text, inner, typeKey(target.type))
         : undefined;
@@ -189,9 +202,9 @@ function lowerAssignOpTo(
       noteWrittenDivision(left.parent, sourceFile, left.getText(sourceFile), declared, 'integer');
     }
   }
-  if (bop === '/' && ts.isBinaryExpression(left.parent)) {
-    const inner = ts.isParenthesizedExpression(left) ? left.expression : left;
-    if (ts.isIdentifier(inner)) {
+  if (quotient) {
+    const inner = isParenthesizedExpression(left) ? left.expression : left;
+    if (isIdentifier(inner)) {
       const bound = scope.resolve(inner.text);
       markCarriedRead(target, inner, carriedOf(bound?.carries, bound?.inferred));
     }
@@ -234,22 +247,30 @@ function lowerAssignOpTo(
       (takesIntLiteral(value, right) && fitsTarget(value.value, target.type)))
   ) {
     value = { op: 'lit', type: target.type, value: value.value };
-  } else if (isVec(target.type) || isVec64(target.type) || isF64(target.type)) {
+  } else if (isVec(target.type) || holdsDoubles(target.type)) {
     value = retargetLit(value, right, target.type);
+  } else {
+    value = retargetLength(value, target.type);
   }
+  if (holdsDoubles(target.type)) value = widenToDouble(value);
+  if (provenTyped(left)) value = untypedIntegerAt(value, right, target.type);
   noteStoredType(undecidedTarget(left, scope, target), value, value.type);
-  if (typeKey(target.type) !== typeKey(value.type)) {
-    const broadcast =
-      broadcastResultType(target.type, value.type, bop) ??
-      f64WidenResultType(target.type, value.type, bop);
-    if (!broadcast || typeKey(broadcast) !== typeKey(target.type)) {
-      const message =
-        broadcast !== undefined
-          ? `Type mismatch: cannot ${bop}= ${authorTypeText(target.type)} and ${authorTypeText(value.type)}. ` +
-            `The result would be ${authorTypeText(broadcast)}, which does not fit the ${authorTypeText(target.type)} ` +
-            `target; assign it to a vector, or reduce the vector to a scalar first.`
-          : numericMismatch(`${bop}=`, target.type, value.type);
-      pushDiag(diagnostics, sourceFile, right, message, TS_CODES.TYPE_MISMATCH);
+  if (bop === '*' && isProductByMatrix(target.type, value.type)) {
+    const product = matVecMul(target, value);
+    if (product === undefined || typeKey(product.type) !== typeKey(target.type)) {
+      pushDiag(
+        diagnostics,
+        sourceFile,
+        right,
+        productMismatch(target.type, value.type, product?.type),
+        TS_CODES.TYPE_MISMATCH,
+      );
+      return undefined;
+    }
+  } else if (typeKey(target.type) !== typeKey(value.type) && !scalesMatrix(bop, target, value)) {
+    const mismatch = compoundMismatch(bop, target.type, value.type);
+    if (mismatch !== undefined) {
+      pushDiag(diagnostics, sourceFile, right, mismatch, TS_CODES.TYPE_MISMATCH);
       return undefined;
     }
     if (isVec64(target.type)) {
@@ -263,21 +284,6 @@ function lowerAssignOpTo(
   if (refuseOperatorKind(bop, target.type, left, sourceFile, diagnostics, true)) {
     return undefined;
   }
-  if (bop === '*' && target.type.kind === 'mat' && value.type.kind === 'mat') {
-    if (target.type.cols !== value.type.rows) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        right,
-        `Type mismatch: cannot *= ${authorTypeText(target.type)} and ${authorTypeText(value.type)}. WGSL's ` +
-          `matrix product is matKxR * matCxK -> matCxR: the target's ` +
-          `${String(target.type.cols)} columns must meet the right operand's ` +
-          `${String(value.type.rows)} rows, and the product must keep the target's own shape.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
-  }
   if ((bop === '/' || bop === '%') && target.type.kind === 'mat') {
     pushDiag(
       diagnostics,
@@ -289,18 +295,33 @@ function lowerAssignOpTo(
     );
     return undefined;
   }
-  if (bop === '%' && (isF64(target.type) || isVec64(target.type))) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      right,
-      `Cannot %= ${authorTypeText(target.type)}: the emulated double has no remainder — the fp64 ` +
-        `pass has a df64 body for + - * / and the comparisons only.`,
-      TS_CODES.TYPE_MISMATCH,
-    );
-    return undefined;
-  }
   return { s: 'assignOp', target, bop, expr: value };
+}
+
+const scalesMatrix = (bop: BinOp, target: Expr, value: Expr): boolean =>
+  bop === '*' &&
+  (value.type.kind === 'scalar' || isF64(value.type)) &&
+  matVecMul(target, value) !== undefined;
+
+type ProductTarget = Extract<ShaderType, { kind: 'vec' | 'vec64' | 'mat' }>;
+
+function isProductByMatrix(target: ShaderType, value: ShaderType): target is ProductTarget {
+  if (value.kind !== 'mat') return false;
+  if (target.kind === 'vec64') return value.elem === 'f64';
+  return (target.kind === 'vec' || target.kind === 'mat') && target.elem === value.elem;
+}
+
+function productMismatch(target: ProductTarget, value: ShaderType, product?: ShaderType): string {
+  const left = authorTypeText(target);
+  const mat = authorTypeText(value);
+  const size = target.kind === 'mat' ? target.cols : target.n;
+  const elem = holdsDoubles(target) ? 'f64' : 'f32';
+  const square = authorTypeText({ kind: 'mat', cols: size, rows: size, elem });
+  return (
+    `Type mismatch: cannot *= ${left} and ${mat}. ` +
+    (product === undefined ? '' : `The product ${left} * ${mat} is ${authorTypeText(product)}. `) +
+    `*= on a ${left} takes a ${square}.`
+  );
 }
 
 function isNumericScalar(t: ShaderType): boolean {

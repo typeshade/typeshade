@@ -1,4 +1,9 @@
-import ts from 'typescript';
+// Why: TypeScript 7's declarations, which these import, use `Symbol.dispose`.
+/// <reference lib="esnext.disposable" preserve="true" />
+import type { Node, SourceFile } from 'typescript/ast';
+import { isExportDeclaration, isNamedExports, isStringLiteral } from 'typescript/ast/is';
+import { DiagnosticCategory, flattenDiagnosticMessage } from 'typescript/sync';
+import type { Diagnostic } from 'typescript/sync';
 import { TS_CODES, type TsCode } from './codes.js';
 import type { SourceSpan } from '../../core/ir/span.js';
 import { isNumericSuffixAt, numericSuffixesOf, numericSuffixMessage } from './numeric-suffix.js';
@@ -32,8 +37,11 @@ export interface TsCompilerDiagnostic {
   readonly endCharacter: number;
 }
 
+const inSourceNames = (message: string): string =>
+  message.replace(/\bObjectLiteralIn_\w+?_(\d+)(?![\w])/g, 'ObjectLiteral_$1');
+
 function diagnosticForSpan(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   start: number,
   end: number,
   message: string,
@@ -43,7 +51,7 @@ function diagnosticForSpan(
   const startPos = sourceFile.getLineAndCharacterOfPosition(start);
   const endPos = sourceFile.getLineAndCharacterOfPosition(end);
   return {
-    message,
+    message: inSourceNames(message),
     fileName: sourceFile.fileName,
     line: startPos.line + 1,
     character: startPos.character + 1,
@@ -57,8 +65,8 @@ function diagnosticForSpan(
 }
 
 export function makeDiagnostic(
-  sourceFile: ts.SourceFile,
-  node: ts.Node | undefined,
+  sourceFile: SourceFile,
+  node: Node | undefined,
   message: string,
   code: TsCode,
   category: TsCompilerDiagnostic['category'] = 'error',
@@ -70,9 +78,9 @@ export function makeDiagnostic(
 }
 
 export function diagnosticAtSpan(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   span: SourceSpan | undefined,
-  fallback: ts.Node | undefined,
+  fallback: Node | undefined,
   message: string,
   code: TsCode,
   category: TsCompilerDiagnostic['category'] = 'error',
@@ -89,7 +97,7 @@ export function diagnosticAtSpan(
 }
 
 export function makeSpanDiagnostic(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   start: number,
   length: number,
   message: string,
@@ -100,7 +108,7 @@ export function makeSpanDiagnostic(
 }
 
 export function backendDiagnostic(
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   error: unknown,
   category: TsCompilerDiagnostic['category'] = 'error',
 ): TsCompilerDiagnostic {
@@ -113,18 +121,21 @@ export function backendDiagnostic(
   );
 }
 
-export function syntaxDiagnostics(sourceFile: ts.SourceFile): TsCompilerDiagnostic[] {
+export function syntaxDiagnostics(
+  sourceFile: SourceFile,
+  syntaxErrors: readonly Diagnostic[],
+): TsCompilerDiagnostic[] {
   const suffixes = numericSuffixesOf(sourceFile);
-  const parsed = parseDiagnosticsOf(sourceFile)
-    .filter((d) => !isNumericSuffixAt(sourceFile, d.start ?? -1))
+  const parsed = syntaxErrors
+    .filter((d) => !isNumericSuffixAt(sourceFile, d.pos))
     .map((d) => {
-      const start = Math.min(d.start ?? 0, sourceFile.text.length);
-      const end = Math.min(start + (d.length ?? 0), sourceFile.text.length);
+      const start = Math.min(d.pos, sourceFile.text.length);
+      const end = Math.min(d.end, sourceFile.text.length);
       return diagnosticForSpan(
         sourceFile,
         start,
         end,
-        ts.flattenDiagnosticMessageText(d.messageText, ' '),
+        flattenDiagnosticMessage(d, ' '),
         TS_CODES.SYNTAX,
         categoryOf(d.category),
       );
@@ -142,15 +153,13 @@ export function syntaxDiagnostics(sourceFile: ts.SourceFile): TsCompilerDiagnost
   return [...parsed, ...refused, ...stringExportNames(sourceFile)];
 }
 
-function stringExportNames(sourceFile: ts.SourceFile): TsCompilerDiagnostic[] {
+function stringExportNames(sourceFile: SourceFile): TsCompilerDiagnostic[] {
   return sourceFile.statements
-    .filter(ts.isExportDeclaration)
+    .filter(isExportDeclaration)
     .flatMap((s) =>
-      s.exportClause !== undefined && ts.isNamedExports(s.exportClause)
-        ? s.exportClause.elements
-        : [],
+      s.exportClause !== undefined && isNamedExports(s.exportClause) ? s.exportClause.elements : [],
     )
-    .filter((e) => ts.isStringLiteral(e.name))
+    .filter((e) => isStringLiteral(e.name))
     .map((e) =>
       makeDiagnostic(
         sourceFile,
@@ -161,35 +170,15 @@ function stringExportNames(sourceFile: ts.SourceFile): TsCompilerDiagnostic[] {
     );
 }
 
-function categoryOf(category: ts.DiagnosticCategory): TsCompilerDiagnostic['category'] {
+function categoryOf(category: DiagnosticCategory): TsCompilerDiagnostic['category'] {
   switch (category) {
-    case ts.DiagnosticCategory.Error:
+    case DiagnosticCategory.Error:
       return 'error';
-    case ts.DiagnosticCategory.Warning:
+    case DiagnosticCategory.Warning:
       return 'warning';
     default:
       return 'message';
   }
-}
-
-function parseDiagnosticsOf(sourceFile: ts.SourceFile): readonly ts.Diagnostic[] {
-  const recorded = (sourceFile as unknown as { parseDiagnostics?: readonly ts.Diagnostic[] })
-    .parseDiagnostics;
-  if (recorded) return recorded;
-  const host: ts.CompilerHost = {
-    getSourceFile: (name) => (name === sourceFile.fileName ? sourceFile : undefined),
-    getDefaultLibFileName: () => 'lib.d.ts',
-    writeFile: () => {},
-    getCurrentDirectory: () => '',
-    getCanonicalFileName: (name) => name,
-    useCaseSensitiveFileNames: () => true,
-    getNewLine: () => '\n',
-    fileExists: (name) => name === sourceFile.fileName,
-    readFile: () => undefined,
-  };
-  return ts
-    .createProgram([sourceFile.fileName], { noResolve: true, noLib: true, types: [] }, host)
-    .getSyntacticDiagnostics(sourceFile);
 }
 
 export function dropRepeatedDiagnostics(diagnostics: TsCompilerDiagnostic[]): void {
@@ -241,8 +230,8 @@ const RELATED = new WeakMap<TsCompilerDiagnostic, readonly DiagnosticSite[]>();
 
 export function noteUse(
   diagnostic: TsCompilerDiagnostic,
-  use: ts.Node | undefined,
-  sourceFile: ts.SourceFile,
+  use: Node | undefined,
+  sourceFile: SourceFile,
 ): void {
   if (use === undefined) return;
   const uses = USES.get(diagnostic) ?? [];
@@ -259,6 +248,47 @@ export function usesOf(
 export function keepUses(copy: TsCompilerDiagnostic, diagnostic: TsCompilerDiagnostic): void {
   const uses = USES.get(diagnostic);
   if (uses !== undefined) USES.set(copy, [...uses]);
+  setCauses(copy, causesOf(diagnostic));
+}
+
+export interface CauseSite {
+  readonly fileName: string;
+  readonly start: number;
+  readonly length: number;
+}
+
+const CAUSES = new WeakMap<TsCompilerDiagnostic, readonly CauseSite[]>();
+
+export function noteCauses(
+  diagnostic: TsCompilerDiagnostic,
+  causes: readonly Node[],
+  sourceFile: SourceFile,
+): void {
+  setCauses(
+    diagnostic,
+    causes.map((cause) => ({
+      fileName: sourceFile.fileName,
+      start: cause.getStart(sourceFile),
+      length: cause.getWidth(sourceFile),
+    })),
+  );
+}
+
+export function setCauses(diagnostic: TsCompilerDiagnostic, causes: readonly CauseSite[]): void {
+  if (causes.length > 0) CAUSES.set(diagnostic, causes);
+}
+
+export function causesOf(diagnostic: TsCompilerDiagnostic): readonly CauseSite[] {
+  return CAUSES.get(diagnostic) ?? [];
+}
+
+export function withMessage(
+  diagnostic: TsCompilerDiagnostic,
+  message: string,
+): TsCompilerDiagnostic {
+  const said = { ...diagnostic, message };
+  keepUses(said, diagnostic);
+  return said;
 }
 
 export function setRelatedSites(
@@ -281,7 +311,7 @@ const cycleMembers = new WeakMap<TsCompilerDiagnostic, readonly CycleMemberSpan[
 
 export function noteCycleMembers(
   diagnostic: TsCompilerDiagnostic,
-  members: readonly (ts.Node | undefined)[],
+  members: readonly (Node | undefined)[],
 ): TsCompilerDiagnostic {
   const spans: CycleMemberSpan[] = [];
   for (const m of members) {
@@ -295,3 +325,22 @@ export function noteCycleMembers(
 
 export const cycleMembersOf = (diagnostic: TsCompilerDiagnostic): readonly CycleMemberSpan[] =>
   cycleMembers.get(diagnostic) ?? [];
+
+export function renamedDiagnostic(
+  diagnostic: TsCompilerDiagnostic,
+  rename: (fileName: string) => string,
+): TsCompilerDiagnostic {
+  const copy: TsCompilerDiagnostic = { ...diagnostic, fileName: rename(diagnostic.fileName) };
+  keepUses(copy, diagnostic);
+  setCauses(
+    copy,
+    causesOf(diagnostic).map((site) => ({ ...site, fileName: rename(site.fileName) })),
+  );
+  setRelatedSites(
+    copy,
+    relatedSitesOf(diagnostic).map((site) => ({ ...site, fileName: rename(site.fileName) })),
+  );
+  const members = cycleMembers.get(diagnostic);
+  if (members !== undefined) cycleMembers.set(copy, members);
+  return copy;
+}

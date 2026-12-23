@@ -84,7 +84,7 @@ describe('an entry parameter named like a name the GLSL writer declares (#2121)'
     expect(vertex).toContain('out float _sfetch_;');
     expect(vertex).toContain('_sfetch_ = 0.25;');
     expect(fragment).toContain('in float _sfetch_;');
-    expect(fragment).toContain('float _sfetch(sampler2D t, int i) {');
+    expect(fragment).toContain('float _sfetch(highp sampler2D t, int i) {');
     expect(fragment).toContain('_ret = vec4((_sfetch_ + _sfetch(st, int(0))), 0.0, 0.0, 1.0);');
     expect(wgsl).toContain('_sfetch: f32');
     expect(wgsl).not.toContain('_sfetch_');
@@ -105,7 +105,7 @@ describe('an entry parameter named like a name the GLSL writer declares (#2121)'
     const vertex = vertexOf(pack, 'vs');
     expect(vertex).toContain('layout(location = 0) in float a0_sfetch_;');
     expect(vertex).toContain('float _sfetch_ = a0_sfetch_;');
-    expect(vertex).toContain('float _sfetch(sampler2D t, int i) {');
+    expect(vertex).toContain('float _sfetch(highp sampler2D t, int i) {');
   });
 
   it('two vertex entries and one fragment entry: every stage names the varying alike', () => {
@@ -117,9 +117,9 @@ describe('an entry parameter named like a name the GLSL writer declares (#2121)'
     expect(first).toContain('out float _sfetch_;');
     expect(first).not.toContain('float _sfetch(');
     expect(second).toContain('out float _sfetch_;');
-    expect(second).toContain('float _sfetch(sampler2D t, int i) {');
+    expect(second).toContain('float _sfetch(highp sampler2D t, int i) {');
     expect(fragment).toContain('in float _sfetch_;');
-    expect(fragment).toContain('float _sfetch(sampler2D t, int i) {');
+    expect(fragment).toContain('float _sfetch(highp sampler2D t, int i) {');
   });
 
   it.each([...GLSL_WRITER_GLOBALS])(

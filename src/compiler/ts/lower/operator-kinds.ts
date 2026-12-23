@@ -1,6 +1,6 @@
 // Implements: Rule 7.1 (docs/language-design.md; traced in reqs/).
 
-import type ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText } from '../context.js';
@@ -46,10 +46,6 @@ function kindOf(t: ShaderType): string | undefined {
   }
 }
 
-function f32Matrix(t: Extract<ShaderType, { kind: 'mat' }>): string {
-  return authorTypeText({ kind: 'mat', cols: t.cols, rows: t.rows, elem: 'f32' });
-}
-
 function operatorKindRefusal(op: string, t: ShaderType, compound = false): string | undefined {
   const family = FAMILY[op];
   if (family === undefined) return undefined;
@@ -57,20 +53,7 @@ function operatorKindRefusal(op: string, t: ShaderType, compound = false): strin
   const kind = kindOf(t);
   switch (family) {
     case 'arithmetic': {
-      if (t.kind === 'mat') {
-        if (t.elem === 'f32' || op === '/' || op === '%') return undefined;
-        if (op === '*') {
-          return compound
-            ? `${cannot}: the fp64 pass lowers the product of two matrices of doubles and not ` +
-                `its compound assignment. Write m = m * n.`
-            : undefined;
-        }
-        return (
-          `${cannot}: the fp64 pass lowers only * and transpose on a matrix of doubles. ` +
-          `Declare the matrix ${f32Matrix(t)} where you need ${op}${compound ? '=' : ''}.`
-        );
-      }
-      if (kind === undefined) return undefined;
+      if (kind === undefined || t.kind === 'mat') return undefined;
       const remedy =
         t.kind === 'scalar'
           ? ' Convert it to a number first, e.g. u32(a).'
@@ -105,7 +88,7 @@ function operatorKindRefusal(op: string, t: ShaderType, compound = false): strin
         );
       }
       const remedy =
-        t.kind === 'mat' && t.elem === 'f32'
+        t.kind === 'mat'
           ? ' Compare it column by column, all(m[0] === n[0]).'
           : t.kind === 'array'
             ? ' Compare it element by element.'
@@ -132,7 +115,7 @@ function negationKindRefusal(t: ShaderType): string | undefined {
   const remedy =
     t.kind === 'scalar' || t.kind === 'vec'
       ? ' Write !x for its logical not.'
-      : t.kind === 'mat' && t.elem === 'f32'
+      : t.kind === 'mat'
         ? ' Write x * -1. to negate each entry.'
         : t.kind === 'struct'
           ? ' Negate its fields one by one.'
@@ -154,8 +137,8 @@ function identityKindRefusal(t: ShaderType): string | undefined {
 export function refuseOperatorKind(
   op: string,
   t: ShaderType,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   compound = false,
 ): boolean {
@@ -172,8 +155,8 @@ export function refuseOperatorKind(
 
 export function refuseNegationKind(
   t: ShaderType,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const refusal = negationKindRefusal(t);
@@ -184,8 +167,8 @@ export function refuseNegationKind(
 
 export function refuseIdentityKind(
   t: ShaderType,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const refusal = identityKindRefusal(t);

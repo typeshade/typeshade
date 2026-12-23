@@ -1,36 +1,38 @@
-import type ts from 'typescript';
+import type { Expression, Node, SourceFile } from 'typescript/ast';
 import type { FuncDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import type { Binding, LoweringScope, THIS_CAPTURE } from './context.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { FunctionShape } from './lower/function-types.js';
 import type { ClassFunction } from './lower/class-methods/model.js';
+import type { CallersObject } from './lower/this-owner.js';
+import type { FunctionArgument } from './function-values/made-function.js';
 
 export type Instantiator = (
   name: string,
-  node: ts.CallExpression,
+  node: Expression,
   argTypes: readonly (ShaderType | undefined)[],
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   scope: LoweringScope,
 ) => FuncDecl | undefined;
 
 export type MemberInstantiator = (
   cf: ClassFunction,
-  node: ts.CallExpression | ts.NewExpression,
-  on: ts.Expression | undefined,
+  node: Expression,
+  on: Expression | undefined,
   argTypes: readonly (ShaderType | undefined)[],
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   scope: LoweringScope,
 ) => { readonly decl: FuncDecl; readonly writes: boolean } | undefined;
 
 export type ArgumentLifter = (
-  node: ts.ArrowFunction | ts.FunctionExpression,
+  node: FunctionArgument,
   shape: FunctionShape,
   hint: string,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ) => FuncDecl | undefined;
 
@@ -44,8 +46,8 @@ export type FunctionBuilder = (
 
 export type BodyFiller = (
   decl: FuncDecl,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
+  at: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ) => boolean;
 
@@ -62,4 +64,4 @@ export interface FileFunctions {
   readonly captures: Map<string, readonly CaptureKey[]>;
 }
 
-export type CaptureKey = ts.Node | typeof THIS_CAPTURE;
+export type CaptureKey = Node | CallersObject | typeof THIS_CAPTURE;

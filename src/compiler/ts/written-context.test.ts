@@ -1,4 +1,6 @@
-import ts from 'typescript';
+import type { ClassDeclaration, Identifier, Node, SourceFile } from 'typescript/ast';
+import { isClassDeclaration, isIdentifier, isVariableStatement } from 'typescript/ast/is';
+import { parseSourceFile } from './program/source-file.js';
 import { describe, expect, it } from 'bun:test';
 import { f32T, u32T, structT } from '../../core/ir/types.js';
 import {
@@ -15,37 +17,38 @@ import {
   type LinkedOrigin,
 } from './written-context.js';
 
-function parsed(text: string): ts.SourceFile {
-  return ts.createSourceFile('scope.shade.ts', text, ts.ScriptTarget.Latest, true);
+function parsed(text: string): SourceFile {
+  return parseSourceFile('scope.shade.ts', text);
 }
 
-function classNode(namespace: string): ts.ClassDeclaration {
+function classNode(namespace: string): ClassDeclaration {
   const sf = parsed(`namespace ${namespace} { export class Box<T> {} }`);
-  let found: ts.ClassDeclaration | undefined;
-  const visit = (node: ts.Node): void => {
-    if (ts.isClassDeclaration(node)) found = node;
-    ts.forEachChild(node, visit);
+  let found: ClassDeclaration | undefined;
+  const visit = (node: Node): void => {
+    if (isClassDeclaration(node)) found = node;
+    node.forEachChild(visit);
   };
   visit(sf);
   if (found === undefined) throw new Error('test source has no class');
   return found;
 }
 
-function linked(): { origin: LinkedOrigin; a: ts.Identifier; b: ts.Identifier } {
+function linked(): { origin: LinkedOrigin; a: Identifier; b: Identifier } {
   const sf = parsed('const a = 1; const b = 2;');
   const names = sf.statements.map((statement) => {
-    if (!ts.isVariableStatement(statement)) throw new Error('expected a variable');
+    if (!isVariableStatement(statement)) throw new Error('expected a variable');
     const name = statement.declarationList.declarations[0]!.name;
-    if (!ts.isIdentifier(name)) throw new Error('expected an identifier');
+    if (!isIdentifier(name)) throw new Error('expected an identifier');
     return name;
   });
-  const [a, b] = names as [ts.Identifier, ts.Identifier];
+  const [a, b] = names as [Identifier, Identifier];
   return {
     a,
     b,
     origin: {
       sourceFile: sf,
       files: ['entry.shade.ts', 'library.shade.ts'],
+      placed: () => undefined,
       written: (start, end) => ({
         file: start >= b.getStart() ? 'library.shade.ts' : 'entry.shade.ts',
         text: sf.text.slice(start, end).replace(/\bb\b/g, 'libraryValue'),
@@ -88,7 +91,7 @@ describe('source spelling scope lifetimes', () => {
 
   it('writes a top-level class called N_P as N_P, not as a namespaced P', () => {
     const sf = parsed('class N_P {}');
-    const node = sf.statements[0] as ts.ClassDeclaration;
+    const node = sf.statements[0] as ClassDeclaration;
     withWrittenStructs(() => {
       useWrittenStructs([{ decl: { name: 'N_P' }, classNode: node }]);
       expect(authorTypeText(structT('N_P'))).toBe('N_P');

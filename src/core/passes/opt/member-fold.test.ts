@@ -255,7 +255,7 @@ describe('memberFold — the barriered renorm zero survives it, and a bare liter
       let n = 0;
       const walk = (e: unknown): void => {
         if (!e || typeof e !== 'object') return;
-        if ((e as { fn?: string }).fn === 'bitcastF32') n++;
+        if (unbarrier(e as Expr) !== e) n++;
         for (const v of Object.values(e as Record<string, unknown>)) {
           if (Array.isArray(v)) v.forEach(walk);
           else if (v && typeof v === 'object') walk(v);
@@ -332,5 +332,31 @@ describe('member-fold in the O2 pipeline', () => {
     expect(text).not.toContain('"dm"');
     for (const v of [-1, 0, 3])
       expect(compileModule(out).fns.k!(v)).toBe(compileModule(m).fns.k!(v));
+  });
+});
+
+describe('memberFold — a sibling argument with an effect (#2953)', () => {
+  const callOf = (name: string): Expr => ({ op: 'call', type: f32T, fn: name, args: [] });
+  const folded = (name: string): Expr => {
+    const helpers: FuncDecl[] = [
+      { name: 'clip', params: [], ret: f32T, body: [{ s: 'discard' }] },
+      { name: 'pure', params: [], ret: f32T, body: [ret(lit(1))] },
+    ];
+    const k: FuncDecl = {
+      name: 'k',
+      params: [],
+      ret: f32T,
+      body: [ret(mem(ctor(vec2fT, [lit(2), callOf(name)]), 'x'))],
+    };
+    const m = { funcs: [...helpers, k], structs: [], bindings: [], consts: [] } as ModuleDecl;
+    return retExprOf(memberFold(m).funcs.at(-1)!.body);
+  };
+
+  it('keeps an unbound construct whose other argument can discard', () => {
+    expect(folded('clip')).toEqual(mem(ctor(vec2fT, [lit(2), callOf('clip')]), 'x'));
+  });
+
+  it('folds it when the other argument is a pure call', () => {
+    expect(folded('pure')).toEqual(lit(2));
   });
 });

@@ -1,27 +1,33 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Node } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isElementAccessExpression,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+} from 'typescript/ast/is';
+import { callsConstructor } from './constructor-callee.js';
 
 const CARRIES = new Set([
-  ts.SyntaxKind.PlusToken,
-  ts.SyntaxKind.MinusToken,
-  ts.SyntaxKind.AsteriskToken,
-  ts.SyntaxKind.SlashToken,
-  ts.SyntaxKind.PercentToken,
+  SyntaxKind.PlusToken,
+  SyntaxKind.MinusToken,
+  SyntaxKind.AsteriskToken,
+  SyntaxKind.SlashToken,
+  SyntaxKind.PercentToken,
 ]);
 
-export function readsNegativeAsWgsl(division: ts.Expression): boolean {
-  let n: ts.Node = division;
+export function readsNegativeAsWgsl(division: Expression): boolean {
+  let n: Node = division;
   for (;;) {
-    const p: ts.Node = n.parent;
-    if (ts.isParenthesizedExpression(p) || ts.isPrefixUnaryExpression(p)) n = p;
-    else if (ts.isBinaryExpression(p) && CARRIES.has(p.operatorToken.kind)) n = p;
-    else if (ts.isElementAccessExpression(p)) return p.argumentExpression === n;
-    else {
-      return ts.isCallExpression(p) && ts.isIdentifier(p.expression) && p.expression.text === 'u32';
-    }
+    const p: Node = n.parent;
+    if (isParenthesizedExpression(p) || isPrefixUnaryExpression(p)) n = p;
+    else if (isBinaryExpression(p) && CARRIES.has(p.operatorToken.kind)) n = p;
+    else if (isElementAccessExpression(p)) return p.argumentExpression === n;
+    else return callsConstructor(p, /^u32$/);
   }
 }
 
-export function heldWraps(division: ts.Expression, allowed: readonly string[]): string[] {
+export function heldWraps(division: Expression, allowed: readonly string[]): string[] {
   if (readsNegativeAsWgsl(division)) return [];
   return allowed.map((t) => (t === 'f32' ? 'f32(i32' : t));
 }

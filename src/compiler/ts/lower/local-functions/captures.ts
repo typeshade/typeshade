@@ -1,11 +1,13 @@
-import ts from 'typescript';
+import type { Node, ParameterDeclaration, SourceFile } from 'typescript/ast';
+import { isArrowFunction, isIdentifier, isParameterDeclaration } from 'typescript/ast/is';
 import { shiftParamDefaults } from '../param-defaults.js';
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { voidT } from '../../../../core/ir/types.js';
-import { writeRules } from '../../binding-model.js';
+import { capturedFactsOf, writeRules } from '../../binding-model.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
+import { readAtCall } from '../../sequence/moved.js';
 import {
   THIS_CAPTURE,
   irNameOf,
@@ -16,13 +18,17 @@ import {
 } from '../../context.js';
 import type { Receiver } from '../class-methods/model.js';
 import { closureUse, functionAround, type ClosureUse } from '../closures.js';
+import { nestView, noteThisOwner, thisOwnerOfCaptures, viewedCaptures } from '../capture-views.js';
+import { isOuterThis, thisOwnerOf, type CallersObject } from '../this-owner.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { declaresFunction, push, type LocalFunction } from './model.js';
+import { hiddenNames } from './hidden-names.js';
 import { reachedCaptures } from './reached-captures.js';
+import { noteCaptureCount } from '../../function-values/cells/requests.js';
 
 export interface Lifted {
   readonly fn: LocalFunction;
-  readonly around: ReadonlyMap<ts.Node, FuncDecl>;
+  readonly around: Around;
   readonly self: LiftedThis | undefined;
   readonly said?: TsCompilerDiagnostic[];
 }
@@ -45,19 +51,35 @@ export interface CaptureBinding {
   readonly byName: boolean;
 }
 
-export function capturedName(key: ts.Node): string {
-  const n = (key as { name?: ts.Node }).name;
-  return n !== undefined && ts.isIdentifier(n) ? n.text : '?';
+export function capturedName(key: Node | CallersObject): string {
+  if (isOuterThis(key)) return 'this_';
+  const n = (key as { name?: Node }).name;
+  return n !== undefined && isIdentifier(n) ? n.text : '?';
 }
+
+export const thisInside = (self: LiftedThis | undefined, fn: Node): LiftedThis | undefined =>
+  self === undefined ? undefined : { ...self, bindsThis: self.bindsThis && isArrowFunction(fn) };
+
+export type Around = ReadonlyMap<Node, FuncDecl>;
+
+export const handedParameters = (around: Around): Around =>
+  new Map([...around].filter(([node]) => isParameterDeclaration(node)));
+
+export const handedTargets = (
+  targets: readonly { readonly param: ParameterDeclaration; readonly fn: FuncDecl }[],
+): [Node, FuncDecl][] => targets.map((t) => [t.param, t.fn]);
 
 export function liftCaptures(
   lifted: readonly Lifted[],
   callees: ReadonlyMap<string, FuncDecl>,
   file: FileFunctions,
-  handed: ReadonlyMap<ts.Node, FuncDecl> = new Map(),
 ): void {
   const isLocalFunction = declaresFunction;
-  const at = new Map<FuncDecl, Map<ts.Node, Lifted>>();
+  const handedTo = (l: Lifted, param: Node): FuncDecl | undefined =>
+    isParameterDeclaration(param) ? l.around.get(param) : undefined;
+  const capturesOf = (fn: FuncDecl | undefined): readonly CaptureKey[] =>
+    fn === undefined ? [] : (file.captures.get(fn.name) ?? []);
+  const at = new Map<FuncDecl, Map<Node, Lifted>>();
   for (const l of lifted) {
     const owner = callees.get(l.fn.ownerName);
     if (owner === undefined) continue;
@@ -65,7 +87,7 @@ export function liftCaptures(
     if (mine === undefined) at.set(owner, (mine = new Map()));
     mine.set(l.fn.decl, l);
   }
-  const byDecl = new Map<ts.Node, Lifted>(lifted.map((l) => [l.fn.decl, l]));
+  const byDecl = new Map<Node, Lifted>(lifted.map((l) => [l.fn.decl, l]));
   const keys = new Map<Lifted, CaptureKey[]>();
   const uses = new Map<Lifted, ClosureUse>();
   for (const l of lifted) {
@@ -77,27 +99,45 @@ export function liftCaptures(
     }
     keys.set(l, mine);
   }
+  for (const l of lifted) {
+    noteThisOwner(file, l.fn.stub.name, l.fn.node);
+    nestView(file, l.fn.stub.name, l.fn.ownerName);
+  }
+  const thisKey = (callee: string | undefined, from: Lifted): CaptureKey => {
+    const owner = callee === undefined ? undefined : thisOwnerOfCaptures(file, callee);
+    return owner === undefined || owner === thisOwnerOf(from.fn.node) ? THIS_CAPTURE : owner;
+  };
   for (let grew = true; grew;) {
     grew = false;
     for (const l of lifted) {
       const mine = keys.get(l)!;
       for (const g of uses.get(l)!.calls) {
-        const target = handed.get(g);
+        const target = handedTo(l, g);
         let theirs: readonly CaptureKey[] | undefined;
+        const viewed =
+          target === undefined ? undefined : viewedCaptures(file, l.fn.stub.name, target.name);
         if (target !== undefined) {
-          theirs = file.captures.get(target.name) ?? [];
+          theirs = viewed ?? capturesOf(target);
+        } else if (isParameterDeclaration(g)) {
+          theirs = [g];
         } else {
           const around = functionAround(g);
           const owner = around === undefined ? undefined : l.around.get(around);
           const callee = owner === undefined ? byDecl.get(g) : at.get(owner)?.get(g);
           if (callee !== undefined) theirs = keys.get(callee)!;
-          else if (owner === undefined && around !== undefined) theirs = reachedCaptures(g);
-          else continue;
+          else if (around !== undefined) {
+            const own = thisOwnerOf(l.fn.node);
+            theirs = reachedCaptures(g, (param) => capturesOf(handedTo(l, param))).map((k) =>
+              k === own ? THIS_CAPTURE : k,
+            );
+          } else continue;
         }
-        for (const k of theirs) {
+        const callee = target?.name ?? byDecl.get(g)?.fn.stub.name;
+        for (const key of theirs) {
+          const k = key === THIS_CAPTURE && viewed === undefined ? thisKey(callee, l) : key;
           if (mine.includes(k)) continue;
           if (k === THIS_CAPTURE) {
-            if (l.self?.receiver === undefined && handed.size === 0) continue;
+            if (l.self?.receiver === undefined && handedParameters(l.around).size === 0) continue;
             mine.unshift(k);
           } else {
             mine.push(k);
@@ -111,8 +151,7 @@ export function liftCaptures(
     const mine = keys.get(l)!;
     if (mine.length === 0) continue;
     const stub = l.fn.stub;
-    const taken = new Set(stub.params.map((p) => p.name));
-    taken.add('self_');
+    const hiddenName = hiddenNames(stub.params, callees);
     const hidden: FuncDecl['params'][number][] = mine.map((k) => {
       if (k === THIS_CAPTURE) {
         const r = l.self?.receiver;
@@ -123,11 +162,7 @@ export function liftCaptures(
           ...(r.mode === 'inout' ? { mode: 'inout' as const } : {}),
         };
       }
-      const base = capturedName(k);
-      let name = base;
-      for (let n = 1; taken.has(name); n++) name = `${base}_${n}`;
-      taken.add(name);
-      return { name, type: voidT };
+      return { name: hiddenName(capturedName(k)), type: voidT };
     });
     (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
     shiftParamDefaults(stub, hidden.length);
@@ -177,7 +212,7 @@ export function captureBindings(
       }
       continue;
     }
-    const around = functionAround(k);
+    const around = isOuterThis(k) ? undefined : functionAround(k);
     const declaring = around === undefined ? undefined : l.around.get(around);
     if (declaring === undefined) {
       const here = functionAround(l.fn.node);
@@ -194,8 +229,7 @@ export function captureBindings(
           kind: 'param',
           name: capturedName(k),
           type: held.type,
-          mutable: root.mutable,
-          ...(held.carries !== undefined ? { carries: held.carries } : {}),
+          ...capturedFactsOf(root),
           irName: param.name,
           capture: {
             of: root,
@@ -218,11 +252,7 @@ export function captureBindings(
         kind: 'param',
         name: capturedName(k),
         type: of.type,
-        mutable: of.mutable,
-        ...(of.constValue !== undefined ? { constValue: of.constValue } : {}),
-        ...(of.abstract !== undefined ? { abstract: of.abstract } : {}),
-        ...(of.inferred !== undefined ? { inferred: of.inferred } : {}),
-        ...(of.carries !== undefined ? { carries: of.carries } : {}),
+        ...capturedFactsOf(of),
         irName: param.name,
         capture: {
           of,
@@ -236,20 +266,30 @@ export function captureBindings(
   return { captures, receiver };
 }
 
+export const unheldThis = (shown: string): string =>
+  `"${shown}" reads the "this" of the method around it, and the function that calls it here ` +
+  `does not hold that object. That is not supported yet (change 0166, deviation D-11).`;
+
 export function captureArguments(
   callee: FuncDecl,
   written: string,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr[] | undefined {
   const out: Expr[] = [];
+  noteCaptureCount(callee.name, scope.capturesOf(callee.name).length);
   for (const [i, k] of scope.capturesOf(callee.name).entries()) {
     const b =
       scope.bindingOfDeclaration(k) ?? (k === THIS_CAPTURE ? scope.resolve('this') : undefined);
     if (b === undefined) {
-      if (k !== THIS_CAPTURE && k.getSourceFile() === sourceFile && k.end <= node.pos) {
+      if (
+        k !== THIS_CAPTURE &&
+        !isOuterThis(k) &&
+        k.getSourceFile() === sourceFile &&
+        k.end <= node.pos
+      ) {
         return undefined;
       }
       const name = k === THIS_CAPTURE ? 'this' : capturedName(k);
@@ -257,16 +297,19 @@ export function captureArguments(
         diagnostics,
         sourceFile,
         node,
-        `"${written}" reads "${name}", which is not declared yet where "${written}" is called: ` +
-          `a let or a const is not there before its declaration, and TypeScript throws. Call ` +
-          `"${written}" after "${name}" is declared.`,
+        k !== THIS_CAPTURE && isOuterThis(k)
+          ? unheldThis(written)
+          : `"${written}" reads "${name}", which is not declared yet where "${written}" is called: ` +
+              `a let or a const is not there before its declaration, and TypeScript throws. Call ` +
+              `"${written}" after "${name}" is declared.`,
         TS_CODES.UNKNOWN_NAME,
       );
       return undefined;
     }
     const param = callee.params[i]!;
     if (param.type.kind === 'void') (param as { type: ShaderType }).type = b.type;
-    out.push({ op: b.kind === 'param' ? 'param' : 'varref', type: b.type, name: irNameOf(b) });
+    const op = b.kind === 'param' ? 'param' : 'varref';
+    out.push(readAtCall({ op, type: b.type, name: irNameOf(b) }));
   }
   return out;
 }

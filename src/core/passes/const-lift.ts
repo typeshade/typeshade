@@ -8,36 +8,41 @@ import { stageOf } from '../ir/index.js';
 import { eachExpr, mapStmtExpr } from '../ir/visit.js';
 import { startAssignments, startInFunctions } from './const-lift/start-function.js';
 import { mapExpr } from './opt/ir-transform.js';
-import { checkedOperand } from './const-bind.js';
 import { collectLocals } from './opt/expr-utils/statements.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
-import type { Env } from './const-value.js';
+import { asModuleConstant } from './constant-literals.js';
 
 export type EntryOwner = 'module' | 'host';
 
 export function liftRunTimeConstants(
   m: ModuleDecl,
-  floating: readonly Env[],
-  entries: EntryOwner,
+  refused: (e: Expr) => boolean,
+  settle: (initializer: Expr) => Expr = (e) => e,
+  entries: EntryOwner = 'module',
 ): ModuleDecl {
   const taken = declaredNames(m);
   m.externs?.forEach((x) => taken.add(x.name));
   const spelled = new Map<string, string>();
   const fresh = (name: string): string => {
-    const base = `_k_${name.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'v'}`;
-    let spelling = base;
-    for (let i = 0; taken.has(spelling); i++) spelling = i === 0 ? `${base}_` : `${base}_${i}`;
+    const stem = name.replace(/[\W_]+/g, '_').replace(/^_|_$/g, '');
+    const base = `_k_${stem || 'value'}`;
+    let spelling = taken.has(base) ? `${base}_` : base;
+    for (let n = 1; taken.has(spelling); n++) spelling = `${base}_${String(n)}`;
     taken.add(spelling);
     return spelling;
   };
   const spell = (name: string): void => {
     spelled.set(name, fresh(name));
   };
+  const functions = new Set(m.funcs.map((f) => f.name));
   const taints = (e: Expr | undefined): boolean => {
     let hit = false;
     if (e) {
       eachExpr(e, (x) => {
-        hit ||= (x.op === 'constref' && spelled.has(x.name)) || !!checkedOperand(x, floating);
+        hit ||=
+          (x.op === 'constref' && spelled.has(x.name)) ||
+          (x.op === 'call' && functions.has(x.fn)) ||
+          refused(x);
       });
     }
     return hit;
@@ -49,7 +54,8 @@ export function liftRunTimeConstants(
     if (m.funcs.some((f) => stageOf(f) && f.params.some((p) => p.name === v.name))) spell(v.name);
   const to = (name: string): string => spelled.get(name) ?? name;
   const atEntry = entries === 'module' && m.funcs.some((f) => stageOf(f));
-  const started = atEntry || lateVars.length === 0 ? m : startInFunctions(m, lateVars, fresh);
+  const started =
+    atEntry || lateVars.length === 0 ? m : startInFunctions(m, lateVars, fresh, settle);
   return {
     ...m,
     consts: m.consts.filter((c) => !spelled.has(c.name)),
@@ -68,13 +74,16 @@ export function liftRunTimeConstants(
           return { op: 'varref', type: x.type, name: to(x.name) };
         });
       const body = [
-        ...(atEntry && stageOf(fn) ? startAssignments(lateVars, to) : []),
+        ...(atEntry && stageOf(fn) ? startAssignments(lateVars, to, settle) : []),
         ...fn.body,
       ].map((s) => mapStmtExpr(s, read));
       const lets = m.consts.reduceRight<Stmt[]>(
         (acc, c) =>
           used.has(c.name)
-            ? [{ s: 'let', name: to(c.name), expr: read(c.valueExpr!) }, ...acc]
+            ? [
+                { s: 'let', name: to(c.name), expr: asModuleConstant(settle(read(c.valueExpr!))) },
+                ...acc,
+              ]
             : acc,
         [],
       );

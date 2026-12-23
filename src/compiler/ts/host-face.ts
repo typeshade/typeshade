@@ -2,25 +2,37 @@
 // instances and a function that takes a function only per use, a class method is `P_len` and an
 // enum is the constants `Mode_A` and `Mode_B`. So the face is read off the source's `export`s and
 // the lowering's symbol table, and the IR is consulted for what each callable function reaches.
-// Rule 6.1, Rule 8.22, Rule 8.23, Rule 8.24 and Rule 11.10 (docs/language-design.md) name this file;
+// Rule 6.1, Rule 8.22, Rule 8.23, Rule 8.24, Rule 11.8 and Rule 11.10 (docs/language-design.md) name this file;
 // the reqs/ items of these rules read these keywords in it.
 
-import ts from 'typescript';
+import { externPartOf } from './host-functions/registry.js';
+import { hostSymbolsUsed } from '../../core/ir/host-functions.js';
+import type { Identifier, VariableDeclaration } from 'typescript/ast';
+import {
+  isArrowFunction,
+  isClassDeclaration,
+  isEnumDeclaration,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isModuleDeclaration,
+  isTypeAliasDeclaration,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
 import { emitModule } from '../../core/backends/wgsl.js';
 import { generateModuleJs } from '../../core/cpu-codegen.js';
 import { zeroOf } from '../../core/cpu-runtime.js';
-import { type EntryBinding, type HandleBinding, type Layout } from '../../core/host-entry.js';
-import type { KernelFace, KernelLoop, KernelParam } from '../../core/host-kernel.js';
 import type { HostType } from '../../core/host-values.js';
-import type { ConstDecl, FuncDecl, ModuleDecl } from '../../core/ir/nodes.js';
+import type { ConstDecl, ModuleDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
-import { addsTo } from './host-face/entry-shapes.js';
 import { keyedStructsOf } from './host-face/private-keys.js';
-import { grownChecked, lowerKernelFor, madeFace, planFlags } from './host-face/made.js';
+import { grownChecked, madeFace } from './host-face/made.js';
 import { recordedEntries } from './host-face/recorded-entries.js';
 import { exportsOf, type ExportRef } from './host-face/exports.js';
 import { wgslLoweredOf } from './source-file/wgsl-lowered.js';
-import { buildManifest, layoutOf } from '../../core/manifest.js';
+import { buildManifest } from '../../core/manifest.js';
+import { withModuleFile } from './with-module-file.js';
 import {
   calleesOf,
   closureOf,
@@ -29,31 +41,22 @@ import {
   type BindingReach,
 } from '../../core/manifest/reach.js';
 import { fnReads, fnWrites } from '../../core/passes/effects.js';
-import { ERROR_NAMES } from '../../core/passes/error-record.js';
-import { projectKernelInputs } from '../../core/passes/kernel-project.js';
-import { proveKernels } from '../../core/passes/parallel-loop.js';
-import { kernelGl } from './host-face/kernel-gl.js';
-import { authorTypeText } from './context.js';
 import { hostContentReads } from './host-content-access.js';
 import { exportDocs, type ExportDocs } from './host-docs.js';
+import { hostNotes } from './host-face/host-notes.js';
 import { topLevelDeclarations } from './host-exports.js';
-import { type FaceExport, type HostExport } from './host-face-contracts.js';
-import { REASON } from './host-face-shared.js';
+import { type FaceExport } from './host-face-contracts.js';
+import { listedConstant, REASON, unlistedReason } from './host-face-shared.js';
 import { moduleExtras, moduleText } from './host-module.js';
-import { hostTypeOf, kernelArrayLayout } from './host-types.js';
+import { hostTypeOf } from './host-types.js';
 import { structNames, viewText, type Naming, type ViewTypes } from './host-view.js';
-import { collectionKeyOf, keyTypeText, keysOf } from './key-types.js';
-import { pushedParams } from './lower/kernel-push.js';
 import { classFace } from './host-face/class-face.js';
 import { staticConstName } from './static-const-name.js';
-import { compileTsProgram } from './source-file.js';
+import { compiledForFace } from './host-face/compiled-for-face.js';
 import { emittedStructDecls } from './structs.js';
 import type { FaceCtx } from './host-face/context.js';
 import { gpuOnlyCall } from './host-face/reach.js';
 import { guardOf } from './host-face/guard.js';
-import { spell } from './host-face/spell.js';
-import { wordBinding, wordBindings, heldVariant } from './host-face/kernel-words.js';
-import { dispatched } from './host-face/kernel-facts.js';
 import { isFunctionType } from './host-face/type-nodes.js';
 import { generatedClass } from './host-face/class-calls.js';
 import { cpuFormOf, keptFunctions } from './host-face/keep.js';
@@ -62,16 +65,20 @@ import { never } from './host-face/never-export.js';
 import type { BindingRef } from './host-face/binding-ref.js';
 import { resourceFaces } from './host-face/resource-faces.js';
 import type { HostFaceOptions, HostFace } from './host-face/contracts.js';
-import { STORAGE_ACCESS } from './host-face/entry-vocabulary.js';
 import { typeOfBinding, namedBindings } from './host-face/entry-bindings.js';
 import { computeFace, fragmentFace } from './host-face/stage-faces.js';
-import { fuseRecord } from './host-face/kernel-fuse.js';
 import { withDefaults, withFill } from './host-face/param-fill.js';
 import { reported } from './host-face/reported.js';
+import { kernelFace } from './host-face/kernel-face.js';
 export { fuseRecord } from './host-face/kernel-fuse.js';
 export { typeOfBinding } from './host-face/entry-bindings.js';
 export type { HostFaceOptions, HostFace } from './host-face/contracts.js';
-export { hostViewPath, isShaderModulePath, formatBuildErrors } from './host-face/build-paths.js';
+export {
+  hostViewPath,
+  isShaderModulePath,
+  formatBuildErrors,
+  formatBuildNotes,
+} from './host-face/build-paths.js';
 export { bareArrays } from './host-face/kernel-facts.js';
 export { type HostExport } from './host-face-contracts.js';
 export { hostTypeOf } from './host-types.js';
@@ -81,25 +88,23 @@ export { hostTypeOf } from './host-types.js';
  * host types (Rule 8.21), the host view `tsc` reads, and the generated module a bundler reads,
  * which runs the CPU tier's code at `f32` precision (Rule 11.7).
  *
- * A module with an error diagnostic has no face: the result carries the diagnostics alone.
+ * A module that does not compile has no face: the result carries the diagnostics alone. A module
+ * that uses a symbol the host supplies carries a `message` diagnostic for each, at its line.
  *
- * The Vite plugin and `tshc sync` call it, and `typeshade/language-service` exports it for a
+ * The Vite plugin and `typeshade sync` call it, and `typeshade/language-service` exports it for a
  * tool that runs host code without Vite (change 0062): `readDocument` reads each file the module
  * imports from where the tool keeps it.
  */
 export function hostFace(source: string, options: HostFaceOptions): HostFace {
-  const { result: r, linked } = compileTsProgram(source, {
-    fileName: options.fileName,
-    requireDirective: true,
-    ...(options.readDocument ? { readDocument: options.readDocument } : {}),
-    ...(options.resolveImport ? { resolveImport: options.resolveImport } : {}),
-  });
-  const files = linked?.linked.files.map((f) => f.name) ?? [r.sourceFile.fileName];
+  const compiled = compiledForFace(source, options);
+  if ('refused' in compiled) return compiled.refused;
+  const { result: r, linked, hostName, sourceFile } = compiled;
+  const files = linked?.linked.readFiles ?? [hostName];
   if (r.diagnostics.some((d) => d.category === 'error')) {
     return { diagnostics: r.diagnostics, files };
   }
   const cpuTier = holdsCpuTier(options.tiers);
-  const faceSource = linked?.sourceFile ?? r.sourceFile;
+  const faceSource = linked?.sourceFile ?? sourceFile;
   const faceSymbols = linked?.symbols ?? r.symbols;
 
   const structDecls = emittedStructDecls(r.structs);
@@ -111,6 +116,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     overrides: [...r.overrides],
     vars: [...r.vars],
     enables: [...r.enables],
+    ...externPartOf(r),
   };
   const cpuStructs = new Map(structDecls.map((s) => [s.name, s]));
   const structs = keyedStructsOf(cpuStructs, r.structs);
@@ -128,6 +134,8 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
   const constsByName = new Map<string, ConstDecl>(m.consts.map((c) => [c.name, c]));
 
   const reachProblem = (fn: string): string | undefined => {
+    const hosts = hostSymbolsUsed(m, fn);
+    if (hosts.length > 0) return REASON.reachesHost(hosts.join(', '));
     for (const g of closureOf(fn, callees)) {
       const f = byName.get(g)!;
       const touched = new Set([...(reads.get(g) ?? []), ...(writes.get(g) ?? [])]);
@@ -222,7 +230,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     guardOf(wgsl).guard !== undefined ? emitModule(emitted, { fp64Flavor: 'integer' }) : undefined;
 
   const stem = options.fileName.replace(/\\/g, '/').split('/').pop()!;
-  const pack = buildManifest(
+  const built = buildManifest(
     m,
     {
       console: options.console === 'never' ? 'never' : options.console === 'gpu',
@@ -231,6 +239,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     r.wgsl,
     lowered,
   );
+  const pack = withModuleFile(built, m);
   logged = logged.map((e) =>
     e.kind === 'compute' && pack.overrides.length !== 0
       ? { ...e, entry: { ...e.entry, overrides: pack.overrides } }
@@ -246,8 +255,11 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     binding: bindingType,
     param: (fn, name) => byName.get(fn)?.params.find((p) => p.name === name)?.type,
   };
-  return {
-    diagnostics: r.diagnostics,
+  const face = {
+    diagnostics: [
+      ...r.diagnostics,
+      ...hostNotes(faceSource, linked?.linked, pack.requires, hostName),
+    ],
     exports: logged.map(reported),
     view: viewText(
       stem,
@@ -257,6 +269,10 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
       docs,
       typesOf,
     ),
+    files,
+  };
+  return {
+    ...face,
     ...moduleText(
       stem,
       cpuTier ? logged : withoutCpuOnlyKernels(logged),
@@ -268,408 +284,6 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
       hostContentReads(m),
       moduleExtras(options, log, cpuFormOf(options, exports, callees, declared, keep)),
     ),
-    files,
-  };
-}
-
-function kernelFace(name: string, f: FuncDecl, c: FaceCtx): HostExport {
-  const m = c.entry.module;
-  const written = fnWrites(m).get(f.name) ?? new Set<string>();
-  const pushedArrays = pushedParams(f.body);
-  const params: KernelParam[] = [];
-  for (const p of f.params) {
-    if (p.type.kind === 'texture' || p.type.kind === 'storage-texture') {
-      const t = p.type;
-      params.push({
-        name: p.name,
-        k: 'texture',
-        s: spell(t),
-        ...(t.kind === 'storage-texture'
-          ? { storage: { format: t.format, access: t.access } }
-          : {}),
-      });
-      continue;
-    }
-    if (p.type.kind === 'collection') {
-      const keys = keysOf(collectionKeyOf(p.type));
-      const value = p.type.value === undefined ? undefined : hostTypeOf(p.type.value, c.structs);
-      if (value !== undefined && 'none' in value)
-        return never(name, `parameter "${p.name}": ${value.none}`);
-      params.push({
-        name: p.name,
-        k: 'collection',
-        key: p.type.key,
-        ...(keys !== undefined ? { keys } : {}),
-        ...(value !== undefined ? { value } : {}),
-        writes: addsTo(f, p.name),
-        s:
-          keys === undefined
-            ? spell(p.type)
-            : p.type.value === undefined
-              ? `Set<${keyTypeText(keys)}>`
-              : `Map<${keyTypeText(keys)}, ${value!.s}>`,
-      });
-      continue;
-    }
-    if (p.type.kind === 'array' && p.type.size === undefined) {
-      const layout = kernelArrayLayout(p.type, c.structs);
-      if ('none' in layout) return never(name, `parameter "${p.name}": ${layout.none}`);
-      const keys = p.type.elem.kind === 'scalar' ? keysOf(p.type.elem) : undefined;
-      params.push({
-        name: p.name,
-        k: 'array',
-        layout: layout as Layout & { k: 'a' },
-        writes: written.has(p.name),
-        s: spell(p.type),
-        ...(pushedArrays.has(p.name) ? { pushed: true as const } : {}),
-        ...(keys !== undefined ? { keys } : {}),
-      });
-      continue;
-    }
-    const t = hostTypeOf(p.type, c.structs);
-    if ('none' in t) return never(name, `parameter "${p.name}": ${t.none}`);
-    params.push({ name: p.name, k: 'value', type: t });
-  }
-  const result = hostTypeOf(f.ret, c.structs);
-  if ('none' in result) return never(name, `its result: ${result.none}`);
-  const face: KernelFace = { name, fn: f.name, params, result };
-  const proof = proveKernels(m).find((p) => p.fn === f.name);
-  const plan = proof === undefined ? { noGpu: 'it was not proved' } : lowerKernelFor(f, m, proof);
-  if ('noGpu' in plan)
-    return { kind: 'kernel', name, face: { ...face, noGpu: plan.noGpu }, ranges: [] };
-  let wgsl: string;
-  let wgslInteger: string | undefined;
-  let wgslSubgroup: string | undefined;
-  let wgslSubgroupInteger: string | undefined;
-  try {
-    wgsl = emitModule(plan.module);
-    wgslInteger =
-      guardOf(wgsl).guard !== undefined
-        ? emitModule(plan.module, { fp64Flavor: 'integer' })
-        : undefined;
-  } catch (e) {
-    const why = e instanceof Error ? e.message : String(e);
-    return {
-      kind: 'kernel',
-      name,
-      face: { ...face, noGpu: `its WGSL did not emit: ${why}` },
-      ranges: [],
-    };
-  }
-  if (plan.subgroupModule !== undefined) {
-    try {
-      wgslSubgroup = emitModule(plan.subgroupModule);
-      if (wgslInteger !== undefined)
-        wgslSubgroupInteger = emitModule(plan.subgroupModule, { fp64Flavor: 'integer' });
-    } catch {
-      wgslSubgroup = undefined;
-      wgslSubgroupInteger = undefined;
-    }
-  }
-  const structs = new Map(plan.module.structs.map((x) => [x.name, x]));
-  const argsLayout = layoutOf(
-    { kind: 'struct', name: plan.argsStruct },
-    'std140',
-    structs,
-    authorTypeText,
-  );
-  if ('none' in argsLayout)
-    return { kind: 'kernel', name, face: { ...face, noGpu: argsLayout.none }, ranges: [] };
-  const partNames = new Set([
-    ERROR_NAMES.binding,
-    ...plan.loops.flatMap((l) => (l.reduce?.vars ?? []).map((v) => v.binding)),
-    ...plan.loops.flatMap((l) => (l.push !== undefined ? [l.push.binding] : [])),
-    ...(plan.words ?? []).map((w) => w.binding),
-    ...(plan.trips !== undefined ? [plan.trips.write, plan.trips.read] : []),
-  ]);
-  const handle = (t: ShaderType): boolean => t.kind === 'texture' || t.kind === 'storage-texture';
-  const arrays = plan.module.bindings.filter(
-    (b) => b.name !== plan.argsBinding && !partNames.has(b.name) && !handle(b.type),
-  );
-  const authored = new Map([...plan.bindingNames].map(([name, emitted]) => [emitted, name]));
-  const loops: KernelLoop[] = [];
-  for (const plain of plan.loops) {
-    const l = dispatched(plain);
-    if (l.push !== undefined) {
-      const b = plan.module.bindings.find((x) => x.name === l.push!.binding)!;
-      const layout = layoutOf(b.type, 'std430', structs, authorTypeText);
-      if ('none' in layout)
-        return { kind: 'kernel', name, face: { ...face, noGpu: layout.none }, ranges: [] };
-      loops.push({
-        ...(l as Omit<KernelLoop, 'push' | 'reduce'>),
-        push: {
-          count: l.push.count,
-          scan: l.push.scan,
-          binding: {
-            name: b.name,
-            group: b.group,
-            binding: b.binding,
-            space: 'storage',
-            writes: true,
-            rw: true,
-            layout,
-            s: spell(b.type),
-          },
-        },
-      });
-      continue;
-    }
-    if (l.reduce === undefined) {
-      loops.push(l as Omit<KernelLoop, 'push' | 'reduce'>);
-      continue;
-    }
-    const vars: NonNullable<KernelLoop['reduce']>['vars'][number][] = [];
-    for (const v of l.reduce.vars) {
-      const b = plan.module.bindings.find((x) => x.name === v.binding)!;
-      const layout = layoutOf(b.type, 'std430', structs, authorTypeText);
-      if ('none' in layout)
-        return { kind: 'kernel', name, face: { ...face, noGpu: layout.none }, ranges: [] };
-      const t = v.type;
-      vars.push({
-        name: v.name,
-        op: v.op,
-        scalar: (t.kind === 'f64' || t.kind === 'vec64'
-          ? 'f64'
-          : t.kind === 'vec'
-            ? t.elem
-            : (t as { scalar: string }).scalar) as 'f32',
-        n: t.kind === 'vec' || t.kind === 'vec64' ? t.n : 1,
-        binding: {
-          name: b.name,
-          group: b.group,
-          binding: b.binding,
-          space: 'storage',
-          writes: true,
-          rw: true,
-          layout,
-          s: spell(b.type),
-        },
-      });
-    }
-    loops.push({ ...(l as Omit<typeof l, 'push'>), reduce: { entry: l.reduce.entry, vars } });
-  }
-  const recordNames = new Set((plan.collections ?? []).map((c) => c.records));
-  const collections: NonNullable<NonNullable<KernelFace['gpu']>['collections']>[number][] = [];
-  for (const c of plan.collections ?? []) {
-    const b = arrays.find((x) => x.name === c.records)!;
-    const layout = layoutOf(b.type, 'std430', structs, authorTypeText);
-    if ('none' in layout)
-      return { kind: 'kernel', name, face: { ...face, noGpu: layout.none }, ranges: [] };
-    collections.push({
-      param: c.param,
-      records: {
-        name: b.name,
-        group: b.group,
-        binding: b.binding,
-        space: 'storage',
-        writes: true,
-        rw: true,
-        layout,
-        s: spell(b.type),
-      },
-      loop: c.loop,
-      perIteration: c.perIteration,
-    });
-  }
-  const binding = (name: string): EntryBinding | { none: string } => {
-    const b = arrays.find((x) => x.name === name)!;
-    const layout = layoutOf(b.type, 'std430', structs, authorTypeText);
-    if ('none' in layout) return layout;
-    return {
-      name: b.name,
-      group: b.group,
-      binding: b.binding,
-      space: 'storage',
-      writes: false,
-      layout,
-      s: spell(b.type),
-    };
-  };
-  const lookups: NonNullable<NonNullable<KernelFace['gpu']>['lookups']>[number][] = [];
-  for (const l of plan.lookups ?? []) {
-    const keys = binding(l.keys);
-    if ('none' in keys)
-      return { kind: 'kernel', name, face: { ...face, noGpu: keys.none }, ranges: [] };
-    recordNames.add(l.keys);
-    let values: EntryBinding | undefined;
-    if (l.values !== undefined) {
-      const v = binding(l.values);
-      if ('none' in v)
-        return { kind: 'kernel', name, face: { ...face, noGpu: v.none }, ranges: [] };
-      recordNames.add(l.values);
-      values = v;
-    }
-    lookups.push({
-      param: l.param,
-      keys,
-      ...(values !== undefined ? { values } : {}),
-      loop: l.loop,
-    });
-  }
-  const collected = params.find((p) => p.k === 'collection');
-  const textured = params.some((p) => p.k === 'texture');
-  const pushing = plan.loops.findIndex((l) => l.push !== undefined);
-  const gl: ReturnType<typeof kernelGl> =
-    plan.errors !== undefined
-      ? {
-          noWebgl2:
-            'it reaches an unproved "as" cast, which is not supported yet on the WebGL2 tier for a kernel function (change 0161)',
-        }
-      : textured
-        ? { noWebgl2: 'it takes a texture, which the WebGL2 tier does not bind yet (change 0077)' }
-        : collected !== undefined
-          ? {
-              noWebgl2: `it takes the Map or Set "${collected.name}", which is not supported yet on the WebGL2 tier (Rule 11.8, change 0080)`,
-            }
-          : pushing >= 0
-            ? {
-                noWebgl2: `loop ${pushing + 1} pushes onto an array, which is not supported yet on the WebGL2 tier (Rule 11.8, change 0078)`,
-              }
-            : kernelGl(f, m, proof!, params);
-  const projectedModule =
-    collected === undefined && pushing < 0 && plan.trips === undefined && plan.errors === undefined
-      ? projectKernelInputs(plan, f)
-      : undefined;
-  const projectedSubgroup =
-    projectedModule === undefined || plan.subgroupModule === undefined
-      ? undefined
-      : projectKernelInputs({ ...plan, module: plan.subgroupModule }, f);
-  const projected =
-    projectedModule === undefined
-      ? undefined
-      : {
-          wgsl: emitModule(projectedModule),
-          ...(wgslInteger !== undefined
-            ? { wgslInteger: emitModule(projectedModule, { fp64Flavor: 'integer' }) }
-            : {}),
-          ...(projectedSubgroup !== undefined
-            ? {
-                wgslSubgroup: emitModule(projectedSubgroup),
-                ...(wgslInteger !== undefined
-                  ? {
-                      wgslSubgroupInteger: emitModule(projectedSubgroup, { fp64Flavor: 'integer' }),
-                    }
-                  : {}),
-              }
-            : {}),
-          arrays: arrays
-            .filter((b) => !recordNames.has(b.name))
-            .map((b): EntryBinding => {
-              const name = authored.get(b.name) ?? b.name;
-              const p = params.find((x) => x.name === name) as KernelParam & { k: 'array' };
-              const binding = projectedModule.bindings.find((x) => x.name === b.name)!;
-              const layout = layoutOf(
-                binding.type,
-                'std430',
-                new Map(projectedModule.structs.map((s) => [s.name, s])),
-                authorTypeText,
-              );
-              if ('none' in layout) throw new Error(layout.none);
-              return {
-                name,
-                group: b.group,
-                binding: b.binding,
-                space: 'storage',
-                writes: p.writes,
-                ...(b.access === 'read_write' ? { rw: true as const } : {}),
-                layout,
-                s: p.s,
-              };
-            }),
-        };
-  const words = wordBindings(plan, structs);
-  if ('none' in words)
-    return { kind: 'kernel', name, face: { ...face, noGpu: words.none }, ranges: [] };
-  const trips =
-    plan.trips === undefined
-      ? undefined
-      : {
-          write: wordBinding(plan, structs, plan.trips.write, true),
-          read: wordBinding(plan, structs, plan.trips.read, false),
-        };
-  const held =
-    collected === undefined && words.length < pushedArrays.size
-      ? heldVariant(f, m, proof!)
-      : undefined;
-  return {
-    kind: 'kernel',
-    name,
-    face: {
-      ...face,
-      ...('noWebgl2' in gl ? { noWebgl2: gl.noWebgl2 } : { gl }),
-      ...(c.fuse !== undefined &&
-      !textured &&
-      pushing < 0 &&
-      collected === undefined &&
-      plan.finish === undefined &&
-      plan.trips === undefined &&
-      plan.errors === undefined
-        ? { fuse: fuseRecord(f, plan, proof!, c.fuse.origin) }
-        : {}),
-      gpu: {
-        wgsl,
-        ...planFlags(plan),
-        ...(projected !== undefined ? { projected } : {}),
-        ...(wgslInteger !== undefined ? { wgslInteger } : {}),
-        ...(wgslSubgroup !== undefined ? { wgslSubgroup } : {}),
-        ...(wgslSubgroupInteger !== undefined ? { wgslSubgroupInteger } : {}),
-        args: {
-          name: plan.argsBinding,
-          group: 0,
-          binding: 0,
-          space: 'uniform',
-          writes: false,
-          layout: argsLayout,
-          s: plan.argsStruct,
-        },
-        arrays: arrays
-          .filter((b) => !recordNames.has(b.name))
-          .map((b) => {
-            const name = authored.get(b.name) ?? b.name;
-            const p = params.find((x) => x.name === name) as KernelParam & { k: 'array' };
-            return {
-              name,
-              group: b.group,
-              binding: b.binding,
-              space: 'storage' as const,
-              writes: p.writes,
-              ...(b.access === 'read_write' ? { rw: true as const } : {}),
-              layout: p.layout,
-              s: p.s,
-            };
-          }),
-        ...(textured
-          ? {
-              textures: plan.module.bindings
-                .filter((b) => handle(b.type))
-                .map((b): HandleBinding => {
-                  const name = authored.get(b.name) ?? b.name;
-                  const t = b.type;
-                  return {
-                    name,
-                    group: b.group,
-                    binding: b.binding,
-                    space: t.kind === 'storage-texture' ? 'storage-texture' : 'texture',
-                    s: spell(t),
-                    ...(t.kind === 'storage-texture'
-                      ? { storage: { format: t.format, access: STORAGE_ACCESS[t.access] } }
-                      : {}),
-                  };
-                }),
-            }
-          : {}),
-        loops,
-        ...(plan.tail !== undefined ? { tail: plan.tail } : {}),
-        ...(plan.finish !== undefined ? { finish: plan.finish } : {}),
-        ...(words.length > 0 ? { words } : {}),
-        ...(trips !== undefined ? { trips } : {}),
-        ...(held !== undefined ? { held } : {}),
-        ...(collections.length > 0 ? { collections } : {}),
-        ...(lookups.length > 0 ? { lookups } : {}),
-        ...guardOf(wgsl),
-      },
-    },
-    ranges: plan.ranges,
   };
 }
 
@@ -677,16 +291,14 @@ function faceOf(ref: ExportRef, c: FaceCtx): FaceExport | BindingRef {
   const { name, decl } = ref;
   if (decl === undefined) return never(name, ref.missing ?? REASON.unknown);
 
-  const init = ts.isVariableDeclaration(decl) ? decl.initializer : undefined;
-  const fnNode = ts.isFunctionDeclaration(decl)
+  const init = isVariableDeclaration(decl) ? decl.initializer : undefined;
+  const fnNode = isFunctionDeclaration(decl)
     ? decl
-    : init !== undefined && (ts.isArrowFunction(init) || ts.isFunctionExpression(init))
+    : init !== undefined && (isArrowFunction(init) || isFunctionExpression(init))
       ? init
       : undefined;
   if (fnNode !== undefined) {
-    const nameNode = ts.isFunctionDeclaration(decl)
-      ? decl.name!
-      : (decl as ts.VariableDeclaration).name;
+    const nameNode = isFunctionDeclaration(decl) ? decl.name! : (decl as VariableDeclaration).name;
     if (fnNode.typeParameters !== undefined && fnNode.typeParameters.length > 0)
       return never(name, REASON.generic);
     if (fnNode.parameters.some((p) => isFunctionType(p.type, c.sf)))
@@ -701,6 +313,8 @@ function faceOf(ref: ExportRef, c: FaceCtx): FaceExport | BindingRef {
     if (f.stage === 'vertex') return never(name, REASON.vertex);
     if (f.stage === 'fragment') return fragmentFace(name, f, c);
     if (f.stage === 'compute') return computeFace(name, f, c);
+    const hosts = hostSymbolsUsed(c.entry.module, f.name);
+    if (hosts.length > 0) return never(name, REASON.reachesHost(hosts.join(', ')));
     if (f.kernel === true) return withFill(madeFace(kernelFace(name, f, c), f, c.structs), f);
     const params: { name: string; type: HostType }[] = [];
     for (const p of f.params) {
@@ -718,22 +332,22 @@ function faceOf(ref: ExportRef, c: FaceCtx): FaceExport | BindingRef {
     return withFill({ kind: 'function', name, fn: f.name, params, result }, f);
   }
 
-  if (ts.isVariableDeclaration(decl)) {
-    const local = (decl.name as ts.Identifier).text;
+  if (isVariableDeclaration(decl)) {
+    const local = (decl.name as Identifier).text;
     if (c.bindingNames.has(local)) return { kind: 'binding', name, binding: local };
     if (c.overrideNames.has(local)) return never(name, REASON.override);
     if (c.privateNames.has(local)) return never(name, REASON.moduleVar);
-    const k = c.constsByName.get(local);
-    if (k === undefined) return never(name, REASON.unknown);
+    const k = listedConstant(c.constsByName, local, decl);
+    if (k === undefined) return never(name, unlistedReason(decl));
     const t = hostTypeOf(k.type, c.structs);
     if ('none' in t) return never(name, t.none);
     return { kind: 'const', name, const: local, type: t };
   }
 
-  if (ts.isEnumDeclaration(decl)) {
+  if (isEnumDeclaration(decl)) {
     const members: [string, number][] = [];
     for (const mem of decl.members) {
-      if (!ts.isIdentifier(mem.name)) return never(name, REASON.unknown);
+      if (!isIdentifier(mem.name)) return never(name, REASON.unknown);
       const k = c.constsByName.get(staticConstName(decl.name.text, mem.name.text));
       if (k === undefined || typeof k.cpuValue !== 'number') return never(name, REASON.unknown);
       members.push([mem.name.text, k.cpuValue]);
@@ -741,16 +355,12 @@ function faceOf(ref: ExportRef, c: FaceCtx): FaceExport | BindingRef {
     return { kind: 'enum', name, members };
   }
 
-  if (
-    ts.isClassDeclaration(decl) ||
-    ts.isInterfaceDeclaration(decl) ||
-    ts.isTypeAliasDeclaration(decl)
-  ) {
-    const typeOnly = ts.isClassDeclaration(decl) ? undefined : (true as const);
+  if (isClassDeclaration(decl) || isInterfaceDeclaration(decl) || isTypeAliasDeclaration(decl)) {
+    const typeOnly = isClassDeclaration(decl) ? undefined : (true as const);
     if (decl.typeParameters !== undefined && decl.typeParameters.length > 0)
       return never(name, REASON.generic_type, typeOnly);
     const local = decl.name!.text;
-    if (ts.isClassDeclaration(decl)) {
+    if (isClassDeclaration(decl)) {
       const cls = c.collected.find((x) => x.decl.name === local);
       return cls === undefined ? never(name, REASON.notStruct) : classFace(name, decl, cls, c);
     }
@@ -761,6 +371,6 @@ function faceOf(ref: ExportRef, c: FaceCtx): FaceExport | BindingRef {
     return { kind: 'struct', name, type: t as HostType & { k: 'struct' } };
   }
 
-  if (ts.isModuleDeclaration(decl)) return never(name, REASON.namespace);
+  if (isModuleDeclaration(decl)) return never(name, REASON.namespace);
   return never(name, REASON.unknown);
 }

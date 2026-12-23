@@ -1,9 +1,9 @@
 import type { Expr, StructDecl } from '../../ir/nodes.js';
-import { f32T, f64T, i32T, u32T, type ShaderType } from '../../ir/types.js';
-import { typeKey } from '../../ir/types.js';
+import { f32T, f64T, i32T, u32T, vec2fT, type ShaderType } from '../../ir/types.js';
+import { columnTypeOf } from '../../ir/types/column-type.js';
 import { splitF64 } from '../../fp64/df64-lib.js';
 import { GlComputeError } from './constants.js';
-import { lit, bin, call, member, index, cmp } from './expr.js';
+import { lit, call, member, index, cmp } from './expr.js';
 
 export class Lanes {
   constructor(private readonly structs: ReadonlyMap<string, StructDecl>) {}
@@ -20,9 +20,7 @@ export class Lanes {
       case 'vec64':
         return 2 * t.n;
       case 'mat':
-        if (t.elem === 'f64')
-          throw new GlComputeError(`a ${typeKey(t)} is not supported yet in state (Rule 11.8)`);
-        return t.cols * t.rows;
+        return t.cols * this.count(columnTypeOf(t));
       case 'struct':
         return this.structs.get(t.name)!.fields.reduce((n, f) => n + this.count(f.type), 0);
       case 'array':
@@ -46,9 +44,8 @@ export class Lanes {
         throw new GlComputeError(`a ${s} is not supported yet in state (Rule 11.8)`);
       }
       case 'f64': {
-        const hi = call('f32', f32T, [v]);
-        const lo = call('f32', f32T, [bin('-', v, call('f64', f64T, [hi]), f64T)]);
-        return [call('bitcastU32', u32T, [hi]), call('bitcastU32', u32T, [lo])];
+        const pair = call('f64Parts', vec2fT, [v]);
+        return ['x', 'y'].map((w) => call('bitcastU32', u32T, [member(pair, w, f32T)]));
       }
       case 'vec':
         return Array.from({ length: t.n }, (_, k) =>
@@ -62,7 +59,7 @@ export class Lanes {
           this.words(f64T, member(v, 'xyzw'[k]!, f64T)),
         ).flat();
       case 'mat': {
-        const col: ShaderType = { kind: 'vec', n: t.rows, elem: 'f32' };
+        const col = columnTypeOf(t);
         return Array.from({ length: t.cols }, (_, c) =>
           this.words(col, index(v, lit(c), col)),
         ).flat();
@@ -91,11 +88,12 @@ export class Lanes {
         if (s === 'f32') return call('bitcastF32', f32T, [w]);
         return cmp('!=', w, lit(0));
       }
-      case 'f64': {
-        const hi = call('f64', f64T, [call('bitcastF32', f32T, [words.shift()!])]);
-        const lo = call('f64', f64T, [call('bitcastF32', f32T, [words.shift()!])]);
-        return bin('+', hi, lo, f64T);
-      }
+      case 'f64':
+        return call(
+          'f64FromParts',
+          f64T,
+          words.splice(0, 2).map((w) => call('bitcastF32', f32T, [w])),
+        );
       case 'vec':
         return {
           op: 'construct',
@@ -111,7 +109,7 @@ export class Lanes {
           args: Array.from({ length: t.n }, () => this.value(f64T, words)),
         };
       case 'mat': {
-        const col: ShaderType = { kind: 'vec', n: t.rows, elem: 'f32' };
+        const col = columnTypeOf(t);
         return {
           op: 'construct',
           type: t,
@@ -156,7 +154,7 @@ export class Lanes {
       else if (x.kind === 'f64') scalars.push('f64');
       else if (x.kind === 'vec') for (let k = 0; k < x.n; k++) scalars.push(x.elem);
       else if (x.kind === 'vec64') for (let k = 0; k < x.n; k++) scalars.push('f64');
-      else if (x.kind === 'mat') for (let k = 0; k < x.cols * x.rows; k++) scalars.push('f32');
+      else if (x.kind === 'mat') for (let c = 0; c < x.cols; c++) kinds(columnTypeOf(x));
       else if (x.kind === 'struct') this.structs.get(x.name)!.fields.forEach((f) => kinds(f.type));
       else if (x.kind === 'array') for (let i = 0; i < x.size!; i++) kinds(x.elem);
     };

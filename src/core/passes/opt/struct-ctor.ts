@@ -23,7 +23,7 @@
 // evaluates its arguments in FIELD order, and the assignments ran in whatever order they
 // were written. For pure expressions that is invisible. For one with an effect it is not
 // (`o.b = rng.next(); o.a = rng.next()` would swap the two draws), so a run holding a call
-// that has an effect is left as written.
+// that writes is left as written. A call that can only `discard` does not stop the fold.
 //
 // CONSERVATIVE EXCLUSIONS (each is a real shape in this repo, not a hypothetical):
 //   • a MUTATED aggregate — `out.color.w = out.color.w * …` reads the field back, so
@@ -33,9 +33,8 @@
 //   • a `raw` body, whose text can touch the local invisibly, as in every other pass.
 
 import type { Expr, Stmt, ModuleDecl, FuncDecl, StructDecl } from '../../ir/index.js';
-import { exprHasEffect, fnWrites, type FnWrites } from '../effects.js';
+import { exprHasEffect, exprHasStoringCall, fnWrites, type FnWrites } from '../effects.js';
 import { bodyHasRaw, collectMutatedRoots } from './expr-utils.js';
-import { inoutRoots } from './var-to-let.js';
 import { mapExpr } from './ir-transform.js';
 
 /** Does any expression in `s` (nested blocks included) mention `name`? */
@@ -143,9 +142,9 @@ function collapseFn(
   }
   if (byField.size !== decl.fields.length) return f; // partial — a ctor needs every field
   if (!decl.fields.every((sf) => byField.has(sf.name))) return f;
-  // Field order is not assignment order, and a call with an effect keeps the order it was
+  // Field order is not assignment order, and a call that writes keeps the order it was
   // written in (see the header).
-  if ([...byField.values()].some((e) => exprHasEffect(e, writes))) return f;
+  if ([...byField.values()].some((e) => exprHasStoringCall(e, writes))) return f;
 
   // The declaration must be an uninitialised `var` of that struct, and nothing outside
   // the run may mention the local — a single read would make this a real variable.
@@ -197,10 +196,9 @@ function isStable(e: Expr, mutated: ReadonlySet<string>): boolean {
 
 type KnownCtors = ReadonlyMap<string, readonly Expr[]>;
 
-function knownCtors(f: FuncDecl, m: ModuleDecl, writes: FnWrites): KnownCtors {
+function knownCtors(f: FuncDecl, writes: FnWrites): KnownCtors {
   const mutated = new Set<string>();
   collectMutatedRoots(f.body, mutated, writes);
-  inoutRoots(f.body, m, mutated);
   const found = new Map<string, readonly Expr[]>();
   const seen = new Set<string>();
   const walk = (list: readonly Stmt[]): void => {
@@ -252,14 +250,15 @@ function foldRun(
       const fld = directField(t.target, name);
       if (fld === undefined || byField.has(fld) || !decl.fields.some((sf) => sf.name === fld))
         break;
-      if (exprMentions(t.expr, name) || exprHasEffect(t.expr, writes)) break;
+      if (exprMentions(t.expr, name) || exprHasStoringCall(t.expr, writes)) break;
       byField.set(fld, t.expr);
       between.push(...pending);
       pending = [];
       end = j;
     } else if (t.s === 'let' || t.s === 'var') {
       const init = t.s === 'let' ? t.expr : t.init;
-      if (init !== undefined && (exprMentions(init, name) || exprHasEffect(init, writes))) break;
+      if (init !== undefined && (exprMentions(init, name) || exprHasStoringCall(init, writes)))
+        break;
       pending.push(t);
     } else break;
   }
@@ -313,14 +312,9 @@ function foldBody(
   return items;
 }
 
-function foldFn(
-  f: FuncDecl,
-  m: ModuleDecl,
-  structs: ReadonlyMap<string, StructDecl>,
-  writes: FnWrites,
-): FuncDecl {
+function foldFn(f: FuncDecl, structs: ReadonlyMap<string, StructDecl>, writes: FnWrites): FuncDecl {
   if (bodyHasRaw(f.body)) return f;
-  return { ...f, body: foldBody(f.body, structs, knownCtors(f, m, writes), writes) };
+  return { ...f, body: foldBody(f.body, structs, knownCtors(f, writes), writes) };
 }
 
 /** Collapse every write-once struct local that is only ever assembled and returned. */
@@ -330,6 +324,6 @@ export function structCtor(m: ModuleDecl): ModuleDecl {
   const writes = fnWrites(m);
   return {
     ...m,
-    funcs: m.funcs.map((f) => foldFn(collapseFn(f, structs, writes), m, structs, writes)),
+    funcs: m.funcs.map((f) => foldFn(collapseFn(f, structs, writes), structs, writes)),
   };
 }

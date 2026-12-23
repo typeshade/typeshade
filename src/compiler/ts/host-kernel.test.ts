@@ -7,7 +7,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import ts from 'typescript';
+import { ScriptTarget } from 'typescript/ast';
+import { ModuleKind, ModuleResolutionKind } from 'typescript/sync';
 import { hostFace } from './host-face.js';
 import { compile } from './compile.js';
 import { compileModule } from '../../core/oracle.js';
@@ -19,7 +20,7 @@ import { fromPortable } from '../../core/ir/portable.js';
 import { VERSION } from '../../core/version.js';
 import type { KernelFace } from '../../core/host-kernel.js';
 import { copy, runKernelPlan } from '../../core/testing/kernel-plan.js';
-import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
+import { tscDiagnostics } from '../../testing/tsc-diagnostics.js';
 import type { CpuValue } from '../../core/cpu-runtime.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { exampleSource } from '../../../examples/_example-file.js';
@@ -120,7 +121,7 @@ describe('the host view of a kernel function (Rule 8.21)', () => {
     expect(f.view).not.toContain('TS8070');
   });
 
-  it('type-checks a host program with plain tsc, and a wrong array at the host line (no overload takes it)', async () => {
+  it('type-checks a host program with plain tsc, and a wrong array at the host line (no overload takes it)', () => {
     const dir = tempDir();
     writeFileSync(join(dir, 'm.shade.ts'), TERRAIN);
     writeFileSync(join(dir, 'm.shade.typeshade.ts'), f.view);
@@ -131,12 +132,12 @@ describe('the host view of a kernel function (Rule 8.21)', () => {
     };
     for (const [name, app] of Object.entries(apps)) writeFileSync(join(dir, `${name}.ts`), app);
     const files = Object.keys(apps).map((name) => join(dir, `${name}.ts`));
-    const diagnostics = await tscDiagnostics(files, {
+    const diagnostics = tscDiagnostics(files, {
       strict: true,
       noEmit: true,
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      target: ScriptTarget.ES2022,
+      module: ModuleKind.ESNext,
+      moduleResolution: ModuleResolutionKind.Bundler,
       allowImportingTsExtensions: true,
       moduleSuffixes: ['.typeshade', ''],
       lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
@@ -381,7 +382,7 @@ export function stats(xs: array<f64>, k: f64): vec2f64 {
     expect(g.wgsl).toContain('var _fp64: texture_2d<f32>;');
     expect(g.wgslInteger).toBeDefined();
     expect(g.wgslInteger).not.toContain('_fp64');
-    expect(g.wgslInteger).toContain('fn df64_ipack');
+    expect(g.wgslInteger).toContain('fn df64_rounded');
     expect(g.wgslInteger).toContain('fn df64_mul');
     expect(g.loops[0]!.reduce!.vars.map((v) => [v.name, v.op, v.scalar, v.n])).toEqual([
       ['sum', '+', 'f64', 1],
@@ -467,7 +468,7 @@ describe('a Buffer of scalars and the tiers (Rule 11.8; change 0138, Amendment A
     }
   });
 
-  it('types the zeroed form array(length, element), and refuses any other element under tsc', async () => {
+  it('types the zeroed form array(length, element), and refuses any other element under tsc', () => {
     const f = face(TERRAIN);
     const dir = tempDir();
     writeFileSync(join(dir, 'm.shade.ts'), TERRAIN);
@@ -481,14 +482,14 @@ describe('a Buffer of scalars and the tiers (Rule 11.8; change 0138, Amendment A
       undef: `${head}array(8, undefined);\nexport {};\n`,
     };
     for (const [name, text] of Object.entries(apps)) writeFileSync(join(dir, `${name}.ts`), text);
-    const diagnostics = await tscDiagnostics(
+    const diagnostics = tscDiagnostics(
       Object.keys(apps).map((name) => join(dir, `${name}.ts`)),
       {
         strict: true,
         noEmit: true,
-        target: ts.ScriptTarget.ES2022,
-        module: ts.ModuleKind.ESNext,
-        moduleResolution: ts.ModuleResolutionKind.Bundler,
+        target: ScriptTarget.ES2022,
+        module: ModuleKind.ESNext,
+        moduleResolution: ModuleResolutionKind.Bundler,
         allowImportingTsExtensions: true,
         moduleSuffixes: ['.typeshade', ''],
         lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
@@ -890,7 +891,7 @@ export function axpy(a: f32, xs: array<f32>, ys: array<f32>, out: array<f32>) {
     const glsl = emitGlslModule(loop!.module, 'fragment');
     expect(glsl).toContain('_ret = floatBitsToUint(');
     expect(glsl).toContain('discard;');
-    expect(glsl).toContain('uniform sampler2D xs;');
+    expect(glsl).toContain('uniform highp sampler2D xs;');
   });
 
   it.each([

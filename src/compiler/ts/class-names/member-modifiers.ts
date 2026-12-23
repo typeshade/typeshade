@@ -1,20 +1,38 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { Node } from 'typescript/ast';
+import {
+  canHaveModifiers,
+  isArrowFunction,
+  isFunctionExpression,
+  isPropertyDeclaration,
+} from 'typescript/ast/is';
+import { holderOfValue } from '../structs/field-function.js';
 
-export const isStaticMember = (node: ts.Node): boolean =>
-  (ts.canHaveModifiers(node) ? ts.getModifiers(node) : undefined)?.some(
-    (m) => m.kind === ts.SyntaxKind.StaticKeyword,
-  ) ?? false;
+const modifiedNode = (node: Node): Node => {
+  if (!isArrowFunction(node) && !isFunctionExpression(node)) return node;
+  const holder = holderOfValue(node);
+  return isPropertyDeclaration(holder) ? holder : node;
+};
 
-export const isReadonlyMember = (node: ts.Node): boolean =>
-  (ts.canHaveModifiers(node) ? ts.getModifiers(node) : undefined)?.some(
-    (m) => m.kind === ts.SyntaxKind.ReadonlyKeyword,
+export const isStaticMember = (node: Node): boolean => {
+  const at = modifiedNode(node);
+  return (
+    (canHaveModifiers(at) ? at.getModifiers() : undefined)?.some(
+      (m) => m.kind === SyntaxKind.StaticKeyword,
+    ) ?? false
+  );
+};
+
+export const isReadonlyMember = (node: Node): boolean =>
+  (canHaveModifiers(node) ? node.getModifiers() : undefined)?.some(
+    (m) => m.kind === SyntaxKind.ReadonlyKeyword,
   ) ?? false;
 
 export type KeywordAccess = 'private' | 'protected';
 
-export function keywordAccessOf(node: ts.Node): KeywordAccess | undefined {
-  const mods = ts.canHaveModifiers(node) ? ts.getModifiers(node) : undefined;
-  if (mods?.some((m) => m.kind === ts.SyntaxKind.PrivateKeyword)) return 'private';
-  if (mods?.some((m) => m.kind === ts.SyntaxKind.ProtectedKeyword)) return 'protected';
+export function keywordAccessOf(node: Node): KeywordAccess | undefined {
+  const mods = canHaveModifiers(node) ? node.getModifiers() : undefined;
+  if (mods?.some((m) => m.kind === SyntaxKind.PrivateKeyword)) return 'private';
+  if (mods?.some((m) => m.kind === SyntaxKind.ProtectedKeyword)) return 'protected';
   return undefined;
 }

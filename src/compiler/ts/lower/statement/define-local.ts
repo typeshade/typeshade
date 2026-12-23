@@ -1,6 +1,6 @@
 import type { InferredValue } from '../../use-inference.js';
 import type { Carried, AbstractConst } from '../../abstract-const/types.js';
-import type ts from 'typescript';
+import type { Node, SourceFile, VariableDeclaration } from 'typescript/ast';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope, Binding } from '../../context.js';
@@ -13,16 +13,17 @@ export function defineLocal(
   type: ShaderType,
   mutable: boolean,
   constValue: number | boolean | undefined,
-  decl: ts.VariableDeclaration,
-  sourceFile: ts.SourceFile,
+  decl: VariableDeclaration,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   aliasOf?: string,
-  nameNode: ts.Node = decl.name,
+  nameNode: Node = decl.name,
   indexConstValue?: number,
   abstract?: AbstractConst,
   carries?: Carried,
   inferred?: InferredValue,
+  known: Pick<Binding, 'untypedInteger' | 'oneNumber'> = {},
 ): Binding | undefined {
   let bound: Binding;
   try {
@@ -37,6 +38,7 @@ export function defineLocal(
       ...(abstract !== undefined ? { abstract } : {}),
       ...(carries !== undefined ? { carries } : {}),
       ...(inferred !== undefined ? { inferred } : {}),
+      ...known,
     });
   } catch (e) {
     pushDiag(

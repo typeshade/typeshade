@@ -34,14 +34,17 @@ export interface Level {
 
 export interface Region {
   readonly items: readonly Stmt[];
+  readonly owners: readonly { readonly at: number; readonly stmt: Stmt }[];
   readonly loops: readonly { readonly at: number; readonly loop: Extract<Stmt, { s: 'for' }> }[];
 }
 
 export interface ModuleFacts {
   readonly m: ModuleDecl;
   readonly byName: ReadonlyMap<string, FuncDecl>;
+  readonly hosts: ReadonlySet<string>;
   readonly memory: ReadonlySet<string>;
   readonly written: ReadonlySet<string>;
+  readonly externs: ReadonlySet<string>;
   readonly pure: Map<string, DerivativeRewriteReason | null>;
 }
 
@@ -49,6 +52,8 @@ export interface Needs {
   readonly locals: Set<string>;
   readonly types: Map<string, ShaderType>;
   readonly params: Set<string>;
+  readonly loadedTextures: Set<string>;
+  crossesHostCall: boolean;
 }
 
 export interface Tap {

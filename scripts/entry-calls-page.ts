@@ -29,7 +29,7 @@
 // tier, small enough that an index an entry computes from them stays in range.
 //
 // The program tier draws as well as dispatches (issue #392, Rule 11.11). `renderFrames` loads the
-// three programs of `scripts/render-case.ts` on the same runtime, and again on a runtime of the
+// programs of `scripts/render-case.ts` on the same runtime, and again on a runtime of the
 // WebGL2 tier (change 0054), and draws its two frames the way a host does: a sky pass and two indexed draws in one `frame.pass()` under a reversed depth
 // test, a second pass that loads what the first drew and draws from the host's own buffers, and a
 // mesh whose vertices the shader pulls from a storage buffer. It reads colour and depth back, for
@@ -63,8 +63,10 @@ import { copyOf, handleOf, ResidentArrayState } from '../src/core/resident.js';
 import { texelOf, type ProgramCase, type ProgramTexture } from './compute-case.js';
 import {
   positions,
+  rowsOf,
   vertices,
   FAR,
+  FAR_AWAY,
   MID,
   NEAR,
   PLACE_A,
@@ -73,6 +75,8 @@ import {
   PLACED_B,
   placement,
   Q,
+  ROW_A,
+  ROW_B,
   SIZE as RENDER_SIZE,
   SKY,
   T,
@@ -787,6 +791,29 @@ const groupedTextureFrame: CaseFrame = async (rt, programs, sceneCompare) => {
   return readBack(color, depth);
 };
 
+/** The `doubles` frame: two rectangles pulled from one storage buffer whose rows hold doubles, an
+ *  f32 and a u32, seen from an `eye` of doubles. */
+const doublesFrame: CaseFrame = async (rt, programs, sceneCompare) => {
+  const doubles = await rt.load(programs.doubles).render({
+    targets: [COLOR],
+    depth: { format: DEPTH, compare: sceneCompare },
+  });
+  const color = rt.texture({ size: [RENDER_SIZE, RENDER_SIZE], format: COLOR });
+  const depth = rt.texture({ size: [RENDER_SIZE, RENDER_SIZE], format: DEPTH });
+  const f = rt.frame();
+  f.pass(
+    { color: [{ target: color, clear: [0, 0, 0, 1] }], depth: { target: depth, clear: 0 } },
+    (p) =>
+      p.draw(
+        doubles,
+        { rows: [...rowsOf(ROW_A, 7), ...rowsOf(ROW_B, 3)], eye: FAR_AWAY },
+        { indices: new Uint16Array([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]), count: 12 },
+      ),
+  );
+  await f.submit();
+  return readBack(color, depth);
+};
+
 /** The render case's frames, each read back, or the error that stopped it: a frame that cannot
  *  be drawn is a verdict of the gate, not a crash of the page. */
 async function renderFrames(
@@ -810,6 +837,7 @@ async function renderFrames(
     pulled: await attempt(pulledFrame),
     groups: await attempt(groupsFrame),
     groupedTexture: await attempt(groupedTextureFrame),
+    doubles: await attempt(doublesFrame),
   };
 }
 

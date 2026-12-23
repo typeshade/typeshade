@@ -1,6 +1,13 @@
 // Verifies: Rule 12.7, Rule 2.1, Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import ts from 'typescript';
+import {
+  isIdentifier,
+  isInterfaceDeclaration,
+  isMethodSignatureDeclaration,
+} from 'typescript/ast/is';
+import type { Declaration } from 'typescript/ast';
+import { getNameOfDeclaration } from 'typescript/ast/utils';
+import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import { describe, it, expect } from 'bun:test';
 import {
   createTypeshadeLanguageServiceWith,
@@ -15,14 +22,15 @@ import { MATH_CONST_ALIAS, MATH_MEMBER_NAMES } from '../compiler/ts/math-alias.j
 import { compilerRefusal } from './ambient-parity-fixtures.js';
 
 function mathObjectMembers(dts: string): { readonly calls: string[]; readonly values: string[] } {
-  const sf = ts.createSourceFile('shade.d.ts', dts, ts.ScriptTarget.Latest, true);
+  const sf = parseSourceFile('shade.d.ts', dts);
   const calls = new Set<string>();
   const values = new Set<string>();
   for (const st of sf.statements) {
-    if (!ts.isInterfaceDeclaration(st) || st.name.text !== 'MathObject') continue;
+    if (!isInterfaceDeclaration(st) || st.name.text !== 'MathObject') continue;
     for (const m of st.members) {
-      if (m.name === undefined || !ts.isIdentifier(m.name)) continue;
-      (ts.isMethodSignature(m) ? calls : values).add(m.name.text);
+      const name = getNameOfDeclaration(m as Declaration);
+      if (name === undefined || !isIdentifier(name)) continue;
+      (isMethodSignatureDeclaration(m) ? calls : values).add(name.text);
     }
   }
   return { calls: [...calls].sort(), values: [...values].sort() };
@@ -109,7 +117,7 @@ describe("the Math object the ambient library declares is the compiler's table (
   });
 
   it('sees a name one side lacks, in either direction, in a doctored copy of the library', () => {
-    const withoutCall = SHADE_DTS.replace(/^ {2}sin\(.*\n/m, '');
+    const withoutCall = SHADE_DTS.replace(/^ {2}sin[<(].*\n/m, '');
     expect(withoutCall).not.toBe(SHADE_DTS);
     expect(mathNameDrift(withoutCall)).toEqual([
       'Math.sin is a call the compiler resolves and the library does not declare',
@@ -183,12 +191,15 @@ export function read(): f64 { return Math.${name}; }
         service.getHover('constant.shade.ts', service.positionAt('constant.shade.ts', offset + 5))
           ?.contents,
       ).toContain(`(property) Math.${name}: f32`);
-      for (const alias of ['pattern', 'member']) {
+      for (const [alias, type] of [
+        ['pattern', 'f32'],
+        ['member', 'f64'],
+      ] as const) {
         const at = source.lastIndexOf(alias);
         expect(
           service.getHover('constant.shade.ts', service.positionAt('constant.shade.ts', at))
             ?.contents,
-        ).toContain(`${alias}: f32`);
+        ).toContain(`${alias}: ${type}`);
       }
       expect(compileTsSource(source).expressions.find((e) => e.start === offset)?.type).toEqual({
         kind: 'scalar',
@@ -196,8 +207,8 @@ export function read(): f64 { return Math.${name}; }
       });
       const constants = new Map(result.module.consts.map((c) => [c.name, c.cpuValue]));
       expect(constants.get('DIRECT')).toBe(2 * value);
-      for (const id of ['PATTERN', 'CAST']) expect(constants.get(id)).toBe(value);
-      for (const id of ['MEMBER', 'NARROW']) expect(constants.get(id)).toBe(Math.fround(value));
+      for (const id of ['PATTERN', 'MEMBER', 'CAST']) expect(constants.get(id)).toBe(value);
+      expect(constants.get('NARROW')).toBe(Math.fround(value));
       expect(result.eval('read')).toBe(value);
     },
   );

@@ -26,10 +26,12 @@ import { compileModule } from '../src/core/oracle.js';
 import { lowerKernel, type KernelPlan } from '../src/core/passes/kernel-lower.js';
 import { proveKernels } from '../src/core/passes/parallel-loop.js';
 import { generateKernelModule, mulberry32 } from '../src/core/testing/random-ir.js';
+import { KERNEL_CLOSURES, kernelClosureModule } from './kernel-closure-cases.js';
 import { copy, scheduleKernelPlan } from '../src/core/testing/kernel-plan.js';
 import { readFileSync } from 'node:fs';
 import { CORPUS_FILES } from '../examples/_example-file.js';
 import type { KernelArray, KernelJob, KernelResult } from './gl-kernel-page.js';
+import { bunBuild } from './bun-build/client.js';
 
 const SEEDS = Number(process.env['TYPESHADE_DIFF_SEEDS'] ?? 48);
 const LENGTHS = [1, 7, 300] as const;
@@ -47,8 +49,11 @@ export function scale(xs: array<f32>, out: array<f32>, k: f32): void {
 `;
 
 /** Kernels in the shapes the WebGL2 tier runs today: integer and bit arithmetic, a struct and a
- *  vector read, scalar and vector uniforms, a strided loop, two loops in order and a skipped
- *  iteration. The generated corpus mostly reduces or scatters, which change 0172 adds. */
+ *  vector read, scalar and vector uniforms, a strided loop, two loops in order, a skipped
+ *  iteration, and an emulated double inside the loop, in a parameter, in an array read and in a
+ *  closure that reads both, with the low word of each in the result, so a call that binds no
+ *  `_fp64` guard or loses a word differs. The generated corpus mostly reduces or scatters, which
+ *  change 0172 adds. */
 const MAPS = `"use typeshade";
 class P {
   a: f32;
@@ -95,15 +100,32 @@ export function skip(xs: array<f32>, out: array<f32>): void {
     out[i] = xs[i] / 2.;
   }
 }
-`;
-
-interface Bundler {
-  build(options: { entrypoints: string[]; target: 'browser'; format: 'esm' }): Promise<{
-    success: boolean;
-    logs: unknown[];
-    outputs: { text(): Promise<string> }[];
-  }>;
+function low(x: f64): f32 {
+  return f32((x - floor(x * 2.) / 2.) * 1073741824.);
 }
+export function doubleInside(xs: array<f32>, out: array<f32>, k: f32): void {
+  for (let i = 0; i < xs.length; i++) {
+    const wide = f64(xs[i]) + f64(k) / 1073741824.;
+    out[i] = f32((wide - f64(xs[i])) * 1073741824.) + xs[i];
+  }
+}
+export function doubleParam(xs: array<f32>, out: array<f32>, by: f64, at: vec2f64): void {
+  for (let i = 0; i < xs.length; i++) {
+    out[i] = low(by) + low(at.x) * 32. + low(at.y) * 1024. + f32(by) * xs[i];
+  }
+}
+export function doubleRead(xs: array<f64>, vs: array<vec3f64>, out: array<f32>): void {
+  for (let i = 0; i < xs.length; i++) {
+    out[i] = low(xs[i]) + low(vs[i].x) * 32. + low(vs[i].z) * 1024. + f32(vs[i].y);
+  }
+}
+export function doubleClosure(xs: array<f64>, out: array<f32>, by: f64): void {
+  for (let i: u32 = 0; i < xs.length; i++) {
+    const at = (k: u32): f64 => xs[k] + by;
+    out[i] = low(at(i)) + low(at(i / 2)) * 32. + f32(at(i / 3));
+  }
+}
+`;
 
 type Scalar = 'f32' | 'i32' | 'u32';
 
@@ -126,10 +148,14 @@ function valueOf(
     if (t.scalar === 'u32') return Math.floor(rnd() * 40);
     return (rnd() < 0.5) as unknown as CpuValue;
   }
-  if (t.kind === 'vec')
+  if (t.kind === 'f64')
+    return (Math.floor(rnd() * 33) - 16) / 2 + Math.floor(rnd() * 16) / 1073741824;
+  if (t.kind === 'vec' || t.kind === 'vec64') {
+    const lane = t.kind === 'vec64' ? { kind: 'f64' } : { kind: 'scalar', scalar: t.elem };
     return Array.from({ length: t.n }, () =>
-      valueOf({ kind: 'scalar', scalar: t.elem } as ShaderType, structs, rnd),
+      valueOf(lane as ShaderType, structs, rnd),
     ) as unknown as CpuValue;
+  }
   if (t.kind === 'struct') {
     const s = structs.get(t.name)!;
     return Object.fromEntries(
@@ -200,12 +226,14 @@ function caseOf(
   };
   const wantValues = run('f32');
   const exactValues = run('f64');
-  const grew = f.params.some(
-    (p, i) =>
-      p.type.kind === 'array' &&
-      (wantValues[i] as unknown as unknown[]).length !== (args[i] as unknown as unknown[]).length,
-  );
-  if (grew)
+  const lengthOf = (name: string): number =>
+    (args[f.params.findIndex((p) => p.name === name)] as unknown as unknown[]).length;
+  const writesPast = gl.loops.some((l: KernelGlLoop, j) => {
+    const { start, step, n } = ranges[j]!;
+    const last = start + step * (n - 1);
+    return n > 0 && (Math.min(start, last) < 0 || Math.max(start, last) >= lengthOf(l.out));
+  });
+  if (writesPast)
     return { refused: 'the arguments index past an array, which the call refuses (Rule 8.22)' };
   const outs = [...new Set(gl.loops.map((l: KernelGlLoop) => l.out))];
   const outScalars = new Map(gl.loops.map((l: KernelGlLoop) => [l.out, l.outScalar] as const));
@@ -219,17 +247,20 @@ function caseOf(
       const elem = p.type.elem;
       const s = scalarOf(elem);
       const lane = elem.kind === 'vec' && elem.elem !== 'bool' ? (elem.elem as Scalar) : undefined;
-      arrays.push(
-        s !== undefined
-          ? { name: p.name, scalar: s, bits: bitsOf(s, xs as readonly number[]) }
-          : lane !== undefined
-            ? {
-                name: p.name,
-                scalar: lane,
-                bits: bitsOf(lane, (xs as unknown as number[][]).flat()),
-              }
-            : { name: p.name, value: v },
-      );
+      if (elem.kind === 'f64' || elem.kind === 'vec64')
+        arrays.push({ name: p.name, doubles: (xs as unknown as number[][]).flat() });
+      else
+        arrays.push(
+          s !== undefined
+            ? { name: p.name, scalar: s, bits: bitsOf(s, xs as readonly number[]) }
+            : lane !== undefined
+              ? {
+                  name: p.name,
+                  scalar: lane,
+                  bits: bitsOf(lane, (xs as unknown as number[][]).flat()),
+                }
+              : { name: p.name, value: v },
+        );
       uniforms.push([p.name, xs.length]);
     } else uniforms.push([p.name, v]);
   });
@@ -273,16 +304,14 @@ function difference(
 
 /** Run the arm on `page`; the number of failures. */
 export async function glKernelArm(page: Page): Promise<number> {
-  const bun = (globalThis as { Bun?: Bundler }).Bun;
-  if (bun === undefined) throw new Error('the WebGL2 kernel arm needs Bun: run the gate with bun');
-  const built = await bun.build({
+  const built = await bunBuild({
     entrypoints: [join(import.meta.dirname, 'gl-kernel-page.ts')],
     target: 'browser',
     format: 'esm',
   });
   if (!built.success)
     throw new Error(`the WebGL2 kernel page did not build: ${built.logs.map(String).join('\n')}`);
-  await page.addScriptTag({ content: await built.outputs[0]!.text(), type: 'module' });
+  await page.addScriptTag({ content: built.outputs[0]!.text, type: 'module' });
   const runOnPage = (jobs: KernelJob[]): Promise<{ renderer: string; results: KernelResult[] }> =>
     page.evaluate(
       (j) =>
@@ -372,10 +401,12 @@ export async function glKernelArm(page: Page): Promise<number> {
     throw new Error(
       `gl-kernel-arm: the map kernels do not compile: ${maps.diagnostics[0]!.message}`,
     );
-  const mapNames = maps.module.funcs
-    .filter((x) => /^(addi|bits|fromStruct|fromVec|strided|twoLoops|skip)$/.test(x.name))
-    .map((x) => x.name);
+  const mapNames = [...MAPS.matchAll(/^export function (\w+)/gm)].map((x) => x[1]!);
   const mapsRun = mapNames.filter((fn) => calls(`maps/${fn}`, maps.module, fn, new Set()));
+  const closures = kernelClosureModule();
+  for (const fn of KERNEL_CLOSURES)
+    if (!calls(`closures/${fn}`, closures, fn, new Set()))
+      fail(`the WebGL2 tier refused the closure kernel ${fn}, which it must run`);
   for (const file of CORPUS_FILES) {
     const r = compile(readFileSync(join('examples', file), 'utf8'), { fileName: file });
     if (r.diagnostics.some((d) => d.category === 'error')) continue;

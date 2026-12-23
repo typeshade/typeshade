@@ -40,11 +40,15 @@ describe('a conversion that starts a counter declares its type', () => {
     expect(compile(signed).eval('t', ARGS)).toBe(25);
   });
 
-  it('an f32(3) start still counts in i32, as on main (decided 2026-11-11)', () => {
+  it('an f32(3) start counts in f32, so an i32 use of the counter is refused (#1242)', () => {
     const source = fn('for (let j = f32(3); j < 8; j++) { a += f32(hi(j)); }');
-    expect(compile(source).diagnostics).toEqual([]);
-    expect(editor(source)).toEqual([]);
-    expect(compile(source).eval('t', ARGS)).toBe(25);
+    const lines = compile(source).diagnostics.map((d) => `${d.code}: ${d.message}`);
+    expect(lines).toEqual(['TS8003: Argument 1 of "hi" type mismatch.']);
+    expect(editor(source)).toEqual(lines);
+    const converted = fn('for (let j = f32(3); j < 8; j++) { a += f32(hi(i32(j))); }');
+    expect(compile(converted).diagnostics).toEqual([]);
+    expect(editor(converted)).toEqual([]);
+    expect(compile(converted).eval('t', ARGS)).toBe(25);
   });
 
   it('unsigned arithmetic below zero wraps in a u32 counter', () => {

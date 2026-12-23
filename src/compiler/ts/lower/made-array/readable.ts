@@ -1,9 +1,9 @@
 // Implements: Rule 8.23 (docs/language-design.md; traced in reqs/).
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import { eachExpr } from '../../../../core/ir/visit.js';
+import { castOf, integerCastOf } from '../../../../core/ir/cast-of.js';
 
 const ARITHMETIC: ReadonlySet<string> = new Set(['+', '-', '*', '/', '%']);
-const CASTS: ReadonlySet<string> = new Set(['u32', 'i32', 'f32']);
 
 export interface Readable {
   readonly values: ReadonlySet<string>;
@@ -37,9 +37,11 @@ export function hostReadable(e: Expr, r: Readable): boolean {
         : (e.type.kind === 'vec' || e.type.kind === 'struct') &&
             e.args.every((a) => hostReadable(a, r));
     case 'call': {
+      if (e.declRef !== undefined) return false;
       if (e.fn === 'arrayLength')
         return e.args.length === 1 && e.args[0]!.op === 'param' && r.arrays.has(e.args[0]!.name);
-      if (CASTS.has(e.fn)) return e.args.length === 1 && hostReadable(e.args[0]!, r);
+      if (integerCastOf(e) !== undefined || castOf(e) === 'f32')
+        return e.args.length === 1 && hostReadable(e.args[0]!, r);
       if (e.fn === 'min' || e.fn === 'max') return e.args.every((a) => hostReadable(a, r));
       return false;
     }

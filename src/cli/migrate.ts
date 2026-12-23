@@ -1,4 +1,4 @@
-// === `tshc migrate`: a "use typeshade" file to the language's own forms ===
+// === `typeshade migrate`: a "use typeshade" file to the language's own forms ===
 //
 // Implements: Rule 6.6, Rule 8.25 (docs/language-design.md; traced in reqs/).
 //
@@ -44,7 +44,34 @@
 // so the author finishes it by hand: an entry with no body, an attribute on a parameter with
 // no type, a stage call whose function has a name of its own or options beyond the filter, an
 
-import ts from 'typescript';
+import { ScriptKind, SyntaxKind } from 'typescript/ast';
+import type {
+  Decorator,
+  Identifier,
+  ModifierLike,
+  Node,
+  ParameterDeclaration,
+  PropertyDeclaration,
+  SourceFile,
+  Statement,
+  TextRange,
+  TypeReferenceNode,
+} from 'typescript/ast';
+import {
+  isBlock,
+  isClassLikeDeclaration,
+  isDecorator,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isFunctionLike,
+  isIdentifier,
+  isModuleBlock,
+  isModuleDeclaration,
+  isParameterDeclaration,
+  isPropertyDeclaration,
+} from 'typescript/ast/is';
+import { parseSourceFile } from '../compiler/ts/program/source-file.js';
+import { filterOnly } from './diagnostic-filter.js';
 import {
   ATTRIBUTE_DECORATORS,
   QUALIFIER_DECORATORS,
@@ -54,6 +81,7 @@ import {
 } from '../compiler/ts/decorated-form.js';
 import { shortBuiltinForm, writtenBuiltinTypes } from '../compiler/ts/builtin-type-form.js';
 import { stageCallOf, type StageCall } from '../compiler/ts/stage-call.js';
+import { bangedLocalEdits, declaredTypeNames, type Edit } from './migrate/source-scans.js';
 import { writesAnObject } from '../compiler/ts/object-reference/places.js';
 
 export interface MigrateResult {
@@ -65,12 +93,6 @@ export interface MigrateResult {
   readonly skipped: readonly string[];
 }
 
-interface Edit {
-  readonly start: number;
-  readonly end: number;
-  readonly text: string;
-}
-
 // The vocabulary and the attribute type are the compiler's, which names the same text in its
 // warning on the decorated form (`TS8028`, change 0111, milestone 4).
 const STAGES = new Set(['vertex', 'fragment', 'compute', 'workgroup_size']);
@@ -80,14 +102,14 @@ const partsOf = decoratorParts;
 const attributeType = attributeTypeOf;
 
 /** The decorators the parser keeps among a declaration's modifiers. */
-function decoratorsOf(node: ts.Node): readonly ts.Decorator[] {
-  const modifiers = (node as { modifiers?: readonly ts.ModifierLike[] }).modifiers ?? [];
-  return modifiers.filter(ts.isDecorator);
+function decoratorsOf(node: Node): readonly Decorator[] {
+  const modifiers = (node as { modifiers?: readonly ModifierLike[] }).modifiers ?? [];
+  return modifiers.filter(isDecorator);
 }
 
 /** The text range a run of decorators takes, with the whitespace after the last one, so
  *  removing it leaves the next token where the first decorator was. */
-function decoratorRange(decorators: readonly ts.Decorator[], sf: ts.SourceFile): ts.TextRange {
+function decoratorRange(decorators: readonly Decorator[], sf: SourceFile): TextRange {
   const start = decorators[0]!.getStart(sf);
   let end = decorators[decorators.length - 1]!.getEnd();
   while (end < sf.text.length && /[ \t]/.test(sf.text[end]!)) end++;
@@ -105,16 +127,6 @@ function decoratorRange(decorators: readonly ts.Decorator[], sf: ts.SourceFile):
   return { pos: start, end };
 }
 
-/** Whether `options`, the argument after a stage call's function, holds the diagnostic filter
- *  of change 0132 and nothing else, which the rewrite deletes. */
-function filterOnly(options: ts.Expression, sf: ts.SourceFile): boolean {
-  return (
-    ts.isObjectLiteralExpression(options) &&
-    options.properties.length > 0 &&
-    options.properties.every((p) => p.name?.getText(sf) === 'diagnostic')
-  );
-}
-
 /**
  * The edits that turn a stage call into the function declaration it stands for: the text before
  * the wrapped function's parameters becomes the attribute on a line of its own and
@@ -123,16 +135,16 @@ function filterOnly(options: ts.Expression, sf: ts.SourceFile): boolean {
  * The parameters, the return type and the body keep their text, so the other edits of the
  * rewrite inside them still apply. A reason instead for a call the rewrite leaves as written.
  */
-function stageCallEdits(sc: StageCall, sf: ts.SourceFile): { edits: Edit[] } | { why: string } {
+function stageCallEdits(sc: StageCall, sf: SourceFile): { edits: Edit[] } | { why: string } {
   const name = sc.declaration.name.text;
   const fn = sc.fn;
-  if (ts.isFunctionExpression(fn) && fn.name !== undefined && fn.name.text !== name)
+  if (isFunctionExpression(fn) && fn.name !== undefined && fn.name.text !== name)
     return {
       why: `the function "${fn.name.text}" that "${name}" wraps has a name of its own; an entry takes one name`,
     };
-  if (ts.isFunctionExpression(fn) && fn.asteriskToken !== undefined)
+  if (isFunctionExpression(fn) && fn.asteriskToken !== undefined)
     return { why: `the function "${name}" wraps is a generator` };
-  if (fn.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword) === true)
+  if (fn.modifiers?.some((m) => m.kind === SyntaxKind.AsyncKeyword) === true)
     return { why: `the function "${name}" wraps is async` };
   if (sc.options !== undefined && !filterOnly(sc.options, sf))
     return { why: `the options of "${sc.callee}" hold more than the diagnostic filter` };
@@ -148,9 +160,9 @@ function stageCallEdits(sc: StageCall, sf: ts.SourceFile): { edits: Edit[] } | {
   const size = sc.size === undefined ? '' : `(${sc.size.getText(sf)})`;
   const head = `@${sc.callee}${size}\n${indent}${sc.exported ? 'export ' : ''}function ${name}`;
   const edits: Edit[] = [];
-  if (ts.isFunctionExpression(fn)) {
+  if (isFunctionExpression(fn)) {
     // `function vs(` or `function (`: up to the name, or the keyword, and its whitespace.
-    const keyword = fn.getChildren(sf).find((c) => c.kind === ts.SyntaxKind.FunctionKeyword)!;
+    const keyword = fn.getChildren(sf).find((c) => c.kind === SyntaxKind.FunctionKeyword)!;
     let at = fn.name?.getEnd() ?? keyword.getEnd();
     while (at < text.length && /\s/.test(text[at]!)) at++;
     edits.push({ start: stmtStart, end: at, text: head });
@@ -158,7 +170,7 @@ function stageCallEdits(sc: StageCall, sf: ts.SourceFile): { edits: Edit[] } | {
     const at = fn.getStart(sf);
     edits.push({ start: stmtStart, end: at, text: head });
     const children = fn.getChildren(sf);
-    if (!children.some((c) => c.kind === ts.SyntaxKind.OpenParenToken)) {
+    if (!children.some((c) => c.kind === SyntaxKind.OpenParenToken)) {
       // `x => …`: one parameter with no parentheses.
       const p = fn.parameters[0]!;
       edits.push({ start: p.getStart(sf), end: p.getStart(sf), text: '(' });
@@ -169,7 +181,7 @@ function stageCallEdits(sc: StageCall, sf: ts.SourceFile): { edits: Edit[] } | {
     let from = arrow.getStart(sf);
     while (from > 0 && /\s/.test(text[from - 1]!)) from--;
     edits.push({ start: from, end: fn.body.getStart(sf), text: ' ' });
-    if (!ts.isBlock(fn.body)) {
+    if (!isBlock(fn.body)) {
       edits.push({ start: fn.body.getStart(sf), end: fn.body.getStart(sf), text: '{ return ' });
       edits.push({ start: fn.body.getEnd(), end: fn.body.getEnd(), text: '; }' });
     }
@@ -181,17 +193,17 @@ function stageCallEdits(sc: StageCall, sf: ts.SourceFile): { edits: Edit[] } | {
 
 /** Rewrites one file. Pure: the text in, the text out. */
 export function migrateSource(text: string, fileName = 'a.shade.ts'): MigrateResult {
-  const sf = ts.createSourceFile(fileName, text, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS);
+  const sf = parseSourceFile(fileName, text, ScriptKind.TS);
   const edits: Edit[] = [];
   const skipped: string[] = [];
   let changes = 0;
-  const line = (n: ts.Node): number => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
-  const skip = (n: ts.Node, why: string): void => void skipped.push(`line ${line(n)}: ${why}`);
+  const line = (n: Node): number => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
+  const skip = (n: Node, why: string): void => void skipped.push(`line ${line(n)}: ${why}`);
 
   // Attributes on a parameter or a field: the decorators go, the type carries them. A qualifier
   // stays before the parameter (change 0137).
   const rewriteMember = (
-    node: ts.ParameterDeclaration | ts.PropertyDeclaration,
+    node: ParameterDeclaration | PropertyDeclaration,
     what: string,
   ): boolean => {
     const decorators = decoratorsOf(node).filter((d) => ATTRIBUTES.has(partsOf(d, sf).name));
@@ -222,36 +234,25 @@ export function migrateSource(text: string, fileName = 'a.shade.ts'): MigrateRes
     return true;
   };
 
-  const visitParams = (n: ts.Node): void => {
-    if (ts.isParameter(n) && rewriteMember(n, `parameter "${n.name.getText(sf)}"`)) changes++;
-    ts.forEachChild(n, visitParams);
+  const visitParams = (n: Node): void => {
+    if (isParameterDeclaration(n) && rewriteMember(n, `parameter "${n.name.getText(sf)}"`))
+      changes++;
+    n.forEachChild(visitParams);
   };
   visitParams(sf);
 
-  const declared = new Set<string>();
-  const visitDeclared = (n: ts.Node): void => {
-    if (
-      (ts.isClassDeclaration(n) ||
-        ts.isInterfaceDeclaration(n) ||
-        ts.isTypeAliasDeclaration(n) ||
-        ts.isEnumDeclaration(n)) &&
-      n.name !== undefined
-    )
-      declared.add(n.name.text);
-    ts.forEachChild(n, visitDeclared);
-  };
-  visitDeclared(sf);
+  const declared = declaredTypeNames(sf);
   const valueRemedy =
     'the function must return its value, and the call writes [a, b] = f(a, b) for more than one ' +
     '(change 0142)';
-  const visitQualifiers = (n: ts.Node): void => {
-    if (ts.isParameter(n) && ts.isFunctionLike(n.parent)) {
+  const visitQualifiers = (n: Node): void => {
+    if (isParameterDeclaration(n) && isFunctionLike(n.parent)) {
       const written = decoratorsOf(n).filter(
-        (d) => ts.isIdentifier(d.expression) && QUALIFIERS.has(d.expression.text),
+        (d) => isIdentifier(d.expression) && QUALIFIERS.has(d.expression.text),
       );
       const shown = `parameter "${n.name.getText(sf)}"`;
       if (written.length > 0) {
-        const qualifier = (written[0]!.expression as ts.Identifier).text;
+        const qualifier = (written[0]!.expression as Identifier).text;
         if (decoratorsOf(n).some((d) => ATTRIBUTES.has(partsOf(d, sf).name))) {
           skip(n, `${shown} carries @${qualifier} and an attribute: delete @${qualifier} by hand`);
         } else if (!writesAnObject(n.type, sf)) {
@@ -266,10 +267,10 @@ export function migrateSource(text: string, fileName = 'a.shade.ts'): MigrateRes
       }
     }
     if (isQualifierTypeForm(n, declared)) {
-      const ref = n as ts.TypeReferenceNode;
+      const ref = n as TypeReferenceNode;
       const value = ref.typeArguments?.length === 1 ? ref.typeArguments[0] : undefined;
       const p = ref.parent;
-      if (value === undefined || !ts.isParameter(p) || p.type !== ref) {
+      if (value === undefined || !isParameterDeclaration(p) || p.type !== ref) {
         skip(ref, `"${ref.getText(sf)}" is no parameter's type: write the type by hand`);
       } else if (!writesAnObject(value, sf)) {
         skip(p, `parameter "${p.name.getText(sf)}" is ${ref.getText(sf)}: ${valueRemedy}`);
@@ -279,37 +280,29 @@ export function migrateSource(text: string, fileName = 'a.shade.ts'): MigrateRes
       }
       return;
     }
-    ts.forEachChild(n, visitQualifiers);
+    n.forEachChild(visitQualifiers);
   };
   visitQualifiers(sf);
 
   // Fields: a decorated field's attributes go into its type, and the `!` on a field is not
   // written (change 0130, D3). A class stays a class.
-  const visitFields = (n: ts.Node): void => {
-    if (ts.isPropertyDeclaration(n) && ts.isClassLike(n.parent)) {
+  const visitFields = (n: Node): void => {
+    if (isPropertyDeclaration(n) && isClassLikeDeclaration(n.parent)) {
       let changed = rewriteMember(n, `field "${n.name.getText(sf)}"`);
-      if (n.exclamationToken !== undefined) {
-        const bang = n.exclamationToken;
+      const bang = n.postfixToken;
+      if (bang?.kind === SyntaxKind.ExclamationToken) {
         edits.push({ start: bang.getStart(sf), end: bang.getEnd(), text: '' });
         changed = true;
       }
       if (changed) changes++;
     }
-    ts.forEachChild(n, visitFields);
+    n.forEachChild(visitFields);
   };
   visitFields(sf);
 
   // `let q!: T;` is `let q: T;`: a read before an assignment is the compiler's TS8075 either
   // way, and an `out<T>` argument assigns the variable (Rule 7.6, change 0130 D3).
-  const visitLocals = (n: ts.Node): void => {
-    if (ts.isVariableDeclaration(n) && n.exclamationToken !== undefined) {
-      const bang = n.exclamationToken;
-      edits.push({ start: bang.getStart(sf), end: bang.getEnd(), text: '' });
-      changes++;
-    }
-    ts.forEachChild(n, visitLocals);
-  };
-  visitLocals(sf);
+  changes += bangedLocalEdits(sf, edits);
 
   // A built-in value's written type, where it is the type WGSL fixes: `builtin<N, T>` is
   // `builtin<N>`, and an option moves to the second argument (change 0135, decision D1.2). The
@@ -321,12 +314,12 @@ export function migrateSource(text: string, fileName = 'a.shade.ts'): MigrateRes
 
   // Stage calls, at the top of the file and in a namespace: each becomes the function
   // declaration with its stage attribute (change 0130, D1).
-  const visitStatements = (statements: readonly ts.Statement[]): void => {
+  const visitStatements = (statements: readonly Statement[]): void => {
     for (const stmt of statements) {
-      if (ts.isModuleDeclaration(stmt)) {
+      if (isModuleDeclaration(stmt)) {
         let body = stmt.body;
-        while (body !== undefined && ts.isModuleDeclaration(body)) body = body.body;
-        if (body !== undefined && ts.isModuleBlock(body)) visitStatements(body.statements);
+        while (body !== undefined && isModuleDeclaration(body)) body = body.body;
+        if (body !== undefined && isModuleBlock(body)) visitStatements(body.statements);
         continue;
       }
       const sc = stageCallOf(stmt);
@@ -345,8 +338,8 @@ export function migrateSource(text: string, fileName = 'a.shade.ts'): MigrateRes
   // Entries written with the attribute: `export default` is not written, since an entry takes
   // its declaration's name (Rule 8.1, change 0130). A `@diagnostic(…)` among the decorators is
   // deleted (change 0132).
-  const visitFunctions = (n: ts.Node): void => {
-    if (ts.isFunctionDeclaration(n)) {
+  const visitFunctions = (n: Node): void => {
+    if (isFunctionDeclaration(n)) {
       const decorators = decoratorsOf(n);
       const parts = decorators.map((d) => partsOf(d, sf));
       const stage = parts.find((p) => STAGES.has(p.name));
@@ -369,7 +362,7 @@ export function migrateSource(text: string, fileName = 'a.shade.ts'): MigrateRes
           );
         }
       }
-      const defaultKeyword = n.modifiers?.find((m) => m.kind === ts.SyntaxKind.DefaultKeyword);
+      const defaultKeyword = n.modifiers?.find((m) => m.kind === SyntaxKind.DefaultKeyword);
       if (stage !== undefined && defaultKeyword !== undefined) {
         if (n.name === undefined) {
           skip(n, 'an "export default" entry has no name; write "export function k"');
@@ -381,7 +374,7 @@ export function migrateSource(text: string, fileName = 'a.shade.ts'): MigrateRes
         }
       }
     }
-    ts.forEachChild(n, visitFunctions);
+    n.forEachChild(visitFunctions);
   };
   visitFunctions(sf);
 

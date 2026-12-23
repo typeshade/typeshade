@@ -1,6 +1,5 @@
-import type ts from 'typescript';
+import type { Node, SourceFile } from 'typescript/ast';
 import { structT, type ShaderType } from '../../../../core/ir/types.js';
-import { attributeDecoratorsOf } from '../../attribute-types.js';
 import { checkBuiltinStage, checkBuiltinType, type BuiltinStage } from '../../builtin-check.js';
 import { TS_CODES } from '../../codes.js';
 import { authorTypeText } from '../../context.js';
@@ -24,8 +23,8 @@ export function refuseF64EntryIo(
   type: ShaderType,
   what: string,
   place: F64IoPlace,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   if (!containsF64Type(type)) return false;
@@ -39,8 +38,8 @@ export function refuseF64EntryIo(
         `each word on its own, which is not the interpolation of the double`
       : place === 'attribute'
         ? `a vertex attribute is one slot per @location, and only a scalar f64 fits one — ` +
-          `this shape needs more`
-        : `the fp64 pass carries no emulated double in an entry IO struct, whichever ` +
+          `a wider one is not supported yet`
+        : `an emulated double in an entry IO struct is not supported yet, whichever ` +
           `direction it faces` +
           (type.kind === 'f64'
             ? ` — a scalar one rides a bare @location parameter, if that is what you meant`
@@ -68,9 +67,9 @@ export function isVertexPosition(ret: ShaderType): boolean {
 
 export function refuseVertexWithoutPosition(
   ret: ShaderType,
-  node: ts.Node,
+  node: Node,
   name: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   structs: readonly CollectedStruct[],
   written?: ReturnBuiltin,
@@ -105,14 +104,10 @@ export function refuseVertexWithoutPosition(
   );
 }
 
-export function decoratorsOf(node: ts.Node): readonly ts.Decorator[] {
-  return attributeDecoratorsOf(node);
-}
-
 export function checkStructBuiltinFields(
   diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
+  sourceFile: SourceFile,
+  node: Node,
   structName: string,
   structs: readonly CollectedStruct[],
   stage: BuiltinStage,
@@ -152,4 +147,23 @@ export function checkStructBuiltinFields(
     if (!field.builtin) continue;
     checkBuiltinStage(diagnostics, sourceFile, node, field.builtin, stage, direction);
   }
+}
+
+export function refuseComputeResult(
+  ret: ShaderType,
+  entry: string,
+  anchor: Node,
+  sourceFile: SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  if (typeKey(ret) === 'void') return false;
+  pushDiag(
+    diagnostics,
+    sourceFile,
+    anchor,
+    `Entry function "${entry}" is a compute entry, and a compute entry returns nothing ` +
+      `(WGSL): it returns ${authorTypeText(ret)}. Write the value to a storage binding.`,
+    TS_CODES.RETURN_SHAPE,
+  );
+  return true;
 }

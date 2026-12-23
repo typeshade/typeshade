@@ -2,7 +2,7 @@
 // Verifies: Rule 3.9 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.24 (docs/language-design.md; traced in reqs/).
 //
-// The Vite plugin (`typeshade/vite`, change 0009) and `tshc sync`, the two writers of a
+// The Vite plugin (`typeshade/vite`, change 0009) and `typeshade sync`, the two writers of a
 // shader module's host face. `bun test` loads the plugin through
 // `src/testing/bun-typeshade-plugin.ts` (a preload of `bunfig.toml`), so the first case imports a `.shade.ts` the way a host file does and
 // calls what it exports; the rest drive the plugin's hook and the command directly.
@@ -202,7 +202,7 @@ describe('a host file imports a .shade.ts through the plugin', () => {
     // The default export is the program's manifest (Rule 11.10).
     const program = (m as unknown as { default: { schema: number; entries: { name: string }[] } })
       .default;
-    expect(program.schema).toBe(4);
+    expect(program.schema).toBe(5);
     expect(program.entries.map((e) => e.name)).toEqual(['fs']);
   });
 
@@ -352,6 +352,13 @@ describe("a .shade.ts that imports a package's shader module, through the plugin
 });
 
 describe('the plugin hook', () => {
+  it('keeps the TypeScript wasm package out of the dependency optimizer of vite dev', () => {
+    expect(typeshade().config().optimizeDeps).toEqual({
+      include: ['typeshade/runtime', 'typeshade/runtime/internal', 'typeshade/fuse'],
+      exclude: ['@typescript/typescript-wasip1-wasm'],
+    });
+  });
+
   it('records console calls in vite dev, and none in a build', async () => {
     const src = `"use typeshade";
 declare const ys: storage<array<f32>, "read_write">;
@@ -567,7 +574,7 @@ declare const smp: sampler;
   });
 });
 
-describe('tshc sync', () => {
+describe('typeshade sync', () => {
   function memoryHost(files: Record<string, string>, cwd = '/p') {
     const out: string[] = [];
     const err: string[] = [];
@@ -575,6 +582,8 @@ describe('tshc sync', () => {
       cwd,
       readFile: (path) => files[path],
       writeFile: (path, text) => void (files[path] = text),
+      isSymbolicLink: () => false,
+      realPath: (path) => path,
       kind(path) {
         if (files[path] !== undefined) return 'file';
         return Object.keys(files).some((f) => f.startsWith(`${path}/`)) ? 'directory' : undefined;
@@ -610,12 +619,12 @@ describe('tshc sync', () => {
     const files: Record<string, string> = { '/p/src/terrain.shade.ts': TERRAIN };
     const a = memoryHost(files);
     expect(runCli(['sync', '--check'], a.host, info)).toBe(1);
-    expect(a.stderr()).toBe('src/terrain.shade.typeshade.ts is missing; run tshc sync.\n');
+    expect(a.stderr()).toBe('src/terrain.shade.typeshade.ts is missing; run typeshade sync.\n');
     expect(files[VIEW]).toBeUndefined();
     files[VIEW] = '// old\n';
     const b = memoryHost(files);
     expect(runCli(['sync', '--check'], b.host, info)).toBe(1);
-    expect(b.stderr()).toBe('src/terrain.shade.typeshade.ts is stale; run tshc sync.\n');
+    expect(b.stderr()).toBe('src/terrain.shade.typeshade.ts is stale; run typeshade sync.\n');
     expect(files[VIEW]).toBe('// old\n');
   });
 

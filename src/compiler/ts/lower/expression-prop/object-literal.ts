@@ -1,5 +1,21 @@
+import { declaredFieldsOf } from '../../tagged/hierarchy.js';
+import type { Written } from '../../union/ordered-operands.js';
 import { literalStructMemberOf } from '../../union/coerce.js';
-import ts from 'typescript';
+import type {
+  Expression,
+  Node,
+  ObjectLiteralExpression,
+  SourceFile,
+  SpreadAssignment,
+} from 'typescript/ast';
+import {
+  isComputedPropertyName,
+  isIdentifier,
+  isNumericLiteral,
+  isPropertyAssignment,
+  isSpreadAssignment,
+  isStringLiteral,
+} from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { structT, type ShaderType } from '../../../../core/ir/types.js';
@@ -17,10 +33,14 @@ import { TS_CODES } from '../../codes.js';
 import { unknownNameSentence } from '../../unknown-names.js';
 import { hasLiteralMethod } from '../../object-classes/literal-struct.js';
 import { lowerLiteralClass } from '../../object-classes/lower-literal.js';
+import { isShorthandProperty, type ShorthandProperty } from '../../syntax/shorthand-property.js';
+import { lowerIntoPlace } from '../counter-reading.js';
+import { constructFields } from './field-order.js';
+import { lowerFieldValue, placedObjectOf } from './plain-field.js';
 
 export function lowerObjectLiteral(
-  node: ts.ObjectLiteralExpression,
-  sourceFile: ts.SourceFile,
+  node: ObjectLiteralExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   contextualType?: ShaderType,
@@ -34,13 +54,13 @@ export function lowerObjectLiteral(
   }
   const props: LiteralProp[] = [];
   for (const prop of node.properties) {
-    if (ts.isSpreadAssignment(prop)) {
+    if (isSpreadAssignment(prop)) {
       const spread = lowerSpreadInto(prop, sourceFile, scope, diagnostics);
       if (!spread) return undefined;
       props.push(...spread);
       continue;
     }
-    if (ts.isShorthandPropertyAssignment(prop)) {
+    if (isShorthandProperty(prop)) {
       if (prop.objectAssignmentInitializer) {
         pushDiag(
           diagnostics,
@@ -54,7 +74,7 @@ export function lowerObjectLiteral(
       props.push({ name: prop.name.text, value: prop.name, key: prop.name });
       continue;
     }
-    if (!ts.isPropertyAssignment(prop) || !ts.isIdentifier(prop.name)) {
+    if (!isPropertyAssignment(prop) || !isIdentifier(prop.name)) {
       pushDiag(
         diagnostics,
         sourceFile,
@@ -124,7 +144,8 @@ export function lowerObjectLiteral(
     }
   }
   const fieldType = new Map(match.fields.map((f) => [f.name, f.type]));
-  const given: { name: string; expr: Expr; node: ts.Expression | undefined }[] = [];
+  const object = placedObjectOf(node, sourceFile);
+  const given: { name: string; expr: Expr; node: Expression | undefined }[] = [];
   for (const p of props) {
     if ('ready' in p) {
       given.push({ name: p.name, expr: p.ready, node: undefined });
@@ -132,7 +153,7 @@ export function lowerObjectLiteral(
     }
     if (withheld(p)) continue;
     const hint = fieldType.get(p.name);
-    const expr = scope.lower.expression(p.value, sourceFile, scope, diagnostics, hint);
+    const expr = lowerFieldValue(p.value, hint, object, p.name, sourceFile, scope, diagnostics);
     if (!expr) return undefined;
     given.push({ name: p.name, expr, node: p.value });
   }
@@ -175,12 +196,19 @@ export function lowerObjectLiteral(
     }
     args.push(expr);
   }
-  return { op: 'construct', type: structT(match.name), args };
+  const at = new Map(match.fields.map((f, i) => [f.name, i]));
+  const lastWritten = new Map(given.map((g, i) => [g.name, i]));
+  const order = given.flatMap(({ name, expr, node: from }, i): Written[] => {
+    if (lastWritten.get(name) === i) return [{ value: at.get(name)!, from }];
+    return scope.runsCode(expr) ? [{ value: expr, from }] : [];
+  });
+  const made = { op: 'construct', type: structT(match.name), args } as const;
+  return constructFields(made, order, node, sourceFile, scope, diagnostics);
 }
 
 type LiteralProp =
-  | { readonly name: string; readonly value: ts.Expression; readonly key: ts.Node }
-  | { readonly name: string; readonly ready: Expr; readonly at: ts.Node };
+  | { readonly name: string; readonly value: Expression; readonly key: Node }
+  | { readonly name: string; readonly ready: Expr; readonly at: Node };
 
 function isPureRead(e: Expr): boolean {
   switch (e.op) {
@@ -197,8 +225,8 @@ function isPureRead(e: Expr): boolean {
 }
 
 function lowerSpreadInto(
-  prop: ts.SpreadAssignment,
-  sourceFile: ts.SourceFile,
+  prop: SpreadAssignment,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): LiteralProp[] | undefined {
@@ -237,7 +265,8 @@ function lowerSpreadInto(
     );
     return undefined;
   }
-  return struct.fields
+  const origin = scope.classOrigins().find((s) => s.decl.name === struct.name);
+  return (origin === undefined ? struct.fields : declaredFieldsOf(origin))
     .filter(
       (f) =>
         scope.privateField(struct.name, f.name) === undefined &&
@@ -251,30 +280,26 @@ function lowerSpreadInto(
 }
 
 function lowerRecordLiteral(
-  node: ts.ObjectLiteralExpression,
+  node: ObjectLiteralExpression,
   t: ShaderType,
   rec: RecordKeys,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const elem = (t as { elem: ShaderType }).elem;
-  const values = new Map<string, ts.Expression>();
+  const values = new Map<string, Expression>();
   for (const prop of node.properties) {
     let name =
-      ts.isPropertyAssignment(prop) &&
-      (ts.isIdentifier(prop.name) ||
-        ts.isStringLiteral(prop.name) ||
-        (rec.numeric === true && ts.isNumericLiteral(prop.name)))
+      isPropertyAssignment(prop) &&
+      (isIdentifier(prop.name) ||
+        isStringLiteral(prop.name) ||
+        (rec.numeric === true && isNumericLiteral(prop.name)))
         ? prop.name.text
-        : ts.isShorthandPropertyAssignment(prop) && prop.objectAssignmentInitializer === undefined
+        : isShorthandProperty(prop) && prop.objectAssignmentInitializer === undefined
           ? prop.name.text
           : undefined;
-    if (
-      rec.numeric === true &&
-      ts.isPropertyAssignment(prop) &&
-      ts.isComputedPropertyName(prop.name)
-    ) {
+    if (rec.numeric === true && isPropertyAssignment(prop) && isComputedPropertyName(prop.name)) {
       const expr = scope.lower.expression(prop.name.expression, sourceFile, scope, diagnostics);
       if (expr === undefined) return undefined;
       const value = foldConstValue(expr, scope);
@@ -312,7 +337,7 @@ function lowerRecordLiteral(
     }
     values.set(
       name,
-      ts.isPropertyAssignment(prop) ? prop.initializer : (prop.name as ts.Identifier),
+      isPropertyAssignment(prop) ? prop.initializer : (prop as ShorthandProperty).name,
     );
   }
   const missing = rec.keys.filter((k) => !values.has(k));
@@ -330,7 +355,7 @@ function lowerRecordLiteral(
   const args: Expr[] = [];
   for (const k of rec.keys) {
     const v = values.get(k)!;
-    const lowered = scope.lower.expression(v, sourceFile, scope, diagnostics, elem);
+    const lowered = lowerIntoPlace(v, elem, sourceFile, scope, diagnostics);
     if (!lowered) return undefined;
     const fixed = retargetIntLitCtx(lowered, v, elem);
     if (typeKey(fixed.type) !== typeKey(elem)) {
@@ -346,5 +371,7 @@ function lowerRecordLiteral(
     }
     args.push(fixed);
   }
-  return { op: 'construct', type: t, args };
+  const order = [...values].map(([k, from]) => ({ value: rec.keys.indexOf(k), from }));
+  const made = { op: 'construct', type: t, args } as const;
+  return constructFields(made, order, node, sourceFile, scope, diagnostics);
 }

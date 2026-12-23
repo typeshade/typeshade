@@ -1,0 +1,196 @@
+import type { Identifier, Node, Statement } from 'typescript/ast';
+import {
+  isExportDeclaration,
+  isImportDeclaration,
+  isImportEqualsDeclaration,
+  isPropertyAccessExpression,
+  isQualifiedName,
+} from 'typescript/ast/is';
+import { SymbolFlags } from 'typescript/sync';
+import type { Symbol } from 'typescript/sync';
+import { TS_CODES } from '../codes.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import {
+  isArraySize,
+  readsConstantLength,
+  sizeThatNames,
+  symbolRead,
+  type ArraySizes,
+} from './array-sizes.js';
+import { diagnosticInFile } from './host-diagnostic.js';
+import { identifiersIn, isUse } from './identifiers.js';
+import type { LinkSymbols } from './link-symbols.js';
+import type { PlainUses } from './plain-uses.js';
+import { attributeRefusesAlone, readsValue, typeOnlyRefusal } from './type-only.js';
+import type { ProgramFile, SilencedUse, Unit } from './types.js';
+import type { Units } from './units.js';
+
+export interface Use {
+  readonly id: Identifier;
+  readonly span?: Node;
+  readonly unit: Unit;
+  readonly name: string;
+}
+
+export interface UnresolvedSize {
+  readonly file: ProgramFile;
+  readonly id: Identifier;
+}
+
+export interface TypeOnlyRead {
+  readonly file: ProgramFile;
+  readonly id: Identifier;
+  readonly at: Unit | undefined;
+  readonly refusal: TsCompilerDiagnostic;
+}
+
+export interface UseTable {
+  readonly typeOnlyReads: readonly TypeOnlyRead[];
+  readonly written: ReadonlySet<string>;
+  readonly globalsOf: ReadonlyMap<Statement, ReadonlyMap<string, Identifier[]>>;
+  readonly usesOf: ReadonlyMap<ProgramFile, readonly Use[]>;
+  readonly unresolvedSizes: readonly UnresolvedSize[];
+}
+
+export interface UseInputs {
+  readonly files: readonly ProgramFile[];
+  readonly symbols: LinkSymbols;
+  readonly units: Units;
+  readonly sizes: ArraySizes;
+  readonly importsTypeOnly: (symbol: Symbol) => boolean;
+  readonly dead: ReadonlySet<Symbol>;
+  readonly diagnostics: TsCompilerDiagnostic[];
+  readonly silenced: SilencedUse[];
+  readonly plain: PlainUses;
+}
+
+export function silenceUse(
+  silenced: SilencedUse[],
+  file: ProgramFile,
+  id: Identifier,
+  only?: Pick<SilencedUse, 'nameOnly'>,
+): void {
+  const start = id.getStart(file.sf);
+  silenced.push({ file: file.name, start, end: id.getEnd(), name: id.text, ...only });
+}
+
+export function collectUses(inputs: UseInputs): UseTable {
+  const { files, symbols, units, sizes, dead, diagnostics, silenced, plain } = inputs;
+  const typeOnlyReads: TypeOnlyRead[] = [];
+  const written = new Set<string>();
+  const globalsOf = new Map<Statement, Map<string, Identifier[]>>();
+  const usesOf = new Map<ProgramFile, Use[]>();
+  const unresolvedSizes: UnresolvedSize[] = [];
+  const silence = (f: ProgramFile, id: Identifier): void => silenceUse(silenced, f, id);
+  for (const f of files) {
+    const uses: Use[] = [];
+    usesOf.set(f, uses);
+    for (const stmt of f.sf.statements) {
+      if (
+        isImportDeclaration(stmt) ||
+        (isExportDeclaration(stmt) && stmt.moduleSpecifier !== undefined) ||
+        isImportEqualsDeclaration(stmt)
+      ) {
+        continue;
+      }
+      const from = units.unitOfStatement.get(stmt);
+      const g = new Map<string, Identifier[]>();
+      globalsOf.set(stmt, g);
+      for (const id of identifiersIn(stmt)) {
+        written.add(id.text);
+        if (!isUse(id)) continue;
+        const p = id.parent;
+        if (isArraySize(id)) {
+          if (plain.use(f, id, symbols.valueAt(id), true)) continue;
+          const size = sizes.sizeValueOf(id);
+          if (size === 'refused') {
+            silence(f, id);
+            continue;
+          }
+          const named = symbolRead(symbols, id);
+          const target = named && symbols.resolveAlias(named);
+          for (const u of target ? units.unitsOf(target) : []) from?.refs.add(u);
+          if (size === 'local') continue;
+          if (size !== undefined) {
+            uses.push({ id, unit: size.unit, name: size.name });
+            continue;
+          }
+          unresolvedSizes.push({ file: f, id });
+          continue;
+        }
+        let symbol = symbolRead(symbols, id);
+        if (plain.use(f, id, symbol, false)) continue;
+        if (symbol === undefined) {
+          const list = g.get(id.text) ?? [];
+          list.push(id);
+          g.set(id.text, list);
+          continue;
+        }
+        if ((symbol.flags & SymbolFlags.Alias) !== 0) {
+          if (dead.has(symbol)) {
+            silence(f, id);
+            continue;
+          }
+          const target = symbols.resolveAlias(symbol);
+          if (target === undefined) {
+            silence(f, id);
+            continue;
+          }
+          const isValue = readsValue(id) || readsConstantLength(symbols, id);
+          if (isValue && inputs.importsTypeOnly(symbol)) {
+            const named = isPropertyAccessExpression(p) && symbols.isModule(target) ? p.name : id;
+            const read = named === id ? target : symbols.symbolAt(named);
+            const top = read && units.topNameOf(symbols.resolveAlias(read) ?? read);
+            if (!attributeRefusesAlone(id, top)) {
+              const refusal = typeOnlyRefusal(f, id, symbols.declarationsOf(symbol)[0]);
+              typeOnlyReads.push({ file: f, id, at: from, refusal });
+            }
+          }
+          symbol = target;
+        }
+        if (symbols.isModule(symbol)) {
+          const member =
+            isPropertyAccessExpression(p) && p.expression === id
+              ? p.name
+              : isQualifiedName(p) && p.left === id
+                ? p.right
+                : undefined;
+          const topOf = (found: Symbol | undefined) => {
+            const target = found && symbols.resolveAlias(found);
+            return target && units.topNameOf(target);
+          };
+          const top =
+            member &&
+            (topOf(symbols.symbolAt(member)) ??
+              (sizeThatNames(id) && topOf(symbols.memberNamed(symbol, member.text))));
+          if (member === undefined || top === undefined) {
+            diagnostics.push(
+              diagnosticInFile(
+                f,
+                member === undefined ? id : p,
+                `"${id.text}" is a module namespace, read one name at a time ` +
+                  `(${id.text}.name). It is not a value.`,
+                TS_CODES.IMPORT,
+              ),
+            );
+            silence(f, id);
+            continue;
+          }
+          uses.push({ id, span: p, unit: top.unit, name: top.name });
+          from?.refs.add(top.unit);
+          continue;
+        }
+        const top = units.topNameOf(symbol);
+        if (sizeThatNames(id) !== undefined)
+          for (const u of units.unitsOf(symbol)) from?.refs.add(u);
+        if (top !== undefined) {
+          uses.push({ id, unit: top.unit, name: top.name });
+          from?.refs.add(top.unit);
+          continue;
+        }
+        for (const u of units.unitsOf(symbol)) from?.refs.add(u);
+      }
+    }
+  }
+  return { written, globalsOf, usesOf, unresolvedSizes, typeOnlyReads };
+}

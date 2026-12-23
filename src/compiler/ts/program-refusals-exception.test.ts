@@ -35,15 +35,15 @@ export function fs(v: FsIn): vec4 {
 const SAID =
   '"FsIn.n" has no location and the vertex results give "n" none: write location<n, T> on it.';
 
-describe('an imported fragment entry that takes the struct owns its refusal', () => {
-  it('the program that starts from another file shows it only in the imported file', () => {
+describe('an imported fragment entry that takes the struct has a refusal of its own (#1212)', () => {
+  it('the program of another file with a vertex entry shows its refusal in that file', () => {
     const own = compile(sources[LIB]!, { fileName: LIB, readDocument: (n) => sources[n] });
     expect(own.diagnostics.map((d) => [d.fileName, d.code, d.message])).toEqual([
       [LIB, 'TS8010', SAID],
     ]);
     const program = compile(sources[ENTRY]!, { fileName: ENTRY, readDocument: (n) => sources[n] });
     expect(program.diagnostics.map((d) => [d.fileName, d.code, d.message])).toEqual([
-      [LIB, 'TS8010', SAID],
+      [ENTRY, 'TS8010', SAID],
     ]);
     const service = createTypeshadeLanguageService();
     for (const [n, text] of Object.entries(sources)) service.openDocument(n, text);
@@ -53,6 +53,9 @@ describe('an imported fragment entry that takes the struct owns its refusal', ()
         .filter((d) => d.code === 'TS8010')
         .map((d) => [d.uri, d.message]),
     );
-    expect(shown).toEqual([[LIB, SAID]]);
+    expect(shown).toEqual([
+      [ENTRY, SAID],
+      [LIB, SAID],
+    ]);
   });
 });

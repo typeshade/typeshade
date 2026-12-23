@@ -55,7 +55,21 @@ import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { ScriptKind } from 'typescript/ast';
+import type { Node } from 'typescript/ast';
+import { getNameOfDeclaration } from 'typescript/ast/utils';
+import {
+  isClassDeclaration,
+  isEnumDeclaration,
+  isFunctionDeclaration,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isModuleBlock,
+  isModuleDeclaration,
+  isTypeAliasDeclaration,
+  isVariableStatement,
+} from 'typescript/ast/is';
+import { parseSourceFile } from '../../compiler/ts/program/source-file.js';
 import { SHADE_DTS } from '../../language-service/ambient.js';
 import { compile } from '../../compiler/ts/compile.js';
 import { isCanonicalMathFn, resolveMathFn } from '../../compiler/ts/math-alias.js';
@@ -201,7 +215,6 @@ const TYPESHADE_EXTENSIONS: readonly { name: string; reason: string }[] = [
   { name: 'vec2d', reason: 'the short spelling of `vec2f64`, a type name and never a call' },
   { name: 'vec3d', reason: 'the short spelling of `vec3f64`, a type name and never a call' },
   { name: 'vec4d', reason: 'the short spelling of `vec4f64`, a type name and never a call' },
-  { name: 'vec64Tag', reason: 'the brand symbol of the three `f64` vector types' },
 
   // Bindings and module variables. WGSL declares these with `var<uniform>`, `var<storage>`,
   // `var<workgroup>` and `override`, which TypeScript has no syntax to borrow. `var<private>` has
@@ -210,6 +223,7 @@ const TYPESHADE_EXTENSIONS: readonly { name: string; reason: string }[] = [
   { name: 'storage', reason: "declares a binding in WGSL's storage address space" },
   { name: 'workgroup', reason: "declares a module variable in WGSL's workgroup address space" },
   { name: 'override', reason: 'declares a pipeline-overridable constant, WGSL `override`' },
+  { name: 'extern', reason: "declares a global that the host's own shader text supplies" },
 
   // Vectors of bool. WGSL writes `vec2<bool>` and predeclares no alias for it, but every
   // comparison over vectors produces one, so the surface needs a spelling.
@@ -236,7 +250,7 @@ const TYPESHADE_EXTENSIONS: readonly { name: string; reason: string }[] = [
   // and the one spelling (Rule 9.4). The array folds `sum` and `none` left with them.
   {
     name: 'random',
-    reason: 'a hash of its seed, an `f32` in [0, 1); ECMAScript spells a draw `Math.random()`',
+    reason: 'a hash of its seed, an `f32` in [0, 1]; ECMAScript spells a draw `Math.random()`',
   },
   {
     name: 'zip',
@@ -257,7 +271,7 @@ const TYPESHADE_EXTENSIONS: readonly { name: string; reason: string }[] = [
   // earlier row of this name, with another meaning, left the table with change 0007 (#210).
   {
     name: 'ScalarOf',
-    reason: "the scalar a builtin's scalar overload returns, read off its first brand",
+    reason: "the scalar a builtin's scalar overload returns, read off the brands of its arguments",
   },
   { name: 'Mat', reason: 'the matrix brand shape' },
   { name: 'MatColumn', reason: "a matrix column's vector type, per its element" },
@@ -283,6 +297,7 @@ const TYPESHADE_EXTENSIONS: readonly { name: string; reason: string }[] = [
   },
   { name: 'BitcastArg', reason: 'what `bitcast<T>` reads, derived from the type argument' },
   { name: 'VecElemOf', reason: "a vector type's element kind, keyed on `keyof`" },
+  { name: 'VecSwizzles', reason: 'the picks of two to four components of one letter family' },
   { name: 'VecFor2', reason: 'the `vec2` alias of an element type' },
   { name: 'VecFor3', reason: 'the `vec3` alias of an element type' },
   { name: 'VecFor4', reason: 'the `vec4` alias of an element type' },
@@ -331,33 +346,27 @@ interface Declared {
 /** Every name the library declares at the top level, plus the members of any namespace it
  *  declares. Overloads collapse to one entry: it is the NAME that is or is not authorable. */
 function declaredNames(dts: string): Declared[] {
-  const source = ts.createSourceFile(
-    'shade.d.ts',
-    dts,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
+  const source = parseSourceFile('shade.d.ts', dts, ScriptKind.TS);
   const found = new Map<string, Declared>();
-  const record = (name: string, kind: string, node: ts.Node): void => {
+  const record = (name: string, kind: string, node: Node): void => {
     if (found.has(name)) return;
     const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
     found.set(name, { name, kind, line });
   };
-  const walk = (parent: ts.Node): void => {
-    ts.forEachChild(parent, (node) => {
-      if (ts.isFunctionDeclaration(node) && node.name) record(node.name.text, 'function', node);
-      else if (ts.isInterfaceDeclaration(node)) record(node.name.text, 'interface', node);
-      else if (ts.isTypeAliasDeclaration(node)) record(node.name.text, 'type', node);
-      else if (ts.isClassDeclaration(node) && node.name) record(node.name.text, 'class', node);
-      else if (ts.isEnumDeclaration(node)) record(node.name.text, 'enum', node);
-      else if (ts.isVariableStatement(node)) {
+  const walk = (parent: Node): void => {
+    parent.forEachChild((node) => {
+      if (isFunctionDeclaration(node) && node.name) record(node.name.text, 'function', node);
+      else if (isInterfaceDeclaration(node)) record(node.name.text, 'interface', node);
+      else if (isTypeAliasDeclaration(node)) record(node.name.text, 'type', node);
+      else if (isClassDeclaration(node) && node.name) record(node.name.text, 'class', node);
+      else if (isEnumDeclaration(node)) record(node.name.text, 'enum', node);
+      else if (isVariableStatement(node)) {
         for (const declaration of node.declarationList.declarations) {
-          if (ts.isIdentifier(declaration.name)) record(declaration.name.text, 'value', node);
+          if (isIdentifier(declaration.name)) record(declaration.name.text, 'value', node);
         }
-      } else if (ts.isModuleDeclaration(node)) {
+      } else if (isModuleDeclaration(node)) {
         record(node.name.getText(source), 'namespace', node);
-        if (node.body && ts.isModuleBlock(node.body)) walk(node.body);
+        if (node.body && isModuleBlock(node.body)) walk(node.body);
       }
     });
   };
@@ -368,18 +377,13 @@ function declaredNames(dts: string): Declared[] {
 /** The members of one declared interface, by interface name: how `Math.fround` and
  *  `console.warn` are reached, since neither is a top-level name. */
 function interfaceMembers(dts: string, interfaceName: string): string[] {
-  const source = ts.createSourceFile(
-    'shade.d.ts',
-    dts,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
+  const source = parseSourceFile('shade.d.ts', dts, ScriptKind.TS);
   const members: string[] = [];
-  ts.forEachChild(source, (node) => {
-    if (!ts.isInterfaceDeclaration(node) || node.name.text !== interfaceName) return;
+  source.forEachChild((node) => {
+    if (!isInterfaceDeclaration(node) || node.name.text !== interfaceName) return;
     for (const member of node.members) {
-      if (member.name && ts.isIdentifier(member.name)) members.push(member.name.text);
+      const name = getNameOfDeclaration(member);
+      if (name !== undefined && isIdentifier(name)) members.push(name.text);
     }
   });
   return members;
@@ -388,16 +392,10 @@ function interfaceMembers(dts: string, interfaceName: string): string[] {
 /** Every `declare function` of one name, as the list of its parameters' type texts: the
  *  overloads of a constructor, one entry per signature. */
 function functionSignatures(dts: string, name: string): string[][] {
-  const source = ts.createSourceFile(
-    'shade.d.ts',
-    dts,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
+  const source = parseSourceFile('shade.d.ts', dts, ScriptKind.TS);
   const signatures: string[][] = [];
-  ts.forEachChild(source, (node) => {
-    if (!ts.isFunctionDeclaration(node) || node.name?.text !== name) return;
+  source.forEachChild((node) => {
+    if (!isFunctionDeclaration(node) || node.name?.text !== name) return;
     signatures.push(node.parameters.map((p) => (p.type ? p.type.getText(source) : '')));
   });
   return signatures;
@@ -416,22 +414,24 @@ function signatureMessage(name: string, params: readonly string[], why: string):
 }
 
 /** Every signature of `f64` and of the three `vecNf64` constructors that is not one of WGSL's
- *  value-constructor forms (wgsl #value-constructor-builtin-function). `f64(x)` is the one-
- *  argument scalar constructor, as `f32(x)` is. A `vecNf64` takes what `vecN<T>(...)` takes: a
- *  splat (one scalar), N scalar components, or a narrower `f64` vector plus scalar components
- *  that add up to N. A scalar component is spelled `number` (the untyped literal or an `f64`,
- *  which the library types as a branded number); nothing of the family takes an `f32` vector,
- *  since the only thing an f32 vector could be to an f64 constructor is a hi or a lo plane. */
+ *  value-constructor forms (wgsl #value-constructor-builtin-function). `f64` takes nothing (the
+ *  zero value) or one argument, as `f32` does. A `vecNf64` takes what `vecN<T>(...)` takes:
+ *  nothing, a splat (one scalar), N scalar components, a narrower `f64` vector plus scalars that
+ *  add up to N, or one vector of N components to convert. A scalar component is spelled `number`
+ *  (the untyped literal or an `f64`, which the library types as a branded number). No form takes
+ *  an `f32` vector beside another argument: the two could only be a hi and a lo plane. */
 function f64FamilySignatureStrays(dts: string): string[] {
   const out: string[] = [];
   for (const params of functionSignatures(dts, 'f64')) {
-    if (params.length !== 1) {
-      out.push(signatureMessage('f64', params, 'a scalar constructor takes exactly one argument'));
+    if (params.length > 1) {
+      out.push(signatureMessage('f64', params, 'a scalar constructor takes at most one argument'));
     }
   }
   for (const n of [2, 3, 4] as const) {
     const name = `vec${String(n)}f64`;
     for (const params of functionSignatures(dts, name)) {
+      const conversion = new RegExp(`^vec${String(n)}[iub]?$`);
+      if (params.length === 0 || (params.length === 1 && conversion.test(params[0]!))) continue;
       // How many of the N components each parameter supplies, or undefined for a type no
       // constructor form takes (`f32`, `vec2`, `vec2f`, a matrix, …).
       const widths = params.map((type) => {
@@ -628,17 +628,22 @@ describe('the TypeShade allowlist shrinks', () => {
     expect(redundant).toEqual([]);
   });
 
-  it('the rows that are WGSL keywords or reserved words are exactly the three §9.3 records', () => {
+  it('the rows that are WGSL keywords or reserved words are exactly the four §9.3 records', () => {
     // `override` and `discard` are WGSL keywords given the same meaning here, and `mod` is a WGSL
-    // reserved word, a token the specification reserves and gives no meaning. The document's
-    // §9.3 records the three; a new row that collides with either list is recorded there first,
+    // reserved word, a token the specification reserves and gives no meaning, as `extern` is. The
+    // document's §9.3 records the four; a new row that collides with either list is recorded there first,
     // which is what turning this case red asks for.
     const keywords = new Set(wgsl.keywords.names);
     const reserved = new Set(wgsl.reservedWords.names);
     const colliding = TYPESHADE_EXTENSIONS.filter(
       (row) => keywords.has(row.name) || reserved.has(row.name),
     ).map((row) => `${row.name} (${keywords.has(row.name) ? 'keyword' : 'reserved word'})`);
-    expect(colliding).toEqual(['override (keyword)', 'mod (reserved word)', 'discard (keyword)']);
+    expect(colliding).toEqual([
+      'override (keyword)',
+      'extern (reserved word)',
+      'mod (reserved word)',
+      'discard (keyword)',
+    ]);
   });
 
   it('every row is named once and carries a reason', () => {
@@ -724,7 +729,7 @@ describe('the f64 family has the constructor signatures of the type it stands in
     const overloadReport = f64FamilySignatureStrays(asOverload);
     expect(overloadReport).toHaveLength(1);
     expect(overloadReport[0]).toContain('f64(f32, f32)');
-    expect(overloadReport[0]).toContain('exactly one argument');
+    expect(overloadReport[0]).toContain('at most one argument');
 
     const asPlanes = `${SHADE_DTS}\ndeclare function vec2f64(hi: vec2, lo: vec2): vec2f64\n`;
     expect(unaccounted(asPlanes)).toEqual([]);
@@ -742,7 +747,7 @@ describe('the f64 family has the constructor signatures of the type it stands in
       '"use typeshade"\nexport function f(a: f32, b: f32): f64 { return f64(a, b) }\n',
     );
     const codes = result.diagnostics.map((d) => `${d.code} ${d.message}`);
-    expect(codes).toContain('TS8019 f64() expects 1 argument.');
+    expect(codes).toContain('TS8019 f64() expects 1 argument, or none for the zero value.');
     expect(result.wgsl).toBeUndefined();
   });
 });

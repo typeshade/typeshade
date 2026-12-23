@@ -28,15 +28,16 @@
 // WebGPU call wrote nothing fails, since it would match any tier.
 //
 // THE RENDER CASE (issue #392, Rule 11.11). The leg's program tier dispatches each compute entry
-// through `typeshade/runtime`; the render case makes it draw. Three small programs
+// through `typeshade/runtime`; the render case makes it draw. Small programs
 // (`scripts/render-case.ts`) are drawn the way a host draws them: a sky under `compare: 'always'`
 // and `write: false`; indexed draws (a `Uint16Array`, a `Uint32Array`, the host's own `GPUBuffer`
 // for vertices and for indices, three indices the runtime pads) under `compare: 'greater'` over a
-// depth cleared to 0; a second pass that loads colour and depth; and a mesh whose vertices the
-// shader pulls from a storage buffer. Colour and depth are read back and held to a picture
+// depth cleared to 0; a second pass that loads colour and depth; a mesh whose vertices the
+// shader pulls from a storage buffer; bindings in two groups; and a mesh pulled from a table whose
+// rows hold doubles, an `f32` and a `u32`. Colour and depth are read back and held to a picture
 // computed in plain JavaScript. Its instrument is the same frames drawn with `compare: 'less'`,
 // which must differ from that picture. `scripts/render-case.test.ts` holds the picture and the
-// comparison, and both halves' reading of the three programs, without a device.
+// comparison, and both halves' reading of the programs, without a device.
 //
 // THE PASSES LEG (change 0026). An example drawn in several passes has a program per pass, and
 // each is a job of the sweep above under `<example>.<pass>`. After the sweep, the page draws
@@ -119,6 +120,8 @@
 // are, on both compilers and on both tiers that draw, with the varying that shares an entry
 // parameter's name linked across the two stages. Their instrument is the unfixed text, which
 // Tint and ANGLE refused when it was measured (the pull request of #1010), and the cut arm.
+// Two programs of the same list hold declarations of two kinds that get one emitted name (#2577):
+// Tint said `redeclaration of 'A_K'` and ANGLE `'A_K' : redefinition` before the plan respelled one.
 //
 // THE OPEN-LOOP LEG (change 0136, Rules 7.5, 8.19, 13.3). A `for` that is not counted is an open
 // loop, and an entry that writes no return type returns what its body says. The examples hold
@@ -171,11 +174,12 @@
 //      that example's emits before they reach the compilers, and the gate must then fail
 //      NAMING that example and the backend. Never set in CI.
 //
-// Usage:  bun scripts/compile-gate.ts             (from the package root)
-//         TYPESHADE_CHROMIUM=/path/to/headless_shell bun scripts/compile-gate.ts
+// Usage:  bun run gate:compile             (from the package root)
+//         TYPESHADE_CHROMIUM=/path/to/headless_shell bun run gate:compile
 //         — the executable is playwright's installed chromium-headless-shell unless named.
 //
 // Verifies: Rule 1.1, Rule 9.5, Rule 11.3, Rule 11.8, Rule 13.3 (docs/language-design.md; traced in reqs/).
+import { emitModuleAt } from '../src/core/backends/wgsl.js';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { chromium } from 'playwright';
@@ -191,6 +195,11 @@ import { ON_WEBGL2, PROGRAM_CASES } from './compute-case.js';
 import type { EntryReport } from './entry-calls-page.js';
 import { colours, differences, expectedFrame, FRAMES, type FrameName } from './render-case.js';
 import { samplerPairFailures } from './sampler-pair-cases.js';
+import {
+  KERNEL_COLLECTION_CLOSURES,
+  kernelClosureModule,
+  kernelCollectionClosureModule,
+} from './kernel-closure-cases.js';
 import { kernelLengthFailures } from './kernel-length-cases.js';
 import { bareUniformFailures } from './bare-uniform-cases.js';
 import {
@@ -200,6 +209,7 @@ import {
   type UniformStructBlockReport,
 } from './uniform-struct-block-cases.js';
 import { glslLibraryCases } from './glsl-library-cases.js';
+import { hostSymbolCases } from './host-symbol-cases.js';
 import {
   compile,
   compileModuleJs,
@@ -229,6 +239,8 @@ import { gateBrowserSettings, verifyGateGpu } from './gate-browser.js';
 import { RECURSION_SOURCE } from './compile-gate-recursion.js';
 import { TEMPORARY_NAME_SOURCES } from './compile-gate-temporary-names.js';
 import { HELPER_NAME_SOURCES } from './compile-gate-helper-names.js';
+import { STORAGE_COPY_SOURCES } from './compile-gate-storage-copies.js';
+import { WRITTEN_COUNTER_SOURCES } from './compile-gate-written-counter.js';
 import { mutantCorpus, mutantJobs, mutantVerdicts, type MutantInfo } from './mutant-arm.js';
 import {
   CLASS_D_FORMS,
@@ -239,8 +251,19 @@ import {
   type BoundForm,
 } from '../src/testing/const-bind-sources.js';
 import { compactJobs } from './compile-gate-compact.js';
+import { MODULE_OBJECT_NAME_SOURCES } from './compile-gate-module-object-names.js';
 import { rhiConformanceBundle, rhiConformanceVerdicts } from './rhi-conformance-arm.js';
+import { hostCanvasBundle, hostCanvasVerdicts } from './host-canvas-arm.js';
+import type { HostCanvasReport } from './host-canvas-cases.js';
+import { hostLimitsBundle, hostLimitsVerdicts } from './host-limits-arm.js';
+import type { HostLimitsReport } from './host-limits-cases.js';
 import type { RhiConformanceReport } from './rhi-conformance-page.js';
+import {
+  sharedLayoutInPage,
+  sharedLayoutInput,
+  sharedLayoutVerdicts,
+  type SharedLayoutReport,
+} from './shared-layout-arm.js';
 
 interface Job {
   readonly id: string;
@@ -574,7 +597,10 @@ export function pushLocalName(a: array<f32>, out: array<f32>): void {
   for (let i: u32 = 0; i < a.length; i++) { let _p = a[i] * 2.; if (_p > 4.) { out.push(_p); } }
 }
 `;
-const KERNEL_NAMES_WGSL_ONLY: ReadonlySet<string> = new Set(['pushLocalName']);
+const KERNEL_NAMES_WGSL_ONLY: ReadonlySet<string> = new Set([
+  'pushLocalName',
+  ...KERNEL_COLLECTION_CLOSURES,
+]);
 
 /** The WGSL of each function of {@link KERNEL_NAMES_SOURCE}, and the WebGL2 program of its loop
  *  for each function but those of `KERNEL_NAMES_WGSL_ONLY`. */
@@ -584,15 +610,20 @@ function kernelNamesJobs(): Job[] {
     throw new Error(
       `compile-gate: the kernel-names source does not compile: ${r.diagnostics[0]!.message}`,
     );
-  return proveKernels(r.module).map((proof): Job => {
-    const f = r.module.funcs.find((x) => x.name === proof.fn)!;
-    const plan = lowerKernel(f, r.module, proof);
-    const gl = lowerKernelGl(f, r.module, proof);
+  return kernelTextJobs('kernel-names', r.module);
+}
+
+/** The WGSL and the WebGL2 program of each kernel function of `m`, under `<group>/<function>`. */
+function kernelTextJobs(group: string, m: ModuleDecl): Job[] {
+  return proveKernels(m).map((proof): Job => {
+    const f = m.funcs.find((x) => x.name === proof.fn)!;
+    const plan = lowerKernel(f, m, proof);
+    const gl = lowerKernelGl(f, m, proof);
     const wgslOnly = KERNEL_NAMES_WGSL_ONLY.has(proof.fn);
     if ('noGpu' in plan || ('noWebgl2' in gl && !wgslOnly))
-      throw new Error(`compile-gate: kernel-names/${proof.fn} has no GPU or WebGL2 text`);
+      throw new Error(`compile-gate: ${group}/${proof.fn} has no GPU or WebGL2 text`);
     return {
-      id: `kernel-names/${proof.fn}`,
+      id: `${group}/${proof.fn}`,
       wgsl: emitModule(plan.module),
       glsl:
         'noWebgl2' in gl
@@ -616,7 +647,47 @@ declare const out: storage<array<f32>, "read_write">;
 }
 `,
   },
+  {
+    id: 'pass-program/workgroup size that names a respelled constant and override',
+    source: `"use typeshade";
+const as: u32 = 8;
+const active: override<u32> = 4;
+declare const out: storage<array<f32>, "read_write">;
+@compute([as, active]) export function cs(gid: builtin<"global_invocation_id">): void {
+  out[gid.x] = f32(gid.x);
+}
+`,
+  },
 ];
+
+const OVERRIDE_LENGTH_SOURCE = `"use typeshade";
+const n: override<u32> = 2;
+declare const out: storage<array<f32>, "read_write">;
+let w: workgroup<array<f32, n>>;
+@compute([1]) export function cs(): void {
+  w.fill(4.);
+  let k: u32 = 1;
+  k += w.length;
+  for (let i = 0; i < w.length; i++) { out[0] += w[i]; }
+  for (const x of w) { out[1] += x; }
+  out[2] = w.reduce((a, b) => a + b, 0.) + max(w) + w[w.length - 1];
+  out[3] = f32(w.length) + f32(w.indexOf(4.)) + f32(k);
+}
+`;
+
+function overrideLengthJobs(): Job[] {
+  const c = compile(OVERRIDE_LENGTH_SOURCE, { fileName: 'override-length.shade.ts' });
+  const errors = c.diagnostics.filter((d) => d.category === 'error');
+  if (errors.length > 0)
+    throw new Error(`compile-gate: override-length does not compile: ${errors[0]!.message}`);
+  return (['O0', 'O2'] as const).map((level): Job => ({
+    id: `override-length/${level}`,
+    wgsl: emitModuleAt(c.module, level),
+    glsl: null,
+    pipeline: null,
+    pipelineSkip: 'a compute entry with workgroup memory',
+  }));
+}
 
 /** The WGSL of each compute entry of {@link PASS_PROGRAM_SOURCES} and the vertex stage of its
  *  WebGL2 pass program (#2103). Its block names are what the host passes to
@@ -648,6 +719,16 @@ function glslLibraryJobs(): Job[] {
   }));
 }
 
+function hostSymbolJobs(): Job[] {
+  return hostSymbolCases().map((c): Job => ({
+    id: c.id,
+    wgsl: c.wgsl,
+    glsl: { vertex: c.vertex, fragment: c.fragment },
+    pipeline: null,
+    pipelineSkip: "a module joined with the host's own shader text (change 0209)",
+  }));
+}
+
 const PASS_PROGRAM_FS = `#version 300 es
 precision highp float;
 out vec4 c;
@@ -668,12 +749,13 @@ const PASS_EXAMPLES = ALL_EXAMPLES.flatMap((ex) =>
 
 /** A module that declares and calls `fract`, `sqrt`, `exp2` and `f32`, beside the builtins of the
  *  same names: `random()` expands to a call of the builtin `fract`, `Math.sqrt` is the builtin `sqrt`,
- *  and a call of `f32` is the cast, which no declaration of the name takes (Rule 9.5). */
+ *  and `Math.fround` of an integer is the builtin conversion `f32`, which a call of `f32` is not
+ *  beside the declaration (Rule 9.5, change 0206). */
 const DECLARED_NAMES_SOURCE = `"use typeshade";
 function fract(x: f32): f32 { return x - floor(x) + 0.5; }
 function sqrt(x: f32): f32 { return x * x; }
 function exp2(x: f32): f32 { return x * 3.; }
-function f32(x: f32): f32 { return x; }
+function f32(x: f32): f32 { return x * 0.5; }
 interface VsOut {
   pos: builtin<"position">;
   uv: location<0, vec2>;
@@ -682,7 +764,7 @@ interface Color {
   color: location<0, vec4>;
 }
 @vertex export function vs(i: builtin<"vertex_index">): VsOut {
-  const x = f32(i) * 0.25;
+  const x = Math.fround(i) * 0.25;
   return { pos: vec4(fract(x), sqrt(x), 0., 1.), uv: vec2(exp2(x), x) };
 }
 @fragment export function fs(v: VsOut): Color {
@@ -1279,6 +1361,59 @@ const SHADOWED_CALL_CLASS = `class Voice {
 
 const SHADOWED_CALL_SOURCES: readonly { readonly id: string; readonly source: string }[] = [
   {
+    id: 'shared-name/a function beside a constant of a namespace and one beside a static field',
+    source: shadowedCallSource({
+      declarations: `namespace A {
+  export const K: f32 = 2.;
+}
+class B {
+  static t: f32 = 3.;
+}
+function A_K(y: f32): f32 {
+  let s = 0.;
+  for (let i = 0; i < 3; i++) { s += y * f32(i); }
+  return s;
+}
+function B_t(y: f32): f32 {
+  let s = 1.;
+  for (let i = 0; i < 3; i++) { s *= y + f32(i); }
+  return s;
+}`,
+      fragment: `@fragment export function fs(uv: location<0, vec2>): vec4 {
+  B.t = B.t + uv.x;
+  return vec4(A.K + A_K(uv.x), B.t + B_t(uv.y), 0., 1.);
+}`,
+    }),
+  },
+  {
+    id: 'shared-name/a class beside a function and a class beside a constant',
+    source: shadowedCallSource({
+      declarations: `class A_K {
+  v: f32 = 9.;
+}
+namespace A {
+  export function K(y: f32): f32 {
+    let s = 0.;
+    for (let i = 0; i < 3; i++) { s += y * f32(i); }
+    return s;
+  }
+}
+namespace B {
+  export class K {
+    v: f32 = 4.;
+  }
+}
+const B_K: f32 = 5.;`,
+      fragment: `@fragment export function fs(uv: location<0, vec2>): vec4 {
+  const a = new A_K();
+  const b = new B.K();
+  a.v += uv.x;
+  b.v += uv.y;
+  return vec4(a.v + A.K(uv.x), b.v + B_K, 0., 1.);
+}`,
+    }),
+  },
+  {
     id: 'shadowed-call/helper parameter',
     source: shadowedCallSource({
       declarations: `${SHADOWED_CALL_CLASS}
@@ -1400,9 +1535,33 @@ const TEMPORARY_NAME_EXAMPLES = TEMPORARY_NAME_SOURCES.map(({ id, source }) => {
   return { id, module: c.module, renderable: true };
 });
 
+/** The programs that read a storage array whole (#2483), judged as examples are. */
+const STORAGE_COPY_EXAMPLES = STORAGE_COPY_SOURCES.map(({ id, source }) => {
+  const c = compile(source);
+  const errors = c.diagnostics.filter((d) => d.category === 'error');
+  if (errors.length > 0) throw new Error(`${id} does not compile: ${errors[0]!.message}`);
+  return { id, module: c.module, renderable: true };
+});
+
 /** The programs where an authored name has the spelling of a helper the compiler adds (#2141,
  *  Rule 3.2), judged as examples are. */
 const HELPER_NAME_EXAMPLES = HELPER_NAME_SOURCES.map(({ id, source }) => {
+  const c = compile(source);
+  const errors = c.diagnostics.filter((d) => d.category === 'error');
+  if (errors.length > 0) throw new Error(`${id} does not compile: ${errors[0]!.message}`);
+  return { id, module: c.module, renderable: true };
+});
+
+/** The programs where a parameter has the name of a module object (#2628), judged as examples are. */
+const MODULE_OBJECT_NAME_EXAMPLES = MODULE_OBJECT_NAME_SOURCES.map(({ id, source }) => {
+  const c = compile(source);
+  const errors = c.diagnostics.filter((d) => d.category === 'error');
+  if (errors.length > 0) throw new Error(`${id} does not compile: ${errors[0]!.message}`);
+  return { id, module: c.module, renderable: true };
+});
+
+/** The programs whose loop counter a call takes by reference (#2692), judged as examples are. */
+const WRITTEN_COUNTER_EXAMPLES = WRITTEN_COUNTER_SOURCES.map(({ id, source }) => {
   const c = compile(source);
   const errors = c.diagnostics.filter((d) => d.category === 'error');
   if (errors.length > 0) throw new Error(`${id} does not compile: ${errors[0]!.message}`);
@@ -2436,9 +2595,12 @@ function readableJobs(): Job[] {
     ...ENTRY_WRAPPER_EXAMPLES,
     ...MOVED_LOCAL_EXAMPLES,
     ...ENDLESS_LOOP_EXAMPLES,
+    ...MODULE_OBJECT_NAME_EXAMPLES,
     ...SHADOWED_CALL_EXAMPLES,
     ...TEMPORARY_NAME_EXAMPLES,
     ...HELPER_NAME_EXAMPLES,
+    ...STORAGE_COPY_EXAMPLES,
+    ...WRITTEN_COUNTER_EXAMPLES,
     ...CONST_CALL_EXAMPLES,
     ...CONST_BIND_EXAMPLES,
     ...ENTRY_IO_EXAMPLES,
@@ -2463,8 +2625,12 @@ function readableJobs(): Job[] {
       kernelJobs(),
       deviceRangeJobs(),
       kernelNamesJobs(),
+      kernelTextJobs('kernel-closures', kernelClosureModule()),
+      kernelTextJobs('kernel-closures', kernelCollectionClosureModule()),
       passProgramJobs(),
+      overrideLengthJobs(),
       glslLibraryJobs(),
+      hostSymbolJobs(),
       declaredNamesJobs(),
       refusedSpellingJobs(),
       wrapperSpellingJobs(),
@@ -2493,12 +2659,24 @@ function wantedFeatures(): string[] {
 }
 
 /** A page on loopback — a secure context, so `navigator.gpu` exists. Serves one empty document. */
-function serve(entries: string, rhi: string): Promise<Server> {
+function serve(
+  entries: string,
+  rhi: string,
+  hostCanvas: string,
+  hostLimits: string,
+): Promise<Server> {
+  const scripts = new Map([
+    ['/entries.js', entries],
+    ['/rhi.js', rhi],
+    ['/host-canvas.js', hostCanvas],
+    ['/host-limits.js', hostLimits],
+  ]);
   return new Promise((resolveServer) => {
     const server = createServer((req, res) => {
-      if (req.url === '/entries.js' || req.url === '/rhi.js') {
+      const script = scripts.get(req.url ?? '');
+      if (script !== undefined) {
         res.setHeader('content-type', 'text/javascript; charset=utf-8');
-        res.end(req.url === '/rhi.js' ? rhi : entries);
+        res.end(script);
         return;
       }
       res.setHeader('content-type', 'text/html; charset=utf-8');
@@ -3624,9 +3802,9 @@ function f32(x: f32): f32 { return 7.; }
 }
 `,
     initial: [0, 1.25, 0, 0, 0, 0],
-    // The declarations, the builtin `sqrt` a `Math.sqrt` is (the root of 1.25), `random()` reaching the
-    // builtin `fract` (a declaration of it would make it 99), and the cast `f32` is.
-    means: [99, 1.25, 101.25 + Math.sqrt(1.25), 3.75, [0, 1], 3],
+    // The declarations, `f32` among them, the builtin `sqrt` a `Math.sqrt` is (the root of 1.25),
+    // and `random()` reaching the builtin `fract` (a declaration of it would make it 99).
+    means: [99, 1.25, 101.25 + Math.sqrt(1.25), 3.75, [0, 1], 7],
   },
   {
     id: 'const-exprs',
@@ -3914,7 +4092,12 @@ async function main(): Promise<number> {
   }
 
   const bundle = await entryBundle();
-  const server = await serve(bundle.js, await rhiConformanceBundle());
+  const server = await serve(
+    bundle.js,
+    await rhiConformanceBundle(),
+    await hostCanvasBundle(),
+    await hostLimitsBundle(),
+  );
   const port = (server.address() as AddressInfo).port;
   const browser = await chromium.launch(browserSettings.launch).catch((error: unknown) => {
     server.close();
@@ -3923,12 +4106,16 @@ async function main(): Promise<number> {
   let report: PageReport;
   let entryReport: EntryReport;
   let rhiReport: RhiConformanceReport;
+  let hostCanvasReport: HostCanvasReport;
+  let hostLimitsReport: HostLimitsReport;
   let graphReport: GraphVerdict[];
   let gpuGraphReport: GpuGraphVerdict[];
   let valueReport: { id: string; out: number[]; errors: string[] }[];
   let pixelReport: { pixel: number[]; errors: string[] };
   let structBlockReport: UniformStructBlockReport;
   const structBlockInput = uniformStructBlockInput();
+  let sharedReport: SharedLayoutReport;
+  const sharedInput = sharedLayoutInput();
   const allGraphs = graphs();
   let primaryFailed = false;
   try {
@@ -3976,6 +4163,8 @@ struct Out { @builtin(position) pos: vec4<f32> }
       fragment: compile(FRAGMENT_VALUE_SOURCE).glsl?.fragment ?? '',
     });
     structBlockReport = await page.evaluate(uniformStructBlocksInPage, structBlockInput);
+    // The shared layout leg (change 0210): two modules of one layout file, one bind group.
+    sharedReport = await page.evaluate(sharedLayoutInPage, sharedInput);
     // The entry-call leg (Rule 8.24): the examples' entries, called through their generated
     // host modules on every tier.
     await page.addScriptTag({ url: '/entries.js', type: 'module' });
@@ -3990,6 +4179,16 @@ struct Out { @builtin(position) pos: vec4<f32> }
       (
         globalThis as unknown as { __runRhiConformance(): Promise<RhiConformanceReport> }
       ).__runRhiConformance(),
+    );
+    await page.addScriptTag({ url: '/host-canvas.js', type: 'module' });
+    await page.waitForFunction(() => '__runHostCanvas' in globalThis);
+    hostCanvasReport = await page.evaluate(() =>
+      (globalThis as unknown as { __runHostCanvas(): Promise<HostCanvasReport> }).__runHostCanvas(),
+    );
+    await page.addScriptTag({ url: '/host-limits.js', type: 'module' });
+    await page.waitForFunction(() => '__runHostLimits' in globalThis);
+    hostLimitsReport = await page.evaluate(() =>
+      (globalThis as unknown as { __runHostLimits(): Promise<HostLimitsReport> }).__runHostLimits(),
     );
   } catch (error) {
     primaryFailed = true;
@@ -4097,6 +4296,9 @@ struct Out { @builtin(position) pos: vec4<f32> }
     `uniform struct blocks (std140 offsets): ${String(structBlockReport.rows.length)} blocks linked on WebGL2, offsets, strides and sizes against reflect() · failures: ${String(blockFailures.length)}`,
   );
   failures += rhiConformanceVerdicts(rhiReport);
+  failures += sharedLayoutVerdicts(sharedInput, sharedReport);
+  failures += hostCanvasVerdicts(hostCanvasReport);
+  failures += hostLimitsVerdicts(hostLimitsReport);
   const withGlsl = examplesOnly.filter((v) => v.glslErrors !== null).length;
   const withPipeline = examplesOnly.filter((v) => v.pipelineErrors !== null).length;
   console.log(

@@ -1,4 +1,6 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { BinaryExpression, SourceFile } from 'typescript/ast';
+import { isIdentifier } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import { TS_CODES } from '../codes.js';
@@ -6,17 +8,18 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { pushDiag } from '../lower/class-methods/push-diag.js';
 import { tagEligible } from './eligible.js';
 import { tagTest } from './convert.js';
+import { classTested } from './lost-classes.js';
 import { isTaggedBase, wantTag } from './state.js';
 import { unionInstanceOf } from '../union/instance.js';
 
 export function lowerTypeTest(
-  node: ts.BinaryExpression,
+  node: BinaryExpression,
   refusal: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  if (node.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword && ts.isIdentifier(node.right)) {
+  if (node.operatorToken.kind === SyntaxKind.InstanceOfKeyword && isIdentifier(node.right)) {
     const tested = scope.structByName(node.right.text);
     const value =
       tested === undefined ? undefined : scope.lower.expression(node.left, sourceFile, scope, []);
@@ -24,6 +27,7 @@ export function lowerTypeTest(
     if (held !== undefined) return held;
     if (tested !== undefined && value?.type.kind === 'struct') {
       const base = value.type.name;
+      classTested(tested.name, sourceFile, scope);
       if (
         isTaggedBase(sourceFile, base) &&
         (base === tested.name ||

@@ -1,7 +1,7 @@
 // Verifies: Rule 12.4, Rule 12.5, Rule 12.7 (docs/language-design.md; traced in reqs/).
+import { analysisOf } from './diagnostics-fixtures.js';
 import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
-import { compileTsSource } from '../compiler/ts/source-file.js';
 import { mergeDiagnostics } from './diagnostics.js';
 import { analyzeSourceFile, createTypeshadeLanguageServiceWith } from './service.js';
 import type { TypeshadeDiagnostic } from './types.js';
@@ -142,7 +142,7 @@ describe('module-variable mistakes have one diagnostic (#321 control#18)', () =>
 
 describe('module-variable merging requires the exact code, declaration and location', () => {
   const source = shader('let seed: perInvocation<u32>; let other: perInvocation<u32>;');
-  const analysis = compileTsSource(source, { fileName: URI, emit: false });
+  const analysis = analysisOf(source, URI);
   const nameStart = source.indexOf('perInvocation');
   const make = (code: string | number, start: number, length: number): TypeshadeDiagnostic => ({
     uri: URI,
@@ -159,7 +159,7 @@ describe('module-variable merging requires the exact code, declaration and locat
   const typescript = make(2304, nameStart, 'perInvocation'.length);
   const compiler = make('TS8033', nameStart, 'perInvocation<u32>'.length);
   const merge = (t = typescript, c = compiler, a: typeof analysis | undefined = analysis) =>
-    mergeDiagnostics(analysis.sourceFile, [t], [c], a, undefined);
+    mergeDiagnostics(analysis.tree, [t], [c], a, undefined);
 
   it('merges matching error codes at the wrapper and its name', () => {
     expect(merge()).toEqual([compiler]);
@@ -178,11 +178,11 @@ describe('module-variable merging requires the exact code, declaration and locat
   });
   it('keeps diagnostics without compiler analysis', () => {
     expect(
-      mergeDiagnostics(analysis.sourceFile, [typescript], [compiler], undefined, undefined),
+      mergeDiagnostics(analysis.tree, [typescript], [compiler], undefined, undefined),
     ).toHaveLength(2);
   });
   it('keeps diagnostics when the analysis is stale', () => {
-    const stale = compileTsSource(source + '\n', { fileName: URI, emit: false });
+    const stale = analysisOf(source + '\n', URI);
     expect(merge(typescript, compiler, stale)).toHaveLength(2);
   });
   it('keeps an error at a different declaration', () => {
@@ -208,11 +208,11 @@ describe('module-variable merging requires the exact code, declaration and locat
     'does not pair TS%s with an unrelated TS8033 at the same name',
     (code, body, name) => {
       const text = shader(body);
-      const a = compileTsSource(text, { fileName: URI, emit: false });
+      const a = analysisOf(text, URI);
       const start = text.lastIndexOf(name);
       const t = make(code, start, name.length);
       const c = make('TS8033', start, name.length);
-      expect(mergeDiagnostics(a.sourceFile, [t], [c], a, undefined)).toEqual([t, c]);
+      expect(mergeDiagnostics(a.tree, [t], [c], a, undefined)).toEqual([t, c]);
     },
   );
 });

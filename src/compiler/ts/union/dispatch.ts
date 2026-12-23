@@ -1,6 +1,6 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import type ts from 'typescript';
+import type { Expression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey, u32T } from '../../../core/ir/types.js';
@@ -12,15 +12,16 @@ import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { once } from '../lower/optional-values/operands.js';
 import { unionOf } from './coerce.js';
+import { afterOperands } from './ordered-operands.js';
 import { mayBeUnionMember, unionMembers, unionSlotName, unionT } from './registry.js';
 
 export interface TaggedOperand {
-  readonly node: ts.Expression;
+  readonly node: Expression;
   readonly value: Expr;
 }
 
 export interface CaseOperand {
-  readonly node: ts.Expression;
+  readonly node: Expression;
   readonly member: ShaderType | undefined;
   readonly value: Expr;
 }
@@ -71,11 +72,11 @@ export const canHoldUnion = (types: readonly ShaderType[]): boolean =>
   types.every(mayBeUnionMember);
 
 export function dispatchOnTags(
-  site: ts.Expression,
+  site: Expression,
   operands: readonly TaggedOperand[],
   how: CaseLowering,
   scope: LoweringScope,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   if (!scope.canHoist()) {
@@ -146,7 +147,11 @@ export function dispatchOnTags(
       default: inner[count - 1]!,
     };
   };
-  return build(0, []);
+  return afterOperands(
+    build(0, []),
+    settled.map((s) => ({ node: s.operand.node, value: s.value })),
+    scope,
+  );
 }
 
 function indexOf(prefix: readonly number[], counts: readonly number[]): number {

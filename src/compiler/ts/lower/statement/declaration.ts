@@ -1,4 +1,13 @@
-import ts from 'typescript';
+import { NodeFlags } from 'typescript/ast';
+import type {
+  Node,
+  SourceFile,
+  VariableDeclaration,
+  VariableDeclarationList,
+  VariableStatement,
+} from 'typescript/ast';
+import { asOneUnit } from '../../sequence/moved.js';
+import { withSpan } from '../../span.js';
 import type { Stmt } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
@@ -7,8 +16,8 @@ import { localFunctionOf } from '../local-functions/model.js';
 import { lowerDeclarationKind } from './declaration-kind.js';
 
 export function lowerVariableStatement(
-  node: ts.VariableStatement,
-  sourceFile: ts.SourceFile,
+  node: VariableStatement,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | Stmt[] | undefined {
@@ -16,17 +25,18 @@ export function lowerVariableStatement(
 }
 
 export function lowerDeclarationList(
-  list: ts.VariableDeclarationList,
-  statement: ts.Node,
-  sourceFile: ts.SourceFile,
+  list: VariableDeclarationList,
+  statement: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-  declarations: readonly ts.VariableDeclaration[] = list.declarations,
+  declarations: readonly VariableDeclaration[] = list.declarations,
 ): Stmt | Stmt[] | undefined {
-  const isConst = (list.flags & ts.NodeFlags.Const) !== 0;
+  const isConst = (list.flags & NodeFlags.Const) !== 0;
   const single = declarations.length === 1;
   const results: Stmt[] = [];
   for (const decl of declarations) {
+    const mark = scope.hoistMark();
     const one = lowerVariableDeclaration(
       decl,
       isConst,
@@ -35,20 +45,22 @@ export function lowerDeclarationList(
       diagnostics,
       single ? statement : decl,
     );
-    if (Array.isArray(one)) results.push(...one);
-    else if (one) results.push(one);
+    const lowered = one === undefined ? [] : Array.isArray(one) ? one : [one];
+    const moved = single ? [] : scope.takeHoisted(mark);
+    for (const s of moved) withSpan(s, sourceFile, statement);
+    results.push(...asOneUnit(moved, lowered));
   }
   if (results.length === 0) return undefined;
   return results.length === 1 ? results[0] : results;
 }
 
 function lowerVariableDeclaration(
-  decl: ts.VariableDeclaration,
+  decl: VariableDeclaration,
   isConst: boolean,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-  spanNode: ts.Node = decl,
+  spanNode: Node = decl,
 ): Stmt | Stmt[] | undefined {
   if (localFunctionOf(decl) !== undefined) return undefined;
   if (decl.initializer !== undefined) {

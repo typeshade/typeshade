@@ -1,20 +1,33 @@
 import { markInferredRead } from '../use-inference.js';
-import { peekingReads } from '../abstract-const.js';
-import ts from 'typescript';
+import { peek } from './peek.js';
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Node, PropertyAccessExpression, SourceFile } from 'typescript/ast';
+import {
+  isClassLikeDeclaration,
+  isInterfaceDeclaration,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { irNameOf, type LoweringScope } from '../context.js';
 import { TS_CODES } from '../codes.js';
 import { withSpan } from '../span.js';
-import { accessorFnName, emittedMemberName } from '../class-names/member-names.js';
-import { classFunctionOf, isCollidedFunction, type ClassFunction } from './class-methods/model.js';
+import { accessorFnName } from '../class-names/member-names.js';
+import { staticName, writtenOwner } from '../class-names/static-fields.js';
+import {
+  classFunctionOf,
+  declaringClassOf,
+  isCollidedFunction,
+  type ClassFunction,
+} from './class-methods/model.js';
 import { mutatingReceiver } from './class-methods/mutating.js';
 import {
   inheritedPrivateStaticField,
   inheritedStaticWrite,
-  staticConstantWrite,
-  staticFieldBinding,
+  constantWrite,
+  ownStaticBinding,
   staticFieldRead,
+  namespaceOwnerOf,
   staticOwnerOf,
   unparen,
 } from './static-field-access.js';
@@ -23,12 +36,12 @@ import {
   checkPrivateAccess,
   checkStaticFieldAccess,
   classLabel,
-  declaringClass,
   memberFunctionOf,
   pushDiag,
   visibleField,
 } from './class-access/checks.js';
 import { getterOf } from '../tagged/dispatch.js';
+import { memberPicked } from '../tagged/lost-classes.js';
 import { contractGetterRead } from '../tagged/contract-member.js';
 import { optionalMemberTest } from '../tagged/optional-member.js';
 import { contractSetterTarget } from '../tagged/contract-setter.js';
@@ -39,10 +52,10 @@ import { superAccessorTarget } from './class-access/super-access.js';
 import { emittedCallee } from '../emitted-callee.js';
 
 export function lowerAccessorRead(
-  node: ts.PropertyAccessExpression,
+  node: PropertyAccessExpression,
   struct: string,
   base: Expr | undefined,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined | 'none' {
@@ -63,11 +76,11 @@ export function lowerAccessorRead(
     const taken = emittedCallee(scope, accessorFnName(struct, 'get', written));
     return taken !== undefined && isCollidedFunction(taken) ? undefined : 'none';
   }
-  const shown = `${struct}.${written}`;
+  const shown = `${writtenOwner(struct, sourceFile)}.${written}`;
   if (
     !checkPrivateAccess(
       written,
-      declaringClass(found.cf),
+      declaringClassOf(found.cf),
       struct,
       node.name,
       sourceFile,
@@ -126,15 +139,15 @@ function readsOnly(e: Expr): boolean {
 }
 
 export function lowerAccessorTarget(
-  left: ts.Expression,
+  left: Expression,
   reads: boolean,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): AccessorTarget | undefined | 'not-an-accessor' {
   const node = unparen(left);
-  if (!ts.isPropertyAccessExpression(node)) return 'not-an-accessor';
-  if (node.expression.kind === ts.SyntaxKind.SuperKeyword) {
+  if (!isPropertyAccessExpression(node)) return 'not-an-accessor';
+  if (node.expression.kind === SyntaxKind.SuperKeyword) {
     return superAccessorTarget(node, reads, sourceFile, scope, diagnostics);
   }
   const written = node.name.text;
@@ -142,15 +155,15 @@ export function lowerAccessorTarget(
   const owner = staticOwnerOf(obj, scope);
   let struct: string;
   if (owner !== undefined) {
-    if (staticFieldRead(owner, written, scope, sourceFile) !== undefined) return 'not-an-accessor';
+    if (staticFieldRead(owner, node, scope, sourceFile) !== undefined) return 'not-an-accessor';
     struct = owner;
   } else {
-    const peek = peekingReads(() => scope.lower.expression(obj, sourceFile, scope, []));
-    if (peek === undefined || peek.type.kind !== 'struct') return 'not-an-accessor';
-    if (visibleField(peek.type.name, written, node.name, scope) !== undefined) {
+    const seen = peek(obj, sourceFile, scope);
+    if (seen === undefined || seen.type.kind !== 'struct') return 'not-an-accessor';
+    if (visibleField(seen.type.name, written, node.name, scope) !== undefined) {
       return 'not-an-accessor';
     }
-    struct = peek.type.name;
+    struct = seen.type.name;
   }
   const isStatic = owner !== undefined;
   if (!isStatic) {
@@ -159,6 +172,7 @@ export function lowerAccessorTarget(
   }
   const getter = memberFunctionOf(struct, written, 'get', scope);
   const setter = memberFunctionOf(struct, written, 'set', scope);
+  if (!isStatic) memberPicked(struct, written, 'set', sourceFile, scope);
   const usable = (
     f: { cf: ClassFunction } | undefined,
   ): f is { decl: FuncDecl; cf: ClassFunction } =>
@@ -167,11 +181,11 @@ export function lowerAccessorTarget(
   const set = usable(setter) ? setter : undefined;
   const either = set ?? get;
   if (either === undefined) return 'not-an-accessor';
-  const shown = `${struct}.${written}`;
+  const shown = `${writtenOwner(struct, sourceFile)}.${written}`;
   if (
     !checkPrivateAccess(
       written,
-      declaringClass(either.cf),
+      declaringClassOf(either.cf),
       struct,
       node.name,
       sourceFile,
@@ -272,8 +286,8 @@ export function finishAccessorWrite(
 
 export function refuseReadonlyWrite(
   target: Expr,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
@@ -283,9 +297,9 @@ export function refuseReadonlyWrite(
   const owner = scope.owner();
   const cf = owner === undefined ? undefined : classFunctionOf(owner);
   if (cf?.kind === 'ctor' && cf.node !== undefined && cf.node.parent === cls) return false;
-  const reason = ts.isClassLike(cls)
+  const reason = isClassLikeDeclaration(cls)
     ? `so only the constructor of "${classLabel(cls, target.base.type.name)}" may assign it`
-    : `and ${ts.isInterfaceDeclaration(cls) ? 'an interface' : 'an object type'} has no constructor that may assign it`;
+    : `and ${isInterfaceDeclaration(cls) ? 'an interface' : 'an object type'} has no constructor that may assign it`;
   pushDiag(
     diagnostics,
     sourceFile,
@@ -297,21 +311,21 @@ export function refuseReadonlyWrite(
 }
 
 export function lowerStaticFieldTarget(
-  node: ts.PropertyAccessExpression,
-  sourceFile: ts.SourceFile,
+  node: PropertyAccessExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   into = false,
 ): Expr | 'refused' | undefined {
-  const staticOwner = staticOwnerOf(node.expression, scope);
+  const staticOwner = staticOwnerOf(node.expression, scope) ?? namespaceOwnerOf(node, scope);
   if (staticOwner === undefined) return undefined;
   const written = node.name.text;
-  const read = into ? staticFieldRead(staticOwner, written, scope, sourceFile) : undefined;
+  const read = into ? staticFieldRead(staticOwner, node, scope, sourceFile) : undefined;
   const owner = read?.declaredOn ?? staticOwner;
-  const b = read?.binding ?? staticFieldBinding(owner, written, scope, sourceFile);
+  const b = read?.binding ?? ownStaticBinding(owner, node, scope, sourceFile);
   if (b === undefined) {
-    if (scope.declarationRefused(`${owner}_${emittedMemberName(written)}`)) return 'refused';
-    const inherited = inheritedStaticWrite(owner, written, scope, sourceFile);
+    if (scope.declarationRefused(staticName(owner, written, sourceFile))) return 'refused';
+    const inherited = inheritedStaticWrite(owner, node, scope, sourceFile);
     if (inherited !== undefined) {
       pushDiag(diagnostics, sourceFile, node, inherited, TS_CODES.CONST_ASSIGN);
       return 'refused';
@@ -332,7 +346,7 @@ export function lowerStaticFieldTarget(
       diagnostics,
       sourceFile,
       node,
-      staticConstantWrite(owner, written, sourceFile),
+      constantWrite(node, owner, sourceFile),
       TS_CODES.CONST_ASSIGN,
     );
     return 'refused';

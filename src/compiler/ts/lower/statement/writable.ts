@@ -1,30 +1,36 @@
-import ts from 'typescript';
+import type { Expression, Node, SignatureDeclaration, SourceFile } from 'typescript/ast';
+import {
+  isDecorator,
+  isFunctionDeclaration,
+  isIdentifier,
+  isModuleBlock,
+  isSourceFile,
+} from 'typescript/ast/is';
 import { heldRefusal } from '../pending-shares.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../../core/ir/types.js';
-import { isVec64 } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import {
   LoweringScope,
-  authorTypeText,
   readOnlyPhrase,
   refusesWrite,
   writableRemedy,
   writeRules,
 } from '../../context.js';
 import { classFunctionOf } from '../class-methods/model.js';
-import { inheritedStaticWrite, staticConstantWrite } from '../static-field-access.js';
+import { inheritedStaticWrite, constantWrite } from '../static-field-access.js';
 import { unknownIdentifierSentence } from '../../unknown-sentences.js';
 import { TS_CODES } from '../../codes.js';
 import { readonlyWriteThrough } from '../readonly-promise.js';
+import { writesHeldConstant } from '../../function-constants/held-writes.js';
 import { unknownNameAlreadyReported } from '../../refused-names.js';
 import { isComposite, constCopyWrite } from './composite.js';
 import { pushDiag } from '../push-diag.js';
 import { rootLValueName, staticRootOf, unwrapParens } from './roots.js';
+import { isCodeSignature } from '../../syntax/code-signature.js';
 
 export function checkRootWritable(
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
+  node: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   into = false,
@@ -36,8 +42,8 @@ export function checkRootWritable(
 }
 
 export function checkRootNamed(
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
+  node: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   into = false,
@@ -53,7 +59,7 @@ export function checkRootNamed(
     );
     return false;
   }
-  const rootName = ts.isIdentifier(root) ? root.text : 'this';
+  const rootName = isIdentifier(root) ? root.text : 'this';
   const statik = staticRootOf(node, scope, sourceFile, into);
   if (statik !== undefined && 'said' in statik) return false;
   if (statik !== undefined && 'refused' in statik) {
@@ -62,7 +68,7 @@ export function checkRootNamed(
   }
   if (statik !== undefined) {
     const inherited = statik.whole
-      ? inheritedStaticWrite(statik.owner, statik.written, scope, sourceFile)
+      ? inheritedStaticWrite(statik.owner, statik.at, scope, sourceFile)
       : undefined;
     if (inherited !== undefined) {
       pushDiag(diagnostics, sourceFile, node, inherited, TS_CODES.CONST_ASSIGN);
@@ -73,7 +79,7 @@ export function checkRootNamed(
       diagnostics,
       sourceFile,
       node,
-      staticConstantWrite(statik.owner, statik.written, sourceFile),
+      constantWrite(statik.at, statik.owner, sourceFile),
       TS_CODES.CONST_ASSIGN,
     );
     return false;
@@ -81,13 +87,14 @@ export function checkRootNamed(
   const binding = scope.resolve(rootName);
   if (!binding && scope.declarationRefused(rootName)) return false;
   if (!binding) {
+    if (writesHeldConstant(node, sourceFile, diagnostics)) return false;
     if (rootName !== 'this' && unknownNameAlreadyReported(node, rootName, sourceFile, diagnostics))
       return false;
     pushDiag(
       diagnostics,
       sourceFile,
-      ts.isIdentifier(root) ? root : node,
-      ts.isIdentifier(root)
+      isIdentifier(root) ? root : node,
+      isIdentifier(root)
         ? unknownIdentifierSentence(root, `Cannot assign to unknown name "${rootName}".`)
         : '"this" names a method\'s object; a static function and a top-level function have none.',
       TS_CODES.UNKNOWN_NAME,
@@ -118,9 +125,7 @@ export function checkRootNamed(
       sourceFile,
       node,
       rules.type.kind === 'struct' || rules.type.kind === 'array'
-        ? `Cannot write through parameter "${rootName}": this kind of function does not take ` +
-            `the caller's object yet (change 0142, stage 2). A function of the file or of a ` +
-            `namespace does: move the write there, or return the new value.`
+        ? copiedObjectWrite(rules.name)
         : `Cannot write through parameter "${rootName}" — parameters are not writable. Use a local or storage.` +
             (mayTakeReference(node, rootName)
               ? ` To change the caller's value, return it, and write [a, b] = f(a, b) for more than one.`
@@ -132,24 +137,35 @@ export function checkRootNamed(
   return true;
 }
 
-function mayTakeReference(node: ts.Node, name: string): boolean {
-  for (let at: ts.Node = node; ; at = at.parent) {
-    if (ts.isSourceFile(at)) return false;
-    if (!ts.isFunctionLike(at)) continue;
-    const fn: ts.SignatureDeclaration = at;
-    if (!fn.parameters.some((p) => ts.isIdentifier(p.name) && p.name.text === name)) continue;
+export const TAKE_THE_OBJECT =
+  `Write this function as a function of the file or of a namespace with no type parameter, ` +
+  `which takes the caller's object, or return the new value.`;
+
+export function copiedObjectWrite(name: string): string {
+  return (
+    `Cannot write through parameter "${name}": this kind of function does not take the ` +
+    `caller's object yet (change 0142, stage 2). ${TAKE_THE_OBJECT}`
+  );
+}
+
+function mayTakeReference(node: Node, name: string): boolean {
+  for (let at: Node = node; ; at = at.parent) {
+    if (isSourceFile(at)) return false;
+    if (!isCodeSignature(at)) continue;
+    const fn: SignatureDeclaration = at;
+    if (!fn.parameters.some((p) => isIdentifier(p.name) && p.name.text === name)) continue;
     return (
-      ts.isFunctionDeclaration(fn) &&
-      (ts.isSourceFile(fn.parent) || ts.isModuleBlock(fn.parent)) &&
+      isFunctionDeclaration(fn) &&
+      (isSourceFile(fn.parent) || isModuleBlock(fn.parent)) &&
       (fn.typeParameters?.length ?? 0) === 0 &&
-      !(fn.modifiers ?? []).some(ts.isDecorator)
+      !(fn.modifiers ?? []).some(isDecorator)
     );
   }
 }
 
 export function checkRootMutable(
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
+  node: Expression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   into = false,
@@ -158,12 +174,12 @@ export function checkRootMutable(
   if (!root) return true;
   if (staticRootOf(node, scope, sourceFile, into) !== undefined) return true;
   if (
-    ts.isIdentifier(root) &&
+    isIdentifier(root) &&
     scope.chainAlias(root) !== undefined &&
-    (into || !ts.isIdentifier(unwrapParens(node)))
+    (into || !isIdentifier(unwrapParens(node)))
   )
     return checkPlaceWritable(scope.chainAlias(root)!(), node, sourceFile, scope, diagnostics);
-  const rootName = ts.isIdentifier(root) ? root.text : 'this';
+  const rootName = isIdentifier(root) ? root.text : 'this';
   const binding = scope.resolve(rootName);
   if (!binding) return true;
   const rules = writeRules(binding);
@@ -172,7 +188,7 @@ export function checkRootMutable(
     pushDiag(diagnostics, sourceFile, node, promised, TS_CODES.CONST_ASSIGN);
     return false;
   }
-  const through = into || !ts.isIdentifier(unwrapParens(node));
+  const through = into || !isIdentifier(unwrapParens(node));
   if (refusesWrite(rules, through)) {
     if (through && rules.toVar !== undefined) {
       rules.toVar();
@@ -204,8 +220,8 @@ export function checkRootMutable(
 
 export function checkPlaceWritable(
   place: Expr,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
+  node: Node,
+  sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
@@ -215,6 +231,16 @@ export function checkPlaceWritable(
   const binding = scope.resolveIr(at.name);
   if (binding === undefined) return true;
   const rules = writeRules(binding);
+  const copied =
+    rules.kind === 'param' &&
+    rules.name !== 'this' &&
+    rules.space !== 'storage' &&
+    rules.reference !== true &&
+    !mayTakeReference(node, rules.name);
+  if (copied) {
+    pushDiag(diagnostics, sourceFile, node, copiedObjectWrite(rules.name), TS_CODES.ASSIGN_TARGET);
+    return false;
+  }
   if (!rules.mutable) {
     if (rules.toVar !== undefined) {
       rules.toVar();
@@ -235,30 +261,10 @@ export function checkPlaceWritable(
   return true;
 }
 
-export function refuseVec64LaneWrite(
-  base: ShaderType,
-  what: string,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): boolean {
-  if (!isVec64(base)) return false;
-  pushDiag(
-    diagnostics,
-    sourceFile,
-    node,
-    `Cannot assign to ${what} of a ${authorTypeText(base)}: an emulated-double vector is a pair of ` +
-      `hi/lo planes after lowering, so a lane of it is a read, not a place. Rebuild the ` +
-      `vector instead, e.g. v = vec${(base as { n: number }).n}f64(x, …).`,
-    TS_CODES.ASSIGN_TARGET,
-  );
-  return true;
-}
-
 export function refuseParamWrite(
-  node: ts.Node,
+  node: Node,
   name: string,
-  sourceFile: ts.SourceFile,
+  sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   pushDiag(

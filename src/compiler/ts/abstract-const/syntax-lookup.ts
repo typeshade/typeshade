@@ -1,68 +1,80 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { CallExpression, Expression, Identifier, Node, SourceFile } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isBlock,
+  isCallExpression,
+  isClassElement,
+  isConditionalExpression,
+  isElementAccessExpression,
+  isExpression,
+  isIdentifier,
+  isNewExpression,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+  isReturnStatement,
+  isSourceFile,
+  isStatement,
+  isVariableDeclaration,
+} from 'typescript/ast/is';
+import { fileRunTable } from '../source-file/run-state.js';
+import { callsConstructor } from './constructor-callee.js';
 
-const identifiersOf = new WeakMap<ts.SourceFile, Map<string, ts.Identifier[]>>();
+const identifiersOf = fileRunTable<Map<string, Identifier[]>>();
 
-export function nodeSpanning(
-  sourceFile: ts.SourceFile,
-  start: number,
-  end: number,
-): ts.Node | undefined {
-  let found: ts.Node | undefined;
-  const visit = (n: ts.Node): void => {
+export function nodeSpanning(sourceFile: SourceFile, start: number, end: number): Node | undefined {
+  let found: Node | undefined;
+  const visit = (n: Node): void => {
     if (found !== undefined || n.getStart(sourceFile) > start || n.getEnd() < end) return;
     if (n.getStart(sourceFile) === start && n.getEnd() === end) found = n;
-    else ts.forEachChild(n, visit);
+    else n.forEachChild(visit);
   };
-  ts.forEachChild(sourceFile, visit);
+  sourceFile.forEachChild(visit);
   return found;
 }
 
 const ARM_MISMATCH = /^(?:Ternary|select) arm type mismatch/;
 
-export function floatPositionOperands(at: ts.Node, message: string): ts.Expression[] {
-  if (ts.isReturnStatement(at)) return at.expression === undefined ? [] : [at.expression];
-  if (ts.isVariableDeclaration(at)) return at.initializer === undefined ? [] : [at.initializer];
-  if (ts.isBinaryExpression(at)) return [at.left, at.right];
-  if (ts.isConditionalExpression(at) && ARM_MISMATCH.test(message))
-    return [at.whenTrue, at.whenFalse];
-  if (ts.isCallExpression(at) || ts.isNewExpression(at)) return [...(at.arguments ?? [])];
-  if (ts.isExpression(at) && ts.isCallExpression(at.parent)) return [...at.parent.arguments];
+export function floatPositionOperands(at: Node, message: string): Expression[] {
+  if (isReturnStatement(at)) return at.expression === undefined ? [] : [at.expression];
+  if (isVariableDeclaration(at)) return at.initializer === undefined ? [] : [at.initializer];
+  if (isBinaryExpression(at)) return [at.left, at.right];
+  if (isConditionalExpression(at) && ARM_MISMATCH.test(message)) return [at.whenTrue, at.whenFalse];
+  if (isCallExpression(at) || isNewExpression(at)) return [...(at.arguments ?? [])];
+  if (isExpression(at) && isCallExpression(at.parent)) return [...at.parent.arguments];
   return [];
 }
 
-export function nodeAtOffset(sourceFile: ts.SourceFile, offset: number): ts.Node | undefined {
-  let found: ts.Node | undefined;
-  const visit = (n: ts.Node): void => {
+export function nodeAtOffset(sourceFile: SourceFile, offset: number): Node | undefined {
+  let found: Node | undefined;
+  const visit = (n: Node): void => {
     if (n.getStart(sourceFile) <= offset && offset < n.getEnd()) {
       if (n.getStart(sourceFile) === offset) found = n;
-      ts.forEachChild(n, visit);
+      n.forEachChild(visit);
     }
   };
-  ts.forEachChild(sourceFile, visit);
+  sourceFile.forEachChild(visit);
   return found;
 }
 
-export function isTypedConstructor(call: ts.CallExpression): boolean {
-  const callee = call.expression;
-  if (!ts.isIdentifier(callee)) return false;
-  if (/^(vec[234]|mat[234]x[234])[uifh]$/.test(callee.text)) return true;
-  return /^(vec[234]|mat[234]x[234])$/.test(callee.text) && (call.typeArguments?.length ?? 0) > 0;
+export function isTypedConstructor(call: CallExpression): boolean {
+  if (callsConstructor(call, /^(vec[234]|mat[234]x[234])[uifh]$/)) return true;
+  return (
+    callsConstructor(call, /^(vec[234]|mat[234]x[234])$/) && (call.typeArguments?.length ?? 0) > 0
+  );
 }
 
-export function identifiersNamed(
-  sourceFile: ts.SourceFile,
-  name: string,
-): readonly ts.Identifier[] {
+export function identifiersNamed(sourceFile: SourceFile, name: string): readonly Identifier[] {
   let index = identifiersOf.get(sourceFile);
   if (index === undefined) {
-    const found = new Map<string, ts.Identifier[]>();
-    const visit = (k: ts.Node): void => {
-      if (ts.isIdentifier(k)) {
+    const found = new Map<string, Identifier[]>();
+    const visit = (k: Node): void => {
+      if (isIdentifier(k)) {
         const list = found.get(k.text);
         if (list === undefined) found.set(k.text, [k]);
         else list.push(k);
       }
-      ts.forEachChild(k, visit);
+      k.forEachChild(visit);
     };
     visit(sourceFile);
     identifiersOf.set(sourceFile, (index = found));
@@ -70,35 +82,38 @@ export function identifiersNamed(
   return index.get(name) ?? [];
 }
 
-export function skipParenUp(n: ts.Node): ts.Node {
+export const isMemberName = (id: Identifier): boolean =>
+  isPropertyAccessExpression(id.parent) && id.parent.name === id;
+
+export function skipParenUp(n: Node): Node {
   let u = n;
-  while (ts.isParenthesizedExpression(u.parent)) u = u.parent;
+  while (isParenthesizedExpression(u.parent)) u = u.parent;
   return u;
 }
 
-export function regionOf(node: ts.Node, sourceFile: ts.SourceFile): readonly [number, number] {
-  let n: ts.Node = node;
+export function regionOf(node: Node, sourceFile: SourceFile): readonly [number, number] {
+  let n: Node = node;
   while (
     n.parent !== undefined &&
-    !ts.isSourceFile(n.parent) &&
-    !(ts.isStatement(n) && !ts.isBlock(n)) &&
-    !ts.isClassElement(n)
+    !isSourceFile(n.parent) &&
+    !(isStatement(n) && !isBlock(n)) &&
+    !isClassElement(n)
   ) {
     n = n.parent;
   }
   return [n.getStart(sourceFile), n.getEnd()];
 }
 
-export function inIntegerSlot(leaf: ts.Node, within: ts.Node): boolean {
-  for (let n: ts.Node = leaf; n !== within && n.parent !== undefined; n = n.parent) {
+export function inIntegerSlot(leaf: Node, within: Node): boolean {
+  for (let n: Node = leaf; n !== within && n.parent !== undefined; n = n.parent) {
     const up = n.parent;
-    if (ts.isElementAccessExpression(up) && up.argumentExpression === n) return true;
+    if (isElementAccessExpression(up) && up.argumentExpression === n) return true;
     if (
-      ts.isBinaryExpression(up) &&
+      isBinaryExpression(up) &&
       up.right === n &&
-      (up.operatorToken.kind === ts.SyntaxKind.LessThanLessThanToken ||
-        up.operatorToken.kind === ts.SyntaxKind.GreaterThanGreaterThanToken ||
-        up.operatorToken.kind === ts.SyntaxKind.GreaterThanGreaterThanGreaterThanToken)
+      (up.operatorToken.kind === SyntaxKind.LessThanLessThanToken ||
+        up.operatorToken.kind === SyntaxKind.GreaterThanGreaterThanToken ||
+        up.operatorToken.kind === SyntaxKind.GreaterThanGreaterThanGreaterThanToken)
     )
       return true;
     if (up === within) break;

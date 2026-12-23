@@ -3,39 +3,37 @@ import { voidT } from '../../../../core/ir/types.js';
 import { THIS_CAPTURE, type LoweringScope } from '../../context.js';
 import type { CaptureKey } from '../../file-functions.js';
 import { capturedName, type CaptureBinding } from '../local-functions/captures.js';
+import { hiddenNames } from '../local-functions/hidden-names.js';
+import { shiftParamDefaults } from '../param-defaults.js';
 
-export function hiddenCaptures(
+export function withHandedCaptures(
+  own: readonly CaptureKey[],
   targets: readonly { readonly fn: FuncDecl }[],
-  stub: FuncDecl,
-  known: ReadonlyMap<string, readonly CaptureKey[]>,
-  scope: LoweringScope,
-): {
-  readonly keys: CaptureKey[];
-  readonly captures: CaptureBinding[];
-  readonly hidden: FuncDecl['params'][number][];
-} {
-  const keys: CaptureKey[] = [];
+  keysOf: (fn: string) => readonly CaptureKey[],
+): CaptureKey[] {
+  const keys = [...own];
   for (const t of targets) {
-    for (const k of known.get(t.fn.name) ?? []) {
+    for (const k of keysOf(t.fn.name)) {
       if (keys.includes(k)) continue;
       if (k === THIS_CAPTURE) keys.unshift(k);
       else keys.push(k);
     }
   }
-  const taken = new Set(stub.params.map((p) => p.name));
-  taken.add('self_');
+  return keys;
+}
+
+export function takeHiddenCaptures(
+  keys: readonly CaptureKey[],
+  stub: FuncDecl,
+  scope: LoweringScope,
+): CaptureBinding[] {
+  const hiddenName = hiddenNames(stub.params, scope.calleeTable());
   const captures: CaptureBinding[] = [];
   const hidden = keys.map((k): FuncDecl['params'][number] => {
     const held =
       scope.bindingOfDeclaration(k) ?? (k === THIS_CAPTURE ? scope.resolve('this') : undefined);
     const type = held?.type ?? voidT;
-    let pname = 'self_';
-    if (k !== THIS_CAPTURE) {
-      const base = capturedName(k);
-      pname = base;
-      for (let n = 1; taken.has(pname); n++) pname = `${base}_${String(n)}`;
-      taken.add(pname);
-    }
+    const pname = k === THIS_CAPTURE ? 'self_' : hiddenName(capturedName(k));
     captures.push({
       key: k,
       byName: false,
@@ -43,5 +41,7 @@ export function hiddenCaptures(
     });
     return { name: pname, type };
   });
-  return { keys, captures, hidden };
+  (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
+  shiftParamDefaults(stub, hidden.length);
+  return captures;
 }

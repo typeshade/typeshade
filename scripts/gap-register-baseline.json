@@ -195,9 +195,9 @@
     "editor": ["typeshade TS8099"]
   },
   "G-35": {
-    "status": "open",
-    "compiler": ["typeshade TS8003"],
-    "editor": ["typeshade TS8003"]
+    "status": "closed",
+    "compiler": [],
+    "editor": []
   },
   "G-36": {
     "status": "open",
@@ -297,11 +297,6 @@
     "status": "stands",
     "compiler": ["typeshade TS8031"],
     "editor": ["typescript 7023", "typeshade TS8031"]
-  },
-  "A-7": {
-    "status": "stands",
-    "compiler": ["typeshade TS8020"],
-    "editor": ["typeshade TS8020"]
   },
   "A-8": {
     "status": "stands",
@@ -450,5 +445,52 @@
   "G-46": {
     "status": "open",
     "unprobed": "The refusal is an UnsupportedFeatureError thrown by the GLSL backend, not a diagnostic that compile() or the language service gives. A whole-struct read does not survive to the backend from source, and a read_write struct in a fragment entry is TS8015 for every storage binding."
+  },
+  "G-66": {
+    "status": "open",
+    "compiler": ["typeshade TS8027"],
+    "editor": ["typescript 2315", "typeshade TS8027"]
+  },
+  "G-67": {
+    "status": "open",
+    "compiler": ["typeshade TS8014"],
+    "editor": ["typeshade TS8014"]
+  },
+  "G-68": {
+    "status": "open",
+    "compiler": ["typeshade TS8003"],
+    "editor": ["typeshade TS8003"]
+  },
+  "G-69": {
+    "status": "open",
+    "compiler": ["typeshade TS8099"],
+    "editor": ["typeshade TS8099"]
+  },
+  "G-70": {
+    "status": "open",
+    "compiler": ["typeshade TS8038"],
+    "editor": ["typeshade TS8038"]
+  },
+  "G-71": {
+    "status": "open",
+    "compiler": ["typeshade TS8038"],
+    "editor": ["typeshade TS8038"]
+  },
+  "G-72": {
+    "status": "open",
+    "compiler": ["typeshade TS8003"],
+    "editor": ["typeshade TS8003"]
+  },
+  "G-73": {
+    "status": "open",
+    "unprobed": "grad is a function of the host API over a module. It throws SD0118, which is not a diagnostic that compile() or the language service gives."
+  },
+  "G-74": {
+    "status": "open",
+    "unprobed": "A host value is not part of a program that compile() or the language service reads. The host view gives never for the entry and names the work that adds it."
+  },
+  "G-75": {
+    "status": "open",
+    "unprobed": "Nothing is refused: the call runs on the CPU tier. src/core/passes/kernel-lower-gl/scalar-uniforms.test.ts holds the tier."
   }
 }

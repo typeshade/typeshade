@@ -1,10 +1,16 @@
-import ts from 'typescript';
+import { SyntaxKind } from 'typescript/ast';
+import type { AccessorDeclaration, Expression, Node } from 'typescript/ast';
+import { isPropertyAccessExpression, isPropertyDeclaration } from 'typescript/ast/is';
 import type { CollectedStruct } from '../../struct-model.js';
 import { emittedMemberName, writtenMemberName } from '../../class-names/member-names.js';
 import { isStaticMember } from '../../class-names/member-modifiers.js';
+import { mergedConstant } from '../../class-names/static-fields.js';
+import { memberUses, type MemberUse } from './accessed-member.js';
 import type { MemberFunction } from './model.js';
 import { superFnName, MISSING_HALF } from './model.js';
 import { accessorHalf } from './member-lookup.js';
+import { memberNameOf } from '../../structs/field-function.js';
+import type { ClassMethod } from '../../struct-model.js';
 
 export function ancestorsOf(
   name: string,
@@ -29,50 +35,30 @@ function ownMethod(
   struct: CollectedStruct | undefined,
   member: string,
   isStatic: boolean,
-): ts.MethodDeclaration | undefined {
+): ClassMethod | undefined {
   for (const m of struct?.members?.methods ?? []) {
-    if (!m.body || writtenMemberName(m.name) !== member) continue;
+    if (!m.body || writtenMemberName(memberNameOf(m)) !== member) continue;
     if (isStaticMember(m) === isStatic) return m;
   }
   return undefined;
 }
 
 export interface SuperRef {
-  readonly kind: 'method' | 'get' | 'set';
+  readonly kind: MemberUse;
   readonly member: string;
 }
 
 export const superKey = (ref: SuperRef): string =>
   ref.kind === 'method' ? ref.member : `${ref.kind} ${ref.member}`;
 
-export function eachSuperRef(node: ts.Node, f: (ref: SuperRef) => void): void {
-  const isSuper = (e: ts.Expression): boolean => e.kind === ts.SyntaxKind.SuperKeyword;
-  const walk = (n: ts.Node): void => {
-    if (ts.isPropertyAccessExpression(n) && isSuper(n.expression)) {
+export function eachSuperRef(node: Node, f: (ref: SuperRef) => void): void {
+  const isSuper = (e: Expression): boolean => e.kind === SyntaxKind.SuperKeyword;
+  const walk = (n: Node): void => {
+    if (isPropertyAccessExpression(n) && isSuper(n.expression)) {
       const member = n.name.text;
-      const parent = n.parent;
-      if (ts.isCallExpression(parent) && parent.expression === n) {
-        f({ kind: 'method', member });
-      } else if (
-        ts.isBinaryExpression(parent) &&
-        parent.left === n &&
-        parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-        parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment
-      ) {
-        if (parent.operatorToken.kind !== ts.SyntaxKind.EqualsToken) f({ kind: 'get', member });
-        f({ kind: 'set', member });
-      } else if (
-        (ts.isPrefixUnaryExpression(parent) || ts.isPostfixUnaryExpression(parent)) &&
-        (parent.operator === ts.SyntaxKind.PlusPlusToken ||
-          parent.operator === ts.SyntaxKind.MinusMinusToken)
-      ) {
-        f({ kind: 'get', member });
-        f({ kind: 'set', member });
-      } else {
-        f({ kind: 'get', member });
-      }
+      for (const kind of memberUses(n)) f({ kind, member });
     }
-    ts.forEachChild(n, walk);
+    n.forEachChild(walk);
   };
   walk(node);
 }
@@ -82,7 +68,7 @@ function ownAccessor(
   member: string,
   half: 'get' | 'set',
   isStatic: boolean,
-): ts.AccessorDeclaration | undefined {
+): AccessorDeclaration | undefined {
   return struct?.members?.accessors.find(
     (a) =>
       a.body !== undefined &&
@@ -92,10 +78,14 @@ function ownAccessor(
   );
 }
 
-const ownStaticField = (struct: CollectedStruct, member: string): boolean =>
-  struct.classNode?.members.some(
-    (m) => ts.isPropertyDeclaration(m) && isStaticMember(m) && writtenMemberName(m.name) === member,
-  ) ?? false;
+function ownStaticField({ classNode }: CollectedStruct, member: string): boolean {
+  if (classNode === undefined) return false;
+  return (
+    classNode.members.some(
+      (m) => isPropertyDeclaration(m) && isStaticMember(m) && writtenMemberName(m.name) === member,
+    ) || mergedConstant(classNode, member) !== undefined
+  );
+}
 
 export function superTargetOf(
   target: string,

@@ -2,6 +2,7 @@ import type { ConsoleLog } from '../../core/console.js';
 import { generateModuleJs } from '../../core/cpu-codegen.js';
 import { HOST_BUILTINS } from '../../core/cpu-codegen-host-runtime.js';
 import type { HostType } from '../../core/host-values.js';
+import { jsonLiteral, objectKey } from '../../core/js-object-text.js';
 import { isMadeParam, madeOf } from '../../core/kernel-made-face.js';
 import { type Pack } from '../../core/manifest.js';
 import { hostContentReads } from './host-content-access.js';
@@ -85,7 +86,9 @@ export function moduleText(
   const exports = lazy ? split.exports : unsplit;
   const q = (s: string): string => JSON.stringify(s);
   const consts = exports.filter((e) => e.kind === 'const');
-  const constTable = consts.map((e) => `${q(e.const)}: ${gen.constIds.get(e.const)}`).join(', ');
+  const constTable = consts
+    .map((e) => `${objectKey(e.const)}: ${gen.constIds.get(e.const)}`)
+    .join(', ');
   const hasPrivates = gen.fns.some((f) => f.startsWith('"$initPrivates"'));
   const specializes = pack.overrides.length !== 0 && exports.some((e) => e.kind === 'compute');
   const splitCpu = cpuModule !== undefined && cpuNames !== undefined && cpuNames.size > 0;
@@ -111,7 +114,7 @@ export function moduleText(
     `return { F: $.F, C: { ${constTable} }, $: $${splitCpu ? `, load: ${RT}.cpuForm($, () => import(${q(cpuModule)}))` : ''}${specializes ? ', specialize: __ts_cpu' : ''} };`,
     `})(/*#__PURE__*/ ${RT}.${runtimeOf(hostForm, splitCpu ? false : cpu)}({ consoleSink: ${RT}.hostConsole${specializes ? ', overrides: __ts_overrides' : ''} }));`,
     ...(specializes ? ['}', `const ${MOD} = /*#__PURE__*/ __ts_cpu();`] : []),
-    `export default ${JSON.stringify(pack)};`,
+    `export default ${jsonLiteral(pack)};`,
     ...(lazy ? glLoaderLines(glModule!) : []),
   ];
   if (exports.some((e) => e.kind === 'compute' || e.kind === 'fragment')) {
@@ -122,7 +125,7 @@ export function moduleText(
     wgslInteger === undefined
       ? 'wgsl: __ts_wgsl'
       : 'wgsl: __ts_wgsl, wgslInteger: __ts_wgsl_integer';
-  if (log !== undefined) out.push(`const __ts_console = ${JSON.stringify(log)};`);
+  if (log !== undefined) out.push(`const __ts_console = ${jsonLiteral(log)};`);
   let t = 0;
   const bound: string[] = [];
   const bind = (name: string): string => {
@@ -135,16 +138,24 @@ export function moduleText(
     ...body.map((line) => `  ${line}`),
     `} }[${q(name)}];`,
   ];
+  const needs = pack.requires?.map((r) => r.name);
   for (const e of exports) {
+    if (needs !== undefined && (e.kind === 'compute' || e.kind === 'fragment')) {
+      const [params, given] =
+        e.kind === 'compute' ? [['bindings'], ', bindings'] : [['target', 'bindings'], ''];
+      const refused = `${RT}.refuseHostCall(${q(stem)}, ${JSON.stringify(needs)}${given})`;
+      out.push(...callable(e.name, params, [`return ${refused};`]));
+      continue;
+    }
     switch (e.kind) {
       case 'function': {
         const types = e.params.map((p) => {
           const id = `__ts_t${t++}`;
-          out.push(`const ${id} = ${JSON.stringify(p.type)};`);
+          out.push(`const ${id} = ${jsonLiteral(p.type)};`);
           return id;
         });
         const ret = `__ts_t${t++}`;
-        out.push(`const ${ret} = ${JSON.stringify(e.result)};`);
+        out.push(`const ${ret} = ${jsonLiteral(e.result)};`);
         const ps = e.params.map((_, i) => `__ts_p${i}`);
         const defaulted = new Map(e.fill?.optional.map((o) => [o.name, o.decl.name]));
         const args = e.params.map((p, i) => {
@@ -171,11 +182,11 @@ export function moduleText(
       }
       case 'const':
         out.push(
-          `const ${bind(e.name)} = /*#__PURE__*/ ${RT}.constantOf(${JSON.stringify(e.type)}, ${MOD}.C[${q(e.const)}]);`,
+          `const ${bind(e.name)} = /*#__PURE__*/ ${RT}.constantOf(${jsonLiteral(e.type)}, ${MOD}.C[${q(e.const)}]);`,
         );
         break;
       case 'enum': {
-        const fwd = e.members.map(([n, v]) => `${q(n)}: ${v}`);
+        const fwd = e.members.map(([n, v]) => `${objectKey(n)}: ${v}`);
         const back = e.members.map(([n, v]) => `${q(String(v))}: ${q(n)}`);
         out.push(`const ${bind(e.name)} = Object.freeze({ ${[...fwd, ...back].join(', ')} });`);
         break;
@@ -189,7 +200,7 @@ export function moduleText(
         const id = `__ts_e${t++}`;
         const reads = `__ts_reads${t}`;
         out.push(
-          `const ${id} = { ...${JSON.stringify(e.entry)}, ${texts}${e.entry.console === true ? ', log: __ts_console' : ''} };`,
+          `const ${id} = { ...${jsonLiteral(e.entry)}, ${texts}${e.entry.console === true ? ', log: __ts_console' : ''} };`,
           `const ${reads} = ${JSON.stringify([...contentReads.get(e.entry.fn)!.bindings])};`,
           ...callable(
             e.name,
@@ -208,9 +219,14 @@ export function moduleText(
         const ps = e.face.params
           .filter((p) => !isMadeParam(made, p.name))
           .map((_, i) => `__ts_p${i}`);
+        const structs = holdsStructs(e.face.result) || made?.struct !== undefined;
+        const members = [
+          ...(structs && classes.length > 0 ? ['P: () => __ts_P'] : []),
+          ...(structs ? [`structResults: ${RT}.structResults`] : []),
+        ];
         const face =
-          classes.length > 0 && (holdsStructs(e.face.result) || made?.struct !== undefined)
-            ? `{ ...${jsonWithGlsl(e.face)}, P: () => __ts_P }`
+          members.length > 0
+            ? `{ ...${jsonWithGlsl(e.face)}, ${members.join(', ')} }`
             : jsonWithGlsl(e.face);
         const visible = e.face.params.filter((p) => !isMadeParam(made, p.name));
         const filled = new Map(e.fill?.optional.map((o) => [o.name, o.decl.name]));
@@ -218,7 +234,7 @@ export function moduleText(
           const fn = filled.get(p.name);
           return fn === undefined || p.k !== 'value'
             ? ps[i]!
-            : `${ps[i]} === undefined ? ${RT}.fromShader(${JSON.stringify(p.type)}, ${MOD}.F[${q(fn)}]()) : ${ps[i]}`;
+            : `${ps[i]} === undefined ? ${RT}.fromShader(${jsonLiteral(p.type)}, ${MOD}.F[${q(fn)}]()) : ${ps[i]}`;
         });
         out.push(
           `const ${id} = ${face};`,
@@ -304,7 +320,7 @@ function classModule(
       `n: ${q(shown)}`,
       `fn: ${q(call.fn)}`,
       `p: ${JSON.stringify(call.params.map((p) => [p.name, p.type]))}`,
-      `r: ${JSON.stringify(call.result)}`,
+      `r: ${jsonLiteral(call.result)}`,
       ...(object !== undefined ? [`o: ${object}`] : []),
       ...(call.writes ? ['w: 1'] : []),
       ...(call.self ? ['s: 1'] : []),
@@ -317,7 +333,7 @@ function classModule(
     const base = baseClass(e, exports);
     if (base !== undefined) emit(base);
     const object = `__ts_o${ids.size}`;
-    out.push(`const ${object} = ${JSON.stringify(e.type)};`);
+    out.push(`const ${object} = ${jsonLiteral(e.type)};`);
     const body: string[] = [];
     const head = [
       ...(base !== undefined ? ['super(__ts_skip);'] : []),
@@ -330,7 +346,7 @@ function classModule(
         : 'reason' in ctor
           ? `${refusal(`new ${e.name}`, ctor.reason)}();`
           : 'zero' in ctor
-            ? `${run(spec([`n: ${q(`new ${e.name}`)}`, 'p: []', `o: ${object}`, 'c: 1', `z: ${JSON.stringify(ctor.zero)}`]), 'this', 'arguments')};`
+            ? `${run(spec([`n: ${q(`new ${e.name}`)}`, 'p: []', `o: ${object}`, 'c: 1', `z: ${jsonLiteral(ctor.zero)}`]), 'this', 'arguments')};`
             : `${run(spec([`n: ${q(`new ${e.name}`)}`, `fn: ${q(ctor.fn)}`, `p: ${JSON.stringify(ctor.params.map((p) => [p.name, p.type]))}`, `o: ${object}`, 'c: 1']), 'this', 'arguments')};`;
     body.push(`constructor() { ${[...head, built].join(' ')} }`);
     for (const m of e.members) {
@@ -364,12 +380,12 @@ function classModule(
           `${lead}set ${q(m.name)}(__ts_v) { ${run(call(m.set, shown, object_), self, '[__ts_v]')}; }`,
         );
     }
-    body.push(`static [Symbol.for("typeshade.layout")] = ${JSON.stringify(e.layouts)};`);
+    body.push(`static [Symbol.for("typeshade.layout")] = ${jsonLiteral(e.layouts)};`);
     const id = bind(e.name);
     ids.set(e, id);
     idOf.set(e.name, id);
     out.push(
-      `const ${id} = { ${q(e.name)}: class${base !== undefined ? ` extends ${ids.get(base)}` : ''} {`,
+      `const ${id} = { ${objectKey(e.name)}: class${base !== undefined ? ` extends ${ids.get(base)}` : ''} {`,
       ...body.map((line) => `  ${line}`),
       `} }[${q(e.name)}];`,
     );

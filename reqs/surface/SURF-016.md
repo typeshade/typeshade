@@ -3,8 +3,8 @@ active: true
 derived: false
 level: 16
 links:
-- RULE-0702: U_DQCOkMqfC4hVMeydNae8lOsMhNvfL4MCeStWSVOUs=
-- RULE-0819: 7OOyGbspEirqV5WQP8X5rLeOnBqfLCO9EzNDoOZXRwk=
+- RULE-0702: sILV2hBc_WbxTfCfOfBwDl15mq5RJ1PUpOeXnkjsg9U=
+- RULE-0819: yA9-mTi8XVvbIiiVfwnnEIfDNapVt9ytOcg4r92BNtA=
 normative: true
 ref: ''
 reviewed: 9in-Ow6AbGvYXoMLs4-dTlB4pFzY0lJCz0z0t5GHAHs=

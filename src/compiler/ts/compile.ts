@@ -6,9 +6,13 @@ import { stageOf } from '../../core/ir/nodes.js';
 import { buildGlCompute } from '../../core/passes/gl-compute.js';
 import { isPortableComputeEntry } from '../../core/passes/portable-kernel.js';
 import { determinismReport, type DeterminismEntry } from '../../core/passes/determinism.js';
-import { compileTsSource } from './source-file.js';
+import { compileTsProgram } from './source-file.js';
+import { dropLostWritesOnError } from './lost-writes.js';
+import { giveHostNamesToDiagnostics } from './source-file/give-host-names.js';
 import { backendDiagnostic } from './diagnostic.js';
 import { evalEntry } from './eval-entry.js';
+import { externPartOf } from './host-functions/registry.js';
+import { bindExterns, type HostImplementations } from '../../core/host-externs.js';
 import type { ConsoleLog, ConsoleSink } from '../../core/console.js';
 import { consoleBuffer } from '../../core/passes/console-buffer.js';
 import { inheritSpellings } from '../../core/spelling-plan.js';
@@ -22,6 +26,8 @@ import { applyResources } from './resources/check.js';
 import { atomicFallbackNotSupported } from './atomic-fallback.js';
 import { atomicFallback } from '../../core/passes/atomic-fallback.js';
 import { usesAtomicVec2u } from '../../core/passes/required-caps.js';
+import { notInitializedCompile } from './not-initialized-results.js';
+import { unlessNotInitialized } from './program/not-initialized.js';
 
 /**
  * What `compile()` returns. The one rule behind every optional field: shader text and a
@@ -92,10 +98,10 @@ export interface CompileResult {
    * driver may reassociate or fuse (`pow`, `mix`, `fma`, `fract`, the matrix products), a
    * derivative, a filtered texture read or gather, an operation the GLSL ES 3.00 spelling may
    * answer differently (`ldexp`, the `pack` builtins), and every emulated `f64` arithmetic
-   * operator and bounded builtin, each with the spec's bound in words, its count and where it
-   * occurs. Empty when every operation has one answer, so a GPU result and the CPU oracle can
-   * differ only by the oracle's own rounding. Computed on the front end's IR even when
-   * `diagnostics` has an error, since a partial module still says what it uses. See
+   * operator, rounding builtin and bounded builtin, each with the spec's bound in words, its
+   * count and where it occurs. Empty when every operation has one answer, so a GPU result and
+   * the CPU oracle can differ only by the oracle's own rounding. Computed on the front end's IR
+   * even when `diagnostics` has an error, since a partial module still says what it uses. See
    * {@link determinismReport}.
    */
   readonly determinism: readonly DeterminismEntry[];
@@ -142,6 +148,18 @@ export interface CompileOptions {
   readonly fileName?: string | undefined;
   /** Host sink for `console.*` calls made by CPU/debug evaluation. */
   readonly consoleSink?: ConsoleSink | undefined;
+  /**
+   * The CPU implementation of each symbol that the host's shader text supplies, by its authored
+   * name: a function for a `declare function`, a value for a `declare const x: extern<T>` (Rule
+   * 6.12). {@link CompileResult.eval} uses it, and the emitted WGSL and GLSL do not depend on it.
+   * A value is a number, a boolean or a tuple, as Rule 8.21 takes one. It is checked and copied
+   * once, when `compile()` is called, so compile again to run with another. A function gets
+   * fresh copies of its arguments, and its result is checked against the declared type and rounded
+   * to `f32`. A missing implementation is no diagnostic: `eval` throws it for a function that
+   * reaches the symbol. A name that no file of the program declares, or a value that does not fit its
+   * declaration, is a `TypeError` from `compile()` when the program has no error.
+   */
+  readonly externs?: HostImplementations | undefined;
   /**
    * Report DEPRECATION warnings for spellings whose meaning is scheduled to change (Rule
    * 13.10). No window is open today, so the option reports nothing.
@@ -231,7 +249,19 @@ export interface CompileOptions {
  * default placeholder is not good enough.
  */
 export function compile(source: string, options: CompileOptions = {}): CompileResult {
-  const r = compileTsSource(source, {
+  return unlessNotInitialized(
+    () => compileReady(source, options),
+    (error) => notInitializedCompile(error, options.fileName),
+  );
+}
+
+function compileReady(source: string, options: CompileOptions): CompileResult {
+  const {
+    result: r,
+    hostName,
+    sourceFile,
+    linked,
+  } = compileTsProgram(source, {
     fileName: options.fileName,
     ...(options.deprecations === true ? { deprecations: true } : {}),
     ...(options.readDocument ? { readDocument: options.readDocument } : {}),
@@ -245,17 +275,19 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
     overrides: [...r.overrides],
     vars: [...r.vars],
     enables: [...r.enables],
+    ...externPartOf(r),
   };
+  const emittedNames = new Map(linked?.linked.exports.map((e) => [e.name, e.emitted]));
   const diagnostics = [...r.diagnostics];
   if (options.resources !== undefined && !diagnostics.some((d) => d.category === 'error')) {
-    const applied = applyResources(r.sourceFile, module, options.resources);
+    const applied = applyResources(sourceFile, module, options.resources);
     module = applied.module;
     diagnostics.push(...applied.diagnostics);
   }
   let fallback: ModuleDecl | undefined;
   if (options.atomicFallback === true && usesAtomicVec2u(module)) {
     const made = atomicFallback(module);
-    if ('none' in made) diagnostics.push(atomicFallbackNotSupported(r.sourceFile, made.none));
+    if ('none' in made) diagnostics.push(atomicFallbackNotSupported(sourceFile, made.none));
     else {
       inheritSpellings(made.module, module);
       fallback = made.module;
@@ -263,6 +295,7 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
   }
   const firstError = (): TsCompilerDiagnostic | undefined =>
     diagnostics.find((d) => d.category === 'error');
+  const externs = firstError() ? undefined : bindExterns(module, options.externs);
 
   let wgsl: string | undefined;
   let glsl: CompileResult['glsl'];
@@ -274,13 +307,13 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
         inheritSpellings(recorded.module, module);
         consoleLog = recorded.log;
         for (const n of recorded.notRecorded)
-          diagnostics.push(notRecordedDiagnostic(n, r.sourceFile.fileName));
+          diagnostics.push(notRecordedDiagnostic(n, sourceFile.fileName));
         wgsl = emitModule(recorded.module);
       } else {
         wgsl = fallback !== undefined ? emitModule(fallback) : (r.wgsl ?? emitModule(module));
       }
     } catch (e) {
-      diagnostics.push(backendDiagnostic(r.sourceFile, e));
+      diagnostics.push(backendDiagnostic(sourceFile, e));
     }
   }
   if (wgsl !== undefined) {
@@ -288,15 +321,15 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
     try {
       glsl = emitGlslStages(hasRenderEntry ? renderPart(module) : module);
     } catch (e) {
-      if (hasRenderEntry) diagnostics.push(backendDiagnostic(r.sourceFile, e, 'warning'));
+      if (hasRenderEntry) diagnostics.push(backendDiagnostic(sourceFile, e, 'warning'));
     }
     if (glsl !== undefined && !module.funcs.some((f) => stageOf(f) !== undefined)) {
       try {
         const lib = glslLibrary(module);
         if ('library' in lib) glsl = { ...glsl, library: lib.library };
-        else diagnostics.push(backendDiagnostic(r.sourceFile, new Error(lib.refusal), 'warning'));
+        else diagnostics.push(backendDiagnostic(sourceFile, new Error(lib.refusal), 'warning'));
       } catch (e) {
-        diagnostics.push(backendDiagnostic(r.sourceFile, e, 'warning'));
+        diagnostics.push(backendDiagnostic(sourceFile, e, 'warning'));
       }
     }
     if (hasRenderEntry) {
@@ -308,7 +341,7 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
           const why = e instanceof Error ? e.message : String(e);
           diagnostics.push(
             backendDiagnostic(
-              r.sourceFile,
+              sourceFile,
               new Error(`compute entry '${f.name}' has no WebGL2 pass program: ${why}`),
               'warning',
             ),
@@ -318,6 +351,8 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
     }
   }
 
+  dropLostWritesOnError(diagnostics);
+  giveHostNamesToDiagnostics(diagnostics, sourceFile.fileName, hostName);
   return {
     diagnostics,
     module,
@@ -334,7 +369,7 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
             `${err.fileName}:${err.line}:${err.character}${code} ${err.message}`,
         );
       }
-      return evalEntry(module, name, args, options.consoleSink);
+      return evalEntry(module, emittedNames.get(name) ?? name, args, options.consoleSink, externs);
     },
   };
 }

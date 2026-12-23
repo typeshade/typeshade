@@ -1,20 +1,29 @@
-import ts from 'typescript';
+import type { ClassDeclaration, ClassElement, SourceFile } from 'typescript/ast';
+import { isIdentifier, isPropertyDeclaration } from 'typescript/ast/is';
 import { isStaticMember } from '../../class-names/member-modifiers.js';
+import { declaredNameOf } from '../../syntax/declared-name.js';
 
-export function namedStatics(decl: ts.ClassDeclaration): ts.ClassElement[] {
-  return decl.members.filter(
-    (m) => isStaticMember(m) && m.name !== undefined && ts.isIdentifier(m.name),
-  );
+export function namedStatics(decl: ClassDeclaration): ClassElement[] {
+  return decl.members.filter((m) => {
+    const name = declaredNameOf(m);
+    return isStaticMember(m) && name !== undefined && isIdentifier(name);
+  });
 }
 
-export function isStaticsOnly(decl: ts.ClassDeclaration): boolean {
-  const instanceField = decl.members.some((m) => ts.isPropertyDeclaration(m) && !isStaticMember(m));
+export const staticNameOf = (
+  member: ClassElement | undefined,
+  sourceFile: SourceFile,
+): string | undefined =>
+  member === undefined ? undefined : declaredNameOf(member)?.getText(sourceFile);
+
+export function isStaticsOnly(decl: ClassDeclaration): boolean {
+  const instanceField = decl.members.some((m) => isPropertyDeclaration(m) && !isStaticMember(m));
   return !instanceField && namedStatics(decl).length > 0;
 }
 
-export function firstStatic(decl: ts.ClassDeclaration): ts.ClassElement | undefined {
+export function firstStatic(decl: ClassDeclaration): ClassElement | undefined {
   const statics = namedStatics(decl);
-  return statics.find(ts.isPropertyDeclaration) ?? statics[0];
+  return statics.find(isPropertyDeclaration) ?? statics[0];
 }
 
 export function namespaceStaticSentence(shown: string, className: string, member: string): string {

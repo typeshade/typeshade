@@ -12,6 +12,9 @@ layout(std140) uniform frame_block_ {
 layout(std140) uniform size_block_ {
   vec2 _value_;
 } size;
+highp float _ldexp(highp float _fv, highp int _fe) {
+  return (_fv * intBitsToFloat(((_fe >> 1) + 127) << 23) * intBitsToFloat(((_fe - (_fe >> 1)) + 127) << 23));
+}
 uint _popcnt(uint x) {
   x = x - ((x >> 1u) & uint(0x55555555u));
   x = (x & uint(0x33333333u)) + ((x >> 2u) & uint(0x33333333u));
@@ -41,13 +44,6 @@ uint _msb(uint x) {
   return r - uint(x == 0u);
 }
 
-uint _xbits(uint e, uint o, uint c) {
-  o = min(o, 32u);
-  c = min(c, 32u - o);
-  if (c == 0u) return uint(0);
-  return (e << (32u - o - c)) >> (32u - c);
-}
-
 uint _ibits(uint e, uint n, uint o, uint c) {
   o = min(o, 32u);
   c = min(c, 32u - o);
@@ -73,14 +69,14 @@ void main() {
   vec3 nf = faceforward(n, fromEye, n);
   float highlight = pow(max(dot(reflect(fromLight, nf), toEye), 0.0), 16.0);
   vec3 bent = refract(fromEye, nf, 0.75);
-  float diffuse = (max(dot(nf, toLight), 0.0) * intBitsToFloat(((-1 >> 1) + 127) << 23) * intBitsToFloat(((-1 - (-1 >> 1)) + 127) << 23));
+  float diffuse = _ldexp(max(dot(nf, toLight), 0.0), -1);
   float gain = determinant(transpose(frame.m));
   uint col = (_f2u((_cse0 * 255.0)) + 1u);
   uint lead = _msb(col);
-  uint nibble = _xbits(_brev(col), 28u, 4u);
+  uint nibble = (_brev(col) >> 28u);
   uint word = _ibits(col, _popcnt(col), 8u, 4u);
   float _gv0 = float(lead);
-  vec3 bands = vec3((_gv0 * 0.125), (float(nibble) * 0.0625), (float(_xbits(word, 8u, 4u)) * 0.125));
+  vec3 bands = vec3((_gv0 * 0.125), (float(nibble) * 0.0625), (float(((word >> 8u) & 15u)) * 0.125));
   int shift = int(lead);
   uint rolled = ((col << (uint(shift) & 31u)) & 255u);
   uint inverted = (~rolled & 255u);

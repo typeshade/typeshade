@@ -1,7 +1,7 @@
 // Verifies: Rule 12.4, Rule 12.5, Rule 12.7 (docs/language-design.md; traced in reqs/).
+import { analysisOf } from './diagnostics-fixtures.js';
 import { describe, expect, it } from 'bun:test';
 import { compile } from '../compiler/ts/compile.js';
-import { compileTsSource } from '../compiler/ts/source-file.js';
 import { checkDocuments } from './check.js';
 import { mergeDiagnostics } from './diagnostics.js';
 import { analyzeSourceFile, createTypeshadeLanguageServiceWith } from './service.js';
@@ -11,6 +11,7 @@ const URI = '/generic-arity.shade.ts';
 const shader = (body: string): string => `"use typeshade";\n${body}`;
 const id = 'function id<T>(x: T): T { return x; }';
 const plain = 'function plain(x: f32): f32 { return x; }';
+const method = 'class C { value(x: f32): f32 { return x; } }';
 const box = 'class Box<T> { value: T; constructor(value: T) { this.value = value; } }';
 const run = (body: string, expression: string): string =>
   shader(`${body} export function run(): f32 { return ${expression}; }`);
@@ -59,6 +60,22 @@ const cases = [
     run('namespace N { export function id<T>(x: T): T { return x; } }', 'N.id<f32, i32>(1.)'),
     'N.id<f32, i32>(1.)',
     'id',
+    '1',
+    '2',
+  ],
+  [
+    'instance method',
+    run('class C { value<T>(x: T): T { return x; } }', 'new C().value<f32, i32>(1.)'),
+    'new C().value<f32, i32>(1.)',
+    'C.value',
+    '1',
+    '2',
+  ],
+  [
+    'static method',
+    run('class C { static value<T>(x: T): T { return x; } }', 'C.value<f32, i32>(1.)'),
+    'C.value<f32, i32>(1.)',
+    'C.value',
     '1',
     '2',
   ],
@@ -117,8 +134,8 @@ describe('generic type-argument arity is merged only with its compiler refusal',
   );
 
   it('keeps a separate TypeScript-only type-argument mistake', () => {
-    const source = shader(`${id} ${plain} export function run(): f32 {
-      const x = id<f32, i32>(1.); return plain<f32>(1.);
+    const source = shader(`${id} ${method} export function run(): f32 {
+      const x = id<f32, i32>(1.); return new C().value<f32>(1.);
     }`);
     const { compiler, editor } = both(source);
     expect(compiler.diagnostics.map((d) => d.code)).toEqual(['TS8019']);
@@ -130,35 +147,17 @@ describe('generic type-argument arity is merged only with its compiler refusal',
   });
 
   it('keeps TypeScript TS2558 when the compiler accepts the call', () => {
-    const { compiler, editor } = both(run(plain, 'plain<f32>(1.)'));
+    const { compiler, editor } = both(run(method, 'new C().value<f32>(1.)'));
     expect(compiler.diagnostics).toEqual([]);
     expect(editor.map((d) => d.code)).toEqual([2558]);
   });
 
-  it('keeps a type-argument mistake beside a value-argument count on the same call', () => {
+  it('gives one refusal for type arguments and a value-argument count on the same call', () => {
     const { compiler, editor } = both(run(plain, 'plain<f32>()'));
     expect(compiler.diagnostics.map(({ code, message }) => ({ code, message }))).toEqual([
-      { code: 'TS8019', message: '"plain" expects 1 argument(s), got 0.' },
+      { code: 'TS8019', message: '"plain" takes 0 type argument(s), got 1.' },
     ]);
-    expect(editor.map((d) => d.code)).toEqual(['TS8019', 2558]);
-  });
-
-  it.each([
-    [
-      'instance method',
-      'class C { value<T>(x: T): T { return x; } }',
-      'new C().value<f32, i32>(1.)',
-    ],
-    [
-      'static method',
-      'class C { static value<T>(x: T): T { return x; } }',
-      'C.value<f32, i32>(1.)',
-    ],
-  ])('keeps TS2558 beside the distinct %s type mismatch', (_name, declaration, call) => {
-    const { compiler, editor } = both(run(declaration!, call!));
-    expect(compiler.diagnostics.map((d) => d.code)).toEqual(['TS8003']);
-    expect(editor.map((d) => d.code)).toEqual(['TS8003', 2558]);
-    expect(editor[0]?.message).toBe('Argument 1 of "C.value" type mismatch.');
+    expect(editor.map((d) => d.code)).toEqual(['TS8019']);
   });
 
   it('keeps TS2558 beside an uninstantiated class refusal', () => {
@@ -184,7 +183,7 @@ describe('generic type-argument arity is merged only with its compiler refusal',
 
 describe('generic arity merging requires the same error and exact call', () => {
   const source = run(id, 'id<f32, i32>(id<f32, i32>(1.))');
-  const analysis = compileTsSource(source, { fileName: URI, emit: false });
+  const analysis = analysisOf(source, URI);
   const make = (code: string | number, start: number, length: number): TypeshadeDiagnostic => ({
     uri: URI,
     range: {
@@ -207,7 +206,7 @@ describe('generic arity merging requires the same error and exact call', () => {
     'id<f32, i32>(id<f32, i32>(1.))'.length,
   );
   const merge = (t = typescript, c = compiler, a: typeof analysis | undefined = analysis) =>
-    mergeDiagnostics(analysis.sourceFile, [t], [c], a, undefined);
+    mergeDiagnostics(analysis.tree, [t], [c], a, undefined);
 
   it('merges matching error codes at the type list and whole call', () => {
     expect(merge()).toEqual([compiler]);
@@ -253,12 +252,10 @@ describe('generic arity merging requires the same error and exact call', () => {
   });
   it('keeps diagnostics without compiler analysis', () => {
     expect(
-      mergeDiagnostics(analysis.sourceFile, [typescript], [compiler], undefined, undefined),
+      mergeDiagnostics(analysis.tree, [typescript], [compiler], undefined, undefined),
     ).toHaveLength(2);
   });
   it('keeps diagnostics when the analysis is stale', () => {
-    expect(
-      merge(typescript, compiler, compileTsSource(source + '\n', { fileName: URI, emit: false })),
-    ).toHaveLength(2);
+    expect(merge(typescript, compiler, analysisOf(source + '\n', URI))).toHaveLength(2);
   });
 });
