@@ -456,8 +456,14 @@ JavaScript meaning.
 
 ### Configuration and validation record
 
-This record does not yet apply; delivery will require the tests of both halves for each row of the
-table of forms, the gates of `AGENTS.md`, and the document audit of the rules and sections above.
+This record applies in part. Delivery requires the tests of both halves for each row of the table
+of forms, the gates of `AGENTS.md`, and the document audit of the rules and sections above.
+
+- [fact] Stage 1 merged as #1324 (`a39fe483d`, 2026-11-17 UTC). This record does not hold its
+  validation evidence.
+- [fact] A part of stage 2 merged as #2817 (`b7632011`). Amendment A5 records it, with its checks
+  and its differences from the approved text.
+- Stage 2 is not complete (#2814).
 
 ## Amendments
 
@@ -660,6 +666,74 @@ function drift(s: Ship): void { s.x += 1.; }
 
 - Status: `status: accepted` does not change. Rule 6 adds accepted programs; it refuses none that
   Amendment A3 accepts.
+
+### A5. What #2817 delivered, and where it differs from the approved text (2026-12-24, KST)
+
+- [fact] Why. #2817 merged on 2026-12-23 at 16:04 UTC (2026-12-24 KST) as `b7632011`, head
+  `109d3197c`. Each `Change:` line of its commits is `Change: none`, so `scripts/changes.ts` did not
+  hold them to this proposal. Its body says that this record owes an amendment.
+- [fact] This amendment records a delivery. It changes no decision, no rule text and no code.
+- Applicability: the sources of this record are the body of #2817, the diff of
+  `docs/language-design.md` and `docs/use-typeshade-surface.md` from `8e8b0d0d6` to `109d3197c`,
+  and issues #2814 and #3176.
+
+**Delivered.** Surface §70 states each form. A write of an object parameter now reaches the
+caller's object, or the compiler and the editor refuse it. #2817 lists the defects of `main` that
+it leaves open.
+
+- A second name from `??`, `const d = c ?? e`, where `c` is never absent, is the same place (an
+  addition to rule 1 of Amendment A3).
+- A function that writes its parameter, handed by its name to an array method, `q.forEach(set)`,
+  writes the caller's array.
+- A method, a constructor, a local function, an arrow function or a generic function, but not a
+  setter, that writes its array parameter only by handing it on takes the caller's array (a part of
+  Table 2, stage 2).
+- A new object may stand in the test and the update of a loop, and in an arrow function with no
+  braces.
+- `f(same(q))` passes `q` where every `return` of `same` names its parameter, and neither its body
+  nor another argument has an effect.
+- `go(k, k.q)` is accepted where `go` writes its second parameter and itself reads only other fields
+  of `k` (a part of the `f(a, a)` row of Table 1, stage 2).
+- A method of an object literal may hand a captured local object to a function that writes it.
+- A write of a struct, a class instance or a fixed-size array parameter of a kernel function is
+  `TS8018`. This is step 1 of the proposal of #2814. Before, the write was lost.
+- The host view declares a function of the forms that a host call cannot write back as `never`.
+
+Rules edited: 7.2, 7.9, 8.8, 8.23 and 8.25. Surface sections edited: 7, 9, 14, 26, 52, 63, 65 and
+70, and §79 for change 0209. The loop condition with a call that writes, a change of Rule 7.9, is
+recorded in change 0209 for a host call.
+
+**Differences from the approved text.** Each row is refused "not supported yet", unless the row
+says otherwise. "Open" means that the difference stands on `main` at `b7632011`.
+
+| #   | Approved text                                                              | Delivered at `b7632011`                                                                                                                                                                                                         | Disposition                 |
+| --- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| 1   | Table 1, stage 1: `p = new P(); p.x = 2` leaves the caller's object alone. | It holds where the assignment always runs before the write. On other paths the assignment is `TS8099` (stage 2). Before, such a program could lose a write with no diagnostic.                                                  | Open: #3176, item 1.        |
+| 2   | Table 2, stage 1: a kernel function's array parameter is written in place. | It holds for an `array<T>`. An `array<T, N>` parameter is refused with the struct and the class instance (`TS8018`, stage 2). `q.forEach(add)` on the host's `array<T>`, with a writing `add`, is `TS8099`; a `for` loop works. | Open: stage 2 (#2814).      |
+| 3   | Table 2, stage 2: the other kinds of function take the caller's object.    | Only a parameter that is handed on. A direct write, or a write through a second name, is `TS8018`. A setter takes a value.                                                                                                      | Open: #2814; #3176, item 3. |
+| 4   | Table 2, stage 2: a kernel function's struct parameter is written back.    | Not built. The write is `TS8018`, and a host call of a function that writes its struct parameter stays `never`.                                                                                                                 | Open: #2814.                |
+| 5   | Table 1, stage 2: one object under two names (`f(a, a)`).                  | `go(k, k.q)` is `TS8074` where `go` reads `k` through a call, a getter, a pattern or a local function, or reads `k.q`.                                                                                                          | Open: #3176, item 5.        |
+| 6   | Tables 1 and 2 have no row for `reduce`.                                   | A `reduce` whose function writes an accumulator that has a name, or starts from the first element, is `TS8099`.                                                                                                                 | Open: #3176, item 2.        |
+| 7   | Tables 1 and 2 have no row for a call result that is handed to a writer.   | A result that may be one of several named objects is `TS8073`.                                                                                                                                                                  | Open: #3176, item 4.        |
+| 8   | Table 1, stage 2: one object reached two ways.                             | A method of an object literal that writes the captured object through its parameter, and reads it after, is `TS8099`. Before, it gave a wrong value with no diagnostic (change 0162, D5).                                       | Open: #3176, item 6.        |
+
+A recursive function that hands its array parameter to a writer is `TS8031` (change 0163). A held
+function whose type does not fit the parameter is `TS8003`.
+
+**Approval and checks.**
+
+- [decision, owner, from the body of #2817] The owner read the five forms that stay refused, with
+  examples, on 2026-12-23, and approved the merge and one issue for them. That issue is #3176. It
+  lists six forms. This record holds no statement about which five the owner read, and no decision
+  that moves a stage of Table 1 or Table 2.
+- [observed result, read on 2026-12-23 UTC] On the head `109d3197c`, 21 check runs succeeded and 1
+  was skipped. The four required checks are among the successes.
+- [observed result, reported by the body of #2817, not run again for this record] 2026-12-23, Bun
+  1.5.0, on the merge with `main` at `0679fe0e5`: 85 host programs, 75 accepted and 10 refused. Each
+  accepted program gives the value of TypeScript on the two CPU engines, on WebGPU and on WebGL2.
+  Both type checks, `lint`, `format:check`, `docs:refs`, Doorstop, `gate:boundary` and `pr:checks`
+  passed. The full suite in one run was not run.
+- [fact] Status: `status: accepted` does not change.
 
 ## What it owes downstream
 
