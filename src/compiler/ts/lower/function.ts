@@ -47,11 +47,11 @@ import { diagnosticAtSpan, noteUse, type TsCompilerDiagnostic } from '../diagnos
 import { askedBy, recordAskers } from '../function-askers.js';
 import { instanceUsesOf } from '../generic-structs.js';
 import { currentTypeArguments, instanceName, withTypeArguments } from '../generics.js';
-import { copyTagOf, takesWidthCopies } from '../implicit-parameters.js';
+import { copyTagOf } from '../implicit-parameters.js';
 import { keyId, keyName, placeKey, rootKey } from './function/capture-places.js';
-import { widthCopyFor, type WidthCopy } from './function/implicit-copies.js';
+import { currentPlace } from './function/typed-copies.js';
+import { memberCopyFor, type MemberCopy } from './class-methods/typed-copies.js';
 import {
-  currentPlace,
   localCopyFor,
   type LocalCopy,
   type LocalTemplate,
@@ -118,7 +118,6 @@ import {
   functionArgument,
 } from './function-args.js';
 import { fillMadeBody } from './function/made-body.js';
-import { writtenArgumentsOf } from '../syntax/written-arguments.js';
 import {
   isMadeFunction,
   type FunctionArgument,
@@ -685,26 +684,28 @@ export function lowerSourceFunctions(
     const said = saidFor(cf);
     const saidBefore = said.length;
     track(cf.stub, infers, said, node, () =>
-      fillFunctionBody(
-        node,
-        cf.stub,
-        sourceFile,
-        said,
-        callees,
-        consts,
-        bindings,
-        structs,
-        symbols,
-        overrides,
-        vars,
-        cf.receiver,
-        cf.shown,
-        aliasesOf.get(cf.stub.name),
-        cf.staticOwner,
-        cf.staticSuper,
-        undefined,
-        ownParameters(node),
-        infers,
+      withTypeArguments(cf.typeArguments, () =>
+        fillFunctionBody(
+          node,
+          cf.stub,
+          sourceFile,
+          said,
+          callees,
+          consts,
+          bindings,
+          structs,
+          symbols,
+          overrides,
+          vars,
+          cf.receiver,
+          cf.shown,
+          aliasesOf.get(cf.stub.name),
+          cf.staticOwner,
+          cf.staticSuper,
+          undefined,
+          ownParameters(node),
+          infers,
+        ),
       ),
     );
     const made = instanceUsesOf(sourceFile, cf.struct.decl.name);
@@ -1213,18 +1214,16 @@ export function lowerSourceFunctions(
   const memberCopies = new Map<string, { decl: FuncDecl; writes: boolean }>();
   const makingMembers: string[] = [];
   fns.instantiateMember = (cf, node, on, argTypes, sf, diags, scope) => {
-    const widths =
-      cf.node !== undefined && cf.accessor === undefined && takesWidthCopies(cf.node)
-        ? widthCopyFor(cf.node, writtenArgumentsOf(node), argTypes)
-        : undefined;
-    const run = () => makeMember(cf, node, on, widths, sf, diags, scope);
-    return widths?.tag === undefined ? run() : inCopy(widths.tag, run);
+    const handed = () =>
+      handedSignatures(cf.takesFunctions!, node, file.captures, scope, sf, diags);
+    const c = memberCopyFor(cf, node, argTypes, handed, { structs, sf, diags });
+    return c?.enter(() => makeMember(cf, node, on, c, sf, diags, scope));
   };
   const makeMember = (
     cf: ClassFunction,
     node: Expression,
     on: Expression | undefined,
-    widths: WidthCopy | undefined,
+    { typed, widths, fromCall }: MemberCopy,
     sf: SourceFile,
     diags: TsCompilerDiagnostic[],
     scope: LoweringScope,
@@ -1237,7 +1236,9 @@ export function lowerSourceFunctions(
       const param = ownParameters(member)[i]!;
       const shape = shapeOf(functionTypeOf(param.type)!, sf, diags);
       if (shape === undefined) return undefined;
-      const fn = functionArgument(node, i, param, shape, cf.shown, scope, sf, diags);
+      const fn = fromCall(() =>
+        functionArgument(node, i, param, shape, cf.shown, scope, sf, diags),
+      );
       if (fn === undefined) return undefined;
       targets.push({ param, fn });
     }
@@ -1278,7 +1279,7 @@ export function lowerSourceFunctions(
     ].join('|');
     const had = memberCopies.get(key);
     if (had !== undefined) return had;
-    if (makingMembers.includes(cf.stub.name)) {
+    if (fnAt.size > 0 && makingMembers.includes(cf.stub.name)) {
       pushDiag(diags, sf, node, endlessCopySentence(cf.shown), TS_CODES.RECURSION);
       return undefined;
     }
@@ -1288,7 +1289,7 @@ export function lowerSourceFunctions(
         .join('_'),
     );
     const receiverParams = cf.kind === 'method' ? cf.stub.params.slice(0, 1) : [];
-    const ownParams = ownMemberParameters(cf, fnAt, widths, { sf, diags, structs });
+    const ownParams = ownMemberParameters(typed, fnAt, widths, { sf, diags, structs });
     const hiddenName = hiddenNames(ownParams, callees);
     const captures: CaptureBinding[] = [];
     const hidden = own.map((k): FuncDecl['params'][number] => {
@@ -1313,7 +1314,7 @@ export function lowerSourceFunctions(
         })),
         ...ownParams,
       ],
-      ret: cf.stub.ret,
+      ret: typed.stub.ret,
       body: [],
     };
     (stub as { span?: SourceSpan }).span = spanOf(sf, memberSiteOf(member));
@@ -1605,10 +1606,7 @@ export function lowerSourceFunctions(
   }
   fillLifted(lifted, sourceFile, diagnostics);
   propagateCaptureRefs(
-    [...file.captures.keys()].flatMap((n) => {
-      const f = callees.get(n);
-      return f === undefined ? [] : [f];
-    }),
+    [...file.captures.keys()].map((n) => callees.get(n)).filter((f) => f !== undefined),
     callees,
     file,
   );

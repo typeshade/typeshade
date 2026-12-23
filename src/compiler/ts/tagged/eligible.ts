@@ -4,6 +4,7 @@ import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { classFunctionOf } from '../lower/class-methods/model.js';
+import { copiesByTypeOnly } from '../lower/class-methods/typed-copies.js';
 import { projectedWrites } from '../class-upcasts.js';
 import { hierarchyOf } from './hierarchy.js';
 
@@ -34,7 +35,7 @@ export function tagEligible(base: string, scope: LoweringScope): boolean {
     (f) =>
       f !== undefined &&
       names.includes(f.struct.decl.name) &&
-      (f.returnsThis === true || f.takesFunctions !== undefined),
+      (f.returnsThis === true || (f.takesFunctions !== undefined && !copiesByTypeOnly(f))),
   );
   return !bad;
 }

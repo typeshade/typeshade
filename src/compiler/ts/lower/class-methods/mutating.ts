@@ -1,5 +1,4 @@
 import { peekingReads } from '../../abstract-const.js';
-import { dispatchOr } from '../../tagged/dispatch.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
 import {
@@ -21,9 +20,17 @@ import {
   memberFunctionOf,
 } from '../class-access/checks.js';
 import { pushDiag } from './push-diag.js';
-import { copiesByWidth, lowerWidthArguments } from './width-arguments.js';
+import {
+  copiesByArguments,
+  copiesByWidth,
+  heldArgumentTypes,
+  lowerDeferredArguments,
+  lowerWidthArguments,
+} from './width-arguments.js';
 import type { ClassFunction } from './model.js';
 import { unparen, declaringClassOf } from './model.js';
+import { methodAtRunTime } from './run-time-copies.js';
+import { writtenMethod } from './typed-copies.js';
 
 export function lowerCopyCall(
   node: Expression,
@@ -37,34 +44,35 @@ export function lowerCopyCall(
   throughSuper = false,
   lowered?: readonly Expr[],
 ): Expr | undefined {
+  const shown = writtenMethod(cf);
   const call = isCallExpression(node) || isNewExpression(node) ? node : undefined;
   if (copiesByWidth(cf) && call === undefined) {
     pushDiag(
       diagnostics,
       sourceFile,
       node,
-      `"${cf.shown}" reads the width of a number parameter from the arguments of a call, and ` +
+      `"${shown}" reads the width of a number parameter from the arguments of a call, and ` +
         `a function value has no call: write the type of each parameter, or hand over an ` +
         `arrow function that calls it.`,
     );
     return undefined;
   }
   const byWidth =
-    call !== undefined && copiesByWidth(cf)
+    call !== undefined && copiesByArguments(cf)
       ? lowerWidthArguments(cf, call, sourceFile, scope, diagnostics)
       : undefined;
-  if (copiesByWidth(cf) && byWidth === undefined) return undefined;
+  if (call !== undefined && copiesByArguments(cf) && byWidth === undefined) return undefined;
   const made = scope.instantiateMember(
     cf,
     node,
     on,
-    byWidth?.argTypes ?? [],
+    byWidth?.argTypes ?? heldArgumentTypes(cf, lowered ?? []),
     sourceFile,
     diagnostics,
   );
   if (made === undefined) return undefined;
   const { decl, writes } = made;
-  const leading = captureArguments(decl, cf.shown, node, sourceFile, scope, diagnostics);
+  const leading = captureArguments(decl, shown, node, sourceFile, scope, diagnostics);
   if (leading === undefined) return undefined;
   if (throughSuper && recv !== undefined) {
     leading.push(recv);
@@ -77,12 +85,12 @@ export function lowerCopyCall(
             diagnostics,
             sourceFile,
             node,
-            `"${cf.shown}" changes its object and returns nothing; call it on its own line.`,
+            `"${shown}" changes its object and returns nothing; call it on its own line.`,
           );
           return undefined;
         }
       }
-      const target = mutatingReceiver(node, on, cf.shown, sourceFile, scope, diagnostics);
+      const target = mutatingReceiver(node, on, shown, sourceFile, scope, diagnostics);
       if (!target) return undefined;
       leading.push(target);
     } else {
@@ -94,18 +102,28 @@ export function lowerCopyCall(
   const fnAt = withoutValueArguments(cf.takesFunctions, node, sourceFile, scope);
   if (lowered !== undefined) {
     return lowerUserCall(node, decl, sourceFile, scope, diagnostics, {
-      shown: cf.shown,
+      shown,
       leading,
       lowered,
       written: lowered.map(() => node),
     });
   }
   const written = (call?.arguments ?? []).filter((_, i) => !fnAt.has(i));
+  const passed =
+    byWidth &&
+    lowerDeferredArguments(
+      byWidth,
+      decl.params.slice(leading.length).map((p) => p.type),
+      sourceFile,
+      scope,
+      diagnostics,
+    );
+  if (byWidth !== undefined && passed === undefined) return undefined;
   return lowerUserCall(node, decl, sourceFile, scope, diagnostics, {
-    shown: cf.shown,
+    shown,
     leading,
     written,
-    ...(byWidth !== undefined ? { lowered: byWidth.values } : {}),
+    ...(passed !== undefined ? { lowered: passed } : {}),
   });
 }
 
@@ -215,7 +233,8 @@ export function lowerMutatingCall(
     return 'not-a-mutating-call';
   }
   const { cf } = found;
-  const decl = dispatchOr(name, member, found.decl, node, sourceFile, scope, diagnostics);
+  const decl = methodAtRunTime(found, obj, name, node, callee.name, sourceFile, scope, diagnostics);
+  if (decl === undefined) return undefined;
   if (!checkPrivateAccess(member, declaringClassOf(cf), name, callee.name, sourceFile, diagnostics))
     return undefined;
   if (!checkFunctionAccess(cf, name, callee.name, sourceFile, scope, diagnostics)) return undefined;

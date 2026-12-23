@@ -61,6 +61,7 @@ export interface FieldInit {
   readonly name: string;
   readonly type: ShaderType;
   readonly init: Expression;
+  readonly typeArguments?: ReadonlyMap<string, ShaderType> | undefined;
 }
 
 export type FieldFunction = ArrowFunction | FunctionExpression;

@@ -7,7 +7,7 @@
   "src/compiler/ts/lit-coerce.ts": 642,
   "src/compiler/ts/lower/expression-call.ts": 634,
   "src/compiler/ts/lower/expression.ts": 449,
-  "src/compiler/ts/lower/function.ts": 1891,
+  "src/compiler/ts/lower/function.ts": 1889,
   "src/compiler/ts/module-const.ts": 596,
   "src/compiler/ts/module-vars.ts": 507,
   "src/compiler/ts/narrowing.ts": 648,

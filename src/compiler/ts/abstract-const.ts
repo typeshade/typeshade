@@ -126,6 +126,7 @@ import {
   skipParenUp,
 } from './abstract-const/syntax-lookup.js';
 import { carriedParts } from './abstract-const/carried-parts.js';
+import * as generic from './abstract-const/generic-result.js';
 import { calleeAt, heldCalleeAt } from './abstract-const/callee-at.js';
 import { fileFunctionNamed, namespaceMemberCallee, namespaceMemberOf } from './file-function.js';
 import { functionTainted, type FileTaint } from './abstract-const/file-taint.js';
@@ -2709,11 +2710,8 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
       return bitBuiltinReadingsOf(callee, n.arguments, n.arguments.map(of));
     }
     if (f.body === undefined) return unproven();
-    const result = writtenResultText(f, sourceFile);
-    if (result !== undefined && (f.typeParameters ?? []).some((t) => t.name.text === result)) {
-      return unpicked(arms([...n.arguments]));
-    }
-    if (result !== undefined) return [];
+    if (generic.returnsTypeParameter(f)) return unpicked(arms([...n.arguments]));
+    if (writtenResultText(f, sourceFile) !== undefined) return [];
     if (!isBlock(f.body)) return unpicked(arms([f.body]));
     return unpicked(arms(returnsOf(f.body)));
   }
@@ -2749,8 +2747,9 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
       const callable = isMethodDeclaration(m) || isMethodSignatureDeclaration(m);
       if (member.getter === callable) return unproven();
       if (memberTyped(m, sourceFile)) {
-        if (callable && (m.typeParameters ?? []).length > 0) return unproven();
-        return [];
+        if (!callable || !generic.resultHoldsTypeParameter(m)) return [];
+        const passed = generic.argumentsInResult(m, n);
+        return passed.length === 0 ? unproven() : unpicked(arms(passed));
       }
       if (isGetAccessorDeclaration(m) || isMethodDeclaration(m)) {
         return m.body === undefined ? unproven() : unpicked(arms(returnsOf(m.body)));
@@ -2764,7 +2763,8 @@ function readingsAt(n: Expression, sourceFile: SourceFile, w: ReadingWalk): Read
       const kind = member.getter ? isGetAccessorDeclaration(p) : isMethodDeclaration(p);
       if (!kind) continue;
       const d = p as MethodDeclaration | GetAccessorDeclaration;
-      if (writtenResultText(d, sourceFile) !== undefined) typedResult = true;
+      if (generic.resultHoldsTypeParameter(d)) returns.push(...generic.argumentsInResult(d, n));
+      else if (writtenResultText(d, sourceFile) !== undefined) typedResult = true;
       else if (d.body !== undefined) returns.push(...returnsOf(d.body));
     }
     const taint = fileTaint(sourceFile);

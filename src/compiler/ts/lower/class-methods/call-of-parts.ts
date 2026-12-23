@@ -4,7 +4,8 @@ import type { Expr } from '../../../../core/ir/nodes.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { emittedMemberName } from '../../class-names/member-names.js';
-import { dispatchOr, methodOrFirst } from '../../tagged/dispatch.js';
+import { methodOrFirst } from '../../tagged/dispatch.js';
+import { methodAtRunTime } from './run-time-copies.js';
 import { lowerUserCall } from '../expression-misc.js';
 import { flattenedOwner } from './call.js';
 import { classFunctionOf, methodFnName, unparen } from './model.js';
@@ -66,6 +67,8 @@ export function lowerMethodCallOf(
   if (found === undefined) return undefined;
   if (!reachesInstanceMember(found.cf, name, access, sourceFile, scope, diagnostics))
     return undefined;
+  const decl = methodAtRunTime(found, obj, name, site, access.name, sourceFile, scope, diagnostics);
+  if (decl === undefined) return undefined;
   if (found.cf.takesFunctions !== undefined) {
     return lowerCopyCall(
       site,
@@ -80,7 +83,6 @@ export function lowerMethodCallOf(
       args,
     );
   }
-  const decl = dispatchOr(name, member, found.decl, site, sourceFile, scope, diagnostics);
   if (found.cf.mutates !== true) {
     return lowerUserCall(site, decl, sourceFile, scope, diagnostics, {
       shown,

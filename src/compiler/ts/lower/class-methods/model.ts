@@ -47,6 +47,7 @@ export interface ClassFunction {
   readonly infers?: true;
   readonly valueFromGetter?: true;
   readonly takesFunctions?: ReadonlySet<number>;
+  readonly typeArguments?: ReadonlyMap<string, ShaderType> | undefined;
 }
 
 export const methodFnName = (struct: string, member: string): string => `${struct}_${member}`;

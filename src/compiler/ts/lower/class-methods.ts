@@ -39,13 +39,10 @@ import { pushDiag } from './class-methods/push-diag.js';
 import { ancestorsOf } from './class-methods/super-refs.js';
 import type { ClassBody } from './class-methods/collected-types.js';
 import { mutatingBodiesOfAll } from './class-methods/mutation-analysis.js';
-import {
-  effectiveMembers,
-  effectiveCtor,
-  inheritedBinding,
-} from './class-methods/effective-members.js';
+import { effectiveMembers, effectiveCtor } from './class-methods/effective-members.js';
 import { callerClassRefusal, accessorSignature } from './class-methods/accessor-signatures.js';
 import { takesWidthCopies } from '../implicit-parameters.js';
+import { usesOwnTypeParameter } from './function/typed-copies.js';
 import {
   namesConstructed,
   callsSuper,
@@ -98,7 +95,7 @@ export function collectClassFunctions(
     byName,
   );
   for (const struct of structs) {
-    const unbind = pushTypeArguments(struct.binding ?? inheritedBinding(struct, byName));
+    const unbind = pushTypeArguments(struct.binding);
     try {
       const name = struct.decl.name;
       const selfT = structT(name);
@@ -117,6 +114,8 @@ export function collectClassFunctions(
         pushDiag(diagnostics, sourceFile, c.at, c.message);
       }
       for (const body of bodies) {
+        const typeArguments = byName.get(body.declaredIn)?.binding;
+        pushTypeArguments(typeArguments);
         const method = body.node;
         const member = body.member;
         const half = body.accessor;
@@ -219,7 +218,11 @@ export function collectClassFunctions(
         };
         (stub as { span?: SourceSpan }).span = spanOf(sourceFile, memberSiteOf(method));
         (stub as { nameSpan?: SourceSpan }).nameSpan = spanOf(sourceFile, memberNameOf(method));
-        if (fnAt.size === 0 && !(half === undefined && takesWidthCopies(method)))
+        const copied =
+          half === undefined &&
+          (takesWidthCopies(method) ||
+            (usesOwnTypeParameter(method) && !('callerClass' in signature)));
+        if (fnAt.size === 0 && !copied)
           recordParamDefaults(stub, ownParameters(method), isStatic ? 0 : 1);
         const cf: ClassFunction = {
           stub,
@@ -251,9 +254,8 @@ export function collectClassFunctions(
           ...('fromGetter' in signature && signature.fromGetter === true
             ? { valueFromGetter: true as const }
             : {}),
-          ...(fnAt.size > 0 || (half === undefined && takesWidthCopies(method))
-            ? { takesFunctions: fnAt }
-            : {}),
+          ...(fnAt.size > 0 || copied ? { takesFunctions: fnAt } : {}),
+          typeArguments,
         };
         registry.set(stub, cf);
         if (
@@ -275,6 +277,7 @@ export function collectClassFunctions(
       if (struct.abstract && ctor === undefined) continue;
       if (ctor === undefined && fieldInits.length === 0 && !constructed.has(name)) continue;
       const shown = `new ${writtenClass(struct)}`;
+      pushTypeArguments(found?.owner.binding);
       const ctorFnAt = ctor ? functionParams(ctor) : new Set<number>();
       const params = ctor
         ? parseParams(
@@ -351,6 +354,7 @@ export function collectClassFunctions(
         },
         mutates: false,
         ...(ctorFnAt.size > 0 ? { takesFunctions: ctorFnAt } : {}),
+        typeArguments: found?.owner.binding,
       };
       registry.set(stub, cf);
       out.push(cf);
