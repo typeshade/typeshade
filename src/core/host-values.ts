@@ -16,11 +16,14 @@
 //
 // It is runtime code: a module the Vite plugin generates imports it through `typeshade/runtime`,
 // with the type of every parameter written into that module as a `HostType` literal. It imports
-// two leaves, `resource-probe.ts` and `host-key.ts`, so an application ships these three files.
+// leaves only: `resource-probe.ts`, `host-key.ts` and `host-values/call-refusals.ts`.
 
 import type { CpuValue } from './cpu-runtime.js';
 import { missingField, shaderField } from './host-key.js';
+import { arity } from './host-values/call-refusals.js';
 import { resourceProbes } from './resource-probe.js';
+
+export { arity, notCallable } from './host-values/call-refusals.js';
 
 /** A scalar a host value carries as a `number`. */
 export type HostNumber = 'f32' | 'f64' | 'i32' | 'u32';
@@ -432,21 +435,4 @@ export function constantOf(t: HostType, v: CpuValue): unknown {
     return x;
   };
   return deepFreeze(fromShader(t, v));
-}
-
-/** Refuse a call with the wrong number of arguments, which a JavaScript caller can make. */
-export function arity(fn: string, expected: number, got: number): void {
-  if (got !== expected)
-    throw new TypeError(
-      `${fn}() takes ${expected} argument${expected === 1 ? '' : 's'}; got ${got}.`,
-    );
-}
-
-/** The value of an export that has no host face (Rule 8.20): the host view declares it `never`,
- *  so a call is a type error at the host's own line, and this refuses one that `tsc` did not
- *  see with the same reason. */
-export function notCallable(name: string, reason: string): () => never {
-  return () => {
-    throw new TypeError(`${name} cannot be called from host code: ${reason}`);
-  };
 }
