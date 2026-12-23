@@ -10,8 +10,6 @@ import {
   isGetAccessorDeclaration,
   isHeritageClause,
   isIdentifier,
-  isImportDeclaration,
-  isImportEqualsDeclaration,
   isMethodDeclaration,
   isModuleDeclaration,
   isOmittedExpression,
@@ -75,11 +73,10 @@ function inFunction(node: Node): boolean {
   return false;
 }
 
-function declaredIn(block: Block): ReadonlySet<string> | undefined {
+function declaredIn(block: Block): ReadonlySet<string> {
   const names = new Set<string>();
   const hoisted = inFunction(block);
   for (const statement of block.statements) {
-    if (isImportDeclaration(statement) || isImportEqualsDeclaration(statement)) return undefined;
     if (!isVariableStatement(statement)) continue;
     const list = statement.declarationList;
     if ((list.flags & NodeFlags.BlockScoped) === 0 && !hoisted) continue;
@@ -95,13 +92,13 @@ function parametersOf(node: FunctionLikeDeclaration): ReadonlySet<string> {
 }
 
 export function createLocalBinding(): LocalBinding {
-  const scopes = new Map<Node, ReadonlySet<string> | undefined>();
+  const scopes = new Map<Node, ReadonlySet<string>>();
   const namesOf = (
     node: Block | FunctionLikeDeclaration,
-    read: () => ReadonlySet<string> | undefined,
-  ): ReadonlySet<string> | undefined => {
+    read: () => ReadonlySet<string>,
+  ): ReadonlySet<string> => {
     if (!scopes.has(node)) scopes.set(node, read());
-    return scopes.get(node);
+    return scopes.get(node)!;
   };
   return (id) => {
     const name = id.text;
@@ -117,11 +114,9 @@ export function createLocalBinding(): LocalBinding {
       if (isModuleDeclaration(at) || isEnumDeclaration(at) || isWithStatement(at)) return false;
       if (found) continue;
       if (isBlock(at)) {
-        const names = namesOf(at, () => declaredIn(at));
-        if (names === undefined) return false;
-        found = names.has(name);
+        found = namesOf(at, () => declaredIn(at)).has(name);
       } else if (isFunctionLike(at) && at.body === child) {
-        found = namesOf(at, () => parametersOf(at))!.has(name);
+        found = namesOf(at, () => parametersOf(at)).has(name);
       }
     }
     return found;

@@ -42,6 +42,22 @@ export const PROGRAMS: Readonly<Record<string, Files>> = {
         'import * as B from "./b.shade.ts";\nexport const two = 2.;\nexport function cc(a: f32): f32 { return a + B.one; }\nexport { B };\n',
     },
   ),
+  aliasInABlock: shader(
+    'import * as L from "./b.shade.ts";\nexport function f(a: f32): f32 { { import x = L.k; } let x = a; return x; }\n',
+    { 'b.shade.ts': 'export const k = 1.;\n' },
+  ),
+  aliasOverAParameter: shader(
+    'import * as L from "./b.shade.ts";\nexport function f(x: f32): f32 { { export import x = L.nope; } return x; }\n',
+    { 'b.shade.ts': 'export const k = 1.;\n' },
+  ),
+  importInABlock: shader(
+    'import * as L from "./b.shade.ts";\nexport function f(a: f32): f32 { { import * as x from "./b.shade.ts"; } var x = a; return x + L.k; }\n',
+    { 'b.shade.ts': 'export const k = 1.;\n' },
+  ),
+  exportInABlock: shader(
+    'import * as L from "./b.shade.ts";\nexport function f(a: f32): f32 { { export { L as x }; } var x = a; return x + L.k; }\n',
+    { 'b.shade.ts': 'export const k = 1.;\n' },
+  ),
   heritage: shader(
     'import { g } from "./b.shade.ts";\nexport function f(a: f32): f32 { return g(a); }\n',
     {
@@ -207,6 +223,7 @@ export function generated(seed: number): Files {
       () => `try { ${nested()} } catch (${name()}) { ${nested()} }`,
       () => `function ${name()}(${name()}: f32): f32 { ${nested()} return ${atom()}; }`,
       () => `const ${name()}: typeof ${name()} = ${atom()};`,
+      () => `{ import ${name()} = ${name()}.${name()}; }`,
       () => `class ${name()} extends ${name()}.${name()} { }`,
     ])();
   };
