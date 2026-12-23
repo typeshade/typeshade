@@ -111,12 +111,6 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     enables: [...r.enables],
     ...externPartOf(r.funcs),
   };
-  const supplied = hostFunctionsUsed(m);
-  if (supplied.length > 0)
-    return {
-      diagnostics: [...r.diagnostics, runtimeBuildDiagnostic(sourceFile, supplied)],
-      files,
-    };
   const cpuStructs = new Map(structDecls.map((s) => [s.name, s]));
   const structs = keyedStructsOf(cpuStructs, r.structs);
   const declared = new Set(m.funcs.map((f) => f.name));
@@ -133,6 +127,8 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
   const constsByName = new Map<string, ConstDecl>(m.consts.map((c) => [c.name, c]));
 
   const reachProblem = (fn: string): string | undefined => {
+    const hosts = hostFunctionsUsed(m, fn);
+    if (hosts.length > 0) return REASON.hostFunction(hosts.join(', '));
     for (const g of closureOf(fn, callees)) {
       const f = byName.get(g)!;
       const touched = new Set([...(reads.get(g) ?? []), ...(writes.get(g) ?? [])]);
@@ -251,7 +247,8 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     binding: bindingType,
     param: (fn, name) => byName.get(fn)?.params.find((p) => p.name === name)?.type,
   };
-  return {
+  const supplied = hostFunctionsUsed(m);
+  const face = {
     diagnostics: r.diagnostics,
     exports: logged.map(reported),
     view: viewText(
@@ -262,6 +259,14 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
       docs,
       typesOf,
     ),
+    files,
+  };
+  if (supplied.length > 0) {
+    const refused = runtimeBuildDiagnostic(sourceFile, supplied);
+    return { ...face, diagnostics: [...r.diagnostics, refused] };
+  }
+  return {
+    ...face,
     ...moduleText(
       stem,
       cpuTier ? logged : withoutCpuOnlyKernels(logged),
@@ -273,7 +278,6 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
       hostContentReads(m),
       moduleExtras(options, log, cpuFormOf(options, exports, callees, declared, keep)),
     ),
-    files,
   };
 }
 
@@ -303,6 +307,8 @@ function faceOf(ref: ExportRef, c: FaceCtx): FaceExport | BindingRef {
     if (f.stage === 'vertex') return never(name, REASON.vertex);
     if (f.stage === 'fragment') return fragmentFace(name, f, c);
     if (f.stage === 'compute') return computeFace(name, f, c);
+    const hosts = hostFunctionsUsed(c.entry.module, f.name);
+    if (hosts.length > 0) return never(name, REASON.hostFunction(hosts.join(', ')));
     if (f.kernel === true) return withFill(madeFace(kernelFace(name, f, c), f, c.structs), f);
     const params: { name: string; type: HostType }[] = [];
     for (const p of f.params) {

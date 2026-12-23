@@ -8,6 +8,8 @@ import { checkAttributeName } from '../builtin-check.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { pushDiag } from '../lower/push-diag.js';
+import { isValueConstructor } from '../lower/constructors.js';
+import { writtenName } from '../written-context.js';
 import { hostType } from './types.js';
 
 export function hostSignature(
@@ -15,12 +17,20 @@ export function hostSignature(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): ExternFnDecl | undefined {
-  const name = node.name!.text;
+  const name = writtenName(node.name!);
   const refuse = (
     at: Parameters<typeof pushDiag>[2],
     text: string,
     code: TsCode = TS_CODES.FUNCTION_SHAPE,
   ) => void pushDiag(diagnostics, sourceFile, at, text, code);
+  if (isValueConstructor(name))
+    return refuse(
+      node.name!,
+      `"${name}" is a value constructor, so a call of it builds a value and never reaches a ` +
+        `host function of that name (Rule 9.5): give the function another name in the host's ` +
+        `text and here.`,
+      TS_CODES.UNSUPPORTED,
+    );
   if (writtenDecoratorsOf(node).length > 0)
     return refuse(
       node.name!,
@@ -82,5 +92,5 @@ export function hostSignature(
         `"declare function ${name}(…): T".`,
     );
   const ret = hostType(node.type, { fn: name, sourceFile, diagnostics }, node);
-  return ret === undefined ? undefined : { kind: 'function', name, params, ret };
+  return ret === undefined ? undefined : { kind: 'function', name: node.name!.text, params, ret };
 }

@@ -49,6 +49,8 @@ export const REASON = {
     'No exported class that a host can build extends it. Add an exported class that extends it',
   hostSymbol:
     "the host's shader text supplies it, so there is no body for a host call to run (Rule 8.20)",
+  hostFunction: (names: string) =>
+    `it reaches ${names}, which the host's shader text supplies, and a host call of it is not supported yet (Rule 8.20)`,
   unknown: 'the host view does not describe this kind of export',
 } as const;
 

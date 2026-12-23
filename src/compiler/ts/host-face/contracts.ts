@@ -62,8 +62,9 @@ export interface HostFaceOptions {
 
 /** The host face of one shader module. */
 export interface HostFace {
-  /** The module's own diagnostics. When one is an error, the module does not compile and
-   *  `exports`, `view` and `code` are absent: a build fails with these. */
+  /** The module's own diagnostics. When one is an error, `code` is absent and a build fails
+   *  with these. `exports` and `view` are absent too, except where the one error says that a
+   *  function uses a function of the host's shader text, which the runtime does not take yet. */
   readonly diagnostics: readonly TsCompilerDiagnostic[];
   readonly exports?: readonly HostExport[];
   /** The host view's text (`name.shade.typeshade.ts`). */

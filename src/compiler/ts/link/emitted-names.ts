@@ -102,23 +102,20 @@ function hiddenUses(inputs: NamingInputs, file: ProgramFile, id: Unit['names'][n
 
 function claimHostNames(inputs: NamingInputs, book: NameBook): void {
   const { kept } = inputs;
-  for (const u of inputs.units) {
-    if (u.fixedName !== 'host function' || !kept.kept.has(u)) continue;
-    for (const id of u.names) {
-      const declaredElsewhere = inputs.units.some(
-        (other) =>
-          other.fixedName === 'host function' &&
-          other.names.some((n) => n.text === id.text) &&
-          other.file !== u.file &&
-          kept.kept.has(other),
-      );
-      const hidden = [...kept.globals].some(([f, g]) => f !== u.file && g.has(id.text));
-      if (hidden && !declaredElsewhere) hiddenUses(inputs, u.file, id);
-      book.emitted.set(nameKey(u.file, id.text), id.text);
-      book.reserve(id.text);
-      if (!book.owner.has(id.text)) book.owner.set(id.text, u.file);
-    }
+  const hosts = inputs.units.filter((u) => u.fixedName === 'host function' && kept.kept.has(u));
+  const declaring = new Map<string, ProgramFile[]>();
+  for (const u of hosts)
+    for (const id of u.names) declaring.set(id.text, [...(declaring.get(id.text) ?? []), u.file]);
+  const emitted = new Map<string, string>();
+  for (const [name, files] of declaring) {
+    const hidden = [...kept.globals].some(([f, g]) => !files.includes(f) && g.has(name));
+    const linked = hidden ? book.fresh(files[0]!, name) : name;
+    emitted.set(name, linked);
+    book.reserve(linked);
+    book.owner.set(linked, files[0]!);
   }
+  for (const u of hosts)
+    for (const id of u.names) book.emitted.set(nameKey(u.file, id.text), emitted.get(id.text)!);
 }
 
 export function assignNames(inputs: NamingInputs): { book: NameBook; dropped: Set<Unit> } {

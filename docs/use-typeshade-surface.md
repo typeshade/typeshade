@@ -9766,8 +9766,9 @@ module the package's `typeshade/runtime/internal`, as a bundler does; that speci
 generated module imports, not API for a host to import.
 
 An exported function that the host's shader text supplies (§79) is `never` in the host view, since
-it has no body for a host call to run. A module in which a function uses one is not supported yet
-in a build for `typeshade/runtime`.
+it has no body for a host call to run. So is an exported helper, kernel function or class member
+that reaches one, with the reason; an entry keeps its type. A module in which a function uses one is
+not supported yet in a build for `typeshade/runtime`: the build reports it and writes no code.
 
 ## 65. A loop that runs as a kernel
 
@@ -14138,6 +14139,9 @@ them; a result may also be `void`. A struct, an array, a texture and a sampler a
 yet: pass the fields or the elements. `f64` is refused: declare the parameter `f32` and pass
 `f32(x)`.
 
+A value constructor's name (`f32`, `vec2`, `array`) is refused, since a call of it builds a value
+and never reaches the host.
+
 **Where it stands.** At the top of a shader file. It may be exported and imported (§68). It is only
 called: passing it as a value is not supported yet. A module constant, a module variable's
 initializer and an `override` default cannot call it.
@@ -14145,9 +14149,11 @@ initializer and an `override` default cannot call it.
 **What the compiler assumes.** A host function can have an effect, read and write the host's state,
 use a derivative or discard. So each written call runs where it is written, as often as it is
 written and in order: `h(x) + h(x)` calls twice, and a call whose result is not used still runs.
-Write `const q = h(x);` for one call. A call that reaches a host function in a loop condition or a
-loop update is not supported yet: call it before the loop or in the body. A loop that holds such a
-call does not become a kernel (§65). The host function does not touch what the module declares. The
+Write `const q = h(x);` for one call. In a loop condition the call may be one side of the comparison,
+as a call of a function that writes may (§26): `i < count(p)` and `depth(q) > 0.` compile, and
+`while (more(p))` is `TS8006`. A call in a loop update is not supported yet: call it at the end of
+the body. A loop that holds a host call does not become a kernel (§65). The host function does not
+touch what the module declares. The
 compiler cannot see a derivative inside it, so a call under non-uniform control flow gets no
 diagnostic, and WebGPU refuses the joined text where the function takes one.
 

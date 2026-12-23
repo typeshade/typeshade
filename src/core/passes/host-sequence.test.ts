@@ -319,20 +319,34 @@ describe('an operand a writer repeats holds no call', () => {
     both(m, (t) => expect(order(t)).toEqual(['hostA', 'hostI']));
   });
 
-  it.each(['cond', 'update'])('a call in a loop %s is refused', (at) => {
+  const loopOver = (bound: Expr, step: Expr): ModuleDecl => {
     const i = ref('i', I);
     const loop: Stmt = {
       s: 'for',
       init: { s: 'var', name: 'i', type: I, init: num(0, I) },
-      cond: less(i, at === 'cond' ? host('hostI', [], I) : num(3, I)),
-      update: {
-        s: 'assign',
-        target: i,
-        expr: add(i, at === 'update' ? host('hostI', [], I) : num(1, I)),
-      },
+      cond: less(i, bound),
+      update: { s: 'assign', target: i, expr: add(i, step) },
       body: [],
     };
-    const m = moduleOf([loop, ret(ref('q'))], ['hostI'], [], { hostI: I });
+    return moduleOf([loop, ret(ref('q'))], ['hostI'], [], { hostI: I });
+  };
+  const call = host('hostI', [], I);
+
+  it('a call that is one side of a loop condition stays there, once on each target', () => {
+    const m = loopOver(call, num(1, I));
+    const glsl = emitGlslFragment(m, 'fragment', { entryPoints: true }).source;
+    for (const text of [emitModule(m), glsl]) {
+      expect(text.match(/\(i < hostI\(\)\)/g)).toHaveLength(1);
+      expect(text.match(/hostI\(\)/g)).toHaveLength(1);
+    }
+  });
+
+  it.each([
+    ['inside an expression of the condition', add(call, num(1, I)), num(1, I)],
+    ['twice in the condition', add(call, call), num(1, I)],
+    ['in the update', num(3, I), call],
+  ])('a call %s is refused', (_, bound, step) => {
+    const m = loopOver(bound, step);
     for (const emit of [emitModule, (x: ModuleDecl) => emitGlslFragment(x, 'fragment')])
       expect(() => emit(m)).toThrow(/not supported yet/);
   });

@@ -40,7 +40,8 @@ import { settleAll, settleLoweredStorageAccess } from './tagged/settle.js';
 import { withCapNotes } from './source-file/cap-notes.js';
 import { applyCells } from './function-values/cells/apply.js';
 import { sequenceEffects } from './sequence.js';
-import { carryHostDecls } from './host-functions/registry.js';
+import { carryHostDecls, renamedOf } from './host-functions/registry.js';
+import { restoreHostNames } from './host-functions/restore.js';
 import { analyzeSemantics, reportUndeclaredValues } from './semantic.js';
 import { reportWrittenReadings } from './lower/written-positions.js';
 import { collectModuleConsts } from './module-const.js';
@@ -308,7 +309,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
       vars,
     ),
   );
-  const externs = carryHostDecls(sourceFile, funcs);
+  let externs = carryHostDecls(sourceFile, funcs);
   vars = [...vars, ...applyCells(sourceFile, funcs, structs, diagnostics)];
   giveEntryLocations(sourceFile, diagnostics, structs, funcs);
   settleLoweredStorageAccess(sourceFile, { funcs, bindings, symbols }, diagnostics);
@@ -394,6 +395,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
     ),
   ];
   vars = settleLargeZeros(funcs, consts, vars);
+  externs = restoreHostNames(sourceFile, funcs, renamedOf(sourceFile));
   dropRepeatedDiagnostics(diagnostics);
   sortDiagnosticsByPosition(diagnostics);
   let wgsl: string | undefined;

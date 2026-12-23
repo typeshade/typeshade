@@ -172,7 +172,6 @@ function isPlace(e: Expr): boolean {
 function placeArg(x: Call, i: number, fn: Fn): boolean {
   const arg = x.args[i];
   if (arg === undefined || !isPlace(arg)) return false;
-  if (x.host === true) return false;
   if (x.declRef !== undefined) return fn.byName.get(x.fn)?.params[i]?.mode === 'inout';
   return i === 0 && isAtomicIntrinsic(x.fn);
 }

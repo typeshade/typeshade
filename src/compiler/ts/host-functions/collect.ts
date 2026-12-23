@@ -11,8 +11,8 @@ import type { NamespaceFunction } from '../lower/function/namespace-functions.js
 import { isHostDeclaration } from './declaration.js';
 import { spanOf } from '../span.js';
 import { fileFunctionsOf } from '../context.js';
-import { declaringFileOf, sameFile } from '../written-context.js';
-import { markHostStub, recordHostDecls } from './registry.js';
+import { declaringFileOf, sameFile, writtenName } from '../written-context.js';
+import { markHostStub, recordHostDecls, recordRenamed } from './registry.js';
 import { hostSignature } from './host-signature.js';
 import { otherDeclarations, takesHostSpelling } from './same-file-names.js';
 
@@ -53,16 +53,18 @@ function hostCollector(
   const declared = new Map<string, Declared>();
   const externs: ExternFnDecl[] = [];
   recordHostDecls(sourceFile, externs);
+  const renamed = new Map<string, string>();
+  recordRenamed(sourceFile, renamed);
   const spelled = new Map<string, string>();
   const report = (node: FunctionDeclaration, text: string, code: TsCode): void =>
     pushDiag(diagnostics, sourceFile, node.name!, text, code);
 
   const again = (first: Declared, node: FunctionDeclaration, decl: ExternFnDecl): void => {
     const same = signatureOf(first.decl) === signatureOf(decl);
-    const name = decl.name;
+    const name = writtenName(node.name!);
     if (!same) {
-      callees.delete(name);
-      refused.add(name);
+      callees.delete(decl.name);
+      refused.add(decl.name);
     }
     if (!sameFile(first.node, node)) {
       if (same) return;
@@ -88,7 +90,7 @@ function hostCollector(
   const others = otherDeclarations(sourceFile);
   const declaredBeside = (node: FunctionDeclaration, name: string): boolean => {
     const here = others.filter((o) => sameFile(o.name, node));
-    if (here.some((o) => o.name.text === name)) {
+    if (here.some((o) => writtenName(o.name) === name)) {
       report(
         node,
         `"${name}" is supplied by the host, and this file also declares "${name}": rename the ` +
@@ -129,7 +131,7 @@ function hostCollector(
 
   return {
     declare(node, prefix) {
-      const name = node.name!.text;
+      const name = writtenName(node.name!);
       if (prefix !== '') {
         report(
           node,
@@ -138,19 +140,20 @@ function hostCollector(
             `it at the top of the file.`,
           TS_CODES.UNSUPPORTED,
         );
-        refused.add(`${prefix}_${name}`);
+        refused.add(`${prefix}_${node.name!.text}`);
         return;
       }
       const decl = hostSignature(node, sourceFile, diagnostics);
       if (decl === undefined) {
-        refused.add(name);
+        refused.add(node.name!.text);
         return;
       }
       const first = declared.get(name);
       if (first !== undefined) return again(first, node, decl);
       if (declaredBeside(node, name) || clash(node, name)) return;
+      if (decl.name !== name) renamed.set(decl.name, name);
       const stub: FuncDecl = {
-        name,
+        name: decl.name,
         params: decl.params,
         ret: decl.ret,
         body: [],
@@ -160,7 +163,7 @@ function hostCollector(
       markHostStub(stub);
       declared.set(name, { node, decl, stub });
       externs.push(decl);
-      callees.set(name, stub);
+      callees.set(decl.name, stub);
     },
   };
 }

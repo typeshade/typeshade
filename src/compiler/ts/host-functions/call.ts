@@ -10,6 +10,7 @@ export const hostCallExpr = (stub: FuncDecl, args: readonly Expr[]): Expr => ({
   type: stub.ret,
   fn: stub.name,
   args: [...args],
+  declRef: stub,
   host: true,
 });
 

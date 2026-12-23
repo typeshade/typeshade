@@ -12,6 +12,16 @@ export const isHostStub = (decl: FuncDecl): boolean => STUBS.has(decl);
 export const recordHostDecls = (sf: SourceFile, externs: readonly ExternFnDecl[]): void =>
   void OF_FILE.set(sf, externs);
 
+export const hostDeclsOf = (sf: SourceFile): readonly ExternFnDecl[] => OF_FILE.get(sf) ?? [];
+
+const RENAMED = new WeakMap<SourceFile, ReadonlyMap<string, string>>();
+
+export const recordRenamed = (sf: SourceFile, authored: ReadonlyMap<string, string>): void =>
+  void RENAMED.set(sf, authored);
+
+export const renamedOf = (sf: SourceFile): ReadonlyMap<string, string> =>
+  RENAMED.get(sf) ?? new Map();
+
 export function carryHostDecls(sf: SourceFile, funcs: readonly FuncDecl[]): ExternPart {
   const externs = OF_FILE.get(sf) ?? [];
   if (externs.length > 0) OF_FUNCS.set(funcs, externs);
