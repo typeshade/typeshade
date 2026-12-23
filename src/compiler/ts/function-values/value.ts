@@ -16,6 +16,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { emittedCallee } from '../emitted-callee.js';
 import { resultCopyOf } from '../use-inference.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
+import { recordLoweredExpression } from '../symbols.js';
 import { hoistedArguments, isElastic, refuseShortRestCall } from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT, type FunctionSignature } from './registry.js';
 import { zeroOfInner } from '../optional/values.js';
@@ -205,18 +206,18 @@ export function lowerHeldCall(
   };
 }
 
-export function lowerHeldVoidCall(
+export function lowerHeldCallStatement(
   node: CallExpression,
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): { readonly stmt: Stmt | undefined } | undefined {
   const held = heldCallee(node.expression, sourceFile, scope, []);
-  if (held === undefined || functionValueSignature(held.type)!.ret.kind !== 'void') {
-    return undefined;
-  }
+  if (held === undefined) return undefined;
   const calls = heldMemberCalls(node, held, sourceFile, scope, diagnostics);
   if (calls === undefined) return { stmt: undefined };
+  if (calls.length === 0 || calls.some((call) => call.op !== 'call')) return undefined;
+  if (calls.length === 1) recordLoweredExpression(sourceFile, node, calls[0]!);
   const bodies = calls.map((expr): Stmt[] => [{ s: 'call', expr }]);
   if (bodies.length === 1) return { stmt: { s: 'call', expr: calls[0]! } };
   return {
