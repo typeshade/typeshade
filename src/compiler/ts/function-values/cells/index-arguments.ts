@@ -93,7 +93,7 @@ class IndexArguments {
       if (inner.op !== 'call' || callee === undefined) return inner;
       const at = this.sharedCells(inner, callee);
       if (at.size === 0) {
-        if (callee.name !== f.name) this.plain.add(callee.name);
+        if (callee.name !== f.name || held.size > 0) this.plain.add(callee.name);
         return inner;
       }
       const args = inner.args.map((a, i) => (at.has(i) ? cellPlace(this.kinds, a)!.at! : a));

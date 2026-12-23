@@ -3,7 +3,7 @@ import { lowerForGlsl } from '../../../../core/backends/glsl/lowering.js';
 import { wgslBackend } from '../../../../core/backends/wgsl.js';
 import { emitModuleLowered } from '../../../../core/emit.js';
 import { compileModule } from '../../../../core/oracle.js';
-import { bothTake } from '../../../../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 
 const ENTRY =
   '@fragment export function fs(uv: location<0, vec2>): vec4 { return vec4(t(uv.x), 0., 0., 1.); }';
@@ -99,4 +99,24 @@ ${ENTRY}`);
     expect((fs!([3, 0]) as number[])[0]).toBe(1262);
     expect(result.wgsl).not.toMatch(TWO_POINTERS);
   });
+
+  for (const [label, call] of [
+    ['one cell and an object of its own', 'a.k += 1.; return two(a, { k: 1. }, d - 1);'],
+    [
+      'two objects of its own',
+      'const z: P = { k: 1. }; const y: P = { k: 2. }; a.k += b.k; return two(y, z, d - 1);',
+    ],
+  ] as const)
+    it(`keeps the refusal of a function that calls itself with ${label}`, () => {
+      bothRefuse(
+        `"use typeshade";
+${P}function two(a: P, b: P, d: i32): f32 { if (d > 0) { ${call} } b.k += 1.; return a.k; }
+function t(x: f32): f32 { const n: P = { k: x }; const q: P = { k: 5. };
+  const o = { m(): f32 { n.k += 1.; q.k += 2.; return n.k + q.k; } };
+  const r = two(n, q, 1); return o.m() * 100. + n.k * 10. + q.k + r; }
+${ENTRY}`,
+        'TS8031',
+        'Recursion in "two" that writes the parameter "a" is not supported yet (change 0163)',
+      );
+    });
 });
