@@ -117,7 +117,7 @@ export const FUNCTION_DOCS: Readonly<Record<string, string>> = {
   firstTrailingBit:
     'The position of the least significant 1 bit of `value`, a `u32` or `i32`, or all ones (0xffffffff / -1) for zero. A `_lsb` helper on GLSL ES 3.00.',
   extractBits:
-    'Extracts `count` bits of `e` starting at bit `offset`, sign-extended for an `i32`; the offset and count are clamped to the 32 bits as WGSL specifies. A `_xbits` helper on GLSL ES 3.00.',
+    'Extracts `count` bits of `e` starting at bit `offset`, sign-extended for an `i32`; the offset and count are clamped to the 32 bits as WGSL specifies. On GLSL ES 3.00, shifts and a mask for a constant `offset` and `count`, and a `_xbits` helper for others.',
   insertBits:
     'Inserts the low `count` bits of `newbits` into `e` at bit `offset`; the offset and count are clamped to the 32 bits as WGSL specifies. A `_ibits` helper on GLSL ES 3.00.',
   dpdxCoarse:
