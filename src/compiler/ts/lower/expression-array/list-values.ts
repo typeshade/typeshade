@@ -2,7 +2,7 @@ import type { Expr } from '../../../../core/ir/nodes.js';
 import type { LoweringScope } from '../../context.js';
 import type { InferredValue } from '../../use-inference.js';
 import { moduleScalarValue } from '../../index-bound.js';
-import { oneNumber, roundedAs } from '../../loop-bound/float-exact.js';
+import { emittedNumber, oneNumber, type OneNumber } from '../../loop-bound/float-exact.js';
 
 const listValues = new WeakMap<Expr, InferredValue>();
 
@@ -25,12 +25,12 @@ export function valueExprBinding(
 ): {
   readonly valueExpr?: Expr;
   readonly inferred?: InferredValue;
-  readonly oneNumber?: number | undefined;
+  readonly oneNumber?: OneNumber | undefined;
 } {
   if (c.type.kind === 'scalar') {
     if (c.valueExpr !== undefined) return { oneNumber: oneNumber(c.valueExpr, scope) };
     const value = moduleScalarValue(c);
-    return { oneNumber: typeof value === 'number' ? roundedAs(c, value) : undefined };
+    return { oneNumber: typeof value === 'number' ? emittedNumber(c.type, value) : undefined };
   }
   if (c.valueExpr === undefined) return {};
   return { valueExpr: c.valueExpr, ...listBinding(c.valueExpr) };

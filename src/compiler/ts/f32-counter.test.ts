@@ -18,6 +18,7 @@ const FOLDED = BIG + 2 + 2;
 const CAST_EXACT = f32(BIG) + 4;
 const LARGEST = Math.max(16777220, 3);
 const QUOTIENT = f32(BIG) / 1 + 4;
+const ROUNDED = f32(16777217);
 declare const xs: storage<array<f32>>;
 function hi(a: i32): i32 { return a; }
 export function t(vi: u32, ii: i32, x: f32): f32 {
@@ -191,6 +192,14 @@ describe('an f32 step that rounds away never ends the loop (TS8007, Rule 7.5)', 
       'let j = f32(3); j < 8; j /= -1',
       'for (j = 3; j < 8; j /= -1) does not exit: "j /= -1" moves "j" between 3 and -3.',
     ],
+    [
+      'let j: f32 = 2.; j > 1.; j *= 2.',
+      'for (j = 2; j > 1; j *= 2) does not exit: "j *= 2" leaves "j" at Infinity in f32.',
+    ],
+    [
+      'let j = f64(2); j > 1; j *= 2',
+      'for (j = 2; j > 1; j *= 2) does not exit: "j *= 2" leaves "j" at Infinity in f64.',
+    ],
     ['let j = f32(BIG), k = 0; j < 16777220; j++, k++', AT_START],
     ['let k = 0, j = f32(BIG); j < 16777220; k++, j++', AT_START],
     ['let j = f32(BIG), k = 0; j < 16777220; j++', AT_START],
@@ -252,6 +261,22 @@ describe('an f32 step that rounds away never ends the loop (TS8007, Rule 7.5)', 
       'for (j = 16777208; j < 16777218; j += 1) runs 8 times in f32 and 10 times as written: the bound is 16777216 in f32, not 16777218.',
     ],
     [
+      'let j = f32(16777200); j < f32(16777216) + 1 + 1; j++',
+      'for (j = 16777200; j < 16777218; j += 1) runs 16 times in f32 and 18 times as written: the bound is 16777216 in f32, not 16777218.',
+    ],
+    [
+      'let j = f32(16777200); j < 2 ** 24 + 1; j++',
+      'for (j = 16777200; j < 16777217; j += 1) runs 16 times in f32 and 17 times as written: the bound is 16777216 in f32, not 16777217.',
+    ],
+    [
+      'let j = f32(BIG); j != 16777217; j += 2',
+      'for (j = 16777216; j != 16777217; j += 2) runs 0 times in f32 and without an end as written: the bound is 16777216 in f32, not 16777217.',
+    ],
+    [
+      'let j = f64(0); j < f64(f32(16777216) + 1.) - 16777210; j++',
+      'for (j = 0; j < 7; j += 1) runs 6 times in f64 and 7 times as written: the bound is 6 in f32, not 7.',
+    ],
+    [
       'let j: f32 = 16777216.; j < 16777220; j += (f32(BIG) + 3) - (f32(BIG) + 2)',
       'for (j = 16777216; j < 16777220; j += 1) runs 2 times in f32 and 4 times as written: the step is 2 in f32, not 1.',
     ],
@@ -268,8 +293,20 @@ describe('an f32 step that rounds away never ends the loop (TS8007, Rule 7.5)', 
     ['for (let j = u32(16777200); j < 16777217; j++) { a += 1.; }', 17],
     ['for (let j = f32(16777200); j < 16777208; j += 1) { a += 1.; }', 8],
     ['for (let j = f32(8388600); j < 8388608; j += 0.5) { a += 1.; }', 16],
+    ['for (let j: f32 = 16777210.; j < f32(16777217); j++) { a += 1.; }', 6],
+    ['for (let j: f32 = 16777210.; j < Math.abs(-f32(16777217.)); j++) { a += 1.; }', 6],
+    ['const n = f32(16777217); for (let j: f32 = 16777210.; j < n; j++) { a += 1.; }', 6],
+    ['for (let j: f32 = 16777210.; j < ROUNDED; j++) { a += 1.; }', 6],
+    ['for (let j = f32(16777217); j < 16777220; j += 2) { a += 1.; }', 2],
   ])('takes the neighbour that counts as written: %s', (loop, value) => {
     takesTypeScriptValue(loop, value);
+  });
+
+  it.each([
+    ['for (let j: f32 = 1024.; j > 0.; j /= 2.) { a += 1.; }', 160],
+    ['const k = 0.7; for (let i = 0; i < 10; i += i32(f32(k) * 10.) - 6) { a += 1.; }', 10],
+  ])('takes a header that divides, or an i32 step that f32 rounds: %s', (loop, trips) => {
+    expect(valuesOf(program(loop))).toEqual([trips, trips, trips]);
   });
 
   it('takes a step of a decimal fraction, whose count Rule 1.3 lets f32 round', () => {

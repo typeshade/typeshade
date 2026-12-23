@@ -62,7 +62,7 @@ export function floatWalk(
     }
     const leaps = step.op === 'add' && cmpHolds(cop, next, end);
     const leap = leaps ? tripsInBinade(value, next, by, end, format) : 0;
-    value = next + leap * (next - value);
+    value = leap === 0 ? next : next + leap * (next - value);
     trips += 1 + leap;
   }
   return undefined;

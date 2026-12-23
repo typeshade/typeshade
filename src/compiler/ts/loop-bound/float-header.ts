@@ -5,9 +5,8 @@ import { collectMutatedRoots } from '../../../core/passes/opt/expr-utils.js';
 import type { LoweringScope } from '../context.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import { readCond } from './exit-compare.js';
-import { oneNumber } from './float-exact.js';
+import { oneNumber, type OneNumber } from './float-exact.js';
 import { F32, F64, floatWalk, type FloatFormat } from './float-walk.js';
-import { foldConstNumber } from './fold-const.js';
 import { stepBy, stepOperand, stepText } from './step.js';
 
 const FORMATS: ReadonlyMap<string, FloatFormat> = new Map([
@@ -44,12 +43,7 @@ function writes(stmts: readonly Stmt[], name: string): boolean {
   return roots.has(name);
 }
 
-interface HeaderNumber {
-  readonly held: number;
-  readonly written: number;
-}
-
-const asShown = ({ held, written }: HeaderNumber): number =>
+const asShown = ({ held, written }: OneNumber): number =>
   Math.fround(written) === held ? written : held;
 
 const COUNT_IN_INTEGERS = 'Count in an integer: start the counter with i32(...) or u32(...).';
@@ -66,9 +60,9 @@ function headerSentence(
   const exit = readCond(cond, name, scope);
   const operand = stepOperand(update, name);
   if (exit === undefined || operand === undefined) return undefined;
-  const start = headerNumber(first, scope);
-  const bound = headerNumber(exit.bound, scope);
-  const by = headerNumber(operand.by, scope);
+  const start = oneNumber(first, scope);
+  const bound = oneNumber(exit.bound, scope);
+  const by = oneNumber(operand.by, scope);
   if (start === undefined || bound === undefined || by === undefined) return undefined;
   const walk = floatWalk(start.held, exit.cop, bound.held, stepBy(operand.bop, by.held), format);
   if (walk === undefined) return undefined;
@@ -82,23 +76,19 @@ function headerSentence(
     return `${header} does not exit: "${text}" ${why}`;
   }
   const numbers = { start, bound, step: by };
-  if (!Object.values(numbers).every((n) => Number.isInteger(n.written))) return undefined;
+  const isWhole = Object.values(numbers).every((n) => Number.isInteger(n.written));
+  if (!isWhole || operand.bop === '/') return undefined;
   const steps = stepBy(operand.bop, by.written);
   const written = floatWalk(start.written, exit.cop, bound.written, steps, F64);
-  if (typeof written !== 'number' || written === walk) return undefined;
+  if (written === undefined || written === walk) return undefined;
+  const asWritten = typeof written === 'number' ? times(written) : 'without an end';
   const lost = Object.entries(numbers).find(([, n]) => n.held !== n.written);
   const why =
     lost === undefined
       ? `${format.name} does not hold every value of "${shown}"`
-      : `the ${lost[0]} is ${lost[1].held} in ${format.name}, not ${lost[1].written}`;
-  const asWritten = `for (${shown} = ${start.written}; ${shown} ${exit.cop} ${bound.written}; ${stepText(shown, steps)})`;
-  return `${asWritten} runs ${times(walk)} in ${format.name} and ${times(written)} as written: ${why}. ${COUNT_IN_INTEGERS}`;
+      : `the ${lost[0]} is ${lost[1].held} in f32, not ${lost[1].written}`;
+  const loop = `for (${shown} = ${start.written}; ${shown} ${exit.cop} ${bound.written}; ${stepText(shown, steps)})`;
+  return `${loop} runs ${times(walk)} in ${format.name} and ${asWritten} as written: ${why}. ${COUNT_IN_INTEGERS}`;
 }
 
 const times = (n: number): string => (n === 1 ? '1 time' : `${n} times`);
-
-function headerNumber(expr: Expr, scope: LoweringScope): HeaderNumber | undefined {
-  const held = oneNumber(expr, scope);
-  if (held === undefined || !Number.isFinite(Math.fround(held))) return undefined;
-  return { held, written: foldConstNumber(expr, scope) ?? held };
-}

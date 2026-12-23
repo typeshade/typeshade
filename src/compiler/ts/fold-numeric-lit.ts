@@ -2,7 +2,12 @@ import type { Expr } from '../../core/ir/nodes.js';
 import { mapChildren } from '../../core/ir/visit.js';
 import { foldIntLit, intElemOf, wrapInt } from '../../core/passes/opt/expr-utils.js';
 import { foldFloatLit } from './lit-fold-float.js';
-import { isTypedFloatLit, typedFloatLit } from './typed-float-lit.js';
+import {
+  isTypedFloatLit,
+  typedFloatLit,
+  withWrittenValue,
+  writtenValueOf,
+} from './typed-float-lit.js';
 
 export function foldNumericLit(expr: Expr): Expr {
   const int = intElemOf(expr.type);
@@ -14,7 +19,9 @@ export function foldNumericLit(expr: Expr): Expr {
       type: expr.type,
       value: int === 'i32' ? wrapInt(-expr.a.value, 'i32') : -expr.a.value,
     };
-    return isTypedFloatLit(expr.a) ? typedFloatLit(negated) : negated;
+    return isTypedFloatLit(expr.a)
+      ? typedFloatLit(negated, -writtenValueOf(expr.a, expr.a.value))
+      : negated;
   }
   if (
     expr.op === 'binop' &&
@@ -41,7 +48,9 @@ export function foldNumericLit(expr: Expr): Expr {
       const v = foldFloatLit(expr.type, expr.bop, held(a.value), held(b.value));
       if (v === undefined) return expr;
       const lit: Expr = { op: 'lit', type: expr.type, value: held(v) };
-      return typed ? typedFloatLit(lit) : lit;
+      const operands = [writtenValueOf(a, a.value), writtenValueOf(b, b.value)] as const;
+      const written = foldFloatLit(expr.type, expr.bop, ...operands) ?? held(v);
+      return typed ? typedFloatLit(lit, written) : withWrittenValue(lit, written);
     }
   }
   return expr;

@@ -23,7 +23,7 @@ import { wrapInt } from '../../core/passes/opt/expr-utils.js';
 import { abstractLiteralOf, noteF64Read } from './abstract-const.js';
 import { noteDemand } from './use-inference.js';
 import { convertedValue } from './rounded-float-lit.js';
-import { typedFloatLit } from './typed-float-lit.js';
+import { typedFloatLit, withWrittenValue, writtenValueOf } from './typed-float-lit.js';
 
 export const SCALAR_CAST: Readonly<Record<string, ShaderType>> = {
   f32: f32T,
@@ -220,7 +220,8 @@ export function lowerScalarCast(
         typeKey(lit.type) === 'f32' &&
         argNode !== undefined &&
         isCallExpression(stripParens(argNode));
-      return { op: 'lit', type: f64T, value: narrowed ? Math.fround(lit.value) : lit.value };
+      const value = narrowed ? Math.fround(lit.value) : lit.value;
+      return withWrittenValue({ op: 'lit', type: f64T, value }, writtenValueOf(lit, value));
     }
     if (typeKey(arg.type) !== 'f32') {
       return `f64() widens an f32, got ${authorTypeText(arg.type)}. Cast to f32 first, e.g. f64(f32(x)).`;
