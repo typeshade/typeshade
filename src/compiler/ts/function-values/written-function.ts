@@ -56,6 +56,15 @@ export function lowerWrittenFunctionValue(
   );
 }
 
+export function lowerArrowExpression(
+  ...args: Parameters<typeof lowerWrittenFunctionValue>
+): { readonly expr: Expr | undefined } | undefined {
+  const diagnostics = args[4];
+  const before = diagnostics.length;
+  const expr = lowerWrittenFunctionValue(...args);
+  return expr !== undefined || diagnostics.length > before ? { expr } : undefined;
+}
+
 function omittedParameters(
   written: readonly ParameterDeclaration[],
   types: readonly ShaderType[],

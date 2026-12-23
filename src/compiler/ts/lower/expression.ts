@@ -31,7 +31,7 @@ import {
   isTemplateExpression,
   isTypeAssertion,
 } from 'typescript/ast/is';
-import { lowerMethod, lowerWrittenFunctionValue } from '../function-values/written-function.js';
+import { lowerArrowExpression, lowerMethod } from '../function-values/written-function.js';
 import { lowerNumericLiteral } from './expression/numeric-literal.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -59,7 +59,7 @@ import { refuseOperatorKind } from './operator-kinds.js';
 import { recordLoweredExpression } from '../symbols.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
 import { narrowedIdentifier } from '../tagged/narrow.js';
-import { settleUnionRead } from '../union/read.js';
+import { settleRead } from '../function-values/widen.js';
 import { lowerUnionBinary } from '../union/binary.js';
 import { lowerUnionUnary } from '../union/unary.js';
 import { lowerLogicalNot } from './expression/logical-not.js';
@@ -114,7 +114,7 @@ export function lowerExpression(
     lowerExpression,
   );
   if (literal !== 'none') return literal;
-  let value = settleUnionRead(
+  let value = settleRead(
     lowerExpressionNode(node, sourceFile, scope, diagnostics, contextual),
     node,
     contextual,
@@ -204,8 +204,8 @@ function lowerExpressionNode(
     return lowerMethod(node, contextual, sourceFile, scope, diagnostics);
   if (isElementAccessExpression(node)) return lowerIndex(node, sourceFile, scope, diagnostics);
   if (isArrowFunction(node) || isFunctionExpression(node)) {
-    const written = lowerWrittenFunctionValue(node, contextual, sourceFile, scope, diagnostics);
-    if (written !== undefined) return written;
+    const written = lowerArrowExpression(node, contextual, sourceFile, scope, diagnostics);
+    if (written !== undefined) return written.expr;
   }
   if (isConditionalExpression(node))
     return lowerSelect(node, sourceFile, scope, diagnostics, contextual);

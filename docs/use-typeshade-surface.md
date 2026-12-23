@@ -2186,12 +2186,14 @@ A call hands a function over by its name, a local one included, or as an arrow f
 function expression written in the call, or hands over any function value: one held in a
 variable, a field or an element, the result of a call, or a choice at run time (`c ? sq : cube`,
 change 0162). A function written and called where it is written, `(() => 1.)()`, and a method
-read as a value, `o.m`, are function values too. A function written in the call is a local function of the body
+read as a value, `o.m`, are function values too. A `const` inside a function that writes a function
+type, `const g: (x: f32) => f32 = (x) => x * 2.`, holds one, and its function takes its types from
+that type. A function written in the call is a local function of the body
 the call is in, so it reads and writes that body's variables as §14's local functions do, and the
 copy takes what it captures and passes it on: `total` above is written through a pointer from
 `shade_body`, by way of `times_shade_body`. It takes its parameters' types from the parameter's
 type, and its return type too, where it writes none; it may leave parameters off at the end, as
-TypeScript allows; and when the type returns `void`, an expression body runs as a statement, so
+TypeScript allows, and so may a function handed over by its name or held in a variable; and when the type returns `void`, an expression body runs as a statement, so
 `times(() => n += k)` adds. Inside the function that takes it, a parameter of function type is
 called, or handed on to another such parameter (`twice(f)` calling `apply(f, x)` makes
 `apply_…` for whatever `f` was).
@@ -4745,6 +4747,11 @@ A field that holds a function is also a function value (change 0162). Read as a 
 may be held in a variable, chosen with `?:`, stored, returned and handed to a parameter of function
 type, as §14 says of any function value. It holds its object, as a method value does (Rule 8.10).
 A call of a held value is a switch on its tag.
+
+The program may assign another function to such a field, `lens.curve = cube`, when the field
+writes its function type (`curve: (x: f32) => f32 = (x) => x * x`) and its function does not read
+`this` (change 0162). The field then stores a function value, and so does each field of that name
+in the classes above and below. Any other such assignment is refused (TS8018).
 
 ```ts
 "use typeshade";
