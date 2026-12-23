@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { Contexts } from './contexts.js';
+import type { Flow } from './flow.js';
 import type { Names } from './names.js';
 
 const stateOf = (i: number): Names => new Map([[`@m${i}`, 'kept']]);
@@ -31,6 +32,25 @@ describe('the states in which the analysis reads a function', () => {
       first,
     );
     expect(grown).toBe(before);
+  });
+
+  it('are one for the same carriers in another order and beside names that carry nothing', () => {
+    const contexts = new Contexts(() => {});
+    const { key } = contexts.of(
+      'g',
+      new Map([
+        ['a', 'kept'],
+        ['b', 'kept'],
+      ]),
+    );
+    const other: Names = new Map<string, Flow>([
+      ['b', 'kept'],
+      ['c', 'none'],
+      ['a', 'kept'],
+      ['d', ['none', 'none']],
+    ]);
+    expect(contexts.of('g', other).key).toBe(key);
+    expect(contexts.of('g', new Map([['a', 'kept']])).key).not.toBe(key);
   });
 
   it('are counted for each function', () => {

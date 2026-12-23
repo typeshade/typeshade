@@ -1,21 +1,29 @@
 import type { Expr, FuncDecl, Stmt } from '../../../ir/nodes.js';
 import type { ShaderType } from '../../../ir/types.js';
 import { holdsF64 } from '../../fp64-lower/usage.js';
+import { targetRoot } from '../../opt/expr-utils/roots.js';
 import { shown } from '../refusal.js';
 import { collectNames, hasZeroDerivative, isDiffType, isLanewise } from '../tangent-types.js';
-import { joined, levelsOf, lost, partAt, partsOf, whole, withPart, type Flow } from './flow.js';
+import {
+  joined,
+  levelsOf,
+  lossesOf,
+  lost,
+  partAt,
+  partsOf,
+  whole,
+  withPart,
+  type Flow,
+} from './flow.js';
 import { copied, merged, type Names } from './names.js';
-import { isVector, type Part, type Shapes } from './shapes.js';
+import type { Outcome } from './outcome.js';
+import { isVector, type Shapes } from './shapes.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
 
-export interface Outcome {
-  readonly result: Flow;
-  readonly names: readonly (readonly [string, Flow])[];
-}
-
 export interface Program {
   readonly shapes: Shapes;
+  readonly moduleNames: ReadonlySet<string>;
   readonly ownAdjoint: ReadonlySet<string>;
   calleeOf(e: Call): FuncDecl | undefined;
   outcomeOf(f: FuncDecl, names: Names): Outcome | undefined;
@@ -34,6 +42,7 @@ const isProduct = (e: Extract<Expr, { op: 'binop' }>): boolean =>
 
 export class Walk {
   private readonly own: ReadonlySet<string>;
+  private readonly alsoOfTheModule: ReadonlySet<string>;
   private names: Names | undefined;
   private result: Flow = 'none';
   private readonly ends: Names[] = [];
@@ -45,9 +54,10 @@ export class Walk {
     private readonly f: FuncDecl,
     names: Names,
   ) {
-    const own = new Set(f.params.map((p) => p.name));
-    collectNames(f.body, own);
-    this.own = own;
+    const locals = new Set<string>();
+    collectNames(f.body, locals);
+    this.own = new Set([...f.params.map((p) => p.name), ...locals]);
+    this.alsoOfTheModule = new Set([...locals].filter((name) => program.moduleNames.has(name)));
     this.names = new Map(names);
   }
 
@@ -63,12 +73,21 @@ export class Walk {
     );
   }
 
-  private keyOf(name: string): string {
-    return this.own.has(name) ? name : `${SHARED}${name}`;
+  private keysOf(name: string): readonly string[] {
+    const shared = `${SHARED}${name}`;
+    if (this.alsoOfTheModule.has(name)) return [name, shared];
+    return [this.own.has(name) ? name : shared];
+  }
+
+  private get(name: string): Flow {
+    return this.keysOf(name)
+      .map((key) => this.names?.get(key) ?? 'none')
+      .reduce(joined);
   }
 
   private set(name: string, flow: Flow): void {
-    this.names?.set(this.keyOf(name), flow);
+    const after = this.alsoOfTheModule.has(name) ? joined(this.get(name), flow) : flow;
+    for (const key of this.keysOf(name)) this.names?.set(key, after);
   }
 
   private walk(body: readonly Stmt[]): void {
@@ -83,10 +102,12 @@ export class Walk {
       case 'var':
         this.set(s.name, s.init === undefined ? 'none' : this.read(s.init));
         return;
-      case 'assign':
+      case 'assign': {
+        const beforeTheTarget = this.held(s.expr);
         this.read(s.target);
-        this.assign(s.target, this.read(s.expr));
+        this.assign(s.target, joined(beforeTheTarget, this.read(s.expr)));
         return;
+      }
       case 'assignOp': {
         const { target, bop, expr } = s;
         this.assign(target, this.read({ op: 'binop', type: target.type, bop, a: target, b: expr }));
@@ -214,7 +235,7 @@ export class Walk {
     switch (e.op) {
       case 'param':
       case 'varref':
-        return this.names?.get(this.keyOf(e.name)) ?? 'none';
+        return this.get(e.name);
       case 'unop':
         return this.read(e.a);
       case 'binop': {
@@ -226,10 +247,12 @@ export class Walk {
       case 'logical':
         return joined(this.read(e.a), this.maybe(e.b));
       case 'member':
-        return this.part(e);
-      case 'index':
+        return partAt(this.read(e.base), this.program.shapes.placesOf(e));
+      case 'index': {
+        const value = targetRoot(e.base) === undefined ? this.read(e.base) : undefined;
         this.read(e.idx);
-        return this.part(e);
+        return partAt(value ?? this.read(e.base), this.program.shapes.placesOf(e));
+      }
       case 'construct':
         return this.construct(e);
       case 'select':
@@ -245,10 +268,6 @@ export class Walk {
       default:
         return 'none';
     }
-  }
-
-  private part(e: Part): Flow {
-    return partAt(this.read(e.base), this.program.shapes.placesOf(e));
   }
 
   private converted(x: Expr, flow: Flow, to: ShaderType): Flow {
@@ -274,20 +293,36 @@ export class Walk {
   private call(e: Call): Flow {
     const args = e.args.map((x) => this.read(x));
     const callee = this.program.calleeOf(e);
-    const result = callee && this.enter(callee, e, args);
-    if (result !== undefined && !this.program.ownAdjoint.has(e.fn)) return result;
+    if (callee !== undefined)
+      return this.program.ownAdjoint.has(e.fn)
+        ? this.throughOwnAdjoint(callee, e, args)
+        : this.enter(callee, e, args);
     const given = args.map((flow, i) => this.converted(e.args[i]!, flow, e.type));
-    if (e.declRef !== undefined || callee !== undefined) return whole(given);
+    if (e.declRef !== undefined) return whole(given);
     if (hasZeroDerivative(e.fn)) return 'none';
     return isLanewise(e.fn) ? given.reduce(joined, 'none') : whole(given);
   }
 
+  private throughOwnAdjoint(callee: FuncDecl, call: Call, args: readonly Flow[]): Flow {
+    const hasAdjoint = callee.params.map((p) => isDiffType(p.type) && p.mode === undefined);
+    const before = copied(this.names);
+    const withoutAdjoint = this.enter(
+      callee,
+      call,
+      args.map((flow, i) => (hasAdjoint[i] ? lossesOf(flow) : flow)),
+    );
+    this.names = before;
+    this.enter(callee, call, args);
+    const depends = args.some((flow, i) => hasAdjoint[i] && whole(flow) !== 'none');
+    return joined(withoutAdjoint, depends ? 'kept' : 'none');
+  }
+
   private enter(callee: FuncDecl, call: Call, args: readonly Flow[]): Flow {
     if (this.names === undefined) return 'none';
-    const given = callee.params.map((p, i): readonly [string, Flow] => [
-      p.name,
-      p.mode === 'inout' ? this.held(call.args[i]!) : args[i]!,
-    ]);
+    const places = callee.params.map((p, i) =>
+      p.mode === 'inout' ? this.held(call.args[i]!) : 'none',
+    );
+    const given = callee.params.map((p, i) => [p.name, joined(args[i]!, places[i]!)] as const);
     const names = new Map([...[...this.names].filter(([name]) => isShared(name)), ...given]);
     const outcome = this.program.outcomeOf(callee, names);
     if (outcome === undefined) {
@@ -297,7 +332,9 @@ export class Walk {
     const left = new Map(outcome.names);
     for (const [name, flow] of left) if (isShared(name)) this.names.set(name, flow);
     callee.params.forEach((p, i) => {
-      if (p.mode === 'inout') this.assign(call.args[i]!, left.get(p.name) ?? 'none');
+      const after = left.get(p.name) ?? 'none';
+      if (p.mode === 'inout' && levelsOf([after]) !== levelsOf([places[i]]))
+        this.assign(call.args[i]!, after);
     });
     return outcome.result;
   }

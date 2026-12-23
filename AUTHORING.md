@@ -1791,6 +1791,9 @@ them, and only when the parameter reaches it; the pass never returns a zero deri
 derive. A conversion from an `f64` is refused only when the result reads its value too. The pass
 follows the statements in order, and each lane, field and element of its own: a value that is
 written over before the result reads it is taken, and so is `v.y` where `v.x` holds the conversion.
+Four things stand for all their parts: an element at an index that is no constant, an element of an
+array of more than 64, the product of a matrix with a vector or a matrix, and a builtin that mixes
+components, such as `dot`.
 A branch counts as one that may run or not, and so does the body of a loop. The generated function
 is checked against a central finite difference on the oracle, which is how to check one of your own.
 
@@ -1822,8 +1825,10 @@ is a write to a module variable or a binding.
 
 `opts.custom` gives a function an author-written adjoint: `{ custom: { g: 'g_adjoint' } }` makes
 each call to `g` take its adjoints from `g_adjoint(g's arguments, dy)`, which returns a struct
-with a field for each float parameter of `g`. Use it for a recurrence you can invert, such as
-the transmittance of front-to-back compositing.
+with a field for each float parameter of `g`. The adjoint stands for those parameters alone, so a
+call is refused with `SD0118` where the result of `g` also reads the parameter through an `f64`: an
+argument, a field of an object, or a module variable. Use it for a recurrence you can invert, such
+as the transmittance of front-to-back compositing.
 
 `gradCheck(m, fn, { wrt, at, mode })` compares a derivative of either mode with a central
 difference on the `f64` oracle at the argument lists `at`, and returns `{ ok, checked, worst }`.

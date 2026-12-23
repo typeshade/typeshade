@@ -31,6 +31,11 @@ export function lost(flow: Flow, sentence: string): Flow {
   return flow === 'kept' ? { sentence } : flow;
 }
 
+export function lossesOf(flow: Flow): Flow {
+  if (inParts(flow)) return flow.map(lossesOf);
+  return flow === 'kept' ? 'none' : flow;
+}
+
 const partOf = (flow: Flow, i: number): Flow => (inParts(flow) ? (flow[i] ?? whole(flow)) : flow);
 
 export function partsOf(flow: Flow, count: number): readonly Flow[] {
