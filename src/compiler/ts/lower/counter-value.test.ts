@@ -1,4 +1,4 @@
-// Verifies: Rule 7.5 (docs/language-design.md; traced in reqs/).
+// Verifies: Rule 5.2, Rule 7.5 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
 import { compileModuleJs } from '../../../core/cpu-codegen.js';
 import { compileModule } from '../../../core/oracle.js';
@@ -102,6 +102,66 @@ export function t(n: i32): f64 {
         'TS8003',
         'Type mismatch: cannot += f64 and i32 — no implicit int/float conversion. ' +
           'Cast explicitly: f64(intVal) or i32(floatVal) / u32(floatVal).',
+      );
+    }
+  });
+});
+
+describe('a loop counter in an expression of written numbers that a double takes (OD-7, Rules 5.2 and 7.5)', () => {
+  const X = 0.7;
+  const Y = Math.fround(0.3);
+  const TRIPS = [0, 1, 2, 3];
+  const program = (body: string): string => `"use typeshade";
+interface Held { a: f64; }
+const STEP = 0.1;
+function widen(x: f64): f64 { return x; }
+export function t(x: f64, y: f32): f64 {
+  let s = f64(0.);
+  for (let i = 0; i < 4; i++) { ${body} }
+  return s;
+}`;
+
+  it.each<[string, (i: number) => number]>([
+    ['s += x + i * 0.1;', (i) => X + i * 0.1],
+    ['s += x + (i - 2) * 0.1;', (i) => X + (i - 2) * 0.1],
+    ['s += x + -(i * 0.1);', (i) => X - i * 0.1],
+    ['s += x + (i * 0.1 + i * 0.2);', (i) => X + (i * 0.1 + i * 0.2)],
+    ['s += x + i / 7.;', (i) => X + i / 7],
+    ['s += x + i * STEP;', (i) => X + i * 0.1],
+    ['s += x + (i * Math.PI) / 180.;', (i) => X + (i * Math.PI) / 180],
+    ['s += i * 0.1;', (i) => i * 0.1],
+    ['s += f64(i * 0.1);', (i) => i * 0.1],
+    ['s += widen(i * 0.1);', (i) => i * 0.1],
+    ['const v: f64 = i * 0.1; s += v;', (i) => i * 0.1],
+    ['const h: Held = { a: i * 0.1 }; s += h.a;', (i) => i * 0.1],
+    ['const v = vec2f64(x, i * 0.1); s += v.y;', (i) => i * 0.1],
+    ['const l = [x, i * 0.1]; s += l[1];', (i) => i * 0.1],
+    ['s += x > 2. ? x : i * 0.1;', (i) => i * 0.1],
+    ['s += max(x, i * 0.35);', (i) => Math.max(X, i * 0.35)],
+  ])('computes each number of "%s" as a double, in both flavors', (body, js) => {
+    const source = program(body);
+    const total = TRIPS.reduce((sum, i) => sum + js(i), 0);
+    expect(bothTake(source).result.eval('t', [X, Y])).toBe(total);
+    for (const flavor of ['float', 'integer'] as const) {
+      const lowered = fp64Lower(moduleOf(source), { flavor });
+      const x = [Math.fround(X), X - Math.fround(X)];
+      const [hi, lo] = compileModule(lowered, { precision: 'f32' }).fns['t']!(x, Y) as number[];
+      expect(Math.abs(hi! + lo! - total), flavor).toBeLessThan(2 ** -43);
+    }
+  });
+
+  it('keeps an f32 where the author states one', () => {
+    for (const [body, js] of [
+      ['s += x + i * y;', (i: number) => Math.fround(i * Y)],
+      ['s += x + f32(i) * 0.1;', (i: number) => Math.fround(i * Math.fround(0.1))],
+      ['s += x + f32(i * 0.1);', (i: number) => Math.fround(i * Math.fround(0.1))],
+      ['const k = i * 0.1; s += x + k;', (i: number) => Math.fround(i * Math.fround(0.1))],
+    ] as const) {
+      const source = program(body);
+      bothTake(source);
+      const total = TRIPS.reduce((sum, i) => sum + (X + js(i)), 0);
+      expect(compileModule(moduleOf(source), { precision: 'f32' }).fns['t']!(X, Y), body).toBe(
+        total,
       );
     }
   });

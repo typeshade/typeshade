@@ -12,6 +12,7 @@ import { F64_SCALAR_FORMS } from '../../core/fp64/twins.js';
 import { abstractLiteralOf, noteF64Read } from './abstract-const.js';
 import { FIXED_LITERAL_KINDS } from './fixed-literal-kinds.js';
 import { foldNumericLit } from './fold-numeric-lit.js';
+import { counterAsDouble } from './lower/counter-value.js';
 import { expandMath, expansionOf } from './math-expand.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import { selectArmNodes, stripParens } from './select-arms.js';
@@ -36,6 +37,8 @@ export function retargetF64DeclaredLit(expr: Expr, node: Expression): Expr {
 
 function asDouble(expr: Expr, node: Expression, literals: Expression[]): Expr | undefined {
   if (isF64(expr.type)) return expr;
+  const counter = counterAsDouble(expr);
+  if (counter !== undefined) return counter;
   const inner = stripParens(node);
   const arms = selectArmNodes(expr, inner);
   if (expr.op === 'select' && arms !== undefined) {

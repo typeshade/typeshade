@@ -2767,7 +2767,8 @@ written cast.
 not the result: `(i - 2) * 0.5` starts at `-1` for a `u32` counter too, where `f32(i - 2)` wraps.
 Past 2^24 an `f32` no longer holds each integer, so write the cast of the whole expression where
 the integer result matters. Beside a double (`d * i`) and in an `f64` place (`const d: f64 = i`)
-the counter is read as `f64(i)`, which holds the exact value of every counter (§39).
+the counter is read as `f64(i)`, which holds the exact value of every counter (§39). So is each
+counter in an expression of written numbers there: `d + i * 0.1` is `d + f64(i) * 0.1`.
 
 An integer place takes the integer: an index, a bit operator, `i / 2` where an integer is wanted,
 and a call whose parameter is `f32 | i32` or that has an overload on `i32`. These stay refused
@@ -6228,7 +6229,9 @@ an operator, a conditional and a math builtin may join them. So `const r: f64 = 
 `x * sin(0.1)` and `f64(1 / 3)` give what JavaScript gives, to the precision below. The compiler
 computes such an expression, and one that reads a module constant or a `const` of written numbers,
 so the shader holds the pair: `x * (Math.PI / 180.)` is one product. An expression that has no
-finite pair is computed when the shader runs.
+finite pair is computed when the shader runs. So is one that reads the counter of a `for` whose
+header writes no type, which counts as a written number here (§17): each part of `x + i * 0.1` is a
+double.
 
 A `const` of written numbers, constants of `Math` and `TAU` keeps the double for each `f64` that reads
 it (§12): with `const DEG = Math.PI / 180`, `x * DEG` is the same product. A `const` that says no
