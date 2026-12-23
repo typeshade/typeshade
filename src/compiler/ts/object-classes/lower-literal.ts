@@ -203,6 +203,7 @@ export function lowerLiteralClass(
   const taken = new Set(
     node.properties.flatMap((p) => (isSpreadAssignment(p) ? [] : [p.name.getText(sourceFile)])),
   );
+  const name = literalClassName(node, scope.owner()?.name ?? '');
   let waitsForCells = false;
   const captures: LiteralCapture[] = [];
   for (const c of captured.locals) {
@@ -230,13 +231,7 @@ export function lowerLiteralClass(
     const again =
       writtenAfter(c.decl, node) ??
       writesOf(c.decl).find((w) => functionAround(w) !== functionAround(c.decl));
-    const held = heldForMethod(
-      c.decl,
-      again !== undefined,
-      literalClassName(node),
-      sourceFile,
-      scope,
-    );
+    const held = heldForMethod(c.decl, again !== undefined, name, sourceFile, scope);
     if (held !== undefined) {
       const field = freeField(c.name, taken);
       fields.push({ name: field, type: held.value.type });
@@ -293,8 +288,8 @@ export function lowerLiteralClass(
       noteObject(c, binding, { cellable: cell !== undefined, isInCell: false }, sourceFile, scope);
   }
   if (waitsForCells) return undefined;
-  const name = literalClassName(node);
-  wantLiteralClass(sourceFile, node, {
+  wantLiteralClass(sourceFile, {
+    node,
     name,
     fields,
     captures,

@@ -9,8 +9,24 @@ const endlessSentence = (shown: string, cause: string): string =>
   `"${shown}" calls itself, ${cause} made anew for each call, so there is no last copy of it ` +
   `to compile. This is not supported yet (change 0163).`;
 
-export const endlessCopySentence = (shown: string): string =>
+const endlessCopySentence = (shown: string): string =>
   endlessSentence(shown, 'through the functions it is handed, with a function');
+
+const endlessLiteralSentence = (shown: string): string =>
+  `${endlessSentence(shown, 'with a type that holds an object literal')} Give the literal an ` +
+  `interface as its written type: const o: M = { … }.`;
+
+export function refuseEndlessCopies(
+  shown: string,
+  made: 'function' | 'literal',
+  node: Node,
+  sourceFile: SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): undefined {
+  const text = made === 'function' ? endlessCopySentence(shown) : endlessLiteralSentence(shown);
+  pushDiag(diagnostics, sourceFile, node, text, TS_CODES.RECURSION);
+  return undefined;
+}
 
 export interface CopyRequest {
   readonly name: string;
@@ -33,8 +49,7 @@ export class CopiesInProgress {
     if (this.endless.has(written)) return true;
     if (handsFunctions) {
       if (!this.open.some((o) => o.name === name)) return false;
-      const text = endlessCopySentence(shown);
-      pushDiag(diagnostics, sourceFile, node, text, TS_CODES.RECURSION);
+      refuseEndlessCopies(shown, 'function', node, sourceFile, diagnostics);
       return true;
     }
     if (this.open.filter((o) => o.written === written).length < MOST_COPIES_INSIDE_EACH_OTHER)

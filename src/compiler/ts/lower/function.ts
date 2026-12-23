@@ -55,7 +55,8 @@ import {
   type LocalCopy,
   type LocalTemplate,
 } from './local-functions/generic-copies.js';
-import { CopiesInProgress, endlessCopySentence } from './local-functions/copies-in-progress.js';
+import { CopiesInProgress, refuseEndlessCopies } from './local-functions/copies-in-progress.js';
+import { holdsLiteralOfOwnCopy } from '../object-classes/registry.js';
 import { recordModuleValues } from './local-functions/hidden-names.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
@@ -961,9 +962,9 @@ export function lowerSourceFunctions(
         const key = [typed, [...fnAt].join(), ...targets.map((t) => t.fn.name), pattern].join('|');
         const had = instances.get(key);
         if (had !== undefined) return instanceSaid.deliver(seenBy(scope, file, had, keys), diags);
-        if (fnAt.size > 0 && making.includes(name)) {
-          pushDiag(diags, sf, node, endlessCopySentence(name), TS_CODES.RECURSION);
-          return undefined;
+        if (making.includes(name) && (fnAt.size > 0 || holdsLiteralOfOwnCopy(sf, bound.values()))) {
+          const made = fnAt.size > 0 ? 'function' : 'literal';
+          return refuseEndlessCopies(name, made, node, sf, diags);
         }
         const parts = [typed, ...targets.map((t) => t.fn.name)];
         const emitted = copyName(name, parts, [callees, refused], isTaken);
@@ -1296,8 +1297,7 @@ export function lowerSourceFunctions(
       return had;
     }
     if (makingMembers.includes(cf.stub.name)) {
-      pushDiag(diags, sf, node, endlessCopySentence(cf.shown), TS_CODES.RECURSION);
-      return undefined;
+      return refuseEndlessCopies(cf.shown, 'function', node, sf, diags);
     }
     const emitted = freshName(
       [cf.stub.name, widths?.suffix ?? '', ...targets.map((t) => t.fn.name)]
