@@ -43,7 +43,8 @@ import {
   type CaptureKey,
 } from '../context.js';
 import { checkDefiniteAssignment } from '../definite.js';
-import { diagnosticAtSpan, noteUse } from '../diagnostic.js';
+import { diagnosticAtSpan, noteUse, type TsCompilerDiagnostic } from '../diagnostic.js';
+import { askedBy, recordAskers } from '../function-askers.js';
 import { instanceUsesOf } from '../generic-structs.js';
 import { currentTypeArguments, instanceName, withTypeArguments } from '../generics.js';
 import { copyTagOf, takesWidthCopies } from '../implicit-parameters.js';
@@ -71,7 +72,6 @@ import {
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { refusalWithin } from '../semantic.js';
 import { isAsyncOrGenerator } from '../semantic/async-generator.js';
-import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf } from '../span.js';
 import { stageCallOfFunction } from '../stage-call.js';
 import {
@@ -154,7 +154,8 @@ import {
 } from './local-functions/model.js';
 import { bodyReturnsAbsence } from './optional-values.js';
 import { recordParamDefaults } from './param-defaults.js';
-import { sayInherited } from './function/say-inherited.js';
+import { inheritedSayings, sayInherited } from './function/say-inherited.js';
+import { lowerAsDeclared } from './function/as-declared.js';
 import { namespaceFunctionsOf } from './function/namespace-functions.js';
 import { errorsOf } from './function/errors-of.js';
 import { lowerConciseBody } from './function/concise-body.js';
@@ -183,7 +184,7 @@ import { settleLoops } from './settle-loops.js';
 import { InstanceSaid } from './function/instance-said.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
-import { askedBy, registerClassCopy } from './class-methods/model.js';
+import { copyOf, registerClassCopy } from './class-methods/model.js';
 import { recordWrittenFunctions } from '../written-functions.js';
 import { functionScope, lowerParamDefaults } from './function/function-scope.js';
 import { declaredNameOf } from '../syntax/declared-name.js';
@@ -364,7 +365,7 @@ export function lowerSourceFunctions(
         localTemplates.set(fn.stub.name, { fn, self: selfHere, handed, declared: currentPlace() });
         continue;
       }
-      callees.set(fn.stub.name, fn.stub);
+      callees.set(fn.stub.name, askedBy(fn.stub, callees.get(ownerName)));
       bindLocal(alias, fn);
       kept.push(fn);
     }
@@ -405,18 +406,7 @@ export function lowerSourceFunctions(
       );
     }
   }
-  const inheritedSaid: { cf: ClassFunction; said: TsCompilerDiagnostic[] }[] = [];
-  const saidOf = new Map<ClassFunction, TsCompilerDiagnostic[]>();
-  const saidFor = (cf: ClassFunction): TsCompilerDiagnostic[] => {
-    if (cf.inherited !== true) return diagnostics;
-    let said = saidOf.get(cf);
-    if (said === undefined) {
-      said = [];
-      saidOf.set(cf, said);
-      inheritedSaid.push({ cf, said });
-    }
-    return said;
-  };
+  const { inheritedSaid, saidFor, declared } = inheritedSayings(diagnostics);
   for (const cf of classFns) {
     if (cf.node?.body && cf.takesFunctions === undefined) {
       const self = classSelf(cf);
@@ -478,7 +468,7 @@ export function lowerSourceFunctions(
     const fill = pendingFill.get(stub);
     if (fill === undefined) return true;
     pendingFill.delete(stub);
-    if (fill()) return true;
+    if (declared.outside(fill)) return true;
     pendingFill.set(stub, fill);
     return false;
   };
@@ -629,8 +619,8 @@ export function lowerSourceFunctions(
     const captured = file.captures.get(o.stub.name);
     if (captured !== undefined) file.captures.set(name, captured);
     handedIn.set(copy, handedIn.get(o.stub) ?? new Map());
-    byType.set(typeKey(t), copy);
-    inCopy(name, () => o.refill(copy));
+    byType.set(typeKey(t), askedBy(copyOf(copy, o.stub), o.stub));
+    inCopy(name, () => declared.outside(() => o.refill(copy)));
     return copy;
   };
   const localsOfCopy = (
@@ -933,7 +923,8 @@ export function lowerSourceFunctions(
     const bound = typeArgumentsFor(generic.node, order, node, argTypes, sf, diags, named);
     if (bound === undefined) return undefined;
     const host = hostCopies.get(name);
-    if (host !== undefined && isHostCopy(generic.node, host, bound)) return host;
+    if (host !== undefined && isHostCopy(generic.node, host, bound))
+      return askedBy(host, undefined);
     const tag = copyTagOf(bound);
     const inTag = <T>(run: () => T): T => (tag === undefined ? run() : inCopy(tag, run));
     return inTag(() =>
@@ -1226,7 +1217,7 @@ export function lowerSourceFunctions(
       cf.node !== undefined && cf.accessor === undefined && takesWidthCopies(cf.node)
         ? widthCopyFor(cf.node, writtenArgumentsOf(node), argTypes)
         : undefined;
-    const run = () => askedBy(makeMember(cf, node, on, widths, sf, diags, scope), scope);
+    const run = () => makeMember(cf, node, on, widths, sf, diags, scope);
     return widths?.tag === undefined ? run() : inCopy(widths.tag, run);
   };
   const makeMember = (
@@ -1283,6 +1274,7 @@ export function lowerSourceFunctions(
       ...targets.map((t) => t.fn.name),
       writes ? 'w' : 'r',
       shared ? keyId(share) : '-',
+      declared.suffix(),
     ].join('|');
     const had = memberCopies.get(key);
     if (had !== undefined) return had;
@@ -1291,7 +1283,7 @@ export function lowerSourceFunctions(
       return undefined;
     }
     const emitted = freshName(
-      [cf.stub.name, widths?.suffix ?? '', ...targets.map((t) => t.fn.name)]
+      [cf.stub.name, widths?.suffix ?? '', ...targets.map((t) => t.fn.name), declared.suffix()]
         .filter((part) => part !== '')
         .join('_'),
     );
@@ -1342,7 +1334,7 @@ export function lowerSourceFunctions(
       cf.receiver === undefined || cf.receiver.mode === 'ctor'
         ? cf.receiver
         : { ...cf.receiver, mode: writes ? 'inout' : 'param' };
-    const said = saidFor(cf);
+    const said = declared.running ?? saidFor(cf);
     handedIn.set(stub, new Map(handedTargets(targets)));
     makingMembers.push(cf.stub.name);
     try {
@@ -1563,6 +1555,8 @@ export function lowerSourceFunctions(
     fillLifted(mine, sf, diags);
     return stub;
   };
+  lowerAsDeclared(fns, classFns, inheritedSaid, declared, filling);
+  recordAskers(fns, () => filling.at(-1));
   for (const cf of classFns) {
     if (cf.takesFunctions !== undefined) continue;
     if (decidedByCallers.has(cf.stub) && cf.node !== undefined) {
@@ -1619,7 +1613,13 @@ export function lowerSourceFunctions(
     file,
   );
   settleLoops(funcs, sourceFile, diagnostics);
-  sayInherited(inheritedSaid, funcs, new Set(classFns.map((cf) => cf.stub)), diagnostics);
+  sayInherited(
+    inheritedSaid,
+    declared.refusals,
+    funcs,
+    new Set(classFns.map((cf) => cf.stub)),
+    diagnostics,
+  );
   checkEntryStageUses(funcs, vars, bindings, nodeByName, sourceFile, diagnostics);
   checkDefiniteAssignment(sourceFile, diagnostics);
   const shownAs = new Map([

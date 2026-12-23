@@ -64,26 +64,17 @@ export const isCollidedFunction = (decl: FuncDecl): boolean => collided.has(decl
 
 export const classFunctionOf = (decl: FuncDecl): ClassFunction | undefined => registry.get(decl);
 
-export interface MemberCopyOrigin {
-  readonly source: FuncDecl;
-  readonly askers: Set<FuncDecl | undefined>;
-}
+const copiedFrom = new WeakMap<FuncDecl, FuncDecl>();
 
-const copiedFrom = new WeakMap<FuncDecl, MemberCopyOrigin>();
+export const memberCopySource = (decl: FuncDecl): FuncDecl | undefined => copiedFrom.get(decl);
 
-export const memberCopyOrigin = (decl: FuncDecl): MemberCopyOrigin | undefined =>
-  copiedFrom.get(decl);
-
-export function askedBy<T extends { readonly decl: FuncDecl } | undefined>(
-  made: T,
-  scope: { owner(): FuncDecl | undefined },
-): T {
-  if (made !== undefined) copiedFrom.get(made.decl)?.askers.add(scope.owner());
-  return made;
+export function copyOf(copy: FuncDecl, source: FuncDecl): FuncDecl {
+  copiedFrom.set(copy, source);
+  return copy;
 }
 
 export function registerClassCopy(copy: FuncDecl, cf: ClassFunction, writes: boolean): void {
-  copiedFrom.set(copy, { source: cf.stub, askers: new Set() });
+  copyOf(copy, cf.stub);
   const receiver: Receiver | undefined =
     cf.receiver === undefined || cf.receiver.mode === 'ctor'
       ? cf.receiver
