@@ -1,9 +1,9 @@
 // ═══ Shader DSL — identifier mangling (emit-time obfuscation) ═══
 //
 // mangleModule(m) renames every identifier the EMITTED TEXT does not need to
-// keep: helper fn names, module const names, helper PARAMS, every local and the
-// structs a pass injects (df64, padding, boxes). A helper's or a local's name leaks
-// a shader's design through devtools, and no JS minifier can reach it.
+// keep — the authored vocabulary (helper fn names, module
+// const names, helper PARAMS and every local) is what leaks a shader's design
+// through devtools/`shaderSource` interception, and no JS minifier can reach it.
 //
 // Names are BASE-52 short (`a`, `b`, … `aa`), not `_f0`-style tags: the
 // optimizer's machine names are themselves 3–5 chars and hugely repeated
@@ -24,8 +24,8 @@
 //   • binding names — hosts resolve them by name (`getUniformLocation`,
 //     reflection-driven bind points), incl. the fp64 guard `_fp64`, whose
 //     intrinsic SPELLING also names it textually (INTRINSIC_BINDING_REFS).
-//   • authored STRUCT names — `reflect()` and the manifest name them (Rule 11.10), and the tag of
-//     a host-owned block is host-visible; a planned block name is `BindEntry.glslBlock`.
+//   • STRUCT names — `reflect()` gives a host every struct of the module by name, and
+//     getUniformBlockIndex reads a block tag (`BindEntry.glslBlock`).
 //   • struct FIELD names — std140 host packing documentation + GLSL varying
 //     linkage (vertex `out` ↔ fragment `in` link BY NAME, and the two stages
 //     are emitted in separate calls).
@@ -40,23 +40,14 @@
 
 import { stageOf } from '../ir/index.js';
 import type { ModuleVarDecl } from '../ir/nodes.js';
-import type {
-  ModuleDecl,
-  FuncDecl,
-  StructDecl,
-  ConstDecl,
-  BindingDecl,
-  Expr,
-  Stmt,
-} from '../ir/index.js';
-import type { ShaderType } from '../ir/index.js';
+import type { ModuleDecl, FuncDecl, ConstDecl, Expr, Stmt } from '../ir/index.js';
 import { collectFnRefs, emptyRefSet } from '../ir/collect-refs.js';
-import { isCompilerStruct, markedAs } from '../ir/compiler-structs.js';
 import { mapStmtExpr } from '../ir/visit.js';
 import { mapExpr } from './opt/ir-transform.js';
 import { bodyHasRaw } from './opt/dce.js';
 import { renameWorkgroupSizeNames } from '../ir/workgroup.js';
 import { RESERVED_WORDS } from '../reserved-words.js';
+import { namesOfThePlan } from './mangle-kept-names.js';
 
 /** What {@link mangleModule} returns: the renamed module, and the map to read it back with.
  *
@@ -126,8 +117,9 @@ function collectDeclNames(body: readonly Stmt[], acc: Set<string>): void {
  *
  *  ABI names are deliberately NOT renamed — entry-point function names and entry parameter
  *  names are what the host pipeline binds against, so mangling them would break the caller
- *  rather than shrink the shader. Everything else (helpers, locals, params of ordinary
- *  functions) is fair game, except struct names and struct fields, which reflection reports.
+ *  rather than shrink the shader. Binding names, struct names and struct field names stay too,
+ *  since `reflect()` names them. Everything else (helpers, locals, module consts, params of
+ *  ordinary functions) is fair game.
  *
  *  A module containing a raw WGSL/GLSL fragment is returned UNCHANGED, with an empty rename
  *  map. Raw text can reference any name textually and the mangler cannot see into it, so
@@ -149,9 +141,6 @@ export function mangleModule(m: ModuleDecl): MangleResult {
   // A raw WGSL fragment can reference any name textually — renaming around it
   // would desync the verbatim splice. Identity, like dce-fns / stageScope.
   if (m.funcs.some((f) => bodyHasRaw(f.body))) return { module: m, renames: new Map() };
-
-  const boundTypes = new Set(m.bindings.map((b) => (b.type.kind === 'struct' ? b.type.name : '')));
-  const isRenamed = (s: StructDecl): boolean => isCompilerStruct(s) && !boundTypes.has(s.name);
 
   // ── every spelling that SURVIVES the rename (the collision guard) ──
   // A generated name may not take any of these. Entry-fn names and entry PARAM
@@ -179,28 +168,23 @@ export function mangleModule(m: ModuleDecl): MangleResult {
     if (e.spelling?.wgsl) survivors.add(e.spelling.wgsl);
     if (e.spelling?.glsl) survivors.add(e.spelling.glsl);
   }
-  for (const s of m.structs) if (!isRenamed(s)) survivors.add(s.name);
+  for (const s of m.structs) survivors.add(s.name);
+  const kept = namesOfThePlan(m);
+  for (const stem of kept.stems) survivors.add(stem);
 
   // ── rename maps, in declaration order (deterministic across emit calls) ──
   const fresh = pool(survivors);
 
   const fnMap = new Map<string, string>();
-  for (const f of m.funcs) if (stageOf(f) === undefined) fnMap.set(f.name, fresh());
-
-  const structMap = new Map<string, string>();
-  for (const s of m.structs) if (isRenamed(s)) structMap.set(s.name, fresh());
+  for (const f of m.funcs)
+    if (stageOf(f) === undefined && !kept.keepsDeclaration(f.name)) fnMap.set(f.name, fresh());
 
   const constMap = new Map<string, string>();
-  for (const c of m.consts) constMap.set(c.name, fresh());
+  for (const c of m.consts) if (!kept.keepsDeclaration(c.name)) constMap.set(c.name, fresh());
 
   // Function-scoped names restart from a pool that only has to dodge the module
   // scope, so `a`/`b`/`c` are reused in every function.
-  const moduleScope = new Set<string>([
-    ...survivors,
-    ...fnMap.values(),
-    ...structMap.values(),
-    ...constMap.values(),
-  ]);
+  const moduleScope = new Set<string>([...survivors, ...fnMap.values(), ...constMap.values()]);
   const localMaps = new Map<string, ReadonlyMap<string, string>>();
   for (const f of m.funcs) {
     const scoped = new Map<string, string>();
@@ -209,25 +193,13 @@ export function mangleModule(m: ModuleDecl): MangleResult {
     const declared = new Set<string>();
     if (stageOf(f) === undefined) for (const p of f.params) declared.add(p.name);
     collectDeclNames(f.body, declared);
-    for (const name of declared) scoped.set(name, next());
+    for (const name of declared) if (!kept.keepsLocal(name)) scoped.set(name, next());
     localMaps.set(f.name, scoped);
   }
 
   const anyLocal = [...localMaps.values()].some((s) => s.size > 0);
-  if (fnMap.size === 0 && structMap.size === 0 && constMap.size === 0 && !anyLocal)
+  if (fnMap.size === 0 && constMap.size === 0 && !anyLocal)
     return { module: m, renames: new Map() };
-
-  const renameType = (t: ShaderType): ShaderType => {
-    if (t.kind === 'struct') {
-      const to = structMap.get(t.name);
-      return to === undefined ? t : { ...t, name: to };
-    }
-    if (t.kind === 'array') {
-      const elem = renameType(t.elem);
-      return elem === t.elem ? t : { ...t, elem };
-    }
-    return t;
-  };
 
   // `locals` is the enclosing function's scope map — `varref`/`param` are the
   // only reads of a function-scoped name, and both carry it in `.name`.
@@ -241,13 +213,10 @@ export function mangleModule(m: ModuleDecl): MangleResult {
           y = { ...y, name: constMap.get(y.name)! };
         else if ((y.op === 'varref' || y.op === 'param') && locals.has(y.name))
           y = { ...y, name: locals.get(y.name)! };
-        const t = renameType(y.type);
-        return t === y.type ? y : { ...y, type: t };
+        return y;
       });
 
-  // mapStmtExpr covers exprs but not the `var` stmt's DECLARED type — a struct-typed
-  // local (`VsOut _out;`) spells the struct name, so rename it here. `let`/`var`
-  // also carry the DECLARATION of a function-scoped name in `.name`.
+  // mapStmtExpr leaves the name that a `let`/`var` declares, so rename it here.
   const mkRS = (locals: ReadonlyMap<string, string>): ((s: Stmt) => Stmt) => {
     const rX = rE(locals);
     const decl = (name: string): string => locals.get(name) ?? name;
@@ -259,7 +228,6 @@ export function mangleModule(m: ModuleDecl): MangleResult {
           return {
             ...s,
             name: decl(s.name),
-            type: renameType(s.type),
             ...(s.init !== undefined ? { init: rX(s.init) } : {}),
           };
         default:
@@ -275,51 +243,34 @@ export function mangleModule(m: ModuleDecl): MangleResult {
       ...f,
       name: fnMap.get(f.name) ?? f.name,
       params: f.params.map((p) => {
-        const t = renameType(p.type);
         const name = locals.get(p.name) ?? p.name;
-        return t === p.type && name === p.name ? p : { ...p, type: t, name };
+        return name === p.name ? p : { ...p, name };
       }),
-      ret: renameType(f.ret),
       body: f.body.map(mkRS(locals)),
       ...(f.attrs === undefined
         ? {}
         : { attrs: f.attrs.map((attr) => renameWorkgroupSizeNames(attr, constMap)) }),
     };
   };
-  const rStruct = (s: StructDecl): StructDecl =>
-    markedAs(s, {
-      ...s,
-      name: structMap.get(s.name) ?? s.name,
-      fields: s.fields.map((f) => {
-        const t = renameType(f.type);
-        return t === f.type ? f : { ...f, type: t };
-      }),
-    });
   const rConst = (c: ConstDecl): ConstDecl => ({
     ...c,
-    name: constMap.get(c.name)!,
-    type: renameType(c.type),
+    name: constMap.get(c.name) ?? c.name,
     // A module const's initializer is in module scope — no function-scoped
     // names are visible to it, so it renames under an empty local map.
     ...(c.valueExpr !== undefined ? { valueExpr: rE(new Map())(c.valueExpr) } : {}),
   });
   // A module variable keeps its name too: a host never binds one, but the emitted
   // `var<workgroup> tile` reads as the author spelled it, and the varrefs to it in the bodies
-  // are module-level names `rE` leaves alone, like a binding's. Its type and its initializer
-  // are renamed with the structs and consts they mention.
+  // are module-level names `rE` leaves alone, like a binding's. Its initializer is
+  // renamed with the consts it mentions.
   const rVar = (v: ModuleVarDecl): ModuleVarDecl => ({
     ...v,
-    type: renameType(v.type),
     ...(v.init !== undefined ? { init: rE(new Map())(v.init) } : {}),
   });
-  const rBinding = (b: BindingDecl): BindingDecl => {
-    const t = renameType(b.type);
-    return t === b.type ? b : { ...b, type: t };
-  };
 
   // Function-scoped entries are keyed `authoredFn.authoredName` — the same
   // spelling is renamed independently per function, so a flat key would collide.
-  const renames = new Map<string, string>([...fnMap, ...structMap, ...constMap]);
+  const renames = new Map<string, string>([...fnMap, ...constMap]);
   for (const [fnName, scoped] of localMaps)
     for (const [from, to] of scoped) renames.set(`${fnName}.${from}`, to);
   return {
@@ -327,14 +278,12 @@ export function mangleModule(m: ModuleDecl): MangleResult {
     // `overrides` (whose names, like binding names above, are the host ABI and must
     // survive un-renamed so both emit paths still declare them) and the X-GIS #628
     // `enables`, and the X-GIS #1713 `externs` (spelled by the host's prelude, so ours to
-    // reference and never to rename). Only the four renamed collections are replaced;
+    // reference and never to rename). Only consts, vars and funcs are replaced;
     // `overrideref` and `externref` reads in bodies are already left un-renamed by `rE`,
     // matching the untouched decls.
     module: {
       ...m,
       consts: m.consts.map(rConst),
-      structs: m.structs.map(rStruct),
-      bindings: m.bindings.map(rBinding),
       ...(m.vars !== undefined ? { vars: m.vars.map(rVar) } : {}),
       funcs: m.funcs.map(rFn),
     },

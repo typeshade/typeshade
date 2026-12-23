@@ -8,7 +8,6 @@ import type {
   ModuleVarDecl,
 } from '../ir/nodes.js';
 import { stageOf } from '../ir/nodes.js';
-import { compilerStruct, markedAs } from '../ir/compiler-structs.js';
 import { mapStmtExpr } from '../ir/visit.js';
 import { type ShaderType, isVec64, isMat64, typeKey } from '../ir/types.js';
 import { dslError } from '../diagnostics/error.js';
@@ -151,7 +150,7 @@ export function fp64Lower(m: ModuleDecl, opts?: Fp64LowerOptions): ModuleDecl {
 
   const structs: StructDecl[] = m.structs.map((s) => {
     if (!s.fields.some((f) => containsF64(f.type))) return s;
-    return markedAs(s, {
+    return {
       ...s,
       fields: s.fields.map((f) => {
         if (!containsF64(f.type)) return f;
@@ -159,7 +158,7 @@ export function fp64Lower(m: ModuleDecl, opts?: Fp64LowerOptions): ModuleDecl {
         recordWidths(f.type);
         return { ...f, type: mapType(f.type) };
       }),
-    });
+    };
   });
 
   const bindings: BindingDecl[] = m.bindings.map((b) => {
@@ -203,10 +202,10 @@ export function fp64Lower(m: ModuleDecl, opts?: Fp64LowerOptions): ModuleDecl {
   });
 
   for (const n of [2, 3, 4] as const) {
-    if (ctx.vecWidths.has(n)) structs.push(compilerStruct(DF64_VEC_STRUCTS.get(n)!));
+    if (ctx.vecWidths.has(n)) structs.push(DF64_VEC_STRUCTS.get(n)!);
   }
   for (const n of [2, 3, 4] as const) {
-    if (ctx.matWidths.has(n)) structs.push(compilerStruct(DF64_MAT_STRUCTS.get(n)!));
+    if (ctx.matWidths.has(n)) structs.push(DF64_MAT_STRUCTS.get(n)!);
   }
 
   const plan = guardPlan(REG_ORDER);

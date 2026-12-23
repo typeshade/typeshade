@@ -12,7 +12,6 @@
 
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
 import { stageOf } from '../ir/index.js';
-import { markedAs } from '../ir/compiler-structs.js';
 import { mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { UnsupportedFeatureError } from '../backend.js';
 import { collectLocals, bodyHasRaw } from './opt/expr-utils.js';
@@ -198,7 +197,7 @@ export function spellModule(
       return fname === f.name && ftype === f.type ? f : { ...f, name: fname, type: ftype };
     });
     if (name === s.name && fields.every((f, k) => f === s.fields[k])) return s;
-    return markedAs(s, { ...s, name, fields });
+    return { ...s, name, fields };
   };
 
   const funcs = m.funcs.map(spellFunc);

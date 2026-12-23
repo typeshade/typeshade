@@ -1,5 +1,12 @@
-import { SyntaxKind, type Node, type TypeParameterDeclaration } from 'typescript/ast';
 import {
+  SyntaxKind,
+  type CallExpression,
+  type NewExpression,
+  type Node,
+  type TypeParameterDeclaration,
+} from 'typescript/ast';
+import {
+  isCallExpression,
   isClassLikeDeclaration,
   isInterfaceDeclaration,
   isTypeAliasDeclaration,
@@ -15,6 +22,7 @@ import {
 } from 'typescript/sync';
 import type { ProgramView } from '../session/program-view.js';
 import { doubleQuoted, printedLikeTypeScript } from './printed-text.js';
+import type { Subject } from './subject.js';
 
 const SHOWN =
   TypeFormatFlags.MultilineObjectLiterals | TypeFormatFlags.UseAliasDefinedOutsideCurrentScope;
@@ -48,6 +56,14 @@ export function signatureText(
     given.length === 0 ? '' : `<${given.map((type) => typeText(view, type, at)).join(', ')}>`;
   const printed = printedLikeTypeScript(view.api.printer.printNode(node));
   return `${prefix}${printed.replace(/;$/, '')}`;
+}
+
+export function calledText(
+  subject: Subject,
+  call: CallExpression | NewExpression,
+  arrow = false,
+): string | undefined {
+  return isCallExpression(call) ? subject.called?.text(call, arrow) : undefined;
 }
 
 export function nameText(view: ProgramView, symbol: Symbol, at: Node): string {

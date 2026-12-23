@@ -8,6 +8,3 @@ export function compilerStruct(decl: StructDecl): StructDecl {
 }
 
 export const isCompilerStruct = (decl: StructDecl): boolean => madeByTheCompiler.has(decl);
-
-export const markedAs = (source: StructDecl, rebuilt: StructDecl): StructDecl =>
-  isCompilerStruct(source) ? compilerStruct(rebuilt) : rebuilt;
