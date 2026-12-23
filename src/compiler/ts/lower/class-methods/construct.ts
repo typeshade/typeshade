@@ -14,6 +14,7 @@ import { currentTypeArguments, withTypeArguments } from '../../generics.js';
 import { ambiguousNew, newInstanceName } from '../../generic-structs.js';
 import { newRefusal, newTargetOf, thisObjectNewMessage } from '../new-target.js';
 import { TS_CODES } from '../../codes.js';
+import { writtenText } from '../../written-context.js';
 import { withSpan } from '../../span.js';
 import { reportIntLitRange, retargetIntLitCtx } from '../../lit-coerce.js';
 import { numericMismatch } from '../../numeric.js';
@@ -235,7 +236,7 @@ export function lowerNew(
 ): Expr | undefined {
   let flat: string;
   let shown: string;
-  let dotted: string;
+  let written: string;
   if (unparen(node.expression).kind === SyntaxKind.ThisKeyword) {
     const cls = scope.resolve('this') === undefined ? scope.staticClass() : undefined;
     if (newRefusal(node, sourceFile) !== undefined) return undefined;
@@ -245,18 +246,18 @@ export function lowerNew(
     }
     flat = cls;
     shown = writtenOwner(cls, sourceFile);
-    dotted = cls;
+    written = cls;
   } else {
     const target = newTargetOf(node, sourceFile);
     if (target.kind !== 'class') return undefined;
     flat = target.flat;
     shown = unparen(node.expression).getText(sourceFile);
-    dotted = target.dotted;
+    written = writtenText(unparen(node.expression));
   }
   const instance = newInstanceName(node, flat, sourceFile);
   if (instance === undefined) {
     if (node.typeArguments?.some((t) => writesUndeclaredType(t, sourceFile))) return undefined;
-    const why = ambiguousNew(dotted, sourceFile);
+    const why = ambiguousNew(flat, written, sourceFile);
     if (why !== undefined) {
       pushDiag(diagnostics, sourceFile, node, why);
       return undefined;

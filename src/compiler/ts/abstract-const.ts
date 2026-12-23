@@ -365,12 +365,7 @@ export function abstractConstFor(
   return info;
 }
 
-export {
-  markProjectedAnnotations,
-  markProjectedReader,
-  projectedAnnotationStarts,
-  projectedReaderOf,
-} from './abstract-const/projected.js';
+export { markProjectedAnnotations, projectedAnnotationStarts } from './abstract-const/projected.js';
 export { hasNoWrittenType, hasNoWrittenResult };
 
 export function resetAbstractConsts(sourceFile: SourceFile): void {

@@ -5514,6 +5514,17 @@ this compiler sees it. A generic here composes calls, selects, indexes and field
 `<T extends number>` is the constraint that admits scalar arithmetic, and the math builtins are
 already generic over `Numeric`.
 
+**A member read is TypeScript's limit too.** A value of a type parameter with no constraint has no
+members, so `q.v` in `function g<Q>(q: Q) { return q.v; }` is refused in both halves:
+`"Q" has no constraint, so a value of it has no "v". Write <Q extends A>.` (`TS8022`). The sentence
+names the one class or interface of the file that has the members, and else an example of the
+form, `<Q extends { v: f32 }>`. A constraint of `unknown`, or of another such type parameter,
+gives no members either. The compiler follows a parameter, a local, a field of `this` and an
+element of an array. It leaves to the editor a read through a call (`id(q).v`), and a read in a
+function that tests the value (`q instanceof A`, `isA(q)`), which may narrow it. A type parameter of
+a function or a class whose constraint leads back to it is refused once: `Type parameter "Q" extends
+itself: its constraint, A | Q, leads back to "Q". Write <Q extends A>.` (`TS8002`).
+
 **Refused, each in one sentence.** A call nothing in which says what the type parameter is; the
 wrong number of type arguments; a type argument that names no type; a type argument that does not
 fit the constraint of its type parameter, `id(x)` of an `f32` where `id<T extends vec2>` (`TS8003`:
@@ -5673,7 +5684,8 @@ binding they were written for. Before this item that was refused, with "one decl
 argument set" as the reason — which is what a generic class now is.
 
 **Arithmetic on a type parameter is TypeScript's limit here too**, so a generic class holds,
-selects, indexes and returns, and the arithmetic happens on what it gives back.
+selects, indexes and returns, and the arithmetic happens on what it gives back. A member read of
+a value of a type parameter, and a type parameter that extends itself, are refused as in §30.
 
 **Refused, each in one sentence.** A type argument that is itself a type parameter, because it
 names no layout until the declaration around it is instantiated; the wrong number of type
@@ -11568,9 +11580,11 @@ from, which is the last. Each candidate has a place for the error: the declarati
 expression in the first file; else the outermost use the file writes; else, where the front end
 records no use, its re-export of the entry point that holds the use; else its import of the file below. The error stands in the first
 candidate that reports the same error at that place when it is compiled on its own, and at that
-place: the same code and sentence, about the same span, reported on the same span. Two spans are
+place: the same code and sentence, about the same span, reported on the same span. Two sentences
+that differ only in the remedy after the claim are the same, and the owner's is the one shown. Two spans are
 the same when they end together and start together or with only `export`, optionally
-`default`, and whitespace and comments between their starts; a nested expression is another span. So an error
+`default`, and whitespace and comments between their starts; a nested expression is another span. An error of a
+whole declaration starts at its `export`, whichever file the compile starts from. So an error
 located in an imported file is one that file reports there when it is compiled on its own, and a
 mistake of a file in the middle of a chain of imports is reported in that file and not again in each file above it. A
 middle file whose own program reports the refusal at another of its calls (it makes the
@@ -11611,6 +11625,15 @@ TypeScript's report of the same mistake (`TS2307`, `TS2305`, `TS2724`, `TS2459`,
 | an import that names nothing                 | `This import names nothing, and importing a shader module does nothing else. Import the names you use: import { name } from "./noise.shade.ts".` |
 | `import(...)`, `require(...)` or `import x = require(...)` | `A shader module is imported by an import declaration at the top of the file: import { name } from "./noise.shade.ts".` |
 | a module namespace used as a value           | `"noise" is a module namespace, read one name at a time (noise.name). It is not a value.`                                             |
+
+**A type-only import brings no value.** `import type { N }`, `import { type N }` and
+`import type * as lib` bring what a type names, as TypeScript reads them, and so does a name that an
+`export type` drops on its way. A read of one as a value (an operand, an argument, a call, `new`, a
+static field, a base class, an override in `@compute([N])`) is `TS8022`, on the name, at each read,
+in place of TypeScript's TS1361 and TS1362:
+`"N" is a type here, not a value: this file imports it with "type". Write import { N } from "./noise.shade.ts".`,
+or `"N" is a type here, not a value: a "type" import or export on its way to this file drops the value. Write that one without "type".`
+As the size of an array it is the `TS8002` of any name that is no override (§24).
 
 **Not yet.** A host file that imports a package's `.shade.ts` itself, through the Vite plugin: the
 plugin writes a module's host view beside it, and a package's directory is not the project's to
