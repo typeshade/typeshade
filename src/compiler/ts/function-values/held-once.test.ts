@@ -1,6 +1,5 @@
 // Verifies: Rule 7.9, Rule 8.17 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse } from '../../../testing/both-halves.js';
 import {
   agreesWithTypeScript,
   fragmentProgram,
@@ -20,6 +19,8 @@ class H { mk(z: f32): (a: f32) => f32 { return n > 5. ? (a: f32): f32 => a + z :
 function dflt(a: f32, b: f32 = mk(g(8.))(7.)): f32 { return a + b; }
 `;
 
+const LOOP = 'let k = 0.; ';
+
 const LIST = `let k: f32 = 0.;
 const inc = (): f32 => { k += 1.; return k; };
 const dec = (): f32 => { k += 10.; return k; };
@@ -29,6 +30,18 @@ const ix = (): u32 => { i += 1; return i % 2; };
 `;
 
 const ONCE: readonly (readonly [string, string])[] = [
+  [
+    'the test of a while',
+    `${LOOP}while (mk(g(1.))(1.) < 9. && k < 20.) { k += 1.; } return n * 100. + k;`,
+  ],
+  [
+    'the test of a while, a function that captures nothing',
+    `${LOOP}while (drop(1.)(n) < 90. && k < 20.) { k += 1.; } return n * 100. + k;`,
+  ],
+  [
+    'the test of a for',
+    `${LOOP}for (let i = 0; i < 4 && mk(g(1.))(1.) < 90.; i++) { k += 1.; } return n * 100. + k;`,
+  ],
   ['a call', 'const r = mk(g(8.))(7.); return n * 100. + r;'],
   ['two captured values', 'const r = two(g(8.), g(2.))(7.); return n * 100. + r;'],
   ['an argument that writes', 'const r = mk(g(8.))(g(3.)); return n * 100. + r;'],
@@ -124,15 +137,5 @@ function mk(z: f32): (o: V) => f32 { return z > 0. ? add : get; }
 `,
     );
     takesAsTypeScript(source, 'f', [], 366);
-  });
-
-  it('refuses the call in the test of a loop, also when the function captures nothing', () => {
-    bothRefuse(
-      fragmentProgram('let k = 0.; while (drop(1.)(1.) < 4.) { k += 1.; } return k;', GIVES),
-      'TS8006',
-      'A while condition runs "drop(1.)" on every iteration, and a call that writes can stand ' +
-        'there only as one side of the comparison. Compare the call alone against the bound, or ' +
-        'call it into a let at the end of the body and compare that.',
-    );
   });
 });

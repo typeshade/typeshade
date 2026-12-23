@@ -5,6 +5,7 @@ import { readsInPlace } from '../reads-in-place.js';
 import { effectsOf } from './call-effects.js';
 import { targetRoot } from '../opt/expr-utils/roots.js';
 import type { Effects, NonUniformSource, ReturnDeps } from './types.js';
+import { isBuiltinCall } from '../../builtin-ids.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
 
@@ -13,7 +14,10 @@ function callsOf(f: FuncDecl, byName: ReadonlyMap<string, FuncDecl>): Call[] {
   const visit = (s: Stmt): void =>
     eachStmtExpr(
       s,
-      (e) => eachExpr(e, (x) => void (x.op === 'call' && byName.has(x.fn) && out.push(x))),
+      (e) =>
+        eachExpr(e, (x) => {
+          if (x.op === 'call' && byName.has(x.fn) && !isBuiltinCall(x)) out.push(x);
+        }),
       visit,
     );
   f.body.forEach(visit);
@@ -67,7 +71,7 @@ export function returnDependencies(
   const hostFns = hostNames(m);
   const summaries = new Map<string, Effects>();
   const summaryOf = (call: Call, places: ReadonlySet<string>): Effects | undefined => {
-    const f = byName.get(call.fn);
+    const f = isBuiltinCall(call) ? undefined : byName.get(call.fn);
     if (f === undefined) return undefined;
     const placed = placedBy(call, places);
     const key = `${f.name}|${[...placed].join()}`;

@@ -208,6 +208,7 @@ import {
   type UniformStructBlockReport,
 } from './uniform-struct-block-cases.js';
 import { glslLibraryCases } from './glsl-library-cases.js';
+import { hostSymbolCases } from './host-symbol-cases.js';
 import {
   compile,
   compileModuleJs,
@@ -688,6 +689,16 @@ function glslLibraryJobs(): Job[] {
   }));
 }
 
+function hostSymbolJobs(): Job[] {
+  return hostSymbolCases().map((c): Job => ({
+    id: c.id,
+    wgsl: c.wgsl,
+    glsl: { vertex: c.vertex, fragment: c.fragment },
+    pipeline: null,
+    pipelineSkip: "a module joined with the host's own shader text (change 0209)",
+  }));
+}
+
 const PASS_PROGRAM_FS = `#version 300 es
 precision highp float;
 out vec4 c;
@@ -708,12 +719,13 @@ const PASS_EXAMPLES = ALL_EXAMPLES.flatMap((ex) =>
 
 /** A module that declares and calls `fract`, `sqrt`, `exp2` and `f32`, beside the builtins of the
  *  same names: `random()` expands to a call of the builtin `fract`, `Math.sqrt` is the builtin `sqrt`,
- *  and a call of `f32` is the cast, which no declaration of the name takes (Rule 9.5). */
+ *  and `Math.fround` of an integer is the builtin conversion `f32`, which a call of `f32` is not
+ *  beside the declaration (Rule 9.5, change 0206). */
 const DECLARED_NAMES_SOURCE = `"use typeshade";
 function fract(x: f32): f32 { return x - floor(x) + 0.5; }
 function sqrt(x: f32): f32 { return x * x; }
 function exp2(x: f32): f32 { return x * 3.; }
-function f32(x: f32): f32 { return x; }
+function f32(x: f32): f32 { return x * 0.5; }
 interface VsOut {
   pos: builtin<"position">;
   uv: location<0, vec2>;
@@ -722,7 +734,7 @@ interface Color {
   color: location<0, vec4>;
 }
 @vertex export function vs(i: builtin<"vertex_index">): VsOut {
-  const x = f32(i) * 0.25;
+  const x = Math.fround(i) * 0.25;
   return { pos: vec4(fract(x), sqrt(x), 0., 1.), uv: vec2(exp2(x), x) };
 }
 @fragment export function fs(v: VsOut): Color {
@@ -2587,6 +2599,7 @@ function readableJobs(): Job[] {
       kernelTextJobs('kernel-closures', kernelCollectionClosureModule()),
       passProgramJobs(),
       glslLibraryJobs(),
+      hostSymbolJobs(),
       declaredNamesJobs(),
       refusedSpellingJobs(),
       wrapperSpellingJobs(),
@@ -3758,9 +3771,9 @@ function f32(x: f32): f32 { return 7.; }
 }
 `,
     initial: [0, 1.25, 0, 0, 0, 0],
-    // The declarations, the builtin `sqrt` a `Math.sqrt` is (the root of 1.25), `random()` reaching the
-    // builtin `fract` (a declaration of it would make it 99), and the cast `f32` is.
-    means: [99, 1.25, 101.25 + Math.sqrt(1.25), 3.75, [0, 1], 3],
+    // The declarations, `f32` among them, the builtin `sqrt` a `Math.sqrt` is (the root of 1.25),
+    // and `random()` reaching the builtin `fract` (a declaration of it would make it 99).
+    means: [99, 1.25, 101.25 + Math.sqrt(1.25), 3.75, [0, 1], 7],
   },
   {
     id: 'const-exprs',

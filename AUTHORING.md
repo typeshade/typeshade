@@ -1467,7 +1467,8 @@ also has none, and `compile()` adds one `TS8015` warning. These are:
   declare. Add an entry, or read `emitGlslFragment(m)`.
 - A module that needs an `#extension` line, which must precede every other token of the host
   shader.
-- A module that needs a host symbol (`externFn`, `externVar`).
+- A module in which a function uses a host symbol (`declare function`, `extern<T>`, `externFn`,
+  `externVar`).
 
 Two more limits come from the GLSL backend and not from `library`. A helper with a `texture_2d`
 or `sampler` parameter gets no GLSL at all, as before. A derivative (`dpdx`, `fwidth`)
@@ -1586,6 +1587,14 @@ wrong. It runs the same validation the two GPU writers run, so a module it rejec
 they would reject too.
 
 ### Compiling a module for the CPU
+
+`typeshade/runtime` does not load a program with a host symbol yet. The build takes it and notes
+each symbol; join your text with the emitted text in the build (surface §79).
+
+A module with a host symbol (`declare function`, `extern<T>`, or a listed `externFn` or
+`externVar`) runs on the CPU with `externs`, which gives each symbol a function or a value:
+`compile(source, { externs })`, `compileModule(m, { externs })` and
+`compileModuleJs(m, { externs })` (surface §79).
 
 `compileModule(m)` returns a `CpuModule`: a `fns` record keyed by function name, plus a
 `setBinding` method for the resources the module reads. Entry points and helpers are both in
@@ -2102,7 +2111,9 @@ object has: a function that writes a field or an element of its parameter change
 caller passed, and the author writes no mark on either side. A number, a `bool`, a vector and a
 matrix are values, as a JavaScript primitive is, so a function that changes one gives it back,
 and `[a, b] = f(a, b)` assigns more than one. `@inout` and `@out` are removed (`TS8073`), and
-`typeshade migrate` deletes them from an object parameter.
+`typeshade migrate` deletes them from an object parameter. One case is not
+supported yet: a kernel function that the host calls writes its `array<T>` parameters in place,
+and a write of any other object parameter of it is `TS8018`.
 
 ```ts
 "use typeshade";
@@ -3441,21 +3452,23 @@ A construct here is one piece of GLSL source you have to account for: a uniform 
 preprocessor branch, an `#include`, an extension directive. Find the row, follow the
 spelling to the page that explains it, and read the note for what changes.
 
-| GLSL construct                                 | `"use typeshade"` spelling                                                                     | WGSL result                                     | Notes                                                                                                                                                                  |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `uniform Block { … } name;`                    | [`declare const name: uniform<Block>`](/guide/authoring/layouts-and-resources/)                | `@group`/`@binding` `var<uniform>`              | the std140 layout comes from `reflect()`, so no offset is counted by hand                                                                                              |
-| a loose `uniform float u_x;`                   | a field of a uniform struct                                                                    | a field of a `var<uniform>` struct              | `declare const u_x: uniform<f32>` is not supported yet by the GLSL backend (Rule 10.3); use a struct                                                                   |
-| a symbol or a block the host prelude declares  | none; the IR builder's `externVar`, `hostUniform` and `hostBlock`                              | the same reference, spelled per target          | [`docs/ir-builder.md`](docs/ir-builder.md) has them                                                                                                                    |
-| `in` / `out` / `inout` on a function parameter | none / [an object the function writes](#an-object-a-function-writes-and-a-value-it-gives-back) | a pointer parameter                             | an object is the caller's, a value is returned                                                                                                                         |
-| `#ifdef FEATURE` where this module decides     | [one file per variant](/guide/authoring/conditional-programs/)                                 | no preprocessor                                 | the variant that does not declare a binding never has it                                                                                                               |
-| `#ifdef FEATURE` where the host decides        | [`variantFamily`](/guide/authoring/conditional-programs/)                                      | one module per point in the matrix              | `emitGuarded` generates the `#if` ladder for a GLSL host that owns the define, and every arm is byte-identical to the standalone variant                               |
-| a variant that changes only a value            | [`override<T>` with `overrideValues`](/guide/authoring/conditional-programs/)                  | `override` plus pipeline constants              | building a separate variant for this multiplies pipelines for nothing                                                                                                  |
-| a variant that writes other render targets     | [one file, one entry for each set of outputs](/guide/authoring/conditional-programs/)          | one module, one entry point for each            | `render({ fragment })` or `emitGlslStages(m, { fragmentEntry })` names the entry                                                                                       |
-| `#include "helper.glsl"`                       | [`import` from another shader file](/guide/authoring/functions-and-entry-points/)              | one module                                      | for a host that composes its own program, `emitGlslFragment` and `emitFragment` return a module fragment                                                               |
-| `precision mediump float;`                     | [the `floatPrecision` emit option](/guide/authoring/glsl-float-precision/)                     | nothing, since WGSL has no precision qualifiers | it sets the stage-wide default at emit                                                                                                                                 |
-| `usampler2D` and `isampler2D`                  | [`texture_2d<u32>` and `texture_2d<i32>`](/guide/authoring/layouts-and-resources/)             | `texture_2d<u32>` and `texture_2d<i32>`         | the sampler precision line is emitted for you                                                                                                                          |
-| `#extension … : require`                       | [the use that needs it, or `"enable …"`](/guide/authoring/capabilities-extensions/)            | `enable …;`                                     | fails closed with SD0030 on a backend whose profile has no row. That page also says which capabilities survive on WGSL                                                 |
-| comparing two emits after an optimizer pass    | [`semanticDiff`](/guide/authoring/production-emit/)                                            | the same                                        | compares IR and reflection, so folding and renaming do not drown the diff. Declare the production plugins as `transforms` and their rewrites classify into `explained` |
+| GLSL construct                                 | `"use typeshade"` spelling                                                                     | WGSL result                                     | Notes                                                                                                                                                                                             |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `uniform Block { … } name;`                    | [`declare const name: uniform<Block>`](/guide/authoring/layouts-and-resources/)                | `@group`/`@binding` `var<uniform>`              | the std140 layout comes from `reflect()`, so no offset is counted by hand                                                                                                                         |
+| a loose `uniform float u_x;`                   | a field of a uniform struct                                                                    | a field of a `var<uniform>` struct              | `declare const u_x: uniform<f32>` is not supported yet by the GLSL backend (Rule 10.3); use a struct. A loose uniform that the host's prelude declares is `declare const u_x: extern<f32>;` (§79) |
+| a function the host prelude declares           | `declare function f(p: vec2): vec4;` (§79)                                                     | the same call, spelled per target               | [`docs/use-typeshade-surface.md`](docs/use-typeshade-surface.md) §79                                                                                                                              |
+| a global the host prelude declares             | `declare const u: extern<f32>;` (§79)                                                          | the same read, spelled per target               | [`docs/use-typeshade-surface.md`](docs/use-typeshade-surface.md) §79                                                                                                                              |
+| a block the host prelude declares              | none; the IR builder's `hostUniform` and `hostBlock`                                           | the same reference, spelled per target          | [`docs/ir-builder.md`](docs/ir-builder.md) has them                                                                                                                                               |
+| `in` / `out` / `inout` on a function parameter | none / [an object the function writes](#an-object-a-function-writes-and-a-value-it-gives-back) | a pointer parameter                             | an object is the caller's, a value is returned                                                                                                                                                    |
+| `#ifdef FEATURE` where this module decides     | [one file per variant](/guide/authoring/conditional-programs/)                                 | no preprocessor                                 | the variant that does not declare a binding never has it                                                                                                                                          |
+| `#ifdef FEATURE` where the host decides        | [`variantFamily`](/guide/authoring/conditional-programs/)                                      | one module per point in the matrix              | `emitGuarded` generates the `#if` ladder for a GLSL host that owns the define, and every arm is byte-identical to the standalone variant                                                          |
+| a variant that changes only a value            | [`override<T>` with `overrideValues`](/guide/authoring/conditional-programs/)                  | `override` plus pipeline constants              | building a separate variant for this multiplies pipelines for nothing                                                                                                                             |
+| a variant that writes other render targets     | [one file, one entry for each set of outputs](/guide/authoring/conditional-programs/)          | one module, one entry point for each            | `render({ fragment })` or `emitGlslStages(m, { fragmentEntry })` names the entry                                                                                                                  |
+| `#include "helper.glsl"`                       | [`import` from another shader file](/guide/authoring/functions-and-entry-points/)              | one module                                      | for a host that composes its own program, `emitGlslFragment` and `emitFragment` return a module fragment                                                                                          |
+| `precision mediump float;`                     | [the `floatPrecision` emit option](/guide/authoring/glsl-float-precision/)                     | nothing, since WGSL has no precision qualifiers | it sets the stage-wide default at emit                                                                                                                                                            |
+| `usampler2D` and `isampler2D`                  | [`texture_2d<u32>` and `texture_2d<i32>`](/guide/authoring/layouts-and-resources/)             | `texture_2d<u32>` and `texture_2d<i32>`         | the sampler precision line is emitted for you                                                                                                                                                     |
+| `#extension … : require`                       | [the use that needs it, or `"enable …"`](/guide/authoring/capabilities-extensions/)            | `enable …;`                                     | fails closed with SD0030 on a backend whose profile has no row. That page also says which capabilities survive on WGSL                                                                            |
+| comparing two emits after an optimizer pass    | [`semanticDiff`](/guide/authoring/production-emit/)                                            | the same                                        | compares IR and reflection, so folding and renaming do not drown the diff. Declare the production plugins as `transforms` and their rewrites classify into `explained`                            |
 
 A block this module owns is the most common first row. Declare the struct and the binding,
 and read the fields by name:

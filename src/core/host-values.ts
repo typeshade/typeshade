@@ -87,7 +87,7 @@ function describe(v: unknown): string {
   if (ArrayBuffer.isView(v)) return `a ${v.constructor.name}`;
   if (typeof v === 'object') return 'an object';
   if (typeof v === 'string') return `the string ${JSON.stringify(v)}`;
-  return `${typeof v} ${String(v)}`;
+  return v === undefined ? 'undefined' : `${typeof v} ${String(v)}`;
 }
 
 /** An `ArrayLike` of length `n`, or why `v` is not one. */
@@ -102,7 +102,7 @@ function listOf(v: unknown, n: number): ArrayLike<unknown> | string {
 
 /** A refusal: thrown out of {@link toShader} and unwound to the call, which names the function
  *  and the parameter. `path` is where inside the value it went wrong (`.pos[1]`). */
-class Misfit {
+export class Misfit {
   constructor(
     readonly path: string,
     readonly problem: string,
@@ -145,7 +145,7 @@ function copyList(
   return out as CpuValue;
 }
 
-function convertIn(t: HostType, v: unknown, path: string): CpuValue {
+export function convertIn(t: HostType, v: unknown, path: string): CpuValue {
   switch (t.k) {
     case 'num': {
       const p = numberProblem(t.t, v);

@@ -1,38 +1,51 @@
-import type { Expr } from '../../../core/ir/nodes.js';
-import { eachExpr } from '../../../core/ir/visit.js';
-import { diagnosticAtSpan } from '../diagnostic.js';
+import type { Expr, Stmt } from '../../../core/ir/nodes.js'; // Implements: Rule 7.9 (docs/language-design.md; traced in reqs/).
+import { boolT } from '../../../core/ir/types.js';
+import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
+import { HOST_STATE } from '../../../core/passes/effects.js';
 import { TS_CODES } from '../codes.js';
-import { writesOf, namesAStore, stores, readsAny, type Call, type Fn } from './writes.js';
+import { diagnosticAtSpan } from '../diagnostic.js';
+import { stores, writesOf, type Call, type Fn } from './writes.js';
 
-export function checkLoopCondition(cond: Expr, fn: Fn): void {
-  if (!stores(cond, fn)) return;
-  if (cond.op === 'compare' && stores(cond.a, fn) !== stores(cond.b, fn)) {
-    const [call, other] = stores(cond.a, fn) ? [cond.a, cond.b] : [cond.b, cond.a];
-    if (
-      call.op === 'call' &&
-      !call.args.some((a) => stores(a, fn)) &&
-      !readsAny(other, writesOf(call, fn), fn)
-    ) {
-      return;
-    }
-  }
-  let first: Call | undefined;
-  eachExpr(cond, (x) => {
-    if (first === undefined && x.op === 'call' && namesAStore(writesOf(x, fn))) first = x;
+type For = Extract<Stmt, { s: 'for' }>;
+
+export function testedInOrder(s: For, fn: Fn): For {
+  if (!stores(s.cond, fn)) return s;
+  const { counted: _, ...open } = s;
+  const leave: Stmt = {
+    s: 'if',
+    arms: [{ cond: s.cond, body: [] }],
+    elseBody: [{ s: 'break' }],
+    ...(s.span !== undefined ? { span: s.span } : {}),
+  };
+  return { ...open, cond: { op: 'lit', type: boolT, value: true }, body: [leave, ...s.body] };
+}
+
+const shownCall = ({ fn: name, span }: Call, fn: Fn): string =>
+  span === undefined ? `${name}()` : fn.sourceFile.text.slice(span.start, span.start + span.length);
+
+function firstHostCall(e: Expr, fn: Fn): Call | undefined {
+  let found: Call | undefined;
+  eachExpr(e, (x) => {
+    if (found === undefined && x.op === 'call' && writesOf(x, fn).has(HOST_STATE)) found = x;
   });
-  const span = first?.span;
-  const text =
-    span !== undefined
-      ? fn.sourceFile.text.slice(span.start, span.start + span.length)
-      : 'a call that writes';
+  return found;
+}
+
+export function refuseHostInUpdate(s: For, fn: Fn): void {
+  let call: Call | undefined;
+  eachStmtExpr(
+    s.update,
+    (e) => (call ??= firstHostCall(e, fn)),
+    () => {},
+  );
+  if (call === undefined) return;
   fn.diagnostics.push(
     diagnosticAtSpan(
       fn.sourceFile,
-      span,
+      call.span,
       undefined,
-      `A while condition runs "${text}" on every iteration, and a call that writes can stand ` +
-        `there only as one side of the comparison. Compare the call alone against the bound, ` +
-        `or call it into a let at the end of the body and compare that.`,
+      `A loop update runs "${shownCall(call, fn)}", and a call that reaches a ` +
+        `function the host supplies is not supported yet there. Call it at the end of the body.`,
       TS_CODES.LOOP_BOUND,
     ),
   );

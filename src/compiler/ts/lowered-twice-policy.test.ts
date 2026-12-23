@@ -25,7 +25,7 @@ const KNOWN: Readonly<Record<string, string>> = {
     'the receiver of the setter and of the getter of one compound write',
   'lower/class-access.ts receiverFor > lower/statement/lvalue.ts lowerLValue':
     'an element that a setter writes: its base, and then the element',
-  'lower/class-methods/mutating.ts lowerMutatingCall > lower/class-methods/mutating.ts lowerMutatingCall':
+  'lower/class-methods/mutating.ts lowerMutatingCall > lower/class-methods/mutating.ts mutatingReceiver':
     'the place that a chain starts from, once for each call of the chain',
   'lower/class-methods/mutating.ts lowerMutatingCall > lower/statement/lvalue.ts lowerLValue':
     'an element that a method writes: its base, and then the element',
@@ -41,7 +41,7 @@ const KNOWN: Readonly<Record<string, string>> = {
     'one argument in each arm of a held function value, where only the arm that runs keeps it',
   'lower/expression-prop.ts lowerPropertyAccessOf > lower/class-methods/call.ts lowerClassCall':
     'the receiver of a call, after the question whether the callee holds a function value',
-  'lower/expression-prop.ts lowerPropertyAccessOf > lower/class-methods/mutating.ts lowerMutatingCall':
+  'lower/expression-prop.ts lowerPropertyAccessOf > lower/class-methods/mutating.ts mutatingReceiver':
     'the receiver of a writing call, after the same question',
   'lower/expression-prop.ts lowerPropertyAccessOf > lower/expression-prop.ts lowerPropertyAccessOf':
     'the receiver of a callee that is unknown, for the message',

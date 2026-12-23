@@ -1,6 +1,5 @@
 // Implements: Rule 6.10, Rule 8.8, Rule 8.28 (docs/language-design.md; traced in reqs/).
 
-import { copiedObjectsActive } from '../../../core/copied-objects.js';
 import { NodeFlags } from 'typescript/ast';
 import type {
   Expression,
@@ -10,15 +9,17 @@ import type {
   VariableDeclarationList,
 } from 'typescript/ast';
 import {
-  isClassLikeDeclaration,
   isConditionalExpression,
   isElementAccessExpression,
   isFunctionLike,
+  isBinaryExpression,
+  isClassLikeDeclaration,
   isIdentifier,
   isPropertyAccessExpression,
   isTypeNode,
   isVariableStatement,
 } from 'typescript/ast/is';
+import { copiedObjectsActive } from '../../../core/copied-objects.js';
 import { logicalTypeKey as typeKey, optionalInner } from '../optional.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -30,6 +31,7 @@ import { aliasedCall, isNewObject, isObjectType } from '../new-object.js';
 import { deferRefusal } from './pending-shares.js';
 import { objectWrittenAround, usesOfDeclared, wholeWrite } from '../object-share/uses.js';
 import { bare } from '../object-reference/places.js';
+import { isPlace, isPlaceOfConstant } from '../place-chain.js';
 import { writtenAfterNamingSentence, type Read } from '../link/plain/sentences.js';
 import { placedReadOf } from '../written-context.js';
 
@@ -56,13 +58,6 @@ export function holdIndexesOnce(e: Expr, scope: LoweringScope): Expr | undefined
     return { ...e, base, idx: scope.hoistTemp('_at', e.idx, e.idx) };
   }
   return e;
-}
-
-function isPlaceChain(e: Expr): boolean {
-  for (let at = e; ; at = at.base) {
-    if (at.op === 'varref' || at.op === 'param' || at.op === 'externref') return true;
-    if (at.op !== 'member' && at.op !== 'index') return false;
-  }
 }
 
 function placedRead(
@@ -141,7 +136,8 @@ export function secondNameOf(
     scope.chainAlias(from) === undefined &&
     (target.kind === 'local' || target.kind === 'param' || target.kind === 'binding') &&
     typeKey(target.type) === typeKey(type);
-  if (!sameType || !(plain || isPlaceChain(init))) {
+  const followed = !isBinaryExpression(direct);
+  if (!sameType || !(plain || (followed && isPlace(init) && !isPlaceOfConstant(init)))) {
     if (
       optionalInner(type) === undefined &&
       optionalInner(init.type) === undefined &&

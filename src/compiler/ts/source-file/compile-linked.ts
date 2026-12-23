@@ -15,6 +15,7 @@ import {
 } from '../symbols.js';
 import { sortFileDiagnosticsByPosition } from '../diagnostic.js';
 import { linkProgram } from '../link.js';
+import { carryDroppedHosts } from '../../../core/host-externs.js';
 import { isSilenced } from '../link/silenced.js';
 import type { ImportHooks, LinkedProgram } from '../link/types.js';
 import type { LinkedCompile, ProgramCompile, ProgramOptions } from './program-types.js';
@@ -25,6 +26,7 @@ import { UNKNOWN_NAME_CODES } from './unknown-name-codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { remapSpans } from './remap-spans.js';
 import { linkedProjectionOf } from './linked-projections.js';
+import { withoutHiddenCastsOfFile } from './linked-hidden-casts.js';
 import { placedObjectDiagnostic, repeatsPlacedObject } from './placed-object.js';
 
 export function compileLinked(
@@ -176,7 +178,7 @@ function compileLinkedText(
         emit: false,
       }).result.diagnostics,
   });
-  diagnostics.push(...located);
+  diagnostics.push(...located.map((d) => withoutHiddenCastsOfFile(d, linked)));
   sortFileDiagnosticsByPosition(diagnostics, parsed.hostName);
   remapSpans(linked, [
     ...inner.funcs,
@@ -220,8 +222,10 @@ function compileLinkedText(
   }
   resetResultCopies(entry);
   mapResultCopies(sourceFile, entry, (offset) => inEntry(offset, 1)?.start);
+  const externs = carryDroppedHosts(inner.externs, linked.hostNames);
   const result: ProgramCompile['result'] = {
     ...inner,
+    ...(externs === undefined ? {} : { externs }),
     diagnostics,
     symbols,
     expressions,

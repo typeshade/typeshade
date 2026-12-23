@@ -3,7 +3,7 @@ import { eachExpr, mapChildren } from '../../../core/ir/visit.js';
 import { isHeld, runsFirst } from './moved.js';
 import { bind } from './names.js';
 import { groupMoved, writesOfPending } from './pending.js';
-import { hasWrite, readsAny, stmtWrites, type Fn } from './writes.js';
+import { hasWrite, readsAny, stmtWriteNames, type Fn } from './writes.js';
 
 export function runMoved(names: readonly (string | undefined)[], out: Stmt[], fn: Fn): void {
   for (const name of names) {
@@ -64,7 +64,10 @@ export function heldAcross(a: Expr, conditional: readonly string[], out: Stmt[],
 const isStore = (s: Stmt): boolean => s.s === 'assign' || s.s === 'assignOp';
 
 export function waitForMoved(run: readonly Stmt[], out: Stmt[], fn: Fn): readonly Stmt[] {
-  if (!run.slice(0, -1).some(isStore) && !run.some((s) => stmtWrites(s, fn) || isHeld(s)))
+  if (
+    !run.slice(0, -1).some(isStore) &&
+    !run.some((s) => stmtWriteNames(s, fn).size > 0 || isHeld(s))
+  )
     return run;
   const { moved, owners } = groupMoved(run, fn);
   for (const m of moved) fn.pending.set(m.name, m);

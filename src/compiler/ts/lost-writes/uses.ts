@@ -31,6 +31,9 @@ export interface Uses {
 
 const parameterKey = (name: string): string => `param ${name}`;
 
+const isObject = ({ type }: FuncDecl['params'][number]): boolean =>
+  type.kind === 'struct' || type.kind === 'array';
+
 const rootOf = (e: Expr): Expr => (e.op === 'index' || e.op === 'member' ? rootOf(e.base) : e);
 
 interface Handed {
@@ -85,7 +88,9 @@ export function usesOf(
   for (const fn of funcs) {
     const owned = new Set(fn.params.map((p) => p.name));
     collectLocals(fn.body, owned);
-    const shared = new Set(fn.params.filter((p) => p.mode === 'inout').map((p) => p.name));
+    const shared = new Set(
+      fn.params.filter((p) => p.mode === 'inout' || isObject(p)).map((p) => p.name),
+    );
     const keyOf = (e: Expr): string | undefined => {
       if (e.op !== 'varref' && e.op !== 'param') return undefined;
       if (shared.has(e.name)) return parameterKey(e.name);
@@ -110,15 +115,13 @@ export function usesOf(
         const variable = keyOf(root);
         if (variable === undefined) return;
         const argument = through === undefined ? undefined : { ...through, root };
-        if (argument?.callee !== undefined)
-          handed.push({
-            step,
-            root,
-            variable,
-            callee: argument.callee,
-            parameter: argument.parameter,
-          });
         uses.writes.push({ variable, span, in: fn, step, argument });
+      };
+      const handOn = (given: Expr | undefined, callee: FuncDecl, parameter: string): void => {
+        if (given === undefined) return;
+        const root = rootOf(given);
+        const variable = keyOf(root);
+        if (variable !== undefined) handed.push({ step, root, variable, callee, parameter });
       };
       if (stmt.s === 'assign' || stmt.s === 'assignOp') write(stmt.target, stmt.span);
       eachStmtExpr(
@@ -131,7 +134,7 @@ export function usesOf(
               step.readAt.set(e, key);
             }
             if (e.op !== 'call') return;
-            const callee = e.declRef ?? byName.get(e.fn);
+            const callee = byName.get(e.fn) ?? e.declRef;
             if (callee === undefined) {
               const root = atomicWriteRoot(e);
               if (root !== undefined)
@@ -140,6 +143,7 @@ export function usesOf(
             }
             if (!step.calls.has(callee)) step.calls.set(callee, e.span ?? stmt.span);
             callee.params.forEach((p, i) => {
+              if (p.mode === 'inout' || isObject(p)) handOn(e.args[i], callee, p.name);
               if (p.mode === 'inout' && paramWrites.get(callee.name)?.has(p.name) === true)
                 write(e.args[i], e.span ?? stmt.span, { callee, parameter: p.name });
             });
@@ -154,6 +158,19 @@ export function usesOf(
   for (const { steps } of out.values())
     for (const step of steps) for (const key of step.readAt.values()) step.reads.add(key);
   return out;
+}
+
+export function ignoresObject(
+  fn: FuncDecl,
+  index: number,
+  uses: ReadonlyMap<FuncDecl, Uses>,
+): boolean {
+  const parameter = fn.params[index];
+  return (
+    parameter !== undefined &&
+    isObject(parameter) &&
+    uses.get(fn)?.steps.every((step) => !step.reads.has(parameterKey(parameter.name))) === true
+  );
 }
 
 export function reachedFrom(

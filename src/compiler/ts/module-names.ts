@@ -27,6 +27,7 @@ import {
   isVariableDeclaration,
   isVariableStatement,
 } from 'typescript/ast/is';
+import { castOf } from '../../core/ir/cast-of.js';
 import type { Expr } from '../../core/ir/nodes.js';
 import { LoweringScope, writtenName } from './context.js';
 import { foldConstComponents } from './loop-bound/const-components.js';
@@ -156,7 +157,7 @@ export function isFoldableValueExpr(
     case 'construct':
       return e.args.every((a) => isFoldableValueExpr(a, scope, valueExprs));
     case 'call':
-      if (e.fn === 'f64') return foldF64ModuleConst(e, scope) !== undefined;
+      if (castOf(e) === 'f64') return foldF64ModuleConst(e, scope) !== undefined;
       return (
         e.declRef === undefined &&
         isConstEvaluableMathFn(e.fn) &&

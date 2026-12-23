@@ -31,7 +31,7 @@ import {
   isVectorType,
 } from '../cpu-runtime.js';
 import { barrierOutsideDispatch } from '../barrier-error.js';
-import { noHostValue } from '../host-value-error.js';
+import { readHost } from '../host-value-error.js';
 import { isPlaceholder } from '../host-spelling.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from '../intrinsics.js';
 import { gpuStubCall } from './gpu-stub-call.js';
@@ -53,6 +53,7 @@ import {
   matrixSlot,
   type Place,
 } from '../cpu-runtime/column-element.js';
+import { saturatingCastOf } from '../ir/cast-of.js';
 import { bindValue } from '../oracle/bind-value.js';
 export type {
   StepFrame,
@@ -84,7 +85,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
       return v;
     }
     case 'externref':
-      throw new Error(noHostValue('debug', 'global', e.name));
+      return readHost(ctx.host, 'debug', e.name);
     case 'param':
     case 'varref': {
       if (env.has(e.name)) {
@@ -117,7 +118,6 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
       return a ? true : ((yield* evalExpr(e.b, env, ctx)) as boolean);
     }
     case 'call': {
-      if (isPlaceholder(e.fn)) throw new Error(noHostValue('debug', 'function', e.fn));
       if (e.declRef === undefined && isBarrierIntrinsic(e.fn)) {
         if (!ctx.lockstep) throw barrierOutsideDispatch(e.fn);
         return 0;
@@ -149,6 +149,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
         } else args.push(yield* evalExpr(a, env, ctx));
         argStubbed.push(ctx.stubHits > before);
       }
+      if (isPlaceholder(e.fn)) return ctx.host!.call(e.fn, args);
       if (isCheckCall(e)) return checkOrThrow(e, args[0], args[1]) as unknown as CpuValue;
       if (e.declRef === undefined && e.fn.startsWith('console.')) {
         ctx.consoleSink?.({
@@ -166,10 +167,9 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
         });
         return undefined as unknown as CpuValue;
       }
-      if (e.fn === 'u32' || e.fn === 'i32') {
-        const from = elemKindOf(e.args[0]!.type);
-        if (from === 'f64' || from === 'f32')
-          return convertComponent(args[0] as number, from, e.fn);
+      const cast = saturatingCastOf(e);
+      if (cast !== undefined) {
+        return convertComponent(args[0] as number, elemKindOf(e.args[0]!.type)!, cast);
       }
       if (e.declRef === undefined && e.fn === 'transpose') {
         const t = e.args[0]!.type;

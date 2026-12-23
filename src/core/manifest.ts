@@ -16,9 +16,6 @@ import { withoutKernels } from './ir/kernels.js';
 
 import { inheritSpellings, spellingsOf } from './spelling-plan.js';
 import { stageOf, type FuncDecl, type ModuleDecl } from './ir/nodes.js';
-import { typeKey } from './ir/types.js';
-import { layoutOf } from './manifest/layout.js';
-import { dataTextureOf } from './manifest/data-texture.js';
 import { glStageOf } from './manifest/gl-stage.js';
 import { packStructs } from './manifest/structs.js';
 export { layoutOf } from './manifest/layout.js';
@@ -27,26 +24,24 @@ import { calleesOf, closureOf, reachOf } from './manifest/reach.js';
 export { calleesOf, closureOf };
 import { wgslBackend } from './backends/wgsl.js';
 import { glslNamesOf, glslSourcesOf, type GlslSources } from './manifest/glsl-entries.js';
-import { emitModuleLowered, loweredWithPlugins, type EmitOptions, type ParenMode } from './emit.js';
+import { emitModuleLowered, loweredWithPlugins, type EmitOptions } from './emit.js';
 import { featuresOf } from './manifest/features.js';
-import { reflect, type BindGroup } from './reflect.js';
+import { reflect } from './reflect.js';
+import { packBindings } from './manifest/bindings.js';
 import { reflectModule } from './reflect/module.js';
 import {
   PACK_SCHEMA,
-  packLayout,
   type Pack,
-  type PackBinding,
   type PackEntry,
   type PackGlCompute,
   type PackGlDraw,
   type PackGlVertex,
 } from './manifest-types.js';
+import { emitPlanOf, type EmitPlan } from './manifest/emit-plan.js';
 import { consoleBuffer, hasConsoleCall } from './passes/console-buffer.js';
 import { glComputeOf } from './manifest/gl-compute.js';
 import { toDrawBinding } from './manifest/draw-binding.js';
-import { typeOfInjected } from './manifest/injected-type.js';
 import { atomicFallbackOf } from './manifest/atomic-fallback.js';
-import type { Fp64Flavor } from './passes/fp64-lower.js';
 import type { OptLevel } from './passes/opt/index.js';
 import { toPortable } from './ir/portable.js';
 import type { DrawBinding } from './host-entry.js';
@@ -167,150 +162,6 @@ export function glVertexOf(
 export { dataTextureOf } from './manifest/data-texture.js';
 
 // ─── the manifest ────────────────────────────────────────────────────────────────────────────
-
-const STAGES = ['vertex', 'fragment', 'compute'] as const;
-
-/** The bindings of `m`, as `reflect()` reports them under the `f64` flavor the program is emitted
- *  with: the `'float'` flavor (the default) binds the `_fp64` guard, and the `'integer'` one does
- *  not (change 0028). */
-function packBindings(m: ModuleDecl, bindGroups: readonly BindGroup[]): PackBinding[] {
-  const structs = new Map(m.structs.map((s) => [s.name, s]));
-  const decls = new Map(m.bindings.map((b) => [b.name, b]));
-  const out: PackBinding[] = [];
-  for (const group of bindGroups)
-    for (const e of group.entries) {
-      const {
-        group: g,
-        binding,
-        name,
-        emitted,
-        emittedGlsl,
-        space,
-        access,
-        stages,
-        owner: _owner,
-        glslSpelling: _glsl,
-        ...resource
-      } = e;
-      const decl = decls.get(name);
-      const base = {
-        name,
-        emitted,
-        ...(emittedGlsl !== undefined ? { emittedGlsl } : {}),
-        space,
-        group: g,
-        binding,
-        ...(access !== undefined ? { access } : {}),
-        type: decl !== undefined ? typeKey(decl.type) : typeOfInjected(e),
-        resource,
-        stages: STAGES.filter((s) => stages.includes(s)),
-      };
-      if (decl === undefined) {
-        out.push({ ...base, injected: true });
-        continue;
-      }
-      const isBuffer = e.resourceKind === 'uniform-buffer' || e.resourceKind === 'storage-buffer';
-      if (!isBuffer) {
-        out.push(base);
-        continue;
-      }
-      const rule = space === 'uniform' ? 'std140' : 'std430';
-      const l = layoutOf(decl.type, rule, structs);
-      const dataTexture = dataTextureOf(decl, structs);
-      out.push({
-        ...base,
-        rule,
-        ...('none' in l ? { noLayout: l.none } : { layout: packLayout(l) }),
-        ...(dataTexture !== undefined ? { dataTexture } : {}),
-      });
-    }
-  return out;
-}
-
-// ─── the emit options (change 0028) ──────────────────────────────────────────────────────────
-
-/** Each word an emit option takes, from the type the writers take it as: the record is
- *  exhaustive over `T`, so a word added to the type and not here stops the build. */
-const wordsOf = <T extends string>(record: Record<T, true>): readonly T[] =>
-  Object.keys(record) as T[];
-const LEVELS = wordsOf<OptLevel>({ O0: true, O1: true, O2: true });
-const PARENS = wordsOf<ParenMode>({ full: true, minimal: true });
-const FLAVORS = wordsOf<Fp64Flavor>({ float: true, integer: true });
-
-/** What a build emits under: the options both writers take, the level the WGSL's optimizer runs
- *  at, and what the manifest records of them. */
-interface EmitPlan {
-  /** `parens`, `fp64Flavor` and `plugins`, as `emitModule()` and `emitGlslStages()` take them. */
-  readonly options: EmitOptions | undefined;
-  /** The WGSL's optimizer tier. The GLSL writer has none. */
-  readonly level: OptLevel | undefined;
-  /** `Pack.emit`: the options a manifest can record, which a plugin is not. `manifest-types.ts`
-   *  spells its words out, so that the program runtime's closure reaches no emitter, and this
-   *  record, made of the writers' own types, and `repack`, which hands it back to them, hold the
-   *  two to each other: a word one takes and the other lacks stops the build. */
-  readonly record: Pack['emit'];
-}
-
-/** The word `given` for `emit.<name>`, or undefined when there is none. The writers read a word
- *  they do not know as another (an unknown level runs the full optimizer, an unknown `parens` is
- *  `'minimal'`, an unknown flavor is `'float'`), and a manifest would record it, so it is refused. */
-function wordOf<T extends string>(
-  name: string,
-  given: unknown,
-  words: readonly T[],
-): T | undefined {
-  if (given === undefined) return undefined;
-  if ((words as readonly unknown[]).includes(given)) return given as T;
-  const list = `${words
-    .slice(0, -1)
-    .map((w) => `"${w}"`)
-    .join(', ')} or "${words[words.length - 1]!}"`;
-  const got =
-    typeof given === 'string'
-      ? JSON.stringify(given)
-      : given === null
-        ? 'null'
-        : `a ${typeof given}`;
-  throw new TypeError(`packModule(): emit.${name} takes ${list}; got ${got}.`);
-}
-
-/** The options of `packModule(m, { emit })`, checked, and what the manifest records of them. */
-function emitPlanOf(options: PackOptions): EmitPlan {
-  const emit = options.emit;
-  if (emit === undefined) return { options: undefined, level: undefined, record: undefined };
-  if (typeof emit !== 'object' || emit === null)
-    throw new TypeError(
-      'packModule(): emit takes an object of options, { level, parens, fp64Flavor, plugins }.',
-    );
-  const level = wordOf('level', emit.level, LEVELS);
-  const parens = wordOf('parens', emit.parens, PARENS);
-  const fp64Flavor = wordOf('fp64Flavor', emit.fp64Flavor, FLAVORS);
-  const plugins = emit.plugins;
-  if (plugins !== undefined && !Array.isArray(plugins))
-    throw new TypeError(
-      'packModule(): emit.plugins takes a list of plugins, such as the one obfuscate() returns.',
-    );
-  // A plugin is a function, which a manifest cannot record, so the program packed under one cannot
-  // be emitted again from the IR it carries.
-  if (options.ir === true && plugins !== undefined && plugins.length > 0)
-    throw new TypeError(
-      'packModule(): { ir: true } cannot go with emit.plugins: a plugin is a function, which a manifest cannot record, so the load-time emitter could not emit the program again under it. Pack the program without ir, or without the plugins.',
-    );
-  const record = {
-    ...(level !== undefined ? { level } : {}),
-    ...(parens !== undefined ? { parens } : {}),
-    ...(fp64Flavor !== undefined ? { fp64Flavor } : {}),
-  };
-  return {
-    options: {
-      ...(parens !== undefined ? { parens } : {}),
-      ...(fp64Flavor !== undefined ? { fp64Flavor } : {}),
-      ...(plugins !== undefined ? { plugins } : {}),
-    },
-    level,
-    record: Object.keys(record).length > 0 ? record : undefined,
-  };
-}
 
 /** `m` as WGSL under the plan's options and level. With none it is `emitModule(m)`. */
 const emitWgsl = (m: ModuleDecl, plan: EmitPlan): string => emittedWgsl(m, plan).code;
@@ -511,6 +362,7 @@ export function buildManifest(
       type: o.type,
       default: o.default,
     })),
+    ...(r.requires.length > 0 ? { requires: r.requires } : {}),
     ...featuresOf(r),
     ...atomicFallbackOf(m, (f) => buildManifest(f, { ...options, ir: false, console: 'never' })),
     ...recorded,

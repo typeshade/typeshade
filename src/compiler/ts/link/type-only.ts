@@ -37,6 +37,7 @@ import { TS_CODES } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { diagnosticInFile } from './host-diagnostic.js';
 import type { LinkSymbols } from './link-symbols.js';
+import { fixedNameOf } from './statements.js';
 import type { ProgramFile, Unit } from './types.js';
 
 function moduleSpecifierOf(spec: ImportSpecifier | ExportSpecifier): Expression | undefined {
@@ -124,14 +125,19 @@ export function readsValue(id: Identifier): boolean {
   );
 }
 
-export function attributeRefusesAlone(id: Identifier, declared: Unit | undefined): boolean {
+export function attributeRefusesAlone(
+  id: Identifier,
+  declared: { unit: Unit; name: string } | undefined,
+): boolean {
   const attribute = findAncestor(id, isDecorator);
   if (attribute === undefined) return false;
   const call = attribute.expression;
   const name = isCallExpression(call) ? call.expression : call;
   const takesOverride =
     isIdentifier(name) && (name.text === 'compute' || name.text === 'workgroup_size');
-  return !takesOverride || declared?.fixedName !== 'override';
+  if (!takesOverride || declared === undefined) return true;
+  const { unit, name: written } = declared;
+  return !unit.names.some((n) => n.text === written && fixedNameOf(unit.stmt, n) === 'override');
 }
 
 export function typeOnlyRefusal(

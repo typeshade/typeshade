@@ -22,6 +22,7 @@ import { targetIndices, isCaptured, bind } from './places.js';
 import { targetRoot } from '../opt/expr-utils/roots.js';
 import { isWorkgroupUniformCall } from './workgroup-uniform-call.js';
 import { joinExit, afterLoop, writesIn, pickedBySelect } from './flow.js';
+import { isBuiltinCall } from '../../builtin-ids.js';
 
 export function walkFunction(
   m: ModuleDecl,
@@ -88,11 +89,8 @@ export function walkFunction(
     const own: Known = { at: flow.at, why: flow.why, via: flow.via };
     const { at, why, via } = flow.diverged === undefined ? own : degrade(flow.diverged, own);
     if (observe !== undefined) note(observe.call, x, at);
-    record(
-      x.fn,
-      { at, why, via },
-      x.args.map((a) => classify(cx, flow.env, a)),
-    );
+    const args = x.args.map((a) => classify(cx, flow.env, a));
+    if (!isBuiltinCall(x)) record(x.fn, { at, why, via }, args);
     if (x.declRef !== undefined || isHostCall(x, hostNames(cx.m))) return;
     if (DERIVATIVE_INTRINSICS.has(x.fn)) {
       if (at === 'non-uniform') {

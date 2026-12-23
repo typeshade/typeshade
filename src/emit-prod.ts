@@ -28,7 +28,8 @@ import type { EmitPlugin } from './core/emit.js';
 import type { ModuleDecl } from './core/ir/index.js';
 import { mangleModule } from './core/passes/mangle.js';
 import { minifyShaderText, type MinifyOptions } from './core/emit-minify.js';
-import { aliasShaderTypes } from './core/emit-alias.js';
+import { aliasSparing } from './core/emit-alias.js';
+import { hostNameOf } from './core/host-spelling.js';
 import { pruneRedundantPrototypes } from './core/emit-prune.js';
 import {
   forceInline as inlineModule,
@@ -293,9 +294,14 @@ export function inline(opts?: {
  *  @see {@link decodeShaderLog} for reading a log through the shared map.
  */
 export function aliasTypes(opts?: { renames?: Map<string, string> }): EmitPlugin {
+  let hostNames: readonly string[] = [];
   return {
     name: 'alias-types',
-    transformText: (code) => aliasShaderTypes(code, opts?.renames),
+    transformIR: (m) => {
+      hostNames = (m.externs ?? []).map((x) => hostNameOf(x.name));
+      return m;
+    },
+    transformText: (code) => aliasSparing(hostNames, code, opts?.renames),
   };
 }
 

@@ -31,6 +31,7 @@ export function methodSignature(
   const params = parseParams(written, sourceFile, diagnostics, structs, undefined, {
     owner: shown,
     forbidSelf: !isStatic,
+    references: true,
   });
   if (!params) return undefined;
   if (caller !== undefined) {

@@ -260,11 +260,24 @@ function ifChain(cx: Cx, s: Stmt & { s: 'if' }): Stmt[] {
   ];
 }
 
+function keepsCondition(cx: Cx, cond: Expr): boolean {
+  if (cond.op !== 'compare' || hostsIn(cx, [cond]) !== 1) return false;
+  const [call, other] = hostsIn(cx, [cond.a]) > 0 ? [cond.a, cond.b] : [cond.b, cond.a];
+  return (
+    call.op === 'call' &&
+    directHostCall(cx, new Set(), call) !== undefined &&
+    !acts(cx, other) &&
+    !readsAny(cx, other, cx.externVars)
+  );
+}
+
 function statement(cx: Cx, s: Stmt): Stmt[] {
   if (s.s === 'if') return ifChain(cx, s);
   if (s.s === 'for') {
-    if (hostsIn(cx, [s.cond, ...exprsOfStmt(s.update)]) > 0)
-      notSupported("A host function's call in a loop condition or a loop update");
+    if (hostsIn(cx, [s.cond]) > 0 && !keepsCondition(cx, s.cond))
+      notSupported("A host function's call in this place of a loop condition");
+    if (hostsIn(cx, exprsOfStmt(s.update)) > 0)
+      notSupported("A host function's call in a loop update");
     const before = statement(cx, s.init);
     const init = before.pop()!;
     return [...before, { ...s, init, body: block(cx, s.body) }];

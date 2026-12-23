@@ -24,6 +24,7 @@
 import { GLSL_INT_HELPERS } from '../glsl-writer-names.js';
 import type { BinOp, Expr } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
+import { integerCastOf } from '../ir/cast-of.js';
 
 /** The integer element of a `u32`/`i32` scalar or vector, else `undefined`. */
 function intElemOf(t: ShaderType): 'i32' | 'u32' | undefined {
@@ -122,7 +123,7 @@ export function intHelperUses(e: Expr, out: IntHelperUse[]): void {
   if (e.op === 'binop') {
     const helper = intDivHelper(e.bop, e.b, e.type);
     if (helper !== undefined) out.push({ helper, type: e.type });
-  } else if (e.op === 'call' && (e.fn === 'i32' || e.fn === 'u32') && e.args.length === 1) {
+  } else if (e.op === 'call' && integerCastOf(e) !== undefined && e.args.length === 1) {
     const helper = floatToIntHelper(e.type, e.args[0]!.type);
     if (helper !== undefined) out.push({ helper, type: e.type });
   } else if (e.op === 'construct' && e.args.length === 1) {

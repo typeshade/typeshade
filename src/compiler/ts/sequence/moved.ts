@@ -111,6 +111,8 @@ export const runWithNext = (s: Stmt, next: Stmt): boolean =>
 
 export function stripMoved(funcs: readonly FuncDecl[]): void {
   const strip = (node: Stmt | Expr): void => {
+    if (marks(node)[INTO] !== undefined && marks(node)[UNIT] === undefined)
+      throw new Error(`"${marks(node)[INTO]}" was moved out of its statement and has no place.`);
     for (const mark of [INTO, UNIT, LANES, FIRST, HELD, LIVE, COPIED] as const)
       delete marks(node)[mark];
   };

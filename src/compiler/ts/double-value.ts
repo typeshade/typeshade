@@ -1,3 +1,4 @@
+import { castOf } from '../../core/ir/cast-of.js';
 import type { Expr } from '../../core/ir/nodes.js';
 import { f64T, type ShaderType } from '../../core/ir/types.js';
 import { BUILTINS, bitBuiltin, TYPED_BIT_BUILTINS } from '../../core/cpu-runtime.js';
@@ -114,7 +115,7 @@ function arithmetic(expr: Extract<Expr, { op: 'binop' }>, valueOf: ValueOf): Fol
 
 function called(expr: Extract<Expr, { op: 'call' }>, valueOf: ValueOf): Folded | undefined {
   if (expr.declRef !== undefined) return undefined;
-  const conversion = ['f64', 'f32', 'i32', 'u32'].includes(expr.fn);
+  const conversion = castOf(expr) !== undefined;
   const math = isConstEvaluableMathFn(expr.fn) || DOUBLE_ONLY_MATH[expr.fn] !== undefined;
   if (!conversion && !math) return undefined;
   const args: Folded[] = [];
