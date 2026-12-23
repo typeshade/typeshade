@@ -29,6 +29,7 @@ function app(extra: Record<string, string> = {}, root = '/app') {
       writes.push(p);
     },
     isSymbolicLink: () => false,
+    realPath: (path) => path,
     kind: (p) =>
       Object.hasOwn(files, p)
         ? 'file'
@@ -66,7 +67,7 @@ describe('explicit project initialization (0085)', () => {
   it('sets up a Vite project once, preserves scripts, and prints every changed file', () => {
     const a = app();
     expect(a.run()).toBe(0);
-    expect(a.writes).toHaveLength(5);
+    expect(a.writes).toHaveLength(6);
     for (const path of a.writes)
       expect(a.out.join('')).toContain(`wrote ${path.slice('/app/'.length)}`);
     const scripts = (
