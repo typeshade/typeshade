@@ -5642,7 +5642,7 @@ takes.` (`TS8003`). It does so when all of these hold:
   pack or unpack function, `dot4U8Packed`, `dot4I8Packed`, `quantizeToF16`.
 - The call writes no type argument, and it has a number of arguments that the builtin takes.
 - One argument is a parameter or a variable with the written type `T`, and the function does not
-  test it.
+  test it. A call of any function outside this list counts as a test: `vec3(v)`, `all(v)`.
 - Each other argument is such a value, a number, `true`, `false`, or a parameter or a variable
   with a written type that is a builtin type with no type argument, a texture or a sampler.
 
@@ -5651,10 +5651,10 @@ TypeScript reports. For example: a list of `T`, `any`, a ternary, a member or a 
 result of a call, any other expression beside the `T`, `v!`, a destructured binding, a variable
 with no written type, a parameter of a struct type beside the `T`, a callback parameter with no
 written type, the constraint `{}` or `object`, `T | f32`, an optional or a rest parameter, a
-negative number, `max(v)` or `min(v)` with one argument, a texture builtin and a vector
-constructor. A name that a failed import would have bound is not judged: the import is the one
-diagnostic. The compiler does not read `// @ts-ignore` or `// @ts-expect-error`, so it refuses the
-call under one of them too.
+negative number, `max(v)` or `min(v)` with one argument, the builtins `any()`, `all()`,
+`bitcast()` and `random()`, a texture builtin and a vector constructor. A name that a failed import
+would have bound is not judged: the import is the one diagnostic. The compiler does not read `//
+@ts-ignore` or `// @ts-expect-error`, so it refuses the call under one of them too.
 
 **Refused, each in one sentence.** A call nothing in which says what the type parameter is; the
 wrong number of type arguments; a type argument that names no type; a type argument that does not

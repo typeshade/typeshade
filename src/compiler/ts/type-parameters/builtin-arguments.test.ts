@@ -56,6 +56,11 @@ const LEFT_TO_THE_EDITOR: readonly (readonly [string, string, readonly string[]]
       'export function g<T>(v: T) { const b = new B(); return abs(b.id(v)); }',
     ['2769'],
   ],
+  [
+    'a value that a vector constructor takes too',
+    'export function g<T>(v: T) { const a = vec3(v); return abs(v); }',
+    ['2769', '2769'],
+  ],
   ['an element of a list', 'export function g<T>(v: T[]) { return abs(v[0]); }', ['2769']],
   ['a list', 'export function g<T>(v: array<T, 3>) { return max(v); }', ['2345']],
   ['any', 'export function g<T>(v: T, w: f32) { return max(v, w as any); }', []],
@@ -234,6 +239,17 @@ describe('an argument of a builtin whose type parameter has no constraint (Rule 
       ),
     );
     expect(compiler).toEqual([told('f32')]);
+    expect(codes(editor).sort()).toEqual(['2345', 'TS8003']);
+  });
+
+  it("keeps the editor's error of a call after the refused one", () => {
+    const { compiler, editor } = bothHalves(
+      shader(
+        'function h(a: bool): f32 { return 1.0; }\n' +
+          'export function g<T>(v: T) { const a = abs(v); return h(1.0); }',
+      ),
+    );
+    expect(compiler).toEqual([told('abs')]);
     expect(codes(editor).sort()).toEqual(['2345', 'TS8003']);
   });
 
