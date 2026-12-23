@@ -38,7 +38,7 @@ interface Write {
 interface Step {
   readonly reads: Set<string>;
   readonly readAt: Set<Expr>;
-  readonly calls: Set<FuncDecl>;
+  readonly calls: Map<FuncDecl, SourceSpan | undefined>;
 }
 
 interface Uses {
@@ -142,7 +142,7 @@ function usesOf(
       const step: Step = {
         reads: new Set(),
         readAt: new Set(),
-        calls: new Set(),
+        calls: new Map(),
       };
       uses.steps.push(step);
       let overwritten = stmt.s === 'assign' ? rootOf(stmt.target) : undefined;
@@ -174,7 +174,7 @@ function usesOf(
               if (root !== undefined) write(e.args[0], e.span ?? stmt.span, true);
               return;
             }
-            step.calls.add(callee);
+            if (!step.calls.has(callee)) step.calls.set(callee, e.span ?? stmt.span);
             callee.params.forEach((p, i) => {
               if (p.mode === 'inout' && paramWrites.get(callee.name)?.has(p.name) === true)
                 write(e.args[i], e.span ?? stmt.span, true);
@@ -197,7 +197,7 @@ function reachedFrom(
   const seen = new Set<FuncDecl>([entry]);
   for (const fn of seen)
     for (const step of uses.get(fn)?.steps ?? [])
-      if (step !== skipped) for (const callee of step.calls) seen.add(callee);
+      if (step !== skipped) for (const callee of step.calls.keys()) seen.add(callee);
   return seen;
 }
 
@@ -210,6 +210,17 @@ const readsReached = (
   [...from].some((f) =>
     uses.get(f)?.steps.some((step) => step !== skipped && step.reads.has(variable)),
   );
+
+function writtenAt(write: Write, uses: ReadonlyMap<FuncDecl, Uses>): readonly Write[] {
+  if (write.span !== undefined) return [write];
+  const callers = [...uses].flatMap(([caller, { steps }]) =>
+    steps.flatMap((step) => {
+      const span = step.calls.get(write.in);
+      return span === undefined ? [] : [{ ...write, span, in: caller, step }];
+    }),
+  );
+  return callers.length === 0 ? [write] : callers;
+}
 
 const isOwn = (node: Node | undefined): boolean => node === undefined || programFileOf(node) === 0;
 
@@ -311,7 +322,10 @@ export function warnLostWrites(
     (uses.get(fn)?.writes ?? []).flatMap((w) => {
       if (!perInvocation.has(w.variable) || reachedWrites.has(w.variable)) return [];
       const reader = reached.find((r) => readsReached(r.funcs, uses, w.variable));
-      return reader === undefined ? [] : [{ fn, w, reader }];
+      if (reader === undefined) return [];
+      return writtenAt(w, uses)
+        .filter((at) => ownFuncs.includes(at.in))
+        .map((at) => ({ fn: at.in, w: at, reader }));
     }),
   );
   const observed = new Set(

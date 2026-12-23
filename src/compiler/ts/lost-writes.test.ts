@@ -815,3 +815,133 @@ ${readsTime}`),
     );
   });
 });
+
+const writesByForm: readonly (readonly [string, string, string, string, string])[] = [
+  ['a local arrow', '', 'const w = (x: f32) => { time = x; }; w(v);', 'w', 'time = x'],
+  [
+    'a captured variable',
+    '',
+    'let c: f32 = v; const w = () => { c = c + 1; time = c; }; w();',
+    'w',
+    'time = c',
+  ],
+  [
+    'a closure that a function returns',
+    'function make(): (x: f32) => void { return (x: f32) => { time = x; }; }',
+    'const f = make(); f(v);',
+    'make',
+    'time = x',
+  ],
+  [
+    'a held function value',
+    'function w(x: f32): void { time = x; }\nfunction none(x: f32): void {}',
+    'let f = w; if (v > 3.) { f = none; } f(v);',
+    'w',
+    'time = x',
+  ],
+  [
+    'a callback',
+    'function apply(f: (x: f32) => void, x: f32): void { f(x); }',
+    'apply((x) => { time = x; }, v);',
+    'hostSet',
+    'time = x',
+  ],
+  [
+    'a method',
+    'class C { k: f32 = 1; w(x: f32): void { time = x * this.k; } }',
+    'const o = new C(); o.w(v);',
+    'C.w',
+    'time = x * this.k',
+  ],
+  [
+    'an overridden method',
+    `class B { k: f32 = 1; w(x: f32): void {} }
+class C extends B { w(x: f32): void { time = x; } }`,
+    'let o: B = new B(); if (v > 1.) { o = new C(); } o.w(v);',
+    'C.w',
+    'time = x',
+  ],
+  [
+    'a getter',
+    'class C { k: f32 = 1; get g(): f32 { time = this.k; return 1.; } }',
+    'const o = new C(); let z = o.g; z = z + v;',
+    'C.g',
+    'time = this.k',
+  ],
+  [
+    'a setter',
+    'class C { k: f32 = 1; set g(x: f32) { time = x; } }',
+    'const o = new C(); o.g = v;',
+    'C.g',
+    'time = x',
+  ],
+];
+
+describe('TS8082 follows a write through each form of a call', () => {
+  const host = (body: string): string => `export function hostSet(v: f32): void { ${body} }`;
+
+  it.each(writesByForm)('silent when an entry writes through %s', (_, declared, body) => {
+    bothTake(
+      program(`let time: f32 = 0;
+${declared}
+${host(body)}
+@fragment export function fs(p: builtin<"position">): vec4 {
+  const v: f32 = p.x;
+  ${body}
+  return vec4(sin(time), 0., 0., 1.);
+}`),
+    );
+  });
+
+  it.each(writesByForm)(
+    'warns when only a host function writes through %s',
+    (_, declared, body, writer, written) => {
+      warnsBoth(
+        program(`let time: f32 = 0;\n${declared}\n${host(body)}\n${readsTime}`),
+        [message('time', writer, 'uniform<f32>')],
+        [written],
+      );
+    },
+  );
+});
+
+describe('TS8082 on the fill of a module array, which a function of the compiler does', () => {
+  const array = 'let a: array<f32, 4>;\n';
+
+  it('warns each call and names its function', () => {
+    warnsBoth(
+      program(`${array}export function clear() { a.fill(0.); }
+export function paint(v: f32) { a.fill(v); }
+${entryReads('a[1]')}`),
+      [
+        message('a', 'clear', 'storage<array<f32, 4>>'),
+        message('a', 'paint', 'storage<array<f32, 4>>'),
+      ],
+      ['a.fill(0.)', 'a.fill(v)'],
+    );
+  });
+
+  it('silent when an entry fills it, or when the host function reads it', () => {
+    bothTake(
+      program(`${array}export function clear() { a.fill(0.); }
+@fragment export function fs(): vec4 { a.fill(1.); return vec4(a[1]); }`),
+    );
+    bothTake(
+      program(`${array}export function paint(v: f32): f32 { a.fill(v); return a[0]; }
+${entryReads('a[1]')}`),
+    );
+  });
+
+  it('names the file that is checked, and not a function of the import', () => {
+    const got = acrossFiles(
+      `import { twice } from './lib.shade.ts';
+${array}export function paint(v: f32) { a.fill(twice(v)); }
+${entryReads('a[1]')}`,
+      'export function twice(v: f32): f32 { return v * 2.; }',
+    );
+    expect(got).toEqual({
+      main: warned(MAIN, message('a', 'paint', 'storage<array<f32, 4>>')),
+      lib: silent,
+    });
+  });
+});
