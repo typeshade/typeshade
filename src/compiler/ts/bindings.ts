@@ -24,6 +24,7 @@ import { recordDeclaration, type DeclaredSymbolSink } from './symbols.js';
 import { authorTypeText, recordRecoveredBinding } from './context.js';
 import { refuseOptionalAt, type StructLookup } from './optional.js';
 import { isOverrideType } from './overrides.js';
+import { isExternType } from './host-functions/global-declaration.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { exportedByList } from './host-resource.js';
@@ -93,7 +94,7 @@ export function collectBindings(
         }
         continue;
       }
-      if (isOverrideType(decl.type)) continue;
+      if (isOverrideType(decl.type) || isExternType(decl.type)) continue;
       if (decl.type?.kind === SyntaxKind.TypeOperator) {
         const op = decl.type as TypeOperatorNode;
         if (op.operator === SyntaxKind.UniqueKeyword) continue;
@@ -111,6 +112,18 @@ export function collectBindings(
               TS_CODES.UNKNOWN_TYPE,
             ),
           );
+          continue;
+        }
+        if (isExternType(type)) {
+          diagnostics.push(
+            makeDiagnostic(
+              sourceFile,
+              decl.type,
+              "group<G, T> does not mark a global of the host's text. It has no bind group.",
+              TS_CODES.UNKNOWN_TYPE,
+            ),
+          );
+          recordRecoveredBinding(sourceFile, decl.name.text);
           continue;
         }
         const group = grouped?.group ?? 0;
@@ -199,7 +212,7 @@ function fromType(
       diag(
         sourceFile,
         type,
-        `declare "${name}" must be uniform<T>, storage<T>, a texture, a sampler or override<T>.`,
+        `declare "${name}" must be uniform<T>, storage<T>, a texture, a sampler, override<T> or extern<T>.`,
       ),
     );
     return undefined;
@@ -221,7 +234,7 @@ function fromType(
       diag(
         sourceFile,
         type,
-        `declare "${name}" must be uniform<T>, storage<T>, a texture, a sampler or override<T>.`,
+        `declare "${name}" must be uniform<T>, storage<T>, a texture, a sampler, override<T> or extern<T>.`,
       ),
     );
     return undefined;

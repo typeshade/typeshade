@@ -88,6 +88,8 @@ declare function storage<T, A extends StorageBufferAccess = 'read_write'>(slot?:
  * pipeline.\` */
 type override<T> = T
 
+type extern<T> = ReadView<T>
+
 declare const atomicTag: unique symbol
 /** An atomic integer in storage memory (roadmap 0.2 item 4). Opaque, like a texture handle:
  * the value is reached only through \`atomicLoad\`, \`atomicStore\` and the read-modify-write

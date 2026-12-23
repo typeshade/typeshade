@@ -91,7 +91,7 @@ export function hostSignature(
         `Parameter "${param}" requires a TypeShade type annotation.`,
         TS_CODES.UNKNOWN_TYPE,
       );
-    const type = hostType(p.type, { param, fn: name, sourceFile, diagnostics }, node);
+    const type = hostType(p.type, { param, fn: name, sourceFile, diagnostics }, node.name!);
     if (type === undefined) return undefined;
     params.push({ name: param, type });
   }
@@ -101,6 +101,6 @@ export function hostSignature(
       `Host function "${name}" needs a result type, since it has no body to give one: write ` +
         `"declare function ${name}(…): T".`,
     );
-  const ret = hostType(node.type, { fn: name, sourceFile, diagnostics }, node);
+  const ret = hostType(node.type, { fn: name, sourceFile, diagnostics }, node.name!);
   return ret === undefined ? undefined : { kind: 'function', name: node.name!.text, params, ret };
 }

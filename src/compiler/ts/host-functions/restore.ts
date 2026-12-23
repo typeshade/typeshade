@@ -28,6 +28,7 @@ export function restoreHostNames(
   giveWayToHosts({ ...lowered, structs }, new Set(authored.values()));
   const rename = (e: Expr): Expr => {
     const inner = mapChildren(e, rename);
+    if (inner.op === 'externref') return { ...inner, name: authored.get(inner.name) ?? inner.name };
     if (inner.op !== 'call' || inner.host !== true) return inner;
     return { ...inner, fn: authored.get(inner.fn) ?? inner.fn };
   };

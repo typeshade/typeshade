@@ -197,7 +197,7 @@ export function lowerSourceFunctions(
     pushDiag(diagnostics, sourceFile, stmt, message, TS_CODES.DUPLICATE_SYMBOL);
     return true;
   };
-  const shaderFns = collectHosts(decls, sourceFile, diagnostics, callees);
+  const shaderFns = collectHosts(decls, sourceFile, diagnostics, callees, symbols);
   for (const { node: stmt, irName, prefix } of shaderFns) {
     const written = declaredFunctionName(stmt);
     if (

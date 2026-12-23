@@ -26,6 +26,8 @@ import {
 } from 'typescript/ast/is';
 import { fileRunTable } from './source-file/run-state.js';
 import { isHostDeclaration } from './host-functions/declaration.js';
+import { isHostGlobalDeclaration } from './host-functions/global-declaration.js';
+import { hostGlobalSites } from './host-functions/global-statements.js';
 
 export type HostDeclared =
   | FunctionDeclaration
@@ -39,8 +41,10 @@ export type HostDeclared =
 export interface HostExport {
   readonly name: string;
   readonly decl?: HostDeclared;
-  readonly missing?: 'reexport' | 'unknown' | 'hostSymbol';
+  readonly missing?: 'reexport' | 'unknown' | 'hostSymbol' | 'hostGlobal';
 }
+
+const suppliedGlobal = (node: Node): boolean => isHostGlobalDeclaration(node);
 
 const hasModifier = (node: Node, kind: SyntaxKind): boolean =>
   (canHaveModifiers(node) ? node.getModifiers() : undefined)?.some((m) => m.kind === kind) ?? false;
@@ -50,7 +54,7 @@ export function topLevelDeclarations(sf: SourceFile): Map<string, HostDeclared> 
   for (const s of sf.statements) {
     if (isVariableStatement(s)) {
       for (const d of s.declarationList.declarations)
-        if (isIdentifier(d.name)) out.set(d.name.text, d);
+        if (isIdentifier(d.name) && !suppliedGlobal(d)) out.set(d.name.text, d);
     } else if (
       (isFunctionDeclaration(s) ||
         isEnumDeclaration(s) ||
@@ -70,8 +74,9 @@ export function topLevelDeclarations(sf: SourceFile): Map<string, HostDeclared> 
 export function hostExportsOf(sf: SourceFile): HostExport[] {
   const local = topLevelDeclarations(sf);
   const supplied = new Set(sf.statements.filter(isHostDeclaration).map((s) => s.name!.text));
+  const globals = new Set(hostGlobalSites(sf).map((s) => s.node.name.text));
   const absent = (name: string): NonNullable<HostExport['missing']> =>
-    supplied.has(name) ? 'hostSymbol' : 'unknown';
+    supplied.has(name) ? 'hostSymbol' : globals.has(name) ? 'hostGlobal' : 'unknown';
   const out: HostExport[] = [];
   const seen = new Set<string>();
   const add = (r: HostExport): void => {
@@ -101,7 +106,12 @@ export function hostExportsOf(sf: SourceFile): HostExport[] {
     const isDefault = hasModifier(s, SyntaxKind.DefaultKeyword);
     if (isVariableStatement(s)) {
       for (const d of s.declarationList.declarations)
-        if (isIdentifier(d.name)) add({ name: d.name.text, decl: d });
+        if (isIdentifier(d.name))
+          add(
+            suppliedGlobal(d)
+              ? { name: d.name.text, missing: 'hostGlobal' }
+              : { name: d.name.text, decl: d },
+          );
       continue;
     }
     if (isDefault) continue;

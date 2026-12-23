@@ -55,6 +55,9 @@ function createNameBook(written: ReadonlySet<string>): NameBook {
   };
 }
 
+const isHostUnit = (u: Unit): boolean =>
+  u.fixedName === 'host function' || u.fixedName === 'host global';
+
 function fixedNameClash(
   inputs: NamingInputs,
   unit: Unit,
@@ -64,7 +67,7 @@ function fixedNameClash(
 ): boolean {
   const { entry, units, diagnostics } = inputs;
   const { first, file: at, at: node } = clashSite(units, entry, owner, file, id);
-  if (inputs.units.some((u) => u.fixedName === 'host function' && owner.get(id.text) === u.file)) {
+  if (inputs.units.some((u) => isHostUnit(u) && owner.get(id.text) === u.file)) {
     const what = unit.fixedName === 'entry point' ? 'entry point' : unit.fixedName!;
     diagnostics.push(
       diagnosticInFile(
@@ -116,7 +119,7 @@ function hiddenUses(inputs: NamingInputs, file: ProgramFile, id: Unit['names'][n
 
 function claimHostNames(inputs: NamingInputs, book: NameBook): void {
   const { kept } = inputs;
-  const hosts = inputs.units.filter((u) => u.fixedName === 'host function' && kept.kept.has(u));
+  const hosts = inputs.units.filter((u) => isHostUnit(u) && kept.kept.has(u));
   const declaring = new Map<string, ProgramFile[]>();
   for (const u of hosts)
     for (const id of u.names) declaring.set(id.text, [...(declaring.get(id.text) ?? []), u.file]);

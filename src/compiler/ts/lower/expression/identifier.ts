@@ -36,7 +36,8 @@ import { workgroupStageMessage } from '../../stage-restrictions.js';
 import { unknownNameAlreadyReported } from '../../refused-names.js';
 import { unknownValueSentence } from '../../unknown-sentences.js';
 import { isHostDeclaration } from '../../host-functions/declaration.js';
-import { usedAsValue } from '../../host-functions/refusals.js';
+import { readInside, usedAsValue } from '../../host-functions/refusals.js';
+import { isHostGlobalDeclaration } from '../../host-functions/global-declaration.js';
 import { carriedOf } from '../../inferred-origin.js';
 
 function declaresValue(decl: Node | undefined): boolean {
@@ -114,6 +115,10 @@ export function lowerIdentifier(
     const host = declarationOf(node);
     if (host !== undefined && isHostDeclaration(host)) {
       pushDiag(diagnostics, sourceFile, node, usedAsValue(node.text), TS_CODES.UNSUPPORTED);
+      return undefined;
+    }
+    if (host !== undefined && isHostGlobalDeclaration(host)) {
+      pushDiag(diagnostics, sourceFile, node, readInside(node.text), TS_CODES.UNSUPPORTED);
       return undefined;
     }
     if (unknownNameAlreadyReported(node, node.text, sourceFile, diagnostics)) return undefined;
@@ -206,6 +211,8 @@ export function lowerIdentifier(
       );
     case 'override':
       return { op: 'overrideref', type: binding.type, name: binding.name };
+    case 'extern':
+      return { op: 'externref', type: binding.type, name: irNameOf(binding) };
     default: {
       const never: never = binding.kind;
       throw new Error(`typeshade: unhandled BindingKind ${String(never)}`);

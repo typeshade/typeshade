@@ -71,7 +71,8 @@ export interface Unit {
   readonly file: ProgramFile;
   readonly stmt: Statement;
   readonly names: readonly Identifier[];
-  readonly fixedName: 'entry point' | 'binding' | 'override' | 'host function' | undefined;
+  readonly fixedName:
+    'entry point' | 'binding' | 'override' | 'host function' | 'host global' | undefined;
   readonly refs: Set<Unit>;
 }
 

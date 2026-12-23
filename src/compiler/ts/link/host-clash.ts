@@ -8,7 +8,7 @@ import { alsoDeclares } from '../host-functions/refusals.js';
 import { isHostDeclaration } from '../host-functions/declaration.js';
 import { diagnosticInFile } from './host-diagnostic.js';
 import type { LinkProject } from './link-project.js';
-import { declaredNames } from './statements.js';
+import { declaredNames, fixedNameOf } from './statements.js';
 
 function importBindings(statement: Statement): readonly Identifier[] {
   if (!isImportDeclaration(statement)) return [];
@@ -28,7 +28,7 @@ export function refuseImportedHostNames(
   for (const f of link.files) {
     const imported = new Set(f.sf.statements.flatMap(importBindings).map((id) => id.text));
     for (const statement of f.sf.statements) {
-      if (!isHostDeclaration(statement)) continue;
+      if (!isHostDeclaration(statement) && fixedNameOf(statement) !== 'host global') continue;
       for (const id of declaredNames(statement))
         if (imported.has(id.text))
           diagnostics.push(

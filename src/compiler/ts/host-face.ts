@@ -6,7 +6,7 @@
 // the reqs/ items of these rules read these keywords in it.
 
 import { externPartOf } from './host-functions/registry.js';
-import { hostFunctionsUsed } from './host-functions/reached.js';
+import { hostSymbolsUsed } from './host-functions/reached.js';
 import { runtimeBuildDiagnostic } from './host-functions/build-diagnostic.js';
 import type { Identifier, VariableDeclaration } from 'typescript/ast';
 import {
@@ -129,8 +129,8 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
   const constsByName = new Map<string, ConstDecl>(m.consts.map((c) => [c.name, c]));
 
   const reachProblem = (fn: string): string | undefined => {
-    const hosts = hostFunctionsUsed(m, fn);
-    if (hosts.length > 0) return REASON.hostFunction(hosts.join(', '));
+    const hosts = hostSymbolsUsed(m, fn);
+    if (hosts.length > 0) return REASON.reachesHost(hosts.join(', '));
     for (const g of closureOf(fn, callees)) {
       const f = byName.get(g)!;
       const touched = new Set([...(reads.get(g) ?? []), ...(writes.get(g) ?? [])]);
@@ -249,7 +249,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     binding: bindingType,
     param: (fn, name) => byName.get(fn)?.params.find((p) => p.name === name)?.type,
   };
-  const supplied = hostFunctionsUsed(m);
+  const supplied = hostSymbolsUsed(m);
   const face = {
     diagnostics: r.diagnostics,
     exports: logged.map(reported),
@@ -264,7 +264,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     files,
   };
   if (supplied.length > 0) {
-    const refused = runtimeBuildDiagnostic(sourceFile, supplied);
+    const refused = runtimeBuildDiagnostic(sourceFile, m, supplied);
     return { ...face, diagnostics: [...r.diagnostics, refused] };
   }
   return {
@@ -309,8 +309,8 @@ function faceOf(ref: ExportRef, c: FaceCtx): FaceExport | BindingRef {
     if (f.stage === 'vertex') return never(name, REASON.vertex);
     if (f.stage === 'fragment') return fragmentFace(name, f, c);
     if (f.stage === 'compute') return computeFace(name, f, c);
-    const hosts = hostFunctionsUsed(c.entry.module, f.name);
-    if (hosts.length > 0) return never(name, REASON.hostFunction(hosts.join(', ')));
+    const hosts = hostSymbolsUsed(c.entry.module, f.name);
+    if (hosts.length > 0) return never(name, REASON.reachesHost(hosts.join(', ')));
     if (f.kernel === true) return withFill(madeFace(kernelFace(name, f, c), f, c.structs), f);
     const params: { name: string; type: HostType }[] = [];
     for (const p of f.params) {

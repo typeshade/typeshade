@@ -3,7 +3,8 @@ import type { InferredValue } from './use-inference.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import type { AddressSpace, Expr, StructField } from '../../core/ir/nodes.js';
 
-export type BindingKind = 'param' | 'local' | 'module' | 'binding' | 'override' | 'modvar';
+export type BindingKind =
+  'param' | 'local' | 'module' | 'binding' | 'override' | 'modvar' | 'extern';
 
 export function readOnlyPhrase(kind: BindingKind): string {
   switch (kind) {
@@ -15,6 +16,8 @@ export function readOnlyPhrase(kind: BindingKind): string {
       return 'an override constant, set by the pipeline';
     case 'modvar':
       return 'a module variable';
+    case 'extern':
+      return 'a global the host supplies, which a shader only reads';
     case 'param':
     case 'local':
       return 'declared with const';

@@ -1,5 +1,6 @@
 // Implements: Rule 4.1, Rule 4.8, Rule 6.6 (docs/language-design.md; traced in reqs/).
 
+import { declareMarkerRefusal } from './type-map/declare-marker.js';
 import { unsupportedTypeSyntax } from './type-map/unsupported-syntax.js';
 import { refusedTypesOf } from './type-map/refused-types.js';
 import { isBrandType, isShapeLiteral, shapeNameOf } from './type-map/shapes.js';
@@ -173,6 +174,7 @@ export const BUILTIN_TYPE_NAMES: readonly string[] = [
   'atomic',
   'override',
   'group',
+  'extern',
   ...Object.keys(ATTRIBUTE_TYPES),
 ];
 
@@ -283,6 +285,7 @@ const GENERIC_TYPE_NAMES: ReadonlySet<string> = new Set([
   'workgroup',
   'override',
   'group',
+  'extern',
   ...Object.keys(ATTRIBUTE_TYPES),
 ]);
 
@@ -869,15 +872,8 @@ function mapGeneric(
   if (name === 'uniform' || name === 'storage') {
     return mapType(args[0], sourceFile, diagnostics, resolving, sizeOverrides);
   }
-  if (name === 'group') {
-    diagnostics?.push(
-      makeDiagnostic(
-        sourceFile,
-        typeNode,
-        'group<G, T> marks a binding of a declare statement. It is not a type of a local variable, a parameter or a field.',
-        TS_CODES.UNKNOWN_TYPE,
-      ),
-    );
+  if (name === 'group' || (name === 'extern' && !fileDeclaresType(typeNode, name, sourceFile))) {
+    diagnostics?.push(declareMarkerRefusal(name, sourceFile, typeNode));
     return undefined;
   }
   if (name !== undefined && Object.hasOwn(ATTRIBUTE_TYPES, name)) {

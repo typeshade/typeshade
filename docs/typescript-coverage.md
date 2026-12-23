@@ -143,6 +143,7 @@ takes it, with the reason.
 | `console.log` inside a function                                                                             | supported |                    | §66 (roadmap 0.2 item 6)                                                    |
 | top-level code that is not a declaration                                                                    | refused   | `TS8014`, `TS8022` | §7, §24: a `"use typeshade"` file holds declarations                        |
 | `declare function f(x: f32): f32`                                                                           | partial   | `TS8020`, `TS8099` | §79 (change 0209): a function that the host's shader text supplies          |
+| `declare const x: extern<T>`                                                                                | partial   | `TS8099`           | §79 (change 0209): a global that the host's shader text supplies            |
 | a module `let` with no constant initializer                                                                 | refused   | `TS8033`           | §24                                                                         |
 
 ## How to keep it true

@@ -83,6 +83,7 @@ no `access` field at all.
 | `declare const x: storage<T, "read_write">` | storage | read_write | `var<storage, read_write> x: T;`; a vertex entry that reads `x` is `TS8099`, written or not (Rule 6.2, change 0114, Amendment A17) |
 | `declare const x: storage<f32[]>`, `storage<Array<f32>>` | storage | inferred | as `storage<array<f32>>` (§20, change 0114) |
 | `declare const x: storage<readonly f32[]>`, `storage<ReadonlyArray<f32>>` | storage | read | `readonly` promises that nothing writes `x`, and a write is `TS8005` (§20, change 0114) |
+| `declare const x: extern<T>` | none | read | no declaration: the host's shader text declares `x` (§79, change 0209) |
 | `declare const x: T` | illegal | space required | `TS8099` |
 | `declare let x: storage<T>` | illegal | the mode is a type argument | `TS8099` |
 | `declare let x: uniform<T>` | illegal | a uniform is read-only | `TS8099` |
@@ -8549,7 +8550,7 @@ reserved in ES 1.00, so spelling any of them afresh at 300 would rename a name a
 driver compiles — while `shared` and `with` are WGSL reserved words, which is what the WGSL column
 says and what Tint enforces.
 
-A function that the host's shader text supplies (§79) keeps one rule of its own: its name is the
+A function or a global that the host's shader text supplies (§79) keeps one rule of its own: its name is the
 contract with that text, so it takes no `half_1`. Where a target reserves or predeclares the name,
 it is the authored name with `_` after it, and another name of the module that meets it gives way, except a name that the compiler cannot change, such as an entry's or a binding's, which is refused.
 
@@ -9200,7 +9201,7 @@ The view writes a sentence for these exports and no others (change 0184):
 The plugin rewrites a view when its module changes, in `vite dev` and in `vite build`. On a clean
 checkout `tsc` often runs before Vite (create-vite's `build` script is `tsc && vite build`), so
 `typeshade sync` writes every view first; `typeshade sync --check` fails on one that is missing or
-stale. A module that uses a function the host supplies (§79) has a view and no build for
+stale. A module that uses a function or a global the host supplies (§79) has a view and no build for
 `typeshade/runtime`: `typeshade sync` writes the view, prints the error of the refused build and
 exits 1, with and without `--check`. A change to a comment alone makes the view stale. The views are generated files, and
 git-ignored. When a view is missing or stale and a symbolic link stands at its path, no view is
@@ -9769,7 +9770,8 @@ generated module imports, not API for a host to import.
 
 An exported function that the host's shader text supplies (§79) is `never` in the host view, since
 it has no body for a host call to run. So is an exported helper, kernel function or class member
-that reaches one, with the reason; an entry keeps its type. A module in which a function uses one is
+that reaches one, with the reason; an entry keeps its type. An exported global of that text is `never`
+too, since a host file has no value to read. A module in which a function uses one is
 not supported yet in a build for `typeshade/runtime`: the build reports it and writes no code.
 
 ## 65. A loop that runs as a kernel
@@ -11075,8 +11077,8 @@ entry that reads what a vertex entry writes (#204, the rendering design, adds a 
 `configure` orders a default-owner compute entry's and kernel function's tiers; an unowned draw
 retains the drawing order above.
 
-An entry that reaches a function the host's shader text supplies (§79) is not supported yet through
-an import: the build refuses its module and names the function.
+An entry that reaches a function or a global the host's shader text supplies (§79) is not supported
+yet through an import: the build refuses its module and names the symbol.
 
 ## 68. Importing another shader module
 
@@ -14091,16 +14093,18 @@ leftover `{ numerics: [...] }` on `vertex`, `fragment` or `compute` is one `TS80
 option is (§3). `workgroup_size` takes no options, so a third argument to it is one `TS8028`. The
 determinism report (§38) has no `contract` row.
 
-## 79. A function that the host's shader text supplies
+## 79. A function or a global that the host's shader text supplies
 
 A map or engine library adds its own shader text to a shader before it compiles it. A shader that
 runs there calls a function of that text: the author knows its name and its signature and has no
 body. A bare `declare function` says so (Rule 6.12, change 0209), and the compiler writes the call
-and no definition.
+and no definition. For a global, such as a loose uniform of that text, `declare const u_gain:
+extern<f32>;` says so, and the compiler writes the read and no declaration.
 
 ```ts
 "use typeshade";
 declare function hostProject(p: vec2, height: f32): vec4;
+declare const u_gain: extern<f32>;
 
 interface VsOut {
   pos: builtin<"position">;
@@ -14108,13 +14112,21 @@ interface VsOut {
 
 @vertex
 export function vs(p: location<0, vec2>): VsOut {
-  return { pos: hostProject(p * 2., 0.) };
+  return { pos: hostProject(p * u_gain, 0.) };
 }
 ```
 
-The GLSL `main` holds `vec4 _seq0 = hostProject((p * 2.0), 0.0);`, and the WGSL holds the same call.
-`reflect().requires` lists `hostProject` with its spelling on each target, its parameter types and
-its result type.
+The body of the GLSL `main` is:
+
+```glsl
+vec2 p = a_p;
+vec4 _seq0 = hostProject((p * u_gain), 0.0);
+gl_Position = _seq0;
+```
+
+The WGSL holds the same call and the same read. `reflect().requires` lists `hostProject` and
+`u_gain`, each with its spelling on each target: the function with its parameter types and its
+result type, the global with its type.
 
 **Joining the texts.** The join is a step of the build, and the page receives one finished text:
 
@@ -14129,7 +14141,9 @@ const wgslText = `${wgsl}\n${WGSL_PRELUDE}`;
 GLSL ES 3.00 needs a declaration before its use, so the host's GLSL goes between the header and the
 source. `compile().glsl.vertex` holds its header, and it does not compile alone. WGSL reads
 module-scope declarations in any order, so the host's WGSL goes after the text, and it declares
-`fn hostProject(p: vec2<f32>, height: f32) -> vec4<f32>`.
+`fn hostProject(p: vec2<f32>, height: f32) -> vec4<f32>`. For `u_gain` it holds a module-scope value
+of that name (`const`, `override`, `var<private>` or `var<uniform>`), and the GLSL holds such a
+declaration too, for example `uniform float u_gain;`.
 
 **The name is the contract.** No pass renames it, `mangle()` and `obfuscate()` among them. Where a
 target reserves or predeclares it (`ref` in WGSL, `smooth` in GLSL, `sin`), that target spells it
@@ -14145,16 +14159,25 @@ them; a result may also be `void`. A struct, an array, a texture and a sampler a
 yet: pass the fields or the elements. `f64` is refused: declare the parameter `f32` and pass
 `f32(x)`.
 
-A value constructor's name (`f32`, `vec2`, `array`) is refused, since a call of it builds a value
-and never reaches the host.
+A function with a value constructor's name (`f32`, `vec2`, `array`) is refused, since a call of it
+builds a value and never reaches the host.
 
-**Where it stands.** A shader file declares it at its top. It may be exported and imported (§68). It is only
+**A global.** The type of an `extern<T>` is one of the types of a parameter. It is read-only: an
+assignment, `+=`, `++` or a write of a component is `TS8005`. `declare let`, `group<G, extern<T>>`
+and an initializer are refused. `extern<T>` marks a `declare const` only: it is no type of a local
+variable, a parameter, a result or a field. A read of it in a module constant, a module variable's
+initializer or an `override` default, and its name as an array size, are refused. Its uniformity is
+unknown.
+
+**Where it stands.** A shader file declares it at its top. It may be exported and imported (§68). Two
+files that declare one name with one signature, or one type, declare one symbol. A function is only
 called: passing it as a value is not supported yet. A module constant, a module variable's
 initializer and an `override` default cannot call it.
 
 **What the compiler assumes.** A host function can have an effect, read and write the host's state,
 use a derivative or discard. So each written call runs where it is written, as often as it is
 written and in order: `h(x) + h(x)` calls twice, and a call whose result is not used still runs.
+A read of an `extern<T>` is not merged with a read across a host call, which can write it.
 Write `const q = h(x);` for one call. In a loop condition the call may be one side of the comparison,
 as a call of a function that writes may (§26): `i < count(p)` and `depth(q) > 0.` compile, and
 `while (more(p))` is `TS8006`. A call in a loop update is not supported yet: call it at the end of
@@ -14170,7 +14193,7 @@ a name that the same file also declares or imports. The same holds when an impor
 function and this file declares an entry, a binding or an `override` of that name. A union and a
 function type are not a parameter or a result type.
 
-**Not supported yet.** `eval` of a function that reaches a host function, `compile().glsl.library`
+**Not supported yet.** `eval` of a function that reaches a host symbol, `compile().glsl.library`
 for a module that uses one, and a build for `typeshade/runtime` (`packModule()`, the bundler
 plugin) of such a module. The runtime makes its shader modules from the manifest's text, so no
 host text can reach them.

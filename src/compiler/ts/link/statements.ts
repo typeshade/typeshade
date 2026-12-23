@@ -22,6 +22,7 @@ import {
 } from 'typescript/ast/is';
 import { declaresEntry, stageCallOf } from '../stage-call.js';
 import { isHostDeclaration } from '../host-functions/declaration.js';
+import { isHostGlobalDeclaration } from '../host-functions/global-declaration.js';
 import type { Unit } from './types.js';
 
 const ENTRY_DECORATORS = new Set(['vertex', 'fragment', 'compute']);
@@ -101,6 +102,7 @@ export function fixedNameOf(stmt: Statement): Unit['fixedName'] {
   const stage = stageCallOf(stmt);
   if (stage !== undefined) return declaresEntry(stage.callee) ? 'entry point' : undefined;
   const declared = hasModifier(stmt, SyntaxKind.DeclareKeyword);
+  if (stmt.declarationList.declarations.some(isHostGlobalDeclaration)) return 'host global';
   for (const d of stmt.declarationList.declarations) {
     const t = d.type;
     if (

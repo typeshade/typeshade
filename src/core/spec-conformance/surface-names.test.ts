@@ -224,6 +224,7 @@ const TYPESHADE_EXTENSIONS: readonly { name: string; reason: string }[] = [
   { name: 'storage', reason: "declares a binding in WGSL's storage address space" },
   { name: 'workgroup', reason: "declares a module variable in WGSL's workgroup address space" },
   { name: 'override', reason: 'declares a pipeline-overridable constant, WGSL `override`' },
+  { name: 'extern', reason: "declares a global that the host's own shader text supplies" },
 
   // Vectors of bool. WGSL writes `vec2<bool>` and predeclares no alias for it, but every
   // comparison over vectors produces one, so the surface needs a spelling.
