@@ -4,6 +4,7 @@ import { holdsF64 } from '../../fp64-lower/usage.js';
 import { atomicWriteRoot } from '../../effects.js';
 import { targetRoot } from '../../opt/expr-utils/roots.js';
 import { collectNames, hasZeroDerivative, isDiffType, isLanewise } from '../tangent-types.js';
+import { constantIn, type constantsOf } from './constants.js';
 import {
   joined,
   levelsOf,
@@ -16,21 +17,31 @@ import {
   type Flow,
 } from './flow.js';
 import {
+  bitsOfBinop,
+  bitsOfCall,
+  holdsInteger,
+  inInteger,
+  mixedBits,
+  negatedBits,
+} from './integer-bits.js';
+import {
   lostByReference,
   lostInArgument,
+  lostInBits,
   lostInConversion,
   lostInHolder,
   lostInSharedVariable,
 } from './losses.js';
 import { copied, merged, type Names } from './names.js';
 import type { Outcome } from './outcome.js';
-import { isVector, type Part, type Shapes } from './shapes.js';
+import { holdsParts, isProduct, isVector, type Part, type Shapes } from './shapes.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
 
 export interface Program {
   readonly shapes: Shapes;
   readonly moduleNames: ReadonlySet<string>;
+  readonly constants: ReturnType<typeof constantsOf>;
   readonly ownAdjoint: ReadonlySet<string>;
   calleeOf(e: Call): FuncDecl | undefined;
   outcomeOf(f: FuncDecl, names: Names): Outcome | undefined;
@@ -39,19 +50,12 @@ export interface Program {
 const SHARED = '@';
 const isShared = (name: string): boolean => name.startsWith(SHARED);
 
-const holdsParts = (t: ShaderType): boolean =>
-  t.kind === 'struct' || t.kind === 'array' || t.kind === 'storage-texture';
-
 const carries = (t: ShaderType): boolean => isDiffType(t) || holdsF64(t) || holdsParts(t);
-
-const isProduct = (e: Extract<Expr, { op: 'binop' }>): boolean =>
-  e.bop === '*' &&
-  (e.a.type.kind === 'mat' || e.b.type.kind === 'mat') &&
-  [e.a.type, e.b.type].every((t) => t.kind === 'mat' || isVector(t));
 
 export class Walk {
   private readonly own: ReadonlySet<string>;
   private readonly alsoOfTheModule: ReadonlySet<string>;
+  private readonly constantOf: (e: Expr) => number | undefined;
   private names: Names | undefined;
   private result: Flow = 'none';
   private readonly ends: Names[] = [];
@@ -67,6 +71,7 @@ export class Walk {
     collectNames(f.body, locals);
     this.own = new Set([...f.params.map((p) => p.name), ...locals]);
     this.alsoOfTheModule = new Set([...locals].filter((name) => program.moduleNames.has(name)));
+    this.constantOf = constantIn(f, program.constants);
     this.names = new Map(names);
   }
 
@@ -232,6 +237,7 @@ export class Walk {
 
   private read(e: Expr): Flow {
     const flow = this.flowOf(e);
+    if (holdsInteger(e.type)) return inInteger(flow);
     return carries(e.type) ? flow : 'none';
   }
 
@@ -257,9 +263,10 @@ export class Walk {
           ? this.get(e.name)
           : lost(this.get(e.name), lostInSharedVariable(this.f.name, e.name));
       case 'unop':
-        return this.read(e.a);
+        return holdsInteger(e.type) ? negatedBits(this.read(e.a)) : this.read(e.a);
       case 'binop': {
         const [a, b] = [this.read(e.a), this.read(e.b)];
+        if (holdsInteger(e.type)) return bitsOfBinop(e, a, b, this.constantOf);
         return isProduct(e) ? whole([a, b]) : joined(a, b);
       }
       case 'compare':
@@ -303,6 +310,7 @@ export class Walk {
   }
 
   private converted(x: Expr, flow: Flow, to: ShaderType): Flow {
+    if (holdsInteger(to) && !holdsInteger(x.type)) return 'none';
     return isDiffType(to) && holdsF64(x.type)
       ? lost(flow, lostInConversion(this.f.name, x.type, to))
       : flow;
@@ -328,13 +336,16 @@ export class Walk {
         : this.enter(callee, e, args);
     const given = args.map((flow, i) => this.givenTo(e, e.args[i]!, flow));
     if (atomicWriteRoot(e) !== undefined)
-      this.assign(e.args[0]!, joined(this.held(e.args[0]!), whole(args.slice(1))));
+      this.assign(e.args[0]!, joined(this.held(e.args[0]!), mixedBits(whole(args.slice(1)))));
     if (e.declRef !== undefined) return whole(given);
+    if (holdsInteger(e.type))
+      return bitsOfCall(e, args, (reader) => lostInBits(this.f.name, reader), this.constantOf);
     if (hasZeroDerivative(e.fn)) return 'none';
     return isLanewise(e.fn) ? given.reduce(joined, 'none') : whole(given);
   }
 
   private givenTo(e: Call, x: Expr, flow: Flow): Flow {
+    if (e.fn.startsWith('texture') && holdsInteger(x.type)) return 'none';
     return isDiffType(e.type) && holdsParts(x.type)
       ? lost(flow, lostInArgument(this.f.name, e.fn, x.type))
       : this.converted(x, flow, e.type);

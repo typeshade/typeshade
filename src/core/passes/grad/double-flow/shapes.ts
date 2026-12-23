@@ -9,6 +9,14 @@ const LANES = 'xyzwrgba';
 export const isVector = (t: ShaderType): t is Extract<ShaderType, { kind: 'vec' | 'vec64' }> =>
   t.kind === 'vec' || t.kind === 'vec64';
 
+export const holdsParts = (t: ShaderType): boolean =>
+  t.kind === 'struct' || t.kind === 'array' || t.kind === 'storage-texture';
+
+export const isProduct = (e: Extract<Expr, { op: 'binop' }>): boolean =>
+  e.bop === '*' &&
+  (e.a.type.kind === 'mat' || e.b.type.kind === 'mat') &&
+  [e.a.type, e.b.type].every((t) => t.kind === 'mat' || isVector(t));
+
 export class Shapes {
   private readonly fields: ReadonlyMap<string, readonly string[]>;
 

@@ -1817,6 +1817,14 @@ that another function writes. Both modes refuse such a function with `SD0118` wh
 the value from there: `mk(x).a`, `mb(x) ?? 2.`, `rd({ a: x, b: 1. })`, or a local that a closure
 writes. Write a function that takes the number and returns the number instead.
 
+The same holds for the bits of a value. `bitcast<u32>(x)` and `pack2x16float(v)` hand them to an
+integer, and both modes refuse a function whose result is made from them again:
+`bitcast<f32>(bitcast<u32>(x) ^ 0x80000000)`, or a hash of the bits. Write `-x`, `abs(x)` or the
+arithmetic itself. The sign and the exponent alone are steps, as `floor` is, so
+`f32((bitcast<u32>(x) >> 23) & 255)` has a zero derivative and is taken. A test, a loop count or an
+index may read any bits. A conversion such as `f32(i32(x))` and a pack that rounds, such as
+`pack4x8unorm`, have a zero derivative too.
+
 A helper can change a place that does not depend on the parameter, such as the counter of a random
 sequence in an object. The derivative runs such a helper more than once, and it puts the place back
 between the runs. It can do this for a local and for a module variable, and it copies the whole

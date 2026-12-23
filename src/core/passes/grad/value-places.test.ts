@@ -379,6 +379,7 @@ describe('grad: a helper that writes memory the derivative cannot put back', () 
   const BUFFER = `declare const buf: storage<array<f32>, "read_write">;
 function up(v: f32): f32 { buf[0] = buf[0] + 1.; return v * 2.; }
 function next(): f32 { buf[0] = buf[0] + 1.; return buf[0]; }
+function below(): bool { buf[0] = buf[0] + 1.; return buf[0] < 6.; }
 function peek(): f32 { return buf[0]; }
 declare const c: storage<array<atomic<u32>>, "read_write">;
 interface Q { a: f32; b: f32 }
@@ -455,10 +456,35 @@ function set(q: Q): void { q.a = q.a + 1.; }
       'let y = x; for (let i = 0; i < 3; i++) { const t = next(); y = y * t; } return y;',
       repeated('next', 'buf'),
     ],
+    [
+      'the test of a while writes',
+      'reverse',
+      'let y = x; while (next() < 6.) { y = y * x; } return y;',
+      repeated('next', 'buf'),
+    ],
+    [
+      'the test of a while is the call that writes',
+      'reverse',
+      'let y = x; while (below()) { y = y * x; } return y;',
+      repeated('below', 'buf'),
+    ],
   ])('%s, in %s mode, is refused', (_, mode, body, sentence) => {
     expect(refusal(moduleOf(body, BUFFER), { mode })).toBe(
       `typeshade [SD0118]: grad cannot differentiate this function — ${sentence}`,
     );
+  });
+
+  it.each(
+    MODES.flatMap((mode) => [2, 9].map((start) => [mode, start, start === 2 ? 3.9 : 1] as const)),
+  )('an if whose test writes is taken in %s mode from %f', (mode, start, want) => {
+    const m = moduleOf('let y = x; if (below()) { y = y * x * 1.5; } return y;', BUFFER);
+    const { module, name } = grad(m, 'f', 'x', { mode });
+    const cpu = compileModule(module);
+    const held = [start];
+    cpu.setBinding('buf', held);
+    const got = (cpu.fns[name] as (...args: number[]) => unknown)(1.3, 1);
+    expect(mode === 'forward' ? got : (got as { x: number }).x).toBeCloseTo(want, 6);
+    expect(held).toEqual([start + 1]);
   });
 
   it.each(MODES)('a read of an atomic is no write in %s mode', (mode) => {
