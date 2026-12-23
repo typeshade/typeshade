@@ -87,7 +87,7 @@ describe('the face of a module whose CPU-tier form is a second module (change 01
     expect(sine.cpu).toContain('"scale": function');
   });
 
-  it('writes the same view and the same exports, so tshc sync and the plugin agree', () => {
+  it('writes the same view and the same exports, so typeshade sync and the plugin agree', () => {
     expect(split.view).toBe(whole.view);
     expect(split.exports).toEqual(whole.exports);
   });
