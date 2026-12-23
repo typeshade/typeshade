@@ -47,6 +47,7 @@ import {
   absentOf,
   absentLiteral,
   absentRemedyValue,
+  presentOf,
   isOptional,
   optionalInner,
   optionalAbsence,
@@ -58,6 +59,7 @@ import {
 } from '../optional.js';
 import { optionalHelper } from '../optional/helpers.js';
 import { narrowingAt } from '../narrowing.js';
+import { readOnReceiver } from '../sequence/moved.js';
 import { placeOf } from './place-of.js';
 import { pushDiag } from './optional-values/diagnostic.js';
 import { noteValueType } from './optional-values/value-types.js';
@@ -187,22 +189,23 @@ export function lowerOptionalChain(
   }
   const o = once(obj, node.expression, sourceFile, scope, diagnostics);
   if (o === undefined) return undefined;
+  const mark = scope.hoistMark();
   const member = scope.withChainAlias(node.expression, () => valueOf(o, inner), read);
+  const setup = scope.takeHoisted(mark);
   if (member === undefined) return undefined;
   const memberInner = optionalInner(member.type);
   if (memberInner !== undefined) {
     const out = optionalT(memberInner, (optionalAbsence(member.type)! | 1) as Absence);
     const converted = convertOptional(member, out, node, sourceFile, scope, diagnostics);
     if (converted === undefined) return undefined;
-    return {
-      op: 'select',
-      type: out,
-      cond: presentFlagOf(o),
-      ifTrue: converted,
-      ifFalse: absentOf(out, memberInner, (n) => scope.structByName(n), 1),
-    };
+    const absent = absentOf(out, memberInner, (n) => scope.structByName(n), 1);
+    return scope.readBehindReceiver(node, presentFlagOf(o), converted, absent, setup);
   }
-  return { op: 'construct', type: optionalT(member.type), args: [member, presentFlagOf(o)] };
+  const out = optionalT(member.type);
+  const absent = absentOf(out, member.type, (n) => scope.structByName(n), 1);
+  if (setup.length > 0)
+    return scope.readBehindReceiver(node, presentFlagOf(o), presentOf(out, member), absent, setup);
+  return readOnReceiver({ op: 'construct', type: out, args: [member, presentFlagOf(o)] }, absent);
 }
 
 export function optionalConditionSentence(

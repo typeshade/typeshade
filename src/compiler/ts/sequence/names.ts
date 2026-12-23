@@ -19,6 +19,15 @@ export function bind(e: Expr, out: Stmt[], fn: Fn): Expr {
   return { op: 'varref', type: e.type, name };
 }
 
+export function keepObject(e: Expr, out: Stmt[], fn: Fn): Expr {
+  const name = fresh(fn);
+  out.push({ s: 'var', name, type: e.type, init: e });
+  return { op: 'varref', type: e.type, name };
+}
+
+export const same = (a: readonly Expr[], b: readonly Expr[]): boolean =>
+  a.every((x, i) => x === b[i]);
+
 export function noteNames(s: Stmt, taken: Set<string>): void {
   const see = (e: Expr): void =>
     eachExpr(e, (x) => {

@@ -20,6 +20,7 @@ import { foldConstNumber } from '../../loop-bound/fold-const.js';
 import { forUpdateRefusal } from '../../loop-bound/step.js';
 import { withSpan } from '../../span.js';
 import { TS_CODES } from '../../codes.js';
+import { writesHeldConstant } from '../../function-constants/held-writes.js';
 import { unknownNameAlreadyReported } from '../../refused-names.js';
 import { pushDiag } from '../push-diag.js';
 import { unknownIdentifierSentence } from '../../unknown-sentences.js';
@@ -74,7 +75,10 @@ export function lowerUpdate(
       const binding = scope.resolve(targetExpr.text);
       if (!binding && scope.declarationRefused(targetExpr.text)) return undefined;
       if (!binding) {
-        if (!unknownNameAlreadyReported(targetExpr, targetExpr.text, sourceFile, diagnostics)) {
+        if (
+          !writesHeldConstant(targetExpr, sourceFile, diagnostics) &&
+          !unknownNameAlreadyReported(targetExpr, targetExpr.text, sourceFile, diagnostics)
+        ) {
           pushDiag(
             diagnostics,
             sourceFile,
@@ -171,7 +175,10 @@ export function lowerUpdate(
       if (!isIdentifier(left)) return refuse();
       const binding = scope.resolve(left.text);
       if (!binding) {
-        if (!unknownNameAlreadyReported(left, left.text, sourceFile, diagnostics)) {
+        if (
+          !writesHeldConstant(left, sourceFile, diagnostics) &&
+          !unknownNameAlreadyReported(left, left.text, sourceFile, diagnostics)
+        ) {
           pushDiag(
             diagnostics,
             sourceFile,

@@ -4,6 +4,7 @@ import { isTypedU32 } from './expression-call/args.js';
 import { refuseTwoReadings, twoReadingsOf, besideI32Readings } from '../abstract-const.js';
 import type { CallExpression, Node, SourceFile } from 'typescript/ast';
 import {
+  isFunctionExpression,
   isIdentifier,
   isNoSubstitutionTemplateLiteral,
   isPropertyAccessExpression,
@@ -37,7 +38,7 @@ import { lowerCollectionCall } from './collections.js';
 import { lowerWorkgroupUniformLoad } from './barriers.js';
 import { lowerSubgroupCall } from './subgroups.js';
 import { lowerClassCall } from './class-methods/call.js';
-import { MAT_CTOR, VEC_CTOR, isValueConstructor, type VecCtorElem } from './constructors.js';
+import { MAT_CTOR, VEC_CTOR, type VecCtorElem } from './constructors.js';
 import { calleeReceiver } from './receiver.js';
 import { isArrayMethod, lowerArrayMethod, otherArrayMethod } from './array-methods.js';
 import { refusesReadonlyMutatorCall } from './readonly-promise.js';
@@ -57,18 +58,17 @@ import {
 } from './expression-misc/scalar-calls.js';
 import { captureArguments } from './local-functions/captures.js';
 import { declaresFunction } from './local-functions/model.js';
-import { declarationOf, functionAround } from './closures.js';
+import { declarationOf, functionAround, variableRead } from './closures.js';
+import { refuseUnknownFunction } from './expression-call/unknown-function.js';
 import { TS_CODES } from '../codes.js';
 import { unknownNameSentence } from '../unknown-names.js';
 import { checkMathArgs } from './math-args.js';
 import { crossedClampBounds } from '../loop-bound/const-proofs.js';
 import { lowerSlice, takesSlice } from './expression-call/array-slice.js';
 import { finishBuiltinCall } from './expression-call/finish-call.js';
-import { stageCallRefusalAt } from '../stage-call.js';
-import { unknownNameAlreadyReported } from '../refused-names.js';
 import { isConsoleMethod } from '../../../core/console.js';
 import { BIT_CALLS, TEXTURE_CALLS } from '../builtin-names.js';
-import { unknownFunctionSentence, numberPredicateSentence } from '../unknown-sentences.js';
+import { numberPredicateSentence } from '../unknown-sentences.js';
 import { pushDiag } from './push-diag.js';
 import { lowerTextureCall } from './expression-call/texture-call.js';
 import { lowerBitBuiltinCall } from './expression-call/bit-builtins.js';
@@ -84,6 +84,7 @@ import { lowerUnionCall } from '../union/call.js';
 import { READINGS_SENSITIVE, peerKeysOf } from './expression-call/reading-peers.js';
 import { retargetIntrinsicLiterals } from './expression-call/intrinsic-literals.js';
 import { isFunctionArgument } from './expression-call/call-spellings.js';
+import { refuseUnaskedTypeArguments } from './expression-call/unasked-type-arguments.js';
 import { lowerIntoPlace } from './counter-reading.js';
 import {
   componentPlace,
@@ -100,6 +101,7 @@ export function lowerCall(
 ): Expr | undefined {
   const callee = node.expression;
   if (refuseOptionalCall(node, sourceFile, diagnostics)) return undefined;
+  if (refuseUnaskedTypeArguments(node, sourceFile, diagnostics)) return undefined;
   const dispatched = lowerUnionCall(node, sourceFile, scope, diagnostics, (out) =>
     lowerCall(node, sourceFile, scope, out),
   );
@@ -349,7 +351,7 @@ export function lowerCall(
     if (taken !== 'intrinsic') return taken.result;
   } else if (isIdentifier(callee)) {
     const name = callee.text;
-    const declared = declarationOf(callee);
+    const declared = variableRead(callee);
     const local =
       declared !== undefined &&
       functionAround(declared) !== undefined &&
@@ -375,18 +377,20 @@ export function lowerCall(
       if (leading === undefined) return undefined;
       return lowerUserCall(node, local, sourceFile, scope, diagnostics, { leading, shown: name });
     }
-    if (name === 'array') return lowerArrayCtor(node, sourceFile, scope, diagnostics);
-    if (!isValueConstructor(name)) {
-      const decl = scope.isFileGenericFunction(name) ? undefined : scope.resolveFileCallee(name);
-      if (decl) {
-        const leading = captureArguments(decl, name, node, sourceFile, scope, diagnostics);
-        if (leading === undefined) return undefined;
-        return lowerUserCall(node, decl, sourceFile, scope, diagnostics, { leading, shown: name });
-      }
-      if (scope.isFileGenericFunction(name)) {
-        return lowerNamedGenericCall(node, name, sourceFile, scope, diagnostics);
-      }
+    if (declared !== undefined && isFunctionExpression(declared)) {
+      refuseUnknownFunction(node, callee, sourceFile, scope, diagnostics);
+      return undefined;
     }
+    const decl = scope.isFileGenericFunction(name) ? undefined : scope.resolveFileCallee(name);
+    if (decl) {
+      const leading = captureArguments(decl, name, node, sourceFile, scope, diagnostics);
+      if (leading === undefined) return undefined;
+      return lowerUserCall(node, decl, sourceFile, scope, diagnostics, { leading, shown: name });
+    }
+    if (scope.isFileGenericFunction(name)) {
+      return lowerNamedGenericCall(node, name, sourceFile, scope, diagnostics);
+    }
+    if (name === 'array') return lowerArrayCtor(node, sourceFile, scope, diagnostics);
     const removed = removedCallSentence(name);
     if (removed !== undefined) {
       pushDiag(diagnostics, sourceFile, callee, removed, TS_CODES.UNKNOWN_FN);
@@ -483,24 +487,7 @@ export function lowerCall(
   }
 
   if (isIdentifier(callee) && ctor === undefined && intrinsicId === undefined) {
-    if (scope.declarationRefused(callee.text)) return undefined;
-    const stageCall = stageCallRefusalAt(callee, sourceFile);
-    if (stageCall !== undefined) {
-      pushDiag(diagnostics, sourceFile, callee, stageCall, TS_CODES.ATTRIBUTE_NAME);
-      return undefined;
-    }
-    if (!unknownNameAlreadyReported(callee, callee.text, sourceFile, diagnostics))
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        callee,
-        unknownFunctionSentence(callee),
-        TS_CODES.UNKNOWN_FN,
-      );
-    for (const arg of node.arguments) {
-      if (isFunctionArgument(arg, scope) || isStringLiteralLikeNode(arg)) continue;
-      scope.lower.expression(arg, sourceFile, scope, diagnostics);
-    }
+    refuseUnknownFunction(node, callee, sourceFile, scope, diagnostics);
     return undefined;
   }
 

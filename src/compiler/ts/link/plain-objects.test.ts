@@ -406,7 +406,7 @@ describe('two reads of one plain object (Rule 3.9)', () => {
       ),
       PAIR,
     );
-    expect(one.compiler.join()).toContain('const r = w > 1 ? P.a : P.b');
+    expect(one.compiler.join()).toContain('"w > 1 ? P.a : P.b" may be an object');
     expect(one.editor).toEqual([...one.compiler]);
     const two = bothHalves(
       shader(

@@ -1,7 +1,18 @@
 import { mapToOriginal, type ProjectionLookup } from '../projection.js';
 import { isInsertedLiteral, withWrittenSentences } from '../projection/inserted-text.js';
+import { withWrittenLengths } from '../projection/length-names.js';
 import type { TypeshadeDiagnostic, TypeshadePosition } from '../types.js';
 import type { TypeshadeLanguageService } from './types.js';
+
+type Signature = NonNullable<
+  ReturnType<TypeshadeLanguageService['getSignatureHelp']>
+>['signatures'][number];
+
+const writtenSignature = (signature: Signature): Signature => ({
+  ...signature,
+  label: withWrittenLengths(signature.label),
+  parameters: signature.parameters.map((p) => ({ ...p, label: withWrittenLengths(p.label) })),
+});
 
 export function projected(
   inner: TypeshadeLanguageService,
@@ -30,18 +41,25 @@ export function projected(
     getDiagnostics: (uri) => written(back(uri, inner.getDiagnostics(uri))),
     getCompletions: (uri, position) => {
       const projection = lookup(uri);
-      const offered = back(uri, inner.getCompletions(uri, into(uri, position)));
+      const offered = back(uri, inner.getCompletions(uri, into(uri, position))).map((c) =>
+        c.detail === undefined ? c : { ...c, detail: withWrittenLengths(c.detail) },
+      );
       if (projection === undefined || projection.isIdentity) return offered;
       const offset = projection.originalOffsetAt(position);
       return offered.filter((c) => !isInsertedLiteral(c.label, offset, projection.insertions));
     },
-    getHover: (uri, position) => back(uri, inner.getHover(uri, into(uri, position))),
+    getHover: (uri, position) => {
+      const hover = back(uri, inner.getHover(uri, into(uri, position)));
+      return hover && { ...hover, contents: withWrittenLengths(hover.contents) };
+    },
     getDefinition: (uri, position) => back(uri, inner.getDefinition(uri, into(uri, position))),
     getReferences: (uri, position, options) =>
       back(uri, inner.getReferences(uri, into(uri, position), options)),
     getDocumentSymbols: (uri) => back(uri, inner.getDocumentSymbols(uri)),
-    getSignatureHelp: (uri, position) =>
-      back(uri, inner.getSignatureHelp(uri, into(uri, position))),
+    getSignatureHelp: (uri, position) => {
+      const help = back(uri, inner.getSignatureHelp(uri, into(uri, position)));
+      return help && { ...help, signatures: help.signatures.map(writtenSignature) };
+    },
     prepareRename: (uri, position) => back(uri, inner.prepareRename(uri, into(uri, position))),
     rename: (uri, position, newName) => {
       const edits = inner.rename(uri, into(uri, position), newName);

@@ -324,8 +324,7 @@ function lowerBinary(
     notePeerOfBitwiseNot(node.operatorToken.kind, node.right, left?.type);
     right = operand(node.right, literalRight ? left?.type : undefined);
   }
-  const rightSetup =
-    logicalOperator(node.operatorToken.kind) !== undefined ? scope.takeHoisted(rightMark) : [];
+  const rightSetup = logicalOperator(node.operatorToken.kind) && scope.takeHoisted(rightMark);
   if (!left || !right) return undefined;
   const unionOperands = lowerUnionBinary(node, left, right, sourceFile, scope, diagnostics);
   if (unionOperands !== 'not-a-union-op') return unionOperands;
@@ -379,7 +378,7 @@ function lowerBinary(
       );
       return undefined;
     }
-    if (rightSetup.length > 0) {
+    if (rightSetup?.length) {
       const fixed: Expr = { op: 'lit', type: boolT, value: log === '||' };
       return log === '&&'
         ? scope.selectWithSetup(node, left, right, fixed, rightSetup)

@@ -16,6 +16,7 @@ import { declaresParamDefault } from '../lower/param-defaults.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { namedCallee } from '../lower/local-functions/named-callee.js';
 import { takingFewer } from './fewer-parameters.js';
+import { heldMemberAt } from '../function-constants/static-holders.js';
 import { lowerWrittenFunctionValue } from './written-function.js';
 
 function fitsSignature(
@@ -41,9 +42,12 @@ export const functionAsValueSentence = (name: string): string =>
 
 function calleeNamed(
   node: Identifier | PropertyAccessExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
 ): FuncDecl | undefined {
   if (isIdentifier(node)) return namedCallee(node, scope);
+  const held = heldMemberAt(node, sourceFile, scope);
+  if (held !== undefined) return held;
   const emitted = emittedMemberAt(node);
   return emitted === undefined ? undefined : emittedCallee(scope, emitted);
 }
@@ -53,7 +57,7 @@ export function saidWhyNoResult(
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): boolean {
-  const decl = calleeNamed(node, scope);
+  const decl = calleeNamed(node, sourceFile, scope);
   return decl !== undefined && !scope.calleeReady(decl, node, sourceFile, []);
 }
 
@@ -67,7 +71,7 @@ export function lowerNamedFunctionValue(
   const signature = functionValueSignature(contextual);
   const shown = isIdentifier(node) ? node.text : node.getText(sourceFile);
   const decl =
-    calleeNamed(node, scope) ??
+    calleeNamed(node, sourceFile, scope) ??
     (signature === undefined
       ? undefined
       : genericInstanceFor(node, signature.params, sourceFile, scope, diagnostics));
@@ -77,10 +81,20 @@ export function lowerNamedFunctionValue(
   if (!functionValueEligible(decl)) return undefined;
   const captured = scope.capturesOf(decl.name).length;
   const own = decl.params.slice(captured);
-  if (signature !== undefined && isIdentifier(node) && namedCallee(node, scope) === decl) {
+  if (signature !== undefined && calleeNamed(node, sourceFile, scope) === decl) {
     const asked = askResultOf(decl, node, sourceFile, signature.ret);
     const shape = { ...signature, text: authorTypeText(contextual!) };
-    const fewer = takingFewer(node, decl, captured, shape, asked ? signature.ret : decl.ret!);
+    const fewer = takingFewer(
+      node,
+      decl,
+      captured,
+      shape,
+      asked ? signature.ret : decl.ret!,
+      (within) =>
+        isIdentifier(node)
+          ? within.resolveCallee(node.text)
+          : calleeNamed(node, sourceFile, within),
+    );
     if (fewer !== undefined) {
       return lowerWrittenFunctionValue(fewer, contextual, sourceFile, scope, diagnostics);
     }

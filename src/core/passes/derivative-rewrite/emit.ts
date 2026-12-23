@@ -1,3 +1,4 @@
+import type { BuiltIf } from '../uniformity/types.js';
 import {
   factsOf,
   localWrites,
@@ -11,7 +12,7 @@ import type { ShaderType } from '../../ir/types.js';
 import { rebuild, deepCopy } from './rebuild.js';
 import { refuse } from './refusal.js';
 import type { Call, TargetPlan, Site, Level, Region, Needs, Tap } from './types.js';
-import { sliceRegion, Names, namesOf, duplicable, Renamer } from './slice.js';
+import { sliceRegion, crossingOf, Names, namesOf, duplicable, Renamer } from './slice.js';
 import { regionOf } from './chain.js';
 import { operandsOf, handleTypes, replacementOf } from './plan.js';
 import { EarlyValues } from './reuse.js';
@@ -93,7 +94,7 @@ export function applyRewrite(
   m: ModuleDecl,
   chain: readonly Level[],
   targets: readonly { call: Call; plan: TargetPlan; site: Site }[],
-  builtIfs: Map<Stmt, 'short-circuit' | 'conditional'>,
+  builtIfs: Map<Stmt, BuiltIf>,
   clones: Set<string>,
 ): ModuleDecl {
   const facts = factsOf(m);
@@ -110,6 +111,10 @@ export function applyRewrite(
   const slices: { kept: Map<number, Stmt>; needs: Needs; region: Region }[] = [];
   let paramSeed: Set<string> = new Set();
   let loadedSeed: Set<string> = new Set();
+  const above = chain.map((level) => {
+    const region = regionOf(level);
+    return crossingOf(facts, region, level.call)(region.items.length, true);
+  });
   for (let i = k; i >= 0; i--) {
     const level = chain[i]!;
     const region = i === k ? longest : regionOf(level);
@@ -137,7 +142,13 @@ export function applyRewrite(
               },
             },
           ];
-    const s = sliceRegion(facts, region, seeds);
+    const here = crossingOf(facts, region, level.call);
+    const s = sliceRegion(
+      facts,
+      region,
+      seeds,
+      (at, seeded) => above.slice(0, i).includes(true) || here(at, seeded),
+    );
     if (i > 0 && s.needs.locals.size > 0) refuse({ kind: 'other' });
     slices[i] = { ...s, region };
     paramSeed = s.needs.params;

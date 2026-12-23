@@ -5,9 +5,7 @@ import { abstractConstFor, hasNoWrittenType, noteIntegerRead } from './abstract-
 import { logicalTypeKey as typeKey } from './optional.js';
 import { SyntaxKind } from 'typescript/ast';
 import type {
-  CallExpression,
   Identifier,
-  NewExpression,
   PropertyDeclaration,
   SourceFile,
   Statement,
@@ -18,12 +16,10 @@ import {
   isClassLikeDeclaration,
   isEnumDeclaration,
   isIdentifier,
-  isNewExpression,
   isPrivateIdentifier,
   isPropertyDeclaration,
   isVariableDeclaration,
 } from 'typescript/ast/is';
-import { constantShown } from './module-const/constant-shown.js';
 import { valueExprConst } from './module-const/value-expr-const.js';
 import { containsF64 } from '../../core/passes/fp64-lower/usage.js';
 import { isStageCall } from './stage-call.js';
@@ -35,8 +31,6 @@ import {
   authorTypeText,
   refuseModuleName,
   refusedDeclarationsOf,
-  sameFile,
-  writtenText,
 } from './context.js';
 import { captureExpressionRecords, type DeclaredSymbolSink } from './symbols.js';
 import { captureValueTypes } from './lower/optional-values/value-types.js';
@@ -63,8 +57,7 @@ import { isOverrideType } from './overrides.js';
 import { moduleVarSpace } from './module-vars.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
-import { localFunctionOf } from './lower/local-functions/model.js';
-import { declarationOf, importsName } from './lower/closures.js';
+import { isFunctionConstant } from './function-constants/reference.js';
 import { isMixinApplication } from './mixins.js';
 import { mathDeclarationOf } from './math-binding.js';
 import { writtenStaticFields } from './class-names.js';
@@ -77,29 +70,7 @@ import { staticConstName } from './static-const-name.js';
 import { collectEnum } from './module-const/enum-consts.js';
 import { recordModuleConstant } from './abstract-const/module-constants.js';
 import { untypedIntegerConst } from './untyped-integer.js';
-
-function declaredCallMessage(
-  decl: VariableDeclaration | PropertyDeclaration,
-  call: CallExpression | NewExpression,
-  sourceFile: SourceFile,
-): string {
-  const root = call.expression;
-  const declared = isIdentifier(root) ? declarationOf(root) : undefined;
-  const imported =
-    isIdentifier(root) &&
-    (declared === undefined ? importsName(sourceFile, root.text) : !sameFile(declared, decl));
-  const what = `${isNewExpression(call) ? 'builds a class' : 'calls a function'} this file ${
-    imported ? 'imports' : 'declares'
-  }`;
-  const text = writtenText(call);
-  const kind = isPropertyDeclaration(decl)
-    ? 'A static field no code writes is a module constant, folded'
-    : 'A module constant is folded';
-  return (
-    `${constantShown(decl, sourceFile)} must be constant, and "${text}" ${what}. ${kind} ` +
-    `before any function exists, so build the value inside the function that reads it.`
-  );
-}
+import { declaredCallMessage } from './module-const/declared-call.js';
 
 export function collectModuleConsts(
   sourceFile: SourceFile,
@@ -122,7 +93,7 @@ export function collectModuleConsts(
       const shadowed = shadowedStaticFields(stmt);
       for (const member of stmt.members) {
         if (!isPropertyDeclaration(member) || !isStaticMember(member)) continue;
-        if (holdsFunction(member)) continue;
+        if (holdsFunction(member) || isFunctionConstant(member)) continue;
         if (shadowed.has(member)) continue;
         const name = writtenMemberName(member.name);
         if (name === undefined) continue;
@@ -193,7 +164,7 @@ export function collectModuleConsts(
         continue;
       }
       if (moduleVarSpace(decl.type) !== undefined) continue;
-      if (localFunctionOf(decl) !== undefined) continue;
+      if (isFunctionConstant(decl)) continue;
       if (decl.initializer !== undefined && isStageCall(decl.initializer)) continue;
       if (isMixinApplication(decl)) continue;
       const c = lowerOne(
@@ -216,7 +187,7 @@ export function collectModuleConsts(
 
 type ConstSite = VariableDeclaration | PropertyDeclaration;
 
-function lowerOne(
+export function lowerOne(
   decl: ConstSite,
   sourceFile: SourceFile,
   scope: LoweringScope,

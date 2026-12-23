@@ -27,8 +27,10 @@
 import type { EmitPlugin } from './core/emit.js';
 import type { ModuleDecl } from './core/ir/index.js';
 import { mangleModule } from './core/passes/mangle.js';
+import { dropUnreadConstants } from './core/passes/drop-unread-constants.js';
 import { minifyShaderText, type MinifyOptions } from './core/emit-minify.js';
-import { aliasShaderTypes } from './core/emit-alias.js';
+import { aliasSparing } from './core/emit-alias.js';
+import { hostNameOf } from './core/host-spelling.js';
 import { pruneRedundantPrototypes } from './core/emit-prune.js';
 import {
   forceInline as inlineModule,
@@ -293,13 +295,24 @@ export function inline(opts?: {
  *  @see {@link decodeShaderLog} for reading a log through the shared map.
  */
 export function aliasTypes(opts?: { renames?: Map<string, string> }): EmitPlugin {
+  let hostNames: readonly string[] = [];
   return {
     name: 'alias-types',
-    transformText: (code) => aliasShaderTypes(code, opts?.renames),
+    transformIR: (m) => {
+      hostNames = (m.externs ?? []).map((x) => hostNameOf(x.name));
+      return m;
+    },
+    transformText: (code) => aliasSparing(hostNames, code, opts?.renames),
   };
 }
 
-/** Forward-prototype pruning plugin, for GLSL ES 3.00.
+/** Pruning plugin: drops the declarations that the shipped text does not need. It has two parts.
+ *
+ *  In the IR stage it drops each module constant that no function, module variable or kept
+ *  constant reads. A module keeps every constant when it has no entry point, a raw statement, or a
+ *  global or function of the host, since text outside the module can then name one.
+ *
+ *  In the text stage it drops redundant forward prototypes, on GLSL ES 3.00.
  *
  *  A prototype is redundant exactly when the definition already declares the function at every
  *  one of its uses, which is decidable from the token stream, and those are the ones this
@@ -314,10 +327,10 @@ export function aliasTypes(opts?: { renames?: Map<string, string> }): EmitPlugin
  *  raw text, host-spliced fragments, and the backend's own fallback when it cannot sort, which
  *  a raw helper body triggers by hiding its calls from the IR walk.
  *
- *  It is a no-op on WGSL, which resolves module-scope declarations out of order and has no
- *  prototype syntax at all.
+ *  The text stage is a no-op on WGSL, which resolves module-scope declarations out of order
+ *  and has no prototype syntax at all.
  *
- *  It runs in the text stage.
+ *  Place it before {@link mangle}, so that a dropped constant takes no short name.
  *
  *  Exported from `typeshade/emit-prod`.
  *
@@ -334,20 +347,24 @@ export function aliasTypes(opts?: { renames?: Map<string, string> }): EmitPlugin
  *  @see {@link obfuscate} for the preset that includes it.
  */
 export function prune(): EmitPlugin {
-  return { name: 'prune-prototypes', transformText: pruneRedundantPrototypes };
+  return {
+    name: 'prune-prototypes',
+    transformIR: dropUnreadConstants,
+    transformText: pruneRedundantPrototypes,
+  };
 }
 
 /** The standard production preset. It expands, in order, to
- *  `[mangle(opts), prune(), aliasTypes(opts), minify({ numbers: 'f32' })]`: rename the
- *  authored vocabulary, drop the redundant GLSL prototypes, shorten the type vocabulary
+ *  `[prune(), mangle(opts), aliasTypes(opts), minify({ numbers: 'f32' })]`: drop the unread
+ *  constants and the redundant GLSL prototypes, rename the authored vocabulary, shorten the type vocabulary
  *  mangling may not rename, then compact the text with f32-exact literal re-spelling. Spread
  *  it into a `plugins` array, and pair it with `parens: 'minimal'` for the smallest shipped
  *  shader.
  *
  *  Plugins fire in two stages. Every plugin's `transformIR` runs, in array order, before the
  *  module is assembled into text, and then every plugin's `transformText` runs, in array
- *  order, over that text. So the IR-stage plugins, {@link inline} and {@link mangle}, compose
- *  in the order you list them and always run ahead of the text-stage ones, {@link prune},
+ *  order, over that text. So the IR stages of {@link inline}, {@link prune} and {@link mangle} compose
+ *  in the order you list them and always run ahead of the text stages of {@link prune},
  *  {@link aliasTypes} and {@link minify}, which compose in array order among themselves.
  *  Putting `inline()` in front of the spread is therefore enough to order it correctly.
  *
@@ -373,5 +390,5 @@ export function prune(): EmitPlugin {
  *  @see {@link semanticDiff} for asserting the production emit is the development one.
  */
 export function obfuscate(opts?: { renames?: Map<string, string> }): EmitPlugin[] {
-  return [mangle(opts), prune(), aliasTypes(opts), minify({ numbers: 'f32' })];
+  return [prune(), mangle(opts), aliasTypes(opts), minify({ numbers: 'f32' })];
 }

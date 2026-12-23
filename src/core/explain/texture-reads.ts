@@ -14,6 +14,8 @@ export const OF_STORAGE =
 export const OF_F64 =
   'the reads of a texture of one texel, which the compiler adds so that no driver changes the f64 arithmetic';
 
+export const IN_HOST_TEXT = "the host's shader text supplies a function that this entry calls";
+
 export interface TextureReads extends Bounds {
   readonly includes: readonly string[];
 }
@@ -95,8 +97,14 @@ class ReadsIn {
     const inside = held.every(isQuiet) ? PASS : this.children(e, held);
     if (e.op !== 'call') return inside;
     if (this.isRead(e)) return this.flows.then(inside, { next: ONE });
+    if (e.host === true) return this.flows.then(inside, this.ofHostCall());
     const callee = this.functions.get(e.fn);
     return callee === undefined ? inside : this.flows.then(inside, this.ofFunction(callee));
+  }
+
+  private ofHostCall(): Flow {
+    const any = { atLeast: 0, atMost: notKnown({ ...this.at, reason: IN_HOST_TEXT }) };
+    return { next: any, discard: any };
   }
 
   private children(e: Expr, held: readonly Flow[]): Flow {

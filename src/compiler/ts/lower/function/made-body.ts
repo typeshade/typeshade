@@ -1,10 +1,10 @@
 import type { SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
-import { u32T, type ShaderType } from '../../../../core/ir/types.js';
+import { u32T, voidT, type ShaderType } from '../../../../core/ir/types.js';
 import { authorTypeText, THIS_CAPTURE, type LoweringScope } from '../../context.js';
 import { diagnosticAtSpan, type TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
-import type { MadeFunction } from '../../function-values/made-function.js';
+import { madeParameters, type MadeFunction } from '../../function-values/made-function.js';
 import { literalCapturePrologue } from '../../object-classes/prologue.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { spanOf, withSpan } from '../../span.js';
@@ -12,6 +12,7 @@ import { ctorParts } from '../class-methods/construct.js';
 import { readsUse } from '../closures.js';
 import { declaresFunction } from '../local-functions/model.js';
 import { enterLocalFunctionScope } from '../local-functions/enter-scope.js';
+import type { FunctionShape } from '../function-types.js';
 import type { ArgumentCaptures } from './argument-captures.js';
 import { retargetIntLit } from '../../lit-coerce.js';
 
@@ -38,6 +39,18 @@ function voidStatements(value: Expr): Stmt[] {
   }
   return [];
 }
+
+export const stubOfMade = (
+  made: MadeFunction,
+  name: string,
+  shape: FunctionShape,
+  sf: SourceFile,
+): FuncDecl =>
+  withSpan(
+    { name, params: madeParameters(made, shape.params), ret: shape.ret ?? voidT, body: [] },
+    sf,
+    made.site,
+  );
 
 export function fillMadeBody(
   made: MadeFunction,

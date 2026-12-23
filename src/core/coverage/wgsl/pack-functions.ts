@@ -7,7 +7,7 @@ export const PACK_FUNCTIONS_ROWS: readonly Row[] = [
     name: '`pack2x16float`',
     covers: ['wgsl:builtinFunctions:pack2x16float'],
     evidence:
-      'src/core/intrinsics.ts#INTRINSICS.pack2x16float; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+      'src/core/intrinsics/bit-formats.ts#BIT_FORMAT_SPELLINGS.pack2x16float; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('examples/shade-examples.test.ts'),
     webgl2: typed('examples/shade-examples.test.ts'),
@@ -18,7 +18,7 @@ export const PACK_FUNCTIONS_ROWS: readonly Row[] = [
     name: '`pack2x16snorm`',
     covers: ['wgsl:builtinFunctions:pack2x16snorm'],
     evidence:
-      'src/core/intrinsics.ts#INTRINSICS.pack2x16snorm; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+      'src/core/intrinsics/bit-formats.ts#BIT_FORMAT_SPELLINGS.pack2x16snorm; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('examples/shade-examples.test.ts'),
     webgl2: typed('examples/shade-examples.test.ts'),
@@ -29,7 +29,7 @@ export const PACK_FUNCTIONS_ROWS: readonly Row[] = [
     name: '`pack2x16unorm`',
     covers: ['wgsl:builtinFunctions:pack2x16unorm'],
     evidence:
-      'src/core/intrinsics.ts#INTRINSICS.pack2x16unorm; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+      'src/core/intrinsics/bit-formats.ts#BIT_FORMAT_SPELLINGS.pack2x16unorm; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('examples/shade-examples.test.ts'),
     webgl2: typed('examples/shade-examples.test.ts'),
@@ -40,7 +40,7 @@ export const PACK_FUNCTIONS_ROWS: readonly Row[] = [
     name: '`pack4x8snorm`',
     covers: ['wgsl:builtinFunctions:pack4x8snorm'],
     evidence:
-      'src/core/intrinsics.ts#INTRINSICS.pack4x8snorm; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+      'src/core/intrinsics/bit-formats.ts#BIT_FORMAT_SPELLINGS.pack4x8snorm; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('examples/shade-examples.test.ts'),
     webgl2: typed('examples/shade-examples.test.ts'),
@@ -51,7 +51,7 @@ export const PACK_FUNCTIONS_ROWS: readonly Row[] = [
     name: '`pack4x8unorm`',
     covers: ['wgsl:builtinFunctions:pack4x8unorm'],
     evidence:
-      'src/core/intrinsics.ts#INTRINSICS.pack4x8unorm; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+      'src/core/intrinsics/bit-formats.ts#BIT_FORMAT_SPELLINGS.pack4x8unorm; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('examples/shade-examples.test.ts'),
     webgl2: typed('src/core/backends/glsl-compute.test.ts'),

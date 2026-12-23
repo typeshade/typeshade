@@ -1,5 +1,7 @@
 import type { Expr, StructDecl } from '../../../ir/nodes.js';
 import type { ShaderType } from '../../../ir/types.js';
+import { holdsF64 } from '../../fp64-lower/usage.js';
+import { isDiffType } from '../tangent-types.js';
 
 export type Part = Extract<Expr, { op: 'member' | 'index' }>;
 
@@ -8,6 +10,16 @@ const LANES = 'xyzwrgba';
 
 export const isVector = (t: ShaderType): t is Extract<ShaderType, { kind: 'vec' | 'vec64' }> =>
   t.kind === 'vec' || t.kind === 'vec64';
+
+export const holdsParts = (t: ShaderType): boolean =>
+  t.kind === 'struct' || t.kind === 'array' || t.kind === 'storage-texture';
+
+export const carries = (t: ShaderType): boolean => isDiffType(t) || holdsF64(t) || holdsParts(t);
+
+export const isProduct = (e: Extract<Expr, { op: 'binop' }>): boolean =>
+  e.bop === '*' &&
+  (e.a.type.kind === 'mat' || e.b.type.kind === 'mat') &&
+  [e.a.type, e.b.type].every((t) => t.kind === 'mat' || isVector(t));
 
 export class Shapes {
   private readonly fields: ReadonlyMap<string, readonly string[]>;

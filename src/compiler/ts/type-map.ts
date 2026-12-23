@@ -1,5 +1,6 @@
 // Implements: Rule 4.1, Rule 4.8, Rule 6.6 (docs/language-design.md; traced in reqs/).
 
+import { declareMarkerRefusal } from './type-map/declare-marker.js';
 import { unsupportedTypeSyntax } from './type-map/unsupported-syntax.js';
 import { refusedTypesOf } from './type-map/refused-types.js';
 import { isBrandType, isShapeLiteral, shapeNameOf } from './type-map/shapes.js';
@@ -111,6 +112,7 @@ import { writtenName } from './written-context.js';
 import { matrixTypeOf } from './type-map/matrix.js';
 import { SCALAR_AND_VEC_MAP, authorTypeName } from './type-map/scalar-names.js';
 import { isIntegerWritten } from './integer-written.js';
+import { isLengthPosition } from './array-limits/length-name.js';
 import { arrayOfArguments } from './type-map/array-arguments.js';
 import { fileRunTable } from './source-file/run-state.js';
 
@@ -175,6 +177,7 @@ export const BUILTIN_TYPE_NAMES: readonly string[] = [
   'atomic',
   'override',
   'group',
+  'extern',
   ...Object.keys(ATTRIBUTE_TYPES),
 ];
 
@@ -285,6 +288,7 @@ const GENERIC_TYPE_NAMES: ReadonlySet<string> = new Set([
   'workgroup',
   'override',
   'group',
+  'extern',
   ...Object.keys(ATTRIBUTE_TYPES),
 ]);
 
@@ -348,14 +352,7 @@ export function undeclaredTypeName(node: Node, sourceFile: SourceFile): Identifi
   let id: Node;
   let isClassBase = false;
   if (isTypeReferenceNode(node)) {
-    if (
-      isTypeReferenceNode(node.parent) &&
-      isIdentifier(node.parent.typeName) &&
-      node.parent.typeName.text === 'array' &&
-      node.parent.typeArguments?.[1] === node
-    ) {
-      return undefined;
-    }
+    if (isLengthPosition(node)) return undefined;
     id = node.typeName;
   } else if (isExpressionWithTypeArguments(node) && isHeritageClause(node.parent)) {
     id = node.expression;
@@ -867,15 +864,8 @@ function mapGeneric(
   if (name === 'uniform' || name === 'storage') {
     return mapType(args[0], sourceFile, diagnostics, resolving, sizeOverrides);
   }
-  if (name === 'group') {
-    diagnostics?.push(
-      makeDiagnostic(
-        sourceFile,
-        typeNode,
-        'group<G, T> marks a binding of a declare statement. It is not a type of a local variable, a parameter or a field.',
-        TS_CODES.UNKNOWN_TYPE,
-      ),
-    );
+  if (name === 'group' || (name === 'extern' && !fileDeclaresType(typeNode, name, sourceFile))) {
+    diagnostics?.push(declareMarkerRefusal(name, sourceFile, typeNode));
     return undefined;
   }
   if (name !== undefined && Object.hasOwn(ATTRIBUTE_TYPES, name)) {

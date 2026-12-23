@@ -15,6 +15,7 @@ import {
   isDecorator,
   isEnumDeclaration,
   isFunctionDeclaration,
+  isFunctionExpression,
   isIdentifier,
   isInterfaceDeclaration,
   isModuleDeclaration,
@@ -24,11 +25,14 @@ import {
   isTypeAliasDeclaration,
   isTypeOperatorNode,
   isTypeReferenceNode,
+  isTypeParameterDeclaration,
   isVariableDeclaration,
   isVariableStatement,
 } from 'typescript/ast/is';
 import { declaresEntry, stageCallOf } from '../stage-call.js';
-import type { Unit } from './types.js';
+import { isHostDeclaration } from '../host-functions/declaration.js';
+import { isHostGlobalDeclaration } from '../host-functions/global-declaration.js';
+import type { FixedName } from './types.js';
 
 const ENTRY_DECORATORS = new Set(['vertex', 'fragment', 'compute']);
 
@@ -39,16 +43,20 @@ export function topStatementOf(node: Node): Statement | undefined {
 }
 
 export function isTopLevelDeclaration(decl: Node): boolean {
-  if (isVariableDeclaration(decl) || isBindingElement(decl)) {
-    const stmt = topStatementOf(decl);
-    return stmt !== undefined && isVariableStatement(stmt);
-  }
-  return decl.parent !== undefined && isSourceFile(decl.parent);
+  let held = decl;
+  while (isBindingElement(held)) held = held.parent.parent;
+  const stmt = isVariableDeclaration(held) ? held.parent.parent : held;
+  return stmt.parent !== undefined && isSourceFile(stmt.parent);
 }
 
 export function declaresLocalName(id: Identifier, respelled: ReadonlySet<string>): boolean {
   const { parent } = id;
-  if (isClassDeclaration(parent) || isModuleDeclaration(parent))
+  if (
+    isClassDeclaration(parent) ||
+    isModuleDeclaration(parent) ||
+    isFunctionExpression(parent) ||
+    isTypeParameterDeclaration(parent)
+  )
     return parent.name === id && respelled.has(id.text);
   return (
     (isVariableDeclaration(parent) ||
@@ -91,8 +99,9 @@ export function declaredNames(stmt: Statement): Identifier[] {
 export const hasModifier = (node: Node, kind: SyntaxKind): boolean =>
   canHaveModifiers(node) && (node.getModifiers()?.some((m) => m.kind === kind) ?? false);
 
-export function fixedNameOf(stmt: Statement): Unit['fixedName'] {
+export function fixedNameOf(stmt: Statement, name: Identifier): FixedName | undefined {
   if (isFunctionDeclaration(stmt)) {
+    if (isHostDeclaration(stmt)) return 'host function';
     // Why: a decorator on a function declaration is not TypeScript's grammar, so the parser
     // leaves it among the modifiers rather than where `getDecorators` looks.
     for (const m of stmt.modifiers ?? []) {
@@ -105,10 +114,21 @@ export function fixedNameOf(stmt: Statement): Unit['fixedName'] {
   if (!isVariableStatement(stmt)) return undefined;
   const stage = stageCallOf(stmt);
   if (stage !== undefined) return declaresEntry(stage.callee) ? 'entry point' : undefined;
-  const { declarations } = stmt.declarationList;
-  const first = declarations.find((d) => isOverrideDeclaration(d) || isBindingDeclaration(stmt, d));
-  if (first === undefined) return undefined;
-  return isOverrideDeclaration(first) ? 'override' : 'binding';
+  const declaration = declarationHolding(name);
+  if (isHostGlobalDeclaration(declaration)) return 'host global';
+  if (isOverrideDeclaration(declaration)) return 'override';
+  return isBindingDeclaration(stmt, declaration) ? 'binding' : undefined;
+}
+
+function declarationHolding(name: Identifier): VariableDeclaration {
+  let node: Node = name;
+  while (!isVariableDeclaration(node)) node = node.parent;
+  return node;
+}
+
+export function isHostName(stmt: Statement, name: Identifier): boolean {
+  const fixed = fixedNameOf(stmt, name);
+  return fixed === 'host function' || fixed === 'host global';
 }
 
 function isOverrideDeclaration({ type }: VariableDeclaration): boolean {
@@ -122,7 +142,7 @@ function isOverrideDeclaration({ type }: VariableDeclaration): boolean {
 
 function isBindingDeclaration(stmt: VariableStatement, d: VariableDeclaration): boolean {
   const { type, initializer } = d;
-  if (isOverrideDeclaration(d)) return false;
+  if (isOverrideDeclaration(d) || isHostGlobalDeclaration(d)) return false;
   if (
     initializer !== undefined &&
     isCallExpression(initializer) &&

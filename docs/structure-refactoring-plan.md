@@ -1173,7 +1173,7 @@ What a pass does not prove:
     | --------------------------------------------------- | --------- | ---------------- | ---------------------------- | -------------------------- |
     | `change scope`                                      | runs      | runs             | runs                         | runs                       |
     | `source and policy checks`                          | runs      | runs             | runs                         | runs                       |
-    | `pinned TypeScript unit shards` (3)                 | runs      | runs             | runs                         | runs                       |
+    | `pinned TypeScript unit shards` (4)                 | runs      | runs             | runs                         | runs                       |
     | `typecheck + unit` (required)                       | runs      | runs             | runs                         | runs                       |
     | `traceability (Doorstop)` (required)                | runs      | runs             | runs                         | runs                       |
     | `consumer types (TypeScript 5.9.3, 6.0.3)`          | skipped   | skipped          | skipped                      | runs                       |

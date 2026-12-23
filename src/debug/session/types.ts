@@ -1,3 +1,4 @@
+import type { HostImplementations } from '../../core/host-externs.js';
 import type { CpuValue } from '../../core/cpu-runtime.js';
 import type { ConsoleSink } from '../../core/console.js';
 import type { ShaderType, Stmt } from '../../core/ir/index.js';
@@ -168,6 +169,10 @@ export interface DebugSessionOptions {
    *  takes `global_invocation_id` or `position`, the `invocation` the run was started as.
    *  Absent, a call delivers nothing. */
   readonly consoleSink?: ConsoleSink | undefined;
+  /** The implementation of each symbol that the host's shader text supplies, by its authored
+   *  name, as `compileModule` takes it: a function for a host function, a value for a host
+   *  global (surface §79). A run that reaches a symbol with none throws when it starts. */
+  readonly externs?: HostImplementations | undefined;
 }
 
 /** A run of one invocation, stopped at a statement and steppable from there.

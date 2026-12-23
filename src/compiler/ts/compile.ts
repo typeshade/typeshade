@@ -11,6 +11,8 @@ import { dropLostWritesOnError } from './lost-writes.js';
 import { giveHostNamesToDiagnostics } from './source-file/give-host-names.js';
 import { backendDiagnostic } from './diagnostic.js';
 import { evalEntry } from './eval-entry.js';
+import { externPartOf } from './host-functions/registry.js';
+import { bindExterns, type HostImplementations } from '../../core/host-externs.js';
 import type { ConsoleLog, ConsoleSink } from '../../core/console.js';
 import { consoleBuffer } from '../../core/passes/console-buffer.js';
 import { inheritSpellings } from '../../core/spelling-plan.js';
@@ -147,6 +149,18 @@ export interface CompileOptions {
   /** Host sink for `console.*` calls made by CPU/debug evaluation. */
   readonly consoleSink?: ConsoleSink | undefined;
   /**
+   * The CPU implementation of each symbol that the host's shader text supplies, by its authored
+   * name: a function for a `declare function`, a value for a `declare const x: extern<T>` (Rule
+   * 6.12). {@link CompileResult.eval} uses it, and the emitted WGSL and GLSL do not depend on it.
+   * A value is a number, a boolean or a tuple, as Rule 8.21 takes one. It is checked and copied
+   * once, when `compile()` is called, so compile again to run with another. A function gets
+   * fresh copies of its arguments, and its result is checked against the declared type and rounded
+   * to `f32`. A missing implementation is no diagnostic: `eval` throws it for a function that
+   * reaches the symbol. A name that no file of the program declares, or a value that does not fit its
+   * declaration, is a `TypeError` from `compile()` when the program has no error.
+   */
+  readonly externs?: HostImplementations | undefined;
+  /**
    * Report DEPRECATION warnings for spellings whose meaning is scheduled to change (Rule
    * 13.10). No window is open today, so the option reports nothing.
    *
@@ -246,6 +260,7 @@ function compileReady(source: string, options: CompileOptions): CompileResult {
     result: r,
     hostName,
     sourceFile,
+    linked,
   } = compileTsProgram(source, {
     fileName: options.fileName,
     ...(options.deprecations === true ? { deprecations: true } : {}),
@@ -260,7 +275,9 @@ function compileReady(source: string, options: CompileOptions): CompileResult {
     overrides: [...r.overrides],
     vars: [...r.vars],
     enables: [...r.enables],
+    ...externPartOf(r),
   };
+  const emittedNames = new Map(linked?.linked.exports.map((e) => [e.name, e.emitted]));
   const diagnostics = [...r.diagnostics];
   if (options.resources !== undefined && !diagnostics.some((d) => d.category === 'error')) {
     const applied = applyResources(sourceFile, module, options.resources);
@@ -278,6 +295,7 @@ function compileReady(source: string, options: CompileOptions): CompileResult {
   }
   const firstError = (): TsCompilerDiagnostic | undefined =>
     diagnostics.find((d) => d.category === 'error');
+  const externs = firstError() ? undefined : bindExterns(module, options.externs);
 
   let wgsl: string | undefined;
   let glsl: CompileResult['glsl'];
@@ -351,7 +369,7 @@ function compileReady(source: string, options: CompileOptions): CompileResult {
             `${err.fileName}:${err.line}:${err.character}${code} ${err.message}`,
         );
       }
-      return evalEntry(module, name, args, options.consoleSink);
+      return evalEntry(module, emittedNames.get(name) ?? name, args, options.consoleSink, externs);
     },
   };
 }

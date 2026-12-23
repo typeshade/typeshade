@@ -39,6 +39,10 @@ no import from outside except three). It is a distinct domain from the checks th
 - Each part directory belongs to the facade file of the same name. Add a form to the directory. Keep the
   facade a dispatcher.
 - There is no barrel. Import a file by its path.
+- Lower an expression only to read its type with `peek` (`peek.ts`), and a value that may be
+  dropped with `keepingIf` or `withoutTrace` of the scope. Each takes back what it moved.
+- Join the statements that `takeHoisted` returns to their statement with `asOneUnit`
+  (`../sequence/moved.ts`). `../sequence.ts` then runs each at its place (Rule 7.9).
 - Push a diagnostic with `pushDiag` (`push-diag.ts`) and a code from `../codes.ts`.
 - Most imports come from `src/compiler/ts/diagnostic.ts`, `src/compiler/ts/context.ts`, `src/compiler/ts/codes.ts` and
   `src/core/ir/types.ts` and `src/core/ir/nodes.ts`. Do not add an import from `src/core` outside `core/ir`

@@ -13,6 +13,7 @@ import {
 import { parseSourceFile } from '../program/source-file.js';
 import { applied, integerOf, provenNonZero } from './number-of.js';
 import { skipParenNodes } from './written-syntax.js';
+import { constructorCallee } from './constructor-callee.js';
 
 export type EditType = 'i32' | 'u32' | 'f32';
 
@@ -133,9 +134,9 @@ export const parsedEdit = (text: string): Expression | undefined => {
     : undefined;
 };
 
-function divisorIn(e: Expression): Expression {
+function divisorIn(e: Expression, at: Node): Expression {
   const n = skipParenNodes(e);
-  return isCallExpression(n) && n.expression.getText() === 'f32' ? n.arguments[0]! : n;
+  return isCallExpression(n) && constructorCallee(n, at) === 'f32' ? n.arguments[0]! : n;
 }
 
 function floatDivision(
@@ -165,7 +166,7 @@ export function editedQuotient(e: Expression, at: Node, declared?: EditType): Qu
     return x === undefined ? undefined : negated(x);
   }
   if (isCallExpression(n) && isIdentifier(n.expression) && n.arguments.length === 1) {
-    const type = n.expression.text;
+    const type = constructorCallee(n, at);
     if (type !== 'i32' && type !== 'u32' && type !== 'f32') return runtime();
     const x = editedQuotient(n.arguments[0]!, at, declared);
     if (x === undefined) return undefined;
@@ -185,7 +186,7 @@ export function editedQuotient(e: Expression, at: Node, declared?: EditType): Qu
     if (a === undefined || b === undefined) return undefined;
     const type = a.type ?? b.type;
     if (n.operatorToken.kind !== K.SlashToken) return combined(n.operatorToken.kind, a, b);
-    const nonZero = (): boolean => provenNonZero(divisorIn(n.right), at);
+    const nonZero = (): boolean => provenNonZero(divisorIn(n.right, at), at);
     return type === 'i32' || type === 'u32'
       ? integerDivision(a, b, type, nonZero)
       : floatDivision(a, b, n.left, nonZero);

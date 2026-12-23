@@ -219,8 +219,6 @@ export const EXTRA_BUILTIN_FUNCTIONS: ReadonlySet<string> = new Set([
   'select',
 ]);
 
-export const USER_FIRST_BUILTINS: ReadonlySet<string> = new Set(['bool', 'f64']);
-
 export function resolveMathFn(jsName: string): string | undefined {
   const id = MATH_FN_ALIAS[jsName];
   if (!id) return undefined;

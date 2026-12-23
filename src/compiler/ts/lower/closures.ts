@@ -50,6 +50,7 @@ import {
   isVariableStatement,
 } from 'typescript/ast/is';
 import { valueDeclaredIn } from '../declared-name.js';
+import { variableOfOwnName } from '../syntax/own-name.js';
 import { isCodeSignature } from '../syntax/code-signature.js';
 
 export type LocalFunctionLike = ArrowFunction | FunctionExpression | FunctionDeclaration;
@@ -81,7 +82,7 @@ export function declaringNode(decl: VariableDeclaration, name: string): Node {
   return hit ?? decl;
 }
 
-function declaredIn(statements: readonly Statement[], name: string): Node | undefined {
+export function declaredIn(statements: readonly Statement[], name: string): Node | undefined {
   for (const st of statements) {
     if (isVariableStatement(st)) {
       for (const d of st.declarationList.declarations) {
@@ -103,9 +104,10 @@ function declaredIn(statements: readonly Statement[], name: string): Node | unde
   return undefined;
 }
 
-export function declarationOf(id: Identifier): Node | undefined {
-  const name = id.text;
-  for (let at: Node | undefined = id.parent; at !== undefined; at = at.parent) {
+export const declarationOf = (id: Identifier): Node | undefined => declarationNamed(id.text, id);
+
+export function declarationNamed(name: string, site: Node): Node | undefined {
+  for (let at: Node | undefined = site.parent; at !== undefined; at = at.parent) {
     if (isCodeSignature(at)) {
       for (const p of at.parameters) {
         const hit = binderOf(p.name, name);
@@ -139,6 +141,18 @@ export function declarationOf(id: Identifier): Node | undefined {
     }
   }
   return undefined;
+}
+
+export function variableRead(id: Identifier): Node | undefined {
+  const decl = declarationOf(id);
+  return decl !== undefined && isFunctionExpression(decl)
+    ? (variableOfOwnName(decl) ?? decl)
+    : decl;
+}
+
+export function readsAnExpressionName(id: Identifier): boolean {
+  const decl = variableRead(id);
+  return decl !== undefined && isFunctionExpression(decl);
 }
 
 export function importsName(sourceFile: SourceFile, name: string): boolean {

@@ -160,7 +160,7 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   Non-pull-request events run the full applicable suite. GPU gates retain their existing scope.
   `bun scripts/affected-tests.ts --base origin/main` prints the selection;
   `--run` executes it, and omitting `--base` selects the full suite.
-- CI runs the pinned unit suite in three shards.
+- CI runs the pinned unit suite in four shards.
   `.github/workflows/ci-unit.yml` installs and emits or builds `dist/` in every worker before
   `scripts/affected-tests.ts --run --shard I/N` partitions the selected test files. It counts files:
   the effective shard count is the smaller of N and the file count, and a shard above it runs
@@ -223,7 +223,7 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   cast's type, every accepted mutant of the examples, which Tint and WebGL2 must accept unless
   `scripts/mutant-arm-known.ts` lists it (the mutant arm, Rule 13.3), two
   modules of one layout file, drawn with one bind group to the pixels of the one-module program
-  (change 0210), and the
+  (change 0210), the walks over a workgroup array that an `override` sizes (#3089), and the
   conformance suite of the render hardware interface on its WebGPU and WebGL2 backends (change
   0120), and draws into a WebGL2 context that the host made (`scripts/host-canvas-arm.ts`), with
   the default attributes and with `antialias: false`: the call layer, the program runtime and

@@ -17,9 +17,9 @@ import { newInstanceName } from '../../generic-structs.js';
 import { newTargetOf } from '../new-target.js';
 import { staticThisClass } from '../../class-names/static-this.js';
 import type { MemberFunction } from './model.js';
-import { ctorFnName, MISSING_HALF, unparen } from './model.js';
+import { ctorFnName, MISSING_HALF, superFnName, unparen } from './model.js';
 import { ancestorsOf, superKey, eachSuperRef, superTargetOf } from './super-refs.js';
-import { effectiveCtor } from './effective-members.js';
+import { baseConstructedBy } from './base-constructors.js';
 
 export function namesConstructed(
   sourceFile: SourceFile,
@@ -108,13 +108,19 @@ export function ctorSuperMethods(
 export function superCtorOf(
   owner: CollectedStruct,
   byName: ReadonlyMap<string, CollectedStruct>,
+  target?: { readonly name: string; readonly specialized: ReadonlySet<string> },
 ): SuperCtor | undefined {
-  for (const base of owner.bases ?? []) {
-    const found = effectiveCtor(byName.get(base) ?? owner, byName);
-    if (!found) continue;
-    const filled = byName.get(base);
-    if (!filled) continue;
-    return { fn: ctorFnName(base), type: structT(base), fields: declaredFieldsOf(filled) };
-  }
-  return undefined;
+  const base = baseConstructedBy(owner, byName);
+  if (base === undefined) return undefined;
+  const name = base.decl.name;
+  return target?.specialized.has(name) === true
+    ? {
+        fn: baseCtorFnName(target.name, name),
+        type: structT(target.name),
+        fields: declaredFieldsOf(byName.get(target.name)!),
+      }
+    : { fn: ctorFnName(name), type: structT(name), fields: declaredFieldsOf(base) };
 }
+
+export const baseCtorFnName = (target: string, base: string): string =>
+  superFnName(target, base, 'new');

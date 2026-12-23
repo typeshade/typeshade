@@ -5,6 +5,7 @@ import {
   headerText,
   lowerHeaderClause,
   openFor,
+  startAhead,
   isHeaderCounter,
   lowerHeaderCounter,
 } from './control/for-header.js';
@@ -197,9 +198,11 @@ function lowerForLoop(
     if (counter !== undefined && node.condition !== undefined && clauses.length === 1) {
       const shown = counterShown(node);
       const scratch: TsCompilerDiagnostic[] = [...diagnostics];
-      const step = scope.withHoisting(false, () =>
+      const mark = scope.hoistMark();
+      const step = scope.withHoisting(true, () =>
         lowerUpdate(clauses[0]!, sourceFile, scope, scratch, shown),
       );
+      const holds = scope.takeHoisted(mark).length > 0;
       const aside = scratch.slice(diagnostics.length);
       const own = aside.filter((d) => d.category === 'error' && d.code !== TS_CODES.LOOP_INDUCTION);
       if (own.length > 0) {
@@ -207,7 +210,7 @@ function lowerForLoop(
         diagnostics.push(...aside);
         return undefined;
       }
-      if (step !== undefined && !aside.some((d) => d.category === 'error')) {
+      if (step !== undefined && !holds && !aside.some((d) => d.category === 'error')) {
         withSpan(step, sourceFile, node.incrementor!);
         const verdict = analyzeCountedFor(counter, cond, step, scope);
         if (!verdict.ok && verdict.endless) {
@@ -244,9 +247,11 @@ function lowerForLoop(
     const tested = testedInBody(test, body, node.condition ?? node, sourceFile);
     if (test.setup.length > 0) counted = undefined;
     if (counted !== undefined && boundWrittenIn(cond, counter!.name, scope, body) === undefined) {
+      const { ahead, init } = startAhead(counter!, scope);
       return [
         ...pre.filter((s) => s !== counter),
-        { s: 'for', init: counter!, cond, update: update[0]!, body, counted: countedFact(counted) },
+        ...ahead,
+        { s: 'for', init, cond, update: update[0]!, body, counted: countedFact(counted) },
       ];
     }
     if (writtenCounter !== undefined) noteOpenCounter(sourceFile, writtenCounter);

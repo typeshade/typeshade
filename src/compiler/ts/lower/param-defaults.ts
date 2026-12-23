@@ -2,7 +2,9 @@
 import type { Expression, Node, ParameterDeclaration } from 'typescript/ast';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
+import { mapChildren } from '../../../core/ir/visit.js';
 import { absentOf, optionalInner, type StructLookup } from '../optional.js';
+import type { ElasticShape } from './omitted-arguments.js';
 
 type Slot =
   | { readonly node: Expression; expr?: Expr }
@@ -30,6 +32,31 @@ export function recordParamDefaults(
   }
   if (slots) DEFAULTS.set(stub, slots);
 }
+
+type Written = readonly (ParameterDeclaration | undefined)[];
+
+const WRITTEN = new WeakMap<FuncDecl, Written>();
+
+export function recordParameters(stub: FuncDecl, written: Written): void {
+  WRITTEN.set(stub, written);
+}
+
+export const parametersOf = (stub: FuncDecl, own: Written): Written => WRITTEN.get(stub) ?? own;
+
+export function recordOmittable(stub: FuncDecl, omittable: readonly boolean[]): void {
+  const slots = new Array<Slot | undefined>(stub.params.length).fill(undefined);
+  for (const [i, { type }] of stub.params.entries())
+    if (omittable[i] === true && optionalInner(type)) slots[i] = { absent: type };
+  DEFAULTS.set(stub, slots);
+}
+
+const CALLED = new WeakMap<FuncDecl, ElasticShape>();
+
+export function recordCalledShape(stub: FuncDecl, shape: ElasticShape): void {
+  CALLED.set(stub, shape);
+}
+
+export const calledShapeOf = (stub: FuncDecl): ElasticShape | undefined => CALLED.get(stub);
 
 export function shareParamDefaults(from: FuncDecl, to: FuncDecl): void {
   const slots = DEFAULTS.get(from);
@@ -74,7 +101,23 @@ export function paramDefault(stub: FuncDecl, i: number, structs: StructLookup): 
   const slot = DEFAULTS.get(stub)?.[i];
   if (slot === undefined) return undefined;
   if ('absent' in slot) return absentOf(slot.absent, optionalInner(slot.absent)!, structs);
-  return 'unsupported' in slot ? undefined : slot.expr;
+  return 'unsupported' in slot || slot.expr === undefined ? undefined : ownCopy(slot.expr);
+}
+
+// Why: a sequencing pass reads one Expr object as one evaluation, and each filled call evaluates its own.
+function ownCopy(e: Expr, copies = new Map<Expr, Expr>()): Expr {
+  let copy = copies.get(e);
+  if (copy === undefined) {
+    let changed = false;
+    const mapped = mapChildren(e, (c) => {
+      const next = ownCopy(c, copies);
+      changed ||= next !== c;
+      return next;
+    });
+    copy = changed || e.op === 'call' ? mapped : e;
+    copies.set(e, copy);
+  }
+  return copy;
 }
 
 export function isOptionalParam(stub: FuncDecl, i: number): boolean {

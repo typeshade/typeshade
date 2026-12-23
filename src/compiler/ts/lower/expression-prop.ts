@@ -6,7 +6,7 @@ import { inferredFieldUp, untypedFieldRead } from '../structs/untyped-field-read
 import { SyntaxKind } from 'typescript/ast';
 import type { Node, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
-import { f32T, i32T, type ShaderType } from '../../../core/ir/types.js';
+import { f32T, type ShaderType } from '../../../core/ir/types.js';
 import { irNameOf, writtenText, type LoweringScope } from '../context.js';
 import { kernelStaticReadNames } from '../kernel-loops.js';
 import {
@@ -46,6 +46,7 @@ import { staticName, writtenOwner } from '../class-names/static-fields.js';
 import { staticFieldRefused } from '../refused-names.js';
 import { unknownField } from './class-methods/static-messages.js';
 import { lowerCollectionSize } from './collections.js';
+import { readFixedLength } from './fixed-length.js';
 import { storageRooted } from './expression-prop/rooted.js';
 import { JS_ARRAY_METHODS } from './expression-prop/js-array-methods.js';
 import { carriedOf } from '../inferred-origin.js';
@@ -233,10 +234,9 @@ function lowerPropertyAccessOf(
   const rec = recordOf(base.type);
   if (rec !== undefined) return recordMember(node, base, rec, prop, sourceFile, diagnostics);
   if (prop === 'length' && base.type.kind === 'array') {
-    if (base.type.size === undefined) {
-      return arrayLengthOf(base, node, sourceFile, scope, diagnostics);
-    }
-    return { op: 'lit', type: i32T, value: base.type.size };
+    return (
+      readFixedLength(base.type, scope) ?? arrayLengthOf(base, node, sourceFile, scope, diagnostics)
+    );
   }
   if (JS_ARRAY_METHODS.has(prop) && base.type.kind === 'array') {
     pushDiag(
