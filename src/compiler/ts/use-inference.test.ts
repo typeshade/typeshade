@@ -1827,15 +1827,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   it.each([
     ['/ (vi | 1)', 'return (3000000000|0) / (vi | 1);', '3000000000|0', '/', 'u32(3000000000|0)'],
     ['% u32', 'return (0xF0000000|0) % u32(7);', '0xF0000000|0', '%', 'u32(0xF0000000|0)'],
-    ['max', 'return max((3000000000|0), vi);', '3000000000|0', 'max', 'u32(3000000000|0)'],
-    ['min', 'return min((3000000000|0), vi);', '3000000000|0', 'min', 'u32(3000000000|0)'],
-    [
-      'clamp',
-      'return clamp((3000000000|0), vi, vi + 9);',
-      '3000000000|0',
-      'clamp',
-      'u32(3000000000|0)',
-    ],
     ['>> vi', 'return (3000000000|0) >> vi;', '3000000000|0', '>>', 'u32(3000000000|0)'],
     [
       '>>= vi',
@@ -1878,6 +1869,21 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
       expect(both(fixed)).toEqual([]);
     },
   );
+
+  it.each([
+    ['max', 'max((3000000000|0), vi)'],
+    ['min', 'min((3000000000|0), vi)'],
+    ['clamp', 'clamp((3000000000|0), vi, vi + 9)'],
+    ['abs', 'abs(3000000000|0)'],
+    ['max', 'max(a + a, vi)'],
+    ['sign', 'u32(sign(3000000000|0) + 1)'],
+  ])('names no edit that changes the value of a builtin (#2603, #2815): %s', (op, call) => {
+    const got = both(T12(`let a = (0xF0000000|0);\n  return ${call};`, 'u32'));
+    expect(got).toHaveLength(1);
+    expect(got[0]).toContain(`so the "${op}" does not say which value it means.`);
+    if (op === 'sign') expect(got[0]).toContain('Write "i32(3000000000|0)" for the i32 value.');
+    else expect(got[0]).not.toContain('Write "');
+  });
 
   it('F3 (D2): a "/=" by a typed u32 names no declaration, which TypeScript does not read (#1446)', () => {
     const got = both(T12('let a = (3000000000|0);\n  a /= vi;\n  return a;', 'u32'));
@@ -2011,19 +2017,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
       'f32(a - a + a)',
       'f32(i32(a - a + a))',
       -268435456,
-    ],
-    [
-      'max(a + a, vi)',
-      'return max(a + a, vi);',
-      'u32',
-      'a + a',
-      3758096384,
-      -536870912,
-      'max',
-      'u32',
-      'max(a + a,',
-      'max(u32(a + a),',
-      3758096384,
     ],
     [
       '(a + a) > vi',

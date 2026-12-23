@@ -25,17 +25,21 @@ export function constantValue(
   node: Expression,
   initializerOf: (id: Identifier) => Expression | undefined,
   depth = 0,
+  held = new Map<Expression, number | undefined>(),
 ): number | undefined {
   const n = skipParenNodes(node);
+  const next = (e: Expression) => constantValue(e, initializerOf, depth + 1, held);
   if (depth > 32) return undefined;
   const v = writtenNumber(n);
   if (v !== undefined) return v;
   if (isIdentifier(n)) {
     const init = initializerOf(n);
-    return init === undefined ? undefined : constantValue(init, initializerOf, depth + 1);
+    if (init === undefined) return undefined;
+    if (!held.has(init)) held.set(init, next(init));
+    return held.get(init);
   }
   if (isPrefixUnaryExpression(n)) {
-    const x = constantValue(n.operand, initializerOf, depth + 1);
+    const x = next(n.operand);
     if (x === undefined) return undefined;
     return n.operator === SyntaxKind.MinusToken
       ? -x
@@ -44,8 +48,8 @@ export function constantValue(
         : undefined;
   }
   if (!isBinaryExpression(n)) return undefined;
-  const a = constantValue(n.left, initializerOf, depth + 1);
-  const b = constantValue(n.right, initializerOf, depth + 1);
+  const a = next(n.left);
+  const b = a === undefined ? undefined : next(n.right);
   if (a === undefined || b === undefined) return undefined;
   switch (n.operatorToken.kind) {
     case SyntaxKind.PlusToken:

@@ -1,5 +1,5 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { Expression, SourceFile } from 'typescript/ast';
+import type { Expression, Node, SourceFile } from 'typescript/ast';
 import {
   isBinaryExpression,
   isIdentifier,
@@ -8,6 +8,7 @@ import {
   isPropertySignatureDeclaration,
   isVariableDeclaration,
 } from 'typescript/ast/is';
+import { nodeRunTable } from '../source-file/run-state.js';
 import { constantValue } from './constant-value.js';
 import { declarationOf } from './declaration-of.js';
 import { kindlessSource } from './kindless-source.js';
@@ -22,8 +23,15 @@ import {
   writtenTypeText,
 } from './written-syntax.js';
 
-export const constNumber = (node: Expression): number | undefined =>
-  constantValue(node, (id) => untypedConstant(id)?.initializer);
+const constants = nodeRunTable<Node, { readonly value: number | undefined }>();
+
+export function constNumber(node: Expression): number | undefined {
+  const known = constants.get(node);
+  if (known !== undefined) return known.value;
+  const value = constantValue(node, (id) => untypedConstant(id)?.initializer);
+  constants.set(node, { value });
+  return value;
+}
 
 export function isTreeOperand(e: Expression): boolean {
   const n = skipParenNodes(e);

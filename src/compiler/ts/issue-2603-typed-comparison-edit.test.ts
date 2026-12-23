@@ -156,6 +156,16 @@ describe('a comparison of a quotient beside a typed integer names an edit that k
     bothRefuse(program(returned(comparison)), 'TS8003', refused(subject, quotient, NO_EDIT));
   });
 
+  it('reads a long chain of names that hold a refused quotient once for each name', () => {
+    const chain = Array.from({ length: 40 }, (_, i) => `const b${i + 1} = b${i} * b${i} + b${i};`);
+    const started = performance.now();
+    const { compiler } = bothHalves(
+      program(`const b0 = (7 | 0) / 2;\n  ${chain.join('\n  ')}\n  return b40 > ii ? 1 : 0;`),
+    );
+    expect(compiler[0]).toContain('does not say which division it is');
+    expect(performance.now() - started).toBeLessThan(30_000);
+  });
+
   it('names no edit in a module where another refusal has none', () => {
     const { compiler, editor } = bothHalves(
       program(returned('(5 | 0) / 2 > ii && (16777217 | 0) / 2 > ii')),

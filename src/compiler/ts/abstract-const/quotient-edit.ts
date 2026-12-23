@@ -7,6 +7,9 @@ import {
 } from './converting-readers.js';
 import { constant, integerDivision, runtime } from './edited-quotient.js';
 import { integerOf, provenNonZero } from './number-of.js';
+import { readingsFrom } from '../abstract-const.js';
+import { plainUnproven, provenDiffering } from './reading.js';
+import { VALUE_BUILTINS } from './builtin-readings.js';
 import { givesBack } from './same-tree.js';
 import { skipParenNodes } from './written-syntax.js';
 
@@ -34,12 +37,23 @@ function editedValue(
 const treeIsDividend = (division: BinaryExpression, r: QuotientRefusal): boolean =>
   skipParenNodes(division.left) === skipParenNodes(r.node);
 
+function changesTheValue(r: QuotientRefusal, type: 'u32' | 'i32'): boolean {
+  if (!VALUE_BUILTINS.has(r.operator)) return false;
+  return readingsFrom(r.node).some(
+    (x) =>
+      plainUnproven(x) ||
+      (provenDiffering(x) &&
+        (x.signed === true || (type === 'i32' ? x.ts | 0 : x.ts >>> 0) !== x.ts)),
+  );
+}
+
 export function editKeepsQuotient(
   r: QuotientRefusal,
   type: 'u32' | 'i32',
   declared: boolean,
 ): boolean {
   if (!declared && givesBack(r.node, type, r.readings.unproven)) return false;
+  if (changesTheValue(r, type)) return false;
   if (!DIVISIONS.has(r.operator) || !isBinaryExpression(r.operation)) return true;
   const division = r.operation;
   const left = treeIsDividend(division, r);
