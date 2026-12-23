@@ -125,7 +125,7 @@ the module, and `hosts/<id>/host.ts`, the host file that runs it, written as an 
 writes it. The host imports the module through the Vite plugin and exports `run()`, which
 resolves to what the host read back. The module is an example of the corpus like the files of
 this directory. `hosts/tsconfig.json` type-checks the host files with the host views
-`tshc sync` writes, `host-examples.test.ts` runs each `run()` on the CPU tier against
+`typeshade sync` writes, `host-examples.test.ts` runs each `run()` on the CPU tier against
 `hosts/_reference.ts`, and `bun run gate:journeys` runs it on WebGPU and on WebGL2 against the same reference.
 `hosts/index.ts` is `hostExamples`, the list `typeshade/examples` exports, with the text of both
 files; `hosts/_order.ts` is its order and the tiers of each host, which those checks hold to what passed. Adding a host example is: write
@@ -143,7 +143,7 @@ check reads. Step 13, `image-blur`, is the exception: it calls a kernel function
 licence in `ATTRIBUTION.md`) and `run(canvas)` draws the original and the blur side by side, so a
 check reads `pixels`. The host
 holds no pipeline, buffer, bind group or encoder code. `path/tsconfig.json` type-checks the host
-files with the host views `tshc sync` writes, `path-examples.test.ts` runs each `run()` on the CPU
+files with the host views `typeshade sync` writes, `path-examples.test.ts` runs each `run()` on the CPU
 tier against `path/_reference.ts`, and `path/index.ts` is `pathExamples`, the list
 `typeshade/examples` exports, written by `bun examples/path/_registry.ts`. Adding a step is: write
 the two files and `example.json`, add its id to `path/_order.ts`, add its reference to `path/_reference.ts` and its run

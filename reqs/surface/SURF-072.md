@@ -8,7 +8,7 @@ links:
 - RULE-0822: s_iz4qFiUMmMbYzOuSGWMTFmEpxaQmZHWDR2neEjLHw=
 - RULE-0823: -X--EK4hybw9piZv1jDn2kHvW_9M-shWWkXr5ke6nvU=
 - RULE-1108: 9lgdG1gzI4dMZELCYfKt0wzoastbfx5sb_oRwqYIRtM=
-- RULE-1120: q0QvHBpR1drp5whCd-5ocsM20UHSNTd5LSRsVTlmKtY=
+- RULE-1120: PBjrVhU8b0RAFAQ5eTcoetjxh-XvYs2bnH5hXiUXI6o=
 normative: true
 ref: ''
 reviewed: S9uJPXAiHJ0cj1jcvCnG21T2juBtNvZXbjxZOLc7XPQ=

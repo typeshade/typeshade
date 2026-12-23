@@ -182,7 +182,7 @@ or once per compute invocation. This page uses the first two. You mark one with 
 attribute before a top-level function declaration, `@vertex`, `@fragment` or `@compute([64])`:
 `@vertex export function vs(…) { … }`. Every other function you write is a plain helper. The
 stage call of change 0111, `export const vs = vertex(function vs(…) { … });`, is refused
-(`TS8028`, changes 0130 and 0140). `tshc migrate` rewrites it to the attribute.
+(`TS8028`, changes 0130 and 0140). `typeshade migrate` rewrites it to the attribute.
 
 The vertex stage runs once per vertex. It produces the clip space position and whatever
 the fragment stage needs from it, packed in an _IO struct_: an interface (or a class or a `type`). `builtin<"position">` marks the value the hardware itself
@@ -677,7 +677,7 @@ before it: `@vertex`, `@fragment` or `@compute([…])`. An entry takes its decla
 compute entry takes its workgroup size as the attribute's argument, `@compute([64])` or
 `@compute([8, 8])`. A bare `@compute` takes the default of 64. The stage call of change 0111
 (`export const main = compute([64], function main(…) { … })`) is refused with `TS8028`, and so
-is `export default` on an entry (changes 0130 and 0140). `tshc migrate` rewrites each to the
+is `export default` on an entry (changes 0130 and 0140). `typeshade migrate` rewrites each to the
 attribute form.
 
 ```ts
@@ -1846,14 +1846,14 @@ what it returns is a fresh value. It is synchronous.
 What a host can call is an exported function that is not an entry point, not generic, takes no
 function, and reaches no binding and no GPU-only builtin. Everything else the module exports
 appears to the host as `never`, with the reason, so calling it is a type error where you wrote
-the call. With the published or built package, run `npx tshc init` in an existing Vite project
+the call. With the published or built packages `typeshade` and `@typeshade/cli`, run `npx typeshade init` in an existing Vite project
 to configure the plugin, host views and synchronization scripts (change 0085).
 An installed GitHub source archive requires `bun node_modules/typeshade/src/cli/bin.ts init`.
 It has no generated `typeshade/shade` declaration, and its CLI and Vite plugin cannot run under Node.
-Initialization does not remove those limits; see [installation](./README.md#getting-started).
+Initialization does not remove those limits; see [installation](./README.md#getting-started), which also says what to do until `@typeshade/cli` is on npm.
 The command preserves unrelated settings and JSONC comments and refuses conflicts before writing.
-Repeated initialization changes no file. Manual setup and `tshc sync` remain supported.
-Shader checks use the shared `tshc check` diagnostics; ordinary `tsc` reports TS1206 on each stage attribute and on vector arithmetic, which TypeScript has no operator overloading for, so `tshc check` and the editor are the checks of a shader file.
+Repeated initialization changes no file. Manual setup and `typeshade sync` remain supported.
+Shader checks use the shared `typeshade check` diagnostics; ordinary `tsc` reports TS1206 on each stage attribute and on vector arithmetic, which TypeScript has no operator overloading for, so `typeshade check` and the editor are the checks of a shader file.
 The surface reference describes setup and host values: `docs/use-typeshade-surface.md` §64.
 
 ### A loop over an array
@@ -2009,8 +2009,8 @@ The alias keeps its requested path and default fusion identity, so generated art
 not be byte-identical to the target's. See surface §68 for the complete contract (change 0126).
 
 `compile()` reads what a source imports through a `readDocument` you pass it, which returns a
-file's text by its path, or `undefined` when there is none. The Vite plugin, `tshc check`,
-`tshc sync` and the editor read the files themselves.
+file's text by its path, or `undefined` when there is none. The Vite plugin, `typeshade check`,
+`typeshade sync` and the editor read the files themselves.
 
 ```ts
 import { existsSync, readFileSync } from 'node:fs'
@@ -2059,7 +2059,7 @@ object has: a function that writes a field or an element of its parameter change
 caller passed, and the author writes no mark on either side. A number, a `bool`, a vector and a
 matrix are values, as a JavaScript primitive is, so a function that changes one gives it back,
 and `[a, b] = f(a, b)` assigns more than one. `@inout` and `@out` are removed (`TS8073`), and
-`tshc migrate` deletes them from an object parameter.
+`typeshade migrate` deletes them from an object parameter.
 
 ```ts
 "use typeshade";

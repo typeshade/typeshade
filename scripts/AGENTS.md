@@ -53,6 +53,7 @@ Standalone tooling of the repository: gates, bakers, policy checks, benchmarks, 
 - Nothing imports these files as library modules, except the tests and the sibling modules listed above.
 - A test sits beside its subject (`ifchange.ts`, `ifchange.test.ts`). `scripts/run-tests.ts` runs `scripts/**/*.test.ts`.
 - A policy script splits the rule from the entry. The rule is in a `*-policy.ts` file or a subdirectory. The entry exports `runCli` so that tests call it in process.
+- A script links a directory with `symlinkSync(<absolute target>, <path>, 'junction')`. A `'dir'` or `'file'` link needs a privilege on Windows. `symlink-policy.test.ts` holds it for each file that is not a test.
 - A baseline is a JSON file beside the script: `comment-baseline.json`, `file-size-baseline.json`, `test-location-baseline.json`, `gap-register-baseline.json`, `bundle-budget.json`, `bundle-ceiling.json`. Re-bake with the matching `bake:*` script. Never edit a baseline by hand.
 - `bench-*.mjs` and `package-smoke.mjs` are plain ESM JavaScript. All other code is TypeScript.
 - Git and other tools run with an argument array and throw on a non-zero exit (`../AGENTS.md#gate-discipline`).

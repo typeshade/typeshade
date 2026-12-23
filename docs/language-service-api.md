@@ -469,7 +469,7 @@ by an eighth (the last item):
   "Did you mean 'mod'?", the one spelling that compiles and answers otherwise for a negative
   operand, and for `lerp` said nothing of the fix. It is the sentence `compile()` gives the name
   once the construct is fixed, from the same builders (`foreignNameReport`), so an agent that
-  reads `tshc check` fixes the construct and the name in one round. It changes a report only
+  reads `typeshade check` fixes the construct and the name in one round. It changes a report only
   where a refusal of the compiler's covers the name, since with none `compile()` accepts the
   program and a `typeshade` error would say what it does not, and only for a name of the table,
   whose TypeScript sentence is otherwise the compiler's less its remedy. The base of a generic
@@ -479,7 +479,7 @@ by an eighth (the last item):
   says what it takes of one (`vec3<float>`) gets no sentence from this rule: that generic's is
   the compiler's one diagnostic for it (Rule 12.4).
 
-`tshc check` reads the same merged list, and adds from `compile()` only what the service
+`typeshade check` reads the same merged list, and adds from `compile()` only what the service
 cannot compute: the backends' `TS8015`, and the opt-in deprecation warnings of Rule 13.10 when a
 window is open (none is today). That check is exported from this
 subpath as `checkDocuments(docs, options)`, and as `checkOpenDocument(service, doc, options)` for
