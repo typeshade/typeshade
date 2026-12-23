@@ -9,6 +9,7 @@ import {
   type ForStmt,
 } from '../../../../core/passes/kernel-lower-ir.js';
 import { namesCallsWrite } from '../../../../core/passes/name-writes.js';
+import { collectLocals } from '../../../../core/passes/opt/expr-utils/statements.js';
 import { freeParamName } from './length.js';
 import type { MadeSource } from './registry.js';
 
@@ -101,27 +102,44 @@ export function writtenOf(stub: FuncDecl, param: string, lengths: readonly Expr[
     : 'some';
 }
 
+function callMovesIndex(st: WholeWrite, own: ReadonlySet<string>): boolean {
+  if (namesCallsWrite([st]).size > 0) return true;
+  const holds = (e: Expr, test: (x: Expr) => boolean): boolean => {
+    let found = false;
+    eachExpr(e, (x) => (found ||= test(x)));
+    return found;
+  };
+  const calls = (x: Expr): boolean => x.op === 'call' && x.declRef !== undefined;
+  if (holds(st.target.idx, calls)) return true;
+  const outside = (x: Expr): boolean =>
+    x.op === 'externref' || (x.op === 'varref' && !own.has(x.name));
+  return holds(st.target.idx, outside) && holds(st.expr, calls);
+}
+
 export function markWrites(stub: FuncDecl, param: string): string {
   const name = freeParamName(stub, `${param}_written`);
+  const at = freeParamName(stub, `${param}_at`);
   const one: Expr = { op: 'lit', type: u32T, value: 1 };
-  (stub as { body: readonly Stmt[] }).body = mapBlock(stub.body, (st) =>
-    isWholeWrite(st, param)
-      ? [
-          st,
-          {
-            s: 'assign',
-            target: {
-              op: 'index',
-              type: u32T,
-              base: { op: st.target.base.op as 'param', type: MARKS, name },
-              idx: st.target.idx,
-            },
-            expr: one,
-            ...(st.span !== undefined ? { span: st.span } : {}),
-          },
-        ]
-      : undefined,
-  );
+  const own = new Set(stub.params.map((p) => p.name));
+  collectLocals(stub.body, own);
+  let bound = 0;
+  (stub as { body: readonly Stmt[] }).body = mapBlock(stub.body, (st) => {
+    if (!isWholeWrite(st, param)) return undefined;
+    const span = st.span !== undefined ? { span: st.span } : {};
+    const lead: Stmt[] = [];
+    let idx = st.target.idx;
+    if (callMovesIndex(st, own)) {
+      const once = freeParamName(stub, `${at}${String(bound++)}`);
+      lead.push({ s: 'let', name: once, expr: idx, ...span });
+      idx = { op: 'varref', type: idx.type, name: once };
+    }
+    const base = { op: st.target.base.op as 'param', type: MARKS, name };
+    return [
+      ...lead,
+      { ...st, target: { ...st.target, idx } },
+      { s: 'assign', target: { op: 'index', type: u32T, base, idx }, expr: one, ...span },
+    ];
+  });
   (stub.params as FuncDecl['params'][number][]).push({ name, type: MARKS, mode: 'inout' });
   return name;
 }

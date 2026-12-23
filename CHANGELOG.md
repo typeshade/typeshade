@@ -658,9 +658,13 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 - **An array that a function makes no longer reads a value from before a call that writes it** (#2954; Rule 8.23).
   `const o: S = { n: n }; const f = (): void => { o.n += 3; }; f(); const out = new Array<u32>(o.n).fill(1);`
   gave an array of the old length, with no error. It is refused now, as with `o.n += 3;` in place of the
-  call (`TS8099`). A fill value and the bound of a loop that pushes are read the same way. A loop whose bound
-  a called function writes in its body (`i < m`) was refused in a function that grows an array; it now runs.
-  A struct element that such a loop skips keeps the one object of the fill, as in JavaScript.
+  call (`TS8099`), and so is a call of `f` after the array is made. A fill value and the bound of a loop that
+  pushes are read the same way. A loop whose bound a called function writes (`i < m`) was refused, or threw,
+  in a function that grows an array; it now runs. A struct element that a loop skips because a called function
+  writes its counter keeps the one object of the fill, as in JavaScript.
+- **A store into an array that a function makes reads its index once** (#2954; Rule 8.23). With an array filled
+  with one struct, `out[i] = { x: 5, y: f() };` lost the store where `f` writes `i`, and `out[f()] = p;` called
+  `f` twice.
 - **A function that grows an array sees a counter that an arrow function writes** (#2931; Rule 8.23).
   `for (let j: u32 = 0; j < out.length; j++) { const f = (): void => { j += 1; }; f(); s += out[j]; }`
   read past the length of `out` with no error, and gave a wrong value. It throws the `RangeError` that

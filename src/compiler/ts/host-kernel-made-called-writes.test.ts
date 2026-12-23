@@ -59,9 +59,12 @@ export function ${name}(n: u32): P[] {
 }`;
 
 const SOURCE = `${TYPES}
+let limit: u32 = 0;
+function raise(): void { if (limit < 8) { limit += 1; } }
 ${bounded('fieldHere', 'const o: S = { n: n };', 'o.n', 'if (o.n < 8) { o.n += 1; }')}
 ${bounded('fieldInArrow', 'const o: S = { n: n };', 'o.n', 'const f = (): void => { if (o.n < 8) { o.n += 1; } }; f();')}
 ${bounded('letInArrow', 'let m: u32 = n;', 'm', 'const f = (): void => { if (m < 8) { m += 1; } }; f();')}
+${bounded('moduleInFunction', 'limit = n;', 'limit', 'raise();')}
 ${bounded('parameterInArrow', '', 'n', 'const f = (): void => { if (n < 8) { n += 1; } }; f();')}
 ${bounded('readInArrow', 'const o: S = { n: n }; let z: u32 = 0;', 'o.n', 'const f = (): u32 => o.n; z += f();')}
 ${sharing('skipHere', 'out[i] = { x: 5, y: 6 }; i += 1;')}
@@ -106,7 +109,7 @@ describe('a loop of such a function whose bound or counter a call writes', () =>
     );
   });
 
-  it.each(['fieldHere', 'fieldInArrow', 'letInArrow', 'parameterInArrow'])(
+  it.each(['fieldHere', 'fieldInArrow', 'letInArrow', 'parameterInArrow', 'moduleInFunction'])(
     'runs %s to the bound as it stands before each iteration',
     async (name) => {
       const got = (await program.call[name]!(2)) as ArrayLike<number>;
@@ -141,5 +144,70 @@ describe('a loop of such a function whose bound or counter a call writes', () =>
     expect(made('everyInArrow')).toBeDefined();
     expect(made('everyInArrow')!.share).toBeUndefined();
     expect(made('skipInArrow')!.share).toBe('unwritten');
+  });
+});
+
+const storing = (name: string, loop: string, store: string): string => `
+export function ${name}(n: u32): P[] {
+  const out = new Array(n).fill({ x: 1, y: 2 });
+  let k: u32 = 0;
+  const g = (): u32 => { k += 1; return k; };
+  for (${loop}) {
+    const f = (): u32 => { i += 1; return i; };
+    ${store}
+  }
+  return out;
+}`;
+
+const EACH = 'let i: u32 = 0; i < n; i++';
+const STORES = `${TYPES}
+let turn: u32 = 0;
+function next(): u32 { turn += 1; return turn; }
+${storing('valueMovesCounter', EACH, 'out[i] = { x: 5, y: f() };')}
+${storing('valueMovesCounterBackAgain', EACH, 'out[i] = { x: 5, y: f() }; i -= 1;')}
+${storing('indexMovesCounter', EACH.replace('i < n', 'i + 1 < n'), 'out[f()] = { x: 5, y: 6 };')}
+${storing('valueMovesIndex', EACH, 'out[k] = { x: 5, y: g() };')}
+${storing('twoStores', 'let i: u32 = 0; i + 1 < n; i++', 'out[i] = { x: 5, y: f() }; out[i] = { x: 7, y: g() };')}
+export function valueMovesModuleVariable(n: u32): P[] {
+  const out = new Array(n).fill({ x: 1, y: 2 });
+  turn = 0;
+  for (let i: u32 = 0; i < n; i += 2) { out[turn] = { x: 5, y: next() }; }
+  return out;
+}
+`;
+const same = { x: 1, y: 2 };
+
+describe('a store into a made array whose index a call moves', () => {
+  let program: Loaded;
+  beforeAll(async () => {
+    program = await load(STORES);
+  });
+  afterAll(() => {
+    program.dispose();
+  });
+
+  it('is a program that the compiler takes', () => {
+    expect(bothHalves(STORES).compiler).toEqual([]);
+  });
+
+  it.each([
+    ['valueMovesCounter', [{ x: 5, y: 1 }, same, { x: 5, y: 3 }, same]],
+    ['valueMovesCounterBackAgain', [1, 2, 3, 4].map((y) => ({ x: 5, y }))],
+    ['indexMovesCounter', [same, { x: 5, y: 6 }, same, { x: 5, y: 6 }]],
+    ['valueMovesIndex', [1, 2, 3, 4].map((y) => ({ x: 5, y }))],
+    [
+      'twoStores',
+      [
+        { x: 5, y: 1 },
+        { x: 7, y: 1 },
+        { x: 5, y: 3 },
+        { x: 7, y: 2 },
+      ],
+    ],
+    ['valueMovesModuleVariable', [{ x: 5, y: 1 }, { x: 5, y: 2 }, same, same]],
+  ] as const)('%s keeps each value, and shares the rest', async (name, want) => {
+    const got = (await program.call[name]!(4)) as ArrayLike<object>;
+    expect(Array.from(got)).toEqual([...want]);
+    expect(madeOf(facesOf(STORES).get(name)!)!.share).toBe('unwritten');
   });
 });

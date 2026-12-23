@@ -6,6 +6,10 @@ import { compileTsSource } from '../source-file.js';
 
 const source = (body: string): string => `"use typeshade";
 interface S { n: i32 }
+let g: i32 = 3;
+let h: i32 = 3;
+function bump(): void { if (g < 9) { g += 1; } }
+function bumpTwice(): void { bump(); bump(); }
 class C {
   n: i32;
   constructor(n: i32) { this.n = n; }
@@ -34,6 +38,9 @@ describe('a loop whose bound a call in its body writes', () => {
     'for (let i = 0; i < m; i++) { if (m < 9) { m += 1; } sum += i; }',
     'for (let i = 0; i < m; i++) { const f = (): void => { if (m < 9) { m += 1; } }; f(); sum += i; }',
     'for (let i = 0; i < o.n; i++) { const f = (): void => { if (o.n < 9) { o.n += 1; } }; f(); sum += i; }',
+    'for (let i = 0; i < g; i++) { bump(); sum += i; }',
+    'for (let i = 0; i < g; i++) { bumpTwice(); sum += i; }',
+    'const f = (): i32 => { if (m < 9) { m += 1; } return m; }; for (let i = 0; i < f(); i++) { sum += i; }',
     'for (let i = 0; i < c.n; i++) { if (c.n < 9) { c.add(); } sum += i; }',
   ])('is not counted: %s', (body) => {
     expect(counts(body)).toBe(false);
@@ -42,6 +49,8 @@ describe('a loop whose bound a call in its body writes', () => {
   it.each([
     'for (let i = 0; i < m; i++) { const f = (): void => { sum += m; }; f(); }',
     'for (let i = 0; i < k; i++) { const f = (): void => { m += 1; }; f(); }',
+    'for (let i = 0; i < h; i++) { bump(); }',
+    'const f = (): i32 => m; for (let i = 0; i < f(); i++) { sum += i; }',
     'for (let i = 0; i < xs.length; i++) { const f = (): void => { xs[i] = 2; }; f(); }',
   ])('stays counted where the call leaves the bound: %s', (body) => {
     expect(counts(body)).toBe(true);
