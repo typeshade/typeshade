@@ -677,9 +677,11 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   compile, with no diagnostic. The GLSL now reads the `#define` into a constant and ends it with
   `#undef` before any other text. An override named `defined` or `GL_…` takes a fresh GLSL spelling;
   one named `GL_ES` read 1 in place of its default. The host sets each override by the name written,
-  and WGSL does not change. `emitGlslFragment`, `glsl.library` and a
-  module with raw GLSL text keep the plain `#define`, since other text may read it. Bundle (gzip): `typeshade/emit`
-  161,993 to 162,283, `typeshade/fuse` 154,646 to 154,657 and its split total 153,276 to 153,332.
+  and WGSL does not change. `emitGlslFragment`, `glsl.library`, a variant
+  family and a module with raw GLSL text keep the plain `#define`, since other text may read it. A host
+  that writes its own `#define` into the text of a whole program gives it a constant of the type of
+  the override. Bundle (gzip): `typeshade/emit`
+  161,993 to 162,308, `typeshade/fuse` 154,646 to 154,657 and its split total 153,276 to 153,332.
 - **An emulated builtin of WebGL2 runs its argument once** (#3080; Rule 7.9). GLSL ES 3.00 has no
   `pack4x8unorm`, `pack4x8snorm`, `unpack4x8unorm`, `unpack4x8snorm` or `ldexp`, and the GLSL text
   wrote the argument of each one, and of `quantizeToF16` on a vector, several times. A call that

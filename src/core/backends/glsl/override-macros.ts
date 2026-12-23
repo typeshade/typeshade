@@ -5,7 +5,12 @@ import { bodyHasRaw } from '../../passes/opt/expr-utils.js';
 import { spellModule } from '../../passes/spell-names.js';
 import { freshSpelling } from '../../passes/variable-names.js';
 import { glslCannotSpell } from '../../reserved-words.js';
-import { collisionSet, inheritSpellings, type TargetSpellings } from '../../spelling-plan.js';
+import {
+  collisionSet,
+  inheritSpellings,
+  spellingsOf,
+  type TargetSpellings,
+} from '../../spelling-plan.js';
 import { glslType } from './spelling.js';
 
 export interface OverrideConstants {
@@ -38,6 +43,8 @@ export function readOverridesAsConstants(m: ModuleDecl): OverrideConstants {
   if (!m.overrides?.length || m.funcs.some((f) => bodyHasRaw(f.body))) return overridesAsMacros(m);
   const constantOf = new Map<string, string>();
   const taken = collisionSet(m, 'glsl');
+  for (const { block, member } of spellingsOf(m).glsl.uniformBlocks.values())
+    taken.add(block).add(member);
   for (const { name } of m.overrides) {
     const constant = freshSpelling(`ov_${name}`, (c) => taken.has(c), glslCannotSpell);
     taken.add(constant);

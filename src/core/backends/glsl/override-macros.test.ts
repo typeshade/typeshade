@@ -116,6 +116,20 @@ let ov_x_: f32 = 2.;
   });
 });
 
+describe('the constant avoids the block that the compiler writes for a uniform (#3192)', () => {
+  it('of a struct', () => {
+    const { result } = bothTake(`"use typeshade";
+const x_block: override<f32> = .5;
+interface M { q: vec4f; }
+declare const ov_x: uniform<M>;
+@fragment export function fs(pos: builtin<"position">): vec4f { return ov_x.q * x_block; }
+`);
+    const glsl = result.glsl!.fragment;
+    expect(glsl).toContain('uniform ov_x_block_ {');
+    expect(glsl).toContain('const highp float ov_x_block_1 = x_block;');
+  });
+});
+
 describe('the host sets an override by the name that the program defines (#3192)', () => {
   it.each(['x', 'a', 'df64_gain', 'DF64_ON', '_fp64_mode', 'lens', 'gain'])(
     '%s on the compute tier of WebGL2',
@@ -133,7 +147,7 @@ describe('the host sets an override by the name that the program defines (#3192)
 });
 
 describe('an override named like a word of the preprocessor takes a fresh GLSL spelling (#3192)', () => {
-  it.each(['defined', 'GL_ES', 'GL_EXT_color_buffer_float'])('%s', (name) => {
+  it.each(['defined', 'GL_ES', 'GL_mode', 'GL_EXT_color_buffer_float'])('%s', (name) => {
     const spelled = `ts_${name}_`;
     const { result } = bothTake(fragment(name, 'pos.x', ''));
     expect(glslOverrideNames(reflect(result.module))).toEqual({ [name]: spelled });
