@@ -31,7 +31,7 @@ import {
 } from 'typescript/ast/is';
 import { calleeAt, heldCalleeAt } from '../abstract-const/callee-at.js';
 import { declarationOf } from '../abstract-const/declaration-of.js';
-import { fileFunctionNamed } from '../file-function.js';
+import { fileFunctionNamed, namespaceMemberCallee } from '../file-function.js';
 import { heritageTarget } from '../syntax/heritage-target.js';
 import { identifierNameOf } from '../syntax/declared-name.js';
 import { declaredNamed } from './written-members.js';
@@ -181,6 +181,7 @@ export function calleeOf(node: CallExpression | NewExpression): WrittenCallee | 
   const m =
     c === undefined
       ? (fileFunctionNamed(callee) ??
+        namespaceMemberCallee(callee) ??
         interfaceMethod(callee.expression, callee.name.text) ??
         literalMethod(callee.expression, callee.name.text))
       : methodOf(c, callee.name.text);

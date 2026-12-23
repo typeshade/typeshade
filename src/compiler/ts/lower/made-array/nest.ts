@@ -83,6 +83,10 @@ function nodeAt<T extends Node>(
 
 const isLoop = (n: Node): n is Loop => isIterationStatement(n, false);
 
+function loopNode(made: MadeLowering, st: ForStmt, sourceFile: SourceFile): Loop | undefined {
+  return nodeAt(made.decl.parent.parent.parent, st.span?.start, sourceFile, isLoop);
+}
+
 const falseLit: Expr = { op: 'lit', type: boolT, value: false };
 
 const not = (e: Expr): Expr => ({ op: 'compare', type: boolT, cop: '==', a: e, b: falseLit });
@@ -115,7 +119,6 @@ export interface NestEnv {
 
 export function nestTerms(env: NestEnv, body: readonly Stmt[]): readonly GrownTerm[] | undefined {
   const { name, made, r, sourceFile, diagnostics } = env;
-  const root = made.decl.parent.parent.parent;
   const places: Place[] = [];
   let ok = true;
   const place = (loops: readonly GrownLoop[], when: Expr | undefined): Place => {
@@ -128,12 +131,12 @@ export function nestTerms(env: NestEnv, body: readonly Stmt[]): readonly GrownTe
     ok = false;
   };
   const loopIn = (st: ForStmt, loops: readonly GrownLoop[], at: Place): Place | undefined => {
+    const node = loopNode(made, st, sourceFile);
     const factor = counted(st);
     if (factor === undefined) {
       env.open();
       return undefined;
     }
-    const node = nodeAt(root, st.span?.start, sourceFile, isLoop);
     const shown = node === undefined ? 'a loop' : `"${loopText(node, sourceFile)}"`;
     const adds =
       pushesIn(st, made.param) > 0

@@ -162,7 +162,7 @@ export function functionAround(node: Node): SignatureDeclaration | undefined {
 const within = (outer: Node, inner: Node): boolean =>
   inner.pos >= outer.pos && inner.end <= outer.end;
 
-function isValueRead(id: Identifier): boolean {
+export function isValueRead(id: Identifier): boolean {
   const p = id.parent;
   if (isPropertyAccessExpression(p) && p.name === id) return false;
   if (isQualifiedName(p)) return false;

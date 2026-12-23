@@ -2,7 +2,6 @@ import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../../ir/inde
 import { eachExpr, eachStmtExpr } from '../../ir/visit.js';
 import { exprHasEffect, fnReads, fnWrites, type FnReads, type FnWrites } from '../effects.js';
 import { bodyHasRaw, collectMutatedRoots, refsLocal } from './expr-utils.js';
-import { targetRoot } from './expr-utils/roots.js';
 import { typeEq } from '../../ir/types.js';
 
 const valueKinds: ReadonlySet<ShaderType['kind']> = new Set([
@@ -67,27 +66,6 @@ function dropDeadInits(body: readonly Stmt[], writes: FnWrites, reads: FnReads):
   return items.filter((_, i) => !dropped.has(i));
 }
 
-export function inoutRoots(body: readonly Stmt[], m: ModuleDecl, out: Set<string>): void {
-  const params = new Map(m.funcs.map((f) => [f.name, f.params]));
-  const walk = (s: Stmt): void =>
-    eachStmtExpr(
-      s,
-      (e) =>
-        eachExpr(e, (x) => {
-          if (x.op !== 'call') return;
-          const ps = params.get(x.fn);
-          x.args.forEach((arg, k) => {
-            if (ps?.[k]?.mode === 'inout') {
-              const root = targetRoot(arg);
-              if (root !== undefined) out.add(root);
-            }
-          });
-        }),
-      walk,
-    );
-  for (const s of body) walk(s);
-}
-
 function promote(
   body: readonly Stmt[],
   frozen: (name: string) => boolean,
@@ -126,7 +104,6 @@ function convert(f: FuncDecl, m: ModuleDecl, writes: FnWrites, reads: FnReads): 
   const dropped = dropDeadInits(f.body, writes, reads);
   const mutated = new Set<string>();
   collectMutatedRoots(dropped, mutated, writes);
-  inoutRoots(dropped, m, mutated);
   const userFns = new Set(m.funcs.map((g) => g.name));
   const holdsRuntimeValue = (init: Expr): boolean => {
     let runtime = false;

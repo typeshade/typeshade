@@ -7,8 +7,10 @@ afterEach(() => {
   vi.resetModules();
 });
 
-function fakeGl(refuses: string[] = []): { gl: unknown; programs: () => number } {
+function fakeGl(refuses: string[] = []): { gl: unknown; programs: () => number; lose: () => void } {
   let programs = 0;
+  let valid = 0;
+  let lost = false;
   const sources = new Map<unknown, string>();
   const gl = {
     createShader: () => ({}),
@@ -20,8 +22,14 @@ function fakeGl(refuses: string[] = []): { gl: unknown; programs: () => number }
     attachShader: () => undefined,
     linkProgram: () => undefined,
     getProgramParameter: () => true,
+    isProgram: (p: { id: number }) => p.id >= valid,
+    isContextLost: () => lost,
   };
-  return { gl, programs: () => programs };
+  const lose = (): void => {
+    valid = programs;
+    lost = true;
+  };
+  return { gl, programs: () => programs, lose };
 }
 
 async function tierFitOn(gl: unknown) {
@@ -52,6 +60,15 @@ describe('the WebGL2 programs of a call', () => {
     expect(await fit()).toMatchObject({ tier: 'webgl2' });
     expect(programs()).toBe(2);
     expect(await fit()).toMatchObject({ tier: 'webgl2' });
+    expect(programs()).toBe(2);
+  });
+
+  it('refuse the tier with the loss when the context of the call layer is lost (#2718)', async () => {
+    const { gl, programs, lose } = fakeGl();
+    const fit = await tierFitOn(gl);
+    expect(await fit()).toMatchObject({ tier: 'webgl2' });
+    lose();
+    expect(await fit()).toEqual({ why: 'its WebGL2 context was lost' });
     expect(programs()).toBe(2);
   });
 

@@ -1,7 +1,7 @@
 // Implements: Rule 7.5 (docs/language-design.md; traced in reqs/).
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
-import { collectMutatedRoots } from '../../../core/passes/opt/expr-utils.js';
+import { localsWrittenIn } from '../../../core/passes/opt/expr-utils.js';
 import type { LoweringScope } from '../context.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import { readCond } from './exit-compare.js';
@@ -37,11 +37,7 @@ export function refusedFloatHeader(
   return undefined;
 }
 
-function writes(stmts: readonly Stmt[], name: string): boolean {
-  const roots = new Set<string>();
-  collectMutatedRoots(stmts, roots, undefined);
-  return roots.has(name);
-}
+const writes = (stmts: readonly Stmt[], name: string): boolean => localsWrittenIn(stmts).has(name);
 
 const asShown = ({ held, written }: OneNumber): number =>
   Math.fround(written) === held ? written : held;

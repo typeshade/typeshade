@@ -1,11 +1,9 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { Expression, Node, SourceFile } from 'typescript/ast';
+import type { Expression, Node } from 'typescript/ast';
 import {
   isBinaryExpression,
   isIdentifier,
   isPrefixUnaryExpression,
-  isPropertyDeclaration,
-  isPropertySignatureDeclaration,
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { nodeRunTable } from '../source-file/run-state.js';
@@ -13,15 +11,8 @@ import { constantValue } from './constant-value.js';
 import { declarationOf } from './declaration-of.js';
 import { kindlessSource } from './kindless-source.js';
 import { reassignedAnywhere } from './reassigned-anywhere.js';
-import { identifiersNamed } from './syntax-lookup.js';
 import { untypedConstant } from './typed-node.js';
-import {
-  BITWISE,
-  scalarOfTypeText,
-  skipParenNodes,
-  writtenBitTree,
-  writtenTypeText,
-} from './written-syntax.js';
+import { BITWISE, skipParenNodes, writtenBitTree, writtenTypeText } from './written-syntax.js';
 
 const constants = nodeRunTable<Node, { readonly value: number | undefined }>();
 
@@ -56,20 +47,4 @@ function constantBitRoot(e: Expression): boolean {
   if (!isBinaryExpression(n)) return false;
   const k = n.operatorToken.kind;
   return BITWISE.has(k) && constNumber(n) !== undefined;
-}
-
-export function propertyScalar(
-  sourceFile: SourceFile,
-  name: string,
-): ReturnType<typeof scalarOfTypeText> {
-  let found: ReturnType<typeof scalarOfTypeText>;
-  for (const id of identifiersNamed(sourceFile, name)) {
-    const d = id.parent;
-    if (!(isPropertyDeclaration(d) || isPropertySignatureDeclaration(d)) || d.name !== id) continue;
-    const written = writtenTypeText(d, sourceFile);
-    const s = written === undefined ? undefined : scalarOfTypeText(written);
-    if (s === undefined || (found !== undefined && found !== s)) return undefined;
-    found = s;
-  }
-  return found;
 }
