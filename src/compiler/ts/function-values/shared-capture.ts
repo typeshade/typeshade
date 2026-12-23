@@ -30,6 +30,9 @@ export const writtenInBody = (key: Node, loop: ForStatement): boolean =>
 export const writtenInLoop = (key: Node): boolean =>
   writesOf(key).some((w) => findAncestor(w, (a) => isIterationStatement(a, false)) !== undefined);
 
+export const isHanded = (key: Node, scope: LoweringScope): boolean =>
+  scope.capturesOf(scope.owner()?.name ?? '').includes(key);
+
 export function sharedBinding(
   key: Node | typeof THIS_CAPTURE,
   scope: LoweringScope,
@@ -49,7 +52,7 @@ function bindingSharedBy(
   }
   const b = scope.bindingOfDeclaration(key);
   if (b === undefined) return undefined;
-  if (b.capture !== undefined) return b;
+  if (b.capture !== undefined || isHanded(key, scope)) return b;
   return isParameterDeclaration(key) && !isValueType(b.type) ? b : undefined;
 }
 

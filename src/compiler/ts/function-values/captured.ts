@@ -26,6 +26,7 @@ import {
   counterLoopOf,
   holdShared,
   isFixedSize,
+  isHanded,
   sharedBinding,
   writtenInBody,
   writtenInLoop,
@@ -79,7 +80,8 @@ function captureProblem(
     decl.params[i]?.mode === 'inout' ||
     writtenAfter(key, outermostLoop(at)) !== undefined ||
     writesOf(key).some((w) => functionAround(w) !== functionAround(key)) ||
-    (scope.bindingOfDeclaration(key)?.capture !== undefined && writtenInLoop(key))
+    ((scope.bindingOfDeclaration(key)?.capture !== undefined || isHanded(key, scope)) &&
+      writtenInLoop(key))
   ) {
     return { name, reason: 'written' };
   }
@@ -104,6 +106,7 @@ export function cellOwnBinding(key: Node | typeof THIS_CAPTURE, scope: LoweringS
   if (key === THIS_CAPTURE || counterLoopOf(key) !== undefined) return undefined;
   const b = scope.bindingOfDeclaration(key);
   if (b === undefined || b.capture !== undefined || scope.owner() === undefined) return undefined;
+  if (isHanded(key, scope)) return undefined;
   if ((b.kind !== 'local' && b.kind !== 'param') || !cellableKinds.has(b.type.kind)) {
     return undefined;
   }

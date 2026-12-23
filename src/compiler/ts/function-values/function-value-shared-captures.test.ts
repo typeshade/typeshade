@@ -235,6 +235,47 @@ function main(): f32 { const g: array<F, 1> = [sq]; const p = mk(g); p.k = 7.; r
   });
 });
 
+describe('a function that holds the function it is handed (proposal 0162, D5)', () => {
+  const HOLD = `class P { v: f32 = 1.; }
+function hold(f: F, y: f32): f32 { const g = f; return g(y); }
+function both(f: F, h: F, y: f32): f32 { const g = f; h(y); return g(0.); }
+class R { run(f: F, y: f32): f32 { const g = f; return g(y); } }
+`;
+  const holds: readonly [string, string, string][] = [
+    ['a number', 'let o = 1.;', 'o'],
+    ['a class object', 'const o = new P();', 'o.v'],
+    ['an array', 'const o: array<f32, 2> = [1., 2.];', 'o[0]'],
+  ];
+  for (const [what, declared, place] of holds) {
+    const write = `const f = (y: f32): f32 => { ${place} += y; return ${place}; };`;
+    it(`writes ${what} of the caller`, () => {
+      gives(
+        `${HOLD}function main(): f32 { ${declared} ${write} const a = hold(f, 2.); return a + ${place} * 10.; }`,
+        33,
+      );
+    });
+    it(`writes ${what} of the caller through a method`, () => {
+      gives(
+        `${HOLD}function main(): f32 { ${declared} ${write} const r = new R(); const a = r.run(f, 2.); return a + ${place} * 10.; }`,
+        33,
+      );
+    });
+    it(`reads ${what} after another function that it is handed writes it`, () => {
+      gives(
+        `${HOLD}function main(): f32 { ${declared} const h = (y: f32): f32 => ${place}; ${write} const a = both(h, f, 2.); return a + ${place} * 10.; }`,
+        33,
+      );
+    });
+  }
+  it('writes a parameter of the caller that holds a number', () => {
+    gives(
+      `${HOLD}function w(o: f32): f32 { const f = (y: f32): f32 => { o += y; return o; }; const a = hold(f, 2.); return a + o * 10.; }
+function main(): f32 { return w(1.); }`,
+      33,
+    );
+  });
+});
+
 describe('a cell in a counted loop (proposal 0162, D5)', () => {
   const TWO = `const gs: array<F, 2> = [sq, sq];`;
   const read = `return gs[0](0.) + gs[1](0.) * 100.;`;
