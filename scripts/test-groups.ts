@@ -61,6 +61,7 @@ export const NO_INLINING_MOCKS = ['src/fuse.test.ts'];
 // run here and the plugin depends on no wasm package. The server of `packages/mcp` runs under Node
 // too, so that its test starts the bundle as an MCP client does.
 export const NODE = [
+  'packages/mcp/src/native-program.test.ts',
   'packages/mcp/src/server.test.ts',
   'packages/prettier-plugin/src/example-round-trip.test.ts',
   'packages/prettier-plugin/src/prettier-plugin.test.ts',
