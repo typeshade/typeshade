@@ -926,8 +926,9 @@ exponent (a `vec3i` for a `vec3` `x`), `extractBits` and `insertBits` a `u32` of
 `determinant` a matrix. Each builtin has its element kinds: the float ones refuse an integer
 (`sin(vec3i)`, `mix` on integer vectors), `abs`, `min`, `max` and `clamp` take any number, `sign`
 an `f32` or `i32`, the bit builtins an `i32` or `u32`. The diagnostic sits on the offending
-argument. An emulated double follows the same rows: a builtin that takes an `f32` takes an `f64`,
-one that takes a `vec3` takes a `vec3f64`, and an `f32` beside an `f64` widens (§39). The result
+argument. An emulated double follows the same rows: a math builtin that takes an `f32` takes an `f64`,
+one that takes a `vec3` takes a `vec3f64`, and an `f32` beside an `f64` widens. §39 names the
+builtins that refuse a double. The result
 type follows the operand deciding the shape: `dot` of integer vectors is that
 integer, and a written number in the first position takes an integer peer's kind (§13).
 
@@ -6221,8 +6222,9 @@ finite pair is computed when the shader runs.
 
 A `const` of written numbers, constants of `Math` and `TAU` keeps the double for each `f64` that reads
 it (§12): with `const DEG = Math.PI / 180`, `x * DEG` is the same product. A `const` that says no
-type is an `f32` where it calls a builtin or chooses by a condition, as `const R = sqrt(2.)` and
-`const d = near ? 0.1 : 0.2` do. `const R: f64 = sqrt(2.)` keeps the double.
+type is an `f32` where it calls a builtin, raises to a power or chooses by a condition, as
+`const R = sqrt(2.)`, `const Q = Math.PI ** 2` and `const d = near ? 0.1 : 0.2` do.
+`const R: f64 = sqrt(2.)` keeps the double.
 
 A number in `f32(…)` is an `f32`. The call says which precision it means, so `f64(f32(0.1))`
 widens that `f32` exactly, to the pair `(0.10000000149011612, 0.0)`, as `s * f32(0.1)` widens it
@@ -6241,7 +6243,7 @@ keep the explicit conversion. Each is refused without it (Rule 5.3):
 - a typed `f32` as one arm of `?:`, `??` or `select` whose other arm is a double: write `f64(x)`.
 
 A double goes into the place of an `f32` through a conversion too: `f32(a)`, `vec3(w)`, `mat3(n)`. The
-refusal of an operator, an assignment or a declaration names the conversion that compiles:
+refusal of an operator, an assignment or a declaration names the conversion, where one compiles:
 
 ```
 Type mismatch: cannot * mat3x3 and f64. A matrix of f32 is not widened to a matrix of doubles; convert it with mat3x3<f64>(x).
@@ -6321,9 +6323,9 @@ meaning yet (OD-9, OD-12). `docs/gap-register.md` §3.10 has the work that each 
 - an `override` of a double (§15), and a subgroup operation on one (§77);
 - an array of doubles that a kernel function makes and returns (Rule 8.23, §65);
 - a double in the struct of an entry, and a vertex attribute of more than one double (below);
-- a scalar module constant with no finite value, such as `f64(1) / f64(0)` (§22);
+- a scalar module constant with no finite value, such as `f64(1) / f64(0)` (§22) or `sqrt(-1.)`;
 - a host value for a `uniform`, a `storage` binding or a `Buffer` that holds a matrix of doubles
-  (§64, §67);
+  (§64, §67). A kernel function that takes such a matrix runs on the CPU tier (§65);
 - a loop of a kernel function that writes an `array<f64>`, on WebGL2: the call runs on the CPU tier
   (§65);
 - `grad` of a function that computes with doubles.
@@ -6456,6 +6458,7 @@ differ from TypeScript:
   operand either: `x / -0` is `x / 0` there.
 - `min`, `max`, `clamp` and `saturate` of a NaN can give the other operand.
 - `(-Infinity) ** y` is NaN where `y` is not whole.
+- `Math.hypot` of an infinity and a NaN is NaN, as it is for an `f32`.
 
 WGSL guarantees none of this: it lets an implementation give any value where a computation makes an
 infinity (WGSL §15.7.2).

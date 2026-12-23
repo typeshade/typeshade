@@ -62,6 +62,14 @@ describe('the remedy of a builtin with no integer form names the float cast (#61
   });
 });
 
+const program = (expression: string): string => `"use typeshade";
+export function f(
+  x: f32, n: i32, a: f64, u: vec2, v: vec3, k: vec3i, w: vec3f64, m: mat3<f64>, p: mat3,
+): void {
+  const r = ${expression};
+}
+`;
+
 describe('the remedy of a ** whose sides differ fits the sides', () => {
   it.each([
     ['x ** n', 'f32 and i32', 'cast both, e.g. f32(a) ** f32(b)', 'f32(x) ** f32(n)'],
@@ -77,14 +85,46 @@ describe('the remedy of a ** whose sides differ fits the sides', () => {
       'cast both, e.g. vec3f64(v) ** vec3f64(w)',
       'vec3f64(v) ** vec3f64(w)',
     ],
+    [
+      'w ** k',
+      'vec3f64 and vec3i',
+      'cast both, e.g. vec3f64(v) ** vec3f64(w)',
+      'vec3f64(w) ** vec3f64(k)',
+    ],
+    [
+      'v ** a',
+      'vec3 and f64',
+      'cast both, e.g. vec3f64(v) ** vec3f64(w)',
+      'vec3f64(v) ** vec3f64(a)',
+    ],
+    [
+      'x ** w',
+      'f32 and vec3f64',
+      'splat the base, e.g. vec3f64(f64(x)) ** v',
+      'vec3f64(f64(x)) ** w',
+    ],
+    [
+      'w ** n',
+      'vec3f64 and i32',
+      'splat the exponent, e.g. v ** vec3f64(f64(x))',
+      'w ** vec3f64(f64(n))',
+    ],
+    ['w ** 2', 'vec3f64 and f64', 'splat the exponent, e.g. v ** vec3f64(2.)', 'w ** vec3f64(2)'],
   ])('%s, for %s', (written, types, remedy, fixed) => {
-    const program = (expression: string): string =>
-      '"use typeshade";\nexport function f(x: f32, n: i32, a: f64, v: vec3, w: vec3f64): void {\n' +
-      `  const r = ${expression};\n}\n`;
     both(program(written), [
       `${T} Type mismatch: cannot ** ${types}. ** is pow(a, b), which takes two values of one type; ${remedy}.`,
     ]);
     both(program(fixed), []);
+  });
+
+  it.each([
+    ['m ** a', 'mat3x3<f64> and f64'],
+    ['x ** p', 'f32 and mat3x3'],
+    ['w ** u', 'vec3f64 and vec2'],
+  ])('%s has none, and names none', (written, types) => {
+    both(program(written), [
+      `${T} Type mismatch: cannot ** ${types}. ** is pow(a, b), which takes two values of one type.`,
+    ]);
   });
 });
 

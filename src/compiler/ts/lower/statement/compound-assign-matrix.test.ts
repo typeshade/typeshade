@@ -258,7 +258,10 @@ export function f(v: vec3f64, m: mat3<f64>, n: mat2<f64>, k: mat3): void { ${bod
       'cannot *= mat3x3 and mat3x3<f64>. A matrix of doubles is not narrowed to a matrix of f32; convert the value with mat3x3(x).',
     ],
     ['let r = m; r *= v;', 'cannot *= mat3x3<f64> and vec3f64. Types must match.'],
-    ['let r = m; r *= i32(2);', 'cannot *= mat3x3<f64> and i32. Types must match.'],
+    [
+      'let r = m; r *= i32(2);',
+      'cannot *= mat3x3<f64> and i32. A matrix takes a scalar of its own element type. Cast the scalar: f64(x).',
+    ],
     ['let r = m; r /= 2.;', 'cannot /= mat3x3<f64> and f64. Types must match.'],
   ])('refuses on doubles: %s', (body, sentence) => {
     bothRefuse(onDoubles(body), 'TS8003', `Type mismatch: ${sentence}`);

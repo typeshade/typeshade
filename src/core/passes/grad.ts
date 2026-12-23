@@ -68,8 +68,8 @@ export interface GradResult {
  *  component-wise builtins (`sin`, `exp`, `pow`, `mix`, `smoothstep`, `dot`, `length`,
  *  `normalize` and the rest), `if`, `switch` and `for`, and calls to other functions of the module. `floor`, `ceil`, `round`, `trunc`, `sign` and
  *  `step` have a zero derivative. A construct with no derivative rule, a texture sample, a
- *  derivative builtin or a conversion from an `f64` among them, is refused by name when the
- *  parameter reaches it, never given a zero derivative.
+ *  derivative builtin or a conversion from an `f64` among them, is refused by name when it
+ *  stands between the parameter and the result, never given a zero derivative.
  *
  *  Exported from `typeshade`.
  *

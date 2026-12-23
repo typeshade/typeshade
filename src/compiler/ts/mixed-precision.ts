@@ -1,4 +1,13 @@
-import { f32T, f64T, isF64, isVec, isVec64, type ShaderType } from '../../core/ir/types.js';
+import {
+  f32T,
+  f64T,
+  isF64,
+  isMat64,
+  isScalar,
+  isVec,
+  isVec64,
+  type ShaderType,
+} from '../../core/ir/types.js';
 import { authorTypeText } from './context.js';
 import { arithmeticOf, operatorType } from './operand-types.js';
 import { logicalTypeKey as typeKey } from './optional.js';
@@ -33,20 +42,50 @@ function vectorPairMismatch(op: string, left: ShaderType, right: ShaderType): st
   if (other.n !== doubles.n) return 'Vectors must have the same size.';
   if (isVec64(other) || other.elem === 'f32') return undefined;
   const reason = 'Vectors must have the same element type';
-  return doubles === right && !takesEitherSide(op)
-    ? `${reason}; convert the value with ${authorTypeText(left)}(x).`
-    : `${reason}; convert it with ${authorTypeText(doubles)}(x).`;
+  if (doubles === left || takesEitherSide(op)) {
+    return `${reason}; convert it with ${authorTypeText(doubles)}(x).`;
+  }
+  return other.elem === 'bool' && arithmeticOf(op) !== undefined
+    ? `${reason}.`
+    : `${reason}; convert the value with ${authorTypeText(left)}(x).`;
+}
+
+const isNumber = (t: ShaderType): boolean => isF64(t) || (isScalar(t) && t.scalar !== 'bool');
+
+function matrixPairMismatch(op: string, left: ShaderType, right: ShaderType): string | undefined {
+  const [matrix, other] = isMat64(left) ? [left, right] : [right, left];
+  if (!isMat64(matrix) || (other === left && !takesEitherSide(op))) return undefined;
+  const to: ShaderType | undefined = isVec(other)
+    ? { kind: 'vec64', n: other.n }
+    : isNumber(other)
+      ? f64T
+      : undefined;
+  if (to === undefined) return undefined;
+  if (!takes(op, other === left ? to : left, other === right ? to : right)) return undefined;
+  const call = `${authorTypeText(to)}(x)`;
+  return isVec(other)
+    ? `A matrix of doubles takes a vector of doubles; convert it with ${call}.`
+    : `A matrix takes a scalar of its own element type. Cast the scalar: ${call}.`;
+}
+
+function lanePairMismatch(op: string, left: ShaderType, right: ShaderType): string | undefined {
+  const [vector, lane] = isVec(left) || isVec64(left) ? [left, right] : [right, left];
+  if (vector === right && !takesEitherSide(op)) return undefined;
+  const own = isVec64(vector) ? 'f64' : isVec(vector) && isF64(lane) ? vector.elem : 'bool';
+  if (!isNumber(lane) || own === 'bool') return undefined;
+  const cast = `${own}(x)`;
+  if (arithmeticOf(op) !== undefined) {
+    return `A vector takes a scalar of its own element type. Cast the scalar: ${cast}.`;
+  }
+  return (
+    `A vector ${isVec64(vector) ? 'of doubles ' : ''}combines with a scalar only through ` +
+    `+ - * / %; splat the scalar with ${authorTypeText(vector)}(${cast}) to get a vector.`
+  );
 }
 
 const NOUNS = { mat: 'matrix', vec: 'vector', vec64: 'vector' } as const;
 
-export function mixedPrecisionMismatch(
-  op: string,
-  left: ShaderType,
-  right: ShaderType,
-): string | undefined {
-  const vectors = vectorPairMismatch(op, left, right);
-  if (vectors !== undefined) return vectors;
+function precisionMismatch(op: string, left: ShaderType, right: ShaderType): string | undefined {
   if (holdsDoubles(left) === holdsDoubles(right)) return undefined;
   const narrows = holdsDoubles(right) && !takesEitherSide(op);
   const from = narrows || holdsDoubles(left) ? right : left;
@@ -63,4 +102,17 @@ export function mixedPrecisionMismatch(
   return narrows
     ? `A ${noun} of doubles is not narrowed to a ${noun} of f32; convert the value with ${call}.`
     : `A ${noun} of f32 is not widened to a ${noun} of doubles; convert it with ${call}.`;
+}
+
+export function mixedPrecisionMismatch(
+  op: string,
+  left: ShaderType,
+  right: ShaderType,
+): string | undefined {
+  return (
+    vectorPairMismatch(op, left, right) ??
+    precisionMismatch(op, left, right) ??
+    matrixPairMismatch(op, left, right) ??
+    lanePairMismatch(op, left, right)
+  );
 }

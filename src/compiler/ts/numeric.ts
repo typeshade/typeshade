@@ -4,23 +4,12 @@ import { logicalTypeKey as typeKey } from './optional.js';
 import type { Expression } from 'typescript/ast';
 import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
-import {
-  boolT,
-  f32T,
-  f64T,
-  i32T,
-  u32T,
-  isF64,
-  isScalar,
-  isVec,
-  isVec64,
-} from '../../core/ir/types.js';
+import { boolT, f32T, f64T, i32T, u32T, isF64, isScalar, isVec } from '../../core/ir/types.js';
 import { fitsTarget, foldNumericLit, retargetIntLit } from './lit-coerce.js';
 import { retargetF64DeclaredLit } from './written-literal.js';
 import { holdsDoubles } from './widen-to-double.js';
 import { authorTypeText } from './context.js';
-import { mixedPrecisionMismatch, takesEitherSide } from './mixed-precision.js';
-import { arithmeticOf } from './operand-types.js';
+import { mixedPrecisionMismatch } from './mixed-precision.js';
 import { F32_MAX } from '../../core/f32-max.js';
 import { wrapInt } from '../../core/passes/opt/expr-utils.js';
 import { noteDemand } from './use-inference.js';
@@ -37,8 +26,6 @@ export function isNumericScalarType(t: ShaderType): boolean {
   const k = typeKey(t);
   return k === 'f32' || k === 'i32' || k === 'u32';
 }
-
-const isNumber = (t: ShaderType): boolean => isNumericScalarType(t) || isF64(t);
 
 export function literalPeerType(peer: ShaderType): ShaderType {
   if (isVec(peer)) return peer.elem === 'f32' ? f32T : peer.elem === 'i32' ? i32T : u32T;
@@ -100,18 +87,8 @@ export function numericMismatch(op: string, left: ShaderType, right: ShaderType)
   }
   const mixed = mixedPrecisionMismatch(op, left, right);
   if (mixed !== undefined) return `Type mismatch: cannot ${op} ${pair}. ${mixed}`;
-  const [vec64, lane] = isVec64(left) ? [left, right] : [right, left];
-  if (isVec64(vec64) && isNumber(lane) && (vec64 === left || takesEitherSide(op))) {
-    return (
-      `Type mismatch: cannot ${op} ${pair}. ` +
-      (!isF64(lane) && typeKey(lane) !== 'f32' && arithmeticOf(op) !== undefined
-        ? `A vector takes a scalar of its own element type. Cast the scalar: f64(x).`
-        : `A vector of doubles combines with a scalar only through + - * / %; ` +
-          `splat the scalar with vec${vec64.n}f64(f64(x)) to get a vector.`)
-    );
-  }
   const [vec, scalar] = isVec(left) ? [left, right] : [right, left];
-  if (isVec(vec) && isNumber(scalar) && !(assign && vec === right)) {
+  if (isVec(vec) && isNumericScalarType(scalar) && !(assign && vec === right)) {
     const splat = `vec${vec.n}${VEC_CTOR_SUFFIX[vec.elem]}(x)`;
     if (typeKey(scalar) === vec.elem) {
       return (

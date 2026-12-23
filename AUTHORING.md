@@ -1759,8 +1759,9 @@ vector parameter, pass `{ direction: [...] }` and the result is the derivative a
 A construct with no derivative rule is refused with `SD0118` naming it, a texture sample, a
 derivative builtin, a conversion from an `f64` or a struct the parameter would flow into among
 them, and only when the parameter reaches it; the pass never returns a zero derivative it did not
-derive. The generated function is checked against a central finite difference on the oracle, which
-is how to check one of your own.
+derive. A conversion from an `f64` is refused only when the result reads its value too. The
+generated function is checked against a central finite difference on the oracle, which is how to
+check one of your own.
 
 `grad(m, fn, wrt, { mode: 'reverse' })` differentiates with respect to every name of `wrt` at
 once (change 0056). The new function, `<fn>_vjp` by default, takes the same arguments followed
@@ -2796,8 +2797,9 @@ value the compiler cannot see through those terms: a 1 read from a texture. Any 
 f64 arithmetic calls one of those helpers gets a `texture_2d<f32>` binding named `_fp64`
 injected for it, at group 0 and the first free binding, and it appears in `reflect()` as an
 ordinary 2D texture. A module that only compares or negates f64 values, converts them from and to
-`f32`, or multiplies them by a power-of-two literal calls none of them and gets no binding, so a
-host reads `reflect()` rather than binding `_fp64` to every pipeline. The host binds a 1 by 1
+`f32`, or multiplies a scalar, a vector or a named matrix of them by a power-of-two literal calls
+none of them and gets no binding, so a host reads `reflect()` rather than binding `_fp64` to every
+pipeline. The host binds a 1 by 1
 texture whose texel reads exactly 1.0, white RGBA8 or R32F holding 1.0.
 The value lives in a texture because some drivers specialize a pipeline on the uniform
 values they observe and re-optimize it, which folds the correction terms away again; no
@@ -2884,8 +2886,8 @@ three or four under std140. A vector vertex attribute would need two slots and i
 ### What it costs
 
 One f64 operation is many operations on 32-bit words. The table counts those of the emitted WGSL,
-where a division and a root count 4. The `'integer'` flavor, which an Apple GPU takes, has a column
-of its own:
+where a division and a root count 4 and another builtin counts 8. The `'integer'` flavor, which an
+Apple GPU takes, has a column of its own:
 
 | Form      | `'float'` | `'integer'` |
 | --------- | --------- | ----------- |
