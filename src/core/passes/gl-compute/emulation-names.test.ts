@@ -3,7 +3,8 @@ import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../../../testing/both-halves.js';
 import { buildGlCompute } from '../gl-compute.js';
 import type { ModuleDecl } from '../../ir/nodes.js';
-import { clearEmulationNames, takesEmulationName } from './emulation-names.js';
+import { clearEmulationNames } from './emulation-names.js';
+import { takesEmulationName } from './emulation-prefix.js';
 
 const NAMES = [
   '_phLoad',

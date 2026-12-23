@@ -1,7 +1,6 @@
 // Implements: Rule 8.23 (docs/language-design.md; traced in reqs/).
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import { eachExpr } from '../../../../core/ir/visit.js';
-import { writesName } from '../../../../core/passes/name-writes.js';
 
 const ARITHMETIC: ReadonlySet<string> = new Set(['+', '-', '*', '/', '%']);
 const CASTS: ReadonlySet<string> = new Set(['u32', 'i32', 'f32']);
@@ -90,8 +89,7 @@ export function readersOf(stub: FuncDecl, param: string): Readable {
     else if (p.type.kind !== 'texture' && p.type.kind !== 'collection') values.add(p.name);
   }
   const lets = new Map<string, Expr>();
-  for (const st of stub.body)
-    if (st.s === 'let' && !writesName(stub.body, st.name)) lets.set(st.name, st.expr);
+  for (const st of stub.body) if (st.s === 'let') lets.set(st.name, st.expr);
   return { values, arrays, lets, needed: new Set() };
 }
 

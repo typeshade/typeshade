@@ -14,7 +14,10 @@ export class GlState {
   readonly provokingVertex: ProvokingVertex | null;
   readonly baseVertex: BaseVertexExtension | null;
   scratchIndices: WebGLBuffer | undefined;
+  emptyVertexArray: WebGLVertexArrayObject | undefined | null;
+  #polygonMode: PolygonModeExtension | undefined | null;
   readonly extensions = new Set<string>();
+  #multisampledScreen: boolean | undefined;
   #screen: { tex: WebGLTexture; w: number; h: number } | undefined;
 
   constructor(readonly gl: GL) {
@@ -46,6 +49,21 @@ export class GlState {
     gl.samplerParameteri(this.nearest, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   }
 
+  get polygonMode(): PolygonModeExtension | null {
+    if (this.#polygonMode === undefined)
+      this.#polygonMode = this.gl.getExtension('WEBGL_polygon_mode') as PolygonModeExtension | null;
+    return this.#polygonMode;
+  }
+
+  get multisampledScreen(): boolean {
+    if (this.#multisampledScreen === undefined) {
+      const gl = this.gl;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      this.#multisampledScreen = (gl.getParameter(gl.SAMPLES) as number) > 0;
+    }
+    return this.#multisampledScreen;
+  }
+
   screen(): { tex: WebGLTexture; w: number; h: number } {
     const gl = this.gl;
     const w = gl.drawingBufferWidth;
@@ -60,6 +78,12 @@ export class GlState {
     }
     return this.#screen;
   }
+}
+
+export interface PolygonModeExtension {
+  readonly POLYGON_MODE_WEBGL: number;
+  readonly FILL_WEBGL: number;
+  polygonModeWEBGL(face: number, mode: number): void;
 }
 
 interface ProvokingVertex {

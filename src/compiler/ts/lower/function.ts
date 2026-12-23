@@ -31,7 +31,6 @@ import type {
 } from '../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { f32T, voidT, type ShaderType } from '../../../core/ir/types.js';
-import { guardKernelBody } from '../../../core/passes/kernel-stores.js';
 import { hasNoWrittenResult, noteCarriedReturn, unpeekedReads } from '../abstract-const.js';
 import { TS_CODES } from '../codes.js';
 import { closeFallThrough } from './fall-through.js';
@@ -44,7 +43,7 @@ import {
   type CaptureKey,
 } from '../context.js';
 import { checkDefiniteAssignment } from '../definite.js';
-import { diagnosticAtSpan, makeDiagnostic, noteUse } from '../diagnostic.js';
+import { diagnosticAtSpan, noteUse } from '../diagnostic.js';
 import { instanceUsesOf } from '../generic-structs.js';
 import { currentTypeArguments, instanceName, withTypeArguments } from '../generics.js';
 import { copyTagOf, takesWidthCopies } from '../implicit-parameters.js';
@@ -134,8 +133,6 @@ import {
 } from './function-signature/workgroup.js';
 import { writtenDecoratorsOf } from '../attribute-types.js';
 import { functionParams, functionTypeOf, shapeOf, type FunctionShape } from './function-types.js';
-import { inlineKernelMethods, type KernelInlineGap } from './kernel-methods.js';
-import { countPushedLengths, pushedParams } from './kernel-push.js';
 import { aliasAt, bindLocal, collectLocalFunctions, declarationsIn } from './local-functions.js';
 import { enterLocalFunctionScope } from './local-functions/enter-scope.js';
 import {
@@ -182,8 +179,7 @@ import {
   takenNames,
 } from './function/taken-names.js';
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
-import { settleBodies } from './function/settle-bodies.js';
-import { quietRepeats } from './made-array/settle.js';
+import { settleLoops } from './settle-loops.js';
 import { InstanceSaid } from './function/instance-said.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
@@ -1614,7 +1610,15 @@ export function lowerSourceFunctions(
       );
   }
   fillLifted(lifted, sourceFile, diagnostics);
-  settleBodies(funcs, callees, file, sourceFile, diagnostics, { bindings, vars });
+  propagateCaptureRefs(
+    [...file.captures.keys()].flatMap((n) => {
+      const f = callees.get(n);
+      return f === undefined ? [] : [f];
+    }),
+    callees,
+    file,
+  );
+  settleLoops(funcs, sourceFile, diagnostics);
   sayInherited(inheritedSaid, funcs, new Set(classFns.map((cf) => cf.stub)), diagnostics);
   checkEntryStageUses(funcs, vars, bindings, nodeByName, sourceFile, diagnostics);
   checkDefiniteAssignment(sourceFile, diagnostics);
@@ -1651,7 +1655,6 @@ export function lowerFunctionDeclaration(
   const table = callees ?? new Map<string, FuncDecl>();
   if (!table.has(stub.name)) table.set(stub.name, stub);
   fillFunctionBody(node, stub, sourceFile, diagnostics, table);
-  settleBodies([stub], table, fileFunctionsOf(table), sourceFile, diagnostics);
   return stub;
 }
 
@@ -1662,7 +1665,6 @@ export function fillFunctionBody(
   const fill = (): void => unpeekedReads(() => fillFunctionBodyNow(...args));
   if (home === undefined) fill();
   else inCopy(home, fill);
-  quietRepeats(args[1], args[2], args[3]);
 }
 
 function fillFunctionBodyNow(
@@ -1815,35 +1817,11 @@ function fillFunctionBodyNow(
     body = [...prologue, ...body];
   }
   body = [...locals, ...body];
-  const kernelMethodNames = new Map<string, string>();
-  if (stub.kernel === true) {
-    const gaps: KernelInlineGap[] = [];
-    body = inlineKernelMethods(
-      body,
-      stub.params.map((p) => p.name),
-      gaps,
-      kernelMethodNames,
-    );
-    for (const g of gaps) {
-      diagnostics.push(
-        makeDiagnostic(
-          sourceFile,
-          node,
-          g.why === 'return'
-            ? `A method on an array of "${shown ?? stub.name}" hands its elements to a function that returns from inside its body. On a kernel function's array the function is written into the loop: end it with one return.`
-            : `A method on an array of "${shown ?? stub.name}" is called in a loop's header, where it would run on every iteration. Read it into a const before the loop.`,
-          TS_CODES.UNSUPPORTED,
-        ),
-      );
-    }
-    body = countPushedLengths(body, pushedParams(body));
-    body = guardKernelBody({ params: stub.params, body });
-  }
   (stub as { body: readonly Stmt[] }).body = body;
   // Implements: Rule 8.22
   if (stub.kernel === true)
     kernelSourceNames.set(stub, {
-      locals: new Map([...scope.sourceNames(), ...kernelMethodNames]),
+      locals: new Map(scope.sourceNames()),
       ...writtenModuleNames(scope, sourceFile),
     });
   if (node.type === undefined) recordInferredReturn(sourceFile, node, stub.ret);

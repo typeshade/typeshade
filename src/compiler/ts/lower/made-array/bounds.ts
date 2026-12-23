@@ -4,7 +4,7 @@ import type { SourceSpan } from '../../../../core/ir/span.js';
 import { u32T } from '../../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../../../core/ir/visit.js';
 import { storeAfterLoops } from '../../../../core/passes/kernel-stores.js';
-import { writesName } from '../../../../core/passes/name-writes.js';
+import { localsWrittenIn } from '../../../../core/passes/opt/expr-utils.js';
 import { describeRead } from '../../kernel-loops.js';
 
 type ForStmt = Stmt & { s: 'for' };
@@ -45,7 +45,9 @@ function countsUpToLength(loop: ForStmt, name: string, param: string): boolean {
   if (len.op !== 'call' || len.fn !== 'pushCount' || !isGrown(len.args[0]!, param)) return false;
   const init = loop.init;
   const unsigned = init.s === 'var' && init.type.kind === 'scalar' && init.type.scalar === 'u32';
-  return (unsigned || (c.start !== undefined && c.start >= 0)) && !writesName(loop.body, name);
+  return (
+    (unsigned || (c.start !== undefined && c.start >= 0)) && !localsWrittenIn(loop.body).has(name)
+  );
 }
 
 function proven(place: Expr & { op: 'index' }, w: Walk): boolean {

@@ -237,3 +237,19 @@ export function shared(n: u32): P[] {
     expect(madeOf(facesOf(STORES).get(name)!)!.share).toBe('unwritten');
   });
 });
+
+describe('a store after the loops into an array parameter', () => {
+  it('calls the function in its index once', async () => {
+    const program = await load(`"use typeshade";
+export function store(out: array<u32>, n: u32): void {
+  let m: u32 = n;
+  const f = (): u32 => { m += 1; return m; };
+  out[f()] = 5;
+  out[0] = m;
+}`);
+    const out = new Uint32Array([1, 1, 1, 1]);
+    await program.call['store']!(out, 0);
+    program.dispose();
+    expect([...out]).toEqual([1, 5, 1, 1]);
+  });
+});

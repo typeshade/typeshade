@@ -80,8 +80,8 @@ export function guardProducers(m: ModuleDecl): ModuleDecl {
     const body = guardEveryBlock(f.body, {
       safe,
       safeFns,
-      counter: { n: firstFreeGuardNumber(f) },
       writes,
+      counter: { n: firstFreeGuardNumber(f) },
     });
     if (body === f.body) return f;
     changed = true;

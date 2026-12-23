@@ -3,7 +3,8 @@ import { isGlslReserved } from '../backends/glsl-sanitize.js';
 import type { BindingDecl, Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
 import { u32T } from '../ir/types.js';
-import { mapStmtExpr } from '../ir/visit.js';
+import { eachStmtExpr, mapStmtExpr } from '../ir/visit.js';
+import { functionsReadingArrays } from './kernel-lower/gl-closures.js';
 import { freshSpelling } from './variable-names.js';
 import { KERNEL_WORKGROUP } from '../kernel-tree.js';
 import { GL_DISPATCH, GL_START } from '../gl-host-uniforms.js';
@@ -295,34 +296,19 @@ export function lowerKernelGl(
         field: name,
       };
     };
-    const body = (
-      [
-        { s: 'let', name: '_k', expr: gidX },
-        {
-          s: 'if',
-          arms: [
-            {
-              cond: { op: 'compare', type: boolT, cop: '>=', a: kRef, b: count },
-              body: [{ s: 'return' }],
-            },
-          ],
-        },
-        ...iterationOf(c, undefined, []).map(toTexel),
-      ] satisfies Stmt[]
-    ).map((s) => mapStmt(s, (e) => mapExpr(e, lengthUniform)));
-    // What the body reads of the arrays: each is a data texture of its name.
-    const read = new Set<string>();
-    const names = new Set(arrays.map((p) => glNames.get(p.name) ?? p.name));
-    const see = (e: Expr): void => {
-      if (e.op === 'varref' && names.has(e.name)) read.add(e.name);
-      forEachChild(e, see);
-    };
-    body.forEach((s) =>
-      mapStmt(s, (e) => {
-        see(e);
-        return e;
-      }),
-    );
+    const body = [
+      { s: 'let', name: '_k', expr: gidX },
+      {
+        s: 'if',
+        arms: [
+          {
+            cond: { op: 'compare', type: boolT, cop: '>=', a: kRef, b: count },
+            body: [{ s: 'return' }],
+          },
+        ],
+      },
+      ...iterationOf(c, undefined, []).map(toTexel),
+    ] satisfies Stmt[];
     const entry: FuncDecl = {
       name: `${f.name}_gl${loopNo - 1}`,
       params: [{ name: '_gid', type: vec3uT, builtin: 'global_invocation_id' }],
@@ -333,6 +319,17 @@ export function lowerKernelGl(
       workgroupSize: KERNEL_WORKGROUP,
       attrs: [`@compute @workgroup_size(${KERNEL_WORKGROUP})`],
     };
+    const read = new Set<string>();
+    const names = new Set(arrays.map((p) => glNames.get(p.name) ?? p.name));
+    const see = (e: Expr): void => {
+      if (e.op === 'varref' && names.has(e.name) && isRuntimeArray(e.type)) read.add(e.name);
+      forEachChild(e, see);
+    };
+    const measured = functionsReadingArrays(m, entry, arrays, glNames).map((x): FuncDecl => ({
+      ...x,
+      body: x.body.map((s) => mapStmt(s, (e) => mapExpr(e, lengthUniform))),
+    }));
+    for (const x of measured) for (const s of x.body) eachStmtExpr(s, see);
     const module: ModuleDecl = {
       consts: m.consts,
       structs: [
@@ -377,7 +374,7 @@ export function lowerKernelGl(
           type: outT,
         },
       ],
-      funcs: [...m.funcs.filter((x) => x.kernel !== true && x.stage === undefined), entry],
+      funcs: measured,
       overrides: m.overrides ?? [],
       vars: (m.vars ?? []).filter((x) => x.space !== 'workgroup'),
     };

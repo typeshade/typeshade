@@ -1,13 +1,12 @@
 import { pixelState } from '../../core/gl-default-state.js';
+import { dataTextureSize } from '../../core/gl-texture-size.js';
 import type { GlBuffer } from './handles.js';
 import type { GL } from './types.js';
 
-export const DATA_WIDTH = 2048;
+export const STORAGE_BUFFER = 'A storage buffer';
 
 export function dataTexture(gl: GL, elem: 'f32' | 'i32' | 'u32', bytes: Uint8Array): WebGLTexture {
-  const words = Math.max(1, Math.ceil(bytes.byteLength / 4));
-  const w = Math.min(words, DATA_WIDTH);
-  const h = Math.ceil(words / w);
+  const { w, h } = dataTextureSize(gl, Math.ceil(bytes.byteLength / 4), STORAGE_BUFFER);
   const data = new Uint8Array(w * h * 4);
   data.set(bytes);
   const [internal, fmt, type, view] =

@@ -1,10 +1,10 @@
 // Implements: Rule 7.5 (docs/language-design.md; traced in reqs/).
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { CmpOp, Expr, Stmt } from '../../../core/ir/nodes.js';
-import { eachOperand } from '../../../core/passes/access.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { TS_CODES, type TsCode } from '../codes.js';
-import { collectMutatedRoots } from '../../../core/passes/opt/expr-utils.js';
+import { localsWrittenIn } from '../../../core/passes/opt/expr-utils.js';
+import { eachBoundRead } from './settle-counted.js';
 import { foldConstNumber } from './fold-const.js';
 import { readCond } from './exit-compare.js';
 import { readStep, stepText, forUpdateRefusal, stalls, type Step } from './step.js';
@@ -127,8 +127,7 @@ export function boundWrittenIn(
 ): string | undefined {
   const exit = readCond(cond, name, scope);
   if (!exit || exit.value !== undefined) return undefined;
-  const written = new Set<string>();
-  collectMutatedRoots(body, written, undefined);
+  const written = localsWrittenIn(body);
   let hit: string | undefined;
   eachBoundRead(exit.bound, (x) => {
     if (hit !== undefined) return;
@@ -137,13 +136,6 @@ export function boundWrittenIn(
     }
   });
   return hit;
-}
-
-export function eachBoundRead(e: Expr, visit: (e: Expr) => void): void {
-  visit(e);
-  eachOperand(e, (c, access) => {
-    if (access !== 'length') eachBoundRead(c, visit);
-  });
 }
 
 function runtimeHeader(

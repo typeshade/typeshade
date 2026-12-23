@@ -148,3 +148,22 @@ export function checkStructBuiltinFields(
     checkBuiltinStage(diagnostics, sourceFile, node, field.builtin, stage, direction);
   }
 }
+
+export function refuseComputeResult(
+  ret: ShaderType,
+  entry: string,
+  anchor: Node,
+  sourceFile: SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  if (typeKey(ret) === 'void') return false;
+  pushDiag(
+    diagnostics,
+    sourceFile,
+    anchor,
+    `Entry function "${entry}" is a compute entry, and a compute entry returns nothing ` +
+      `(WGSL): it returns ${authorTypeText(ret)}. Write the value to a storage binding.`,
+    TS_CODES.RETURN_SHAPE,
+  );
+  return true;
+}
