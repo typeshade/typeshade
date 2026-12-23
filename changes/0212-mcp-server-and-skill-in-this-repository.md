@@ -125,7 +125,12 @@ repository's `tsconfig.json`:
 
 - `workspace.ts` and `documents.ts` import `node:fs`, `node:path` and `node:crypto`. The library
   build refuses them. So `src/mcp/` declares a file-system interface (read, real path, kind, list,
-  hash), and `packages/mcp` implements it. `src/cli/` does the same with `CliHost`.
+  hash), and `packages/mcp` implements it. `src/cli/` does the same with `CliHost`. The path
+  operations of `workspace.ts` are a pure module, as `src/cli/paths.ts` is, or part of the
+  interface.
+- `compiler.ts` of the server re-exports the bare names `typeshade`, `typeshade/debug` and
+  `typeshade/language-service`. In `src/mcp/` those become relative imports, so that the layer
+  policy sees them.
 - `documents.ts` of the tsserver plugin names `ts.IScriptSnapshot`, which TypeScript 7.1 does not
   have. `SyncHost` declares its own snapshot type.
 - The stricter compiler options report more than 20 errors.
@@ -177,9 +182,16 @@ unpacked, 5 files. `typescript` adds its native program for the machine (30 MB o
 At `d11ea242`,
 `bun build` of the same entry gives 4.83 MB. The new tarball also holds the skill, 160 KB unpacked.
 
+**The release of `0.3.0` moves users from TypeScript 5 to 7.1.** `@typeshade/mcp@0.2.0` on npm
+depends on `typescript` `>=5.0.0 <6`. vscode-typeshade #79 moved its `main` to 7.1.2 after that
+release. vscode-typeshade #81 reports that on 7.1 the server exits when the system refuses to run
+TypeScript's native program. So **#81 is fixed before the `mcp-v0.3.0` tag** (M2): the server stays
+up, and a tool that needs the compiler answers with the reason.
+
 ### D4. Version
 
-`@typeshade/mcp` keeps its own version. The next one is `0.3.0`.
+`@typeshade/mcp` keeps its own version. The next one is `0.3.0`. The tree holds `0.2.0` through
+M1, and M2 sets `0.3.0`. No path of this repository publishes the package before M2.
 
 The number of `typeshade` is not available. npm holds `@typeshade/mcp` 0.1.0, 0.1.1 and 0.2.0,
 and `typeshade` publishes 0.1.0 first (OD-15). Question 2.
@@ -194,7 +206,7 @@ content. Cost: a compiler release needs a new version in `packages/mcp`. The ser
 approval on 2026-12-23 (Question 4). The orchestrating session releases when the language that
 `main` accepts differs from the last release: a merged change with a new rule, form, code or name.
 It releases at most once a week, and also with each compiler release. It reports each release after
-it.
+it. A fix of the server alone is not in this trigger. A release for one needs the owner's word.
 
 ### D5. Publication
 
@@ -214,6 +226,10 @@ skips a tag that begins `mcp-`.
 
 - `verify` and each job of a release get a condition, so that a release tagged `mcp-` runs nothing.
 - The tag path checks that the tag is `mcp-v` and the version of `packages/mcp`.
+- `workflow_dispatch` gets an input that selects the path. Today it has `dry_run` only, so no dry
+  run can reach the tag path.
+- The job compares all three packages with npm before the first upload. Today it compares and
+  uploads one package at a time.
 - The tag path does not pack, require or publish `typeshade` and `@typeshade/cli`. Today the job
   stops when `@typeshade/cli` is not on npm, and it is not there.
 - Both paths check out the whole history and check that the commit is on `main`.
@@ -313,7 +329,8 @@ Today's sources cover 6.5 KB, or 5%. With the cause and fix texts in the compile
 `docs/language-service-api.md` holds a table of codes with a description of its own, for 33 of the
 52 codes. The owner chose one table in the compiler, with one entry for each code (Question 3). It
 generates the skill's table and the table of `docs/language-service-api.md`, so that no third copy
-appears.
+appears. The two tables differ: the skill has a short cause and fix, and the document has a longer
+meaning with rule numbers. An entry holds all three, so that neither table loses text.
 
 A generator writes the parts, and a test fails when a committed part differs from its source. The
 hand-written rest is held as today: each `"use typeshade"` block compiles, each code is listed, and
@@ -332,7 +349,9 @@ The files exist in both `main` branches between two merges.
    - delete `packages/mcp-server/`, `plugins/` and `docs/agents.md`;
    - point the marketplace entry at the commit of step 1 (D6);
    - update `README.md`, `CLAUDE.md`, the build, type check, test and lock files.
-4. Move the open issue vscode-typeshade #81 (the server ends when the system blocks the native
+4. Merge in typeshade.github.io, with step 3 or before it: the link to the server's README and
+   the repository of the server (D9). Step 3 deletes the target of that link.
+5. Move the open issue vscode-typeshade #81 (the server ends when the system blocks the native
    TypeScript program) to this repository.
 
 From step 1 until the registration of M2, nobody can release `@typeshade/mcp`. A fix such as #81
@@ -354,7 +373,8 @@ vscode-typeshade #84 asked for the bundled compiler version in the server info. 
 | `docs/language-service-api.md`, section 5                  | It places the MCP server in vscode-typeshade: place it here               |
 | `docs/language-service-api.md`, section 10, items 9 and 12 | They say that no MCP adapter exists: correct both                         |
 | `src/language-service/check.ts`, a doc comment             | "the MCP server of this repository"                                       |
-| `docs/agents.md` of vscode-typeshade                       | Moves here as `docs/agents.md`, with sections 1 and 6 rewritten           |
+| `docs/agents.md` of vscode-typeshade                       | Moves here. Sections 1 and 6 and each reference to that repository change |
+| The server's README and the skill's `language.md`          | Each reference to a file of vscode-typeshade changes                      |
 | `typeshade.github.io`: `en.ts`, `ko.ts`, `links.ts`        | The repository of the server, and the README link, which would break      |
 | Proposals 0197 and 0205                                    | Unchanged. Each states a fact of its date                                 |
 
@@ -403,7 +423,8 @@ Alternatives:
 - **OD-3.** The language does not grow. A user's configuration does not change.
 - **OD-4.** This proposal shows an example before and after.
 - **OD-6.** Nothing is released, so the move owes no warning release.
-- **OD-14.** Publishing and the deletion of a publisher cannot be undone, so the owner sees them.
+- **OD-14.** The owner sees the deletion of a publisher before it (D5, step 13). Publishing follows
+  the standing approval of Question 4 and is reported after it.
 - **OD-15.** `typeshade` 0.1.0 is published later, so D4 does not change its number.
 - **OD-20.** The ambient library's TSDoc is a source for D7.
 
@@ -419,12 +440,17 @@ moves a tool, and adds two exports for hosts, `DocumentSync` and `SyncHost`.
 - **exports.** `DocumentSync` and `SyncHost` join `./language-service`. `src/__api__/surface.md`
   changes.
 - **`package.json`.** Development dependencies for the server's tests. `exports` does not change.
-- **The gates of a new directory.** A row `mcp` in `scripts/code-shape/layer-order.json` and the
-  matching zone in `bunfig.toml`; without the row the layer test passes without a check. An
+- **The gates of a new directory.** A row `mcp` in `scripts/code-shape/layer-order.json`
+  (`core`, `compiler`, `language-service`, `debug`) and the matching zone in `bunfig.toml`; without
+  the row the layer test passes without a check. `server.test.ts` in `scripts/test-groups.ts`. An
   `exclude` line of `tsconfig.json` for the fixtures. A build of `packages/mcp` in the unit shards.
 - **`src/mcp/`.** The moved code follows the rules of `src/`. `tools.ts` (485 lines) and `run.ts`
   (412 lines) are over the limit of 400, so each splits. The comments go (CLAUDE.md, Comments).
-- **`.github/workflows/publish.yml` and `RELEASING.md`.** D5.
+- **`.github/workflows/publish.yml` and `RELEASING.md`.** D5. `RELEASING.md` also records the
+  standing approval of releases, with its date and the cadence of D4.
+- **D7, at M4.** A new table under `src/compiler/ts/`, in a module that `compile()` does not
+  import, so that no browser bundle grows. The generator, its test, the skill's references and the
+  table of codes in `docs/language-service-api.md`.
 - **Documents.** D9, `README.md` (how to install the server and the plugin), `AGENTS.md`.
 
 ### Tests that move
@@ -437,6 +463,12 @@ moves a tool, and adds two exports for hosts, `DocumentSync` and `SyncHost`.
 | `mcp-server/src/server.test.ts`         | 212   | `packages/mcp/src/`     | It imports fixtures of `src/mcp/`, and needs a build       |
 | `mcp-server/src/skill.test.ts`          | 219   | `packages/mcp/src/`     | Paths. The marketplace check stays in vscode-typeshade     |
 | `tsserver-plugin/src/documents.test.ts` | 135   | `src/language-service/` | It uses classic `typescript` and two helpers of the plugin |
+
+The six files import `vitest`, which this repository does not have, so each moves to `bun:test`.
+`tools.test.ts` uses the real disk, so it gets a Node implementation of the file-system interface.
+`server.test.ts` starts the server with the runtime of the test. Under Bun the compiler never takes
+the native transport, which users run. So `server.test.ts` joins `NODE` of
+`scripts/test-groups.ts`, and the publish job runs it under Node too.
 
 ### CI cost
 
@@ -452,18 +484,18 @@ Measured on 2026-12-23 on a 4-core Linux container, Bun 1.5.0 (`.bun-version`), 
 The tests ran in vscode-typeshade after a `bun install` in its compiler submodule, with no source
 change. For scale, the three unit shards of one pull request run here took 331, 450 and 763 s (run
 `51253943766`). The expected cost is about 10 s of test time for each compiler pull request. The
-time on a GitHub runner is not measured.
+time on a GitHub runner is not measured, and no run under `node --test` is measured.
 
 ### Milestones
 
 Each one stands alone. M3 was the deferred item of D2. It is not approved, and its number is not
 used again.
 
-| Milestone | Delivers                                                                          | A user gets                                  |
-| --------- | --------------------------------------------------------------------------------- | -------------------------------------------- |
-| M1        | D8, D9. The server and skill are tested on each pull request                      | No change: server 0.2.0 and its skill        |
-| M2        | D5, the owner's registration, `0.3.0`, the npm plugin source, the release cadence | A server and a skill of the current compiler |
-| M4        | D7: the generator and its test                                                    | Reference texts that follow their sources    |
+| Milestone | Delivers                                                                       | A user gets                                  |
+| --------- | ------------------------------------------------------------------------------ | -------------------------------------------- |
+| M1        | D8, D9. The server and skill are tested on each pull request                   | No change: server 0.2.0 and its skill        |
+| M2        | D5, the owner's registration, #81, `0.3.0`, the npm plugin source, the cadence | A server and a skill of the current compiler |
+| M4        | D7: the generator and its test                                                 | Reference texts that follow their sources    |
 
 Required validation:
 
@@ -515,16 +547,33 @@ Sonnet. Both were read-only. Neither installed the plugin or ran `publish.yml`.
 | 5   | Blocking  | typeshade.github.io names the other repository and links its README.                                     | Fixed: `downstream` and D9.                                       |
 | 6   | Important | A branch for the plugin needs write permission. The npm plugin source needs none.                        | Fixed: D6.                                                        |
 | 7   | Important | The stop before upload broke the re-run of a half release, and binds a compiler release to a new number. | The first is fixed. The second is kept and stated as a cost (D4). |
-| 8   | Important | The contract number was read by running the code.                                                        | Fixed: D1 and D2.                                                 |
-| 9   | Important | A linked source install fails with an unclear error.                                                     | Fixed: D2 detects a `.ts` target.                                 |
+| 8   | Important | The contract number was read by running the code.                                                        | Fixed then. Deferred with D2.                                     |
+| 9   | Important | A linked source install fails with an unclear error.                                                     | Fixed then. Deferred with D2.                                     |
 | 10  | Important | The test list, the layer policy, the `publish.yml` edits and two doc sections were incomplete.           | Fixed: What it touches, D5, D9.                                   |
 | 11  | Important | The risk of Question 1 was understated, and one part of it exists already.                               | Fixed: D2 and Question 1.                                         |
 | 12  | Important | Between D8 step 1 and M2 nobody can release.                                                             | Kept: stated in D8. The gap ends with the registration.           |
 | 13  | Minor     | 307 commits and the pin history were wrong; Bun 1.4.5 was not the pinned version; no dry run.            | Fixed: 291, #83, measured again on 1.5.0, D5 step 12.             |
 
-To the five questions of `README.md`: an author learns nothing new. A user sees a second version
-number. Neither reviewer found a reversed entry. Nothing that a user has today is removed.
+To the five questions of `README.md`: an author learns nothing new. Neither reviewer found a reversed entry. Nothing that a user has today is removed.
 Findings 8, 9 and 11 are about the design that D2 now defers.
+
+A third review, by an Opus agent that did not write the proposal, read `6f7eeb07` on 2026-12-23,
+read-only. It found no reversed entry.
+
+| #   | Finding                                                                   | Answer                                    |
+| --- | ------------------------------------------------------------------------- | ----------------------------------------- |
+| 1   | `0.3.0` would be the first release with the TypeScript 7.1 crash, #81.    | Fixed: D3 and M2.                         |
+| 2   | `server.test.ts` cannot take the users' transport under Bun.              | Fixed: Tests that move.                   |
+| 3   | The release approval contradicted the OD-14 line and had no lasting home. | Fixed: Owner's decisions, `RELEASING.md`. |
+| 4   | The downstream section and D8 omitted typeshade.github.io.                | Fixed: D8 and What it owes.               |
+| 5   | The interface of D1 and the layer row were incomplete.                    | Fixed: D1, What it touches.               |
+| 6   | The references to vscode-typeshade were more than D9 said.                | Fixed: D9.                                |
+| 7   | The edits of `publish.yml` were incomplete.                               | Fixed: D5.                                |
+| 8   | The files of D7 were not listed, and one table would lose text.           | Fixed: D7, What it touches.               |
+| 9   | Text still assumed D2.                                                    | Fixed: the review record.                 |
+| 10  | The release trigger ignores a fix of the server.                          | Kept as approved: stated in D4.           |
+| 11  | The tests use `vitest` and the real disk.                                 | Fixed: Tests that move.                   |
+| 12  | The version during M1 was not stated.                                     | Fixed: D4.                                |
 
 ### Approval and plan record
 
@@ -542,6 +591,8 @@ the tool versions and the results.
 
 ## What it owes downstream
 
+- **typeshade.github.io.** D9, at D8 step 4: the coding-agent section of the editor page, in
+  English and Korean, and the link to the server's README.
 - **vscode-typeshade.** D8. `docs/design.md` keeps the editor design and loses its statements about
   the server. The extension's own tests of `DocumentSync` behaviour through tsserver stay.
 
