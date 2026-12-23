@@ -113,11 +113,12 @@ Section 5 of the design rules gets one rule:
 > target, apart from the sign of a zero. An _expression of written numbers_ is a float expression of
 > written numbers, constants of `Math`, `TAU` and constants of no fixed type (Rule 5.1). A sign, `+`,
 > `-`, `*`, `/`, `%`, `**` and math builtins may join them. An integer argument of such a builtin may hold
-> integer literals and constants of no fixed type (`ldexp(0.1, 3)`). A type assertion changes nothing in
-> it. An operation or a call with an operand of another kind is no part of one. Examples of such an
-> operand are a variable, a constant of a fixed type, an enum member and a conversion. An element of a list
-> and the result of `?:` or `select` are two more. `quantizeToF16`, a derivative and a subgroup builtin are
-> no part of one either.
+> integer literals and constants of no fixed type, joined by operators (`ldexp(0.1, 4 - 1)`). A type
+> assertion changes nothing in it. An operation or a call with an operand of another kind is no part of
+> one. Examples of such an operand are a variable, a constant of a fixed type and an integer constant with
+> no written type (Rule 5.1). A conversion, the result of an integer builtin, an element of a list and the
+> result of `?:` or `select` are four more. `quantizeToF16`, a derivative and a subgroup builtin are no part
+> of one either.
 >
 > The compiler must compute each of these operators and calls in double precision. An `f64` must take
 > the result unrounded, and `i32(…)` and `u32(…)` must convert it unrounded. An `f32` must take it
@@ -154,10 +155,11 @@ this initializer" becomes:
 
   Draft change 0141 and issue #2787 hold that question.
 
-- **A builtin with an integer that has a type.** `floor(ldexp(0.7 / 0.1, 1))` becomes 13 in place of 14. With
-  `const J: i32 = 1;`, `floor(ldexp(0.7 / 0.1, J))` stays 14 in a function and in an `f64` constant. An enum
-  member and `i32(1)` give 14 there too. In an `f32` constant all three stay 13 on WebGPU and 14 on WebGL2 and
-  the CPU.
+- **A builtin with an integer that has a type.** `floor(ldexp(0.7 / 0.1, 1))` becomes 13 in place of 14, and so
+  does the same call with `1 << 0`. With `const J: i32 = 1;`, `floor(ldexp(0.7 / 0.1, J))` stays 14 in a function
+  and in `f64(f32(…))` of a constant. In an `f32` constant it stays 13 on WebGPU and 14 on WebGL2 and the CPU.
+  An enum member, `i32(1)` and `countOneBits(1)` give the same values as `J`. An `f64` position reads each written
+  number as a double, as today (surface §39). So `const K: f64 = floor(ldexp(0.7 / 0.1, J));` stays 13.
 - **A variable.** `let x = 0.7 / 0.1;` holds an `f32`, so `floor(x)` is 7. A `const x = 0.7 / 0.1;` is
   a name for the numbers (Rule 5.1), so `floor(x)` becomes 6.
 - **A name that Rule 5.1 makes an `f32`.** `const R = sqrt(0.01);` is one. In a function `R * R` multiplies
@@ -171,7 +173,8 @@ this initializer" becomes:
 - **`quantizeToF16`, a derivative and a subgroup builtin.** Each takes an `f32`, and its call stays.
 - **A comparison.** `0.1 + 0.2 > 0.3` and `0.1 + 0.2 === 0.3` are both true today, and they stay true.
   TypeScript gives true and false. `bool(1e-30 * 1e-30)` stays false, where TypeScript's `Boolean` gives
-  true. Only a builtin inside a side changes its value: `bool(sqrt(1e-30 * 1e-30))` becomes true.
+  true. A comparison changes only where the value of a side changes (cost 1). In a function,
+  `bool(sqrt(1e-30 * 1e-30))` becomes true, and so does `3e38 * 10. / 10. === 3e38`.
 - **The definition of a builtin.** JavaScript has no `mix`, `fract` or `clamp`. Such a builtin keeps the formula of
   the CPU runtime, computed in doubles. `Math.round(2.5)` is 2, the even neighbour, as `round(2.5)` is.
   TypeScript gives 3.
@@ -286,7 +289,11 @@ expressions whose value is another one, at the `f32` precision of the CPU.
      conversion today.
    - `Math.cbrt`, `Math.log10`, `Math.log1p` and `Math.expm1` of an `f64` constant become accepted in more
      places. With `const P: f64 = 8.;`, `const K: f32 = f32(Math.cbrt(P));` is refused today, and it becomes 2.
-     So does the first element of `const L: array<f64, 2> = [Math.cbrt(P), 1.];`.
+     So does the first element of `const L: array<f64, 2> = [Math.cbrt(P), 1.];`. `Math.hypot` of `f64`
+     constants becomes accepted in an `i32` and in a `u32` constant.
+   - 1,702 constants measure these two groups. Each holds a math builtin of an `f64`. 350 become accepted, and none
+     becomes refused. Each of the 350 has the value that a function gives, apart from the sign of a zero in 17
+     (#3175).
 3. **An `f64` part with an `f32` operand can lose TypeScript's value.** `[f64(f32(0.0117 * f32(3.)))]` holds
    0.035100001841783524 today, and 0.035099998116493225 after. A function gives that value, and so does
    a scalar `f64` constant today. Of the 2,660 changes, 1,290 have an `f32` operand. 566 of them reach
@@ -298,9 +305,10 @@ expressions whose value is another one, at the `f32` precision of the CPU.
    of 400 parts and chains of 400 terms. A chain of 400 `sqrt` in a function takes 97 ms in place of 716 ms.
    Nested calls over written numbers in a function take exponential time on `main`. `sqrt` takes 0.9 s at a
    depth of 24 and 12.7 s at a depth of 28. `Math.cbrt` takes 1.6 s at a depth of 12. After the change, each
-   takes about 0.15 s at a depth of 100. Nested calls that hold an `f32(…)` stay exponential, as on `main`.
-   One cause is a function of the WGSL writer (`isAbstractFloat`), which reads its first argument twice. The
-   other is the expansion of `Math.cbrt`, which holds its argument twice. Their fix is a change of its own.
+   takes about 0.15 s at a depth of 100. Nested calls that hold an `f32(…)` stay exponential, as on
+   `main`. So does a nested `Math.cbrt` whose arguments pass the range of `f32`. One cause is a function
+   of the WGSL writer (`isAbstractFloat`), which reads its first argument twice. The other is the
+   expansion of `Math.cbrt`, which holds its argument twice. Their fix is a change of its own.
 6. **The sign of a zero changes on WebGPU.** `const Z = ceil(-0.5);` is a negative zero on the three targets
    today. Its text becomes `-0.0`, which Tint reads as 0. `atan2(Z, -1.)` then goes from -3.14 to 3.14 on
    WebGPU, and it stays -3.14 on WebGL2 and the CPU. Tint already keeps one zero for each module, the first that
@@ -456,15 +464,17 @@ The numbers come from the scratch implementation on `690d9de46`, 2026-12-23. It 
     `passes/derivative-rewrite` 1 and `passes/derivative-rewrite.invariants` 2;
   - `src/language-service/ambient-parity-math-object` 1, and the 2 golden texts of the example
     `capsule-corp-namek-class`.
-- **The rest of the full run.** The full run on the last scratch has not ended. Its result comes in the next revision.
+- **The rest of the full run.** About 37,800 tests ran on the last scratch, and two more of them failed.
+  The file size policy fails for the two files at their numbers. `issue-1261-differential` exceeds its
+  time limit of 120 s on this container. With a larger limit it passes on both trees, in 111 to 113 s on
+  the scratch and in 110 to 115 s on `main`.
 - **A call that the compiler writes itself.** The pass that scales a gradient for `textureSampleBias` writes
   `exp2(…)` of a number. The scratch computes that call too. Rule 5.6 does not ask for it, and OD-9 allows it.
   Three of the failed tests pin the call.
-- **Bundles, gzipped.** `typeshade/emit` goes from 161,308 to 161,440 bytes, and `typeshade/fuse` from 154,129 to 154,174.
-  `typeshade/algorithms` goes from 74,508 to 74,835, and `typeshade/random` from 55,310 to 55,618.
-  `typeshade/runtime` does not change. Each number stays under its ceiling. On `main` at `c26ef8fdc`,
-  `typeshade/emit` is 162,088 with this change, 103 bytes under its ceiling of 162,191. Another change can take that
-  room first. The owner then decides on the ceiling (`CLAUDE.md`, Merging).
+- **Bundles, gzipped.** On `main` at `c26ef8fdc`, `typeshade/emit` goes from 161,993 to 162,088 bytes,
+  and `typeshade/fuse` from 154,646 to 154,692. `typeshade/algorithms` goes from 74,508 to 74,835, and
+  `typeshade/random` from 55,310 to 55,618. `typeshade/runtime` does not change. Each number stays under
+  its ceiling of `bbcc05268`: 4,764 bytes are left for `typeshade/emit`.
 - **Compatibility.** Costs 1 to 3, 6 and 7. No export, name, diagnostic code or option changes.
 - **Order.** Change 0214 edited Rule 6.3 too. It merged as `75c09aafe` (#3116), and it left the sentence that this
   change replaces. On `main` at `c26ef8fdc` the scratch needs one merge by
@@ -520,7 +530,7 @@ text, not committed, against `main` at `406e10203`. Its main result was that the
 | 2   | Must fix   | The numbers on `f64(Q)` held for WebGPU only. On WebGL2 and on the CPU, `Q` and `f64(Q)` became two values. | Fixed: `Q` itself has one value on the three targets.                                                                                                                 |
 | 3   | Must fix   | A value that is not finite depended on the target.                                                          | Fixed: 14 such expressions agree in every place on the three targets.                                                                                                 |
 | 4   | Should fix | The text left out results that speak against the proposal.                                                  | Fixed: the tables count each kind, and cost 3 names the loss.                                                                                                         |
-| 5   | Should fix | The reading missed `ldexp`, and `Math.log1p`, `expm1`, `log10` and `cbrt` over an `f32`.                    | Fixed: Rule 5.6 takes an integer-written argument. With an `f32` operand such a `Math` member is no expression of written numbers.                                    |
+| 5   | Should fix | The reading missed `ldexp`, and `Math.log1p`, `expm1`, `log10` and `cbrt` over an `f32`.                    | Fixed: Rule 5.6 takes integer literals in an integer argument. With an `f32` operand such a `Math` member is no expression of written numbers.                        |
 | 6   | Should fix | A step past the range (`1e38 * 10. / 100.`) gave a constant and a function two values.                      | Fixed: 9.999999933815813e36 in every place.                                                                                                                           |
 | 7   | Should fix | Answer 11 of the first review was not true: `R * R`.                                                        | Fixed: answer 11 says so now.                                                                                                                                         |
 | 8   | Should fix | The rule text missed `Math.fround(…)`.                                                                      | Fixed.                                                                                                                                                                |
@@ -541,31 +551,39 @@ findings 1 to 5 before the owner's decision. The repairs followed, and the fourt
 | 4   | Must fix   | No rule covers an `f32` operand in an `f32`, `i32` or `u32` constant.                                    | Stated: Rule 5.6 names the limit, and "What stays as it is" gives the values. The fourth review corrected them. Draft 0141 holds the question.                                                 |
 | 5   | Must fix   | Rule 5.6 did not say how a comparison reads, and its list of places missed four.                         | Fixed: the rule leaves comparisons and `bool(…)` out, and it names each place.                                                                                                                 |
 | 6   | Should fix | With `const X = 3e38 * 10.;`, `X / 10.` stayed Infinity.                                                 | Fixed: the name holds the double. Evidence 11.                                                                                                                                                 |
-| 7   | Should fix | An `i32` argument split a function from a constant: `ldexp(0.7 / 0.1, I)`.                               | Fixed: an integer argument may hold literals and constants of no fixed type. An `i32` constant is an operand of another kind (finding 1 of the fourth review).                                 |
+| 7   | Should fix | An `i32` argument split a function from a constant: `ldexp(0.7 / 0.1, I)`.                               | Fixed: an integer argument may hold integer literals and constants of no fixed type. An `i32` constant is an operand of another kind (findings 1 and 13 of the fourth review).                 |
 | 8   | Should fix | With `const X = +0.7;`, `floor(X / 0.1)` stays 7.                                                        | Stated: Rule 5.1 makes `X` an `f32`. "What stays as it is".                                                                                                                                    |
 | 9   | Should fix | A watch in the debugger disagrees with the local beside it.                                              | Stated: cost 8.                                                                                                                                                                                |
 | 10  | Should fix | `Math.log10` and `Math.cbrt` of a run-time `f64` change on the CPU.                                      | Stated: cost 7.                                                                                                                                                                                |
 | 11  | Should fix | A chain that names an `f64` compiled slower: 1,166 ms in place of 138 ms for 400 terms.                  | Fixed: cost 5.                                                                                                                                                                                 |
 | 12  | Should fix | The question gave no count for side 2, and it named the trap of a name and a variable for one side only. | Fixed: the question.                                                                                                                                                                           |
 | 13  | Note       | `sin(X)` with `const X = 0.7;` is emitted as a number, against a sentence of Rule 5.1.                   | Fixed: "What it touches".                                                                                                                                                                      |
-| 14  | Note       | The list over `f64(3.)` stayed refused.                                                                  | Fixed: cost 2, which names four builtins more since the fourth review. The first repair of the scratch lost a rounding, and the tests of `main` found it. The scratch has its fix. Evidence 6. |
+| 14  | Note       | The list over `f64(3.)` stayed refused.                                                                  | Fixed: cost 2, which names five more builtins since the fourth review. The first repair of the scratch lost a rounding, and the tests of `main` found it. The scratch has its fix. Evidence 6. |
 
 **Fourth review.** An AI agent that did not write this proposal, 2026-12-23 UTC. Revision: the text pushed as
 `c643922ec`, and the scratch with the repairs of the third review, against `main` at `690d9de46`. The author
 measured each finding again. Its result on the third review: the repairs of findings 1, 2, 3, 6 and 8 hold.
-The answers to findings 4, 5, 7 and 14 were not complete. No reviewer has read the repairs below yet.
+The answers to findings 4, 5, 7 and 14 were not complete. The same reviewer then read the repairs,
+and tested the scratch again with 420 expressions in nine places and with 514 loop headers. It found no
+wrong value and no new split. Findings 10 to 14 come from that reading, and each one changed the text
+only.
 
-| #   | Severity   | Finding                                                                                                                                             | Answer                                                                                                        |
-| --- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| 1   | Must fix   | A typed integer changed the value in an `f64` part, and split a function from a constant: `ldexp(0.7 / 0.1, J)` with `const J: i32 = 1;`.           | Fixed: a typed integer is an operand of another kind, and the value stays. "What stays as it is", evidence 6. |
-| 2   | Must fix   | The text said that an `f32`, `i32` or `u32` constant computes an `f32` operation in doubles. A named operand and a builtin beside it say otherwise. | Fixed: "What stays as it is" gives the values, measured on the three targets.                                 |
-| 3   | Must fix   | "Integer-written" (Rule 5.1) includes a local `let` and `?:`, which the scratch did not take. The scratch took `i32(1)`, a conversion.              | Fixed: Rule 5.6 names integer literals and constants of no fixed type, and the scratch takes exactly these.   |
-| 4   | Should fix | The rule did not say how a type assertion reads.                                                                                                    | Fixed: it changes nothing.                                                                                    |
-| 5   | Should fix | The rule left out `bool(…)`.                                                                                                                        | Fixed: it is a comparison with 0.                                                                             |
-| 6   | Should fix | Cost 2 left out `Math.cbrt` and three more builtins of an `f64`, which become accepted.                                                             | Fixed: cost 2.                                                                                                |
-| 7   | Should fix | Nested `Math.cbrt` over written numbers still took exponential time.                                                                                | Fixed: cost 5, evidence 8.                                                                                    |
-| 8   | Note       | A header can become refused through a name that is an `f32`.                                                                                        | Stated: cost 2.                                                                                               |
-| 9   | Note       | With `const X: f32 = 0.7 / 0.1;`, the header `i !== i32(X)` with a step of 2 compiles and never ends.                                               | Not part of this change: `main` does the same. The report to the owner names it.                              |
+| #   | Severity   | Finding                                                                                                                                             | Answer                                                                                                             |
+| --- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| 1   | Must fix   | A typed integer changed the value in an `f64` part, and split a function from a constant: `ldexp(0.7 / 0.1, J)` with `const J: i32 = 1;`.           | Fixed: a typed integer is an operand of another kind, and the value stays. "What stays as it is", evidence 6.      |
+| 2   | Must fix   | The text said that an `f32`, `i32` or `u32` constant computes an `f32` operation in doubles. A named operand and a builtin beside it say otherwise. | Fixed: "What stays as it is" gives the values, measured on the three targets.                                      |
+| 3   | Must fix   | "Integer-written" (Rule 5.1) includes a local `let` and `?:`, which the scratch did not take. The scratch took `i32(1)`, a conversion.              | Fixed: Rule 5.6 names integer literals and constants of no fixed type. Finding 13 adds the operators between them. |
+| 4   | Should fix | The rule did not say how a type assertion reads.                                                                                                    | Fixed: it changes nothing.                                                                                         |
+| 5   | Should fix | The rule left out `bool(…)`.                                                                                                                        | Fixed: it is a comparison with 0.                                                                                  |
+| 6   | Should fix | Cost 2 left out `Math.cbrt` and three more builtins of an `f64`, which become accepted.                                                             | Fixed: cost 2. Finding 12 adds `Math.hypot`.                                                                       |
+| 7   | Should fix | Nested `Math.cbrt` over written numbers still took exponential time.                                                                                | Fixed: cost 5, evidence 8.                                                                                         |
+| 8   | Note       | A header can become refused through a name that is an `f32`.                                                                                        | Stated: cost 2.                                                                                                    |
+| 9   | Note       | With `const X: f32 = 0.7 / 0.1;`, the header `i !== i32(X)` with a step of 2 compiles and never ends.                                               | Not part of this change: `main` does the same. The report to the owner names it.                                   |
+| 10  | Must fix   | The text gave 14 for `floor(ldexp(0.7 / 0.1, J))` in an `f64` constant. It is 13, and only `f64(f32(…))` gives 14.                                  | Fixed: "What stays as it is".                                                                                      |
+| 11  | Must fix   | The text said that only a builtin changes a comparison. A step past the range of `f32` does so too.                                                 | Fixed: "What stays as it is".                                                                                      |
+| 12  | Should fix | `Math.hypot` of `f64` values becomes accepted in an `i32` or a `u32` constant.                                                                      | Fixed: cost 2. The author then measured each math builtin in 23 forms of a constant.                               |
+| 13  | Should fix | The rule did not say which operations may join the integers: `1 << 0` counted, and `countOneBits(1)` did not.                                       | Fixed: operators may join them, and the result of an integer builtin is an operand of another kind.                |
+| 14  | Note       | A nested `Math.cbrt` stays exponential when its arguments pass the range of `f32`.                                                                  | Stated: cost 5.                                                                                                    |
 
 ### Approval and plan record
 
