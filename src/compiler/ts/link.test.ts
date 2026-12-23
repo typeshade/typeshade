@@ -864,7 +864,7 @@ export function f(x: f32): f32 {
       '/p/lib.shade.ts': `${D}class T {\n  v: f32;\n}\ndeclare const t: uniform<T>;\nexport function g(): f32 {\n  return t.v;\n}\n`,
     };
     expect(errorsOf(files)).toEqual([
-      `/p/main.shade.ts:6:15 ${TS_CODES.DUPLICATE_SYMBOL} Binding "t" is declared in both "/p/main.shade.ts" and "/p/lib.shade.ts". A program is one module, and the host knows a binding by its name; rename one.`,
+      `/p/main.shade.ts:6:15 ${TS_CODES.DUPLICATE_SYMBOL} Binding "t" is declared in both "/p/main.shade.ts" and "/p/lib.shade.ts". A program is one module, and the host knows a binding by its name. To share it, declare it in one file and import it in the other; for two resources, rename one.`,
     ]);
   });
 });
