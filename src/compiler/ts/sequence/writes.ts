@@ -1,3 +1,4 @@
+import type { BuiltIf } from '../../../core/passes/uniformity/types.js';
 import type { SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -21,7 +22,7 @@ export interface Fn {
   readonly diagnostics: TsCompilerDiagnostic[];
   readonly callCache: WeakMap<Call, ReadonlySet<string>>;
   readonly writeCache: WeakMap<Expr, boolean>;
-  readonly built: Map<Stmt, 'short-circuit' | 'conditional'>;
+  readonly built: Map<Stmt, BuiltIf>;
   done: WeakMap<Stmt[], Map<Expr, Expr>>;
   readonly objects: ObjectWrites;
   readonly pending: Map<string, Moved>;

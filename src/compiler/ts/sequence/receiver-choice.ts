@@ -1,6 +1,14 @@
-import type { Expr, Stmt } from '../../../core/ir/nodes.js';
+import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { boolT } from '../../../core/ir/types.js';
-import { absentOfReceiver, besideInUnit, choosesOnReceiver, inTheUnitOf } from './moved.js';
+import { eachStmtExpr } from '../../../core/ir/visit.js';
+import type { BuiltIf } from '../../../core/passes/uniformity/types.js';
+import {
+  absentOfReceiver,
+  besideInUnit,
+  choosesOnReceiver,
+  inTheUnitOf,
+  readOnReceiver,
+} from './moved.js';
 import { withBodies } from './step-in-body.js';
 import { hasWrite, stmtWrites, type Fn } from './writes.js';
 
@@ -14,7 +22,19 @@ export function choiceFor(e: Construct, fn: Fn): Expr | undefined {
   if (absent === undefined || !hasWrite(member!, fn)) return undefined;
   const { type } = e;
   const there: Expr = { op: 'construct', type, args: [member!, PRESENT] };
-  return { op: 'select', type, cond: flag!, ifTrue: there, ifFalse: absent };
+  const choice: Expr = { op: 'select', type, cond: flag!, ifTrue: there, ifFalse: absent };
+  return readOnReceiver(choice, absent);
+}
+
+export const writtenAs = (choice: Expr): BuiltIf =>
+  absentOfReceiver(choice) === undefined ? 'conditional' : 'optional-chain';
+
+export function nameChainBranches(funcs: readonly FuncDecl[], built: Fn['built']): void {
+  const visit = (s: Stmt): void => {
+    if (choosesOnReceiver(s)) built.set(s, 'optional-chain');
+    eachStmtExpr(s, () => {}, visit);
+  };
+  for (const f of funcs) f.body.forEach(visit);
 }
 
 const isPresent = (e: Expr): e is Construct =>

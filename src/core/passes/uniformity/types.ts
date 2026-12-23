@@ -3,10 +3,11 @@ import type { SourceSpan } from '../../ir/span.js';
 
 export type Uniformity = 'uniform' | 'non-uniform' | 'unknown';
 
+export type BuiltIf = 'short-circuit' | 'conditional' | 'optional-chain';
+
 export type Via =
+  | BuiltIf
   | 'branch'
-  | 'short-circuit'
-  | 'conditional'
   | 'loop'
   | 'return'
   | 'loop-return'
@@ -61,7 +62,7 @@ export type ReturnDeps = (
 ) => Effects | undefined;
 
 export interface UniformitySource {
-  readonly builtIfs?: ReadonlyMap<Stmt, 'short-circuit' | 'conditional'>;
+  readonly builtIfs?: ReadonlyMap<Stmt, BuiltIf>;
   readonly calleeText?: (call: Extract<Expr, { op: 'call' }>) => string | undefined;
   readonly observe?: UniformityObservation;
 }

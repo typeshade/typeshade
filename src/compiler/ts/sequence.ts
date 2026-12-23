@@ -1,6 +1,5 @@
 import type { SourceFile } from 'typescript/ast'; // Implements: Rule 7.9 (docs/language-design.md; traced in reqs/).
 import type { Expr, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
-import { boolT } from '../../core/ir/types.js';
 import { fnWrites } from '../../core/passes/effects.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';
@@ -22,16 +21,22 @@ import {
   type Fn,
 } from './sequence/writes.js';
 import { fresh, bind, noteNames } from './sequence/names.js';
+import { runsTheRight } from './sequence/short-circuit.js';
 import { chosenInto, runsInAnArm } from './sequence/match-arms.js';
-import { choiceFor, quietChoices } from './sequence/receiver-choice.js';
+import {
+  choiceFor,
+  nameChainBranches,
+  quietChoices,
+  writtenAs,
+} from './sequence/receiver-choice.js';
 import { seqLoop } from './sequence/ordered-loop.js';
 
 export function sequenceEffects(
   m: ModuleDecl,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
-): ReadonlyMap<Stmt, 'short-circuit' | 'conditional'> {
-  const built = new Map<Stmt, 'short-circuit' | 'conditional'>();
+): Fn['built'] {
+  const built: Fn['built'] = new Map();
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
   const shared = {
     writes: fnWrites(m),
@@ -50,6 +55,7 @@ export function sequenceEffects(
     if (body !== f.body) (f as { body: readonly Stmt[] }).body = body;
   }
   stripOrdered(m);
+  nameChainBranches(m.funcs, built);
   stripMoved(m.funcs);
   return built;
 }
@@ -179,16 +185,7 @@ function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
       const t: Expr = { op: 'varref', type: e.type, name };
       const body: Stmt[] = [];
       assignInto(t, e.b, body, fn);
-      const cond: Expr =
-        e.lop === '&&'
-          ? t
-          : {
-              op: 'compare',
-              type: boolT,
-              cop: '==',
-              a: t,
-              b: { op: 'lit', type: boolT, value: false },
-            };
+      const cond = runsTheRight(e.lop, t);
       const branch: Stmt = { s: 'if', arms: [{ cond, body }] };
       fn.built.set(branch, 'short-circuit');
       out.push(branch);
@@ -219,7 +216,7 @@ function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
       assignInto(t, e.ifTrue, then, fn);
       assignInto(t, e.ifFalse, otherwise, fn);
       const branch: Stmt = { s: 'if', arms: [{ cond, body: then }], elseBody: otherwise };
-      fn.built.set(branch, 'conditional');
+      fn.built.set(branch, writtenAs(e));
       out.push(branch);
       return t;
     }

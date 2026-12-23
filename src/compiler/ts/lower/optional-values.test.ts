@@ -119,4 +119,27 @@ function mk(p: vec2): M | undefined { if (p.x > .5) { return undefined; } const 
       expect(result.wgsl, read).toContain('textureSample');
     }
   });
+
+  it('names the "?." where a derivative behind it reads what the chain writes', () => {
+    const entry = (read: string): string => `"use typeshade";
+let c: f32 = 0.;
+function turn(a: f32): i32 { c += a; return i32(fwidth(c)) & 1; }
+function look(a: f32): f32 | undefined { c += a; return fwidth(c); }
+class M { k: array<f32, 2> = [1., 2.]; }
+function mk(p: vec2): M | undefined { return p.x > .5 ? undefined : new M(); }
+@fragment export function fs(uv: location<0, vec2>): vec4 { const m = mk(uv); return vec4((${read} ?? 0.) + c); }
+`;
+    for (const read of ['m?.k[turn(uv.y)]', 'm?.k[i32(look(uv.y) ?? 1.) & 1]']) {
+      bothRefuse(
+        entry(read),
+        'TS8052',
+        'fwidth() is reached behind a ?. whose receiver depends on "uv" (a fragment input at ' +
+          "@location(0)), which WGSL's derivative_uniformity rule refuses: it differences " +
+          'neighbouring invocations, and one that did not run has no value to difference against. ' +
+          'The compiler could not compute it before the ?.: its operand reads "c", which the ' +
+          'branch writes. Compute the value it differences before the ?., call fwidth() there, ' +
+          'and use the result inside.',
+      );
+    }
+  });
 });
