@@ -3,18 +3,23 @@ import type { Node, SourceFile } from 'typescript/ast';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { fileRunTable } from '../../source-file/run-state.js';
 
+export const LITERAL_METHOD: unique symbol = Symbol('a method of an object literal');
+
+export type Holder = string | typeof LITERAL_METHOD;
+
 export interface SharedCapture {
   readonly owner: string;
   readonly irName: string;
   readonly type: ShaderType;
   readonly site: Node;
-  readonly shown: string;
+  readonly shown: Holder;
   readonly name: string;
 }
 
 const copies = new Map<string, SharedCapture>();
 const indexed = new Map<string, SharedCapture>();
 const captureCounts = new Map<string, number>();
+const holders = new Map<Node, Holder>();
 
 interface Wishes {
   readonly known: Set<string>;
@@ -38,7 +43,8 @@ export function wantIndexed(sourceFile: SourceFile, capture: SharedCapture): voi
 }
 
 export function noteCopy(capture: SharedCapture): void {
-  copies.set(keyOf(capture), capture);
+  const holder = capture.shown === LITERAL_METHOD ? 'literal' : 'value';
+  copies.set(`${holder}:${keyOf(capture)}`, capture);
 }
 
 export function noteIndexed(capture: SharedCapture): void {
@@ -48,6 +54,12 @@ export function noteIndexed(capture: SharedCapture): void {
 export const copiedCaptures = (): readonly SharedCapture[] => [...copies.values()];
 
 export const indexedCaptures = (): readonly SharedCapture[] => [...indexed.values()];
+
+export function noteHolder(site: Node, holder: Holder): void {
+  if (typeof holders.get(site) !== 'string') holders.set(site, holder);
+}
+
+export const isHeldByLiteral = (site: Node): boolean => holders.get(site) === LITERAL_METHOD;
 
 export function noteCaptureCount(fn: string, count: number): void {
   captureCounts.set(fn, count);
@@ -64,8 +76,13 @@ export function settleRequests(sourceFile: SourceFile): boolean {
     changed = true;
   }
   w.wanted.clear();
+  forgetRequests();
+  return changed;
+}
+
+export function forgetRequests(): void {
   copies.clear();
   indexed.clear();
   captureCounts.clear();
-  return changed;
+  holders.clear();
 }

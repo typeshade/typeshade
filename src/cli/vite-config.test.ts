@@ -17,7 +17,7 @@ describe('configureVite', () => {
 
   it('refuses a configuration with a syntax error and names the file', () => {
     expect(() => configureVite('/w/vite.config.ts', 'export default {')).toThrow(
-      '/w/vite.config.ts: fix its syntax before running tshc init.',
+      '/w/vite.config.ts: fix its syntax before running typeshade init.',
     );
   });
 });

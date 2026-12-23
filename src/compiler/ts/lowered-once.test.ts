@@ -40,6 +40,8 @@ const ONCE: readonly string[] = [
 ];
 
 const COUNTED: readonly (readonly [string, number])[] = [
+  ['const o: Pair = { b: f32(c()), a: f32(c()) }; r = o.a * 2. + o.b;', 2],
+  ['const o: Pair = { b: ls[h() ?? 0].v.x, a: n }; r = o.a * 2. + o.b;', 1],
   ['let t: i32 | undefined = 1; r = f32(t ?? (h() ?? 1));', 0],
   ['ls[u() ?? c()].v.x = 7.;', 2],
   ['ls[u() ?? (h() ?? 1)].q.k[h() ?? 1]--;', 3],

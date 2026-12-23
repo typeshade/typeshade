@@ -1,6 +1,7 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { eachExpr } from '../../../../core/ir/visit.js';
+import { calledFunction } from './called.js';
 
 type Counts = Map<string, number>;
 
@@ -15,7 +16,8 @@ const product = (a: number | undefined, b: number | undefined): number | undefin
 function callsOf(s: Stmt, times: number | undefined, out: Call[]): void {
   const takeAt = (e: Expr, runs: number | undefined): void =>
     eachExpr(e, (x) => {
-      if (x.op === 'call') out.push({ fn: x.fn, times: runs });
+      const fn = calledFunction(x);
+      if (fn !== undefined) out.push({ fn, times: runs });
     });
   const take = (e: Expr): void => takeAt(e, times);
   const nestedAt = (body: readonly Stmt[] | undefined, runs: number | undefined): void => {

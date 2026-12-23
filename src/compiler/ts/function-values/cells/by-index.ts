@@ -1,10 +1,12 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 import type { Node } from 'typescript/ast';
+import { isParameterDeclaration } from 'typescript/ast/is';
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { typeKey, type ShaderType } from '../../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { classFunctionOf } from '../../lower/class-methods/model.js';
 import { isValueType } from '../captured.js';
+import { calledFunction } from './called.js';
 import { captureCountOf, type SharedCapture } from './requests.js';
 import { celledIn, noteCelled } from './registry.js';
 import { escapes, isWritten, type Structs } from './objects.js';
@@ -64,8 +66,7 @@ function reassigns(f: FuncDecl, type: ShaderType): boolean {
 export function isFresh(program: Program, e: Expr): boolean {
   if (e.op === 'construct')
     return e.args.every((a) => a.op === 'lit' || isValueType(a.type) || isFresh(program, a));
-  if (e.op !== 'call') return false;
-  const callee = program.funcs.get(e.fn);
+  const callee = program.funcs.get(calledFunction(e) ?? '');
   return callee !== undefined && classFunctionOf(callee)?.kind === 'ctor';
 }
 
@@ -91,6 +92,9 @@ export function indexer(program: Program, indexed: Indexed, capture: SharedCaptu
     if (declaredByFor(f, name)) return `"${authored(name)}" is a loop counter, new on each trip`;
     const init = declared.s === 'var' ? declared.init : declared.expr;
     const type = declared.s === 'var' ? declared.type : declared.expr.type;
+    const isOwner = fn === capture.owner && name === capture.irName;
+    if (isOwner && init?.op !== 'member' && isParameterDeclaration(site))
+      return `"${fn}" assigns "${authored(name)}" as a whole`;
     if (!isValueType(type)) {
       if (given && [...program.funcs.values()].some((g) => reassigns(g, type)))
         return `an object of the type of "${authored(name)}" is assigned as a whole somewhere`;
@@ -150,7 +154,7 @@ export function indexer(program: Program, indexed: Indexed, capture: SharedCaptu
           s,
           (e) =>
             eachExpr(e, (x) => {
-              if (x.op === 'call' && x.fn === fn && x.args[at] !== undefined)
+              if (x.op === 'call' && calledFunction(x) === fn && x.args[at] !== undefined)
                 passed.push(x.args[at]!);
             }),
           walk,

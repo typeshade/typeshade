@@ -3,7 +3,8 @@ import type { Node, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl, StructDecl } from '../../../../core/ir/nodes.js';
 import { typeKey, u32T, type ShaderType } from '../../../../core/ir/types.js';
 import { fileRunTable } from '../../source-file/run-state.js';
-import { settleRequests } from './requests.js';
+import { CELL_MAKER } from './called.js';
+import { settleRequests, type Holder } from './requests.js';
 
 export interface CellKind {
   readonly type: ShaderType;
@@ -21,7 +22,7 @@ export interface CelledName {
   readonly type: ShaderType;
   readonly site: Node;
   readonly existing?: boolean;
-  readonly checked?: string;
+  readonly checked?: Holder;
 }
 
 const sanitized = (type: ShaderType): string => typeKey(type).replace(/[^A-Za-z0-9]+/g, '_');
@@ -54,9 +55,13 @@ export function settleCells(sourceFile: SourceFile): boolean {
   const changed = w.wanted.size > 0 || requested;
   for (const key of w.wanted) w.known.add(key);
   w.wanted.clear();
+  forgetCells();
+  return changed;
+}
+
+export function forgetCells(): void {
   kinds.clear();
   celled.clear();
-  return changed;
 }
 
 function element(box: StructDecl | undefined, type: ShaderType, base: Expr, idx: Expr): Expr {
@@ -77,7 +82,7 @@ export function cellKindOf(type: ShaderType): CellKind {
     const array = { kind: 'array' as const, elem, size: 1 };
     const arrayName = `cells_${key}`;
     const topName = `cells_top_${key}`;
-    const makeName = `cell_new_${key}`;
+    const makeName = `${CELL_MAKER}${key}`;
     const slot = (): Expr => ({ op: 'varref', type: u32T, name: 'at' });
     const top: Expr = { op: 'varref', type: u32T, name: topName };
     const helper: FuncDecl = {
@@ -132,8 +137,6 @@ export function newCell(type: ShaderType, init: Expr, site: Node): Expr {
   kind.sites.push(site);
   return { op: 'call', type: u32T, fn: kind.makeName, args: [init] };
 }
-
-export const cellIndexName = (irName: string): string => `${irName.replace(/_+$/, '')}_cell`;
 
 export function noteCelled(owner: string, name: CelledName): void {
   let mine = celled.get(owner);

@@ -6,6 +6,7 @@ on:
     paths:
       - 'src/**'
       - 'examples/**'
+      - 'packages/cli/**'
       - 'scripts/**'
       - 'package.json'
       - 'bun.lock'
@@ -85,6 +86,7 @@ jobs:
       - run: bun run build
       - run: bun scripts/publish-manifest.ts --write
       - run: npm pack --pack-destination "$RUNNER_TEMP"
+      - run: npm pack ./packages/cli --pack-destination "$RUNNER_TEMP"
       - uses: actions/upload-artifact@v4
         with:
           name: consumer-package

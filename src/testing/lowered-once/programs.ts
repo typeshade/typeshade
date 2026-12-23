@@ -27,6 +27,7 @@ class Row {
   fs: array<f32, 2>;
   constructor(a: f32) { this.ps = [new P(a), new P(a + 1.)]; this.fs = [a, a + 1.]; }
 }
+interface Pair { a: f32; b: f32; }
 function h(): i32 | undefined { note(1.); return 0; }
 function u(): i32 | undefined { note(2.); return undefined; }
 function b(): bool { note(3.); return on; }
