@@ -121,6 +121,12 @@ export function functionScope(
   return scope;
 }
 
+export function ownedScope(...args: Parameters<typeof functionScope>): LoweringScope {
+  const scope = functionScope(...args);
+  scope.setOwner(args[0]);
+  return scope;
+}
+
 export function lowerParamDefaults(
   stub: FuncDecl,
   sourceFile: SourceFile,

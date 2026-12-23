@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'bun:test';
+import { bothTake, bothHalves } from '../../../testing/both-halves.js';
+import { compileModule } from '../../../core/oracle.js';
+import { compileModuleJs } from '../../../core/cpu-codegen.js';
+
+const head = `"use typeshade";
+type F = (a: f32) => f32;
+function sq(a: f32): f32 { return a * a; }
+function tw(a: f32): f32 { return a * 2.; }
+class B {
+  g: F = (a: f32) => a + 1.;
+  set(v: F) { this.g = v; }
+  set h(v: F) { this.g = v; }
+  call(x: f32) { return this.g(x); }
+}
+`;
+
+function agrees(body: string, expected: number[], before = '') {
+  const { result } = bothTake(`${head}${before}@fragment export function fs(): vec4 { ${body} }`);
+  for (const run of [compileModule, compileModuleJs])
+    expect(run(result.module).fns.fs!(), run.name).toEqual(expected);
+  return result;
+}
+
+describe('a function assigned to a field that an arrow function initialises (change 0162)', () => {
+  it('is assigned from outside', () => {
+    const result = agrees(
+      'const b = new B(); const x = b.g(3.); b.g = (a: f32) => a * 2.; return vec4(x, b.g(3.), b.call(3.), 1.);',
+      [4, 6, 6, 1],
+    );
+    expect(result.wgsl).toContain('b.g = ');
+    expect(result.glsl?.fragment).toContain('switch (b.g.tag)');
+  });
+  it('is assigned by a method, into one object only', () => {
+    agrees('const b = new B(); const c = new B(); b.set(sq); return vec4(b.g(3.), c.g(3.), 0., 1.);', [
+      9, 4, 0, 1,
+    ]);
+  });
+  it('is assigned by a setter', () => {
+    agrees('const b = new B(); b.h = tw; return vec4(b.g(3.), 0., 0., 1.);', [6, 0, 0, 1]);
+  });
+  it('is copied from one object to another as a value', () => {
+    agrees(
+      'const b = new B(); const c = new B(); b.g = sq; c.g = b.g; b.g = tw; return vec4(c.g(3.), b.g(3.), 0., 1.);',
+      [9, 6, 0, 1],
+    );
+  });
+  it('reads a variable that changes after the assignment', () => {
+    agrees(
+      'let k = 2.; const b = new B(); b.g = (a: f32) => a * k; k = 7.; return vec4(b.g(3.), 0., 0., 1.);',
+      [21, 0, 0, 1],
+    );
+  });
+  it('is assigned through an element and a subclass', () => {
+    agrees(
+      'const bs: array<B, 2> = [new B(), new B()]; let i = 1; bs[i].g = sq; return vec4(bs[0].g(3.), bs[1].g(3.), 0., 1.);',
+      [4, 9, 0, 1],
+    );
+    agrees(
+      'const d = new D(); return vec4(d.m(), d.call(5.), 0., 1.);',
+      [16, 25, 0, 1],
+      'class D extends B { m(): f32 { this.g = sq; return this.g(4.); } }\n',
+    );
+  });
+  it('stays refused where the arrow function reads "this"', () => {
+    const halves = bothHalves(`${head}class C { k: f32 = 5.; g: F = (a: f32) => a + this.k; }
+@fragment export function fs(): vec4 { const b = new C(); b.g = sq; return vec4(b.g(3.)); }`);
+    expect(halves.compiler).toEqual([
+      'typeshade TS8018: Cannot assign to "b.g" — it is not a field, component or element.',
+    ]);
+    expect(halves.editor).toEqual(halves.compiler);
+  });
+});
