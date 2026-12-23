@@ -19,6 +19,7 @@ import { LITERAL_METHOD, noteHolder } from '../function-values/cells/requests.js
 import { cellIndexName } from '../function-values/cells/index-names.js';
 import { isCelled, noteCelled, wantCell } from '../function-values/cells/registry.js';
 import { functionAround } from '../lower/closures.js';
+import { safeCopyOfThis, bindingRef } from './captured-this.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
@@ -30,6 +31,7 @@ import {
   type CapturedLocal,
 } from './captures.js';
 import { heldForMethod } from './held-for-method.js';
+import { noteHeldCopy } from './held-copies.js';
 import { literalClassName, wantLiteralClass, type LiteralCapture } from './registry.js';
 import { isShorthandProperty } from '../syntax/shorthand-property.js';
 
@@ -119,6 +121,26 @@ function refuseLaterDeclaration(
   );
 }
 
+const WRITTEN_ELSEWHERE =
+  'The literal holds a copy of that object, and a function that runs while the literal is used ' +
+  'can write it under another name.';
+
+function refuseHeldThis(
+  c: CapturedLocal,
+  reason: string,
+  sourceFile: SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): void {
+  pushDiag(
+    diagnostics,
+    sourceFile,
+    c.use,
+    `A method of an object literal calls a function that reads this "this". ` +
+      `${reason} That is not supported yet (change 0166, deviation D-11).`,
+    TS_CODES.UNSUPPORTED,
+  );
+}
+
 function capturedValue(
   c: CapturedLocal,
   sourceFile: SourceFile,
@@ -128,7 +150,7 @@ function capturedValue(
   const held = scope.bindingOfDeclaration(c.decl);
   return held === undefined || scope.resolve(c.name) === held
     ? scope.lower.expression(c.use, sourceFile, scope, diagnostics)
-    : { op: held.kind === 'param' ? 'param' : 'varref', type: held.type, name: irNameOf(held) };
+    : bindingRef(held);
 }
 
 function freeField(name: string, taken: Set<string>): string {
@@ -161,6 +183,23 @@ export function lowerLiteralClass(
   );
   const captures: LiteralCapture[] = [];
   for (const c of captured.locals) {
+    if (c.owns === 'this') {
+      const copy = safeCopyOfThis(c.decl, node, scope);
+      if (copy.held === undefined) {
+        refuseHeldThis(c, copy.reason, sourceFile, diagnostics);
+        return undefined;
+      }
+      noteHeldCopy(sourceFile, {
+        owner: scope.owner()!.name,
+        type: copy.held.type,
+        refuse: () => refuseHeldThis(c, WRITTEN_ELSEWHERE, sourceFile, diagnostics),
+      });
+      const field = freeField(c.name, taken);
+      fields.push({ name: field, type: copy.held.type });
+      args.push(bindingRef(copy.held));
+      captures.push({ field, name: 'outer_this', decl: c.decl, facts: {} });
+      continue;
+    }
     if (scope.bindingOfDeclaration(c.decl) === undefined && declaredAfter(c.decl, node)) {
       refuseLaterDeclaration(c, sourceFile, diagnostics);
       return undefined;

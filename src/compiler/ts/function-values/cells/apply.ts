@@ -135,6 +135,8 @@ function cellBytes(type: ShaderType, structs: ReadonlyMap<string, StructDecl>): 
   return Math.ceil(size / align) * align;
 }
 
+const isError = (d: TsCompilerDiagnostic): boolean => d.category === 'error';
+
 function usedKinds(funcs: readonly FuncDecl[]): readonly CellKind[] {
   const used = new Set<string>();
   const read = (e: Expr): void =>
@@ -183,7 +185,7 @@ export function applyCells(
   }
   const first = kinds.find((k) => k.sites.length > 0)?.sites[0];
   const twice = reachedTwoWays(rewritten);
-  if (twice !== undefined && first !== undefined)
+  if (twice !== undefined && first !== undefined && !diagnostics.some(isError))
     diagnostics.push(twoWays(sourceFile, first, twice.callee));
   if (bytes > CELL_BYTES && first !== undefined)
     diagnostics.push(tooLarge(sourceFile, first, bytes));

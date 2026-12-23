@@ -18,6 +18,7 @@ import type { CollectedStruct, PrivateField, RestrictedField } from './struct-mo
 import { recordDeclaration, type DeclaredSymbol, type DeclaredSymbolSink } from './symbols.js';
 import type { CaptureKey, FileFunctions } from './file-functions.js';
 import type { FunctionArgument } from './function-values/made-function.js';
+import { builtFor, capturesIn } from './lower/capture-views.js';
 import type { LoweringDispatch } from './lowering-dispatch.js';
 import type { FunctionShape } from './lower/function-types.js';
 import type { ClassFunction } from './lower/class-methods/model.js';
@@ -94,7 +95,6 @@ export function fileFunctionsOf(callees: Map<string, FuncDecl>): FileFunctions {
 
 export const refusedDeclarationsOf = (callees: Map<string, FuncDecl>): Set<string> =>
   fileFunctionsOf(callees).refused;
-
 export { refuseModuleName, refusedModuleNames } from './context/refused-module-names.js';
 
 export function cloneIr<T>(value: T): T {
@@ -219,7 +219,7 @@ export class LoweringScope {
     captures: readonly CaptureKey[],
     build: (name: string) => FuncDecl,
   ): FuncDecl | undefined {
-    return this.fns.build?.(key, base, shown, captures, build);
+    return builtFor(this, this.fns, this.fns.build?.(key, base, shown, captures, build), captures);
   }
 
   calleeReady(
@@ -695,7 +695,7 @@ export class LoweringScope {
   }
 
   capturesOf(fn: string): readonly CaptureKey[] {
-    return fileFunctionsOf(this.callees).captures.get(fn) ?? [];
+    return capturesIn(this, fn, fileFunctionsOf(this.callees));
   }
 
   defineCallee(fn: FuncDecl): void {
