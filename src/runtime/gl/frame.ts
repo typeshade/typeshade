@@ -89,8 +89,11 @@ export class GlFrameImpl implements Frame {
     };
     for (const run of this.#runs) {
       check();
-      await run();
-      check();
+      try {
+        await run();
+      } finally {
+        check();
+      }
     }
   }
 

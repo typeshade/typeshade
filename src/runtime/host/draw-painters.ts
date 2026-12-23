@@ -281,9 +281,12 @@ export function webgl2Painter(gl: WebGL2RenderingContext): Painter {
     tier: 'webgl2',
     prepare,
     async paint(e, cpu, f) {
-      await prepare(e, cpu);
-      await painter!.paint(e, cpu, f);
-      refuseLostContext(gl, `${e.name}()`);
+      try {
+        await prepare(e, cpu);
+        await painter!.paint(e, cpu, f);
+      } finally {
+        refuseLostContext(gl, `${e.name}()`);
+      }
     },
   };
 }

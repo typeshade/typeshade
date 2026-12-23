@@ -90,4 +90,14 @@ describe('a frame of the WebGL2 runtime whose context is lost (#2718)', () => {
     await expect(frame.submit()).rejects.toThrow(LOST);
     expect(later).not.toHaveBeenCalled();
   });
+
+  it('names the loss, and not the error that the loss caused in the call', async () => {
+    const fake = fakeGl();
+    const frame = new GlRuntimeImpl(fake.gl).frame() as GlFrameImpl;
+    frame.record(() => {
+      fake.lose();
+      throw new Error('a call on a lost context');
+    }, []);
+    await expect(frame.submit()).rejects.toThrow(LOST);
+  });
 });
