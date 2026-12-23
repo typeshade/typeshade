@@ -8936,6 +8936,31 @@ The command creates or merges the plugin configuration, host-view settings, shad
 It prints each changed file. Unrelated settings, script commands and JSONC comments are retained.
 A repeated successful invocation changes no file. Conflicts are refused before the first write.
 
+**The section for coding agents** (change 0205). The command also writes a short section in
+`AGENTS.md` of the project directory. The section tells an agent how to check a shader, where the
+guide is, how to repair the setup and which files are generated. It stands between the lines
+`<!-- typeshade:begin … -->` and `<!-- typeshade:end -->`.
+
+- The first set-up, which is the run that creates `tsconfig.shade.json`, creates the file or adds the
+  section at its end.
+- A later run renews a section that is there, and does not add one.
+- `npx typeshade init --agents` adds the section to a project that is already set up.
+- `--no-agents` leaves `AGENTS.md` as it is. The command refuses the two options together.
+- The command keeps each byte outside the markers, line endings and a byte order mark included.
+- A marker inside a Markdown code fence is text, not a marker. The command adds no section to a file
+  that ends inside a fence, and prints a line that says so.
+- These are conflicts, and the command then writes no file: one marker without the other, markers in
+  the wrong order, two sections, and a text that holds U+FFFD or NUL.
+- The command never writes through a link: a symbolic link to any target, or the one-line file that
+  Git checks out in its place. Where the run would change the text, it prints a line that names
+  `AGENTS.md`, and the rest of the set-up goes on. It never edits a `CLAUDE.md`.
+- It looks for `CLAUDE.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md` in the project directory and
+  above, up to the directory that holds `.git`, and never in the root of the file system above the
+  project. `~/.claude/CLAUDE.md` does not count. If one of these files exists and none imports the
+  project's `AGENTS.md`, it prints one line that names a file and the import to add. A `CLAUDE.md`
+  that is a link to `AGENTS.md` imports it. An import in a code span, a code fence or a block HTML
+  comment does not count.
+
 A GitHub source archive instead points the CLI and exports at TypeScript inside `node_modules`.
 Node refuses that installation with `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`.
 Run its CLI with `bun node_modules/typeshade/src/cli/bin.ts init`, or replace `init` with `check src` or `sync src`.
