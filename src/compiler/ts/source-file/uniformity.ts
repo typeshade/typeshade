@@ -92,6 +92,11 @@ function unreachedReason(r: DerivativeRewriteReason): string {
   switch (r.kind) {
     case 'memory':
       return `its operand reads "${r.name}", which the branch writes`;
+    case 'host-write':
+      return (
+        `its operand reads "${r.name}", and a function the host supplies, which can write ` +
+        `"${r.name}", runs in between`
+      );
     case 'atomic':
       return 'its operand depends on an atomic operation';
     case 'subgroup':
