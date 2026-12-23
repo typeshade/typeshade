@@ -368,6 +368,7 @@ describe('the name of a host global (D2)', () => {
       ['t.shade.ts', builtinDeclarationSentence('extern')],
     ]);
     expect(editor).toEqual([]);
+    bothRefuse(library, 'TS8099', builtinDeclarationSentence('extern'));
   });
 
   it('takes a value named extern', () => {

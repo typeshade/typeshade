@@ -58,44 +58,83 @@ describe('a declaration of a builtin type name in an imported file', () => {
       "import { g } from './lib.shade';\nexport function f(a: f32): f32 { return g(a); }",
     ],
   ])('%s is refused in the library only', (_what, name, library, entry) => {
-    expect(reported(importing(entry, { 'lib.shade.ts': library }))).toEqual([
+    const halves = importing(entry, { 'lib.shade.ts': library });
+    expect(reported(halves)).toEqual([
       ['lib.shade.ts', 'TS8099', builtinDeclarationSentence(name)],
     ]);
+    expect(halves.editor).toEqual([]);
     bothRefuse(U + library, 'TS8099', builtinDeclarationSentence(name));
   });
 });
 
-describe('an imported name that is a builtin type name', () => {
+describe('a generic class imported under a vector name', () => {
   it.each([
     [
-      'from a struct of another name',
-      "import { S as vec3 } from './lib.shade';\nexport function f(v: vec3): f32 { return v.q; }",
-      { 'lib.shade.ts': 'export interface S { q: f32 }' },
+      'under another name',
+      "import { K as vec3 } from './lib.shade';\nexport function f(v: vec3<i32>): i32 { return v.q; }",
+      { 'lib.shade.ts': 'export class K<T> { q: T }' },
     ],
     [
-      'from a name exported under it',
-      "import { vec3 } from './mid.shade';\nexport function f(v: vec3): f32 { return v.q; }",
-      {
-        'mid.shade.ts': "export { S as vec3 } from './lib.shade';",
-        'lib.shade.ts': 'export interface S { q: f32 }',
-      },
+      'exported under it',
+      "import { vec3 } from './lib.shade';\nexport function f(v: vec3<i32>): i32 { return v.q; }",
+      { 'lib.shade.ts': 'class K<T> { q: T }\nexport { K as vec3 };' },
     ],
   ])('%s is refused on the import', (_what, entry, libraries) => {
     const halves = importing(entry, libraries);
-    const sentence = builtinDeclarationSentence('vec3');
-    expect(halves.compiler).toEqual([`typeshade TS8099: ${sentence}`]);
-    expect(halves.editor).toEqual(halves.compiler);
+    const refusal = `typeshade TS8099: ${builtinDeclarationSentence('vec3')}`;
+    expect(halves.compiler).toEqual([refusal]);
+    expect(halves.editor).toEqual([
+      refusal,
+      "typeshade TS8022: .q — 'q' is not a component (xyzw / rgba).",
+    ]);
+  });
+});
+
+const STRUCT = 'export interface K { q: f32 }';
+const CLASS = 'export class K { q: f32 = 0. }';
+const ENUM = 'export enum K { A, B }';
+const ALIAS = 'export type K = vec2u;';
+
+describe('an import under a builtin type name that reads the file type stays taken', () => {
+  it.each(['vec3', 'f32', 'mat3', 'sampler', 'builtin', 'location'])(
+    'takes a struct, a class, an enum and an alias imported as %s',
+    (name) => {
+      for (const [library, result, body, emitted] of [
+        [STRUCT, 'f32', 'return a.q;', 'fn f(a: K)'],
+        [CLASS, 'f32', 'return a.q;', 'fn f(a: K)'],
+        [ENUM, 'i32', 'return i32(a);', 'fn f(a: i32)'],
+        [ALIAS, 'u32', 'return a.x;', 'fn f(a: vec2<u32>)'],
+      ] as const) {
+        const written = name === result ? 'vec2f' : result;
+        const out = written === result ? body : `return vec2f(${body.slice(7, -1)});`;
+        const halves = importing(
+          `import { K as ${name} } from './lib.shade';\nexport function f(a: ${name}): ${written} { ${out} }`,
+          { 'lib.shade.ts': library },
+        );
+        expect([halves.compiler, halves.editor]).toEqual([[], []]);
+        expect(halves.result.wgsl).toContain(emitted);
+      }
+    },
+  );
+
+  it('takes a value call of the builtin beside an imported struct of its name', () => {
+    const halves = importing(
+      "import { K as vec3 } from './lib.shade';\nexport function f(a: vec3): vec3f { return vec3(a.q); }",
+      { 'lib.shade.ts': STRUCT },
+    );
+    expect([halves.compiler, halves.editor]).toEqual([[], []]);
+    expect(halves.result.wgsl).toContain('fn f(a: K) -> vec3<f32>');
   });
 
   it.each([
     [
-      'an alias of the same type, imported as it',
-      "import { V3 as vec3 } from './lib.shade';\nexport function f(v: vec3): f32 { return v.x; }",
+      'an alias of the same type through an import',
+      "import { V3 } from './lib.shade';\ntype vec3 = V3;\nexport function f(v: vec3): f32 { return v.x; }",
       { 'lib.shade.ts': 'export type V3 = vec3f;' },
     ],
     [
-      'an alias of the same type through an import',
-      "import { V3 } from './lib.shade';\ntype vec3 = V3;\nexport function f(v: vec3): f32 { return v.x; }",
+      'an alias of the same type through a namespace import',
+      "import * as L from './lib.shade';\nexport type vec3 = L.V3;\nexport function f(v: vec3): f32 { return v.x; }",
       { 'lib.shade.ts': 'export type V3 = vec3f;' },
     ],
     [
@@ -111,5 +150,88 @@ describe('an imported name that is a builtin type name', () => {
 
   it('takes a file of its own that only declares an alias of the same type', () => {
     bothTake(`${U}export type V3 = vec3f;\n`);
+  });
+});
+
+const DECLARED = 'export interface vec3 { q: f32 }';
+const LIBRARY_G = 'export function g(): f32 { return 1.; }';
+
+const VEC_USES: readonly (readonly [string, string])[] = [
+  ['a local', 'export function f(): f32 { const a: vec3 = { q: 1. }; return a.q + g(); }'],
+  [
+    'a module constant',
+    'const k: vec3 = { q: 1. };\nexport function f(): f32 { return k.q + g(); }',
+  ],
+  [
+    'a storage binding',
+    'declare const s: storage<vec3>;\nexport function f(): f32 { return s.q + g(); }',
+  ],
+  [
+    'a uniform binding',
+    'declare const u: uniform<vec3>;\nexport function f(): f32 { return u.q + g(); }',
+  ],
+  [
+    'a class field',
+    'class C { v: vec3; w: f32 = 0. }\nexport function f(c: C): f32 { const d = c.v; return d.q + c.w + g(); }',
+  ],
+  [
+    'a function result',
+    'function h(): vec3 { return { q: 1. }; }\nexport function f(): f32 { const b = h(); return b.q + g(); }',
+  ],
+];
+
+const ENUM_DECLARED = 'export enum f32 { A }';
+const ENUM_G = 'export function g(): i32 { return 1; }';
+const ENUM_USE =
+  'export function f(): i32 { const e: f32 = f32.A; let k: f32 = e; k = e; return g(); }';
+
+describe('the uses of a refused name report nothing more', () => {
+  it.each(VEC_USES)('%s, declared in the entry', (_what, use) => {
+    const halves = importing(`import { g } from './lib.shade';\n${DECLARED}\n${use}`, {
+      'lib.shade.ts': LIBRARY_G,
+    });
+    const refusal = [`typeshade TS8099: ${builtinDeclarationSentence('vec3')}`];
+    expect(halves.compiler).toEqual(refusal);
+    expect(halves.editor).toEqual(refusal);
+  });
+
+  it.each(VEC_USES)('%s, declared in the library', (_what, use) => {
+    const halves = importing(`import { g, vec3 } from './lib.shade';\n${use}`, {
+      'lib.shade.ts': `${DECLARED}\n${LIBRARY_G}`,
+    });
+    expect(reported(halves)).toEqual([
+      ['lib.shade.ts', 'TS8099', builtinDeclarationSentence('vec3')],
+    ]);
+    expect(halves.editor).toEqual([]);
+  });
+
+  it('an enum local, declared in the entry', () => {
+    const halves = importing(`import { g } from './lib.shade';\n${ENUM_DECLARED}\n${ENUM_USE}`, {
+      'lib.shade.ts': ENUM_G,
+    });
+    const refusal = [`typeshade TS8099: ${builtinDeclarationSentence('f32')}`];
+    expect(halves.compiler).toEqual(refusal);
+    expect(halves.editor).toEqual(refusal);
+  });
+
+  it('an enum local, declared in the library', () => {
+    const halves = importing(`import { g, f32 } from './lib.shade';\n${ENUM_USE}`, {
+      'lib.shade.ts': `${ENUM_DECLARED}\n${ENUM_G}`,
+    });
+    expect(reported(halves)).toEqual([
+      ['lib.shade.ts', 'TS8099', builtinDeclarationSentence('f32')],
+    ]);
+    expect(halves.editor).toEqual([]);
+  });
+
+  it('a builtin of the refused name in the entry, which imports another name', () => {
+    const halves = importing(
+      "import { g } from './lib.shade';\nexport function f(): i32 { const a: f32 = 1.; return i32(a) + g(); }",
+      { 'lib.shade.ts': `enum f32 { A }\n${ENUM_G}` },
+    );
+    expect(reported(halves)).toEqual([
+      ['lib.shade.ts', 'TS8099', builtinDeclarationSentence('f32')],
+    ]);
+    expect(halves.editor).toEqual([]);
   });
 });

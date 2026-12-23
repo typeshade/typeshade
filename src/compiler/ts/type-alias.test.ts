@@ -161,7 +161,9 @@ function mid(p: P): f32 {
     );
     expect(shadow.diagnostics).toEqual([]);
     expect(editor).toEqual(["typescript 2300: Duplicate identifier 'vec3'."]);
-    expect(signature(shadow, 'f')).toContain('"vec"');
+    expect(signature(shadow, 'f')).toBe(
+      signature(compile('"use typeshade"\nfunction f(v: vec3): f32 {\n  return v.x\n}\n'), 'f'),
+    );
   });
 
   it('an unused host-shaped alias stays invisible', () => {

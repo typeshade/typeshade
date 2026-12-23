@@ -235,6 +235,14 @@ describe('every use that is no aliased read keeps its meaning beside one (#2318)
       },
       5,
     ],
+    [
+      'an alias of the name, read in its own file',
+      {
+        [MAIN]: `${D}import { h, vec3 as V } from "./lib.shade";\nexport function g(x: f32): f32 { return h(V(x)); }\n`,
+        [LIB]: `${D}export type vec3 = vec3f;\nexport function vec3(x: f32): vec3f { return vec3f(x + 1., x, x); }\nexport function h(v: vec3): f32 { return v.x; }\n`,
+      },
+      5,
+    ],
   ];
 
   it.each(CASES)('%s', (_name, files, want) => {

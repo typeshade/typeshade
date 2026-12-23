@@ -1,3 +1,4 @@
+import { isQualifiedName } from 'typescript/ast/is';
 import { TS_CODES } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import {
@@ -12,7 +13,7 @@ import type { ProgramFile } from './types.js';
 function linkedTypeNames(symbols: LinkSymbols): TypeNames {
   return {
     declarationOf: (name) => {
-      const symbol = symbols.symbolAt(name);
+      const symbol = symbols.symbolAt(isQualifiedName(name) ? name.right : name);
       const target = symbol === undefined ? undefined : symbols.resolveAlias(symbol);
       return target === undefined ? undefined : symbols.declarationsOf(target)[0];
     },

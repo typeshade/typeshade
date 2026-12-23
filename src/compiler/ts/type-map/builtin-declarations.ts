@@ -2,11 +2,14 @@
 
 import { SyntaxKind } from 'typescript/ast';
 import type {
+  EntityName,
   Identifier,
   Node,
   NodeArray,
   SourceFile,
+  Statement,
   TypeAliasDeclaration,
+  TypeNode,
   TypeParameterDeclaration,
 } from 'typescript/ast';
 import {
@@ -19,7 +22,12 @@ import {
   isImportDeclaration,
   isImportEqualsDeclaration,
   isInterfaceDeclaration,
+  isModuleBlock,
+  isModuleDeclaration,
   isNamedImports,
+  isParenthesizedTypeNode,
+  isQualifiedName,
+  isSourceFile,
   isTypeAliasDeclaration,
   isTypeLiteralNode,
   isTypeReferenceNode,
@@ -37,7 +45,7 @@ import {
 import { SCALAR_AND_VEC_MAP } from './scalar-names.js';
 
 export interface TypeNames {
-  declarationOf(name: Identifier): Node | undefined;
+  declarationOf(name: EntityName): Node | undefined;
 }
 
 const ATTRIBUTE_NAMES: ReadonlySet<string> = new Set(['builtin', 'location']);
@@ -49,16 +57,19 @@ export const builtinDeclarationSentence = (name: string): string =>
 
 const builtinTypeOf = (name: string) => SCALAR_AND_VEC_MAP[name] ?? HANDLE_MAP[name];
 
+const unwrapped = (type: TypeNode): TypeNode =>
+  isParenthesizedTypeNode(type) ? unwrapped(type.type) : type;
+
 function isSameType(name: string, alias: TypeAliasDeclaration, names: TypeNames): boolean {
-  let type = alias.type;
+  let type = unwrapped(alias.type);
   const seen = new Set<Node>([alias]);
-  while (isTypeReferenceNode(type) && isIdentifier(type.typeName) && !type.typeArguments?.length) {
+  while (isTypeReferenceNode(type) && !type.typeArguments?.length) {
     const next = names.declarationOf(type.typeName);
     if (next === undefined) break;
     if (seen.has(next)) return true;
     if (!isTypeAliasDeclaration(next) || next.typeParameters?.length) return false;
     seen.add(next);
-    type = next.type;
+    type = unwrapped(next.type);
   }
   if (isTypeLiteralNode(type)) return false;
   const mapped = mapTsTypeToShaderType(type, type.getSourceFile());
@@ -66,16 +77,27 @@ function isSameType(name: string, alias: TypeAliasDeclaration, names: TypeNames)
   return mapped !== undefined && builtin !== undefined && typeKey(mapped) === typeKey(builtin);
 }
 
+const isGeneric = (node: Node): boolean =>
+  !!(node as { typeParameters?: NodeArray<TypeParameterDeclaration> }).typeParameters?.length;
+
+const isDeclaredEnum = (node: Node): boolean =>
+  isEnumDeclaration(node) &&
+  node.modifiers?.some((m) => m.kind === SyntaxKind.DeclareKeyword) === true;
+
 function isUnreadDeclaration(name: string, declaration: Node, names: TypeNames): boolean {
   if (ATTRIBUTE_NAMES.has(name)) return true;
-  if (!isLibraryTypeName(name)) return false;
-  const generic = !!(declaration as { typeParameters?: NodeArray<TypeParameterDeclaration> })
-    .typeParameters?.length;
-  const alias = isTypeAliasDeclaration(declaration) ? declaration : undefined;
-  if (generic && (VECTOR_CONSTRUCTORS.test(name) || alias !== undefined)) return true;
+  if (!isLibraryTypeName(name) || isDeclaredEnum(declaration)) return false;
+  if (isGeneric(declaration)) {
+    if (isTypeAliasDeclaration(declaration)) return true;
+    if (isInterfaceDeclaration(declaration)) return false;
+    return VECTOR_CONSTRUCTORS.test(name) || HANDLE_MAP[name] !== undefined;
+  }
   if (builtinTypeOf(name) === undefined) return false;
-  return alias === undefined || !isSameType(name, alias, names);
+  return !isTypeAliasDeclaration(declaration) || !isSameType(name, declaration, names);
 }
+
+const isMisreadImport = (name: string, target: Node): boolean =>
+  VECTOR_CONSTRUCTORS.test(name) && isClassDeclaration(target) && isGeneric(target);
 
 const declaresType = (node: Node): boolean =>
   isClassDeclaration(node) ||
@@ -122,12 +144,19 @@ export const isModule = (sourceFile: SourceFile): boolean =>
       ) === true,
   );
 
-export function unreadBuiltinDeclarations(
-  sourceFile: SourceFile,
-  names: TypeNames,
-): readonly Identifier[] {
-  if (!isModule(sourceFile)) return [];
-  const declared = sourceFile.statements.flatMap((statement) => {
+function namespaceClassesOf(statements: readonly Statement[], nested: boolean): Statement[] {
+  return statements.flatMap((statement) => {
+    if (isModuleDeclaration(statement) && statement.body !== undefined) {
+      const body = statement.body;
+      if (isModuleBlock(body)) return namespaceClassesOf([...body.statements], true);
+      return isModuleDeclaration(body) ? namespaceClassesOf([body], true) : [];
+    }
+    return nested && isClassDeclaration(statement) ? [statement] : [];
+  });
+}
+
+const unreadNamesOf = (statements: readonly Statement[], names: TypeNames): Identifier[] =>
+  statements.flatMap((statement) => {
     const name = (statement as { name?: Node }).name;
     return declaresType(statement) &&
       name !== undefined &&
@@ -136,25 +165,71 @@ export function unreadBuiltinDeclarations(
       ? [name]
       : [];
   });
+
+export function unreadBuiltinDeclarations(
+  sourceFile: SourceFile,
+  names: TypeNames,
+): readonly Identifier[] {
+  const nested = unreadNamesOf(namespaceClassesOf([...sourceFile.statements], false), names);
+  if (!isModule(sourceFile)) return nested;
+  const declared = unreadNamesOf([...sourceFile.statements], names);
   const imported = importedNamesOf(sourceFile).filter((name) => {
     const target = names.declarationOf(name);
     return (
       target !== undefined &&
-      declaresType(target) &&
       declaredNameOf(target) !== name.text &&
-      isUnreadDeclaration(name.text, target, names)
+      isMisreadImport(name.text, target)
     );
   });
   const once = new Map<string, Identifier>();
   for (const name of [...declared, ...imported])
     if (!once.has(name.text)) once.set(name.text, name);
-  return [...once.values(), ...attributeTypeParametersOf(sourceFile)];
+  return [...once.values(), ...nested, ...attributeTypeParametersOf(sourceFile)];
 }
 
-export function topLevelTypeNames(sourceFile: SourceFile): TypeNames {
+function declaredIn(statements: readonly Statement[], name: string): Node | undefined {
+  return statements.find((s) => declaresType(s) && declaredNameOf(s) === name);
+}
+
+function namespaceStatements(statements: readonly Statement[], name: string): Statement[] {
+  return statements.flatMap((s) => {
+    if (!isModuleDeclaration(s) || !isIdentifier(s.name) || s.name.text !== name) return [];
+    if (s.body === undefined) return [];
+    if (isModuleBlock(s.body)) return [...s.body.statements];
+    return isModuleDeclaration(s.body) ? [s.body] : [];
+  });
+}
+
+function scopeStatements(at: Node, name: EntityName): Statement[][] {
+  if (isQualifiedName(name)) {
+    return scopeStatements(at, name.left).map((s) => namespaceStatements(s, name.right.text));
+  }
+  const out: Statement[][] = [];
+  for (let node: Node | undefined = at; node !== undefined; node = node.parent) {
+    if (isSourceFile(node) || isModuleBlock(node)) {
+      out.push(namespaceStatements([...node.statements], name.text));
+    }
+  }
+  return out;
+}
+
+function lexicalTypeNames(): TypeNames {
   return {
-    declarationOf: (name) =>
-      sourceFile.statements.find((s) => declaresType(s) && declaredNameOf(s) === name.text),
+    declarationOf: (name) => {
+      if (isQualifiedName(name)) {
+        for (const statements of scopeStatements(name, name.left)) {
+          const found = declaredIn(statements, name.right.text);
+          if (found !== undefined) return found;
+        }
+        return undefined;
+      }
+      for (let node: Node | undefined = name; node !== undefined; node = node.parent) {
+        if (!isSourceFile(node) && !isModuleBlock(node)) continue;
+        const found = declaredIn([...node.statements], name.text);
+        if (found !== undefined) return found;
+      }
+      return undefined;
+    },
   };
 }
 
@@ -165,7 +240,7 @@ export function refuseBuiltinDeclarations(
 ): void {
   linkedNames.forEach((name) => refuseTypeName(sourceFile, name));
   if (isLinkedSource(sourceFile)) return;
-  for (const name of unreadBuiltinDeclarations(sourceFile, topLevelTypeNames(sourceFile))) {
+  for (const name of unreadBuiltinDeclarations(sourceFile, lexicalTypeNames())) {
     refuseTypeName(sourceFile, name.text);
     diagnostics.push(
       makeDiagnostic(sourceFile, name, builtinDeclarationSentence(name.text), TS_CODES.UNSUPPORTED),
