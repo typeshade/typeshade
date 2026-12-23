@@ -42,6 +42,14 @@ const MADE: readonly (readonly [string, string, string])[] = [
   ],
 ];
 
+const takenByBoth = (source: string): void => {
+  const halves = bothHalves(source);
+  expect(halves.compiler).toEqual([]);
+  expect(halves.editor).toEqual(
+    halves.result.diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`),
+  );
+};
+
 const bounded = (name: string, setup: string, bound: string, body: string): string => `
 export function ${name}(n: u32): u32[] {
   ${setup}
@@ -102,11 +110,7 @@ describe('a loop of such a function whose bound or counter a call writes', () =>
   });
 
   it('gives no error in either half', () => {
-    const halves = bothHalves(SOURCE);
-    expect(halves.compiler).toEqual([]);
-    expect(halves.editor).toEqual(
-      halves.result.diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`),
-    );
+    takenByBoth(SOURCE);
   });
 
   it.each(['fieldHere', 'fieldInArrow', 'letInArrow', 'parameterInArrow', 'moduleInFunction'])(
@@ -159,10 +163,34 @@ export function ${name}(n: u32): P[] {
   return out;
 }`;
 
+const wrapping = (name: string, index: string, count: string): string => `
+export function ${name}(n: u32): P[] {
+  const out = new Array(n).fill({ x: 1, y: 2 });
+  let k: u32 = 0;
+  const o: S = { n: 0 };
+  const read = (): u32 => k;
+  const f = wrap(() => { ${count} += 1; return ${count}; });
+  for (let i: u32 = 0; i < 2; i++) { out[${index}] = { x: 5, y: f() }; }
+  return out;
+}`;
+
 const EACH = 'let i: u32 = 0; i < n; i++';
 const STORES = `${TYPES}
 let turn: u32 = 0;
 function next(): u32 { turn += 1; return turn; }
+function wrap(h: () => u32): () => u32 { return () => h(); }
+${wrapping('functionValueMovesLocal', 'k', 'k')}
+${wrapping('functionValueMovesField', 'o.n', 'o.n')}
+${wrapping('functionValueMovesReadLocal', 'read()', 'k')}
+export function methodMovesIndex(n: u32): P[] {
+  const xs: array<u32, 3> = [1, 1, 1];
+  const out = new Array(n).fill({ x: 1, y: 2 });
+  let k: u32 = 0;
+  for (let i: u32 = 0; i < 1; i++) {
+    out[k] = { x: xs.reduce((a: u32, x: u32): u32 => { k += x; return a + x; }, u32(0)), y: k };
+  }
+  return out;
+}
 ${storing('valueMovesCounter', EACH, 'out[i] = { x: 5, y: f() };')}
 ${storing('valueMovesCounterBackAgain', EACH, 'out[i] = { x: 5, y: f() }; i -= 1;')}
 ${storing('indexMovesCounter', EACH.replace('i < n', 'i + 1 < n'), 'out[f()] = { x: 5, y: 6 };')}
@@ -192,8 +220,8 @@ describe('a store into a made array whose index a call moves', () => {
     program.dispose();
   });
 
-  it('is a program that the compiler takes', () => {
-    expect(bothHalves(STORES).compiler).toEqual([]);
+  it('gives no error in either half', () => {
+    takenByBoth(STORES);
   });
 
   it('gives no warning where the call writes another name than the index reads', () => {
@@ -230,6 +258,10 @@ export function shared(n: u32): P[] {
       ],
     ],
     ['indexReadsTheElement', [{ x: 2, y: 9 }, zero, zero, zero]],
+    ['functionValueMovesLocal', [{ x: 5, y: 1 }, { x: 5, y: 2 }, same, same]],
+    ['functionValueMovesField', [{ x: 5, y: 1 }, { x: 5, y: 2 }, same, same]],
+    ['functionValueMovesReadLocal', [{ x: 5, y: 1 }, { x: 5, y: 2 }, same, same]],
+    ['methodMovesIndex', [{ x: 3, y: 3 }, same, same, same]],
     ['valueMovesModuleVariable', [{ x: 5, y: 1 }, { x: 5, y: 2 }, same, same]],
   ] as const)('%s keeps each value, and shares the rest', async (name, want) => {
     const got = (await program.call[name]!(4)) as ArrayLike<object>;
@@ -240,13 +272,15 @@ export function shared(n: u32): P[] {
 
 describe('a store after the loops into an array parameter', () => {
   it('calls the function in its index once', async () => {
-    const program = await load(`"use typeshade";
+    const source = `"use typeshade";
 export function store(out: array<u32>, n: u32): void {
   let m: u32 = n;
   const f = (): u32 => { m += 1; return m; };
   out[f()] = 5;
   out[0] = m;
-}`);
+}`;
+    takenByBoth(source);
+    const program = await load(source);
     const out = new Uint32Array([1, 1, 1, 1]);
     await program.call['store']!(out, 0);
     program.dispose();

@@ -658,7 +658,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   levels spelled one literal 4,096 times. Each node is now spelled once for each position. The emitted
   text does not change, and no bundle budget rises. A chain of float `%` on GLSL ES 3.00 (#2552) and
   a chain of property reads or methods (#2551) still grow.
-- **A store into an array that a function makes keeps its value where it moves its own index** (#2954; Rule 8.23).
+- **A store into an array that a function makes keeps its value where it moves its own index** (Rule 8.23).
   With an array filled with one struct, `out[i] = { x: 5, y: f() };` lost the store where `f` writes `i`, with
   no error, and so did `out[out[0].x] = p;`. `out[f()] = p;` called `f` twice.
 - **A function that grows an array sees a counter that an arrow function writes** (#2931; Rule 8.23).

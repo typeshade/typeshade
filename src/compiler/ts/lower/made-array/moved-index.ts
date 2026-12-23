@@ -3,6 +3,7 @@ import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { eachExpr } from '../../../../core/ir/visit.js';
 import { fnReads, fnWrites } from '../../../../core/passes/effects.js';
 import { collectMutatedRoots } from '../../../../core/passes/opt/expr-utils.js';
+import { isCellArray } from '../../function-values/cells/registry.js';
 
 type Store = Stmt & { s: 'assign'; target: Expr & { op: 'index' } };
 
@@ -17,6 +18,7 @@ export function indexMoves(funcs: readonly FuncDecl[]): (store: Store) => boolea
     const { idx } = store.target;
     if (writtenIn({ s: 'call', expr: idx }).size > 0) return true;
     const written = writtenIn(store);
+    if (idx.op !== 'lit' && [...written].some(isCellArray)) return true;
     let moves = false;
     eachExpr(idx, (x) => {
       if (x.op === 'varref' || x.op === 'param' || x.op === 'externref')
