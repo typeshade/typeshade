@@ -1739,6 +1739,102 @@ A status record. No decision of this change is new or different.
   Amendment A11, seven items are open in all.
 - Status: `status: accepted` does not change.
 
+### Amendment A13. The owner's decision on issue #1510 (2026-12-22)
+
+The owner decided issue #1510 on 2026-12-22, in the orchestrating session. The question was whether
+`u32()` and `i32()` of a copy or of a destructured name of a compiler-chosen `f32` give TypeScript's
+value. The owner answered: "추천대로" (English: "as you recommend"). The recommendation was that
+they wrap as the binding itself does. Amendment A10 left this question open.
+
+- [decision, owner, 2026-12-22] A copy (`let j = k`) and a destructured name
+  (`let [a, b] = [5, 6]`) of an `f32` that the compiler chose wrap in `u32()` and `i32()`, as the
+  binding `k` does (Amendments A9 and A10). An `f32` that the author wrote keeps WGSL's saturation.
+  - Example, result `u32`: `let k = 5; k -= 8; let j = k; return u32(j);`
+    - Before (`main` at `c9197b4a`): 0. TypeScript gives 4294967293.
+    - After: 4294967293.
+  - Example, result `u32`: `let [a, b] = [5, 6]; a -= 8; return u32(a);`
+    - Before: 0. TypeScript gives 4294967293.
+    - After: 4294967293.
+- [reading, 2026-12-22] The origin belongs to the type of a value, and one predicate reads it
+  (`f32OriginOf` in `src/compiler/ts/chosen-f32/origin.ts`). An expression is compiler-chosen when
+  each `f32` that it reads is compiler-chosen or a written number, and at least one is
+  compiler-chosen. Only an operand that gives the value counts, not a condition or an index. A
+  declaration with no written type takes the origin of its initializer, and a function with no
+  written result takes the origin of its first `return`, which decides its type (Rule 8.19). An
+  initializer or a result that holds only integer-written numbers is compiler-chosen
+  (`let j = Math.floor(5)`), as `let k = 5` is.
+  - The predicate reads an expression from its operands, so it holds no list of forms. The tests
+    hold a chain of copies, arithmetic, a builtin, `?:`, `select`, `??`, a list, both patterns, a
+    `for` counter, a closure, an object literal and a function result.
+  - A GPU type that the author writes ends the origin: `let j: f32 = k`, `f32(k)`,
+    `Math.fround(k)`, `vec2f(k, 1).x`, `array<f32, 2>(5, 6)` and a written result.
+  - `number` names no GPU type as a written result. On a local it names none either, also through an
+    alias, beside `null` or `undefined`, and in a list or a tuple. The origin passes through it.
+  - `as`, `satisfies` and `!` do not end the origin. Surface §14 says that `x as T` is a claim, not a
+    conversion, and "emits exactly what its operand emits". Rule 5.1 carries the origin of a
+    constant through `as` and `!` too. `let j = k as f32; return u32(j);` was 0 and is 4294967293, as
+    `u32(k as f32)` was before.
+  - The result of a callback parameter is the result of the function that the call hands over.
+    `function run(cb: () => f32)` with `run(() => k)` reads the arrow, which writes no result.
+  - `f32(-3)` over a written number is that number once the compiler folds it, as
+    `u32(k + f32(2))` read it before.
+  - A written float beside a chosen value leaves the value chosen: the chosen operand decides, as in
+    `u32(k + 0.5)` before. `u32(f > 1.0 ? -3.0 : k)` was 0 and is 4294967293. Beside no chosen value
+    a written float saturates: `u32(f > 1.0 ? -3.0 : f)` and `let j = -3.0; return u32(j);` give 0.
+- [application of A10, 2026-12-22] A store after the declaration does not change the origin. A10
+  decides this for `k`, and by its own words it left the copy and the destructured name open. The
+  owner's answer of 2026-12-22 gives them the meaning of `k`. The orchestrating session confirmed
+  this application. No program is newly refused.
+  - After `let j = k`, the program `j = f - 10.0; return u32(j);` gives 4294967288, as it does for
+    `k`. It gave 0 before.
+  - `k += f; let j = k; return u32(j);` gives 4294967295, as `u32(k)` does. It gave 0 before.
+  - An initializer or an argument that reads the author's `f32` saturates, as A10 decides for
+    `u32(k + f)`: `let j = k + f`, `let j = f; j = k` and `u32(c ? k : f)`. Both names of
+    `let [a, b] = [f, 6]` saturate too, since `f` decides the type of the list.
+- [application of A9 and A10 under OD-13, 2026-12-22] The orchestrating session decided two forms
+  that no text names for a chosen `f32`, and reports both to the owner after the merge. Each value
+  is that of `let k = 5; k -= 8;` and the program, with `f = 1.5` and a true `c`. TypeScript gives
+  4294967293 for each row.
+
+  | Program                            | `main` at `6cc14c4e` | After      |
+  | ---------------------------------- | -------------------- | ---------- |
+  | `return u32(k as f32);`            | 4294967293           | 4294967293 |
+  | `let j = k as f32; return u32(j);` | 0                    | 4294967293 |
+  | `let j: f32 = k; return u32(j);`   | 0                    | 0          |
+  | `return u32(c ? -3.0 : k);`        | 0                    | 4294967293 |
+  | `return u32(c ? -3.0 : f);`        | 0                    | 0          |
+  - `as f32` is a claim that emits what its operand emits, and `main` reads the direct form as `k`.
+    So the copy follows. The annotation `: f32` stays the author's.
+  - `c ? -3.0 : k` is read as `k + 0.5` is, which the test of issue #1353 pins. The step from `+` to
+    `?:` is this application.
+
+- [cost] A program that reads the author's `f32` can differ from TypeScript, as A10 already accepted. These
+  values do not change with this amendment:
+  - `let [a, b] = [f, 6]; a -= 8; return u32(a);` with `f = 1.5` gives 0. TypeScript gives 4294967290.
+  - `let k = 5; k -= 8; return u32(f > 1.0 ? k : f);` gives 0. TypeScript gives 4294967293.
+- [cost, 2026-12-23] A chosen `f32` just below 2^31 or 2^32 rounds up to that power (Rule 1.3), and the
+  conversion then wraps it. The binding does so since A9, and the copy and the destructured name do so
+  now. `let [a, b] = [2147483600, 1]; return i32(a);` gave 2147483520 and gives -2147483648, as
+  `let a = 2147483600; return i32(a);` does. TypeScript gives 2147483600.
+- [open] These forms hold no `f32` that the author wrote, and they can keep the saturating
+  conversion. None of them changes with this amendment, except the copy in the first item:
+  - a parameter with no written type or typed `number`, with a default or of a generic function, and a parameter of a
+    callback: `function g(a) { return u32(a); }` with `g(k)`. One parameter can take a chosen value
+    from one call and an author's `f32` from another. On `main` the first call already decides:
+    after `g(5)`, `u32(a)` wraps for every call. A copy (`let b = a`) follows its parameter;
+  - the elements that a callback returns (`xs.map(() => -3)`), and the result of `reduce`;
+  - a module variable or constant whose initializer reads a constant (`let m = M;`, `M + 1`) or holds
+    a call (`Math.floor(5)`);
+  - a field with no initializer whose type is `number`, of a class or of an interface; a field
+    `a: number | null`; a field, a module variable or a module constant whose type is an
+    alias or a tuple of `number`;
+  - a written result that is an alias of `number`, `number` beside `null` or `undefined`, or `[number, number]`, and a local of type `array<number, 2>`;
+  - a component of a vector with no written element type (`vec2(k, 1).x`), `Math.hypot`, and a
+    name initialized by a `Math` constant (`let j = Math.PI`).
+- Affects: surface §13. No rule text changes.
+- Status: implemented by pull request #2642, which is not merged at the time of this amendment.
+  `status: accepted` does not change.
+
 ### Amendment A15. The owner's decision on issue #2603 (2026-12-22)
 
 The owner decided issue #2603 on 2026-12-22, in the orchestrating session, which passed the words

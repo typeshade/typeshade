@@ -91,7 +91,7 @@ export function lowerScalarCastCall(
       });
       return undefined;
     }
-    const read = convertedQuotientArg(lowered, node.arguments[0]!, sourceFile, name);
+    const read = convertedQuotientArg(lowered, node.arguments[0]!, sourceFile, name, scope);
     if (read.wrapped !== undefined) return read.wrapped;
     lowered = read.arg;
   }
