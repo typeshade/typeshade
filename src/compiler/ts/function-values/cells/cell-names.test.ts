@@ -185,3 +185,16 @@ function t(x: f32): f32 { const p: P = { k: x }; const f: F = mk(p);
     );
   });
 });
+
+describe('a refusal that names the cells (Rule 12.5)', () => {
+  it('shows a name with no sign that an author cannot write', () => {
+    bothRefuse(
+      program(`function t(x: f32): f32 { let n = x; let q = 5.;
+  const f = (a: f32): f32 => { n += a; q += n; return n; }; const g = f; return g(1.) + n + q; }`),
+      'TS8074',
+      'This call hands "cells_f32" to "t_f" twice, and "t_f" writes one of the two: one object ' +
+        'under two names inside "t_f", which is not supported yet (change 0142, stage 2). Pass ' +
+        'two variables, or give "t_f" one parameter for it.',
+    );
+  });
+});
