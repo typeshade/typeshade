@@ -42,9 +42,9 @@
     "build": "bun build.ts"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.0.0",
+    "@modelcontextprotocol/server": "2.3.0",
     "typescript": "7.1.2",
-    "zod": "^4.6.5"
+    "zod": "4.6.6"
   },
   "publishConfig": {
     "access": "public"

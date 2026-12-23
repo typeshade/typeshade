@@ -30,7 +30,7 @@ The `typeshade` command, which `@typeshade/cli` installs. Score 9: 41 files, one
 
 - Tests sit beside the source and import from `bun:test` explicitly.
 - `ignore.ts` reads `.gitignore` for the directory walk. `gitignore-glob.ts` matches one pattern as Git does, in time bounded by the pattern length times the path length. `paths.ts` holds the shared path rules.
-- `explain/` holds `typeshade explain`: `names.ts` finds the name in the source, `report.ts` is the JSON record with its `version`, `text.ts` prints that record. `src/core/explain/` computes the numbers, and only `src/cli/` may import it (`explain/boundary.test.ts`).
+- `explain/` holds `typeshade explain`: `names.ts` finds the name in the source, `report.ts` is the JSON record with its `version`, `text.ts` prints that record. `src/core/explain/` computes the numbers, the characters of each function and the texture reads included, and only `src/cli/` may import it (`explain/boundary.test.ts`).
 - A generated name never reaches the report. `explain/examples.test.ts` checks every example against the emitted text.
 - `format.ts` writes the reports of `typeshade check` (`--format`). `unwritten-view.ts` gives the text for a view that `typeshade sync` does not write.
 

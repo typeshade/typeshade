@@ -22,9 +22,10 @@ export interface Origin {
   readonly fn: FuncDecl;
   readonly loops: readonly SourceLoop[];
   readonly site: Site | undefined;
+  readonly writtenIn: SourceSpan | undefined;
 }
 
-type Marked = Stmt | Expr | FuncDecl;
+export type Marked = Stmt | Expr | FuncDecl;
 
 export interface Cycle {
   readonly members: readonly FuncDecl[];
@@ -58,7 +59,7 @@ const NO_PLACE: SourceSpan = {
 const spanIn = (node: Marked): SourceSpan | undefined =>
   (node as { readonly span?: SourceSpan }).span;
 
-const keyOf = (span: SourceSpan): string => `${span.file}:${String(span.start)}`;
+export const keyOf = (span: SourceSpan): string => `${span.file}:${String(span.start)}`;
 
 export const placeOf = (span: SourceSpan): Place => ({ file: span.file, line: span.line + 1 });
 
@@ -135,6 +136,7 @@ class Marker {
       own: SourceSpan | undefined,
       around: SourceSpan | undefined,
       loops: readonly SourceLoop[],
+      writtenIn: SourceSpan | undefined,
     ): SourceSpan => {
       const from = own ?? around;
       const fresh = { ...(from ?? NO_PLACE) };
@@ -142,20 +144,26 @@ class Marker {
         from === undefined
           ? undefined
           : { ...placeOf(from), key: own === undefined ? siteKey(keyOf(from)) : keyOf(own) };
-      this.origins.set(fresh, { fn, loops, site });
+      this.origins.set(fresh, { fn, loops, site, writtenIn });
       return fresh;
     };
-    const expr = (e: Expr, around: SourceSpan | undefined, loops: readonly SourceLoop[]): Expr => {
+    const expr = (
+      e: Expr,
+      around: SourceSpan | undefined,
+      loops: readonly SourceLoop[],
+      writtenIn: SourceSpan | undefined,
+    ): Expr => {
       const own = spanIn(e);
-      const inside = mapChildren(e, (c) => expr(c, own ?? around, loops));
-      return { ...inside, span: mark(own, around, loops) } as Expr;
+      const written = own ?? writtenIn;
+      const inside = mapChildren(e, (c) => expr(c, own ?? around, loops, written));
+      return { ...inside, span: mark(own, around, loops, written) } as Expr;
     };
     const stmt = (s: Stmt, around: SourceSpan | undefined, loops: readonly SourceLoop[]): Stmt => {
       const written = spanIn(s);
       const here = written ?? next.get(s) ?? around;
-      const e = (x: Expr): Expr => expr(x, here, loops);
+      const e = (x: Expr): Expr => expr(x, here, loops, written);
       const inner = (b: Stmt): Stmt => stmt(b, here, loops);
-      const span = mark(undefined, here, loops);
+      const span = mark(undefined, here, loops, written);
       if (s.s !== 'for') return { ...mapStmtExpr(s, e, inner), span };
       const kept = this.keptFrom(s);
       const cycle = this.cycles.get(fn)?.loop;
@@ -180,7 +188,7 @@ class Marker {
         body: s.body.map((b) => stmt(b, here, [...loops, loop])),
       };
     };
-    const span = mark(fn.span, undefined, []);
+    const span = mark(fn.span, undefined, [], fn.span);
     return { ...fn, span, body: fn.body.map((s) => stmt(s, fn.span, [])) };
   }
 }

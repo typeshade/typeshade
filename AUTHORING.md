@@ -3095,7 +3095,7 @@ takes the same options, so the manifest a runtime loads carries the shipped text
 ### Shorter names
 
 Mangling is renaming the identifiers the emitted text does not need to keep. `mangle()`
-renames helper functions, plain structs, module consts, helper parameters and every local
+renames helper functions, module consts, helper parameters and every local
 to short base-52 names, `a`, `b`, and on to `aa`. Function-scoped names restart from the
 same pool in every function, so the short end of the alphabet is reused instead of
 counting upward, and that reuse is where most of the bytes are. The rename is
@@ -3215,10 +3215,21 @@ binding. Five kinds are left alone. Entry-point names, because a WebGPU pipeline
 `entryPoint`. Entry-point parameter names, because a non-struct entry parameter is the GLSL
 varying name, and the vertex side spells that varying from its return struct's field name in
 a separate emit call. Binding names, including the `_fp64` guard, because hosts resolve them
-by name. Binding-struct names, because that is the GLSL uniform block tag. Struct field
+by name. Struct names, because `reflect()` gives a host each struct of the module by name,
+and one can be the GLSL uniform block tag. Struct field
 names, because they carry std140 packing and because GLSL varyings link the two stages by
 name. A module the IR builder assembled with a raw statement in it is left unmangled
 altogether ([`docs/ir-builder.md`](docs/ir-builder.md)).
+
+A helper, a const or a local that made the compiler respell one of these names keeps its name
+too. Beside a function `uv`, an entry parameter `uv` is written `uv_`, and `mangle()` leaves
+the function alone.
+
+So after `obfuscate()`, `reflect()` of the shipped module equals `reflect()` of the module you
+tested. `inline()` can remove such a function, and then the parameter is `uv` again. The cost is
+that the name of a struct only your helper functions use is readable in the shipped text. The
+example corpus ships 1.1% more characters for it, and a small shader with several such
+structs grows by more.
 
 ```ts
 const renames = new Map<string, string>()
@@ -3256,7 +3267,7 @@ budgets only the residue. Text-stage plugins explain nothing, because the compar
 sees emitted text, so declaring the whole production array is safe.
 
 Over the example corpus in this repository `obfuscate()` with `parens: 'minimal'` takes
-plain emit from 182,437 characters to 93,753, and two gates hold it to its properties.
+plain emit from 192,810 characters to 100,632, and two gates hold it to its properties.
 `examples/minify-safety.test.ts` asserts that the lexed token stream and every literal's
 f32 value survive minification and that the pass is idempotent.
 `examples/reserved-word-safety.test.ts` runs the corpus through `obfuscate()` and through

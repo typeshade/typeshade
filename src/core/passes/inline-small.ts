@@ -1,4 +1,4 @@
-import type { Expr, ModuleDecl, Stmt } from '../ir/index.js';
+import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import { mapChildren } from '../ir/visit.js';
 import { eachBlockStmt as eachBodyStmt } from './opt/sroa/blocks.js';
 import { adoptTemp } from './inline-small-rename.js';
@@ -274,27 +274,30 @@ function tempCounterOf(m: ModuleDecl): IndexCounter {
   return { n: next, used: familyIndices(INLINE_FAMILY, declaredNames(m)) };
 }
 
-export function inlineSmall(m: ModuleDecl): ModuleDecl {
+function planNext(m: ModuleDecl, tried: ReadonlySet<string>, writes: FnWrites): Plan | undefined {
+  const sensitive = sensitiveFns(m);
+  for (const f of m.funcs) {
+    if (tried.has(f.name)) continue;
+    const raw = planOf(f, m.funcs, writes, sensitive);
+    const plan = raw && settledPlan(raw, m, writes, sensitive);
+    if (plan !== undefined) return plan;
+  }
+  return undefined;
+}
+
+export type InlineStep = (before: ModuleDecl, after: ModuleDecl, callee: FuncDecl) => void;
+
+export function inlineSmall(m: ModuleDecl, onStep?: InlineStep): ModuleDecl {
   if (!m.funcs.some(isEntry) || m.funcs.some((f) => bodyHasRaw(f.body))) return m;
-  let cur = m;
   const tried = new Set<string>();
   const counter = tempCounterOf(m);
-  for (let i = 0; i < m.funcs.length; i++) {
-    const writes = fnWrites(cur);
-    const sensitive = sensitiveFns(cur);
-    let plan: Plan | undefined;
-    for (const f of cur.funcs) {
-      if (tried.has(f.name)) continue;
-      const raw = planOf(f, cur.funcs, writes, sensitive);
-      const p = raw && settledPlan(raw, cur, writes, sensitive);
-      if (p !== undefined) {
-        plan = p;
-        break;
-      }
-    }
-    if (plan === undefined) break;
+  for (;;) {
+    const writes = fnWrites(m);
+    const plan = planNext(m, tried, writes);
+    if (plan === undefined) return m;
     tried.add(plan.fn.name);
-    cur = inlineOne(cur, plan, writes, counter);
+    const next = inlineOne(m, plan, writes, counter);
+    onStep?.(m, next, plan.fn);
+    m = next;
   }
-  return cur;
 }
