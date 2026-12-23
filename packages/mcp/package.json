@@ -1,0 +1,52 @@
+{
+  "name": "@typeshade/mcp",
+  "version": "0.2.0",
+  "description": "A Model Context Protocol server that gives coding agents TypeShade's own diagnostics, compiled WGSL and GLSL, navigation, vocabulary and a CPU run of a shader.",
+  "keywords": [
+    "typeshade",
+    "mcp",
+    "model-context-protocol",
+    "shader",
+    "wgsl",
+    "glsl",
+    "webgpu",
+    "typescript"
+  ],
+  "license": "Apache-2.0",
+  "author": "Seungup Noh <seungup.noh@gmail.com>",
+  "homepage": "https://typeshade.dev",
+  "bugs": {
+    "url": "https://github.com/typeshade/typeshade/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/typeshade/typeshade.git",
+    "directory": "packages/mcp"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20.16"
+  },
+  "bin": {
+    "typeshade-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "skills",
+    ".claude-plugin",
+    ".mcp.json",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "bun build.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.0.0",
+    "typescript": "7.1.2",
+    "zod": "^4.6.5"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
