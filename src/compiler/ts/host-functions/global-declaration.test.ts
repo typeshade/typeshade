@@ -1,8 +1,7 @@
 // Verifies: Rule 6.12
 
 import { describe, expect, it } from 'bun:test';
-import { createTypeshadeLanguageService } from '../../../language-service/service.js';
-import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
 
 const D = '"use typeshade";\n';
 const fs = (body: string): string =>
@@ -47,7 +46,10 @@ describe('the types of a host global (D3)', () => {
     [
       'f32 | undefined',
       'TS8099',
-      notYet('optional (f32 | undefined)', ': pass a flag and a value'),
+      notYet(
+        'optional (f32 | undefined)',
+        ': declare one global for the flag and one for the value',
+      ),
     ],
     ['f32 | i32', 'TS8099', notYet('a union')],
     ['void', 'TS8002', 'Host global "g" is void, which holds no value.'],
@@ -120,7 +122,7 @@ describe('the form of a host global', () => {
     bothRefuse(
       `${D}declare let g: extern<f32>;\n${read}`,
       'TS8099',
-      '"g" is a global the host supplies, and it is declared const: write ' +
+      '"g" is a global the host supplies, and it must be declared const: write ' +
         '"declare const g: extern<f32>".',
     );
   });
@@ -138,7 +140,8 @@ describe('the form of a host global', () => {
     bothRefuse(
       `${D}declare const g: group<1, extern<f32>>;\n${read}`,
       'TS8002',
-      "group<G, T> does not mark a global of the host's text. It has no bind group.",
+      "group<G, T> does not mark a global of the host's text. It has no bind group: write " +
+        '"declare const g: extern<f32>".',
     );
   });
 
@@ -157,6 +160,41 @@ describe('the form of a host global', () => {
       '"g" is declared with "declare" inside a namespace, which is not supported yet: a member ' +
         'is emitted as "N_g", and the host defines "g". Declare it at the top of the file.',
     );
+  });
+});
+
+describe('a wrapper inside extern<T>', () => {
+  const written: readonly (readonly [string, string])[] = [
+    ['uniform<f32>', 'f32'],
+    ['storage<f32>', 'f32'],
+    ['location<0, f32>', 'f32'],
+    ['builtin<"position">', 'vec4'],
+    ['override<f32>', 'f32'],
+    ['workgroup<f32>', 'f32'],
+  ];
+  for (const [wrapped, plain] of written)
+    it(`refuses ${wrapped}`, () => {
+      bothRefuse(
+        declared(wrapped),
+        'TS8002',
+        `Host global "g" is written ${wrapped}, and extern<T> takes the type alone: write ` +
+          `"declare const g: extern<${plain}>".`,
+      );
+    });
+
+  it('takes in a host function what an ordinary function takes', () => {
+    for (const type of ['uniform<f32>', 'storage<f32>']) {
+      bothTake(`${D}declare function h(x: ${type}): f32;\n${ONE}`);
+      bothTake(`${D}export function h(x: ${type}): f32 { return 1.; }\n${ONE}`);
+    }
+    for (const type of ['location<0, f32>', 'builtin<"position">'])
+      for (const head of [
+        `declare function h(x: ${type}): f32;`,
+        `export function h(x: ${type}): f32 { return 1.; }`,
+      ])
+        expect(bothHalves(`${D}${head}\n${ONE}`).result.diagnostics.map((d) => d.code)).toEqual([
+          'TS8028',
+        ]);
   });
 });
 
@@ -264,32 +302,72 @@ describe('the name of a host global (D2)', () => {
     );
   });
 
-  const editorToo = (source: string): readonly string[] => {
-    const service = createTypeshadeLanguageService();
-    service.openDocument('a.shade.ts', source);
-    return service
-      .getDiagnostics('a.shade.ts')
-      .filter((d) => d.source === 'typeshade')
-      .map((d) => d.message);
-  };
-
   it('refuses a second declaration of the same name, as TypeScript does', () => {
-    const source = two(g, g);
-    expect(editorToo(source)).toEqual(['Duplicate global "g".']);
+    bothRefuse(two(g, g), 'TS8023', 'Duplicate global "g".');
   });
 
   it('refuses a second type', () => {
-    expect(editorToo(two(g, 'declare const g: extern<i32>;'))).toEqual([
+    bothRefuse(
+      two(g, 'declare const g: extern<i32>;'),
+      'TS8023',
       'Host global "g" is declared with a second type: declare one, or give each global its ' +
         'own name.',
-    ]);
+    );
   });
 
-  it('refuses a function and a global of one name', () => {
-    expect(editorToo(two(g, 'declare function g(): f32;'))).toEqual([
+  it('refuses a function and a global of one name, in each order', () => {
+    const text =
       '"g" is declared as a function and as a global the host supplies, and the host has one ' +
-        '"g": rename one of them.',
-    ]);
+      '"g": rename one of them.';
+    bothRefuse(two(g, 'declare function g(): f32;'), 'TS8023', text);
+    bothRefuse(two('declare function g(): f32;', g), 'TS8023', text);
+  });
+
+  it('refuses a function of the same name that has a body', () => {
+    bothRefuse(two(g, 'function g() {}'), 'TS8023', also);
+    bothRefuse(two('function g(): f32 { return 1.; }', g), 'TS8023', also);
+  });
+
+  it('refuses an entry of the same name, and nothing repeats it in the editor', () => {
+    bothRefuse(
+      `${D}declare const fs: extern<f32>;\n${ONE}`,
+      'TS8023',
+      '"fs" is supplied by the host, and this file also declares "fs": rename the other ' +
+        'declaration.',
+    );
+  });
+
+  it('refuses a stage attribute', () => {
+    bothRefuse(
+      two('@vertex\ndeclare const g: extern<f32>;', ''),
+      'TS8028',
+      '"@vertex" does not apply to a declaration: it marks an entry function. Remove it.',
+    );
+  });
+
+  it('refuses a file that hides extern with its own type', () => {
+    const hidden = (written: string): string =>
+      `"g" is declared "${written}", and this file declares its own "extern", which hides ` +
+      `the language's: rename the file's "extern".`;
+    for (const own of ['type extern<T> = T;', 'class extern<T> { v: T; }'])
+      bothRefuse(two(own, g), 'TS8023', hidden('extern<f32>'));
+    bothRefuse(two('type extern = f32;', 'declare const g: extern;'), 'TS8023', hidden('extern'));
+  });
+
+  it('refuses an imported type that hides extern', () => {
+    bothRefuse(
+      two("import { extern } from './t.shade.ts';", g),
+      'TS8023',
+      '"g" is declared "extern<f32>", and this file declares its own "extern", which hides ' +
+        `the language's: rename the file's "extern".`,
+      {
+        compile: { readDocument: () => `${D}export type extern<T> = T;\n` },
+      },
+    );
+  });
+
+  it('takes a value named extern', () => {
+    bothTake(`${D}declare const extern: extern<f32>;\n` + fs('  return vec4(extern);'));
   });
 
   it('refuses a resource or a module const of the same name', () => {

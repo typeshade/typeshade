@@ -1351,7 +1351,7 @@ A name a `const` binds to a `Math` member is a declaration of the file and wins 
 | resources        | `storage`                | declares a binding in WGSL's storage address space                                    |
 | resources        | `workgroup`              | declares a module variable in WGSL's workgroup address space                          |
 | resources        | `override`               | declares a pipeline-overridable constant, WGSL `override`                             |
-| resources        | `extern`                 | declares a global that the host's own shader text supplies (Rule 6.12)                |
+| resources        | `extern`                 | declares a global that the host's own shader text supplies                            |
 | bool vectors     | `vec2b`                  | the two-component vector of bool, which WGSL has no alias for                         |
 | bool vectors     | `vec3b`                  | the three-component vector of bool, which WGSL has no alias for                       |
 | bool vectors     | `vec4b`                  | the four-component vector of bool, which WGSL has no alias for                        |
@@ -1418,9 +1418,9 @@ Nine families, and the shape of each is itself a rule:
 8. A brand tag is never written by an author, but each is a declared name, so each is listed rather than exempted by a pattern.
 9. A constant is a number the compiler inlines as an `f32` literal, and WGSL predeclares none at all; `TAU` is the one row, because ECMAScript has no `Math` member for it either. The six free spellings of an ECMAScript `Math` constant (`PI`, `E`, `LN2`, `LN10`, `LOG2E`, `LOG10E`) were rows until Rule 9.9 removed them, since a member is a different name (Rule 2.1(b)) and carried every case.
 
-Three rows are WGSL tokens given a TypeShade meaning: `override` and `discard` are WGSL [keywords](https://gpuweb.github.io/gpuweb/wgsl/#keyword-summary) that name the same declaration and the same statement here (families 2 and 5), and `mod` is a WGSL [reserved word](https://gpuweb.github.io/gpuweb/wgsl/#reserved-words), a token WGSL reserves and gives no meaning, which the row gives one (family 5).
-Each is written only as the ambient library declares it, since Rule 3.3 refuses a declaration of any of the three, and `mod` reaches the WGSL text as inline arithmetic, never as the token.
-`surface-names.test.ts` (`the rows that are WGSL keywords or reserved words are exactly the three §9.3 records`) pins the set against the fixture's `keywords` and `reservedWords` lists, so a new row that collides with either list is recorded here first.
+Four rows are WGSL tokens given a TypeShade meaning: `override` and `discard` are WGSL [keywords](https://gpuweb.github.io/gpuweb/wgsl/#keyword-summary) that name the same declaration and the same statement here (families 2 and 5), and `mod` is a WGSL [reserved word](https://gpuweb.github.io/gpuweb/wgsl/#reserved-words), a token WGSL reserves and gives no meaning, which the row gives one (family 5). `extern` is a WGSL reserved word too, and the row gives it one (family 2).
+`override`, `discard` and `mod` are written only as the ambient library declares them, since Rule 3.3 refuses a declaration of any of the three, and `mod` reaches the WGSL text as inline arithmetic, never as the token. `extern<T>` reaches no target text: the host declares the global. A file's own name `extern` is spelled `extern_` in the output.
+`surface-names.test.ts` (`the rows that are WGSL keywords or reserved words are exactly the four §9.3 records`) pins the set against the fixture's `keywords` and `reservedWords` lists, so a new row that collides with either list is recorded here first.
 
 **Rule 9.7.** A name must be added to the table in this order and in no other: the rationale is written into this section (and into Rule 4.4's family for an f64 type), the row is added to `TYPESHADE_EXTENSIONS` with the same reason, the surface document gains or extends a `§`, and `CHANGELOG.md` gains an entry under `[Unreleased]`.
 

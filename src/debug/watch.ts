@@ -1,6 +1,8 @@
+import { authoredOf } from '../core/host-spelling.js';
+import { externFnsOf, hostSymbolsUsed, isExternFn } from '../core/ir/host-functions.js';
 import type { CpuValue } from '../core/cpu-runtime.js';
-import type { Expr, ModuleDecl, StructDecl } from '../core/ir/nodes.js';
-import { eachExpr } from '../core/ir/visit.js';
+import type { Expr, ModuleDecl, Stmt, StructDecl } from '../core/ir/nodes.js';
+import { eachExpr, eachStmtExpr } from '../core/ir/visit.js';
 import type { ShaderType } from '../core/ir/types.js';
 import { typeKey } from '../core/ir/types.js';
 import { compileTsSource } from '../compiler/ts/source-file.js';
@@ -44,7 +46,7 @@ function sourceTypeName(t: ShaderType): string | undefined {
     case 'f64':
       return 'f64';
     case 'vec':
-      return `vec${t.n}${t.elem === 'f32' ? 'f' : t.elem === 'i32' ? 'i' : 'u'}`;
+      return `vec${t.n}${t.elem[0]}`;
     case 'vec64':
       return `vec${t.n}f64`;
     case 'mat':
@@ -120,6 +122,37 @@ function declareHelpers(m: ModuleDecl, structs: Set<string>): string[] {
   return out;
 }
 
+function declareHosts(m: ModuleDecl, expression: string, taken: ReadonlySet<string>): string[] {
+  const mentioned = new Set(expression.split(/[^\p{L}\p{M}\p{N}_$]+/u));
+  const out: string[] = [];
+  for (const x of m.externs ?? []) {
+    const name = authoredOf(x.name);
+    if (taken.has(name) || !mentioned.has(name)) continue;
+    if (!isExternFn(x)) {
+      out.push(`declare const ${name}: extern<${sourceTypeName(x.type)}>;`);
+      continue;
+    }
+    const params = x.params.map((p) => `${p.name}: ${sourceTypeName(p.type)}`);
+    const ret = x.ret.kind === 'void' ? 'void' : sourceTypeName(x.ret);
+    out.push(`declare function ${name}(${params.join(', ')}): ${ret};`);
+  }
+  return out;
+}
+
+function hostCalled(m: ModuleDecl, body: readonly Stmt[]): string | undefined {
+  const functions = new Set(externFnsOf(m).map((f) => f.name));
+  let found: string | undefined;
+  const read = (e: Expr): void => {
+    if (e.op !== 'call') return;
+    const reached = e.host === true ? [e.fn] : hostSymbolsUsed(m, e.fn);
+    const host = reached.find((n) => e.host === true || functions.has(n));
+    if (host !== undefined) found ??= authoredOf(host);
+  };
+  const visit = (s: Stmt): void => eachStmtExpr(s, (e) => eachExpr(e, read), visit);
+  body.forEach(visit);
+  return found;
+}
+
 const FN = '__typeshade_watch__';
 const VALUE = '__typeshade_watch_value__';
 
@@ -162,11 +195,13 @@ export function compileWatch(
     structsIn(type, structs);
   }
   const helpers = declareHelpers(m, structs);
+  const taken = new Set([...scope.keys(), ...m.funcs.map((f) => f.name)]);
 
   const source = [
     '"use typeshade"',
     ...declareStructs(m.structs, structs),
     ...helpers,
+    ...declareHosts(m, expression, taken),
     `export function ${FN}(${params.join(', ')}): void {`,
     `  const ${VALUE} = (${trimmed})`,
     '}',
@@ -182,6 +217,12 @@ export function compileWatch(
   if (errors.length > 0) throw new DebugWatchError(expression, errors);
 
   const fn = r.funcs.find((f) => f.name === FN);
+  const called = fn === undefined ? undefined : hostCalled(m, fn.body);
+  if (called !== undefined) {
+    throw new DebugWatchError(expression, [
+      `a watch that calls "${called}", which the host supplies, is not supported yet`,
+    ]);
+  }
   const stmt = fn?.body[0];
   if (!fn || stmt?.s !== 'let' || stmt.name !== VALUE) {
     throw new DebugWatchError(expression, ['the compiler did not lower the watch to a value']);

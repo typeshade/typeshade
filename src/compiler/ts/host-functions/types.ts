@@ -37,7 +37,12 @@ function refusalOf(type: ShaderType, site: TypeSite): { text: string; code: TsCo
     code: TS_CODES.UNSUPPORTED,
   });
   if (isOptional(type))
-    return notYet(`optional (${authorTypeText(type)})`, ': pass a flag and a value');
+    return notYet(
+      `optional (${authorTypeText(type)})`,
+      site.global === undefined
+        ? ': pass a flag and a value'
+        : ': declare one global for the flag and one for the value',
+    );
   switch (type.kind) {
     case 'scalar':
     case 'vec':

@@ -30,6 +30,7 @@ import type {
 import type { Edit, ProgramFile } from './link/types.js';
 import { unitsOfFiles } from './link/units.js';
 import { collectUses, silenceUse } from './link/uses.js';
+import { hostNamesOf } from './link/host-clash.js';
 export { hasModuleReference } from './link/module-syntax.js';
 export type {
   ImportHooks,
@@ -67,6 +68,7 @@ function linkFiles(link: LinkProject, discovery: Discovery): LinkedProgram {
       exports: [],
       map: () => undefined,
       silenced: [],
+      hostNames: hostNamesOf(files),
       readFiles: [...files.map((f) => f.name), ...discovery.plain.map((p) => p.target)],
     };
   }
@@ -150,6 +152,7 @@ function linkFiles(link: LinkProject, discovery: Discovery): LinkedProgram {
     })),
     map: text.map,
     silenced,
+    hostNames: hostNamesOf(files),
     readFiles: [...new Set([...files.map((f) => f.name), ...discovery.library.names()])],
   };
 }

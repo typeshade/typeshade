@@ -17,6 +17,7 @@ import {
 import type { BindingDecl, StructDecl } from '../../core/ir/nodes.js';
 import { structT } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
+import { writtenName } from './written-context.js';
 import { mapTsTypeToShaderType, HANDLE_TYPE_NAMES, writesRefusedType } from './type-map.js';
 import { atomicWithin } from './lower/atomics.js';
 import { inferredStorageAccess } from './storage-access.js';
@@ -119,7 +120,8 @@ export function collectBindings(
             makeDiagnostic(
               sourceFile,
               decl.type,
-              "group<G, T> does not mark a global of the host's text. It has no bind group.",
+              "group<G, T> does not mark a global of the host's text. It has no bind group: " +
+                `write "declare const ${writtenName(decl.name)}: ${type.getText(sourceFile)}".`,
               TS_CODES.UNKNOWN_TYPE,
             ),
           );

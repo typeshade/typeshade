@@ -1831,7 +1831,7 @@ export function compileModuleJs(
   ) => Record<string, (...a: CpuValue[]) => CpuValue>;
 
   const runtime = createCodegenRuntime(opts);
-  const host = hostRun(gen.module, opts?.externs);
+  const host = hostRun(m, opts?.externs);
   runtime.host = host;
 
   const jsFns = factory(runtime);

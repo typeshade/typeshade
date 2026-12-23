@@ -35,6 +35,7 @@ export interface LinkedProgram {
   map(start: number, end: number): MappedSpan | undefined;
   readonly silenced: readonly SilencedUse[];
   readonly readFiles: readonly string[];
+  readonly hostNames: readonly string[];
 }
 
 export interface SilencedUse {

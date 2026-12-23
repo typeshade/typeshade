@@ -23,17 +23,21 @@ type Said = (name: string) => string;
 const SUPPLIED: Said = (name) => `"${name}" is supplied by the host`;
 const DUPLICATE: Said = (name) => `Duplicate function "${name}".`;
 const SECOND_SIGNATURE: Said = (name) => `Host function "${name}" has a second signature`;
+const TWICE_GLOBAL: Said = (name) => `Duplicate global "${name}".`;
+const SECOND_TYPE: Said = (name) => `Host global "${name}" is declared with a second type`;
+const BOTH_KINDS: Said = (name) => `"${name}" is declared as a function and as a global`;
 const OVERLOADS: readonly Said[] = [SUPPLIED, DUPLICATE, SECOND_SIGNATURE];
 
 const SAID_BY: ReadonlyMap<number, readonly Said[]> = new Map([
-  [2300, [SUPPLIED, (name) => `Duplicate parameter "${name}" in this scope.`]],
+  [2300, [SUPPLIED, BOTH_KINDS, (name) => `Duplicate parameter "${name}" in this scope.`]],
   [2339, [(name) => `"${name}" is declared with "declare" inside a namespace`]],
   [2383, OVERLOADS],
   [2384, OVERLOADS],
   [2391, [NEEDS_A_BODY]],
   [2394, OVERLOADS],
+  [2395, [SUPPLIED]],
   [2440, [SUPPLIED]],
-  [2451, [SUPPLIED]],
+  [2451, [SUPPLIED, TWICE_GLOBAL, SECOND_TYPE]],
   [2567, [SUPPLIED]],
   [2813, [SUPPLIED]],
   [2814, [SUPPLIED]],

@@ -6,12 +6,16 @@ import { stageOf } from '../../core/ir/nodes.js';
 import { buildGlCompute } from '../../core/passes/gl-compute.js';
 import { isPortableComputeEntry } from '../../core/passes/portable-kernel.js';
 import { determinismReport, type DeterminismEntry } from '../../core/passes/determinism.js';
-import { compileTsProgram } from './source-file.js';
+import { compileTsProgram, linkedCompileOf } from './source-file.js';
 import { giveHostNamesToDiagnostics } from './source-file/give-host-names.js';
 import { backendDiagnostic } from './diagnostic.js';
 import { evalEntry } from './eval-entry.js';
 import { externPartOf } from './host-functions/registry.js';
-import { bindExterns, type HostImplementations } from '../../core/host-externs.js';
+import {
+  bindExterns,
+  noteDeclaredHosts,
+  type HostImplementations,
+} from '../../core/host-externs.js';
 import type { ConsoleLog, ConsoleSink } from '../../core/console.js';
 import { consoleBuffer } from '../../core/passes/console-buffer.js';
 import { inheritSpellings } from '../../core/spelling-plan.js';
@@ -292,6 +296,7 @@ function compileReady(source: string, options: CompileOptions): CompileResult {
   }
   const firstError = (): TsCompilerDiagnostic | undefined =>
     diagnostics.find((d) => d.category === 'error');
+  noteDeclaredHosts(module, linkedCompileOf(r)?.linked.hostNames);
   const externs = firstError() ? undefined : bindExterns(module, options.externs);
 
   let wgsl: string | undefined;
