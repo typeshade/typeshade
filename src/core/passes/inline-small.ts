@@ -3,6 +3,7 @@ import { mapChildren } from '../ir/visit.js';
 import { eachBlockStmt as eachBodyStmt } from './opt/sroa/blocks.js';
 import { adoptTemp } from './inline-small-rename.js';
 import { exprHasEffect, fnWrites, type FnWrites } from './effects.js';
+import { forgetSettled } from './inline-small-cost.js';
 import { inlineFacts, type InlineFacts } from './inline-small-facts.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
 import { familyIndices, nextFamilyIndex, type IndexCounter } from './fresh-names.js';
@@ -262,6 +263,7 @@ function inlineOne(
       : { ...f, body: rewriteBlock(r, f.body) },
   );
   if (!r.changed) return m;
+  forgetSettled(m.funcs, (f) => f === plan.fn || shadows(plan, f));
   const stillCalled = funcs.some((f) => f.name !== name && facts.sites(f).has(name));
   return { ...m, funcs: stillCalled ? funcs : funcs.filter((f) => f.name !== name) };
 }

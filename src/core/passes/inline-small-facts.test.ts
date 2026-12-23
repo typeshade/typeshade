@@ -170,8 +170,18 @@ function generated(seed: number): ModuleDecl {
   );
 }
 
+const LARGE_HELPER_IN_AN_UNUSED_LOCAL = `
+function p(x: f32): f32 {
+  const a = x * x + 1; const b = a * x + a; const c = b * b + a * x; return b * a * c + b + x;
+}
+function s(x: f32): f32 { return x * 2 + 1; }
+function q(x: f32): f32 { const t = p(x); return x * x + x; }${entry(
+  `return { color: vec4(p(uv.x), p(uv.y), q(uv.x) + q(uv.y), s(uv.x)) };`,
+)}`;
+
 const CORPUS: readonly (readonly [string, ModuleDecl])[] = [
   ...[...examples, ...shadeExamples].map((e) => [e.id, e.module] as const),
+  ['a large helper in an unused local', moduleOf(LARGE_HELPER_IN_AN_UNUSED_LOCAL)],
   ...Array.from({ length: 48 }, (_, i) => [`generated ${i}`, generated(i)] as const),
 ];
 
