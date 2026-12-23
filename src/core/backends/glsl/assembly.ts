@@ -128,7 +128,13 @@ function assembleGlslParts(
   for (const b of lowered.bindings)
     if (b.type.kind === 'struct' && moduleBlockOf(b) === undefined)
       bindingStructNames.add(b.type.name);
-  assertHostBlockStructsAreNotShared(structs, lowered.bindings, moduleBlockOf);
+  assertHostBlockStructsAreNotShared(
+    structs,
+    lowered.bindings.filter(
+      (b) => b.owner === 'host' || scope === null || scope.bindings.has(b.name),
+    ),
+    moduleBlockOf,
+  );
 
   const samplerPrecisions = [
     ...new Set(

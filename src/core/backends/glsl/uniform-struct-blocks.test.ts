@@ -243,17 +243,6 @@ declare const a: uniform<vec2f64>;
         expect(draw.fragment.match(/uniform a_block_ ?\{/gu)).toHaveLength(1);
       }
     });
-
-    it('takes a bare list of an emulated vector, which WebGPU takes too', () => {
-      const { fragment, entries } = glslOf(
-        FRAGMENT(
-          'declare const a: uniform<array<vec2f64, 2>>;',
-          '  const p = a[1] * f64(2.);\n  return vec4(f32(p.x));',
-        ),
-      );
-      expect(fragment).toMatch(/uniform a_block_ \{\n {2}DF64Vec2\[2\] _value_;\n\} a;/u);
-      expect(entries.find((e) => e.name === 'a')?.glslBlock).toBe('a_block_');
-    });
   });
 
   describe('a struct that is also the block of a host-owned binding (open item, case 2)', () => {
@@ -284,6 +273,32 @@ declare const a: uniform<vec2f64>;
       );
       expect(() => emitGlslModule(vertexOf('std140-block'), 'vertex')).toThrowError(
         /struct 'P'.*'h'.*'a'/u,
+      );
+    });
+
+    describe('beside a host-owned uniform of the same emulated vector', () => {
+      const withHost = (body: string) => {
+        const { result } = bothTake(
+          FRAGMENT(
+            'declare const h: uniform<vec2f64>;\ndeclare const q: uniform<vec2f64>;',
+            `  return vec4(f32(${body}));`,
+          ),
+        );
+        const bindings = result.module.bindings.map((b) =>
+          b.name === 'h' ? { ...b, owner: 'host' as const } : b,
+        );
+        return () => emitGlslModule({ ...result.module, bindings }, 'fragment');
+      };
+
+      it.each(['h.x', '(h * h).x'])('takes a stage that reads only the host one: %s', (read) => {
+        expect(blocksOf(withHost(read)())).toEqual(['DF64Vec2']);
+      });
+
+      it.each(['h.x + q.x', '(q * q).x'])(
+        'refuses a stage that declares the module-owned one: %s',
+        (read) => {
+          expect(withHost(read)).toThrowError(/struct 'DF64Vec2'.*'h'.*'q'/u);
+        },
       );
     });
 

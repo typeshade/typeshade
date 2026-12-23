@@ -13,8 +13,7 @@ function isBareBlockElem(type: ShaderType): boolean {
   return (
     (type.kind === 'vec' && type.elem !== 'bool') ||
     (type.kind === 'mat' && isBareBlockType(type)) ||
-    type.kind === 'struct' ||
-    isLoweredToStruct(type)
+    type.kind === 'struct'
   );
 }
 
