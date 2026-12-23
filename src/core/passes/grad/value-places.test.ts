@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'bun:test';
-import type { FuncDecl, ModuleDecl } from '../../ir/nodes.js';
+import type { Expr, FuncDecl, ModuleDecl } from '../../ir/nodes.js';
 import { f32T } from '../../ir/types.js';
 import { bothTake } from '../../../testing/both-halves.js';
 import { compileModuleJs } from '../../cpu-codegen.js';
 import { compileModule } from '../../oracle.js';
 import { emitModule } from '../../backends/wgsl.js';
+import { mapExpr, mapStmt } from '../opt/ir-transform.js';
 import { grad, type GradOptions } from '../grad.js';
 
 const MODES = ['forward', 'reverse'] as const;
@@ -29,6 +30,7 @@ function tick(): f32 { g = g + 1.; return g; }
 function ticked(v: f32): f32 { const t = tick(); return t * v; }
 function counted(v: f32): f32 { g = g + 1.; return g * v; }
 function draw(q: R): f32 { q.a = q.a + 1.; return q.a; }
+function grow(q: R): void { q.a = q.a * 1.1; }
 function drawn(q: R, v: f32): f32 { const t = draw(q); return t * v * q.a; }
 `;
 
@@ -63,7 +65,7 @@ const refused = (sentence: string, instead: string): string =>
 const fromHolder = (fn: string, holder: string): string =>
   refused(
     `"${fn}" reads a value that depends on the parameter from ${holder}`,
-    'pass that value to a function and return it from one by itself',
+    'pass that number to a function by itself and return it as the whole result of one',
   );
 
 const fromShared = (fn: string, variable: string): string =>
@@ -80,13 +82,18 @@ const byReference = (callee: string, place: string): string =>
 
 describe('grad: a value that passes through a struct, an array or a written place', () => {
   it.each<[string, Mode, string, string]>([
-    ['a struct that a helper returns', 'forward', 'return mk(x).a;', fromHolder('f', 'a R')],
+    [
+      'a struct that a helper returns',
+      'forward',
+      'return mk(x).a;',
+      fromHolder('f', 'an object of type R'),
+    ],
     ['an optional value', 'forward', 'return mb(x) ?? 2.;', fromHolder('f', 'an optional value')],
     [
       'a struct that a helper takes',
       'reverse',
       'return rd({ a: x, b: x });',
-      fromHolder('rd', 'a R'),
+      fromHolder('rd', 'an object of type R'),
     ],
     [
       'an array that a helper returns',
@@ -128,23 +135,23 @@ describe('grad: a value that passes through a struct, an array or a written plac
       'a module variable that a helper keeps',
       'forward',
       'const ok = keep(x * 2.); return ok ? g : 0.;',
-      fromShared('f', '"g", which is not a variable of its own'),
+      fromShared('f', '"g", a module variable or a binding'),
     ],
     [
       'a module variable that a helper keeps',
       'reverse',
       'const ok = keep(x * 2.); return ok ? g : 0.;',
-      fromShared('f', '"g", which is not a variable of its own'),
+      fromShared('f', '"g", a module variable or a binding'),
     ],
     [
       'an object that a helper writes',
       'reverse',
       'const s: R = { a: 1., b: 0. }; const ok = put(s, x); return ok ? s.a : 0.;',
-      fromHolder('f', 'a R'),
+      fromHolder('f', 'an object of type R'),
     ],
   ])('%s is refused by name in %s mode', (_, mode, body, sentence) => {
     const m = moduleOf(body);
-    expect(difference(m, 1.3)).toBeDefined();
+    expect(Number.isFinite(difference(m, 1.3))).toBe(true);
     expect(refusal(m, { mode })).toBe(sentence);
     for (const other of MODES) expect(refusal(m, { mode: other })).toContain('[SD0118]');
   });
@@ -165,11 +172,7 @@ describe('grad: a helper that changes a place runs once for the value and once f
   const TAKEN: readonly [string, string, readonly Mode[]][] = [
     ['a module variable', 'const a = ticked(x); return a * ticked(x);', MODES],
     ['an object', `${SEED} const a = drawn(s, x); return a * drawn(s, x * x);`, MODES],
-    [
-      'an assignment',
-      `${SEED} let y = x; y = drawn(s, y); y = drawn(s, y); return y;`,
-      ['forward'],
-    ],
+    ['an assignment', `${SEED} let y = x; y = drawn(s, y); y = drawn(s, y); return y;`, MODES],
     ['a read before the write', 'const a = x * g; const b = tick(); return a * b;', MODES],
     [
       'an argument that reads the variable',
@@ -196,13 +199,26 @@ describe('grad: a helper that changes a place runs once for the value and once f
       `${SEED} let y = x; if (x > 1.) { const t = drawn(s, x); y = t; } else { y = ticked(x); } return y * ticked(y) * s.a;`,
       MODES,
     ],
+    ['a class', 'const c = new Count(); const a = c.next(x); return a * c.next(x) * c.n;', MODES],
+    ['a static field', 'const a = Count.turn(x); return a * Count.turn(x);', MODES],
+    ['a compound assignment', 'let y = x; y *= counted(y); return y * g;', MODES],
+    ['a write of its own', 'const a = x * g; g = 5.; g += 1.; return a * a * g;', MODES],
     [
-      'a class',
-      'const c = new Count(); const a = c.next(x); return a * c.next(x) * c.n;',
-      ['forward'],
+      'a call statement in a loop',
+      `${SEED} let y = x; for (let i = 0; i < 40; i++) { grow(s); y = 0.9 * y * x + 0.01 * s.a; if (y > 1000.) { break; } } return y;`,
+      MODES,
     ],
-    ['a static field', 'const a = Count.turn(x); return a * Count.turn(x);', ['forward']],
-    ['a direct write', 'const a = counted(x); return a * counted(x) * g;', ['forward']],
+    [
+      'a call statement that writes a module variable in a loop',
+      'let y = x; for (let i = 0; i < 40; i++) { tick(); y = 0.9 * y + 0.01 * g * x; } return y * g;',
+      MODES,
+    ],
+    [
+      'the value of a switch',
+      'let y = x; switch (i32(tick())) { case 2: y = x * x; break; default: y = 1.; } return y * g;',
+      MODES,
+    ],
+    ['a direct write', 'const a = counted(x); return a * counted(x) * g;', MODES],
   ];
 
   it.each(TAKEN.flatMap(([form, body, modes]) => modes.map((mode) => [form, mode, body] as const)))(
@@ -268,9 +284,18 @@ describe('grad: a helper that writes memory the derivative cannot put back', () 
   const BUFFER = `declare const buf: storage<array<f32>, "read_write">;
 function up(v: f32): f32 { buf[0] = buf[0] + 1.; return v * 2.; }
 function next(): f32 { buf[0] = buf[0] + 1.; return buf[0]; }
+function peek(): f32 { return buf[0]; }
+declare const c: storage<array<atomic<u32>>, "read_write">;
+interface Q { a: f32; b: f32 }
+declare const qs: storage<array<Q>, "read_write">;
+function set(q: Q): void { q.a = q.a + 1.; }
 `;
+  const READ_BACK =
+    '"f" reads "buf" and then calls "next", which writes it; reverse mode reads the first value again in its backward sweep, so read "buf" into a variable of its own first, and before a loop that uses it';
+  const repeated = (callee: string, name: string): string =>
+    `"f" calls "${callee}", which writes "${name}", and the write would repeat when reverse mode runs the loop's iterations again in its backward sweep`;
   const TWICE =
-    '"f" calls "up", which writes "buf", in a value that depends on the parameter; the derivative would make that write twice, so make it outside of that value';
+    '"f" calls "up", which writes "buf", in a value that depends on the parameter; the derivative would make that write twice, so make it in a function that you call as a statement';
 
   it.each<[string, Mode, string, string]>([
     ['the call takes the parameter', 'forward', 'const a = up(x); return a * x;', TWICE],
@@ -279,17 +304,83 @@ function next(): f32 { buf[0] = buf[0] + 1.; return buf[0]; }
       'the value is read before the write',
       'reverse',
       'const a = buf[0] * x; const b = next(); return a * b;',
-      '"f" reads "buf" and then calls "next", which writes it; reverse mode reads the first value again in its backward sweep, so call "next" before that value is read',
+      READ_BACK,
+    ],
+    [
+      'a helper reads the value before the write',
+      'reverse',
+      'const a = peek() * x; const b = next(); return a * b;',
+      READ_BACK,
+    ],
+    [
+      'a loop reads the value before the write',
+      'reverse',
+      'let y = x; for (let i = 0; i < 3; i++) { const v = buf[0]; y = y * v; } const b = next(); return y * b;',
+      READ_BACK,
+    ],
+    [
+      'a loop tests the value before the write',
+      'reverse',
+      'let y = x; for (let i = 0; i < 3; i++) { if (buf[0] < 2.5) { y = y * 3.; } } const b = next(); return y * b;',
+      READ_BACK,
+    ],
+    [
+      'a loop writes an element by reference',
+      'reverse',
+      'let y = x; for (let i = 0; i < 3; i++) { set(qs[0]); const v = qs[0].a; y = y * v; } return y;',
+      repeated('set', 'qs'),
+    ],
+    [
+      'a loop adds to an atomic',
+      'reverse',
+      'let y = x; for (let i = 0; i < 3; i++) { const t = atomicAdd(c[0], 1); y = y * f32(t); } return y;',
+      repeated('atomicAdd', 'c'),
+    ],
+    [
+      'the function writes the buffer itself',
+      'reverse',
+      'buf[0] = 5.; return x * x;',
+      '"f" writes "buf", a module variable or a binding that reverse mode cannot put back; make the write in a function that you call as a statement',
     ],
     [
       'the write is in a loop',
       'reverse',
       'let y = x; for (let i = 0; i < 3; i++) { const t = next(); y = y * t; } return y;',
-      '"f" calls "next", which writes a module variable or a binding, and the write would repeat when reverse mode runs the loop\'s iterations again in its backward sweep',
+      repeated('next', 'buf'),
     ],
   ])('%s, in %s mode, is refused', (_, mode, body, sentence) => {
     expect(refusal(moduleOf(body, BUFFER), { mode })).toBe(
       `typeshade [SD0118]: grad cannot differentiate this function — ${sentence}`,
+    );
+  });
+
+  it.each(MODES)('a read of an atomic is no write in %s mode', (mode) => {
+    const m = moduleOf('return x * f32(atomicLoad(c[0])) * x;', BUFFER);
+    const { module, name } = grad(m, 'f', 'x', { mode });
+    const cpu = compileModule(module);
+    cpu.setBinding('c', [2]);
+    const got = (cpu.fns[name] as (...args: number[]) => unknown)(1.5, 1);
+    expect(mode === 'forward' ? got : (got as { x: number }).x).toBe(6);
+  });
+
+  it.each(MODES)('a barrier in a helper is no write in %s mode', (mode) => {
+    const m = moduleOf(
+      'return sync(x) * x;',
+      'function sync(v: f32): f32 { workgroupBarrier(); return v * v; }\n',
+    );
+    expect(refusal(m, { mode })).toBe('taken');
+  });
+
+  it.each(MODES)('a storage texture that holds the value is refused in %s mode', (mode) => {
+    const m = moduleOf(
+      'textureStore(t, vec2u(0, 0), vec4(x * x)); return textureLoad(t, vec2u(0, 0)).x;',
+      'declare const t: texture_storage_2d<"r32float", "read_write">;\n',
+    );
+    expect(refusal(m, { mode })).toBe(
+      refused(
+        '"f" passes a storage texture with a value that depends on the parameter to textureLoad()',
+        'use that value itself in place of the one that is read back',
+      ),
     );
   });
 
@@ -300,5 +391,98 @@ function next(): f32 { buf[0] = buf[0] + 1.; return buf[0]; }
     cpu.setBinding('buf', [2]);
     const got = (cpu.fns[name] as (...args: number[]) => unknown)(1.3, 1);
     expect(mode === 'forward' ? got : (got as { x: number }).x).toBe(9);
+  });
+});
+
+describe('grad: the names that the derivative makes', () => {
+  it.each(MODES)('hide no module variable in %s mode', (mode) => {
+    const names = [
+      'result',
+      'dy',
+      'a',
+      'd_x',
+      'd_b',
+      'd_v',
+      'last_g',
+      'tape_g',
+      'kept_g',
+      'd_kept_g',
+    ];
+    const m = moduleOf(
+      `const b = h(x); const t = tick(); return b * x * t * ${names.join(' * ')};`,
+      `let g: f32 = 1.;
+${names.map((name, i) => `let ${name}: f32 = ${i + 2}.;`).join('\n')}
+function tick(): f32 { g = g + 1.; return g; }
+function h(v: f32): f32 { const t = tick(); return v * v * d_v * t; }
+`,
+    );
+    const want = difference(m, 1.3);
+    expect(Math.abs(derivativeAt(m, mode, 1.3) / want - 1)).toBeLessThan(1e-5);
+  });
+});
+
+describe('grad: the derivative of a derivative', () => {
+  it.each(MODES)('puts a place back in %s mode over forward mode', (mode) => {
+    const m = moduleOf('const a = counted(x * x); return a * ticked(x) * g;');
+    const first = grad(m, 'f', 'x', { name: 'first' });
+    const at = (x: number): number =>
+      (compileModule(first.module).fns['first'] as (x: number) => number)(x);
+    const second = grad(first.module, 'first', 'x', { mode });
+    const run = compileModule(second.module).fns[second.name] as (...args: number[]) => unknown;
+    const got = mode === 'forward' ? run(1.3) : (run(1.3, 1) as { x: number }).x;
+    expect(got).toBeCloseTo((at(1.3 + 1e-5) - at(1.3 - 1e-5)) / 2e-5, 3);
+  });
+});
+
+describe('grad: a call that writes, where only a module of the builder has it', () => {
+  const inlined = (body: string): ModuleDecl => {
+    const m = moduleOf(body);
+    const f = m.funcs.find(({ name }) => name === 'f')!;
+    const calls = new Map(
+      f.body.flatMap((s) =>
+        s.s === 'let' && s.expr.op === 'call' ? [[s.name, s.expr] as const] : [],
+      ),
+    );
+    const replace = (e: Expr): Expr => (e.op === 'varref' ? (calls.get(e.name) ?? e) : e);
+    const rest = f.body.filter((s) => !(s.s === 'let' && calls.has(s.name)));
+    const next = { ...f, body: rest.map((s) => mapStmt(s, (e) => mapExpr(e, replace))) };
+    return { ...m, funcs: m.funcs.map((g) => (g === f ? next : g)) };
+  };
+
+  it.each(MODES)('is refused inside an expression in %s mode', (mode) => {
+    for (const body of [
+      'const t = tick(); return t + x * g;',
+      'const t = tick(); const y = t * x; return y;',
+    ])
+      expect(refusal(inlined(body), { mode })).toBe(
+        'typeshade [SD0118]: grad cannot differentiate this function — "f" calls "tick", which writes a variable, inside an expression that depends on the parameter; store the result of the call in a variable first',
+      );
+  });
+});
+
+describe('grad reverse: calls that write, beside a test and an adjoint of the author', () => {
+  it('a test of a loop that writes is refused', () => {
+    const m = moduleOf('let y = x; while (tick() < 5.) { y = y * x; } return y;');
+    expect(derivativeAt(m, 'forward', 1.3)).toBeCloseTo(difference(m, 1.3), 4);
+    expect(refusal(m, { mode: 'reverse' })).toContain(
+      '"f" calls "tick", which writes a variable, in a test; store the result of the call in a variable before the test, and again at the end of the body of a loop',
+    );
+  });
+
+  it('a module variable that the adjoint writes is put back', () => {
+    const m = moduleOf(
+      'const a = plain(x) * g; const b = plain(a); return b * g;',
+      `interface A { v: f32 }
+let g: f32 = 2.;
+function plain(v: f32): f32 { return v; }
+export function adjoint(v: f32, dy: f32): A { g = 7.; return { v: dy }; }
+`,
+    );
+    const made = grad(m, 'f', 'x', { mode: 'reverse', custom: { plain: 'adjoint' } });
+    const run = compileModule(made.module).fns[made.name] as (
+      x: number,
+      dy: number,
+    ) => { x: number };
+    expect(run(1.3, 1).x).toBe(4);
   });
 });

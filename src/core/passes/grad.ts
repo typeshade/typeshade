@@ -71,7 +71,8 @@ export interface GradResult {
  *  `normalize` and the rest), `if`, `switch` and `for`, and calls to other functions of the module. `floor`, `ceil`, `round`, `trunc`, `sign` and
  *  `step` have a zero derivative. A construct with no derivative rule, a texture sample, a
  *  derivative builtin or a conversion from an `f64` among them, is refused by name when it
- *  stands between the parameter and the result, never given a zero derivative.
+ *  stands between the parameter and the result. So is a value that the result reads from a
+ *  struct, an array, an optional value or a variable that another function writes.
  *
  *  Exported from `typeshade`.
  *

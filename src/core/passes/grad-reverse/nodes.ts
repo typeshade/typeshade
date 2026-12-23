@@ -9,7 +9,7 @@ export type Node =
       readonly expr: Expr;
       readonly first: boolean;
       readonly stores?: Stores;
-      readonly inLoop?: boolean;
+      readonly inLoop: boolean;
     }
   | {
       readonly k: 'if';
@@ -89,5 +89,18 @@ export function writtenRoots(nodes: readonly Node[], into: Set<string>): void {
       case 'stmt':
         break;
     }
+  }
+}
+
+export function eachNode(nodes: readonly Node[], visit: (n: Node) => void): void {
+  for (const n of nodes) {
+    visit(n);
+    if (n.k === 'if') {
+      for (const a of n.arms) eachNode(a.body, visit);
+      eachNode(n.elseBody ?? [], visit);
+    } else if (n.k === 'switch') {
+      for (const c of n.cases) eachNode(c.body, visit);
+      eachNode(n.defaultBody ?? [], visit);
+    } else if (n.k === 'loop') eachNode(n.body, visit);
   }
 }

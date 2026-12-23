@@ -4,7 +4,7 @@ import type { ShaderType } from '../../ir/types.js';
 import { isKnownIntrinsic } from '../../intrinsics.js';
 import { add, bin, call, neg, sub, zero } from './expr-constructors.js';
 import { refuse, shown } from './refusal.js';
-import { StoredPlaces, setBack } from './stored-places.js';
+import { StoredPlaces, moduleNames, refusedSecondWrite, setBack } from './stored-places.js';
 import { RULES, collectNames, isDiffType, retarget, rootOf } from './tangent-types.js';
 
 export class GradContext {
@@ -13,6 +13,7 @@ export class GradContext {
   private readonly jvpNames = new Map<string, string>();
   private readonly inProgress = new Set<string>();
   readonly stored: StoredPlaces;
+  readonly moduleNames: ReadonlySet<string>;
 
   constructor(
     m: ModuleDecl,
@@ -20,6 +21,7 @@ export class GradContext {
   ) {
     this.funcs = new Map(m.funcs.map((g) => [g.name, g]));
     this.stored = new StoredPlaces(m);
+    this.moduleNames = moduleNames(m);
   }
 
   transform(f: FuncDecl, env: Map<string, Expr | null>): Stmt[] {
@@ -62,7 +64,7 @@ export class GradContext {
         continue;
       }
       let t = `d_${p.name}`;
-      for (let i = 2; used.has(t); i++) t = `d_${p.name}${i}`;
+      for (let i = 2; used.has(t) || this.moduleNames.has(t); i++) t = `d_${p.name}${i}`;
       used.add(t);
       params.push({ name: t, type: p.type });
       env.set(p.name, { op: 'param', type: p.type, name: t });
@@ -94,7 +96,7 @@ class FnTransform {
 
   private fresh(base: string): string {
     let n = `d_${base}`;
-    for (let i = 2; this.names.has(n); i++) n = `d_${base}${i}`;
+    for (let i = 2; this.names.has(n) || this.ctx.moduleNames.has(n); i++) n = `d_${base}${i}`;
     this.names.add(n);
     return n;
   }
@@ -115,7 +117,7 @@ class FnTransform {
           return;
         }
         const name = this.fresh(s.name);
-        out.push(...this.both(s, { s: 'let', name, expr: t }, t));
+        out.push(...this.both(s, { s: 'let', name, expr: t }, t, s.expr));
         this.env.set(s.name, { op: 'varref', type: s.expr.type, name });
         return;
       }
@@ -129,12 +131,19 @@ class FnTransform {
         const name = this.fresh(s.name);
         const init = s.init !== undefined ? this.d(s.init) : null;
         const tangent: Stmt = { s: 'var', name, type: s.type, init: init ?? zero(s.type) };
-        out.push(...this.both(s, tangent, init));
+        out.push(...this.both(s, tangent, init, s.init));
         this.env.set(s.name, { op: 'varref', type: s.type, name });
         return;
       }
       case 'assign':
       case 'assignOp': {
+        this.ctx.stored.refuseInside(this.f.name, s.target, this.names);
+        if (s.s === 'assignOp' && this.isApart(s.expr, s.target)) {
+          const name = this.fresh('value');
+          this.stmt({ s: 'let', name, expr: s.expr }, out);
+          this.stmt({ ...s, expr: { op: 'varref', type: s.expr.type, name } }, out);
+          return;
+        }
         const value: Expr =
           s.s === 'assign'
             ? s.expr
@@ -145,7 +154,7 @@ class FnTransform {
         if (tangent !== undefined && tangent !== null && tangent.op !== 'param') {
           const target = retarget(s.target, tangent);
           const step: Stmt = { s: 'assign', target, expr: t ?? zero(s.target.type) };
-          out.push(...(this.setsBack(step, t) ?? [step]));
+          out.push(...(this.setsBack(step, t, value) ?? [step]));
         } else if (t !== null) {
           throw refuse(
             `"${this.f.name}" writes a value that depends on the parameter to ${root !== undefined ? `"${root}"` : 'a location'}, which is ${this.describeCarrier(root)}; grad carries a derivative through f32, float-vector and float-matrix locals only`,
@@ -184,7 +193,7 @@ class FnTransform {
           return;
         }
         const t = this.d(s.expr);
-        if (t !== null) this.refuseTwoStores(this.ctx.stored.of(t, this.names).calls);
+        if (t !== null) this.refuseNested(s.expr);
         out.push({ s: 'return', expr: t ?? zero(s.expr.type) });
         return;
       }
@@ -212,34 +221,33 @@ class FnTransform {
     }
   }
 
-  private both(primal: Stmt, tangent: Stmt, value: Expr | null): Stmt[] {
-    const first = this.setsBack(tangent, value);
+  private both(primal: Stmt, tangent: Stmt, value: Expr | null, of?: Expr): Stmt[] {
+    const first = this.setsBack(tangent, value, of);
     return first === undefined ? [primal, tangent] : [...first, primal];
   }
 
-  private setsBack(tangent: Stmt, value: Expr | null): Stmt[] | undefined {
-    if (value === null) return undefined;
+  private setsBack(tangent: Stmt, value: Expr | null, of?: Expr): Stmt[] | undefined {
+    if (value === null || of === undefined) return undefined;
+    this.refuseNested(of);
     const stores = this.ctx.stored.of(value, this.names);
     if (stores.calls.length === 0) return undefined;
-    this.refuseTwoStores(stores.calls);
-    if (stores.beyond.length > 0)
-      throw refuse(
-        `"${this.f.name}" calls "${stores.calls[0]}", which writes "${stores.beyond[0]}", in a value that depends on the parameter; the derivative would make that write twice, so make it outside of that value`,
-      );
-    const declared: Stmt[] = [];
-    const { keep, restore } = setBack(stores, ({ ref }) => {
-      const name = this.fresh(`kept_${ref.name}`);
-      declared.push({ s: 'var', name, type: ref.type });
-      return name;
-    });
-    return [...declared, ...keep, tangent, ...restore];
+    if (stores.beyond.length > 0) throw refusedSecondWrite(this.f.name, stores);
+    const { held, restore } = setBack(stores, ({ ref }) => this.fresh(`kept_${ref.name}`));
+    const kept = held.map(({ ref, copy }): Stmt => ({ s: 'let', name: copy.name, expr: ref }));
+    return [...kept, tangent, ...restore];
   }
 
-  private refuseTwoStores(calls: readonly string[]): void {
-    if (calls.length > 1)
-      throw refuse(
-        `"${this.f.name}" calls "${calls[0]}", which writes a variable, more than once in the derivative of one expression; store the result of the call in a variable first`,
-      );
+  private refuseNested(e: Expr): void {
+    if (!this.ctx.stored.isWholeCall(e, this.names))
+      this.ctx.stored.refuseInside(this.f.name, e, this.names);
+  }
+
+  private isApart(e: Expr, target: Expr): boolean {
+    const root = rootOf(target);
+    return (
+      this.ctx.stored.isWholeCall(e, this.names) &&
+      this.ctx.stored.of(e, this.names).places.every(({ ref }) => ref.name !== root)
+    );
   }
 
   private describeCarrier(root: string | undefined): string {

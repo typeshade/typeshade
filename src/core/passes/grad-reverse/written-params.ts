@@ -24,7 +24,7 @@ export function collectWrittenParams(
       if (s.s === 'assign' || s.s === 'assignOp') {
         let t: Expr = s.target;
         while (t.op === 'member' || t.op === 'index') t = t.base;
-        if (t.op === 'param' && params.has(t.name)) into.add(t.name);
+        if ((t.op === 'param' || t.op === 'varref') && params.has(t.name)) into.add(t.name);
       } else if (s.s === 'if') {
         s.arms.forEach((a) => walk(a.body));
         if (s.elseBody) walk(s.elseBody);

@@ -4,7 +4,13 @@ import { mapExpr } from './opt/ir-transform.js';
 import { F32, bin, call, lit, neg, zero } from './grad/expr-constructors.js';
 import { containsBreak } from './grad/control-flow.js';
 import { refuse, shown } from './grad/refusal.js';
-import { StoredPlaces, setBack, type Stores } from './grad/stored-places.js';
+import {
+  StoredPlaces,
+  moduleNames,
+  refusedSecondWrite,
+  setBack,
+  type Stores,
+} from './grad/stored-places.js';
 import { RULES, collectNames, isDiffType, retarget, rootOf } from './grad/tangent-types.js';
 import {
   BOOL,
@@ -20,6 +26,7 @@ import {
   transposed,
   vref,
 } from './grad-reverse/expressions.js';
+import { checkedRequest } from './grad-reverse/checked-request.js';
 import { authored } from './grad-reverse/authored-adjoint.js';
 import { headerTrips } from './grad-reverse/header-trips.js';
 import { unb } from './grad-reverse/summed-adjoint.js';
@@ -28,7 +35,6 @@ import { words } from './grad-reverse/tape-words.js';
 import { isUserCall } from './grad-reverse/user-call.js';
 import { collectWrittenParams } from './grad-reverse/written-params.js';
 import { ReadBack } from './grad-reverse/read-back.js';
-import { writesOutside } from './grad-reverse/writes-outside.js';
 
 export interface ReverseResult {
   readonly module: ModuleDecl;
@@ -57,33 +63,7 @@ export function gradReverse(
   checkpoints = 32,
   custom: Readonly<Record<string, string>> = {},
 ): ReverseResult {
-  if (!Number.isInteger(checkpoints) || checkpoints < 1 || checkpoints > 4096)
-    throw refuse(
-      `opts.checkpoints is ${checkpoints}; pass a whole number of checkpoint slots from 1 to 4096`,
-    );
-  const f = m.funcs.find((g) => g.name === fn);
-  if (f === undefined) throw refuse(`no function "${fn}" in the module`);
-  if (!isDiffType(f.ret))
-    throw refuse(
-      `"${fn}" returns ${shown(f.ret)}; grad differentiates a function that returns f32, an f32 vector or an f32 matrix`,
-    );
-  if (wrt.length === 0) throw refuse(`reverse mode needs at least one name in wrt`);
-  const seen = new Set<string>();
-  for (const w of wrt) {
-    if (seen.has(w)) throw refuse(`"${w}" appears twice in wrt`);
-    seen.add(w);
-    const p = f.params.find((q) => q.name === w);
-    if (p === undefined)
-      throw refuse(
-        `"${fn}" has no parameter "${w}"; it takes ${f.params.map((q) => q.name).join(', ') || 'none'}`,
-      );
-    if (!isDiffType(p.type))
-      throw refuse(
-        `"${w}" of "${fn}" is ${shown(p.type)}; grad differentiates with respect to an f32, an f32 vector or an f32 matrix`,
-      );
-    if (p.mode !== undefined)
-      throw refuse(`"${fn}" takes "${w}" by reference, which grad cannot differentiate through`);
-  }
+  const f = checkedRequest(m, fn, wrt, checkpoints);
   const out = name ?? `${fn}_vjp`;
   const taken = new Set([...m.funcs.map((g) => g.name), ...m.structs.map((s) => s.name)]);
   if (taken.has(out))
@@ -242,7 +222,7 @@ class Reverse {
   ) {
     this.names = new Set(f.params.map((p) => p.name));
     collectNames(f.body, this.names);
-    for (const g of ctx.funcs.keys()) this.names.add(g);
+    for (const name of moduleNames(ctx.m)) this.names.add(name);
     this.readBack = new ReadBack(ctx.m, f.name);
   }
 
@@ -279,12 +259,9 @@ class Reverse {
       const local = this.fresh(p.name);
       this.locals.set(local, p.type);
       top.set(p.name, local);
-      copies.push({
-        k: 'assign',
-        target: vref(local, p.type),
-        expr: { op: 'param', type: p.type, name: p.name },
-        first: true,
-      });
+      copies.push(
+        this.value(vref(local, p.type), { op: 'param', type: p.type, name: p.name }, true),
+      );
     }
     this.scopes.push(top);
     const body = [...copies, ...this.block(f.body).nodes];
@@ -399,24 +376,45 @@ class Reverse {
     return e!;
   }
 
+  private readonly own = {
+    has: (name: string): boolean =>
+      this.locals.has(name) || this.f.params.some((p) => p.name === name),
+  };
+
   private storesOf(expr: Expr): Stores {
-    const stores = this.ctx.stored.of(expr, {
-      has: (name) => this.locals.has(name) || this.f.params.some((p) => p.name === name),
-    });
+    const stores = this.ctx.stored.of(expr, this.own);
     for (const { ref, ofModule } of stores.places)
       if (ofModule) this.ofModule.set(ref.name, ref.type);
     return stores;
   }
 
   private value(target: Expr, expr: Expr, first: boolean): Node {
+    const root = rootOf(target)!;
+    const type = this.own.has(root) ? undefined : this.ctx.stored.privateType(root);
+    if (type !== undefined) this.ofModule.set(root, type);
+    this.ctx.stored.refuseInside(this.f.name, target, this.own);
     const stores = this.storesOf(expr);
     return {
       k: 'assign',
       target,
       expr,
       first,
-      ...(stores.calls.length > 0 ? { stores, inLoop: this.loops.length > 0 } : {}),
+      inLoop: this.loops.length > 0,
+      ...(stores.calls.length > 0 ? { stores } : {}),
     };
+  }
+
+  private apart(expr: Expr, into: Node[], target?: Expr): Expr {
+    const root = target && rootOf(target);
+    if (
+      !this.ctx.stored.isWholeCall(expr, this.own) ||
+      this.storesOf(expr).places.some(({ ref }) => ref.name === root)
+    )
+      return expr;
+    const local = this.fresh('value');
+    this.locals.set(local, expr.type);
+    into.push(this.value(vref(local, expr.type), expr, true));
+    return vref(local, expr.type);
   }
 
   private refuseStoringTest(test: Expr): void {
@@ -424,7 +422,7 @@ class Reverse {
     const [callee] = this.storesOf(test).calls;
     if (callee !== undefined)
       throw refuse(
-        `"${this.f.name}" calls "${callee}", which writes a variable, in the test of a branch or a loop; store the result of the call in a variable first`,
+        `"${this.f.name}" calls "${callee}", which writes a variable, in a test; store the result of the call in a variable before the test, and again at the end of the body of a loop`,
       );
   }
 
@@ -456,12 +454,7 @@ class Reverse {
   }
 
   private flag(name: string): Node {
-    return {
-      k: 'assign',
-      target: vref(name, BOOL),
-      expr: { op: 'lit', type: BOOL, value: true },
-      first: true,
-    };
+    return this.value(vref(name, BOOL), { op: 'lit', type: BOOL, value: true }, true);
   }
 
   private stmt(s: Stmt): { nodes: Node[]; exits: Set<string>; ends?: boolean } {
@@ -489,13 +482,14 @@ class Reverse {
       case 'assign':
       case 'assignOp': {
         const target = this.rename(s.target);
-        const value = this.rename(s.expr);
+        const nodes: Node[] = [];
+        const value = this.apart(this.rename(s.expr), nodes, target);
         const expr: Expr =
           s.s === 'assign'
             ? value
             : { op: 'binop', type: s.target.type, bop: s.bop, a: target, b: value };
         this.refuseByReference(expr, false);
-        return { nodes: [this.value(target, expr, false)], exits: none };
+        return { nodes: [...nodes, this.value(target, expr, false)], exits: none };
       }
       case 'if': {
         const exits = new Set<string>();
@@ -518,7 +512,8 @@ class Reverse {
         };
       }
       case 'switch': {
-        const scrut = this.rename(s.scrut);
+        const before: Node[] = [];
+        const scrut = this.apart(this.rename(s.scrut), before);
         this.refuseStoringTest(scrut);
         const exits = new Set<string>();
         const clause = (body: readonly Stmt[]): Node[] => {
@@ -536,6 +531,7 @@ class Reverse {
         const defaultBody = s.defaultBody !== undefined ? clause(s.defaultBody) : undefined;
         return {
           nodes: [
+            ...before,
             {
               k: 'switch',
               scrut,
@@ -549,7 +545,7 @@ class Reverse {
       case 'return': {
         const nodes: Node[] = [];
         if (s.expr !== undefined) {
-          const expr = this.rename(s.expr);
+          const expr = this.apart(this.rename(s.expr), nodes);
           this.refuseByReference(expr, false);
           nodes.push(this.value(vref(this.retName, this.f.ret), expr, true));
         }
@@ -625,24 +621,16 @@ class Reverse {
     if (loop.contUsed) {
       this.locals.set(loop.cont, BOOL);
       this.tape.add(loop.cont);
-      iteration.push({
-        k: 'assign',
-        target: vref(loop.cont, BOOL),
-        expr: { op: 'lit', type: BOOL, value: false },
-        first: true,
-      });
+      iteration.push(
+        this.value(vref(loop.cont, BOOL), { op: 'lit', type: BOOL, value: false }, true),
+      );
     }
     iteration.push(...body.nodes, ...update.nodes);
     const stops: string[] = [];
     if (loop.brkUsed) {
       this.locals.set(loop.brk, BOOL);
       this.tape.add(loop.brk);
-      nodes.push({
-        k: 'assign',
-        target: vref(loop.brk, BOOL),
-        expr: { op: 'lit', type: BOOL, value: false },
-        first: true,
-      });
+      nodes.push(this.value(vref(loop.brk, BOOL), { op: 'lit', type: BOOL, value: false }, true));
       stops.push(loop.brk);
     }
     const returns = body.exits.has(this.doneName);
@@ -778,12 +766,14 @@ class Reverse {
     switch (n.k) {
       case 'assign': {
         const root = rootOf(n.target)!;
-        if (!this.locals.has(root))
+        const valueActive = this.act(n.expr);
+        if (!this.locals.has(root) && (valueActive || !this.ofModule.has(root)))
           throw refuse(
-            `"${this.f.name}" writes "${root}", a module variable or a binding; reverse mode runs the body again in its backward sweep, so it differentiates a function that writes only its own variables`,
+            valueActive
+              ? `"${this.f.name}" writes a value that depends on the parameter to "${root}", a module variable or a binding; grad carries a derivative through the variables of a function only`
+              : `"${this.f.name}" writes "${root}", a module variable or a binding that reverse mode cannot put back; make the write in a function that you call as a statement`,
           );
         const rootType = this.typeOf(root);
-        const valueActive = this.act(n.expr);
         if (valueActive && !isDiffType(rootType))
           throw refuse(
             `"${this.f.name}" stores a value that depends on the parameter in "${root}", a ${shown(rootType)}; grad carries a derivative through f32, float-vector and float-matrix values only`,
@@ -796,13 +786,14 @@ class Reverse {
           fwd.push(assign(vref(slot, rootType), vref(root, rootType)));
         }
         if (n.stores !== undefined) {
-          if (n.inLoop === true && n.stores.beyond.length > 0) this.refuseEffectInLoop(n.expr);
+          if (n.inLoop && n.stores.beyond.length > 0) this.refuseRepeated(n.stores);
           if (valueActive) this.refuseSecondRun(n.expr, n.stores);
         }
         const restore = this.keep(n.stores, fwd);
-        if (valueActive) this.readBack.add(n.expr);
-        fwd.push(assign(n.target, n.expr));
         const d = this.adj.get(root);
+        if (valueActive) this.readBack.add(n.expr);
+        if (d !== undefined) this.readBack.add(n.target);
+        fwd.push(assign(n.target, n.expr));
         let a: string | undefined;
         if (d !== undefined) {
           const path = retarget(n.target, vref(d, rootType));
@@ -878,7 +869,7 @@ class Reverse {
         return;
       }
       case 'call': {
-        if (n.inLoop) this.refuseEffectInLoop(n.expr);
+        if (n.inLoop) this.refuseEffectInLoop(n.expr, n.stores);
         const restore = this.keep(n.stores, fwd);
         fwd.push({ s: 'call', expr: n.expr });
         bwd.push(...restore);
@@ -911,30 +902,26 @@ class Reverse {
   }
 
   private refuseSecondRun(e: Expr, stores: Stores): void {
-    const [callee] = stores.calls;
-    if (stores.beyond.length > 0)
-      throw refuse(
-        `"${this.f.name}" calls "${callee}", which writes "${stores.beyond[0]}", in a value that depends on the parameter; the derivative would make that write twice, so make it outside of that value`,
-      );
-    if (e.op !== 'call' || e.args.some((a) => this.storesOf(a).calls.length > 0) || e.fn !== callee)
-      throw refuse(
-        `"${this.f.name}" calls "${callee}", which writes a variable, inside an expression that depends on the parameter; store the result of the call in a variable first`,
-      );
+    if (stores.beyond.length > 0) throw refusedSecondWrite(this.f.name, stores);
+    if (!this.ctx.stored.isWholeCall(e, this.own))
+      this.ctx.stored.refuseInside(this.f.name, e, this.own);
   }
 
-  private refuseEffectInLoop(e: Expr): void {
+  private refuseEffectInLoop(e: Expr, stores: Stores): void {
     if (e.op !== 'call') return;
-    const g = isUserCall(this.ctx.funcs, e);
-    const why =
-      g === undefined
-        ? `${e.fn}(), whose effect`
-        : writesOutside(g, this.ctx.funcs, new Set())
-          ? `"${g.name}", which writes a module variable or a binding, and the write`
-          : undefined;
-    if (why !== undefined)
-      throw refuse(
-        `"${this.f.name}" calls ${why} would repeat when reverse mode runs the loop's iterations again in its backward sweep`,
-      );
+    if (isUserCall(this.ctx.funcs, e) === undefined || stores.synchronizes)
+      this.refuseRepeat(`${e.fn}(), whose effect`);
+    if (stores.beyond.length > 0) this.refuseRepeated(stores);
+  }
+
+  private refuseRepeated({ calls, beyond }: Stores): void {
+    this.refuseRepeat(`"${calls[0]}", which writes "${beyond[0]}", and the write`);
+  }
+
+  private refuseRepeat(what: string): never {
+    throw refuse(
+      `"${this.f.name}" calls ${what} would repeat when reverse mode runs the loop's iterations again in its backward sweep`,
+    );
   }
 
   private branch(): string {
@@ -1013,6 +1000,7 @@ class Reverse {
   }
 
   private loopSweep(n: Extract<Node, { k: 'loop' }>, fwd: Stmt[], bwd: Stmt[]): void {
+    this.readBack.addIteration(n.body, this.adj);
     const C = this.slots;
     const v = this.varsOf(n);
     const N = vref(v.n, I32);
@@ -1365,7 +1353,12 @@ class Reverse {
       this.callees.add(name);
       const st: ShaderType = { kind: 'struct', name: struct.name };
       const r = this.fresh('a');
-      out.push({ s: 'let', name: r, expr: call(name, [...e.args, a], st) }, ...this.afterVjp);
+      const vjp = call(name, [...e.args, a], st);
+      const { held, restore } = setBack(this.storesOf(vjp), ({ ref }) =>
+        this.fresh(`kept_${ref.name}`),
+      );
+      for (const { ref, copy } of held) out.push({ s: 'let', name: copy.name, expr: ref });
+      out.push({ s: 'let', name: r, expr: vjp }, ...restore, ...this.afterVjp);
       g.params.forEach((p, i) => {
         if (!struct.fields.some((fl) => fl.name === p.name)) return;
         this.acc(e.args[i]!, { op: 'member', type: p.type, base: vref(r, st), field: p.name }, out);
