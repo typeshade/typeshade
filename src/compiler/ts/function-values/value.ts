@@ -209,10 +209,13 @@ export function lowerHeldVoidCall(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): { readonly stmt: Stmt | undefined } | undefined {
-  const held = heldCallee(node.expression, sourceFile, scope, []);
-  if (held === undefined || functionValueSignature(held.type)!.ret.kind !== 'void') {
-    return undefined;
-  }
+  const givesNothing = (value: Expr | undefined): value is Expr =>
+    functionValueSignature(value?.type)?.ret.kind === 'void';
+  const held = scope.keepingIf(
+    () => heldCallee(node.expression, sourceFile, scope, []),
+    givesNothing,
+  );
+  if (!givesNothing(held)) return undefined;
   const calls = heldMemberCalls(node, held, sourceFile, scope, diagnostics);
   if (calls === undefined) return { stmt: undefined };
   const bodies = calls.map((expr): Stmt[] => [{ s: 'call', expr }]);
@@ -248,10 +251,16 @@ function heldCallee(
   ) {
     return undefined;
   }
-  const value = isPropertyAccessExpression(callee)
-    ? lowerPropertyAccess(callee, sourceFile, scope, [])
-    : scope.lower.expression(callee, sourceFile, scope, []);
-  return functionValueSignature(value?.type) === undefined ? undefined : value;
+  const isHeld = (value: Expr | undefined): boolean =>
+    functionValueSignature(value?.type) !== undefined;
+  const value = scope.keepingIf(
+    () =>
+      isPropertyAccessExpression(callee)
+        ? lowerPropertyAccess(callee, sourceFile, scope, [])
+        : scope.lower.expression(callee, sourceFile, scope, []),
+    isHeld,
+  );
+  return isHeld(value) ? value : undefined;
 }
 
 export function lowerHeldCallOf(

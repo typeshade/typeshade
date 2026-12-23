@@ -11,7 +11,7 @@ import {
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { eachExpr } from '../../../core/ir/visit.js';
-import { peekingReads } from '../abstract-const.js';
+import { peek } from './peek.js';
 import { TS_CODES } from '../codes.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -57,12 +57,7 @@ function peekedType(
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): ShaderType | undefined {
-  const mark = scope.hoistMark();
-  const value = scope.withHoisting(true, () =>
-    peekingReads(() => scope.lower.expression(arg, sourceFile, scope, [])),
-  );
-  scope.takeHoisted(mark);
-  return value?.type;
+  return scope.withHoisting(true, () => peek(arg, sourceFile, scope))?.type;
 }
 
 export function optionalForDefault(

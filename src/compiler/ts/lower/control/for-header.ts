@@ -1,6 +1,7 @@
 import { asOneUnit } from '../../sequence/moved.js';
 import { counterDefaultI32, inferredReadAt, readsUndecided } from '../../use-inference.js';
-import { originOf, withReadTypes, peekingReads } from '../../abstract-const.js';
+import { originOf, withReadTypes } from '../../abstract-const.js';
+import { peeking } from '../peek.js';
 import type { AbstractConst } from '../../abstract-const/types.js';
 import { localNumericInference } from '../../local-numeric-inference.js';
 import { SyntaxKind } from 'typescript/ast';
@@ -187,7 +188,10 @@ export function lowerHeaderCounter(
   const annotated = decl.type
     ? mapTsTypeToShaderType(decl.type, sourceFile, diagnostics)
     : undefined;
-  let init = scope.lower.expression(written, sourceFile, scope, diagnostics);
+  const first = scope.tentatively(() =>
+    scope.lower.expression(written, sourceFile, scope, diagnostics),
+  );
+  let init = first.value;
   if (!init) return undefined;
   let start: Expression = written;
   while (isParenthesizedExpression(start)) start = start.expression;
@@ -195,7 +199,7 @@ export function lowerHeaderCounter(
   const boundExpr =
     bound === undefined
       ? undefined
-      : peekingReads(() => scope.lower.expression(bound, sourceFile, scope, []));
+      : peeking(scope, (unsaid) => scope.lower.expression(bound, sourceFile, scope, unsaid));
   const boundType = boundExpr?.type;
   let startLiteral: Expression = start;
   while (isPrefixUnaryExpression(startLiteral) && startLiteral.operator === SyntaxKind.PlusToken) {
@@ -209,11 +213,12 @@ export function lowerHeaderCounter(
   const fromConstant = origin !== undefined && origin.reaches.length > 0;
   const onMain = fromConstant ? mainReadTypes(origin.reaches, sourceFile) : undefined;
   if (onMain !== undefined) {
-    const scratch: TsCompilerDiagnostic[] = [];
-    const again = withReadTypes(onMain, () =>
-      scope.lower.expression(written, sourceFile, scope, scratch),
-    );
-    if (again !== undefined) init = again;
+    const again = (said: TsCompilerDiagnostic[]): Expr | undefined =>
+      withReadTypes(onMain, () => scope.lower.expression(written, sourceFile, scope, said));
+    if (peeking(scope, again) !== undefined) {
+      first.drop();
+      init = again([])!;
+    }
   }
   const conversion =
     decl.type === undefined &&

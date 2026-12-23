@@ -4,10 +4,11 @@ import { boolT } from '../../core/ir/types.js';
 import { fnWrites } from '../../core/passes/effects.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';
-import { movedTempOf, runWithNext, stripMoved, unitOf } from './sequence/moved.js';
+import { runWithNext, stripMoved, unitOf } from './sequence/moved.js';
 import { argumentsOf, type Child } from './sequence/arguments.js';
 import { ObjectWrites } from './sequence/object-writes.js';
 import { afterItsOperands, heldAcross, runMoved, waitForMoved } from './sequence/run-moved.js';
+import { runRemaining } from './sequence/run-remaining.js';
 import { lanesAfter, type Lane } from './sequence/lanes.js';
 import { acts, pendingIn, pendingInAll, writesAfterEach } from './sequence/pending.js';
 import { passStateOf } from './sequence/pass-state.js';
@@ -256,7 +257,7 @@ function seqUnit(run: readonly Stmt[], out: Stmt[], fn: Fn): void {
     else seqStmt(owners[i]!, out, fn);
     i += lanes.length;
   }
-  runMoved(run.map(movedTempOf), out, fn);
+  runRemaining(run, out, fn);
 }
 
 function seqLanes(snapshot: Stmt, lanes: readonly Lane[], out: Stmt[], fn: Fn): void {

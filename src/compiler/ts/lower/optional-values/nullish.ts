@@ -27,6 +27,7 @@ import { retargetIntLitCtx } from '../../lit-coerce.js';
 import { refuseReadonlyWrite } from '../class-access.js';
 import { pushDiag } from './diagnostic.js';
 import { anOf } from './sentences.js';
+import { holdIndexesOnce } from '../second-name.js';
 import { lowerOptionalOperand, once } from './operands.js';
 
 export function lowerNullish(
@@ -40,7 +41,7 @@ export function lowerNullish(
   if (left === undefined) return undefined;
   const inner = optionalInner(left.type);
   if (inner === undefined) {
-    scope.lower.expression(node.right, sourceFile, scope, [], left.type);
+    scope.withoutTrace(() => scope.lower.expression(node.right, sourceFile, scope, [], left.type));
     return left;
   }
   const v = once(left, node.left, sourceFile, scope, diagnostics);
@@ -65,12 +66,12 @@ export function lowerNullish(
   if (right === undefined) return undefined;
   right = retargetIntLitCtx(right, node.right, inner);
   if (typeKey(right.type) === typeKey(inner)) {
-    return scope.selectWithSetup(presentFlagOf(v), valueOf(v, inner), right, [], rightSetup);
+    return scope.selectWithSetup(node, presentFlagOf(v), valueOf(v, inner), right, [], rightSetup);
   }
   if (isOptional(right.type) && typeKey(optionalInner(right.type)!) === typeKey(inner)) {
     const present =
       typeKey(right.type) === typeKey(v.type) ? v : presentOf(right.type, valueOf(v, inner));
-    return scope.selectWithSetup(presentFlagOf(v), present, right, [], rightSetup);
+    return scope.selectWithSetup(node, presentFlagOf(v), present, right, [], rightSetup);
   }
   pushDiag(
     diagnostics,
@@ -82,6 +83,9 @@ export function lowerNullish(
   return undefined;
 }
 
+const placeOnce = (place: Expr, scope: LoweringScope): Expr | undefined =>
+  scope.runsCode(place) ? holdIndexesOnce(place, scope) : place;
+
 export function lowerNullishAssign(
   node: BinaryExpression,
   sourceFile: SourceFile,
@@ -90,9 +94,19 @@ export function lowerNullishAssign(
 ): Stmt | undefined {
   const b = optionalBindingOf(node.left, scope);
   if (b === undefined) {
-    const place = isMemberPath(node.left)
+    const written = isMemberPath(node.left)
       ? scope.lower.lvalue(node.left, sourceFile, scope, diagnostics)
       : lowerOptionalOperand(node.left, sourceFile, scope, diagnostics);
+    const place = written === undefined ? undefined : placeOnce(written, scope);
+    if (written !== undefined && place === undefined) {
+      pushDiag(
+        diagnostics,
+        sourceFile,
+        node.left,
+        `"${node.left.getText(sourceFile)}" is read and then written here, and its index runs ` +
+          `a call once: take the index in a const on a line of its own first.`,
+      );
+    }
     if (
       place === undefined ||
       refuseReadonlyWrite(place, node.left, sourceFile, scope, diagnostics)

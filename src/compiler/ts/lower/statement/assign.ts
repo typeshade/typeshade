@@ -63,7 +63,7 @@ function bindIndexes(e: Expr, scope: LoweringScope, out: Stmt[]): Expr {
       return { ...e, base: bindIndexes(e.base, scope, out) };
     case 'index': {
       const base = bindIndexes(e.base, scope, out);
-      if (readsNoPlace(e.idx)) return { ...e, base };
+      if (readsNoPlace(e.idx) && !scope.runsCode(e.idx)) return { ...e, base };
       const name = scope.defineTemp('_swi', e.idx.type);
       out.push({ s: 'let', name, expr: e.idx });
       return { ...e, base, idx: { op: 'varref', type: e.idx.type, name } };
