@@ -183,7 +183,7 @@ import {
 } from './function/taken-names.js';
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleBodies } from './function/settle-bodies.js';
-import { quietRepeats, settleMadeArray } from './made-array/settle.js';
+import { quietRepeats } from './made-array/settle.js';
 import { InstanceSaid } from './function/instance-said.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
@@ -1614,7 +1614,7 @@ export function lowerSourceFunctions(
       );
   }
   fillLifted(lifted, sourceFile, diagnostics);
-  settleBodies(funcs, callees, file, { bindings, vars }, sourceFile, diagnostics);
+  settleBodies(funcs, callees, file, sourceFile, diagnostics, { bindings, vars });
   sayInherited(inheritedSaid, funcs, new Set(classFns.map((cf) => cf.stub)), diagnostics);
   checkEntryStageUses(funcs, vars, bindings, nodeByName, sourceFile, diagnostics);
   checkDefiniteAssignment(sourceFile, diagnostics);
@@ -1651,7 +1651,7 @@ export function lowerFunctionDeclaration(
   const table = callees ?? new Map<string, FuncDecl>();
   if (!table.has(stub.name)) table.set(stub.name, stub);
   fillFunctionBody(node, stub, sourceFile, diagnostics, table);
-  settleMadeArray(stub, sourceFile, diagnostics);
+  settleBodies([stub], table, fileFunctionsOf(table), sourceFile, diagnostics);
   return stub;
 }
 

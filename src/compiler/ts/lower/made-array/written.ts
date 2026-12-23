@@ -9,7 +9,7 @@ import {
   type ForStmt,
 } from '../../../../core/passes/kernel-lower-ir.js';
 import { namesCallsWrite } from '../../../../core/passes/name-writes.js';
-import { collectLocals } from '../../../../core/passes/opt/expr-utils/statements.js';
+import type { TouchedNames } from '../../../../core/passes/touched-names.js';
 import { freeParamName } from './length.js';
 import type { MadeSource } from './registry.js';
 
@@ -102,33 +102,26 @@ export function writtenOf(stub: FuncDecl, param: string, lengths: readonly Expr[
     : 'some';
 }
 
-function callMovesIndex(st: WholeWrite, own: ReadonlySet<string>): boolean {
-  if (namesCallsWrite([st]).size > 0) return true;
-  const holds = (e: Expr, test: (x: Expr) => boolean): boolean => {
-    let found = false;
-    eachExpr(e, (x) => (found ||= test(x)));
-    return found;
-  };
-  const calls = (x: Expr): boolean => x.op === 'call' && x.declRef !== undefined;
-  if (holds(st.target.idx, calls)) return true;
-  const outside = (x: Expr): boolean =>
-    x.op === 'externref' || (x.op === 'varref' && !own.has(x.name));
-  return holds(st.target.idx, outside) && holds(st.expr, calls);
+function storeMovesIndex(st: WholeWrite, param: string, touched: TouchedNames): boolean {
+  const { idx } = st.target;
+  if (touched.writtenByCalls([{ s: 'call', expr: idx } as Stmt]).size > 0) return true;
+  const written = touched.writtenByCalls([st]).add(param);
+  let moves = false;
+  eachExpr(idx, (x) => (moves ||= touched.readAt(x).some((name) => written.has(name))));
+  return moves;
 }
 
-export function markWrites(stub: FuncDecl, param: string): string {
+export function markWrites(stub: FuncDecl, param: string, touched: TouchedNames): string {
   const name = freeParamName(stub, `${param}_written`);
   const at = freeParamName(stub, `${param}_at`);
   const one: Expr = { op: 'lit', type: u32T, value: 1 };
-  const own = new Set(stub.params.map((p) => p.name));
-  collectLocals(stub.body, own);
   let bound = 0;
   (stub as { body: readonly Stmt[] }).body = mapBlock(stub.body, (st) => {
     if (!isWholeWrite(st, param)) return undefined;
     const span = st.span !== undefined ? { span: st.span } : {};
     const lead: Stmt[] = [];
     let idx = st.target.idx;
-    if (callMovesIndex(st, own)) {
+    if (storeMovesIndex(st, param, touched)) {
       const once = freeParamName(stub, `${at}${String(bound++)}`);
       lead.push({ s: 'let', name: once, expr: idx, ...span });
       idx = { op: 'varref', type: idx.type, name: once };

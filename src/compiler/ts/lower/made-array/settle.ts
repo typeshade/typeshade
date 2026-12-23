@@ -2,6 +2,7 @@
 import type { Identifier, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { u32T, voidT } from '../../../../core/ir/types.js';
+import type { TouchedNames } from '../../../../core/passes/touched-names.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
 import { makeDiagnostic } from '../../diagnostic.js';
@@ -121,6 +122,7 @@ function sharing(
   made: MadeLowering,
   count: string,
   r: Readable,
+  touched: TouchedNames,
 ): { share?: MadeShare; written?: string; fillFrom?: MadeSource } {
   if (made.element.kind !== 'struct') return {};
   if (made.grown === true) return made.pushedOne === true ? { share: 'every' } : {};
@@ -130,11 +132,12 @@ function sharing(
   const written = writtenOf(stub, made.param, lengths);
   if (written === 'every') return {};
   if (written === 'none') return { share: 'every', ...fillFrom };
-  return { share: 'unwritten', written: markWrites(stub, made.param), ...fillFrom };
+  return { share: 'unwritten', written: markWrites(stub, made.param, touched), ...fillFrom };
 }
 
 export function settleMadeArray(
   stub: FuncDecl,
+  touched: TouchedNames,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
@@ -156,7 +159,7 @@ export function settleMadeArray(
   (stub as { body: readonly Stmt[] }).body = withoutResult(stub.body, made.param, pushed);
   (stub as { ret: FuncDecl['ret'] }).ret = pushed === undefined ? voidT : u32T;
   const count = lengthFromHost(stub, made.param, made.grown === true);
-  const shared = sharing(stub, made, count, read.r);
+  const shared = sharing(stub, made, count, read.r, touched);
   setMadeArray(stub, {
     ...shared,
     param: made.param,

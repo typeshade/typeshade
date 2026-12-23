@@ -1,7 +1,7 @@
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { bothHalves, bothRefuse } from '../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { facesOf, load, type Loaded } from '../../testing/growing-load.js';
 import { madeOf } from '../../core/kernel-made-face.js';
 import { notKnown } from './lower/made-array/readable.js';
@@ -168,6 +168,11 @@ ${storing('valueMovesCounterBackAgain', EACH, 'out[i] = { x: 5, y: f() }; i -= 1
 ${storing('indexMovesCounter', EACH.replace('i < n', 'i + 1 < n'), 'out[f()] = { x: 5, y: 6 };')}
 ${storing('valueMovesIndex', EACH, 'out[k] = { x: 5, y: g() };')}
 ${storing('twoStores', 'let i: u32 = 0; i + 1 < n; i++', 'out[i] = { x: 5, y: f() }; out[i] = { x: 7, y: g() };')}
+export function indexReadsTheElement(n: u32): P[] {
+  const out = new Array(n).fill({ x: 0, y: 2 });
+  out[out[0].x] = { x: 2, y: 9 };
+  return out;
+}
 export function valueMovesModuleVariable(n: u32): P[] {
   const out = new Array(n).fill({ x: 1, y: 2 });
   turn = 0;
@@ -176,6 +181,7 @@ export function valueMovesModuleVariable(n: u32): P[] {
 }
 `;
 const same = { x: 1, y: 2 };
+const zero = { x: 0, y: 2 };
 
 describe('a store into a made array whose index a call moves', () => {
   let program: Loaded;
@@ -188,6 +194,25 @@ describe('a store into a made array whose index a call moves', () => {
 
   it('is a program that the compiler takes', () => {
     expect(bothHalves(STORES).compiler).toEqual([]);
+  });
+
+  it('gives no warning where the call writes another name than the index reads', () => {
+    bothTake(`${TYPES}
+let offset: u32 = 1;
+function make(o: S): P { o.n += 1; return { x: o.n, y: 1 }; }
+function plain(i: u32): P { return { x: i, y: 1 }; }
+export function own(n: u32): P[] {
+  const out = new Array(n).fill({ x: 1, y: 2 });
+  let t: u32 = n % 2;
+  t += 1;
+  for (let i: u32 = 0; i < n; i += 2) { const o: S = { n: i }; out[i + t] = make(o); }
+  return out;
+}
+export function shared(n: u32): P[] {
+  const out = new Array(n).fill({ x: 1, y: 2 });
+  for (let i: u32 = 0; i < n; i += 2) { out[i + offset] = plain(i); }
+  return out;
+}`);
   });
 
   it.each([
@@ -204,6 +229,7 @@ describe('a store into a made array whose index a call moves', () => {
         { x: 7, y: 2 },
       ],
     ],
+    ['indexReadsTheElement', [{ x: 2, y: 9 }, zero, zero, zero]],
     ['valueMovesModuleVariable', [{ x: 5, y: 1 }, { x: 5, y: 2 }, same, same]],
   ] as const)('%s keeps each value, and shares the rest', async (name, want) => {
     const got = (await program.call[name]!(4)) as ArrayLike<object>;
