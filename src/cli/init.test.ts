@@ -28,6 +28,7 @@ function app(extra: Record<string, string> = {}, root = '/app') {
       files[p] = text;
       writes.push(p);
     },
+    isSymbolicLink: () => false,
     kind: (p) =>
       Object.hasOwn(files, p)
         ? 'file'

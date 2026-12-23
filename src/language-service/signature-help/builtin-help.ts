@@ -56,6 +56,9 @@ function signatureOf(
   };
 }
 
+const isInWrittenArgument = (found: BuiltinCall): boolean =>
+  found.argumentIndex < found.call.arguments.length;
+
 function activeIndex(
   target: CallTarget,
   selected: SelectedForm | undefined,
@@ -93,13 +96,15 @@ export function builtinSignatureHelp(
   const selected = selectAtCall(context, target, found.call);
   const resolved = selected?.declaration ?? resolvedDeclaration(view, found.call)?.declaration;
   const active = activeIndex(target, selected, found);
+  const isShown = (i: number): boolean =>
+    i === active &&
+    selected !== undefined &&
+    (selected.index === i || (selected.index < 0 && isInWrittenArgument(found)));
   return {
     signatures: target.forms.map((form, i) =>
-      signatureOf(
-        target,
-        selected !== undefined && i === active && i === selected.index ? selected.form : form,
-        i === active && i === selected?.index ? resolved : undefined,
-      ),
+      isShown(i)
+        ? signatureOf(target, selected!.form, resolved)
+        : signatureOf(target, form, undefined),
     ),
     activeSignature: active,
     activeParameter: found.argumentIndex,

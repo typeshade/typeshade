@@ -1,16 +1,15 @@
 import type {
   CallExpression,
-  Expression,
   Node,
   SignatureDeclaration,
   SourceFile,
+  TypeNode,
 } from 'typescript/ast';
-import { isNumericLiteral, isPrefixUnaryExpression } from 'typescript/ast/is';
 import { TypeFlags, type Signature, type Type } from 'typescript/sync';
-import { sameNode, type AmbientLibrary } from './ambient-library.js';
+import { sameNode, writtenText, type AmbientLibrary } from './ambient-library.js';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import { resolveBuiltinRow } from '../../core/builtins/resolve.js';
-import { f32T, i32T, typeEq, u32T, type ShaderType } from '../../core/ir/types.js';
+import type { ShaderType } from '../../core/ir/types.js';
 import { paramName } from '../builtin-signatures.js';
 import { doubleQuoted } from '../quick-info/printed-text.js';
 import type { ProgramView } from '../session/program-view.js';
@@ -118,6 +117,9 @@ export function resolvedDeclaration(
   return declaration === undefined ? undefined : { signature, declaration };
 }
 
+const returnsAView = (declaration: SignatureDeclaration): boolean =>
+  declaration.type !== undefined && /\bReadView</.test(writtenText(declaration.type));
+
 const baseName = (name: string): string => name.replace(/<.*$/, '');
 
 function omitted(form: Form, written: number): readonly FormParameter[] {
@@ -125,30 +127,6 @@ function omitted(form: Form, written: number): readonly FormParameter[] {
 }
 
 const NAMED_ELEMENT: Readonly<Record<string, string>> = { i: 'i32', u: 'u32', b: 'bool' };
-
-const LITERAL_TYPES: readonly ShaderType[] = [f32T, i32T, u32T];
-
-const isNumberLiteral = (e: Expression): boolean =>
-  isNumericLiteral(e) || (isPrefixUnaryExpression(e) && isNumericLiteral(e.operand));
-
-function rowAtCall(
-  name: string,
-  call: CallExpression,
-  args: readonly ShaderType[],
-  result: ShaderType,
-): ReturnType<typeof resolveBuiltinRow> {
-  const exact = resolveBuiltinRow(name, args);
-  const open = call.arguments.flatMap((a, i) => (isNumberLiteral(a) ? [i] : []));
-  if (exact !== undefined || open.length === 0 || open.length > 4) return exact;
-  let variants: ShaderType[][] = [[...args]];
-  for (const i of open)
-    variants = variants.flatMap((v) =>
-      LITERAL_TYPES.map((t) => v.map((x, j) => (j === i ? t : x))),
-    );
-  return variants
-    .map((v) => resolveBuiltinRow(name, v))
-    .find((r) => r?.ret !== undefined && typeEq(r.ret, result));
-}
 
 function retyped(
   args: readonly ShaderType[],
@@ -162,8 +140,11 @@ function retyped(
   return args.map((t) => (t.kind === 'scalar' ? element : t));
 }
 
+const writtenArgument = (node: TypeNode, sourceFile: SourceFile): string =>
+  node.getText(sourceFile).replace(/ +(?=[,>\]])/g, '');
+
 function withTypeArguments(name: string, call: CallExpression, sourceFile: SourceFile): string {
-  const written = call.typeArguments?.map((t) => t.getText(sourceFile));
+  const written = call.typeArguments?.map((t) => writtenArgument(t, sourceFile));
   return written === undefined ? name : `${name}<${written.join(', ')}>`;
 }
 
@@ -181,7 +162,7 @@ export function selectAtCall(
   if (types.result !== undefined && types.args.every((t): t is ShaderType => t !== undefined)) {
     const result = types.result;
     const args = types.args as readonly ShaderType[];
-    const row = target.rows ? rowAtCall(target.name, call, args, result) : undefined;
+    const row = target.rows ? resolveBuiltinRow(target.name, args) : undefined;
     if (row !== undefined) {
       const parameters = row.params.map((t, i): FormParameter => ({
         name: paramName(row.row, i),
@@ -231,9 +212,12 @@ export function selectAtCall(
     ...omitted(base, call.arguments.length),
   ];
   const generic = call.typeArguments === undefined && base.name.includes('<');
+  const viewed = returnsAView(resolved.declaration) ? call.typeArguments?.[0] : undefined;
   const result = generic
     ? base.result
-    : spelledType(view, resolved.signature.getReturnType(), call);
+    : viewed === undefined
+      ? spelledType(view, resolved.signature.getReturnType(), call)
+      : tidyTypeText(writtenArgument(viewed, sourceFile));
   const texts = [result, ...parameters.map((p) => p.type)];
   if (texts.some((t) => /\bany\b/.test(t))) return undefined;
   return {

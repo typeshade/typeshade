@@ -4,21 +4,24 @@ import { eachExpr } from '../../../../core/ir/visit.js';
 
 type Counts = Map<string, number>;
 
-function exprCalls(e: Expr, out: string[]): void {
-  eachExpr(e, (x) => {
-    if (x.op === 'call') out.push(x.fn);
-  });
+interface Call {
+  readonly fn: string;
+  readonly times: number | undefined;
 }
 
-function callsOf(s: Stmt, inLoop: boolean, out: { fn: string; loop: boolean }[]): void {
-  const here: string[] = [];
-  const take = (e: Expr): void => exprCalls(e, here);
-  const flush = (loop: boolean): void => {
-    for (const fn of here.splice(0)) out.push({ fn, loop: loop || inLoop });
+const product = (a: number | undefined, b: number | undefined): number | undefined =>
+  a === undefined || b === undefined ? undefined : a * b;
+
+function callsOf(s: Stmt, times: number | undefined, out: Call[]): void {
+  const takeAt = (e: Expr, runs: number | undefined): void =>
+    eachExpr(e, (x) => {
+      if (x.op === 'call') out.push({ fn: x.fn, times: runs });
+    });
+  const take = (e: Expr): void => takeAt(e, times);
+  const nestedAt = (body: readonly Stmt[] | undefined, runs: number | undefined): void => {
+    for (const b of body ?? []) callsOf(b, runs, out);
   };
-  const nested = (body: readonly Stmt[] | undefined, loop: boolean): void => {
-    for (const b of body ?? []) callsOf(b, loop || inLoop, out);
-  };
+  const nested = (body: readonly Stmt[] | undefined): void => nestedAt(body, times);
   switch (s.s) {
     case 'let':
       take(s.expr);
@@ -38,28 +41,27 @@ function callsOf(s: Stmt, inLoop: boolean, out: { fn: string; loop: boolean }[])
     case 'if':
       for (const arm of s.arms) {
         take(arm.cond);
-        flush(false);
-        nested(arm.body, false);
+        nested(arm.body);
       }
-      nested(s.elseBody, false);
+      nested(s.elseBody);
       break;
-    case 'for':
-      callsOf(s.init, inLoop, out);
-      take(s.cond);
-      flush(true);
-      callsOf(s.update, true, out);
-      nested(s.body, true);
+    case 'for': {
+      const trips = s.counted?.trips;
+      const body = product(times, trips);
+      callsOf(s.init, times, out);
+      takeAt(s.cond, product(times, trips === undefined ? undefined : trips + 1));
+      callsOf(s.update, body, out);
+      nestedAt(s.body, body);
       break;
+    }
     case 'switch':
       take(s.scrut);
-      flush(false);
-      for (const c of s.cases) nested(c.body, false);
-      nested(s.defaultBody, false);
+      for (const c of s.cases) nested(c.body);
+      nested(s.defaultBody);
       break;
     default:
       break;
   }
-  flush(false);
 }
 
 export interface Allocations {
@@ -74,8 +76,8 @@ export function allocationCounts(
   const byName = new Map(funcs.map((f) => [f.name, f]));
   const calls = new Map(
     funcs.map((f) => {
-      const out: { fn: string; loop: boolean }[] = [];
-      for (const s of f.body) callsOf(s, false, out);
+      const out: Call[] = [];
+      for (const s of f.body) callsOf(s, 1, out);
       return [f.name, out] as const;
     }),
   );
@@ -100,19 +102,23 @@ export function allocationCounts(
     walking.add(name);
     const mine: Counts = new Map();
     let bounded = true;
-    for (const { fn, loop } of calls.get(name) ?? []) {
+    const add = (kind: string, count: number): void => {
+      mine.set(kind, (mine.get(kind) ?? 0) + count);
+    };
+    for (const { fn, times } of calls.get(name) ?? []) {
+      if (times === 0) continue;
       if (makers.has(fn)) {
-        if (loop) bounded = false;
-        mine.set(fn, (mine.get(fn) ?? 0) + 1);
+        if (times === undefined) bounded = false;
+        else add(fn, times);
         continue;
       }
       if (!byName.has(fn) || !reaches.has(fn)) continue;
       const theirs = total(fn);
-      if (theirs === null || (loop && theirs.size > 0)) {
+      if (theirs === null || (times === undefined && theirs.size > 0)) {
         bounded = false;
         continue;
       }
-      for (const [k, v] of theirs) mine.set(k, (mine.get(k) ?? 0) + v);
+      for (const [k, v] of theirs) add(k, v * times!);
     }
     walking.delete(name);
     const result = bounded ? mine : null;

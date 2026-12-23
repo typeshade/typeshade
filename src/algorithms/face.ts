@@ -4,27 +4,28 @@
 import * as __ts_rt from "typeshade/runtime/internal";
 const __ts_m = /*#__PURE__*/ (function ($) {
 const $h0 = $.B["arrayLength"];
+const $h1 = $.elementAt;
 const $fr = Math.fround;
-const $h2 = $.B["f32"];
-const $h3 = $.L["abs"].lane;
-const $h4 = $.L["sqrt"].lane;
-const $h5 = $.L["inverseSqrt"].lane;
-const $h6 = $.L["exp"].lane;
-const $h7 = $.L["log"].lane;
-const $h8 = $.L["floor"].lane;
-const $h9 = $.L["ceil"].lane;
-const $h10 = $.L["round"].lane;
-const $h11 = $.L["sign"].lane;
-const $h12 = $.L["sin"].lane;
-const $h13 = $.L["cos"].lane;
-const $h14 = $.L["tan"].lane;
-const $h15 = $.L["tanh"].lane;
-const $h16 = $.L["max"].lane;
-const $h17 = $.L["clamp"].lane;
-const $h18 = $.L["min"].lane;
-const $h19 = $.intDiv;
-const $h20 = $.intRem;
-const $h21 = $.u32Sat;
+const $h3 = $.B["f32"];
+const $h4 = $.L["abs"].lane;
+const $h5 = $.L["sqrt"].lane;
+const $h6 = $.L["inverseSqrt"].lane;
+const $h7 = $.L["exp"].lane;
+const $h8 = $.L["log"].lane;
+const $h9 = $.L["floor"].lane;
+const $h10 = $.L["ceil"].lane;
+const $h11 = $.L["round"].lane;
+const $h12 = $.L["sign"].lane;
+const $h13 = $.L["sin"].lane;
+const $h14 = $.L["cos"].lane;
+const $h15 = $.L["tan"].lane;
+const $h16 = $.L["tanh"].lane;
+const $h17 = $.L["max"].lane;
+const $h18 = $.L["clamp"].lane;
+const $h19 = $.L["min"].lane;
+const $h20 = $.intDiv;
+const $h21 = $.intRem;
+const $h22 = $.u32Sat;
 const $io0 = Array(2);
 const $io1 = Array(2);
 const $io2 = Array(3);
@@ -116,7 +117,7 @@ $.F = {
 "copy": function($a0, $a1) {
 let $v0;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-($a0)[$v0] = $a1[$v0];
+($a0)[$v0] = ($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0)));
 }
 $io0[0] = $a0, $io0[1] = $a1, $.inout.values = $io0;
 },
@@ -133,35 +134,35 @@ let $p1, $p2, $v0;
 $p1 = $fr($a1);
 $p2 = $fr($a2);
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-($a0)[$v0] = $fr(($p1 + $fr(($fr($h2($v0)) * $p2))));
+($a0)[$v0] = $fr(($p1 + $fr(($fr($h3($v0)) * $p2))));
 }
 $io2[0] = $a0, $io2[1] = $a1, $io2[2] = $a2, $.inout.values = $io2;
 },
 "add": function($a0, $a1, $a2) {
 let $v0;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-($a0)[$v0] = $fr(($a1[$v0] + $a2[$v0]));
+($a0)[$v0] = $fr((($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0))) + ($a2[$v0] ?? $h1($a2, $v0, undefined, () => (0)))));
 }
 $io3[0] = $a0, $io3[1] = $a1, $io3[2] = $a2, $.inout.values = $io3;
 },
 "sub": function($a0, $a1, $a2) {
 let $v0;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-($a0)[$v0] = $fr(($a1[$v0] - $a2[$v0]));
+($a0)[$v0] = $fr((($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0))) - ($a2[$v0] ?? $h1($a2, $v0, undefined, () => (0)))));
 }
 $io4[0] = $a0, $io4[1] = $a1, $io4[2] = $a2, $.inout.values = $io4;
 },
 "mul": function($a0, $a1, $a2) {
 let $v0;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-($a0)[$v0] = $fr(($a1[$v0] * $a2[$v0]));
+($a0)[$v0] = $fr((($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0))) * ($a2[$v0] ?? $h1($a2, $v0, undefined, () => (0)))));
 }
 $io5[0] = $a0, $io5[1] = $a1, $io5[2] = $a2, $.inout.values = $io5;
 },
 "div": function($a0, $a1, $a2) {
 let $v0;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-($a0)[$v0] = $fr(($a1[$v0] / $a2[$v0]));
+($a0)[$v0] = $fr((($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0))) / ($a2[$v0] ?? $h1($a2, $v0, undefined, () => (0)))));
 }
 $io6[0] = $a0, $io6[1] = $a1, $io6[2] = $a2, $.inout.values = $io6;
 },
@@ -169,62 +170,62 @@ $io6[0] = $a0, $io6[1] = $a1, $io6[2] = $a2, $.inout.values = $io6;
 let $p2, $v0;
 $p2 = $fr($a2);
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-($a0)[$v0] = $fr(($a1[$v0] * $p2));
+($a0)[$v0] = $fr((($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0))) * $p2));
 }
 $io7[0] = $a0, $io7[1] = $a1, $io7[2] = $a2, $.inout.values = $io7;
 },
 "absMap": function($a0, $a1) {
 let $v0;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-($a0)[$v0] = $fr($h3($a1[$v0]));
+($a0)[$v0] = $fr($h4(($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0)))));
 }
 $io8[0] = $a0, $io8[1] = $a1, $.inout.values = $io8;
 },
 "negMap": function($a0, $a1) {
 let $v0;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-($a0)[$v0] = $fr((-$a1[$v0]));
+($a0)[$v0] = $fr((-($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0)))));
 }
 $io9[0] = $a0, $io9[1] = $a1, $.inout.values = $io9;
 },
 "sqrtMap": function($a0, $a1) {
 let $v0;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-($a0)[$v0] = $fr($h4($a1[$v0]));
+($a0)[$v0] = $fr($h5(($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0)))));
 }
 $io10[0] = $a0, $io10[1] = $a1, $.inout.values = $io10;
 },
 "rsqrtMap": function($a0, $a1) {
 let $v0;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-($a0)[$v0] = $fr($h5($a1[$v0]));
+($a0)[$v0] = $fr($h6(($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0)))));
 }
 $io11[0] = $a0, $io11[1] = $a1, $.inout.values = $io11;
 },
 "expMap": function($a0, $a1) {
 let $v0;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-($a0)[$v0] = $fr($h6($a1[$v0]));
+($a0)[$v0] = $fr($h7(($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0)))));
 }
 $io12[0] = $a0, $io12[1] = $a1, $.inout.values = $io12;
 },
 "logMap": function($a0, $a1) {
 let $v0;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-($a0)[$v0] = $fr($h7($a1[$v0]));
+($a0)[$v0] = $fr($h8(($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0)))));
 }
 $io13[0] = $a0, $io13[1] = $a1, $.inout.values = $io13;
 },
 "expm1Map": function($a0, $a1) {
 let $v0, $v1, $v2, $v3;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-$v1 = $a1[$v0];
+$v1 = ($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0)));
 $v2 = 0;
 if ((($v1 > -0.009999999776482582) && ($v1 < 0.009999999776482582))) {
 $v3 = $fr(($v1 * $v1));
 $v2 = $fr(($v1 + $fr(($v3 * $fr((0.5 + $fr(($v1 * $fr((0.1666666716337204 + $fr(($v1 * $fr((0.0416666679084301 + $fr(($v1 * 0.00833333283662796))))))))))))))));
 } else {
-$v2 = $fr(($fr($h6($v1)) - 1));
+$v2 = $fr(($fr($h7($v1)) - 1));
 }
 ($a0)[$v0] = $v2;
 }
@@ -233,13 +234,13 @@ $io14[0] = $a0, $io14[1] = $a1, $.inout.values = $io14;
 "log1pMap": function($a0, $a1) {
 let $v0, $v1, $v2, $v3;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-$v1 = $a1[$v0];
+$v1 = ($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0)));
 $v2 = 0;
 if ((($v1 > -0.009999999776482582) && ($v1 < 0.009999999776482582))) {
 $v3 = $fr(($v1 * $v1));
 $v2 = $fr(($v1 - $fr(($v3 * $fr((0.5 - $fr(($v1 * $fr((0.3333333432674408 - $fr(($v1 * $fr((0.25 - $fr(($v1 * 0.20000000298023224))))))))))))))));
 } else {
-$v2 = $fr($h7($fr((1 + $v1))));
+$v2 = $fr($h8($fr((1 + $v1))));
 }
 ($a0)[$v0] = $v2;
 }
@@ -248,68 +249,68 @@ $io15[0] = $a0, $io15[1] = $a1, $.inout.values = $io15;
 "floorMap": function($a0, $a1) {
 let $v0;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-($a0)[$v0] = $fr($h8($a1[$v0]));
+($a0)[$v0] = $fr($h9(($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0)))));
 }
 $io16[0] = $a0, $io16[1] = $a1, $.inout.values = $io16;
 },
 "ceilMap": function($a0, $a1) {
 let $v0;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-($a0)[$v0] = $fr($h9($a1[$v0]));
+($a0)[$v0] = $fr($h10(($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0)))));
 }
 $io17[0] = $a0, $io17[1] = $a1, $.inout.values = $io17;
 },
 "roundMap": function($a0, $a1) {
 let $v0;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-($a0)[$v0] = $fr($h10($a1[$v0]));
+($a0)[$v0] = $fr($h11(($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0)))));
 }
 $io18[0] = $a0, $io18[1] = $a1, $.inout.values = $io18;
 },
 "signMap": function($a0, $a1) {
 let $v0;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-($a0)[$v0] = $fr($h11($a1[$v0]));
+($a0)[$v0] = $fr($h12(($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0)))));
 }
 $io19[0] = $a0, $io19[1] = $a1, $.inout.values = $io19;
 },
 "sinMap": function($a0, $a1) {
 let $v0;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-($a0)[$v0] = $fr($h12($a1[$v0]));
+($a0)[$v0] = $fr($h13(($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0)))));
 }
 $io20[0] = $a0, $io20[1] = $a1, $.inout.values = $io20;
 },
 "cosMap": function($a0, $a1) {
 let $v0;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-($a0)[$v0] = $fr($h13($a1[$v0]));
+($a0)[$v0] = $fr($h14(($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0)))));
 }
 $io21[0] = $a0, $io21[1] = $a1, $.inout.values = $io21;
 },
 "tanMap": function($a0, $a1) {
 let $v0;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-($a0)[$v0] = $fr($h14($a1[$v0]));
+($a0)[$v0] = $fr($h15(($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0)))));
 }
 $io22[0] = $a0, $io22[1] = $a1, $.inout.values = $io22;
 },
 "tanhMap": function($a0, $a1) {
 let $v0;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-($a0)[$v0] = $fr($h15($a1[$v0]));
+($a0)[$v0] = $fr($h16(($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0)))));
 }
 $io23[0] = $a0, $io23[1] = $a1, $.inout.values = $io23;
 },
 "sigmoidMap": function($a0, $a1) {
 let $v0, $v1, $v2, $v3;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-$v1 = $a1[$v0];
+$v1 = ($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0)));
 $v2 = 0;
 if (($v1 >= 0)) {
-$v2 = $fr((1 / $fr((1 + $fr($h6($fr((-$v1))))))));
+$v2 = $fr((1 / $fr((1 + $fr($h7($fr((-$v1))))))));
 } else {
-$v3 = $fr($h6($v1));
+$v3 = $fr($h7($v1));
 $v2 = $fr(($v3 / $fr((1 + $v3))));
 }
 ($a0)[$v0] = $v2;
@@ -319,7 +320,7 @@ $io24[0] = $a0, $io24[1] = $a1, $.inout.values = $io24;
 "reluMap": function($a0, $a1) {
 let $v0;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-($a0)[$v0] = $fr($h16($a1[$v0], 0));
+($a0)[$v0] = $fr($h17(($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0))), 0));
 }
 $io25[0] = $a0, $io25[1] = $a1, $.inout.values = $io25;
 },
@@ -328,7 +329,7 @@ let $p2, $p3, $v0;
 $p2 = $fr($a2);
 $p3 = $fr($a3);
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-($a0)[$v0] = $fr($h17($a1[$v0], $p2, $p3));
+($a0)[$v0] = $fr($h18(($a1[$v0] ?? $h1($a1, $v0, undefined, () => (0))), $p2, $p3));
 }
 $io26[0] = $a0, $io26[1] = $a1, $io26[2] = $a2, $io26[3] = $a3, $.inout.values = $io26;
 },
@@ -354,11 +355,11 @@ $t2 = $v0; $t3 = [];
 for ($v1 = 0; ($v1 < ($h0($a0) >>> 0)); $v1 = (($v1 + 1) >>> 0)) {
 $v0 = -3.4028234663852886e+38;
 try {
-$v0 = $fr($h16($v0, $a0[$v1]));
+$v0 = $fr($h17($v0, $a0[$v1]));
 } finally { $t3.push($v0);  }
 }
 $v0 = $t2;
-{ const $tr = $.tree($t3, (($ta, $tb) => $fr($h16($ta, $tb))), () => -3.4028234663852886e+38); if ($tr !== undefined) $v0 = (($ta, $tb) => $fr($h16($ta, $tb)))($v0, $tr); }
+{ const $tr = $.tree($t3, (($ta, $tb) => $fr($h17($ta, $tb))), () => -3.4028234663852886e+38); if ($tr !== undefined) $v0 = (($ta, $tb) => $fr($h17($ta, $tb)))($v0, $tr); }
 return ($t4 = $v0, $io28[0] = $a0, $.inout.values = $io28, $t4);
 $io28[0] = $a0, $.inout.values = $io28;
 },
@@ -369,138 +370,138 @@ $t2 = $v0; $t3 = [];
 for ($v1 = 0; ($v1 < ($h0($a0) >>> 0)); $v1 = (($v1 + 1) >>> 0)) {
 $v0 = 3.4028234663852886e+38;
 try {
-$v0 = $fr($h18($v0, $a0[$v1]));
+$v0 = $fr($h19($v0, $a0[$v1]));
 } finally { $t3.push($v0);  }
 }
 $v0 = $t2;
-{ const $tr = $.tree($t3, (($ta, $tb) => $fr($h18($ta, $tb))), () => 3.4028234663852886e+38); if ($tr !== undefined) $v0 = (($ta, $tb) => $fr($h18($ta, $tb)))($v0, $tr); }
+{ const $tr = $.tree($t3, (($ta, $tb) => $fr($h19($ta, $tb))), () => 3.4028234663852886e+38); if ($tr !== undefined) $v0 = (($ta, $tb) => $fr($h19($ta, $tb)))($v0, $tr); }
 return ($t4 = $v0, $io29[0] = $a0, $.inout.values = $io29, $t4);
 $io29[0] = $a0, $.inout.values = $io29;
 },
 "sumAxis": function($a0, $a1, $a2, $a3) {
-let $v0, $v1, $v2, $v3, $v4;
+let $v0, $v1, $v2, $v3, $v4, $t5;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-$v1 = $h19($v0, $a3, "u32");
-$v2 = $h20($v0, $a3, "u32");
+$v1 = $h20($v0, $a3, "u32");
+$v2 = $h21($v0, $a3, "u32");
 $v3 = 0;
 for ($v4 = 0; ($v4 < $a2); $v4 = (($v4 + 1) >>> 0)) {
-$v3 = $fr(($v3 + $a1[(((Math.imul((((Math.imul($v1, $a2) >>> 0) + $v4) >>> 0), $a3) >>> 0) + $v2) >>> 0)]));
+$v3 = $fr(($v3 + ($t5 = (((Math.imul((((Math.imul($v1, $a2) >>> 0) + $v4) >>> 0), $a3) >>> 0) + $v2) >>> 0), $a1[$t5] ?? $h1($a1, $t5, undefined, () => (0)))));
 }
 ($a0)[$v0] = $v3;
 }
 $io30[0] = $a0, $io30[1] = $a1, $io30[2] = $a2, $io30[3] = $a3, $.inout.values = $io30;
 },
 "meanAxis": function($a0, $a1, $a2, $a3) {
-let $v0, $v1, $v2, $v3, $v4;
+let $v0, $v1, $v2, $v3, $v4, $t5;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-$v1 = $h19($v0, $a3, "u32");
-$v2 = $h20($v0, $a3, "u32");
+$v1 = $h20($v0, $a3, "u32");
+$v2 = $h21($v0, $a3, "u32");
 $v3 = 0;
 for ($v4 = 0; ($v4 < $a2); $v4 = (($v4 + 1) >>> 0)) {
-$v3 = $fr(($v3 + $a1[(((Math.imul((((Math.imul($v1, $a2) >>> 0) + $v4) >>> 0), $a3) >>> 0) + $v2) >>> 0)]));
+$v3 = $fr(($v3 + ($t5 = (((Math.imul((((Math.imul($v1, $a2) >>> 0) + $v4) >>> 0), $a3) >>> 0) + $v2) >>> 0), $a1[$t5] ?? $h1($a1, $t5, undefined, () => (0)))));
 }
-($a0)[$v0] = $fr(($v3 / $fr($h2($a2))));
+($a0)[$v0] = $fr(($v3 / $fr($h3($a2))));
 }
 $io31[0] = $a0, $io31[1] = $a1, $io31[2] = $a2, $io31[3] = $a3, $.inout.values = $io31;
 },
 "prodAxis": function($a0, $a1, $a2, $a3) {
-let $v0, $v1, $v2, $v3, $v4;
+let $v0, $v1, $v2, $v3, $v4, $t5;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-$v1 = $h19($v0, $a3, "u32");
-$v2 = $h20($v0, $a3, "u32");
+$v1 = $h20($v0, $a3, "u32");
+$v2 = $h21($v0, $a3, "u32");
 $v3 = 1;
 for ($v4 = 0; ($v4 < $a2); $v4 = (($v4 + 1) >>> 0)) {
-$v3 = $fr(($v3 * $a1[(((Math.imul((((Math.imul($v1, $a2) >>> 0) + $v4) >>> 0), $a3) >>> 0) + $v2) >>> 0)]));
+$v3 = $fr(($v3 * ($t5 = (((Math.imul((((Math.imul($v1, $a2) >>> 0) + $v4) >>> 0), $a3) >>> 0) + $v2) >>> 0), $a1[$t5] ?? $h1($a1, $t5, undefined, () => (0)))));
 }
 ($a0)[$v0] = $v3;
 }
 $io32[0] = $a0, $io32[1] = $a1, $io32[2] = $a2, $io32[3] = $a3, $.inout.values = $io32;
 },
 "maxAxis": function($a0, $a1, $a2, $a3) {
-let $v0, $v1, $v2, $v3, $v4;
+let $v0, $v1, $v2, $v3, $t4, $v5, $t6;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-$v1 = $h19($v0, $a3, "u32");
-$v2 = $h20($v0, $a3, "u32");
-$v3 = $a1[(((Math.imul((Math.imul($v1, $a2) >>> 0), $a3) >>> 0) + $v2) >>> 0)];
-for ($v4 = 1; ($v4 < $a2); $v4 = (($v4 + 1) >>> 0)) {
-$v3 = $fr($h16($v3, $a1[(((Math.imul((((Math.imul($v1, $a2) >>> 0) + $v4) >>> 0), $a3) >>> 0) + $v2) >>> 0)]));
+$v1 = $h20($v0, $a3, "u32");
+$v2 = $h21($v0, $a3, "u32");
+$v3 = ($t4 = (((Math.imul((Math.imul($v1, $a2) >>> 0), $a3) >>> 0) + $v2) >>> 0), $a1[$t4] ?? $h1($a1, $t4, undefined, () => (0)));
+for ($v5 = 1; ($v5 < $a2); $v5 = (($v5 + 1) >>> 0)) {
+$v3 = $fr($h17($v3, ($t6 = (((Math.imul((((Math.imul($v1, $a2) >>> 0) + $v5) >>> 0), $a3) >>> 0) + $v2) >>> 0), $a1[$t6] ?? $h1($a1, $t6, undefined, () => (0)))));
 }
 ($a0)[$v0] = $v3;
 }
 $io33[0] = $a0, $io33[1] = $a1, $io33[2] = $a2, $io33[3] = $a3, $.inout.values = $io33;
 },
 "minAxis": function($a0, $a1, $a2, $a3) {
-let $v0, $v1, $v2, $v3, $v4;
+let $v0, $v1, $v2, $v3, $t4, $v5, $t6;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-$v1 = $h19($v0, $a3, "u32");
-$v2 = $h20($v0, $a3, "u32");
-$v3 = $a1[(((Math.imul((Math.imul($v1, $a2) >>> 0), $a3) >>> 0) + $v2) >>> 0)];
-for ($v4 = 1; ($v4 < $a2); $v4 = (($v4 + 1) >>> 0)) {
-$v3 = $fr($h18($v3, $a1[(((Math.imul((((Math.imul($v1, $a2) >>> 0) + $v4) >>> 0), $a3) >>> 0) + $v2) >>> 0)]));
+$v1 = $h20($v0, $a3, "u32");
+$v2 = $h21($v0, $a3, "u32");
+$v3 = ($t4 = (((Math.imul((Math.imul($v1, $a2) >>> 0), $a3) >>> 0) + $v2) >>> 0), $a1[$t4] ?? $h1($a1, $t4, undefined, () => (0)));
+for ($v5 = 1; ($v5 < $a2); $v5 = (($v5 + 1) >>> 0)) {
+$v3 = $fr($h19($v3, ($t6 = (((Math.imul((((Math.imul($v1, $a2) >>> 0) + $v5) >>> 0), $a3) >>> 0) + $v2) >>> 0), $a1[$t6] ?? $h1($a1, $t6, undefined, () => (0)))));
 }
 ($a0)[$v0] = $v3;
 }
 $io34[0] = $a0, $io34[1] = $a1, $io34[2] = $a2, $io34[3] = $a3, $.inout.values = $io34;
 },
 "argMaxAxis": function($a0, $a1, $a2, $a3) {
-let $v0, $v1, $v2, $v3, $v4, $v5, $v6;
+let $v0, $v1, $v2, $v3, $t4, $v5, $v6, $v7, $t8;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-$v1 = $h19($v0, $a3, "u32");
-$v2 = $h20($v0, $a3, "u32");
-$v3 = $a1[(((Math.imul((Math.imul($v1, $a2) >>> 0), $a3) >>> 0) + $v2) >>> 0)];
-$v4 = 0;
-for ($v5 = 1; ($v5 < $a2); $v5 = (($v5 + 1) >>> 0)) {
-$v6 = $a1[(((Math.imul((((Math.imul($v1, $a2) >>> 0) + $v5) >>> 0), $a3) >>> 0) + $v2) >>> 0)];
-if (($v6 > $v3)) {
-$v3 = $v6;
-$v4 = $v5;
+$v1 = $h20($v0, $a3, "u32");
+$v2 = $h21($v0, $a3, "u32");
+$v3 = ($t4 = (((Math.imul((Math.imul($v1, $a2) >>> 0), $a3) >>> 0) + $v2) >>> 0), $a1[$t4] ?? $h1($a1, $t4, undefined, () => (0)));
+$v5 = 0;
+for ($v6 = 1; ($v6 < $a2); $v6 = (($v6 + 1) >>> 0)) {
+$v7 = ($t8 = (((Math.imul((((Math.imul($v1, $a2) >>> 0) + $v6) >>> 0), $a3) >>> 0) + $v2) >>> 0), $a1[$t8] ?? $h1($a1, $t8, undefined, () => (0)));
+if (($v7 > $v3)) {
+$v3 = $v7;
+$v5 = $v6;
 }
 }
-($a0)[$v0] = $fr($h2($v4));
+($a0)[$v0] = $fr($h3($v5));
 }
 $io35[0] = $a0, $io35[1] = $a1, $io35[2] = $a2, $io35[3] = $a3, $.inout.values = $io35;
 },
 "argMinAxis": function($a0, $a1, $a2, $a3) {
-let $v0, $v1, $v2, $v3, $v4, $v5, $v6;
+let $v0, $v1, $v2, $v3, $t4, $v5, $v6, $v7, $t8;
 for ($v0 = 0; ($v0 < ($h0($a0) >>> 0)); $v0 = (($v0 + 1) >>> 0)) {
-$v1 = $h19($v0, $a3, "u32");
-$v2 = $h20($v0, $a3, "u32");
-$v3 = $a1[(((Math.imul((Math.imul($v1, $a2) >>> 0), $a3) >>> 0) + $v2) >>> 0)];
-$v4 = 0;
-for ($v5 = 1; ($v5 < $a2); $v5 = (($v5 + 1) >>> 0)) {
-$v6 = $a1[(((Math.imul((((Math.imul($v1, $a2) >>> 0) + $v5) >>> 0), $a3) >>> 0) + $v2) >>> 0)];
-if (($v6 < $v3)) {
-$v3 = $v6;
-$v4 = $v5;
+$v1 = $h20($v0, $a3, "u32");
+$v2 = $h21($v0, $a3, "u32");
+$v3 = ($t4 = (((Math.imul((Math.imul($v1, $a2) >>> 0), $a3) >>> 0) + $v2) >>> 0), $a1[$t4] ?? $h1($a1, $t4, undefined, () => (0)));
+$v5 = 0;
+for ($v6 = 1; ($v6 < $a2); $v6 = (($v6 + 1) >>> 0)) {
+$v7 = ($t8 = (((Math.imul((((Math.imul($v1, $a2) >>> 0) + $v6) >>> 0), $a3) >>> 0) + $v2) >>> 0), $a1[$t8] ?? $h1($a1, $t8, undefined, () => (0)));
+if (($v7 < $v3)) {
+$v3 = $v7;
+$v5 = $v6;
 }
 }
-($a0)[$v0] = $fr($h2($v4));
+($a0)[$v0] = $fr($h3($v5));
 }
 $io36[0] = $a0, $io36[1] = $a1, $io36[2] = $a2, $io36[3] = $a3, $.inout.values = $io36;
 },
 "exclusiveScan": function($a0, $a1, $a2) {
 let $v0, $v1, $v2, $v3, $v4, $v5, $v6, $v7, $v8, $v9, $v10, $v11;
 $v0 = ($h0($a1) >>> 0);
-$v1 = $h19((((($v0 + ($h0($a2) >>> 0)) >>> 0) - 1) >>> 0), ($h0($a2) >>> 0), "u32");
+$v1 = $h20((((($v0 + ($h0($a2) >>> 0)) >>> 0) - 1) >>> 0), ($h0($a2) >>> 0), "u32");
 for ($v2 = 0; ($v2 < ($h0($a2) >>> 0)); $v2 = (($v2 + 1) >>> 0)) {
 $v3 = 0;
 $v4 = (Math.imul($v2, $v1) >>> 0);
 for ($v5 = 0; ($v5 < $v1); $v5 = (($v5 + 1) >>> 0)) {
 $v6 = (($v4 + $v5) >>> 0);
 if (($v6 < $v0)) {
-$v3 = (($v3 + $a1[$v6]) >>> 0);
+$v3 = (($v3 + ($a1[$v6] ?? $h1($a1, $v6, undefined, () => (0)))) >>> 0);
 }
 }
 ($a2)[$v2] = $v3;
 }
 for ($v7 = 0; ($v7 < ($h0($a0) >>> 0)); $v7 = (($v7 + 1) >>> 0)) {
-$v8 = $h19($v7, $v1, "u32");
+$v8 = $h20($v7, $v1, "u32");
 $v9 = 0;
 for ($v10 = 0; ($v10 < $v8); $v10 = (($v10 + 1) >>> 0)) {
-$v9 = (($v9 + $a2[$v10]) >>> 0);
+$v9 = (($v9 + ($a2[$v10] ?? $h1($a2, $v10, undefined, () => (0)))) >>> 0);
 }
 for ($v11 = (Math.imul($v8, $v1) >>> 0); ($v11 < $v7); $v11 = (($v11 + 1) >>> 0)) {
-$v9 = (($v9 + $a1[$v11]) >>> 0);
+$v9 = (($v9 + ($a1[$v11] ?? $h1($a1, $v11, undefined, () => (0)))) >>> 0);
 }
 ($a0)[$v7] = $v9;
 }
@@ -509,26 +510,26 @@ $io37[0] = $a0, $io37[1] = $a1, $io37[2] = $a2, $.inout.values = $io37;
 "inclusiveScan": function($a0, $a1, $a2) {
 let $v0, $v1, $v2, $v3, $v4, $v5, $v6, $v7, $v8, $v9, $v10, $v11;
 $v0 = ($h0($a1) >>> 0);
-$v1 = $h19((((($v0 + ($h0($a2) >>> 0)) >>> 0) - 1) >>> 0), ($h0($a2) >>> 0), "u32");
+$v1 = $h20((((($v0 + ($h0($a2) >>> 0)) >>> 0) - 1) >>> 0), ($h0($a2) >>> 0), "u32");
 for ($v2 = 0; ($v2 < ($h0($a2) >>> 0)); $v2 = (($v2 + 1) >>> 0)) {
 $v3 = 0;
 $v4 = (Math.imul($v2, $v1) >>> 0);
 for ($v5 = 0; ($v5 < $v1); $v5 = (($v5 + 1) >>> 0)) {
 $v6 = (($v4 + $v5) >>> 0);
 if (($v6 < $v0)) {
-$v3 = (($v3 + $a1[$v6]) >>> 0);
+$v3 = (($v3 + ($a1[$v6] ?? $h1($a1, $v6, undefined, () => (0)))) >>> 0);
 }
 }
 ($a2)[$v2] = $v3;
 }
 for ($v7 = 0; ($v7 < ($h0($a0) >>> 0)); $v7 = (($v7 + 1) >>> 0)) {
-$v8 = $h19($v7, $v1, "u32");
+$v8 = $h20($v7, $v1, "u32");
 $v9 = 0;
 for ($v10 = 0; ($v10 < $v8); $v10 = (($v10 + 1) >>> 0)) {
-$v9 = (($v9 + $a2[$v10]) >>> 0);
+$v9 = (($v9 + ($a2[$v10] ?? $h1($a2, $v10, undefined, () => (0)))) >>> 0);
 }
 for ($v11 = (Math.imul($v8, $v1) >>> 0); ($v11 <= $v7); $v11 = (($v11 + 1) >>> 0)) {
-$v9 = (($v9 + $a1[$v11]) >>> 0);
+$v9 = (($v9 + ($a1[$v11] ?? $h1($a1, $v11, undefined, () => (0)))) >>> 0);
 }
 ($a0)[$v7] = $v9;
 }
@@ -541,14 +542,14 @@ for ($v1 = 0; ($v1 < ($h0($a0) >>> 0)); $v1 = (($v1 + 1) >>> 0)) {
 $v2 = 0;
 $v3 = $v0;
 for ($v4 = 0; ($v2 < $v3); $v4 = (($v4 + 1) | 0)) {
-$v5 = (($v2 + $h19((($v3 - $v2) >>> 0), 2, "u32")) >>> 0);
-if (((($a3[$v5] + $a2[$v5]) >>> 0) > $v1)) {
+$v5 = (($v2 + $h20((($v3 - $v2) >>> 0), 2, "u32")) >>> 0);
+if ((((($a3[$v5] ?? $h1($a3, $v5, undefined, () => (0))) + ($a2[$v5] ?? $h1($a2, $v5, undefined, () => (0)))) >>> 0) > $v1)) {
 $v3 = $v5;
 } else {
 $v2 = (($v5 + 1) >>> 0);
 }
 }
-($a0)[$v1] = $fr((($v2 < $v0) ? $a1[$v2] : 0));
+($a0)[$v1] = $fr((($v2 < $v0) ? ($a1[$v2] ?? $h1($a1, $v2, undefined, () => (0))) : 0));
 }
 $io39[0] = $a0, $io39[1] = $a1, $io39[2] = $a2, $io39[3] = $a3, $.inout.values = $io39;
 },
@@ -557,10 +558,10 @@ let $p2, $p3, $v0, $v1, $v2, $v3;
 $p2 = $fr($a2);
 $p3 = $fr($a3);
 $v0 = ((($h0($a0) >>> 0) - 1) >>> 0);
-$v1 = $fr(($fr($h2(($h0($a0) >>> 0))) / $fr(($p3 - $p2))));
+$v1 = $fr(($fr($h3(($h0($a0) >>> 0))) / $fr(($p3 - $p2))));
 for ($v2 = 0; ($v2 < ($h0($a1) >>> 0)); $v2 = (($v2 + 1) >>> 0)) {
-$v3 = ($h18($h21($fr($h16($fr(($fr(($a1[$v2] - $p2)) * $v1)), 0))), $v0) >>> 0);
-($a0)[$v3] = (($a0[$v3] + 1) >>> 0);
+$v3 = ($h19($h22($fr($h17($fr(($fr(($a1[$v2] - $p2)) * $v1)), 0))), $v0) >>> 0);
+$v3 < $a0.length && ($a0[$v3] = ((($a0[$v3] ?? $h1($a0, $v3, undefined, () => (0))) + 1) >>> 0));
 }
 $io40[0] = $a0, $io40[1] = $a1, $io40[2] = $a2, $io40[3] = $a3, $.inout.values = $io40;
 },
@@ -723,7 +724,7 @@ $io70[0] = $a0, $.inout.values = $io70;
 let $p1, $v0, $t1;
 $p1 = $fr($a1);
 $v0 = $fr((-3.4028234663852886e+38));
-$v0 = $fr($h16($v0, $p1));
+$v0 = $fr($h17($v0, $p1));
 return ($t1 = $v0, $io71[0] = $a0, $io71[1] = $a1, $.inout.values = $io71, $t1);
 $io71[0] = $a0, $io71[1] = $a1, $.inout.values = $io71;
 },
@@ -737,7 +738,7 @@ $io72[0] = $a0, $.inout.values = $io72;
 let $p1, $v0, $t1;
 $p1 = $fr($a1);
 $v0 = 3.4028234663852886e+38;
-$v0 = $fr($h18($v0, $p1));
+$v0 = $fr($h19($v0, $p1));
 return ($t1 = $v0, $io73[0] = $a0, $io73[1] = $a1, $.inout.values = $io73, $t1);
 $io73[0] = $a0, $io73[1] = $a1, $.inout.values = $io73;
 },
@@ -779,28 +780,28 @@ $io80[0] = $a0, $io80[1] = $a1, $io80[2] = $a2, $io80[3] = $a3, $.inout.values =
 "exclusiveScan__range0": function($a0, $a1, $a2) {
 let $v0, $v1, $t2;
 $v0 = ($h0($a1) >>> 0);
-$v1 = $h19((((($v0 + ($h0($a2) >>> 0)) >>> 0) - 1) >>> 0), ($h0($a2) >>> 0), "u32");
+$v1 = $h20((((($v0 + ($h0($a2) >>> 0)) >>> 0) - 1) >>> 0), ($h0($a2) >>> 0), "u32");
 return ($t2 = [0, ($h0($a2) >>> 0)], $io81[0] = $a0, $io81[1] = $a1, $io81[2] = $a2, $.inout.values = $io81, $t2);
 $io81[0] = $a0, $io81[1] = $a1, $io81[2] = $a2, $.inout.values = $io81;
 },
 "exclusiveScan__range1": function($a0, $a1, $a2) {
 let $v0, $v1, $t2;
 $v0 = ($h0($a1) >>> 0);
-$v1 = $h19((((($v0 + ($h0($a2) >>> 0)) >>> 0) - 1) >>> 0), ($h0($a2) >>> 0), "u32");
+$v1 = $h20((((($v0 + ($h0($a2) >>> 0)) >>> 0) - 1) >>> 0), ($h0($a2) >>> 0), "u32");
 return ($t2 = [0, ($h0($a0) >>> 0)], $io82[0] = $a0, $io82[1] = $a1, $io82[2] = $a2, $.inout.values = $io82, $t2);
 $io82[0] = $a0, $io82[1] = $a1, $io82[2] = $a2, $.inout.values = $io82;
 },
 "inclusiveScan__range0": function($a0, $a1, $a2) {
 let $v0, $v1, $t2;
 $v0 = ($h0($a1) >>> 0);
-$v1 = $h19((((($v0 + ($h0($a2) >>> 0)) >>> 0) - 1) >>> 0), ($h0($a2) >>> 0), "u32");
+$v1 = $h20((((($v0 + ($h0($a2) >>> 0)) >>> 0) - 1) >>> 0), ($h0($a2) >>> 0), "u32");
 return ($t2 = [0, ($h0($a2) >>> 0)], $io83[0] = $a0, $io83[1] = $a1, $io83[2] = $a2, $.inout.values = $io83, $t2);
 $io83[0] = $a0, $io83[1] = $a1, $io83[2] = $a2, $.inout.values = $io83;
 },
 "inclusiveScan__range1": function($a0, $a1, $a2) {
 let $v0, $v1, $t2;
 $v0 = ($h0($a1) >>> 0);
-$v1 = $h19((((($v0 + ($h0($a2) >>> 0)) >>> 0) - 1) >>> 0), ($h0($a2) >>> 0), "u32");
+$v1 = $h20((((($v0 + ($h0($a2) >>> 0)) >>> 0) - 1) >>> 0), ($h0($a2) >>> 0), "u32");
 return ($t2 = [0, ($h0($a0) >>> 0)], $io84[0] = $a0, $io84[1] = $a1, $io84[2] = $a2, $.inout.values = $io84, $t2);
 $io84[0] = $a0, $io84[1] = $a1, $io84[2] = $a2, $.inout.values = $io84;
 },
@@ -815,7 +816,7 @@ let $p2, $p3, $v0, $v1, $t2;
 $p2 = $fr($a2);
 $p3 = $fr($a3);
 $v0 = ((($h0($a0) >>> 0) - 1) >>> 0);
-$v1 = $fr(($fr($h2(($h0($a0) >>> 0))) / $fr(($p3 - $p2))));
+$v1 = $fr(($fr($h3(($h0($a0) >>> 0))) / $fr(($p3 - $p2))));
 return ($t2 = [0, ($h0($a1) >>> 0)], $io86[0] = $a0, $io86[1] = $a1, $io86[2] = $a2, $io86[3] = $a3, $.inout.values = $io86, $t2);
 $io86[0] = $a0, $io86[1] = $a1, $io86[2] = $a2, $io86[3] = $a3, $.inout.values = $io86;
 }
