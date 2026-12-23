@@ -1602,7 +1602,7 @@ function fileNames(sourceFile: SourceFile): FileNames {
   return names;
 }
 
-const VALUE_TYPE = /^(f32|f16|f64|i32|u32|bool|vec[234][fiuh]?|mat[234](x[234])?[fh]?|array)$/;
+const VALUE_TYPE = /^(f16|f64|[fiu]32|bool|vec[234]([fiuh]|f64)?|mat[234](x[234])?[fh]?|array)$/;
 
 function ownerOfType(
   type: TypeNode | undefined,
@@ -2909,9 +2909,7 @@ export function provenTyped(node: Expression, depth = 0): boolean {
   if (isCallExpression(n)) {
     const callee = n.expression;
     if (isIdentifier(callee)) {
-      if (/^(i32|u32|f32|f16|bool|vec[234][iuf]?|mat[234](x[234])?f?|array)$/.test(callee.text)) {
-        return true;
-      }
+      if (VALUE_TYPE.test(callee.text)) return true;
       const carried = carriedParts(n);
       if (carried !== undefined) return carried.some((e) => provenTyped(e, depth + 1));
       const f = calleeAt(callee.text, n);

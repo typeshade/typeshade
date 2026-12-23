@@ -412,6 +412,10 @@ describe('a component of a module constant converts a constant of another type t
     ['array<vec2f64, 2>', '[vec2f64(f64(TENTH)), vec2f64(D, 1.)]', '[0].y', Math.fround(0.1)],
     ['mat2<f64>', 'mat2<f64>(f64(TENTH), 0., 0., 1.)', '[0].x', Math.fround(0.1)],
     ['Point', '{ x: f64(TENTH), y: 1. }', '.x', Math.fround(0.1)],
+    ['vec2f64', 'vec2f64(f64(i32(f32(2.5) * 3.)), 1.)', '.x', 7],
+    ['vec2f64', 'vec2f64(1., f64(u32(f64(TENTH) * 25.)))', '.y', 2],
+    ['array<f64, 2>', '[f64(i32(f64(TOP) - 4294967290.)), 1.]', '[0]', 5],
+    ['Point', '{ x: f64(i32(D * 25.)), y: 1. }', '.x', 2],
   ] as const)('%s = %s', (type, value, read, want) => {
     const { result } = bothTake(`"use typeshade";
 interface Point { x: f64; y: f32 }
@@ -472,6 +476,8 @@ describe('a module constant that converts a double is a value, and what is aroun
     ['f32', 'f32(sqrt(f64(2.)))', 'const K: f32 = 1.4142135381698608;'],
     ['f32', 'sin(0.5) + f32(sqrt(f64(2.)))', 'const K: f32 = (sin(0.5) + 1.4142135381698608);'],
     ['i32', 'i32(f64(7.5) * 2.)', 'const K: i32 = 15;'],
+    ['i32', 'i32(f64(SEVEN) * 10.)', 'const K: i32 = 6;'],
+    ['u32', 'u32(f64(SEVEN) + 7.) + 1', 'const K: u32 = (7u + 1u);'],
     ['bool', 'bool(f64(7.5))', 'const K: bool = true;'],
     ['vec2', 'vec2(vec2f64(1., 2.) / 2.)', 'const K: vec2<f32> = vec2<f32>(0.5, 1.0);'],
     [
@@ -491,6 +497,7 @@ describe('a module constant that converts a double is a value, and what is aroun
   ] as const)('%s = %s', (type, value, declared) => {
     const { result } = bothTake(`"use typeshade";
 const ODD: f64 = 16777217.;
+const SEVEN: f32 = 0.7;
 const K: ${type} = ${value};
 export function k(): f32 { const x = K; return 1.; }
 export function kept(): ${type} { return K; }

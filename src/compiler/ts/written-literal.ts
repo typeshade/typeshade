@@ -58,8 +58,11 @@ function asDouble(expr: Expr, node: Expression, literals: Expression[]): Expr | 
   const folded = foldNumericLit(abstractLiteralOf(expr) ?? expr);
   if (folded.op === 'lit' && typeof folded.value === 'number') {
     if (typeKey(folded.type) !== 'f32' || statesType(inner)) return undefined;
-    literals.push(node);
-    return { op: 'lit', type: f64T, value: folded.value };
+    if (expr.op === 'lit' || Number.isFinite(Math.fround(folded.value))) {
+      literals.push(node);
+      return { op: 'lit', type: f64T, value: folded.value };
+    }
+    if (expr.op === 'varref') return { op: 'call', type: f64T, fn: 'f64', args: [expr] };
   }
   if (isPrefixUnaryExpression(inner) && expr.op === 'unop') {
     const a = asDouble(expr.a, inner.operand, literals);

@@ -22,7 +22,7 @@ import { foldF64ModuleConst } from '../../module-const-f64.js';
 import { pendingKindlessRefusal, readingsOf } from '../../lit-coerce.js';
 import { convertedQuotientArg } from '../integer-quotient.js';
 import { incongruentReadings } from '../../abstract-const/exact-product.js';
-import { lowerBeside } from '../counter-reading.js';
+import { isFloatScalar, lowerBeside } from '../counter-reading.js';
 import { pushDiag } from '../push-diag.js';
 import { TS_CODES } from '../../codes.js';
 import { eachExpr } from '../../../../core/ir/visit.js';
@@ -38,6 +38,9 @@ const SCALAR_ZERO: Readonly<Record<string, Expr | undefined>> = {
   bool: { op: 'lit', type: boolT, value: false },
   f64: { op: 'lit', type: f64T, value: 0 },
 };
+
+const pastFloatRange = (literal: Expr): boolean =>
+  literal.op === 'lit' && !Number.isFinite(Math.fround(Number(literal.value)));
 
 export function lowerScalarCastCall(
   name: string,
@@ -67,7 +70,7 @@ export function lowerScalarCastCall(
   const wants = name === 'f64' ? f64T : undefined;
   let lowered = lowerBeside(node.arguments[0]!, wants, sourceFile, scope, diagnostics);
   if (!lowered || refuses(lowered)) return undefined;
-  if (name === 'f32' || name === 'f64') {
+  if (name === 'f32' || (name === 'f64' && !isFloatScalar(lowered.type))) {
     const arg = node.arguments[0]!;
     const readings = readingsOf(lowered, (n) => scope.resolveIr(n)) ?? twoReadingsOf(arg);
     if (readings !== undefined && pendingKindlessRefusal(lowered) === undefined) {
@@ -97,7 +100,10 @@ export function lowerScalarCastCall(
     if (read.wrapped !== undefined) return read.wrapped;
     lowered = read.arg;
   }
-  const arg = name === 'f32' || name === 'bool' ? lowered : (abstractLiteralOf(lowered) ?? lowered);
+  const written = abstractLiteralOf(lowered);
+  const keeps =
+    name === 'f32' || name === 'bool' || (name === 'f64' && written && pastFloatRange(written));
+  const arg = keeps ? lowered : (written ?? lowered);
   if ((name === 'i32' || name === 'u32') && arg !== lowered) {
     noteIntegerRead(node.arguments[0]!, name);
   }
