@@ -180,7 +180,7 @@ export function hostRun(
   const given = (name: string): HostImplementations[string] | undefined =>
     Object.hasOwn(bound, name) ? bound[name] : undefined;
   const reached = new Map<string, readonly string[]>();
-  const require = (label: string, used: Iterable<string>): void => {
+  const demand = (label: string, used: Iterable<string>): void => {
     const missing = [...used].filter((n) => given(n) === undefined).sort();
     if (missing.length > 0) throw new Error(missingText(label, missing, declared, call));
   };
@@ -204,7 +204,7 @@ export function hostRun(
       let used = reached.get(entry);
       if (used === undefined)
         reached.set(entry, (used = hostSymbolsUsed(m, entry).map(authoredOf)));
-      require(entry, used);
+      demand(entry, used);
     },
     expect(label, e) {
       const used = new Set<string>();
@@ -212,7 +212,7 @@ export function hostRun(
         if (x.op === 'externref' && declared.has(authoredOf(x.name))) used.add(authoredOf(x.name));
         if (x.op === 'call') for (const n of hostSymbolsUsed(m, x.fn)) used.add(authoredOf(n));
       });
-      require(label, used);
+      demand(label, used);
     },
   };
 }
