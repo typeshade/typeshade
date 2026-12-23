@@ -10,7 +10,7 @@ const fragment = (parameter: string, body = 'return p'): string =>
 
 const decoratedWarning = (written: string): string =>
   `typeshade TS8028: "${written}" is the decorated form, which the next release refuses: write ` +
-  `"p: builtin<"position", { invariant: true }>", or run "tshc migrate" (change 0111).`;
+  `"p: builtin<"position", { invariant: true }>", or run "typeshade migrate" (change 0111).`;
 
 describe('a fragment parameter keeps the invariant option of its position', () => {
   it('emits @invariant for the option written as a type', () => {

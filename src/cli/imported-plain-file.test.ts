@@ -26,7 +26,7 @@ function run(argv: string[], layout: string) {
   return { status, output: out.join(''), files };
 }
 
-describe('tshc over a shader that imports a plain file (change 0208)', () => {
+describe('typeshade over a shader that imports a plain file (change 0208)', () => {
   it('checks it, and writes its host view', () => {
     const plain = 'export const GAIN = 2;';
     expect(run(['check'], plain)).toMatchObject({ status: 0 });
