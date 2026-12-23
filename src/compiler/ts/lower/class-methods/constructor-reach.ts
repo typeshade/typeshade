@@ -9,6 +9,7 @@ import {
   isCallExpression,
   isClassLikeDeclaration,
   isDefaultClause,
+  isForStatement,
   isFunctionLike,
   isIdentifier,
   isIterationStatement,
@@ -75,6 +76,9 @@ const isNameOnly = (n: Node): boolean =>
   (isPropertyAssignment(n.parent) && n.parent.name === n) ||
   (isBindingElement(n.parent) && n.parent.propertyName === n);
 
+const MOST_NESTED_BODIES = 64;
+const MOST_VISITS_OF_A_BODY = 64;
+
 export function constructorReach(
   chain: ClassChain,
   level: number,
@@ -95,6 +99,7 @@ export function constructorReach(
   let assigned: CertainFields = assignedAbove;
   let returned: CertainFields[] = [];
   let broken: CertainFields[] = [];
+  let nested = 0;
 
   const afterOperandsOf = (n: Node, action: () => void): void => {
     const waiting = pending.get(n);
@@ -103,7 +108,10 @@ export function constructorReach(
   };
   const enter = (found: EffectiveMember, self: NamesObject): void => {
     members.set(found.node, found);
-    walkBody(found.node.body, { self, depth: found.depth, by: found }, []);
+    selves.within(
+      found.node.parameters.map((p) => [p, undefined]),
+      () => walkBody(found.node.body, { self, depth: found.depth, by: found }, []),
+    );
   };
   const enterEveryOverride = (): void => {
     const before = assigned;
@@ -127,7 +135,11 @@ export function constructorReach(
       );
     });
     if (!isFollowed) enterEveryOverride();
+    const visits = callee.body === undefined ? undefined : visited.get(callee.body);
+    const isBeyond = nested >= MOST_NESTED_BODIES || (visits?.size ?? 0) >= MOST_VISITS_OF_A_BODY;
+    const isHanded = handed.some((name) => name !== undefined);
     const scope = callee.parameters.map((p, i) => {
+      if (isBeyond && isHanded) return [p, 'sometimes'] as const;
       const name = isFollowed ? handed[i] : undefined;
       return [p, name === 'always' && reassignedAnywhere(p) ? 'sometimes' : name] as const;
     });
@@ -245,7 +257,8 @@ export function constructorReach(
       return;
     }
     const from = last === undefined ? atEntry : onEveryPath([atEntry, last.from]);
-    visits.set(key, { from, adds: [] });
+    visits.set(key, { from, adds: last?.adds ?? [] });
+    nested++;
     const [outerReturned, outerBroken] = [returned, broken];
     returned = [];
     broken = [];
@@ -254,13 +267,19 @@ export function constructorReach(
     const after = end === UNREACHED ? atEntry : end;
     assigned = after;
     [returned, broken] = [outerReturned, outerBroken];
-    visits.set(key, { from, adds: [...after].filter((field) => !atEntry.has(field)) });
+    nested--;
+    const inner = visits.get(key)!;
+    const adds = [...after].filter((field) => !atEntry.has(field));
+    visits.set(key, { from: inner.from, adds: [...new Set([...inner.adds, ...adds])] });
   };
   const walkAside = (n: Node, frame: Frame): void => {
+    const first = isForStatement(n) ? n.initializer : undefined;
+    if (first !== undefined) walk(first, frame);
     const [before, outerReturned, outerBroken] = [assigned, returned, broken];
     if (isFunctionLike(n)) returned = [];
     broken = [];
     n.forEachChild((child) => {
+      if (child === first) return;
       walk(child, frame);
       assigned = before;
     });

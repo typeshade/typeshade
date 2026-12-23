@@ -4,6 +4,7 @@ import {
   isBinaryExpression,
   isConditionalExpression,
   isExpressionStatement,
+  isForStatement,
   isIfStatement,
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
@@ -40,8 +41,11 @@ export function assignedField(
   n: Node,
   isObject: (receiver: Expression) => boolean,
 ): string | undefined {
-  if (!isExpressionStatement(n) || !isBinaryExpression(n.expression)) return undefined;
-  const { left, operatorToken } = n.expression;
+  const isLoopStart =
+    n.parent !== undefined && isForStatement(n.parent) && n.parent.initializer === n;
+  const assignment = isLoopStart ? n : isExpressionStatement(n) ? n.expression : undefined;
+  if (assignment === undefined || !isBinaryExpression(assignment)) return undefined;
+  const { left, operatorToken } = assignment;
   return operatorToken.kind === SyntaxKind.EqualsToken &&
     isPropertyAccessExpression(left) &&
     isObject(left.expression)

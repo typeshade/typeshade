@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
+import { compile } from '../../compile.js';
 
 const BASE = `"use typeshade";
 class A {
@@ -359,6 +360,10 @@ export function t(x: f32): f32 { const b = new B(); return b.k * 10. + b.b; }`;
       'switch (i32(this.k)) { case 0: this.b = 1.; break; default: this.b = 2.; } return this.b;',
       15,
     ],
+    [
+      'switch (i32(this.k)) { case 0: { this.k = 0.; this.s(1.); break; } default: { this.s(1.); } } return this.b;',
+      25,
+    ],
     ['(this.z) = 3.; return this.b;', 35],
     ['(this).b = 3.; return this.b;', 35],
     ['const me = this as B; me.b = 3.; return me.b;', 35],
@@ -375,6 +380,8 @@ export function t(x: f32): f32 { const b = new B(); return b.k * 10. + b.b; }`;
     ['if (this.k > 9.) { this.s(1.); } return this.b;'],
     ['switch (i32(this.k)) { case 0: this.b = 1.; break; case 1: this.b = 2.; } return this.b;'],
     ['switch (i32(this.k)) { case 0: break; default: this.b = 2.; } return this.b;'],
+    ['for (let i = 0; i < 1; i++) { if (i < 1) { continue; } this.b = 3.; } return this.b;'],
+    ['for (let i = 0; i < 1; i++) { if (this.k < 1.) { break; } this.b = 3.; } return this.b;'],
   ])('may not read a field before every path sets it: %s', (body) => {
     bothRefuse(readsEarly(body), 'TS8035', early('B.v', 'b'));
   });
@@ -435,6 +442,53 @@ export function t(x: f32): f32 { const c = new C(); return c.k * 10. + c.b; }`,
     expect(at2(`${readsEarly(body)}\n${more}`)).toBe(value);
   });
 
+  it('knows what a method sets, whatever another branch had set before it', () => {
+    const source = `"use typeshade";
+class A { t: f32 = 0.; constructor(public a: f32) { this.t = this.v(); } v(): f32 { return this.a; } }
+class B extends A {
+  b: f32 = 0.;
+  c: f32 = 0.;
+  i(): void { this.c = 3.; }
+  override v(): f32 {
+    switch (i32(this.a)) {
+      case 0: { this.b = 1.; this.i(); break; }
+      case 1: { this.c = 1.; this.i(); break; }
+      default: { this.i(); }
+    }
+    return this.c;
+  }
+}
+export function t(x: f32): f32 { return new B(x).t; }`;
+    expect(at2(source)).toBe(3);
+  });
+
+  it('ends on a recursion that hands on many objects in many orders', () => {
+    const names = Array.from({ length: 12 }, (_, i) => `p${String(i)}`);
+    const [first, second, ...rest] = names;
+    const orders = [
+      [second, ...rest, first],
+      [second, first, ...rest],
+      [first, first, ...rest],
+    ];
+    const source = `"use typeshade";
+class A { t: f32 = 0.; constructor(public a: f32) { this.t = this.v(); } v(): f32 { return this.a; } }
+class B extends A {
+  b: f32 = 0.;
+  override v(): f32 {
+    const o = new A(1.);
+    return f(3, ${names.map((_, i) => (i % 2 === 0 ? 'this' : 'o')).join(', ')});
+  }
+}
+function f(k: i32, ${names.map((n) => `${n}: A`).join(', ')}): f32 {
+  let r = 0.;
+  if (k > 0) { ${orders.map((order) => `r += f(k - 1, ${order.join(', ')});`).join(' ')} }
+  return r + p0.a;
+}
+export function t(x: f32): f32 { return new B(x).t; }`;
+    const codes = compile(source, { fileName: 'many.shade.ts' }).diagnostics.map((d) => d.code);
+    expect(codes).not.toContain('TS8035');
+  });
+
   it('follows a method that hands "this" to itself', () => {
     bothRefuse(
       `${EARLY}
@@ -462,6 +516,7 @@ export function t(x: f32): f32 { return new B(x).b; }`;
     expect(at2(source('const me = this; me.b = 8.;'))).toBe(8);
     expect(at2(source('if (q > 9.) { this.b = 8.; } else { this.b = 7.; }'))).toBe(7);
     expect(at2(source('this.b = q; if (q > 3.) { return; } this.k = q;'))).toBe(2);
+    expect(at2(source('for (this.b = 3.; this.b < 2.; this.b = 9.) { this.k = 1.; }'))).toBe(3);
     expect(at2(source('if (q > 3.) { this.b = 1.; return; } this.b = q;'))).toBe(2);
     for (const after of [
       'if (q > 9.) { this.b = 8.; }',
