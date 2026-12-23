@@ -186,7 +186,11 @@ of scope here. A later fix follows OD-13.
 - A write in an entry or a kernel counts the variable as kept. In the first case of #2507, a
   kernel writes, `fs` reads and a host call writes. It stays silent, because an entry reaches a
   write. The new text names the reader, but the condition is not per reader.
-- A suggested name for a static field can collide with a name of the module.
+- A suggested name for a static field can collide with a name of the module. #3112 closed this
+  one on 2026-12-24: where the name is taken, the text ends with the general sentence.
+
+Issue [#3167](https://github.com/typeshade/typeshade/issues/3167) records three forms that give no
+warning beside a generic function that nothing instantiates.
 
 ## Owner's decisions
 
