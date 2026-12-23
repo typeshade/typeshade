@@ -126,7 +126,7 @@ export function checkRootNamed(
       sourceFile,
       node,
       rules.type.kind === 'struct' || rules.type.kind === 'array'
-        ? copiedObjectWrite(rootName)
+        ? copiedObjectWrite(rules.name)
         : `Cannot write through parameter "${rootName}" — parameters are not writable. Use a local or storage.` +
             (mayTakeReference(node, rootName)
               ? ` To change the caller's value, return it, and write [a, b] = f(a, b) for more than one.`
@@ -138,11 +138,14 @@ export function checkRootNamed(
   return true;
 }
 
+export const TAKE_THE_OBJECT =
+  `Write this function as a function of the file or of a namespace with no type parameter, ` +
+  `which takes the caller's object, or return the new value.`;
+
 export function copiedObjectWrite(name: string): string {
   return (
     `Cannot write through parameter "${name}": this kind of function does not take the ` +
-    `caller's object yet (change 0142, stage 2). A function of the file or of a namespace ` +
-    `does: move the write there, or return the new value.`
+    `caller's object yet (change 0142, stage 2). ${TAKE_THE_OBJECT}`
   );
 }
 

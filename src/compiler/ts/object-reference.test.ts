@@ -345,7 +345,7 @@ ${P}export function f(): f32 { let a = new P(); let b = new B(a); a.x = 5.; retu
       'the result of a function that returns its parameter, where another argument has an effect',
       `${P}function keep(p: P, k: f32): P { return p; } function bump(p: P): f32 { p.x += 1.; return p.x; }
 export function f(): f32 { let a = new P(); nudge(keep(a, bump(a))); return a.x; }`,
-      /^TS8073 "nudge" writes its parameter "p", and "keep\(a, bump\(a\)\)" may be an object that already has a name\. Passing it on from an expression is not supported yet \(change 0142, stage 2\): name it first, const r = keep\(a, bump\(a\)\), and pass r\.$/,
+      /^TS8073 "nudge" writes its parameter "p", and "keep\(a, bump\(a\)\)" may be an object that already has a name\. Passing it on from an expression is not supported yet \(change 0142, stage 2\)\. Write an if that calls "nudge" with each object by its name\.$/,
     ],
   ];
   for (const [name, body, text] of refused) {

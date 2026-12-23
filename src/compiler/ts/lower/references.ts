@@ -40,9 +40,10 @@ import {
 } from '../context.js';
 import { diagnosticAtSpan, makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
+import { isArgumentName } from '../function-values/made-function.js';
 import { bare as bareObject } from '../object-reference/places.js';
 import { writesArgument } from '../object-reference/written.js';
-import { checkPlaceWritable } from './statement/writable.js';
+import { checkPlaceWritable, TAKE_THE_OBJECT } from './statement/writable.js';
 import { partAtOnce, partsReadOf, stepsOfPlace, type Steps } from './place-parts.js';
 import { withoutHoists } from './on-trial.js';
 import { canRunAhead } from './hoist-order.js';
@@ -74,9 +75,14 @@ export function copiedPlaceRefusal(
   shown: string,
   copy: string,
 ): string {
+  if (isArgumentName(copy))
+    return (
+      `${writesItsParameter(param, shown)}, and an array method hands a copy of each element to ` +
+      `a function that a name or a choice holds. Write a for loop that calls the function.`
+    );
   return (
     `${writesItsParameter(param, shown)}, and "${copy}" is a parameter that holds a copy of ` +
-    `its caller's value, which this function cannot hand on as a place. Copy it into a let.`
+    `its caller's value, which this function cannot hand on as a place. ${TAKE_THE_OBJECT}`
   );
 }
 
@@ -153,8 +159,8 @@ export function lowerReferenceArgument(
         place,
         `"${shown}" writes its parameter "${param.name}", and "${place.getText(sourceFile)}" ` +
           `may be an object that already has a name. Passing it on from an expression is not ` +
-          `supported yet (change 0142, stage 2): name it first, const r = ` +
-          `${place.getText(sourceFile)}, and pass r.`,
+          `supported yet (change 0142, stage 2). Write an if that calls "${shown}" with each ` +
+          `object by its name.`,
       );
     }
     if (object && canRunAhead(scope)) {

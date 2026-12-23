@@ -48,6 +48,8 @@ export const isWritten = (x: Expression): x is ArrowFunction | FunctionExpressio
 export const argumentNames = (count: number): string[] =>
   Array.from({ length: count }, (_, i) => `callback_arg_${String(i)}`);
 
+export const isArgumentName = (name: string): boolean => /^callback_arg_\d+$/.test(name);
+
 export function madeParameters(
   made: MadeFunction,
   types: readonly ShaderType[],

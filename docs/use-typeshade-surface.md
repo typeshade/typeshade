@@ -7804,8 +7804,9 @@ more than one (§70). An object parameter of a function of the file or of a name
 copy: `p.x = v` writes the caller's object, and `p = v` makes `p` a local (change 0142). After a
 write to the caller's object, or where a path reaches a later write without it, `p = v` is `TS8099`, not supported yet (§70). A kernel function's struct, class instance or fixed-size array is not written back to the host yet, so `p.x = v` is `TS8018` there (§70). A write through an object parameter of a method, a constructor, a local function or a
 generic function is `TS8018`, not supported yet: `Cannot write through parameter "p": this kind
-of function does not take the caller's object yet (change 0142, stage 2). A function of the file
-or of a namespace does: move the write there, or return the new value.`
+of function does not take the caller's object yet (change 0142, stage 2). Write this function
+as a function of the file or of a namespace with no type parameter, which takes the caller's object,
+or return the new value.`
 
 **Three more that now say what is wrong.**
 
@@ -12545,7 +12546,8 @@ of a loop, where each turn gets a new array. So is `same(q).forEach(set)`, where
 of the file whose every `return` names one parameter, and neither its body nor another argument has
 an effect. A `reduce` whose
 function writes the object it starts from is refused in the same way, unless that object is new and the function
-returns it. The sentence says to write a `for` loop that calls the function. An arrow function
+returns it. The sentence says what to write:
+for most of these, a `for` loop that calls the function. An arrow function
 written there takes values, so a write to its parameter is `TS8018`.
 
 **A loop that changes its array.** `for (const e of xs)` reads `xs` once, as JavaScript does,
@@ -12804,7 +12806,7 @@ turn has a new value. Refused as `TS8073`, with the edit:
 - an expression that may be an object that has a name, handed to a parameter that the callee
   writes, `nudge(pick(a, a))`: `"nudge" writes its parameter "p", and "pick(a, a)" may be an
   object that already has a name. Passing it on from an expression is not supported yet
-  (change 0142, stage 2): name it first, const r = pick(a, a), and pass r.` A `const` of a call
+  (change 0142, stage 2). Write an if that calls "nudge" with each object by its name.` A `const` of a call
   of a function whose every `return` names one parameter is the same place (rule 1), so
   `const r = id(a)` and `nudge(r)` is accepted. `nudge(id(a))` is accepted too where neither
   the body of `id` nor another argument has an effect: the call passes `a`.

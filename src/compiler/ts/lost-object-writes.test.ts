@@ -48,10 +48,13 @@ const forLoop = (fn: string, parameter: string, why: string, call: string): stri
   `"${fn}" writes its parameter "${parameter}", and ${why}, which "${call}" does not support yet ` +
   `(change 0142, stage 2). Write a for loop that calls "${fn}".`;
 
+const TAKE =
+  `Write this function as a function of the file or of a namespace with no type parameter, which ` +
+  `takes the caller's object, or return the new value.`;
+
 const copied = (name: string): string =>
   `Cannot write through parameter "${name}": this kind of function does not take the caller's ` +
-  `object yet (change 0142, stage 2). A function of the file or of a namespace does: move the ` +
-  `write there, or return the new value.`;
+  `object yet (change 0142, stage 2). ${TAKE}`;
 
 const written = (source: string, name: string): readonly string[] =>
   compile(source)
@@ -544,12 +547,30 @@ describe('a function handed to an array method by its name (#2814)', () => {
     );
   });
 
-  const starts: readonly (readonly [string, string, string])[] = [
-    ['that has a name', 'count', 'q.reduce(count, e)'],
-    ['that is the first element', 'count', 'q.reduce(count)'],
-    ['that the function does not give back', 'last', 'q.reduce(last, new Cell())'],
+  const starts: readonly (readonly [string, string, string, string, string])[] = [
+    [
+      'that has a name',
+      'count',
+      'q.reduce(count, e)',
+      'the object it starts from may already have a name',
+      'Write a for loop that calls "count".',
+    ],
+    [
+      'that is the first element',
+      'count',
+      'q.reduce(count)',
+      'with no start it starts from the first element of "q"',
+      'Write a for loop that writes that element itself.',
+    ],
+    [
+      'that the function does not give back',
+      'last',
+      'q.reduce(last, new Cell())',
+      'it may return another object that already has a name',
+      'Return "a" from "last".',
+    ],
   ];
-  it.each(starts)('refuses an accumulator %s', (_, fn, call) => {
+  it.each(starts)('refuses an accumulator %s', (_, fn, call, why, repair) => {
     bothRefuse(
       called(
         `function count(a: Cell, c: Cell): Cell { a.v += c.v; return a; }
@@ -557,7 +578,8 @@ describe('a function handed to an array method by its name (#2814)', () => {
         `${CELL} ${CELLS} const r = ${call}; return r.v + e.v;`,
       ),
       'TS8099',
-      forLoop(fn, 'a', 'the object it starts from may already have a name', 'q.reduce'),
+      `"${fn}" writes its parameter "a", and ${why}, which "q.reduce" does not support yet ` +
+        `(change 0142, stage 2). ${repair}`,
     );
   });
 
@@ -643,14 +665,14 @@ describe('a function that takes values, and writes a second name of a part (#281
     );
   });
 
-  it('names the second name of the whole object', () => {
+  it('names the parameter for a second name of the whole object', () => {
     bothRefuse(
       called(
         'class M { go(c: Cell): void { const k = c ?? c; k.v = 1.; } }',
         `${CELL} const m = new M(); m.go(d); return d.v;`,
       ),
       'TS8018',
-      copied('k'),
+      copied('c'),
     );
   });
 
@@ -752,7 +774,7 @@ describe('a function that hands its array to an array method (#2814)', () => {
       'TS8073',
       '"first" writes its parameter "q", the caller\'s object (q: array<Cell, 2>), and "q" is a ' +
         "parameter that holds a copy of its caller's value, which this function cannot hand on as " +
-        'a place. Copy it into a let.',
+        `a place. ${TAKE}`,
     );
   });
 

@@ -55,18 +55,30 @@ export function writtenReceiver(
   const text = site.receiver.getText(sourceFile);
   const written = own.find((p) => p.mode === 'inout');
   if (written === undefined) return { place: undefined };
-  const refuse = (why: string): undefined =>
+  const callback = site.callback.getText(sourceFile);
+  const refuse = (why: string, repair = `Write a for loop that calls "${callback}".`): undefined =>
     push(
       diagnostics,
       sourceFile,
       site.callback,
-      `"${site.callback.getText(sourceFile)}" writes its parameter "${written.name}", and ${why}, ` +
-        `which "${site.shown}" does not support yet (change 0142, stage 2). Write a for loop ` +
-        `that calls "${site.callback.getText(sourceFile)}".`,
+      `"${callback}" writes its parameter "${written.name}", and ${why}, which "${site.shown}" ` +
+        `does not support yet (change 0142, stage 2). ${repair}`,
       TS_CODES.UNSUPPORTED,
     );
-  if (first === 1 && own[0]?.mode === 'inout' && !ownAccumulator(site, sourceFile))
-    return refuse('the object it starts from may already have a name');
+  if (first === 1 && own[0]?.mode === 'inout') {
+    if (site.init === undefined)
+      return refuse(
+        `with no start it starts from the first element of "${text}"`,
+        `Write a for loop that writes that element itself.`,
+      );
+    if (!isNewObject(site.init, sourceFile))
+      return refuse('the object it starts from may already have a name');
+    if (!returnsItsAccumulator(site.callback))
+      return refuse(
+        `it may return another object that already has a name`,
+        `Return "${own[0].name}" from "${callback}".`,
+      );
+  }
   if (!own.slice(first).some((p) => p.mode === 'inout')) return { place: undefined };
   if (site.kernelArray) return refuse(`"${text}" is an array of the host with no size`);
   if (isNewObject(site.receiver, sourceFile, recv.type)) {
@@ -106,9 +118,7 @@ function isPlace(e: Expression): boolean {
   return isIdentifier(e) || e.kind === SyntaxKind.ThisKeyword;
 }
 
-function ownAccumulator(site: CallbackSite, sourceFile: SourceFile): boolean {
-  const callback = site.callback;
-  if (site.init === undefined || !isNewObject(site.init, sourceFile)) return false;
+function returnsItsAccumulator(callback: Expression): boolean {
   const written = functionsRunAsACallback(callback);
   return written.length > 0 && written.every((f) => returnsNewOrParameter(f, 0));
 }
