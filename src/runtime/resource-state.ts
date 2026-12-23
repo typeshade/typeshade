@@ -198,6 +198,24 @@ export function readValue(
   }
 }
 
+export function rawOf(l: Layout, v: unknown): unknown {
+  switch (l.k) {
+    case 's':
+      return l.b === 1 ? (v === true ? 1 : 0) : l.m !== undefined ? l.m.indexOf(v as string) : v;
+    case 'v':
+      return Array.from(v as ArrayLike<unknown>, (x) => (l.b === 1 ? (x === true ? 1 : 0) : x));
+    case 'm':
+      return Array.from(v as ArrayLike<number>);
+    case 'a':
+      return Array.from(v as ArrayLike<unknown>, (x) => rawOf(l.e, x));
+    case 'o': {
+      const o: Record<string, unknown> = {};
+      for (const [name, , fl] of l.f) o[name] = rawOf(fl, (v as Record<string, unknown>)[name]);
+      return o;
+    }
+  }
+}
+
 type Snapshot =
   | { readonly full: ArrayBuffer; readonly length: number }
   | { readonly ranges: readonly (readonly [number, Uint8Array])[] };

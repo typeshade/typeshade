@@ -45,7 +45,7 @@
   "src/core/testing/random-ir.ts": 1728,
   "src/runtime/device.ts": 589,
   "src/runtime/program.ts": 1729,
-  "src/runtime/resource.ts": 1233,
+  "src/runtime/resource.ts": 1216,
   "src/runtime/runtime.ts": 418,
   "src/testing/fuse-chain.ts": 683
 }
