@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'bun:test';
 import { compileModule } from '../../core/oracle.js';
+import { optimizeAt, type OptLevel } from '../../core/passes/opt/optimize.js';
 import { bothTake } from '../../testing/both-halves.js';
 
 const F = 'const F: f32 = 0.13;\n';
@@ -78,5 +79,28 @@ export function u(): i32 { return t(K); }`,
     ).result;
     expect(wgsl).toContain('let _k_K = sqrt(');
     expect(constLines(wgsl!)).toEqual([]);
+  });
+});
+
+describe('a module constant over f32() rounds where TypeScript does (Rule 6.3)', () => {
+  it.each([
+    ['const A = f32(K) - 16777216;', 0],
+    ['const A = Math.fround(K) - 16777216;', 0],
+    ['const A: i32 = i32(f32(K) - 16777216);', 0],
+    ['const B = f32(K); const A = Math.abs(B) - 16777216;', 0],
+    ['const A = Math.fround(16777217) % 3;', 1],
+    ['const A = Math.max(f32(16777217.), 1.) - 16777216.;', 0],
+    ['const A = K - 16777216;', 1],
+    ['const A = 3 / (Math.max(f32(K), 1) - K);', -3],
+    ['const A: f32 = f32(16777216) + 1 + 1 - 16777216;', 2],
+  ])('%s is %d', (constant, value) => {
+    const source = `"use typeshade";
+const K = 16777217;
+${constant}
+export function t(): f32 { return f32(A); }`;
+    const { module } = bothTake(source).result;
+    const at = (level: OptLevel): unknown =>
+      compileModule(optimizeAt(module, level), { precision: 'f32' }).fns['t']!();
+    expect([at('O0'), at('O1'), at('O2')]).toEqual([value, value, value]);
   });
 });

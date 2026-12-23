@@ -40,7 +40,7 @@ import { captureExpressionRecords, type DeclaredSymbolSink } from './symbols.js'
 import { captureValueTypes } from './lower/optional-values/value-types.js';
 import { mapTsTypeToShaderType } from './type-map.js';
 import { refuseOptionalAt } from './optional.js';
-import { foldConstValue } from './loop-bound/fold-const.js';
+import { foldModuleConst, moduleNumber } from './loop-bound/fold-module-const.js';
 import { foldF64ModuleConst } from './module-const-f64.js';
 import {
   kindlessOrigin,
@@ -78,7 +78,6 @@ import {
 import { staticConstName } from './static-const-name.js';
 import { collectEnum } from './module-const/enum-consts.js';
 import { recordModuleConstant } from './abstract-const/module-constants.js';
-import { emittedNumber, oneNumber } from './loop-bound/float-exact.js';
 import { untypedIntegerConst } from './untyped-integer.js';
 
 const constantShown = (
@@ -490,7 +489,7 @@ function lowerOne(
   if (annotated !== undefined && (typeKey(annotated) === 'i32' || typeKey(annotated) === 'u32')) {
     noteIntegerRead(decl.initializer, typeKey(annotated) === 'u32' ? 'u32' : 'i32');
   }
-  const folded = foldConstValue(init, scope, typeKey(annotated ?? init.type) === 'f32');
+  const folded = foldModuleConst(init, annotated ?? init.type, scope);
   if (typeof folded !== 'number' && typeof folded !== 'boolean') {
     return valueExprConst(name, decl, init, annotated, sourceFile, scope, diagnostics, valueExprs);
   }
@@ -576,7 +575,7 @@ function lowerOne(
         )
       : undefined;
   const constant = recordModuleConstant(sourceFile, name, {
-    oneNumber: emittedNumber(type, value, oneNumber(init, scope)?.written),
+    oneNumber: moduleNumber(init, type, value, scope),
     ...(abstract !== undefined ? { abstract } : {}),
     ...(hasNoWrittenType(decl, sourceFile)
       ? untypedIntegerConst(type, init, decl.initializer)

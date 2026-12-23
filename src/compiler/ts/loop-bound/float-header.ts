@@ -46,7 +46,17 @@ function writes(stmts: readonly Stmt[], name: string): boolean {
 const asShown = ({ held, written }: OneNumber): number =>
   Math.fround(written) === held ? written : held;
 
-const COUNT_IN_INTEGERS = 'Count in an integer: start the counter with i32(...) or u32(...).';
+function integerAdvice(numbers: readonly OneNumber[]): string {
+  const holds = (lo: number, hi: number): boolean =>
+    numbers.every(({ written }) => written >= lo && written <= hi);
+  const types = [
+    ...(holds(-2147483648, 2147483647) ? ['i32(...)'] : []),
+    ...(holds(0, 4294967295) ? ['u32(...)'] : []),
+  ];
+  return types.length === 0
+    ? ''
+    : ` Count in an integer: start the counter with ${types.join(' or ')}.`;
+}
 
 function headerSentence(
   name: string,
@@ -88,7 +98,7 @@ function headerSentence(
       ? `${format.name} does not hold every value of "${shown}"`
       : `the ${lost[0]} is ${lost[1].held} in f32, not ${lost[1].written}`;
   const loop = `for (${shown} = ${start.written}; ${shown} ${exit.cop} ${bound.written}; ${stepText(shown, steps)})`;
-  return `${loop} runs ${times(walk)} in ${format.name} and ${asWritten} as written: ${why}. ${COUNT_IN_INTEGERS}`;
+  return `${loop} runs ${times(walk)} in ${format.name} and ${asWritten} as written: ${why}.${integerAdvice([start, bound, by])}`;
 }
 
 const times = (n: number): string => (n === 1 ? '1 time' : `${n} times`);

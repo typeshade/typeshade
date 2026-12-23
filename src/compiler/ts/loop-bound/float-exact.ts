@@ -101,7 +101,7 @@ export function oneNumber(e: Expr, scope: LoweringScope): OneNumber | undefined 
   return { held: reading.held, written: reading.written };
 }
 
-export const emittedNumber = (type: ShaderType, value: number, written = value): OneNumber => ({
+export const emittedNumber = (type: ShaderType, value: number): OneNumber => ({
   held: roundedAs(type, value),
-  written: isFloat(type) ? written : value,
+  written: value,
 });

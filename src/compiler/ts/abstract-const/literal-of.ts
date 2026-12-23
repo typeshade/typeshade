@@ -1,7 +1,12 @@
 import type { Expr } from '../../../core/ir/nodes.js';
 import { f32T } from '../../../core/ir/types.js';
 import { scalarBin } from '../../../core/scalar-arith.js';
-import { isTypedFloatLit, typedFloatLit } from '../typed-float-lit.js';
+import {
+  isTypedFloatLit,
+  typedFloatLit,
+  withWrittenValue,
+  writtenValueOf,
+} from '../typed-float-lit.js';
 import type { AbstractConst } from './types.js';
 
 const readByExpr = new WeakMap<Expr, AbstractConst>();
@@ -14,18 +19,20 @@ const ARITHMETIC: ReadonlySet<string> = new Set(['+', '-', '*', '/', '%']);
 
 interface Folded {
   readonly value: number;
+  readonly written: number;
   readonly typed: boolean;
 }
 
 function folded(e: Expr): Folded | undefined {
   const read = readByExpr.get(e);
-  if (read !== undefined) return { value: read.value, typed: false };
+  if (read !== undefined) return { value: read.value, written: read.value, typed: false };
   if (e.op === 'lit') {
-    return typeof e.value === 'number' ? { value: e.value, typed: isTypedFloatLit(e) } : undefined;
+    if (typeof e.value !== 'number') return undefined;
+    return { value: e.value, written: writtenValueOf(e, e.value), typed: isTypedFloatLit(e) };
   }
   if (e.op === 'unop') {
     const a = folded(e.a);
-    return a === undefined ? undefined : { ...a, value: -a.value };
+    return a === undefined ? undefined : { ...a, value: -a.value, written: -a.written };
   }
   if (e.op !== 'binop' || !ARITHMETIC.has(e.bop)) return undefined;
   const a = folded(e.a);
@@ -35,7 +42,8 @@ function folded(e: Expr): Folded | undefined {
   const held = typed ? Math.fround : Number;
   if ((e.bop === '/' || e.bop === '%') && held(b.value) === 0) return undefined;
   const value = held(scalarBin(e.bop, held(a.value), held(b.value)));
-  return typed && !Number.isFinite(value) ? undefined : { value, typed };
+  const written = scalarBin(e.bop, a.written, b.written);
+  return typed && !Number.isFinite(value) ? undefined : { value, written, typed };
 }
 
 function readsConstant(e: Expr): boolean {
@@ -48,5 +56,5 @@ export function abstractLiteralOf(expr: Expr): Expr | undefined {
   const result = readsConstant(expr) ? folded(expr) : undefined;
   if (result === undefined) return undefined;
   const lit: Expr = { op: 'lit', type: f32T, value: result.value };
-  return result.typed ? typedFloatLit(lit) : lit;
+  return result.typed ? typedFloatLit(lit, result.written) : withWrittenValue(lit, result.written);
 }
