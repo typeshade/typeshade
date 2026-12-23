@@ -31,6 +31,7 @@ import { spellModule } from './passes/spell-names.js';
 import { assertHostOwnedSpellable, inheritSpellings, spellingsOf } from './spelling-plan.js';
 import { CPU_ONLY_IDS } from './cpu-only-ids.js';
 import { oncePerNeed } from './emit/once-per-need.js';
+import { integerCastOf } from './ir/cast-of.js';
 
 const pad = (depth: number): string => '  '.repeat(depth);
 
@@ -253,11 +254,7 @@ function emitLeaf(
         return `${hostNameOf(e.fn)}(${args.join(', ')})`;
       // A float's conversion to an integer saturates in WGSL, and a target whose bare
       // conversion does not spells it through the backend (GLSL ES 3.00, Rule 11.12).
-      if (
-        (e.fn === 'i32' || e.fn === 'u32') &&
-        e.args.length === 1 &&
-        be.floatToInt !== undefined
-      ) {
+      if (integerCastOf(e) !== undefined && e.args.length === 1 && be.floatToInt !== undefined) {
         const settled = be.floatToInt(e.type, e.args[0]!.type, args[0]!);
         if (settled !== undefined) return settled;
       }

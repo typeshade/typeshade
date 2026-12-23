@@ -572,3 +572,14 @@ export function f(x: f32): f32 { return g(f32(f64(x)), x); }`;
     expect(derivative(source, 3, options)).toBe(3);
   });
 });
+
+describe('grad beside a function that the file declares as f64 (change 0206)', () => {
+  const widened = (name: string): string =>
+    `function ${name}(n: f64): f64 { return 1.; }
+export function f(x: f32): f32 { const d: f64 = 0.5; return Math.fround(d * x) * x; }`;
+
+  it.each(MODES)('reads the widening that the compiler writes as a conversion, %s', (mode) => {
+    expect(refusal(widened('f64'), { mode })).toBe(lost('f', 'f64', 'f32'));
+    expect(refusal(widened('q'), { mode })).toBe(lost('f', 'f64', 'f32'));
+  });
+});

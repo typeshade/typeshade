@@ -1,7 +1,7 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
 import { plainParam } from './plain-param.js';
 import type { ShaderType } from '../../ir/types.js';
-import { isKnownIntrinsic } from '../../intrinsics.js';
+import { isBuiltinCall } from '../../builtin-ids.js';
 import { add, bin, call, neg, sub, zero } from './expr-constructors.js';
 import { refuse, shown } from './refusal.js';
 import { RULES, collectNames, isDiffType, retarget, rootOf } from './tangent-types.js';
@@ -32,7 +32,7 @@ export class GradContext {
   }
 
   callee(e: Extract<Expr, { op: 'call' }>): FuncDecl | undefined {
-    if (e.declRef === undefined && isKnownIntrinsic(e.fn)) return undefined;
+    if (isBuiltinCall(e)) return undefined;
     return this.funcs.get(e.fn);
   }
 
