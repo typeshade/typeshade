@@ -1,16 +1,18 @@
 import type { Place } from '../../core/explain/count.js';
-import type {
-  EntryRecord,
-  FileRecord,
-  FunctionRow,
-  LoopRow,
-  TargetRecord,
-  TargetTable,
+import {
+  CALLED_BY_A_HOST,
+  type EntryRecord,
+  type FileRecord,
+  type FunctionRow,
+  type LoopRow,
+  type TargetRecord,
+  type TargetTable,
 } from './report.js';
 import { table, type Column } from './table.js';
 
 export const FUNCTIONS_SHOWN = 12;
 const LINES_SHOWN = 8;
+const NO_SOURCE_LINE = 'no source line known';
 
 const TARGETS = [
   ['WGSL', 'wgsl'],
@@ -78,26 +80,70 @@ function loopLines(tables: readonly NamedTable[], home: string): readonly string
   ];
 }
 
-function functionLines(entry: EntryRecord, all: readonly FunctionRow[], home: string) {
-  const isEntry = (f: FunctionRow): boolean => f.name === entry.name && f.line === entry.line;
+function shareOf(characters: number, all: number): string {
+  const percent = all === 0 ? 0 : Math.round((100 * characters) / all);
+  return `${String(characters)} ${String(percent).padStart(3)}%`;
+}
+
+function formsOf(f: FunctionRow): string {
+  const functions = plural(f.emittedFunctions, 'function');
+  const forms = [
+    ...(f.emittedFunctions > 0 ? [functions] : []),
+    ...(f.inRecursion ? ['in the loop of its recursion'] : []),
+    ...(f.callSitesInlined > 0 ? [`${plural(f.callSitesInlined, 'call site')} inlined`] : []),
+  ];
+  return forms.length === 0 ? functions : forms.join(', ');
+}
+
+function inTheText(rows: readonly (readonly [title: string, row: FunctionRow])[]): string {
+  const forms = new Set(rows.map(([, f]) => formsOf(f)));
+  if (forms.size === 1) return [...forms][0]!;
+  return rows.map(([title, f]) => `${title}: ${formsOf(f)}`).join('; ');
+}
+
+function functionLines(entry: EntryRecord, tables: readonly NamedTable[], home: string) {
+  const all = tables[0]![1].functions;
+  const isEntry = (f: FunctionRow): boolean => f.id === entry.id;
   const first = all.slice(0, FUNCTIONS_SHOWN);
   const shown = first.some(isEntry)
     ? first
     : [...first.slice(0, FUNCTIONS_SHOWN - 1), ...all.filter(isEntry)];
-  const rows = shown.map((f) => [
-    f.name,
-    f.file === home ? String(f.line) : `${String(f.line)} of ${f.file}`,
-    shownCount(f.atMostInOneRun),
-    isEntry(f) ? 'the entry' : linesOf(f.calledAt, home),
-  ]);
+  const rows = shown.map((f) => {
+    const each = tables.map(
+      ([title, t]) => [title, t.functions.find((g) => g.id === f.id)!, t] as const,
+    );
+    return [
+      f.name,
+      f.file === home ? String(f.line) : `${String(f.line)} of ${f.file}`,
+      shownCount(f.atMostInOneRun),
+      ...each.map(([, g, t]) => shareOf(g.characters, t.characters)),
+      isEntry(f) ? 'the entry' : linesOf(f.calledAt, home),
+      inTheText(each.map(([title, g]) => [title, g])),
+    ];
+  });
+  const noLine = tables.map(([, t]) => shareOf(t.noSourceLine, t.characters));
   const more = all.length - shown.length;
   return [
     ...table(
-      [left('functions'), right('line'), right('at most in one run'), left('called at line')],
-      rows,
+      [
+        left('functions'),
+        right('line'),
+        right('at most in one run'),
+        ...tables.map(([title]) => right(title)),
+        left('called at line'),
+        left('in the text'),
+      ],
+      [...rows, [NO_SOURCE_LINE, '', '', ...noLine, '', '']],
     ),
     ...(more > 0 ? [`  and ${plural(more, 'more function')}; --format json gives all`] : []),
   ];
+}
+
+function characterLines(tables: readonly NamedTable[]): readonly string[] {
+  return table(
+    [left(''), ...tables.map(([title]) => right(title))],
+    [['characters in the functions it reaches', ...tables.map(([, t]) => String(t.characters))]],
+  );
 }
 
 function unknownLines(t: TargetTable, home: string): readonly string[] {
@@ -128,9 +174,11 @@ function entryLines(entry: EntryRecord, home: string): readonly string[] {
   const unknown = unknownLines(first, home);
   return [
     ...lines,
+    ...characterLines(tables),
+    '',
     ...loopLines(tables, home),
     '',
-    ...functionLines(entry, first.functions, home),
+    ...functionLines(entry, tables, home),
     '',
     ...(unknown.length === 0 ? [] : [...unknown, '']),
   ];
@@ -145,9 +193,7 @@ function unreachedLine({ file, reachedByNoEntry: all }: FileRecord): readonly st
 }
 
 export function explainText(file: FileRecord): string {
-  const kernels = file.notReported.filter(
-    (n) => !file.entries.some((e) => e.name === n.name && e.line === n.line),
-  );
+  const kernels = file.notReported.filter((n) => n.what === CALLED_BY_A_HOST);
   const lines = [
     file.file,
     '',

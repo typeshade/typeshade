@@ -1,7 +1,13 @@
 import { compile } from '../compiler/ts/compile.js';
 import { renderPart } from '../compiler/ts/render-part.js';
-import type { Count } from '../core/explain/count.js';
-import { explainModule, type ModuleCost, type TargetCost } from '../core/explain/explain.js';
+import { byPlace, type Count } from '../core/explain/count.js';
+import {
+  explainModule,
+  type FunctionCost,
+  type ModuleCost,
+  type TargetCost,
+} from '../core/explain/explain.js';
+import { placeOf } from '../core/explain/origins.js';
 
 export function explained(
   source: string,
@@ -21,3 +27,9 @@ export function costIn(cost: ModuleCost, target: 'wgsl' | 'glsl', entry = 0): Ta
 
 export const said = (c: Count): number | string =>
   c.value ?? c.unknown.map((u) => `${String(u.line)}: ${u.reason}`).join('; ');
+
+export function mostRunFirst(functions: readonly FunctionCost[]): readonly FunctionCost[] {
+  const runs = (f: FunctionCost): number => f.atMostInOneRun.value ?? Number.MAX_VALUE;
+  const at = ({ decl }: FunctionCost) => placeOf((decl.nameSpan ?? decl.span)!);
+  return [...functions].sort((a, b) => runs(b) - runs(a) || byPlace(at(a), at(b)));
+}
