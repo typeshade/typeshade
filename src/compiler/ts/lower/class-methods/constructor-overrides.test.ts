@@ -322,6 +322,19 @@ export function t(x: f32): f32 { return new B(x).t; }`;
     bothRefuse(source('o.v()', 'this.b'), 'TS8035', early('B.v', 'b'));
   });
 
+  it('may read a field that it sets first through a const that names "this"', () => {
+    const source = (body: string): string => `"use typeshade";
+class A { t: f32; constructor(public a: f32) { this.t = this.v(); } v(): f32 { return this.a; } }
+class B extends A { b: f32 = 5.; override v(): f32 { ${body} return this.a + this.b; } }
+export function t(x: f32): f32 { return new B(x).t; }`;
+    expect(at2(source('const me = this; me.b = 3.;'))).toBe(5);
+    const refused = [
+      'const me = this; if (me.a > 9.) { me.b = 3.; }',
+      'const me = new B(1.); me.b = 3.;',
+    ];
+    for (const body of refused) bothRefuse(source(body), 'TS8035', early('B.v', 'b'));
+  });
+
   it('is no fault of a class that nothing constructs', () => {
     const b = 'class B extends A { b: f32 = 3.; override v(): f32 { return this.b; } }';
     expect(at2(`${BASE}${b}\nexport function t(x: f32): f32 { return new A(x).t; }`)).toBe(2);
