@@ -84,9 +84,9 @@ uvec2 df64_quarterTurns(uint bits) {
   uint _v21 = (_v17 ? _v16 : _v15);
   uint _v22 = (_v2 & 31u);
   uint _gv1 = (31u - _v22);
-  uint _v23 = ((_v18 << (_v22 & 31u)) | ((_v19 >> 1u) >> (_gv1 & 31u)));
-  uint _v24 = ((_v19 << (_v22 & 31u)) | ((_v20 >> 1u) >> (_gv1 & 31u)));
-  uint _v25 = ((_v20 << (_v22 & 31u)) | ((_v21 >> 1u) >> (_gv1 & 31u)));
+  uint _v23 = ((_v18 << _v22) | ((_v19 >> 1u) >> _gv1));
+  uint _v24 = ((_v19 << _v22) | ((_v20 >> 1u) >> _gv1));
+  uint _v25 = ((_v20 << _v22) | ((_v21 >> 1u) >> _gv1));
   uint _v26 = (_v1 * _v24);
   bool _gv2 = (_v0 >= 24u);
   uint _v27 = 0u;

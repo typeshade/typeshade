@@ -229,7 +229,7 @@ export const FUNCTION_DOCS: Readonly<Record<string, string>> = {
     'Rounds `x` to the nearest integer, with halfway cases rounding to the nearest even integer, componentwise over vectors.',
   trunc: 'Returns `x` truncated toward zero, componentwise over vectors.',
   fract:
-    'Returns the fractional part of `x` as `x` minus `floor(x)`, in the range [0, 1), componentwise over vectors.',
+    'Returns the fractional part of `x` as `x` minus `floor(x)`, in the range [0, 1], componentwise over vectors.',
   mod: 'Returns the floor-modulo remainder of `a` divided by `b`, with the sign of `b`, componentwise over vectors. `mod(-7, 3)` returns 2, not -1 like the `%` operator, which uses truncating modulo.',
   min: 'Returns the lesser of `a` and `b`, componentwise over vectors. With a NaN argument the GPU result is undefined, and the CPU oracle returns the other argument.',
   max: 'Returns the greater of `a` and `b`, componentwise over vectors. With a NaN argument the GPU result is undefined, and the CPU oracle returns the other argument.',

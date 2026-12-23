@@ -387,7 +387,9 @@ Handed **one whole vector of the same size**, the constructor converts rather th
 conversion, and the CPU oracle computes the same. A float source saturates into an integer
 target and `i32`/`u32` reinterpret two's-complement, on every target: GLSL ES 3.00 leaves an
 out-of-range source undefined, so the GLSL writer spells the conversion through `_f2i` and
-`_f2u`, which saturate as WGSL does (Rule 11.12).
+`_f2u`, which saturate as WGSL does (Rule 11.12). An integer division by a divisor that can be
+zero takes a helper too. To keep the bare operator in a hot loop, hold the divisor above zero where
+the compiler can read it, `const n = max(count, 1)`.
 
 ### Plain const bindings
 
@@ -554,7 +556,8 @@ position the literal stays an `f32`, so `mix(a, b, 1)` is `mix(a, b, 1.0)`. Ther
 implicit conversion between types: an `i32` value where a `u32` is declared is an error, and
 the cast is written. An enum member, and a `const` with no written type over bit or shift
 operators (`const MASK = (1 << 7) - 1`), is the exception: beside a `u32` it is read as its value,
-so `flags & MASK` is `flags & 127u`. A negative value there is an error. `docs/use-typeshade-surface.md` §13 has every position.
+so `flags & MASK` is `flags & 127u`. A negative value there is an error. The counter of a `for` with no written type is the other
+exception: beside a float it is read as `f32(i)`. `docs/use-typeshade-surface.md` §13 has every position.
 
 Negative literals take the type the same way. `x * -6.`, `x + -0.25` and `vec3(-1., 0., 1.)`
 emit the signed literal on both targets, so the sign belongs in the number.
@@ -860,6 +863,8 @@ The counter needs no annotation when its start is a non-negative literal and the
 `u32`; otherwise it is an `i32`. When the start, the bound and the step are
 constants, a step that moves the counter away from its bound is refused with `TS8007`, because
 the loop would not exit. `while (cond)` is the open loop, for a loop with no counter.
+A counter with no annotation needs no cast in float arithmetic: with `let i = 0`, `acc += i * 0.5`
+reads `i` as `f32(i)`. An annotated counter, as above, takes the written cast.
 
 ```ts
 let n: u32 = start;

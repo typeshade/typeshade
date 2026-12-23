@@ -4,7 +4,7 @@ import { f32T, isVec64, u32T, typeKey, vec2fT, type ShaderType } from '../../ir/
 import type { LowerCtx, Walk } from './context.js';
 import { vec64StructT, vecFT } from './mapping.js';
 import { callHelper, litF32, pairOperand } from './pair.js';
-import { eachWord, isRepeatable, laneOf, wordsOf } from './words.js';
+import { eachWord, isRepeatable, lanesOfWord, wordsOf } from './words.js';
 
 export const construct = (type: ShaderType, args: Expr[]): Expr => ({
   op: 'construct',
@@ -67,13 +67,10 @@ export function selectedLanes(
 }
 
 export function swizzled(ctx: LowerCtx, base: Expr, n: Width, lanes: string): Expr {
-  const one = lanes.length === 1;
-  const width = lanes.length as Width;
-  const type = one ? vec2fT : vec64StructT(width);
+  const type = lanes.length === 1 ? vec2fT : vec64StructT(lanes.length as Width);
   return (
-    eachWord(type, [wordsOf(base, n, ctx)], ([word]) =>
-      one ? laneOf(word!, lanes, ctx) : member(vecFT(width), word!, lanes),
-    ) ?? callHelper(ctx, `df64_v${n}_pick_${lanes}`, type, [base])
+    eachWord(type, [wordsOf(base, n, ctx)], ([word]) => lanesOfWord(word!, lanes, ctx)) ??
+    callHelper(ctx, `df64_v${n}_pick_${lanes}`, type, [base])
   );
 }
 

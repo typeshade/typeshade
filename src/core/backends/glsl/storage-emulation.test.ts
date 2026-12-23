@@ -23,12 +23,15 @@ describe('glsl-es300 storage emulation of doubles (OD-11)', () => {
     ['vec2f64', 'f32(xs[3].y)', [13, 15]],
     ['vec3f64', 'f32(xs[3].y)', [25, 29]],
     ['vec4f64', 'f32(xs[3].w)', [27, 31]],
+    ['vec4f64', 'f32(length(xs[3].xy))', [24, 25, 28, 29]],
+    ['vec4f64', 'f32(length(xs[3].zyx))', [26, 25, 24, 30, 29, 28]],
+    ['vec4f64', 'f32(length(xs[3].www))', [27, 31]],
     ['{ a: f64, v: vec3f64 }', 'f32(xs[3].a)', [36, 37]],
     ['{ a: f64, v: vec3f64 }', 'f32(xs[3].v.z)', [42, 46]],
     ['{ n: u32, a: f64 }', 'f32(xs[3].a)', [14, 15]],
     ['{ n: u32, v: vec2f64 }', 'f32(xs[3].v.y)', [21, 23]],
   ])(
-    'reads the high and the low lane of a double in %s for %s, and no other',
+    'reads the high and the low word of each double of %s that %s names, and no other',
     (elem, value, at) => {
       expect(lanesRead(elem, value)).toEqual(at);
     },

@@ -22,6 +22,7 @@ import {
 import { selectArmNodes, stripParens } from '../../select-arms.js';
 import { TS_CODES } from '../../codes.js';
 import { noteDemand } from '../../use-inference.js';
+import { lowerCounterAs, readsCounterAs } from '../counter-reading.js';
 import { pushDiag } from '../push-diag.js';
 
 export const absPeerKey = (a: Expr, arg: Expression, callee: string): string =>
@@ -121,8 +122,12 @@ export function floatArg(
   node: Expression,
   what: string,
   sourceFile: SourceFile,
+  scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  if (readsCounterAs(f32T, node, scope)) {
+    return lowerCounterAs(node, f32T, sourceFile, scope, diagnostics);
+  }
   const lit = foldNumericLit(arg);
   if (isBareNumber(node) && lit.op === 'lit' && typeof lit.value === 'number')
     return typeKey(lit.type) === 'f32' ? arg : { op: 'lit', type: f32T, value: lit.value };

@@ -48,7 +48,7 @@ export interface MathDeclaration {
   readonly names: readonly string[];
 }
 
-const isMathIdentifier = (e: Expression): e is Identifier =>
+export const isMathIdentifier = (e: Expression): e is Identifier =>
   isIdentifier(e) && e.text === 'Math' && declarationOf(e) === undefined;
 
 const unwrap = (e: Expression): Expression => {

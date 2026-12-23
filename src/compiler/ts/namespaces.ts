@@ -21,7 +21,6 @@ import {
   isInterfaceDeclaration,
   isModuleBlock,
   isModuleDeclaration,
-  isSourceFile,
   isThrowStatement,
   isTryStatement,
   isTypeAliasDeclaration,
@@ -31,6 +30,7 @@ import type { FuncDecl } from '../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
+import { mergedNamespaces } from './declared-name.js';
 import { holderOf, type DeclaredFunction } from './lower/declared-function.js';
 
 export const namespaceMemberName = (prefix: string, member: string): string =>
@@ -235,18 +235,7 @@ export function namespaceMember(
   name: string,
   from?: Node,
 ): Node | undefined {
-  const around = ns.parent;
-  const blocks =
-    isSourceFile(around) || isModuleBlock(around)
-      ? around.statements.filter(
-          (st): st is ModuleDeclaration =>
-            isModuleDeclaration(st) &&
-            isIdentifier(st.name) &&
-            isIdentifier(ns.name) &&
-            st.name.text === ns.name.text,
-        )
-      : [ns];
-  for (const block of blocks) {
+  for (const block of mergedNamespaces(ns)) {
     const body = block.body;
     if (body !== undefined && isModuleDeclaration(body)) {
       if (isIdentifier(body.name) && body.name.text === name) return body;
@@ -294,11 +283,16 @@ export function recordLocalFunction(stub: FuncDecl, written: string): void {
 
 export const writtenFunctionOf = (stub: FuncDecl): string | undefined => writtenFunctions.get(stub);
 
-export function namespaceClassAround(node: Node, name: string): string | undefined {
+export function namespaceClassAt(node: Node, name: string): ClassDeclaration | undefined {
   for (let at: Node | undefined = node.parent; at !== undefined; at = at.parent) {
     if (!isModuleDeclaration(at)) continue;
     const hit = namespaceMember(at, name, node);
-    if (hit !== undefined && isClassDeclaration(hit)) return qualifiedParts(hit).join('_');
+    if (hit !== undefined && isClassDeclaration(hit)) return hit;
   }
   return undefined;
+}
+
+export function namespaceClassAround(node: Node, name: string): string | undefined {
+  const found = namespaceClassAt(node, name);
+  return found === undefined ? undefined : qualifiedParts(found).join('_');
 }

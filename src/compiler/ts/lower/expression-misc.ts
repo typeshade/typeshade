@@ -29,6 +29,7 @@ import {
   takenArguments,
   type ElasticShape,
 } from './omitted-arguments.js';
+import { lowerIntoPlace, readsCounterAs } from './counter-reading.js';
 import {
   noteFilled,
   optionalForDefault,
@@ -158,14 +159,14 @@ export function lowerUserCall(
         args.push(filled);
         continue;
       }
-      const lowered = scope.lower.expression(
+      const lowered = lowerIntoPlace(
         arg,
-        sourceFile,
-        scope,
-        diagnostics,
         (mayOmit(at) || isIdentifier(arg)
           ? optionalForDefault(arg, decl, at, sourceFile, scope)
           : undefined) ?? param?.type,
+        sourceFile,
+        scope,
+        diagnostics,
       );
       if (!lowered) return undefined;
       const chosen = orDefault(lowered, arg, at);
@@ -286,15 +287,28 @@ export function mathResultType(fn: string, args: readonly Expr[]): ShaderType {
   return first;
 }
 
-export function lowerGenericCall(
+export function lowerNamedGenericCall(
   node: CallExpression,
   name: string,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined {
+  const emitted = scope.genericName(name);
+  return emitted === undefined
+    ? undefined
+    : lowerGenericCall(node, emitted, name, sourceFile, scope, diagnostics);
+}
+
+export function lowerGenericCall(
+  node: CallExpression,
+  emitted: string,
   shown: string,
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const functionParams = scope.functionParamsOf(name);
+  const functionParams = scope.functionParamsOf(emitted);
   const takesFunction = withoutValueArguments(functionParams, node, sourceFile, scope);
   const lowered: (Expr | undefined)[] = [];
   const written: Expression[] = [];
@@ -320,7 +334,7 @@ export function lowerGenericCall(
     written.push(arg);
     argTypes.push(one?.type);
   }
-  const decl = scope.instantiateGeneric(name, node, argTypes, sourceFile, diagnostics);
+  const decl = scope.instantiateGeneric(emitted, node, argTypes, sourceFile, diagnostics);
   if (!decl) return undefined;
   const leading = captureArguments(decl, shown, node, sourceFile, scope, diagnostics);
   if (leading === undefined) return undefined;
@@ -328,9 +342,9 @@ export function lowerGenericCall(
   for (const [i, value] of lowered.entries()) {
     const want = decl.params[leading.length + i]?.type;
     const one =
-      value !== undefined && !wantsContext(value, want)
+      value !== undefined && !wantsContext(value, want) && !readsCounterAs(want, written[i]!, scope)
         ? value
-        : scope.lower.expression(written[i]!, sourceFile, scope, diagnostics, want);
+        : lowerIntoPlace(written[i]!, want, sourceFile, scope, diagnostics);
     if (one === undefined) return undefined;
     values.push(one);
   }

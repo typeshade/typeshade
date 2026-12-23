@@ -24,6 +24,7 @@ import { lowerValueMethod } from './array-methods/value-methods.js';
 import { loopFunction, type Method } from './array-methods/loop-function.js';
 import { errorsOf } from './function/errors-of.js';
 import { noteMisfit, runningDouble } from '../use-inference/running-double.js';
+import { lowerIntoPlace } from './counter-reading.js';
 
 const METHODS: ReadonlyMap<string, string> = new Map([
   ['map', 'f'],
@@ -166,7 +167,7 @@ export function lowerArrayMethod(
       acc = named?.params[captured]?.type;
     }
     if (init !== undefined) {
-      const lowered = scope.lower.expression(init, sourceFile, scope, diagnostics, acc);
+      const lowered = lowerIntoPlace(init, acc, sourceFile, scope, diagnostics);
       if (lowered === undefined) return undefined;
       const stated = acc ?? runningDouble(sourceFile, init, elem);
       initExpr = stated === undefined ? lowered : retargetDeclaredIntLit(lowered, init, stated);

@@ -56,21 +56,19 @@ function signatureOf(
   };
 }
 
-const everyArgumentWritten = (found: BuiltinCall): boolean =>
-  found.argumentCount === found.call.arguments.length;
-
-function unlistedForm(selected: SelectedForm | undefined, found: BuiltinCall): Form | undefined {
-  return selected?.index === -1 && selected.source === 'compiler' && everyArgumentWritten(found)
-    ? selected.form
-    : undefined;
-}
+const isInWrittenArgument = (found: BuiltinCall): boolean =>
+  found.argumentIndex < found.call.arguments.length;
 
 function activeIndex(
   target: CallTarget,
   selected: SelectedForm | undefined,
   found: BuiltinCall,
 ): number {
-  if (selected !== undefined && selected.index >= 0 && everyArgumentWritten(found))
+  if (
+    selected !== undefined &&
+    selected.index >= 0 &&
+    found.argumentCount === found.call.arguments.length
+  )
     return selected.index;
   const candidates = target.rows
     ? ambientOverloads(target.library, target.name)
@@ -97,15 +95,15 @@ export function builtinSignatureHelp(
   const context: CallContext = { view, sourceFile, analysis };
   const selected = selectAtCall(context, target, found.call);
   const resolved = selected?.declaration ?? resolvedDeclaration(view, found.call)?.declaration;
-  const unlisted = unlistedForm(selected, found);
-  const forms = unlisted === undefined ? target.forms : [...target.forms, unlisted];
-  const active =
-    unlisted === undefined ? activeIndex(target, selected, found) : target.forms.length;
-  const chosen = unlisted === undefined ? selected?.index : active;
+  const active = activeIndex(target, selected, found);
+  const isShown = (i: number): boolean =>
+    i === active &&
+    selected !== undefined &&
+    (selected.index === i || (selected.index < 0 && isInWrittenArgument(found)));
   return {
-    signatures: forms.map((form, i) =>
-      i === active && i === chosen && selected !== undefined
-        ? signatureOf(target, selected.form, resolved)
+    signatures: target.forms.map((form, i) =>
+      isShown(i)
+        ? signatureOf(target, selected!.form, resolved)
         : signatureOf(target, form, undefined),
     ),
     activeSignature: active,

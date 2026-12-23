@@ -15,6 +15,7 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, dropsRecoveredUse, type LoweringScope } from '../../context.js';
 import { irNameOf, readOnlyPhrase, writableRemedy, writeRules } from '../../context.js';
 import { untypedIntegerAt } from '../../untyped-integer.js';
+import { lowerBeside } from '../counter-reading.js';
 import { foldConstNumber } from '../../loop-bound/fold-const.js';
 import { forUpdateRefusal } from '../../loop-bound/step.js';
 import { withSpan } from '../../span.js';
@@ -183,7 +184,9 @@ export function lowerUpdate(
       }
       let rhs: Expr | undefined;
       if (step.sum === undefined) {
-        rhs = scope.lower.expression(step.by, sourceFile, scope, diagnostics);
+        const decided = binding.inferred === undefined || binding.inferred.type !== undefined;
+        const place = decided ? binding.type : undefined;
+        rhs = lowerBeside(step.by, place, sourceFile, scope, diagnostics);
         if (!rhs) return undefined;
       } else {
         const sum = scope.lower.expression(step.sum, sourceFile, scope, diagnostics);

@@ -85,7 +85,6 @@ describe('the form of a call is the one the compiler selects', () => {
         return;
       }
       const resolved = resolveBuiltinRow(w.row.name, argTypes as never);
-      if (w.row.name === 'subgroupBroadcast') return;
       if (resolved === undefined || resolved.row !== w.row) {
         wrong.push(`${w.call}: another row`);
         return;
@@ -101,10 +100,10 @@ describe('the form of a call is the one the compiler selects', () => {
     expect(wrong).toEqual([]);
   }, 120_000);
 
-  it('gives the lane literal of subgroupBroadcast the type its row admits', () => {
+  it('gives the lane literal of subgroupBroadcast the type the compiler gives it', () => {
     const at = witnessed.findIndex((w) => w.row.name === 'subgroupBroadcast');
     expect(firstLineOf(editor.hover(callOffsets[at]!))).toMatch(
-      /^function subgroupBroadcast\(value: \w+, sourceLaneIndex: i32\): \w+$/,
+      /^function subgroupBroadcast\(value: \w+, sourceLaneIndex: u32\): \w+$/,
     );
   });
 });
@@ -132,10 +131,19 @@ describe('the fallbacks of Resolution', () => {
 
   it('reads an emulated double from the ambient declaration the Checker resolved', () => {
     const halves = bothTake(
-      `"use typeshade"\nexport function f(a: vec3f64, b: vec3f64): vec3f64 {\n  return mix(a, b, 0.5)\n}\n`,
+      `"use typeshade"\nexport function f(a: vec3f64, b: vec3f64, t: f32): vec3f64 {\n  return mix(a, b, t)\n}\n`,
     );
     expect(firstLineOf(halves.hover('mix(a'))).toBe(
       'function mix(a: vec3f64, b: vec3f64, t: f32): vec3f64',
+    );
+  });
+
+  it('gives a written number beside doubles the type that the compiler gives it (Rule 5.2)', () => {
+    const halves = bothTake(
+      `"use typeshade"\nexport function f(a: vec3f64, b: vec3f64): vec3f64 {\n  return mix(a, b, 0.5)\n}\n`,
+    );
+    expect(firstLineOf(halves.hover('mix(a'))).toBe(
+      'function mix(a: vec3f64, b: vec3f64, t: f64): vec3f64',
     );
   });
 

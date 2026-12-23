@@ -310,6 +310,18 @@ declare const obj: group<2147483648, uniform<Obj>>;
       names: 'declare const obj: group<1, uniform<Obj>>',
     },
     {
+      what: 'a call-form group that is no whole number, which names a free group',
+      site: 'bindings/call-slot.ts slotRefusal',
+      program: `"use typeshade";
+interface Obj { scale: f32 }
+const obj = uniform<Obj>({ group: -1 });
+@compute([64, 1, 1]) export function k(gid: builtin<"global_invocation_id">): void {
+  let n = obj.scale;
+}
+`,
+      names: 'const obj = uniform<Obj>({ group: 1 })',
+    },
+    {
       what: 'a resource type on a plain top-level let, which needs declare',
       site: 'module-vars.ts lowerPlain',
       program: `"use typeshade";
@@ -497,6 +509,12 @@ describe('every refusal that names a line is pinned above', () => {
       note: 'the sentence of a group that is no whole number, and the sentence of a group above the largest i32; each names the binding in group 1',
     },
     {
+      file: 'bindings/call-slot.ts',
+      sites: 1,
+      lines: 1,
+      note: 'the sentence of a call-form group or binding that is no slot number, which names the call with a slot that no earlier binding holds',
+    },
+    {
       file: 'bindings/call-options.ts',
       sites: 2,
       lines: 2,
@@ -546,6 +564,12 @@ describe('every refusal that names a line is pinned above', () => {
     },
     { file: 'structs/property-member.ts', sites: 3, lines: 0, note: 'quotes a member shape' },
     { file: 'structs/abstract-checks.ts', sites: 1, lines: 0, note: 'quotes a member shape' },
+    {
+      file: 'lower/counter-reading.ts',
+      sites: 1,
+      lines: 0,
+      note: 'names `f32(i) / 2` for the `/` over a loop counter in a float position: an expression, no declaration; `lower/counter-reading.test.ts` applies it and holds the result to compile clean in both halves (change 0207)',
+    },
     {
       file: 'lower/expression-prop/object-literal.ts',
       sites: 1,
@@ -669,6 +693,6 @@ export function f(): u32 {
   });
 
   it('pastes back every sentence that quotes a whole declaration', () => {
-    expect(expected.reduce((n, row) => n + row.lines, 0)).toBe(11);
+    expect(expected.reduce((n, row) => n + row.lines, 0)).toBe(12);
   });
 });

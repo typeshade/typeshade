@@ -96,10 +96,15 @@ function gpuOperationShape(
   return left;
 }
 
-const VECTOR_SHAPE = /^vecTag:readonly \["\w+", (\d)\]$/;
+const VECTOR_SHAPE = /^vecTag:readonly \["(\w+)", (\d)\]$/;
+
+export function vectorOfShape(shape: string): { elem: string; width: number } | undefined {
+  const match = VECTOR_SHAPE.exec(shape);
+  return match === null ? undefined : { elem: match[1]!, width: Number(match[2]) };
+}
 
 function comparisonShape(shape: string): string | undefined {
-  const n = VECTOR_SHAPE.exec(shape)?.[1];
+  const n = vectorOfShape(shape)?.width;
   return n === undefined ? undefined : `vecTag:readonly ["bool", ${n}]`;
 }
 

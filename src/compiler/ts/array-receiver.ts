@@ -84,7 +84,7 @@ function receiverOwns(
 }
 
 function callOwns(x: CallExpression, member: string, reader: Reader, seen: Set<Node>): Verdict {
-  const f = fileFunction(x, reader.sourceFile);
+  const f = fileFunction(x);
   if (f !== undefined)
     return f.type === undefined ? undefined : typeOwns(f.type, member, reader, new Set());
   const callee = x.expression;

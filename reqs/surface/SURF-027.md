@@ -5,7 +5,7 @@ level: 27
 links:
 - RULE-0701: S4xo62JVR-qVV3dTEumLYGAf-_WU0GXGJCEWJFHQwIc=
 - RULE-0709: 1PYi6wfg4Drougk1KsJbx_BIAakcsiAkHv6Ka4OtWn0=
-- RULE-0817: iZ8s3D9vv4l9j3kZ7uUA_cRswrITLrfBUmX7AsNkmZA=
+- RULE-0817: g0NZHf3IDzDbWM3nuEGTjRkIPY3D2FglrhyWLJ1alMk=
 - RULE-0818: DHHcTLttFftOKpQh-7Jn5ksmrzXm0e2jywobyh4jLw4=
 normative: true
 ref: ''

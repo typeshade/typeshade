@@ -5,6 +5,7 @@ import { f32T, type ShaderType } from '../../ir/types.js';
 import { exprHasEffect } from '../effects.js';
 import { pickField } from '../opt/member-fold.js';
 import type { LowerCtx } from './context.js';
+import { vecFT } from './mapping.js';
 import { plane } from './pair.js';
 
 type Words = readonly [first: Expr, second: Expr];
@@ -54,10 +55,18 @@ function callsAuthored(x: Expr, ctx: LowerCtx): boolean {
   return found;
 }
 
-export function laneOf(word: Expr, lane: string, ctx: LowerCtx): Expr {
-  const written = word.op === 'construct' ? word.args : [];
-  const picked = word.op === 'construct' ? pickField(word, lane, new Map()) : undefined;
-  const mayDiscard = written.some((arg) => arg !== picked && callsAuthored(arg, ctx));
-  if (picked !== undefined && !mayDiscard) return picked;
-  return { op: 'member', type: f32T, base: word, field: lane };
+function writtenLanes(word: Expr, lanes: string, ctx: LowerCtx): readonly Expr[] | undefined {
+  if (word.op !== 'construct') return undefined;
+  const picked = new Set([...lanes].map((lane) => pickField(word, lane, new Map())));
+  const isEachOnce = picked.size === lanes.length || picked.size === 1;
+  const mayDiscard = word.args.some((arg) => !picked.has(arg) && callsAuthored(arg, ctx));
+  const found = [...picked].filter((arg) => arg !== undefined);
+  return isEachOnce && !mayDiscard && found.length === picked.size ? found : undefined;
+}
+
+export function lanesOfWord(word: Expr, lanes: string, ctx: LowerCtx): Expr {
+  const written = writtenLanes(word, lanes, ctx);
+  const type = lanes.length === 1 ? f32T : vecFT(lanes.length as Width);
+  if (written === undefined) return { op: 'member', type, base: word, field: lanes };
+  return lanes.length === 1 ? written[0]! : { op: 'construct', type, args: [...written] };
 }

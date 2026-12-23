@@ -1,7 +1,7 @@
 import type { Expr } from '../../core/ir/nodes.js';
 import { f64T, type ShaderType } from '../../core/ir/types.js';
 import { BUILTINS, bitBuiltin, TYPED_BIT_BUILTINS } from '../../core/cpu-runtime.js';
-import { binopValue } from '../../core/cpu-runtime/binop-value.js';
+import { binaryValue } from '../../core/cpu-runtime/binary-value.js';
 import { DOUBLE_ONLY_MATH } from '../../core/fp64/twins.js';
 import { foldIntLit, wrapInt } from '../../core/passes/opt/expr-utils.js';
 import { vectorCtorType } from './lower/expression-call/vector-ctor.js';
@@ -109,7 +109,7 @@ function arithmetic(expr: Extract<Expr, { op: 'binop' }>, valueOf: ValueOf): Fol
       ? NaN
       : foldIntLit(expr.bop, a as number, b as number, kind);
   if (!FLOAT_ARITHMETIC.has(expr.bop)) return undefined;
-  return binopValue(expr.bop, a, b, expr.a.type, expr.b.type, expr.type) as Folded;
+  return binaryValue(expr, a, b) as Folded;
 }
 
 function called(expr: Extract<Expr, { op: 'call' }>, valueOf: ValueOf): Folded | undefined {

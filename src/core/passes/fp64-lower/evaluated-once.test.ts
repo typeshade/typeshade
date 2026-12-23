@@ -25,13 +25,14 @@ const at: Expr = { op: 'call', type: i32T, fn: 'at', args: [] };
 const single: Expr = { op: 'call', type: f32T, fn: 'single', args: [] };
 const OPERANDS = new Set(['next', 'pair', 'at', 'single']);
 const construct = (type: ShaderType, args: Expr[]): Expr => ({ op: 'construct', type, args });
-const lane = (field: string, type: ShaderType, base = pair): Expr => ({
+const lane = (field: string, type: ShaderType, base: Expr = pair): Expr => ({
   op: 'member',
   type,
   base,
   field,
 });
 const converted: Expr = { op: 'call', type: f64T, fn: 'f64', args: [single] };
+const conversions = construct(vec2f64T, [converted, converted]);
 const eitherLane: Expr = {
   op: 'construct',
   type: vec2bT,
@@ -50,8 +51,10 @@ const FORMS: Readonly<Record<string, Expr>> = {
   'a matrix of vectors': construct(mat64(2, 2), [pair, pair]),
   'a negated vector': { op: 'unop', type: vec2f64T, a: pair },
   'a lane': lane('y', f64T),
-  'a lane of a vector of conversions': lane('y', f64T, construct(vec2f64T, [converted, converted])),
+  'a lane of a vector of conversions': lane('y', f64T, conversions),
   'a swizzle': lane('yx', vec2f64T),
+  'a swizzle of a vector of conversions': lane('yx', vec2f64T, conversions),
+  'a lane of a vector of conversions, twice': lane('yy', vec2f64T, conversions),
   'a lane at an index': { op: 'index', type: f64T, base: pair, idx: literalI32(1) },
   'a lane at an index of its own': { op: 'index', type: f64T, base: pair, idx: at },
   'a choice for each lane': {
