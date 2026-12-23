@@ -243,6 +243,12 @@ import {
 import { compactJobs } from './compile-gate-compact.js';
 import { rhiConformanceBundle, rhiConformanceVerdicts } from './rhi-conformance-arm.js';
 import type { RhiConformanceReport } from './rhi-conformance-page.js';
+import {
+  sharedLayoutInPage,
+  sharedLayoutInput,
+  sharedLayoutVerdicts,
+  type SharedLayoutReport,
+} from './shared-layout-arm.js';
 
 interface Job {
   readonly id: string;
@@ -3984,6 +3990,8 @@ async function main(): Promise<number> {
   let pixelReport: { pixel: number[]; errors: string[] };
   let structBlockReport: UniformStructBlockReport;
   const structBlockInput = uniformStructBlockInput();
+  let sharedReport: SharedLayoutReport;
+  const sharedInput = sharedLayoutInput();
   const allGraphs = graphs();
   let primaryFailed = false;
   try {
@@ -4031,6 +4039,8 @@ struct Out { @builtin(position) pos: vec4<f32> }
       fragment: compile(FRAGMENT_VALUE_SOURCE).glsl?.fragment ?? '',
     });
     structBlockReport = await page.evaluate(uniformStructBlocksInPage, structBlockInput);
+    // The shared layout leg (change 0210): two modules of one layout file, one bind group.
+    sharedReport = await page.evaluate(sharedLayoutInPage, sharedInput);
     // The entry-call leg (Rule 8.24): the examples' entries, called through their generated
     // host modules on every tier.
     await page.addScriptTag({ url: '/entries.js', type: 'module' });
@@ -4152,6 +4162,7 @@ struct Out { @builtin(position) pos: vec4<f32> }
     `uniform struct blocks (std140 offsets): ${String(structBlockReport.rows.length)} blocks linked on WebGL2, offsets, strides and sizes against reflect() · failures: ${String(blockFailures.length)}`,
   );
   failures += rhiConformanceVerdicts(rhiReport);
+  failures += sharedLayoutVerdicts(sharedInput, sharedReport);
   const withGlsl = examplesOnly.filter((v) => v.glslErrors !== null).length;
   const withPipeline = examplesOnly.filter((v) => v.pipelineErrors !== null).length;
   console.log(
