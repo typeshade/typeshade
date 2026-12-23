@@ -1,6 +1,6 @@
-// === The `.gitignore` rules a `tshc` directory walk follows (#1001) ===
+// === The `.gitignore` rules a `typeshade` directory walk follows (#1001) ===
 //
-// `tshc check`, `tshc sync` and `tshc migrate` search a directory for `*.shade.ts`. A project keeps
+// `typeshade check`, `typeshade sync` and `typeshade migrate` search a directory for `*.shade.ts`. A project keeps
 // files there that are not its own sources: the copy a build makes, a cache, a checkout of another
 // project that a symbolic link reaches. Its `.gitignore` already says so. This module reads that
 // file the way Git does (gitignore(5)), over text, so `run.ts` stays free of the host.
