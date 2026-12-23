@@ -26,7 +26,7 @@ import { topoSortStructs, topoSortFuncs } from './topo-sort.js';
 import { entryGlobals, isEntry, stageScope } from './stage-scope.js';
 import { structByName } from './entry-builtins.js';
 import { glslModuleVar, glslEs300Backend } from './backend.js';
-import { overrideLines, readOverridesAsConstants } from './override-macros.js';
+import { overrideLines, overridesAsMacros, readOverridesAsConstants } from './override-macros.js';
 import { isMovedLocal, movedLocalReached } from './moved-locals.js';
 import { assertHostBlockStructsAreNotShared } from './host-block-structs.js';
 import { spellingsOf } from '../../spelling-plan.js';
@@ -77,9 +77,10 @@ export function assembleGlsl(
   stage: 'vertex' | 'fragment' | undefined,
   opts?: GlslEmitOptions,
   keepEntry?: string,
-  omitEntries?: boolean,
+  fragment?: { readonly omitEntries: boolean },
 ): GlslAssembly {
-  const { module, constantOf } = readOverridesAsConstants(lowered);
+  const { module, constantOf } =
+    fragment === undefined ? readOverridesAsConstants(lowered) : overridesAsMacros(lowered);
   return withDeclaredFns(module, () =>
     assembleGlslParts(
       extHeader,
@@ -89,7 +90,7 @@ export function assembleGlsl(
       stage,
       opts,
       keepEntry,
-      omitEntries,
+      fragment?.omitEntries,
     ),
   );
 }
@@ -175,7 +176,7 @@ function assembleGlslParts(
 
   const pins = nameTable(opts?.overrideValues);
 
-  // Why: the GLSL preprocessor's `#if` evaluates integer constant expressions only, so an override is a `#define` that a runtime `if` reads and the compiler folds.
+  // Why: the GLSL preprocessor's `#if` evaluates integer constant expressions only, so an override is a `#define` whose value a runtime `if` reads and the compiler folds.
   const writtenOverrides = new Map([...overridePlan].map(([name, spelled]) => [spelled, name]));
   if (lowered.overrides?.length)
     parts.push(

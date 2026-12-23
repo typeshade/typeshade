@@ -29,10 +29,14 @@ const renamingOverrides = (overrides: ReadonlyMap<string, string>): TargetSpelli
   };
 };
 
+export const overridesAsMacros = (module: ModuleDecl): OverrideConstants => ({
+  module,
+  constantOf: new Map(),
+});
+
 export function readOverridesAsConstants(m: ModuleDecl): OverrideConstants {
+  if (!m.overrides?.length || m.funcs.some((f) => bodyHasRaw(f.body))) return overridesAsMacros(m);
   const constantOf = new Map<string, string>();
-  if (!m.overrides?.length || m.funcs.some((f) => bodyHasRaw(f.body)))
-    return { module: m, constantOf };
   const taken = collisionSet(m, 'glsl');
   for (const { name } of m.overrides) {
     const constant = freshSpelling(`ov_${name}`, (c) => taken.has(c), glslCannotSpell);

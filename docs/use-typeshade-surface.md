@@ -2436,8 +2436,10 @@ each backend emits carries it, so it has to be known here, and `override<bool> =
 rather than emitted as `override q: bool = 1.0;`, which neither compiler accepts. WGSL emits
 `override q: f32 = 0.5;`; GLSL ES 3.00 has no equivalent and emits a `#define`, which it reads into a
 constant and ends at once (`const highp float ov_q_ = q;`, `#undef q`). So an override may be named
-`x` beside `p.x`, or like a parameter of an entry point. A program that holds raw GLSL text keeps
-the `#define`, since that text may read it.
+`x` beside the `p.x` of a vector `p`, or like a parameter of an entry point. The `#define` stays for
+the text that follows in `glsl.library` and `emitGlslFragment`, where several pasted texts share one
+override, and in a program that holds raw GLSL text. There, give an override a name that nothing
+else in the host's program has.
 WebGPU evaluates an operation over overrides when it creates the pipeline, and an integer division
 by an override that is 0 fails there. The compiler reads the override from a `let` in such an
 operation (`let _c1 = O;` and `(i / _c1)`), so it has the value of the run-time form on every
@@ -2468,8 +2470,8 @@ length: run `scratch.forEach(…)` and store each value. The length is no consta
 `case` and no length of a new array.
 
 **An override may not take the name of a struct field or a resource.** That `#define` is a
-preprocessor substitution, so where it is not ended it rewrites every later occurrence of the name,
-a declaration included: an override called `uv` beside a `@location(0) uv` varying once emitted
+preprocessor substitution, so where it stays (`glsl.library`, `emitGlslFragment`, raw GLSL text) it
+rewrites every later occurrence of the name, a declaration included: an override called `uv` beside a `@location(0) uv` varying once emitted
 `#define uv 0.85` above `in vec2 uv;`, which ANGLE reads as `in vec2 0.85;`. The collision is
 refused at the declaration; the WGSL was always fine, which is exactly why nothing caught it.
 

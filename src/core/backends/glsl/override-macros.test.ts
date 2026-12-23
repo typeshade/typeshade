@@ -6,7 +6,7 @@ import { f32T, fn, module, overrideConst } from '../../ir/index.js';
 import { compileModule } from '../../oracle.js';
 import { buildGlCompute } from '../../passes/gl-compute.js';
 import { reflect } from '../../reflect.js';
-import { emitGlslModule } from '../glsl.js';
+import { emitGlslFragment, emitGlslModule } from '../glsl.js';
 
 const fragment = (name: string, use: string, declarations: string): string => `"use typeshade";
 const ${name}: override<f32> = 0.5;
@@ -154,5 +154,22 @@ describe('a function with raw text may read the macro', () => {
     const glsl = emitGlslModule(module({ overrides: [gain.decl], funcs: [f] }));
     expect(glsl).toContain('#define gain 0.5\n#endif\n');
     expect(glsl).not.toContain('#undef');
+  });
+});
+
+describe('a fragment for a host keeps the macro, so that several share one override', () => {
+  const helper = (name: string): string => `"use typeshade";
+const gain: override<f32> = 0.5;
+export function ${name}(v: f32): f32 { return v * gain; }
+`;
+  const define = '#ifndef gain\n#define gain 0.5\n#endif\n';
+  it.each(['one', 'two'])('%s', (name) => {
+    const { result } = bothTake(helper(name));
+    for (const text of [result.glsl!.library!, emitGlslFragment(result.module).source]) {
+      expect(text).toContain(define);
+      expect(text).toContain('(v * gain)');
+      expect(text).not.toContain('#undef');
+      expect(text).not.toContain('ov_gain_');
+    }
   });
 });
