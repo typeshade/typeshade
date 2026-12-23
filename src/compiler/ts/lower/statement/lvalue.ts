@@ -73,7 +73,9 @@ export function lowerLValue(
   }
   if (isElementAccessExpression(node)) {
     if (!checkRootNamed(node, sourceFile, scope, diagnostics)) return undefined;
-    const baseExpr = scope.lower.expression(node.expression, sourceFile, scope, diagnostics);
+    const baseExpr = scope.withoutTrace(() =>
+      scope.lower.expression(node.expression, sourceFile, scope, diagnostics),
+    );
     if (
       baseExpr !== undefined &&
       refuseVec64LaneWrite(baseExpr.type, 'an indexed lane', node, sourceFile, diagnostics)
