@@ -1,5 +1,7 @@
+import { asOneUnit } from '../../sequence/moved.js';
 import { counterDefaultI32, inferredReadAt, readsUndecided } from '../../use-inference.js';
-import { originOf, withReadTypes, peekingReads } from '../../abstract-const.js';
+import { originOf, withReadTypes } from '../../abstract-const.js';
+import { peeking } from '../peek.js';
 import type { AbstractConst } from '../../abstract-const/types.js';
 import { localNumericInference } from '../../local-numeric-inference.js';
 import { SyntaxKind } from 'typescript/ast';
@@ -62,7 +64,7 @@ export function lowerHeaderClause(
   );
   const hoisted = scope.takeHoisted(mark);
   if (lowered === undefined) return undefined;
-  const list = [...hoisted, ...(Array.isArray(lowered) ? lowered : [lowered])];
+  const list = asOneUnit(hoisted, Array.isArray(lowered) ? lowered : [lowered]);
   if (stamp) for (const s of list) withSpan(s, sourceFile, clause);
   return list;
 }
@@ -194,7 +196,7 @@ export function lowerHeaderCounter(
   const boundExpr =
     bound === undefined
       ? undefined
-      : peekingReads(() => scope.lower.expression(bound, sourceFile, scope, []));
+      : peeking(scope, (unsaid) => scope.lower.expression(bound, sourceFile, scope, unsaid));
   const boundType = boundExpr?.type;
   let startLiteral: Expression = start;
   while (isPrefixUnaryExpression(startLiteral) && startLiteral.operator === SyntaxKind.PlusToken) {

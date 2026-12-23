@@ -28,9 +28,6 @@
     "node": ">=20"
   },
   "main": "./src/index.ts",
-  "bin": {
-    "tshc": "./src/cli/bin.ts"
-  },
   "exports": {
     ".": "./src/index.ts",
     "./dev": "./src/dev.ts",
@@ -51,6 +48,7 @@
       "typeshade": "./src/random/index.shade.ts",
       "default": "./src/random/index.ts"
     },
+    "./cli": "./src/cli/command.ts",
     "./compiler": "./src/compiler.ts",
     "./core/ir": "./src/core/ir/index.ts",
     "./examples": "./examples/index.ts",
@@ -85,7 +83,7 @@
     "build:emit": "tsc --build --force && node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/emit-shade-dts.ts && bun scripts/build-info.ts",
     "build": "tsc --build --force && node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/emit-shade-dts.ts && tsc -p tsconfig.tests.json && node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/consumer-gate.ts --tsc node_modules/typescript/bin/tsc && bun scripts/build-info.ts",
     "test": "bun scripts/run-tests.ts",
-    "tshc": "node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs src/cli/bin.ts",
+    "typeshade": "node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs src/cli/bin.ts",
     "editor:plugin": "node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/editor-plugin.ts",
     "bench:gl-compute": "node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/gl-compute-bench.ts",
     "bench:stepping": "node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/bench-stepping.ts",
@@ -111,6 +109,7 @@
     "bake:libm": "node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/bake-libm.ts",
     "bake:coredef": "bun scripts/bake-coredef-textures.ts",
     "bake:wgsl-names": "bun scripts/bake-wgsl-names.ts",
+    "check:wgsl-anchors": "bun scripts/check-wgsl-anchors.ts",
     "bake:webgl-extensions": "bun scripts/bake-webgl-extensions.ts",
     "bake:capability-coverage": "node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./scripts/node/register.mjs scripts/bake-capability-coverage.ts",
     "manifest:publish": "bun scripts/publish-manifest.ts",

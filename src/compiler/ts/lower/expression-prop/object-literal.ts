@@ -1,3 +1,4 @@
+import { constructInOrder, type Written } from '../../union/ordered-operands.js';
 import { literalStructMemberOf } from '../../union/coerce.js';
 import type {
   Expression,
@@ -32,6 +33,7 @@ import { unknownNameSentence } from '../../unknown-names.js';
 import { hasLiteralMethod } from '../../object-classes/literal-struct.js';
 import { lowerLiteralClass } from '../../object-classes/lower-literal.js';
 import { isShorthandProperty, type ShorthandProperty } from '../../syntax/shorthand-property.js';
+import { lowerIntoPlace } from '../counter-reading.js';
 
 export function lowerObjectLiteral(
   node: ObjectLiteralExpression,
@@ -147,7 +149,7 @@ export function lowerObjectLiteral(
     }
     if (withheld(p)) continue;
     const hint = fieldType.get(p.name);
-    const expr = scope.lower.expression(p.value, sourceFile, scope, diagnostics, hint);
+    const expr = lowerIntoPlace(p.value, hint, sourceFile, scope, diagnostics);
     if (!expr) return undefined;
     given.push({ name: p.name, expr, node: p.value });
   }
@@ -190,7 +192,13 @@ export function lowerObjectLiteral(
     }
     args.push(expr);
   }
-  return { op: 'construct', type: structT(match.name), args };
+  const at = new Map(match.fields.map((f, i) => [f.name, i]));
+  const lastWritten = new Map(given.map((g, i) => [g.name, i]));
+  const order = given.flatMap(({ name, expr }, i): Written[] => {
+    if (lastWritten.get(name) === i) return [at.get(name)!];
+    return scope.runsCode(expr) ? [expr] : [];
+  });
+  return constructInOrder({ op: 'construct', type: structT(match.name), args }, order, scope);
 }
 
 type LiteralProp =
@@ -341,7 +349,7 @@ function lowerRecordLiteral(
   const args: Expr[] = [];
   for (const k of rec.keys) {
     const v = values.get(k)!;
-    const lowered = scope.lower.expression(v, sourceFile, scope, diagnostics, elem);
+    const lowered = lowerIntoPlace(v, elem, sourceFile, scope, diagnostics);
     if (!lowered) return undefined;
     const fixed = retargetIntLitCtx(lowered, v, elem);
     if (typeKey(fixed.type) !== typeKey(elem)) {
@@ -357,5 +365,9 @@ function lowerRecordLiteral(
     }
     args.push(fixed);
   }
-  return { op: 'construct', type: t, args };
+  return constructInOrder(
+    { op: 'construct', type: t, args },
+    [...values.keys()].map((k) => rec.keys.indexOf(k)),
+    scope,
+  );
 }

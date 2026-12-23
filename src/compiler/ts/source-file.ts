@@ -8,12 +8,7 @@ import {
   endUseInferencePass,
   switchCallersOff,
 } from './use-inference.js';
-import {
-  compilingCheckedEdit,
-  reportAbstractDivisions,
-  resetAbstractConsts,
-  abstractConstFacts,
-} from './abstract-const.js';
+import { compilingCheckedEdit, resetAbstractConsts, abstractConstFacts } from './abstract-const.js';
 import { withoutKernelLoops } from './lower/kernel-methods.js';
 import type { Node, SourceFile } from 'typescript/ast';
 import { isFunctionDeclaration } from 'typescript/ast/is';
@@ -46,8 +41,10 @@ import { lowerSourceFunctions } from './lower/function.js';
 import { settleAll, settleLoweredStorageAccess } from './tagged/settle.js';
 import { withCapNotes } from './source-file/cap-notes.js';
 import { applyCells } from './function-values/cells/apply.js';
+import { refuseChangedLists } from './changed-list.js';
 import { sequenceEffects } from './sequence.js';
 import { analyzeSemantics, reportUndeclaredValues } from './semantic.js';
+import { reportWrittenReadings } from './lower/written-positions.js';
 import { collectModuleConsts } from './module-const.js';
 import { collectBindings } from './bindings.js';
 import { collectOverrides } from './overrides.js';
@@ -58,7 +55,7 @@ import { collectStructs, emittedStructDecls } from './structs/with-shapes.js';
 import type { DeclaredSymbol, LoweredExpression } from './symbols.js';
 import { closeExpressionTable, openExpressionTable, recordAbstractConstTable } from './symbols.js';
 import { orderedStructDecls, typesOfFunctions, usedOptionalDecls } from './optional.js';
-import { optionalHelpersOf } from './optional/helpers.js';
+import { helpersCalledBy } from './optional/helpers.js';
 import { TS_CODES } from './codes.js';
 import {
   backendDiagnostic,
@@ -313,10 +310,10 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
       vars,
     ),
   );
-  vars = [...vars, ...applyCells(sourceFile, funcs, diagnostics)];
+  vars = [...vars, ...applyCells(sourceFile, funcs, structs, diagnostics)];
   giveEntryLocations(sourceFile, diagnostics, structs, funcs);
   settleLoweredStorageAccess(sourceFile, { funcs, bindings, symbols }, diagnostics);
-  funcs.unshift(...optionalHelpersOf(funcs));
+  funcs.unshift(...helpersCalledBy(funcs, [consts, bindings, overrides, vars, structs]));
   const optionals = usedOptionalDecls([
     ...typesOfFunctions(funcs),
     ...structs.flatMap((s) => s.decl.fields.map((f) => f.type)),
@@ -330,18 +327,16 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
       spelling: 'interface' as const,
     })),
   );
-  const builtIfs = sequenceEffects(
-    {
-      consts: [...consts],
-      structs: emittedStructDecls(structs),
-      bindings: [...bindings],
-      funcs,
-      overrides: [...overrides],
-      vars: [...vars],
-    },
-    sourceFile,
-    diagnostics,
-  );
+  const shape = (): ModuleDecl => ({
+    consts: [...consts],
+    structs: emittedStructDecls(structs),
+    bindings: [...bindings],
+    funcs: [...funcs],
+    overrides: [...overrides],
+    vars: [...vars],
+  });
+  refuseChangedLists(shape(), sourceFile, diagnostics);
+  const builtIfs = sequenceEffects(shape(), sourceFile, diagnostics);
   for (const m of interstageMismatches(emittedStructDecls(structs), funcs, authorTypeText)) {
     diagnostics.push(
       makeDiagnostic(
@@ -352,14 +347,6 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
       ),
     );
   }
-  const shape = (): ModuleDecl => ({
-    consts: [...consts],
-    structs: emittedStructDecls(structs),
-    bindings: [...bindings],
-    funcs: [...funcs],
-    overrides: [...overrides],
-    vars: [...vars],
-  });
   diagnostics.push(...arrayLimitDiagnostics(shape(), sourceFile, symbols));
   if (!compilingCheckedEdit()) {
     const rewrite = rewriteDerivatives(shape(), {
@@ -392,7 +379,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
     diagnostics.push(...kernelLoopDiagnostics(shape(), () => sourceFile));
   }
   reportUndeclaredValues(sourceFile, diagnostics);
-  reportAbstractDivisions(sourceFile, diagnostics, divisionEditCheck(sourceFile, compileTsProgram));
+  reportWrittenReadings(sourceFile, diagnostics, divisionEditCheck(sourceFile, compileTsProgram));
   warnMigrationForms(sourceFile, diagnostics);
   vars = [
     ...lowerCallCycles(

@@ -14,6 +14,7 @@ import type { ProgramView } from '../session/program-view.js';
 import type { TypeshadeSignatureHelp } from '../types.js';
 import { activeSignatureIndex } from './active-signature.js';
 import { builtinSignatureHelp } from './builtin-help.js';
+import { attributeCallName, attributeSignatureHelp } from './decorator-help.js';
 import { argumentListAt, type ArgumentsAt, type Invocation } from './call-at.js';
 import { candidateOf, type SignatureCandidate } from './candidate-labels.js';
 import { contextualHelp } from './contextual-help.js';
@@ -74,6 +75,12 @@ function argumentHelp(
 ): TypeshadeSignatureHelp | undefined {
   const { invocation, argumentIndex, argumentCount } = list;
   if (isStageCall(view, invocation)) return undefined;
+  if (isCallExpression(invocation)) {
+    const attribute = attributeCallName(view, invocation);
+    if (attribute !== undefined) {
+      return attributeSignatureHelp(view, invocation, attribute, argumentIndex);
+    }
+  }
   const { checker } = view;
   const declared = checker.getSignaturesOfType(
     checker.getTypeAtLocation(invocation.expression),

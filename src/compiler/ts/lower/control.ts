@@ -1,3 +1,4 @@
+import { asOneUnit } from '../sequence/moved.js';
 import {
   counterShown,
   headerText,
@@ -6,9 +7,10 @@ import {
   isHeaderCounter,
   lowerHeaderCounter,
 } from './control/for-header.js';
+import { markUntypedCounter } from './control/untyped-counter.js';
 // Implements: Rule 7.5 (docs/language-design.md; traced in reqs/).
 import { isOpenCounter, noteOpenCounter } from '../use-inference.js';
-import { peekingReads } from '../abstract-const.js';
+import { peek } from './peek.js';
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
 import type {
   Expression,
@@ -120,9 +122,7 @@ function lowerForLoop(
           isLet &&
           decl.initializer !== undefined &&
           ((): boolean => {
-            const t = peekingReads(() =>
-              scope.lower.expression(decl.initializer!, sourceFile, scope, []),
-            )?.type;
+            const t = peek(decl.initializer!, sourceFile, scope)?.type;
             return t !== undefined && (t.kind === 'struct' || t.kind === 'array');
           })();
         if (
@@ -150,8 +150,9 @@ function lowerForLoop(
             return undefined;
           lowered = list === undefined ? [] : Array.isArray(list) ? list : [list];
         }
-        if (mark !== undefined) pre.push(...scope.takeHoisted(mark));
-        pre.push(...lowered);
+        markUntypedCounter(decl, scope);
+        const hoisted = mark === undefined ? [] : scope.takeHoisted(mark);
+        pre.push(...asOneUnit(hoisted, lowered));
       }
     } else if (init !== undefined) {
       const clauses = commaClauses(init);

@@ -8,6 +8,7 @@ import {
   rangeOf,
   type ForStmt,
 } from '../../../../core/passes/kernel-lower-ir.js';
+import { inTheUnitOf } from '../../sequence/moved.js';
 import { freeParamName } from './length.js';
 import type { MadeSource } from './registry.js';
 
@@ -107,7 +108,7 @@ export function markWrites(stub: FuncDecl, param: string): string {
     isWholeWrite(st, param)
       ? [
           st,
-          {
+          inTheUnitOf(st, {
             s: 'assign',
             target: {
               op: 'index',
@@ -117,7 +118,7 @@ export function markWrites(stub: FuncDecl, param: string): string {
             },
             expr: one,
             ...(st.span !== undefined ? { span: st.span } : {}),
-          },
+          }),
         ]
       : undefined,
   );

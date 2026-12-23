@@ -121,15 +121,19 @@ function instanceMethodOf(
 ): MethodValue | undefined {
   if (node.questionDotToken !== undefined) return undefined;
   const diagnostics: TsCompilerDiagnostic[] = [];
-  const receiver = readReceiver(diagnostics);
-  const owner = receiver?.type.kind === 'struct' ? receiver.type.name : undefined;
-  const found =
-    owner === undefined ? undefined : memberFunctionOf(owner, node.name.text, 'method', scope);
-  return found !== undefined &&
-    found.cf.kind === 'method' &&
-    memberFunctionOf(owner!, node.name.text, 'get', scope) === undefined
-    ? { ...found, receivers: 1, receiver: { value: receiver!, diagnostics } }
-    : undefined;
+  const methodOf = (receiver: Expr | undefined): MethodValue | undefined => {
+    if (receiver?.type.kind !== 'struct') return undefined;
+    const owner = receiver.type.name;
+    const found = memberFunctionOf(owner, node.name.text, 'method', scope);
+    return found?.cf.kind === 'method' &&
+      memberFunctionOf(owner, node.name.text, 'get', scope) === undefined
+      ? { ...found, receivers: 1, receiver: { value: receiver, diagnostics } }
+      : undefined;
+  };
+  return scope.keepingIf(
+    () => methodOf(readReceiver(diagnostics)),
+    (method) => method !== undefined,
+  );
 }
 
 function parameterTypes(

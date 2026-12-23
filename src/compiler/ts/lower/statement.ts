@@ -1,6 +1,7 @@
 // Implements: Rule 7.4, Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import { noteCallerDecided, readsUndecided } from '../use-inference.js';
+import { asOneUnit } from '../sequence/moved.js';
+import { isCallerDecided, noteCallerDecided, readsUndecided } from '../use-inference.js';
 import {
   hasNoWrittenResult,
   noteCarriedReturn,
@@ -60,6 +61,7 @@ import {
 } from '../lit-coerce.js';
 import { retargetIntegerSelection } from '../retarget-integer-selection.js';
 import { lowerExpression } from './expression.js';
+import { lowerIntoPlace, readsCounterAs } from './counter-reading.js';
 import { lowerFor } from './control.js';
 import { lowerForOf } from './control/for-of.js';
 import { noteRefusedStatement } from '../fall-through-refusal.js';
@@ -119,7 +121,7 @@ export function lowerStatement(
   const list = Array.isArray(lowered) ? lowered : [lowered];
   for (const s of list) withSpan(s, sourceFile, node);
   for (const s of hoisted) withSpan(s, sourceFile, node);
-  if (hoisted.length > 0) return [...hoisted, ...list];
+  if (hoisted.length > 0) return asOneUnit(hoisted, list);
   return Array.isArray(lowered) ? lowered : lowered;
 }
 
@@ -196,7 +198,11 @@ function lowerStatementKind(
     const contextual =
       scope.returnType() ?? entryResultStruct(node.expression, sourceFile, scope, diagnostics);
     if (contextual === null) return undefined;
-    let expr = lowerExpression(node.expression, sourceFile, scope, diagnostics, contextual);
+    const returning = scope.ownerNode();
+    let expr =
+      returning !== undefined && isCallerDecided(sourceFile, returning)
+        ? lowerExpression(node.expression, sourceFile, scope, diagnostics, contextual)
+        : lowerIntoPlace(node.expression, contextual, sourceFile, scope, diagnostics);
     if (expr && scope.inferredReturn() !== undefined && contextual === undefined) {
       const builtin = (callee: string): boolean =>
         scope.resolveCallee(callee) === undefined && scope.resolve(callee) === undefined;
@@ -258,7 +264,8 @@ function lowerStatementKind(
       fn !== undefined &&
       isFunctionDeclaration(fn) &&
       hasNoWrittenResult(fn, sourceFile) &&
-      getCombinedModifierFlags(fn) & ModifierFlags.Export
+      getCombinedModifierFlags(fn) & ModifierFlags.Export &&
+      !readsCounterAs(expr.type, node.expression, scope)
     ) {
       const readings =
         readingsOf(expr, (n) => scope.resolveIr(n)) ?? twoReadingsOf(node.expression);

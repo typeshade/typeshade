@@ -1,22 +1,19 @@
 import { checkOrThrow, isCheckCall } from '../check-message.js';
 import { consoleArgs, consoleTableRows, type ConsoleMethod } from '../console.js';
-import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
+import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import type { SourceSpan } from '../ir/span.js';
 import { compoundValue } from '../ir/compound-value.js';
 import { parameterLocalsOf } from '../ir/parameter-locals.js';
+import { nameTable } from '../name-table.js';
 import {
   type CpuValue,
   fieldIndex,
   isArr,
-  applyBin,
   BUILTINS,
   GPU_STUBS,
   zeroOf,
-  matVecShaped,
   matTransposeShaped,
   matColumn,
-  matMulShaped,
-  vecMatShaped,
   f32ToU32Sat,
   f32ToI32Sat,
   numKindOf,
@@ -32,7 +29,6 @@ import {
   bitBuiltin,
   cloneValue,
   copiedParams,
-  isAggregateType,
 } from '../cpu-runtime.js';
 import { barrierOutsideDispatch } from '../barrier-error.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from '../intrinsics.js';
@@ -42,8 +38,13 @@ import { fnWrites } from '../passes/effects.js';
 import { treeCombine, type LoopReduction, type TreeLoop } from '../passes/parallel-loop.js';
 import type { StepFrame, StepCtx, Step, Signal } from './interp/types.js';
 import { rootName, whole, markStub } from './interp/stub-marks.js';
-import { setSlot, setElementSlot, setColumn, isMemoryRoot } from './interp/memory-writes.js';
+import { setSlot, setColumn, isMemoryRoot } from './interp/memory-writes.js';
+import { nameMemory, returnedObjects, type ReturnedObjects } from './interp/memory-params.js';
+import { elementStep, locateStep } from './interp/located-step.js';
+import { binaryValue } from '../cpu-runtime/binary-value.js';
+import { fieldOf, placeAt } from '../cpu-runtime/located.js';
 import { declaredTypes } from './interp/declared-types.js';
+import { bindValue } from './interp/bind-value.js';
 import {
   isColumnElement,
   matrixElement,
@@ -96,26 +97,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
     case 'binop': {
       const av = yield* evalExpr(e.a, env, ctx);
       const bv = yield* evalExpr(e.b, env, ctx);
-      if (
-        e.bop === '*' &&
-        e.a.type.kind === 'mat' &&
-        (e.b.type.kind === 'vec' || e.b.type.kind === 'vec64')
-      ) {
-        return matVecShaped(av as number[], bv as number[], e.a.type.cols, e.a.type.rows);
-      }
-      if (e.bop === '*' && e.a.type.kind === 'mat' && e.b.type.kind === 'mat') {
-        return matMulShaped(
-          av as number[],
-          bv as number[],
-          e.a.type.cols,
-          e.a.type.rows,
-          e.b.type.cols,
-        );
-      }
-      if (e.bop === '*' && e.a.type.kind === 'vec' && e.b.type.kind === 'mat') {
-        return vecMatShaped(av as number[], bv as number[], e.b.type.cols, e.b.type.rows);
-      }
-      return applyBin(e.bop, av, bv, numKindOf(e.type));
+      return binaryValue(e, av, bv);
     }
     case 'unop': {
       const a = yield* evalExpr(e.a, env, ctx);
@@ -153,7 +135,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
       // Why: an `inout` argument that is a field or an element is resolved once, read there and
       // written back there, as the oracle's `storeBack` does (Rule 8.25).
       const inoutOf = ctx.decls.get(e.fn)?.params;
-      const places: ({ readonly set: (v: CpuValue) => void } | undefined)[] = [];
+      const places: ({ get: () => CpuValue; set: (v: CpuValue) => void } | undefined)[] = [];
       for (const [i, a] of e.args.entries()) {
         const before = ctx.stubHits;
         if (inoutOf?.[i]?.mode === 'inout' && (a.op === 'member' || a.op === 'index')) {
@@ -203,26 +185,21 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
         if (!decl.params.some((p) => p.mode === 'inout')) {
           return yield* callFunction(decl, args, e.span, ctx, argStubbed);
         }
-        const returned: CpuValue[] = [];
+        const returned = returnedObjects(e.args, env, ctx);
         const value = yield* callFunction(decl, args, e.span, ctx, argStubbed, returned);
-        for (const [i, p] of decl.params.entries()) {
+        for (const [i, v] of returned.values.entries()) {
           const arg = e.args[i];
-          if (p.mode !== 'inout' || arg === undefined) continue;
+          if (decl.params[i]?.mode !== 'inout' || arg === undefined) continue;
           if (arg.op === 'varref' || arg.op === 'param') {
-            yield* setLValue(arg, returned[i] as CpuValue, env, ctx);
-          } else places[i]?.set(returned[i] as CpuValue);
+            if (!Object.is(yield* evalExpr(arg, env, ctx), v)) yield* setLValue(arg, v, env, ctx);
+          } else if (!Object.is(places[i]?.get(), v)) places[i]?.set(v);
         }
         return value;
       }
       throw new Error(`typeshade/debug: unknown fn ${e.fn}`);
     }
     case 'member': {
-      const base = yield* evalExpr(e.base, env, ctx);
-      if (isArr(base)) {
-        if (e.field.length > 1) return [...e.field].map((c) => base[fieldIndex(c)] as number);
-        return base[fieldIndex(e.field)] as CpuValue;
-      }
-      return (base as Record<string, CpuValue>)[e.field] as CpuValue;
+      return fieldOf(yield* locateStep(e.base, env, ctx, evalExpr), e.field).value;
     }
     case 'construct': {
       if (e.type.kind === 'array') {
@@ -267,10 +244,9 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
       return c ? yield* evalExpr(e.ifTrue, env, ctx) : yield* evalExpr(e.ifFalse, env, ctx);
     }
     case 'index': {
-      const base = (yield* evalExpr(e.base, env, ctx)) as CpuValue[];
-      const idx = (yield* evalExpr(e.idx, env, ctx)) as number;
-      if (e.base.type.kind === 'mat') return matColumn(base as number[], idx, e.base.type.rows);
-      return base[idx] as CpuValue;
+      if (e.base.type.kind !== 'mat') return (yield* locateStep(e, env, ctx, evalExpr)).value;
+      const base = (yield* evalExpr(e.base, env, ctx)) as number[];
+      return matColumn(base, (yield* evalExpr(e.idx, env, ctx)) as number, e.base.type.rows);
     }
     case 'matchExpr': {
       const sv = (yield* evalExpr(e.scrutinee, env, ctx)) as number;
@@ -286,7 +262,7 @@ export function* callFunction(
   callSpan: SourceSpan | undefined,
   ctx: StepCtx,
   stubbedArgs?: readonly boolean[],
-  returned?: CpuValue[],
+  returned?: ReturnedObjects,
 ): Step<CpuValue> {
   const r = yield* runFunction(decl, args, callSpan, ctx, stubbedArgs, returned);
   const caller = ctx.frames[ctx.frames.length - 1];
@@ -300,13 +276,14 @@ export function* runFunction(
   callSpan: SourceSpan | undefined,
   ctx: StepCtx,
   stubbedArgs?: readonly boolean[],
-  returned?: CpuValue[],
+  returned?: ReturnedObjects,
 ): Step<Signal> {
   const env = new Map<string, CpuValue>();
   const copies = ctx.copies.get(decl.name);
   decl.params.forEach((p, i) =>
     env.set(p.name, copies?.[i] === true ? cloneValue(args[i]!) : (args[i] as CpuValue)),
   );
+  if (returned !== undefined) nameMemory(env, decl.params, returned.inMemory);
   const frame: StepFrame = {
     fnName: decl.name,
     fnSpan: decl.span,
@@ -320,7 +297,7 @@ export function* runFunction(
   ctx.frames.push(frame);
   try {
     const signal = yield* execBody(decl.body, env, ctx);
-    if (returned !== undefined) decl.params.forEach((p, i) => (returned[i] = env.get(p.name)!));
+    if (returned !== undefined) returned.values = decl.params.map((p) => env.get(p.name)!);
     return signal;
   } finally {
     ctx.frames.pop();
@@ -343,47 +320,44 @@ function* refOf(target: Expr, env: Map<string, CpuValue>, ctx: StepCtx): Step<Pl
     if (ctx.bindingNames.has(name)) throw noValueFor(name);
     throw new Error(`typeshade/debug: unbound ${name}`);
   }
+  const logged = isMemoryRoot(rootName(target), env, ctx);
   if (isColumnElement(target)) {
-    const m = (yield* evalExpr(target.base.base, env, ctx)) as number[];
+    const base = yield* locateStep(target.base.base, env, ctx, evalExpr);
+    const m = base.value as number[];
     const column = (yield* evalExpr(target.base.idx, env, ctx)) as number;
     const row =
       target.op === 'member' ? fieldIndex(target.field) : yield* evalExpr(target.idx, env, ctx);
-    const element = matrixElement(m, column, target.base.base.type.rows, row as number);
-    const at = matrixSlot(m, column, target.base.base.type.rows, row as number);
-    const logged = isMemoryRoot(rootName(target), env, ctx);
-    return {
-      get: element.get,
-      set: (v) => {
-        if (at !== undefined) setSlot(m as unknown as Record<number, CpuValue>, at, v, ctx, logged);
-      },
-    };
+    const { rows } = target.base.base.type;
+    const at = matrixSlot(m, column, rows, row as number);
+    return placeAt(base.inside && at !== undefined, {
+      get: matrixElement(m, column, rows, row as number).get,
+      set: (v) => setSlot(m as unknown as Record<number, CpuValue>, at!, v, ctx, logged),
+    });
   }
-  if (target.op === 'member') {
-    const base = yield* evalExpr(target.base, env, ctx);
-    const key: string | number = isArr(base) ? fieldIndex(target.field) : target.field;
-    const obj = base as unknown as Record<string | number, CpuValue>;
-    const logged = isMemoryRoot(rootName(target), env, ctx);
-    return {
-      get: () => obj[key] as CpuValue,
-      set: (v) => setSlot(obj, key, v, ctx, logged),
-    };
-  }
-  if (target.op === 'index') {
-    const base = (yield* evalExpr(target.base, env, ctx)) as CpuValue[];
-    const i = (yield* evalExpr(target.idx, env, ctx)) as number;
-    const logged = isMemoryRoot(rootName(target), env, ctx);
-    if (target.base.type.kind === 'mat') {
-      const rows = target.base.type.rows;
-      return {
-        get: () => matColumn(base as number[], i, rows),
-        set: (v) => setColumn(base as number[], i, rows, v as number[], ctx, logged),
-      };
+  if (target.op === 'member' || target.op === 'index') {
+    const base = yield* locateStep(target.base, env, ctx, evalExpr);
+    const slots = base.value as unknown as Record<string | number, CpuValue>;
+    if (target.op === 'member') {
+      const key = isArr(base.value) ? fieldIndex(target.field) : target.field;
+      return placeAt(base.inside, {
+        get: () => slots[key] as CpuValue,
+        set: (v) => setSlot(slots, key, v, ctx, logged),
+      });
     }
-    const slots = base as unknown as Record<number, CpuValue>;
-    return {
-      get: () => base[i] as CpuValue,
-      set: (v) => setElementSlot(target, slots, i, v, ctx, logged),
-    };
+    const i = (yield* evalExpr(target.idx, env, ctx)) as number;
+    if (target.base.type.kind === 'mat') {
+      const { rows } = target.base.type;
+      const m = base.value as number[];
+      return placeAt(base.inside, {
+        get: () => matColumn(m, i, rows),
+        set: (v) => setColumn(m, i, rows, v as number[], ctx, logged),
+      });
+    }
+    const element = elementStep(base, target, i, ctx);
+    return placeAt(element.inside, {
+      get: () => (element.inside ? slots[i]! : element.value),
+      set: (v) => setSlot(slots, i, v, ctx, logged),
+    });
   }
   throw new Error(`typeshade/debug: bad atomic location ${target.op}`);
 }
@@ -432,10 +406,6 @@ function* setLValue(
   throw new Error(`typeshade/debug: bad assignment target ${target.op}`);
 }
 
-export function bindValue(v: CpuValue, t: ShaderType): CpuValue {
-  return isAggregateType(t) ? cloneValue(v) : v;
-}
-
 export function* execBody(
   body: readonly Stmt[],
   env: Map<string, CpuValue>,
@@ -472,8 +442,10 @@ export function* execBody(
       }
       case 'assignOp': {
         const before = ctx.stubHits;
-        const value = yield* evalExpr(compoundValue(s), env, ctx);
-        yield* setLValue(s.target, value, env, ctx);
+        const place = yield* refOf(s.target, env, ctx);
+        const cur = whole(s.target) ? yield* evalExpr(s.target, env, ctx) : place.get();
+        const rhs = yield* evalExpr(s.expr, env, ctx);
+        place.set(binaryValue(compoundValue(s), cur, rhs));
         markStub(frame, rootName(s.target), ctx.stubHits > before, whole(s.target));
         break;
       }
@@ -612,9 +584,9 @@ export function makeCtx(
     copies: new Map(
       m.funcs.map((f) => [f.name, copiedParams(f.params, (writes.get(f.name)?.size ?? 0) > 0)]),
     ),
-    bindings: {},
-    vars: {},
-    privates: {},
+    bindings: nameTable(),
+    vars: nameTable(),
+    privates: nameTable(),
     lockstep: false,
     structs: new Map(m.structs.map((s) => [s.name, s])),
     bindingNames: new Set(m.bindings.map((b) => b.name)),
@@ -631,9 +603,7 @@ export function makeCtx(
       ctx.privates[v.name] = v.init
         ? bindValue(drain(evalExpr(v.init, new Map(), ctx)), v.type)
         : zeroOf(v.type, ctx.structs, ctx.overrides);
-    } else {
-      ctx.vars[v.name] = zeroOf(v.type, ctx.structs, ctx.overrides);
-    }
+    } else ctx.vars[v.name] = zeroOf(v.type, ctx.structs, ctx.overrides);
   }
   return ctx;
 }

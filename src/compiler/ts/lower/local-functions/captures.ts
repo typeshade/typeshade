@@ -13,6 +13,7 @@ import { voidT } from '../../../../core/ir/types.js';
 import { writeRules } from '../../binding-model.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
+import { readAtCall } from '../../sequence/moved.js';
 import {
   THIS_CAPTURE,
   irNameOf,
@@ -27,6 +28,7 @@ import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { declaresFunction, push, type LocalFunction } from './model.js';
 import { hiddenNames } from './hidden-names.js';
 import { reachedCaptures } from './reached-captures.js';
+import { noteCaptureCount } from '../../function-values/cells/requests.js';
 
 export interface Lifted {
   readonly fn: LocalFunction;
@@ -274,6 +276,7 @@ export function captureArguments(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr[] | undefined {
   const out: Expr[] = [];
+  noteCaptureCount(callee.name, scope.capturesOf(callee.name).length);
   for (const [i, k] of scope.capturesOf(callee.name).entries()) {
     const b =
       scope.bindingOfDeclaration(k) ?? (k === THIS_CAPTURE ? scope.resolve('this') : undefined);
@@ -295,7 +298,8 @@ export function captureArguments(
     }
     const param = callee.params[i]!;
     if (param.type.kind === 'void') (param as { type: ShaderType }).type = b.type;
-    out.push({ op: b.kind === 'param' ? 'param' : 'varref', type: b.type, name: irNameOf(b) });
+    const op = b.kind === 'param' ? 'param' : 'varref';
+    out.push(readAtCall({ op, type: b.type, name: irNameOf(b) }));
   }
   return out;
 }

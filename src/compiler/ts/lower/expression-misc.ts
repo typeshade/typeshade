@@ -1,3 +1,4 @@
+import { runningFirst } from '../sequence/moved.js';
 import { userCallExpr } from './caller-decided.js';
 import type { CallExpression, Expression, NewExpression, SourceFile } from 'typescript/ast';
 import { isCallExpression, isIdentifier, isNewExpression } from 'typescript/ast/is';
@@ -16,7 +17,8 @@ import { captureArguments } from './local-functions/captures.js';
 import { lowerReferenceArgument } from './references.js';
 import { pushDiag } from './push-diag.js';
 import { TS_CODES } from '../codes.js';
-import { declaresParamDefault, paramDefault, requiredParamCount } from './param-defaults.js';
+import { declaresParamDefault, requiredParamCount } from './param-defaults.js';
+import { defaultInScope, refuseHiddenReference } from './default-readers.js';
 import { refuseUnsupportedDefault } from './local-default-reads.js';
 import { absentLiteral, absentOf, isOptional, optionalInner, presentOf } from '../optional.js';
 import { convertOptional, lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
@@ -28,6 +30,7 @@ import {
   takenArguments,
   type ElasticShape,
 } from './omitted-arguments.js';
+import { lowerIntoPlace, readsCounterAs } from './counter-reading.js';
 import {
   noteFilled,
   optionalForDefault,
@@ -157,14 +160,14 @@ export function lowerUserCall(
         args.push(filled);
         continue;
       }
-      const lowered = scope.lower.expression(
+      const lowered = lowerIntoPlace(
         arg,
-        sourceFile,
-        scope,
-        diagnostics,
         (mayOmit(at) || isIdentifier(arg)
           ? optionalForDefault(arg, decl, at, sourceFile, scope)
           : undefined) ?? param?.type,
+        sourceFile,
+        scope,
+        diagnostics,
       );
       if (!lowered) return undefined;
       const chosen = orDefault(lowered, arg, at);
@@ -176,8 +179,10 @@ export function lowerUserCall(
   let broken = false;
   // Implements: Rule 8.18
   for (let i = args.length; i < decl.params.length; i++) {
+    if (refuseHiddenReference(decl, i, shown, node, sourceFile, scope, diagnostics))
+      return undefined;
     const filled =
-      paramDefault(decl, i, (n) => scope.structByName(n)) ??
+      defaultInScope(decl, i, scope) ??
       (handed?.omittable?.[i - leading.length] === true && isOptional(decl.params[i]!.type)
         ? absentOf(decl.params[i]!.type, optionalInner(decl.params[i]!.type)!, (n) =>
             scope.structByName(n),
@@ -236,7 +241,8 @@ export function lowerUserCall(
     }
   }
   const call = userCallExpr(decl, args, node, sourceFile);
-  return wrapHandedResult(call, node, scope, sourceFile, diagnostics);
+  const result = wrapHandedResult(call, node, scope, sourceFile, diagnostics);
+  return result === undefined ? undefined : runningFirst(result, hoisted ?? []);
 }
 
 function wrapHandedResult(
@@ -339,9 +345,9 @@ export function lowerGenericCall(
   for (const [i, value] of lowered.entries()) {
     const want = decl.params[leading.length + i]?.type;
     const one =
-      value !== undefined && !wantsContext(value, want)
+      value !== undefined && !wantsContext(value, want) && !readsCounterAs(want, written[i]!, scope)
         ? value
-        : scope.lower.expression(written[i]!, sourceFile, scope, diagnostics, want);
+        : lowerIntoPlace(written[i]!, want, sourceFile, scope, diagnostics);
     if (one === undefined) return undefined;
     values.push(one);
   }

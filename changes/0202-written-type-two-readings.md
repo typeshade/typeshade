@@ -207,8 +207,21 @@ between the tree and its reader.
    GPU and 1 in TypeScript, so the edit does not verify (decision (c) of Amendment A8). That
    `Math.max`, `Math.min`, `Math.abs` and `Math.sign` are not readers of the two readings, as
    `max`, `min`, `abs` and `sign` are, is a gap of Rule 5.1 as it stands
-   (`const m = Math.max(3000000000 | 0, 1); return u32(m);` compiles on `main`). It is fixed by a
-   pull request of its own under Rule 5.1, not by this change.
+   (`const m = Math.max(3000000000 | 0, 1); return u32(m);` compiles on `main`). The implementing
+   pull request closes it (Amendment 5).
+
+   Amendment 5 (2026-12-22) makes two parts of the delivered work part of the approved text. The
+   owner approved the merge of the implementing pull request #2505 on 2026-12-22.
+
+   - **`Math.*`.** Amendment 4 left the gap above to a pull request of its own. The closed default
+     refuses a `Math` call that no list names, so #2505 closes the gap without a rule for `Math`:
+     `const m = Math.max(3000000000 | 0, 1); return u32(m);` is refused with `TS8003` at the
+     argument of `Math.max`, and the refusal names no edit. `Math.fround(x)` is `f32(x)` (Rule
+     9.4), so it keeps the refusal and the edit of `f32()`.
+   - **A typed peer.** The list "Agree" also holds a typed peer or element type at which the two
+     readings agree. `min(3000000000 | 0, i32(5))` with an `i32` peer reads the tree as an `i32`,
+     which is TypeScript's value -1294967296, and it is accepted. Item 2 permits this, because
+     the compiler proves that the two readings agree there.
 
 ### Values that change
 
@@ -420,7 +433,8 @@ The implementing pull request replaces these sentences of Rule 5.1 at `e81da5e`:
 - Add, after the sentence of the written integer types: "A consumer of a value with two readings
   that differ, or that the compiler cannot prove agree, is refused unless it carries the value to
   a node the walk follows, makes the two readings one (`u32(…)`, `i32(…)`, a proven `| 0` or
-  mask) or discards it; a consumer that no rule names is refused (change 0202, Amendment 4)."
+  mask, or a typed peer or element type at which the two agree) or discards it; a consumer that no
+  rule names is refused (change 0202, Amendment 4)." Amendment 5 adds the typed peer.
 
 The implementing pull request may correct the wording of these sentences. It does not change
 their meaning without an amendment of this proposal.

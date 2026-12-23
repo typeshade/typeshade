@@ -11,7 +11,7 @@
 //   3. each host's `run()`, imported through the TypeShade plugin of `bun test`, gives on the
 //      CPU tier what the plain-JavaScript reference computes (`path/_reference.ts`), and the host
 //      is the form of change 0145: `run`, and `animate` only where the step moves;
-//   4. each host file type-checks as an application's does: `tshc sync` writes the host views, and
+//   4. each host file type-checks as an application's does: `typeshade sync` writes the host views, and
 //      `tsc` reads `path/tsconfig.json` with 0 errors.
 
 import { describe, it, expect } from 'bun:test';
@@ -200,7 +200,7 @@ describe('the CPU tier: each step draws the reference where example.json lists c
 });
 
 describe('each host file type-checks as an application does (surface §64)', () => {
-  it('tshc sync writes the views, and tsc over path/tsconfig.json reports 0 errors', () => {
+  it('typeshade sync writes the views, and tsc over path/tsconfig.json reports 0 errors', () => {
     const out: string[] = [];
     const host: CliHost = {
       cwd: HERE.replace(/\\/g, '/'),
@@ -212,6 +212,7 @@ describe('each host file type-checks as an application does (surface §64)', () 
         }
       },
       writeFile: (p, text) => writeFileSync(p, text),
+      isSymbolicLink: () => false,
       kind: (p) => {
         const s = statSync(p, { throwIfNoEntry: false });
         return s === undefined ? undefined : s.isFile() ? 'file' : 'directory';

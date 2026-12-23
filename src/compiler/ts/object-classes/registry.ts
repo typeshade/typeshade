@@ -9,6 +9,7 @@ export interface LiteralCapture {
   readonly decl: Node;
   readonly cell?: ShaderType;
   readonly cellOfConst?: { readonly writableThrough: boolean };
+  readonly copyOfShared?: boolean;
 }
 
 export interface LiteralClass {

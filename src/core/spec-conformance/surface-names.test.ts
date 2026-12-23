@@ -250,7 +250,7 @@ const TYPESHADE_EXTENSIONS: readonly { name: string; reason: string }[] = [
   // and the one spelling (Rule 9.4). The array folds `sum` and `none` left with them.
   {
     name: 'random',
-    reason: 'a hash of its seed, an `f32` in [0, 1); ECMAScript spells a draw `Math.random()`',
+    reason: 'a hash of its seed, an `f32` in [0, 1]; ECMAScript spells a draw `Math.random()`',
   },
   {
     name: 'zip',

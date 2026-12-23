@@ -1,3 +1,4 @@
+import { asOneUnit } from '../../sequence/moved.js';
 import {
   skipParens,
   optionalBindingOf,
@@ -39,7 +40,7 @@ export function lowerNullish(
   if (left === undefined) return undefined;
   const inner = optionalInner(left.type);
   if (inner === undefined) {
-    scope.lower.expression(node.right, sourceFile, scope, [], left.type);
+    scope.withoutTrace(() => scope.lower.expression(node.right, sourceFile, scope, [], left.type));
     return left;
   }
   const v = once(left, node.left, sourceFile, scope, diagnostics);
@@ -126,7 +127,7 @@ export function lowerNullishAssign(
       arms: [
         {
           cond: notOf(presentFlagOf(place)),
-          body: [...setup, { s: 'assign', target: place, expr: value }],
+          body: asOneUnit(setup, [{ s: 'assign', target: place, expr: value }]),
         },
       ],
     };
@@ -160,7 +161,7 @@ export function lowerNullishAssign(
     arms: [
       {
         cond: notOf(presentFlagOf(target)),
-        body: [...setup, { s: 'assign', target, expr: right }],
+        body: asOneUnit(setup, [{ s: 'assign', target, expr: right }]),
       },
     ],
   };

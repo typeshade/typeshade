@@ -102,7 +102,7 @@ export function lowerExpressionAsStatement(
         diagnostics,
       );
       if (barrier === undefined) return undefined;
-      recordLoweredExpression(sourceFile, expr, barrier.type);
+      recordLoweredExpression(sourceFile, expr, barrier);
       return { s: 'call', expr: barrier };
     }
     const mutating = lowerMutatingCall(expr, sourceFile, scope, diagnostics);
@@ -111,7 +111,7 @@ export function lowerExpressionAsStatement(
     if (heldVoid !== undefined) return heldVoid.stmt;
     const call = lowerCall(expr, sourceFile, scope, diagnostics);
     if (!call) return undefined;
-    recordLoweredExpression(sourceFile, expr, call.type);
+    recordLoweredExpression(sourceFile, expr, call);
     if (call.op !== 'call') {
       pushDiag(
         diagnostics,

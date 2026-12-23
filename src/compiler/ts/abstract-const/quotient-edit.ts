@@ -12,6 +12,7 @@ import {
 } from 'typescript/ast/is';
 import { scalarOfTypeText, skipParenNodes } from './written-syntax.js';
 import { constantValue } from './constant-value.js';
+import { givesBack } from './same-tree.js';
 import { untypedConstant } from './typed-node.js';
 import { isCodeSignature } from '../syntax/code-signature.js';
 
@@ -125,6 +126,7 @@ export function editKeepsQuotient(
   type: 'u32' | 'i32',
   declared: boolean,
 ): boolean {
+  if (!declared && givesBack(r.node, type, r.readings.unproven)) return false;
   if (!DIVISIONS.has(r.operator) || !isBinaryExpression(r.operation)) return true;
   if (exactQuotient(r.operation, r, type, declared)) return true;
   if (declared || r.operator !== '/' || divisorKnownZero(r.operation, r)) return false;

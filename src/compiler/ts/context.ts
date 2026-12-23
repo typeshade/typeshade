@@ -8,6 +8,7 @@ import type {
   SourceFile,
   Statement,
 } from 'typescript/ast';
+import { MovedStatements } from './context/moved-statements.js';
 import { CAS_RESULT_STRUCTS, type ShaderType } from '../../core/ir/types.js';
 import { optionalDeclOf } from './optional.js';
 import { authorTypeText } from './written-context.js';
@@ -107,7 +108,7 @@ export function cloneIr<T>(value: T): T {
   return out as T;
 }
 
-export class LoweringScope {
+export class LoweringScope extends MovedStatements {
   private readonly frames: Map<string, Binding>[] = [new Map()];
   private readonly takenIr = new Set<string>();
   private readonly byIr = new Map<string, Binding>();
@@ -151,6 +152,7 @@ export class LoweringScope {
     symbols?: DeclaredSymbolSink,
     private readonly dispatch?: LoweringDispatch,
   ) {
+    super();
     this.callees = callees ?? new Map();
     this.symbols = symbols;
     this.fns = fileFunctionsOf(this.callees);
@@ -617,65 +619,6 @@ export class LoweringScope {
 
   ownerNode(): SignatureDeclaration | undefined {
     return this.ownerNodeDecl;
-  }
-
-  private hoistable = false;
-  private readonly hoisted: Stmt[] = [];
-
-  withHoisting<R>(allowed: boolean, f: () => R): R {
-    const saved = this.hoistable;
-    this.hoistable = allowed;
-    try {
-      return f();
-    } finally {
-      this.hoistable = saved;
-    }
-  }
-
-  canHoist(): boolean {
-    return this.hoistable;
-  }
-
-  hoistTemp(prefix: string, init: Expr): Expr {
-    const name = this.defineTemp(prefix, init.type);
-    this.hoisted.push({ s: 'let', name, expr: init });
-    return { op: 'varref', type: init.type, name };
-  }
-
-  hoistVar(prefix: string, init: Expr): Expr {
-    const name = this.defineTemp(prefix, init.type, true);
-    this.hoisted.push({ s: 'var', name, type: init.type, init });
-    return { op: 'varref', type: init.type, name };
-  }
-
-  selectWithSetup(
-    cond: Expr,
-    ifTrue: Expr,
-    ifFalse: Expr,
-    yes: readonly Stmt[] = [],
-    no: readonly Stmt[] = [],
-  ): Expr {
-    if (yes.length === 0 && no.length === 0)
-      return { op: 'select', type: ifTrue.type, cond, ifTrue, ifFalse };
-    const name = this.defineTemp('_opt_branch', ifTrue.type, true);
-    const target: Expr = { op: 'varref', type: ifTrue.type, name };
-    this.hoisted.push(
-      { s: 'var', name, type: ifTrue.type },
-      {
-        s: 'if',
-        arms: [{ cond, body: [...yes, { s: 'assign', target, expr: ifTrue }] }],
-        elseBody: [...no, { s: 'assign', target, expr: ifFalse }],
-      },
-    );
-    return target;
-  }
-
-  hoistMark(): number {
-    return this.hoisted.length;
-  }
-
-  takeHoisted(mark: number): Stmt[] {
-    return this.hoisted.splice(mark);
   }
 
   bindDeclaration(node: CaptureKey, binding: Binding): void {
