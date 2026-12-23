@@ -628,11 +628,16 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   that differs per pixel, or the code after such a return, read the texture a second time with
   `textureSampleGrad` (`textureGrad` on GLSL ES 3.00), although the early `textureSample` already
   held the value. The `let` or `var` now reads that early value, and the two gradients that nothing
-  reads are gone. The pixel takes the result of the author's own `textureSample` or
-  `textureSampleBias`; a device may round an explicit-gradient read differently, so the last bits
-  can change (an inference, not measured). A texture is still read twice when the sample stands in
-  a helper that also takes the derivative and a branch calls that helper, and when the variable or
-  an input of the sample is assigned. These are counts of the emitted code, not times.
+  reads are gone. The declaration reads the early value when its value is one read, with or without
+  a swizzle; a value that joins a read with something else samples again, so a pixel that skips the
+  branch reads no texture that it did not read before. Where the sample stands in the function
+  itself, the pixel takes the result of the author's own `textureSample` or `textureSampleBias` in
+  place of an explicit-gradient read. A constant bias gave equal pixels on a software GPU
+  (SwiftShader); a bias that differs per pixel moved a channel by up to 0.014, towards what the
+  author wrote. A texture is still read twice when the sample stands in a helper that also takes
+  the derivative and a branch calls that helper, when it stands inside an earlier `if` whose result
+  the derivative needs, and when the variable or an input of the sample is assigned. These are
+  counts of the emitted code, not times.
 
 - **A value that the derivative rewrite computes early is not computed again** (#2334; Rule 8.5). The rewrite copies the operand of a derivative to a place before a non-uniform early return, and the later declaration of the same value computed it a second time. When the value came from a helper that returns a class or another struct, the emitted WGSL and GLSL held the whole helper call twice. The later declaration now reads the early copy, for a value whose expression has no effect, and whose variable and inputs nothing assigns. A value that differs at the later place is still computed there. For `const froth = look(uv); const slope = dpdx(froth.height);` after such a return, the entry holds 1 call of `look` where it held 2. An invocation that returns early now also computes the fields that only the later code reads. These are counts of the emitted code, not times. No value changes.
 

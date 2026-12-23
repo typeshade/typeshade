@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { bothTake } from '../../../testing/both-halves.js';
+import { bothHalves, bothTake } from '../../../testing/both-halves.js';
 import { emitGlslStages } from '../../backends/glsl.js';
 import { emitModule } from '../../backends/wgsl.js';
 import { GPU_STUBS } from '../../cpu-runtime/gpu-stubs.js';
@@ -234,10 +234,26 @@ return vec4(a.r, fwidth(a.r), 0., 1.);`,
     `function tint(tx: texture_2d<f32>, sm: sampler, p: vec2): vec4 { return textureSample(tx, sm, p); }\n`,
     1,
   ],
+  [
+    'a sample that a `let` variable holds',
+    `${RETURNS}let a = textureSample(t, s, uv);
+return vec4(a.r, fwidth(a.r), 0., 1.);`,
+    '',
+    1,
+  ],
   ['a helper with its own branch that holds the derivative', 'return vec4(band(uv));', BAND, 1],
 ];
 
 const TWICE: readonly Row[] = [
+  [
+    'a sample inside an earlier `if` that the derivative needs',
+    `${RETURNS}let k = 0.;
+if (uv.x > 0.5) { const a = textureSample(t, s, uv); k = a.r; }
+const w = fwidth(k);
+return vec4(w, k, 0., 1.);`,
+    '',
+    2,
+  ],
   ['an input that is written before the sample', INPUT_BEFORE, '', 2],
   ['an input that is written after the sample', INPUT_AFTER, '', 2],
   [
@@ -272,10 +288,10 @@ return vec4(u);`,
 ];
 
 describe('a sample that the derivative rewrite reads early is not read again (issue 3009)', () => {
-  it.each(ONCE)('%s', (_label, body, extra, count) => {
+  it.each(ONCE)('%s', (label, body, extra, count) => {
     const [wgsl, glsl] = reads(body, extra);
     expect(wgsl).toBe(count);
-    if (glsl !== undefined) expect(glsl).toBe(count);
+    expect(glsl).toBe(label === 'a storage write before the read' ? undefined : count);
   });
 
   it('leaves no gradient that nothing reads', () => {
@@ -408,7 +424,7 @@ describe('a pixel keeps its value (issue 3009)', () => {
 });
 
 describe('a helper that the file declares after the entry (issue 3009)', () => {
-  it('is read once', () => {
+  it('keeps its own read', () => {
     const source = program(
       `${RETURNS}const a = tint(uv);
 return vec4(a.r, fwidth(a.r), 0., 1.);`,
@@ -416,7 +432,62 @@ return vec4(a.r, fwidth(a.r), 0., 1.);`,
       'function tint(p: vec2): vec4 { return textureSample(t, s, p); }\n',
     );
     const { wgsl, glsl } = bothTake(source).result;
-    expect(wgslOf(wgsl).match(WGSL_READ)).toHaveLength(1);
-    expect(reachable(glsl!.fragment!, 'main').match(GLSL_READ)).toHaveLength(1);
+    expect(wgslOf(wgsl).match(WGSL_READ)).toHaveLength(2);
+    expect(reachable(glsl!.fragment!, 'main').match(GLSL_READ)).toHaveLength(2);
+  });
+});
+
+describe('a pixel that skips the branch reads no more than before (issue 3009)', () => {
+  const beforeTheBranch = (body: string, extra = ''): number => {
+    const fs = wgslOf(compiled(`${RETURNS}${body}`, extra).wgsl);
+    const branch = fs.indexOf('if (');
+    return fs.slice(0, branch < 0 ? fs.length : branch).match(WGSL_READ)?.length ?? 0;
+  };
+  const PAIR = `class Pair { h: f32; c: vec4; constructor(h: f32, c: vec4) { this.h = h; this.c = c; } }\n`;
+
+  it.each([
+    [
+      'an object that holds a sample the derivative does not read',
+      'const m = new Pair(uv.x, textureSample(t, s, uv));\nconst w = fwidth(m.h);\nreturn m.c * w;',
+      PAIR,
+      0,
+    ],
+    [
+      'an object that holds two samples, one of which the derivative reads',
+      'const m = new Pair(textureSample(t, s, uv).r, textureSample(t, s, uv * 3.));\nconst w = fwidth(m.h);\nreturn m.c * w;',
+      PAIR,
+      1,
+    ],
+    [
+      'a vector of two samples',
+      'const c = vec2(textureSample(t, s, uv).r, textureSample(t, s, uv * 3.).g);\nreturn vec4(c, fwidth(c.x), 1.);',
+      '',
+      1,
+    ],
+    [
+      'an array that holds a sample the derivative does not read',
+      'const m = [uv.x, textureSample(t, s, uv).r];\nreturn vec4(m[1], fwidth(m[0]), 0., 1.);',
+      '',
+      0,
+    ],
+  ])('%s', (_label, body, extra, count) => {
+    expect(beforeTheBranch(body, extra)).toBe(count);
+  });
+
+  it('a helper that samples in a loop stays refused in both halves', () => {
+    const many = `function many(p: vec2): vec4 {
+  let k = vec4(0.);
+  for (let i = 0; i < 8; i++) { k += textureSample(t, s, p * f32(i)); }
+  return k;
+}\n`;
+    const source = program(
+      `${RETURNS}const a = many(uv);\nreturn vec4(fwidth(a.r), a.g, 0., 1.);`,
+      many,
+    );
+    const { compiler, editor } = bothHalves(source);
+    expect(compiler.filter((d) => d.includes('TS8052'))).toHaveLength(1);
+    expect(editor.filter((d) => d.includes('TS8052'))).toEqual(
+      compiler.filter((d) => d.includes('TS8052')),
+    );
   });
 });
