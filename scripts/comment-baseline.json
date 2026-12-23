@@ -133,7 +133,7 @@
   "src/core/fragment.test.ts": 24,
   "src/core/fragment.ts": 32,
   "src/core/fuse-entry.test.ts": 147,
-  "src/core/fuse-entry.ts": 178,
+  "src/core/fuse-entry.ts": 177,
   "src/core/fuse-group.test.ts": 78,
   "src/core/fuse-group.ts": 144,
   "src/core/fuse-loading.test.ts": 2,

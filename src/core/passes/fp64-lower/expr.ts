@@ -44,6 +44,7 @@ import {
   once,
   cheapMulDiv,
 } from './pair.js';
+import { castOf, integerCastOf } from '../../ir/cast-of.js';
 
 export function lowerExpr(e: Expr, ctx: LowerCtx): Expr {
   const walk = (x: Expr): Expr => lowerExpr(x, ctx);
@@ -171,7 +172,8 @@ export function lowerExpr(e: Expr, ctx: LowerCtx): Expr {
     case 'logical':
       return { ...e, a: walk(e.a), b: walk(e.b) };
     case 'call': {
-      if (e.fn === 'f64') {
+      const cast = castOf(e);
+      if (cast === 'f64') {
         const a = e.args[0]!;
         return isF64(a.type) ? walk(a) : widen(walk(a));
       }
@@ -181,7 +183,7 @@ export function lowerExpr(e: Expr, ctx: LowerCtx): Expr {
       if (e.fn === 'f64Parts') {
         return walk(e.args[0]!);
       }
-      if (e.fn === 'f32' && e.args.length === 1 && isF64(e.args[0]!.type)) {
+      if (cast === 'f32' && e.args.length === 1 && isF64(e.args[0]!.type)) {
         return callHelper(ctx, 'df64_narrow', f32T, [walk(e.args[0]!)]);
       }
       if (e.fn === 'transpose' && isMat64(e.args[0]!.type)) {
@@ -273,7 +275,7 @@ export function lowerExpr(e: Expr, ctx: LowerCtx): Expr {
         ]);
       }
       if (isVec64(e.type) || e.args.some((a) => isVec64(a.type))) {
-        if (isKnownIntrinsic(e.fn) || e.fn === 'i32' || e.fn === 'u32' || e.fn === 'f32') {
+        if (isKnownIntrinsic(e.fn) || cast !== undefined) {
           throw dslError('SD0041', `${e.fn}() on vec64 operands`);
         }
       }
@@ -297,7 +299,7 @@ export function lowerExpr(e: Expr, ctx: LowerCtx): Expr {
           const ret = isF64(e.type) ? vec2fT : mapType(e.type);
           return callHelper(ctx, mapped, ret, e.args.map(pairOperand));
         }
-        if (isKnownIntrinsic(e.fn) || e.fn === 'i32' || e.fn === 'u32') {
+        if (isKnownIntrinsic(e.fn) || integerCastOf(e) !== undefined) {
           throw dslError('SD0041', `${e.fn}() on f64 operands`);
         }
       }

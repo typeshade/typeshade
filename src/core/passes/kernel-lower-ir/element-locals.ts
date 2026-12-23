@@ -9,6 +9,7 @@ import type { RespelledKernel } from './respell-locals.js';
 import type { ForStmt } from './types.js';
 import { isRuntimeArray, mapBlock, mapStmt, placeRoot, writesThroughCall } from './walk.js';
 import { mapExpr } from '../opt/ir-transform.js';
+import { integerCastOf } from '../../ir/cast-of.js';
 
 interface Bank {
   readonly name: string;
@@ -43,7 +44,7 @@ const readsOnlyTheElement = (s: Stmt, bank: Bank): boolean =>
 function boundIsLengthOf(bound: Expr, name: string): boolean {
   if (bound.op !== 'call' || bound.args.length !== 1) return false;
   if (bound.fn === 'arrayLength') return isNamed(bound.args[0]!, name);
-  return (bound.fn === 'u32' || bound.fn === 'i32') && boundIsLengthOf(bound.args[0]!, name);
+  return integerCastOf(bound) !== undefined && boundIsLengthOf(bound.args[0]!, name);
 }
 
 function countsEachIndexOf(loop: ForStmt, name: string): boolean {

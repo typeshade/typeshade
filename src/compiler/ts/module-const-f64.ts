@@ -4,6 +4,7 @@ import { foldIntLit, wrapInt } from '../../core/passes/opt/expr-utils.js';
 import type { LoweringScope } from './context.js';
 import { isConstEvaluableMathFn } from './math-alias.js';
 import { logicalTypeKey as typeKey } from './optional.js';
+import { castOf } from '../../core/ir/cast-of.js';
 
 export function foldF64ModuleConst(expr: Expr, scope: LoweringScope): number | undefined {
   const kind = typeKey(expr.type);
@@ -43,7 +44,7 @@ export function foldF64ModuleConst(expr: Expr, scope: LoweringScope): number | u
     }
     case 'call': {
       if (expr.declRef !== undefined) return undefined;
-      const conversion = ['f64', 'f32', 'i32', 'u32'].includes(expr.fn);
+      const conversion = castOf(expr) !== undefined;
       if (!conversion && !isConstEvaluableMathFn(expr.fn)) return undefined;
       const args: number[] = [];
       for (const arg of expr.args) {

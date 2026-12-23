@@ -124,6 +124,7 @@ import {
   type PlaceSpeller,
 } from './cpu-codegen/element-place.js';
 import { LoopRange } from './cpu-codegen/loop-range.js';
+import { saturatingCastOf } from './ir/cast-of.js';
 
 /** A value whose runtime shape is number[] (interpreter `isArr(v)` true):
  *  vec / vec64 / mat / array. Scalars, f64 (a native JS number here), bool are not. */
@@ -412,10 +413,7 @@ function callKind(e: Call, fnNames: ReadonlySet<string>): CallKind {
   // f32→u32/i32 SATURATES per WGSL — the SAME static-type branch the interpreter takes
   // (oracle.ts 'call'), baked at compile time so the twins stay bit-identical. Integer sources
   // fall through to the wrapping BUILTINS forms.
-  if (e.fn === 'u32' || e.fn === 'i32') {
-    const src = e.args[0]!.type;
-    if (src.kind === 'f64' || (src.kind === 'scalar' && src.scalar === 'f32')) return 'saturate';
-  }
+  if (saturatingCastOf(e) !== undefined) return 'saturate';
   // `transpose` needs the matrix's SHAPE, baked in here from the static type: a flat
   // column-major list cannot tell a mat2x3 from a mat3x2, and `BUILTINS.transpose` recovers its
   // dimension from the array length, which is only right for a square one (#149).
@@ -1137,7 +1135,9 @@ function emitCall(e: Call, S: FnCtx): Js {
       };
     }
     case 'saturate':
-      return { js: `${helper(S, e.fn === 'u32' ? 'u32Sat' : 'i32Sat')}(${args[0]})` };
+      return {
+        js: `${helper(S, saturatingCastOf(e) === 'u32' ? 'u32Sat' : 'i32Sat')}(${args[0]})`,
+      };
     case 'transpose': {
       const t = e.args[0]!.type as Extract<ShaderType, { kind: 'mat' }>;
       return {

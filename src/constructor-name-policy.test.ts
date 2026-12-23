@@ -22,6 +22,8 @@ import { parseSourceFile } from './compiler/ts/program/source-file.js';
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const TREES = ['core', 'compiler', 'language-service'];
 
+const ASKERS = ['core/ir/cast-of.ts', 'compiler/ts/abstract-const/constructor-callee.ts'];
+
 const CONSTRUCTOR = /^(f16|f32|i32|u32|f64|bool|array|vec[234]\w*|mat[234]\w*)$/;
 const IN_A_PATTERN = /\b[fiu]32\b|\[iu\]32|vec\[234\]|mat\[234\]/;
 const IMPORTED_TABLES = new Set(['SCALAR_CAST', 'VEC_CTOR', 'MAT_CTOR', 'TYPED_BUILTIN']);
@@ -191,21 +193,11 @@ const KNOWN: readonly string[] = [
   'compiler/ts/abstract-const/written-conversion.ts: WRITTEN_CONVERSION.test(n.expression.text)',
   "compiler/ts/abstract-const/written-syntax.ts: n.expression.getText() === 'i32'",
   'compiler/ts/initializer-type.ts: lookupTypeName(e.expression.text)',
-  'compiler/ts/lit-coerce.ts: STATED_TYPE.test(expr.fn)',
-  "compiler/ts/lit-coerce.ts: expr.fn === 'u32'",
-  "compiler/ts/lit-coerce.ts: part.fn === 'u32'",
-  "compiler/ts/loop-bound/float-exact.ts: e.fn === 'f32'",
-  "compiler/ts/loop-bound/float-exact.ts: e.fn === 'f64'",
-  "compiler/ts/loop-bound/fold-const.ts: expr.fn === 'f32'",
-  "compiler/ts/loop-bound/fold-const.ts: expr.fn === 'i32'",
-  "compiler/ts/loop-bound/fold-const.ts: expr.fn === 'u32'",
-  "compiler/ts/loop-bound/module-number.ts: over.fn === 'f32'",
   'compiler/ts/lower/control/for-header.ts: COUNTER_TYPES.includes(start.expression.text)',
   'compiler/ts/lower/expression-call.ts: MAT_CTOR[name]',
   'compiler/ts/lower/expression-call.ts: SCALAR_CAST[name]',
   'compiler/ts/lower/expression-call.ts: VEC_CTOR[name]',
   "compiler/ts/lower/expression-call.ts: name === 'array'",
-  'compiler/ts/lower/made-array/readable.ts: CASTS.has(e.fn)',
   'compiler/ts/lower/statement/pattern-element-source.ts: TYPE_CONSTRUCTOR.test(callee.text)',
   "compiler/ts/lower/statement/pattern-element-source.ts: callee.text === 'array'",
   'compiler/ts/lower/two-reading-consumer.ts: /^(u32|i32)$/.test(callee.text)',
@@ -216,53 +208,19 @@ const KNOWN: readonly string[] = [
   "compiler/ts/lower/written-shape.ts: callee === 'array'",
   "compiler/ts/lower/written-shape.ts: callee === 'i32'",
   "compiler/ts/lower/written-shape.ts: callee === 'u32'",
-  "compiler/ts/module-const-f64.ts: ['f64', 'f32', 'i32', 'u32'].includes(expr.fn)",
   "compiler/ts/rounded-float-lit.ts: n.expression.text === 'f32'",
-  "compiler/ts/untyped-integer.ts: amount.fn === 'u32'",
   "compiler/ts/written-literal.ts: ['i32', 'u32', 'f32'].includes(n.expression.text)",
-  "core/backends/glsl-int.ts: e.fn === 'i32'",
-  "core/backends/glsl-int.ts: e.fn === 'u32'",
-  "core/backends/glsl/settled-integers.ts: x.fn !== 'i32'",
-  "core/backends/glsl/settled-integers.ts: x.fn !== 'u32'",
-  "core/backends/glsl/settled-integers.ts: x.fn === 'u32'",
-  'core/backends/glsl/value-range.ts: CONVERSIONS.has(e.fn)',
   'core/backends/glsl/value-range.ts: CONVERSIONS.has(fn)',
-  "core/backends/wgsl/typed-constants.ts: e.fn !== 'f32'",
-  "core/backends/wgsl/typed-constants.ts: e.fn === 'i32'",
-  "core/backends/wgsl/typed-constants.ts: e.fn === 'u32'",
-  "core/cpu-codegen.ts: e.fn === 'i32'",
-  "core/cpu-codegen.ts: e.fn === 'u32'",
-  "core/debug/interp.ts: e.fn === 'i32'",
-  "core/debug/interp.ts: e.fn === 'u32'",
-  "core/emit.ts: e.fn === 'i32'",
-  "core/emit.ts: e.fn === 'u32'",
-  "core/oracle.ts: e.fn === 'i32'",
-  "core/oracle.ts: e.fn === 'u32'",
-  "core/passes/const-expr.ts: e.fn !== 'u32'",
-  "core/passes/const-value.ts: e.fn === 'i32'",
-  "core/passes/const-value.ts: e.fn === 'u32'",
-  "core/passes/fp64-lower/expr.ts: e.fn === 'f32'",
-  "core/passes/fp64-lower/expr.ts: e.fn === 'f64'",
-  "core/passes/fp64-lower/expr.ts: e.fn === 'i32'",
-  "core/passes/fp64-lower/expr.ts: e.fn === 'u32'",
-  "core/passes/fp64-lower/pair.ts: x.fn === 'f64'",
-  "core/passes/kernel-lower-ir/element-locals.ts: bound.fn === 'i32'",
-  "core/passes/kernel-lower-ir/element-locals.ts: bound.fn === 'u32'",
-  "core/passes/kernel-stores.ts: e.fn === 'u32'",
-  "core/passes/opt/const-fold.ts: e.fn !== 'f32'",
-  "core/passes/opt/const-fold.ts: e.fn !== 'i32'",
-  "core/passes/opt/const-fold.ts: e.fn !== 'u32'",
   'core/passes/opt/if-convert/pure.ts: PURE_CALLS.has(e.fn)',
-  "core/passes/parallel-loop/expression-equality.ts: e.fn === 'i32'",
-  "core/passes/parallel-loop/expression-equality.ts: e.fn === 'u32'",
 ];
 
 describe('a match of a constructor name on a call asks for the declaration (Rule 9.5)', () => {
+  const files = TREES.flatMap((tree) => sourceFiles(join(ROOT, tree)))
+    .map((path) => relative(ROOT, path).split(sep).join('/'))
+    .filter((file) => !ASKERS.includes(file));
   const found = [
     ...new Set(
-      TREES.flatMap((tree) => sourceFiles(join(ROOT, tree))).flatMap((path) =>
-        constructorMatchesIn(relative(ROOT, path).split(sep).join('/'), readFileSync(path, 'utf8')),
-      ),
+      files.flatMap((file) => constructorMatchesIn(file, readFileSync(join(ROOT, file), 'utf8'))),
     ),
   ].sort();
 

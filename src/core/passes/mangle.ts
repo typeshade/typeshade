@@ -56,6 +56,7 @@ import { mapExpr } from './opt/ir-transform.js';
 import { bodyHasRaw } from './opt/dce.js';
 import { renameWorkgroupSizeNames } from '../ir/workgroup.js';
 import { RESERVED_WORDS } from '../reserved-words.js';
+import { callsBuiltin } from '../builtin-ids.js';
 
 /** What {@link mangleModule} returns: the renamed module, and the map to read it back with.
  *
@@ -235,7 +236,8 @@ export function mangleModule(m: ModuleDecl): MangleResult {
     (e: Expr): Expr =>
       mapExpr(e, (x) => {
         let y: Expr = x;
-        if (y.op === 'call' && fnMap.has(y.fn)) y = { ...y, fn: fnMap.get(y.fn)! };
+        if (y.op === 'call' && fnMap.has(y.fn) && !callsBuiltin(y))
+          y = { ...y, fn: fnMap.get(y.fn)! };
         else if (y.op === 'constref' && constMap.has(y.name))
           y = { ...y, name: constMap.get(y.name)! };
         else if ((y.op === 'varref' || y.op === 'param') && locals.has(y.name))

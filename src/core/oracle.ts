@@ -60,6 +60,7 @@ import {
   placeAt,
   slotPlace,
 } from './cpu-runtime/located.js';
+import { saturatingCastOf } from './ir/cast-of.js';
 
 // Preserve the historical `typeshade` oracle surface: the value-model
 // types + the builtin/stub name sets moved to cpu-runtime.ts (single authority),
@@ -229,11 +230,9 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
       // cpu-runtime's f32To*Sat). The value alone cannot tell the sources apart,
       // so branch on the ARG's static type; cpu-codegen bakes the same branch at
       // compile time, keeping the twins bit-identical.
-      if (e.fn === 'u32' || e.fn === 'i32') {
-        const src = e.args[0]!.type;
-        if (src.kind === 'f64' || (src.kind === 'scalar' && src.scalar === 'f32')) {
-          return e.fn === 'u32' ? f32ToU32Sat(args[0] as number) : f32ToI32Sat(args[0] as number);
-        }
+      const cast = saturatingCastOf(e);
+      if (cast !== undefined) {
+        return cast === 'u32' ? f32ToU32Sat(args[0] as number) : f32ToI32Sat(args[0] as number);
       }
       // `transpose` needs the matrix's SHAPE, and a flat column-major list cannot carry it:
       // six numbers are a mat2x3 or a mat3x2, and the two transpose to different things. The

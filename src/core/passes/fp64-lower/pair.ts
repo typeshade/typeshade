@@ -5,6 +5,7 @@ import { splitF64 } from '../../fp64/df64-lib.js';
 import { intElemOf, keyOf } from '../opt/expr-utils.js';
 import { exprHasEffect } from '../effects.js';
 import type { LowerCtx } from './context.js';
+import { castOf } from '../../ir/cast-of.js';
 
 const litF32 = (v: number): Expr => ({ op: 'lit', type: f32T, value: v });
 export const pairLit = (v: number): Expr => {
@@ -87,7 +88,8 @@ export const oneValue = (a: Expr, b: Expr, ctx: LowerCtx): boolean =>
   typeKey(a.type) === typeKey(b.type) && keyOf(a) === keyOf(b) && !exprHasEffect(a, ctx.writes);
 
 function literalValue(x: Expr): number | undefined {
-  if (x.op === 'call' && x.fn === 'f64' && x.args.length === 1) return literalValue(x.args[0]!);
+  if (x.op === 'call' && castOf(x) === 'f64' && x.args.length === 1)
+    return literalValue(x.args[0]!);
   if (x.op !== 'lit' || typeof x.value !== 'number') return undefined;
   return isF64(x.type) || (x.type.kind === 'scalar' && x.type.scalar === 'f32')
     ? x.value

@@ -8,6 +8,7 @@ import { constValue, type Env } from '../../passes/const-value.js';
 import { comesFromModuleConstant } from '../../passes/constant-literals.js';
 import { declaredNames } from '../../passes/kernel-lower-ir/names.js';
 import { keyOf } from '../../passes/opt/expr-utils/key.js';
+import { castOf, integerCastOf } from '../../ir/cast-of.js';
 
 type Reader = 'rounds' | 'compares' | 'i32' | 'u32';
 
@@ -42,7 +43,7 @@ function isAbstractFloat(e: Expr): boolean {
     case 'call':
       return (
         e.declRef === undefined &&
-        e.fn !== 'f32' &&
+        castOf(e) !== 'f32' &&
         e.args.length > 0 &&
         isAbstractFloat(e.args[0]!) &&
         e.args.every((a) => (isF32(a.type) ? isAbstractFloat(a) : isConstant(a)))
@@ -73,8 +74,7 @@ function hasOneValue(e: Expr, reader: Reader): boolean {
 
 function readerOf(e: Expr): Reader {
   if (e.op === 'compare' && isAbstractFloat(e.a) && isAbstractFloat(e.b)) return 'compares';
-  const converts = e.op === 'call' && e.declRef === undefined && e.args.length === 1;
-  return converts && (e.fn === 'i32' || e.fn === 'u32') ? e.fn : 'rounds';
+  return (e.op === 'call' && e.args.length === 1 ? integerCastOf(e) : undefined) ?? 'rounds';
 }
 
 type Bind = (literal: Expr) => Expr;

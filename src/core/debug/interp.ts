@@ -51,6 +51,7 @@ import {
   matrixSlot,
   type Place,
 } from '../cpu-runtime/column-element.js';
+import { saturatingCastOf } from '../ir/cast-of.js';
 export type {
   StepFrame,
   StepEvent,
@@ -162,11 +163,9 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
         });
         return undefined as unknown as CpuValue;
       }
-      if (e.fn === 'u32' || e.fn === 'i32') {
-        const src = e.args[0]!.type;
-        if (src.kind === 'f64' || (src.kind === 'scalar' && src.scalar === 'f32')) {
-          return e.fn === 'u32' ? f32ToU32Sat(args[0] as number) : f32ToI32Sat(args[0] as number);
-        }
+      const cast = saturatingCastOf(e);
+      if (cast !== undefined) {
+        return cast === 'u32' ? f32ToU32Sat(args[0] as number) : f32ToI32Sat(args[0] as number);
       }
       if (e.declRef === undefined && e.fn === 'transpose') {
         const t = e.args[0]!.type;

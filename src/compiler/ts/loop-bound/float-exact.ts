@@ -9,6 +9,7 @@ import { writtenValueOf } from '../typed-float-lit.js';
 import { BUILTINS } from '../../../core/cpu-runtime.js';
 import { isConstEvaluableMathFn } from '../math-alias.js';
 import { foldConstNumber } from './fold-const.js';
+import { castOf } from '../../../core/ir/cast-of.js';
 
 export interface OneNumber {
   readonly held: number;
@@ -73,8 +74,9 @@ function overInfinity(fn: string, values: readonly number[]): number | undefined
 function callReading(e: Expr & { op: 'call' }, scope: LoweringScope): Reading | undefined {
   const args = e.args.map((a) => read(a, scope));
   if (args.length === 0 || !args.every((a) => a !== undefined)) return undefined;
-  if (e.fn === 'f32') return readingOf(e.type, args[0]!.held, Math.fround(args[0]!.written));
-  if (e.fn === 'f64') return readingOf(e.type, args[0]!.held, args[0]!.written);
+  const cast = castOf(e);
+  if (cast === 'f32') return readingOf(e.type, args[0]!.held, Math.fround(args[0]!.written));
+  if (cast === 'f64') return readingOf(e.type, args[0]!.held, args[0]!.written);
   const over = (value: (a: Reading) => number): number | undefined => {
     const values = args.map((a) => value(a!));
     if (isF32(e.type) && !values.every(Number.isFinite)) return overInfinity(e.fn, values);

@@ -9,6 +9,7 @@
 // Not exported from the package (`src/index.ts` does not reach this file): it is what the passes
 // ask, where `isKnownIntrinsic` (public) leaves out the ids a pre-emit pass rewrites away.
 
+import type { Expr } from './ir/nodes.js';
 import { INTRINSICS, PORTABLE_INTRINSICS, PRE_EMIT_INTRINSICS } from './intrinsics.js';
 
 /** Every id a builtin call can carry: a registry entry, an identity-spelled builtin, and one a
@@ -26,3 +27,6 @@ export const BUILTIN_IDS: ReadonlySet<string> = new Set([
  *  @param name The `call` id to test.
  */
 export const isBuiltinId = (name: string): boolean => BUILTIN_IDS.has(name);
+
+export const callsBuiltin = (e: Expr & { op: 'call' }): boolean =>
+  e.declRef === undefined && isBuiltinId(e.fn);
