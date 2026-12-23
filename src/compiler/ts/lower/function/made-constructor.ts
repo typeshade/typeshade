@@ -15,7 +15,6 @@ export function fillMadeConstructor(
   sayInitializers: InitializersSaid,
 ): void {
   if (ctor.receiver === undefined) return;
-  scope.setOwner(ctor.stub);
   const from = diagnostics.length;
   (ctor.stub as { body: readonly Stmt[] }).body = [
     ...ctorPrologue(ctor.receiver, scope, sourceFile, diagnostics),

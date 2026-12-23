@@ -117,6 +117,8 @@ export function liftCaptures(
           target === undefined ? undefined : viewedCaptures(file, l.fn.stub.name, target.name);
         if (target !== undefined) {
           theirs = viewed ?? capturesOf(target);
+        } else if (isParameterDeclaration(g)) {
+          theirs = [g];
         } else {
           const around = functionAround(g);
           const owner = around === undefined ? undefined : l.around.get(around);

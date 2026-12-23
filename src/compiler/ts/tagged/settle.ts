@@ -9,6 +9,7 @@ import { settleLostClasses } from './lost-classes.js';
 import { settleTags } from './state.js';
 import { settleFunctionValues } from '../function-values/state.js';
 import { settleCells } from '../function-values/cells/registry.js';
+import { settleStoredFields } from '../structs/stored-fields.js';
 import { settleLiteralClasses } from '../object-classes/registry.js';
 
 export function settleAll(
@@ -18,11 +19,13 @@ export function settleAll(
 ): boolean {
   const lost = settleLostClasses(sourceFile);
   const cellsChanged = settleCells(sourceFile);
+  const fieldsChanged = settleStoredFields(sourceFile);
   const classesChanged = settleTags(sourceFile) || lost.again;
   const tagsChanged =
     classesChanged ||
     settleFunctionValues(sourceFile) ||
     settleLiteralClasses(sourceFile) ||
+    fieldsChanged ||
     cellsChanged;
   if (!tagsChanged) {
     refuseTaggedHostLayouts(sourceFile, result as CompileTsSourceResult);

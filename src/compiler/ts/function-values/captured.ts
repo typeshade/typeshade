@@ -20,7 +20,7 @@ import { isOuterThis } from '../lower/this-owner.js';
 import { writesOf, writtenAfter } from '../object-classes/captures.js';
 import { optionalInner } from '../optional/registry.js';
 import { isFunctionValue } from './registry.js';
-import { slotLayoutOf, type CaptureSlot } from './state.js';
+import { heldSlotTypes, type CaptureSlot } from './state.js';
 import { markValueRefusals } from './value-refusals.js';
 import { cellIndexName } from './cells/index-names.js';
 import { isCelled, newCell, noteCelled, wantCell } from './cells/registry.js';
@@ -245,7 +245,7 @@ export function holdsItself(
     if (seen.has(t.name)) return false;
     seen.add(t.name);
     const inner = isFunctionValue(t)
-      ? slotLayoutOf(sourceFile, t.name).slots
+      ? heldSlotTypes(sourceFile, t.name)
       : (structByName(t.name)?.fields.map((f) => f.type) ?? []);
     return inner.some(holds);
   };

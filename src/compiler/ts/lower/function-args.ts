@@ -37,6 +37,7 @@ import { captureArguments } from './local-functions/captures.js';
 import { capturesReachedByReads, reachedCaptures } from './local-functions/reached-captures.js';
 import { constructorCallbackMessage, isValueConstructor } from './constructors.js';
 import { misfit } from './function-types.js';
+import { isFunctionValue } from '../function-values/registry.js';
 import { genericInstanceFor } from '../function-values/generic-instance.js';
 import { askResultOf, resultCopyOf } from '../use-inference.js';
 import { isAsyncOrGenerator } from '../semantic/async-generator.js';
@@ -47,6 +48,7 @@ import { isMadeFunction, type FunctionArgument } from '../function-values/made-f
 import { writtenArgumentsOf } from '../syntax/written-arguments.js';
 import { declaresParamDefault } from './param-defaults.js';
 import { namedCallee } from './local-functions/named-callee.js';
+import { takingFewer } from '../function-values/fewer-parameters.js';
 
 function push(
   diagnostics: TsCompilerDiagnostic[],
@@ -73,7 +75,8 @@ const capturesOfHanded =
   (scope: LoweringScope) =>
   (param: Node): readonly CaptureKey[] => {
     const called = functionOfDeclaration(param, scope);
-    return called === undefined ? [] : scope.capturesOf(called.name);
+    if (called !== undefined) return scope.capturesOf(called.name);
+    return isFunctionValue(scope.bindingOfDeclaration(param)?.type) ? [param] : [];
   };
 
 function writtenAt(site: Node, scope: LoweringScope, keys: readonly CaptureKey[]): CaptureKey[] {
@@ -183,6 +186,10 @@ export function functionArgument(
       const captured = fileFunctionsOf(scope.calleeTable()).captures.get(decl.name)?.length ?? 0;
       const own = decl.params.slice(captured).map((p) => p.type);
       const asked = shape.ret !== undefined && askResultOf(decl, x, sourceFile, shape.ret);
+      const fewer = takingFewer(x, decl, captured, shape, asked ? shape.ret! : decl.ret);
+      if (fewer !== undefined) {
+        return liftWritten(fewer, shape, pname, scope, sourceFile, diagnostics);
+      }
       const why = misfit(own, asked ? shape.ret! : decl.ret, shape, (i) =>
         declaresParamDefault(decl, captured + i),
       );

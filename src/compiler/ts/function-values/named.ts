@@ -3,7 +3,7 @@ import { isIdentifier } from 'typescript/ast/is';
 import type { Identifier, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { f32T, type ShaderType } from '../../../core/ir/types.js';
-import type { LoweringScope } from '../context.js';
+import { authorTypeText, type LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { emittedCallee } from '../emitted-callee.js';
 import { emittedMemberAt } from '../file-function.js';
@@ -15,6 +15,8 @@ import { misfitParameters } from '../lower/function-types.js';
 import { declaresParamDefault } from '../lower/param-defaults.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { namedCallee } from '../lower/local-functions/named-callee.js';
+import { takingFewer } from './fewer-parameters.js';
+import { lowerWrittenFunctionValue } from './written-function.js';
 
 function fitsSignature(
   own: FuncDecl['params'],
@@ -73,7 +75,16 @@ export function lowerNamedFunctionValue(
     return undefined;
   }
   if (!functionValueEligible(decl)) return undefined;
-  const own = decl.params.slice(scope.capturesOf(decl.name).length);
+  const captured = scope.capturesOf(decl.name).length;
+  const own = decl.params.slice(captured);
+  if (signature !== undefined && isIdentifier(node) && namedCallee(node, scope) === decl) {
+    const asked = askResultOf(decl, node, sourceFile, signature.ret);
+    const shape = { ...signature, text: authorTypeText(contextual!) };
+    const fewer = takingFewer(node, decl, captured, shape, asked ? signature.ret : decl.ret!);
+    if (fewer !== undefined) {
+      return lowerWrittenFunctionValue(fewer, contextual, sourceFile, scope, diagnostics);
+    }
+  }
   if (
     signature !== undefined &&
     fitsSignature(own, decl, scope.capturesOf(decl.name).length, signature) &&
