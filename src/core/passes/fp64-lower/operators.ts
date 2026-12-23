@@ -9,8 +9,9 @@ import { exactScaleOf } from './literals.js';
 import { BINOP_HELPER, mapType } from './mapping.js';
 import { callHelper, oneValue, operandWalk, pairOperand } from './pair.js';
 import { productSum, type Binop } from './product-sums.js';
-import { readUnderScale, type InfinityReadBy } from './scale.js';
+import { readUnderScale, scaledColumns, type InfinityReadBy } from './scale.js';
 import { holdsF64 } from './usage.js';
+import { isRepeatable } from './words.js';
 
 type Unop = Extract<Expr, { op: 'unop' }>;
 
@@ -47,7 +48,11 @@ function matrixBinop(e: Binop, ctx: LowerCtx, walk: Walk): Expr {
       'SD0041',
       `binary op '${e.bop}' on ${typeKey(e.a.type)} and ${typeKey(e.b.type)}`,
     );
-  const args = [walk(m), pairOperand(s, walk)];
+  const scale = exactScaleOf(e);
+  const matrix = walk(m);
+  if (scale !== undefined && isRepeatable(matrix))
+    return scaledColumns(matrix, m.type, scale.by, ctx);
+  const args = [matrix, pairOperand(s, walk)];
   return callHelper(ctx, `df64_m${shapeName(m.type)}_scale`, mapType(m.type), args);
 }
 

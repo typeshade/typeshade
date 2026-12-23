@@ -62,6 +62,10 @@ describe('a function that fits neither reading', () => {
       'TS8003',
       'Type mismatch: cannot += f32 and bool. Types must match, or cast with f32()/i32()/u32().',
     );
-    bothRefuse(adding('f64'), 'TS8003', 'Type mismatch: cannot += f64 and bool. Types must match.');
+    bothRefuse(
+      adding('f64'),
+      'TS8003',
+      'Type mismatch: cannot += f64 and bool. Types must match, or cast with f64()/i32()/u32().',
+    );
   });
 });

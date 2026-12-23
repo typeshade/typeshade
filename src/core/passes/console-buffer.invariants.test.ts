@@ -3,6 +3,7 @@ import { compile } from '../../compiler/ts/compile.js';
 import { compileModule } from '../oracle.js';
 import { decodeConsole } from '../console.js';
 import { consoleBuffer, CONSOLE_NAMES, CONSOLE_ENTRY_HEADER } from './console-buffer.js';
+import { fp64Lower, type Fp64Flavor } from './fp64-lower.js';
 
 const kernel = (body: string, prelude = ''): string => `"use typeshade";
 declare const out: storage<array<f32>, "read_write">;
@@ -18,10 +19,17 @@ interface Buf {
   words: number[];
 }
 
-function run(src: string, capacity: number): { buf: Buf; events: unknown[]; dropped: number } {
+function run(
+  src: string,
+  capacity: number,
+  flavor?: Fp64Flavor,
+): { buf: Buf; events: unknown[]; dropped: number } {
   const { module, log } = consoleBuffer(compile(src).module);
   if (!log) throw new Error('nothing recorded');
-  const cpu = compileModule(module);
+  const cpu =
+    flavor === undefined
+      ? compileModule(module)
+      : compileModule(fp64Lower(module, { flavor }), { precision: 'f32' });
   cpu.setBinding('out', new Array(4).fill(0));
   const buf: Buf = { cursor: 0, dropped: 0, words: new Array<number>(capacity).fill(0) };
   cpu.setBinding(CONSOLE_NAMES.binding, buf as never);
@@ -38,17 +46,24 @@ describe('console buffer invariants', () => {
     expect(r.buf.words[CONSOLE_ENTRY_HEADER]).toBe(0xfffffff9);
   });
 
-  it('writes an f64 as its high word, then the residual of its narrowing as the low word', () => {
+  it('writes the two words of an f64 as they are', () => {
     const src = kernel(`  const x: f64 = f64(f32(gid.x) + 1.) / f64(3.);\n  console.log(x);`);
     const r = run(src, 64);
     expect((r.events[0] as number[])[0]).toBeCloseTo(1 / 3, 6);
     const wgsl = compile(src, { console: 'gpu' }).wgsl!;
-    expect(wgsl).toContain('_console.words[_console_0] = bitcast<u32>(df64_narrow(x));');
-    expect(wgsl).toContain(
-      '_console.words[(_console_0 + 1u)] = ' +
-        'bitcast<u32>(df64_narrow(df64_sub(x, vec2<f32>(df64_narrow(x), 0.0), _fp64_g)));',
-    );
+    expect(wgsl).toContain('_console.words[_console_0] = bitcast<u32>(x.x);');
+    expect(wgsl).toContain('_console.words[(_console_0 + 1u)] = bitcast<u32>(x.y);');
   });
+
+  it.each(['float', 'integer'] as const)(
+    'gives an infinite f64 back as it is on the %s flavour',
+    (flavor) => {
+      const src = kernel(`  const z = f64(f32(gid.x));
+  console.log(1. / z, -1. / z, z / z, vec2f64(z + 0.5, 2. / z));`);
+      const { events } = run(src, 64, flavor);
+      expect(events).toEqual([[Infinity, -Infinity, NaN, [0.5, Infinity]]]);
+    },
+  );
 
   it('evaluates each argument once, in order, before the reservation', () => {
     const src = kernel(

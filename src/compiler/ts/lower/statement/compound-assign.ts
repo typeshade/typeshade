@@ -32,7 +32,8 @@ import { finishAccessorWrite, lowerAccessorTarget, refuseReadonlyWrite } from '.
 import type { AccessorTarget } from '../class-access/accessor-target.js';
 import { isOptional } from '../../optional.js';
 import { refuseOptionalUse } from '../optional-values.js';
-import { broadcastResultType, numericMismatch, retargetLit } from '../../numeric.js';
+import { numericMismatch, retargetLit } from '../../numeric.js';
+import { broadcastResultType } from '../../operand-types.js';
 import { holdsDoubles, widenToDouble } from '../../widen-to-double.js';
 import {
   fitsTarget,

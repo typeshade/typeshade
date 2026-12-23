@@ -423,7 +423,7 @@ export function root(): f64 { const r: f64 = Math.sqrt(2); return r; }
     bothRefuse(
       `"use typeshade";\nexport function k(): f64 { const r: f64 = Math.fround(0.1); return r; }\n`,
       'TS8003',
-      'Type mismatch: cannot let/const r f64 and f32. Types must match.',
+      'Type mismatch: cannot let/const r f64 and f32. An f32 is not widened here; convert it with f64(x).',
     );
   });
 

@@ -1,9 +1,10 @@
+import type { Shape } from '../../fp64/df64-lib/matrix.js';
 import type { Width } from '../../fp64/df64-lib/vector-types.js';
 import type { Expr } from '../../ir/nodes.js';
 import { typeKey, vec2fT, type ShaderType } from '../../ir/types.js';
 import { intElemOf } from '../opt/expr-utils.js';
 import type { LowerCtx } from './context.js';
-import { vec64StructT } from './mapping.js';
+import { mat64StructT, vec64StructT } from './mapping.js';
 import { callHelper, litF32 } from './pair.js';
 import { eachWord, wordsOf } from './words.js';
 
@@ -72,4 +73,13 @@ export function scaledVector(
     eachWord(type, [words], ([word]) => times(word!, by)) ??
     callHelper(ctx, `df64_v${n}_scale`, type, [vector, litF32(by)])
   );
+}
+
+export function scaledColumns(matrix: Expr, shape: Shape, by: number, ctx: LowerCtx): Expr {
+  const type = vec64StructT(shape.rows);
+  const args = Array.from({ length: shape.cols }, (_, j): Expr => {
+    const column: Expr = { op: 'member', type, base: matrix, field: `c${j}` };
+    return scaledVector(column, shape.rows, by, 'bothWords', ctx);
+  });
+  return { op: 'construct', type: mat64StructT(shape), args };
 }

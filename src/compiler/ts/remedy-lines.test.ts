@@ -125,6 +125,18 @@ describe('the type a remedy spells is the one an author writes', () => {
       names: 'declare const dv: storage<array<vec2f64>, "read_write">',
     },
     {
+      what: 'a lane of a vector of doubles',
+      decl: 'declare const dv: storage<array<vec2f64>, "read">',
+      body: 'dv[gid.x].x = 1.',
+      names: 'declare const dv: storage<array<vec2f64>, "read_write">',
+    },
+    {
+      what: 'a column of a matrix of doubles',
+      decl: 'declare const md: storage<mat3<f64>, "read">',
+      body: 'md[0] = vec3f64(1., 2., 3.)',
+      names: 'declare const md: storage<mat3x3<f64>, "read_write">',
+    },
+    {
       what: 'a struct',
       decl: 'declare const p: storage<Params, "read">',
       body: 'p.scale = 1.',
@@ -457,13 +469,6 @@ describe('a refusal names no line when it could not make the line good', () => {
       expect(errorsOf(write(row.writable, row.body))).toEqual(messages);
     });
   }
-
-  it('takes a lane and a column of doubles as a place when the binding is writable', () => {
-    const lane = 'declare const dv: storage<array<vec2f64>, "read_write">';
-    const column = 'declare const md: storage<mat3<f64>, "read_write">';
-    expect(errorsOf(write(lane, 'dv[0].x = f64(1.)'))).toEqual([]);
-    expect(errorsOf(write(column, 'md[0] = vec3f64(f64(1.), f64(2.), f64(3.))'))).toEqual([]);
-  });
 
   const recovered: readonly { what: string; decl: string; body: string; first: string }[] = [
     {

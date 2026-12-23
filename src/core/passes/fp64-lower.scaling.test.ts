@@ -7,6 +7,7 @@ import {
   u32T,
   boolT,
   vec3f64T,
+  mat2f64T,
   type Expr,
   type ModuleDecl,
   type ShaderType,
@@ -259,6 +260,30 @@ describe('the planes of a vec64 scale', () => {
     };
     const out = returned(rawModule([['v', vec3f64T]], quotient));
     expect(out).toMatchObject({ op: 'call', fn: 'df64_v3_div' });
+  });
+});
+
+describe('the columns of a matrix scale', () => {
+  const m = param('m', mat2f64T);
+  const scaled = (matrix: Expr, s: number): Expr =>
+    returned(rawModule([['m', mat2f64T]], times(matrix, lit(f64T, s))));
+  const columns = (e: Expr): readonly Expr[] => (e.op === 'construct' ? e.args : []);
+
+  it('scales the words of each column of a named matrix, from either side', () => {
+    const half = columns(scaled(m, 0.5));
+    expect(half).toHaveLength(2);
+    expect(half.every((c) => columns(c).length === 2 && columns(c).every(isScaled))).toBe(true);
+    const fromLeft: Expr = { ...times(lit(f64T, 0.5), m), type: mat2f64T } as Expr;
+    expect(returned(rawModule([['m', mat2f64T]], fromLeft))).toEqual(scaled(m, 0.5));
+  });
+
+  it('calls df64_vN_scale for each column where the scale grows', () => {
+    expect(columns(scaled(m, 4)).map(isScaledByCall)).toEqual([true, true]);
+  });
+
+  it('calls df64_mN_scale for a computed matrix and for another number', () => {
+    expect(calls(scaled(times(m, m), 0.5), /^df64_m2_scale$/)).toBe(true);
+    expect(calls(scaled(m, 3), /^df64_m2_scale$/)).toBe(true);
   });
 });
 

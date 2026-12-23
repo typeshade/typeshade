@@ -69,7 +69,7 @@ describe('a declared f64 position takes a written number and no call', () => {
     bothRefuse(
       fn('f64', 'const k: f64 = f32(0.1); return k;'),
       'TS8003',
-      'Type mismatch: cannot let/const k f64 and f32. Types must match.',
+      'Type mismatch: cannot let/const k f64 and f32. An f32 is not widened here; convert it with f64(x).',
     );
   });
 
@@ -77,7 +77,7 @@ describe('a declared f64 position takes a written number and no call', () => {
     bothRefuse(
       fn('f64', 'const k: f64 = (f32(0.1)); return k;'),
       'TS8003',
-      'Type mismatch: cannot let/const k f64 and f32. Types must match.',
+      'Type mismatch: cannot let/const k f64 and f32. An f32 is not widened here; convert it with f64(x).',
     );
   });
 

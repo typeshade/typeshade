@@ -2,7 +2,7 @@
 
 import { logicalTypeKey as typeKey } from './optional.js';
 import type { Expression } from 'typescript/ast';
-import type { BinOp, Expr } from '../../core/ir/nodes.js';
+import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import {
   boolT,
@@ -19,6 +19,8 @@ import { fitsTarget, foldNumericLit, retargetIntLit } from './lit-coerce.js';
 import { retargetF64DeclaredLit } from './written-literal.js';
 import { holdsDoubles } from './widen-to-double.js';
 import { authorTypeText } from './context.js';
+import { mixedPrecisionMismatch, takesEitherSide } from './mixed-precision.js';
+import { arithmeticOf } from './operand-types.js';
 import { F32_MAX } from '../../core/f32-max.js';
 import { wrapInt } from '../../core/passes/opt/expr-utils.js';
 import { noteDemand } from './use-inference.js';
@@ -36,6 +38,8 @@ export function isNumericScalarType(t: ShaderType): boolean {
   return k === 'f32' || k === 'i32' || k === 'u32';
 }
 
+const isNumber = (t: ShaderType): boolean => isNumericScalarType(t) || isF64(t);
+
 export function literalPeerType(peer: ShaderType): ShaderType {
   if (isVec(peer)) return peer.elem === 'f32' ? f32T : peer.elem === 'i32' ? i32T : u32T;
   return peer;
@@ -51,45 +55,7 @@ export function retargetChoiceArm(expr: Expr, node: Expression, peer: ShaderType
   return isF64(peer) ? retargetLit(expr, node, peer) : retargetIntLit(expr, node, peer);
 }
 
-const BROADCAST_OPS: ReadonlySet<BinOp> = new Set<BinOp>(['+', '-', '*', '/', '%']);
-
-export function broadcastResultType(
-  left: ShaderType,
-  right: ShaderType,
-  bop: BinOp,
-): ShaderType | undefined {
-  if (!BROADCAST_OPS.has(bop)) return undefined;
-  const [vec, other] = isVec(left) || isVec64(left) ? [left, right] : [right, left];
-  if (isVec(vec)) return isScalar(other) && other.scalar === vec.elem ? vec : undefined;
-  if (isVec64(vec)) {
-    return isF64(other) || (isScalar(other) && other.scalar === 'f32') ? vec : undefined;
-  }
-  return undefined;
-}
-
 const VEC_CTOR_SUFFIX: Readonly<Record<string, string>> = { f32: '', i32: 'i', u32: 'u' };
-
-const takesEitherSide = (op: string): boolean => op === 'compare' || BROADCAST_OPS.has(op as BinOp);
-
-function vectorOfDoublesMismatch(
-  op: string,
-  left: ShaderType,
-  right: ShaderType,
-): string | undefined {
-  const [doubles, other] = isVec64(left) ? [left, right] : [right, left];
-  if (!isVec64(doubles) || !(isVec64(other) || isVec(other))) return undefined;
-  if (other.n !== doubles.n) return 'Vectors must have the same size.';
-  const narrows = doubles === right && !takesEitherSide(op);
-  const reason =
-    isVec64(other) || other.elem !== 'f32'
-      ? 'Vectors must have the same element type'
-      : narrows
-        ? 'A vector of doubles is not narrowed to a vector of f32'
-        : 'A vector of f32 is not widened to a vector of doubles';
-  return narrows
-    ? `${reason}; convert the value with ${authorTypeText(left)}(x).`
-    : `${reason}; convert it with ${authorTypeText(doubles)}(x).`;
-}
 
 export function numericMismatch(op: string, left: ShaderType, right: ShaderType): string {
   const lk = typeKey(left);
@@ -132,31 +98,22 @@ export function numericMismatch(op: string, left: ShaderType, right: ShaderType)
         : `Cast one side per component, e.g. a ${example} ${rebuilt}.`)
     );
   }
-  const doubles = vectorOfDoublesMismatch(op, left, right);
-  if (doubles !== undefined) return `Type mismatch: cannot ${op} ${pair}. ${doubles}`;
-  const splatted = (t: ShaderType): boolean => isF64(t) || (isScalar(t) && t.scalar === 'f32');
-  const vec64 =
-    isVec64(left) && splatted(right)
-      ? left
-      : isVec64(right) && splatted(left) && op === 'compare'
-        ? right
-        : undefined;
-  if (vec64 !== undefined) {
+  const mixed = mixedPrecisionMismatch(op, left, right);
+  if (mixed !== undefined) return `Type mismatch: cannot ${op} ${pair}. ${mixed}`;
+  const [vec64, lane] = isVec64(left) ? [left, right] : [right, left];
+  if (isVec64(vec64) && isNumber(lane) && (vec64 === left || takesEitherSide(op))) {
     return (
       `Type mismatch: cannot ${op} ${pair}. ` +
-      `A vector of doubles combines with a scalar only through + - * / %; ` +
-      `splat the scalar with vec${vec64.n}f64(f64(x)) to get a vector.`
+      (!isF64(lane) && typeKey(lane) !== 'f32' && arithmeticOf(op) !== undefined
+        ? `A vector takes a scalar of its own element type. Cast the scalar: f64(x).`
+        : `A vector of doubles combines with a scalar only through + - * / %; ` +
+          `splat the scalar with vec${vec64.n}f64(f64(x)) to get a vector.`)
     );
   }
   const [vec, scalar] = isVec(left) ? [left, right] : [right, left];
-  if (
-    isVec(vec) &&
-    isScalar(scalar) &&
-    scalar.scalar in VEC_CTOR_SUFFIX &&
-    !(assign && vec === right)
-  ) {
+  if (isVec(vec) && isNumber(scalar) && !(assign && vec === right)) {
     const splat = `vec${vec.n}${VEC_CTOR_SUFFIX[vec.elem]}(x)`;
-    if (scalar.scalar === vec.elem) {
+    if (typeKey(scalar) === vec.elem) {
       return (
         `Type mismatch: cannot ${op} ${pair}. ` +
         `A vector combines with a scalar of its element type only through + - * / %; ` +
@@ -168,8 +125,9 @@ export function numericMismatch(op: string, left: ShaderType, right: ShaderType)
       `Cast the scalar: ${vec.elem}(x).`
     );
   }
-  if (isScalar(left) && isScalar(right)) {
-    return `Type mismatch: cannot ${op} ${pair}. Types must match, or cast with f32()/i32()/u32().`;
+  if ([left, right].every((t) => isScalar(t) || isF64(t))) {
+    const cast = isF64(left) || isF64(right) ? 'f64' : 'f32';
+    return `Type mismatch: cannot ${op} ${pair}. Types must match, or cast with ${cast}()/i32()/u32().`;
   }
   return `Type mismatch: cannot ${op} ${pair}. Types must match.`;
 }

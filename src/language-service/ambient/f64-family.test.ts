@@ -95,7 +95,8 @@ describe('the forms that stay refused', () => {
     [
       'a matrix of doubles as a matrix of f32',
       'const r: mat2 = m;',
-      'TS8003: Type mismatch: cannot let/const r mat2x2 and mat2x2<f64>. Types must match.',
+      'TS8003: Type mismatch: cannot let/const r mat2x2 and mat2x2<f64>. A matrix of doubles is not ' +
+        'narrowed to a matrix of f32; convert the value with mat2x2(x).',
     ],
     [
       'a non-square matrix of doubles',

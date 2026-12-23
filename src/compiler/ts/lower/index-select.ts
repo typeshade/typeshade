@@ -50,7 +50,8 @@ import {
 import { foldConstValue } from '../loop-bound/fold-const.js';
 import { foldIndexConst } from '../index-bound.js';
 import { vectorCtorType } from './expression-call/vector-ctor.js';
-import { widenToDouble } from '../widen-to-double.js';
+import { productType } from '../operand-types.js';
+import { holdsDoubles, widenToDouble } from '../widen-to-double.js';
 import { carriedOf } from '../inferred-origin.js';
 
 export function lowerIndex(
@@ -256,43 +257,10 @@ export function lowerSelect(
 }
 
 export function matVecMul(left: Expr, right: Expr): Expr | undefined {
-  const lt = left.type;
-  const rt = right.type;
-  const mul = (type: ShaderType, a = left, b = right): Expr => ({
-    op: 'binop',
-    type,
-    bop: '*',
-    a,
-    b,
-  });
-  if (lt.kind === 'mat' && rt.kind === 'mat') {
-    return lt.elem === rt.elem && lt.cols === rt.rows
-      ? mul({ kind: 'mat', cols: rt.cols, rows: lt.rows, elem: lt.elem })
-      : undefined;
-  }
-  if (lt.kind === 'mat') {
-    const v = lanesOf(rt);
-    if (v?.elem === lt.elem && v.n === lt.cols) return mul(vectorCtorType(lt.rows, lt.elem));
-    const s = matrixScalar(right, lt.elem);
-    return s && mul(lt, left, s);
-  }
-  if (rt.kind === 'mat') {
-    const v = lanesOf(lt);
-    if (v?.elem === rt.elem && v.n === rt.rows) return mul(vectorCtorType(rt.cols, rt.elem));
-    const s = matrixScalar(left, rt.elem);
-    return s && mul(rt, s, right);
-  }
-  return undefined;
-}
-
-function lanesOf(t: ShaderType): { readonly n: number; readonly elem: string } | undefined {
-  if (t.kind === 'vec') return t;
-  return t.kind === 'vec64' ? { n: t.n, elem: 'f64' } : undefined;
-}
-
-function matrixScalar(scalar: Expr, elem: 'f32' | 'f64'): Expr | undefined {
-  const lane = elem === 'f64' ? widenToDouble(scalar) : scalar;
-  return typeKey(lane.type) === elem ? lane : undefined;
+  const type = productType(left.type, right.type);
+  if (type === undefined) return undefined;
+  const [a, b] = holdsDoubles(type) ? [left, right].map(widenToDouble) : [left, right];
+  return { op: 'binop', type, bop: '*', a: a!, b: b! };
 }
 
 function indexElem(t: ShaderType): ShaderType | undefined {

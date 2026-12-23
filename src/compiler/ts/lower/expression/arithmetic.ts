@@ -14,7 +14,7 @@ import {
   noteKindlessDivision,
   readingsOf,
 } from '../../lit-coerce.js';
-import { broadcastResultType } from '../../numeric.js';
+import { broadcastResultType } from '../../operand-types.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { widenBesideDouble } from '../../widen-to-double.js';
 import { floatQuotient, integerQuotientIn, quotientPeerEdit } from '../integer-quotient.js';

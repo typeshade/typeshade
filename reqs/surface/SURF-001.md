@@ -5,7 +5,7 @@ level: 1
 links:
 - RULE-0301: UpslzdR1rOl_N-_bCjqB4XYGGwlrbM02PYvqmIpnmh4=
 - RULE-0601: MVEM8ikpoxMpGNGhfXrY4mwxy2ppmMBjf_hBomewLvY=
-- RULE-0602: sfi3ikN8cRKUlDwfNRsxySZN9BMHuR2a8kDsz6MhYj8=
+- RULE-0602: 2l9yOzjzubcLPx8hAh2XfxxMLYW3drdADUJ4jrMB-bU=
 normative: true
 ref: ''
 reviewed: DKi_dkM4kt3OZBejhkJAUUqdii3g8s5ciLDZhxPnc0w=

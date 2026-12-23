@@ -2793,10 +2793,10 @@ small correction terms this emulation is built on. Every emitted helper therefor
 value the compiler cannot see through those terms: a 1 read from a texture. Any module whose
 f64 arithmetic calls one of those helpers gets a `texture_2d<f32>` binding named `_fp64`
 injected for it, at group 0 and the first free binding, and it appears in `reflect()` as an
-ordinary 2D texture. A module that only compares, widens, narrows, negates or scales f64
-values by a power of two calls none of them and gets no binding, so a host reads `reflect()`
-rather than binding `_fp64` to every pipeline. The host binds a 1 by 1 texture whose texel
-reads exactly 1.0, white RGBA8 or R32F holding 1.0.
+ordinary 2D texture. A module that only compares or negates f64 values, converts them from and to
+`f32`, or multiplies them by a power-of-two literal calls none of them and gets no binding, so a
+host reads `reflect()` rather than binding `_fp64` to every pipeline. The host binds a 1 by 1
+texture whose texel reads exactly 1.0, white RGBA8 or R32F holding 1.0.
 The value lives in a texture because some drivers specialize a pipeline on the uniform
 values they observe and re-optimize it, which folds the correction terms away again; no
 compiler treats a texel as a constant.
@@ -2910,7 +2910,8 @@ export function shade(world: f64, camera: f64): f32 {
 
 Some forms cost less, with nothing to write differently. On both flavors a multiply or a divide by
 a power-of-two literal, `2.0`, `0.5` or `-4.0`, scales the two f32 words, which is exact barring
-overflow and underflow: two f32 operations, none for `1.0`, and a sign change for `-1.0`. A scale
+overflow and underflow: two f32 operations, none for `1.0`, and a sign change for `-1.0`. A vector
+and a named matrix are scaled in the same way, two operations for each component. A scale
 by more than 1 whose result is stored, compared or returned takes four more, which test it for
 the end of the range. A comparison with `0` reads one word, so it costs one operation.
 

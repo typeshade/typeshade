@@ -696,7 +696,7 @@ Do not start Execution Graph or class methods before 2–4 are green. (Class met
 | an access word outside `"read"` and `"read_write"` | `TS8002`. `storage<T, Access> Access is "read" or "read_write"; got "write". A storage BUFFER has no write-only mode; that is a storage texture's, texture_storage_2d<Format, "write">.` Collected as `read_write` (§1); TS2344 in the editor |
 | a second type argument on a `uniform<T>` | `TS8002`. `uniform<T> takes one type argument. A uniform buffer is read-only, so it has no access mode to write.` TS2314 in the editor |
 | the retired `{ access }` option on the call form | `TS8099`, naming the type-argument spelling to write (§1). Reported and ignored: the mode comes from the type argument |
-| assign to a read resource: a `uniform<T>`, a `storage<T, "read">` or a `storage<readonly T[]>` (a `storage<T>` that no `"read"` or `readonly` promises is inferred `read_write` by a write that some entry reaches, and a write in a function that no entry reaches is accepted, Rule 6.2) | `TS8005`, whose sentence names the `storage<T, "read_write">` line to write when the target is a storage binding, the compiler READ its declared type (a recovered type names no line: the line would drop what it could not read) and the target is a place on some mode (`md[0]` on an `f64` matrix, `src.length`, an emulated-double lane `dv[0].x` and a swizzle that repeats a component `v.xx` are each the same refusal on either mode, and name no line). TS2542 on an index and TS2540 on a field in the editor, before `compile()` is called (§1) |
+| assign to a read resource: a `uniform<T>`, a `storage<T, "read">` or a `storage<readonly T[]>` (a `storage<T>` that no `"read"` or `readonly` promises is inferred `read_write` by a write that some entry reaches, and a write in a function that no entry reaches is accepted, Rule 6.2) | `TS8005`, whose sentence names the `storage<T, "read_write">` line to write when the target is a storage binding, the compiler READ its declared type (a recovered type names no line: the line would drop what it could not read) and the target is a place on some mode (`src.length` and a swizzle that repeats a component, `v.xx`, are each the same refusal on either mode, and name no line). TS2542 on an index and TS2540 on a field in the editor, before `compile()` is called (§1) |
 | a storage binding the module writes that a vertex entry reads | `TS8099` at the vertex entry, one sentence: `WebGPU allows no writable storage buffer in the vertex stage, and the module writes "pos" that the vertex entry "vs" reads: give the vertex stage a separate binding, or declare "pos" readonly and write nothing to it.` (§1, Rule 6.2) |
 | a storage binding declared `"read_write"` that a vertex entry reads, and that no other entry writes | `TS8099` at the vertex entry, one sentence: `WebGPU allows no writable storage buffer in the vertex stage, and "xs" is declared "read_write" while the vertex entry "vs" reads it: remove the "read_write" argument from "xs", or give the vertex stage a separate binding.` (§1, Rule 6.2) |
 | a storage binding a vertex entry writes itself | `TS8099` at the vertex entry, one sentence: `WebGPU allows no writable storage buffer in the vertex stage, and the vertex entry "vs" writes "xs": write it from a compute or fragment entry, or give the vertex stage a separate binding.` (§1, Rule 6.2) |
@@ -1065,8 +1065,8 @@ stay rejected, as WGSL rejects them.
 
 The conversion follows **WGSL's** scalar conversion, which is what WebGPU and the CPU oracle
 both give you: a float source saturates into an integer target (`vec3u(vec3(-3.2, …))` is
-`0`, not `-3`), and `i32` and `u32` are reinterpreted two's-complement. An emulated-double
-vector is not converted this way.
+`0`, not `-3`), and `i32` and `u32` are reinterpreted two's-complement. A vector of doubles
+converts component by component too, in both directions (§39).
 
 **GLSL ES 3.00 does not promise that, so the GLSL writer does it** (Rule 11.12, change 0027). GLSL
 leaves an out-of-range or NaN float→int conversion undefined, and the WebGL2 context the compile
@@ -6231,13 +6231,22 @@ beside an `f64`.
 **Widening.** An `f32` beside an `f64` widens, and the widening is exact. The `f32` may stand on
 either side of an operator (`%` and `**` included), in any argument of a math builtin, and beside a
 vector or a matrix of doubles: `v * x`, `min(x, a)`, `m * x`. The counter of a `for` whose header
-writes no type widens in the same places, as `f64(i)` (§17). Three places keep the explicit cast,
-and each is refused without it (Rule 5.3):
+writes no type widens in the same places, as `f64(i)` (§17). Only a scalar widens, and three places
+keep the explicit conversion. Each is refused without it (Rule 5.3):
 
-- a vector of `f32` beside a vector of doubles: write `vec3f64(v)`;
+- a vector or a matrix of `f32` beside a double, or beside a vector or a matrix of doubles: write
+  `vec3f64(v) * a`, `mat3<f64>(m) * w`;
 - a typed `f32` where a double is declared, such as a variable, a field, a parameter, a return or a
   component of a constructor: write `f64(x)`;
-- a typed `f32` as one arm of `?:` or of `select` whose other arm is a double: write `f64(x)`.
+- a typed `f32` as one arm of `?:`, `??` or `select` whose other arm is a double: write `f64(x)`.
+
+A double goes into the place of an `f32` through a conversion too: `f32(a)`, `vec3(w)`, `mat3(n)`. The
+refusal of an operator, an assignment or a declaration names the conversion that compiles:
+
+```
+Type mismatch: cannot * mat3x3 and f64. A matrix of f32 is not widened to a matrix of doubles; convert it with mat3x3<f64>(x).
+Type mismatch: cannot let/const r f32 and f64. A double is not narrowed to an f32; convert the value with f32(x).
+```
 
 **Conversions.** `f64(x)` takes an `f32`, an `i32`, a `u32` or a `bool`, each without rounding,
 and `f64()` is zero. The way back is `f32(a)`, which rounds, `i32(a)` and `u32(a)`, which truncate
