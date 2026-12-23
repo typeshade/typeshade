@@ -1,7 +1,7 @@
 ---
 id: '0211'
 title: An author sees where the size, the loops and the texture reads of a shader come from, with `typeshade explain`
-status: draft
+status: accepted
 rules: []
 surface: []
 exports: []
@@ -20,13 +20,13 @@ downstream:
 
 **Document control**
 
-| Field                         | Record                                                                                                                                                               |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change 0211, `draft`.                                                                                                                                                |
-| Date and attribution          | 2026-12-23, KST (authorship). Written by an agent session for item 4 of issue #2638. This row is not an approval.                                                    |
-| Applicability / Effectivity   | `src/cli/`, a new module of `src/core/` that only the command imports, and `src/core/passes/inline-small.ts`. WGSL and GLSL ES 3.00. No release version is assigned. |
-| Review baseline               | `main` at `3c4cac3e`. The prototype ran at that commit.                                                                                                              |
-| Review and revision authority | No pull request is assigned. Git records the revisions. The review and merge records of the pull request will establish the decisions.                               |
+| Field                         | Record                                                                                                                                                                  |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Change 0211, `accepted`.                                                                                                                                                |
+| Date and attribution          | 2026-12-23, KST (authorship). Written by an agent session for item 4 of issue #2638. This row is not an approval.                                                       |
+| Applicability / Effectivity   | `src/cli/`, a new module of `src/core/` that only the command imports, and `src/core/passes/inline-small.ts`. WGSL and GLSL ES 3.00. No release version is assigned.    |
+| Review baseline               | `main` at `3c4cac3e`. The prototype ran at that commit.                                                                                                                 |
+| Review and revision authority | [PR #3026](https://github.com/typeshade/typeshade/pull/3026). Git records the revisions. The review and merge records of the pull request will establish the decisions. |
 
 ## What changes
 
@@ -212,7 +212,9 @@ The compiler already lowers the cost that it can prove. Which part of the progra
   inliner. Its bytes are not measured. The pull request of M2 states them.
 - **Risk.** A later pass can drop a span. The text then moves to "no source line known", and no total becomes wrong. No shader file, emitted text or host changes. Duration: not estimated.
 
-### Open question for the owner
+### Question for the owner, answered
+
+Answer, 2026-12-23 (KST): yes, `typeshade explain`.
 
 1. **Is `typeshade explain` the name, shared with the `explain(f)` of X4?** Recommendation: yes. `docs/dx.md` already
    promises one `explain` report. Example: `typeshade explain src/map.shade.ts` prints the loops now, and after X4 the same command also prints
@@ -239,7 +241,9 @@ findings 1 to 4 are fixed. The author checked each finding with the prototype, a
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the owner's answer to Question 1, and the merge of this file as `accepted`.
+The owner approved this proposal in the project conversation on 2026-12-23 (KST). The agent had shown sample 1 before and after, the reading of principle 2
+and the two names. It asked whether to approve the name `typeshade explain`, to merge this file as `accepted` and to start the implementation. The owner answered: "네" (yes).
+The approved scope is M1 to M3, one pull request each. The merge of PR #3026 records the acceptance.
 
 ### Configuration and validation record
 
