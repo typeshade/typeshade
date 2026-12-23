@@ -27,7 +27,7 @@ import { calleesOf, closureOf, reachOf } from './manifest/reach.js';
 export { calleesOf, closureOf };
 import { wgslBackend } from './backends/wgsl.js';
 import { glslNamesOf, glslSourcesOf, type GlslSources } from './manifest/glsl-entries.js';
-import { emitModuleLowered, loweredWithPlugins, type EmitOptions, type ParenMode } from './emit.js';
+import { emitModuleLowered, loweredWithPlugins, type EmitOptions } from './emit.js';
 import { featuresOf } from './manifest/features.js';
 import { reflect, type BindGroup } from './reflect.js';
 import { reflectModule } from './reflect/module.js';
@@ -41,12 +41,12 @@ import {
   type PackGlDraw,
   type PackGlVertex,
 } from './manifest-types.js';
+import { emitPlanOf, type EmitPlan } from './manifest/emit-plan.js';
 import { consoleBuffer, hasConsoleCall } from './passes/console-buffer.js';
 import { glComputeOf } from './manifest/gl-compute.js';
 import { toDrawBinding } from './manifest/draw-binding.js';
 import { typeOfInjected } from './manifest/injected-type.js';
 import { atomicFallbackOf } from './manifest/atomic-fallback.js';
-import type { Fp64Flavor } from './passes/fp64-lower.js';
 import type { OptLevel } from './passes/opt/index.js';
 import { toPortable } from './ir/portable.js';
 import type { DrawBinding } from './host-entry.js';
@@ -225,91 +225,6 @@ function packBindings(m: ModuleDecl, bindGroups: readonly BindGroup[]): PackBind
       });
     }
   return out;
-}
-
-// ─── the emit options (change 0028) ──────────────────────────────────────────────────────────
-
-/** Each word an emit option takes, from the type the writers take it as: the record is
- *  exhaustive over `T`, so a word added to the type and not here stops the build. */
-const wordsOf = <T extends string>(record: Record<T, true>): readonly T[] =>
-  Object.keys(record) as T[];
-const LEVELS = wordsOf<OptLevel>({ O0: true, O1: true, O2: true });
-const PARENS = wordsOf<ParenMode>({ full: true, minimal: true });
-const FLAVORS = wordsOf<Fp64Flavor>({ float: true, integer: true });
-
-/** What a build emits under: the options both writers take, the level the WGSL's optimizer runs
- *  at, and what the manifest records of them. */
-interface EmitPlan {
-  /** `parens`, `fp64Flavor` and `plugins`, as `emitModule()` and `emitGlslStages()` take them. */
-  readonly options: EmitOptions | undefined;
-  /** The WGSL's optimizer tier. The GLSL writer has none. */
-  readonly level: OptLevel | undefined;
-  /** `Pack.emit`: the options a manifest can record, which a plugin is not. `manifest-types.ts`
-   *  spells its words out, so that the program runtime's closure reaches no emitter, and this
-   *  record, made of the writers' own types, and `repack`, which hands it back to them, hold the
-   *  two to each other: a word one takes and the other lacks stops the build. */
-  readonly record: Pack['emit'];
-}
-
-/** The word `given` for `emit.<name>`, or undefined when there is none. The writers read a word
- *  they do not know as another (an unknown level runs the full optimizer, an unknown `parens` is
- *  `'minimal'`, an unknown flavor is `'float'`), and a manifest would record it, so it is refused. */
-function wordOf<T extends string>(
-  name: string,
-  given: unknown,
-  words: readonly T[],
-): T | undefined {
-  if (given === undefined) return undefined;
-  if ((words as readonly unknown[]).includes(given)) return given as T;
-  const list = `${words
-    .slice(0, -1)
-    .map((w) => `"${w}"`)
-    .join(', ')} or "${words[words.length - 1]!}"`;
-  const got =
-    typeof given === 'string'
-      ? JSON.stringify(given)
-      : given === null
-        ? 'null'
-        : `a ${typeof given}`;
-  throw new TypeError(`packModule(): emit.${name} takes ${list}; got ${got}.`);
-}
-
-/** The options of `packModule(m, { emit })`, checked, and what the manifest records of them. */
-function emitPlanOf(options: PackOptions): EmitPlan {
-  const emit = options.emit;
-  if (emit === undefined) return { options: undefined, level: undefined, record: undefined };
-  if (typeof emit !== 'object' || emit === null)
-    throw new TypeError(
-      'packModule(): emit takes an object of options, { level, parens, fp64Flavor, plugins }.',
-    );
-  const level = wordOf('level', emit.level, LEVELS);
-  const parens = wordOf('parens', emit.parens, PARENS);
-  const fp64Flavor = wordOf('fp64Flavor', emit.fp64Flavor, FLAVORS);
-  const plugins = emit.plugins;
-  if (plugins !== undefined && !Array.isArray(plugins))
-    throw new TypeError(
-      'packModule(): emit.plugins takes a list of plugins, such as the one obfuscate() returns.',
-    );
-  // A plugin is a function, which a manifest cannot record, so the program packed under one cannot
-  // be emitted again from the IR it carries.
-  if (options.ir === true && plugins !== undefined && plugins.length > 0)
-    throw new TypeError(
-      'packModule(): { ir: true } cannot go with emit.plugins: a plugin is a function, which a manifest cannot record, so the load-time emitter could not emit the program again under it. Pack the program without ir, or without the plugins.',
-    );
-  const record = {
-    ...(level !== undefined ? { level } : {}),
-    ...(parens !== undefined ? { parens } : {}),
-    ...(fp64Flavor !== undefined ? { fp64Flavor } : {}),
-  };
-  return {
-    options: {
-      ...(parens !== undefined ? { parens } : {}),
-      ...(fp64Flavor !== undefined ? { fp64Flavor } : {}),
-      ...(plugins !== undefined ? { plugins } : {}),
-    },
-    level,
-    record: Object.keys(record).length > 0 ? record : undefined,
-  };
 }
 
 /** `m` as WGSL under the plan's options and level. With none it is `emitModule(m)`. */

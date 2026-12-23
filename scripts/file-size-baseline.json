@@ -31,7 +31,7 @@
   "src/core/ir/builder.ts": 1686,
   "src/core/ir/node.ts": 2502,
   "src/core/ir/nodes.ts": 550,
-  "src/core/manifest.ts": 531,
+  "src/core/manifest.ts": 446,
   "src/core/oracle.ts": 767,
   "src/core/passes/gl-compute.ts": 492,
   "src/core/passes/grad-reverse.ts": 1753,
@@ -44,7 +44,7 @@
   "src/core/testing/draw-harness.ts": 409,
   "src/core/testing/random-ir.ts": 1728,
   "src/runtime/device.ts": 589,
-  "src/runtime/program.ts": 1731,
+  "src/runtime/program.ts": 1718,
   "src/runtime/resource.ts": 1234,
   "src/runtime/runtime.ts": 418,
   "src/testing/fuse-chain.ts": 683
