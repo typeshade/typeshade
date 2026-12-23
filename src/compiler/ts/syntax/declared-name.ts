@@ -4,6 +4,7 @@ import {
   isFunctionDeclaration,
   isFunctionExpression,
   isGetAccessorDeclaration,
+  isIdentifier,
   isMethodDeclaration,
   isMethodSignatureDeclaration,
   isPropertyDeclaration,
@@ -24,4 +25,9 @@ export function declaredNameOf(node: Node | undefined): PropertyName | undefined
     isEnumMember(node)
     ? node.name
     : undefined;
+}
+
+export function identifierNameOf(node: Node | undefined): string | undefined {
+  const name = declaredNameOf(node);
+  return name !== undefined && isIdentifier(name) ? name.text : undefined;
 }

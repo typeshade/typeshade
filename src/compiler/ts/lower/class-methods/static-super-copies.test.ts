@@ -127,7 +127,7 @@ describe('super.m of a static that is copied for each call (Rule 8.18, change 01
         'C.k()',
       ),
       'TS8003',
-      '"t" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "f32()" does not say which value it means. Write "const t: u32 = 3000000000 | 0" for the u32 value.',
+      '"t" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "f32()" does not say which value it means. Write "const t = u32(3000000000 | 0)" for the u32 value.',
     );
   });
 

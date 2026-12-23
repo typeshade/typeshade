@@ -60,7 +60,7 @@ describe('a search of an array compares its elements and its argument as "===" d
       program('const xs = [u32(7), u32(1)]; const k = 3000000000 | 0;', 'xs.includes(k)'),
       'TS8003',
       '"k" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the "xs.includes" ' +
-        'does not say which value it means. Write "const k: u32 = 3000000000 | 0" for the u32 ' +
+        'does not say which value it means. Write "const k = u32(3000000000 | 0)" for the u32 ' +
         'value.',
     );
   });
@@ -108,7 +108,11 @@ describe('a search of an array compares its elements and its argument as "===" d
 describe('a search reads the elements that a store wrote, as "===" does', () => {
   const OUTSIDE_I32 =
     'The value has to fit: 3000000000 is outside i32, which holds -2147483648 to 2147483647 ' +
-    '(§13). Write the i32 with the same bits, -1294967296, or declare a u32.';
+    '(§13). Write the i32 with the same bits, -1294967296.';
+  const storeOf = (name: string): string =>
+    '"3000000000 | 0" is 3000000000 on its u32 bits and -1294967296 in TypeScript, so the ' +
+    `"u32" written for the elements of "${name}" does not say which value it means. Write ` +
+    '"u32(3000000000 | 0)" for the u32 value.';
   const stores: [string, string][] = [
     ['fill', 'xs.fill(3000000000 | 0);'],
     ['an element store', 'xs[0] = 3000000000 | 0;'],
@@ -121,11 +125,12 @@ describe('a search reads the elements that a store wrote, as "===" does', () => 
   for (const [store, written] of stores) {
     for (const [kind, declared, sought] of elements) {
       it(`refuses "xs.includes" after ${store} over ${kind} elements`, () => {
-        const storeRefused = kind === 'i32' && store !== 'fill' ? [OUTSIDE_I32] : [];
-        bothRefuse(program(`${declared} ${written}`, `xs.includes(${sought})`), 'TS8003', [
-          ...storeRefused,
-          kind === 'i32' ? unprovenOf('xs', 'xs.includes') : elementsOf('xs', 'xs.includes'),
-        ]);
+        const refused = store === 'fill' ? unprovenOf('xs', 'xs.includes') : OUTSIDE_I32;
+        bothRefuse(
+          program(`${declared} ${written}`, `xs.includes(${sought})`),
+          'TS8003',
+          kind === 'i32' ? [refused] : storeOf('xs'),
+        );
       });
     }
   }
@@ -138,7 +143,7 @@ describe('a search reads the elements that a store wrote, as "===" does', () => 
           `i32(xs.${method}(u32(3000000000))) >= 0`,
         ),
         'TS8003',
-        elementsOf('xs', `xs.${method}`),
+        storeOf('xs'),
       );
     }
   });
@@ -150,7 +155,7 @@ describe('a search reads the elements that a store wrote, as "===" does', () => 
         'ys.includes(u32(3000000000))',
       ),
       'TS8003',
-      elementsOf('ys', 'ys.includes'),
+      storeOf('xs'),
     );
   });
 

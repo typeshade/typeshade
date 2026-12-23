@@ -37,9 +37,10 @@ describe('issue 1309: an arm set beside a typed arm compiles with its value (D2)
     [`clamp(${X}, ${X}, ii)`, -1294967296],
     [`clamp(ii, ${X}, ${X})`, -1294967296],
   ] as const)(
-    'review of c352e278: an arm set beside a typed i32 in a builtin: %s',
+    'change 0202: an arm set beside a typed i32 in a builtin agrees at the i32 result: %s',
     (call, value) => {
       expect(run(program(`${Q}return ${call};`, 'i32'))).toBe(value);
+      expect(run(program(`${Q}return i32(${call});`, 'i32'))).toBe(value);
     },
   );
 });
