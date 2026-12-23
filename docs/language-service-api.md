@@ -100,9 +100,10 @@ Rules that follow from the picture:
   the emit backends except through the one method that produces compiled output on demand.
 - Adapters do coordinate conversion, debouncing, marker ownership, JSON-RPC, and nothing
   semantic. If an adapter grows logic about TypeShade, that logic belongs in the service.
+- The MCP adapter is here: `src/mcp/` holds what each tool does, and `packages/mcp/` is
+  `@typeshade/mcp` (change 0212, `docs/agents.md`). It bundles the compiler of its own commit.
 - The Language Server and the VS Code extension live in a separate repository
-  (`typeshade/vscode-typeshade`, server and client together) and depend on the published
-  package. They are not started until the package installs from npm (see §9).
+  (`typeshade/vscode-typeshade`, server and client together).
 
 ## 2. Conventions
 
@@ -483,8 +484,8 @@ by an eighth (the last item):
 cannot compute: the backends' `TS8015`, and the opt-in deprecation warnings of Rule 13.10 when a
 window is open (none is today). That check is exported from this
 subpath as `checkDocuments(docs, options)`, and as `checkOpenDocument(service, doc, options)` for
-a tool that keeps its own service and documents open across requests, such as the MCP server in
-typeshade/vscode-typeshade; calling it, rather than assembling the list again, is what keeps two
+a tool that keeps its own service and documents open across requests, such as the MCP server of
+this repository (`src/mcp/`); calling it, rather than assembling the list again, is what keeps two
 tools from giving two answers about one file (Rule 12.7). `FOREIGN_NAMES`, the GLSL and HLSL
 names the compiler's refusals translate (#218), is exported beside it.
 
@@ -1338,6 +1339,8 @@ dist/src/compiler/ts/source-file.js`. A direct dependency installs the front end
   authoring `.shade.ts` files outside the service can put `"types": ["typeshade/shade"]` in a
   `lib: []` project. Before that the string, which the service loads itself as a virtual
   library file, was the only form.
+- `@typeshade/mcp` (`packages/mcp/`) is a package of its own, with its own version and a build
+  that bundles `src/`. It adds no `exports` subpath to `typeshade`.
 - Public exports are governed by `src/__api__/surface.md` and `api-doc-coverage.test.ts` like
   everything else.
 
@@ -1367,8 +1370,9 @@ dist/src/compiler/ts/source-file.js`. A direct dependency installs the front end
 8. **Not started: LSP adapter and the `vscode-typeshade`** repository, server (document sync,
    JSON-RPC, token encoding) and extension (client, TextMate grammar reused from the site's
    `typeshade-syntax.mjs`).
-9. **Not started: MCP adapter.** The same "adapters convert, the service decides" rule as §1
-   applies here too; nothing in this repository or a sibling one implements it yet.
+9. **Done: MCP adapter** (`src/mcp/`, `packages/mcp/`, change 0212), written in
+   vscode-typeshade and moved here. The same "adapters convert, the service decides" rule as §1
+   applies to it.
 10. **Done: one cached front-end analysis per document** (§8), read by `getDiagnostics`,
     `getDocumentSymbols`, `getSemanticTokens`, `getHover` and `getCompiledOutput`, keyed by the
     document's version and the versions of everything it imports.
@@ -1383,8 +1387,8 @@ dist/src/compiler/ts/source-file.js`. A direct dependency installs the front end
     `vec4` snippets appear only where a value expression can start; `getCompiledOutput`
     reports an emit exception as a `BACKEND` diagnostic (§8); and `nodeAtPosition` is one
     exported helper in `positions.ts`.
-12. **Not started: the rest.** The LSP adapter and `vscode-typeshade` (item 8), the MCP
-    adapter (item 9), and the VS Code extension itself.
+12. **Not started: the rest.** The LSP adapter and `vscode-typeshade` (item 8), and the VS
+    Code extension itself.
 
 ## 11. Open questions
 
