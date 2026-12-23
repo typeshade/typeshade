@@ -192,7 +192,7 @@ npx @typeshade/cli check src/         # with nothing installed
 bun vendor/typeshade/src/cli/bin.ts check src/    # from a submodule, which resolves to source
 ```
 
-A directory is searched for `*.shade.ts` files, skipping `node_modules`, `dist`, `.git` and every path a `.gitignore` excludes; a file named on the command line is checked whatever its name. The `.gitignore` files are read as Git reads them, from the root of the repository (the nearest directory with a `.git`) down to each directory searched. A path named on the command line is searched even when a `.gitignore` excludes it, and `.git/info/exclude` and the global ignore file are not read. A symbolic link to a directory that no `.gitignore` excludes is followed. The same search serves `typeshade sync` and `typeshade migrate`. Each diagnostic prints with the line it points at:
+A directory is searched for `*.shade.ts` files, skipping `node_modules`, `dist`, `.git` and every path a `.gitignore` excludes; a file named on the command line is checked whatever its name. The `.gitignore` files are read as Git reads them, from the root of the repository (the nearest directory with a `.git`) down to each directory searched. A path named on the command line is searched even when a `.gitignore` excludes it, and `.git/info/exclude` and the global ignore file are not read. A symbolic link to a directory that no `.gitignore` excludes is followed. The same search serves `typeshade sync`, `typeshade migrate` and `typeshade explain`. Each diagnostic prints with the line it points at:
 
 ```text
 src/light.shade.ts:4:10 - error TS8003: Type mismatch: cannot + vec3 and vec2. Vectors must have the same size.
@@ -213,6 +213,42 @@ What it inherits from the language service, it inherits whole:
 
 - **Each file is analysed on its own**, so a function imported from another shader file is `TS8004` ([#187](https://github.com/typeshade/typeshade/issues/187)).
 - **A mistake both halves see is reported once**, in the compiler's sentence, as the editor shows it: a write to a `const` is the compiler's `TS8005`, not that and TypeScript's `TS2588` beside it. A misspelled name is the compiler's too, which names the fix itself: `Unknown function "clmap". Did you mean "clamp"?`.
+
+## Finding what is large in a shader
+
+`typeshade explain` reads the same files and reports, for each entry, the loops and the functions that it runs (change 0211). It names only what the source names.
+
+```sh
+npx typeshade explain src/map.shade.ts
+```
+
+```text
+fs, @fragment, line 15
+
+  loops    turns  at most in one run    WGSL    GLSL  why it stays a loop
+  line 11     12                3204  1 loop  1 loop  more than 8 turns
+  line 19   2000                2000  1 loop  1 loop  more than 8 turns
+  line 17    264                 264  1 loop  1 loop  more than 8 turns
+
+  functions      line  at most in one run  called at line
+  resolveColour     6                 267  17, 18 (3 times)
+  fs               15                   1  the entry
+```
+
+`turns` is the most turns each time the loop starts. `at most in one run` counts them through all enclosing loops and calls in one run of the entry, with every branch taken. A loop is `written out` when the target's text holds its body once for each turn, and `removed` when the text holds nothing of it. A function that calls itself runs in one loop that the compiler writes, marked `*`; a loop whose turns became steps of that loop is `in recursion`. A number that the compiler does not have is `unknown`, with the line and the reason. A target that cannot hold an entry gives its reason instead. The report gives no milliseconds, and a driver may still unroll a loop that TypeShade keeps.
+
+`--format json` prints the whole report as data with a `version`, and `null` for an unknown number. The report ends with the errors and warnings of `typeshade check`, and it names each function that no entry reaches. That list does not hold a generic function, a member of a generic class or a function that takes a function when nothing calls it, because the compiled program does not hold it; the report says so. The exit status is 1 when a file has an error, 0 when none has and 2 when the command could not run. The size of each function in the text and the texture reads are not there yet. Neither are the kernels that a host calls and the WebGL2 pass program of a `@compute` entry, which the report names as `not reported yet`.
+
+## Coding agents
+
+`@typeshade/mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server that gives a coding agent the diagnostics, the emitted WGSL and GLSL, the vocabulary and a CPU run of a `"use typeshade"` file. In Claude Code, the plugin installs the server together with the TypeShade skill:
+
+```text
+/plugin marketplace add typeshade/vscode-typeshade
+/plugin install typeshade@typeshade
+```
+
+Any other MCP client starts the server with `npx -y @typeshade/mcp`. Its [README](./packages/mcp/README.md) has the configuration of each client, and [`docs/agents.md`](./docs/agents.md) the design.
 
 ## Calling a shader's helpers from host code, on the CPU
 

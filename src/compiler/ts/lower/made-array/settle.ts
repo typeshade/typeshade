@@ -17,6 +17,7 @@ import {
   type MadeShare,
   type MadeSource,
 } from './registry.js';
+import { indexMoves } from './moved-index.js';
 import { markWrites, sourceOf, writtenOf } from './written.js';
 import { hostReadable, notKnown, readersOf, type Readable } from './readable.js';
 import { grownCapacity } from './capacity.js';
@@ -122,6 +123,7 @@ function sharing(
   made: MadeLowering,
   count: string,
   r: Readable,
+  funcs: readonly FuncDecl[],
 ): { share?: MadeShare; written?: string; fillFrom?: MadeSource } {
   if (made.element.kind !== 'struct') return {};
   if (made.grown === true) return made.pushedOne === true ? { share: 'every' } : {};
@@ -131,11 +133,16 @@ function sharing(
   const written = writtenOf(stub, made.param, lengths);
   if (written === 'every') return {};
   if (written === 'none') return { share: 'every', ...fillFrom };
-  return { share: 'unwritten', written: markWrites(stub, made.param), ...fillFrom };
+  return {
+    share: 'unwritten',
+    written: markWrites(stub, made.param, indexMoves(funcs)),
+    ...fillFrom,
+  };
 }
 
 export function settleMadeArray(
   stub: FuncDecl,
+  funcs: readonly FuncDecl[],
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
@@ -159,7 +166,7 @@ export function settleMadeArray(
   (stub as { body: readonly Stmt[] }).body = withoutResult(stub.body, made.param, pushed);
   (stub as { ret: FuncDecl['ret'] }).ret = pushed === undefined ? voidT : u32T;
   const count = lengthFromHost(stub, made.param, made.grown === true);
-  const shared = sharing(stub, made, count, read.r);
+  const shared = sharing(stub, made, count, read.r, funcs);
   setMadeArray(stub, {
     ...shared,
     param: made.param,
