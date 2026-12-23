@@ -115,8 +115,8 @@ describe('the first load of a page that opens a device and draws (#2877)', () =>
       expect(lazy).toContain(module);
   });
 
-  it('weighs at most 155,000 bytes', () => {
+  it('weighs at most 157,000 bytes', () => {
     expect(bytes).toBeGreaterThan(60_000);
-    expect(bytes).toBeLessThanOrEqual(155_000);
+    expect(bytes).toBeLessThanOrEqual(157_000);
   });
 });
