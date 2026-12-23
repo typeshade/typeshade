@@ -30,6 +30,7 @@ interface Chunk extends BundleEntry {
   isEntry: boolean;
   imports: string[];
   dynamicImports: string[];
+  moduleIds?: string[];
 }
 
 const chunk = (fileName: string, facade: string | null, more: Partial<Chunk> = {}): Chunk => ({
@@ -91,6 +92,29 @@ describe('a build in which no module outside the package mentions fuse', () => {
     const main = bundle['main.js'] as Chunk;
     expect(main.code).not.toContain('fuse-plan');
     expect(main.dynamicImports).toEqual(['fuse-inorder-B.js', 'gl-C.js']);
+  });
+
+  it('finds a planner chunk that another chunk imports from, and keeps one the host also needs', () => {
+    const shared = (mainImports: string[]): Record<string, Chunk> => ({
+      'main.js': chunk('main.js', '/app/main.ts', {
+        isEntry: true,
+        code: 'import("./p-A.js"); import("./fuse-inorder-B.js");',
+        imports: mainImports,
+        dynamicImports: ['p-A.js', 'fuse-inorder-B.js'],
+      }),
+      'p-A.js': chunk('p-A.js', null, {
+        moduleIds: ['/pkg/src/core/fuse-plan.ts'],
+        dynamicImports: ['f64-C.js'],
+      }),
+      'f64-C.js': chunk('f64-C.js', null, { imports: ['p-A.js'] }),
+      'fuse-inorder-B.js': chunk('fuse-inorder-B.js', '/pkg/src/core/fuse-inorder.ts'),
+    });
+    const alone = shared([]);
+    expect(dropFusePlanner(alone)).toBe(true);
+    expect(Object.keys(alone).sort()).toEqual(['fuse-inorder-B.js', 'main.js']);
+    const needed = shared(['p-A.js']);
+    expect(dropFusePlanner(needed)).toBe(false);
+    expect(Object.keys(needed)).toContain('p-A.js');
   });
 
   it('keeps the bundle as it is when it holds no in-order executor or no planner', () => {

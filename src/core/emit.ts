@@ -6,29 +6,20 @@
 // in `backend.ts`). Backends provide those fragments; they do NOT re-implement
 // the control-flow walk (no duplicated if/for/switch/return logic that can drift).
 
-import { withoutHostFunctions } from './passes/without-host-functions.js';
 import { UnsupportedFeatureError, type Backend } from './backend.js';
 import type { Expr, Stmt, ModuleDecl, ShaderType, FuncDecl } from './ir/index.js';
 import { stageOf } from './ir/index.js';
 import { eachExpr, eachStmtExpr } from './ir/visit.js';
 import { fragmentRequires, type EmitFragment } from './fragment.js';
 import { intrinsicNeedsAtomArgs } from './intrinsics.js';
-import { validate } from './passes/validate.js';
-import { assertCaps, assertBuiltins } from './passes/required-caps.js';
-import { lowerModule } from './passes/match-lower.js';
-import { selectComposite } from './passes/select-composite.js';
-import { lowerEmptyStructs } from './passes/empty-struct.js';
-import { settleConstExprs } from './passes/const-expr.js';
-import { fp64Lower, hoistGuardFetch, type Fp64Flavor } from './passes/fp64-lower.js';
-import { autoVars, optimizeAt, type OptLevel } from './passes/opt/index.js';
-import { specializeAndInline } from './passes/specialize-and-inline.js';
-import { restructureCalls } from './passes/restructure-calls.js';
-import { storageLoadReuse } from './passes/storage-load-reuse.js';
-import { freeHostNames, sealHostSymbols } from './passes/host-lowering.js';
+import type { Fp64Flavor } from './passes/fp64-lower.js';
+import { FP64_PASSES } from './passes/fp64-passes.js';
+import type { OptLevel } from './passes/opt/index.js';
+import { lowerWith, type StageSink } from './emit/lower.js';
 import { hostNameOf, isPlaceholder } from './host-spelling.js';
-import { renameFunctions, renameTargetOf } from './passes/rename-predeclared.js';
+import { renameTargetOf } from './passes/rename-predeclared.js';
 import { spellModule } from './passes/spell-names.js';
-import { assertHostOwnedSpellable, inheritSpellings, spellingsOf } from './spelling-plan.js';
+import { inheritSpellings, spellingsOf } from './spelling-plan.js';
 import { CPU_ONLY_IDS } from './cpu-only-ids.js';
 import { oncePerNeed } from './emit/once-per-need.js';
 import { integerCastOf } from './ir/cast-of.js';
@@ -410,99 +401,10 @@ export function lowerForBackend(
   fp64Flavor?: Fp64Flavor,
   onStage?: StageSink,
 ): ModuleDecl {
-  const authored = inheritSpellings(withoutHostFunctions(m), m);
-  const target = renameTargetOf(be.id);
-  if (target !== undefined) assertHostOwnedSpellable(authored, target);
-  const sealed = sealHostSymbols(authored, target);
-  const lowered = inheritSpellings(lowerFrom(sealed, be, level, fp64Flavor, onStage), authored);
-  return freeHostNames(lowered, target);
+  return lowerWith(FP64_PASSES, m, be, level, fp64Flavor, onStage);
 }
 
-function lowerFrom(
-  authored: ModuleDecl,
-  be: Backend,
-  level: OptLevel | undefined,
-  fp64Flavor: Fp64Flavor | undefined,
-  onStage: StageSink | undefined,
-): ModuleDecl {
-  let m = authored;
-  const renameFor = renameTargetOf(be.id);
-  if (renameFor !== undefined) m = renameFunctions(m, spellingsOf(authored)[renameFor].funcs);
-  if (onStage !== undefined) return lowerTimed(m, authored, be, level, fp64Flavor, onStage);
-  validate(m);
-  assertCaps(be, m);
-  assertBuiltins(be, m);
-  const pre = inheritSpellings(
-    lowerEmptyStructs(
-      selectComposite(
-        fp64Lower(
-          level === undefined || level === 'O2'
-            ? storageLoadReuse(restructureCalls(specializeAndInline(lowerModule(autoVars(m)))))
-            : lowerModule(autoVars(m)),
-          fp64Flavor ? { flavor: fp64Flavor } : undefined,
-        ),
-      ),
-    ),
-    authored,
-  );
-  const lowered = be.preOptimize === undefined ? pre : be.preOptimize(pre);
-  const optimized = hoistGuardFetch(
-    settleConstExprs(level === undefined ? be.optimize(lowered) : optimizeAt(lowered, level)),
-  );
-  return be.postLower === undefined ? optimized : be.postLower(optimized);
-}
-
-export type StageSink = (stage: string, ms: number) => void;
-
-const nowMs = (): number => {
-  const perf = (globalThis as { performance?: { now(): number } }).performance;
-  return perf ? perf.now() : Date.now();
-};
-
-function lowerTimed(
-  m: ModuleDecl,
-  authored: ModuleDecl,
-  be: Backend,
-  level: OptLevel | undefined,
-  fp64Flavor: Fp64Flavor | undefined,
-  onStage: StageSink,
-): ModuleDecl {
-  const step = <T>(name: string, run: () => T): T => {
-    const t0 = nowMs();
-    const out = run();
-    onStage(name, nowMs() - t0);
-    return out;
-  };
-  step('validate', () => validate(m));
-  step('assertCaps', () => assertCaps(be, m));
-  step('assertBuiltins', () => assertBuiltins(be, m));
-  const av = step('autoVars', () => autoVars(m));
-  const lm = step('lowerModule', () => lowerModule(av));
-  const specialized = step('specializeCalls', () =>
-    level === undefined || level === 'O2' ? specializeAndInline(lm) : lm,
-  );
-  const restructured = step('restructureCalls', () =>
-    level === undefined || level === 'O2' ? restructureCalls(specialized) : specialized,
-  );
-  const cached = step('storageLoadReuse', () =>
-    level === undefined || level === 'O2' ? storageLoadReuse(restructured) : restructured,
-  );
-  const f64 = step('fp64Lower', () =>
-    fp64Lower(cached, fp64Flavor ? { flavor: fp64Flavor } : undefined),
-  );
-  const composite = step('selectComposite', () => selectComposite(f64));
-  const empty = step('lowerEmptyStructs', () => lowerEmptyStructs(composite));
-  const pre = inheritSpellings(empty, authored);
-  const lowered = step('preOptimize', () =>
-    be.preOptimize === undefined ? pre : be.preOptimize(pre),
-  );
-  const optimized = step('optimize', () =>
-    level === undefined ? be.optimize(lowered) : optimizeAt(lowered, level),
-  );
-  const settled = step('settleConstExprs', () => settleConstExprs(optimized));
-  const guarded = step('hoistGuardFetch', () => hoistGuardFetch(settled));
-  return step('postLower', () => (be.postLower === undefined ? guarded : be.postLower(guarded)));
-}
+export type { StageSink } from './emit/lower.js';
 
 let declaredFns: ReadonlySet<string> = new Set();
 
@@ -762,11 +664,18 @@ export function emitModuleLowered(
   // caps (m.enables) — the lowering passes rebuild the module object and do not carry
   // it — and prepended to the assembled declarations. '' for enables-free modules, so
   // their emit stays byte-identical.
-  return {
-    code:
-      directiveHeader(be, m) + applyTextPlugins(assembleLowered(lowered, be, opts?.parens), opts),
-    lowered,
-  };
+  return { code: textOf(lowered, m, be, opts), lowered };
+}
+
+export function textOf(
+  lowered: ModuleDecl,
+  m: ModuleDecl,
+  be: Backend,
+  opts?: EmitOptions,
+): string {
+  return (
+    directiveHeader(be, m) + applyTextPlugins(assembleLowered(lowered, be, opts?.parens), opts)
+  );
 }
 
 export function loweredWithPlugins(

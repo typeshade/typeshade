@@ -6,6 +6,7 @@ export interface BundleEntry {
 interface BundleChunk extends BundleEntry {
   code: string;
   readonly facadeModuleId: string | null;
+  readonly moduleIds?: readonly string[];
   readonly isEntry: boolean;
   readonly isImplicitEntry?: boolean;
   imports: string[];
@@ -50,6 +51,9 @@ const isChunk = (entry: BundleEntry): entry is BundleChunk => entry.type === 'ch
 const facadeOf = (chunk: BundleChunk, pattern: RegExp): boolean =>
   chunk.facadeModuleId !== null && pattern.test(normalized(chunk.facadeModuleId));
 
+const holds = (chunk: BundleChunk, pattern: RegExp): boolean =>
+  facadeOf(chunk, pattern) || (chunk.moduleIds ?? []).some((id) => pattern.test(normalized(id)));
+
 function reachable(chunks: readonly BundleChunk[]): Set<string> {
   const byName = new Map(chunks.map((c) => [c.fileName, c]));
   const seen = new Set<string>();
@@ -68,9 +72,16 @@ function reachable(chunks: readonly BundleChunk[]): Set<string> {
 
 export function dropFusePlanner(bundle: Record<string, BundleEntry>): boolean {
   const chunks = Object.values(bundle).filter(isChunk);
-  const planner = chunks.find((c) => facadeOf(c, PLANNER));
+  const planner = chunks.find((c) => holds(c, PLANNER));
   const inOrder = chunks.find((c) => facadeOf(c, IN_ORDER));
   if (planner === undefined || inOrder === undefined) return false;
+  const rest = chunks.map((c) => ({
+    ...c,
+    dynamicImports: c.dynamicImports.filter((f) => f !== planner.fileName),
+  }));
+  const stays = reachable(rest);
+  if (chunks.some((c) => stays.has(c.fileName) && c.imports.includes(planner.fileName)))
+    return false;
   const importers = chunks.filter((c) => c.dynamicImports.includes(planner.fileName));
   for (const chunk of importers) {
     chunk.code = chunk.code

@@ -60,7 +60,10 @@
 // Like the rest of `typeshade/runtime` it imports no compiler, and `typeshade/fuse` is the only
 // subpath that imports this file.
 
-import { emitModule } from './backends/wgsl.js';
+import { wgslBackend } from './backends/wgsl.js';
+import { textOf } from './emit.js';
+import { lowerWith, type Fp64Passes } from './emit/lower.js';
+import { moduleUsesF64 } from './passes/fp64-lower/usage.js';
 import { guardSlotOf } from './fp64/wgsl-guard.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
 import type { ComputeEntry, DrawBinding, EntryBinding } from './host-entry.js';
@@ -141,7 +144,18 @@ export interface Fused {
 
 /** The fused entries built so far. A face keeps the entries of the groups it starts, and the
  *  entries die with it, so a module that is loaded again leaves none behind. */
-const built = new WeakMap<KernelFace, Map<string, Fused | { readonly none: string }>>();
+const built = new WeakMap<KernelFace, Map<string, Fused | Unbuilt>>();
+
+export interface Unbuilt {
+  readonly none: string;
+  readonly needsF64?: true;
+}
+
+const WITHOUT_F64: Fp64Passes = { lower: (m) => m, hoistGuard: (m) => m };
+const F64_NOT_LOADED: Unbuilt = {
+  none: 'the group holds an f64, and the code for f64 is not loaded',
+  needsF64: true,
+};
 
 const faceIds = new WeakMap<KernelFace, number>();
 let faceCount = 0;
@@ -180,7 +194,8 @@ export function fusedFor(
   members: readonly FusedMember[],
   contracted: readonly number[] = [],
   flavor: Fp64Flavor = 'float',
-): Fused | { readonly none: string } {
+  fp64?: Fp64Passes,
+): Fused | Unbuilt {
   const head = members[0]!.k;
   let per = built.get(head);
   if (per === undefined) built.set(head, (per = new Map()));
@@ -189,35 +204,13 @@ export function fusedFor(
   let fused = per.get(key);
   if (fused === undefined) {
     try {
-      fused = assemble(members, local, flavor);
+      fused = assemble(members, local, flavor, fp64);
     } catch (e) {
       fused = { none: e instanceof Error ? e.message : String(e) };
     }
-    per.set(key, fused);
+    if (!('needsF64' in fused)) per.set(key, fused);
   }
   return fused;
-}
-
-export function uniformFor(
-  members: readonly {
-    readonly k: KernelFace;
-    readonly hosts: readonly unknown[];
-    readonly range: { readonly start: number; readonly n: number };
-  }[],
-): Record<string, unknown> {
-  const u: Record<string, unknown> = {};
-  members.forEach((m, j) => {
-    u[`c${j}__start`] = m.range.start;
-    u[`c${j}__n`] = m.range.n;
-    if (m.k.gpu?.loops[0]?.reduce !== undefined) {
-      u[`c${j}__in`] = 0;
-      u[`c${j}__out`] = 0;
-    }
-    m.k.params.forEach((p, i) => {
-      if (p.k === 'value') u[`c${j}_${p.name}`] = m.hosts[i];
-    });
-  });
-  return u;
 }
 
 // ─── building ────────────────────────────────────────────────────────────────────────────────
@@ -306,7 +299,8 @@ function assemble(
   members: readonly FusedMember[],
   contracted: ReadonlySet<number>,
   flavor: Fp64Flavor,
-): Fused {
+  fp64: Fp64Passes | undefined,
+): Fused | Unbuilt {
   const parts: Part[] = members.map((m) => {
     const fuse = m.k.fuse;
     if (fuse === undefined || fuse.facts.length !== 1 || m.k.gpu === undefined)
@@ -809,7 +803,9 @@ function assemble(
   };
   // The same validation and writer `typeshade/emit` runs. The IR of a fuse record is the module
   // before the fp64 pass, so the writer lowers it under the owner's flavor here (change 0073).
-  const wgsl = emitModule(module, { fp64Flavor: flavor });
+  if (fp64 === undefined && moduleUsesF64(module)) return F64_NOT_LOADED;
+  const lowered = lowerWith(fp64 ?? WITHOUT_F64, module, wgslBackend, undefined, flavor);
+  const wgsl = textOf(lowered, module, wgslBackend);
 
   const args: EntryBinding = {
     name: argsBinding,
