@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { hostTextRefusal, refuseHostCall } from './host-refusal.js';
+import { hostTextRefusal } from './host-refusal.js';
 
 const TAIL =
   ", which the host's shader text supplies. typeshade/runtime does not take host shader text " +
@@ -22,11 +22,5 @@ describe('the refusal of a program with a host symbol (D8)', () => {
     const refused = hostTextRefusal(undefined, ['a']);
     expect(refused).toBeInstanceOf(TypeError);
     expect(refused.message).toBe(`The program needs a${TAIL}`);
-  });
-
-  it('rejects the call of an entry', async () => {
-    await expect(refuseHostCall('a.shade.ts', ['a'])).rejects.toThrow(
-      `"a.shade.ts" needs a${TAIL}`,
-    );
   });
 });

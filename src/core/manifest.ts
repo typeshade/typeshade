@@ -25,7 +25,6 @@ export { calleesOf, closureOf };
 import { wgslBackend } from './backends/wgsl.js';
 import { glslNamesOf, glslSourcesOf, type GlslSources } from './manifest/glsl-entries.js';
 import { emitModuleLowered, loweredWithPlugins, type EmitOptions } from './emit.js';
-import { requiredBy } from './manifest/required-by.js';
 import { featuresOf } from './manifest/features.js';
 import { reflect } from './reflect.js';
 import { packBindings } from './manifest/bindings.js';
@@ -363,7 +362,7 @@ export function buildManifest(
       type: o.type,
       default: o.default,
     })),
-    ...requiredBy(m, r.requires),
+    ...(r.requires.length > 0 ? { requires: r.requires } : {}),
     ...featuresOf(r),
     ...atomicFallbackOf(m, (f) => buildManifest(f, { ...options, ir: false, console: 'never' })),
     ...recorded,

@@ -32,6 +32,7 @@ import { recordedEntries } from './host-face/recorded-entries.js';
 import { exportsOf, type ExportRef } from './host-face/exports.js';
 import { wgslLoweredOf } from './source-file/wgsl-lowered.js';
 import { buildManifest } from '../../core/manifest.js';
+import { withModuleFile } from './with-module-file.js';
 import {
   calleesOf,
   closureOf,
@@ -229,7 +230,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     guardOf(wgsl).guard !== undefined ? emitModule(emitted, { fp64Flavor: 'integer' }) : undefined;
 
   const stem = options.fileName.replace(/\\/g, '/').split('/').pop()!;
-  const pack = buildManifest(
+  const built = buildManifest(
     m,
     {
       console: options.console === 'never' ? 'never' : options.console === 'gpu',
@@ -238,6 +239,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     r.wgsl,
     lowered,
   );
+  const pack = withModuleFile(built, m);
   logged = logged.map((e) =>
     e.kind === 'compute' && pack.overrides.length !== 0
       ? { ...e, entry: { ...e.entry, overrides: pack.overrides } }

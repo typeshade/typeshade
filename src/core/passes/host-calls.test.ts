@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'bun:test';
-import { HOST, fragment, hosted } from './host-calls-fixtures.js';
+import { compile } from '../../compiler/ts/compile.js';
 import { emitModule } from '../backends/wgsl.js';
 import { emitGlslFragment } from '../backends/glsl.js';
 import type { Expr, ModuleDecl, ShaderType } from '../ir/index.js';
 import { readLocalsInPlace } from './local-places.js';
+import type { ExternDecl } from '../ir/host-functions.js';
 import { mapStmt } from './opt/ir-transform.js';
 import { autoInline } from './auto-inline.js';
 import { inlineLinearAll } from './inline-linear.js';
@@ -17,6 +18,43 @@ import { proveKernels } from './parallel-loop.js';
 import { rewriteDerivatives } from './derivative-rewrite.js';
 import { uniformityViolations } from './uniformity.js';
 import { fnReads, fnWrites, HOST_STATE } from './effects.js';
+import { constProp } from './opt/const-prop.js';
+import { copyProp } from './opt/copy-prop.js';
+import { deadBranch } from './opt/dead-branch.js';
+import { loopLoadReuse } from './opt/loop-load-reuse.js';
+import { sinkAggregateInit } from './opt/sink-aggregate-init.js';
+import { splitLocalArrays } from './opt/sroa.js';
+import { varToLet } from './opt/var-to-let.js';
+
+function hosted(source: string, ...names: readonly string[]): ModuleDecl {
+  const r = compile(`"use typeshade";\n${source}`, { fileName: 'm.shade.ts' });
+  expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
+  const m = r.module;
+  const externs: ExternDecl[] = m.funcs
+    .filter((f) => names.includes(f.name))
+    .map((f) => ({ kind: 'function', name: f.name, params: f.params, ret: f.ret }));
+  const globals = m.bindings.filter((b) => b.name.startsWith('ext_'));
+  externs.push(...globals.map((b) => ({ name: b.name, type: b.type })));
+  const isGlobal = new Set(globals.map((b) => b.name));
+  const mark = (e: Expr): Expr => {
+    if (e.op === 'varref' && e.name === 'sw_q') return { op: 'param', type: e.type, name: 'q' };
+    if (e.op === 'varref' && isGlobal.has(e.name))
+      return { op: 'externref', type: e.type, name: e.name };
+    if (e.op === 'call' && names.includes(e.fn)) {
+      const { declRef: _declRef, ...rest } = e;
+      return { ...rest, host: true };
+    }
+    return e;
+  };
+  return {
+    ...m,
+    externs,
+    bindings: m.bindings.filter((b) => !isGlobal.has(b.name) && b.name !== 'sw_q'),
+    funcs: m.funcs
+      .filter((f) => !names.includes(f.name))
+      .map((f) => ({ ...f, body: f.body.map((s) => mapStmt(s, mark)) })),
+  };
+}
 
 function renamed(m: ModuleDecl, from: string, to: string): ModuleDecl {
   const name = (e: Expr): Expr => (e.op === 'call' && e.fn === from ? { ...e, fn: to } : e);
@@ -26,6 +64,11 @@ function renamed(m: ModuleDecl, from: string, to: string): ModuleDecl {
     funcs: m.funcs.map((f) => ({ ...f, body: f.body.map((s) => mapStmt(s, name)) })),
   };
 }
+
+const HOST = `function hostF(x: f32): f32 { return x; }
+function hostG(x: f32): f32 { return x + 1.; }
+declare const ext_gain: uniform<f32>;
+`;
 
 function texts(m: ModuleDecl): { wgsl: string; glsl: string } {
   return {
@@ -37,6 +80,16 @@ function texts(m: ModuleDecl): { wgsl: string; glsl: string } {
 const calls = (text: string): string[] => text.match(/host\w*\([^;{]*?\)|ext_gain/g) ?? [];
 
 const count = (text: string, name = 'hostF'): number => text.split(`${name}(`).length - 1;
+
+function fragment(body: string, extra = '', names = ['hostF', 'hostG']): ModuleDecl {
+  return hosted(
+    `${HOST}${extra}
+@fragment export function fs(q: location<0, f32>): location<0, f32> {
+${body}
+}`,
+    ...names,
+  );
+}
 
 function both(m: ModuleDecl, check: (text: string) => void): void {
   const t = texts(m);
@@ -423,5 +476,107 @@ export function f(x: f32): f32 { return x * hostF(x); }`,
     );
     expect(() => grad(m, 'f', 'x')).toThrow(/not supported yet/);
     expect(() => grad(m, 'f', ['x'], { mode: 'reverse' })).toThrow(/not supported yet/);
+  });
+});
+
+const bodyOf = (m: ModuleDecl): string => JSON.stringify(m.funcs.at(-1)!.body);
+
+const eventsOf = (m: ModuleDecl): string[] =>
+  [...bodyOf(m).matchAll(/"fn":"(host\w)"|"name":"(ext_gain)"/g)].map((x) => x[1] ?? x[2]!);
+
+function keeps(pass: (m: ModuleDecl) => ModuleDecl, m: ModuleDecl, order: readonly string[]): void {
+  expect(eventsOf(m)).toEqual([...order]);
+  const out = pass(m);
+  expect(bodyOf(out)).not.toBe(bodyOf(m));
+  expect(eventsOf(out)).toEqual([...order]);
+}
+
+const loopNest = (element: string): ModuleDecl =>
+  hosted(
+    `function hostF(x: f32): f32 { return x; }
+declare const input: storage<array<f32>, "read_write">;
+export function f(n: u32): array<f32, 6> {
+  let values: array<f32, 6> = [0., 0., 0., 0., 0., 0.];
+  for (let k: u32 = 0; k < 6; k++) {
+    for (let r: u32 = 0; r < 3; r++) { values[k] += ${element}; }
+  }
+  return values;
+}`,
+    'hostF',
+  );
+
+describe('each optimizer pass keeps each host call and read in place (D5)', () => {
+  it('const-prop', () => {
+    keeps(
+      constProp,
+      fragment(`const two = 2.;
+const a = ext_gain;
+const b = hostF(two);
+const c = hostF(two);
+return a + b + c + ext_gain;`),
+      ['ext_gain', 'hostF', 'hostF', 'ext_gain'],
+    );
+  });
+
+  it('copy-prop', () => {
+    keeps(
+      copyProp,
+      fragment(`const p = q;
+const a = ext_gain;
+const b = hostF(p);
+const c = hostF(p);
+return a + b + c + ext_gain;`),
+      ['ext_gain', 'hostF', 'hostF', 'ext_gain'],
+    );
+  });
+
+  it('var-to-let', () => {
+    keeps(
+      varToLet,
+      fragment(`let a = ext_gain;
+let b = hostF(q);
+let unused = hostG(q);
+return a + b + ext_gain;`),
+      ['ext_gain', 'hostF', 'hostG', 'ext_gain'],
+    );
+  });
+
+  it('loop-load-reuse moves no load of a loop that holds a host call', () => {
+    const plain = loopNest('input[r]');
+    expect(bodyOf(loopLoadReuse(plain))).not.toBe(bodyOf(plain));
+    const m = loopNest('input[r] * hostF(1.)');
+    expect(bodyOf(loopLoadReuse(m))).toBe(bodyOf(m));
+  });
+
+  it('sink-aggregate-init', () => {
+    keeps(
+      sinkAggregateInit,
+      fragment(`let other: array<f32, 2> = [hostF(q), ext_gain];
+let v: array<f32, 2> = other;
+if (q > 0.) { v = [hostG(q), 0.]; }
+return v[0] + v[1];`),
+      ['hostF', 'ext_gain', 'hostG'],
+    );
+  });
+
+  it('dead-branch', () => {
+    keeps(
+      deadBranch,
+      fragment(`let r = 0.;
+if (hostF(q) > 0.) { }
+if (true) { r += hostG(q); }
+return r;`),
+      ['hostF', 'hostG'],
+    );
+  });
+
+  it('sroa', () => {
+    keeps(
+      splitLocalArrays,
+      fragment(`let v: array<f32, 2> = [hostF(q), hostG(q)];
+v[0] += ext_gain;
+return v[0] + v[1];`),
+      ['hostF', 'hostG', 'ext_gain'],
+    );
   });
 });

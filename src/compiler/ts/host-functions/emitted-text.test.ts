@@ -179,7 +179,7 @@ export class C { v: f32 = 1.; go(): f32 { return h(this.v); } ok(): f32 { return
       { fileName: '/app/a.shade.ts' },
     );
     expect(face.code).toContain('notCallable("helper"');
-    expect(face.code).toContain('refuseHostCall("a.shade.ts", ["h"])');
+    expect(face.code).toContain('refuseHostCall("a.shade.ts", ["h"], bindings)');
     const why =
       "it reaches h, which the host's shader text supplies, and a host call of it is not supported yet";
     for (const name of ['helper', 'deep', 'kern']) {

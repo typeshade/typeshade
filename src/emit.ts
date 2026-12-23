@@ -12,7 +12,6 @@
 import { buildManifest, type PackOptions } from './core/manifest.js';
 import type { Pack } from './core/manifest-types.js';
 import { fromPortable } from './core/ir/portable.js';
-import { recordModuleFile } from './core/host-module-file.js';
 import { VERSION } from './core/version.js';
 
 /**
@@ -55,7 +54,6 @@ export function repack(manifest: Pack, options: { readonly console?: boolean } =
     ...(options.console === true ? { console: true } : {}),
     ...(manifest.emit !== undefined ? { emit: manifest.emit } : {}),
   };
-  const module = fromPortable(ir);
-  if (manifest.file !== undefined) recordModuleFile(module.externs, manifest.file);
-  return { ...buildManifest(module, pack), ir };
+  const file = manifest.file !== undefined ? { file: manifest.file } : {};
+  return { ...buildManifest(fromPortable(ir), pack), ...file, ir };
 }
