@@ -1,12 +1,12 @@
+import type { Node } from 'typescript/ast';
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { typeKey, type ShaderType } from '../../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { classFunctionOf } from '../../lower/class-methods/model.js';
 import { isValueType } from '../captured.js';
-import { captureCountOf } from './requests.js';
+import { captureCountOf, type SharedCapture } from './requests.js';
 import { celledIn, noteCelled } from './registry.js';
 import { escapes, isWritten, type Structs } from './objects.js';
-import type { Node } from 'typescript/ast';
 
 export interface Program {
   readonly funcs: ReadonlyMap<string, FuncDecl>;
@@ -61,7 +61,8 @@ function reassigns(f: FuncDecl, type: ShaderType): boolean {
 }
 
 export function isFresh(program: Program, e: Expr): boolean {
-  if (e.op === 'construct') return true;
+  if (e.op === 'construct')
+    return e.args.every((a) => a.op === 'lit' || isValueType(a.type) || isFresh(program, a));
   if (e.op !== 'call') return false;
   const callee = program.funcs.get(e.fn);
   return callee !== undefined && classFunctionOf(callee)?.kind === 'ctor';
@@ -72,7 +73,10 @@ export const writtenName = (name: string): string => (name === 'self_' ? 'this' 
 export const sharedElsewhere = (name: string): string =>
   `the object of "${writtenName(name)}" is also stored, returned or given a second name`;
 
-export function indexer(program: Program, indexed: Indexed, site: Node) {
+export function indexer(program: Program, indexed: Indexed, capture: SharedCapture) {
+  const { site } = capture;
+  const authored = (name: string): string =>
+    name === capture.irName ? capture.name : writtenName(name);
   const done = new Set<string>();
 
   const celled = (fn: string, name: string, type: ShaderType, existing: boolean): void => {
@@ -82,15 +86,15 @@ export function indexer(program: Program, indexed: Indexed, site: Node) {
   const local = (fn: string, name: string, given: boolean): string | undefined => {
     const f = program.funcs.get(fn)!;
     const declared = declarationIn(f, name);
-    if (declared === undefined) return `"${name}" is not a variable of "${fn}"`;
-    if (declaredByFor(f, name)) return `"${name}" is a loop counter, new on each trip`;
+    if (declared === undefined) return `"${authored(name)}" is not a variable of "${fn}"`;
+    if (declaredByFor(f, name)) return `"${authored(name)}" is a loop counter, new on each trip`;
     const init = declared.s === 'var' ? declared.init : declared.expr;
     const type = declared.s === 'var' ? declared.type : declared.expr.type;
     if (!isValueType(type)) {
       if (given && [...program.funcs.values()].some((g) => reassigns(g, type)))
-        return `an object of the type of "${name}" is assigned as a whole somewhere`;
+        return `an object of the type of "${authored(name)}" is assigned as a whole somewhere`;
       if (init !== undefined && !isFresh(program, init))
-        return `"${name}" may name an object that already has a name`;
+        return `"${authored(name)}" may name an object that already has a name`;
       if (isWritten(type, program.written, program.structs) && escapes(program.funcs, fn, name))
         return sharedElsewhere(name);
     }
@@ -113,7 +117,7 @@ export function indexer(program: Program, indexed: Indexed, site: Node) {
     if (program.held.has(fn)) return `"${fn}", which takes it, is held as a function value too`;
     if (!isValueType(type)) {
       if (at >= captureCountOf(fn) && assignsWhole(f, name))
-        return `"${fn}" assigns "${name}" as a whole`;
+        return `"${fn}" assigns "${authored(name)}" as a whole`;
       if (isWritten(type, program.written, program.structs) && escapes(program.funcs, fn, name))
         return sharedElsewhere(name);
     }

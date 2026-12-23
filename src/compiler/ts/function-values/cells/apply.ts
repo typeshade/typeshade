@@ -6,9 +6,8 @@ import { eachExpr, mapChildren, mapStmtExpr } from '../../../../core/ir/visit.js
 import { typeLayout } from '../../../../core/reflect/layout.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { CollectedStruct } from '../../struct-model.js';
-import { optionalInner } from '../../optional/registry.js';
+import { optionalDeclOf, optionalInner } from '../../optional/registry.js';
 import { zeroOfInner } from '../../optional/values.js';
-import { functionValueDeclOf, functionValueNames } from '../registry.js';
 import {
   cellIndexName,
   cellKinds,
@@ -94,11 +93,10 @@ function rewriteFunction(f: FuncDecl, at: Rewrite): FuncDecl {
   return { ...f, params, body: [...entry, ...rest] };
 }
 
-function declarationsOf(structs: readonly CollectedStruct[]): ReadonlyMap<string, StructDecl> {
-  return new Map([
-    ...structs.map((s) => [s.decl.name, s.decl] as const),
-    ...functionValueNames().map((n) => [n, functionValueDeclOf(n)!] as const),
-  ]);
+class Declarations extends Map<string, StructDecl> {
+  override get(name: string): StructDecl | undefined {
+    return super.get(name) ?? optionalDeclOf(name);
+  }
 }
 
 function cellBytes(type: ShaderType, structs: ReadonlyMap<string, StructDecl>): number {
@@ -131,7 +129,7 @@ export function applyCells(
   collected: CollectedStruct[],
   diagnostics: TsCompilerDiagnostic[],
 ): ModuleVarDecl[] {
-  const structs = declarationsOf(collected);
+  const structs = new Declarations(collected.map((s) => [s.decl.name, s.decl]));
   const indexed = settleShared(sourceFile, funcs, structs, diagnostics);
   const rewritten = funcs.map((f) => {
     const by = celledIn(f.name);

@@ -134,6 +134,39 @@ function main(): f32 { const q: Q = { p: { k: 3. } }; const g: F = mk(q.p); q.p.
   });
 });
 
+describe('a function value that reads an optional object (proposal 0162, D5)', () => {
+  const MAYBE = `interface P { k: f32 }
+function mo(p?: P): F { return (a: f32) => p === undefined ? a : a + p.k; }
+`;
+  it('holds a copy where no write can follow', () => {
+    gives(
+      `${MAYBE}function main(): f32 { const p: P = { k: 3. }; const g: F = mo(p); const h: F = mo(); return g(2.) + h(2.) * 10.; }`,
+      25,
+    );
+  });
+  it('takes a new object while another object of the type is written', () => {
+    gives(
+      `${MAYBE}function main(): f32 { const g: F = mo({ k: 3. }); const r: P = { k: 1. }; r.k = 5.; return g(2.) + r.k * 10.; }`,
+      55,
+    );
+  });
+  it('refuses the object of the caller where a write can follow', () => {
+    refuses(
+      `${MAYBE}function main(): f32 { const p: P = { k: 3. }; const g: F = mo(p); p.k = 7.; return g(2.); }`,
+      'mo_value',
+      'p',
+      'a call passes it something that is no variable of its own, such as a field or an element',
+    );
+  });
+  it('reads an optional field after the caller writes it', () => {
+    gives(
+      `interface P { k: f32 } interface O { p: P | undefined }
+function main(): f32 { const o: O = { p: undefined }; let g: F = sq; g = (a: f32) => o.p === undefined ? a : a * 10.; const x = g(2.); o.p = { k: 1. }; return x + g(2.) * 10.; }`,
+      202,
+    );
+  });
+});
+
 describe('a function value of a nested function that reads an outer variable (D5)', () => {
   it('holds the value where no write can follow', () => {
     gives(

@@ -49,7 +49,7 @@ export function settleShared(
   }
   const indexed: Indexed = new Map();
   for (const capture of indexedCaptures()) {
-    const why = indexer(program, indexed, capture.site)(capture.owner, capture.irName);
+    const why = indexer(program, indexed, capture)(capture.owner, capture.irName);
     if (why !== undefined) {
       diagnostics.push(notOneObject(sourceFile, capture.site, capture.shown, capture.name, why));
     }
