@@ -1,9 +1,9 @@
 ---
-id: '0210'
+id: "0210"
 title: Shader modules that import one layout file give its bindings the same slots
-status: draft
+status: accepted
 rules:
-  - '6.1'
+  - "6.1"
 surface:
   - 1
   - 68
@@ -25,7 +25,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                      |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change 0210, `draft`. On 2026-12-23, `main` holds 0208 as its highest number, and the open pull request #2925 holds 0209.                   |
+| Identity and status           | Change 0210, `accepted`. On 2026-12-23, `main` holds 0208 as its highest number, and the open pull request #2925 holds 0209.                |
 | Date and attribution          | 2026-12-23, KST (authorship). Written by an agent session for issue #2941, which the owner opened on the same day.                          |
 | Applicability / Effectivity   | The linker (`src/compiler/ts/link/`), `src/compiler/ts/bindings.ts`, Rule 6.1, surface §1 and §68. No release version is assigned.          |
 | Review baseline               | `main` at `fb32f0da`. Each "Measured" line ran at that commit on 2026-12-23, with Bun. The WebGPU lines ran in Chromium 159 on SwiftShader. |
@@ -58,8 +58,10 @@ not read. Two modules that import one layout file then agree, with no `export *`
 
 ```ts
 // layout.shade.ts: the layout of group 1, once
-'use typeshade';
-export interface Camera { matrix: mat4x4; }
+"use typeshade";
+export interface Camera {
+  matrix: mat4x4;
+}
 export declare const camera: group<1, uniform<Camera>>;
 export declare const image: group<1, texture_2d<f32>>;
 export declare const imageSampler: group<1, sampler>;
@@ -91,9 +93,9 @@ The module still holds only what it reads. The binding that it does not read lea
 `G` takes its place in the count, held or not. The order stays as it is today: the bindings of the entry file first, then
 those of each imported file.
 
-A declaration counts when the imported file, compiled alone, gives it a slot. So a binding that is not exported counts, and an
-`override` does not. A declaration that the compiler would refuse counts for nothing, and it gives no diagnostic when the module
-does not hold it, as today. The rule is the same for each group, group 0 included: one rule is easier to know than two.
+A declaration counts when the numbering of the imported file, compiled alone, gives it a slot. So a binding that is not exported
+counts, and an `override` does not. A refused declaration follows the same test: `uniform<Nope>` takes a slot today and counts, and
+a jagged array takes none and does not count. A declaration that the module does not hold gives no diagnostic, as today. The rule is the same for each group, group 0 included: one rule is easier to know than two.
 
 **D2. What the author can rely on.** When every binding of group `G` is declared in one file (declared there, not re-exported), each module gives a binding of `G` the
 same slot. That slot is also the one that the layout file gets when it is compiled alone. This is the sentence of the
@@ -111,13 +113,16 @@ the imports has no effect. Two files that both
 declare in group 1 are not safe, also behind one file that re-exports both. Take `l1.shade.ts` with `a` and `b`, `l2.shade.ts` with
 `c` and `d`, and a file with `export *` of each. A module that reads `a` and `d` gives `d` slot 3. A module that reads only `d`
 gives it slot 1, because `l1.shade.ts` has no held binding (D5). A layout file that imports a binding of the same group from
-another file has the same fault. The `export *` in each stage file keeps such a split layout equal, as it does today.
+another file has the same fault. The `export *` in each stage file keeps a split layout of re-exports equal, as it does today, only
+when each stage file imports through that one file. An earlier `import` from `l2.shade.ts` changes the order (Measured by the review).
 
 **D5. A file with no held binding in `G`** adds nothing to the count of `G`. A program that calls one function of a library
 does not get gaps for the bindings of that library, when the function reads no binding.
 
 **D6. The call form.** `uniform<T>({ group, binding })` keeps its written slot, and the counter goes past it as today. A call
 form that the module does not hold counts in the same way and raises no error. One whose slot is not readable counts for nothing.
+A counted binding can reach a written slot. That is an error, `TS8099`, with the text of today (Compatibility). The counter does not
+skip the slot, because a skip would break D2.
 
 **D7. The bindings that the compiler makes** are `_console` (Rule 6.11), the `_fp64` guard, `_atomicLog` (change 0194) and `_err`, the
 run-time error record (change 0161), which needs no option. They stand in group 0, after the highest slot of the bindings that the module holds. That does not change. The compiler makes no
@@ -189,7 +194,10 @@ F6. The call form of a texture and a sampler is refused, as the issue says (`TS8
 
    ```ts
    compile(fragmentSource, {
-     bindings: { image: { group: 1, binding: 1 }, imageSampler: { group: 1, binding: 2 } },
+     bindings: {
+       image: { group: 1, binding: 1 },
+       imageSampler: { group: 1, binding: 2 },
+     },
    });
    ```
 
@@ -285,10 +293,12 @@ states it with a file and an `import`.
   its condition (D2 to D4, D7) and the duty of the host.
 - Code: the linker drops the unread `declare` lines in `src/compiler/ts/link/emit-text.ts`, before `collectBindings`
   numbers the rest. The dropped lines must pass from `src/compiler/ts/link.ts` through `src/compiler/ts/source-file/compile-linked.ts`
-  and `src/compiler/ts/source-file.ts` to the numbering. The text of D8 is in `src/compiler/ts/link/emitted-names.ts`.
+  and `src/compiler/ts/source-file.ts` to the numbering. The text of a dropped line is not enough: whether it counts depends on its
+  types, which the linker drops too. The numbering needs the group and the slot of each unread binding as its file compiled alone
+  gives them. The text of D8 is in `src/compiler/ts/link/emitted-names.ts`.
 - `AUTHORING.md`: its sentence on the slot. `CHANGELOG.md`.
 
-### Draft impact estimate
+### Impact estimate
 
 Two milestones, one pull request each. Duration is unknown.
 
@@ -301,6 +311,12 @@ imported file in one group can get other slots, in group 0 too, although it shar
 file move with it, and so do the compiler's own bindings. The number of such programs downstream is unknown. A gap raises the need for
 `maxBindingsPerBindGroup`, which is one more than the highest slot (change 0051).
 
+A program can also stop compiling. A library declares `a`, `a2` and `b` in group 1, and then
+`x = uniform<vec4>({ group: 1, binding: 3 })`. The entry file declares `e` in group 1 and reads `b` and `x`. Today `e` is 0, `b` is 1
+and `x` is 3 (Measured by the review). After the change `b` is 3 too, and the program fails with `TS8099`, as it does today with
+`export *` (Measured by the review). It needs a call form with a written slot in an imported file. The remedy is a higher written slot
+or a `declare`.
+
 Validation required:
 
 - The two modules of the issue with a layout file, and the host of #2358: two groups, and the same slots in each module.
@@ -308,6 +324,7 @@ Validation required:
 - D3 to D6, each with a test that pins the numbers: the split layout of D4, a layout file that imports another, a private binding,
   a refused declaration, and a package beside a relative file.
 - A program with a gap in a group runs on the three tiers.
+- The program that fails with `TS8099` (Compatibility).
 - `bothTake` for the programs and `bothRefuse` for `TS8023`.
 - The GLSL of each program has the same bytes as before.
 - The gates of `AGENTS.md#tests` that each milestone reaches.
@@ -348,12 +365,32 @@ program with a gap was run.
 - S7. The path from the linker to the numbering was missing. Fixed: "What it touches".
 - S8. The words of change 0190 and of question 2 were not exact. Fixed.
 
-No finding is open for the owner, except the choice of design 7 in question 1. No review has read the fixes of S1 to S8.
+Question 1 states the lack of a warning (design 7) as a risk.
+
+A third review, by a new agent (model Opus 5.6) on 2026-12-23, read only the fixes of S1 to S8, at `8b1188f8`. It ran the programs of
+D3, D4, D6 and D7 as they are today. It found no conflict with an entry and no finding that changes a decision.
+
+- T1. D1 gave two tests for a refused declaration, and they differed. Fixed: D1 has one test.
+- T2. A program with a written slot in an imported file can fail with `TS8099`. Fixed: D6 and the compatibility text. The owner's
+  answer came before this finding, so the report of the acceptance shows it.
+- T3. `export *` does not keep each split layout equal. Fixed: D4.
+- T4. The dropped text does not give the count. Fixed: "What it touches".
+- T5. The option says that two modules name each binding, and its error table refuses the name of a binding that a module does not
+  hold. Open, for the option only, which is not added. It must be settled before the option is proposed again.
+- T6. The line on design 7 did not match question 1. Fixed: the line above.
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance requires the owner's answers to the two questions and the merge of this file with
-`status: accepted`. Responsibilities are not assigned.
+- **Decision.** On 2026-12-23, KST, the orchestrating session showed the owner what works today (`export *` of one layout file), the
+  new rule with its risks, and the option with its alternative. It asked whether to decide both as recommended, and to go on with
+  the merge of this proposal and the implementation. It asked the owner to say so if an outside engine fixes the slot numbers. The
+  owner answered: "네 추천대로 진행해주세요" (English: "Yes, please go on as recommended").
+- **Question 1.** The numbering changes as D1 to D8 say. A plain `import` is enough. No name, syntax or option is new.
+- **Question 2.** The option of `compile()` is not added now. "The option, if the owner wants it too" stays as a record and is not approved.
+- **Merge.** Under OD-14, change 4, the answer covers the merge once the reviews and the required checks pass.
+- **Approved revision.** The summary that the owner answered described the revision `8b1188f8`. The fixes of T1 to T6 came after it, and they change no decision.
+- **Responsibility.** The Claude Code session that recorded this acceptance implements M1 and M2. The orchestrating session merges.
+- **Milestones.** M1, then M2, as the impact estimate says. No date is set.
 
 ### Configuration and validation record
 
