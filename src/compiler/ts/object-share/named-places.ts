@@ -96,7 +96,7 @@ const sameStep = (a: Step, b: Step): boolean =>
     ? a === b
     : a === undefined || b === undefined || a === b;
 
-export const onOnePath = (a: NamedPlace, b: NamedPlace): boolean =>
+const onOnePath = (a: NamedPlace, b: NamedPlace): boolean =>
   a.root === b.root &&
   a.steps.every((step, i) => i >= b.steps.length || sameStep(step, b.steps[i]));
 

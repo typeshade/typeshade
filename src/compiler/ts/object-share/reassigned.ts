@@ -10,7 +10,7 @@ import {
   isVariableDeclarationList,
 } from 'typescript/ast/is';
 import { Reader, eachOwn } from '../source-types.js';
-import { namedPlaces, onOnePath, type NamedPlace } from './named-places.js';
+import { holdsPlace, namedPlaces, type NamedPlace } from './named-places.js';
 import { replacesPartOfArgument, replacesPartOfReceiver } from './replaces.js';
 import { type Fn, stepsOf, accessorReceiver, eachRunBy } from './uses.js';
 import { bare, writeTargets } from '../object-reference/places.js';
@@ -48,7 +48,7 @@ export function reassignedObjects(fn: Fn, sourceFile: SourceFile): ReassignedObj
     const path = stepsOf(n.expression);
     const elements = placesOf(n.expression).map((p) => ({ ...p, steps: [...p.steps, undefined] }));
     const reaches = (e: Expression): boolean =>
-      placesOf(e).some((p) => elements.some((element) => onOnePath(p, element)));
+      placesOf(e).some((p) => elements.some((element) => holdsPlace(p, element, false)));
     let replaced: Node | undefined;
     const scan = (m: Node, at: Node = m): void => {
       if (replaced !== undefined) return;
