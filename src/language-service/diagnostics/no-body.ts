@@ -1,5 +1,10 @@
 import type { FunctionDeclaration, SourceFile } from 'typescript/ast';
-import { findAncestor, isFunctionDeclaration, isModuleBlock, isSourceFile } from 'typescript/ast/is';
+import {
+  findAncestor,
+  isFunctionDeclaration,
+  isModuleBlock,
+  isSourceFile,
+} from 'typescript/ast/is';
 import { nodeAtPosition } from '../positions.js';
 import type { TypeshadeDiagnostic, TypeshadeTextSpan } from '../types.js';
 import { spanOfNode } from './spans.js';
