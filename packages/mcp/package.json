@@ -13,7 +13,7 @@
     "typescript"
   ],
   "license": "Apache-2.0",
-  "author": "Seungup Noh <seungup.noh@gmail.com>",
+  "author": "Seungup Noh",
   "homepage": "https://typeshade.dev",
   "bugs": {
     "url": "https://github.com/typeshade/typeshade/issues"
