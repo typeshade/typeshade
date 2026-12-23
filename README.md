@@ -239,6 +239,17 @@ fs, @fragment, line 15
 
 `--format json` prints the whole report as data with a `version`, and `null` for an unknown number. The report ends with the errors and warnings of `typeshade check`, and it names each function that no entry reaches. That list does not hold a generic function, a member of a generic class or a function that takes a function when nothing calls it, because the compiled program does not hold it; the report says so. The exit status is 1 when a file has an error, 0 when none has and 2 when the command could not run. The size of each function in the text and the texture reads are not there yet. Neither are the kernels that a host calls and the WebGL2 pass program of a `@compute` entry, which the report names as `not reported yet`.
 
+## Coding agents
+
+`@typeshade/mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server that gives a coding agent the diagnostics, the emitted WGSL and GLSL, the vocabulary and a CPU run of a `"use typeshade"` file. In Claude Code, the plugin installs the server together with the TypeShade skill:
+
+```text
+/plugin marketplace add typeshade/vscode-typeshade
+/plugin install typeshade@typeshade
+```
+
+Any other MCP client starts the server with `npx -y @typeshade/mcp`. Its [README](./packages/mcp/README.md) has the configuration of each client, and [`docs/agents.md`](./docs/agents.md) the design.
+
 ## Calling a shader's helpers from host code, on the CPU
 
 A host file imports a `.shade.ts` and calls the helper functions it exports. **The call runs on the CPU, not on the GPU:** the module's own code, at `f32` precision, so a host-side height query, a picking test or a unit test computes what the shader computes, with plain values (a `vec2` is `[x, y]`, a struct an object). A `@compute` entry is the part that runs on the GPU: `await entry(bindings, workgroups)` dispatches it on WebGPU, then on WebGL2 as its pass program, then on the CPU tier (Rule 8.24), and reads what it wrote back into your arrays, and `entry(canvas, bindings)` draws a full-screen fragment entry into a canvas on WebGPU, then WebGL2 ([surface §67](./docs/use-typeshade-surface.md#67-calling-an-entry-point-from-host-code)). A function that loops over an `array<f32>` is a kernel function: `await render(k, 512, img)` runs each loop the compiler proves independent on the GPU, one invocation per iteration, and a loop it cannot prove runs on the CPU with a warning that names the line ([surface §65](./docs/use-typeshade-surface.md#65-a-loop-that-runs-as-a-kernel)).
