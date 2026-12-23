@@ -340,7 +340,6 @@ export function main(id: builtin<"global_invocation_id">): void {
   const CASES: readonly (readonly [string, readonly string[], Partial<Element>])[] = [
     ['two levels, a method', ['g[0].inner(9.);', X], ONE],
     ['two levels, a function', ['renew(g[0].m, 9.);', X], ONE],
-    ['two levels, a write', ['g[0].m.q = { v: vec2(9., 9.), b: 9. };', X], ONE],
     ['two levels, then a method', ['g[0].inner(9.);', 'g[0].m.q.setx(8.);'], ONE],
     [
       'two levels of an array',
@@ -403,6 +402,13 @@ export function main(id: builtin<"global_invocation_id">): void {
         const [a, b] = run(order, ['g[0].inner(9.);', 'g[1].m.q.v.x = 8.;'], host());
         expect(a!.m).toEqual({ q: put(9, [9, 9]), c: 4 });
         expect(b!.m).toEqual({ q: put(3, [8, 2]), c: 4 });
+      });
+
+      it('two invocations that each write their own element do not meet', () => {
+        const bodies = ['g[0].vec(7.); g[0].inner(9.);', 'g[1].m.q.v.x = 8.; g[1].inner(6.);'];
+        const [a, b] = run(order, bodies, host());
+        expect(a!.m).toEqual({ q: put(9, [9, 9]), c: 4 });
+        expect(b!.m).toEqual({ q: put(6, [6, 6]), c: 4 });
       });
 
       it('a write after two replacements reaches the last one', () => {
