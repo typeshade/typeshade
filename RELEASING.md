@@ -1,15 +1,16 @@
 # Releasing `typeshade`
 
-Publishing is a GitHub release. Creating the release runs
+Publishing is a GitHub release, or for `@typeshade/mcp` alone a pushed tag (§8). Creating the release runs
 [`.github/workflows/publish.yml`](.github/workflows/publish.yml), which re-runs every CI gate,
 installs from the committed lockfile with the pinned Node and Bun versions,
 builds, rewrites the manifest onto `dist/`, proves the packed tarball installs and imports, and
 uploads it to npm with a provenance attestation. There is no manual `npm publish`, and no
 credential on anyone's machine.
 
-One release publishes two packages with one version: `typeshade` first, then `@typeshade/cli`
-(`packages/cli/`, change 0204), which installs the `typeshade` command. Before the first release,
-the owner publishes a placeholder of `@typeshade/cli` once (§0).
+One release publishes three packages: `typeshade` first, then `@typeshade/cli` (`packages/cli/`,
+change 0204), which installs the `typeshade` command, with the same version, then `@typeshade/mcp`
+(`packages/mcp/`, change 0212) with a version of its own. Before the first release, the owner
+publishes a placeholder of `@typeshade/cli` once (§0).
 
 The manifest rewrite also stamps `buildInfo.revision` in `dist/src/core/build-info.js`
 (change 0083). It uses the exact revision only when Git establishes this repository's clean
@@ -119,6 +120,37 @@ The workflow stops before it publishes anything when npm does not return `@types
 cannot read whether the publisher is registered: the dry run (§2) shows npm's `oidc` lines for
 each package, so read them before the release.
 
+### The third package: `@typeshade/mcp`
+
+`@typeshade/mcp` has no token: `NPM_ACCESS_TOKEN` covers `typeshade` only, so it publishes through
+trusted publishing alone. npm allows up to 10 publishers for one package. A connection cannot be
+edited, and a new one expires when no publish validates it within 2 days
+([npm docs](https://docs.npmjs.com/trusted-publishers), read 2026-12-23). The package's publisher
+still names `typeshade/vscode-typeshade`. The owner does these steps, and only when the `0.3.0` tag
+is ready to push:
+
+1. Sign in to npmjs.com as `su.noh`.
+2. Open <https://www.npmjs.com/package/@typeshade/mcp/access>.
+3. Under **Trusted publisher**, click **Add trusted publisher**.
+4. Choose **GitHub Actions**.
+5. Enter `typeshade` as the organization.
+6. Enter `typeshade` as the repository.
+7. Enter `publish.yml` as the workflow filename.
+8. Leave the environment empty.
+9. Check **Allow npm publish**.
+10. Save, and confirm with the second factor.
+11. Say so in the conversation.
+
+Then the orchestrating session does these:
+
+1. Run the dry run of `publish.yml` with the path `mcp` on the version commit (§2).
+2. Push the tag (§8).
+3. When `0.3.0` shows `trustedPublisher` in the registry, tell the owner to delete the connection
+   for `typeshade/vscode-typeshade` and `publish-mcp.yml`. The deletion cannot be undone; a new
+   connection replaces it.
+
+A dry run that shows a refused exchange means the registration steps again.
+
 ### Rotating or re-creating the token
 
 npmjs.com → your avatar → **Access Tokens** → **Generate New Token** → **Granular Access
@@ -134,8 +166,8 @@ Reserved by the owner on 2026-09-07 as a `0.0.0` placeholder: maintainer `su.noh
 is a second placeholder held for a possible future split, and **nothing is published to it**.
 
 `@typeshade/prettier-plugin` (change 0197) lives at `packages/prettier-plugin/` with its own
-`package.json`. `.github/workflows/publish.yml` publishes `typeshade` and `@typeshade/cli`, and
-nothing publishes the plugin yet. Its entry is TypeScript source, as the tree's `typeshade` entries are, so its first
+`package.json`. `.github/workflows/publish.yml` publishes `typeshade`, `@typeshade/cli` and
+`@typeshade/mcp`, and nothing publishes the plugin yet. Its entry is TypeScript source, as the tree's `typeshade` entries are, so its first
 release needs a build to JavaScript and a publish job of its own.
 
 ---
@@ -158,6 +190,10 @@ check that the token bypasses 2FA (§0).
 
    Set `version` and `peerDependencies.typeshade` in `packages/cli/package.json` to the same
    number (`packages/cli/src/bin.test.ts` holds them equal).
+
+   Set a new version of `@typeshade/mcp` (§8, steps 1 and 2) when npm holds the version in
+   `packages/mcp/package.json`. The release builds it from this commit, and it stops with nothing
+   uploaded when npm holds that version with other content.
 
    Set `VERSION` in `src/core/version.ts` to the same number. A manifest records it as the
    compiler that wrote it (change 0025), and `src/core/manifest.test.ts` holds the two equal.
@@ -190,6 +226,7 @@ check that the token bypasses 2FA (§0).
    bun scripts/publish-manifest.ts --write
    npm pack --dry-run
    npm pack ./packages/cli --dry-run
+   (cd packages/mcp && bun run build) && npm pack ./packages/mcp --dry-run
    git checkout -- package.json
    ```
 
@@ -199,18 +236,20 @@ check that the token bypasses 2FA (§0).
 
 ## 2. Dry run (recommended for the first release)
 
-From the **Actions** tab → **publish** → **Run workflow**, with `dry_run` left checked. It runs
-every gate, builds, packs both packages, installs the two tarballs into a scratch project,
-imports every subpath and runs `typeshade check`, then calls `npm publish --dry-run --loglevel
-verbose` for each tarball and publishes nothing to npm. The job summary reports each tarball's
-size, file count and SHA-256, and npm's `oidc`
-lines: whether trusted publishing would have authenticated the upload (§0).
-The `release-candidate` workflow artifact retains those tarballs, their checksums and npm's pack
-metadata for inspection, including during a dry run. Both publishing paths verify the checksum
-and pass the tested tarball explicitly to npm, so npm does not repack the working directory.
+From the **Actions** tab → **publish** → **Run workflow**, with `dry_run` left checked, and `path`
+set to `release` (all three packages) or `mcp` (`@typeshade/mcp` alone). It runs every gate,
+builds, packs, installs the tarballs into scratch projects and tests them, compares each tarball
+with npm, then calls `npm publish --dry-run --loglevel verbose` for each tarball that npm lacks and
+publishes nothing. The job summary reports each tarball's size and SHA-256, and npm's `oidc` lines:
+whether trusted publishing would have authenticated the upload (§0). The `release-candidate`
+workflow artifact retains those tarballs. The publish job verifies each checksum and passes the
+tested tarball to npm, so npm does not repack the working directory.
+
+A dry run from a branch warns that the commit is not on `main`. A manual run with `dry_run` cleared
+uploads only from the tag of its path.
 
 A dry run on `main` before tagging tells you the pipeline works without spending a version
-number.
+number. It fails when npm already holds a version of the tree with other content.
 
 ### The first run, 2026-09-24
 
@@ -239,6 +278,8 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
+A release tag must not begin `mcp-`: the release path runs nothing for such a tag (§8).
+
 Then create the release on GitHub, under **Releases → Draft a new release**, choosing the tag
 you just pushed, and publish it. ("Publish release" is the button that starts the workflow; saving
 a draft does not.)
@@ -250,16 +291,18 @@ You can also create the tag from the release form itself, in which case the `git
 
 ## 4. What the workflow does
 
-| Step                                                  | What it is for                                                                                                                                                                                                                                                                                                             |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `verify`                                              | Calls `ci.yml`: type check, the full unit suite (on the pinned TypeScript, and again on 5.9 and 6.0), and the compile gate (every example emitted and compiled by Tint and a real WebGL2 context). Not a copy of CI; the same file.                                                                                        |
-| `@typeshade/cli` exists                               | Stops, with nothing published, when npm does not return the package (§0). A dry run only warns.                                                                                                                                                                                                                            |
-| tag check                                             | `v$(package.json version)` must equal the release tag. Wrong tag, no upload. `packages/cli/package.json` must have the same version, on a dispatch too.                                                                                                                                                                    |
-| `bun run build`                                       | Emits `dist/src/**`, `dist/examples/**` and `dist/shade.d.ts`.                                                                                                                                                                                                                                                             |
-| `publish-manifest.ts --write`                         | Rewrites `main`, `types`, `exports` and `sideEffects` onto `dist/`. Derived from the repository's own `exports` map by one rule, and it exits non-zero naming any entry point the build did not produce.                                                                                                                   |
-| `npm pack`                                            | Packs each package once, records name, version, size, file count and SHA-256, and retains the tarballs and metadata as the `release-candidate` artifact.                                                                                                                                                                   |
-| tarball check                                         | Installs those exact tarballs into a scratch project, runs `typeshade check`, imports every runtime subpath **read back out of the published `exports` map** (`./shade` is types-only and skipped), and compiles a small `"use typeshade"` program through it. The last chance to catch a tarball that cannot be imported. |
-| `npm publish "$TARBALL" --provenance --access public` | Verifies SHA-256, then uploads the two tested tarballs, `typeshade` first, each with a provenance attestation linking it to this workflow run and commit. Skips one that npm holds with the same content.                                                                                                                  |
+| Step                                                 | What it is for                                                                                                                                                                                                                                                                                             |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `verify`                                             | Calls `ci.yml`: type check, the full unit suite, and the compile gate (every example emitted and compiled by Tint and a real WebGL2 context). Not a copy of CI; the same file. The job `pack` and the job `publish` wait for it.                                                                           |
+| commit on `main`                                     | Both paths check out the whole history and stop, with nothing published, when `main` does not hold the commit. A dry run only warns.                                                                                                                                                                       |
+| `@typeshade/cli` exists                              | Release path only. Stops, with nothing published, when npm does not return the package (§0). A dry run only warns.                                                                                                                                                                                         |
+| tag check                                            | `scripts/publish-target.ts`. A release tag must be `v$(package.json version)` and `packages/cli` must have the same version. An `mcp-v` tag must be `mcp-v` and the version of `packages/mcp`.                                                                                                             |
+| `@typeshade/mcp`                                     | Builds and packs it, installs the tarball into an empty directory, and runs `server.test.ts` and `native-program.test.ts` against that copy under Node.                                                                                                                                                    |
+| `bun run build`, `publish-manifest.ts --write`       | Release path only. Emits `dist/`, then rewrites `main`, `types`, `exports` and `sideEffects` onto it, derived from the repository's own `exports` map; exits non-zero naming any entry point the build did not produce.                                                                                    |
+| tarball check                                        | Release path only. Installs the `typeshade` and `@typeshade/cli` tarballs into a scratch project, runs `typeshade check`, imports every runtime subpath **read back out of the published `exports` map** (`./shade` is types-only and skipped), and compiles a small `"use typeshade"` program through it. |
+| `release-candidate`                                  | The tarballs, as an artifact. The job `publish` installs nothing and downloads them.                                                                                                                                                                                                                       |
+| `scripts/publish-plan.ts`                            | Compares every tarball with npm before the first upload. Skips one that npm holds with the same content, and stops the whole run when npm holds a version with other content, or does not answer.                                                                                                          |
+| `npm publish <tarball> --provenance --access public` | Uploads the tested tarballs in the order `typeshade`, `@typeshade/cli`, `@typeshade/mcp`, each with a provenance attestation linking it to this workflow run and commit.                                                                                                                                   |
 
 ---
 
@@ -270,6 +313,7 @@ npm view typeshade version          # 0.1.0
 npm view typeshade dist.tarball
 npm view typeshade exports          # every subpath must point under ./dist/
 npm view @typeshade/cli version     # the same version
+npm view @typeshade/mcp version     # the version of packages/mcp
 ```
 
 Then install it somewhere clean and use it:
@@ -307,7 +351,7 @@ to <https://www.npmjs.com/package/typeshade>.
 | `E403 ... granular access token with bypass 2fa enabled is required`          | The token does not bypass 2FA, or the package's publishing access refuses tokens. Nothing was uploaded. Re-create the token with the bypass on (§0).                                                                                                                                                                                                                           |
 | The dry run's summary shows the OIDC exchange refused                         | The exchange succeeded for `typeshade` on 2026-12-06 (§0), so a refusal is a fault. The token still publishes `typeshade`, and it cannot publish `@typeshade/cli`. The most common causes are a publisher that is not registered or whose validation date passed, a workflow filename registered on npmjs.com that no longer matches, or npm older than 11.5.1. All are in §0. |
 | `@typeshade/cli must exist on npm` failed                                     | Nothing was published. Publish the placeholder and register the publisher (§0), then run the release again.                                                                                                                                                                                                                                                                    |
-| `typeshade` published and `@typeshade/cli` did not                            | Half a release. npm does not replace a published version, but the workflow skips a package whose version npm already has with the same content. Fix the cause, usually the trusted publisher (§0), then run the failed job again.                                                                                                                                              |
+| One package published and a later one did not                                 | Half a release. npm does not replace a published version, but the workflow skips a package whose version npm already has with the same content. Fix the cause, usually the trusted publisher (§0), then run the failed job again.                                                                                                                                              |
 | A gate failed in `verify`                                                     | Nothing was built or uploaded. Fix it on `main`, delete the tag and the release, and cut it again from the fixed commit.                                                                                                                                                                                                                                                       |
 | The tarball check failed                                                      | An entry point does not resolve from the packed package. Nothing was uploaded. `scripts/publish-manifest.test.ts` D3 and D4 cover this case locally, so run `bun run build && bun run test` and they should reproduce it.                                                                                                                                                      |
 
@@ -358,5 +402,44 @@ declaration (#148, `TS8053`), is closed. Change 0134 replaced that default: the 
 a number's type from its uses and chooses `f32` where nothing decides (OD-7). No official
 release carried the warning, so the change owed no window (OD-6), and `TS8053` is retired. <!-- doc-refs: skip — a retired code, named as retired -->
 
+---
+
+## 8. Releasing `@typeshade/mcp` by itself
+
+**Standing approval.** On 2026-12-23 the orchestrating session showed the owner change 0212 and its
+recommendations and asked whether to release `@typeshade/mcp` to npm at the agent's own judgement.
+The owner answered: "네 추천대로 진행해주세요" (English: yes, go ahead as recommended). So a release
+of `@typeshade/mcp` by the cadence below needs no further approval. Each one is reported to the
+owner after it. A published version stays.
+
+**Cadence** (change 0212, D4). The orchestrating session releases:
+
+- when the language that `main` accepts differs from the last release (a merged change with a new
+  rule, form, code or name), at most once a week;
+- and also with each compiler release (§1).
+
+A fix of the server alone is not in this trigger. A release for one needs the owner's word.
+
+`@typeshade/mcp` has its own version number (`typeshade` publishes 0.1.0 first, OD-15), and each
+release of it bundles the compiler of its commit.
+
+1. Set the new version in `packages/mcp/package.json` and `packages/mcp/.claude-plugin/plugin.json`
+   (`packages/mcp/src/manifest.test.ts` holds them equal).
+2. Add a `CHANGELOG.md` entry, open a pull request, and merge it.
+3. Run the dry run of `publish.yml` with the path `mcp` on that commit of `main` (§2).
+4. Tag the commit and push the tag. **Pushing the tag is the publish, and it cannot be undone.**
+
+   ```bash
+   git tag mcp-v0.3.0 <commit>
+   git push origin mcp-v0.3.0
+   ```
+
+5. Verify with `npm view @typeshade/mcp version`. npm shows a new version some minutes after the job
+   ends, and its tarball later still. The registry record must show `trustedPublisher`.
+6. Report the release to the owner.
+
+The first release also needs the registration of the trusted publisher (§0). A GitHub release that
+creates an `mcp-v` tag raises both events: the release path runs nothing and the tag publishes.
+
 Nothing in this file publishes anything by itself. Every path to the registry goes through a
-release you create.
+release you create or a tag you push.
