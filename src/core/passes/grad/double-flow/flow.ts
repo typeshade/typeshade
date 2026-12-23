@@ -1,5 +1,6 @@
 export interface Loss {
   readonly sentence: string;
+  readonly insteadWrite?: string;
 }
 
 type Leaf = 'none' | 'kept' | Loss;
@@ -26,9 +27,9 @@ export function joined(a: Flow, b: Flow): Flow {
   return joinedLeaves(a, b);
 }
 
-export function lost(flow: Flow, sentence: string): Flow {
-  if (inParts(flow)) return flow.map((part) => lost(part, sentence));
-  return flow === 'kept' ? { sentence } : flow;
+export function lost(flow: Flow, loss: Loss): Flow {
+  if (inParts(flow)) return flow.map((part) => lost(part, loss));
+  return flow === 'kept' ? loss : flow;
 }
 
 export function lossesOf(flow: Flow): Flow {
@@ -61,4 +62,6 @@ export function withPart(
 }
 
 export const levelsOf = (value: unknown): string =>
-  JSON.stringify(value, (key, x: unknown) => (key === 'sentence' ? '' : x));
+  JSON.stringify(value, (key, x: unknown) =>
+    key === 'sentence' || key === 'insteadWrite' ? '' : x,
+  );

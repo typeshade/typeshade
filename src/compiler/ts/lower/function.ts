@@ -852,6 +852,19 @@ export function lowerSourceFunctions(
     }
   };
   holdLifted(lifted, sourceFile, diagnostics);
+  const freshName = (base: string): string => freeName(base, isTaken);
+  const built = new Map<string, FuncDecl>();
+  fns.build = (key, base, shown, captures, build): FuncDecl => {
+    const had = built.get(key);
+    if (had !== undefined) return had;
+    const decl = build(freshName(base));
+    callees.set(decl.name, decl);
+    if (captures.length > 0) file.captures.set(decl.name, captures);
+    writtenAs.set(decl.name, shown);
+    funcs.push(decl);
+    built.set(key, decl);
+    return decl;
+  };
   const defaulted = [...ready, ...classFns, ...lifted.map((l) => l.fn)].map(({ stub }) => stub);
   const lowerAll = (into: TsCompilerDiagnostic[], final: boolean): boolean => {
     let progressed = false;
@@ -898,7 +911,6 @@ export function lowerSourceFunctions(
   const instances = new Map<string, FuncDecl>();
   const instanceSaid = new InstanceSaid();
   const copies = new CopiesInProgress(diagnostics);
-  const freshName = (base: string): string => freeName(base, isTaken);
   fns.instantiate = (name, node, argTypes, sf, diags, scope): FuncDecl | undefined => {
     const generic = generics.get(name);
     if (generic === undefined) {
@@ -1383,18 +1395,6 @@ export function lowerSourceFunctions(
       copies.leave();
     }
     return made;
-  };
-  const built = new Map<string, FuncDecl>();
-  fns.build = (key, base, shown, captures, build): FuncDecl => {
-    const had = built.get(key);
-    if (had !== undefined) return had;
-    const decl = build(freshName(base));
-    callees.set(decl.name, decl);
-    if (captures.length > 0) file.captures.set(decl.name, captures);
-    writtenAs.set(decl.name, shown);
-    funcs.push(decl);
-    built.set(key, decl);
-    return decl;
   };
   const liftedArguments = new LiftedArguments(instanceSaid);
   fns.lift = (node, shape, hint, scope, sf, diags): FuncDecl | undefined => {

@@ -5,6 +5,7 @@ import {
   headerText,
   lowerHeaderClause,
   openFor,
+  startAhead,
   isHeaderCounter,
   lowerHeaderCounter,
 } from './control/for-header.js';
@@ -246,9 +247,11 @@ function lowerForLoop(
     const tested = testedInBody(test, body, node.condition ?? node, sourceFile);
     if (test.setup.length > 0) counted = undefined;
     if (counted !== undefined && boundWrittenIn(cond, counter!.name, scope, body) === undefined) {
+      const { ahead, init } = startAhead(counter!, scope);
       return [
         ...pre.filter((s) => s !== counter),
-        { s: 'for', init: counter!, cond, update: update[0]!, body, counted: countedFact(counted) },
+        ...ahead,
+        { s: 'for', init, cond, update: update[0]!, body, counted: countedFact(counted) },
       ];
     }
     if (writtenCounter !== undefined) noteOpenCounter(sourceFile, writtenCounter);

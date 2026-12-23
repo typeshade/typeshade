@@ -1,8 +1,8 @@
 import type { Expr, FuncDecl, Stmt } from '../../../ir/nodes.js';
 import type { ShaderType } from '../../../ir/types.js';
 import { holdsF64 } from '../../fp64-lower/usage.js';
+import { atomicWriteRoot } from '../../effects.js';
 import { targetRoot } from '../../opt/expr-utils/roots.js';
-import { shown } from '../refusal.js';
 import { collectNames, hasZeroDerivative, isDiffType, isLanewise } from '../tangent-types.js';
 import {
   joined,
@@ -15,9 +15,16 @@ import {
   withPart,
   type Flow,
 } from './flow.js';
+import {
+  lostByReference,
+  lostInArgument,
+  lostInConversion,
+  lostInHolder,
+  lostInSharedVariable,
+} from './losses.js';
 import { copied, merged, type Names } from './names.js';
 import type { Outcome } from './outcome.js';
-import { isVector, type Shapes } from './shapes.js';
+import { isVector, type Part, type Shapes } from './shapes.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
 
@@ -32,8 +39,10 @@ export interface Program {
 const SHARED = '@';
 const isShared = (name: string): boolean => name.startsWith(SHARED);
 
-const carries = (t: ShaderType): boolean =>
-  isDiffType(t) || holdsF64(t) || t.kind === 'struct' || t.kind === 'array';
+const holdsParts = (t: ShaderType): boolean =>
+  t.kind === 'struct' || t.kind === 'array' || t.kind === 'storage-texture';
+
+const carries = (t: ShaderType): boolean => isDiffType(t) || holdsF64(t) || holdsParts(t);
 
 const isProduct = (e: Extract<Expr, { op: 'binop' }>): boolean =>
   e.bop === '*' &&
@@ -135,11 +144,20 @@ export class Walk {
       case 'call':
         this.read(s.expr);
         return;
-      case 'discard':
       case 'raw':
       case 'placeholder':
+        this.mixAll();
+        return;
+      case 'discard':
         return;
     }
+  }
+
+  private mixAll(): void {
+    if (this.names === undefined) return;
+    const all = whole([...this.names.values()]);
+    this.result = joined(this.result, all);
+    for (const name of this.names.keys()) this.names.set(name, all);
   }
 
   private leaveTo(exits: Names[]): void {
@@ -235,7 +253,9 @@ export class Walk {
     switch (e.op) {
       case 'param':
       case 'varref':
-        return this.get(e.name);
+        return this.own.has(e.name) || !isDiffType(e.type)
+          ? this.get(e.name)
+          : lost(this.get(e.name), lostInSharedVariable(this.f.name, e.name));
       case 'unop':
         return this.read(e.a);
       case 'binop': {
@@ -247,11 +267,11 @@ export class Walk {
       case 'logical':
         return joined(this.read(e.a), this.maybe(e.b));
       case 'member':
-        return partAt(this.read(e.base), this.program.shapes.placesOf(e));
+        return this.partOf(e, this.read(e.base));
       case 'index': {
         const value = targetRoot(e.base) === undefined ? this.read(e.base) : undefined;
         this.read(e.idx);
-        return partAt(value ?? this.read(e.base), this.program.shapes.placesOf(e));
+        return this.partOf(e, value ?? this.read(e.base));
       }
       case 'construct':
         return this.construct(e);
@@ -270,12 +290,21 @@ export class Walk {
     }
   }
 
+  private partOf(e: Part, base: Flow): Flow {
+    const part = partAt(base, this.program.shapes.placesOf(e));
+    if (!isDiffType(e.type) || !holdsParts(e.base.type)) return part;
+    const root = targetRoot(e.base);
+    return lost(
+      part,
+      root === undefined || this.own.has(root)
+        ? lostInHolder(this.f.name, e.base.type)
+        : lostInSharedVariable(this.f.name, root),
+    );
+  }
+
   private converted(x: Expr, flow: Flow, to: ShaderType): Flow {
     return isDiffType(to) && holdsF64(x.type)
-      ? lost(
-          flow,
-          `"${this.f.name}" converts a value that depends on the parameter from ${shown(x.type)} to ${shown(to)}`,
-        )
+      ? lost(flow, lostInConversion(this.f.name, x.type, to))
       : flow;
   }
 
@@ -297,10 +326,18 @@ export class Walk {
       return this.program.ownAdjoint.has(e.fn)
         ? this.throughOwnAdjoint(callee, e, args)
         : this.enter(callee, e, args);
-    const given = args.map((flow, i) => this.converted(e.args[i]!, flow, e.type));
+    const given = args.map((flow, i) => this.givenTo(e, e.args[i]!, flow));
+    if (atomicWriteRoot(e) !== undefined)
+      this.assign(e.args[0]!, joined(this.held(e.args[0]!), whole(args.slice(1))));
     if (e.declRef !== undefined) return whole(given);
     if (hasZeroDerivative(e.fn)) return 'none';
     return isLanewise(e.fn) ? given.reduce(joined, 'none') : whole(given);
+  }
+
+  private givenTo(e: Call, x: Expr, flow: Flow): Flow {
+    return isDiffType(e.type) && holdsParts(x.type)
+      ? lost(flow, lostInArgument(this.f.name, e.fn, x.type))
+      : this.converted(x, flow, e.type);
   }
 
   private throughOwnAdjoint(callee: FuncDecl, call: Call, args: readonly Flow[]): Flow {
@@ -322,7 +359,13 @@ export class Walk {
     const places = callee.params.map((p, i) =>
       p.mode === 'inout' ? this.held(call.args[i]!) : 'none',
     );
-    const given = callee.params.map((p, i) => [p.name, joined(args[i]!, places[i]!)] as const);
+    const byReference = (p: FuncDecl['params'][number], flow: Flow): Flow =>
+      p.mode === 'inout' && isDiffType(p.type)
+        ? lost(flow, lostByReference(this.f.name, callee.name, p.name))
+        : flow;
+    const given = callee.params.map(
+      (p, i) => [p.name, byReference(p, joined(args[i]!, places[i]!))] as const,
+    );
     const names = new Map([...[...this.names].filter(([name]) => isShared(name)), ...given]);
     const outcome = this.program.outcomeOf(callee, names);
     if (outcome === undefined) {
@@ -333,7 +376,10 @@ export class Walk {
     for (const [name, flow] of left) if (isShared(name)) this.names.set(name, flow);
     callee.params.forEach((p, i) => {
       const after = left.get(p.name) ?? 'none';
-      if (p.mode === 'inout' && levelsOf([after]) !== levelsOf([places[i]]))
+      if (p.mode === 'inout' && isDiffType(p.type)) {
+        const flow = byReference(p, joined(places[i]!, after));
+        if (whole(flow) !== 'none') this.assign(call.args[i]!, flow);
+      } else if (p.mode === 'inout' && levelsOf([after]) !== levelsOf([places[i]]))
         this.assign(call.args[i]!, after);
     });
     return outcome.result;
