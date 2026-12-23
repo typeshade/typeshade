@@ -196,6 +196,7 @@ import { kindlessSource } from './abstract-const/kindless-source.js';
 import { ONE, isLiteralOne, type LiteralOne } from './abstract-const/literal-one.js';
 import { reduceReads } from './abstract-const/reduce-reads.js';
 import { nameAt } from './abstract-const/name-at.js';
+import { isFloatConversion } from './abstract-const/float-taken.js';
 import {
   compoundTarget,
   readingsRefusalsOf,
@@ -243,6 +244,7 @@ import { typedNode, untypedConstant } from './abstract-const/typed-node.js';
 import { reassignedAnywhere } from './abstract-const/reassigned-anywhere.js';
 export { reassignedAnywhere } from './abstract-const/reassigned-anywhere.js';
 import { conversionAt, declarationChange } from './abstract-const/declaration-change.js';
+import { mathConstantOf } from './math-binding.js';
 import { twoReadingsAmong, type TwoReadings } from './abstract-const/two-readings.js';
 export type { TwoReadings } from './abstract-const/two-readings.js';
 export { declaredWithoutType } from './abstract-const/typed-node.js';
@@ -302,13 +304,10 @@ export function abstractTreeOf(
   | { readonly value: number; readonly integerWritten: boolean; readonly reads: AbstractConst[] }
   | undefined {
   const inner = skipParenNodes(node);
-  if (isNumericLiteral(inner)) {
-    return {
-      value: Number(inner.text),
-      integerWritten: integerWrittenLiteral(inner),
-      reads: [],
-    };
-  }
+  const written = isNumericLiteral(inner) ? inner : undefined;
+  const value = written === undefined ? mathConstantOf(inner) : Number(written.text);
+  if (value !== undefined)
+    return { value, integerWritten: !!written && integerWrittenLiteral(written), reads: [] };
   const read = readByNode.get(inner);
   if (read !== undefined) {
     return { value: read.value, integerWritten: read.integerWritten, reads: [read] };
@@ -1245,7 +1244,7 @@ export function reportAbstractDivisions(
         let second: 'u32' | 'i32' = 'i32';
         if (r.peer === 'u32') second = 'u32';
         else if (r.peer === 'i32') [first, second] = ['i32', 'i32'];
-        else if (r.operator === 'f32()') [first, second] = ['i32', 'u32'];
+        else if (isFloatConversion(r.operator)) [first, second] = ['i32', 'u32'];
         else {
           const use = typesFromUse(r.operation, undefined, cx);
           if (use.first === 'i32' || use.first === 'f32') [first, second] = ['i32', 'u32'];
@@ -1263,7 +1262,7 @@ export function reportAbstractDivisions(
           elsewhere ||
           r.readings.noEdit === true ||
           !keeps(t) ||
-          (wgslAbs && (t === 'i32' || r.operator === 'f32()'))
+          (wgslAbs && (t === 'i32' || isFloatConversion(r.operator)))
             ? undefined
             : declared
               ? declarationChange(text, r.node, t, compoundTarget(r))
@@ -1603,7 +1602,7 @@ function fileNames(sourceFile: SourceFile): FileNames {
   return names;
 }
 
-const VALUE_TYPE = /^(f32|f16|f64|i32|u32|bool|vec[234][fiuh]?|mat[234](x[234])?[fh]?|array)$/;
+const VALUE_TYPE = /^(f16|f64|[fiu]32|bool|vec[234]([fiuh]|f64)?|mat[234](x[234])?[fh]?|array)$/;
 
 function ownerOfType(
   type: TypeNode | undefined,
@@ -2910,9 +2909,7 @@ export function provenTyped(node: Expression, depth = 0): boolean {
   if (isCallExpression(n)) {
     const callee = n.expression;
     if (isIdentifier(callee)) {
-      if (/^(i32|u32|f32|f16|bool|vec[234][iuf]?|mat[234](x[234])?f?|array)$/.test(callee.text)) {
-        return true;
-      }
+      if (VALUE_TYPE.test(callee.text)) return true;
       const carried = carriedParts(n);
       if (carried !== undefined) return carried.some((e) => provenTyped(e, depth + 1));
       const f = calleeAt(callee.text, n);

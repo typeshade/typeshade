@@ -61,6 +61,7 @@ function valueInTypeScript(source: string, args: readonly CpuValue[]): CpuValue[
   const run = new Function(
     'args',
     `const f32 = Math.fround;
+const f64 = Number;
 ${outputText}
 const isLane = (x) => typeof x === 'object' && !Array.isArray(x);
 const values = args.map((a) => Array.isArray(a) ? a.map((x) => isLane(x) ? Object.assign(new Cue(), x) : x) : a);
@@ -128,6 +129,14 @@ describe('a loop over one element of a bank holds the element in a local (issue 
     expect(holdsALocal(kernel(body))).toBe(true);
     for (const block of [0, 1, 5]) holdsTypeScriptsValue(kernel(body), block);
   });
+
+  it.each(HELD)('%s, with doubles in the element (Rule 9.4)', (_label, body) => {
+    const source = kernel(body)
+      .replaceAll('f32', 'f64')
+      .replace('+ this.gain', '+ this.gain * 0.1');
+    expect(holdsALocal(source)).toBe(true);
+    for (const block of [0, 1, 5]) holdsTypeScriptsValue(source, block);
+  });
 });
 
 describe('a loop keeps the element in the bank where a local is no gain or no equal (issue 1128)', () => {
@@ -162,15 +171,18 @@ describe('a loop keeps the element in the bank where a local is no gain or no eq
     expect(holdsALocal(source)).toBe(false);
   });
 
-  it('an element of more than 256 words', () => {
-    const names = Array.from({ length: 64 }, (_, i) => `f${i}`);
+  it.each([
+    ['vec4', 64],
+    ['vec4f64', 32],
+  ])('an element of more than 256 words: fields of %s', (vector, count) => {
+    const names = Array.from({ length: count }, (_, i) => `f${i}`);
     const wide = (more: string): string => `class Wide {
-  ${names.map((f) => `${f}: vec4 = vec4(0.);`).join('\n  ')}
+  ${names.map((f) => `${f}: ${vector} = ${vector}(0., 0., 0., 0.);`).join('\n  ')}
   ${more}
 }
 export function k(out: array<f32>, lanes: array<Wide>, block: u32): void {
   for (let v: u32 = 0; v < lanes.length; v++) {
-    ${FRAMES} { ${names.map((f) => `lanes[v].${f} += vec4(1.);`).join(' ')} out[v * block + n] = lanes[v].f0.x; }
+    ${FRAMES} { ${names.map((f) => `lanes[v].${f} *= 2.;`).join(' ')} out[v * block + n] = f32(lanes[v].f0.x); }
   }
 }`;
     expect(holdsALocal(wide(''))).toBe(true);

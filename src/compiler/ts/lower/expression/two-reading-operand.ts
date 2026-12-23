@@ -50,7 +50,7 @@ export function refuseTwoReadingOperand(
     if (folds) continue;
     const peer = typedOther && opKind !== SyntaxKind.GreaterThanGreaterThanToken && otherType;
     const shown = peer === 'i32' ? pastI32Readings(n, readings) : readings;
-    if (shown === undefined || peer === 'f32') continue;
+    if (shown === undefined || peer === 'f32' || peer === 'f64') continue;
     if (
       opKind === SyntaxKind.SlashToken &&
       !typedOther &&

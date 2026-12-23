@@ -14,7 +14,7 @@
 // pixel for pixel, not within a tolerance of coverage.
 //
 // `scripts/render-case.test.ts` holds what needs no device: the pictures, the comparison, and both
-// halves' reading of the three programs.
+// halves' reading of the programs.
 
 import type { Pack } from '../src/runtime.js';
 
@@ -131,6 +131,37 @@ interface VsIn {
   return textureSample(tex, smp, vec2(0.5, 0.5));
 }
 `,
+  // Rule 8.21: a table whose rows hold a pair of doubles, an f32 and a u32, read by vertex_index.
+  // The places are near `FAR_AWAY`, where neighbouring f32s are 128 apart, so a read that loses a
+  // low word, or a draw that does not bind the `_fp64` guard, puts every corner in one point. On
+  // WebGL2 the rows are the words of an integer texture (issue #1269).
+  doubles: `"use typeshade";
+
+class Row {
+  at: vec2f64;
+  z: f32;
+  kind: u32;
+}
+
+class Corner {
+  position: builtin<"position">;
+  tint: location<0, vec4>;
+}
+
+declare const rows: storage<array<Row>>;
+declare const eye: uniform<vec2f64>;
+
+@vertex export function vs(vi: builtin<"vertex_index">): Corner {
+  const row = rows[vi];
+  const seen = row.at - eye;
+  const tint = row.kind == 7 ? vec4(1., 0., 1., 1.) : vec4(0., 1., 1., 1.);
+  return { position: vec4(f32(seen.x), f32(seen.y), row.z, 1.), tint };
+}
+
+@fragment export function fs(corner: Corner): vec4 {
+  return corner.tint;
+}
+`,
 } as const;
 
 /** The case's programs as the runtime loads them: each source's manifest. */
@@ -199,6 +230,17 @@ export const TEXTURED: Item = {
   tint: [1, 128 / 255, 0, 1],
 };
 export const TEXEL = new Uint8Array([255, 128, 0, 255]);
+
+// The `doubles` frame: two rectangles at places that an f32 cannot tell apart.
+export const FAR_AWAY = [2 ** 30, -(2 ** 30)] as const;
+export const ROW_A: Item = { shape: { rect: [2, 3, 9, 10] }, z: 0.5, tint: [1, 0, 1, 1] };
+export const ROW_B: Item = { shape: { rect: [6, 6, 14, 12] }, z: 0.7, tint: [0, 1, 1, 1] };
+/** The rows of an item's corners, in the order `positions` gives them. */
+export const rowsOf = (item: Item, kind: number) =>
+  corners(item).map(([x, y]) => {
+    const [px, py] = ndc(x, y);
+    return { at: [FAR_AWAY[0] + px, FAR_AWAY[1] + py], z: item.z, kind };
+  });
 
 const corners = ({ shape }: Item): [number, number][] =>
   'rect' in shape
@@ -295,6 +337,12 @@ export const FRAMES = {
     draws: [TEXTURED],
     colours: 2,
     what: 'a sampler in group 0 and its texture in group 1',
+  },
+  doubles: {
+    clear: [0, 0, 0, 1],
+    draws: [ROW_A, ROW_B],
+    colours: 3,
+    what: 'vertex pulling from a storage buffer of doubles, an f32 and a u32, at places that an f32 cannot tell apart',
   },
 } as const;
 

@@ -286,6 +286,23 @@ declare const ms: texture_multisampled_2d<f32>`,
     ).toEqual(['textureLoad sample index must be an i32 or a u32; got f32. Write u32(si).']);
   });
 
+  it('refuses an emulated double as layer and mip level in the same words, and takes its conversion', () => {
+    const layer = (written: string): string =>
+      fragment(`  const k: f64 = 1.
+  return textureSampleLevel(pages, smp, p.xy, ${written}, 0.)`);
+    const level = (written: string): string =>
+      fragment(`  const l: f64 = 2.
+  return textureLoad(atlas, vec2i(0, 0), ${written})`);
+    expect(errorsOf(layer('k'))).toEqual([
+      'textureSampleLevel layer must be an i32 or a u32; got f64. Write i32(k).',
+    ]);
+    expect(errorsOf(level('l'))).toEqual([
+      'textureLoad mip level must be an i32 or a u32; got f64. Write u32(l).',
+    ]);
+    expect(errorsOf(layer('i32(k)'))).toEqual([]);
+    expect(errorsOf(level('u32(l)'))).toEqual([]);
+  });
+
   it('answers an explicit cast like any other expression, rather than deleting it', () => {
     expect(errorsOf(fragment(`  return textureSampleLevel(atlas, smp, p.xy, i32(0))`))).toEqual([
       'textureSampleLevel level must be an f32; got i32. Write f32(i32(0)).',

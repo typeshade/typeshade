@@ -5,7 +5,7 @@ import { typeKey } from '../../core/ir/types.js';
 import type { Expr } from '../../core/ir/nodes.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
-import { withEditor } from '../../testing/both-halves.js';
+import { bothTake, withEditor } from '../../testing/both-halves.js';
 
 const returning = (body: string, params: string, ret: string): string => `
     "use typeshade";
@@ -163,10 +163,17 @@ describe('what stays rejected', () => {
     );
   });
 
-  it('does not convert into an emulated-double vector', () => {
-    expect(diagnose('vec3f64(v)', 'v: vec3', 'vec3f64')).toBe(
-      'Vector constructor element type mismatch: expected f64.',
+  it('converts into an emulated-double vector', () => {
+    bothTake('"use typeshade";\nexport function f(v: vec3): vec3f64 { return vec3f64(v); }\n');
+  });
+});
+
+describe('a conversion to a vector of bools on the CPU', () => {
+  it('gives true for every lane that is not zero', () => {
+    const { result } = bothTake(
+      '"use typeshade";\nexport function f(v: vec3): vec3b { return vec3b(v); }\n',
     );
+    expect(result.eval('f', [[0, 0.5, -1]])).toEqual([false, true, true]);
   });
 });
 
@@ -229,7 +236,7 @@ class P {
     }
   });
 
-  it('keeps a wrong count TS8019, and refuses an array with no size or no zero literal', () => {
+  it('keeps a wrong count TS8019, and refuses an array with no size', () => {
     const err = (body: string): string[] =>
       withEditor(compile)(
         `"use typeshade";
@@ -246,9 +253,7 @@ ${body}
     expect(err('  const a = array<u32>();\n  return n;')).toEqual([
       'TS8099 array<u32>() has no zero value: an array with no size lives only in a storage binding, which the host fills. Give it a size: array<u32, 4>().',
     ]);
-    expect(err('  const a = array<f64, 2>();\n  return n;')).toEqual([
-      'TS8019 array<f64, 2>() has no zero-value form here: its element f64 has no zero literal on this path. Write the 2 elements out.',
-    ]);
+    expect(err('  const a = array<f64, 2>();\n  return n;')).toEqual([]);
   });
 
   it('refuses a second element name, and one that is not an element at all', () => {
@@ -261,13 +266,16 @@ ${body}
     expect(typeKey(lowerReturn('vec3u<u32>(1, 2, 3)', '', 'vec3u').type)).toBe('vec3<u32>');
   });
 
-  it('has no zero form for the emulated double, whose zero is a pair', () => {
-    expect(diagnose('vec3f64()', '', 'vec3f64')).toBe(
-      'vec3f64() has no zero-value form; write vec3f64(f64(0.)).',
-    );
-    expect(diagnose('vec4<f64>()', '', 'vec4')).toBe(
-      'vec4<f64>() has no zero-value form; write vec4f64(f64(0.)).',
-    );
+  it('vec3f64() and vec4<f64>() are the zero of the emulated double', () => {
+    for (const [body, ret, zero] of [
+      ['vec3f64()', 'vec3f64', [0, 0, 0]],
+      ['vec4<f64>()', 'vec4f64', [0, 0, 0, 0]],
+    ] as const) {
+      const { result } = bothTake(
+        `"use typeshade";\nexport function f(): ${ret} { return ${body}; }\n`,
+      );
+      expect(result.eval('f', [])).toEqual(zero);
+    }
   });
 });
 

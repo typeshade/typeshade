@@ -48,6 +48,37 @@ declare const checks: storage<array<f32>, "read_write">;
       checks: new Array(8).fill(0),
     }),
   },
+  'matrices of doubles in storage and workgroup memory across log cuts': {
+    src: `"use typeshade";
+class Pose { turn: mat3<f64>; weight: f64; }
+declare const twos: storage<array<mat2<f64>>, "read_write">;
+declare const poses: storage<array<Pose>, "read_write">;
+declare const fours: storage<array<mat4<f64>>, "read_write">;
+let shared: workgroup<mat2<f64>>;
+@compute([2]) export function main(gid: builtin<"global_invocation_id">): void {
+  const i = gid.x;
+  const fine = f64(1.) + f64(0.000000007450580596923828125) * f64(f32(i + 1));
+  twos[i][1] = vec2f64(fine, -fine);
+  twos[i][0][1] = fine + 1.;
+  poses[i].turn[2] = poses[i].turn[0] + vec3f64(fine);
+  poses[i].weight = poses[i].turn[1][2];
+  fours[i] = transpose(fours[i]) * 2.;
+  shared[i] = vec2f64(fine, f64(f32(i)));
+  workgroupBarrier();
+  twos[i][0][0] = determinant(shared);
+}
+`,
+    entry: 'main',
+    workgroups: 1,
+    bindings: () => {
+      const counted = (n: number) => Array.from({ length: n }, (_, k) => (k + 1) * (1 + 2 ** -30));
+      return {
+        twos: [counted(4), counted(4)] as unknown as CpuValue,
+        poses: [0, 1].map((weight) => ({ turn: counted(9), weight })) as unknown as CpuValue,
+        fours: [counted(16), counted(16)] as unknown as CpuValue,
+      };
+    },
+  },
   'a write at gid.x': {
     src: `"use typeshade";
 declare const xs: storage<array<f32>>;
