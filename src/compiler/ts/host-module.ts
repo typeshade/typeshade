@@ -141,11 +141,10 @@ export function moduleText(
   const needs = pack.requires?.map((r) => r.name);
   for (const e of exports) {
     if (needs !== undefined && (e.kind === 'compute' || e.kind === 'fragment')) {
-      out.push(
-        ...callable(e.name, e.kind === 'compute' ? ['bindings'] : ['target', 'bindings'], [
-          `return ${RT}.refuseHostCall(${q(stem)}, ${JSON.stringify(needs)}, bindings);`,
-        ]),
-      );
+      const [params, given] =
+        e.kind === 'compute' ? [['bindings'], ', bindings'] : [['target', 'bindings'], ''];
+      const refused = `${RT}.refuseHostCall(${q(stem)}, ${JSON.stringify(needs)}${given})`;
+      out.push(...callable(e.name, params, [`return ${refused};`]));
       continue;
     }
     switch (e.kind) {

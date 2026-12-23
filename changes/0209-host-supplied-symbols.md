@@ -599,8 +599,8 @@ Not run: a device with a real GPU. The CPU tier, Tint and SwiftShader stand for 
 - D6. `typeshade explain` reports `unknown` as the most texture reads of an entry that calls a host function, since the host's text can read a texture.
 - D7. The error names the call that the host made: `compile(source, …)`, `compileModule(module, …)` or `startDebugSession(module, entry, args, …)`. It has a
   plural form. A key that a file of the program declares and that no function uses is accepted. A watch expression of the debugger that calls a host function is refused.
-- D8. Each entry of such a module is refused, not only an entry that reaches the symbol, since the shader module holds the text of all. The call throws at once
-  when it binds a `Buffer` or a `Uniform` or stands inside `fuse()`, where a rejected promise would be lost. `Pack.file` carries the file's name for the sentence.
+- D8. Each entry of such a module is refused, not only an entry that reaches the symbol, since the shader module holds the text of all. A compute call throws at once
+  when it binds a `Buffer` or a `Uniform`, and any call inside `fuse()` does too, where a rejected promise would be lost. `Pack.file` carries the file's name for the sentence.
 - D4. An exported enum with a member whose emitted name a host function has is `never` in the host view. Open.
 - Inside a function, `declare const x: extern<f32>` shows TypeScript's TS1184 beside the refusal, as `uniform<f32>` does. Open.
 - Exports. `ExternVarDecl` and `Reflection` are in the front matter, and their definitions did not change: the new shape is in `ExternRequirement`.
@@ -612,7 +612,8 @@ order of the fields; #3068 has the same fix, and the branch uses that one.
 **Found on the way, older than this change.** `obfuscate()` writes the WGSL statement `alias` in GLSL (#3015, open). The wrong order of a `match`
 and the dropped operand of `select(c, x, x)` in the IR builder (#3016, #2962) are fixed on `main`, and a random program that failed on them now agrees.
 
-**Independent reviews of the implementation.** Two for each of M1 to M5. Three merges of `main` had a review too (two in
+**Independent reviews of the implementation.** Two for each of M1 to M5, and a short third one of the refusals of M5, by running them on each
+tier. Three merges of `main` had a review too (two in
 M1, and `00b8bdeb6`). The later merges, with the f64 change (#2801) and with #3068, had no separate reviewer: the full tests, the gates and
 the random programs checked them. Each finding is fixed and pinned by a test, or stands in the list above.
 

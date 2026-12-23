@@ -11415,10 +11415,10 @@ An entry of a module in which a function uses a function or a global that the ho
 supplies (§79) is not supported yet through an import. The call is refused on each tier, before any
 shader module is made: `"scene.shade.ts" needs hostProject and u_gain, which the host's shader
 text supplies. typeshade/runtime does not take host shader text yet: join the text of
-emitGlslFragment() or compile() with yours in the build.` A call that binds no `Buffer` and no
-`Uniform` returns a promise that rejects with it. A call that binds one, a draw among them, and any
-call inside a `fuse` body, throws it, so the `fuse` scope rejects and runs none of its calls. The
-import does not throw.
+emitGlslFragment() or compile() with yours in the build.` A plain call and a draw return a promise
+that rejects with it. A compute call that binds a `Buffer` or a `Uniform`, and any call inside a
+`fuse` body, throws it, so the `fuse` scope rejects and runs none of its calls. The import does not
+throw.
 
 ## 68. Importing another shader module
 

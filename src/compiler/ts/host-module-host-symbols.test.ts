@@ -182,10 +182,10 @@ describe('a refused entry inside fuse() and on a resource (D8)', () => {
     device.dispose();
   });
 
-  it('throws from a call that binds a Buffer or a Uniform, and rejects a plain call', async () => {
+  it('throws from a compute call that binds a Buffer, and rejects a plain call and a draw', async () => {
     const m = await imported();
     expect(() => m.main({ xs: array(new Float32Array(1)) }, 1)).toThrow(new TypeError(REFUSED));
-    expect(() => m.fs({}, { tint: uniform(m.Tint) })).toThrow(new TypeError(REFUSED));
+    await expect(m.fs({}, { tint: uniform(m.Tint) })).rejects.toThrow(new TypeError(REFUSED));
     const plain = m.main({ xs: new Float32Array(1) }, 1);
     await expect(plain).rejects.toThrow(REFUSED);
   });

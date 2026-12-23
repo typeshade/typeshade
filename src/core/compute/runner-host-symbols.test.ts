@@ -44,4 +44,22 @@ declare const out: storage<array<f32>, "read_write">;
       `"order.shade.ts" needs ${names.join(' and ')},`,
     );
   });
+
+  it('takes a module whose kernel function alone calls a host function, as reflect() does', async () => {
+    const { module } = compile(
+      `"use typeshade";
+declare function hostScale(x: f32): f32;
+declare const out: storage<array<f32>, "read_write">;
+export function kern(a: array<f32>) { for (let i = 0; i < a.length; i++) { a[i] = hostScale(a[i]); } }
+@compute([1]) export function main() { out[0] = 1.; }
+`,
+      { fileName: '/app/kernel.shade.ts' },
+    );
+    expect(reflect(module).requires).toEqual([]);
+    const refusal = await createComputeRunner(module).then(
+      () => '',
+      (e: Error) => e.message,
+    );
+    expect(refusal).not.toContain('which the host');
+  });
 });

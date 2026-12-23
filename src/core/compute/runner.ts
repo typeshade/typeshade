@@ -1,5 +1,6 @@
 import { planKernel } from './runner/kernel-plan.js';
 import { type ModuleDecl } from '../ir/index.js';
+import { withoutKernels } from '../ir/kernels.js';
 import { createCpuRunner } from './runner/cpu.js';
 import { TIERS } from '../tiers.js';
 import { hostTextRefusal } from '../host-refusal.js';
@@ -37,7 +38,7 @@ export async function createComputeRunner(
   m: ModuleDecl,
   opts?: ComputeRunnerOptions,
 ): Promise<ComputeRunner> {
-  const needs = hostRequirements(m);
+  const needs = hostRequirements(withoutKernels(m));
   if (needs.length > 0)
     throw hostTextRefusal(
       moduleFileOf(m),

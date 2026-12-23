@@ -5,7 +5,7 @@ import { hostTextRefusal } from './host-refusal.js';
 export function refuseHostCall(
   file: string,
   names: readonly string[],
-  bindings: unknown,
+  bindings?: unknown,
 ): Promise<never> {
   const refused = hostTextRefusal(file, names);
   const onResource =
