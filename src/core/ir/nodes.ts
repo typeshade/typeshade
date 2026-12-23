@@ -56,8 +56,8 @@ export type Expr =
   // guards for the DRIVER to eliminate (same opacity discipline as the df64 `one`
   // guard). Its own `op` — not reused `constref` — precisely so no pass ever folds it
   // (a future "inline a known-value const" pass could legally fold a real constref;
-  // it can never fold an overrideref). Emits as the bare name on both backends
-  // (WGSL: the `override` identifier; GLSL: the `#define` macro).
+  // it can never fold an overrideref). Emits as the `override` identifier on
+  // WGSL and as the constant that holds the `#define` on GLSL.
   | { readonly op: 'overrideref'; readonly type: ShaderType; readonly name: string }
   // A read of a HOST-PROVIDED global (X-GIS #1713) — a `ModuleDecl.externs` entry. The variable
   // twin of `externFn`: the host's prelude (MapLibre's injected GLSL globals, a host-owned

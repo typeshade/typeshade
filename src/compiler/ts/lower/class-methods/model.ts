@@ -28,6 +28,14 @@ export interface Receiver {
   readonly ownInits?: readonly FieldInit[];
 }
 
+export interface ConstructionSite {
+  readonly chain: readonly CollectedStruct[];
+  readonly level: number;
+  readonly ownerLevel: number;
+  readonly startLevel: number;
+  readonly isBuilt: boolean;
+}
+
 export type MemberFunction = ClassMethod | AccessorDeclaration;
 
 export interface ClassFunction {
@@ -43,6 +51,7 @@ export interface ClassFunction {
   readonly staticOwner?: string;
   readonly staticSuper?: ReadonlyMap<string, string>;
   readonly inherited?: true;
+  readonly constructs?: ConstructionSite;
   readonly returnsThis?: true;
   readonly infers?: true;
   readonly valueFromGetter?: true;

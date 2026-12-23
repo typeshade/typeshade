@@ -32,6 +32,7 @@ export interface ConstructorSite {
   readonly bases: BaseConstructors;
   readonly byName: ReadonlyMap<string, CollectedStruct>;
   readonly constructed: ReadonlySet<string>;
+  readonly isBuilt: boolean;
   readonly superTargets: ReadonlySet<string>;
   readonly sourceFile: SourceFile;
   readonly diagnostics: TsCompilerDiagnostic[];
@@ -115,9 +116,18 @@ export function constructorFunction(
     } else if (depth === ownerAt) atOwner.push(f);
     else below.push(f);
   }
+  const level = site.bases.chain.indexOf(struct);
+  const ownerLevel = found === undefined ? level : site.bases.chain.indexOf(found.owner);
   const cf: ClassFunction = {
     stub,
     kind: 'ctor',
+    constructs: {
+      chain: site.bases.chain,
+      level,
+      ownerLevel,
+      startLevel: superCtor === undefined ? site.bases.chain.length - 1 : ownerLevel,
+      isBuilt: site.isBuilt,
+    },
     struct: target,
     shown,
     node: ctor,

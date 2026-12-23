@@ -89,7 +89,7 @@ const isPlace = (e: Expr): boolean =>
   (e.op === 'member' && isPlace(e.base)) ||
   (e.op === 'index' && isPlace(e.base) && (e.idx.op === 'lit' || isPlace(e.idx)));
 
-function optionalHolding(value: Expr): Expr | undefined {
+export function optionalHolding(value: Expr): Expr | undefined {
   if (value.op !== 'member' || value.field !== 'value') return undefined;
   return optionalAbsence(value.base.type) !== undefined && isPlace(value.base)
     ? value.base
