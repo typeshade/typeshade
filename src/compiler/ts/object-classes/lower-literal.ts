@@ -12,14 +12,17 @@ import {
 } from 'typescript/ast/is';
 import type { Expr, StructField } from '../../../core/ir/nodes.js';
 import { structT, u32T } from '../../../core/ir/types.js';
-import { irNameOf, type LoweringScope } from '../context.js';
+import { irNameOf, type Binding, type LoweringScope } from '../context.js';
 import { valueFactsOf, type ValueFacts } from '../binding-model.js';
 import { cellOwnBinding } from '../function-values/captured.js';
 import { LITERAL_METHOD, noteHolder } from '../function-values/cells/requests.js';
 import { cellIndexName } from '../function-values/cells/index-names.js';
-import { isCelled, noteCelled, wantCell } from '../function-values/cells/registry.js';
+import { celledIn, isCelled, noteCelled, wantCell } from '../function-values/cells/registry.js';
 import { functionAround } from '../lower/closures.js';
 import { safeCopyOfThis, bindingRef } from './captured-this.js';
+import { noteCopiedCapture, writtenAfterwards } from './copied-captures.js';
+import { isStructOrArray } from './known-uses.js';
+import { partsOf } from './lowered-places.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
@@ -153,6 +156,25 @@ function capturedValue(
     : bindingRef(held);
 }
 
+function noteObject(
+  c: CapturedLocal,
+  binding: Binding,
+  held: { readonly cellable: boolean; readonly isInCell: boolean },
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): void {
+  if (!isStructOrArray(binding.type)) return;
+  noteCopiedCapture(sourceFile, {
+    owner: scope.owner()!.name,
+    irName: irNameOf(binding),
+    name: c.name,
+    decl: c.decl,
+    use: c.use,
+    ...held,
+    parts: partsOf(binding.type, scope),
+  });
+}
+
 function freeField(name: string, taken: Set<string>): string {
   const base = `captured_${name}`;
   let field = base;
@@ -181,6 +203,7 @@ export function lowerLiteralClass(
   const taken = new Set(
     node.properties.flatMap((p) => (isSpreadAssignment(p) ? [] : [p.name.getText(sourceFile)])),
   );
+  let waitsForCells = false;
   const captures: LiteralCapture[] = [];
   for (const c of captured.locals) {
     if (c.owns === 'this') {
@@ -227,13 +250,17 @@ export function lowerLiteralClass(
       });
       continue;
     }
-    const own = again === undefined ? undefined : cellOwnBinding(c.decl, scope);
+    const cell = cellOwnBinding(c.decl, scope);
+    const own = again !== undefined || isCelled(sourceFile, c.decl) ? cell : undefined;
     if (own !== undefined) {
       if (!isCelled(sourceFile, c.decl)) {
         wantCell(sourceFile, c.decl);
-        return undefined;
+        waitsForCells = true;
+        continue;
       }
       const irName = irNameOf(own);
+      if (celledIn(scope.owner()!.name).get(irName)?.existing !== true)
+        noteObject(c, own, { cellable: false, isInCell: true }, sourceFile, scope);
       noteHolder(c.decl, LITERAL_METHOD);
       noteCelled(scope.owner()!.name, { irName, type: own.type, site: c.decl });
       const field = freeField(c.name, taken);
@@ -252,16 +279,7 @@ export function lowerLiteralClass(
       continue;
     }
     if (again !== undefined) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        c.use,
-        `"${c.name}" is read by a method of an object literal, and it is written after the ` +
-          `literal exists. A method keeps the value "${c.name}" had when the literal was ` +
-          `built, and a variable that changes later is not supported yet (change 0166, ` +
-          `deviation D-1).`,
-        TS_CODES.UNSUPPORTED,
-      );
+      pushDiag(diagnostics, sourceFile, c.use, writtenAfterwards(c.name), TS_CODES.UNSUPPORTED);
       return undefined;
     }
     const expr = capturedValue(c, sourceFile, scope, diagnostics);
@@ -270,7 +288,11 @@ export function lowerLiteralClass(
     fields.push({ name: field, type: expr.type });
     args.push(expr);
     captures.push({ field, name: c.name, decl: c.decl, facts: factsAt(c.decl, scope) });
+    const binding = scope.bindingOfDeclaration(c.decl);
+    if (binding !== undefined)
+      noteObject(c, binding, { cellable: cell !== undefined, isInCell: false }, sourceFile, scope);
   }
+  if (waitsForCells) return undefined;
   const name = literalClassName(node);
   wantLiteralClass(sourceFile, node, {
     name,

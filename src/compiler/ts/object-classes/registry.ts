@@ -94,3 +94,10 @@ export function literalClassByName(sourceFile: SourceFile, name: string): Litera
     if (literal.name === name) return literal;
   return undefined;
 }
+
+export function capturesByField(
+  sourceFile: SourceFile,
+): ReadonlyMap<string, ReadonlyMap<string, Node>> {
+  const literals = [known, wanted].flatMap((t) => [...entriesOf(t, sourceFile).values()]);
+  return new Map(literals.map((l) => [l.name, new Map(l.captures.map((c) => [c.field, c.decl]))]));
+}

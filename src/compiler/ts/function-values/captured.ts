@@ -111,6 +111,7 @@ export function cellOwnBinding(key: CaptureKey, scope: LoweringScope) {
   const b = scope.bindingOfDeclaration(key);
   if (b === undefined || b.capture !== undefined || scope.owner() === undefined) return undefined;
   if (isHanded(key, scope)) return undefined;
+  if (b.reference === true && !isParameterDeclaration(key)) return undefined;
   if ((b.kind !== 'local' && b.kind !== 'param') || !cellableKinds.has(b.type.kind)) {
     return undefined;
   }

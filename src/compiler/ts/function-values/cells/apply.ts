@@ -8,6 +8,7 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { CollectedStruct } from '../../struct-model.js';
 import { optionalDeclOf, optionalInner } from '../../optional/registry.js';
 import { zeroOfInner } from '../../optional/values.js';
+import { settleCopiedCaptures } from '../../object-classes/copied-captures.js';
 import { calledFunction } from './called.js';
 import {
   cellKinds,
@@ -160,6 +161,7 @@ export function applyCells(
 ): ModuleVarDecl[] {
   const structs = new Declarations(collected.map((s) => [s.decl.name, s.decl]));
   const indexed = settleShared(sourceFile, funcs, structs, diagnostics);
+  settleCopiedCaptures(sourceFile, funcs, diagnostics, (name) => structs.get(name));
   const rewritten = funcs.map((f) => {
     const by = celledIn(f.name);
     return nameCellIndexes(
