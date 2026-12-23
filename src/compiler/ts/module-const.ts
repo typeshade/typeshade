@@ -5,9 +5,7 @@ import { abstractConstFor, hasNoWrittenType, noteIntegerRead } from './abstract-
 import { logicalTypeKey as typeKey } from './optional.js';
 import { SyntaxKind } from 'typescript/ast';
 import type {
-  CallExpression,
   Identifier,
-  NewExpression,
   PropertyDeclaration,
   SourceFile,
   Statement,
@@ -18,7 +16,6 @@ import {
   isClassLikeDeclaration,
   isEnumDeclaration,
   isIdentifier,
-  isNewExpression,
   isPrivateIdentifier,
   isPropertyDeclaration,
   isVariableDeclaration,
@@ -33,8 +30,6 @@ import {
   authorTypeText,
   refuseModuleName,
   refusedDeclarationsOf,
-  sameFile,
-  writtenText,
 } from './context.js';
 import { captureExpressionRecords, type DeclaredSymbolSink } from './symbols.js';
 import { captureValueTypes } from './lower/optional-values/value-types.js';
@@ -61,7 +56,6 @@ import { moduleVarSpace } from './module-vars.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { localFunctionOf } from './lower/local-functions/model.js';
-import { declarationOf, importsName } from './lower/closures.js';
 import { isMixinApplication } from './mixins.js';
 import { mathDeclarationOf } from './math-binding.js';
 import { writtenStaticFields } from './class-names.js';
@@ -69,46 +63,12 @@ import { emittedMemberName, writtenMemberName } from './class-names/member-names
 import { holdsFunction } from './class-names/method-shape.js';
 import { isStaticMember } from './class-names/member-modifiers.js';
 import { shadowedStaticFields } from './class-names/static-fields.js';
-import {
-  declaredCallIn,
-  writtenModuleName,
-  isFoldableValueExpr,
-  isTopLevelConst,
-} from './module-names.js';
+import { declaredCallIn, isFoldableValueExpr, isTopLevelConst } from './module-names.js';
 import { staticConstName } from './static-const-name.js';
 import { collectEnum } from './module-const/enum-consts.js';
 import { recordModuleConstant } from './abstract-const/module-constants.js';
 import { untypedIntegerConst } from './untyped-integer.js';
-
-const constantShown = (
-  decl: VariableDeclaration | PropertyDeclaration,
-  sourceFile: SourceFile,
-): string =>
-  `${isPropertyDeclaration(decl) ? 'Static field' : 'Module const'} ` +
-  `"${writtenModuleName(decl, sourceFile)}"`;
-
-function declaredCallMessage(
-  decl: VariableDeclaration | PropertyDeclaration,
-  call: CallExpression | NewExpression,
-  sourceFile: SourceFile,
-): string {
-  const root = call.expression;
-  const declared = isIdentifier(root) ? declarationOf(root) : undefined;
-  const imported =
-    isIdentifier(root) &&
-    (declared === undefined ? importsName(sourceFile, root.text) : !sameFile(declared, decl));
-  const what = `${isNewExpression(call) ? 'builds a class' : 'calls a function'} this file ${
-    imported ? 'imports' : 'declares'
-  }`;
-  const text = writtenText(call);
-  const kind = isPropertyDeclaration(decl)
-    ? 'A static field no code writes is a module constant, folded'
-    : 'A module constant is folded';
-  return (
-    `${constantShown(decl, sourceFile)} must be constant, and "${text}" ${what}. ${kind} ` +
-    `before any function exists, so build the value inside the function that reads it.`
-  );
-}
+import { constantShown, declaredCallMessage } from './module-const/declared-call.js';
 
 export function collectModuleConsts(
   sourceFile: SourceFile,

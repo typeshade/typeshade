@@ -49,6 +49,8 @@ export type RestrictedFieldTable = ReadonlyMap<string, ReadonlyMap<string, Restr
 export { irNameOf, readOnlyPhrase, refusesWrite, writeRules } from './binding-model.js';
 export type { Binding, BindingKind, SuperCtor } from './binding-model.js';
 import type { Binding, SuperCtor } from './binding-model.js';
+import { cloneIr } from './context/clone-ir.js';
+export { cloneIr } from './context/clone-ir.js';
 
 export type {
   ArgumentLifter,
@@ -96,16 +98,6 @@ export const refusedDeclarationsOf = (callees: Map<string, FuncDecl>): Set<strin
   fileFunctionsOf(callees).refused;
 
 export { refuseModuleName, refusedModuleNames } from './context/refused-module-names.js';
-
-export function cloneIr<T>(value: T): T {
-  if (Array.isArray(value)) return value.map((v) => cloneIr(v)) as T;
-  if (value === null || typeof value !== 'object') return value;
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    out[k] = k === 'type' || k === 'span' || k === 'declRef' ? v : cloneIr(v);
-  }
-  return out as T;
-}
 
 export class LoweringScope {
   private readonly frames: Map<string, Binding>[] = [new Map()];

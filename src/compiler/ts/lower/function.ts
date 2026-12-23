@@ -146,7 +146,7 @@ import {
 import { bodyReturnsAbsence } from './optional-values.js';
 import { recordParamDefaults } from './param-defaults.js';
 import { sayInherited } from './function/say-inherited.js';
-import { namespaceFunctionsOf } from './function/namespace-functions.js';
+import { implementedNames, namespaceFunctionsOf } from './function/namespace-functions.js';
 import { errorsOf } from './function/errors-of.js';
 import { lowerConciseBody } from './function/concise-body.js';
 import { writtenModuleNames } from './function/written-module-names.js';
@@ -183,9 +183,7 @@ export function lowerSourceFunctions(
   vars: readonly ModuleVarDecl[] = [],
 ): FuncDecl[] {
   const decls = namespaceFunctionsOf(sourceFile, diagnostics);
-  const implemented = new Set<string>();
-  for (const { node, name, irName } of decls)
-    if (node.body && name !== undefined) implemented.add(irName ?? name);
+  const implemented = implementedNames(decls);
   const callees = new Map<string, FuncDecl>();
   const fns = fileFunctionsOf(callees);
   const refused = fns.refused;

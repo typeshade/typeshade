@@ -10,8 +10,6 @@ import {
 } from './use-inference.js';
 import { compilingCheckedEdit, resetAbstractConsts, abstractConstFacts } from './abstract-const.js';
 import { withoutKernelLoops } from './lower/kernel-methods.js';
-import type { Node, SourceFile } from 'typescript/ast';
-import { isFunctionDeclaration } from 'typescript/ast/is';
 import { withSourceUnit, type ParsedSource, type SourceUnit } from './program/compile-unit.js';
 import { sourceOrNotInitialized } from './not-initialized-results.js';
 import { withTypeQueries } from './type-map/type-queries.js';
@@ -27,7 +25,7 @@ import type {
   ModuleVarDecl,
   OverrideDecl,
 } from '../../core/ir/nodes.js';
-import { refuseStageCalls, stageCallOf } from './stage-call.js';
+import { refuseStageCalls } from './stage-call.js';
 import { refuseQualifierTypes, refuseRemovedQualifiers } from './decorated-form.js';
 import { warnMigrationForms } from './migration-warnings.js';
 import { emitWgslKept } from './source-file/wgsl-lowered.js';
@@ -76,13 +74,13 @@ import { uniformityViolations } from '../../core/passes/uniformity.js';
 import { reasonKey, rewriteDerivatives } from '../../core/passes/derivative-rewrite.js';
 import { checkBuiltinTypeForms } from './builtin-type-form.js';
 import { giveEntryLocations } from './entry-locations.js';
-import { interstageMismatches } from '../../core/passes/lint/rules/interstage-io.js';
-import { authorTypeText, withWrittenStructs } from './written-context.js';
+import { withWrittenStructs } from './written-context.js';
 import { uniformityMessage, unreachedMessage } from './source-file/uniformity.js';
 import { calleesAsWritten } from './source-file/callees-as-written.js';
 import type { CollectedStruct } from './struct-model.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { compileLinked } from './source-file/compile-linked.js';
+import { entryDeclaration, interstageDiagnostics } from './source-file/interstage.js';
 import { reportCrossDeclarationCollisions } from './source-file/collisions.js';
 export { reportCrossDeclarationCollisions } from './source-file/collisions.js';
 
@@ -338,16 +336,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
     sourceFile,
     diagnostics,
   );
-  for (const m of interstageMismatches(emittedStructDecls(structs), funcs, authorTypeText)) {
-    diagnostics.push(
-      makeDiagnostic(
-        sourceFile,
-        entryDeclaration(sourceFile, m.fragment),
-        m.message,
-        TS_CODES.STRUCT_FIELD,
-      ),
-    );
-  }
+  diagnostics.push(...interstageDiagnostics(sourceFile, emittedStructDecls(structs), funcs));
   const shape = (): ModuleDecl => ({
     consts: [...consts],
     structs: emittedStructDecls(structs),
@@ -436,12 +425,4 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
 export function isTypeshadeSource(source: string): boolean {
   if (!source.includes(USE_TYPESHADE)) return false;
   return hasUseTypeshadeDirective(source);
-}
-
-function entryDeclaration(sourceFile: SourceFile, name: string): Node | undefined {
-  return sourceFile.statements.find(
-    (st) =>
-      (isFunctionDeclaration(st) && st.name?.text === name) ||
-      stageCallOf(st)?.declaration.name.text === name,
-  );
 }
