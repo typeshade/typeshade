@@ -5,9 +5,10 @@ import { NO_LIBRARY_WARNING, bothTake } from '../../testing/both-halves.js';
 import { load } from '../../testing/growing-load.js';
 import { typescriptModule } from '../../testing/typescript-value.js';
 import { compile } from './compile.js';
+import { programsThatKeepAName } from './written-order-differential/names.js';
 import { FORMS, orderedKernels, orderedPrograms } from './written-order-differential/programs.js';
 
-// Verifies: Rule 7.9
+// Verifies: Rule 7.9, Rule 8.25
 
 const PROGRAMS = 14;
 const IN_BOTH_HALVES = 2;
@@ -66,5 +67,25 @@ describe('an expression that calls and writes in every place runs left to right'
     } finally {
       loaded.dispose();
     }
+  });
+});
+
+describe('a name kept over a call that reaches its object through another call', () => {
+  it('reads the object that TypeScript reads, or is refused', () => {
+    const wrong: string[] = [];
+    let taken = 0;
+    for (const { name, source } of programsThatKeepAName) {
+      const result = compile(source);
+      if (result.diagnostics.some((d) => d.category === 'error')) continue;
+      taken += 1;
+      const want = typescriptModule(source)['f']!() as number;
+      for (const level of ['O0', 'O2'] as const) {
+        const cpu = compileModule(optimizeAt(result.module, level), { precision: 'f32' });
+        const got = cpu.fns['f']!() as number;
+        if (!near(got, want)) wrong.push(`${name}: ${level} gives ${got}, not ${want}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(taken).toBeGreaterThan(programsThatKeepAName.length / 4);
   });
 });

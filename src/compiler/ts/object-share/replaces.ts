@@ -1,6 +1,6 @@
 // Implements: Rule 8.25 (docs/language-design.md; traced in reqs/).
 import { SyntaxKind } from 'typescript/ast';
-import type { Expression, Node, PropertyAccessExpression, SourceFile } from 'typescript/ast';
+import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
 import {
   isBinaryExpression,
   isCallExpression,
@@ -13,6 +13,7 @@ import {
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
 import { CALLBACK_METHODS } from '../object-reference/callback-methods.js';
+import { callbackWritesArray } from '../object-reference/callback-writes.js';
 import { calleesOf, type Call, type Callee } from '../object-reference/callees.js';
 import { functionsRunAsACallback } from '../object-reference/held-functions.js';
 import { mayRun, type Running } from '../object-reference/members.js';
@@ -30,12 +31,17 @@ const REPLACES = nodeRunTable<Runs, boolean>();
 export const replacesPartOfArgument = (call: Call, i: number, sourceFile: SourceFile): boolean =>
   writesArgument(call, i, sourceFile) && calleesOf(call).some(replacesAnObject);
 
-export const replacesPartOfReceiver = (
-  { name, expression }: PropertyAccessExpression,
-  sourceFile: SourceFile,
-): boolean =>
-  methodWritesThis(name.text, sourceFile, expression) &&
-  mayRun(expression, name.text, 'method', new Reader(sourceFile)).some(replacesAnObject);
+export const replacesPartOfReceiver = (call: CallExpression, sourceFile: SourceFile): boolean => {
+  if (!isPropertyAccessExpression(call.expression)) return false;
+  const { name, expression } = call.expression;
+  const callback = call.arguments[0];
+  if (callback !== undefined && callbackWritesArray(call, sourceFile))
+    return functionsRunAsACallback(callback).some(replacesAnObject);
+  return (
+    methodWritesThis(name.text, sourceFile, expression) &&
+    mayRun(expression, name.text, 'method', new Reader(sourceFile)).some(replacesAnObject)
+  );
+};
 
 function replacesAnObject(fn: Runs): boolean {
   const known = REPLACES.get(fn);

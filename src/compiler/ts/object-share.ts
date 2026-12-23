@@ -1,14 +1,7 @@
 // Implements: Rule 8.8, Rule 8.25 (docs/language-design.md; traced in reqs/).
 
 import { SyntaxKind } from 'typescript/ast';
-import type {
-  Expression,
-  ForOfStatement,
-  Identifier,
-  Node,
-  SourceFile,
-  TypeNode,
-} from 'typescript/ast';
+import type { Expression, Identifier, Node, SourceFile, TypeNode } from 'typescript/ast';
 import {
   isFunctionLike,
   isArrayLiteralExpression,
@@ -40,14 +33,13 @@ import { aliasedCall, isObjectType, newObject } from './new-object.js';
 import { Reader, eachOwn, isStatement, loopsAround, within } from './source-types.js';
 import {
   type Fn,
-  type Step,
-  stepsOf,
   usesOfDeclared,
   accessorReceiver,
   eachRunBy,
   ASSIGNS,
   ownerOf,
 } from './object-share/uses.js';
+import { holdsPlace, namedPlaces, type NamedPlace } from './object-share/named-places.js';
 import { replacesPartOfArgument, replacesPartOfReceiver } from './object-share/replaces.js';
 import { ARRAY_MUTATORS, bare, rootOf, choicesOf } from './object-reference/places.js';
 import { callsArrayMethod } from './array-receiver.js';
@@ -234,56 +226,20 @@ export function sharedObjects(
     });
   });
 
-  const placeOf = (e: Expression, depth = 0): { root: string; steps: Step[] } | undefined => {
-    const at = bare(e);
-    const steps = stepsOf(at);
-    let root: Expression = at;
-    while (isPropertyAccessExpression(root) || isElementAccessExpression(root))
-      root = bare(root.expression);
-    if (root.kind === SyntaxKind.ThisKeyword) return { root: 'this', steps };
-    if (!isIdentifier(root)) return undefined;
-    const d = depth < 8 ? reader.declOf(root.text, root) : undefined;
-    if (d !== undefined && isVariableDeclaration(d) && isIdentifier(d.name)) {
-      const list = d.parent;
-      const forOf = isVariableDeclarationList(list) && isForOfStatement(list.parent);
-      const from = forOf
-        ? (list.parent as ForOfStatement).expression
-        : d.initializer === undefined
-          ? undefined
-          : (aliasedCall(d)?.argument ?? bare(d.initializer));
-      if (from !== undefined && (forOf || (isPlainPlace(from, sourceFile) && objectLike(from)))) {
-        const base = placeOf(from, depth + 1);
-        if (base !== undefined)
-          return {
-            root: base.root,
-            steps: [...base.steps, ...(forOf ? [undefined] : []), ...steps],
-          };
-      }
-    }
-    return { root: root.text, steps };
-  };
-  const holds = (t: Expression, p: { root: string; steps: Step[] }, orSelf: boolean): boolean => {
-    const w = placeOf(t);
-    if (w === undefined || w.root !== p.root) return false;
-    if (orSelf ? w.steps.length > p.steps.length : w.steps.length >= p.steps.length) return false;
-    return w.steps.every((a, i) => {
-      const b = p.steps[i];
-      return typeof a === 'string' || typeof b === 'string'
-        ? a === b
-        : a === undefined || b === undefined || a === b;
-    });
-  };
+  const placesOf = (e: Expression): readonly NamedPlace[] => namedPlaces(e, reader, objectLike);
   eachOwn(body, (n) => {
     if (!isVariableDeclaration(n) || !isIdentifier(n.name) || n.initializer === undefined) return;
     const list = n.parent;
     if (isVariableDeclarationList(list) && isForOfStatement(list.parent)) return;
     const from = aliasedCall(n)?.argument ?? bare(n.initializer);
     if (!isPlainPlace(from, sourceFile) || !objectLike(from)) return;
-    const place = placeOf(from);
+    const places = placesOf(from);
+    const holds = (t: Expression, orSelf: boolean): boolean =>
+      placesOf(t).some((outer) => places.some((inner) => holdsPlace(outer, inner, orSelf)));
     let region: Node = list.parent;
     if (isVariableStatement(region)) region = region.parent;
-    const uses = place === undefined ? [] : usesOfDeclared(n, region, sourceFile);
-    if (place === undefined || uses.length === 0) return;
+    const uses = places.length === 0 ? [] : usesOfDeclared(n, region, sourceFile);
+    if (uses.length === 0) return;
     const loops = (t: Node): Node[] => loopsAround(t, body).filter((l) => !within(n, l));
     const put = (t: Node): void => {
       if (t.getStart(sourceFile) < n.end || out.some((o) => o.node === t)) return;
@@ -308,23 +264,21 @@ export function sharedObjects(
           const id = bare(x);
           return isIdentifier(id) && id.text === n.name.getText(sourceFile) && uses.includes(id);
         };
-        if (targets.some((x) => !isOmittedExpression(x) && !own(x) && holds(x, place, true)))
-          put(at);
+        if (targets.some((x) => !isOmittedExpression(x) && !own(x) && holds(x, true))) put(at);
       } else if (isCallExpression(t)) {
         if (isPropertyAccessExpression(t.expression)) {
           if (
-            (t.expression.name.text === 'fill' ||
-              replacesPartOfReceiver(t.expression, sourceFile)) &&
-            holds(t.expression.expression, place, false)
+            (t.expression.name.text === 'fill' || replacesPartOfReceiver(t, sourceFile)) &&
+            holds(t.expression.expression, false)
           )
             put(at);
         }
         t.arguments.forEach((a, i) => {
-          if (holds(a, place, false) && replacesPartOfArgument(t, i, sourceFile)) put(at);
+          if (holds(a, false) && replacesPartOfArgument(t, i, sourceFile)) put(at);
         });
       }
       const receiver = accessorReceiver(t, sourceFile);
-      if (receiver !== undefined && holds(receiver, place, false)) put(at);
+      if (receiver !== undefined && holds(receiver, false)) put(at);
     };
     eachOwn(body, (t) => {
       check(t, t);

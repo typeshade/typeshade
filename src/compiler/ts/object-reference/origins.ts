@@ -37,7 +37,7 @@ export interface Origin {
   readonly whole: boolean;
 }
 
-const CHOICES = new Set([
+export const CHOICES: ReadonlySet<SyntaxKind> = new Set([
   SyntaxKind.QuestionQuestionToken,
   SyntaxKind.BarBarToken,
   SyntaxKind.AmpersandAmpersandToken,
@@ -69,7 +69,7 @@ export function originsOf(e: Expression, sourceFile: SourceFile): readonly Origi
   return [];
 }
 
-function sameObjectOf(call: CallExpression, sourceFile: SourceFile): Expression | undefined {
+export function sameObjectOf(call: CallExpression, sourceFile: SourceFile): Expression | undefined {
   const callee = fileFunction(call);
   if (callee !== undefined) {
     const at = returnsItsParameter(callee);

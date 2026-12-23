@@ -10,6 +10,7 @@ import {
   isVariableDeclarationList,
 } from 'typescript/ast/is';
 import { Reader, eachOwn } from '../source-types.js';
+import { namedPlaces, onOnePath, type NamedPlace } from './named-places.js';
 import { replacesPartOfArgument, replacesPartOfReceiver } from './replaces.js';
 import { type Fn, stepsOf, accessorReceiver, eachRunBy } from './uses.js';
 import { bare, writeTargets } from '../object-reference/places.js';
@@ -29,6 +30,8 @@ export function reassignedObjects(fn: Fn, sourceFile: SourceFile): ReassignedObj
   const body = fn.body;
   if (body === undefined) return out;
   const reader = new Reader(sourceFile);
+  const placesOf = (e: Expression): readonly NamedPlace[] =>
+    namedPlaces(e, reader, (x) => reader.isObject(x));
   const rootNameOf = (e: Expression): string | undefined => {
     let at = bare(e);
     while (isPropertyAccessExpression(at) || isElementAccessExpression(at))
@@ -43,11 +46,14 @@ export function reassignedObjects(fn: Fn, sourceFile: SourceFile): ReassignedObj
     if (d === undefined || !isIdentifier(d.name) || array === undefined) return;
     const objects = reader.isObject(d.name);
     const path = stepsOf(n.expression);
+    const elements = placesOf(n.expression).map((p) => ({ ...p, steps: [...p.steps, undefined] }));
+    const reaches = (e: Expression): boolean =>
+      placesOf(e).some((p) => elements.some((element) => onOnePath(p, element)));
     let replaced: Node | undefined;
     const scan = (m: Node, at: Node = m): void => {
       if (replaced !== undefined) return;
       const receiver = accessorReceiver(m, sourceFile);
-      if (receiver !== undefined && rootNameOf(receiver) === array) replaced = at;
+      if (receiver !== undefined && reaches(receiver)) replaced = at;
       if (at === m) eachRunBy(m, reader, (u) => scan(u, m));
       if (isBinaryExpression(m) && m.operatorToken.kind === SyntaxKind.EqualsToken) {
         for (const target of writeTargets(m)) {
@@ -64,12 +70,12 @@ export function reassignedObjects(fn: Fn, sourceFile: SourceFile): ReassignedObj
       }
       if (isCallExpression(m)) {
         m.arguments.forEach((a, i) => {
-          if (rootNameOf(a) === array && replacesPartOfArgument(m, i, sourceFile)) replaced = at;
+          if (reaches(a) && replacesPartOfArgument(m, i, sourceFile)) replaced = at;
         });
         if (
           isPropertyAccessExpression(m.expression) &&
-          rootNameOf(m.expression.expression) === array &&
-          replacesPartOfReceiver(m.expression, sourceFile) &&
+          reaches(m.expression.expression) &&
+          replacesPartOfReceiver(m, sourceFile) &&
           (objects || path.length > 0)
         )
           replaced = at;
