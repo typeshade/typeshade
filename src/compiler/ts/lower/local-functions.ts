@@ -1,6 +1,6 @@
 import { hasNoWrittenResult } from '../abstract-const.js';
 import { NodeFlags } from 'typescript/ast';
-import type { Identifier, Node, SourceFile, VariableDeclaration } from 'typescript/ast';
+import type { Identifier, Node, SourceFile, TypeNode, VariableDeclaration } from 'typescript/ast';
 import {
   isArrowFunction,
   isClassDeclaration,
@@ -29,6 +29,7 @@ import { declarationOf, functionAround } from './closures.js';
 import { functionParams, functionTypeOf } from './function-types.js';
 import { isGenericLocal } from './local-functions/generic-copies.js';
 import { markLocalDefaults, recordParamDefaults } from './param-defaults.js';
+import { contractTypeOf, typedSignature } from './local-functions/typed-signature.js';
 import {
   declaresFunction,
   localFunctionOf,
@@ -39,19 +40,31 @@ import {
 
 export { aliasAt, bindLocal } from './local-functions/block-names.js';
 
-function typedConstSentence(local: string, decl: Node, type: string): string {
+function typedConstSentence(
+  local: string,
+  decl: VariableDeclaration,
+  type: TypeNode,
+  sourceFile: SourceFile,
+): string | undefined {
+  const written = functionTypeOf(type);
+  if (written !== undefined && written.typeParameters === undefined) return undefined;
+  if (written === undefined) {
+    return (
+      `"${local}" holds a function, and "${type.getText(sourceFile)}" is no function type: ` +
+      `write one on the const, such as "(a: f32) => f32", or leave the type off.`
+    );
+  }
   if (functionAround(decl) === undefined) {
     return (
       `"${local}" is a function; its types are written on its own parameters and after ` +
       `them, not as a type on the const.`
     );
   }
-  return functionTypeOf((decl as VariableDeclaration).type) === undefined
-    ? `"${local}" holds a function, and "${type}" is no function type: write one on the ` +
-        `const, such as "(a: f32) => f32", or leave the type off.`
-    : `"${local}" calls itself, and a const written with a function type holds a value that ` +
-        `cannot read itself yet (change 0162): leave the type off the const and write the ` +
-        `types on the function.`;
+  return (
+    `"${local}" calls itself, and a const written with a function type holds a value that ` +
+    `cannot read itself yet (change 0162): leave the type off the const and write the ` +
+    `types on the function.`
+  );
 }
 
 export function namesLocalFunction(id: Identifier): boolean {
@@ -117,42 +130,46 @@ export function collectLocalFunctions(
       refuse();
       continue;
     }
-    if (isVariableDeclaration(decl) && decl.type) {
-      push(
-        diagnostics,
-        sourceFile,
-        decl.type,
-        typedConstSentence(local, decl, decl.type.getText(sourceFile)),
-        TS_CODES.FUNCTION_SHAPE,
-      );
-      refuse();
-      continue;
+    const contract = isVariableDeclaration(decl) ? contractTypeOf(decl) : undefined;
+    if (contract !== undefined) {
+      const sentence = typedConstSentence(local, decl as VariableDeclaration, contract, sourceFile);
+      if (sentence !== undefined) {
+        push(diagnostics, sourceFile, contract, sentence, TS_CODES.FUNCTION_SHAPE);
+        refuse();
+        continue;
+      }
     }
     if (isAsyncOrGenerator(node)) {
       refuse();
       continue;
     }
-    const fnAt = functionParams(node);
-    const params = parseParams(
-      node.parameters.filter((_, i) => !fnAt.has(i)),
-      sourceFile,
-      diagnostics,
-      structs,
-      undefined,
-      { owner: shown },
-    );
+    const typed =
+      contract !== undefined && !isFunctionDeclaration(node)
+        ? typedSignature(decl as VariableDeclaration, node, sourceFile, diagnostics)
+        : undefined;
+    if (contract !== undefined && typed === undefined) {
+      refuse();
+      continue;
+    }
+    const fnAt = typed === undefined ? functionParams(node) : new Set<number>();
+    const params =
+      typed?.params ??
+      parseParams(
+        node.parameters.filter((_, i) => !fnAt.has(i)),
+        sourceFile,
+        diagnostics,
+        structs,
+        undefined,
+        { owner: shown },
+      );
     if (!params) {
       refuse();
       continue;
     }
-    const infers = hasNoWrittenResult(node, sourceFile);
-    const ret = parseReturnType(
-      infers ? undefined : node.type,
-      sourceFile,
-      diagnostics,
-      structs,
-      undefined,
-    );
+    const infers = typed === undefined && hasNoWrittenResult(node, sourceFile);
+    const ret =
+      typed?.ret ??
+      parseReturnType(infers ? undefined : node.type, sourceFile, diagnostics, structs, undefined);
     if (!ret) {
       refuse();
       continue;
@@ -162,7 +179,8 @@ export function collectLocalFunctions(
     (stub as { nameSpan?: unknown }).nameSpan = spanOf(sourceFile, decl.name);
     if (declaredInFunction(decl)) recordLocalFunction(stub, local);
     else recordNamespaceFunction(stub, decl);
-    if (fnAt.size === 0) recordParamDefaults(stub, node.parameters, 0, takesWidthCopies(node));
+    if (typed !== undefined) typed.apply(stub);
+    else if (fnAt.size === 0) recordParamDefaults(stub, node.parameters, 0, takesWidthCopies(node));
     if (declaredInFunction(decl)) markLocalDefaults(stub);
     out.push({
       node,
@@ -171,7 +189,7 @@ export function collectLocalFunctions(
       ownerName,
       decl,
       infers,
-      ...(fnAt.size > 0 || takesWidthCopies(node) || isGenericLocal(node)
+      ...(typed === undefined && (fnAt.size > 0 || takesWidthCopies(node) || isGenericLocal(node))
         ? { takesFunctions: fnAt }
         : {}),
     });

@@ -153,7 +153,7 @@ import {
   type LocalFunctionDecl,
 } from './local-functions/model.js';
 import { bodyReturnsAbsence } from './optional-values.js';
-import { recordParamDefaults } from './param-defaults.js';
+import { parametersOf, recordParamDefaults } from './param-defaults.js';
 import { sayInherited } from './function/say-inherited.js';
 import { namespaceFunctionsOf } from './function/namespace-functions.js';
 import { errorsOf } from './function/errors-of.js';
@@ -1730,7 +1730,7 @@ function fillFunctionBodyNow(
       afterBody.push(...parts.afterBody);
     }
   }
-  const declaredParams: readonly (ParameterDeclaration | undefined)[] = written ?? node.parameters;
+  const declaredParams = parametersOf(stub, written ?? node.parameters);
   const offset = stub.params.length - declaredParams.length;
   const locals = bindParameters(stub, node, declaredParams, scope, sourceFile, diagnostics);
   const self = scope.resolve('this');
