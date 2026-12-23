@@ -47,15 +47,6 @@ import { wgslType, lit, paramAttr } from './wgsl/spelling.js';
 import { WGSL_CAP_PROFILE, WGSL_ABSENT_BUILTINS } from './wgsl/capability-profile.js';
 export { wgslType, f32Lit, intLit } from './wgsl/spelling.js';
 
-const spellableVariables = (m: ModuleDecl): ModuleDecl =>
-  sanitizeVariableNames(
-    m,
-    (name) =>
-      WGSL_RESERVED.has(name) || name.includes('$') || name.startsWith('__') || name === '_',
-    plannedNames(spellingsOf(m).wgsl),
-    WGSL_PREDECLARED,
-  );
-
 /** The WGSL target: a {@link Backend} that spells types, literals, intrinsics and module
  *  declarations for `device.createShaderModule`. Pass it to any API that takes a backend,
  *  such as {@link hostFeaturesFor} or {@link capabilityMatrix}. The WGSL emitters in this
@@ -133,7 +124,18 @@ export const wgslBackend: Backend = {
     const body = withPointerParams(wgslBackend, f, () => emitBody(f.body, 1, wgslBackend, parens));
     return `${attrs}fn ${f.name}(${params})${ret} {\n${body}\n}`;
   },
-  preOptimize: (m) => flatIntegerVaryings(padUniformArrays(spellableVariables(m))),
+  preOptimize: (m) =>
+    flatIntegerVaryings(
+      padUniformArrays(
+        sanitizeVariableNames(
+          m,
+          (name) =>
+            WGSL_RESERVED.has(name) || name.includes('$') || name.startsWith('__') || name === '_',
+          plannedNames(spellingsOf(m).wgsl),
+          WGSL_PREDECLARED,
+        ),
+      ),
+    ),
   optimize: (m) => fixpoint(m),
   postLower: (m) =>
     typeConstantFloats(
@@ -227,9 +229,7 @@ export function emitFuncs(funcs: readonly FuncDecl[]): string {
               smoothstepEqualEdges(
                 selectComposite(
                   integerPowers(
-                    settleConstExprs(
-                      fixpoint(fp64Lower(lowerModule(autoVars(spellableVariables(renamed))))),
-                    ),
+                    settleConstExprs(fixpoint(fp64Lower(lowerModule(autoVars(renamed))))),
                   ),
                 ),
               ),

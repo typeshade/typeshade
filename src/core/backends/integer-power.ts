@@ -3,11 +3,13 @@ import type { ShaderType } from '../ir/types.js';
 import { mapStmtExpr } from '../ir/visit.js';
 import { constTable } from '../passes/const-expr.js';
 import { constValue, type Components, type Env } from '../passes/const-value.js';
-import { namesInModule } from '../passes/fresh-names.js';
+import { namesInModule, namesVisibleIn } from '../passes/fresh-names.js';
 import { mapExpr } from '../passes/opt/ir-transform.js';
 import { isAtom, isNonNegative, type SignFacts } from './non-negative.js';
 
-type Kind = 'zero' | 'odd' | 'reciprocal';
+type Kind = 'zero' | 'even' | 'odd' | 'reciprocal';
+
+const CALLED = ['abs', 'sign', 'step'];
 
 function integerExponent(n: Expr, env: Env): number | undefined {
   const lanes = constValue(n, env);
@@ -28,9 +30,11 @@ function filled(t: ShaderType, value: number): Expr {
   return { op: 'construct', type: t, args: [{ op: 'lit', type: lane, value }] };
 }
 
-function signed(kind: Kind, x: Expr, n: Expr): Expr {
+function defined(kind: Kind, x: Expr, n: Expr): Expr {
   const t = x.type;
   if (kind === 'zero') return filled(t, 1);
+  const size = call('pow', t, [call('abs', t, [x]), n]);
+  if (kind === 'even') return size;
   // Why: sign(0.) is 0., and 0. times the infinite pow(0., n) of a negative n is NaN, not ECMAScript's Infinity.
   const sign: Expr =
     kind === 'odd'
@@ -48,13 +52,13 @@ function signed(kind: Kind, x: Expr, n: Expr): Expr {
           },
           b: filled(t, 1),
         };
-  return { op: 'binop', type: t, bop: '*', a: sign, b: call('pow', t, [call('abs', t, [x]), n]) };
+  return { op: 'binop', type: t, bop: '*', a: sign, b: size };
 }
 
 function helperDecl(name: string, kind: Kind, t: ShaderType): FuncDecl {
   const params = ['x', 'n'].map((p) => ({ name: p, type: t }));
   const [x, n] = params.map((p): Expr => ({ op: 'param', ...p }));
-  return { name, params, ret: t, body: [{ s: 'return', expr: signed(kind, x!, n!) }] };
+  return { name, params, ret: t, body: [{ s: 'return', expr: defined(kind, x!, n!) }] };
 }
 
 export function integerPowers(m: ModuleDecl): ModuleDecl {
@@ -88,6 +92,14 @@ export function integerPowers(m: ModuleDecl): ModuleDecl {
     const nonNegative = new Set<string>();
     const seen = new Set(moduleNames);
     const facts: SignFacts = { env: { consts, locals, round: Math.fround }, nonNegative };
+    let hidden: boolean | undefined;
+    const hidesBuiltin = (): boolean => {
+      if (hidden === undefined) {
+        const names = namesVisibleIn(m, fn);
+        hidden = CALLED.some((name) => names.has(name));
+      }
+      return hidden;
+    };
     const rewrite = (e: Expr): Expr => {
       if (e.op !== 'call' || e.fn !== 'pow' || e.declRef !== undefined) return e;
       const [a, n] = e.args as [Expr, Expr];
@@ -95,11 +107,11 @@ export function integerPowers(m: ModuleDecl): ModuleDecl {
       if (exponent === undefined || isNonNegative(a, facts)) return e;
       changed = true;
       if (exponent === 1 && constValue(a, facts.env) === undefined) return a;
-      if (exponent !== 0 && exponent % 2 === 0)
-        return { ...e, args: [call('abs', a.type, [a]), n] };
-      const kind = exponent === 0 ? 'zero' : exponent > 0 ? 'odd' : 'reciprocal';
+      const kind =
+        exponent === 0 ? 'zero' : exponent % 2 === 0 ? 'even' : exponent > 0 ? 'odd' : 'reciprocal';
       // Why: 1.0 in place of x ** 0.0 can make a constant expression that Tint refuses, and a function call never is one.
-      if (kind !== 'zero' && isAtom(a)) return signed(kind, a, n);
+      const inline = kind === 'even' || (kind !== 'zero' && isAtom(a));
+      if (inline && !hidesBuiltin()) return defined(kind, a, n);
       const helper = helperFor(kind, a.type);
       return { op: 'call', type: e.type, fn: helper.name, args: [a, n], declRef: helper };
     };

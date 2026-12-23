@@ -235,21 +235,40 @@ describe('the rewrite makes no constant expression', () => {
 });
 
 describe('a function that is emitted alone', () => {
-  it('calls the builtin where a local has its name', () => {
-    for (const [name, n] of [
-      ['sign', '3.0'],
-      ['step', '-1.0'],
-      ['abs', '2.0'],
+  const alone = (source: string): string => emitFuncs(emitted(source).read.result.module.funcs);
+
+  it('calls the builtin in a helper where a local or an entry parameter has its name', () => {
+    for (const [name, n, kind] of [
+      ['sign', '3.0', 'odd'],
+      ['step', '-1.0', 'reciprocal'],
+      ['abs', '2.0', 'even'],
     ] as const) {
-      const { read } = emitted(
+      const local = alone(
         shader(
           `let ${name} = 1.0; for (let i = 0; i < 9; i++) { ${name} += x * ${name}; } return x ** ${n} * ${name};`,
         ),
       );
-      const text = emitFuncs(read.result.module.funcs);
-      expect(text).toContain(`${name}(`);
-      expect(text).not.toMatch(new RegExp(`var ${name}\\b`));
+      expect(local).toContain(`(_pow_${kind}_f32(x, ${n}) * ${name})`);
+      const entry = alone(`"use typeshade";
+@fragment export function fs(${name}: builtin<"position">): vec4 {
+  return vec4((${name}.x - 1.0) ** ${n}, 0.0, 0.0, 1.0);
+}
+`);
+      expect(entry).toContain(`_pow_${kind}_f32((${name}.x - 1.0), `);
     }
+  });
+
+  it('keeps the names of the locals', () => {
+    const source = `"use typeshade";
+let sign_: f32 = 2.0;
+export function m(x: f32): f32 {
+  let sign = x;
+  for (let i = 0; i < 9; i++) { sign += sign_ * sign; }
+  sign_ = sign;
+  return sign;
+}
+`;
+    expect(alone(source)).toContain('sign += (sign_ * sign);');
   });
 });
 
