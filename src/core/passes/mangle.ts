@@ -47,7 +47,7 @@ import { mapExpr } from './opt/ir-transform.js';
 import { bodyHasRaw } from './opt/dce.js';
 import { renameWorkgroupSizeNames } from '../ir/workgroup.js';
 import { RESERVED_WORDS } from '../reserved-words.js';
-import { inheritSpellings } from '../spelling-plan.js';
+import { namesOfThePlan } from './mangle-kept-names.js';
 
 /** What {@link mangleModule} returns: the renamed module, and the map to read it back with.
  *
@@ -169,15 +169,18 @@ export function mangleModule(m: ModuleDecl): MangleResult {
     if (e.spelling?.glsl) survivors.add(e.spelling.glsl);
   }
   for (const s of m.structs) survivors.add(s.name);
+  const kept = namesOfThePlan(m);
+  for (const stem of kept.stems) survivors.add(stem);
 
   // ── rename maps, in declaration order (deterministic across emit calls) ──
   const fresh = pool(survivors);
 
   const fnMap = new Map<string, string>();
-  for (const f of m.funcs) if (stageOf(f) === undefined) fnMap.set(f.name, fresh());
+  for (const f of m.funcs)
+    if (stageOf(f) === undefined && !kept.keepsDeclaration(f.name)) fnMap.set(f.name, fresh());
 
   const constMap = new Map<string, string>();
-  for (const c of m.consts) constMap.set(c.name, fresh());
+  for (const c of m.consts) if (!kept.keepsDeclaration(c.name)) constMap.set(c.name, fresh());
 
   // Function-scoped names restart from a pool that only has to dodge the module
   // scope, so `a`/`b`/`c` are reused in every function.
@@ -190,7 +193,7 @@ export function mangleModule(m: ModuleDecl): MangleResult {
     const declared = new Set<string>();
     if (stageOf(f) === undefined) for (const p of f.params) declared.add(p.name);
     collectDeclNames(f.body, declared);
-    for (const name of declared) scoped.set(name, next());
+    for (const name of declared) if (!kept.keepsLocal(name)) scoped.set(name, next());
     localMaps.set(f.name, scoped);
   }
 
@@ -251,7 +254,7 @@ export function mangleModule(m: ModuleDecl): MangleResult {
   };
   const rConst = (c: ConstDecl): ConstDecl => ({
     ...c,
-    name: constMap.get(c.name)!,
+    name: constMap.get(c.name) ?? c.name,
     // A module const's initializer is in module scope — no function-scoped
     // names are visible to it, so it renames under an empty local map.
     ...(c.valueExpr !== undefined ? { valueExpr: rE(new Map())(c.valueExpr) } : {}),
@@ -278,15 +281,12 @@ export function mangleModule(m: ModuleDecl): MangleResult {
     // reference and never to rename). Only consts, vars and funcs are replaced;
     // `overrideref` and `externref` reads in bodies are already left un-renamed by `rE`,
     // matching the untouched decls.
-    module: inheritSpellings(
-      {
-        ...m,
-        consts: m.consts.map(rConst),
-        ...(m.vars !== undefined ? { vars: m.vars.map(rVar) } : {}),
-        funcs: m.funcs.map(rFn),
-      },
-      m,
-    ),
+    module: {
+      ...m,
+      consts: m.consts.map(rConst),
+      ...(m.vars !== undefined ? { vars: m.vars.map(rVar) } : {}),
+      funcs: m.funcs.map(rFn),
+    },
     renames,
   };
 }

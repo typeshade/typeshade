@@ -35,7 +35,6 @@ import {
   type InlineOpaque,
   type InlineDecision,
 } from './core/passes/force-inline.js';
-import { inheritSpellings } from './core/spelling-plan.js';
 import { settleConstExprs } from './core/passes/const-expr.js';
 import { autoVars } from './core/passes/opt/index.js';
 import { smoothstepEqualEdges } from './core/backends/smoothstep-helper.js';
@@ -74,7 +73,9 @@ export type { InlineOpaque, InlineDecision } from './core/passes/force-inline.js
  *    read by name.
  *
  *  So a host driven by {@link reflect} binds unchanged. The name of a struct that only the
- *  shader's own functions use is therefore readable in the shipped text too.
+ *  shader's own functions use is therefore readable in the shipped text too. So is the name of a
+ *  helper function, a constant or a local that made the compiler respell a name of the host, as a
+ *  function `uv` beside an entry parameter `uv` does.
  *
  *  Renaming is deterministic per module, in declaration order, which the two GLSL stage emits
  *  depend on: they are separate calls, and a program links only if both agree on the shared
@@ -240,12 +241,9 @@ export function inline(opts?: {
     name: 'inline',
     transformIR: (m) => {
       const flat = inlineModule(m, opaque, { maxGrowth: opts?.maxGrowth, report: opts?.report });
-      return inheritSpellings(
-        flat === m || holdsAutoVars(m)
-          ? flat
-          : settleConstExprs(smoothstepEqualEdges(flat, 'constant')),
-        m,
-      );
+      return flat === m || holdsAutoVars(m)
+        ? flat
+        : settleConstExprs(smoothstepEqualEdges(flat, 'constant'));
     },
   };
 }

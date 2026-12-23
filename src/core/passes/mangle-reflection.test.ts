@@ -4,12 +4,14 @@ import {
   emitGlslModule,
   emitModule,
   isSemanticallyEqual,
+  packModule,
   reflect,
   semanticDiff,
   type EmitPlugin,
   type ModuleDecl,
 } from '../../index.js';
 import { inline, mangle, obfuscate } from '../../emit-prod.js';
+import { repack } from '../../emit.js';
 import { mangleModule } from './mangle.js';
 
 const moduleOf = (source: string): ModuleDecl =>
@@ -59,13 +61,30 @@ let tile: workgroup<array<T, 4>>;
   'a helper struct with an f64': `interface D { d: f64; }
 function s(d: D, q: f32): f32 { return f32(d.d * f64(q)); }
 ${FRAGMENT} const d: D = { d: 2. }; return vec4(s(d, q)); }`,
-  'an input named like a function': `function uv(x: f32): f32 {
+};
+
+const loopNamed = (name: string): string => `function ${name}(x: f32): f32 {
   let r = x;
   for (let i = 0; i < 3; i++) { r += sin(r); }
   return r;
 }
-function twice(x: f32): f32 { return uv(uv(x)); }
+function twice(x: f32): f32 { return ${name}(${name}(x)); }`;
+
+const RESPELLED: Readonly<Record<string, string>> = {
+  'an input named like a function': `${loopNamed('uv')}
 @fragment export function fs(uv: location<0, f32>): vec4 { return vec4(twice(uv)); }`,
+  'an input whose spelling ends in a number': `${loopNamed('c_')}
+@fragment export function fs(c_: location<0, f32>): vec4 {
+  let s = twice(c_);
+  for (let i = 0; i < 3; i++) { s += sin(s); }
+  return vec4(s + c_);
+}`,
+  'a function with the first spelling that the input would take': `${loopNamed('c_')}
+function c(x: f32): f32 { return twice(x) + twice(x + 1.); }
+@fragment export function fs(c: location<0, f32>): vec4 { return vec4(c + twice(c)); }`,
+  'a function named like the block of a uniform': `declare const u: uniform<vec4f>;
+${loopNamed('u_block_')}
+${FRAGMENT} return u * twice(q); }`,
 };
 
 const PIPELINES: readonly (readonly [string, () => EmitPlugin[]])[] = [
@@ -101,12 +120,22 @@ describe('a production module reflects as its development module does (issue #30
     expect(emitModule(varyings, { plugins: obfuscate() })).toContain('struct VsOut{');
   });
 
-  it('names an input as the shipped text does', () => {
-    const dev = moduleOf(PROGRAMS['an input named like a function']!);
-    const name = reflect(shippedBy([mangle()], dev)).entries[0]!.io.inputs[0]!.emitted;
-    expect(name).not.toBe('uv');
-    expect(emitModule(dev, { plugins: [mangle()] })).toContain(`fs(@location(0) ${name}: f32)`);
-  });
+  it.each(Object.entries(RESPELLED))(
+    'keeps the names that the compiler chose beside %s',
+    (_, source) => {
+      const dev = moduleOf(source);
+      const shipped = shippedBy(obfuscate(), dev);
+      expect(shipped).not.toBe(dev);
+      expect(JSON.stringify(reflect(shipped))).toBe(JSON.stringify(reflect(dev)));
+      const name = reflect(shipped).entries[0]!.io.inputs[0]!.emitted;
+      expect(emitModule(dev, { plugins: [mangle()] })).toContain(`fs(@location(0) ${name}: f32)`);
+      expect(emitModule(shipped)).toContain(`fs(@location(0) ${name}: f32)`);
+      expect(emitGlslModule(shipped, 'fragment')).toContain('void main()');
+      const packed = packModule(shipped, { ir: true });
+      const wire = JSON.stringify(packed);
+      expect(JSON.stringify(repack(JSON.parse(wire) as typeof packed))).toBe(wire);
+    },
+  );
 
   it('gives the two GLSL stages one varying', () => {
     const module = moduleOf(PROGRAMS['the varyings of two entries']!);

@@ -3221,10 +3221,15 @@ names, because they carry std140 packing and because GLSL varyings link the two 
 name. A module the IR builder assembled with a raw statement in it is left unmangled
 altogether ([`docs/ir-builder.md`](docs/ir-builder.md)).
 
-So `reflect()` of the shipped module equals `reflect()` of the module you tested. The cost is
-that the name of a struct only your helper functions use is readable in the shipped text. A
-small shader with four such structs ships 2,179 characters where renaming them would give
-1,935.
+A helper, a const or a local that made the compiler respell one of these names keeps its name
+too. Beside a function `uv`, an entry parameter `uv` is written `uv_`, and `mangle()` leaves
+the function alone.
+
+So after `obfuscate()`, `reflect()` of the shipped module equals `reflect()` of the module you
+tested. `inline()` can remove such a function, and then the parameter is `uv` again. The cost is
+that the name of a struct only your helper functions use is readable in the shipped text. The
+example corpus ships 1.1% more characters for it, and a small shader with several such
+structs grows by more.
 
 ```ts
 const renames = new Map<string, string>()

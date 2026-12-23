@@ -1042,9 +1042,9 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   names directly, so `reflect()` of the shipped module gave `entries[].output` as `struct:a` where the development module
   gives `struct:VsOut`, and `reflect().structs` listed short names. `reflect()` of the shipped module now equals `reflect()`
   of the development module. The name of a struct that only helper functions use is therefore readable in the shipped text.
-  The shipped text of the example corpus grows by 0.9%. A small shader with four helper structs grows from 1,935 to 2,179
-  characters. `mangle()` and `inline()` also pass on the names that the compiler chose, so `emitted` of an input `uv`
-  beside a function `uv` is `uv_` in both reflections, as in the text.
+  The shipped text of the example corpus grows by 1.1% (99,554 to 100,632 characters). A small shader with four helper
+  structs, written for the measurement, grows by 12.6%. A helper, a constant or a local that made the compiler respell a name of the host also keeps its name: beside
+  a function `uv`, an input `uv` is `uv_` in the text, and `emitted` is `uv_` in both reflections.
 
 - **A field that a derived type declares again without `readonly` is writable** (bug fix, Rule 12.4, OD-13). Before,
   `interface B { readonly r: f32 }` with `interface S extends B { r: f32 }` and a write to `t.r` was refused with `TS8005`,
