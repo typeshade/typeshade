@@ -94,13 +94,16 @@ export const kernelClosureModule = (): ModuleDecl => moduleOf(SOURCE);
 
 export const kernelCollectionClosureModule = (): ModuleDecl => moduleOf(COLLECTIONS);
 
+/** The kernels that read a whole array in every iteration: n² steps for the oracle. */
+const QUADRATIC: ReadonlySet<string> = new Set(['closureMethods']);
+
 export function kernelClosureCorpus(): KernelCorpus[] {
   const module = kernelClosureModule();
   return KERNEL_CLOSURES.flatMap((kernel, k) =>
     [0, 1].map((seed): KernelCorpus => ({
       module,
       seed: 13000 + k * 10 + seed,
-      features: { closure: 1 },
+      features: { closure: 1, ...(QUADRATIC.has(kernel) ? { quadratic: 1 } : {}) },
       kernel,
       arrays: module.funcs
         .find((f) => f.name === kernel)!
