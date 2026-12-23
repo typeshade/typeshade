@@ -35,7 +35,7 @@ concurrency:
 
 jobs:
   # A pull request whose range declares and passes `Move: comments` skips the downstream builds.
-  # `Move: pure` and every other event run it.
+  # `Move: pure` and every other event run TypeNN.
   scope:
     name: move scope (downstream)
     runs-on: ubuntu-latest
@@ -57,17 +57,20 @@ jobs:
           base: ${{ github.base_ref }}
           title: ${{ github.event.pull_request.title }}
       # The editor job takes about as long again as TypeNN's, so on a pull request it runs only
-      # when the entry points the editor imports change. A push to main runs it every time.
+      # when a file the editor names changes: the entry points it imports, and the diagnostic
+      # codes its skill test lists. On a push to main that this workflow takes, it always runs.
+      # A diff that fails runs it too: this step must not skip the TypeNN job.
       - id: editor
         if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.base_ref }}
         run: |
-          changed=$(git diff --name-only "origin/$BASE...HEAD")
-          if grep -qE '^(src/language-service/|src/(index|debug|runtime|wasm)\.ts$|package\.json$|\.github/workflows/downstream\.yml$)' <<< "$changed"; then
-            echo "editor=true" >> "$GITHUB_OUTPUT"
-          else
+          # --no-renames lists the old path too, so a moved entry point counts.
+          if changed=$(git diff --no-renames --name-only "origin/$BASE...HEAD") &&
+            ! grep -qE '^(src/language-service/|src/(index|debug|runtime|wasm)\.ts$|src/compiler/ts/codes\.ts$|package\.json$|\.github/workflows/downstream\.yml$)' <<< "$changed"; then
             echo "editor=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "editor=true" >> "$GITHUB_OUTPUT"
           fi
 
   typenn:
@@ -163,6 +166,11 @@ jobs:
           rm -rf vendor/typeshade
           mkdir -p vendor/typeshade
           git -C "$GITHUB_WORKSPACE" archive HEAD | tar -x -C vendor/typeshade
+          # An editor pin that no longer reads this directory would pass without the candidate.
+          for config in scripts/build.mjs tsconfig.base.json vitest.config.mts; do
+            grep -q 'vendor/typeshade/src/index\.ts' "$config" ||
+              { echo "::error::$config no longer maps typeshade to vendor/typeshade"; exit 1; }
+          done
           echo "Compiler candidate: $(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
       - name: install downstream dependencies
         working-directory: .downstream/vscode-typeshade
@@ -177,6 +185,7 @@ jobs:
           if test "$want" != "$have"; then
             npm install --no-save --package-lock=false "typescript-7@npm:typescript@$want" "@typescript/typescript-wasip1-wasm@$want"
           fi
+          test "$(node -p "require('./node_modules/typescript-7/package.json').version")" = "$want"
           echo "Downstream TypeScript: $want" >> "$GITHUB_STEP_SUMMARY"
       - name: build the downstream project
         working-directory: .downstream/vscode-typeshade
