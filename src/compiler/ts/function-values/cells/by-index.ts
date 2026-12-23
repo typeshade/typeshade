@@ -5,6 +5,7 @@ import { typeKey, type ShaderType } from '../../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { classFunctionOf } from '../../lower/class-methods/model.js';
 import { isValueType } from '../captured.js';
+import { calledFunction } from './called.js';
 import { captureCountOf, type SharedCapture } from './requests.js';
 import { celledIn, noteCelled } from './registry.js';
 import { escapes, isWritten, type Structs } from './objects.js';
@@ -64,8 +65,7 @@ function reassigns(f: FuncDecl, type: ShaderType): boolean {
 export function isFresh(program: Program, e: Expr): boolean {
   if (e.op === 'construct')
     return e.args.every((a) => a.op === 'lit' || isValueType(a.type) || isFresh(program, a));
-  if (e.op !== 'call') return false;
-  const callee = program.funcs.get(e.fn);
+  const callee = program.funcs.get(calledFunction(e) ?? '');
   return callee !== undefined && classFunctionOf(callee)?.kind === 'ctor';
 }
 
@@ -150,7 +150,7 @@ export function indexer(program: Program, indexed: Indexed, capture: SharedCaptu
           s,
           (e) =>
             eachExpr(e, (x) => {
-              if (x.op === 'call' && x.fn === fn && x.args[at] !== undefined)
+              if (x.op === 'call' && calledFunction(x) === fn && x.args[at] !== undefined)
                 passed.push(x.args[at]!);
             }),
           walk,

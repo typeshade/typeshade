@@ -3,6 +3,7 @@ import type { Node, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl, StructDecl } from '../../../../core/ir/nodes.js';
 import { typeKey, u32T, type ShaderType } from '../../../../core/ir/types.js';
 import { fileRunTable } from '../../source-file/run-state.js';
+import { CELL_MAKER } from './called.js';
 import { settleRequests } from './requests.js';
 
 export interface CellKind {
@@ -81,7 +82,7 @@ export function cellKindOf(type: ShaderType): CellKind {
     const array = { kind: 'array' as const, elem, size: 1 };
     const arrayName = `cells_${key}`;
     const topName = `cells_top_${key}`;
-    const makeName = `cell_new_${key}`;
+    const makeName = `${CELL_MAKER}${key}`;
     const slot = (): Expr => ({ op: 'varref', type: u32T, name: 'at' });
     const top: Expr = { op: 'varref', type: u32T, name: topName };
     const helper: FuncDecl = {

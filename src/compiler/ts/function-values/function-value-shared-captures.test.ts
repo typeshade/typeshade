@@ -351,6 +351,19 @@ function main(): f32 { const p = new P(); const g = mk(p, 100.); return g(3.) + 
   });
 });
 
+describe('a function that takes a cell and has the name of a builtin (proposal 0162, D5)', () => {
+  it('stays apart from the calls of the builtin', () => {
+    gives(
+      `${MK}function min(p: P, a: f32): f32 {
+  const f: F = a > 100. ? sq : (x: f32) => { p.k += a; return p.k + x; };
+  return f(0.);
+}
+function main(): f32 { const p: P = { k: 3. }; const r = min(p, 2.); return r * 10. + Math.min(r, 100.) + p.k; }`,
+      60,
+    );
+  });
+});
+
 describe('a compile that starts after another one stopped', () => {
   it('keeps no cell of the earlier program', () => {
     const lost: ShaderType = { kind: 'struct', name: 'Lost' };
