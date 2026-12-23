@@ -10,12 +10,12 @@ import {
 } from './use-inference.js';
 import { compilingCheckedEdit, resetAbstractConsts, abstractConstFacts } from './abstract-const.js';
 import { lowerFunctionsWithKernelLoops } from './lower/kernel-closures.js';
-import type { Node, SourceFile } from 'typescript/ast';
-import { isFunctionDeclaration } from 'typescript/ast/is';
 import { withSourceUnit, type ParsedSource, type SourceUnit } from './program/compile-unit.js';
 import { sourceOrNotInitialized } from './not-initialized-results.js';
 import { withTypeQueries } from './type-map/type-queries.js';
 import { giveHostNames } from './source-file/give-host-names.js';
+import { entryDeclaration } from './source-file/entry-declaration.js';
+import { refuseTypeParameterMistakes } from './type-parameters/mistakes.js';
 import { beginSourceRun, endSourceRun } from './source-file/begin-run.js';
 import { editCheckOf } from './source-file/division-edit-check.js';
 import type {
@@ -27,7 +27,7 @@ import type {
   ModuleVarDecl,
   OverrideDecl,
 } from '../../core/ir/nodes.js';
-import { refuseStageCalls, stageCallOf } from './stage-call.js';
+import { refuseStageCalls } from './stage-call.js';
 import { refuseQualifierTypes, refuseRemovedQualifiers } from './decorated-form.js';
 import { warnMigrationForms } from './migration-warnings.js';
 import { emitWgslKept } from './source-file/wgsl-lowered.js';
@@ -380,6 +380,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
     diagnostics.push(...kernelLoopDiagnostics(shape(), () => sourceFile));
   }
   reportUndeclaredValues(sourceFile, diagnostics);
+  refuseTypeParameterMistakes(sourceFile, diagnostics);
   reportWrittenReadings(sourceFile, diagnostics, editCheckOf(parsed, options, compileTsProgram));
   warnMigrationForms(sourceFile, diagnostics);
   vars = [...lowerCallCycles(sourceFile, funcs, vars, structs, declared, diagnostics)];
@@ -419,12 +420,4 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
 export function isTypeshadeSource(source: string): boolean {
   if (!source.includes(USE_TYPESHADE)) return false;
   return hasUseTypeshadeDirective(source);
-}
-
-function entryDeclaration(sourceFile: SourceFile, name: string): Node | undefined {
-  return sourceFile.statements.find(
-    (st) =>
-      (isFunctionDeclaration(st) && st.name?.text === name) ||
-      stageCallOf(st)?.declaration.name.text === name,
-  );
 }

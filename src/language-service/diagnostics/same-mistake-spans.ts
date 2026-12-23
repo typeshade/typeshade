@@ -43,6 +43,7 @@ import { CALL_CODES, MEMBER_CODES, DUPLICATE_CODES, UNIMPLEMENTED_CODES } from '
 import { callOf } from './failed-calls.js';
 import { sameFunctionWithNoBody } from './no-body.js';
 import { sameSecondDeclaration } from './second-declaration.js';
+import { sameTypeParameterMistake } from './type-parameter.js';
 
 const modifiersOf = (member: ClassElement): readonly ModifierLike[] =>
   (canHaveModifiers(member) ? member.getModifiers() : undefined) ?? [];
@@ -176,6 +177,8 @@ export function sameMistakeSpans(
     return sameUtilityOptionsMistake(context, diagnostic, error);
   }
   if (code === 2391) return sameFunctionWithNoBody(context, diagnostic, error);
+  const ofParameter = sameTypeParameterMistake(context, diagnostic, error);
+  if (ofParameter !== undefined) return ofParameter;
   if (code === 2576 && !error.message.includes(' is static')) return false;
   if (code === 2717) return sameSecondDeclaration(context, diagnostic, error);
   if (code === 2790) return sameDeleteMistake(context, diagnostic, error);
