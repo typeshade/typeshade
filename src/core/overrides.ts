@@ -78,6 +78,15 @@ export function wgslConstants(
   return out;
 }
 
+export const pipelineConstants = (
+  program: {
+    readonly device: { readonly backend: string };
+    readonly manifest: Pick<Pack, 'overrides'>;
+  },
+  values: Readonly<Record<string, number>>,
+): Readonly<Record<string, number>> =>
+  program.device.backend === 'cpu' ? values : wgslConstants(program.manifest, values);
+
 /** Resolve an entry's workgroup dimensions with the values supplied to pipeline creation. */
 export function specializedWorkgroupShape(
   e: Pick<PackEntry, 'workgroupSize' | 'workgroupSizeOverrides'>,

@@ -24,6 +24,8 @@ const SYNC_INTRINSICS: ReadonlySet<string> = new Set<string>([
 
 export const SYNC_WRITE = '<workgroup sync>';
 
+export const DISCARD_EFFECT = '<discard>';
+
 export type FnWrites = ReadonlyMap<string, ReadonlySet<string>>;
 
 const memo = new WeakMap<ModuleDecl, FnWrites>();
@@ -101,6 +103,8 @@ function directWrites(f: FuncDecl, out: OwnWrites): void {
       } else if (s.s === 'switch') {
         for (const c of s.cases) walk(c.body);
         if (s.defaultBody) walk(s.defaultBody);
+      } else if (s.s === 'discard') {
+        out.outside.add(DISCARD_EFFECT);
       }
     }
   };
@@ -134,8 +138,7 @@ function calleesOf(f: FuncDecl, declared: ReadonlySet<string>, out: Set<string>)
 
 export function inheritEffects(from: ModuleDecl, to: ModuleDecl): void {
   if (to === from) return;
-  const table = memo.get(from);
-  if (table !== undefined && !memo.has(to)) memo.set(to, table);
+  if (!memo.has(to)) memo.set(to, fnWrites(from));
   const reads = readMemo.get(from);
   if (reads !== undefined && !readMemo.has(to)) readMemo.set(to, reads);
 }
@@ -281,25 +284,35 @@ export function exprWrites(e: Expr, writes: FnWrites): boolean {
   return found;
 }
 
-export function exprHasEffect(e: Expr, writes: FnWrites): boolean {
+export function fnStores(name: string, writes: FnWrites): boolean {
+  const written = writes.get(name);
+  return written !== undefined && written.size > (written.has(DISCARD_EFFECT) ? 1 : 0);
+}
+
+const callHasEffect = (x: Expr & { op: 'call' }, writes: FnWrites): boolean =>
+  EFFECTFUL_INTRINSICS.has(x.fn) || (writes.get(x.fn)?.size ?? 0) > 0;
+
+const callStores = (x: Expr & { op: 'call' }, writes: FnWrites): boolean =>
+  EFFECTFUL_INTRINSICS.has(x.fn) || fnStores(x.fn, writes);
+
+type CallTest = (x: Expr & { op: 'call' }, writes: FnWrites) => boolean;
+
+function exprHasCall(e: Expr, writes: FnWrites, test: CallTest): boolean {
   let found = false;
   eachExpr(e, (x) => {
-    if (x.op !== 'call') return;
-    if (EFFECTFUL_INTRINSICS.has(x.fn)) found = true;
-    const w = writes.get(x.fn);
-    if (w !== undefined && w.size > 0) found = true;
+    if (!found && x.op === 'call' && test(x, writes)) found = true;
   });
   return found;
 }
 
-export function bodyHasEffectfulCall(body: readonly Stmt[], writes: FnWrites): boolean {
+function bodyHasCall(body: readonly Stmt[], writes: FnWrites, test: CallTest): boolean {
   let found = false;
   const walk = (s: Stmt): void => {
     if (found) return;
     eachStmtExpr(
       s,
       (e) => {
-        if (!found && exprHasEffect(e, writes)) found = true;
+        if (!found && exprHasCall(e, writes, test)) found = true;
       },
       walk,
     );
@@ -307,6 +320,18 @@ export function bodyHasEffectfulCall(body: readonly Stmt[], writes: FnWrites): b
   for (const s of body) walk(s);
   return found;
 }
+
+export const exprHasEffect = (e: Expr, writes: FnWrites): boolean =>
+  exprHasCall(e, writes, callHasEffect);
+
+export const bodyHasEffectfulCall = (body: readonly Stmt[], writes: FnWrites): boolean =>
+  bodyHasCall(body, writes, callHasEffect);
+
+export const exprHasStoringCall = (e: Expr, writes: FnWrites): boolean =>
+  exprHasCall(e, writes, callStores);
+
+export const bodyHasStoringCall = (body: readonly Stmt[], writes: FnWrites): boolean =>
+  bodyHasCall(body, writes, callStores);
 
 const synchronizes = (x: Expr & { op: 'call' }, writes: FnWrites): boolean =>
   (x.declRef === undefined && SYNC_INTRINSICS.has(x.fn)) ||
@@ -318,10 +343,20 @@ export function calleeWritesOf(s: Stmt, writes: FnWrites, out: Set<string>): voi
     (e) => {
       eachExpr(e, (x) => {
         if (x.op !== 'call') return;
-        for (const name of callWrites(x, writes)) out.add(name);
+        for (const name of callWrites(x, writes)) if (name !== DISCARD_EFFECT) out.add(name);
+        for (const name of namesPassedByReference(x, writes)) out.add(name);
         if (synchronizes(x, writes)) for (const name of sharedOf.get(writes) ?? []) out.add(name);
       });
     },
     () => {},
   );
+}
+
+function namesPassedByReference(x: Expr & { op: 'call' }, writes: FnWrites): string[] {
+  const params = paramsOf.get(writes)?.get(x.fn) ?? x.declRef?.params ?? [];
+  return params.flatMap((p, at) => {
+    const arg = x.args[at];
+    const root = p.mode === 'inout' && arg !== undefined ? targetRoot(arg) : undefined;
+    return root?.op === 'varref' || root?.op === 'param' ? [root.name] : [];
+  });
 }

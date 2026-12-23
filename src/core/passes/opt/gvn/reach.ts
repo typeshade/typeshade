@@ -1,36 +1,52 @@
 import type { Expr, Stmt } from '../../../ir/index.js';
+import type { FnWrites } from '../../effects.js';
 import { eachExpr, keyOf } from '../expr-utils.js';
 import { exprsThatMayReadATemp, mentionsKey } from './positions.js';
 import { namesWrittenOrShadowedBy, writesAnyRoot } from './roots.js';
 
-export function tempIsReadInside(s: Stmt, k: string, roots: ReadonlySet<string>): boolean {
+export function tempIsReadInside(
+  s: Stmt,
+  k: string,
+  roots: ReadonlySet<string>,
+  writes: FnWrites,
+): boolean {
   switch (s.s) {
     case 'if':
       return (
         s.arms.some(
-          (a, i) => (i > 0 && mentionsKey(a.cond, k)) || tempIsReadInBlock(a.body, k, roots),
+          (a, i) =>
+            (i > 0 && mentionsKey(a.cond, k)) || tempIsReadInBlock(a.body, k, roots, writes),
         ) ||
-        (s.elseBody !== undefined && tempIsReadInBlock(s.elseBody, k, roots))
+        (s.elseBody !== undefined && tempIsReadInBlock(s.elseBody, k, roots, writes))
       );
     case 'switch':
       return (
-        s.cases.some((c) => tempIsReadInBlock(c.body, k, roots)) ||
-        (s.defaultBody !== undefined && tempIsReadInBlock(s.defaultBody, k, roots))
+        s.cases.some((c) => tempIsReadInBlock(c.body, k, roots, writes)) ||
+        (s.defaultBody !== undefined && tempIsReadInBlock(s.defaultBody, k, roots, writes))
       );
     case 'for':
       return (
-        !writesAnyRoot(namesWrittenOrShadowedBy(s), roots) && tempIsReadInBlock(s.body, k, roots)
+        !writesAnyRoot(namesWrittenOrShadowedBy(s, writes), roots) &&
+        tempIsReadInBlock(s.body, k, roots, writes)
       );
     default:
       return false;
   }
 }
 
-function tempIsReadInBlock(body: readonly Stmt[], k: string, roots: ReadonlySet<string>): boolean {
+function tempIsReadInBlock(
+  body: readonly Stmt[],
+  k: string,
+  roots: ReadonlySet<string>,
+  writes: FnWrites,
+): boolean {
   for (const s of body) {
-    if (exprsThatMayReadATemp(s).some((e) => mentionsKey(e, k)) || tempIsReadInside(s, k, roots))
+    if (
+      exprsThatMayReadATemp(s).some((e) => mentionsKey(e, k)) ||
+      tempIsReadInside(s, k, roots, writes)
+    )
       return true;
-    if (writesAnyRoot(namesWrittenOrShadowedBy(s), roots)) return false;
+    if (writesAnyRoot(namesWrittenOrShadowedBy(s, writes), roots)) return false;
   }
   return false;
 }

@@ -14,6 +14,7 @@ import type { FunctionShape } from '../function-types.js';
 import { liftWritten } from '../function-args.js';
 import { typeArrayElement } from './element.js';
 import { pushDiag } from '../push-diag.js';
+import { namedCallee } from '../local-functions/named-callee.js';
 
 export function lowerFill(
   node: CallExpression,
@@ -88,7 +89,7 @@ export function lowerArrayFold(
       }
     }
     if (isIdentifier(arg)) {
-      const decl = scope.resolveCallee(arg.text);
+      const decl = namedCallee(arg, scope);
       const local = namesLocalFunction(arg);
       if (decl && !local && isValueConstructor(arg.text)) {
         pushDiag(

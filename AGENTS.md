@@ -203,13 +203,19 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   or a local named like a function its function calls, and an entry parameter named like a helper
   function, which Tint and ANGLE refused until the writers respelled them (#1010), an entry
   parameter named like a struct its entry builds, which they refused until the plan respelled it
-  (#2053), a scalar
+  (#2053), two declarations of different kinds that get one emitted name (`A.K` and `A_K`, #2577), a scalar
   cast of a written number used as a value of its type (`u32(7) / 2`, `xs[u32(7) / 2]`), which
   the writer emitted as `3.5` or refused as a `u32` literal `3.5` until the fold kept the
   cast's type, every accepted mutant of the examples, which Tint and WebGL2 must accept unless
   `scripts/mutant-arm-known.ts` lists it (the mutant arm, Rule 13.3), and the
   conformance suite of the render hardware interface on its WebGPU and WebGL2 backends (change
-  0120). Needs Chromium once: `./node_modules/.bin/playwright install --only-shell chromium`.
+  0120), and draws into a WebGL2 context that the host made (`scripts/host-canvas-arm.ts`), with
+  the default attributes and with `antialias: false`: the call layer, the program runtime and
+  `createDevice({ device })` give the same pixels, no GL error and the same GL state after the draw.
+  It also holds what the runtime gives at a limit and after a loss (`scripts/host-limits-arm.ts`): a
+  call-layer draw and `createComputeRunner` on a WebGL2 context that is lost and restored
+  (`WEBGL_lose_context`), and sizes at `MAX_TEXTURE_SIZE` and `maxComputeWorkgroupsPerDimension`
+  and one past them. Needs Chromium once: `./node_modules/.bin/playwright install --only-shell chromium`.
 - MNIST WebGL2 validation CI (`.github/workflows/mnist-webgl2-validation.yml`):
   after building and installing Playwright Chromium, run
   `node --experimental-strip-types journeys/mnist/test-webgl2.mjs --stagesOnly`;

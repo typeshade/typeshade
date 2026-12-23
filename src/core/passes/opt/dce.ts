@@ -2,8 +2,8 @@
 //
 // Drops a function-local `let`/`var` whose name is never read, and a `call` statement
 // whose call has no effect. Conservative + safe: exprs are pure EXCEPT for a call to a
-// function that writes a binding or its caller's value, or to an effectful intrinsic
-// (passes/effects.ts), so an unread binding whose initializer has no effect has no observable
+// function that writes a binding or its caller's value or can `discard`, or to an effectful
+// intrinsic (passes/effects.ts), so an unread binding whose initializer has no effect has no observable
 // effect, and a `call` statement is kept exactly when its call has one (issue #47). An unread
 // binding whose initializer DOES have an effect keeps it: `const r = rng.next()` with `r`
 // never read still advances `rng`, so the binding becomes the call statement it amounts to.
@@ -27,10 +27,64 @@
 //     (deferred to the resource model, P4).
 
 import type { Expr, Stmt, ModuleDecl, FuncDecl } from '../../ir/index.js';
-import { droppableIn, type Droppable } from '../droppable.js';
-import { exprWrites, fnWrites, type FnWrites } from '../effects.js';
+import {
+  EFFECTFUL_INTRINSICS,
+  exprHasEffect,
+  exprWrites,
+  fnWrites,
+  type FnWrites,
+} from '../effects.js';
 import { withoutEmptyControl } from './dce/empty-control.js';
-import { eachStmtExpr, mapChildren, mapStmtExpr } from '../../ir/visit.js';
+import { isKnownIntrinsic } from '../../intrinsics.js';
+import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../ir/visit.js';
+
+// A write-free helper may still contain raw text, an unknown call or an atomic load.
+// Key this proof by the inherited effect table, so a one-function optimization view
+// keeps the ORIGINAL whole-module proof. Cycles and missing bodies remain unknown.
+const discardableFunctions = new WeakMap<FnWrites, ReadonlySet<string>>();
+
+function canDiscard(e: Expr, writes: FnWrites, pure: ReadonlySet<string>): boolean {
+  if (exprHasEffect(e, writes)) return false;
+  let safe = true;
+  eachExpr(e, (x) => {
+    if (x.op !== 'call') return;
+    if (
+      EFFECTFUL_INTRINSICS.has(x.fn) ||
+      (!pure.has(x.fn) && (writes.has(x.fn) || x.declRef !== undefined || !isKnownIntrinsic(x.fn)))
+    )
+      safe = false;
+  });
+  return safe;
+}
+
+/** Seed DCE's private proof before optimization creates one-function views. @internal */
+export function prepareDce(m: ModuleDecl): void {
+  const writes = fnWrites(m);
+  if (discardableFunctions.has(writes)) return;
+  const pure = new Set<string>();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const f of m.funcs) {
+      if (
+        pure.has(f.name) ||
+        (writes.get(f.name)?.size ?? 0) > 0 ||
+        f.params.some((p) => p.mode === 'inout') ||
+        bodyHasRaw(f.body)
+      )
+        continue;
+      let safe = true;
+      for (const s of f.body)
+        eachStmtExpr(s, (e) => {
+          if (!canDiscard(e, writes, pure)) safe = false;
+        });
+      if (!safe) continue;
+      pure.add(f.name);
+      changed = true;
+    }
+  }
+  discardableFunctions.set(writes, pure);
+}
 
 function collectExprNames(e: Expr, out: Set<string>, selfStore?: string): void {
   switch (e.op) {
@@ -141,13 +195,13 @@ function dropDead(
   body: readonly Stmt[],
   used: ReadonlySet<string>,
   writes: FnWrites,
-  droppable: Droppable,
+  pure: ReadonlySet<string>,
   scalarStores: ReadonlySet<string>,
 ): Stmt[] {
   const out: Stmt[] = [];
-  const block = (b: readonly Stmt[]): Stmt[] => dropDead(b, used, writes, droppable, scalarStores);
+  const block = (b: readonly Stmt[]): Stmt[] => dropDead(b, used, writes, pure, scalarStores);
   const pushUnlessEmpty = (s: Stmt): void => {
-    const kept = withoutEmptyControl(s, droppable);
+    const kept = withoutEmptyControl(s, (e) => canDiscard(e, writes, pure));
     if (kept !== undefined) out.push(kept);
   };
   for (const s of body) {
@@ -158,7 +212,7 @@ function dropDead(
       // synchronises — keeps the declaration: WGSL's @must_use builtins cannot stand alone as
       // a call statement, and an unread `let old = atomicAdd(cnt, 1u)` still counts either way.
       const init = s.s === 'let' ? s.expr : s.init;
-      if (init === undefined || droppable(init)) continue;
+      if (init === undefined || canDiscard(init, writes, pure)) continue;
       if (init.op === 'call' && exprWrites(init, writes)) {
         out.push({ s: 'call', expr: init, ...(s.span !== undefined ? { span: s.span } : {}) });
         continue;
@@ -166,7 +220,7 @@ function dropDead(
     }
     // A call kept for its effect stays; one with none (`max(a, b);`, or a call a pass folded
     // to a value) computes and drops, which is nothing.
-    if (s.s === 'call' && droppable(s.expr)) continue;
+    if (s.s === 'call' && canDiscard(s.expr, writes, pure)) continue;
     if (
       (s.s === 'assign' || s.s === 'assignOp') &&
       s.target.op === 'varref' &&
@@ -209,7 +263,11 @@ function zeroOf(t: Extract<Expr['type'], { kind: 'vec' }>): Expr {
 
 /** Replace each discardable constructor argument of a `let` vector lane that no use reads with
  *  the zero of its type (see the header). Identity for a body with no such lane. */
-function dropDeadLanes(body: readonly Stmt[], droppable: Droppable): readonly Stmt[] {
+function dropDeadLanes(
+  body: readonly Stmt[],
+  writes: FnWrites,
+  pure: ReadonlySet<string>,
+): readonly Stmt[] {
   // Candidates: a `let` of a vector built one argument per component.
   const declared = new Map<string, number>();
   const candidates = new Map<string, number>();
@@ -279,7 +337,7 @@ function dropDeadLanes(body: readonly Stmt[], droppable: Droppable): readonly St
       const dead = rewrite.get(st.name)!;
       const vec = st.expr.type;
       const args = st.expr.args.map((a, i) => {
-        if (!dead.has(i) || a.op === 'lit' || !droppable(a)) return a;
+        if (!dead.has(i) || a.op === 'lit' || !canDiscard(a, writes, pure)) return a;
         changed = true;
         return zeroOf(vec);
       });
@@ -291,18 +349,18 @@ function dropDeadLanes(body: readonly Stmt[], droppable: Droppable): readonly St
   return changed ? out : body;
 }
 
-function dceFn(f: FuncDecl, writes: FnWrites, droppable: Droppable): FuncDecl {
+function dceFn(f: FuncDecl, writes: FnWrites, pure: ReadonlySet<string>): FuncDecl {
   if (bodyHasRaw(f.body)) return f;
-  const laned = dropDeadLanes(f.body, droppable);
+  const laned = dropDeadLanes(f.body, writes, pure);
   if (laned !== f.body) f = { ...f, body: laned };
   const scalarStores = new Set<string>();
   const blocked = new Set(f.params.map((p) => p.name));
   const scan = (s: Stmt): void => {
     if (s.s === 'var' && s.type.kind === 'scalar') {
       scalarStores.add(s.name);
-      if (s.init !== undefined && !droppable(s.init)) blocked.add(s.name);
+      if (s.init !== undefined && !canDiscard(s.init, writes, pure)) blocked.add(s.name);
     } else if ((s.s === 'assign' || s.s === 'assignOp') && s.target.op === 'varref') {
-      if (!droppable(s.expr)) blocked.add(s.target.name);
+      if (!canDiscard(s.expr, writes, pure)) blocked.add(s.target.name);
     }
     // Header stores are still uses, and header declarations are not candidates.
     if (s.s === 'for') {
@@ -313,13 +371,14 @@ function dceFn(f: FuncDecl, writes: FnWrites, droppable: Droppable): FuncDecl {
   for (const name of blocked) scalarStores.delete(name);
   const used = new Set<string>();
   for (const s of f.body) collectStmtNames(s, used, scalarStores);
-  return { ...f, body: dropDead(f.body, used, writes, droppable, scalarStores) };
+  return { ...f, body: dropDead(f.body, used, writes, pure, scalarStores) };
 }
 
 /** Remove dead function-local bindings, and effect-free `call` statements, throughout a
  *  module. Pure (module -> module). */
 export function dce(m: ModuleDecl): ModuleDecl {
+  prepareDce(m);
   const writes = fnWrites(m);
-  const droppable = droppableIn(m);
-  return { ...m, funcs: m.funcs.map((f) => dceFn(f, writes, droppable)) };
+  const pure = discardableFunctions.get(writes)!;
+  return { ...m, funcs: m.funcs.map((f) => dceFn(f, writes, pure)) };
 }

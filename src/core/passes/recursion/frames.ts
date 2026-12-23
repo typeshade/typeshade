@@ -4,12 +4,24 @@ import { arrayT, typeKey, u32T, type ShaderType } from '../../ir/types.js';
 
 export const STACK_CAPACITY = 128;
 
+export interface CycleWrite {
+  readonly fn: string;
+  readonly param: number;
+}
+
+export type RecursionGap =
+  | { readonly kind: 'entry' }
+  | { readonly kind: 'writes'; readonly writes: readonly CycleWrite[] }
+  | { readonly kind: 'type'; readonly type: ShaderType['kind'] }
+  | { readonly kind: 'raw' };
+
 export class RecursionRefusal extends Error {
   constructor(
     readonly fn: string,
-    readonly why: string,
+    readonly gap: RecursionGap,
+    why: string,
   ) {
-    super(`${why} (change 0163)`);
+    super(`${why}, which is not supported yet (change 0163).`);
   }
 }
 
@@ -100,6 +112,7 @@ export function framedType(fn: string, t: ShaderType): void {
   if (t.kind === 'array' && t.size !== undefined && framedType(fn, t.elem) === undefined) return;
   throw new RecursionRefusal(
     fn,
-    `Recursion in "${fn}" keeps a value of type ${t.kind} on the stack, which is not supported yet`,
+    { kind: 'type', type: t.kind },
+    `Recursion in "${fn}" keeps a value of type ${t.kind} on the stack`,
   );
 }
