@@ -47,10 +47,11 @@ concurrency:
 
 | Run                                     | Group                    | A later push to `main` can cancel it      |
 | --------------------------------------- | ------------------------ | ----------------------------------------- |
-| push to `main`, first attempt           | `ci-main`                | only while it waits                       |
+| push to `main`, first attempt           | `ci-main`                | only while it waits for the group         |
 | re-run of a run on `main`               | `ci-<run id>`, its own   | no                                        |
 | manual dispatch on `main`, the schedule | `ci-<run id>`, its own   | no                                        |
 | release (`publish.yml` calls `ci.yml`)  | `ci-refs/tags/<tag>`     | no                                        |
+| dry run of `publish.yml` on `main`      | `ci-<run id>`, its own   | no                                        |
 | pull request                            | `ci-refs/pull/<n>/merge` | no; a push to its branch still cancels it |
 | dispatch on another branch              | `ci-refs/heads/<name>`   | no                                        |
 
@@ -61,14 +62,27 @@ So in the `ci.yml` that `publish.yml` calls, `github.event_name` is `release` or
 give the caller's name.
 
 A re-run gets a group of its own. Without that, a re-run of an old run would take the waiting place
-and cancel the newest commit's run.
+and cancel the newest commit's run. Two points here are inferences, which no GitHub page that was
+read states: a run cancelled while it waited can be re-run, and GitHub evaluates `concurrency` again
+for the new attempt. A manual dispatch cannot replace a re-run: it runs a branch or a tag, not a
+commit.
 
 Nothing that a pull request runs before a merge changes: not its group, its cancellation, its jobs
 or their conditions.
 
-**Rule 13.4, last line of the second paragraph.**
+**Rule 13.4, second paragraph.** Two places change.
 
-Before:
+The end of its first line, before and after:
+
+```text
+a push to `main` and a release run every gate (change `0055`).
+```
+
+```text
+a run for a push to `main` or for a release runs every gate of its workflow (change `0055`).
+```
+
+Its last line, before:
 
 ```text
 Each skipped gate runs on `main` after the merge, and a run on `main` is never cancelled by a later push. A push to `main`, a manual dispatch and a release run every gate. A range that the checker refuses is an ordinary change.
@@ -77,26 +91,34 @@ Each skipped gate runs on `main` after the merge, and a run on `main` is never c
 After:
 
 ```text
-Each skipped gate runs on `main` after the merge, in the run of that commit or of a later commit, which holds its change. A later push to `main` cancels no run in progress; it replaces only the run that waits (change `0213`). No push to `main` cancels a manual dispatch or a release. A run for a push to `main`, a manual dispatch or a release runs every gate. A range that the checker refuses is an ordinary change.
+Each skipped gate runs on `main` after the merge, in the run of that commit or of a later commit. A push to `main` cancels no run that is in progress. It replaces only a run that waits for its concurrency group (change `0213`). When the run of the newest commit of `main` is cancelled, the merging agent runs it again. No push to `main` cancels a manual dispatch or a release. A run for a push to `main`, a manual dispatch or a release runs every gate of its workflow. A range that the checker refuses is an ordinary change.
 ```
+
+The newest commit of `main` can be left without a result: the order of loss 4, or a manual
+cancellation. For `downstream.yml`, whose push has a path filter, the next push may not start it, and
+only the Monday schedule would. So the rule gives the merging agent the duty to run it again.
 
 ## What is lost
 
 1. A commit of `main` can have no run of its own. Its run shows `cancelled`, with no job.
-2. A red run names a range of merges, not one merge: the commits after the previous run that has a
-   result, up to the commit of the red run.
-3. A later commit holds the change of an earlier one, but it can also change it again. A fault that a
-   later merge removes or hides before the next run is never reported.
+2. A red run names a range of merges, not one merge: the commits after the previous green run, up to
+   the commit of the red run. A workflow that is often red gives long ranges, and one red can hide a
+   second fault.
+3. A later commit can change what an earlier one changed. A fault that a later merge removes or hides
+   before the next run is never reported.
 4. GitHub orders a group by the time each run started to wait, and says that "ordering is not
    guaranteed" (the same page). Two pushes within seconds can leave the older commit waiting and
-   cancel the newer one. The newer commit is then tested only by the next push or by a re-run.
+   cancel the newer one.
+5. The result of the newest commit can wait for one whole earlier run. A run that holds the group is
+   not replaced, also when its jobs still wait for a runner.
 
 **How to find the first red merge.**
 
-1. Find the newest run of the workflow on `main` before the red one that has a result and is green.
+1. Find the newest green run of the workflow on `main` before the red one.
 2. List the merges between the two: `git log --first-parent --oneline <green>..<red>`.
 3. Run the failing check locally on those commits, by bisection.
-4. When the check runs only in CI, re-run the cancelled run of a commit. It runs in its own group.
+4. When the check does not run locally (a Windows or macOS smoke), re-run the cancelled run of a
+   commit, within GitHub's limit of 30 days.
 
 ## Why
 
@@ -106,8 +128,8 @@ time, and pull requests waited behind them. These counts are the orchestrating s
 observation; this proposal did not measure them again.
 
 The orchestrating session asked the owner whether to keep on `main` only the newest check: one run
-in progress and the newest waiting one. The owner answered "네" (yes), on 2026-12-23. The question
-did not name Rule 13.4 or change `0147`, which both say that a run on `main` is never cancelled by
+in progress and the newest waiting one. The owner answered "네" (yes), on 2026-12-23. The question is given here as the
+orchestrating session reported it, not word for word. It did not name Rule 13.4 or change `0147`, which both say that a run on `main` is never cancelled by
 a later push. So the rule text goes to the owner before the merge.
 
 Alternatives:
@@ -130,13 +152,14 @@ CI runs on `main` are kept.
 
 ## What it touches
 
-- `rules: [13.4]`: the last line of the second paragraph, above, and its item
+- `rules: [13.4]`: the two places of the second paragraph, above, and its item
   `reqs/rules/RULE-1304.md`.
 - `.github/workflows/ci.yml`, `package-smoke.yml`, `downstream.yml`: the `group` expression, and the
-  header of `ci.yml`.
+  header of `ci.yml`. `ci.yml` is in `CONTROL_FILES` of `scripts/doc-test-selection.ts`, so the edit
+  invalidates each audit of a document reader.
 - `AGENTS.md`, `.github/AGENTS.md`, `docs/structure-refactoring-plan.md` section 9.1,
   `docs/structure-slice-playbook.md`: the text that says a run on `main` is never cancelled, or
-  that each merge commit has a run.
+  that each merge commit has a run or that a push runs every job.
 - `.claude/skills/merge-ready/SKILL.md`, After the merge: what to read when the run of the merge
   commit was replaced.
 - `scripts/workflow-concurrency.test.ts` (new): evaluates the two expressions of each workflow for
@@ -146,12 +169,27 @@ CI runs on `main` are kept.
 
 ### Draft impact estimate
 
-Three lines of workflow, the texts above and one test. No effect on an author, a host or a
-downstream repository. The saving depends on how close merges are; it is not estimated.
+Three lines of workflow, the texts above and one test. The merging agent gains one duty and a red run
+of `main` can need a bisection. No effect on an author, a host or a downstream repository. The saving
+depends on how close merges are; it is not estimated.
 
 ### Independent review record
 
-Not yet done.
+An agent that did not write the proposal (Opus, read-only) reviewed revision `6a8bc7a7` on
+2026-12-23. It found no error in the group expression.
+
+| Finding                                                                             | Answer                                                                                    |
+| ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| M1. The first line of the paragraph would contradict the new last line.             | Fixed: both places change.                                                                |
+| M2. The sentence promised a later run that order or a manual cancellation can deny. | Fixed: the merging agent runs a cancelled newest run again.                               |
+| M3. "The run that waits" could mean a wait for a runner.                            | Fixed: "waits for its concurrency group", and loss 5.                                     |
+| M4. The re-run behaviour was stated as fact.                                        | Fixed: labelled as inference, with a check in the validation record. Not yet observed.    |
+| m1. "Every gate" is false for one workflow.                                         | Fixed: "of its workflow".                                                                 |
+| m2. The dry run of `publish.yml` on `main` was missing.                             | Fixed: a row and a test case.                                                             |
+| m3. The bisection text was loose.                                                   | Fixed.                                                                                    |
+| m4. Texts that the list missed.                                                     | Fixed in the implementation. What the README badge shows after a cancellation is unknown. |
+| m5. The owner's question is paraphrased.                                            | Kept: the exact words are not in this session's record; said so in "Why".                 |
+| m6. The benefit is not estimated.                                                   | Kept: an estimate needs run durations over a period; the counts of "Why" are the basis.   |
 
 ### Approval and plan record
 
@@ -159,8 +197,9 @@ This record does not yet apply. Acceptance needs the decision on this pull reque
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery needs the implementing commit, the new test, and one
-observation on `main` of a waiting run that a later push replaced.
+This record does not yet apply. Delivery needs the implementing commit, the new test, and two
+observations on `main`: a waiting run that a later push replaced, and a re-run of that run while
+another run holds `ci-main`. The test evaluates the expression; it cannot show what GitHub does.
 
 ## What it owes downstream
 
