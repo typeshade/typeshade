@@ -1,9 +1,8 @@
 import type { SourceFile } from 'typescript/ast';
-import type { ExternFnDecl, FuncDecl } from '../../../core/ir/nodes.js';
+import type { ExternFnDecl, FuncDecl, ModuleDecl } from '../../../core/ir/nodes.js';
 
 const STUBS = new WeakSet<FuncDecl>();
 const OF_FILE = new WeakMap<SourceFile, readonly ExternFnDecl[]>();
-const OF_FUNCS = new WeakMap<readonly FuncDecl[], readonly ExternFnDecl[]>();
 
 export const markHostStub = (stub: FuncDecl): void => void STUBS.add(stub);
 
@@ -22,20 +21,17 @@ export const recordRenamed = (sf: SourceFile, authored: ReadonlyMap<string, stri
 export const renamedOf = (sf: SourceFile): ReadonlyMap<string, string> =>
   RENAMED.get(sf) ?? new Map();
 
-export function carryHostDecls(sf: SourceFile, funcs: readonly FuncDecl[]): ExternPart {
-  const externs = OF_FILE.get(sf) ?? [];
-  if (externs.length > 0) OF_FUNCS.set(funcs, externs);
-  return externPartOf(funcs);
-}
-
 export interface ExternPart {
-  readonly externs?: readonly ExternFnDecl[];
+  readonly externs?: ModuleDecl['externs'];
 }
 
-export function externPartOf(funcs: readonly FuncDecl[]): ExternPart {
-  const externs = OF_FUNCS.get(funcs);
-  return externs === undefined ? {} : { externs };
+export function externsOf(sf: SourceFile): ExternPart {
+  const externs = hostDeclsOf(sf);
+  return externs.length === 0 ? {} : { externs };
 }
+
+export const externPartOf = ({ externs }: ExternPart): ExternPart =>
+  externs === undefined ? {} : { externs };
 
 // Why: no identifier of TypeScript, WGSL or GLSL holds U+2063, so a key meets no authored or compiler-made name.
 const MARK = '\u2063';

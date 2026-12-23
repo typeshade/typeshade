@@ -27,7 +27,7 @@
 import type { EmitPlugin } from './core/emit.js';
 import { mangleModule } from './core/passes/mangle.js';
 import { minifyShaderText, type MinifyOptions } from './core/emit-minify.js';
-import { aliasShaderTypes } from './core/emit-alias.js';
+import { aliasSparing } from './core/emit-alias.js';
 import { hostNameOf } from './core/host-spelling.js';
 import { pruneRedundantPrototypes } from './core/emit-prune.js';
 import {
@@ -284,7 +284,7 @@ export function aliasTypes(opts?: { renames?: Map<string, string> }): EmitPlugin
       hostNames = (m.externs ?? []).map((x) => hostNameOf(x.name));
       return m;
     },
-    transformText: (code) => aliasShaderTypes(code, opts?.renames, hostNames),
+    transformText: (code) => aliasSparing(hostNames, code, opts?.renames),
   };
 }
 

@@ -111,7 +111,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     overrides: [...r.overrides],
     vars: [...r.vars],
     enables: [...r.enables],
-    ...externPartOf(r.funcs),
+    ...externPartOf(r),
   };
   const cpuStructs = new Map(structDecls.map((s) => [s.name, s]));
   const structs = keyedStructsOf(cpuStructs, r.structs);

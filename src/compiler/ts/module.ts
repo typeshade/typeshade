@@ -1,9 +1,11 @@
+import { externPartOf } from './host-functions/registry.js';
 import { parseSourceFile } from './program/source-file.js';
 import type {
   BindingDecl,
   ConstDecl,
   DeclarableCapability,
   FuncDecl,
+  ModuleDecl,
   OverrideDecl,
   StructDecl,
 } from '../../core/ir/nodes.js';
@@ -29,6 +31,7 @@ export interface CompileTsSourcesResult {
   readonly overrides: readonly OverrideDecl[];
   readonly enables: readonly DeclarableCapability[];
   readonly symbols: readonly DeclaredSymbol[];
+  readonly externs?: ModuleDecl['externs'];
   readonly wgsl?: string;
 }
 
@@ -108,6 +111,7 @@ export function compileTsSources(
     bindings: result.bindings,
     overrides: result.overrides,
     enables: result.enables,
+    ...externPartOf(result),
     symbols: result.symbols,
     ...(result.wgsl !== undefined ? { wgsl: result.wgsl } : {}),
   };

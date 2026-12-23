@@ -40,7 +40,7 @@ import { settleAll, settleLoweredStorageAccess } from './tagged/settle.js';
 import { withCapNotes } from './source-file/cap-notes.js';
 import { applyCells } from './function-values/cells/apply.js';
 import { sequenceEffects } from './sequence.js';
-import { carryHostDecls } from './host-functions/registry.js';
+import { externsOf } from './host-functions/registry.js';
 import { restoreHostNames } from './host-functions/restore.js';
 import { analyzeSemantics, reportUndeclaredValues } from './semantic.js';
 import { reportWrittenReadings } from './lower/written-positions.js';
@@ -65,13 +65,9 @@ import {
   syntaxDiagnostics,
 } from './diagnostic.js';
 import { collectEnables } from './enables.js';
+import { linkedCompileOf, noteLinkedCompile } from './source-file/linked-compiles.js';
 import { hasModuleReference } from './link.js';
-import type {
-  HostedCompile,
-  LinkedCompile,
-  ProgramCompile,
-  ProgramOptions,
-} from './source-file/program-types.js';
+import type { HostedCompile, ProgramCompile, ProgramOptions } from './source-file/program-types.js';
 import { uniformityViolations } from '../../core/passes/uniformity.js';
 import { reasonKey, rewriteDerivatives } from '../../core/passes/derivative-rewrite.js';
 import { checkBuiltinTypeForms } from './builtin-type-form.js';
@@ -144,6 +140,10 @@ export interface CompileTsSourceResult {
    *  `@builtin(...)` ids do not need one, since `requiredCaps` derives their capability from
    *  the use. */
   readonly enables: readonly DeclarableCapability[];
+  /** The declarations of the host symbols of the file: each `declare function` that the host's
+   *  shader text supplies (§79). Absent for a file that declares none. Carry it into a module
+   *  built from this result, or no pass knows that the host's call has effects. */
+  readonly externs?: ModuleDecl['externs'];
   /** Every name the front end declared while lowering `sourceFile`, with the `ShaderType` it
    *  gave it and the UTF-16 span of the declared name: the table an editor answers "what type
    *  is this symbol" from, since TypeScript infers plain `number` for a numeric literal that
@@ -175,11 +175,7 @@ export function compileTsSource(
   return sourceOrNotInitialized(options.fileName, () => compileTsProgram(source, options).result);
 }
 
-const linkedCompiles = new WeakMap<CompileTsSourceResult, LinkedCompile>();
-
-export function linkedCompileOf(result: CompileTsSourceResult): LinkedCompile | undefined {
-  return linkedCompiles.get(result);
-}
+export { linkedCompileOf };
 
 export function compileTsProgram(source: string, options: ProgramOptions = {}): HostedCompile {
   if (options.unit !== undefined) return compileUnit(options.unit, options);
@@ -262,7 +258,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
 
   if (hasModuleReference(sourceFile) || (options.roots?.length ?? 0) > 0) {
     const compiled = compileLinked(parsed, options, diagnostics, compileTsProgram);
-    if (compiled.linked !== undefined) linkedCompiles.set(compiled.result, compiled.linked);
+    if (compiled.linked !== undefined) noteLinkedCompile(compiled.result, compiled.linked);
     return compiled;
   }
 
@@ -309,7 +305,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
       vars,
     ),
   );
-  let externs = carryHostDecls(sourceFile, funcs);
+  let externs = externsOf(sourceFile);
   vars = [...vars, ...applyCells(sourceFile, funcs, structs, diagnostics)];
   giveEntryLocations(sourceFile, diagnostics, structs, funcs);
   settleLoweredStorageAccess(sourceFile, { funcs, bindings, symbols }, diagnostics);
@@ -402,7 +398,8 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   const shouldEmit = options.emit ?? true;
   if (shouldEmit && funcs.length > 0 && !diagnostics.some((d) => d.category === 'error')) {
     try {
-      wgsl = emitWgslKept({ consts, structs, bindings, funcs, overrides, vars, enables });
+      const parts = { consts, structs, bindings, funcs, overrides, vars, enables, ...externs };
+      wgsl = emitWgslKept(parts);
     } catch (e) {
       diagnostics.push(backendDiagnostic(sourceFile, e));
     }
@@ -420,6 +417,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
       overrides,
       vars,
       enables,
+      ...externs,
       symbols,
       expressions: closeExpressionTable(sourceFile),
       wgsl,

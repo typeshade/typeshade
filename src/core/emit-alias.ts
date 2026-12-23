@@ -156,10 +156,14 @@ const declCost = (target: Target, spelling: string, name: string): number =>
  *  direction `mangleModule` reports, so ONE map can carry both and feed
  *  `decodeShaderLog`. A type spelling can never collide with a mangle key —
  *  both languages reserve type names, so no authored identifier spells one. */
-export function aliasShaderTypes(
+export function aliasShaderTypes(src: string, renames?: Map<string, string>): string {
+  return aliasSparing([], src, renames);
+}
+
+export function aliasSparing(
+  reserved: readonly string[],
   src: string,
   renames?: Map<string, string>,
-  reserved: readonly string[] = [],
 ): string {
   const toks = lexShader(src);
   const target: Target = toks[0]?.kind === 'directive' ? 'glsl' : 'wgsl';

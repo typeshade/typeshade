@@ -260,7 +260,7 @@ function compileReady(source: string, options: CompileOptions): CompileResult {
     overrides: [...r.overrides],
     vars: [...r.vars],
     enables: [...r.enables],
-    ...externPartOf(r.funcs),
+    ...externPartOf(r),
   };
   const diagnostics = [...r.diagnostics];
   if (options.resources !== undefined && !diagnostics.some((d) => d.category === 'error')) {

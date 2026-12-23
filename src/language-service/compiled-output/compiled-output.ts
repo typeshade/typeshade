@@ -46,7 +46,7 @@ export function getCompiledOutput(
       overrides: [...analysis.overrides],
       vars: [...analysis.vars],
       enables: [...analysis.enables],
-      ...externPartOf(analysis.funcs),
+      ...externPartOf(analysis),
     };
     let wgsl: string | undefined;
     try {

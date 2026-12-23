@@ -3,7 +3,7 @@ import type { Expr, StructDecl, Stmt } from '../../../core/ir/nodes.js';
 import { mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
 import { giveWayToHosts, type Declarations } from './give-way.js';
 import {
-  carryHostDecls,
+  externsOf,
   hostDeclsOf,
   recordHostDecls,
   renamedOf,
@@ -23,7 +23,7 @@ export function restoreHostNames(
   unmarkHostNames(diagnostics);
   const authored = renamedOf(sourceFile);
   const { funcs } = lowered;
-  if (authored.size === 0) return carryHostDecls(sourceFile, funcs);
+  if (authored.size === 0) return externsOf(sourceFile);
   const structs = lowered.structs.map((s) => s.decl);
   giveWayToHosts({ ...lowered, structs }, new Set(authored.values()));
   const rename = (e: Expr): Expr => {
@@ -37,5 +37,5 @@ export function restoreHostNames(
     sourceFile,
     hostDeclsOf(sourceFile).map((d) => ({ ...d, name: authored.get(d.name) ?? d.name })),
   );
-  return carryHostDecls(sourceFile, funcs);
+  return externsOf(sourceFile);
 }
