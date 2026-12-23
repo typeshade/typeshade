@@ -1,3 +1,4 @@
+// Implements: Rule 6.3, Rule 8.13, Rule 8.18 (docs/language-design.md; traced in reqs/).
 import { forgetRefusedModuleName } from '../context/refused-module-names.js';
 import type { ClassDeclaration, SourceFile, Statement } from 'typescript/ast';
 import { SyntaxKind } from 'typescript/ast';
