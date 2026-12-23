@@ -1,4 +1,4 @@
-import { constructInOrder, type Written } from '../../union/ordered-operands.js';
+import type { Written } from '../../union/ordered-operands.js';
 import { literalStructMemberOf } from '../../union/coerce.js';
 import type {
   Expression,
@@ -34,6 +34,7 @@ import { hasLiteralMethod } from '../../object-classes/literal-struct.js';
 import { lowerLiteralClass } from '../../object-classes/lower-literal.js';
 import { isShorthandProperty, type ShorthandProperty } from '../../syntax/shorthand-property.js';
 import { lowerIntoPlace } from '../counter-reading.js';
+import { constructFields } from './field-order.js';
 import { lowerFieldValue, placedObjectOf } from './plain-field.js';
 
 export function lowerObjectLiteral(
@@ -200,7 +201,8 @@ export function lowerObjectLiteral(
     if (lastWritten.get(name) === i) return [{ value: at.get(name)!, from }];
     return scope.runsCode(expr) ? [{ value: expr, from }] : [];
   });
-  return constructInOrder({ op: 'construct', type: structT(match.name), args }, order, scope);
+  const made = { op: 'construct', type: structT(match.name), args } as const;
+  return constructFields(made, order, node, sourceFile, scope, diagnostics);
 }
 
 type LiteralProp =
@@ -367,9 +369,7 @@ function lowerRecordLiteral(
     }
     args.push(fixed);
   }
-  return constructInOrder(
-    { op: 'construct', type: t, args },
-    [...values].map(([k, from]) => ({ value: rec.keys.indexOf(k), from })),
-    scope,
-  );
+  const order = [...values].map(([k, from]) => ({ value: rec.keys.indexOf(k), from }));
+  const made = { op: 'construct', type: t, args } as const;
+  return constructFields(made, order, node, sourceFile, scope, diagnostics);
 }

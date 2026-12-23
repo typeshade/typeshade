@@ -6,7 +6,7 @@ import { compileModuleJs } from '../../../../core/cpu-codegen.js';
 import { emitModuleLowered, type EmitPlugin } from '../../../../core/emit.js';
 import type { ModuleDecl } from '../../../../core/ir/index.js';
 import { compileModule } from '../../../../core/oracle.js';
-import { bothHalves, bothTake } from '../../../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 
 const HEAD = `"use typeshade";
 interface R { a: f32; b: f32 }
@@ -15,6 +15,9 @@ let n: f32 = 1;
 function e(): f32 | undefined { n += 10; return n; }
 function g(): f32 { n *= 2; return n; }
 function f(q: Q, v: f32): f32 { return q.p + q.r.a * 10 + q.r.b * 100 + v; }
+function sum(r: R, z?: f32): f32 { return r.a * 100 + r.b; }
+class In { r: R; constructor(r: R) { this.r = r; } }
+class Out { i: In; k: f32; constructor(i: In, k: f32) { this.i = i; this.k = k; } }
 `;
 
 const ORDERS: readonly (readonly [string, string, number])[] = [
@@ -46,6 +49,31 @@ const ORDERS: readonly (readonly [string, string, number])[] = [
     'let r: R = { a: 0, b: 0 }; r = { b: n, a: g() }; return r.a * 100 + r.b;',
     201,
   ],
+  [
+    'the result of an arrow function',
+    'const m = (): R => { return { b: e() ?? 1, a: n }; }; const r = m(); return r.a * 100 + r.b;',
+    1111,
+  ],
+  [
+    'an argument of a constructor in an argument of a constructor',
+    'const o = new Out(new In({ b: g(), a: n }), n); return o.i.r.a * 100 + o.i.r.b + o.k * 10000;',
+    20202,
+  ],
+  [
+    'a list of literals',
+    'const l: array<R, 2> = [{ b: g(), a: n }, { b: g(), a: n }]; return l[0].a * 100 + l[0].b + l[1].a * 100000 + l[1].b * 1000;',
+    404202,
+  ],
+  [
+    'a loop body',
+    'let v: f32 = 0; for (let i = 0; i < 2; i++) { const r: R = { b: g(), a: n }; v = v * 1000 + r.a * 100 + r.b; } return v;',
+    202404,
+  ],
+  [
+    'an arm of a choice',
+    'const r: R = n > 0 ? { b: g(), a: n } : { a: g(), b: n }; return r.a * 100 + r.b;',
+    202,
+  ],
 ];
 
 const FRAGMENT = `@fragment export function fs(): vec4 { return vec4(t(), 0., 0., 1.); }
@@ -75,6 +103,7 @@ describe('the fields of an object literal run in the written order (Rule 7.9, is
 const OVERWRITTEN: readonly (readonly [string, string, string, number])[] = [
   ['a spread, natural order', '{ a: e() ?? 1, ...q, b: 5, c: n }', '2783', 11053],
   ['a spread, two moved calls', '{ b: e() ?? 1, a: f2() ?? 1, ...q, c: n }', '2783', 33113],
+  ['a spread after the field that it replaces', '{ b: g(), a: n, ...q, c: 0 }', '2783', 23],
   ['a spread, a plain call', '{ a: g(), ...q, b: n, c: 0 }', '2783', 23],
   ['a name written twice', '{ a: 1, b: e() ?? 1, c: f2() ?? 1, c: n }', '1117', 33111],
 ];
@@ -207,4 +236,61 @@ function d(x: f32): f32 { if (x > 0.5) { discard; } return x; }
     expect(emitGlslModule(result.module, 'fragment')).toMatch(/discard/);
     expect(result.wgsl).toMatch(/discard/);
   });
+});
+
+const reordered = (literal: string): string =>
+  `"${literal}" calls a function in a field, and its fields are not written in the order that the ` +
+  'type declares. Here the call would run in the declared order, and TypeScript runs it in the ' +
+  'written one, which is not supported yet. Write the fields in the declared order, or put the ' +
+  'object in a const on a line of its own first.';
+
+describe('a literal in a place that holds no statement (Rule 7.9, issue 2936)', () => {
+  const program = (body: string, more = ''): string =>
+    `${HEAD}${more}function t(): f32 { n = 1; ${body} }\n${FRAGMENT}`;
+
+  const REFUSED: readonly (readonly [string, string, string])[] = [
+    ['the body of an arrow function', '{ b: g(), a: n }', 'return sum(m());'],
+    ['two calls', '{ b: g(), a: g() }', 'return sum(m());'],
+  ];
+  for (const [label, literal, body] of REFUSED)
+    it(`refuses a call that would run out of order: ${label}`, () => {
+      bothRefuse(program(`const m = (): R => (${literal}); ${body}`), 'TS8099', reordered(literal));
+    });
+
+  it('refuses a call in a field that a later one replaces', () => {
+    const literal = '{ b: g(), a: 1, b: n }';
+    const { compiler, editor } = bothHalves(
+      program(`const m = (): R => (${literal}); return m().b;`),
+    );
+    const sentence = `typeshade TS8099: ${reordered(literal)}`;
+    expect(compiler).toEqual([sentence]);
+    expect(editor).toContain(sentence);
+  });
+
+  it('refuses it in the initializer of a class field and in the test of a loop', () => {
+    const literal = '{ b: g(), a: n }';
+    bothRefuse(
+      program('const o = new Made(); return o.r.b;', `class Made { r: R = ${literal}; }\n`),
+      'TS8099',
+      reordered(literal),
+    );
+    bothRefuse(
+      program(`let i = 0; while (sum(${literal}) < 900) { i += 1; } return n;`),
+      'TS8099',
+      reordered(literal),
+    );
+  });
+
+  for (const [label, body, want] of [
+    ['a constant beside the call', 'const m = (): R => ({ b: g(), a: 5 }); return sum(m());', 502],
+    [
+      'a parameter beside the call',
+      'const m = (z: f32): R => ({ b: g(), a: z }); return sum(m(3));',
+      302,
+    ],
+    ['the declared order', 'const m = (): R => ({ a: g(), b: n }); return sum(m());', 202],
+  ] as const)
+    it(`takes it where the order is not seen: ${label}`, () => {
+      givesEverywhere(bothTake(program(body)).result.module, want);
+    });
 });
