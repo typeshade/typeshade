@@ -6,6 +6,7 @@ import {
   isParenthesizedExpression,
 } from 'typescript/ast/is';
 import type { Expr } from '../../core/ir/nodes.js';
+import { recordRetargetedSelect } from './symbols/lowered-expressions.js';
 
 export interface SelectArmNodes {
   readonly whenTrue: Expression;
@@ -30,4 +31,15 @@ export function selectArmNodes(expr: Expr, node: Expression): SelectArmNodes | u
     return { whenTrue: node.arguments[1]!, whenFalse: node.arguments[0]! };
   }
   return undefined;
+}
+
+export function retypedSelect(
+  select: Extract<Expr, { op: 'select' }>,
+  node: Expression,
+  ifTrue: Expr,
+  ifFalse: Expr,
+): Expr {
+  const value = { ...select, type: ifTrue.type, ifTrue, ifFalse };
+  recordRetargetedSelect(stripParens(node), value);
+  return value;
 }

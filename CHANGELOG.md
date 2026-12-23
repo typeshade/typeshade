@@ -992,6 +992,16 @@ read-only resource.` or `Cannot assign to "t" — it is declared with const.` A 
   to fit: -1 is outside u32, which holds 0 to 4294967295 (§13)._; `b += -2147483649` on an `i32`) in place of
   the mismatch sentence. The plain form `b = b + -2147483649` keeps its sentence: that gap stays open. The
   change adds 0 bytes to each bundle.
+- **The hover and signature help of a call give the types the compiler gives** (bug fix, Rule 12.7,
+  change 0201). A literal argument shows the type the call was compiled with: the lane of
+  `subgroupBroadcast(1., 0)` was `sourceLaneIndex: i32` and is `u32`, and a texture layer, a mip
+  level, a gather component and a `Math` argument beside a `u32` follow. Signature help showed
+  `array(...values: readonly T[]): array<T, N>` where the hover showed
+  `array(...values: f32[]): array<f32, 2>`; it shows the hover's line. `storage<array<f32>>(0, 1)`
+  read as `array<f32, f32>` and reads as `array<f32>`. At `@compute([8])` and the other attributes
+  written as a call, signature help showed TypeScript's types and shows the parameter names,
+  `@compute(workgroupSize)`. `bun run check:wgsl-anchors` lists each anchor of the WGSL
+  specification that the live Editor's Draft does not hold.
 - **An entry struct field named like a GLSL built-in function takes a fresh GLSL spelling** (bug fix, Rule
   3.2; closes #2128). Before, a field `sqrt`, `abs`, `mix` or `texelFetch` of an entry struct emitted `in float
 sqrt;` and `out float sqrt;`, as a bare entry parameter of that name was already respelled (`sqrt_`). When
