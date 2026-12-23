@@ -1,7 +1,7 @@
 ---
 id: "0210"
 title: Shader modules that import one layout file give its bindings the same slots
-status: accepted
+status: implemented
 rules:
   - "6.1"
 surface:
@@ -25,7 +25,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                      |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change 0210, `accepted`. On 2026-12-23, `main` holds 0208 as its highest number, and the open pull request #2925 holds 0209.                |
+| Identity and status           | Change 0210, `implemented`. On 2026-12-23, `main` holds 0208 as its highest number, and the open pull request #2925 holds 0209.             |
 | Date and attribution          | 2026-12-23, KST (authorship). Written by an agent session for issue #2941, which the owner opened on the same day.                          |
 | Applicability / Effectivity   | The linker (`src/compiler/ts/link/`), `src/compiler/ts/bindings.ts`, Rule 6.1, surface §1 and §68. No release version is assigned.          |
 | Review baseline               | `main` at `fb32f0da`. Each "Measured" line ran at that commit on 2026-12-23, with Bun. The WebGPU lines ran in Chromium 159 on SwiftShader. |
@@ -394,8 +394,54 @@ D3, D4, D6 and D7 as they are today. It found no conflict with an entry and no f
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery requires the commits of M1 and M2, the delivered configuration and the results of
-the validation above.
+**Delivered configuration.** Accepted revision: this file at `d74c812ee` (#2944). M1: pull request #2955, head `624e5c171`, merged as
+`2081dcd0b`. M2: pull request #3028, from `main` at `2081dcd0b`. Bun 1.5.0. Implemented by the Claude Code session
+that recorded the acceptance, with sub-agents.
+
+| Commit      | Content                                                                                     |
+| ----------- | ------------------------------------------------------------------------------------------- |
+| `4941b5391` | D1, D5, D6 and D8: the linker, the numbering and the text of `TS8023`                       |
+| `bb1e965f2` | The tests of the slots and of `TS8023`                                                      |
+| `083c65652` | The run of a program with gaps through `typeshade/runtime`                                  |
+| `511c1e6e9` | `AUTHORING.md` and `CHANGELOG.md`                                                           |
+| `9da96b37f` | Rule 6.1, surface §1 and §68, and a binding that shares its statement with an override      |
+| `b2bb0b175` | The call form in the texts, the hover text of `group<G, T>` and three tests (second review) |
+| `c3911547b` | The check of a named edit knows the places of the unread bindings (first review)            |
+| `624e5c171` | The merge with #2985, which changed the same steps of the linker                            |
+| `fafe31d30` | M2: the case of the compile gate                                                            |
+| `fb9103912` | M2: the gap in the draw, and the proof of its comparison (reviews of M2)                    |
+
+**Validation items, observed 2026-12-23 (KST), Linux.**
+
+1. The modules of #2941, the two groups of #2358, D2 for each subset, D3 to D6, the split layouts, the refused and private declarations, the
+   package and the `TS8099` program: `src/compiler/ts/link/layout-slots.test.ts`, with `bothTake` and `bothRefuse`. `obfuscate()` with
+   `emitGlslModule()` was run by a reviewer, and no test holds it.
+2. D2 at random: 3,000 programs with 6,438 bindings against `compile()` of each layout file alone, before the reviews. A reviewer compared
+   1,406 other programs with a model of D1, D5 and D6. No slot differed.
+3. `bothRefuse` for `TS8023`: `src/language-service/imported-binding-clash.test.ts`, for a clash with an imported file.
+4. A gap on the three tiers. `scripts/shared-layout-arm.ts` draws with a gap on WebGPU and on WebGL2 in Chromium.
+   `src/runtime/slot-gaps.test.ts` runs a gap on the CPU tier, and it holds the layouts of `typeshade/runtime` on the fake WebGPU device.
+   Not run: a gap through `typeshade/runtime` on WebGL2 or on a device, and a native GPU.
+5. The device proof of M2: the case of `bun run gate:compile`. Two modules, one bind group layout and one bind group give the 16 pixels of the
+   one-module program, on WebGPU and on WebGL2. With the slots of before this change, WebGPU refuses the pipeline. The whole gate gave 0
+   failures on `cc8d1955d`, with 584 examples. The case alone gave 0 failures on `fb9103912`, and it failed for each of eight planted faults.
+   The results of CI are on #3028.
+6. The GLSL has the same bytes. This is held in part: a test compares one program with a gap and the same program with no gap, and a reviewer
+   compared six outputs with `main`.
+7. The four required checks of CI were green on `624e5c171`.
+
+**Compatibility.** No example, journey or golden of the repository moved. A module that reads two of the three bindings of a layout file
+compiles in 17.6 to 18.8 ms, against 14.2 to 15.2 ms before (Bun, median of 40 compiles, three runs).
+
+**Deviations from the approved text.**
+
+| Difference                                                                                                                                                                                                                                                                                       | Disposition     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------- |
+| D7 says that no binding of the compiler stands outside group 0. The WebGL2 pass of a compute entry has buffers at group 1, slot 0, and at group 2, slot 0. A file with a compute entry, a fragment entry and a binding there gets `TS8015` and no WebGL2 pass. It did so before this change too. | Open, #2990     |
+| D10 says that only the text of `TS8023` changes, in both halves. When two imported files clash, only `compile()` reports `TS8023`. It did so before this change too.                                                                                                                             | Open, #2991     |
+| One statement that declares an override and then a binding moves, also when the module reads each binding. The linker numbered that binding last. D1 asks for the source order.                                                                                                                  | Closed in #2955 |
+| "What it touches" says that the dropped lines pass to the numbering. The linker assembles the imported file as an entry of its own, that text is numbered, and only the places pass on. The hover text of `group<G, T>` and the check of a named edit changed too.                               | Closed in #2955 |
+| The fault of R7 (a slot past 2147483647) is not part of this change.                                                                                                                                                                                                                             | Open, #2947     |
 
 ## What it owes downstream
 
@@ -403,7 +449,7 @@ Expected work. No downstream repository was searched, and responsibilities are n
 
 - `typeshade.github.io`: the guide on resources shows the layout file, its condition and the duty of the host.
   `compiler-changes.md` records 0210.
-- `vscode-typeshade`: the pinned language service brings the text of `TS8023`. The skill's text gains the layout file.
+- `vscode-typeshade`: the pinned language service brings the text of `TS8023` and the hover text of `group<G, T>`. The skill's text gains the layout file.
   `compiler-changes.md` records 0210.
 - `radiance`, `typenn`, `typecv`, `typeaudio`: a host that writes slot numbers by hand for an imported binding reads them from
   `reflect()`. Not searched.
