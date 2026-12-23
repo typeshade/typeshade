@@ -1,13 +1,7 @@
 import type { Expr, Stmt, ModuleDecl, FuncDecl } from '../../ir/index.js';
 import { eachStmtExpr } from '../../ir/visit.js';
 import { namesVisibleIn, tempCounter } from '../fresh-names.js';
-import {
-  bodyHasEffectfulCall,
-  fnReads,
-  fnWrites,
-  type FnReads,
-  type FnWrites,
-} from '../effects.js';
+import { bodyHasStoringCall, fnReads, fnWrites, type FnReads, type FnWrites } from '../effects.js';
 import { bodyHasRaw, collectLocals, collectMutatedRoots, eachExpr } from './expr-utils.js';
 import { numberBlock, type MintedTemp } from './gvn/block.js';
 
@@ -34,7 +28,7 @@ function numberFn(
   visibleIn: (f: FuncDecl) => Set<string>,
 ): FuncDecl {
   if (bodyHasRaw(f.body)) return f;
-  if (bodyHasEffectfulCall(f.body, writes)) return f;
+  if (bodyHasStoringCall(f.body, writes)) return f;
   const localSet = new Set<string>();
   collectLocals(f.body, localSet);
   collectMutatedRoots(f.body, localSet, writes);

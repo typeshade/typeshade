@@ -3108,21 +3108,24 @@ name '_'") on the `_` of that statement and nowhere else: `_ = max(a, 1.)` is cl
 reads as the compiler's one refusal, and a `_` read as a value is an unknown name, the
 compiler's `TS8022`.
 
-**A call that writes a binding is the one impure expression the IR has**, and the optimizer
-knows it. The effect table (`src/core/passes/effects.ts`) names the bindings each function
-writes, itself or through the functions it calls, and a write through a method's object as the
-caller's receiver (§26). Dead-code elimination keeps a `call` statement exactly when its call
-has an effect, and a `let` nobody reads whose initializer writes becomes the call statement it
-amounts to: `const unused = next()` still calls `next`. Common-subexpression elimination, value
-numbering and loop-invariant motion leave a function that makes an effectful call alone, and
-a read of a binding some callee writes is never shared across the call: two `bump(i)` in a
-row stay two, and a `dst[i]` read after them is a second read; nor is a copy taken before a
-method changes its object, `const before = p` ahead of `p.bump()`. A struct assembled field by
-field is not folded into a constructor when a field's value writes, since the constructor would
-evaluate the fields in declaration order rather than the order they were assigned. The linear
-inliner does not lift a helper whose prelude holds a call statement, since splicing it ahead of
-the `if` that guarded the call site would run the effect on a path that never called. Such a
-call inside a larger expression is put in source order before any of this runs (§26, Rule 7.9).
+**A call that writes a binding or can `discard` is the one impure expression the IR has**, and
+the optimizer knows it. The effect table (`src/core/passes/effects.ts`) names the bindings each
+function writes, itself or through the functions it calls, a write through a method's object as
+the caller's receiver (§26), and a `discard` the function can reach. Dead-code elimination keeps
+a `call` statement exactly when its call has an effect, and a `let` nobody reads whose
+initializer writes becomes the call statement it amounts to: `const unused = next()` still calls
+`next`. An algebraic rewrite keeps an operand that holds such a call, so `clip(x) * 0` still
+calls `clip` where `noise(x) * 0` is `0`. Common-subexpression elimination, value numbering and
+loop-invariant motion leave a function that makes a writing call alone, and never share or move
+a call that can `discard`; and a read of a binding some callee writes is never shared across the
+call: two `bump(i)` in a row stay two, and a `dst[i]` read after them is a second read; nor is a
+copy taken before a method changes its object, `const before = p` ahead of `p.bump()`. A struct
+assembled field by field is not folded into a constructor when a field's value writes, since the
+constructor would evaluate the fields in declaration order rather than the order they were
+assigned. The linear inliner does not lift a helper whose prelude holds a call statement, since
+splicing it ahead of the `if` that guarded the call site would run the effect on a path that
+never called. Such a call, a call that can `discard` included, inside a larger expression is put
+in source order before any of this runs (§26, Rule 7.9).
 
 **What this does not cover.** The portable compute tier (§ the `portable` kernel shape) refuses
 a call statement anywhere in the entry's reach: its single store is a plain assignment written
@@ -8033,8 +8036,8 @@ narrows nothing, as a jump's condition does not. **So does an arm of a `?:` that
 an `if`**: its `select` takes a scalar or a vector, so a `?:` that picks a struct, an array, a
 matrix or a vector of doubles is an `if` and an `else` there, and a call in either arm is under
 the condition. A `?:` that picks a scalar or a vector is `select`, which evaluates both arms,
-and narrows nothing. Where a helper that writes stands on the right of `&&` or `||`, or in an
-arm of `?:`, the compiler writes that operand as an `if` of its own (§26); the walk reads it as
+and narrows nothing. Where a helper that writes or can `discard` stands on the right of `&&` or
+`||`, or in an arm of `?:`, the compiler writes that operand as an `if` of its own (§26); the walk reads it as
 the operator the author wrote, and names it so.
 
 **The compiler rewrites what it can reach (change 0132).** An implicit-LOD sample or a
@@ -9885,7 +9888,8 @@ write the whole element, `out[i] = { a: x, c: 3 }`), a fill value that calls a c
 constructor, such an array in a helper or an entry, one made under a
 branch, inside a loop or after a loop or a store, a length that reads another operand,
 `Array.from({ length: n }, f)` with such a length, another `return`, `out.push(v)` on such an
-array, a second name or an argument of a call, and a 2D storage texture beside it. A call inside
+array, a second name, an argument of a call or a local function that uses it, and a 2D storage
+texture beside it. A call inside
 `fuse()` throws a `TypeError` that says so. Each tier runs the call as it runs the function with
 an array parameter of `n` elements in place of `out` (Rule 11.8; proposal 0114, Amendment A1,
 item 8): WebGL2 draws a loop that writes an `f32`, `i32` or `u32` element at `i` into the data
@@ -9955,7 +9959,8 @@ push outside every loop; a loop at the top level whose start or bound reads anot
 range the device holds included, unless the bound reads the length of the array itself (Route 3,
 below); an element a made array may not hold (above); pushes of
 a struct that the compiler cannot tell are one object or new ones (one object mixed with new
-ones, or one the body changes); and a read or a write of an element before the first loop.
+ones, or one the body changes); a read or a write of an element before the first loop; and a
+local function that uses the array.
 A loop nested in a top-level loop may start or end at the counter of a loop around it, or at an
 element of an array parameter, when the function qualifies for a count pass (proposal 0114,
 Amendment A12, form 2, Route 2): the proof of Rule 8.22 accepts every loop, the only write of the

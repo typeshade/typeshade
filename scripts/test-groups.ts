@@ -58,8 +58,10 @@ export const NO_INLINING_MOCKS = ['src/fuse.test.ts'];
 // cases among others keeps the others and moves the native ones to `<file>.native.test.ts` beside
 // it. Node runs each file in a process of its own, so a file here may call `mock.module`. The
 // prettier plugin parses through the native transport and declares `engines.node`, so its tests
-// run here and the plugin depends on no wasm package.
+// run here and the plugin depends on no wasm package. The server of `packages/mcp` runs under Node
+// too, so that its test starts the bundle as an MCP client does.
 export const NODE = [
+  'packages/mcp/src/server.test.ts',
   'packages/prettier-plugin/src/example-round-trip.test.ts',
   'packages/prettier-plugin/src/prettier-plugin.test.ts',
   'packages/prettier-plugin/src/prettier-versions.test.ts',
