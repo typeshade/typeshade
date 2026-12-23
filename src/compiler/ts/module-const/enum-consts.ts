@@ -1,16 +1,45 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { EnumDeclaration, SourceFile } from 'typescript/ast';
-import { isIdentifier, isStringLiteralLikeNode } from 'typescript/ast/is';
+import type {
+  EnumDeclaration,
+  EnumMember,
+  Expression,
+  Identifier,
+  Node,
+  SourceFile,
+} from 'typescript/ast';
+import { isEnumMember, isIdentifier, isStringLiteralLikeNode, isTypeNode } from 'typescript/ast/is';
 import type { ConstDecl } from '../../../core/ir/nodes.js';
 import { i32T } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import { LoweringScope, refuseModuleName } from '../context.js';
+import { LoweringScope, refuseModuleName, type Binding } from '../context.js';
+import { declarationOf, isValueRead } from '../lower/closures.js';
 import { recordModuleConstant } from '../abstract-const/module-constants.js';
 import { foldConstValue } from '../loop-bound/fold-const.js';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { declaredCallIn } from '../module-names.js';
 import { staticConstName } from '../static-const-name.js';
+
+const memberName = (member: EnumMember): string => (member.name as Identifier).text;
+
+const valueOf = (scope: LoweringScope, member: EnumMember): Binding | undefined => {
+  const owner = member.parent as EnumDeclaration;
+  return scope.resolveModuleValue(staticConstName(owner.name.text, memberName(member)));
+};
+
+function membersRead(initializer: Expression): readonly EnumMember[] {
+  const read = new Set<EnumMember>();
+  const visit = (node: Node): void => {
+    if (isTypeNode(node)) return;
+    if (isIdentifier(node) && isValueRead(node)) {
+      const declared = declarationOf(node);
+      if (declared !== undefined && isEnumMember(declared)) read.add(declared);
+    }
+    node.forEachChild(visit);
+  };
+  visit(initializer);
+  return [...read];
+}
 
 export function collectEnum(
   stmt: EnumDeclaration,
@@ -32,7 +61,6 @@ export function collectEnum(
     return;
   }
   let next = 0;
-  const seen = new Map<string, number>();
   for (const member of stmt.members) {
     if (!isIdentifier(member.name)) {
       diagnostics.push(
@@ -49,6 +77,13 @@ export function collectEnum(
     const name = staticConstName(owner, member.name.text);
     let value = next;
     if (member.initializer !== undefined) {
+      const notComputable = makeDiagnostic(
+        sourceFile,
+        member,
+        `Enum member "${shown}" needs a value this can compute: a whole number, or ` +
+          `arithmetic over numbers and members declared before it.`,
+        TS_CODES.TYPE_MISMATCH,
+      );
       if (isStringLiteralLikeNode(member.initializer)) {
         diagnostics.push(
           makeDiagnostic(
@@ -63,36 +98,25 @@ export function collectEnum(
         continue;
       }
       if (declaredCallIn(member.initializer, sourceFile) !== undefined) {
-        diagnostics.push(
-          makeDiagnostic(
-            sourceFile,
-            member,
-            `Enum member "${shown}" needs a value this can compute: a whole number, or ` +
-              `arithmetic over numbers and members declared before it.`,
-            TS_CODES.TYPE_MISMATCH,
-          ),
-        );
+        diagnostics.push(notComputable);
+        refuseModuleName(sourceFile, name);
+        continue;
+      }
+      const read = membersRead(member.initializer);
+      const unread = read.filter((m) => valueOf(scope, m) === undefined);
+      if (unread.length > 0) {
+        if (unread.some((m) => m.pos >= member.pos)) diagnostics.push(notComputable);
         refuseModuleName(sourceFile, name);
         continue;
       }
       scope.push();
-      for (const [bare, v] of seen) {
-        scope.define({ kind: 'module', name: bare, type: i32T, mutable: false, constValue: v });
-      }
+      for (const m of read) scope.defineAlias(memberName(m), valueOf(scope, m)!);
       const init = scope.lower.expression(member.initializer, sourceFile, scope, diagnostics);
       const folded = init === undefined ? undefined : foldConstValue(init, scope);
       scope.pop();
       if (!init) continue;
       if (typeof folded !== 'number' || !Number.isInteger(folded)) {
-        diagnostics.push(
-          makeDiagnostic(
-            sourceFile,
-            member,
-            `Enum member "${shown}" needs a value this can compute: a whole number, or ` +
-              `arithmetic over numbers and members declared before it.`,
-            TS_CODES.TYPE_MISMATCH,
-          ),
-        );
+        diagnostics.push(notComputable);
         continue;
       }
       value = folded;
@@ -109,7 +133,6 @@ export function collectEnum(
       continue;
     }
     next = value + 1;
-    seen.set(member.name.text, value);
     if (scope.hasInCurrent(name)) {
       diagnostics.push(
         makeDiagnostic(
