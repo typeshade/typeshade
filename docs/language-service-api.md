@@ -535,7 +535,9 @@ arguments than it declares. In a binding call, the group and the binding show
 `i32`.
 
 On a call that the compiler refuses, signature help lists only declared forms. It does not put the
-types of the written arguments into a form.
+types of the written arguments into a form. A call is refused when the compiler gives it no type and
+an error lies wholly inside it: an error of an enclosing expression does not refuse it. A written
+type argument of an author generic still binds its type parameter.
 
 The hover of a type alias shows the alias as the author wrote it, on one line, with the type names in
 the spelling of TypeShade (`quick-info/written-alias.ts`). Comments inside the type are not shown.
