@@ -11,7 +11,6 @@ import {
   isClassLikeDeclaration,
   isFunctionExpression,
   isIdentifier,
-  isPropertyAccessExpression,
   isPropertyDeclaration,
 } from 'typescript/ast/is';
 import type { LoweringScope } from '../context.js';
@@ -88,18 +87,14 @@ function sameFieldAcrossTheChain(field: PropertyDeclaration): PropertyDeclaratio
   );
 }
 
-function readsInPlace(x: Node): boolean {
-  if (isIdentifier(x) || x.kind === SyntaxKind.ThisKeyword) return true;
-  return isPropertyAccessExpression(x) && readsInPlace(x.expression);
-}
-
 export function wantStoredField(
   node: PropertyAccessExpression,
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): boolean {
-  if (!readsInPlace(node.expression)) return false;
+  const mark = scope.hoistMark();
   const owner = scope.lower.expression(node.expression, sourceFile, scope, []);
+  scope.takeHoisted(mark);
   if (owner?.type.kind !== 'struct') return false;
   const found = memberFunctionOf(owner.type.name, node.name.text, 'method', scope);
   const held = found?.cf.node;

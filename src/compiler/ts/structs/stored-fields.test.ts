@@ -120,3 +120,12 @@ class T extends B { g: F = (a: f32) => a + 40.; }\n`;
     );
   });
 });
+
+describe('a field reached through an element', () => {
+  it('takes a function as a field of a name does', () => {
+    agrees(
+      'const bs: array<B, 2> = [new B(), new B()]; let i = 0; i = i + 1; bs[i].g = sq; return vec4(bs[0].g(3.), bs[1].g(3.), 0., 1.);',
+      [4, 9, 0, 1],
+    );
+  });
+});
