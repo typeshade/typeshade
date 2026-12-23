@@ -7,8 +7,6 @@ import {
   type ModuleDecl,
   type ConstDecl,
   type OverrideDecl,
-  type ExternFnDecl,
-  type ExternVarDecl,
   type StructDecl,
   type BindingDecl,
   type RawStmt,
@@ -28,32 +26,21 @@ import {
   u32,
   constRef,
   overrideRef,
-  externRef,
   installStmtSink,
 } from './node.js';
-import { callFn } from './call-fn.js';
+import { makeCallFactory } from './builder/call-factory.js';
+export {
+  externFn,
+  externVar,
+  type ExternFn,
+  type ExternVarHandle,
+  type ParamSpec,
+} from './builder/extern.js';
 import { eachExpr, eachStmtExpr } from './visit.js';
 import { dslError } from '../diagnostics/error.js';
 import { captureLoc, recordLoc } from '../diagnostics/loc.js';
 import { warnWhenLoadedTwice } from './dual-instance.js';
 
-/** The parameter record {@link externFn} takes: a plain map from parameter name to
- *  {@link ShaderType}, in declaration order. An extern function is only ever called, never
- *  used as a pipeline entry point, so its record carries no stage attribute and no struct
- *  handle. {@link FnParamSpec} is the richer record `fn()` accepts.
- *
- *  Exported from `typeshade`, `typeshade/core/ir`.
- *
- *  @example
- *  ```ts
- *  import { type ParamSpec } from 'typeshade'
- *  import { externFn, f32T, vec2fT } from 'typeshade/core/ir'
- *
- *  const WARP_PARAMS = { x: f32T, y: f32T, scale: f32T } satisfies ParamSpec
- *  export const warp = externFn('warp', WARP_PARAMS, vec2fT)
- *  ```
- */
-export type ParamSpec = Record<string, ShaderType>;
 type ParamAttr = {
   readonly type: ShaderType;
   readonly attr: string;
@@ -470,45 +457,6 @@ export type FnHandle<P extends FnParamSpec, R extends string> = FuncDecl & {
   (...args: (NodeLike | StructArg)[]): Node<R>;
 } & { readonly decl: FuncDecl };
 
-function makeCallFactory<R extends ShaderType>(
-  name: string,
-  ret: R,
-  paramList: ReadonlyArray<{ name: string; type: ShaderType }>,
-  declRef?: FuncDecl,
-): (...args: NodeLike[]) => Node<KeyOf<R>> {
-  const mk = (args: NodeLike[]): Node<KeyOf<R>> => {
-    const n = callFn(declRef?.name ?? name, ret, ...args);
-    if (declRef) (n.expr as { declRef?: FuncDecl }).declRef = declRef;
-    return n;
-  };
-  const unwrap = (v: unknown): unknown =>
-    v !== null && typeof v === 'object' && !isNodeValue(v) && '$' in (v as object)
-      ? (v as { $: ReadonlyNode }).$
-      : v;
-  return (...rawArgs: NodeLike[]): Node<KeyOf<R>> => {
-    const args = rawArgs.map(unwrap) as NodeLike[];
-    const a0 = args[0];
-    if (
-      args.length === 1 &&
-      a0 != null &&
-      !isNodeValue(a0) &&
-      typeof a0 === 'object' &&
-      !Array.isArray(a0)
-    ) {
-      // Why: the typeof / isNodeValue / Array.isArray guards prove a0 is a named-args record, but
-      // TS cannot see that through the `unwrap` map, whose args are pinned to NodeLike[].
-      const obj = a0 as unknown as Record<string, NodeLike>;
-      return mk(
-        paramList.map((p) => {
-          const v = unwrap(obj[p.name]) as NodeLike;
-          return typeof v === 'number' ? new Node({ op: 'lit', type: p.type, value: v }) : v;
-        }),
-      );
-    }
-    return mk(args);
-  };
-}
-
 type FnOpts = {
   allowEarlyReturn?: boolean;
   lintDisable?: readonly string[];
@@ -815,62 +763,6 @@ export function fn(
   });
   recordLoc(handle, captureLoc());
   return handle;
-}
-
-/** A typed call-only handle for a function whose definition is provided elsewhere: the
- *  forward-declaration counterpart to `fn()`. Use it when the callee cannot be an importable
- *  {@link FnHandle} at the caller's module-load time, for instance a function a host builds
- *  from configuration after the calling module has already authored its body. The handle
- *  carries only the signature (name, parameter types and return type), so the caller makes a
- *  typed call now, object-param `f({ a, b })` or positional `f(a, b)`, and the host links the
- *  body in at emit. The emitted node is a call by name. */
-export type ExternFn<P extends ParamSpec, R extends ShaderType> = {
-  /** Typed object-param call, with the same argument union as {@link FnHandle}: arguments
-   *  are read, so read-only nodes (`Let` results, parameters) and raw numbers, lifted to the
-   *  declared parameter type, are accepted. */
-  (args: { readonly [K in keyof P]: ReadonlyNode<KeyOf<P[K]>> | number }): Node<KeyOf<R>>;
-  /** Positional call. Arguments are matched to the parameters in declaration order. */
-  (...args: NodeLike[]): Node<KeyOf<R>>;
-  /** The declaration to hand `module({ externs })` when the host's shader text defines the
-   *  function. */
-  readonly decl: ExternFnDecl;
-};
-/** Forward-declare a callable whose real definition (`fn(...)`) is authored somewhere else,
- *  or built later than the caller's own module-load time (see {@link ExternFn}). Prefer a
- *  real `fn()` and its {@link FnHandle} whenever the callee is importable at the call site.
- *  `externFn` buys a typed call for the genuine forward-reference case, at a cost: the
- *  caller has no declaration to list in `module({ funcs })`, so the host that owns the body
- *  links it in at emit.
- *
- *  Exported from `typeshade/core/ir`.
- *
- *  @param name - the callee's emitted name, which the linked-in definition must match.
- *  @param params - the parameter record, in declaration order.
- *  @param ret - the return type.
- *  @returns a callable handle carrying only the signature.
- *
- *  @example
- *  ```ts
- *  import { externFn, f32T, vec2fT } from 'typeshade/core/ir'
- *
- *  // Callable now; the real fn() body is linked in later, at emit, by the host.
- *  export const warp = externFn('warp', { x: f32T, y: f32T, scale: f32T }, vec2fT)
- *  ```
- */
-export function externFn<P extends ParamSpec, R extends ShaderType>(
-  name: string,
-  params: P,
-  ret: R,
-): ExternFn<P, R> {
-  const paramList = Object.entries(params).map(([n, type]) => ({ name: n, type }));
-  const call = makeCallFactory(name, ret, paramList);
-  const handle = (...args: NodeLike[]): Node<KeyOf<R>> => {
-    const node = call(...args);
-    (node.expr as { host?: true }).host = true;
-    return node;
-  };
-  const decl: ExternFnDecl = { kind: 'function', name, params: paramList, ret };
-  return Object.assign(handle, { decl }) as unknown as ExternFn<P, R>;
 }
 
 /** A declarator handle accepted by `module({ uses })`: anything that carries its own
@@ -1245,58 +1137,6 @@ export function overrideConst<T extends ShaderType>(
     throw dslError('SD0014', `override '${name}': ${type.kind}`);
   }
   return { node: overrideRef(name, type), decl: { name, type, default: defaultValue } };
-}
-
-/** The pair `externVar` returns: the read node, and the declaration to hand `module()`. */
-export interface ExternVarHandle<K extends string> {
-  readonly node: ReadonlyNode<K>;
-  readonly decl: ExternVarDecl;
-}
-
-/** Declare a host-provided global: the variable counterpart of {@link externFn}.
- *
- *  A host prelude may hand a shader values such as a view matrix or a frame time as
- *  loose globals the module does not declare. `externVar` declares such a value abstractly.
- *  It emits nothing on either backend; what it provides is everything around the reference:
- *  type checking at each use site, a name that survives {@link mangle}, and an entry in
- *  `reflect().requires` (and in a fragment's `requires`) so a host can check the module's
- *  expectations against what its prelude provides.
- *
- *  `spelling` maps the logical name onto each target. When another host exposes the same
- *  value differently, as a WGSL struct member or a bound uniform in place of a GLSL prelude
- *  global, the change is confined to the spelling map.
- *
- *  Exported from `typeshade/core/ir`.
- *
- *  @param name - the logical symbol name, and the default spelling on both targets.
- *  @param type - its shader type, for checking every read.
- *  @param opts - per-target `spelling`, and an advisory `stage`.
- *  @returns an {@link ExternVarHandle}: `.node` reads the value, `.decl` goes into
- *    `module({ externs })`.
- *
- *  @example
- *  ```ts
- *  import { mat4fT } from 'typeshade'
- *  import { externVar } from 'typeshade/core/ir'
- *
- *  const uMatrix = externVar('u_matrix', mat4fT, { stage: 'vertex' })
- *  const clip = uMatrix.node.mul(worldPos) // type-checked; emits `u_matrix * …`
- *  ```
- */
-export function externVar<T extends ShaderType>(
-  name: string,
-  type: T,
-  opts?: { spelling?: { wgsl?: string; glsl?: string }; stage?: ExternVarDecl['stage'] },
-): ExternVarHandle<KeyOf<T>> {
-  return {
-    node: externRef(name, type),
-    decl: {
-      name,
-      type,
-      ...(opts?.spelling ? { spelling: opts.spelling } : {}),
-      ...(opts?.stage ? { stage: opts.stage } : {}),
-    },
-  };
 }
 
 /** Bind a value to an immutable local, emitting `let name = expr;` into the innermost active
