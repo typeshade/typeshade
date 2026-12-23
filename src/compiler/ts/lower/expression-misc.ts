@@ -218,7 +218,7 @@ export function lowerUserCall(
     const argNode = written[i - leading.length]!;
     const want = decl.params[i]!.type;
     args[i] = retargetIntLitCtx(args[i]!, argNode, want);
-    args[i] = readonlyClassUpcast(args[i]!, want, scope, sourceFile);
+    args[i] = readonlyClassUpcast(args[i]!, want, argNode, scope, sourceFile);
     args[i] = reportIntLitRange(args[i]!, argNode, want, sourceFile, diagnostics) ?? args[i]!;
     if (!isOptional(want) && refuseOptionalUse(args[i], argNode, sourceFile, diagnostics))
       return undefined;

@@ -67,7 +67,17 @@ export function lowerMethodCallOf(
   if (found === undefined) return undefined;
   if (!reachesInstanceMember(found.cf, name, access, sourceFile, scope, diagnostics))
     return undefined;
-  const decl = methodAtRunTime(found, obj, name, site, access.name, sourceFile, scope, diagnostics);
+  const decl = methodAtRunTime(
+    found,
+    obj,
+    name,
+    site,
+    access.name,
+    sourceFile,
+    scope,
+    diagnostics,
+    args.length,
+  );
   if (decl === undefined) return undefined;
   if (found.cf.takesFunctions !== undefined) {
     return lowerCopyCall(

@@ -41,6 +41,7 @@ import {
   visibleField,
 } from './class-access/checks.js';
 import { getterOf } from '../tagged/dispatch.js';
+import { memberPicked } from '../tagged/lost-classes.js';
 import { contractGetterRead } from '../tagged/contract-member.js';
 import { optionalMemberTest } from '../tagged/optional-member.js';
 import { contractSetterTarget } from '../tagged/contract-setter.js';
@@ -171,6 +172,7 @@ export function lowerAccessorTarget(
   }
   const getter = memberFunctionOf(struct, written, 'get', scope);
   const setter = memberFunctionOf(struct, written, 'set', scope);
+  if (!isStatic) memberPicked(struct, written, 'set', sourceFile, scope);
   const usable = (
     f: { cf: ClassFunction } | undefined,
   ): f is { decl: FuncDecl; cf: ClassFunction } =>

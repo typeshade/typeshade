@@ -1,3 +1,4 @@
+import { declaredFieldsOf } from '../../tagged/hierarchy.js';
 import { literalStructMemberOf } from '../../union/coerce.js';
 import type {
   Expression,
@@ -255,7 +256,8 @@ function lowerSpreadInto(
     );
     return undefined;
   }
-  return struct.fields
+  const origin = scope.classOrigins().find((s) => s.decl.name === struct.name);
+  return (origin === undefined ? struct.fields : declaredFieldsOf(origin))
     .filter(
       (f) =>
         scope.privateField(struct.name, f.name) === undefined &&

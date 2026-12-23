@@ -25,6 +25,7 @@ export function methodAtRunTime(
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
+  given?: number,
 ): FuncDecl | undefined {
   const member = at.text;
   const copied =
@@ -32,7 +33,8 @@ export function methodAtRunTime(
     hierarchyOf(type, scope.classOrigins()).some(
       (cls) => memberFunctionOf(cls, member, 'method', scope)?.cf.takesFunctions !== undefined,
     );
-  if (!copied) return dispatchOr(type, member, found.decl, call, sourceFile, scope, diagnostics);
+  if (!copied)
+    return dispatchOr(type, member, found.decl, call, sourceFile, scope, diagnostics, given);
   if (ownClassOnly(object)) return found.decl;
   const written = classOfStruct(type).written;
   diagnostics.push(

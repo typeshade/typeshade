@@ -6,11 +6,11 @@ import { logicalTypeKey as typeKey } from '../optional.js';
 import { classFunctionOf } from '../lower/class-methods/model.js';
 import { copiesByTypeOnly } from '../lower/class-methods/typed-copies.js';
 import { projectedWrites } from '../class-upcasts.js';
-import { hierarchyOf } from './hierarchy.js';
+import { familyOf } from './hierarchy.js';
 
 export function tagEligible(base: string, scope: LoweringScope): boolean {
   const origins = scope.classOrigins();
-  const names = hierarchyOf(base, origins);
+  const names = familyOf(base, origins);
   if (names.length < 2) return false;
   const members = origins.filter((s) => names.includes(s.decl.name));
   if (
@@ -42,7 +42,7 @@ export function tagEligible(base: string, scope: LoweringScope): boolean {
 
 export function hasWrites(base: string, scope: LoweringScope, sourceFile: SourceFile): boolean {
   const origins = scope.classOrigins();
-  const names = hierarchyOf(base, origins);
+  const names = familyOf(base, origins);
   const members = origins.filter((s) => names.includes(s.decl.name));
   const mutating = scope
     .allCallees()

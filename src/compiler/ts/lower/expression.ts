@@ -129,8 +129,7 @@ export function lowerExpression(
     return undefined;
   if (value !== undefined && refuseKeyMismatch(value, node, contextual, sourceFile, diagnostics))
     value = undefined;
-  let lowered =
-    value === undefined ? undefined : readonlyClassUpcast(value, contextual, scope, sourceFile);
+  let lowered = value && readonlyClassUpcast(value, contextual, node, scope, sourceFile);
   if (value !== undefined) recordLoweredExpression(sourceFile, node, value);
   const inner = optionalInner(contextual);
   if (lowered !== undefined && inner !== undefined) {

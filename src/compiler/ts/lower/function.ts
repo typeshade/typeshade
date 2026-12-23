@@ -118,11 +118,7 @@ import {
   functionArgument,
 } from './function-args.js';
 import { fillMadeBody } from './function/made-body.js';
-import {
-  isMadeFunction,
-  type FunctionArgument,
-  type MadeFunction,
-} from '../function-values/made-function.js';
+import { isMadeFunction, type MadeFunction } from '../function-values/made-function.js';
 import { argumentCaptures, refuseUnboundCapture } from './function/argument-captures.js';
 import { parseSignature } from './function-signature.js';
 import {
@@ -181,6 +177,7 @@ import {
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleLoops } from './settle-loops.js';
 import { InstanceSaid } from './function/instance-said.js';
+import { LiftedArguments } from './function/lifted-arguments.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
 import { copyOf, registerClassCopy } from './class-methods/model.js';
@@ -1421,20 +1418,15 @@ export function lowerSourceFunctions(
     built.set(key, decl);
     return decl;
   };
-  const liftedArguments = new Map<FunctionArgument, Map<FuncDecl, FuncDecl>>();
+  const liftedArguments = new LiftedArguments(instanceSaid);
   fns.lift = (node, shape, hint, scope, sf, diags): FuncDecl | undefined => {
     const owner = scope.owner();
     if (owner === undefined) return undefined;
-    const had = liftedArguments.get(node)?.get(owner);
-    if (had !== undefined) return had;
-    const made = isMadeFunction(node)
-      ? liftMade(node, shape, hint, owner, scope, sf, diags)
-      : liftArgument(node, shape, hint, owner, scope, sf, diags);
-    if (made === undefined) return undefined;
-    let byOwner = liftedArguments.get(node);
-    if (byOwner === undefined) liftedArguments.set(node, (byOwner = new Map()));
-    byOwner.set(owner, made);
-    return made;
+    return liftedArguments.liftOnce(node, owner, diags, () =>
+      isMadeFunction(node)
+        ? liftMade(node, shape, hint, owner, scope, sf, diags)
+        : liftArgument(node, shape, hint, owner, scope, sf, diags),
+    );
   };
   const liftMade = (
     made: MadeFunction,
