@@ -80,9 +80,9 @@ describe('a call in an index of a receiver runs as often as TypeScript runs it (
     expect(differencesFromTypeScript(ORDERED)).toEqual([]);
   });
 
-  for (let part = 0; part < 16; part++)
-    it(`gives the values and the counts of TypeScript in 20 generated programs, part ${String(part + 1)}`, () => {
-      expect(differencesFromTypeScript(generated(2896 + part, 20))).toEqual([]);
+  for (let part = 0; part < 8; part++)
+    it(`gives the values and the counts of TypeScript in 40 generated programs, part ${String(part + 1)}`, () => {
+      expect(differencesFromTypeScript(generated(2896 + part, 40))).toEqual([]);
     });
 
   it('refuses a spread of a list and of an object, which would run the call for each part', () => {
@@ -95,6 +95,20 @@ describe('a call in an index of a receiver runs as often as TypeScript runs it (
       '"..." reads its value once per field, so it takes a name or a field of one; this would run again for every field. Bind it to a const first.',
       '"ls[h() ?? 0].q" already has a name, and this statement gives it a second place. One object under two names is not supported yet (change 0142, stage 3). Build a new object for the second place.',
     ]);
+  });
+
+  it('refuses "??=" on a place with a call in its index as the whole body of an arrow function', () => {
+    bothRefuse(
+      programOf(['const k = () => ls[c()].o ??= 1.; k();']),
+      'TS8099',
+      '"ls[c()].o" is read and then written here, and its index runs a call once, which is not supported yet where the write is the whole body of an arrow function: write it in braces, or take the index in a const on a line of its own first.',
+    );
+    expect(
+      differencesFromTypeScript([
+        'const k = () => { ls[c()].o ??= 1.; }; k();',
+        'const k = () => { ls[1].o ??= 1.; }; k();',
+      ]),
+    ).toEqual([]);
   });
 
   it('refuses a compound write through a getter and a setter, which would run the call twice', () => {

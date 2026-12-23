@@ -8,6 +8,7 @@ import {
 } from './bindings.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { BinaryExpression, Identifier, SourceFile } from 'typescript/ast';
+import { isElementAccessExpression, isPropertyAccessExpression } from 'typescript/ast/is';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -94,9 +95,11 @@ export function lowerNullishAssign(
 ): Stmt | undefined {
   const b = optionalBindingOf(node.left, scope);
   if (b === undefined) {
-    const written = isMemberPath(node.left)
-      ? scope.lower.lvalue(node.left, sourceFile, scope, diagnostics)
-      : lowerOptionalOperand(node.left, sourceFile, scope, diagnostics);
+    const target = skipParens(node.left);
+    const written =
+      isPropertyAccessExpression(target) || isElementAccessExpression(target)
+        ? scope.lower.lvalue(node.left, sourceFile, scope, diagnostics)
+        : lowerOptionalOperand(node.left, sourceFile, scope, diagnostics);
     const place = written === undefined ? undefined : placeOnce(written, scope);
     if (written !== undefined && place === undefined) {
       pushDiag(
@@ -104,7 +107,9 @@ export function lowerNullishAssign(
         sourceFile,
         node.left,
         `"${node.left.getText(sourceFile)}" is read and then written here, and its index runs ` +
-          `a call once: take the index in a const on a line of its own first.`,
+          `a call once, which is not supported yet where the write is the whole body of an arrow ` +
+          `function: write it in braces, or take the index in a const on a line of its own first.`,
+        TS_CODES.UNSUPPORTED,
       );
     }
     if (
