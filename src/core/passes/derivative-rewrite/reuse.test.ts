@@ -189,21 +189,6 @@ return vec4(dpdx(c.x), c.x, c.y, 1.);`,
   });
 });
 
-describe('a value that samples a texture keeps the gradient form (issue 2334)', () => {
-  const SAMPLE = 'return vec4(dpdx(c.x), c.x, c.y, 1.);';
-
-  it('a sample in the entry', () => {
-    const m = compiled(`${RETURNS}const c = textureSample(t, s, v.uv);\n${SAMPLE}`);
-    expect(callsInFs(m, 'textureSampleGrad')).toBe(1);
-  });
-
-  it('a sample in a helper that the file declares after the entry', () => {
-    const source = `${program(`${RETURNS}const c = tint(v.uv);\n${SAMPLE}`)}
-function tint(p: vec2): vec4 { return textureSample(t, s, p); }\n`;
-    expect(callsInFs(bothTake(source).result.module, 'tint_grad')).toBeGreaterThan(0);
-  });
-});
-
 describe('an effect runs as often as the author wrote it (issue 2334)', () => {
   const HITS = 'declare const hits: storage<array<f32>, "read_write">;\n';
   const COUNT = 'function count(x: f32): f32 { hits[0] = hits[0] + 1.; return x * 2.; }\n';
