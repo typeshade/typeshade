@@ -3,6 +3,7 @@ import type { Node, SourceFile } from 'typescript/ast';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { boolT } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
+import { asOneUnit } from '../sequence/moved.js';
 import { withSpan } from '../span.js';
 
 const inTest = new WeakSet<LoweringScope>();
@@ -42,7 +43,7 @@ export function testedInBody(
     arms: [{ cond: test.cond, body: [] }],
     elseBody: [{ s: 'break' }],
   };
-  const head = [...test.setup, leave];
+  const head = asOneUnit(test.setup, [leave]);
   for (const s of head) withSpan(s, sourceFile, node);
   return { cond: { op: 'lit', type: boolT, value: true }, body: [...head, ...body] };
 }

@@ -70,7 +70,7 @@ export function constructorFunction(
         diagnostics,
         structs,
         undefined,
-        { owner: shown, forbidSelf: true },
+        { owner: shown, forbidSelf: true, references: true },
       )
     : [];
   if (!params) {

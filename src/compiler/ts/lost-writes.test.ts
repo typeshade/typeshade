@@ -4,8 +4,11 @@ import { voidT } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { warnLostWrites } from './lost-writes.js';
 import { bothHalves, bothTake } from '../../testing/both-halves.js';
+import { SHADE_DTS } from '../../language-service/ambient.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { compile } from './compile.js';
+import { referencesOfUnlowered } from './lost-writes/unlowered.js';
+import { usesOf } from './lost-writes/uses.js';
 import { parseSourceFile } from './program/source-file.js';
 
 const message = (
@@ -275,6 +278,7 @@ describe('warnLostWrites', () => {
       new Map(),
       parseSourceFile('a.shade.ts', ''),
       diagnostics,
+      [],
     );
     expect(diagnostics).toEqual([]);
   });
@@ -1125,5 +1129,898 @@ ${readsTime}`,
       [message('time', 'setTime', 'uniform<f32>')],
       ['time = v'],
     );
+  });
+});
+
+describe('TS8082 counts no read where a function never uses the object it is given (#3100)', () => {
+  const reader = entryReads('a[0]');
+  const array = 'let a: array<f32, 4>;';
+  const host = 'export function f(v: f32): f32 { a[0] = v; return n(a); }';
+
+  it('warns a method that calls a method which reads nothing of its object', () => {
+    warnsBoth(
+      program(`class P {
+  x: f32 = 1.;
+  k(): f32 { return 2.; }
+  reset(v: f32): void { this.x = v; const q = this.k(); }
+}
+let p: P;
+export function g(v: f32): void { p.reset(v); }
+${entryReads('p.x')}`),
+      [message('p', 'g', 'uniform<P>')],
+      ['p.reset(v)'],
+    );
+  });
+
+  it.each([
+    ['ignores its array', 'function n(x: array<f32, 4>): f32 { return 2.; }'],
+    ['takes the length only', 'function n(x: array<f32, 4>): f32 { return f32(x.length); }'],
+    [
+      'gives it to a function that ignores it',
+      'function m(x: array<f32, 4>): f32 { return 1.; }\nfunction n(x: array<f32, 4>): f32 { return m(x); }',
+    ],
+  ])('warns when the called function %s', (_, declared) => {
+    warnsBoth(
+      program(`${array}\n${declared}\n${host}\n${reader}`),
+      [message('a', 'f', 'storage<array<f32, 4>>')],
+      ['a[0] = v'],
+    );
+  });
+
+  it.each([
+    [
+      'gives it to a function that reads it',
+      'function m(x: array<f32, 4>): f32 { return x[0]; }\nfunction n(x: array<f32, 4>): f32 { return m(x); }',
+    ],
+    [
+      'gives it to a function that a later line declares',
+      'function n(x: array<f32, 4>): f32 { return m(x); }\nfunction m(x: array<f32, 4>): f32 { return x[0]; }',
+    ],
+    [
+      'reads it through a second name',
+      'function n(x: array<f32, 4>): f32 { const y = x; return y[0]; }',
+    ],
+    [
+      'reads it in a closure',
+      'function n(x: array<f32, 4>): f32 { const y = () => x[0]; return y(); }',
+    ],
+  ])('silent when the called function %s', (_, declared) => {
+    bothTake(program(`${array}\n${declared}\n${host}\n${reader}`));
+  });
+
+  it('silent when an entry only gives the variable to a function that ignores it', () => {
+    bothTake(
+      program(`${array}
+function n(x: array<f32, 4>): f32 { return 2.; }
+export function f(v: f32): void { a[0] = v; }
+${entryReads('n(a)')}`),
+    );
+  });
+});
+
+describe('TS8082 follows what an unlowered function makes, calls and leaves out (#3100)', () => {
+  const setter = `let time: f32 = 0;
+export function setTime(v: f32) { time = v; }`;
+  const after = (read: string): string =>
+    `export function g<U>(x: U): f32 { setTime(1.); return ${read}; }`;
+  const base = 'class B0 { x: f32 = time; }';
+
+  it.each([
+    ['a field value of a base class', `${base}\nclass B1 extends B0 {}`, 'new B1().x'],
+    [
+      'a field value two classes up',
+      `${base}\nclass B1 extends B0 {}\nclass B2 extends B1 {}`,
+      'new B2().x',
+    ],
+    [
+      'a field value of a generic base class',
+      'class B0<T> { x: f32 = time; }\nclass B1 extends B0<f32> {}',
+      'new B1().x',
+    ],
+    [
+      'a constructor of a base class',
+      'class B0 { x: f32; constructor() { this.x = time; } }\nclass B1 extends B0 {}',
+      'new B1().x',
+    ],
+    ['a class of a namespace', `namespace N { export ${base} }`, 'new N.B0().x'],
+    [
+      'a function of a namespace',
+      'namespace N { export function r(): f32 { return time; } }',
+      'N.r()',
+    ],
+    [
+      'a function of a nested namespace',
+      'namespace N.M { export function r(): f32 { return time; } }',
+      'N.M.r()',
+    ],
+    ['a default value of a parameter', 'function r(y: f32 = time): f32 { return y; }', 'r()'],
+    [
+      'a method of an object that a constant holds',
+      'const o = { r(): f32 { return time; } };',
+      'o.r()',
+    ],
+  ])('silent through %s', (_, declared, read) => {
+    bothTake(program(`${setter}\n${declared}\n${after(read)}\n${readsTime}`));
+  });
+
+  it('silent through a function of another block of the same namespace', () => {
+    bothTake(
+      program(`${setter}
+namespace N { export function r(): f32 { return time; } }
+namespace N { ${after('r()')} }
+${readsTime}`),
+    );
+  });
+
+  it('warns beside a property that shares the name of a function of a namespace', () => {
+    warnsBoth(
+      program(`${setter}
+namespace N { export function r(): f32 { return time; } }
+export function g<U>(x: U, p: { r: f32 }): f32 { setTime(1.); return p.r; }
+${readsTime}`),
+      [message('time', 'setTime', 'uniform<f32>')],
+      ['time = v'],
+    );
+  });
+});
+
+const general = 'declare it as a uniform or storage binding and give it at the call.';
+const isGeneral = (sentence: string): boolean => sentence.endsWith(general);
+
+const suggestedIn = (sentences: readonly string[]): string[] =>
+  sentences.flatMap((s) => /declare const (.*), and give it at the call\.$/.exec(s)?.[1] ?? []);
+
+const lostIn = (source: string, options = {}): string[] => {
+  const halves = bothHalves(source, options);
+  const sentences = halves.result.diagnostics.map((d) => d.message);
+  expect(halves.result.diagnostics.map((d) => d.code)).toEqual(sentences.map(() => 'TS8082'));
+  expect(halves.editor).toEqual(sentences.map((m) => `typeshade TS8082: ${m}`));
+  return sentences;
+};
+
+const written = (holder: string, field: string): string =>
+  `class ${holder} { static ${field}: f32 = 0; static put(v: f32): void { ${holder}.${field} = v; } }`;
+
+describe('TS8082 suggests a name that nothing else holds (#2507)', () => {
+  const beside = (declared: string, reads: string, field = 'out'): string =>
+    program(`${declared}\n${written('K', field)}\n${entryReads(`K.${field} + ${reads}`)}`);
+
+  it.each([
+    ['a binding', beside('declare const out: uniform<f32>;', 'out')],
+    ['a constant', beside('const out = 1.;', 'out')],
+    ['a function', beside('function out(): f32 { return 1.; }', 'out()')],
+    ['a type', beside('interface out { a: f32 }', '1.')],
+    ['a local', beside('function g(): f32 { const out = 1.; return out; }', 'g()')],
+    [
+      'a destructured local',
+      beside(
+        'interface S { n: f32 }\nfunction g(): f32 { const s: S = { n: 1. }; const { n: out } = s; return out; }',
+        'g()',
+      ),
+    ],
+    ['a parameter', beside('function g(out: f32): f32 { return out; }', 'g(1.)')],
+    ['a function of the language', beside('', 'sin(1.)', 'sin')],
+    ['a constant of the language', beside('', '1.', 'TAU')],
+    ['the emitted name of a constant', beside('class Q { static w: f32 = 2.; }', 'Q.w', 'Q_w')],
+  ])('suggests none when the name of the field is the name of %s', (_, source) => {
+    expect(lostIn(source).map(isGeneral)).toEqual([true]);
+  });
+
+  it('keeps the name of the field when only a member has the same name', () => {
+    const source = beside(
+      'interface S { out: f32 }\nfunction g(): f32 { const s: S = { out: 1. }; return s.out; }',
+      'g()',
+    );
+    expect(suggestedIn(lostIn(source))).toEqual(['out: uniform<f32>']);
+  });
+
+  it('gives one name to one field only, at each write of it', () => {
+    const source =
+      program(`class A { static n: f32 = 0; static a(): void { A.n = 1.; } static b(): void { A.n = 2.; } }
+${written('B', 'n')}
+${entryReads('A.n + B.n')}`);
+    const sentences = lostIn(source);
+    expect(suggestedIn(sentences)).toEqual(['n: uniform<f32>', 'n: uniform<f32>']);
+    expect(sentences.map(isGeneral)).toEqual([false, false, true]);
+    expect(lostIn(`${source}declare const n: uniform<f32>;\n`).every(isGeneral)).toBe(true);
+  });
+
+  it('suggests no name that the ambient library declares, in a file with no export', () => {
+    const declared = [
+      ...SHADE_DTS.matchAll(
+        /^\s*(?:export )?(?:declare )?(?:function|const|class|let|var|namespace) ([\w$]+)/gm,
+      ),
+    ].map((m) => m[1]!);
+    const names = [...new Set([...declared, 'undefined', 'globalThis', 'speed'])];
+    expect(names.length).toBeGreaterThan(200);
+    const source = program(`class K {
+${names.map((n) => `static ${n}: f32 = 0;`).join('\n')}
+static put(v: f32): void { ${names.map((n) => `K.${n} = v;`).join(' ')} }
+}
+@fragment function fs(): vec4 { return vec4(${names.map((n) => `K.${n}`).join(' + ')}); }`);
+    const offered = suggestedIn(lostIn(source));
+    expect(offered).toEqual(['speed: uniform<f32>']);
+  });
+
+  it('suggests a text that both halves take beside the program as it is', () => {
+    const source = program(`interface S { a: f32; b: vec3 }
+class A { static n: f32 = 0; static s: S = { a: 0., b: vec3(0.) }; static on: bool = false;
+  static list: array<f32, 2> = [0., 0.];
+  static put(): void { A.n = 1.; A.s.a = 1.; A.on = true; A.list[0] = 1.; } }
+${written('B', 'n')}
+${entryReads('A.n + A.s.a + A.list[0] + B.n + select(0., 1., A.on)')}`);
+    const offered = suggestedIn(lostIn(source));
+    expect(offered).toEqual([
+      'n: uniform<f32>',
+      's: uniform<S>',
+      'on: uniform<u32>',
+      'list: storage<array<f32, 2>>',
+    ]);
+    const pasted = `${source}${offered.map((o) => `declare const ${o};`).join('\n')}\n`;
+    expect(lostIn(pasted).every(isGeneral)).toBe(true);
+  });
+});
+
+describe('TS8082 suggests a type as the checked file names it (#2507)', () => {
+  const lib = 'export interface S { a: f32 }\nexport const zero: S = { a: 0. };';
+  const reads = `export function set(): void { v.a = 1.; }\n${entryReads('v.a')}`;
+  const inMain = (main: string) => acrossFiles(main, lib).main.compiler.map((d) => d[2]!);
+
+  it.each([
+    ['an import', `import { S } from './lib.shade.ts';`, 'S'],
+    ['an import under another name', `import { S as T } from './lib.shade.ts';`, 'T'],
+    ['an import of the whole file', `import * as L from './lib.shade.ts';`, 'L.S'],
+  ])('through %s', (_, imported, type) => {
+    expect(suggestedIn(inMain(`${imported}\nlet v: ${type} = { a: 0. };\n${reads}`))).toEqual([
+      `v: uniform<${type}>`,
+    ]);
+    const pasted = `${imported}\ndeclare const v: uniform<${type}>;\n${entryReads('v.a')}`;
+    expect(acrossFiles(pasted, lib).main).toEqual(silent);
+  });
+
+  it('and suggests none when the file has no name for it', () => {
+    const got = inMain(`import { zero } from './lib.shade.ts';\nlet v = zero;\n${reads}`);
+    expect(got.map(isGeneral)).toEqual([true]);
+  });
+
+  it('and suggests no name that an imported file gives a binding', () => {
+    const got = acrossFiles(
+      `import { h } from './lib.shade.ts';\n${written('K', 'out')}\n${entryReads('K.out + h()')}`,
+      'declare const out: uniform<f32>;\nexport function h(): f32 { return out; }',
+    );
+    expect(got.main.compiler.map((d) => isGeneral(d[2]!))).toEqual([true]);
+  });
+});
+
+describe('TS8082 follows a member that the source of an unlowered function does not settle (#3100)', () => {
+  const setter = `let time: f32 = 0;
+export function setTime(v: f32) { time = v; }`;
+  const after = (read: string): string =>
+    `export function g<U>(x: U, v: f32): f32 { setTime(v); ${read} }`;
+  const reading = 'r(): f32 { return time; }';
+  const ctor = 'type Ctor = new (...a: any[]) => object;';
+  const mixin = `${ctor}
+function M<T extends Ctor>(b: T) { return class extends b { static ${reading} }; }`;
+
+  it.each([
+    [
+      'a method of a class of a namespace',
+      `namespace N { export class C { ${reading} } }`,
+      'return new N.C().r();',
+    ],
+    [
+      'a getter of a class of a namespace',
+      `namespace N { export class C { get ${reading} } }`,
+      'return new N.C().r;',
+    ],
+    [
+      'a destructured function of a namespace',
+      `namespace N { export function ${reading} }`,
+      'const { r } = N; return r();',
+    ],
+    [
+      'a static method that a mixin adds',
+      `${mixin}\nclass A { z: f32 = 0.; }\nclass B extends M(A) {}`,
+      'return B.r();',
+    ],
+    [
+      'a method that the class of a mixin gets from its base',
+      `type Getter = new (...a: any[]) => { r(): f32 };
+function M<T extends Getter>(b: T) { return class extends b { q(): f32 { return this.r(); } }; }
+class A { ${reading} }
+class D extends M(A) {}`,
+      'return new D().q();',
+    ],
+    [
+      'an override that a parameter of the base type calls',
+      `class A { r(): f32 { return 0.; } }
+class B extends A { ${reading} }
+function q(o: A): f32 { return o.r(); }`,
+      'return q(new B());',
+    ],
+    [
+      'a method given as a value',
+      `function q(f: () => f32): f32 { return f(); }\nclass C { ${reading} }`,
+      'const c = new C(); return q(c.r);',
+    ],
+  ])('silent through %s', (_, declared, read) => {
+    bothTake(program(`${setter}\n${declared}\n${after(read)}\n${readsTime}`));
+  });
+
+  it('silent through an override that a base class of an imported file calls', () => {
+    const got = acrossFiles(
+      `import { Base } from './lib.shade.ts';
+${setter}
+class D extends Base { get(): f32 { return time; } }
+${after('return new D().q();')}
+${readsTime}`,
+      'export abstract class Base { abstract get(): f32; q(): f32 { return this.get(); } }',
+    );
+    expect(got.main).toEqual(silent);
+  });
+
+  it.each([
+    ['a function that only writes a static field', 'C.set(v); C.set(2.); return 1.;'],
+    ['its own writes only', 'C.set(v); C.n = 2.; C.n += 1.; C.n++; return 1.;'],
+  ])('warns beside an unlowered function that holds %s', (_, body) => {
+    warnsBoth(
+      program(`class C { static n: f32 = 0; static set(v: f32): void { C.n = v; } }
+export function g<U>(x: U, v: f32): f32 { ${body} }
+${entryReads('C.n')}`),
+      [message('C.n', 'C.set', 'uniform<f32>', 'a static field')],
+      ['C.n = v'],
+    );
+  });
+
+  it('warns beside many unlowered functions that share a chain of constants', () => {
+    const links = Array.from({ length: 200 }, (_, i) => `const c${i + 1} = c${i} + 1.;`);
+    const many = Array.from(
+      { length: 60 },
+      (_, i) => `export function g${i}<U>(x: U): f32 { return c200; }`,
+    );
+    const source = program(
+      `${setter}\nconst c0 = 1.;\n${links.join('\n')}\n${many.join('\n')}\n${readsTime}`,
+    );
+    expect(lostIn(source)).toEqual([message('time', 'setTime', 'uniform<f32>')]);
+  });
+});
+
+describe('TS8082 writes the type of a program of two files from the declaration (#2507)', () => {
+  const lib = `export interface S { a: f32 }
+export const zero: S = { a: 0. };
+export class C { a: f32 = 1.; }`;
+  const reads = (at: string): string =>
+    `export function set(): void { ${at}.a = 1.; }\n${entryReads(`${at}.a`)}`;
+
+  it.each([
+    [
+      'a type that shares its name with one of the file',
+      `import { C as D } from './lib.shade.ts';\nclass C { a: f32 = 3.; z: f32 = 1.; }`,
+      'D',
+    ],
+    [
+      'a type argument under another name',
+      `import { S as T } from './lib.shade.ts';
+class B<X> { a: f32 = 1.; x: X; constructor(x: X) { this.x = x; } }`,
+      'B<T>',
+    ],
+  ])('for %s', (_, declared, type) => {
+    const got = acrossFiles(`${declared}\nlet v: ${type};\n${reads('v')}`, lib);
+    expect(suggestedIn(got.main.compiler.map((d) => d[2]!))).toEqual([`v: uniform<${type}>`]);
+    const pasted = `${declared}\ndeclare const v: uniform<${type}>;\n${entryReads('v.a')}`;
+    expect(acrossFiles(pasted, lib).main).toEqual(silent);
+  });
+
+  it('for a static field', () => {
+    const got = acrossFiles(
+      `import { S } from './lib.shade.ts';
+class K { static v: S = { a: 0. }; static w: array<S, 2>; static put(): void { K.v.a = 1.; K.w[0].a = 1.; } }
+${entryReads('K.v.a + K.w[0].a')}`,
+      lib,
+    );
+    expect(suggestedIn(got.main.compiler.map((d) => d[2]!))).toEqual([
+      'v: uniform<S>',
+      'w: storage<array<S, 2>>',
+    ]);
+  });
+});
+
+describe('TS8082 warns a writer that an unlowered function calls and does not observe', () => {
+  const calls = 'export function g<U>(x: U): U { put(1.); put(2.); return x; }';
+
+  it.each([
+    ['reads the variable in its write', 'let t: f32 = 0.;', 't = t * 0.9 + v', 't', 'f32', 't'],
+    [
+      'calls a method',
+      `class P { x: vec3; kick(v: f32): void { this.x += vec3(v); } }\nlet t: P;`,
+      't.kick(v)',
+      't',
+      'P',
+      't.x.x',
+    ],
+    [
+      'calls a function that only writes',
+      'let t: array<f32, 4>;\nfunction fill(x: array<f32, 4>, v: f32): void { x[0] = v; }',
+      'fill(t, v)',
+      't',
+      'array<f32, 4>',
+      't[0]',
+    ],
+    ['fills an array', 'let t: array<f32, 4>;', 't.fill(v)', 't', 'array<f32, 4>', 't[0]'],
+  ])('when it %s', (_, declared, write, variable, type, read) => {
+    const space = type.startsWith('array') ? 'storage' : 'uniform';
+    warnsBoth(
+      program(
+        `${declared}\nexport function put(v: f32): void { ${write}; }\n${calls}\n${entryReads(read)}`,
+      ),
+      [message(variable, 'put', `${space}<${type}>`)],
+      [write],
+    );
+  });
+});
+
+it('TS8082 suggests no type of a program of two files that holds a comment', () => {
+  const got = acrossFiles(
+    `import { S } from './lib.shade.ts';
+let v: array<S, // two
+  2>;
+export function set(): void { v[0].a = 1.; }
+${entryReads('v[0].a')}`,
+    'export interface S { a: f32 }',
+  );
+  expect(got.main.compiler.map((d) => isGeneral(d[2]!))).toEqual([true]);
+});
+
+describe('TS8082 stays beside an unlowered function that reads another variable', () => {
+  const setter = `let time: f32 = 0;
+export function setTime(v: f32) { time = v; }
+class K { r(): f32 { return time; } }`;
+  const calls = (read: string): string =>
+    `export function g<U>(x: U): f32 { setTime(1.); return ${read}; }`;
+
+  it.each([
+    [
+      'through a function of a namespace that shares its name with a method',
+      'namespace N { export function r(): f32 { return 1.; } }',
+      'N.r()',
+    ],
+    [
+      'through a method of a constant object that shares its name with one of a class',
+      'const o = { r(): f32 { return 1.; } };',
+      'o.r()',
+    ],
+    [
+      'through a function that settles its own calls',
+      `class Q { r(): f32 { return 1.; } }
+function q(v: f32): f32 { return new Q().r() * v; }`,
+      'q(1.)',
+    ],
+    [
+      'through a function whose default value it does not take',
+      'function d(y: f32 = time): f32 { return y; }',
+      'd(2.)',
+    ],
+    [
+      'through a function whose default value a number takes the place of',
+      `function d(y: f32 = time): f32 { return y; }
+function q<V>(z: V, k: f32): f32 { const m: f32 = k; return d(k) + d(m); }`,
+      'q(x, 2.)',
+    ],
+    [
+      'through a field of a class that a mixin makes, beside a static method that reads',
+      `type Ctor = new (...a: any[]) => object;
+function M<T extends Ctor>(b: T) { return class extends b { y: f32 = 1.; static s(): f32 { return time; } }; }
+class A { z: f32 = 0.; }
+class B extends M(A) {}`,
+      'new B().z',
+    ],
+  ])('warns %s', (_, declared, read) => {
+    warnsBoth(
+      program(`${setter}\n${declared}\n${calls(read)}\n${readsTime}`),
+      [message('time', 'setTime', 'uniform<f32>')],
+      ['time = v'],
+    );
+  });
+
+  it('warns when it gives the variable to a function that only writes it', () => {
+    warnsBoth(
+      program(`let a: array<f32, 4>;
+function fill(x: array<f32, 4>, v: f32): void { x[0] = v; }
+export function set(v: f32): void { a[1] = v; }
+export function g<U>(x: U): void { set(1.); fill(a, 2.); }
+${entryReads('a[1]')}`),
+      [message('a', 'set', 'storage<array<f32, 4>>')],
+      ['a[1] = v'],
+    );
+  });
+
+  it('silent when it leaves out a default value, or gives one that can be undefined', () => {
+    const declared = 'function d(y: f32 = time): f32 { return y; }';
+    bothTake(program(`${setter}\n${declared}\n${calls('d()')}\n${readsTime}`));
+    bothTake(program(`${setter}\n${declared}\n${calls('d(undefined)')}\n${readsTime}`));
+    bothTake(
+      program(`${setter}
+${declared}
+export function g<U>(x: U, k?: f32): f32 { setTime(1.); return d(k); }
+${readsTime}`),
+    );
+  });
+});
+
+describe('TS8082 stays silent where a called function gives back what reads the variable (#3100)', () => {
+  const setter = `let time: f32 = 0;
+export function setTime(v: f32) { time = v; }`;
+  const rd = 'function rd(): f32 { return time; }';
+  const g = (body: string): string =>
+    `export function g<U>(x: U, v: f32): f32 { setTime(v); ${body} }`;
+
+  it.each([
+    [
+      'a named function',
+      `${rd}\nfunction mk(): () => f32 { return rd; }\n${g('const f = mk(); return f();')}`,
+    ],
+    [
+      'an object that holds one',
+      `interface H { f: () => f32 }\n${rd}\nfunction mk(): H { return { f: rd }; }\n${g('return mk().f();')}`,
+    ],
+    ['a closure', `function mk(): () => f32 { return () => time; }\n${g('return mk()();')}`],
+    [
+      'a closure of a static method',
+      `class C { static mk(): () => f32 { return () => time; } }\n${g('return C.mk()();')}`,
+    ],
+    [
+      'an override of a class whose name begins as a vector type does',
+      `class vector { r(): f32 { return 0.; } }
+class velocity extends vector { r(): f32 { return time; } }
+function q(o: vector): f32 { return o.r(); }
+${g('return q(new velocity());')}`,
+    ],
+    [
+      'a function of another block of its namespace, beside one of the file',
+      `function r(): f32 { return 1.; }
+namespace N { export function r(): f32 { return time; } }
+namespace N { export function s<U>(x: U): f32 { return r(); } }
+${g('return N.s(x);')}`,
+    ],
+  ])('as %s', (_, declared) => {
+    bothTake(program(`${setter}\n${declared}\n${readsTime}`));
+  });
+
+  it('when a default value of the unlowered function itself writes', () => {
+    bothTake(
+      program(`let time: f32 = 0;
+function put(q: f32): f32 { time = q; return 0.; }
+export function g<U>(x: U, y: f32 = put(5.)): f32 { return time; }
+${readsTime}`),
+    );
+  });
+
+  it('when another block of the namespace names a function that reads the array', () => {
+    bothTake(
+      program(`let a: array<f32, 4>;
+export function put(v: f32): void { a[0] = v; }
+function n(x: array<f32, 4>): f32 { return 1.; }
+namespace N { export function n(x: array<f32, 4>): f32 { return x[0]; } }
+namespace N { export function s<U>(x: U): f32 { return n(a); } }
+export function g<U>(x: U, v: f32): f32 { put(v); return N.s(x); }
+${entryReads('a[0]')}`),
+    );
+  });
+});
+
+describe('TS8082 counts an argument of a host function as a read (change 0209)', () => {
+  const type = { kind: 'array', elem: { kind: 'scalar', scalar: 'f32' }, size: 2 } as const;
+
+  it('in the IR, where the call has no declaration', () => {
+    const fn: FuncDecl = {
+      name: 'f',
+      params: [],
+      ret: voidT,
+      body: [
+        {
+          s: 'call',
+          expr: {
+            op: 'call',
+            type: voidT,
+            fn: 'host',
+            host: true,
+            args: [{ op: 'varref', type, name: 'a' }],
+          },
+        },
+      ],
+    };
+    const uses = usesOf([fn], new Set(['a'])).get(fn)!;
+    expect(uses.writes).toEqual([]);
+    expect(uses.steps.map((s) => [...s.reads])).toEqual([['a']]);
+  });
+
+  it('in the source of a function that nothing instantiates', () => {
+    const sourceFile = parseSourceFile(
+      'a.shade.ts',
+      program(`declare function host(x: array<f32, 2>): f32;
+let a: array<f32, 2>;
+export function g<U>(x: U): f32 { return host(a); }`),
+    );
+    const found = referencesOfUnlowered(sourceFile, sourceFile.statements, {
+      holds: () => false,
+      answers: () => false,
+      ignoresArgument: () => false,
+    }).map(({ read }) => [...read].map((n) => n.getText(sourceFile)));
+    expect(found).toEqual([
+      [],
+      ['declare function host(x: array<f32, 2>): f32;', 'a: array<f32, 2>'],
+    ]);
+  });
+});
+
+describe('TS8082 resolves a name of a namespace as TypeScript does (#3100)', () => {
+  const setter = `let time: f32 = 0;
+export function setTime(v: f32) { time = v; }`;
+  const g = (read: string): string =>
+    `export function g<U>(x: U, v: f32): f32 { setTime(v); return ${read}; }`;
+  const file = 'function r(): f32 { return time; }';
+  const one = 'export function r(): f32 { return 1.; }';
+  const calls = 'export function s<U>(x: U): f32 { return r(); }';
+
+  it.each([
+    [
+      'a member that another block does not export',
+      `namespace N { const time = 1.; }
+namespace N { export function s<U>(x: U): f32 { return time; } }
+${g('N.s(x)')}`,
+    ],
+    [
+      'a namespace of the same last name in another one',
+      `${file}
+namespace P { export namespace M { ${one} } }
+namespace Q { export namespace M { ${calls} } }
+${g('Q.M.s(x)')}`,
+    ],
+    [
+      'a dotted namespace of the same last name',
+      `${file}\nnamespace P.M { ${one} }\nnamespace Q.M { ${calls} }\n${g('Q.M.s(x)')}`,
+    ],
+    [
+      'the outer namespace of a dotted one',
+      `function r(): f32 { return 1.; }
+namespace A { export ${file} }
+namespace A.B { ${calls} }
+${g('A.B.s(x)')}`,
+    ],
+  ])('silent beside %s', (_, declared) => {
+    bothTake(program(`${setter}\n${declared}\n${readsTime}`));
+  });
+});
+
+describe('TS8082 counts a method of an object literal as a function (#3100)', () => {
+  it.each([
+    [
+      'given back by a function',
+      `export function setTime(v: f32) { time = v; }
+interface P { r(): f32 }
+function mk(): P { return { r(): f32 { return time; } }; }
+export function g<U>(x: U, v: f32): f32 { setTime(v); return mk().r(); }`,
+    ],
+    [
+      'that writes',
+      `const o = { set(v: f32): void { time = v; } };
+export function g<U>(x: U, v: f32): f32 { o.set(v); return time; }`,
+    ],
+  ])('silent for one %s', (_, declared) => {
+    bothTake(program(`let time: f32 = 0;\n${declared}\n${readsTime}`));
+  });
+});
+
+describe('TS8082 reads the types of a called function from the IR (#3100)', () => {
+  const setter = `let time: f32 = 0;
+export function setTime(v: f32) { time = v; }
+class K { r(): f32 { return time; } }
+class Q { r(): f32 { return 1.; } }`;
+  const rest = `export function g<U>(x: U): f32 { setTime(1.); return q(1.); }
+${readsTime}`;
+
+  it.each([
+    ['leaves out its result type', 'function q(v: f32) { return 2. * new Q().r() * v; }'],
+    ['is an arrow with no result type', 'const q = (v: f32) => new Q().r() * v;'],
+    [
+      'names its types by an alias',
+      'type Meters = f32;\nfunction q(v: Meters): Meters { return new Q().r() * v; }',
+    ],
+    [
+      'holds a comment in its type',
+      'function q(v: f32 /* a-b */): f32 /* c-d */ { return new Q().r() * v; }',
+    ],
+  ])('warns when it %s', (_, declared) => {
+    warnsBoth(
+      program(`${setter}\n${declared}\n${rest}`),
+      [message('time', 'setTime', 'uniform<f32>')],
+      ['time = v'],
+    );
+  });
+
+  it('silent for a class whose name is one of a value type', () => {
+    bothTake(
+      program(`${setter}
+class mat2i { r(): f32 { return 0.; } }
+class turn extends mat2i { r(): f32 { return time; } }
+function q(o: mat2i): f32 { return o.r(); }
+export function g<U>(x: U): f32 { setTime(1.); return q(new turn()); }
+${readsTime}`),
+    );
+  });
+
+  it('warns beside a closure that nothing calls', () => {
+    warnsBoth(
+      program(`${setter}
+function mk(): () => f32 { const u = () => time; return () => 1.; }
+export function g<U>(x: U): f32 { setTime(1.); return mk()(); }
+${readsTime}`),
+      [message('time', 'setTime', 'uniform<f32>')],
+      ['time = v'],
+    );
+  });
+});
+
+describe('TS8082 counts only the member that an unlowered function uses (#3100)', () => {
+  const setter = `let time: f32 = 0;
+export function setTime(v: f32) { time = v; }`;
+  const g = (read: string): string =>
+    `export function g<U>(x: U): f32 { setTime(1.); return ${read}; }`;
+  const reads = 'r(): f32 { return time; }';
+  const other = 'r(): f32 { return 1.; }';
+
+  it.each([
+    [
+      'another method of a constant object',
+      `const o = { ${reads}, s(): f32 { return 1.; } };`,
+      'o.s()',
+    ],
+    [
+      'another method of a returned object',
+      `interface O { r(): f32; s(): f32 }\nfunction mk(): O { return { ${reads}, s(): f32 { return 1.; } }; }`,
+      'mk().s()',
+    ],
+    [
+      'a method of that name of another class',
+      `class A { ${reads} }\nclass B { ${other} }`,
+      'new B().r()',
+    ],
+  ])('warns beside %s', (_, declared, read) => {
+    warnsBoth(
+      program(`${setter}\n${declared}\n${g(read)}\n${readsTime}`),
+      [message('time', 'setTime', 'uniform<f32>')],
+      ['time = v'],
+    );
+  });
+
+  it.each([
+    [
+      'a constant object of a namespace, beside a function of that name',
+      `namespace N { export function ${other} export const o = { ${reads} }; }`,
+      'N.o.r()',
+    ],
+    [
+      'a method that calls another one through this',
+      `const o = { ${reads}, s(): f32 { return this.r(); } };`,
+      'o.s()',
+    ],
+    [
+      'an arrow of a returned object',
+      `interface O { r: () => f32 }\nfunction mk(): O { return { r: () => time }; }`,
+      'mk().r()',
+    ],
+  ])('silent through %s', (_, declared, read) => {
+    bothTake(program(`${setter}\n${declared}\n${g(read)}\n${readsTime}`));
+  });
+
+  it('silent when an assignment to an accessor of a constant object writes', () => {
+    bothTake(
+      program(`let time: f32 = 0;
+const o = { get t(): f32 { return time; }, set t(v: f32) { time = v; } };
+export function g<U>(x: U, v: f32): f32 { o.t = v; return time; }
+${readsTime}`),
+    );
+  });
+});
+
+describe('TS8082 stays silent for a function that an object literal holds (#3100)', () => {
+  const setter = `let time: f32 = 0;
+export function setTime(v: f32) { time = v; }`;
+  const g = (body: string): string =>
+    `export function g<U>(x: U, v: f32): f32 { setTime(v); ${body} }`;
+  const types = 'interface M { r: () => f32 }\ninterface S { m: M }';
+
+  it.each([
+    [
+      'which another method calls through this, inside a class',
+      `class C {
+  static r(): f32 { return 1.; }
+  static m<V>(q: V): f32 {
+    const o = { r(): f32 { return time; }, s(): f32 { return this.r(); } };
+    return o.s();
+  }
+}
+${g('return C.m(x);')}`,
+    ],
+    [
+      'which a parameter of a written type gives as a value',
+      `function u<V>(z: V, p: { r: () => f32 }): f32 { const f = p.r; return f(); }
+${g('return u(x, { r: () => time });')}`,
+    ],
+    [
+      'which a nested pattern takes out',
+      `${types}\n${g('const q: S = { m: { r: () => time } }; const { m: { r } } = q; return r();')}`,
+    ],
+    [
+      'which an array pattern takes out',
+      `${types}\n${g('const [{ r }]: array<M, 1> = [{ r: () => time }]; return r();')}`,
+    ],
+  ])('%s', (_, declared) => {
+    bothTake(program(`${setter}\n${declared}\n${readsTime}`));
+  });
+
+  it('which a function of the host gives to another one', () => {
+    bothTake(
+      program(`${setter}
+interface P { r: () => f32 }
+function u(p: P): f32 { return p.r(); }
+export function host(v: f32): f32 { setTime(v); return u({ r: () => time }); }
+${readsTime}`),
+    );
+  });
+
+  it.each(['f', 'a'])('beside a copy that captures an array, for a parameter %s', (f) => {
+    bothTake(
+      program(`${setter}
+function rd(): f32 { return time; }
+function ap(${f}: () => f32): f32 { return ${f}(); }
+export function w(k: f32): f32 {
+  let a: array<f32, 2> = [k, k];
+  const q = ap(() => { a[0] = 1.; return 1.; });
+  return q + a[0];
+}
+${g('return ap(rd);')}
+${readsTime}`),
+    );
+  });
+});
+
+describe('TS8082 beside a function that the host supplies (change 0209)', () => {
+  const setter = `declare function host(x: f32): f32;
+let time: f32 = 0;
+export function setTime(v: f32) { time = v; }`;
+
+  it.each([
+    ['gives the variable to it', '', 'host(time)'],
+    ['calls one that does', 'function q(k: f32): f32 { return host(time) * k; }', 'q(1.)'],
+    [
+      'leaves out a default value that does',
+      'function d(y: f32 = host(time)): f32 { return y; }',
+      'd()',
+    ],
+  ])('silent when an unlowered function %s', (_, declared, read) => {
+    bothTake(
+      program(`${setter}\n${declared}
+export function g<U>(x: U, v: f32): f32 { setTime(v); return ${read}; }
+${readsTime}`),
+    );
+  });
+
+  it('warns when it gives it another value', () => {
+    warnsBoth(
+      program(`${setter}
+export function g<U>(x: U, v: f32): f32 { setTime(v); return host(2.); }
+${readsTime}`),
+      [message('time', 'setTime', 'uniform<f32>')],
+      ['time = v'],
+    );
+  });
+
+  it('suggests no name that it has', () => {
+    const source = program(`declare function out(x: f32): f32;
+declare const gain: extern<f32>;
+class K { static out: f32 = 0; static gain: f32 = 0; static put(v: f32): void { K.out = v; K.gain = v; } }
+${entryReads('K.out + K.gain + out(1.) * gain')}`);
+    expect(lostIn(source).map(isGeneral)).toEqual([true, true]);
   });
 });

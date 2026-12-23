@@ -104,6 +104,9 @@ function declaredConst(decl: Node): boolean {
   return isVariableDeclaration(decl) && (getCombinedNodeFlags(decl) & NodeFlags.Const) !== 0;
 }
 
+const mayBeWritten = (own: Binding | undefined): boolean =>
+  own !== undefined && (own.mutable || own.toVar !== undefined);
+
 function factsAt(decl: Node, scope: LoweringScope): ValueFacts {
   const binding = scope.bindingOfDeclaration(decl);
   return binding === undefined ? {} : valueFactsOf(binding);
@@ -288,8 +291,14 @@ export function lowerLiteralClass(
     fields.push({ name: field, type: expr.type });
     if (untypedOrigin(expr, c.use, scope) === 'chosen') chosenF32.add(field);
     args.push(expr);
-    captures.push({ field, name: c.name, decl: c.decl, facts: factsAt(c.decl, scope) });
     const binding = scope.bindingOfDeclaration(c.decl);
+    captures.push({
+      field,
+      name: c.name,
+      decl: c.decl,
+      facts: factsAt(c.decl, scope),
+      ...(isStructOrArray(expr.type) && mayBeWritten(cell) ? { copyOfShared: true } : {}),
+    });
     if (binding !== undefined)
       noteObject(c, binding, { cellable: cell !== undefined, isInCell: false }, sourceFile, scope);
   }

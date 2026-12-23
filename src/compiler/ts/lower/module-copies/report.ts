@@ -1,9 +1,13 @@
 // Implements: Rule 8.8 (docs/language-design.md; traced in reqs/).
 import type { Expression, Identifier, Node, SourceFile } from 'typescript/ast';
 import {
+  findAncestor,
   isBindingElement,
+  isBlock,
+  isForInStatement,
+  isForOfStatement,
+  isForStatement,
   isIdentifier,
-  isSourceFile,
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import type { FuncDecl, ModuleVarDecl } from '../../../../core/ir/nodes.js';
@@ -12,7 +16,8 @@ import { staticFieldsByVariable } from '../../class-names/static-variables.js';
 import { TS_CODES } from '../../codes.js';
 import { diagnosticAtSpan, makeDiagnostic, type TsCompilerDiagnostic } from '../../diagnostic.js';
 import { moduleVarSourceName } from '../../module-var-names.js';
-import { declaresAgain } from '../../object-reference/places.js';
+import { declarationNamed as declarationSeenAt } from '../../lost-writes/resolve.js';
+import { isCodeSignature } from '../../syntax/code-signature.js';
 import { heldRefusal } from '../pending-shares.js';
 import { ObjectEffects } from './effects.js';
 import { isObject, type Place } from './place.js';
@@ -54,13 +59,18 @@ function declarationNamed(copy: CopyOfModule, sourceFile: SourceFile): Declared 
   return found;
 }
 
+const isLocalScope = (n: Node): boolean =>
+  isCodeSignature(n) ||
+  isBlock(n) ||
+  isForStatement(n) ||
+  isForOfStatement(n) ||
+  isForInStatement(n);
+
 function canBeNamedAt({ steps }: Place, variable: string, at: Identifier): boolean {
   const [root] = variable.split('.');
   if (variable.includes('#') || steps.includes(undefined) || root === at.text) return false;
-  for (let scope: Node | undefined = at.parent; scope !== undefined; scope = scope.parent) {
-    if (!isSourceFile(scope) && declaresAgain(scope, root!)) return false;
-  }
-  return true;
+  const seen = declarationSeenAt(root!, at);
+  return seen === undefined || findAncestor(seen, isLocalScope) === undefined;
 }
 
 const textOf = (e: Expression, sourceFile: SourceFile): string =>
