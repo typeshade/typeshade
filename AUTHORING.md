@@ -471,7 +471,7 @@ TypeScript's operators, and they mean what WGSL means by them:
 | power      | `a ** b`, which lowers to WGSL's `pow(a, b)`      |
 
 WGSL's `pow` is undefined for a negative `a`. With a constant integer exponent, as in `x ** 3.0`,
-the compiler keeps the result defined for every `x`; with any other exponent, keep `a` positive.
+the compiler keeps the result defined for a negative `x`; with any other exponent, keep `a` positive.
 
 A few operations are builtin functions. `select(f, t, c)` is WGSL's own, so mind the
 argument order: the condition is last, and `select(f, t, c)` is `c ? t : f`. `mod(x, y)` is

@@ -1,14 +1,19 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
 import { mapStmtExpr } from '../ir/visit.js';
-import { integerExponentOf } from '../ir/written-power.js';
 import { constTable } from '../passes/const-expr.js';
-import { constValue, type Components } from '../passes/const-value.js';
+import { constValue, type Components, type Env } from '../passes/const-value.js';
 import { namesInModule } from '../passes/fresh-names.js';
 import { mapExpr } from '../passes/opt/ir-transform.js';
 import { isAtom, isNonNegative, type SignFacts } from './non-negative.js';
 
 type Kind = 'zero' | 'odd' | 'reciprocal';
+
+function integerExponent(n: Expr, env: Env): number | undefined {
+  const lanes = constValue(n, env);
+  const first = lanes?.[0];
+  return Number.isInteger(first) && lanes!.every((v) => v === first) ? first : undefined;
+}
 
 const call = (fn: string, type: ShaderType, args: readonly Expr[]): Expr => ({
   op: 'call',
@@ -84,16 +89,16 @@ export function integerPowers(m: ModuleDecl): ModuleDecl {
     const seen = new Set(moduleNames);
     const facts: SignFacts = { env: { consts, locals, round: Math.fround }, nonNegative };
     const rewrite = (e: Expr): Expr => {
-      const exponent = integerExponentOf(e);
-      if (exponent === undefined || e.op !== 'call') return e;
+      if (e.op !== 'call' || e.fn !== 'pow' || e.declRef !== undefined) return e;
       const [a, n] = e.args as [Expr, Expr];
-      if (isNonNegative(a, facts)) return e;
+      const exponent = integerExponent(n, facts.env);
+      if (exponent === undefined || (exponent !== 0 && isNonNegative(a, facts))) return e;
       changed = true;
       if (exponent === 1) return a;
       if (exponent !== 0 && exponent % 2 === 0)
         return { ...e, args: [call('abs', a.type, [a]), n] };
       const kind = exponent === 0 ? 'zero' : exponent > 0 ? 'odd' : 'reciprocal';
-      if (kind !== 'zero' && isAtom(a)) return signed(kind, a, n);
+      if (isAtom(a)) return signed(kind, a, n);
       const helper = helperFor(kind, a.type);
       return { op: 'call', type: e.type, fn: helper.name, args: [a, n], declRef: helper };
     };

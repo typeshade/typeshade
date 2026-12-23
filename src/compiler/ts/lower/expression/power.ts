@@ -1,9 +1,6 @@
 import type { BinaryExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { isF64, isScalar } from '../../../../core/ir/types.js';
-import { withIntegerExponent } from '../../../../core/ir/written-power.js';
-import { constantExponentOfRunTimeBase } from '../../loop-bound/const-proofs.js';
-import type { LoweringScope } from '../../context.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { authorTypeText } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -53,7 +50,6 @@ export function lowerPower(
   writtenExponent: Expr,
   node: BinaryExpression,
   sourceFile: SourceFile,
-  scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const [left, right] = widenBesideScalarDouble(writtenBase, writtenExponent);
@@ -86,5 +82,5 @@ export function lowerPower(
     fn: 'pow',
     args: [left, right],
   };
-  return withIntegerExponent(call, constantExponentOfRunTimeBase(left, right, scope));
+  return call;
 }

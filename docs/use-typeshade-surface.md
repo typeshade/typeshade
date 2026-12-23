@@ -1013,13 +1013,15 @@ that falls through. A path that reaches the end with no `return` and no `discard
 as `pow(i32, i32)`, which neither compiler accepts.
 
 WGSL and GLSL ES 3.00 leave `pow` undefined for a negative base. So a constant integer exponent
-`n` of `a ** n` and of `Math.pow(a, n)`, a literal, a constant or a vector splat, is written in a
-form that every base has. A constant base with a constant exponent keeps `pow(a, n)`. An even `n` is `pow(abs(a), n)`. An odd `n` is
+`n` of `a ** n` and of `Math.pow(a, n)` is written in a form that a negative base has. `n` is
+constant when the compiler knows its value after optimization: a literal, a constant, a vector
+splat, or the counter of an unrolled loop. An even `n` is `pow(abs(a), n)`. An odd `n` is
 `sign(a) * pow(abs(a), n)`, and a negative odd `n` takes the sign from `step(0., a)`, so that
-`a = 0.` stays infinite and not NaN. `n = 1` is `a` and `n = 0` is `1`. `a` runs once: an operand
-that is not a name goes through a helper function. An `a` that is never negative (`abs(x)`,
+`a = 0.` does not become NaN. `n = 1` is `a` and `n = 0` is `1`. `a` runs once: where the form
+names `a` twice, or drops it, an `a` that is more than a read goes through a helper function. An `a` that is never negative (`abs(x)`,
 `sqrt(x)`, `x * x`, `max(x, 0.)`, and such) keeps `pow(a, n)`. An exponent that is not an integer,
-or that the run decides, is `pow(a, n)` as WGSL has it.
+that the run decides, or that differs from lane to lane (`v ** vec2(2., 3.)`), is `pow(a, n)` as
+WGSL has it, and a negative base is still undefined there.
 
 `transpose` applies to every matrix shape and `determinant` to the square ones; §40 has the
 table.
@@ -6395,8 +6397,8 @@ and a sweep of all 278 legal exponents against a WGSL driver found no disagreeme
 part from the oracle. The CPU tiers give ECMA-262's table: `(-2) ** 3` is -8, `1 ** Infinity`
 is NaN, `NaN ** 0` is 1, `(-0) ** 3` is -0 and `(-0) ** -1` is -Infinity. WGSL leaves x < 0,
 x = 1 with an infinite y and an infinite x with y = 0 outside its domain, and GLSL ES 3.00
-leaves x < 0, and x = 0 with y <= 0, undefined. A constant integer y does not reach x < 0: the emit
-takes `abs(x)` and restores the sign (§10). Inside WGSL's domain, the bound inherited from
+leaves x < 0, and x = 0 with y <= 0, undefined. A constant integer y, the same in every
+lane, does not reach x < 0: the emit takes `abs(x)` and restores the sign (§10). Inside WGSL's domain, the bound inherited from
 exp2(y * log2(x)) does not hold an infinite result, and no target is held to the sign of a zero.
 Measured on 2026-11-10 on Chromium 153.0.8010.12, Tint at run time and WebGL2 (ANGLE), both over
 SwiftShader Vulkan, with the operands read from a buffer, eleven special pairs part (Amendment A4

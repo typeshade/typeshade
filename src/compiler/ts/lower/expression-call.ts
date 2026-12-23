@@ -65,7 +65,7 @@ import { unknownNameSentence } from '../unknown-names.js';
 import { checkMathArgs } from './math-args.js';
 import { crossedClampBounds } from '../loop-bound/const-proofs.js';
 import { lowerSlice, takesSlice } from './expression-call/array-slice.js';
-import { finishBuiltinCall } from './expression-call/finish-call.js';
+import { crossedClampAsMinMax } from './expression-call/crossed-clamp.js';
 import { isConsoleMethod } from '../../../core/console.js';
 import { BIT_CALLS, TEXTURE_CALLS } from '../builtin-names.js';
 import { numberPredicateSentence } from '../unknown-sentences.js';
@@ -617,5 +617,5 @@ export function lowerCall(
     fn: divergentIntegerId(intrinsicId, loweredArgs[0]?.type, type),
     args: loweredArgs,
   };
-  return finishBuiltinCall(call, crossed, scope);
+  return crossed ? crossedClampAsMinMax(call) : call;
 }

@@ -372,6 +372,6 @@ class FnTransform {
       throw refuse(
         `"${this.f.name}" passes a value that depends on the parameter to ${e.fn}(), which has no derivative rule`,
       );
-    return rule(e.args, ts, e.type, e);
+    return rule(e.args, ts, e.type);
   }
 }

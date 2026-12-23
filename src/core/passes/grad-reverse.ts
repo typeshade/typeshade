@@ -1430,7 +1430,7 @@ class Reverse {
     args.forEach((x, i) => {
       if (!this.act(x)) return;
       const d = args.map((_, j) => (j === i ? a : null));
-      const c = rule(args, d, T, e);
+      const c = rule(args, d, T);
       if (c !== null) this.acc(x, unb(c, x.type), out);
     });
   }

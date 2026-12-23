@@ -43,7 +43,7 @@ const NEVER_NEGATIVE: ReadonlySet<string> = new Set(
 
 export function isNonNegative(e: Expr, facts: SignFacts): boolean {
   const of = (x: Expr): boolean => isNonNegative(x, facts);
-  if (constValue(e, facts.env)?.every((v) => v >= 0)) return true;
+  if (constValue(e, facts.env)?.every((v) => v >= 0 && Number.isFinite(v))) return true;
   const elem = e.type.kind === 'scalar' ? e.type.scalar : e.type.kind === 'vec' ? e.type.elem : '';
   if (elem === 'u32' || elem === 'bool') return true;
   if (elem === 'i32' || e.type.kind === 'mat') return false;
@@ -68,7 +68,7 @@ export function isNonNegative(e: Expr, facts: SignFacts): boolean {
       if (e.fn === 'dot') return sameAtom(a!, b!);
       if (e.fn === 'max') return of(a!) || of(b!);
       if (e.fn === 'min') return of(a!) && of(b!);
-      if (e.fn === 'clamp') return of(b!);
+      if (e.fn === 'clamp') return of(b!) && of(e.args[2]!);
       if (e.fn === 'pow') return of(a!);
       return (e.fn === 'f32' || e.fn === 'f16') && of(a!);
     }

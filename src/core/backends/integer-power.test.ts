@@ -1,4 +1,4 @@
-// Verifies: Rule 1.3, Rule 1.6 (docs/language-design.md; traced in reqs/).
+// Verifies: Rule 1.3 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../../testing/both-halves.js';
@@ -29,7 +29,7 @@ const count = (text: string, needle: string): number => text.split(needle).lengt
 
 const written = (n: number, a: string): string => {
   const e = n.toFixed(1);
-  if (n === 0) return `_pow_zero_f32(${a}, ${e})`;
+  if (n === 0) return 'return 1.0;';
   if (n === 1) return `return ${a};`;
   if (n % 2 === 0) return `pow(abs(${a}), ${e})`;
   if (n > 0) return `(sign(${a}) * pow(abs(${a}), ${e}))`;
@@ -98,9 +98,31 @@ export function m(v: vec3): vec3 { return v ** vec3(2.0) + v ** vec3(3.0) + v **
     }
   });
 
-  it('leaves a constant base with a constant exponent', () => {
-    const { wgsl } = emitted(shader('const b = 0.5 - 1.0; return b ** 2.0 + x;'));
-    expect(wgsl).not.toContain('abs(');
+  it('takes a negative constant base', () => {
+    for (const [body, value] of [
+      ['const b = -2.0; return b ** 3.0 + x;', -8],
+      ['return (-2.0) ** 2.0 + x;', 4],
+    ] as const) {
+      const { wgsl, glsl, read } = emitted(shader(body));
+      for (const text of [wgsl, glsl]) {
+        expect(text).not.toContain('pow(-2.0');
+        expect(text).toContain('pow(abs(-2.0), ');
+      }
+      expect(read.result.eval('m', [0])).toBe(value);
+    }
+  });
+
+  it('takes an exponent that only the optimizer makes constant', () => {
+    for (const body of [
+      'const p = [2.0, 3.0]; return x ** p[1] + x ** 3.0;',
+      'let s = 0.0; for (let i = 0; i < 4; i++) { s += x ** i; } return s + x ** 3.0;',
+    ]) {
+      const { wgsl, glsl } = emitted(shader(body));
+      for (const text of [wgsl, glsl]) {
+        expect(text).toContain('(sign(x) * pow(abs(x), 3.0))');
+        expect(text).not.toContain('pow(x, ');
+      }
+    }
   });
 
   it('takes the constant exponent through an inlined parameter base', () => {
@@ -134,6 +156,12 @@ describe('a base that is never negative keeps pow(a, n)', () => {
     '(x * x)',
     'saturate(x)',
     'clamp(x, 0.0, 1.0)',
+    'dot(vec2(x), vec2(x))',
+    '(abs(x) / 2.0)',
+    '(abs(x) ** 1.5)',
+    '(x > 0.0 ? abs(x) : 1.0)',
+    'abs(vec2(x, 1.0)).x',
+    'vec2(abs(x), 1.0)[0]',
     'max(x, 0.0)',
     'min(abs(x), 4.0)',
     '(x * x + 1.0)',
@@ -172,7 +200,14 @@ export function m(i: ${type}): f32 { return f32(i * i) ** 3.0; }
   });
 
   it('does not take a possibly negative one', () => {
-    for (const base of ['min(x, 0.0)', 'max(x, -1.0)', '(x * -x)', '(x - 1.0)']) {
+    for (const base of [
+      'min(x, 0.0)',
+      'max(x, -1.0)',
+      'clamp(x, 0.0, x)',
+      'max(x, (-2.0) ** 3.0)',
+      '(x * -x)',
+      '(x - 1.0)',
+    ]) {
       const { wgsl } = emitted(shader(`return ${base} ** 2.0;`));
       expect(wgsl, base).toContain('pow(abs(');
     }
@@ -202,6 +237,12 @@ function g(x: f32): f32 { seen += 1.0; return x; }`;
       expect(count(text, 'sin(x)')).toBe(1);
       expect(text).toContain('_pow_odd_f32(sin(x), 3.0)');
     }
+  });
+
+  it('sends a vector expression through a helper of its type', () => {
+    const { wgsl } = emitted(shader('return (sin(vec2(x)) ** vec2(3.0)).x;'));
+    expect(wgsl).toContain('fn _pow_odd_vec2f32(');
+    expect(count(wgsl, 'sin(')).toBe(1);
   });
 
   it('gives the helper a name the module does not use', () => {
