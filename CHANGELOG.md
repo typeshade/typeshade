@@ -1299,6 +1299,12 @@ path reaches the end of its body without a "return". Return a value on every pat
 read-only resource.` or `Cannot assign to "t" — it is declared with const.` A writable target keeps
   `TS8099`. The change adds 0 bytes to each bundle.
 
+- **An enum member that names an earlier member reads that member** (#3207; Rule 6.3, surface
+  `enum`). With `const q: i32 = 1000;` in the file, `enum E { q = 3, u = q + 1 }` gave `E.u` the
+  value 1001 with no diagnostic, where TypeScript gives 4. The same holds for an alias of `Math`,
+  for a second enum with a member of the same name, and for a constant after the enum: `const k = q
+  - 1` there read the member. A member of an earlier declaration of the same enum is read too. A
+name of a member that stands later is refused (`TS8003`), where the constant of the file was read.
 - **`mix` of a vector of doubles refuses a scalar as its second argument** (bug fix, Rule 5.3, Rule 12.7
   and surface section 10; finding OUT-D22 of `docs/audits/2026-12-outer-duplication.md`). Before,
   `mix(d2, f, f)` with a `vec2f64` `d2` and an `f32` `f` compiled, and the editor drew `typescript 2769`.
