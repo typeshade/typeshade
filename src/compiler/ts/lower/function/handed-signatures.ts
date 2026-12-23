@@ -7,6 +7,7 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { captureArguments } from '../local-functions/captures.js';
 import { skipParens } from './return-checks.js';
 import { writtenArgumentsOf } from '../../syntax/written-arguments.js';
+import { namedCallee } from '../local-functions/named-callee.js';
 
 export type HandedSignature = { params: readonly ShaderType[]; ret: ShaderType };
 
@@ -23,7 +24,7 @@ export function handedSignatures(
     const arg = writtenArgumentsOf(node)[i];
     const x = arg === undefined ? undefined : skipParens(arg);
     if (x === undefined || !isIdentifier(x)) continue;
-    const decl = scope.resolveCallee(x.text);
+    const decl = namedCallee(x, scope);
     if (decl === undefined) continue;
     if (captureArguments(decl, x.text, x, sourceFile, scope, []) === undefined) continue;
     if (!scope.calleeReady(decl, x, sourceFile, diagnostics)) continue;

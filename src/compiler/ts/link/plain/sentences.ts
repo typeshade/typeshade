@@ -29,6 +29,14 @@ export function writeSentence(read: Read): string {
   return `${named(read)} is a constant of a plain TypeScript file, and a shader cannot write it.`;
 }
 
+export function writtenAfterNamingSentence(name: string, read: Read): string {
+  return (
+    `"${name}" may name the object of ${named(read)}, a constant of a plain TypeScript file, ` +
+    `and the function writes an object after that. A shader cannot write that constant, and one ` +
+    `object under two names is not supported yet (change 0142, stage 2).`
+  );
+}
+
 export function computedKeySentence(read: Read): string {
   return (
     `Reading a field of ${named(read)} by a computed key is not supported yet. ` +
@@ -38,6 +46,25 @@ export function computedKeySentence(read: Read): string {
 
 export function wholeObjectSentence(read: Read): string {
   return `${named(read)} is an object, and reading it as a whole is not supported yet. Read one field of it.`;
+}
+
+export function fieldNameSentence(read: Read, key: string): string {
+  return `${named(read)} has a field "${key}", and a field of that name is not supported yet.`;
+}
+
+export function noStructSentence(read: Read): string {
+  return (
+    `${named(read)} is an object, and the compiler finds no one struct of the program for its ` +
+    `fields. Reading it as a whole here is not supported yet.`
+  );
+}
+
+export function misfitSentence(read: Read, value: string, type: string): string {
+  return `${named(read)} is ${value}, which a field of type ${type} cannot hold.`;
+}
+
+export function nestedListSentence(read: Read): string {
+  return `${named(read)} is a list of lists, which is not supported yet.`;
 }
 
 export function objectListSentence(read: Read): string {
