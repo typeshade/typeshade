@@ -14660,8 +14660,8 @@ them; a result may also be `void`. A struct, an array, a texture and a sampler a
 yet: pass the fields or the elements. `f64` is refused: declare the parameter `f32` and pass
 `f32(x)`.
 
-A function with a value constructor's name (`f32`, `vec2`, `array`) is refused, since a call of it
-builds a value and never reaches the host.
+A host function with a value constructor's name (`f32`, `vec2`, `array`) is not supported yet: give
+it another name in the host's text and here.
 
 **A global.** The type of an `extern<T>` is one of the types of a parameter. It is read-only: an
 assignment, `+=`, `++` or a write of a component is `TS8005`. `declare let`, `group<G, extern<T>>`
