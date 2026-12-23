@@ -1,0 +1,202 @@
+// Verifies: Rule 4.2 (docs/language-design.md; traced in reqs/).
+
+import { describe, expect, it } from 'bun:test';
+import { SHADE_DTS } from '../../../language-service/ambient.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { isLibraryTypeName } from '../type-map.js';
+import { builtinDeclarationSentence } from './builtin-declarations.js';
+
+const U = '"use typeshade";\n';
+
+const refuses = (source: string, ...names: readonly string[]): void => {
+  bothRefuse(U + source, 'TS8099', names.map(builtinDeclarationSentence));
+};
+
+const takes = (source: string): string | undefined => bothTake(U + source).result.wgsl;
+
+const READ_BY_THE_BUILTIN = [
+  'bool',
+  'f32',
+  'f64',
+  'i32',
+  'u32',
+  'sampler',
+  'sampler_comparison',
+  ...['2d', '2d_array', 'cube', 'cube_array', 'multisampled_2d'].map((s) => `texture_depth_${s}`),
+  ...[2, 3, 4].flatMap((n) => ['', 'b', 'i', 'u', 'f', 'd', 'f64'].map((s) => `vec${n}${s}`)),
+  ...[2, 3, 4].flatMap((n) => [`mat${n}`, ...[2, 3, 4].map((m) => `mat${n}x${m}`)]),
+  ...[2, 3, 4].flatMap((n) => [2, 3, 4].map((m) => `mat${n}x${m}f`)),
+];
+
+const declaredByTheLibrary = [
+  ...new Set(
+    [...SHADE_DTS.matchAll(/^\s*(?:declare\s+)?(?:interface|type|class|enum)\s+(\w+)/gm)].map(
+      (m) => m[1]!,
+    ),
+  ),
+].sort();
+
+describe('every type name of the ambient library, declared in a module', () => {
+  it('is a name the shared question knows', () => {
+    expect(declaredByTheLibrary.filter((name) => !isLibraryTypeName(name))).toEqual([]);
+  });
+
+  it('is refused when the builtin reads it, and is the struct of the file when not', () => {
+    const wrong = declaredByTheLibrary.filter((name) => {
+      const source = `${U}export interface ${name} { zz: f32 }\nexport function f(v: ${name}): f32 { return v.zz; }`;
+      const { compiler, editor } = bothHalves(source);
+      const attribute = name === 'builtin' || name === 'location';
+      const want =
+        attribute || READ_BY_THE_BUILTIN.includes(name)
+          ? [`typeshade TS8099: ${builtinDeclarationSentence(name)}`]
+          : [];
+      return JSON.stringify([compiler, editor]) !== JSON.stringify([want, want]);
+    });
+    expect(wrong).toEqual([]);
+  }, 90000);
+});
+
+describe('a declaration of a builtin type name in a module is refused once, on its name', () => {
+  it.each([
+    [
+      'an interface',
+      'export interface vec3 { q: f32 }\nexport function f(v: vec3): f32 { return v.q; }',
+      'vec3',
+    ],
+    [
+      'a class used as a type',
+      'class f32 { q: i32 = 0 }\nexport function g(a: f32): i32 { return a.q; }',
+      'f32',
+    ],
+    [
+      'a class used only as a value',
+      'export class vec3 { q: f32 = 0. }\nexport function f(): f32 { return new vec3().q; }',
+      'vec3',
+    ],
+    [
+      'an object type alias',
+      'export type mat3 = { q: f32 };\nexport function f(v: mat3): f32 { return v.q; }',
+      'mat3',
+    ],
+    [
+      'an alias of another type',
+      'export type vec3 = vec2f;\nexport function f(a: vec3): f32 { return a.x; }',
+      'vec3',
+    ],
+    ['an enum', 'export enum f32 { A }\nexport function f(a: f32): f32 { return a; }', 'f32'],
+    [
+      'an exported class of the default',
+      'export default class vec3 { q: f32 = 0. }\nexport function f(v: vec3): f32 { return v.q; }',
+      'vec3',
+    ],
+    [
+      'a declaration exported by name',
+      'interface vec3 { q: f32 }\nexport type { vec3 };\nexport function f(): f32 { return 1.; }',
+      'vec3',
+    ],
+    [
+      'a declaration no line uses',
+      'export interface vec3 { q: f32 }\nexport function f(): f32 { return 1.; }',
+      'vec3',
+    ],
+    [
+      'a handle name',
+      'export interface sampler { q: f32 }\nexport function f(a: sampler): f32 { return a.q; }',
+      'sampler',
+    ],
+    [
+      'a generic class of a vector',
+      'export class vec3<T> { q: f32 = 0. }\nexport function f(a: vec3<f32>): f32 { return a.q; }',
+      'vec3',
+    ],
+    [
+      'a generic interface of a vector',
+      'export interface vec2<T> { q: T }\nexport function f(): f32 { return 1.; }',
+      'vec2',
+    ],
+    [
+      'a generic alias',
+      'export type array<T> = T;\nexport function f(a: array<f32>): f32 { return a; }',
+      'array',
+    ],
+    [
+      'a generic alias no line uses',
+      'export type Map<K, V> = K;\nexport function f(): f32 { return 1.; }',
+      'Map',
+    ],
+    [
+      'the builtin attribute name',
+      'export interface builtin { q: f32 }\nexport function f(a: builtin): f32 { return a.q; }',
+      'builtin',
+    ],
+    [
+      'the location attribute name',
+      'export type location = f32;\nexport function f(a: location): f32 { return a; }',
+      'location',
+    ],
+    [
+      'a type parameter builtin',
+      'export function g<builtin>(a: builtin): builtin { return a; }\nexport function f(): f32 { return g(1.); }',
+      'builtin',
+    ],
+    [
+      'a type parameter location',
+      'export class B<location> { a: f32 = 0. }\nexport function f(): f32 { return 1.; }',
+      'location',
+    ],
+  ])('%s', (_name, source, declared) => {
+    refuses(source, declared);
+  });
+
+  it('refuses each of two declarations of a file', () => {
+    refuses(
+      'export interface vec3 { q: f32 }\nexport type f32 = i32;\nexport function f(v: vec3): f32 { return v.q; }',
+      'vec3',
+      'f32',
+    );
+  });
+});
+
+describe('what stays taken', () => {
+  it.each([
+    'export interface array { q: f32 }\nexport function f(a: array): f32 { return a.q; }',
+    'export interface uniform { q: f32 }\nexport function f(a: uniform): f32 { return a.q; }',
+    'export class array<T> { x: f32 = 0. }\nexport function f(a: array<f32>): f32 { return a.x; }',
+    'export enum array { A }\nexport function f(): i32 { return i32(array.A); }',
+    'export function g<vec3>(a: vec3): vec3 { return a; }\nexport function f(): f32 { return g(1.); }',
+    'export namespace vec3 { export const a: f32 = 1.; }\nexport function f(): f32 { return vec3.a; }',
+    'export function vec3(): f32 { return 1.; }\nexport function f(): f32 { return vec3(); }',
+  ])('%s', (source) => {
+    takes(source);
+  });
+
+  const plain = takes('export function f(a: vec3f): f32 { return a.x; }');
+
+  it.each([
+    'export type vec3 = vec3f;\nexport function f(a: vec3): f32 { return a.x; }',
+    'type A = vec3f;\ntype vec3 = A;\nexport function f(a: vec3): f32 { return a.x; }',
+    'type vec3 = B;\ntype B = C;\ntype C = vec3f;\nexport function f(a: vec3): f32 { return a.x; }',
+  ])('%s', (source) => {
+    expect(takes(source)).toBe(plain!);
+  });
+
+  it('takes an alias of number as f32', () => {
+    expect(takes('export type f32 = number;\nexport function f(a: f32): f32 { return a; }')).toBe(
+      takes('export function f(a: f32): f32 { return a; }')!,
+    );
+  });
+});
+
+describe('what has a sentence of its own gets no second one', () => {
+  it.each([
+    'export namespace N { export interface vec3 { q: f32 } }\nexport function f(): f32 { return 1.; }',
+    'declare global { interface vec3 { q: f32 } }\nexport function f(): f32 { return 1.; }',
+    'export type vec3 = vec3;\nexport function f(): f32 { return 1.; }',
+    'export function f(): f32 { interface vec3 { q: f32 } return 1.; }',
+  ])('%s', (source) => {
+    const { compiler, editor } = bothHalves(U + source);
+    expect(compiler).toHaveLength(1);
+    expect(editor).toEqual([...compiler]);
+    expect(compiler[0]).not.toContain('builtin type name');
+  });
+});

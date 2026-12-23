@@ -128,7 +128,7 @@ const MAT_SHAPE: Readonly<Record<string, readonly [2 | 3 | 4, 2 | 3 | 4]>> = Obj
 
 const spell = (t: ShaderType): string => authorTypeName(t) ?? typeKey(t);
 
-const HANDLE_MAP: Readonly<Record<string, ShaderType>> = {
+export const HANDLE_MAP: Readonly<Record<string, ShaderType>> = {
   sampler: samplerT,
   sampler_comparison: samplerComparisonT,
   texture_depth_2d: textureDepth2dT,
@@ -484,6 +484,9 @@ function mapType(
       const bound = boundTypeArgument(name);
       if (bound !== undefined) return bound;
     }
+    if (name !== undefined && refusedTypesOf(sourceFile)?.has(name) === true) {
+      return undefined;
+    }
     if (name !== undefined && HANDLE_MAP[name]) {
       if (typeNode.typeArguments && typeNode.typeArguments.length > 0) {
         pushDiag(diagnostics, sourceFile, typeNode, `${name} takes no type argument.`);
@@ -496,9 +499,6 @@ function mapType(
       return mapGenericClass(written, typeNode, sourceFile, diagnostics, (a, into) =>
         mapType(a, sourceFile, into, resolving),
       );
-    }
-    if (name !== undefined && refusedTypesOf(sourceFile)?.has(name) === true) {
-      return undefined;
     }
     if (typeNode.typeArguments && typeNode.typeArguments.length > 0) {
       return mapGeneric(name, typeNode, sourceFile, diagnostics, resolving, sizeOverrides);

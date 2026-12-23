@@ -66,6 +66,7 @@ import { linkedCompileOf, noteLinkedCompile } from './source-file/linked-compile
 import { hasModuleReference } from './link.js';
 import type { HostedCompile, ProgramCompile, ProgramOptions } from './source-file/program-types.js';
 import { checkBuiltinTypeForms } from './builtin-type-form.js';
+import { refuseBuiltinDeclarations } from './type-map/builtin-declarations.js';
 import { giveEntryLocations } from './entry-locations.js';
 import { withWrittenStructs } from './written-context.js';
 import type { CollectedStruct } from './struct-model.js';
@@ -263,6 +264,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   analyzeSemantics(sourceFile, diagnostics);
   const enables = collectEnables(sourceFile, diagnostics);
   refuseStageCalls(sourceFile, diagnostics);
+  refuseBuiltinDeclarations(sourceFile, diagnostics, options.refusedNames);
   checkBuiltinTypeForms(sourceFile, diagnostics);
   const structs = collectStructs(sourceFile, diagnostics, symbols);
   const bindings = collectBindings(
