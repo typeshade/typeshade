@@ -14235,8 +14235,14 @@ configuration is data and holds no function.
   before its first statement: `Cannot evaluate "vs": it uses "hostProject", which the host
   supplies. Pass an implementation: compile(source, { externs: { hostProject: (p, height) => … } }).`
   A function that reaches no such symbol runs.
-- A key that the module does not declare is a `TypeError`, and so is a function for a global or a
-  value for a function.
+- A key that no file of the program declares is a `TypeError`, and so is a function for a global or
+  a value for a function. A name that a file declares and the program does not use is taken, so one
+  table serves every shader that imports one library of declarations.
+- `externs` reads the object's own enumerable properties, so the methods of a class instance do not
+  count.
+- `eval` passes arguments to a host function in its own precision, `f64` by default, and only a
+  result is rounded to `f32`.
+- A host function that calls into the same CPU module shares that module's variables.
 
 **Not supported yet.** `compile().glsl.library` for a module that uses a host symbol, and a build
 for `typeshade/runtime` (`packModule()`, the bundler plugin) of such a module. The runtime makes

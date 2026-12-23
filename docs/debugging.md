@@ -700,6 +700,12 @@ A launch configuration is data and holds no function, so the CPU implementation 
 symbol (`externs`, surface §79) goes in the third argument of `startDebugSessionFromConfig`,
 beside `consoleSink`, and in the options of `startDebugSession`. A run that reaches a symbol with
 no implementation throws when it starts.
+A statement with a host call whose order matters runs that call before the pause at the statement,
+into a temporary that the variables view shows as `_hs0`, as the emitted text does.
+
+A watch of a host global (`session.evaluate('g')`) gives its value from `externs`. Without a value it
+gives the sentence of a missing value. A watch that calls a host function, itself or through a
+helper, is not supported yet.
 
 ### 4.2 The invocation
 

@@ -87,6 +87,7 @@ export function startDebugSession(
   args: readonly CpuValue[] = [],
   opts?: DebugSessionOptions,
 ): DebugSession {
+  const host = hostRun(m, opts?.externs);
   m = validateForCpu(m);
   const unrounded = autoVars(m);
   const precision: CpuPrecision = opts?.precision ?? 'f32';
@@ -94,7 +95,6 @@ export function startDebugSession(
 
   const decl = prepared.funcs.find((f) => f.name === entry);
   if (!decl) throw new Error(`typeshade/debug: no function "${entry}" in module`);
-  const host = hostRun(prepared, opts?.externs);
   host?.check(entry);
 
   const filled = fillArgs(decl, args);

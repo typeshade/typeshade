@@ -8,6 +8,7 @@ import { alsoDeclares } from '../host-functions/refusals.js';
 import { isHostDeclaration } from '../host-functions/declaration.js';
 import { diagnosticInFile } from './host-diagnostic.js';
 import type { LinkProject } from './link-project.js';
+import type { ProgramFile } from './types.js';
 import { declaredNames, fixedNameOf } from './statements.js';
 
 function importBindings(statement: Statement): readonly Identifier[] {
@@ -37,3 +38,10 @@ export function refuseImportedHostNames(
     }
   }
 }
+
+export const hostNamesOf = (files: readonly ProgramFile[]): readonly string[] =>
+  files
+    .flatMap((f) => [...f.sf.statements])
+    .filter((s) => isHostDeclaration(s) || fixedNameOf(s) === 'host global')
+    .flatMap(declaredNames)
+    .map((id) => id.text);

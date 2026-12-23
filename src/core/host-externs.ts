@@ -1,9 +1,10 @@
 import type { CpuValue } from './cpu-runtime.js';
 import { cloneValue } from './cpu-runtime.js';
 import { authoredOf } from './host-spelling.js';
+import { eachExpr } from './ir/visit.js';
 import { noHostValue } from './host-value-error.js';
 import { convertIn, Misfit, type HostNumber, type HostType } from './host-values.js';
-import type { ExternFnDecl, ModuleDecl, ShaderType } from './ir/index.js';
+import type { Expr, ExternFnDecl, ModuleDecl, ShaderType } from './ir/index.js';
 import { hostSymbolsUsed, isExternFn, type ExternDecl } from './ir/host-functions.js';
 
 export type HostImplementations = Readonly<
@@ -17,6 +18,13 @@ export interface HostRun {
   call(name: string, args: readonly CpuValue[]): CpuValue;
   read(name: string): CpuValue;
   check(entry: string): void;
+  expect(label: string, e: Expr): void;
+}
+
+const declaredByProgram = new WeakMap<ModuleDecl, readonly string[]>();
+
+export function noteDeclaredHosts(m: ModuleDecl, names: readonly string[] | undefined): void {
+  if (names !== undefined) declaredByProgram.set(m, names);
 }
 
 const listed = (names: readonly string[]): string =>
@@ -61,10 +69,19 @@ function hostTypeOf(t: ShaderType, name: string): HostType {
   }
 }
 
+const isWhole = (t: HostType): boolean => {
+  const kind = t.k === 'num' ? t.t : t.k === 'vec' ? t.e : undefined;
+  return kind === 'i32' || kind === 'u32';
+};
+
+const unsigned = (v: CpuValue): CpuValue =>
+  Array.isArray(v) ? (v as number[]).map((x) => x + 0) : (v as number) + 0;
+
 function checked(t: ShaderType, v: unknown, name: string, must: string): CpuValue {
   const type = hostTypeOf(t, name);
   try {
-    return convertIn(type, v, '');
+    const value = convertIn(type, v, '');
+    return isWhole(type) ? unsigned(value) : value;
   } catch (e) {
     if (!(e instanceof Misfit)) throw e;
     const at = e.path === '' ? '' : `at ${e.path}, `;
@@ -76,19 +93,25 @@ function checked(t: ShaderType, v: unknown, name: string, must: string): CpuValu
 const declaredIn = (m: ModuleDecl): ReadonlyMap<string, ExternDecl> =>
   new Map((m.externs ?? []).map((x) => [authoredOf(x.name), x]));
 
-const what = (v: unknown): string =>
-  typeof v === 'function' ? 'a function' : Array.isArray(v) ? 'an array' : `a ${typeof v}`;
+function what(v: unknown): string {
+  if (v === null) return 'null';
+  if (Array.isArray(v)) return 'an array';
+  return typeof v === 'object' ? 'an object' : `a ${typeof v}`;
+}
 
 export function bindExterns(
   m: ModuleDecl,
   externs: HostImplementations | undefined,
 ): HostImplementations {
   const declared = declaredIn(m);
+  const elsewhere = new Set(declaredByProgram.get(m));
   const bound: [string, HostImplementations[string]][] = [];
   for (const [name, given] of Object.entries(externs ?? {})) {
     const x = declared.get(name);
     if (x === undefined) {
-      const known = declared.size === 0 ? 'no host symbol' : quoted([...declared.keys()].sort());
+      if (elsewhere.has(name)) continue;
+      const all = [...new Set([...declared.keys(), ...elsewhere])].sort();
+      const known = all.length === 0 ? 'no host symbol' : quoted(all);
       throw new TypeError(`externs names "${name}", and the module declares ${known}.`);
     }
     if (given === undefined) continue;
@@ -146,6 +169,10 @@ export function hostRun(
   const given = (name: string): HostImplementations[string] | undefined =>
     Object.hasOwn(bound, name) ? bound[name] : undefined;
   const reached = new Map<string, readonly string[]>();
+  const require = (label: string, used: Iterable<string>): void => {
+    const missing = [...used].filter((n) => given(n) === undefined).sort();
+    if (missing.length > 0) throw new Error(missingText(label, missing, declared));
+  };
   return {
     call(name, args) {
       const authored = authoredOf(name);
@@ -163,12 +190,18 @@ export function hostRun(
       return cloneValue(value as CpuValue);
     },
     check(entry) {
-      let missing = reached.get(entry);
-      if (missing === undefined) {
-        const used = hostSymbolsUsed(m, entry).map(authoredOf);
-        reached.set(entry, (missing = used.filter((n) => given(n) === undefined).sort()));
-      }
-      if (missing.length > 0) throw new Error(missingText(entry, missing, declared));
+      let used = reached.get(entry);
+      if (used === undefined)
+        reached.set(entry, (used = hostSymbolsUsed(m, entry).map(authoredOf)));
+      require(entry, used);
+    },
+    expect(label, e) {
+      const used = new Set<string>();
+      eachExpr(e, (x) => {
+        if (x.op === 'externref' && declared.has(authoredOf(x.name))) used.add(authoredOf(x.name));
+        if (x.op === 'call') for (const n of hostSymbolsUsed(m, x.fn)) used.add(authoredOf(n));
+      });
+      require(label, used);
     },
   };
 }
