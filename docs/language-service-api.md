@@ -522,6 +522,9 @@ position that lands in no identifier looks at the one ending exactly there. The 
 where an editor leaves the caret after typing it, so it is the position a reader is most often
 at. `nodeAtPosition` itself is unchanged, for the callers written against its half-open rule.
 
+A call of a generic function of the author shows the types that the compiler gives, in the hover and
+in signature help (`hover/generic-call.ts`). No line holds a literal type such as `1.5`.
+
 One text for one name (change 0201, Rule 12.7). A hover, a signature in signature help and a
 completion item's `detail` and `documentation` read one model of the name, `HoverName`
 (`src/language-service/hover/name-model.ts`), and one renderer (`render-name.ts`). A hover has

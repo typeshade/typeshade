@@ -624,6 +624,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **The editor shows the compiler's types at a call of a generic function** (Rule 12.7; change 0201, deviation 36). With `function gen<T>(x: T): T`, signature help of `gen(2)` showed `gen(x: 2): 2`, and the hover of `gen(1.5)` could show `gen<1.5>(x: 1.5): 1.5`. Both now show `gen(x: f32): f32`, or the type of the vector, the struct or the written type argument.
 - **A read stays before the call that writes what it reads** (#2627; OD-5). #2886 made `memberFold` and `unrollLoops` read the writes of a called function. Three faults of the same kind remained, and the default WGSL and GLSL computed a value that TypeScript does not. In `const h = heavy(x); const z = bump(q); if (q.a > 9.) { … h … }` the condition was also evaluated before `bump(q)`, to skip `heavy`, so `h` could be 0 in the branch that reads it (`guardProducers`). A function whose parameter has the name of a module variable, and that writes both, was recorded as writing one of them, so `const c = g; const z = named(q); return c;` read `g` after the call, and `g + named(q)` did so at every level. A copy of workgroup or `"read_write"` storage memory was read again after a barrier (`copyProp`, `memberFold`). A function with no barrier, and with no call that writes, compiles to the same bytes. `typeshade/emit` rises from 139359 to 139467 gzip bytes.
 
 - **A method of an object literal writes the caller's object** (#2902; OD-5, Rule 8.25). A method, a

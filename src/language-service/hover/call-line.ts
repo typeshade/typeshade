@@ -40,7 +40,7 @@ export interface SelectedForm {
   readonly declaration: SignatureDeclaration | undefined;
 }
 
-function spelledType(view: ProgramView, type: Type, at: Node): string {
+export function spelledType(view: ProgramView, type: Type, at: Node): string {
   return (
     readViewName(view, type, at) ?? tidyTypeText(doubleQuoted(view.checker.typeToString(type, at)))
   );

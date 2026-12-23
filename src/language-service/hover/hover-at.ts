@@ -15,6 +15,8 @@ import { abstractConstLine } from './abstract-const-line.js';
 import { bindingLine, resourceBindingLine } from './binding-line.js';
 import { isReferenceParam, referenceLine, declarationLine } from './declaration-line.js';
 import { builtinNameAtNode } from './builtin-hover.js';
+import { callOf } from './call-types.js';
+import { genericHoverLine } from './generic-call.js';
 import { earlyHoverName } from './early-name.js';
 import { entryLocationLines } from './entry-location-lines.js';
 import { importedSymbolOf } from './imported-symbol.js';
@@ -103,6 +105,17 @@ export function getHover(
           : writtenParams(sourceFile, shown.start, program, shown, struct);
     return declarationLine(shown, moduleVar, struct, params, owner);
   };
+  const genericLine = (): string | undefined => {
+    const call = isIdentifier(node) ? callOf(node) : undefined;
+    return call === undefined
+      ? undefined
+      : genericHoverLine(
+          { view, sourceFile, analysis, uri: fileName, tree },
+          call,
+          (node as Identifier).text,
+          quickInfo.display,
+        );
+  };
   const display =
     abstractConstLine(
       node,
@@ -125,6 +138,7 @@ export function getHover(
       struct,
     ) ??
     line() ??
+    genericLine() ??
     quickInfo.display;
   const resource =
     imported?.binding !== undefined

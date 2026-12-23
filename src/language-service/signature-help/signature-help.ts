@@ -1,4 +1,4 @@
-import type { Node } from 'typescript/ast';
+import type { CallExpression, Node } from 'typescript/ast';
 import { SyntaxKind } from 'typescript/ast';
 import {
   isCallExpression,
@@ -8,8 +8,11 @@ import {
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
 import { SignatureKind } from 'typescript/sync';
-import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
+import { normalizeSourcePath } from '../../compiler/ts/specifier.js';
 import { STAGE_CALLEES } from '../../compiler/ts/stage-call.js';
+import { genericCallAt, genericSignature, type GenericCallContext } from '../hover/generic-call.js';
+import { parameterText } from '../hover/forms.js';
+import type { DocumentAnalysisEntry } from '../service/document-analyses.js';
 import type { ProgramView } from '../session/program-view.js';
 import type { TypeshadeSignatureHelp } from '../types.js';
 import { activeSignatureIndex } from './active-signature.js';
@@ -68,12 +71,33 @@ function helpFrom(
   };
 }
 
+function instantiated(
+  candidate: SignatureCandidate,
+  name: string,
+  context: GenericCallContext,
+  invocation: CallExpression,
+): SignatureCandidate {
+  const found = genericCallAt(context, invocation);
+  if (found === undefined) return candidate;
+  return {
+    ...candidate,
+    label: genericSignature(name, found),
+    parameters: candidate.parameters.map((parameter, i) => ({
+      ...parameter,
+      label:
+        found.parameters[i] === undefined ? parameter.label : parameterText(found.parameters[i]!),
+    })),
+  };
+}
+
 function argumentHelp(
   view: ProgramView,
   list: ArgumentsAt,
-  analysis: CompileTsSourceResult | undefined,
+  uri: string,
+  entry: DocumentAnalysisEntry | undefined,
 ): TypeshadeSignatureHelp | undefined {
   const { invocation, argumentIndex, argumentCount } = list;
+  const analysis = entry?.analysis;
   if (isStageCall(view, invocation)) return undefined;
   if (isCallExpression(invocation)) {
     const attribute = attributeCallName(view, invocation);
@@ -111,7 +135,26 @@ function argumentHelp(
           selectedIndex: () => activeSignatureIndex(candidates(), resolved, argumentCount),
         });
   if (builtin !== undefined) return builtin;
-  const all = candidates();
+  const found = candidates();
+  const all =
+    entry === undefined || !isCallExpression(invocation)
+      ? found
+      : found.map((candidate) =>
+          candidate.signature.id === resolved.id
+            ? instantiated(
+                candidate,
+                name,
+                {
+                  view,
+                  sourceFile: invocation.getSourceFile(),
+                  analysis: entry.analysis,
+                  uri: normalizeSourcePath(uri),
+                  tree: entry.tree,
+                },
+                invocation,
+              )
+            : candidate,
+        );
   return helpFrom(all, activeSignatureIndex(all, resolved, argumentCount), argumentIndex);
 }
 
@@ -119,12 +162,12 @@ export function getSignatureHelp(
   view: ProgramView,
   uri: string,
   offset: number,
-  analysis?: CompileTsSourceResult,
+  entry?: DocumentAnalysisEntry,
 ): TypeshadeSignatureHelp | undefined {
   const sourceFile = view.sourceFile(uri);
   const list = sourceFile === undefined ? undefined : argumentListAt(sourceFile, offset);
   if (list === undefined) return undefined;
   if (list.kind === 'typeArguments') return typeArgumentHelp(view, list);
   if (list.kind === 'contextual') return contextualHelp(view, list);
-  return argumentHelp(view, list, analysis);
+  return argumentHelp(view, list, uri, entry);
 }
