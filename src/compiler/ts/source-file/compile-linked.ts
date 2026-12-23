@@ -139,7 +139,7 @@ function compileLinkedText(
     };
   };
   const located = locateProgramErrors({
-    entry,
+    entryName: parsed.hostName,
     linked,
     linkedSource: sourceFile,
     roots: new Set([parsed.hostName, ...(options.roots ?? []).map((r) => r.fileName)]),

@@ -76,7 +76,7 @@ function declaresModuleName(node: Node): boolean {
 }
 
 export function locateProgramErrors(input: {
-  readonly entry: SourceFile;
+  readonly entryName: string;
   readonly linked: LinkedProgram;
   readonly linkedSource: SourceFile;
   readonly roots: ReadonlySet<string>;
@@ -86,7 +86,7 @@ export function locateProgramErrors(input: {
   readonly optionsKey: string;
   readonly projected: ProjectedInsertions | undefined;
 }): TsCompilerDiagnostic[] {
-  const { entry, linked, linkedSource, roots, errors } = input;
+  const { entryName, linked, linkedSource, roots, errors } = input;
   const files = new Map(linked.files.map((f) => [f.name, f]));
 
   let renames: ReadonlyMap<string, string> | undefined;
@@ -148,8 +148,8 @@ export function locateProgramErrors(input: {
     ownKeys.set(file.name, key);
     return key;
   };
-  const outermost = !OWN_PROGRAMS_RUNNING.has(entry.fileName);
-  if (outermost) OWN_PROGRAMS_RUNNING.add(entry.fileName);
+  const outermost = !OWN_PROGRAMS_RUNNING.has(entryName);
+  if (outermost) OWN_PROGRAMS_RUNNING.add(entryName);
   const ownMistake = (
     file: LinkedFile,
     said: TsCompilerDiagnostic,
@@ -205,7 +205,7 @@ export function locateProgramErrors(input: {
       const said = written(placed.message);
       const mapped = { ...placed, message: said };
       setCauses(mapped, causes);
-      if (mapped.category !== 'error' || site === undefined || mapped.fileName === entry.fileName) {
+      if (mapped.category !== 'error' || site === undefined || mapped.fileName === entryName) {
         out.push(mapped);
         continue;
       }
@@ -224,7 +224,7 @@ export function locateProgramErrors(input: {
         if (!chain.some((c) => c.file === place.file)) chain.push(place);
       }
       const top = chain[chain.length - 1];
-      ways ??= importWays(entry, linked, edges);
+      ways ??= importWays(entryName, linked, edges);
       for (const step of ways(top?.file.name ?? site.name, top?.start)) {
         if (step.file === site || chain.some((c) => c.file === step.file)) continue;
         chain.push(step);
@@ -246,14 +246,14 @@ export function locateProgramErrors(input: {
         const reached = reachedFrom(file.name);
         const holdsBoth =
           reached.has(site.name) && causes.some(({ fileName }) => reached.has(fileName));
-        if (file === site || reached.has(entry.fileName) || !holdsBoth) continue;
+        if (file === site || reached.has(entryName) || !holdsBoth) continue;
         told ??= ownMistake(file, mapped, undefined, causes);
       }
       let sentence = told?.sentence ?? mapped.message;
       const owner =
         placeIn(told?.place) ??
         chain.find((c) => {
-          if (c.file.name === entry.fileName) return true;
+          if (c.file.name === entryName) return true;
           const reported = ownMistake(c.file, mapped, placeOf(c), causes);
           sentence = reported?.sentence ?? sentence;
           return reported !== undefined;
@@ -315,6 +315,6 @@ export function locateProgramErrors(input: {
     }
     return out;
   } finally {
-    if (outermost) OWN_PROGRAMS_RUNNING.delete(entry.fileName);
+    if (outermost) OWN_PROGRAMS_RUNNING.delete(entryName);
   }
 }

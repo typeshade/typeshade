@@ -203,6 +203,23 @@ export function cs(i: builtin<"global_invocation_id">): void {}
     }
   });
 
+  it('takes a value that two names lead through one barrel, or through two files', () => {
+    const barrel: Readonly<Record<string, string>> = {
+      '/p/base.shade.ts': `${USE}export const G: f32 = 2.;\n`,
+      '/p/renames.shade.ts': `${USE}import { G as BASE } from "./index.shade.ts";\nexport { BASE };\n`,
+      '/p/index.shade.ts': `${USE}export * from "./base.shade.ts";\nexport * from "./renames.shade.ts";\n`,
+      '/p/a.shade.ts': `${USE}export { H as Q } from "./b.shade.ts";\nexport const G: f32 = 2.;\n`,
+      '/p/b.shade.ts': `${USE}export { G as H } from "./a.shade.ts";\n`,
+    };
+    for (const read of ['{ BASE } from "./index.shade.ts"', '{ Q as BASE } from "./a.shade.ts"']) {
+      const { result } = bothTake(`${USE}import ${read};\n${fn('return x * BASE;')}`, {
+        fileName: MAIN,
+        compile: { readDocument: (name) => barrel[name] },
+      });
+      expect(result.eval('f', [3])).toBe(6);
+    }
+  });
+
   it('reports the read of an imported file in that file, where the program reaches it', () => {
     const lib = `${USE}import type { N } from "./lib.shade.ts";
 export function reads(): f32 { return N; }

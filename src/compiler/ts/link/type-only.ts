@@ -50,10 +50,11 @@ export function typeOnlyImports(symbols: LinkSymbols): (symbol: Symbol) => boole
   const exportedTypeOnly = (
     module: Symbol,
     name: string,
-    seen: Set<Symbol>,
+    seen: Set<Symbol | string>,
   ): boolean | undefined => {
-    if (seen.has(module)) return true;
-    seen.add(module);
+    const at = `${module.name}\u0000${name}`;
+    if (seen.has(at)) return true;
+    seen.add(at);
     const own = symbols.exportNamed(module, name);
     if (own !== undefined) return importsTypeOnly(own, seen);
     let typeOnly: boolean | undefined;
@@ -69,7 +70,7 @@ export function typeOnlyImports(symbols: LinkSymbols): (symbol: Symbol) => boole
     }
     return typeOnly;
   };
-  const importsTypeOnly = (symbol: Symbol, seen = new Set<Symbol>()): boolean => {
+  const importsTypeOnly = (symbol: Symbol, seen = new Set<Symbol | string>()): boolean => {
     if ((symbol.flags & SymbolFlags.Alias) === 0 || seen.has(symbol)) return false;
     seen.add(symbol);
     const decl = symbols.declarationsOf(symbol)[0];
