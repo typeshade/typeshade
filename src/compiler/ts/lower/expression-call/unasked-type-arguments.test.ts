@@ -75,6 +75,19 @@ describe('type arguments on a call of a function that declares none (change 0206
       'a generic function named like a vector',
       `function vec3<T>(x: T): T { return x; }\n${g('return vec3<f32>(x);')}`,
     ],
+    [
+      'a method of a generic class',
+      `class Box<T> { constructor(public v: T) {} get(): T { return this.v; } }\n${g('return new Box<f32>(x).get();')}`,
+    ],
+    [
+      'a const that holds a generic arrow',
+      `const q = <T,>(y: T): T => y;\n${g('return q<f32>(x);')}`,
+    ],
+    ['a local generic arrow', g('const q = <T,>(y: T): T => y; return q<f32>(x);')],
+    [
+      'a function with one generic overload',
+      `function q<T>(x: T): T;\nfunction q(x: f32): f32 { return x; }\n${g('return q<f32>(x);')}`,
+    ],
     ['a constructor', g('return vec3<f32>(x).x + array<f32, 1>(x)[0];')],
   ])('takes %s', (_name, body) => {
     expect(bothTake(program(body)).result.eval('g', [3])).toBe(body.includes('array<') ? 6 : 3);

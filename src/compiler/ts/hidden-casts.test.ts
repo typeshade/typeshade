@@ -20,7 +20,7 @@ describe('a sentence offers no conversion that a declaration hides (change 0206)
     [
       'all three',
       F32 + I32 + U32,
-      `${cannot} "f32" and "i32" and "u32" are declared here, and the declarations hide the ` +
+      `${cannot} "f32", "i32" and "u32" are declared here, and the declarations hide the ` +
         `built-in conversions of those names (Rule 9.5).`,
     ],
   ])('a mismatch in a file that declares %s', (_name, before, sentence) => {
@@ -61,6 +61,47 @@ describe('a sentence offers no conversion that a declaration hides (change 0206)
     const body = 'export function g(x: u32): u32 { return i32(x) / 2 + i32(9 / 2); }';
     const { compiler } = bothHalves(program(`function i32(x: u32) { return x / 2 + 1; }\n${body}`));
     expect(compiler[0]).toEndWith('Write u32(…) around "i32(x)" to choose the division.');
+  });
+
+  it.each([
+    [
+      'a scalar where a vector is declared',
+      'function vec2(a: f32): f32 { return a; }\n',
+      'export function g(v: vec2f, x: f32): bool { return all(v == x); }',
+      'splat',
+      'vec2',
+    ],
+    [
+      'a list with no type',
+      'function array(a: f32): f32 { return a; }\n',
+      'export function g(x: f32): f32 { let s = 0.; for (const v of [1., 2.]) { s += v; } return s; }',
+      'call array<',
+      'array',
+    ],
+  ])('offers no constructor for %s', (_name, before, body, offer, hidden) => {
+    expect(bothHalves(program(body)).compiler.join()).toContain(offer);
+    const { compiler, editor } = bothHalves(program(before + body));
+    expect(compiler.join()).not.toContain(offer);
+    expect(compiler.join()).toEndWith(hides(hidden));
+    expect(editor).toEqual([...compiler]);
+  });
+
+  it('a bitcast of a bool: no part of the sentence is left broken', () => {
+    const body = 'export function g(b: bool): f32 { return bitcast<f32>(b); }';
+    const said = bothHalves(program(F32 + body)).compiler.join();
+    expect(bothHalves(program(body)).compiler.join()).toContain('it does not convert: f32(x)');
+    expect(said).not.toContain('it does not.');
+    expect(said).toEndWith(hides('f32'));
+  });
+
+  it('keeps the elements of a call that the author wrote', () => {
+    const list = (name: string): string =>
+      program(
+        `function ${name}(x: f32): vec3f { return vec3(x); }\nexport function g(x: f32): f32 { const a = [...${name}(x)]; return x; }`,
+      );
+    const said = (name: string): string => bothHalves(list(name)).compiler.join();
+    expect(said('q')).toContain('q(x).x, q(x).y, q(x).z');
+    expect(said('f32')).toBe(said('q').replaceAll('q(x)', 'f32(x)'));
   });
 
   it('a vector of another element type', () => {

@@ -77,6 +77,60 @@ describe('a call reaches the function declared under a constructor name (change 
     gives(program(body), [2], 3);
   });
 
+  const MAKES =
+    'function zz(x: i32): i32 { return x; }\nfunction mk(): (x: i32) => i32 { return zz; }\n';
+  const HOLDERS: readonly (readonly [string, string])[] = [
+    ['a call that gives it', 'const NAME = mk();'],
+    ['a choice', 'const NAME = x > 0 ? zz : zz;'],
+    ['a parenthesis', 'const NAME = (zz);'],
+    ['an assertion', 'const NAME = zz as (x: i32) => i32;'],
+    ['a satisfies', 'const NAME = zz satisfies (x: i32) => i32;'],
+    ['a non-null assertion', 'const NAME = zz!;'],
+    ['a list pattern', 'const [NAME] = [zz];'],
+    ['a written type', 'const NAME: (x: i32) => i32 = mk();'],
+  ];
+  const READS = [
+    'return Math.abs(NAME(-2147483648)) + x;',
+    'return NAME(7) / 2 > 3 ? 1 : 0;',
+    'const a = NAME(7) / 2; return a * 2;',
+    'let s = 0; for (let i = NAME(0); i < NAME(7) / 2; i++) { s += i; } return s;',
+  ];
+  it.each(HOLDERS)(
+    'a local constant that takes a function from %s reads as any name',
+    (_n, held) => {
+      for (const read of READS) {
+        const named = (name: string): BothHalves =>
+          bothHalves(
+            program(
+              `${MAKES}export function g(x: i32): i32 { ${held} ${read} }`.replaceAll('NAME', name),
+            ),
+          );
+        const [cast, plain] = [named('i32'), named('q')];
+        const codes = (h: BothHalves): unknown => h.result.diagnostics.map((d) => d.code);
+        expect(codes(cast), `${held} ${read}`).toEqual(codes(plain));
+        if (plain.compiler.length === 0)
+          expect(engineValues(cast, [0])).toEqual(engineValues(plain, [0]));
+      }
+    },
+  );
+
+  it('a function expression that calls itself by such a name is refused, as by any name', () => {
+    const own = (name: string): string =>
+      program(
+        `const a = function ${name}(v: f32): f32 { return v > 5. ? v : ${name}(v + 1.) + 1.; };\nexport function g(x: f32): f32 { return a(x); }`,
+      );
+    bothRefuse(
+      own('q'),
+      'TS8004',
+      'Unknown function "q". Declare it in this file, or import it from another shader module.',
+    );
+    bothRefuse(
+      own('f32'),
+      'TS8004',
+      'Unknown function "f32". Declare it in this file, or import it from another shader module.',
+    );
+  });
+
   it('picks the overload that the argument fits', () => {
     gives(
       program(

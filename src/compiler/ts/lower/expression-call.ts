@@ -4,6 +4,7 @@ import { isTypedU32 } from './expression-call/args.js';
 import { refuseTwoReadings, twoReadingsOf, besideI32Readings } from '../abstract-const.js';
 import type { CallExpression, Node, SourceFile } from 'typescript/ast';
 import {
+  isFunctionExpression,
   isIdentifier,
   isNoSubstitutionTemplateLiteral,
   isPropertyAccessExpression,
@@ -58,17 +59,16 @@ import {
 import { captureArguments } from './local-functions/captures.js';
 import { declaresFunction } from './local-functions/model.js';
 import { declarationOf, functionAround } from './closures.js';
+import { refuseUnknownFunction } from './expression-call/unknown-function.js';
 import { TS_CODES } from '../codes.js';
 import { unknownNameSentence } from '../unknown-names.js';
 import { checkMathArgs } from './math-args.js';
 import { crossedClampBounds } from '../loop-bound/const-proofs.js';
 import { lowerSlice, takesSlice } from './expression-call/array-slice.js';
 import { crossedClampAsMinMax } from './expression-call/crossed-clamp.js';
-import { stageCallRefusalAt } from '../stage-call.js';
-import { unknownNameAlreadyReported } from '../refused-names.js';
 import { isConsoleMethod } from '../../../core/console.js';
 import { BIT_CALLS, TEXTURE_CALLS } from '../builtin-names.js';
-import { unknownFunctionSentence, numberPredicateSentence } from '../unknown-sentences.js';
+import { numberPredicateSentence } from '../unknown-sentences.js';
 import { pushDiag } from './push-diag.js';
 import { lowerTextureCall } from './expression-call/texture-call.js';
 import { lowerBitBuiltinCall } from './expression-call/bit-builtins.js';
@@ -377,6 +377,10 @@ export function lowerCall(
       if (leading === undefined) return undefined;
       return lowerUserCall(node, local, sourceFile, scope, diagnostics, { leading, shown: name });
     }
+    if (declared !== undefined && isFunctionExpression(declared)) {
+      refuseUnknownFunction(node, callee, sourceFile, scope, diagnostics);
+      return undefined;
+    }
     const decl = scope.isFileGenericFunction(name) ? undefined : scope.resolveFileCallee(name);
     if (decl) {
       const leading = captureArguments(decl, name, node, sourceFile, scope, diagnostics);
@@ -483,24 +487,7 @@ export function lowerCall(
   }
 
   if (isIdentifier(callee) && ctor === undefined && intrinsicId === undefined) {
-    if (scope.declarationRefused(callee.text)) return undefined;
-    const stageCall = stageCallRefusalAt(callee, sourceFile);
-    if (stageCall !== undefined) {
-      pushDiag(diagnostics, sourceFile, callee, stageCall, TS_CODES.ATTRIBUTE_NAME);
-      return undefined;
-    }
-    if (!unknownNameAlreadyReported(callee, callee.text, sourceFile, diagnostics))
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        callee,
-        unknownFunctionSentence(callee),
-        TS_CODES.UNKNOWN_FN,
-      );
-    for (const arg of node.arguments) {
-      if (isFunctionArgument(arg, scope) || isStringLiteralLikeNode(arg)) continue;
-      scope.lower.expression(arg, sourceFile, scope, diagnostics);
-    }
+    refuseUnknownFunction(node, callee, sourceFile, scope, diagnostics);
     return undefined;
   }
 

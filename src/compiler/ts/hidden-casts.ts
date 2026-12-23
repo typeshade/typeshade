@@ -7,10 +7,10 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 
 const CONVERSION =
   /(?<![\w.])(f32|f64|i32|u32|bool|vec[234](?:f64|[fiub])?|mat[234](?:x[234])?f?|array)(?=\(|<[^()"]*>\()/g;
-const REMEDY = /\b(?:write|cast|convert|narrow|choose|widen)\b|\be\.g\./i;
+const REMEDY = /\b(?:write|cast|convert|narrow|choose|widen|splat)\b|\be\.g\.|\bcall array</i;
 const OFFER = /^(?:write|cast|convert|narrow|widen)\b/i;
 const OFFER_CLAUSE =
-  /(?:[,;:]| —)?(?: (?:so|or|and))? (?:write|cast|convert|narrow|choose|widen|e\.g\.)(?![\w-]).*$/i;
+  /(?:(?:[,;:]| —)(?: (?:so|or|and))?| (?:so|or|and)) (?:write|cast|convert|narrow|choose|widen|splat|e\.g\.|call(?= array<))(?![\w-]).*$/i;
 const NAMES_EDIT = /\b(?:write|e\.g\.) $/i;
 const EXAMPLE = /, e\.g\. .*$/;
 const SENTENCE_END = /(?<=\.) (?=["A-Z])/;
@@ -54,10 +54,14 @@ const callsIn = (text: string): Offer[] =>
 const offersOfEdit = (edit: string, authored: string): Offer[] =>
   callsIn(edit).filter((o) => o.call === edit || !authored.includes(unspaced(o.call)));
 
+const readsElementOf = (call: string, text: string, authored: string): boolean =>
+  authored.includes(unspaced(call)) &&
+  /^(?:\.[a-z_]|\[)/i.test(text.slice(text.indexOf(call) + call.length));
+
 function offersOf(sentence: string, authored: string): Offer[] {
   const parts = sentence.split('"');
   return parts.flatMap((part, i) => {
-    if (i % 2 === 0) return callsIn(part);
+    if (i % 2 === 0) return callsIn(part).filter((o) => !readsElementOf(o.call, part, authored));
     if (NAMES_EDIT.test(parts[i - 1]!)) return offersOfEdit(part, authored);
     return callsIn(part).filter((o) => !authored.includes(unspaced(o.call)));
   });
@@ -110,7 +114,10 @@ export function withoutHiddenCasts(
     return withoutOffers(sentence, hidden, authored) ?? [];
   });
   if (left.size === 0) return d;
-  const names = [...left].map((name) => `"${name}"`).join(' and ');
+  const names = [...left]
+    .map((name) => `"${name}"`)
+    .join(', ')
+    .replace(/, (?=[^,]*$)/, ' and ');
   const says =
     left.size === 1
       ? 'is declared here, and the declaration hides the built-in conversion of that name'
