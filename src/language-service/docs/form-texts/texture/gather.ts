@@ -1,35 +1,29 @@
+import { ENGLISH } from '../../text/en/index.js';
 import type { FormTexts } from '../types.js';
 import * as p from './parts.js';
 import { key } from './parts.js';
 
-const COMPONENT =
-  'The channel to read: 0 for red, 1 for green, 2 for blue, 3 for alpha. Write it as a constant in the call.';
-const RETURNS =
-  'The chosen channel of the four texels, a `vec4`, `vec4i` or `vec4u` by the element type `E`.';
-const COLOR_2D = 'The 2D texture to read. Its element type picks the result type.';
-const COLOR_2D_ARRAY = 'The 2D array texture to read. Its element type picks the result type.';
-const COLOR_CUBE = 'The cube texture to read. Its element type picks the result type.';
-const COLOR_CUBE_ARRAY = 'The cube array texture to read. Its element type picks the result type.';
+const t = ENGLISH.forms.texture;
 
 export const GATHER_FORM_TEXTS: FormTexts = {
   [key('textureGather', 'number', 'texture_2d<E>', 'sampler', 'vec2')]: {
     typeParams: p.ELEMENT_TYPE_PARAMS,
-    params: [COMPONENT, COLOR_2D, p.SAMPLER, p.COORDS_2D],
-    returns: RETURNS,
+    params: [t.channel, t.gather2d, t.sampler, t.coords2d],
+    returns: t.channelResult,
   },
   [key('textureGather', 'number', 'texture_2d_array<E>', 'sampler', 'vec2', 'number')]: {
     typeParams: p.ELEMENT_TYPE_PARAMS,
-    params: [COMPONENT, COLOR_2D_ARRAY, p.SAMPLER, p.COORDS_2D, p.LAYER],
-    returns: RETURNS,
+    params: [t.channel, t.gather2dArray, t.sampler, t.coords2d, t.layer],
+    returns: t.channelResult,
   },
   [key('textureGather', 'number', 'texture_cube<E>', 'sampler', 'vec3')]: {
     typeParams: p.ELEMENT_TYPE_PARAMS,
-    params: [COMPONENT, COLOR_CUBE, p.SAMPLER, p.COORDS_CUBE],
-    returns: RETURNS,
+    params: [t.channel, t.gatherCube, t.sampler, t.coordsCube],
+    returns: t.channelResult,
   },
   [key('textureGather', 'number', 'texture_cube_array<E>', 'sampler', 'vec3', 'number')]: {
     typeParams: p.ELEMENT_TYPE_PARAMS,
-    params: [COMPONENT, COLOR_CUBE_ARRAY, p.SAMPLER, p.COORDS_CUBE, p.LAYER],
-    returns: RETURNS,
+    params: [t.channel, t.gatherCubeArray, t.sampler, t.coordsCube, t.layer],
+    returns: t.channelResult,
   },
 };

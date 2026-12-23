@@ -20,7 +20,7 @@ export function writesAnyRoot(written: ReadonlySet<string>, roots: ReadonlySet<s
 
 export function namesWrittenOrShadowedBy(s: Stmt): Set<string> {
   const out = new Set<string>();
-  collectMutatedRoots([s], out);
+  collectMutatedRoots([s], out, undefined);
   if (s.s === 'let' || s.s === 'var') out.add(s.name);
   else if (s.s === 'for' && (s.init.s === 'let' || s.init.s === 'var')) out.add(s.init.name);
   return out;

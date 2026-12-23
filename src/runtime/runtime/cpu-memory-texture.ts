@@ -1,7 +1,6 @@
 import { CPU_MEMORY, CpuTexture, type CpuMemory } from '../../core/cpu-texture.js';
 import type { CpuTexture as BackendTexture } from '../../rhi/cpu/canvas.js';
-import type { RhiDevice } from '../../rhi/rhi.js';
-import { TextureImpl, type TextureOptions } from '../resources.js';
+import { TextureImpl } from '../resources.js';
 
 export class CpuMemoryTexture extends TextureImpl {
   [CPU_MEMORY](): Promise<CpuMemory> {
@@ -16,14 +15,4 @@ export class CpuMemoryTexture extends TextureImpl {
     );
     return Promise.resolve({ texture, flush: () => Promise.resolve() });
   }
-}
-
-export function textureOf(
-  rhi: RhiDevice,
-  options: TextureOptions | object,
-  track: (texture: TextureImpl, live: boolean) => void,
-): TextureImpl {
-  return rhi.backend === 'cpu'
-    ? new CpuMemoryTexture(rhi, options, track)
-    : new TextureImpl(rhi, options, track);
 }

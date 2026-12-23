@@ -18,6 +18,7 @@ function run(argv: string[], layout: string) {
     writeFile: (path, text) => void (files[path] = text),
     kind: (path) => (files[path] !== undefined ? 'file' : path === '/p' ? 'directory' : undefined),
     isSymbolicLink: () => false,
+    realPath: (path) => path,
     list: () => Object.keys(files).map((f) => f.slice('/p/'.length)),
     stdout: (text) => void out.push(text),
     stderr: (text) => void out.push(text),
