@@ -40,12 +40,9 @@ import {
   writtenTypeText,
 } from './abstract-const/written-syntax.js';
 import {
-  floatPositionOperands,
   identifiersNamed,
   inIntegerSlot,
   isTypedConstructor,
-  nodeAtOffset,
-  nodeSpanning,
   regionOf,
   skipParenUp,
 } from './abstract-const/syntax-lookup.js';
@@ -58,7 +55,9 @@ export {
   exportedConstantNames,
   markExportedConstants,
 } from './abstract-const/exported.js';
-import { saysDivisionAgain } from './abstract-const/division-repeat.js';
+import { messageEdits } from './abstract-const/message-edits.js';
+import { floatComparisonItem } from './abstract-const/float-comparison-edit.js';
+import { dropQuotientReads, saysDivisionAgain } from './abstract-const/division-repeat.js';
 import { floatStored } from './abstract-const/float-valued.js';
 import { groupExecutions } from './abstract-const/trip-count.js';
 import {
@@ -77,7 +76,7 @@ import {
   offeredTypes,
   type Role,
 } from './abstract-const/division-choice.js';
-import { constNumber, isTreeOperand, propertyScalar } from './abstract-const/tree-operand.js';
+import { constNumber, propertyScalar } from './abstract-const/tree-operand.js';
 import { editKeepsQuotient } from './abstract-const/quotient-edit.js';
 import {
   READING_DEPTH,
@@ -833,7 +832,7 @@ function divisionSentence(
         `type. No operand of`
       : `"${subject}" is ${read.type === 'u32' ? 'a u32' : 'an i32'} ${where}`;
   let remedy: string;
-  if (edit !== null) remedy = `Write "${edit.text}" for the ${edit.kind} division.`;
+  if (edit !== null) remedy = `Write "${edit.text}" for the ${edit.kind}.`;
   else if (node.operatorToken.kind === ts.SyntaxKind.SlashEqualsToken) {
     const name =
       carriedByNode.get(skipParenNodes(node.left))?.variable?.name ?? writtenText(node.left);
@@ -859,7 +858,7 @@ function convertedEdit(
   sourceFile: ts.SourceFile,
 ): DivisionEdit {
   return {
-    kind: type === 'f32' ? 'float' : 'integer',
+    kind: type === 'f32' ? 'float division' : 'integer division',
     text: withOriginsConverted(node, type, sourceFile),
     change: {
       start: node.getStart(sourceFile),
@@ -986,6 +985,14 @@ export function reportAbstractDivisions(
     diagnostics.push(current);
     const say = (edit: DivisionEdit | null, allowed?: readonly Scalar[]) =>
       (current = replace(current, sentence(edit, allowed)));
+    const floatComparison = (peer: Scalar): BatchItem | undefined => {
+      const { text } = convertedEdit(node, 'f32', sourceFile).change!;
+      return floatComparisonItem(node, text, peer, {
+        diagnostic: () => current,
+        name: (change) => say({ text: change.text, kind: 'float comparison', change }),
+        generic: () => say(null, []),
+      });
+    };
     batch.push({
       node,
       build: (cx) => {
@@ -1015,6 +1022,9 @@ export function reportAbstractDivisions(
         if (division.asked !== undefined) {
           const first = edits.find((e) => e.change !== undefined && keeps(e));
           const second = edits.find((e) => e !== first && e.change !== undefined && keeps(e));
+          const integer = first?.kind === 'integer division';
+          const compared = integer ? undefined : floatComparison(division.asked);
+          if (compared) return compared;
           const { allowed } = typesFromUse(node, undefined, cx);
           return {
             diagnostic: () => current,
@@ -1034,6 +1044,8 @@ export function reportAbstractDivisions(
         const { first, second, allowed, exhausted } = keptTypes(use, (t, role) =>
           editKeepsValue(node, edit(t).change?.text ?? edit(t).text, role),
         );
+        const compared = first ? undefined : floatComparison(use.first);
+        if (compared) return compared;
         return {
           diagnostic: () => current,
           sets: [first && edit(first).change, second && edit(second).change],
@@ -1069,7 +1081,7 @@ export function reportAbstractDivisions(
         `"${w.subject}" is an integer ${divisionOrigin(w, hasNoWrittenResult)}, and no operand of "${text}" has a ` +
         `declared type, so the "${operator}" ${NO_DIVISION}. ` +
         (edit !== null
-          ? `Write "${edit}" for the ${kind} division.`
+          ? `Write "${edit}" for the ${kind}.`
           : assign
             ? integers === ''
               ? ''
@@ -1096,10 +1108,10 @@ export function reportAbstractDivisions(
       assign ? declarationKeepsQuotient(node, t) : editKeepsValue(node, editIn(t), role);
     const preferred = assign ? (DECLARED_INTEGER.exec(w.edit)?.[1] as Scalar) : (peer ?? 'f32');
     let current = keeps(preferred)
-      ? sentence(editIn(peer ?? 'f32'), peer === undefined ? w.kind : 'integer')
-      : sentence(null, 'integer', offeredTypes(ALL_SCALARS, keeps));
+      ? sentence(editIn(peer ?? 'f32'), `${peer === undefined ? w.kind : 'integer'} division`)
+      : sentence(null, '', offeredTypes(ALL_SCALARS, keeps));
     diagnostics.push(current);
-    const say = (edit: string | null, kind = 'integer', allowed?: readonly Scalar[]) =>
+    const say = (edit: string | null, kind = 'integer division', allowed?: readonly Scalar[]) =>
       (current = replace(current, sentence(edit, kind, allowed)));
     batch.push({
       node,
@@ -1148,6 +1160,14 @@ export function reportAbstractDivisions(
         const use = typesFromUse(node, peer, cx);
         const { conflict } = use;
         const { first, second, allowed, exhausted } = keptTypes(use, keeps);
+        const compared = first
+          ? undefined
+          : floatComparisonItem(node, w.edit, use.first, {
+              diagnostic: () => current,
+              name: ({ text }) => say(text, 'float comparison'),
+              generic: () => say(null, '', []),
+            });
+        if (compared) return compared;
         const change = (t: Scalar | undefined): SourceChange | undefined =>
           t === undefined || (w.readings === true && readsNegativeAsWgsl(node))
             ? undefined
@@ -1159,7 +1179,7 @@ export function reportAbstractDivisions(
           name: (set) => {
             const t = set === 0 ? first : second;
             if (t !== undefined && t !== (peer ?? 'f32')) {
-              say(editIn(t), t === 'f32' ? 'float' : 'integer');
+              say(editIn(t), `${t === 'f32' ? 'float' : 'integer'} division`);
             }
           },
           generic: () => say(null, 'integer', allowed),
@@ -1168,22 +1188,7 @@ export function reportAbstractDivisions(
       },
     });
   }
-  const reads = quotientReadsOf.get(sourceFile) ?? [];
-  if (reads.length > 0 && diagnostics.some((d) => d.message.includes(NO_DIVISION))) {
-    for (let i = diagnostics.length - 1; i >= 0; i--) {
-      const d = diagnostics[i]!;
-      if (
-        (d.code === TS_CODES.TYPE_MISMATCH || d.code === TS_CODES.MATH_ARGUMENT) &&
-        !d.message.includes(NO_DIVISION) &&
-        reads.some((r) => {
-          const start = r.getStart(sourceFile);
-          return d.start <= start && d.start + d.length >= r.getEnd();
-        })
-      ) {
-        diagnostics.splice(i, 1);
-      }
-    }
-  }
+  dropQuotientReads(quotientReadsOf.get(sourceFile) ?? [], diagnostics, sourceFile);
   for (const r of checkedRefusalsOf.get(sourceFile) ?? []) {
     const d = r.current();
     if (d === undefined || !diagnostics.includes(d)) continue;
@@ -1196,11 +1201,17 @@ export function reportAbstractDivisions(
       node: r.node,
       ...(peer !== undefined ? { peer } : {}),
       build: (cx) => {
+        const keeps = (t: Scalar, role?: Role) => editKeepsValue(r.node, r.edit(t), role);
+        const compared = keeps(peer ?? 'f32')
+          ? undefined
+          : floatComparisonItem(r.node, r.edit('f32'), peer, {
+              diagnostic: r.current,
+              generic: () => r.restate(null, []),
+            });
+        if (compared) return compared;
         const use = typesFromUse(r.node, peer, cx);
         const { conflict } = use;
-        const { first, second, allowed, exhausted } = keptTypes(use, (t, role) =>
-          editKeepsValue(r.node, r.edit(t), role),
-        );
+        const { first, second, allowed, exhausted } = keptTypes(use, keeps);
         const change = (t: Scalar | undefined): SourceChange | undefined =>
           t && { start: r.node.getStart(sourceFile), end: r.node.getEnd(), text: r.edit(t) };
         return {
@@ -1279,74 +1290,7 @@ export function reportAbstractDivisions(
       },
     });
   }
-  for (let i = 0; i < diagnostics.length; i++) {
-    const d = diagnostics[i]!;
-    if (d.category !== 'error' || d.start === undefined || !FLOAT_MISMATCH.test(d.message))
-      continue;
-    if (d.code !== TS_CODES.TYPE_MISMATCH && d.code !== TS_CODES.MATH_ARGUMENT) continue;
-    const at = nodeSpanning(sourceFile, d.start, d.start + d.length);
-    if (at === undefined || programFileOf(at) !== 0) continue;
-    const trees = floatPositionOperands(at, d.message).filter(isTreeOperand);
-    if (trees.length !== 1) continue;
-    const tree = skipParenNodes(trees[0]!);
-    const text = writtenText(tree).replace(/\s+/g, ' ');
-    const said = `"${text}" is an integer by its bit operator, and this position takes an f32.`;
-    let current: TsCompilerDiagnostic = {
-      ...d,
-      message: `${said} Write "f32(${text})" for the float value.`,
-    };
-    diagnostics[i] = current;
-    const restate = (message: string): void => {
-      const next = { ...current, message };
-      const j = diagnostics.indexOf(current);
-      if (j >= 0) diagnostics[j] = next;
-      current = next;
-    };
-    const change: SourceChange = {
-      start: tree.getStart(sourceFile),
-      end: tree.getEnd(),
-      text: `f32(${text})`,
-    };
-    batch.push({
-      node: tree,
-      build: () => ({
-        diagnostic: () => current,
-        sets: [change, change],
-        conflict: false,
-        name: () => undefined,
-        generic: () => restate(said),
-        bare: () => restate(said),
-      }),
-    });
-  }
-  for (const d of diagnostics) {
-    const named = SHIFT_EDIT.exec(d.message) ?? VALUE_EDIT.exec(d.message);
-    if (d.category !== 'error' || named === null || d.start === undefined) continue;
-    let current = d;
-    const edit = named.groups!['edit']!;
-    const restate = (message: string): void => {
-      const next = { ...current, message };
-      const i = diagnostics.indexOf(current);
-      if (i >= 0) diagnostics[i] = next;
-      current = next;
-    };
-    const bare = (): void => restate(d.message.slice(0, named.index).trimEnd());
-    const change: SourceChange | undefined =
-      programFileOf(nodeAtOffset(sourceFile, d.start) ?? sourceFile) === 0
-        ? { start: d.start, end: d.start + d.length, text: edit }
-        : undefined;
-    batch.push({
-      node: nodeAtOffset(sourceFile, d.start) ?? sourceFile,
-      build: () => ({
-        diagnostic: () => current,
-        sets: [change, change],
-        conflict: false,
-        name: () => undefined,
-        generic: bare,
-        bare,
-      }),
-    });
-  }
+  batch.push(...messageEdits(sourceFile, diagnostics));
   if (check !== undefined && !compilingCheckedEdit() && batch.length > 0) {
     const cx: FlowContext = {
       sourceFile,
@@ -1368,13 +1312,6 @@ export function reportAbstractDivisions(
 }
 
 type Scalar = 'f32' | 'i32' | 'u32';
-
-const SHIFT_EDIT = / Write "(?<edit>u32\([^"]*\) >> [^"]*)" for the u32 shift\.$/;
-const VALUE_EDIT =
-  / Write the (?:u32|i32) with the same bits, (?<edit>0x[0-9a-f]+|-?\d+)(?:, or declare a u32)?\.$/;
-
-const FLOAT_MISMATCH =
-  /(?:cannot \S+ (?:i32|u32) and f32|cannot \S+ f32 and (?:i32|u32)|cannot let\/const \S+ f32 and (?:i32|u32)|return type mismatch: declared f32, got (?:i32|u32)|Vector constructor element type mismatch: expected f32|takes an f32[^;]*; got (?:i32|u32)|the first is (?:i32|u32), this one f32|the first is f32, this one (?:i32|u32)|Argument \d+ of "[^"]+" type mismatch|(?:Ternary|select) arm type mismatch: (?:(?:i32|u32) vs f32|f32 vs (?:i32|u32)))/;
 
 function scalarOfType(t: ShaderType | undefined): Scalar | undefined {
   if (t === undefined) return undefined;

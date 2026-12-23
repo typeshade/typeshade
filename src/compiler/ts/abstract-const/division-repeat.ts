@@ -23,3 +23,25 @@ export function saysDivisionAgain(
     d.message.startsWith(`Type mismatch: cannot ${node.operatorToken.getText(sourceFile)} `)
   );
 }
+
+export function dropQuotientReads(
+  reads: readonly ts.Node[],
+  diagnostics: TsCompilerDiagnostic[],
+  sourceFile: ts.SourceFile,
+): void {
+  if (reads.length > 0 && diagnostics.some((d) => d.message.includes(NO_DIVISION))) {
+    for (let i = diagnostics.length - 1; i >= 0; i--) {
+      const d = diagnostics[i]!;
+      if (
+        (d.code === TS_CODES.TYPE_MISMATCH || d.code === TS_CODES.MATH_ARGUMENT) &&
+        !d.message.includes(NO_DIVISION) &&
+        reads.some((r) => {
+          const start = r.getStart(sourceFile);
+          return d.start <= start && d.start + d.length >= r.getEnd();
+        })
+      ) {
+        diagnostics.splice(i, 1);
+      }
+    }
+  }
+}
