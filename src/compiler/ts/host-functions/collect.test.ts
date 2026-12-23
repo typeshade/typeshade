@@ -313,6 +313,11 @@ describe('the mistakes of D11', () => {
   it('says how to declare a host function when the body is missing', () => {
     bothRefuse(`${D}function f(x: f32): f32;\n`, 'TS8020', needsBody);
     bothRefuse(`${D}export default function f(x: f32): f32;\n`, 'TS8020', needsBody);
+    bothRefuse(
+      `${D}function f(x: f32): f32;\nexport function g(): f32 { return 1.; }\n`,
+      'TS8020',
+      needsBody,
+    );
   });
 
   it('refuses a call of a name nothing declares, as before', () => {

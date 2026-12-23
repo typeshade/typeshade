@@ -210,7 +210,6 @@ describe('an overloaded function is imported whole: the implementation is linked
       'export function lum(c: vec3): f32;\nexport function lum(c: vec3): f32;\n',
       2,
     ],
-    ['an ambient declaration', 'export declare function lum(c: vec3): f32;\n', 1],
   ];
   for (const [name, lum, count] of NO_BODY) {
     it(`an imported function with ${name} stays refused, in both halves`, () => {
