@@ -36,6 +36,7 @@ import {
 } from '../../lit-coerce.js';
 import { integerTypeOfArms, retargetIntegerSelection } from '../../retarget-integer-selection.js';
 import { lowerExpression } from '../expression.js';
+import { lowerIntoPlace } from '../counter-reading.js';
 import { withSpan } from '../../span.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
@@ -193,7 +194,9 @@ export function lowerDeclarationKind(
       annotated === undefined
         ? (lowerOptionalInitializer(decl.initializer, sourceFile, scope) ??
           lowerExpression(decl.initializer, sourceFile, scope, diagnostics, annotated))
-        : lowerExpression(decl.initializer, sourceFile, scope, diagnostics, annotated);
+        : writtenType === undefined
+          ? lowerExpression(decl.initializer, sourceFile, scope, diagnostics, annotated)
+          : lowerIntoPlace(decl.initializer, annotated, sourceFile, scope, diagnostics);
   }
   if (!init) return undefined;
   noteAssignedTag(decl, init);

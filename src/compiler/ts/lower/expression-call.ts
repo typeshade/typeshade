@@ -19,7 +19,7 @@ import {
 import { statesType } from '../written-literal.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr } from '../../../core/ir/nodes.js';
-import { f32T, f64T, u32T, voidT } from '../../../core/ir/types.js';
+import { u32T, voidT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import {
@@ -35,15 +35,13 @@ import { SCALAR_CAST } from '../numeric.js';
 import { removedCallSentence, removedFoldSentence } from '../removed-names.js';
 import {
   isKindlessBitwise,
-  retargetIntLitCtx,
-  reportIntLitRange,
   retargetDeclaredIntLit,
   pendingKindlessRefusal,
   readingsOf,
 } from '../lit-coerce.js';
 import { spanOf } from '../span.js';
 import { internalOpOf, lowerInternalOp } from '../internal-ops.js';
-import { refuseOptionalCall, refuseOptionalUse } from './optional-values.js';
+import { refuseOptionalCall } from './optional-values.js';
 import { JS_ARRAY_METHODS } from './expression-prop/js-array-methods.js';
 import { lowerAtomicCall } from './atomics.js';
 import { lowerCollectionCall } from './collections.js';
@@ -90,24 +88,18 @@ import {
   lowerBoolReduce,
 } from './expression-call/select-and-reduce.js';
 import { broadcastComponentwiseScalar, lowerMatrixCtor } from './expression-call/matrix-ctor.js';
-import {
-  ctorZero,
-  ctorElemType,
-  vectorCtorType,
-  isConvertibleVector,
-  isVectorCtorScalar,
-  isVectorCtorArg,
-  flattenF64VectorArgs,
-  vectorComponentCount,
-} from './expression-call/vector-ctor.js';
+import { lowerVectorCtor } from './expression-call/vector-call.js';
 import { vectorMethodMessage } from './expression-call/vector-method-message.js';
 import { lowerUnionCall } from '../union/call.js';
 import { retargetIntrinsicLiterals } from './expression-call/intrinsic-literals.js';
+import { isFunctionArgument } from './expression-call/call-spellings.js';
+import { lowerIntoPlace } from './counter-reading.js';
 import {
-  TYPE_ARG_ELEM,
-  SHORT_SUFFIX,
-  isFunctionArgument,
-} from './expression-call/call-spellings.js';
+  componentPlace,
+  lowerArguments,
+  mathPlace,
+  readsCounterAsFloat,
+} from './expression-call/counter-arguments.js';
 
 const READINGS_SENSITIVE: ReadonlySet<string> = new Set(['min', 'max', 'clamp', 'abs', 'sign']);
 
@@ -316,7 +308,7 @@ export function lowerCall(
       ) {
         const elem = seen.recv.type.elem;
         const arg = node.arguments[0]!;
-        const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics, elem);
+        const lowered = lowerIntoPlace(arg, elem, sourceFile, scope, diagnostics);
         if (lowered === undefined) return undefined;
         const value = retargetDeclaredIntLit(lowered, arg, elem);
         if (typeKey(value.type) !== typeKey(elem)) {
@@ -522,17 +514,19 @@ export function lowerCall(
     return undefined;
   }
 
-  const args: Expr[] = [];
-  for (const arg of node.arguments) {
-    const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics);
-    if (!lowered) return undefined;
-    if (refuseOptionalUse(lowered, arg, sourceFile, diagnostics)) return undefined;
-    args.push(lowered);
-  }
+  const place =
+    ctor !== undefined
+      ? componentPlace(ctor, node, sourceFile)
+      : intrinsicId === undefined
+        ? undefined
+        : mathPlace(intrinsicId, node);
+  const args = lowerArguments(node, place, sourceFile, scope, diagnostics);
+  if (args === undefined) return undefined;
   if (
     isIdentifier(callee) &&
     ctor === undefined &&
     READINGS_SENSITIVE.has(callee.text) &&
+    !readsCounterAsFloat(args, node, scope) &&
     scope.resolveCallee(callee.text) === undefined
   ) {
     const peers = args.map((a, i) =>
@@ -580,157 +574,8 @@ export function lowerCall(
     }
   }
 
-  if (ctor !== undefined) {
-    const written = node.typeArguments?.[0]?.getText(sourceFile);
-    if (written !== undefined) {
-      const named = TYPE_ARG_ELEM[written];
-      if (named === undefined) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          node,
-          `vec${ctor.n}<${written}> is not a vector element type; write vec${ctor.n}<f32>, ` +
-            `<i32>, <u32> or <bool>, or the short form vec${ctor.n}${SHORT_SUFFIX[ctor.elem] ?? ''}.`,
-          TS_CODES.UNKNOWN_TYPE,
-        );
-        return undefined;
-      }
-      if (!/^vec[234]$/.test(ctorName) && named !== ctor.elem) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          node,
-          `${ctorName}<${written}> names two element types; ${ctorName} is already ` +
-            `${ctor.elem}. Write vec${ctor.n}<${written}> or ${ctorName}.`,
-          TS_CODES.TYPE_MISMATCH,
-        );
-        return undefined;
-      }
-      if (args.some((a) => a.type.kind === 'vec' || a.type.kind === 'vec64')) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          node,
-          `vec${ctor.n}<${written}> takes scalar components; to build one from a vector, ` +
-            `write the short name: vec${ctor.n}${SHORT_SUFFIX[named] ?? ''}(...).`,
-          TS_CODES.TYPE_MISMATCH,
-        );
-        return undefined;
-      }
-      ctor = { n: ctor.n, elem: named };
-    }
-    const vc: { readonly n: 2 | 3 | 4; readonly elem: VecCtorElem } = ctor;
-    const spelled = written === undefined ? ctorName : `${ctorName}<${written}>`;
-    if (node.arguments.length === 0) {
-      const zero = ctorZero(vc.elem);
-      if (!zero) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          node,
-          `${spelled}() has no zero-value form; write vec${vc.n}f64(f64(0.)).`,
-          TS_CODES.ARITY_MISMATCH,
-        );
-        return undefined;
-      }
-      return {
-        op: 'construct',
-        type: vectorCtorType(vc.n, vc.elem),
-        args: Array.from({ length: vc.n }, () => zero),
-      };
-    }
-    const elem = ctorElemType(vc.elem);
-    if (elem) {
-      for (let i = 0; i < args.length; i++) {
-        args[i] = retargetIntLitCtx(args[i]!, node.arguments[i]!, elem);
-        args[i] =
-          reportIntLitRange(args[i]!, node.arguments[i]!, elem, sourceFile, diagnostics) ??
-          args[i]!;
-      }
-    }
-    if (args.length === 1 && isVectorCtorScalar(args[0]!.type, vc.elem)) {
-      return { op: 'construct', type: vectorCtorType(vc.n, vc.elem), args: [args[0]!] };
-    }
-    if (vc.elem === 'f64' && args.length === 1 && isVectorCtorScalar(args[0]!.type, 'f32')) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `${spelled} splats an f64; got f32. Widen the scalar first: vec${vc.n}f64(f64(x)).`,
-        TS_CODES.ARITY_MISMATCH,
-      );
-      return undefined;
-    }
-    if (args.length === 1 && isConvertibleVector(args[0]!.type, vc)) {
-      return { op: 'construct', type: vectorCtorType(vc.n, vc.elem), args };
-    }
-    const from = args[0];
-    if (args.length === 1 && from !== undefined && from.type.kind === 'vec64') {
-      if (ctor.elem === 'f32' && from.type.n === ctor.n) {
-        return {
-          op: 'construct',
-          type: vectorCtorType(ctor.n, 'f32'),
-          args: Array.from({ length: ctor.n }, (_, i): Expr => ({
-            op: 'call',
-            type: f32T,
-            fn: 'f32',
-            args: [{ op: 'member', type: f64T, base: from, field: 'xyzw'[i]! }],
-          })),
-        };
-      }
-      if (ctor.elem !== 'f64') {
-        const written = node.expression.getText(sourceFile);
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          node,
-          `${written}(${authorTypeText(from.type)}) — an emulated-double vector narrows to f32 lane ` +
-            `by lane and to nothing else; write vec${from.type.n}(v)` +
-            (ctor.elem === 'f32'
-              ? ' of its own width.'
-              : ` and cast that, e.g. ${written}(vec${from.type.n}(v)).`),
-          TS_CODES.TYPE_MISMATCH,
-        );
-        return undefined;
-      }
-    }
-    const ctorArgs = vc.elem === 'f64' ? flattenF64VectorArgs(args) : args;
-    if (vectorComponentCount(ctorArgs) !== vc.n) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        'Vector constructor component count mismatch.',
-        TS_CODES.ARITY_MISMATCH,
-      );
-      return undefined;
-    }
-    const badArg = ctorArgs.find((arg) => !isVectorCtorArg(arg.type, vc.elem));
-    if (badArg) {
-      const widens =
-        vc.elem === 'f64' &&
-        ctorArgs.every(
-          (arg) => isVectorCtorArg(arg.type, 'f64') || isVectorCtorScalar(arg.type, 'f32'),
-        );
-      const widened = 'xyzw'
-        .slice(0, vc.n)
-        .split('')
-        .map((c) => `f64(${c})`)
-        .join(', ');
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        widens
-          ? `${spelled} takes f64 components; got f32. ` +
-              `Widen each f32 component first, e.g. vec${vc.n}f64(${widened}).`
-          : `Vector constructor element type mismatch: expected ${vc.elem}.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
-    return { op: 'construct', type: vectorCtorType(vc.n, vc.elem), args: ctorArgs };
-  }
+  if (ctor !== undefined)
+    return lowerVectorCtor(ctorName, ctor, args, node, sourceFile, diagnostics);
 
   if (intrinsicId !== undefined && TEXTURE_CALLS.has(intrinsicId)) {
     return lowerTextureCall(intrinsicId, args, node, sourceFile, scope, diagnostics);
