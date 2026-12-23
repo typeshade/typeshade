@@ -3,7 +3,7 @@ import type { Diagnostic, ModuleResolutionSpec, Project } from 'typescript/sync'
 import { withInMemoryProject } from '../program/in-memory-program.js';
 import type { Discovery } from './discovery.js';
 import { LINK_COMPILER_OPTIONS } from './link-options.js';
-import type { ProgramFile } from './types.js';
+import type { PlainTarget, ProgramFile } from './types.js';
 import { containingDirectoryOf, virtualFilesOf } from './virtual-files.js';
 import type { VirtualFiles } from './virtual-files.js';
 
@@ -12,6 +12,7 @@ export interface LinkProject {
   readonly files: readonly ProgramFile[];
   readonly virtualFiles: VirtualFiles;
   readonly refused: ReadonlySet<Statement>;
+  readonly plain: ReadonlyMap<Statement, PlainTarget>;
   importedBy(from: ProgramFile, specifier: string): ProgramFile | undefined;
 }
 
@@ -80,8 +81,15 @@ export function withLinkProject<T>(discovery: Discovery, use: (link: LinkProject
             byName.get(file.name)!.sf.statements[file.sf.statements.indexOf(statement)]!,
         ),
       );
+      const plain = new Map<Statement, PlainTarget>(
+        discovery.plain.map(({ file, statement, specifier, target }) => [
+          byName.get(file.name)!.sf.statements[file.sf.statements.indexOf(statement)]!,
+          { specifier, target },
+        ]),
+      );
       return use({
         project,
+        plain,
         files,
         virtualFiles,
         refused,
