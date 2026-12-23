@@ -19,6 +19,7 @@ OD-6).
 
 ### Changed
 
+- **A shader module reads an object of a plain TypeScript file as a whole** (#2638, item 1; Rule 3.9, surface §68). `get(word, PLANE.layer)` compiles: the object is a module constant, `const PLANE_layer = { at: 13, bits: 11 };`, and a struct of the program takes it by its field names, so one definition of a bit layout serves host and shader. A function that writes such a parameter is `TS8073`, which now names the read, for a list too, where it said `declare it with let`; a write through a local name is a `TS8099` that names the read. An object that no one struct takes is `TS8022` on the read. Before, each whole read was `TS8072` `reading it as a whole is not supported yet`. A list of objects and an enum object stay refused
 - **A page that opens a device and draws loads less code before its first frame** (#2877, Rule 11.11, OD-21). The first load of a page that imports only `createDevice` goes from 189,880 to 155,350 bytes, minified (62,527 to 51,511 gzip). The code of these parts leaves it: the batch of kernel calls, the `Buffer`s of structs and `Uniform`, the pipeline of a `@compute` entry, and the textures of the CPU tier. A `@compute` pipeline loads its code at the first `program.compute()` or the first kernel or entry call, and the `webgl2` and `cpu` tiers load theirs in `createDevice()`. No name, option or call changes. The budget of `typeshade/runtime` rises by the bytes of the module boundaries: `bytes` 118,429 to 118,619 and `split.total` 122,750 to 123,869. `split.initial` measures 60,490, down from 68,491.
 
 - **`extractBits` of a constant field calls no helper on GLSL ES 3.00** (#2638, item 1; surface §22). Where the compiler proves `offset` and `count` constant, `extractBits(w, 13, 11)` was `_xbits(w, 13u, 11u)` and is `((w >> 13u) & 2047u)`; on an `i32`, `extractBits(s, 1, 4)` is `((s << 27u) >> 28u)`. An empty field, a field whose offset or count the run decides or a function of the program computes, and the output of `emitGlslFragment` keep the helper. The values, the WGSL and the CPU oracle do not change. Two example goldens change. Bundle (gzip): `typeshade/emit` `bytes`, `split.initial` and `split.total` rise from 139074 to 139347, under the ceiling of 143246.
@@ -726,6 +727,15 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 - **The effect of a receiver that hoists a value happens once** (#2551, OD-13). With
   `function tick(): vec3 | undefined { count += 1.; … }`, `(tick() ?? v).x` called `tick` twice, since
   each lowering of the receiver wrote its own temporary: `f` gave 4 where TypeScript gives 6.
+- **A function takes two cells of one type** (#2970; Rule 8.17). A function that writes two captured
+  variables of one type was handed two pointers into the array of cells, which WGSL refuses:
+  `const sw = (): void => { n += 1.; q += n; };` beside a literal that reads `n` and `q` gave WGSL that
+  Tint refuses, with no diagnostic. Such a function takes the two indexes now. A function value that
+  writes two captured variables of one type compiles too: it was `TS8074`, as one object under two
+  names.
+- **A list assignment writes the variable that a function holds** (#2913; OD-5, Rule 8.17). After
+  `const o = { m(): f32 { return n; } };`, `[n, q] = [q, n];` left the method with the old `n`, with no
+  diagnostic. A method, an accessor and a function value read the new value now.
 - **A name of the file that is also a name of the cells stays apart** (#2914; OD-5, Rules 3.2 and
   8.17). A variable that a function value or a method of an object literal holds lives in
   `cells_<type>`, and the compiler did not ask whether the file declares that name. With
