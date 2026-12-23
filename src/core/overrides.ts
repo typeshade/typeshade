@@ -4,6 +4,7 @@
 import { F32_MAX } from './f32-max.js';
 import { describe } from './host-entry.js';
 import type { Pack, PackEntry, PackOverride } from './manifest-types.js';
+import { nameTable } from './name-table.js';
 
 /** The line an entry or a binding is declared on, for a refusal: ` (brick.shade.ts:12)`. */
 export const at = (e: { readonly line?: PackEntry['line'] } | undefined): string =>
@@ -54,7 +55,7 @@ export function constantsOf(
     throw new TypeError(
       `The program has no override "${undeclared}"; its overrides are ${declared.map((o) => `"${o.name}" (${o.type})`).join(', ') || 'none'}.`,
     );
-  const values: Record<string, number> = {};
+  const values = nameTable<number>();
   let key = '';
   for (const o of declared) {
     if (!Object.hasOwn(given, o.name)) continue;
@@ -81,7 +82,7 @@ export function wgslConstants(
 /** Resolve an entry's workgroup dimensions with the values supplied to pipeline creation. */
 export function specializedWorkgroupShape(
   e: Pick<PackEntry, 'workgroupSize' | 'workgroupSizeOverrides'>,
-  values: Readonly<Record<string, number>> = {},
+  values: Readonly<Record<string, number>> = nameTable(),
 ): readonly [number, number, number] {
   const defaults = e.workgroupSize ?? [64, 1, 1];
   const names = e.workgroupSizeOverrides;
