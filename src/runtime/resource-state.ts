@@ -2,6 +2,7 @@ import type { Layout } from '../core/host-entry.js';
 import { readLane, readNumber } from '../core/host-entry/layout-reads.js';
 import { callDefault, type CallOwner } from '../core/owner.js';
 import { handleOf, ResidentArrayState } from '../core/resident.js';
+import { setOwnField } from '../core/own-field.js';
 import { type Range, type Region } from './region.js';
 
 interface Slot {
@@ -192,7 +193,8 @@ export function readValue(
     }
     case 'o': {
       const o = (proto === undefined ? {} : Object.create(proto)) as Record<string, unknown>;
-      for (const [name, off, fl] of l.f) o[name] = readValue(dv, at + off, fl, undefined, decode);
+      for (const [name, off, fl] of l.f)
+        setOwnField(o, name, readValue(dv, at + off, fl, undefined, decode));
       return o;
     }
   }
@@ -210,7 +212,8 @@ export function rawOf(l: Layout, v: unknown): unknown {
       return Array.from(v as ArrayLike<unknown>, (x) => rawOf(l.e, x));
     case 'o': {
       const o: Record<string, unknown> = {};
-      for (const [name, , fl] of l.f) o[name] = rawOf(fl, (v as Record<string, unknown>)[name]);
+      for (const [name, , fl] of l.f)
+        setOwnField(o, name, rawOf(fl, (v as Record<string, unknown>)[name]));
       return o;
     }
   }

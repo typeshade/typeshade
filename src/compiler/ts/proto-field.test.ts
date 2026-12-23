@@ -1,10 +1,12 @@
-import { afterAll, describe, expect, it } from 'bun:test';
+import { afterAll, afterEach, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { coerceValue, shapeError, zeroValueOf } from '../../core/debug/value.js';
 import { compileModule } from '../../core/oracle.js';
 import type { CpuValue } from '../../core/cpu-runtime.js';
+import { configure } from '../../core/resident.js';
+import { array, uniform, zeros } from '../../runtime.js';
 import { CPU_PROGRAM } from '../../rhi/cpu-program.js';
 import { cpuRuntime } from '../../runtime/cpu.js';
 import { bothTake } from '../../testing/both-halves.js';
@@ -18,6 +20,8 @@ const SCRATCH = resolve(import.meta.dirname, '../../../.bun-test');
 mkdirSync(SCRATCH, { recursive: true });
 const dir = mkdtempSync(join(SCRATCH, 'proto-field-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+afterEach(() => configure({}));
 
 let modules = 0;
 async function hostModule(source: string): Promise<Record<string, unknown>> {
@@ -158,6 +162,70 @@ export function read(c: C): f32 { return c.${FIELD} + c.b; }
     expect(text(made)).toBe('{"__proto__":9,"b":2}');
     expect(made).toBeInstanceOf(C);
     expect((m['read'] as HostFunction)(made)).toBe(11);
+  });
+});
+
+describe('a Buffer and a Uniform of a class with a field named __proto__', () => {
+  const SOURCE = `"use typeshade";
+export class P { ${FIELD}: f32 = 1.; b: f32 = 2.; }
+export class O { p: P = new P(); n: f32 = 0.; }
+export function k(xs: array<P>, u: P): void {
+  for (let i = 0; i < xs.length; i++) { xs[i].b = xs[i].${FIELD} * 2. + u.${FIELD}; xs[i].${FIELD} += 1.; }
+}
+export function age(xs: array<P>): void { for (let i = 0; i < xs.length; i++) { xs[i].${FIELD} += 1.; } }
+export function inner(xs: array<O>): void { for (let i = 0; i < xs.length; i++) { xs[i].n = xs[i].p.${FIELD}; } }
+export function mk(xs: array<f32>): array<P, 2> {
+  const a = new P();
+  const c = new P();
+  a.${FIELD} = xs[0];
+  c.${FIELD} = xs[1];
+  return [a, c];
+}
+declare const items: storage<array<P>, "read_write">;
+declare const scale: uniform<P>;
+@compute([1]) export function main(id: builtin<"workgroup_id">): void { items[id.x].b = items[id.x].${FIELD} * scale.${FIELD}; }
+`;
+  type Class = new () => object;
+  type Held = { read(): Promise<unknown> };
+  const items = () => [holding({ b: 6 }, 5), holding({ b: 8 }, 7)];
+  const load = async () => {
+    configure({ prefer: ['cpu'] });
+    const m = await hostModule(SOURCE);
+    const call = (name: string) => m[name] as HostFunction;
+    const [P, O] = [m['P'], m['O']] as [Class, Class];
+    const buffer = (Of: Class, data: unknown): Held => array(Of as never, data as never) as never;
+    return { call, P, O, buffer };
+  };
+
+  it('read back what they were given', async () => {
+    const { P, buffer } = await load();
+    expect(text(await buffer(P, items()).read())).toBe(text(items()));
+  });
+
+  it('go into a kernel function and an entry', async () => {
+    const { call, P, buffer } = await load();
+    const xs = buffer(P, items());
+    const u = uniform(P as never, holding({ b: 0 }, 10) as never);
+    await call('k')(xs, u);
+    expect(text(await xs.read())).toBe(text([holding({ b: 20 }, 6), holding({ b: 24 }, 8)]));
+    await call('main')({ items: xs, scale: u }, [2]);
+    expect(text(await xs.read())).toBe(text([holding({ b: 60 }, 6), holding({ b: 80 }, 8)]));
+  });
+
+  it('start at zero, and hold the field of a nested object', async () => {
+    const { call, P, O, buffer } = await load();
+    const made = zeros(P as never, 2) as unknown as Held;
+    await call('age')(made);
+    expect(text(await made.read())).toBe(text([holding({ b: 0 }, 1), holding({ b: 0 }, 1)]));
+    const nested = buffer(O, [{ p: holding({ b: 1 }, 9), n: 0 }]);
+    await call('inner')(nested);
+    expect(text(await nested.read())).toBe(text([{ p: holding({ b: 1 }, 9), n: 9 }]));
+  });
+
+  it('are the result of a kernel function', async () => {
+    const { call } = await load();
+    const made = call('mk')(array(new Float32Array([3, 4]))) as Held;
+    expect(text(await made.read())).toBe(text([holding({ b: 2 }, 3), holding({ b: 2 }, 4)]));
   });
 });
 
