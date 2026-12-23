@@ -36,9 +36,10 @@ describe('a function of fewer parameters where the type passes more (change 0162
   });
   it('evaluates the argument it drops once, in written order', () => {
     const effect = `let k = 2.; const bump = (): f32 => { k += 1.; return k; };`;
-    agrees(`${effect} const g: Op = sq; const r = g(k, bump()); return vec4(r, k, 0., 1.);`, [
-      4, 3, 0, 1,
-    ]);
+    agrees(
+      `${effect} const g: Op = sq; const r = g(k, bump()); return vec4(r, k, 0., 1.);`,
+      [4, 3, 0, 1],
+    );
     agrees(
       'return vec4(run(sq, 2.), 0., 0., 1.);',
       [403, 0, 0, 1],

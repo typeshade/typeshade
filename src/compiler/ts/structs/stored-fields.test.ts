@@ -32,9 +32,10 @@ describe('a function assigned to a field that an arrow function initialises (cha
     expect(result.glsl?.fragment).toContain('switch (b.g.tag)');
   });
   it('is assigned by a method, into one object only', () => {
-    agrees('const b = new B(); const c = new B(); b.set(sq); return vec4(b.g(3.), c.g(3.), 0., 1.);', [
-      9, 4, 0, 1,
-    ]);
+    agrees(
+      'const b = new B(); const c = new B(); b.set(sq); return vec4(b.g(3.), c.g(3.), 0., 1.);',
+      [9, 4, 0, 1],
+    );
   });
   it('is assigned by a setter', () => {
     agrees('const b = new B(); b.h = tw; return vec4(b.g(3.), 0., 0., 1.);', [6, 0, 0, 1]);
