@@ -1,7 +1,7 @@
 ---
 id: "0217"
 title: A type name that the file declares is the file's, also when it is a builtin type name
-status: draft
+status: accepted
 rules:
   - "4.2"
   - "9.5"
@@ -25,11 +25,11 @@ downstream:
 
 | Field                         | Record                                                                                                                            |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change 0217, `draft`.                                                                                                             |
+| Identity and status           | Change 0217, `accepted`.                                                                                                          |
 | Date and attribution          | 2026-12-24, KST (authorship). Written by an agent session for deviation 29 of change 0201.                                        |
 | Applicability / Effectivity   | Rules 4.2 and 9.5; surface §2, §7 and §28; `src/compiler/ts/`; the language service. All targets. No release version is assigned. |
 | Review baseline               | `main` at `690d9de46`. The measurements ran at that commit, with Bun 1.5.0 and TypeScript 7.1.2.                                  |
-| Review and revision authority | No pull request is assigned. Git records the revisions. Pull request review and merge records hold the decisions.                 |
+| Review and revision authority | Pull request #3194. Git records the revisions. Pull request review and merge records hold the decisions.                          |
 
 ## What changes
 
@@ -328,8 +328,10 @@ A second agent reviewed `09ae36b17` on 2026-12-24 (KST). The author ran the revi
   (English: "Shall I take option 1 and open a proposal that changes Rule 4.2?"). The owner answered "네".
 - Scope of the answer: option 1, a type name that the file declares is the file's, also when it is a builtin type name; the example
   above; the case of a file with no `import` or `export` is settled by this proposal.
-- **The owner has still to see:** the rule for a file with no `import` or `export` (section 3), and the delivery in two stages with
-  the cost of stage 1 (section 4). The status stays `draft` until then.
+- Second decision: on 2026-12-24 (KST), the agent showed the delivery in two stages with the program that stage 1 refuses
+  (section 4), and the rule for a file with no `import` or `export` with its examples (section 3). The agent asked: "두 가지를
+  이대로 정하고, 제안서 0217을 승인 상태로 바꿔 검사가 통과하면 #3194를 `main`에 병합할까요?" (English: "Shall I settle both as they
+  are, set proposal 0217 to accepted, and merge #3194 into `main` when the checks pass?"). The owner answered "네".
 - Responsibility and milestones: unassigned.
 
 ### Configuration and validation record
