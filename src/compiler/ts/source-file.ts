@@ -402,16 +402,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   const shouldEmit = options.emit ?? true;
   if (shouldEmit && funcs.length > 0 && !diagnostics.some((d) => d.category === 'error')) {
     try {
-      wgsl = emitWgslKept({
-        consts,
-        structs,
-        bindings,
-        funcs,
-        overrides,
-        vars,
-        enables,
-        ...externs,
-      });
+      wgsl = emitWgslKept({ consts, structs, bindings, funcs, overrides, vars, enables });
     } catch (e) {
       diagnostics.push(backendDiagnostic(sourceFile, e));
     }
