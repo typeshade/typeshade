@@ -15,6 +15,7 @@ import {
   dispose,
   readValue,
   RegionState,
+  rawOf,
 } from './resource-state.js';
 import type { Texture } from './resources.js';
 // Why: the `declare module` below augments `ScratchBuffers`, and TypeScript resolves an augmentation only for a module this file imports.
@@ -1186,24 +1187,6 @@ resourceProbes.push((v) => {
 const uniformLayouts = new WeakMap<object, Layout & { k: 'o' }>();
 
 resources.of = resourceOf;
-
-function rawOf(l: Layout, v: unknown): unknown {
-  switch (l.k) {
-    case 's':
-      return l.b === 1 ? (v === true ? 1 : 0) : l.m !== undefined ? l.m.indexOf(v as string) : v;
-    case 'v':
-      return Array.from(v as ArrayLike<unknown>, (x) => (l.b === 1 ? (x === true ? 1 : 0) : x));
-    case 'm':
-      return Array.from(v as ArrayLike<number>);
-    case 'a':
-      return Array.from(v as ArrayLike<unknown>, (x) => rawOf(l.e, x));
-    case 'o': {
-      const o: Record<string, unknown> = {};
-      for (const [name, , fl] of l.f) o[name] = rawOf(fl, (v as Record<string, unknown>)[name]);
-      return o;
-    }
-  }
-}
 
 export const structResults: StructResults = (layout, proto, name, length, owner) => {
   const core = new Core(globalRegion(), length * layout.st, name, `array(Class, data)`, layout.st);

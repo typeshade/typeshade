@@ -4,6 +4,7 @@ import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
 import { mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { stageOf } from '../ir/index.js';
 import { GLSL_RESERVED_PREFIXES } from '../reserved-words.js';
+import { hostNameOf } from '../host-spelling.js';
 
 /** The fresh emitted spelling of `name`: `$` becomes `_`, a non-ASCII character becomes `u<hex>`,
  *  runs of `_` collapse, a `gl_` prefix becomes `ts_gl_`, and a bare `_` becomes `value`. The
@@ -81,7 +82,7 @@ export function sanitizeVariableNames(
     ...(module.vars ?? []).map((v) => v.name),
     ...module.structs.flatMap((s) => [s.name, ...s.fields.map((f) => f.name)]),
     ...module.funcs.map((f) => f.name),
-    ...(module.externs ?? []).map((e) => e.name),
+    ...(module.externs ?? []).map((e) => hostNameOf(e.name)),
     ...planned,
   ]);
   for (const func of module.funcs) {

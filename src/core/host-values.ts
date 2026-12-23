@@ -15,12 +15,15 @@
 // module with no class never calls.
 //
 // It is runtime code: a module the Vite plugin generates imports it through `typeshade/runtime`,
-// with the type of every parameter written into that module as a `HostType` literal. It imports
-// two leaves, `resource-probe.ts` and `host-key.ts`, so an application ships these three files.
+// with the type of every parameter written into that module as a `HostType` literal.
 
 import type { CpuValue } from './cpu-runtime.js';
 import { missingField, shaderField } from './host-key.js';
+import { arity } from './host-values/call-refusals.js';
+import { holdsField, setOwnField } from './own-field.js';
 import { resourceProbes } from './resource-probe.js';
+
+export { arity, notCallable } from './host-values/call-refusals.js';
 
 /** A scalar a host value carries as a `number`. */
 export type HostNumber = 'f32' | 'f64' | 'i32' | 'u32';
@@ -186,7 +189,7 @@ function convertIn(t: HostType, v: unknown, path: string): CpuValue {
         );
       const out: CpuValue[] = [];
       for (const name of t.m) {
-        if (!(name in o)) throw new Misfit(`${path}.${name}`, 'the key is missing');
+        if (!holdsField(o, name)) throw new Misfit(`${path}.${name}`, 'the key is missing');
         out.push(convertIn(t.e, o[name], `${path}.${name}`));
       }
       return out as unknown as CpuValue;
@@ -197,8 +200,8 @@ function convertIn(t: HostType, v: unknown, path: string): CpuValue {
       const o = v as Record<string, unknown>;
       const out: Record<string, CpuValue> = {};
       for (const [key, ft] of t.f) {
-        if (!(key in o)) throw new Misfit(`${path}.${key}`, missingField(key));
-        out[shaderField(key)] = convertIn(ft, o[key], `${path}.${key}`);
+        if (!holdsField(o, key)) throw new Misfit(`${path}.${key}`, missingField(key));
+        setOwnField(out, shaderField(key), convertIn(ft, o[key], `${path}.${key}`));
       }
       return out as unknown as CpuValue;
     }
@@ -302,13 +305,13 @@ export function fromShader(t: HostType, v: CpuValue): unknown {
     case 'rec': {
       const xs = v as unknown as ArrayLike<CpuValue>;
       const out: Record<string, unknown> = {};
-      t.m.forEach((name, i) => (out[name] = fromShader(t.e, xs[i]!)));
+      t.m.forEach((name, i) => setOwnField(out, name, fromShader(t.e, xs[i]!)));
       return out;
     }
     case 'struct': {
       const o = v as unknown as Record<string, CpuValue>;
       const out: Record<string, unknown> = {};
-      for (const [key, ft] of t.f) out[key] = fromShader(ft, o[shaderField(key)]!);
+      for (const [key, ft] of t.f) setOwnField(out, key, fromShader(ft, o[shaderField(key)]!));
       return out;
     }
   }
@@ -320,8 +323,7 @@ export type HostClasses = ReadonlyMap<string, object>;
 
 /** {@link fromShader} in a module that exports a class (change 0109): a struct whose class
  *  `classes` names is an instance of that class, its fields its own properties and its
- *  constructor not run (D1), at every level. Apart from `fromShader`, so that what an
- *  application ships for a module with no class is what it was. */
+ *  constructor not run (D1), at every level. */
 export function fromShaderIn(t: HostType, v: CpuValue, classes: HostClasses): unknown {
   switch (t.k) {
     case 'arr':
@@ -329,7 +331,7 @@ export function fromShaderIn(t: HostType, v: CpuValue, classes: HostClasses): un
     case 'rec': {
       const xs = v as unknown as ArrayLike<CpuValue>;
       const out: Record<string, unknown> = {};
-      t.m.forEach((name, i) => (out[name] = fromShaderIn(t.e, xs[i]!, classes)));
+      t.m.forEach((name, i) => setOwnField(out, name, fromShaderIn(t.e, xs[i]!, classes)));
       return out;
     }
     case 'struct': {
@@ -350,7 +352,8 @@ function assignFields(target: object, t: HostType, v: CpuValue, classes: HostCla
   if (t.k !== 'struct') return;
   const o = v as unknown as Record<string, CpuValue>;
   const out = target as Record<string, unknown>;
-  for (const [key, ft] of t.f) out[key] = fromShaderIn(ft, o[shaderField(key)]!, classes);
+  for (const [key, ft] of t.f)
+    setOwnField(out, key, fromShaderIn(ft, o[shaderField(key)]!, classes));
 }
 
 /** The generated module's CPU tier, as a member call reads it: its functions, and the values a
@@ -432,21 +435,4 @@ export function constantOf(t: HostType, v: CpuValue): unknown {
     return x;
   };
   return deepFreeze(fromShader(t, v));
-}
-
-/** Refuse a call with the wrong number of arguments, which a JavaScript caller can make. */
-export function arity(fn: string, expected: number, got: number): void {
-  if (got !== expected)
-    throw new TypeError(
-      `${fn}() takes ${expected} argument${expected === 1 ? '' : 's'}; got ${got}.`,
-    );
-}
-
-/** The value of an export that has no host face (Rule 8.20): the host view declares it `never`,
- *  so a call is a type error at the host's own line, and this refuses one that `tsc` did not
- *  see with the same reason. */
-export function notCallable(name: string, reason: string): () => never {
-  return () => {
-    throw new TypeError(`${name} cannot be called from host code: ${reason}`);
-  };
 }

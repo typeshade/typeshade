@@ -12,7 +12,7 @@ describe('the rehearsal of an upload', () => {
   });
 
   it('stops an upload of a package with no token that the exchange did not authenticate', () => {
-    for (const name of ['@typeshade/cli', '@typeshade/mcp']) {
+    for (const name of ['@typeshade/cli', '@typeshade/mcp', '@typeshade/prettier-plugin']) {
       expect(verdictOf(rehearsal(name, refused), false)?.level).toBe('error');
       expect(verdictOf(rehearsal(name, refused), true)?.level).toBe('warning');
       expect(verdictOf(rehearsal(name), false)?.level).toBe('error');

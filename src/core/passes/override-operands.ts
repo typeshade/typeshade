@@ -4,6 +4,7 @@
 import type { BinOp, Expr } from '../ir/nodes.js';
 import { eachExpr } from '../ir/visit.js';
 import { OUTSIDE_DOMAIN } from '../builtin-domain.js';
+import { isPlaceholder } from '../host-spelling.js';
 import type { Components } from './const-value.js';
 import { intElemOf } from './opt/expr-utils.js';
 
@@ -34,7 +35,8 @@ function isKnownAtPipeline(e: Expr): boolean {
       x.op !== 'param' &&
       x.op !== 'varref' &&
       x.op !== 'externref' &&
-      (x.op !== 'call' || (x.declRef === undefined && !READS_INVOCATION.test(x.fn)));
+      (x.op !== 'call' ||
+        (x.declRef === undefined && !isPlaceholder(x.fn) && !READS_INVOCATION.test(x.fn)));
   });
   return known;
 }

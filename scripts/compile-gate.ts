@@ -645,6 +645,17 @@ declare const out: storage<array<f32>, "read_write">;
 }
 `,
   },
+  {
+    id: 'pass-program/workgroup size that names a respelled constant and override',
+    source: `"use typeshade";
+const as: u32 = 8;
+const active: override<u32> = 4;
+declare const out: storage<array<f32>, "read_write">;
+@compute([as, active]) export function cs(gid: builtin<"global_invocation_id">): void {
+  out[gid.x] = f32(gid.x);
+}
+`,
+  },
 ];
 
 /** The WGSL of each compute entry of {@link PASS_PROGRAM_SOURCES} and the vertex stage of its
