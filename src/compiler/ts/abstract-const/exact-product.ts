@@ -1,5 +1,12 @@
 import { SyntaxKind } from 'typescript/ast';
-import { CONGRUENT, INCONGRUENT, UNPROVEN, widthOf, type Reading } from './reading.js';
+import {
+  CONGRUENT,
+  EXACT_CONGRUENT,
+  INCONGRUENT,
+  UNPROVEN,
+  widthOf,
+  type Reading,
+} from './reading.js';
 
 const EXACT_BITS = 53;
 
@@ -113,12 +120,44 @@ export const widestOf = (xs: readonly Reading[]): number =>
 const GEOMETRIC_BITS_PER_ROUND = 1 / 3;
 const SLOPE_ROUNDS = 12;
 
-export function unsettled(widths: readonly number[], executions: number): Reading {
+const TRIP_BITS = 31;
+const STEPPED: Reading = { ...UNPROVEN, stepped: true };
+
+export interface Span {
+  readonly width: number;
+  readonly magnitude: number;
+}
+
+const magnitudeOf = (x: Reading): number =>
+  x.agreeing === true
+    ? (x.bound ?? 0)
+    : x.unproven === true || x.unknown === true || !Number.isFinite(x.ts)
+      ? 0
+      : Math.abs(x.ts);
+
+export const spanOf = (xs: readonly Reading[]): Span => ({
+  width: widestOf(xs),
+  magnitude: Math.max(0, ...xs.map(magnitudeOf)),
+});
+
+function accumulated(spans: readonly Span[], back: number, executions: number): Reading {
+  const recent = spans.slice(-back - 1);
+  const steps = recent.slice(1).map((s, i) => s.magnitude - recent[i]!.magnitude);
+  const step = steps[0]!;
+  if (step <= 0 || steps.some((s) => s !== step)) return UNPROVEN;
+  const inexact = Number.isFinite(executions)
+    ? spans[0]!.magnitude + (executions - 1) * step >= 2 ** EXACT_BITS
+    : bitLength(step) + TRIP_BITS > EXACT_BITS;
+  return inexact ? INCONGRUENT : STEPPED;
+}
+
+export function unsettled(spans: readonly Span[], executions: number): Reading {
+  const widths = spans.map((s) => s.width);
   const back = Math.min(SLOPE_ROUNDS, widths.length - 1);
   if (back <= 0) return UNPROVEN;
   const last = widths[widths.length - 1]!;
   const slope = (last - widths[widths.length - 1 - back]!) / back;
-  if (slope < GEOMETRIC_BITS_PER_ROUND) return UNPROVEN;
+  if (slope < GEOMETRIC_BITS_PER_ROUND) return accumulated(spans, back, executions);
   const remaining = executions - widths.length;
   return Number.isFinite(remaining) && last + slope * remaining <= EXACT_BITS
     ? UNPROVEN
@@ -138,8 +177,20 @@ export const incongruentBesideTyped = (
       (k === SyntaxKind.AsteriskToken && differing && !productBesideTypedStaysExact(x, peer)),
   );
 
+export const sharesExactLowBits = (x: Reading): boolean =>
+  x.unknown !== true &&
+  (!x.tree ||
+    x.agreeing === true ||
+    x.exactLowBits === true ||
+    (x.unproven !== true && !incongruentReading(x)));
+
+export const congruentAfter = (k: SyntaxKind, xs: readonly Reading[]): Reading =>
+  INT32_RESULT.has(k) && xs.every(sharesExactLowBits) ? EXACT_CONGRUENT : CONGRUENT;
+
 export const congruentPair = (k: SyntaxKind, a: Reading, b: Reading): Reading =>
-  k === SyntaxKind.AsteriskToken && !productStaysExact(a, b) ? INCONGRUENT : CONGRUENT;
+  k === SyntaxKind.AsteriskToken && !productStaysExact(a, b)
+    ? INCONGRUENT
+    : congruentAfter(k, [a, b]);
 
 export function withoutUnverifiedEdit<T extends { readonly readings: object }>(
   info: T,
