@@ -85,8 +85,9 @@ import {
   isRegionResource,
   joinRecorded,
   recordArgument,
-  resources,
+  structResultsOf,
   type RecordedArgument,
+  type StructResults,
 } from './host-record.js';
 import { siteOf, throwFailure, usedGl } from './submission.js';
 import {
@@ -334,6 +335,7 @@ export interface KernelFace {
    *  it exports one: a result `Buffer<S>` of such a class reads instances of it (change 0138,
    *  Amendment A12, Q6). */
   readonly P?: () => HostClasses;
+  readonly structResults?: StructResults;
   /** The function's name in the generated CPU code. */
   readonly fn: string;
   readonly params: readonly KernelParam[];
@@ -1006,11 +1008,7 @@ function makeResults(
     if (p.k === 'structs') {
       // One `Buffer<S>` of the region (Amendment A12, Q6): instances of `S`'s class where the
       // module exports it, plain objects otherwise.
-      const make = resources.structs;
-      if (make === undefined)
-        throw new TypeError(
-          `${k.name}(): returns ${p.s}s, whose Buffer is a resource of typeshade/runtime; import typeshade/runtime to call it on a resource.`,
-        );
+      const make = structResultsOf(k, p.s);
       const proto = k.P?.().get(p.s) ?? Object.prototype;
       const r = make(p.layout, proto, `Buffer<${p.s}>`, p.n, owner);
       states.push(r.state);

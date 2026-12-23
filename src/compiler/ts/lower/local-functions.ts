@@ -57,13 +57,18 @@ export function declaredInFunction(decl: Node): boolean {
   return false;
 }
 
+export interface LocalNames {
+  readonly refused: Set<string>;
+  readonly isTaken: (name: string) => boolean;
+}
+
 export function collectLocalFunctions(
   decls: readonly LocalFunctionDecl[],
   ownerName: string,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   structs: readonly CollectedStruct[],
-  refused?: Set<string>,
+  names: LocalNames,
 ): LocalFunction[] {
   const out: LocalFunction[] = [];
   const taken = new Set<string>();
@@ -73,9 +78,13 @@ export function collectLocalFunctions(
     if (decl.name === undefined || !isIdentifier(decl.name)) continue;
     const local = decl.name.text;
     const shown = ownerName === '' ? local : `${local}" in "${ownerName}`;
-    const name = unusedName(localFnName(ownerName, local), taken);
+    const name = unusedName(
+      localFnName(ownerName, local),
+      taken,
+      declaredInFunction(decl) ? names.isTaken : () => false,
+    );
     const refuse = (): void => {
-      refused?.add(name);
+      names.refused.add(name);
     };
     if (isVariableDeclaration(decl) && isVar(decl)) {
       refuse();
@@ -183,9 +192,9 @@ export function declarationsIn(body: Node): LocalFunctionDecl[] {
   return out;
 }
 
-function unusedName(base: string, taken: Set<string>): string {
+function unusedName(base: string, taken: Set<string>, isTaken: (name: string) => boolean): string {
   let name = base;
-  for (let n = 1; taken.has(name); n++) name = `${base}_${String(n)}`;
+  for (let n = 1; taken.has(name) || isTaken(name); n++) name = `${base}_${String(n)}`;
   taken.add(name);
   return name;
 }

@@ -1,8 +1,7 @@
 import { hostContexts } from '../../core/gl-default-state.js';
 import type { CallRequest, GpuDevice } from '../../core/host-entry.js';
 import { inBuild, type Tier } from '../../core/tiers.js';
-import type { ProgramRuntime } from '../runtime.js';
-import { webgl2Runtime, type FrameOptions } from './runtimes.js';
+import { webgl2Runtime, type FrameOptions, type TierRuntime } from './runtimes.js';
 
 export type DeviceLost = Promise<{ readonly reason: string; readonly message: string }>;
 
@@ -56,7 +55,7 @@ export async function checkHostGl(
   gl: WebGL2RenderingContext,
   request: CallRequest,
   frames: FrameOptions,
-): Promise<() => ProgramRuntime> {
+): Promise<TierRuntime> {
   if (Object.keys(request.limits).length > 0)
     throw new TypeError(
       'createDevice({ limits }): a WebGL2 context has no limits to request; omit limits, or pass a GPUDevice.',

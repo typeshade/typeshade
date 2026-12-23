@@ -211,9 +211,14 @@ export function moduleText(
         const ps = e.face.params
           .filter((p) => !isMadeParam(made, p.name))
           .map((_, i) => `__ts_p${i}`);
+        const structs = holdsStructs(e.face.result) || made?.struct !== undefined;
+        const members = [
+          ...(structs && classes.length > 0 ? ['P: () => __ts_P'] : []),
+          ...(structs ? [`structResults: ${RT}.structResults`] : []),
+        ];
         const face =
-          classes.length > 0 && (holdsStructs(e.face.result) || made?.struct !== undefined)
-            ? `{ ...${jsonWithGlsl(e.face)}, P: () => __ts_P }`
+          members.length > 0
+            ? `{ ...${jsonWithGlsl(e.face)}, ${members.join(', ')} }`
             : jsonWithGlsl(e.face);
         const visible = e.face.params.filter((p) => !isMadeParam(made, p.name));
         const filled = new Map(e.fill?.optional.map((o) => [o.name, o.decl.name]));

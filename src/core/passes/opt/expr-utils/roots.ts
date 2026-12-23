@@ -29,7 +29,7 @@ export function targetRoot(e: Expr): string | undefined {
 export function collectMutatedRoots(
   body: readonly Stmt[],
   out: Set<string>,
-  writes?: FnWrites,
+  writes: FnWrites | undefined,
 ): void {
   for (const s of body) {
     if (writes !== undefined) calleeWritesOf(s, writes, out);

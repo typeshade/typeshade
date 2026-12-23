@@ -11,6 +11,7 @@ import {
 import type { CollectedStruct } from '../../struct-model.js';
 import { emittedMemberName, writtenMemberName } from '../../class-names/member-names.js';
 import { isStaticMember } from '../../class-names/member-modifiers.js';
+import { mergedConstant } from '../../class-names/static-fields.js';
 import type { MemberFunction } from './model.js';
 import { superFnName, MISSING_HALF } from './model.js';
 import { accessorHalf } from './member-lookup.js';
@@ -103,10 +104,14 @@ function ownAccessor(
   );
 }
 
-const ownStaticField = (struct: CollectedStruct, member: string): boolean =>
-  struct.classNode?.members.some(
-    (m) => isPropertyDeclaration(m) && isStaticMember(m) && writtenMemberName(m.name) === member,
-  ) ?? false;
+function ownStaticField({ classNode }: CollectedStruct, member: string): boolean {
+  if (classNode === undefined) return false;
+  return (
+    classNode.members.some(
+      (m) => isPropertyDeclaration(m) && isStaticMember(m) && writtenMemberName(m.name) === member,
+    ) || mergedConstant(classNode, member) !== undefined
+  );
+}
 
 export function superTargetOf(
   target: string,

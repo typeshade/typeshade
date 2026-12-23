@@ -2,7 +2,7 @@
 // and plain structs become field snapshots; full-value uses reconstruct a value.
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js';
-import { bodyHasEffectfulCall, fnWrites } from './effects.js';
+import { bodyHasEffectfulCall, fnWrites, type FnWrites } from './effects.js';
 import { bodyHasRaw, collectLocals, collectMutatedRoots, refsLocal } from './opt/expr-utils.js';
 import { targetRoot } from './opt/expr-utils/roots.js';
 import { seedSuffix, tryUnroll } from './opt/unroll.js';
@@ -16,11 +16,15 @@ function declaresALocal(loop: Extract<Stmt, { s: 'for' }>): boolean {
   return own.size > 0;
 }
 
-function repeatsALoad(loop: Extract<Stmt, { s: 'for' }>, storage: ReadonlySet<string>): boolean {
+function repeatsALoad(
+  loop: Extract<Stmt, { s: 'for' }>,
+  storage: ReadonlySet<string>,
+  writes: FnWrites,
+): boolean {
   const own = new Set<string>();
   collectLocals(loop.body, own);
   collectLocals([loop.init], own);
-  collectMutatedRoots(loop.body, own);
+  collectMutatedRoots(loop.body, own, writes);
   let repeats = false;
   const visit = (s: Stmt): void =>
     eachStmtExpr(
@@ -120,7 +124,8 @@ export function scalarizeLocals(
     };
     for (const b of s.body) scan(b);
     if (!writesArray) return [s];
-    if (declaresALocal(s) && (!expandLoopsWithLocals || repeatsALoad(s, storage))) return [s];
+    if (declaresALocal(s) && (!expandLoopsWithLocals || repeatsALoad(s, storage, writes)))
+      return [s];
     return tryUnroll(s, counter, writes, 256, 16, undefined, taken) ?? [s];
   });
   // A dynamic index needs the original array. Never replace it with a guessed

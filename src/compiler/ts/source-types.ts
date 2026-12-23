@@ -57,6 +57,7 @@ import {
 } from 'typescript/ast/is';
 import type { ShaderType } from '../../core/ir/types.js';
 import { declaredNameAt, valueDeclaredIn } from './declared-name.js';
+import { blockStatements } from './scope-statements.js';
 import { namespaceClassAt } from './namespaces.js';
 import { elementType, type SourceType } from './source-types/element-type.js';
 import {
@@ -318,8 +319,7 @@ export class Reader {
       if (isArrowFunction(f) || isFunctionExpression(f)) return f;
     }
     for (let scope: Node | undefined = callee.parent; scope !== undefined; scope = scope.parent) {
-      if (!isBlock(scope)) continue;
-      for (const st of scope.statements) {
+      for (const st of blockStatements(scope)) {
         if (isFunctionDeclaration(st) && st.name?.text === callee.text && st.body) return st;
       }
     }
