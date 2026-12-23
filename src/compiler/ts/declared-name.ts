@@ -3,6 +3,9 @@
 import { SyntaxKind, canHaveModifiers } from 'typescript/ast';
 import type {
   BindingName,
+  ClassDeclaration,
+  EnumDeclaration,
+  FunctionDeclaration,
   ModuleBlock,
   ModuleDeclaration,
   Node,
@@ -10,15 +13,19 @@ import type {
   Statement,
 } from 'typescript/ast';
 import {
+  isArrowFunction,
+  isBindingElement,
   isClassDeclaration,
   isEnumDeclaration,
   isFunctionDeclaration,
+  isFunctionExpression,
   isIdentifier,
   isInterfaceDeclaration,
   isModuleBlock,
   isModuleDeclaration,
   isSourceFile,
   isTypeAliasDeclaration,
+  isVariableDeclaration,
   isVariableStatement,
 } from 'typescript/ast/is';
 type Block = SourceFile | ModuleBlock | ModuleDeclaration;
@@ -133,6 +140,28 @@ export function mergedNamespaces(ns: ModuleDeclaration): readonly ModuleDeclarat
   return out;
 }
 
+export function namespaceBeside(
+  decl: ClassDeclaration | FunctionDeclaration | EnumDeclaration,
+): ModuleDeclaration | undefined {
+  const home = decl.parent;
+  if (!isSourceFile(home) && !isModuleBlock(home)) return undefined;
+  const around = home.parent;
+  const others =
+    around !== undefined && isModuleDeclaration(around) && hasExport(decl)
+      ? mergedNamespaces(around).flatMap((o) => blockOf(o) ?? [])
+      : [];
+  for (const block of [home, ...others]) {
+    const found = statementsOf(block).find(
+      (st): st is ModuleDeclaration =>
+        isModuleDeclaration(st) &&
+        st.name.text === decl.name?.text &&
+        (block === home || isModuleDeclaration(block) || hasExport(st)),
+    );
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
 function exportedValue(ns: ModuleDeclaration, name: string): Node | undefined {
   for (const one of mergedNamespaces(ns)) {
     const block = blockOf(one);
@@ -147,7 +176,7 @@ export function valueDeclaredIn(at: Node, name: string): Node | undefined {
   return isModuleBlock(at) || isSourceFile(at) ? valuesOf(at).get(name)?.decl : undefined;
 }
 
-function emittedNameOf(decl: Node, name: string): string {
+export function emittedNameOf(decl: Node, name: string): string {
   const parts = [name];
   for (let at: Node | undefined = decl.parent; at !== undefined; at = at.parent) {
     if (isModuleDeclaration(at)) parts.unshift(at.name.text);
@@ -155,10 +184,29 @@ function emittedNameOf(decl: Node, name: string): string {
   return parts.join('_');
 }
 
-export function declaredNameAt(site: Node, name: string): string | undefined {
+function declarationAt(site: Node, name: string): Node | undefined {
   for (let at: Node | undefined = site; at !== undefined; at = at.parent) {
     const found = valueDeclaredIn(at, name);
-    if (found !== undefined) return emittedNameOf(found, name);
+    if (found !== undefined) return found;
   }
   return undefined;
+}
+
+export function declaredNameAt(site: Node, name: string): string | undefined {
+  const found = declarationAt(site, name);
+  return found === undefined ? undefined : emittedNameOf(found, name);
+}
+
+function holdsAValue(decl: Node): boolean {
+  if (!isVariableDeclaration(decl)) return isBindingElement(decl);
+  const { initializer } = decl;
+  return (
+    initializer === undefined ||
+    !(isArrowFunction(initializer) || isFunctionExpression(initializer))
+  );
+}
+
+export function declaredVariableAt(site: Node, name: string): string | undefined {
+  const found = declarationAt(site, name);
+  return found !== undefined && holdsAValue(found) ? emittedNameOf(found, name) : undefined;
 }

@@ -4,7 +4,7 @@ import { carries } from './carried-statements.js';
 import type { CarryInputs } from './carried-statements.js';
 import type { ExportPlan } from './export-plan.js';
 import type { PlainConstant } from './plain-constants.js';
-import type { Edit, LinkedFile, MappedSpan, Piece, ProgramFile } from './types.js';
+import type { Edit, LinkedFile, MappedSpan, Piece, PlacedObject, ProgramFile } from './types.js';
 
 export interface EmitInputs extends CarryInputs {
   readonly files: readonly ProgramFile[];
@@ -18,6 +18,7 @@ export interface EmitInputs extends CarryInputs {
 export interface LinkedText {
   readonly source: string;
   map(start: number, end: number): MappedSpan | undefined;
+  readonly objects: readonly PlacedObject[];
 }
 
 function pieceAtOffset(pieces: readonly Piece[], offset: number): Piece | undefined {
@@ -72,7 +73,14 @@ export function emitLinkedText(inputs: EmitInputs): LinkedText {
     start: entryDirective?.getStart(entry.sf) ?? 0,
     end: entryDirective?.getEnd() ?? 0,
   });
-  for (const c of inputs.constants) write(`${c.text}\n`, c.file, c.anchor);
+  const objects: PlacedObject[] = [];
+  for (const c of inputs.constants) {
+    const from = text.length;
+    write(`${c.text}\n`, c.file, c.anchor);
+    if (c.object === undefined) continue;
+    const at = { from, to: text.length, file: inputs.linkedOf.get(c.file)! };
+    objects.push({ read: c.read, ...c.object, ...at });
+  }
   const isBinding = (stmt: Statement): boolean =>
     unitOfStatement.get(stmt)?.fixedName === 'binding';
   for (const f of files) {
@@ -116,5 +124,5 @@ export function emitLinkedText(inputs: EmitInputs): LinkedText {
     }
     return { file: inputs.linkedOf.get(first.file)!, start: from, end: Math.max(from, to) };
   };
-  return { source: text, map };
+  return { source: text, map, objects };
 }

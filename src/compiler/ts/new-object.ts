@@ -11,6 +11,7 @@ import type {
   Node,
   PropertyAccessExpression,
   SourceFile,
+  TypeNode,
   VariableDeclaration,
 } from 'typescript/ast';
 import {
@@ -21,7 +22,6 @@ import {
   isClassDeclaration,
   isConditionalExpression,
   isElementAccessExpression,
-  isFunctionDeclaration,
   isFunctionExpression,
   isGetAccessorDeclaration,
   isIdentifier,
@@ -35,6 +35,8 @@ import {
 } from 'typescript/ast/is';
 import { getCombinedModifierFlags } from 'typescript/ast/utils';
 import type { ShaderType } from '../../core/ir/types.js';
+import { fileFunctionNamed } from './file-function.js';
+import { localFunctionNamed, resultTypeOfParameter } from './local-function.js';
 import { optionalInner } from './optional.js';
 import { declarationOf } from './lower/closures.js';
 import { isArrayConstructorExpression } from './lower/array-constructor/form.js';
@@ -94,6 +96,8 @@ export function newObject(e: Expression, reader: Reader): boolean {
     );
   }
   if (!isPropertyAccessExpression(callee)) return false;
+  const ofNamespace = fileFunction(x);
+  if (ofNamespace !== undefined) return returnsNew(ofNamespace, sf);
   if (
     callee.name.text === 'slice' &&
     x.arguments.length === 0 &&
@@ -112,14 +116,8 @@ export function newObject(e: Expression, reader: Reader): boolean {
       if (f.type !== undefined) return !writesAnObject(f.type, sf);
       return !isBlock(f.body) && !reader.isObject(f.body);
     }
-    const g =
-      f !== undefined && isIdentifier(f)
-        ? sf.statements.find(
-            (st): st is FunctionDeclaration =>
-              isFunctionDeclaration(st) && st.name?.text === f.text,
-          )
-        : undefined;
-    if (g?.type !== undefined) return !writesAnObject(g.type, sf);
+    const result = f === undefined ? undefined : resultTypeOf(f);
+    if (result !== undefined) return !writesAnObject(result, sf);
   }
   if (staticFactory(callee, 'method', reader)) return true;
   const methods = membersNamed(callee.name.text, sf).filter(isMethodDeclaration);
@@ -129,6 +127,13 @@ export function newObject(e: Expression, reader: Reader): boolean {
     methods.every((m) => m.body !== undefined && returnsThis(m.body)) &&
     newObject(callee.expression, reader)
   );
+}
+
+function resultTypeOf(f: Expression): TypeNode | undefined {
+  const named = fileFunctionNamed(f);
+  if (named !== undefined || !isIdentifier(f)) return named?.type;
+  const local = localFunctionNamed(f);
+  return local === undefined ? resultTypeOfParameter(f) : local.type;
 }
 
 function staticFactory(

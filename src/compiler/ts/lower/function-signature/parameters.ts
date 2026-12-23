@@ -1,6 +1,12 @@
 import { SyntaxKind } from 'typescript/ast';
 import type { Node, ParameterDeclaration, SourceFile } from 'typescript/ast';
-import { isIdentifier, isPropertyAccessExpression, isPropertyAssignment } from 'typescript/ast/is';
+import {
+  isExpressionWithTypeArguments,
+  isIdentifier,
+  isPropertyAccessExpression,
+  isPropertyAssignment,
+  isTypeNode,
+} from 'typescript/ast/is';
 import type { FuncDecl, StructDecl } from '../../../../core/ir/nodes.js';
 import {
   checkAttributeName,
@@ -19,6 +25,7 @@ import {
   writesLocationNumber,
 } from './body-decided.js';
 import { authorTypeText } from '../../context.js';
+import { isCodeSignature } from '../../syntax/code-signature.js';
 import { optionalDeclaredType, refuseOptionalAt } from '../../optional.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { mapTsTypeToShaderType, withCollections } from '../../type-map.js';
@@ -128,7 +135,8 @@ export function parseParams(
         );
         return undefined;
       }
-      if (refuseDefaultReadingAParameter(p, parameters, sourceFile, diagnostics)) return undefined;
+      const written = isCodeSignature(p.parent) ? p.parent.parameters : parameters;
+      if (refuseDefaultReadingAParameter(p, written, sourceFile, diagnostics)) return undefined;
     }
     if (opts.forbidSelf && p.name.text === 'self_') {
       pushDiag(
@@ -348,7 +356,7 @@ function refuseDefaultReadingAParameter(
   for (const other of parameters) if (isIdentifier(other.name)) names.add(other.name.text);
   let found: { at: Node; what: string } | undefined;
   const walk = (node: Node): void => {
-    if (found) return;
+    if (found || (isTypeNode(node) && !isExpressionWithTypeArguments(node))) return;
     if (node.kind === SyntaxKind.ThisKeyword) {
       found = { at: node, what: 'this' };
       return;

@@ -11,6 +11,7 @@ import {
   isIdentifier,
   isNewExpression,
   isParenthesizedExpression,
+  isPropertyAccessExpression,
   isReturnStatement,
   isSourceFile,
   isStatement,
@@ -79,6 +80,9 @@ export function identifiersNamed(sourceFile: SourceFile, name: string): readonly
   }
   return index.get(name) ?? [];
 }
+
+export const isMemberName = (id: Identifier): boolean =>
+  isPropertyAccessExpression(id.parent) && id.parent.name === id;
 
 export function skipParenUp(n: Node): Node {
   let u = n;
