@@ -9,7 +9,7 @@ import {
   switchCallersOff,
 } from './use-inference.js';
 import { compilingCheckedEdit, resetAbstractConsts, abstractConstFacts } from './abstract-const.js';
-import { withoutKernelLoops } from './lower/kernel-methods.js';
+import { lowerFunctionsWithKernelLoops } from './lower/kernel-closures.js';
 import type { Node, SourceFile } from 'typescript/ast';
 import { isFunctionDeclaration } from 'typescript/ast/is';
 import { withSourceUnit, type ParsedSource, type SourceUnit } from './program/compile-unit.js';
@@ -37,11 +37,11 @@ import { kernelLoopDiagnostics } from './kernel-loops.js';
 import { arrayLimitDiagnostics } from './array-limits/module-check.js';
 import { directiveStatementOf, USE_TYPESHADE } from './directive-statement.js';
 import { hasUseTypeshadeDirective } from './directive.js';
-import { lowerSourceFunctions } from './lower/function.js';
 import { settleAll, settleLoweredStorageAccess } from './tagged/settle.js';
 import { withCapNotes } from './source-file/cap-notes.js';
 import { applyCells } from './function-values/cells/apply.js';
 import { refuseChangedLists } from './changed-list.js';
+import { refuseReplacedPlaces } from './replaced-place.js';
 import { sequenceEffects } from './sequence.js';
 import { analyzeSemantics, reportUndeclaredValues } from './semantic.js';
 import { reportWrittenReadings } from './lower/written-positions.js';
@@ -298,17 +298,15 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   );
   reportCrossDeclarationCollisions(sourceFile, diagnostics, consts, bindings, overrides, vars);
   vars = separateModuleVars(sourceFile, vars, [...consts, ...bindings, ...overrides]);
-  const funcs = withoutKernelLoops(
-    lowerSourceFunctions(
-      sourceFile,
-      diagnostics,
-      consts,
-      bindings,
-      structs,
-      symbols,
-      overrides,
-      vars,
-    ),
+  const funcs = lowerFunctionsWithKernelLoops(
+    sourceFile,
+    diagnostics,
+    consts,
+    bindings,
+    structs,
+    symbols,
+    overrides,
+    vars,
   );
   const declared = [...consts, ...bindings, ...overrides].map((d) => d.name);
   const names = [...declared, ...vars.map((v) => v.name)];
@@ -338,6 +336,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
     vars: [...vars],
   });
   refuseChangedLists(shape(), sourceFile, diagnostics);
+  refuseReplacedPlaces(shape(), sourceFile, diagnostics);
   const builtIfs = sequenceEffects(shape(), sourceFile, diagnostics);
   for (const m of interstageMismatches(emittedStructDecls(structs), funcs, authorTypeText)) {
     diagnostics.push(

@@ -156,7 +156,8 @@ export function pointerSpaces(m: ModuleDecl): ModuleDecl {
         token = binding.access === 'read_write' ? 'storage' : 'storage_read';
       else if (v !== undefined) token = v.space === 'workgroup' ? 'workgroup' : 'private';
     }
-    if (token === 'value') return token;
+    const type = byName.get(call.fn)!.params[at]!.type;
+    if (token === 'value' || (type.kind === 'array' && type.size === undefined)) return token;
     const written = writes.get(call.fn) ?? new Set<string>();
     // 1. The callee, or a function it calls, writes the place by its name.
     if (held === undefined && written.has(root)) return 'value';
