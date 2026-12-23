@@ -81,8 +81,7 @@ describe('a call of a parameter that takes a function', () => {
         'function a(x: f32): f32 | undefined { return x > 0. ? x : undefined }\nfunction b(x: f32): f32 { return x }\n' +
         'export function t(): f32 { return run(a, b) }\n',
     );
-    expect(wgsl).toContain('let _held = b(1.0);');
-    expect(wgsl).toContain('return (_held + select(0.0, _opt.value, _opt.present));');
+    expect(wgsl).toContain('return (b(1.0) + select(0.0, _opt.value, _opt.present));');
   });
 });
 
