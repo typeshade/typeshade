@@ -316,12 +316,16 @@ describe('dispatch writes into what an earlier invocation put in place, at each 
   type Element = ReturnType<typeof start>;
   const put = (x: number, v: number[]) => ({ v, b: x });
 
-  const run = (order: (typeof ORDERS)[number], bodies: readonly string[]): Element[] => {
+  const run = (
+    order: (typeof ORDERS)[number],
+    bodies: readonly string[],
+    host: Element[] = [start(), start()],
+  ): Element[] => {
     const source = `${DEEP}@compute([${bodies.length}])
 export function main(id: builtin<"global_invocation_id">): void {
   ${bodies.map((b, i) => `if (id.x == ${i}) { ${b} }`).join('\n  ')}
 }`;
-    const memory = { g: [start(), start()] as unknown as CpuValue };
+    const memory = { g: host as unknown as CpuValue };
     const { module } = bothTake(source).result;
     if (order === 'phased')
       dispatchPhased(module, 'main', 1, memory, { precision: 'f32', logEntries: 64 });
@@ -377,6 +381,35 @@ export function main(id: builtin<"global_invocation_id">): void {
   for (const order of ORDERS)
     it.each(CASES)(`${order}: %s`, (_label, bodies, expected) => {
       expect(run(order, bodies)).toEqual([{ ...start(), ...expected }, start()]);
+    });
+
+  const sharedVector = (): Element[] => {
+    const [a, b] = [start(), start()];
+    b.m.q.v = a.m.q.v;
+    return [a, b];
+  };
+  const sharedStruct = (): Element[] => {
+    const [a, b] = [start(), start()];
+    b.m.q = a.m.q;
+    return [a, b];
+  };
+  const HOSTS: readonly (readonly [string, () => Element[]])[] = [
+    ['a vector', sharedVector],
+    ['a struct', sharedStruct],
+  ];
+  for (const order of ORDERS)
+    describe.each(HOSTS)(`${order}: host elements that share %s`, (_label, host) => {
+      it('a write into the other element stays there', () => {
+        const [a, b] = run(order, ['g[0].inner(9.);', 'g[1].m.q.v.x = 8.;'], host());
+        expect(a!.m).toEqual({ q: put(9, [9, 9]), c: 4 });
+        expect(b!.m).toEqual({ q: put(3, [8, 2]), c: 4 });
+      });
+
+      it('a write after two replacements reaches the last one', () => {
+        const [a, b] = run(order, ['g[0].inner(9.);', 'g[0].vec(7.);', X], host());
+        expect(a!.m).toEqual({ q: put(9, [8, 7]), c: 4 });
+        expect(b!.m).toEqual(start().m);
+      });
     });
 });
 

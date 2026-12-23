@@ -1,10 +1,8 @@
 import { type CpuValue, matColumn, setMatColumn } from '../../cpu-runtime.js';
 import type { StepCtx } from './types.js';
 import { matrixSlot } from '../../cpu-runtime/column-element.js';
+import { hasParts, isObject } from '../shared-objects.js';
 import { namesMemory } from './memory-names.js';
-
-const isHolder = (v: CpuValue | undefined): v is CpuValue & object =>
-  typeof v === 'object' && v !== null;
 
 export function setSlot(
   container: Record<string | number, CpuValue>,
@@ -22,10 +20,13 @@ export function setSlot(
       },
       redo: (holderNow) => {
         const holder = holderNow(container);
-        const old = holder[key];
+        const taken = holder[key];
         holder[key] = after;
-        return isHolder(old) && isHolder(after) && old !== after ? [old, after] : undefined;
+        return isObject(before) && isObject(taken) && isObject(after) && taken !== after
+          ? { seen: before, taken, after }
+          : undefined;
       },
+      replacesParts: hasParts(before) && hasParts(after),
     });
   }
   container[key] = value;

@@ -24,6 +24,7 @@ import { validate } from '../passes/validate.js';
 import { autoVars } from '../passes/opt/index.js';
 import { froundF32 } from '../passes/precision.js';
 import { initialPrivates } from './privates.js';
+import { isObject, sharedObjects } from './shared-objects.js';
 import { splitPhases, type PhaseCut, type PhasePlan } from '../passes/phase-split.js';
 import {
   drain,
@@ -159,6 +160,9 @@ export function runPlan(
         for (let i = journal.length - 1; i >= 0; i--) journal[i]!.undo();
         inv.log = journal;
       }
+      const shared = runnable.some((inv) => inv.log.some((entry) => entry.replacesParts))
+        ? sharedObjects([...Object.values(base.bindings), ...memory.flatMap(Object.values)])
+        : new Set<object>();
       const successor = new Map<object, object>();
       const holderNow = <T extends object>(holder: T): T => {
         const passed = new Set<object>();
@@ -171,15 +175,21 @@ export function runPlan(
       };
       const succeed = (before: object, after: object): void => {
         successor.set(before, after);
+        if (shared.has(before)) return;
         const parts = new Map<string, unknown>(Object.entries(after));
         for (const [key, part] of Object.entries(before)) {
           const next = parts.get(key);
-          if (isObject(part) && isObject(next) && part !== next) succeed(part, next);
+          if (isObject(part) && isObject(next) && part !== next && !shared.has(part))
+            succeed(part, next);
         }
       };
       for (const inv of runnable) {
         const replacements = inv.log.map((entry) => entry.redo(holderNow));
-        for (const replacement of replacements) if (replacement) succeed(...replacement);
+        for (const r of replacements)
+          if (r !== undefined) {
+            if (r.seen !== r.after) successor.set(r.seen, r.after);
+            succeed(r.taken, r.after);
+          }
         inv.log = [];
       }
     },
@@ -196,8 +206,6 @@ export function runPlan(
     passes,
   };
 }
-
-const isObject = (v: unknown): v is object => typeof v === 'object' && v !== null;
 
 /** What {@link schedulePasses} needs of an invocation. */
 export interface Scheduled {
