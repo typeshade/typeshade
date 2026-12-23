@@ -1023,7 +1023,7 @@ src/algorithms/index.ts#sum  const  { (x: Float32Array): Promise<f32>; (x: Buffe
 src/algorithms/index.ts#sumAxis  const  { (out: Float32Array, x: Float32Array, axis: u32, inner: u32): Promise<void>; (out: Buffer<f32>, x: Buffer<f32> | Float32Array, axis: Buffer<u32> | u32, inner: Buffer<u32> | u32): void; (out: Buffer<f32> | Float32Array, x: Buffer<f32> | Float32Array, axis: Buffer<u32> | u32, inner: Buffer<u32> | u32): Promise<void>; }
 src/algorithms/index.ts#tan  const  { (out: Float32Array, x: Float32Array): Promise<void>; (out: Buffer<f32>, x: Buffer<f32> | Float32Array): void; (out: Buffer<f32> | Float32Array, x: Buffer<f32> | Float32Array): Promise<void>; }
 src/algorithms/index.ts#tanh  const  { (out: Float32Array, x: Float32Array): Promise<void>; (out: Buffer<f32>, x: Buffer<f32> | Float32Array): void; (out: Buffer<f32> | Float32Array, x: Buffer<f32> | Float32Array): Promise<void>; }
-src/compiler/ts/compile.ts#CompileOptions  interface  { atomicFallback?: boolean; console?: "cpu" | "gpu"; consoleSink?: ConsoleSink; deprecations?: boolean; fileName?: string; readDocument?: (fileName: string) => string; resolveImport?: (fromFile: string, specifier: string) => string; resources?: Readonly<Record<string, ResourceDeclaration>> }
+src/compiler/ts/compile.ts#CompileOptions  interface  { atomicFallback?: boolean; console?: "cpu" | "gpu"; consoleSink?: ConsoleSink; deprecations?: boolean; externs?: Readonly<Record<string, number | boolean | ArrayLike<number> | ArrayLike<boolean> | ((...args: never[]) => unknown)>>; fileName?: string; readDocument?: (fileName: string) => string; resolveImport?: (fromFile: string, specifier: string) => string; resources?: Readonly<Record<string, ResourceDeclaration>> }
 src/compiler/ts/compile.ts#CompileResult  interface  { console?: ConsoleLog; determinism: readonly DeterminismEntry[]; diagnostics: readonly TsCompilerDiagnostic[]; eval: (name: string, args?: readonly unknown[]) => unknown; glsl?: { readonly vertex: string; readonly fragment: string; readonly library?: string; }; module: ModuleDecl; wgsl?: string }
 src/compiler/ts/compile.ts#compile  function  (source: string, options?: CompileOptions) => CompileResult
 src/compiler/ts/diagnostic.ts#TsCompilerDiagnostic  interface  { category: "error" | "message" | "warning"; character: number; code?: string; endCharacter: number; endLine: number; fileName: string; length: number; line: number; message: string; start: number }
@@ -1091,7 +1091,7 @@ src/core/console.ts#ConsoleSink  type  (event: ConsoleEvent) => void
 src/core/console.ts#ConsoleSite  interface  { args: readonly ({ readonly label: string; } | { readonly shape: ConsoleShape; })[]; method: ConsoleMethod; span?: SourceSpan; words: number }
 src/core/console.ts#decodeConsole  function  (buffer: Uint32Array, log: ConsoleLog) => { events: ConsoleEvent[]; dropped: number; }
 src/core/console.ts#isConsoleMethod  function  (name: string) => name is ConsoleMethod
-src/core/cpu-codegen.ts#compileModuleJs  function  (m: ModuleDecl, opts?: { gpuStubs?: boolean; precision?: CpuPrecision; consoleSink?: ConsoleSink; overrides?: Readonly<Record<string, CpuValue>>; }) => CpuModule
+src/core/cpu-codegen.ts#compileModuleJs  function  (m: ModuleDecl, opts?: { gpuStubs?: boolean; precision?: CpuPrecision; consoleSink?: ConsoleSink; overrides?: Readonly<Record<string, CpuValue>>; externs?: Readonly<Record<string, number | boolean | ArrayLike<number> | ArrayLike<boolean> | ((...args: never[]) => unknown)>>; }) => CpuModule
 src/core/cpu-runtime/oracle-names.ts#ORACLE_BUILTIN_NAMES  const  ReadonlySet<string>
 src/core/cpu-runtime/oracle-names.ts#ORACLE_GPU_STUB_NAMES  const  ReadonlySet<string>
 src/core/cpu-runtime/values.ts#CpuStruct  interface  CpuStruct
@@ -1445,10 +1445,10 @@ src/core/measure.ts#countOps  function  (m: ModuleDecl) => OpCount
 src/core/measure.ts#emitSize  function  (code: string) => EmitSize
 src/core/measure.ts#optimizerReport  function  (m: ModuleDecl) => OptimizerReport
 src/core/measure.ts#profileEmit  function  (m: ModuleDecl, target?: "glsl-es300" | "wgsl") => EmitProfile
-src/core/oracle.ts#CpuModule  interface  { dispatch: (entry: string, workgroups: WorkgroupCount) => DispatchReport; fns: Record<string, (...args: CpuValue[]) => CpuValue>; setBinding: (name: string, value: CpuValue) => void }
 src/core/oracle.ts#CpuPrecision  type  "f32" | "f64"
-src/core/oracle.ts#DispatchReport  interface  { barrierPhases: number; invocations: number; workgroups: number }
-src/core/oracle.ts#compileModule  function  (m: ModuleDecl, opts?: { gpuStubs?: boolean; precision?: CpuPrecision; consoleSink?: ConsoleSink; overrides?: Readonly<Record<string, CpuValue>>; }) => CpuModule
+src/core/oracle.ts#compileModule  function  (m: ModuleDecl, opts?: { gpuStubs?: boolean; precision?: CpuPrecision; consoleSink?: ConsoleSink; overrides?: Readonly<Record<string, CpuValue>>; externs?: Readonly<Record<string, number | boolean | ArrayLike<number> | ArrayLike<boolean> | ((...args: never[]) => unknown)>>; }) => CpuModule
+src/core/oracle/cpu-module.ts#CpuModule  interface  { dispatch: (entry: string, workgroups: WorkgroupCount) => DispatchReport; fns: Record<string, (...args: CpuValue[]) => CpuValue>; setBinding: (name: string, value: CpuValue) => void }
+src/core/oracle/cpu-module.ts#DispatchReport  interface  { barrierPhases: number; invocations: number; workgroups: number }
 src/core/passes/compose.ts#ComposeOptions  interface  { allowUnswapped?: boolean }
 src/core/passes/compose.ts#composeModule  function  (m: ModuleDecl, swaps: Record<string, readonly Stmt[]>, opts?: ComposeOptions) => ModuleDecl
 src/core/passes/determinism.ts#determinismReport  function  (m: ModuleDecl) => readonly DeterminismEntry[]
@@ -1572,7 +1572,7 @@ src/core/variant-link.ts#WgslValidator  interface  { createShaderModule: (descri
 src/core/variant-link.ts#linkVariants  function  <A extends Record<string, readonly unknown[]>>(gl: GlLinker<unknown, unknown>, family: VariantFamily<A>, opts?: EmitOptions) => readonly VariantLinkResult[]
 src/core/variant-link.ts#validateVariantsWgsl  function  <A extends Record<string, readonly unknown[]>>(device: WgslValidator<unknown>, family: VariantFamily<A>, opts?: EmitOptions) => Promise<readonly VariantWgslResult[]>
 src/debug/config.ts#DebugConfigError  class  { cause?: unknown; message: string; name: string; problems: readonly string[]; stack?: string }
-src/debug/config.ts#startDebugSessionFromConfig  function  (m: ModuleDecl, config: DebugLaunchConfig, hooks?: { readonly consoleSink?: ConsoleSink; }) => DebugSession
+src/debug/config.ts#startDebugSessionFromConfig  function  (m: ModuleDecl, config: DebugLaunchConfig, hooks?: { readonly consoleSink?: ConsoleSink; readonly externs?: Readonly<Record<string, number | boolean | ArrayLike<number> | ArrayLike<boolean> | ((...args: never[]) => unknown)>>; }) => DebugSession
 src/debug/config/bindings.ts#resolveBindings  function  (m: ModuleDecl, given: Readonly<Record<string, CpuValue>>, structs: ReadonlyMap<string, StructDecl>, problems: string[], entry?: FuncDecl) => Record<string, CpuValue>
 src/debug/config/invocation.ts#resolveInvocation  function  (decl: FuncDecl, invocation: DebugInvocation, structs: ReadonlyMap<string, StructDecl>, problems: string[]) => CpuValue[]
 src/debug/config/schema.ts#DEBUG_LAUNCH_SCHEMA  const  Readonly<Record<string, unknown>>
@@ -1583,7 +1583,7 @@ src/debug/session.ts#startDebugSession  function  (m: ModuleDecl, entry: string,
 src/debug/session/types.ts#DebugBreakpoint  interface  { file?: string; line: number }
 src/debug/session/types.ts#DebugPause  interface  { bindingTypes: ReadonlyMap<string, ShaderType>; bindings: ReadonlyMap<string, CpuValue>; frames: readonly DebugStackFrame[]; reason: "breakpoint" | "entry" | "step"; span: SourceSpan; stmt: Stmt }
 src/debug/session/types.ts#DebugSession  interface  { continue: () => DebugPause; discarded: boolean; done: boolean; evaluate: (expression: string, frameIndex?: number) => DebugWatchValue; pause: DebugPause; precision: CpuPrecision; result: CpuValue; setBreakpoints: (breakpoints: readonly DebugBreakpoint[]) => void; stepIn: () => DebugPause; stepOut: () => DebugPause; stepOver: () => DebugPause; stubbedIntrinsics: readonly string[]; terminate: () => void }
-src/debug/session/types.ts#DebugSessionOptions  interface  { bindings?: Readonly<Record<string, CpuValue>>; breakpoints?: readonly DebugBreakpoint[]; consoleSink?: ConsoleSink; gpuStubs?: boolean; maxSteps?: number; precision?: CpuPrecision; stopOnEntry?: boolean }
+src/debug/session/types.ts#DebugSessionOptions  interface  { bindings?: Readonly<Record<string, CpuValue>>; breakpoints?: readonly DebugBreakpoint[]; consoleSink?: ConsoleSink; externs?: Readonly<Record<string, number | boolean | ArrayLike<number> | ArrayLike<boolean> | ((...args: never[]) => unknown)>>; gpuStubs?: boolean; maxSteps?: number; precision?: CpuPrecision; stopOnEntry?: boolean }
 src/debug/session/types.ts#DebugStackFrame  interface  { callSpan: SourceSpan; fnName: string; fnSpan: SourceSpan; localTypes: ReadonlyMap<string, ShaderType>; locals: ReadonlyMap<string, CpuValue>; span: SourceSpan; stubbedLocals: ReadonlySet<string> }
 src/debug/watch.ts#CompiledWatch  interface  { expr: Expr; reads: readonly string[]; type: ShaderType }
 src/debug/watch.ts#DebugWatchError  class  { cause?: unknown; message: string; name: string; problems: readonly string[]; stack?: string }

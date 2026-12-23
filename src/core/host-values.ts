@@ -99,7 +99,7 @@ function listOf(v: unknown, n: number): ArrayLike<unknown> | string {
 
 /** A refusal: thrown out of {@link toShader} and unwound to the call, which names the function
  *  and the parameter. `path` is where inside the value it went wrong (`.pos[1]`). */
-class Misfit {
+export class Misfit {
   constructor(
     readonly path: string,
     readonly problem: string,
@@ -142,7 +142,7 @@ function copyList(
   return out as CpuValue;
 }
 
-function convertIn(t: HostType, v: unknown, path: string): CpuValue {
+export function convertIn(t: HostType, v: unknown, path: string): CpuValue {
   switch (t.k) {
     case 'num': {
       const p = numberProblem(t.t, v);

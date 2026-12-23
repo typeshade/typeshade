@@ -191,12 +191,14 @@ describe('the spelling of a host symbol', () => {
   it('reaches no builtin on the CPU tier', () => {
     const m = calls('sin');
     expect(() => compileModule(m).fns.fs!()).toThrow(
-      /host-provided function 'sin' has no CPU value/,
+      'it uses "sin", which the host supplies. Pass an implementation:',
     );
     expect(() => compileModuleJs(m).fns.fs!()).toThrow();
     const v = externVar('u_gain', f32T);
     const reads = fragmentOf('fs', () => vec4(v.node, 0, 0, 1), [v.decl]);
-    expect(() => compileModule(reads).fns.fs!()).toThrow(/global 'u_gain' has no CPU value/);
+    expect(() => compileModule(reads).fns.fs!()).toThrow(
+      'it uses "u_gain", which the host supplies',
+    );
   });
 
   it('leaves a handle whose declaration is not listed as it was', () => {
@@ -467,15 +469,19 @@ describe('what reads a module with host symbols', () => {
 
   it('refuses each CPU tier with one sentence that names the symbol', () => {
     const only = fragmentOf('fs', () => vec4(host(), 0, 0, 1), [host.decl]);
-    const sentence = /^typeshade\/(cpu|debug): host-provided function 'hostF' has no CPU value$/;
+    const sentence =
+      'Cannot evaluate "fs": it uses "hostF", which the host supplies. Pass an implementation: ' +
+      'compile(source, { externs: { hostF: () => … } }).';
     expect(() => compileModule(only).fns.fs!()).toThrow(sentence);
     expect(() => compileModuleJs(only).fns.fs!()).toThrow(sentence);
-    expect(() => startDebugSession(only, 'fs', []).continue()).toThrow(sentence);
+    expect(() => startDebugSession(only, 'fs', [])).toThrow(sentence);
   });
 
   it('names a host global the same way', () => {
     const only = fragmentOf('fs', () => vec4(gain.node, 0, 0, 1), [gain.decl]);
-    const sentence = /^typeshade\/(cpu|debug): host-provided global 'u_gain' has no CPU value$/;
+    const sentence =
+      'Cannot evaluate "fs": it uses "u_gain", which the host supplies. Pass a value: ' +
+      'compile(source, { externs: { u_gain: … } }).';
     expect(() => compileModule(only).fns.fs!()).toThrow(sentence);
     expect(() => compileModuleJs(only).fns.fs!()).toThrow(sentence);
   });

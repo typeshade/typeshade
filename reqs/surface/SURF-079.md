@@ -3,13 +3,14 @@ active: true
 derived: false
 level: 79
 links:
-- RULE-0612: -M7HhdgYlX69AOD90nn0SB4Qakl8VXHPuMf11x4mNto=
+- RULE-0612: jMihafTW0Y4aJyJBB-PiEdjAJ612AjvUdaqqAiYQLDo=
+- RULE-0821: bSPM1IRuY-OhbmeJgkZ3k-pDic_WGCHw2T9vvHxEaoA=
 normative: true
 ref: ''
-reviewed: 7d1-ZHx0BrEG-pduFV9X15uDfHlq_RETDJF1qyfWYFo=
+reviewed: nJJk6CPaciEV-4QhxMz-MLym5Xw-UAhF2lsnvMPrCr8=
 source: docs/use-typeshade-surface.md §79
 ---
 
 # A function or a global that the host's shader text supplies
 
-docs/use-typeshade-surface.md §79, "A function or a global that the host's shader text supplies": the surface section that explains Rule 6.12.
+docs/use-typeshade-surface.md §79, "A function or a global that the host's shader text supplies": the surface section that explains Rule 6.12, Rule 8.21.

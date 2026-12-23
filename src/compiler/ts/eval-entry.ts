@@ -1,18 +1,18 @@
 import type { ModuleDecl } from '../../core/ir/nodes.js';
 import { compileModule } from '../../core/oracle.js';
 import { consoleInvocation, type ConsoleSink } from '../../core/console.js';
-import { evalRefusal, hostSymbolsUsed } from './host-functions/reached.js';
+import type { HostImplementations } from '../../core/host-externs.js';
 
 export function evalEntry(
   m: ModuleDecl,
   name: string,
   args: readonly unknown[] = [],
   consoleSink?: ConsoleSink,
+  externs?: HostImplementations,
 ): unknown {
-  const supplied = hostSymbolsUsed(m, name);
-  if (supplied.length > 0) throw new Error(evalRefusal(m, name, supplied));
   const cpu = compileModule(m, {
     gpuStubs: true,
+    externs,
     consoleSink: withInvocation(m, name, args, consoleSink),
   });
   const fn = cpu.fns[name];

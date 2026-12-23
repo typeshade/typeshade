@@ -79,6 +79,7 @@ import { compoundValue } from './ir/compound-value.js';
 import { validateForCpu } from './passes/host-lowering.js';
 import { noHostValue } from './host-value-error.js';
 import { isPlaceholder } from './host-spelling.js';
+import { guardEntries, hostRun, type HostImplementations } from './host-externs.js';
 import { autoVars } from './passes/opt/index.js';
 import { froundF32 } from './passes/precision.js';
 import { treeCombine, treeLoops, type TreeLoop } from './passes/parallel-loop.js';
@@ -983,11 +984,10 @@ function emit(e: Expr, S: FnCtx): Js {
       if (id === undefined) throw new CodegenUnsupported(`unknown override ${e.name}`);
       return { js: id, atom: true, stable: true };
     }
-    // X-GIS #1713 — a HOST-provided global has no CPU value: there is no host here. Refusing is
-    // the honest answer; substituting 0 would make the oracle silently disagree with the
-    // GPU, which is the one thing a reference implementation must never do.
     case 'externref':
-      throw new CodegenUnsupported(noHostValue('cpu', 'global', e.name));
+      if (!isPlaceholder(e.name))
+        throw new CodegenUnsupported(noHostValue('cpu', 'global', e.name));
+      return { js: `$.host.read(${q(e.name)})`, fresh: true };
     case 'param':
     case 'varref':
       return { js: readVar(e.name, S), atom: true };
@@ -1020,8 +1020,11 @@ function emit(e: Expr, S: FnCtx): Js {
       return { js: e.lop === '&&' ? `(${a} && ${b})` : `(${a} || ${b})` };
     }
     case 'call':
-      if (isPlaceholder(e.fn)) throw new CodegenUnsupported(noHostValue('cpu', 'function', e.fn));
-      return emitCall(e, S);
+      if (!isPlaceholder(e.fn)) return emitCall(e, S);
+      return {
+        js: `$.host.call(${q(e.fn)}, [${e.args.map((a) => emitExpr(a, S)).join(', ')}])`,
+        fresh: true,
+      };
     case 'member': {
       if (isArrayValued(e.base.type)) {
         if (e.field.length > 1) {
@@ -1785,7 +1788,7 @@ export function generateModuleJs(
  *  Exported from `typeshade`.
  *
  *  @param m - the module to evaluate.
- *  @param opts - the same `precision` and `gpuStubs` {@link compileModule} takes.
+ *  @param opts - the same `precision`, `gpuStubs` and `externs` {@link compileModule} takes.
  *  @returns the compiled module: `fns` by name, and `setBinding`.
  *  @throws `Error` when the host forbids `new Function`, which is the case to catch and fall
  *    back to {@link compileModule} for. It also throws {@link ValidationError} when the module
@@ -1814,6 +1817,7 @@ export function compileModuleJs(
     precision?: CpuPrecision;
     consoleSink?: ConsoleSink | undefined;
     overrides?: Readonly<Record<string, CpuValue>>;
+    externs?: HostImplementations | undefined;
   },
 ): CpuModule {
   const gen = generateModuleJs(m, opts);
@@ -1827,6 +1831,8 @@ export function compileModuleJs(
   ) => Record<string, (...a: CpuValue[]) => CpuValue>;
 
   const runtime = createCodegenRuntime(opts);
+  const host = hostRun(gen.module, opts?.externs);
+  runtime.host = host;
 
   const jsFns = factory(runtime);
   const structs = new Map(mv.structs.map((s) => [s.name, s]));
@@ -1861,6 +1867,7 @@ export function compileModuleJs(
       };
     }
   }
+  fns = guardEntries(fns, host);
   return {
     fns,
     setBinding: (name, value) => {
@@ -1873,7 +1880,8 @@ export function compileModuleJs(
     // The bindings are the runtime's own table either way, so arrays are shared.
     dispatch: (entry, workgroups) => {
       if (needsLockstep(mv, entry, interpreted))
-        return dispatchCompute(m, entry, workgroups, runtime.bindings, opts);
+        return dispatchCompute(m, entry, workgroups, runtime.bindings, { ...opts, host });
+      host?.check(entry);
       const decl = mv.funcs.find((f) => f.name === entry)!;
       const run = fns[entry]!;
       const selectedShape = resolveWorkgroupShape(

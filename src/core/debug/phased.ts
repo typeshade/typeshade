@@ -15,6 +15,7 @@
 // Invocation index order is the order of the workgroups (x fastest, then y, then z) and,
 // within one, of `local_invocation_index`.
 
+import type { HostRun } from '../host-externs.js';
 import { zeroOf, type CpuValue } from '../cpu-runtime.js';
 import { stageOf, workgroupShapeOf, type ModuleDecl } from '../ir/index.js';
 import { resolveWorkgroupShape } from '../ir/workgroup.js';
@@ -58,6 +59,7 @@ export interface PhasedOptions {
   readonly gpuStubs?: boolean;
   readonly precision?: CpuPrecision;
   readonly consoleSink?: ConsoleSink | undefined;
+  readonly host?: HostRun | undefined;
   /** The write log's size; four by default (change 0054, decision 4). */
   readonly logEntries?: number;
   readonly overrides?: Readonly<Record<string, CpuValue>>;
@@ -100,7 +102,7 @@ export function runPlan(
   const decl = m.funcs.find((f) => f.name === plan.entry)!;
   const declaredShape: Vec3 = workgroupShapeOf(decl) ?? [64, 1, 1];
   const nwg: Vec3 = typeof workgroups === 'number' ? [workgroups, 1, 1] : workgroups;
-  const base = makeCtx(m, opts?.gpuStubs ?? false, opts?.overrides);
+  const base = { ...makeCtx(m, opts?.gpuStubs ?? false, opts?.overrides), host: opts?.host };
   const size = resolveWorkgroupShape(declaredShape, decl.workgroupSizeOverrides, base.overrides);
   for (const [k, v] of Object.entries(bindings)) base.bindings[k] = v;
   const vars = m.vars ?? [];

@@ -1,7 +1,8 @@
 import { refuseCheckedManifest } from '../../core/passes/error-record/refuse.js';
 import type { ModuleDecl } from '../../core/ir/nodes.js';
 import { buildManifest, type Pack, type PackOptions } from '../../core/manifest.js';
-import { hostSymbolsUsed, runtimeBuildRefusal } from './host-functions/reached.js';
+import { runtimeBuildRefusal } from './host-functions/reached.js';
+import { hostSymbolsUsed } from '../../core/ir/host-functions.js';
 
 /** The compiled module's manifest (Rule 11.10): everything a host needs to create its
  *  pipelines and bind its resources, in one plain JSON object. See `buildManifest` in

@@ -8754,7 +8754,8 @@ JavaScript console as TypeScript spells it, `console.log`, `console.info`, `cons
 and the call reaches the host as an event, `{ method, args, span }`, handed to the sink the host
 passes: `compile(src, { consoleSink })` for `eval`, `compileModule(m, { consoleSink })` and
 `compileModuleJs(m, { consoleSink })`, or `startDebugSession(m, entry, args, { consoleSink })`
-for a stepped run. The other methods of `console` are refused by name.
+for a stepped run. The other methods of `console` are refused by name. The same places take
+`externs`, the CPU implementation of each host symbol (§79).
 
 ```ts
 "use typeshade";
@@ -14193,10 +14194,53 @@ a name that the same file also declares or imports. The same holds when an impor
 function and this file declares an entry, a binding or an `override` of that name. A union and a
 function type are not a parameter or a result type.
 
-**Not supported yet.** `eval` of a function that reaches a host symbol, `compile().glsl.library`
-for a module that uses one, and a build for `typeshade/runtime` (`packModule()`, the bundler
-plugin) of such a module. The runtime makes its shader modules from the manifest's text, so no
-host text can reach them.
+**Running it on the CPU.** A test gives the implementation of each host symbol in `externs`, by
+its authored name: a function for a `declare function`, a value for an `extern<T>`.
+
+```ts
+import { compile } from "typeshade";
+
+const source = `"use typeshade";
+declare function hostProject(p: vec2, height: f32): vec4;
+declare const u_gain: extern<f32>;
+interface VsOut { pos: builtin<"position">; }
+@vertex
+export function vs(p: location<0, vec2>): VsOut {
+  return { pos: hostProject(p * u_gain, 0.) };
+}
+`;
+
+const compiled = compile(source, {
+  externs: { hostProject: (p, height) => [p[0], p[1], height, 1], u_gain: 2 },
+});
+compiled.eval("vs", [[0.5, 0.5]]); // { pos: [1, 1, 0, 1] }
+```
+
+`compileModule()`, `compileModuleJs()` and `startDebugSession()` take the same option, and
+`startDebugSessionFromConfig()` takes it in its third argument, beside `consoleSink`, since a launch
+configuration is data and holds no function.
+
+- A value is a host value of Rule 8.21: a number, a boolean or a tuple, a matrix as a flat
+  column-major list. A global keeps one value: `compile()`, `compileModule()`, `compileModuleJs()`
+  and a debug session check and copy it when they are called. To run with another, call again.
+- A host function gets fresh copies of its arguments. Its result is checked against the declared
+  type and rounded to `f32`. A result of the wrong shape, kind or range is a `TypeError`, such as
+  `The implementation of "hostProject" must return vec4: got an array of length 3.` An argument is
+  typed `never` in a function with no annotation: to call a method on one, annotate it, as in
+  `(v: number[]) => v.length`. The result of
+  a `void` function is ignored. An error that the function throws reaches the caller.
+- Each call runs where it is written, in order, once, as on the GPU. So a function that returns
+  another value at each call shows each of them.
+- A missing implementation is no diagnostic. A run of a function that can reach the symbol throws
+  before its first statement: `Cannot evaluate "vs": it uses "hostProject", which the host
+  supplies. Pass an implementation: compile(source, { externs: { hostProject: (p, height) => … } }).`
+  A function that reaches no such symbol runs.
+- A key that the module does not declare is a `TypeError`, and so is a function for a global or a
+  value for a function.
+
+**Not supported yet.** `compile().glsl.library` for a module that uses a host symbol, and a build
+for `typeshade/runtime` (`packModule()`, the bundler plugin) of such a module. The runtime makes
+its shader modules from the manifest's text, so no host text can reach them.
 
 A misspelled name compiles: `compile()` cannot know what the host's text holds. Compare
 `reflect().requires` with the host's text, or the driver reports an undeclared name.

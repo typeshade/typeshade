@@ -191,8 +191,8 @@ describe('the guards of a host global', () => {
     const { result } = bothTake(source);
     expect(() => packModule(result.module)).toThrow(`packModule(): ${refused}`);
     expect(() => result.eval('fs')).toThrow(
-      'Cannot evaluate "fs": it uses "g", which the host supplies, and reading a host global on ' +
-        'the CPU is not supported yet.',
+      'Cannot evaluate "fs": it uses "g", which the host supplies. Pass a value: ' +
+        'compile(source, { externs: { g: … } }).',
     );
     const face = hostFace(source, { fileName: 'a.shade.ts' });
     expect(face.diagnostics.map((d) => d.message)).toEqual([refused]);
@@ -205,8 +205,8 @@ describe('the guards of a host global', () => {
         'typeshade/runtime with a host symbol is not supported yet',
     );
     expect(() => result.eval('vs', [[0, 0]])).toThrow(
-      `Cannot evaluate "vs": it uses "hostProject" and "u_gain", which the host supplies, and ` +
-        'supplying a host symbol on the CPU is not supported yet.',
+      'Cannot evaluate "vs": it uses "hostProject" and "u_gain", which the host supplies. Pass ' +
+        'them: compile(source, { externs: { hostProject: (p, height) => …, u_gain: … } }).',
     );
   });
 

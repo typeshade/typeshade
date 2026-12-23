@@ -696,6 +696,11 @@ With `stopOnEntry: false`, this can happen during `startDebugSessionFromConfig` 
 The budget is not a time limit or a count of loop iterations. An adapter can choose its own
 default budget; the shared launch configuration supplies none.
 
+A launch configuration is data and holds no function, so the CPU implementation of each host
+symbol (`externs`, surface §79) goes in the third argument of `startDebugSessionFromConfig`,
+beside `consoleSink`, and in the options of `startDebugSession`. A run that reaches a symbol with
+no implementation throws when it starts.
+
 ### 4.2 The invocation
 
 **Decision: one object keyed by WGSL builtin id, plus an `inputs` map keyed by parameter or

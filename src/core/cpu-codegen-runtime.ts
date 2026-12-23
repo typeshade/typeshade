@@ -8,6 +8,7 @@
 // `typeshade/runtime`, so an application that imports a `.shade.ts` ships the op library and
 // not the generator (Rule 11.7).
 
+import type { HostRun } from './host-externs.js';
 import { cpuTextureCall } from './cpu-texture.js';
 import type { CmpOp } from './ir/nodes.js';
 import { consoleArgs, type ConsoleMethod, type ConsoleSink } from './console.js';
@@ -42,6 +43,7 @@ import { kernelTree, ScatterRun } from './kernel-tree.js';
 
 /** The runtime object closed over by every generated fn (the factory's `$`). */
 export interface CodegenRuntime {
+  host?: HostRun | undefined;
   applyBin: typeof applyBin;
   matVec: typeof matVec;
   matMul: typeof matMul;

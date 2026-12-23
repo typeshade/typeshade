@@ -1550,6 +1550,11 @@ they would reject too.
 
 ### Compiling a module for the CPU
 
+A module with a host symbol (`declare function`, `extern<T>`, or a listed `externFn` or
+`externVar`) runs on the CPU with `externs`, which gives each symbol a function or a value:
+`compile(source, { externs })`, `compileModule(m, { externs })` and
+`compileModuleJs(m, { externs })` (surface §79).
+
 `compileModule(m)` returns a `CpuModule`: a `fns` record keyed by function name, plus a
 `setBinding` method for the resources the module reads. Entry points and helpers are both in
 `fns`, under the names they were declared with. Values crossing the boundary are plain

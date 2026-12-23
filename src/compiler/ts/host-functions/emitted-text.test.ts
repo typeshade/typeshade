@@ -140,10 +140,10 @@ export function g(a: f32): f32 { return a; }
 });
 
 describe('what is not supported yet', () => {
-  it('eval says so before the first statement runs', () => {
+  it('eval asks for an implementation before the first statement runs', () => {
     const { result } = bothTake(SOURCE);
     expect(() => result.eval('vs', [[0, 0]])).toThrow(
-      'Cannot evaluate "vs": it uses "hostProject", which the host supplies, and running a host function on the CPU is not supported yet.',
+      'Cannot evaluate "vs": it uses "hostProject", which the host supplies. Pass an implementation: compile(source, { externs: { hostProject: (p, height) => … } }).',
     );
     const helpers = compile(`"use typeshade";
 declare function h(x: f32): f32;

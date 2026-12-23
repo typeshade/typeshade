@@ -59,8 +59,11 @@ import { gzipSync } from 'node:zlib';
  *  option key, OD-13), the measured number: the lists of the keys and their refusals. The bytes
  *  were not measured for each module.
  *  Raised to 8470 on 2026-12-23 (host symbols in the IR, change 0209), the measured number. The
- *  bytes were not measured for each module. */
-export const EAGER_SLACK_BYTES = 8470;
+ *  bytes were not measured for each module.
+ *  Raised to 8512 on 2026-12-23 (change 0209, M4), the measured number: the CPU run of a host
+ *  symbol, in the compiler, shares the value conversion of `core/host-values.ts` with the
+ *  runtime, so the eager chunk exports it. */
+export const EAGER_SLACK_BYTES = 8512;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */

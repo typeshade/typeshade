@@ -6,7 +6,7 @@
 // the reqs/ items of these rules read these keywords in it.
 
 import { externPartOf } from './host-functions/registry.js';
-import { hostSymbolsUsed } from './host-functions/reached.js';
+import { hostSymbolsUsed } from '../../core/ir/host-functions.js';
 import { runtimeBuildDiagnostic } from './host-functions/build-diagnostic.js';
 import type { Identifier, VariableDeclaration } from 'typescript/ast';
 import {

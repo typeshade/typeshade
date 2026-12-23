@@ -1,3 +1,4 @@
+import type { HostRun } from '../../host-externs.js';
 import type { ConsoleSink } from '../../console.js';
 import type { FuncDecl, ShaderType, Stmt, StructDecl } from '../../ir/index.js';
 import type { SourceSpan } from '../../ir/span.js';
@@ -34,6 +35,7 @@ export interface StepCtx {
   readonly bindingNames: Set<string>;
   readonly gpuStubs: boolean;
   readonly consoleSink?: ConsoleSink;
+  readonly host?: HostRun | undefined;
   readonly invocation?: readonly number[];
   readonly frames: StepFrame[];
   readonly stubbed: Set<string>;

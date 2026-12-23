@@ -43,7 +43,8 @@ import {
   setMatColumn,
 } from './cpu-runtime.js';
 import { barrierOutsideDispatch } from './barrier-error.js';
-import { noHostValue } from './host-value-error.js';
+import { readHost } from './host-value-error.js';
+import { guardEntries, hostRun, type HostImplementations, type HostRun } from './host-externs.js';
 import { isPlaceholder } from './host-spelling.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from './intrinsics.js';
 import { NORMAL, type Signal } from './oracle/signal.js';
@@ -91,6 +92,7 @@ interface Ctx {
    *  mode for a reference backend. */
   gpuStubs: boolean;
   consoleSink?: ConsoleSink | undefined;
+  host?: HostRun | undefined;
   /** The loops a kernel function's reduction is combined in the tree order by (Rule 7.2),
    *  and whether an `f32` combine rounds. */
   trees?: ReadonlyMap<Stmt, TreeLoop>;
@@ -113,7 +115,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
     }
     // X-GIS #1713 — see cpu-codegen: no host here, so no value. Throw rather than fabricate.
     case 'externref':
-      throw new Error(noHostValue('cpu', 'global', e.name));
+      return readHost(ctx.host, 'cpu', e.name);
     case 'param':
     case 'varref': {
       if (env.has(e.name)) return env.get(e.name) as CpuValue;
@@ -149,7 +151,6 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
       return a ? true : (evalExpr(e.b, env, ctx) as boolean);
     }
     case 'call': {
-      if (isPlaceholder(e.fn)) throw new Error(noHostValue('cpu', 'function', e.fn));
       // A barrier waits for the other invocations of the workgroup, and a function called one
       // invocation at a time has none; `dispatch` runs the workgroup in lockstep (#82).
       if (e.declRef === undefined && isBarrierIntrinsic(e.fn)) throw barrierOutsideDispatch(e.fn);
@@ -170,6 +171,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
         }
         return evalExpr(a, env, ctx);
       });
+      if (isPlaceholder(e.fn)) return ctx.host!.call(e.fn, args);
       if (isCheckCall(e)) return checkOrThrow(e, args[0], args[1]) as unknown as CpuValue;
       if (e.declRef === undefined && e.fn.startsWith('console.')) {
         const method = e.fn.slice('console.'.length);
@@ -633,6 +635,12 @@ export type CpuPrecision = 'f64' | 'f32';
  *  `textureLoad` and `textureDimensions` and written by `textureStore`, with or without
  *  `gpuStubs`, as `compileModuleJs` does.
  *
+ *  `opts.externs` gives the implementation of each symbol that the host's shader text supplies
+ *  (`declare function` and `extern<T>`, Rule 6.12), by its authored name: a function for a
+ *  host function and a value for a host global. An argument arrives as a fresh copy, and a
+ *  result is checked against the declared type and rounded as Rule 8.21 rounds it. A function of
+ *  the module that reaches a symbol with no implementation throws before its first statement.
+ *
  *  `setBinding(name, value)` supplies a uniform or storage binding by its declared name, since
  *  a CPU run has no bind groups. Call it before invoking an entry that reads that binding.
  *
@@ -646,10 +654,12 @@ export type CpuPrecision = 'f64' | 'f32';
  *  Exported from `typeshade`.
  *
  *  @param m - the module to evaluate.
- *  @param opts - `precision` and `gpuStubs`, as above.
+ *  @param opts - `precision`, `gpuStubs` and `externs`, as above.
  *  @returns the compiled module: `fns` by name, and `setBinding`.
- *  @throws {@link ValidationError} when the module fails a core rule, and `Error` when a
- *    GPU-only intrinsic is called with `gpuStubs` off, or when a raw statement is reached.
+ *  @throws {@link ValidationError} when the module fails a core rule, `TypeError` when
+ *    `externs` or a host function's result does not fit the declaration, and `Error` when a
+ *    GPU-only intrinsic is called with `gpuStubs` off, when a raw statement is reached, or when a
+ *    host symbol has no implementation.
  *
  *  @example
  *  ```ts
@@ -670,6 +680,7 @@ export function compileModule(
     precision?: CpuPrecision;
     consoleSink?: ConsoleSink | undefined;
     overrides?: Readonly<Record<string, CpuValue>>;
+    externs?: HostImplementations | undefined;
   },
 ): CpuModule {
   // Same validation gate as the WGSL/GLSL writers — the oracle is the third
@@ -678,6 +689,7 @@ export function compileModule(
   // Materialise auto-vars (plain `const x = …; assign(x, …)`) into real `var` bindings, exactly
   // as the WGSL backend does, so the CPU mirror evaluates the same assignable lvalues.
   m = autoVars(m);
+  const host = hostRun(m, opts?.externs);
   const unrounded = m;
   // …then, in f32 mode, round after every f32 operation. AFTER autoVars, so the `var` bindings
   // it materialises have their initialisers rounded like any other.
@@ -695,6 +707,7 @@ export function compileModule(
     structs: new Map(m.structs.map((s) => [s.name, s])),
     gpuStubs: opts?.gpuStubs ?? false,
     consoleSink: opts?.consoleSink,
+    host,
     trees: treeLoops(unrounded, m),
     f32: opts?.precision === 'f32',
   };
@@ -744,10 +757,11 @@ export function compileModule(
     }
   }
   return {
-    fns,
+    fns: guardEntries(fns, host),
     setBinding: (name, value) => {
       ctx.bindings[name] = value;
     },
-    dispatch: (entry, workgroups) => dispatchCompute(m, entry, workgroups, ctx.bindings, opts),
+    dispatch: (entry, workgroups) =>
+      dispatchCompute(m, entry, workgroups, ctx.bindings, { ...opts, host }),
   };
 }
