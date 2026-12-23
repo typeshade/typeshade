@@ -105,12 +105,26 @@ describe('a write the program makes to a held constant (change 0214)', () => {
   it.each([
     ['static g: F = sq; static w(): void { S.g = tw; }', 'g'],
     ['static g = sq; static w(): void { S.g = tw; }', 'g'],
+    ['static g: F = (a) => a; static w(): void { S.g = tw; }', 'g'],
+    ['static g = (a: f32): f32 => a; static w(): void { S.g = tw; }', 'g'],
     ['static gs: array<F, 2> = [sq, tw]; static w(): void { S.gs[0] = tw; }', 'gs'],
   ])('says so of a static field: %s', (members, name) => {
     const halves = bothHalves(program(`class S { ${members} }`, of('vec4(1.)')));
     expect(halves.compiler).toEqual([written(name)]);
     expect(halves.editor).toContain(written(name));
   });
+  it.each(['vec4(S.gs[0](1.))', 'vec4(S.g(1.), ap(S.g, 1.), 0., 1.)'])(
+    'says it once where the field is also called: %s',
+    (value) => {
+      const name = value.includes('gs') ? 'gs' : 'g';
+      const field = name === 'gs' ? 'static gs: array<F, 2> = [sq, tw];' : 'static g: F = sq;';
+      const write = name === 'gs' ? 'S.gs[0] = tw;' : 'S.g = tw;';
+      const halves = bothHalves(
+        program(`class S { ${field} static w(): void { ${write} } }`, of(value)),
+      );
+      expect(halves.compiler).toEqual([written(name)]);
+    },
+  );
   it.each([
     ['const g = sq;', 'g = tw;'],
     ['const g: F = (a) => a;', 'g = tw;'],
@@ -122,6 +136,40 @@ describe('a write the program makes to a held constant (change 0214)', () => {
       'typeshade TS8005: Cannot assign to "g" — it is a module const.',
     ]);
     expect(halves.editor).toContain(halves.compiler[0]!);
+  });
+});
+
+describe('a static member named through a class that extends its own (change 0214)', () => {
+  const chain = 'class J extends K { static q = 1.; }';
+  it.each([
+    ['const z = J.h;', 'vec4(z(3.), ap(z, 3.), 0., 1.)'],
+    ['const z: F = J.h;', 'vec4(z(3.), ap(z, 3.), 0., 1.)'],
+    ['namespace M { export const z = J.h; }', 'vec4(M.z(3.), ap(M.z, 3.), 0., 1.)'],
+    ['class T { static z = J.h; }', 'vec4(T.z(3.), ap(T.z, 3.), 0., 1.)'],
+  ])('is the inherited method: %s', (decl, value) => {
+    gives(`${chain} ${decl}`, value, [9, 9, 0, 1]);
+  });
+  it('gives this the named class in a method and the declaring class in an arrow', () => {
+    gives(
+      `class S { static k = 10.; static m(a: f32): f32 { return a * this.k; } static g: F = (a) => a * this.k; }
+class U extends S { static k = 100.; }
+const m = U.m; const g: F = U.g;
+namespace N { export const m = U.m; export const g = U.g; }
+class T { static m = U.m; static g = U.g; }`,
+      'vec4(m(2.) + g(2.), N.m(2.) + N.g(2.), T.m(2.) + T.g(2.), 1.)',
+      [220, 220, 220, 1],
+    );
+  });
+});
+
+describe('a satisfies function in a namespace, read as a value (change 0214)', () => {
+  it('is handed over, held and mapped', () => {
+    const decl = 'namespace M { export const g = ((a) => a * 2.) satisfies F; } const q: F = M.g;';
+    runs(
+      decl,
+      'const xs: array<f32, 2> = [1., 2.]; const ys = xs.map(M.g); return vec4(ap(M.g, 3.), q(3.), ys[0], ys[1]);',
+      [6, 6, 2, 4],
+    );
   });
 });
 

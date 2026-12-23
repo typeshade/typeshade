@@ -316,7 +316,11 @@ describe('what the class body says once, and what a use adds nothing to', () => 
         `class A { static f: () => f32 = () => 1.; x: f32 = 1.; static g(): void { A.f = A.f; } }`,
         'const a = new A();',
       ),
-      [T35('A static field holding a function is a static method: write "static f(...) { ... }".')],
+      [
+        T35(
+          'Static field "A.f" holds a function and the program writes it, so it is a variable of the module, and a module variable that holds a function is not supported yet.',
+        ),
+      ],
     );
   });
 

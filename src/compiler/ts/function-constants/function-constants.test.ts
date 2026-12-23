@@ -194,7 +194,7 @@ describe('a static field that nothing writes (change 0214, P4)', () => {
       program('class C { static g: F = (a) => a; static set(): void { C.g = sq; } }', 'vec4(1.)'),
     );
     expect(halves.compiler).toEqual([
-      'typeshade TS8035: A static field holding a function is a static method: write "static g(...) { ... }".',
+      'typeshade TS8035: Static field "C.g" holds a function and the program writes it, so it is a variable of the module, and a module variable that holds a function is not supported yet.',
     ]);
     expect(halves.editor).toContain(halves.compiler[0]!);
   });

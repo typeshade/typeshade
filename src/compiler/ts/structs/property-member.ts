@@ -15,6 +15,7 @@ import {
   keywordAccessOf,
 } from '../class-names/member-modifiers.js';
 import { writtenStaticFields } from '../class-names.js';
+import { writtenHolderSentence } from '../function-constants/held-writes.js';
 import { writtenUnder } from '../lower/local-functions/typed-signature.js';
 import { writtenText } from '../context.js';
 import { initializerType } from '../initializer-type.js';
@@ -47,12 +48,7 @@ export function functionFieldRefusal(
 ): { at: Node; message: string } | undefined {
   const shown = `${structName}.${memberName}`;
   if (isStaticMember(member) && isWritten(member, memberName)) {
-    return {
-      at: member,
-      message:
-        `A static field holding a function is a static method: write ` +
-        `"static ${memberName}(...) { ... }".`,
-    };
+    return { at: member, message: writtenHolderSentence(shown) };
   }
   if ((fn.typeParameters?.length ?? 0) > 0) {
     return {

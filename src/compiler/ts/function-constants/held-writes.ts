@@ -2,6 +2,7 @@ import type { Node, PropertyDeclaration, SourceFile } from 'typescript/ast';
 import {
   isElementAccessExpression,
   isIdentifier,
+  isParenthesizedExpression,
   isPropertyAccessExpression,
   isVariableDeclaration,
 } from 'typescript/ast/is';
@@ -38,6 +39,18 @@ export function writesHeldConstant(
   return true;
 }
 
+export const writtenHolderSentence = (field: string): string =>
+  `Static field "${field}" holds a function and the program writes it, so it is a variable of ` +
+  `the module, and a module variable that holds a function is not supported yet.`;
+
+export function callsRefusedHolder(callee: Node, scope: LoweringScope): boolean {
+  let at = callee;
+  while (isElementAccessExpression(at) || isParenthesizedExpression(at)) at = at.expression;
+  if (!isPropertyAccessExpression(at) || !isIdentifier(at.expression)) return false;
+  const owner = scope.declaredName(at.expression.text) ?? at.expression.text;
+  return scope.declarationRefused(staticConstName(owner, emittedMemberName(at.name.text)));
+}
+
 export function refusedWrittenHolder(
   field: PropertyDeclaration,
   owner: string,
@@ -51,8 +64,7 @@ export function refusedWrittenHolder(
     makeDiagnostic(
       sourceFile,
       field,
-      `Static field "${owner}.${name}" holds a function and the program writes it, so it is a ` +
-        `variable of the module, and a module variable that holds a function is not supported yet.`,
+      writtenHolderSentence(`${owner}.${name}`),
       TS_CODES.CLASS_MEMBER,
     ),
   );

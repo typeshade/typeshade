@@ -1,7 +1,9 @@
 import type {
   ClassDeclaration,
+  EntityName,
   Expression,
   FunctionDeclaration,
+  HeritageClauseElement,
   Identifier,
   MethodDeclaration,
   Node,
@@ -9,7 +11,7 @@ import type {
   PropertyDeclaration,
   VariableDeclaration,
 } from 'typescript/ast';
-import { NodeFlags } from 'typescript/ast';
+import { NodeFlags, SyntaxKind } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
   isArrowFunction,
@@ -33,6 +35,7 @@ import { isStaticMember } from '../class-names/member-modifiers.js';
 import { emittedClassName } from '../class-names/static-fields.js';
 import { emittedNameOf } from '../declared-name.js';
 import { namespaceMemberOf } from '../file-function.js';
+import { heritageTarget } from '../syntax/heritage-target.js';
 import { declarationOf, functionAround } from '../lower/closures.js';
 import { methodFnName } from '../lower/class-methods/model.js';
 import { functionTypeOf } from '../lower/function-types.js';
@@ -56,6 +59,36 @@ const isConstAt = (decl: VariableDeclaration): boolean => {
   );
 };
 
+type StaticMember = MethodDeclaration | PropertyDeclaration;
+
+function staticMemberOf(
+  cls: ClassDeclaration,
+  name: string,
+): { member: StaticMember; owner: ClassDeclaration } | undefined {
+  const seen = new Set<Node>();
+  let owner: Node | undefined = cls;
+  while (owner !== undefined && isClassDeclaration(owner) && !seen.has(owner)) {
+    seen.add(owner);
+    const member = owner.members.find(
+      (m): m is StaticMember =>
+        (isMethodDeclaration(m) || isPropertyDeclaration(m)) &&
+        isStaticMember(m) &&
+        writtenMemberName(m.name) === name,
+    );
+    if (member !== undefined) return { member, owner };
+    const base: HeritageClauseElement | undefined = owner.heritageClauses?.find(
+      (c) => c.token === SyntaxKind.ExtendsKeyword,
+    )?.types[0];
+    const target: Expression | EntityName | undefined =
+      base === undefined ? undefined : heritageTarget(base);
+    owner = target !== undefined && isIdentifier(target) ? declarationOf(target) : undefined;
+  }
+  return undefined;
+}
+
+const holdsArrow = (member: PropertyDeclaration): boolean =>
+  member.initializer !== undefined && isArrowFunction(writtenUnder(member.initializer));
+
 function ofClassMember(
   cls: ClassDeclaration,
   access: PropertyAccessExpression,
@@ -65,15 +98,12 @@ function ofClassMember(
   const inside = from.parent === cls;
   if (cls.name === undefined || (!inside && cls.end > from.pos)) return undefined;
   const name = access.name.text;
-  const member = cls.members.find(
-    (m): m is MethodDeclaration | PropertyDeclaration =>
-      (isMethodDeclaration(m) || isPropertyDeclaration(m)) &&
-      isStaticMember(m) &&
-      writtenMemberName(m.name) === name,
-  );
-  if (member === undefined) return undefined;
+  const found = staticMemberOf(cls, name);
+  if (found === undefined) return undefined;
+  const { member, owner } = found;
   if (inside && isPropertyDeclaration(member) && member.end > from.pos) return undefined;
-  const emitted = methodFnName(emittedClassName(cls)!, emittedMemberName(name));
+  const copied = isMethodDeclaration(member) || holdsArrow(member);
+  const emitted = methodFnName(emittedClassName(copied ? cls : owner)!, emittedMemberName(name));
   if (isMethodDeclaration(member)) return { at: access, emitted, generic: false };
   if (seen.has(member) || member.initializer === undefined) return undefined;
   seen.add(member);

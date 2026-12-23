@@ -1681,7 +1681,7 @@ describe('a field that holds a function (Rule 8.16)', () => {
       `"use typeshade"\nclass A { x: f32 = 1.; ${member} }\nexport function run(): f32 { return 1. }${RUN_TAIL}`;
     expect(errorsOf(C('static f = (): f32 => 1.'))).toEqual([]);
     expect(only(C('static f = (): f32 => 1.; static g(): void { A.f = A.f; }'))).toBe(
-      `${M} A static field holding a function is a static method: write "static f(...) { ... }".`,
+      `${M} Static field "A.f" holds a function and the program writes it, so it is a variable of the module, and a module variable that holds a function is not supported yet.`,
     );
     expect(only(C('f = <T>(v: T): T => v'))).toBe(
       `${M} "A.f" is a field that holds a generic function, which is not supported yet; write it as a generic method of the class.`,
