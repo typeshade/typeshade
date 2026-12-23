@@ -1,9 +1,9 @@
 name: publish
 
-# Publishing `typeshade`, `@typeshade/cli` and `@typeshade/mcp` to npm (RELEASING.md). Two triggers,
-# and a manual run (change 0212, D5):
+# Publishing `typeshade`, `@typeshade/cli`, `@typeshade/mcp` and `@typeshade/prettier-plugin` to npm
+# (RELEASING.md). Two triggers, and a manual run (change 0212, D5):
 #
-#   a GitHub release `v<x>`   all three packages, in that order
+#   a GitHub release `v<x>`   all four packages, in that order
 #   a pushed tag `mcp-v<y>`   `@typeshade/mcp` alone
 #
 # Creating the release, or pushing the tag, IS the publish: there is no manual `npm publish` step
@@ -22,8 +22,8 @@ name: publish
 # bytes. Both check out `github.sha`, the commit that `verify` tested.
 #
 # WHAT IT PUBLISHES. `packages/cli/` as it is in the tree, which has no build (change 0204),
-# `packages/mcp/` with its bundle of the server and the compiler (change 0212), and the compiler
-# package. Not the manifest in the tree for the last: `scripts/publish-manifest.ts --write` rewrites
+# `packages/mcp/` with its bundle of the server and the compiler (change 0212),
+# `packages/prettier-plugin/` with its bundle (change 0197), and the compiler package. Not the manifest in the tree for the last: `scripts/publish-manifest.ts --write` rewrites
 # `exports` onto dist/ first, because the repository's map resolves to ./src/*.ts and a consumer
 # installing from npm has no TypeScript toolchain promised to them. That script is invoked HERE,
 # deliberately, and not as a `prepack` hook: `self-contained.test.ts` S4 forbids pack/publish
@@ -31,8 +31,8 @@ name: publish
 # the same manifest. The checkout this runs in is thrown away.
 #
 # AUTHENTICATION is trusted publishing (OIDC). `typeshade` keeps the NPM_ACCESS_TOKEN secret, which
-# is scoped to it only, as a fallback until a release confirms trusted publishing; `@typeshade/cli`
-# and `@typeshade/mcp` have none. npm (>= 11.5.1) tries its OIDC exchange FIRST on every publish and
+# is scoped to it only, as a fallback until a release confirms trusted publishing; the other three
+# packages have none. npm (>= 11.5.1) tries its OIDC exchange FIRST on every publish and
 # falls back to a token without a word; the outcome appears only at `--loglevel verbose`
 # (npm/cli#9923), so the rehearsal copies npm's `oidc` lines into the job summary and the registry
 # record of a version says which credential published it (RELEASING.md §0).
@@ -52,7 +52,7 @@ on:
         type: boolean
         default: true
       path:
-        description: 'What to publish: release (all three packages) or mcp (@typeshade/mcp alone)'
+        description: 'What to publish: release (all four packages) or mcp (@typeshade/mcp alone)'
         type: choice
         options: [release, mcp]
         default: release
@@ -130,19 +130,22 @@ jobs:
       # Before anything is published: a release that uploads `typeshade` and then fails on the
       # second package is half a release. A trusted publisher is registered on the page of a
       # package that exists, so the owner publishes a placeholder once (RELEASING.md §0).
-      - name: '@typeshade/cli must exist on npm'
+      - name: Every package without a token must exist on npm
         if: env.RELEASE_PATH == 'release'
         run: |
-          if ! npm view @typeshade/cli name; then
+          missing=0
+          for package in @typeshade/cli @typeshade/mcp @typeshade/prettier-plugin; do
+            if npm view "$package" name; then continue; fi
             if [ "$DRY_RUN" = 'true' ]; then
-              echo "::warning::npm did not return @typeshade/cli. A release stops here (RELEASING.md, section 0)."
-              exit 0
+              echo "::warning::npm did not return $package. A release stops here (RELEASING.md, section 0)."
+              continue
             fi
-            echo "::error::npm did not return the package @typeshade/cli. Nothing was published." \
+            echo "::error::npm did not return the package $package. Nothing was published." \
                  "If it does not exist, the owner publishes its placeholder once and registers" \
                  "the trusted publisher (RELEASING.md, section 0). Then run the release again."
-            exit 1
-          fi
+            missing=1
+          done
+          exit "$missing"
 
       - run: bun install --frozen-lockfile
 
@@ -177,6 +180,32 @@ jobs:
           )
           TYPESHADE_MCP_BIN="$RUNNER_TEMP/verify-mcp/node_modules/@typeshade/mcp/dist/index.js" \
             bun scripts/run-tests.ts packages/mcp/src/server.test.ts packages/mcp/src/native-program.test.ts
+
+      - name: Build and pack @typeshade/prettier-plugin
+        if: env.RELEASE_PATH == 'release'
+        id: prettier
+        run: |
+          set -euo pipefail
+          (cd packages/prettier-plugin && bun run build)
+          json=$(npm pack ./packages/prettier-plugin --json --pack-destination "$RUNNER_TEMP/tarballs")
+          file=$(node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8"))[0].filename' <<< "$json")
+          echo "tarball=$RUNNER_TEMP/tarballs/$file" >> "$GITHUB_OUTPUT"
+
+      # With the Prettier that a user gets, the newest of the peer range.
+      - name: The installed @typeshade/prettier-plugin must format a shader
+        if: env.RELEASE_PATH == 'release'
+        env:
+          TARBALL: ${{ steps.prettier.outputs.tarball }}
+          TYPESHADE_PRETTIER_PROJECT: ${{ runner.temp }}/verify-prettier
+        run: |
+          set -euo pipefail
+          mkdir -p "$TYPESHADE_PRETTIER_PROJECT"
+          (
+            cd "$TYPESHADE_PRETTIER_PROJECT"
+            echo '{"name":"verify","version":"1.0.0","private":true}' > package.json
+            npm install --no-audit --no-fund prettier@3 "$TARBALL"
+          )
+          bun scripts/run-tests.ts packages/prettier-plugin/src/installed.test.ts
 
       - name: Build the compiler
         if: env.RELEASE_PATH == 'release'
@@ -255,12 +284,13 @@ jobs:
           TARBALL: ${{ steps.compiler.outputs.tarball }}
           CLI_TARBALL: ${{ steps.compiler.outputs.cli_tarball }}
           MCP_TARBALL: ${{ steps.mcp.outputs.tarball }}
+          PRETTIER_TARBALL: ${{ steps.prettier.outputs.tarball }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/tarballs"
           {
             echo 'sums<<SUMS'
-            for tarball in $TARBALL $CLI_TARBALL $MCP_TARBALL; do
+            for tarball in $TARBALL $CLI_TARBALL $MCP_TARBALL $PRETTIER_TARBALL; do
               sha256sum "$(basename "$tarball")"
             done
             echo 'SUMS'
@@ -329,7 +359,7 @@ jobs:
           awk -v dir="$RUNNER_TEMP/tarballs" '{ print dir "/" $2 }' "$RUNNER_TEMP/SHA256SUMS" > "$RUNNER_TEMP/tarball-list"
           mapfile -t tarballs < "$RUNNER_TEMP/tarball-list"
           expected=1
-          if [ "$RELEASE_PATH" = 'release' ]; then expected=3; fi
+          if [ "$RELEASE_PATH" = 'release' ]; then expected=4; fi
           if [ "${#tarballs[@]}" -ne "$expected" ]; then
             echo "::error::the $RELEASE_PATH path publishes $expected tarballs, and ${#tarballs[@]} came. Nothing was published."
             exit 1
