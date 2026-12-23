@@ -5,6 +5,7 @@ import type { SourceSpan } from '../ir/span.js';
 import { compoundValue } from '../ir/compound-value.js';
 import { parameterLocalsOf } from '../ir/parameter-locals.js';
 import { nameTable } from '../name-table.js';
+import { setOwnField } from '../own-field.js';
 import {
   type CpuValue,
   fieldIndex,
@@ -210,9 +211,8 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
         if (decl === undefined)
           throw new Error(`typeshade/debug: struct '${e.type.name}' not declared`);
         const obj: Record<string, CpuValue> = {};
-        for (let i = 0; i < decl.fields.length; i++) {
-          obj[decl.fields[i]!.name] = yield* evalExpr(e.args[i]!, env, ctx);
-        }
+        for (const [i, f] of decl.fields.entries())
+          setOwnField(obj, f.name, yield* evalExpr(e.args[i]!, env, ctx));
         return obj as CpuValue;
       }
       const elem = elemKindOf(e.type);

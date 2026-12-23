@@ -1,4 +1,5 @@
 import type { ShaderType, StructDecl } from '../ir/index.js';
+import { setOwnField } from '../own-field.js';
 import type { NumKind } from '../scalar-arith.js';
 
 /** A value as the CPU backends ({@link compileModule} and {@link compileModuleJs})
@@ -54,7 +55,8 @@ export function cloneValue(v: CpuValue): CpuValue {
   if (Array.isArray(v)) return v.map(cloneValue) as CpuValue;
   if (typeof v === 'object' && v !== null) {
     const out: Record<string, CpuValue> = {};
-    for (const [k, x] of Object.entries(v as Record<string, CpuValue>)) out[k] = cloneValue(x);
+    for (const [k, x] of Object.entries(v as Record<string, CpuValue>))
+      setOwnField(out, k, cloneValue(x));
     return out as CpuValue;
   }
   return v;
@@ -83,7 +85,7 @@ export function zeroOf(
     const decl = structs?.get(type.name);
     if (decl === undefined) return {};
     const obj: Record<string, CpuValue> = {};
-    for (const f of decl.fields) obj[f.name] = zeroOf(f.type, structs, overrides);
+    for (const f of decl.fields) setOwnField(obj, f.name, zeroOf(f.type, structs, overrides));
     return obj as CpuValue;
   }
   if (type.kind === 'array') {
