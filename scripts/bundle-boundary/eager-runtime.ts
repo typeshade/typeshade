@@ -71,9 +71,9 @@ import { gzipSync } from 'node:zlib';
  *  rendered lengths, and the 67 bytes are longer minified names.
  *  Raised to 8274 on 2026-12-23 (#2803, #2824), the measured number: `core/own-field.ts` and
  *  `core/workgroup-memory.ts` are two more modules.
- *  Raised to 8280 on 2026-12-23 (host symbols in the IR, change 0209), the measured number. The
+ *  Raised to 8289 on 2026-12-23 (host symbols in the IR, change 0209), the measured number. The
  *  bytes were not measured for each module. */
-export const EAGER_SLACK_BYTES = 8280;
+export const EAGER_SLACK_BYTES = 8289;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */

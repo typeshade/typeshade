@@ -141,7 +141,7 @@ export function collectUses(inputs: UseInputs): UseTable {
             const named = isPropertyAccessExpression(p) && symbols.isModule(target) ? p.name : id;
             const read = named === id ? target : symbols.symbolAt(named);
             const top = read && units.topNameOf(symbols.resolveAlias(read) ?? read);
-            if (!attributeRefusesAlone(id, top?.unit)) {
+            if (!attributeRefusesAlone(id, top)) {
               const refusal = typeOnlyRefusal(f, id, symbols.declarationsOf(symbol)[0]);
               typeOnlyReads.push({ file: f, id, at: from, refusal });
             }

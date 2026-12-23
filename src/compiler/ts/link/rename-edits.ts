@@ -3,10 +3,13 @@ import {
   canHaveModifiers,
   isBindingElement,
   isExportDeclaration,
+  isIdentifier,
   isNamedExports,
   isObjectBindingPattern,
   isShorthandPropertyAssignment,
+  isVariableStatement,
 } from 'typescript/ast/is';
+import type { Statement } from 'typescript/ast';
 import type { Symbol } from 'typescript/sync';
 import { symbolRead } from './array-sizes.js';
 import { carries } from './carried-statements.js';
@@ -96,10 +99,29 @@ function localRenames(
   }
 }
 
+function droppedDeclarationEdits(
+  dropped: EditInputs['dropped'],
+  f: ProgramFile,
+  stmt: Statement,
+  edits: Edit[],
+): void {
+  if (!isVariableStatement(stmt)) return;
+  const all = stmt.declarationList.declarations;
+  const gone = all.map((d) => isIdentifier(d.name) && dropped.has(d.name));
+  const lastKept = gone.lastIndexOf(false);
+  for (let i = 0; i < lastKept; i++) {
+    if (gone[i] === true)
+      edits.push({ start: all[i]!.getStart(f.sf), end: all[i + 1]!.getStart(f.sf), text: '' });
+  }
+  if (lastKept >= 0 && lastKept < all.length - 1)
+    edits.push({ start: all[lastKept]!.getEnd(), end: all[all.length - 1]!.getEnd(), text: '' });
+}
+
 function declarationEdits(inputs: EditInputs, f: ProgramFile, edits: Edit[]): void {
   const { symbols, units, book, plan, entry } = inputs;
   for (const stmt of f.sf.statements) {
     if (!carries(inputs, f, stmt)) continue;
+    droppedDeclarationEdits(inputs.dropped, f, stmt, edits);
     const unit = inputs.unitOfStatement.get(stmt);
     if (unit !== undefined) {
       const dropExport =

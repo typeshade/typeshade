@@ -6,6 +6,8 @@ import {
   isParameterDeclaration,
   isVariableDeclaration,
 } from 'typescript/ast/is';
+import { isHostGlobalDeclaration } from '../host-functions/global-declaration.js';
+import { sizedByHost } from '../host-functions/refusals.js';
 import {
   constantNamed,
   declarationNamed,
@@ -105,6 +107,8 @@ export function namedLength(
   if (!queried && isTypeParameterAt(name))
     return refused(name, 'it is a type parameter, which names a type (Rule 8.9)');
   const value = declarationNamed(name);
+  if (isConstant(value) && isHostGlobalDeclaration(value))
+    return { kind: 'refused', sentence: sizedByHost(writtenText(name)), ofConstant: true };
   if (isConstant(value) && isOverride(value) && !isIdentifier(name))
     return refused(name, 'an override of a namespace is not supported yet as the size of an array');
   if (isConstant(value) && isOverride(value)) return { kind: 'override', name: name.getText() };

@@ -1,6 +1,6 @@
 // Verifies: Rule 6.5
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
 
 const CONSTANTS = `const A = 4;
 const B = 3;
@@ -71,6 +71,22 @@ describe('a constant is the length of a written array type', () => {
     const halves = bothTake(reader(length).replace('new Array(SIZE)', `new Array(${size})`));
     expect(halves.hover('xs: array')).toMatch(/array<f32, (\d+|Lanes\.\w+)>/);
     expect(halves.result.wgsl).toContain(`array<f32, ${size}>`);
+  });
+
+  it('refuses a global of the host in both halves, and not a constant that hides it', () => {
+    const host = 'declare const HOST: extern<u32>;\n';
+    const user = (body: string) => `"use typeshade";\n${host}${body}\n`;
+    const halves = bothHalves(
+      user('export function f(xs: array<f32, HOST>): f32 { return xs[0]; }'),
+    );
+    expect(halves.compiler).toHaveLength(1);
+    expect(halves.compiler[0]).toContain(
+      'An array size cannot use "HOST", a global the host supplies',
+    );
+    expect(halves.editor).toEqual(halves.compiler);
+    const hidden =
+      'export function f(): f32 { const HOST = 2; const xs: array<f32, HOST> = [1., 2.]; return xs[1]; }';
+    expect(bothTake(user(hidden)).result.eval!('f')).toBe(2);
   });
 
   it('reads the constant in the constructor of an array', () => {
