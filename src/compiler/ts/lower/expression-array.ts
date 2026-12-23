@@ -28,6 +28,7 @@ import { typeArrayElement, zeroOfArrayElement } from './expression-array/element
 import { madeDeclarationAt } from './made-array/lower.js';
 import { lowerGrown } from './made-array/grown.js';
 import { pushDiag } from './push-diag.js';
+import { markUntypedList } from '../chosen-f32/declared.js';
 
 export function lowerArrayCtor(
   node: CallExpression,
@@ -136,7 +137,8 @@ function inferredArray(
     );
     return undefined;
   }
-  return { op: 'construct', type: { kind: 'array', elem, size: args.length }, args };
+  const type: ShaderType = { kind: 'array', elem, size: args.length };
+  return markUntypedList({ op: 'construct', type, args }, elements, scope);
 }
 
 export function lowerInferredBindingArray(

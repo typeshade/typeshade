@@ -311,13 +311,17 @@ The bundle carries the compiler, and its dependencies are all on npm.
 
 Each carries an SLSA provenance attestation that `npm audit signatures` verifies.
 
-**No path of this repository publishes the package yet.** The version here stays `0.2.0` until the
-publish workflow, the owner's registration of it as the trusted publisher, and `0.3.0` come with
-milestone M2 of change 0212, which states them in D4 and D5. `0.3.0` moves users from TypeScript 5
-to 7.1, so vscode-typeshade issue 81 (the server ends when the system refuses TypeScript's native
-program) is fixed before that release.
+**From 0.3.0 this repository publishes the package** (change 0212, milestone M2).
+`.github/workflows/publish.yml` publishes the package on a GitHub release of the compiler, built
+from the same commit, and on a pushed tag `mcp-v<version>` by itself. `RELEASING.md` has the
+procedure, the standing approval of releases and their cadence.
 
-Two facts that the publications of 2026 taught, and that the M2 registration needs:
+`0.3.0` moves users from TypeScript 5 to 7.1. On 7.1 a system that refuses TypeScript's native
+program ended the server (vscode-typeshade issue 81). Each tool that needs the compiler now starts
+the program with `--version` first and answers with one sentence: the program, the system's reason
+and the next step (`packages/mcp/src/native-program.ts`).
+
+Two facts that the publications of 2026 taught, and that the registration needs:
 
 - npm answered `OIDC token exchange error - package not found` for a package that exists, when the
   publisher registered in September did not match. Registering the publisher again fixed it. So when

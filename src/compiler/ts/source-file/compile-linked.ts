@@ -5,10 +5,11 @@ import type { ParsedSource, SourceUnit } from '../program/compile-unit.js';
 import { reportMisplacedDirective } from './misplaced-directive.js';
 import { directiveStatementOf } from '../directive-statement.js';
 import { carryRefusals } from '../semantic.js';
-import type { DeclaredSymbol, LoweredExpression } from '../symbols.js';
+import type { DeclaredSymbol } from '../symbols.js';
 import {
   abstractConstTableOf,
   recordAbstractConstTable,
+  mapLoweredExpressions,
   mapResultCopies,
   resetResultCopies,
 } from '../symbols.js';
@@ -201,11 +202,7 @@ function compileLinkedText(
     const written = entry.text.slice(at.start, at.start + at.length);
     symbols.push({ ...sym, ...at, name: /^[A-Za-z_]\w*$/.test(written) ? written : sym.name });
   }
-  const expressions: LoweredExpression[] = [];
-  for (const x of inner.expressions) {
-    const at = inEntry(x.start, x.length);
-    if (at !== undefined) expressions.push({ ...x, ...at });
-  }
+  const expressions = mapLoweredExpressions(sourceFile, entry, inner.expressions, inEntry);
   const table = abstractConstTableOf(sourceFile);
   if (table !== undefined) {
     recordAbstractConstTable(entry, {

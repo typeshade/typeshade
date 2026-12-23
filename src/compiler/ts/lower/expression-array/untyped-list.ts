@@ -17,6 +17,7 @@ import { TS_CODES } from '../../codes.js';
 import { lowerArrayLiteral } from '../expression-array.js';
 import { lowerListByUses } from './list-uses.js';
 import { pushDiag } from '../push-diag.js';
+import { markUntypedList } from '../../chosen-f32/declared.js';
 
 export interface ListDeclaration {
   readonly said: string;
@@ -109,7 +110,8 @@ export function lowerUntypedList(
       : '';
     return refuse(`${shared} ${first} and ${second}.${remedy}`);
   }
-  return lowerArrayLiteral(list, arrayOf(elem, count), sourceFile, scope, diagnostics);
+  const made = lowerArrayLiteral(list, arrayOf(elem, count), sourceFile, scope, diagnostics);
+  return made && markUntypedList(made, list.elements, scope);
 }
 
 function arrayOf(elem: ShaderType, size: number): ShaderType {

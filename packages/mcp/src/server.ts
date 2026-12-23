@@ -6,6 +6,7 @@ import { Workspace } from '../../../src/mcp/workspace.js';
 import { answer } from './answer.js';
 import { followClientRoots } from './client-roots.js';
 import { instructionsFor } from './instructions.js';
+import { requireNativeProgram } from './native-program.js';
 import { nodeFileSystem } from './node-file-system.js';
 import { position, readOnly, source } from './schemas.js';
 
@@ -29,6 +30,11 @@ export function createServer(options: ServerOptions): McpServer {
     { instructions: instructionsFor(options.compiler) },
   );
   const ready = explicit ? Promise.resolve() : followClientRoots(server, workspace);
+  const compiled = (run: () => string) =>
+    answer(ready, async () => {
+      await requireNativeProgram();
+      return run();
+    });
 
   server.registerTool(
     'check',
@@ -49,7 +55,7 @@ export function createServer(options: ServerOptions): McpServer {
       }),
       annotations: readOnly,
     },
-    async (args) => answer(ready, () => tools.check(args)),
+    async (args) => compiled(() => tools.check(args)),
   );
 
   server.registerTool(
@@ -70,7 +76,7 @@ export function createServer(options: ServerOptions): McpServer {
       }),
       annotations: readOnly,
     },
-    async (args) => answer(ready, () => tools.compile(args)),
+    async (args) => compiled(() => tools.compile(args)),
   );
 
   server.registerTool(
@@ -84,7 +90,7 @@ export function createServer(options: ServerOptions): McpServer {
       inputSchema: z.object(position),
       annotations: readOnly,
     },
-    async (args) => answer(ready, () => tools.hover(args)),
+    async (args) => compiled(() => tools.hover(args)),
   );
 
   server.registerTool(
@@ -95,7 +101,7 @@ export function createServer(options: ServerOptions): McpServer {
       inputSchema: z.object(position),
       annotations: readOnly,
     },
-    async (args) => answer(ready, () => tools.definition(args)),
+    async (args) => compiled(() => tools.definition(args)),
   );
 
   server.registerTool(
@@ -107,7 +113,7 @@ export function createServer(options: ServerOptions): McpServer {
       inputSchema: z.object(position),
       annotations: readOnly,
     },
-    async (args) => answer(ready, () => tools.references(args)),
+    async (args) => compiled(() => tools.references(args)),
   );
 
   server.registerTool(
@@ -120,7 +126,7 @@ export function createServer(options: ServerOptions): McpServer {
       inputSchema: z.object({ file: position.file }),
       annotations: readOnly,
     },
-    async (args) => answer(ready, () => tools.outline(args)),
+    async (args) => compiled(() => tools.outline(args)),
   );
 
   server.registerTool(
@@ -186,7 +192,7 @@ export function createServer(options: ServerOptions): McpServer {
       }),
       annotations: readOnly,
     },
-    async (args) => answer(ready, () => tools.run(args)),
+    async (args) => compiled(() => tools.run(args)),
   );
 
   server.registerResource(
