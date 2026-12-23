@@ -18,6 +18,7 @@ import { withSpan } from '../../span.js';
 import { reportIntLitRange, retargetIntLitCtx } from '../../lit-coerce.js';
 import { numericMismatch } from '../../numeric.js';
 import { lowerUserCall } from '../expression-misc.js';
+import { refusedCallsOf } from '../../function-askers.js';
 import { refusalWithin } from '../../semantic.js';
 import { mapTsTypeToShaderType, writesUndeclaredType } from '../../type-map.js';
 import { lowerCopyCall } from './mutating.js';
@@ -126,7 +127,13 @@ function initAssigns(
       ),
     );
     if (!lowered) {
-      if (!diagnostics.some((d) => d.category === 'error') && !refusalWithin(f.init))
+      const owner = scope.owner();
+      const isSaidLater = owner !== undefined && refusedCallsOf(owner).length > 0;
+      if (
+        !isSaidLater &&
+        !diagnostics.some((d) => d.category === 'error') &&
+        !refusalWithin(f.init)
+      )
         pushDiag(
           diagnostics,
           sourceFile,

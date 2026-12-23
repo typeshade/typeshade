@@ -432,6 +432,12 @@ describe('an inherited body that writes no result type and is refused only in a 
       'new A().v',
       2,
     ],
+    [
+      'an initializer of the subclass itself calls it',
+      A('').replace('class C extends A {', 'class C extends A { v: f32 = this.m();'),
+      'new A().m()',
+      2,
+    ],
   ])('does not refuse a program that never uses the subclass: %s', (_, classes, call, want) => {
     const source = program(classes, call);
     expect(typeScriptValue(source)).toBe(want);
@@ -446,6 +452,8 @@ describe('an inherited body that writes no result type and is refused only in a 
     };
     const inherited = A('v: f32 = apply((y: f32): f32 => y + this.h());');
     expect(refusals(program(inherited, 'new C().v'))).toEqual(['typeshade TS8003:']);
+    const calling = A('').replace('class C extends A {', 'class C extends A { v: f32 = this.m();');
+    expect(refusals(program(calling, 'new C().v'))).toEqual(['typeshade TS8003:']);
     const own = 'class A { v: f32 = 1.; }\nclass C extends A { w: f32 = 1. + u32(1); }';
     expect(refusals(program(own, 'new A().v'))).toEqual(['typeshade TS8003:']);
   });
