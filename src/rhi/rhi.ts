@@ -294,7 +294,7 @@ export interface RhiRenderPass {
   setScissorRect(x: number, y: number, width: number, height: number): void;
   setBlendConstant(color: readonly [number, number, number, number]): void;
   setStencilReference(reference: number): void;
-  end(): void;
+  end(whole?: boolean): void;
 }
 
 export interface RhiComputePass {

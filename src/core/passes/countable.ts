@@ -3,7 +3,7 @@ import type { Expr, FuncDecl, Stmt } from '../ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { rangeOf } from './kernel-lower-ir.js';
 import { deviceRangeLoops } from './kernel-stores.js';
-import { writesName } from './name-writes.js';
+import { localsWrittenIn } from './opt/expr-utils.js';
 import type { LoopVerdict, LoopWrite } from './parallel-loop.js';
 
 type ForStmt = Stmt & { s: 'for' };
@@ -24,7 +24,7 @@ export function plainCount(loop: ForStmt): boolean {
   return (
     t.kind === 'scalar' &&
     (t.scalar === 'u32' || t.scalar === 'i32') &&
-    !writesName(loop.body, loop.counted.name)
+    !localsWrittenIn(loop.body).has(loop.counted.name)
   );
 }
 
@@ -58,7 +58,9 @@ function countsUpToLength(loop: ForStmt, name: string, array: string): boolean {
   if (!isCall(cond.b, 'arrayLength') || !isParam(cond.b.args[0], array)) return false;
   const init = loop.init;
   const unsigned = init.s === 'var' && init.type.kind === 'scalar' && init.type.scalar === 'u32';
-  return (unsigned || (c.start !== undefined && c.start >= 0)) && !writesName(loop.body, name);
+  return (
+    (unsigned || (c.start !== undefined && c.start >= 0)) && !localsWrittenIn(loop.body).has(name)
+  );
 }
 
 function readsAtOwnCounter(fn: FuncDecl, loops: readonly ForStmt[], name: string): boolean {

@@ -101,7 +101,7 @@ const isLoweredNumber = (name: string): boolean =>
   name.startsWith('DF64Vec') || name.startsWith('DF64Mat');
 
 /** Whether `p` of `f` is a parameter the callee only reads and a call may hand a place by
- *  pointer (Rule 8.28): a struct or a fixed-size array, taken by value, of a function that is
+ *  pointer (Rule 8.28): a struct or an array, taken by value, of a function that is
  *  not an entry point. A by-value parameter is never written in WGSL, which refuses an
  *  assignment to one, so the IR never writes it either. */
 const readsInPlace = (f: FuncDecl, p: Param): boolean =>
@@ -109,8 +109,7 @@ const readsInPlace = (f: FuncDecl, p: Param): boolean =>
   stageOf(f) === undefined &&
   p.builtin === undefined &&
   p.location === undefined &&
-  ((p.type.kind === 'struct' && !isLoweredNumber(p.type.name)) ||
-    (p.type.kind === 'array' && p.type.size !== undefined));
+  ((p.type.kind === 'struct' && !isLoweredNumber(p.type.name)) || p.type.kind === 'array');
 
 /** The parameters of `f` a copy's key has a position for: each one it writes through, and each
  *  one it only reads that a place may reach by pointer. */
@@ -174,7 +173,8 @@ export function pointerSpaces(m: ModuleDecl): ModuleDecl {
         token = binding.access === 'read_write' ? 'storage' : 'storage_read';
       else if (v !== undefined) token = v.space === 'workgroup' ? 'workgroup' : 'private';
     }
-    if (token === 'value') return token;
+    const type = byName.get(call.fn)!.params[at]!.type;
+    if (token === 'value' || (type.kind === 'array' && type.size === undefined)) return token;
     const written = writes.get(call.fn) ?? new Set<string>();
     // 1. The callee, or a function it calls, writes the place by its name.
     if (held === undefined && written.has(root)) return 'value';
