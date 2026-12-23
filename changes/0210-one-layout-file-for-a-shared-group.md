@@ -1,0 +1,338 @@
+---
+id: '0210'
+title: Shader modules that import one layout file give its bindings the same slots
+status: draft
+rules:
+  - '6.1'
+surface:
+  - 1
+  - 68
+exports: []
+exports-removed: []
+codes: []
+examples: []
+names: []
+downstream:
+  - repo: typeshade.github.io
+    what: The guide on resources and bind groups shows the layout file for modules that share a group. Not searched. compiler-changes.md records 0210
+  - repo: vscode-typeshade
+    what: No code. The skill's text on resources gains the layout file. Not searched. compiler-changes.md records 0210
+---
+
+<!-- doc-refs: skip-file — the examples import shader files that this tree does not have -->
+
+**Document control**
+
+| Field                         | Record                                                                                                                                      |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Change 0210, `draft`. On 2026-12-23, `main` holds 0208 as its highest number, and the open pull request #2925 holds 0209.                   |
+| Date and attribution          | 2026-12-23, KST (authorship). Written by an agent session for issue #2941, which the owner opened on the same day.                          |
+| Applicability / Effectivity   | The linker (`src/compiler/ts/link/`), `src/compiler/ts/bindings.ts`, Rule 6.1, surface §1 and §68. No release version is assigned.          |
+| Review baseline               | `main` at `fb32f0da`. Each "Measured" line ran at that commit on 2026-12-23, with Bun. The WebGPU lines ran in Chromium 159 on SwiftShader. |
+| Review and revision authority | Pull request #2944. Git records the revisions.                                                                                              |
+
+**Measured** is the output of a run at the baseline. **Inference** is a conclusion that no run confirmed. Other text of
+"What changes" is a proposal.
+
+## What changes
+
+### The case of the issue has a solution today
+
+The two modules of issue #2941 can share group 1 with no change to the compiler. WebGPU takes both ways with one shared bind
+group layout (Measured).
+
+- **One entry file.** The two stage files stay as they are. A third file holds `export { vs } from './vs.shade.ts';` and
+  `export { fs } from './fs.shade.ts';`, and the host compiles that file.
+- **A layout file with `export *`.** The `declare` lines stand once, in `layout.shade.ts`. Each stage file imports what it reads,
+  and it also holds `export * from './layout.shade.ts';`. The host still compiles two modules.
+
+In both, `camera`, `image` and `imageSampler` take the slots 0, 1 and 2 of group 1.
+
+The second way has a trap. An author writes the `import`, forgets the `export *`, and the slots collide with no word. The
+cause is that a module holds only the bindings that it reads (Rule 3.9), and the compiler numbers only what the module holds.
+
+### The proposal: the import is enough
+
+The compiler numbers the bindings of an imported file as that file declares them, and it counts the ones that the module does
+not read. Two modules that import one layout file then agree, with no `export *`, no option and no list of slots.
+
+```ts
+// layout.shade.ts: the layout of group 1, once
+'use typeshade';
+export interface Camera { matrix: mat4x4; }
+export declare const camera: group<1, uniform<Camera>>;
+export declare const image: group<1, texture_2d<f32>>;
+export declare const imageSampler: group<1, sampler>;
+```
+
+```ts
+// fs.shade.ts
+'use typeshade';
+import { image, imageSampler } from './layout.shade.ts';
+
+@fragment
+export function fs(uv: location<0, vec2>): location<0, vec4> {
+  return textureSample(image, imageSampler, uv);
+}
+```
+
+The vertex file imports `camera` in the same way.
+
+| The WGSL of         | Before (Measured)                                                 | After                                                   |
+| ------------------- | ----------------------------------------------------------------- | ------------------------------------------------------- |
+| the vertex module   | `@group(1) @binding(0) var<uniform> camera`                       | the same                                                |
+| the fragment module | `@binding(0) var image`, `@binding(1) var imageSampler`: collides | `@binding(1) var image`, `@binding(2) var imageSampler` |
+
+The module still holds only what it reads. The binding that it does not read leaves a gap and no text.
+
+### Decisions
+
+**D1. The rule.** When a module holds a binding of an imported file in group `G`, each `declare` binding of that file in group
+`G` takes its place in the count, held or not. The order stays as it is today: the bindings of the entry file first, then
+those of each imported file.
+
+**D2. What the author can rely on.** When every binding of group `G` stands in one file, each module gives a binding of `G` the
+same slot. That slot is also the one that the layout file gets when it is compiled alone. This is the sentence of the
+documentation.
+
+**D3. The condition of D2.** A stage file that declares a binding of its own in the shared group moves the others. Measured, with
+`declare const tint: group<1, uniform<vec4>>` in the fragment file: `tint` 0, `camera` 1, `image` 2, `imageSampler` 3. The
+compiler sees one module at a time, so it cannot report this. The order is not changed here, because surface §68 promises that
+"an import never moves a slot of the entry's". The remedy is to declare the binding in the layout file. A new binding at the
+end of that file moves no other slot.
+
+**D4. Two shared groups.** Each group has its own counter. One layout file for each group is the clear form, and then the order of
+the imports has no effect. Two files that both declare in group 1 are numbered in the order of the imports.
+
+**D5. A file with no held binding in `G`** adds nothing to the count of `G`. A program that calls one function of a library
+does not get gaps for the bindings of that library.
+
+**D6. The call form.** `uniform<T>({ group, binding })` keeps its written slot, and the counter goes past it as today. A call
+form that the module does not hold counts in the same way and raises no error.
+
+**D7. The bindings that the compiler makes** are `_console` (Rule 6.11), the `_fp64` guard and `_atomicLog` (change 0194). They
+stand in group 0, after the highest slot of the bindings that the module holds. That does not change. The compiler makes no
+sampler binding. In a shared group 0 they can meet a binding of the other module, and one module that records the console also
+moves `_fp64` (Measured by the review). So the documentation says to share a group other than 0. No binding that the compiler
+makes is there.
+
+**D8. The diagnostic.** One entry file fails when both stage files declare `camera`. The `TS8023` text of a binding says "rename
+one", which gives two bindings for one resource. It becomes: `Binding "camera" is declared in both "vs.shade.ts" and
+"fs.shade.ts". A program is one module, and the host knows a binding by its name. To share it, declare it in one file and
+import it in the other; for two resources, rename one.` The texts for an override and an entry point do not change.
+
+**D9. Each route has it.** The slots are in the module, so nothing has to pass an option.
+
+| Route                                                 | How the layout reaches it                                                                                            |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `compile()`, `emitGlslModule(module, 'fragment')`     | `compile(source, { fileName, readDocument }).module` holds the slots, and each emit and `reflect(module)` read them. |
+| `packModule()`, the manifest, the Vite plugin, `tshc` | The same module. No field and no schema number changes.                                                              |
+| `typeshade/runtime`                                   | It binds by name. A pair of `render({ vertex, fragment })` is two entries of one program, so it never collided.      |
+| WebGL2                                                | The GLSL holds no slot, and its text does not change. The host finds a block or a sampler by name.                   |
+| The IR builder                                        | A binding of `module()` states its group and slot. No change.                                                        |
+
+**D10. The editor.** Both halves take the same programs, and only the text of `TS8023` changes, in both. The hover shows the slot of
+the file compiled alone (Measured: `@group(1) @binding(0)`). For a layout file that is the slot of each module (D2).
+
+### Against the host of #2358
+
+Item 5 of issue #2358 has two shared groups and many modules, and a build script that overwrites the slots from a list. A program
+of that shape was measured: a layout file for each group, and `emitGlslModule(module, 'fragment')`, also with `obfuscate()`.
+
+| Question                        | The layout file                                                                                     | The option of the issue                                       |
+| ------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Does it end the overwrite step? | Yes. The slots of a group are the same in each module.                                              | Yes.                                                          |
+| Is the layout written once?     | Yes. The host reads the numbers from `reflect()` of the layout file or of the modules.              | No. The names and slots stand in the host, beside the source. |
+| Does it hold for many modules?  | Yes, under the condition of D3.                                                                     | Yes, when each compile names each binding of the group.       |
+| Does the host change?           | It reads the slots in place of a list. A slot that the host must dictate has no form for a texture. | It passes its list to `compile()`.                            |
+
+One duty stays with the host. `reflect()` of one module knows the stages and the `sampleType` of its own reads only. A host that
+builds one bind group layout for several modules joins their rows: the union of the `stages`, and the `sampleType` of the
+module that reads the texture. The documentation says so.
+
+## Why
+
+Facts, measured at `fb32f0da`.
+
+| Fact | Program                                                          | `camera` | `image` | `imageSampler` | WebGPU, one explicit layout |
+| ---- | ---------------------------------------------------------------- | -------- | ------- | -------------- | --------------------------- |
+| F1   | Two modules, as in the issue                                     | 0        | 0       | 1              | Refused                     |
+| F2   | One entry file that re-exports `vs` and `fs`                     | 0        | 1       | 2              | Accepted                    |
+| F3   | Both stages in one file                                          | 0        | 1       | 2              | Not run; the slots of F2    |
+| F4   | Two modules, each with `export *` of the layout file             | 0        | 1       | 2              | Accepted                    |
+| F5   | Two modules that import from the layout file, with no `export *` | 0        | 0       | 1              | Not run; the slots of F1    |
+
+What each way of today costs:
+
+- **F2 and F3**: one WGSL text of 517 characters for both stages, in place of 294 and 223. The GLSL has the same bytes as two
+  compiles. The order of the re-exports gives the slots: with `fs` first, `image` is 0 and `camera` is 2. Each pair is one compile,
+  so a host with many modules cannot keep them apart.
+- **F4**: 393 and 316 characters, in place of 294 and 223, for the declarations that a stage does not read. The GLSL has the same
+  bytes. The host view of a stage file lists each binding of the layout file. The `export *` is easy to forget (F5).
+
+F6. The call form of a texture and a sampler is refused, as the issue says (`TS8004`, `TS8022`). F7. `compile()` has the option
+`resources` (change 0181), a record by binding name, and it refuses `binding` in it today (`TS8003`).
+
+### The designs that were compared
+
+1. **The option `bindings: { image: { group: 1, binding: 1 } }` of `compile()`.** The host passes this, and the shader file does
+   not change:
+
+   ```ts
+   compile(fragmentSource, {
+     bindings: { image: { group: 1, binding: 1 }, imageSampler: { group: 1, binding: 2 } },
+   });
+   ```
+
+   Against: it moves the host's list into `compile()`, so the layout still stands in two places. The Vite plugin, `tshc` and the
+   hover do not see it. A partial map can still collide between two modules. For it: it is the only design here that gives a
+   texture a number that TypeShade did not choose, such as slot 5 of an engine's own layout. "The option, if the owner wants it
+   too" settles its rules.
+
+2. **A call form, `const image = texture_2d<f32>({ group: 1, binding: 1 })`.** Against: Rule 1.8 says that a construct "must not be
+   written as a call of a function whose only role is to carry it", and change 0190 says this against its S4. It adds a call form
+   for each texture and sampler type (OD-3), and each module repeats the numbers. For it: each route and the hover see it.
+3. **A slot in the type, `group<1, texture_2d<f32>, 1>`.** Against: change 0190, Decision 2, which the owner accepted, keeps the
+   slot out of the type, and each module repeats the numbers unless a layout file holds them.
+4. **One compile of several stage modules.** One entry file does this today (F2).
+5. **A layout from the `reflect()` of the other module.** Against: the second compile then depends on the first, and it needs
+   design 1 to pass the numbers.
+6. **The documentation of F4 alone.** It costs no code. Against: the trap of F5 stays, and it is silent.
+
+## Owner's decisions
+
+The proposal rests on these entries of `docs/owner-decisions.md`, and it reverses none.
+
+- OD-3: the compiler does the work. The author writes the layout once and imports it, and learns no new form.
+- OD-4: the example before and after, and the designs with their costs, are above.
+- OD-6: the slots of some programs move, and nothing is released.
+- OD-11: the program means the same on each tier. GLSL needs no slot.
+- OD-13: the option below refuses two statements that differ.
+- OD-14: the meaning of a slot changes, and no entry answers it, so the owner decides.
+- OD-21: the slots are fixed in the build, and `typeshade/runtime` does not grow.
+
+It keeps change 0190, Decision 2: the author states the group, and the compiler numbers the slots.
+
+### Questions for the owner
+
+1. The numbering. Recommended: accept D1 to D8. Reason: one layout file ends the collision of #2941 and the overwrite step of
+   #2358, with nothing new to write. Risk: a program that reads only some bindings of an imported file gets new slot numbers with
+   gaps, so a host that writes the numbers by hand must read `reflect()`. It can be undone before a release.
+2. The option. Recommended: do not add it now. Reason: it keeps the layout in two places, and neither issue shows a slot that
+   something outside TypeShade fixed. Risk: a host whose engine dictates the numbers of a texture still edits the compiled module.
+   Question for you: are the numbers of your host free, or does something else fix them? If something fixes them, add the option
+   with the rules below. It can be added later without a break.
+
+### The option, if the owner wants it too
+
+These rules make the option ready to accept. It would then be a member of `resources`, `{ image: { group: 1, binding: 1 } }`: that
+record already maps a binding name to what the host declares, with the error for an unknown name, and `externs` of change 0209
+(draft) has the same shape. The name `bindings` of the issue is possible with the same rules.
+
+- **The slot.** An entry with a `binding` fixes the slot of a `declare` binding, or of a call form that states none. It works for
+  each kind of binding. The WGSL, `reflect()` and the manifest carry it. The GLSL does not change.
+- **The group** stays in the source, as change 0190 decided against its S5. `group` in the option is a check. A difference is an
+  error, also for a binding with no `group<G, T>`, which is in group 0. So the host of #2358 writes its groups in the source.
+- **A partial map.** Each other binding takes, in source order, the next slot that the option does not name. A fixed binding does
+  not move the counter. So `{ image: { binding: 0 } }` moves a `camera` before it from 0 to 1, and `{ image: { binding: 5 } }`
+  gives `imageSampler` the slot after `camera`. Two modules that share a group name each binding of it.
+- **A call form that states its slot** keeps it. The option may repeat the number and changes nothing. A different number is an
+  error (OD-13).
+- **The errors.** Each is an `error`, and the editor does not see it, as for a format today:
+
+  | Case                                                        | Result                                                                                    |
+  | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+  | An unknown name, an alias of an import, or `_console`       | `TS8022`, with the names of the module.                                                   |
+  | A binding of an imported file that the module does not hold | `TS8022`, with the reason that nothing in this module reads it.                           |
+  | A binding of an imported file that the module holds         | Accepted, by the name of its declaration. A program has one binding of a name.            |
+  | A binding of the compiled file that no entry reaches        | Accepted. The module holds it.                                                            |
+  | Two bindings on one slot                                    | `TS8099`, the text of today.                                                              |
+  | No whole number from 0 to 2147483647                        | `TS8003`.                                                                                 |
+  | A `group` or a `binding` that differs from the source       | `TS8003`, with both numbers and the line of that source form.                             |
+  | A slot over the limit of the device                         | No compile error. The runtime refuses the pipeline by name (change 0051), or WebGPU does. |
+
+- **The compiler's own bindings** take the slots after the highest one of group 0, fixed slots included.
+- **The routes.** `compile()` and what reads its module. The Vite plugin takes no `resources` (change 0181, O2).
+- **What it adds to this proposal**: Rule 11.10, whose text says that `resources` "leaves the emitted text as it is", surface
+  §15, the export `ResourceDeclaration`, and one milestone. The front matter then changes before acceptance.
+
+## Why the compiler cannot do it
+
+The compiler does it. The proposal adds no name, no form and no option. It changes one sentence of Rule 6.1, and that is why
+it needs a proposal. The author states one thing that the compiler cannot know: which bindings form one layout. The author
+states it with a file and an `import`.
+
+## What it touches
+
+- Rule 6.1: "its binding slot is the source order of `declare` in the file within the binding's group" gains the case of an
+  imported file (D1). Rules 1.8, 3.9, 6.11 and 11.10 hold as they are: the module holds the same bindings.
+- Surface §1: the paragraph on the counter. Surface §68: the line on the numbering of an imported binding, and the layout file with
+  its condition (D2 to D4, D7) and the duty of the host.
+- Code: the linker drops the unread `declare` lines in `src/compiler/ts/link/emit-text.ts`, before `collectBindings` numbers the rest.
+  The numbering must learn what was dropped. The text of D8 is in `src/compiler/ts/link/emitted-names.ts`.
+- `AUTHORING.md`: its sentence on the slot. `CHANGELOG.md`.
+
+### Draft impact estimate
+
+Two milestones, one pull request each. Duration is unknown.
+
+1. **M1, the numbering.** D1, D5 and D6, Rule 6.1, surface §1 and §68, `AUTHORING.md` and the text of D8 in both halves.
+2. **M2, the proof on a device.** A case of the compile gate: two modules that import one layout file, one bind group, one draw on
+   WebGPU, with the pixels of the one-module program. The same pair links on WebGL2.
+
+Compatibility: a program with no import compiles to the same bytes. A program that holds some but not all bindings of an
+imported file in one group can get other slots. The number of such programs downstream is unknown. A gap raises the need for
+`maxBindingsPerBindGroup`, which is one more than the highest slot (change 0051).
+
+Validation required:
+
+- The two modules of the issue with a layout file, and the host of #2358: two groups, and the same slots in each module.
+- The property of D2: the slots of a module equal those of the layout file compiled alone, for each subset of its bindings.
+- D3 to D6, each with a test that pins the numbers, and a package beside a relative file.
+- `bothTake` for the programs and `bothRefuse` for `TS8023`.
+- The GLSL of each program has the same bytes as before.
+- The gates of `AGENTS.md#tests` that each milestone reaches.
+
+It removes the need for the `export *`, and the need to edit the slots of a compiled module.
+
+### Independent review record
+
+One review, by an agent that did not write the draft (model Opus 5.6), on 2026-12-23, of the revision `01a1f748`. That revision
+recommended the option and documented F4. The reviewer measured F1, F2, F4 and F5 again, without WebGPU, and found them true.
+It found no entry reversed. After the review the recommendation changed to the numbering of D1, because the option fails two of
+the questions of #2358. **No review has read D1 to D6.**
+
+- R1. Rule 11.10 says that `resources` leaves the emitted text as it is. Fixed: named in the section of the option.
+- R2. A binding of the stage file's own moves the layout. Fixed: D3, and the condition in D2.
+- R3. The `_fp64` slots differ when one module records the console. Fixed: D7.
+- R4. The partial map and the call form contradicted each other. Fixed: a written slot is not a fixed one.
+- R5. An entry with no `binding` was undefined. Fixed: only an entry with a `binding` fixes a slot.
+- R6. One entry moves other bindings with no word. Fixed: the counter ignores a fixed slot, with both orders shown.
+- R7. The next slot after 2147483647 is out of range. Fixed for the option, whose counter does not follow a fixed slot. The call
+  form has this fault today: it is a bug of its own, and it is open.
+- R8. Two texts did not fit each source form. Fixed: the line of that source form.
+- R9. The list of code was incomplete, and `TS8023` has three subjects. Fixed: D8 and "What it touches".
+- R10. The relation to change 0190, Decision 2, was not shown. Fixed: the recommendation keeps it, and design 3 names it.
+- R11. The script of #2358 also moves the group. Fixed: the rule of the group in the option.
+- R12. The host must join the stages of two modules. Fixed: "Against the host of #2358".
+
+### Approval and plan record
+
+This record does not yet apply. Acceptance requires the owner's answers to the two questions and the merge of this file with
+`status: accepted`. Responsibilities are not assigned.
+
+### Configuration and validation record
+
+This record does not yet apply. Delivery requires the commits of M1 and M2, the delivered configuration and the results of
+the validation above.
+
+## What it owes downstream
+
+Expected work. No downstream repository was searched, and responsibilities are not assigned.
+
+- `typeshade.github.io`: the guide on resources shows the layout file, its condition and the duty of the host.
+  `compiler-changes.md` records 0210.
+- `vscode-typeshade`: the pinned language service brings the text of `TS8023`. The skill's text gains the layout file.
+  `compiler-changes.md` records 0210.
+- `radiance`, `typenn`, `typecv`, `typeaudio`: a host that writes slot numbers by hand for an imported binding reads them from
+  `reflect()`. Not searched.
