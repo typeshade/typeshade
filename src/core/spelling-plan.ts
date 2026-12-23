@@ -17,6 +17,7 @@ import type { ModuleDecl, ShaderType } from './ir/index.js';
 import { stageOf } from './ir/index.js';
 import { collectLocals } from './passes/opt/expr-utils.js';
 import { constantsReadBy } from './spelling-const-reads.js';
+import { sharedNames } from './spelling-shared-names.js';
 import { planUniformBlocks, type UniformBlockSpelling } from './spelling-uniform-blocks.js';
 import { predeclaredFunctionNames } from './passes/predeclared-names.js';
 import { freshSpelling } from './passes/variable-names.js';
@@ -193,20 +194,24 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   const entries = m.funcs.filter((f) => stageOf(f) !== undefined).map((f) => f.name);
   const nonHostStructs = m.structs.filter((s) => !hostStructs.has(s.name));
 
-  // Helper functions: a name the target cannot spell or predeclares.
-  const funcs = allocate(helpers, hidesPredeclared, hidesPredeclared);
+  const { besideFunction, besideStruct, besideValue } = sharedNames(m, t, hostStructs);
+  const funcs = allocate(
+    helpers,
+    (name) => hidesPredeclared(name) || besideFunction.has(name),
+    hidesPredeclared,
+  );
   const predeclaredHere = t === 'wgsl' ? WGSL_PREDECLARED : GLSL_ES300_BUILTIN_FUNCTIONS;
   const shadowed = (name: string): boolean =>
     unspell(name) || writerOwned(name) || predeclaredHere.has(name);
   // Constants and module variables: a name the target cannot spell, or WGSL predeclares.
   const consts = allocate(
     m.consts.map((c) => c.name),
-    shadowed,
+    (name) => shadowed(name) || besideValue.has(name),
     unspell,
   );
   const vars = allocate(
     (m.vars ?? []).map((v) => v.name),
-    shadowed,
+    (name) => shadowed(name) || besideValue.has(name),
     unspell,
   );
   // Entry points: WGSL also renames a name it predeclares (Q1: unconditionally); GLSL spells
@@ -230,12 +235,12 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   );
   const overrides = allocate(
     (m.overrides ?? []).map((o) => o.name),
-    shadowed,
+    (name) => shadowed(name) || besideValue.has(name),
     unspell,
   );
   const structs = allocate(
     nonHostStructs.map((s) => s.name),
-    shadowed,
+    (name) => shadowed(name) || besideStruct.has(name),
     unspell,
   );
   // Members: fields of the structs the host does not name, and entry-point parameters. An entry

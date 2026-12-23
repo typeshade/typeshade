@@ -1,12 +1,7 @@
 // Implements: Rule 8.22 (docs/language-design.md; traced in reqs/).
 import { lowerHeldCallOf } from '../function-values/value.js';
-import { absPeerKey, isTypedU32 } from './expression-call/args.js';
-import {
-  isAbstractRead,
-  refuseTwoReadings,
-  twoReadingsOf,
-  besideI32Readings,
-} from '../abstract-const.js';
+import { isTypedU32 } from './expression-call/args.js';
+import { refuseTwoReadings, twoReadingsOf, besideI32Readings } from '../abstract-const.js';
 import type { CallExpression, Node, SourceFile } from 'typescript/ast';
 import {
   isIdentifier,
@@ -16,7 +11,6 @@ import {
   isStringLiteralLikeNode,
   isTemplateExpression,
 } from 'typescript/ast/is';
-import { statesType } from '../written-literal.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { u32T, voidT } from '../../../core/ir/types.js';
@@ -33,12 +27,7 @@ import {
 import { isMathIdentifier, mathBindingOf } from '../math-binding.js';
 import { SCALAR_CAST } from '../numeric.js';
 import { removedCallSentence, removedFoldSentence } from '../removed-names.js';
-import {
-  isKindlessBitwise,
-  retargetDeclaredIntLit,
-  pendingKindlessRefusal,
-  readingsOf,
-} from '../lit-coerce.js';
+import { retargetDeclaredIntLit, pendingKindlessRefusal, readingsOf } from '../lit-coerce.js';
 import { spanOf } from '../span.js';
 import { internalOpOf, lowerInternalOp } from '../internal-ops.js';
 import { refuseOptionalCall } from './optional-values.js';
@@ -49,6 +38,7 @@ import { lowerWorkgroupUniformLoad } from './barriers.js';
 import { lowerSubgroupCall } from './subgroups.js';
 import { lowerClassCall } from './class-methods/call.js';
 import { MAT_CTOR, VEC_CTOR, isValueConstructor, type VecCtorElem } from './constructors.js';
+import { calleeReceiver } from './receiver.js';
 import { isArrayMethod, lowerArrayMethod, otherArrayMethod } from './array-methods.js';
 import { refusesReadonlyMutatorCall } from './readonly-promise.js';
 import {
@@ -72,6 +62,7 @@ import { TS_CODES } from '../codes.js';
 import { unknownNameSentence } from '../unknown-names.js';
 import { checkMathArgs } from './math-args.js';
 import { crossedClampBounds } from '../loop-bound/const-proofs.js';
+import { lowerSlice, takesSlice } from './expression-call/array-slice.js';
 import { crossedClampAsMinMax } from './expression-call/crossed-clamp.js';
 import { stageCallRefusalAt } from '../stage-call.js';
 import { unknownNameAlreadyReported } from '../refused-names.js';
@@ -90,6 +81,7 @@ import { broadcastComponentwiseScalar, lowerMatrixCtor } from './expression-call
 import { lowerVectorCtor } from './expression-call/vector-call.js';
 import { vectorMethodMessage } from './expression-call/vector-method-message.js';
 import { lowerUnionCall } from '../union/call.js';
+import { READINGS_SENSITIVE, peerKeysOf } from './expression-call/reading-peers.js';
 import { retargetIntrinsicLiterals } from './expression-call/intrinsic-literals.js';
 import { isFunctionArgument } from './expression-call/call-spellings.js';
 import { lowerIntoPlace } from './counter-reading.js';
@@ -99,8 +91,6 @@ import {
   mathPlace,
   readsCounterAsFloat,
 } from './expression-call/counter-arguments.js';
-
-const READINGS_SENSITIVE: ReadonlySet<string> = new Set(['min', 'max', 'clamp', 'abs', 'sign']);
 
 export function lowerCall(
   node: CallExpression,
@@ -119,7 +109,8 @@ export function lowerCall(
   let ctor: { n: 2 | 3 | 4; elem: VecCtorElem } | undefined;
   let ctorName = '';
 
-  const heldCall = lowerHeldCallOf(node, sourceFile, scope, diagnostics);
+  const receiver = calleeReceiver(callee, sourceFile, scope, diagnostics);
+  const heldCall = lowerHeldCallOf(node, sourceFile, scope, diagnostics, receiver);
   if (heldCall !== undefined) return heldCall.expr;
   const mathBinding = isIdentifier(callee) ? mathBindingOf(callee) : undefined;
   const refuseVectorArgs = (args: readonly Expr[], member: string, fixId = member): boolean => {
@@ -277,32 +268,12 @@ export function lowerCall(
       if (taken !== 'intrinsic') return taken.result;
     } else {
       const seen: { recv?: Expr } = {};
-      const viaClass = lowerClassCall(node, callee, sourceFile, scope, diagnostics, seen);
+      const viaClass = lowerClassCall(node, callee, sourceFile, scope, diagnostics, seen, receiver);
       if (viaClass !== 'not-a-class-call') return viaClass;
       if (refusesReadonlyMutatorCall(node, callee, sourceFile, scope, diagnostics))
         return undefined;
-      if (
-        callee.name.text === 'slice' &&
-        node.arguments.length === 0 &&
-        seen.recv?.type.kind === 'array' &&
-        seen.recv.type.size !== undefined
-      ) {
-        const elem = seen.recv.type.elem;
-        if (elem.kind === 'struct' || elem.kind === 'array') {
-          pushDiag(
-            diagnostics,
-            sourceFile,
-            node,
-            `"${callee.expression.getText(sourceFile)}.slice()" gives a new array of the same ` +
-              `objects, each one shared with "${callee.expression.getText(sourceFile)}". Sharing ` +
-              `the elements of two arrays is not supported yet (change 0142, stage 3). To copy ` +
-              `each element, build the new array in a loop.`,
-            TS_CODES.UNSUPPORTED,
-          );
-          return undefined;
-        }
-        return seen.recv;
-      }
+      if (callee.name.text === 'slice' && takesSlice(node, seen.recv))
+        return lowerSlice(node, callee, seen.recv, sourceFile, diagnostics);
       if (isArrayMethod(callee.name.text) && seen.recv !== undefined) {
         return lowerArrayMethod(node, callee, seen.recv, sourceFile, scope, diagnostics);
       }
@@ -548,15 +519,7 @@ export function lowerCall(
     !readsCounterAsFloat(args, node, scope) &&
     scope.resolveCallee(callee.text) === undefined
   ) {
-    const peers = args.map((a, i) =>
-      readingsOf(a, (n) => scope.resolveIr(n)) === undefined &&
-      twoReadingsOf(node.arguments[i]!) === undefined &&
-      (a.op !== 'lit' || statesType(node.arguments[i]!)) &&
-      !isAbstractRead(node.arguments[i]!) &&
-      !isKindlessBitwise(a)
-        ? absPeerKey(a, node.arguments[i]!, callee.text)
-        : undefined,
-    );
+    const peers = peerKeysOf(args, node.arguments, callee.text, scope);
     const held = (a: Expr, i: number) =>
       (a.op === 'varref' ? readingsOf(a, (n) => scope.resolveIr(n)) : undefined) ??
       besideI32Readings(node.arguments[i]!, callee.text);
