@@ -40,7 +40,7 @@ export function refusedFloatHeader(
 
 function writes(stmts: readonly Stmt[], name: string): boolean {
   const roots = new Set<string>();
-  collectMutatedRoots(stmts, roots);
+  collectMutatedRoots(stmts, roots, undefined);
   return roots.has(name);
 }
 
