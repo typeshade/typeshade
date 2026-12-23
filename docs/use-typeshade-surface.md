@@ -880,7 +880,7 @@ carries. Beyond the set that was already there (`sin` … `clamp`, `mix`, `smoot
 | `countOneBits(x)`, `reverseBits(x)` | on a `u32` or `i32` or a vector of them; the `_popcnt` / `_brev` helpers in GLSL (see below) |
 | `countLeadingZeros(x)`, `countTrailingZeros(x)` | 32 for zero; the `_clz` / `_ctz` helpers in GLSL |
 | `firstLeadingBit(x)`, `firstTrailingBit(x)` | the result keeps `x`'s type (all ones for "none": `0xffffffff` on a `u32`, `-1` on an `i32`); the `_msb` / `_lsb` helpers in GLSL |
-| `extractBits(e, offset, count)`, `insertBits(e, newbits, offset, count)` | WGSL's clamping of `offset` and `count` to the 32 bits, on the CPU too; the `_xbits` / `_ibits` helpers in GLSL. An `extractBits` whose `offset` and `count` are constants needs no helper there: `extractBits(w, 13, 11)` is `((w >> 13u) & 2047u)`. Bare literals there are `u32` |
+| `extractBits(e, offset, count)`, `insertBits(e, newbits, offset, count)` | WGSL's clamping of `offset` and `count` to the 32 bits, on the CPU too; the `_xbits` / `_ibits` helpers in GLSL. An `extractBits` whose `offset` and `count` are constants needs no helper there: `extractBits(w, 13, 11)` is `((w >> 13u) & 2047u)`. An empty field and the output of `emitGlslFragment` keep it. Bare literals there are `u32` |
 | `dpdxCoarse(x)`, `dpdxFine(x)`, `dpdyCoarse(x)`, `dpdyFine(x)`, `fwidthCoarse(x)`, `fwidthFine(x)` | the derivatives at a stated granularity; GLSL ES 3.00 has one of each kind and picks its own, so they spell `dFdx` / `dFdy` / `fwidth` there. Fragment-only, like the plain three |
 
 Roadmap 0.2 item 8 added the rows from `reflect` down. Each is evaluated by the CPU oracle

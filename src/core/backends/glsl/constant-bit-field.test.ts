@@ -47,7 +47,7 @@ describe('extractBits of a constant field in shifts and a mask', () => {
 });
 
 describe('the GLSL of extractBits', () => {
-  const source = (body: string): string => `"use typeshade";
+  const source = (body: string, before: string): string => `"use typeshade";
 const AT = 13;
 const BITS = 11;
 class U {
@@ -56,13 +56,14 @@ class U {
   v: vec3u
 }
 declare const u: uniform<U>
+${before}
 @fragment export function fs(uv: location<0, vec2>): vec4 {
   return vec4(f32(${body}));
 }
 `;
-  const glslOf = (body: string): string => {
-    bothTake(source(body));
-    return compile(source(body)).glsl!.fragment!;
+  const glslOf = (body: string, before = ''): string => {
+    bothTake(source(body, before));
+    return compile(source(body, before)).glsl!.fragment!;
   };
 
   it('calls no helper for a constant field', () => {
@@ -87,5 +88,14 @@ declare const u: uniform<U>
       'extractBits(u.k, 4, 0)',
     ])
       expect(glslOf(body)).toContain('uint _xbits(uint e, uint o, uint c) {');
+  });
+
+  it('keeps a call that can discard, whatever number the field comes to', () => {
+    const die = 'function die(x: f32): u32 { if (x > 0.5) { discard; } return 1; }';
+    for (const body of [
+      'extractBits(u.k, min(die(uv.x), 0), 8)',
+      'extractBits(u.k, 3, clamp(die(uv.x), 5, 5))',
+    ])
+      expect(glslOf(body, die)).toContain('die(uv.x)');
   });
 });

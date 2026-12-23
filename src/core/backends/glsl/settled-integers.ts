@@ -98,7 +98,16 @@ export function settleIntegers(m: ModuleDecl, fullPrecision: boolean): ModuleDec
     return settles(bop, rangeIn(a, ranges) ?? type, rangeIn(b, ranges)) ? settledRight(b) : b;
   };
 
+  const hasEffect = (e: Expr): boolean => {
+    let found = false;
+    eachExpr(e, (x) => {
+      found ||= x.op === 'call' && (declared.has(x.fn) || !writesNoArgument(x.fn));
+    });
+    return found;
+  };
+
   const constantOf = (e: Expr, ranges: Ranges): number | undefined => {
+    if (hasEffect(e)) return undefined;
     const r = rangeIn(e, ranges);
     return r !== undefined && r.lo === r.hi ? r.lo : undefined;
   };
