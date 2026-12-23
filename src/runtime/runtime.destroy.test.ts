@@ -122,6 +122,7 @@ const deletingGl = () => {
     createTexture: () => ({}),
     deleteTexture: (t) => deleted.push(t as object),
     getError: () => 0,
+    isSync: () => true,
     getExtension: () => null,
     getParameter: () => 0,
   };

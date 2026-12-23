@@ -4,6 +4,8 @@ import { emitGlslModule } from '../../backends/glsl.js';
 import { glslDataTextureOf, type GlslDataTexture } from '../../glsl-data-texture.js';
 import { spellingsOf } from '../../spelling-plan.js';
 import type { ComputeRunner } from './types.js';
+import { refuseLostContext } from '../../gl-lost-context.js';
+import { dataTextureSize } from '../../gl-texture-size.js';
 import type {
   WebGL2RenderingContext,
   WebGLProgram,
@@ -11,7 +13,8 @@ import type {
   WebGLTexture,
 } from '../../gl-types.js';
 
-const MAX_W = 2048;
+const WHO = 'createComputeRunner';
+const INPUT = `${WHO}: the input`;
 
 const FULLSCREEN_VS = `#version 300 es
 void main() {
@@ -56,8 +59,7 @@ function uploadDataTexture(
   data: Float32Array,
   format: GlslDataTexture,
 ): void {
-  const w = Math.min(Math.max(1, data.length), MAX_W);
-  const h = Math.ceil(data.length / w);
+  const { w, h } = dataTextureSize(gl, data.length, INPUT);
   const [internal, fmt, type] =
     format === 'r32ui'
       ? [gl.R32UI, gl.RED_INTEGER, gl.UNSIGNED_INT]
@@ -89,26 +91,37 @@ export function createWebGl2Runner(
   m: ModuleDecl,
   plan: KernelPlan,
 ): Omit<ComputeRunner, 'backend' | 'rejected'> {
-  const program = compileGlProgram(gl, FULLSCREEN_VS, emitGlslModule(m, 'fragment'));
-  const dataTex = gl.createTexture();
-  if (!dataTex) throw new Error('createComputeRunner: gl.createTexture failed');
-
+  const fragment = emitGlslModule(m, 'fragment');
   const glslNames = spellingsOf(m).glsl.bindings;
   const glslName = (n: string): string => glslNames.get(n) ?? n;
-  const samplerLoc = gl.getUniformLocation(program, glslName(plan.readBindings[0]?.name ?? ''));
   const read = plan.readBindings[0];
   const dataFormat: GlslDataTexture =
     (read && glslDataTextureOf(read.type, new Map(m.structs.map((s) => [s.name, s])))) ?? 'r32f';
-  const dispatchLoc = gl.getUniformLocation(program, glslName(plan.dispatchUniform.name));
+  const build = () => {
+    refuseLostContext(gl, WHO);
+    const program = compileGlProgram(gl, FULLSCREEN_VS, fragment);
+    const dataTex = gl.createTexture();
+    if (!dataTex) throw new Error('createComputeRunner: gl.createTexture failed');
+    return {
+      program,
+      dataTex,
+      samplerLoc: gl.getUniformLocation(program, glslName(read?.name ?? '')),
+      dispatchLoc: gl.getUniformLocation(program, glslName(plan.dispatchUniform.name)),
+    };
+  };
+  let built = build();
   let disposed = false;
 
   return {
-    run(input: Float32Array, invocations?: number): Promise<Uint32Array> {
+    async run(input: Float32Array, invocations?: number): Promise<Uint32Array> {
       if (disposed) throw new Error('createComputeRunner: runner has been disposed');
       const n = invocations ?? input.length;
-      if (n === 0) return Promise.resolve(new Uint32Array(0));
-      const wOut = Math.min(Math.max(1, n), MAX_W);
-      const hOut = Math.ceil(n / wOut);
+      if (n === 0) return new Uint32Array(0);
+      refuseLostContext(gl, WHO);
+      const { w: wOut, h: hOut } = dataTextureSize(gl, n, `${WHO}: the result`);
+      dataTextureSize(gl, input.length, INPUT);
+      if (!gl.isProgram(built.program)) built = build();
+      const { program, dataTex, samplerLoc, dispatchLoc } = built;
 
       const wasBlend = gl.isEnabled(gl.BLEND);
       const prevProgram = gl.getParameter(gl.CURRENT_PROGRAM) as WebGLProgram | null;
@@ -153,6 +166,7 @@ export function createWebGl2Runner(
         throw new Error('createComputeRunner: gl.createFramebuffer failed');
       }
       const vp = gl.getParameter(gl.VIEWPORT) as Int32Array;
+      refuseLostContext(gl, WHO);
       try {
         gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, outTex, 0);
@@ -177,7 +191,8 @@ export function createWebGl2Runner(
         gl.readBuffer(gl.COLOR_ATTACHMENT0);
         const grid = new Uint32Array(wOut * hOut);
         gl.readPixels(0, 0, wOut, hOut, gl.RED_INTEGER, gl.UNSIGNED_INT, grid);
-        return Promise.resolve(grid.slice(0, n));
+        refuseLostContext(gl, WHO);
+        return grid.slice(0, n);
       } finally {
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(vp[0]!, vp[1]!, vp[2]!, vp[3]!);
@@ -189,8 +204,9 @@ export function createWebGl2Runner(
     dispose(): void {
       if (disposed) return;
       disposed = true;
-      gl.deleteProgram(program);
-      gl.deleteTexture(dataTex);
+      if (!gl.isProgram(built.program)) return;
+      gl.deleteProgram(built.program);
+      gl.deleteTexture(built.dataTex);
     },
   };
 }

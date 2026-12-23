@@ -86,7 +86,7 @@ export const FRAMEBUFFERS_AND_READBACK_ROWS: readonly Row[] = [
     name: 'Blit (resolve): `blitFramebuffer`',
     covers: ['webgl:WebGL2RenderingContextBase.blitFramebuffer'],
     evidence:
-      'src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor~"sampleCount" (no multisampled texture on the WebGL2 tier); src/rhi/webgl2.ts#blitScreen~"blitFramebuffer" (blitFramebuffer makes the screen flip)',
+      'src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor~"sampleCount" (no multisampled texture on the WebGL2 tier); src/rhi/webgl2.ts#blitScreen~"blitFramebuffer" (blitFramebuffer makes the screen flip, except on a multisampled canvas, which takes a draw)',
     note: 'a resolve has no typed form on either tier',
     webgpu: andGap(
       raw('RenderPipeline.draw(pass, …)', 'the host makes its own pass with resolveTarget'),

@@ -20,7 +20,8 @@ import {
 import { cellIndexName, nameCellIndexes } from './index-names.js';
 import { nameCells } from './cell-names.js';
 import { allocationCounts } from './capacity.js';
-import { settleShared } from './checks.js';
+import { exportedNames, settleShared } from './checks.js';
+import { takeIndexes } from './index-arguments.js';
 import type { Indexed } from './by-index.js';
 import { CELL_BYTES, tooLarge, twoWays, unbounded } from './refusals.js';
 import { reachedTwoWays } from './two-ways.js';
@@ -94,7 +95,7 @@ function rewriteFunction(f: FuncDecl, at: Rewrite): FuncDecl {
   return { ...f, params, body: [...entry, ...rest] };
 }
 
-function linkCalls(funcs: readonly FuncDecl[], indexed: Indexed): void {
+function linkCalls(funcs: readonly FuncDecl[], indexed: Pick<Indexed, 'has' | 'size'>): void {
   const byName = new Map(funcs.map((f) => [f.name, f]));
   const link = (e: Expr): void =>
     eachExpr(e, (x) => {
@@ -107,7 +108,9 @@ function linkCalls(funcs: readonly FuncDecl[], indexed: Indexed): void {
 }
 
 function writeBack(funcs: FuncDecl[], rewritten: readonly FuncDecl[], helpers: FuncDecl[]): void {
+  const added = rewritten.slice(funcs.length);
   funcs.forEach((f, i) => Object.assign(f, rewritten[i]));
+  funcs.push(...added);
   funcs.unshift(...helpers);
 }
 
@@ -184,13 +187,15 @@ export function applyCells(
     diagnostics.push(twoWays(sourceFile, first, twice.callee));
   if (bytes > CELL_BYTES && first !== undefined)
     diagnostics.push(tooLarge(sourceFile, first, bytes));
-  const named = nameCells(rewritten, kinds, [...declared, ...structs.keys()]);
+  const names = [...declared, ...structs.keys()];
+  const passed = takeIndexes(rewritten, exportedNames(sourceFile), names);
+  const named = nameCells([...passed.funcs, ...passed.added], kinds, names);
   writeBack(
     funcs,
     named.funcs,
     named.kinds.map((k) => k.helper),
   );
-  linkCalls(funcs, indexed);
+  linkCalls(funcs, new Set([...indexed.keys(), ...passed.added.map((f) => f.name)]));
   for (const { box } of named.kinds)
     if (box !== undefined) collected.push({ decl: box, packing: 'wgsl', spelling: 'interface' });
   return named.kinds.flatMap(({ array, arrayName, topName }) => [
