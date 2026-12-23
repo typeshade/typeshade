@@ -1,4 +1,4 @@
-import { isCpuTexture } from '../core/cpu-texture.js';
+import { isCpuTexture } from '../core/cpu-texture-brand.js';
 import { describe } from '../core/host-entry.js';
 import { kernelQueue } from '../core/resident.js';
 import { checkMipmaps, recordMipmaps } from '../rhi/mipmaps/generate.js';

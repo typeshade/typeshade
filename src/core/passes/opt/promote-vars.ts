@@ -26,7 +26,7 @@
 // the other passes (`assertUniqueLocalNames`) holds.
 
 import type { Expr, ShaderType, Stmt } from '../../ir/index.js';
-import type { FnWrites } from '../effects.js';
+import { calleeWritesOf, type FnWrites } from '../effects.js';
 import { collectMutatedRoots } from './expr-utils.js';
 import { mapExpr, mapStmt } from './ir-transform.js';
 
@@ -64,6 +64,9 @@ export function promoteWrites(
     const mutated = new Set<string>();
     collectMutatedRoots([s], mutated, writes);
     for (const name of mutated) if (vars.has(name) && !wholeWrite(s, name)) vars.delete(name);
+    const writtenByCallee = new Set<string>();
+    calleeWritesOf(s, writes, writtenByCallee);
+    for (const name of writtenByCallee) vars.delete(name);
   }
   if (vars.size === 0) return body;
   const current = new Map<string, string>();
