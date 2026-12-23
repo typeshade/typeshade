@@ -598,6 +598,23 @@ describe('an object argument is a reference that a later argument may write (iss
       expect(oracleValues(glsl!)).toEqual(expected);
     });
 
+  for (const [label, body] of [
+    ['a function', 'return vec4(r(p, bump(p)), 0., 0., 1.);'],
+    [
+      'a local function',
+      'const g = (a: f32): f32 => { p.k += 1.; return a; }; return vec4(r(p, g(0.)), 0., 0., 1.);',
+    ],
+  ] as const)
+    it(`reads the object of an interface after ${label} wrote it (issue 2903)`, () => {
+      const { result } = bothTake(`"use typeshade";
+interface P { k: f32 }
+function bump(p: P): f32 { p.k += 1.; return 0.; }
+function r(p: P, i: f32): f32 { return p.k + i; }
+@fragment export function fs(): vec4 { const p: P = { k: 3. }; ${body} }
+`);
+      expect(compileModule(result.module).fns['fs']!()).toEqual([4, 0, 0, 1]);
+    });
+
   for (const [label, source] of REFUSED)
     it(`refuses an object that a later argument changes and may replace: ${label}`, () => {
       bothRefuse(
