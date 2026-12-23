@@ -46,6 +46,9 @@ export const writtenHolderSentence = (field: string): string =>
 export function callsRefusedHolder(callee: Node, scope: LoweringScope): boolean {
   let at = callee;
   while (isElementAccessExpression(at) || isParenthesizedExpression(at)) at = at.expression;
+  if (at !== callee && isIdentifier(at)) {
+    return scope.resolve(at.text) === undefined && scope.declarationRefused(at.text);
+  }
   if (!isPropertyAccessExpression(at) || !isIdentifier(at.expression)) return false;
   const owner = scope.declaredName(at.expression.text) ?? at.expression.text;
   return scope.declarationRefused(staticConstName(owner, emittedMemberName(at.name.text)));

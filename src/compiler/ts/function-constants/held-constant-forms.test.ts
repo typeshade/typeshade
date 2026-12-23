@@ -235,3 +235,61 @@ const gs: array<G, 2> = [sq, typed];
     }
   });
 });
+
+describe('a list at the top that holds a member of a class (change 0214)', () => {
+  const loop = (list: string, more = ''): string =>
+    `let r = 0.; for (let i = 0; i < 2; i++) { r = r * 10. + ${list}[i](3.${more}); } return vec4(r, 0., 0., 1.);`;
+
+  it.each([
+    ['const y: array<F, 2> = [K.h, sq];', 'y'],
+    ['const y = [K.h, sq];', 'y'],
+    ['class J extends K { static q = 1.; } const y = [J.h, sq];', 'y'],
+    ['const w: { y: array<F, 2> } = { y: [K.h, sq] };', 'w.y'],
+    ['namespace M { export const y = [K.h, sq]; }', 'M.y'],
+    ['class Q { static y = [K.h, sq]; }', 'Q.y'],
+  ])('reads a static method: %s', (decl, list) => {
+    runs(decl, loop(list), [99, 0, 0, 1]);
+  });
+
+  it.each([
+    ['const z = K.h; const y: array<Op, 2> = [(a, b) => a, z];', 39],
+    ['class Q { static n = K.h; } const y: array<Op, 2> = [(a, b) => a, Q.n];', 39],
+    ['namespace N { export const c = sq; } const y: array<Op, 2> = [(a, b) => b, N.c];', 99],
+  ])('takes a function of fewer parameters: %s', (decl, value) => {
+    runs(decl, loop('y', ', 9.'), [value, 0, 0, 1]);
+  });
+});
+
+describe('a wrong constant is refused once, whatever the program holds beside it (change 0214)', () => {
+  const beside = [
+    '',
+    'const r9 = [K.h, sq];',
+    'const r9: F = (a) => a <= 0. ? 0. : r9(a - 1.);',
+    'function dq() { return 7; } let vq: u32 = 1;',
+  ];
+  it.each([
+    ['const w = [sq, nope2];', 'typeshade TS8022: Unknown identifier "nope2".'],
+    ['class Q { static w = [sq, nope2]; }', 'typeshade TS8022: Unknown identifier "nope2".'],
+    [
+      'namespace M { export const w = [sq, nope2]; }',
+      'typeshade TS8022: Unknown identifier "nope2".',
+    ],
+    [
+      'function two(a: f32, b: f32): f32 { return a + b; } const w: F = two;',
+      'typeshade TS8003: Type mismatch: cannot let/const w (p1: f32) => f32 and (p1: f32, p2: f32) => f32. Types must match.',
+    ],
+  ])('%s', (decl, sentence) => {
+    for (const other of beside)
+      for (const order of [`${other} ${decl}`, `${decl} ${other}`]) {
+        const halves = bothHalves(program(order, of('vec4(1.)')));
+        expect(halves.compiler, order).toEqual([sentence]);
+        expect(halves.editor, order).toContain(sentence);
+      }
+  });
+
+  it('says nothing more at a call of an element', () => {
+    const halves = bothHalves(program('const w = [sq, nope2];', of('vec4(w[0](1.), 0., 0., 1.)')));
+    expect(halves.compiler).toEqual(['typeshade TS8022: Unknown identifier "nope2".']);
+    expect(halves.editor).toEqual(halves.compiler);
+  });
+});

@@ -81,10 +81,20 @@ export function lowerNamedFunctionValue(
   if (!functionValueEligible(decl)) return undefined;
   const captured = scope.capturesOf(decl.name).length;
   const own = decl.params.slice(captured);
-  if (signature !== undefined && isIdentifier(node) && namedCallee(node, scope) === decl) {
+  if (signature !== undefined && calleeNamed(node, sourceFile, scope) === decl) {
     const asked = askResultOf(decl, node, sourceFile, signature.ret);
     const shape = { ...signature, text: authorTypeText(contextual!) };
-    const fewer = takingFewer(node, decl, captured, shape, asked ? signature.ret : decl.ret!);
+    const fewer = takingFewer(
+      node,
+      decl,
+      captured,
+      shape,
+      asked ? signature.ret : decl.ret!,
+      (within) =>
+        isIdentifier(node)
+          ? within.resolveCallee(node.text)
+          : calleeNamed(node, sourceFile, within),
+    );
     if (fewer !== undefined) {
       return lowerWrittenFunctionValue(fewer, contextual, sourceFile, scope, diagnostics);
     }

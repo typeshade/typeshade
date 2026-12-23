@@ -9,5 +9,9 @@ export function refuseModuleName(sourceFile: SourceFile, name: string): void {
   REFUSED_MODULE_NAMES.set(sourceFile, names);
 }
 
+export function forgetRefusedModuleName(sourceFile: SourceFile, name: string): void {
+  REFUSED_MODULE_NAMES.get(sourceFile)?.delete(name);
+}
+
 export const refusedModuleNames = (sourceFile: SourceFile): ReadonlySet<string> =>
   REFUSED_MODULE_NAMES.get(sourceFile) ?? new Set();

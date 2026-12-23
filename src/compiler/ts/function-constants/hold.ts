@@ -1,3 +1,4 @@
+import { forgetRefusedModuleName } from '../context/refused-module-names.js';
 import type { ClassDeclaration, SourceFile, Statement } from 'typescript/ast';
 import { SyntaxKind } from 'typescript/ast';
 import { isClassDeclaration, isIdentifier, isPropertyDeclaration } from 'typescript/ast/is';
@@ -25,6 +26,7 @@ import { localFunctionOf } from '../lower/local-functions/model.js';
 import { lowerOne } from '../module-const.js';
 import { isTopLevelConst } from '../module-names.js';
 import { eachNamespaceStatement, namespaceMemberName } from '../namespaces.js';
+import { fileRunTable, nodeRunTable } from '../source-file/run-state.js';
 import { staticConstName } from '../static-const-name.js';
 import type { CollectedStruct } from '../struct-model.js';
 import type { DeclaredSymbolSink } from '../symbols.js';
@@ -33,12 +35,15 @@ import {
   functionReference,
   isFunctionData,
   laterReadOf,
-  writesArrow,
+  needsMadeFunction,
   type ConstantSite,
   type FunctionReference,
 } from './reference.js';
 import { shareInheritedArrows } from './inherited-arrows.js';
 import { noteHolder } from './static-holders.js';
+
+const refusedHere = fileRunTable<Set<string>>();
+const heldBack = nodeRunTable<ConstantSite, TsCompilerDiagnostic[]>();
 
 export type ModuleTables = readonly [
   Map<string, FuncDecl>,
@@ -130,6 +135,16 @@ export function holdFunctionConstants(
     return scope;
   };
   shareInheritedArrows(sourceFile, callees, structs);
+  const refusals = refusedHere.get(sourceFile) ?? new Set<string>();
+  refusedHere.set(sourceFile, refusals);
+  const forget = (name: string): void => {
+    refusedDeclarationsOf(callees).delete(name);
+    forgetRefusedModuleName(sourceFile, name);
+  };
+  if (phase === 'ready') {
+    refusals.forEach(forget);
+    refusals.clear();
+  }
   let waiting = false;
   for (const site of sitesOf(sourceFile)) {
     if (callees.has(site.aliasName) || consts.some((c) => c.name === site.aliasName)) continue;
@@ -145,7 +160,10 @@ export function holdFunctionConstants(
         sourceFile,
         diagnostics,
       );
-      if (held === undefined) continue;
+      if (held === undefined) {
+        refusals.add(site.aliasName);
+        continue;
+      }
       callees.set(site.aliasName, held.target);
       if (held.added !== undefined) added.push(held.added);
       noteHolder(
@@ -156,22 +174,35 @@ export function holdFunctionConstants(
       continue;
     }
     if (!isFunctionData(site.decl)) continue;
-    waiting ||= phase === 'ready' && writesArrow(site.decl);
+    waiting ||= phase === 'ready' && needsMadeFunction(site.decl);
     if (waiting) continue;
+    const said: TsCompilerDiagnostic[] = [];
     const later = laterReadOf(site.decl.initializer!, site.decl);
     if (later !== undefined) {
-      const said = unknownIdentifierSentence(later, `Unknown identifier "${later.text}".`);
-      diagnostics.push(makeDiagnostic(sourceFile, later, said, TS_CODES.UNKNOWN_NAME));
+      const sentence = unknownIdentifierSentence(later, `Unknown identifier "${later.text}".`);
+      said.push(makeDiagnostic(sourceFile, later, sentence, TS_CODES.UNKNOWN_NAME));
     }
     const c = lowerOne(
       site.decl,
       sourceFile,
       scopeAt(site, site.aliasName),
-      diagnostics,
+      said,
       values,
       site.constName,
     );
-    if (c === undefined) continue;
+    if (c === undefined && phase === 'ready') {
+      forget(site.constName ?? site.aliasName);
+      heldBack.set(site.decl, said);
+      waiting = true;
+      continue;
+    }
+    diagnostics.push(
+      ...(said.length > 0 || c !== undefined ? said : (heldBack.get(site.decl) ?? [])),
+    );
+    if (c === undefined) {
+      refusals.add(site.constName ?? site.aliasName);
+      continue;
+    }
     (consts as ScopedConst[]).push(c);
     if (c.valueExpr) values.set(c.name, c.valueExpr);
   }

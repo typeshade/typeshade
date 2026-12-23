@@ -201,9 +201,17 @@ function holdsFunctions(expr: Expression, decl: ConstantSite): boolean {
   return of !== undefined && isVariableDeclaration(of) && of.end <= decl.pos && isFunctionData(of);
 }
 
-export function writesArrow(decl: ConstantSite): boolean {
+const readsClassMember = (at: Node): boolean => {
+  if (!isPropertyAccessExpression(at) || !isIdentifier(at.expression)) return false;
+  const on = declarationOf(at.expression);
+  return on !== undefined && isClassDeclaration(on);
+};
+
+export function needsMadeFunction(decl: ConstantSite): boolean {
   const walk = (at: Node): true | undefined =>
-    isArrowFunction(at) || isFunctionExpression(at) ? true : at.forEachChild(walk);
+    isArrowFunction(at) || isFunctionExpression(at) || readsClassMember(at)
+      ? true
+      : at.forEachChild(walk);
   return decl.initializer !== undefined && walk(decl.initializer) === true;
 }
 
