@@ -76,7 +76,9 @@ import { workgroupShapeOf } from './ir/index.js';
 import { resolveWorkgroupShape } from './ir/workgroup.js';
 import { eachExpr, eachStmtExpr } from './ir/visit.js';
 import { compoundValue } from './ir/compound-value.js';
-import { validate } from './passes/validate.js';
+import { validateForCpu } from './passes/host-lowering.js';
+import { noHostValue } from './host-value-error.js';
+import { isPlaceholder } from './host-spelling.js';
 import { autoVars } from './passes/opt/index.js';
 import { froundF32 } from './passes/precision.js';
 import { treeCombine, treeLoops, type TreeLoop } from './passes/parallel-loop.js';
@@ -86,10 +88,8 @@ import { consoleTableRows, type ConsoleSink } from './console.js';
 import {
   type CpuValue,
   type NumKind,
-  type Componentwise,
   FIELD_IDX,
   BUILTINS,
-  COMPONENTWISE,
   GPU_STUBS,
   numKindOf,
   copiedParams,
@@ -100,6 +100,7 @@ import {
   comparesAsF32,
   TYPED_BIT_BUILTINS,
 } from './cpu-runtime.js';
+import { componentwiseOf } from './cpu-codegen/componentwise-of.js';
 import { compileModule, type CpuModule } from './oracle.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from './intrinsics.js';
 import { fnWrites } from './passes/effects.js';
@@ -385,13 +386,6 @@ function wrapped(js: string, t: ShaderType, S: FnCtx): string {
 
 /** `terms` added up from 0 in order, the way `reduce((s, t) => s + t, 0)` adds them. */
 const sumOf = (terms: readonly string[]): string => terms.reduce((s, t) => `(${s} + ${t})`, '0');
-
-/** The per-component builtin `name`, if it is one. */
-function componentwiseOf(name: string): Componentwise | undefined {
-  return Object.hasOwn(COMPONENTWISE, name)
-    ? (COMPONENTWISE as Readonly<Record<string, Componentwise>>)[name]
-    : undefined;
-}
 
 /** Where a call goes, decided in the interpreter's order (oracle.ts, `evalExpr`'s `call`). */
 type CallKind =
@@ -996,7 +990,7 @@ function emit(e: Expr, S: FnCtx): Js {
     // the honest answer; substituting 0 would make the oracle silently disagree with the
     // GPU, which is the one thing a reference implementation must never do.
     case 'externref':
-      throw new CodegenUnsupported(`host-provided global '${e.name}' has no CPU value`);
+      throw new CodegenUnsupported(noHostValue('cpu', 'global', e.name));
     case 'param':
     case 'varref':
       return { js: readVar(e.name, S), atom: true };
@@ -1029,6 +1023,7 @@ function emit(e: Expr, S: FnCtx): Js {
       return { js: e.lop === '&&' ? `(${a} && ${b})` : `(${a} || ${b})` };
     }
     case 'call':
+      if (isPlaceholder(e.fn)) throw new CodegenUnsupported(noHostValue('cpu', 'function', e.fn));
       return emitCall(e, S);
     case 'member': {
       if (isArrayValued(e.base.type)) {
@@ -1666,7 +1661,7 @@ export function generateModuleJs(
   // materialises plain-const assignables into var bindings; froundF32 makes f32
   // arithmetic round like the target's — X-GIS #2426, and it must be the same rewrite in
   // the same place, or the two engines stop being differentials of each other).
-  validate(m);
+  m = validateForCpu(m);
   const av = autoVars(m);
   const mv = opts?.precision === 'f32' ? froundF32(av) : av;
 

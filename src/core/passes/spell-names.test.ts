@@ -1,6 +1,7 @@
 // The late rename of Proposal 0070 (C2): every declaration and every reference kind of the spelling
 // plan, on the IR, with no writer. Names come from the all-kinds factory and from hand-built IR.
 
+import { externVarsOf } from '../ir/host-functions.js';
 import { describe, expect, it } from 'bun:test';
 import type { ConstDecl, Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import { f32T, u32T, vec3fT } from '../ir/index.js';
@@ -259,7 +260,7 @@ describe('spellModule: rules of the scope and the reference kinds', () => {
     const plan = planSpellings(m).wgsl;
     const out = spellModule(m, plan, 'wgsl');
     expect(out.vars![0]!.type).toEqual({ kind: 'struct', name: 'this_' });
-    expect(out.externs![0]!.type).toEqual({ kind: 'struct', name: 'this_' });
+    expect(externVarsOf(out)[0]!.type).toEqual({ kind: 'struct', name: 'this_' });
     expect(out.externs![0]!.name).toBe('host');
     expect(out.externs![0]!.spelling).toEqual({ wgsl: 'host_value' });
   });

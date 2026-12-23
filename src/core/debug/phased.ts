@@ -20,20 +20,14 @@ import { stageOf, workgroupShapeOf, type ModuleDecl } from '../ir/index.js';
 import { resolveWorkgroupShape } from '../ir/workgroup.js';
 import { nameTable } from '../name-table.js';
 import { sourceSpanOf } from '../ir/span.js';
-import { validate } from '../passes/validate.js';
+import { validateForCpu } from '../passes/host-lowering.js';
 import { autoVars } from '../passes/opt/index.js';
 import { froundF32 } from '../passes/precision.js';
 import { initialPrivates } from './privates.js';
 import { holdsOneObjectTwice, isObject } from './shared-objects.js';
 import { splitPhases, type PhaseCut, type PhasePlan } from '../passes/phase-split.js';
-import {
-  drain,
-  evalExpr,
-  makeCtx,
-  runFunction,
-  type JournalEntry,
-  type StepCtx,
-} from './interp.js';
+import { evalExpr, makeCtx, runFunction, type JournalEntry, type StepCtx } from './interp.js';
+import { drain } from './interp/drain.js';
 import { paramValue, type WorkgroupCount } from './dispatch.js';
 import { runPasses } from '../phase-schedule.js';
 import type { ConsoleSink } from '../console.js';
@@ -74,7 +68,7 @@ export function dispatchPhased(
   bindings: Record<string, CpuValue>,
   opts?: PhasedOptions,
 ): PhasedReport {
-  validate(m);
+  m = validateForCpu(m);
   let prepared = autoVars(m);
   if (opts?.precision === 'f32') prepared = froundF32(prepared);
   const decl = prepared.funcs.find((f) => f.name === entry);
