@@ -723,9 +723,10 @@ function whose type does not fit the parameter is `TS8003`.
 **Approval and checks.**
 
 - [decision, owner, from the body of #2817] The owner read the five forms that stay refused, with
-  examples, on 2026-12-23, and approved the merge and one issue for them. That issue is #3176. It
-  lists six forms. This record holds no statement about which five the owner read, and no decision
-  that moves a stage of Table 1 or Table 2.
+  examples, on 2026-12-23, and approved the merge and one issue for them. Items 1 to 5
+  of #3176 are those five. Item 6 was found after that, before the merge, and the orchestrating
+  session reported it to the owner on 2026-12-24 (KST). No decision of the owner moves a stage of
+  Table 1 or Table 2.
 - [observed result, read on 2026-12-23 UTC] On the head `109d3197c`, 21 check runs succeeded and 1
   was skipped. The four required checks are among the successes.
 - [observed result, reported by the body of #2817, not run again for this record] 2026-12-23, Bun
