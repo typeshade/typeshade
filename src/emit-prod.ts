@@ -309,8 +309,8 @@ export function aliasTypes(opts?: { renames?: Map<string, string> }): EmitPlugin
 /** Pruning plugin: drops the declarations that the shipped text does not need. It has two parts.
  *
  *  In the IR stage it drops each module constant that no function, module variable or kept
- *  constant reads. A module that holds a raw statement or a global of the host keeps every
- *  constant, since that text can name one and this pass cannot read it.
+ *  constant reads. A module keeps every constant when it has no entry point, a raw statement, or a
+ *  global or function of the host, since text outside the module can then name one.
  *
  *  In the text stage it drops redundant forward prototypes, on GLSL ES 3.00.
  *

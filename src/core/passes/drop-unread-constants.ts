@@ -1,20 +1,23 @@
 import type { Expr, ModuleDecl } from '../ir/nodes.js';
+import { stageOf } from '../ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { bodyHasRaw } from './opt/dce.js';
 
-const namesTextOutside = (m: ModuleDecl): boolean =>
-  (m.externs ?? []).length > 0 || m.funcs.some((f) => bodyHasRaw(f.body));
+const isReadOutside = (m: ModuleDecl): boolean =>
+  !m.funcs.some((f) => stageOf(f) !== undefined) ||
+  (m.externs ?? []).length > 0 ||
+  m.funcs.some((f) => bodyHasRaw(f.body));
 
 const attributesOf = (m: ModuleDecl): string[] =>
   [
-    ...m.funcs.flatMap((f) => [...(f.attrs ?? []), ...f.params.map((p) => p.attr)]),
+    ...m.funcs.flatMap((f) => [...(f.attrs ?? []), f.retAttr, ...f.params.map((p) => p.attr)]),
     ...m.structs.flatMap((s) => s.fields.map((field) => field.attr)),
   ].filter((attr) => attr !== undefined);
 
 const NAME = /[\p{ID_Start}_$][\p{ID_Continue}$]*/gu;
 
 export function dropUnreadConstants(m: ModuleDecl): ModuleDecl {
-  if (m.consts.length === 0 || namesTextOutside(m)) return m;
+  if (m.consts.length === 0 || isReadOutside(m)) return m;
   const constants = new Map(m.consts.map((c) => [c.name, c]));
   const read = new Set<string>();
   const readName = (name: string): void => {
@@ -25,7 +28,7 @@ export function dropUnreadConstants(m: ModuleDecl): ModuleDecl {
   };
   const visit = (e: Expr): void =>
     eachExpr(e, (part) => {
-      if (part.op === 'constref') readName(part.name);
+      if (part.op === 'constref' || part.op === 'varref') readName(part.name);
     });
   for (const attr of attributesOf(m)) for (const [name] of attr.matchAll(NAME)) readName(name);
   for (const f of m.funcs) for (const s of f.body) eachStmtExpr(s, visit);

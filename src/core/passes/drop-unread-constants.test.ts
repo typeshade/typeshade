@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler.js';
 import { mangle, obfuscate, prune } from '../../emit-prod.js';
 import { emitGlslModule } from '../backends/glsl.js';
-import { emitModule } from '../backends/wgsl.js';
+import { emitFragment, emitModule } from '../backends/wgsl.js';
 import type { ModuleDecl } from '../ir/index.js';
 import { dropUnreadConstants } from './drop-unread-constants.js';
 
@@ -85,6 +85,29 @@ declare const out: storage<array<f32>, "read_write">;
       funcs: m.funcs.map((f) => ({ ...f, attrs: ['@compute @workgroup_size(WG)'] })),
     };
     expect(dropUnreadConstants(named).consts.map((c) => c.name)).toEqual(['WG']);
+  });
+
+  it('keeps a constant that a result attribute or a hand-built reference names', () => {
+    const m = moduleOf(`const LOC: f32 = 0.;
+const Q: f32 = 1.;
+const NOBODY: f32 = 5.;
+${FRAGMENT} { return vec4f(p.x); }`);
+    const type = { kind: 'scalar', scalar: 'f32' } as const;
+    const named: ModuleDecl = {
+      ...m,
+      funcs: m.funcs.map((f) => ({
+        ...f,
+        retAttr: '@location(LOC)',
+        body: [{ s: 'let', name: 'q', type, expr: { op: 'varref', type, name: 'Q' } }, ...f.body],
+      })),
+    };
+    expect(dropUnreadConstants(named).consts.map((c) => c.name)).toEqual(['LOC', 'Q']);
+  });
+
+  it('keeps every constant of a module with no entry point, whose text a host splices', () => {
+    expect(keptIn('export const PI: f32 = 3.;')).toEqual(['PI']);
+    const fragment = emitFragment(moduleOf('export const PI: f32 = 3.;'), { plugins: [prune()] });
+    expect(fragment.declares.consts).toEqual(['PI']);
   });
 
   it('returns the same module when every constant is read', () => {
