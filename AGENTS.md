@@ -160,7 +160,7 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   Non-pull-request events run the full applicable suite. GPU gates retain their existing scope.
   `bun scripts/affected-tests.ts --base origin/main` prints the selection;
   `--run` executes it, and omitting `--base` selects the full suite.
-- CI runs the pinned unit suite in three shards.
+- CI runs the pinned unit suite in four shards.
   `.github/workflows/ci-unit.yml` installs and emits or builds `dist/` in every worker before
   `scripts/affected-tests.ts --run --shard I/N` partitions the selected test files. It counts files:
   the effective shard count is the smaller of N and the file count, and a shard above it runs

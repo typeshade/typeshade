@@ -11,7 +11,7 @@ on:
       shards:
         description: Consecutive one-based shard indices, encoded as a JSON array.
         type: string
-        default: '[1,2,3]'
+        default: '[1,2,3,4]'
 
 permissions:
   contents: read
@@ -20,7 +20,7 @@ jobs:
   unit:
     name: unit shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
