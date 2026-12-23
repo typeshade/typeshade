@@ -40,7 +40,8 @@ import { declarationOf, functionAround } from '../lower/closures.js';
 import { methodFnName } from '../lower/class-methods/model.js';
 import { functionTypeOf } from '../lower/function-types.js';
 import { localFunctionOf } from '../lower/local-functions/model.js';
-import { contractTypeOf, writtenUnder } from '../lower/local-functions/typed-signature.js';
+import { writtenUnder } from '../syntax/written-under.js';
+import { contractTypeOf } from '../lower/local-functions/typed-signature.js';
 
 export type ConstantSite = VariableDeclaration | PropertyDeclaration;
 

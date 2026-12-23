@@ -18,12 +18,6 @@ import { argumentSignature } from '../function-args.js';
 import { functionTypeOf } from '../function-types.js';
 import { recordCalledShape, recordOmittable, recordParameters } from '../param-defaults.js';
 
-export function writtenUnder(init: Expression): Expression {
-  let at = init;
-  while (isParenthesizedExpression(at) || isSatisfiesExpression(at)) at = at.expression;
-  return at;
-}
-
 function satisfiedType(init: Expression | undefined): TypeNode | undefined {
   let at: Node | undefined = init;
   while (at !== undefined && (isParenthesizedExpression(at) || isSatisfiesExpression(at))) {

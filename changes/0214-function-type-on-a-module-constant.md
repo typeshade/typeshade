@@ -9,6 +9,7 @@ rules:
   - '8.17'
   - '8.18'
 surface:
+  - 7
   - 12
   - 14
   - 26
@@ -156,6 +157,7 @@ It is a proposal because Rules 8.17 and 8.18 and the 0162 record state today's l
   the top of a file and of a namespace. The part that refuses a function that calls itself goes.
 - **Rule 8.18:** a function that a module constant names is handed over as the function itself.
 - **Surface §12** gains the array of functions. **Surface §14** gains the typed constant. **Surface §26** gains the static field.
+- **Surface §7:** the `TS8035` row says that a static field that holds a function is refused. It covers only a field that the program writes.
 - **The record of 0162:** the text "one at the top of a module (change 0089, check 8) stay refused" is corrected.
 
 Evidence that the implementation owes:
@@ -224,6 +226,12 @@ scope, P1 to P4, does not change.
    and `class U extends S { static k = 100.; }`, `U.g(2.)` is 20 in JavaScript, and a static method
    gives 200. The rationale of Rule 8.16 states the same difference. TypeScript's meaning holds, as
    it is the one meaning of the form (OD-13).
+
+### Amendment A2 (2026-12-23)
+
+The `TS8035` row of the diagnostics table, in surface section 7, states the refusal that P4 ends. The
+first text did not list the section, and `bun run pr:checks` on pull request #3116 found it. The section
+is now in `surface`. The approved scope, P1 to P4, does not change.
 
 ### Configuration and validation record
 

@@ -8,7 +8,7 @@ import {
   isParenthesizedExpression,
   isReturnStatement,
 } from 'typescript/ast/is';
-import { writtenUnder } from '../lower/local-functions/typed-signature.js';
+import { writtenUnder } from '../syntax/written-under.js';
 import { isStoredField } from '../structs/stored-fields.js';
 import { isStaticMember } from './member-modifiers.js';
 

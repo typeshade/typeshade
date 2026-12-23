@@ -73,7 +73,9 @@ function callDropping(
   const leading = captureArguments(decl, shown, node, sourceFile, scope, diagnostics);
   if (leading === undefined) return undefined;
   const taken = names.slice(0, decl.params.length - leading.length).map(param);
-  if (refuseCopiedPlaces(decl, leading.length, taken, node, shown, sourceFile, diagnostics)) {
+  if (
+    refuseCopiedPlaces(decl, leading.length, taken, node, shown, sourceFile, scope, diagnostics)
+  ) {
     return undefined;
   }
   return lowerUserCall(node, decl, sourceFile, scope, diagnostics, {

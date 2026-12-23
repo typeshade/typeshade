@@ -1,6 +1,5 @@
 // Why: the emitted object is `self_`, not `self`: Tint refuses `self`, a WGSL reserved word.
 
-import { logicalTypeKey as typeKey } from '../optional.js';
 import { SyntaxKind } from 'typescript/ast';
 import type {
   AccessorDeclaration,
@@ -13,11 +12,12 @@ import {
   findAncestor,
   isClassLikeDeclaration,
   isDecorator,
-  isIdentifier,
   isFunctionExpression,
+  isIdentifier,
   isMethodDeclaration,
   isParameterPropertyDeclaration,
 } from 'typescript/ast/is';
+import { logicalTypeKey as typeKey } from '../optional.js';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { structT } from '../../../core/ir/types.js';
@@ -293,7 +293,7 @@ export function collectClassFunctions(
             diagnostics,
             structs,
             undefined,
-            { owner: shown, forbidSelf: true },
+            { owner: shown, forbidSelf: true, references: true },
           )
         : [];
       if (!params) {

@@ -233,19 +233,12 @@ export function lowerMethod(
   const receiver = method.receiver;
   const writesItsObject = method.decl.params[0]?.mode === 'inout';
   if (receiver !== undefined && containsCall(receiver.value)) {
-    diagnostics.push(...receiver.diagnostics);
     if (!writesItsObject) {
-      return lowerHeldReceiver(
-        node,
-        receiver.value,
-        type!,
-        count,
-        passes,
-        sourceFile,
-        scope,
-        diagnostics,
-      );
+      const held = scope.lower.expression(node.expression, sourceFile, scope, diagnostics);
+      if (held === undefined) return undefined;
+      return lowerHeldReceiver(node, held, type!, count, passes, sourceFile, scope, diagnostics);
     }
+    diagnostics.push(...receiver.diagnostics);
     const shown = method.cf.shown;
     const before = diagnostics.length;
     if (

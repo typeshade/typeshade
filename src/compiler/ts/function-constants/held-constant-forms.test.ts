@@ -294,3 +294,36 @@ describe('a wrong constant is refused once, whatever the program holds beside it
     expect(halves.editor).toEqual(halves.compiler);
   });
 });
+
+describe('a function that writes its object, behind a constant (change 0214, Rule 8.8)', () => {
+  const objects = `class P { x: f32 = 1.; }
+type W = (p: P) => void;
+function setX(p: P): void { p.x = 5.; }
+`;
+  it.each([
+    ['const g = setX;', 'g'],
+    ['const g: W = setX;', 'g'],
+    ['const g = setX; const k = g;', 'k'],
+    ['class S { static g = setX; }', 'S.g'],
+    ['namespace N { export const g = setX; }', 'N.g'],
+    ['const gs = [setX, setX];', 'gs[1]'],
+    ['const o: { g: W } = { g: setX };', 'o.g'],
+  ])('writes the object of the caller: %s', (decl, name) => {
+    const through = `${objects}${decl} function h(p: P): void { ${name}(p); }`;
+    runs(through, `const p = new P(); ${name}(p); return vec4(p.x, 0., 0., 1.);`, [5, 0, 0, 1]);
+    runs(through, 'const p = new P(); h(p); return vec4(p.x, 0., 0., 1.);', [5, 0, 0, 1]);
+  });
+
+  it('refuses a write in the arrow function itself, as the long form does', () => {
+    const texts = [
+      'const g: W = (p) => { p.x = 5.; };',
+      'const g = (p: P): void => { p.x = 5.; };',
+    ].map((decl) => {
+      const halves = bothHalves(program(objects + decl, of('vec4(1.)')));
+      expect(halves.editor).toEqual(halves.compiler);
+      return halves.compiler.map((text) => text.replace(/\(.*$/s, ''));
+    });
+    expect(texts[0]).toHaveLength(1);
+    expect(texts[1]).toEqual(texts[0]!);
+  });
+});

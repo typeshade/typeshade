@@ -16,7 +16,7 @@ import {
 } from '../class-names/member-modifiers.js';
 import { writtenStaticFields } from '../class-names.js';
 import { writtenHolderSentence } from '../function-constants/held-writes.js';
-import { writtenUnder } from '../lower/local-functions/typed-signature.js';
+import { writtenUnder } from '../syntax/written-under.js';
 import { writtenText } from '../context.js';
 import { initializerType } from '../initializer-type.js';
 import { isIntegerLiteralTree } from '../lit-coerce.js';

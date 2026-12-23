@@ -20,7 +20,7 @@ import type { TS_CODES } from '../../codes.js';
 import { makeDiagnostic } from '../../diagnostic.js';
 import { functionTypeOf } from '../function-types.js';
 import { declarationOf, functionAround } from '../closures.js';
-import { writtenUnder } from './typed-signature.js';
+import { writtenUnder } from '../../syntax/written-under.js';
 
 export function declaresFunction(decl: Node): boolean {
   if (isVariableDeclaration(decl) || isFunctionDeclaration(decl)) {

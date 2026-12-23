@@ -7,7 +7,7 @@ import { methodFnName } from '../lower/class-methods/model.js';
 import { ancestorsOf } from '../lower/class-methods/super-refs.js';
 import type { CollectedStruct } from '../struct-model.js';
 import { isStaticArrow } from '../structs/field-function.js';
-import { writtenUnder } from '../lower/local-functions/typed-signature.js';
+import { writtenUnder } from '../syntax/written-under.js';
 import { noteHolder } from './static-holders.js';
 
 export function shareInheritedArrows(

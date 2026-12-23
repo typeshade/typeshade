@@ -17,6 +17,7 @@ export function loopFunction(
   arrayType: ShaderType & { kind: 'array' },
   o: {
     readonly byValue: string | undefined;
+    readonly inout: boolean;
     readonly hoisted: readonly { name: string; type: ShaderType }[];
     readonly initName: string | undefined;
     readonly acc: ShaderType | undefined;
@@ -212,7 +213,15 @@ export function loopFunction(
     name,
     params: [
       ...capParams,
-      ...(o.byValue === undefined ? [] : [{ name: o.byValue, type: arrayType as ShaderType }]),
+      ...(o.byValue === undefined
+        ? []
+        : [
+            {
+              name: o.byValue,
+              type: arrayType as ShaderType,
+              ...(o.inout ? { mode: 'inout' as const } : {}),
+            },
+          ]),
       ...o.hoisted.map((h) => ({ name: h.name, type: h.type })),
       ...(o.initName === undefined ? [] : [{ name: o.initName, type: o.acc! }]),
     ],

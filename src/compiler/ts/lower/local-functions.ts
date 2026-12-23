@@ -159,7 +159,7 @@ export function collectLocalFunctions(
         diagnostics,
         structs,
         undefined,
-        { owner: shown },
+        { owner: shown, references: true },
       );
     if (!params) {
       refuse();

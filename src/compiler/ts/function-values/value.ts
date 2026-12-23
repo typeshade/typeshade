@@ -123,7 +123,9 @@ export function heldMemberCalls(
   if (lowered !== undefined) {
     for (const [i, decl] of decls.entries()) {
       const captured = (layout.of.get(names[i]!) ?? []).length;
-      if (refuseCopiedPlaces(decl, captured, lowered, node, decl.name, sourceFile, diagnostics)) {
+      if (
+        refuseCopiedPlaces(decl, captured, lowered, node, decl.name, sourceFile, scope, diagnostics)
+      ) {
         return undefined;
       }
     }
