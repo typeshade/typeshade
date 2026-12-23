@@ -8,8 +8,9 @@
 // a text that a target reads otherwise than the CPU engines do.
 //
 // THE CORPUS. The forms of a scalar, of a vector of three and of a 3 by 3 matrix, which are every
-// operation: the other widths differ in the number of lanes only. `TYPESHADE_F64_FORMS=all` runs
-// those too. The arm writes the entry of each shader itself. It reads the words of the arguments,
+// operation, and the products and the determinant of the other two square matrices, whose terms are
+// others. The rest of the widths differ in the number of lanes only, and `TYPESHADE_F64_FORMS=all`
+// runs them too. The arm writes the entry of each shader itself. It reads the words of the arguments,
 // calls the form's function and stores the words of the result, so no pass of the compiler sees it.
 //
 // ON A REAL DEVICE. With `TYPESHADE_GPU_BACKEND=native` the arm says what the device's compiler
@@ -40,28 +41,30 @@ const FORMS_IN_A_SHADER = 6;
 const COMPARED_FLOOR = 3000;
 
 const ANOTHER_WIDTH = /[vm][24]|x[24]/;
+const WITH_OTHER_TERMS = /^m([24])x\1_(?:determinant|mul_vector|mul_m\1x\1|turned_length)$/;
 const everyWidth = process.env['TYPESHADE_F64_FORMS'] === 'all';
+const isRun = (name: string): boolean =>
+  everyWidth || !ANOTHER_WIDTH.test(name) || WITH_OTHER_TERMS.test(name);
 
 interface Verdict {
   readonly compared: number;
   readonly missed?: string;
 }
 
-/** Whether the words `at(sample, k)` of each result are within the bound of the form. */
+/** Whether the words `at(sample, k)` of each result are normalized pairs within the bound of the form. */
 function verdict(c: Case, at: (sample: number, k: number) => number | undefined): Verdict {
   let compared = 0;
   for (const [sample, expected] of c.expected.entries()) {
     const words = upTo(c.given).map((k) => at(sample, k));
     if (words.includes(undefined)) return { compared, missed: 'no words came back' };
-    const got = valueOf(c.form.ret, words as readonly number[]);
+    const { value: got, isNormalized } = valueOf(c.form.ret, words as readonly number[]);
+    const of = `of ${JSON.stringify(c.args[sample])}`;
     for (const [i, want] of expected.entries()) {
       compared++;
       if (!agrees(c.form, got[i]!, want))
-        return {
-          compared,
-          missed: `of ${JSON.stringify(c.args[sample])} is ${String(want)}, got ${String(got[i])}`,
-        };
+        return { compared, missed: `${of} is ${String(want)}, got ${String(got[i])}` };
     }
+    if (!isNormalized) return { compared, missed: `${of} has words that overlap: ${got.join()}` };
   }
   return { compared };
 }
@@ -111,9 +114,7 @@ const flavorsHeld = async (page: Page): Promise<readonly Fp64Flavor[]> => {
 /** Run the arm on `page`; the number of failures. */
 export async function f64FormsArm(page: Page): Promise<number> {
   const cases = casesOf(
-    [...SCALAR_FORMS, ...VECTOR_FORMS, ...MATRIX_FORMS].filter(
-      ({ name }) => everyWidth || !ANOTHER_WIDTH.test(name),
-    ),
+    [...SCALAR_FORMS, ...VECTOR_FORMS, ...MATRIX_FORMS].filter(({ name }) => isRun(name)),
   );
   const sum = cases.filter((c) => c.form.name === 'form_add');
   const flavors = await flavorsHeld(page);

@@ -2,7 +2,7 @@ import { compileModuleJs } from '../../cpu-codegen.js';
 import type { ModuleDecl } from '../../ir/index.js';
 import { fp64Lower, type Fp64Flavor } from '../../passes/fp64-lower.js';
 import { mulberry32 } from '../random-ir.js';
-import { fromWords, toWords, type F64Form, type Value } from './form.js';
+import { areNormalized, fromWords, toWords, type F64Form, type Value } from './form.js';
 
 const PARAMETERS = [...'abcdefghijklmnop'];
 
@@ -28,7 +28,11 @@ export function emulatedRun(
   return (name: string, ...args: readonly Value[]): readonly number[] => {
     const { params, ret } = m.funcs.find((f) => f.name === name)!;
     const words = args.map((arg, i) => toWords(params[i]!.type, arg));
-    return fromWords(ret, emulated[name]!(...words));
+    const result = emulated[name]!(...words);
+    if (areNormalized(ret, result)) return fromWords(ret, result);
+    throw new Error(
+      `${flavor}: ${name} of ${JSON.stringify(args)} is no normalized pair: ${JSON.stringify(result)}`,
+    );
   };
 }
 

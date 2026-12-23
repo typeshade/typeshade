@@ -2765,7 +2765,7 @@ What stays refused has no meaning for a pair of f32 words: the operators on bits
 packing builtins. So does a slot that the target takes as an f32, such as a mip level. The error
 names the conversion to write.
 
-An operation is right to 44 bits or more, and `**` to 40. `sin` and `cos` have an absolute error of
+An operation is right to 44 bits or more, and `**` to 39. `sin` and `cos` have an absolute error of
 at most 2^-45, for an argument of any size. Whole numbers of up to 46 bits are exact through
 `+ - * /` and `sqrt`, so `floor(a / b)` of two of them is the number that TypeScript gives.
 

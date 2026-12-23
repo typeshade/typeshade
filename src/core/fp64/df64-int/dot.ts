@@ -4,10 +4,10 @@ import { INFINITY_BITS } from '../df64-lib/past-range.js';
 import { lanePair, lanesOf, pairVecT, type Width } from '../df64-lib/vector-types.js';
 import {
   carried,
+  df64_roundedSum,
   limbsOf,
   magnitudeOf,
   powerOfTwo,
-  rounded,
   toBiased,
   type Int,
   type Limbs,
@@ -41,7 +41,7 @@ export const dotOf = (n: Width) =>
     const powers = products.map(powerOf);
     const power = Let(powers.reduce((x, y) => max(x, y)));
     const limbs = products.map(({ limbs }, i) => movedDown(limbs, Let(power.sub(powers[i]!))));
-    const sum = Let(rounded(limbs.reduce(added), power));
+    const sum = Let(df64_roundedSum({ ...limbs.reduce(added), power }));
     return products
       .flatMap(({ factors }) => factors.map(({ size }) => size))
       .reduce((x, y) => max(x, y), magnitudeOf(sum.x))

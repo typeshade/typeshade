@@ -449,6 +449,29 @@ const MATRICES: Rows = {
   ],
 };
 
+const ANGLE = (191 * Math.PI) / 180;
+const [COS, SIN] = [Math.cos(ANGLE), Math.sin(ANGLE)];
+const CANCELLED: Rows = {
+  lengthOfTurned: [
+    'm: mat2<f64>, p: vec2f64',
+    'f64',
+    'length(m * p)',
+    [
+      [COS, -SIN, SIN, COS],
+      [5 * COS, 5 * SIN],
+    ],
+    5,
+  ],
+  distanceOverGap: [
+    'a: f64, b: f64, c: f64',
+    'f64',
+    'distance(vec2f64(a / b, 1), vec2f64(c, 2))',
+    [7, 355, 7 / 355],
+    1,
+  ],
+  orderOfDifference: ['a: f64, b: f64', 'bool', 'a - 1 < b - 1', [1 + 2 ** -40, 1], false],
+};
+
 const CONSTANTS: Group = {
   declared: `
 const LANES: vec3f64 = vec3f64(0.1, 0.2, 3);
@@ -617,6 +640,7 @@ const GROUPS: Readonly<Record<string, Group>> = {
   'a builtin with arguments of several kinds': { rows: MIXED },
   'a lane': { rows: LANES },
   'a matrix': { rows: MATRICES },
+  'a value of terms that cancel': { rows: CANCELLED },
   'a list': LISTS,
   'a module value': CONSTANTS,
   'a function that calls itself': RECURSION,

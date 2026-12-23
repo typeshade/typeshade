@@ -1,7 +1,13 @@
 // The words of a value of the emulated double: where each lies in the emitted text, and its bits.
 
 import type { ShaderType } from '../../src/core/ir/index.js';
-import { fromWords, toWords, vec64, type Value } from '../../src/core/testing/f64-forms/form.js';
+import {
+  areNormalized,
+  fromWords,
+  toWords,
+  vec64,
+  type Value,
+} from '../../src/core/testing/f64-forms/form.js';
 
 export type Scalar = 'f32' | 'i32' | 'u32' | 'bool';
 interface Lane {
@@ -67,11 +73,14 @@ function nested(t: ShaderType, lanes: readonly number[]): unknown {
   );
 }
 
-export const valueOf = (t: ShaderType, words: readonly number[]): readonly number[] =>
-  fromWords(
+/** The value that the words of a type hold, and whether each pair among them is normalized. */
+export function valueOf(
+  t: ShaderType,
+  words: readonly number[],
+): { readonly value: readonly number[]; readonly isNormalized: boolean } {
+  const lanes = nested(
     t,
-    nested(
-      t,
-      lanesOf(t).map(({ scalar }, i) => numberOf(words[i]!, scalar)),
-    ),
+    lanesOf(t).map(({ scalar }, i) => numberOf(words[i]!, scalar)),
   );
+  return { value: fromWords(t, lanes), isNormalized: areNormalized(t, lanes) };
+}

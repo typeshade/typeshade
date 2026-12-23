@@ -15,6 +15,7 @@ import {
   type Sampler,
   type Tolerance,
 } from './form.js';
+import { CANCELLING_SCALARS } from './cancelling.js';
 import { productSums } from './product-sums.js';
 
 function form(
@@ -162,6 +163,7 @@ const CONVERSIONS: readonly F64Form[] = [
 
 export const SCALAR_FORMS: readonly F64Form[] = [
   ...OPERATORS,
+  ...CANCELLING_SCALARS,
   ...productSums(f64T),
   ...BUILTINS,
   ...LITERAL_POWERS,

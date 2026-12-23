@@ -33,9 +33,17 @@ function roundedSum(high: readonly Word[], low: readonly Word[], largest: Bits):
   );
 }
 
+// Why: two words of opposite signs within a factor of 2 have an exact f32 sum. It takes their place,
+// so the bits that are held start at what the two leave.
 export const df64_add = fn('df64_add', { a: vec2fT, b: vec2fT }, ({ a, b }) => {
-  const largest = Let(max(magnitudeOf(a.x), magnitudeOf(b.x)));
-  const sum = Let(roundedSum([a.x, b.x], [a.y, b.y], largest));
+  const [sizeA, sizeB] = [Let(magnitudeOf(a.x)), Let(magnitudeOf(b.x))];
+  const left = Let(a.x.add(b.x));
+  const size = Let(magnitudeOf(left));
+  const cancels = Let(size.le(min(sizeA, sizeB)));
+  const first = Let(cancels.select(vec2(left, 0), vec2(a.x, b.x)));
+  const largestLeft = max(size, max(magnitudeOf(a.y), magnitudeOf(b.y)));
+  const largest = Let(cancels.select(largestLeft, max(sizeA, sizeB)));
+  const sum = Let(roundedSum([first.x, first.y], [a.y, b.y], largest));
   return max(largest, magnitudeOf(sum.x))
     .lt(u32(INFINITY_BITS))
     .select(sum, widened(a.x.add(b.x).mul(2.0)));

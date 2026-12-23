@@ -86,7 +86,7 @@ fn fs_ship(vo: VsOut) -> @location(0) vec4<f32> {
 }
 
 fn df64_abs(a: vec2<f32>) -> vec2<f32> {
-  return select(a, (-a), (a.x < 0.0));
+  return vec2<f32>(abs(a.x), select(a.y, (-a.y), (a.x < 0.0)));
 }
 
 fn df64_twoSum(a: f32, b: f32, _fp64_g: f32) -> vec2<f32> {

@@ -140,7 +140,7 @@ fn df64_sqrt(a: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
   let _v1 = (_v0 >> 1u);
   let _v2 = bitcast<f32>((2122317824u - _v0));
   let _v3 = (a * _v2);
-  let _v4 = (_fp64_g / sqrt(_v3.x));
+  let _v4 = inverseSqrt(_v3.x);
   let _v5 = (_v4 * 0.5);
   let _v6 = (_v3.x * _v4);
   let _cse0 = (a.x == 0.0);

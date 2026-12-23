@@ -96,7 +96,7 @@ vec2 df64_sqrt(vec2 a, float _fp64_g) {
   uint _v1 = (_v0 >> 1u);
   float _v2 = uintBitsToFloat((2122317824u - _v0));
   vec2 _v3 = (a * _v2);
-  float _v4 = (_fp64_g / sqrt(_v3.x));
+  float _v4 = inversesqrt(_v3.x);
   float _v5 = (_v4 * 0.5);
   float _v6 = (_v3.x * _v4);
   bool _cse0 = (a.x == 0.0);

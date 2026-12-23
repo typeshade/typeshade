@@ -89,20 +89,28 @@ export function toWords(type: ShaderType, value: Value): unknown {
   return Object.fromEntries(Array.from({ length: type.cols }, (_, j) => [`c${j}`, column(j)]));
 }
 
-const joined = (high: number, low: number): number => (low === 0 ? high : high + low);
+type Pair = readonly [high: number, low: number];
 
-export function fromWords(type: ShaderType, words: unknown): readonly number[] {
-  if (type.kind === 'f64') {
-    const [high, low] = words as [number, number];
-    return [joined(high, low)];
-  }
+function pairsOf(type: ShaderType, words: unknown): readonly Pair[] | undefined {
+  if (type.kind === 'f64') return [words as Pair];
   if (type.kind === 'vec64') {
     const { hi, lo } = words as { hi: readonly number[]; lo: readonly number[] };
-    return hi.map((high, i) => joined(high, lo[i]!));
+    return hi.map((high, i) => [high, lo[i]!]);
   }
-  if (type.kind !== 'mat' || type.elem !== 'f64') return [words].flat().map(Number);
+  if (type.kind !== 'mat' || type.elem !== 'f64') return undefined;
   const columns = words as Readonly<Record<string, unknown>>;
   return Array.from({ length: type.cols }, (_, j) =>
-    fromWords({ kind: 'vec64', n: type.rows }, columns[`c${j}`]),
+    pairsOf({ kind: 'vec64', n: type.rows }, columns[`c${j}`])!,
   ).flat();
 }
+
+const joined = ([high, low]: Pair): number => (low === 0 ? high : high + low);
+
+export const fromWords = (type: ShaderType, words: unknown): readonly number[] =>
+  pairsOf(type, words)?.map(joined) ?? [words].flat().map(Number);
+
+const isNormalized = ([high, low]: Pair): boolean =>
+  Number.isNaN(high) || (Number.isFinite(high) ? Math.fround(high + low) === high : low === 0);
+
+export const areNormalized = (type: ShaderType, words: unknown): boolean =>
+  pairsOf(type, words)?.every(isNormalized) ?? true;

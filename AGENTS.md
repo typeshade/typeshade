@@ -245,10 +245,11 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   back. Both tiers must give the same texels (Rule 13.3). A context or an adapter without the family skips
   that case and says so. The compile gate job of CI runs it after `gate:differential`.
 - The differential gate also runs `scripts/f64-forms-arm.ts`: the operations of an `f64`, a
-  `vec3f64` and a `mat3<f64>` (`src/core/testing/f64-forms/`) as the emitted WGSL on WebGPU and the
-  emitted GLSL on WebGL2, in both flavours. Each result is held to JavaScript's doubles within the
-  bound that surface §39 states. A sum with a guard texel of 0 must be reported on each target.
-  `TYPESHADE_F64_FORMS=all` runs the other vector and matrix sizes too.
+  `vec3f64` and a `mat3<f64>`, and the products and determinants of the other square matrices
+  (`src/core/testing/f64-forms/`), as the emitted WGSL on WebGPU and the emitted GLSL on WebGL2, in
+  both flavours. Each result is held to JavaScript's doubles within the bound that surface §39
+  states, and its two words may not overlap. A sum with a guard texel of 0 must be reported on each
+  target. `TYPESHADE_F64_FORMS=all` runs the other vector and matrix sizes too.
 - The differential gate also runs `scripts/resident-failure-arm.ts` (change 0129): generated
   kernel chains, nested plans, compute entries, indirect counts, held bounds and rejected draws
   on their supported WebGPU, WebGL2 and CPU tiers. Healthy controls require actual API work; failed dependencies must

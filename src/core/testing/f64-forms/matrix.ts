@@ -14,6 +14,7 @@ import {
   type Lanes,
   type Sampler,
 } from './form.js';
+import { cancellingMatrices } from './cancelling.js';
 import { shapedForm, WIDTHS, written } from './vector.js';
 
 const construct = (type: ShaderType, args: readonly Expr[]): Expr => ({
@@ -121,8 +122,9 @@ function products(cols: Lanes, rows: Lanes, name: string): readonly F64Form[] {
     : forms;
 }
 
-export const MATRIX_FORMS: readonly F64Form[] = WIDTHS.flatMap((cols) =>
-  WIDTHS.flatMap((rows) => {
+export const MATRIX_FORMS: readonly F64Form[] = WIDTHS.flatMap((cols) => [
+  ...cancellingMatrices(cols),
+  ...WIDTHS.flatMap((rows) => {
     const name = `m${cols}x${rows}`;
     return [
       ...products(cols, rows, name),
@@ -130,4 +132,4 @@ export const MATRIX_FORMS: readonly F64Form[] = WIDTHS.flatMap((cols) =>
       ...columns(cols, rows, name),
     ];
   }),
-);
+]);

@@ -1,3 +1,5 @@
+// Implements: Rule 8.18 (docs/language-design.md; traced in reqs/).
+
 import type { Expression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { f64T, isF64, type ShaderType } from '../../../core/ir/types.js';

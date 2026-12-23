@@ -17,6 +17,7 @@ import {
   type Sampler,
   type Tolerance,
 } from './form.js';
+import { cancellingVectors } from './cancelling.js';
 import { productSums } from './product-sums.js';
 
 export const WIDTHS = [2, 3, 4] as const;
@@ -283,6 +284,7 @@ export const VECTOR_FORMS: readonly F64Form[] = WIDTHS.flatMap((n) => [
   ...productSums(vec64(n), `v${n}_`),
   ...lanewise(n),
   ...geometric(n),
+  ...cancellingVectors(n),
   ...built(n),
   ...lanes(n),
 ]);

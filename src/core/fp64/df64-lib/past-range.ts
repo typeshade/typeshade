@@ -11,8 +11,6 @@ import { lanesOfBits, maskedBits } from './lane-bits.js';
 import { widened, type Pair, type Word } from './pair.js';
 import { pairVecT, VEC_BOOL_T, VEC_F32_T, type Width } from './vector-types.js';
 
-export const F32_LARGEST = 2 ** 128 - 2 ** 104;
-
 const MAGNITUDE = 0x7fffffff;
 export const INFINITY_BITS = 0x7f800000;
 

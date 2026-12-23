@@ -1,4 +1,4 @@
-import { fn, vec2fT } from '../../ir/index.js';
+import { abs, fn, vec2, vec2fT } from '../../ir/index.js';
 
 export const df64_lt = fn(
   'df64_lt',
@@ -37,7 +37,9 @@ export const df64_ne = fn(
   { lintDisable: ['no-float-eq'] },
 );
 
-export const df64_abs = fn('df64_abs', { a: vec2fT }, (p) => p.a.x.lt(0.0).select(p.a.neg(), p.a));
+export const df64_abs = fn('df64_abs', { a: vec2fT }, ({ a }) =>
+  vec2(abs(a.x), a.x.lt(0.0).select(a.y.neg(), a.y)),
+);
 
 export const df64_min = fn('df64_min', { a: vec2fT, b: vec2fT }, (p) =>
   df64_lt({ a: p.a, b: p.b }).select(p.a, p.b),

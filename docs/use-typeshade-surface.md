@@ -6174,8 +6174,8 @@ spelling, and gives an `f64`:
 | in a compute entry | `workgroupUniformLoad`, and an array of doubles in workgroup memory |
 
 `%` is TypeScript's remainder, with the sign of the dividend, and `mod` is the floor modulo, with
-the sign of the divisor. Both need the whole part of the quotient. Past a quotient of about 2⁴⁸
-the pair does not hold it, and the result is 0. `round` is WGSL's: the nearest integer with ties
+the sign of the divisor. Both need the whole part of the quotient. Past a quotient of 2⁴⁶ the
+pair does not hold it, and the result is 0. `round` is WGSL's: the nearest integer with ties
 going to the **even** one, which is what the CPU oracle answers.
 
 **What is refused.** Four groups stay refused, each at the operation and with the conversion to
@@ -6263,10 +6263,15 @@ the float fallback; they do not prove precision on unidentified hardware. `recom
 - `floor`, `ceil`, `round`, `trunc`, `min`, `max`, `clamp`, `step`, `sign`, `abs`, a comparison and
   a conversion are exact for every value.
 - `+ - * /`, `sqrt` and the other builtins of a scalar are right to 44 bits or more, `pow` and `**`
-  to 40. `sin` and `cos` have an absolute error of at most 2⁻⁴⁵, for an argument of any size.
+  to 39. `sin` and `cos` have an absolute error of at most 2⁻⁴⁵, for an argument of any size. `tan`
+  is their quotient, so it has fewer digits close to a zero or a pole.
 - An operation that adds terms (`dot`, `mix`, `mod`, `distance`, `reflect`, a product of matrices,
   `determinant`, a sum with a product in it such as `a * b + c`) keeps its bits relative to its
   largest term. Where the terms cancel, the result has fewer digits, as it has in a double.
+
+The bounds hold on a device whose own `/`, `sqrt` and `inverseSqrt` are 2 units in the last place
+off. WGSL allows such an error (§15.7.4), and the tests run each form of a scalar and of a vector
+with it.
 
 **What the 48 bits rest on.** On the `'float'` flavor the pair keeps its extra bits only while
 every `f32` `+`, `-` and `*` inside the error-free transforms rounds to nearest, ties to even.
@@ -6276,6 +6281,12 @@ That is hardware practice, not a promise either target's specification makes: GL
 lets any operation flush a subnormal to zero, and WGSL fixes no rounding mode either (§38). Every
 shipping GPU rounds `f32` addition, subtraction and multiplication to nearest even, and the
 48-bit figure is stated on that basis.
+
+The `'integer'` flavor rests on one operation: the conversion of an `i32` that an `f32` cannot hold.
+It has to give the nearest `f32`, ties to even. Metal does so, also under its fast math (Metal
+Shading Language Specification, sections 2.23 and 8.6). WGSL lets a device give either neighbour
+(§15.7.4). On such a device the two words of a result can overlap, and a comparison, which reads
+the first word before the second, can be wrong for two values that differ in their last bits only.
 
 **The range.** An operation gives its result to the precision of the pair where the exact result
 fits an `f32`, however large the operands are (#2678). The float flavor scales its operands by a
@@ -6288,6 +6299,9 @@ flavor keeps the exponent apart from the digits. These limits stay:
 - On the float flavor each product and each partial sum inside `dot` and inside a matrix multiply
   is a result of its own, so it has to fit. The integer flavor adds the exact products and rounds
   once, so only the result has to fit.
+- A builtin that is made of several operations takes each of them as a result of its own, as an
+  expression does: the product in `fma`, the two differences in `smoothstep`, the products in
+  `cross`, `reflect`, `refract` and `determinant`.
 - On the float flavor a sum or a difference with the largest `f32` itself as an operand can keep
   the bits of an `f32` only: the two-sum rounds that operand again (#2810). One step below it the
   result has the precision of the pair.
@@ -6298,9 +6312,10 @@ flavor keeps the exponent apart from the digits. These limits stay:
 **Past the range.** A result past the largest `f32` is an infinity on both flavors, as `Math.fround`
 gives it for the double, and two of them compare equal whatever made them. A later operation reads
 the infinity as TypeScript does (`1 / Infinity` is 0, `Infinity - Infinity` is NaN). The float
-flavor does not keep the sign of a zero divisor, so `x / -0` is `x / 0` there. WGSL guarantees none
-of this: it lets an implementation give any value where a computation makes an infinity (WGSL
-§15.7.2).
+flavor does not keep the sign of a zero divisor, so `x / -0` is `x / 0` there. Two more values
+differ from TypeScript: `min`, `max`, `clamp` and `saturate` of a NaN can give the other operand,
+and `(-Infinity) ** y` is NaN where `y` is not whole. WGSL guarantees none of this: it lets an
+implementation give any value where a computation makes an infinity (WGSL §15.7.2).
 
 ## 40. Matrices: every `matCxR`
 

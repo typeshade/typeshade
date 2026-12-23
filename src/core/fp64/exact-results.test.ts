@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 import { compileModuleJs } from '../cpu-codegen.js';
 import { f64T, floor, fn, module, sqrt } from '../ir/index.js';
-import { fp64Lower } from '../passes/fp64-lower.js';
+import type { ModuleDecl } from '../ir/index.js';
+import { fp64Lower, type Fp64Flavor } from '../passes/fp64-lower.js';
+import { inexactQuotients } from '../testing/inexact-quotients.js';
 import { mulberry32 } from '../testing/random-ir.js';
 import { splitF64 } from './df64-lib.js';
 
@@ -34,18 +36,32 @@ const factorsBelow = (bits: number): readonly [number, number] => {
   return [signed(whole(bitsOfFirst)), whole(bits - bitsOfFirst)];
 };
 
-describe.each(['float', 'integer'] as const)('an exact result, %s flavour', (flavor) => {
-  const { fns } = compileModuleJs(fp64Lower(source, { flavor }), { precision: 'f32' });
-  const run = (name: string, ...args: readonly Pair[]): Pair =>
-    fns[name]!(...(args as unknown as never[])) as unknown as Pair;
-  const inexact = (count: number, cases: () => readonly (readonly [string, Pair[], Pair])[]) =>
-    Array.from({ length: count }, cases)
-      .flat()
-      .map(([name, args, expected]) => ({ name, args, expected, got: run(name, ...args) }))
-      .filter(({ expected, got }) => expected[0] !== got[0] || expected[1] !== got[1]);
+const DEVICES: Readonly<Record<string, (m: ModuleDecl) => ModuleDecl>> = {
+  'the nearest value': (m) => m,
+  'a value 2 units above': inexactQuotients(2),
+  'a value 2 units below': inexactQuotients(-2),
+};
+const FLAVORS = ['float', 'integer'] as const;
 
+type Case = readonly [name: string, args: readonly Pair[], expected: Pair];
+
+const missesOf =
+  (flavor: Fp64Flavor, device: (m: ModuleDecl) => ModuleDecl) =>
+  (count: number, cases: () => readonly Case[]) => {
+    const { fns } = compileModuleJs(device(fp64Lower(source, { flavor })), { precision: 'f32' });
+    const run = (name: string, args: readonly Pair[]): Pair =>
+      fns[name]!(...(args as unknown as never[])) as unknown as Pair;
+    return Array.from({ length: count }, cases)
+      .flat()
+      .map(([name, args, expected]) => ({ name, args, expected, got: run(name, args) }))
+      .filter(({ expected, got }) => expected[0] !== got[0] || expected[1] !== got[1]);
+  };
+
+describe.each(
+  FLAVORS.flatMap((flavor) => Object.keys(DEVICES).map((device) => [flavor, device] as const)),
+)('an exact result, %s flavour, where a quotient or a root is %s', (flavor, device) => {
   it('is what whole numbers of up to 46 bits give, for floor too', () => {
-    const misses = inexact(400, () => {
+    const misses = missesOf(flavor, DEVICES[device]!)(400, () => {
       const [a, b] = [signed(whole(LARGEST_BITS - 1)), signed(whole(upTo(LARGEST_BITS - 1)))];
       const divisor = whole(upTo(24));
       const quotient = signed(whole(upTo(LARGEST_BITS - Math.ceil(Math.log2(divisor + 1)))));
@@ -69,9 +85,11 @@ describe.each(['float', 'integer'] as const)('an exact result, %s flavour', (fla
     });
     expect(misses).toEqual([]);
   });
+});
 
+describe.each(FLAVORS)('an exact result, %s flavour', (flavor) => {
   it('is what 0, 1 and a power of two give, however far apart the two words are', () => {
-    const misses = inexact(400, () => {
+    const misses = missesOf(flavor, (m) => m)(400, () => {
       const high = Math.fround(signed((1 + random()) * 2 ** (upTo(100) - 50)));
       const low = Math.fround(high * (random() - 0.5) * 2 ** -(24 + upTo(24)));
       const x: Pair = [high, low];

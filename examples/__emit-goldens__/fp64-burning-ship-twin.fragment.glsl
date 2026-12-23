@@ -19,7 +19,7 @@ layout(std140) uniform u_block_ {
 
 uniform highp sampler2D _fp64;
 vec2 df64_abs(vec2 a) {
-  return mix(a, (-a), bvec2((a.x < 0.0)));
+  return vec2(abs(a.x), mix(a.y, (-a.y), (a.x < 0.0)));
 }
 
 vec2 df64_twoSum(float a, float b, float _fp64_g) {

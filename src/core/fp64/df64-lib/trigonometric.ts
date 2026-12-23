@@ -14,9 +14,9 @@ import {
 } from '../../ir/index.js';
 import { df64_reduce } from './argument-reduction.js';
 import { df64_addInRange, df64_div, df64_mulInRange, df64_sqrInRange } from './arithmetic.js';
-import { df64_abs, df64_gt, df64_min } from './compare.js';
+import { df64_abs, df64_gt } from './compare.js';
 import { pair, widened, word, type Pair, type Word } from './pair.js';
-import { F32_LARGEST } from './past-range.js';
+import { INFINITY_BITS } from './past-range.js';
 import { unitScale } from './range.js';
 import { df64_plusSmallProduct, inverseFactorial, powerSeries } from './series.js';
 
@@ -57,14 +57,18 @@ export const df64_tan = fn('df64_tan', { a: vec2fT }, ({ a }) => {
 });
 
 const signBit = (x: Word): ReadonlyNode<'bool'> => bitcastU32(x).shr(u32(31)).eq(1);
-const finiteAbs = (a: Pair): Pair => df64_min({ a: pair(F32_LARGEST), b: df64_abs({ a }) });
+const isInfinity = (size: Word): ReadonlyNode<'bool'> => bitcastU32(size).eq(u32(INFINITY_BITS));
 const arctangent = (n: number): number => (n % 4 === 1 ? 1 : -1) / n;
 
 export const df64_atan2 = fn(
   'df64_atan2',
   { y: vec2fT, x: vec2fT },
   ({ y, x }) => {
-    const [across, up] = [Let(finiteAbs(x)), Let(finiteAbs(y))];
+    const [width, height] = [Let(df64_abs({ a: x })), Let(df64_abs({ a: y }))];
+    const [isWide, isHigh] = [Let(isInfinity(width.x)), Let(isInfinity(height.x))];
+    const besideInfinity = Let(isWide.or(isHigh).select(0, 1));
+    const across = Let(isWide.select(pair(1), width.mul(besideInfinity)));
+    const up = Let(isHigh.select(pair(1), height.mul(besideInfinity)));
     const steep = Let(df64_gt({ a: up, b: across }));
     const [least, most] = [Let(steep.select(across, up)), Let(steep.select(up, across))];
     const { down } = unitScale(most.x);
@@ -92,7 +96,8 @@ export const df64_atan2 = fn(
       (rest: Pair, k) => fourths.eq(k).select(pair(Math.atan(k / 4)), rest),
       pair(0),
     );
-    const angle = Let(b.x.eq(0).select(pair(0), df64_addInRange({ a: coarse, b: fine })));
+    const isOrigin = a.x.add(b.x).eq(0);
+    const angle = Let(isOrigin.select(pair(0), df64_addInRange({ a: coarse, b: fine })));
     const back = Let(signBit(x.x));
     const base = steep.select(pair(Math.PI / 2), back.select(pair(Math.PI), pair(0)));
     const outward = steep.select(back, back.not());

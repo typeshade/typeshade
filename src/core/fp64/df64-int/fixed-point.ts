@@ -68,7 +68,7 @@ const df64_moved = fn('df64_moved', { x: f32T, by: i32T }, ({ x, by }) => {
 // each float operation is exact in any order: a power of two times a word, and a conversion.
 const df64_rounded = fn(
   'df64_rounded',
-  { high: i32T, low: i32T, rest: f32T, power: i32T },
+  { high: i32T, low: i32T, below: i32T, rest: f32T, power: i32T },
   (value) => {
     const limbs = carried(value.high, value.low);
     const [high, low] = [Let(limbs.high), Let(limbs.low)];
@@ -76,7 +76,7 @@ const df64_rounded = fn(
     const shift = Let(size.shr(MANTISSA_BITS).sub(BIAS));
     const head = Let(high.shl(u32(LOW_BITS).sub(shift)).bitOr(low.shr(shift)));
     const tail = Let(low.bitAnd(i32(1).shl(shift).sub(1)));
-    const first = Let(toF32(head.bitOr(min(tail, i32(1)))));
+    const first = Let(toF32(head.bitOr(min(tail.bitOr(value.below), i32(1)))));
     const left = head.sub(toI32(first)).shl(shift).add(tail);
     const by = Let(value.power.sub(LOW_BITS));
     return vec2(
@@ -87,6 +87,35 @@ const df64_rounded = fn(
 );
 
 export const rounded = ({ high, low, rest }: Limbs, power: Int) =>
-  df64_rounded({ high, low, rest, power });
+  df64_rounded({ high, low, below: 0, rest, power });
+
+const FEW = 2 ** 25;
+
+// Why: terms that cancel leave few bits in the two limbs. The limbs move up by one there, so the
+// first word takes bits of the rest too.
+export const df64_roundedSum = fn(
+  'df64_roundedSum',
+  { high: i32T, low: i32T, rest: f32T, power: i32T },
+  (sum) => {
+    const third = Let(toI32(sum.rest.mul(LOW_LIMIT)));
+    const { high, low } = carried(sum.high, sum.low.add(third.shr(LOW_BITS)));
+    const below = Let(third.bitAnd(LOW_LIMIT - 1));
+    const [top, middle] = [Let(high), Let(low)];
+    const both = Let(
+      max(min(top, i32(3)), i32(-4))
+        .shl(LOW_BITS)
+        .bitOr(middle),
+    );
+    const moves = Let(u32(both.add(FEW)).lt(u32(2 * FEW)));
+    const under = Let(moves.select(i32(0), below));
+    return df64_rounded({
+      high: moves.select(both, top),
+      low: moves.select(below, middle),
+      below: under,
+      rest: toF32(under).mul(1 / LOW_LIMIT),
+      power: moves.select(sum.power.sub(LOW_BITS), sum.power),
+    });
+  },
+);
 
 export const toBiased = (power: number): number => power + BIAS;

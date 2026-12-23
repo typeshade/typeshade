@@ -1,10 +1,21 @@
 import { describe, expect, it } from 'bun:test';
-import { fn, module, f32T, f64T, vec2fT, type Expr, type FuncDecl } from '../ir/index.js';
+import {
+  dot,
+  fn,
+  module,
+  f32T,
+  f64T,
+  vec2fT,
+  vec2f64T,
+  type Expr,
+  type FuncDecl,
+} from '../ir/index.js';
 import { callFn } from '../ir/call-fn.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { compileModule, type CpuValue } from '../oracle.js';
 import { fp64Lower } from '../passes/fp64-lower.js';
 import { callsIn, helpersOf, loweredForms, writtenHelpers } from '../testing/f64-forms/library.js';
+import { mulberry32 } from '../testing/random-ir.js';
 import { splitF64 } from './df64-lib.js';
 import { vectorHelpers } from './df64-lib/vector.js';
 
@@ -190,6 +201,8 @@ describe.each(FLAVORS)('results stay normalized, %s flavour', (flavor) => {
       fn('a_div', { a: f64T, b: f64T }, (p) => p.a.div(p.b)),
       fn('a_product_sum', { a: f64T, b: f64T }, (p) => p.a.mul(p.b).add(p.a)),
       fn('a_square_less', { a: f64T, b: f64T }, (p) => p.a.mul(p.a).sub(p.b.mul(p.b))),
+      fn('less', { a: f64T, b: f64T }, (p) => p.a.sub(p.b)),
+      fn('across', { a: vec2f64T, b: vec2f64T }, (p) => dot(p.a, p.b)),
     ],
   });
   const lowered = compileModule(fp64Lower(authored, { flavor }), { precision: 'f32' }).fns;
@@ -202,6 +215,36 @@ describe.each(FLAVORS)('results stay normalized, %s flavour', (flavor) => {
           const [hi, lo] = lowered[name]!(splitF64(a), splitF64(b)) as [number, number];
           if (hi !== 0) expect(Math.abs(lo), `${name} ${a} ${b}`).toBeLessThanOrEqual(ulp(hi) / 2);
         }
+  });
+
+  const random = mulberry32(5);
+  const nearPairs = Array.from({ length: 4000 }, (_, i) => {
+    const high = Math.fround((1 + random()) * 2 ** ((i % 40) - 20));
+    const least = Math.floor(random() * 16);
+    const low = (): number =>
+      Math.fround((random() - 0.5) * ulp(high) * 2 ** -(least + Math.floor(random() * 3)));
+    const apart = Math.floor(random() * 4) * ulp(high);
+    return { a: [high + apart, low()], b: [high, low()] } as const;
+  }).filter(({ a, b }) => [a, b].every(([hi, lo]) => Math.fround(hi + lo) === hi));
+
+  it('a difference of two near pairs is the pair of its exact value', () => {
+    expect(nearPairs.length).toBeGreaterThan(3000);
+    for (const { a, b } of nearPairs) {
+      const exact = a[0] - b[0] + (a[1] - b[1]);
+      expect([...(lowered['less']!([...a], [...b]) as number[])], `${a} - ${b}`).toEqual(
+        splitF64(exact).map((word) => word + 0),
+      );
+    }
+  });
+
+  it('hi is the f32 nearest to a dot product whose terms cancel', () => {
+    for (const { a, b } of nearPairs) {
+      const planes = { hi: [a[0], b[0]], lo: [a[1], b[1]] };
+      const [hi, lo] = lowered['across']!(planes, { hi: [1, -1], lo: [0, 0] }) as [number, number];
+      const exact = a[0] - b[0] + (a[1] - b[1]);
+      expect(Math.fround(hi + lo), `${a} - ${b}`).toBe(hi);
+      expect(Math.abs(hi + lo - exact), `${a} - ${b}`).toBeLessThanOrEqual(ulp(a[0]) * 2 ** -23);
+    }
   });
 });
 

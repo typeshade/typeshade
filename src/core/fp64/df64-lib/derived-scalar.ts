@@ -18,6 +18,7 @@ import { callFn } from '../../ir/call-fn.js';
 import { call64, either, literal, signed, type F64 } from './f64-terms.js';
 
 const PAST_ONE = 2 ** 60;
+const PAST_WHOLE = 2 ** 46;
 
 const atMost = (limit: number, x: F64): F64 => min(literal(limit), x);
 const halfExpm1 = (x: F64): F64 => Let(call64('df64_halfExpm1', x));
@@ -45,13 +46,15 @@ const SCALAR: Readonly<Record<string, (...args: F64[]) => ReadonlyNode>> = {
   log1p: (x) => log1pOfDouble(x!.mul(0.5)),
   expm1: (x) => halfExpm1(x!).mul(2),
   cbrt: (x) => {
-    const near = Let(call64('f64', pow(abs(toF32(x!)), 1 / 3)));
-    const size = Let(abs(x!));
+    const isLarge = Let(abs(toF32(x!)).gt(1));
+    const byPowerOf2 = (value: F64, power: number): F64 =>
+      either(isLarge, value.mul(2 ** power), value.mul(2 ** -power));
+    const size = Let(byPowerOf2(Let(abs(x!)), -60));
+    const near = Let(call64('f64', pow(toF32(size), 1 / 3)));
     const cube = Let(near.mul(near).mul(near));
-    const above = cube.mul(0.25).add(size.mul(0.5));
-    const below = cube.mul(0.5).add(size.mul(0.25));
     const inside = near.gt(0).and(near.lt(PAST_ONE));
-    return signed(x!, either(inside, near.mul(above.div(below)), near));
+    const fine = near.mul(cube.add(size.mul(2)).div(cube.mul(2).add(size)));
+    return signed(x!, byPowerOf2(Let(either(inside, fine, near)), 20));
   },
   degrees: (x) => x!.mul(180 / Math.PI),
   radians: (x) => x!.mul(Math.PI / 180),
@@ -59,14 +62,17 @@ const SCALAR: Readonly<Record<string, (...args: F64[]) => ReadonlyNode>> = {
   fma: (a, b, c) => a!.mul(b!).add(c!),
   rem: (a, b) => {
     const [x, y] = [Let(abs(a!)), Let(abs(b!))];
-    const near = Let(x.sub(y.mul(floor(x.div(y)))));
-    const above = Let(either(near.lt(0), near.add(y), near));
+    const whole = Let(floor(x.div(y)));
+    const near = Let(x.sub(y.mul(whole)));
+    const isBelow = Let(near.lt(0));
+    const above = Let(either(isBelow, near.add(y), near));
     const rest = either(above.ge(y), above.sub(y), above);
-    return either(x.lt(y), a!, signed(a!, rest));
+    const hasNoBit = whole.ge(PAST_WHOLE).and(isBelow.or(near.ge(0)));
+    return either(x.lt(y), a!, signed(a!, either(hasNoBit, literal(0), rest)));
   },
   mod: (a, b) => {
     const rest = Let(call64('df64_rem', a!, b!));
-    const across = rest.mul(b!).lt(0);
+    const across = b!.lt(0).select(rest.gt(0), rest.lt(0));
     return either(across, rest.add(b!), rest);
   },
   asin: (x) => call64('atan2', x!, cosineOf(x!)),
