@@ -3941,8 +3941,8 @@ left one. `select(f, t, c)` is a call, so it runs `f`, `t` and `c` in that order
 condition: a call that writes in `f` or in `t` runs whatever `c` is. A call that is the whole of its statement (`const a = rng.next()`, the value of an
 assignment or a `return`, a condition, a selector, a call statement) stays where it is. This is
 the same for a helper that writes a storage binding or a module variable and for an atomic, which
-could write from inside an expression before any of this (§19, §23, §24). A barrier and `workgroupUniformLoad` count as a write of
-all workgroup and storage memory, so `wg[1] + ba()`, where `ba` holds a `workgroupBarrier()`, reads
+could write from inside an expression before any of this (§19, §23, §24). A call of a function that holds a
+barrier or `workgroupUniformLoad` counts as a write of all workgroup and storage memory, so `wg[1] + ba()`, where `ba` holds a `workgroupBarrier()`, reads
 `wg[1]` before the barrier. A value that the compiler
 itself holds in a temporary (the left operand of `??`, the receiver of `?.`, an argument that the
 called function does not take) keeps its place in the same order: in `ga[0] + (maybe() ?? 3.)` the
