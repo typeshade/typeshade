@@ -4,6 +4,7 @@ import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import type { SourceSpan } from '../ir/span.js';
 import { compoundValue } from '../ir/compound-value.js';
 import { parameterLocalsOf } from '../ir/parameter-locals.js';
+import { nameTable } from '../name-table.js';
 import {
   type CpuValue,
   fieldIndex,
@@ -40,10 +41,12 @@ import { treeCombine, type LoopReduction, type TreeLoop } from '../passes/parall
 import type { StepFrame, StepCtx, Step, Signal } from './interp/types.js';
 import { rootName, whole, markStub } from './interp/stub-marks.js';
 import { setSlot, setColumn, isMemoryRoot } from './interp/memory-writes.js';
+import { nameMemory, returnedObjects, type ReturnedObjects } from './interp/memory-params.js';
 import { elementStep, locateStep } from './interp/located-step.js';
 import { binaryValue } from '../cpu-runtime/binary-value.js';
 import { fieldOf, placeAt } from '../cpu-runtime/located.js';
 import { declaredTypes } from './interp/declared-types.js';
+import { drain } from './interp/drain.js';
 import {
   isColumnElement,
   matrixElement,
@@ -136,7 +139,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
       // Why: an `inout` argument that is a field or an element is resolved once, read there and
       // written back there, as the oracle's `storeBack` does (Rule 8.25).
       const inoutOf = ctx.decls.get(e.fn)?.params;
-      const places: ({ readonly set: (v: CpuValue) => void } | undefined)[] = [];
+      const places: ({ get: () => CpuValue; set: (v: CpuValue) => void } | undefined)[] = [];
       for (const [i, a] of e.args.entries()) {
         const before = ctx.stubHits;
         if (inoutOf?.[i]?.mode === 'inout' && (a.op === 'member' || a.op === 'index')) {
@@ -186,14 +189,14 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
         if (!decl.params.some((p) => p.mode === 'inout')) {
           return yield* callFunction(decl, args, e.span, ctx, argStubbed);
         }
-        const returned: CpuValue[] = [];
+        const returned = returnedObjects(e.args, env, ctx);
         const value = yield* callFunction(decl, args, e.span, ctx, argStubbed, returned);
-        for (const [i, p] of decl.params.entries()) {
+        for (const [i, v] of returned.values.entries()) {
           const arg = e.args[i];
-          if (p.mode !== 'inout' || arg === undefined) continue;
+          if (decl.params[i]?.mode !== 'inout' || arg === undefined) continue;
           if (arg.op === 'varref' || arg.op === 'param') {
-            yield* setLValue(arg, returned[i] as CpuValue, env, ctx);
-          } else places[i]?.set(returned[i] as CpuValue);
+            if (!Object.is(yield* evalExpr(arg, env, ctx), v)) yield* setLValue(arg, v, env, ctx);
+          } else if (!Object.is(places[i]?.get(), v)) places[i]?.set(v);
         }
         return value;
       }
@@ -263,7 +266,7 @@ export function* callFunction(
   callSpan: SourceSpan | undefined,
   ctx: StepCtx,
   stubbedArgs?: readonly boolean[],
-  returned?: CpuValue[],
+  returned?: ReturnedObjects,
 ): Step<CpuValue> {
   const r = yield* runFunction(decl, args, callSpan, ctx, stubbedArgs, returned);
   const caller = ctx.frames[ctx.frames.length - 1];
@@ -277,13 +280,14 @@ export function* runFunction(
   callSpan: SourceSpan | undefined,
   ctx: StepCtx,
   stubbedArgs?: readonly boolean[],
-  returned?: CpuValue[],
+  returned?: ReturnedObjects,
 ): Step<Signal> {
   const env = new Map<string, CpuValue>();
   const copies = ctx.copies.get(decl.name);
   decl.params.forEach((p, i) =>
     env.set(p.name, copies?.[i] === true ? cloneValue(args[i]!) : (args[i] as CpuValue)),
   );
+  if (returned !== undefined) nameMemory(env, decl.params, returned.inMemory);
   const frame: StepFrame = {
     fnName: decl.name,
     fnSpan: decl.span,
@@ -297,7 +301,7 @@ export function* runFunction(
   ctx.frames.push(frame);
   try {
     const signal = yield* execBody(decl.body, env, ctx);
-    if (returned !== undefined) decl.params.forEach((p, i) => (returned[i] = env.get(p.name)!));
+    if (returned !== undefined) returned.values = decl.params.map((p) => env.get(p.name)!);
     return signal;
   } finally {
     ctx.frames.pop();
@@ -584,9 +588,9 @@ export function makeCtx(
     copies: new Map(
       m.funcs.map((f) => [f.name, copiedParams(f.params, (writes.get(f.name)?.size ?? 0) > 0)]),
     ),
-    bindings: {},
-    vars: {},
-    privates: {},
+    bindings: nameTable(),
+    vars: nameTable(),
+    privates: nameTable(),
     lockstep: false,
     structs: new Map(m.structs.map((s) => [s.name, s])),
     bindingNames: new Set(m.bindings.map((b) => b.name)),
@@ -603,15 +607,7 @@ export function makeCtx(
       ctx.privates[v.name] = v.init
         ? bindValue(drain(evalExpr(v.init, new Map(), ctx)), v.type)
         : zeroOf(v.type, ctx.structs, ctx.overrides);
-    } else {
-      ctx.vars[v.name] = zeroOf(v.type, ctx.structs, ctx.overrides);
-    }
+    } else ctx.vars[v.name] = zeroOf(v.type, ctx.structs, ctx.overrides);
   }
   return ctx;
-}
-
-export function drain<T>(g: Step<T>): T {
-  let r = g.next();
-  while (!r.done) r = g.next();
-  return r.value;
 }

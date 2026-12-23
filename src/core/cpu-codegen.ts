@@ -108,6 +108,7 @@ import { createCodegenRuntime, type CodegenRuntime } from './cpu-codegen-full-ru
 import { unboundBindings, zeroLit } from './cpu-codegen/zero-literal.js';
 import { alwaysReturns, returnsNothing } from './cpu-codegen/returns.js';
 import type { Helper } from './cpu-codegen/helper.js';
+import { objectKey, quoted as q } from './js-object-text.js';
 import { CodegenUnsupported, identityJs, jsNum } from './cpu-codegen/js-literal.js';
 import { isColumnElement } from './cpu-runtime/column-element.js';
 import { typeExtent } from './cpu-runtime/element-write.js';
@@ -124,8 +125,6 @@ import {
   type PlaceSpeller,
 } from './cpu-codegen/element-place.js';
 import { LoopRange } from './cpu-codegen/loop-range.js';
-
-const q = (s: string): string => JSON.stringify(s);
 
 /** A value whose runtime shape is number[] (interpreter `isArr(v)` true):
  *  vec / vec64 / mat / array. Scalars, f64 (a native JS number here), bool are not. */
@@ -1285,7 +1284,7 @@ function emitConstruct(e: Extract<Expr, { op: 'construct' }>, S: FnCtx): Js {
     const decl = S.mod.structs.get(e.type.name);
     if (decl === undefined) throw new CodegenUnsupported(`struct ${e.type.name} not declared`);
     const vals = decl.fields.map((_, i) => emit(e.args[i]!, S));
-    const fields = decl.fields.map((f, i) => `${q(f.name)}: ${vals[i]!.js}`);
+    const fields = decl.fields.map((f, i) => `${objectKey(f.name)}: ${vals[i]!.js}`);
     return { js: `{ ${fields.join(', ')} }`, fresh: freshAll(vals) };
   }
   // Vector: WGSL splat (single scalar arg fills all N) vs flatten (scalars +
@@ -1808,7 +1807,7 @@ export function generateModuleJs(
       const exit = S.inoutPublish !== undefined ? `\n${S.inoutPublish};` : '';
       const hoist = S.hoisted.length ? `let ${S.hoisted.join(', ')};\n` : '';
       fnSrcs.push(
-        `${q(f.name)}: function(${params.join(', ')}) {\n${hoist}${entry.map((l) => `${l}\n`).join('')}${bodySrc}${exit}\n}`,
+        `${objectKey(f.name)}: function(${params.join(', ')}) {\n${hoist}${entry.map((l) => `${l}\n`).join('')}${bodySrc}${exit}\n}`,
       );
     } catch (err) {
       if (err instanceof CodegenUnsupported) {

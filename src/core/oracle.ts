@@ -5,6 +5,7 @@ import { checkOrThrow, isCheckCall } from './check-message.js';
 import type { Expr, Stmt, ModuleDecl, StructDecl, ShaderType, FuncDecl } from './ir/index.js';
 import { compoundValue } from './ir/compound-value.js';
 import { validateForCpu } from './passes/host-lowering.js';
+import { nameTable } from './name-table.js';
 import { autoVars } from './passes/opt/index.js';
 import { froundF32 } from './passes/precision.js';
 import {
@@ -725,12 +726,11 @@ export function compileModule(
   for (const [name, value] of Object.entries(opts?.overrides ?? {})) overrides.set(name, value);
   const ctx: Ctx = {
     consts: new Map<string, CpuValue>(),
-    // X-GIS #923 — an override reads as its default on the CPU mirror.
     overrides,
     fns: {},
     params: new Map(m.funcs.map((f) => [f.name, f.params])),
-    bindings: {},
-    vars: {},
+    bindings: nameTable(),
+    vars: nameTable(),
     structs: new Map(m.structs.map((s) => [s.name, s])),
     gpuStubs: opts?.gpuStubs ?? false,
     consoleSink: opts?.consoleSink,

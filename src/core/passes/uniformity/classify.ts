@@ -3,7 +3,7 @@ import { stageOf } from '../../ir/nodes.js';
 import { DERIVATIVE_INTRINSICS, isKnownIntrinsic } from '../../intrinsics.js';
 import { hostNames, isHostCall } from '../../ir/host-functions.js';
 import { argAccess } from '../access.js';
-import type { Known, Env, Cx } from './types.js';
+import type { Known, Env, Cx, NonUniformSource } from './types.js';
 import { join, UNKNOWN, joinKnown } from './lattice.js';
 
 const isUniformBuiltin = (name: string): boolean =>
@@ -31,10 +31,13 @@ function paramUniformity(
     };
   }
   const t = p.type;
-  if (t.kind === 'struct' && m.structs.some((s) => s.name === t.name)) {
-    return { at: 'unknown', why: `"${p.name}"` };
-  }
-  return undefined;
+  const fields = t.kind === 'struct' ? m.structs.find((s) => s.name === t.name)?.fields : undefined;
+  if (t.kind !== 'struct' || fields === undefined) return undefined;
+  const parts = fields.map((x) => fieldUniformity(m, t.name, x.name, stage));
+  const varies = parts.find((x) => x?.at === 'non-uniform');
+  return varies === undefined
+    ? { at: 'unknown', why: `"${p.name}"` }
+    : { at: 'non-uniform', why: `"${p.name}", which holds ${varies.why}` };
 }
 
 function fieldUniformity(
@@ -63,6 +66,13 @@ function fieldUniformity(
   return undefined;
 }
 
+export const NON_UNIFORM_BECAUSE: Readonly<Record<NonUniformSource, string>> = {
+  memory: 'which reads memory the invocations share',
+  'module variable': 'which reads a module variable, which each invocation owns',
+  derivative: 'which differences neighbouring invocations',
+  recursion: 'which is recursive and hands its result back in a module variable',
+};
+
 export function classify(cx: Cx, env: Env, e: Expr): Known {
   switch (e.op) {
     case 'lit':
@@ -74,7 +84,7 @@ export function classify(cx: Cx, env: Env, e: Expr): Known {
       const p = cx.f.params.find((x) => x.name === e.name);
       const own = p && paramUniformity(cx.m, cx.f, p);
       if (own) return own;
-      return cx.paramAt.get(e.name) ?? { at: 'unknown', why: `"${e.name}"` };
+      return env.get(e.name) ?? cx.paramAt.get(e.name) ?? { at: 'unknown', why: `"${e.name}"` };
     }
     case 'varref': {
       // Why: Tint classifies a read by address space and ignores what was written (measured on Chromium
@@ -134,14 +144,16 @@ export function classify(cx: Cx, env: Env, e: Expr): Known {
           ? { at: 'unknown', why: `${e.fn}(…)` }
           : joinAll(cx, env, e.args, `${e.fn}(…)`);
       }
-      const summary = cx.retDeps.get(e.fn);
+      const summary = cx.retDeps(e, cx.f);
       const reaching =
-        summary === undefined ? e.args : e.args.filter((_a, i) => summary.params.has(i));
+        summary === undefined ? e.args : e.args.filter((_a, i) => summary.result.params.has(i));
       const callee = `${cx.source.calleeText?.(e) ?? e.fn}(…)`;
       const fromArgs = joinAll(cx, env, reaching, callee);
-      if (summary?.nonUniform === true) {
-        return { at: 'non-uniform', why: `${callee}, which reads memory the invocations share` };
-      }
+      if (summary?.result.nonUniform !== undefined)
+        return {
+          at: 'non-uniform',
+          why: `${callee}, ${NON_UNIFORM_BECAUSE[summary.result.nonUniform]}`,
+        };
       // Why: Tint refuses `edge(v.uv.x)` for `edge(x) { return x > 0.5 }` and accepts `edge(k)` on a
       // uniform (measured, Chromium 141), so a user call is at least `unknown` and at most as uniform
       // as the arguments its result depends on.
@@ -174,7 +186,7 @@ export function classify(cx: Cx, env: Env, e: Expr): Known {
   }
 }
 
-function joinAll(cx: Cx, env: Env, es: readonly Expr[], fallback: string): Known {
+export function joinAll(cx: Cx, env: Env, es: readonly Expr[], fallback: string): Known {
   let out: Known = { at: 'uniform', why: fallback };
   for (const e of es) out = joinKnown(out, classify(cx, env, e));
   return out;

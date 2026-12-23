@@ -31,6 +31,7 @@ import { spellingsOf } from '../../spelling-plan.js';
 import { isModuleOwnedStructUniform } from '../../spelling-uniform-blocks.js';
 import { emitGlslEntry } from './entry.js';
 import type { GlslEmitOptions } from './options.js';
+import { nameTable } from '../../name-table.js';
 
 function emitGlslUbo(
   b: BindingDecl,
@@ -153,13 +154,15 @@ function assembleGlslParts(
   ];
   const parts: string[] = [];
 
+  const pins = nameTable(opts?.overrideValues);
+
   // Why: the GLSL preprocessor's `#if` evaluates integer constant expressions only, so an override is a `#define` that a runtime `if` reads and the compiler folds.
   const writtenOverrides = new Map([...overridePlan].map(([name, spelled]) => [spelled, name]));
   if (lowered.overrides?.length)
     parts.push(
       lowered.overrides
         .map((o) => {
-          const pinned = opts?.overrideValues?.[writtenOverrides.get(o.name) ?? o.name];
+          const pinned = pins[writtenOverrides.get(o.name) ?? o.name];
           return pinned !== undefined
             ? `#define ${o.name} ${glslEs300Backend.literal(pinned, o.type)}`
             : `#ifndef ${o.name}\n#define ${o.name} ${glslEs300Backend.literal(o.default, o.type)}\n#endif`;

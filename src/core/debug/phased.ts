@@ -18,20 +18,15 @@
 import { zeroOf, type CpuValue } from '../cpu-runtime.js';
 import { stageOf, workgroupShapeOf, type ModuleDecl } from '../ir/index.js';
 import { resolveWorkgroupShape } from '../ir/workgroup.js';
+import { nameTable } from '../name-table.js';
 import { sourceSpanOf } from '../ir/span.js';
 import { validateForCpu } from '../passes/host-lowering.js';
 import { autoVars } from '../passes/opt/index.js';
 import { froundF32 } from '../passes/precision.js';
 import { initialPrivates } from './privates.js';
 import { splitPhases, type PhaseCut, type PhasePlan } from '../passes/phase-split.js';
-import {
-  drain,
-  evalExpr,
-  makeCtx,
-  runFunction,
-  type JournalEntry,
-  type StepCtx,
-} from './interp.js';
+import { evalExpr, makeCtx, runFunction, type JournalEntry, type StepCtx } from './interp.js';
+import { drain } from './interp/drain.js';
 import { paramValue, type WorkgroupCount } from './dispatch.js';
 import { runPasses } from '../phase-schedule.js';
 import type { ConsoleSink } from '../console.js';
@@ -110,7 +105,7 @@ export function runPlan(
     for (let wy = 0; wy < nwg[1]; wy++) {
       for (let wx = 0; wx < nwg[0]; wx++) {
         const wid: Vec3 = [wx, wy, wz];
-        const shared: Record<string, CpuValue> = {};
+        const shared = nameTable<CpuValue>();
         for (const v of vars) {
           if (v.space === 'workgroup')
             shared[v.name] = zeroOf(v.type, base.structs, base.overrides);
@@ -158,9 +153,19 @@ export function runPlan(
         for (let i = journal.length - 1; i >= 0; i--) journal[i]!.undo();
         inv.log = journal;
       }
-      // The scatter, in invocation index order.
+      const successor = new Map<object, object>();
+      const holderNow = <T extends object>(holder: T): T => {
+        const passed = new Set<object>();
+        let at: object = holder;
+        while (successor.has(at) && !passed.has(at)) {
+          passed.add(at);
+          at = successor.get(at)!;
+        }
+        return at as T;
+      };
       for (const inv of runnable) {
-        for (const entry of inv.log) entry.redo();
+        for (const entry of inv.log) entry.redo(holderNow);
+        for (const { replaced } of inv.log) if (replaced) successor.set(...replaced);
         inv.log = [];
       }
     },

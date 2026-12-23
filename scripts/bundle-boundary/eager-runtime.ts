@@ -60,9 +60,13 @@ import { gzipSync } from 'node:zlib';
  *  were not measured for each module.
  *  Set to 8131 on 2026-12-23, the measured number, with #2718: the kernel loops on WebGL2 size their
  *  textures in `core/gl-texture-size.ts` and `core/gl-lost-context.ts`.
- *  Raised to 8137 on 2026-12-23 (host symbols in the IR, change 0209), the measured number. The
+ *  Raised to 8132 on 2026-12-23 (#2940), the measured number: the marker of a struct that the
+ *  compiler made is one more module that the compiler and the runtime share.
+ *  Raised to 8145 on 2026-12-23 (the third batch of fixes), the measured number: longer minified
+ *  names in the generated entry that loads the lazy chunks.
+ *  Raised to 8151 on 2026-12-23 (host symbols in the IR, change 0209), the measured number. The
  *  bytes were not measured for each module. */
-export const EAGER_SLACK_BYTES = 8137;
+export const EAGER_SLACK_BYTES = 8151;
 
 /** The most bytes of a module that only the eager chunk with the compiler holds. A module a
  *  runtime helper imports and the compiler uses more of brings a few hundred bytes. */
