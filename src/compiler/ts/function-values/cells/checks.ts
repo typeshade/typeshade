@@ -12,6 +12,7 @@ import { celledIn } from './registry.js';
 import { copiedCaptures, indexedCaptures, wantIndexed } from './requests.js';
 import { escapes, isWritten, writtenObjects, type Structs } from './objects.js';
 import { notOneObject } from './refusals.js';
+import { stillWhileHeld } from './still-while-held.js';
 
 function exportedNames(sourceFile: SourceFile): ReadonlySet<string> {
   return new Set(
@@ -31,22 +32,21 @@ export function settleShared(
   structs: Structs,
   diagnostics: TsCompilerDiagnostic[],
 ): Indexed {
+  const capturing = new Set(
+    [...copiedCaptures(), ...indexedCaptures()]
+      .filter((c) => c.name === 'this')
+      .map((c) => c.owner),
+  );
   const program: Program = {
     funcs: new Map(funcs.map((f) => [f.name, f])),
     structs,
-    written: writtenObjects(
-      funcs,
-      new Set(
-        [...copiedCaptures(), ...indexedCaptures()]
-          .filter((c) => c.name === 'this')
-          .map((c) => c.owner),
-      ),
-    ),
+    written: writtenObjects(funcs, capturing),
     held: new Set(functionValueNames().flatMap((s) => functionValueMembers(sourceFile, s))),
     exported: exportedNames(sourceFile),
   };
   for (const copy of copiedCaptures()) {
-    if (isWritten(copy.type, program.written, structs)) wantIndexed(sourceFile, copy);
+    if (!isWritten(copy.type, program.written, structs)) continue;
+    if (!stillWhileHeld(copy, program, capturing, sourceFile)) wantIndexed(sourceFile, copy);
   }
   const indexed: Indexed = new Map();
   for (const capture of indexedCaptures()) {

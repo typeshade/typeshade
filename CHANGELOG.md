@@ -618,6 +618,16 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A method of an object literal writes the caller's object** (#2902; OD-5, Rule 8.25). A method, a
+  getter, a setter or a nested function of an object literal that wrote an object parameter of the
+  function around it wrote a copy, with no diagnostic. Where
+  `const o = { bump(): void { p.k += 1.; } }` stands in `w(p: P)`, the caller's `p.k` stayed at 3 after
+  `o.bump()`, and TypeScript gives 4. The parameter takes the index of the caller's cell now, as a function value's does (change 0162). A
+  read of a parameter that is written after the literal exists follows the write in the same way. A
+  form that cannot hold the caller's object is `TS8099`, not supported yet: a field, an element or a
+  module variable of the caller, an exported function, a parameter that is also returned or assigned
+  as a whole, one that a method gives back, and one object that a call reaches two ways. A call of
+  `Math.min` beside a function `min` that takes a cell stays a call of the builtin.
 - **The hover text of `atomicStoreMax` and `atomicStoreMin` states where they run** (change 0194). It said that a WebGPU device without the `atomic-vec2u-min-max` feature, and WebGL2, are not supported yet. A `@compute` entry runs on both through added passes, with the same result.
 
 - **The uniformity analysis follows an object that a call writes, and a derivative that a helper returns** (part of #2584; Rules 8.5, 12.6). After `set(a, id.x)` or `a.add(id.x)`, a barrier under `if (a.n > 1)` passed both halves and Tint refused the WGSL; it is now TS8052, with the cause named. The same holds for a branch, in a function that writes its object parameter, on a field of that parameter. A `dpdx` after such a branch, or after a branch on a helper that returns a derivative (`if (change(1.5) > 0.25) { return …; }`), is now computed before the branch, where Tint refused the WGSL before. A write of a constant or a uniform keeps the object uniform, as Tint reads it. The analysis follows the order of the statements: an early `return` under a non-uniform condition reaches the writes after it, and a value that is overwritten before the `return` does not count, so two forms that were TS8052 and that Tint accepts are taken. A closure that writes an object, and a helper that takes the whole stage input, are followed too. The result of a recursive helper is non-uniform, since the WGSL hands it back in a module variable: a `dpdx` under `if (fact(g) > 1.)` is now computed before the branch, where Tint refused the WGSL. A derivative whose operand itself calls a recursive helper is TS8052, where `compile()` and the editor threw a `RangeError`. The condition and the body of an `else if` after a non-uniform condition are now non-uniform too, as the body of an `else` was.

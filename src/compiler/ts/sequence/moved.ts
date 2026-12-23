@@ -57,6 +57,16 @@ export function inTheUnitOf(original: Stmt, statement: Stmt): Stmt {
   return statement;
 }
 
+export function renameTemps(
+  node: Stmt | Expr,
+  renamed: (temp: string) => string | undefined,
+): void {
+  const { [INTO]: into, [UNIT]: unit, [FIRST]: first } = marks(node);
+  if (into !== undefined) marks(node)[INTO] = renamed(into) ?? into;
+  if (unit !== undefined) marks(node)[UNIT] = renamed(unit) ?? unit;
+  if (first !== undefined) marks(node)[FIRST] = first.map((name) => renamed(name) ?? name);
+}
+
 export function writesLanesOf(snapshot: string, statements: readonly Stmt[]): void {
   for (const s of statements) marks(s)[LANES] = snapshot;
 }

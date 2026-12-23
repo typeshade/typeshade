@@ -5,6 +5,7 @@ import { eachStmtExpr, mapChildren } from '../../../../core/ir/visit.js';
 import { classFunctionOf } from '../../lower/class-methods/model.js';
 import { optionalInner } from '../../optional/registry.js';
 import { isValueType } from '../captured.js';
+import { calledFunction } from './called.js';
 
 export type Structs = ReadonlyMap<string, StructDecl>;
 
@@ -27,13 +28,13 @@ export function reachedObjects(
   return out;
 }
 
-function rootName(e: Expr): string | undefined {
+export function rootName(e: Expr): string | undefined {
   let at = e;
   while (at.op === 'member' || at.op === 'index') at = at.base;
   return at.op === 'varref' || at.op === 'param' ? at.name : undefined;
 }
 
-const SELF = 'self_';
+export const SELF = 'self_';
 
 function staysInside(f: FuncDecl): boolean {
   let out = true;
@@ -59,14 +60,16 @@ function staysInside(f: FuncDecl): boolean {
 export function writtenObjects(
   funcs: readonly FuncDecl[],
   capturing: ReadonlySet<string>,
+  ownOf: (f: FuncDecl) => ReadonlySet<string> = () => new Set(),
 ): ReadonlySet<string> {
   const out = new Set<string>();
   for (const f of funcs) {
     const building =
       classFunctionOf(f)?.kind === 'ctor' && !capturing.has(f.name) && staysInside(f);
+    const own = ownOf(f);
     const walk = (s: Stmt): void => {
       if (s.s === 'assign' || s.s === 'assignOp') {
-        if (!(building && rootName(s.target) === SELF)) {
+        if (!own.has(rootName(s.target) ?? '') && !(building && rootName(s.target) === SELF)) {
           for (let at = s.target; at.op === 'member' || at.op === 'index'; at = at.base)
             out.add(typeKey(at.base.type));
         }
@@ -110,7 +113,7 @@ export function escapes(
     if (e.op === 'call') {
       e.args.forEach((a, i) => {
         if (rootName(a) !== name || isValueType(a.type)) return read(a, true);
-        const param = funcs.get(e.fn)?.params[i]?.name;
+        const param = funcs.get(calledFunction(e) ?? '')?.params[i]?.name;
         if (param === undefined || escapes(funcs, e.fn, param, seen)) out = true;
       });
       return;
