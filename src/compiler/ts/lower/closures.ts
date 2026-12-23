@@ -5,6 +5,7 @@ import type {
   FunctionDeclaration,
   FunctionExpression,
   Identifier,
+  MethodDeclaration,
   Node,
   SignatureDeclaration,
   SourceFile,
@@ -240,3 +241,6 @@ function useWithin(
   for (const root of roots) walk(root, own);
   return { captures, calls, usesThis };
 }
+
+export const readsByName = (fn: LocalFunctionLike | MethodDeclaration, decl: unknown): boolean =>
+  closureUse(fn as LocalFunctionLike, () => false).captures.some((c) => c.decl === decl);

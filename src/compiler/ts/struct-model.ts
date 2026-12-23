@@ -13,6 +13,7 @@ import type {
 } from 'typescript/ast';
 import type { StructDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
+import type { UnionField } from './tagged/hierarchy.js';
 import type { KeywordAccess } from './class-names/member-modifiers.js';
 
 export type StructSpelling = 'class' | 'interface' | 'type';
@@ -29,6 +30,7 @@ export interface ContractMethod {
 export type CollectedStruct = {
   readonly contract?: readonly ContractMethod[];
   readonly decl: StructDecl;
+  readonly unionFields?: readonly UnionField[];
   readonly packing: 'wgsl';
   readonly spelling: StructSpelling;
   readonly members?: ClassMembers;
@@ -61,6 +63,7 @@ export interface FieldInit {
   readonly name: string;
   readonly type: ShaderType;
   readonly init: Expression;
+  readonly typeArguments?: ReadonlyMap<string, ShaderType> | undefined;
 }
 
 export type FieldFunction = ArrowFunction | FunctionExpression;

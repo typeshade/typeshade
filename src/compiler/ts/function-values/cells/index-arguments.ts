@@ -2,6 +2,7 @@
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { u32T } from '../../../../core/ir/types.js';
 import { mapChildren, mapStmtExpr } from '../../../../core/ir/visit.js';
+import { isReadAtCall, readAtCall } from '../../sequence/moved.js';
 import { calledFunction } from './called.js';
 import { cellIndexName, freeName, nameCellIndexes, namesIn } from './index-names.js';
 import { cellKinds, cellRead, type CellKind } from './registry.js';
@@ -87,7 +88,9 @@ class IndexArguments {
       if (inner.op === 'varref' || inner.op === 'param') {
         const kind = held.get(inner.name);
         if (kind === undefined) return inner;
-        return cellRead(kind.type, { op: 'varref', type: u32T, name: cellIndexName(inner.name) });
+        const name = cellIndexName(inner.name);
+        const place = cellRead(kind.type, { op: 'varref', type: u32T, name });
+        return isReadAtCall(e) ? readAtCall(place) : place;
       }
       const callee = this.byName.get(calledFunction(inner) ?? '');
       if (inner.op !== 'call' || callee === undefined) return inner;

@@ -44,6 +44,7 @@ export function createLinkSymbols(link: LinkProject): LinkSymbols {
   });
   const ownedPaths = new Set(link.virtualFiles.programNames);
   const declarations = new Map<Symbol, readonly Node[]>();
+  const moduleExports = new Map<Symbol, readonly Symbol[]>();
   const scopes = new Map<ProgramFile, ReadonlyMap<string, Symbol>>();
 
   const declarationsOf = (symbol: Symbol): readonly Node[] => {
@@ -62,7 +63,14 @@ export function createLinkSymbols(link: LinkProject): LinkSymbols {
     },
     shorthandValueOf: (node) => checker.getShorthandAssignmentValueSymbol(node),
     exportTargetOf: (specifier) => checker.getExportSpecifierLocalTargetSymbol(specifier),
-    exportsOf: (module) => checker.getExportsOfModule(module),
+    exportsOf(module) {
+      let found = moduleExports.get(module);
+      if (found === undefined) {
+        found = checker.getExportsOfModule(module);
+        moduleExports.set(module, found);
+      }
+      return found;
+    },
     exportNamed: (module, name) => module.getExports().get(escapeLeadingUnderscores(name)),
     immediateAliasOf: (symbol) => checker.getImmediateAliasedSymbol(symbol),
     resolveAlias(symbol) {

@@ -1,3 +1,4 @@
+import { runningFirst } from '../sequence/moved.js';
 import { userCallExpr } from './caller-decided.js';
 import type { CallExpression, Expression, NewExpression, SourceFile } from 'typescript/ast';
 import { isCallExpression, isIdentifier, isNewExpression } from 'typescript/ast/is';
@@ -18,7 +19,6 @@ import { pushDiag } from './push-diag.js';
 import { TS_CODES } from '../codes.js';
 import { calledShapeOf, declaresParamDefault, requiredParamCount } from './param-defaults.js';
 import { defaultInScope, refuseHiddenReference } from './default-readers.js';
-import { noteReference } from '../sequence/references.js';
 import { refuseUnsupportedDefault } from './local-default-reads.js';
 import { absentLiteral, absentOf, isOptional, optionalInner, presentOf } from '../optional.js';
 import { holdsDoubles } from '../widen-to-double.js';
@@ -226,7 +226,7 @@ export function lowerUserCall(
     const argNode = written[i - leading.length]!;
     const want = decl.params[i]!.type;
     args[i] = retargetIntLitCtx(args[i]!, argNode, want);
-    args[i] = readonlyClassUpcast(args[i]!, want, scope, sourceFile);
+    args[i] = readonlyClassUpcast(args[i]!, want, argNode, scope, sourceFile);
     args[i] = reportIntLitRange(args[i]!, argNode, want, sourceFile, diagnostics) ?? args[i]!;
     if (!isOptional(want) && refuseOptionalUse(args[i], argNode, sourceFile, diagnostics))
       return undefined;
@@ -248,10 +248,9 @@ export function lowerUserCall(
       return undefined;
     }
   }
-  for (const [i, arg] of args.entries())
-    if (i < supplied) noteReference(arg, written[i - leading.length], sourceFile);
   const call = userCallExpr(decl, args, node, sourceFile);
-  return wrapHandedResult(call, node, scope, sourceFile, diagnostics);
+  const result = wrapHandedResult(call, node, scope, sourceFile, diagnostics);
+  return result === undefined ? undefined : runningFirst(result, hoisted ?? []);
 }
 
 function wrapHandedResult(

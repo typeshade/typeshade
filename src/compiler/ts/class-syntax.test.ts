@@ -1684,7 +1684,7 @@ describe('a field that holds a function (Rule 8.16)', () => {
       `${M} A static field holding a function is a static method: write "static f(...) { ... }".`,
     );
     expect(only(C('f = <T>(v: T): T => v'))).toBe(
-      `${M} "A.f" takes type parameters, and a method does not; write it as a generic function of the module.`,
+      `${M} "A.f" is a field that holds a generic function, which is not supported yet; write it as a generic method of the class.`,
     );
     expect(errorsOf(C('f = () => this.x'))).toEqual([]);
     expect(only(C('f = async (): Promise<f32> => 1.'))).toBe(

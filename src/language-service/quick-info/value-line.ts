@@ -25,7 +25,11 @@ function typeWithConstraint(view: ProgramView, type: Type, node: Node): string {
   return constraint === undefined ? text : `${text} extends ${constraint}`;
 }
 
-export function valueLine(view: ProgramView, subject: Subject, word: string): FunctionLine {
+export function valueLine(
+  view: ProgramView,
+  subject: Subject,
+  word: string,
+): FunctionLine & { readonly valueName: string } {
   const { node, symbol } = subject;
   const type = view.checker.getTypeOfSymbolAtLocation(symbol, node);
   const call = invokingCallOf(node);
@@ -36,8 +40,10 @@ export function valueLine(view: ProgramView, subject: Subject, word: string): Fu
       : `${calledText(subject, call, true) ?? signatureText(view, called.signature, node, true)}${overloadsText(called.all)}`;
   const name =
     subject.aliasName ?? pickLineName(view, node, symbol) ?? nameText(view, symbol, node);
+  const valueName = `${word} ${name}`;
   return {
-    text: `${word} ${name}: ${shown}`,
+    text: `${valueName}: ${shown}`,
+    valueName,
     signature: called?.signature,
   };
 }

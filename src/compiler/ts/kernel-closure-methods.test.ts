@@ -50,6 +50,14 @@ describe('an array method on a captured array in a closure of a kernel function 
     );
   });
 
+  it.each([
+    ['forEach', 'xs.forEach((x) => { c = c + (mb(x) ?? 0.); }); out[i] = c;'],
+    ['reduce', 'out[i] = xs.reduce((a, x) => { const p = c + (mb(x) ?? 0.); return a + p; }, 0.);'],
+  ])('keeps the order of a moved call in the function that %s is handed', (_name, body) => {
+    const mb = 'const mb = (d: f32): f32 | undefined => { c += d; return c; };';
+    agrees(kernel(`let c = 1.; ${mb} ${body}`), args);
+  });
+
   it('writes a captured local through the function that the method is handed', () => {
     const source = program(
       kernel(`let sum = 0.;

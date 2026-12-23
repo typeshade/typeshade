@@ -71,10 +71,22 @@ export const NAME_MISTAKES: readonly SameMistake[] = [
   },
   {
     typescript: 2339,
-    typeshade: new Set(['TS8022', 'TS8035', 'TS8099']),
+    typeshade: new Set(['TS8022', 'TS8035', 'TS8099', 'TS8002']),
     reason:
       'A member the value does not have: a swizzle out of range, a field, a method or a static ' +
       'not declared, or a method of an array that the compiler refuses by name (`xs.reverse()`).',
+  },
+  {
+    typescript: 2313,
+    typeshade: new Set(['TS8002']),
+    reason: 'A type parameter whose constraint leads back to it.',
+  },
+  {
+    typescript: 2576,
+    typeshade: new Set(['TS8022', 'TS8035']),
+    reason:
+      'The same, for a static member read or called on a value of the class, where the ' +
+      'compiler says that the member is static.',
   },
   {
     typescript: 2551,

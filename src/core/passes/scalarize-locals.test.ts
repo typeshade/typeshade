@@ -192,3 +192,41 @@ describe('a producer loop with a local of its own is expanded (issue 2218)', () 
     expect(loopsOf(restructureCalls(result.module), /_fused$/)).toBe(1);
   });
 });
+
+describe('a local that a call takes as a place stays one variable', () => {
+  const CLASSES = `function md(x: f32): f32 { return x - floor(x / 251.) * 251.; }
+class A { v: f32 = 3.; e: f32 = 0.; constructor() { this.e = this.v * 7.; }
+  q(x: f32): f32 { return x - 8.; } m0(x: f32): f32 { return md(this.q(4.) + this.q(4.)); } }
+class B extends A { w: f32 = 1.; }
+function up(o: A, x: f32): f32 { return o.m0(x); }`;
+  const placesTaken = (wgsl: string): string[] =>
+    [...wgsl.matchAll(/&(\w+)(\()?/g)].filter((m) => m[2] !== undefined).map((m) => m[1]!);
+
+  it.each([
+    [
+      'an initializer beside a constructor that the author wrote',
+      `function ap(f: (a: f32) => f32, x: f32): f32 { return f(x); }\n${CLASSES.replace(
+        'e: f32 = 0.; constructor() { this.e = this.v * 7.; }',
+        'e: f32 = ap((z: f32): f32 => z * 7. + this.v, 7.); constructor() {}',
+      )}`,
+    ],
+    [
+      'a field initializer with an arrow function',
+      CLASSES.replace(
+        'e: f32 = 0.; constructor() { this.e = this.v * 7.; }',
+        'e: f32 = ap((z: f32): f32 => z * 7. + this.v, 7.);',
+      ).replace(
+        'class A',
+        'function ap(f: (a: f32) => f32, x: f32): f32 { return f(x); }\nclass A',
+      ),
+    ],
+  ])('in %s', (_, classes) => {
+    const { result } = bothTake(`"use typeshade"
+${classes}
+export function t(): f32 { let a = new A(); let tr = a.m0(9.); tr = md(tr * 31. + up(new A(), 7.)); tr = md(tr * 31. + up(new B(), 4.)); return tr; }
+@fragment export function fs(uv: location<0, vec2>): vec4 { return vec4(t(), 0., 0., 1.); }
+`);
+    expect((compileModule(result.module).fns['t'] as () => number)()).toBe(88);
+    expect(placesTaken(result.wgsl!)).toEqual([]);
+  });
+});

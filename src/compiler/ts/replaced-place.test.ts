@@ -38,6 +38,8 @@ function maybe(): f32 | undefined { ga = [31., 41.]; return 7.; }
 function maybeInner(): Inner | undefined { ga = [31., 41.]; return { a: [7., 8.] }; }
 function maybeVector(): f32 | undefined { gv = vec2(31., 41.); return 7.; }
 function madeList(): array<f32, 2> { ga = [31., 41.]; return [5., 7.]; }
+function writesInner(p: Inner): f32 { p.a[0] += 1.; return p.a[0]; }
+function readsInner(p: Inner): f32 { return p.a[0]; }
 function none(): f32 | undefined { return undefined; }
 function isNew(): bool { ga = [31., 41.]; return true; }
 function one(x: f32): f32 { return x; }
@@ -84,6 +86,16 @@ const REFUSED: readonly (readonly [string, string, string])[] = [
     'a nested field whose holder goes',
     `${LOCAL} s.inner.a[1] = newInner(s);`,
     ofObject('s.inner.a[1]'),
+  ],
+  [
+    'a call that chooses the function that is called',
+    'ga[1] = (isNew() ? writesInner : readsInner)({ a: [1., 2.] });',
+    ofObject('ga[1]'),
+  ],
+  [
+    'such a call in the index',
+    'ga[i32((isNew() ? writesInner : readsInner)({ a: [1., 2.] })) - 1] = 5.;',
+    ofObject('ga[i32((isNew() ? writesInner : readsInner)({ a: [1., 2.] })) - 1]'),
   ],
   ['a parameter passed on', `${LOCAL} s.a[1] = passOn(s);`, ofObject('s.a[1]')],
   ['a method', `${LOCAL} s.a[1] = s.renew();`, ofObject('s.a[1]')],

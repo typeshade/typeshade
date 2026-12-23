@@ -4,6 +4,7 @@ import { u32T, type ShaderType } from '../../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { mapBlock, rangeOf, type ForStmt } from '../../../../core/passes/kernel-lower-ir.js';
 import { localsWrittenIn } from '../../../../core/passes/opt/expr-utils.js';
+import { inTheUnitOf } from '../../sequence/moved.js';
 import { freeParamName } from './length.js';
 import type { MadeSource } from './registry.js';
 
@@ -102,14 +103,19 @@ export function markWrites(
     let idx = st.target.idx;
     if (movesIndex(st)) {
       const once = freeParamName(stub, `${at}${String(bound++)}`);
-      lead.push({ s: 'let', name: once, expr: idx, ...span });
+      lead.push(inTheUnitOf(st, { s: 'let', name: once, expr: idx, ...span }));
       idx = { op: 'varref', type: idx.type, name: once };
     }
     const base = { op: st.target.base.op as 'param', type: MARKS, name };
     return [
       ...lead,
       { ...st, target: { ...st.target, idx } },
-      { s: 'assign', target: { op: 'index', type: u32T, base, idx }, expr: one, ...span },
+      inTheUnitOf(st, {
+        s: 'assign',
+        target: { op: 'index', type: u32T, base, idx },
+        expr: one,
+        ...span,
+      }),
     ];
   });
   (stub.params as FuncDecl['params'][number][]).push({ name, type: MARKS, mode: 'inout' });
