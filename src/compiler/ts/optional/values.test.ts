@@ -19,6 +19,10 @@ const UNSET = 'let k: f32 | undefined = 2.; const cl = (): void => { k = undefin
 
 const PASSED: readonly (readonly [string, string])[] = [
   [
+    'an integer field on the left of ??, beside a written integer',
+    'const w: { i: i32 | undefined } = { i: 1 }; w.i = 2; const cl = (): void => { w.i = undefined; }; cl(); return f32(w.i ?? 7) + f32(w.i ?? 3 + 4) * 10.;',
+  ],
+  [
     'a value with no null, where undefined is expected',
     'const xs: array<f32 | null, 2> = [1., null]; const u = xs[0]; if (u === null) { return 1.; } return ou(u);',
   ],
@@ -80,7 +84,18 @@ const PASSED: readonly (readonly [string, string])[] = [
   ],
 ];
 
+const LIST =
+  'const w: { a: array<f32, 2> | undefined } = { a: [5., 6.] }; if (w.a === undefined) { return 0.; } ';
+
 const KEPT: readonly (readonly [string, string])[] = [
+  [
+    'a list on the left of ??, which a later index writes',
+    `${LIST}const ix = (): u32 => { if (w.a !== undefined) { w.a[1] = 8.; } return 1; }; return (w.a ?? [1., 2.])[ix()];`,
+  ],
+  [
+    'a list on the left of ?? in a for...of',
+    `${LIST}let s = 0.; for (const q of w.a ?? [1., 2.]) { s = s * 10. + q; } return s;`,
+  ],
   [
     'beside a call in ===',
     'let c = 0.; const inc = (): f32 => { c += 1.; return c; }; const w = new W(); w.o = 2.; const cl = (): void => { w.o = undefined; }; cl(); const r = w.o === inc(); return c * 10. + (r ? 1. : 2.);',

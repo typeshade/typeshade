@@ -26,7 +26,8 @@ import {
 } from '../../optional.js';
 import { retargetIntLitCtx } from '../../lit-coerce.js';
 import { refuseReadonlyWrite } from '../class-access.js';
-import { peek } from '../peek.js';
+import { isObjectType } from '../../new-object.js';
+import { peeking } from '../peek.js';
 import { pushDiag } from './diagnostic.js';
 import { anOf } from './sentences.js';
 import { bindIndexes } from '../statement/bind-indexes.js';
@@ -40,8 +41,22 @@ function givesAValue(
 ): boolean {
   if (absentLiteral(node) !== undefined || optionalBindingOf(node, scope) !== undefined)
     return false;
-  const type = peek(node, sourceFile, scope, want)?.type;
+  const type = peeking(scope, (unsaid) => {
+    const value = scope.lower.expression(node, sourceFile, scope, unsaid, want);
+    return value && retargetIntLitCtx(value, node, want).type;
+  });
   return type !== undefined && typeKey(type) === typeKey(want);
+}
+
+function leftOf(
+  node: BinaryExpression,
+  read: Expr,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): Expr {
+  if (isObjectType(read.type)) return read;
+  const whole = withItsState(read, node.left);
+  return whole === read || givesAValue(node.right, sourceFile, scope, read.type) ? whole : read;
 }
 
 export function lowerNullish(
@@ -53,9 +68,7 @@ export function lowerNullish(
 ): Expr | undefined {
   const read = lowerOptionalOperand(node.left, sourceFile, scope, diagnostics);
   if (read === undefined) return undefined;
-  const left = givesAValue(node.right, sourceFile, scope, read.type)
-    ? withItsState(read, node.left)
-    : read;
+  const left = leftOf(node, read, sourceFile, scope);
   const inner = optionalInner(left.type);
   if (inner === undefined) {
     scope.withoutTrace(() => scope.lower.expression(node.right, sourceFile, scope, [], left.type));
