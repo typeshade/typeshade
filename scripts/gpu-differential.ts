@@ -84,7 +84,7 @@
 //
 // THE F64 ARM. `f64-forms-arm.ts` runs every operation of the emulated double in both flavors, on
 // WebGPU and on WebGL2, and holds each result to JavaScript's doubles within the bounds of
-// surface §39.
+// surface §39. It runs in a process of its own beside the other arms.
 //
 // THE CLASS ARM. `class-arm.ts` writes a twin module for each exported class of the examples and
 // of `journeys/class-twins/`, and holds each member a host could call, as an entry's local and as
@@ -133,6 +133,7 @@
 // failure names the seed of the kernel function, the chain or the module, which is the seed
 // `generateKernelModule`, `generateChain` or `generateModule` takes to build it again.
 
+import { spawn } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { chromium, type Page } from 'playwright';
@@ -2926,16 +2927,8 @@ async function chainArm(page: Page): Promise<number> {
   return failures;
 }
 
-async function main(): Promise<number> {
+async function run(arms: ReadonlySet<string>): Promise<number> {
   const browserSettings = gateBrowserSettings(process.env);
-  // `TYPESHADE_DIFF_ARMS=libm,f64,kernel,glkernel,chain,glsl,compute,common,class,failure,resource`
-  // runs a subset; every arm by default.
-  const arms = new Set(
-    (
-      process.env['TYPESHADE_DIFF_ARMS'] ??
-      'libm,f64,kernel,glkernel,chain,glsl,compute,common,class,failure,resource'
-    ).split(','),
-  );
   // The libm (change 0042, milestone 1a): its JavaScript form on this script's engine, held to
   // the file of seeded inputs and hashed results that the unit test holds it to in Node. It
   // needs no browser, so it runs first.
@@ -3005,6 +2998,41 @@ async function main(): Promise<number> {
     }
   }
   return failures === 0 ? 0 : 1;
+}
+
+/** This gate with `arms` alone, in a process of its own; its exit code. */
+const inAnotherProcess = (arms: string): Promise<number> =>
+  new Promise((done) => {
+    const child = spawn(process.execPath, [...process.execArgv, ...process.argv.slice(1)], {
+      env: { ...process.env, TYPESHADE_DIFF_ARMS: arms },
+      stdio: 'inherit',
+    });
+    child.once('error', (error) => {
+      console.error(`FAIL  the process of the ${arms} arm did not start`, error);
+      done(1);
+    });
+    child.once('close', (code) => done(code ?? 1));
+  });
+
+async function main(): Promise<number> {
+  // `TYPESHADE_DIFF_ARMS=libm,f64,kernel,glkernel,chain,glsl,compute,common,class,failure,resource`
+  // runs a subset; every arm by default.
+  const arms = new Set(
+    (
+      process.env['TYPESHADE_DIFF_ARMS'] ??
+      'libm,f64,kernel,glkernel,chain,glsl,compute,common,class,failure,resource'
+    ).split(','),
+  );
+  if (!arms.has('f64') || arms.size === 1) return run(arms);
+  // The f64 arm waits for the shader compilers of its browser, and the oracles of the other arms
+  // hold the one thread of this process for minutes. Side by side they take the time of the longer.
+  arms.delete('f64');
+  const f64Arm = inAnotherProcess('f64');
+  try {
+    return Math.max(await run(arms), await f64Arm);
+  } finally {
+    await f64Arm;
+  }
 }
 
 process.exitCode = await main();
