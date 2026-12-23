@@ -49,6 +49,7 @@ import { checkPlaceWritable, TAKE_THE_OBJECT } from './statement/writable.js';
 import { partAtOnce, partsReadOf, stepsOfPlace, type Steps } from './place-parts.js';
 import { canRunAhead } from './hoist-order.js';
 import { refuseLostObjectWrites } from './caller-object-writes.js';
+import { checkModuleCopies } from './module-copies/report.js';
 import { placedReadOf } from '../written-context.js';
 import { writeSentence } from '../link/plain/sentences.js';
 
@@ -238,6 +239,7 @@ export function checkReferenceAliases(
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   refuseLostObjectWrites(funcs, fallbackOf, sourceFile, diagnostics);
+  checkModuleCopies(funcs, vars, shownOf, fallbackOf, sourceFile, diagnostics);
   if (!funcs.some((f) => f.params.some((p) => p.mode === 'inout'))) return;
   const module = { funcs, bindings, vars, structs: [], consts: [] } as unknown as ModuleDecl;
   const reads = fnReads(module);

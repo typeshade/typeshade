@@ -57,7 +57,7 @@ import { isOverrideType } from './overrides.js';
 import { moduleVarSpace } from './module-vars.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
-import { localFunctionOf } from './lower/local-functions/model.js';
+import { isFunctionConstant } from './function-constants/reference.js';
 import { isMixinApplication } from './mixins.js';
 import { mathDeclarationOf } from './math-binding.js';
 import { writtenStaticFields } from './class-names.js';
@@ -93,7 +93,7 @@ export function collectModuleConsts(
       const shadowed = shadowedStaticFields(stmt);
       for (const member of stmt.members) {
         if (!isPropertyDeclaration(member) || !isStaticMember(member)) continue;
-        if (holdsFunction(member)) continue;
+        if (holdsFunction(member) || isFunctionConstant(member)) continue;
         if (shadowed.has(member)) continue;
         const name = writtenMemberName(member.name);
         if (name === undefined) continue;
@@ -164,7 +164,7 @@ export function collectModuleConsts(
         continue;
       }
       if (moduleVarSpace(decl.type) !== undefined) continue;
-      if (localFunctionOf(decl) !== undefined) continue;
+      if (isFunctionConstant(decl)) continue;
       if (decl.initializer !== undefined && isStageCall(decl.initializer)) continue;
       if (isMixinApplication(decl)) continue;
       const c = lowerOne(
@@ -187,7 +187,7 @@ export function collectModuleConsts(
 
 type ConstSite = VariableDeclaration | PropertyDeclaration;
 
-function lowerOne(
+export function lowerOne(
   decl: ConstSite,
   sourceFile: SourceFile,
   scope: LoweringScope,

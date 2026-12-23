@@ -1,6 +1,6 @@
 // Verifies: Rule 8.17 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
-import { bothHalves, bothRefuse, bothTake } from '../../../../testing/both-halves.js';
+import { bothHalves, bothTake } from '../../../../testing/both-halves.js';
 import { compileModule } from '../../../../core/oracle.js';
 import { compileModuleJs } from '../../../../core/cpu-codegen.js';
 
@@ -58,20 +58,6 @@ describe('a const inside a function with a function type on it (change 0162, par
   });
   it('is a "let" that another function is assigned to', () => {
     agrees('let g: F = (a) => a; g = sq; return vec4(g(3.), 0., 0., 1.);', [9, 0, 0, 1]);
-  });
-  it('stays refused where the function reads the const itself', () => {
-    bothRefuse(
-      `${head}@fragment export function fs(): vec4 { const g: F = (a) => a > 0. ? g(a - 1.) : 7.; return vec4(g(2.)); }`,
-      'TS8020',
-      '"g" calls itself, and a const written with a function type holds a value that cannot read itself yet (change 0162): leave the type off the const and write the types on the function.',
-    );
-  });
-  it('stays refused at the top of a module', () => {
-    bothRefuse(
-      `${head}const g: F = (a) => a; @fragment export function fs(): vec4 { return vec4(g(1.)); }`,
-      'TS8020',
-      '"g" is a function; its types are written on its own parameters and after them, not as a type on the const.',
-    );
   });
 });
 

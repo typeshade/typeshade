@@ -21,6 +21,7 @@ import {
 } from './abstract-const.js';
 import type { NamedRead, QuotientAt } from './named-read.js';
 import { foldNumericLit } from './fold-numeric-lit.js';
+import { retargetLength } from './length-read.js';
 import { retypedSelect, selectArmNodes, stripParens } from './select-arms.js';
 import { outOfRangeInArithmetic } from './out-of-range-arithmetic.js';
 import { fitsTarget, intLiteralRangeMessage, isIntScalar } from './int-range.js';
@@ -567,9 +568,8 @@ export function retargetIntLitCtx(
 export function retargetDeclaredIntLit(expr: Expr, node: Expression, target: ShaderType): Expr {
   const byContext = retargetIntLitCtx(expr, node, target);
   if (byContext !== expr || !isIntScalar(target) || isKindlessBitwise(expr)) return byContext;
-  if (expr.op !== 'lit' || typeof expr.value !== 'number') return expr;
-  if (!fitsTarget(expr.value, target)) return expr;
-  return { op: 'lit', type: target, value: expr.value };
+  if (expr.op !== 'lit' || typeof expr.value !== 'number') return retargetLength(expr, target);
+  return fitsTarget(expr.value, target) ? { op: 'lit', type: target, value: expr.value } : expr;
 }
 
 export function outOfRangeIntLit(

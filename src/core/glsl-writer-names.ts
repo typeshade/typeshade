@@ -18,6 +18,17 @@ export const GLSL_BIT_HELPERS = [
 
 export const GLSL_STORAGE_FETCH_HELPERS = ['_sfetch', '_sfetchU', '_sfetchI'] as const;
 
+export const GLSL_BIT_FORMAT_HELPERS = [
+  '_pack4x8unorm',
+  '_pack4x8snorm',
+  '_unpack4x8unorm',
+  '_unpack4x8snorm',
+  '_ldexp',
+  '_quantizeF16',
+] as const;
+
+export const GLSL_BIT_FORMAT_PARAMETERS = ['_fv', '_fe'] as const;
+
 export const GLSL_KERNEL_AND_STAGE_GLOBALS = [
   GL_START,
   GL_FIRST_INSTANCE,
@@ -28,5 +39,7 @@ export const GLSL_WRITER_DECLARED: readonly string[] = [
   ...GLSL_INT_HELPERS,
   ...GLSL_BIT_HELPERS,
   ...GLSL_STORAGE_FETCH_HELPERS,
+  ...GLSL_BIT_FORMAT_HELPERS,
+  ...GLSL_BIT_FORMAT_PARAMETERS,
   ...GLSL_KERNEL_AND_STAGE_GLOBALS,
 ];

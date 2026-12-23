@@ -256,8 +256,9 @@ export function run(): f32 { let b = new B(); b.bump(); return b.x }${TAIL}`);
       `${M} A static block runs when the class is defined, and a shader has no such moment. Give each static field its value where it is declared.`,
     );
     expect(errorsOf(C('  f = (): f32 => 1.'))).toEqual([]);
-    expect(only(C('  static f = (): f32 => 1.'))).toBe(
-      `${M} A static field holding a function is a static method: write "static f(...) { ... }".`,
+    expect(errorsOf(C('  static f = (): f32 => 1.'))).toEqual([]);
+    expect(only(C('  static f = (): f32 => 1.; static g(): void { C.f = C.f; }'))).toBe(
+      `${M} Static field "C.f" holds a function and the program writes it, so it is a variable of the module, and a module variable that holds a function is not supported yet.`,
     );
     expect(only(C('  constructor() { this.x = 1. }\n  constructor(a: f32) { this.x = a }'))).toBe(
       `${M} "C" declares two constructors; a shader function has one body.`,

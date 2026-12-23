@@ -213,7 +213,7 @@ function emitLeaf(
         throw new Error(`typeshade/emit: "${e.fn}" is CPU-only and has no shader spelling`);
       }
       // A registry spelling that splices an argument into a tighter position — `mod`'s
-      // `/` operand, `pack4x8unorm`'s `.x` base — needs it as a PRIMARY: at the loose
+      // `/` operand, the operand of `~` — needs it as a PRIMARY: at the loose
       // argument precedence a minimally-parenthesized `a + b` re-associates inside the
       // template, changing the parse (X-GIS #2350). The registry declares which entries do
       // that; `base` is the same ATOM rendering `.field` / `[i]` already demand, and

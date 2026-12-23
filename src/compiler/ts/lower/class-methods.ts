@@ -1,45 +1,35 @@
 // Why: the emitted object is `self_`, not `self`: Tint refuses `self`, a WGSL reserved word.
 
 import { SyntaxKind } from 'typescript/ast';
-import type {
-  AccessorDeclaration,
-  ClassLikeDeclaration,
-  Identifier,
-  SourceFile,
-} from 'typescript/ast';
+import type { AccessorDeclaration, SourceFile } from 'typescript/ast';
 import {
   canHaveDecorators,
-  findAncestor,
   isClassLikeDeclaration,
   isDecorator,
   isFunctionExpression,
-  isIdentifier,
   isMethodDeclaration,
-  isParameterPropertyDeclaration,
 } from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { structT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import type { CollectedStruct, FieldInit } from '../struct-model.js';
+import type { CollectedStruct } from '../struct-model.js';
 import { authorTypeText } from '../context.js';
 import { qualifiedParts } from '../namespaces.js';
 import { pushTypeArguments } from '../generics.js';
 import { writtenInstanceArgs } from '../generic-structs.js';
 import { spanOf } from '../span.js';
-import { parseParams } from './function-signature/parameters.js';
 import { recordParamDefaults } from './param-defaults.js';
-import { functionParams } from './function-types.js';
 import { buildsCallerClass } from '../class-names/static-this.js';
 import { returnsThis } from '../class-names/method-shape.js';
 import type { ClassFunction } from './class-methods/model.js';
-import { methodFnName, ctorFnName, registry, collided } from './class-methods/model.js';
+import { methodFnName, registry, collided } from './class-methods/model.js';
 import { pushDiag } from './class-methods/push-diag.js';
 import { ancestorsOf } from './class-methods/super-refs.js';
 import type { ClassBody } from './class-methods/collected-types.js';
 import { mutatingBodiesOfAll } from './class-methods/mutation-analysis.js';
-import { effectiveMembers, effectiveCtor } from './class-methods/effective-members.js';
+import { effectiveMembers } from './class-methods/effective-members.js';
 import { callerClassRefusal, accessorSignature } from './class-methods/accessor-signatures.js';
 import { literalClassShown } from '../object-classes/registry.js';
 import { takesWidthCopies } from '../implicit-parameters.js';
@@ -48,7 +38,6 @@ import {
   namesConstructed,
   callsSuper,
   returnsBuiltThis,
-  ctorSuperMethods,
   superCtorOf,
 } from './class-methods/constructor-analysis.js';
 import {
@@ -58,6 +47,9 @@ import {
   ownParameters,
 } from '../structs/field-function.js';
 import { methodSignature } from './class-methods/method-signature.js';
+import { baseConstructorsOf } from './class-methods/base-constructors.js';
+import { reportEarlyFields } from './class-methods/early-fields.js';
+import { constructorFunction } from './class-methods/constructor-function.js';
 
 function writtenClass(struct: CollectedStruct): string {
   if (struct.classNode === undefined) return struct.decl.name;
@@ -66,6 +58,9 @@ function writtenClass(struct: CollectedStruct): string {
   const args = writtenInstanceArgs(struct.decl.name, struct.classNode.getSourceFile());
   return `${base}<${args ?? [...struct.binding.values()].map(authorTypeText).join(', ')}>`;
 }
+
+const isExportedClass = ({ classNode }: CollectedStruct): boolean =>
+  classNode?.modifiers?.some((m) => m.kind === SyntaxKind.ExportKeyword) === true;
 
 export function collectClassFunctions(
   structs: readonly CollectedStruct[],
@@ -84,7 +79,13 @@ export function collectClassFunctions(
     if (target !== undefined) superTargets.add(target.fn);
   }
   const reported = new Set<string>();
-  const effectiveOf = new Map(structs.map((s) => [s.decl.name, effectiveMembers(s, byName)]));
+  const basesOf = new Map(structs.map((s) => [s.decl.name, baseConstructorsOf(s, byName)]));
+  const effectiveOf = new Map(
+    structs.map((s) => [
+      s.decl.name,
+      effectiveMembers(s, byName, basesOf.get(s.decl.name)!.specialized),
+    ]),
+  );
   const bodiesOf = (struct: CollectedStruct): readonly ClassBody[] => {
     const effective = effectiveOf.get(struct.decl.name)!;
     const own =
@@ -100,7 +101,6 @@ export function collectClassFunctions(
     try {
       const name = struct.decl.name;
       const selfT = structT(name);
-      const members = struct.members;
       const effective = effectiveOf.get(name)!;
       const bodies = bodiesOf(struct);
       const mutating = mutatingOf.get(name)!;
@@ -223,10 +223,12 @@ export function collectClassFunctions(
         (stub as { nameSpan?: SourceSpan }).nameSpan = spanOf(sourceFile, memberNameOf(method));
         const copied =
           half === undefined &&
+          !('apply' in signature) &&
           (takesWidthCopies(method) ||
             (usesOwnTypeParameter(method) && !('callerClass' in signature)));
         if (fnAt.size === 0 && !copied)
           recordParamDefaults(stub, ownParameters(method), isStatic ? 0 : 1);
+        if ('apply' in signature) signature.apply?.(stub);
         const cf: ClassFunction = {
           stub,
           kind: isStatic ? 'static' : 'method',
@@ -271,98 +273,26 @@ export function collectClassFunctions(
         }
         out.push(cf);
       }
-      const fieldInits = effective.fieldInits;
-      const found =
-        struct.abstract && !superTargets.has(ctorFnName(name))
-          ? struct.members?.ctor
-            ? { node: struct.members.ctor, owner: struct }
-            : undefined
-          : effectiveCtor(struct, byName);
-      const ctor = found?.node;
-      if (struct.abstract && ctor === undefined) continue;
-      if (ctor === undefined && fieldInits.length === 0 && !constructed.has(name)) continue;
-      const shown = `new ${writtenClass(struct)}`;
-      pushTypeArguments(found?.owner.binding);
-      const ctorFnAt = ctor ? functionParams(ctor) : new Set<number>();
-      const params = ctor
-        ? parseParams(
-            ctor.parameters.filter((_, i) => !ctorFnAt.has(i)),
-            sourceFile,
-            diagnostics,
-            structs,
-            undefined,
-            { owner: shown, forbidSelf: true, references: true },
-          )
-        : [];
-      if (!params) {
-        refused?.add(ctorFnName(name));
-        continue;
+      const bases = basesOf.get(name)!;
+      if (!struct.abstract && (constructed.has(name) || isExportedClass(struct))) {
+        reportEarlyFields(bases, sourceFile, diagnostics, reported);
       }
-      const stub: FuncDecl = { name: ctorFnName(name), params, ret: selfT, body: [] };
-      if (ctor && ctorFnAt.size === 0) recordParamDefaults(stub, ctor.parameters);
-      const propNames = new Set(
-        (ctor?.parameters ?? [])
-          .filter((p) => isParameterPropertyDeclaration(p, ctor!) && isIdentifier(p.name))
-          .map((p) => (p.name as Identifier).text),
-      );
-      const paramProps = params
-        .filter(
-          (p) =>
-            propNames.has(p.name) &&
-            struct.decl.fields.some(
-              (f) => f.name === p.name && typeKey(f.type) === typeKey(p.type),
-            ),
-        )
-        .map((p) => ({ name: p.name, type: p.type }));
-      const at = ctor ?? members?.node;
-      if (at !== undefined) (stub as { span?: SourceSpan }).span = spanOf(sourceFile, at);
-      const superCtor = found ? superCtorOf(found.owner, byName) : undefined;
-      const chain: readonly (ClassLikeDeclaration | undefined)[] = [
-        struct,
-        ...ancestorsOf(name, byName),
-      ].map((c) => c.classNode);
-      const ownerAt = found?.owner.classNode ? chain.indexOf(found.owner.classNode) : -1;
-      const afterSuperRuns =
-        superCtor !== undefined && ctor?.body !== undefined && callsSuper(ctor.body);
-      const first: FieldInit[] = [];
-      const atOwner: FieldInit[] = [];
-      const below: FieldInit[] = [];
-      for (const f of fieldInits) {
-        const cls = findAncestor(f.init, isClassLikeDeclaration);
-        const depth = ownerAt < 0 || cls === undefined ? -1 : chain.indexOf(cls);
-        if (depth < 0) first.push(f);
-        else if (depth > ownerAt) {
-          if (superCtor === undefined) first.push(f);
-        } else if (depth === ownerAt) atOwner.push(f);
-        else below.push(f);
+      for (const base of [name, ...bases.specialized]) {
+        const from = byName.get(base)!;
+        const cf = constructorFunction(struct, from, {
+          fieldInits: effectiveOf.get(base)!.fieldInits,
+          bases,
+          byName,
+          constructed,
+          superTargets,
+          sourceFile,
+          diagnostics,
+          structs,
+          shown: `new ${writtenClass(from)}`,
+          refused,
+        });
+        if (cf !== undefined) out.push(cf);
       }
-      const cf: ClassFunction = {
-        stub,
-        kind: 'ctor',
-        struct,
-        shown,
-        node: ctor,
-        receiver: {
-          type: selfT,
-          mode: 'ctor',
-          fieldInits: first,
-          shown,
-          ...(superCtor !== undefined ? { superCtor } : {}),
-          superMethods: ctorSuperMethods(struct, found?.owner.decl.name ?? name, byName, ctor),
-          ...(paramProps.length > 0 && !afterSuperRuns ? { paramProps } : {}),
-          ...(afterSuperRuns
-            ? { afterSuper: { paramProps, fieldInits: atOwner } }
-            : atOwner.length > 0
-              ? { ownInits: atOwner }
-              : {}),
-          ...(below.length > 0 ? { afterBody: below } : {}),
-        },
-        mutates: false,
-        ...(ctorFnAt.size > 0 ? { takesFunctions: ctorFnAt } : {}),
-        typeArguments: found?.owner.binding,
-      };
-      registry.set(stub, cf);
-      out.push(cf);
     } finally {
       unbind();
     }

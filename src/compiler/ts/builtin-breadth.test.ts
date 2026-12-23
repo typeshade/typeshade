@@ -81,10 +81,7 @@ describe('builtin breadth: geometry, matrices and exponents', () => {
       [12, 2, 1, 1],
     );
     expect(r.wgsl).toContain('let e = ldexp(1.5, 3);');
-    expect(r.glsl?.fragment).toContain(
-      'vec2 v = (vec2(1.0, 2.0) * intBitsToFloat(((ivec2(1, -1) >> 1) + 127) << 23) * ' +
-        'intBitsToFloat(((ivec2(1, -1) - (ivec2(1, -1) >> 1)) + 127) << 23));',
-    );
+    expect(r.glsl?.fragment).toContain('vec2 v = _ldexp(vec2(1.0, 2.0), ivec2(1, -1));');
   });
 });
 

@@ -1,5 +1,6 @@
 // Implements: Rule 8.18 (docs/language-design.md; traced in reqs/).
-import type { Identifier, SourceFile } from 'typescript/ast';
+import type { Identifier, PropertyAccessExpression, SourceFile } from 'typescript/ast';
+import { isIdentifier } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -12,7 +13,9 @@ import { argumentNames, type MadeBody, type MadeFunction } from './made-function
 import { nodeRunTable } from '../source-file/run-state.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 
-const wrappers = nodeRunTable<Identifier, Map<number, MadeFunction>>();
+type NamedNode = Identifier | PropertyAccessExpression;
+
+const wrappers = nodeRunTable<NamedNode, Map<number, MadeFunction>>();
 
 function fitsDroppingTheRest(
   decl: FuncDecl,
@@ -28,11 +31,13 @@ function fitsDroppingTheRest(
 }
 
 export function takingFewer(
-  node: Identifier,
+  node: NamedNode,
   decl: FuncDecl,
   captured: number,
   shape: FunctionShape,
   ret: ShaderType,
+  calleeAt = (within: LoweringScope): FuncDecl | undefined =>
+    isIdentifier(node) ? within.resolveCallee(node.text) : undefined,
 ): MadeFunction | undefined {
   if (!fitsDroppingTheRest(decl, captured, shape, ret)) return undefined;
   const byCount = wrappers.get(node) ?? new Map<number, MadeFunction>();
@@ -48,33 +53,34 @@ export function takingFewer(
     parameters: names,
     reads: [node],
     value: ({ scope, sourceFile, diagnostics, param }) =>
-      callDropping(node, names, scope, sourceFile, diagnostics, param),
+      callDropping(node, calleeAt(scope), names, scope, sourceFile, diagnostics, param),
   };
   byCount.set(shape.params.length, made);
   return made;
 }
 
 function callDropping(
-  node: Identifier,
+  node: NamedNode,
+  decl: FuncDecl | undefined,
   names: readonly string[],
   scope: LoweringScope,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   param: MadeBody['param'],
 ): Expr | undefined {
-  const decl = scope.resolveCallee(node.text);
   if (decl === undefined) return undefined;
-  const leading = captureArguments(decl, node.text, node, sourceFile, scope, diagnostics);
+  const shown = isIdentifier(node) ? node.text : node.getText(sourceFile);
+  const leading = captureArguments(decl, shown, node, sourceFile, scope, diagnostics);
   if (leading === undefined) return undefined;
   const taken = names.slice(0, decl.params.length - leading.length).map(param);
   if (
-    refuseCopiedPlaces(decl, leading.length, taken, node, node.text, sourceFile, scope, diagnostics)
+    refuseCopiedPlaces(decl, leading.length, taken, node, shown, sourceFile, scope, diagnostics)
   ) {
     return undefined;
   }
   return lowerUserCall(node, decl, sourceFile, scope, diagnostics, {
     leading,
-    shown: node.text,
+    shown,
     lowered: taken,
     written: taken.map(() => node),
   });

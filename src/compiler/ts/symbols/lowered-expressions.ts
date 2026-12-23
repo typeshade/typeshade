@@ -7,6 +7,7 @@ import {
   isPrefixUnaryExpression,
 } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
+import { arraySize } from '../array-size.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { isIntegerLiteralTree } from '../integer-literal-tree.js';
 import { fileRunTable } from '../source-file/run-state.js';
@@ -108,11 +109,20 @@ export function recordLoweredExpression(sourceFile: SourceFile, node: Node, valu
   if (table === undefined || (node.flags & NodeFlags.Synthesized) !== 0) return;
   const key = keyOf(sourceFile, node);
   merge(table.own, key, value.type);
-  mergeSize(table.sizes, key, value.type.kind === 'array' ? (value.type.size ?? null) : null);
+  mergeSize(table.sizes, key, arraySize(value.type) ?? null);
   if (isCallExpression(node) && (value.op === 'call' || value.op === 'construct')) {
     recordArguments(table, sourceFile, node, value.args);
   }
 }
+
+export function recordLengthName(name: Node, length: number | undefined): void {
+  const sourceFile = name.getSourceFile();
+  const table = loweredExpressions.get(sourceFile);
+  if (table !== undefined) mergeSize(table.sizes, keyOf(sourceFile, name), length ?? 0);
+}
+
+export const recordedLength = (sourceFile: SourceFile, name: Node): number | undefined =>
+  loweredArraySizes.get(sourceFile)?.get(keyOf(sourceFile, name));
 
 export function loweredTypeOf(sourceFile: SourceFile, node: Node): ShaderType | undefined {
   const table = loweredExpressions.get(sourceFile);

@@ -5,13 +5,18 @@ import {
   isImportEqualsDeclaration,
   isPropertyAccessExpression,
   isQualifiedName,
-  isShorthandPropertyAssignment,
 } from 'typescript/ast/is';
 import { SymbolFlags } from 'typescript/sync';
 import type { Symbol } from 'typescript/sync';
 import { TS_CODES } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import type { ArraySizes } from './array-sizes.js';
+import {
+  isArraySize,
+  readsConstantLength,
+  sizeThatNames,
+  symbolRead,
+  type ArraySizes,
+} from './array-sizes.js';
 import { diagnosticInFile } from './host-diagnostic.js';
 import { identifiersIn, isUse } from './identifiers.js';
 import type { LinkSymbols } from './link-symbols.js';
@@ -95,24 +100,25 @@ export function collectUses(inputs: UseInputs): UseTable {
         written.add(id.text);
         if (!isUse(id)) continue;
         const p = id.parent;
-        if (sizes.isArraySize(id)) {
-          if (plain.use(f, id, symbols.valuesInScope(f).get(id.text), true)) continue;
-          const size = sizes.sizeValueOf(f, id);
+        if (isArraySize(id)) {
+          if (plain.use(f, id, symbols.valueAt(id), true)) continue;
+          const size = sizes.sizeValueOf(id);
           if (size === 'refused') {
             silence(f, id);
             continue;
           }
+          const named = symbolRead(symbols, id);
+          const target = named && symbols.resolveAlias(named);
+          for (const u of target ? units.unitsOf(target) : []) from?.refs.add(u);
+          if (size === 'local') continue;
           if (size !== undefined) {
             uses.push({ id, unit: size.unit, name: size.name });
-            from?.refs.add(size.unit);
             continue;
           }
           unresolvedSizes.push({ file: f, id });
           continue;
         }
-        let symbol = isShorthandPropertyAssignment(p)
-          ? symbols.shorthandValueOf(p)
-          : symbols.symbolAt(id);
+        let symbol = symbolRead(symbols, id);
         if (plain.use(f, id, symbol, false)) continue;
         if (symbol === undefined) {
           const list = g.get(id.text) ?? [];
@@ -130,7 +136,8 @@ export function collectUses(inputs: UseInputs): UseTable {
             silence(f, id);
             continue;
           }
-          if (readsValue(id) && inputs.importsTypeOnly(symbol)) {
+          const isValue = readsValue(id) || readsConstantLength(symbols, id);
+          if (isValue && inputs.importsTypeOnly(symbol)) {
             const named = isPropertyAccessExpression(p) && symbols.isModule(target) ? p.name : id;
             const read = named === id ? target : symbols.symbolAt(named);
             const top = read && units.topNameOf(symbols.resolveAlias(read) ?? read);
@@ -148,10 +155,14 @@ export function collectUses(inputs: UseInputs): UseTable {
               : isQualifiedName(p) && p.left === id
                 ? p.right
                 : undefined;
-          const memberSymbol = member === undefined ? undefined : symbols.symbolAt(member);
-          const target =
-            memberSymbol === undefined ? undefined : symbols.resolveAlias(memberSymbol);
-          const top = target === undefined ? undefined : units.topNameOf(target);
+          const topOf = (found: Symbol | undefined) => {
+            const target = found && symbols.resolveAlias(found);
+            return target && units.topNameOf(target);
+          };
+          const top =
+            member &&
+            (topOf(symbols.symbolAt(member)) ??
+              (sizeThatNames(id) && topOf(symbols.memberNamed(symbol, member.text))));
           if (member === undefined || top === undefined) {
             diagnostics.push(
               diagnosticInFile(
@@ -170,6 +181,8 @@ export function collectUses(inputs: UseInputs): UseTable {
           continue;
         }
         const top = units.topNameOf(symbol);
+        if (sizeThatNames(id) !== undefined)
+          for (const u of units.unitsOf(symbol)) from?.refs.add(u);
         if (top !== undefined) {
           uses.push({ id, unit: top.unit, name: top.name });
           from?.refs.add(top.unit);
