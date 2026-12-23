@@ -8812,9 +8812,21 @@ TypeScript, and an array of objects follows rules 3 and 4 of §70.
 **An array built with a constant length (change 0114, S2).** Three of ECMAScript's
 constructors build an `array<T, N>` when the length `N` is a constant: an integer literal, a
 module constant or a constant of no fixed type (Rule 5.1). Arithmetic over those is a constant too:
-`new Array(A * B + 1).fill(0.)`, with `const A = 4` and `const B = 3`, is an `array<f32, 13>`. A
-class field with no written type takes an integer literal, or a module constant whose initializer
-is one.
+`new Array(A * B + 1).fill(0.)`, with `const A = 4` and `const B = 3`, is an `array<f32, 13>`.
+Each place takes these lengths:
+
+| Length                                                    | Local or `return` | Class field with no written type | `N` of a written `array<T, N>` |
+| --- | --- | --- | --- |
+| an integer literal, `4` | yes | yes | yes |
+| a constant, `A` or `const U: u32 = 12` | yes | yes | no |
+| a constant of a namespace, `LIMITS.a` | yes | yes | no |
+| arithmetic or bit operators over those, `U / 5` as a `u32` | yes | yes | no |
+| any other constant expression, `Math.max(A, B)` or `u32(4)` | yes | no: write the type | no |
+
+The class field column holds for `new Array(N).fill(v)` and `new Float32Array(N)`; a field takes no
+`Array.from` yet. It reads a constant whose own value is one of the first four rows. Each step of a
+field's length is a whole number that its type holds without wrapping, so `A / 8 * 2` needs a written
+type there. A length that is 0 or fractional is refused in each place.
 
 | Written                        | Its value       | What it holds                                                 |
 | ------------------------------ | --------------- | ------------------------------------------------------------- |
