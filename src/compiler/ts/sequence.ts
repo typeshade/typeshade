@@ -23,7 +23,7 @@ import {
 } from './sequence/writes.js';
 import { fresh, bind, noteNames } from './sequence/names.js';
 import { chosenInto, runsInAnArm } from './sequence/match-arms.js';
-import { checkLoopCondition } from './sequence/loop-condition.js';
+import { seqLoop } from './sequence/loop.js';
 
 export function sequenceEffects(
   m: ModuleDecl,
@@ -371,13 +371,7 @@ function seqStmtIn(s: Stmt, out: Stmt[], fn: Fn): void {
       return;
     }
     case 'for': {
-      runMoved([...pendingIn(s.cond, fn), ...pendingInAll([s.update, ...s.body], fn)], out, fn);
-      const pre: Stmt[] = [];
-      seqStmt(s.init, pre, fn);
-      const init = pre.pop()!;
-      out.push(...pre);
-      checkLoopCondition(s.cond, fn);
-      out.push({ ...s, init, body: seqBody(s.body, fn) });
+      seqLoop(s, (body) => seqBody(body, fn), out, fn);
       return;
     }
     case 'switch': {

@@ -12,6 +12,15 @@ export interface Tentative<R> {
   readonly drop: () => void;
 }
 
+export function holdsCall(e: Expr): boolean {
+  let found = false;
+  eachExpr(e, (x) => {
+    if (x.op === 'call' && (x.declRef !== undefined || EFFECTFUL_INTRINSICS.has(x.fn)))
+      found = true;
+  });
+  return found;
+}
+
 export abstract class MovedStatements extends RevertibleNames {
   private hoistable = false;
   private readonly hoisted: Stmt[] = [];
@@ -101,13 +110,11 @@ export abstract class MovedStatements extends RevertibleNames {
   }
 
   runsCode(e: Expr): boolean {
-    let found = false;
+    let moved = false;
     eachExpr(e, (x) => {
-      if (x.op === 'call' && (x.declRef !== undefined || EFFECTFUL_INTRINSICS.has(x.fn)))
-        found = true;
-      if (x.op === 'varref' && this.isMoved(x.name)) found = true;
+      if (x.op === 'varref' && this.isMoved(x.name)) moved = true;
     });
-    return found;
+    return moved || holdsCall(e);
   }
 
   private isMoved(name: string): boolean {

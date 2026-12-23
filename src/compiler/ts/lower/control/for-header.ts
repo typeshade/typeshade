@@ -10,6 +10,7 @@ import { counterDefaultI32, inferredReadAt, readsUndecided } from '../../use-inf
 import { originOf, withReadTypes } from '../../abstract-const.js';
 import { peeking } from '../peek.js';
 import { copyOfStep } from './step-copies.js';
+import { countingLoop, withStep } from './step-in-body.js';
 import type { AbstractConst } from '../../abstract-const/types.js';
 import { localNumericInference } from '../../local-numeric-inference.js';
 import { SyntaxKind } from 'typescript/ast';
@@ -104,61 +105,16 @@ export function openFor(
     return { s: 'for', init: first!, cond, update: step!, body };
   }
   const name = scope.defineTemp('_w', i32T, true);
-  const w = { op: 'varref' as const, type: i32T, name };
-  const loop: Stmt = {
-    s: 'for',
-    init: { s: 'var', name, type: i32T, init: { op: 'lit', type: i32T, value: 0 } },
-    cond,
-    update: {
-      s: 'assign',
-      target: w,
-      expr: { op: 'binop', type: i32T, bop: '+', a: w, b: { op: 'lit', type: i32T, value: 1 } },
-    },
-    body: update.length === 0 ? body : withUpdates(body, update, true, scope),
-  };
+  const stepped =
+    update.length === 0
+      ? body
+      : withStep(
+          body,
+          () => copyOfStep(update, scope),
+          () => update.map((s) => cloneIr(s)),
+        );
+  const loop = countingLoop(name, cond, stepped);
   return pre.length === 0 ? loop : [...pre, loop];
-}
-
-function withUpdates(
-  body: readonly Stmt[],
-  update: readonly Stmt[],
-  atEnd: boolean,
-  scope: LoweringScope,
-): Stmt[] {
-  const out: Stmt[] = [];
-  for (const s of body) {
-    switch (s.s) {
-      case 'continue':
-        out.push(...copyOfStep(update, scope), s);
-        break;
-      case 'if':
-        out.push({
-          ...s,
-          arms: s.arms.map((a) => ({ ...a, body: withUpdates(a.body, update, false, scope) })),
-          ...(s.elseBody !== undefined
-            ? { elseBody: withUpdates(s.elseBody, update, false, scope) }
-            : {}),
-        });
-        break;
-      case 'switch':
-        out.push({
-          ...s,
-          cases: s.cases.map((c) => ({ ...c, body: withUpdates(c.body, update, false, scope) })),
-          ...(s.defaultBody !== undefined
-            ? { defaultBody: withUpdates(s.defaultBody, update, false, scope) }
-            : {}),
-        });
-        break;
-      default:
-        out.push(s);
-    }
-  }
-  const last = out[out.length - 1];
-  const leaves =
-    last !== undefined &&
-    (last.s === 'continue' || last.s === 'break' || last.s === 'return' || last.s === 'discard');
-  if (atEnd && !leaves) out.push(...update.map((s) => cloneIr(s)));
-  return out;
 }
 
 export function isHeaderCounter(decl: VariableDeclaration, sourceFile: SourceFile): boolean {

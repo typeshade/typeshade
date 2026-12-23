@@ -2725,7 +2725,9 @@ states its type, gives the counter that type: `for (let j = f32(3); j < 8; j++)`
 in `f32`, and `j / 2` is `1.5` on the first trip. An `f32` counter is no index (`xs[i32(j)]` converts it), it is compared with an `f32`, and a
 kernel function's loop over one is not counted, so it runs on the CPU with `TS8070` (§65). The IR `for` holds one initializer and one update, as
 WGSL's header does, so a header with two declarations or a comma update runs its declarations
-ahead of the loop and its updates at the end of the body and at each `continue`:
+ahead of the loop and its updates at the end of the body and at each `continue`. An update that calls
+a function that writes goes there too where one statement cannot keep the order of its parts (Rule 7.9):
+`i += (c ? step() : 1.)` is an `if` at the end of the body, and `i += step()` stays in the header:
 
 ```wgsl
 var i: i32 = 0;
@@ -14135,7 +14137,7 @@ D2, a recorded divergence, Rule 7.2); its sentence names the copy to test: `TS80
 | Written | Lowered |
 | --- | --- |
 | `v ?? d` | `select(d, v.value, v.present)`; an `if` when `d` writes, so `d` runs only when `v` is absent (Rule 7.9), and when `d` is costly (change 0097, §31); `d` optional makes the result optional (`a ?? b ?? 1e3`) |
-| `o?.f`, `o?.xy`, `o?.[i]` | an optional of the member, `{ value: o.value.f, present: o.present }`; the member of an absent `o` is its zero, and the flag alone says what the result is |
+| `o?.f`, `o?.xy`, `o?.[i]` | an optional of the member, `{ value: o.value.f, present: o.present }`; the member of an absent `o` is its zero, and the flag alone says what the result is. A member whose read calls a function (`o?.xs[f()]`, a getter) is read in an `if (o.present)`, so the call runs only when `o` is there (Rule 7.9) |
 | `v === undefined`, `v !== undefined` | `!v.present`, `v.present` |
 | `v === x`, `x` a `T` | `v.present && v.value == x`; `!==` is its negation |
 | `v === w`, both optional | equal flags and, when both are present, equal values: two absent values are equal |

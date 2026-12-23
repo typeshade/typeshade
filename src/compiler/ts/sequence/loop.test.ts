@@ -1,0 +1,129 @@
+// Verifies: Rule 7.9, Rule 7.5 (docs/language-design.md; traced in reqs/).
+import { describe, expect, it } from 'bun:test';
+import { compileModuleJs } from '../../../core/cpu-codegen.js';
+import { compileModule } from '../../../core/oracle.js';
+import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+
+const UNREAD = { allowedWarnings: ['n is written in step', 'gi is written in wi'] };
+
+const program = (body: string): string => `"use typeshade";
+declare const out: storage<array<f32>, "read_write">;
+let n: f32 = 0.;
+let gi: i32 = 0;
+function step(by: f32): f32 { n = n * 10. + by; return by; }
+function pure(by: f32): f32 { return by * 2.; }
+function wi(v: i32): i32 { gi = gi + v; return gi; }
+function maybe(): f32 | undefined { return step(2.); }
+@compute([1]) export function k(): void { let s = 0.; ${body} out[0] = s; out[1] = n; out[2] = f32(gi); }
+`;
+
+function gives(body: string, want: readonly number[]): { wgsl: string; glsl: string } {
+  const { result } = bothTake(program(body), UNREAD);
+  for (const make of [compileModule, compileModuleJs]) {
+    const cpu = make(result.module);
+    const out = [0, 0, 0];
+    cpu.setBinding('out', out);
+    cpu.dispatch('k', 1);
+    expect(out, make.name).toEqual([...want]);
+  }
+  const loop = (text: string): string => text.slice(text.indexOf('for ('));
+  const helper = bothTake(
+    program(body)
+      .replace('declare const out: storage<array<f32>, "read_write">;\n', '')
+      .replace('@compute([1]) export function k(): void', 'export function k(): f32')
+      .replace(/ out\[0\] = .*\n/, ' return s + n + f32(gi); }\n'),
+    UNREAD,
+  );
+  return {
+    wgsl: loop(result.wgsl!.slice(result.wgsl!.indexOf('fn k('))),
+    glsl: loop(helper.result.glsl!.fragment.split('float k()')[1]!),
+  };
+}
+
+const headerOf = (text: string): string => text.slice(0, text.indexOf('{'));
+
+describe('the update of a for that calls a function that writes', () => {
+  it('runs the arm that the condition picks, and no other (#2999)', () => {
+    const { wgsl } = gives(
+      'for (let i = 0.; i < 3.; i += (i > 5. ? step(1.) : 1.)) { s += 1.; }',
+      [3, 0, 0],
+    );
+    expect(wgsl).not.toContain('select(');
+    expect(headerOf(wgsl)).not.toContain('step');
+    expect(wgsl).toContain('if ((i > 5.0)) {\n      _seq0 = step_(1.0);\n    } else {');
+  });
+
+  it('reads an operand before the call on its right (#2961)', () => {
+    const { glsl } = gives(
+      'for (let i: i32 = 0; i < 9; i += gi + wi(1) - gi) { s += f32(i) + 1.; }',
+      [15, 0, 5],
+    );
+    expect(glsl).toContain(
+      'int _seq0 = gi;\n    int _seq1 = wi(1);\n    i += ((_seq0 + _seq1) - gi);',
+    );
+  });
+
+  it('keeps the order of two calls, of && and of ||', () => {
+    gives('for (let i = 0.; i < 6.; i += step(1.) + step(2.)) { s += i; }', [3, 1212, 0]);
+    gives(
+      'for (let i = 0.; i < 4.; i += (i > 1. && step(1.) > 0. ? 2. : 1.)) { s += i; }',
+      [3, 1, 0],
+    );
+    gives(
+      'for (let i = 0.; i < 4.; i += (i < 2. || step(1.) > 0. ? 1. : 2.)) { s += i; }',
+      [6, 11, 0],
+    );
+  });
+
+  it('runs at each continue, in an if and in a switch, and not after a break or a return', () => {
+    const update = 'i += (i > 1 ? wi(1) : 1)';
+    gives(
+      `for (let i = 0; i < 4; ${update}) { if (i === 1) { continue; } s += f32(i) + 1.; }`,
+      [8, 0, 2],
+    );
+    gives(
+      `for (let i = 0; i < 4; ${update}) { switch (i) { case 1: { continue; } case 2: { s += 5.; break; } default: { s += 1.; } } s += 10.; }`,
+      [37, 0, 2],
+    );
+    gives(`for (let i = 0; i < 4; ${update}) { if (i === 2) { break; } s += 1.; }`, [2, 0, 0]);
+  });
+
+  it('leaves the continue of an inner loop to the inner loop', () => {
+    gives(
+      'for (let i = 0; i < 3; i += (i > 0 ? wi(1) : 1)) { for (let j = 0; j < 3; j += (j > 1 ? wi(5) : 1)) { if (j === 1) { continue; } s += 1.; } }',
+      [4, 0, 11],
+    );
+  });
+
+  it('writes the variable that the update steps', () => {
+    gives('for (gi = 0; gi < 5; gi += wi(1)) { s += f32(gi); }', [4, 0, 7]);
+  });
+
+  it('keeps the header where one statement holds the update', () => {
+    const headers: readonly (readonly [string, string])[] = [
+      ['i += 1.', 'i += 1.0)'],
+      ['i += (i > 5. ? 2. : 1.)', 'i += select(1.0, 2.0, (i > 5.0)))'],
+      ['i += pure(1.)', 'i += _licm0)'],
+      ['i += (i > 5. ? pure(i) : 1.)', 'i += select(1.0, pure(i), (i > 5.0)))'],
+      ['i += step(1.)', 'i += step_(1.0))'],
+      ['i += step(1.) + 1.', 'i += (step_(1.0) + 1.0))'],
+      ['i += 1. + step(1.) * i', 'i += (1.0 + (step_(1.0) * i)))'],
+    ];
+    for (const [update, header] of headers) {
+      const { result } = bothTake(
+        program(`for (let i = 0.; i < 3.; ${update}) { s += i; }`),
+        UNREAD,
+      );
+      const text = result.wgsl!.slice(result.wgsl!.indexOf('fn k('));
+      expect(headerOf(text.slice(text.indexOf('for ('))), update).toContain(header);
+    }
+  });
+
+  it('refuses an optional call that the update cannot hold', () => {
+    bothRefuse(
+      program('for (let i = 0.; i < 3.; i += maybe() ?? 1.) { s += i; }'),
+      'TS8099',
+      `"maybe()" is read twice here, for its flag and its value, and runs once: take it in a const on a line of its own first, or, in a loop's condition, in a local the body assigns.`,
+    );
+  });
+});

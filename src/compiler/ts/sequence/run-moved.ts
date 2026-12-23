@@ -22,7 +22,7 @@ export function runMoved(names: readonly (string | undefined)[], out: Stmt[], fn
   }
 }
 
-function withValues(e: Expr, values: ReadonlyMap<string, Expr>): Expr {
+export function withValues(e: Expr, values: ReadonlyMap<string, Expr>): Expr {
   if (e.op === 'varref') return values.get(e.name) ?? e;
   return mapChildren(e, (c) => withValues(c, values));
 }
