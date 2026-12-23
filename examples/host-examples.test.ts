@@ -136,6 +136,7 @@ describe('each host file type-checks as an application does (surface §64)', () 
       },
       writeFile: (p, text) => writeFileSync(p, text),
       isSymbolicLink: () => false,
+      realPath: (path: string) => path,
       kind: (p) => {
         const s = statSync(p, { throwIfNoEntry: false });
         return s === undefined ? undefined : s.isFile() ? 'file' : 'directory';
