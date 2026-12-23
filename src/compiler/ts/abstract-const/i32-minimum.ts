@@ -18,7 +18,7 @@ const isTarget = (n: ts.Node, p: ts.Node): boolean =>
     p.operatorToken.kind === ts.SyntaxKind.EqualsToken) ||
   ((ts.isForOfStatement(p) || ts.isForInStatement(p)) && p.initializer === n);
 
-const writtenByPattern = (id: ts.Node): boolean => {
+export const writtenByPattern = (id: ts.Node): boolean => {
   let n: ts.Node = id;
   for (let p = n.parent; p !== undefined; n = p, p = n.parent) {
     if (n !== id && isTarget(n, p)) return true;
