@@ -24,7 +24,7 @@ export class EarlyValues {
     const value = s.s === 'let' ? s.expr : s.init;
     const copy = copies.get(s.name);
     if (value === undefined || copy === undefined || this.reassigned.has(s.name)) return;
-    if (this.takesADerivative(value) || !this.readsTheSameValues(value, copies)) return;
+    if (this.addsWorkWhereTrimmed(value) || !this.readsTheSameValues(value, copies)) return;
     this.equalToCopy.add(s.name);
     this.byDeclaration.set(s, copy);
   }
@@ -40,13 +40,18 @@ export class EarlyValues {
     return same;
   }
 
-  private takesADerivative(value: Expr): boolean {
-    let takes = false;
+  private addsWorkWhereTrimmed(value: Expr): boolean {
+    let whole = value;
+    while (whole.op === 'member') whole = whole.base;
+    const isOneRead = whole.op === 'call' && planOf(whole) !== undefined;
+    let adds = false;
     eachExpr(value, (x) => {
-      if (x.op !== 'call' || takes) return;
-      takes = planOf(x) !== undefined || this.functionTakesADerivative(x.fn);
+      if (x.op !== 'call' || adds) return;
+      const plan = planOf(x);
+      const samples = plan !== undefined && plan.kind !== 'derivative';
+      adds = (samples && !isOneRead) || this.functionTakesADerivative(x.fn);
     });
-    return takes;
+    return adds;
   }
 
   private functionTakesADerivative(name: string): boolean {
