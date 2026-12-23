@@ -76,7 +76,7 @@ function withCounterReplaced(s: Stmt, counter: string, value: Expr): Stmt {
 export function tryUnroll(
   s: ForStmt,
   nextSuffix: { n: number },
-  writes: FnWrites | undefined,
+  writes: FnWrites,
   maxNodes = MAX_UNROLLED_NODES,
   maxTrip = MAX_TRIP,
   consts: IntConsts = NO_CONSTS,

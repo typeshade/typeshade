@@ -20,7 +20,7 @@ function hasBreakOrContinueOfThisLoop(body: readonly Stmt[]): boolean {
 export function copiesCanReplaceTheLoop(
   body: readonly Stmt[],
   counter: string,
-  writes: FnWrites | undefined,
+  writes: FnWrites,
 ): boolean {
   const redefined = new Set<string>();
   collectLocals(body, redefined);
