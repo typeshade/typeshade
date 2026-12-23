@@ -2070,7 +2070,11 @@ export function fs(): vec4 {
 A variable is read when the call runs, not when the function is declared, so a write between
 the two is seen. A write through a capture follows the variable's own declaration: a `let` may be
 written, a `const` only through the object it built (Rule 6.10), and a whole-rebound value
-parameter through its shared mutable local copy (Rule 8.8). A function named as a fold's callback (`xs.some(near)`, `zip(xs, ys, f)`)
+parameter through its shared mutable local copy (Rule 8.8). A function value keeps to this too:
+after `const g = mk(p)`, where `mk` returns `(a: f32) => a + p.k`, a write `p.k = 7.` is seen by
+`g(2.)`, and a variable that a counted loop declares is new on each trip (Rule 8.17). A form where
+the value and its caller cannot hold one object yet is `TS8099` with its reason (change 0162).
+A function named as a fold's callback (`xs.some(near)`, `zip(xs, ys, f)`)
 passes what it captures to every call the fold makes. A local function inside a generic function
 is made once per instance, `pick_f32_swap`. A generic local function (`function id<T>(x: T): T`) is made
 once per set of type arguments its calls use, as a generic function of the file is (Rule 8.9):
