@@ -4,7 +4,7 @@
 import { checkOrThrow, isCheckCall } from './check-message.js';
 import type { Expr, Stmt, ModuleDecl, StructDecl, ShaderType, FuncDecl } from './ir/index.js';
 import { compoundValue } from './ir/compound-value.js';
-import { validate } from './passes/validate.js';
+import { validateForCpu, hostNameOf } from './passes/host-lowering.js';
 import { autoVars } from './passes/opt/index.js';
 import { froundF32 } from './passes/precision.js';
 import {
@@ -43,7 +43,7 @@ import {
   matColumn,
   setMatColumn,
 } from './cpu-runtime.js';
-import { barrierOutsideDispatch } from './barrier-error.js';
+import { barrierOutsideDispatch, noHostValue } from './barrier-error.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from './intrinsics.js';
 import { NORMAL, type Signal } from './oracle/signal.js';
 import { fnWrites } from './passes/effects.js';
@@ -150,7 +150,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
     }
     // X-GIS #1713 — see cpu-codegen: no host here, so no value. Throw rather than fabricate.
     case 'externref':
-      throw new Error(`typeshade/cpu: host-provided global '${e.name}' has no CPU value`);
+      throw new Error(noHostValue('cpu', e.name));
     case 'param':
     case 'varref': {
       if (env.has(e.name)) return env.get(e.name) as CpuValue;
@@ -274,7 +274,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
       }
       const user = ctx.fns[e.fn];
       if (user) return storeBack(e, user(...args), env, ctx, places);
-      throw new Error(`typeshade/cpu: unknown fn ${e.fn}`);
+      throw new Error(`typeshade/cpu: unknown fn ${hostNameOf(e.fn)}`);
     }
     case 'member': {
       return fieldOf(reach(e.base, env, ctx), e.field).value;
@@ -724,7 +724,7 @@ export function compileModule(
 ): CpuModule {
   // Same validation gate as the WGSL/GLSL writers — the oracle is the third
   // backend over the same IR, so it must reject a structurally-invalid module.
-  validate(m);
+  m = validateForCpu(m);
   // Materialise auto-vars (plain `const x = …; assign(x, …)`) into real `var` bindings, exactly
   // as the WGSL backend does, so the CPU mirror evaluates the same assignable lvalues.
   m = autoVars(m);

@@ -160,7 +160,7 @@ function evaluate(e: Expr, env: Env): Components | undefined {
       return t && f && (e.cond.value ? t : f);
     }
     case 'call': {
-      if (e.declRef !== undefined || e.host === true) return undefined;
+      if (e.declRef !== undefined) return undefined;
       if (e.fn === 'transpose' && e.args.length === 1) {
         const m = constValue(e.args[0]!, env);
         return m && transposed(m, e.args[0]!.type);

@@ -1,8 +1,3 @@
-// A host function is one the host's shader text supplies (change 0209, D5). The front end does not
-// read one yet, so each program here declares it as an ordinary function, and `hosted` turns that
-// declaration into the IR's host symbol: the function goes, its calls carry the mark, and the
-// module lists it in `externs`. A uniform whose name begins with `ext_` becomes a host global.
-
 import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { emitModule } from '../backends/wgsl.js';
@@ -264,7 +259,8 @@ return r;`),
       'function g(x: f32): f32 { return hostG(q0()) + x; }\nfunction q0(): f32 { return 1.; }',
     );
     const t = emitModule(pass(m));
-    expect(t.indexOf('g(ext_gain)')).toBeGreaterThan(-1);
+    expect(t).toMatch(/\bg\(_hs\d\)/);
+    expect(t.indexOf('= ext_gain')).toBeLessThan(t.indexOf('hostF('));
   });
 
   it('algebraic simplification drops no call', () => {
@@ -320,13 +316,13 @@ return r;`),
     );
   });
 
-  it('the GLSL struct constructor hoist keeps the order of the calls', () => {
+  it('a struct constructor keeps the order of the calls', () => {
     const m = fragment(
       'const s = new S(hostF(1.), hostF(2.));\nreturn hostG(0.) + new S(hostF(3.), ext_gain).a + s.a + s.b;',
       'class S { a: f32; b: f32; constructor(a: f32, b: f32) { this.a = a; this.b = b; } }',
     );
     const t = texts(m).glsl;
-    expect(calls(t)).toEqual(['hostF(1.0)', 'hostF(2.0)', 'hostG(0.0)', 'hostF(3.0)', 'ext_gain']);
+    expect(calls(t)).toEqual(['hostF(1.0)', 'hostF(2.0)', 'hostG(0.0)', 'hostF(3.0)']);
   });
 });
 
@@ -340,6 +336,79 @@ return a + v[0];`);
     const t = texts(m).glsl;
     expect(count(t)).toBe(2);
     expect(count(t, 'hostG')).toBe(1);
+  });
+});
+
+describe('a temporary of a writer never meets the name of a host function', () => {
+  const minted = [
+    '_dh0',
+    '_seq0',
+    '_i1a0',
+    'readAt_g',
+    'readAt_fs_v',
+    '_mod_f32',
+    '_smoothstep_f32',
+    '_dst',
+    '_out',
+    '_ret',
+    'typeshade_frag_pos',
+    '_popcnt',
+    '_idiv',
+    '_f2i',
+    '_msb',
+    '_hs0',
+    '_sel0',
+    '_av0',
+    '_lc0',
+    '_cse0',
+    '_at',
+    '_pl0',
+    '_i0a0',
+    '_guard0',
+    '_licm0',
+    '_c0',
+    '_sc0',
+    '_switchContinue0',
+    '_match0',
+  ];
+
+  it.each(minted)('%s', (name) => {
+    const m = renamed(
+      hosted(
+        `${HOST}class S { a: f32; b: f32; constructor(a: f32, b: f32) { this.a = a; this.b = b; } }
+function kill(x: f32): f32 { if (x > 3.) { discard; } return x; }
+function readAt(a: array<f32, 2>, k: i32): f32 { a[k] += 1.; return a[k]; }
+let g: array<f32, 2> = [0., 1.];
+@fragment export function fs(q: location<0, f32>): location<0, f32> {
+  const i = i32(q);
+  const n = i / i32(q * 3.) + i32(countOneBits(i));
+  const t = new S(kill(q), kill(q + 1.));
+  let s = 0.;
+  for (let k = 0; k < 40; k++) {
+    switch (k) { case 1: { continue; } default: { s += 1.; } }
+  }
+  let v: array<f32, 2> = [q, q];
+  const c = mod(kill(q), 2.) + smoothstep(q, q * 2., hostF(q + 1.)) + readAt(v, i) + readAt(g, i);
+  return f32(n) + s + c + t.a + mod(hostG(q), q);
+}`,
+        'hostF',
+        'hostG',
+      ),
+      'hostF',
+      name,
+    );
+    for (const emit of [emitModule, (x: ModuleDecl) => texts(x).glsl]) {
+      let text: string;
+      try {
+        text = emit(m);
+      } catch (e) {
+        expect(String(e)).toContain('not supported yet');
+        continue;
+      }
+      expect(text).not.toMatch(
+        new RegExp(`\\b(let|var|const|float|int|uint|bool|void|fn|[iu]?vec\\d) ${name}\\b`),
+      );
+    }
   });
 });
 

@@ -8,9 +8,9 @@ import { lowerSubgroupsToOneLane } from '../../passes/subgroups-one-lane.js';
 import { sanitizeReservedIdents } from '../glsl-sanitize.js';
 import { renamePredeclaredFunctions } from '../../passes/rename-predeclared.js';
 import { spellModule } from '../../passes/spell-names.js';
+import { sealHostSymbols } from '../../passes/host-lowering.js';
 import { inheritSpellings, spellingsOf } from '../../spelling-plan.js';
 import { hoistDiscardingCtorArgs } from '../glsl-legalize.js';
-import { hostOperandsOnce } from '../glsl-host-rem.js';
 import { lowerSwitchContinues } from '../glsl-switch-continue.js';
 import { lowerUniformBlockValues } from '../glsl-block-values.js';
 import { lowerBareUniforms } from '../glsl-bare-uniforms.js';
@@ -38,7 +38,7 @@ export function lowerForGlsl(
   ownsPrecision = true,
 ): ModuleDecl {
   const plan = spellingsOf(authored);
-  let m = lowerSubgroupsToOneLane(authored);
+  let m = lowerSubgroupsToOneLane(sealHostSymbols(authored, 'glsl'));
   m = renamePredeclaredFunctions(m, 'glsl');
   const hasStorage = m.bindings.some((b) => b.space === 'storage');
   const hasComputeEntry = m.funcs.some(
@@ -72,7 +72,7 @@ export function lowerForGlsl(
   );
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- preserve the deprecated option's existing loose-uniform contract.
   const blocks = opts?.emulateCompute ? plugged : lowerBareUniforms(plugged, plan.glsl);
-  const legalized = hostOperandsOnce(hoistDiscardingCtorArgs(lowerUniformBlockValues(blocks)));
+  const legalized = hoistDiscardingCtorArgs(lowerUniformBlockValues(blocks));
   const written = moveLocalPlaces(
     lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(legalized))),
   );

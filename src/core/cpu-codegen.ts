@@ -76,7 +76,7 @@ import { workgroupShapeOf } from './ir/index.js';
 import { resolveWorkgroupShape } from './ir/workgroup.js';
 import { eachExpr, eachStmtExpr } from './ir/visit.js';
 import { compoundValue } from './ir/compound-value.js';
-import { validate } from './passes/validate.js';
+import { validateForCpu, hostNameOf } from './passes/host-lowering.js';
 import { autoVars } from './passes/opt/index.js';
 import { froundF32 } from './passes/precision.js';
 import { treeCombine, treeLoops, type TreeLoop } from './passes/parallel-loop.js';
@@ -999,7 +999,7 @@ function emit(e: Expr, S: FnCtx): Js {
     // the honest answer; substituting 0 would make the oracle silently disagree with the
     // GPU, which is the one thing a reference implementation must never do.
     case 'externref':
-      throw new CodegenUnsupported(`host-provided global '${e.name}' has no CPU value`);
+      throw new CodegenUnsupported(`host-provided global '${hostNameOf(e.name)}' has no CPU value`);
     case 'param':
     case 'varref':
       return { js: readVar(e.name, S), atom: true };
@@ -1671,7 +1671,7 @@ export function generateModuleJs(
   // materialises plain-const assignables into var bindings; froundF32 makes f32
   // arithmetic round like the target's — X-GIS #2426, and it must be the same rewrite in
   // the same place, or the two engines stop being differentials of each other).
-  validate(m);
+  m = validateForCpu(m);
   const av = autoVars(m);
   const mv = opts?.precision === 'f32' ? froundF32(av) : av;
 

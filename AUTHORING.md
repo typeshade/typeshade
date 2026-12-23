@@ -1473,7 +1473,7 @@ r.entries // [{ name: 'vs', stage: 'vertex', inputs: ['vec2<f32>'], output: 'str
 r.overrides // the pipeline constants a host supplies per variant
 r.requiredFeatures // the capabilities a host must have active before it creates a pipeline
 r.requiredLanguageFeatures // the WGSL language features the browser must implement
-r.requires // host-provided globals the module references and does not declare
+r.requires // host functions and globals the module calls or reads and does not declare
 ```
 
 `uniforms` is std140 and `storage` is std430, the two byte layouts the targets use for a

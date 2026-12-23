@@ -318,7 +318,7 @@ function assembleGlslParts(
       overrides: (lowered.overrides ?? []).map((o) => o.name),
       entryPoints: entries.map((f) => f.name),
     },
-    requires: fragmentRequires(lowered, helpers.concat(entries), 'glsl'),
+    requires: fragmentRequires(lowered, helpers.concat(entries)),
   };
 }
 

@@ -30,7 +30,7 @@ import {
   copiedParams,
   isAggregateType,
 } from '../cpu-runtime.js';
-import { barrierOutsideDispatch } from '../barrier-error.js';
+import { barrierOutsideDispatch, noHostValue } from '../barrier-error.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from '../intrinsics.js';
 import { gpuStubCall } from './gpu-stub-call.js';
 import { kernelTree, reductionIdentity, ScatterRun } from '../kernel-tree.js';
@@ -79,7 +79,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
       return v;
     }
     case 'externref':
-      throw new Error(`typeshade/debug: host-provided global '${e.name}' has no CPU value`);
+      throw new Error(noHostValue('debug', e.name));
     case 'param':
     case 'varref': {
       if (env.has(e.name)) {

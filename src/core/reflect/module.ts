@@ -1,6 +1,6 @@
 // Implements: Rule 4.8, Rule 6.8, Rule 11.10 (docs/language-design.md; traced in reqs/).
 
-import { externVarsOf } from '../ir/host-functions.js';
+import { hostRequirements } from './requires.js';
 import { withoutKernels } from '../ir/kernels.js';
 import { emittedName, inheritSpellings, spellingsOf } from '../spelling-plan.js';
 import {
@@ -123,7 +123,10 @@ export function reflectModule(
   const plan = spellingsOf(m);
   if (opts?.console === 'gpu')
     return {
-      ...reflectModule(inheritSpellings(consoleBuffer(m).module, m), { ...opts, console: 'cpu' }),
+      ...reflectModule(inheritSpellings(consoleBuffer(m).module, m), {
+        ...opts,
+        console: 'cpu',
+      }),
       structs: reflectedStructs(new Map(m.structs.map((s) => [s.name, s])), plan.wgsl),
     };
   const structs = new Map(m.structs.map((s) => [s.name, s]));
@@ -158,7 +161,11 @@ export function reflectModule(
           }
         : {}),
       ...(b.type.kind === 'depth-texture'
-        ? { textureDim: b.type.dim, textureDepth: true, sampleType: 'depth' as const }
+        ? {
+            textureDim: b.type.dim,
+            textureDepth: true,
+            sampleType: 'depth' as const,
+          }
         : {}),
       ...(b.type.kind === 'sampler-comparison' ? { samplerComparison: true } : {}),
       ...(b.declaration?.format !== undefined &&
@@ -185,7 +192,10 @@ export function reflectModule(
   }
   const bindGroups: BindGroup[] = [...byGroup.entries()]
     .sort((a, b) => a[0] - b[0])
-    .map(([group, entries]) => ({ group, entries: entries.sort((a, b) => a.binding - b.binding) }));
+    .map(([group, entries]) => ({
+      group,
+      entries: entries.sort((a, b) => a.binding - b.binding),
+    }));
 
   const uniforms: StructLayout[] = [];
   const storage: StructLayout[] = [];
@@ -301,12 +311,6 @@ export function reflectModule(
     requiredFeatures,
     optionalFeatures,
     requiredLanguageFeatures: requiredLanguageFeatures(m),
-    requires: externVarsOf(m).map((e) => ({
-      name: e.name,
-      type: typeKey(e.type),
-      wgsl: e.spelling?.wgsl ?? e.name,
-      glsl: e.spelling?.glsl ?? e.name,
-      ...(e.stage ? { stage: e.stage } : {}),
-    })),
+    requires: hostRequirements(m),
   };
 }

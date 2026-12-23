@@ -101,6 +101,8 @@ function proveKernel(f: FuncDecl, m: ModuleDecl, opts?: ProofOptions): KernelPro
   const lastLoop = lastLoopOf(f.body);
   f.body.forEach((st, index) => {
     if (st.s === 'for') {
+      if (shape === undefined && holdsHostCall({ ...st, body: [] }, c))
+        shape = { why: 'host', at: sourceSpanOf(st) };
       if (shape === undefined) {
         const late = firstRead(st, reduced);
         if (late !== undefined)

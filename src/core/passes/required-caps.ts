@@ -9,6 +9,7 @@
 //
 // Implements: Rule 1.2, Rule 9.3 (docs/language-design.md; traced in reqs/).
 
+import { isolateHostSymbols } from './host-symbols.js';
 import { stageOf, type ModuleDecl, type Capability, type ShaderType } from '../ir/index.js';
 import { Capabilities, type Backend, UnsupportedFeatureError } from '../backend.js';
 import { collectFnRefs } from '../ir/collect-refs.js';
@@ -104,7 +105,7 @@ export function requiredLanguageFeatures(m: ModuleDecl): LanguageFeature[] {
   // `textureBarrier` is the same extension's: it orders the reads and writes of a
   // read_write storage texture, so a module calling it depends on the extension whatever its
   // bindings' access spells (#164's measurement).
-  if (m.funcs.some((f) => collectFnRefs(f).calls.has('textureBarrier'))) {
+  if (isolateHostSymbols(m).funcs.some((f) => collectFnRefs(f).calls.has('textureBarrier'))) {
     out.add('readonly_and_readwrite_storage_textures');
   }
   // The packed 4x8 family is a feature of the CALLS (#152), the same derivation `requiredCaps`
@@ -159,7 +160,8 @@ export const usesAtomicVec2u = (m: ModuleDecl): boolean =>
 export const OPTIONAL_CAPABILITIES: ReadonlySet<Capability> = new Set(['atomicVec2uMinMax']);
 
 /** The capabilities a module's emit requires. */
-export function requiredCaps(m: ModuleDecl): Capability[] {
+export function requiredCaps(authored: ModuleDecl): Capability[] {
+  const m = isolateHostSymbols(authored);
   const caps = new Set<Capability>();
   for (const b of m.bindings) {
     if (b.space === 'storage') caps.add('storageBuffer');
