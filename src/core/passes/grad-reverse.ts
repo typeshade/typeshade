@@ -596,7 +596,6 @@ class Reverse {
     nodes: Node[];
     exits: Set<string>;
   } {
-    const before = new Set(this.locals.keys());
     this.scopes.push(new Map());
     const init = this.stmt(s.init);
     const loop = {
@@ -632,11 +631,9 @@ class Reverse {
     }
     const returns = body.exits.has(this.doneName);
     if (returns) stops.push(this.doneName);
-    const outlives = (n: string): boolean => before.has(n) || this.ofModule.has(n);
-    const guarded = stops.length > 0 && [...rootsWrittenIn(update.nodes)].some(outlives);
     iteration.push(
       ...body.nodes,
-      ...(guarded
+      ...(stops.length > 0
         ? [{ k: 'if', arms: [{ cond: this.notAny(stops), body: update.nodes }] } as const]
         : update.nodes),
     );

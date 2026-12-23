@@ -346,6 +346,35 @@ describe('grad reverse: the update of a loop does not run after the loop is left
   });
 });
 
+describe('grad reverse: an update that has no derivative where the loop is left', () => {
+  it.each<[string, string, number]>([
+    [
+      'by a break',
+      'let y = x; for (let t = x; t < 9.; t = sqrt(t)) { t = t - 1.; if (t < 0.) { break; } y = y * (t + 1.); } return y;',
+      2.6,
+    ],
+    [
+      'by a return',
+      'let y = x; for (let t = x; t < 9.; t = sqrt(t)) { t = t - 1.; if (t < 0.) { return y; } y = y * (t + 1.); } return y;',
+      2.6,
+    ],
+    [
+      'by a break before any write',
+      'let y = x; for (let t = x * 3.; t < 100.; t = sqrt(t - 1.)) { if (t <= 1.) { break; } y = y * t; } return y;',
+      17.7487,
+    ],
+    [
+      'by a test that writes',
+      'let y = x; for (let t = x * 3.; tick() < 4.; t = sqrt(t - 1.)) { y = y * t; } return y * g;',
+      70.9949,
+    ],
+  ])('%s', (_, body, want) => {
+    const m = moduleOf(body);
+    for (const make of [compileModule, compileModuleJs])
+      expect(derivativeAt(m, 'reverse', 1.3, make)).toBeCloseTo(want, 3);
+  });
+});
+
 describe('grad: a helper that writes memory the derivative cannot put back', () => {
   const BUFFER = `declare const buf: storage<array<f32>, "read_write">;
 function up(v: f32): f32 { buf[0] = buf[0] + 1.; return v * 2.; }
