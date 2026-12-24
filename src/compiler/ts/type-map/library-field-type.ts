@@ -1,5 +1,5 @@
 import { logicalTypeKey as typeKey } from '../optional.js';
-import { SCALAR_AND_VEC_MAP } from './scalar-names.js';
+import { lookupTypeName } from '../type-map.js';
 
 const LANE_SUFFIX: Readonly<Record<string, string>> = {
   f32: 'f',
@@ -9,7 +9,7 @@ const LANE_SUFFIX: Readonly<Record<string, string>> = {
 };
 
 const keyOfName = (name: string): string | undefined => {
-  const t = SCALAR_AND_VEC_MAP[name];
+  const t = lookupTypeName(name);
   return t === undefined ? undefined : typeKey(t);
 };
 

@@ -43,7 +43,7 @@ import { pushDiag } from './push-diag.js';
 import { TS_CODES } from '../codes.js';
 import { enumMemberNames, staticMemberNames, unknownNameSentence } from '../unknown-names.js';
 import { staticName, writtenOwner } from '../class-names/static-fields.js';
-import { staticFieldRefused } from '../refused-names.js';
+import { memberTypeRefused, staticFieldRefused } from '../refused-names.js';
 import { unknownField } from './class-methods/static-messages.js';
 import { lowerCollectionSize } from './collections.js';
 import { readFixedLength } from './fixed-length.js';
@@ -190,10 +190,10 @@ function lowerPropertyAccessOf(
     }
     if (scope.declarationRefused(staticName(owner, prop, sourceFile))) return undefined;
     if (scope.structByName(owner) !== undefined) {
+      const owners = [owner, ...scope.ancestorsOf(owner)];
       if (
-        [owner, ...scope.ancestorsOf(owner)].some((c) =>
-          staticFieldRefused(c, prop, sourceFile, diagnostics),
-        )
+        memberTypeRefused(owners, prop, sourceFile) ||
+        owners.some((c) => staticFieldRefused(c, prop, sourceFile, diagnostics))
       ) {
         return undefined;
       }
@@ -271,6 +271,8 @@ function lowerPropertyAccessOf(
         ? scope.privateField(base.type.name, emittedMemberName(prop))
         : undefined;
       const owner = hidden?.owner.name?.text ?? base.type.name;
+      const holders = [base.type.name, ...scope.ancestorsOf(base.type.name)];
+      if (memberTypeRefused(holders, prop, sourceFile)) return undefined;
       pushDiag(
         diagnostics,
         sourceFile,

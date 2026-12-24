@@ -350,7 +350,7 @@ describe('a swizzle of a value of a uniform or a read-only storage buffer', () =
 });
 
 describe('a swizzle on a type that an author built from a vector', () => {
-  const merged = `"use typeshade";\ninterface vec3 { extra: f32 }\nfunction f(v: vec3) {\n  const { zy } = v;\n  return v.xy;\n}\n`;
+  const merged = `"use typeshade";\ninterface vec3 { xz: vec2 }\nfunction f(v: vec3) {\n  const { zy } = v;\n  return v.xy;\n}\n`;
 
   it.each([
     ['v.xy', 2, '(property) vec3.xy: vec2'],
@@ -609,11 +609,11 @@ describe('a member of an author with a name like a swizzle', () => {
     expect(found.renameOffered).toBe(true);
   });
 
-  const merged = `"use typeshade";\ninterface vec3 { xy: f32 }\nfunction f(v: vec3) {\n  return v.xy;\n}\n`;
+  const merged = `"use typeshade";\ninterface vec3 { xy: vec2 }\nfunction f(v: vec3) {\n  return v.xy;\n}\n`;
 
   it.each([
     ['its use', 'v.xy', 2],
-    ['its declaration', 'xy: f32', 0],
+    ['its declaration', 'xy: vec2', 0],
   ])('a pick that the vector has cannot be renamed at %s', (_name, needle, skip) => {
     expect(bothHalves(merged).compiler).toEqual([]);
     const found = reading(merged, needle, skip);

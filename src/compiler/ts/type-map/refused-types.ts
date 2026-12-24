@@ -15,3 +15,14 @@ export function refuseTypeName(sourceFile: SourceFile, name: string): void {
 
 export const refusedTypesOf = (sourceFile: SourceFile): ReadonlySet<string> | undefined =>
   REFUSED_TYPES.get(sourceFile);
+
+const COLLIDING = fileRunTable<Set<string>>();
+
+export function markCollidingName(sourceFile: SourceFile, name: string): void {
+  const names = COLLIDING.get(sourceFile) ?? new Set<string>();
+  names.add(name);
+  COLLIDING.set(sourceFile, names);
+}
+
+export const isCollidingName = (sourceFile: SourceFile, name: string): boolean =>
+  COLLIDING.get(sourceFile)?.has(name) === true;

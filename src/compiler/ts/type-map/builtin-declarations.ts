@@ -32,20 +32,36 @@ import {
   isTypeReferenceNode,
 } from 'typescript/ast/is';
 import { typeKey } from '../../../core/ir/types.js';
-import { TS_CODES } from '../codes.js';
+import { TS_CODES, type TsCode } from '../codes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { isLinkedSource } from '../written-context.js';
 import {
   HANDLE_MAP,
   isLibraryTypeName,
+  lookupTypeName,
   mapTsTypeToShaderType,
   refuseTypeName,
 } from '../type-map.js';
-import { SCALAR_AND_VEC_MAP } from './scalar-names.js';
+import { markCollidingName } from './refused-types.js';
+import { scriptRefusalOf } from './script-declarations.js';
 
 export interface TypeNames {
   declarationOf(name: EntityName): Node | undefined;
 }
+
+export interface RefusedDeclaration {
+  readonly name: Identifier;
+  readonly sentence: string;
+  readonly code: TsCode;
+  readonly collides: boolean;
+}
+
+const unread = (name: Identifier): RefusedDeclaration => ({
+  name,
+  sentence: builtinDeclarationSentence(name.text),
+  code: TS_CODES.UNSUPPORTED,
+  collides: false,
+});
 
 const ATTRIBUTE_NAMES: ReadonlySet<string> = new Set(['builtin', 'location']);
 
@@ -54,7 +70,10 @@ const VECTOR_CONSTRUCTORS = /^vec[234]$/;
 export const builtinDeclarationSentence = (name: string): string =>
   `A declaration of the builtin type name "${name}" is not supported yet. Give it another name.`;
 
-const builtinTypeOf = (name: string) => SCALAR_AND_VEC_MAP[name] ?? HANDLE_MAP[name];
+const isHandle = (name: string): boolean => Object.hasOwn(HANDLE_MAP, name);
+
+const builtinTypeOf = (name: string) =>
+  lookupTypeName(name) ?? (isHandle(name) ? HANDLE_MAP[name] : undefined);
 
 const unwrapped = (type: TypeNode): TypeNode =>
   isParenthesizedTypeNode(type) ? unwrapped(type.type) : type;
@@ -93,7 +112,7 @@ function isUnreadDeclaration(name: string, declaration: Node, names: TypeNames):
   if (!isLibraryTypeName(name)) return false;
   if (isGeneric(declaration)) {
     if (isTypeAliasDeclaration(declaration)) return true;
-    return VECTOR_CONSTRUCTORS.test(name) || HANDLE_MAP[name] !== undefined;
+    return VECTOR_CONSTRUCTORS.test(name) || isHandle(name);
   }
   if (builtinTypeOf(name) === undefined) return false;
   return !isTypeAliasDeclaration(declaration) || !isSameType(name, declaration, names);
@@ -155,16 +174,30 @@ const unreadNamesOf = (statements: readonly Statement[], names: TypeNames): Iden
       : [];
   });
 
+const collisionsOf = (statements: readonly Statement[], names: TypeNames): RefusedDeclaration[] =>
+  statements.flatMap((statement) => {
+    const name = (statement as { name?: Node }).name;
+    if (!declaresType(statement) || isDeclaredEnum(statement)) return [];
+    if (name === undefined || !isIdentifier(name)) return [];
+    const sentence = scriptRefusalOf(statement, name.text, names);
+    if (sentence === undefined) return [];
+    return [{ name, sentence, code: TS_CODES.DUPLICATE_SYMBOL, collides: true }];
+  });
+
 export function unreadBuiltinDeclarations(
   sourceFile: SourceFile,
   names: TypeNames,
-): readonly Identifier[] {
+): readonly RefusedDeclaration[] {
   const nested = unreadNamesOf(namespaceClassesOf([...sourceFile.statements], false), names);
-  if (!isModule(sourceFile)) return nested;
+  const parameters = attributeTypeParametersOf(sourceFile);
+  if (!isModule(sourceFile)) {
+    const collisions = collisionsOf([...sourceFile.statements], names);
+    return [...collisions, ...[...nested, ...parameters].map(unread)];
+  }
   const once = new Map<string, Identifier>();
   for (const name of unreadNamesOf([...sourceFile.statements], names))
     if (!once.has(name.text)) once.set(name.text, name);
-  return [...once.values(), ...nested, ...attributeTypeParametersOf(sourceFile)];
+  return [...once.values(), ...nested, ...parameters].map(unread);
 }
 
 function declaredIn(statements: readonly Statement[], name: string): Node | undefined {
@@ -193,7 +226,7 @@ function scopeStatements(at: Node, name: EntityName): Statement[][] {
   return out;
 }
 
-function lexicalTypeNames(): TypeNames {
+export function lexicalTypeNames(): TypeNames {
   return {
     declarationOf: (name) => {
       if (isQualifiedName(name)) {
@@ -216,14 +249,17 @@ function lexicalTypeNames(): TypeNames {
 export function refuseBuiltinDeclarations(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
-  linkedNames: ReadonlySet<string> = new Set(),
+  linkedNames: ReadonlyMap<string, boolean> = new Map(),
 ): void {
-  linkedNames.forEach((name) => refuseTypeName(sourceFile, name));
+  linkedNames.forEach((collides, name) => {
+    refuseTypeName(sourceFile, name);
+    if (collides) markCollidingName(sourceFile, name);
+  });
   if (isLinkedSource(sourceFile)) return;
-  for (const name of unreadBuiltinDeclarations(sourceFile, lexicalTypeNames())) {
+  for (const found of unreadBuiltinDeclarations(sourceFile, lexicalTypeNames())) {
+    const { name, sentence, code, collides } = found;
     refuseTypeName(sourceFile, name.text);
-    diagnostics.push(
-      makeDiagnostic(sourceFile, name, builtinDeclarationSentence(name.text), TS_CODES.UNSUPPORTED),
-    );
+    if (collides) markCollidingName(sourceFile, name.text);
+    diagnostics.push(makeDiagnostic(sourceFile, name, sentence, code));
   }
 }
