@@ -114,6 +114,12 @@ export const glslCannotSpell = (name: string): boolean =>
   name.includes('__') ||
   GLSL_RESERVED_PREFIXES.some((prefix) => name.startsWith(prefix));
 
+export const inIdentifierCharacters = (name: string): string =>
+  name
+    .replace(/\$/g, '_')
+    .replace(/[^A-Za-z0-9_]/gu, (character) => `u${character.codePointAt(0)!.toString(16)}`)
+    .replace(/_+/g, '_');
+
 export function unspellable(target: 'wgsl' | 'glsl', name: string): boolean {
   if (target === 'wgsl') {
     return (
