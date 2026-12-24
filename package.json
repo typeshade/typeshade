@@ -22,7 +22,13 @@
   "type": "module",
   "sideEffects": [
     "./src/core/ir/builder.ts",
-    "./src/fuse.ts"
+    "./src/fuse.ts",
+    "./src/runtime/parts/all.ts",
+    "./src/runtime/parts/arrays.ts",
+    "./src/runtime/parts/fuse.ts",
+    "./src/runtime/parts/indirect.ts",
+    "./src/runtime/parts/mipmaps.ts",
+    "./src/runtime/parts/texture-write.ts"
   ],
   "engines": {
     "node": ">=20"

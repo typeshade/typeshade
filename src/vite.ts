@@ -58,6 +58,7 @@ import {
   withPlannerExecutor,
   type BundleEntry,
 } from './vite-planner.js';
+import { noPartsText, resolveNoParts, resolvePart, withParts, type Parse } from './vite-parts.js';
 
 interface Compiled {
   readonly source: string;
@@ -164,6 +165,17 @@ export interface TypeshadeVitePlugin {
 const isProjectTs = (path: string): boolean =>
   /\.[cm]?tsx?$/.test(path) && !path.includes('/node_modules/');
 
+interface HookContext {
+  readonly environment?: { readonly config?: { readonly consumer?: string } };
+  readonly parse?: Parse;
+}
+
+const forServer = (context: unknown): boolean =>
+  (context as HookContext | undefined)?.environment?.config?.consumer === 'server';
+
+const parserOf = (context: unknown): Parse | undefined =>
+  (context as HookContext | undefined)?.parse?.bind(context);
+
 /**
  * The TypeShade plugin for Vite: `plugins: [typeshade()]` in `vite.config.ts`.
  *
@@ -199,7 +211,8 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
   const cpuOnly = new Map<string, ReadonlyMap<string, string>>();
   let flagStubbed = false;
   const compiled = new Map<string, Compiled>();
-  const packageSources = packageDirectory((import.meta as unknown as { readonly url: string }).url);
+  const moduleUrl = (import.meta as unknown as { readonly url: string }).url;
+  const packageSources = packageDirectory(moduleUrl);
   let scoped = false;
   /** Whether this build's WGSL records the console. */
   const records = (): boolean => when === 'always' || (when === 'dev' && dev);
@@ -244,6 +257,12 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
         );
     },
     resolveId(source, importer) {
+      const part = resolvePart(packageSources, moduleUrl, source);
+      if (part !== undefined) return part;
+      if (!dev && !forServer(this)) {
+        const empty = resolveNoParts(packageSources, source, importer);
+        if (empty !== undefined) return empty;
+      }
       if (!dev && !holdsCpuTier(tiers)) {
         const stub = resolveCpuStub(packageSources, source, importer);
         if (stub !== undefined) return stub;
@@ -251,6 +270,8 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
       return resolveGlModule(source, importer) ?? resolveCpuModule(source, importer);
     },
     async load(id) {
+      const empty = noPartsText(id);
+      if (empty !== undefined) return empty;
       const stub = cpuStubText(id);
       if (stub !== undefined) {
         if (id.endsWith('core/cpu-in-build')) flagStubbed = true;
@@ -284,7 +305,9 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
               `${renamed.split('/').pop()!} and import it by that name.`,
           );
         }
-        return null;
+        if (dev || forServer(this) || isOwnModule(packageSources, path)) return null;
+        const withThem = withParts(id, code, parserOf(this));
+        return withThem === undefined ? null : { code: withThem, map: null };
       }
       const origin =
         namespace === undefined ? undefined : await portableOrigin(namespace, root, path);

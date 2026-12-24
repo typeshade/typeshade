@@ -1,5 +1,5 @@
 // Implements: Rule 11.23
-import { runScope, type FuseScope } from '../core/fuse-record.js';
+import type { FuseScope } from '../core/fuse-record.js';
 import type { FuseReport } from '../core/fuse-report.js';
 import { glContext } from '../core/gl-context.js';
 import { automaticFp64Flavor, deviceInfo, type DeviceInfo } from '../core/device-info.js';
@@ -17,9 +17,6 @@ import {
   disposeState,
   handleOf,
   kernelQueue,
-  makeResident,
-  plainNumbers,
-  refill,
   residentState,
   ZeroedState,
   type Resident,
@@ -33,9 +30,10 @@ import type { Pack, PackBindings } from '../core/manifest-types.js';
 import type { Frame, LoadOptions } from './runtime.js';
 import type { Program } from './program.js';
 import { checkKey, chunkOf } from './device/chunk-option.js';
-import { chunkedPlan } from './device/chunk-plan.js';
 import { FrameLayer } from './device/frame-layer.js';
-import { BYTES, elementOf, rezero, type PooledElement, type Slot } from './device/pooled.js';
+import { BYTES, elementOf, type Slot } from './device/pooled.js';
+import { partFor, type ArrayStore, type Parts } from './parts.js';
+import './parts/all.js';
 import { checkCapabilities, requestFor } from './device/request.js';
 import { cpuRuntime, webgl2Runtime, webgpuRuntime, type TierRuntime } from './device/runtimes.js';
 import { readSettings } from './device/settings.js';
@@ -169,45 +167,23 @@ class DeviceImpl implements Device {
 
   arrayAs(at: string, args: readonly unknown[]): Resident<unknown> {
     this.#usable('array()');
-    const zeroed = args.length >= 2;
-    const [given, element] = args as [unknown, unknown];
-    const numbers = zeroed ? undefined : plainNumbers(given, at);
-    const value = zeroed ? given : (numbers ?? given);
-    const probe = makeResident(at, zeroed ? [value, element] : [value]);
-    const probeState = residentState(probe)!;
-    const el: PooledElement | undefined = zeroed
-      ? (element as ZeroedElement)
-      : numbers !== undefined
-        ? 'f32'
-        : elementOf(value);
-    const length = zeroed
-      ? (value as number)
-      : el !== undefined
-        ? (value as ArrayLike<number>).length
-        : 0;
-    const key = el === undefined ? undefined : `${el}:${length}`;
-    const bytes = el === undefined ? 0 : length * BYTES[el];
-    if (!zeroed && el !== undefined) this.#uploadBytes += bytes;
-    const pooled = key === undefined ? undefined : this.#free.takeOldest(key, () => true);
-    if (pooled !== undefined) {
-      disposeState(probeState);
-      this.#reuses++;
-      if (zeroed) rezero(this.#gpu, pooled, el as ZeroedElement, length);
-      else refill(pooled.state, value);
-      return this.#handleOf(pooled);
-    }
-    const slot: Slot = {
-      state: probeState,
-      key,
-      element: el,
-      length,
-      bytes,
+    return partFor('arrays', at)(this.#arrayStore(), at, args);
+  }
+
+  #arrayStore(): ArrayStore {
+    return {
+      gpu: this.#gpu,
+      owner: this.owner,
+      pooled: (key) => this.#free.takeOldest(key, () => true),
+      uploaded: (bytes) => {
+        this.#uploadBytes += bytes;
+      },
+      reused: () => {
+        this.#reuses++;
+      },
+      keep: (slot) => this.#keep(slot),
+      handle: (slot) => this.#handleOf(slot),
     };
-    probeState.ownedBy = this.owner;
-    this.#live.set(probeState, slot);
-    this.#liveBytes += bytes;
-    this.#allocations++;
-    return this.#handleOf(slot);
   }
 
   get textureCompression(): Device['textureCompression'] {
@@ -300,8 +276,14 @@ class DeviceImpl implements Device {
     } catch (error) {
       return Promise.reject(error);
     }
-    if (chunk === undefined) return runScope(body, this.owner);
-    return chunkedPlan(body, chunk, this.owner, this.#rates, () => this.#fence());
+    let recorder: NonNullable<Parts['fuse']>;
+    try {
+      recorder = partFor('fuse', `${this.label}.fuse()`);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    if (chunk === undefined) return recorder.run(body, this.owner);
+    return recorder.chunked(body, chunk, this.owner, this.#rates, () => this.#fence());
   }
 
   async #fence(): Promise<number> {
@@ -371,10 +353,14 @@ class DeviceImpl implements Device {
       bytes: el === undefined ? 0 : length * BYTES[el],
     };
     state.ownedBy = this.owner;
-    this.#live.set(state, slot);
+    this.#keep(slot);
+    return this.#handleOf(slot);
+  }
+
+  #keep(slot: Slot): void {
+    this.#live.set(slot.state, slot);
     this.#liveBytes += slot.bytes;
     this.#allocations++;
-    return this.#handleOf(slot);
   }
 
   #scratchBuffer(state: ZeroedState, d: GpuDevice, layout: Layout): void {
