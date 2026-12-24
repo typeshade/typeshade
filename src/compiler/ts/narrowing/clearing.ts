@@ -160,7 +160,8 @@ function indexOf(sourceFile: SourceFile): Index {
   };
   const visit = (n: Node): void => {
     if (isFunctionDeclaration(n) || isMethodDeclaration(n)) {
-      if (n.body !== undefined) body(n.name, [n.body]);
+      const defaults = n.parameters.flatMap((p) => p.initializer ?? []);
+      if (n.body !== undefined) body(n.name, [n.body, ...defaults]);
     } else if (isGetAccessorDeclaration(n) || isSetAccessorDeclaration(n)) {
       accessors.add(nameOf(n.name!));
       if (n.body !== undefined) body(n.name, [n.body]);

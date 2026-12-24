@@ -73,6 +73,16 @@ describe('a store behind each kind of callee is found (issue 3220)', () => {
     refusesTheWrite(mixed('K', 'v: f32 = 1.;', write));
   });
 
+  it('a default of a parameter: the write', () => {
+    const { compiler, editor } = bothHalves(
+      `"use typeshade";\nclass W { ${field} }\nlet shared: array<f32, 2> = [3., 4.];\n` +
+        'function wr(): f32 { shared[1] = 9.; return 1.; }\nfunction at(k: f32 = wr()): i32 { return 1; }\n' +
+        'export function f(): f32 { const w = new W(); const m = (): void => { w.l = undefined; }; w.l = [2., 3.]; m(); return (w.l ?? shared)[at()]; }\n',
+    );
+    for (const half of [compiler, editor])
+      expect(half.join()).toContain('TS8099: "at()" may write into the value that');
+  });
+
   it('a function of a namespace: the clear', () => {
     agreesWithTypeScript(
       'const w = new W(); const m = (): f32 => N.u(w); w.l = [2., 3.]; m(); return (w.l ?? [6., 7.])[1];',
