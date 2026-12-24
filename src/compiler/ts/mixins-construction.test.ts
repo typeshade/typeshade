@@ -54,6 +54,17 @@ describe('a field that holds a function, before the class gives it (#3237)', () 
     bothRefuse(program(classes, 'new D().m'), 'TS8035', unready(by, own));
   });
 
+  it('is taken where the sentence is followed: the functions are methods', () => {
+    const method = (k: number, override = ''): string =>
+      `${override} f(q: f32): f32 { return q + ${k}.; }`;
+    const classes = [
+      A,
+      mixin('M', method(1) + USES),
+      `class D extends M(A) { ${method(2, 'override')} }`,
+    ];
+    takesAsTypeScript(program(classes, 'new D().m'), 't', [2], 3);
+  });
+
   it.each([
     ['the class gives no other', [A, mixin('M', adds(1) + USES), 'class D extends M(A) {}'], 2],
     [
