@@ -3970,7 +3970,8 @@ class A {
 reads undefined there. Give "a" an initializer, or move the read below the assignment that sets
 it.` So is `this.a += q` as the first write of `a`: write `a: f32 = 0.`. The read is refused where
 some written path reaches it before the value, through a method, a function or a copy too. A write
-to a component or an element (`this.p.x = q`, `this.xs[0] = q`) is no read. A field whose type
+to a component or an element (`this.p.x = q`, `this.xs[0] = q`) is no read, and it does not set the
+field: a field that only such writes reach keeps its zero, also for a read before them. A field whose type
 admits `undefined` reads the absent value (§76). A parameter property has its value before the
 initializers run.
 

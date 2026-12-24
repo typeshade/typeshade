@@ -134,3 +134,19 @@ export function t(x: f32): f32 { return new D().${read}; }`;
     expect(bothTake(source).result.eval('t', [2])).toBe(3);
   });
 });
+
+describe('a write to a part of a field that is set whole later (#3222)', () => {
+  it('does not hide a read that came first', () => {
+    const source = `"use typeshade";
+type P = { x: f32; y: f32 };
+class B { s: f32; constructor(q: f32) { this.s = this.v(); } v(): f32 { return 1.; } }
+class D extends B {
+  b: P;
+  constructor(q: f32) { super(q); this.b.x = 1.; this.b = { x: q, y: q }; }
+  override v(): f32 { return id(this).b.y; }
+}
+function id(o: D): D { return o; }
+export function t(x: f32): f32 { return new D(x).s; }`;
+    bothRefuse(source, 'TS8035', READS_LATER);
+  });
+});
