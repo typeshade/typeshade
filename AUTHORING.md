@@ -3368,9 +3368,16 @@ Its one axis is `opaque`, which decides what happens to helpers carrying the
 do-not-optimize flag that the f64 lowering stamps on the emulation library it injects.
 `'keep'`, the default, leaves them alone. `'single-call'` also unlocks the ones with one
 call site, where removing the declaration and its call duplicates nothing. `'all'` unlocks
-every one, and costs 5.1x to 27.2x the emitted bytes. `maxGrowth` caps how far the
-module's operation count may grow while unlocking, as a multiplier, and `report` collects
-one decision per flagged helper considered.
+every one, and costs 5.1x to 27.2x the emitted bytes.
+
+`maxGrowth` caps the module's operation count, as a multiplier of the count before any
+inlining. It covers every helper that `inline()` flattens, flagged or not, under each
+value of `opaque`. With a cap, helpers are taken one at a time, fewest call sites first,
+and by name between equals. A helper with one call site is inlined wherever the inliner
+can, since that makes no second copy of its body. So `0` inlines only those, `1` also
+takes a helper that does not raise the count, and no cap is the default. With a cap,
+`report` collects one decision per candidate helper. Without one, it collects one per
+flagged helper under `'all'`.
 
 ```ts
 import { inline, obfuscate, type InlineDecision } from 'typeshade/emit-prod'

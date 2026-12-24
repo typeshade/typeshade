@@ -203,23 +203,24 @@ const holdsAutoVars = (m: ModuleDecl): boolean =>
  *  helper with exactly one call site, where removing the declaration and its one call
  *  duplicates nothing. `'all'` unlocks every one, so the library leaves the output entirely
  *  and the call graph really does disappear, at five to twenty-seven times the emitted bytes.
- *  Values are unchanged at every setting. `maxGrowth` caps how far the module's operation
- *  count may grow while unlocking, as a multiplier, and with a budget helpers are unlocked
- *  cheapest first; omitted, it is unlimited.
+ *  Values are unchanged at every setting. `maxGrowth` caps the module's operation count, as
+ *  a multiplier of the count before any inlining, for every helper in every mode. Helpers are
+ *  then taken one at a time, fewest call sites first. One with a single call site is inlined
+ *  wherever the inliner can, since that makes no second copy of its body. So `0` inlines only
+ *  those, and `1` also takes a helper that does not raise the count. Omitted, it is unlimited.
  *
- *  It is not a size win. A helper called from several sites is duplicated at each, and the
- *  following {@link minify} only recovers the whitespace. Duplicated text is not duplicated
- *  work, though: flattening is followed by a re-hoisting pass, so a value several inlined
- *  copies derive from the same argument is still computed once.
+ *  It is not a size win. A helper called from several sites is duplicated at each. Duplicated
+ *  text is not duplicated work: flattening is followed by a re-hoisting pass, so a value that
+ *  several inlined copies derive from one argument is still computed once.
  *
  *  It runs in the IR stage, so place it before {@link mangle} in the array. It is opt-in and
  *  not part of {@link obfuscate}, so no existing output moves.
  *
  *  Exported from `typeshade/emit-prod`.
  *
- *  @param opts - `opaque` to unlock the emulation library, `maxGrowth` to cap how far the
- *    module's operation count may grow, and `report` to receive one decision per helper
- *    considered.
+ *  @param opts - `opaque` to unlock the emulation library, `maxGrowth` to cap the module's
+ *    operation count, and `report` to receive one decision per helper considered: with
+ *    `maxGrowth` every candidate, without it each flagged helper under `opaque: 'all'`.
  *  @returns the plugin, for an emit call's `plugins` array.
  *
  *  @example
