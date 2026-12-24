@@ -85,6 +85,7 @@ export function constructorReach(
   level: number,
   assignedAbove: ReadonlySet<string>,
   unset: ReadonlySet<string> = new Set(),
+  from: readonly (Node | undefined)[] | undefined = undefined,
 ): ConstructorReach {
   const members = new Map<string, EffectiveMember>();
   const earlyFields = new Map<Node, EarlyField>();
@@ -378,8 +379,11 @@ export function constructorReach(
 
   const cls = chain[level]!;
   const frame: Frame = { self: 'always', depth: level, by: undefined };
-  for (const f of cls.members?.fieldInits ?? []) walkBody(f.init, frame, []);
-  walkBody(cls.members?.ctor?.body, frame, []);
+  const bodies = from ?? [
+    ...(cls.members?.fieldInits ?? []).map((f) => f.init),
+    cls.members?.ctor?.body,
+  ];
+  for (const body of bodies) walkBody(body, frame, []);
   const settled = onEveryPath([assigned]);
   return {
     members: [...members.values()],

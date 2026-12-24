@@ -1,6 +1,6 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
-import { CLASS_LEVEL, isUnset, partsOf, withParts, type Shape } from './shape.js';
+import { CLASS_LEVEL, OBJECT, isUnset, partsOf, withParts, type Shape } from './shape.js';
 
 export interface Touched {
   readonly fields: Set<string>;
@@ -132,7 +132,8 @@ export function splitFor(
   arg: Shape,
 ): { given: Shape; kept: readonly (readonly [string, Shape])[] } {
   if (arg === 'set' || isUnset(arg) || touched.usesWhole) return { given: arg, kept: [] };
-  const isGiven = (name: string): boolean => name === CLASS_LEVEL || touched.fields.has(name);
+  const isGiven = (name: string): boolean =>
+    name === CLASS_LEVEL || name === OBJECT || touched.fields.has(name);
   const parts = [...arg.parts];
   return {
     given: partsOf(parts.filter(([name]) => isGiven(name))),

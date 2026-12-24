@@ -46,6 +46,7 @@ import { decidedType } from './use-inference.js';
 import { authorTypeText } from './written-context.js';
 import { heritageTarget } from './syntax/heritage-target.js';
 import { declaredNameOf } from './syntax/declared-name.js';
+import { droppedConstructor } from './mixins/dropped-constructor.js';
 
 export interface MixinApplication {
   readonly bases: readonly string[];
@@ -288,6 +289,9 @@ function writtenType(member: ClassElement, sourceFile: SourceFile): string | und
   return named === undefined ? undefined : authorTypeText(named);
 }
 
+const isOverloadOfConstructor = (member: ClassElement): boolean =>
+  isConstructorDeclaration(member) && member.body === undefined;
+
 type ReplacedMember = MethodDeclaration | AccessorDeclaration;
 
 export interface MixedMembers {
@@ -306,18 +310,25 @@ export function mixedMembers(
   const winner = new Map<string, ClassElement>();
   for (const member of own) {
     const key = memberKey(member);
-    if (key !== undefined) winner.set(key, member);
+    if (key !== undefined && !isOverloadOfConstructor(member)) winner.set(key, member);
   }
   const kept: ClassElement[][] = bodies.map(() => []);
   const replaced: ReplacedMember[] = [];
   for (let i = bodies.length - 1; i >= 0; i--) {
     for (const member of bodies[i]!.members) {
       const key = memberKey(member);
+      if (isOverloadOfConstructor(member)) continue;
       if (key === undefined) {
         kept[i]!.push(member);
         continue;
       }
       const held = winner.get(key);
+      if (isConstructorDeclaration(member) && held !== undefined) {
+        const isSecond = held.parent === member.parent;
+        const dropped = isSecond ? undefined : droppedConstructor(member, held, owner);
+        if (dropped !== undefined) diagnostics.push(diag(sourceFile, member, dropped));
+        continue;
+      }
       if (held !== undefined && isAccessorHalf(held) && isAccessorHalf(member)) {
         if (held.parent === member.parent) kept[i]!.push(member);
         else if (member.body !== undefined) replaced.push(member);

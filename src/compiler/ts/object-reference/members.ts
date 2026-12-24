@@ -44,6 +44,7 @@ import {
   type Line,
   type Owner,
 } from './class-lines.js';
+import { isFieldOfALiteral, literalMembersNamed } from './literal-members.js';
 import { returnsThis } from '../class-names/method-shape.js';
 import type { Reader } from '../source-types.js';
 import { elementType, type SourceType } from '../source-types/element-type.js';
@@ -113,22 +114,21 @@ const isKind = (n: Node, kind: Kind): n is Running =>
       : isSetAccessorDeclaration(n);
 
 export function constructorsOf(made: Expression): readonly ConstructorDeclaration[] {
-  const sf = made.getSourceFile();
-  const name =
-    made.kind === SyntaxKind.SuperKeyword
-      ? baseNameOf(findAncestor(made, isClassLikeDeclaration)!)?.text
-      : isIdentifier(made)
-        ? made.text
-        : undefined;
-  let owner = name === undefined ? undefined : ownerNamed(name, sf);
-  for (const seen = new Set<Owner>(); owner !== undefined && !seen.has(owner);) {
-    seen.add(owner);
-    const written = owner.members.filter(isConstructorDeclaration).filter((c) => c.body);
-    if (written.length > 0) return written;
-    const base = isClassDeclaration(owner) ? baseNameOf(owner) : undefined;
-    owner = base === undefined ? undefined : ownerNamed(base.text, sf);
-  }
-  return [];
+  const found = linesMade(made).map(({ levels }) => {
+    for (const level of levels) {
+      const written = [...level.members].filter(isConstructorDeclaration).filter((c) => c.body);
+      if (written.length > 0) return written;
+    }
+    return [];
+  });
+  return [...new Set(found.flat())];
+}
+
+function linesMade(made: Expression): readonly Line[] {
+  if (made.kind === SyntaxKind.SuperKeyword)
+    return linesThrough(findAncestor(made, isClassLikeDeclaration)!).map(({ above }) => above);
+  const owner = isIdentifier(made) ? ownerNamed(made.text, made.getSourceFile()) : undefined;
+  return owner === undefined ? [] : [lineOf(owner)];
 }
 
 interface Reached {
@@ -150,10 +150,20 @@ export function mayReach(receiver: Expression, name: string, kind: Kind, reader:
   const isKnown = lines?.every((line) => line.isKnown) === true;
   const found = isKnown
     ? lines!.flatMap((line) => line.found)
-    : everyLevel(reader.sourceFile).flatMap((c) => membersOf(c).get(name) ?? []);
+    : [
+        ...everyLevel(reader.sourceFile).flatMap((c) => membersOf(c).get(name) ?? []),
+        ...literalMembersNamed(name, reader.sourceFile),
+      ];
   const running = [...new Set(found.filter(isRunning))];
   const isOfMixin = running.some((m) => isClassExpression(m.parent));
-  return { running, isCertain: isKnown || (lines === undefined && !isOfMixin) };
+  const holdsAField = found.some((m) => !isRunning(m) && !isBodyless(m));
+  return {
+    running,
+    isCertain:
+      !holdsAField &&
+      (isKnown ||
+        (lines === undefined && !isOfMixin && !isFieldOfALiteral(name, reader.sourceFile))),
+  };
 }
 
 export const mayRun = (

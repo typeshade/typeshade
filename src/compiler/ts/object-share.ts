@@ -228,7 +228,7 @@ export function sharedObjects(
     if (!isPlainPlace(from, sourceFile) || !objectLike(from)) return;
     const places = placesOf(from);
     const loses = (replaced: readonly NamedPlace[]): boolean =>
-      replaced.some((r) => places.some((named) => losesItsObject(named, r)));
+      replaced.some((r) => places.some((named) => losesItsObject(named, r, reader)));
     let region: Node = list.parent;
     if (isVariableStatement(region)) region = region.parent;
     const uses = places.length === 0 ? [] : usesOfDeclared(n, region, sourceFile);
