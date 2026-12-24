@@ -38,12 +38,22 @@ function classMembersOf(
   stmt: ClassDeclaration,
   mixins: readonly ClassExpression[],
   build: ClassBuild,
+  replaced: NonNullable<ClassMembers['replaced']>,
 ): ClassMembers | undefined {
   const { methods, accessors, ctor, paramProps } = build;
   const fieldInits = initializersInOrder(build, mixins);
-  return methods.length > 0 || accessors.length > 0 || ctor !== undefined || fieldInits.length > 0
-    ? { node: stmt, methods, accessors, ctor, fieldInits, paramProps }
-    : undefined;
+  const isEmpty = [methods, accessors, fieldInits, replaced].every((l) => l.length === 0);
+  return isEmpty && ctor === undefined
+    ? undefined
+    : {
+        node: stmt,
+        methods,
+        accessors,
+        ...(replaced.length > 0 ? { replaced } : {}),
+        ctor,
+        fieldInits,
+        paramProps,
+      };
 }
 
 function isNamespaceClass(build: ClassBuild): true | undefined {
@@ -80,16 +90,15 @@ export function collectClassInstance(
       (stmt.modifiers?.some((m) => m.kind === SyntaxKind.AbstractKeyword) ?? false) || undefined;
     const before = diagnostics.length;
     const build = new ClassBuild(state, structName, shownName);
-    for (const member of mixedMembers(
+    const { kept, replaced } = mixedMembers(
       heritage.bodies,
       stmt.members,
       sourceFile,
       diagnostics,
       shownName,
-    )) {
-      collectMember(build, member);
-    }
-    const members = classMembersOf(stmt, heritage.bodies, build);
+    );
+    for (const member of kept) collectMember(build, member);
+    const members = classMembersOf(stmt, heritage.bodies, build, replaced);
     addStruct(state, {
       name: structName,
       node: stmt.name,

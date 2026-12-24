@@ -16,6 +16,7 @@ import {
   isSetAccessorDeclaration,
 } from 'typescript/ast/is';
 import { getCombinedModifierFlags } from 'typescript/ast/utils';
+import { superReplacedKey } from './model.js';
 import { structT } from '../../../../core/ir/types.js';
 import { declaredName, namespaceMember } from '../../namespaces.js';
 import { isCodeSignature } from '../../syntax/code-signature.js';
@@ -23,6 +24,15 @@ import { declaredNameOf } from '../../syntax/declared-name.js';
 import { classOfStruct, type LoweringScope } from '../../context.js';
 import { authorTypeText, sameFile } from '../../written-context.js';
 import { staticMemberNames, staticMembersOf, unknownNameSentence } from '../../unknown-names.js';
+
+export function replacedStaticText(member: string, scope: LoweringScope): string | undefined {
+  const mixin = scope.superMethods()?.get(superReplacedKey(member));
+  return mixin === undefined
+    ? undefined
+    : `"super.${member}" names the static "${member}" of the mixin "${mixin}", and a declaration ` +
+        `over the mixin replaces it. A shader keeps one static of a name here, so there is no ` +
+        `value of the mixin to reach. Rename one of them.`;
+}
 
 export function noStaticFunction(
   name: string,

@@ -103,6 +103,8 @@ export const MISSING_HALF = '';
 
 export const superFieldKey = (member: string): string => `field ${member}`;
 
+export const superReplacedKey = (member: string): string => `replaced ${member}`;
+
 export const NO_SUPER =
   '"super" names the class above the one whose body it is written in; a top-level function has none.';
 

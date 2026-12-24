@@ -5637,6 +5637,13 @@ subclass method overrides a base's. Two FIELDS of that name written with differe
 one case that is not an override but a change of layout, and it is reported: picking either
 silently would change what the other's code reads.
 
+**`super.m()`, `super.x` and `super.x = v` name the next class outwards that has the member**, mixins
+included: from the class, the outermost mixin first; from a mixin, the one inside it, then the base.
+A method or an accessor that an outer declaration replaces is kept for the `super` that names it, as
+a function of the class (`D_super_D_M_v` for the `v` of `M` under `D`). A static field, or a static
+that holds an arrow function, has one place for each class. So a `super.k` that names one a
+declaration over the mixin replaces is refused (TS8035).
+
 **The field initializers run in JavaScript's order**: those of the base, or its constructor, then
 those of each mixin from the inner one out, then those of the class. So `c: f32 = this.b * 2.` of a
 mixin reads what the constructor of the base set. An initializer that an outer declaration of the

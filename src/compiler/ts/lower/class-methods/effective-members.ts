@@ -10,9 +10,10 @@ import {
 import { isStaticMember } from '../../class-names/member-modifiers.js';
 import { holdsFunction } from '../../class-names/method-shape.js';
 import type { MemberFunction } from './model.js';
-import { methodFnName, MISSING_HALF, superFieldKey } from './model.js';
+import { methodFnName, MISSING_HALF, superFieldKey, superReplacedKey } from './model.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
 import { ancestorsOf, superKey, eachSuperRef, superTargetOf } from './super-refs.js';
+import { bodyHolding } from './super-levels.js';
 import type { ClassBody, MemberCollision } from './collected-types.js';
 import { isStaticArrow, memberNameOf } from '../../structs/field-function.js';
 import { effectiveCtor } from './constructor-owner.js';
@@ -108,13 +109,22 @@ export function effectiveMembers(
       });
     }
   }
-  const follow = (body: Node, declaredIn: string, isStatic = false): Map<string, string> => {
+  const follow = (
+    body: Node,
+    declaredIn: string,
+    holder: Node,
+    isStatic = false,
+  ): Map<string, string> => {
     const superMethods = new Map<string, string>();
     eachSuperRef(body, (ref) => {
-      const found = superTargetOf(target, declaredIn, ref, byName, isStatic);
+      const found = superTargetOf(target, declaredIn, holder, ref, byName, isStatic);
       if (found === undefined) return;
       if (found === MISSING_HALF) {
         superMethods.set(superKey(ref), MISSING_HALF);
+        return;
+      }
+      if ('replacedStatic' in found) {
+        superMethods.set(superReplacedKey(ref.member), found.replacedStatic);
         return;
       }
       if ('field' in found) {
@@ -133,11 +143,12 @@ export function effectiveMembers(
   };
   for (const name of [target, ...specialized]) {
     const ctor = effectiveCtor(byName.get(name) ?? struct, byName);
-    if (ctor?.node.body !== undefined) follow(ctor.node.body, ctor.owner.decl.name);
+    if (ctor?.node.body !== undefined)
+      follow(ctor.node.body, ctor.owner.decl.name, ctor.node.parent);
   }
   while (pending.length > 0) {
     const { node, declaredIn, fnName, member, isSuper } = pending.shift()!;
-    const superMethods = follow(node.body!, declaredIn, isStaticMember(node));
+    const superMethods = follow(node.body!, declaredIn, bodyHolding(node), isStaticMember(node));
     const half = accessorHalf(node);
     bodies.push({
       node,
