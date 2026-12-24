@@ -16,6 +16,7 @@ export interface ObjectRules {
   readonly stepTo: (f: FuncDecl, made: Shape, from: number, to: number) => Shape;
   readonly keptIn: (variable: string, made: Shape) => Shape;
   readonly isWhole: (caller: FuncDecl, callee: FuncDecl) => boolean;
+  readonly finished: (made: Shape) => Shape;
   readonly refuse: (message: string, at: SourceSpan | undefined) => void;
   readonly refuseMember: (callee: FuncDecl, on: Shape, at: SourceSpan | undefined) => void;
 }
@@ -197,25 +198,33 @@ export class UnsetWalk {
     if (args[0] !== undefined) this.rules.refuseMember(callee, args[0], fr.span);
     const { value, state } = this.run(callee, args, st);
     st.takeGlobalsOf(state);
-    if (this.rules.isWhole(fr.f, callee)) st.finishKept();
+    const isWhole = this.rules.isWhole(fr.f, callee);
+    if (isWhole) st.finishKept();
     callee.params.forEach((p, i) => {
       if (p.mode === 'inout') this.write(e.args[i]!, state.read(p.name), st, fr);
     });
     fr.span = outer;
-    return value;
+    return isWhole ? this.rules.finished(value) : value;
+  }
+
+  private readForPart(base: Expr, st: State, fr: Frame): Shape {
+    if (base.op !== 'member' && base.op !== 'index') return this.read(base, st, fr);
+    const step = base.op === 'member' ? base.field : ELEMENT;
+    const part = partOf(this.readForPart(base.base, st, fr), step);
+    if (base.op === 'index') this.read(base.idx, st, fr);
+    return isUnset(part) && part.isOwn === true ? 'set' : this.refuse(part, fr.span);
   }
 
   private write(target: Expr, value: Shape, st: State, fr: Frame): void {
     if (target.op === 'varref' || target.op === 'param') st.write(target.name, value);
     else if (target.op === 'member' || target.op === 'index') {
       const { base } = target;
-      const from = this.read(base, st, fr);
+      const from = this.readForPart(base, st, fr);
       const step = target.op === 'member' ? target.field : ELEMENT;
       if (target.op === 'index') this.read(target.idx, st, fr);
       const part = target.op === 'member' ? value : either(partOf(from, step), value);
-      if (base.type.kind === 'struct' || base.type.kind === 'array') {
-        this.write(base, withPart(from, step, part), st, fr);
-      }
+      const hasParts = base.type.kind === 'struct' || base.type.kind === 'array';
+      this.write(base, hasParts ? withPart(from, step, part) : 'set', st, fr);
     }
   }
 
@@ -265,6 +274,16 @@ export class UnsetWalk {
         const isKept =
           target.op === 'varref' && expr.op !== 'construct' && !st.hasLocal(target.name);
         this.write(target, isKept ? this.rules.keptIn(target.name, value) : value, st, fr);
+        return true;
+      }
+      case 'assignOp': {
+        const { target } = s;
+        const isPart =
+          (target.op === 'member' || target.op === 'index') &&
+          (target.base.op === 'member' || target.base.op === 'index');
+        if (!isPart) this.read(target, st, fr);
+        this.read(s.expr, st, fr);
+        this.write(target, 'set', st, fr);
         return true;
       }
       case 'if': {

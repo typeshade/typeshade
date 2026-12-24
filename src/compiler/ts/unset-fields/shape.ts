@@ -4,6 +4,7 @@ export interface Unset {
   readonly isAgain?: true;
   readonly startsAtZero?: true;
   readonly onceBuilt?: Shape;
+  readonly isOwn?: true;
 }
 
 export interface Parts {

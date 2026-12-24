@@ -1,18 +1,17 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { initializerSiteOf, superCopyOf } from '../lower/class-methods/construction-marks.js';
-import type { CollectedStruct } from '../struct-model.js';
+import { classFunctionOf } from '../lower/class-methods/model.js';
 
-const assigned = new WeakMap<CollectedStruct, ReadonlySet<string>>();
+export interface SetFields {
+  readonly assigned: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly given: ReadonlyMap<string, ReadonlySet<string>>;
+}
 
-export const fieldsAssignedWhileBuilt = (cls: CollectedStruct): ReadonlySet<string> | undefined =>
-  assigned.get(cls);
-
-export function noteAssignedFields(
-  cls: CollectedStruct,
+function fieldsAssignedBy(
   constructor: FuncDecl,
   byName: ReadonlyMap<string, FuncDecl>,
-): void {
+): ReadonlySet<string> {
   const fields = new Set<string>();
   const reached = new Set([constructor]);
   for (const f of reached) {
@@ -31,5 +30,31 @@ export function noteAssignedFields(
     };
     f.body.forEach(visit);
   }
-  assigned.set(cls, fields);
+  return fields;
+}
+
+export function setFieldsOf(
+  built: readonly FuncDecl[],
+  byName: ReadonlyMap<string, FuncDecl>,
+): SetFields {
+  const assigned = new Map<string, Set<string>>();
+  const given = new Map<string, Set<string>>();
+  const add = (into: Map<string, Set<string>>, cls: string, fields: Iterable<string>): void => {
+    const known = into.get(cls) ?? new Set();
+    for (const f of fields) known.add(f);
+    into.set(cls, known);
+  };
+  for (const f of built) {
+    const { chain } = classFunctionOf(f)!.constructs!;
+    const fields = [
+      ...fieldsAssignedBy(f, byName),
+      ...chain.flatMap(({ members }) => members?.paramProps ?? []),
+    ];
+    const inits = chain.flatMap(({ members }) => (members?.fieldInits ?? []).map((i) => i.name));
+    for (const { decl } of chain) {
+      add(assigned, decl.name, fields);
+      add(given, decl.name, [...fields, ...inits]);
+    }
+  }
+  return { assigned, given };
 }

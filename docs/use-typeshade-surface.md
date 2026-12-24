@@ -3936,6 +3936,32 @@ same on both. A struct with a matrix field falls back to the bare `var self_: M;
 matrix is not spelled yet), which is WGSL's zero and GLSL's undefined value, as any local
 declared without an initializer is today.
 
+The zero is what a field reads that nothing sets in the whole construction. A field that an
+initializer or an assignment of the same construction sets later may not be read first (TS8035),
+since JavaScript reads `undefined` there:
+
+```ts
+class A {
+  t: f32;
+  a: f32;
+  constructor(q: f32) {
+    this.t = this.v(); // refused: `a` has no value yet
+    this.a = q;
+  }
+  v(): f32 {
+    return this.a;
+  }
+}
+```
+
+`This reads "a" of an object while the constructor of "A" runs, before "a" has a value: JavaScript
+reads undefined there. Give "a" an initializer, or move the read below the assignment that sets
+it.` So is `this.a += q` as the first write of `a`: write `a: f32 = 0.`. The read is refused where
+some written path reaches it before the value, through a method, a function or a copy too. A write
+to a component or an element (`this.p.x = q`, `this.xs[0] = q`) is no read. A field whose type
+admits `undefined` reads the absent value (§76). A parameter property has its value before the
+initializers run.
+
 **A class means one thing wherever it stands** (Rule 8.29, change 0110). A class is its struct
 and its functions. What holds for a struct holds for the class's fields, and what holds for a
 function holds for its constructor, its methods, its accessors and its static functions. That is

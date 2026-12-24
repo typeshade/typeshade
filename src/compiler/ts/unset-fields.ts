@@ -3,10 +3,9 @@ import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../core/ir/visit.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { classFunctionOf } from './lower/class-methods/model.js';
-import { noteAssignedFields } from './unset-fields/assigned-fields.js';
+import { setFieldsOf } from './unset-fields/assigned-fields.js';
 import { constructionRules } from './unset-fields/construction-rules.js';
 import { firstUnset, isUnset } from './unset-fields/shape.js';
-import { stepsOf } from './unset-fields/steps.js';
 import { UnsetWalk } from './unset-fields/walk.js';
 
 function callersOf(funcs: readonly FuncDecl[]): ReadonlyMap<string, ReadonlySet<string>> {
@@ -39,16 +38,18 @@ export function refuseUnsetReads(
 ): void {
   const built = m.funcs.filter((f) => {
     const site = classFunctionOf(f)?.constructs;
-    return (
-      site !== undefined && site.level === 0 && stepsOf(site.chain).list.length > 1 && site.isBuilt
-    );
+    return site !== undefined && site.level === 0 && site.isBuilt;
   });
   if (built.length === 0 || diagnostics.some((d) => d.category === 'error')) return;
-  const rules = constructionRules(m.structs ?? [], sourceFile, diagnostics);
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
+  const rules = constructionRules(
+    m.structs ?? [],
+    sourceFile,
+    diagnostics,
+    setFieldsOf(built, byName),
+  );
   const walk = new UnsetWalk(byName, rules);
   const leaving = new Set<string>();
-  for (const f of built) noteAssignedFields(classFunctionOf(f)!.constructs!.chain[0]!, f, byName);
   for (const f of built) {
     const { value, state } = walk.settle(f);
     if (state.leavesUnset) leaving.add(f.name);

@@ -5,7 +5,7 @@ level: 18
 links:
 - RULE-0102: t6OvP1FlcnvK4mIZKbcPULikBSKQ5LJ59oSe_GWWSio=
 - RULE-0501: zLCBxdyvQLL7XhA6RXM8iOcRM_VuuPwJMbxmo2G1fwM=
-- RULE-0702: sILV2hBc_WbxTfCfOfBwDl15mq5RJ1PUpOeXnkjsg9U=
+- RULE-0702: KOcixWuhHTzvwa5-8VjYaK96ajfqpXefTIeERezvA74=
 normative: true
 ref: ''
 reviewed: 3ui7SOLK44u9GynKWk2-TpG1y4gc_9YCD4PiNBXUv-U=
