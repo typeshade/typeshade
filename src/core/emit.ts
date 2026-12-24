@@ -23,6 +23,7 @@ import { spellModule } from './passes/spell-names.js';
 import { inheritSpellings, spellingsOf } from './spelling-plan.js';
 import { CPU_ONLY_IDS } from './cpu-only-ids.js';
 import { oncePerNeed } from './emit/once-per-need.js';
+import { applyIRPlugins, applyTextPlugins } from './emit/plugins.js';
 import { integerCastOf } from './ir/cast-of.js';
 import type { StageSink } from './emit/lower-timed.js';
 
@@ -620,21 +621,6 @@ export interface EmitOptions {
    *  arithmetic, which a fast-math compiler pass cannot reassociate, and injects no `_fp64`
    *  guard binding. See {@link Fp64Flavor} for when to choose each. */
   readonly fp64Flavor?: Fp64Flavor | undefined;
-}
-
-/** Fold every plugin's `transformIR` over the lowered module, in `plugins`
- *  order. Shared by the WGSL driver below and the GLSL backend's own assembly. */
-export function applyIRPlugins(lowered: ModuleDecl, opts?: EmitOptions): ModuleDecl {
-  let m = lowered;
-  for (const p of opts?.plugins ?? []) if (p.transformIR) m = p.transformIR(m);
-  return m;
-}
-
-/** Fold every plugin's `transformText` over the emitted string, in `plugins` order. */
-export function applyTextPlugins(code: string, opts?: EmitOptions): string {
-  let c = code;
-  for (const p of opts?.plugins ?? []) if (p.transformText) c = p.transformText(c);
-  return c;
 }
 
 /** The backend's directive header, ready to PREPEND (X-GIS #1670). `modulePreamble` returns
