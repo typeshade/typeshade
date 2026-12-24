@@ -79,7 +79,7 @@ export interface CompileResult {
    * the text, and then the text is the same program as `fragment`. The host supplies each
    * resource the text declares (`emitGlslFragment(module).declares.bindings` lists them) and
    * declares no name that the text declares, among them names the author did not write (`mod_`,
-   * `_fp64`, `df64_*`, `_popcnt`, `_rs_*`). `library` is absent for a module with a stage entry,
+   * `_fp64`, `df64_*`, `_popcnt`, `_rs_*`, `_k_*`). `library` is absent for a module with a stage entry,
    * and, with one `BACKEND` warning, for a module that needs an `#extension` line or a host
    * symbol (`externFn`, `externVar`): for those, and for `declares`, `requires` and a stage
    * scope, use `emitGlslFragment(module)`. `vertex` and `fragment` of a module with no entry stay

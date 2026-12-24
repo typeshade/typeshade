@@ -3452,7 +3452,12 @@ const or a module variable.
   The GLSL value is open work.
 - A float form at module scope compiles. A module constant with `1. / 0.` is computed in each
   function that reads it, as `let _k_K1 = (_c1 / 0.0);` after `let _c1 = 1.0;`, and a module
-  variable with it is set at the start of each entry (Rule 11.27, change 0169). The same holds for
+  variable with it is set at the start of each entry (Rule 11.27, change 0169). A text with no
+  entry of its own (`glsl.library`, the WGSL of such a module, and `emitFragment` and
+  `emitGlslFragment`, whose text a host completes) has a function `_k_start_K` for a variable `K`, and each function that names
+  `K` calls it first; it sets `K` once. A host whose own code reads or
+  writes `K` calls `_k_start_K` before it. Where the module has that name itself, `declares.functions`
+  lists the one the text has. The same holds for
   `1. % 0.` and the operations past the range of f32 (`exp(100.)`, `10. ** 40.`, `3e38 * 10.`,
   `3e38 + 3e38`). The value on the device may differ from the oracle's (Rule 6.3). A scalar `f64`
   constant divided by a proven zero is not supported yet: `"f64(1.) / f64(0.)" is evaluated when the
@@ -3768,7 +3773,8 @@ effect table (§19) counts a write to a module variable as a write, so a helper 
 `seed` is a writer and no pass drops or moves the call.
 
 A variable whose initializer holds a constant operation that WGSL refuses at module scope (`let v: f32 = acos(1.5)`) is declared with no
-initializer, and each entry sets it first. On the CPU the variable still starts from its
+initializer, and each entry sets it first. In a text with no entry of its own, each function that
+names the variable sets it once (§22). On the CPU the variable still starts from its
 initializer. An initializer of doubles folds to its pair of `f32` words, as a constant does (§12):
 `let origin: f64 = f64(0.1) * 3.;` emits the pair. One with no finite pair is set by each entry.
 
@@ -8281,7 +8287,7 @@ or return the new value.`
   call when it creates the shader. `smoothstep` of `f32` operands with equal edges is 1 where `x` is above the edge
   and 0 elsewhere, on every target and on the oracle. A value the oracle gives as a NaN or an
   infinity may differ by device. A module constant or a module variable whose
-  initializer is such a call compiles. Each function that reads the constant computes it when the shader runs, and each entry sets the variable first. A call with a run-time argument is no constant and passes, as Tint
+  initializer is such a call compiles. Each function that reads the constant computes it when the shader runs, and each entry sets the variable first (§22 states a text with no entry). A call with a run-time argument is no constant and passes, as Tint
   takes it.
 
 **What this deliberately does not reach.**
