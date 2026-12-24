@@ -24,10 +24,8 @@ import { binaryPartsOf, type BinaryParts } from '../expression/binary-parts.js';
 import { unionAbsence } from '../../union/registry.js';
 import { unionAbsentTest } from '../../union/test.js';
 import { isPlainWithoutItsState } from './absence-taken.js';
-import { mayTakeAbsent } from './asks.js';
-import { hasKnownState } from './known-state.js';
 import { bothAbsentOr } from './cleared-equality.js';
-import { isCertainlyThere } from './certain-value.js';
+import { isLiteralOrOperation } from './always-there.js';
 import { unnarrowedReadSentence, anOf } from './sentences.js';
 import {
   lowerOptionalOperand,
@@ -178,11 +176,8 @@ export function lowerOptionalEquality(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined | 'not-optional' {
   if (optionalInner(left.type) !== undefined && optionalInner(right.type) !== undefined) {
-    const isKnown = [node.left, node.right].every(
-      (side) => mayTakeAbsent(side, sourceFile) && hasKnownState(side, sourceFile, scope),
-    );
     const alone = (value: Expr, side: Expression): Expr | undefined => {
-      if (isKnown || !isPlainWithoutItsState(side, sourceFile, scope)) return value;
+      if (!isPlainWithoutItsState(side, sourceFile, scope)) return value;
       const held = once(value, side, sourceFile, scope, diagnostics);
       return held && valueOf(held, optionalInner(held.type)!);
     };
@@ -242,7 +237,7 @@ export function lowerOptionalEquality(
     const isHeldLeft = lo !== undefined;
     const readsFlag =
       !isPlainWithoutItsState(isHeldLeft ? node.left : node.right, sourceFile, scope) ||
-      isCertainlyThere(isHeldLeft ? node.right : node.left, sourceFile);
+      isLiteralOrOperation(isHeldLeft ? node.right : node.left);
     if (scope.runsCode(isHeldLeft ? right : left))
       return optionalHelper(
         `${readsFlag ? 'held' : 'value'}_${isHeldLeft ? 'left' : 'right'}_${negated ? 'ne' : 'eq'}`,

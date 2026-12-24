@@ -14584,14 +14584,13 @@ leave it un-narrowed. Where an optional is expected, a narrowed `v` goes as `v` 
 set it to `undefined` after the test passes the absent value on, as TypeScript does.
 Where a program asks whether a value is there, a call since the narrowing that may have cleared the
 name or the path `h.n` counts, so the flag is read again. The places that ask are the left side of
-`??`, the object before `?.`, an operand of `===`, `!==`, `==` and `!=`, and a test against `undefined` or
+`??`, the object before `?.`, an operand of `===`, `!==`, `==` and `!=` beside a literal, and a test against `undefined` or
 `null`: `h.n ?? d` and `h.v?.x ?? d` are `d` then, and `h.n === 0.` is false. A local or a field that
 takes such a value keeps its flag for the places that ask later: `const o = h.n; o ?? d` is `d` too. The
 type of `o` stays the `T` that TypeScript gives. A read that takes the value alone, such as `h.n + 1.`,
-reads the flag nowhere, and gives a value computed from the zero of the type. An equality with a plain
-value reads the flag where that value is known to be there: a number, an operation, or a name or a function
-that only such values reach. Beside any other plain value, such as a field of the type `f32`, it compares the
-values alone. The other operand of an equality always runs,
+reads the flag nowhere, and gives a value computed from the zero of the type. An equality reads
+the flag of a cleared value beside a literal or an operation. Beside any other value, such as a name or a
+field, it compares the values alone, and an absent value counts as the zero of its type. The other operand of an equality always runs,
 also when the optional is absent. `u ?? d` on a union with an absent state gives the union without that state.
 
 The choice of `h.n ?? d` is a copy, so an index, a later argument or a list callback that may write into

@@ -1586,8 +1586,8 @@ hold one. Read each resource where it is used, and select between the results.` 
   is read, where it was refused (`TS8003`). Also:
   - The other operand of an equality runs when the optional is absent: `p === inc()` skipped `inc()`.
     `i === 0` on an `i32 | undefined` is read, where it was refused (`TS8003`).
-  - `w.p === x` reads the state where `x` is always there: a number, an operation, or a name or a function of the file that
-    only such values reach. For any other `x`, such as a field of the type `f32`, the values are compared as before.
+  - `w.p === x` reads the state where `x` is a literal or an operation. For any other `x`, such as a name or a field, the
+    values are compared as before.
   - `u ?? 7.` with a `u: f32 | bool | undefined` dropped the right side. It takes it when `u` is absent. A
     right side that is no member of the union is refused (`TS8003`), where it was dropped.
   - A whole number written for a union with an `i32` or a `u32` member and no `f32`, such as `v = 5` or `f(5)` with

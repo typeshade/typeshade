@@ -14,8 +14,7 @@ import {
 import { optionalHelper } from '../../optional/helpers.js';
 import { isEqualityOperator } from '../expression/operators.js';
 import { peeking } from '../peek.js';
-import { hasKnownState } from './known-state.js';
-import { isCertainlyThere } from './certain-value.js';
+import { isLiteralOrOperation } from './always-there.js';
 import { mayTakeAbsent } from './asks.js';
 import { lowerOptionalOperand, readsOnce, staleField } from './operands.js';
 
@@ -45,12 +44,12 @@ function whereThere(flag: Expr, equal: Expr, unequal: boolean): Expr {
 
 function orBothAbsent(
   node: BinaryExpression,
-  holders: readonly (Expr | undefined)[],
+  a: Expr,
+  b: Expr,
   lower: () => Expr | undefined,
   scope: LoweringScope,
 ): Expr | undefined | 'ordinary' {
-  const [a, b] = holders;
-  if (a === undefined || b === undefined || !readsOnce(a) || !readsOnce(b)) return 'ordinary';
+  if (!readsOnce(a) || !readsOnce(b)) return 'ordinary';
   if (logicalTypeKey(a.type) !== logicalTypeKey(b.type) || optionalAbsence(a.type) === 3)
     return 'ordinary';
   const equal = lower();
@@ -96,41 +95,20 @@ export function lowerClearedEquality(
   };
   const left = holderOf(node.left);
   const right = holderOf(node.right);
-  if (left === undefined && right === undefined) return 'ordinary';
+  const cleared = left ?? right;
+  if (cleared === undefined || (left !== undefined && right !== undefined)) return 'ordinary';
   const lower = (): Expr | undefined =>
     scope.lower.expression(node, sourceFile, scope, diagnostics);
   const lowerOrdinary = (): Expr | undefined =>
-    scope.withChainAlias(
-      left === undefined ? node.right : node.left,
-      () => (left ?? right)!.value,
-      lower,
-    );
+    scope.withChainAlias(left === undefined ? node.right : node.left, () => cleared.value, lower);
   const otherSide = left === undefined ? node.left : node.right;
   const other = read(otherSide);
-  if (
-    (left !== undefined && right !== undefined) ||
-    (other !== undefined && isOptional(other.type))
-  ) {
-    if (!mayTakeAbsent(otherSide, sourceFile)) return 'ordinary';
-    if (![node.left, node.right].every((side) => hasKnownState(side, sourceFile, scope))) {
-      const flags = [left?.holder ?? other, right?.holder ?? other];
-      return orBothAbsent(node, flags, lowerOrdinary, scope);
-    }
-    const withRight = (): Expr | undefined =>
-      right === undefined ? lower() : scope.withChainAlias(node.right, () => right.holder, lower);
-    return left === undefined
-      ? withRight()
-      : scope.withChainAlias(node.left, () => left.holder, withRight);
-  }
-  if (!isCertainlyThere(otherSide, sourceFile)) return 'ordinary';
-  const { value, holder } = (left ?? right)!;
-  const equal = scope.withChainAlias(
-    left === undefined ? node.right : node.left,
-    () => value,
-    lower,
-  );
+  if (other !== undefined && isOptional(other.type))
+    return orBothAbsent(node, cleared.holder, other, lowerOrdinary, scope);
+  if (!isLiteralOrOperation(otherSide)) return 'ordinary';
+  const equal = lowerOrdinary();
   if (equal === undefined) return undefined;
-  const flag = presentFlagOf(holder);
+  const flag = presentFlagOf(cleared.holder);
   const unequal = isUnequal(node);
   if (!scope.runsCode(equal)) return whereThere(flag, equal, unequal);
   const name = `where_there_${unequal ? 'ne' : 'eq'}`;

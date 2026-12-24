@@ -176,10 +176,10 @@ describe('a cleared optional reads as absent where the program asks for it', () 
       );
     });
 
-  for (const other of ['n0', 'm0()', '(c.q > 5. ? 1. : 0.)', 'n0 * 1.', 'Math.min(0., 1.)'])
-    it(`reads the state beside a value that is always there: ${other}`, () => {
+  for (const other of ['0.', '-0. + 0.', 'n0 * 1.', 'f32(0)'])
+    it(`reads the state beside a literal or an operation: ${other}`, () => {
       agreesWithTypeScript(
-        `${LOST.replace('LIMIT', '0.')}const n0 = 0.; const m0 = (): f32 => n0; const h = k; ` +
+        `${LOST.replace('LIMIT', '0.')}const n0 = 0.; const h = k; ` +
           `return (c.p === ${other} ? 1. : 2.) + (${other} === h ? 10. : 20.);`,
         M,
       );
