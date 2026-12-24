@@ -35,6 +35,13 @@ const FORMS: readonly string[] = [
   'cl(); let x = 1.; x = w.p ?? k; return x ?? 5.;',
   'cl(); let g = 0.; while (pa(w.v?.v) === 5. && g < 3.) { g += 1.; } return g;',
   'cl(); return (w.q > 0. ? w.v?.v : 3.) ?? 5.;',
+  'cl(); return (w.q > 0. ? k : 1.) === 0. ? 1. : 2.;',
+  'cl(); return (w.q > 0. ? k : 3.) !== w.p ? 1. : 2.;',
+  'cl(); return w.p === (w.q > 5. ? 1. : k) ? 1. : 2.;',
+  'cl(); return w.p === (w.v?.v ?? k) ? 1. : 2.;',
+  'cl(); return (w.v?.v ?? k) === w.p ? 1. : 2.;',
+  'cl(); return (w.v?.v ?? (w.p ?? k)) ?? 6.;',
+  'cl(); const e = (w.p ?? k) as f32; return e ?? 6.;',
   'cl(); return w.v?.v ?? w.p ?? 5.;',
   'cl(); return w.v?.v === 2. ? 1. : 3.;',
   'cl(); return w.v?.v === undefined ? 1. : 3.;',
@@ -218,6 +225,37 @@ describe('a choice that a later index or argument changes', () => {
     ],
   ])('refuses a write into it: %s', (body, sentence) => {
     bothRefuse(program(body), 'TS8099', sentence);
+  });
+
+  it.each([
+    [
+      'class R { x: u32 = u32(1); next(): i32 { this.x = this.x + u32(2); return i32(this.x % u32(2)); } }',
+      '(v ?? vec2(4., 5.))[r.next()]',
+      3,
+    ],
+    [
+      'class R { n: array<i32, 2> = [0, 0]; next(): i32 { this.n[1] = this.n[1] + 1; return this.n[1]; } }',
+      '(v ?? vec2(4., 5.))[r.next()]',
+      3,
+    ],
+  ])('takes an index that writes another object beside a vector: %s', (declared, read, want) => {
+    const module = `${declared}\nfunction pick(v: vec2 | undefined, r: R): f32 { return ${read}; }`;
+    expect(expectValue(takeForm('pick(vec2(2., 3.), new R())', '', module), 0.5)).toBe(want);
+  });
+
+  it('reads a component that the index writes where the object has the name of the component', () => {
+    const module = `class Y { d: vec2 | undefined = vec2(1.); }
+function f(): f32 { const y = new Y(); const ix = (): i32 => { if (y.d !== undefined) { y.d.y = 9.; } return 1; };
+  y.d = vec2(4., 5.); return (y.d ?? vec2(3.))[ix()]; }`;
+    expect(expectValue(takeForm('f()', '', module), 0.5)).toBe(9);
+  });
+
+  it('takes an index that writes another field of the class', () => {
+    agreesWithTypeScript(
+      'const q = new Q(); const nx = (): i32 => { q.b = 3.; return 1; }; return pick(q, nx()) + (q.o ?? new P()).e[nx()];',
+      'class P { b: f32 = 1.; e: array<f32, 2> = [1., 2.]; }\nclass Q { b: f32 = 1.; o: P | undefined = new P(); }\n' +
+        'function pick(q: Q, i: i32): f32 { return (q.o ?? new P()).e[i]; }\n',
+    );
   });
 
   it('takes a method whose name a function that gives no choice shares', () => {

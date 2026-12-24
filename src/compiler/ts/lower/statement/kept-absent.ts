@@ -11,6 +11,7 @@ import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { Binding, LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
+import { underAssertions } from '../../narrowing/absent-sources.js';
 import { skipParens } from '../../narrowing/paths.js';
 import { fileRunTable } from '../../source-file/run-state.js';
 import { isObjectType } from '../../new-object.js';
@@ -87,7 +88,13 @@ export function lowerKeptAbsent(
   return scope.keepingIf(
     () => {
       const said: TsCompilerDiagnostic[] = [];
-      const init = scope.lower.expression(decl.initializer!, sourceFile, scope, said, kept);
+      const init = scope.lower.expression(
+        underAssertions(decl.initializer!),
+        sourceFile,
+        scope,
+        said,
+        kept,
+      );
       if (init === undefined || typeKey(init.type) !== typeKey(kept)) return undefined;
       diagnostics.push(...said);
       return init;

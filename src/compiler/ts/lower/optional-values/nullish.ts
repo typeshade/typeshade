@@ -8,12 +8,10 @@ import {
 } from './bindings.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { SyntaxKind } from 'typescript/ast';
-import type { BinaryExpression, Expression, Identifier, Node, SourceFile } from 'typescript/ast';
+import type { BinaryExpression, Expression, Identifier, SourceFile } from 'typescript/ast';
 import {
-  isBinaryExpression,
   isElementAccessExpression,
   isIdentifier,
-  isParenthesizedExpression,
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
@@ -34,8 +32,10 @@ import {
   valueOf,
 } from '../../optional.js';
 import { intElemOf, wrapInt } from '../../../../core/passes/opt/expr-utils.js';
+import { isObjectType } from '../../new-object.js';
 import { foldConstNumber } from '../../loop-bound/fold-const.js';
 import { retargetIntLitCtx } from '../../lit-coerce.js';
+import { asksOf, mayTakeAbsent } from './asks.js';
 import { refuseReadonlyWrite } from '../class-access.js';
 import { isReplacedLater, refuseWrittenChoice } from './written-choice.js';
 import { pushDiag } from './diagnostic.js';
@@ -70,17 +70,8 @@ function valueIn(value: Expr, type: ShaderType, scope: LoweringScope): Expr | un
   return whole === known ? { op: 'lit', type, value: whole } : undefined;
 }
 
-function takesTheState(node: BinaryExpression, contextual: ShaderType | undefined): boolean {
-  if (optionalInner(contextual) !== undefined) return true;
-  let at: Node = node;
-  while (isParenthesizedExpression(at.parent)) at = at.parent;
-  const up = at.parent;
-  return (
-    isBinaryExpression(up) &&
-    up.operatorToken.kind === SyntaxKind.QuestionQuestionToken &&
-    up.left === at
-  );
-}
+const takesTheState = (node: BinaryExpression, contextual: ShaderType | undefined): boolean =>
+  optionalInner(contextual) !== undefined || asksOf(node) === 'asked';
 
 function lowerRight(
   node: BinaryExpression,
@@ -109,7 +100,9 @@ function lowerRight(
       ? optionalT(inner, literal)
       : optionalInner(contextual) !== undefined
         ? contextual
-        : inner;
+        : asksOf(node) === 'asked' && mayTakeAbsent(right, sourceFile)
+          ? optionalT(inner)
+          : inner;
   return scope.lower.expression(right, sourceFile, scope, diagnostics, context);
 }
 
@@ -186,8 +179,14 @@ export function lowerNullish(
 ): Expr | undefined {
   const read = lowerOptionalOperand(node.left, sourceFile, scope, diagnostics);
   if (read === undefined) return undefined;
-  const chosen = lowerUnionNullish(node, read, sourceFile, scope, diagnostics, (left, right) =>
-    refuseTwoTypes(node, left, right, sourceFile, diagnostics),
+  const chosen = lowerUnionNullish(
+    node,
+    read,
+    contextual,
+    sourceFile,
+    scope,
+    diagnostics,
+    (left, right) => refuseTwoTypes(node, left, right, sourceFile, diagnostics),
   );
   if (chosen !== 'not-a-union') return chosen;
   const stale = staleField(read, node.left, sourceFile);
@@ -210,7 +209,7 @@ export function lowerNullish(
   const reread =
     stale ?? (isReplacedLater(node, given, sourceFile, scope) ? optionalHolding(read) : undefined);
   const left = reread ?? read;
-  if (isOptional(left.type) && isNamedPlace(node.left)) {
+  if (isOptional(left.type) && isNamedPlace(node.left) && (isCleared || isObjectType(given))) {
     if (refuseWrittenChoice(node, given, isCleared, sourceFile, scope, diagnostics))
       return undefined;
   }

@@ -1574,7 +1574,7 @@ hold one. Read each resource where it is used, and select between the results.` 
   7.10, OD-5, OD-13). After a test or an assignment and a call of a closure that sets the local or the field to
   `undefined`, these gave a value from the zero of the type with no diagnostic, and give the value of
   TypeScript now: `w.v?.v ?? 5.`, `w.a?.[1] ?? 3.`, `const o = w.d; o ?? r`, `let h = 1.; h = k; h ?? 5.`,
-  `z.d = w.d; z.d ?? r`, `w.p === 0.`, and `w.t === undefined` with three states. `h === undefined` on such a copy
+  `z.d = w.d; z.d ?? r`, `(c ? k : 1.) ?? 5.`, `w.p === 0.`, and `w.t === undefined` with three states. `h === undefined` on such a copy
   is read, where it was refused (`TS8003`). Also:
   - The other operand of an equality runs when the optional is absent: `p === inc()` skipped `inc()`.
     `i === 0` on an `i32 | undefined` is read, where it was refused (`TS8003`).
@@ -1585,7 +1585,8 @@ hold one. Read each resource where it is used, and select between the results.` 
     the editor. It compiles.
   - An index, a later argument or a list callback that may write into the choice is refused for a name or a field
     that nothing narrowed too, and where a function returns the choice (`TS8099`). Such a program read the
-    old value with no word. It is also refused when the write goes to another object in that run.
+    old value with no word. It is also refused when the write goes to another object in that run. A vector or a matrix that no
+    call may have cleared is a value, so an index that writes elsewhere is taken beside it.
 - **`??` on a field that a call may have cleared reads the state of the field** (#3220; Rule 7.10,
   OD-5, OD-13). After `w.d = vec2(2.);` and a call of a closure that sets `w.d = undefined;`,
   `(w.d ?? vec2(3.)).x` gave 0 with no diagnostic, where TypeScript gives 3. A vector, a matrix, an

@@ -1,15 +1,32 @@
 import { isMemberPath, optionalBindingOf, rawRead } from './bindings.js';
 import { isStale, narrowingAt } from '../../narrowing.js';
 import type { Expression, SourceFile } from 'typescript/ast';
-import { isIdentifier } from 'typescript/ast/is';
+import { isConditionalExpression, isIdentifier, isNumericLiteral } from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
 import { underAssertions } from '../../narrowing/absent-sources.js';
-import { isOptional, optionalHolding } from '../../optional.js';
+import { isObjectType } from '../../new-object.js';
+import { peek } from '../peek.js';
+import { mayTakeAbsent } from './asks.js';
+import { isOptional, mayBeOptional, optionalHolding, optionalT } from '../../optional.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from './diagnostic.js';
+
+function keptTypeOf(
+  node: Expression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): ShaderType | undefined {
+  const e = underAssertions(node);
+  if (isConditionalExpression(e))
+    return keptTypeOf(e.whenTrue, sourceFile, scope) ?? keptTypeOf(e.whenFalse, sourceFile, scope);
+  if (isNumericLiteral(e)) return undefined;
+  const type = peek(e, sourceFile, scope)?.type;
+  if (type === undefined || isOptional(type)) return type;
+  return isObjectType(type) || !mayBeOptional(type) ? undefined : optionalT(type);
+}
 
 export function lowerOptionalOperand(
   node: Expression,
@@ -19,7 +36,12 @@ export function lowerOptionalOperand(
 ): Expr | undefined {
   const b = optionalBindingOf(node, scope);
   if (b !== undefined) return rawRead(b);
-  return scope.lower.expression(node, sourceFile, scope, diagnostics);
+  const chosen = underAssertions(node);
+  const kept =
+    isConditionalExpression(chosen) && mayTakeAbsent(chosen, sourceFile)
+      ? keptTypeOf(chosen, sourceFile, scope)
+      : undefined;
+  return scope.lower.expression(node, sourceFile, scope, diagnostics, kept);
 }
 
 export const isNumberOrBool = (type: ShaderType): boolean =>

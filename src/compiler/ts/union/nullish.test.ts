@@ -40,6 +40,32 @@ describe('"??" on a union takes the right side when the union is absent', () => 
       );
     });
 
+  for (const [int, right] of [
+    ['i32', '5'],
+    ['i32', '-5'],
+    ['i32', '(2 + 3)'],
+    ['u32', '5'],
+  ] as const)
+    for (const value of ['true', 'undefined'])
+      it(`reads ${right} as the ${int} member beside ${value}`, () => {
+        agreesWithTypeScript(
+          `const o = new O(); if (o.q > 0.) { o.u = ${value}; } let s = 1.; s += of(o.u ?? ${right}); ` +
+            `const x: ${int} | bool = o.u ?? ${right}; if (typeof x === "number") { s += f32(x) * 10.; } return s;`,
+          `class O { u: ${int} | bool | undefined = false; q: f32 = 1.; }\n` +
+            `function of(o: ${int} | bool | undefined): f32 { return o === undefined ? 9. : 3.; }\n`,
+        );
+      });
+
+  for (const value of ['true', 'undefined'])
+    it(`goes where an absent value may stand, with ${value}`, () => {
+      agreesWithTypeScript(
+        `const w = new W(); if (w.q > 0.) { w.u = ${value}; } w.u = w.u ?? 5.; ` +
+          'const y: f32 | bool | undefined = w.u ?? 5.; return of(w.u) * 100. + of(or5(w.u)) * 10. + of(y);',
+        `${DECLARED}function of(o: f32 | bool | undefined): f32 { return o === undefined ? 9. : 3.; }\n` +
+          'function or5(v: f32 | bool | undefined): f32 | bool | undefined { return v ?? 5.; }\n',
+      );
+    });
+
   it('refuses a right side that is no member of the union', () => {
     const { compiler, editor } = bothHalves(
       `"use typeshade";\n${DECLARED}export function f(): f32 { const w = new W(); const x = w.u ?? vec2(1.); return 1.; }`,

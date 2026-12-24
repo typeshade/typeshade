@@ -99,7 +99,7 @@ function memberOf(type: Reading, name: string, scope: LoweringScope): Reading {
   return field === undefined ? 'an object' : (optionalInner(field) ?? field);
 }
 
-type Reaches = (e: Node) => boolean;
+type Reaches = (e: Node, read: Reading) => boolean;
 
 function writerAfter(
   from: Node,
@@ -120,14 +120,15 @@ function writerAfter(
       if (!isCallExpression(call) || call.expression !== up)
         type = memberOf(type, up.name.text, scope);
     } else if (isElementAccessExpression(up) && up.expression === at) {
-      if (writes(up.argumentExpression)) return up.argumentExpression;
+      if (writes(up.argumentExpression, type)) return up.argumentExpression;
       if (type !== 'an object') type = type?.kind === 'array' ? type.elem : undefined;
       copied = true;
     } else if (isCallExpression(up) || isNewExpression(up)) {
       const given = up.arguments ?? [];
       const receives = up.expression === at;
       const later = given.slice(receives ? 0 : given.findIndex((a) => a === at) + 1);
-      const writer = receives || (copied && isObject(type)) ? later.find(writes) : undefined;
+      const writer =
+        receives || (copied && isObject(type)) ? later.find((a) => writes(a, type)) : undefined;
       if (writer !== undefined) return writer;
       if (!isObject(type) || !mayGiveAnObject(up.expression, sourceFile)) return undefined;
       type = 'an object';
@@ -136,7 +137,7 @@ function writerAfter(
       let after = false;
       let writer: Expression | undefined;
       up.forEachChild((child) => {
-        if (after && writer === undefined && writes(child)) writer = child as Expression;
+        if (after && writer === undefined && writes(child, type)) writer = child as Expression;
         after ||= child === at;
       });
       if (writer !== undefined) return writer;
@@ -158,8 +159,12 @@ function writerOf(
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): Expression | undefined {
-  const reached = reachedFrom(inner, scope);
-  const writes = (e: Node): boolean => mayReach(storesAt(e, sourceFile).inside, reached);
+  const whole = reachedFrom(inner, scope);
+  const writes: Reaches = (e, read) =>
+    mayReach(
+      storesAt(e, sourceFile).inside,
+      read === undefined || read === 'an object' ? whole : reachedFrom(read, scope),
+    );
   return writerAfter(node, inner, false, writes, sourceFile, scope, new Set());
 }
 
@@ -172,10 +177,10 @@ export function isReplacedLater(
   const place = underAssertions(node.left);
   const root = rootOf(place);
   if (root === undefined) return false;
-  const names = [root.text, ...(pathText(place) ?? '').split('.')];
-  const replaces = (e: Node): boolean => {
+  const path = (pathText(place) ?? '').split('.');
+  const replaces: Reaches = (e) => {
     const stores = storesAt(e, sourceFile);
-    return names.some((n) => stores.names.has(n));
+    return stores.locals.has(root.text) || path.some((n) => stores.names.has(n));
   };
   return writerAfter(node, inner, false, replaces, sourceFile, scope, new Set()) !== undefined;
 }
