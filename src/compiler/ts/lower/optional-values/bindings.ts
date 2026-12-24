@@ -9,7 +9,7 @@ import type { Expr } from '../../../../core/ir/nodes.js';
 import { keepsAbsent } from '../../binding-model.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { irNameOf, type Binding, type LoweringScope } from '../../context.js';
-import { isOptional, optionalAbsence, optionalInner, valueOf } from '../../optional.js';
+import { isOptional, optionalAbsence } from '../../optional.js';
 import { narrowingAt } from '../../narrowing.js';
 import { recordedValueType } from './value-types.js';
 
@@ -75,6 +75,3 @@ export const rawRead = (b: Binding): Expr =>
   b.kind === 'param'
     ? { op: 'param', type: b.type, name: irNameOf(b) }
     : { op: 'varref', type: b.type, name: irNameOf(b) };
-
-export const steppedPlace = (b: Binding, target: Expr): Expr =>
-  keepsAbsent(b) ? valueOf(target, optionalInner(b.type)!) : target;

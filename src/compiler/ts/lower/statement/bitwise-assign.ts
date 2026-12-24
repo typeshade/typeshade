@@ -36,7 +36,7 @@ import { foldShiftAmount } from '../../loop-bound/shift-amount-fold.js';
 import { TS_CODES } from '../../codes.js';
 import { untypedIntegerAt } from '../../untyped-integer.js';
 import { pushDiag } from '../push-diag.js';
-import { lowerSteppedLValue } from './lvalue.js';
+import { lowerLValue } from './lvalue.js';
 import { undecidedTarget } from './undecided-target.js';
 
 export function bitwiseAssignOp(kind: SyntaxKind): BinOp | undefined {
@@ -83,7 +83,7 @@ function lowerBitwiseAssignOpTo(
 ): Stmt | undefined {
   const target =
     accessor === 'not-an-accessor'
-      ? lowerSteppedLValue(left, sourceFile, scope, diagnostics)
+      ? lowerLValue(left, sourceFile, scope, diagnostics, false, true)
       : accessor.read;
   if (!target) return undefined;
   if (

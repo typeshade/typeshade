@@ -1,6 +1,7 @@
 import { SyntaxKind } from 'typescript/ast';
 import type { Expression, Identifier, Node, SourceFile, VariableDeclaration } from 'typescript/ast';
 import {
+  isArrayLiteralExpression,
   isBinaryExpression,
   isIdentifier,
   isParenthesizedExpression,
@@ -16,7 +17,7 @@ import { skipParens } from '../../narrowing/paths.js';
 import { isIntegerLiteralTree } from '../../lit-coerce.js';
 import { fileRunTable } from '../../source-file/run-state.js';
 import { isObjectType } from '../../new-object.js';
-import { isListWritten, usesOfDeclared } from '../../object-share/uses.js';
+import { usesOfDeclared, wholeWrite } from '../../object-share/uses.js';
 import {
   logicalTypeKey as typeKey,
   mayBeOptional,
@@ -28,6 +29,13 @@ import { declaringNode } from '../closures.js';
 import { absenceTaken, takesFromPlainPlace } from '../optional-values/absence-taken.js';
 import { asksOf, mayTakeAbsent } from '../optional-values/asks.js';
 import { peek } from '../peek.js';
+
+function isRewritten(use: Identifier): boolean {
+  let at: Node = use;
+  while (isParenthesizedExpression(at.parent)) at = at.parent;
+  const isListed = isArrayLiteralExpression(at.parent) && wholeWrite(use) !== undefined;
+  return isListed || wholeWrite(use) === 'compound';
+}
 
 const assignedNames = fileRunTable<ReadonlySet<string>>();
 
@@ -88,7 +96,7 @@ export function keptAbsentType(
   const isCleared = init !== undefined && mayTakeAbsent(init, sourceFile);
   if (!isCleared && !namesAssignedAbsent(sourceFile).has(decl.name.text)) return undefined;
   const uses = usesOfDeclared(decl, statement.parent, sourceFile);
-  if (!uses.some((u) => asksOf(u) !== 'no') || uses.some(isListWritten)) return undefined;
+  if (!uses.some((u) => asksOf(u) !== 'no') || uses.some(isRewritten)) return undefined;
   const taken = uses.flatMap((u) => absentAssignedTo(u, sourceFile) ?? []);
   if (isCleared) taken.unshift(init);
   if (taken.length === 0) return undefined;

@@ -64,9 +64,13 @@ const FORMS: readonly string[] = [
   'cl(); const h = k; const f2 = (): f32 => h ?? 5.; return f2();',
   'cl(); const h = w.b; if (h) { n = 3.; } return (h ?? true) ? 1. + n : 2.;',
   'cl(); let h = k; const r = h ?? 5.; h = 3.; return r * 10. + (h ?? 6.);',
-  'cl(); let h = k; const r = h ?? 5.; h = 2.; h += 1.; h++; h *= 2.; return r * 10. + h;',
-  'cl(); let h = w.i; const r = h ?? 5; h = 4; h |= 1; h <<= 1; return f32(r) * 100. + f32(h);',
   'cl(); let h = 1.; h = k; return h ?? 5.;',
+  'cl(); let h = w.i; h |= 4; return f32(h ?? 9);',
+  'cl(); let h = w.i; h &= 3; return h === 0 ? 1. : 2.;',
+  'cl(); let h = w.i; for (let i = 0; i < 3; i++) { h |= 1 << u32(i); } return f32(h ?? 9);',
+  'cl(); [w.p, n] = [3., 1.]; const h = w.p; return h ?? 9.;',
+  'cl(); [w.p, n] = [3., 1.]; return w.p === 3. ? 1. : 2.;',
+  'cl(); [w.p, n] = [3., 1.]; return (n > 0. ? w.p : 1.) ?? 9.;',
   'cl(); let h = 1; h = w.i; return f32(h ?? 5);',
   'cl(); let h: i32 = 1; if (w.q > 0.) { h = w.i; } return f32(h ?? 5);',
   'let h = 1.; for (let i = 0; i < 3; i++) { h = k; if (i === 1) { cl(); } } return h ?? 5.;',
@@ -254,14 +258,6 @@ describe('the operand beside an optional always runs', () => {
           DECLARED,
         );
       });
-
-  for (const value of ['0', '1', 'undefined'])
-    it(`compares an i32 that is ${value} with a number with no type`, () => {
-      agreesWithTypeScript(
-        `const w = new W(); let i: i32 | undefined = 3; if (w.q > 0.) { i = ${value}; } return i === 0 ? 1. : 2.;`,
-        DECLARED,
-      );
-    });
 });
 
 const CHOICE = `class K { v: f32 = 1.; }

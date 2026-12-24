@@ -12,7 +12,6 @@ import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { BinOp, Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { isVec, isVec64, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import { rawRead, steppedPlace } from '../optional-values/bindings.js';
 import { authorTypeText, dropsRecoveredUse, type LoweringScope } from '../../context.js';
 import { irNameOf, readOnlyPhrase, writableRemedy, writeRules } from '../../context.js';
 import { untypedIntegerAt } from '../../untyped-integer.js';
@@ -111,7 +110,15 @@ export function lowerUpdate(
       }
       if (dropsRecoveredUse(sourceFile, binding)) return undefined;
       binding.capture?.byRef();
-      target = withSpan(steppedPlace(binding, rawRead(binding)), sourceFile, targetExpr);
+      target = withSpan(
+        {
+          op: binding.kind === 'param' ? 'param' : 'varref',
+          type: binding.type,
+          name: irNameOf(binding),
+        } as Expr,
+        sourceFile,
+        targetExpr,
+      );
     } else {
       target = scope.lower.lvalue(targetExpr, sourceFile, scope, diagnostics);
       if (target && refuseReadonlyWrite(target, targetExpr, sourceFile, scope, diagnostics)) {

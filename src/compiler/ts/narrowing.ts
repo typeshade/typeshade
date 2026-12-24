@@ -67,6 +67,7 @@ import { takesAbsent } from './narrowing/absent-sources.js';
 import { assignedNames, pathText, rootOf, skipParens } from './narrowing/paths.js';
 import { isAccessor, storesAt } from './narrowing/clearing.js';
 import { declarePattern } from './narrowing/declare-pattern.js';
+import { isListTarget } from './narrowing/list-targets.js';
 import { factsOf } from './narrowing/facts.js';
 import { writingMethods } from './narrowing/writing-methods.js';
 import { fileRunTable } from './source-file/run-state.js';
@@ -174,7 +175,7 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
     const taken = (e: Expression): Narrowing =>
       assigned(
         e,
-        takesAbsent(e, (id) => result.get(id)),
+        takesAbsent(e, (id) => (isListTarget(id, sourceFile) ? undefined : result.get(id))),
       );
 
     const stored = (e: Node, s: State): State =>

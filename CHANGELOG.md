@@ -1585,7 +1585,6 @@ hold one. Read each resource where it is used, and select between the results.` 
   `z.d = w.d; z.d ?? r`, `(c ? k : 1.) ?? 5.`, `w.p === 0.`, and `w.t === undefined` with three states. `h === undefined` on such a copy
   is read, where it was refused (`TS8003`). Also:
   - The other operand of an equality runs when the optional is absent: `p === inc()` skipped `inc()`.
-    `i === 0` on an `i32 | undefined` is read, where it was refused (`TS8003`).
   - `w.p === x` reads the state where `x` is a literal or an operation. For any other `x`, such as a name or a field, the
     values are compared as before.
   - `u ?? 7.` with a `u: f32 | bool | undefined` dropped the right side. It takes it when `u` is absent. A

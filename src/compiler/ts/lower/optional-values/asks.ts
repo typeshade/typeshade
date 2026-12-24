@@ -19,6 +19,7 @@ import {
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { narrowingAt } from '../../narrowing.js';
+import { isListTarget } from '../../narrowing/list-targets.js';
 import { takesAbsent } from '../../narrowing/absent-sources.js';
 
 export type Asks = 'asked' | 'handed on' | 'no';
@@ -83,4 +84,6 @@ export function asksOf(node: Expression): Asks {
 }
 
 export const mayTakeAbsent = (node: Expression, sourceFile: SourceFile): boolean =>
-  takesAbsent(node, (id) => narrowingAt(sourceFile, id));
+  takesAbsent(node, (id) =>
+    isListTarget(id, sourceFile) ? undefined : narrowingAt(sourceFile, id),
+  );

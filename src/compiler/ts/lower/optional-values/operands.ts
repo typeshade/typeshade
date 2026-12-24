@@ -6,6 +6,7 @@ import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
+import { isListTarget } from '../../narrowing/list-targets.js';
 import { underAssertions } from '../../narrowing/absent-sources.js';
 import { isObjectType } from '../../new-object.js';
 import { peek } from '../peek.js';
@@ -78,7 +79,8 @@ export function staleField(
   sourceFile: SourceFile,
 ): Expr | undefined {
   const field = underAssertions(node);
-  return (isMemberPath(field) || isIdentifier(field)) && isStale(narrowingAt(sourceFile, field))
+  return (isMemberPath(field) || (isIdentifier(field) && !isListTarget(field, sourceFile))) &&
+    isStale(narrowingAt(sourceFile, field))
     ? holderOf(value)
     : undefined;
 }

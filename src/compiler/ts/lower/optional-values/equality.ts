@@ -209,8 +209,10 @@ export function lowerOptionalEquality(
     return undefined;
   }
   const inner = lo ?? ro!;
-  if (lo === undefined) left = besideHeld(left, node.left, right, inner, node.right);
-  if (ro === undefined) right = besideHeld(right, node.right, left, inner, node.left);
+  if (lo === undefined && isPlainWithoutItsState(node.right, sourceFile, scope))
+    left = besideHeld(left, node.left, right, inner, node.right);
+  if (ro === undefined && isPlainWithoutItsState(node.left, sourceFile, scope))
+    right = besideHeld(right, node.right, left, inner, node.left);
   if (
     typeKey(inner) !== typeKey(lo === undefined ? left.type : ro === undefined ? right.type : ro!)
   ) {
