@@ -8,7 +8,9 @@
 
 import type { FuseReport } from './fuse-report.js';
 export type { FuseReport } from './fuse-report.js';
-import { fusedFor, uniformFor, type Fused } from './fuse-entry.js';
+import type { Fused } from './fuse-entry.js';
+import { uniformFor } from './fuse-entry/uniform.js';
+import { f64CodeFor, fusedWithF64, type F64Code } from './fuse-f64.js';
 import {
   assignSlots,
   DEFAULT_STORAGE_BUFFERS,
@@ -63,7 +65,9 @@ export interface ScratchBuffers {
 
 // Why: `unknown`, not `never`, before the program runtime's types load, so that a use of the
 // handle is a type error and not a `never` that passes every check (the review of #1257, N1).
-export type ScratchBuffer<E extends string> = ScratchBuffers extends { readonly [K in E]: infer B }
+export type ScratchBuffer<E extends string> = ScratchBuffers extends {
+  readonly [K in E]: infer B;
+}
   ? B
   : unknown;
 
@@ -129,6 +133,7 @@ async function settle(
   calls: readonly RecordedCall[],
   checked: readonly (CheckedCall | CheckedEntry)[],
   owner: CallOwner,
+  f64: F64Code | undefined,
 ): Promise<Settled<FusedRun>> {
   const choices = await tiersOfCalls(calls, checked, owner);
   const tiers = choices.map((c) => c.tier);
@@ -177,7 +182,8 @@ async function settle(
     }
     const { slots, arrays } = assignSlots(g.calls.map((i) => seen[i] as GroupCall));
     // The entry is built under the owner's flavor of the emulated double (change 0073).
-    const fused = fusedFor(
+    const fused = fusedWithF64(
+      f64,
       g.calls.map((i, m) => ({ k: kernelOf(calls[i]!).k, slots: slots[m]! })),
       arrays.flatMap((a, at) => (planned.contracted.includes(a) ? [at] : [])),
       owner.fp64Flavor(device ?? undefined),
@@ -299,9 +305,24 @@ async function runFused(
   );
 }
 
-export const runPlan = (
+export function runPlan(
   calls: readonly RecordedCall[],
   planned: Plan,
   scratch: readonly ScratchState[],
   owner: CallOwner,
-): Promise<FuseReport> => execute(calls, planned, scratch, owner, { settle, runFused });
+): Promise<FuseReport> {
+  let f64: F64Code | undefined;
+  return execute(calls, planned, scratch, owner, {
+    prepare: () => {
+      const code = f64CodeFor(calls, owner);
+      if (code instanceof Promise)
+        return code.then((c) => {
+          f64 = c;
+        });
+      f64 = code;
+      return undefined;
+    },
+    settle: (c, checked, o) => settle(c, checked, o, f64),
+    runFused,
+  });
+}
