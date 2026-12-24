@@ -179,4 +179,35 @@ describe('a function that an object literal holds (#3264)', () => {
       `${P}${A}${made}class Z { ${FIELDS} }\n`,
     );
   });
+
+  for (const [what, method] of [
+    ['no other member of the name', ''],
+    ['a literal with a method of the name', 'const g = { w(): void {} };'],
+  ] as const)
+    it(`is refused where a list assignment gives the function, beside ${what}`, () => {
+      refused(
+        `${method} const d = new D(); const h: H = { w: no }; ` +
+          `[h.w] = [(): void => { d.p = new P(); }]; ${named('d', 'h.w()')}`,
+        `${P}${A}function no(): void {}\n`,
+        'd.p',
+      );
+    });
+
+  it('is refused where a list assignment gives the function, beside a class method', () => {
+    refused(
+      `const d = new D(); const h: H = { w: no }; ` +
+        `[h.w] = [(): void => { d.p = new P(); }]; ${named('d', 'h.w()')}`,
+      `${P}${A}class C { w(): void {} }\nfunction no(): void {}\n`,
+      'd.p',
+    );
+  });
+});
+
+describe('a function in a field that no code reads as a value', () => {
+  it('does not count for a call of another function of its type', () => {
+    agreesWithTypeScript(
+      `const d = new D(); ${named('d', 'run(no)')}`,
+      `${P}${RUN}function no(): void {}\nclass D { ${FIELDS} w = (): void => { ${REPLACES} }; }\n`,
+    );
+  });
 });

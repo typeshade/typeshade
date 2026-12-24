@@ -1,5 +1,12 @@
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
-import type { Expression, Identifier, Node, SourceFile, TypeNode } from 'typescript/ast';
+import type {
+  Expression,
+  Identifier,
+  Node,
+  PropertyAccessExpression,
+  SourceFile,
+  TypeNode,
+} from 'typescript/ast';
 import {
   isArrayLiteralExpression,
   isArrowFunction,
@@ -25,7 +32,7 @@ import { fileRunTable, nodeRunTable } from '../source-file/run-state.js';
 import { Reader } from '../source-types.js';
 import { HELD, functionsGivenBy, type Callee } from './callees.js';
 import { fileFunctionNamed } from '../file-function.js';
-import { mayRun } from './members.js';
+import { mayReach, mayRun } from './members.js';
 import { bare } from './places.js';
 
 type Signature = Pick<Callee, 'parameters' | 'type'>;
@@ -61,7 +68,7 @@ function withTheOthers(value: Expression): readonly Callee[] {
 
 function holdsAFunction(value: Expression): boolean {
   const e = bare(value);
-  if (isPropertyAccessExpression(e)) return !namesAMethod(e);
+  if (isPropertyAccessExpression(e)) return !namesAMethod(e) || !isSurelyAMethod(e);
   if (!isIdentifier(e)) return !isArrowFunction(e) && !isFunctionExpression(e);
   const declared = new Reader(e.getSourceFile()).declOf(e.text, e);
   if (declared === undefined) return false;
@@ -74,6 +81,10 @@ const isLocalFunction = (initializer: Expression | undefined, declared: Node): b
   (declared.parent.flags & NodeFlags.Const) !== 0;
 
 const isWrittenFunction = (e: Expression): boolean => isArrowFunction(e) || isFunctionExpression(e);
+
+const isSurelyAMethod = (e: PropertyAccessExpression): boolean =>
+  fileFunctionNamed(e) !== undefined ||
+  mayReach(e.expression, e.name.text, 'method', new Reader(e.getSourceFile())).isCertain;
 
 const namesAMethod = (e: Expression): boolean =>
   isPropertyAccessExpression(e) &&

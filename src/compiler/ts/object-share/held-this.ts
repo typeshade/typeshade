@@ -8,6 +8,10 @@ import {
   isParameterDeclaration,
   isBinaryExpression,
   isBindingElement,
+  isElementAccessExpression,
+  isExpressionStatement,
+  isObjectLiteralExpression,
+  isStringLiteral,
   isCallExpression,
   isClassDeclaration,
   isClassElement,
@@ -25,6 +29,7 @@ import {
 import { extending, inStaticMember, lineOf, memberOf } from '../object-reference/class-lines.js';
 import { ownerOfType } from '../object-reference/members.js';
 import { bare } from '../object-reference/places.js';
+import { ownerOfThis } from '../object-reference/this-owner.js';
 import { fileRunTable } from '../source-file/run-state.js';
 import type { Reader } from '../source-types.js';
 import { elementType, type SourceType } from '../source-types/element-type.js';
@@ -64,11 +69,20 @@ export function isOfTheReceiver(
     (isIdentifier(to.name) || isPrivateIdentifier(to.name)) &&
     to.name.text === field;
   const isSetOnThis =
+    ownerOfThis(fn) === owner &&
     isBinaryExpression(to) &&
     to.operatorToken.kind === SyntaxKind.EqualsToken &&
     !inStaticMember(fn) &&
     isFieldOfThis(bare(to.left), field);
   return (isOwnField || isSetOnThis) && !isReadAsAValue(field, fn.getSourceFile());
+}
+
+export function isRunOnlyByItsName(fn: Node, field: string | undefined): boolean {
+  if (!isArrowFunction(fn)) return false;
+  const to = holderOf(fn);
+  if (!isPropertyDeclaration(to) || !(isIdentifier(to.name) || isPrivateIdentifier(to.name)))
+    return false;
+  return to.name.text !== field && !isReadAsAValue(to.name.text, fn.getSourceFile());
 }
 
 const isFieldOfThis = (place: Node, field: string): boolean =>
@@ -89,6 +103,11 @@ function isReadAsAValue(field: string, sourceFile: SourceFile): boolean {
   return read.any || read.names.has(field);
 }
 
+const isSetByPattern = (n: Node): boolean =>
+  isBinaryExpression(n) &&
+  n.operatorToken.kind === SyntaxKind.EqualsToken &&
+  isObjectLiteralExpression(bare(n.left));
+
 function valuesRead(sourceFile: SourceFile): ValuesRead {
   const names = new Set<string>();
   let any = false;
@@ -98,12 +117,16 @@ function valuesRead(sourceFile: SourceFile): ValuesRead {
     const to = at.parent;
     return (
       (isCallExpression(to) && to.expression === at) ||
-      (isBinaryExpression(to) && to.operatorToken.kind === SyntaxKind.EqualsToken && to.left === at)
+      (isBinaryExpression(to) &&
+        to.operatorToken.kind === SyntaxKind.EqualsToken &&
+        to.left === at &&
+        isExpressionStatement(to.parent))
     );
   };
   const visit = (n: Node): void => {
     if (isPropertyAccessExpression(n) && !isCalledOrSet(n)) names.add(n.name.text);
-    if (isSpreadAssignment(n)) any = true;
+    if (isSpreadAssignment(n) || isSetByPattern(n)) any = true;
+    if (isElementAccessExpression(n) && isStringLiteral(bare(n.argumentExpression))) any = true;
     if (isBindingElement(n)) {
       const key = n.propertyName ?? n.name;
       if (key !== undefined && isIdentifier(key)) names.add(key.text);
@@ -119,7 +142,7 @@ export function partsThatMayBe(
   owner: Node | undefined,
   reader: Reader,
 ): readonly NamedPlace[] {
-  const cls = classOf(owner, reader);
+  const cls = place.orDeeper === true ? undefined : classOf(owner, reader);
   let type = typeOfRoot(place, reader);
   return [...place.steps, undefined].flatMap((step, i) => {
     const part = mayBe(type, cls, reader) ? [{ ...place, steps: place.steps.slice(i) }] : [];

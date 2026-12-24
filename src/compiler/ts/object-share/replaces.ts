@@ -25,7 +25,7 @@ import { ownerOfThis } from '../object-reference/this-owner.js';
 import { writesArgument } from '../object-reference/written.js';
 import { nodeRunTable } from '../source-file/run-state.js';
 import { Reader, within } from '../source-types.js';
-import { isOfTheReceiver, isOutOfSight, isStored } from './held-this.js';
+import { isOfTheReceiver, isRunOnlyByItsName, isOutOfSight, isStored } from './held-this.js';
 import {
   SOME_OBJECT,
   THIS,
@@ -215,9 +215,13 @@ function edgesOf(n: Node, placesOf: PlacesOf, reader: Reader): readonly Edge[] {
         ? placesOf(callee)
         : [];
   const taken = argumentsOf(n, placesOf, reader);
-  const called = isPropertyAccessExpression(callee) ? { field: callee.name.text } : {};
+  const called: { readonly field?: string } = isPropertyAccessExpression(callee)
+    ? { field: callee.name.text }
+    : {};
   return [
-    ...calleesOf(n).map((f): Edge => ({ callee: f, taken, receiver, ...called })),
+    ...calleesOf(n)
+      .filter((f) => !isRunOnlyByItsName(f, called.field))
+      .map((f): Edge => ({ callee: f, taken, receiver, ...called })),
     ...callbackEdges(n, placesOf),
   ];
 }
