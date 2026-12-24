@@ -54,13 +54,13 @@ export function eachSuperRef(node: Node, f: (ref: SuperRef) => void): void {
   walk(node);
 }
 
-export interface SuperMember {
+interface SuperMember {
   readonly node: MemberFunction;
   readonly owner: string;
   readonly fnName: string;
 }
 
-export type SuperTarget =
+type SuperTarget =
   | SuperMember
   | { readonly field: string }
   | { readonly replacedStatic: string }

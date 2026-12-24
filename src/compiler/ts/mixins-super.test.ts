@@ -106,6 +106,14 @@ describe('super reaches each kind of member of a mixin', () => {
       10,
     ],
     [
+      'a protected method',
+      'class A { protected w(): f32 { return 1.; } }',
+      'protected override w(): f32 { return super.w() + 10.; }',
+      'protected override w(): f32 { return 0.; } u(): f32 { return super.w() + this.w(); }',
+      'new D().u()',
+      11,
+    ],
+    [
       'a method with a type parameter',
       B,
       'w<U extends f32>(u: U): f32 { return u + 10.; }',

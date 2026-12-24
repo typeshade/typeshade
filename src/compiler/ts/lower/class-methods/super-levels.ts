@@ -41,7 +41,7 @@ const isAt = (level: SuperLevel, m: MemberFunction): boolean =>
 const isFieldOfMixin = ({ struct, body }: SuperLevel, m: MemberFunction): boolean =>
   isFieldFunction(m) && body !== undefined && body !== struct.classNode;
 
-export const isReplaced = ({ struct }: SuperLevel, m: MemberFunction): boolean =>
+const isReplaced = ({ struct }: SuperLevel, m: MemberFunction): boolean =>
   struct.members?.replaced?.includes(m) === true;
 
 export function membersAt(

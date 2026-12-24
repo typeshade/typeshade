@@ -69,6 +69,11 @@ export function returnedClass(fn: FunctionDeclaration): ClassExpression | undefi
   return unwrapClass(only.expression);
 }
 
+export function mixinClassOf({ expression }: CallExpression): ClassExpression | undefined {
+  const fn = mixinFunction(expression);
+  return fn === undefined ? undefined : returnedClass(fn);
+}
+
 function extendsName(node: ClassExpression): Identifier | undefined {
   for (const h of node.heritageClauses ?? []) {
     if (h.token !== SyntaxKind.ExtendsKeyword) continue;

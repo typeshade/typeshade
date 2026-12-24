@@ -107,8 +107,11 @@ export function constructorReach(
     if (waiting === undefined) action();
     else waiting.push(action);
   };
-  const enter = (found: EffectiveMember, self: NamesObject): void => {
+  const note = (found: EffectiveMember): void => {
     members.set(`${String(found.depth)} ${String(found.node.pos)}`, found);
+  };
+  const enter = (found: EffectiveMember, self: NamesObject): void => {
+    note(found);
     selves.within(
       found.node.parameters.map((p) => [p, undefined]),
       () => walkBody(found.node.body, { self, depth: found.depth, by: found }, []),
@@ -164,7 +167,7 @@ export function constructorReach(
     for (const use of uses) {
       const found = find(use);
       if (found !== undefined && use === 'method' && isCallExpression(operation)) {
-        members.set(`${String(found.depth)} ${String(found.node.pos)}`, found);
+        note(found);
         const to = { self: receiver, depth: found.depth, by: found };
         afterOperandsOf(operation, () => invoke(operation, found.node, to, frame));
       } else if (found !== undefined && use === 'set') {
