@@ -6,6 +6,8 @@ import {
   ELEMENT,
   either,
   isUnset,
+  mapReasons,
+  reasonsOf,
   keyOf,
   mapParts,
   partOf,
@@ -27,7 +29,7 @@ export interface ObjectRules {
   readonly levelsOf: (f: FuncDecl) => { level: number; startLevel: number } | undefined;
   readonly levelAt: (f: FuncDecl, s: Stmt) => number;
   readonly stepTo: (f: FuncDecl, made: Shape, from: number, to: number, object: string) => Shape;
-  readonly refuse: (unset: Unset, at: SourceSpan | undefined) => void;
+  readonly refuse: (reasons: readonly Unset[], at: SourceSpan | undefined) => void;
   readonly noteSet: (field: string) => void;
   readonly refuseMember: (callee: FuncDecl, on: Shape, at: SourceSpan | undefined) => void;
 }
@@ -54,9 +56,11 @@ const isGenerated = (f: FuncDecl): boolean => f.span === undefined;
 
 const keptIn = (variable: string, made: Shape): Shape =>
   mapParts(made, (part) => {
-    if (!isUnset(part) || part.saysThrough === undefined) return part;
-    const { saysThrough } = part;
-    return { ...part, says: () => saysThrough(variable) };
+    if (!isUnset(part)) return part;
+    return mapReasons(part, (reason) => {
+      const { saysThrough } = reason;
+      return saysThrough === undefined ? reason : { ...reason, says: () => saysThrough(variable) };
+    });
   });
 
 export class UnsetWalk {
@@ -156,7 +160,7 @@ export class UnsetWalk {
 
   private refuse(s: Shape, at: SourceSpan | undefined): Shape {
     if (!isUnset(s)) return s;
-    this.rules.refuse(s, at);
+    this.rules.refuse(reasonsOf(s), at);
     return 'set';
   }
 
@@ -238,7 +242,10 @@ export class UnsetWalk {
     const { base } = target;
     const holder = this.placeOf(base, st);
     const before = isUnset(holder) ? 'set' : partOf(holder, target.field);
-    if (isUnset(before) && before.onceSet !== undefined) this.rules.noteSet(before.onceSet);
+    if (!isUnset(before)) return;
+    for (const { onceSet } of reasonsOf(before)) {
+      if (onceSet !== undefined) this.rules.noteSet(onceSet);
+    }
   }
 
   private placeOf(e: Expr, st: State): Shape {
@@ -248,7 +255,8 @@ export class UnsetWalk {
 
   private readForPart(base: Expr, st: State, fr: Frame): Shape {
     const place = this.placeOf(base, st);
-    return isUnset(place) && place.isOwn === true ? place : this.read(base, st, fr);
+    const isOwn = isUnset(place) && reasonsOf(place).every((reason) => reason.isOwn === true);
+    return isOwn ? place : this.read(base, st, fr);
   }
 
   private write(target: Expr, value: Shape, st: State, fr: Frame): void {

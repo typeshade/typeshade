@@ -172,3 +172,88 @@ describe('which object a construction sets (change 0098, amendment 3)', () => {
     bothRefuse(program(BASE, 'new E().t', below), 'TS8035', says());
   });
 });
+
+describe('a read that reaches one of two objects (change 0098, amendment 3)', () => {
+  const derived = (body: string, read = 'new D(x).k'): string => `"use typeshade";
+class A {
+  t: f32 = 0.;
+  constructor(public a: f32) { this.t = this.v(); }
+  v(): f32 { return this.a; }
+}
+let g: D;
+class D extends A {
+  b: f32;
+  k: f32 = 0.;
+  constructor(q: f32) { super(q); ${body} this.b = 5.; }
+  override v(): f32 { g = { ...this }; return 1.; }
+}
+function pick(a: D, b: D, w: bool): D { if (w) { return a; } return b; }
+function rd(o: D): f32 { return o.b; }
+export function t(x: f32): f32 { const d = new D(x); return ${read.replace('new D(x)', 'd')}; }`;
+  const own = says()
+    .replace(/"A" runs/, '"D" runs')
+    .replaceAll('"a"', '"b"');
+  const through = (cls: string): string =>
+    `This reads "b" through "g", which was given the object while the constructor of "${cls}" ran, ` +
+    `before "b" had a value. Give "g" the object after its construction.`;
+
+  it.each([
+    ['a choice', 'this.k = (q > 5. ? this : g).b;', 'this.k = (q < 5. ? g : this).b;'],
+    ['an argument', 'this.k = rd(q > 5. ? this : g);', 'this.k = rd(q < 5. ? g : this);'],
+    ['a result', 'this.k = pick(this, g, q > 5.).b;', 'this.k = pick(g, this, q < 5.).b;'],
+    [
+      'a local',
+      'let o: D = { ...g }; if (q > 5.) { o = { ...this }; } this.k = o.b;',
+      'let o: D = { ...this }; if (q < 5.) { o = { ...g }; } this.k = o.b;',
+    ],
+  ])('is refused through %s, in both orders', (_, first, second) => {
+    bothRefuse(derived(first), 'TS8035', own);
+    bothRefuse(derived(second), 'TS8035', through('A'));
+  });
+
+  it('is refused through an array, in both orders', () => {
+    for (const [items, sentence] of [
+      ['{ ...this }, { ...g }', own],
+      ['{ ...g }, { ...this }', through('A')],
+    ] as const) {
+      const { compiler, editor } = bothHalves(
+        derived(`const xs: array<D, 2> = [${items}]; this.k = xs[i32(q) - 1].b;`),
+      );
+      expect(compiler).toEqual([`typeshade TS8035: ${sentence}`]);
+      expect(editor).toContain(`typeshade TS8035: ${sentence}`);
+    }
+  });
+
+  it('is refused through a variable that a branch gives again', () => {
+    for (const read of ['new D(x).k', 'g.b']) {
+      const use = read === 'g.b' ? '' : 'this.k = g.b;';
+      bothRefuse(derived(`if (q > 5.) { g = { ...this }; } ${use}`, read), 'TS8035', through('D'));
+      bothRefuse(
+        derived(`if (q < 5.) { this.k = 0.; } else { g = { ...this }; } ${use}`, read),
+        'TS8035',
+        through('A'),
+      );
+    }
+  });
+
+  it.each(['q > 5. ? this : g', 'q < 5. ? g : this'])(
+    'is refused where only the other object is set later: %s',
+    (objects) => {
+      const source = `"use typeshade";
+let g: P;
+class P {
+  b: f32;
+  k: f32 = 0.;
+  constructor(q: f32, f: (o: P) => void) { this.k = (${objects}).b; g = { ...this }; f(this); }
+}
+function set(o: P): void { o.b = 3.; }
+function none(o: P): void {}
+export function t(x: f32): f32 { const o = new P(x + 9., set); return new P(x, none).k + o.k; }`;
+      const { compiler } = bothHalves(source);
+      expect(compiler.length).toBeGreaterThan(0);
+      expect(compiler.every((line) => line.startsWith('typeshade TS8035: This reads "b"'))).toBe(
+        true,
+      );
+    },
+  );
+});
