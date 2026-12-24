@@ -117,6 +117,8 @@ describe('?? on a field that was narrowed and then cleared takes the right side 
     'w.e = 6.; const c2 = (): void => { w.e = undefined; }; c2(); return pa(w.p ?? w.e);',
     'const k = w.p ?? undefined; return k ?? 5.;',
     'return (w.p!) ?? 19.;',
+    'w.p = w.p ?? 3.; return w.p;',
+    'let v: f32 | undefined = w.p ?? 3.; return v;',
     'return (w.p as f32) ?? 19.;',
   ])
     for (const limit of ['0.', '5.'])
@@ -166,6 +168,10 @@ describe('a held function that may clear the field', () => {
   for (const [label, body] of [
     ['a choice of two', 'const h = w.q > .5 ? cl : no; w.d = vec2(2.); h();'],
     ['given on with its type', 'const h: () => f32 = cl; w.d = vec2(2.); app(h);'],
+    [
+      'a list gives it to a list method',
+      'const ce = (e: f32): void => { w.d = undefined; }; const fs = [ce, ce]; const xs = [1., 2.]; w.d = vec2(2.); xs.forEach(fs[0]);',
+    ],
     ['given on with no type', 'const h = cl; w.d = vec2(2.); app(h);'],
   ] as const)
     it(label, () => {
@@ -178,18 +184,51 @@ describe('a held function that may clear the field', () => {
 
 describe('?? on a field that a call may have cleared is refused where it would be wrong', () => {
   const clearing = 'const cl = (): void => { w.d = undefined; }; w.d = vec2(2.); cl(); ';
-  it('an index that writes into the value', () => {
-    const { compiler, editor } = bothHalves(
-      vectors(
-        `const ix = (): i32 => { if (w.d !== undefined) { w.d.y = 9.; } return 1; }; ${clearing}return (w.d ?? vec2(3.))[ix()];`,
-      ),
+  const ix = 'const ix = (): i32 => { if (w.d !== undefined) { w.d.y = 9.; } return 1; }; ';
+  const refusal = (writer: string, choice: string, field: string): string =>
+    `typeshade TS8099: "${writer}" may write into the value that "${choice}" gives, and a call may ` +
+    `have cleared "${field}" since it was tested or assigned. That is not supported yet: test it ` +
+    `again first, "if (${field} !== undefined)", and read "${field}" there.`;
+  for (const [read, choice] of [
+    ['(w.d ?? vec2(3.))[ix()]', 'w.d ?? vec2(3.)'],
+    ['(w.d ?? vec2(3.))![ix()]', 'w.d ?? vec2(3.)'],
+    ['((w.d ?? vec2(3.)) as vec2)[ix()]', 'w.d ?? vec2(3.)'],
+  ] as const)
+    it(`an index that writes into the value: ${read}`, () => {
+      const { compiler, editor } = bothHalves(vectors(`${ix}${clearing}return ${read};`));
+      expect(compiler).toEqual([refusal('ix()', choice, 'w.d')]);
+      expect(editor).toEqual([refusal('ix()', choice, 'w.d')]);
+    });
+  it('an element that a later argument writes, and a list that a callback writes', () => {
+    const objects =
+      `"use typeshade";\n${DECLARED}class L { ao: array<V, 2> | undefined = [new V(), new V()]; a: array<f32, 2> | undefined = [1., 1.]; }\n` +
+      'function r2(o: V, k: f32): f32 { return o.v * 10. + k; }\n';
+    for (const [body, writer, choice, field] of [
+      [
+        'const go = (): f32 => { if (w.ao !== undefined) { w.ao[1].v = 9.; } return 1.; }; const vs = [new V(), new V()]; const cl = (): void => { w.ao = undefined; }; w.ao = [new V(), new V()]; cl(); return r2((w.ao ?? vs)[1], go());',
+        'go()',
+        'w.ao ?? vs',
+        'w.ao',
+      ],
+      [
+        'let n = 0.; const cl = (): void => { w.a = undefined; }; const each = (e: f32): void => { n = n * 10. + e; if (w.a !== undefined) { w.a[1] = 9.; } }; w.a = [2., 3.]; cl(); (w.a ?? [8., 9.]).forEach(each); return n;',
+        'each',
+        'w.a ?? [8., 9.]',
+        'w.a',
+      ],
+    ] as const) {
+      const { compiler, editor } = bothHalves(
+        `${objects}export function f(): f32 { const w = new L(); ${body} }\n`,
+      );
+      expect(compiler).toContain(refusal(writer, choice, field));
+      expect(editor).toContain(refusal(writer, choice, field));
+    }
+  });
+  it('takes the same read after another test', () => {
+    const source = vectors(
+      `${ix}${clearing}w.d = vec2(4.); cl(); w.d = vec2(5.); if (w.q > 0.) { cl(); } if (w.d !== undefined) { return (w.d ?? vec2(3.))[ix()]; } return 7.;`,
     );
-    const refusal =
-      'typeshade TS8099: "ix()" may write into the value that "w.d ?? vec2(3.)" gives, and a call ' +
-      'may have cleared "w.d" since it was tested or assigned. That is not supported yet: take ' +
-      'the index in a const on a line of its own first.';
-    expect(compiler).toEqual([refusal]);
-    expect(editor).toEqual([refusal]);
+    for (const got of valuesOf(source)) expect(got).toBe(7);
   });
   it('a right side of another type', () => {
     const { compiler, editor } = bothHalves(

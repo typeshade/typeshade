@@ -66,6 +66,22 @@ const GIVES_AN_OPERAND: ReadonlySet<SyntaxKind> = new Set([
   SyntaxKind.CommaToken,
 ]);
 
+const RUNS_ITS_ARGUMENT: ReadonlySet<string> = new Set([
+  'every',
+  'filter',
+  'find',
+  'findIndex',
+  'findLast',
+  'findLastIndex',
+  'flatMap',
+  'forEach',
+  'map',
+  'reduce',
+  'reduceRight',
+  'some',
+  'sort',
+]);
+
 const WRITES_ITS_LIST: ReadonlySet<string> = new Set([
   'add',
   'clear',
@@ -245,6 +261,10 @@ function scan(root: Node, index: Index): Scan {
           ? callee.name.text
           : undefined;
       if (name === undefined || index.unknown.has(name)) out.runsAny = true;
+      const walks = isPropertyAccessExpression(callee) && RUNS_ITS_ARGUMENT.has(callee.name.text);
+      const first = n.arguments[0] && unwrapped(n.arguments[0]);
+      if (walks && first !== undefined && !isFunction(first))
+        out.runsAny ||= !isIdentifier(first) || !index.bodies.has(first.text);
       for (const a of n.arguments) {
         const given = unwrapped(a);
         if (isIdentifier(given) && index.held.has(given.text)) out.runsAny = true;

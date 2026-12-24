@@ -34,7 +34,7 @@ import { intElemOf, wrapInt } from '../../../../core/passes/opt/expr-utils.js';
 import { foldConstNumber } from '../../loop-bound/fold-const.js';
 import { retargetIntLitCtx } from '../../lit-coerce.js';
 import { refuseReadonlyWrite } from '../class-access.js';
-import { storesAt } from '../../narrowing/clearing.js';
+import { refuseWrittenChoice } from './written-choice.js';
 import { pushDiag } from './diagnostic.js';
 import { anOf } from './sentences.js';
 import { bindIndexes } from '../statement/bind-indexes.js';
@@ -48,6 +48,7 @@ import {
 
 function valueIn(value: Expr, type: ShaderType, scope: LoweringScope): Expr | undefined {
   if (typeKey(value.type) === typeKey(type)) return value;
+  if (type.kind === 'f64' && value.op === 'lit') return { ...value, type };
   const int = intElemOf(type);
   if (int === undefined || typeKey(value.type) !== 'f32') return undefined;
   if (value.op === 'select') {
@@ -59,32 +60,6 @@ function valueIn(value: Expr, type: ShaderType, scope: LoweringScope): Expr | un
   if (known === undefined) return undefined;
   const whole = wrapInt(known, int);
   return whole === known ? { op: 'lit', type, value: whole } : undefined;
-}
-
-function refuseWrittenIndex(
-  node: BinaryExpression,
-  sourceFile: SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): boolean {
-  let at: Node = node;
-  for (let up = at.parent; ; at = up, up = up.parent) {
-    if (isElementAccessExpression(up) && up.expression === at) {
-      if (!storesAt(up.argumentExpression, sourceFile).inside) continue;
-      const chosen = node.getText(sourceFile);
-      const index = up.argumentExpression.getText(sourceFile);
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        up,
-        `"${index}" may write into the value that "${chosen}" gives, and a call may have ` +
-          `cleared "${node.left.getText(sourceFile)}" since it was tested or assigned. That is ` +
-          `not supported yet: take the index in a const on a line of its own first.`,
-        TS_CODES.UNSUPPORTED,
-      );
-      return true;
-    }
-    if (!isParenthesizedExpression(up) && !isPropertyAccessExpression(up)) return false;
-  }
 }
 
 function takesTheState(node: BinaryExpression, contextual: ShaderType | undefined): boolean {
@@ -129,6 +104,11 @@ function lowerRight(
   return scope.lower.expression(right, sourceFile, scope, diagnostics, context);
 }
 
+const presentValueOf = (e: Expr): Expr =>
+  e.op === 'construct' && isOptional(e.type) && e.args[1]!.op === 'lit' && e.args[1]!.value === true
+    ? e.args[0]!
+    : e;
+
 function refuseTwoTypes(
   node: BinaryExpression,
   left: ShaderType,
@@ -158,11 +138,12 @@ function heldOrRight(
   const said: TsCompilerDiagnostic[] = [];
   const lower = (): Expr | undefined => {
     const mark = scope.hoistMark();
-    const right = stale
+    const given = stale
       ? lowerRight(node, held.type, contextual, sourceFile, scope, said)
       : scope.lower.expression(node.right, sourceFile, scope, said, held.type);
     const setup = scope.takeHoisted(mark);
-    if (right === undefined || said.some((d) => d.category === 'error')) return undefined;
+    if (given === undefined || said.some((d) => d.category === 'error')) return undefined;
+    const right = presentValueOf(given);
     const optional = stale ? optionalInner(right.type) : undefined;
     if (optional !== undefined && typeKey(optional) === typeKey(held.type)) {
       const present = presentOf(right.type, held);
@@ -204,7 +185,8 @@ export function lowerNullish(
       scope,
       diagnostics,
     );
-  if (stale !== undefined && refuseWrittenIndex(node, sourceFile, diagnostics)) return undefined;
+  if (stale !== undefined && refuseWrittenChoice(node, read.type, sourceFile, scope, diagnostics))
+    return undefined;
   const left = stale ?? read;
   const inner = optionalInner(left.type);
   if (inner === undefined) {
@@ -217,6 +199,7 @@ export function lowerNullish(
   let right = lowerRight(node, inner, contextual, sourceFile, scope, diagnostics);
   const rightSetup = scope.takeHoisted(rightMark);
   if (right === undefined) return undefined;
+  if (stale !== undefined) right = presentValueOf(right);
   right = retargetIntLitCtx(right, node.right, inner);
   if (typeKey(right.type) === typeKey(inner)) {
     return scope.selectWithSetup(node, presentFlagOf(v), valueOf(v, inner), right, [], rightSetup);

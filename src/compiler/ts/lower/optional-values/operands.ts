@@ -27,14 +27,19 @@ export const isNumberOrBool = (type: ShaderType): boolean =>
 export const narrowedScalarField = (value: Expr, node: Expression): Expr | undefined =>
   isNumberOrBool(value.type) && isMemberPath(node) ? optionalHolding(value) : undefined;
 
+export function underAssertions(node: Expression): Expression {
+  let e = skipParens(node);
+  while (isNonNullExpression(e) || isAsExpression(e) || isSatisfiesExpression(e))
+    e = skipParens(e.expression);
+  return e;
+}
+
 export function staleField(
   value: Expr,
   node: Expression,
   sourceFile: SourceFile,
 ): Expr | undefined {
-  let field = skipParens(node);
-  while (isNonNullExpression(field) || isAsExpression(field) || isSatisfiesExpression(field))
-    field = skipParens(field.expression);
+  const field = underAssertions(node);
   return isMemberPath(field) && isStale(narrowingAt(sourceFile, field))
     ? optionalHolding(value)
     : undefined;
