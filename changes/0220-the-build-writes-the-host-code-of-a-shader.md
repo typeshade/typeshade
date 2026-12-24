@@ -1,7 +1,7 @@
 ---
 id: "0220"
 title: A page that draws on WebGPU loads the host code that its shaders need, not the general runtime
-status: draft
+status: accepted
 rules:
   - "11.10"
   - "11.11"
@@ -22,8 +22,8 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                              |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0220`, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                  |
-| Date and attribution          | Drafted 2026-12-24 UTC by a Claude agent.                                                                                                                                           |
+| Identity and status           | Change proposal `0220`, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                               |
+| Date and attribution          | Drafted 2026-12-24 UTC by a Claude agent. The owner accepted it on 2026-12-24 (Approval and plan record).                                                                           |
 | Request source                | The conversation of 2026-12-24 with the owner (Owner's decisions, below), and issue [#2877](https://github.com/typeshade/typeshade/issues/2877). The owner asked for this proposal. |
 | Applicability / Effectivity   | The Vite plugin, the generated module of a shader file and `typeshade/runtime`, in a production build. The release version is unassigned.                                           |
 | Review baseline               | `main` at `3d5c52194`.                                                                                                                                                              |
@@ -237,7 +237,12 @@ The answers to A to F have had no third review.
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the owner's answer to the question above, the reviewed revision and the merge.
+On 2026-12-24 (KST) the owner answered "승인" (English: "Approved") to a report that asked whether to accept this direction. The report showed the stages in this order, the sizes of the table above with the estimates marked as estimates, and three limits: the gain needs the direct form `device.load(program)`, a name built from pieces is refused with an error, and the time saved on a fast connection is small. The answer also covers the question of "Question for the owner".
+
+- Approved revision: `39c9f01c`, in pull request #3285. The commit after it adds this record and the status.
+- Scope: the three stages above. The manifest without its descriptions and GLSL is not in it.
+- Responsible: the Claude agent that drafted the proposal implements stage 1. Stages 2 and 3 are unassigned.
+- Milestones: the size is measured again after stage 1 and shown to the owner before stage 2 starts. No date is agreed.
 
 ### Configuration and validation record
 
