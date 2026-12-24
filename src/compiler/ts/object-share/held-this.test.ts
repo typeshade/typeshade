@@ -221,4 +221,20 @@ describe('a function that reaches a call through a place the source does not nam
           'this.p',
         );
       });
+
+  for (const [beside, other] of [
+    ['alone', ''],
+    ['beside a class with such a function', `class B { p: P = new P(); ${W} }\n`],
+  ] as const)
+    it(`is refused where a shorthand property holds it, ${beside}`, () => {
+      const go =
+        `const f = (): void => { ${REPLACES} }; const h: S = { f }; ` +
+        `let m: () => void = no; [m] = [h.f]; ${named('this', 'm()')}`;
+      refused(
+        'return new D().go();',
+        `${P}function no(): void {}\ninterface S { f: () => void; }\n${other}` +
+          `class D { ${FIELDS} go(): f32 { ${go} } }\n`,
+        'this.p',
+      );
+    });
 });

@@ -25,6 +25,7 @@ import {
   isPropertyAssignment,
   isPropertyDeclaration,
   isReturnStatement,
+  isShorthandPropertyAssignment,
   isTypeAliasDeclaration,
   isTypeReferenceNode,
   isVariableDeclaration,
@@ -182,6 +183,7 @@ function isStored(e: Node): e is Identifier | Expression {
   const to = at.parent;
   if (isCallExpression(to) || isNewExpression(to))
     return putsInAnArray(to) && (to as CallExpression).expression !== at;
+  if (isShorthandPropertyAssignment(to)) return to.name === at;
   if (isVariableDeclaration(to))
     return to.initializer === at && (isIdentifier(e) || !isLocalFunction(e, to));
   return (
