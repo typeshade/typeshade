@@ -70,9 +70,15 @@ function shapesOfName(name: string): readonly Shape[] | undefined {
   return undefined;
 }
 
+const BITCAST_ARGUMENT = /^BitcastArg<\w+>$/;
+const TYPE_OR_NEVER = /^(\w+) extends .* \? never : \1 : never$/;
+
+export const filteredParameterOf = (type: string): string =>
+  TYPE_OR_NEVER.exec(type.replace(/\s+/g, ' ').trim())?.[1] ?? type;
+
 function shapesOfPart(part: string): readonly Shape[] | undefined {
   const text = part.replace(/\s+/g, ' ').trim();
-  const alias = ALIASES[text];
+  const alias = ALIASES[BITCAST_ARGUMENT.test(text) ? 'Numeric' : text];
   return alias === undefined ? shapesOfName(text) : declaredAlternatives(alias, []);
 }
 
