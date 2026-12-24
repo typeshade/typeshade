@@ -1,27 +1,27 @@
 {
-  "reference": "c26ef8fdc501fb84b93449bdf1af862a2ee16e45",
-  "date": "2026-12-23",
+  "reference": "d5224fd468fd5a84bb89f88da053a9e2cf3b2628",
+  "date": "2026-12-24",
   "factor": 1.03,
   "measured": {
     "typeshade/runtime": {
-      "bytes": 121061,
+      "bytes": 121077,
       "split": {
-        "initial": 61032,
-        "total": 126734
+        "initial": 61027,
+        "total": 126749
       }
     },
     "typeshade/emit": {
-      "bytes": 161993,
+      "bytes": 164171,
       "split": {
-        "initial": 161993,
-        "total": 161993
+        "initial": 164171,
+        "total": 164171
       }
     },
     "typeshade/fuse": {
-      "bytes": 154646,
+      "bytes": 156889,
       "split": {
-        "initial": 13267,
-        "total": 153276
+        "initial": 13065,
+        "total": 157789
       }
     },
     "typeshade/algorithms": {
@@ -41,24 +41,24 @@
   },
   "ceilings": {
     "typeshade/runtime": {
-      "bytes": 124692,
+      "bytes": 124709,
       "split": {
-        "initial": 62862,
-        "total": 130536
+        "initial": 62857,
+        "total": 130551
       }
     },
     "typeshade/emit": {
-      "bytes": 166852,
+      "bytes": 169096,
       "split": {
-        "initial": 166852,
-        "total": 166852
+        "initial": 169096,
+        "total": 169096
       }
     },
     "typeshade/fuse": {
-      "bytes": 159285,
+      "bytes": 161595,
       "split": {
-        "initial": 13665,
-        "total": 157874
+        "initial": 13456,
+        "total": 162522
       }
     },
     "typeshade/algorithms": {
