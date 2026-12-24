@@ -591,6 +591,27 @@ and every person reads this file before any other document of this repository.
     orchestrating agent re-measures the ceilings on `main` and reports them to the owner.
   - Cost recorded: inside this milestone a bundle can grow by more than 3%, and nobody asks. The
     review of the milestone (OD-16) reports the cumulative rise and its causes.
+- Amended, 2026-12-24: the agent sets the ceilings again when a bug fix or an accepted proposal
+  needs it, while `typeshade/emit` stays at or under 170,000 bytes.
+  - The question: the open fixes would pass the ceilings of #2882. The agent recommended to set the
+    ceilings again each time that a bug fix or an accepted proposal needs it, and to ask the owner
+    past 170,000 bytes of `typeshade/emit`.
+  - The owner's words: "네".
+  - What it means: the orchestrating session makes each reset in a pull request of its own, and
+    reports each ceiling before and after. #3214 is the first.
+  - Cost recorded: a bundle can grow by more than 3% before a milestone ends, and nobody asks.
+- Amended, 2026-12-24: a pull request records no budget. The gate holds each bundle to its ceiling.
+  - The question: every pull request that changes a bundle set the same numbers of one budget
+    file, so each merge made the others conflict and run CI again. In the seven days before, 140
+    commits of `main` changed that file, and 86 of them were merges. #2826 was green and ran CI a
+    second time for it. The agent recommended that CI holds a bundle to its
+    ceiling alone and writes the measured sizes in the summary of the run.
+  - The owner's words: "네".
+  - What it means: this replaces the point above that a pull request raises a budget to the
+    measured number and gives the bytes in `CHANGELOG.md`. The ceilings, their reset and the report
+    of the cumulative rise (OD-16) stand.
+  - Cost recorded: a rise inside the ceiling shows in the summary of the CI run, and not in the
+    diff of a pull request.
 
 ### OD-19. Fused WGSL is baked at build time, and a page does not plan its fusion in the browser
 

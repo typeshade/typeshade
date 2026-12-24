@@ -1039,7 +1039,7 @@ twice in one function — fn 'fs' declares '_sel0' more than once`, with the hin
 - Canonical owner: `compile` of `gl-compute/program-cache.ts` (a cache for each context);
   `FULLSCREEN_VERTEX_GLSL` of `fullscreen-vertex.ts`. `src/rhi/` holds two more copies, which the
   layer order forces (`scripts/code-shape/layer-order.json`: `"core": []`).
-- Pins: 2 test files name `programOf`; `scripts/bundle-budget.json` for the entry
+- Pins: 2 test files name `programOf`; `scripts/bundle-budget.json` for the entry <!-- doc-refs: skip — the budget file is gone since 2026-12-24 (OD-18) -->
   `typeshade/compute`, which holds `compute/runner/webgl2.ts`.
 - Classification: measured waste (the vertex text); blocked by pins (the refusal text); the cache
   key is a latent defect.
@@ -1072,7 +1072,7 @@ twice in one function — fn 'fs' declares '_sel0' more than once`, with the hin
 - Also: `src/core/subgroup-probe.ts:193-200` maps and reads a buffer inline, where `readMapped` of
   `src/core/gpu-readback.ts:12` exists. The width 2048 of a data texture is written in
   `host-kernel-gl.ts:45`, `compute/runner/webgl2.ts:8` and `passes/gl-compute/constants.ts:3`.
-- Pins: `scripts/bundle-budget.json` (`typeshade/compute`).
+- Pins: `scripts/bundle-budget.json` (`typeshade/compute`). <!-- doc-refs: skip — the budget file is gone since 2026-12-24 (OD-18) -->
 - Classification: measured waste.
 - Effort: under 1 hour. Lines removed: about 25.
 - Route: internal cleanup.

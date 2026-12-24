@@ -6,8 +6,15 @@ export class State {
     private readonly globals: Map<string, Shape>,
   ) {}
 
-  static entering(params: Iterable<readonly [string, Shape]>, caller?: State): State {
-    return new State(new Map(params), new Map(caller?.globals));
+  static entering(
+    params: Iterable<readonly [string, Shape]>,
+    caller: State | undefined,
+    names: ReadonlySet<string>,
+  ): State {
+    return new State(
+      new Map(params),
+      new Map([...(caller?.globals ?? [])].filter(([name]) => names.has(name))),
+    );
   }
 
   read(name: string): Shape {
@@ -27,13 +34,17 @@ export class State {
   }
 
   takeGlobalsOf(other: State): void {
-    const { globals } = other.copy();
-    this.globals.clear();
-    for (const [n, shape] of globals) this.globals.set(n, shape);
+    for (const [n, shape] of other.globals) this.globals.set(n, shape);
   }
 
   get leavesUnset(): boolean {
     return [...this.globals.values()].some((shape) => shape !== 'set');
+  }
+
+  allSet(): State {
+    const names = (m: ReadonlyMap<string, Shape>): Map<string, Shape> =>
+      new Map([...m.keys()].map((name) => [name, 'set']));
+    return new State(names(this.locals), names(this.globals));
   }
 
   copy(): State {

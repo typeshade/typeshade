@@ -119,9 +119,7 @@ describe('the name of the specification in a parameter text', () => {
 
   it('gives each pinned group a reason of its own and holds no pinned form twice', () => {
     const keys = NO_SPEC_NAMES.flatMap((group) => group.forms);
-    expect(keys.length - new Set(keys).size).toBe(
-      keys.filter((k) => k.startsWith('select(')).length - 1,
-    );
+    expect(keys.length - new Set(keys).size).toBe(0);
     expect(new Set(NO_SPEC_NAMES.map((g) => `${g.reason}|${g.why}`)).size).toBe(
       NO_SPEC_NAMES.length,
     );

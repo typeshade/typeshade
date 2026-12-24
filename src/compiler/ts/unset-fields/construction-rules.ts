@@ -63,6 +63,17 @@ const giverOf = (chain: readonly CollectedStruct[], step: number, field: string)
     .filter(({ known }) => known.has(field))
     .at(-1)!.name;
 
+const throughVariable =
+  (chain: readonly CollectedStruct[], step: number, field: string) =>
+  (variable: string): string => {
+    const written = writtenField(chain, field);
+    return (
+      `This reads "${written}" through "${variable}", which was given the object while the ` +
+      `constructor of "${stepsOf(chain).list[step]!.name}" ran, before "${written}" had a value. ` +
+      `Give "${variable}" the object after its construction.`
+    );
+  };
+
 function noValueYet(
   chain: readonly CollectedStruct[],
   step: number,
@@ -84,15 +95,7 @@ function noValueYet(
         `${isPrivate ? '' : `, or declare "${written}" in "${base}"`}.`
       );
     },
-    saysThrough: (variable) => {
-      const written = writtenField(chain, field);
-      const base = stepsOf(chain).list[step]!.name;
-      return (
-        `This reads "${written}" through "${variable}", which was given the object while the ` +
-        `constructor of "${base}" ran, before "${written}" had a value. Give "${variable}" the ` +
-        `object after its construction.`
-      );
-    },
+    saysThrough: throughVariable(chain, step, field),
   };
 }
 
@@ -115,9 +118,25 @@ function shapeAt({ chain }: ConstructionSite, step: number, object: string): Sha
   return shape;
 }
 
-const ownNotYet = (step: Step, field: string, object: string): Unset => ({
+const ownNotYet = (
+  chain: readonly CollectedStruct[],
+  step: number,
+  field: string,
+  object: string,
+): Unset => ({
   unset: `${object}.${field}=`,
-  says: () => `This reads "${field}" before "${step.name}" gives it a value.`,
+  says: () => {
+    const written = writtenField(chain, field);
+    const { cls, name } = stepsOf(chain).list[step]!;
+    return (
+      `This reads "${written}" of an object while the constructor of "${name}" runs, before ` +
+      `"${written}" has a value: JavaScript reads undefined there. ` +
+      (declarationIn(cls, field)?.initializer !== undefined
+        ? `Move the read below the declaration of "${written}".`
+        : `Give "${written}" an initializer, or move the read below the assignment that sets it.`)
+    );
+  },
+  saysThrough: throughVariable(chain, step, field),
   isOwn: true,
   onceSet: `${object}.${field}`,
 });
@@ -128,7 +147,9 @@ function newShapeAt(chain: readonly CollectedStruct[], step: number, object: str
     .filter((f) => !startsAbsent(f))
     .map(({ name }): readonly [string, Unset] => [
       name,
-      at.known.has(name) ? ownNotYet(at, name, object) : noValueYet(chain, step, name, object),
+      at.known.has(name)
+        ? ownNotYet(chain, step, name, object)
+        : noValueYet(chain, step, name, object),
     ]);
   const level: readonly [string, Unset] = [
     CLASS_LEVEL,
@@ -257,8 +278,7 @@ export function constructionRules(
       const [to, from] = [siteOf(caller), siteOf(callee)];
       return from?.level === 0 && to?.chain.includes(from.chain[0]!) !== true;
     },
-    refuse: (reasons, at) =>
-      void found.push({ reasons: reasons.filter(({ isOwn }) => isOwn !== true), at }),
+    refuse: (reasons, at) => void found.push({ reasons, at }),
     noteSet: (field) => void setFields.add(field),
     sayFound: () => {
       for (const { reasons, at } of found) {

@@ -145,7 +145,7 @@ Not applicable: the proposal adds no author-facing name, rule, diagnostic code o
 - Bake: `scripts/bake-common-modules.ts` sets `compact`. The baked `face.ts` of each common module then holds compacted text, and the drift test of the bake reads it. The baked faces are less readable in a diff. This is a cost.
 - Rule 11.10 and surface §69 are checked and not changed, under the recommended answer to Question 1.
 - Goldens: the emit goldens (`examples/emit-goldens.test.ts`) read the readable text and do not change.
-- Bundle budgets (OD-18): the compactor runs in the plugin and the bake, not in a runtime bundle. Under the recommended designs no budget of `scripts/bundle-budget.json` rises. Under (a) of Question 3 the baked faces make `typeshade/algorithms` and `typeshade/random` smaller. A floor never changes. The implementation measures, and states any rise with the bytes in `CHANGELOG.md`.
+- Bundle budgets (OD-18): the compactor runs in the plugin and the bake, not in a runtime bundle. Under the recommended designs no budget of `scripts/bundle-budget.json` rises. Under (a) of Question 3 the baked faces make `typeshade/algorithms` and `typeshade/random` smaller. A floor never changes. The implementation measures, and states any rise with the bytes in `CHANGELOG.md`. <!-- doc-refs: skip — the budget file is gone since 2026-12-24 (OD-18) -->
 - Codes: none declared. A driver-error text may gain a word (see "Risks"). The agent chooses it (OD-14, change 3) and a test pins it.
 - Tests of both halves (`CLAUDE.md`, A test reads both halves): no program an author writes changes, so the language service half is unchanged. The tests are below.
 
@@ -229,7 +229,7 @@ Results of "Validation the implementation must run":
 
 Other functional checks: `bunx vitest run` over the whole tree at `c737409` plus the fixes below fails 17 tests. Four of them read the built text of this change and are fixed in `c737409` (`src/vite.test.ts` §54, `src/vite-gl-module.test.ts`, `src/language-service/host-face-export.test.ts`, `src/reqs.test.ts`; each read the built text and now reads the compacted text). Ten of the other thirteen also fail on `main` at `d7a80164` in this container: `scripts/affected-tests.test.ts`, `scripts/doc-test-selection.test.ts` and `examples/mnist-training.test.ts`. The last three are not tests of this change and the agent did not run them on `main`: `scripts/publish-manifest.test.ts` (no `dist/`) and `scripts/scope-backtest.test.ts` (a commit that the shallow clone lacks). The agent did not re-run the whole suite after the fixes. It re-ran the five files above.
 
-Sizes. Method: `bun scripts/bundle-boundary.ts` on `main` at `d7a80164` and on this branch. No budget of `scripts/bundle-budget.json` is exceeded, so none changes and `scripts/bundle-ceiling.json` is untouched. The command exits 0.
+Sizes. Method: `bun scripts/bundle-boundary.ts` on `main` at `d7a80164` and on this branch. No budget of `scripts/bundle-budget.json` is exceeded, so none changes and `scripts/bundle-ceiling.json` is untouched. The command exits 0. <!-- doc-refs: skip — the budget file is gone since 2026-12-24 (OD-18) -->
 
 | Item                                         | Before          | After           | Change      |
 | -------------------------------------------- | --------------- | --------------- | ----------- |

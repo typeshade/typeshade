@@ -5,7 +5,6 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { classFunctionOf } from './lower/class-methods/model.js';
 import { constructionRules } from './unset-fields/construction-rules.js';
 import { isUnset, reasonsWithin } from './unset-fields/shape.js';
-import { stepsOf } from './unset-fields/steps.js';
 import { UnsetWalk } from './unset-fields/walk.js';
 
 function callersOf(funcs: readonly FuncDecl[]): ReadonlyMap<string, ReadonlySet<string>> {
@@ -38,9 +37,7 @@ export function refuseUnsetReads(
 ): void {
   const built = m.funcs.filter((f) => {
     const site = classFunctionOf(f)?.constructs;
-    return (
-      site !== undefined && site.level === 0 && stepsOf(site.chain).list.length > 1 && site.isBuilt
-    );
+    return site !== undefined && site.level === 0 && site.isBuilt;
   });
   if (built.length === 0 || diagnostics.some((d) => d.category === 'error')) return;
   const byName = new Map(m.funcs.map((f) => [f.name, f]));

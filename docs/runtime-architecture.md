@@ -874,6 +874,6 @@ continues to own pipeline recording. This extraction changes neither contract.
 
 Bun 1.4.4 measures the runtime at 171,177 gzip bytes after extraction (six bytes above the
 integrated Buffer baseline `1aba11a9`). Split initial download is 52,025 bytes (+5); aggregate is
-173,631 (+5). Only those three caps in `scripts/bundle-budget.json` follow the measurements;
+173,631 (+5). Only those three caps in `scripts/bundle-budget.json` follow the measurements; <!-- doc-refs: skip — the budget file is gone since 2026-12-24 (OD-18) -->
 floors and the compiler/dynamic-code boundary checks remain unchanged. This is not a size
 improvement claim.

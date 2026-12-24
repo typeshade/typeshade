@@ -5,7 +5,7 @@
 // 1. Walk all source imports, including type-only and literal deferred imports. Refuse the
 //    front end and external packages. A root-entry canary must find both.
 // 2. Measure the single-file bundle and every split asset. Bound initial static downloads and
-//    aggregate gzip bytes separately. CHANGELOG.md records each measured budget change.
+//    aggregate gzip bytes separately, each by its ceiling in scripts/bundle-ceiling.json.
 // 3. Parse every asset. Refuse new Function, calls of Function or eval, and imports unless a
 //    split import names an included local JavaScript asset literally. Remote, computed and
 //    missing targets fail. Strings, comments and names such as lowerFunction are not calls.
@@ -17,13 +17,18 @@
 // separately exercise strict CSP, missing chunks and complete offline artifact maps.
 // The runtime can defer its fuse executor and WebGL2 tier, or inline them in a single file.
 //
-// bun run gate:boundary            check and print sizes
-// bun run gate:boundary --update   write scripts/bundle-budget.json: for a single file,
-//                                           bytes = measured gzip size plus 10 percent (up to 100),
-//                                           floor = half of it; for a split, initial and total =
-//                                           measured, floor = half of initial
+// bun run gate:boundary            check and print sizes, and write them to the summary of a CI run
+// bun run gate:boundary --measure  the same, and hold no size to its ceiling: what
+//                                  `bun run bake:bundle-ceiling` reads
 
-import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  existsSync,
+} from 'node:fs';
 import { dirname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -44,6 +49,15 @@ import {
 import { EAGER_SLACK_BYTES, measureEagerRuntime } from './bundle-boundary/eager-runtime.js';
 import type { BunBundler } from './bun-build/types.js';
 import { closeParser, parseText } from './bundle-boundary/parse.js';
+import {
+  CEILING_PATH,
+  ceilingProblems,
+  floorProblems,
+  sizeTable,
+  type CeilingFile,
+  type Floors,
+  type Sizes,
+} from './bundle-boundary/sizes.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** The package manifest: its name and its `exports`, for the subpaths the package names itself. */
@@ -51,21 +65,23 @@ const PKG = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8')) as {
   readonly name: string;
   readonly exports: Readonly<Record<string, string | { readonly default: string }>>;
 };
-const BUDGET = join(ROOT, 'scripts', 'bundle-budget.json');
 
 /** Each checked subpath: its entry, and the directories its closure may reach. */
-const SUBPATHS: readonly {
+export const SUBPATHS: readonly {
   readonly name: string;
   readonly entry: string;
   readonly allowed: readonly string[];
   /** The fewest modules a real closure of the entry holds. */
   readonly minModules: number;
+  /** The fewest gzip bytes a real bundle of the entry weighs. */
+  readonly floors: Floors;
 }[] = [
   {
     name: 'typeshade/runtime',
     entry: 'src/runtime.ts',
     allowed: ['src/runtime.ts', 'src/runtime/', 'src/rhi/', 'src/core/'],
     minModules: 15,
+    floors: { bytes: 17600, initial: 18000 },
   },
   // The load-time emitter: the IR, the backends and the manifest builder, and no front end.
   {
@@ -73,6 +89,7 @@ const SUBPATHS: readonly {
     entry: 'src/emit.ts',
     allowed: ['src/emit.ts', 'src/core/'],
     minModules: 40,
+    floors: { bytes: 44200, initial: 47500 },
   },
   // The fuse scope (change 0058): the recorder, the planner, the builder of the fused entry with
   // the WGSL writer it emits with, and the call layer they run through, and no front end.
@@ -81,6 +98,7 @@ const SUBPATHS: readonly {
     entry: 'src/fuse.ts',
     allowed: ['src/fuse.ts', 'src/core/'],
     minModules: 40,
+    floors: { bytes: 35700, initial: 6700 },
   },
   // The common modules (change 0072, Rule 11.20): each host face is the baked module over the
   // runtime it imports as a consumer's generated module does, and nothing of the compiler.
@@ -95,21 +113,16 @@ const SUBPATHS: readonly {
       'src/core/',
     ],
     minModules: 15,
+    floors: { bytes: 19000, initial: 21700 },
   },
   {
     name: 'typeshade/random',
     entry: 'src/random/index.ts',
     allowed: ['src/random/', 'src/runtime-internal.ts', 'src/runtime/', 'src/rhi/', 'src/core/'],
     minModules: 15,
+    floors: { bytes: 11500, initial: 14300 },
   },
 ];
-
-/** A subpath's budget: the most it may weigh, and the least a real bundle of it weighs. */
-interface Budget {
-  readonly bytes: number;
-  readonly floor: number;
-  readonly split?: { readonly initial: number; readonly floor: number; readonly total: number };
-}
 
 /** The source file the package's own `exports` maps `spec` to (`typeshade/runtime/internal` to
  *  `src/runtime-internal.ts`), or undefined for a specifier that is not the package's own. A
@@ -375,8 +388,9 @@ const KINDS = [...new Set(PLANTED_WAYS)];
 const WAYS = `${KINDS.slice(0, -1).join(', ')} and ${KINDS.at(-1)}`;
 
 async function main(): Promise<number> {
-  const update = process.argv.includes('--update');
-  const budgets = JSON.parse(readFileSync(BUDGET, 'utf8')) as Record<string, Budget>;
+  const holds = !process.argv.includes('--measure');
+  const ceilings = JSON.parse(readFileSync(join(ROOT, CEILING_PATH), 'utf8')) as CeilingFile;
+  const measured: Record<string, Sizes> = {};
   // The instrument, first: a walk that cannot see the compiler from the root passes anything.
   const root = await closureOf('src/index.ts');
   if (
@@ -435,26 +449,6 @@ async function main(): Promise<number> {
     }
     const text = single.chunks.get(single.entry)!;
     const size = gzipSync(text, { level: 9 }).length;
-    const budget = budgets[s.name];
-    if (update)
-      budgets[s.name] = {
-        bytes: Math.ceil((size * 1.1) / 100) * 100,
-        floor: Math.floor(size / 2 / 100) * 100,
-      };
-    else if (budget === undefined) {
-      console.log(`FAIL  ${s.name} has no budget in scripts/bundle-budget.json; run with --update`);
-      failures++;
-    } else if (size > budget.bytes) {
-      console.log(
-        `FAIL  ${s.name} is ${size} bytes gzipped, over its budget of ${budget.bytes}: CLAUDE.md (Merging) says who may raise a budget; a Move: pure range follows docs/structure-slice-playbook.md, The bundle budget`,
-      );
-      failures++;
-    } else if (size < budget.floor) {
-      console.log(
-        `FAIL  ${s.name} is ${size} bytes gzipped, under its floor of ${budget.floor}: the bundle measured nothing`,
-      );
-      failures++;
-    }
     // The scan reads the bundle with the four planted after it. All four must come back, or the
     // scan did not read the bundle to its end.
     const scanned = await codeBuilders(`${text}\n${PLANTED_TEXT}`);
@@ -478,9 +472,8 @@ async function main(): Promise<number> {
       : builds.length === 0
         ? `none of ${WAYS}`
         : `${builds.length} found, listed above`;
-    const b = budgets[s.name];
     console.log(
-      `${s.name}: ${files.length} modules, none of the compiler; ${size} bytes minified and gzipped (floor ${b?.floor ?? '?'}, budget ${b?.bytes ?? '?'}); scan: ${Buffer.byteLength(text)} bytes read, ${verdict}`,
+      `${s.name}: ${files.length} modules, none of the compiler; ${size} bytes minified and gzipped (floor ${s.floors.bytes}, ceiling ${ceilings.ceilings[s.name]?.bytes ?? 'none'}); scan: ${Buffer.byteLength(text)} bytes read, ${verdict}`,
     );
     const split = await bundleOf(s.entry, true);
     const initial = await initialChunks(split.entry, split.chunks);
@@ -509,34 +502,14 @@ async function main(): Promise<number> {
         failures++;
       }
     }
-    if (update)
-      budgets[s.name] = {
-        ...budgets[s.name]!,
-        split: {
-          initial: initialSize,
-          floor: Math.floor(initialSize / 2 / 100) * 100,
-          total: totalSize,
-        },
-      };
-    else {
-      const rule =
-        'CLAUDE.md (Merging) says who may raise a budget; a Move: pure range follows docs/structure-slice-playbook.md, The bundle budget';
-      const sb = b?.split;
-      const problems =
-        sb === undefined
-          ? [`${s.name}: split has no budget in scripts/bundle-budget.json; run with --update`]
-          : [
-              initialSize > sb.initial &&
-                `${s.name}: split initial is ${initialSize} bytes gzipped, over its budget of ${sb.initial}`,
-              totalSize > sb.total &&
-                `${s.name}: split total is ${totalSize} bytes gzipped, over its budget of ${sb.total}`,
-              initialSize < sb.floor &&
-                `${s.name}: split initial is ${initialSize} bytes gzipped, under its floor of ${sb.floor}: the bundle measured nothing`,
-            ].filter((p): p is string => p !== false);
-      for (const p of problems) {
-        console.log(`FAIL  ${p}: ${rule}`);
-        failures++;
-      }
+    const sizes = { bytes: size, split: { initial: initialSize, total: totalSize } };
+    measured[s.name] = sizes;
+    for (const problem of [
+      ...floorProblems(s.name, sizes, s.floors),
+      ...(holds ? ceilingProblems(s.name, sizes, ceilings.ceilings[s.name]) : []),
+    ]) {
+      console.log(`FAIL  ${problem}`);
+      failures++;
     }
     console.log(
       `${s.name} split: initial ${initialSize}, deferred ${totalSize - initialSize}, aggregate ${totalSize} gzip bytes; ${split.chunks.size} assets scanned`,
@@ -550,7 +523,8 @@ async function main(): Promise<number> {
   console.log(
     `eager runtime: ${eager.shared.raw} bytes raw, ${eager.shared.gzip} gzipped in ${eager.shared.chunks} chunk(s) with a lazy compiler; ${eager.alone.raw} raw, ${eager.alone.gzip} gzipped alone; ${eager.shared.raw - eager.alone.raw} over, of ${EAGER_SLACK_BYTES} allowed`,
   );
-  if (update) writeFileSync(BUDGET, `${JSON.stringify(budgets, null, 2)}\n`);
+  const summary = process.env.GITHUB_STEP_SUMMARY;
+  if (summary) appendFileSync(summary, `${sizeTable(measured, ceilings)}\n`);
   return failures;
 }
 

@@ -326,3 +326,19 @@ describe('?? on a field that a call may have cleared is refused where it would b
     expect(editor).toEqual([refusal]);
   });
 });
+
+describe('an array pattern with an empty place in a file that reads a field with "??"', () => {
+  const HOLDER = `"use typeshade";
+class W { p: f32 | undefined = 1.; }
+const three = (): array<f32, 3> => [1., 2., 4.];
+`;
+  const CLEARED =
+    'const w = new W(); w.p = 2.; const cl = (): void => { w.p = undefined; }; cl(); ';
+  it.each([
+    ['the middle', 'const [a, , c] = three(); return (w.p ?? 10.) + a + c;', 15],
+    ['the first place', 'const [, b] = three(); return (w.p ?? 10.) + b;', 12],
+  ])('takes %s', (_, body, value) => {
+    const source = `${HOLDER}export function f(): f32 { ${CLEARED}${body} }\n`;
+    for (const got of valuesOf(source)) expect(got).toBe(value);
+  });
+});
