@@ -50,3 +50,23 @@ export const absenceTaken = (
   scope: LoweringScope,
 ): Absence =>
   (nodes.reduce<number>((mask, n) => mask | maskOf(n, sourceFile, scope), 0) || 1) as Absence;
+
+export function takesFromPlainPlace(
+  node: Expression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): boolean {
+  const e = underAssertions(node);
+  if (isConditionalExpression(e))
+    return (
+      takesFromPlainPlace(e.whenTrue, sourceFile, scope) ||
+      takesFromPlainPlace(e.whenFalse, sourceFile, scope)
+    );
+  if (isBinaryExpression(e) && e.operatorToken.kind === SyntaxKind.QuestionQuestionToken)
+    return takesFromPlainPlace(e.right, sourceFile, scope);
+  const isPlace = isIdentifier(e) || isPropertyAccessExpression(e);
+  if (!isPlace || hasOptionalLink(e) || !mayTakeAbsent(e, sourceFile)) return false;
+  const read = peeking(scope, (unsaid) => lowerOptionalOperand(e, sourceFile, scope, unsaid));
+  if (read === undefined || optionalAbsence(read.type) !== undefined) return false;
+  return staleField(read, e, sourceFile) === undefined;
+}

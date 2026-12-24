@@ -7,66 +7,42 @@ import {
   isBindingElement,
   isBlock,
   isCallExpression,
+  isClassLikeDeclaration,
   isConditionalExpression,
+  isConstructorDeclaration,
   isElementAccessExpression,
   isForOfStatement,
-  isFunctionDeclaration,
   isFunctionExpression,
   isFunctionLike,
   isIdentifier,
+  isNewExpression,
+  isParameterDeclaration,
   isPropertyAccessExpression,
+  isPropertyAssignment,
+  isPropertyDeclaration,
   isReturnStatement,
+  isShorthandPropertyAssignment,
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { underAssertions } from '../../narrowing/absent-sources.js';
 import { fileRunTable } from '../../source-file/run-state.js';
 import { mayTakeAbsent } from './asks.js';
 
-interface Named {
-  readonly values: ReadonlyMap<string, readonly Expression[]>;
-  readonly functions: ReadonlyMap<string, readonly FunctionLikeDeclaration[]>;
-}
+type Flow = readonly [name: string, value: Expression];
 
-const tables = fileRunTable<Named>();
+const BUILDS_FROM_ITS_PARTS = /^(vec|mat|array|select)/;
 
-function push<T>(into: Map<string, T[]>, name: Node, value: T): void {
-  const at = (name as { readonly text?: string }).text;
-  if (at === undefined) return;
-  const held = into.get(at);
-  if (held === undefined) into.set(at, [value]);
-  else held.push(value);
-}
+const tables = fileRunTable<ReadonlySet<string>>();
 
-function namedIn(sourceFile: SourceFile): Named {
-  let named = tables.get(sourceFile);
-  if (named !== undefined) return named;
-  const values = new Map<string, Expression[]>();
-  const functions = new Map<string, FunctionLikeDeclaration[]>();
-  const bind = (name: Node, value: Expression): void => {
-    if (isIdentifier(name)) push(values, name, value);
-    else
-      name.forEachChild((n) => {
-        if (isBindingElement(n) && n.name !== undefined) bind(n.name, value);
-      });
-  };
-  const visit = (n: Node): void => {
-    if (isFunctionDeclaration(n) && n.name !== undefined) push(functions, n.name, n);
-    if (isVariableDeclaration(n) && n.initializer !== undefined) {
-      const init = underAssertions(n.initializer);
-      if (isArrowFunction(init) || isFunctionExpression(init)) push(functions, n.name, init);
-      else bind(n.name, init);
-    }
-    if (isVariableDeclaration(n) && isForOfStatement(n.parent.parent))
-      bind(n.name, n.parent.parent.expression);
-    if (isBinaryExpression(n) && n.operatorToken.kind === SyntaxKind.EqualsToken) {
-      const target = underAssertions(n.left);
-      if (isIdentifier(target)) push(values, target, n.right);
-    }
-    n.forEachChild(visit);
-  };
-  visit(sourceFile);
-  tables.set(sourceFile, (named = { values, functions }));
-  return named;
+const textOf = (n: Node | undefined): string =>
+  (n as { readonly text?: string } | undefined)?.text ?? '';
+const memberName = (n: Node | undefined): string => `.${textOf(n)}`;
+
+function holderName(target: Expression): string {
+  const e = underAssertions(target);
+  if (isIdentifier(e)) return e.text;
+  if (isPropertyAccessExpression(e)) return memberName(e.name);
+  return isElementAccessExpression(e) ? holderName(e.expression) : '';
 }
 
 function resultsOf(fn: FunctionLikeDeclaration): readonly Expression[] {
@@ -79,36 +55,122 @@ function resultsOf(fn: FunctionLikeDeclaration): readonly Expression[] {
     if (isReturnStatement(n) && n.expression !== undefined) out.push(n.expression);
     n.forEachChild(visit);
   };
-  visit(body);
+  body.forEachChild(visit);
   return out;
 }
 
-export function mayHaveLostItsFlag(node: Expression, sourceFile: SourceFile): boolean {
-  const named = namedIn(sourceFile);
-  const seen = new Set<unknown>();
-  const carries = (value: Expression): boolean => {
-    const e = underAssertions(value);
-    if (mayTakeAbsent(e, sourceFile)) return true;
-    if (isConditionalExpression(e)) return carries(e.whenTrue) || carries(e.whenFalse);
-    if (isBinaryExpression(e))
-      return e.operatorToken.kind === SyntaxKind.QuestionQuestionToken && carries(e.right);
-    if (isArrayLiteralExpression(e)) return e.elements.some((x) => carries(x));
-    if (isElementAccessExpression(e)) return carries(e.expression);
-    if (isIdentifier(e)) {
-      if (seen.has(e.text)) return false;
-      seen.add(e.text);
-      return (named.values.get(e.text) ?? []).some(carries);
+function nameOfFunction(fn: Node): string {
+  if (isConstructorDeclaration(fn)) return textOf((fn.parent as { readonly name?: Node }).name);
+  if (isArrowFunction(fn) || isFunctionExpression(fn)) {
+    let up: Node = fn.parent;
+    while (!isVariableDeclaration(up) && !isPropertyDeclaration(up) && !isPropertyAssignment(up)) {
+      if (isFunctionLike(up) || up.parent === undefined || isCallExpression(up)) return '';
+      up = up.parent;
     }
-    if (!isCallExpression(e)) return false;
-    const callee = underAssertions(e.expression);
-    if (isPropertyAccessExpression(callee)) return false;
-    if (!isIdentifier(callee)) return false;
-    return (named.functions.get(callee.text) ?? []).some((fn) => {
-      if (fn.typeParameters !== undefined && e.arguments.some((a) => carries(a))) return true;
-      if (fn.type !== undefined || seen.has(fn)) return false;
-      seen.add(fn);
-      return resultsOf(fn).some(carries);
-    });
-  };
-  return carries(node);
+    return isVariableDeclaration(up) ? textOf(up.name) : memberName(up.name);
+  }
+  const { name } = fn as { readonly name?: Node };
+  return isClassLikeDeclaration(fn.parent) ? memberName(name) : textOf(name);
 }
+
+function flowsIn(sourceFile: SourceFile): readonly Flow[] {
+  const flows: Flow[] = [];
+  const functions = new Map<string, FunctionLikeDeclaration[]>();
+  const calls: (readonly [string, readonly Expression[]])[] = [];
+  const bind = (name: Node | undefined, value: Expression): void => {
+    if (name === undefined) return;
+    if (isIdentifier(name)) flows.push([name.text, value]);
+    else
+      name.forEachChild((n) => {
+        if (isBindingElement(n)) bind(n.name, value);
+      });
+  };
+  const visit = (n: Node): void => {
+    if (isFunctionLike(n)) {
+      const fn = n as FunctionLikeDeclaration;
+      const name = nameOfFunction(fn);
+      functions.set(name, [...(functions.get(name) ?? []), fn]);
+      for (const result of resultsOf(fn)) flows.push([name, result]);
+    }
+    if (isVariableDeclaration(n)) {
+      if (n.initializer !== undefined) bind(n.name, n.initializer);
+      if (isForOfStatement(n.parent.parent)) bind(n.name, n.parent.parent.expression);
+    }
+    if (isBindingElement(n) && n.name !== undefined && isIdentifier(n.name))
+      flows.push([n.name.text, (n.propertyName ?? n.name) as Node as Expression]);
+    if (isPropertyAssignment(n) || isPropertyDeclaration(n))
+      if (n.initializer !== undefined) flows.push([memberName(n.name), n.initializer]);
+    if (isShorthandPropertyAssignment(n))
+      flows.push([memberName(n.name), n.name as Node as Expression]);
+    if (isBinaryExpression(n) && n.operatorToken.kind === SyntaxKind.EqualsToken) {
+      const list = underAssertions(n.left);
+      const targets = isArrayLiteralExpression(list) ? list.elements : [list];
+      for (const target of targets) flows.push([holderName(target), n.right]);
+    }
+    if (isCallExpression(n) || isNewExpression(n)) {
+      const callee = underAssertions(n.expression);
+      const given = n.arguments ?? [];
+      calls.push([holderName(callee), given]);
+      if (isPropertyAccessExpression(callee))
+        for (const a of given) {
+          flows.push([holderName(callee.expression), a]);
+          const fn = underAssertions(a);
+          if (isArrowFunction(fn) || isFunctionExpression(fn))
+            for (const p of fn.parameters) bind(p.name, callee.expression);
+        }
+    }
+    n.forEachChild(visit);
+  };
+  visit(sourceFile);
+  for (const [name, given] of calls)
+    for (const fn of functions.get(name) ?? [])
+      fn.parameters.forEach((p, i) => {
+        const value = given[i];
+        if (value === undefined || !isParameterDeclaration(p)) return;
+        bind(p.name, value);
+        if (isConstructorDeclaration(fn)) flows.push([memberName(p.name), value]);
+      });
+  return flows;
+}
+
+function carries(value: Expression, names: ReadonlySet<string>, sourceFile: SourceFile): boolean {
+  const inside = (x: Expression): boolean => carries(x, names, sourceFile);
+  const e = underAssertions(value);
+  if (mayTakeAbsent(e, sourceFile)) return true;
+  if (isConditionalExpression(e)) return inside(e.whenTrue) || inside(e.whenFalse);
+  if (isBinaryExpression(e))
+    return e.operatorToken.kind === SyntaxKind.QuestionQuestionToken && inside(e.right);
+  if (isArrayLiteralExpression(e)) return e.elements.some(inside);
+  if (isElementAccessExpression(e)) return inside(e.expression);
+  if (isIdentifier(e)) return names.has(e.text) || names.has(memberName(e));
+  if (isPropertyAccessExpression(e)) return names.has(memberName(e.name)) || inside(e.expression);
+  if (!isCallExpression(e)) return false;
+  const callee = underAssertions(e.expression);
+  if (isIdentifier(callee))
+    return (
+      names.has(callee.text) ||
+      (BUILDS_FROM_ITS_PARTS.test(callee.text) && e.arguments.some(inside))
+    );
+  return inside(callee);
+}
+
+function namesGivenAbsent(sourceFile: SourceFile): ReadonlySet<string> {
+  const held = tables.get(sourceFile);
+  if (held !== undefined) return held;
+  const names = new Set<string>();
+  let open = flowsIn(sourceFile).filter(([name]) => name.length > 1 || /^\w|^\$/.test(name));
+  for (let before = -1; before !== names.size;) {
+    before = names.size;
+    open = open.filter(([name, value]) => {
+      if (names.has(name)) return false;
+      if (!carries(value, names, sourceFile)) return true;
+      names.add(name);
+      return false;
+    });
+  }
+  tables.set(sourceFile, names);
+  return names;
+}
+
+export const mayHaveLostItsFlag = (node: Expression, sourceFile: SourceFile): boolean =>
+  carries(node, namesGivenAbsent(sourceFile), sourceFile);

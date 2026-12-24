@@ -9,7 +9,7 @@ import type { LoweringScope } from '../../context.js';
 import { underAssertions } from '../../narrowing/absent-sources.js';
 import { isObjectType } from '../../new-object.js';
 import { peek } from '../peek.js';
-import { absenceTaken } from './absence-taken.js';
+import { absenceTaken, takesFromPlainPlace } from './absence-taken.js';
 import { mayTakeAbsent } from './asks.js';
 import {
   absentLiteral,
@@ -39,7 +39,7 @@ function keptTypeOf(
     if (type !== undefined && (isOptional(type) || mayTakeAbsent(arm, sourceFile)))
       inner ??= optionalInner(type) ?? type;
   }
-  if (inner === undefined) return undefined;
+  if (inner === undefined || takesFromPlainPlace(node, sourceFile, scope)) return undefined;
   return isObjectType(inner) || !mayBeOptional(inner)
     ? undefined
     : optionalT(inner, absenceTaken([node], sourceFile, scope));

@@ -25,7 +25,7 @@ import {
   optionalT,
 } from '../../optional.js';
 import { declaringNode } from '../closures.js';
-import { absenceTaken } from '../optional-values/absence-taken.js';
+import { absenceTaken, takesFromPlainPlace } from '../optional-values/absence-taken.js';
 import { asksOf, mayTakeAbsent } from '../optional-values/asks.js';
 import { peek } from '../peek.js';
 
@@ -92,6 +92,7 @@ export function keptAbsentType(
   const taken = uses.flatMap((u) => absentAssignedTo(u, sourceFile) ?? []);
   if (isCleared) taken.unshift(init);
   if (taken.length === 0) return undefined;
+  if (taken.some((e) => takesFromPlainPlace(e, sourceFile, scope))) return undefined;
   const type = written ?? typeTaken(taken, isCleared ? undefined : init, sourceFile, scope);
   if (type === undefined || optionalInner(type) !== undefined) return undefined;
   return isObjectType(type) || !mayBeOptional(type)

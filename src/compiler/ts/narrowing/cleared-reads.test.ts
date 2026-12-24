@@ -128,7 +128,7 @@ describe('a cleared optional reads as absent where the program asks for it', () 
     'let k: f32 | undefined = 2.; const c = new M(); const go = c.q > 0.; k = 2.; c.p = 2.; let r = 0.; ' +
     'const cl = (): void => { if (c.q > LIMIT) { k = undefined; c.p = undefined; } }; cl(); ';
   const M =
-    'class M { p: f32 | undefined = 1.; q: f32 = 1.; }\nfunction id<T>(x: T): T { return x; }\n';
+    'class M { p: f32 | undefined = 1.; q: f32 = 1.; }\nclass Z { v: f32 = 1.; m(): f32 { return this.v; } }\nfunction id<T>(x: T): T { return x; }\n';
   for (const form of [
     'let h: f32; h = k; return h === c.p ? 1. : 2.;',
     'let h: f32; h = k; return h ?? 5.;',
@@ -147,6 +147,14 @@ describe('a cleared optional reads as absent where the program asks for it', () 
     ['return id(k) === c.p ? 1. : 2.;', 'id(k)'],
     ['const g = () => k; return g() === c.p ? 1. : 2.;', 'g()'],
     ['for (let h = k; go; ) { return h === c.p ? 1. : 2.; } return r;', 'h'],
+    ['const z = new Z(); z.v = k; return z.v === c.p ? 1. : 2.;', 'z.v'],
+    ['const z = new Z(); z.v = k; const h = z.v; return h === c.p ? 1. : 2.;', 'h'],
+    ['const z = new Z(); z.v = k; const h = k; return h === z.v ? 1. : 2.;', 'z.v'],
+    ['const z = new Z(); z.v = k; return (go ? k : 1.) === z.v ? 1. : 2.;', 'z.v'],
+    ['const z = new Z(); z.v = k; return z.m() === c.p ? 1. : 2.;', 'z.m()'],
+    ['const z = new Z(); z.v = k; const { v } = z; return v === c.p ? 1. : 2.;', 'v'],
+    ['const l: array<f32, 2> = [1., 1.]; l[0] = k; return l[0] === c.p ? 1. : 2.;', 'l[0]'],
+    ['const g = (x: f32): f32 => x; return g(k) === c.p ? 1. : 2.;', 'g(k)'],
   ])('refuses an equality of a value whose state is lost: %s', (form, operand) => {
     const source = `"use typeshade";\n${M}export function f(): f32 { ${LOST.replace('LIMIT', '0.')}${form} }`;
     bothRefuse(
