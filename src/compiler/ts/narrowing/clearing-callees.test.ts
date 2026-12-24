@@ -74,13 +74,20 @@ describe('a store behind each kind of callee is found (issue 3220)', () => {
   });
 
   it('an element that a ?:, a function, a method or a getter hands on: the write', () => {
-    for (const read of ['w.q < 5. ? choice : one', 'id(choice)', 'choice.self()', 'choice.me']) {
+    for (const read of [
+      'w.q < 5. ? choice : one',
+      'id(choice)',
+      'other(choice)',
+      'named(choice)',
+      'choice.self()',
+      'choice.me',
+    ]) {
       const choice = '(w.ks ?? two)[1]';
       const { compiler, editor } = bothHalves(
         '"use typeshade";\nclass K { v: f32 = 1.; self(): K { return this; } get me(): K { return this; } }\n' +
           'class W { ks: array<K, 2> | undefined = [new K(), new K()]; q: f32 = 1.; }\n' +
-          'function id(o: K): K { return o; }\nfunction rd(o: K, k: f32): f32 { return o.v * 10. + k; }\n' +
-          'export function f(): f32 { const w = new W(); const one = new K(); const two = [new K(), new K()]; ' +
+          'function id(o: K): K { return o; }\ntype vec2k = K;\nfunction named(o: K): vec2k { return o; }\nfunction rd(o: K, k: f32): f32 { return o.v * 10. + k; }\n' +
+          'export function f(): f32 { const w = new W(); const other = id; const one = new K(); const two = [new K(), new K()]; ' +
           'const step = (): void => { if (w.q > 5.) { w.ks = undefined; } }; ' +
           'const go = (): f32 => { if (w.ks !== undefined) { w.ks[1].v = 9.; } return 1.; }; ' +
           `w.ks = [new K(), new K()]; step(); return rd(${read.replace('choice', choice)}, go()); }\n`,

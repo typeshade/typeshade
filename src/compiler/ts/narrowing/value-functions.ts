@@ -1,9 +1,6 @@
-import { SyntaxKind } from 'typescript/ast';
 import type { Expression, Node, SourceFile } from 'typescript/ast';
 import {
-  isArrowFunction,
   isFunctionDeclaration,
-  isFunctionExpression,
   isIdentifier,
   isMethodDeclaration,
   isPropertyAccessExpression,
@@ -11,36 +8,42 @@ import {
 import { fileRunTable } from '../source-file/run-state.js';
 import { skipParens } from './paths.js';
 
-const VALUE = /^(f32|f64|i32|u32|bool|boolean|number|void|(vec|mat)\d\w*)$/;
+const VALUE_TYPE =
+  /^(f32|f64|i32|u32|bool|boolean|number|void|vec[234]([iubh]|f64|<\w+>)?|mat[234](x[234])?(f64)?)$/;
 
-const tables = fileRunTable<ReadonlySet<string>>();
+interface Declared {
+  readonly names: ReadonlySet<string>;
+  readonly ofObjects: ReadonlySet<string>;
+}
 
-function functionsOfObjects(sourceFile: SourceFile): ReadonlySet<string> {
-  const out = new Set<string>();
+const tables = fileRunTable<Declared>();
+
+function declaredIn(sourceFile: SourceFile): Declared {
+  const names = new Set<string>();
+  const ofObjects = new Set<string>();
+  const written: (readonly [string, string | undefined])[] = [];
   const visit = (n: Node): void => {
-    if (
-      isFunctionDeclaration(n) ||
-      isMethodDeclaration(n) ||
-      isArrowFunction(n) ||
-      isFunctionExpression(n)
-    ) {
-      const named = isArrowFunction(n) || isFunctionExpression(n) ? n.parent : n;
-      const name = (named as { readonly name?: Node }).name;
-      const type = n.type?.getText(sourceFile);
-      if (name !== undefined && (type === undefined || !VALUE.test(type)))
-        out.add((name as { readonly text?: string }).text ?? name.getText(sourceFile));
+    const name = (n as { readonly name?: Node }).name;
+    if (name !== undefined && !isPropertyAccessExpression(n)) {
+      const text = (name as { readonly text?: string }).text ?? name.getText(sourceFile);
+      names.add(text);
+      const isWritten = isFunctionDeclaration(n) || isMethodDeclaration(n);
+      written.push([text, isWritten ? n.type?.getText(sourceFile) : undefined]);
     }
     n.forEachChild(visit);
   };
   visit(sourceFile);
-  return out;
+  for (const [name, type] of written)
+    if (type === undefined || !VALUE_TYPE.test(type) || names.has(type)) ofObjects.add(name);
+  return { names, ofObjects };
 }
 
 export function mayGiveAnObject(callee: Expression, sourceFile: SourceFile): boolean {
-  let names = tables.get(sourceFile);
-  if (names === undefined) tables.set(sourceFile, (names = functionsOfObjects(sourceFile)));
+  let declared = tables.get(sourceFile);
+  if (declared === undefined) tables.set(sourceFile, (declared = declaredIn(sourceFile)));
   const x = skipParens(callee);
-  if (x.kind === SyntaxKind.SuperKeyword) return false;
-  if (isIdentifier(x)) return names.has(x.text);
-  return !isPropertyAccessExpression(x) || names.has(x.name.text);
+  if (isPropertyAccessExpression(x))
+    return declared.ofObjects.has(x.name.text) || !declared.names.has(x.name.text);
+  if (!isIdentifier(x)) return true;
+  return declared.ofObjects.has(x.text) || (x.text === 'select' && !declared.names.has(x.text));
 }

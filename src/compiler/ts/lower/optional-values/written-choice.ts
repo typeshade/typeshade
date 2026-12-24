@@ -1,7 +1,11 @@
 import { SyntaxKind } from 'typescript/ast';
 import type { BinaryExpression, Expression, Node, SourceFile } from 'typescript/ast';
 import {
+  isArrayLiteralExpression,
   isAsExpression,
+  isObjectLiteralExpression,
+  isPropertyAssignment,
+  isSpreadElement,
   isBinaryExpression,
   isCallExpression,
   isConditionalExpression,
@@ -75,6 +79,12 @@ function mayReach(writes: ReadonlySet<string>, reached: Reached): boolean {
   );
 }
 
+const holdsAnObject = (up: Node): boolean =>
+  isArrayLiteralExpression(up) ||
+  isObjectLiteralExpression(up) ||
+  isPropertyAssignment(up) ||
+  isSpreadElement(up);
+
 type Reading = ShaderType | 'an object' | undefined;
 
 const isObject = (type: Reading): boolean =>
@@ -94,7 +104,7 @@ function writerOf(
   scope: LoweringScope,
 ): Expression | undefined {
   const reached = reachedFrom(inner, scope);
-  const writes = (e: Expression): boolean => mayReach(storesAt(e, sourceFile).inside, reached);
+  const writes = (e: Node): boolean => mayReach(storesAt(e, sourceFile).inside, reached);
   let type: Reading = inner;
   let copied = false;
   let at: Node = node;
@@ -114,9 +124,17 @@ function writerOf(
       const later = given.slice(receives ? 0 : given.findIndex((a) => a === at) + 1);
       const writer = receives || (copied && isObject(type)) ? later.find(writes) : undefined;
       if (writer !== undefined) return writer;
-      const element = type !== 'an object' && type?.kind === 'array' ? type.elem : undefined;
-      const gives = (receives && isObject(element)) || mayGiveAnObject(up.expression, sourceFile);
-      if (!isObject(type) || isNewExpression(up) || !gives) return undefined;
+      if (!isObject(type) || !mayGiveAnObject(up.expression, sourceFile)) return undefined;
+      type = 'an object';
+      copied = true;
+    } else if (isObject(type) && holdsAnObject(up)) {
+      let after = false;
+      let writer: Expression | undefined;
+      up.forEachChild((child) => {
+        if (after && writer === undefined && writes(child)) writer = child as Expression;
+        after ||= child === at;
+      });
+      if (writer !== undefined) return writer;
       type = 'an object';
       copied = true;
     } else return undefined;
