@@ -6,6 +6,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { nameKey } from './emitted-names.js';
 import type { NameBook } from './emitted-names.js';
 import { diagnosticInFile } from './host-diagnostic.js';
+import { readsValue } from './type-only.js';
 import type { Use, UseTable } from './uses.js';
 
 function memberOverName(site: Node, name: string): boolean {
@@ -37,7 +38,12 @@ export function hostNamesUnderEnumMembers(
 ): TsCompilerDiagnostic[] {
   return [...usesOf].flatMap(([file, uses]) =>
     uses
-      .filter((use) => book.emittedName(use.unit, use.name) === use.name && readsUnderMember(use))
+      .filter(
+        (use) =>
+          readsValue(use.id) &&
+          book.emittedName(use.unit, use.name) === use.name &&
+          readsUnderMember(use),
+      )
       .filter(({ id }) => isKept(statementOf(id)))
       .map(({ id, span, name }) =>
         diagnosticInFile(file, span ?? id, `Unknown identifier "${name}".`, TS_CODES.UNKNOWN_NAME),

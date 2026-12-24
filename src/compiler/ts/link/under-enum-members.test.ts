@@ -54,6 +54,13 @@ describe('a name of the host in the initializer of an enum member', () => {
     gives(program('import { p }', 'enum E { p = 3, u = p + 1 }'), OVERRIDE, 8);
     gives(program('import { p as a }', 'enum E { p = 3 }', 'E.p + a'), OVERRIDE, 107);
   });
+
+  it('takes the type of the name', () => {
+    for (const library of [OVERRIDE, UNIFORM]) {
+      gives(program('import { p as a }', 'enum E { p = 3, u = 4 as typeof a }'), library, 8);
+      gives(program('import * as l', 'enum E { p = 3, u = 4 satisfies typeof l.p }'), library, 8);
+    }
+  });
 });
 
 describe('an enum of a linked file with two declarations', () => {
