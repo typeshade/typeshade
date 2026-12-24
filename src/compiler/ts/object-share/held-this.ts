@@ -11,6 +11,7 @@ import {
   isElementAccessExpression,
   isExpressionStatement,
   isObjectLiteralExpression,
+  isNoSubstitutionTemplateLiteral,
   isStringLiteral,
   isCallExpression,
   isClassDeclaration,
@@ -77,14 +78,6 @@ export function isOfTheReceiver(
   return (isOwnField || isSetOnThis) && !isReadAsAValue(field, fn.getSourceFile());
 }
 
-export function isRunOnlyByItsName(fn: Node, field: string | undefined): boolean {
-  if (!isArrowFunction(fn)) return false;
-  const to = holderOf(fn);
-  if (!isPropertyDeclaration(to) || !(isIdentifier(to.name) || isPrivateIdentifier(to.name)))
-    return false;
-  return to.name.text !== field && !isReadAsAValue(to.name.text, fn.getSourceFile());
-}
-
 const isFieldOfThis = (place: Node, field: string): boolean =>
   isPropertyAccessExpression(place) &&
   place.name.text === field &&
@@ -102,6 +95,8 @@ function isReadAsAValue(field: string, sourceFile: SourceFile): boolean {
   VALUES_READ.set(sourceFile, read);
   return read.any || read.names.has(field);
 }
+
+const isText = (n: Node): boolean => isStringLiteral(n) || isNoSubstitutionTemplateLiteral(n);
 
 const isSetByPattern = (n: Node): boolean =>
   isBinaryExpression(n) &&
@@ -126,10 +121,11 @@ function valuesRead(sourceFile: SourceFile): ValuesRead {
   const visit = (n: Node): void => {
     if (isPropertyAccessExpression(n) && !isCalledOrSet(n)) names.add(n.name.text);
     if (isSpreadAssignment(n) || isSetByPattern(n)) any = true;
-    if (isElementAccessExpression(n) && isStringLiteral(bare(n.argumentExpression))) any = true;
+    if (isElementAccessExpression(n) && isText(bare(n.argumentExpression))) any = true;
     if (isBindingElement(n)) {
       const key = n.propertyName ?? n.name;
       if (key !== undefined && isIdentifier(key)) names.add(key.text);
+      else any = true;
     }
     n.forEachChild(visit);
   };

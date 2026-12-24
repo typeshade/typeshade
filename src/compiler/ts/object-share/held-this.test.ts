@@ -203,11 +203,22 @@ describe('a function that an object literal holds (#3264)', () => {
   });
 });
 
-describe('a function in a field that no code reads as a value', () => {
-  it('does not count for a call of another function of its type', () => {
-    agreesWithTypeScript(
-      `const d = new D(); ${named('d', 'run(no)')}`,
-      `${P}${RUN}function no(): void {}\nclass D { ${FIELDS} w = (): void => { ${REPLACES} }; }\n`,
-    );
-  });
+describe('a function that reaches a call through a place the source does not name', () => {
+  const W = `w: () => void = (): void => { ${REPLACES} };`;
+  for (const [beside, field] of [
+    ['alone', ''],
+    ['beside a field with such a function', W],
+  ] as const)
+    for (const [what, given] of [
+      ['a list assignment', 'let m: () => void = no; [m] = [g];'],
+      ['a fill', 'const fs: array<() => void, 1> = [no]; fs.fill(g); const m = fs[0];'],
+    ] as const)
+      it(`is refused where ${what} gives it, ${beside}`, () => {
+        const go = `const g = (): void => { ${REPLACES} }; ${given} ${named('this', 'm()')}`;
+        refused(
+          'return new D().go();',
+          `${P}function no(): void {}\nclass D { ${FIELDS} ${field} go(): f32 { ${go} } }\n`,
+          'this.p',
+        );
+      });
 });

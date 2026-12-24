@@ -1,5 +1,6 @@
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
 import type {
+  CallExpression,
   Expression,
   Identifier,
   Node,
@@ -33,7 +34,7 @@ import { Reader } from '../source-types.js';
 import { HELD, functionsGivenBy, type Callee } from './callees.js';
 import { fileFunctionNamed } from '../file-function.js';
 import { mayReach, mayRun } from './members.js';
-import { bare } from './places.js';
+import { ARRAY_MUTATORS, bare } from './places.js';
 
 type Signature = Pick<Callee, 'parameters' | 'type'>;
 
@@ -147,7 +148,25 @@ function valuesIn(sourceFile: SourceFile): readonly Expression[] {
 
 const functionsNamedBy = (e: Expression): readonly Callee[] => {
   const file = isIdentifier(e) ? fileFunctionNamed(e) : undefined;
-  return isIdentifier(e) ? (file === undefined ? [] : [file]) : functionsGivenBy(e);
+  if (!isIdentifier(e)) return functionsGivenBy(e);
+  return file === undefined ? localFunctionNamed(e) : [file];
+};
+
+function localFunctionNamed(e: Identifier): readonly Callee[] {
+  const declared = new Reader(e.getSourceFile()).declOf(e.text, e);
+  return declared !== undefined &&
+    isVariableDeclaration(declared) &&
+    isLocalFunction(declared.initializer, declared)
+    ? functionsGivenBy(declared.initializer!)
+    : [];
+}
+
+const putsInAnArray = (call: Node): boolean => {
+  if (!isCallExpression(call)) return false;
+  const callee = bare(call.expression);
+  return isPropertyAccessExpression(callee)
+    ? ARRAY_MUTATORS.has(callee.name.text)
+    : isIdentifier(callee) && callee.text === 'array';
 };
 
 function isValue(e: Node): boolean {
@@ -161,7 +180,8 @@ function isStored(e: Node): e is Identifier | Expression {
   let at: Node = e;
   while (isParenthesizedExpression(at.parent)) at = at.parent;
   const to = at.parent;
-  if (isCallExpression(to) || isNewExpression(to)) return false;
+  if (isCallExpression(to) || isNewExpression(to))
+    return putsInAnArray(to) && (to as CallExpression).expression !== at;
   if (isVariableDeclaration(to))
     return to.initializer === at && (isIdentifier(e) || !isLocalFunction(e, to));
   return (
