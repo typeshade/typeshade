@@ -13,6 +13,7 @@ import {
   isMethodDeclaration,
   isNewExpression,
   isParenthesizedExpression,
+  isPrivateIdentifier,
   isPropertyAccessExpression,
   isPropertyDeclaration,
   isSpreadAssignment,
@@ -46,8 +47,12 @@ export function isOfTheReceiver(
 ): boolean {
   if (field === undefined || owner === undefined || !isArrowFunction(fn)) return false;
   const to = holderOf(fn);
-  const isInitializer = to === owner && isPropertyDeclaration(to) && !inStaticMember(fn);
-  const isOwnField = isInitializer && isIdentifier(to.name) && to.name.text === field;
+  const isOwnField =
+    to === owner &&
+    isPropertyDeclaration(to) &&
+    !inStaticMember(fn) &&
+    (isIdentifier(to.name) || isPrivateIdentifier(to.name)) &&
+    to.name.text === field;
   const isSetOnThis =
     isBinaryExpression(to) &&
     to.operatorToken.kind === SyntaxKind.EqualsToken &&

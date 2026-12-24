@@ -70,6 +70,15 @@ describe('a function in a field that puts another object under a name (#3264)', 
       refused('return new D().t();', before, 'this.p');
     });
 
+  it('is refused where the field is private', () => {
+    refused(
+      'return new D().t();',
+      `${P}class D { ${FIELDS} #w = (): void => { ${REPLACES} }; ` +
+        `t(): f32 { ${named('this', 'this.#w()')} } }\n`,
+      'this.p',
+    );
+  });
+
   it('is refused where the object stands inside another one', () => {
     refused(
       'const z = new Z(); const k = z.d.p; k.a = 5.; z.d.w(); return k.a * 10. + z.d.p.a;',
