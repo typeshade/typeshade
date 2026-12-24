@@ -94,5 +94,5 @@ export function isPlainWithoutItsState(
     );
     return read !== undefined && (!isOptional(read.type) || isAbsentOnlyByClearing(read));
   };
-  return mayTakeAbsent(node, sourceFile) && isPlain(node);
+  return isPlain(node);
 }
