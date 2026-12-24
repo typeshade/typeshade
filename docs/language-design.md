@@ -1835,7 +1835,7 @@ For a name the compiler cannot find (a value, a callee, a type, a field, a membe
 - Rationale: an error would unsay a compile that succeeded, and a warning on a module with no vertex or fragment program for the GLSL emit to carry is not news: its compute entries run on WebGL2 as pass programs (Rule 10.3, Rule 11.8).
 - Derives from: `src/compiler/ts/compile.ts`; PR #165's decision 1.
 - Enforced by:
-  - `src/language-service/check/entry-glsl.test.ts`: a file with several entries of one stage is no shortfall, since a host names the entry it emits, so there `typeshade check` writes the GLSL of each entry, alone and with each entry of the other stage, and reports only an entry that has none (issue #3254);
+  - `src/language-service/check/entry-glsl.test.ts`: a file with several entries of one stage is no shortfall, since a host names the entry it emits, so there `typeshade check` writes the GLSL of each entry, and of each fragment entry with each vertex entry, and reports only an entry that has none and a fragment entry that GLSL links with no vertex entry of the file (issue #3254);
   - `src/compiler/ts/compile.contract.test.ts` (`keeps the wgsl of a render+compute module when only the GLSL backend cannot emit it` and `keeps the wgsl of a vertex+fragment module whose binding the GLSL backend cannot spell`), each asserting one `TS8015` warning;
   - the same file (`yields wgsl but no glsl and no warning for a compute-only module`);
   - `src/compiler/ts/reserved-names.test.ts` (`compiles a struct field named half, spelled half_ in the GLSL`), which asserts `wgsl` carrying `half` and a GLSL emit that spells the field `half_` in both stages: a name GLSL ES 3.00 reserves is no shortfall since change 0070, which gives it a fresh GLSL spelling.

@@ -2523,7 +2523,8 @@ packModule(module).entries // each entry with the `bindings` that it reaches
 - `compile(source).glsl` is `undefined` for this file, and `compile()` gives a `TS8015` warning
   that names both entries. A GLSL ES 3.00 shader has one `main()`, so the compiler does not choose
   an entry for you. `typeshade check` does not repeat that warning. It writes the GLSL of each
-  entry, and it warns only about an entry that has none, alone or with a vertex entry of the file.
+  entry. It warns only about an entry that has none, and about a fragment entry that GLSL links
+  with no vertex entry of the file.
 
 ### A value that differs with override
 

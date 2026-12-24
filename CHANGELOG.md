@@ -675,8 +675,8 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 - **`typeshade check` no longer warns about a file that is right** (#3254, item 2; Rule 12.3). A file
   with a colour entry and a picking entry, and a library that calls a `declare function`, each gave a
   `TS8015` warning about an option of the emit API. Where `compile()` only asks which entry to emit,
-  `check` now writes the GLSL of each entry, alone and with the entries of the other stage. It warns
-  only about an entry that has none, by its name: `no GLSL ES 3.00 program for 'pick': …`. It
+  `check` now writes the GLSL of each entry, and of each fragment entry with the vertex entries. It
+  warns only about an entry that has none, by its name: `no GLSL ES 3.00 program for 'pick': …`. It
   reports nothing for a library that `emitGlslFragment` gives whole. A recursive library keeps its
   warning. `compile()` still says why `glsl` or `glsl.library` is `undefined`.
 - **A small local array no longer hides a module name such as `xs_0`** (#3225; Rule 3.2). The

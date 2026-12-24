@@ -81,7 +81,7 @@ describe('typeshade check on a file whose GLSL the host picks (#3254)', () => {
   it('reports a fragment entry that no vertex entry links with', () => {
     const rows = checked(file(...PAIR, sampling('color', 'b'), sampling('pick', 'b')));
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toContain("no GLSL ES 3.00 program for 'vs', 'color', 'pick': ");
+    expect(rows[0]).toContain("no GLSL ES 3.00 program for 'color', 'pick': ");
     const one = checked(file(...PAIR, sampling('color', 'a'), sampling('pick', 'b')));
     expect(one).toHaveLength(1);
     expect(one[0]).toContain("no GLSL ES 3.00 program for 'pick': ");
@@ -94,6 +94,21 @@ describe('typeshade check on a file whose GLSL the host picks (#3254)', () => {
     expect(checked(file(...PAIR, other, sampling('color', 'a'), sampling('pick', 'b')))).toEqual(
       [],
     );
+  });
+
+  const MESH = `interface V { pos: builtin<"position">; uv: vec2; }
+@vertex export function mesh(): V { return { pos: vec4(0.), uv: vec2(0.) }; }
+@fragment export function lit(v: V): vec4 { return vec4(v.uv, 0., 1.); }`;
+
+  it('takes a depth-only vertex entry beside a vertex and a fragment entry', () => {
+    const shadow = '@vertex export function shadow(): builtin<"position"> { return vec4(0.); }';
+    expect(checked(file(MESH, shadow))).toEqual([]);
+  });
+
+  it('takes a fragment entry whose inputs the vertex shader of the host writes', () => {
+    const post =
+      '@fragment export function post(q: location<3, vec2>): vec4 { return vec4(q, 0., 1.); }';
+    expect(checked(file(MESH, post))).toEqual([]);
   });
 
   it('reports a compute entry with no pass program beside an entry with no GLSL', () => {
