@@ -1535,8 +1535,26 @@ hold one. Read each resource where it is used, and select between the results.` 
   and a call of a closure that sets `w.p = undefined;`, `w.p ?? 19.` gave 0 with no diagnostic, where
   TypeScript gives 19. An `f32`, `i32`, `u32` or `bool` field on the left takes the right side when the
   field is absent and the right side has the type of the field or is a constant whole number that fits it. `w.p === undefined` on such a field
-  reads the state too, where it was refused (`TS8003`). A field of another type, and a right side that
-  is optional or has another type, stay as they were (#3220).
+  reads the state too, where it was refused (`TS8003`).
+- **`??` on a field that a call may have cleared reads the state of the field** (#3220; Rule 7.10,
+  OD-5, OD-13). After `w.d = vec2(2.);` and a call of a closure that sets `w.d = undefined;`,
+  `(w.d ?? vec2(3.)).x` gave 0 with no diagnostic, where TypeScript gives 3. A vector, a matrix, an
+  `f64`, an object and a list on the left take the right side now, and so does a scalar whose right
+  side is optional or absent, or that is written `w.p!` or `w.p as f32`. `w.d === undefined` there reads
+  the state, where it was refused (`TS8003`). Where nothing that may clear the field has run since
+  the narrowing, the read and its text stay as they were. A field or a local that the body of a loop clears
+  reads as un-narrowed at the top of the next turn, where the first turn's narrowing stayed.
+  After a call that may clear the field, the choice is a copy, so these are refused where they compiled
+  before, also when the call does not clear the field in that run:
+  - an index, a later argument or a list callback that may write into the choice
+    (`(w.d ?? r)[ix()]`, `g(w.o ?? r, go())`; `TS8099`). A write to a field that the choice does not hold, or to
+    a list that has one name, is no such write;
+  - a `for...of` over the choice (`TS8006`), a local that names an object inside the choice, and a read of
+    the choice where a held function captures the holder (`TS8099`);
+  - a right side of another type, such as `w.i ?? k` for an `i32` field and a `let k = 7` (`TS8003`), or
+    one that is refused elsewhere, such as `w.p ?? (k = 5.)`;
+  - `w.p ?? undefined` and `w.p ?? w.e` with an optional `w.e` where an `f32` is needed (`TS8003`), and
+    a chain of them in the condition of a loop (`TS8099`).
 - **An enum member as the value of `invariant` is refused, and says why** (bug fix, Rule 6.6 and
   OD-13, pull request #2106). Before, `builtin<"position", { invariant: E.A }>` at a vertex result
   compiled with the `invariant` promise dropped and no diagnostic in either half, with
