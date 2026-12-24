@@ -1,0 +1,63 @@
+import { either, keyOf, type Shape } from './shape.js';
+
+export class State {
+  private constructor(
+    private readonly locals: Map<string, Shape>,
+    private readonly globals: Map<string, Shape>,
+  ) {}
+
+  static entering(params: Iterable<readonly [string, Shape]>, caller?: State): State {
+    return new State(new Map(params), caller?.globals ?? new Map());
+  }
+
+  read(name: string): Shape {
+    return this.locals.get(name) ?? this.globals.get(name) ?? 'set';
+  }
+
+  declare(name: string, shape: Shape): void {
+    this.locals.set(name, shape);
+  }
+
+  write(name: string, shape: Shape): void {
+    (this.locals.has(name) ? this.locals : this.globals).set(name, shape);
+  }
+
+  takeGlobalsOf(other: State): void {
+    const { globals } = other.copy();
+    this.globals.clear();
+    for (const [n, shape] of globals) this.globals.set(n, shape);
+  }
+
+  copy(): State {
+    return new State(new Map(this.locals), new Map(this.globals));
+  }
+
+  become(ends: readonly State[]): void {
+    const merge = (into: Map<string, Shape>, from: readonly ReadonlyMap<string, Shape>[]): void => {
+      const names = new Set(from.flatMap((m) => [...m.keys()]));
+      const merged = [...names].map(
+        (n) => [n, from.map((m) => m.get(n) ?? 'set').reduce(either)] as const,
+      );
+      into.clear();
+      for (const [n, shape] of merged) into.set(n, shape);
+    };
+    merge(
+      this.locals,
+      ends.map((e) => new Map(e.locals)),
+    );
+    merge(
+      this.globals,
+      ends.map((e) => new Map(e.globals)),
+    );
+  }
+
+  get key(): string {
+    const of = (m: ReadonlyMap<string, Shape>): string =>
+      [...m]
+        .filter(([, s]) => s !== 'set')
+        .map(([n, s]) => `${n}=${keyOf(s)}`)
+        .sort()
+        .join(';');
+    return `${of(this.locals)}|${of(this.globals)}`;
+  }
+}

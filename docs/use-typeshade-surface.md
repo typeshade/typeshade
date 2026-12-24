@@ -1370,7 +1370,9 @@ a constant.
 
 Refused, with the reason: a **string** member, which no GPU type holds; a value this cannot
 compute to a whole number; a value outside an `i32`; and a `declare enum`, which has no members
-to emit. Reading a member the enum does not declare says so.
+to emit. Reading a member the enum does not declare says so. A member that reads an override or a
+binding is `TS8022` (`Unknown identifier "p".`), since the host sets that value; the same holds
+where the name comes from another file (§68) and the enum has a member of that name.
 
 ## 13. Integer literals
 
@@ -5331,6 +5333,17 @@ refused (TS8035) where the program constructs the class or exports it, since Jav
 reads undefined there. Move the call out of "A", to the constructor of "B" after "super(...)", or
 declare "b" in "A".` So is a write to such a field that nothing sets after `super(...)`, which
 JavaScript loses, and an override that is a field holding a function.
+
+The object may reach the read through any form: a function that gives it back (`id(this).b`), a
+getter, a copy (`{ ...this }`), an array, a field of another object or a function value. The read is
+refused (TS8035) with the same reason: `This reads "b" of an object while the constructor of "A"
+runs, …`. A private method or accessor of the derived class is refused there too, since JavaScript
+throws a TypeError.
+
+A derived class may declare a field of its base again. With no value (`override b!: f32;`)
+JavaScript sets the field to undefined after the constructor of the base, so the declaration is
+refused (TS8035) where no constructor surely sets the field after it. `declare b: f32;` keeps the
+value of the base.
 
 **Refused, each with the reason.** A base this file does not declare as a struct; a cycle, named
 through its chain; a field that changes type on the way down; and a generic base, which is one
