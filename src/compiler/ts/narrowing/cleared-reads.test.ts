@@ -109,6 +109,18 @@ function f(): f32 {
     );
   });
 
+  it.each([
+    'interface A { z: f32; }\nclass P implements A { z: f32 = 1.; }',
+    'interface A { z: f32; }\ninterface B { y: f32; }\nclass P implements A, B { z: f32 = 1.; y: f32 = 1.; }',
+    'abstract class A { z: f32 = 1.; }\nclass P extends A { y: f32 = 1.; }',
+    'class A<T> { z: T; constructor(z: T) { this.z = z; } }\nclass P extends A<f32> { constructor() { super(1.); } }',
+  ])('takes a class with a heritage clause beside a cleared field: %s', (declared) => {
+    agreesWithTypeScript(
+      `${START}${clears('0.')}cl(); const o = new P(); return (w.p ?? 5.) + o.z;`,
+      `${DECLARED}${declared}\n`,
+    );
+  });
+
   it('shows the type that TypeScript gives to the copy', () => {
     const halves = bothTake(`"use typeshade";
 export function t(): f32 {

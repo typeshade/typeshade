@@ -1580,6 +1580,8 @@ hold one. Read each resource where it is used, and select between the results.` 
   - `u ?? 7.` with a `u: f32 | bool | undefined` dropped the right side. It takes it when `u` is absent. A
     right side that is no member of the union is refused (`TS8003`), where it was dropped.
   - `(w.d ?? r)[ix()]` gives the component of the old `w.d` when `ix` sets `w.d`.
+  - A file that reads a field with `??` and declares a class with `implements` threw a `TypeError` in `compile()` and in
+    the editor. It compiles.
   - An index, a later argument or a list callback that may write into the choice is refused for a name or a field
     that nothing narrowed too, and where a function returns the choice (`TS8099`). Such a program read the
     old value with no word. It is also refused when the write goes to another object in that run.

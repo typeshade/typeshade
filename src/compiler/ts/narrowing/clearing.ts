@@ -138,7 +138,8 @@ function givesOneOf(e: Expression, names: { has(name: string): boolean }): boole
 function classParts(c: ClassLikeDeclaration): Node[] {
   const parts: Node[] = [];
   for (const h of c.heritageClauses ?? [])
-    for (const t of h.types) parts.push('expression' in t ? t.expression : t.typeName);
+    if (h.token === SyntaxKind.ExtendsKeyword)
+      for (const t of h.types) parts.push('expression' in t ? t.expression : t.typeName);
   for (const m of c.members)
     if (isConstructorDeclaration(m)) parts.push(m);
     else if (isPropertyDeclaration(m) && m.initializer !== undefined && !isFunction(m.initializer))
