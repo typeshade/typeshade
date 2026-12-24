@@ -13,7 +13,12 @@ compiler's normative surface, `docs/use-typeshade-surface.md` in `typeshade/type
 - A module constant of `f64` folds at compile time: `const TAU2: f64 = 2 * Math.PI`. Its
   initializer may use literals, `Math` constants, earlier constants, `f64(...)`, the arithmetic
   operators and the math builtins. A vector, a matrix, a list or a struct of doubles folds too. A
-  scalar value that is not finite is `TS8003`. An `f32(...)` inside it rounds to `f32` there.
+  scalar value that is not finite is `TS8003`. An `f32(...)` inside it rounds to `f32` there, once
+  for an expression of written numbers.
+- An expression that holds only written numbers (`floor(0.7 / 0.1)`, `sqrt(2.) / 2.`) has
+  TypeScript's value, rounded to `f32` once, in a constant and in a function, and the shader holds that
+  number (§12). `floor(0.7 / 0.1)` is 6. An operand of type `f32` (a variable, `f32(...)`, `const A: f32`)
+  makes the operation an `f32` one.
 - Refused at the top level: an expression, an `if` or a `var` (`TS8014`), `declare function`
   (`TS8020`).
 - `export` is conventional on entries and helpers, and is what another shader file imports.
@@ -719,7 +724,8 @@ export function demo(): f32 {
   module constant or variable. A constant shift amount is taken modulo 32 (`x << 40` is
   `x << 8`). An integer `x / 0` is `x`, and `x % 0` is 0. A float division by a constant zero,
   an operation past the range of `f32` (`3e38 * 10.`) and a builtin call outside its domain
-  (`sqrt(-1.)`) are evaluated when the shader runs. A `clamp` whose constant bounds cross is
+  (`sqrt(-1.)`) are evaluated when the shader runs. Written numbers alone with a finite value are
+  that value: `(-2.) ** 2.` is 4. A `clamp` whose constant bounds cross is
   `min(max(e, low), high)`. A NaN or an infinity may differ by device.
 - `Math.sin` and the rest of `Math` map to the builtins, and `Math.PI` and `TAU` are constants. `Math.random()` is refused; `random(seed)` is a `fract(sin(...))` hash of an f32,
   vec2 or vec3 seed, whose result can differ between drivers.

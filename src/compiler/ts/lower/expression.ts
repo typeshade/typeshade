@@ -32,6 +32,7 @@ import {
   isTypeAssertion,
 } from 'typescript/ast/is';
 import { lowerArrowExpression, lowerMethod } from '../function-values/written-function.js';
+import { lowerDoublePart } from './expression/double-part.js';
 import { lowerNumericLiteral } from './expression/numeric-literal.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -103,6 +104,10 @@ export function lowerExpression(
   diagnostics: TsCompilerDiagnostic[],
   contextual?: ShaderType,
 ): Expr | undefined {
+  const double = lowerDoublePart(node, sourceFile, scope, diagnostics, (into) =>
+    lowerExpression(node, sourceFile, scope, into, contextual),
+  );
+  if (double !== undefined) return double;
   const literal = lowerLiteralForContext(
     node,
     sourceFile,

@@ -1,3 +1,4 @@
+// Implements: Rule 5.6 (docs/language-design.md; traced in reqs/).
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -10,6 +11,7 @@ import { BUILTINS } from '../../../core/cpu-runtime.js';
 import { isConstEvaluableMathFn } from '../math-alias.js';
 import { foldConstNumber } from './fold-const.js';
 import { castOf } from '../../../core/ir/cast-of.js';
+import { remembered, writtenConstant, writtenDouble } from '../double-value.js';
 
 export interface OneNumber {
   readonly held: number;
@@ -86,8 +88,19 @@ function callReading(e: Expr & { op: 'call' }, scope: LoweringScope): Reading | 
   return readingOf(e.type, held, written);
 }
 
+const ofConstant = remembered((ref) => writtenConstant(ref));
+
+function readingOfWritten(e: Expr): Reading | undefined {
+  const value = isF32(e.type) ? writtenDouble(e, ofConstant) : undefined;
+  return value === undefined
+    ? undefined
+    : { held: Math.fround(value), written: value, settled: literal(e, value) };
+}
+
 function read(e: Expr, scope: LoweringScope): Reading | undefined {
   if (e.op === 'lit') return literalReading(e);
+  const written = readingOfWritten(e);
+  if (written !== undefined) return written;
   if (e.op === 'unop') {
     const a = read(e.a, scope);
     if (a === undefined) return undefined;

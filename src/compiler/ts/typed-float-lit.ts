@@ -31,4 +31,13 @@ export function typedFloatLit(lit: Expr, written?: number): Expr {
 
 export const holdsConversion = (expr: Expr): boolean => typedFloatLits.has(expr);
 
+const converted = new WeakSet<Expr>();
+
+export function convertedLit(lit: Expr): Expr {
+  converted.add(lit);
+  return lit;
+}
+
+export const isWrittenNumber = (lit: Expr): boolean => !holdsConversion(lit) && !converted.has(lit);
+
 export const isTypedFloatLit = (expr: Expr): boolean => !folding.inDoubles && holdsConversion(expr);

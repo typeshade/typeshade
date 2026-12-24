@@ -269,10 +269,6 @@ describe('an f32 step that rounds away never ends the loop (TS8007, Rule 7.5)', 
       'for (j = 16777208; j < 16777218; j += 1) runs 8 times in f32 and 10 times as written: the bound is 16777216 in f32, not 16777218.',
     ],
     [
-      'let j = f32(16777208); j < LARGER + 0.; j++',
-      'for (j = 16777208; j < 16777218; j += 1) runs 8 times in f32 and 10 times as written: the bound is 16777216 in f32, not 16777218.',
-    ],
-    [
       'let j = f32(16777208); j < Math.max(CAST, 1.); j++',
       'for (j = 16777208; j < 16777218; j += 1) runs 8 times in f32 and 10 times as written: the bound is 16777216 in f32, not 16777218.',
     ],
@@ -298,6 +294,13 @@ describe('an f32 step that rounds away never ends the loop (TS8007, Rule 7.5)', 
     ],
   ])('refuses a loop of whole numbers that f32 counts otherwise: for (%s)', (header, sentence) => {
     refuses(`for (${header}) { a += 1.; }`, `${sentence} ${integers(sentence)}`);
+  });
+
+  it('reads a bound of written numbers as one value, which f32 cannot step to', () => {
+    refuses(
+      'for (let j = f32(16777208); j < LARGER + 0.; j++) { a += 1.; }',
+      'for (j = 16777208; j < 16777218; j += 1) does not exit: "j += 1" leaves "j" at 16777216 in f32.',
+    );
   });
 
   it.each([

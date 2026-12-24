@@ -1,3 +1,4 @@
+// Implements: Rule 5.6 (docs/language-design.md; traced in reqs/).
 import type { ShaderType } from '../../ir/index.js';
 import { dslError } from '../../diagnostics/error.js';
 
@@ -79,6 +80,11 @@ export function wgslType(t: ShaderType): string {
   }
 }
 
+const LARGEST_F32 = 3.4028234663852886e38;
+
+const roundsToLargest = (v: number): boolean =>
+  Math.abs(v) > LARGEST_F32 && Math.abs(Math.fround(v)) === LARGEST_F32;
+
 /** Spell `v` as an `f32` literal, in the form WGSL and GLSL share: an integer-looking value
  *  gets a `.0` suffix so a float context never sees an integer literal.
  *
@@ -86,7 +92,7 @@ export function wgslType(t: ShaderType): string {
  *  literal, so `String(v)` would place an unparseable token in the module. */
 export function f32Lit(v: number): string {
   if (!Number.isFinite(v)) throw dslError('SD0017', `f32 literal ${v}`);
-  const s = Object.is(v, -0) ? '-0' : String(v);
+  const s = Object.is(v, -0) ? '-0' : String(roundsToLargest(v) ? Math.fround(v) : v);
   return /[.eE]/.test(s) ? s : `${s}.0`;
 }
 

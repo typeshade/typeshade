@@ -1,7 +1,12 @@
 // Implements: Rule 6.3, Rule 7.4 (docs/language-design.md; traced in reqs/).
 
-import { exportedConstant } from '../abstract-const.js';
-import { abstractConstFor, hasNoWrittenType, noteIntegerRead } from '../abstract-const.js';
+import {
+  abstractConstFor,
+  abstractTreeOf,
+  exportedConstant,
+  hasNoWrittenType,
+  noteIntegerRead,
+} from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type {
   Identifier,
@@ -54,6 +59,18 @@ import { untypedIntegerConst } from '../untyped-integer.js';
 import { declaredCallMessage } from './declared-call.js';
 
 type ConstSite = VariableDeclaration | PropertyDeclaration;
+
+const writtenNumberOf = (decl: ConstSite, sourceFile: SourceFile) =>
+  hasNoWrittenType(decl, sourceFile) && decl.initializer !== undefined
+    ? abstractConstFor(
+        isPropertyDeclaration(decl) && isClassLikeDeclaration(decl.parent) && decl.parent.name
+          ? `${decl.parent.name.text}.${decl.name.getText(sourceFile).replace(/^#/, '')}`
+          : decl.name.getText(sourceFile),
+        decl.name,
+        decl.initializer,
+        isPropertyDeclaration(decl) ? 'static' : 'const',
+      )
+    : undefined;
 
 export function lowerOne(
   decl: ConstSite,
@@ -254,7 +271,22 @@ export function lowerOne(
   }
   const folded = foldConstValue(init, scope, typeKey(annotated ?? init.type) === 'f32');
   if (typeof folded !== 'number' && typeof folded !== 'boolean') {
-    return valueExprConst(name, decl, init, annotated, sourceFile, scope, diagnostics, valueExprs);
+    const hasDouble = Number.isFinite(abstractTreeOf(decl.initializer)?.value);
+    const abstract =
+      typeKey(annotated ?? init.type) === 'f32' && hasDouble
+        ? writtenNumberOf(decl, sourceFile)
+        : undefined;
+    return valueExprConst(
+      name,
+      decl,
+      init,
+      annotated,
+      sourceFile,
+      scope,
+      diagnostics,
+      valueExprs,
+      recordModuleConstant(sourceFile, name, abstract !== undefined ? { abstract } : {}),
+    );
   }
   const type = annotated ?? init.type;
   const k = typeKey(type);
@@ -326,17 +358,7 @@ export function lowerOne(
     return undefined;
   }
   const value = k === 'f32' ? numeric : k === 'bool' ? numeric : Math.trunc(numeric);
-  const abstract =
-    hasNoWrittenType(decl, sourceFile) && k === 'f32'
-      ? abstractConstFor(
-          isPropertyDeclaration(decl) && isClassLikeDeclaration(decl.parent) && decl.parent.name
-            ? `${decl.parent.name.text}.${decl.name.getText(sourceFile).replace(/^#/, '')}`
-            : decl.name.getText(sourceFile),
-          decl.name,
-          decl.initializer,
-          isPropertyDeclaration(decl) ? 'static' : 'const',
-        )
-      : undefined;
+  const abstract = k === 'f32' ? writtenNumberOf(decl, sourceFile) : undefined;
   const constant = recordModuleConstant(sourceFile, name, {
     oneNumber: moduleNumber(init, type, called ? undefined : value, scope),
     ...(abstract !== undefined ? { abstract } : {}),

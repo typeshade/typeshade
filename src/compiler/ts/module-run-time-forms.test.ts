@@ -87,13 +87,20 @@ let v: f32 = ${form};
 describe('a constant read after a lifted constant has no folded value (F8)', () => {
   it('prints the read as a let, not as the value the front end folded', () => {
     const { result } = bothTake(`"use typeshade";
-const K: f32 = (-2.) ** 2.;
+const K: f32 = f32(-2.) ** 2.;
 const L = K * 2;
 @fragment export function fs(uv: location<0, vec2>): vec4 { return vec4(L, 0., 0., 1.); }
 `);
     expect(result.wgsl).toContain('let _k_K = pow(-2.0, _c');
     expect(result.wgsl).toContain('let _k_L = (_k_K * 2.0);');
     expect(result.wgsl).not.toContain('const L');
+    const written = bothTake(`"use typeshade";
+const K: f32 = (-2.) ** 2.;
+const L = K * 2;
+@fragment export function fs(uv: location<0, vec2>): vec4 { return vec4(L, 0., 0., 1.); }
+`).result;
+    expect(written.wgsl).toContain('const K: f32 = 4.0;');
+    expect(written.wgsl).toContain('const L: f32 = (K * 2.0);');
   });
 });
 
@@ -116,7 +123,7 @@ const O: P = { x: sqrt(-1.), y: 3. };
 describe('an untainted declaration prints as it did', () => {
   it('keeps a const and a var with a foldable initializer', () => {
     const { result } = bothTake(`"use typeshade";
-const K: f32 = sqrt(4.);
+const K: f32 = sqrt(f32(4.));
 const V = vec2(1., 2.);
 let w: f32 = 3.;
 @fragment export function fs(uv: location<0, vec2>): vec4 { return vec4(K, V.y, w, 1.); }
@@ -125,5 +132,10 @@ let w: f32 = 3.;
     expect(result.wgsl).toContain('const V: vec2<f32> = vec2<f32>(1.0, 2.0);');
     expect(result.wgsl).toContain('var<private> w: f32 = 3.0;');
     expect(result.wgsl).not.toContain('_k_');
+    const written = bothTake(`"use typeshade";
+const K: f32 = sqrt(4.);
+@fragment export function fs(): vec4 { return vec4(K, 0., 0., 1.); }
+`).result;
+    expect(written.wgsl).toContain('const K: f32 = 2.0;');
   });
 });

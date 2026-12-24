@@ -862,8 +862,10 @@ recorded here as decisions rather than proposals, and the sections above follow 
    through the `__fround` wrapper the pass puts around an f32-typed call, or every step-into
    lands on the rounding rather than the callee. And §4.5's watch snippet evaluates at the
    session's precision, so a watched expression agrees with the locals beside it rather than
-   answering in a different arithmetic. "Debug the optimized module" is a separate, honestly
-   labelled mode for chasing optimizer bugs.
+   answering in a different arithmetic. One case differs: the compiler computes an expression of
+   written numbers in doubles (Rule 5.6), and a watch reads each name as an `f32`. With
+   `const x = 0.7 / 0.1;` and `const c = floor(x);`, `c` is 6 and a watch of `floor(x)` is 7.
+   "Debug the optimized module" is a separate, honestly labelled mode for chasing optimizer bugs.
 6. **Stepping evaluates at `f32` by default**, because the author's question is what the GPU
    computes, and the mode is visible in the UI: `f64` answers a different question, and the two
    disagree exactly where the interesting bugs are.
