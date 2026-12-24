@@ -14,6 +14,8 @@ import {
 } from 'typescript/ast/is';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
+import { isCollidingName } from '../type-map/refused-types.js';
+import { isUnaddedVector } from './unadded-vector.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { aliasTargetsOf, setRefusedGenerics } from '../type-map.js';
 import type { Candidate } from './candidate.js';
@@ -67,7 +69,8 @@ export function reportUnusedDuplicates(
       : isClassDeclaration(stmt) && stmt.name
         ? { name: stmt.name.text, nameNode: stmt.name, candidate: false }
         : undefined;
-    if (!decl || reachable.has(decl.name)) continue;
+    if (!decl || reachable.has(decl.name) || isCollidingName(sourceFile, decl.name)) continue;
+    if (isUnaddedVector(sourceFile, stmt)) continue;
     byName.set(decl.name, [...(byName.get(decl.name) ?? []), decl]);
   }
   for (const [name, decls] of byName) {

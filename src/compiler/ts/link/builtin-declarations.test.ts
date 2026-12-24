@@ -1,5 +1,6 @@
 // Verifies: Rule 4.2 (docs/language-design.md; traced in reqs/).
 
+import { compileTsSources } from '../module.js';
 import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
 import { builtinDeclarationSentence } from '../type-map/builtin-declarations.js';
@@ -246,5 +247,26 @@ describe('the uses of a refused name report nothing more', () => {
       ['lib.shade.ts', 'TS8099', builtinDeclarationSentence('f32')],
     ]);
     expect(halves.editor).toEqual([]);
+  });
+});
+
+describe('a file with no import or export among the files of a program', () => {
+  it.each([
+    ['type f32 = i32;', 1],
+    ['class vec3 { q: f32 = 0. }\nclass vec3 { q: f32 = 0. }', 2],
+    ['interface vec3 {}\ninterface vec3 {}', 0],
+    ['interface vec3 { xy: vec2 }', 0],
+    ['interface vec3 { q: f32 }', 1],
+  ])('%s', (source, reports) => {
+    const { diagnostics } = compileTsSources(
+      [
+        { fileName: 'a.shade.ts', source: `${U}export function f(a: f32): f32 { return a; }` },
+        { fileName: 's.shade.ts', source: U + source },
+      ],
+      'a.shade.ts',
+    );
+    expect(diagnostics.map((d) => [d.code, d.fileName])).toEqual(
+      Array.from({ length: reports }, () => ['TS8023', 's.shade.ts']),
+    );
   });
 });

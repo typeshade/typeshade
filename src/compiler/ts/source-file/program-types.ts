@@ -22,7 +22,7 @@ export type ProgramOptions = CompileTsSourceOptions & {
   readonly unit?: SourceUnit | undefined;
   readonly numbering?: SlotNumbering | undefined;
   readonly exportedConstants?: ReadonlySet<string> | undefined;
-  readonly refusedNames?: ReadonlySet<string> | undefined;
+  readonly refusedNames?: ReadonlyMap<string, boolean> | undefined;
 };
 
 export type ProgramCompile = {

@@ -1,11 +1,6 @@
 import { isQualifiedName } from 'typescript/ast/is';
-import { TS_CODES } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import {
-  builtinDeclarationSentence,
-  unreadBuiltinDeclarations,
-  type TypeNames,
-} from '../type-map/builtin-declarations.js';
+import { unreadBuiltinDeclarations, type TypeNames } from '../type-map/builtin-declarations.js';
 import { diagnosticInFile } from './host-diagnostic.js';
 import type { LinkSymbols } from './link-symbols.js';
 import type { ProgramFile } from './types.js';
@@ -24,15 +19,13 @@ export function refuseLinkedDeclarations(
   files: readonly ProgramFile[],
   symbols: LinkSymbols,
   diagnostics: TsCompilerDiagnostic[],
-): ReadonlySet<string> {
+): ReadonlyMap<string, boolean> {
   const names = linkedTypeNames(symbols);
-  const refused = new Set<string>();
+  const refused = new Map<string, boolean>();
   for (const file of files) {
-    for (const name of unreadBuiltinDeclarations(file.sf, names)) {
-      refused.add(name.text);
-      diagnostics.push(
-        diagnosticInFile(file, name, builtinDeclarationSentence(name.text), TS_CODES.UNSUPPORTED),
-      );
+    for (const { name, sentence, code, collides } of unreadBuiltinDeclarations(file.sf, names)) {
+      refused.set(name.text, collides || refused.get(name.text) === true);
+      diagnostics.push(diagnosticInFile(file, name, sentence, code));
     }
   }
   return refused;

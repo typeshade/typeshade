@@ -9,6 +9,11 @@ export const TYPE_MISTAKES: readonly SameMistake[] = [
       'refuses the second declaration.',
   },
   {
+    typescript: 2567,
+    typeshade: new Set(['TS8014']),
+    reason: 'A "declare enum" of a library type name in a file with no import or export.',
+  },
+  {
     typescript: 2353,
     typeshade: new Set(['TS8010']),
     reason: 'An object literal that names a field its struct does not have.',

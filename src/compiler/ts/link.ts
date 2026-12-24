@@ -60,7 +60,7 @@ function linkFiles(link: LinkProject, discovery: Discovery): Linked {
       silenced: [],
       hostNames: hostNamesOf(files),
       readFiles: [...files.map((f) => f.name), ...discovery.plain.map((p) => p.target)],
-      refusedNames: new Set<string>(),
+      refusedNames: new Map<string, boolean>(),
     };
     return { program, layouts: [] };
   }
