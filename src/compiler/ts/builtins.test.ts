@@ -362,8 +362,8 @@ describe('the ** operator', () => {
       }
     `);
     expect(c.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-    expect(c.wgsl).toContain('(pow(x, 2.0) + pow(2.0, x))');
-    expect(c.glsl?.fragment).toContain('(pow(x, 2.0) + pow(2.0, x))');
+    expect(c.wgsl).toContain('(pow(abs(x), 2.0) + pow(2.0, x))');
+    expect(c.glsl?.fragment).toContain('(pow(abs(x), 2.0) + pow(2.0, x))');
     expect(c.eval('f', [3])).toBe(17);
   });
 
@@ -553,7 +553,7 @@ describe('** refuses each operand kind that pow has no form for', () => {
       '"use typeshade";\nexport function f(x: f32): f32 {\n  return x ** 2;\n}',
     );
     expect(r.diagnostics).toEqual([]);
-    expect(r.wgsl).toContain('pow(x, 2.0)');
+    expect(r.wgsl).toContain('pow(abs(x), 2.0)');
   });
 
   it.each(cases)('rejects %s', (_label, src, mentioned) => {
