@@ -146,7 +146,7 @@ describe('each copy of a function has its own class for an object literal (issue
   it('names the literal of a second copy as that of the first in a diagnostic', () => {
     const source = fragmentProgram(
       'return g(1.5, true) + g(i32(5), false);',
-      'interface S { m(): f32 }\nfunction g<T>(x: T, b: bool): f32 {\n' +
+      'interface S { m(): f32 }\nfunction g<T extends number>(x: T, b: bool): f32 {\n' +
         '  let o: S | undefined = undefined;\n  if (b) { o = { m(): f32 { return f32(x); } }; }\n' +
         '  return b ? 1. : 2.;\n}\n',
     );

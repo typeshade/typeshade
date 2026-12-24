@@ -63,7 +63,7 @@ export interface MemberRead {
   readonly of: Typed;
 }
 
-function outermostAround(at: Node): Node {
+export function outermostAround(at: Node): Node {
   let outermost: Node = at;
   for (let n: Node | undefined = at; n !== undefined; n = n.parent)
     if (isCodeSignature(n) || isClassLikeDeclaration(n)) outermost = n;
@@ -195,14 +195,16 @@ export function memberReadsIn(sourceFile: SourceFile, scopes: Scopes): readonly 
 
 const CONVERSIONS: ReadonlySet<string> = new Set(SUPPORTED_TYPE_NAMES);
 
-export function narrowedIn(scopes: Scopes): (of: Typed) => boolean {
-  const tested = new Map<Node, ReadonlySet<string>>();
-  const isAmbient = (callee: Expression): boolean =>
+export function narrowedIn(
+  scopes: Scopes,
+  isNoGuard: (callee: Expression) => boolean = (callee) =>
     isIdentifier(callee) &&
     !scopes.has(callee.text) &&
-    (isKnownIntrinsic(callee.text) || CONVERSIONS.has(callee.text));
+    (isKnownIntrinsic(callee.text) || CONVERSIONS.has(callee.text)),
+): (of: Typed) => boolean {
+  const tested = new Map<Node, ReadonlySet<string>>();
   const isTested = ({ name, within }: Name): boolean => {
-    const known = tested.get(within) ?? testedNames(within, isAmbient);
+    const known = tested.get(within) ?? testedNames(within, isNoGuard);
     tested.set(within, known);
     return known.has(name);
   };
