@@ -2,7 +2,7 @@ import { followAliases } from './alias-chain.js';
 import { emitLinkedText } from './emit-text.js';
 import type { LinkedText } from './emit-text.js';
 import { assignNames } from './emitted-names.js';
-import { namesUnderEnumMembers } from './under-enum-members.js';
+import { hostNamesUnderEnumMembers, namesUnderEnumMembers } from './under-enum-members.js';
 import type { NameBook } from './emitted-names.js';
 import { collectEntryExports } from './entry-exports.js';
 import type { ExportRef } from './entry-exports.js';
@@ -80,12 +80,18 @@ export function assembleFrom(
     underMembers: namesUnderEnumMembers(uses.usesOf),
     diagnostics,
   });
+  diagnostics.push(
+    ...hostNamesUnderEnumMembers(uses.usesOf, book, (statement) => {
+      const unit = units.unitOfStatement.get(statement);
+      return unit === undefined || reach.kept.has(unit);
+    }),
+  );
   for (const [f, fileUses] of uses.usesOf) {
     for (const use of fileUses)
       if (use.unit.names.some((id) => dropped.has(id) && id.text === use.name))
         silenceUse(silenced, f, use.id);
   }
-  const plan = planExports(entry, entryExports, units.overloadsOf, book);
+  const plan = planExports(entry, entryExports, units.declarationsBeside, book);
   const carry = {
     entry,
     aliasTarget,

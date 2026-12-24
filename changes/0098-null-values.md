@@ -604,6 +604,8 @@ The recommendations and alternatives below are retained as the reviewed decision
   an initializer or constructor definite assignment for `T | null` fields. That would add a
   class-field definite-assignment policy beyond change 0093 and needs explicit scope and
   diagnostics before acceptance. Neither option makes a required field omittable.
+  Amendment 3 narrows this decision: a field that the same construction sets later is not read
+  before its value.
 
 ### Approval and plan record
 
@@ -719,6 +721,60 @@ and in #786, with the downstream deliveries recorded above. Item 7 is not waived
 open item, to be measured and recorded in `docs/hardware-notes.md` when a machine with a
 hardware adapter runs it, as change 0096's decision D5 is (its Amendment 1). The status moves
 to `implemented` on this basis; nothing in the reviewed behavior changes.
+
+**Amendment 3 (2026-12-24, KST). D7 no longer covers a read before the value.** Issue #3159
+reports that a constructor reads a field of its own class before the field has its value, and gets
+0 where JavaScript gives `undefined`. D7 settles that read as the zero, so the working session
+stopped and asked. The orchestrating session showed the owner the example below, D7, OD-5, both
+choices and the cost for `this.a += q`. It asked: "1번대로 D7의 범위를 좁혀, 클래스 필드를 값이
+들어가기 전에 읽는 코드를 오류로 막을까요?" (English: narrow the scope of D7 as in choice 1, and
+refuse code that reads a class field before its value goes in?). The owner answered: "네" (yes).
+
+What it means:
+
+1. A field that an initializer or an assignment of the same construction sets later, and that a
+   written path reads first, is refused with `TS8035`. This holds in a class with a base and in one
+   without. The sentence names the field and the fix: give it an initializer, or move the read
+   below the assignment.
+2. A field that nothing sets in the construction keeps the zero of D7.
+3. `this.a += q`, and any other read of the field in the statement that first sets it, is a read
+   before the value, so it is refused. The fix to name is `a: f32 = 0.`.
+4. `this.a[0] = q`, and any other write to a component or a member of a field, is no read. It stays
+   as it is.
+5. A field whose type admits `undefined` and that has no initializer reads the absent value, as in
+   JavaScript, so it is not refused. This point is the orchestrating session's inference from D7,
+   and not the owner's words.
+6. Rule 8.14 stays: a parameter property is set before the field initializers run.
+
+```ts
+class A {
+  t: f32;
+  a: f32;
+  constructor(q: f32) {
+    this.t = this.v();
+    this.a = q;
+  }
+  v(): f32 {
+    return this.a;
+  }
+}
+export function t(x: f32): f32 {
+  return new A(x).t;
+}
+```
+
+|                       | `t(2.)`                           |
+| --------------------- | --------------------------------- |
+| JavaScript            | `undefined`                       |
+| before this amendment | 0, with no diagnostic             |
+| after it              | refused with `TS8035`, naming `a` |
+
+With `this.a = q;` above `this.t = this.v();` the program is taken, and `t(2.)` is 2.
+
+The amendment changes Rule 7.2 (the row of an uninitialized nullable class field), Rule 7.10 and
+section 26 of the surface document, which this proposal declares already. It adds no code and no
+name. The implementation is a pull request of its own, with `Change: 0098`; until it merges, the
+compiler reads the zero. The status stays `implemented` for the reviewed revision.
 
 The accepted revision and implementation pull request remain the design and code records.
 The delivery record identifies the downstream configurations and observed checks.

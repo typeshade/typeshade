@@ -1394,7 +1394,9 @@ a constant.
 
 Refused, with the reason: a **string** member, which no GPU type holds; a value this cannot
 compute to a whole number; a value outside an `i32`; and a `declare enum`, which has no members
-to emit. Reading a member the enum does not declare says so.
+to emit. Reading a member the enum does not declare says so. A member that reads an override or a
+binding is `TS8022` (`Unknown identifier "p".`), since the host sets that value; the same holds
+where the name comes from another file (§68) and the enum has a member of that name.
 
 ## 13. Integer literals
 
