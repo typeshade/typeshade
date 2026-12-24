@@ -38,6 +38,7 @@ import {
   isNewExpression,
   isObjectBindingPattern,
   isParameterDeclaration,
+  isPrivateIdentifier,
   isPropertyAccessExpression,
   isPropertyAssignment,
   isPropertyDeclaration,
@@ -205,7 +206,7 @@ function heldInField(name: string, sourceFile: SourceFile): readonly Callee[] {
 function fieldValues(sourceFile: SourceFile): ReadonlyMap<string, readonly Expression[]> {
   const values = new Map<string, Expression[]>();
   const add = (name: Node, value: Node | undefined): void => {
-    if (!isIdentifier(name) || value === undefined) return;
+    if (!(isIdentifier(name) || isPrivateIdentifier(name)) || value === undefined) return;
     values.set(name.text, [...(values.get(name.text) ?? []), value as Expression]);
   };
   const visit = (n: Node): void => {

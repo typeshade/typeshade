@@ -13400,7 +13400,9 @@ export function f(): f32 {
    it, or in a loop that holds the statement. The sentence says `"q" names "ps[0]", and this
    statement puts another object there while "q" is still used`. The right side of such a
    statement is read before the place is assigned, so `ps[i] = { x: p.x + 1., y: p.y }` is no
-   refusal for `const p = ps[i]`.
+   refusal for `const p = ps[i]`. A call is such a statement where a function that it may
+   run puts another object there: a function, a method, a function that a field or a parameter
+   holds, or a method of an object literal.
 
 ```ts
 // TS8099: rule 5. `q` is read after the statement that puts another object at `ps[0]`.

@@ -18,6 +18,7 @@ import {
   isPropertySignatureDeclaration,
   isSetAccessorDeclaration,
 } from 'typescript/ast/is';
+import { isFieldOfALiteral } from '../object-reference/literal-members.js';
 import { bare } from '../object-reference/places.js';
 import { fileRunTable } from '../source-file/run-state.js';
 
@@ -56,7 +57,7 @@ const MEMBERS = fileRunTable<Map<string, Node[]>>();
 function isField(name: string, sourceFile: SourceFile): boolean {
   const members = membersNamed(name, sourceFile);
   return (
-    members.length > 0 &&
+    (members.length > 0 || isFieldOfALiteral(name, sourceFile)) &&
     members.every(
       (m) =>
         isPropertyDeclaration(m) || isPropertySignatureDeclaration(m) || isParameterDeclaration(m),

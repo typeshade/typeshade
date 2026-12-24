@@ -2,7 +2,6 @@
 import { SyntaxKind } from 'typescript/ast';
 import type { Expression, Node, PropertyAccessExpression } from 'typescript/ast';
 import {
-  isArrowFunction,
   isBinaryExpression,
   isCallExpression,
   isConstructorDeclaration,
@@ -22,10 +21,19 @@ import { calleesOf, type Call, type Callee } from '../object-reference/callees.j
 import { functionsRunAsACallback } from '../object-reference/held-functions.js';
 import { mayRun, type Running } from '../object-reference/members.js';
 import { bare, writeTargets } from '../object-reference/places.js';
+import { ownerOfThis } from '../object-reference/this-owner.js';
 import { writesArgument } from '../object-reference/written.js';
 import { nodeRunTable } from '../source-file/run-state.js';
 import { Reader, within } from '../source-types.js';
-import { namedPlaces, underneath, type NamedPlace, type PlacesOf } from './named-places.js';
+import { isOfTheReceiver, isOutOfSight, isStored } from './held-this.js';
+import {
+  SOME_OBJECT,
+  THIS,
+  namedPlaces,
+  underneath,
+  type NamedPlace,
+  type PlacesOf,
+} from './named-places.js';
 import { ASSIGNS } from './uses.js';
 
 type Runs = Callee | Running;
@@ -34,6 +42,7 @@ interface Edge {
   readonly callee: Runs;
   readonly taken: ReadonlyMap<number, readonly NamedPlace[]>;
   readonly receiver: readonly NamedPlace[];
+  readonly field?: string;
 }
 
 interface Body {
@@ -51,7 +60,9 @@ export function placesReplacedBy(
 ): readonly NamedPlace[] {
   return [
     ...filled(n, placesOf),
-    ...edgesOf(n, placesOf, reader).flatMap((e) => inTermsOfTheCall(e, replacedIn(e.callee))),
+    ...edgesOf(n, placesOf, reader)
+      .flatMap((e) => inTermsOfTheCall(e, replacedIn(e.callee)))
+      .map((p) => (isOutOfSight(p, n) ? { ...p, root: SOME_OBJECT } : p)),
   ];
 }
 
@@ -103,7 +114,7 @@ function distinctRoots(places: readonly NamedPlace[]): readonly NamedPlace[] {
 
 function seenFromOutside(p: NamedPlace, fn: Runs): readonly NamedPlace[] {
   const d = p.declared;
-  if (d === undefined || !within(d, fn)) return [p];
+  if (d === undefined || isOfAThis(p) || !within(d, fn)) return [p];
   if (isParameterDeclaration(d)) return d.parent === fn ? [p] : [];
   const made =
     isVariableDeclaration(d) &&
@@ -112,7 +123,7 @@ function seenFromOutside(p: NamedPlace, fn: Runs): readonly NamedPlace[] {
 }
 
 const everythingGivenTo = (fn: Runs): readonly NamedPlace[] => [
-  { root: 'this', steps: [], orDeeper: true },
+  { root: THIS, declared: ownerOfThis(fn.body ?? fn), steps: [], orDeeper: true },
   ...fn.parameters.map((q): NamedPlace => ({
     root: isIdentifier(q.name) ? q.name.text : '',
     declared: q,
@@ -121,15 +132,19 @@ const everythingGivenTo = (fn: Runs): readonly NamedPlace[] => [
   })),
 ];
 
+const isOfAThis = (p: NamedPlace): boolean => p.root === THIS || p.root === SOME_OBJECT;
+
 function inTermsOfTheCall(
-  { callee, taken, receiver }: Edge,
+  { callee, taken, receiver, field }: Edge,
   replaced: readonly NamedPlace[],
 ): readonly NamedPlace[] {
   return replaced.flatMap((p) => {
     const at = callee.parameters.findIndex((q) => q === p.declared);
     if (at >= 0) return (taken.get(at) ?? []).map((outer) => underneath(outer, p));
-    const own = p.root === 'this' && !isArrowFunction(callee);
-    return own ? receiver.map((outer) => underneath(outer, p)) : [p];
+    if (p.root !== THIS) return [p];
+    if (p.declared === callee || isOfTheReceiver(callee, field, p.declared))
+      return receiver.map((outer) => underneath(outer, p));
+    return isStored(callee) ? [{ ...p, root: SOME_OBJECT }] : [p];
   });
 }
 
@@ -146,7 +161,7 @@ function bodyOf(fn: Runs): Body {
   };
   if (fn.body !== undefined) visit(fn.body);
   const ofTheNewObject = (p: NamedPlace): boolean =>
-    isConstructorDeclaration(fn) && p.root === 'this';
+    isConstructorDeclaration(fn) && p.root === THIS && p.declared === fn;
   return { replaced: replaced.filter((p) => !ofTheNewObject(p)), edges };
 }
 
@@ -200,8 +215,11 @@ function edgesOf(n: Node, placesOf: PlacesOf, reader: Reader): readonly Edge[] {
         ? placesOf(callee)
         : [];
   const taken = argumentsOf(n, placesOf, reader);
+  const called: { readonly field?: string } = isPropertyAccessExpression(callee)
+    ? { field: callee.name.text }
+    : {};
   return [
-    ...calleesOf(n).map((f): Edge => ({ callee: f, taken, receiver })),
+    ...calleesOf(n).map((f): Edge => ({ callee: f, taken, receiver, ...called })),
     ...callbackEdges(n, placesOf),
   ];
 }
