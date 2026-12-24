@@ -25,6 +25,7 @@ export {
 } from './diagnostics/gpu-brand.js';
 import { foreignNameInRefusal } from './diagnostics/foreign-name.js';
 import { spanOfNode } from './diagnostics/spans.js';
+import { repeatsPatternRefusal } from './diagnostics/pattern-repeats.js';
 import { repeatsReadonlyWrite } from './diagnostics/readonly-write.js';
 import { repeatsRefusedListUses } from './diagnostics/refused-list.js';
 import { severityOfTypeshade } from './diagnostics/severity.js';
@@ -118,6 +119,7 @@ export function mergeDiagnostics(
     if (repeatsHostRefusal(context, diagnostic, compilerErrors)) return false;
     if (repeatsTypeParameterArgument(context, diagnostic, compilerErrors)) return false;
     if (repeatsReadonlyWrite(context, diagnostic, compilerErrors)) return false;
+    if (repeatsPatternRefusal(context, diagnostic, compilerErrors)) return false;
     if (repeatsPlainValueRefusal(context, diagnostic, compilerErrors)) return false;
     if (isPlainFileListType(context, diagnostic)) return false;
     if (isPlainLiteralType(context, diagnostic, compilerErrors)) return false;

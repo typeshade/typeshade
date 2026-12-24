@@ -6,9 +6,11 @@ import {
   type TypeParameterDeclaration,
 } from 'typescript/ast';
 import {
+  isArrayBindingPattern,
   isCallExpression,
   isClassLikeDeclaration,
   isInterfaceDeclaration,
+  isObjectBindingPattern,
   isTypeAliasDeclaration,
 } from 'typescript/ast/is';
 import {
@@ -20,6 +22,7 @@ import {
   type Type,
   type TypeParameter,
 } from 'typescript/sync';
+import { patternSpelling } from '../../compiler/ts/syntax/pattern-spelling.js';
 import type { ProgramView } from '../session/program-view.js';
 import { doubleQuoted, printedLikeTypeScript } from './printed-text.js';
 import type { Subject } from './subject.js';
@@ -35,11 +38,23 @@ const NAME_SHOWN =
   SymbolFormatFlags.AllowAnyNodeKind |
   SymbolFormatFlags.UseAliasDefinedOutsideCurrentScope;
 
+function printedWithPatterns(view: ProgramView, node: Node): string {
+  const print = (n: Node): string => printedLikeTypeScript(view.api.printer.printNode(n));
+  let out = print(node);
+  const visit = (n: Node): void => {
+    if (isObjectBindingPattern(n) || isArrayBindingPattern(n))
+      out = out.replace(print(n), patternSpelling(n, print));
+    else n.forEachChild(visit);
+  };
+  visit(node);
+  return out;
+}
+
 export function typeText(view: ProgramView, type: Type, at: Node, flags = 0): string {
   const node = view.checker.typeToTypeNode(type, at, SHOWN | flags);
   return node === undefined
     ? view.checker.typeToString(type, at, SHOWN | flags)
-    : printedLikeTypeScript(view.api.printer.printNode(node));
+    : printedWithPatterns(view, node);
 }
 
 export function signatureText(
@@ -54,7 +69,7 @@ export function signatureText(
   const given = signature.getTypeArguments();
   const prefix =
     given.length === 0 ? '' : `<${given.map((type) => typeText(view, type, at)).join(', ')}>`;
-  const printed = printedLikeTypeScript(view.api.printer.printNode(node));
+  const printed = printedWithPatterns(view, node);
   return `${prefix}${printed.replace(/;$/, '')}`;
 }
 

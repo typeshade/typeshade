@@ -75,6 +75,9 @@ annotation, `const [a, b] = [1., 2.]` uses the same inference as `array(1., 2.)`
 Nested object/array patterns and getters work, with each receiver evaluated once. The bound
 values are local copies, and numeric conversions still require explicit constructors.
 Rest, defaults, vector iteration and patterns on runtime-sized arrays remain unsupported.
+A helper, method, constructor or local function also takes a pattern as a parameter:
+`function area({ a, b }: P): f32`. A struct or array that such a pattern binds cannot be written
+through yet. An entry does not take a pattern: name the parameter and destructure it in the body.
 See `docs/use-typeshade-surface.md` §14 and §18.
 
 ### Importing
@@ -2523,8 +2526,8 @@ packModule(module).entries // each entry with the `bindings` that it reaches
 - `compile(source).glsl` is `undefined` for this file, and `compile()` gives a `TS8015` warning
   that names both entries. A GLSL ES 3.00 shader has one `main()`, so the compiler does not choose
   an entry for you. `typeshade check` does not repeat that warning. It writes the GLSL of each
-  entry. It warns only about an entry that has none, and about a fragment entry that GLSL links
-  with no vertex entry of the file.
+  entry. It warns only about an entry that has none, and about a fragment entry whose GLSL
+  is refused with the vertex entries of the file.
 
 ### A value that differs with override
 

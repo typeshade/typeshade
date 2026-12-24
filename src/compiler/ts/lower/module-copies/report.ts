@@ -28,6 +28,7 @@ import {
   type StaleArgument,
   type WriteSeen,
 } from './stale-reads.js';
+import { shownParamName } from '../function-signature/pattern-parameter.js';
 
 const NOT_YET = 'which is not supported yet (change 0142, stage 2)';
 
@@ -173,7 +174,7 @@ export function checkModuleCopies(
       if (isSaid) return;
       const callee = effects.byName.get(call.fn)!;
       const shown = shownOf(call.fn);
-      const param = callee.params[stale.param]!.name;
+      const param = shownParamName(callee.params[stale.param]!);
       const variable = written.get(stale.write.place.root as string)!;
       const remedy = effects.replacements.isReplaced(object.root)
         ? `Read the parameter before that.`
