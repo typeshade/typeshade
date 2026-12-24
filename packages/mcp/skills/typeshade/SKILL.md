@@ -39,6 +39,8 @@ The typeshade MCP server (tools `check`, `compile`, `hover`, `definition`, `refe
    `breakpoints` lists every local at chosen lines. It is the fastest way to find a sign error.
 4. **`compile`** shows the WGSL, the GLSL, and the reflection (bind groups, uniform byte
    offsets) the host needs.
+5. **For cost**, `npx typeshade explain <paths>` (package `@typeshade/cli`) reports per entry and
+   target the loops, the calls, the emitted characters and the texture reads. It gives no timing.
 
 Lines and columns are 1-based everywhere; the navigation tools take `{ "line": 12, "symbol":
 "tint" }` instead of a column. If the MCP tools are not connected, compile with the project's own
@@ -136,6 +138,7 @@ or constant it initializes, takes its type from every place it reaches: an annot
 parameter, a typed operand beside it, a field, an index (`i32` unless a use says `u32`). So
 `let i = 0; xs[i]` works. Uses that demand two types are `TS8003`, and so is a `/` whose integer
 operands all got their type by inference: annotate the value (`let k: u32 = 7`) or convert it.
+An unannotated `for` counter may also stand where a float is wanted (`a[i] * i`), but not in `/`.
 There is no implicit conversion between declared types:
 
 <!-- expect: TS8003 -->
@@ -254,11 +257,11 @@ an arrow constant may read and write the locals around it, and a function may ta
 (`apply(sq, x)`, an arrow as an argument). A function may call itself; one in a call cycle writes
 its result type (`TS8031`).
 
-**7. Resources are declared, and numbered for you.** Every `declare` resource is `@group(0)`,
-bound in declaration order, the compiled file's own before those of the files it imports;
-`compile` with the reflection target prints the slots. The compiler adds its own after yours:
-`_fp64` for emulated doubles, and `_console` under `console: 'gpu'`. A uniform may be a struct
-or a bare scalar, vector or matrix (`uniform<f32>`); both reach GLSL.
+**7. Resources are declared, and numbered for you.** A `declare` resource is in group 0, or in
+group `G` as `group<G, T>`, bound in declaration order, the compiled file's own before those of
+the files it imports; `compile` with the reflection target prints the slots. The compiler adds
+its own after yours: `_fp64` for emulated doubles, and `_console` under `console: 'gpu'`. A
+uniform may be a struct or a bare scalar, vector or matrix (`uniform<f32>`); both reach GLSL.
 
 **8. Stage input and output are typed.** A builtin is a parameter or a field whose type names
 it, `p: builtin<"position">`, and WGSL gives its type; there are no implicit globals. Every other
@@ -285,10 +288,11 @@ level. A shader library installed with npm is imported by its name, `import { fb
 "shade-noise"`: the compiler finds it in `node_modules` and reads the file its `package.json`
 publishes under the `typeshade` condition of `exports`. The file you compile and the files it
 imports are one program, emitted as one module, and an imported file's own entry points stay out
-of it. An import the compiler does not follow (a wrong path, a plain `.ts` file, a package that
-is not installed or does not export the path, a name the file does not export, a default import)
-is `TS8072`. `compile()` reads the imported files, and each package's `package.json`, through
-the `readDocument` you pass it ([references/host.md](references/host.md));
+of it. A plain `.ts` file gives constants only. An import the compiler does not follow (a wrong
+path, a function or type of a plain `.ts` file, a package that is not installed or does not
+export the path, a name the file does not export, a default import) is `TS8072`. `compile()`
+reads the imported files, and each package's `package.json`, through the `readDocument` you pass
+it ([references/host.md](references/host.md));
 [references/language.md](references/language.md) has a two-file example and a package's
 `exports`.
 
@@ -356,22 +360,22 @@ which still runs, with its false positives on shader code filtered out. A read o
 before it is assigned is the compiler's `TS8075` where TypeScript reported TS2454. The ones met
 most often:
 
-| Code   | Usual cause                                                                                                                 | Fix                                                                    |
-| ------ | --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| TS8002 | `any`, `string`, `float`, a list with no size (`const xs: f32[] = [...]`)                                                   | a shader type; `array<T, N>`                                           |
-| TS8003 | mixed `f32`/`i32`, an f32 index, a non-bool `if`, mismatched vector sizes                                                   | cast explicitly; annotate integer locals                               |
-| TS8004 | a call to a name not declared or imported (`lerp`, another file's helper)                                                   | `docs` for the TypeShade name; import the helper                       |
-| TS8006 | a constant loop header that walks its counter out of its type's range                                                       | fix the bound or the counter's type                                    |
-| TS8015 | an emitter refused the module (a warning drops the GLSL only)                                                               | read the message: it names what the target has no form for             |
-| TS8018 | a write into a vector or number parameter (`v.x = 1.`); a swizzle target that repeats a component (`v.xx = r`)              | copy into a `let`, or return the value; name each component once       |
-| TS8021 | a bare `return` where a value is required                                                                                   | return a value                                                         |
-| TS8022 | an unknown name, field or swizzle; a name read before its declaration                                                       | the name the message suggests; declare before use                      |
-| TS8036 | a scalar beside a vector in a builtin (`clamp(v, 0., 1.)`)                                                                  | splat: `clamp(v, vec3(0.), vec3(1.))`                                  |
-| TS8052 | `textureSample` or a derivative under a per-fragment branch                                                                 | sample before branching                                                |
-| TS8072 | an import not followed: a wrong path, a plain `.ts` file, a package not installed or not exporting the path, no such export | a path to a shader file, or one the package exports; `export` the name |
-| TS8073 | an `@inout` or `@out` qualifier, which is removed                                                                           | delete it; return a number or a vector, `[a, b] = f(a, b)` for two     |
-| TS8075 | a variable read before it is assigned on every path                                                                         | assign it first, or declare it with a value                            |
-| TS8099 | a string, `do...while`, `xs.filter(...)`, `declare let` on a resource                                                       | read the message: it names the construct                               |
+| Code   | Usual cause                                                                                                                                   | Fix                                                                    |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| TS8002 | `any`, `string`, `float`, a list with no size (`const xs: f32[] = [...]`)                                                                     | a shader type; `array<T, N>`                                           |
+| TS8003 | mixed `f32`/`i32`, an f32 index, a non-bool `if`, mismatched vector sizes                                                                     | cast explicitly; annotate integer locals                               |
+| TS8004 | a call to a name not declared or imported (`lerp`, another file's helper)                                                                     | `docs` for the TypeShade name; import the helper                       |
+| TS8006 | a constant loop header that walks its counter out of its type's range                                                                         | fix the bound or the counter's type                                    |
+| TS8015 | an emitter refused the module (a warning drops the GLSL only)                                                                                 | read the message: it names what the target has no form for             |
+| TS8018 | a write into a vector or number parameter (`v.x = 1.`); a swizzle target that repeats a component (`v.xx = r`)                                | copy into a `let`, or return the value; name each component once       |
+| TS8021 | a bare `return` where a value is required                                                                                                     | return a value                                                         |
+| TS8022 | an unknown name, field or swizzle; a name read before its declaration                                                                         | the name the message suggests; declare before use                      |
+| TS8036 | a scalar beside a vector in a builtin (`clamp(v, 0., 1.)`)                                                                                    | splat: `clamp(v, vec3(0.), vec3(1.))`                                  |
+| TS8052 | `textureSample` or a derivative under a per-fragment branch                                                                                   | sample before branching                                                |
+| TS8072 | an import not followed: a wrong path, a non-constant of a plain `.ts` file, a package not installed or not exporting the path, no such export | a path to a shader file, or one the package exports; `export` the name |
+| TS8073 | an `@inout` or `@out` qualifier, which is removed                                                                                             | delete it; return a number or a vector, `[a, b] = f(a, b)` for two     |
+| TS8075 | a variable read before it is assigned on every path                                                                                           | assign it first, or declare it with a value                            |
+| TS8099 | a string, `do...while`, `xs.filter(...)`, `declare let` on a resource                                                                         | read the message: it names the construct                               |
 
 Every code, with its causes, is in [references/diagnostics.md](references/diagnostics.md).
 
