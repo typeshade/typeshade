@@ -7,7 +7,7 @@ export class State {
   ) {}
 
   static entering(params: Iterable<readonly [string, Shape]>, caller?: State): State {
-    return new State(new Map(params), caller?.globals ?? new Map());
+    return new State(new Map(params), new Map(caller?.globals));
   }
 
   read(name: string): Shape {

@@ -55,7 +55,7 @@ export function refuseUnsetReads(
     if (value === 'set' || isUnset(value)) continue;
     for (const part of value.parts.values()) {
       const held = isUnset(part) ? undefined : firstUnset(part);
-      if (held !== undefined) rules.refuse(held.says, f.span);
+      if (held !== undefined) rules.refuse(held.says(), f.span);
     }
   }
   if (leaving.size === 0) return;

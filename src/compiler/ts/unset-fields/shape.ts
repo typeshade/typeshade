@@ -1,6 +1,6 @@
 export interface Unset {
   readonly unset: string;
-  readonly says: string;
+  readonly says: () => string;
   readonly isAgain?: true;
 }
 

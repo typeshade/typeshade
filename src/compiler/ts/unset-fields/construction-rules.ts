@@ -57,23 +57,26 @@ const giverOf = (chain: readonly CollectedStruct[], step: number, field: string)
     .at(-1)!.name;
 
 function noValueYet(chain: readonly CollectedStruct[], step: number, field: string): Unset {
-  const written = writtenField(chain, field);
-  const base = stepsOf(chain).list[step]!.name;
-  const own = giverOf(chain, step, field);
-  const isPrivate = isPrivateName(written);
   return {
     unset: `${stepKey(chain, step)}.${field}`,
-    says:
-      `This reads "${written}" of an object while the constructor of "${base}" runs, before ` +
-      `"${own}" gives "${written}" a value: JavaScript ` +
-      `${isPrivate ? 'throws a TypeError' : 'reads undefined'} there. ${moveTheCall(base, own)}` +
-      `${isPrivate ? '' : `, or declare "${written}" in "${base}"`}.`,
+    says: () => {
+      const written = writtenField(chain, field);
+      const base = stepsOf(chain).list[step]!.name;
+      const own = giverOf(chain, step, field);
+      const isPrivate = isPrivateName(written);
+      return (
+        `This reads "${written}" of an object while the constructor of "${base}" runs, before ` +
+        `"${own}" gives "${written}" a value: JavaScript ` +
+        `${isPrivate ? 'throws a TypeError' : 'reads undefined'} there. ${moveTheCall(base, own)}` +
+        `${isPrivate ? '' : `, or declare "${written}" in "${base}"`}.`
+      );
+    },
   };
 }
 
 const setAgain = ({ cls, name }: Step, field: string): Unset => ({
   unset: `${cls.decl.name}.${field}+`,
-  says:
+  says: () =>
     `This reads "${field}" while "${name}" is built, after its declaration of "${field}" ` +
     `set the field to undefined in JavaScript. Give "${field}" a value in that declaration.`,
   isAgain: true,
@@ -89,15 +92,27 @@ function isGivenLater(chain: readonly CollectedStruct[], field: string): boolean
   );
 }
 
+const givenLater = new WeakMap<readonly CollectedStruct[], ReadonlySet<string>>();
+
+function fieldsGivenLater(chain: readonly CollectedStruct[]): ReadonlySet<string> {
+  const known =
+    givenLater.get(chain) ??
+    new Set(
+      declaredFieldsOf(chain[0]!)
+        .filter((f) => !isOptionalField(f) && isGivenLater(chain, f.name))
+        .map((f) => f.name),
+    );
+  givenLater.set(chain, known);
+  return known;
+}
+
 function shapeAt({ chain }: ConstructionSite, step: number): Shape {
   if (step === 0) return 'set';
   const { known } = stepsOf(chain).list[step]!;
-  const early = declaredFieldsOf(chain[0]!).filter(
-    (f) => !isOptionalField(f) && !known.has(f.name) && isGivenLater(chain, f.name),
-  );
+  const early = [...fieldsGivenLater(chain)].filter((name) => !known.has(name));
   return partsOf([
-    ...early.map(({ name }) => [name, noValueYet(chain, step, name)] as const),
-    [CLASS_LEVEL, { unset: stepKey(chain, step), says: '' }],
+    ...early.map((name) => [name, noValueYet(chain, step, name)] as const),
+    [CLASS_LEVEL, { unset: stepKey(chain, step), says: () => '' }],
   ]);
 }
 

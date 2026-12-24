@@ -45,6 +45,11 @@ function placeOf(e: Expr, steady: ReadonlySet<string> = new Set()): Place | unde
   }
 }
 
+function hiddenPlaceOf(e: Expr): Place | undefined {
+  const place = placeOf(e);
+  return place && { root: MODULE + place.root, path: place.path };
+}
+
 const keyOf = (p: Place): string => p.root + p.path.join('');
 
 const mayMeet = (a: readonly Step[], b: readonly Step[]): boolean =>
@@ -375,9 +380,10 @@ export class ObjectWrites {
     later: readonly Expr[],
     caller: FuncDecl,
     waiting: ReadonlyMap<string, readonly Stmt[]>,
+    isHidden = false,
   ): ObjectFate {
     const scope = this.scopeOf(caller);
-    const place = scope.placeOf(object);
+    const place = isHidden ? hiddenPlaceOf(object) : scope.placeOf(object);
     if (place === undefined) return 'kept';
     const walk = new Walk(this.settled(), this.byName, scope, waiting);
     const replacedHere: Replaced = new Map();

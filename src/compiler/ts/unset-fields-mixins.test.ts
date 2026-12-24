@@ -169,6 +169,12 @@ export function t(x: f32): f32 { ${body} }`;
     ['return new B(x).t + g.b;', ''],
     ['const o = new B(x); return rd();', 'function rd(): f32 { return g.b; }'],
     ['mk(x); return g.b;', 'function mk(x: f32): void { const o = new B(x); }'],
+    ['const o = new B(x); g = new B(9.); const q = new B(x); return g.b;', ''],
+    ['g = new B(9.); if (x > 1.) { const o = new B(x); } return g.b;', ''],
+    [
+      'let s = 0.; for (let i = 0; i < 2; i++) { const o = new B(x); s += g.b; g = o; } return s;',
+      '',
+    ],
   ])('refuses the read of its unset field: %s', (body, declared) => {
     bothRefuse(kept(body, declared), 'TS8035', reads);
   });
@@ -177,6 +183,7 @@ export function t(x: f32): f32 { ${body} }`;
     takesAsTypeScript(kept('const o = new B(x); return g.a;'), 't', [2], 2);
     takesAsTypeScript(kept('const o = new B(x); g.b = 3.; return g.b;'), 't', [2], 3);
     takesAsTypeScript(kept('g = new B(x); return g.b;'), 't', [2], 5);
+    takesAsTypeScript(kept('const o = new B(x); g = new B(9.); return g.b;'), 't', [2], 5);
   });
 });
 

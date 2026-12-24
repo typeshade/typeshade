@@ -103,6 +103,7 @@ class B {
 }
 let G: B;
 function wg(q: f32): f32 { G.b = 1.; return q; }
+function rp(q: f32): f32 { G = new B(); G.b = 9.; return q; }
 function gg(): B { return G; }
 ${body}
 export function t(x: f32): f32 { G = new B(); return ${call}; }`;
@@ -126,6 +127,7 @@ export function t(x: f32): f32 { G = new B(); return ${call}; }`;
       ['function u(G: B): f32 { return gg().w(G.s(2.)) + G.b; }', 'u(new B())', 9],
       ['function u(G: B): f32 { return gg().w(G.b) + G.b; }', 'u(new B())', 15],
       ['function u(H: B): f32 { return gg().w(wg(2.)) + H.b; }', 'u(new B())', 8],
+      ['function u(G: f32): f32 { return gg().w(rp(G)); }', 'u(x)', 7],
     ] as const)
       expect(bothTake(hidden(body, call)).result.eval('t', [2])).toBe(want);
   });

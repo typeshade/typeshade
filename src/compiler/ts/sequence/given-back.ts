@@ -181,17 +181,17 @@ export function objectsGivenBy(e: Expr, fn: Fn): readonly Expr[] {
   );
 }
 
-export function hiddenVariablesGivenBy(e: Expr, fn: Fn): readonly string[] {
+export function hiddenPlacesGivenBy(e: Expr, fn: Fn): readonly Expr[] {
   if (isCopy(e)) return [];
-  if (e.op === 'member') return hiddenVariablesGivenBy(e.base, fn);
+  if (e.op === 'member') return hiddenPlacesGivenBy(e.base, fn).map((base) => ({ ...e, base }));
   if (e.op === 'select')
-    return [e.ifTrue, e.ifFalse].flatMap((arm) => hiddenVariablesGivenBy(arm, fn));
+    return [e.ifTrue, e.ifFalse].flatMap((arm) => hiddenPlacesGivenBy(arm, fn));
   if (e.op !== 'call') return [];
   const table = tableOf(fn);
   return [...table.of(e).values()].flatMap((g) => {
     if (g === undefined) return [];
-    if (typeof g.root === 'number') return hiddenVariablesGivenBy(e.args[g.root]!, fn);
-    return hidesRoot(g, table, fn) ? [g.root.name] : [];
+    if (typeof g.root !== 'number') return hidesRoot(g, table, fn) ? [partIn(g.root, g.path)] : [];
+    return hiddenPlacesGivenBy(e.args[g.root]!, fn).map((o) => partIn(o, g.path));
   });
 }
 

@@ -127,7 +127,7 @@ export class UnsetWalk {
 
   private refuse(s: Shape, at: SourceSpan | undefined): Shape {
     if (!isUnset(s)) return s;
-    this.rules.refuse(s.says, at);
+    this.rules.refuse(s.says(), at);
     return 'set';
   }
 
