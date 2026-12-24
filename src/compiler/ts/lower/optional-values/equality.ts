@@ -12,7 +12,6 @@ import {
   notOf,
   optionalInner,
   optionalAbsence,
-  optionalHolding,
   optionalTestOperand,
   presentFlagOf,
   valueOf,
@@ -25,6 +24,8 @@ import { binaryPartsOf, type BinaryParts } from '../expression/binary-parts.js';
 import { unionAbsence } from '../../union/registry.js';
 import { unionAbsentTest } from '../../union/test.js';
 import { isPlainWithoutItsState } from './absence-taken.js';
+import { mayTakeAbsent } from './asks.js';
+import { hasKnownState } from './known-state.js';
 import { isCertainlyThere } from './certain-value.js';
 import { unnarrowedReadSentence, anOf } from './sentences.js';
 import {
@@ -175,6 +176,24 @@ export function lowerOptionalEquality(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined | 'not-optional' {
+  if (optionalInner(left.type) !== undefined && optionalInner(right.type) !== undefined) {
+    const isKnown = [node.left, node.right].every(
+      (side) => mayTakeAbsent(side, sourceFile) && hasKnownState(side, sourceFile, scope),
+    );
+    const alone = (value: Expr, side: Expression): Expr | undefined => {
+      if (isKnown || !isPlainWithoutItsState(side, sourceFile, scope)) return value;
+      const held = once(value, side, sourceFile, scope, diagnostics);
+      return held && valueOf(held, optionalInner(held.type)!);
+    };
+    const [a, b] = [alone(left, node.left), alone(right, node.right)];
+    if (a === undefined || b === undefined) return undefined;
+    if (!isOptional(a.type) && !isOptional(b.type) && typeKey(a.type) === typeKey(b.type)) {
+      const same = equalValues(a, b);
+      if (isEqualsOp(node.operatorToken.kind)) return same;
+      return same.type.kind === 'vec' ? notVec(same) : notOf(same);
+    }
+    [left, right] = [a, b];
+  }
   const lo = optionalInner(left.type);
   const ro = optionalInner(right.type);
   if (lo === undefined && ro === undefined) return 'not-optional';
@@ -211,7 +230,6 @@ export function lowerOptionalEquality(
     const isHeldLeft = lo !== undefined;
     const readsFlag =
       !isPlainWithoutItsState(isHeldLeft ? node.left : node.right, sourceFile, scope) ||
-      optionalHolding(isHeldLeft ? right : left) !== undefined ||
       isCertainlyThere(isHeldLeft ? node.right : node.left, sourceFile);
     if (scope.runsCode(isHeldLeft ? right : left))
       return optionalHelper(

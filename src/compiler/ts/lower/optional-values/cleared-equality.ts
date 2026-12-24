@@ -4,10 +4,11 @@ import type { Expr } from '../../../../core/ir/nodes.js';
 import { boolT } from '../../../../core/ir/types.js';
 import type { LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import { isOptional, optionalHolding, notOf, presentFlagOf } from '../../optional.js';
+import { isOptional, notOf, presentFlagOf } from '../../optional.js';
 import { optionalHelper } from '../../optional/helpers.js';
 import { isEqualityOperator } from '../expression/operators.js';
 import { peeking } from '../peek.js';
+import { hasKnownState } from './known-state.js';
 import { isCertainlyThere } from './certain-value.js';
 import { mayTakeAbsent } from './asks.js';
 import { lowerOptionalOperand, staleField } from './operands.js';
@@ -58,21 +59,22 @@ export function lowerClearedEquality(
   if (left === undefined && right === undefined) return 'ordinary';
   const lower = (): Expr | undefined =>
     scope.lower.expression(node, sourceFile, scope, diagnostics);
-  const other = read(left === undefined ? node.left : node.right);
+  const otherSide = left === undefined ? node.left : node.right;
+  const other = read(otherSide);
   if (
     (left !== undefined && right !== undefined) ||
     (other !== undefined && isOptional(other.type))
   ) {
+    if (!mayTakeAbsent(otherSide, sourceFile)) return 'ordinary';
+    if (!hasKnownState(node.left, sourceFile, scope)) return 'ordinary';
+    if (!hasKnownState(node.right, sourceFile, scope)) return 'ordinary';
     const withRight = (): Expr | undefined =>
       right === undefined ? lower() : scope.withChainAlias(node.right, () => right.holder, lower);
     return left === undefined
       ? withRight()
       : scope.withChainAlias(node.left, () => left.holder, withRight);
   }
-  const isKnown =
-    (other !== undefined && optionalHolding(other) !== undefined) ||
-    isCertainlyThere(left === undefined ? node.left : node.right, sourceFile);
-  if (!isKnown) return 'ordinary';
+  if (!isCertainlyThere(otherSide, sourceFile)) return 'ordinary';
   const { value, holder } = (left ?? right)!;
   const equal = scope.withChainAlias(
     left === undefined ? node.right : node.left,

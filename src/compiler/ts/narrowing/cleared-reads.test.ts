@@ -156,6 +156,10 @@ describe('a cleared optional reads as absent where the program asks for it', () 
     'const l: array<f32, 2> = [1., 1.]; l[0] = k; return l[0] === c.p ? 1. : 2.;',
     'const g = (x: f32): f32 => x; return g(k) === c.p ? 1. : 2.;',
     'const h = new H(k); return h.r() === c.p ? 1. : 2.;',
+    'const z = new Z(); const d = new M(); z.v = k; d.p = z.v; return d.p === c.p ? 1. : 2.;',
+    'const z = new Z(); z.v = k; let s: f32 | undefined = z.v; return s === c.p ? 1. : 2.;',
+    'const z = new Z(); z.v = k; let s: f32 | undefined = z.v; const h = k; return h !== s ? 1. : 2.;',
+    'const z = new Z(); z.v = k; const l = [z]; for (const E of l) { return E.v === c.p ? 1. : 2.; } return 3.;',
     'const g = (x: f32): f32 => x; const m = g; return m(k) === c.p ? 1. : 2.;',
     'const h = k; const z = new Z(); z.v = k; return (h !== z.v) ? 1. : 2.;',
     'const z = new Z(); z.v = k; return w3(z.v) === (go ? k : 1.) ? 1. : 2.;',
@@ -163,7 +167,7 @@ describe('a cleared optional reads as absent where the program asks for it', () 
     it(`compares the values where the other side holds no state: ${form}`, () => {
       agreesWithTypeScript(
         LOST.replace('LIMIT', '0.') + form,
-        `${M}class G { x: f32; constructor(a: f32) { this.x = a; } r(): f32 { return this.x; } }\nclass H extends G { }\n` +
+        `enum E { A, B }\n${M}class G { x: f32; constructor(a: f32) { this.x = a; } r(): f32 { return this.x; } }\nclass H extends G { }\n` +
           'function w3(x: f32): f32 { return x; }\n',
       );
     });

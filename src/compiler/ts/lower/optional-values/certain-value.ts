@@ -78,7 +78,10 @@ function namesOf(sourceFile: SourceFile): Names {
       if (isIdentifier(target)) add(values, target.text, [n.right]);
       else if (!isPropertyAccessExpression(target)) target.forEachChild(everyName);
     }
-    if (isEnumDeclaration(n)) enums.add(n.name.text);
+    if (isEnumDeclaration(n)) {
+      enums.add(n.name.text);
+      declared.add(n.name);
+    }
     const { name } = n as { readonly name?: Node };
     if (name !== undefined && isIdentifier(name) && !declared.has(name))
       if (!isPropertyAccessExpression(n)) others.add(name.text);
@@ -121,7 +124,7 @@ export function isCertainlyThere(node: Expression, sourceFile: SourceFile): bool
     if (isIdentifier(e)) return allOf(e.text, values, results);
     if (isPropertyAccessExpression(e)) {
       const object = underAssertions(e.expression);
-      return isIdentifier(object) && enums.has(object.text) && !values.has(object.text);
+      return isIdentifier(object) && enums.has(object.text) && isUndeclared(object.text);
     }
     if (!isCallExpression(e)) return false;
     const callee = underAssertions(e.expression);
@@ -130,7 +133,8 @@ export function isCertainlyThere(node: Expression, sourceFile: SourceFile): bool
       return isIdentifier(object) && object.text === 'Math' && isUndeclared('Math');
     }
     if (!isIdentifier(callee)) return false;
-    if (isUndeclared(callee.text)) return !KEEPS_ITS_ARGUMENTS.test(callee.text);
+    if (isUndeclared(callee.text))
+      return !KEEPS_ITS_ARGUMENTS.test(callee.text) || e.arguments.every(isCertain);
     return allOf(callee.text, results, values);
   };
   const isUndeclared = (name: string): boolean =>
