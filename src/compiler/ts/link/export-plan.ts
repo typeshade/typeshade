@@ -14,7 +14,7 @@ export interface ExportPlan {
 export function planExports(
   entry: ProgramFile,
   entryExports: readonly ExportRef[],
-  overloadsOf: ReadonlyMap<Unit, readonly Unit[]>,
+  declarationsBeside: ReadonlyMap<Unit, readonly Unit[]>,
   book: NameBook,
 ): ExportPlan {
   const keepsExport = new Set<Unit>();
@@ -34,7 +34,7 @@ export function planExports(
       hasModifier(e.unit.stmt, SyntaxKind.ExportKeyword) &&
       !hasModifier(e.unit.stmt, SyntaxKind.DefaultKeyword)
     ) {
-      for (const u of overloadsOf.get(e.unit) ?? [e.unit]) keepsExport.add(u);
+      for (const u of declarationsBeside.get(e.unit) ?? [e.unit]) keepsExport.add(u);
     } else {
       exportList.push({ text: `export { ${name} as ${e.name} };`, at: e.at });
     }
@@ -43,7 +43,7 @@ export function planExports(
   for (const e of entryExports) {
     if (e.unit.file !== entry) continue;
     if (book.emittedName(e.unit, e.declared) !== e.name) {
-      for (const u of overloadsOf.get(e.unit) ?? [e.unit]) dropsExport.add(u);
+      for (const u of declarationsBeside.get(e.unit) ?? [e.unit]) dropsExport.add(u);
     }
   }
   return { keepsExport, dropsExport, exportList };
