@@ -26,9 +26,10 @@
 
 import type { EmitPlugin } from './core/emit.js';
 import type { ModuleDecl } from './core/ir/index.js';
-import { mangleModule } from './core/passes/mangle.js';
+import { manglePlugin } from './core/emit-mangle-plugin.js';
 import { dropUnreadConstants } from './core/passes/drop-unread-constants.js';
-import { minifyShaderText, type MinifyOptions } from './core/emit-minify.js';
+import type { MinifyOptions } from './core/emit-minify.js';
+import { minifyPlugin } from './core/emit-minify-plugin.js';
 import { aliasSparing } from './core/emit-alias.js';
 import { hostNameOf } from './core/host-spelling.js';
 import { pruneRedundantPrototypes } from './core/emit-prune.js';
@@ -111,14 +112,7 @@ export type { InlineOpaque, InlineDecision } from './core/passes/force-inline.js
  *  @see {@link decodeShaderLog} for reading a driver log through the map.
  */
 export function mangle(opts?: { renames?: Map<string, string> }): EmitPlugin {
-  return {
-    name: 'mangle',
-    transformIR: (lowered) => {
-      const r = mangleModule(lowered);
-      if (opts?.renames) for (const [from, to] of r.renames) opts.renames.set(from, to);
-      return r.module;
-    },
-  };
+  return manglePlugin(opts?.renames);
 }
 
 /** Text-minification plugin: compacts the emitted string without changing what it means.
@@ -151,9 +145,17 @@ export function mangle(opts?: { renames?: Map<string, string> }): EmitPlugin {
  *  context may not be f32. `{ numbers: false }` leaves literals exactly as emitted, which is
  *  what you want when diffing against a hand-checked baseline.
  *
- *  The pass is idempotent, and it runs in the text stage.
+ *  The plugin also writes a scalar module constant at its uses, and drops the declaration,
+ *  where that is shorter in total. It does so after every plugin's IR stage, so the names it
+ *  measures are the final ones. It keeps a constant that text outside can read (a fragment emit,
+ *  a module with no entry point, a raw statement or a host symbol), one that an attribute or
+ *  another declaration reads, and in WGSL one in an operator or a built-in call whose value
+ *  operands are all literals or `i32` and `f32` constants (a shift has one value operand, its
+ *  left). A unary minus over a constant does not by itself keep it, so `-K` is written. Also
+ *  without `mangle()`, host text joined to a full module with an entry cannot read a constant
+ *  written this way. The text pass is idempotent.
  *
- *  {@link minifyShaderText} is the raw function it wraps, for a string you already hold.
+ *  {@link minifyShaderText} is the text pass alone, for a string you already hold.
  *
  *  Exported from `typeshade/emit-prod`.
  *
@@ -173,7 +175,7 @@ export function mangle(opts?: { renames?: Map<string, string> }): EmitPlugin {
  *  @see {@link obfuscate} for the preset that includes it.
  */
 export function minify(opts?: MinifyOptions): EmitPlugin {
-  return { name: 'minify', transformText: (code) => minifyShaderText(code, opts) };
+  return minifyPlugin(opts);
 }
 
 const holdsAutoVars = (m: ModuleDecl): boolean =>

@@ -3276,6 +3276,7 @@ Vite or Webpack plugin is passed to a build. Both `emitModule` and `emitGlslModu
 `plugins` array in their options. A plugin acts in one of two stages: `transformIR`
 rewrites the module before it is assembled, `transformText` rewrites the emitted string.
 Every IR stage runs before any text stage, and within a stage they run in array order.
+`minify()` alone has one more step between the two, on the module that every IR stage left.
 
 ```ts
 import { emitModule, emitGlslModule } from 'typeshade'
@@ -3328,6 +3329,22 @@ directives keep their own line, and numeric literals are canonicalized without c
 their value, so `0.500` becomes `.5`. `{ numbers: 'f32' }` re-spells each float as the
 shortest decimal that rounds to the same f32. Pass `{ numbers: false }` when diffing
 against a hand-checked baseline.
+
+The `minify()` plugin also writes a scalar module constant at its uses, and drops the
+declaration, where that is shorter in total. `const EDGE: f32 = 0.5;` read once becomes
+`.5` at the read. A long literal that is read often keeps its name. The plugin measures
+after the IR stage of every plugin, so `mangle()` can come before it or after it. A
+constant stays where text outside the module can read it: a fragment emit, a module with
+no entry point, a raw statement or a host symbol. It also stays where an attribute or
+another declaration reads it. In WGSL it also stays in an operator or a built-in call
+whose value operands are all literals or `i32` and `f32` constants (a shift has one value
+operand, its left), as in `A * B`, `u32(N)`, `f32(N)`, `sqrt(K)` or `A << 2u`. The
+exception is a unary minus over a constant, which does not by itself keep it: `-K` is
+written. `minifyShaderText()` does not do this, since it reads text only.
+
+`minify()` without `mangle()` therefore removes a constant such as `EDGE` from a full module with
+an entry point. Host text that you join to that output cannot read the name. To keep it, emit a
+fragment, or declare the host function or value in the module.
 
 `aliasTypes()` gives each heavily used type a short name and declares it once, WGSL
 `alias A=vec2<f32>;` and GLSL `#define A vec2`. Both targets accept the short name
