@@ -1,6 +1,7 @@
 import type { API } from 'typescript/sync';
 import { CompilerNotInitialized, stackOverflowIn, type CompilerStop } from './not-initialized.js';
 import { openApi, type OpenedApi } from './open-api.js';
+import { recordReactorStop } from './reactor-stop.js';
 import {
   isCallbackFailure,
   isTransportFailure,
@@ -24,6 +25,7 @@ export function withSharedApi<T>(use: (api: API) => T): T {
   } catch (error) {
     if (opened.poisoned()) {
       abandon(api);
+      recordReactorStop(error);
       throw new CompilerNotInitialized(stopAfter(error, restartReactor()), error);
     }
     if (isCallbackFailure(error)) {
