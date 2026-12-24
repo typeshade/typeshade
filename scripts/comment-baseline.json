@@ -254,7 +254,7 @@
   "src/core/passes/effects.test.ts": 34,
   "src/core/passes/empty-struct.ts": 3,
   "src/core/passes/force-inline.test.ts": 86,
-  "src/core/passes/force-inline.ts": 112,
+  "src/core/passes/force-inline.ts": 86,
   "src/core/passes/fp64-lower.test.ts": 103,
   "src/core/passes/gl-compute.test.ts": 35,
   "src/core/passes/grad-check.test.ts": 5,

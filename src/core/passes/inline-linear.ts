@@ -272,7 +272,10 @@ export function inlineLinearFn(m: ModuleDecl, name: string, counter: { n: number
         case 'if':
           s2 = {
             ...s,
-            arms: s.arms.map((a) => ({ cond: L(a.cond), body: inlineInBlock(a.body) })),
+            arms: s.arms.map((a) => ({
+              cond: L(a.cond),
+              body: inlineInBlock(a.body),
+            })),
             elseBody: s.elseBody ? inlineInBlock(s.elseBody) : undefined,
           };
           break;
@@ -368,16 +371,20 @@ function renameStmt(s: Stmt, localRen: ReadonlyMap<string, string>, rw: (e: Expr
 
 const CLEANUP: readonly OptPass[] = LEVEL_PASSES.O1;
 
-export function inlineLinearAll(m: ModuleDecl, counter: { n: number } = { n: 0 }): ModuleDecl {
+export function inlineLinearAll(
+  m: ModuleDecl,
+  counter: { n: number } = { n: 0 },
+  admits: (name: string) => boolean = () => true,
+): ModuleDecl {
   if (m.funcs.some((f) => bodyHasRaw(f.body))) return m;
   let cur = m;
   for (let i = 0; i <= m.funcs.length; i++) {
-    const single = cur.funcs.find((f) => isInlinable(cur, f, false));
+    const single = cur.funcs.find((f) => admits(f.name) && isInlinable(cur, f, false));
     if (single) {
       cur = inlineFn(cur, single.name);
       continue;
     }
-    const linear = cur.funcs.find((f) => isInlinable(cur, f, true));
+    const linear = cur.funcs.find((f) => admits(f.name) && isInlinable(cur, f, true));
     if (linear) {
       cur = inlineLinearFn(cur, linear.name, counter);
       continue;
