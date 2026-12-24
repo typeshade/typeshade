@@ -9,7 +9,7 @@
   "src/compiler/ts/lower/function.ts": 1841,
   "src/compiler/ts/module-const.ts": 490,
   "src/compiler/ts/module-vars.ts": 507,
-  "src/compiler/ts/narrowing.ts": 563,
+  "src/compiler/ts/narrowing.ts": 511,
   "src/compiler/ts/semantic.ts": 546,
   "src/compiler/ts/type-map.ts": 1120,
   "src/compiler/ts/use-inference.ts": 411,
