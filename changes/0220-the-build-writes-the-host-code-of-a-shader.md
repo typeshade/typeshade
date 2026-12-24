@@ -95,7 +95,7 @@ A runtime module or a generated module that uses a part imports it by itself. Co
 
 - **The tier is WebGL2 or CPU.** `createDevice()` is asynchronous, and it awaits the chunk of the tier today (`src/runtime/device/runtimes.ts`). It awaits the general code there too.
 - **The page can load a manifest that the build did not write**, from `packModule()`, `repack()` or a fetch. The last row of the table finds the file, and the plugin adds the general code to it as a static import. `load()` is synchronous, so it cannot wait for a chunk.
-- **The runtime loads another form of a program.** For a device that lacks an optional feature, `load()` takes `atomicFallback`, which is a new object (`src/runtime/device-features.ts`). The build writes the code of that form too, and the runtime finds it by the program and the form.
+- **The runtime loads another form of a program.** For a device that lacks an optional feature, `load()` takes `atomicFallback`, which is a new object (`src/runtime/runtime/device-features.ts`). The build writes the code of that form too, and the runtime finds it by the program and the form.
 - **A kernel call falls back to WebGL2 or to the CPU** (Rule 11.8). Such a call does not pass through `createDevice()`. The call layer is asynchronous, and it awaits the general code with the chunk of the tier.
 - **A package ships a module that the plugin did not build**, as `typeshade/algorithms` does. That module imports the general code.
 - **The page is built without the plugin, or runs under `vite dev`.** `typeshade/runtime` is then what it is today, whole.
