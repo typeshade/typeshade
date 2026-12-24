@@ -257,3 +257,51 @@ export function t(x: f32): f32 { const o = new P(x + 9., set); return new P(x, n
     },
   );
 });
+
+describe('what a call leaves of the fields with no value (change 0098, amendment 3)', () => {
+  const fields = Array.from({ length: 80 }, (_, i) => `f${i}`);
+
+  it('takes a class of 80 fields that calls give their values', () => {
+    const inBody = program(
+      `n: f32 = 0.; ${fields.map((f) => `${f}: f32;`).join(' ')} t: f32;
+       constructor(q: f32) { ${fields.map((f) => `this.${f} = this.k(q);`).join(' ')} this.t = this.f0; }
+       k(q: f32): f32 { this.n += 1.; return q; }`,
+      'new A(x).t',
+    );
+    takesAsTypeScript(inBody, 't', [2], 2);
+    const inInitializers = program(
+      `n: f32 = 0.; ${fields.map((f) => `${f}: f32 = this.k(1.);`).join(' ')} t: f32 = this.f0;
+       k(q: f32): f32 { this.n += 1.; return q; }`,
+      'new A().t',
+    );
+    takesAsTypeScript(inInitializers, 't', [2], 1);
+  });
+
+  const recursion = (last: string): string => `"use typeshade";
+let h: A;
+class A {
+  t: f32 = 0.;
+  a: f32;
+  constructor(q: f32) { h = { ...this }; r(2, q); this.t = h.a; this.a = q; }
+}
+function r(n: i32, q: f32): void { if (n > 0) { r(n - 1, q); } else { ${last} } }
+export function t(x: f32): f32 { return new A(x).t; }`;
+
+  it('takes a field that a recursion sets on every path, and refuses one that it may leave', () => {
+    const { compiler, result } = bothHalves(recursion('h.a = q;'));
+    expect(compiler).toEqual([]);
+    expect(result.eval('t', [2])).toBe(2);
+    expect(bothHalves(recursion('if (q > 5.) { h.a = q; }')).compiler).toEqual([
+      `typeshade TS8035: This reads "a" through "h", which was given the object while the ` +
+        `constructor of "A" ran, before "a" had a value. Give "h" the object after its construction.`,
+    ]);
+  });
+
+  it.each([
+    'k(q: f32): f32 { return this.m(); } m(): f32 { return id(this).a; }',
+    'k(q: f32): f32 { const c = { ...this }; return c.a; }',
+  ])('refuses a read that a call reaches: %s', (methods) => {
+    const members = `a: f32; t: f32; constructor(q: f32) { this.t = this.k(q); this.a = q; } ${methods}`;
+    bothRefuse(program(members, 'new A(x).t'), 'TS8035', says());
+  });
+});

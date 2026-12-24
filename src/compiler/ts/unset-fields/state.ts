@@ -36,6 +36,12 @@ export class State {
     return [...this.globals.values()].some((shape) => shape !== 'set');
   }
 
+  allSet(): State {
+    const names = (m: ReadonlyMap<string, Shape>): Map<string, Shape> =>
+      new Map([...m.keys()].map((name) => [name, 'set']));
+    return new State(names(this.locals), names(this.globals));
+  }
+
   copy(): State {
     return new State(new Map(this.locals), new Map(this.globals));
   }

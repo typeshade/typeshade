@@ -6,17 +6,18 @@ import {
   ELEMENT,
   either,
   isUnset,
-  mapReasons,
+  keptIn,
   reasonsOf,
   keyOf,
-  mapParts,
   partOf,
   partsOf,
   withPart,
+  withParts,
   type Shape,
   type Unset,
 } from './shape.js';
 import { State } from './state.js';
+import { splitFor, touchedFields, type Touched } from './touched-fields.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
 
@@ -54,21 +55,13 @@ const MOST_ENTRIES_OF_A_BODY = 64;
 
 const isGenerated = (f: FuncDecl): boolean => f.span === undefined;
 
-const keptIn = (variable: string, made: Shape): Shape =>
-  mapParts(made, (part) => {
-    if (!isUnset(part)) return part;
-    return mapReasons(part, (reason) => {
-      const { saysThrough } = reason;
-      return saysThrough === undefined ? reason : { ...reason, says: () => saysThrough(variable) };
-    });
-  });
-
 export class UnsetWalk {
   private readonly known = new Map<string, Effect>();
   private readonly begun = new Set<string>();
   private readonly running = new Set<string>();
   private meetsRunning = false;
   private hasChanged = false;
+  private touched: ReadonlyMap<string, Touched> | undefined;
   private readonly entries = new Map<string, { seen: Set<string>; args: readonly Shape[] }>();
 
   constructor(
@@ -114,7 +107,7 @@ export class UnsetWalk {
     const known = this.known.get(key);
     if (this.begun.has(key)) {
       if (this.running.has(key)) this.meetsRunning = true;
-      return known ?? { value: 'set', state };
+      return known ?? { value: 'set', state: state.allSet() };
     }
     this.begun.add(key);
     this.running.add(key);
@@ -228,10 +221,19 @@ export class UnsetWalk {
     const isWhole = this.rules.isWhole(fr.f, callee);
     const object = isWhole ? callee.name : fr.object;
     if (args[0] !== undefined) this.rules.refuseMember(callee, args[0], fr.span);
-    const { value, state } = this.run(callee, object, args, st);
+    this.touched ??= touchedFields(this.byName);
+    const touched = this.touched.get(callee.name)!;
+    const handed = args.map((arg) => splitFor(touched, arg));
+    const { value, state } = this.run(
+      callee,
+      object,
+      handed.map(({ given }) => given),
+      st,
+    );
     st.takeGlobalsOf(state);
     callee.params.forEach((p, i) => {
-      if (p.mode === 'inout') this.write(e.args[i]!, state.read(p.name), st, fr);
+      if (p.mode !== 'inout') return;
+      this.write(e.args[i]!, withParts(state.read(p.name), handed[i]!.kept), st, fr);
     });
     fr.span = outer;
     return isWhole ? this.rules.finished(value) : value;
@@ -266,7 +268,7 @@ export class UnsetWalk {
       const from = this.readForPart(base, st, fr);
       const step = target.op === 'member' ? target.field : ELEMENT;
       if (target.op === 'index') this.read(target.idx, st, fr);
-      if (isUnset(from)) return;
+      if (isUnset(this.placeOf(base, st))) return;
       const part = target.op === 'member' ? value : either(partOf(from, step), value);
       if (base.type.kind === 'struct' || base.type.kind === 'array') {
         this.write(base, withPart(from, step, part), st, fr);
