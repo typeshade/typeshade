@@ -3,8 +3,8 @@ import { compile } from '../../compiler.js';
 import { mangle, obfuscate, prune } from '../../emit-prod.js';
 import { emitGlslModule } from '../backends/glsl.js';
 import { emitFragment, emitModule } from '../backends/wgsl.js';
-import type { ModuleDecl } from '../ir/index.js';
-import { dropUnreadConstants } from './drop-unread-constants.js';
+import type { Expr, ModuleDecl, ShaderType } from '../ir/index.js';
+import { dropUnreadConstants, dropUnreadStructs } from './drop-unread-constants.js';
 
 const moduleOf = (body: string): ModuleDecl => {
   const { module, diagnostics } = compile(`"use typeshade";\n${body}\n`);
@@ -115,5 +115,63 @@ ${FRAGMENT} { return vec4f(p.x); }`);
   it('returns the same module when every constant is read', () => {
     const m = moduleOf(`const K: f32 = 5.;\n${FRAGMENT} { return vec4f(p.x * K); }`);
     expect(dropUnreadConstants(m)).toBe(m);
+  });
+});
+
+const ROW = `class Row { a: f32 = 1.; b: f32 = 2.; }`;
+const structsIn = (text: string): string[] =>
+  [...text.matchAll(/struct (\w+)/g)].map((found) => found[1]!);
+
+describe('a production emit declares only the structs that the shader names (#3254)', () => {
+  it('drops a struct whose object the optimizer split, which the default emit keeps', () => {
+    const m = moduleOf(`${ROW}
+${FRAGMENT} { const r = new Row(); return vec4f(r.a + r.b + p.x); }`);
+    expect(structsIn(emitModule(m))).toEqual(['Row']);
+    expect(structsIn(emitModule(m, { plugins: [prune()] }))).toEqual([]);
+  });
+
+  it('keeps a struct that a binding, a field or a module variable names', () => {
+    const m = moduleOf(`interface In { x: f32 }
+interface Held { inner: In; y: f32 }
+interface Kept { z: f32 }
+declare const u: uniform<Held>;
+interface Spare { w: f32 }
+declare const spare: uniform<Spare>;
+let k: Kept = { z: 2. };
+${FRAGMENT} { return vec4f(u.y + k.z + p.x); }`);
+    expect(structsIn(emitModule(m, { plugins: [prune()] })).sort()).toEqual([
+      'Held',
+      'In',
+      'Kept',
+      'Spare',
+    ]);
+  });
+
+  it('keeps a struct that only a variable or an initializer of a built module names', () => {
+    const m = moduleOf(`let k: f32 = 1.;\n${FRAGMENT} { return vec4f(k + p.x); }`);
+    const f32: ShaderType = { kind: 'scalar', scalar: 'f32' };
+    const type: ShaderType = { kind: 'struct', name: 'P' };
+    const value: Expr = {
+      op: 'member',
+      type: f32,
+      field: 'a',
+      base: { op: 'construct', type, args: [{ op: 'lit', type: f32, value: 1 }] },
+    };
+    const built = { ...m, structs: [{ name: 'P', fields: [{ name: 'a', type: f32 }] }] };
+    const [k] = m.vars!;
+    const constant = { name: 'c', type: f32, wgslValue: 0, cpuValue: 0, valueExpr: value };
+    for (const reading of [
+      { ...built, vars: [{ ...k!, type, init: undefined }] },
+      { ...built, vars: [{ ...k!, init: value }] },
+      { ...built, consts: [constant] },
+    ])
+      expect(dropUnreadStructs(reading).structs).toHaveLength(1);
+    expect(dropUnreadStructs(built).structs).toEqual([]);
+  });
+
+  it('keeps every struct of a module that the host joins to its own text', () => {
+    const m = moduleOf(`export interface P { x: f32 }
+export function lib(a: f32): f32 { const q: P = { x: a }; return q.x * q.x; }`);
+    expect(structsIn(emitModule(m, { plugins: [prune()] }))).toEqual(['P']);
   });
 });

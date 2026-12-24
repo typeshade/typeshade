@@ -23,7 +23,7 @@ import { spellModule } from './passes/spell-names.js';
 import { inheritSpellings, spellingsOf } from './spelling-plan.js';
 import { CPU_ONLY_IDS } from './cpu-only-ids.js';
 import { oncePerNeed } from './emit/once-per-need.js';
-import { applyIRPlugins, applyTextPlugins, finishIRPlugins } from './emit/plugins.js';
+import { applyTextPlugins, declaredModule, runIRPlugins } from './emit/plugins.js';
 import { integerCastOf } from './ir/cast-of.js';
 import type { StageSink } from './emit/lower-timed.js';
 
@@ -673,9 +673,8 @@ export function textOf(
   be: Backend,
   opts?: EmitOptions,
 ): string {
-  return (
-    directiveHeader(be, m) + applyTextPlugins(assembleLowered(lowered, be, opts?.parens), opts)
-  );
+  const text = assembleLowered(declaredModule(lowered, opts), be, opts?.parens);
+  return directiveHeader(be, m) + applyTextPlugins(text, opts);
 }
 
 export function loweredWithPlugins(
@@ -686,7 +685,7 @@ export function loweredWithPlugins(
 ): ModuleDecl {
   const authoredLowered = lowerForBackend(m, be, level, opts?.fp64Flavor);
   return inheritSpellings(
-    finishIRPlugins(applyIRPlugins(authoredLowered, opts), opts, {
+    runIRPlugins(authoredLowered, opts, {
       target: be.id,
       fragment: false,
     }),
@@ -716,7 +715,7 @@ export function emitModuleFragment(
   // `declares` names what the text declares, so it reads the spelled module (Proposal 0070, C3).
   const lowered = spelledFor(
     inheritSpellings(
-      finishIRPlugins(applyIRPlugins(authoredLowered, opts), opts, {
+      runIRPlugins(authoredLowered, opts, {
         target: be.id,
         fragment: true,
       }),

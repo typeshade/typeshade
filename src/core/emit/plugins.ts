@@ -1,10 +1,18 @@
-import type { ModuleDecl } from '../ir/index.js';
-import type { EmitOptions, EmitPlugin } from '../emit.js';
+// Implements: Rule 1.3 (docs/language-design.md; traced in reqs/).
 
-export function applyIRPlugins(lowered: ModuleDecl, opts?: EmitOptions): ModuleDecl {
+import type { ModuleDecl } from '../ir/nodes.js';
+import type { EmitOptions, EmitPlugin } from '../emit.js';
+import { typeConstantFloats } from '../backends/wgsl/typed-constants.js';
+import { inheritSpellings } from '../spelling-plan.js';
+
+export function applyIRPlugins(
+  lowered: ModuleDecl,
+  opts?: EmitOptions,
+  target?: string,
+): ModuleDecl {
   let m = lowered;
-  for (const p of opts?.plugins ?? []) if (p.transformIR) m = p.transformIR(m);
-  return m;
+  for (const p of opts?.plugins ?? []) if (p.transformIR) m = inheritSpellings(p.transformIR(m), m);
+  return target === 'wgsl' && m !== lowered ? typeConstantFloats(m) : m;
 }
 
 export function applyTextPlugins(code: string, opts?: EmitOptions): string {
@@ -32,5 +40,24 @@ export function finishIRPlugins(
   let m = lowered;
   for (const p of plugins) if (p.finishIR) m = p.finishIR(m, site, plugins);
   for (const p of plugins) p.finished?.(m);
+  return m;
+}
+
+export function runIRPlugins(
+  lowered: ModuleDecl,
+  opts: EmitOptions | undefined,
+  site: EmitSite,
+): ModuleDecl {
+  return finishIRPlugins(applyIRPlugins(lowered, opts, site.target), opts, site);
+}
+
+export interface DeclaringPlugin extends EmitPlugin {
+  readonly declared?: (lowered: ModuleDecl) => ModuleDecl;
+}
+
+export function declaredModule(lowered: ModuleDecl, opts?: EmitOptions): ModuleDecl {
+  let m = lowered;
+  for (const p of (opts?.plugins ?? []) as readonly DeclaringPlugin[])
+    m = inheritSpellings(p.declared?.(m) ?? m, m);
   return m;
 }

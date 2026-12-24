@@ -286,6 +286,7 @@ An import the compiler does not follow must be refused with `TS8072`, on the imp
   - `foldedNamer` in `src/core/passes/kernel-lower/folded-names.ts` for a folded value of a kernel's CPU tail, which takes a spelling that no parameter (a Set or Map parameter too) or local of the function has, pinned by `src/compiler/ts/kernel-tail-names.test.ts` (issue #2228);
   - `namesVisibleIn` and `freshTemp` in `src/core/passes/fresh-names.ts` for an optimizer temporary (`_cse0`, `_lc0`, `_licm0`, `_gv0`) that must not take an authored name, pinned by `src/core/passes/fresh-names.test.ts`, `src/core/temporary-names.test.ts`, `src/core/temporary-name-families.test.ts` and `src/compiler/ts/kernel-temporary-names.test.ts` (issue #2140);
   - `splitLocalArrays` in `src/core/passes/opt/sroa.ts` for the local of an element of a split array (`xs_0`), which takes `xs_0_e` where a declaration of the module or of the function has the name, pinned by `src/core/passes/opt/sroa-names.test.ts` (issue #3225);
+  - `splitLocalStructs` in `src/core/passes/opt/sroa/structs.ts` for the local of a field of a split object (`r_a`), which takes `r_a_e` where a declaration of the module or of the function has the name, pinned by `src/core/passes/opt/sroa/structs.test.ts` (issue #3254);
   - `linkProgram` in `src/compiler/ts/link.ts` for names shared by a program's files (Rule 3.9), pinned by `src/compiler/ts/link.test.ts`.
 
 ### 3.4. Reserved words
