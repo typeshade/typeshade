@@ -47,6 +47,20 @@ export const clearUnder = (s: State, root: Tracked, prefix: string): State => {
 
 export type State = ReadonlyMap<Tracked, Narrowing> | null;
 
+export interface Facts {
+  readonly t: ReadonlyMap<Tracked, number>;
+  readonly f: ReadonlyMap<Tracked, number>;
+}
+
+export interface Target {
+  readonly label: string | undefined;
+  readonly loop: boolean;
+  readonly breaks: State[];
+  readonly continues: State[];
+}
+
+export const NO_FACTS: Facts = { t: new Map(), f: new Map() };
+
 const same = (a: Narrowing, b: Narrowing): boolean =>
   a === b ||
   (typeof a === 'object' &&

@@ -80,24 +80,13 @@ import {
   refined,
   sameStates,
   type Narrowing,
+  NO_FACTS,
+  type Facts,
+  type Target,
   type Tracked,
   type State,
 } from './narrowing/state.js';
 export { isStale, type Narrowing } from './narrowing/state.js';
-
-interface Facts {
-  readonly t: ReadonlyMap<Tracked, number>;
-  readonly f: ReadonlyMap<Tracked, number>;
-}
-
-interface Target {
-  readonly label: string | undefined;
-  readonly loop: boolean;
-  readonly breaks: State[];
-  readonly continues: State[];
-}
-
-const NO_FACTS: Facts = { t: new Map(), f: new Map() };
 
 const tables = fileRunTable<ReadonlyMap<Node, Narrowing>>();
 
