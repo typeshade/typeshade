@@ -9,8 +9,10 @@ import type {
   SourceFile,
 } from 'typescript/ast';
 import {
+  findAncestor,
   isClassDeclaration,
   isClassElement,
+  isClassLikeDeclaration,
   isConstructorDeclaration,
   isIdentifier,
   isInterfaceDeclaration,
@@ -138,24 +140,35 @@ export function linesThrough(
   });
 }
 
-export const isStatic = (member: Node): boolean =>
+const isStatic = (member: Node): boolean =>
   isClassElement(member) && isStaticMember(member as ClassElement);
 
-export function nearest<N extends Node>(
+export function nearest(
   levels: readonly Level[],
   name: string,
-  isWanted: (member: Node) => member is N,
-): readonly N[] {
-  const held = levels.map((level) => (membersOf(level).get(name) ?? []).filter(isWanted));
-  const first = (wantsStatic: boolean): readonly N[] =>
-    held
-      .map((members) => members.filter((m) => isStatic(m) === wantsStatic))
-      .find((members) => members.length > 0) ?? [];
-  return [...first(false), ...first(true)];
+  wantsStatic: boolean,
+  isStop: (member: Node) => boolean,
+): readonly Node[] {
+  for (const level of levels) {
+    const held = membersOf(level).get(name) ?? [];
+    const stops = held.filter((m) => isStatic(m) === wantsStatic && isStop(m));
+    if (stops.length > 0) return stops;
+  }
+  return [];
 }
 
-export const memberOf = (owner: Owner, name: string): readonly Node[] =>
-  nearest(lineOf(owner).levels, name, (_): _ is Node => true);
+export function memberOf(owner: Owner, name: string): readonly Node[] {
+  const { levels } = lineOf(owner);
+  return [false, true].flatMap((wantsStatic) => nearest(levels, name, wantsStatic, () => true));
+}
+
+export function inStaticMember(at: Node): boolean {
+  const member = findAncestor(
+    at,
+    (n): n is ClassElement => isClassElement(n) && isClassLikeDeclaration(n.parent),
+  );
+  return member !== undefined && isStatic(member);
+}
 
 export function extending(owner: ClassDeclaration): readonly ClassDeclaration[] {
   const classes = ownersIn(owner.getSourceFile()).filter(isClassDeclaration);

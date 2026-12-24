@@ -236,6 +236,22 @@ describe('what the method of the mixin does is seen', () => {
         user('M(A)', 'super'),
       ],
     ],
+    [
+      'a field that holds a function, over a static of the base',
+      [
+        'class A { p: P = new P(); static v(): void {} }',
+        'class D extends A { v = (): void => { this.p = new P(); }; u(): f32 ' +
+          '{ const k = this.p; k.a = 5.; this.v(); return k.a * 10. + this.p.a; } }',
+      ],
+    ],
+    [
+      'a field of the mixin that holds a function, over a static of the base',
+      [
+        'class A { p: P = new P(); static v(): void {} }',
+        mixin('M', 'v = (): void => { this.p = new P(); };'),
+        user('M(A)', 'this'),
+      ],
+    ],
   ] as const)('refuses a name of an object that a call replaces: %s', (_, classes) => {
     bothRefuse(
       program([P, ...classes], 'new D().u()'),

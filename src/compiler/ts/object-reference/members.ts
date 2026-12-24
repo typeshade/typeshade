@@ -34,7 +34,7 @@ import {
   baseNameOf,
   everyLevel,
   extending,
-  isStatic,
+  inStaticMember,
   lineOf,
   linesThrough,
   memberOf,
@@ -131,24 +131,41 @@ export function constructorsOf(made: Expression): readonly ConstructorDeclaratio
   return [];
 }
 
-export function mayRun(
+interface Reached {
+  readonly running: readonly Running[];
+  readonly isCertain: boolean;
+}
+
+export function mayReach(receiver: Expression, name: string, kind: Kind, reader: Reader): Reached {
+  const isRunning = (m: Node): m is Running => isKind(m, kind) && (m as Running).body !== undefined;
+  const isSuper = receiver.kind === SyntaxKind.SuperKeyword;
+  const isStop = (m: Node): boolean => isRunning(m) || (!isSuper && !isBodyless(m));
+  const wantsStatic =
+    (isSuper || receiver.kind === SyntaxKind.ThisKeyword) && inStaticMember(receiver);
+  const lines = linesOf(receiver, reader)?.map(({ levels, isWhole }) => {
+    const found = nearest(levels, name, wantsStatic, isStop);
+    return { found, isKnown: isWhole || found.length > 0 };
+  });
+  const isKnown = lines?.every((line) => line.isKnown) === true;
+  const found = isKnown
+    ? lines!.flatMap((line) => line.found)
+    : everyLevel(reader.sourceFile).flatMap((c) => membersOf(c).get(name) ?? []);
+  return {
+    running: [...new Set(found.filter(isRunning))],
+    isCertain: isKnown || lines === undefined,
+  };
+}
+
+export const mayRun = (
   receiver: Expression,
   name: string,
   kind: Kind,
   reader: Reader,
-): readonly Running[] {
-  const isRunning = (m: Node): m is Running => isKind(m, kind) && (m as Running).body !== undefined;
-  const runningOn = (line: Line): readonly Running[] | undefined => {
-    const found = nearest(line.levels, name, isRunning);
-    return line.isWhole || found.some((m) => !isStatic(m)) ? found : undefined;
-  };
-  const lines = linesOf(receiver, reader)?.map(runningOn);
-  const running =
-    lines === undefined || lines.includes(undefined)
-      ? everyLevel(reader.sourceFile).flatMap((c) => membersOf(c).get(name) ?? [])
-      : lines.flatMap((line) => line!);
-  return [...new Set(running.filter(isRunning))];
-}
+): readonly Running[] => mayReach(receiver, name, kind, reader).running;
+
+const isBodyless = (m: Node): boolean =>
+  (isMethodDeclaration(m) || isGetAccessorDeclaration(m) || isSetAccessorDeclaration(m)) &&
+  m.body === undefined;
 
 function linesOf(receiver: Expression, reader: Reader): readonly Line[] | undefined {
   const sf = reader.sourceFile;
