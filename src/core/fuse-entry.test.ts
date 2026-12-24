@@ -25,7 +25,9 @@ import { resolve } from 'node:path';
 import { compile } from '../compiler/ts/compile.js';
 import { hostFace } from '../compiler/ts/host-face.js';
 import { emitModule, emitModuleAt, lowerWgsl } from './backends/wgsl.js';
-import { fusedFor, uniformFor, type Fused } from './fuse-entry.js';
+import { fusedFor, type Fused } from './fuse-entry.js';
+import { uniformFor } from './fuse-entry/uniform.js';
+import { FP64_PASSES } from './passes/fp64-passes.js';
 import { assignSlots, groupCalls, type GroupCall } from './fuse-group.js';
 import type { KernelFace } from './host-kernel.js';
 import type { ModuleDecl } from './ir/nodes.js';
@@ -524,6 +526,8 @@ function together(
   const fused = fusedFor(
     steps.map((_, m) => ({ k: calls[m]!.k, slots: slots[m]! })),
     arrays.flatMap((a, at) => (held.includes(a as Arr) ? [at] : [])),
+    'float',
+    FP64_PASSES,
   );
   if ('none' in fused) throw new Error(fused.none);
   const store = cloneStore(init);
@@ -1557,8 +1561,8 @@ describe('the entry', () => {
       const calls = d.steps.map((s) => groupCall(s, d.init));
       const { slots } = assignSlots(calls);
       const members = d.steps.map((_, m) => ({ k: calls[m]!.k, slots: slots[m]! }));
-      const float = fusedFor(members) as Fused;
-      const integer = fusedFor(members, [], 'integer') as Fused;
+      const float = fusedFor(members, [], 'float', FP64_PASSES) as Fused;
+      const integer = fusedFor(members, [], 'integer', FP64_PASSES) as Fused;
       expect('none' in integer).toBe(false);
       expect(integer).not.toBe(float);
       expect(float.entry.wgsl).toMatch(/var _fp64: texture_2d<f32>/);
@@ -1568,8 +1572,8 @@ describe('the entry', () => {
       for (const entry of [integer.entry, ...(integer.reduce ? [integer.reduce.fold] : [])])
         expect(entry.bindings.find((x) => x.name === '_fp64')).toBeUndefined();
       // Each flavor's entry is built once for its shape.
-      expect(fusedFor(members, [], 'integer')).toBe(integer);
-      expect(fusedFor(members)).toBe(float);
+      expect(fusedFor(members, [], 'integer', FP64_PASSES)).toBe(integer);
+      expect(fusedFor(members, [], 'float', FP64_PASSES)).toBe(float);
     }
   });
 

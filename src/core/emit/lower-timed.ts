@@ -3,7 +3,8 @@ import type { ModuleDecl } from '../ir/nodes.js';
 import { assertBuiltins, assertCaps } from '../passes/required-caps.js';
 import { settleConstExprs } from '../passes/const-expr.js';
 import { lowerEmptyStructs } from '../passes/empty-struct.js';
-import { fp64Lower, hoistGuardFetch, type Fp64Flavor } from '../passes/fp64-lower.js';
+import type { Fp64Flavor } from '../passes/fp64-lower.js';
+import type { Fp64Passes } from './lower.js';
 import { lowerModule } from '../passes/match-lower.js';
 import { autoVars, optimizeAt, type OptLevel } from '../passes/opt/index.js';
 import { restructureCalls } from '../passes/restructure-calls.js';
@@ -30,6 +31,7 @@ const stageTimer =
   };
 
 export function lowerTimed(
+  fp64: Fp64Passes,
   m: ModuleDecl,
   authored: ModuleDecl,
   be: Backend,
@@ -53,7 +55,7 @@ export function lowerTimed(
     level === undefined || level === 'O2' ? storageLoadReuse(restructured) : restructured,
   );
   const f64 = step('fp64Lower', () =>
-    fp64Lower(cached, fp64Flavor ? { flavor: fp64Flavor } : undefined),
+    fp64.lower(cached, fp64Flavor ? { flavor: fp64Flavor } : undefined),
   );
   const composite = step('selectComposite', () => selectComposite(f64));
   const empty = step('lowerEmptyStructs', () => lowerEmptyStructs(composite));
@@ -65,6 +67,6 @@ export function lowerTimed(
     level === undefined ? be.optimize(lowered) : optimizeAt(lowered, level),
   );
   const settled = step('settleConstExprs', () => settleConstExprs(optimized));
-  const guarded = step('hoistGuardFetch', () => hoistGuardFetch(settled));
+  const guarded = step('hoistGuardFetch', () => fp64.hoistGuard(settled));
   return step('postLower', () => (be.postLower === undefined ? guarded : be.postLower(guarded)));
 }

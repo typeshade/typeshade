@@ -1,7 +1,8 @@
 // Verifies: Rule 11.13 (docs/language-design.md; traced in reqs/).
 import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { typeshade } from './vite.js';
 import {
   dropFusePlanner,
@@ -30,6 +31,7 @@ interface Chunk extends BundleEntry {
   isEntry: boolean;
   imports: string[];
   dynamicImports: string[];
+  moduleIds?: string[];
 }
 
 const chunk = (fileName: string, facade: string | null, more: Partial<Chunk> = {}): Chunk => ({
@@ -93,6 +95,29 @@ describe('a build in which no module outside the package mentions fuse', () => {
     expect(main.dynamicImports).toEqual(['fuse-inorder-B.js', 'gl-C.js']);
   });
 
+  it('finds a planner chunk that another chunk imports from, and keeps one the host also needs', () => {
+    const shared = (mainImports: string[]): Record<string, Chunk> => ({
+      'main.js': chunk('main.js', '/app/main.ts', {
+        isEntry: true,
+        code: 'import("./p-A.js"); import("./fuse-inorder-B.js");',
+        imports: mainImports,
+        dynamicImports: ['p-A.js', 'fuse-inorder-B.js'],
+      }),
+      'p-A.js': chunk('p-A.js', null, {
+        moduleIds: ['/pkg/src/core/fuse-plan.ts'],
+        dynamicImports: ['f64-C.js'],
+      }),
+      'f64-C.js': chunk('f64-C.js', null, { imports: ['p-A.js'] }),
+      'fuse-inorder-B.js': chunk('fuse-inorder-B.js', '/pkg/src/core/fuse-inorder.ts'),
+    });
+    const alone = shared([]);
+    expect(dropFusePlanner(alone)).toBe(true);
+    expect(Object.keys(alone).sort()).toEqual(['fuse-inorder-B.js', 'main.js']);
+    const needed = shared(['p-A.js']);
+    expect(dropFusePlanner(needed)).toBe(false);
+    expect(Object.keys(needed)).toContain('p-A.js');
+  });
+
   it('keeps the bundle as it is when it holds no in-order executor or no planner', () => {
     const only: Record<string, Chunk> = {
       'main.js': chunk('main.js', '/app/main.ts', {
@@ -115,7 +140,10 @@ interface Output {
   }[];
 }
 
-async function builtWith(source: string): Promise<Output['output']> {
+async function builtWith(
+  source: string,
+  options: { readonly preload?: boolean; readonly minify?: false | undefined } = {},
+): Promise<Output['output']> {
   const { build } = await import('vite');
   const dir = tempDir();
   writeFileSync(join(dir, 'main.ts'), source);
@@ -131,7 +159,12 @@ async function builtWith(source: string): Promise<Output['output']> {
         'typeshade/fuse': join(import.meta.dirname, 'fuse.ts'),
       },
     },
-    build: { write: false, rollupOptions: { input: join(dir, 'main.ts') } },
+    build: {
+      write: false,
+      modulePreload: options.preload === false ? false : undefined,
+      minify: options.minify ?? 'esbuild',
+      rollupOptions: { input: join(dir, 'main.ts') },
+    },
   })) as unknown as Output | Output[];
   return (Array.isArray(out) ? out[0]! : out).output;
 }
@@ -153,7 +186,33 @@ console.log(await fuse(() => undefined), device);
 
 const DEFERRED = /import\(["']\.\/([^"']+\.js)["']\)/g;
 
+const HOST_RUNNING_AN_UNMENTIONED_SCOPE = `import { createDevice } from 'typeshade/runtime';
+const device = await createDevice();
+(globalThis as Record<string, unknown>).scopeReport = device['fu' + 'se'](() => undefined);
+`;
+
 describe('a Vite build of a host that imports the runtime', () => {
+  for (const [name, minify] of [
+    ['as it builds', undefined],
+    ['unminified', false],
+  ] as const)
+    it(`runs a scope in order in a build that dropped the planner, ${name}`, async () => {
+      const files = await builtWith(HOST_RUNNING_AN_UNMENTIONED_SCOPE, { preload: false, minify });
+      const dir = tempDir();
+      for (const f of files) {
+        const file = join(dir, f.fileName);
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(
+          file.replace(/\.js$/, '.mjs'),
+          (f.code ?? '').replace(/\.js(["'`])/g, '.mjs$1'),
+        );
+      }
+      const main = files.find((f) => /main-/.test(f.fileName))!;
+      await import(pathToFileURL(join(dir, main.fileName.replace(/\.js$/, '.mjs'))).href);
+      const report = (globalThis as Record<string, unknown>).scopeReport;
+      expect(await (report as Promise<unknown>)).toMatchObject({ inOrder: true });
+    });
+
   it('ships no planner chunk when the host never mentions fuse, and every deferred import resolves', async () => {
     const files = await builtWith(HOST_WITHOUT_SCOPE);
     const names = files.map((f) => f.fileName.split('/').pop()!);

@@ -49,7 +49,7 @@ import {
 import { Reader, eachOwn } from '../source-types.js';
 import { fileFunctionNamed } from '../file-function.js';
 import { functionsRunBy } from './held-functions.js';
-import { constructorsOf, mayRun } from './members.js';
+import { constructorsOf, mayReach } from './members.js';
 import { CALLBACK_METHODS } from './callback-methods.js';
 import { heldValues } from './held-values.js';
 import { bare } from './places.js';
@@ -76,10 +76,11 @@ function membersCalled(callee: PropertyAccessExpression): readonly Callee[] {
   const file = fileFunctionNamed(callee);
   if (file !== undefined) return [file];
   const reader = new Reader(callee.getSourceFile());
-  const methods = mayRun(callee.expression, callee.name.text, 'method', reader).filter(
-    (m): m is MethodDeclaration => isMethodDeclaration(m) && m.body !== undefined,
-  );
-  return methods.length > 0 ? methods : heldInField(callee.name.text, callee.getSourceFile());
+  const reached = mayReach(callee.expression, callee.name.text, 'method', reader);
+  const methods = reached.running.filter(isMethodDeclaration);
+  return methods.length > 0 && reached.isCertain
+    ? methods
+    : [...methods, ...heldInField(callee.name.text, callee.getSourceFile())];
 }
 
 export function functionsGivenBy(value: Expression): readonly Callee[] {

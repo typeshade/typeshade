@@ -31,7 +31,7 @@ import {
 import { pushDiag } from './push-diag.js';
 import { emptyContractCall, methodOrFirst } from '../../tagged/dispatch.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
-import { noStaticFunction, staticOnValue } from './static-messages.js';
+import { noStaticFunction, replacedStaticText, staticOnValue } from './static-messages.js';
 import { memberNameOf } from '../../structs/field-function.js';
 import { methodAtRunTime } from './run-time-copies.js';
 import { emittedCallee } from '../../emitted-callee.js';
@@ -176,8 +176,9 @@ function lowerStaticSuperCall(
       diagnostics,
       sourceFile,
       callee,
-      `Nothing above this class declares a static function "${member}", so "super.${member}" ` +
-        `names no body.`,
+      replacedStaticText(member, scope) ??
+        `Nothing above this class declares a static function "${member}", so "super.${member}" ` +
+          `names no body.`,
     );
     return undefined;
   }

@@ -36,6 +36,9 @@ import { fuse, type FuseReport, type FuseScope } from './fuse.js';
 import { buildPlan, ScratchState } from './core/fuse-plan.js';
 import { configure, kernelQueue, residentState } from './core/resident.js';
 import { fuseSlot } from './core/fuse-scope.js';
+import { fusedFor } from './core/fuse-entry.js';
+import { fp64Source } from './core/fuse-f64.js';
+import { FP64_PASSES } from './core/passes/fp64-passes.js';
 import type { Resident } from './core/resident.js';
 import type { Buffer } from './runtime/resource.js';
 import type { f32, i32, vec4f } from './runtime/host-types.js';
@@ -894,6 +897,7 @@ function fakeGpu(options: FakeOptions = {}) {
       : {}),
     createBindGroupLayout: () => ({}),
     createPipelineLayout: () => ({}),
+    createTexture: () => ({ createView: () => ({}), destroy: () => {} }),
     createBuffer: (d: { size: number; usage: number }) => buffer(d.size, d.usage),
     createQuerySet: (d: { count: number }) => {
       if (options.noQuerySet) throw new Error('no query set');
@@ -922,6 +926,7 @@ function fakeGpu(options: FakeOptions = {}) {
       return fails ? { message: options.validation! } : null;
     },
     queue: {
+      writeTexture: () => {},
       writeBuffer: (b: { record?: MadeBuffer }, at: number, data: ArrayBuffer) => {
         writeCount++;
         if (b.record === undefined) return;
@@ -7214,5 +7219,128 @@ describe('a scope run in order against the planned scope (change 0196, Rule 11.1
       webgl.context = null;
       configure({});
     }
+  });
+});
+
+describe('a fused group with an f64 on a recording device loads the f64 code first', () => {
+  const realLoad = fp64Source.load;
+  afterEach(() => {
+    fp64Source.load = realLoad;
+  });
+
+  const F64_OPS = `"use typeshade";
+export function addd(out: array<f64>, a: array<f64>, b: array<f64>) {
+  for (let i: u32 = 0; i < out.length; i++) {
+    out[i] = a[i] + b[i];
+  }
+}
+export function muld(out: array<f64>, a: array<f64>, b: array<f64>) {
+  for (let i: u32 = 0; i < out.length; i++) {
+    out[i] = a[i] * b[i];
+  }
+}
+`;
+  const built = hostFace(F64_OPS, {
+    fileName: '/app/f64.shade.ts',
+    runtime: RUNTIME,
+    fuse: true,
+  });
+  type F64 = Record<'addd' | 'muld', Call>;
+  const loadF64 = async (): Promise<F64> => (await loadCode(built.code!)) as unknown as F64;
+  const doubles = (...xs: number[]) => array(Float64Array.of(...xs));
+
+  async function chainOf(m: F64): Promise<FuseReport> {
+    const [t, out] = [doubles(0, 0), doubles(0, 0)];
+    const [a, b, c] = [doubles(1 / 3, 2), doubles(1e-9, 3), doubles(5, 7)];
+    return fuse(() => {
+      void m.addd(t, a, b);
+      void m.muld(out, t, c);
+    });
+  }
+
+  async function apartShaders(m: F64): Promise<string[]> {
+    const gpu = fakeGpu();
+    const [t, out] = [doubles(0, 0), doubles(0, 0)];
+    await done(m.addd(t, doubles(1, 2), doubles(3, 4)));
+    await done(m.muld(out, t, doubles(5, 6)));
+    return gpu.shaders;
+  }
+
+  it('runs the group as one dispatch of the entry the f64 pass builds', async () => {
+    let loads = 0;
+    fp64Source.load = () => {
+      loads++;
+      return realLoad();
+    };
+    const m = await loadF64();
+    const gpu = fakeGpu();
+    const report = await chainOf(m);
+    expect(loads).toBe(1);
+    expect(report.groups).toMatchObject([{ calls: ['addd', 'muld'], fused: true, dispatches: 1 }]);
+    expect(gpu.flow).toEqual(['dispatch 1 1 1', 'submit']);
+    const faces = built.exports!.flatMap((e) => (e.kind === 'kernel' ? [e.face] : []));
+    const eager = fusedFor(
+      [
+        { k: faces[0]!, slots: [0, 1, 2] },
+        { k: faces[1]!, slots: [3, 0, 4] },
+      ],
+      [],
+      'float',
+      FP64_PASSES,
+    );
+    if ('none' in eager) throw new Error(eager.none);
+    expect(gpu.shaders).toEqual([eager.entry.wgsl]);
+  });
+
+  it('finishes two scopes made while the first load is pending', async () => {
+    let release!: () => void;
+    let asked!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const loading = new Promise<void>((r) => (asked = r));
+    let loads = 0;
+    fp64Source.load = async () => {
+      loads++;
+      asked();
+      await gate;
+      return realLoad();
+    };
+    const m = await loadF64();
+    const gpu = fakeGpu();
+    const first = chainOf(m);
+    const second = chainOf(m);
+    await loading;
+    expect(gpu.flow).toEqual([]);
+    release();
+    for (const report of await Promise.all([first, second]))
+      expect(report.groups).toMatchObject([{ calls: ['addd', 'muld'], fused: true }]);
+    expect(loads).toBe(1);
+    expect(gpu.flow).toEqual(['dispatch 1 1 1', 'submit', 'dispatch 1 1 1', 'submit']);
+    expect(gpu.shaders).toHaveLength(1);
+  });
+
+  it('runs the calls apart when the load rejects, says why, and fuses in a later scope', async () => {
+    const m = await loadF64();
+    const apartWgsl = await apartShaders(await loadF64());
+    fp64Source.load = () => Promise.reject(new Error('offline'));
+    const failed = fakeGpu();
+    const report = await chainOf(m);
+    expect(report.groups).toMatchObject([
+      { calls: ['addd'], fused: false, dispatches: 1 },
+      {
+        calls: ['muld'],
+        fused: false,
+        dispatches: 1,
+        why: 'addd and muld run as two dispatches because the fused entry could not be built: the code for f64 did not load (offline)',
+      },
+    ]);
+    expect(report).toMatchObject({ dispatches: 2, submissions: 1 });
+    expect(failed.flow).toEqual(['dispatch 1 1 1', 'dispatch 1 1 1', 'submit']);
+    expect(failed.shaders).toEqual(apartWgsl);
+
+    fp64Source.load = realLoad;
+    const gpu = fakeGpu();
+    const later = await chainOf(m);
+    expect(later.groups).toMatchObject([{ calls: ['addd', 'muld'], fused: true, dispatches: 1 }]);
+    expect(gpu.flow).toEqual(['dispatch 1 1 1', 'submit']);
   });
 });
