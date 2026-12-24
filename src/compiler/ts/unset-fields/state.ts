@@ -1,4 +1,18 @@
-import { either, keyOf, type Shape } from './shape.js';
+import {
+  either,
+  keyOf,
+  mapParts,
+  withoutTags,
+  withStaleCopies,
+  type Shape,
+  type Unset,
+} from './shape.js';
+
+function copiesIn(s: Shape, isItself: boolean, object: string, field: string, stale: Unset): Shape {
+  return isItself
+    ? mapParts(s, (part) => withStaleCopies(part, object, field, stale))
+    : withStaleCopies(s, object, field, stale);
+}
 
 export class State {
   private constructor(
@@ -37,8 +51,26 @@ export class State {
     for (const [n, shape] of other.globals) this.globals.set(n, shape);
   }
 
+  markCopies(
+    object: string,
+    field: string,
+    itself: string,
+    stale: (variable: string | undefined) => Unset,
+  ): void {
+    for (const names of [this.locals, this.globals])
+      for (const [n, shape] of names)
+        names.set(
+          n,
+          copiesIn(shape, n === itself, object, field, stale(n === itself ? undefined : n)),
+        );
+  }
+
+  forget(object: string): void {
+    for (const [n, shape] of this.globals) this.globals.set(n, withoutTags(shape, object));
+  }
+
   get leavesUnset(): boolean {
-    return [...this.globals.values()].some((shape) => shape !== 'set');
+    return [...this.globals.values()].some((shape) => withoutTags(shape) !== 'set');
   }
 
   allSet(): State {

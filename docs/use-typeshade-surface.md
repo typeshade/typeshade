@@ -5635,7 +5635,9 @@ reading a field of the base it was mixed over.
 wins**: the class over every mixin, an outer mixin over an inner one, silently, the way a
 subclass method overrides a base's. Two FIELDS of that name written with different types are the
 one case that is not an override but a change of layout, and it is reported: picking either
-silently would change what the other's code reads.
+silently would change what the other's code reads. Two constructors, one in a mixin and one in the
+class or in an outer mixin, are not supported yet (TS8099), unless the one of the mixin only hands
+its parameters to `super(…)`.
 
 **`super.m()`, `super.x` and `super.x = v` name the next class outwards that has the member**, mixins
 included: from the class, the outermost mixin first; from a mixin, the one inside it, then the base.
@@ -5649,7 +5651,9 @@ those of each mixin from the inner one out, then those of the class. So `c: f32 
 mixin reads what the constructor of the base set. An initializer that an outer declaration of the
 same field replaces runs too. The rules of §26 for a field with no value yet hold for a mixin as for
 a class (TS8035): a read of a field that a later step gives, a private method that a base
-constructor reaches too early, and a field declared again with no value (`b!: f32`).
+constructor reaches too early, and a field declared again with no value (`b!: f32`). A field that
+holds a function is refused too where an earlier step calls it: `m: f32 = this.f(1.)` of a mixin,
+under a class that declares `f = (q: f32): f32 => q + 2.` again.
 
 **Refused, each in one sentence.** A function whose body is more than one `return` of a class,
 since there is no run time for the rest of it to happen in; a call to a function this file does
