@@ -6,9 +6,12 @@ import { isConstEvaluableMathFn } from '../math-alias.js';
 import { foldIntLit, intElemOf, wrapInt } from '../../../core/passes/opt/expr-utils.js';
 import { castOf } from '../../../core/ir/cast-of.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
+import { writtenNumber } from '../settled-written.js';
 
 export function foldConstNumber(expr: Expr, scope: LoweringScope): number | undefined {
   if (expr.op === 'lit' && typeof expr.value === 'number') return expr.value;
+  const written = writtenNumber(expr);
+  if (written !== undefined && Number.isFinite(written)) return written;
   if (expr.op === 'unop') {
     const x = foldConstNumber(expr.a, scope);
     if (x === undefined) return undefined;

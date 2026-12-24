@@ -592,13 +592,15 @@ export function tint(i: i32): vec4 {
 
 The value must be constant: a literal, a constant declared earlier in the file, a
 constructor over those, arithmetic over those, or a math builtin over those
-(`const K: f32 = sin(1.)`). A constant read in a function is a name the editor resolves, so
-a renamed or misspelt constant is an error at every use site.
+(`const K: f32 = sin(1.)`). An expression that holds only written numbers has the value that
+TypeScript gives, rounded to `f32` once, in a constant and in a function: `floor(0.7 / 0.1)` is 6. A
+constant read in a function is a name the editor resolves, so a renamed or misspelt constant is an
+error at every use site.
 
 An `f64` constant is also allowed: `const TAU: f64 = 2 * Math.PI` folds to a double for
 the CPU and a literal pair for the GPU. Its permitted builtin calls fold at compile time too. A
 vector, a matrix, a list and a struct of doubles fold in the same way, component by component.
-Written `f32` conversions and `f32` operations retain their rounding boundaries; an earlier
+A written `f32(...)` rounds, and so does each operation with an operand of type `f32`; an earlier
 `f32` constant supplies its recorded compile-time value rounded to `f32`, which need not be
 the value of its retained GPU builtin expression. Section 12 of
 `docs/use-typeshade-surface.md` gives the precision rules and the finite-pair range limit.

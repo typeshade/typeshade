@@ -3,6 +3,7 @@ import { mapChildren } from '../../core/ir/visit.js';
 import { exprHasF64, holdsF64 } from '../../core/passes/fp64-lower/usage.js';
 import type { LoweringScope } from './context.js';
 import { doubleValue, fitsF32Range, literalOf, type ValueOf } from './double-value.js';
+import { convertedLit } from './typed-float-lit.js';
 
 const constantsOf = (scope: LoweringScope): ValueOf =>
   function valueOf(ref) {
@@ -23,7 +24,10 @@ export function foldDoubles(expr: Expr, scope: LoweringScope): Expr | undefined 
     if (e.op === 'lit' || !exprHasF64(e)) return e;
     if (holdsF64(e.type) || convertsDoubles(e)) {
       const value = doubleValue(e, valueOf);
-      if (value !== undefined && fitsF32Range(value)) return literalOf(value, e.type);
+      if (value !== undefined && fitsF32Range(value)) {
+        const literal = literalOf(value, e.type);
+        return holdsF64(e.type) ? literal : convertedLit(literal);
+      }
       isConstant &&= value !== undefined;
     }
     return mapChildren(e, folded);

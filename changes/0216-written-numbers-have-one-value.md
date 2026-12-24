@@ -1,7 +1,7 @@
 ---
 id: '0216'
 title: An expression of written numbers has one value in every place and on every target
-status: accepted
+status: implemented
 rules:
   - '5.1'
   - '5.6'
@@ -40,7 +40,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0216`, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                                |
+| Identity and status           | Change proposal `0216`, `status: implemented`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                             |
 | Date and attribution          | Drafted 2026-12-23 UTC by a Claude agent, in the session that delivered pull request #2801. Revised by the same agent after each independent review. The dates are dates of authorship.                                                                                                                                                                                                                                                                              |
 | Request source                | The owner answered "추천대로" on 2026-12-23 to two recommendations of that session's report. The first was to give the `f32(…)` arithmetic of a module constant the value that it has in a function. The second review showed that this alone leaves two values. This text is wider: it changes functions too. That answer covered the writing of the proposal, not this wider change. The owner approved the wider change on 2026-12-24 (Approval and plan record). |
 | Applicability / Effectivity   | The front end (`src/compiler/ts/`), the WGSL and GLSL writers, and the double-precision functions of the CPU runtime. All targets: WGSL, GLSL ES 3.00 and the CPU tiers. No release version is assigned.                                                                                                                                                                                                                                                             |
@@ -604,7 +604,74 @@ only.
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the evidence that "What it touches" lists.
+The work of this repository is complete with pull request #3235, the implementing pull request. The downstream
+work of the front matter is still owed.
+
+| Item of evidence       | Where                                                                                                                                                                                                                                                                                                            |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1, 8                   | `src/compiler/ts/written-numbers.test.ts`. It holds each row of the first table in a function, in a constant and in an `f64` constant. It reads both halves, both precisions of the oracle, and the text of WGSL and GLSL ES 3.00. It also holds 100 nested calls of `sqrt` and of `Math.cbrt`                   |
+| 2, 11                  | `src/compiler/ts/written-numbers-places.test.ts`: 14 places for `f32` and 13 for `f64`, and a name for a number past the range of `f32`                                                                                                                                                                          |
+| 2, more places         | `src/compiler/ts/written-numbers-copies.test.ts`: the places where the compiler copies an expression or reads it at compile time. `src/compiler/ts/written-numbers-host.test.ts`: a kernel, and a list that a function makes for its host. `src/compiler/ts/node-mark.test.ts`: a copy keeps what the node knows |
+| 3                      | `src/compiler/ts/written-numbers-builtins.test.ts`: 63 scalar expressions, 10 over vectors and 8 over integers, against JavaScript. One test fails when a math builtin is missing from the lists                                                                                                                 |
+| 4, 5, 7, 10            | `src/compiler/ts/written-numbers-limits.test.ts`, and `src/core/backends/wgsl/spelling.test.ts` for the literal of item 10                                                                                                                                                                                       |
+| 6                      | `src/compiler/ts/written-numbers-kept.test.ts`                                                                                                                                                                                                                                                                   |
+| 9                      | `src/compiler/ts/written-numbers-loops.test.ts` and `src/compiler/ts/loop-bound/float-exact.test.ts`                                                                                                                                                                                                             |
+| 1, 2 and 10 on the GPU | 67 programs of the first table and 36 programs of the places with a copy ran on WebGPU and WebGL2 (SwiftShader), 2026-12-24. Each value is TypeScript's value rounded to `f32` once, on both targets and on the CPU. Before, 24 of the 103 had two values on the three targets, and 9 did not compile            |
+| 12                     | The gates of pull request #3235. Its description gives the commit and the results                                                                                                                                                                                                                                |
+
+The moves out of `module-const.ts` and `lower/expression.ts` are the first commit. Both files left the size
+baseline. 52 old tests in 24 files pinned an old text or an old value, and each one pins the new value now:
+
+- 43 tests in 21 files are those of the estimate;
+- six tests in `integer-power.test.ts` and `bit-formats.test.ts` came to `main` after it;
+- three tests of `loop-bound-fold.test.ts` gave the reader of a loop header a written number where they meant an `f32`. They
+  give it a typed number now.
+
+Deviations from the text above. Each is closed.
+
+1. **Bundles, gzipped.** The growth is not the estimate, since `main` moved and `Math.cbrt` got the check of finding 8. Each
+   bundle stays under its ceiling.
+
+   | Bundle                 | Estimate  | Delivered, on `main` at `b7d5dbb47` |
+   | ---------------------- | --------- | ----------------------------------- |
+   | `typeshade/emit`       | 95 bytes  | 126 bytes                           |
+   | `typeshade/fuse`       | 46 bytes  | 39 bytes                            |
+   | `typeshade/algorithms` | 327 bytes | 350 bytes                           |
+   | `typeshade/random`     | 308 bytes | 319 bytes                           |
+
+2. **More programs become accepted than cost 2 lists.** Each has the value of Rule 5.6 in both halves.
+   - `let w: f64 = Math.cbrt(64.);` at module scope was `TS8033`. A variable takes the builtins that a constant takes.
+   - `case i32((-2.) ** 2.):` was `TS8017`.
+   - `new Float32Array(i32((-2.) ** 2.))` was `TS8099`.
+3. **An `f32(…)` in a `case` label, in a header or in the length of a list** keeps the reading of today, in doubles.
+   `case i32(floor(f32(0.7) / f32(0.1))):` is 6, and a device computes 7 for the same expression in a function. Rule 5.6
+   does not decide an operand of another kind. Issue #2787 holds the question.
+
+**Independent review.** An agent that did not write the code reviewed the commit `6385c443d`. It ran 300 random
+expressions in 15 places and 800 more with an operand of another kind. It ran 199,245 literals and 40,000 cube roots. It
+compared the text of 4,366 programs with that of `main`. It reported eight findings, and each has an answer:
+
+| #   | Finding                                                                                                                                                                                                 | Answer                                                                                                                        |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Blocking. An expression that the compiler copies before it settles the numbers got another value than elsewhere. The default parameter `x: f32 = floor(Math.cbrt(64.))` was 3, where TypeScript gives 4 | Fixed. What the front end knows of a number stands on the node itself (`src/compiler/ts/node-mark.ts`), so each copy keeps it |
+| 2   | A `case` label, and the step and the bound of a header, computed with rounded arguments                                                                                                                 | Fixed                                                                                                                         |
+| 3   | So did the length, the fill and the pushes of a list that a function makes                                                                                                                              | Fixed: `src/compiler/ts/lower/made-array/settle-numbers.ts`                                                                   |
+| 4   | `f64(sqrt(BIG))` rounded its value, with a name for a number past the range of `f32`                                                                                                                    | Fixed                                                                                                                         |
+| 5   | Places without a test                                                                                                                                                                                   | Added                                                                                                                         |
+| 6   | A conversion beside a double that a dotted name gives was computed in doubles                                                                                                                           | Fixed                                                                                                                         |
+| 7   | A name that holds "f64" in its text cost compile time                                                                                                                                                   | Fixed: 400 additions take 0.6 s in place of 6.8 s                                                                             |
+| 8   | `Math.cbrt` was wrong at both ends of the range of a double on the CPU                                                                                                                                  | Fixed                                                                                                                         |
+
+The same agent read the answers at the commit `3c29d86ef` and ran its programs again. It ran 190 random expressions in 16
+places with a copy, 600 in labels, steps and starts, and 300 in an `f64`. It ran 1,500 constants of a module and a fused
+graph, and it compared 3,666 programs with `main`. It found each finding closed, apart from one missing test for finding 6.
+`src/compiler/ts/written-numbers-kept.test.ts` holds that test now. It found no defect that the answers bring. It named one
+wrong value that `main` has too. With `const K: f32 = 0.7 / 0.1;`, a `case` label reads `i32(K)` as 6, and a function
+gives 7. Issue #2787 holds it.
+
+The full tests found one more defect of the answers. The mark of a constant held its node of the source tree, so two compiles
+of one program gave modules that were not equal. The mark holds the number only now, and
+`src/compiler/ts/node-mark.test.ts` pins it.
 
 ## What it owes downstream
 

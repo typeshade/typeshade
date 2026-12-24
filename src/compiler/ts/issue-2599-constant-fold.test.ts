@@ -110,9 +110,15 @@ describe('written numbers have the ECMAScript value, rounded once (#2599)', () =
     expect(valuesAt(program('return 1. / 1e-310;'))).toEqual(at(Infinity));
     expect(valuesAt(program('return 1. / 0.;'))).toEqual(at(Infinity));
     expect(valuesAt(program('return 1. / 0. + 1. / 2.2;'))).toEqual(at(Infinity));
-    expect(valuesAt(program('return 3e38 * 10. / 10.;'))).toEqual(at(Infinity));
-    const overflow = 'const K = 3e38 * 10.;\n  return K / 10.;';
+    expect(valuesAt(program('return f32(3e38) * 10. / 10.;'))).toEqual(at(Infinity));
+    const overflow = 'const K: f32 = 3e38;\n  return K * 10. / 10.;';
     expect(valuesAt(program(overflow))).toEqual(at(Infinity));
+  });
+
+  it('keeps a step past the range of f32 inside written numbers', () => {
+    expect(valuesAt(program('return 3e38 * 10. / 10.;'))).toEqual(at(F(3e38)));
+    const named = 'const K = 3e38 * 10.;\n  return K / 10.;';
+    expect(valuesAt(program(named))).toEqual(at(F(3e38)));
   });
 
   it('keeps the sign of a negative zero', () => {

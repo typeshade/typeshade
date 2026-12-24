@@ -261,10 +261,16 @@ describe('a float context is untouched', () => {
   });
 
   it('leaves a call whose arguments are all written numbers alone', () => {
+    const e = returnExpr('export function f(): f32 {\n  return Math.pow(0, -1);\n}');
+    if (e.op !== 'call') throw new Error('expected pow(...)');
+    expect(e.args.map((a) => typeKey(a.type))).toEqual(['f32', 'f32']);
+  });
+
+  it('gives a call of written numbers with a value the type f32 and that value', () => {
     const src = 'export function f(): f32 {\n  return min(1, 2);\n}';
     const e = returnExpr(src);
-    if (e.op !== 'call') throw new Error('expected min(...)');
-    expect(e.args.map((a) => typeKey(a.type))).toEqual(['f32', 'f32']);
+    expect(e).toEqual({ op: 'lit', type: expect.anything(), value: 1 });
+    expect(typeKey(e.type)).toBe('f32');
     expect(wgslOf(src)).toContain('return 1.0;');
   });
 

@@ -1,6 +1,7 @@
 import type { PropertyDeclaration, SourceFile, VariableDeclaration } from 'typescript/ast';
 import type { ConstDecl, Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
+import type { Binding } from '../binding-model.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
@@ -28,6 +29,7 @@ export function valueExprConst(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
   valueExprs: ReadonlyMap<string, Expr>,
+  constant: Pick<Binding, 'abstract'>,
 ): ConstDecl | undefined {
   const type = annotated ?? init.type;
   if (annotated && typeKey(annotated) !== typeKey(init.type)) {
@@ -52,7 +54,10 @@ export function valueExprConst(
     `const, a constructor over those, or arithmetic over those. ` +
     `It may call a math builtin over those, but not a declared function or a derivative, ` +
     `and it cannot read a resource or take a component, field or element.`;
-  if (!isFoldableValueExpr(init, scope, valueExprs)) return refuse(notConstant);
+  const value = foldDoubles(init, scope);
+  if (value === undefined || !isFoldableValueExpr(value, scope, valueExprs)) {
+    return refuse(notConstant);
+  }
   if (!isValueExprType(type)) {
     diagnostics.push(
       makeDiagnostic(
@@ -65,8 +70,6 @@ export function valueExprConst(
     );
     return undefined;
   }
-  const value = foldDoubles(init, scope);
-  if (value === undefined) return refuse(notConstant);
   scope.define({
     kind: 'module',
     name,
@@ -74,6 +77,7 @@ export function valueExprConst(
     mutable: false,
     valueExpr: value,
     ...listBinding(value),
+    ...constant,
   });
   scope.recordDeclaration(sourceFile, decl.name, { name, kind: 'const', type });
   return { name, type, wgslValue: 0, cpuValue: type.kind === 'scalar' ? NaN : 0, valueExpr: value };

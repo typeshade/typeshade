@@ -81,7 +81,7 @@ const float BAY_DEPTH = 0.03;
 const float LEG_R = 0.99;
 const float SHOCK_Y = -0.92;
 const float BELLY_R = 0.26;
-const float BELLY_Y = (-sqrt((1.0 - (BELLY_R * BELLY_R))));
+const float BELLY_Y = -0.9656086163658649;
 const float BELLY_EXT = 0.06;
 const float SHAFT_R = 0.1;
 const float CAPS_LON = 0.08;
@@ -239,7 +239,7 @@ vec2 _flow3_shared(vec2 _flow0_input, vec2 _flow1_input, vec2 _flow2_input) {
 }
 
 float Ship_flapOutline_main_scene_ship(vec3 s) {
-  float angle = (asin(FLAP_Y) - atan(s.y, length(s.xz)));
+  float angle = (-0.6435011087932844 - atan(s.y, length(s.xz)));
   float _cse0 = (0.5 * FLAP_LEN);
   float _gv0 = (angle - _cse0);
   float _i3a1 = (FLAP_HW - 0.06);
@@ -256,7 +256,7 @@ float Ship_flapOutline_main_scene_ship(vec3 s) {
 }
 
 vec3 Ship_flapHome_main_scene_ship(vec3 l) {
-  vec2 hinge = vec2(sqrt((1.0 - (FLAP_Y * FLAP_Y))), FLAP_Y);
+  vec2 hinge = vec2(0.8, FLAP_Y);
   vec2 q = (hinge + SDF_rotate((l.zy - hinge), (-FLAP_OPEN)));
   return vec3(l.x, q.y, q.x);
 }
@@ -289,18 +289,17 @@ vec2 Ship_map_main_scene_ship(vec3 p) {
   result = SDF_union(result, vec2(max(((radius - 1.0) - DOOR_T), door), 4.0));
   PolarResult windowFrame = SDF_polarY(longitude, horizontalRadius, p.y, WIN_N, 0.0);
   if ((abs(windowFrame.index) > 0.5)) {
-    vec3 center = vec3(0.0, WIN_Y, sqrt((1.0 - (WIN_Y * WIN_Y))));
+    vec3 center = vec3(0.0, WIN_Y, 0.9754998718605759);
     vec3 w = (windowFrame.point - center);
     float h = dot(w, center);
-    result = SDF_union(result, vec2((length((windowFrame.point - (center * 0.9466666666666668))) - 0.11333333333333334), 2.0));
+    result = SDF_union(result, vec2((length((windowFrame.point - (center * 0.9466666666666668))) - 0.1133333370089531), 2.0));
     result = SDF_union(result, vec2((length(vec2((length((w - (h * center))) - 0.114), h)) - 0.017), 3.0));
   }
   float _i8a2 = result.x;
   vec2 _i8ret = vec2(0.0);
   float _i8_y = -0.73;
-  vec2 _i8_hinge = vec2(sqrt((1.0 - (FLAP_Y * FLAP_Y))), FLAP_Y);
-  float _i8_tipLat = (asin(FLAP_Y) - FLAP_LEN);
-  vec2 _i8_tip = (_i8_hinge + SDF_rotate((vec2(cos(_i8_tipLat), sin(_i8_tipLat)) - _i8_hinge), FLAP_OPEN));
+  vec2 _i8_hinge = vec2(0.8, FLAP_Y);
+  vec2 _i8_tip = (_i8_hinge + SDF_rotate((vec2(cos(-1.0035011087932844), sin(-1.0035011087932844)) - _i8_hinge), FLAP_OPEN));
   float _i8_bounds = max(((SDF_segment(l.zy, _i8_hinge, _i8_tip) - FLAP_T) - FLAP_HW), (abs(l.x) - FLAP_HW));
   vec3 _i8_lo = vec3(-0.1, GROUND, 0.0);
   float _gv0 = (_i8_y + 0.02);
@@ -463,16 +462,15 @@ float ShipDetails_tickRow_main_scene_details(vec2 q, vec2 seed, int n, float gap
 }
 
 float ShipDetails_scuffInk_main_scene_details(vec3 p, float t, float lineA, float aa) {
-  float cellA = max(sqrt(0.06), 0.12);
-  float fill = ((SCUFFS * cellA) * cellA);
+  float fill = ((SCUFFS * 0.2449489742783178) * 0.2449489742783178);
   vec3 normal = normalize(p);
   float lat = asin(clamp(normal.y, -1.0, 1.0));
   float lon = atan(normal.x, normal.z);
   float lw = ((0.2 * lineA) * t);
   float distance_ = 1000000000.0;
   for (int j = -1; (j <= 1); j = (j + 1)) {
-    float ring = (floor((lat / cellA)) + float(j));
-    float ringCells = max(1.0, floor(((TAU * cos(((ring + 0.5) * cellA))) / cellA)));
+    float ring = (floor((lat / 0.2449489742783178)) + float(j));
+    float ringCells = max(1.0, floor(((TAU * cos(((ring + 0.5) * 0.2449489742783178))) / 0.2449489742783178)));
     float deltaAngle = (TAU / ringCells);
     for (int i = -1; (i <= 1); i = (i + 1)) {
       vec2 cell = vec2(mod((floor((lon / deltaAngle)) + float(i)), ringCells), ring);
@@ -480,7 +478,7 @@ float ShipDetails_scuffInk_main_scene_details(vec3 p, float t, float lineA, floa
         continue;
       }
       vec4 g = vec4(Noise_hash12((cell + 7.3)), Noise_hash12((cell + 19.1)), Noise_hash12((cell + 23.9)), Noise_hash12((cell + 37.3)));
-      float cellLat = (((ring + 0.25) + (0.5 * g.x)) * cellA);
+      float cellLat = (((ring + 0.25) + (0.5 * g.x)) * 0.2449489742783178);
       float cellLon = (((cell.x + 0.25) + (0.5 * g.y)) * deltaAngle);
       float _lc0 = cos(cellLat);
       float _gv0 = sin(cellLon);
@@ -963,7 +961,7 @@ vec3 NamekScene_render_main_scene(vec3 ro, vec3 rd, float pixA, float lineA) {
       float _i16_u1 = (_i16_s - _i16_c1);
       float _i16_c2 = floor(_i16_s);
       float _i16_u2 = ((_i16_s - _i16_c2) - 0.5);
-      float _i16_fit = min(1.0, ((1.25 * _i16_rho) / max(HATCH_L, HATCH_D)));
+      float _i16_fit = min(1.0, ((1.25 * _i16_rho) / 0.09));
       float _i16_lightLength = ((_i16_fit * HATCH_L) * (0.15 + (0.85 * Noise_hash12(vec2(_i16_c1, 3.1)))));
       float _i16_darkLength = ((_i16_fit * HATCH_D) * (0.15 + (0.85 * Noise_hash12(vec2(_i16_c2, 7.7)))));
       float _i16_z = ((_i16_e + (_i16_lightLength * (1.0 - (2.0 * abs(_i16_u1))))) - (_i16_darkLength * (1.0 - (2.0 * abs(_i16_u2)))));
@@ -975,12 +973,12 @@ vec3 NamekScene_render_main_scene(vec3 ro, vec3 rd, float pixA, float lineA) {
       float _i16_longitude = atan(p.x, p.z);
       float _i16_latitude = asin(clamp((p.y / length(p)), -1.0, 1.0));
       float _i16_ink = 0.0;
-      vec2 _i16_caps = (vec2(((_i16_longitude - CAPS_LON) * cos(CAPS_LAT)), (_i16_latitude - CAPS_LAT)) / CAPS_H);
+      vec2 _i16_caps = (vec2(((_i16_longitude - CAPS_LON) * 0.8540887450367343), (_i16_latitude - CAPS_LAT)) / CAPS_H);
       float _i16_index = floor(((_i16_caps.x / ADV) + 3.5));
       if ((((abs(_i16_caps.y) < 0.6) && (_i16_index >= 0.0)) && (_i16_index < 7.0))) {
         _i16_ink = (1.0 - _smoothstep_f32(_gv1, _i16_aa, (CAPS_H * Lettering_glyph_main_scene_lettering(vec2((_i16_caps.x - ((_i16_index - 3.0) * ADV)), _i16_caps.y), _f2i(_i16_index)))));
       }
-      vec2 _i16_corp = (vec2(((_i16_longitude - CORP_LON) * cos(CORP_LAT)), (_i16_latitude - CORP_LAT)) / CORP_H);
+      vec2 _i16_corp = (vec2(((_i16_longitude - CORP_LON) * 0.9599423302310505), (_i16_latitude - CORP_LAT)) / CORP_H);
       _i16_index = floor(((_i16_corp.x / ADV) + 2.5));
       if ((((abs(_i16_corp.y) < 0.6) && (_i16_index >= 0.0)) && (_i16_index < 5.0))) {
         int _i16_glyphId = ((_i16_index < 0.5) ? 0 : ((_i16_index < 1.5) ? 7 : ((_i16_index < 2.5) ? 8 : ((_i16_index < 3.5) ? 2 : 9))));
@@ -998,7 +996,7 @@ vec3 NamekScene_render_main_scene(vec3 ro, vec3 rd, float pixA, float lineA) {
     } else if ((_i16a3 < 2.5)) {
       _spec1_result _i16_windowFrame = _spec0_SDF_polarY(atan(p.x, p.z), length(p.xz), p.y, WIN_N, 0.0);
       vec3 _i16_q_ = _i16_windowFrame.point;
-      vec3 _i16_center = vec3(0.0, WIN_Y, sqrt((1.0 - (WIN_Y * WIN_Y))));
+      vec3 _i16_center = vec3(0.0, WIN_Y, 0.9754998718605759);
       vec2 _i16_w_ = vec2(_i16_q_.x, dot((_i16_q_ - _i16_center), normalize((vec3(0.0, 1.0, 0.0) - (_i16_center * WIN_Y)))));
       float _i16_radius = length(_i16_w_);
       _i16_col = mix(GLASS_HI, GLASS_LO, _smoothstep_f32((0.1 - _i16_aa), (0.1 + _i16_aa), length((_i16_w_ - vec2(-0.035, 0.04)))));

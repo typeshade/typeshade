@@ -145,10 +145,10 @@ const ${name}: override<i32> = 2;
 
 describe('the initializer of a GLSL global calls no helper', () => {
   it.each([
-    ['const K = ldexp(1.5, 3);', 'const float K = '],
+    ['const K = ldexp(f32(1.5), 3);', 'const float K = '],
     ['const K = ldexp(vec3f(1.5), vec3i(1, 2, 3));', 'const vec3 K = '],
-    ['let K = ldexp(sqrt(2.), 3);', 'float K = '],
-    ['const C = ldexp(sqrt(2.), 3);\nlet K = C;', 'const float C = '],
+    ['let K = ldexp(sqrt(f32(2.)), 3);', 'float K = '],
+    ['const C = ldexp(sqrt(f32(2.)), 3);\nlet K = C;', 'const float C = '],
   ])('%s', (declaration, start) => {
     const glsl = bothTake(
       `"use typeshade";
