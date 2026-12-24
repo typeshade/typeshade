@@ -57,6 +57,6 @@ is the facade. The directory holds its parts. Other code imports the facade, not
 - Do not read a source location from lowered nodes. Lowering rebuilds nodes. Read it from the
   authored module (`src/core/diagnostics/loc.ts`).
 - Do not add a parallel file next to an existing facade. Extend the directory of that facade.
-- Do not put a hotspot higher: `abstract-const.ts`, `lit-coerce.ts`,
-  `module-const.ts`, `context.ts` and `source-file.ts` are 400 to 3400 lines. Split by
-  concern into the matching directory when you add to one.
+- Do not put a hotspot higher: `abstract-const.ts`, `lit-coerce.ts`, `context.ts` and
+  `source-file.ts` are 400 to 3400 lines. Split by concern into the matching directory when
+  you add to one.
