@@ -1,6 +1,6 @@
 import type { InferredValue } from '../../use-inference.js';
 import type { Carried, AbstractConst } from '../../abstract-const/types.js';
-import type { Node, SourceFile, VariableDeclaration } from 'typescript/ast';
+import type { Node, ParameterDeclaration, SourceFile, VariableDeclaration } from 'typescript/ast';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope, Binding } from '../../context.js';
@@ -13,7 +13,7 @@ export function defineLocal(
   type: ShaderType,
   mutable: boolean,
   constValue: number | boolean | undefined,
-  decl: VariableDeclaration,
+  decl: VariableDeclaration | ParameterDeclaration,
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
@@ -23,9 +23,10 @@ export function defineLocal(
   abstract?: AbstractConst,
   carries?: Carried,
   inferred?: InferredValue,
-  known: Pick<Binding, 'untypedInteger' | 'oneNumber'> = {},
+  known: Pick<Binding, 'untypedInteger' | 'oneNumber'> & { readonly recordedAs?: 'param' } = {},
 ): Binding | undefined {
   let bound: Binding;
+  const { recordedAs, ...facts } = known;
   try {
     bound = scope.define({
       kind: 'local',
@@ -38,7 +39,7 @@ export function defineLocal(
       ...(abstract !== undefined ? { abstract } : {}),
       ...(carries !== undefined ? { carries } : {}),
       ...(inferred !== undefined ? { inferred } : {}),
-      ...known,
+      ...facts,
     });
   } catch (e) {
     pushDiag(
@@ -50,7 +51,8 @@ export function defineLocal(
     );
     return undefined;
   }
-  scope.recordDeclaration(sourceFile, nameNode, { name, kind: 'local', type, mutable });
+  const kind = recordedAs ?? 'local';
+  scope.recordDeclaration(sourceFile, nameNode, { name, kind, type, mutable });
   scope.bindDeclaration(declaringNode(decl, name), bound);
   return bound;
 }

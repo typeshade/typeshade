@@ -1,4 +1,6 @@
-import type { FunctionDeclaration, SourceFile } from 'typescript/ast';
+import type { FunctionDeclaration, ParameterDeclaration, SourceFile } from 'typescript/ast';
+import { patternText, suggestedName } from '../lower/function-signature/pattern-parameter.js';
+import { mapTsTypeToShaderType } from '../type-map.js';
 import { isIdentifier } from 'typescript/ast/is';
 import type { ExternFnDecl } from '../../../core/ir/nodes.js';
 import { unspellable } from '../../../core/reserved-words.js';
@@ -20,6 +22,16 @@ const REFUSED_NAMES: ReadonlySet<string> = new Set([
   ...Object.keys(VEC_CTOR),
   ...Object.keys(MAT_CTOR),
 ]);
+
+function insteadOfPattern(p: ParameterDeclaration, sourceFile: SourceFile): string {
+  const type = p.type === undefined ? undefined : mapTsTypeToShaderType(p.type, sourceFile, []);
+  if (type?.kind === 'struct') return 'declare one parameter for each field, and pass the fields.';
+  if (type?.kind === 'array')
+    return 'declare one parameter for each element, and pass the elements.';
+  const name = suggestedName(p, sourceFile);
+  if (p.type === undefined) return `declare a plain parameter "${name}", and give it its type.`;
+  return `declare one plain parameter, "${name}: ${p.type.getText(sourceFile)}".`;
+}
 
 export function hostSignature(
   node: FunctionDeclaration,
@@ -67,7 +79,13 @@ export function hostSignature(
         d,
         'a parameter of a function that is not an entry',
       );
-    if (!isIdentifier(p.name)) return refuse(p, 'Parameter must be a simple identifier.');
+    if (!isIdentifier(p.name))
+      return refuse(
+        p,
+        `Host function "${name}" has a destructured parameter, ` +
+          `"${patternText(p.name, sourceFile)}", which is not supported yet: ` +
+          insteadOfPattern(p, sourceFile),
+      );
     const param = p.name.text;
     if (params.some((q) => q.name === param))
       return refuse(

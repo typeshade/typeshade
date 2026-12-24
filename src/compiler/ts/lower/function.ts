@@ -2,7 +2,6 @@
 
 import type {
   ArrowFunction,
-  Block,
   Expression,
   FunctionDeclaration,
   FunctionExpression,
@@ -156,14 +155,14 @@ import { inheritedSayings, sayInherited } from './function/say-inherited.js';
 import { lowerAsDeclared } from './function/as-declared.js';
 import { namespaceFunctionsOf } from './function/namespace-functions.js';
 import { errorsOf } from './function/errors-of.js';
-import { lowerConciseBody } from './function/concise-body.js';
+import { lowerBody } from './function/body.js';
+import { shownParamName } from './function-signature/pattern-parameter.js';
 import { writtenModuleNames } from './function/written-module-names.js';
 import { checkReferenceAliases } from './references.js';
 import { resolvePendingShares } from './pending-shares.js';
 import { reportSharedObjects } from './function/shared-objects-report.js';
 import { literalCapturePrologue } from '../object-classes/prologue.js';
 import { retypesAsResult, returnedLiteralRefusal } from '../object-classes/returned-literal.js';
-import { lowerStatements } from './statement.js';
 import {
   decidedResultMismatch,
   newlineReturnRemedy,
@@ -1702,7 +1701,7 @@ function fillFunctionBodyNow(
       name: shown ?? stub.name,
       kind: 'function',
       type: stub.ret,
-      params: stub.params.slice(offset).map((p) => ({ name: p.name, type: p.type })),
+      params: stub.params.slice(offset).map((p) => ({ name: shownParamName(p), type: p.type })),
     });
   };
   if (inferRet !== true) recordName();
@@ -1712,10 +1711,8 @@ function fillFunctionBodyNow(
     if (nameNode === undefined || !isIdentifier(nameNode)) return;
     recordDeclaration(symbols, sourceFile, nameNode, { name: p.name, kind: 'param', type: p.type });
   });
-  let body =
-    isArrowFunction(node) && !isBlock(node.body)
-      ? lowerConciseBody(node, stub, inferRet === true, sourceFile, scope, diagnostics)
-      : lowerStatements((node.body as Block).statements, sourceFile, scope, diagnostics);
+  const infers = inferRet === true;
+  let body = lowerBody(node, stub, declaredParams, infers, sourceFile, scope, diagnostics);
   reportSharedObjects(node, sourceFile, diagnostics);
   if (inferRet === true) recordName();
   if (isArrowFunction(node) && !isBlock(node.body) && hasNoWrittenResult(node, sourceFile)) {

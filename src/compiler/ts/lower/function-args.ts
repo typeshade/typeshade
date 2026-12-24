@@ -1,4 +1,5 @@
 // Implements: Rule 8.18 (docs/language-design.md; traced in reqs/).
+import { bodyForm } from './function-signature/pattern-parameter.js';
 import { SyntaxKind } from 'typescript/ast';
 import type {
   ArrowFunction,
@@ -13,6 +14,7 @@ import {
   isFunctionExpression,
   isIdentifier,
   isParenthesizedExpression,
+  isVariableDeclaration,
 } from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
@@ -221,6 +223,11 @@ export function functionArgument(
   return undefined;
 }
 
+const holderOf = (node: Node): string =>
+  isVariableDeclaration(node.parent)
+    ? 'an arrow function that a const with a function type holds'
+    : 'a function written as an argument';
+
 export function argumentSignature(
   node: ArrowFunction | FunctionExpression,
   shape: FunctionShape,
@@ -280,7 +287,9 @@ export function argumentSignature(
     if (!isIdentifier(p.name) || p.dotDotDotToken || p.initializer) {
       return refuse(
         p,
-        'A parameter of a function written as an argument is a plain name, with no default, rest or destructuring.',
+        `A parameter of ${holderOf(node)} is a plain name, with no default, rest or ` +
+          `destructuring.` +
+          (isIdentifier(p.name) ? '' : ` ${bodyForm(p, sourceFile, { inferred: true })}`),
         TS_CODES.FUNCTION_SHAPE,
       );
     }

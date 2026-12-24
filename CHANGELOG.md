@@ -51,6 +51,7 @@ OD-6).
 
 ### Added
 
+- **A parameter takes a destructuring pattern** (#3254, item 3; OD-12, surface §14). `function area({ a, b }: P): f32` means `function area(p: P): f32 { let { a, b } = p; … }` and emits the same text but for the parameter's name. It works for helpers, generic helpers, methods, constructors, setters, local functions and arrows that a `const` with no function type holds, with renaming and the nested and array patterns of a local declaration. The emitted parameter is `arg0`, `arg1` by position. An entry, a kernel function, a function written as an argument, a host function, a parameter property and an optional or defaulted parameter refuse a pattern with a sentence that names a form that works. A struct or array that a pattern binds cannot be written through yet, and a default after a pattern is taken only where it is built from values that cannot change. Before, each was `TS8020` `Parameter must be a simple identifier.`
 - **The first release will publish the Prettier plugin** (change 0197, issue #2638, item 6). `@typeshade/prettier-plugin` now builds to JavaScript, and the release workflow builds, installs, tests and uploads it with the other three packages. Nothing is uploaded yet.
 
 - **The authoring guide shows one shader body with different outputs** (issue #2638, item 5). A colour pass and a picking pass share one function in one file, and each has its own entry. `AUTHORING.md`, Conditional programs, shows how a host picks the entry on WebGPU and on WebGL2. No compiler behaviour changes.

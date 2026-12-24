@@ -80,6 +80,11 @@ export const GAP_PROBES: readonly GapProbeSpec[] = [
   { id: 'G-10', body: 'const x = s["w"];' },
   { id: 'G-11', body: 'const o = Object.freeze(s); const x = o.w;' },
   { id: 'G-12', decls: 'function f({ w, h }: S): f32 { return w + h; }', body: 'const x = f(s);' },
+  {
+    id: 'G-76',
+    decls: 'function f({ w }: S = { w: 1., h: 2. }): f32 { return w; }',
+    body: 'const x = f();',
+  },
   { id: 'G-13', body: 'const { w, h = 5. } = s;' },
   { id: 'G-14', body: 'const [x, ...r] = a;' },
   { id: 'G-15', decls: 'function f(...xs: f32[]): f32 { return xs[0]; }', body: '' },
