@@ -23,7 +23,8 @@ import {
   isTypeReferenceNode,
   isUnionTypeNode,
 } from 'typescript/ast/is';
-import { memberOf, ownerOfType } from './members.js';
+import { memberOf } from './class-lines.js';
+import { ownerOfType } from './members.js';
 import { Reader } from '../source-types.js';
 import type { SourceType } from '../source-types/element-type.js';
 import { optionalMarkOf } from '../structs/optional-mark.js';
@@ -66,7 +67,7 @@ function presenceNow(e: Expression, reader: Reader): Presence {
   if (isPropertyAccessExpression(e)) {
     if (e.questionDotToken !== undefined) return 'maybe';
     const owner = ownerOfType(reader.typeOf(e.expression), sf);
-    const [field] = owner === undefined ? [] : memberOf(owner, e.name.text, sf);
+    const [field] = owner === undefined ? [] : memberOf(owner, e.name.text);
     if (field !== undefined && optionalMarkOf(field as PropertyDeclaration) !== undefined)
       return 'maybe';
   }

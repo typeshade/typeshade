@@ -205,26 +205,62 @@ describe('what the method of the mixin does is seen', () => {
     expect(halves.compiler).toHaveLength(1);
   });
 
+  const P = 'class P { a: f32 = 1.; }';
+  const PUTS = 'class A { p: P = new P(); v(): void { this.p = new P(); } }';
+  const EMPTY = 'class A { p: P = new P(); v(): void {} }';
+  const ADDS_FIELD = mixin('M', 'm: f32 = 1.;');
+  const MIXED_PUTS = mixin('M', 'override v(): void { this.p = new P(); }');
+  const user = (base: string, call: string): string =>
+    `class D extends ${base} { ${call === 'super' ? 'override v(): void {} ' : ''}` +
+    `u(): f32 { const k = this.p; k.a = 5.; ${call}.v(); return k.a * 10. + this.p.a; } }`;
+
   it.each([
-    ['super.v()', 'override v(): void {} u(): f32 { const k = this.p; super.v(); return k.a; }'],
-    ['this.v()', 'u(): f32 { const k = this.p; this.v(); return k.a; }'],
-  ] as const)('refuses a name of an object that %s replaces', (_, own) => {
-    const source = program(
+    ['a method of the mixin, by super', [EMPTY, MIXED_PUTS, user('M(A)', 'super')]],
+    ['a method of the mixin, by this', [EMPTY, MIXED_PUTS, user('M(A)', 'this')]],
+    ['the base under a named mixin', [PUTS, ADDS_FIELD, 'const X = M(A);', user('X', 'super')]],
+    ['the same, by this', [PUTS, ADDS_FIELD, 'const X = M(A);', user('X', 'this')]],
+    [
+      'the base, with another class of its name',
+      [PUTS, 'namespace N { export class A { z: f32 = 1.; } }', ADDS_FIELD, user('M(A)', 'super')],
+    ],
+    [
+      'the base, under a static of the same name',
+      [PUTS, mixin('M', 'static v(): f32 { return 1.; }'), user('M(A)', 'super')],
+    ],
+    [
+      'the base, under both',
       [
-        'class P { a: f32 = 1.; }',
-        'class A { p: P = new P(); v(): void {} }',
-        mixin('M', 'override v(): void { this.p = new P(); }'),
-        `class D extends M(A) { ${own} }`,
+        PUTS,
+        'namespace N { export class A { z: f32 = 1.; } }',
+        mixin('M', 'static v(): f32 { return 1.; }'),
+        user('M(A)', 'super'),
       ],
-      'new D().u()',
-    );
+    ],
+  ] as const)('refuses a name of an object that a call replaces: %s', (_, classes) => {
     bothRefuse(
-      source,
+      program([P, ...classes], 'new D().u()'),
       'TS8099',
       '"k" names "this.p", and this statement puts another object there while "k" is still used. ' +
         'That is not supported yet (change 0142, stage 2). Read what you need from "k" before this ' +
         'statement.',
     );
+  });
+
+  it('a mixin of another class does not count', () => {
+    const base = 'class A { p: P = new P(); b: f32 = 1.; v(): void { this.b = 2.; } }';
+    const uses = mixin(
+      'U',
+      'u(): f32 { const k = this.p; k.a = 5.; this.v(); return k.a * 10. + this.p.a; }',
+    );
+    const classes = [
+      P,
+      base,
+      uses,
+      MIXED_PUTS,
+      'class D extends U(A) {}',
+      'class E extends M(A) {}',
+    ];
+    takesAsTypeScript(program(classes, 'new D().u()'), 't', [2], 55);
   });
 });
 
