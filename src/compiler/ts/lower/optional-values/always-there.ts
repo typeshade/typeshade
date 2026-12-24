@@ -1,12 +1,7 @@
 import { SyntaxKind } from 'typescript/ast';
 import type { Expression } from 'typescript/ast';
-import {
-  isBinaryExpression,
-  isCallExpression,
-  isIdentifier,
-  isNumericLiteral,
-  isPrefixUnaryExpression,
-} from 'typescript/ast/is';
+import { isBinaryExpression, isNumericLiteral, isPrefixUnaryExpression } from 'typescript/ast/is';
+import { callsConstructor } from '../../abstract-const/constructor-callee.js';
 import { underAssertions } from '../../narrowing/absent-sources.js';
 
 const HANDS_ON_AN_OPERAND: ReadonlySet<SyntaxKind> = new Set([
@@ -22,12 +17,7 @@ export function isLiteralOrOperation(node: Expression): boolean {
   const e = underAssertions(node);
   if (isNumericLiteral(e) || isPrefixUnaryExpression(e)) return true;
   if (e.kind === SyntaxKind.TrueKeyword || e.kind === SyntaxKind.FalseKeyword) return true;
-  if (isCallExpression(e))
-    return (
-      isIdentifier(e.expression) &&
-      CONVERSION.test(e.expression.text) &&
-      e.arguments.every(isLiteralOrOperation)
-    );
+  if (callsConstructor(e, CONVERSION)) return e.arguments.every(isLiteralOrOperation);
   if (!isBinaryExpression(e)) return false;
   const op = e.operatorToken.kind;
   const isAssignment = op >= SyntaxKind.FirstAssignment && op <= SyntaxKind.LastAssignment;

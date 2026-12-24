@@ -13,7 +13,7 @@ import {
 import { skipParens } from './paths.js';
 import { isStale, type Narrowing } from './state.js';
 
-type NarrowingOf = (id: Identifier | PropertyAccessExpression) => Narrowing | undefined;
+export type NarrowingOf = (id: Identifier | PropertyAccessExpression) => Narrowing | undefined;
 
 export function underAssertions(node: Expression): Expression {
   let e = skipParens(node);

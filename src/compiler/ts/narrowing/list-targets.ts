@@ -1,5 +1,11 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { Identifier, Node, PropertyAccessExpression, SourceFile } from 'typescript/ast';
+import type {
+  Expression,
+  Identifier,
+  Node,
+  PropertyAccessExpression,
+  SourceFile,
+} from 'typescript/ast';
 import {
   isArrayLiteralExpression,
   isBinaryExpression,
@@ -8,6 +14,7 @@ import {
   isObjectLiteralExpression,
 } from 'typescript/ast/is';
 import { fileRunTable } from '../source-file/run-state.js';
+import { takesAbsent, type NarrowingOf } from './absent-sources.js';
 import { skipParens } from './paths.js';
 
 const tables = fileRunTable<ReadonlySet<string>>();
@@ -39,3 +46,10 @@ export function isListTarget(
   if (names === undefined) tables.set(sourceFile, (names = targetsIn(sourceFile)));
   return names.has(isIdentifier(place) ? place.text : place.name.text);
 }
+
+export const takesCleared = (
+  value: Expression,
+  sourceFile: SourceFile,
+  narrowingOf: NarrowingOf,
+): boolean =>
+  takesAbsent(value, (id) => (isListTarget(id, sourceFile) ? undefined : narrowingOf(id)));
