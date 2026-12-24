@@ -3328,9 +3328,11 @@ Three plugins shrink the text itself.
 `minify()` lexes the emitted source and re-emits the token stream, writing a separator
 only where the two neighbours would otherwise merge into one token. Comments go, `#`
 directives keep their own line, and numeric literals are canonicalized without changing
-their value, so `0.500` becomes `.5`. `{ numbers: 'f32' }` re-spells each float as the
-shortest decimal that rounds to the same f32. Pass `{ numbers: false }` when diffing
-against a hand-checked baseline.
+their value, so `0.500` becomes `.5`. `{ numbers: 'f32' }` re-spells a float as the
+shortest decimal that rounds to the same f32, where the shader reads it as an f32. A
+literal of a WGSL operation on constants keeps its digits, since WGSL computes it as an
+abstract float: `tan(1.5707000494003296)` and `tan(1.5707)` differ. Pass
+`{ numbers: false }` when diffing against a hand-checked baseline.
 
 The `minify()` plugin also writes a scalar module constant at its uses, and drops the
 declaration, where that is shorter in total. `const EDGE: f32 = 0.5;` read once becomes

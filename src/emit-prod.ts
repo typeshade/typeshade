@@ -138,14 +138,14 @@ export function mangle(opts?: { renames?: Map<string, string> }): EmitPlugin {
  *  significand digit is ever dropped, and a float with no exponent always keeps its `.`, since
  *  `1` is an integer in WGSL.
  *
- *  `{ numbers: 'f32' }` goes further and re-spells each float as the shortest decimal that
- *  rounds to the same f32. `0.800000011920929` is the f64 printout of the f32 nearest 0.8, and
- *  `.8` loads identical bits. That is exact, because a decimal float literal
- *  in an f32 context is rounded to f32 by the compiler, and this emitter spells only bool,
- *  i32, u32 and f32 literals. It is a claim about the context, so the mode stands down to the
- *  lossless canonicalisation for any shader whose token stream mentions `f16`, where the
- *  context may not be f32. `{ numbers: false }` leaves literals exactly as emitted, which is
- *  what you want when diffing against a hand-checked baseline.
+ *  `{ numbers: 'f32' }` goes further and re-spells a float as the shortest decimal that rounds
+ *  to the same f32. `0.800000011920929` is the f64 printout of the f32 nearest 0.8, and `.8`
+ *  loads identical bits where WGSL reads it as an f32. A literal of a WGSL operation on
+ *  constants keeps its digits, since WGSL computes that as an abstract float, which is wider:
+ *  `tan(1.5707000494003296)` and `tan(1.5707)` differ. The mode stands down to the lossless
+ *  canonicalisation for any shader whose token stream mentions `f16`, where the context may
+ *  not be f32. `{ numbers: false }` leaves literals exactly as emitted, which is what you want
+ *  when diffing against a hand-checked baseline.
  *
  *  The plugin also writes a scalar module constant at its uses, and drops the declaration,
  *  where that is shorter in total. It does so after every plugin's IR stage, so the names it
