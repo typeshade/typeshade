@@ -2,11 +2,13 @@ import type { ClassLikeDeclaration, Node, SourceFile } from 'typescript/ast';
 import { emittedMemberName, isPrivateName } from '../../class-names/member-names.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { CollectedStruct } from '../../struct-model.js';
+import { optionalAbsence } from '../../optional/registry.js';
 import { mixinShown } from '../../mixins.js';
 import { isFieldFunction, memberNameOf } from '../../structs/field-function.js';
 import { declaredFieldsOf } from '../../tagged/hierarchy.js';
 import type { BaseConstructors } from './base-constructors.js';
 import { constructorReach, type ClassChain, type EarlyField } from './constructor-reach.js';
+import { writesWhileBuilt } from './written-while-built.js';
 import { pushDiag } from './push-diag.js';
 
 export const nameOf = (cls: CollectedStruct): string => cls.classNode?.name?.text ?? cls.decl.name;
@@ -37,8 +39,21 @@ function setsAfterSuper(chain: ClassChain, owner: CollectedStruct, field: string
 export const moveTheCall = (base: string, own: string): string =>
   `Move the call out of "${base}", to the constructor of "${own}" after "super(...)"`;
 
+function readsAsItStarts(chain: ClassChain, field: string): boolean {
+  const emitted = emittedMemberName(field);
+  const { type } = declaredFieldsOf(chain[0]!).find((f) => f.name === emitted)!;
+  if (((optionalAbsence(type) ?? 0) & 1) !== 0) return true;
+  return !chain.some(
+    ({ members }, level) =>
+      members?.fieldInits.some((f) => f.name === emitted) === true ||
+      members?.paramProps.includes(field) === true ||
+      writesWhileBuilt(chain, level, field),
+  );
+}
+
 function fieldSentence(early: EarlyField, chain: ClassChain, level: number): string | undefined {
   const { field, by, use } = early;
+  if (use === 'get' && !isPrivateName(field) && readsAsItStarts(chain, field)) return undefined;
   const base = nameOf(chain[level]!);
   const owner = fieldOwner(chain, level, field);
   const own = nameOf(owner);

@@ -3,6 +3,7 @@ import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../core/ir/visit.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { classFunctionOf } from './lower/class-methods/model.js';
+import { noteAssignedFields } from './unset-fields/assigned-fields.js';
 import { constructionRules } from './unset-fields/construction-rules.js';
 import { firstUnset, isUnset } from './unset-fields/shape.js';
 import { stepsOf } from './unset-fields/steps.js';
@@ -47,6 +48,7 @@ export function refuseUnsetReads(
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
   const walk = new UnsetWalk(byName, rules);
   const leaving = new Set<string>();
+  for (const f of built) noteAssignedFields(classFunctionOf(f)!.constructs!.chain[0]!, f, byName);
   for (const f of built) {
     const { value, state } = walk.settle(f);
     if (state.leavesUnset) leaving.add(f.name);

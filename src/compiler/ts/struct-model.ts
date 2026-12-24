@@ -65,6 +65,7 @@ export interface FieldInit {
   readonly name: string;
   readonly type: ShaderType;
   readonly init: Expression;
+  readonly owner?: string;
   readonly typeArguments?: ReadonlyMap<string, ShaderType> | undefined;
 }
 

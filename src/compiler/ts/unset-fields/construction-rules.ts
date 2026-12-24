@@ -2,11 +2,12 @@ import type { SourceFile } from 'typescript/ast';
 import { isClassLikeDeclaration } from 'typescript/ast/is';
 import type { FuncDecl, Stmt, StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
+import { levelOfBody } from '../class-names/class-bodies.js';
 import { isPrivateName, writtenMemberName } from '../class-names/member-names.js';
 import { TS_CODES } from '../codes.js';
 import { diagnosticAtSpan, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { moveTheCall } from '../lower/class-methods/early-fields.js';
-import { initializedBy, isInitializer } from '../lower/class-methods/construction-marks.js';
+import { initializerSiteOf } from '../lower/class-methods/construction-marks.js';
 import {
   declarationIn,
   declarationInBody,
@@ -30,6 +31,7 @@ import {
   type Shape,
   type Unset,
 } from './shape.js';
+import { fieldsAssignedWhileBuilt } from './assigned-fields.js';
 import { stepsOf, type Step } from './steps.js';
 import type { ObjectRules } from './walk.js';
 
@@ -77,11 +79,21 @@ const setAgain = ({ cls, name }: Step, field: string): Unset => ({
   isAgain: true,
 });
 
+function isGivenLater(chain: readonly CollectedStruct[], field: string): boolean {
+  if (isPrivateName(writtenField(chain, field))) return true;
+  if (fieldsAssignedWhileBuilt(chain[0]!)?.has(field) !== false) return true;
+  return chain.some(
+    (cls) =>
+      cls.members?.fieldInits.some((f) => f.name === field) === true ||
+      cls.members?.paramProps.includes(field) === true,
+  );
+}
+
 function shapeAt({ chain }: ConstructionSite, step: number): Shape {
   if (step === 0) return 'set';
   const { known } = stepsOf(chain).list[step]!;
   const early = declaredFieldsOf(chain[0]!).filter(
-    (f) => !isOptionalField(f) && !known.has(f.name),
+    (f) => !isOptionalField(f) && !known.has(f.name) && isGivenLater(chain, f.name),
   );
   return partsOf([
     ...early.map(({ name }) => [name, noValueYet(chain, step, name)] as const),
@@ -114,13 +126,15 @@ function stepsOfStatements(
 ): Map<Stmt, number> {
   const steps = stepsOf(chain);
   const ctor = classFunctionOf(f)?.node?.parent;
-  const written = ctor !== undefined && isClassLikeDeclaration(ctor) ? steps.ofBody(ctor) : -1;
+  const written =
+    ctor !== undefined && isClassLikeDeclaration(ctor) ? steps.ofBody(ownerLevel, ctor) : -1;
   const ofBody = written < 0 ? steps.firstOf(ownerLevel) : written;
   let next = ofBody;
   const found = new Map<Stmt, number>();
   for (const s of [...f.body].reverse()) {
-    const isInit = s.s === 'assign' && isInitializer(s.target);
-    const step = isInit ? steps.ofBody(initializedBy(s.target)) : next;
+    const init = s.s === 'assign' ? initializerSiteOf(s.target) : undefined;
+    const level = chain.findIndex((cls) => cls.decl.name === init?.owner);
+    const step = init === undefined ? next : steps.ofBody(level, init.body);
     next = Math.max(next, step);
     found.set(s, step);
   }
@@ -185,7 +199,7 @@ export function constructionRules(
       const declared = declaringClassOf(cf);
       if (site === undefined || declared === undefined) return;
       const { list, ofBody } = stepsOf(site.chain);
-      const owner = ofBody(declared);
+      const owner = ofBody(levelOfBody(site.chain, declared), declared);
       if (owner < 0 || owner >= site.step) return;
       const [base, own] = [list[site.step]!.name, list[owner]!.name];
       refuse(

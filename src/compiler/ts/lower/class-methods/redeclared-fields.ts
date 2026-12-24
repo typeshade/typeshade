@@ -1,5 +1,5 @@
-import type { ClassLikeDeclaration, Node, SourceFile } from 'typescript/ast';
-import { isPropertyAccessExpression, isPropertyDeclaration } from 'typescript/ast/is';
+import type { ClassLikeDeclaration, SourceFile } from 'typescript/ast';
+import { isPropertyDeclaration } from 'typescript/ast/is';
 import { bodiesOf } from '../../class-names/class-bodies.js';
 import {
   emittedMemberName,
@@ -9,7 +9,6 @@ import {
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { CollectedStruct } from '../../struct-model.js';
 import { declaredFieldsOf } from '../../tagged/hierarchy.js';
-import { memberUses } from './accessed-member.js';
 import { constructorReach, type ClassChain } from './constructor-reach.js';
 import { bodyName, nameOf } from './early-fields.js';
 import {
@@ -18,25 +17,12 @@ import {
   givesNoValue,
   isAbstractIn,
 } from './field-declaration.js';
+import { writesWhileBuilt } from './written-while-built.js';
 import { pushDiag } from './push-diag.js';
 
 const givesValue = (cls: CollectedStruct, field: string): boolean =>
   cls.members?.fieldInits.some((f) => f.name === emittedMemberName(field)) === true ||
   cls.members?.paramProps.includes(field) === true;
-
-function writesWhileBuilt(chain: ClassChain, level: number, field: string): boolean {
-  let found = false;
-  const visit = (n: Node): void => {
-    found ||=
-      isPropertyAccessExpression(n) && n.name.text === field && memberUses(n).includes('set');
-    if (!found) n.forEachChild(visit);
-  };
-  const { members } = constructorReach(chain, level, new Set());
-  for (const n of [chain[level]!.members?.ctor, ...members.map((m) => m.node)]) {
-    if (n !== undefined) visit(n);
-  }
-  return found;
-}
 
 const setsInConstructor = (chain: ClassChain, level: number, field: string): boolean =>
   constructorReach(chain, level, new Set(), new Set([field])).assigned.has(field);

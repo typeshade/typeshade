@@ -1,6 +1,6 @@
 import type { ClassLikeDeclaration } from 'typescript/ast';
 import { isPropertyDeclaration } from 'typescript/ast/is';
-import { bodiesOf, levelOfBody } from '../class-names/class-bodies.js';
+import { bodiesOf } from '../class-names/class-bodies.js';
 import { emittedMemberName, writtenMemberName } from '../class-names/member-names.js';
 import { nameOf } from '../lower/class-methods/early-fields.js';
 import { mixinShown } from '../mixins.js';
@@ -18,7 +18,7 @@ export interface Steps {
   readonly list: readonly Step[];
   readonly firstOf: (level: number) => number;
   readonly lastOf: (level: number) => number;
-  readonly ofBody: (body: ClassLikeDeclaration | undefined) => number;
+  readonly ofBody: (level: number, body: ClassLikeDeclaration | undefined) => number;
 }
 
 const cache = new WeakMap<readonly CollectedStruct[], Steps>();
@@ -52,9 +52,9 @@ export function stepsOf(chain: readonly CollectedStruct[]): Steps {
     list: groups.flat(),
     firstOf: (level) => starts[level]!,
     lastOf: (level) => starts[level]! + groups[level]!.length - 1,
-    ofBody: (body) => {
-      const level = levelOfBody(chain, body);
-      return level < 0 ? -1 : starts[level]! + bodiesOf(chain[level]!).indexOf(body!);
+    ofBody: (level, body) => {
+      const at = body === undefined || level < 0 ? -1 : bodiesOf(chain[level]!).indexOf(body);
+      return at < 0 ? -1 : starts[level]! + at;
     },
   };
   cache.set(chain, steps);

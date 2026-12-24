@@ -5325,12 +5325,17 @@ class B extends A {
 }
 ```
 
-At that moment the fields of the derived class have no value yet. An override that reads one is
-refused (TS8035) where the program constructs the class or exports it, since JavaScript reads `undefined` there:
+At that moment the fields of the derived class have no value yet. An override that reads one that
+the construction sets later is refused (TS8035) where the program constructs the class or exports
+it, since JavaScript reads `undefined` there:
 `"B.v" reads "this.b" while the constructor of "A" runs, before "B" gives "b" a value: JavaScript
 reads undefined there. Move the call out of "A", to the constructor of "B" after "super(...)", or
 declare "b" in "A".` So is a write to such a field that nothing sets after `super(...)`, which
 JavaScript loses, and an override that is a field holding a function.
+
+Two reads are taken there. A field whose type admits `undefined` is absent, as in JavaScript, so
+`this.b ?? 7.` is 7. A field that nothing sets in the whole construction is the zero of its type,
+as it is in a class with no base.
 
 The object may reach the read through any form: a function that gives it back (`id(this).b`), a
 getter, a copy (`{ ...this }`), an array, a field of another object or a function value. The read is

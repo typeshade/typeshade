@@ -110,7 +110,7 @@ export function constructorFunction(
   const below: FieldInit[] = [];
   for (const f of fieldInits) {
     const body = findAncestor(f.init, isClassLikeDeclaration);
-    const depth = ownerAt < 0 ? -1 : levelOfBody(chain, body);
+    const depth = ownerAt < 0 ? -1 : chain.findIndex((cls) => cls.decl.name === f.owner);
     if (depth < 0) first.push(f);
     else if (depth > ownerAt) {
       if (superCtor === undefined) first.push(f);

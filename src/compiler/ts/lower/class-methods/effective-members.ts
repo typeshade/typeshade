@@ -156,7 +156,7 @@ export function effectiveMembers(
     seen.add(s.decl.name);
     for (const base of s.bases ?? []) initsOf(byName.get(base), seen);
     for (const f of s.members?.fieldInits ?? [])
-      fieldInits.push({ ...f, typeArguments: s.binding });
+      fieldInits.push({ ...f, owner: s.decl.name, typeArguments: s.binding });
   };
   initsOf(struct, new Set());
   return { bodies, fieldInits, collisions };

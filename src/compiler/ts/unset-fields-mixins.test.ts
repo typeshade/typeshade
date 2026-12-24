@@ -179,3 +179,18 @@ export function t(x: f32): f32 { ${body} }`;
     takesAsTypeScript(kept('g = new B(x); return g.b;'), 't', [2], 5);
   });
 });
+
+describe('one mixin applied twice in a chain (#3222)', () => {
+  it('gives the fields of each application at its own step', () => {
+    const source = program(
+      [
+        'class A { a: f32 = 1.; }',
+        mixin('M', 'm: f32 = 4.;'),
+        'class D extends M(A) { d: f32; constructor() { super(); this.d = this.m; } }',
+        'class E extends M(D) {}',
+      ],
+      'new E().d',
+    );
+    takesAsTypeScript(source, 't', [2], 4);
+  });
+});

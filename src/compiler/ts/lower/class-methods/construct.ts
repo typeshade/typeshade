@@ -164,7 +164,7 @@ function initAssigns(
       s: 'assign',
       target: markInitializer(
         { op: 'member', type: f.type, base: selfRef(type, scope), field: f.name },
-        f.init,
+        f,
       ),
       expr: init,
     });
