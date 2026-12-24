@@ -211,6 +211,7 @@ describe('a function that reaches a call through a place the source does not nam
   ] as const)
     for (const [what, given] of [
       ['a list assignment', 'let m: () => void = no; [m] = [g];'],
+      ['a list with a cast', 'let m: () => void = no; [m] = [g as () => void];'],
       ['a fill', 'const fs: array<() => void, 1> = [no]; fs.fill(g); const m = fs[0];'],
     ] as const)
       it(`is refused where ${what} gives it, ${beside}`, () => {

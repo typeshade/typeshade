@@ -11,6 +11,7 @@ import type {
 import {
   isArrayLiteralExpression,
   isArrowFunction,
+  isAsExpression,
   isBinaryExpression,
   isCallExpression,
   isConditionalExpression,
@@ -18,6 +19,7 @@ import {
   isFunctionTypeNode,
   isIdentifier,
   isNewExpression,
+  isNonNullExpression,
   isParameterDeclaration,
   isParenthesizedExpression,
   isParenthesizedTypeNode,
@@ -25,6 +27,7 @@ import {
   isPropertyAssignment,
   isPropertyDeclaration,
   isReturnStatement,
+  isSatisfiesExpression,
   isShorthandPropertyAssignment,
   isTypeAliasDeclaration,
   isTypeReferenceNode,
@@ -35,6 +38,7 @@ import { Reader } from '../source-types.js';
 import { HELD, functionsGivenBy, type Callee } from './callees.js';
 import { fileFunctionNamed } from '../file-function.js';
 import { mayReach, mayRun } from './members.js';
+import { CHOICES } from './origins.js';
 import { ARRAY_MUTATORS, bare } from './places.js';
 
 type Signature = Pick<Callee, 'parameters' | 'type'>;
@@ -176,10 +180,18 @@ function isValue(e: Node): boolean {
   return !(isCallExpression(at.parent) && at.parent.expression === at);
 }
 
+const givesItsOperand = (n: Node): boolean =>
+  isParenthesizedExpression(n) ||
+  isAsExpression(n) ||
+  isSatisfiesExpression(n) ||
+  isNonNullExpression(n) ||
+  (isBinaryExpression(n) &&
+    (CHOICES.has(n.operatorToken.kind) || n.operatorToken.kind === SyntaxKind.CommaToken));
+
 function isStored(e: Node): e is Identifier | Expression {
   if (!isIdentifier(e) && !isArrowFunction(e) && !isFunctionExpression(e)) return false;
   let at: Node = e;
-  while (isParenthesizedExpression(at.parent)) at = at.parent;
+  while (givesItsOperand(at.parent)) at = at.parent;
   const to = at.parent;
   if (isCallExpression(to) || isNewExpression(to))
     return putsInAnArray(to) && (to as CallExpression).expression !== at;
@@ -192,7 +204,8 @@ function isStored(e: Node): e is Identifier | Expression {
       : isArrayLiteralExpression(to) || isReturnStatement(to)) ||
     (isConditionalExpression(to) && to.condition !== at) ||
     (isBinaryExpression(to) &&
-      to.operatorToken.kind === SyntaxKind.EqualsToken &&
+      to.operatorToken.kind >= SyntaxKind.FirstAssignment &&
+      to.operatorToken.kind <= SyntaxKind.LastAssignment &&
       to.right === at) ||
     (isArrowFunction(to) && to.body === at)
   );
