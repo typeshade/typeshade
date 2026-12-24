@@ -1,11 +1,13 @@
 ---
 id: "0220"
-title: A page ships the host code that its shaders need, and no general runtime
+title: A page that draws on WebGPU loads the host code that its shaders need, not the general runtime
 status: draft
 rules:
   - "11.10"
   - "11.11"
-surface: []
+surface:
+  - 69
+  - 71
 exports: []
 exports-removed: []
 codes: []
@@ -25,13 +27,13 @@ downstream:
 | Request source                | The conversation of 2026-12-24 with the owner (Owner's decisions, below), and issue [#2877](https://github.com/typeshade/typeshade/issues/2877). The owner asked for this proposal. |
 | Applicability / Effectivity   | The Vite plugin, the generated module of a shader file and `typeshade/runtime`, in a production build. The release version is unassigned.                                           |
 | Review baseline               | `main` at `3d5c52194`.                                                                                                                                                              |
-| Review and revision authority | No pull request is assigned yet. Git records the revisions.                                                                                                                         |
+| Review and revision authority | Pull request #3285. Git records the revisions.                                                                                                                                      |
 
 ## What changes
 
 This section describes proposed behavior. `main` does not have it.
 
-A production build with the Vite plugin writes, for each shader file, the host code that binds and draws that shader. The page loads that code and a small shared part. It does not load the general code that reads a manifest and works out the same steps in the browser.
+A production build with the Vite plugin writes, for each shader file, the host code that binds and draws that shader. The page loads that code and a small shared part. On WebGPU it does not load the general code that reads a manifest and works out the same steps in the browser.
 
 **What an author or a host writes does not change.** This host code is the same before and after:
 
@@ -53,13 +55,13 @@ frame.pass({ color: [context], depth }, (pass) => {
 await frame.submit();
 ```
 
-What the build writes for the uniform `world` changes. Before, the page loads a description, and the runtime reads it at each draw:
+What the browser runs for the uniform `world` changes. Before, the general runtime reads a description at each draw:
 
 ```js
 { name: 'time', offset: 28, layout: { kind: 'scalar', type: 'f32' } }
 ```
 
-After, the page loads the step itself:
+After, the page runs the step itself:
 
 ```js
 num(world.time, "world.time", at);
@@ -68,22 +70,43 @@ data.setFloat32(offset + 28, world.time, true);
 
 The names and the exact form of the generated code are internal. No author and no host writes them.
 
-### The four stages
+### The stages
 
 Each stage is a pull request or more of its own, and each one is useful without the next.
 
-1. **A page loads only the features that it names.** `device.fuse()`, `device.array()`, `generateMipmaps()`, `Texture.write()`, the compressed formats and the indirect draws move into parts of their own. The plugin finds a use of the member name in a file and adds the import of the part to that file. A bundler then places the part in the chunk of the pages that use it.
-2. **The build writes the code of a draw.** For each shader file it writes the layouts, the packing of each uniform and the binding of each resource, for WebGPU.
-3. **The first load drops the descriptions that the code replaces**, and the GLSL that the manifest still holds (`gl.draws`; change 0183 moved the GLSL of the face).
-4. **The same for a dispatch and for a kernel call.**
+1. **A page loads only the features that it can use.** In a production build the plugin gives the page a form of `typeshade/runtime` whose features are parts. It adds the import of a part to each file that can use the part (the table below).
+2. **The build writes the code of a draw on WebGPU**: the layouts, the packing of each uniform and the binding of each resource. The general code moves to a chunk that a page loads only when it needs it (below).
+3. **The same for a dispatch and for a kernel call.**
+
+The plugin adds a part to a file when the file holds the trigger as a member name, a key or a string. A trigger that names something else costs bytes and breaks nothing.
+
+| Part                       | Trigger                                                                                                                        |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| The fuse recorder          | `fuse`                                                                                                                         |
+| Arrays                     | `array`, `arrayAs`. The free `array()` calls `device.arrayAs` (`src/runtime/resource.ts`), so its own module imports the part. |
+| Mipmaps                    | `generateMipmaps`                                                                                                              |
+| Writes to a texture        | `write`                                                                                                                        |
+| Indirect draws             | `indirect`                                                                                                                     |
+| The general code (stage 2) | `load` with an argument that is not the default import of a shader file                                                        |
+
+A runtime module or a generated module that uses a part imports it by itself. Compressed formats stay in every page: a format can arrive as a string at run time, so no name shows the use.
+
+### When a page loads the general code
+
+- **The tier is WebGL2 or CPU.** `createDevice()` is asynchronous, and it awaits the chunk of the tier today (`src/runtime/device/runtimes.ts`). It awaits the general code there too.
+- **The page loads a manifest that the build did not write**, from `packModule()`, `repack()` or a fetch. The last row of the table finds the call, and the file loads the general code before it runs.
+- **The page is built without the plugin, or runs under `vite dev`.** `typeshade/runtime` is then what it is today, whole.
 
 ### What stays
 
+- **The default export of a shader file stays the manifest that Rule 11.10 describes**, a plain JSON object with every field. The generated code stands beside it, and the runtime finds it by the identity of that object. A copy of the object has no generated code, so it runs through the general code.
+- No host writes an import for a feature. `device.fuse()` "requires no registration import" (Rule 11.11) stays true.
 - Every refusal of Rule 11.11 stays, with the same sentence: an unknown name, a missing binding, a value of the wrong shape, an unknown entry (OD-13).
-- The WebGL2 tier and the CPU tier run what they run today. They keep the general code, in the chunks that they load today (OD-11, OD-15).
-- `vite dev` keeps the general code and every feature.
-- A manifest that a page gets at run time (`packModule()`, `repack()`, a playground) runs through the general code. So does a page that is built with no plugin.
-- A manifest is still one JSON object of schema 5 (Rule 11.10) for `packModule()` and for every reader outside a page.
+- The WebGL2 tier and the CPU tier run the code that they run today (OD-11, OD-15).
+
+### What this proposal leaves out
+
+The manifest still carries its descriptions and its GLSL (`gl.draws`), which a WebGPU page does not run. To leave them out changes Rule 11.10, and `load()` is synchronous, so a page on WebGL2 could meet a manifest whose descriptions have not arrived. That needs an answer and a proposal of its own.
 
 ## Why
 
@@ -101,16 +124,19 @@ A page that only draws loads code that it never runs, and it repeats in the brow
 | The same, with checks of each binding, each field and each entry, in full sentences |  30,119 | 11,294 |
 
 - The host code of the picture was the same file in each row, except for the import of the device.
-- The canvas was compared with today's at three moments with a fixed clock. No pixel differed.
-- The shared part had 670 bytes with Brotli before the checks, and the code beside the WGSL had about 200 bytes for each shader file. The descriptions that it replaces cost 1,772 bytes for the two files.
+- The canvas was compared with today's at three moments with a fixed clock, for each row. No pixel differed.
+- The runtime chunk alone was 159,054 bytes, 46,046 with Brotli. While both pictures of the home page played, 45,929 bytes of it ran.
 
-The runtime chunk alone was 159,054 bytes, 46,046 with Brotli. While both pictures of the home page played, 45,929 bytes of it ran. The parts of stage 1 took 45,220 bytes and 11,977 with Brotli. That number is an upper bound, since other code reads some of those parts.
+**What this proposal gives of that.** The rows after the first also leave out the descriptions and the GLSL, and this proposal keeps them. The two shader modules and the host code are the 15 KB beside the runtime today. With the shared part, the packing and the checks, the page would load about 17 KB in place of 61 KB. That is an estimate from the sizes above, not a measurement. The 11 KB need the later proposal and `obfuscate()`.
+
+Stage 1 alone gives at most 10.6 KB of the 46 KB: 4.0 for arrays, 2.4 for fuse, 2.4 for mipmaps, 1.1 for texture writes and 0.6 for indirect draws, each measured by removing it.
 
 ### What the measurement does not show
 
-- The hand-written code leaves out a lost device, device limits, override values, vertex buffers, textures, samplers, the `f64` guard, console recording and an owned device. Each one that a page needs adds bytes. The real result will be larger than 11,294.
+- The hand-written code leaves out a lost device, device limits, override values, vertex buffers, textures, samplers, the `f64` guard, console recording, the choice of a tier, the options of `createDevice()` and a manifest that arrives at run time. Each one that a page needs adds bytes. The real result will be larger than the estimate above.
 - One picture was measured. A page with many shader files was not.
 - No time was measured. On a fast connection the saved bytes are a few hundredths of a second.
+- The table measures the end state, not one stage.
 - `obfuscate()` is not part of this proposal. Issue [#3280](https://github.com/typeshade/typeshade/issues/3280) holds it.
 
 ### Why the runtime has this shape today
@@ -121,7 +147,7 @@ A bundler removes a function that nothing imports. It cannot remove a method of 
 
 | Design                                                                 | Result                                                                                                                            |
 | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| **A. The build writes the host code (this proposal).**                 | It removes both causes. It is the largest work.                                                                                   |
+| **A. The build writes the host code (this proposal).**                 | It removes most of the general code from the page. It is the largest work.                                                        |
 | B. A host imports each feature as a function, `fuse(device, body)`.    | A bundler does the rest. The owner refused it on 2026-12-24: it takes the convenience of `device.` from the host.                 |
 | C. The plugin removes a feature that no file of the whole build names. | One page that uses `fuse` brings it to every page of the site. Stage 1 decides for each file.                                     |
 | D. The descriptions in a binary form.                                  | Measured on the same page: 1,605 bytes in place of 1,772 as a file of its own, and 2,677 inside a script. The general code stays. |
@@ -144,40 +170,54 @@ The owner's words of 2026-12-24:
 - On alternative B: "아뇨 편의성은 없애버리고싶지 않아요 트리셰이킹에서 빠지도록 유도하는건요? 빌드타임에" (English: "No, I do not want to lose the convenience. What about leading tree shaking to drop it, at build time?").
 - On the cause: "빌드 산출물이 최소단위면 되는거 아닌가" (English: "Should the build output not simply be the smallest unit?").
 
-### Questions for the owner
+### Question for the owner
 
-1. **Does the work start with stage 1 or with stage 2?** Recommendation: stage 1. It is small, it can be undone, and stage 2 does not depend on a choice that it makes. Its gain is at most 12 of the 46 KB. Stage 2 gives the larger part and is the larger work.
+1. **Does the owner accept the direction, with the stages in this order?** Recommendation: yes. Stage 1 is small and can be undone, and stage 2 gives more and is the larger work. The size is measured again after stage 1, before stage 2 starts.
 
 ## Why the compiler cannot do it
 
-Not applicable: the proposal adds no author-facing name, rule, diagnostic code or surface form. The compiler and its plugin do all the work. It edits two rules, because they say how the runtime does what it does.
+Not applicable: the proposal adds no author-facing name, rule, diagnostic code or surface form. The compiler and its plugin do all the work. It edits one rule, because that rule says how the runtime does what it does.
 
 ## What it touches
 
-- Rule 11.10: the default export of a host import in a production build may leave out what the generated code replaces. A manifest from `packModule()` keeps every field.
-- Rule 11.11: "It builds each pipeline's layout from the manifest" and "packing a plain host value by the binding's layout" get the generated form beside the general one. "The runtime includes the synchronous fuse recorder" becomes true of a page that names `fuse`.
-- Implementation: `src/vite.ts` and its modules, the host face under `src/compiler/ts/host-face/`, `src/runtime/device.ts`, `src/runtime/program.ts`, `scripts/bundle-boundary.ts`.
+- Rule 11.11: "It builds each pipeline's layout from the manifest" and "packing a plain host value by the binding's layout" get the generated form beside the general one. "The runtime includes the synchronous fuse recorder" becomes true of a page that can use it.
+- Surface §69 and §71: the sentence that `device.fuse()` includes its recorder gets the production build.
+- Rule 11.10 does not change.
+- Implementation: `src/vite.ts` and its modules, `src/compiler/ts/host-module.ts`, `src/runtime/device.ts`, `src/runtime/program.ts`. A part that adds a feature when it loads needs an entry in `sideEffects` of `package.json`, as `src/fuse.ts` has.
 
 ### Risks
 
-| Risk                                                                                         | What holds it                                                                                                                                                       |
-| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A page calls a feature by a computed name, `device[name]()`, and the plugin does not see it. | The call throws a `TypeError` that names the import to add. It never does nothing.                                                                                  |
-| A package that is not built by the plugin calls `device.fuse()` on the device of a page.     | The plugin reads each module of the bundle, packages included. A script from outside the bundle meets the `TypeError` above.                                        |
-| The generated code and the general code pack a value in two ways.                            | One table of layouts writes both. A test packs each layout of the examples with both and compares the bytes.                                                        |
-| Development runs the general code, and production runs the generated code.                   | The journeys and the render gate run on a production build too.                                                                                                     |
-| A host reads a field of the default export that stage 3 leaves out.                          | Open. Stage 3 starts only when this proposal is amended with an answer. An option is to keep the fields for a file that reads the import other than through `load`. |
+| Risk                                                                             | What holds it                                                                                                          |
+| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| A page builds the name of a feature from pieces, and the plugin does not see it. | The call throws a `TypeError` that says to write the name in the file. It never does nothing. The host adds no import. |
+| A script from outside the bundle uses the device of the page.                    | The same `TypeError`. A page that runs such a script writes the names of the features that it gives.                   |
+| The plugin reads files that are no JavaScript.                                   | It reads the JavaScript and TypeScript modules of a production build, packages included, and leaves the rest.          |
+| The generated code and the general code pack a value in two ways.                | One table of layouts writes both. A test packs each layout of the examples with both and compares the bytes.           |
+| Development runs the general code, and production runs the generated code.       | The render gate and the journeys must run on a production build too. Whether they do today was not read.               |
 
 ### Draft impact estimate
 
-- Compatibility: no change for an author or a host in stages 1, 2 and 4. Stage 3 has the open point above.
-- Size: each stage reports the first load of a page that only draws, before and after, by `scripts/bundle-boundary.ts`.
+- Compatibility: no change for an author or a host, except the first two risks above.
+- Size: each stage reports the first load of a page that only draws, before and after, on a page that Vite builds, as `src/bundle-draw-lazy.test.ts` does. `scripts/bundle-boundary.ts` keeps every export of a subpath, so it cannot show this gain.
 - Duration and cost: unknown.
-- Validation that each stage needs: a page that uses each feature and a page that uses none, both built by Vite; the refusals with their sentences on the built page; the render gate on WebGPU and WebGL2; the journeys.
+- Validation that each stage needs: a page that uses each feature and a page that uses none, both built by Vite; a page that falls back to WebGL2 and to the CPU; a page that loads a fetched manifest; the refusals with their sentences on the built page; the render gate on WebGPU and WebGL2; the journeys.
 
 ### Independent review record
 
-The review runs now. This section will record its findings and the answer to each one.
+Reviewer: a Claude agent (Sonnet) that did not write this proposal. Date: 2026-12-24 UTC. It reviewed the first draft and advised against accepting that draft. It read the code and ran no test, and it did not repeat the measurements.
+
+| #   | Finding                                                                                                                                                  | Answer                                                                                               |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| 1   | Blocking. A page without the plugin, and the Playground, would have to import a part. Rule 11.11 says that `device.fuse()` needs no registration import. | Fixed. `typeshade/runtime` stays whole without the plugin, and no host writes an import.             |
+| 2   | Blocking. The default export would stop being the JSON object of Rule 11.10.                                                                             | Fixed. It stays, and the stage that changed it is left out.                                          |
+| 3   | Blocking. The WebGL2 and CPU tiers share the code that would leave the page, and a manifest can arrive at run time.                                      | Fixed. "When a page loads the general code" says what loads and when.                                |
+| 4   | Blocking for stage 1. The free `array()` reaches `device.arrayAs`, and a compressed format has no member name.                                           | Fixed. The table of triggers has the first. Compressed formats stay in every page.                   |
+| 5   | Should fix. Surface sections and `sideEffects` were missing.                                                                                             | Fixed.                                                                                               |
+| 6   | Should fix. `scripts/bundle-boundary.ts` cannot measure a page that only draws.                                                                          | Fixed.                                                                                               |
+| 7   | Should fix. The measurement was read as the result of one stage.                                                                                         | Fixed. The text gives an estimate of about 17 KB for this proposal, and names what was not measured. |
+| 8   | Minor. The files that the plugin reads were not named.                                                                                                   | Fixed.                                                                                               |
+
+The reviewer's answers to the questions of `README.md`, on the first draft: an author of a shader learns nothing; the compiler can do the work for a page that the plugin builds; the conflicts were findings 1 and 2; the host call is the same before and after; the change removes unused features and the general code from the first load. The revised text has had no second review.
 
 ### Approval and plan record
 
@@ -189,5 +229,5 @@ This record does not yet apply. Delivery will require, for each stage, the commi
 
 ## What it owes downstream
 
-- `typeshade.github.io`: the site gets the smaller first load when its pin moves. It owes the search of its pages that the front matter names. The Playground runs host code that a visitor writes, so it must keep every feature. Stage 1 names how: it imports each part.
+- `typeshade.github.io`: the site gets the smaller first load when its pin moves. It owes the search of its pages that the front matter names. The Playground runs host code that a visitor writes, so it must keep every feature: a file of it writes the name of each one.
 - The other repositories: their use of the plugin was not read in this draft.
