@@ -116,7 +116,12 @@ export const glslCannotSpell = (name: string): boolean =>
 
 export function unspellable(target: 'wgsl' | 'glsl', name: string): boolean {
   if (target === 'wgsl') {
-    return WGSL_RESERVED.has(name) || name.includes('$') || name.startsWith('__') || name === '_';
+    return (
+      WGSL_RESERVED.has(name) ||
+      /[^\w\x80-\u{10FFFF}]/u.test(name) ||
+      name.startsWith('__') ||
+      name === '_'
+    );
   }
   return glslCannotSpell(name);
 }
