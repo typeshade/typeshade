@@ -172,7 +172,7 @@ function indexOf(sourceFile: SourceFile): Index {
       isPropertyAssignment(n) ||
       isPropertyDeclaration(n) ||
       isParameterDeclaration(n) ||
-      isBindingElement(n)
+      (isBindingElement(n) && n.name !== undefined)
     ) {
       const init = n.initializer;
       if (init !== undefined && isFunction(unwrapped(init))) body(n.name, [unwrapped(init)]);
