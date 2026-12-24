@@ -212,13 +212,15 @@ describe('a function that reaches a call through a place the source does not nam
     for (const [what, given] of [
       ['a list assignment', 'let m: () => void = no; [m] = [g];'],
       ['a list with a cast', 'let m: () => void = no; [m] = [g as () => void];'],
+      ['a function that returns it', 'let m: () => void = no; [m] = [id(g)];'],
       ['a fill', 'const fs: array<() => void, 1> = [no]; fs.fill(g); const m = fs[0];'],
     ] as const)
       it(`is refused where ${what} gives it, ${beside}`, () => {
         const go = `const g = (): void => { ${REPLACES} }; ${given} ${named('this', 'm()')}`;
         refused(
           'return new D().go();',
-          `${P}function no(): void {}\nclass D { ${FIELDS} ${field} go(): f32 { ${go} } }\n`,
+          `${P}function no(): void {}\nfunction id(f: () => void): () => void { return f; }\n` +
+            `class D { ${FIELDS} ${field} go(): f32 { ${go} } }\n`,
           'this.p',
         );
       });

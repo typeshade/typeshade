@@ -153,18 +153,8 @@ function valuesIn(sourceFile: SourceFile): readonly Expression[] {
 
 const functionsNamedBy = (e: Expression): readonly Callee[] => {
   const file = isIdentifier(e) ? fileFunctionNamed(e) : undefined;
-  if (!isIdentifier(e)) return functionsGivenBy(e);
-  return file === undefined ? localFunctionNamed(e) : [file];
+  return file === undefined ? functionsGivenBy(e) : [file];
 };
-
-function localFunctionNamed(e: Identifier): readonly Callee[] {
-  const declared = new Reader(e.getSourceFile()).declOf(e.text, e);
-  return declared !== undefined &&
-    isVariableDeclaration(declared) &&
-    isLocalFunction(declared.initializer, declared)
-    ? functionsGivenBy(declared.initializer!)
-    : [];
-}
 
 const putsInAnArray = (call: Node): boolean => {
   if (!isCallExpression(call)) return false;
