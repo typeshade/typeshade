@@ -5,6 +5,7 @@ export interface Unset {
   readonly isOwn?: true;
   readonly onceSet?: string;
   readonly saysThrough?: (variable: string) => string;
+  readonly also?: readonly Unset[];
 }
 
 export interface Parts {
@@ -36,26 +37,44 @@ export function mapParts(s: Shape, change: (part: Shape, name: string) => Shape)
   return partsOf([...s.parts].map(([name, part]) => [name, change(part, name)]));
 }
 
+export const reasonsOf = (s: Unset): readonly Unset[] => [s, ...(s.also ?? [])];
+
+function eitherReason(a: Unset, b: Unset): Unset {
+  const known = new Map(reasonsOf(a).map((reason) => [reason.unset, reason]));
+  const more = reasonsOf(b).filter((reason) => !known.has(reason.unset));
+  return more.length === 0 ? a : { ...a, also: [...(a.also ?? []), ...more.map(alone)] };
+}
+
+function alone({ also: _, ...reason }: Unset): Unset {
+  return reason;
+}
+
+export const mapReasons = (s: Unset, change: (reason: Unset) => Shape): Shape =>
+  reasonsOf(s)
+    .map((reason) => change(alone(reason)))
+    .reduce(either);
+
 export function either(a: Shape, b: Shape): Shape {
-  if (a === b || isUnset(a)) return a;
+  if (a === b) return a;
+  if (isUnset(a)) return isUnset(b) ? eitherReason(a, b) : a;
   if (isUnset(b)) return b;
   const names = new Set([a, b].flatMap((s) => (s === 'set' ? [] : [...s.parts.keys()])));
   return partsOf([...names].map((n) => [n, either(partOf(a, n), partOf(b, n))]));
 }
 
-export function firstUnset(s: Shape): Unset | undefined {
-  if (s === 'set') return undefined;
-  if (isUnset(s)) return s.isOwn === true ? undefined : s;
-  for (const [name, part] of s.parts) {
-    const found = name === CLASS_LEVEL ? undefined : firstUnset(part);
-    if (found !== undefined) return found;
-  }
-  return undefined;
+export function reasonsWithin(s: Shape): readonly Unset[] {
+  if (s === 'set') return [];
+  if (isUnset(s)) return reasonsOf(s);
+  return [...s.parts].flatMap(([name, part]) => (name === CLASS_LEVEL ? [] : reasonsWithin(part)));
 }
 
 export function keyOf(s: Shape): string {
   if (s === 'set') return '';
-  if (isUnset(s)) return `!${s.unset}`;
+  if (isUnset(s))
+    return reasonsOf(s)
+      .map((reason) => `!${reason.unset}`)
+      .sort()
+      .join('');
   const parts = [...s.parts].map(([name, part]) => `${name}:${keyOf(part)}`);
   return `{${parts.sort().join()}}`;
 }

@@ -6,6 +6,8 @@ import {
   ELEMENT,
   either,
   isUnset,
+  mapReasons,
+  reasonsOf,
   keyOf,
   mapParts,
   partOf,
@@ -27,7 +29,7 @@ export interface ObjectRules {
   readonly levelsOf: (f: FuncDecl) => { level: number; startLevel: number } | undefined;
   readonly levelAt: (f: FuncDecl, s: Stmt) => number;
   readonly stepTo: (f: FuncDecl, made: Shape, from: number, to: number, object: string) => Shape;
-  readonly refuse: (unset: Unset, at: SourceSpan | undefined) => void;
+  readonly refuse: (reasons: readonly Unset[], at: SourceSpan | undefined) => void;
   readonly noteSet: (field: string) => void;
   readonly refuseMember: (callee: FuncDecl, on: Shape, at: SourceSpan | undefined) => void;
 }
@@ -54,9 +56,11 @@ const isGenerated = (f: FuncDecl): boolean => f.span === undefined;
 
 const keptIn = (variable: string, made: Shape): Shape =>
   mapParts(made, (part) => {
-    if (!isUnset(part) || part.saysThrough === undefined) return part;
-    const { saysThrough } = part;
-    return { ...part, says: () => saysThrough(variable) };
+    if (!isUnset(part)) return part;
+    return mapReasons(part, (reason) => {
+      const { saysThrough } = reason;
+      return saysThrough === undefined ? reason : { ...reason, says: () => saysThrough(variable) };
+    });
   });
 
 export class UnsetWalk {
@@ -156,7 +160,7 @@ export class UnsetWalk {
 
   private refuse(s: Shape, at: SourceSpan | undefined): Shape {
     if (!isUnset(s)) return s;
-    if (s.isOwn !== true) this.rules.refuse(s, at);
+    this.rules.refuse(reasonsOf(s), at);
     return 'set';
   }
 
@@ -236,8 +240,12 @@ export class UnsetWalk {
   private noteSet(target: Expr, value: Shape, st: State): void {
     if (this.keepers !== undefined || target.op !== 'member' || isUnset(value)) return;
     const { base } = target;
-    const before = partOf(this.placeOf(base, st), target.field);
-    if (isUnset(before) && before.onceSet !== undefined) this.rules.noteSet(before.onceSet);
+    const holder = this.placeOf(base, st);
+    const before = isUnset(holder) ? 'set' : partOf(holder, target.field);
+    if (!isUnset(before)) return;
+    for (const { onceSet } of reasonsOf(before)) {
+      if (onceSet !== undefined) this.rules.noteSet(onceSet);
+    }
   }
 
   private placeOf(e: Expr, st: State): Shape {
@@ -245,14 +253,20 @@ export class UnsetWalk {
     return e.op === 'member' ? partOf(this.placeOf(e.base, st), e.field) : 'set';
   }
 
+  private readForPart(base: Expr, st: State, fr: Frame): Shape {
+    const place = this.placeOf(base, st);
+    const isOwn = isUnset(place) && reasonsOf(place).every((reason) => reason.isOwn === true);
+    return isOwn ? place : this.read(base, st, fr);
+  }
+
   private write(target: Expr, value: Shape, st: State, fr: Frame): void {
     if (target.op === 'varref' || target.op === 'param') st.write(target.name, value);
     else if (target.op === 'member' || target.op === 'index') {
       const { base } = target;
-      const from = this.read(base, st, fr);
+      const from = this.readForPart(base, st, fr);
       const step = target.op === 'member' ? target.field : ELEMENT;
       if (target.op === 'index') this.read(target.idx, st, fr);
-      if (isUnset(from)) return;
+      if (isUnset(this.placeOf(base, st))) return;
       const part = target.op === 'member' ? value : either(partOf(from, step), value);
       if (base.type.kind === 'struct' || base.type.kind === 'array') {
         this.write(base, withPart(from, step, part), st, fr);

@@ -25,6 +25,8 @@ import { declaredFieldsOf } from '../tagged/hierarchy.js';
 import {
   CLASS_LEVEL,
   isUnset,
+  mapReasons,
+  reasonsOf,
   mapParts,
   partOf,
   partsOf,
@@ -135,6 +137,12 @@ function newShapeAt(chain: readonly CollectedStruct[], step: number, object: str
   return partsOf(step > 0 ? [...parts, level] : parts);
 }
 
+const withoutOwn = (part: Shape): Shape =>
+  isUnset(part) ? mapReasons(part, (reason) => (reason.isOwn === true ? 'set' : reason)) : part;
+
+const onlyOwn = (part: Shape): Shape =>
+  isUnset(part) ? mapReasons(part, (reason) => (reason.isOwn === true ? reason : 'set')) : 'set';
+
 function given(
   site: ConstructionSite,
   from: number,
@@ -145,7 +153,11 @@ function given(
   const at = shapeAt(site, to, object);
   const { list } = stepsOf(site.chain);
   let shape = mapParts(made, (part, name) =>
-    isUnset(part) && part.isAgain !== true && part.isOwn !== true ? partOf(at, name) : part,
+    isUnset(part)
+      ? mapReasons(part, (reason) =>
+          reason.isAgain === true || reason.isOwn === true ? reason : partOf(at, name),
+        )
+      : part,
   );
   for (let i = from - 1; i >= to; i--) {
     const step = list[i]!;
@@ -190,7 +202,7 @@ export function constructionRules(
   const said = new Set<string>();
   const running = new Map<string, { chain: readonly CollectedStruct[]; step: number }>();
   const statements = new Map<FuncDecl, Map<Stmt, number>>();
-  const found: { readonly unset: Unset; readonly at: SourceSpan | undefined }[] = [];
+  const found: { readonly reasons: readonly Unset[]; readonly at: SourceSpan | undefined }[] = [];
   const setFields = new Set<string>();
   const say = (message: string, at: SourceSpan | undefined): void => {
     const key = `${at?.start}:${message}`;
@@ -219,11 +231,11 @@ export function constructionRules(
       const level = to.chain.indexOf(from.chain[0]!);
       if (level < 0) return made;
       const left = steps.firstOf(level);
-      const isOwn = (part: Shape): boolean => isUnset(part) && part.isOwn === true;
-      const above = mapParts(shapeAt(to, left, object), (part) => (isOwn(part) ? 'set' : part));
+      const above = mapParts(shapeAt(to, left, object), (part) => withoutOwn(part));
       const kept = made === 'set' || isUnset(made) ? [] : [...made.parts];
       const shape = kept
-        .filter(([, part]) => isOwn(part))
+        .map(([name, part]) => [name, onlyOwn(part)] as const)
+        .filter(([, part]) => part !== 'set')
         .reduce((whole, [name, part]) => withPart(whole, name, part), above);
       return given(to, left, entered, shape, object);
     },
@@ -240,24 +252,29 @@ export function constructionRules(
     },
     stepTo: (f, made, from, to, object) =>
       to < from ? given(siteOf(f)!, from, to, made, object) : made,
-    finished: (made) =>
-      mapParts(made, (part) => (isUnset(part) && part.isOwn === true ? 'set' : part)),
+    finished: (made) => mapParts(made, (part) => withoutOwn(part)),
     isWhole: (caller, callee) => {
       const [to, from] = [siteOf(caller), siteOf(callee)];
       return from?.level === 0 && to?.chain.includes(from.chain[0]!) !== true;
     },
-    refuse: (unset, at) => void found.push({ unset, at }),
+    refuse: (reasons, at) =>
+      void found.push({ reasons: reasons.filter(({ isOwn }) => isOwn !== true), at }),
     noteSet: (field) => void setFields.add(field),
     sayFound: () => {
-      for (const { unset, at } of found) {
-        if (unset.onceSet === undefined || setFields.has(unset.onceSet)) say(unset.says(), at);
+      for (const { reasons, at } of found) {
+        const holds = reasons.find(
+          ({ onceSet }) => onceSet === undefined || setFields.has(onceSet),
+        );
+        if (holds !== undefined) say(holds.says(), at);
       }
     },
     refuseMember: (callee, on, at) => {
       const reached = partOf(on, CLASS_LEVEL);
       const cf = classFunctionOf(callee);
       if (!isUnset(reached) || cf?.member === undefined || !isPrivateName(cf.member)) return;
-      const site = running.get(reached.unset);
+      const site = reasonsOf(reached)
+        .map(({ unset }) => running.get(unset))
+        .find((known) => known !== undefined);
       const declared = declaringClassOf(cf);
       if (site === undefined || declared === undefined) return;
       const { list, ofBody } = stepsOf(site.chain);
@@ -268,7 +285,7 @@ export function constructionRules(
         `This reaches "${cf.member}" of an object while the constructor of "${base}" runs, before ` +
         `"${own}" gives the object its private members: JavaScript throws a TypeError there. ` +
         `${moveTheCall(base, own)}.`;
-      found.push({ unset: { unset: reached.unset, says }, at });
+      found.push({ reasons: [{ unset: reached.unset, says }], at });
     },
   };
 }

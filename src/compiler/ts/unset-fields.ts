@@ -4,7 +4,7 @@ import { eachExpr, eachStmtExpr } from '../../core/ir/visit.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { classFunctionOf } from './lower/class-methods/model.js';
 import { constructionRules } from './unset-fields/construction-rules.js';
-import { firstUnset, isUnset } from './unset-fields/shape.js';
+import { isUnset, reasonsWithin } from './unset-fields/shape.js';
 import { stepsOf } from './unset-fields/steps.js';
 import { UnsetWalk } from './unset-fields/walk.js';
 
@@ -52,8 +52,7 @@ export function refuseUnsetReads(
     if (state.leavesUnset) leaving.add(f.name);
     if (value === 'set' || isUnset(value)) continue;
     for (const part of value.parts.values()) {
-      const held = isUnset(part) ? undefined : firstUnset(part);
-      if (held !== undefined) rules.refuse(held, f.span);
+      if (!isUnset(part)) rules.refuse(reasonsWithin(part), f.span);
     }
   }
   const callers = leaving.size === 0 ? new Map() : callersOf(m.funcs);
