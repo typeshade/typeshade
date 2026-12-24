@@ -188,7 +188,7 @@ So a second entry is the least change that works.
 - W4. Run `bun run bake:api-surface`, so `src/__api__/surface.md` gains the section `./compiler`.
 - W5. `scripts/publish-manifest.ts` derives the dist-facing `exports` from the same map (lines 24 to 27 and 79 to 84 map ./src/x.ts to `dist/src/x.js` and `.d.ts`). The row needs no edit there. The implementation runs `scripts/publish-manifest.test.ts`, the self-contained test and the user-journey gate. It does not run `bun run manifest:publish` in the working tree.
 - W6. Layer policy. A root file has no layer, as `src/index.ts` has none. The implementation runs `scripts/code-shape/layer-policy.test.ts` and adds no `KNOWN` edge.
-- W7. Bundle budget. `scripts/bundle-budget.json` and `scripts/bundle-boundary.ts` measure five bundles, and `typeshade/compiler` is none. The five budgets do not change. The test of P2 is the guard of this entry. The implementation runs `bun scripts/bundle-boundary.ts` to confirm it.
+- W7. Bundle budget. `scripts/bundle-budget.json` and `scripts/bundle-boundary.ts` measure five bundles, and `typeshade/compiler` is none. The five budgets do not change. The test of P2 is the guard of this entry. The implementation runs `bun scripts/bundle-boundary.ts` to confirm it. <!-- doc-refs: skip — the budget file is gone since 2026-12-24 (OD-18) -->
 - W8. The test of P2, as above.
 - W9. `AGENTS.md` and `README.md` per P3. Add a `compiler.ts` row to the file table of `src/AGENTS.md` (near the `index.ts`, `dev.ts` and `emit.ts` rows). `bun run docs:impact` lists the others.
 - W10. `scripts/user-journey.ts`: add a case that imports `typeshade/compiler` from the packed tarball, calls `compile` and `reflect`, and type-checks with no DOM lib.
