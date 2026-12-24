@@ -1,4 +1,5 @@
 import { assembleGlsl, assertTextureSamplerPairs, joinGlsl } from '../backends/glsl/assembly.js';
+import { readOverridesAsConstants } from '../backends/glsl/override-macros.js';
 import { glslEs300Backend } from '../backends/glsl/backend.js';
 import {
   glslBindingNames,
@@ -153,7 +154,11 @@ export function glslPrograms(
 ): (entry: FuncDecl) => TargetProgram {
   const authored = renderPart(program.module);
   const lower = (m: ModuleDecl): Lowered =>
-    lowered(program, owners, () => lowerForGlsl(m, withPortableLowering(m)));
+    lowered(
+      program,
+      owners,
+      () => readOverridesAsConstants(lowerForGlsl(m, withPortableLowering(m))).module,
+    );
   let whole: Lowered | undefined;
   try {
     whole = lower(authored);

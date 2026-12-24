@@ -1,3 +1,4 @@
+import { markSuperCopy } from '../class-methods/construction-marks.js';
 import type {
   CallExpression,
   Expression,
@@ -77,7 +78,7 @@ export function lowerSuperCall(
   for (const f of sup.fields) {
     out.push({
       s: 'assign',
-      target: { op: 'member', type: f.type, base: selfExpr, field: f.name },
+      target: markSuperCopy({ op: 'member', type: f.type, base: selfExpr, field: f.name }, decl),
       expr: { op: 'member', type: f.type, base, field: f.name },
     });
   }

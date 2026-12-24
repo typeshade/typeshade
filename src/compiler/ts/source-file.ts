@@ -43,6 +43,7 @@ import { withCapNotes } from './source-file/cap-notes.js';
 import { applyCells } from './function-values/cells/apply.js';
 import { refuseChangedLists } from './changed-list.js';
 import { refuseReplacedPlaces } from './replaced-place.js';
+import { refuseUnsetReads } from './unset-fields.js';
 import { sequenceEffects } from './sequence.js';
 import { externsOf } from './host-functions/registry.js';
 import { restoreHostNames } from './host-functions/restore.js';
@@ -332,6 +333,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   refuseChangedLists(shape(), sourceFile, diagnostics);
   refuseReplacedPlaces(shape(), sourceFile, diagnostics);
   const builtIfs = sequenceEffects(shape(), sourceFile, diagnostics);
+  refuseUnsetReads(shape(), sourceFile, diagnostics);
   diagnostics.push(...interstageDiagnostics(sourceFile, emittedStructDecls(structs), funcs));
   diagnostics.push(...arrayLimitDiagnostics(shape(), sourceFile, symbols));
   if (!compilingCheckedEdit()) {
