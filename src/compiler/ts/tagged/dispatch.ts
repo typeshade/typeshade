@@ -3,6 +3,7 @@ import type { Expression, Node, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { structT, u32T, type ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
+import { emittedMemberName } from '../class-names/member-names.js';
 import { classOfStruct, type LoweringScope } from '../context.js';
 import { pushDiag } from '../lower/class-methods/push-diag.js';
 import { declarationOf } from '../lower/closures.js';
@@ -140,7 +141,7 @@ export function dispatchDecl(
     : { op: 'param', name: params[0]!.name, type: self };
   const built = scope.buildFunction(
     `tag-dispatch:${role}:${base}:${member}`,
-    `${base}_dispatch_${role}_${member}`,
+    `${base}_dispatch_${role}_${emittedMemberName(member)}`,
     `${base}.${member}`,
     [],
     (name) => ({

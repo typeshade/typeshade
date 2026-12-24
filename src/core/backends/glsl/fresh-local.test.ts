@@ -23,6 +23,20 @@ describe('freshLocal: a fresh GLSL local that GLSL can spell', () => {
       expect(glslCannotSpell(freshLocal(base, [])), base).toBe(false);
   });
 
+  it('finds a name for a base with a character that no GLSL name holds', () => {
+    const asked: string[] = [];
+    const taken = {
+      includes: (name: string): boolean => {
+        asked.push(name);
+        if (asked.length > 100) throw new Error(`no name after 100 candidates, the last "${name}"`);
+        return false;
+      },
+    } as unknown as readonly string[];
+    expect(freshLocal('_PhU_é', taken)).toBe('ts_PhU_ue9');
+    expect(freshLocal('_PhU_$u', taken)).toBe('ts_PhU_u');
+    expect(freshLocal('a#b', taken)).toBe('ts_au23b');
+  });
+
   it('keeps the stem of a name that GLSL spells', () => {
     expect(glslSafeStem('_out')).toBe('_out');
     expect(glslSafeStem('gl')).toBe('gl');

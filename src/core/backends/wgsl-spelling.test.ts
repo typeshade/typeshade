@@ -9,6 +9,7 @@ import { emitModule } from './wgsl.js';
 import { emitGlslModule } from './glsl.js';
 import { allKindsModule } from '../testing/all-kinds-module.js';
 import {
+  boolT,
   builtin,
   f32T,
   fn,
@@ -236,5 +237,39 @@ describe('a helper parameter named like a function its function calls is respell
     emitModule(m);
     expect(calls.params[0]!.name).toBe('shift');
     expect(m.funcs[1]).toBe(calls);
+  });
+});
+
+describe('a name with ASCII punctuation, which only an IR module can hold (Rule 3.2)', () => {
+  it('takes a spelling that WGSL has, for a function, a parameter and a local', () => {
+    const local: Expr = { op: 'varref', name: 'x#y', type: f32T };
+    const given: Expr = { op: 'param', name: 'a-b', type: f32T };
+    const helper: FuncDecl = {
+      name: 'D_#p',
+      params: [{ name: 'a-b', type: f32T }],
+      ret: f32T,
+      body: [
+        { s: 'var', name: 'x#y', type: f32T, init: given },
+        {
+          s: 'if',
+          arms: [
+            {
+              cond: {
+                op: 'compare',
+                cop: '>',
+                a: given,
+                b: { op: 'lit', value: 1, type: f32T },
+                type: boolT,
+              },
+              body: [{ s: 'assign', target: local, expr: given }],
+            },
+          ],
+        },
+        { s: 'return', expr: local },
+      ],
+    };
+    const wgsl = emitModule(module({ funcs: [helper] }));
+    expect(wgsl).toContain('fn D_u23p_(au2db_: f32) -> f32 {');
+    expect(wgsl).not.toMatch(/#|a-b/);
   });
 });
