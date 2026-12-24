@@ -9083,8 +9083,8 @@ fragment text of its own (Rule 10.3). On WebGL2 the program runtime runs it as i
 emits. `examples/gallery/array-length/array-length.shade.ts` carries exactly that field, so Tint
 accepts the name on every gate run.
 
-**What is spelled.** WGSL spells afresh a keyword or reserved word, a name containing `$`, one
-beginning with `__`, and `_`. GLSL ES 3.00 spells afresh its reserved words, the `gl_` prefix, a
+**What is spelled.** WGSL spells afresh a keyword or reserved word, a name containing `$` or
+other ASCII punctuation (only the IR builder can write one), one beginning with `__`, and `_`. GLSL ES 3.00 spells afresh its reserved words, the `gl_` prefix, a
 name containing `__`, and a non-ASCII name. The allocator avoids authored names and generated
 names, so `target` cannot land on an existing `target_` or `target_1`. A helper function whose
 name a target predeclares, a built-in function such as `fract` or a type such as `f32`, is renamed
