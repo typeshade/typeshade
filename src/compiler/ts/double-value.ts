@@ -41,7 +41,7 @@ export function doubleValue(expr: Expr, valueOf: ValueOf): Folded | undefined {
 }
 
 export function writtenDouble(expr: Expr, valueOf: ValueOf): number | undefined {
-  if (isIntegerConversion(expr)) {
+  if (takesDouble(expr)) {
     return writtenDouble(expr.args[0]!, valueOf) === undefined
       ? undefined
       : conversion(expr, valueOf);
@@ -50,8 +50,8 @@ export function writtenDouble(expr: Expr, valueOf: ValueOf): number | undefined 
   return reading?.written === true && typeof reading.value === 'number' ? reading.value : undefined;
 }
 
-const isIntegerConversion = (expr: Expr): expr is Call =>
-  integerCastOf(expr) !== undefined &&
+const takesDouble = (expr: Expr): expr is Call =>
+  (integerCastOf(expr) !== undefined || castOf(expr) === 'f64') &&
   expr.op === 'call' &&
   expr.args.length === 1 &&
   typeKey(expr.args[0]!.type) === 'f32';

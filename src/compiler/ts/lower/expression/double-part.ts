@@ -17,10 +17,12 @@ import type { LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { captureExpressionRecords } from '../../symbols.js';
 import { foldsInDoubles } from '../../typed-float-lit.js';
+import { namePath } from '../new-target/scope.js';
 import { captureValueTypes } from '../optional-values/value-types.js';
 
 type Lower = (into: TsCompilerDiagnostic[]) => Expr | undefined;
 
+const CONVERTS_TO_DOUBLES = /^(vec[234])?f64$/;
 const NARROWER = /^(f32|f16|i32|u32|bool|vec[234][iufhb]?|mat[234](x[234])?[fh]?)$/;
 
 const ARITHMETIC: ReadonlySet<SyntaxKind> = new Set([
@@ -44,14 +46,22 @@ const givesNoDouble = (node: Node): boolean =>
     ? callsConstructor(node, NARROWER) || isRound(node.expression)
     : isBinaryExpression(node) && !ARITHMETIC.has(node.operatorToken.kind);
 
+const readsDouble = (node: Node, scope: LoweringScope): boolean => {
+  if (isIdentifier(node) && CONVERTS_TO_DOUBLES.test(node.text)) return true;
+  const path = isIdentifier(node) || isPropertyAccessExpression(node) ? namePath(node) : undefined;
+  return (
+    path !== undefined && mayHoldDoubles(scope.resolveIr(path.map((n) => n.text).join('_'))?.type)
+  );
+};
+
 const doubles = new WeakMap<Node, boolean>();
 
 function mayBeDouble(node: Node, scope: LoweringScope): boolean {
   const known = doubles.get(node);
   if (known !== undefined) return known;
-  const may = isIdentifier(node)
-    ? node.text.includes('f64') || mayHoldDoubles(scope.resolveIr(node.text)?.type)
-    : !givesNoDouble(node) && node.forEachChild((c) => mayBeDouble(c, scope) || undefined) === true;
+  const may =
+    readsDouble(node, scope) ||
+    (!givesNoDouble(node) && node.forEachChild((c) => mayBeDouble(c, scope) || undefined) === true);
   doubles.set(node, may);
   return may;
 }

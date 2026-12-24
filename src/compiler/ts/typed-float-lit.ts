@@ -1,15 +1,15 @@
 import type { Expr } from '../../core/ir/nodes.js';
+import { nodeMark } from './node-mark.js';
 
-const typedFloatLits = new WeakSet<Expr>();
+const typedFloats = nodeMark<true>('typed float');
+const writtenValues = nodeMark<number>('written value');
+const conversions = nodeMark<true>('converted number');
 const folding = { inDoubles: false };
-const writtenValues = new WeakMap<Expr, number>();
 
-export function withWrittenValue(lit: Expr, written: number): Expr {
-  writtenValues.set(lit, written);
-  return lit;
-}
+export const withWrittenValue = (lit: Expr, written: number): Expr =>
+  writtenValues.put(lit, written);
 
-export const writtenValueOf = (lit: Expr, value: number): number => writtenValues.get(lit) ?? value;
+export const writtenValueOf = (lit: Expr, value: number): number => writtenValues.of(lit) ?? value;
 
 export function foldingInDoubles<T>(lower: () => T): T {
   const outer = folding.inDoubles;
@@ -24,20 +24,15 @@ export function foldingInDoubles<T>(lower: () => T): T {
 export const foldsInDoubles = (): boolean => folding.inDoubles;
 
 export function typedFloatLit(lit: Expr, written?: number): Expr {
-  typedFloatLits.add(lit);
   const value = lit.op === 'lit' && typeof lit.value === 'number' ? Math.fround(lit.value) : NaN;
-  return withWrittenValue(lit, written ?? value);
+  return withWrittenValue(typedFloats.put(lit, true), written ?? value);
 }
 
-export const holdsConversion = (expr: Expr): boolean => typedFloatLits.has(expr);
+export const holdsConversion = (expr: Expr): boolean => typedFloats.of(expr) === true;
 
-const converted = new WeakSet<Expr>();
+export const convertedLit = (lit: Expr): Expr => conversions.put(lit, true);
 
-export function convertedLit(lit: Expr): Expr {
-  converted.add(lit);
-  return lit;
-}
-
-export const isWrittenNumber = (lit: Expr): boolean => !holdsConversion(lit) && !converted.has(lit);
+export const isWrittenNumber = (lit: Expr): boolean =>
+  !holdsConversion(lit) && conversions.of(lit) !== true;
 
 export const isTypedFloatLit = (expr: Expr): boolean => !folding.inDoubles && holdsConversion(expr);

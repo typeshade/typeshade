@@ -3,7 +3,6 @@ import type { ConstDecl, Expr, FuncDecl, ModuleVarDecl, Stmt } from '../../core/
 import { mapChildren, mapStmtExpr } from '../../core/ir/visit.js';
 import { abstractLiteralOf } from './abstract-const.js';
 import { foldedTree } from './fold-numeric-lit.js';
-import { settleLargeZeros } from './large-zero/settle.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import { holdsCall, settledWritten } from './settled-written.js';
 import { holdsConversion, typedFloatLit } from './typed-float-lit.js';
@@ -27,7 +26,9 @@ const leafAs =
   (mark: (lit: Expr) => Expr) =>
   (e: Expr): Expr => {
     const lit = constantRead(e);
-    return lit.op === 'lit' && typeof lit.value === 'number' ? mark({ ...lit }) : lit;
+    return lit.op === 'lit' && typeof lit.value === 'number'
+      ? mark({ op: 'lit', type: lit.type, value: lit.value })
+      : lit;
   };
 
 const roundedAtEachStep = leafAs(typedFloatLit);
@@ -82,8 +83,11 @@ function settled<T>(node: T, settle: (settler: Settler) => T, settler = new Sett
   return settler.changed ? next : node;
 }
 
+export const settledExpr = (e: Expr): Expr => settled(e, (settler) => settler.expr(e));
+export const settledStmt = (s: Stmt): Stmt => settled(s, (settler) => settler.stmt(s));
+
 function settleBody(f: FuncDecl): void {
-  const body = f.body.map((s) => settled(s, (settler) => settler.stmt(s)));
+  const body = f.body.map(settledStmt);
   if (body.some((s, i) => s !== f.body[i])) (f as { body: readonly Stmt[] }).body = body;
 }
 
@@ -103,9 +107,8 @@ export function settleConstants(
       keepsConversions,
     );
   });
-  const settledVars = vars.map((v) => {
+  return vars.map((v) => {
     const init = v.init;
     return init === undefined ? v : settled(v, (settler) => ({ ...v, init: settler.expr(init) }));
   });
-  return settleLargeZeros(funcs, consts, settledVars);
 }

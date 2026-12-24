@@ -6,12 +6,12 @@ import { scalarBin } from '../../../core/scalar-arith.js';
 import { abstractLiteralOf } from '../abstract-const/literal-of.js';
 import type { LoweringScope } from '../context.js';
 import { foldNumericLit } from '../fold-numeric-lit.js';
-import { writtenValueOf } from '../typed-float-lit.js';
+import { typedFloatLit, writtenValueOf } from '../typed-float-lit.js';
 import { BUILTINS } from '../../../core/cpu-runtime.js';
 import { isConstEvaluableMathFn } from '../math-alias.js';
 import { foldConstNumber } from './fold-const.js';
 import { castOf } from '../../../core/ir/cast-of.js';
-import { remembered, writtenConstant, writtenDouble } from '../double-value.js';
+import { writtenNumber } from '../settled-written.js';
 
 export interface OneNumber {
   readonly held: number;
@@ -29,6 +29,8 @@ const roundedAs = (type: ShaderType, value: number): number =>
   isF32(type) ? Math.fround(value) : value;
 
 const literal = (e: Expr, value: number): Expr => ({ op: 'lit', type: e.type, value });
+
+const operand = (e: Expr, value: number): Expr => typedFloatLit(literal(e, value), value);
 
 function readingOf(
   type: ShaderType,
@@ -56,7 +58,7 @@ function binopReading(e: Expr & { op: 'binop' }, scope: LoweringScope): Reading 
   const [a, b] = [read(e.a, scope), read(e.b, scope)];
   if (a === undefined || b === undefined) return undefined;
   const over = (x: number, y: number): number | undefined =>
-    foldConstNumber({ ...e, a: literal(e.a, x), b: literal(e.b, y) }, scope);
+    foldConstNumber({ ...e, a: operand(e.a, x), b: operand(e.b, y) }, scope);
   const written = over(a.written, b.written);
   if (!isF32(e.type)) return readingOf(e.type, over(a.held, b.held), written);
   const settled = settledBinop(e, a, b);
@@ -82,19 +84,17 @@ function callReading(e: Expr & { op: 'call' }, scope: LoweringScope): Reading | 
   const over = (value: (a: Reading) => number): number | undefined => {
     const values = args.map((a) => value(a!));
     if (isF32(e.type) && !values.every(Number.isFinite)) return overInfinity(e.fn, values);
-    return foldConstNumber({ ...e, args: e.args.map((a, i) => literal(a, values[i]!)) }, scope);
+    return foldConstNumber({ ...e, args: e.args.map((a, i) => operand(a, values[i]!)) }, scope);
   };
   const [held, written] = [over((a) => a.held), over((a) => a.written)];
   return readingOf(e.type, held, written);
 }
 
-const ofConstant = remembered((ref) => writtenConstant(ref));
-
 function readingOfWritten(e: Expr): Reading | undefined {
-  const value = isF32(e.type) ? writtenDouble(e, ofConstant) : undefined;
+  const value = isFloat(e.type) ? writtenNumber(e) : undefined;
   return value === undefined
     ? undefined
-    : { held: Math.fround(value), written: value, settled: literal(e, value) };
+    : { held: roundedAs(e.type, value), written: value, settled: literal(e, value) };
 }
 
 function read(e: Expr, scope: LoweringScope): Reading | undefined {
@@ -104,7 +104,7 @@ function read(e: Expr, scope: LoweringScope): Reading | undefined {
   if (e.op === 'unop') {
     const a = read(e.a, scope);
     if (a === undefined) return undefined;
-    const held = foldConstNumber({ ...e, a: literal(e.a, a.held) }, scope);
+    const held = foldConstNumber({ ...e, a: operand(e.a, a.held) }, scope);
     const settled = a.settled && foldNumericLit({ ...e, a: a.settled });
     const reading = readingOf(e.type, held, -a.written);
     return reading && { ...reading, settled: settled?.op === 'lit' ? settled : undefined };

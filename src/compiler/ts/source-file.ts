@@ -33,6 +33,7 @@ import { warnMigrationForms } from './migration-warnings.js';
 import { emitWgslKept } from './source-file/wgsl-lowered.js';
 import { reportMisplacedDirective } from './source-file/misplaced-directive.js';
 import { settleModule } from './settle-module.js';
+import { settleLargeZeros } from './large-zero/settle.js';
 import { kernelLoopDiagnostics } from './kernel-loops.js';
 import { dropLostWritesOnError } from './lost-writes.js';
 import { arrayLimitDiagnostics } from './array-limits/module-check.js';
@@ -352,8 +353,9 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   refuseTypeParameterMistakes(sourceFile, diagnostics);
   reportWrittenReadings(sourceFile, diagnostics, editCheckOf(parsed, options, compileTsProgram));
   warnMigrationForms(sourceFile, diagnostics);
-  vars = [...lowerCallCycles(sourceFile, funcs, vars, structs, declared, diagnostics)];
   vars = settleModule(funcs, consts, vars);
+  vars = [...lowerCallCycles(sourceFile, funcs, vars, structs, declared, diagnostics)];
+  vars = settleLargeZeros(funcs, consts, vars);
   externs = restoreHostNames(sourceFile, { funcs, consts, vars, structs }, diagnostics);
   settleDiagnostics(sourceFile, diagnostics);
   let wgsl: string | undefined;

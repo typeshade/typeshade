@@ -19,6 +19,7 @@ function f64Has(place: Place, js: number): void {
 const EXPRESSIONS = [
   ['floor(0.7 / 0.1)', Math.floor(0.7 / 0.1)],
   ['0.1 ** 2', 0.1 ** 2],
+  ['floor(Math.cbrt(64.))', Math.floor(Math.cbrt(64))],
 ] as const;
 
 for (const [expr, js] of EXPRESSIONS) {
