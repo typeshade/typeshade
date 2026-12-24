@@ -163,6 +163,27 @@ describe('a write that cannot reach the choice does not refuse it', () => {
         );
       });
 
+  it('a private field, and a list method beside a method of its name, are refused', () => {
+    const refused = (source: string): void => {
+      const { compiler, editor } = bothHalves(source);
+      expect(compiler.join()).toContain('may write into the value that');
+      expect(editor.join()).toContain('may write into the value that');
+    };
+    refused(
+      '"use typeshade";\nclass K { #v: f32 = 1.; get rd(): f32 { return this.#v; } up(): f32 { this.#v = 9.; return 1.; } }\n' +
+        'class W { ks: array<K, 2> | undefined = [new K(), new K()]; q: f32 = 1.; }\n' +
+        'export function f(): f32 { const w = new W(); const step = (): void => { if (w.q > 5.) { w.ks = undefined; } }; w.ks = [new K(), new K()]; ' +
+        'const go = (): i32 => { if (w.ks !== undefined) { return i32(w.ks[1].up()); } return 1; }; step(); return (w.ks ?? [new K(), new K()])[go()].rd; }\n',
+    );
+    refused(
+      '"use typeshade";\nclass B { z: f32 = 0.; fill(k: f32): f32 { this.z = k; return k; } }\n' +
+        'class W { l: array<f32, 2> | undefined = [1., 1.]; q: f32 = 1.; }\n' +
+        'function g(o: array<f32, 2>): i32 { o.fill(9.); return 1; }\n' +
+        'function gw(y: W): i32 { if (y.l !== undefined) { return g(y.l); } return 1; }\n' +
+        'export function f(): f32 { const w = new W(); w.l = [2., 3.]; const step = (): void => { if (w.q > 5.) { w.l = undefined; } }; step(); return (w.l ?? [3., 4.])[gw(w)]; }\n',
+    );
+  });
+
   it('a list that has another name is refused', () => {
     const { compiler, editor } = bothHalves(
       `"use typeshade";\n${WRITES_ELSEWHERE}export function f(): f32 { const w = new L(); const step = (): void => { w.l = undefined; }; w.l = [2., 2.]; step(); const r = [3., 4.]; const ix = (): i32 => { r[1] = 9.; return 1; }; return (w.l ?? r)[ix()]; }\n`,

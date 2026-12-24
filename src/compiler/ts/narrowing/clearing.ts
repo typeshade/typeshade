@@ -281,11 +281,7 @@ function scan(root: Node, index: Index): Scan {
       writesInside(n.operand);
     if (isCallExpression(n)) {
       const callee = unwrapped(n.expression);
-      if (
-        isPropertyAccessExpression(callee) &&
-        WRITES_ITS_LIST.has(callee.name.text) &&
-        !index.bodies.has(callee.name.text)
-      )
+      if (isPropertyAccessExpression(callee) && WRITES_ITS_LIST.has(callee.name.text))
         writesElementOf(callee.expression);
       const root = rootOf(callee);
       if (root !== undefined && index.imported.has(root.text)) out.inside.add(ANYTHING);

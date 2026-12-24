@@ -26,6 +26,8 @@ const namesTheSame = (up: Node): boolean =>
   isSatisfiesExpression(up) ||
   (isBinaryExpression(up) && up.operatorToken.kind === SyntaxKind.QuestionQuestionToken);
 
+const plainName = (name: string): string => name.replace(/^[#_]+|_+$/g, '');
+
 interface Reached {
   readonly fields: Set<string>;
   elements: boolean;
@@ -47,7 +49,7 @@ function reachedFrom(inner: ShaderType, scope: LoweringScope): Reached {
       const decl = scope.structByName(held.name);
       if (decl === undefined) out.unknown = true;
       for (const f of decl?.fields ?? []) {
-        out.fields.add(f.name);
+        out.fields.add(plainName(f.name));
         visit(f.type);
       }
     } else if (held.kind !== 'scalar' && held.kind !== 'f64') {
@@ -63,7 +65,7 @@ function mayReach(writes: ReadonlySet<string>, reached: Reached): boolean {
   if (writes.size > 0 && (reached.unknown || writes.has(ANYTHING))) return true;
   return [...writes].some(
     (w) =>
-      reached.fields.has(w) ||
+      reached.fields.has(plainName(w)) ||
       (w === AN_ELEMENT && reached.elements) ||
       (reached.components && /^[xyzwrgba]+$/.test(w)),
   );
