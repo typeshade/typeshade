@@ -259,6 +259,14 @@ First load of a page that opens a device and draws, built by Vite with `minify: 
 
 The bytes that one part adds to that page (raw, gzip, Brotli): fuse 13,131, 4,379, 3,702; mipmaps 7,196, 2,456, 2,100; arrays 2,571, 808, 763; indirect 2,412, 792, 664; texture writes 370, 145, 152; all five 25,524, 8,686, 7,198.
 
+Measured again after the reviews, on 2026-12-24 UTC, with a page that opens a device and draws into a canvas. Before is `origin/main` at 310b3e40, with the plugin. The table and the part sizes above are of the first commits and of another page.
+
+| Build                           |     Raw |   gzip | Brotli |
+| ------------------------------- | ------: | -----: | -----: |
+| Before                          | 158,347 | 52,996 | 45,582 |
+| After                           | 133,998 | 44,828 | 38,993 |
+| After, without the added plugin | 159,400 | 53,253 | 45,994 |
+
 Deviations from the text above, each open for the owner to see:
 
 - The proposal gave at most 10.6 KB of Brotli for stage 1. The measured gain is 6.7 KB. Arrays give 0.8 KB, not 4.0 KB.
