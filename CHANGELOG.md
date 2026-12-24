@@ -678,6 +678,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   took the first element of the array, with no diagnostic: on WGSL for all four, and on GLSL ES 3.00
   for a uniform and a module variable. A call of a helper function `xs_0` was invalid WGSL. The local
   is now `xs_0_e`. The CPU oracle was right.
+- **`x ** 8.0` with a negative `x` has its ECMAScript value on the GPU** (#3120; Rule 1.3). `a ** n`, `Math.pow(a, n)` and their derivative, with a constant integer `n`, emitted `pow(a, n)`, which WGSL and GLSL ES 3.00 leave undefined for a negative `a`, so a GPU could give NaN with no diagnostic. An even `n` now emits `pow(abs(a), n)`, an odd one `sign(a) * pow(abs(a), n)` (a negative odd one takes the sign from `step(0.0, a)`), `n = 1` emits `a` when `a` is not constant, and `n = 0` gives 1. This holds also for a constant negative `a`, and for an `n` that the optimizer makes constant, as in an unrolled loop. An `a` that is never negative keeps `pow(a, n)`, `a` still runs once, and the CPU oracle does not change. A run-time or non-integer exponent, and a vector exponent whose lanes differ, stay as they were. The emit of four example programs changes. Bundle (OD-18), gzipped bytes: `typeshade/emit` 162308 to 163571; `typeshade/fuse` 154657 to 155963, `split.total` 153332 to 154602.
 - **An override may be named `x`, `a` or like the parameter of an entry point on WebGL2** (#3192;
   Rule 3.2). GLSL ES 3.00 takes an override as a `#define`, which rewrote each later occurrence of
   the name: a vector component (`p.x`), a parameter of a helper of the compiler (`a`), a field of a
@@ -1329,6 +1330,12 @@ read-only resource.` or `Cannot assign to "t" — it is declared with const.` A 
   stands later is refused (`TS8003`), where the constant of the file was read. A constant of a linked
   file that an enum reads under a member of its name (`import { p as a }`, `enum E { p = 3, u = a }`)
   is emitted under a fresh name (`l_p`).
+- **An enum member that reads a host value of another file is refused under a member of its name**
+  (#3221; Rule 6.3, Rule 3.9, surface `enum`). With `export const p: override<i32> = 100;` in another
+  file and `import { p as a }`, `enum E { p = 3, u = a + 1 }` gave `E.u` the value 4 with no
+  diagnostic. It is `TS8022` (`Unknown identifier "p".`), as with no member `p`. The same holds for a
+  binding and for `l.p`. An enum of a linked file that has two declarations is read whole: `E.u` of
+  `enum E { q = 3 } enum E { u = 7 }` was `TS8022` there.
 - **`mix` of a vector of doubles refuses a scalar as its second argument** (bug fix, Rule 5.3, Rule 12.7
   and surface section 10; finding OUT-D22 of `docs/audits/2026-12-outer-duplication.md`). Before,
   `mix(d2, f, f)` with a `vec2f64` `d2` and an `f32` `f` compiled, and the editor drew `typescript 2769`.

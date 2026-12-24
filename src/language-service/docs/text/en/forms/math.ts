@@ -132,7 +132,7 @@ export const MATH_TEXTS: MathTexts = {
   },
   pow: {
     params: [
-      'The base, 0 or more. An `f32` or `f64` scalar. A negative base gives an indeterminate result.',
+      'The base. An `f32` or `f64` scalar. A negative base gives an indeterminate result unless the exponent is a constant integer.',
       'The exponent. An `f32` or `f64` scalar.',
     ],
     returns: `\`base\` raised to the power \`exponent\`. ${WIDER}`,
