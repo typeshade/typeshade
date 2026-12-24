@@ -31,7 +31,7 @@ downstream:
 | Date and attribution          | 2026-12-24, KST (authorship). Written by an agent session for item 1 of issue #3254, which the owner opened.                                          |
 | Applicability / Effectivity   | Rules 6.7, 6.12, 7.9 and 9.6; surface §79; `src/compiler/ts/`, `src/core/passes/`; the language service. All targets. No release version is assigned. |
 | Review baseline               | `main` at `0fa402968`, Bun 1.5.0.                                                                                                                     |
-| Review and revision authority | No pull request is assigned yet. Git records the revisions. Pull request review and merge records hold the decisions.                                 |
+| Review and revision authority | Pull request #3275 holds the text. Git records the revisions. Pull request review and merge records hold the decisions.                               |
 
 ## What changes
 
