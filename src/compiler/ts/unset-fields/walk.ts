@@ -27,7 +27,7 @@ interface Frame {
   readonly supers: Set<string>;
 }
 
-interface Effect {
+export interface Effect {
   readonly value: Shape;
   readonly state: State;
 }
@@ -48,6 +48,7 @@ export class UnsetWalk {
   constructor(
     private readonly byName: ReadonlyMap<string, FuncDecl>,
     private readonly rules: ObjectRules,
+    private readonly keepers: ReadonlySet<string> = new Set(),
   ) {}
 
   private settledArguments(f: FuncDecl, handed: readonly Shape[]): readonly Shape[] {
@@ -75,7 +76,8 @@ export class UnsetWalk {
     const state = State.entering(params, caller);
     const start = this.rules.startOf(f);
     const levels = this.rules.levelsOf(f);
-    const isPlain = start === undefined && state.key === '|' && caller !== undefined;
+    const isPlain =
+      start === undefined && state.key === '|' && caller !== undefined && !this.keepers.has(f.name);
     if (isPlain && levels === undefined) return { value: 'set', state };
     const key = `${f.name}(${state.key})`;
     const known = this.known.get(key);

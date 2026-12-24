@@ -1,4 +1,4 @@
-import type { ClassLikeDeclaration, Identifier, SourceFile } from 'typescript/ast';
+import type { Identifier, SourceFile } from 'typescript/ast';
 import {
   findAncestor,
   isClassLikeDeclaration,
@@ -9,6 +9,7 @@ import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../../core/ir/span.js';
 import { structT } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
+import { bodiesOf, levelOfBody } from '../../class-names/class-bodies.js';
 import { pushTypeArguments } from '../../generics.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { spanOf } from '../../span.js';
@@ -97,24 +98,25 @@ export function constructorFunction(
   const superCtor = found
     ? superCtorOf(found.owner, byName, { name: targetName, specialized: site.bases.specialized })
     : undefined;
-  const chain: readonly (ClassLikeDeclaration | undefined)[] = [
-    struct,
-    ...ancestorsOf(name, byName),
-  ].map((c) => c.classNode);
-  const ownerAt = found?.owner.classNode ? chain.indexOf(found.owner.classNode) : -1;
+  const chain = [struct, ...ancestorsOf(name, byName)];
+  const ownerAt = levelOfBody(chain, found?.owner.classNode);
   const afterSuperRuns =
     superCtor !== undefined && ctor?.body !== undefined && callsSuper(ctor.body);
+  const ownerBodies = found === undefined ? [] : bodiesOf(found.owner);
+  const ctorBody = ownerBodies.findIndex((body) => body === ctor?.parent);
   const first: FieldInit[] = [];
+  const mixed: FieldInit[] = [];
   const atOwner: FieldInit[] = [];
   const below: FieldInit[] = [];
   for (const f of fieldInits) {
-    const cls = findAncestor(f.init, isClassLikeDeclaration);
-    const depth = ownerAt < 0 || cls === undefined ? -1 : chain.indexOf(cls);
+    const body = findAncestor(f.init, isClassLikeDeclaration);
+    const depth = ownerAt < 0 ? -1 : levelOfBody(chain, body);
     if (depth < 0) first.push(f);
     else if (depth > ownerAt) {
       if (superCtor === undefined) first.push(f);
-    } else if (depth === ownerAt) atOwner.push(f);
-    else below.push(f);
+    } else if (depth < ownerAt || ownerBodies.indexOf(body!) < ctorBody) below.push(f);
+    else if (ownerBodies.indexOf(body!) === ctorBody) atOwner.push(f);
+    else (afterSuperRuns ? mixed : first).push(f);
   }
   const level = site.bases.chain.indexOf(struct);
   const ownerLevel = found === undefined ? level : site.bases.chain.indexOf(found.owner);
@@ -140,7 +142,7 @@ export function constructorFunction(
       superMethods: ctorSuperMethods(target, found?.owner.decl.name ?? name, byName, ctor),
       ...(paramProps.length > 0 && !afterSuperRuns ? { paramProps } : {}),
       ...(afterSuperRuns
-        ? { afterSuper: { paramProps, fieldInits: atOwner } }
+        ? { afterSuper: { mixed, paramProps, fieldInits: atOwner } }
         : atOwner.length > 0
           ? { ownInits: atOwner }
           : {}),

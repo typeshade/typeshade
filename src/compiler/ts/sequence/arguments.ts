@@ -1,5 +1,6 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
-import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
+import { eachExpr, eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
+import { writesOutside } from '../../../core/passes/effects.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
 import { isCopy } from '../copied-value.js';
@@ -7,11 +8,16 @@ import { diagnosticAtSpan } from '../diagnostic.js';
 import { functionValueSignature } from '../function-values/registry.js';
 import { optionalInner } from '../optional.js';
 import { isUnion } from '../union/registry.js';
-import { objectsGivenBy, onePlaceGivenBy, type OnePlace } from './given-back.js';
+import {
+  hiddenVariablesGivenBy,
+  objectsGivenBy,
+  onePlaceGivenBy,
+  type OnePlace,
+} from './given-back.js';
 import { isReadAtCall } from './moved.js';
 import { isOrderedSelect } from './ordered-select.js';
-import { pendingIn, waitingStatements } from './pending.js';
-import { hasWrite, isPlace, placeArg, type Call, type Fn } from './writes.js';
+import { pendingIn, waitingStatements, writesOfPending } from './pending.js';
+import { ANYTHING, hasWrite, isPlace, placeArg, writesOf, type Call, type Fn } from './writes.js';
 
 export interface Child {
   readonly expr: Expr;
@@ -127,6 +133,20 @@ function mayGiveBack(call: Call, i: number, fn: Fn): boolean {
   return found;
 }
 
+function writesHidden(expr: Expr, later: readonly Expr[], fn: Fn): boolean {
+  const hidden = hiddenVariablesGivenBy(expr, fn);
+  if (hidden.length === 0) return false;
+  const waiting = later.flatMap((a) => pendingIn(a, fn));
+  const written = new Set(writesOfPending(waiting, fn));
+  for (const a of later)
+    eachExpr(a, (x) => {
+      if (x.op !== 'call') return;
+      for (const name of writesOutside(x.fn, fn.writes)) written.add(name);
+      if (writesOf(x, fn).has(ANYTHING)) written.add(ANYTHING);
+    });
+  return written.has(ANYTHING) || hidden.some((name) => written.has(name));
+}
+
 function writtenArgument(call: Call, i: number, later: readonly Expr[], fn: Fn): Child {
   const expr = call.args[i]!;
   const byName = isReadAtCall(expr) || !fn.byName.has(call.fn) || !isReference(expr.type);
@@ -152,6 +172,7 @@ export function argumentsOf(call: Call, fn: Fn): Child[] {
     const replaced = fates.some((fate) => fate.endsWith('replaced'));
     const givenBack = written && !replaced && !settled ? onePlaceGivenBy(expr, fn) : undefined;
     if (givenBack !== undefined) return { expr, givenBack };
+    if (!written && runs && writesHidden(expr, later, fn)) refuseLostObject(call, fn, readsUnsure);
     if (written && (replaced || !settled))
       refuseLostObject(call, fn, fromCall === true && !replaced ? readsUnsure : readsBefore);
     return { expr, place: settled && !replaced };

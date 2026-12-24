@@ -28,6 +28,10 @@ export class State {
     for (const [n, shape] of globals) this.globals.set(n, shape);
   }
 
+  get leavesUnset(): boolean {
+    return [...this.globals.values()].some((shape) => shape !== 'set');
+  }
+
   copy(): State {
     return new State(new Map(this.locals), new Map(this.globals));
   }

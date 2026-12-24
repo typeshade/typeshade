@@ -2,6 +2,7 @@ import type {
   AccessorDeclaration,
   ArrowFunction,
   ClassDeclaration,
+  ClassExpression,
   ClassLikeDeclaration,
   ConstructorDeclaration,
   Expression,
@@ -39,6 +40,7 @@ export type CollectedStruct = {
   readonly binding?: ReadonlyMap<string, ShaderType>;
   readonly abstract?: true;
   readonly classNode?: ClassDeclaration;
+  readonly mixins?: readonly ClassExpression[];
   readonly privateFields?: ReadonlyMap<string, PrivateField>;
   readonly withheld?: ReadonlySet<string>;
   readonly withheldFunctions?: ReadonlySet<string>;

@@ -5335,8 +5335,9 @@ JavaScript loses, and an override that is a field holding a function.
 The object may reach the read through any form: a function that gives it back (`id(this).b`), a
 getter, a copy (`{ ...this }`), an array, a field of another object or a function value. The read is
 refused (TS8035) with the same reason: `This reads "b" of an object while the constructor of "A"
-runs, …`. A private method or accessor of the derived class is refused there too, since JavaScript
-throws a TypeError.
+runs, …`. So is a read, after the construction, of a module variable that an override left such an
+object in (`g = { ...this }`). A private method or accessor of the derived class is refused there
+too, since JavaScript throws a TypeError.
 
 A derived class may declare a field of its base again. With no value (`override b!: f32;`)
 JavaScript sets the field to undefined after the constructor of the base, so the declaration is
@@ -5583,6 +5584,13 @@ wins**: the class over every mixin, an outer mixin over an inner one, silently, 
 subclass method overrides a base's. Two FIELDS of that name written with different types are the
 one case that is not an override but a change of layout, and it is reported: picking either
 silently would change what the other's code reads.
+
+**The field initializers run in JavaScript's order**: those of the base, or its constructor, then
+those of each mixin from the inner one out, then those of the class. So `c: f32 = this.b * 2.` of a
+mixin reads what the constructor of the base set. An initializer that an outer declaration of the
+same field replaces runs too. The rules of §26 for a field with no value yet hold for a mixin as for
+a class (TS8035): a read of a field that a later step gives, a private method that a base
+constructor reaches too early, and a field declared again with no value (`b!: f32`).
 
 **Refused, each in one sentence.** A function whose body is more than one `return` of a class,
 since there is no run time for the rest of it to happen in; a call to a function this file does

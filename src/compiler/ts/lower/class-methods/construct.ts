@@ -94,6 +94,7 @@ export function ctorParts(
       after === undefined
         ? []
         : [
+            ...initAssigns(after.mixed, receiver.type, scope, sourceFile, diagnostics),
             ...paramPropAssigns(after.paramProps, receiver.type, scope),
             ...initAssigns(after.fieldInits, receiver.type, scope, sourceFile, diagnostics),
           ],

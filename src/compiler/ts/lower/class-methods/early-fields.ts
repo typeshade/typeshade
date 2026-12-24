@@ -1,7 +1,8 @@
-import type { Node, SourceFile } from 'typescript/ast';
+import type { ClassLikeDeclaration, Node, SourceFile } from 'typescript/ast';
 import { emittedMemberName, isPrivateName } from '../../class-names/member-names.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { CollectedStruct } from '../../struct-model.js';
+import { mixinShown } from '../../mixins.js';
 import { isFieldFunction, memberNameOf } from '../../structs/field-function.js';
 import { declaredFieldsOf } from '../../tagged/hierarchy.js';
 import type { BaseConstructors } from './base-constructors.js';
@@ -9,6 +10,9 @@ import { constructorReach, type ClassChain, type EarlyField } from './constructo
 import { pushDiag } from './push-diag.js';
 
 export const nameOf = (cls: CollectedStruct): string => cls.classNode?.name?.text ?? cls.decl.name;
+
+export const bodyName = (cls: CollectedStruct, body: ClassLikeDeclaration): string =>
+  body === cls.classNode ? nameOf(cls) : mixinShown(body);
 
 export function fieldOwner(chain: ClassChain, level: number, field: string): CollectedStruct {
   const emitted = emittedMemberName(field);
