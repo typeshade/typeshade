@@ -2,9 +2,9 @@ export interface Unset {
   readonly unset: string;
   readonly says: () => string;
   readonly isAgain?: true;
-  readonly startsAtZero?: true;
-  readonly onceBuilt?: Shape;
   readonly isOwn?: true;
+  readonly onceSet?: string;
+  readonly saysThrough?: (variable: string) => string;
 }
 
 export interface Parts {

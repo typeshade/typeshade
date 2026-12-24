@@ -110,15 +110,65 @@ describe('a class field that is no such read (change 0098, amendment 3)', () => 
       'new A(x).a[3]',
       2,
     ],
-    [
-      'a: vec3; constructor(q: f32) { this.a.x = q; this.a = this.a + vec3(q); }',
-      'new A(x).a.x',
-      4,
-    ],
+    ['a: vec3; constructor(q: f32) { this.a.x = q; this.a = vec3(q); }', 'new A(x).a.x', 2],
     ['t: f32 = this.a * 2.; constructor(public a: f32) {}', 'new A(x).t', 4],
   ])('keeps its value: %s', (members, value, want) => {
     const { compiler, result } = bothHalves(program(members, value));
     expect(compiler).toEqual([]);
     expect(result.eval('t', [2])).toBe(want);
+  });
+});
+
+describe('which object a construction sets (change 0098, amendment 3)', () => {
+  const C = 'class C { a: f32; constructor(q: f32) { this.a = q; } }';
+  const BASE = 'a: f32; t: f32; constructor() { this.t = this.a > 0. ? 1. : 5.; }';
+
+  it.each([
+    [
+      'another class sets a field of the same name',
+      program(
+        'a: f32; t: f32; constructor(q: f32) { const c = new C(q); this.t = this.a > 0. ? 1. : c.a; }',
+        'new A(x).t',
+        C,
+      ),
+      2,
+    ],
+    [
+      'only a class beside it sets the field',
+      program(
+        BASE,
+        'new D().t',
+        'class D extends A { d: f32 = 1.; }\nclass E extends A { constructor() { super(); this.a = 2.; } }',
+      ),
+      5,
+    ],
+    [
+      'a method runs often after the value',
+      program(
+        `n: f32 = 0.; a: f32; t: f32; constructor(q: f32) { this.k(); this.a = q; ${'this.k(); '.repeat(70)}this.t = this.a; } k(): void { this.n += 1.; }`,
+        'new A(x).t',
+      ),
+      2,
+    ],
+  ])('takes the read where %s', (_, source, want) => {
+    takesAsTypeScript(source, 't', [2], want);
+  });
+
+  it.each([
+    [
+      'a: vec3; t: f32; constructor(q: f32) { this.a.x = q; this.t = this.a.y; this.a = vec3(q); }',
+      'new A(x).t',
+    ],
+    [
+      'a: f32 | null; t: f32; constructor(q: f32) { this.t = this.a === null ? 7. : 8.; this.a = q; }',
+      'new A(x).t',
+    ],
+  ])('refuses the read after a write to a part, and of null: %s', (members, value) => {
+    bothRefuse(program(members, value), 'TS8035', says());
+  });
+
+  it('refuses the read in the base for the class that sets the field below', () => {
+    const below = 'class E extends A { constructor() { super(); this.a = 2.; } }';
+    bothRefuse(program(BASE, 'new E().t', below), 'TS8035', says());
   });
 });

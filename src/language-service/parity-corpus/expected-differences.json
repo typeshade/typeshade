@@ -6562,6 +6562,16 @@
     "cause": "A constant `f32` folds rounded at each step, as the operation runs, so the last digits of a folded literal differ (#2599)"
   },
   {
+    "source": "example/gallery/fp64-cancellation-twin/fp64-cancellation-twin.shade.ts",
+    "feature": "compiledWgsl",
+    "cause": "A constant integer exponent on a base that can be negative is written `sign(a) * pow(abs(a), n)`, since WGSL leaves `pow` undefined there (#3120)"
+  },
+  {
+    "source": "example/gallery/rt-renderer-class/rt-renderer-class.shade.ts",
+    "feature": "compiledWgsl",
+    "cause": "A constant integer exponent on a base that can be negative is written `sign(a) * pow(abs(a), n)`, since WGSL leaves `pow` undefined there (#3120)"
+  },
+  {
     "source": "example/path/uv-gradient/uv-gradient.shade.ts",
     "feature": "completions",
     "labels": ["extractBits"],

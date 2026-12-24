@@ -3,7 +3,6 @@ import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../core/ir/visit.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { classFunctionOf } from './lower/class-methods/model.js';
-import { setFieldsOf } from './unset-fields/assigned-fields.js';
 import { constructionRules } from './unset-fields/construction-rules.js';
 import { firstUnset, isUnset } from './unset-fields/shape.js';
 import { UnsetWalk } from './unset-fields/walk.js';
@@ -42,12 +41,7 @@ export function refuseUnsetReads(
   });
   if (built.length === 0 || diagnostics.some((d) => d.category === 'error')) return;
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
-  const rules = constructionRules(
-    m.structs ?? [],
-    sourceFile,
-    diagnostics,
-    setFieldsOf(built, byName),
-  );
+  const rules = constructionRules(m.structs ?? [], sourceFile, diagnostics);
   const walk = new UnsetWalk(byName, rules);
   const leaving = new Set<string>();
   for (const f of built) {
@@ -56,14 +50,14 @@ export function refuseUnsetReads(
     if (value === 'set' || isUnset(value)) continue;
     for (const part of value.parts.values()) {
       const held = isUnset(part) ? undefined : firstUnset(part);
-      if (held !== undefined) rules.refuse(held.says(), f.span);
+      if (held !== undefined) rules.refuse(held, f.span);
     }
   }
-  if (leaving.size === 0) return;
-  const callers = callersOf(m.funcs);
+  const callers = leaving.size === 0 ? new Map() : callersOf(m.funcs);
   const keepers = reaching(leaving, callers);
   const after = new UnsetWalk(byName, rules, keepers);
   for (const f of m.funcs) {
     if (keepers.has(f.name) && !callers.has(f.name)) after.settle(f);
   }
+  rules.sayFound();
 }

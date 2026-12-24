@@ -672,6 +672,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **`x ** 8.0` with a negative `x` has its ECMAScript value on the GPU** (#3120; Rule 1.3). `a ** n`, `Math.pow(a, n)` and their derivative, with a constant integer `n`, emitted `pow(a, n)`, which WGSL and GLSL ES 3.00 leave undefined for a negative `a`, so a GPU could give NaN with no diagnostic. An even `n` now emits `pow(abs(a), n)`, an odd one `sign(a) * pow(abs(a), n)` (a negative odd one takes the sign from `step(0.0, a)`), `n = 1` emits `a` when `a` is not constant, and `n = 0` gives 1. This holds also for a constant negative `a`, and for an `n` that the optimizer makes constant, as in an unrolled loop. An `a` that is never negative keeps `pow(a, n)`, `a` still runs once, and the CPU oracle does not change. A run-time or non-integer exponent, and a vector exponent whose lanes differ, stay as they were. The emit of four example programs changes. Bundle (OD-18), gzipped bytes: `typeshade/emit` 162308 to 163571; `typeshade/fuse` 154657 to 155963, `split.total` 153332 to 154602.
 - **An override may be named `x`, `a` or like the parameter of an entry point on WebGL2** (#3192;
   Rule 3.2). GLSL ES 3.00 takes an override as a `#define`, which rewrote each later occurrence of
   the name: a vector component (`p.x`), a parameter of a helper of the compiler (`a`), a field of a

@@ -79,6 +79,10 @@ Ray fs_i24_ret;
 layout(std140) uniform u_block_ {
   Frame u;
 };
+float _pow_odd_f32(float x, float n) {
+  return (sign(x) * pow(abs(x), n));
+}
+
 float SDF_SdfSphere_distanceTo_fs_i20_self_scene_redSphere(vec3 point) {
   return (length((point - fs_i20_self_.scene.redSphere.center)) - fs_i20_self_.scene.redSphere.radius);
 }
@@ -266,7 +270,7 @@ vec3 Renderer_trace_fs_i20_self_fs_i24_ret(float seed0) {
     float _i18_shininess = mix(16.0, 128.0, _gv2);
     float _i18_specular = pow(max(dot(normal, _i18_halfDirection), 0.0), _i18_shininess);
     vec3 _i18_baseReflectance = mix(_licm4, material.albedo, material.metallic);
-    vec3 _i18_fresnel = (_i18_baseReflectance + ((_cse0 - _i18_baseReflectance) * pow((1.0 - max(dot(normal, _i18_viewDirection), 0.0)), 5.0)));
+    vec3 _i18_fresnel = (_i18_baseReflectance + ((_cse0 - _i18_baseReflectance) * _pow_odd_f32((1.0 - max(dot(normal, _i18_viewDirection), 0.0)), 5.0)));
     vec3 _i18_ret_ = (_i18_diffuse + (_i18_fresnel * _i18_specular));
     float _i18_distanceSquared = max(dot(_gv0, _gv0), 1.0);
     vec3 _i18_ret_1 = (_licm5 * (_licm6 / _i18_distanceSquared));
