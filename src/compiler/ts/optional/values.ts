@@ -89,9 +89,12 @@ const isPlace = (e: Expr): boolean =>
   (e.op === 'member' && isPlace(e.base)) ||
   (e.op === 'index' && isPlace(e.base) && (e.idx.op === 'lit' || isPlace(e.idx)));
 
+const isRereadable = (e: Expr): boolean =>
+  isPlace(e) || (e.op === 'construct' && e.args.every(isPlace));
+
 export function optionalHolding(value: Expr): Expr | undefined {
   if (value.op !== 'member' || value.field !== 'value') return undefined;
-  return optionalAbsence(value.base.type) !== undefined && isPlace(value.base)
+  return optionalAbsence(value.base.type) !== undefined && isRereadable(value.base)
     ? value.base
     : undefined;
 }

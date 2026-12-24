@@ -30,6 +30,10 @@ const FORMS: readonly string[] = [
   'cl(); const o = w.v; return o?.v ?? 7.;',
   'cl(); const o = w.v; return (o ?? new V()).v;',
   'cl(); const o = w.a; return (o ?? [3., 3.])[1];',
+  'cl(); const x = w.p ?? k; return x ?? 5.;',
+  'cl(); const x = w.v?.v ?? w.p; return x ?? 5.;',
+  'cl(); let x = 1.; x = w.p ?? k; return x ?? 5.;',
+  'cl(); let g = 0.; while (pa(w.v?.v) === 5. && g < 3.) { g += 1.; } return g;',
   'cl(); return (w.q > 0. ? w.v?.v : 3.) ?? 5.;',
   'cl(); return w.v?.v ?? w.p ?? 5.;',
   'cl(); return w.v?.v === 2. ? 1. : 3.;',
@@ -214,6 +218,14 @@ describe('a choice that a later index or argument changes', () => {
     ],
   ])('refuses a write into it: %s', (body, sentence) => {
     bothRefuse(program(body), 'TS8099', sentence);
+  });
+
+  it('takes a method whose name a function that gives no choice shares', () => {
+    agreesWithTypeScript(
+      `const y = new Y(); const rs: array<K, 2> = [new K(), new K()]; const go = (): f32 => { ${WRITES_V} return 1.; }; ` +
+        'const at = (): K => rs[1]; const l = y.at(); return rk(at(), go()) + l[0];',
+      CHOICE,
+    );
   });
 
   it('takes the remedy that the sentence names', () => {

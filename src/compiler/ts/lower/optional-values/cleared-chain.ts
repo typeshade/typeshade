@@ -24,10 +24,9 @@ function isInnerLink(node: Link): boolean {
   );
 }
 
-function asksOfChain(node: Link, sourceFile: SourceFile, scope: LoweringScope): Asks {
+function asksOfChain(node: Link, sourceFile: SourceFile): Asks {
   if (!mayTakeAbsent(node, sourceFile)) return 'no';
-  const asks = asksOf(node);
-  return asks === 'handed on' && !scope.canHoist() ? 'no' : asks;
+  return asksOf(node);
 }
 
 export function chainReceiver(
@@ -36,15 +35,17 @@ export function chainReceiver(
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): ChainReceiver {
-  const asks = asksOfChain(node, sourceFile, scope);
+  const asks = asksOfChain(node, sourceFile);
   const cleared = asks === 'no' ? undefined : staleField(read, node.expression, sourceFile);
   if (cleared === undefined && !absentOnlyByClearing.has(read))
     return { obj: read, answer: (chain) => chain };
   return {
     obj: cleared ?? read,
     answer: (chain) => {
-      if (asks === 'handed on' && !isInnerLink(node))
-        return valueOf(scope.hoistTemp('_opt', chain, node), optionalInner(chain.type)!);
+      if (asks === 'handed on' && !isInnerLink(node)) {
+        const held = scope.canHoist() ? scope.hoistTemp('_opt', chain, node) : chain;
+        return valueOf(held, optionalInner(chain.type)!);
+      }
       absentOnlyByClearing.add(chain);
       return chain;
     },

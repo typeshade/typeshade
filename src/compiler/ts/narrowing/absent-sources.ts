@@ -1,6 +1,8 @@
+import { SyntaxKind } from 'typescript/ast';
 import type { Expression, Identifier, PropertyAccessExpression } from 'typescript/ast';
 import {
   isAsExpression,
+  isBinaryExpression,
   isConditionalExpression,
   isElementAccessExpression,
   isIdentifier,
@@ -24,6 +26,8 @@ export function takesAbsent(node: Expression, narrowingOf: NarrowingOf): boolean
   const e = underAssertions(node);
   if (isConditionalExpression(e))
     return takesAbsent(e.whenTrue, narrowingOf) || takesAbsent(e.whenFalse, narrowingOf);
+  if (isBinaryExpression(e) && e.operatorToken.kind === SyntaxKind.QuestionQuestionToken)
+    return takesAbsent(e.right, narrowingOf);
   if (isIdentifier(e)) return isStale(narrowingOf(e));
   let at: Expression = e;
   while (isPropertyAccessExpression(at) || isElementAccessExpression(at)) {
