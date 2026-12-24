@@ -40,9 +40,9 @@ export function doubleMath(libm: () => Libm): Record<string, Builtin> {
     const near = Math.sign(x) * libm().powF64(Math.abs(x), 1 / 3);
     const square = near * near;
     const cube = square * near;
-    if (!Number.isFinite(cube)) return near;
     const cubeError = productError(square, near, cube) + productError(near, near, square) * near;
-    return near + (x - cube - cubeError) / (3 * square);
+    const step = (x - cube - cubeError) / (3 * square);
+    return Math.abs(step) < Math.abs(near) * 1e-13 ? near + step : near;
   };
   const log10 = (x: number): number => {
     if (!(x > 0) || x === Infinity) return libm().logF64(x);

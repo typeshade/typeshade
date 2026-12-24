@@ -27,21 +27,21 @@
     }
   },
   "typeshade/algorithms": {
-    "bytes": 74835,
+    "bytes": 74858,
     "floor": 19000,
     "split": {
-      "initial": 71894,
+      "initial": 71900,
       "floor": 21700,
-      "total": 73669
+      "total": 73675
     }
   },
   "typeshade/random": {
-    "bytes": 55618,
+    "bytes": 55629,
     "floor": 11500,
     "split": {
-      "initial": 54474,
+      "initial": 54483,
       "floor": 14300,
-      "total": 54890
+      "total": 54899
     }
   }
 }

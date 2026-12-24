@@ -32,6 +32,18 @@ describe('the cube root of a double', () => {
     );
     expect(far).toEqual([]);
   });
+
+  it('keeps its first 12 digits at both ends of the range', () => {
+    const ends = [Number.MAX_VALUE, Number.MIN_VALUE, 2.3e-308, 5e-320, 1.7e308, 1e271, 3e-151];
+    const far = ends
+      .flatMap((x) => [x, -x])
+      .filter((x) => !(Math.abs(cbrt(x) / Math.cbrt(x) - 1) < 1e-12));
+    expect(far).toEqual([]);
+  });
+
+  it('keeps a zero, an infinity and a NaN', () => {
+    expect([0, -0, Infinity, -Infinity, NaN].map(cbrt)).toEqual([0, -0, Infinity, -Infinity, NaN]);
+  });
 });
 
 describe('the base-10 logarithm of a double', () => {
