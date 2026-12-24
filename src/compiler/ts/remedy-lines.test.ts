@@ -654,6 +654,12 @@ describe('every refusal that names a line is pinned above', () => {
       note: 'the `declare function f(…): T` shape with its parameters and result left open (change 0209)',
     },
     { file: 'lower/function-signature/parameters.ts', sites: 3, lines: 0, note: 'shapes' },
+    {
+      file: 'lower/function-signature/pattern-default.ts',
+      sites: 1,
+      lines: 0,
+      note: 'names two edits, an optional parameter `z?: f32` and a first statement of the body: neither is a declaration of the program; `parameter-destructuring-refusals.test.ts` applies both and holds the result to compile clean in both halves with its value',
+    },
     { file: 'lower/function-signature/stage.ts', sites: 1, lines: 0, note: 'an attribute edit' },
     {
       file: 'lower/expression/kindless-division.ts',
