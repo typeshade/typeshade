@@ -2,6 +2,7 @@ import { instantiateWasm, instantiateWasmSync, WasmTransport } from 'typescript/
 import type { WasmReactorInstance, WebAssembly as ReactorWasm } from 'typescript/wasm';
 import { compilerHost } from './compiler-host.js';
 import { CompilerNotInitialized } from './not-initialized.js';
+import { REACTOR_OUTPUT } from './reactor-stop.js';
 import { wasmVersionMismatch } from './wasm-version.js';
 
 export type WasmModule = ReactorWasm.Module;
@@ -12,7 +13,6 @@ interface Running {
   readonly fromDisk: boolean;
 }
 
-const QUIET = { stdout: (): void => undefined, stderr: (): void => undefined };
 const PROBE = 'typeshade.reactor-probe';
 
 interface WasmGlobal {
@@ -49,7 +49,7 @@ export function useReactor(
 }
 
 export async function startReactor(module: WasmModule): Promise<void> {
-  useReactor(module, await instantiateWasm(module, QUIET));
+  useReactor(module, await instantiateWasm(module, REACTOR_OUTPUT));
 }
 
 export function startReactorFromDisk(): WasmReactorInstance | undefined {
@@ -60,7 +60,7 @@ export function startReactorFromDisk(): WasmReactorInstance | undefined {
   if (mismatch !== undefined) throw new CompilerNotInitialized('no-build', mismatch);
   try {
     const module = new (wasmGlobal().Module)(found.bytes);
-    useReactor(module, instantiateWasmSync(module, QUIET), true);
+    useReactor(module, instantiateWasmSync(module, REACTOR_OUTPUT), true);
   } catch (error) {
     throw new CompilerNotInitialized('no-build', error);
   }
@@ -82,7 +82,7 @@ export function restartReactor(): Restart {
   if (module === undefined) return 'stopped';
   if (compilerHost().syncWasmStart) {
     try {
-      useReactor(module, instantiateWasmSync(module, QUIET), fromDisk);
+      useReactor(module, instantiateWasmSync(module, REACTOR_OUTPUT), fromDisk);
       return 'restarted';
     } catch {
       return 'stopped';
