@@ -179,6 +179,20 @@ export function t(x: f32): f32 { ${body} }`;
     bothRefuse(kept(body, declared), 'TS8035', reads);
   });
 
+  it('says that the variable holds the object as it was, where it was given "this"', () => {
+    bothRefuse(
+      kept('const o = new B(x); return g.b;').replace('{ ...this }', 'this'),
+      'TS8035',
+      `This reads "b" of the object that "g" was given before its constructor gave "b" a value. ` +
+        `"g" holds the object as it was then, which is not supported yet. Assign "g" after the ` +
+        `construction.`,
+    );
+    const atZero = kept('const o = new B(x); return g.b;')
+      .replace('{ ...this }', 'this')
+      .replace('b: f32 = 5.', 'b: f32 = 0.');
+    takesAsTypeScript(atZero, 't', [2], 0);
+  });
+
   it('takes the other reads', () => {
     takesAsTypeScript(kept('const o = new B(x); return g.a;'), 't', [2], 2);
     takesAsTypeScript(kept('const o = new B(x); g.b = 3.; return g.b;'), 't', [2], 3);

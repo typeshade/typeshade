@@ -14,6 +14,8 @@ export interface ObjectRules {
   readonly levelsOf: (f: FuncDecl) => { level: number; startLevel: number } | undefined;
   readonly levelAt: (f: FuncDecl, s: Stmt) => number;
   readonly stepTo: (f: FuncDecl, made: Shape, from: number, to: number) => Shape;
+  readonly keptIn: (variable: string, made: Shape) => Shape;
+  readonly isWhole: (caller: FuncDecl, callee: FuncDecl) => boolean;
   readonly refuse: (message: string, at: SourceSpan | undefined) => void;
   readonly refuseMember: (callee: FuncDecl, on: Shape, at: SourceSpan | undefined) => void;
 }
@@ -195,6 +197,7 @@ export class UnsetWalk {
     if (args[0] !== undefined) this.rules.refuseMember(callee, args[0], fr.span);
     const { value, state } = this.run(callee, args, st);
     st.takeGlobalsOf(state);
+    if (this.rules.isWhole(fr.f, callee)) st.finishKept();
     callee.params.forEach((p, i) => {
       if (p.mode === 'inout') this.write(e.args[i]!, state.read(p.name), st, fr);
     });
@@ -259,7 +262,9 @@ export class UnsetWalk {
           expr.op === 'member' &&
           (this.copiesSuper(target, expr.base, st, fr) || isGenerated(fr.f));
         const value = isCopy ? this.member(expr, st, fr) : this.read(expr, st, fr);
-        this.write(target, value, st, fr);
+        const isKept =
+          target.op === 'varref' && expr.op !== 'construct' && !st.hasLocal(target.name);
+        this.write(target, isKept ? this.rules.keptIn(target.name, value) : value, st, fr);
         return true;
       }
       case 'if': {

@@ -1,5 +1,6 @@
 import type { SourceFile } from 'typescript/ast';
-import { isClassLikeDeclaration } from 'typescript/ast/is';
+import { SyntaxKind } from 'typescript/ast';
+import { isClassLikeDeclaration, isNumericLiteral } from 'typescript/ast/is';
 import type { FuncDecl, Stmt, StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { levelOfBody } from '../class-names/class-bodies.js';
@@ -56,6 +57,17 @@ const giverOf = (chain: readonly CollectedStruct[], step: number, field: string)
     .filter(({ known }) => known.has(field))
     .at(-1)!.name;
 
+function startsAtZero(chain: readonly CollectedStruct[], field: string): boolean {
+  if (fieldsAssignedWhileBuilt(chain[0]!)?.has(field) !== false) return false;
+  const given = chain.flatMap(({ members }) =>
+    (members?.fieldInits ?? []).filter((f) => f.name === field),
+  );
+  return given.every(
+    ({ init }) =>
+      init.kind === SyntaxKind.FalseKeyword || (isNumericLiteral(init) && Number(init.text) === 0),
+  );
+}
+
 function noValueYet(chain: readonly CollectedStruct[], step: number, field: string): Unset {
   return {
     unset: `${stepKey(chain, step)}.${field}`,
@@ -71,6 +83,7 @@ function noValueYet(chain: readonly CollectedStruct[], step: number, field: stri
         `${isPrivate ? '' : `, or declare "${written}" in "${base}"`}.`
       );
     },
+    ...(startsAtZero(chain, field) ? { startsAtZero: true } : {}),
   };
 }
 
@@ -205,6 +218,19 @@ export function constructionRules(
       return known.get(s)!;
     },
     stepTo: (f, made, from, to) => (to < from ? given(siteOf(f)!, from, to, made) : made),
+    keptIn: (variable, made) =>
+      mapParts(made, (part, name) => {
+        if (!isUnset(part) || name === CLASS_LEVEL) return part;
+        const says = (): string =>
+          `This reads "${name}" of the object that "${variable}" was given before its ` +
+          `constructor gave "${name}" a value. "${variable}" holds the object as it was then, ` +
+          `which is not supported yet. Assign "${variable}" after the construction.`;
+        return { ...part, onceBuilt: part.startsAtZero ? 'set' : { ...part, says } };
+      }),
+    isWhole: (caller, callee) => {
+      const [to, from] = [siteOf(caller), siteOf(callee)];
+      return from?.level === 0 && to?.chain.includes(from.chain[0]!) !== true;
+    },
     refuse,
     refuseMember: (callee, on, at) => {
       const reached = partOf(on, CLASS_LEVEL);

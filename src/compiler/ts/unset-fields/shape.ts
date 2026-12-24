@@ -2,6 +2,8 @@ export interface Unset {
   readonly unset: string;
   readonly says: () => string;
   readonly isAgain?: true;
+  readonly startsAtZero?: true;
+  readonly onceBuilt?: Shape;
 }
 
 export interface Parts {
