@@ -289,6 +289,9 @@ function writtenType(member: ClassElement, sourceFile: SourceFile): string | und
   return named === undefined ? undefined : authorTypeText(named);
 }
 
+const isOverloadOfConstructor = (member: ClassElement): boolean =>
+  isConstructorDeclaration(member) && member.body === undefined;
+
 type ReplacedMember = MethodDeclaration | AccessorDeclaration;
 
 export interface MixedMembers {
@@ -307,13 +310,14 @@ export function mixedMembers(
   const winner = new Map<string, ClassElement>();
   for (const member of own) {
     const key = memberKey(member);
-    if (key !== undefined) winner.set(key, member);
+    if (key !== undefined && !isOverloadOfConstructor(member)) winner.set(key, member);
   }
   const kept: ClassElement[][] = bodies.map(() => []);
   const replaced: ReplacedMember[] = [];
   for (let i = bodies.length - 1; i >= 0; i--) {
     for (const member of bodies[i]!.members) {
       const key = memberKey(member);
+      if (isOverloadOfConstructor(member)) continue;
       if (key === undefined) {
         kept[i]!.push(member);
         continue;

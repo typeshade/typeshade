@@ -113,6 +113,36 @@ describe('a variable that keeps an object under construction (#3237)', () => {
   });
 
   it.each([
+    [
+      'a variable of the base type',
+      [
+        G,
+        'class A { a: f32 = 0.; b: f32 = 0.; }',
+        'class D extends A { constructor() { super(); g = this; this.b = 5.; } }',
+      ],
+      'const n = new D(); return g.b + n.a;',
+      '"g"',
+      'D',
+    ],
+    [
+      'an array',
+      [
+        'let g: array<A, 1> = [{ a: 0., b: 0. }];',
+        'class A { a: f32 = 0.; b: f32 = 0.; constructor() { g = [this]; this.b = 5.; } }',
+      ],
+      'const n = new A(); return g[0].b + n.a;',
+      '"g"',
+      'A',
+    ],
+  ] as const)('is refused where %s holds it', (_, classes, value, name, own) => {
+    bothRefuse(
+      program(classes, value),
+      'TS8035',
+      stale.replace('"g"', name).replace('"A"', `"${own}"`),
+    );
+  });
+
+  it.each([
     ['the field was set before', 'this.b = 5.; this.keep();', 'b', 5],
     ['another field is read', 'this.keep(); this.a = 5.;', 'b', 5],
   ] as const)('is taken where %s', (_, body, field, want) => {
@@ -153,6 +183,15 @@ describe('a constructor of a mixin under another constructor (#3237)', () => {
 
   it.each([
     ['the class has none', [A, mixin('M', SETS), 'class D extends M(A) {}'], 7],
+    [
+      'it writes an overload',
+      [
+        A,
+        mixin('M', SETS.replace('constructor', 'constructor(); constructor')),
+        'class D extends M(A) {}',
+      ],
+      7,
+    ],
     ['it only calls super', [A, mixin('M', 'm: f32 = 4.; constructor() { super(); }'), own], 4],
   ] as const)('is taken by the compiler where %s', (_, classes, want) => {
     const { result, compiler } = bothHalves(program(classes, 'new D().m'));

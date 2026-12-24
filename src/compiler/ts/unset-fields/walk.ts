@@ -4,6 +4,8 @@ import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import { superCopyOf } from '../lower/class-methods/construction-marks.js';
 import {
   ELEMENT,
+  OBJECT,
+  tagOf,
   either,
   isUnset,
   keptIn,
@@ -189,7 +191,10 @@ export class UnsetWalk {
       const isCopy = a.op === 'member' && (a.field === name || isGenerated(fr.f));
       return [name, isCopy ? this.member(a, st, fr) : this.read(a, st, fr)] as const;
     });
-    return names === undefined ? 'set' : partsOf(parts);
+    if (names === undefined) return 'set';
+    const copied = isGenerated(fr.f) ? e.args[0] : undefined;
+    const tag = copied?.op === 'member' ? tagOf(this.placeOf(copied.base, st)) : 'set';
+    return partsOf([...parts, [OBJECT, tag]]);
   }
 
   private call(e: Call, st: State, fr: Frame): Shape {

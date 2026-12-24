@@ -88,8 +88,10 @@ export function keyOf(s: Shape): string {
   return `{${parts.sort().join()}}`;
 }
 
+export const tagOf = (s: Shape): Shape => (s === 'set' || isUnset(s) ? 'set' : partOf(s, OBJECT));
+
 const isCopyOf = (s: Shape, object: string): boolean => {
-  const tag = s === 'set' || isUnset(s) ? 'set' : partOf(s, OBJECT);
+  const tag = tagOf(s);
   return isUnset(tag) && reasonsOf(tag).some(({ unset }) => unset === object);
 };
 
