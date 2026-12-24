@@ -1,3 +1,4 @@
+// Implements: Rule 5.6 (docs/language-design.md; traced in reqs/).
 import type { ShaderType, StructDecl, BindingDecl } from '../../ir/index.js';
 import { typeKey } from '../../ir/index.js';
 import { UnsupportedFeatureError } from '../../backend.js';
@@ -113,7 +114,12 @@ export function glslLit(value: number | boolean, t: ShaderType): string {
   if (t.kind === 'scalar' && t.scalar === 'u32') return `${intLit(value, 'u32')}u`;
   if (t.kind === 'scalar' && t.scalar === 'i32') return intLit(value, 'i32');
   if (t.kind !== 'scalar') throw dslError('SD0017', `${t.kind} constant with no valueExpr`);
-  return f32Lit(value);
+  return f32Lit(readFromNineDigits(value) === Math.fround(value) ? value : Math.fround(value));
+}
+
+function readFromNineDigits(value: number): number {
+  const [mantissa, exponent] = Math.abs(value).toExponential().split('e');
+  return Math.sign(value) * Math.fround(Number(`${mantissa!.slice(0, 10)}e${exponent}`));
 }
 
 export function glslZero(t: ShaderType, structs?: ReadonlyMap<string, StructDecl>): string {

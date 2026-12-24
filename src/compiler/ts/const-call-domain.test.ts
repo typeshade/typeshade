@@ -32,7 +32,9 @@ describe('a module constant with a call outside its domain compiles (change 0169
       take('dot(vec2(-2., 2.) ** vec2(2.), vec2(1., 0.))').tree,
     );
     expect(take('Math.pow(-2., 0.5)').tree).toBeNaN();
-    expect(take('Math.pow(-2., 2.)').js).toBe(take('Math.pow(-2., 2.)').tree);
+    expect(take('Math.pow(f32(-2.), 2.)').js).toBe(take('Math.pow(f32(-2.), 2.)').tree);
+    const written = bothTake(fs('y = y + K', 'const K: f32 = Math.pow(-2., 2.)'));
+    for (const level of LEVELS) expect(wgslAt(written, level)).toContain('const K: f32 = 4.0;');
   });
 
   it('takes a nested call, and a call through another module constant', () => {
@@ -41,8 +43,10 @@ describe('a module constant with a call outside its domain compiles (change 0169
   });
 
   it('takes smoothstep with two equal edges', () => {
-    const halves = bothTake(fs('y = y + K', 'const K: f32 = smoothstep(1., 1., 0.5)'));
+    const halves = bothTake(fs('y = y + K', 'const K: f32 = smoothstep(f32(1.), 1., 0.5)'));
     lifted('K', wgslAt(halves, 'O0'));
+    const written = bothTake(fs('y = y + K', 'const K: f32 = smoothstep(1., 1., 0.5)'));
+    expect(wgslAt(written, 'O0')).toContain('const K: f32 = 0.0;');
   });
 });
 
@@ -55,13 +59,15 @@ let v: f32 = ${initializer}
 `;
 
   it('takes sqrt, smoothstep and an operator, and starts the entry with the assignment', () => {
-    for (const init of ['sqrt(-1.)', 'smoothstep(1., 1., 0.5)', '(-2.) ** 0.5']) {
+    for (const init of ['sqrt(-1.)', 'smoothstep(f32(1.), 1., 0.5)', '(-2.) ** 0.5']) {
       const halves = bothTake(program(init));
       const wgsl = wgslAt(halves, 'O0');
       expect(wgsl).toContain('var<private> v: f32;');
       expect(wgsl).toMatch(/\n {2}v = /);
     }
     expect(valueAt(bothTake(program('sqrt(-1.)')), 3).tree).toBeNaN();
+    const written = wgslAt(bothTake(program('smoothstep(1., 1., 0.5)')), 'O0');
+    expect(written).toContain('var<private> v: f32 = 0.0;');
   });
 
   it('takes sqrt(4.) and keeps its initializer', () => {

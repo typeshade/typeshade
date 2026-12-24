@@ -5,6 +5,7 @@ import { f32T, f64T, isF64 } from '../../core/ir/types.js';
 
 import { authorTypeText } from './context.js';
 import type { ExpandId } from './math-expand-id.js';
+import { nodeMark } from './node-mark.js';
 
 const lit = (value: number): Expr => ({ op: 'lit', type: f32T, value });
 const call = (fn: string, type: ShaderType, args: readonly Expr[]): Expr => ({
@@ -34,14 +35,13 @@ interface Expansion {
   readonly args: readonly Expr[];
 }
 
-const expansions = new WeakMap<Expr, Expansion>();
+const expansions = nodeMark<Expansion>('expansion');
 
-export const expansionOf = (expr: Expr): Expansion | undefined => expansions.get(expr);
+export const expansionOf = expansions.of;
 
 export function expandMath(id: ExpandId, args: readonly Expr[]): Expr | string {
   const expanded = expansion(id, args);
-  if (typeof expanded !== 'string') expansions.set(expanded, { id, args });
-  return expanded;
+  return typeof expanded === 'string' ? expanded : expansions.put(expanded, { id, args });
 }
 
 function expansion(id: ExpandId, args: readonly Expr[]): Expr | string {

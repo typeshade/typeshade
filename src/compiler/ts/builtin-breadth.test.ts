@@ -75,13 +75,15 @@ describe('builtin breadth: geometry, matrices and exponents', () => {
 
   it('ldexp with a scalar and a vector exponent; a bare literal exponent is an i32', () => {
     const r = agree(
-      FS(`  const e = ldexp(1.5, 3)
+      FS(`  const e = ldexp(f32(1.5), 3)
   const v = ldexp(vec2(1., 2.), vec2i(1, -1))
   return vec4(e, v, 1.)`),
       [12, 2, 1, 1],
     );
     expect(r.wgsl).toContain('let e = ldexp(1.5, 3);');
     expect(r.glsl?.fragment).toContain('vec2 v = _ldexp(vec2(1.0, 2.0), ivec2(1, -1));');
+    const written = agree(FS('  return vec4(ldexp(1.5, 3), 0., 0., 1.)'), [12, 0, 0, 1]);
+    expect(written.wgsl).toContain('vec4<f32>(12.0, 0.0, 0.0, 1.0)');
   });
 });
 

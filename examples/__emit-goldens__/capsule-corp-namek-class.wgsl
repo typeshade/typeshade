@@ -25,7 +25,7 @@ const BAY_DEPTH: f32 = 0.03;
 const LEG_R: f32 = 0.99;
 const SHOCK_Y: f32 = -0.92;
 const BELLY_R: f32 = 0.26;
-const BELLY_Y: f32 = (-sqrt((1.0 - (BELLY_R * BELLY_R))));
+const BELLY_Y: f32 = -0.9656086163658649;
 const BELLY_EXT: f32 = 0.06;
 const SHAFT_R: f32 = 0.1;
 const CAPS_LON: f32 = 0.08;
@@ -242,7 +242,7 @@ fn SDF_polarY_into(_dst: ptr<function, PolarResult>, angle: f32, radius: f32, y:
 }
 
 fn Ship_flapOutline_function(self_: ptr<function, Ship>, s: vec3<f32>) -> f32 {
-  let angle = (asin(FLAP_Y) - atan2(s.y, length(s.xz)));
+  let angle = (-0.6435011087932844 - atan2(s.y, length(s.xz)));
   let _cse0 = (0.5 * FLAP_LEN);
   let _gv0 = (angle - _cse0);
   let _i3a1 = (FLAP_HW - 0.06);
@@ -259,7 +259,7 @@ fn Ship_flapOutline_function(self_: ptr<function, Ship>, s: vec3<f32>) -> f32 {
 }
 
 fn Ship_flapOutline_value(self_: Ship, s: vec3<f32>) -> f32 {
-  let angle = (asin(FLAP_Y) - atan2(s.y, length(s.xz)));
+  let angle = (-0.6435011087932844 - atan2(s.y, length(s.xz)));
   let _cse0 = (0.5 * FLAP_LEN);
   let _gv0 = (angle - _cse0);
   let _i3a1 = (FLAP_HW - 0.06);
@@ -276,18 +276,19 @@ fn Ship_flapOutline_value(self_: Ship, s: vec3<f32>) -> f32 {
 }
 
 fn Ship_flapHome_function(self_: ptr<function, Ship>, l: vec3<f32>) -> vec3<f32> {
-  let hinge = vec2<f32>(sqrt((1.0 - (FLAP_Y * FLAP_Y))), FLAP_Y);
+  let hinge = vec2<f32>(0.8, FLAP_Y);
   let q = (hinge + SDF_rotate((l.zy - hinge), (-FLAP_OPEN)));
   return vec3<f32>(l.x, q.y, q.x);
 }
 
 fn Ship_flapHome_value(self_: Ship, l: vec3<f32>) -> vec3<f32> {
-  let hinge = vec2<f32>(sqrt((1.0 - (FLAP_Y * FLAP_Y))), FLAP_Y);
+  let hinge = vec2<f32>(0.8, FLAP_Y);
   let q = (hinge + SDF_rotate((l.zy - hinge), (-FLAP_OPEN)));
   return vec3<f32>(l.x, q.y, q.x);
 }
 
 fn Ship_map_function(self_: ptr<function, Ship>, p: vec3<f32>) -> vec2<f32> {
+  let _c44 = -1.0035011087932844;
   let bound = (length((p - vec3<f32>(0.0, -0.3, 0.0))) - 1.6);
   if ((bound > 0.25)) {
     return vec2<f32>(bound, 0.0);
@@ -308,7 +309,7 @@ fn Ship_map_function(self_: ptr<function, Ship>, p: vec3<f32>) -> vec2<f32> {
   var windowFrame: PolarResult;
   SDF_polarY_into(&windowFrame, longitude, horizontalRadius, p.y, WIN_N, 0.0);
   if ((abs(windowFrame.index) > 0.5)) {
-    let center = vec3<f32>(0.0, WIN_Y, sqrt((1.0 - (WIN_Y * WIN_Y))));
+    let center = vec3<f32>(0.0, WIN_Y, 0.9754998718605759);
     let w = (windowFrame.point - center);
     let h = dot(w, center);
     result = SDF_union(result, vec2<f32>((length((windowFrame.point - (center * 0.9466666666666668))) - 0.11333333333333334), 2.0));
@@ -317,9 +318,8 @@ fn Ship_map_function(self_: ptr<function, Ship>, p: vec3<f32>) -> vec2<f32> {
   let _i8a2 = result.x;
   var _i8ret: vec2<f32>;
   var _i8_y: f32 = -0.73;
-  let _i8_hinge = vec2<f32>(sqrt((1.0 - (FLAP_Y * FLAP_Y))), FLAP_Y);
-  let _i8_tipLat = (asin(FLAP_Y) - FLAP_LEN);
-  let _i8_tip = (_i8_hinge + SDF_rotate((vec2<f32>(cos(_i8_tipLat), sin(_i8_tipLat)) - _i8_hinge), FLAP_OPEN));
+  let _i8_hinge = vec2<f32>(0.8, FLAP_Y);
+  let _i8_tip = (_i8_hinge + SDF_rotate((vec2<f32>(cos(_c44), sin(_c44)) - _i8_hinge), FLAP_OPEN));
   var _i8_bounds: f32 = max(((SDF_segment(l.zy, _i8_hinge, _i8_tip) - FLAP_T) - FLAP_HW), (abs(l.x) - FLAP_HW));
   let _i8_lo = vec3<f32>(-0.1, GROUND, 0.0);
   let _gv0 = (_i8_y + 0.02);
@@ -388,6 +388,7 @@ fn Ship_map_function(self_: ptr<function, Ship>, p: vec3<f32>) -> vec2<f32> {
 }
 
 fn Ship_map_value(self_: Ship, p: vec3<f32>) -> vec2<f32> {
+  let _c44 = -1.0035011087932844;
   let bound = (length((p - vec3<f32>(0.0, -0.3, 0.0))) - 1.6);
   if ((bound > 0.25)) {
     return vec2<f32>(bound, 0.0);
@@ -408,7 +409,7 @@ fn Ship_map_value(self_: Ship, p: vec3<f32>) -> vec2<f32> {
   var windowFrame: PolarResult;
   SDF_polarY_into(&windowFrame, longitude, horizontalRadius, p.y, WIN_N, 0.0);
   if ((abs(windowFrame.index) > 0.5)) {
-    let center = vec3<f32>(0.0, WIN_Y, sqrt((1.0 - (WIN_Y * WIN_Y))));
+    let center = vec3<f32>(0.0, WIN_Y, 0.9754998718605759);
     let w = (windowFrame.point - center);
     let h = dot(w, center);
     result = SDF_union(result, vec2<f32>((length((windowFrame.point - (center * 0.9466666666666668))) - 0.11333333333333334), 2.0));
@@ -417,9 +418,8 @@ fn Ship_map_value(self_: Ship, p: vec3<f32>) -> vec2<f32> {
   let _i8a2 = result.x;
   var _i8ret: vec2<f32>;
   var _i8_y: f32 = -0.73;
-  let _i8_hinge = vec2<f32>(sqrt((1.0 - (FLAP_Y * FLAP_Y))), FLAP_Y);
-  let _i8_tipLat = (asin(FLAP_Y) - FLAP_LEN);
-  let _i8_tip = (_i8_hinge + SDF_rotate((vec2<f32>(cos(_i8_tipLat), sin(_i8_tipLat)) - _i8_hinge), FLAP_OPEN));
+  let _i8_hinge = vec2<f32>(0.8, FLAP_Y);
+  let _i8_tip = (_i8_hinge + SDF_rotate((vec2<f32>(cos(_c44), sin(_c44)) - _i8_hinge), FLAP_OPEN));
   var _i8_bounds: f32 = max(((SDF_segment(l.zy, _i8_hinge, _i8_tip) - FLAP_T) - FLAP_HW), (abs(l.x) - FLAP_HW));
   let _i8_lo = vec3<f32>(-0.1, GROUND, 0.0);
   let _gv0 = (_i8_y + 0.02);
@@ -590,16 +590,15 @@ fn ShipDetails_tickRow(self_: ptr<function, ShipDetails>, q: vec2<f32>, seed: ve
 }
 
 fn ShipDetails_scuffInk(self_: ptr<function, ShipDetails>, p: vec3<f32>, t: f32, lineA: f32, aa: f32) -> f32 {
-  let cellA = max(sqrt(0.06), 0.12);
-  let fill = ((SCUFFS * cellA) * cellA);
+  let fill = ((SCUFFS * 0.2449489742783178) * 0.2449489742783178);
   let normal = normalize(p);
   let lat = asin(clamp(normal.y, -1.0, 1.0));
   let lon = atan2(normal.x, normal.z);
   let lw = ((0.2 * lineA) * t);
   var distance_: f32 = 1000000000.0;
   for (var j: i32 = -1; (j <= 1); j = (j + 1)) {
-    let ring = (floor((lat / cellA)) + f32(j));
-    let ringCells = max(1.0, floor(((TAU * cos(((ring + 0.5) * cellA))) / cellA)));
+    let ring = (floor((lat / 0.2449489742783178)) + f32(j));
+    let ringCells = max(1.0, floor(((TAU * cos(((ring + 0.5) * 0.2449489742783178))) / 0.2449489742783178)));
     let deltaAngle = (TAU / ringCells);
     for (var i: i32 = -1; (i <= 1); i = (i + 1)) {
       let cell = vec2<f32>(_mod_f32((floor((lon / deltaAngle)) + f32(i)), ringCells), ring);
@@ -607,7 +606,7 @@ fn ShipDetails_scuffInk(self_: ptr<function, ShipDetails>, p: vec3<f32>, t: f32,
         continue;
       }
       let g = vec4<f32>(Noise_hash12((cell + 7.3)), Noise_hash12((cell + 19.1)), Noise_hash12((cell + 23.9)), Noise_hash12((cell + 37.3)));
-      let cellLat = (((ring + 0.25) + (0.5 * g.x)) * cellA);
+      let cellLat = (((ring + 0.25) + (0.5 * g.x)) * 0.2449489742783178);
       let cellLon = (((cell.x + 0.25) + (0.5 * g.y)) * deltaAngle);
       let _lc0 = cos(cellLat);
       let _gv0 = sin(cellLon);
@@ -1169,7 +1168,7 @@ fn NamekScene_render(self_: ptr<function, NamekScene>, ro: vec3<f32>, rd: vec3<f
       let _i16_u1 = (_i16_s - _i16_c1);
       let _i16_c2 = floor(_i16_s);
       let _i16_u2 = ((_i16_s - _i16_c2) - 0.5);
-      let _i16_fit = min(1.0, ((1.25 * _i16_rho) / max(HATCH_L, HATCH_D)));
+      let _i16_fit = min(1.0, ((1.25 * _i16_rho) / 0.09));
       let _i16_lightLength = ((_i16_fit * HATCH_L) * (0.15 + (0.85 * Noise_hash12(vec2<f32>(_i16_c1, 3.1)))));
       let _i16_darkLength = ((_i16_fit * HATCH_D) * (0.15 + (0.85 * Noise_hash12(vec2<f32>(_i16_c2, 7.7)))));
       let _i16_z = ((_i16_e + (_i16_lightLength * (1.0 - (2.0 * abs(_i16_u1))))) - (_i16_darkLength * (1.0 - (2.0 * abs(_i16_u2)))));
@@ -1181,12 +1180,12 @@ fn NamekScene_render(self_: ptr<function, NamekScene>, ro: vec3<f32>, rd: vec3<f
       let _i16_longitude = atan2(p.x, p.z);
       let _i16_latitude = asin(clamp((p.y / length(p)), -1.0, 1.0));
       var _i16_ink: f32 = 0.0;
-      let _i16_caps = (vec2<f32>(((_i16_longitude - CAPS_LON) * cos(CAPS_LAT)), (_i16_latitude - CAPS_LAT)) / CAPS_H);
+      let _i16_caps = (vec2<f32>(((_i16_longitude - CAPS_LON) * 0.8540887450367343), (_i16_latitude - CAPS_LAT)) / CAPS_H);
       var _i16_index: f32 = floor(((_i16_caps.x / ADV) + 3.5));
       if ((((abs(_i16_caps.y) < 0.6) && (_i16_index >= 0.0)) && (_i16_index < 7.0))) {
         _i16_ink = (1.0 - _smoothstep_f32(_gv1, _i16_aa, (CAPS_H * Lettering_glyph(&(*self_).lettering, vec2<f32>((_i16_caps.x - ((_i16_index - 3.0) * ADV)), _i16_caps.y), i32(_i16_index)))));
       }
-      let _i16_corp = (vec2<f32>(((_i16_longitude - CORP_LON) * cos(CORP_LAT)), (_i16_latitude - CORP_LAT)) / CORP_H);
+      let _i16_corp = (vec2<f32>(((_i16_longitude - CORP_LON) * 0.9599423302310505), (_i16_latitude - CORP_LAT)) / CORP_H);
       _i16_index = floor(((_i16_corp.x / ADV) + 2.5));
       if ((((abs(_i16_corp.y) < 0.6) && (_i16_index >= 0.0)) && (_i16_index < 5.0))) {
         let _i16_glyphId = select(select(select(select(9, 2, (_i16_index < 3.5)), 8, (_i16_index < 2.5)), 7, (_i16_index < 1.5)), 0, (_i16_index < 0.5));
@@ -1205,7 +1204,7 @@ fn NamekScene_render(self_: ptr<function, NamekScene>, ro: vec3<f32>, rd: vec3<f
       var _i16_windowFrame: _spec1_result;
       _spec0_SDF_polarY_into(&_i16_windowFrame, atan2(p.x, p.z), length(p.xz), p.y, WIN_N, 0.0);
       let _i16_q_ = _i16_windowFrame.point;
-      let _i16_center = vec3<f32>(0.0, WIN_Y, sqrt((1.0 - (WIN_Y * WIN_Y))));
+      let _i16_center = vec3<f32>(0.0, WIN_Y, 0.9754998718605759);
       let _i16_w_ = vec2<f32>(_i16_q_.x, dot((_i16_q_ - _i16_center), normalize((vec3<f32>(0.0, 1.0, 0.0) - (_i16_center * WIN_Y)))));
       let _i16_radius = length(_i16_w_);
       _i16_col = mix(GLASS_HI, GLASS_LO, _smoothstep_f32((0.1 - _i16_aa), (0.1 + _i16_aa), length((_i16_w_ - vec2<f32>(-0.035, 0.04)))));

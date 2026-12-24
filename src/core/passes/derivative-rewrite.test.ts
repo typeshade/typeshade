@@ -184,10 +184,9 @@ function near(uv: vec2): vec4 { return textureSample(t, s, uv); }
       frag(`  if (v.uv.x > 0.5) { return textureSampleBias(t, s, v.uv, 1.5); }
   return vec4(0., 0., 0., 1.);`),
     );
-    // The clamp of a constant bias folds, and the scale is shared; it multiplies both.
-    expect(wgsl).toMatch(/= exp2\(1\.5\);/);
-    expect(wgsl).toMatch(
-      /textureSampleGrad\(t, s, v\.uv, \(hoist_gx_h\d+ \* \w+\), \(hoist_gy_h\d+ \* \w+\)\)/,
+    const scale = String(2 ** 1.5);
+    expect(wgsl.replaceAll(scale, 'SCALE')).toMatch(
+      /textureSampleGrad\(t, s, v\.uv, \(hoist_gx_h\d+ \* SCALE\), \(hoist_gy_h\d+ \* SCALE\)\)/,
     );
     expect(glsl).toContain('textureGrad(');
   });

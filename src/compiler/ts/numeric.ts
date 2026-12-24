@@ -15,7 +15,12 @@ import { F32_MAX } from '../../core/f32-max.js';
 import { wrapInt } from '../../core/passes/opt/expr-utils.js';
 import { noteDemand } from './use-inference.js';
 import { convertedValue } from './rounded-float-lit.js';
-import { typedFloatLit, withWrittenValue, writtenValueOf } from './typed-float-lit.js';
+import {
+  convertedLit,
+  typedFloatLit,
+  withWrittenValue,
+  writtenValueOf,
+} from './typed-float-lit.js';
 
 export const SCALAR_CAST: Readonly<Record<string, ShaderType>> = {
   f32: f32T,
@@ -170,8 +175,8 @@ export function lowerScalarCast(
       if (fromInteger) {
         if (litValue === undefined) return { op: 'call', type, fn: name, args: [arg] };
         const int = typeKey(type) === 'u32' ? 'u32' : 'i32';
-        const value = wrapInt(truncated, int);
-        return withWrittenValue({ op: 'lit', type, value }, wrapInt(Math.trunc(written), int));
+        const whole = convertedLit({ op: 'lit', type, value: wrapInt(truncated, int) });
+        return withWrittenValue(whole, wrapInt(Math.trunc(written), int));
       }
       const rounds = litValue !== undefined && !isF64(arg.type) && fitsTarget(truncated, type);
       const read = rounds ? convertedValue(v, arg, argNode) : v;
@@ -191,7 +196,7 @@ export function lowerScalarCast(
       if (litValue !== undefined) {
         const whole = Math.trunc(written) + 0;
         const known = fitsTarget(whole, type) ? whole : held;
-        return withWrittenValue({ op: 'lit', type, value: held }, known);
+        return withWrittenValue(convertedLit({ op: 'lit', type, value: held }), known);
       }
     } else if (litValue !== undefined && !preserveF32Conversion && Math.abs(v) <= F32_MAX) {
       return typedFloatLit({ op: 'lit', type: f32T, value: v }, Math.fround(written));

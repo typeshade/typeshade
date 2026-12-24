@@ -291,7 +291,7 @@ describe("a builtin's scalar overload returns ScalarOf, and the type it gives is
 
   const CALLS: readonly (readonly [string, string, string, string])[] = [
     ['atan2(a, b)', 'f32', 'f32', 'u32'],
-    ['atan2(2., 3.)', 'f32', 'f32', ''],
+    ['atan2(f32(2.), 3.)', 'f32', 'f32', ''],
     ['atan2(2., a)', 'f32', 'f32', 'i32'],
     ['clamp(i, 0, 10)', 'i32', 'i32', 'f32'],
     ['clamp(0.5, 0., a)', 'f32', 'f32', 'u32'],
@@ -301,6 +301,18 @@ describe("a builtin's scalar overload returns ScalarOf, and the type it gives is
     ['select(a, b, c)', 'f32', 'f32', 'i32'],
     ['fma(1., 2., a)', 'f32', 'f32', 'u32'],
   ];
+
+  it('atan2(2., 3.): the compiler writes the value and the editor takes the same program', () => {
+    const source = programOf('f32', 'atan2(2., 3.)');
+    expect(errorsOf(source)).toEqual([]);
+    expect(compile(source).wgsl).toContain('return 0.5880026035475675;');
+    const editor = createTypeshadeLanguageService();
+    const uri = '/scalar-of/written.shade.ts';
+    editor.openDocument(uri, source);
+    expect(editor.getDiagnostics(uri)).toEqual([]);
+    const at = editor.positionAt(uri, source.indexOf('return atan2') + 8);
+    expect(editor.getHover(uri, at)?.contents).toContain('f32');
+  });
 
   for (const [expression, compiled, hovered, other] of CALLS) {
     it(`${expression}: ${compiled} to the compiler, ${hovered} in the editor's hover`, () => {
