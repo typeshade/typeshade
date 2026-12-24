@@ -1,0 +1,144 @@
+import { describe, it } from 'bun:test';
+import { TS_CODES } from '../codes.js';
+import { bothRefuse } from '../../../testing/both-halves.js';
+import { agreesWithTypeScript, fragmentProgram } from '../../../testing/typescript-value.js';
+
+// Verifies: Rule 8.25
+
+const FIELDS = 'p: P = new P(); o: P = new P(); r: f32 = 1.;';
+const P = 'class P { a: f32 = 1.; }\n';
+const RUN = 'function run(f: () => void): void { f(); }\n';
+
+const named = (object: string, call: string): string =>
+  `const k = ${object}.p; k.a = 5.; ${call}; return k.a * 10. + ${object}.p.a + ${object}.r * 100.;`;
+
+const refused = (body: string, before: string, place: string): void => {
+  bothRefuse(fragmentProgram(body, before), TS_CODES.UNSUPPORTED, [
+    `"k" names "${place}", and this statement puts another object there while "k" is still used. ` +
+      `That is not supported yet (change 0142, stage 2). Read what you need from "k" before this ` +
+      `statement.`,
+  ]);
+};
+
+const REPLACES = 'this.p = new P();';
+const KEEPS = [
+  ['writes the object', 'this.p.a = 7.;'],
+  ['replaces another object', 'this.o = new P();'],
+  ['writes a number', 'this.r += 1.;'],
+] as const;
+
+const holders: readonly (readonly [string, (does: string) => string])[] = [
+  ['a field', (does) => `class D { ${FIELDS} w = (): void => { ${does} }; }`],
+  [
+    'a field over a method of the base',
+    (does) =>
+      `class A { ${FIELDS} w(): void {} }\nclass D extends A { w = (): void => { ${does} }; }`,
+  ],
+  [
+    'a field over a static method of the base',
+    (does) =>
+      `class A { ${FIELDS} static w(): void {} }\nclass D extends A { w = (): void => { ${does} }; }`,
+  ],
+  [
+    'a field of a mixin',
+    (does) =>
+      `type Ctor<T> = new (...args: any[]) => T;\nclass A { ${FIELDS} }\n` +
+      `function M<T extends Ctor<A>>(Base: T) { return class extends Base { w = (): void => { ${does} }; }; }\n` +
+      `class D extends M(A) { u(): f32 { return 1.; } }`,
+  ],
+];
+
+describe('a function in a field that puts another object under a name (#3264)', () => {
+  for (const [holder, declare] of holders)
+    for (const call of ['d.w()', 'run(d.w)', 'const w = d.w; w()']) {
+      const program = (does: string): string => `${P}${RUN}${declare(does)}\n`;
+      const body = `const d = new D(); ${named('d', call)}`;
+      it(`is refused: ${holder}, ${call}`, () => {
+        refused(body, program(REPLACES), 'd.p');
+      });
+      for (const [what, does] of KEEPS)
+        it(`keeps the name where it ${what}: ${holder}, ${call}`, () => {
+          agreesWithTypeScript(body, program(does));
+        });
+    }
+
+  for (const call of ['this.w()', 'run(this.w)'])
+    it(`is refused where the base calls ${call} and a class below holds the function`, () => {
+      const before =
+        `${P}${RUN}class A { ${FIELDS} w(): void {} t(): f32 { ${named('this', call)} } }\n` +
+        `class D extends A { w = (): void => { ${REPLACES} }; }\n`;
+      refused('return new D().t();', before, 'this.p');
+    });
+
+  it('is refused where the object stands inside another one', () => {
+    refused(
+      'const z = new Z(); const k = z.d.p; k.a = 5.; z.d.w(); return k.a * 10. + z.d.p.a;',
+      `${P}class D { ${FIELDS} w = (): void => { ${REPLACES} }; }\nclass Z { d: D = new D(); }\n`,
+      'z.d.p',
+    );
+  });
+
+  it('is refused where the constructor of a class below a mixin takes the function', () => {
+    refused(
+      'return new D(put).t();',
+      `type Ctor<T> = new (...args: any[]) => T;\n${P}` +
+        `function put(q: A): f32 { q.p = new P(); return 0.; }\n` +
+        `class A { ${FIELDS} constructor(readonly w: (q: A) => f32) {} ` +
+        `t(): f32 { ${named('this', 'const z = this.w(this)')} } }\n` +
+        `function M<T extends Ctor<A>>(Base: T) { return class extends Base { u: f32 = 1.; }; }\n` +
+        `class D extends M(A) { v: f32 = 1.; }\n`,
+      'this.p',
+    );
+  });
+
+  it('is refused where a static function runs a static field of a class below', () => {
+    refused(
+      'return D.t();',
+      `class A { static p: array<f32, 2> = [3., 4.]; static w(): void {} ` +
+        `static t(): f32 { const k = A.p; k[0] = 5.; this.w(); return k[0] * 10. + A.p[0]; } }\n` +
+        `class D extends A { static override w = (): void => { A.p = [1., 2.]; }; }\n`,
+      'A.p',
+    );
+  });
+});
+
+describe('a held function of another object keeps the name', () => {
+  const D = `class D { ${FIELDS} w = (): void => { ${REPLACES} }; }\n`;
+  for (const [what, body, before] of [
+    [
+      'a second object of the class',
+      `const d = new D(); const e = new D(); ${named('d', 'e.w()')}`,
+      D,
+    ],
+    [
+      'an object of another class',
+      `const d = new Z(); const e = new D(); ${named('d', 'run(e.w)')}`,
+      `${D}class Z { ${FIELDS} }\n`,
+    ],
+  ] as const)
+    it(what, () => {
+      agreesWithTypeScript(body, P + RUN + before);
+    });
+});
+
+describe('a method of an object literal that puts another object under a name (#3264)', () => {
+  const literal = (does: string): string =>
+    `const o = { p: new P(), o: new P(), r: 1., w(): void { ${does} } };`;
+  const CLASH = 'class W { w(): void {} }\n';
+  for (const [what, before] of [
+    ['alone', P],
+    ['beside a class with a method of the name', P + CLASH],
+  ] as const) {
+    it(`is refused: ${what}`, () => {
+      refused(`${literal(REPLACES)} ${named('o', 'o.w()')}`, before, 'o.p');
+    });
+    for (const [does, text] of KEEPS)
+      it(`keeps the name where it ${does}: ${what}`, () => {
+        agreesWithTypeScript(`${literal(text)} ${named('o', 'o.w()')}`, before);
+      });
+  }
+
+  it('is refused where the statement itself replaces the field of the literal', () => {
+    refused(`${literal('')} ${named('o', 'o.p = new P()')}`, P, 'o.p');
+  });
+});

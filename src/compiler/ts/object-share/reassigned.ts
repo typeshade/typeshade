@@ -50,7 +50,11 @@ export function reassignedObjects(fn: Fn, sourceFile: SourceFile): ReassignedObj
     let replaced: Node | undefined;
     const scan = (m: Node, at: Node = m): void => {
       if (replaced !== undefined) return;
-      if (placesReplacedBy(m, placesOf, reader).some((r) => kept.some((p) => losesItsObject(p, r))))
+      if (
+        placesReplacedBy(m, placesOf, reader).some((r) =>
+          kept.some((p) => losesItsObject(p, r, reader)),
+        )
+      )
         replaced = at;
       if (at === m) eachRunBy(m, reader, (u) => scan(u, m));
       if (isBinaryExpression(m) && m.operatorToken.kind === SyntaxKind.EqualsToken) {

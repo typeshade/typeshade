@@ -674,6 +674,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A held function that puts another object under a name is refused** (#3264, OD-5; Rule 8.25, surface §70). In `const k = d.p; k.a = 5.; d.w(); return k.a * 10. + d.p.a;`, where `w = (): void => { this.p = new P(); }` is a field, the program read the old object as if it were the new one, with no diagnostic. It is `TS8099` now, as it is where `w` is a method. The same holds for `run(d.w)`, for a field over a method or a static function of the base, for a function that the constructor of a class below a mixin takes, and for a method of an object literal. A function that writes only fields of the object, or that replaces another object, keeps the name.
 - **`typeshade check` no longer warns about a file that is right** (#3254, item 2; Rule 12.3). A file
   with a colour entry and a picking entry, and a library that calls a `declare function`, each gave a
   `TS8015` warning about an option of the emit API. Where `compile()` only asks which entry to emit,
