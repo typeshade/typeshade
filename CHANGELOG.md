@@ -1559,6 +1559,10 @@ hold one. Read each resource where it is used, and select between the results.` 
     one that is refused elsewhere, such as `w.p ?? (k = 5.)`;
   - `w.p ?? undefined` and `w.p ?? w.e` with an optional `w.e` where an `f32` is needed (`TS8003`), and
     a chain of them in the condition of a loop (`TS8099`).
+- **An array pattern with an empty place compiles in a file that reads a field with `??`** (Rule
+  7.10). With `(w.p ?? 10.)` in the file, `const [a, , c] = v` threw a `TypeError` in `compile()` and
+  in the editor. The search for the functions that may clear a field read the name of each place, and
+  an empty place has none. The fix of #3220 brought it.
 - **An enum member as the value of `invariant` is refused, and says why** (bug fix, Rule 6.6 and
   OD-13, pull request #2106). Before, `builtin<"position", { invariant: E.A }>` at a vertex result
   compiled with the `invariant` promise dropped and no diagnostic in either half, with
