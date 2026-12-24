@@ -1,7 +1,7 @@
 ---
 id: '0219'
 title: An author can write a matrix of doubles of each of the nine shapes
-status: draft
+status: accepted
 rules:
   - '4.4'
   - '4.8'
@@ -34,14 +34,14 @@ downstream:
 
 **Document control**
 
-| Field                         | Record                                                                                                                                                                                                       |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Identity and status           | Change proposal `0219`, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                           |
-| Date and attribution          | Drafted 2026-12-24 UTC by a Claude agent.                                                                                                                                                                    |
-| Request source                | Issue [#1119](https://github.com/typeshade/typeshade/issues/1119). On 2026-12-24 (KST) the owner answered "승인" to a report that asked whether to write this proposal. That answer covers the writing only. |
-| Applicability / Effectivity   | The front end, the constant folder, `reflect()`, the ambient library and the host types of the runtime. The release version is unassigned.                                                                   |
-| Review baseline               | `main` at `f7c14bc5e`.                                                                                                                                                                                       |
-| Review and revision authority | No pull request is assigned. Git records the revisions.                                                                                                                                                      |
+| Field                         | Record                                                                                                                                                                                                                                                                                  |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Change proposal `0219`, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                   |
+| Date and attribution          | Drafted 2026-12-24 UTC by a Claude agent.                                                                                                                                                                                                                                               |
+| Request source                | Issue [#1119](https://github.com/typeshade/typeshade/issues/1119). On 2026-12-24 (KST) the owner answered "승인" to a report that asked whether to write this proposal. That answer covered the writing only. The owner accepted the proposal on 2026-12-24 (Approval and plan record). |
+| Applicability / Effectivity   | The front end, the constant folder, `reflect()`, the ambient library and the host types of the runtime. The release version is unassigned.                                                                                                                                              |
+| Review baseline               | `main` at `f7c14bc5e`.                                                                                                                                                                                                                                                                  |
+| Review and revision authority | Pull request #3283. Git records the revisions.                                                                                                                                                                                                                                          |
 
 ## What changes
 
@@ -206,7 +206,7 @@ The language has no `inverse`, `matrixCompMult` or `outerProduct`, so this propo
 
 This proposal rests on OD-3, OD-9, OD-12 and OD-13. It reverses no entry. OD-14 applies to the merge: `mat2x3<f64>` is a form that an author writes for the first time.
 
-The measurements leave no choice of meaning open. The only decision is to accept the proposal or not.
+The measurements leave no choice of meaning open. The only decision was to accept the proposal or not. The owner accepted it.
 
 ## Why the compiler cannot do it
 
@@ -302,7 +302,11 @@ The review did not run the full tests, `gate:compile`, `gate:differential`, the 
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the approval of the owner, a pull request reference, the approved revision and an independent review. The implementing pull request adds a form that authors write. Therefore it waits for the word of the owner before its merge (`CLAUDE.md`, Merging).
+- **Question and answer.** On 2026-12-24 (KST) the session asked: "제안 0219를 승인하고, 필수 검사가 통과하면 PR #3283을 `main`에 병합해도 될까요?" (English: "May I accept proposal 0219, and merge pull request #3283 into `main` when the required checks pass?"). Its next report named this decision again. The owner answered that report: "해줘" (English: "Do it").
+- **Scope.** The text of commit `b81edd385`. The commit that records this approval changes the status and the records only.
+- **Plan.** The fix of #3244 comes first, in a pull request of its own. The implementing pull request follows.
+
+The implementing pull request adds a form that authors write. Therefore it waits for the word of the owner before its merge (`CLAUDE.md`, Merging).
 
 ### Configuration and validation record
 
