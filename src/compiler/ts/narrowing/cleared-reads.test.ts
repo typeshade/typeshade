@@ -142,36 +142,40 @@ describe('a cleared optional reads as absent where the program asks for it', () 
         agreesWithTypeScript(LOST.replace('LIMIT', limit) + form, M);
       });
 
-  it.each([
-    ['const l: array<f32, 2> = [k, 1.]; return l[0] === c.p ? 1. : 2.;', 'l[0]'],
-    ['return id(k) === c.p ? 1. : 2.;', 'id(k)'],
-    ['const g = () => k; return g() === c.p ? 1. : 2.;', 'g()'],
-    ['for (let h = k; go; ) { return h === c.p ? 1. : 2.; } return r;', 'h'],
-    ['const z = new Z(); z.v = k; return z.v === c.p ? 1. : 2.;', 'z.v'],
-    ['const z = new Z(); z.v = k; const h = z.v; return h === c.p ? 1. : 2.;', 'h'],
-    ['const z = new Z(); z.v = k; const h = k; return h === z.v ? 1. : 2.;', 'z.v'],
-    ['const z = new Z(); z.v = k; return (go ? k : 1.) === z.v ? 1. : 2.;', 'z.v'],
-    ['const z = new Z(); z.v = k; return z.m() === c.p ? 1. : 2.;', 'z.m()'],
-    ['const z = new Z(); z.v = k; const { v } = z; return v === c.p ? 1. : 2.;', 'v'],
-    ['const l: array<f32, 2> = [1., 1.]; l[0] = k; return l[0] === c.p ? 1. : 2.;', 'l[0]'],
-    ['const g = (x: f32): f32 => x; return g(k) === c.p ? 1. : 2.;', 'g(k)'],
-  ])('refuses an equality of a value whose state is lost: %s', (form, operand) => {
-    const source = `"use typeshade";\n${M}export function f(): f32 { ${LOST.replace('LIMIT', '0.')}${form} }`;
-    bothRefuse(
-      source,
-      'TS8099',
-      `"${operand}" may hold a value that a call has cleared, and nothing here says whether it is there. ` +
-        'That is not supported yet: declare each name that takes the value with its type, ' +
-        '"f32 | undefined", and compare that name.',
-    );
-  });
+  for (const form of [
+    'const l: array<f32, 2> = [k, 1.]; return l[0] === c.p ? 1. : 2.;',
+    'return id(k) === c.p ? 1. : 2.;',
+    'const g = () => k; return g() === c.p ? 1. : 2.;',
+    'for (let h = k; go; ) { return h === c.p ? 1. : 2.; } return r;',
+    'const z = new Z(); z.v = k; return z.v === c.p ? 1. : 2.;',
+    'const z = new Z(); z.v = k; const h = z.v; return h === c.p ? 1. : 2.;',
+    'const z = new Z(); z.v = k; const h = k; return h === z.v ? 1. : 2.;',
+    'const z = new Z(); z.v = k; return (go ? k : 1.) === z.v ? 1. : 2.;',
+    'const z = new Z(); z.v = k; return z.m() === c.p ? 1. : 2.;',
+    'const z = new Z(); z.v = k; const { v } = z; return v === c.p ? 1. : 2.;',
+    'const l: array<f32, 2> = [1., 1.]; l[0] = k; return l[0] === c.p ? 1. : 2.;',
+    'const g = (x: f32): f32 => x; return g(k) === c.p ? 1. : 2.;',
+    'const h = new H(k); return h.r() === c.p ? 1. : 2.;',
+    'const g = (x: f32): f32 => x; const m = g; return m(k) === c.p ? 1. : 2.;',
+    'const h = k; const z = new Z(); z.v = k; return (h !== z.v) ? 1. : 2.;',
+    'const z = new Z(); z.v = k; return w3(z.v) === (go ? k : 1.) ? 1. : 2.;',
+  ])
+    it(`compares the values where the other side holds no state: ${form}`, () => {
+      agreesWithTypeScript(
+        LOST.replace('LIMIT', '0.') + form,
+        `${M}class G { x: f32; constructor(a: f32) { this.x = a; } r(): f32 { return this.x; } }\nclass H extends G { }\n` +
+          'function w3(x: f32): f32 { return x; }\n',
+      );
+    });
 
-  it('takes the equality after the type that the sentence names is written', () => {
-    agreesWithTypeScript(
-      `${LOST.replace('LIMIT', '0.')}for (let h: f32 | undefined = k; go; ) { return h === c.p ? 1. : 2.; } return r;`,
-      M,
-    );
-  });
+  for (const other of ['n0', 'm0()', '(c.q > 5. ? 1. : 0.)', 'n0 * 1.', 'Math.min(0., 1.)'])
+    it(`reads the state beside a value that is always there: ${other}`, () => {
+      agreesWithTypeScript(
+        `${LOST.replace('LIMIT', '0.')}const n0 = 0.; const m0 = (): f32 => n0; const h = k; ` +
+          `return (c.p === ${other} ? 1. : 2.) + (${other} === h ? 10. : 20.);`,
+        M,
+      );
+    });
 
   it.each([
     ['w.d?.x ?? 3.', 3],

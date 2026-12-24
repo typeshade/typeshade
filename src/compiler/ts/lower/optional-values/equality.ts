@@ -12,6 +12,7 @@ import {
   notOf,
   optionalInner,
   optionalAbsence,
+  optionalHolding,
   optionalTestOperand,
   presentFlagOf,
   valueOf,
@@ -23,6 +24,8 @@ import { isLiteralOne } from '../../abstract-const/literal-one.js';
 import { binaryPartsOf, type BinaryParts } from '../expression/binary-parts.js';
 import { unionAbsence } from '../../union/registry.js';
 import { unionAbsentTest } from '../../union/test.js';
+import { isPlainWithoutItsState } from './absence-taken.js';
+import { isCertainlyThere } from './certain-value.js';
 import { unnarrowedReadSentence, anOf } from './sentences.js';
 import {
   lowerOptionalOperand,
@@ -139,10 +142,11 @@ const equalValues = (a: Expr, b: Expr): Expr => ({
   b,
 });
 
-function equalsHeld(held: Expr, other: Expr, negated: boolean): Expr {
+function equalsHeld(held: Expr, other: Expr, negated: boolean, readsFlag: boolean): Expr {
   const flag = presentFlagOf(held);
   const inner = optionalInner(held.type)!;
   const same = equalValues(valueOf(held, inner), other);
+  if (!readsFlag) return !negated ? same : inner.kind === 'vec' ? notVec(same) : notOf(same);
   if (inner.kind !== 'vec') {
     const both: Expr = { op: 'logical', type: boolT, lop: '&&', a: flag, b: same };
     return negated ? notOf(both) : both;
@@ -205,11 +209,18 @@ export function lowerOptionalEquality(
   const negated = !isEqualsOp(node.operatorToken.kind);
   if (lo === undefined || ro === undefined) {
     const isHeldLeft = lo !== undefined;
+    const readsFlag =
+      !isPlainWithoutItsState(isHeldLeft ? node.left : node.right, sourceFile, scope) ||
+      optionalHolding(isHeldLeft ? right : left) !== undefined ||
+      isCertainlyThere(isHeldLeft ? node.right : node.left, sourceFile);
     if (scope.runsCode(isHeldLeft ? right : left))
       return optionalHelper(
-        `held_${isHeldLeft ? 'left' : 'right'}_${negated ? 'ne' : 'eq'}`,
+        `${readsFlag ? 'held' : 'value'}_${isHeldLeft ? 'left' : 'right'}_${negated ? 'ne' : 'eq'}`,
         [left, right],
-        ([a, b]) => (isHeldLeft ? equalsHeld(a!, b!, negated) : equalsHeld(b!, a!, negated)),
+        ([a, b]) =>
+          isHeldLeft
+            ? equalsHeld(a!, b!, negated, readsFlag)
+            : equalsHeld(b!, a!, negated, readsFlag),
       );
     const held = once(
       isHeldLeft ? left : right,
@@ -218,7 +229,7 @@ export function lowerOptionalEquality(
       scope,
       diagnostics,
     );
-    return held && equalsHeld(held, isHeldLeft ? right : left, negated);
+    return held && equalsHeld(held, isHeldLeft ? right : left, negated, readsFlag);
   }
   const l = once(left, node.left, sourceFile, scope, diagnostics);
   const r = once(right, node.right, sourceFile, scope, diagnostics);

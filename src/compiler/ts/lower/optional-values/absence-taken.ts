@@ -9,7 +9,9 @@ import {
 } from 'typescript/ast/is';
 import type { LoweringScope } from '../../context.js';
 import { underAssertions } from '../../narrowing/absent-sources.js';
-import { absentLiteral, optionalAbsence, type Absence } from '../../optional.js';
+import { isAbsentOnlyByClearing } from './cleared-chain.js';
+import { keepsAbsent } from '../../binding-model.js';
+import { absentLiteral, isOptional, optionalAbsence, type Absence } from '../../optional.js';
 import { peeking } from '../peek.js';
 import { mayTakeAbsent } from './asks.js';
 import { lowerOptionalOperand, staleField } from './operands.js';
@@ -69,4 +71,28 @@ export function takesFromPlainPlace(
   const read = peeking(scope, (unsaid) => lowerOptionalOperand(e, sourceFile, scope, unsaid));
   if (read === undefined || optionalAbsence(read.type) !== undefined) return false;
   return staleField(read, e, sourceFile) === undefined;
+}
+
+export function isPlainWithoutItsState(
+  node: Expression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): boolean {
+  const isPlain = (at: Expression): boolean => {
+    const e = underAssertions(at);
+    if (absentLiteral(e) !== undefined) return false;
+    if (isConditionalExpression(e)) return isPlain(e.whenTrue) && isPlain(e.whenFalse);
+    if (isBinaryExpression(e) && e.operatorToken.kind === SyntaxKind.QuestionQuestionToken)
+      return isPlain(e.right);
+    const name = isIdentifier(e) ? scope.resolve(e.text) : undefined;
+    if (name !== undefined && keepsAbsent(name)) return true;
+    const isWhole = e === underAssertions(node);
+    const read = peeking(scope, (unsaid) =>
+      isWhole
+        ? lowerOptionalOperand(e, sourceFile, scope, unsaid)
+        : scope.lower.expression(e, sourceFile, scope, unsaid),
+    );
+    return read !== undefined && (!isOptional(read.type) || isAbsentOnlyByClearing(read));
+  };
+  return mayTakeAbsent(node, sourceFile) && isPlain(node);
 }

@@ -11,6 +11,8 @@ type Link = PropertyAccessExpression | ElementAccessExpression;
 
 const absentOnlyByClearing = new WeakSet<Expr>();
 
+export const isAbsentOnlyByClearing = (chain: Expr): boolean => absentOnlyByClearing.has(chain);
+
 export interface ChainReceiver {
   readonly obj: Expr;
   readonly answer: (chain: Expr) => Expr;
