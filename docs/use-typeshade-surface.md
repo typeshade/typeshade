@@ -14420,6 +14420,10 @@ A narrowed read of `v` lowers to `v.value`, of a path to `h.n.value`, and `v ===
 (`(v.present == false)` in the emit). Two paths that disagree, and a loop that may change `v`,
 leave it un-narrowed. Where an optional is expected, a narrowed `v` goes as `v` itself, so a call that
 set it to `undefined` after the test passes the absent value on, as TypeScript does.
+The left side of `??` and a test against `undefined` read the flag of a narrowed path `h.n` again when a
+call since the narrowing may have cleared it, so `h.n ?? d` is `d` then. The choice is a copy, so an
+index, a later argument or a list callback that may write into it (`(h.n ?? d)[f()]`) is refused there
+(`TS8099`), with the test to write.
 
 Four forms TypeScript narrows are not followed, each a recorded divergence (Rule 7.2). After a
 user type guard (`x is f32`) or an aliased condition (`const ok = v !== undefined; if (ok) …`)
