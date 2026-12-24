@@ -9,6 +9,7 @@ import type {
   Identifier,
   MethodDeclaration,
   Node,
+  ParameterDeclaration,
   SignatureDeclaration,
   SourceFile,
   Statement,
@@ -78,7 +79,10 @@ function binderOf(pattern: BindingName, name: string): Node | undefined {
   return undefined;
 }
 
-export function declaringNode(decl: VariableDeclaration, name: string): Node {
+export function declaringNode(
+  decl: VariableDeclaration | ParameterDeclaration,
+  name: string,
+): Node {
   if (isIdentifier(decl.name)) return decl;
   const hit = binderOf(decl.name, name);
   return hit ?? decl;

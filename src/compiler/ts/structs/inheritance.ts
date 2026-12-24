@@ -37,6 +37,7 @@ import { declaresEntry, stageCallOf } from '../stage-call.js';
 import { applyMixins, isMixinHeritage, type MixinApplication } from '../mixins.js';
 import { authorTypeText } from '../context.js';
 import { genericStructName } from '../generic-structs.js';
+import { isCollidingName, refusedTypesOf } from '../type-map/refused-types.js';
 import { namespaceClassAround } from '../namespaces.js';
 import type {
   CollectedStruct,
@@ -168,7 +169,7 @@ export function basesOf(
   const bodies: ClassExpression[] = [];
   for (const type of extendsClause.types) {
     const target = heritageTarget(type);
-    if (type.typeArguments && type.typeArguments.length > 0) {
+    if (type.typeArguments?.length && !isCollidingName(sourceFile, target.getText(sourceFile))) {
       const instance = isIdentifier(target) ? genericStructName(type, sourceFile) : undefined;
       if (instance === undefined) {
         diagnostics.push(
@@ -227,7 +228,8 @@ export function applyInheritance(
   const onStack: string[] = [];
   const at = (n: string): Node => nodeOf.get(n) ?? sourceFile;
   const refusedBase = new Set<string>();
-  const baseRefusedWhereWritten = (struct: CollectedStruct): boolean => {
+  const baseRefusedWhereWritten = (struct: CollectedStruct, base: string): boolean => {
+    if (refusedTypesOf(sourceFile)?.has(base) === true) return true;
     const clause = struct.classNode?.heritageClauses?.find(
       (h) => h.token === SyntaxKind.ExtendsKeyword,
     );
@@ -324,7 +326,7 @@ export function applyInheritance(
       );
     };
     for (const base of struct.bases ?? []) {
-      if (!byName.has(base) && baseRefusedWhereWritten(struct)) {
+      if (!byName.has(base) && baseRefusedWhereWritten(struct, base)) {
         refusedBase.add(name);
         continue;
       }

@@ -26,9 +26,10 @@
 
 import type { EmitPlugin } from './core/emit.js';
 import type { ModuleDecl } from './core/ir/index.js';
-import { mangleModule } from './core/passes/mangle.js';
+import { manglePlugin } from './core/emit-mangle-plugin.js';
 import { dropUnreadConstants } from './core/passes/drop-unread-constants.js';
-import { minifyShaderText, type MinifyOptions } from './core/emit-minify.js';
+import type { MinifyOptions } from './core/emit-minify.js';
+import { minifyPlugin } from './core/emit-minify-plugin.js';
 import { aliasSparing } from './core/emit-alias.js';
 import { hostNameOf } from './core/host-spelling.js';
 import { pruneRedundantPrototypes } from './core/emit-prune.js';
@@ -111,14 +112,7 @@ export type { InlineOpaque, InlineDecision } from './core/passes/force-inline.js
  *  @see {@link decodeShaderLog} for reading a driver log through the map.
  */
 export function mangle(opts?: { renames?: Map<string, string> }): EmitPlugin {
-  return {
-    name: 'mangle',
-    transformIR: (lowered) => {
-      const r = mangleModule(lowered);
-      if (opts?.renames) for (const [from, to] of r.renames) opts.renames.set(from, to);
-      return r.module;
-    },
-  };
+  return manglePlugin(opts?.renames);
 }
 
 /** Text-minification plugin: compacts the emitted string without changing what it means.
@@ -151,9 +145,17 @@ export function mangle(opts?: { renames?: Map<string, string> }): EmitPlugin {
  *  context may not be f32. `{ numbers: false }` leaves literals exactly as emitted, which is
  *  what you want when diffing against a hand-checked baseline.
  *
- *  The pass is idempotent, and it runs in the text stage.
+ *  The plugin also writes a scalar module constant at its uses, and drops the declaration,
+ *  where that is shorter in total. It does so after every plugin's IR stage, so the names it
+ *  measures are the final ones. It keeps a constant that text outside can read (a fragment emit,
+ *  a module with no entry point, a raw statement or a host symbol), one that an attribute or
+ *  another declaration reads, and in WGSL one in an operator or a built-in call whose value
+ *  operands are all literals or `i32` and `f32` constants (a shift has one value operand, its
+ *  left). A unary minus over a constant does not by itself keep it, so `-K` is written. Also
+ *  without `mangle()`, host text joined to a full module with an entry cannot read a constant
+ *  written this way. The text pass is idempotent.
  *
- *  {@link minifyShaderText} is the raw function it wraps, for a string you already hold.
+ *  {@link minifyShaderText} is the text pass alone, for a string you already hold.
  *
  *  Exported from `typeshade/emit-prod`.
  *
@@ -173,7 +175,7 @@ export function mangle(opts?: { renames?: Map<string, string> }): EmitPlugin {
  *  @see {@link obfuscate} for the preset that includes it.
  */
 export function minify(opts?: MinifyOptions): EmitPlugin {
-  return { name: 'minify', transformText: (code) => minifyShaderText(code, opts) };
+  return minifyPlugin(opts);
 }
 
 const holdsAutoVars = (m: ModuleDecl): boolean =>
@@ -203,23 +205,24 @@ const holdsAutoVars = (m: ModuleDecl): boolean =>
  *  helper with exactly one call site, where removing the declaration and its one call
  *  duplicates nothing. `'all'` unlocks every one, so the library leaves the output entirely
  *  and the call graph really does disappear, at five to twenty-seven times the emitted bytes.
- *  Values are unchanged at every setting. `maxGrowth` caps how far the module's operation
- *  count may grow while unlocking, as a multiplier, and with a budget helpers are unlocked
- *  cheapest first; omitted, it is unlimited.
+ *  Values are unchanged at every setting. `maxGrowth` caps the module's operation count, as
+ *  a multiplier of the count before any inlining, for every helper in every mode. Helpers are
+ *  then taken one at a time, fewest call sites first. One with a single call site is inlined
+ *  wherever the inliner can, since that makes no second copy of its body. So `0` inlines only
+ *  those, and `1` also takes a helper that does not raise the count. Omitted, it is unlimited.
  *
- *  It is not a size win. A helper called from several sites is duplicated at each, and the
- *  following {@link minify} only recovers the whitespace. Duplicated text is not duplicated
- *  work, though: flattening is followed by a re-hoisting pass, so a value several inlined
- *  copies derive from the same argument is still computed once.
+ *  It is not a size win. A helper called from several sites is duplicated at each. Duplicated
+ *  text is not duplicated work: flattening is followed by a re-hoisting pass, so a value that
+ *  several inlined copies derive from one argument is still computed once.
  *
  *  It runs in the IR stage, so place it before {@link mangle} in the array. It is opt-in and
  *  not part of {@link obfuscate}, so no existing output moves.
  *
  *  Exported from `typeshade/emit-prod`.
  *
- *  @param opts - `opaque` to unlock the emulation library, `maxGrowth` to cap how far the
- *    module's operation count may grow, and `report` to receive one decision per helper
- *    considered.
+ *  @param opts - `opaque` to unlock the emulation library, `maxGrowth` to cap the module's
+ *    operation count, and `report` to receive one decision per helper considered: with
+ *    `maxGrowth` every candidate, without it each flagged helper under `opaque: 'all'`.
  *  @returns the plugin, for an emit call's `plugins` array.
  *
  *  @example

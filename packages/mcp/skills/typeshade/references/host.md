@@ -36,6 +36,9 @@ Add `"prepare": "typeshade sync"` to `package.json` and `*.shade.typeshade.ts` t
 read it in place of the source. `typeshade sync` writes every view before `tsc` runs on a clean
 checkout.
 
+In a Vite project with an ESM config, `npx typeshade init` does this set-up. It also writes a
+section for coding agents in `AGENTS.md` (`--no-agents` leaves it; `--agents` adds it later).
+
 ```ts
 import { array } from 'typeshade/runtime'
 import { height, render } from './terrain.shade.ts'
@@ -542,7 +545,8 @@ await frame.submit() // the console lines print here
 - **The device** is the host's, `createDevice({ device })`, which is never destroyed, or one it
   requests with the features and limits `programs` need. `device.native` is the `GPUDevice`, `null` on the CPU tier, or the
   `WebGL2RenderingContext`, and `await device.dispose()` ends it.
-- **A program** is `device.load(manifest)`, refused for another schema or a feature the device lacks.
+- **A program** is `device.load(manifest)`, refused for another schema, a feature the device lacks
+  or a host symbol ([language.md](language.md)).
   `program.compute(entry)` and `program.render(state)` resolve to cached pipelines laid out from
   the manifest; `state` holds the colour targets, depth, topology, culling and multisampling.
 - **Overrides by name.** `render({ targets, constants: { quality: 3 } })` and
@@ -648,14 +652,14 @@ const layout = reflect(result.module)
   `access`, `resourceKind`, `structName`, `stages`, and `glslBlock` on a uniform binding that the
   GLSL declares as a block), `uniforms[]` and `storage[]` layouts with
   every field's `offset` and `size`, `entries[]` with their stage inputs and outputs,
-  `overrides[]`, and `requiredFeatures`.
+  `overrides[]`, `requiredFeatures` and `requires` (host symbols).
 
 ## WebGPU
 
 - `device.createShaderModule({ code: wgsl })`, then name the entry point in the pipeline
   descriptor (`entryPoint: 'vs'`).
-- Every resource is in group 0, at the binding the reflection reports; `layout: 'auto'` works
-  too.
+- Every resource is in group 0, or the `G` of its `group<G, T>`, at the binding the reflection
+  reports; `layout: 'auto'` works too.
 - Pack a uniform buffer at the `offset` of each field in `reflect(...).uniforms`. Never by hand:
   a `vec3` aligns to 16 bytes, and a `mat3` has padded columns.
 - Overrides are pipeline constants: `constants: { tint: 1.2 }`.

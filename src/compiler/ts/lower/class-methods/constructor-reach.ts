@@ -35,6 +35,7 @@ import type { MemberFunction } from './model.js';
 import { SelfNames, type NamesObject } from './self-names.js';
 import {
   calleesOf,
+  memberAbove,
   memberFrom,
   overriddenBelow,
   startOf,
@@ -84,8 +85,9 @@ export function constructorReach(
   level: number,
   assignedAbove: ReadonlySet<string>,
   unset: ReadonlySet<string> = new Set(),
+  from: readonly (Node | undefined)[] | undefined = undefined,
 ): ConstructorReach {
-  const members = new Map<MemberFunction, EffectiveMember>();
+  const members = new Map<string, EffectiveMember>();
   const earlyFields = new Map<Node, EarlyField>();
   const known = new Set(declaredFieldsOf(chain[level]!).map((f) => f.name));
   const early = new Set(
@@ -106,8 +108,11 @@ export function constructorReach(
     if (waiting === undefined) action();
     else waiting.push(action);
   };
+  const note = (found: EffectiveMember): void => {
+    members.set(`${String(found.depth)} ${String(found.node.pos)}`, found);
+  };
   const enter = (found: EffectiveMember, self: NamesObject): void => {
-    members.set(found.node, found);
+    note(found);
     selves.within(
       found.node.parameters.map((p) => [p, undefined]),
       () => walkBody(found.node.body, { self, depth: found.depth, by: found }, []),
@@ -155,15 +160,15 @@ export function constructorReach(
     at: Expression,
     member: string,
     uses: readonly MemberUse[],
-    from: number,
+    find: (use: MemberUse) => EffectiveMember | undefined,
     receiver: NamesObject,
     frame: Frame,
   ): void => {
     const operation = skipParenUp(at).parent;
     for (const use of uses) {
-      const found = memberFrom(chain, from, member, use);
+      const found = find(use);
       if (found !== undefined && use === 'method' && isCallExpression(operation)) {
-        members.set(found.node, found);
+        note(found);
         const to = { self: receiver, depth: found.depth, by: found };
         afterOperandsOf(operation, () => invoke(operation, found.node, to, frame));
       } else if (found !== undefined && use === 'set') {
@@ -180,6 +185,10 @@ export function constructorReach(
       }
     }
   };
+  const lookup =
+    (member: string, depth: number) =>
+    (use: MemberUse): EffectiveMember | undefined =>
+      memberFrom(chain, startOf(member, depth), member, use);
   const isOwnMethodCall = (call: CallExpression, frame: Frame): boolean => {
     let callee = call.expression;
     while (isParenthesizedExpression(callee)) callee = callee.expression;
@@ -187,8 +196,10 @@ export function constructorReach(
     const { expression, name } = callee;
     const isSuper = expression.kind === SyntaxKind.SuperKeyword;
     if (!isSuper && selves.naming(expression, frame.self) === undefined) return false;
-    const from = isSuper ? frame.depth + 1 : startOf(name.text, frame.depth);
-    return memberFrom(chain, from, name.text, 'method') !== undefined;
+    const found = isSuper
+      ? memberAbove(chain, frame.depth, 'method', callee)
+      : lookup(name.text, frame.depth)('method');
+    return found !== undefined;
   };
   const handOver = (call: CallExpression, frame: Frame): void => {
     const callees = calleesOf(call);
@@ -216,7 +227,7 @@ export function constructorReach(
     const receiver = selves.naming(self, frame.self);
     if (isPropertyAccessExpression(parent) && parent.expression === at) {
       const { text } = parent.name;
-      access(parent, text, memberUses(parent), startOf(text, depth), receiver, frame);
+      access(parent, text, memberUses(parent), lookup(text, depth), receiver, frame);
     } else if (isVariableDeclaration(parent) && isIdentifier(parent.name)) {
       return;
     } else if (isVariableDeclaration(parent) && isObjectBindingPattern(parent.name)) {
@@ -224,7 +235,7 @@ export function constructorReach(
         const name = element.propertyName ?? element.name;
         if (name === undefined || !isIdentifier(name) || element.dotDotDotToken !== undefined) {
           enterEveryOverride();
-        } else access(name, name.text, ['get'], startOf(name.text, depth), receiver, frame);
+        } else access(name, name.text, ['get'], lookup(name.text, depth), receiver, frame);
       }
     } else if (isReturnStatement(parent) || (isArrowFunction(parent) && parent.body === at)) {
       if (by === undefined || !returnsThis(by.node.body)) enterEveryOverride();
@@ -243,7 +254,7 @@ export function constructorReach(
     parameters: readonly NamesObject[],
   ): void => {
     if (body === undefined || assigned === UNREACHED) return;
-    const key = [frame.self, ...parameters].join();
+    const key = [frame.depth, frame.self, ...parameters].join();
     const visits = visited.get(body) ?? new Map<string, Visit>();
     visited.set(body, visits);
     const last = visits.get(key);
@@ -319,8 +330,10 @@ export function constructorReach(
     if (assigned === UNREACHED || isClassLikeDeclaration(n)) return;
     const { self, depth } = frame;
     if (isPropertyAccessExpression(n) && n.expression.kind === SyntaxKind.SuperKeyword) {
-      if (self !== undefined && depth + 1 < chain.length) {
-        access(n, n.name.text, memberUses(n), depth + 1, self, frame);
+      if (self !== undefined) {
+        const above = (use: MemberUse): EffectiveMember | undefined =>
+          memberAbove(chain, depth, use, n);
+        access(n, n.name.text, memberUses(n), above, self, frame);
       }
       return;
     }
@@ -366,8 +379,11 @@ export function constructorReach(
 
   const cls = chain[level]!;
   const frame: Frame = { self: 'always', depth: level, by: undefined };
-  for (const f of cls.members?.fieldInits ?? []) walkBody(f.init, frame, []);
-  walkBody(cls.members?.ctor?.body, frame, []);
+  const bodies = from ?? [
+    ...(cls.members?.fieldInits ?? []).map((f) => f.init),
+    cls.members?.ctor?.body,
+  ];
+  for (const body of bodies) walkBody(body, frame, []);
   const settled = onEveryPath([assigned]);
   return {
     members: [...members.values()],

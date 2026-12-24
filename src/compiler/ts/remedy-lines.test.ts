@@ -654,6 +654,12 @@ describe('every refusal that names a line is pinned above', () => {
       note: 'the `declare function f(…): T` shape with its parameters and result left open (change 0209)',
     },
     { file: 'lower/function-signature/parameters.ts', sites: 3, lines: 0, note: 'shapes' },
+    {
+      file: 'lower/function-signature/pattern-default.ts',
+      sites: 1,
+      lines: 0,
+      note: 'names two edits, an optional parameter `z?: f32` and a first statement of the body: neither is a declaration of the program; `parameter-destructuring-refusals.test.ts` applies both and holds the result to compile clean in both halves with its value',
+    },
     { file: 'lower/function-signature/stage.ts', sites: 1, lines: 0, note: 'an attribute edit' },
     {
       file: 'lower/expression/kindless-division.ts',
@@ -702,6 +708,12 @@ describe('every refusal that names a line is pinned above', () => {
       sites: 1,
       lines: 0,
       note: 'names the head of the method that replaces a field holding a function, `v(…) { … }`, with its parameters and its body left open: a head and no whole member; `constructor-overrides.test.ts` holds an override written as a method to its value in both halves (#3101)',
+    },
+    {
+      file: 'lower/class-methods/unready-functions.ts',
+      sites: 1,
+      lines: 0,
+      note: 'names the head of the method that replaces a field holding a function, `f(…) { … }`, as `early-fields.ts` does; `mixins-construction.test.ts` holds the program with the methods to its value in both halves (#3237)',
     },
     {
       file: 'lower/class-methods/redeclared-fields.ts',

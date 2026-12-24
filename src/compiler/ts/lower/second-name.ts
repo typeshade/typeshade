@@ -4,6 +4,7 @@ import { NodeFlags } from 'typescript/ast';
 import type {
   Expression,
   Node,
+  ParameterDeclaration,
   SourceFile,
   VariableDeclaration,
   VariableDeclarationList,
@@ -15,6 +16,7 @@ import {
   isBinaryExpression,
   isClassLikeDeclaration,
   isIdentifier,
+  isParameterDeclaration,
   isPropertyAccessExpression,
   isTypeNode,
   isVariableStatement,
@@ -34,6 +36,7 @@ import { bare } from '../object-reference/places.js';
 import { isPlace, isPlaceOfConstant } from '../place-chain.js';
 import { writtenAfterNamingSentence, type Read } from '../link/plain/sentences.js';
 import { placedReadOf } from '../written-context.js';
+import { suggestedName } from './function-signature/pattern-parameter.js';
 
 function pushDiag(
   diagnostics: TsCompilerDiagnostic[],
@@ -76,7 +79,7 @@ function placedRead(
 }
 
 export function copyOfObject(
-  decl: VariableDeclaration,
+  decl: VariableDeclaration | ParameterDeclaration,
   name: Node,
   isConst: boolean,
   sourceFile: SourceFile,
@@ -95,8 +98,12 @@ export function copyOfObject(
     type,
     name: written,
     code: TS_CODES.UNSUPPORTED,
-    message:
-      read !== undefined
+    message: isParameterDeclaration(decl)
+      ? `"${written}" would name a part of the object that the destructured parameter takes, ` +
+        `which already has a name, and the function writes an object after that. One object ` +
+        `under two names is not supported yet (change 0142, stage 2). Name the parameter, ` +
+        `"${suggestedName(decl, decl.getSourceFile())}", and read and write the part through that name.`
+      : read !== undefined
         ? writtenAfterNamingSentence(written, read)
         : `"${written}" would name an object that "${call}" gives back, which may ` +
           `already have a name, and the function writes an object after that. One object under ` +

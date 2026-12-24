@@ -29,6 +29,7 @@ import { liftRunTimeConstants, type EntryOwner } from './const-lift.js';
 import { foldInDoubles } from './opt/const-fold.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
 import { castOf } from '../ir/cast-of.js';
+import { typingOperands } from './abstract-type.js';
 
 const liftFloating = (
   m: ModuleDecl,
@@ -54,18 +55,8 @@ export function spellConstant(values: Components, t: ShaderType): Expr {
 
 function isAbstract(e: Expr): boolean {
   if (e.type.kind !== 'scalar' || e.type.scalar !== 'i32') return false;
-  switch (e.op) {
-    case 'lit':
-      return true;
-    case 'unop':
-      return isAbstract(e.a);
-    case 'binop':
-      return isAbstract(e.a) && (e.bop === '<<' || e.bop === '>>' || isAbstract(e.b));
-    case 'call':
-      return e.fn === '~' && e.args.length === 1 && isAbstract(e.args[0]!);
-    default:
-      return false;
-  }
+  if (e.op === 'lit') return true;
+  return typingOperands(e)?.every(isAbstract) ?? false;
 }
 
 function refusedOverConstants(

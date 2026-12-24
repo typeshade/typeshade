@@ -220,9 +220,8 @@ resolves through, and a cycle (`type A = B; type B = A`) is TS8002 naming the ch
 than a recursion. In a module (a file with an `import` or an `export`), a declaration of a builtin
 type name that the compiler would read as the builtin is refused as not supported yet, on the
 name (`TS8099`, change 0217): `export type vec3 = f32` is refused, and `type vec3 = vec3f` is
-taken. In a file with neither, the name of a scalar, a vector, a matrix, a sampler or a depth
-texture wins over an alias of the same name, so `type vec3 = f32` does not make `vec3` a
-scalar, and `type array = f32` is the alias. A generic alias has no one target type and keeps its refusal;
+taken. A file with neither shares one scope with the ambient library, so `type vec3 = f32`,
+`type array = f32` and `type vec3 = vec3f` are refused (`TS8023`, §28). A generic alias has no one target type and keeps its refusal;
 generics are roadmap 0.3 item T9.
 
 A struct is the members written in it, whichever spelling declared it (an object type literal among them): a call
@@ -302,7 +301,8 @@ been.
 One name, one declaration. A second class, interface or type alias of the same name is an
 error, **including two interfaces**, which TypeScript itself would merge: the merged layout
 would disagree with the one emitted here at every use site, so the ambiguity is refused
-rather than silently resolved. It is refused whether or not anything uses the name (#172), so
+rather than silently resolved. The one exception is an interface of a vector name in a file with no
+`import` or `export`, which is the vector and declares no struct (§28). A second one is refused whether or not anything uses the name (#172), so
 the error sits on the second declaration and not on a use written later.
 
 `declare` is the bind-group spelling; an `interface` is a value layout like any other.
@@ -744,6 +744,7 @@ Do not start Execution Graph or class methods before 2–4 are green. (Class met
 | A list assignment that may change its own list: `[gz[f()], n] = ga` where `f` writes an element of `ga`, `[ga[1], ga[0]] = f()` where `f` may give back an array that has a name, and a choice of lists with a `??` in one arm | `TS8099`: TypeScript reads each element just before it stores it, which is not supported yet for these. Write one assignment for each place, copy the list with `.slice()`, or write the choice as an `if` (Rule 7.9) |
 | A write to an element, a field or a component whose own statement calls a function that replaces the object that holds it (`ga[1] = f()` where `f` does `ga = […]`, `s.a[1] = s.renew()`, `v.y += f()`) | `TS8099`, one sentence that names the place (`A place` where a loop header writes two such places and both writes may run code): `"ga[1]" is written here, and a call in this statement may replace the object that holds it. TypeScript writes into the object from before the call, which is not supported yet.` For a vector or a matrix the sentence ends `… TypeScript writes into the vector from before the call, and WGSL into the new one.` "May" stands for an index that the compiler does not know: `ls[i].a[1] = f()` where `f` replaces `ls[j]`. A call that writes elements or fields in place is taken (Rule 7.9, #2693) |
 | A name the file does not declare: a value, a callee, a type, a field, a member, an assignment target, an attribute, a `@builtin` id, an `enable` extension, an import | `TS8022`, `TS8004`, `TS8002` and the rest, on the name, with the remedy in one order (Rule 12.1): TypeShade's spelling of a GLSL or HLSL name (`lerp` is `mix`), else the name of the same kind it is spelled like (`Did you mean "clamp"?`), else the declaration it needs. `window`, `Date` and `fetch` are such names, once, where they are used, in a body a call lowers or not; a type nothing declares is `TS8002` wherever it is written, a claim, a type argument (`B<vec3<Foo>>` included), an alias, an `implements` clause and the base a class or an interface extends included. A type the library declares for TypeScript's own use (`Number`, `Object`) read or called is said to be one, and `Math`, `console` and `Symbol` to be what they are. A name the file declares is the file's, whatever it spells, `class Mat` and `interface Pick` included (§28), except `eval` and `arguments`, which strict mode lets no variable, parameter or function bind (`TS8068`) |
+| In a file with no `import` or `export`, a declaration of a type name of the library (§28) | `TS8023`, once, on the name, in the compiler and in the editor (change 0217) |
 | In a module (a file with an `import` or an `export`), a declaration of a builtin type name that the compiler does not read as the file's: an `interface`, a `class`, a `type` or an `enum` named as a scalar, a vector, a matrix, a sampler or a depth texture (an alias of that same type is taken); a generic `class` of `vec2`, `vec3`, `vec4`, a sampler or a depth texture; a generic alias of any builtin type name; a declaration or a type parameter named `builtin` or `location`. In any file, a class in a namespace under such a name | `TS8099`, once for each declaration, on the name, in the compiler and in the editor, and in an imported file on that file (change 0217): `A declaration of the builtin type name "vec3" is not supported yet. Give it another name.` A bare `array`, `atomic`, `uniform`, `storage`, `texture_2d`, `Map` and the like is the file's, as is a generic class named as a scalar or a matrix, and a type imported under a builtin name. A generic interface and a `declare enum` keep their own refusals (`TS8010`, `TS8014`). TypeScript reads the file's declaration, so the editor can add its own errors anywhere in the program |
 | A math builtin called with arguments its signature does not take | `TS8036`. Two shapes that had to agree (`dot(vec3, vec2)`, `clamp(v, 0., 1.)` on a vector), an element kind the builtin has no form for (`sin` on an integer vector), a scalar where a vector is due (`normalize(s)`, `cross` on a `vec2`), `mix`'s factor, `refract`'s eta, `ldexp`'s exponent or a bit offset of the wrong shape, or `transpose` on a non-matrix; the fix is named (§10) |
 | `new` on anything but a class the file declares | `TS8035`, once for the file, naming what the target is and what to write: a WGSL constructor or a function is called without `new`, a WGSL type with no constructor (`sampler`, a texture) and a type the library declares for TypeScript (`Array`) are types, `Symbol` is the library's own, an enum's values are its members, a mixin applied to a class is built through a class that extends it, and an interface, a type alias, a namespace, a type parameter, a value and an `abstract` class are no class to build. A target nothing declares, and a member the object before it does not have, is `TS8022` (§26) |
@@ -2030,7 +2031,7 @@ taken, as it is on `const a = vec2(1., 2.)` (Rule 6.10), and `b.x = 5.` is `TS80
 The source is evaluated once, including with `const [] = makeValues()`. A nested getter used
 as another pattern's receiver is also evaluated once, in binding order. No missing value is
 manufactured: a pattern longer than its source is refused, including omitted positions past
-the end. Array rest, defaults, assignment patterns, parameter patterns and `for...of` patterns
+the end. Array rest, defaults, assignment patterns and `for...of` patterns
 remain unsupported. A vector is read by component, not an array pattern. Runtime-sized,
 specialization-sized, empty and mixed-layout arrays remain outside this form.
 
@@ -2038,6 +2039,47 @@ An existing limit also applies: this version does not copy a whole struct elemen
 storage array on the WebGL2 tier. Read its fields with a nested pattern, e.g.
 `const [{ x }] = xs`. A struct element of a local or uniform array can be copied into a local
 value.
+
+### A destructuring parameter is the destructuring in the body
+
+A destructuring pattern is one of the ECMAScript declaration forms (Rule 2.1(b)). A pattern in a
+parameter is a parameter that has no name, read by a `let` destructuring at the start of the body
+([#3254](https://github.com/typeshade/typeshade/issues/3254)). The two functions mean the same thing,
+and they emit the same text but for the parameter's name:
+
+```ts
+function area({ a, b }: P): f32 { return a * b; }
+function area(p: P): f32 { let { a, b } = p; return a * b; }
+```
+
+Each name is a mutable local, as in JavaScript. Renaming (`{ a: width }`), nested patterns and array
+patterns read as they do in a local declaration. They are refused with the same sentences: a rest
+element, a default in the pattern, an array pattern on a vector. Helpers, generic helpers, methods,
+static methods, constructors, setters, local functions and arrow functions that a `const` with no
+function type holds take a pattern. The emitted parameter is named `arg0`, `arg1` by its position,
+with a `_` added where the file already uses that name. A generated host declaration of an exported
+function, constructor or method shows that name.
+
+These exceptions apply:
+
+- A name that binds a struct or an array cannot be written through yet. The pattern is also refused
+  (`TS8099`) where the function writes an object after it, since the name is a part of an object that
+  already has a name (Rule 8.8). Name the parameter, and read and write the part through that name.
+- A default of a parameter after a pattern is taken only where it is built from literals, constants,
+  uniforms, storage declared `"read"`, constructors of built-in types and built-in math functions.
+  Any other default is refused: JavaScript reads the pattern before it computes the default, and the
+  default is filled in at the call.
+
+These places refuse a pattern (`TS8020`), and the sentence names a form that works:
+
+- an entry's parameter;
+- a parameter of a kernel function;
+- a parameter of a function written as an argument, also of an arrow that a `const` with a function
+  type holds;
+- a host function (`declare function`);
+- a parameter that is optional or has a default;
+- a parameter property of a constructor;
+- a rest parameter, as each rest parameter is (§7).
 
 ### A default parameter value is filled in at the call site
 
@@ -5523,7 +5565,8 @@ where a value is (`Number(x)` is "a type, not a value", with `f32(x)`, `i32(x)` 
 write); `Math` and `console` read as a value are objects of functions; and `Symbol`, which
 TypeScript's `for…of` reads an iterator through, is no value a shader has. A name the file
 imports is another file's. A name the file declares is the file's, whatever it spells, ahead of
-the library's (except a declaration that §2 refuses): an `enum Status { Error }`, a `window` parameter, a `class Date`, a local function
+the library's (except a declaration that §2 refuses, and a library type name in a file with no
+`import` or `export`, below): an `enum Status { Error }`, a `window` parameter, a `class Date`, a local function
 `self`, a `class Mat` or `class String`, an `interface Pick`. Two spellings are the exception,
 `eval` and `arguments`: ECMAScript's strict mode, which every `"use typeshade"` file is in, lets
 no declaration bind them, so a variable, a parameter or a function of either name is `TS8068`,
@@ -5542,6 +5585,45 @@ sentence says what the name is and the value it offers, once, where TypeScript's
 `"TAU" is a class, not a value. Build one with "new TAU(...)".`, and `TS8099` for the function.
 Any enum, namespace, class or type the file declares is told the same (`"I" is a type, not a
 value.`); each said `Unknown identifier` of a name the file declares.
+
+A file with no `import` or `export` shares one scope with the ambient library, as TypeScript
+reads it (Rule 4.2, change 0217). There a declaration of a type name of the library collides with
+it or merges into it:
+
+| The file writes                                                                         | Result                  |
+| --------------------------------------------------------------------------------------- | ----------------------- |
+| `type` or `enum` of a library type name                                                 | `TS8023`                |
+| `class` of a library type name, except the next row                                     | `TS8023`                |
+| `class Number`, `class Object` and the other empty interfaces, with no type parameter   | the file's class        |
+| `interface` of an alias or a generic type of the library (`vec3f`, `f32`, `Map`)        | `TS8023`                |
+| `interface vec3 { xy: vec2 }`, `interface vec3 {}`: only members of `vec3`, or none     | taken: it is the vector |
+| `interface vec3 { extra: f32 }`, `{ xy: f32 }`, `{ len(): f32 }`, `{ readonly x: f32 }` | `TS8023`, with why      |
+| `interface vec3 { get x(): f32 }`, with or without `set x(v: f32)`                       | read as a property      |
+| `interface vec3 extends P {}`, where `P` is an interface, a class or an alias of a type  | `P` by the same rows    |
+| `interface vec3 { x: typeof c }`, a type that the compiler cannot read                   | the report of that type |
+| `interface Number`, `interface Object` and the other empty interfaces                   | the file's struct       |
+| a type parameter `<vec3>`                                                               | the file's              |
+
+The 15 vector names, `Console`, `MathObject` and `SymbolConstructor` take the vector's
+`interface` rows. A class field with no written type has the type that its initializer gives it.
+`readonly` and `?` are checked only on the interface's own members, and a property with no
+type, such as `{ x }`, is refused. A method of `Console` is taken when it has the library's signature, with
+`any[]`, `readonly any[]` or `Array<any>` as the rest parameter. A method of `MathObject` is
+refused. A generic interface or type alias as a base keeps the compiler's report for it
+(`TS8010`), which the compiler makes only when the file uses the vector. The compiler also
+reports a type that it cannot read only for a struct that the file uses, except a type with no
+value (`any`, `string`, `void`, a literal and the like), which it always reports here. An
+interface that is taken declares no struct, unless the file names it in an `extends` or
+`implements` clause. A `class` of `Console`, `MathObject` or
+`SymbolConstructor` is refused, since the library's type is no struct. The sentences are
+`"f32" is a type of the library, and a file with no "import" or "export" shares its names. Give
+this declaration another name.`, `"vec3" is a type of the library, and a file with no "import"
+or "export" adds this interface to it. "vec3" has no member "extra". Give the interface another
+name.` and `"Console" is a type of the library, and a file with no "import" or "export" merges
+this class into it. The library's "Console" is not a struct. Give the class another name.` Each
+declaration is reported once, on its name. The compiler's reports about its uses stay, such as
+`TS8035` for `new` of an alias. In the statements that reach the name, the editor adds no
+semantic error of TypeScript, except for a name or a module that is not found.
 
 **And one mistake reads as one sentence.** A parameter whose annotation was refused no longer
 adds that it "requires a TypeShade type annotation", which it has; a return no longer adds
@@ -5662,14 +5744,25 @@ reading a field of the base it was mixed over.
 wins**: the class over every mixin, an outer mixin over an inner one, silently, the way a
 subclass method overrides a base's. Two FIELDS of that name written with different types are the
 one case that is not an override but a change of layout, and it is reported: picking either
-silently would change what the other's code reads.
+silently would change what the other's code reads. Two constructors, one in a mixin and one in the
+class or in an outer mixin, are not supported yet (TS8099), unless the one of the mixin only hands
+its parameters to `super(…)`.
+
+**`super.m()`, `super.x` and `super.x = v` name the next class outwards that has the member**, mixins
+included: from the class, the outermost mixin first; from a mixin, the one inside it, then the base.
+A method or an accessor that an outer declaration replaces is kept for the `super` that names it, as
+a function of the class (`D_super_D_M_v` for the `v` of `M` under `D`). A static field, or a static
+that holds an arrow function, has one place for each class. So a `super.k` that names one a
+declaration over the mixin replaces is refused (TS8035).
 
 **The field initializers run in JavaScript's order**: those of the base, or its constructor, then
 those of each mixin from the inner one out, then those of the class. So `c: f32 = this.b * 2.` of a
 mixin reads what the constructor of the base set. An initializer that an outer declaration of the
 same field replaces runs too. The rules of §26 for a field with no value yet hold for a mixin as for
 a class (TS8035): a read of a field that a later step gives, a private method that a base
-constructor reaches too early, and a field declared again with no value (`b!: f32`).
+constructor reaches too early, and a field declared again with no value (`b!: f32`). A field that
+holds a function is refused too where an earlier step calls it: `m: f32 = this.f(1.)` of a mixin,
+under a class that declares `f = (q: f32): f32 => q + 2.` again.
 
 **Refused, each in one sentence.** A function whose body is more than one `return` of a class,
 since there is no run time for the rest of it to happen in; a call to a function this file does
@@ -9024,8 +9117,8 @@ fragment text of its own (Rule 10.3). On WebGL2 the program runtime runs it as i
 emits. `examples/gallery/array-length/array-length.shade.ts` carries exactly that field, so Tint
 accepts the name on every gate run.
 
-**What is spelled.** WGSL spells afresh a keyword or reserved word, a name containing `$`, one
-beginning with `__`, and `_`. GLSL ES 3.00 spells afresh its reserved words, the `gl_` prefix, a
+**What is spelled.** WGSL spells afresh a keyword or reserved word, a name containing `$` or
+other ASCII punctuation (only the IR builder can write one), one beginning with `__`, and `_`. GLSL ES 3.00 spells afresh its reserved words, the `gl_` prefix, a
 name containing `__`, and a non-ASCII name. The allocator avoids authored names and generated
 names, so `target` cannot land on an existing `target_` or `target_1`. A helper function whose
 name a target predeclares, a built-in function such as `fract` or a type such as `f32`, is renamed
@@ -13423,7 +13516,9 @@ export function f(): f32 {
    it, or in a loop that holds the statement. The sentence says `"q" names "ps[0]", and this
    statement puts another object there while "q" is still used`. The right side of such a
    statement is read before the place is assigned, so `ps[i] = { x: p.x + 1., y: p.y }` is no
-   refusal for `const p = ps[i]`.
+   refusal for `const p = ps[i]`. A call is such a statement where a function that it may
+   run puts another object there: a function, a method, a function that a field or a parameter
+   holds, or a method of an object literal.
 
 ```ts
 // TS8099: rule 5. `q` is read after the statement that puts another object at `ps[0]`.
@@ -15017,7 +15112,8 @@ the program with the same words, on WebGPU, WebGL2 and the CPU, before they make
 program that declares a symbol and has no function that uses it loads.
 
 **Not supported yet.** `compile().glsl.library` for a module that uses a host symbol, and the load
-of such a program by `typeshade/runtime`.
+of such a program by `typeshade/runtime`. `compile()` says why `glsl.library` is missing, and
+`typeshade check` reports nothing: the file is right, and `emitGlslFragment` gives its text.
 
 A misspelled name compiles: `compile()` cannot know what the host's text holds. Compare
 `reflect().requires` with the host's text, or the driver reports an undeclared name.

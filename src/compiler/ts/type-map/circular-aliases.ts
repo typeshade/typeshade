@@ -10,6 +10,7 @@ import {
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { refuseTypeName } from '../type-map.js';
+import { isCollidingName } from './refused-types.js';
 import { fileRunTable } from '../source-file/run-state.js';
 import { circularAliasSentence } from './circular-alias-sentence.js';
 import { isOnlyAtOptions } from '../options-object/only-at-options.js';
@@ -122,8 +123,10 @@ export function aliasCirclesOf(sourceFile: SourceFile): readonly AliasCircle[] {
 }
 
 const refusedAtDeclaration = (sourceFile: SourceFile): readonly AliasCircle[] =>
-  aliasCirclesOf(sourceFile).filter(({ names }) =>
-    [...names].some((name) => !isOnlyAtOptions(sourceFile, name)),
+  aliasCirclesOf(sourceFile).filter(
+    ({ names }) =>
+      ![...names].some((name) => isCollidingName(sourceFile, name)) &&
+      [...names].some((name) => !isOnlyAtOptions(sourceFile, name)),
   );
 
 export function refuseCircularAliases(

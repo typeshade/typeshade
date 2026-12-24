@@ -3,7 +3,7 @@ import { stageOf } from '../ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { bodyHasRaw } from './opt/dce.js';
 
-const isReadOutside = (m: ModuleDecl): boolean =>
+export const isReadOutside = (m: ModuleDecl): boolean =>
   !m.funcs.some((f) => stageOf(f) !== undefined) ||
   (m.externs ?? []).length > 0 ||
   m.funcs.some((f) => bodyHasRaw(f.body));
@@ -15,6 +15,9 @@ const attributesOf = (m: ModuleDecl): string[] =>
   ].filter((attr) => attr !== undefined);
 
 const NAME = /[\p{ID_Start}_$][\p{ID_Continue}$]*/gu;
+
+export const attributeNames = (m: ModuleDecl): string[] =>
+  attributesOf(m).flatMap((attr) => [...attr.matchAll(NAME)].map(([name]) => name));
 
 export function dropUnreadConstants(m: ModuleDecl): ModuleDecl {
   if (m.consts.length === 0 || isReadOutside(m)) return m;
@@ -30,7 +33,7 @@ export function dropUnreadConstants(m: ModuleDecl): ModuleDecl {
     eachExpr(e, (part) => {
       if (part.op === 'constref' || part.op === 'varref') readName(part.name);
     });
-  for (const attr of attributesOf(m)) for (const [name] of attr.matchAll(NAME)) readName(name);
+  for (const name of attributeNames(m)) readName(name);
   for (const f of m.funcs) for (const s of f.body) eachStmtExpr(s, visit);
   for (const v of m.vars ?? []) if (v.init !== undefined) visit(v.init);
   const consts = m.consts.filter((c) => read.has(c.name));

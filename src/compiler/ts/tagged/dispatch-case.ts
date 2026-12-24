@@ -3,6 +3,7 @@ import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { structT, type ShaderType } from '../../../core/ir/types.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
+import { shownParamName } from '../lower/function-signature/pattern-parameter.js';
 import { paramDefault } from '../lower/param-defaults.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { lowerFromTagged } from './convert.js';
@@ -71,7 +72,8 @@ function argumentsFor(t: Target, shape: DispatchShape): Expr[] | { readonly unli
       args.push(value);
       continue;
     }
-    if (given.mode !== want.mode) return { unlike: `writes its argument "${want.name}"` };
+    if (given.mode !== want.mode)
+      return { unlike: `writes its argument "${shownParamName(want)}"` };
     const value = readonlyClassUpcast(
       { op: 'param', name: given.name, type: given.type },
       want.type,
@@ -81,7 +83,7 @@ function argumentsFor(t: Target, shape: DispatchShape): Expr[] | { readonly unli
       'any',
     );
     if (!same(value.type, want.type))
-      return { unlike: `takes ${authorTypeText(want.type)} as "${want.name}"` };
+      return { unlike: `takes ${authorTypeText(want.type)} as "${shownParamName(want)}"` };
     args.push(value);
   }
   return args;

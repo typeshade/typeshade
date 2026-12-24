@@ -19,6 +19,7 @@ import type { CollectedStruct } from '../../struct-model.js';
 import { authorTypeText, classOfStruct } from '../../context.js';
 import { parseReturnType } from '../function-signature.js';
 import { parseParams } from '../function-signature/parameters.js';
+import { markPatternParam, paramNameOf } from '../function-signature/pattern-parameter.js';
 import { isStaticMember } from '../../class-names/member-modifiers.js';
 import { writtenMemberName } from '../../class-names/member-names.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
@@ -119,7 +120,7 @@ export function accessorSignature(
     return ret === undefined ? undefined : { params: [], ret };
   }
   const value = node.parameters[0];
-  if (value === undefined || !isIdentifier(value.name)) return undefined;
+  if (value === undefined) return undefined;
   if (value.type !== undefined) {
     const params = parseParams(node.parameters, sourceFile, diagnostics, structs, undefined, {
       owner: shown,
@@ -128,7 +129,8 @@ export function accessorSignature(
     return params === undefined ? undefined : { params, ret: voidT };
   }
   const inferred = pairType();
-  if (value.name.text === 'self_') {
+  const name = paramNameOf(value, sourceFile);
+  if (name === 'self_') {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -137,7 +139,9 @@ export function accessorSignature(
     );
     return undefined;
   }
+  const param = { name, type: inferred ?? voidT };
+  markPatternParam(param, value);
   return inferred === undefined
-    ? { params: [{ name: value.name.text, type: voidT }], ret: voidT, fromGetter: true }
-    : { params: [{ name: value.name.text, type: inferred }], ret: voidT };
+    ? { params: [param], ret: voidT, fromGetter: true }
+    : { params: [param], ret: voidT };
 }

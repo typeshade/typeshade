@@ -228,7 +228,7 @@ const LIBRARY_TYPE_REMEDY: Readonly<Record<string, string>> = {
 };
 
 const libraryTypeMessage = (name: string): string => {
-  const remedy = LIBRARY_TYPE_REMEDY[name];
+  const remedy = Object.hasOwn(LIBRARY_TYPE_REMEDY, name) ? LIBRARY_TYPE_REMEDY[name] : undefined;
   const mistake = `"${name}" is not a shader type: the library declares it for TypeScript's own use.`;
   return remedy === undefined ? mistake : `${mistake} ${remedy}`;
 };
@@ -253,7 +253,7 @@ export function libraryNameSentence(
     return remedy === undefined ? mistake : `${mistake} ${remedy}`;
   }
   const what = as === 'value' ? 'value' : as === 'callee' ? 'function' : 'class';
-  const call = LIBRARY_OBJECTS[name];
+  const call = Object.hasOwn(LIBRARY_OBJECTS, name) ? LIBRARY_OBJECTS[name] : undefined;
   if (call !== undefined) {
     return `"${name}" is an object of functions, not a ${what}. Call one of them, ${call}.`;
   }
@@ -487,7 +487,7 @@ function mapType(
     if (name !== undefined && refusedTypesOf(sourceFile)?.has(name) === true) {
       return undefined;
     }
-    if (name !== undefined && HANDLE_MAP[name]) {
+    if (name !== undefined && Object.hasOwn(HANDLE_MAP, name)) {
       if (typeNode.typeArguments && typeNode.typeArguments.length > 0) {
         pushDiag(diagnostics, sourceFile, typeNode, `${name} takes no type argument.`);
         return undefined;
@@ -525,7 +525,7 @@ function mapType(
       );
       return undefined;
     }
-    const mapped = SCALAR_AND_VEC_MAP[name];
+    const mapped = lookupTypeName(name);
     if (mapped !== undefined) return mapped;
     const around = namespaceClassAround(typeNode, name);
     if (around !== undefined) return structT(around);
@@ -909,7 +909,7 @@ function mapGeneric(
     pushDiag(diagnostics, sourceFile, typeNode, `${name}<T> T must be f32, i32, u32, or f64.`);
     return undefined;
   }
-  if (name !== undefined && TEXTURE_DIM[name]) {
+  if (name !== undefined && Object.hasOwn(TEXTURE_DIM, name)) {
     const dim = TEXTURE_DIM[name]!;
     const elemName = args[0] === undefined ? 'f32' : typeNameOfArg(args[0]);
     if (elemName !== 'f32' && elemName !== 'i32' && elemName !== 'u32') {
@@ -918,7 +918,7 @@ function mapGeneric(
     }
     return { kind: 'texture', dim, elem: elemName };
   }
-  if (name !== undefined && STORAGE_TEXTURE_DIM[name]) {
+  if (name !== undefined && Object.hasOwn(STORAGE_TEXTURE_DIM, name)) {
     return mapStorageTexture(
       name,
       STORAGE_TEXTURE_DIM[name]!,
@@ -928,7 +928,7 @@ function mapGeneric(
       diagnostics,
     );
   }
-  const matShape = name === undefined ? undefined : MAT_SHAPE[name];
+  const matShape = name && Object.hasOwn(MAT_SHAPE, name) ? MAT_SHAPE[name] : undefined;
   if (matShape !== undefined) {
     return matrixTypeOf(name!, matShape, args[0], typeNode, sourceFile, diagnostics);
   }
@@ -1062,7 +1062,7 @@ function pushDiag(
 }
 
 export function lookupTypeName(name: string): ShaderType | undefined {
-  return SCALAR_AND_VEC_MAP[name];
+  return Object.hasOwn(SCALAR_AND_VEC_MAP, name) ? SCALAR_AND_VEC_MAP[name] : undefined;
 }
 
 function mapRecord(

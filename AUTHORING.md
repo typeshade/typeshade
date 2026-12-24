@@ -75,6 +75,9 @@ annotation, `const [a, b] = [1., 2.]` uses the same inference as `array(1., 2.)`
 Nested object/array patterns and getters work, with each receiver evaluated once. The bound
 values are local copies, and numeric conversions still require explicit constructors.
 Rest, defaults, vector iteration and patterns on runtime-sized arrays remain unsupported.
+A helper, method, constructor or local function also takes a pattern as a parameter:
+`function area({ a, b }: P): f32`. A struct or array that such a pattern binds cannot be written
+through yet. An entry does not take a pattern: name the parameter and destructure it in the body.
 See `docs/use-typeshade-surface.md` §14 and §18.
 
 ### Importing
@@ -1478,6 +1481,9 @@ also has none, and `compile()` adds one `TS8015` warning. These are:
 - A module in which a function uses a host symbol (`declare function`, `extern<T>`, `externFn`,
   `externVar`).
 
+`typeshade check` repeats the warning only for the first of the three: `emitGlslFragment(m)` gives
+the whole text of the other two.
+
 Two more limits come from the GLSL backend and not from `library`. A helper with a `texture_2d`
 or `sampler` parameter gets no GLSL at all, as before. A derivative (`dpdx`, `fwidth`)
 compiles only in a fragment host shader.
@@ -2519,9 +2525,11 @@ packModule(module).entries // each entry with the `bindings` that it reaches
   which bindings an entry needs.
 - A file may hold no vertex entry. Then `vertex` has no `main()`, so do not compile it. The
   host's own vertex shader writes the inputs of the fragment by name, here `out vec2 uv`.
-- `compile(source).glsl` is `undefined` for this file, and `typeshade check` prints a `TS8015`
-  warning that names both entries. A GLSL ES 3.00 shader has one `main()`, so the compiler does
-  not choose an entry for you. The warning does not concern a program that names its entry.
+- `compile(source).glsl` is `undefined` for this file, and `compile()` gives a `TS8015` warning
+  that names both entries. A GLSL ES 3.00 shader has one `main()`, so the compiler does not choose
+  an entry for you. `typeshade check` does not repeat that warning. It writes the GLSL of each
+  entry. It warns only about an entry that has none, and about a fragment entry whose GLSL
+  is refused with the vertex entries of the file.
 
 ### A value that differs with override
 
@@ -3270,6 +3278,7 @@ Vite or Webpack plugin is passed to a build. Both `emitModule` and `emitGlslModu
 `plugins` array in their options. A plugin acts in one of two stages: `transformIR`
 rewrites the module before it is assembled, `transformText` rewrites the emitted string.
 Every IR stage runs before any text stage, and within a stage they run in array order.
+`minify()` alone has one more step between the two, on the module that every IR stage left.
 
 ```ts
 import { emitModule, emitGlslModule } from 'typeshade'
@@ -3323,6 +3332,22 @@ their value, so `0.500` becomes `.5`. `{ numbers: 'f32' }` re-spells each float 
 shortest decimal that rounds to the same f32. Pass `{ numbers: false }` when diffing
 against a hand-checked baseline.
 
+The `minify()` plugin also writes a scalar module constant at its uses, and drops the
+declaration, where that is shorter in total. `const EDGE: f32 = 0.5;` read once becomes
+`.5` at the read. A long literal that is read often keeps its name. The plugin measures
+after the IR stage of every plugin, so `mangle()` can come before it or after it. A
+constant stays where text outside the module can read it: a fragment emit, a module with
+no entry point, a raw statement or a host symbol. It also stays where an attribute or
+another declaration reads it. In WGSL it also stays in an operator or a built-in call
+whose value operands are all literals or `i32` and `f32` constants (a shift has one value
+operand, its left), as in `A * B`, `u32(N)`, `f32(N)`, `sqrt(K)` or `A << 2u`. The
+exception is a unary minus over a constant, which does not by itself keep it: `-K` is
+written. `minifyShaderText()` does not do this, since it reads text only.
+
+`minify()` without `mangle()` therefore removes a constant such as `EDGE` from a full module with
+an entry point. Host text that you join to that output cannot read the name. To keep it, emit a
+fragment, or declare the host function or value in the module.
+
 `aliasTypes()` gives each heavily used type a short name and declares it once, WGSL
 `alias A=vec2<f32>;` and GLSL `#define A vec2`. Both targets accept the short name
 everywhere the type was spelled, constructor position included. Both languages reserve
@@ -3362,9 +3387,16 @@ Its one axis is `opaque`, which decides what happens to helpers carrying the
 do-not-optimize flag that the f64 lowering stamps on the emulation library it injects.
 `'keep'`, the default, leaves them alone. `'single-call'` also unlocks the ones with one
 call site, where removing the declaration and its call duplicates nothing. `'all'` unlocks
-every one, and costs 5.1x to 27.2x the emitted bytes. `maxGrowth` caps how far the
-module's operation count may grow while unlocking, as a multiplier, and `report` collects
-one decision per flagged helper considered.
+every one, and costs 5.1x to 27.2x the emitted bytes.
+
+`maxGrowth` caps the module's operation count, as a multiplier of the count before any
+inlining. It covers every helper that `inline()` flattens, flagged or not, under each
+value of `opaque`. With a cap, helpers are taken one at a time, fewest call sites first,
+and by name between equals. A helper with one call site is inlined wherever the inliner
+can, since that makes no second copy of its body. So `0` inlines only those, `1` also
+takes a helper that does not raise the count, and no cap is the default. With a cap,
+`report` collects one decision per candidate helper. Without one, it collects one per
+flagged helper under `'all'`.
 
 ```ts
 import { inline, obfuscate, type InlineDecision } from 'typeshade/emit-prod'

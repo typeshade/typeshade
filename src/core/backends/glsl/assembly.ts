@@ -11,6 +11,7 @@ import { stageOf } from '../../ir/index.js';
 import { collectFnRefs, emptyRefSet, typeStructNames } from '../../ir/collect-refs.js';
 import { eachExpr, eachStmtExpr } from '../../ir/visit.js';
 import { UnsupportedFeatureError } from '../../backend.js';
+import { EmitChoiceError } from '../../emit-choice-error.js';
 import { INTRINSIC_HELPERS } from '../../intrinsics.js';
 import { ldexpHelperDefs } from '../../intrinsics/bit-formats.js';
 import { BIT_HELPER_OF, bitHelperDefs } from '../glsl-bits.js';
@@ -18,7 +19,8 @@ import { intDivHelper, intHelperDefs, intHelperUses, type IntHelperUse } from '.
 import { fragmentRequires, type FragmentDeclares } from '../../fragment.js';
 import { fnWrites } from '../../passes/effects.js';
 import { texturePairs } from '../../passes/texture-pairs.js';
-import { applyTextPlugins, withDeclaredFns } from '../../emit.js';
+import { withDeclaredFns } from '../../emit.js';
+import { applyTextPlugins } from '../../emit/plugins.js';
 import { wgslLayout } from '../../reflect/layout.js';
 import { glslDepthSampler, qualified, glslType } from './spelling.js';
 import { localLegalizationState, writtenFirst } from './local-zero.js';
@@ -116,7 +118,7 @@ function assembleGlslParts(
       (keepEntry === undefined || f.name === keepEntry),
   );
   if (stage !== undefined && omitEntries !== true && entries.length > 1) {
-    throw new UnsupportedFeatureError(
+    throw new EmitChoiceError(
       `glsl-es300: the ${stage} stage has ${String(entries.length)} entries ` +
         `(${entries.map((f) => f.name).join(', ')}) and a GLSL ES 3.00 shader has one main(); ` +
         `name the one to emit with emitGlslStages's ${stage}Entry option`,

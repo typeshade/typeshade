@@ -8,6 +8,7 @@ import type {
   Expression,
   FunctionDeclaration,
   Identifier,
+  MethodDeclaration,
   Node,
   NodeArray,
   SourceFile,
@@ -24,6 +25,7 @@ import {
   isFunctionDeclaration,
   isGetAccessorDeclaration,
   isIdentifier,
+  isMethodDeclaration,
   isParenthesizedExpression,
   isPropertyDeclaration,
   isReturnStatement,
@@ -44,6 +46,7 @@ import { decidedType } from './use-inference.js';
 import { authorTypeText } from './written-context.js';
 import { heritageTarget } from './syntax/heritage-target.js';
 import { declaredNameOf } from './syntax/declared-name.js';
+import { droppedConstructor } from './mixins/dropped-constructor.js';
 
 export interface MixinApplication {
   readonly bases: readonly string[];
@@ -65,6 +68,11 @@ export function returnedClass(fn: FunctionDeclaration): ClassExpression | undefi
   const only = statements[0];
   if (only === undefined || !isReturnStatement(only) || !only.expression) return undefined;
   return unwrapClass(only.expression);
+}
+
+export function mixinClassOf({ expression }: CallExpression): ClassExpression | undefined {
+  const fn = mixinFunction(expression);
+  return fn === undefined ? undefined : returnedClass(fn);
 }
 
 function extendsName(node: ClassExpression): Identifier | undefined {
@@ -281,33 +289,55 @@ function writtenType(member: ClassElement, sourceFile: SourceFile): string | und
   return named === undefined ? undefined : authorTypeText(named);
 }
 
+const isOverloadOfConstructor = (member: ClassElement): boolean =>
+  isConstructorDeclaration(member) && member.body === undefined;
+
+type ReplacedMember = MethodDeclaration | AccessorDeclaration;
+
+export interface MixedMembers {
+  readonly kept: readonly ClassElement[];
+  readonly replaced: readonly ReplacedMember[];
+}
+
 export function mixedMembers(
   bodies: readonly ClassExpression[],
   own: NodeArray<ClassElement>,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   owner: string,
-): readonly ClassElement[] {
-  if (bodies.length === 0) return own;
+): MixedMembers {
+  if (bodies.length === 0) return { kept: own, replaced: [] };
   const winner = new Map<string, ClassElement>();
   for (const member of own) {
     const key = memberKey(member);
-    if (key !== undefined) winner.set(key, member);
+    if (key !== undefined && !isOverloadOfConstructor(member)) winner.set(key, member);
   }
   const kept: ClassElement[][] = bodies.map(() => []);
+  const replaced: ReplacedMember[] = [];
   for (let i = bodies.length - 1; i >= 0; i--) {
     for (const member of bodies[i]!.members) {
       const key = memberKey(member);
+      if (isOverloadOfConstructor(member)) continue;
       if (key === undefined) {
         kept[i]!.push(member);
         continue;
       }
       const held = winner.get(key);
+      if (isConstructorDeclaration(member) && held !== undefined) {
+        const isSecond = held.parent === member.parent;
+        const dropped = isSecond ? undefined : droppedConstructor(member, held, owner);
+        if (dropped !== undefined) diagnostics.push(diag(sourceFile, member, dropped));
+        continue;
+      }
       if (held !== undefined && isAccessorHalf(held) && isAccessorHalf(member)) {
         if (held.parent === member.parent) kept[i]!.push(member);
+        else if (member.body !== undefined) replaced.push(member);
         continue;
       }
       if (held !== undefined) {
+        if ((isMethodDeclaration(member) || isAccessorHalf(member)) && member.body !== undefined) {
+          replaced.push(member);
+        }
         const a = writtenType(held, sourceFile);
         const b = writtenType(member, sourceFile);
         if (a !== undefined && b !== undefined && a !== b) {
@@ -328,5 +358,5 @@ export function mixedMembers(
       kept[i]!.push(member);
     }
   }
-  return [...kept.flat(), ...own];
+  return { kept: [...kept.flat(), ...own], replaced };
 }

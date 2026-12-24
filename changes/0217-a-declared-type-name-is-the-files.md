@@ -336,7 +336,27 @@ A second agent reviewed `09ae36b17` on 2026-12-24 (KST). The author ran the revi
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the implementing pull request, its commits and the results of the gates.
+**Section 3 is delivered** in the pull request that holds this record. The reading of section 1 and the other items of stage 2
+are not delivered by it. Its commits and the results of its checks are in that pull request.
+
+A `class` of an empty library interface was measured against the base: diagnostics, WGSL and hover are the same for `class N`,
+`declare class N` and an unused `class N`, for each of the nine names. A `type` and an `enum` of the nine names are refused,
+because TypeScript reports `TS2300` and `TS2567` for them.
+
+Deviations:
+
+| Deviation from the approved text                                                                                                    | Disposition                                                               |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| The `TS8023` sentences do not offer `export {}`: with it, stage 1 refuses the declaration (`TS8099`).                               | open: the reading of section 1 closes it                                  |
+| A `class` of an empty library interface is taken: TypeScript merges it with no error (OD-12).                                       | closed: OD-12 decides it                                                  |
+| Every method of `MathObject` is refused, also one spelled as the library spells it.                                                 | open: an amendment, or a reading of that signature, closes it             |
+| `interface Map<K, V> {}`, a generic library type with its own parameters, is refused. TypeScript merges it.                         | open: an amendment of the table's row, or a rule that takes it, closes it |
+| Two non-empty `interface vec3` that an `extends` or `implements` clause names keep `TS8023` "declared more than once".              | open: a struct that merges their members closes it                        |
+| A member type that the compiler cannot read takes the compiler's report, only for a struct that the file uses.                      | open: a check of the member types of every struct closes it               |
+| A generic interface or type alias as a base keeps the compiler's `TS8010` in place of `TS8023`, only when the file uses the vector. | open: a compiler that reads a generic base closes it                      |
+| A mistake that only TypeScript reports, in a statement that reaches the refused name, shows after the rename.                       | open: a filter that reads each TypeScript error's cause closes it         |
+| A type parameter named `builtin` or `location` takes the `TS8099` sentence of a module.                                             | open: an amendment, or the reading of section 2, closes it                |
+| Four cases of `swizzle-features.test.ts` changed, not five, and one case of `type-alias.test.ts` also changed.                      | closed: the `ww` case passes with no change                               |
 
 ## What it owes downstream
 

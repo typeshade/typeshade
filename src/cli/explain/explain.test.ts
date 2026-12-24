@@ -50,11 +50,10 @@ export function noise(x: f32): f32 {
 `;
 
 const NO_ENTRY = `"use typeshade";\nexport function twice(x: f32): f32 { return x * 2.; }\n`;
-const TWO_FRAGMENTS = `"use typeshade";
+const NO_GLSL = `"use typeshade";
+declare const scale: uniform<array<array<vec4, 2>, 2>>;
 @fragment
-export function a(): vec4 { return vec4(1.); }
-@fragment
-export function b(): vec4 { return vec4(0.); }
+export function a(): vec4 { return scale[0][0]; }
 `;
 const BAD = `"use typeshade";\nexport function f(x: f32): f32 { return colr; }\n`;
 
@@ -639,10 +638,10 @@ function hof(f: (x: f32) => f32): f32 { return f(1.); }
   });
 
   it('prints a warning of check after the report, also in JSON, and exits 0', () => {
-    const files = { '/p/a.shade.ts': TWO_FRAGMENTS };
+    const files = { '/p/a.shade.ts': NO_GLSL };
     const { status, stdout } = run(['explain', 'a.shade.ts'], files);
     expect(status).toBe(0);
-    expect(stdout).toStartWith('a.shade.ts\n\na, @fragment, line 3');
+    expect(stdout).toStartWith('a.shade.ts\n\na, @fragment, line 4');
     const checked = run(['check', 'a.shade.ts'], files).stdout;
     expect(checked).toContain('warning');
     expect(stdout).toEndWith(checked);

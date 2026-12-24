@@ -24,7 +24,7 @@ function answersThroughItsIr(key: Node, copies: readonly FuncDecl[]): boolean {
       (fn) =>
         fn.params.length === key.parameters.length &&
         key.parameters.every(
-          ({ name }, i) => isIdentifier(name) && name.text === fn.params[i]!.name,
+          ({ name }, i) => !isIdentifier(name) || name.text === fn.params[i]!.name,
         ) &&
         !holdsObject(fn.ret) &&
         !fn.params.some((p) => holdsObject(p.type)),

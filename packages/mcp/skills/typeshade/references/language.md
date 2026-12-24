@@ -19,8 +19,10 @@ compiler's normative surface, `docs/use-typeshade-surface.md` in `typeshade/type
   TypeScript's value, rounded to `f32` once, in a constant and in a function, and the shader holds that
   number (§12). `floor(0.7 / 0.1)` is 6. An operand of type `f32` (a variable, `f32(...)`, `const A: f32`)
   makes the operation an `f32` one.
-- Refused at the top level: an expression, an `if` or a `var` (`TS8014`), `declare function`
-  (`TS8020`).
+- A symbol of the host's shader text: `declare function f(x: f32): f32` and
+  `declare const g: extern<f32>` (Host symbols, below).
+- Refused at the top level: an expression, an `if` or a `var` (`TS8014`), and a function with no
+  body and no `declare` (`TS8020`).
 - `export` is conventional on entries and helpers, and is what another shader file imports.
 - `"enable subgroups"` (also `f16`, `clip_distances`, `dual_source_blending`,
   `primitive_index`) goes after the file directive (§50); a builtin that needs an extension
@@ -38,11 +40,38 @@ compiler's normative surface, `docs/use-typeshade-surface.md` in `typeshade/type
   reduction (and an `f32` `min` or `max`) runs as a second text in which each subgroup folds
   first, with the same bits as the tree (§65). An `f32` sum stays on the tree.
 
+## Host symbols
+
+A host that adds its own shader text (a map or engine library) supplies a function or a global
+that the shader declares and does not define (§79):
+
+```ts
+"use typeshade"
+
+declare function hostProject(p: vec2, height: f32): vec4
+declare const u_gain: extern<f32>
+
+@vertex
+export function vs(p: location<0, vec2>): vec4 {
+  return hostProject(p * u_gain, 0.)
+}
+```
+
+- The compiler writes each call and read, and no definition. `reflect().requires` lists the
+  symbols the module uses, with their spelling on each target.
+- The host joins its text to the emitted text in its build. `typeshade/runtime` refuses to load
+  such a module. A CPU run takes `compile(src, { externs: { hostProject: fn, u_gain: 2 } })`.
+- Parameters, results and globals are scalars, vectors or matrices of `f32`, `i32`, `u32` or
+  `bool`. A struct is `TS8099`, `f64` `TS8002`, an optional parameter `TS8020`.
+- A global is read-only (`TS8005`) and `const` (`declare let` is `TS8099`). A kernel loop that
+  calls a host function runs on the CPU (`TS8070`).
+
 ## Importing another shader file
 
 A file imports what another `"use typeshade"` file exports (§68): a function, generic or not; a
 class, interface or type alias; an enum; a module constant; an override; a binding; a module
-variable; a namespace.
+variable; a namespace. From a plain `.ts` file it imports constants only: numbers, booleans,
+objects, enum members and arrays.
 
 - The forms are TypeScript's: `import { a, b as c } from "./x.shade.ts"`, `import type`,
   `import * as x from "./x.shade.ts"` read one name at a time (`x.fbm(p)`), and the re-exports
@@ -65,15 +94,16 @@ variable; a namespace.
   the program is one module. It holds the compiled file's declarations and, of each imported
   file, what they reach; an imported file's own entry points, and the bindings only they read,
   are left out. An imported file's bindings are numbered after the compiled file's own, so an
-  import never moves a slot.
+  import never moves a slot of the compiled file's. An imported file's bindings keep their
+  places in their group, read or not (one layout file, below).
 - Each file keeps its own scope: a private `hash` in two files is two functions. The one emitted
   first keeps the name, the compiled file's before any other, and the other is emitted as
   `stem_hash`, `stem` being its file's name, with the package's name before it for a package's
   file (`shade_noise_noise_hash`). An entry point and a binding are never renamed, so two of one
   name are `TS8023`.
 - An import the compiler does not follow is `TS8072`, on the import: a path that names no file,
-  a file without the directive, a name the file does not export (or declares without `export`),
-  a default import or export, an import that names nothing, `import(...)` or `require`, a
+  anything but a constant from a file without the directive, a name the file does not export
+  (or declares without `export`), a default import or export, an import that names nothing, `import(...)` or `require`, a
   module namespace used as a value, a package no `node_modules` holds, a subpath its `exports`
   does not name, a package's name alone when it has no `exports`, and a `#` specifier.
   `compile()` reads an import, and a package's `package.json`, only through a `readDocument` you
@@ -105,6 +135,32 @@ declare const sun: uniform<Light>
 @fragment
 export function fs(normal: location<0, vec3>): vec4 {
   return vec4(shade(normalize(normal), sun), 1.)
+}
+```
+
+Modules that share a bind group import one layout file, and each gives a binding the same slot.
+Declare every binding of that group in it. Here `image` is binding 1 and `smp` 2, though `camera`
+is not read:
+
+```ts
+// layout.shade.ts
+"use typeshade"
+
+export class Camera {
+  matrix: mat4
+}
+
+export declare const camera: group<1, uniform<Camera>>
+export declare const image: group<1, texture_2d<f32>>
+export declare const smp: group<1, sampler>
+
+// fs.shade.ts
+"use typeshade"
+import { image, smp } from "./layout.shade.ts"
+
+@fragment
+export function fs(uv: location<0, vec2>): vec4 {
+  return textureSample(image, smp, uv)
 }
 ```
 
@@ -141,6 +197,10 @@ publishes for host code. Write `typeshade` first, so plain `tsc` with `customCon
 | enums           | numeric `enum`, `const enum`                                                                                                                                          | members are `i32` constants; a string member is `TS8003`                                                |
 | aliases         | `type Meters = f32`                                                                                                                                                   |                                                                                                         |
 | handles         | `texture_2d<f32>`, `texture_2d_array`, `texture_cube`, `texture_3d`, `texture_depth_2d`, `sampler`, `sampler_comparison`, `texture_storage_2d<"rgba8unorm", "write">` | declared bare and `const`                                                                               |
+
+The `N` of `array<T, N>` may name a constant: `const SIZE = A * B + 1`, then `array<f32, SIZE>`.
+It takes integer literals, such constants and arithmetic or bit operators over them. `u32(4)`,
+`Math.max(A, B)`, zero and an `override` (except as a workgroup array's outer size) are `TS8002`.
 
 ### Optional and nullable values
 
@@ -439,12 +499,12 @@ export function leafColor(glow: bool): vec3 {
   only. Its fixed outer count may be an integer constant or a `u32` override.
 - `declare const bins: storage<array<atomic<u32>>, "read_write">`: atomics (`atomic<u32>` or `atomic<i32>`), in
   read-write storage only, used through `atomicAdd(bins[i], 1)` and the other atomic builtins.
-- **Slots.** Every `declare` resource is `@group(0)`, numbered `@binding(0)`, `@binding(1)` ...
-  in declaration order, textures and samplers included, the compiled file's own before those of
-  the files it imports; overrides and module variables take no slot. There is no syntax to
-  choose a slot. Read them from the reflection. The compiler's own bindings come after yours:
-  `_fp64` when emulated doubles need it, and `_console` under
-  `compile(src, { console: 'gpu' })`.
+- **Slots.** A `declare` resource is in group 0, or in group `G` as `group<G, T>`. Each group
+  numbers `@binding(0)`, `@binding(1)` ... in declaration order, textures and samplers included,
+  the compiled file's own before those of the files it imports; overrides and module variables
+  take no slot. There is no syntax to choose a binding number. Read them from the reflection.
+  The compiler's own bindings come after yours: `_fp64` when emulated doubles need it, and
+  `_console` under `compile(src, { console: 'gpu' })`.
 - **Runtime-sized arrays.** `array<T>` only as a storage binding or the last field of a storage
   struct. Its `.length` is a runtime `u32`; on anything not in storage
   it is `TS8032`.
@@ -554,6 +614,9 @@ The selected size determines shared-array lengths and CPU builtins too; the call
   place work too. `===` between two function values is `TS8002`: compare a field they share.
   A function value in a binding (`TS8002`) or an entry's parameter (`TS8020`) is refused: branch
   on a `u32` the host passes. An exported function that takes one is not callable from host code.
+  A module constant and a static field that nothing writes hold a function too
+  (`const g: F = (a) => a * 2.`, `static q = sq`). Writing an element of such a constant list is
+  `TS8005`; a static field that holds a function and is written is `TS8035`.
 
 ```ts
 "use typeshade"
@@ -581,7 +644,8 @@ export function f(x: f32): f32 {
   condition) runs as a `while` does. Refused: a loop the compiler proves never ends, with no
   condition and no `break` or `return`, or a constant step that never moves the counter toward
   the bound (`TS8007`); a constant header that leaves its counter's type (`TS8006`). In a kernel
-  function, a `for` that is not counted runs on the CPU (`TS8070`).
+  function, a `for` that is not counted runs on the CPU (`TS8070`). A counter with no written
+  type is read as `f32(i)` where a float is wanted (`a[i] * i`); `i / 2` there is `TS8003`.
 - `for (const x of xs)` iterates an `array<T, N>` or a runtime-sized storage array.
 - Five array methods run as TypeScript runs them, each lowered to a counted loop:
   `xs.forEach(f)`, `xs.some(p)`, `xs.every(p)`, `xs.reduce(f, init)` (or `xs.reduce(f)` on a
@@ -726,10 +790,10 @@ export function demo(): f32 {
   (`1e40`) is `TS8003`.
 - Constants compile with the value of their run-time form (§22, §52), in a function and in a
   module constant or variable. A constant shift amount is taken modulo 32 (`x << 40` is
-  `x << 8`). An integer `x / 0` is `x`, and `x % 0` is 0. A float division by a constant zero,
-  an operation past the range of `f32` (`3e38 * 10.`) and a builtin call outside its domain
-  (`sqrt(-1.)`) are evaluated when the shader runs. Written numbers alone with a finite value are
-  that value: `(-2.) ** 2.` is 4. A `clamp` whose constant bounds cross is
+  `x << 8`). An integer `x / 0` of a typed `x` is `x`, and `x % 0` is 0. A float division by a
+  constant zero, an operation past the range of `f32` (`3e38 * 10.`) and a builtin call outside
+  its domain (`sqrt(-1.)`) are evaluated when the shader runs. Written numbers alone with a finite
+  value are that value: `(-2.) ** 2.` is 4. A `clamp` whose constant bounds cross is
   `min(max(e, low), high)`. A NaN or an infinity may differ by device.
 - `Math.sin` and the rest of `Math` map to the builtins, and `Math.PI` and `TAU` are constants. `Math.random()` is refused; `random(seed)` is a `fract(sin(...))` hash of an f32,
   vec2 or vec3 seed, whose result can differ between drivers.

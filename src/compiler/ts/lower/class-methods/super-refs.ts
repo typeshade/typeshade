@@ -1,16 +1,19 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { AccessorDeclaration, Expression, Node } from 'typescript/ast';
-import { isPropertyAccessExpression, isPropertyDeclaration } from 'typescript/ast/is';
+import type { Expression, Node } from 'typescript/ast';
+import { isPropertyAccessExpression } from 'typescript/ast/is';
 import type { CollectedStruct } from '../../struct-model.js';
-import { emittedMemberName, writtenMemberName } from '../../class-names/member-names.js';
-import { isStaticMember } from '../../class-names/member-modifiers.js';
-import { mergedConstant } from '../../class-names/static-fields.js';
+import { emittedMemberName } from '../../class-names/member-names.js';
 import { memberUses, type MemberUse } from './accessed-member.js';
 import type { MemberFunction } from './model.js';
 import { superFnName, MISSING_HALF } from './model.js';
 import { accessorHalf } from './member-lookup.js';
-import { memberNameOf } from '../../structs/field-function.js';
-import type { ClassMethod } from '../../struct-model.js';
+import {
+  levelsAbove,
+  membersAt,
+  replacedStaticAt,
+  staticFieldAt,
+  superOwnerName,
+} from './super-levels.js';
 
 export function ancestorsOf(
   name: string,
@@ -29,18 +32,6 @@ export function ancestorsOf(
     queue.push(...(s.bases ?? []));
   }
   return out;
-}
-
-function ownMethod(
-  struct: CollectedStruct | undefined,
-  member: string,
-  isStatic: boolean,
-): ClassMethod | undefined {
-  for (const m of struct?.members?.methods ?? []) {
-    if (!m.body || writtenMemberName(memberNameOf(m)) !== member) continue;
-    if (isStaticMember(m) === isStatic) return m;
-  }
-  return undefined;
 }
 
 export interface SuperRef {
@@ -63,63 +54,53 @@ export function eachSuperRef(node: Node, f: (ref: SuperRef) => void): void {
   walk(node);
 }
 
-function ownAccessor(
-  struct: CollectedStruct | undefined,
-  member: string,
-  half: 'get' | 'set',
-  isStatic: boolean,
-): AccessorDeclaration | undefined {
-  return struct?.members?.accessors.find(
-    (a) =>
-      a.body !== undefined &&
-      accessorHalf(a) === half &&
-      isStaticMember(a) === isStatic &&
-      writtenMemberName(a.name) === member,
-  );
+interface SuperMember {
+  readonly node: MemberFunction;
+  readonly owner: string;
+  readonly fnName: string;
 }
 
-function ownStaticField({ classNode }: CollectedStruct, member: string): boolean {
-  if (classNode === undefined) return false;
-  return (
-    classNode.members.some(
-      (m) => isPropertyDeclaration(m) && isStaticMember(m) && writtenMemberName(m.name) === member,
-    ) || mergedConstant(classNode, member) !== undefined
-  );
-}
+type SuperTarget =
+  | SuperMember
+  | { readonly field: string }
+  | { readonly replacedStatic: string }
+  | typeof MISSING_HALF
+  | undefined;
 
 export function superTargetOf(
   target: string,
   declaredIn: string,
+  body: Node,
   ref: SuperRef,
   byName: ReadonlyMap<string, CollectedStruct>,
   isStatic = false,
-):
-  | { node: MemberFunction; owner: string; fnName: string }
-  | { field: string }
-  | typeof MISSING_HALF
-  | undefined {
-  for (const a of ancestorsOf(declaredIn, byName)) {
-    if (ref.kind === 'method') {
-      const hit = ownMethod(a, ref.member, isStatic);
-      if (hit === undefined) continue;
-      return {
-        node: hit,
-        owner: a.decl.name,
-        fnName: superFnName(target, a.decl.name, emittedMemberName(ref.member)),
-      };
-    }
-    const either =
-      ownAccessor(a, ref.member, 'get', isStatic) ?? ownAccessor(a, ref.member, 'set', isStatic);
-    if (either === undefined) {
-      if (isStatic && ownStaticField(a, ref.member)) return { field: a.decl.name };
+): SuperTarget {
+  const from = byName.get(declaredIn);
+  const above = ancestorsOf(declaredIn, byName);
+  if (from === undefined) return undefined;
+  for (const level of levelsAbove(from, body, above)) {
+    const replacedStatic = isStatic ? replacedStaticAt(level, ref.member) : undefined;
+    if (replacedStatic !== undefined) return { replacedStatic };
+    const found = membersAt(level, ref.member, isStatic).filter(
+      (m) => (accessorHalf(m) === undefined) === (ref.kind === 'method'),
+    );
+    if (found.length === 0) {
+      if (ref.kind !== 'method' && isStatic && staticFieldAt(level, ref.member)) {
+        return { field: level.struct.decl.name };
+      }
       continue;
     }
-    const hit = ownAccessor(a, ref.member, ref.kind, isStatic);
+    const hit = found.find((m) => (accessorHalf(m) ?? 'method') === ref.kind);
     if (hit === undefined) return MISSING_HALF;
+    const half = ref.kind === 'method' ? '' : `${ref.kind}_`;
     return {
       node: hit,
-      owner: a.decl.name,
-      fnName: superFnName(target, a.decl.name, `${ref.kind}_${emittedMemberName(ref.member)}`),
+      owner: level.struct.decl.name,
+      fnName: superFnName(
+        target,
+        superOwnerName(level, hit),
+        `${half}${emittedMemberName(ref.member)}`,
+      ),
     };
   }
   return undefined;

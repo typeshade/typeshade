@@ -4,8 +4,9 @@ import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';
-import { bothHalves, bothRefuse } from '../../testing/both-halves.js';
+import { bothRefuse } from '../../testing/both-halves.js';
 import { builtinDeclarationSentence } from './type-map/builtin-declarations.js';
+import { redeclaredLibraryTypeSentence } from './type-map/script-declarations.js';
 
 const errorsOf = (src: string) =>
   compileTsSource(src)
@@ -155,14 +156,11 @@ function mid(p: P): f32 {
     );
   });
 
-  it('a builtin name still wins over an alias in a file with no import or export', () => {
-    const { result: shadow, editor } = bothHalves(
+  it('a file with no import or export refuses an alias of a builtin type name (change 0217)', () => {
+    bothRefuse(
       '"use typeshade"\ntype vec3 = f32\nfunction f(v: vec3): f32 {\n  return v.x\n}\n',
-    );
-    expect(shadow.diagnostics).toEqual([]);
-    expect(editor).toEqual(["typescript 2300: Duplicate identifier 'vec3'."]);
-    expect(signature(shadow, 'f')).toBe(
-      signature(compile('"use typeshade"\nfunction f(v: vec3): f32 {\n  return v.x\n}\n'), 'f'),
+      'TS8023',
+      redeclaredLibraryTypeSentence('vec3'),
     );
   });
 

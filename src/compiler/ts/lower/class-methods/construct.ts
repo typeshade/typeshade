@@ -21,7 +21,7 @@ import { numericMismatch } from '../../numeric.js';
 import { lowerUserCall } from '../expression-misc.js';
 import { refusedCallsOf } from '../../function-askers.js';
 import { refusalWithin } from '../../semantic.js';
-import { mapTsTypeToShaderType, writesUndeclaredType } from '../../type-map.js';
+import { mapTsTypeToShaderType, writesRefusedType, writesUndeclaredType } from '../../type-map.js';
 import { lowerCopyCall } from './mutating.js';
 import type { Receiver } from './model.js';
 import { ctorFnName, classFunctionOf, unparen } from './model.js';
@@ -261,7 +261,12 @@ export function lowerNew(
   }
   const instance = newInstanceName(node, flat, sourceFile);
   if (instance === undefined) {
-    if (node.typeArguments?.some((t) => writesUndeclaredType(t, sourceFile))) return undefined;
+    if (
+      node.typeArguments?.some(
+        (t) => writesUndeclaredType(t, sourceFile) || writesRefusedType(t, sourceFile),
+      )
+    )
+      return undefined;
     const why = ambiguousNew(flat, written, sourceFile);
     if (why !== undefined) {
       pushDiag(diagnostics, sourceFile, node, why);

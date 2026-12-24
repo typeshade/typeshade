@@ -41,7 +41,7 @@ import { renamePredeclaredFunctions } from '../passes/rename-predeclared.js';
 import { flatIntegerVaryings } from '../passes/varying-interpolate.js';
 import { sanitizeVariableNames } from '../passes/variable-names.js';
 import { plannedNames, spellingsOf } from '../spelling-plan.js';
-import { WGSL_PREDECLARED, WGSL_RESERVED } from '../reserved-words.js';
+import { unspellable, WGSL_PREDECLARED } from '../reserved-words.js';
 import { typeConstantFloats } from './wgsl/typed-constants.js';
 import { wgslType, lit, paramAttr } from './wgsl/spelling.js';
 import { WGSL_CAP_PROFILE, WGSL_ABSENT_BUILTINS } from './wgsl/capability-profile.js';
@@ -129,8 +129,7 @@ export const wgslBackend: Backend = {
       padUniformArrays(
         sanitizeVariableNames(
           m,
-          (name) =>
-            WGSL_RESERVED.has(name) || name.includes('$') || name.startsWith('__') || name === '_',
+          (name) => unspellable('wgsl', name),
           plannedNames(spellingsOf(m).wgsl),
           WGSL_PREDECLARED,
         ),

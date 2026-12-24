@@ -3,22 +3,19 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
 import { mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { stageOf } from '../ir/index.js';
-import { GLSL_RESERVED_PREFIXES } from '../reserved-words.js';
+import { GLSL_RESERVED_PREFIXES, inIdentifierCharacters } from '../reserved-words.js';
 import { hostNameOf } from '../host-spelling.js';
 
-/** The fresh emitted spelling of `name`: `$` becomes `_`, a non-ASCII character becomes `u<hex>`,
- *  runs of `_` collapse, a `gl_` prefix becomes `ts_gl_`, and a bare `_` becomes `value`. The
- *  first candidate is `<stem>_`, then `<stem>_1`, `<stem>_2`, … The first one neither `bad` nor
- *  `taken` accepts is the spelling. Pure: the caller records the result in its own set. */
+/** The fresh emitted spelling of `name`: `$` becomes `_`, each other character outside
+ *  `[A-Za-z0-9_]` becomes `u<hex>`, runs of `_` collapse, a `gl_` prefix becomes `ts_gl_`, and a
+ *  bare `_` becomes `value`. The first candidate is `<stem>_`, then `<stem>_1`, `<stem>_2`, … The
+ *  first that is neither `bad` nor `taken` wins. Pure: the caller records it in its own set. */
 export function freshSpelling(
   name: string,
   taken: (candidate: string) => boolean,
   bad: (candidate: string) => boolean,
 ): string {
-  let base = name
-    .replace(/\$/g, '_')
-    .replace(/[^\x00-\x7F]/gu, (character) => `u${character.codePointAt(0)!.toString(16)}`)
-    .replace(/_+/g, '_');
+  let base = inIdentifierCharacters(name);
   if (base.startsWith('gl_')) base = `ts_${base}`;
   if (base === '_') base = 'value';
   let stem = base.endsWith('_') ? base.slice(0, -1) : base;

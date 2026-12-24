@@ -77,6 +77,7 @@ export interface ClassMembers {
   readonly node: ClassDeclaration | ObjectLiteralExpression;
   readonly methods: readonly ClassMethod[];
   readonly accessors: readonly AccessorDeclaration[];
+  readonly replaced?: readonly (ClassMethod | AccessorDeclaration)[];
   readonly ctor: ConstructorDeclaration | undefined;
   readonly fieldInits: readonly FieldInit[];
   readonly paramProps: readonly string[];

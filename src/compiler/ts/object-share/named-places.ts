@@ -16,7 +16,9 @@ import {
 import { newObject } from '../new-object.js';
 import { CHOICES, sameObjectOf } from '../object-reference/origins.js';
 import { bare } from '../object-reference/places.js';
+import { ownerOfThis } from '../object-reference/this-owner.js';
 import type { Reader } from '../source-types.js';
+import { partsThatMayBe } from './held-this.js';
 import type { Step } from './uses.js';
 
 export interface NamedPlace {
@@ -30,6 +32,8 @@ type IsObject = (e: Expression) => boolean;
 
 export type PlacesOf = (e: Expression) => readonly NamedPlace[];
 
+export const THIS = 'this';
+export const SOME_OBJECT = 'an object that a held function names';
 const ANY_ROOT = '*';
 const MAX_NAMES = 8;
 export const MAX_STEPS = 8;
@@ -43,7 +47,7 @@ export function namedPlaces(
   const within = (x: Expression): readonly NamedPlace[] => namedPlaces(x, reader, isObject, depth);
   const at = bare(e);
   if (at.kind === SyntaxKind.ThisKeyword || at.kind === SyntaxKind.SuperKeyword)
-    return [{ root: 'this', steps: [] }];
+    return [{ root: THIS, declared: ownerOfThis(at), steps: [] }];
   if (isIdentifier(at)) return placesOfName(at, reader, isObject, depth);
   if (isPropertyAccessExpression(at)) return deeper(within(at.expression), at.name.text);
   if (isElementAccessExpression(at)) {
@@ -118,9 +122,20 @@ const sameRoot = (a: NamedPlace, b: NamedPlace): boolean =>
   (a.root === b.root &&
     (a.declared === undefined || b.declared === undefined || a.declared === b.declared));
 
-export function losesItsObject(named: NamedPlace, replaced: NamedPlace): boolean {
+export function losesItsObject(named: NamedPlace, replaced: NamedPlace, reader: Reader): boolean {
+  if (isThisOfAnother(replaced, named))
+    return partsThatMayBe(named, replaced.declared, reader).some((part) =>
+      losesBelow(part, replaced),
+    );
+  return sameRoot(named, replaced) && losesBelow(named, replaced);
+}
+
+const isThisOfAnother = (p: NamedPlace, named: NamedPlace): boolean =>
+  p.root === SOME_OBJECT ||
+  (p.root === THIS && !(named.root === THIS && named.declared === p.declared));
+
+function losesBelow(named: NamedPlace, replaced: NamedPlace): boolean {
   const [reach, below] = [replaced.steps.length, named.steps.length];
-  if (!sameRoot(named, replaced)) return false;
   if (!replaced.steps.every((step, i) => i >= below || sameStep(step, named.steps[i])))
     return false;
   if (named.orDeeper === true) return true;

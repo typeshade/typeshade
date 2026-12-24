@@ -97,10 +97,9 @@ export function ctorSuperMethods(
   const out = new Map<string, string>();
   if (!ctor?.body) return out;
   eachSuperRef(ctor.body, (ref) => {
-    const found = superTargetOf(struct.decl.name, declaredIn, ref, byName);
-    if (found !== undefined && !(typeof found === 'object' && 'field' in found)) {
-      out.set(superKey(ref), found === MISSING_HALF ? MISSING_HALF : found.fnName);
-    }
+    const found = superTargetOf(struct.decl.name, declaredIn, ctor.parent, ref, byName);
+    if (found === MISSING_HALF) out.set(superKey(ref), MISSING_HALF);
+    else if (found !== undefined && 'fnName' in found) out.set(superKey(ref), found.fnName);
   });
   return out;
 }
