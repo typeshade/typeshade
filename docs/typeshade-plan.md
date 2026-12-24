@@ -423,7 +423,7 @@ The first manifest run was slower than the last; report the individual runs with
 Paired bundle measurements used both sources in the same checkout with Bun 1.4.4.
 The emit split initial and total sizes changed from 96,670 to 96,672 gzip bytes.
 The fuse split initial size changed from 13,772 to 13,773; its total changed from 92,845 to 92,846.
-Only those four exceeded caps in `scripts/bundle-budget.json` changed to the measured sizes.
+Only those four exceeded caps in `scripts/bundle-budget.json` changed to the measured sizes. <!-- doc-refs: skip — the budget file is gone since 2026-12-24 (OD-18) -->
 All floors and other caps remain. The manifest output itself stayed byte-identical.
 
 Integration on 2026-10-30 merges `main` at `550b0f03` into PR #823 for the owner's approved
