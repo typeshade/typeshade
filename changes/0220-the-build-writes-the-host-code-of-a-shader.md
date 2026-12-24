@@ -87,19 +87,22 @@ The plugin adds a part to a file when the file holds the trigger as a member nam
 | Mipmaps                    | `generateMipmaps`                                                                                                              |
 | Writes to a texture        | `write`                                                                                                                        |
 | Indirect draws             | `indirect`                                                                                                                     |
-| The general code (stage 2) | `load` with an argument that is not the default import of a shader file                                                        |
+| The general code (stage 2) | `load`, except in a direct call whose argument is the default import of a shader file. `emit`, `repack` and `packModule` too.  |
 
 A runtime module or a generated module that uses a part imports it by itself. Compressed formats stay in every page: a format can arrive as a string at run time, so no name shows the use.
 
 ### When a page loads the general code
 
 - **The tier is WebGL2 or CPU.** `createDevice()` is asynchronous, and it awaits the chunk of the tier today (`src/runtime/device/runtimes.ts`). It awaits the general code there too.
-- **The page loads a manifest that the build did not write**, from `packModule()`, `repack()` or a fetch. The last row of the table finds the call, and the file loads the general code before it runs.
+- **The page can load a manifest that the build did not write**, from `packModule()`, `repack()` or a fetch. The last row of the table finds the file, and the plugin adds the general code to it as a static import. `load()` is synchronous, so it cannot wait for a chunk.
+- **The runtime loads another form of a program.** For a device that lacks an optional feature, `load()` takes `atomicFallback`, which is a new object (`src/runtime/device-features.ts`). The build writes the code of that form too, and the runtime finds it by the program and the form.
+- **A kernel call falls back to WebGL2 or to the CPU** (Rule 11.8). Such a call does not pass through `createDevice()`. The call layer is asynchronous, and it awaits the general code with the chunk of the tier.
+- **A package ships a module that the plugin did not build**, as `typeshade/algorithms` does. That module imports the general code.
 - **The page is built without the plugin, or runs under `vite dev`.** `typeshade/runtime` is then what it is today, whole.
 
 ### What stays
 
-- **The default export of a shader file stays the manifest that Rule 11.10 describes**, a plain JSON object with every field. The generated code stands beside it, and the runtime finds it by the identity of that object. A copy of the object has no generated code, so it runs through the general code.
+- **The default export of a shader file stays the manifest that Rule 11.10 describes**, a plain JSON object with every field. The generated code stands beside it, and the runtime finds it by the identity of that object. A copy of the object has no generated code, so it runs through the general code. A page that imports only the functions of a shader file must still lose the manifest (surface §64), so the link between the two must be one that a bundler can remove.
 - No host writes an import for a feature. `device.fuse()` "requires no registration import" (Rule 11.11) stays true.
 - Every refusal of Rule 11.11 stays, with the same sentence: an unknown name, a missing binding, a value of the wrong shape, an unknown entry (OD-13).
 - The WebGL2 tier and the CPU tier run the code that they run today (OD-11, OD-15).
@@ -137,6 +140,7 @@ Stage 1 alone gives at most 10.6 KB of the 46 KB: 4.0 for arrays, 2.4 for fuse, 
 - One picture was measured. A page with many shader files was not.
 - No time was measured. On a fast connection the saved bytes are a few hundredths of a second.
 - The table measures the end state, not one stage.
+- The gain needs the direct form `device.load(program)`. A helper that takes a program, a list of programs, a re-export and `await import()` bring the general code. Such a page works and stays about as large as today. The build gives a note that names the file.
 - `obfuscate()` is not part of this proposal. Issue [#3280](https://github.com/typeshade/typeshade/issues/3280) holds it.
 
 ### Why the runtime has this shape today
@@ -172,7 +176,7 @@ The owner's words of 2026-12-24:
 
 ### Question for the owner
 
-1. **Does the owner accept the direction, with the stages in this order?** Recommendation: yes. Stage 1 is small and can be undone, and stage 2 gives more and is the larger work. The size is measured again after stage 1, before stage 2 starts.
+1. **Does the owner accept the direction, with the stages in this order?** Recommendation: yes. Stage 1 is small and can be undone, and stage 2 is expected to give more, and it is the larger work. The size is measured again after stage 1, before stage 2 starts.
 
 ## Why the compiler cannot do it
 
@@ -187,13 +191,13 @@ Not applicable: the proposal adds no author-facing name, rule, diagnostic code o
 
 ### Risks
 
-| Risk                                                                             | What holds it                                                                                                          |
-| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| A page builds the name of a feature from pieces, and the plugin does not see it. | The call throws a `TypeError` that says to write the name in the file. It never does nothing. The host adds no import. |
-| A script from outside the bundle uses the device of the page.                    | The same `TypeError`. A page that runs such a script writes the names of the features that it gives.                   |
-| The plugin reads files that are no JavaScript.                                   | It reads the JavaScript and TypeScript modules of a production build, packages included, and leaves the rest.          |
-| The generated code and the general code pack a value in two ways.                | One table of layouts writes both. A test packs each layout of the examples with both and compares the bytes.           |
-| Development runs the general code, and production runs the generated code.       | The render gate and the journeys must run on a production build too. Whether they do today was not read.               |
+| Risk                                                                             | What holds it                                                                                                                                             |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A page builds the name of a feature from pieces, and the plugin does not see it. | The call throws a `TypeError` that says to write the name in the file. It never does nothing. The host adds no import.                                    |
+| A script from outside the bundle uses the device of the page.                    | The same `TypeError`. A page that runs such a script writes the names of the features that it gives, `load` among them, for example in a list of strings. |
+| The plugin reads files that are no JavaScript.                                   | It reads the JavaScript and TypeScript modules of a production build, packages included, and leaves the rest.                                             |
+| The generated code and the general code pack a value in two ways.                | One table of layouts writes both. A test packs each layout of the examples with both and compares the bytes.                                              |
+| Development runs the general code, and production runs the generated code.       | The render gate and the journeys must run on a production build too. Whether they do today was not read.                                                  |
 
 ### Draft impact estimate
 
@@ -217,7 +221,19 @@ Reviewer: a Claude agent (Sonnet) that did not write this proposal. Date: 2026-1
 | 7   | Should fix. The measurement was read as the result of one stage.                                                                                         | Fixed. The text gives an estimate of about 17 KB for this proposal, and names what was not measured. |
 | 8   | Minor. The files that the plugin reads were not named.                                                                                                   | Fixed.                                                                                               |
 
-The reviewer's answers to the questions of `README.md`, on the first draft: an author of a shader learns nothing; the compiler can do the work for a page that the plugin builds; the conflicts were findings 1 and 2; the host call is the same before and after; the change removes unused features and the general code from the first load. The revised text has had no second review.
+The reviewer's answers to the questions of `README.md`, on the first draft: an author of a shader learns nothing; the compiler can do the work for a page that the plugin builds; the conflicts were findings 1 and 2; the host call is the same before and after; the change removes unused features and the general code from the first load.
+**Second review**, by the same reviewer, of the revision at `63dbc642`. It found the findings 1, 2 and 4 to 8 closed or mostly closed, and it agreed that Rule 11.10 needs no edit. Finding 3 was open. The new findings:
+
+| #   | Finding                                                                                                                            | Answer                                                                   |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| A   | Blocking. `load()` replaces the manifest by `atomicFallback` or by the result of `emit`, and the new object has no generated code. | Fixed. The build writes the code of both forms, and `emit` is a trigger. |
+| B   | Blocking for stage 3. A kernel call falls back without `createDevice()`, and a prebuilt module has no generated code.              | Fixed. "When a page loads the general code" has both cases.              |
+| C   | Should fix. A page could not ask for the general code by a name.                                                                   | Fixed. The name `load` in any form but the direct call is a trigger.     |
+| D   | Should fix. Ordinary code brings the general code, and the gain disappears with no word.                                           | Fixed. The text states the cost, and the build gives a note.             |
+| E   | Minor. The import of the general code read as a lazy one.                                                                          | Fixed. It is static.                                                     |
+| F   | Minor. The link to the generated code can keep the manifest in a page that does not use it.                                        | Fixed. "What stays" requires a link that a bundler can remove.           |
+
+The answers to A to F have had no third review.
 
 ### Approval and plan record
 
@@ -229,5 +245,5 @@ This record does not yet apply. Delivery will require, for each stage, the commi
 
 ## What it owes downstream
 
-- `typeshade.github.io`: the site gets the smaller first load when its pin moves. It owes the search of its pages that the front matter names. The Playground runs host code that a visitor writes, so it must keep every feature: a file of it writes the name of each one.
+- `typeshade.github.io`: the site gets the smaller first load when its pin moves. It owes the search of its pages that the front matter names. The Playground runs host code that a visitor writes, so it must keep every feature: a file of it writes the name of each one, `load` among them, and so gets the general code.
 - The other repositories: their use of the plugin was not read in this draft.
