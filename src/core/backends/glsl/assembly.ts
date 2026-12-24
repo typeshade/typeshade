@@ -19,7 +19,8 @@ import { intDivHelper, intHelperDefs, intHelperUses, type IntHelperUse } from '.
 import { fragmentRequires, type FragmentDeclares } from '../../fragment.js';
 import { fnWrites } from '../../passes/effects.js';
 import { texturePairs } from '../../passes/texture-pairs.js';
-import { applyTextPlugins, withDeclaredFns } from '../../emit.js';
+import { withDeclaredFns } from '../../emit.js';
+import { applyTextPlugins } from '../../emit/plugins.js';
 import { wgslLayout } from '../../reflect/layout.js';
 import { glslDepthSampler, qualified, glslType } from './spelling.js';
 import { localLegalizationState, writtenFirst } from './local-zero.js';

@@ -30,14 +30,16 @@ describe('a production emit declares only the constants that the shader reads (#
 
   it('writes none of them in the obfuscated text of either target', () => {
     const m = moduleOf(LAYOUT);
-    expect(emitModule(m, { plugins: obfuscate() }).match(/const /g)).toHaveLength(2);
-    const glsl = emitGlslModule(m, 'fragment', { plugins: obfuscate() });
+    expect(emitModule(m, { plugins: [prune(), mangle()] }).match(/const /g)).toHaveLength(2);
+    const glsl = emitGlslModule(m, 'fragment', { plugins: [prune(), mangle()] });
     expect(glsl.match(/const /g)).toHaveLength(2);
+    expect(emitModule(m, { plugins: obfuscate() })).not.toContain('const ');
+    expect(emitGlslModule(m, 'fragment', { plugins: obfuscate() })).not.toContain('const ');
   });
 
   it('gives a dropped constant no name in the map of a driver log', () => {
     const renames = new Map<string, string>();
-    emitModule(moduleOf(LAYOUT), { plugins: obfuscate({ renames }) });
+    emitModule(moduleOf(LAYOUT), { plugins: [prune(), mangle({ renames })] });
     expect(renames.has('LAYOUT_mask')).toBe(true);
     expect(renames.has('LAYOUT_unusedA')).toBe(false);
   });

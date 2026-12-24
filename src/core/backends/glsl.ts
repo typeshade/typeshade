@@ -1,7 +1,7 @@
 import type { ModuleDecl } from '../ir/index.js';
 import { stageOf } from '../ir/index.js';
 import { type EmitFragment } from '../fragment.js';
-import { applyTextPlugins } from '../emit.js';
+import { applyTextPlugins } from '../emit/plugins.js';
 import { glslEs300Backend } from './glsl/backend.js';
 import type { GlslEmitOptions } from './glsl/options.js';
 import { glslEntryNames, type GlslEntryNames } from './glsl/entry-names.js';
