@@ -98,6 +98,31 @@ describe('a cleared optional reads as absent where the program asks for it', () 
         agreesWithTypeScript(START + clears(limit) + form, DECLARED);
       });
 
+  for (const form of [
+    'const h = k; return h === c.n ? 1. : 2.;',
+    'const h = k; return h === null ? 1. : 2.;',
+    'const h = k; return h === undefined ? 1. : 2.;',
+    'const h = go ? k : 1.; return h === c.n ? 1. : 2.;',
+    'let h = 1.; h = k; return h === null ? 1. : h === undefined ? 2. : 3.;',
+    'let h = k; h = c.u; return h === null ? 1. : h === undefined ? 2. : 3.;',
+    'return (go ? k : 1.) === c.n ? 1. : 2.;',
+    'return (go ? k : 1.) !== c.n ? 1. : 2.;',
+    'return (go ? k : 1.) === null ? 1. : 2.;',
+    'return (go ? k : 1.) === undefined ? 1. : 2.;',
+    'return (c.u ?? k) === null ? 1. : 2.;',
+    'return (go ? c.u : k) === null ? 1. : 2.;',
+    'return k === c.u ? 1. : 2.;',
+    'const h = k ?? c.u; return h === undefined ? 1. : 2.;',
+  ])
+    for (const limit of ['0.', '5.'])
+      it(`keeps null apart from undefined, over ${limit}: ${form}`, () => {
+        agreesWithTypeScript(
+          'let k: f32 | null = 2.; const c = new N(); const go = c.q > 0.; k = 2.; c.n = 2.; c.u = 2.; ' +
+            `const cl = (): void => { if (c.q > ${limit}) { k = null; c.n = null; c.u = undefined; } }; cl(); ${form}`,
+          'class N { n: f32 | null = 1.; u: f32 | undefined = 1.; q: f32 = 1.; }\n',
+        );
+      });
+
   it.each([
     ['w.d?.x ?? 3.', 3],
     ['(w.m ?? mat2(3., 3., 3., 3.))[0].x', 3],

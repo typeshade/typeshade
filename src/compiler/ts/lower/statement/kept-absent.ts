@@ -23,6 +23,7 @@ import {
   optionalT,
 } from '../../optional.js';
 import { declaringNode } from '../closures.js';
+import { absenceTaken } from '../optional-values/absence-taken.js';
 import { asksOf, mayTakeAbsent } from '../optional-values/asks.js';
 import { peek } from '../peek.js';
 
@@ -70,21 +71,23 @@ export function keptAbsentType(
   if (!isCleared && !namesAssignedAbsent(sourceFile).has(decl.name.text)) return undefined;
   const uses = usesOfDeclared(decl, statement.parent, sourceFile);
   if (!uses.some((u) => asksOf(u) !== 'no') || uses.some(isListWritten)) return undefined;
-  const taken = isCleared ? init : uses.map((u) => absentAssignedTo(u, sourceFile)).find(Boolean);
-  if (taken === undefined) return undefined;
-  const type = written ?? peek(taken, sourceFile, scope)?.type;
+  const taken = uses.flatMap((u) => absentAssignedTo(u, sourceFile) ?? []);
+  if (isCleared) taken.unshift(init);
+  if (taken.length === 0) return undefined;
+  const type = written ?? peek(taken[0]!, sourceFile, scope)?.type;
   if (type === undefined || optionalInner(type) !== undefined) return undefined;
-  return isObjectType(type) || !mayBeOptional(type) ? undefined : type;
+  return isObjectType(type) || !mayBeOptional(type)
+    ? undefined
+    : optionalT(type, absenceTaken(taken, sourceFile, scope));
 }
 
 export function lowerKeptAbsent(
   decl: VariableDeclaration,
-  type: ShaderType,
+  kept: ShaderType,
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const kept = optionalT(type);
   return scope.keepingIf(
     () => {
       const said: TsCompilerDiagnostic[] = [];
@@ -106,7 +109,7 @@ export function lowerKeptAbsent(
 export function defineKeptAbsent(
   decl: VariableDeclaration,
   name: string,
-  type: ShaderType,
+  kept: ShaderType,
   mutable: boolean,
   sourceFile: SourceFile,
   scope: LoweringScope,
@@ -114,10 +117,11 @@ export function defineKeptAbsent(
   const bound = scope.define({
     kind: 'local',
     name,
-    type: optionalT(type),
+    type: kept,
     mutable,
     keepsAbsent: true,
   });
+  const type = optionalInner(kept)!;
   scope.recordDeclaration(sourceFile, decl.name, { name, kind: 'local', type, mutable });
   scope.bindDeclaration(declaringNode(decl, name), bound);
   return bound;

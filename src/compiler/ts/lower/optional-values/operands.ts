@@ -9,16 +9,15 @@ import type { LoweringScope } from '../../context.js';
 import { underAssertions } from '../../narrowing/absent-sources.js';
 import { isObjectType } from '../../new-object.js';
 import { peek } from '../peek.js';
+import { absenceTaken } from './absence-taken.js';
 import { mayTakeAbsent } from './asks.js';
 import {
   absentLiteral,
   isOptional,
   mayBeOptional,
-  optionalAbsence,
   optionalHolding,
   optionalInner,
   optionalT,
-  type Absence,
 } from '../../optional.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from './diagnostic.js';
@@ -34,23 +33,16 @@ function keptTypeOf(
   scope: LoweringScope,
 ): ShaderType | undefined {
   let inner: ShaderType | undefined;
-  let absence = 0;
   for (const arm of armsOf(node)) {
-    const literal = absentLiteral(arm);
-    if (literal !== undefined) {
-      absence |= literal;
-      continue;
-    }
+    if (absentLiteral(arm) !== undefined) continue;
     const type = peek(arm, sourceFile, scope)?.type;
-    const isCleared = mayTakeAbsent(arm, sourceFile);
-    absence |= optionalAbsence(type) ?? (isCleared ? 1 : 0);
-    if (type !== undefined && (isCleared || isOptional(type)))
+    if (type !== undefined && (isOptional(type) || mayTakeAbsent(arm, sourceFile)))
       inner ??= optionalInner(type) ?? type;
   }
-  if (inner === undefined || absence === 0) return undefined;
+  if (inner === undefined) return undefined;
   return isObjectType(inner) || !mayBeOptional(inner)
     ? undefined
-    : optionalT(inner, absence as Absence);
+    : optionalT(inner, absenceTaken([node], sourceFile, scope));
 }
 
 export function lowerOptionalOperand(

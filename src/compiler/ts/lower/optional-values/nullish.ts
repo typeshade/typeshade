@@ -35,6 +35,7 @@ import { intElemOf, wrapInt } from '../../../../core/passes/opt/expr-utils.js';
 import { isObjectType } from '../../new-object.js';
 import { foldConstNumber } from '../../loop-bound/fold-const.js';
 import { retargetIntLitCtx } from '../../lit-coerce.js';
+import { absenceTaken } from './absence-taken.js';
 import { asksOf, mayTakeAbsent } from './asks.js';
 import { refuseReadonlyWrite } from '../class-access.js';
 import { isReplacedLater, refuseWrittenChoice } from './written-choice.js';
@@ -101,7 +102,7 @@ function lowerRight(
       : optionalInner(contextual) !== undefined
         ? contextual
         : asksOf(node) === 'asked' && mayTakeAbsent(right, sourceFile)
-          ? optionalT(inner)
+          ? optionalT(inner, absenceTaken([right], sourceFile, scope))
           : inner;
   return scope.lower.expression(right, sourceFile, scope, diagnostics, context);
 }
