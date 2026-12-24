@@ -1,6 +1,6 @@
+import type { SourceSpan } from '../../../core/ir/span.js';
 import type { SourceFile } from 'typescript/ast';
-import { SyntaxKind } from 'typescript/ast';
-import { isClassLikeDeclaration, isNumericLiteral } from 'typescript/ast/is';
+import { isClassLikeDeclaration } from 'typescript/ast/is';
 import type { FuncDecl, Stmt, StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { levelOfBody } from '../class-names/class-bodies.js';
@@ -19,7 +19,7 @@ import {
   declaringClassOf,
   type ConstructionSite,
 } from '../lower/class-methods/model.js';
-import { optionalInner } from '../optional.js';
+import { optionalAbsence } from '../optional/registry.js';
 import type { CollectedStruct } from '../struct-model.js';
 import { declaredFieldsOf } from '../tagged/hierarchy.js';
 import {
@@ -32,20 +32,24 @@ import {
   type Shape,
   type Unset,
 } from './shape.js';
-import { fieldsAssignedWhileBuilt } from './assigned-fields.js';
 import { stepsOf, type Step } from './steps.js';
 import type { ObjectRules } from './walk.js';
 
 const siteOf = (f: FuncDecl): ConstructionSite | undefined => classFunctionOf(f)?.constructs;
 
-const isOptionalField = (f: { type: ShaderType }): boolean => optionalInner(f.type) !== undefined;
+const startsAbsent = (f: { type: ShaderType }): boolean =>
+  ((optionalAbsence(f.type) ?? 0) & 1) !== 0;
+
+const writtenNames = new WeakMap<readonly CollectedStruct[], Map<string, string>>();
 
 function writtenField(chain: readonly CollectedStruct[], field: string): string {
-  for (const cls of chain) {
-    const declared = declarationIn(cls, field);
-    if (declared !== undefined) return writtenMemberName(declared.name) ?? field;
-  }
-  return field;
+  const known = writtenNames.get(chain) ?? new Map<string, string>();
+  writtenNames.set(chain, known);
+  const declared = known.has(field) ? undefined : chain.map((cls) => declarationIn(cls, field));
+  const name = declared?.find((d) => d !== undefined)?.name;
+  const written = known.get(field) ?? (name && writtenMemberName(name)) ?? field;
+  known.set(field, written);
+  return written;
 }
 
 const stepKey = (chain: readonly CollectedStruct[], step: number): string =>
@@ -57,25 +61,20 @@ const giverOf = (chain: readonly CollectedStruct[], step: number, field: string)
     .filter(({ known }) => known.has(field))
     .at(-1)!.name;
 
-function startsAtZero(chain: readonly CollectedStruct[], field: string): boolean {
-  if (fieldsAssignedWhileBuilt(chain[0]!)?.has(field) !== false) return false;
-  const given = chain.flatMap(({ members }) =>
-    (members?.fieldInits ?? []).filter((f) => f.name === field),
-  );
-  return given.every(
-    ({ init }) =>
-      init.kind === SyntaxKind.FalseKeyword || (isNumericLiteral(init) && Number(init.text) === 0),
-  );
-}
-
-function noValueYet(chain: readonly CollectedStruct[], step: number, field: string): Unset {
+function noValueYet(
+  chain: readonly CollectedStruct[],
+  step: number,
+  field: string,
+  object: string,
+): Unset {
+  const isPrivate = isPrivateName(writtenField(chain, field));
   return {
-    unset: `${stepKey(chain, step)}.${field}`,
+    unset: `${object}:${stepKey(chain, step)}.${field}`,
+    ...(isPrivate ? {} : { onceSet: `${object}.${field}` }),
     says: () => {
       const written = writtenField(chain, field);
       const base = stepsOf(chain).list[step]!.name;
       const own = giverOf(chain, step, field);
-      const isPrivate = isPrivateName(written);
       return (
         `This reads "${written}" of an object while the constructor of "${base}" runs, before ` +
         `"${own}" gives "${written}" a value: JavaScript ` +
@@ -83,7 +82,15 @@ function noValueYet(chain: readonly CollectedStruct[], step: number, field: stri
         `${isPrivate ? '' : `, or declare "${written}" in "${base}"`}.`
       );
     },
-    ...(startsAtZero(chain, field) ? { startsAtZero: true } : {}),
+    saysThrough: (variable) => {
+      const written = writtenField(chain, field);
+      const base = stepsOf(chain).list[step]!.name;
+      return (
+        `This reads "${written}" through "${variable}", which was given the object while the ` +
+        `constructor of "${base}" ran, before "${written}" had a value. Give "${variable}" the ` +
+        `object after its construction.`
+      );
+    },
   };
 }
 
@@ -95,51 +102,56 @@ const setAgain = ({ cls, name }: Step, field: string): Unset => ({
   isAgain: true,
 });
 
-function isGivenLater(chain: readonly CollectedStruct[], field: string): boolean {
-  if (isPrivateName(writtenField(chain, field))) return true;
-  if (fieldsAssignedWhileBuilt(chain[0]!)?.has(field) !== false) return true;
-  return chain.some(
-    (cls) =>
-      cls.members?.fieldInits.some((f) => f.name === field) === true ||
-      cls.members?.paramProps.includes(field) === true,
-  );
+const shapes = new WeakMap<readonly CollectedStruct[], Map<string, Shape>>();
+
+function shapeAt({ chain }: ConstructionSite, step: number, object: string): Shape {
+  const known = shapes.get(chain) ?? new Map<string, Shape>();
+  shapes.set(chain, known);
+  const key = `${object}:${step}`;
+  const shape = known.get(key) ?? newShapeAt(chain, step, object);
+  known.set(key, shape);
+  return shape;
 }
 
-const givenLater = new WeakMap<readonly CollectedStruct[], ReadonlySet<string>>();
+const ownNotYet = (step: Step, field: string, object: string): Unset => ({
+  unset: `${object}.${field}=`,
+  says: () => `This reads "${field}" before "${step.name}" gives it a value.`,
+  isOwn: true,
+  onceSet: `${object}.${field}`,
+});
 
-function fieldsGivenLater(chain: readonly CollectedStruct[]): ReadonlySet<string> {
-  const known =
-    givenLater.get(chain) ??
-    new Set(
-      declaredFieldsOf(chain[0]!)
-        .filter((f) => !isOptionalField(f) && isGivenLater(chain, f.name))
-        .map((f) => f.name),
-    );
-  givenLater.set(chain, known);
-  return known;
+function newShapeAt(chain: readonly CollectedStruct[], step: number, object: string): Shape {
+  const at = stepsOf(chain).list[step]!;
+  const parts = declaredFieldsOf(chain[0]!)
+    .filter((f) => !startsAbsent(f))
+    .map(({ name }): readonly [string, Unset] => [
+      name,
+      at.known.has(name) ? ownNotYet(at, name, object) : noValueYet(chain, step, name, object),
+    ]);
+  const level: readonly [string, Unset] = [
+    CLASS_LEVEL,
+    { unset: stepKey(chain, step), says: () => '' },
+  ];
+  return partsOf(step > 0 ? [...parts, level] : parts);
 }
 
-function shapeAt({ chain }: ConstructionSite, step: number): Shape {
-  if (step === 0) return 'set';
-  const { known } = stepsOf(chain).list[step]!;
-  const early = [...fieldsGivenLater(chain)].filter((name) => !known.has(name));
-  return partsOf([
-    ...early.map((name) => [name, noValueYet(chain, step, name)] as const),
-    [CLASS_LEVEL, { unset: stepKey(chain, step), says: () => '' }],
-  ]);
-}
-
-function given(site: ConstructionSite, from: number, to: number, made: Shape): Shape {
-  const at = shapeAt(site, to);
+function given(
+  site: ConstructionSite,
+  from: number,
+  to: number,
+  made: Shape,
+  object: string,
+): Shape {
+  const at = shapeAt(site, to, object);
   const { list } = stepsOf(site.chain);
   let shape = mapParts(made, (part, name) =>
-    isUnset(part) && part.isAgain !== true ? partOf(at, name) : part,
+    isUnset(part) && part.isAgain !== true && part.isOwn !== true ? partOf(at, name) : part,
   );
   for (let i = from - 1; i >= to; i--) {
     const step = list[i]!;
     const above = list[i + 1]!.known;
     for (const f of declaredFieldsOf(step.cls)) {
-      if (isOptionalField(f) && !above.has(f.name)) continue;
+      if (!above.has(f.name) && startsAbsent(f)) continue;
       const declared = step.body && declarationInBody(step.body, f.name);
       if (!givesNoValue(declared) || isUnset(partOf(made, f.name))) continue;
       shape = withPart(shape, f.name, setAgain(step, f.name));
@@ -173,12 +185,14 @@ export function constructionRules(
   structs: readonly StructDecl[],
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
-): ObjectRules {
+): ObjectRules & { readonly sayFound: () => void } {
   const fields = new Map(structs.map((s) => [s.name, s.fields.map((f) => f.name)]));
   const said = new Set<string>();
   const running = new Map<string, { chain: readonly CollectedStruct[]; step: number }>();
   const statements = new Map<FuncDecl, Map<Stmt, number>>();
-  const refuse: ObjectRules['refuse'] = (message, at) => {
+  const found: { readonly unset: Unset; readonly at: SourceSpan | undefined }[] = [];
+  const setFields = new Set<string>();
+  const say = (message: string, at: SourceSpan | undefined): void => {
     const key = `${at?.start}:${message}`;
     if (said.has(key)) return;
     said.add(key);
@@ -186,25 +200,32 @@ export function constructionRules(
   };
   return {
     fieldsOf: (struct) => fields.get(struct),
-    startOf: (f) => {
+    startOf: (f, object) => {
       const site = siteOf(f);
       if (site === undefined) return undefined;
       const { chain, startLevel } = site;
       const start = stepsOf(chain).lastOf(startLevel);
-      if (start === 0) return undefined;
       for (let step = start; step > 0; step--) running.set(stepKey(chain, step), { chain, step });
-      return shapeAt(site, start);
+      const shape = shapeAt(site, start, object);
+      return shape === 'set' ? undefined : shape;
     },
-    afterSuper: (caller, callee, made) => {
+    afterSuper: (caller, callee, made, object) => {
       const [to, from] = [siteOf(caller), siteOf(callee)];
       if (to === undefined || from === undefined) return made;
       const steps = stepsOf(to.chain);
       const entered = steps.lastOf(to.ownerLevel);
-      if (from.chain === to.chain) return given(to, steps.firstOf(from.level), entered, made);
+      if (from.chain === to.chain)
+        return given(to, steps.firstOf(from.level), entered, made, object);
       const level = to.chain.indexOf(from.chain[0]!);
       if (level < 0) return made;
       const left = steps.firstOf(level);
-      return given(to, left, entered, shapeAt(to, left));
+      const isOwn = (part: Shape): boolean => isUnset(part) && part.isOwn === true;
+      const above = mapParts(shapeAt(to, left, object), (part) => (isOwn(part) ? 'set' : part));
+      const kept = made === 'set' || isUnset(made) ? [] : [...made.parts];
+      const shape = kept
+        .filter(([, part]) => isOwn(part))
+        .reduce((whole, [name, part]) => withPart(whole, name, part), above);
+      return given(to, left, entered, shape, object);
     },
     levelsOf: (f) => {
       const site = siteOf(f);
@@ -217,21 +238,21 @@ export function constructionRules(
       statements.set(f, known);
       return known.get(s)!;
     },
-    stepTo: (f, made, from, to) => (to < from ? given(siteOf(f)!, from, to, made) : made),
-    keptIn: (variable, made) =>
-      mapParts(made, (part, name) => {
-        if (!isUnset(part) || name === CLASS_LEVEL) return part;
-        const says = (): string =>
-          `This reads "${name}" of the object that "${variable}" was given before its ` +
-          `constructor gave "${name}" a value. "${variable}" holds the object as it was then, ` +
-          `which is not supported yet. Assign "${variable}" after the construction.`;
-        return { ...part, onceBuilt: part.startsAtZero ? 'set' : { ...part, says } };
-      }),
+    stepTo: (f, made, from, to, object) =>
+      to < from ? given(siteOf(f)!, from, to, made, object) : made,
+    finished: (made) =>
+      mapParts(made, (part) => (isUnset(part) && part.isOwn === true ? 'set' : part)),
     isWhole: (caller, callee) => {
       const [to, from] = [siteOf(caller), siteOf(callee)];
       return from?.level === 0 && to?.chain.includes(from.chain[0]!) !== true;
     },
-    refuse,
+    refuse: (unset, at) => void found.push({ unset, at }),
+    noteSet: (field) => void setFields.add(field),
+    sayFound: () => {
+      for (const { unset, at } of found) {
+        if (unset.onceSet === undefined || setFields.has(unset.onceSet)) say(unset.says(), at);
+      }
+    },
     refuseMember: (callee, on, at) => {
       const reached = partOf(on, CLASS_LEVEL);
       const cf = classFunctionOf(callee);
@@ -243,12 +264,11 @@ export function constructionRules(
       const owner = ofBody(levelOfBody(site.chain, declared), declared);
       if (owner < 0 || owner >= site.step) return;
       const [base, own] = [list[site.step]!.name, list[owner]!.name];
-      refuse(
+      const says = (): string =>
         `This reaches "${cf.member}" of an object while the constructor of "${base}" runs, before ` +
-          `"${own}" gives the object its private members: JavaScript throws a TypeError there. ` +
-          `${moveTheCall(base, own)}.`,
-        at,
-      );
+        `"${own}" gives the object its private members: JavaScript throws a TypeError there. ` +
+        `${moveTheCall(base, own)}.`;
+      found.push({ unset: { unset: reached.unset, says }, at });
     },
   };
 }

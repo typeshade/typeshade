@@ -160,9 +160,8 @@ class B extends A { b: f32 = 5.; override v(): f32 { g = { ...this }; return 1.;
 ${declared}
 export function t(x: f32): f32 { ${body} }`;
   const reads =
-    `This reads "b" of an object while the constructor of "A" runs, before "B" gives "b" a value: ` +
-    `JavaScript reads undefined there. Move the call out of "A", to the constructor of "B" after ` +
-    `"super(...)", or declare "b" in "A".`;
+    `This reads "b" through "g", which was given the object while the constructor of "A" ran, ` +
+    `before "b" had a value. Give "g" the object after its construction.`;
 
   it.each([
     ['const o = new B(x); return g.b;', ''],
@@ -179,18 +178,18 @@ export function t(x: f32): f32 { ${body} }`;
     bothRefuse(kept(body, declared), 'TS8035', reads);
   });
 
-  it('says that the variable holds the object as it was, where it was given "this"', () => {
-    bothRefuse(
-      kept('const o = new B(x); return g.b;').replace('{ ...this }', 'this'),
-      'TS8035',
-      `This reads "b" of the object that "g" was given before its constructor gave "b" a value. ` +
-        `"g" holds the object as it was then, which is not supported yet. Assign "g" after the ` +
-        `construction.`,
-    );
-    const atZero = kept('const o = new B(x); return g.b;')
+  it.each(['0.', '5.'])('refuses it where the variable was given "this", over b = %s', (b) => {
+    const source = kept('const o = new B(x); return g.b;')
       .replace('{ ...this }', 'this')
+      .replace('b: f32 = 5.', `b: f32 = ${b}`);
+    bothRefuse(source, 'TS8035', reads);
+  });
+
+  it('refuses it while the object is built, beside another construction', () => {
+    const source = kept('return new B(x).t;', 'class Z { z: f32 = 1.; }')
+      .replace('g = { ...this }; return 1.;', 'g = this; const z = new Z(); return g.b + z.z;')
       .replace('b: f32 = 5.', 'b: f32 = 0.');
-    takesAsTypeScript(atZero, 't', [2], 0);
+    bothRefuse(source, 'TS8035', reads);
   });
 
   it('takes the other reads', () => {

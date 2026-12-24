@@ -1,4 +1,4 @@
-import { either, isUnset, keyOf, mapParts, type Shape } from './shape.js';
+import { either, keyOf, type Shape } from './shape.js';
 
 export class State {
   private constructor(
@@ -34,15 +34,6 @@ export class State {
 
   get leavesUnset(): boolean {
     return [...this.globals.values()].some((shape) => shape !== 'set');
-  }
-
-  finishKept(): void {
-    for (const [n, shape] of this.globals) {
-      const built = mapParts(shape, (part) =>
-        isUnset(part) && part.onceBuilt !== undefined ? part.onceBuilt : part,
-      );
-      this.globals.set(n, built);
-    }
   }
 
   copy(): State {

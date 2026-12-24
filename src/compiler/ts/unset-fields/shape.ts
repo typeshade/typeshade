@@ -2,8 +2,9 @@ export interface Unset {
   readonly unset: string;
   readonly says: () => string;
   readonly isAgain?: true;
-  readonly startsAtZero?: true;
-  readonly onceBuilt?: Shape;
+  readonly isOwn?: true;
+  readonly onceSet?: string;
+  readonly saysThrough?: (variable: string) => string;
 }
 
 export interface Parts {
@@ -44,7 +45,7 @@ export function either(a: Shape, b: Shape): Shape {
 
 export function firstUnset(s: Shape): Unset | undefined {
   if (s === 'set') return undefined;
-  if (isUnset(s)) return s;
+  if (isUnset(s)) return s.isOwn === true ? undefined : s;
   for (const [name, part] of s.parts) {
     const found = name === CLASS_LEVEL ? undefined : firstUnset(part);
     if (found !== undefined) return found;
