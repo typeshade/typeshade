@@ -601,10 +601,10 @@ and every person reads this file before any other document of this repository.
     reports each ceiling before and after. #3214 is the first.
   - Cost recorded: a bundle can grow by more than 3% before a milestone ends, and nobody asks.
 - Amended, 2026-12-24: a pull request records no budget. The gate holds each bundle to its ceiling.
-  - The question: every pull request that changes a bundle set the same numbers of
-    `scripts/bundle-budget.json`, so each merge made the others conflict and run CI again. In the
-    seven days before, 140 commits of `main` changed that file, and 86 of them were merges. #2826
-    was green and ran CI a second time for it. The agent recommended that CI holds a bundle to its
+  - The question: every pull request that changes a bundle set the same numbers of one budget
+    file, so each merge made the others conflict and run CI again. In the seven days before, 140
+    commits of `main` changed that file, and 86 of them were merges. #2826 was green and ran CI a
+    second time for it. The agent recommended that CI holds a bundle to its
     ceiling alone and writes the measured sizes in the summary of the run.
   - The owner's words: "네".
   - What it means: this replaces the point above that a pull request raises a budget to the
