@@ -1,4 +1,5 @@
-import type { ClassLikeDeclaration, Node, SourceFile } from 'typescript/ast';
+import type { Node, SourceFile } from 'typescript/ast';
+import { isClassExpression } from 'typescript/ast/is';
 import { emittedMemberName, isPrivateName } from '../../class-names/member-names.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { CollectedStruct } from '../../struct-model.js';
@@ -8,13 +9,14 @@ import { isFieldFunction, memberNameOf } from '../../structs/field-function.js';
 import { declaredFieldsOf } from '../../tagged/hierarchy.js';
 import type { BaseConstructors } from './base-constructors.js';
 import { constructorReach, type ClassChain, type EarlyField } from './constructor-reach.js';
+import { bodyHolding } from './super-levels.js';
 import { writesWhileBuilt } from './written-while-built.js';
 import { pushDiag } from './push-diag.js';
 
 export const nameOf = (cls: CollectedStruct): string => cls.classNode?.name?.text ?? cls.decl.name;
 
-export const bodyName = (cls: CollectedStruct, body: ClassLikeDeclaration): string =>
-  body === cls.classNode ? nameOf(cls) : mixinShown(body);
+export const bodyName = (cls: CollectedStruct, body: Node): string =>
+  isClassExpression(body) ? mixinShown(body) : nameOf(cls);
 
 export function fieldOwner(chain: ClassChain, level: number, field: string): CollectedStruct {
   const emitted = emittedMemberName(field);
@@ -58,7 +60,9 @@ function fieldSentence(early: EarlyField, chain: ClassChain, level: number): str
   const owner = fieldOwner(chain, level, field);
   const own = nameOf(owner);
   const reader =
-    by === undefined ? 'A function called here' : `"${nameOf(chain[by.depth]!)}.${by.member}"`;
+    by === undefined
+      ? 'A function called here'
+      : `"${bodyName(chain[by.depth]!, bodyHolding(by.node))}.${by.member}"`;
   const isPrivate = isPrivateName(field);
   const remedy = `${moveTheCall(base, own)}${isPrivate ? '' : `, or declare "${field}" in "${base}"`}.`;
   if (use === 'set' && !isPrivate) {

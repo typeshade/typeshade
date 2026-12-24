@@ -1,13 +1,9 @@
 // Implements: Rule 8.8, Rule 8.25 (docs/language-design.md; traced in reqs/).
 import { SyntaxKind } from 'typescript/ast';
 import type {
-  ClassDeclaration,
-  ClassLikeDeclaration,
   ConstructorDeclaration,
   Expression,
   GetAccessorDeclaration,
-  Identifier,
-  InterfaceDeclaration,
   MethodDeclaration,
   Node,
   PropertyAccessExpression,
@@ -20,61 +16,42 @@ import {
   findAncestor,
   isCallExpression,
   isClassDeclaration,
+  isClassExpression,
   isClassLikeDeclaration,
   isConstructorDeclaration,
   isGetAccessorDeclaration,
   isIdentifier,
-  isInterfaceDeclaration,
   isLiteralTypeNode,
   isMethodDeclaration,
   isMethodSignatureDeclaration,
-  isParameterDeclaration,
   isParenthesizedTypeNode,
-  isPrivateIdentifier,
   isPropertyAccessExpression,
   isSetAccessorDeclaration,
   isTypeReferenceNode,
   isUnionTypeNode,
 } from 'typescript/ast/is';
+import {
+  baseNameOf,
+  everyLevel,
+  extending,
+  inStaticMember,
+  lineOf,
+  linesThrough,
+  memberOf,
+  membersOf,
+  nearest,
+  ownerNamed,
+  type Line,
+  type Owner,
+} from './class-lines.js';
 import { returnsThis } from '../class-names/method-shape.js';
-import { fileRunTable, nodeRunTable } from '../source-file/run-state.js';
 import type { Reader } from '../source-types.js';
 import { elementType, type SourceType } from '../source-types/element-type.js';
 import { membersNamed } from '../source-types/members.js';
-import { heritageTarget } from '../syntax/heritage-target.js';
-import { declaredNameOf } from '../syntax/declared-name.js';
 
-export type Owner = ClassDeclaration | InterfaceDeclaration;
 type Kind = 'method' | 'get' | 'set';
 
 export type Running = MethodDeclaration | GetAccessorDeclaration | SetAccessorDeclaration;
-
-const OWNERS = fileRunTable<readonly Owner[]>();
-
-function ownersIn(sourceFile: SourceFile): readonly Owner[] {
-  const known = OWNERS.get(sourceFile);
-  if (known !== undefined) return known;
-  const owners: Owner[] = [];
-  const visit = (n: Node): void => {
-    if (isClassDeclaration(n) || isInterfaceDeclaration(n)) owners.push(n);
-    n.forEachChild(visit);
-  };
-  visit(sourceFile);
-  OWNERS.set(sourceFile, owners);
-  return owners;
-}
-
-function ownerNamed(name: string, sourceFile: SourceFile): Owner | undefined {
-  const [owner, another] = ownersIn(sourceFile).filter((c) => c.name?.text === name);
-  return another === undefined ? owner : undefined;
-}
-
-export function baseNameOf(owner: ClassLikeDeclaration): Identifier | undefined {
-  const [above] =
-    owner.heritageClauses?.find((h) => h.token === SyntaxKind.ExtendsKeyword)?.types ?? [];
-  const base = above === undefined ? undefined : heritageTarget(above);
-  return base !== undefined && isIdentifier(base) ? base : undefined;
-}
 
 function presentType(type: TypeNode): TypeNode {
   let at = type;
@@ -99,44 +76,9 @@ export function ownerOfType(
     : undefined;
 }
 
-const MEMBERS = nodeRunTable<Owner, ReadonlyMap<string, readonly Node[]>>();
-
-function membersOf(owner: Owner): ReadonlyMap<string, readonly Node[]> {
-  const known = MEMBERS.get(owner);
-  if (known !== undefined) return known;
-  const members = new Map<string, Node[]>();
-  const add = (n: Node): void => {
-    const name = isParameterDeclaration(n) ? n.name : declaredNameOf(n);
-    if (name === undefined || !(isIdentifier(name) || isPrivateIdentifier(name))) return;
-    const same = members.get(name.text);
-    if (same === undefined) members.set(name.text, [n]);
-    else same.push(n);
-  };
-  owner.members.forEach(add);
-  for (const m of owner.members)
-    if (isConstructorDeclaration(m)) m.parameters.filter((p) => p.modifiers?.length).forEach(add);
-  MEMBERS.set(owner, members);
-  return members;
-}
-
-export function memberOf(
-  owner: Owner,
-  name: string,
-  sourceFile: SourceFile,
-  seen: readonly Owner[] = [],
-): readonly Node[] {
-  const held = membersOf(owner).get(name) ?? [];
-  if (held.length > 0) return held;
-  const base = isClassDeclaration(owner) ? baseNameOf(owner) : undefined;
-  const above = base === undefined ? undefined : ownerNamed(base.text, sourceFile);
-  return above === undefined || seen.includes(above)
-    ? []
-    : memberOf(above, name, sourceFile, [...seen, owner]);
-}
-
 export function membersRead(x: PropertyAccessExpression, reader: Reader): readonly Node[] {
   const owner = ownerOfType(reader.typeOf(x.expression), reader.sourceFile);
-  const held = owner === undefined ? [] : memberOf(owner, x.name.text, reader.sourceFile);
+  const held = owner === undefined ? [] : memberOf(owner, x.name.text);
   return held.length > 0 ? held : membersNamed(x.name.text, reader.sourceFile);
 }
 
@@ -189,36 +131,60 @@ export function constructorsOf(made: Expression): readonly ConstructorDeclaratio
   return [];
 }
 
-function extending(owner: Owner, sourceFile: SourceFile): readonly Owner[] {
-  const found = new Set<Owner>([owner]);
-  for (let size = 0; size !== found.size;) {
-    size = found.size;
-    for (const c of ownersIn(sourceFile)) {
-      const base = isClassDeclaration(c) ? baseNameOf(c) : undefined;
-      if (base !== undefined && [...found].some((f) => f.name?.text === base.text)) found.add(c);
-    }
-  }
-  return [...found].slice(1);
+interface Reached {
+  readonly running: readonly Running[];
+  readonly isCertain: boolean;
 }
 
-export function mayRun(
+export function mayReach(receiver: Expression, name: string, kind: Kind, reader: Reader): Reached {
+  const isRunning = (m: Node): m is Running => isKind(m, kind) && (m as Running).body !== undefined;
+  const isSuper = receiver.kind === SyntaxKind.SuperKeyword;
+  const wantsStatic =
+    (isSuper || receiver.kind === SyntaxKind.ThisKeyword) && inStaticMember(receiver);
+  const passesFields = isSuper && !wantsStatic;
+  const isStop = (m: Node): boolean => isRunning(m) || (!passesFields && !isBodyless(m));
+  const lines = linesOf(receiver, reader)?.map(({ levels, isWhole }) => {
+    const found = nearest(levels, name, wantsStatic, isStop);
+    return { found, isKnown: isWhole || found.length > 0 };
+  });
+  const isKnown = lines?.every((line) => line.isKnown) === true;
+  const found = isKnown
+    ? lines!.flatMap((line) => line.found)
+    : everyLevel(reader.sourceFile).flatMap((c) => membersOf(c).get(name) ?? []);
+  const running = [...new Set(found.filter(isRunning))];
+  const isOfMixin = running.some((m) => isClassExpression(m.parent));
+  return { running, isCertain: isKnown || (lines === undefined && !isOfMixin) };
+}
+
+export const mayRun = (
   receiver: Expression,
   name: string,
   kind: Kind,
   reader: Reader,
-): readonly Running[] {
+): readonly Running[] => mayReach(receiver, name, kind, reader).running;
+
+const isBodyless = (m: Node): boolean =>
+  (isMethodDeclaration(m) || isGetAccessorDeclaration(m) || isSetAccessorDeclaration(m)) &&
+  m.body === undefined;
+
+function linesOf(receiver: Expression, reader: Reader): readonly Line[] | undefined {
   const sf = reader.sourceFile;
+  const around = findAncestor(receiver, isClassLikeDeclaration);
+  if (receiver.kind === SyntaxKind.SuperKeyword) {
+    return around === undefined ? undefined : linesThrough(around).map(({ above }) => above);
+  }
+  if (
+    receiver.kind === SyntaxKind.ThisKeyword &&
+    around !== undefined &&
+    isClassExpression(around)
+  ) {
+    const applying = linesThrough(around).map(({ cls }) => cls);
+    return [...new Set(applying.flatMap((cls) => [cls, ...extending(cls)]))].map(lineOf);
+  }
   const type = reader.typeOf(receiver);
   if (type !== undefined && elementType(type) !== undefined) return [];
   const owner = ownerOfType(type, sf);
-  const running =
-    owner !== undefined && isClassDeclaration(owner)
-      ? [
-          ...memberOf(owner, name, sf),
-          ...(receiver.kind === SyntaxKind.SuperKeyword ? [] : extending(owner, sf)).flatMap((c) =>
-            memberOf(c, name, sf).filter((m) => m.parent === c),
-          ),
-        ]
-      : ownersIn(sf).flatMap((c) => memberOf(c, name, sf).filter((m) => m.parent === c));
-  return running.filter((m): m is Running => isKind(m, kind));
+  return owner !== undefined && isClassDeclaration(owner)
+    ? [owner, ...extending(owner)].map(lineOf)
+    : undefined;
 }

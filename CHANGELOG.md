@@ -672,6 +672,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **`super` in a class over a mixin reaches the mixin** (#3239, OD-5; surface §29). In `class D extends M(A)`, `super.v()` called the `v` of `A` and skipped the one of `M`, with no diagnostic. It now names the next class outwards that has the member, as in JavaScript: a method, a getter, a setter or a static function of each mixin, then the base. `super.k` that names a static field, or a static arrow function, that a declaration over the mixin replaces is `TS8035`; it gave the value of the base. A name of an object that a method of a mixin replaces is `TS8099`, as in a plain class; it gave a wrong value.
 - **A small local array no longer hides a module name such as `xs_0`** (#3225; Rule 3.2). The
   compiler splits `let xs: array<f32, 2>` into the locals `xs_0` and `xs_1`. A uniform, module
   variable, constant or override named `xs_0` was hidden in that function, so a read or a write of it

@@ -4,9 +4,12 @@ import type {
   FunctionDeclaration,
   Identifier,
   MethodDeclaration,
+  PropertyAccessExpression,
 } from 'typescript/ast';
 import {
+  findAncestor,
   isArrowFunction,
+  isClassLikeDeclaration,
   isFunctionDeclaration,
   isIdentifier,
   isMethodDeclaration,
@@ -22,6 +25,7 @@ import { declarationOf } from '../closures.js';
 import type { MemberUse } from './accessed-member.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
 import type { MemberFunction } from './model.js';
+import { levelsAbove, membersAt } from './super-levels.js';
 
 export interface EffectiveMember {
   readonly node: MemberFunction;
@@ -52,6 +56,27 @@ export function memberFrom(
     if (sameKind.length === 0) continue;
     const node = sameKind.find((m) => useOf(m) === use);
     return node === undefined ? undefined : { node, member, depth };
+  }
+  return undefined;
+}
+
+export function memberAbove(
+  chain: ClassChain,
+  depth: number,
+  use: MemberUse,
+  access: PropertyAccessExpression,
+): EffectiveMember | undefined {
+  const holder = findAncestor(access, isClassLikeDeclaration);
+  const from = chain[depth];
+  if (from === undefined) return undefined;
+  const member = access.name.text;
+  for (const level of levelsAbove(from, holder, chain.slice(depth + 1))) {
+    const sameKind = membersAt(level, member, false).filter(
+      (m) => (useOf(m) === 'method') === (use === 'method'),
+    );
+    if (sameKind.length === 0) continue;
+    const node = sameKind.find((m) => useOf(m) === use);
+    return node === undefined ? undefined : { node, member, depth: chain.indexOf(level.struct) };
   }
   return undefined;
 }

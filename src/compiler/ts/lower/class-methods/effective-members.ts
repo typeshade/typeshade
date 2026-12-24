@@ -1,4 +1,4 @@
-import type { Node } from 'typescript/ast';
+import type { ClassLikeDeclaration, Node } from 'typescript/ast';
 import { isPropertyDeclaration } from 'typescript/ast/is';
 import type { CollectedStruct, FieldInit } from '../../struct-model.js';
 import {
@@ -10,11 +10,13 @@ import {
 import { isStaticMember } from '../../class-names/member-modifiers.js';
 import { holdsFunction } from '../../class-names/method-shape.js';
 import type { MemberFunction } from './model.js';
-import { methodFnName, MISSING_HALF, superFieldKey } from './model.js';
+import { methodFnName, MISSING_HALF, superFieldKey, superReplacedKey } from './model.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
 import { ancestorsOf, superKey, eachSuperRef, superTargetOf } from './super-refs.js';
+import { bodyHolding } from './super-levels.js';
 import type { ClassBody, MemberCollision } from './collected-types.js';
 import { isStaticArrow, memberNameOf } from '../../structs/field-function.js';
+import { writtenOwner } from '../../structs/class-wording.js';
 import { effectiveCtor } from './constructor-owner.js';
 
 export function effectiveMembers(
@@ -30,7 +32,7 @@ export function effectiveMembers(
   const chain = [struct, ...ancestorsOf(target, byName)];
   const bodies: ClassBody[] = [];
   const collisions: MemberCollision[] = [];
-  const emitted = new Set<string>();
+  const emitted = new Map<string, MemberFunction>();
   const pending: {
     node: MemberFunction;
     declaredIn: string;
@@ -46,8 +48,20 @@ export function effectiveMembers(
     member: string,
     isSuper: boolean,
   ): void => {
-    if (emitted.has(fnName)) return;
-    emitted.add(fnName);
+    const prior = emitted.get(fnName);
+    if (prior !== undefined && prior !== node) {
+      const written = (m: MemberFunction): string =>
+        `${writtenOwner(bodyHolding(m) as ClassLikeDeclaration)}.${memberNameOf(m).getText()}`;
+      collisions.push({
+        at: memberNameOf(node),
+        fnName,
+        message:
+          `"${written(node)}", which a "super" names, and "${written(prior)}" would both ` +
+          `be the function "${fnName}". Rename one of them.`,
+      });
+    }
+    if (prior !== undefined) return;
+    emitted.set(fnName, node);
     pending.push({ node, declaredIn, fnName, member, isSuper });
   };
   const claimed = new Map<string, { key: string; owner: string; shown: string; written: string }>();
@@ -108,13 +122,22 @@ export function effectiveMembers(
       });
     }
   }
-  const follow = (body: Node, declaredIn: string, isStatic = false): Map<string, string> => {
+  const follow = (
+    body: Node,
+    declaredIn: string,
+    holder: Node,
+    isStatic = false,
+  ): Map<string, string> => {
     const superMethods = new Map<string, string>();
     eachSuperRef(body, (ref) => {
-      const found = superTargetOf(target, declaredIn, ref, byName, isStatic);
+      const found = superTargetOf(target, declaredIn, holder, ref, byName, isStatic);
       if (found === undefined) return;
       if (found === MISSING_HALF) {
         superMethods.set(superKey(ref), MISSING_HALF);
+        return;
+      }
+      if ('replacedStatic' in found) {
+        superMethods.set(superReplacedKey(ref.member), found.replacedStatic);
         return;
       }
       if ('field' in found) {
@@ -133,11 +156,12 @@ export function effectiveMembers(
   };
   for (const name of [target, ...specialized]) {
     const ctor = effectiveCtor(byName.get(name) ?? struct, byName);
-    if (ctor?.node.body !== undefined) follow(ctor.node.body, ctor.owner.decl.name);
+    if (ctor?.node.body !== undefined)
+      follow(ctor.node.body, ctor.owner.decl.name, ctor.node.parent);
   }
   while (pending.length > 0) {
     const { node, declaredIn, fnName, member, isSuper } = pending.shift()!;
-    const superMethods = follow(node.body!, declaredIn, isStaticMember(node));
+    const superMethods = follow(node.body!, declaredIn, bodyHolding(node), isStaticMember(node));
     const half = accessorHalf(node);
     bodies.push({
       node,
