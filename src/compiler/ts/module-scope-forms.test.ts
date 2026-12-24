@@ -54,10 +54,13 @@ describe('a module constant and a module variable that fold (change 0168, P5, A1
     const typed = takeForm('f32(K)', '', 'const A: i32 = 7;\nconst K: i32 = A / 0;');
     expect(expectValue(typed, 1)).toBe(7);
     for (const [declare, read] of KINDS) {
-      const halves = takeForm(read, '', `${declare}: f32 = clamp(0.5, 2., 1.);`);
+      const halves = takeForm(read, '', `${declare}: f32 = clamp(f32(0.5), 2., 1.);`);
       expect(expectValue(halves, 1)).toBe(1);
       for (const level of LEVELS)
         expect(wgslAt(halves, level)).toContain('min(max(0.5, 2.0), 1.0)');
+      const written = takeForm(read, '', `${declare}: f32 = clamp(0.5, 2., 1.);`);
+      expect(expectValue(written, 1)).toBe(1);
+      for (const level of LEVELS) expect(wgslAt(written, level)).not.toContain('min(max(');
     }
   });
 });

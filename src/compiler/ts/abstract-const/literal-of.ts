@@ -1,18 +1,18 @@
 import type { Expr } from '../../../core/ir/nodes.js';
 import { f32T } from '../../../core/ir/types.js';
 import { scalarBin } from '../../../core/scalar-arith.js';
+import { nodeMark } from '../node-mark.js';
 import {
   isTypedFloatLit,
   typedFloatLit,
   withWrittenValue,
   writtenValueOf,
 } from '../typed-float-lit.js';
-import type { AbstractConst } from './types.js';
 
-const readByExpr = new WeakMap<Expr, AbstractConst>();
+const constantReads = nodeMark<number>('constant read');
 
-export function noteConstantRead(expr: Expr, info: AbstractConst): void {
-  readByExpr.set(expr, info);
+export function noteConstantRead(expr: Expr, value: number): void {
+  constantReads.put(expr, value);
 }
 
 const ARITHMETIC: ReadonlySet<string> = new Set(['+', '-', '*', '/', '%']);
@@ -24,8 +24,8 @@ interface Folded {
 }
 
 function folded(e: Expr): Folded | undefined {
-  const read = readByExpr.get(e);
-  if (read !== undefined) return { value: read.value, written: read.value, typed: false };
+  const read = constantReads.of(e);
+  if (read !== undefined) return { value: read, written: read, typed: false };
   if (e.op === 'lit') {
     if (typeof e.value !== 'number') return undefined;
     return { value: e.value, written: writtenValueOf(e, e.value), typed: isTypedFloatLit(e) };
@@ -47,7 +47,7 @@ function folded(e: Expr): Folded | undefined {
 }
 
 function readsConstant(e: Expr): boolean {
-  if (readByExpr.has(e)) return true;
+  if (constantReads.of(e) !== undefined) return true;
   if (e.op === 'unop') return readsConstant(e.a);
   return e.op === 'binop' && (readsConstant(e.a) || readsConstant(e.b));
 }

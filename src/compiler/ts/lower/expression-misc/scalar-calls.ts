@@ -20,6 +20,7 @@ import {
 import { foldConstNumber } from '../../loop-bound/fold-const.js';
 import { foldF64ModuleConst } from '../../module-const-f64.js';
 import { pendingKindlessRefusal, readingsOf } from '../../lit-coerce.js';
+import { settledWritten } from '../../settled-written.js';
 import { convertedQuotientArg } from '../integer-quotient.js';
 import { incongruentReadings } from '../../abstract-const/exact-product.js';
 import { isFloatScalar, lowerBeside } from '../counter-reading.js';
@@ -155,7 +156,8 @@ export function lowerExpandCall(
   const doubles = argumentsBesideDouble(args, node.arguments);
   if (doubles !== undefined) args.splice(0, args.length, ...doubles);
   if (id === 'cbrt' && args.length === 1 && typeKey(args[0]!.type) === 'f32') {
-    const x = args[0]!;
+    const x = settledWritten(args[0]!) ?? args[0]!;
+    args[0] = x;
     if (mayHaveEffect(x)) {
       const param: Expr = { op: 'param', type: f32T, name: 'x' };
       const body = expandMath('cbrt', [param]) as Expr;

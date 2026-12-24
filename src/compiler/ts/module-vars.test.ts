@@ -359,9 +359,12 @@ let p: P = { a: 1., b: vec2(2., 3.) };
   });
 
   it('a math builtin over constants is a constant initializer, as it is for a const (#73)', () => {
-    const r = compile(`"use typeshade"\nlet t: f32 = sin(1.)${TAIL}`);
+    const r = compile(`"use typeshade"\nlet t: f32 = sin(f32(1.))${TAIL}`);
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('var<private> t: f32 = sin(1.0);');
+    const written = compile(`"use typeshade"\nlet t: f32 = sin(1.)${TAIL}`);
+    expect(written.diagnostics).toEqual([]);
+    expect(written.wgsl).toContain('var<private> t: f32 = 0.8414709848078965;');
   });
 
   it('on GLSL ES 3.00 it is a plain global, and the oracle agrees', () => {

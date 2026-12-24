@@ -1,7 +1,8 @@
 import type { Stmt } from '../../../../core/ir/nodes.js';
 import type { LoweringScope } from '../../context.js';
+import { isSharedByCopies } from '../../context/clone-ir.js';
 
-const NAMING: ReadonlySet<string> = new Set([
+const NAMING: ReadonlySet<PropertyKey> = new Set([
   'name',
   '__movedInto',
   '__movedUnit',
@@ -13,14 +14,10 @@ function copied(value: unknown, renamed: ReadonlyMap<string, string>, naming: bo
   if (typeof value === 'string') return naming ? (renamed.get(value) ?? value) : value;
   if (Array.isArray(value)) return value.map((v) => copied(v, renamed, naming));
   if (value === null || typeof value !== 'object') return value;
-  return Object.fromEntries(
-    Object.entries(value).map(([key, v]) => [
-      key,
-      key === 'type' || key === 'span' || key === 'declRef'
-        ? v
-        : copied(v, renamed, NAMING.has(key)),
-    ]),
-  );
+  const [from, out] = [value as Record<PropertyKey, unknown>, {} as Record<PropertyKey, unknown>];
+  for (const key of Reflect.ownKeys(from))
+    out[key] = isSharedByCopies(key) ? from[key] : copied(from[key], renamed, NAMING.has(key));
+  return out;
 }
 
 function declaredIn(value: unknown, found: Set<string>): Set<string> {
@@ -28,8 +25,7 @@ function declaredIn(value: unknown, found: Set<string>): Set<string> {
   else if (value !== null && typeof value === 'object') {
     const node = value as Record<string, unknown>;
     if (node['s'] === 'let' || node['s'] === 'var') found.add(node['name'] as string);
-    for (const [key, v] of Object.entries(node))
-      if (key !== 'type' && key !== 'span' && key !== 'declRef') declaredIn(v, found);
+    for (const [key, v] of Object.entries(node)) if (!isSharedByCopies(key)) declaredIn(v, found);
   }
   return found;
 }

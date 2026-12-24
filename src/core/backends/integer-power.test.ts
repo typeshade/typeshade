@@ -101,8 +101,8 @@ export function m(v: vec3): vec3 { return v ** vec3(2.0) + v ** vec3(3.0) + v **
 
   it('takes a negative constant base', () => {
     for (const [body, value] of [
-      ['const b = -2.0; return b ** 3.0 + x;', -8],
-      ['return (-2.0) ** 2.0 + x;', 4],
+      ['const b = f32(-2.0); return b ** 3.0 + x;', -8],
+      ['return f32(-2.0) ** 2.0 + x;', 4],
     ] as const) {
       const { wgsl, glsl, read } = emitted(shader(body));
       for (const text of [wgsl, glsl]) {
@@ -149,7 +149,7 @@ export function m(x: f32, y: f32, v: vec2): f32 {
 
 describe('a base that is never negative keeps pow(a, n)', () => {
   const bases = [
-    '2.0',
+    'f32(2.0)',
     'abs(x)',
     'length(vec2(x, 1.0))',
     'sqrt(x)',
@@ -238,7 +238,7 @@ describe('the rewrite makes no constant expression', () => {
   });
 
   it('keeps the bound exponent of a constant base with n = 1', () => {
-    const { wgsl } = emitted(shader('return x / ((-2.0) ** 1.0 + 2.0);'));
+    const { wgsl } = emitted(shader('return x / (f32(-2.0) ** 1.0 + 2.0);'));
     expect(wgsl).toMatch(/pow\(abs\(-2\.0\), _c\d+\)/);
   });
 });

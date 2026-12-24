@@ -228,6 +228,12 @@ the call in the same way: `f64(sin(0.1))` was the `f32` sine, 0.0998334214091301
 precision") and OD-7. A written `f32(…)` and a value whose type is `f32` keep the boundary above.
 Disposition: closed. The text above stays as the record of 2026-11-06.
 
+**Later revision, 2026-12-24** (change 0216, Rule 5.6). Change 0216 replaces the rounding of written
+numbers. In an `f64` part of an initializer at module scope, an expression of written numbers has the
+value that a function gives. `f64(f32(0.1 * 0.2))` was 0.020000001415610313, and it is
+0.019999999552965164. An operation or a call with an operand of type `f32` rounds as this change says.
+Disposition: closed.
+
 ## What it owes downstream
 
 Website baseline `bca213452566152ed4b1b55dbdf8294c10d9a33a` was inspected. Its

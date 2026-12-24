@@ -75,13 +75,33 @@ let K: i32 = countOneBits(7);
   });
 });
 
+const WRITTEN: readonly (readonly [string, number])[] = [
+  ['i32(round(2.6))', 3],
+  ['i32(sqrt(49.0))', 7],
+  ['i32(clamp(5.0, 1.0, 3.0))', 3],
+  ['i32(fract(2.5) * 10.0)', 5],
+  ['i32(radians(180.0))', 3],
+  ['countOneBits(i32(round(6.6)))', 3],
+];
+
+describe('a constant over written numbers is its value', () => {
+  it.each(WRITTEN)('%s', (initializer, value) => {
+    const result = take(`const K = ${initializer};`, 'K');
+    expect(compileModule(result.module).fns['value']!()).toBe(value);
+    const programs = [result.glsl!.fragment, buildGlCompute(result.module, 'cs').vertex];
+    for (const program of programs) {
+      expect(declarationOf(program, 'K')).toBe(`const int K = ${value};`);
+    }
+  });
+});
+
 const LIFTED: readonly (readonly [string, string, number])[] = [
-  ['i32(round(2.6))', 'K', 3],
-  ['i32(sqrt(49.0))', 'K', 7],
-  ['i32(clamp(5.0, 1.0, 3.0))', 'K', 3],
-  ['i32(fract(2.5) * 10.0)', 'K', 5],
-  ['i32(radians(180.0))', 'K', 3],
-  ['countOneBits(i32(round(6.6)))', 'K', 3],
+  ['i32(round(f32(2.6)))', 'K', 3],
+  ['i32(sqrt(f32(49.0)))', 'K', 7],
+  ['i32(clamp(f32(5.0), 1.0, 3.0))', 'K', 3],
+  ['i32(fract(f32(2.5)) * 10.0)', 'K', 5],
+  ['i32(radians(f32(180.0)))', 'K', 3],
+  ['countOneBits(i32(round(f32(6.6))))', 'K', 3],
   ['vec2i(round(vec2(2.6, 3.6)))', 'K.y', 4],
   ['vec3i(cross(vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0)))', 'K.z', 1],
 ];
@@ -122,7 +142,7 @@ describe('a value that depends on the float precision is computed on the device'
 
 describe('a module variable never loses its initializer without a word', () => {
   const variable = `"use typeshade";
-const C = i32(round(2.6));
+const C = i32(round(f32(2.6)));
 let K: i32 = C;
 export function h(): f32 { return f32(K); }
 `;
@@ -130,6 +150,12 @@ export function h(): f32 { return f32(K); }
   it('where no entry can assign it, the text keeps the initializer, which GLSL refuses', () => {
     const { glsl } = bothTake(variable).result;
     expect(glsl!.library).toContain('const int C = _f2i(roundEven(2.6));');
+    expect(glsl!.library).toContain('int K = C;');
+  });
+
+  it('where the initializer holds written numbers, the text holds the value', () => {
+    const { glsl } = bothTake(variable.replace('f32(2.6)', '2.6')).result;
+    expect(glsl!.library).toContain('const int C = 3;');
     expect(glsl!.library).toContain('int K = C;');
   });
 
@@ -153,10 +179,14 @@ export function h(): f32 { return f32(K); }
 
 describe('the name of a moved constant is one that GLSL takes', () => {
   it.each([
-    ['const _foo = i32(round(2.6));', '_foo', '_k_foo'],
-    ['const _ = i32(round(2.6));', '_', '_k_value'],
-    ['const K_ = i32(round(2.6));\nconst _k_K = 1;', 'K_ + _k_K', '_k_K_'],
-    ['const K = i32(round(2.6));\nconst _k_K = 1;\nconst _k_K_ = 2;', 'K + _k_K + _k_K_', '_k_K_1'],
+    ['const _foo = i32(round(f32(2.6)));', '_foo', '_k_foo'],
+    ['const _ = i32(round(f32(2.6)));', '_', '_k_value'],
+    ['const K_ = i32(round(f32(2.6)));\nconst _k_K = 1;', 'K_ + _k_K', '_k_K_'],
+    [
+      'const K = i32(round(f32(2.6)));\nconst _k_K = 1;\nconst _k_K_ = 2;',
+      'K + _k_K + _k_K_',
+      '_k_K_1',
+    ],
   ])('%s', (declaration, read, name) => {
     const result = take(declaration, read);
     for (const program of [result.glsl!.fragment, buildGlCompute(result.module, 'cs').vertex]) {
@@ -198,8 +228,11 @@ describe('the neighbours keep their spelling', () => {
   });
 
   it('a constant over a builtin that GLSL has keeps the call', () => {
-    expect(declarationOf(take('const K = fract(1.5);', 'K').glsl!.fragment, 'K')).toBe(
+    expect(declarationOf(take('const K = fract(f32(1.5));', 'K').glsl!.fragment, 'K')).toBe(
       'const float K = fract(1.5);',
+    );
+    expect(declarationOf(take('const K = fract(1.5);', 'K').glsl!.fragment, 'K')).toBe(
+      'const float K = 0.5;',
     );
   });
 });

@@ -24,7 +24,7 @@ import { methodFnName } from '../lower/class-methods/model.js';
 import { functionScope } from '../lower/function/function-scope.js';
 import type { ScopedConst } from '../lower/function-signature/workgroup.js';
 import { localFunctionOf } from '../lower/local-functions/model.js';
-import { lowerOne } from '../module-const.js';
+import { lowerOne } from '../module-const/lower-one.js';
 import { isTopLevelConst } from '../module-names.js';
 import { eachNamespaceStatement, namespaceMemberName } from '../namespaces.js';
 import { fileRunTable, nodeRunTable } from '../source-file/run-state.js';

@@ -20,6 +20,10 @@ describe('a module variable of doubles starts at a value, not at a call', () => 
     ['T', '{ a: f64(0.1) * 3., b: 1. }', 'k.a', 0.1 * 3],
     ['vec2f64', 'vec2f64(f64(HALF), 1.)', 'k.x', 0.5],
     ['array<f64, 2>', '[f64(HALF), 1.]', 'k[0]', 0.5],
+    ['f64', 'Math.cbrt(64.)', 'k', 4],
+    ['f64', 'Math.log10(C * 10000.)', 'k', 3],
+    ['array<f64, 2>', '[Math.cbrt(f64(64.)), 1.]', 'k[0]', 4],
+    ['T', '{ a: 2. * Math.cbrt(64.), b: 1. }', 'k.a', 8],
   ] as const)('%s = %s', (type, value, read, want) => {
     const { result } = bothTake(`"use typeshade";
 class T { a: f64; b: f32; }
@@ -42,6 +46,7 @@ export function start(): f64 { return ${read}; }
   it.each([
     ['f32', 'f32(f64(0.1) * 3.) * 2.', 'var<private> k: f32 = (0.30000000000000004 * 2.0);'],
     ['vec2i', 'vec2i(vec2f64(7.5, 8.5) * 2.)', 'var<private> k: vec2<i32> = vec2<i32>(15, 17);'],
+    ['f32', 'f32(Math.cbrt(f64(64.)))', 'var<private> k: f32 = 4.0;'],
   ] as const)('%s = %s converts a double that is a value', (type, value, declared) => {
     const { result } = bothTake(`"use typeshade";
 let k: ${type} = ${value};

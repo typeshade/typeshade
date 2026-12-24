@@ -1180,22 +1180,45 @@ export function sum(vi: u32, x: f32, d: f64, xs: array<f32, 8>): f32 {
 ```
 
 The emitted text keeps the declaration `const K: f32 = 3.0;`, and a read that takes `f32`
-names it. A read of another type writes the value: `vi * 3u`. So a constant that `f32` does
+names it. A read of another type writes the value: `vi * 3u`. A read inside an expression that the
+compiler computes is a part of its number: with `const X = 0.7`, `sin(X)` is emitted as
+`0.644217687237691`. So a constant that `f32` does
 not hold exactly is read at its exact value through a conversion or beside an `f64`:
 `const PRIME = 2654435761; vi * u32(PRIME)` multiplies by `2654435761u`. To keep the `f32`
 value, write the type: `const PRIME: f32 = 2654435761`. A function-local `const` and a static
 field that no code writes follow the same rule. §13 gives the rule for a `/` over such a
 constant.
 
+**An expression of written numbers has one value** (Rule 5.6, change 0216). It is the value that
+TypeScript gives, computed in double precision and rounded to `f32` once. It is the same in a
+constant and in a function, and on WGSL, on GLSL ES 3.00 and on the CPU:
+
+```ts
+"use typeshade";
+
+const CELLS: f32 = floor(0.7 / 0.1); // 6: in doubles, 0.7 / 0.1 is 6.999999999999999
+
+export function cells(): vec2 {
+  return vec2(CELLS, floor(0.7 / 0.1)); // 6 and 6
+}
+```
+
+The compiler computes the value and writes it: `const CELLS: f32 = 6.0;`. In a function, `f32(…)`
+rounds a part first, so `floor(f32(0.7 / 0.1))` is 7. An operation or a call with an operand of type
+`f32` (a variable, or a constant with a written type) is no part of such an expression, and it
+computes in `f32`. The result of a comparison, of `?:` and of a builtin over a vector is no part of
+one either. A name for a number that calls a builtin is an `f32` (§39): with `const R = sqrt(0.01)`,
+`R * R` multiplies two `f32` values in a function.
+
 The value must be **constant**: a literal, a **whole** constant declared earlier in the file,
 a constructor over those, arithmetic over those, or a **math
 builtin** over those (`const K: f32 = sin(1.)`, `const UP: vec3 = normalize(vec3(1., 1., 0.))`,
-`const N: i32 = max(i32(4), 8)`). An integer constant must still have a value at compile time: `const N: i32 = i32(sqrt(-1.))` is refused, since a conversion to an integer is no math builtin over constants. A typed integer divisor that is zero folds: `const K: i32 = i32(7) / 0` is 7. A float division or remainder by a constant zero compiles in a module constant: each function that reads it computes it when the shader runs (§22). A constant of doubles is the exception (below). Except for a constant of doubles, described below, a constant that calls a builtin is emitted as the call, since
-a builtin over constants is a constant expression in WGSL and in GLSL ES 3.00, so the GPU
-computes its own `sin(1.0)`; the front end still knows the value, so an integer one can bound
-a loop, and the CPU oracle computes the same call. A constant whose call Rule 11.27 binds in a function is the exception: it is emitted as a `let` in each function that reads it, and the front end holds no value for it. On GLSL ES 3.00, an operation that the writer spells with a helper function
+`const N: i32 = max(i32(4), 8)`). An integer constant must still have a value at compile time: `const N: i32 = i32(sqrt(-1.))` is refused, since a conversion to an integer is no math builtin over constants. A typed integer divisor that is zero folds: `const K: i32 = i32(7) / 0` is 7. A float division or remainder by a constant zero compiles in a module constant: each function that reads it computes it when the shader runs (§22). A constant of doubles is the exception (below). A builtin over written numbers alone is emitted as its value (Rule 5.6), and so is a constant of doubles, described below. Any other call of a builtin is emitted as the call, since
+a builtin over constants is a constant expression in WGSL and in GLSL ES 3.00. With
+`const A: f32 = 1.`, the GPU computes its own `sin(A)`; the front end still knows the value, so an
+integer one can bound a loop, and the CPU oracle computes the same call. A constant whose call Rule 11.27 binds in a function is the exception: it is emitted as a `let` in each function that reads it, and the front end holds no value for it. On GLSL ES 3.00, an operation that the writer spells with a helper function
 (a bit builtin, some integer `/` and `%`, and a conversion of an `f32` to an integer) is no constant expression, so the GLSL holds its value:
-`const K = countOneBits(7);` is `const int K = 3;`. A conversion of a float computation (`i32(round(2.5))`, `i32(A * 900.)` with `const A: f32 = 0.13`) is not held as a value, since it depends on the rounding of the device: each function that reads the constant computes it. A module variable that starts from such a constant is not supported yet on GLSL ES 3.00. The annotation has to agree with the call's
+`const K = countOneBits(7);` is `const int K = 3;`. A conversion of a float computation with a typed operand (`i32(A * 900.)` with `const A: f32 = 0.13`) is not held as a value, since it depends on the rounding of the device: each function that reads the constant computes it. A conversion of written numbers has one value (Rule 5.6), so `i32(round(2.5))` is 2. A module variable that starts from such a constant is not supported yet on GLSL ES 3.00. The annotation has to agree with the call's
 type: `const K: i32 = floor(2.7)` is refused, since the emitted line would carry both. It may
 not call a declared function or a derivative (`fwidth`, `dpdx`, `dpdy`), read a resource, or
 take a component, field or element — `vec3(UP.x, 0., 0.)` is refused even though both writers
@@ -1258,13 +1281,14 @@ export function phase(x: f64, p: vec2f64): f64 {
 Numeric literals and `Math` constants in a literal-only `f64` expression keep the double, a
 builtin's arguments included: `f64(1 / 3)` is the JavaScript value of `1 / 3`, and
 `f64(sin(0.1))` is `Math.sin(0.1)`, as `const S: f64 = sin(0.1)` is. A written `f32(...)` establishes a rounding
-boundary, even inside parentheses or unary minus. Within this initializer, `f32` arithmetic
-and builtin calls round their operands and results to `f32` at each operation or call.
-`f64(f32(0.1))` therefore stores `Math.fround(0.1)`. With `const A: f32 = 16777216`,
+boundary, even inside parentheses or unary minus. It rounds an expression of written numbers once
+(Rule 5.6): `f64(f32(0.1))` stores `Math.fround(0.1)`, and `f64(f32(0.1 * 0.2))` stores
+`Math.fround(0.1 * 0.2)`. Every other `f32` operation or builtin call in this initializer rounds its
+operands and its result to `f32`. With `const A: f32 = 16777216`,
 `f64((A + 1) - A)` stores zero. Widening preserves that rounded value, and subsequent `f64`
 arithmetic uses double precision. These rules apply to a module constant. In a function, an `f32`
-expression is evaluated when the shader runs, and an `f64` expression of written numbers and
-module constants is folded to its double in the same way (§39).
+operation with a typed operand is evaluated when the shader runs, and an `f64` expression of written
+numbers and module constants is folded to its double in the same way (§39).
 
 An earlier scalar constant supplies its **recorded compile-time value**, rounded to `f32`
 when its type is `f32`. This does not re-evaluate its retained builtin expression as the GPU
@@ -2849,7 +2873,8 @@ with no condition, or one that folds to `true`, and no `break` or `return` that 
 a constant header whose step never moves the counter, never reaches its bound or leaves its type
 first keeps its sentence below. An `f32` counter can also stop where its step rounds away: at 2^24, `j + 1`
 is `j` in `f32`. The compiler walks an `f32` header in `f32` when its start, bound and step are constants
-and its condition is one comparison of the counter. A counter that stops, or swings between two
+and its condition is one comparison of the counter. A start, a bound or a step of written numbers has the
+value of Rule 5.6, so `for (let x = 0.; x < floor(0.7 / 0.1); x += 1.)` runs 6 times, as in TypeScript. A counter that stops, or swings between two
 values, before the condition fails is refused, unless the body has a `break` or a `return` or
 writes the counter (a `discard` does not leave a loop, as in `for (;;)`):
 `TS8007 for (j = 16777216; j < 16777220; j += 1) does not exit: "j += 1" leaves "j" at 16777216 in f32.`
@@ -3501,7 +3526,8 @@ const or a module variable.
   writes `K` calls `_k_start_K` before it. Where the module has that name itself, `declares.functions`
   lists the one the text has. The same holds for
   `1. % 0.` and the operations past the range of f32 (`exp(100.)`, `10. ** 40.`, `3e38 * 10.`,
-  `3e38 + 3e38`). The value on the device may differ from the oracle's (Rule 6.3). A scalar `f64`
+  `3e38 + 3e38`). It holds for the value of an expression of written numbers, not for a step inside it:
+  `3e38 * 10. / 10.` is 3e38, here and in a function (Rule 5.6). The value on the device may differ from the oracle's (Rule 6.3). A scalar `f64`
   constant divided by a proven zero is not supported yet: `"f64(1.) / f64(0.)" is evaluated when the
   shader runs, and a module constant has no such time. A module constant with this form is not
   supported yet. The form compiles inside a function.` (`TS8003`; `moduleRunTimeSentence`, as
@@ -3526,7 +3552,8 @@ named for a read through a binding or arithmetic is an open deviation (#1467).
 above `high` a shader-creation error when both bounds are constant, and GLSL ES 3.00 leaves the
 result undefined. Written in a function, such a `clamp` has the value of `min(max(e, low), high)`
 on every target and on the oracle: with `low` 2 and `high` 1 it is 1 at `e` 0.5, 1.5 and 3 (change
-0168, Rule 11.27). The compiler writes it as `min(max(e, low), high)`. A vector pair compiles
+0168, Rule 11.27). The compiler writes it as `min(max(e, low), high)`, or as its number where `e` and both bounds are
+written numbers (Rule 5.6). A vector pair compiles
 when one component crosses. At module scope a float pair compiles the same way, and
 `const K: f32 = clamp(0.5, 2., 1.)` is 1. A kindless `const K: i32 = clamp(5, 2, 1)` is a float
 `clamp`, and is refused with the sentence of `clamp(5, 1, 2)`: `Module const "K" is i32, but its
@@ -6550,7 +6577,9 @@ product is a sum of products and is listed. `abs`, `floor`, `ceil`, `trunc`, `ro
 `min`, `max`, `clamp`, `saturate` and `step`, the builtins the optimizer folds at compile time
 because they have one answer (issue #73). `fract` is not among them: the spec words it as
 inherited from `x - floor(x)` and says `fract` of a tiny negative may be 1.0, so it is listed. The
-casts and `unpack2x16float`, which are correctly rounded on both targets. `pack2x16float` is correctly rounded for an input in the range of a 16-bit float. For an input outside that range WGSL leaves the result indeterminate, so the oracle's value and a device's value may differ. Texel
+casts and `unpack2x16float`, which are correctly rounded on both targets. A call of any builtin over
+written numbers alone, such as `sin(1.)`: the compiler writes its value, so no device computes it
+(Rule 5.6). `pack2x16float` is correctly rounded for an input in the range of a 16-bit float. For an input outside that range WGSL leaves the result indeterminate, so the oracle's value and a device's value may differ. Texel
 fetches (`textureLoad`), sizes, stores and atomics. A call to one of the module's own helpers is
 not listed itself; its body is, under the helper's name. A `raw` statement is opaque WGSL and is
 not read.
@@ -6604,8 +6633,9 @@ of change 0042):
 
 `(-2, 2)`, `(0, 0)`, `(NaN, 0)`, `(-0, 2)`, `(-0, -2)` and `(Infinity, -1)` agreed. `(2, 0.5)`
 gave 1.4142138, 2 ULP from ECMAScript: an accuracy point inside the bound WGSL inherits, not a
-special pair. A constant `**` that Tint's constant evaluator refuses, x < 0 or x = 0 with y <= 0,
-is refused by the front end first (TS8003).
+special pair. A `**` over written numbers is its ECMAScript value where that is finite, `(-2.) ** 2.` is
+4 (Rule 5.6). Any other constant `**` that Tint's constant evaluator refuses, x < 0 or x = 0 with
+y <= 0, runs on the device (§52).
 
 **One operation at a time.** `accuracyOf(op)` answers for a single builtin id, operator or matrix
 product: `{ kind: 'exact' }` when there is one answer on both targets, otherwise the kind and
@@ -6706,7 +6736,8 @@ an `f32` (§45). A vector and a matrix convert each component in the same way, i
 0123). `const TAU: f64 = 2 * Math.PI` keeps the double for the CPU and emits a literal pair on
 the GPU. Arithmetic and builtin calls fold at compile time; no `df64_*` call remains in a module
 initializer. A vector, a matrix, a list and a struct of doubles fold in the same way, component
-by component. Section 12 specifies the explicit `f32` boundaries, the recorded value used for an
+by component. An expression of written numbers has the same value there as in a function (Rule 5.6).
+Section 12 specifies the explicit `f32` boundaries, the recorded value used for an
 earlier constant, and the finite-pair range check. Namespace constants and unwritten static
 fields use the same rule.
 
@@ -8407,7 +8438,10 @@ or return the new value.`
   call when it creates the shader. `smoothstep` of `f32` operands with equal edges is 1 where `x` is above the edge
   and 0 elsewhere, on every target and on the oracle. A value the oracle gives as a NaN or an
   infinity may differ by device. A module constant or a module variable whose
-  initializer is such a call compiles. Each function that reads the constant computes it when the shader runs, and each entry sets the variable first (§22 states a text with no entry). A call with a run-time argument is no constant and passes, as Tint
+  initializer is such a call compiles. Each function that reads the constant computes it when the shader runs, and each entry sets the variable first (§22 states a text with no entry).
+  This form is for a call with an operand of type `f32` or over a vector, and for a value that is not finite. A call over written
+  numbers alone whose value is finite is that number on every target (Rule 5.6): `(-2.) ** 2.` is 4, and
+  `0. ** 0.` is 1. A call with a run-time argument is no constant and passes, as Tint
   takes it.
 
 **What this deliberately does not reach.**
