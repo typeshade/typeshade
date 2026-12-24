@@ -6,6 +6,7 @@ import {
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
+import { keepsAbsent } from '../../binding-model.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { irNameOf, type Binding, type LoweringScope } from '../../context.js';
 import { isOptional, optionalAbsence } from '../../optional.js';
@@ -42,6 +43,7 @@ export function optionalPathOf(
   sourceFile: SourceFile,
 ): { readonly type: ShaderType; readonly text: string } | undefined {
   const b = optionalBindingOf(node, scope);
+  if (b !== undefined && keepsAbsent(b)) return undefined;
   if (b !== undefined) return { type: b.type, text: node.getText(sourceFile) };
   if (!isMemberPath(node)) return undefined;
   const value = peek(node, sourceFile, scope);

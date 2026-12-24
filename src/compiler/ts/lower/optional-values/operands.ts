@@ -1,14 +1,50 @@
-import { isMemberPath, optionalBindingOf, rawRead, skipParens } from './bindings.js';
+import { isMemberPath, optionalBindingOf, rawRead } from './bindings.js';
 import { isStale, narrowingAt } from '../../narrowing.js';
 import type { Expression, SourceFile } from 'typescript/ast';
-import { isAsExpression, isNonNullExpression, isSatisfiesExpression } from 'typescript/ast/is';
+import { isConditionalExpression, isIdentifier } from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
-import { optionalHolding } from '../../optional.js';
+import { isListTarget } from '../../narrowing/list-targets.js';
+import { underAssertions } from '../../narrowing/absent-sources.js';
+import { isObjectType } from '../../new-object.js';
+import { peek } from '../peek.js';
+import { absenceTaken, takesFromPlainPlace } from './absence-taken.js';
+import { mayTakeAbsent } from './asks.js';
+import {
+  absentLiteral,
+  isOptional,
+  mayBeOptional,
+  optionalHolding,
+  optionalInner,
+  optionalT,
+} from '../../optional.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from './diagnostic.js';
+
+const armsOf = (node: Expression): readonly Expression[] => {
+  const e = underAssertions(node);
+  return isConditionalExpression(e) ? [...armsOf(e.whenTrue), ...armsOf(e.whenFalse)] : [e];
+};
+
+function keptTypeOf(
+  node: Expression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): ShaderType | undefined {
+  let inner: ShaderType | undefined;
+  for (const arm of armsOf(node)) {
+    if (absentLiteral(arm) !== undefined) continue;
+    const type = peek(arm, sourceFile, scope)?.type;
+    if (type !== undefined && (isOptional(type) || mayTakeAbsent(arm, sourceFile)))
+      inner ??= optionalInner(type) ?? type;
+  }
+  if (inner === undefined || takesFromPlainPlace(node, sourceFile, scope)) return undefined;
+  return isObjectType(inner) || !mayBeOptional(inner)
+    ? undefined
+    : optionalT(inner, absenceTaken([node], sourceFile, scope));
+}
 
 export function lowerOptionalOperand(
   node: Expression,
@@ -18,7 +54,12 @@ export function lowerOptionalOperand(
 ): Expr | undefined {
   const b = optionalBindingOf(node, scope);
   if (b !== undefined) return rawRead(b);
-  return scope.lower.expression(node, sourceFile, scope, diagnostics);
+  const chosen = underAssertions(node);
+  const kept =
+    isConditionalExpression(chosen) && mayTakeAbsent(chosen, sourceFile)
+      ? keptTypeOf(chosen, sourceFile, scope)
+      : undefined;
+  return scope.lower.expression(node, sourceFile, scope, diagnostics, kept);
 }
 
 export const isNumberOrBool = (type: ShaderType): boolean =>
@@ -27,11 +68,9 @@ export const isNumberOrBool = (type: ShaderType): boolean =>
 export const narrowedScalarField = (value: Expr, node: Expression): Expr | undefined =>
   value.type.kind === 'scalar' && isMemberPath(node) ? optionalHolding(value) : undefined;
 
-export function underAssertions(node: Expression): Expression {
-  let e = skipParens(node);
-  while (isNonNullExpression(e) || isAsExpression(e) || isSatisfiesExpression(e))
-    e = skipParens(e.expression);
-  return e;
+function holderOf(value: Expr): Expr | undefined {
+  const isNarrowedState = value.op === 'construct' && isOptional(value.type);
+  return optionalHolding(isNarrowedState ? value.args[0]! : value);
 }
 
 export function staleField(
@@ -40,8 +79,9 @@ export function staleField(
   sourceFile: SourceFile,
 ): Expr | undefined {
   const field = underAssertions(node);
-  return isMemberPath(field) && isStale(narrowingAt(sourceFile, field))
-    ? optionalHolding(value)
+  return (isMemberPath(field) || (isIdentifier(field) && !isListTarget(field, sourceFile))) &&
+    isStale(narrowingAt(sourceFile, field))
+    ? holderOf(value)
     : undefined;
 }
 
@@ -54,6 +94,7 @@ export function once(
 ): Expr | undefined {
   if (readsOnce(value)) return value;
   if (scope.canHoist()) return scope.hoistTemp('_opt', value, node);
+  if (!scope.runsCode(value)) return value;
   pushDiag(
     diagnostics,
     sourceFile,

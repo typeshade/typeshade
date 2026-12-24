@@ -1,0 +1,157 @@
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Identifier, Node, SourceFile, VariableDeclaration } from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isBinaryExpression,
+  isIdentifier,
+  isParenthesizedExpression,
+  isVariableDeclarationList,
+  isVariableStatement,
+} from 'typescript/ast/is';
+import type { Expr } from '../../../../core/ir/nodes.js';
+import type { ShaderType } from '../../../../core/ir/types.js';
+import type { Binding, LoweringScope } from '../../context.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
+import { underAssertions } from '../../narrowing/absent-sources.js';
+import { skipParens } from '../../narrowing/paths.js';
+import { isIntegerLiteralTree } from '../../lit-coerce.js';
+import { fileRunTable } from '../../source-file/run-state.js';
+import { isObjectType } from '../../new-object.js';
+import { usesOfDeclared, wholeWrite } from '../../object-share/uses.js';
+import {
+  logicalTypeKey as typeKey,
+  mayBeOptional,
+  absentOf,
+  optionalInner,
+  optionalT,
+} from '../../optional.js';
+import { declaringNode } from '../closures.js';
+import { absenceTaken, takesFromPlainPlace } from '../optional-values/absence-taken.js';
+import { asksOf, mayTakeAbsent } from '../optional-values/asks.js';
+import { peek } from '../peek.js';
+
+function isRewritten(use: Identifier): boolean {
+  let at: Node = use;
+  while (isParenthesizedExpression(at.parent)) at = at.parent;
+  const isListed = isArrayLiteralExpression(at.parent) && wholeWrite(use) !== undefined;
+  return isListed || wholeWrite(use) === 'compound';
+}
+
+const assignedNames = fileRunTable<ReadonlySet<string>>();
+
+function namesAssignedAbsent(sourceFile: SourceFile): ReadonlySet<string> {
+  let names = assignedNames.get(sourceFile);
+  if (names !== undefined) return names;
+  const found = new Set<string>();
+  const visit = (n: Node): void => {
+    if (isBinaryExpression(n) && n.operatorToken.kind === SyntaxKind.EqualsToken) {
+      const target = skipParens(n.left);
+      if (isIdentifier(target) && mayTakeAbsent(n.right, sourceFile)) found.add(target.text);
+    }
+    n.forEachChild(visit);
+  };
+  visit(sourceFile);
+  assignedNames.set(sourceFile, (names = found));
+  return names;
+}
+
+function absentAssignedTo(use: Identifier, sourceFile: SourceFile): Expression | undefined {
+  let at: Node = use;
+  while (isParenthesizedExpression(at.parent)) at = at.parent;
+  const up = at.parent;
+  return isBinaryExpression(up) &&
+    up.left === at &&
+    up.operatorToken.kind === SyntaxKind.EqualsToken &&
+    mayTakeAbsent(up.right, sourceFile)
+    ? up.right
+    : undefined;
+}
+
+function typeTaken(
+  taken: readonly Expression[],
+  init: Expression | undefined,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): ShaderType | undefined {
+  for (const e of taken) {
+    const type = peek(e, sourceFile, scope)?.type;
+    if (type !== undefined) return optionalInner(type) ?? type;
+  }
+  const type = init && peek(init, sourceFile, scope)?.type;
+  return type !== undefined && typeKey(type) === 'f32' && !isIntegerLiteralTree(init!)
+    ? type
+    : undefined;
+}
+
+export function keptAbsentType(
+  decl: VariableDeclaration,
+  written: ShaderType | undefined,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): ShaderType | undefined {
+  const init = decl.initializer;
+  if (!isIdentifier(decl.name)) return undefined;
+  const statement = decl.parent.parent;
+  if (!isVariableDeclarationList(decl.parent) || !isVariableStatement(statement)) return undefined;
+  const isCleared = init !== undefined && mayTakeAbsent(init, sourceFile);
+  if (!isCleared && !namesAssignedAbsent(sourceFile).has(decl.name.text)) return undefined;
+  const uses = usesOfDeclared(decl, statement.parent, sourceFile);
+  if (!uses.some((u) => asksOf(u) !== 'no') || uses.some(isRewritten)) return undefined;
+  const taken = uses.flatMap((u) => absentAssignedTo(u, sourceFile) ?? []);
+  if (isCleared) taken.unshift(init);
+  if (taken.length === 0) return undefined;
+  if (taken.some((e) => takesFromPlainPlace(e, sourceFile, scope))) return undefined;
+  const type = written ?? typeTaken(taken, isCleared ? undefined : init, sourceFile, scope);
+  if (type === undefined || optionalInner(type) !== undefined) return undefined;
+  return isObjectType(type) || !mayBeOptional(type)
+    ? undefined
+    : optionalT(type, absenceTaken(taken, sourceFile, scope));
+}
+
+export function lowerKeptAbsent(
+  decl: VariableDeclaration,
+  kept: ShaderType,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined {
+  if (decl.initializer === undefined)
+    return absentOf(kept, optionalInner(kept)!, (n) => scope.structByName(n));
+  return scope.keepingIf(
+    () => {
+      const said: TsCompilerDiagnostic[] = [];
+      const init = scope.lower.expression(
+        underAssertions(decl.initializer!),
+        sourceFile,
+        scope,
+        said,
+        kept,
+      );
+      if (init === undefined || typeKey(init.type) !== typeKey(kept)) return undefined;
+      diagnostics.push(...said);
+      return init;
+    },
+    (init) => init !== undefined,
+  );
+}
+
+export function defineKeptAbsent(
+  decl: VariableDeclaration,
+  name: string,
+  kept: ShaderType,
+  mutable: boolean,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): Binding {
+  const bound = scope.define({
+    kind: 'local',
+    name,
+    type: kept,
+    mutable,
+    keepsAbsent: true,
+  });
+  const type = optionalInner(kept)!;
+  scope.recordDeclaration(sourceFile, decl.name, { name, kind: 'local', type, mutable });
+  scope.bindDeclaration(declaringNode(decl, name), bound);
+  return bound;
+}

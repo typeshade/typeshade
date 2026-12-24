@@ -61,11 +61,14 @@ import {
   isWhileStatement,
 } from 'typescript/ast/is';
 import { writesArgument } from './object-reference/written.js';
-import { isUndefinedLiteral, optionalTestOperand, writesUndefinedUnion } from './optional.js';
+import { writesUndefinedUnion } from './optional.js';
 import { isShorthandProperty } from './syntax/shorthand-property.js';
+import { takesAbsent } from './narrowing/absent-sources.js';
 import { assignedNames, pathText, rootOf, skipParens } from './narrowing/paths.js';
 import { isAccessor, storesAt } from './narrowing/clearing.js';
 import { declarePattern } from './narrowing/declare-pattern.js';
+import { isListTarget } from './narrowing/list-targets.js';
+import { factsOf } from './narrowing/facts.js';
 import { writingMethods } from './narrowing/writing-methods.js';
 import { fileRunTable } from './source-file/run-state.js';
 import {
@@ -78,8 +81,6 @@ import {
   apply,
   afterStores,
   assigned,
-  refined,
-  sameStates,
   type Narrowing,
   NO_FACTS,
   type Facts,
@@ -145,60 +146,11 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
           if (t.isConst || !later.has(t.name)) kept.set(t, n);
         }
       }
-      walkFunction(node, scopes, kept);
-    };
-
-    const facts = (e: Expression): Facts => {
-      const x = skipParens(e);
-      if (isPrefixUnaryExpression(x) && x.operator === SyntaxKind.ExclamationToken) {
-        const inner = facts(x.operand);
-        return { t: inner.f, f: inner.t };
-      }
-      if (isBinaryExpression(x)) {
-        const k = x.operatorToken.kind;
-        if (k === SyntaxKind.AmpersandAmpersandToken) {
-          const a = facts(x.left);
-          const b = facts(x.right);
-          const t = new Map(afterStores(a.t, () => storesAt(x.right, sourceFile)));
-          for (const [tr, n] of b.t) t.set(tr, refined(t.get(tr), n));
-          const f = new Map<Tracked, number>();
-          for (const [tr, n] of a.f) if (sameStates(b.f.get(tr), n)) f.set(tr, n | b.f.get(tr)!);
-          return { t, f };
-        }
-        if (k === SyntaxKind.BarBarToken) {
-          const a = facts(x.left);
-          const b = facts(x.right);
-          const f = new Map(afterStores(a.f, () => storesAt(x.right, sourceFile)));
-          for (const [tr, n] of b.f) f.set(tr, refined(f.get(tr), n));
-          const t = new Map<Tracked, number>();
-          for (const [tr, n] of a.t) if (sameStates(b.t.get(tr), n)) t.set(tr, n | b.t.get(tr)!);
-          return { t, f };
-        }
-        const equality =
-          k === SyntaxKind.EqualsEqualsEqualsToken || k === SyntaxKind.EqualsEqualsToken;
-        const inequality =
-          k === SyntaxKind.ExclamationEqualsEqualsToken || k === SyntaxKind.ExclamationEqualsToken;
-        if (equality || inequality) {
-          const operand = optionalTestOperand(x);
-          const tested = operand === undefined ? undefined : skipParens(operand);
-          if (tested !== undefined) {
-            const t = trackedOf(tested);
-            if (t !== null) {
-              const loose =
-                k === SyntaxKind.EqualsEqualsToken || k === SyntaxKind.ExclamationEqualsToken;
-              const absent = loose
-                ? 3
-                : isUndefinedLiteral(x.left) || isUndefinedLiteral(x.right)
-                  ? 1
-                  : 2;
-              const whenTrue = new Map<Tracked, number>([[t, equality ? absent : 7 ^ absent]]);
-              const whenFalse = new Map<Tracked, number>([[t, equality ? 7 ^ absent : absent]]);
-              return { t: whenTrue, f: whenFalse };
-            }
-          }
-        }
-      }
-      return NO_FACTS;
+      walkFunction(
+        node,
+        scopes,
+        afterStores(kept, () => storesAt(body, sourceFile)),
+      );
     };
 
     const trackedOf = (e: Expression): Tracked | null => {
@@ -210,6 +162,8 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
       return path === '' ? t : pathOf(t, path);
     };
 
+    const facts = (e: Expression): Facts => factsOf(e, trackedOf, sourceFile);
+
     const read = (id: Identifier | PropertyAccessExpression, s: State): void => {
       const t = trackedOf(id);
       if (t === null || s === null) return;
@@ -217,6 +171,12 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
       if (n === undefined) result.delete(id);
       else result.set(id, n);
     };
+
+    const taken = (e: Expression): Narrowing =>
+      assigned(
+        e,
+        takesAbsent(e, (id) => (isListTarget(id, sourceFile) ? undefined : result.get(id))),
+      );
 
     const stored = (e: Node, s: State): State =>
       s === null ? s : afterStores(s, () => storesAt(e, sourceFile));
@@ -283,7 +243,7 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
               isPropertyAccessExpression(target) ? target.expression : target,
               expr(e.right, s),
             );
-            return written(target, stored(e, after), assigned(e.right));
+            return written(target, stored(e, after), taken(e.right));
           }
           return stored(e, expr(e.right, expr(e.left, s)));
         }
@@ -291,7 +251,7 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
           const target = skipParens(e.left);
           const left = expr(e.left, s);
           const after = join(left, expr(e.right, left));
-          return written(target, stored(e, after), assigned(e.right));
+          return written(target, stored(e, after), taken(e.right));
         }
         if (op >= SyntaxKind.FirstCompoundAssignment && op <= SyntaxKind.LastCompoundAssignment) {
           const target = skipParens(e.left);
@@ -350,7 +310,7 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
         if (isIdentifier(d.name)) {
           const t: Tracked = { name: d.name.text, isConst };
           define(d.name.text, t);
-          if (d.initializer !== undefined) after = set(after, t, assigned(d.initializer));
+          if (d.initializer !== undefined) after = set(after, t, taken(d.initializer));
           else if (writesUndefinedUnion(d.type)) after = set(after, t, 'absent');
         } else declarePattern(d.name, scopes[scopes.length - 1]!, isConst);
       }

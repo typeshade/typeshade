@@ -56,9 +56,13 @@ export interface Binding {
   readonly capture?: { readonly of: Binding; readonly byRef: () => void };
   readonly reference?: boolean;
   readonly temporary?: boolean;
+  readonly keepsAbsent?: boolean;
 }
 
 export const writeRules = (b: Binding): Binding => b.capture?.of ?? b;
+
+export const keepsAbsent = (b: Binding): boolean =>
+  b.keepsAbsent === true || (b.capture !== undefined && keepsAbsent(b.capture.of));
 
 export type ValueFacts = Pick<Binding, 'constValue' | 'abstract' | 'inferred' | 'carries'>;
 
