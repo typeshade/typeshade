@@ -153,10 +153,11 @@ ${fragment('return vec4(tint(q.x) * HALF);')}`);
 
   it('leaves a field or a local that carries the name of a constant', () => {
     const m = moduleOf(`class P { a: f32 }
+declare const p: uniform<P>;
 const a: f32 = 0.5;
 function g(x: f32): f32 { let ab = x + 1.; return ab * ab; }
-${fragment('const p = new P();\n  return vec4(p.a + a, g(q.x), g(q.y), 1.);')}`);
-    expect(wgsl(m)).toContain('.a+.5');
+${fragment('return vec4(p.a + a, g(q.x), g(q.y), 1.);')}`);
+    expect(wgsl(m)).toContain('p.a+.5');
     expect(wgsl(m)).toContain('_ab*_');
     expect(wgsl(m)).not.toContain('const a:');
   });

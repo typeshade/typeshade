@@ -226,6 +226,6 @@ export function t(x: f32, i: u32): f32 {
 }
 `);
     expect(code).not.toMatch(/fn f/);
-    expect(code).toMatch(/let _c\d+ = \(3u \+ 1u\);/);
+    expect(code).toMatch(/let _c\d+ = 4u;/);
   });
 });

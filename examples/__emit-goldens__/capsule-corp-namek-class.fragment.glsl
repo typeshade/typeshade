@@ -266,8 +266,8 @@ _spec1_result _spec0_SDF_polarY(float angle, float radius, float y, float count,
   float shifted = (angle - offset);
   float index = floor(((shifted / sector) + 0.5));
   float localAngle = (shifted - (index * sector));
-  PolarResult _spec2_returned = PolarResult(vec3((radius * sin(localAngle)), y, (radius * cos(localAngle))), index);
-  return _spec1_result(_spec2_returned.point);
+  vec3 _spec2_returned_point = vec3((radius * sin(localAngle)), y, (radius * cos(localAngle)));
+  return _spec1_result(_spec2_returned_point);
 }
 
 vec2 Ship_map_main_scene_ship(vec3 p) {
