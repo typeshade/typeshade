@@ -291,6 +291,12 @@ describe('?? on a field that a call may have cleared is refused where it would b
         'w.ao',
       ],
       [
+        'const go = (): f32 => { if (w.ao !== undefined) { w.ao[1].v = 9.; } return 1.; }; const vs = [new V(), new V()]; const o = new V(); const cl = (): void => { w.ao = undefined; }; w.ao = [new V(), new V()]; cl(); return r2(o.v < 5. ? (w.ao ?? vs)[1] : o, go());',
+        'go()',
+        'w.ao ?? vs',
+        'w.ao',
+      ],
+      [
         'let n = 0.; const cl = (): void => { w.a = undefined; }; const each = (e: f32): void => { n = n * 10. + e; if (w.a !== undefined) { w.a[1] = 9.; } }; w.a = [2., 3.]; cl(); (w.a ?? [8., 9.]).forEach(each); return n;',
         'each',
         'w.a ?? [8., 9.]',
