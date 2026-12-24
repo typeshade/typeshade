@@ -320,7 +320,8 @@ export function mixedMembers(
       }
       const held = winner.get(key);
       if (isConstructorDeclaration(member) && held !== undefined) {
-        const dropped = droppedConstructor(member, owner);
+        const isSecond = held.parent === member.parent;
+        const dropped = isSecond ? undefined : droppedConstructor(member, owner);
         if (dropped !== undefined) diagnostics.push(diag(sourceFile, member, dropped));
         continue;
       }
