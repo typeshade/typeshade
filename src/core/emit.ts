@@ -23,7 +23,7 @@ import { spellModule } from './passes/spell-names.js';
 import { inheritSpellings, spellingsOf } from './spelling-plan.js';
 import { CPU_ONLY_IDS } from './cpu-only-ids.js';
 import { oncePerNeed } from './emit/once-per-need.js';
-import { applyIRPlugins, applyTextPlugins } from './emit/plugins.js';
+import { applyIRPlugins, applyTextPlugins, finishIRPlugins } from './emit/plugins.js';
 import { integerCastOf } from './ir/cast-of.js';
 import type { StageSink } from './emit/lower-timed.js';
 
@@ -562,7 +562,8 @@ function assembleParts(lowered: ModuleDecl, be: Backend, parens: ParenMode = 'fu
  *
  *  The hooks fire in stages across all plugins: every plugin's `transformIR` runs, in `plugins`
  *  order, before the module is assembled; then every plugin's `transformText` runs, in
- *  `plugins` order, on the assembled string.
+ *  `plugins` order, on the assembled string. Between the two, `minify` alone has one more step of
+ *  its own, which rewrites the module that every `transformIR` left.
  *
  *  @example
  *  ```ts
@@ -637,7 +638,7 @@ function directiveHeader(be: Backend, m: ModuleDecl): string {
  *  declaration assembly (consts → structs → bindings → funcs, only non-empty sections),
  *  joined `\n\n` with a trailing newline. Each backend's public module entry
  *  (`emitModule` for WGSL) routes through here, so the assembly lives once.
- *  `opts.plugins` run staged around the assembly (all transformIR, then all transformText).
+ *  `opts.plugins` run staged around the assembly: all transformIR, `minify`'s step, all transformText.
  *
  *  `level` runs the optimizer at that named tier, as {@link emitModuleAt} does, with `opts` as well:
  *  the one call the manifest's emit options (`packModule(m, { emit })`, Rule 11.10) need, since the
@@ -684,7 +685,13 @@ export function loweredWithPlugins(
   level?: OptLevel,
 ): ModuleDecl {
   const authoredLowered = lowerForBackend(m, be, level, opts?.fp64Flavor);
-  return inheritSpellings(applyIRPlugins(authoredLowered, opts), authoredLowered);
+  return inheritSpellings(
+    finishIRPlugins(applyIRPlugins(authoredLowered, opts), opts, {
+      target: be.id,
+      fragment: false,
+    }),
+    authoredLowered,
+  );
 }
 
 /** Emit a ModuleDecl as a header-less FRAGMENT for `be` (X-GIS #1711) — the declaration
@@ -708,7 +715,13 @@ export function emitModuleFragment(
   const authoredLowered = lowerWithEntries(m, be, 'host', undefined, opts?.fp64Flavor);
   // `declares` names what the text declares, so it reads the spelled module (Proposal 0070, C3).
   const lowered = spelledFor(
-    inheritSpellings(applyIRPlugins(authoredLowered, opts), authoredLowered),
+    inheritSpellings(
+      finishIRPlugins(applyIRPlugins(authoredLowered, opts), opts, {
+        target: be.id,
+        fragment: true,
+      }),
+      authoredLowered,
+    ),
     be,
   );
   const entries = lowered.funcs.filter((f) => stageOf(f) !== undefined);

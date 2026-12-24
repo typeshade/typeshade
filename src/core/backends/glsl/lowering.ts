@@ -3,7 +3,7 @@ import { smoothstepEqualEdges } from '../smoothstep-helper.js';
 import type { ModuleDecl } from '../../ir/index.js';
 import { isPortableComputeEntry } from '../../passes/portable-kernel.js';
 import { lowerWithEntries } from '../../emit.js';
-import { applyIRPlugins } from '../../emit/plugins.js';
+import { applyIRPlugins, finishIRPlugins } from '../../emit/plugins.js';
 import type { EntryOwner } from '../../passes/const-lift.js';
 import { autoVars } from '../../passes/opt/index.js';
 import { lowerSubgroupsToOneLane } from '../../passes/subgroups-one-lane.js';
@@ -80,10 +80,13 @@ export function lowerForGlsl(
   const written = moveLocalPlaces(
     lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(settleConstantInitializers(legalized)))),
   );
-  return inheritSpellings(
-    entries === 'module' ? settleIntegers(written, opts?.floatPrecision !== 'mediump') : written,
-    authored,
-  );
+  const settled =
+    entries === 'module' ? settleIntegers(written, opts?.floatPrecision !== 'mediump') : written;
+  const finished = finishIRPlugins(settled, opts, {
+    target: glslEs300Backend.id,
+    fragment: entries !== 'module',
+  });
+  return inheritSpellings(finished, authored);
 }
 
 export function withPortableLowering<T extends GlslEmitOptions>(
