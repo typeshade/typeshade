@@ -6,17 +6,19 @@ import {
   ELEMENT,
   either,
   isUnset,
-  mapReasons,
+  keptIn,
   reasonsOf,
   keyOf,
-  mapParts,
   partOf,
   partsOf,
   withPart,
+  withParts,
   type Shape,
   type Unset,
 } from './shape.js';
+import { Entries } from './entries.js';
 import { State } from './state.js';
+import { restored, splitFor, touchedFields, type Touched } from './touched-fields.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
 
@@ -49,19 +51,9 @@ export interface Effect {
   readonly state: State;
 }
 
-const MOST_TURNS = 32;
-const MOST_ENTRIES_OF_A_BODY = 64;
+const MOST_TURNS = 128;
 
 const isGenerated = (f: FuncDecl): boolean => f.span === undefined;
-
-const keptIn = (variable: string, made: Shape): Shape =>
-  mapParts(made, (part) => {
-    if (!isUnset(part)) return part;
-    return mapReasons(part, (reason) => {
-      const { saysThrough } = reason;
-      return saysThrough === undefined ? reason : { ...reason, says: () => saysThrough(variable) };
-    });
-  });
 
 export class UnsetWalk {
   private readonly known = new Map<string, Effect>();
@@ -69,23 +61,14 @@ export class UnsetWalk {
   private readonly running = new Set<string>();
   private meetsRunning = false;
   private hasChanged = false;
-  private readonly entries = new Map<string, { seen: Set<string>; args: readonly Shape[] }>();
+  private touched: ReadonlyMap<string, Touched> | undefined;
+  private readonly entries = new Entries();
 
   constructor(
     private readonly byName: ReadonlyMap<string, FuncDecl>,
     private readonly rules: ObjectRules,
     private readonly keepers?: ReadonlySet<string>,
   ) {}
-
-  private settledArguments(f: FuncDecl, handed: readonly Shape[]): readonly Shape[] {
-    const given = f.params.map((_, i) => handed[i] ?? 'set');
-    const { seen, args } = this.entries.get(f.name) ?? { seen: new Set<string>(), args: given };
-    const joined = given.map((a, i) => either(a, args[i]!));
-    const isBeyond = seen.size >= MOST_ENTRIES_OF_A_BODY;
-    if (!isBeyond) seen.add(given.map(keyOf).join());
-    this.entries.set(f.name, { seen, args: joined });
-    return isBeyond ? joined : given;
-  }
 
   settle(f: FuncDecl): Effect {
     for (let round = 0; ; round++) {
@@ -99,9 +82,9 @@ export class UnsetWalk {
   }
 
   private run(f: FuncDecl, object: string, handed: readonly Shape[] = [], caller?: State): Effect {
-    const args = this.settledArguments(f, handed);
+    const args = this.entries.argumentsOf(f, handed);
     const params = f.params.map((p, i) => [p.name, args[i]!] as const);
-    const state = State.entering(params, caller);
+    const state = State.entering(params, caller, this.touchedBy(f).names);
     const start = this.rules.startOf(f, object);
     const levels = this.rules.levelsOf(f);
     const isPlain =
@@ -114,7 +97,7 @@ export class UnsetWalk {
     const known = this.known.get(key);
     if (this.begun.has(key)) {
       if (this.running.has(key)) this.meetsRunning = true;
-      return known ?? { value: 'set', state };
+      return known ?? { value: 'set', state: state.allSet() };
     }
     this.begun.add(key);
     this.running.add(key);
@@ -156,6 +139,11 @@ export class UnsetWalk {
     this.known.set(key, effect);
     this.running.delete(key);
     return effect;
+  }
+
+  private touchedBy(f: FuncDecl): Touched {
+    this.touched ??= touchedFields(this.byName);
+    return this.touched.get(f.name)!;
   }
 
   private refuse(s: Shape, at: SourceSpan | undefined): Shape {
@@ -228,13 +216,22 @@ export class UnsetWalk {
     const isWhole = this.rules.isWhole(fr.f, callee);
     const object = isWhole ? callee.name : fr.object;
     if (args[0] !== undefined) this.rules.refuseMember(callee, args[0], fr.span);
-    const { value, state } = this.run(callee, object, args, st);
+    const touched = this.touchedBy(callee);
+    const handed = args.map((arg) => splitFor(touched, arg));
+    const { value, state } = this.run(
+      callee,
+      object,
+      handed.map(({ given }) => given),
+      st,
+    );
     st.takeGlobalsOf(state);
     callee.params.forEach((p, i) => {
-      if (p.mode === 'inout') this.write(e.args[i]!, state.read(p.name), st, fr);
+      if (p.mode !== 'inout' || isUnset(this.placeOf(e.args[i]!, st))) return;
+      this.write(e.args[i]!, withParts(state.read(p.name), handed[i]!.kept), st, fr);
     });
     fr.span = outer;
-    return isWhole ? this.rules.finished(value) : value;
+    const given = restored(touched, value, handed);
+    return isWhole ? this.rules.finished(given) : given;
   }
 
   private noteSet(target: Expr, value: Shape, st: State): void {

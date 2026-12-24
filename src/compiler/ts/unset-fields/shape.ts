@@ -37,6 +37,11 @@ export function mapParts(s: Shape, change: (part: Shape, name: string) => Shape)
   return partsOf([...s.parts].map(([name, part]) => [name, change(part, name)]));
 }
 
+export function withParts(s: Shape, parts: readonly (readonly [string, Shape])[]): Shape {
+  if (parts.length === 0) return s;
+  return partsOf(new Map([...(s === 'set' || isUnset(s) ? [] : s.parts), ...parts]));
+}
+
 export const reasonsOf = (s: Unset): readonly Unset[] => [s, ...(s.also ?? [])];
 
 function eitherReason(a: Unset, b: Unset): Unset {
@@ -78,3 +83,12 @@ export function keyOf(s: Shape): string {
   const parts = [...s.parts].map(([name, part]) => `${name}:${keyOf(part)}`);
   return `{${parts.sort().join()}}`;
 }
+
+export const keptIn = (variable: string, made: Shape): Shape =>
+  mapParts(made, (part) => {
+    if (!isUnset(part)) return part;
+    return mapReasons(part, (reason) => {
+      const { saysThrough } = reason;
+      return saysThrough === undefined ? reason : { ...reason, says: () => saysThrough(variable) };
+    });
+  });
