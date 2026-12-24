@@ -93,6 +93,7 @@
     "src/testing/bun-typeshade-plugin.ts",
     "src/testing/bun-runtime.ts",
     "src/testing/compiler-transport-defaults.ts",
+    "src/testing/reactor-stop-report.ts",
     "src/compiler/ts/uniform-layout-compiled.ts",
     "src/core/testing/call-layer-defaults.ts",
     "src/core/testing/no-inlining.ts",
