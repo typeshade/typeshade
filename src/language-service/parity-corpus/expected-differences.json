@@ -8588,5 +8588,20 @@
     "feature": "hover",
     "at": "42:15 textureDimensions",
     "cause": "The @param texts of these builtins name the parameter of the specification (change 0201, deviation 19)"
+  },
+  {
+    "source": "example/gallery/generic-class/generic-class.shade.ts",
+    "feature": "compiledWgsl",
+    "cause": "A local object that is only read field by field is one local per field, and a constant it held is folded into the read, so the WGSL differs"
+  },
+  {
+    "source": "example/gallery/ray-class/ray-class.shade.ts",
+    "feature": "compiledWgsl",
+    "cause": "A local object that is only read field by field is one local per field, and a constant it held is folded into the read, so the WGSL differs"
+  },
+  {
+    "source": "fixture/imported-symbol-hover/FILES",
+    "feature": "compiledWgsl",
+    "cause": "A local object that is only read field by field is one local per field, and a constant it held is folded into the read, so the WGSL differs"
   }
 ]

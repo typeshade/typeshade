@@ -202,7 +202,7 @@ interface Tile { map: f32; find: f32 }
 }
 `);
     expect(r.diagnostics).toEqual([]);
-    expect(r.wgsl).toContain('(_i0_self_.reverse * 3.0), 9.0)');
+    expect(r.wgsl).toContain('return vec4<f32>(2.0, 3.0, 6.0, 9.0);');
     expect(r.eval('fs', [])).toEqual([2, 3, 6, 9]);
   });
 });

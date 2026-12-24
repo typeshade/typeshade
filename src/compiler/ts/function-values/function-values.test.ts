@@ -37,9 +37,14 @@ describe('a function held in a local (proposal 0162)', () => {
     );
   });
   it('emits a struct and a switch on every target', () => {
-    const { result } = bothTake(
-      program('const k = 2.; const g = k > 1. ? sq : neg; return vec4(g(3.), 0., 0., 1.);'),
-    );
+    const { result } = bothTake(`"use typeshade";
+${functions}@fragment export function fs(uv: location<0, vec2>): vec4 {
+  let k = 2.;
+  if (uv.x > 0.) { k = 0.; }
+  const g = k > 1. ? sq : neg;
+  return vec4(g(3.), 0., 0., 1.);
+}
+`);
     expect(result.wgsl).toContain('switch');
     expect(result.glsl?.fragment).toContain('switch (');
     expect(result.glsl?.fragment).toContain('uint tag');

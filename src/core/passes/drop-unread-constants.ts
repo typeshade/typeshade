@@ -1,6 +1,7 @@
 import type { Expr, ModuleDecl } from '../ir/nodes.js';
 import { stageOf } from '../ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
+import { collectFnRefs, emptyRefSet, typeStructNames } from '../ir/collect-refs.js';
 import { bodyHasRaw } from './opt/dce.js';
 
 export const isReadOutside = (m: ModuleDecl): boolean =>
@@ -38,4 +39,22 @@ export function dropUnreadConstants(m: ModuleDecl): ModuleDecl {
   for (const v of m.vars ?? []) if (v.init !== undefined) visit(v.init);
   const consts = m.consts.filter((c) => read.has(c.name));
   return consts.length === m.consts.length ? m : { ...m, consts };
+}
+
+export function dropUnreadStructs(m: ModuleDecl): ModuleDecl {
+  if (m.structs.length === 0 || isReadOutside(m)) return m;
+  const refs = emptyRefSet();
+  for (const f of m.funcs) collectFnRefs(f, refs);
+  const read = refs.structs;
+  const visit = (e: Expr | undefined): void => {
+    if (e !== undefined) eachExpr(e, (part) => typeStructNames(part.type, read));
+  };
+  for (const d of [...m.bindings, ...(m.vars ?? [])]) typeStructNames(d.type, read);
+  for (const c of m.consts) visit(c.valueExpr);
+  for (const v of m.vars ?? []) visit(v.init);
+  const byName = new Map(m.structs.map((s) => [s.name, s]));
+  for (const name of read)
+    for (const f of byName.get(name)?.fields ?? []) typeStructNames(f.type, read);
+  const structs = m.structs.filter((s) => read.has(s.name));
+  return structs.length === m.structs.length ? m : { ...m, structs };
 }

@@ -28,9 +28,10 @@ describe('arithmetic and builtins on a union dispatch on the tag (change 0160, p
     const r = run(`${head}
 function twice(n: N): N { return n + n; }
 export function f(x: f32): f32 { const a: N = x; const b: N = i32(3); const c = twice(a); const d = twice(b); return f32(c) + f32(d); }`);
-    expect(r.wgsl).toContain('switch (*n).tag');
-    expect(r.glsl).toContain('switch (fs_cse0.tag)');
-    expect(r.glsl).toContain('switch (fs_cse1.tag)');
+    expect(r.wgsl).toContain('switch n.tag');
+    expect(r.glsl).toContain('switch (n.tag)');
+    expect(r.glsl).toContain('switch (_i0_c.tag)');
+    expect(r.glsl).toContain('switch (_i0_d.tag)');
     expect(r.f(2)).toBe(4 + 6);
   });
 

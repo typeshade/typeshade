@@ -27,7 +27,7 @@
 import type { EmitPlugin } from './core/emit.js';
 import type { ModuleDecl } from './core/ir/index.js';
 import { manglePlugin } from './core/emit-mangle-plugin.js';
-import { dropUnreadConstants } from './core/passes/drop-unread-constants.js';
+import { dropUnreadConstants, dropUnreadStructs } from './core/passes/drop-unread-constants.js';
 import type { MinifyOptions } from './core/emit-minify.js';
 import { minifyPlugin } from './core/emit-minify-plugin.js';
 import { aliasSparing } from './core/emit-alias.js';
@@ -38,8 +38,10 @@ import {
   type InlineOpaque,
   type InlineDecision,
 } from './core/passes/force-inline.js';
+import type { DeclaringPlugin } from './core/emit/plugins.js';
 import { settleConstExprs } from './core/passes/const-expr.js';
-import { autoVars } from './core/passes/opt/index.js';
+import { autoVars, constFold } from './core/passes/opt/index.js';
+import { foldInlinedStructs } from './core/passes/opt/fold-inlined-structs.js';
 import { smoothstepEqualEdges } from './core/backends/smoothstep-helper.js';
 
 export type { EmitPlugin, EmitOptions } from './core/emit.js';
@@ -211,9 +213,11 @@ const holdsAutoVars = (m: ModuleDecl): boolean =>
  *  wherever the inliner can, since that makes no second copy of its body. So `0` inlines only
  *  those, and `1` also takes a helper that does not raise the count. Omitted, it is unlimited.
  *
- *  It is not a size win. A helper called from several sites is duplicated at each. Duplicated
- *  text is not duplicated work: flattening is followed by a re-hoisting pass, so a value that
- *  several inlined copies derive from one argument is still computed once.
+ *  After the inlining it splits an object that only its fields are read from into one local for
+ *  each field, and folds the constants that are left. It is not a size win: a helper called from
+ *  several sites is duplicated at each, though a value the copies share is computed once. In
+ *  WGSL, as after any IR plugin that changes the module, a float constant that WGSL would
+ *  compute in another precision is read from a `let`.
  *
  *  It runs in the IR stage, so place it before {@link mangle} in the array. It is opt-in and
  *  not part of {@link obfuscate}, so no existing output moves.
@@ -248,7 +252,7 @@ export function inline(opts?: {
       const flat = inlineModule(m, opaque, { maxGrowth: opts?.maxGrowth, report: opts?.report });
       return flat === m || holdsAutoVars(m)
         ? flat
-        : settleConstExprs(smoothstepEqualEdges(flat, 'constant'));
+        : settleConstExprs(smoothstepEqualEdges(constFold(foldInlinedStructs(flat)), 'constant'));
     },
   };
 }
@@ -312,10 +316,13 @@ export function aliasTypes(opts?: { renames?: Map<string, string> }): EmitPlugin
 /** Pruning plugin: drops the declarations that the shipped text does not need. It has two parts.
  *
  *  In the IR stage it drops each module constant that no function, module variable or kept
- *  constant reads. A module keeps every constant when it has no entry point, a raw statement, or a
- *  global or function of the host, since text outside the module can then name one.
+ *  constant reads. As the text is assembled, after every IR stage, it leaves out of WGSL each
+ *  struct that no function, binding, variable, kept constant or kept struct names. The module
+ *  and `reflect()` keep it, so a text plugin does not find its name. A module keeps every
+ *  constant and struct when it has no entry point, a raw statement, or a global or function of
+ *  the host, since outside text can then name one. `emitModuleFragment` keeps every struct.
  *
- *  In the text stage it drops redundant forward prototypes, on GLSL ES 3.00.
+ *  In the text stage it also drops redundant forward prototypes, on GLSL ES 3.00 only.
  *
  *  A prototype is redundant exactly when the definition already declares the function at every
  *  one of its uses, which is decidable from the token stream, and those are the ones this
@@ -329,9 +336,6 @@ export function aliasTypes(opts?: { renames?: Map<string, string> }): EmitPlugin
  *  graph forces one. It earns its place on the GLSL the backend did not author: hand-written
  *  raw text, host-spliced fragments, and the backend's own fallback when it cannot sort, which
  *  a raw helper body triggers by hiding its calls from the IR walk.
- *
- *  The text stage is a no-op on WGSL, which resolves module-scope declarations out of order
- *  and has no prototype syntax at all.
  *
  *  Place it before {@link mangle}, so that a dropped constant takes no short name.
  *
@@ -353,23 +357,22 @@ export function prune(): EmitPlugin {
   return {
     name: 'prune-prototypes',
     transformIR: dropUnreadConstants,
+    declared: dropUnreadStructs,
     transformText: pruneRedundantPrototypes,
-  };
+  } satisfies DeclaringPlugin as EmitPlugin;
 }
 
 /** The standard production preset. It expands, in order, to
  *  `[prune(), mangle(opts), aliasTypes(opts), minify({ numbers: 'f32' })]`: drop the unread
- *  constants and the redundant GLSL prototypes, rename the authored vocabulary, shorten the type vocabulary
- *  mangling may not rename, then compact the text with f32-exact literal re-spelling. Spread
- *  it into a `plugins` array, and pair it with `parens: 'minimal'` for the smallest shipped
- *  shader.
+ *  constants and structs and the redundant GLSL prototypes, rename the authored vocabulary,
+ *  shorten the type names mangling may not rename, then compact the text with f32-exact
+ *  literals. Pair it with `parens: 'minimal'` for the smallest shipped shader.
  *
- *  Plugins fire in two stages. Every plugin's `transformIR` runs, in array order, before the
- *  module is assembled into text, and then every plugin's `transformText` runs, in array
- *  order, over that text. So the IR stages of {@link inline}, {@link prune} and {@link mangle} compose
- *  in the order you list them and always run ahead of the text stages of {@link prune},
- *  {@link aliasTypes} and {@link minify}, which compose in array order among themselves.
- *  Putting `inline()` in front of the spread is therefore enough to order it correctly.
+ *  Plugins fire in two stages. First every plugin's `transformIR` runs, in array order, then
+ *  `minify` writes short constants, and the module is assembled into text. After that, every
+ *  plugin's `transformText` runs over the text, in array order. So {@link inline}, {@link prune}
+ *  and {@link mangle} act on the IR in the order you list them, ahead of every text stage, and
+ *  `inline()` in front of the spread is ordered correctly.
  *
  *  Exported from `typeshade/emit-prod`.
  *
