@@ -1,4 +1,5 @@
 import type { Expression } from 'typescript/ast';
+import { isUndefinedLiteral } from '../optional/syntax.js';
 import type { Stores } from './clearing.js';
 
 export type Narrowing =
@@ -60,6 +61,9 @@ export interface Target {
 }
 
 export const NO_FACTS: Facts = { t: new Map(), f: new Map() };
+
+export const assigned = (e: Expression): Narrowing =>
+  isUndefinedLiteral(e) ? 'absent' : { sources: [e] };
 
 const same = (a: Narrowing, b: Narrowing): boolean =>
   a === b ||

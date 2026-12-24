@@ -7,8 +7,10 @@ import {
   rawRead,
 } from './bindings.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import type { BinaryExpression, Expression, Identifier, Node, SourceFile } from 'typescript/ast';
+import { SyntaxKind } from 'typescript/ast';
+import type { BinaryExpression, Identifier, Node, SourceFile } from 'typescript/ast';
 import {
+  isBinaryExpression,
   isElementAccessExpression,
   isParenthesizedExpression,
   isPropertyAccessExpression,
@@ -85,21 +87,38 @@ function refuseWrittenIndex(
   }
 }
 
+function takesTheState(node: BinaryExpression, contextual: ShaderType | undefined): boolean {
+  if (optionalInner(contextual) !== undefined) return true;
+  let at: Node = node;
+  while (isParenthesizedExpression(at.parent)) at = at.parent;
+  const up = at.parent;
+  return (
+    isBinaryExpression(up) &&
+    up.operatorToken.kind === SyntaxKind.QuestionQuestionToken &&
+    up.left === at
+  );
+}
+
 function lowerRight(
-  right: Expression,
+  node: BinaryExpression,
   inner: ShaderType,
   contextual: ShaderType | undefined,
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  const { right } = node;
   const name = optionalBindingOf(right, scope);
   if (
     name !== undefined &&
     narrowedStateOf(sourceFile, skipParens(right) as Identifier, name.type) !== 'present'
   )
     return rawRead(name);
-  if (isMemberPath(right)) return scope.lower.expression(right, sourceFile, scope, diagnostics);
+  if (isMemberPath(right)) {
+    const read = scope.lower.expression(right, sourceFile, scope, diagnostics);
+    if (read === undefined || !takesTheState(node, contextual)) return read;
+    return staleField(read, right, sourceFile) ?? read;
+  }
   const literal = absentLiteral(right);
   const context =
     literal !== undefined
@@ -140,7 +159,7 @@ function heldOrRight(
   const lower = (): Expr | undefined => {
     const mark = scope.hoistMark();
     const right = stale
-      ? lowerRight(node.right, held.type, contextual, sourceFile, scope, said)
+      ? lowerRight(node, held.type, contextual, sourceFile, scope, said)
       : scope.lower.expression(node.right, sourceFile, scope, said, held.type);
     const setup = scope.takeHoisted(mark);
     if (right === undefined || said.some((d) => d.category === 'error')) return undefined;
@@ -195,7 +214,7 @@ export function lowerNullish(
   const v = once(left, node.left, sourceFile, scope, diagnostics);
   if (v === undefined) return undefined;
   const rightMark = scope.hoistMark();
-  let right = lowerRight(node.right, inner, contextual, sourceFile, scope, diagnostics);
+  let right = lowerRight(node, inner, contextual, sourceFile, scope, diagnostics);
   const rightSetup = scope.takeHoisted(rightMark);
   if (right === undefined) return undefined;
   right = retargetIntLitCtx(right, node.right, inner);

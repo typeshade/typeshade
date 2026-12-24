@@ -64,6 +64,22 @@ describe('?? on a field that was narrowed and then cleared takes the right side 
       `${CLEARS}${SET}let s = 0.; for (let i = 0; i < 3; i++) { s = s * 10. + (w.o ?? new V()).v; if (i == 1) { cl(); } } return s;`,
     ],
     [
+      'a loop that clears it itself',
+      `${SET}let s = 0.; for (let i = 0; i < 3; i++) { s = s * 10. + (w.o ?? new V()).v; w.o = undefined; } return s;`,
+    ],
+    [
+      'a call to the left in the same expression',
+      `${CLEARS}${SET}return cl() * 10. + (w.o ?? new V()).v;`,
+    ],
+    [
+      'the right side of an earlier ??',
+      `${CLEARS}const cp = (): void => { w.p = undefined; }; w.p = 2.; cp(); ${SET}return (w.p ?? cl()) * 10. + (w.o ?? new V()).v;`,
+    ],
+    [
+      'a function that a parameter holds',
+      `${CLEARS}const go = (f: () => f32): f32 => f(); ${SET}go(cl); ${READ}`,
+    ],
+    [
       'a holder that a closure replaces',
       'const g = new H(); const cl = (): void => { g.w = new W(); g.w.o = undefined; }; g.w.o = new V(); g.w.o.v = 2.; cl(); return (g.w.o ?? new V()).v;',
     ],
@@ -95,6 +111,10 @@ describe('?? on a field that was narrowed and then cleared takes the right side 
   for (const tail of [
     'return w.p ?? w.e ?? 11.;',
     'return pa(w.p ?? w.e);',
+    'w.e = 6.; const c2 = (): void => { w.e = undefined; }; c2(); return w.p ?? w.e ?? 11.;',
+    'w.e = 6.; const c2 = (): void => { w.e = undefined; }; c2(); return (w.p ?? w.e) ?? 11.;',
+    'w.e = 6.; const c2 = (): void => { w.q = 0.; }; c2(); const r: f32 = w.p ?? w.e; return r;',
+    'w.e = 6.; const c2 = (): void => { w.e = undefined; }; c2(); return pa(w.p ?? w.e);',
     'const k = w.p ?? undefined; return k ?? 5.;',
     'return (w.p!) ?? 19.;',
     'return (w.p as f32) ?? 19.;',

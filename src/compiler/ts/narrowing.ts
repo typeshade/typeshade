@@ -77,6 +77,7 @@ import {
   set,
   apply,
   afterStores,
+  assigned,
   refined,
   sameStates,
   type Narrowing,
@@ -213,7 +214,8 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
       const t = trackedOf(id);
       if (t === null || s === null) return;
       const n = s.get(t);
-      if (n !== undefined) result.set(id, n);
+      if (n === undefined) result.delete(id);
+      else result.set(id, n);
     };
 
     const stored = (e: Node, s: State): State =>
@@ -239,9 +241,6 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
       }
       return after;
     };
-
-    const assigned = (e: Expression): Narrowing =>
-      isUndefinedLiteral(e) ? 'absent' : { sources: [e] };
 
     const expr = (e: Node | undefined, s: State): State => {
       if (e === undefined || s === null) return s;
