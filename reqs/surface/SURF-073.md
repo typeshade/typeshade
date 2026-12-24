@@ -3,7 +3,7 @@ active: true
 derived: false
 level: 73
 links:
-- RULE-1120: PBjrVhU8b0RAFAQ5eTcoetjxh-XvYs2bnH5hXiUXI6o=
+- RULE-1120: hvNdyDTBMZV47wZ_WhMYrAN6_uQaNsz7-pDYjXMmNiM=
 normative: true
 ref: ''
 reviewed: pk4tXjGy_fKmgbccrUyfxEFRoEYK9lzrXMYFHh6FuJM=
