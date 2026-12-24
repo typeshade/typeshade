@@ -2,7 +2,6 @@
 
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
 import type {
-  BindingName,
   CallExpression,
   Expression,
   FunctionLikeDeclaration,
@@ -17,13 +16,11 @@ import {
   isArrowFunction,
   isAsExpression,
   isBinaryExpression,
-  isBindingElement,
   isBlock,
   isBreakStatement,
   isCallExpression,
   isClassDeclaration,
   isClassExpression,
-  isClassLikeDeclaration,
   isConditionalExpression,
   isConstructorDeclaration,
   isContinueStatement,
@@ -67,6 +64,8 @@ import { writesArgument } from './object-reference/written.js';
 import { isUndefinedLiteral, optionalTestOperand, writesUndefinedUnion } from './optional.js';
 import { isShorthandProperty } from './syntax/shorthand-property.js';
 import { assignedNames, pathText, rootOf, skipParens } from './narrowing/paths.js';
+import { declarePattern } from './narrowing/declare-pattern.js';
+import { writingMethods } from './narrowing/writing-methods.js';
 import { fileRunTable } from './source-file/run-state.js';
 import {
   pathOf,
@@ -108,52 +107,6 @@ export function narrowingAt(
     tables.set(sourceFile, table);
   }
   return table.get(id);
-}
-
-function writingMethods(sourceFile: SourceFile): ReadonlySet<string> {
-  const out = new Set<string>();
-  const writesThis = (body: Node): boolean => {
-    let found = false;
-    const visit = (n: Node): void => {
-      if (found) return;
-      if (isArrowFunction(n) || isFunctionExpression(n) || isFunctionDeclaration(n)) return;
-      const target = isBinaryExpression(n)
-        ? n.operatorToken.kind >= SyntaxKind.FirstAssignment &&
-          n.operatorToken.kind <= SyntaxKind.LastAssignment
-          ? n.left
-          : undefined
-        : (isPrefixUnaryExpression(n) || isPostfixUnaryExpression(n)) &&
-            (n.operator === SyntaxKind.PlusPlusToken || n.operator === SyntaxKind.MinusMinusToken)
-          ? n.operand
-          : undefined;
-      if (target !== undefined) {
-        let x = skipParens(target);
-        while (isPropertyAccessExpression(x) || isElementAccessExpression(x)) {
-          x = skipParens(x.expression);
-        }
-        if (x.kind === SyntaxKind.ThisKeyword) {
-          found = true;
-          return;
-        }
-      }
-      n.forEachChild(visit);
-    };
-    visit(body);
-    return found;
-  };
-  const visit = (n: Node): void => {
-    if (isClassLikeDeclaration(n)) {
-      for (const m of n.members) {
-        if (isMethodDeclaration(m) && m.body !== undefined && writesThis(m.body)) {
-          out.add(m.name.getText(sourceFile));
-        }
-        if (isSetAccessorDeclaration(m)) out.add(m.name.getText(sourceFile));
-      }
-    }
-    n.forEachChild(visit);
-  };
-  visit(sourceFile);
-  return out;
 }
 
 function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
@@ -610,18 +563,4 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
   };
   visit(sourceFile);
   return result;
-}
-
-function declarePattern(
-  pattern: BindingName,
-  into: Map<string, Tracked | null>,
-  isConst: boolean,
-): void {
-  const each = (n: Node): void => {
-    if (isBindingElement(n) && n.name !== undefined && isIdentifier(n.name)) {
-      into.set(n.name.text, { name: n.name.text, isConst });
-    }
-    n.forEachChild(each);
-  };
-  each(pattern);
 }
