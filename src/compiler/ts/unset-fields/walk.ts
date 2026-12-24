@@ -16,8 +16,9 @@ import {
   type Shape,
   type Unset,
 } from './shape.js';
+import { Entries } from './entries.js';
 import { State } from './state.js';
-import { splitFor, touchedFields, type Touched } from './touched-fields.js';
+import { restored, splitFor, touchedFields, type Touched } from './touched-fields.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
 
@@ -50,8 +51,7 @@ export interface Effect {
   readonly state: State;
 }
 
-const MOST_TURNS = 32;
-const MOST_ENTRIES_OF_A_BODY = 64;
+const MOST_TURNS = 1024;
 
 const isGenerated = (f: FuncDecl): boolean => f.span === undefined;
 
@@ -62,23 +62,13 @@ export class UnsetWalk {
   private meetsRunning = false;
   private hasChanged = false;
   private touched: ReadonlyMap<string, Touched> | undefined;
-  private readonly entries = new Map<string, { seen: Set<string>; args: readonly Shape[] }>();
+  private readonly entries = new Entries();
 
   constructor(
     private readonly byName: ReadonlyMap<string, FuncDecl>,
     private readonly rules: ObjectRules,
     private readonly keepers?: ReadonlySet<string>,
   ) {}
-
-  private settledArguments(f: FuncDecl, handed: readonly Shape[]): readonly Shape[] {
-    const given = f.params.map((_, i) => handed[i] ?? 'set');
-    const { seen, args } = this.entries.get(f.name) ?? { seen: new Set<string>(), args: given };
-    const joined = given.map((a, i) => either(a, args[i]!));
-    const isBeyond = seen.size >= MOST_ENTRIES_OF_A_BODY;
-    if (!isBeyond) seen.add(given.map(keyOf).join());
-    this.entries.set(f.name, { seen, args: joined });
-    return isBeyond ? joined : given;
-  }
 
   settle(f: FuncDecl): Effect {
     for (let round = 0; ; round++) {
@@ -92,9 +82,9 @@ export class UnsetWalk {
   }
 
   private run(f: FuncDecl, object: string, handed: readonly Shape[] = [], caller?: State): Effect {
-    const args = this.settledArguments(f, handed);
+    const args = this.entries.argumentsOf(f, handed);
     const params = f.params.map((p, i) => [p.name, args[i]!] as const);
-    const state = State.entering(params, caller);
+    const state = State.entering(params, caller, this.touchedBy(f).names);
     const start = this.rules.startOf(f, object);
     const levels = this.rules.levelsOf(f);
     const isPlain =
@@ -149,6 +139,11 @@ export class UnsetWalk {
     this.known.set(key, effect);
     this.running.delete(key);
     return effect;
+  }
+
+  private touchedBy(f: FuncDecl): Touched {
+    this.touched ??= touchedFields(this.byName);
+    return this.touched.get(f.name)!;
   }
 
   private refuse(s: Shape, at: SourceSpan | undefined): Shape {
@@ -221,8 +216,7 @@ export class UnsetWalk {
     const isWhole = this.rules.isWhole(fr.f, callee);
     const object = isWhole ? callee.name : fr.object;
     if (args[0] !== undefined) this.rules.refuseMember(callee, args[0], fr.span);
-    this.touched ??= touchedFields(this.byName);
-    const touched = this.touched.get(callee.name)!;
+    const touched = this.touchedBy(callee);
     const handed = args.map((arg) => splitFor(touched, arg));
     const { value, state } = this.run(
       callee,
@@ -232,11 +226,12 @@ export class UnsetWalk {
     );
     st.takeGlobalsOf(state);
     callee.params.forEach((p, i) => {
-      if (p.mode !== 'inout') return;
+      if (p.mode !== 'inout' || isUnset(this.placeOf(e.args[i]!, st))) return;
       this.write(e.args[i]!, withParts(state.read(p.name), handed[i]!.kept), st, fr);
     });
     fr.span = outer;
-    return isWhole ? this.rules.finished(value) : value;
+    const given = restored(touched, value, handed);
+    return isWhole ? this.rules.finished(given) : given;
   }
 
   private noteSet(target: Expr, value: Shape, st: State): void {

@@ -305,3 +305,66 @@ export function t(x: f32): f32 { return new A(x).t; }`;
     bothRefuse(program(members, 'new A(x).t'), 'TS8035', says());
   });
 });
+
+describe('a call through a field with no value, and one that gives its object back', () => {
+  const parts =
+    'class I { j: f32 = 5.; k: f32 = 2.; add(v: f32): void { this.k += v; } set kk(v: f32) { this.k = v; } }\n' +
+    'function inc(a: array<f32, 2>, q: f32): void { a[0] += q; }';
+
+  it.each([
+    [
+      'i',
+      't: f32; i: I; constructor(q: f32) { this.i.add(q); this.t = this.i.k; this.i = new I(); }',
+    ],
+    [
+      'i',
+      't: f32; i: I; constructor(q: f32) { this.i.kk = q; this.t = this.i.j; this.i = new I(); }',
+    ],
+    [
+      'i',
+      't: f32; i: I; constructor(q: f32) { this.m(q); this.t = this.i.k; this.i = new I(); } m(q: f32): void { this.i.add(q); }',
+    ],
+    [
+      'a',
+      't: f32; a: array<f32, 2>; constructor(q: f32) { inc(this.a, q); this.t = this.a[0]; this.a = [q, q]; }',
+    ],
+  ])('refuses each read of %s that stands before its value: %s', (field, members) => {
+    const { compiler, editor } = bothHalves(program(members, 'new A(x).t', parts));
+    const sentence = `typeshade TS8035: ${says(field)}`;
+    expect(compiler).toEqual([sentence, sentence]);
+    expect(editor).toEqual(compiler);
+  });
+
+  it.each([
+    'k0(): A { return this.k1(); } k1(): A { return this; }',
+    'k0(): A { return id(this); }',
+    'k0(): A { if (this.t > 1.) { return id(this); } return this; }',
+  ])('keeps the fields that the call does not name: %s', (methods) => {
+    const members = `t: f32 = 0.; f: f32; constructor(q: f32) { this.t = this.k0().f; this.f = q; } ${methods}`;
+    bothRefuse(program(members, 'new A(x).t'), 'TS8035', says('f'));
+    const after = `t: f32 = 0.; f: f32; constructor(q: f32) { this.f = q; this.t = this.k0().f; } ${methods}`;
+    takesAsTypeScript(program(after, 'new A(x).t'), 't', [2], 2);
+  });
+
+  it('follows a module variable through the calls that name it', () => {
+    const source = `"use typeshade";
+let g: A;
+let h: A;
+class A {
+  t: f32;
+  f: f32;
+  constructor(q: f32) { this.k(); move(); this.t = rd(); this.f = q; }
+  k(): void { g = { ...this }; }
+}
+function move(): void { h = g; }
+function rd(): f32 { return inner(); }
+function inner(): f32 { return h.f; }
+export function t(x: f32): f32 { return new A(x).t; }`;
+    bothRefuse(
+      source,
+      'TS8035',
+      `This reads "f" through "h", which was given the object while the constructor of "A" ran, ` +
+        `before "f" had a value. Give "h" the object after its construction.`,
+    );
+  });
+});
