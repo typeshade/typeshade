@@ -126,12 +126,13 @@ Hit Scene_raymarch_fs_i20_self_scene_Renderer_trace_i18_shadowRay(float maxDista
     bool _ifc3 = (_i13_groundDistance < _i13_closestDistance);
     _i13_closestDistance = mix(_i13_closestDistance, _i13_groundDistance, _ifc3);
     _i13_closestObjectIndex = (_ifc3 ? 3 : _i13_closestObjectIndex);
-    Hit _i13ret = Hit(_i13_closestDistance, _i13_closestObjectIndex);
-    if ((_i13ret.distance < SURFACE_EPSILON)) {
-      objectIndex = _i13ret.objectIndex;
+    float _i13ret_distance = _i13_closestDistance;
+    int _i13ret_objectIndex = _i13_closestObjectIndex;
+    if ((_i13ret_distance < SURFACE_EPSILON)) {
+      objectIndex = _i13ret_objectIndex;
       return Hit(distance_, objectIndex);
     }
-    distance_ = (distance_ + _i13ret.distance);
+    distance_ = (distance_ + _i13ret_distance);
     if ((distance_ > maxDistance)) {
       break;
     }
@@ -165,12 +166,13 @@ Hit Scene_raymarch_fs_i20_self_scene_Renderer_trace_ray(float maxDistance) {
     bool _ifc3 = (_i13_groundDistance < _i13_closestDistance);
     _i13_closestDistance = mix(_i13_closestDistance, _i13_groundDistance, _ifc3);
     _i13_closestObjectIndex = (_ifc3 ? 3 : _i13_closestObjectIndex);
-    Hit _i13ret = Hit(_i13_closestDistance, _i13_closestObjectIndex);
-    if ((_i13ret.distance < SURFACE_EPSILON)) {
-      objectIndex = _i13ret.objectIndex;
+    float _i13ret_distance = _i13_closestDistance;
+    int _i13ret_objectIndex = _i13_closestObjectIndex;
+    if ((_i13ret_distance < SURFACE_EPSILON)) {
+      objectIndex = _i13ret_objectIndex;
       return Hit(distance_, objectIndex);
     }
-    distance_ = (distance_ + _i13ret.distance);
+    distance_ = (distance_ + _i13ret_distance);
     if ((distance_ > maxDistance)) {
       break;
     }

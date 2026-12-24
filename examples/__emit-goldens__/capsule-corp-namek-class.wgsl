@@ -1389,8 +1389,8 @@ fn _spec0_SDF_polarY_into(_dst: ptr<function, _spec1_result>, angle: f32, radius
   let shifted = (angle - offset);
   let index = floor(((shifted / sector) + 0.5));
   let localAngle = (shifted - (index * sector));
-  var _spec2_returned: PolarResult = PolarResult(vec3<f32>((radius * sin(localAngle)), y, (radius * cos(localAngle))), index);
-  (*_dst) = _spec1_result(_spec2_returned.point);
+  let _spec2_returned_point = vec3<f32>((radius * sin(localAngle)), y, (radius * cos(localAngle)));
+  (*_dst) = _spec1_result(_spec2_returned_point);
 }
 
 fn _flow3_shared(_flow0_input: vec2<f32>, _flow1_input: vec2<f32>, _flow2_input: vec2<f32>) -> vec2<f32> {

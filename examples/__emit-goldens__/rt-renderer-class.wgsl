@@ -134,13 +134,14 @@ fn Scene_raymarch_into(_dst: ptr<function, Hit>, self_: ptr<function, Scene>, ra
     let _ifc3 = (_i13_groundDistance < _i13_closestDistance);
     _i13_closestDistance = select(_i13_closestDistance, _i13_groundDistance, _ifc3);
     _i13_closestObjectIndex = select(_i13_closestObjectIndex, 3, _ifc3);
-    var _i13ret: Hit = Hit(_i13_closestDistance, _i13_closestObjectIndex);
-    if ((_i13ret.distance < SURFACE_EPSILON)) {
-      objectIndex = _i13ret.objectIndex;
+    let _i13ret_distance = _i13_closestDistance;
+    let _i13ret_objectIndex = _i13_closestObjectIndex;
+    if ((_i13ret_distance < SURFACE_EPSILON)) {
+      objectIndex = _i13ret_objectIndex;
       (*_dst) = Hit(distance_, objectIndex);
       return;
     }
-    distance_ = (distance_ + _i13ret.distance);
+    distance_ = (distance_ + _i13ret_distance);
     if ((distance_ > maxDistance)) {
       break;
     }

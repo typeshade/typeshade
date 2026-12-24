@@ -3285,7 +3285,7 @@ import { mangle, minify, obfuscate } from 'typeshade/emit-prod'
 const renames = new Map<string, string>()
 const wgsl = emitModule(m, { plugins: [mangle({ renames }), minify()] })
 
-// obfuscate() is the standard preset: [mangle, prune, aliasTypes, minify]
+// obfuscate() is the standard preset: [prune, mangle, aliasTypes, minify]
 const vs = emitGlslModule(m, 'vertex', { plugins: obfuscate() })
 const fs = emitGlslModule(m, 'fragment', { parens: 'minimal', plugins: obfuscate() })
 ```
@@ -3353,10 +3353,11 @@ type names, so `mangle()` may not touch them and they are the largest category l
 mangling. A spelling that would not pay for its own declaration is skipped. It reports
 type to alias into the same `renames` map.
 
-`prune()` drops GLSL forward prototypes whose definition already declares the function at
-each of its uses, and keeps every other one. It is a no-op on WGSL. The GLSL backend
-emits a prototype only where the call graph forces one, so reach for this on GLSL the
-backend did not author, such as a fragment a host splices in.
+`prune()` drops the module constants that nothing reads. From the WGSL text it also leaves out a
+struct that no statement or declaration names, such as the struct of an object the optimizer
+split into locals. `reflect()` still lists it. On GLSL it drops a forward prototype whose
+definition already declares the function at each of its uses. A module with no entry point, a
+raw statement, or a global or function of the host keeps every constant and struct.
 
 ```ts
 import { aliasTypes, minify, minifyShaderText, prune } from 'typeshade/emit-prod'
@@ -3456,9 +3457,11 @@ the function alone.
 
 So after `obfuscate()`, `reflect()` of the shipped module equals `reflect()` of the module you
 tested. `inline()` can remove such a function, and then the parameter is `uv` again. The cost is
-that the name of a struct only your helper functions use is readable in the shipped text. The
-example corpus ships 1.1% more characters for it, and a small shader with several such
-structs grows by more.
+that the name of a struct only your helper functions use is readable in the shipped text, while
+some function still names it. The example corpus ships 1.1% more characters for it, and a small
+shader with several such structs grows by more. In WGSL, a float constant that an IR plugin
+leaves can be read from a `let` named `_c0`, `_c1` and so on. The compiler makes that name after
+`mangle()` has run, so it holds no authored name and the `renames` map does not list it.
 
 ```ts
 const renames = new Map<string, string>()

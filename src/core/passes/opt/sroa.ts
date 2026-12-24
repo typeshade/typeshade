@@ -7,6 +7,7 @@ import { eachExpr } from '../../ir/visit.js';
 import { mapExpr } from './ir-transform.js';
 import { bodyHasRaw, collectMutatedRoots } from './expr-utils.js';
 import { eachBlockStmt, eachBodyExpr, rewriteBlocks } from './sroa/blocks.js';
+import { takeName } from './sroa/take-name.js';
 
 const MAX_ELEMENTS = 16;
 
@@ -97,11 +98,7 @@ function splitFunction(m: ModuleDecl, f: FuncDecl, writes: ReturnType<typeof fnW
   for (const [name, split] of found) {
     const parts: string[] = [];
     for (let k = 0; k < split.size; k++) {
-      let candidate = splitName(name, k);
-      if (taken.has(candidate)) candidate = `${candidate}_e`;
-      while (taken.has(candidate)) candidate = `${candidate}e`;
-      taken.add(candidate);
-      parts.push(candidate);
+      parts.push(takeName(splitName(name, k), taken));
     }
     names.set(name, parts);
   }

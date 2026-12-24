@@ -17,7 +17,7 @@
   "src/core/builtins/coredef.ts": 721,
   "src/core/cpu-codegen.ts": 1908,
   "src/core/debug/interp.ts": 611,
-  "src/core/emit.ts": 756,
+  "src/core/emit.ts": 755,
   "src/core/fuse-entry.ts": 874,
   "src/core/fuse-group.ts": 498,
   "src/core/fuse-record.ts": 583,
