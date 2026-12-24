@@ -6,13 +6,14 @@ import type { CompareFunction } from './program.js';
 import type { RhiDevice, RhiTexture, RhiTextureUsage, RhiTextureView } from '../rhi/rhi.js';
 import { DEVICE_VIEW } from '../core/host-entry.js';
 import { kernelQueue } from '../core/resident.js';
-import { planWrite, textureTarget, type TextureShape } from '../core/texture-write.js';
+import { textureTarget, type TextureShape } from '../core/texture-write.js';
 import { refuseUnknownTextureKey } from './option-keys.js';
 import { textureGpus } from '../core/device-mismatch.js';
 import { layoutOf, type Layout } from './texture-layout.js';
 import { checkResize, mipLevelCountOf } from './texture-mips.js';
 import { shapeOf } from './texture-shape.js';
-import { generateMipmapsNow } from './texture-mipmaps.js';
+import { partFor } from './parts.js';
+import './parts/all.js';
 import { textureView } from './texture-view.js';
 import { compressedFormatOf } from '../rhi/compressed/formats.js';
 
@@ -304,7 +305,7 @@ export class TextureImpl implements Texture {
       throw new TypeError(
         'generateMipmaps(): the texture was destroyed; make a new one with device.texture().',
       );
-    generateMipmapsNow(
+    partFor('mipmaps', 'generateMipmaps()').now(
       this.device,
       () => this.#gpu,
       (error) => (this.#failure ??= { error }),
@@ -332,19 +333,13 @@ export class TextureImpl implements Texture {
       throw new TypeError(
         'write(): the texture was destroyed; make a new one with device.texture().',
       );
-    const { bytes, region } = planWrite(this.#shape(), data, options);
-    const gpu = this.#gpu;
-    if (!kernelQueue.busy()) {
-      this.device.writeTexture(gpu, bytes, region);
-      return;
-    }
-    const copy = bytes.slice();
-    void kernelQueue.run(async () => {
-      try {
-        this.device.writeTexture(gpu, copy, region);
-      } catch (err) {
-        this.#failure ??= { error: err };
-      }
+    partFor('textureWrite', 'write()').now({
+      shape: this.#shape(),
+      data,
+      options,
+      device: this.device,
+      texture: this.#gpu,
+      fail: (error) => (this.#failure ??= { error }),
     });
   }
 

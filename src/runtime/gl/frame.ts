@@ -6,7 +6,8 @@ import { recordPass } from '../gl-draw/record-pass.js';
 import { GlTextureImpl } from '../gl-draw/texture.js';
 import type { Texture } from '../resources.js';
 import { mipmapTexture } from '../texture-mipmaps.js';
-import { checkMipmaps, recordMipmaps } from '../../rhi/mipmaps/generate.js';
+import { partFor } from '../parts.js';
+import '../parts/all.js';
 
 const abandoned = new FinalizationRegistry<(() => void)[]>((releases) => {
   for (const release of releases) release();
@@ -72,10 +73,11 @@ export class GlFrameImpl implements Frame {
       rhi,
       (t): t is GlTextureImpl => t instanceof GlTextureImpl,
     );
-    checkMipmaps(rhi, own.handle);
+    const mipmaps = partFor('mipmaps', 'generateMipmaps()');
+    mipmaps.check(rhi, own.handle);
     this.record(async () => {
       const encoder = rhi.createCommandEncoder();
-      recordMipmaps(rhi, encoder, own.handle);
+      mipmaps.record(rhi, encoder, own.handle);
       await rhi.submit([encoder]);
     }, []);
   }

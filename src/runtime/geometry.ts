@@ -5,7 +5,9 @@ import { at } from '../core/overrides.js';
 import { describe } from '../core/host-entry.js';
 import { residentState } from '../core/resident.js';
 import type { RhiRenderPass } from '../rhi/rhi.js';
-import { checkIndirectGeometry, drawRecord, type DrawSite } from './indirect-geometry.js';
+import type { DrawSite } from './indirect-geometry.js';
+import { partFor } from './parts.js';
+import './parts/all.js';
 import type { ProgramImpl } from './program.js';
 
 /** What a draw draws: `count` vertices (or indices), `instances` times, from the vertex buffer
@@ -199,7 +201,8 @@ export function checkGeometry(
   vertexStride?: number,
   draw?: DrawSite,
 ): void {
-  if (isIndirect(geometry)) return checkIndirectGeometry(geometry, entry, draw);
+  if (isIndirect(geometry))
+    return partFor('indirect', 'geometry.indirect').check(geometry, entry, draw);
   checkGeometryCount(entry, geometry);
   const direct = geometry as DirectGeometry;
   checkOffsets(direct);
@@ -241,6 +244,6 @@ export function drawDirect(pass: RhiRenderPass, geometry: DirectGeometry): void 
 }
 
 export function drawGeometry(pass: RhiRenderPass, geometry: Geometry, program: ProgramImpl): void {
-  if (isIndirect(geometry)) drawRecord(pass, geometry, program);
+  if (isIndirect(geometry)) partFor('indirect', 'geometry.indirect').draw(pass, geometry, program);
   else drawDirect(pass, geometry);
 }
