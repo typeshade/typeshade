@@ -232,11 +232,11 @@ export class UnsetWalk {
     return isWhole ? withoutTags(this.rules.finished(given), object) : given;
   }
 
-  private noteSet(target: Expr, value: Shape, st: State): void {
+  private noteSet(target: Expr, value: Shape, st: State, isCopy = false): void {
     if (this.keepers !== undefined || target.op !== 'member' || isUnset(value)) return;
     const { base } = target;
     const holder = this.placeOf(base, st);
-    for (const at of levelsOn(holder)) this.rules.noteWrite(at, target.field);
+    if (!isCopy) for (const at of levelsOn(holder)) this.rules.noteWrite(at, target.field);
     const before = isUnset(holder) ? 'set' : partOf(holder, target.field);
     if (!isUnset(before)) return;
     reasonsOf(before).forEach((reason) => this.rules.noteSet(reason));
@@ -318,7 +318,7 @@ export class UnsetWalk {
           (this.copiesSuper(target, expr.base, st, fr) || isGenerated(fr.f));
         const value = isCopy ? this.member(expr, st, fr) : this.read(expr, st, fr);
         const isKept = target.op === 'varref' && !st.hasLocal(target.name);
-        this.noteSet(target, value, st);
+        this.noteSet(target, value, st, isCopy);
         this.write(target, isKept ? keptIn(target.name, value) : value, st, fr);
         if (!isCopy) this.markCopies(target, st, fr);
         return true;

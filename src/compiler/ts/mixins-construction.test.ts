@@ -105,6 +105,16 @@ describe('a field that a mixin initializer sets and the class declares again (#3
     );
   });
 
+  it('is taken where the copy of the base leaves an optional field without a value', () => {
+    const classes = [
+      'abstract class A { b: f32 = 0.; abstract d?: f32; constructor() { this.b = 2.; } }',
+      mixin('M', 'e: f32 = 1.;'),
+      'class D extends M(A) { d?: f32; constructor() { super(); } }',
+    ];
+    const { compiler } = bothHalves(program(classes, 'new D().e'));
+    expect(compiler).toEqual([]);
+  });
+
   it.each([
     ['its declaration', 'd: f32 = 4.;', 4],
     ['the constructor', 'd: f32; constructor() { super(); this.d = 3.; }', 3],
@@ -169,6 +179,20 @@ describe('a variable that keeps an object under construction (#3237)', () => {
   it('is refused where a child of the object holds it', () => {
     bothRefuse(
       program(child('this.c = new C(this); this.b = 5.;'), parent),
+      'TS8035',
+      `This reads "b" of an object that one of its own fields kept while the constructor of "D" ` +
+        `ran, before it set "b". Set "b" before the field is given the object.`,
+    );
+  });
+
+  it('is refused where the constructor of the base keeps the object in its own field', () => {
+    const classes = [
+      'class Z { b: f32 = 0.; }',
+      'class A extends Z { o: Z; constructor() { super(); this.o = this; } }',
+      'class D extends A { constructor() { super(); this.b = 5.; } }',
+    ];
+    bothRefuse(
+      program(classes, 'new D().o.b'),
       'TS8035',
       `This reads "b" of an object that one of its own fields kept while the constructor of "D" ` +
         `ran, before it set "b". Set "b" before the field is given the object.`,

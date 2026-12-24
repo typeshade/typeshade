@@ -176,7 +176,7 @@ const withoutOwn = (part: Shape): Shape =>
   isUnset(part) ? mapReasons(part, (reason) => (reason.isOwn === true ? 'set' : reason)) : part;
 
 const onlyOwn = (part: Shape): Shape =>
-  isUnset(part) ? mapReasons(part, (reason) => (reason.isOwn === true ? reason : 'set')) : 'set';
+  isUnset(part) ? mapReasons(part, (reason) => (reason.isOwn === true ? reason : 'set')) : part;
 
 const mayBeSet = (part: Shape, setEarly: ReadonlySet<string>): boolean =>
   !isUnset(part) || reasonsOf(part).some(({ unset, isOwn }) => !isOwn && setEarly.has(unset));
