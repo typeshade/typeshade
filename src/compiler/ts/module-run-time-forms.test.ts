@@ -94,13 +94,17 @@ const L = K * 2;
     expect(result.wgsl).toContain('let _k_K = pow(abs(-2.0), _c');
     expect(result.wgsl).toContain('let _k_L = (_k_K * 2.0);');
     expect(result.wgsl).not.toContain('const L');
-    const written = bothTake(`"use typeshade";
-const K: f32 = (-2.) ** 2.;
+  });
+
+  it('has its folded value where the first constant is a value of written numbers', () => {
+    const textOf = (value: string): string | undefined =>
+      bothTake(`"use typeshade";
+const K: f32 = ${value};
 const L = K * 2;
 @fragment export function fs(uv: location<0, vec2>): vec4 { return vec4(L, 0., 0., 1.); }
-`).result;
-    expect(written.wgsl).toContain('const K: f32 = 4.0;');
-    expect(written.wgsl).toContain('const L: f32 = (K * 2.0);');
+`).result.wgsl;
+    expect(textOf('(-2.) ** 2.')).toContain('const L: f32 = 8.0;');
+    expect(textOf('(-2.) ** 2.')).toBe(textOf('4.'));
   });
 });
 

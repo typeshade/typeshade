@@ -2,24 +2,43 @@ import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import { superCopyOf } from '../lower/class-methods/construction-marks.js';
-import { ELEMENT, either, isUnset, keyOf, partOf, partsOf, withPart, type Shape } from './shape.js';
+import {
+  ELEMENT,
+  either,
+  isUnset,
+  keptIn,
+  reasonsOf,
+  keyOf,
+  partOf,
+  partsOf,
+  withPart,
+  withParts,
+  type Shape,
+  type Unset,
+} from './shape.js';
+import { Entries } from './entries.js';
 import { State } from './state.js';
+import { restored, splitFor, touchedFields, type Touched } from './touched-fields.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
 
 export interface ObjectRules {
   readonly fieldsOf: (struct: string) => readonly string[] | undefined;
-  readonly startOf: (f: FuncDecl) => Shape | undefined;
-  readonly afterSuper: (caller: FuncDecl, callee: FuncDecl, made: Shape) => Shape;
+  readonly startOf: (f: FuncDecl, object: string) => Shape | undefined;
+  readonly afterSuper: (caller: FuncDecl, callee: FuncDecl, made: Shape, object: string) => Shape;
+  readonly finished: (made: Shape) => Shape;
+  readonly isWhole: (caller: FuncDecl, callee: FuncDecl) => boolean;
   readonly levelsOf: (f: FuncDecl) => { level: number; startLevel: number } | undefined;
   readonly levelAt: (f: FuncDecl, s: Stmt) => number;
-  readonly stepTo: (f: FuncDecl, made: Shape, from: number, to: number) => Shape;
-  readonly refuse: (message: string, at: SourceSpan | undefined) => void;
+  readonly stepTo: (f: FuncDecl, made: Shape, from: number, to: number, object: string) => Shape;
+  readonly refuse: (reasons: readonly Unset[], at: SourceSpan | undefined) => void;
+  readonly noteSet: (field: string) => void;
   readonly refuseMember: (callee: FuncDecl, on: Shape, at: SourceSpan | undefined) => void;
 }
 
 interface Frame {
   readonly f: FuncDecl;
+  readonly object: string;
   readonly returns: { readonly value: Shape; readonly state: State }[];
   breaks: State[];
   continues: State[];
@@ -27,13 +46,12 @@ interface Frame {
   readonly supers: Set<string>;
 }
 
-interface Effect {
+export interface Effect {
   readonly value: Shape;
   readonly state: State;
 }
 
-const MOST_TURNS = 32;
-const MOST_VISITS_OF_A_BODY = 64;
+const MOST_TURNS = 128;
 
 const isGenerated = (f: FuncDecl): boolean => f.span === undefined;
 
@@ -43,20 +61,14 @@ export class UnsetWalk {
   private readonly running = new Set<string>();
   private meetsRunning = false;
   private hasChanged = false;
-  private readonly entries = new Map<string, { visits: number; args: readonly Shape[] }>();
+  private touched: ReadonlyMap<string, Touched> | undefined;
+  private readonly entries = new Entries();
 
   constructor(
     private readonly byName: ReadonlyMap<string, FuncDecl>,
     private readonly rules: ObjectRules,
+    private readonly keepers?: ReadonlySet<string>,
   ) {}
-
-  private settledArguments(f: FuncDecl, handed: readonly Shape[]): readonly Shape[] {
-    const given = f.params.map((_, i) => handed[i] ?? 'set');
-    const { visits, args } = this.entries.get(f.name) ?? { visits: 0, args: given };
-    const joined = given.map((a, i) => either(a, args[i]!));
-    this.entries.set(f.name, { visits: visits + 1, args: joined });
-    return visits < MOST_VISITS_OF_A_BODY ? given : joined;
-  }
 
   settle(f: FuncDecl): Effect {
     for (let round = 0; ; round++) {
@@ -64,29 +76,34 @@ export class UnsetWalk {
       this.entries.clear();
       this.meetsRunning = false;
       this.hasChanged = false;
-      const effect = this.run(f);
+      const effect = this.run(f, f.name);
       if (!this.meetsRunning || !this.hasChanged || round >= MOST_TURNS) return effect;
     }
   }
 
-  private run(f: FuncDecl, handed: readonly Shape[] = [], caller?: State): Effect {
-    const args = this.settledArguments(f, handed);
+  private run(f: FuncDecl, object: string, handed: readonly Shape[] = [], caller?: State): Effect {
+    const args = this.entries.argumentsOf(f, handed);
     const params = f.params.map((p, i) => [p.name, args[i]!] as const);
-    const state = State.entering(params, caller);
-    const start = this.rules.startOf(f);
+    const state = State.entering(params, caller, this.touchedBy(f).names);
+    const start = this.rules.startOf(f, object);
     const levels = this.rules.levelsOf(f);
-    const isPlain = start === undefined && state.key === '|' && caller !== undefined;
+    const isPlain =
+      start === undefined &&
+      state.key === '|' &&
+      caller !== undefined &&
+      this.keepers?.has(f.name) !== true;
     if (isPlain && levels === undefined) return { value: 'set', state };
-    const key = `${f.name}(${state.key})`;
+    const key = `${levels === undefined ? '' : object}:${f.name}(${state.key})`;
     const known = this.known.get(key);
     if (this.begun.has(key)) {
       if (this.running.has(key)) this.meetsRunning = true;
-      return known ?? { value: 'set', state };
+      return known ?? { value: 'set', state: state.allSet() };
     }
     this.begun.add(key);
     this.running.add(key);
     const frame: Frame = {
       f,
+      object,
       returns: [],
       breaks: [],
       continues: [],
@@ -102,7 +119,7 @@ export class UnsetWalk {
     let level = levels?.startLevel ?? 0;
     const stepTo = (next: number): void => {
       if (made?.s !== 'var' || next >= level) return;
-      state.write(made.name, this.rules.stepTo(f, state.read(made.name), level, next));
+      state.write(made.name, this.rules.stepTo(f, state.read(made.name), level, next, object));
       level = next;
     };
     const goesOn = body.every((s) => {
@@ -112,7 +129,8 @@ export class UnsetWalk {
     if (goesOn) frame.returns.push({ value: 'set', state: state.copy() });
     const value = frame.returns.map((r) => r.value).reduce(either, 'set');
     if (frame.returns.length > 0) state.become(frame.returns.map((r) => r.state));
-    const given = levels === undefined ? value : this.rules.stepTo(f, value, level, levels.level);
+    const given =
+      levels === undefined ? value : this.rules.stepTo(f, value, level, levels.level, object);
     const effect: Effect = { value: isPlain ? 'set' : given, state };
     this.hasChanged ||=
       known === undefined ||
@@ -123,9 +141,14 @@ export class UnsetWalk {
     return effect;
   }
 
+  private touchedBy(f: FuncDecl): Touched {
+    this.touched ??= touchedFields(this.byName);
+    return this.touched.get(f.name)!;
+  }
+
   private refuse(s: Shape, at: SourceSpan | undefined): Shape {
     if (!isUnset(s)) return s;
-    this.rules.refuse(s.says, at);
+    this.rules.refuse(reasonsOf(s), at);
     return 'set';
   }
 
@@ -190,23 +213,57 @@ export class UnsetWalk {
       fr.span = outer;
       return 'set';
     }
+    const isWhole = this.rules.isWhole(fr.f, callee);
+    const object = isWhole ? callee.name : fr.object;
     if (args[0] !== undefined) this.rules.refuseMember(callee, args[0], fr.span);
-    const { value, state } = this.run(callee, args, st);
+    const touched = this.touchedBy(callee);
+    const handed = args.map((arg) => splitFor(touched, arg));
+    const { value, state } = this.run(
+      callee,
+      object,
+      handed.map(({ given }) => given),
+      st,
+    );
     st.takeGlobalsOf(state);
     callee.params.forEach((p, i) => {
-      if (p.mode === 'inout') this.write(e.args[i]!, state.read(p.name), st, fr);
+      if (p.mode !== 'inout' || isUnset(this.placeOf(e.args[i]!, st))) return;
+      this.write(e.args[i]!, withParts(state.read(p.name), handed[i]!.kept), st, fr);
     });
     fr.span = outer;
-    return value;
+    const given = restored(touched, value, handed);
+    return isWhole ? this.rules.finished(given) : given;
+  }
+
+  private noteSet(target: Expr, value: Shape, st: State): void {
+    if (this.keepers !== undefined || target.op !== 'member' || isUnset(value)) return;
+    const { base } = target;
+    const holder = this.placeOf(base, st);
+    const before = isUnset(holder) ? 'set' : partOf(holder, target.field);
+    if (!isUnset(before)) return;
+    for (const { onceSet } of reasonsOf(before)) {
+      if (onceSet !== undefined) this.rules.noteSet(onceSet);
+    }
+  }
+
+  private placeOf(e: Expr, st: State): Shape {
+    if (e.op === 'param' || e.op === 'varref') return st.read(e.name);
+    return e.op === 'member' ? partOf(this.placeOf(e.base, st), e.field) : 'set';
+  }
+
+  private readForPart(base: Expr, st: State, fr: Frame): Shape {
+    const place = this.placeOf(base, st);
+    const isOwn = isUnset(place) && reasonsOf(place).every((reason) => reason.isOwn === true);
+    return isOwn ? place : this.read(base, st, fr);
   }
 
   private write(target: Expr, value: Shape, st: State, fr: Frame): void {
     if (target.op === 'varref' || target.op === 'param') st.write(target.name, value);
     else if (target.op === 'member' || target.op === 'index') {
       const { base } = target;
-      const from = this.read(base, st, fr);
+      const from = this.readForPart(base, st, fr);
       const step = target.op === 'member' ? target.field : ELEMENT;
       if (target.op === 'index') this.read(target.idx, st, fr);
+      if (isUnset(this.placeOf(base, st))) return;
       const part = target.op === 'member' ? value : either(partOf(from, step), value);
       if (base.type.kind === 'struct' || base.type.kind === 'array') {
         this.write(base, withPart(from, step, part), st, fr);
@@ -219,7 +276,7 @@ export class UnsetWalk {
     if (callee === undefined || made.op !== 'varref') return false;
     if (!fr.supers.has(made.name)) {
       fr.supers.add(made.name);
-      st.write(made.name, this.rules.afterSuper(fr.f, callee, st.read(made.name)));
+      st.write(made.name, this.rules.afterSuper(fr.f, callee, st.read(made.name), fr.object));
     }
     return true;
   }
@@ -257,9 +314,17 @@ export class UnsetWalk {
           expr.op === 'member' &&
           (this.copiesSuper(target, expr.base, st, fr) || isGenerated(fr.f));
         const value = isCopy ? this.member(expr, st, fr) : this.read(expr, st, fr);
-        this.write(target, value, st, fr);
+        const isKept = target.op === 'varref' && !st.hasLocal(target.name);
+        this.noteSet(target, value, st);
+        this.write(target, isKept ? keptIn(target.name, value) : value, st, fr);
         return true;
       }
+      case 'assignOp':
+        this.read(s.target, st, fr);
+        this.read(s.expr, st, fr);
+        this.noteSet(s.target, 'set', st);
+        this.write(s.target, 'set', st, fr);
+        return true;
       case 'if': {
         for (const a of s.arms) this.read(a.cond, st, fr);
         return this.branches([...s.arms.map((a) => a.body), s.elseBody ?? []], st, fr);

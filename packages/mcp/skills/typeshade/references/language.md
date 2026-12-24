@@ -165,6 +165,10 @@ and undefined if its type admits undefined. This class-field rule differs from J
 Only a field written `?` may be omitted from an object literal. `field?: T | null` admits both absent values.
 Optional static data fields, module state, bindings, entry IO, kernel interfaces and host calls remain refused.
 
+A required class field that nothing sets in the construction is zero. A field that an
+initializer or an assignment sets later may not be read first (`TS8035`): give it an
+initializer (`a: f32 = 0.;`), or move the read below the assignment.
+
 An inferred function result includes the absent states its returns use. A bare return or fall-through
 supplies the absent result: null for `T | null`, undefined when the result admits undefined (0099 D3).
 Without a written result type, a bare return beside a valued return adds undefined to the inferred result.

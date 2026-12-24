@@ -94,6 +94,7 @@ export function ctorParts(
       after === undefined
         ? []
         : [
+            ...initAssigns(after.mixed, receiver.type, scope, sourceFile, diagnostics),
             ...paramPropAssigns(after.paramProps, receiver.type, scope),
             ...initAssigns(after.fieldInits, receiver.type, scope, sourceFile, diagnostics),
           ],
@@ -163,7 +164,7 @@ function initAssigns(
       s: 'assign',
       target: markInitializer(
         { op: 'member', type: f.type, base: selfRef(type, scope), field: f.name },
-        f.init,
+        f,
       ),
       expr: init,
     });

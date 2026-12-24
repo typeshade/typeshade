@@ -25,7 +25,7 @@ import { checkedOperand } from './const-bind.js';
 import { checksRightOperand, overrideOperands, readsOverride } from './override-operands.js';
 import { keyOf } from './opt/expr-utils/key.js';
 import { mapChildren } from '../ir/visit.js';
-import { liftRunTimeConstants } from './const-lift.js';
+import { liftRunTimeConstants, type EntryOwner } from './const-lift.js';
 import { foldInDoubles } from './opt/const-fold.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
 import { castOf } from '../ir/cast-of.js';
@@ -33,8 +33,10 @@ import { castOf } from '../ir/cast-of.js';
 const liftFloating = (
   m: ModuleDecl,
   floating: readonly Env[],
+  entries: EntryOwner,
   settle?: (initializer: Expr) => Expr,
-): ModuleDecl => liftRunTimeConstants(m, (e) => checkedOperand(e, floating) !== undefined, settle);
+): ModuleDecl =>
+  liftRunTimeConstants(m, (e) => checkedOperand(e, floating) !== undefined, settle, entries);
 
 export function spellConstant(values: Components, t: ShaderType): Expr {
   if (t.kind !== 'vec') return { op: 'lit', type: t, value: values[0]! };
@@ -227,9 +229,9 @@ const floatingEnvs = (m: ModuleDecl): Env[] =>
   }));
 
 export const liftConstants = (m: ModuleDecl): ModuleDecl =>
-  liftFloating(m, floatingEnvs(m), foldInDoubles);
+  liftFloating(m, floatingEnvs(m), 'module', foldInDoubles);
 
-export function settleConstExprs(m: ModuleDecl): ModuleDecl {
+export function settleConstExprs(m: ModuleDecl, entries: EntryOwner = 'module'): ModuleDecl {
   const consts = new Map<string, Components>();
   let table: FnWrites | undefined;
   const writes = (): FnWrites => (table ??= fnWrites(m));
@@ -246,7 +248,7 @@ export function settleConstExprs(m: ModuleDecl): ModuleDecl {
   const env: Env = { consts, memo: new WeakMap() };
   const settled = { ...m, consts: settledConsts };
   const floating = floatingEnvs(settled);
-  const lifted = liftFloating(settled, floating);
+  const lifted = liftFloating(settled, floating, entries);
   const declared = declaredNames(lifted);
   const f = (e: Expr): Expr => settleNode(e, env, writes);
   return {

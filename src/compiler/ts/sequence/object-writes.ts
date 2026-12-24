@@ -2,16 +2,22 @@ import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import { collectLocals } from '../../../core/passes/opt/expr-utils.js';
 import { atomicWriteRoot } from '../../../core/passes/effects.js';
+import {
+  ANY,
+  MODULE,
+  hiddenPlaceOf,
+  isUnknown,
+  keyOf,
+  mayMeet,
+  placeOf,
+  stepOfIndex,
+  surelyWithin,
+  type Place,
+  type Step,
+} from './object-places.js';
 import { isReadAtCall, movedTempOf, runsFirst, runWithNext } from './moved.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
-type Step = string;
-
-interface Place {
-  readonly root: string;
-  readonly path: readonly Step[];
-}
-
 interface Summary {
   readonly writes: ReadonlyMap<string, Place>;
   readonly replaces: ReadonlyMap<string, Place>;
@@ -20,40 +26,7 @@ interface Summary {
 export type ObjectFate =
   'kept' | 'changed' | 'replaced' | 'surely replaced' | 'changed and replaced';
 
-const ANY = '[*]';
-const MODULE = '%';
 const EMPTY: Summary = { writes: new Map(), replaces: new Map() };
-
-const isUnknown = (s: Step): boolean => s.startsWith('[*');
-
-function stepOfIndex(idx: Expr, steady: ReadonlySet<string>): Step {
-  if (idx.op === 'lit') return `[${String(idx.value)}]`;
-  return (idx.op === 'varref' || idx.op === 'param') && steady.has(idx.name)
-    ? `[*${idx.name}]`
-    : ANY;
-}
-
-function placeOf(e: Expr, steady: ReadonlySet<string> = new Set()): Place | undefined {
-  const path: Step[] = [];
-  let at = e;
-  for (;;) {
-    if (at.op === 'varref' || at.op === 'param') return { root: at.name, path: path.reverse() };
-    if (at.op === 'member') path.push(`.${at.field}`);
-    else if (at.op === 'index') path.push(stepOfIndex(at.idx, steady));
-    else return undefined;
-    at = at.base;
-  }
-}
-
-const keyOf = (p: Place): string => p.root + p.path.join('');
-
-const mayMeet = (a: readonly Step[], b: readonly Step[]): boolean =>
-  a.slice(0, b.length).every((s, i) => s === b[i] || isUnknown(s) || isUnknown(b[i]!));
-
-const surelyWithin = (inner: Place, outer: Place): boolean =>
-  inner.root === outer.root &&
-  inner.path.length > outer.path.length &&
-  outer.path.every((s, i) => s !== ANY && s === inner.path[i]);
 
 const surelyLost = (place: Place, replaced: Replaced): boolean =>
   !place.path.includes(ANY) &&
@@ -375,9 +348,10 @@ export class ObjectWrites {
     later: readonly Expr[],
     caller: FuncDecl,
     waiting: ReadonlyMap<string, readonly Stmt[]>,
+    isHidden = false,
   ): ObjectFate {
     const scope = this.scopeOf(caller);
-    const place = scope.placeOf(object);
+    const place = isHidden ? hiddenPlaceOf(object) : scope.placeOf(object);
     if (place === undefined) return 'kept';
     const walk = new Walk(this.settled(), this.byName, scope, waiting);
     const replacedHere: Replaced = new Map();

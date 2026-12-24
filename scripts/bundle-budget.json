@@ -9,21 +9,21 @@
     }
   },
   "typeshade/emit": {
-    "bytes": 163704,
+    "bytes": 164186,
     "floor": 44200,
     "split": {
-      "initial": 163704,
+      "initial": 164186,
       "floor": 47500,
-      "total": 163704
+      "total": 164186
     }
   },
   "typeshade/fuse": {
-    "bytes": 156015,
+    "bytes": 156479,
     "floor": 35700,
     "split": {
       "initial": 13565,
       "floor": 6700,
-      "total": 154655
+      "total": 155210
     }
   },
   "typeshade/algorithms": {

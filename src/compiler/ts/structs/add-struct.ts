@@ -1,4 +1,4 @@
-import type { ClassDeclaration, ClassLikeDeclaration, Node } from 'typescript/ast';
+import type { ClassDeclaration, ClassExpression, ClassLikeDeclaration, Node } from 'typescript/ast';
 import type { StructField } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { structT } from '../../../core/ir/types.js';
@@ -19,6 +19,7 @@ import { diag } from './diagnostics.js';
 
 export type ClassOrigin = {
   node: ClassDeclaration;
+  mixins?: readonly ClassExpression[];
   privateFields: ReadonlyMap<string, PrivateField>;
   withheld: ReadonlySet<string>;
   withheldFunctions: ReadonlySet<string>;
@@ -56,6 +57,7 @@ export function duplicateStructMessage(name: string): string {
 function classFields(klass: ClassOrigin) {
   return {
     classNode: klass.node,
+    ...(klass.mixins?.length ? { mixins: klass.mixins } : {}),
     ...(klass.staticHolder !== undefined ? { staticHolder: klass.staticHolder } : {}),
     ...(klass.privateFields.size > 0 ? { privateFields: klass.privateFields } : {}),
     ...(klass.withheld.size > 0 ? { withheld: klass.withheld } : {}),
