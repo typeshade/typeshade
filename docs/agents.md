@@ -138,8 +138,9 @@ the front end's own. The service analyses with `emit: false`
 (`src/language-service/service.ts`), so it never meets an emitter that refuses a module the front
 end accepted: a non-struct `uniform<vec4>` is valid TypeShade that the GLSL ES 3.00 emitter
 refuses, as a `BACKEND` (`TS8015`) warning. So the check also runs `compile()` and adds its
-`TS8015` entries. "No problems" then means what an agent assumes it means: the file emits. The
-server assembled the same list itself until the compiler exported the function; two copies of
+`TS8015` entries. Where `compile()` only asks which entry to emit, the check emits each entry and
+adds those that fail (`src/language-service/check/entry-glsl.ts`). "No problems" then means what an
+agent assumes it means: the entries of the file emit. The server assembled the same list itself until the compiler exported the function; two copies of
 one check are two answers about one file as soon as either changes.
 
 ### 3.2 Files come from the disk, through `DocumentSync`

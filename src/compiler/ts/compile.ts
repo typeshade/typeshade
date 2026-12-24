@@ -19,7 +19,7 @@ import { inheritSpellings } from '../../core/spelling-plan.js';
 import { TS_CODES } from './codes.js';
 import { emittedStructDecls } from './structs.js';
 import { renderPart } from './render-part.js';
-import { glslLibrary } from './glsl-library.js';
+import { glslLibrary, noLibraryDiagnostic } from './glsl-library.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { ResourceDeclaration } from '../../core/sampler-declaration.js';
 import { applyResources } from './resources/check.js';
@@ -327,7 +327,7 @@ function compileReady(source: string, options: CompileOptions): CompileResult {
       try {
         const lib = glslLibrary(module);
         if ('library' in lib) glsl = { ...glsl, library: lib.library };
-        else diagnostics.push(backendDiagnostic(sourceFile, new Error(lib.refusal), 'warning'));
+        else diagnostics.push(noLibraryDiagnostic(sourceFile, lib));
       } catch (e) {
         diagnostics.push(backendDiagnostic(sourceFile, e, 'warning'));
       }

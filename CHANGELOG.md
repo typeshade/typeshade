@@ -674,6 +674,13 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **`typeshade check` no longer warns about a file that is right** (#3254, item 2; Rule 12.3). A file
+  with a colour entry and a picking entry, and a library that calls a `declare function`, each gave a
+  `TS8015` warning about an option of the emit API. Where `compile()` only asks which entry to emit,
+  `check` now writes the GLSL of each entry, and of each fragment entry with the vertex entries. It
+  warns only about an entry that has none, by its name: `no GLSL ES 3.00 program for 'pick': …`. It
+  reports nothing for a library that `emitGlslFragment` gives whole. A recursive library keeps its
+  warning. `compile()` still says why `glsl` or `glsl.library` is `undefined`.
 - **`super` in a class over a mixin reaches the mixin** (#3239, OD-5; surface §29). In `class D extends M(A)`, `super.v()` called the `v` of `A` and skipped the one of `M`, with no diagnostic. It now names the next class outwards that has the member, as in JavaScript: a method, a getter, a setter or a static function of each mixin, then the base. `super.k` that names a static field, or a static arrow function, that a declaration over the mixin replaces is `TS8035`; it gave the value of the base. A name of an object that a method of a mixin replaces is `TS8099`, as in a plain class; it gave a wrong value.
 - **A small local array no longer hides a module name such as `xs_0`** (#3225; Rule 3.2). The
   compiler splits `let xs: array<f32, 2>` into the locals `xs_0` and `xs_1`. A uniform, module

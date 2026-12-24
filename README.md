@@ -184,7 +184,7 @@ for the selected width and reads its `Buffer` output after the plan.
 
 ## Checking shaders from the command line
 
-The command is `typeshade`, which the package `@typeshade/cli` installs (change 0204). `typeshade check` reports what the editor reports for a `"use typeshade"` file, plus what the WGSL and GLSL backends report when `compile()` runs them, and exits non-zero on an error. It is the check to run in CI and the one to hand a coding agent: plain `tsc` over the same files reports errors the compiler does not have (next section), and a tool that reports errors on correct code gets correct code rewritten.
+The command is `typeshade`, which the package `@typeshade/cli` installs (change 0204). `typeshade check` reports what the editor reports for a `"use typeshade"` file, plus what the WGSL and GLSL backends refuse, and exits non-zero on an error. It is the check to run in CI and the one to hand a coding agent: plain `tsc` over the same files reports errors the compiler does not have (next section), and a tool that reports errors on correct code gets correct code rewritten.
 
 ```sh
 npx typeshade check src/              # in a project that installs both packages
