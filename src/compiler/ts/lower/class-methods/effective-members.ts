@@ -1,4 +1,4 @@
-import type { Node } from 'typescript/ast';
+import type { ClassLikeDeclaration, Node } from 'typescript/ast';
 import { isPropertyDeclaration } from 'typescript/ast/is';
 import type { CollectedStruct, FieldInit } from '../../struct-model.js';
 import {
@@ -16,6 +16,7 @@ import { ancestorsOf, superKey, eachSuperRef, superTargetOf } from './super-refs
 import { bodyHolding } from './super-levels.js';
 import type { ClassBody, MemberCollision } from './collected-types.js';
 import { isStaticArrow, memberNameOf } from '../../structs/field-function.js';
+import { writtenOwner } from '../../structs/class-wording.js';
 import { effectiveCtor } from './constructor-owner.js';
 
 export function effectiveMembers(
@@ -31,7 +32,7 @@ export function effectiveMembers(
   const chain = [struct, ...ancestorsOf(target, byName)];
   const bodies: ClassBody[] = [];
   const collisions: MemberCollision[] = [];
-  const emitted = new Set<string>();
+  const emitted = new Map<string, MemberFunction>();
   const pending: {
     node: MemberFunction;
     declaredIn: string;
@@ -47,8 +48,20 @@ export function effectiveMembers(
     member: string,
     isSuper: boolean,
   ): void => {
-    if (emitted.has(fnName)) return;
-    emitted.add(fnName);
+    const prior = emitted.get(fnName);
+    if (prior !== undefined && prior !== node) {
+      const written = (m: MemberFunction): string =>
+        `${writtenOwner(bodyHolding(m) as ClassLikeDeclaration)}.${memberNameOf(m).getText()}`;
+      collisions.push({
+        at: memberNameOf(node),
+        fnName,
+        message:
+          `"${written(node)}", which a "super" names, and "${written(prior)}" would both ` +
+          `be the function "${fnName}". Rename one of them.`,
+      });
+    }
+    if (prior !== undefined) return;
+    emitted.set(fnName, node);
     pending.push({ node, declaredIn, fnName, member, isSuper });
   };
   const claimed = new Map<string, { key: string; owner: string; shown: string; written: string }>();

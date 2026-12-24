@@ -36,6 +36,7 @@ import {
   isTypeReferenceNode,
   isUnionTypeNode,
 } from 'typescript/ast/is';
+import { mixinBodiesIn, mixinsOver } from './applied-mixins.js';
 import { returnsThis } from '../class-names/method-shape.js';
 import { fileRunTable, nodeRunTable } from '../source-file/run-state.js';
 import type { Reader } from '../source-types.js';
@@ -99,9 +100,14 @@ export function ownerOfType(
     : undefined;
 }
 
-const MEMBERS = nodeRunTable<Owner, ReadonlyMap<string, readonly Node[]>>();
+const MEMBERS = nodeRunTable<
+  ClassLikeDeclaration | InterfaceDeclaration,
+  ReadonlyMap<string, readonly Node[]>
+>();
 
-function membersOf(owner: Owner): ReadonlyMap<string, readonly Node[]> {
+function membersOf(
+  owner: ClassLikeDeclaration | InterfaceDeclaration,
+): ReadonlyMap<string, readonly Node[]> {
   const known = MEMBERS.get(owner);
   if (known !== undefined) return known;
   const members = new Map<string, Node[]>();
@@ -127,12 +133,27 @@ export function memberOf(
 ): readonly Node[] {
   const held = membersOf(owner).get(name) ?? [];
   if (held.length > 0) return held;
-  const base = isClassDeclaration(owner) ? baseNameOf(owner) : undefined;
-  const above = base === undefined ? undefined : ownerNamed(base.text, sourceFile);
+  return isClassDeclaration(owner) ? memberAbove(owner, name, sourceFile, seen) : [];
+}
+
+function memberAbove(
+  owner: ClassDeclaration,
+  name: string,
+  sourceFile: SourceFile,
+  seen: readonly Owner[] = [],
+): readonly Node[] {
+  const { bodies } = mixinsOver(owner);
+  const mixed = bodies.map((b) => membersOf(b).get(name) ?? []).find((held) => held.length > 0);
+  if (mixed !== undefined) return mixed;
+  const base = baseTextOf(owner);
+  const above = base === undefined ? undefined : ownerNamed(base, sourceFile);
   return above === undefined || seen.includes(above)
     ? []
     : memberOf(above, name, sourceFile, [...seen, owner]);
 }
+
+const baseTextOf = (owner: ClassDeclaration): string | undefined =>
+  baseNameOf(owner)?.text ?? mixinsOver(owner).bases[0];
 
 export function membersRead(x: PropertyAccessExpression, reader: Reader): readonly Node[] {
   const owner = ownerOfType(reader.typeOf(x.expression), reader.sourceFile);
@@ -194,11 +215,29 @@ function extending(owner: Owner, sourceFile: SourceFile): readonly Owner[] {
   for (let size = 0; size !== found.size;) {
     size = found.size;
     for (const c of ownersIn(sourceFile)) {
-      const base = isClassDeclaration(c) ? baseNameOf(c) : undefined;
-      if (base !== undefined && [...found].some((f) => f.name?.text === base.text)) found.add(c);
+      const base = isClassDeclaration(c) ? baseTextOf(c) : undefined;
+      if (base !== undefined && [...found].some((f) => f.name?.text === base)) found.add(c);
     }
   }
   return [...found].slice(1);
+}
+
+const declaredBy = (owner: Owner, name: string): readonly Node[] =>
+  [owner, ...(isClassDeclaration(owner) ? mixinsOver(owner).bodies : [])].flatMap(
+    (c) => membersOf(c).get(name) ?? [],
+  );
+
+function runningAnywhere(name: string, sourceFile: SourceFile): readonly Node[] {
+  return [...ownersIn(sourceFile), ...mixinBodiesIn(sourceFile)].flatMap(
+    (c) => membersOf(c).get(name) ?? [],
+  );
+}
+
+function runningAbove(receiver: Expression, name: string, sf: SourceFile): readonly Node[] {
+  const owner = findAncestor(receiver, isClassLikeDeclaration);
+  return owner !== undefined && isClassDeclaration(owner)
+    ? memberAbove(owner, name, sf)
+    : runningAnywhere(name, sf);
 }
 
 export function mayRun(
@@ -208,17 +247,16 @@ export function mayRun(
   reader: Reader,
 ): readonly Running[] {
   const sf = reader.sourceFile;
+  const isRunning = (m: Node): m is Running => isKind(m, kind);
+  if (receiver.kind === SyntaxKind.SuperKeyword) {
+    return runningAbove(receiver, name, sf).filter(isRunning);
+  }
   const type = reader.typeOf(receiver);
   if (type !== undefined && elementType(type) !== undefined) return [];
   const owner = ownerOfType(type, sf);
   const running =
     owner !== undefined && isClassDeclaration(owner)
-      ? [
-          ...memberOf(owner, name, sf),
-          ...(receiver.kind === SyntaxKind.SuperKeyword ? [] : extending(owner, sf)).flatMap((c) =>
-            memberOf(c, name, sf).filter((m) => m.parent === c),
-          ),
-        ]
-      : ownersIn(sf).flatMap((c) => memberOf(c, name, sf).filter((m) => m.parent === c));
-  return running.filter((m): m is Running => isKind(m, kind));
+      ? [...memberOf(owner, name, sf), ...extending(owner, sf).flatMap((c) => declaredBy(c, name))]
+      : runningAnywhere(name, sf);
+  return running.filter(isRunning);
 }

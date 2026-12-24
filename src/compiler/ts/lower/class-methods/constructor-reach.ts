@@ -86,7 +86,7 @@ export function constructorReach(
   assignedAbove: ReadonlySet<string>,
   unset: ReadonlySet<string> = new Set(),
 ): ConstructorReach {
-  const members = new Map<MemberFunction, EffectiveMember>();
+  const members = new Map<string, EffectiveMember>();
   const earlyFields = new Map<Node, EarlyField>();
   const known = new Set(declaredFieldsOf(chain[level]!).map((f) => f.name));
   const early = new Set(
@@ -108,7 +108,7 @@ export function constructorReach(
     else waiting.push(action);
   };
   const enter = (found: EffectiveMember, self: NamesObject): void => {
-    members.set(found.node, found);
+    members.set(`${String(found.depth)} ${String(found.node.pos)}`, found);
     selves.within(
       found.node.parameters.map((p) => [p, undefined]),
       () => walkBody(found.node.body, { self, depth: found.depth, by: found }, []),
@@ -164,7 +164,7 @@ export function constructorReach(
     for (const use of uses) {
       const found = find(use);
       if (found !== undefined && use === 'method' && isCallExpression(operation)) {
-        members.set(found.node, found);
+        members.set(`${String(found.depth)} ${String(found.node.pos)}`, found);
         const to = { self: receiver, depth: found.depth, by: found };
         afterOperandsOf(operation, () => invoke(operation, found.node, to, frame));
       } else if (found !== undefined && use === 'set') {
@@ -250,7 +250,7 @@ export function constructorReach(
     parameters: readonly NamesObject[],
   ): void => {
     if (body === undefined || assigned === UNREACHED) return;
-    const key = [frame.self, ...parameters].join();
+    const key = [frame.depth, frame.self, ...parameters].join();
     const visits = visited.get(body) ?? new Map<string, Visit>();
     visited.set(body, visits);
     const last = visits.get(key);

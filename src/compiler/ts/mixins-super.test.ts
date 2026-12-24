@@ -1,4 +1,5 @@
-import { describe, it } from 'bun:test';
+import { describe, expect, it } from 'bun:test';
+import { bothRefuse } from '../../testing/both-halves.js';
 import { takesAsTypeScript } from '../../testing/typescript-value.js';
 
 const mixin = (name: string, body: string): string =>
@@ -48,5 +49,218 @@ describe('super names the next class outwards that has the member (#3239)', () =
     ],
   ] as const)('%s', (_, classes, value, want) => {
     takesAsTypeScript(program(classes, value), 't', [2], want);
+  });
+});
+
+const B = 'class A { b: f32 = 1.; v(): f32 { return 1.; } }';
+const TEN_OVER = mixin('M', 'override v(): f32 { return 10.; }');
+
+describe('super reaches each kind of member of a mixin', () => {
+  it.each([
+    [
+      'a getter',
+      'class A { b: f32 = 3.; get g(): f32 { return this.b; } }',
+      'override get g(): f32 { return super.g + 10.; }',
+      'override get g(): f32 { return super.g + 100.; }',
+      'new D().g',
+      113,
+    ],
+    [
+      'a getter that only the mixin has',
+      'class A { b: f32 = 3.; }',
+      'get g(): f32 { return this.b + 10.; }',
+      'override get g(): f32 { return super.g + 100.; }',
+      'new D().g',
+      113,
+    ],
+    [
+      'a setter',
+      'class A { b: f32 = 3.; set g(q: f32) { this.b = q; } }',
+      'override set g(q: f32) { super.g = q * 2.; }',
+      'override set g(q: f32) { super.g = q + 100.; }',
+      'const d = new D(); d.g = x; return d.b;',
+      204,
+    ],
+    [
+      'both halves, under "+="',
+      'class A { b: f32 = 3.; get g(): f32 { return this.b; } set g(q: f32) { this.b = q; } }',
+      'override get g(): f32 { return super.g + 1.; } override set g(q: f32) { super.g = q * 2.; }',
+      'override get g(): f32 { return super.g; } override set g(q: f32) { super.g += q + 100.; }',
+      'const d = new D(); d.g = x; return d.b;',
+      212,
+    ],
+    [
+      'a static function',
+      'class A { b: f32 = 1.; static s(): f32 { return 1.; } }',
+      'static s(): f32 { return 10.; }',
+      'static override s(): f32 { return super.s() + 100.; }',
+      'D.s()',
+      110,
+    ],
+    [
+      'a method in a constructor',
+      'class A { b: f32; constructor(q: f32) { this.b = q; } v(): f32 { return 1.; } }',
+      'override v(): f32 { return 10.; }',
+      'c: f32; constructor(q: f32) { super(q); this.c = super.v(); } override v(): f32 { return 0.; }',
+      'new D(x).c',
+      10,
+    ],
+    [
+      'a method with a type parameter',
+      B,
+      'w<U extends f32>(u: U): f32 { return u + 10.; }',
+      'override w<U extends f32>(u: U): f32 { return super.w(u) + 100.; }',
+      'new D().w(x)',
+      112,
+    ],
+    [
+      'a method that takes a function',
+      B,
+      'w(f: (q: f32) => f32): f32 { return f(2.) + 10.; }',
+      'override w(f: (q: f32) => f32): f32 { return super.w(f) + 100.; }',
+      'new D().w((q) => q * 3.)',
+      116,
+    ],
+    [
+      'a method with a private field',
+      B,
+      '#k: f32 = 4.; override v(): f32 { return this.#k; }',
+      'override v(): f32 { return super.v() + 100.; }',
+      'new D().v()',
+      104,
+    ],
+  ] as const)('%s', (_, base, mixed, own, value, want) => {
+    const source = program([base, mixin('M', mixed), `class D extends M(A) { ${own} }`], value);
+    takesAsTypeScript(source, 't', [2], want);
+  });
+
+  it('a mixin over nothing', () => {
+    const over = 'function M() { return class { b: f32 = 1.; v(): f32 { return 10.; } }; }';
+    const own = 'class D extends M() { override v(): f32 { return super.v() + 100.; } }';
+    takesAsTypeScript(program([over, own], 'new D().v()'), 't', [2], 110);
+  });
+});
+
+describe('what the method of the mixin does is seen', () => {
+  it.each([
+    [
+      'it writes a field',
+      'override v(): f32 { this.b = 7.; return 10.; }',
+      'override v(): f32 { return this.b + super.v() + this.b * 100.; }',
+      711,
+    ],
+    [
+      'it clears a field that a test showed present',
+      'o: f32 | undefined = 1.; override v(): f32 { this.o = undefined; return 10.; }',
+      'override v(): f32 { if (this.o !== undefined) { const r = super.v(); return r + (this.o ?? 50.); } return 0.; }',
+      60,
+    ],
+    [
+      'it calls a method that the class overrides',
+      'override v(): f32 { return 10. + this.w(); } w(): f32 { return 2.; }',
+      'override v(): f32 { return super.v() + 100.; } override w(): f32 { return super.w() * 3.; }',
+      116,
+    ],
+  ] as const)('%s', (_, mixed, own, want) => {
+    const source = program(
+      [B, mixin('M', mixed), `class D extends M(A) { ${own} }`],
+      'new D().v()',
+    );
+    takesAsTypeScript(source, 't', [2], want);
+  });
+
+  const EARLY =
+    'class A { t: f32; constructor(q: f32) { this.t = this.v() + q; } v(): f32 { return 1.; } }';
+
+  it('a base constructor that reaches it runs the override of the class', () => {
+    const own = 'class D extends M(A) { override v(): f32 { return super.v() + 1.; } }';
+    takesAsTypeScript(program([EARLY, TEN_OVER, own], 'new D(x).t'), 't', [2], 13);
+  });
+
+  it('one mixin at two places of a chain keeps both in the constructor', () => {
+    const adds = mixin('M', 'override v(): f32 { return super.v() * 2.; }');
+    const own = 'class D extends M(C) { constructor(q: f32) { super(q); } }';
+    const source = program([EARLY, adds, 'class C extends M(A) {}', own], 'new D(x).t');
+    takesAsTypeScript(source, 't', [2], 6);
+  });
+
+  it('refuses a read of a field that the base constructor reaches too early', () => {
+    const reads = mixin('M', 'c: f32 = 4.; override v(): f32 { return this.c; }');
+    const own = 'class D extends M(A) { override v(): f32 { return super.v() + 1.; } }';
+    const halves = bothRefuse(
+      program([EARLY, reads, own], 'new D(x).t'),
+      'TS8035',
+      '"M(…).v" reads "this.c" while the constructor of "A" runs, before "D" gives "c" a value: ' +
+        'JavaScript reads undefined there. Move the call out of "A", to the constructor of "D" ' +
+        'after "super(...)", or declare "c" in "A".',
+    );
+    expect(halves.compiler).toHaveLength(1);
+  });
+
+  it.each([
+    ['super.v()', 'override v(): void {} u(): f32 { const k = this.p; super.v(); return k.a; }'],
+    ['this.v()', 'u(): f32 { const k = this.p; this.v(); return k.a; }'],
+  ] as const)('refuses a name of an object that %s replaces', (_, own) => {
+    const source = program(
+      [
+        'class P { a: f32 = 1.; }',
+        'class A { p: P = new P(); v(): void {} }',
+        mixin('M', 'override v(): void { this.p = new P(); }'),
+        `class D extends M(A) { ${own} }`,
+      ],
+      'new D().u()',
+    );
+    bothRefuse(
+      source,
+      'TS8099',
+      '"k" names "this.p", and this statement puts another object there while "k" is still used. ' +
+        'That is not supported yet (change 0142, stage 2). Read what you need from "k" before this ' +
+        'statement.',
+    );
+  });
+});
+
+describe('a super that names nothing it can reach is refused', () => {
+  const REPLACED = (member: string): string =>
+    `"super.${member}" names the static "${member}" of the mixin "M(…)", and a declaration over ` +
+    `the mixin replaces it. A shader keeps one static of a name here, so there is no value of the ` +
+    `mixin to reach. Rename one of them.`;
+
+  it.each([
+    [
+      'a static field',
+      'static readonly k: f32 = 10.;',
+      'static readonly k: f32 = 100.; static u(): f32 { return super.k; }',
+      REPLACED('k'),
+    ],
+    [
+      'a static that holds an arrow function',
+      'static j = (): f32 => 10.;',
+      'static j = (): f32 => 100.; static u(): f32 { return super.j(); }',
+      REPLACED('j'),
+    ],
+    [
+      'a setter that a getter of the mixin hides',
+      'override get g(): f32 { return 1.; }',
+      'w(): void { super.g = 1.; } static u(): f32 { return 1.; }',
+      '"super.g" has a getter and no setter above this class, so it cannot be assigned.',
+    ],
+  ] as const)('%s', (_, mixed, own, sentence) => {
+    const base =
+      'class A { b: f32 = 1.; static readonly k: f32 = 1.; get g(): f32 { return 1.; } set g(q: f32) { this.b = q; } }';
+    const source = program([base, mixin('M', mixed), `class D extends M(A) { ${own} }`], 'D.u()');
+    bothRefuse(source, 'TS8035', sentence);
+  });
+
+  it('two functions that would have one name', () => {
+    const named = 'class D_M extends A { override v(): f32 { return 50.; } }';
+    const adds = mixin('M', 'override v(): f32 { return super.v() + 10.; }');
+    const own = 'class D extends M(D_M) { override v(): f32 { return super.v() + 100.; } }';
+    bothRefuse(
+      program([B, adds, named, own], 'new D().v()'),
+      'TS8035',
+      '"D_M.v", which a "super" names, and "M(…).v" would both be the function ' +
+        '"D_super_D_M_v". Rename one of them.',
+    );
   });
 });

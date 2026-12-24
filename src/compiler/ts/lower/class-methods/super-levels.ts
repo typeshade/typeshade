@@ -38,6 +38,9 @@ export function levelsAbove(
 const isAt = (level: SuperLevel, m: MemberFunction): boolean =>
   level.body === undefined || bodyHolding(m) === level.body;
 
+const isFieldOfMixin = ({ struct, body }: SuperLevel, m: MemberFunction): boolean =>
+  isFieldFunction(m) && body !== undefined && body !== struct.classNode;
+
 export const isReplaced = ({ struct }: SuperLevel, m: MemberFunction): boolean =>
   struct.members?.replaced?.includes(m) === true;
 
@@ -50,7 +53,7 @@ export function membersAt(
     (m) =>
       isAt(level, m) &&
       isStaticMember(m) === isStatic &&
-      (isStatic || !isFieldFunction(m)) &&
+      (isStatic || !isFieldOfMixin(level, m)) &&
       writtenMemberName(memberNameOf(m)) === member,
   );
 }
