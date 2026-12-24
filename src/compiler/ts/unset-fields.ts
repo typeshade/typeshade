@@ -5,7 +5,7 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { classFunctionOf } from './lower/class-methods/model.js';
 import { constructionRules } from './unset-fields/construction-rules.js';
 import { keptTypes } from './unset-fields/kept-types.js';
-import { isUnset, reasonsOf, reasonsWithin } from './unset-fields/shape.js';
+import { isUnset, reasonsOf, reasonsWithin, type Unset } from './unset-fields/shape.js';
 import { UnsetWalk } from './unset-fields/walk.js';
 
 function callersOf(funcs: readonly FuncDecl[]): ReadonlyMap<string, ReadonlySet<string>> {
@@ -31,6 +31,11 @@ function reaching(
   return reached;
 }
 
+const byStaleness = (reasons: readonly Unset[]): readonly [readonly Unset[], readonly Unset[]] => [
+  reasons.filter(({ isStale }) => isStale === true),
+  reasons.filter(({ isStale }) => isStale !== true),
+];
+
 export function refuseUnsetReads(
   m: ModuleDecl,
   sourceFile: SourceFile,
@@ -50,8 +55,11 @@ export function refuseUnsetReads(
     if (state.leavesUnset) leaving.add(f.name);
     if (value === 'set' || isUnset(value)) continue;
     for (const part of value.parts.values()) {
-      if (!isUnset(part)) rules.refuse(reasonsWithin(part), f.span);
-      else {
+      if (!isUnset(part)) {
+        const [stale, others] = byStaleness(reasonsWithin(part));
+        if (stale.length > 0) leaving.add(f.name);
+        if (others.length > 0) rules.refuse(others, f.span);
+      } else {
         const lost = reasonsOf(part).filter(({ saysAfter }) => saysAfter !== undefined);
         if (lost.length > 0)
           rules.refuse(

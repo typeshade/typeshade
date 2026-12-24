@@ -100,15 +100,17 @@ function noValueYet(
   };
 }
 
-const setAgain = ({ cls, name }: Step, above: Step, field: string): Unset => ({
+const lostValue = (name: string, above: Step, field: string): string =>
+  `The object gets a value for "${field}" while "${above.name}" is built, and the declaration of ` +
+  `"${field}" in "${name}" then sets it to undefined in JavaScript. Give "${field}" a value in ` +
+  `that declaration, or set it after "super(...)" in the constructor of "${name}".`;
+
+const setAgain = ({ cls, name }: Step, above: Step, field: string, isLost: boolean): Unset => ({
   unset: `${cls.decl.name}.${field}+`,
   says: () =>
     `This reads "${field}" while "${name}" is built, after its declaration of "${field}" ` +
     `set the field to undefined in JavaScript. Give "${field}" a value in that declaration.`,
-  saysAfter: () =>
-    `The object gets a value for "${field}" while "${above.name}" is built, and the declaration ` +
-    `of "${field}" in "${name}" then sets it to undefined in JavaScript. Give "${field}" a value ` +
-    `in that declaration, or set it after "super(...)" in the constructor of "${name}".`,
+  ...(isLost ? { saysAfter: () => lostValue(name, above, field) } : {}),
   isAgain: true,
 });
 
@@ -179,6 +181,18 @@ const onlyOwn = (part: Shape): Shape =>
 const mayBeSet = (part: Shape, setEarly: ReadonlySet<string>): boolean =>
   !isUnset(part) || reasonsOf(part).some(({ unset, isOwn }) => !isOwn && setEarly.has(unset));
 
+function isWrittenAbove(
+  chain: readonly CollectedStruct[],
+  step: number,
+  from: number,
+  field: string,
+  written: ReadonlySet<string>,
+): boolean {
+  for (let above = step + 1; above <= from; above++)
+    if (written.has(`${stepKey(chain, above)}.${field}`)) return true;
+  return false;
+}
+
 function given(
   site: ConstructionSite,
   from: number,
@@ -200,10 +214,11 @@ function given(
     const step = list[i]!;
     const above = list[i + 1]!.known;
     for (const f of declaredFieldsOf(step.cls)) {
-      if (!above.has(f.name) && startsAbsent(f)) continue;
+      const isLost = !startsAbsent(f) || isWrittenAbove(site.chain, i, from, f.name, setEarly);
+      if (!above.has(f.name) && !isLost) continue;
       const declared = step.body && declarationInBody(step.body, f.name);
       if (!givesNoValue(declared) || !mayBeSet(partOf(made, f.name), setEarly)) continue;
-      shape = withPart(shape, f.name, setAgain(step, list[i + 1]!, f.name));
+      shape = withPart(shape, f.name, setAgain(step, list[i + 1]!, f.name, isLost));
     }
   }
   return withPart(shape, CLASS_LEVEL, partOf(at, CLASS_LEVEL));
@@ -305,16 +320,21 @@ export function constructionRules(
       const { chain, ownerLevel } = siteOf(f)!;
       return (variable) => ({
         unset: `${object}.${field}~`,
+        isStale: true,
         says: () => {
           const written = writtenField(chain, field);
-          return (
-            `This reads "${written}" through "${variable}", which was given the object while the ` +
-            `constructor of "${nameOf(chain[ownerLevel]!)}" ran, before it set "${written}". ` +
-            `Give "${variable}" the object after its construction.`
-          );
+          const owner = nameOf(chain[ownerLevel]!);
+          return variable === undefined
+            ? `This reads "${written}" of an object that one of its own fields kept while the ` +
+                `constructor of "${owner}" ran, before it set "${written}". Set "${written}" ` +
+                `before the field is given the object.`
+            : `This reads "${written}" through "${variable}", which was given the object while the ` +
+                `constructor of "${owner}" ran, before it set "${written}". Give "${variable}" ` +
+                `the object after its construction.`;
         },
       });
     },
+    noteWrite: ({ unset }, field) => void setEarly.add(`${unset}.${field}`),
     refuse: (reasons, at) => void found.push({ reasons, at }),
     noteSet: ({ unset, onceSet }) => {
       setEarly.add(unset);

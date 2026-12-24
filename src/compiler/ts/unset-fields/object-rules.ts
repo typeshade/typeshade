@@ -14,7 +14,8 @@ export interface ObjectRules {
   readonly changedAfter: (f: FuncDecl, field: string, object: string) => StaleCopy;
   readonly refuse: (reasons: readonly Unset[], at: SourceSpan | undefined) => void;
   readonly noteSet: (before: Unset) => void;
+  readonly noteWrite: (level: Unset, field: string) => void;
   readonly refuseMember: (callee: FuncDecl, on: Shape, at: SourceSpan | undefined) => void;
 }
 
-type StaleCopy = (variable: string) => Unset;
+type StaleCopy = (variable: string | undefined) => Unset;

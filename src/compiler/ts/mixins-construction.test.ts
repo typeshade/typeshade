@@ -88,6 +88,23 @@ describe('a field that a mixin initializer sets and the class declares again (#3
     bothRefuse(program(over('d!: f32;', write), 'new D().d'), 'TS8035', lost);
   });
 
+  it('is refused where the field is optional', () => {
+    bothRefuse(program(over('d?: f32;'), 'const n = new D(); return n.d ?? 3.;'), 'TS8035', lost);
+  });
+
+  it('is taken where an optional field gets no value', () => {
+    const classes = [
+      'abstract class A { b: f32 = 0.; abstract d?: f32; }',
+      'class D extends A { d?: f32; z: f32 = 2.; }',
+    ];
+    takesAsTypeScript(
+      program(classes, 'const n = new D(); return n.z + (n.d ?? 7.);'),
+      't',
+      [2],
+      9,
+    );
+  });
+
   it.each([
     ['its declaration', 'd: f32 = 4.;', 4],
     ['the constructor', 'd: f32; constructor() { super(); this.d = 3.; }', 3],
@@ -142,6 +159,26 @@ describe('a variable that keeps an object under construction (#3237)', () => {
     );
   });
 
+  const child = (order: string): readonly string[] => [
+    'class C { p: A; constructor(p: A) { this.p = p; } }',
+    'class A { b: f32 = 0.; }',
+    `class D extends A { c: C | undefined = undefined; constructor() { super(); ${order} } }`,
+  ];
+  const parent = 'const n = new D(); if (n.c === undefined) { return 0.; } return n.c.p.b;';
+
+  it('is refused where a child of the object holds it', () => {
+    bothRefuse(
+      program(child('this.c = new C(this); this.b = 5.;'), parent),
+      'TS8035',
+      `This reads "b" of an object that one of its own fields kept while the constructor of "D" ` +
+        `ran, before it set "b". Set "b" before the field is given the object.`,
+    );
+  });
+
+  it('is taken where the child is given last', () => {
+    takesAsTypeScript(program(child('this.b = 5.; this.c = new C(this);'), parent), 't', [2], 5);
+  });
+
   it.each([
     ['the field was set before', 'this.b = 5.; this.keep();', 'b', 5],
     ['another field is read', 'this.keep(); this.a = 5.;', 'b', 5],
@@ -176,6 +213,15 @@ describe('a constructor of a mixin under another constructor (#3237)', () => {
       [A, mixin('M', SETS), mixin('N', 'n: f32 = 1.; constructor() { super(); this.n = 3.; }')],
     ],
     ['it gives super another argument', [A, mixin('M', 'constructor(q: f32) { super(3.); }'), own]],
+    ['it gives a default', [A, mixin('M', 'constructor(q: f32 = 2.) { super(q); }'), own]],
+    [
+      'it drops an argument',
+      [
+        'class A { b: f32; constructor(b: f32 = 1.) { this.b = b; } }',
+        mixin('M', 'constructor() { super(); }'),
+        own.replace('super()', 'super(5.)'),
+      ],
+    ],
   ] as const)('is refused where %s', (what, classes) => {
     const last = what === 'an outer mixin has one' ? ['class D extends N(M(A)) {}'] : [];
     refusedBeside2545(program([...classes, ...last], 'new D().b'), 'TS8099', two('M(…)'));

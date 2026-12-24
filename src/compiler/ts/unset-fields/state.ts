@@ -1,4 +1,18 @@
-import { either, keyOf, withoutTags, withStaleCopies, type Shape, type Unset } from './shape.js';
+import {
+  either,
+  keyOf,
+  mapParts,
+  withoutTags,
+  withStaleCopies,
+  type Shape,
+  type Unset,
+} from './shape.js';
+
+function copiesIn(s: Shape, isItself: boolean, object: string, field: string, stale: Unset): Shape {
+  return isItself
+    ? mapParts(s, (part) => withStaleCopies(part, object, field, stale))
+    : withStaleCopies(s, object, field, stale);
+}
 
 export class State {
   private constructor(
@@ -41,11 +55,14 @@ export class State {
     object: string,
     field: string,
     itself: string,
-    stale: (variable: string) => Unset,
+    stale: (variable: string | undefined) => Unset,
   ): void {
     for (const names of [this.locals, this.globals])
       for (const [n, shape] of names)
-        if (n !== itself) names.set(n, withStaleCopies(shape, object, field, stale(n)));
+        names.set(
+          n,
+          copiesIn(shape, n === itself, object, field, stale(n === itself ? undefined : n)),
+        );
   }
 
   forget(object: string): void {

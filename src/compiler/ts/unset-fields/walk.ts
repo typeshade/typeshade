@@ -8,6 +8,7 @@ import {
   tagOf,
   either,
   isUnset,
+  levelsOn,
   keptIn,
   reasonsOf,
   keyOf,
@@ -15,9 +16,11 @@ import {
   partsOf,
   withPart,
   withParts,
+  withoutTags,
   type Shape,
 } from './shape.js';
 import { Entries } from './entries.js';
+import { fieldWritten } from './field-written.js';
 import type { ObjectRules } from './object-rules.js';
 import { State } from './state.js';
 import { restored, splitFor, touchedFields, type Touched } from './touched-fields.js';
@@ -192,8 +195,8 @@ export class UnsetWalk {
       return [name, isCopy ? this.member(a, st, fr) : this.read(a, st, fr)] as const;
     });
     if (names === undefined) return 'set';
-    const copied = isGenerated(fr.f) ? e.args[0] : undefined;
-    const tag = copied?.op === 'member' ? tagOf(this.placeOf(copied.base, st)) : 'set';
+    const a = isGenerated(fr.f) ? e.args[0] : undefined;
+    const tag = a?.op === 'member' ? tagOf(this.placeOf(a.base, st)) : 'set';
     return partsOf([...parts, [OBJECT, tag]]);
   }
 
@@ -221,17 +224,19 @@ export class UnsetWalk {
     if (isWhole) st.forget(object);
     callee.params.forEach((p, i) => {
       if (p.mode !== 'inout' || isUnset(this.placeOf(e.args[i]!, st))) return;
-      this.write(e.args[i]!, withParts(state.read(p.name), handed[i]!.kept), st, fr);
+      const left = withParts(state.read(p.name), handed[i]!.kept);
+      this.write(e.args[i]!, isWhole ? withoutTags(left, object) : left, st, fr);
     });
     fr.span = outer;
     const given = restored(touched, value, handed);
-    return isWhole ? this.rules.finished(given) : given;
+    return isWhole ? withoutTags(this.rules.finished(given), object) : given;
   }
 
   private noteSet(target: Expr, value: Shape, st: State): void {
     if (this.keepers !== undefined || target.op !== 'member' || isUnset(value)) return;
     const { base } = target;
     const holder = this.placeOf(base, st);
+    for (const at of levelsOn(holder)) this.rules.noteWrite(at, target.field);
     const before = isUnset(holder) ? 'set' : partOf(holder, target.field);
     if (!isUnset(before)) return;
     reasonsOf(before).forEach((reason) => this.rules.noteSet(reason));
@@ -264,14 +269,9 @@ export class UnsetWalk {
   }
 
   private markCopies(target: Expr, st: State, fr: Frame): void {
-    let at = target;
-    let field: string | undefined;
-    while (at.op === 'member' || at.op === 'index') {
-      field = at.op === 'member' ? at.field : undefined;
-      at = at.base;
-    }
-    if (at.op !== 'varref' || at.name !== fr.built || field === undefined) return;
-    st.markCopies(fr.object, field, at.name, this.rules.changedAfter(fr.f, field, fr.object));
+    const { root, field } = fieldWritten(target);
+    if (root === undefined || root !== fr.built || field === undefined) return;
+    st.markCopies(fr.object, field, root, this.rules.changedAfter(fr.f, field, fr.object));
   }
 
   private copiesSuper(target: Expr, made: Expr, st: State, fr: Frame): boolean {

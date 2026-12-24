@@ -3,6 +3,7 @@ export interface Unset {
   readonly says: () => string;
   readonly isAgain?: true;
   readonly saysAfter?: () => string;
+  readonly isStale?: true;
   readonly isOwn?: true;
   readonly onceSet?: string;
   readonly saysThrough?: (variable: string) => string;
@@ -86,6 +87,11 @@ export function keyOf(s: Shape): string {
       .join('');
   const parts = [...s.parts].map(([name, part]) => `${name}:${keyOf(part)}`);
   return `{${parts.sort().join()}}`;
+}
+
+export function levelsOn(s: Shape): readonly Unset[] {
+  const level = isUnset(s) ? 'set' : partOf(s, CLASS_LEVEL);
+  return isUnset(level) ? reasonsOf(level) : [];
 }
 
 export const tagOf = (s: Shape): Shape => (s === 'set' || isUnset(s) ? 'set' : partOf(s, OBJECT));
