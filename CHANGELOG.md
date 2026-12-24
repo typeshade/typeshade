@@ -674,6 +674,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **Four forms of a mixin or of an incomplete object that gave a wrong value are refused** (#3237, items 1, 3, 4 and 5; OD-5, change 0098, amendment 3; surface §29). A field that holds a function and that a later step of the construction gives again is `TS8035` where an earlier step calls it: `m: f32 = this.f(1.)` ran the function of the class, and JavaScript runs the one of the mixin. A field with no value that a mixin initializer sets and that the class declares after it (`d!: f32`) is `TS8035`. A read of a field through a variable that was given `this`, where the constructor changes the field after that, is `TS8035`; it gave the old value. A constructor of a mixin under another constructor is `TS8099`; it was dropped with no word.
 - **`typeshade check` no longer warns about a file that is right** (#3254, item 2; Rule 12.3). A file
   with a colour entry and a picking entry, and a library that calls a `declare function`, each gave a
   `TS8015` warning about an option of the emit API. Where `compile()` only asks which entry to emit,

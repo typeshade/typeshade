@@ -46,6 +46,7 @@ import { decidedType } from './use-inference.js';
 import { authorTypeText } from './written-context.js';
 import { heritageTarget } from './syntax/heritage-target.js';
 import { declaredNameOf } from './syntax/declared-name.js';
+import { droppedConstructor } from './mixins/dropped-constructor.js';
 
 export interface MixinApplication {
   readonly bases: readonly string[];
@@ -318,6 +319,11 @@ export function mixedMembers(
         continue;
       }
       const held = winner.get(key);
+      if (isConstructorDeclaration(member) && held !== undefined) {
+        const dropped = droppedConstructor(member, owner);
+        if (dropped !== undefined) diagnostics.push(diag(sourceFile, member, dropped));
+        continue;
+      }
       if (held !== undefined && isAccessorHalf(held) && isAccessorHalf(member)) {
         if (held.parent === member.parent) kept[i]!.push(member);
         else if (member.body !== undefined) replaced.push(member);

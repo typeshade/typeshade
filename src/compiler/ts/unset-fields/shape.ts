@@ -2,6 +2,7 @@ export interface Unset {
   readonly unset: string;
   readonly says: () => string;
   readonly isAgain?: true;
+  readonly saysAfter?: () => string;
   readonly isOwn?: true;
   readonly onceSet?: string;
   readonly saysThrough?: (variable: string) => string;
@@ -16,6 +17,7 @@ export type Shape = 'set' | Unset | Parts;
 
 export const ELEMENT = '[]';
 export const CLASS_LEVEL = '<level>';
+export const OBJECT = '<object>';
 
 export const isUnset = (s: Shape): s is Unset => s !== 'set' && 'says' in s;
 
@@ -70,7 +72,9 @@ export function either(a: Shape, b: Shape): Shape {
 export function reasonsWithin(s: Shape): readonly Unset[] {
   if (s === 'set') return [];
   if (isUnset(s)) return reasonsOf(s);
-  return [...s.parts].flatMap(([name, part]) => (name === CLASS_LEVEL ? [] : reasonsWithin(part)));
+  return [...s.parts].flatMap(([name, part]) =>
+    name === CLASS_LEVEL || name === OBJECT ? [] : reasonsWithin(part),
+  );
 }
 
 export function keyOf(s: Shape): string {
@@ -82,6 +86,26 @@ export function keyOf(s: Shape): string {
       .join('');
   const parts = [...s.parts].map(([name, part]) => `${name}:${keyOf(part)}`);
   return `{${parts.sort().join()}}`;
+}
+
+const isCopyOf = (s: Shape, object: string): boolean => {
+  const tag = s === 'set' || isUnset(s) ? 'set' : partOf(s, OBJECT);
+  return isUnset(tag) && reasonsOf(tag).some(({ unset }) => unset === object);
+};
+
+export function withStaleCopies(s: Shape, object: string, field: string, stale: Unset): Shape {
+  if (s === 'set' || isUnset(s)) return s;
+  const inner = mapParts(s, (part) => withStaleCopies(part, object, field, stale));
+  return isCopyOf(s, object) && !isUnset(partOf(s, field)) ? withPart(inner, field, stale) : inner;
+}
+
+export function withoutTags(s: Shape, object?: string): Shape {
+  if (s === 'set' || isUnset(s)) return s;
+  return mapParts(s, (part, name) => {
+    if (name !== OBJECT || !isUnset(part)) return withoutTags(part, object);
+    if (object === undefined) return 'set';
+    return mapReasons(part, (reason) => (reason.unset === object ? 'set' : reason));
+  });
 }
 
 export const keptIn = (variable: string, made: Shape): Shape =>

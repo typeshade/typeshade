@@ -4,7 +4,8 @@ import { eachExpr, eachStmtExpr } from '../../core/ir/visit.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { classFunctionOf } from './lower/class-methods/model.js';
 import { constructionRules } from './unset-fields/construction-rules.js';
-import { isUnset, reasonsWithin } from './unset-fields/shape.js';
+import { keptTypes } from './unset-fields/kept-types.js';
+import { isUnset, reasonsOf, reasonsWithin } from './unset-fields/shape.js';
 import { UnsetWalk } from './unset-fields/walk.js';
 
 function callersOf(funcs: readonly FuncDecl[]): ReadonlyMap<string, ReadonlySet<string>> {
@@ -41,7 +42,7 @@ export function refuseUnsetReads(
   });
   if (built.length === 0 || diagnostics.some((d) => d.category === 'error')) return;
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
-  const rules = constructionRules(m.structs ?? [], sourceFile, diagnostics);
+  const rules = constructionRules(m.structs ?? [], keptTypes(m), sourceFile, diagnostics);
   const walk = new UnsetWalk(byName, rules);
   const leaving = new Set<string>();
   for (const f of built) {
@@ -50,6 +51,14 @@ export function refuseUnsetReads(
     if (value === 'set' || isUnset(value)) continue;
     for (const part of value.parts.values()) {
       if (!isUnset(part)) rules.refuse(reasonsWithin(part), f.span);
+      else {
+        const lost = reasonsOf(part).filter(({ saysAfter }) => saysAfter !== undefined);
+        if (lost.length > 0)
+          rules.refuse(
+            lost.map((reason) => ({ ...reason, says: reason.saysAfter! })),
+            f.span,
+          );
+      }
     }
   }
   const callers = leaving.size === 0 ? new Map() : callersOf(m.funcs);
