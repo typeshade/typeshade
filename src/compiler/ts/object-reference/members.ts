@@ -139,9 +139,10 @@ interface Reached {
 export function mayReach(receiver: Expression, name: string, kind: Kind, reader: Reader): Reached {
   const isRunning = (m: Node): m is Running => isKind(m, kind) && (m as Running).body !== undefined;
   const isSuper = receiver.kind === SyntaxKind.SuperKeyword;
-  const isStop = (m: Node): boolean => isRunning(m) || (!isSuper && !isBodyless(m));
   const wantsStatic =
     (isSuper || receiver.kind === SyntaxKind.ThisKeyword) && inStaticMember(receiver);
+  const passesFields = isSuper && !wantsStatic;
+  const isStop = (m: Node): boolean => isRunning(m) || (!passesFields && !isBodyless(m));
   const lines = linesOf(receiver, reader)?.map(({ levels, isWhole }) => {
     const found = nearest(levels, name, wantsStatic, isStop);
     return { found, isKnown: isWhole || found.length > 0 };
@@ -150,10 +151,9 @@ export function mayReach(receiver: Expression, name: string, kind: Kind, reader:
   const found = isKnown
     ? lines!.flatMap((line) => line.found)
     : everyLevel(reader.sourceFile).flatMap((c) => membersOf(c).get(name) ?? []);
-  return {
-    running: [...new Set(found.filter(isRunning))],
-    isCertain: isKnown || lines === undefined,
-  };
+  const running = [...new Set(found.filter(isRunning))];
+  const isOfMixin = running.some((m) => isClassExpression(m.parent));
+  return { running, isCertain: isKnown || (lines === undefined && !isOfMixin) };
 }
 
 export const mayRun = (

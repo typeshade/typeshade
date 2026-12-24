@@ -207,6 +207,10 @@ describe('what the method of the mixin does is seen', () => {
 
   const P = 'class P { a: f32 = 1.; }';
   const PUTS = 'class A { p: P = new P(); v(): void { this.p = new P(); } }';
+  const replaced = (place: string): string =>
+    `"k" names "${place}", and this statement puts another object there while "k" is still used. ` +
+    'That is not supported yet (change 0142, stage 2). Read what you need from "k" before this ' +
+    'statement.';
   const EMPTY = 'class A { p: P = new P(); v(): void {} }';
   const ADDS_FIELD = mixin('M', 'm: f32 = 1.;');
   const MIXED_PUTS = mixin('M', 'override v(): void { this.p = new P(); }');
@@ -253,13 +257,29 @@ describe('what the method of the mixin does is seen', () => {
       ],
     ],
   ] as const)('refuses a name of an object that a call replaces: %s', (_, classes) => {
-    bothRefuse(
-      program([P, ...classes], 'new D().u()'),
-      'TS8099',
-      '"k" names "this.p", and this statement puts another object there while "k" is still used. ' +
-        'That is not supported yet (change 0142, stage 2). Read what you need from "k" before this ' +
-        'statement.',
-    );
+    bothRefuse(program([P, ...classes], 'new D().u()'), 'TS8099', replaced('this.p'));
+  });
+
+  it('refuses it where a mixin of another class has a method of that name', () => {
+    const over =
+      'function M<T extends Ctor<Z>>(Base: T) { return class extends Base { v(): void { this.b = 2.; } }; }';
+    const puts =
+      'class D { p: P = new P(); v = (): void => { this.p = new P(); }; u(): f32 ' +
+      '{ const k = this.p; k.a = 5.; this.v(); return k.a * 10. + this.p.a; } }';
+    const named = 'namespace N { export class D { z: f32 = 1.; } }';
+    const classes = [P, 'class Z { b: f32 = 1.; }', over, 'class E extends M(Z) {}', named, puts];
+    bothRefuse(program(classes, 'new D().u()'), 'TS8099', replaced('this.p'));
+  });
+
+  it('refuses it where super names a static that holds a function', () => {
+    const classes = [
+      P,
+      'class S { static p: P = { a: 1. }; }',
+      'class A { b: f32 = 1.; static v(): void {} }',
+      'class C extends A { static v = (): void => { S.p = new P(); }; }',
+      'class D extends C { static u(): f32 { const k = S.p; k.a = 5.; super.v(); return k.a * 10. + S.p.a; } }',
+    ];
+    bothRefuse(program(classes, 'D.u()'), 'TS8099', replaced('S.p'));
   });
 
   it('a mixin of another class does not count', () => {
