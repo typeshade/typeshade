@@ -1,8 +1,17 @@
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
-import type { Expression, Identifier, Node, SourceFile, TypeNode } from 'typescript/ast';
+import type {
+  CallExpression,
+  Expression,
+  Identifier,
+  Node,
+  PropertyAccessExpression,
+  SourceFile,
+  TypeNode,
+} from 'typescript/ast';
 import {
   isArrayLiteralExpression,
   isArrowFunction,
+  isAsExpression,
   isBinaryExpression,
   isCallExpression,
   isConditionalExpression,
@@ -10,6 +19,7 @@ import {
   isFunctionTypeNode,
   isIdentifier,
   isNewExpression,
+  isNonNullExpression,
   isParameterDeclaration,
   isParenthesizedExpression,
   isParenthesizedTypeNode,
@@ -17,6 +27,8 @@ import {
   isPropertyAssignment,
   isPropertyDeclaration,
   isReturnStatement,
+  isSatisfiesExpression,
+  isShorthandPropertyAssignment,
   isTypeAliasDeclaration,
   isTypeReferenceNode,
   isVariableDeclaration,
@@ -24,9 +36,11 @@ import {
 import { fileRunTable, nodeRunTable } from '../source-file/run-state.js';
 import { Reader } from '../source-types.js';
 import { HELD, functionsGivenBy, type Callee } from './callees.js';
+import { callsConstructor } from '../abstract-const/constructor-callee.js';
 import { fileFunctionNamed } from '../file-function.js';
-import { mayRun } from './members.js';
-import { bare } from './places.js';
+import { mayReach, mayRun } from './members.js';
+import { CHOICES } from './origins.js';
+import { ARRAY_MUTATORS, bare } from './places.js';
 
 type Signature = Pick<Callee, 'parameters' | 'type'>;
 
@@ -61,7 +75,7 @@ function withTheOthers(value: Expression): readonly Callee[] {
 
 function holdsAFunction(value: Expression): boolean {
   const e = bare(value);
-  if (isPropertyAccessExpression(e)) return !namesAMethod(e);
+  if (isPropertyAccessExpression(e)) return !namesAMethod(e) || !isSurelyAMethod(e);
   if (!isIdentifier(e)) return !isArrowFunction(e) && !isFunctionExpression(e);
   const declared = new Reader(e.getSourceFile()).declOf(e.text, e);
   if (declared === undefined) return false;
@@ -74,6 +88,10 @@ const isLocalFunction = (initializer: Expression | undefined, declared: Node): b
   (declared.parent.flags & NodeFlags.Const) !== 0;
 
 const isWrittenFunction = (e: Expression): boolean => isArrowFunction(e) || isFunctionExpression(e);
+
+const isSurelyAMethod = (e: PropertyAccessExpression): boolean =>
+  fileFunctionNamed(e) !== undefined ||
+  mayReach(e.expression, e.name.text, 'method', new Reader(e.getSourceFile())).isCertain;
 
 const namesAMethod = (e: Expression): boolean =>
   isPropertyAccessExpression(e) &&
@@ -136,7 +154,15 @@ function valuesIn(sourceFile: SourceFile): readonly Expression[] {
 
 const functionsNamedBy = (e: Expression): readonly Callee[] => {
   const file = isIdentifier(e) ? fileFunctionNamed(e) : undefined;
-  return isIdentifier(e) ? (file === undefined ? [] : [file]) : functionsGivenBy(e);
+  return file === undefined ? functionsGivenBy(e) : [file];
+};
+
+const putsInAnArray = (call: Node): boolean => {
+  if (!isCallExpression(call)) return false;
+  const callee = bare(call.expression);
+  return isPropertyAccessExpression(callee)
+    ? ARRAY_MUTATORS.has(callee.name.text)
+    : callsConstructor(call, /^array$/);
 };
 
 function isValue(e: Node): boolean {
@@ -145,12 +171,22 @@ function isValue(e: Node): boolean {
   return !(isCallExpression(at.parent) && at.parent.expression === at);
 }
 
+const givesItsOperand = (n: Node): boolean =>
+  isParenthesizedExpression(n) ||
+  isAsExpression(n) ||
+  isSatisfiesExpression(n) ||
+  isNonNullExpression(n) ||
+  (isBinaryExpression(n) &&
+    (CHOICES.has(n.operatorToken.kind) || n.operatorToken.kind === SyntaxKind.CommaToken));
+
 function isStored(e: Node): e is Identifier | Expression {
   if (!isIdentifier(e) && !isArrowFunction(e) && !isFunctionExpression(e)) return false;
   let at: Node = e;
-  while (isParenthesizedExpression(at.parent)) at = at.parent;
+  while (givesItsOperand(at.parent)) at = at.parent;
   const to = at.parent;
-  if (isCallExpression(to) || isNewExpression(to)) return false;
+  if (isCallExpression(to) || isNewExpression(to))
+    return putsInAnArray(to) && (to as CallExpression).expression !== at;
+  if (isShorthandPropertyAssignment(to)) return to.name === at;
   if (isVariableDeclaration(to))
     return to.initializer === at && (isIdentifier(e) || !isLocalFunction(e, to));
   return (
@@ -159,7 +195,8 @@ function isStored(e: Node): e is Identifier | Expression {
       : isArrayLiteralExpression(to) || isReturnStatement(to)) ||
     (isConditionalExpression(to) && to.condition !== at) ||
     (isBinaryExpression(to) &&
-      to.operatorToken.kind === SyntaxKind.EqualsToken &&
+      to.operatorToken.kind >= SyntaxKind.FirstAssignment &&
+      to.operatorToken.kind <= SyntaxKind.LastAssignment &&
       to.right === at) ||
     (isArrowFunction(to) && to.body === at)
   );
