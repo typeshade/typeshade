@@ -98,7 +98,8 @@ function splitFunction(m: ModuleDecl, f: FuncDecl, writes: ReturnType<typeof fnW
     const parts: string[] = [];
     for (let k = 0; k < split.size; k++) {
       let candidate = splitName(name, k);
-      while (taken.has(candidate)) candidate = `${candidate}_`;
+      if (taken.has(candidate)) candidate = `${candidate}_e`;
+      while (taken.has(candidate)) candidate = `${candidate}e`;
       taken.add(candidate);
       parts.push(candidate);
     }
