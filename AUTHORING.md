@@ -1476,8 +1476,8 @@ also has none, and `compile()` adds one `TS8015` warning. These are:
 - A module in which a function uses a host symbol (`declare function`, `extern<T>`, `externFn`,
   `externVar`).
 
-`typeshade check` does not repeat this warning, because `emitGlslFragment(m)` gives the text of
-each of these modules.
+`typeshade check` repeats the warning only for the first of the three: `emitGlslFragment(m)` gives
+the whole text of the other two.
 
 Two more limits come from the GLSL backend and not from `library`. A helper with a `texture_2d`
 or `sampler` parameter gets no GLSL at all, as before. A derivative (`dpdx`, `fwidth`)
@@ -2523,7 +2523,7 @@ packModule(module).entries // each entry with the `bindings` that it reaches
 - `compile(source).glsl` is `undefined` for this file, and `compile()` gives a `TS8015` warning
   that names both entries. A GLSL ES 3.00 shader has one `main()`, so the compiler does not choose
   an entry for you. `typeshade check` does not repeat that warning. It writes the GLSL of each
-  entry on its own, and it warns only about an entry that has none.
+  entry, and it warns only about an entry that has none, alone or with a vertex entry of the file.
 
 ### A value that differs with override
 

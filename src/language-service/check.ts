@@ -124,8 +124,9 @@ const sameReport = (a: CheckDiagnostic, b: CheckDiagnostic): boolean =>
 
 /**
  * One document's diagnostics, as `typeshade check` reports them: `service`'s merged list for
- * `doc.uri`, which the caller has opened in `service`, and then what `compile()` adds that the
- * service does not compute. In document order.
+ * `doc.uri`, which the caller has opened in `service`, and then what the backends refuse, which
+ * the service does not compute. Where `compile()` only asks which entry to emit, that is each
+ * entry with no GLSL. In document order.
  *
  * For a tool that keeps one service and its documents open across requests, so that an import
  * resolves against the documents it holds: an editor host, or the MCP server of this
@@ -156,6 +157,7 @@ function checkOpen(
     ...importHooksOf(service),
     ...(options.deprecations === true ? { deprecations: true } : {}),
   });
+  const refused: CheckDiagnostic[] = [];
   for (const d of compiled.diagnostics) {
     if (isAbstractDivisionRefusal(d) && relatedSitesOf(d).length > 0) elsewhere?.(d);
     if (d.code !== TS_CODES.BACKEND) continue;
@@ -163,10 +165,10 @@ function checkOpen(
     const row = fromCompiler(doc, d);
     if (asksForAnEmitChoice(d))
       for (const refusal of entriesWithNoGlsl(compiled.module))
-        found.push({ ...row, message: `Backend emit failed: ${refusal}` });
+        refused.push({ ...row, message: `Backend emit failed: ${refusal}` });
     else if (!found.some((f) => sameReport(f, row))) found.push(row);
   }
-  return found.sort((a, b) => a.offset - b.offset || a.length - b.length);
+  return [...found, ...refused].sort((a, b) => a.offset - b.offset || a.length - b.length);
 }
 
 /**

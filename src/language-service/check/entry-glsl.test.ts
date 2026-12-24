@@ -34,7 +34,7 @@ describe('typeshade check on a file whose GLSL the host picks (#3254)', () => {
     const rows = checked(file(NESTED, plain('color'), nested('pick')));
     expect(rows).toHaveLength(1);
     expect(rows[0]).toStartWith(
-      "warning TS8015 Backend emit failed: 'pick' has no GLSL ES 3.00 program: ",
+      "warning TS8015 Backend emit failed: no GLSL ES 3.00 program for 'pick': ",
     );
     expect(rows[0]).toContain("uniform binding 'scale' must be a struct");
   });
@@ -42,7 +42,7 @@ describe('typeshade check on a file whose GLSL the host picks (#3254)', () => {
   it('reports one mistake once, with each entry that it stops', () => {
     const rows = checked(file(NESTED, nested('color'), nested('pick')));
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toContain("'color', 'pick' has no GLSL ES 3.00 program: ");
+    expect(rows[0]).toContain("no GLSL ES 3.00 program for 'color', 'pick': ");
   });
 
   it('checks the entries of the other stage too', () => {
@@ -52,29 +52,67 @@ describe('typeshade check on a file whose GLSL the host picks (#3254)', () => {
     expect(rows[0]).toContain("uniform binding 'scale' must be a struct");
   });
 
-  it.each([
-    [
-      'calls a host function',
-      file(HOST, 'export function lift(p: vec2): vec4 { return project(p, 1.); }'),
-    ],
-    [
-      'recurses',
-      file('export function sum(n: i32): i32 { if (n <= 0) { return 0; } return n + sum(n - 1); }'),
-    ],
-  ])(
-    'takes a library that %s, where compile() still says why there is no glsl.library',
-    (_, text) => {
-      expect(checked(text)).toEqual([]);
-      expect(TS8015(text)).toHaveLength(1);
-      expect(compile(text).glsl!.library).toBeUndefined();
-    },
-  );
+  it('takes a library that calls a host function, where compile() says why it has no text', () => {
+    const text = file(HOST, 'export function lift(p: vec2): vec4 { return project(p, 1.); }');
+    expect(checked(text)).toEqual([]);
+    expect(TS8015(text)).toHaveLength(1);
+    expect(compile(text).glsl!.library).toBeUndefined();
+  });
+
+  it('keeps the warning about a recursive library, whose text calls a check that GLSL lacks', () => {
+    const text = file(
+      'export function sum(n: i32): i32 { if (n <= 0) { return 0; } return n + sum(n - 1); }',
+    );
+    expect(TS8015(text)[0]).toContain('a checked cast or a recursive call');
+    expect(checked(text)).toEqual(TS8015(text).map((m) => `warning TS8015 ${m}`));
+  });
+
+  const PAIR = [
+    'declare const t: texture_2d<f32>;',
+    'declare const a: sampler;',
+    'declare const b: sampler;',
+    `@vertex export function vs(): builtin<"position"> {
+  return textureSampleLevel(t, a, vec2(0.), 0.);
+}`,
+  ];
+  const sampling = (name: string, sampler: string): string =>
+    `@fragment export function ${name}(): vec4 { return textureSample(t, ${sampler}, vec2(0.)); }`;
+
+  it('reports a fragment entry that no vertex entry links with', () => {
+    const rows = checked(file(...PAIR, sampling('color', 'b'), sampling('pick', 'b')));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toContain("no GLSL ES 3.00 program for 'vs', 'color', 'pick': ");
+    const one = checked(file(...PAIR, sampling('color', 'a'), sampling('pick', 'b')));
+    expect(one).toHaveLength(1);
+    expect(one[0]).toContain("no GLSL ES 3.00 program for 'pick': ");
+  });
+
+  it('takes entries that link with one of the vertex entries', () => {
+    const other = `@vertex export function other(): builtin<"position"> {
+  return textureSampleLevel(t, b, vec2(0.), 0.);
+}`;
+    expect(checked(file(...PAIR, other, sampling('color', 'a'), sampling('pick', 'b')))).toEqual(
+      [],
+    );
+  });
+
+  it('reports a compute entry with no pass program beside an entry with no GLSL', () => {
+    const store = 'declare const img: texture_storage_2d<"rgba8snorm", "write">;';
+    const compute =
+      '@compute([4]) export function cs() { textureStore(img, vec2i(0, 0), vec4(1.)); }';
+    const rows = checked(file(NESTED, store, plain('color'), nested('pick'), compute));
+    expect(rows).toHaveLength(2);
+    expect(rows.join()).toContain("no GLSL ES 3.00 program for 'pick': ");
+    expect(rows.join()).toContain("compute entry 'cs' has no WebGL2 pass program: ");
+  });
 
   it('reports two mistakes of two entries', () => {
     const list = 'declare const other: uniform<array<array<vec4, 3>, 2>>;';
     const pick = '@fragment export function pick(): vec4 { return other[0][0]; }';
     const rows = checked(file(NESTED, list, nested('color'), pick));
-    expect(rows.map((r) => /'(\w+)' has no .*uniform binding '(\w+)'/.exec(r)?.slice(1))).toEqual([
+    expect(
+      rows.map((r) => /program for '(\w+)': .*uniform binding '(\w+)'/.exec(r)?.slice(1)),
+    ).toEqual([
       ['color', 'scale'],
       ['pick', 'other'],
     ]);

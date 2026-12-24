@@ -484,7 +484,8 @@ by an eighth (the last item):
   the compiler's one diagnostic for it (Rule 12.4).
 
 `typeshade check` reads the same merged list, and adds from `compile()` only what the service
-cannot compute: the backends' `TS8015`, and the opt-in deprecation warnings of Rule 13.10 when a
+cannot compute: the backends' `TS8015` (for each entry, where `compile()` only asks which entry to
+emit), and the opt-in deprecation warnings of Rule 13.10 when a
 window is open (none is today). That check is exported from this
 subpath as `checkDocuments(docs, options)`, and as `checkOpenDocument(service, doc, options)` for
 a tool that keeps its own service and documents open across requests, such as the MCP server of
