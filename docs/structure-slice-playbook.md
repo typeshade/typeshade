@@ -123,24 +123,22 @@ Each rule names the pull request that showed it.
 - For a pull request that declares `Move:`, run the purity check over the whole range as CI does: `bun run move:check --base origin/main --require`. Do not run it on one commit only.
 - `bun run precommit --message-file <file>` for each commit; if it lists review items, read each location and add a truthful `Docs-Impact:` line. Never write that line without reading.
 - `bun check -p tsconfig.json`, `bun check -p tsconfig.tests.json`, `bun run lint`, `bun run format:check`, `bun run docs:refs`. `tsconfig.json` does not include the test files. `bun run build` checks the second project with `tsc`, so a type error in a test fails every job that builds; #1584 was red for that on 2026-11-24.
-- `bun run gate:boundary` before step C is pushed. A split of a file that a bundle contains can raise the gzip size of that bundle (`docs/structure-refactoring-plan.md`, decision D14). If the check prints FAIL for a budget, follow "The bundle budget" below.
+- `bun run gate:boundary` before step C is pushed. A split of a file that a bundle contains can raise the gzip size of that bundle (`docs/structure-refactoring-plan.md`, decision D14). If the check prints FAIL for a ceiling, follow "The bundle ceiling" below.
 - Tests: let the shell expand the glob and name files, not directories — `bun scripts/run-tests.ts src/*.test.ts <the test files of your directory> src/core/spec-conformance/*.test.ts`. A quoted glob such as `'src/*-policy.test.ts'` is an error: the name is not in the inventory of `scripts/test-inventory.ts`. Three root test files fail in this container on a clean `main` and pass in CI: `scripts/affected-tests.test.ts`, `scripts/doc-test-selection.test.ts`, and `scripts/publish-manifest.test.ts` when there is no build output. Any other failure is yours.
 - Traps that broke CI before: in no tracked `.ts` file, fixtures included, write a literal traceability marker (the word Verifies or Implements, a colon, then "Rule N.M" — build such a string from parts) unless you mean to register it; a relative import specifier that climbs out of the package; a non-existent repository-looking path with an extension. A file that a rule of `docs/language-design.md` names in its "Enforced by" line must contain the text `Rule N.M` (`src/reqs.test.ts`); when the moves will leave only re-exports in it, step A puts the marker `// Implements: Rule N.M` in place of one of its comment lines, so the file does not grow. An evidence citation in `src/core/coverage/**` is a symbol anchor (`path#Symbol`), never `path:line`; if a moved declaration is cited there, the anchor follows it only through a re-export — run `bun run bake:capability-coverage` and, if it reports a defect, stop that move (a `Move:` range may not edit the coverage rows) and report.
 - Never raise a number in `scripts/comment-baseline.json` or `scripts/file-size-baseline.json`. Never skip, disable or weaken a test. Never push to `main`.
 
-## The bundle budget
+## The bundle ceiling
 
-A `Move:` range may not change `scripts/bundle-budget.json`. The rise that a `Move: pure` range causes goes in a pull request of its own, before the moves. That pull request sets each exceeded number to the measured number, and no more. Each new number stays at or under its ceiling in `scripts/bundle-ceiling.json`. The `CHANGELOG.md` entry gives the bytes (`CLAUDE.md`, Merging). The orchestrating session measures the rise and merges that pull request. One agent then measures, and one pull request at a time changes the file.
+A `Move: pure` range can make a bundle grow, since it changes the module boundaries. A growth under the ceiling of `scripts/bundle-ceiling.json` needs no pull request and no record (`CLAUDE.md`, Merging, The bundle ceiling).
 
-If a number would pass its ceiling, stop and report to the orchestrating session. The owner decides, or the rise waits for the reset at the end of the milestone. A pull request never raises a ceiling.
-
-Do this when `bun run gate:boundary` prints FAIL for a budget at the head of step C:
+Do this when `bun run gate:boundary` prints FAIL for a ceiling at the head of step C:
 
 1. Run the same command on `origin/main`. If it fails there, stop and report: your range is not the cause.
 2. Push the branch of step C, and open its pull request as a draft.
-3. Send the orchestrating session the pull request, its head commit and the FAIL lines.
+3. Send the orchestrating session the pull request, its head commit and the FAIL lines. A `Move:` range never changes the ceilings.
 4. Go on with your next file.
-5. When the orchestrating session answers that the budget is merged, merge `origin/main` into the branch.
+5. When the orchestrating session answers that the ceilings are set again on `main`, merge `origin/main` into the branch.
 6. Run the checks of "Before every push" again.
 7. Mark the pull request of step C ready for review, and merge it as this playbook says.
 

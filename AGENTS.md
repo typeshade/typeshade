@@ -193,18 +193,17 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   runs a Vite host import from a path with spaces. This is package coverage, not a GPU gate.
 - `bun run gate:boundary`: `typeshade/runtime`, `typeshade/emit` and `typeshade/fuse` reach no
   file of `src/compiler/` and no package, and each minified, gzipped bundle stays between its
-  floor and its budget in `scripts/bundle-budget.json` (Rule 11.11). The gate measures single-file
+  floor and its ceiling in `scripts/bundle-ceiling.json` (Rule 11.11). The gate measures single-file
   and split builds, including initial shared chunks and aggregate bytes (change 0085).
   Every asset is scanned for `new Function`, `Function` and `eval`. A split import must be a
   literal path to an included local JavaScript asset; remote, computed and missing targets fail.
   Planted faults prove the scan reads each asset to its end (Rules 11.7 and 11.13). CI runs it
   in the `runtime bundle boundary` step of the `source and policy checks` job (`quality`). The
   required check `typecheck + unit` needs that job and fails when it does not succeed.
-  The ceiling of each number in `scripts/bundle-ceiling.json` is its size at the start of a
-  milestone plus 3%. Only `bun run bake:bundle-ceiling` writes that file, at the end of a
-  milestone. Inside the ceiling, any pull request raises a budget to the measured number and no
-  more, and its `CHANGELOG.md` entry gives the bytes. A budget over its ceiling goes to the owner,
-  or waits for the reset (`CLAUDE.md`, Merging).
+  The ceiling of each number is its size at a reference commit plus 3%. Only
+  `bun run bake:bundle-ceiling` writes that file, and only the orchestrating agent runs it. Under
+  the ceiling a bundle grows with no approval, and a pull request records no size: the summary of
+  the CI run has the table (`CLAUDE.md`, Merging, The bundle ceiling).
 - `bun run gate:compile`: every registered example emitted and compiled, a function declared
   under every name a writer renames (change 0029), and a divisor or shift amount that is a float
   constant converted to an integer, which Tint refuses unless the writer settles it (#578), and an
@@ -433,7 +432,7 @@ Bun/dependencies. Single-file minified gzip bytes changed from 127,219 to 128,02
 95,174 to 96,435 for emit, and 88,842 to 89,476 for fuse. Split aggregate bytes changed from
 128,411 to 129,192 for runtime and 89,117 to 89,764 for fuse; emit remains one chunk at 96,435.
 The stock fuse bundle already exceeded its old 88,840 cap by 2 bytes. Only the five failing
-caps in `scripts/bundle-budget.json` were updated to the measured values; all floors and other
+caps in `scripts/bundle-budget.json` were updated to the measured values; all floors and other <!-- doc-refs: skip — the budget file is gone since 2026-12-24 (OD-18) -->
 caps remain. These are bundle-size measurements, not GPU performance measurements.
 
 ## Gate discipline
