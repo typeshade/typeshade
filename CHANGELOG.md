@@ -1541,7 +1541,8 @@ hold one. Read each resource where it is used, and select between the results.` 
   After a call that may clear the field, the choice is a copy, so these are refused where they compiled
   before, also when the call does not clear the field in that run:
   - an index, a later argument or a list callback that may write into the choice
-    (`(w.d ?? r)[ix()]`, `g(w.o ?? r, go())`; `TS8099`);
+    (`(w.d ?? r)[ix()]`, `g(w.o ?? r, go())`; `TS8099`). A write to a field that the choice does not hold, or to
+    a list that has one name, is no such write;
   - a `for...of` over the choice (`TS8006`), a local that names an object inside the choice, and a read of
     the choice where a held function captures the holder (`TS8099`);
   - a right side of another type, such as `w.i ?? k` for an `i32` field and a `let k = 7` (`TS8003`), or

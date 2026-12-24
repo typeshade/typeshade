@@ -130,6 +130,48 @@ describe('?? on a field that was narrowed and then cleared takes the right side 
       });
 });
 
+const WRITES_ELSEWHERE = `class A { sum: f32 = 0.; next(): f32 { this.sum = this.sum + 1.; return this.sum; } }
+class P { x: f32 = 1.; plus(k: f32): f32 { return this.x * 10. + k; } }
+class L { l: array<f32, 2> | undefined = [1., 1.]; v: P | undefined = new P(); q: f32 = 1.; }
+`;
+
+describe('a write that cannot reach the choice does not refuse it', () => {
+  for (const [label, tail] of [
+    [
+      'a list of its own',
+      'const out = [0., 0.]; (w.l ?? [3., 4.]).forEach((e, i) => { out[i] = e; }); return out[0] * 10. + out[1];',
+    ],
+    [
+      'a field of another class',
+      '(w.l ?? [3., 4.]).forEach((e) => { acc.sum += e; }); return acc.sum;',
+    ],
+    [
+      'a method of another class',
+      'const z = (w.l ?? [3., 4.]).map((e) => e + acc.next()); return z[0] * 10. + z[1];',
+    ],
+    ['an argument', 'return (w.v ?? new P()).plus(acc.next());'],
+    [
+      'a counter of an index',
+      'const ix = (): i32 => { acc.sum += 1.; return i32(acc.sum); }; return (w.l ?? [3., 4.])[ix()];',
+    ],
+  ] as const)
+    for (const limit of ['0.', '5.'])
+      it(`${label}, with a call that ${limit === '0.' ? 'clears' : 'may clear'}`, () => {
+        agreesWithTypeScript(
+          `const w = new L(); const acc = new A(); const step = (): void => { if (w.q > ${limit}) { w.l = undefined; w.v = undefined; } }; w.l = [2., 2.]; w.v = new P(); step(); ${tail}`,
+          WRITES_ELSEWHERE,
+        );
+      });
+
+  it('a list that has another name is refused', () => {
+    const { compiler, editor } = bothHalves(
+      `"use typeshade";\n${WRITES_ELSEWHERE}export function f(): f32 { const w = new L(); const step = (): void => { w.l = undefined; }; w.l = [2., 2.]; step(); const r = [3., 4.]; const ix = (): i32 => { r[1] = 9.; return 1; }; return (w.l ?? r)[ix()]; }\n`,
+    );
+    expect(compiler.join()).toContain('TS8099: "ix()" may write into the value');
+    expect(editor.join()).toContain('TS8099: "ix()" may write into the value');
+  });
+});
+
 const valuesOf = (source: string): readonly number[] => {
   const { module } = bothTake(source).result;
   return LEVELS.flatMap((level) => {
@@ -148,6 +190,7 @@ describe('a vector, a matrix and an f64 on the left of ??', () => {
     ['d', 'vec2(2.)', '(w.d ?? vec2(3.))[i32(w.q)]'],
     ['m', 'mat2(vec2(2.), vec2(2.))', '(w.m ?? mat2(vec2(3.), vec2(3.)))[1].y'],
     ['h', 'f64(2.)', 'f32(w.h ?? f64(3.))'],
+    ['h', 'f64(2.)', 'f32(w.h ?? k)'],
   ] as const)
     it(read, () => {
       for (const [write, want] of [
@@ -157,11 +200,18 @@ describe('a vector, a matrix and an f64 on the left of ??', () => {
       ] as const)
         for (const got of valuesOf(
           vectors(
-            `const cl = (): void => { ${write} }; w.${field} = ${set}; cl(); return ${read};`,
+            `const cl = (): void => { ${write} }; w.${field} = ${set}; const k = 3.; cl(); return ${read};`,
           ),
         ))
           expect(got).toBe(want);
     });
+});
+
+it('an f64 field that no call may have cleared stays the field', () => {
+  const body = 'w.h = f64(2.); return f32(';
+  const wgsl = (read: string): string | undefined =>
+    bothTake(vectors(`${body}${read});`)).result.wgsl;
+  expect(wgsl('w.h ?? f64(3.)')).toBe(wgsl('w.h'));
 });
 
 describe('a held function that may clear the field', () => {

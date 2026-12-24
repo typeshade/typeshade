@@ -48,7 +48,10 @@ import {
 
 function valueIn(value: Expr, type: ShaderType, scope: LoweringScope): Expr | undefined {
   if (typeKey(value.type) === typeKey(type)) return value;
-  if (type.kind === 'f64' && value.op === 'lit') return { ...value, type };
+  if (type.kind === 'f64') {
+    const known = foldConstNumber(value, scope);
+    return known === undefined ? undefined : { op: 'lit', type, value: known };
+  }
   const int = intElemOf(type);
   if (int === undefined || typeKey(value.type) !== 'f32') return undefined;
   if (value.op === 'select') {

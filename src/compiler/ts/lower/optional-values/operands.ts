@@ -25,7 +25,7 @@ export const isNumberOrBool = (type: ShaderType): boolean =>
   type.kind === 'scalar' || type.kind === 'f64';
 
 export const narrowedScalarField = (value: Expr, node: Expression): Expr | undefined =>
-  isNumberOrBool(value.type) && isMemberPath(node) ? optionalHolding(value) : undefined;
+  value.type.kind === 'scalar' && isMemberPath(node) ? optionalHolding(value) : undefined;
 
 export function underAssertions(node: Expression): Expression {
   let e = skipParens(node);

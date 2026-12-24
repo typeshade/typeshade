@@ -33,12 +33,16 @@ import {
   isBindingElement,
 } from 'typescript/ast/is';
 import { fileRunTable } from '../source-file/run-state.js';
-import { skipParens } from './paths.js';
+import { ownLists } from './own-lists.js';
+import { rootOf, skipParens } from './paths.js';
+
+export const AN_ELEMENT = '[]';
+export const ANYTHING = '*';
 
 export interface Stores {
   readonly names: ReadonlySet<string>;
   readonly absent: ReadonlySet<string>;
-  readonly inside: boolean;
+  readonly inside: ReadonlySet<string>;
 }
 
 interface Scan {
@@ -46,7 +50,7 @@ interface Scan {
   readonly absent: Set<string>;
   readonly runs: Set<string>;
   runsAny: boolean;
-  inside: boolean;
+  readonly inside: Set<string>;
 }
 
 interface Index {
@@ -54,6 +58,8 @@ interface Index {
   readonly unknown: ReadonlySet<string>;
   readonly accessors: ReadonlySet<string>;
   readonly held: ReadonlySet<string>;
+  readonly own: ReadonlySet<string>;
+  readonly imported: ReadonlySet<string>;
   readonly scans: Map<string, Scan>;
   readonly at: Map<Node, Stores>;
 }
@@ -113,7 +119,7 @@ const emptyScan = (): Scan => ({
   absent: new Set(),
   runs: new Set(),
   runsAny: false,
-  inside: false,
+  inside: new Set(),
 });
 
 function givesOneOf(e: Expression, names: { has(name: string): boolean }): boolean {
@@ -140,6 +146,7 @@ function indexOf(sourceFile: SourceFile): Index {
   const unknown = new Set<string>();
   const accessors = new Set<string>();
   const held = new Set<string>();
+  const imported = new Set<string>();
   const given: (readonly [string, Expression])[] = [];
   const body = (name: Node | undefined, nodes: readonly Node[]): void => {
     if (name === undefined) return;
@@ -168,14 +175,26 @@ function indexOf(sourceFile: SourceFile): Index {
       if (type !== undefined && isFunctionTypeNode(type)) held.add(n.name!.getText(sourceFile));
       else if (init !== undefined) given.push([n.name!.getText(sourceFile), init]);
     } else if (isPropertySignatureDeclaration(n) || isImportSpecifier(n) || isImportClause(n)) {
-      if (n.name !== undefined) unknown.add(n.name.getText(sourceFile));
+      if (n.name !== undefined) {
+        unknown.add(n.name.getText(sourceFile));
+        if (!isPropertySignatureDeclaration(n)) imported.add(n.name.getText(sourceFile));
+      }
     }
     n.forEachChild(visit);
   };
   visit(sourceFile);
   const functions = { has: (name: string): boolean => bodies.has(name) || held.has(name) };
   for (const [name, init] of given) if (givesOneOf(init, functions)) held.add(name);
-  return { bodies, unknown, accessors, held, scans: new Map(), at: new Map() };
+  return {
+    bodies,
+    unknown,
+    accessors,
+    held,
+    own: ownLists(sourceFile, bodies),
+    imported,
+    scans: new Map(),
+    at: new Map(),
+  };
 }
 
 function indexFor(sourceFile: SourceFile): Index {
@@ -213,19 +232,29 @@ function mayBeAbsent(e: Expression, index: Index): boolean {
 function scan(root: Node, index: Index): Scan {
   const out = emptyScan();
   const constructs = isConstructorDeclaration(root);
+  const writesElementOf = (list: Expression): void => {
+    const x = unwrapped(list);
+    if (!isIdentifier(x) || !index.own.has(x.text)) out.inside.add(AN_ELEMENT);
+  };
+  const writesInside = (e: Expression): void => {
+    const x = unwrapped(e);
+    if (isPropertyAccessExpression(x)) out.inside.add(x.name.text);
+    else if (isElementAccessExpression(x)) writesElementOf(x.expression);
+  };
   const target = (e: Expression, value: Expression | undefined): void => {
     const x = unwrapped(e);
     if (isPropertyAccessExpression(x)) {
       if (constructs && x.expression.kind === SyntaxKind.ThisKeyword) return;
       out.names.add(x.name.text);
-      out.inside = true;
+      writesInside(x);
       if (value === undefined || mayBeAbsent(value, index)) out.absent.add(x.name.text);
     } else if (isIdentifier(x)) out.names.add(x.text);
-    else if (isElementAccessExpression(x)) out.inside = true;
+    else if (isElementAccessExpression(x)) writesInside(x);
     else if (isArrayLiteralExpression(x) || isObjectLiteralExpression(x)) everyTargetIn(x);
   };
   const everyTargetIn = (n: Node): void => {
-    if (isPropertyAccessExpression(n) || isIdentifier(n)) target(n, undefined);
+    if (isPropertyAccessExpression(n) || isElementAccessExpression(n) || isIdentifier(n))
+      target(n, undefined);
     else n.forEachChild(everyTargetIn);
   };
   const visit = (n: Node): void => {
@@ -247,14 +276,19 @@ function scan(root: Node, index: Index): Scan {
     }
     if (
       (isPrefixUnaryExpression(n) || isPostfixUnaryExpression(n)) &&
-      (n.operator === SyntaxKind.PlusPlusToken || n.operator === SyntaxKind.MinusMinusToken) &&
-      !isIdentifier(unwrapped(n.operand))
+      (n.operator === SyntaxKind.PlusPlusToken || n.operator === SyntaxKind.MinusMinusToken)
     )
-      out.inside = true;
+      writesInside(n.operand);
     if (isCallExpression(n)) {
       const callee = unwrapped(n.expression);
-      if (isPropertyAccessExpression(callee) && WRITES_ITS_LIST.has(callee.name.text))
-        out.inside = true;
+      if (
+        isPropertyAccessExpression(callee) &&
+        WRITES_ITS_LIST.has(callee.name.text) &&
+        !index.bodies.has(callee.name.text)
+      )
+        writesElementOf(callee.expression);
+      const root = rootOf(callee);
+      if (root !== undefined && index.imported.has(root.text)) out.inside.add(ANYTHING);
       const name = isIdentifier(callee)
         ? callee.text
         : isPropertyAccessExpression(callee)
@@ -281,11 +315,11 @@ function storesOf(root: Node, index: Index): Stores {
   const absent = new Set<string>();
   const seen = new Set<string>();
   const queue: string[] = [];
-  let inside = false;
+  const inside = new Set<string>();
   const add = (found: Scan): void => {
     for (const n of found.names) names.add(n);
     for (const n of found.absent) absent.add(n);
-    inside ||= found.inside;
+    for (const n of found.inside) inside.add(n);
     for (const name of found.runsAny ? index.bodies.keys() : found.runs)
       if (!seen.has(name)) {
         seen.add(name);
@@ -307,7 +341,7 @@ function scanOf(name: string, index: Index): Scan {
       for (const n of found.absent) whole.absent.add(n);
       for (const n of found.runs) whole.runs.add(n);
       whole.runsAny ||= found.runsAny;
-      whole.inside ||= found.inside;
+      for (const n of found.inside) whole.inside.add(n);
     }
     index.scans.set(name, whole);
   }

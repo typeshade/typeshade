@@ -14,7 +14,7 @@ import type { ShaderType } from '../../../../core/ir/types.js';
 import { TS_CODES } from '../../codes.js';
 import type { LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import { storesAt } from '../../narrowing/clearing.js';
+import { AN_ELEMENT, ANYTHING, storesAt } from '../../narrowing/clearing.js';
 import { optionalInner } from '../../optional.js';
 import { pushDiag } from './diagnostic.js';
 import { underAssertions } from './operands.js';
@@ -25,6 +25,49 @@ const namesTheSame = (up: Node): boolean =>
   isAsExpression(up) ||
   isSatisfiesExpression(up) ||
   (isBinaryExpression(up) && up.operatorToken.kind === SyntaxKind.QuestionQuestionToken);
+
+interface Reached {
+  readonly fields: Set<string>;
+  elements: boolean;
+  components: boolean;
+  unknown: boolean;
+}
+
+function reachedFrom(inner: ShaderType, scope: LoweringScope): Reached {
+  const out: Reached = { fields: new Set(), elements: false, components: false, unknown: false };
+  const seen = new Set<string>();
+  const visit = (type: ShaderType): void => {
+    const held = optionalInner(type) ?? type;
+    if (held.kind === 'array') {
+      out.elements = true;
+      visit(held.elem);
+    } else if (held.kind === 'struct') {
+      if (seen.has(held.name)) return;
+      seen.add(held.name);
+      const decl = scope.structByName(held.name);
+      if (decl === undefined) out.unknown = true;
+      for (const f of decl?.fields ?? []) {
+        out.fields.add(f.name);
+        visit(f.type);
+      }
+    } else if (held.kind !== 'scalar' && held.kind !== 'f64') {
+      out.elements = true;
+      out.components = true;
+    }
+  };
+  visit(inner);
+  return out;
+}
+
+function mayReach(writes: ReadonlySet<string>, reached: Reached): boolean {
+  if (writes.size > 0 && (reached.unknown || writes.has(ANYTHING))) return true;
+  return [...writes].some(
+    (w) =>
+      reached.fields.has(w) ||
+      (w === AN_ELEMENT && reached.elements) ||
+      (reached.components && /^[xyzwrgba]+$/.test(w)),
+  );
+}
 
 function memberOf(
   type: ShaderType | undefined,
@@ -42,7 +85,8 @@ function writerOf(
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): Expression | undefined {
-  const writes = (e: Expression): boolean => storesAt(e, sourceFile).inside;
+  const reached = reachedFrom(inner, scope);
+  const writes = (e: Expression): boolean => mayReach(storesAt(e, sourceFile).inside, reached);
   let type: ShaderType | undefined = inner;
   let indexed = false;
   let at: Node = node;
