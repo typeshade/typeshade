@@ -133,7 +133,7 @@ void main() {
   float f7 = (f6 * xf);
   float p32 = (((((((f7 - (f6 * 7.0)) + (f5 * 21.0)) - (f4 * 35.0)) + (f3 * 35.0)) - (f2 * 21.0)) + (xf * 7.0)) - 1.0);
   float pv = mix(p64, p32, isF32);
-  float yscale = (pow(w, 7.0) * 1.3);
+  float yscale = ((sign(w) * pow(abs(w), 7.0)) * 1.3);
   float v = (pv / yscale);
   float d2 = (d * d);
   float truth = ((((d2 * d2) * d2) * d) / yscale);
