@@ -44,7 +44,7 @@ import {
   type Line,
   type Owner,
 } from './class-lines.js';
-import { literalMembersNamed } from './literal-members.js';
+import { isFieldOfALiteral, literalMembersNamed } from './literal-members.js';
 import { returnsThis } from '../class-names/method-shape.js';
 import type { Reader } from '../source-types.js';
 import { elementType, type SourceType } from '../source-types/element-type.js';
@@ -159,7 +159,10 @@ export function mayReach(receiver: Expression, name: string, kind: Kind, reader:
   const holdsAField = found.some((m) => !isRunning(m) && !isBodyless(m));
   return {
     running,
-    isCertain: !holdsAField && (isKnown || (lines === undefined && !isOfMixin)),
+    isCertain:
+      !holdsAField &&
+      (isKnown ||
+        (lines === undefined && !isOfMixin && !isFieldOfALiteral(name, reader.sourceFile))),
   };
 }
 

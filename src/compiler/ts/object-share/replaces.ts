@@ -25,9 +25,9 @@ import { ownerOfThis } from '../object-reference/this-owner.js';
 import { writesArgument } from '../object-reference/written.js';
 import { nodeRunTable } from '../source-file/run-state.js';
 import { Reader, within } from '../source-types.js';
-import { isOfTheReceiver, isStored } from './held-this.js';
+import { isOfTheReceiver, isOutOfSight, isStored } from './held-this.js';
 import {
-  SOME_THIS,
+  SOME_OBJECT,
   THIS,
   namedPlaces,
   underneath,
@@ -60,7 +60,9 @@ export function placesReplacedBy(
 ): readonly NamedPlace[] {
   return [
     ...filled(n, placesOf),
-    ...edgesOf(n, placesOf, reader).flatMap((e) => inTermsOfTheCall(e, replacedIn(e.callee))),
+    ...edgesOf(n, placesOf, reader)
+      .flatMap((e) => inTermsOfTheCall(e, replacedIn(e.callee)))
+      .map((p) => (isOutOfSight(p, n) ? { ...p, root: SOME_OBJECT } : p)),
   ];
 }
 
@@ -130,7 +132,7 @@ const everythingGivenTo = (fn: Runs): readonly NamedPlace[] => [
   })),
 ];
 
-const isOfAThis = (p: NamedPlace): boolean => p.root === THIS || p.root === SOME_THIS;
+const isOfAThis = (p: NamedPlace): boolean => p.root === THIS || p.root === SOME_OBJECT;
 
 function inTermsOfTheCall(
   { callee, taken, receiver, field }: Edge,
@@ -142,7 +144,7 @@ function inTermsOfTheCall(
     if (p.root !== THIS) return [p];
     if (p.declared === callee || isOfTheReceiver(callee, field, p.declared))
       return receiver.map((outer) => underneath(outer, p));
-    return isStored(callee) ? [{ ...p, root: SOME_THIS }] : [p];
+    return isStored(callee) ? [{ ...p, root: SOME_OBJECT }] : [p];
   });
 }
 

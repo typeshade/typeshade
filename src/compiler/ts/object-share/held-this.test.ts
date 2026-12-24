@@ -151,3 +151,32 @@ describe('a method of an object literal that puts another object under a name (#
     refused(`${literal('')} ${named('o', 'o.p = new P()')}`, P, 'o.p');
   });
 });
+
+describe('a function that an object literal holds (#3264)', () => {
+  const A = `class D { ${FIELDS} }\ntype H = { w: () => void };\n`;
+  const held = `const d = new D(); const h: H = { w: (): void => { d.p = new P(); } };`;
+  for (const [what, before] of [
+    ['alone', P + A],
+    ['beside a class with a method of the name', `${P}${A}class C { w(): void {} }\n`],
+    [
+      'beside a literal with a method of the name',
+      `${P}${A}type G = { w(): void };\n` +
+        `function other(): f32 { const g: G = { w(): void {} }; return 1.; }\n`,
+    ],
+  ] as const)
+    it(`is refused: ${what}`, () => {
+      refused(`${held} ${named('d', 'h.w()')}`, before, 'd.p');
+    });
+
+  const made = `function mk(q: D): H { return { w: (): void => { q.p = new P(); } }; }\n`;
+  it('is refused where another function made the literal', () => {
+    refused(`const d = new D(); const h = mk(d); ${named('d', 'h.w()')}`, P + A + made, 'd.p');
+  });
+
+  it('keeps the name of an object of another class', () => {
+    agreesWithTypeScript(
+      `const e = new D(); const d = new Z(); const h = mk(e); ${named('d', 'h.w()')}`,
+      `${P}${A}${made}class Z { ${FIELDS} }\n`,
+    );
+  });
+});

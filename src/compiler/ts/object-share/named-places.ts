@@ -33,7 +33,7 @@ type IsObject = (e: Expression) => boolean;
 export type PlacesOf = (e: Expression) => readonly NamedPlace[];
 
 export const THIS = 'this';
-export const SOME_THIS = 'this of a held function';
+export const SOME_OBJECT = 'an object that a held function names';
 const ANY_ROOT = '*';
 const MAX_NAMES = 8;
 export const MAX_STEPS = 8;
@@ -131,7 +131,7 @@ export function losesItsObject(named: NamedPlace, replaced: NamedPlace, reader: 
 }
 
 const isThisOfAnother = (p: NamedPlace, named: NamedPlace): boolean =>
-  p.root === SOME_THIS ||
+  p.root === SOME_OBJECT ||
   (p.root === THIS && !(named.root === THIS && named.declared === p.declared));
 
 function losesBelow(named: NamedPlace, replaced: NamedPlace): boolean {

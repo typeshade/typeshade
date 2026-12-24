@@ -2,7 +2,10 @@
 import { SyntaxKind } from 'typescript/ast';
 import type { ClassLikeDeclaration, Node, PropertyDeclaration, SourceFile } from 'typescript/ast';
 import {
+  findAncestor,
   isArrowFunction,
+  isFunctionLike,
+  isParameterDeclaration,
   isBinaryExpression,
   isBindingElement,
   isCallExpression,
@@ -38,6 +41,13 @@ export function isStored(fn: Node): boolean {
   if (!isArrowFunction(fn)) return false;
   const to = holderOf(fn);
   return !(isVariableDeclaration(to) || isCallExpression(to) || isNewExpression(to));
+}
+
+export function isOutOfSight({ declared }: NamedPlace, from: Node): boolean {
+  if (declared === undefined) return false;
+  if (!isParameterDeclaration(declared) && !isVariableDeclaration(declared)) return false;
+  const holder = findAncestor(declared, isFunctionLike);
+  return holder !== undefined && findAncestor(from, (n) => n === holder) === undefined;
 }
 
 export function isOfTheReceiver(
@@ -109,16 +119,21 @@ export function partsThatMayBe(
   owner: Node | undefined,
   reader: Reader,
 ): readonly NamedPlace[] {
-  const cls =
-    owner !== undefined && isClassElement(owner) && !inStaticMember(owner)
-      ? owner.parent
-      : undefined;
+  const cls = classOf(owner, reader);
   let type = typeOfRoot(place, reader);
   return [...place.steps, undefined].flatMap((step, i) => {
     const part = mayBe(type, cls, reader) ? [{ ...place, steps: place.steps.slice(i) }] : [];
     type = type === undefined ? undefined : typeBelow(type, step, reader);
     return part;
   });
+}
+
+function classOf(owner: Node | undefined, reader: Reader): Node | undefined {
+  if (owner === undefined) return undefined;
+  if (isClassElement(owner)) return inStaticMember(owner) ? undefined : owner.parent;
+  const { name } = owner as { name?: Node };
+  const type = name !== undefined && isIdentifier(name) ? reader.typeOf(name) : undefined;
+  return ownerOfType(type, reader.sourceFile);
 }
 
 function typeOfRoot({ root, declared }: NamedPlace, reader: Reader): SourceType | undefined {
