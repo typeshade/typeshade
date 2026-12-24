@@ -93,6 +93,18 @@ describe('what stays as it is, in an f64 part of a constant', () => {
     });
   }
 
+  it.each([
+    ['P', 'const P: f64 = 0.0117;\n'],
+    ['N.P', 'namespace N { export const P: f64 = 0.0117; }\n'],
+    ['C.P', 'class C { static readonly P: f64 = 0.0117; }\n'],
+  ])('beside the double %s, a conversion keeps its f32 operation', (name, decls) => {
+    const added = `${name} + f32(i32(f32(0.7) / 0.1))`;
+    const want = 0.0117 + Math.trunc(tenth);
+    for (const [, program] of PARTS) {
+      expect(valuesOf(bothTake(HEAD + decls + program(added))).f64).toBe(want);
+    }
+  });
+
   it('a constant that converts an f64 keeps its rounding', () => {
     const source =
       `${HEAD}const ODD: f64 = 16777217.;\nconst K: f32 = f32(ODD) - 16777216.;\n` +

@@ -8,12 +8,11 @@ import {
   withWrittenValue,
   writtenValueOf,
 } from '../typed-float-lit.js';
-import type { AbstractConst } from './types.js';
 
-const constantReads = nodeMark<AbstractConst>('constant read');
+const constantReads = nodeMark<number>('constant read');
 
-export function noteConstantRead(expr: Expr, info: AbstractConst): void {
-  constantReads.put(expr, info);
+export function noteConstantRead(expr: Expr, value: number): void {
+  constantReads.put(expr, value);
 }
 
 const ARITHMETIC: ReadonlySet<string> = new Set(['+', '-', '*', '/', '%']);
@@ -26,7 +25,7 @@ interface Folded {
 
 function folded(e: Expr): Folded | undefined {
   const read = constantReads.of(e);
-  if (read !== undefined) return { value: read.value, written: read.value, typed: false };
+  if (read !== undefined) return { value: read, written: read, typed: false };
   if (e.op === 'lit') {
     if (typeof e.value !== 'number') return undefined;
     return { value: e.value, written: writtenValueOf(e, e.value), typed: isTypedFloatLit(e) };

@@ -400,7 +400,7 @@ export function markAbstractRead<E extends Expr>(
   info: AbstractConst | undefined,
 ): E {
   if (info !== undefined) {
-    noteConstantRead(expr, info);
+    noteConstantRead(expr, info.value);
     readByNode.set(node, info);
     lowerRead(node, expr.type);
   }
