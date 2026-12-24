@@ -36,6 +36,7 @@ import {
 import { fileRunTable, nodeRunTable } from '../source-file/run-state.js';
 import { Reader } from '../source-types.js';
 import { HELD, functionsGivenBy, type Callee } from './callees.js';
+import { callsConstructor } from '../abstract-const/constructor-callee.js';
 import { fileFunctionNamed } from '../file-function.js';
 import { mayReach, mayRun } from './members.js';
 import { CHOICES } from './origins.js';
@@ -161,7 +162,7 @@ const putsInAnArray = (call: Node): boolean => {
   const callee = bare(call.expression);
   return isPropertyAccessExpression(callee)
     ? ARRAY_MUTATORS.has(callee.name.text)
-    : isIdentifier(callee) && callee.text === 'array';
+    : callsConstructor(call, /^array$/);
 };
 
 function isValue(e: Node): boolean {
