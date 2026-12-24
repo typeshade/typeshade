@@ -21,10 +21,12 @@ import { TS_CODES } from '../../codes.js';
 import type { LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { AN_ELEMENT, ANYTHING, storesAt } from '../../narrowing/clearing.js';
+import { underAssertions } from '../../narrowing/absent-sources.js';
+import { callsOfOwner, isResult } from '../../narrowing/result-calls.js';
+import { pathText, rootOf } from '../../narrowing/paths.js';
 import { mayGiveAnObject } from '../../narrowing/value-functions.js';
 import { optionalInner } from '../../optional.js';
 import { pushDiag } from './diagnostic.js';
-import { underAssertions } from './operands.js';
 
 const namesTheSame = (up: Node, at: Node): boolean =>
   (isConditionalExpression(up) && up.condition !== at) ||
@@ -97,17 +99,20 @@ function memberOf(type: Reading, name: string, scope: LoweringScope): Reading {
   return field === undefined ? 'an object' : (optionalInner(field) ?? field);
 }
 
-function writerOf(
-  node: BinaryExpression,
-  inner: ShaderType,
+type Reaches = (e: Node) => boolean;
+
+function writerAfter(
+  from: Node,
+  held: Reading,
+  isCopied: boolean,
+  writes: Reaches,
   sourceFile: SourceFile,
   scope: LoweringScope,
+  seen: Set<string>,
 ): Expression | undefined {
-  const reached = reachedFrom(inner, scope);
-  const writes = (e: Node): boolean => mayReach(storesAt(e, sourceFile).inside, reached);
-  let type: Reading = inner;
-  let copied = false;
-  let at: Node = node;
+  let type = held;
+  let copied = isCopied;
+  let at = from;
   for (let up = at.parent; ; at = up, up = up.parent) {
     if (namesTheSame(up, at)) continue;
     if (isPropertyAccessExpression(up)) {
@@ -137,13 +142,48 @@ function writerOf(
       if (writer !== undefined) return writer;
       type = 'an object';
       copied = true;
+    } else if (isObject(type) && isResult(up, at)) {
+      for (const call of callsOfOwner(up, sourceFile, seen)) {
+        const writer = writerAfter(call, 'an object', true, writes, sourceFile, scope, seen);
+        if (writer !== undefined) return writer;
+      }
+      return undefined;
     } else return undefined;
   }
+}
+
+function writerOf(
+  node: BinaryExpression,
+  inner: ShaderType,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): Expression | undefined {
+  const reached = reachedFrom(inner, scope);
+  const writes = (e: Node): boolean => mayReach(storesAt(e, sourceFile).inside, reached);
+  return writerAfter(node, inner, false, writes, sourceFile, scope, new Set());
+}
+
+export function isReplacedLater(
+  node: BinaryExpression,
+  inner: ShaderType,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): boolean {
+  const place = underAssertions(node.left);
+  const root = rootOf(place);
+  if (root === undefined) return false;
+  const names = [root.text, ...(pathText(place) ?? '').split('.')];
+  const replaces = (e: Node): boolean => {
+    const stores = storesAt(e, sourceFile);
+    return names.some((n) => stores.names.has(n));
+  };
+  return writerAfter(node, inner, false, replaces, sourceFile, scope, new Set()) !== undefined;
 }
 
 export function refuseWrittenChoice(
   node: BinaryExpression,
   inner: ShaderType,
+  isCleared: boolean,
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
@@ -156,8 +196,11 @@ export function refuseWrittenChoice(
     sourceFile,
     writer,
     `"${writer.getText(sourceFile)}" may write into the value that "${node.getText(sourceFile)}" ` +
-      `gives, and a call may have cleared "${field}" since it was tested or assigned. That is not ` +
-      `supported yet: test it again first, "if (${field} !== undefined)", and read "${field}" there.`,
+      (isCleared
+        ? `gives, and a call may have cleared "${field}" since it was tested or assigned. That is ` +
+          `not supported yet: test it again first, `
+        : `gives, and "${field}" may be absent. That is not supported yet: test it first, `) +
+      `"if (${field} !== undefined)", and read "${field}" there.`,
     TS_CODES.UNSUPPORTED,
   );
   return true;

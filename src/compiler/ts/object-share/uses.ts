@@ -125,6 +125,12 @@ export function wholeWrite(id: Identifier): 'assign' | 'compound' | undefined {
   return isBinaryExpression(at) && ASSIGNS.has(at.operatorToken.kind) ? 'assign' : 'compound';
 }
 
+export function isListWritten(id: Identifier): boolean {
+  let at: Node = id;
+  while (isParenthesizedExpression(at.parent)) at = at.parent;
+  return isArrayLiteralExpression(at.parent) && wholeWrite(id) !== undefined;
+}
+
 export const ownerOf = (n: Node): Node | undefined => {
   let at = n.parent;
   while (at !== undefined && !isFunctionLike(at)) at = at.parent;

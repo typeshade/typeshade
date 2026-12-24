@@ -9,6 +9,7 @@ import {
   writableRemedy,
   writeRules,
 } from '../../context.js';
+import { steppedPlace } from '../optional-values/bindings.js';
 import { TS_CODES } from '../../codes.js';
 import { type TsCompilerDiagnostic } from '../../diagnostic.js';
 import {
@@ -157,6 +158,18 @@ export function lowerLValue(
   );
   recordLoweredExpression(sourceFile, node, target);
   return target;
+}
+
+export function lowerSteppedLValue(
+  expression: Expression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined {
+  const target = lowerLValue(expression, sourceFile, scope, diagnostics, false, true);
+  const name = unwrapParens(expression);
+  const binding = isIdentifier(name) ? scope.resolve(name.text) : undefined;
+  return target === undefined || binding === undefined ? target : steppedPlace(binding, target);
 }
 
 function lowerMemberLValue(

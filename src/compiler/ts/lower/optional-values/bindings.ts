@@ -6,9 +6,10 @@ import {
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
+import { keepsAbsent } from '../../binding-model.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { irNameOf, type Binding, type LoweringScope } from '../../context.js';
-import { isOptional, optionalAbsence } from '../../optional.js';
+import { isOptional, optionalAbsence, optionalInner, valueOf } from '../../optional.js';
 import { narrowingAt } from '../../narrowing.js';
 import { recordedValueType } from './value-types.js';
 
@@ -42,6 +43,7 @@ export function optionalPathOf(
   sourceFile: SourceFile,
 ): { readonly type: ShaderType; readonly text: string } | undefined {
   const b = optionalBindingOf(node, scope);
+  if (b !== undefined && keepsAbsent(b)) return undefined;
   if (b !== undefined) return { type: b.type, text: node.getText(sourceFile) };
   if (!isMemberPath(node)) return undefined;
   const value = peek(node, sourceFile, scope);
@@ -73,3 +75,6 @@ export const rawRead = (b: Binding): Expr =>
   b.kind === 'param'
     ? { op: 'param', type: b.type, name: irNameOf(b) }
     : { op: 'varref', type: b.type, name: irNameOf(b) };
+
+export const steppedPlace = (b: Binding, target: Expr): Expr =>
+  keepsAbsent(b) ? valueOf(target, optionalInner(b.type)!) : target;

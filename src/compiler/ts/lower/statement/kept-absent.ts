@@ -1,0 +1,117 @@
+import { SyntaxKind } from 'typescript/ast';
+import type { Expression, Identifier, Node, SourceFile, VariableDeclaration } from 'typescript/ast';
+import {
+  isBinaryExpression,
+  isIdentifier,
+  isParenthesizedExpression,
+  isVariableDeclarationList,
+  isVariableStatement,
+} from 'typescript/ast/is';
+import type { Expr } from '../../../../core/ir/nodes.js';
+import type { ShaderType } from '../../../../core/ir/types.js';
+import type { Binding, LoweringScope } from '../../context.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
+import { skipParens } from '../../narrowing/paths.js';
+import { fileRunTable } from '../../source-file/run-state.js';
+import { isObjectType } from '../../new-object.js';
+import { isListWritten, usesOfDeclared } from '../../object-share/uses.js';
+import {
+  logicalTypeKey as typeKey,
+  mayBeOptional,
+  optionalInner,
+  optionalT,
+} from '../../optional.js';
+import { declaringNode } from '../closures.js';
+import { asksOf, mayTakeAbsent } from '../optional-values/asks.js';
+import { peek } from '../peek.js';
+
+const assignedNames = fileRunTable<ReadonlySet<string>>();
+
+function namesAssignedAbsent(sourceFile: SourceFile): ReadonlySet<string> {
+  let names = assignedNames.get(sourceFile);
+  if (names !== undefined) return names;
+  const found = new Set<string>();
+  const visit = (n: Node): void => {
+    if (isBinaryExpression(n) && n.operatorToken.kind === SyntaxKind.EqualsToken) {
+      const target = skipParens(n.left);
+      if (isIdentifier(target) && mayTakeAbsent(n.right, sourceFile)) found.add(target.text);
+    }
+    n.forEachChild(visit);
+  };
+  visit(sourceFile);
+  assignedNames.set(sourceFile, (names = found));
+  return names;
+}
+
+function absentAssignedTo(use: Identifier, sourceFile: SourceFile): Expression | undefined {
+  let at: Node = use;
+  while (isParenthesizedExpression(at.parent)) at = at.parent;
+  const up = at.parent;
+  return isBinaryExpression(up) &&
+    up.left === at &&
+    up.operatorToken.kind === SyntaxKind.EqualsToken &&
+    mayTakeAbsent(up.right, sourceFile)
+    ? up.right
+    : undefined;
+}
+
+export function keptAbsentType(
+  decl: VariableDeclaration,
+  written: ShaderType | undefined,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): ShaderType | undefined {
+  const init = decl.initializer;
+  if (init === undefined || !isIdentifier(decl.name)) return undefined;
+  const statement = decl.parent.parent;
+  if (!isVariableDeclarationList(decl.parent) || !isVariableStatement(statement)) return undefined;
+  const isCleared = mayTakeAbsent(init, sourceFile);
+  if (!isCleared && !namesAssignedAbsent(sourceFile).has(decl.name.text)) return undefined;
+  const uses = usesOfDeclared(decl, statement.parent, sourceFile);
+  if (!uses.some((u) => asksOf(u) !== 'no') || uses.some(isListWritten)) return undefined;
+  const taken = isCleared ? init : uses.map((u) => absentAssignedTo(u, sourceFile)).find(Boolean);
+  if (taken === undefined) return undefined;
+  const type = written ?? peek(taken, sourceFile, scope)?.type;
+  if (type === undefined || optionalInner(type) !== undefined) return undefined;
+  return isObjectType(type) || !mayBeOptional(type) ? undefined : type;
+}
+
+export function lowerKeptAbsent(
+  decl: VariableDeclaration,
+  type: ShaderType,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined {
+  const kept = optionalT(type);
+  return scope.keepingIf(
+    () => {
+      const said: TsCompilerDiagnostic[] = [];
+      const init = scope.lower.expression(decl.initializer!, sourceFile, scope, said, kept);
+      if (init === undefined || typeKey(init.type) !== typeKey(kept)) return undefined;
+      diagnostics.push(...said);
+      return init;
+    },
+    (init) => init !== undefined,
+  );
+}
+
+export function defineKeptAbsent(
+  decl: VariableDeclaration,
+  name: string,
+  type: ShaderType,
+  mutable: boolean,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): Binding {
+  const bound = scope.define({
+    kind: 'local',
+    name,
+    type: optionalT(type),
+    mutable,
+    keepsAbsent: true,
+  });
+  scope.recordDeclaration(sourceFile, decl.name, { name, kind: 'local', type, mutable });
+  scope.bindDeclaration(declaringNode(decl, name), bound);
+  return bound;
+}

@@ -38,6 +38,7 @@ import {
   isSwitchStatement,
 } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
+import { keepsAbsent } from '../binding-model.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -62,6 +63,7 @@ import { narrowingAt } from '../narrowing.js';
 import { readOnReceiver } from '../sequence/moved.js';
 import { placeOf } from './place-of.js';
 import { pushDiag } from './optional-values/diagnostic.js';
+import { chainReceiver } from './optional-values/cleared-chain.js';
 import { noteValueType } from './optional-values/value-types.js';
 import { unnarrowedReadSentence } from './optional-values/sentences.js';
 import { lowerOptionalOperand, once, readsOnce } from './optional-values/operands.js';
@@ -117,8 +119,8 @@ export function lowerOptionalRead(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const inner = optionalInner(b.type)!;
-  const state = narrowedStateOf(sourceFile, id, b.type);
-  if (state === 'present') return valueOf(rawRead(b), inner);
+  if (keepsAbsent(b) || narrowedStateOf(sourceFile, id, b.type) === 'present')
+    return valueOf(rawRead(b), inner);
   const narrowed = narrowOptional(rawRead(b), narrowingAt(sourceFile, id));
   if (isOptional(contextual) && typeKey(optionalInner(contextual)!) === typeKey(inner))
     return narrowed;
@@ -181,8 +183,9 @@ export function lowerOptionalChain(
   diagnostics: TsCompilerDiagnostic[],
   read: () => Expr | undefined,
 ): Expr | undefined {
-  const obj = lowerOptionalOperand(node.expression, sourceFile, scope, diagnostics);
-  if (obj === undefined) return undefined;
+  const receiver = lowerOptionalOperand(node.expression, sourceFile, scope, diagnostics);
+  if (receiver === undefined) return undefined;
+  const { obj, answer } = chainReceiver(receiver, node, sourceFile, scope);
   const inner = optionalInner(obj.type);
   if (inner === undefined) {
     return scope.withChainAlias(node.expression, () => obj, read);
@@ -203,9 +206,10 @@ export function lowerOptionalChain(
   }
   const out = optionalT(member.type);
   const absent = absentOf(out, member.type, (n) => scope.structByName(n), 1);
+  const there = presentFlagOf(o);
   if (setup.length > 0)
-    return scope.readBehindReceiver(node, presentFlagOf(o), presentOf(out, member), absent, setup);
-  return readOnReceiver({ op: 'construct', type: out, args: [member, presentFlagOf(o)] }, absent);
+    return answer(scope.readBehindReceiver(node, there, presentOf(out, member), absent, setup));
+  return answer(readOnReceiver({ op: 'construct', type: out, args: [member, there] }, absent));
 }
 
 export function optionalConditionSentence(
@@ -325,7 +329,7 @@ export function lowerOptionalInitializer(
   const id = skipParens(init) as Identifier;
   const inner = optionalInner(b.type)!;
   const value =
-    narrowedStateOf(sourceFile, id, b.type) === 'present'
+    keepsAbsent(b) || narrowedStateOf(sourceFile, id, b.type) === 'present'
       ? valueOf(rawRead(b), inner)
       : narrowOptional(rawRead(b), narrowingAt(sourceFile, id));
   noteValueType(init, value.type);

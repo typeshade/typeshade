@@ -1,0 +1,213 @@
+// Verifies: Rule 7.10 (docs/language-design.md; traced in reqs/).
+import { describe, expect, it } from 'bun:test';
+import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { expectValue, takeForm } from '../../../testing/direct-form.js';
+import { agreesWithTypeScript } from '../../../testing/typescript-value.js';
+
+const DECLARED = `class I { z: f32 = 4.; }
+class V { v: f32 = 1.; i: I = new I(); a: array<f32, 2> = [1., 2.]; }
+class W { p: f32 | undefined = 1.; i: i32 | undefined = 1; b: bool | undefined = true; v: V | undefined = new V();
+  a: array<f32, 2> | undefined = [1., 1.]; t: f32 | null | undefined = 1.; u: f32 | bool | undefined = 1.; q: f32 = 1.; }
+function pa(o: f32 | undefined): f32 { return o ?? 5.; }
+function pb(b: f32, o: f32 | undefined): f32 { return b * 100. + (o ?? 5.); }
+`;
+const START = `const w = new W(); let k: f32 | undefined = 2.; let n = 0.;
+const inc = (): f32 => { n = n + 1.; return n; };
+w.p = 2.; w.i = 2; w.b = true; w.v = new V(); w.v.v = 2.; w.a = [2., 2.]; w.u = 2.; k = 2.;
+`;
+const clears = (limit: string): string =>
+  `const cl = (): f32 => { if (w.q > ${limit}) { w.p = undefined; w.i = undefined; w.b = undefined; ` +
+  'w.v = undefined; w.a = undefined; w.u = undefined; w.t = undefined; k = undefined; } return 1.; };\n';
+
+const FORMS: readonly string[] = [
+  'cl(); return w.v?.v ?? 5.;',
+  'cl(); return w.v?.i.z ?? 5.;',
+  'cl(); return w.v?.a[1] ?? 5.;',
+  'cl(); return w.a?.[1] ?? 3.;',
+  'cl(); return pa(w.v?.v);',
+  'return pb(cl(), w.v?.v);',
+  'cl(); const o = w.v?.v; return o ?? 5.;',
+  'cl(); const o = w.v; return o?.v ?? 7.;',
+  'cl(); const o = w.v; return (o ?? new V()).v;',
+  'cl(); const o = w.a; return (o ?? [3., 3.])[1];',
+  'cl(); return (w.q > 0. ? w.v?.v : 3.) ?? 5.;',
+  'cl(); return w.v?.v ?? w.p ?? 5.;',
+  'cl(); return w.v?.v === 2. ? 1. : 3.;',
+  'cl(); return w.v?.v === undefined ? 1. : 3.;',
+  'cl(); let g = 0.; while (g < 3. && (w.v?.v ?? 5.) > 4.) { g = g + 1.; } return g;',
+  'cl(); let g = 0.; for (let i = 0; i < 3 && w.v?.v !== 2.; i++) { g = g + 1.; } return g;',
+  'cl(); const h = k; return h ?? 5.;',
+  'cl(); const h = k; const g = h; return g ?? 5.;',
+  'cl(); const h = (w.p); return h ?? 5.;',
+  'cl(); const h = w.p!; return h ?? 5.;',
+  'cl(); const h = w.p as f32; return h ?? 5.;',
+  'cl(); const h = w.q > 0. ? w.p : 3.; return h ?? 5.;',
+  'cl(); const h = w.i; return f32(h ?? 5);',
+  'cl(); const h = k; return h === undefined ? 3. : h;',
+  'cl(); const h = k; return h === 0. ? 3. : 4.;',
+  'cl(); const h = k; return pa(h);',
+  'cl(); const h = k; const f2 = (): f32 => h ?? 5.; return f2();',
+  'cl(); const h = w.b; if (h) { n = 3.; } return (h ?? true) ? 1. + n : 2.;',
+  'cl(); let h = k; const r = h ?? 5.; h = 3.; return r * 10. + (h ?? 6.);',
+  'cl(); let h = k; const r = h ?? 5.; h = 2.; h += 1.; h++; h *= 2.; return r * 10. + h;',
+  'cl(); let h = w.i; const r = h ?? 5; h = 4; h |= 1; h <<= 1; return f32(r) * 100. + f32(h);',
+  'cl(); let h = 1.; h = k; return h ?? 5.;',
+  'cl(); let h = 1; h = w.i; return f32(h ?? 5);',
+  'cl(); let h: i32 = 1; if (w.q > 0.) { h = w.i; } return f32(h ?? 5);',
+  'let h = 1.; for (let i = 0; i < 3; i++) { h = k; if (i === 1) { cl(); } } return h ?? 5.;',
+  'const h = k; cl(); return h ?? 5.;',
+  'cl(); const h = k; { const h = 3.; n = h; } return n * 10. + (h ?? 5.);',
+  'const z = new W(); cl(); z.p = w.p; return z.p ?? 5.;',
+  'const z = new W(); cl(); z.a = w.a; return (z.a ?? [3., 3.])[1];',
+  'cl(); return w.p === 0. ? 1. : 2.;',
+  'cl(); return w.p !== 0. ? 1. : 2.;',
+  'cl(); return 0. === w.p ? 1. : 2.;',
+  'cl(); return w.i === 0 ? 1. : 2.;',
+  'cl(); return k === 0. ? 1. : 2.;',
+  'cl(); const r = w.p === inc(); return n * 10. + (r ? 1. : 2.);',
+  'const r = w.p === cl() + 1.; return r ? 1. : 2.;',
+  'const r = cl() + 1. === w.p; return r ? 1. : 2.;',
+  'if (w.t !== undefined) { cl(); return w.t === undefined ? 3. : 4.; } return 9.;',
+  'if (w.t !== undefined) { cl(); return w.t === null ? 3. : 4.; } return 9.;',
+  'cl(); const x: f32 | bool = w.u ?? 7.; if (typeof x === "number") { return x; } return 9.;',
+  'cl(); const x: f32 | bool = w.u ?? inc(); if (typeof x === "number") { return x * 10. + n; } return 9.;',
+];
+
+describe('a cleared optional reads as absent where the program asks for it', () => {
+  for (const form of FORMS)
+    for (const [limit, when] of [
+      ['0.', 'clears'],
+      ['5.', 'does not clear'],
+    ] as const)
+      it(`${form} when the call ${when}`, () => {
+        agreesWithTypeScript(START + clears(limit) + form, DECLARED);
+      });
+
+  it.each([
+    ['w.d?.x ?? 3.', 3],
+    ['(w.m ?? mat2(3., 3., 3., 3.))[0].x', 3],
+    ['o()', 3],
+    ['z()', 3],
+  ])('reads a cleared vector or matrix: %s', (tail, want) => {
+    const module = `class W { d: vec2 | undefined = vec2(1.); m: mat2 | undefined = mat2(1., 1., 1., 1.); }
+function f(): f32 {
+  const w = new W(); w.d = vec2(2.); w.m = mat2(2., 2., 2., 2.);
+  const cl = (): void => { w.d = undefined; w.m = undefined; };
+  cl();
+  const o = (): f32 => { w.d = vec2(2.); cl(); const c = w.d; return (c ?? vec2(3.)).x; };
+  const z = (): f32 => { w.d = vec2(2.); cl(); const y = new W(); y.d = w.d; return (y.d ?? vec2(3.)).x; };
+  return ${tail};
+}`;
+    expect(expectValue(takeForm('f()', '', module), 0.5)).toBe(want);
+  });
+
+  it('takes the declarations of unusual syntax beside a cleared copy', () => {
+    agreesWithTypeScript(
+      `const xs: array<f32, 3> = [1., 2., 3.]; const [a, , c] = xs; ${START}${clears('0.')}` +
+        'cl(); const $h = k; return ($h ?? 5.) + a + c + (w.v?.v ?? 7.);',
+      DECLARED,
+    );
+  });
+
+  it('shows the type that TypeScript gives to the copy', () => {
+    const halves = bothTake(`"use typeshade";
+export function t(): f32 {
+  let k: f32 | undefined = 2.;
+  const cl = (): void => { k = undefined; };
+  cl();
+  const h = k;
+  return h ?? 5.;
+}`);
+    expect(halves.hover('h = k')).toContain('h: f32');
+    expect(halves.hover('h = k')).not.toContain('undefined');
+  });
+});
+
+describe('the operand beside an optional always runs', () => {
+  for (const form of [
+    'const r = p === inc(); return n * 10. + (r ? 1. : 2.);',
+    'const r = p !== inc(); return n * 10. + (r ? 1. : 2.);',
+    'const r = inc() === p; return n * 10. + (r ? 1. : 2.);',
+    'for (let i = 0; i < 2 && p === inc(); i++) { } return n;',
+    'while (p === inc()) { } return n;',
+  ])
+    for (const p of ['1.', 'undefined'])
+      it(`${form} with ${p}`, () => {
+        agreesWithTypeScript(
+          `let n = 0.; const inc = (): f32 => { n = n + 1.; return n; }; const w = new W(); let p: f32 | undefined = 3.; ` +
+            `if (w.q > 0.) { p = ${p}; } ${form}`,
+          DECLARED,
+        );
+      });
+
+  for (const value of ['0', '1', 'undefined'])
+    it(`compares an i32 that is ${value} with a number with no type`, () => {
+      agreesWithTypeScript(
+        `const w = new W(); let i: i32 | undefined = 3; if (w.q > 0.) { i = ${value}; } return i === 0 ? 1. : 2.;`,
+        DECLARED,
+      );
+    });
+});
+
+const CHOICE = `class K { v: f32 = 1.; }
+class Y { ks: array<K, 2> | undefined = [new K(), new K()]; l: array<f32, 2> | undefined = [1., 2.]; q: f32 = 1.; o: K = new K();
+  at(): array<f32, 2> { return this.l ?? [3., 4.]; } }
+function rk(k: K, n: f32): f32 { return k.v * 10. + n; }
+`;
+const program = (body: string): string => `"use typeshade";
+${CHOICE}
+export function t(): f32 { const y = new Y(); const rs: array<K, 2> = [new K(), new K()]; let c = 0.;
+${body}
+}`;
+
+describe('a choice that a later index or argument changes', () => {
+  for (const eff of ['y.l = undefined;', 'y.l = [8., 9.];', 'c = c + 1.;'])
+    it(`keeps the list that was there when the index runs ${eff}`, () => {
+      agreesWithTypeScript(
+        `const y = new Y(); let c = 0.; const ix = (): i32 => { ${eff} return 1; }; y.l = [4., 5.]; ` +
+          'return (y.l ?? [3., 4.])[ix()] + c;',
+        CHOICE,
+      );
+    });
+
+  const absent = (writer: string, choice: string, field: string): string =>
+    `"${writer}" may write into the value that "${choice}" gives, and "${field}" may be absent. ` +
+    `That is not supported yet: test it first, "if (${field} !== undefined)", and read "${field}" there.`;
+  const WRITES_V = 'if (y.ks !== undefined) { y.ks[1].v = 9.; }';
+  const WRITES_L = 'if (y.l !== undefined) { y.l[1] = 9.; }';
+  it.each([
+    [
+      `const go = (): f32 => { ${WRITES_V} return 1.; }; return rk((y.ks ?? rs)[1], go());`,
+      absent('go()', 'y.ks ?? rs', 'y.ks'),
+    ],
+    [
+      `const go = (): f32 => { ${WRITES_V} return 1.; }; const h = (): K => (y.ks ?? rs)[1]; return rk(h(), go());`,
+      absent('go()', 'y.ks ?? rs', 'y.ks'),
+    ],
+    [
+      `const go = (): f32 => { ${WRITES_V} return 1.; }; const h = (): K => (y.ks ?? rs)[1]; const g = (): K => h(); return rk(g(), go());`,
+      absent('go()', 'y.ks ?? rs', 'y.ks'),
+    ],
+    [
+      `const ix = (): i32 => { ${WRITES_L} return 1; }; return (y.l ?? [3., 4.])[ix()];`,
+      absent('ix()', 'y.l ?? [3., 4.]', 'y.l'),
+    ],
+    [
+      `const ix = (): i32 => { ${WRITES_L} return 1; }; return y.at()[ix()];`,
+      absent('ix()', 'this.l ?? [3., 4.]', 'this.l'),
+    ],
+    [
+      `(y.l ?? [3., 4.]).forEach((e) => { ${WRITES_L} c = c + e; }); return c;`,
+      absent(`(e) => { ${WRITES_L} c = c + e; }`, 'y.l ?? [3., 4.]', 'y.l'),
+    ],
+  ])('refuses a write into it: %s', (body, sentence) => {
+    bothRefuse(program(body), 'TS8099', sentence);
+  });
+
+  it('takes the remedy that the sentence names', () => {
+    agreesWithTypeScript(
+      `const y = new Y(); const ix = (): i32 => { ${WRITES_L} return 1; }; if (y.l !== undefined) { return y.l[ix()]; } return 4.;`,
+      CHOICE,
+    );
+  });
+});

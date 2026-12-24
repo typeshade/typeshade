@@ -54,7 +54,7 @@ import { matVecMul } from '../index-select.js';
 import { TS_CODES } from '../../codes.js';
 import { untypedIntegerAt } from '../../untyped-integer.js';
 import { pushDiag } from '../push-diag.js';
-import { lowerLValue } from './lvalue.js';
+import { lowerSteppedLValue } from './lvalue.js';
 import { carriedOf } from '../../inferred-origin.js';
 import { undecidedTarget } from './undecided-target.js';
 import { lowerUnionCompound, takesUnionCompound } from '../../union/compound.js';
@@ -116,7 +116,7 @@ function lowerAssignOpTo(
 ): Stmt | undefined {
   const target =
     accessor === 'not-an-accessor'
-      ? lowerLValue(left, sourceFile, scope, diagnostics, false, true)
+      ? lowerSteppedLValue(left, sourceFile, scope, diagnostics)
       : accessor.read;
   if (!target) return undefined;
   if (

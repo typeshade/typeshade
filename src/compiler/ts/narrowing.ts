@@ -63,6 +63,7 @@ import {
 import { writesArgument } from './object-reference/written.js';
 import { writesUndefinedUnion } from './optional.js';
 import { isShorthandProperty } from './syntax/shorthand-property.js';
+import { takesAbsent } from './narrowing/absent-sources.js';
 import { assignedNames, pathText, rootOf, skipParens } from './narrowing/paths.js';
 import { isAccessor, storesAt } from './narrowing/clearing.js';
 import { declarePattern } from './narrowing/declare-pattern.js';
@@ -144,7 +145,11 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
           if (t.isConst || !later.has(t.name)) kept.set(t, n);
         }
       }
-      walkFunction(node, scopes, kept);
+      walkFunction(
+        node,
+        scopes,
+        afterStores(kept, () => storesAt(body, sourceFile)),
+      );
     };
 
     const trackedOf = (e: Expression): Tracked | null => {
@@ -165,6 +170,12 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
       if (n === undefined) result.delete(id);
       else result.set(id, n);
     };
+
+    const taken = (e: Expression): Narrowing =>
+      assigned(
+        e,
+        takesAbsent(e, (id) => result.get(id)),
+      );
 
     const stored = (e: Node, s: State): State =>
       s === null ? s : afterStores(s, () => storesAt(e, sourceFile));
@@ -231,7 +242,7 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
               isPropertyAccessExpression(target) ? target.expression : target,
               expr(e.right, s),
             );
-            return written(target, stored(e, after), assigned(e.right));
+            return written(target, stored(e, after), taken(e.right));
           }
           return stored(e, expr(e.right, expr(e.left, s)));
         }
@@ -239,7 +250,7 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
           const target = skipParens(e.left);
           const left = expr(e.left, s);
           const after = join(left, expr(e.right, left));
-          return written(target, stored(e, after), assigned(e.right));
+          return written(target, stored(e, after), taken(e.right));
         }
         if (op >= SyntaxKind.FirstCompoundAssignment && op <= SyntaxKind.LastCompoundAssignment) {
           const target = skipParens(e.left);
@@ -298,7 +309,7 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
         if (isIdentifier(d.name)) {
           const t: Tracked = { name: d.name.text, isConst };
           define(d.name.text, t);
-          if (d.initializer !== undefined) after = set(after, t, assigned(d.initializer));
+          if (d.initializer !== undefined) after = set(after, t, taken(d.initializer));
           else if (writesUndefinedUnion(d.type)) after = set(after, t, 'absent');
         } else declarePattern(d.name, scopes[scopes.length - 1]!, isConst);
       }
