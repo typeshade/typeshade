@@ -382,9 +382,9 @@ export function f(): f32 {
   it('writes the JavaScript value of a transcendental over written numbers', () => {
     const r = compile(
       `"use typeshade";
-const K: f32 = sin(1.)
-const HALF: f32 = sin(1.) * 0.5 + cos(0.)
-export function f(): f32 { return K + HALF }`,
+const K: f32 = sin(1.);
+const HALF: f32 = sin(1.) * 0.5 + cos(0.);
+export function f(): f32 { return K + HALF; }`,
     );
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('const K: f32 = 0.8414709848078965;');
