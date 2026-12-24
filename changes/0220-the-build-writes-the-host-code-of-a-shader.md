@@ -3,7 +3,6 @@ id: "0220"
 title: A page that draws on WebGPU loads the host code that its shaders need, not the general runtime
 status: accepted
 rules:
-  - "11.10"
   - "11.11"
 surface:
   - 69
@@ -266,8 +265,13 @@ Deviations from the text above, each open for the owner to see:
 - The free `array()` moved to `src/runtime/free-array.ts`, which imports the arrays part. A generated module imports `src/runtime/resource.ts`, so an import there would keep the part in each such page.
 - `typeshade/fuse` imports no part. It runs its recorder directly, and its own name brings the part to the page.
 - A server build holds every part. The plugin adds no import there.
-- A CommonJS module of a package gets a `require` of the part. A CommonJS module outside `node_modules` gets nothing.
-- A Vue or Svelte component gets the import inside its `<script>`. No test builds one with its own plugin.
+- The plugin reads the built JavaScript of each module, not its source file. It does so in a second plugin, which the `options` hook of `typeshade()` adds. The same plugin empties the module that holds every part, so a bundler that does not take the added plugin keeps every part.
+- The part of arrays gives 0.8 KB because the kernel calls that return arrays use the same code, through the owner hooks of `DeviceImpl`. Stage 2 has that work.
+- A worker gets parts only with the plugin in `worker.plugins`. Without it the worker holds every part.
+- A script from outside the bundle and a computed name bring no part. The call is then a `TypeError`.
+- No test builds a page with the Vue or the Svelte plugin. A test with a plugin that compiles markup stands for them.
+- Not run locally: `gate:render`, the journeys and a real browser. CI runs the first two.
+- Vite 8.4.6 with Rolldown 1.6.0 was tried once by hand: the parts were the same. No test holds it.
 
 ## What it owes downstream
 

@@ -58,7 +58,7 @@ import {
   withPlannerExecutor,
   type BundleEntry,
 } from './vite-planner.js';
-import { noPartsText, resolveNoParts, resolvePart, withParts, type Parse } from './vite-parts.js';
+import { partsPlugin } from './vite-parts.js';
 
 interface Compiled {
   readonly source: string;
@@ -167,14 +167,10 @@ const isProjectTs = (path: string): boolean =>
 
 interface HookContext {
   readonly environment?: { readonly config?: { readonly consumer?: string } };
-  readonly parse?: Parse;
 }
 
-const forServer = (context: unknown): boolean =>
-  (context as HookContext | undefined)?.environment?.config?.consumer === 'server';
-
-const parserOf = (context: unknown): Parse | undefined =>
-  (context as HookContext | undefined)?.parse?.bind(context);
+const consumerOf = (context: unknown): string | undefined =>
+  (context as HookContext | undefined)?.environment?.config?.consumer;
 
 /**
  * The TypeShade plugin for Vite: `plugins: [typeshade()]` in `vite.config.ts`.
@@ -207,6 +203,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
     );
   const tiers = options.tiers === undefined ? undefined : checkedTiers(options.tiers);
   let dev = false;
+  let ssr = false;
   let root: string | undefined;
   const cpuOnly = new Map<string, ReadonlyMap<string, string>>();
   let flagStubbed = false;
@@ -216,7 +213,10 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
   let scoped = false;
   /** Whether this build's WGSL records the console. */
   const records = (): boolean => when === 'always' || (when === 'dev' && dev);
-  const plugin: TypeshadeVitePlugin & { configureVitest(context: VitestPluginContext): void } = {
+  const plugin: TypeshadeVitePlugin & {
+    configureVitest(context: VitestPluginContext): void;
+    options(input: { readonly plugins?: unknown }): object | null;
+  } = {
     name: 'typeshade',
     enforce: 'pre',
     // The op library and fuse share modules with the program runtime. Generated code or a late
@@ -234,6 +234,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
     configResolved(config) {
       dev = config.command === 'serve';
       root = config.root;
+      ssr = Boolean((config as { readonly build?: { readonly ssr?: unknown } }).build?.ssr);
     },
     configureVitest(context) {
       context.defineCacheKeyGenerator(
@@ -250,6 +251,11 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
         ),
       );
     },
+    options(input) {
+      const consumer = consumerOf(this);
+      if (dev || (consumer === undefined ? ssr : consumer === 'server')) return null;
+      return { ...input, plugins: [input.plugins, partsPlugin(packageSources, moduleUrl)] };
+    },
     buildStart() {
       if (!dev && when === 'always')
         hostConsole().info(
@@ -257,12 +263,6 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
         );
     },
     resolveId(source, importer) {
-      const part = resolvePart(packageSources, moduleUrl, source);
-      if (part !== undefined) return part;
-      if (!dev && !forServer(this)) {
-        const empty = resolveNoParts(packageSources, source, importer);
-        if (empty !== undefined) return empty;
-      }
       if (!dev && !holdsCpuTier(tiers)) {
         const stub = resolveCpuStub(packageSources, source, importer);
         if (stub !== undefined) return stub;
@@ -270,8 +270,6 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
       return resolveGlModule(source, importer) ?? resolveCpuModule(source, importer);
     },
     async load(id) {
-      const empty = noPartsText(id);
-      if (empty !== undefined) return empty;
       const stub = cpuStubText(id);
       if (stub !== undefined) {
         if (id.endsWith('core/cpu-in-build')) flagStubbed = true;
@@ -305,9 +303,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
               `${renamed.split('/').pop()!} and import it by that name.`,
           );
         }
-        if (dev || forServer(this) || isOwnModule(packageSources, path)) return null;
-        const withThem = withParts(id, code, parserOf(this));
-        return withThem === undefined ? null : { code: withThem, map: null };
+        return null;
       }
       const origin =
         namespace === undefined ? undefined : await portableOrigin(namespace, root, path);

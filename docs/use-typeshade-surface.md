@@ -13205,7 +13205,7 @@ const program = device.load(brick, { console: true }); // recorded, though the b
   held to its size ceiling in CI. The writers' rename of a function named like a builtin (§10) and the
   two lists of names it reads are about 2 KB of that.
 
-**The parts of a production build.** `vite build` with the plugin gives a page only the features of a device that its files can use (change 0220, Rule 11.11). The host writes no import for one. A file that holds one of these words, as a name, a member, a key or in a string, brings its part:
+**The parts of a production build.** `vite build` with the plugin gives a page only the features of a device that its files can use (change 0220, Rule 11.11). The host writes no import for one. The plugin reads the JavaScript of each module of the bundle, after every other plugin has made it: the host's TypeScript, a package, a virtual module, a compiled component or other file, an inline module script of `index.html`. A module that holds one of these words, as a name, a member, a key, in a string or in a comment that is still there, brings its part:
 
 | The word                 | The part                                  |
 | ------------------------ | ----------------------------------------- |
@@ -13221,7 +13221,7 @@ A page that computes the name, as in `device['fu' + 'se']`, holds no such word. 
 Device #1.fuse(): the build holds no code for this. Write the name "fuse" in a file of the page, so that the build includes it.
 ```
 
-Write the word in a file of the page, for example in a list of strings. A page that runs a script from outside the bundle on its device does the same for each feature that it gives the script. `vite dev`, a server build and a page built without the plugin hold every part.
+Write the word in a file of the page, for example in a list of strings. A script from outside the bundle is not read: a classic script, a file of `public/`, a script of another server. A page that gives such a script its device writes the word of each feature the script uses. `vite dev`, a server build, a page built without the plugin and a worker whose `worker.plugins` leaves the plugin out hold every part. So does a build whose bundler does not take the plugin that `typeshade()` adds in its `options` hook. A library build that keeps `typeshade` external imports no part; the build of the page that uses the library reads its modules.
 
 **The fuse scope.** `device.fuse()` needs no registration import (change 0085, Rule 11.11), and a page that names `fuse` holds its recorder. The body runs synchronously. Its queued plan loads a package-owned executor automatically. `typeshade/fuse` retains the named `fuse` API for default-owner scopes and the types `FuseScope` and `FuseReport` (§71); existing registration-only imports remain accepted. The package root and `typeshade/runtime` export no named `fuse`. Production bundlers may create a deferred local chunk or inline the executor. Deploy every emitted asset for offline use and strict CSP. No compiler, external package, `eval` or `Function` is added to these assets; CI checks each chunk and records initial and aggregate sizes separately.
 
