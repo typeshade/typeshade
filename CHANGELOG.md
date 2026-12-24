@@ -1581,6 +1581,8 @@ hold one. Read each resource where it is used, and select between the results.` 
   is read, where it was refused (`TS8003`). Also:
   - The other operand of an equality runs when the optional is absent: `p === inc()` skipped `inc()`.
     `i === 0` on an `i32 | undefined` is read, where it was refused (`TS8003`).
+  - An equality of a cleared field with a value that came through a list, a generic function, a function with no
+    written result or the header of a `for` is refused (`TS8099`), with the type to write.
   - `u ?? 7.` with a `u: f32 | bool | undefined` dropped the right side. It takes it when `u` is absent. A
     right side that is no member of the union is refused (`TS8003`), where it was dropped.
   - A whole number written for a union with an `i32` or a `u32` member and no `f32`, such as `v = 5` or `f(5)` with

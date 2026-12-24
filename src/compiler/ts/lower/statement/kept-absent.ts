@@ -13,12 +13,14 @@ import type { Binding, LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { underAssertions } from '../../narrowing/absent-sources.js';
 import { skipParens } from '../../narrowing/paths.js';
+import { isIntegerLiteralTree } from '../../lit-coerce.js';
 import { fileRunTable } from '../../source-file/run-state.js';
 import { isObjectType } from '../../new-object.js';
 import { isListWritten, usesOfDeclared } from '../../object-share/uses.js';
 import {
   logicalTypeKey as typeKey,
   mayBeOptional,
+  absentOf,
   optionalInner,
   optionalT,
 } from '../../optional.js';
@@ -57,6 +59,22 @@ function absentAssignedTo(use: Identifier, sourceFile: SourceFile): Expression |
     : undefined;
 }
 
+function typeTaken(
+  taken: readonly Expression[],
+  init: Expression | undefined,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): ShaderType | undefined {
+  for (const e of taken) {
+    const type = peek(e, sourceFile, scope)?.type;
+    if (type !== undefined) return optionalInner(type) ?? type;
+  }
+  const type = init && peek(init, sourceFile, scope)?.type;
+  return type !== undefined && typeKey(type) === 'f32' && !isIntegerLiteralTree(init!)
+    ? type
+    : undefined;
+}
+
 export function keptAbsentType(
   decl: VariableDeclaration,
   written: ShaderType | undefined,
@@ -64,17 +82,17 @@ export function keptAbsentType(
   scope: LoweringScope,
 ): ShaderType | undefined {
   const init = decl.initializer;
-  if (init === undefined || !isIdentifier(decl.name)) return undefined;
+  if (!isIdentifier(decl.name)) return undefined;
   const statement = decl.parent.parent;
   if (!isVariableDeclarationList(decl.parent) || !isVariableStatement(statement)) return undefined;
-  const isCleared = mayTakeAbsent(init, sourceFile);
+  const isCleared = init !== undefined && mayTakeAbsent(init, sourceFile);
   if (!isCleared && !namesAssignedAbsent(sourceFile).has(decl.name.text)) return undefined;
   const uses = usesOfDeclared(decl, statement.parent, sourceFile);
   if (!uses.some((u) => asksOf(u) !== 'no') || uses.some(isListWritten)) return undefined;
   const taken = uses.flatMap((u) => absentAssignedTo(u, sourceFile) ?? []);
   if (isCleared) taken.unshift(init);
   if (taken.length === 0) return undefined;
-  const type = written ?? peek(taken[0]!, sourceFile, scope)?.type;
+  const type = written ?? typeTaken(taken, isCleared ? undefined : init, sourceFile, scope);
   if (type === undefined || optionalInner(type) !== undefined) return undefined;
   return isObjectType(type) || !mayBeOptional(type)
     ? undefined
@@ -88,6 +106,8 @@ export function lowerKeptAbsent(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  if (decl.initializer === undefined)
+    return absentOf(kept, optionalInner(kept)!, (n) => scope.structByName(n));
   return scope.keepingIf(
     () => {
       const said: TsCompilerDiagnostic[] = [];

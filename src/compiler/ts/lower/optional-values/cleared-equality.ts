@@ -1,19 +1,29 @@
 import { SyntaxKind } from 'typescript/ast';
 import type { BinaryExpression, Expression, SourceFile } from 'typescript/ast';
+import { isBinaryExpression } from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { boolT } from '../../../../core/ir/types.js';
-import type { LoweringScope } from '../../context.js';
+import { authorTypeText, type LoweringScope } from '../../context.js';
+import { TS_CODES } from '../../codes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import { isOptional, notOf, presentFlagOf } from '../../optional.js';
+import { isOptional, optionalInner, notOf, presentFlagOf } from '../../optional.js';
 import { optionalHelper } from '../../optional/helpers.js';
+import { underAssertions } from '../../narrowing/absent-sources.js';
 import { isEqualityOperator } from '../expression/operators.js';
 import { peeking } from '../peek.js';
+import { pushDiag } from './diagnostic.js';
+import { mayHaveLostItsFlag } from './lost-flag.js';
 import { mayTakeAbsent } from './asks.js';
 import { lowerOptionalOperand, staleField } from './operands.js';
 
 const isUnequal = (node: BinaryExpression): boolean =>
   node.operatorToken.kind === SyntaxKind.ExclamationEqualsToken ||
   node.operatorToken.kind === SyntaxKind.ExclamationEqualsEqualsToken;
+
+const isDecidedChoice = (node: Expression): boolean => {
+  const e = underAssertions(node);
+  return isBinaryExpression(e) && e.operatorToken.kind === SyntaxKind.QuestionQuestionToken;
+};
 
 function whereThere(flag: Expr, equal: Expr, unequal: boolean): Expr {
   if (equal.type.kind === 'vec') {
@@ -67,6 +77,21 @@ export function lowerClearedEquality(
     return left === undefined
       ? withRight()
       : scope.withChainAlias(node.left, () => left.holder, withRight);
+  }
+  const otherSide = left === undefined ? node.left : node.right;
+  if (!isDecidedChoice(otherSide) && mayHaveLostItsFlag(otherSide, sourceFile)) {
+    const type = `${authorTypeText(optionalInner((left ?? right)!.holder.type)!)} | undefined`;
+    const written = otherSide.getText(sourceFile);
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      otherSide,
+      `"${written}" may hold a value that a call has cleared, and nothing here says whether it is ` +
+        `there. That is not supported yet: declare each name that takes the value with its type, ` +
+        `"${type}", and compare that name.`,
+      TS_CODES.UNSUPPORTED,
+    );
+    return undefined;
   }
   const { value, holder } = (left ?? right)!;
   const equal = scope.withChainAlias(

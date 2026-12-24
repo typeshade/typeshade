@@ -112,6 +112,7 @@ describe('a cleared optional reads as absent where the program asks for it', () 
     'return (c.u ?? k) === null ? 1. : 2.;',
     'return (go ? c.u : k) === null ? 1. : 2.;',
     'return k === c.u ? 1. : 2.;',
+    'c.u = 4.; return (c.u ?? k) === c.n ? 1. : 2.;',
     'const h = k ?? c.u; return h === undefined ? 1. : 2.;',
   ])
     for (const limit of ['0.', '5.'])
@@ -122,6 +123,47 @@ describe('a cleared optional reads as absent where the program asks for it', () 
           'class N { n: f32 | null = 1.; u: f32 | undefined = 1.; q: f32 = 1.; }\n',
         );
       });
+
+  const LOST =
+    'let k: f32 | undefined = 2.; const c = new M(); const go = c.q > 0.; k = 2.; c.p = 2.; let r = 0.; ' +
+    'const cl = (): void => { if (c.q > LIMIT) { k = undefined; c.p = undefined; } }; cl(); ';
+  const M =
+    'class M { p: f32 | undefined = 1.; q: f32 = 1.; }\nfunction id<T>(x: T): T { return x; }\n';
+  for (const form of [
+    'let h: f32; h = k; return h === c.p ? 1. : 2.;',
+    'let h: f32; h = k; return h ?? 5.;',
+    'let h: f32; if (go) { h = k; } else { h = 1.; } return h === c.p ? 1. : 2.;',
+    'let h = 1.; for (let i = 0; i < 2; i++) { h = i > 0 ? k : 3.; } return h === c.p ? 1. : 2.;',
+    'let h = 1.; for (let i = 0; i < 2; i++) { const g = k; h = g; } return h !== c.p ? 1. : 2.;',
+    'let h = 1.; const m = c.p; h = m; return h ?? 5.;',
+  ])
+    for (const limit of ['0.', '5.'])
+      it(`keeps the state of a local that takes the value later, over ${limit}: ${form}`, () => {
+        agreesWithTypeScript(LOST.replace('LIMIT', limit) + form, M);
+      });
+
+  it.each([
+    ['const l: array<f32, 2> = [k, 1.]; return l[0] === c.p ? 1. : 2.;', 'l[0]'],
+    ['return id(k) === c.p ? 1. : 2.;', 'id(k)'],
+    ['const g = () => k; return g() === c.p ? 1. : 2.;', 'g()'],
+    ['for (let h = k; go; ) { return h === c.p ? 1. : 2.; } return r;', 'h'],
+  ])('refuses an equality of a value whose state is lost: %s', (form, operand) => {
+    const source = `"use typeshade";\n${M}export function f(): f32 { ${LOST.replace('LIMIT', '0.')}${form} }`;
+    bothRefuse(
+      source,
+      'TS8099',
+      `"${operand}" may hold a value that a call has cleared, and nothing here says whether it is there. ` +
+        'That is not supported yet: declare each name that takes the value with its type, ' +
+        '"f32 | undefined", and compare that name.',
+    );
+  });
+
+  it('takes the equality after the type that the sentence names is written', () => {
+    agreesWithTypeScript(
+      `${LOST.replace('LIMIT', '0.')}for (let h: f32 | undefined = k; go; ) { return h === c.p ? 1. : 2.; } return r;`,
+      M,
+    );
+  });
 
   it.each([
     ['w.d?.x ?? 3.', 3],

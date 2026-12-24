@@ -156,6 +156,15 @@ export function lowerDeclarationKind(
       return undefined;
     annotated = builtThisType(annotated, decl, scope);
   }
+  const keptType = keptAbsentType(decl, annotated, sourceFile, scope);
+  const kept = keptType && lowerKeptAbsent(decl, keptType, sourceFile, scope, diagnostics);
+  if (keptType !== undefined && kept !== undefined) {
+    const ir = irNameOf(defineKeptAbsent(decl, name, keptType, !isConst, sourceFile, scope));
+    const stmt: Stmt = isConst
+      ? { s: 'let', name: ir, expr: kept }
+      : { s: 'var', name: ir, type: kept.type, init: kept };
+    return withSpan(stmt, sourceFile, spanNode);
+  }
   if (!decl.initializer) {
     return lowerUninitialized(
       decl,
@@ -168,15 +177,6 @@ export function lowerDeclarationKind(
       diagnostics,
       spanNode,
     );
-  }
-  const keptType = keptAbsentType(decl, annotated, sourceFile, scope);
-  const kept = keptType && lowerKeptAbsent(decl, keptType, sourceFile, scope, diagnostics);
-  if (keptType !== undefined && kept !== undefined) {
-    const ir = irNameOf(defineKeptAbsent(decl, name, keptType, !isConst, sourceFile, scope));
-    const stmt: Stmt = isConst
-      ? { s: 'let', name: ir, expr: kept }
-      : { s: 'var', name: ir, type: kept.type, init: kept };
-    return withSpan(stmt, sourceFile, spanNode);
   }
   let init: Expr | undefined;
   if (isArrayLiteralExpression(decl.initializer)) {
