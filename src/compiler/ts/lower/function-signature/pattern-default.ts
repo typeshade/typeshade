@@ -212,6 +212,17 @@ export function isUnchanging(x: Expression, sourceFile: SourceFile): boolean {
   return false;
 }
 
+function writesInside(e: Node): boolean {
+  const isWrite =
+    isPostfixUnaryExpression(e) ||
+    (isPrefixUnaryExpression(e) &&
+      (e.operator === SyntaxKind.PlusPlusToken || e.operator === SyntaxKind.MinusMinusToken)) ||
+    (isBinaryExpression(e) &&
+      e.operatorToken.kind >= SyntaxKind.FirstAssignment &&
+      e.operatorToken.kind <= SyntaxKind.LastAssignment);
+  return isWrite || e.forEachChild((child) => writesInside(child) || undefined) === true;
+}
+
 export function refuseDefaultAfterPattern(
   p: ParameterDeclaration,
   parameters: readonly ParameterDeclaration[],
@@ -234,7 +245,7 @@ export function refuseDefaultAfterPattern(
     isBinaryExpression(value) || isConditionalExpression(value) ? `(${written})` : written;
   const local = freeName(p, sourceFile, `${name}Value`);
   const instead =
-    followed || isObject
+    followed || isObject || writesInside(value)
       ? `Remove the default, and pass "${name}" at each call.`
       : `Write "${name}?: ${typeName}", and start the body with "let ${local} = ${name} ?? ${grouped};".`;
   pushDiag(

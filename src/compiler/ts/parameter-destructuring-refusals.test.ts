@@ -504,6 +504,16 @@ describe('the body form that the sentence about a default names', () => {
       expect(value(rewrite, 'f(new C(), 1.0)', changing)).toBe(3);
     });
 
+  for (const written of ['mm++', '--mm', '(mm = 3.0)', 'max(mm += 1.0, 2.0)'])
+    it(`is not named for "${written}", which writes inside an expression`, () => {
+      const { compiler, editor } = bothHalves(
+        changing(`function f({ y }: C, z: f32 = ${written}): f32 { return y + z; }`),
+      );
+      const text = afterPattern('z', written, 'Remove the default, and pass "z" at each call.');
+      expect(compiler).toContain(`typeshade TS8020: ${text}`);
+      expect(editor).toContain(`typeshade TS8020: ${text}`);
+    });
+
   for (const taken of [
     'function f({ y }: C, z: f32 = g()): f32 { let zValue = 1.0; return y + z + zValue; }',
     'function f({ y }: C, z: f32 = g(), zValue: f32 = 1.0): f32 { return y + z + zValue; }',
@@ -521,6 +531,38 @@ describe('the body form that the sentence about a default names', () => {
 });
 
 describe('no message names the emitted parameter', () => {
+  it('of a method that a runtime dispatch cannot run', () => {
+    const { compiler, editor } = bothHalves(`"use typeshade";
+class A { h: f32 = 0.0; m(c: vec2f): f32 { return c.x; } }
+class B extends A { override m({ x }: vec3f): f32 { return x; } }
+@fragment export function fs(x: location<0, f32>): vec4f {
+  const o: A = x > 0.0 ? new B() : new A();
+  return vec4f(o.m(vec2f(1.0)));
+}
+`);
+    for (const half of [compiler, editor]) {
+      expect(half.join()).toContain('"A.m" runs "B.m" for a "B", which takes vec3 as "{ x }"');
+      expect(half.join()).not.toMatch(/\barg\d/);
+    }
+  });
+
+  for (const [kind, member] of [
+    ['a method', 'm({ t }: T): f32 { return this.w; }'],
+    ['a constructor', 'constructor({ t }: T) { this.w = 2.0; }'],
+    ['a setter', 'set v({ t }: T) { this.w = 2.0; }'],
+  ] as const)
+    it(`of ${kind} in the host declaration`, () => {
+      const face = hostFace(
+        `"use typeshade";
+type T = { t: texture_2d<f32> };
+export class K { w: f32 = 1.0; ${member} }
+`,
+        { fileName: '/k.ts' },
+      );
+      expect(face.view).toContain('Not callable from host code: parameter "{ t }": field T.t');
+      expect(face.view).not.toMatch(/\barg\d/);
+    });
+
   const shared = `type H = { inner: P; list: array<f32, 2> };
 let gq: H;
 let ps: array<P, 2>;
