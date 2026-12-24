@@ -154,6 +154,8 @@ function constructorMatchesIn(fileName: string, text: string): string[] {
 
 const RESOLVED_FIRST = 'the declaration of the name took the call in the lines above';
 const BUILTIN_ONLY = '`lowerCall` returns first for a call that is no `isBuiltinCall`';
+const TEXT_DECLARES_FIRST = 'the first test of `call` leaves for a function that the text declares';
+
 const ASKED: ReadonlyMap<string, string> = new Map([
   [
     'compiler/ts/abstract-const.ts: CASTS.has(callee.text)',
@@ -179,6 +181,9 @@ const ASKED: ReadonlyMap<string, string> = new Map([
     'core/backends/glsl/value-range.ts: CONVERSIONS.has(fn)',
     'each caller of `writesNoArgument` looks for a function of the module first',
   ],
+  ['core/emit-minify/abstract-literals.ts: CONSTANT_CALLS.has(callee)', TEXT_DECLARES_FIRST],
+  ['core/emit-minify/abstract-literals.ts: FLOAT_TYPE.test(callee)', TEXT_DECLARES_FIRST],
+  ['core/emit-minify/abstract-literals.ts: NOT_FLOAT_RESULT.test(callee)', TEXT_DECLARES_FIRST],
   ['core/passes/fp64-lower/calls.ts: TO_SCALAR[e.fn]', BUILTIN_ONLY],
   ["core/passes/fp64-lower/calls.ts: e.fn === 'f64'", BUILTIN_ONLY],
   [

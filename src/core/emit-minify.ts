@@ -34,6 +34,7 @@
 // real Tint + ANGLE (playground/e2e/_emit-obfuscate-gate.spec.ts).
 
 import { lexShader, needsSpace, type Token } from './shader-lex.js';
+import { abstractLiterals, STATEMENT } from './emit-minify/abstract-literals.js';
 
 // ── Numeric literals ──
 
@@ -102,14 +103,14 @@ function exponentForm(rawInt: string, rawFrac: string, exp: number, suffix: stri
   return e === 0 ? null : `${digits}e${e}${suffix}`;
 }
 
+const LARGEST_F32 = (2 - 2 ** -23) * 2 ** 127;
+
 /** The shortest decimal that rounds to the SAME f32 as `text`.
  *
- *  Exact, not approximate, wherever every float literal lands in an f32 context:
- *  both targets round a decimal float literal to f32 there, so any two spellings
- *  that `Math.fround` to the same value produce the same bits on the GPU. That
- *  premise is a fact about THIS emitter — `lit()` spells only bool / i32 / u32 /
- *  f32, with no f16 and no f64 literal path — and the caller re-checks it per
- *  shader by refusing the mode when `f16` appears anywhere in the text.
+ *  Exact wherever the literal is read as an f32: two spellings that `Math.fround`
+ *  to the same value produce the same bits there. The caller leaves out a literal
+ *  of a WGSL abstract-float operation (`abstractLiterals`), and every literal of
+ *  a shader that mentions `f16`.
  *
  *  This is where the long literals go: `0.800000011920929` is nothing but the
  *  f64 PRINTOUT of `fround(0.8)`, and `.8` is the same number to the GPU. */
@@ -120,7 +121,7 @@ function shortestF32(text: string): string {
   const isFloat = /[.eE]/.test(text);
   for (let digits = 1; digits <= 9; digits++) {
     const candidate = Number(target.toPrecision(digits));
-    if (Math.fround(candidate) !== target) continue;
+    if (Math.fround(candidate) !== target || candidate > LARGEST_F32) continue;
     const out = String(candidate);
     // Float-ness is part of the value here, not decoration: `1.` shortens to
     // `1`, which is an abstract INTEGER in WGSL and fails to resolve against
@@ -132,6 +133,14 @@ function shortestF32(text: string): string {
 }
 
 // ── Public API ──
+
+const isGlsl = (toks: readonly Token[]): boolean =>
+  toks.some(({ kind, text }, i) => {
+    if (text.startsWith('#version')) return true;
+    if (kind !== 'word' || toks[i + 1]?.kind !== 'word') return false;
+    if (text === 'void' || text === 'precision') return true;
+    return toks[i + 2]?.text === '(' && !STATEMENT.has(text) && toks[i - 1]?.text !== '@';
+  });
 
 /** Lex a shader into its token texts, comments dropped (a directive line is one
  *  token). Exported so the token-PRESERVATION gate is reachable: minification is
@@ -151,8 +160,8 @@ export function shaderTokens(src: string): string[] {
  *  ES 3.00 has string literals, so a comment marker is never ambiguous anywhere in
  *  the token stream. `'f32'` goes further and RE-SPELLS a literal to a shorter
  *  decimal that rounds to the same f32 — exact only where the literal is read in an
- *  f32 context, a claim the pass cannot verify per-literal, so it defends itself the
- *  crude but sound way: if `f16` appears ANYWHERE in the token stream (including
+ *  f32 context, so the pass leaves a literal of a WGSL abstract-float operation as it
+ *  is, and if `f16` appears ANYWHERE in the token stream (including
  *  inside a raw fragment), the whole shader falls back to the lossless `true`
  *  behaviour rather than risk re-spelling an f16 literal wrong. What is NOT safe: no
  *  setting is a substitute for running the minified output through a real compiler —
@@ -165,12 +174,13 @@ export interface MinifyOptions {
   /** How numeric literals are re-spelled.
    *  - `true` (default) — canonicalise losslessly (`0.500` → `.5`,
    *    `1.0e-07` → `1e-7`). No significand digit is ever dropped.
-   *  - `'f32'` — additionally re-spell each float as the shortest decimal that
+   *  - `'f32'` — additionally re-spell a float as the shortest decimal that
    *    rounds to the SAME f32 (`0.800000011920929` → `.8`, which is just the
-   *    f64 printout of `fround(0.8)`). Exact on the GPU, because a decimal
-   *    float literal in an f32 context is rounded to f32 by the compiler — but
-   *    it is a claim about the CONTEXT, so it degrades to `true` for any shader
-   *    mentioning `f16`. What `obfuscate()` uses.
+   *    f64 printout of `fround(0.8)`), where the shader reads it as an f32. A
+   *    literal of a WGSL operation on constants (`tan(1.5707000494003296)`)
+   *    keeps its digits, since WGSL computes it as an abstract float. The mode
+   *    degrades to `true` for any shader mentioning `f16`. What `obfuscate()`
+   *    uses.
    *  - `false` — leave literals exactly as emitted, for diffing against a
    *    hand-checked baseline. */
   readonly numbers?: boolean | 'f32' | undefined;
@@ -189,11 +199,16 @@ const CLOSERS = new Set([')', '}', ']']);
  *  into one compact line with a separator only where maximal munch would
  *  otherwise merge two tokens. */
 export function minifyShaderText(src: string, opts?: MinifyOptions): string {
+  return minifyForTarget(src, opts, undefined);
+}
+
+export function minifyForTarget(
+  src: string,
+  opts: MinifyOptions | undefined,
+  target: string | undefined,
+): string {
   const mode = opts?.numbers ?? true;
   const toks = lexShader(src);
-  // f32 re-spelling is exact only where every float literal is in an f32
-  // context. `f16` anywhere in the text means it might not be, and the mode
-  // falls back to the lossless canonicalisation rather than reasoning about it.
   const f32 = mode === 'f32' && !toks.some((t) => t.kind === 'word' && t.text === 'f16');
 
   // Spell every token, then drop the trailing commas — as a separate pass, so
@@ -201,10 +216,12 @@ export function minifyShaderText(src: string, opts?: MinifyOptions): string {
   // Offsets are dropped here: this pass RE-SPELLS the shader rather than
   // splicing it, so a token's position in the input stops meaning anything.
   const kept: Array<Pick<Token, 'kind' | 'text'>> = [];
-  for (const tok of toks) {
+  const glsl = target === undefined ? isGlsl(toks) : target !== 'wgsl';
+  const exact = f32 && !glsl ? abstractLiterals(toks) : new Set<number>();
+  for (const [i, tok] of toks.entries()) {
     let text = tok.text;
     if (tok.kind === 'number' && mode !== false) {
-      const candidates = f32 ? [tok.text, shortestF32(tok.text)] : [tok.text];
+      const candidates = f32 && !exact.has(i) ? [tok.text, shortestF32(tok.text)] : [tok.text];
       text = candidates.map(shortenNumber).reduce((a, b) => (b.length < a.length ? b : a));
     }
     if (CLOSERS.has(text) && kept[kept.length - 1]?.text === ',') kept.pop();
