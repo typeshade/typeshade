@@ -1,0 +1,305 @@
+import { SyntaxKind } from 'typescript/ast';
+import type { ClassLikeDeclaration, Expression, Node, SourceFile } from 'typescript/ast';
+import {
+  isArrowFunction,
+  isBinaryExpression,
+  isCallExpression,
+  isClassLikeDeclaration,
+  isConditionalExpression,
+  isConstructorDeclaration,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isFunctionTypeNode,
+  isGetAccessorDeclaration,
+  isIdentifier,
+  isImportClause,
+  isImportSpecifier,
+  isMethodDeclaration,
+  isNewExpression,
+  isNonNullExpression,
+  isObjectLiteralExpression,
+  isArrayLiteralExpression,
+  isParameterDeclaration,
+  isElementAccessExpression,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+  isPropertyAssignment,
+  isPropertyDeclaration,
+  isPropertySignatureDeclaration,
+  isSetAccessorDeclaration,
+  isTypeNode,
+  isVariableDeclaration,
+  isBindingElement,
+} from 'typescript/ast/is';
+import { fileRunTable } from '../source-file/run-state.js';
+import { skipParens } from './paths.js';
+
+export interface Stores {
+  readonly names: ReadonlySet<string>;
+  readonly absent: ReadonlySet<string>;
+  readonly inside: boolean;
+}
+
+interface Scan {
+  readonly names: Set<string>;
+  readonly absent: Set<string>;
+  readonly runs: Set<string>;
+  runsAny: boolean;
+  inside: boolean;
+}
+
+interface Index {
+  readonly bodies: ReadonlyMap<string, readonly Node[]>;
+  readonly unknown: ReadonlySet<string>;
+  readonly accessors: ReadonlySet<string>;
+  readonly held: ReadonlySet<string>;
+  readonly scans: Map<string, Scan>;
+  readonly at: Map<Node, Stores>;
+}
+
+const GIVES_AN_OPERAND: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.QuestionQuestionToken,
+  SyntaxKind.BarBarToken,
+  SyntaxKind.AmpersandAmpersandToken,
+  SyntaxKind.EqualsToken,
+  SyntaxKind.CommaToken,
+]);
+
+const WRITES_ITS_LIST: ReadonlySet<string> = new Set([
+  'add',
+  'clear',
+  'copyWithin',
+  'delete',
+  'fill',
+  'pop',
+  'push',
+  'reverse',
+  'set',
+  'shift',
+  'sort',
+  'splice',
+  'unshift',
+]);
+
+const indexes = fileRunTable<Index>();
+
+const isFunction = (n: Node): boolean => isArrowFunction(n) || isFunctionExpression(n);
+
+const unwrapped = (e: Expression): Expression => {
+  let x = skipParens(e);
+  while (isNonNullExpression(x)) x = skipParens(x.expression);
+  return x;
+};
+
+const emptyScan = (): Scan => ({
+  names: new Set(),
+  absent: new Set(),
+  runs: new Set(),
+  runsAny: false,
+  inside: false,
+});
+
+function givesOneOf(e: Expression, names: { has(name: string): boolean }): boolean {
+  const x = unwrapped(e);
+  if (isConditionalExpression(x))
+    return givesOneOf(x.whenTrue, names) || givesOneOf(x.whenFalse, names);
+  if (isPropertyAccessExpression(x)) return names.has(x.name.text);
+  return isIdentifier(x) ? names.has(x.text) : isFunction(x);
+}
+
+function classParts(c: ClassLikeDeclaration): Node[] {
+  const parts: Node[] = [];
+  for (const h of c.heritageClauses ?? [])
+    for (const t of h.types) parts.push('expression' in t ? t.expression : t.typeName);
+  for (const m of c.members)
+    if (isConstructorDeclaration(m)) parts.push(m);
+    else if (isPropertyDeclaration(m) && m.initializer !== undefined && !isFunction(m.initializer))
+      parts.push(m.initializer);
+  return parts;
+}
+
+function indexOf(sourceFile: SourceFile): Index {
+  const bodies = new Map<string, Node[]>();
+  const unknown = new Set<string>();
+  const accessors = new Set<string>();
+  const held = new Set<string>();
+  const given: (readonly [string, Expression])[] = [];
+  const body = (name: Node | undefined, nodes: readonly Node[]): void => {
+    if (name === undefined) return;
+    const text = name.getText(sourceFile);
+    bodies.set(text, [...(bodies.get(text) ?? []), ...nodes]);
+  };
+  const visit = (n: Node): void => {
+    if (isFunctionDeclaration(n) || isMethodDeclaration(n)) {
+      if (n.body !== undefined) body(n.name, [n.body]);
+    } else if (isGetAccessorDeclaration(n) || isSetAccessorDeclaration(n)) {
+      accessors.add(n.name.getText(sourceFile));
+      if (n.body !== undefined) body(n.name, [n.body]);
+    } else if (isClassLikeDeclaration(n)) {
+      body(n.name, classParts(n));
+    } else if (
+      isVariableDeclaration(n) ||
+      isPropertyAssignment(n) ||
+      isPropertyDeclaration(n) ||
+      isParameterDeclaration(n) ||
+      isBindingElement(n)
+    ) {
+      const init = n.initializer;
+      if (init !== undefined && isFunction(unwrapped(init))) body(n.name, [unwrapped(init)]);
+      else unknown.add(n.name!.getText(sourceFile));
+      const type = isPropertyAssignment(n) || isBindingElement(n) ? undefined : n.type;
+      if (type !== undefined && isFunctionTypeNode(type)) held.add(n.name!.getText(sourceFile));
+      else if (init !== undefined) given.push([n.name!.getText(sourceFile), init]);
+    } else if (isPropertySignatureDeclaration(n) || isImportSpecifier(n) || isImportClause(n)) {
+      if (n.name !== undefined) unknown.add(n.name.getText(sourceFile));
+    }
+    n.forEachChild(visit);
+  };
+  visit(sourceFile);
+  const functions = { has: (name: string): boolean => bodies.has(name) || held.has(name) };
+  for (const [name, init] of given) if (givesOneOf(init, functions)) held.add(name);
+  return { bodies, unknown, accessors, held, scans: new Map(), at: new Map() };
+}
+
+function indexFor(sourceFile: SourceFile): Index {
+  let index = indexes.get(sourceFile);
+  if (index === undefined) indexes.set(sourceFile, (index = indexOf(sourceFile)));
+  return index;
+}
+
+function mayBeAbsent(e: Expression, index: Index): boolean {
+  const x = skipParens(e);
+  if (isConditionalExpression(x))
+    return mayBeAbsent(x.whenTrue, index) || mayBeAbsent(x.whenFalse, index);
+  if (isBinaryExpression(x))
+    return GIVES_AN_OPERAND.has(x.operatorToken.kind) && mayBeAbsent(x.right, index);
+  if (isCallExpression(x)) {
+    const callee = skipParens(x.expression);
+    return !(
+      isIdentifier(callee) &&
+      !index.bodies.has(callee.text) &&
+      !index.unknown.has(callee.text)
+    );
+  }
+  return !(
+    x.kind === SyntaxKind.NumericLiteral ||
+    x.kind === SyntaxKind.TrueKeyword ||
+    x.kind === SyntaxKind.FalseKeyword ||
+    x.kind === SyntaxKind.PrefixUnaryExpression ||
+    isNewExpression(x) ||
+    isFunction(x) ||
+    isObjectLiteralExpression(x) ||
+    isArrayLiteralExpression(x)
+  );
+}
+
+function scan(root: Node, index: Index): Scan {
+  const out = emptyScan();
+  const constructs = isConstructorDeclaration(root);
+  const target = (e: Expression, value: Expression | undefined): void => {
+    const x = unwrapped(e);
+    if (isPropertyAccessExpression(x)) {
+      if (constructs && x.expression.kind === SyntaxKind.ThisKeyword) return;
+      out.names.add(x.name.text);
+      out.inside = true;
+      if (value === undefined || mayBeAbsent(value, index)) out.absent.add(x.name.text);
+    } else if (isIdentifier(x)) out.names.add(x.text);
+    else if (isElementAccessExpression(x)) out.inside = true;
+    else if (isArrayLiteralExpression(x) || isObjectLiteralExpression(x)) everyTargetIn(x);
+  };
+  const everyTargetIn = (n: Node): void => {
+    if (isPropertyAccessExpression(n) || isIdentifier(n)) target(n, undefined);
+    else n.forEachChild(everyTargetIn);
+  };
+  const visit = (n: Node): void => {
+    if (isTypeNode(n) || isClassLikeDeclaration(n)) return;
+    if (n !== root && isFunctionDeclaration(n)) return;
+    if (isVariableDeclaration(n)) {
+      if (n.initializer !== undefined && !isFunction(unwrapped(n.initializer)))
+        visit(n.initializer);
+      return;
+    }
+    if (isIdentifier(n)) {
+      if (index.bodies.has(n.text)) out.runs.add(n.text);
+      return;
+    }
+    if (isBinaryExpression(n)) {
+      const op = n.operatorToken.kind;
+      if (op >= SyntaxKind.FirstAssignment && op <= SyntaxKind.LastAssignment)
+        target(n.left, n.right);
+    }
+    if (
+      (isPrefixUnaryExpression(n) || isPostfixUnaryExpression(n)) &&
+      (n.operator === SyntaxKind.PlusPlusToken || n.operator === SyntaxKind.MinusMinusToken) &&
+      !isIdentifier(unwrapped(n.operand))
+    )
+      out.inside = true;
+    if (isCallExpression(n)) {
+      const callee = unwrapped(n.expression);
+      if (isPropertyAccessExpression(callee) && WRITES_ITS_LIST.has(callee.name.text))
+        out.inside = true;
+      const name = isIdentifier(callee)
+        ? callee.text
+        : isPropertyAccessExpression(callee)
+          ? callee.name.text
+          : undefined;
+      if (name === undefined || index.unknown.has(name)) out.runsAny = true;
+      for (const a of n.arguments) {
+        const given = unwrapped(a);
+        if (isIdentifier(given) && index.held.has(given.text)) out.runsAny = true;
+      }
+    }
+    n.forEachChild(visit);
+  };
+  visit(root);
+  return out;
+}
+
+function storesOf(root: Node, index: Index): Stores {
+  const names = new Set<string>();
+  const absent = new Set<string>();
+  const seen = new Set<string>();
+  const queue: string[] = [];
+  let inside = false;
+  const add = (found: Scan): void => {
+    for (const n of found.names) names.add(n);
+    for (const n of found.absent) absent.add(n);
+    inside ||= found.inside;
+    for (const name of found.runsAny ? index.bodies.keys() : found.runs)
+      if (!seen.has(name)) {
+        seen.add(name);
+        queue.push(name);
+      }
+  };
+  add(scan(root, index));
+  for (let name = queue.pop(); name !== undefined; name = queue.pop()) add(scanOf(name, index));
+  return { names, absent, inside };
+}
+
+function scanOf(name: string, index: Index): Scan {
+  let whole = index.scans.get(name);
+  if (whole === undefined) {
+    whole = emptyScan();
+    for (const part of index.bodies.get(name)!) {
+      const found = scan(part, index);
+      for (const n of found.names) whole.names.add(n);
+      for (const n of found.absent) whole.absent.add(n);
+      for (const n of found.runs) whole.runs.add(n);
+      whole.runsAny ||= found.runsAny;
+      whole.inside ||= found.inside;
+    }
+    index.scans.set(name, whole);
+  }
+  return whole;
+}
+
+export function storesAt(node: Node, sourceFile: SourceFile): Stores {
+  const index = indexFor(sourceFile);
+  let stores = index.at.get(node);
+  if (stores === undefined) index.at.set(node, (stores = storesOf(node, index)));
+  return stores;
+}
+
+export const isAccessor = (name: string, sourceFile: SourceFile): boolean =>
+  indexFor(sourceFile).accessors.has(name);

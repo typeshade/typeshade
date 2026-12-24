@@ -1,6 +1,9 @@
-import { isMemberPath, optionalBindingOf, rawRead } from './bindings.js';
+import { isMemberPath, optionalBindingOf, rawRead, skipParens } from './bindings.js';
+import { isStale, narrowingAt } from '../../narrowing.js';
 import type { Expression, SourceFile } from 'typescript/ast';
+import { isAsExpression, isNonNullExpression, isSatisfiesExpression } from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
+import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
 import { optionalHolding } from '../../optional.js';
@@ -18,8 +21,24 @@ export function lowerOptionalOperand(
   return scope.lower.expression(node, sourceFile, scope, diagnostics);
 }
 
+export const isNumberOrBool = (type: ShaderType): boolean =>
+  type.kind === 'scalar' || type.kind === 'f64';
+
 export const narrowedScalarField = (value: Expr, node: Expression): Expr | undefined =>
-  value.type.kind === 'scalar' && isMemberPath(node) ? optionalHolding(value) : undefined;
+  isNumberOrBool(value.type) && isMemberPath(node) ? optionalHolding(value) : undefined;
+
+export function staleField(
+  value: Expr,
+  node: Expression,
+  sourceFile: SourceFile,
+): Expr | undefined {
+  let field = skipParens(node);
+  while (isNonNullExpression(field) || isAsExpression(field) || isSatisfiesExpression(field))
+    field = skipParens(field.expression);
+  return isMemberPath(field) && isStale(narrowingAt(sourceFile, field))
+    ? optionalHolding(value)
+    : undefined;
+}
 
 export function once(
   value: Expr,

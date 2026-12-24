@@ -7,8 +7,12 @@ import {
   rawRead,
 } from './bindings.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import type { BinaryExpression, Identifier, SourceFile } from 'typescript/ast';
-import { isElementAccessExpression, isPropertyAccessExpression } from 'typescript/ast/is';
+import type { BinaryExpression, Expression, Identifier, Node, SourceFile } from 'typescript/ast';
+import {
+  isElementAccessExpression,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -28,10 +32,17 @@ import { intElemOf, wrapInt } from '../../../../core/passes/opt/expr-utils.js';
 import { foldConstNumber } from '../../loop-bound/fold-const.js';
 import { retargetIntLitCtx } from '../../lit-coerce.js';
 import { refuseReadonlyWrite } from '../class-access.js';
+import { storesAt } from '../../narrowing/clearing.js';
 import { pushDiag } from './diagnostic.js';
 import { anOf } from './sentences.js';
 import { bindIndexes } from '../statement/bind-indexes.js';
-import { lowerOptionalOperand, narrowedScalarField, once } from './operands.js';
+import {
+  lowerOptionalOperand,
+  isNumberOrBool,
+  narrowedScalarField,
+  once,
+  staleField,
+} from './operands.js';
 
 function valueIn(value: Expr, type: ShaderType, scope: LoweringScope): Expr | undefined {
   if (typeKey(value.type) === typeKey(type)) return value;
@@ -48,10 +59,79 @@ function valueIn(value: Expr, type: ShaderType, scope: LoweringScope): Expr | un
   return whole === known ? { op: 'lit', type, value: whole } : undefined;
 }
 
+function refuseWrittenIndex(
+  node: BinaryExpression,
+  sourceFile: SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  let at: Node = node;
+  for (let up = at.parent; ; at = up, up = up.parent) {
+    if (isElementAccessExpression(up) && up.expression === at) {
+      if (!storesAt(up.argumentExpression, sourceFile).inside) continue;
+      const chosen = node.getText(sourceFile);
+      const index = up.argumentExpression.getText(sourceFile);
+      pushDiag(
+        diagnostics,
+        sourceFile,
+        up,
+        `"${index}" may write into the value that "${chosen}" gives, and a call may have ` +
+          `cleared "${node.left.getText(sourceFile)}" since it was tested or assigned. That is ` +
+          `not supported yet: take the index in a const on a line of its own first.`,
+        TS_CODES.UNSUPPORTED,
+      );
+      return true;
+    }
+    if (!isParenthesizedExpression(up) && !isPropertyAccessExpression(up)) return false;
+  }
+}
+
+function lowerRight(
+  right: Expression,
+  inner: ShaderType,
+  contextual: ShaderType | undefined,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined {
+  const name = optionalBindingOf(right, scope);
+  if (
+    name !== undefined &&
+    narrowedStateOf(sourceFile, skipParens(right) as Identifier, name.type) !== 'present'
+  )
+    return rawRead(name);
+  if (isMemberPath(right)) return scope.lower.expression(right, sourceFile, scope, diagnostics);
+  const literal = absentLiteral(right);
+  const context =
+    literal !== undefined
+      ? optionalT(inner, literal)
+      : optionalInner(contextual) !== undefined
+        ? contextual
+        : inner;
+  return scope.lower.expression(right, sourceFile, scope, diagnostics, context);
+}
+
+function refuseTwoTypes(
+  node: BinaryExpression,
+  left: ShaderType,
+  right: ShaderType,
+  sourceFile: SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): void {
+  pushDiag(
+    diagnostics,
+    sourceFile,
+    node,
+    `"??" gives ${authorTypeText(left)} from "${node.left.getText(sourceFile)}" and ` +
+      `${authorTypeText(right)} from "${node.right.getText(sourceFile)}", and a value has one type.`,
+  );
+}
+
 function heldOrRight(
   node: BinaryExpression,
+  contextual: ShaderType | undefined,
   held: Expr,
   holder: Expr,
+  stale: boolean,
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
@@ -59,16 +139,26 @@ function heldOrRight(
   const said: TsCompilerDiagnostic[] = [];
   const lower = (): Expr | undefined => {
     const mark = scope.hoistMark();
-    const right = scope.lower.expression(node.right, sourceFile, scope, said, held.type);
+    const right = stale
+      ? lowerRight(node.right, held.type, contextual, sourceFile, scope, said)
+      : scope.lower.expression(node.right, sourceFile, scope, said, held.type);
     const setup = scope.takeHoisted(mark);
     if (right === undefined || said.some((d) => d.category === 'error')) return undefined;
+    const optional = stale ? optionalInner(right.type) : undefined;
+    if (optional !== undefined && typeKey(optional) === typeKey(held.type)) {
+      const present = presentOf(right.type, held);
+      return scope.selectWithSetup(node, presentFlagOf(holder), present, right, [], setup);
+    }
     const other = valueIn(right, held.type, scope);
-    if (other === undefined) return undefined;
+    if (other === undefined) {
+      if (stale) refuseTwoTypes(node, held.type, right.type, sourceFile, said);
+      return undefined;
+    }
     return scope.selectWithSetup(node, presentFlagOf(holder), held, other, [], setup);
   };
   const chosen = scope.keepingIf(lower, (made) => made !== undefined);
-  if (chosen !== undefined) diagnostics.push(...said);
-  return chosen;
+  if (chosen !== undefined || stale) diagnostics.push(...said);
+  return chosen ?? (stale ? undefined : held);
 }
 
 export function lowerNullish(
@@ -78,34 +168,34 @@ export function lowerNullish(
   diagnostics: TsCompilerDiagnostic[],
   contextual: ShaderType | undefined,
 ): Expr | undefined {
-  const left = lowerOptionalOperand(node.left, sourceFile, scope, diagnostics);
-  if (left === undefined) return undefined;
+  const read = lowerOptionalOperand(node.left, sourceFile, scope, diagnostics);
+  if (read === undefined) return undefined;
+  const stale = staleField(read, node.left, sourceFile);
+  const holder = isNumberOrBool(read.type)
+    ? (narrowedScalarField(read, node.left) ?? stale)
+    : undefined;
+  if (holder !== undefined)
+    return heldOrRight(
+      node,
+      contextual,
+      read,
+      holder,
+      stale !== undefined,
+      sourceFile,
+      scope,
+      diagnostics,
+    );
+  if (stale !== undefined && refuseWrittenIndex(node, sourceFile, diagnostics)) return undefined;
+  const left = stale ?? read;
   const inner = optionalInner(left.type);
   if (inner === undefined) {
-    const holder = narrowedScalarField(left, node.left);
-    if (holder !== undefined)
-      return heldOrRight(node, left, holder, sourceFile, scope, diagnostics) ?? left;
     scope.withoutTrace(() => scope.lower.expression(node.right, sourceFile, scope, [], left.type));
     return left;
   }
   const v = once(left, node.left, sourceFile, scope, diagnostics);
   if (v === undefined) return undefined;
   const rightMark = scope.hoistMark();
-  const literal = absentLiteral(node.right);
-  const rightCtx =
-    literal !== undefined
-      ? optionalT(inner, literal)
-      : optionalInner(contextual) !== undefined
-        ? contextual
-        : inner;
-  const rightName = optionalBindingOf(node.right, scope);
-  let right =
-    rightName !== undefined &&
-    narrowedStateOf(sourceFile, skipParens(node.right) as Identifier, rightName.type) !== 'present'
-      ? rawRead(rightName)
-      : isMemberPath(node.right)
-        ? scope.lower.expression(node.right, sourceFile, scope, diagnostics)
-        : scope.lower.expression(node.right, sourceFile, scope, diagnostics, rightCtx);
+  let right = lowerRight(node.right, inner, contextual, sourceFile, scope, diagnostics);
   const rightSetup = scope.takeHoisted(rightMark);
   if (right === undefined) return undefined;
   right = retargetIntLitCtx(right, node.right, inner);
@@ -117,13 +207,7 @@ export function lowerNullish(
       typeKey(right.type) === typeKey(v.type) ? v : presentOf(right.type, valueOf(v, inner));
     return scope.selectWithSetup(node, presentFlagOf(v), present, right, [], rightSetup);
   }
-  pushDiag(
-    diagnostics,
-    sourceFile,
-    node,
-    `"??" gives ${authorTypeText(inner)} from "${node.left.getText(sourceFile)}" and ` +
-      `${authorTypeText(right.type)} from "${node.right.getText(sourceFile)}", and a value has one type.`,
-  );
+  refuseTwoTypes(node, inner, right.type, sourceFile, diagnostics);
   return undefined;
 }
 

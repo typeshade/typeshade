@@ -1,0 +1,183 @@
+// Verifies: Rule 7.10 (docs/language-design.md; traced in reqs/).
+import { describe, expect, it } from 'bun:test';
+import { compileModuleJs } from '../../../core/cpu-codegen.js';
+import { compileModule } from '../../../core/oracle.js';
+import { optimizeAt } from '../../../core/passes/opt/optimize.js';
+import { bothHalves, bothTake } from '../../../testing/both-halves.js';
+import { LEVELS } from '../../../testing/direct-form.js';
+import { agreesWithTypeScript } from '../../../testing/typescript-value.js';
+
+const DECLARED = `class I { z: f32 = 4.; }
+class V { v: f32 = 1.; a: array<f32, 2> = [1., 2.]; i: I = new I(); get(): f32 { return this.v; } }
+class W { o: V | undefined = new V(); a: array<f32, 2> | undefined = [1., 1.]; p: f32 | undefined = 1.;
+  e: f32 | undefined = 4.; i: i32 | undefined = 1; q: f32 = 1.; clr(): f32 { this.o = undefined; return 1.; }
+  get g(): f32 { this.o = undefined; return 1.; } }
+class H { w: W = new W(); }
+function rd(o: V): f32 { return o.v; }
+function pa(o: f32 | undefined): f32 { return o ?? 5.; }
+function clr(w: W): f32 { w.o = undefined; return 1.; }
+function app(f: () => f32): f32 { return f(); }
+function deep(f: () => f32): f32 { return app(f); }
+`;
+const START = 'const w = new W(); let n = 0.; ';
+const CLEARS = 'const cl = (): f32 => { w.o = undefined; w.a = undefined; return 1.; }; ';
+const SET = 'w.o = new V(); w.o.v = 2.; w.a = [2., 2.]; ';
+const READ = 'return (w.o ?? new V()).v;';
+
+const RUNS: readonly (readonly [string, string])[] = [
+  ['nothing', SET],
+  ['a closure', `${CLEARS}${SET}cl(); `],
+  ['a closure that calls a closure', `${CLEARS}const c2 = (): f32 => cl(); ${SET}c2(); `],
+  ['a function that is given a closure', `${CLEARS}${SET}n = deep(cl); `],
+  ['an inline function', `${SET}app(() => { w.o = undefined; return 1.; }); `],
+  ['a method in a closure', `const m = (): f32 => w.clr(); ${SET}m(); `],
+  ['a getter', `${SET}n = w.g; `],
+  ['a function that takes the holder', `const m = (): f32 => clr(w); ${SET}m(); `],
+  ['a write through another name', `const z = w; ${SET}z.o = undefined; `],
+  ['a call in one arm', `${CLEARS}${SET}n = w.q > 0. ? cl() : 0.; `],
+  [
+    'a callback of a list method',
+    `${SET}const xs = [1., 2.]; xs.forEach((e) => { if (e > 1.) { w.o = undefined; } }); `,
+  ],
+  ['a call that does not clear', `const inc = (): f32 => { n = n + 1.; return n; }; ${SET}inc(); `],
+  [
+    'a call that sets another object',
+    `const cl = (): void => { w.o = new V(); w.o.v = 7.; }; ${SET}cl(); `,
+  ],
+  [
+    'a call that may clear and does not',
+    `const cl = (): void => { if (w.q > 5.) { w.o = undefined; } }; ${SET}cl(); `,
+  ],
+];
+
+describe('?? on a field that was narrowed and then cleared takes the right side (issue 3220)', () => {
+  for (const [label, before] of RUNS)
+    it(`after ${label}`, () => {
+      agreesWithTypeScript(START + before + READ, DECLARED);
+    });
+
+  for (const [label, body] of [
+    ['a test with &&', `${CLEARS}if (w.o !== undefined && cl() > 0.) { ${READ} } return 7.;`],
+    ['a test with ||', `${CLEARS}if (w.o === undefined || cl() < 0.) { return 7.; } ${READ}`],
+    [
+      'a turn of a loop',
+      `${CLEARS}${SET}let s = 0.; for (let i = 0; i < 3; i++) { s = s * 10. + (w.o ?? new V()).v; if (i == 1) { cl(); } } return s;`,
+    ],
+    [
+      'a holder that a closure replaces',
+      'const g = new H(); const cl = (): void => { g.w = new W(); g.w.o = undefined; }; g.w.o = new V(); g.w.o.v = 2.; cl(); return (g.w.o ?? new V()).v;',
+    ],
+  ] as const)
+    it(label, () => {
+      agreesWithTypeScript(START + body, DECLARED);
+    });
+
+  for (const tail of [
+    'return rd(w.o ?? new V());',
+    'return (w.o ?? new V()).i.z;',
+    'return (w.o ?? new V()).get();',
+    'return (w.o ?? new V()).a[1];',
+    'const { v } = w.o ?? new V(); return v;',
+    'const d = new V(); d.v = 8.; return (w.o ?? d).v;',
+    'const d = new V(); d.v = 8.; return rd(w.o ?? d);',
+    'return (w.a ?? [3., 3.])[1];',
+    'const [x, y] = w.a ?? [3., 3.]; return x + y;',
+    'return (w.a ?? [3., 3.]).map((e) => e * 2.)[0];',
+    'return w.o === undefined ? 5. : 6.;',
+    'let k = 0; const ix = (): i32 => { k = k + 1; return k; }; return (w.a ?? [3., 4.])[ix()];',
+  ])
+    for (const call of ['cl(); ', ''])
+      it(`${tail}${call === '' ? '' : ' after the call'}`, () => {
+        if (call === '' && tail.includes('===')) return;
+        agreesWithTypeScript(START + CLEARS + SET + call + tail, DECLARED);
+      });
+
+  for (const tail of [
+    'return w.p ?? w.e ?? 11.;',
+    'return pa(w.p ?? w.e);',
+    'const k = w.p ?? undefined; return k ?? 5.;',
+    'return (w.p!) ?? 19.;',
+    'return (w.p as f32) ?? 19.;',
+  ])
+    for (const limit of ['0.', '5.'])
+      it(`${tail} with a call that ${limit === '0.' ? 'clears' : 'may clear'}`, () => {
+        agreesWithTypeScript(
+          `${START}const cl = (): void => { if (w.q > ${limit}) { w.p = undefined; } }; w.p = 2.; cl(); ${tail}`,
+          DECLARED,
+        );
+      });
+});
+
+const valuesOf = (source: string): readonly number[] => {
+  const { module } = bothTake(source).result;
+  return LEVELS.flatMap((level) => {
+    const at = optimizeAt(module!, level);
+    return [compileModule(at), compileModuleJs(at)].map((run) => run.fns['f']!() as number);
+  });
+};
+const vectors = (body: string): string =>
+  '"use typeshade";\nclass D { d: vec2 | undefined = vec2(1.); m: mat2 | undefined = mat2(vec2(1.), vec2(1.)); ' +
+  'h: f64 | undefined = f64(1.); q: f32 = 1.; }\n' +
+  `export function f(): f32 { const w = new D(); ${body} }\n`;
+
+describe('a vector, a matrix and an f64 on the left of ??', () => {
+  for (const [field, set, read] of [
+    ['d', 'vec2(2.)', '(w.d ?? vec2(3.)).y'],
+    ['d', 'vec2(2.)', '(w.d ?? vec2(3.))[i32(w.q)]'],
+    ['m', 'mat2(vec2(2.), vec2(2.))', '(w.m ?? mat2(vec2(3.), vec2(3.)))[1].y'],
+    ['h', 'f64(2.)', 'f32(w.h ?? f64(3.))'],
+  ] as const)
+    it(read, () => {
+      for (const [write, want] of [
+        [`w.${field} = undefined;`, 3],
+        ['w.q = 1.;', 2],
+        [`if (w.q > 5.) { w.${field} = undefined; }`, 2],
+      ] as const)
+        for (const got of valuesOf(
+          vectors(
+            `const cl = (): void => { ${write} }; w.${field} = ${set}; cl(); return ${read};`,
+          ),
+        ))
+          expect(got).toBe(want);
+    });
+});
+
+describe('a held function that may clear the field', () => {
+  for (const [label, body] of [
+    ['a choice of two', 'const h = w.q > .5 ? cl : no; w.d = vec2(2.); h();'],
+    ['given on with its type', 'const h: () => f32 = cl; w.d = vec2(2.); app(h);'],
+    ['given on with no type', 'const h = cl; w.d = vec2(2.); app(h);'],
+  ] as const)
+    it(label, () => {
+      const source = vectors(
+        `const cl = (): f32 => { w.d = undefined; return 1.; }; const no = (): f32 => 1.; ${body} return (w.d ?? vec2(3.)).x;`,
+      ).replace('export', 'function app(f: () => f32): f32 { return f(); }\nexport');
+      for (const got of valuesOf(source)) expect(got).toBe(3);
+    });
+});
+
+describe('?? on a field that a call may have cleared is refused where it would be wrong', () => {
+  const clearing = 'const cl = (): void => { w.d = undefined; }; w.d = vec2(2.); cl(); ';
+  it('an index that writes into the value', () => {
+    const { compiler, editor } = bothHalves(
+      vectors(
+        `const ix = (): i32 => { if (w.d !== undefined) { w.d.y = 9.; } return 1; }; ${clearing}return (w.d ?? vec2(3.))[ix()];`,
+      ),
+    );
+    const refusal =
+      'typeshade TS8099: "ix()" may write into the value that "w.d ?? vec2(3.)" gives, and a call ' +
+      'may have cleared "w.d" since it was tested or assigned. That is not supported yet: take ' +
+      'the index in a const on a line of its own first.';
+    expect(compiler).toEqual([refusal]);
+    expect(editor).toEqual([refusal]);
+  });
+  it('a right side of another type', () => {
+    const { compiler, editor } = bothHalves(
+      `"use typeshade";\n${DECLARED}export function f(): f32 { ${START}const cl = (): void => { w.i = undefined; }; w.i = 2; cl(); return f32(w.i ?? w.q); }\n`,
+    );
+    const refusal =
+      'typeshade TS8003: "??" gives i32 from "w.i" and f32 from "w.q", and a value has one type.';
+    expect(compiler).toEqual([refusal]);
+    expect(editor).toEqual([refusal]);
+  });
+});

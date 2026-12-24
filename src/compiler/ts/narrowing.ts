@@ -64,6 +64,7 @@ import { writesArgument } from './object-reference/written.js';
 import { isUndefinedLiteral, optionalTestOperand, writesUndefinedUnion } from './optional.js';
 import { isShorthandProperty } from './syntax/shorthand-property.js';
 import { assignedNames, pathText, rootOf, skipParens } from './narrowing/paths.js';
+import { isAccessor, storesAt } from './narrowing/clearing.js';
 import { declarePattern } from './narrowing/declare-pattern.js';
 import { writingMethods } from './narrowing/writing-methods.js';
 import { fileRunTable } from './source-file/run-state.js';
@@ -75,11 +76,14 @@ import {
   equal,
   set,
   apply,
+  afterStores,
+  refined,
+  sameStates,
   type Narrowing,
   type Tracked,
   type State,
 } from './narrowing/state.js';
-export type { Narrowing } from './narrowing/state.js';
+export { isStale, type Narrowing } from './narrowing/state.js';
 
 interface Facts {
   readonly t: ReadonlyMap<Tracked, number>;
@@ -165,19 +169,19 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
         if (k === SyntaxKind.AmpersandAmpersandToken) {
           const a = facts(x.left);
           const b = facts(x.right);
-          const t = new Map(a.t);
-          for (const [tr, n] of b.t) t.set(tr, (t.get(tr) ?? 7) & n);
+          const t = new Map(afterStores(a.t, () => storesAt(x.right, sourceFile)));
+          for (const [tr, n] of b.t) t.set(tr, refined(t.get(tr), n));
           const f = new Map<Tracked, number>();
-          for (const [tr, n] of a.f) if (b.f.get(tr) === n) f.set(tr, n);
+          for (const [tr, n] of a.f) if (sameStates(b.f.get(tr), n)) f.set(tr, n | b.f.get(tr)!);
           return { t, f };
         }
         if (k === SyntaxKind.BarBarToken) {
           const a = facts(x.left);
           const b = facts(x.right);
-          const f = new Map(a.f);
-          for (const [tr, n] of b.f) f.set(tr, (f.get(tr) ?? 7) & n);
+          const f = new Map(afterStores(a.f, () => storesAt(x.right, sourceFile)));
+          for (const [tr, n] of b.f) f.set(tr, refined(f.get(tr), n));
           const t = new Map<Tracked, number>();
-          for (const [tr, n] of a.t) if (b.t.get(tr) === n) t.set(tr, n);
+          for (const [tr, n] of a.t) if (sameStates(b.t.get(tr), n)) t.set(tr, n | b.t.get(tr)!);
           return { t, f };
         }
         const equality =
@@ -223,6 +227,9 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
       if (n !== undefined) result.set(id, n);
     };
 
+    const stored = (e: Node, s: State): State =>
+      s === null ? s : afterStores(s, () => storesAt(e, sourceFile));
+
     const written = (target: Expression, s: State, n: Narrowing | undefined): State => {
       const t = trackedOf(target);
       if (t === null) return s;
@@ -267,7 +274,8 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
       }
       if (isPropertyAccessExpression(e)) {
         if (e.questionDotToken === undefined) read(e, s);
-        return expr(e.expression, s);
+        const after = expr(e.expression, s);
+        return isAccessor(e.name.text, sourceFile) ? stored(e.name, after) : after;
       }
       if (isElementAccessExpression(e)) {
         return expr(e.argumentExpression, expr(e.expression, s));
@@ -287,20 +295,20 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
               isPropertyAccessExpression(target) ? target.expression : target,
               expr(e.right, s),
             );
-            return written(target, after, assigned(e.right));
+            return written(target, stored(e, after), assigned(e.right));
           }
-          return expr(e.right, expr(e.left, s));
+          return stored(e, expr(e.right, expr(e.left, s)));
         }
         if (op === SyntaxKind.QuestionQuestionEqualsToken) {
           const target = skipParens(e.left);
           const left = expr(e.left, s);
           const after = join(left, expr(e.right, left));
-          return written(target, after, assigned(e.right));
+          return written(target, stored(e, after), assigned(e.right));
         }
         if (op >= SyntaxKind.FirstCompoundAssignment && op <= SyntaxKind.LastCompoundAssignment) {
           const target = skipParens(e.left);
           const after = expr(e.right, expr(e.left, s));
-          return written(target, after, undefined);
+          return written(target, stored(e, after), undefined);
         }
         if (op === SyntaxKind.AmpersandAmpersandToken) {
           const left = expr(e.left, s);
@@ -326,6 +334,7 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
       if (isCallExpression(e) || isNewExpression(e)) {
         let after: State = expr(e.expression, s);
         for (const arg of e.arguments ?? []) after = expr(arg, after);
+        after = stored(e, after);
         return isCallExpression(e) ? callWrites(e, after) : after;
       }
       if (isObjectLiteralExpression(e)) {

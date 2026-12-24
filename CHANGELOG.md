@@ -1523,8 +1523,17 @@ hold one. Read each resource where it is used, and select between the results.` 
   and a call of a closure that sets `w.p = undefined;`, `w.p ?? 19.` gave 0 with no diagnostic, where
   TypeScript gives 19. An `f32`, `i32`, `u32` or `bool` field on the left takes the right side when the
   field is absent and the right side has the type of the field or is a constant whole number that fits it. `w.p === undefined` on such a field
-  reads the state too, where it was refused (`TS8003`). A field of another type, and a right side that
-  is optional or has another type, stay as they were (#3220).
+  reads the state too, where it was refused (`TS8003`).
+- **`??` on a field that a call may have cleared reads the state of the field** (#3220; Rule 7.10,
+  OD-5, OD-13). After `w.d = vec2(2.);` and a call of a closure that sets `w.d = undefined;`,
+  `(w.d ?? vec2(3.)).x` gave 0 with no diagnostic, where TypeScript gives 3. A vector, a matrix, an
+  `f64`, an object and a list on the left take the right side now, and so does a scalar whose right
+  side is optional or absent, or that is written `w.p!` or `w.p as f32`. `w.d === undefined` there reads
+  the state, where it was refused (`TS8003`). Where nothing that may clear the field has run since
+  the narrowing, the read and its text stay as they were. After a call that may clear the field, these are
+  refused where they compiled before: an index that may write into the value (`(w.d ?? r)[ix()]`,
+  `TS8099`), an object given with a later argument that may write it (`TS8099`), a `for...of` over
+  the choice (`TS8006`), and a right side of another type or one that is refused elsewhere.
 - **An enum member as the value of `invariant` is refused, and says why** (bug fix, Rule 6.6 and
   OD-13, pull request #2106). Before, `builtin<"position", { invariant: E.A }>` at a vertex result
   compiled with the `invariant` promise dropped and no diagnostic in either half, with
