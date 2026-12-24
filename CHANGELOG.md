@@ -672,6 +672,12 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **`typeshade check` no longer warns about a file that is right** (#3254, item 2; Rule 12.3). A file
+  with a colour entry and a picking entry, and a library that calls a `declare function`, each gave a
+  `TS8015` warning about an option of the emit API. `check` now writes the GLSL of each entry on its
+  own and warns only about an entry that has none, by its name: `'pick' has no GLSL ES 3.00 program:
+…`. It also reports nothing where only `glsl.library` is missing and `emitGlslFragment` gives the
+  text. `compile()` still says why `glsl` or `glsl.library` is `undefined`.
 - **A small local array no longer hides a module name such as `xs_0`** (#3225; Rule 3.2). The
   compiler splits `let xs: array<f32, 2>` into the locals `xs_0` and `xs_1`. A uniform, module
   variable, constant or override named `xs_0` was hidden in that function, so a read or a write of it

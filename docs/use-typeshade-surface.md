@@ -14983,7 +14983,8 @@ the program with the same words, on WebGPU, WebGL2 and the CPU, before they make
 program that declares a symbol and has no function that uses it loads.
 
 **Not supported yet.** `compile().glsl.library` for a module that uses a host symbol, and the load
-of such a program by `typeshade/runtime`.
+of such a program by `typeshade/runtime`. `compile()` says why `glsl.library` is missing, and
+`typeshade check` reports nothing: the file is right, and `emitGlslFragment` gives its text.
 
 A misspelled name compiles: `compile()` cannot know what the host's text holds. Compare
 `reflect().requires` with the host's text, or the driver reports an undeclared name.

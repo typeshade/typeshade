@@ -1,6 +1,7 @@
 import { isAbstractDivisionRefusal } from '../compiler/ts/abstract-const.js';
 import { compile } from '../compiler/ts/compile.js';
-import { relatedSitesOf } from '../compiler/ts/diagnostic.js';
+import { asksForAnEmitChoice, relatedSitesOf } from '../compiler/ts/diagnostic.js';
+import { entriesWithNoGlsl } from './check/entry-glsl.js';
 import { TS_CODES } from '../compiler/ts/codes.js';
 import type { TsCompilerDiagnostic } from '../compiler/ts/source-file.js';
 import {
@@ -160,7 +161,10 @@ function checkOpen(
     if (d.code !== TS_CODES.BACKEND) continue;
     if (d.fileName !== doc.uri) continue;
     const row = fromCompiler(doc, d);
-    if (!found.some((f) => sameReport(f, row))) found.push(row);
+    if (asksForAnEmitChoice(d))
+      for (const refusal of entriesWithNoGlsl(compiled.module))
+        found.push({ ...row, message: `Backend emit failed: ${refusal}` });
+    else if (!found.some((f) => sameReport(f, row))) found.push(row);
   }
   return found.sort((a, b) => a.offset - b.offset || a.length - b.length);
 }

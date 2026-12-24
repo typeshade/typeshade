@@ -5,6 +5,7 @@ import { isExportDeclaration, isNamedExports, isStringLiteral } from 'typescript
 import { DiagnosticCategory, flattenDiagnosticMessage } from 'typescript/sync';
 import type { Diagnostic } from 'typescript/sync';
 import { TS_CODES, type TsCode } from './codes.js';
+import { EmitChoiceError } from '../../core/emit-choice-error.js';
 import type { SourceSpan } from '../../core/ir/span.js';
 import { isNumericSuffixAt, numericSuffixesOf, numericSuffixMessage } from './numeric-suffix.js';
 
@@ -112,14 +113,21 @@ export function backendDiagnostic(
   error: unknown,
   category: TsCompilerDiagnostic['category'] = 'error',
 ): TsCompilerDiagnostic {
-  return makeDiagnostic(
+  const said = makeDiagnostic(
     sourceFile,
     undefined,
     `Backend emit failed: ${error instanceof Error ? error.message : String(error)}`,
     TS_CODES.BACKEND,
     category,
   );
+  if (error instanceof EmitChoiceError) EMIT_CHOICES.add(said);
+  return said;
 }
+
+const EMIT_CHOICES = new WeakSet<TsCompilerDiagnostic>();
+
+export const asksForAnEmitChoice = (diagnostic: TsCompilerDiagnostic): boolean =>
+  EMIT_CHOICES.has(diagnostic);
 
 export function syntaxDiagnostics(
   sourceFile: SourceFile,
@@ -342,5 +350,6 @@ export function renamedDiagnostic(
   );
   const members = cycleMembers.get(diagnostic);
   if (members !== undefined) cycleMembers.set(copy, members);
+  if (EMIT_CHOICES.has(diagnostic)) EMIT_CHOICES.add(copy);
   return copy;
 }

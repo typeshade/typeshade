@@ -11,6 +11,7 @@ import { stageOf } from '../../ir/index.js';
 import { collectFnRefs, emptyRefSet, typeStructNames } from '../../ir/collect-refs.js';
 import { eachExpr, eachStmtExpr } from '../../ir/visit.js';
 import { UnsupportedFeatureError } from '../../backend.js';
+import { EmitChoiceError } from '../../emit-choice-error.js';
 import { INTRINSIC_HELPERS } from '../../intrinsics.js';
 import { ldexpHelperDefs } from '../../intrinsics/bit-formats.js';
 import { BIT_HELPER_OF, bitHelperDefs } from '../glsl-bits.js';
@@ -116,7 +117,7 @@ function assembleGlslParts(
       (keepEntry === undefined || f.name === keepEntry),
   );
   if (stage !== undefined && omitEntries !== true && entries.length > 1) {
-    throw new UnsupportedFeatureError(
+    throw new EmitChoiceError(
       `glsl-es300: the ${stage} stage has ${String(entries.length)} entries ` +
         `(${entries.map((f) => f.name).join(', ')}) and a GLSL ES 3.00 shader has one main(); ` +
         `name the one to emit with emitGlslStages's ${stage}Entry option`,
