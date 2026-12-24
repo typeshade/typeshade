@@ -21,6 +21,7 @@ export interface Receiver {
   readonly superMethods?: ReadonlyMap<string, string> | undefined;
   readonly paramProps?: readonly { readonly name: string; readonly type: ShaderType }[];
   readonly afterSuper?: {
+    readonly mixed: readonly FieldInit[];
     readonly paramProps: readonly { readonly name: string; readonly type: ShaderType }[];
     readonly fieldInits: readonly FieldInit[];
   };

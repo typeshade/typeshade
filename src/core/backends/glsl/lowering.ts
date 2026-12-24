@@ -2,7 +2,8 @@ import { selectAsMix } from '../glsl-select.js';
 import { smoothstepEqualEdges } from '../smoothstep-helper.js';
 import type { ModuleDecl } from '../../ir/index.js';
 import { isPortableComputeEntry } from '../../passes/portable-kernel.js';
-import { lowerForBackend, applyIRPlugins } from '../../emit.js';
+import { lowerWithEntries, applyIRPlugins } from '../../emit.js';
+import type { EntryOwner } from '../../passes/const-lift.js';
 import { autoVars } from '../../passes/opt/index.js';
 import { lowerSubgroupsToOneLane } from '../../passes/subgroups-one-lane.js';
 import { sanitizeReservedIdents } from '../glsl-sanitize.js';
@@ -37,7 +38,7 @@ export function glslBindingNames(m: ModuleDecl): ReadonlyMap<string, string> {
 export function lowerForGlsl(
   authored: ModuleDecl,
   opts?: GlslEmitOptions,
-  ownsPrecision = true,
+  entries: EntryOwner = 'module',
 ): ModuleDecl {
   const plan = spellingsOf(authored);
   let m = lowerSubgroupsToOneLane(sealHostSymbols(authored, 'glsl'));
@@ -63,7 +64,7 @@ export function lowerForGlsl(
     lowerHostLooseBlocks(
       sanitizeReservedIdents(
         spellModule(
-          lowerForBackend(src, glslEs300Backend, undefined, opts?.fp64Flavor),
+          lowerWithEntries(src, glslEs300Backend, entries, undefined, opts?.fp64Flavor),
           plan.glsl,
           'glsl',
         ),
@@ -79,7 +80,7 @@ export function lowerForGlsl(
     lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(settleConstantInitializers(legalized)))),
   );
   return inheritSpellings(
-    ownsPrecision ? settleIntegers(written, opts?.floatPrecision !== 'mediump') : written,
+    entries === 'module' ? settleIntegers(written, opts?.floatPrecision !== 'mediump') : written,
     authored,
   );
 }

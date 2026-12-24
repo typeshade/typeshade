@@ -83,6 +83,12 @@ function isNumberWritten(node: Expression): boolean {
   return isNumericLiteral(node) || isIntegerLiteralTree(node);
 }
 
+function writtenTypeOf(argument: Expr): ShaderType {
+  if (argument.op !== 'construct' || argument.type.kind !== 'vec') return argument.type;
+  const only = argument.args.length === 1 ? argument.args[0]!.type : undefined;
+  return only?.kind === 'scalar' ? only : argument.type;
+}
+
 function recordArguments(
   table: Table,
   sourceFile: SourceFile,
@@ -92,7 +98,7 @@ function recordArguments(
   if (args.length !== node.arguments.length) return;
   for (const [i, argument] of node.arguments.entries()) {
     if (!isNumberWritten(argument)) continue;
-    merge(table.asArgument, keyOf(sourceFile, argument), args[i]!.type);
+    merge(table.asArgument, keyOf(sourceFile, argument), writtenTypeOf(args[i]!));
   }
 }
 

@@ -892,7 +892,7 @@ carries. Beyond the set that was already there (`sin` … `clamp`, `mix`, `smoot
 | `fma(a, b, c)` | `a·b + c`; GLSL ES 3.00 has no `fma`, so it is inlined there |
 | `atan(y, x)` | the two-argument arctangent (`atan2` in WGSL); `atan(x)` is still one argument |
 | `select(f, t, c)` | the value of `t` where `c` is true and of `f` elsewhere. **WGSL's order: the condition is last.** A call: `f`, `t` and `c` are all evaluated, in that order (Rule 7.9). Write `c ? t : f` to run one arm. A vector-of-bools `c` picks per component (§27). A matrix, a struct or a fixed-size array takes a `bool` `c` only (a texture, a sampler, a function and a runtime-sized array are not values it can hold: `compile()` and the editor refuse the first, the second and the last with `TS8003`, `select cannot take texture_2d<f32> arms: a resource handle is not a value, and no variable can hold one. Read each resource where it is used, and select between the results.`, and Tint refuses the `var` that would hold each), and lowers to an `if` on each target as `c ? t : f` does (§31), with `f`, `t` and `c` still evaluated in that order (Rule 7.9); the editor takes the same forms |
-| `a ** b` | WGSL's `pow(a, b)`, the one spelling of it (change 0112). Both operands must have one type; splat a scalar exponent |
+| `a ** b` | WGSL's `pow(a, b)`, the one spelling of it (change 0112). Both operands must have one type; splat a scalar exponent. With a constant integer exponent the GPU gives ECMAScript's sign and magnitude for a negative `a` too (below) |
 | `reflect(i, n)`, `refract(i, n, eta)`, `faceForward(n, i, nref)` | the geometry three; `faceforward` in GLSL. `eta` is a scalar |
 | `transpose(m)`, `determinant(m)` | on a `mat4`; `determinant` is an `f32` |
 | `ldexp(x, e)` | `x · 2ᵉ`; `e` is an `i32`, or an integer vector of `x`'s shape. A bare literal `e` is an `i32`. GLSL ES 3.00 has no `ldexp`, so a helper computes `x * intBitsToFloat(((e >> 1) + 127) << 23) * intBitsToFloat(((e - (e >> 1)) + 127) << 23)` there, the scale built in two halves so that every legal exponent, -149 to 128, agrees with WGSL (§38) |
@@ -1016,6 +1016,18 @@ that falls through. A path that reaches the end with no `return` and no `discard
 
 `**` is float-only, as WGSL's `pow` is on both targets: `i32 ** i32` is rejected rather than emitted
 as `pow(i32, i32)`, which neither compiler accepts.
+
+WGSL and GLSL ES 3.00 leave `pow` undefined for a negative base. So a constant integer exponent
+`n` of `a ** n` and of `Math.pow(a, n)` is written in a form that a negative base has. `n` is
+constant when the compiler knows its value after optimization: a literal, a constant, a vector
+splat, or the counter of an unrolled loop. An even `n` is `pow(abs(a), n)`. An odd `n` is
+`sign(a) * pow(abs(a), n)`, and a negative odd `n` takes the sign from `step(0., a)`, so that
+`a = 0.` does not become NaN on WGSL (GLSL ES 3.00 leaves it undefined, §38). `n = 1` is `a`,
+or the odd form when `a` is constant, and `n = 0` is `1`. `a` runs once: where the form names `a`
+twice, or drops it, an `a` that is more than a read goes through a helper function. An `a` that is
+never negative (`abs(x)`, `sqrt(x)`, `x * x`, `max(x, 0.)`, and such) keeps `pow(a, n)`. An exponent that is not an integer,
+that the run decides, or that differs from lane to lane (`v ** vec2(2., 3.)`), is `pow(a, n)` as
+WGSL has it, and a negative base is still undefined there.
 
 `transpose` applies to every matrix shape and `determinant` to the square ones; §40 has the
 table.
@@ -3440,7 +3452,12 @@ const or a module variable.
   The GLSL value is open work.
 - A float form at module scope compiles. A module constant with `1. / 0.` is computed in each
   function that reads it, as `let _k_K1 = (_c1 / 0.0);` after `let _c1 = 1.0;`, and a module
-  variable with it is set at the start of each entry (Rule 11.27, change 0169). The same holds for
+  variable with it is set at the start of each entry (Rule 11.27, change 0169). A text with no
+  entry of its own (`glsl.library`, the WGSL of such a module, and `emitFragment` and
+  `emitGlslFragment`, whose text a host completes) has a function `_k_start_K` for a variable `K`, and each function that names
+  `K` calls it first; it sets `K` once. A host whose own code reads or
+  writes `K` calls `_k_start_K` before it. Where the module has that name itself, `declares.functions`
+  lists the one the text has. The same holds for
   `1. % 0.` and the operations past the range of f32 (`exp(100.)`, `10. ** 40.`, `3e38 * 10.`,
   `3e38 + 3e38`). The value on the device may differ from the oracle's (Rule 6.3). A scalar `f64`
   constant divided by a proven zero is not supported yet: `"f64(1.) / f64(0.)" is evaluated when the
@@ -3756,7 +3773,8 @@ effect table (§19) counts a write to a module variable as a write, so a helper 
 `seed` is a writer and no pass drops or moves the call.
 
 A variable whose initializer holds a constant operation that WGSL refuses at module scope (`let v: f32 = acos(1.5)`) is declared with no
-initializer, and each entry sets it first. On the CPU the variable still starts from its
+initializer, and each entry sets it first. In a text with no entry of its own, each function that
+names the variable sets it once (§22). On the CPU the variable still starts from its
 initializer. An initializer of doubles folds to its pair of `f32` words, as a constant does (§12):
 `let origin: f64 = f64(0.1) * 3.;` emits the pair. One with no finite pair is set by each entry.
 
@@ -5327,18 +5345,24 @@ class B extends A {
 }
 ```
 
-At that moment the fields of the derived class have no value yet. An override that reads one is
-refused (TS8035) where the program constructs the class or exports it, since JavaScript reads `undefined` there:
+At that moment the fields of the derived class have no value yet. An override that reads one that
+the construction sets later is refused (TS8035) where the program constructs the class or exports
+it, since JavaScript reads `undefined` there:
 `"B.v" reads "this.b" while the constructor of "A" runs, before "B" gives "b" a value: JavaScript
 reads undefined there. Move the call out of "A", to the constructor of "B" after "super(...)", or
 declare "b" in "A".` So is a write to such a field that nothing sets after `super(...)`, which
 JavaScript loses, and an override that is a field holding a function.
 
+Two reads are taken there. A field whose type admits `undefined` is absent, as in JavaScript, so
+`this.b ?? 7.` is 7. A field that nothing sets in the whole construction is the zero of its type,
+as it is in a class with no base.
+
 The object may reach the read through any form: a function that gives it back (`id(this).b`), a
 getter, a copy (`{ ...this }`), an array, a field of another object or a function value. The read is
 refused (TS8035) with the same reason: `This reads "b" of an object while the constructor of "A"
-runs, …`. A private method or accessor of the derived class is refused there too, since JavaScript
-throws a TypeError.
+runs, …`. So is a read, after the construction, of a module variable that an override left such an
+object in (`g = { ...this }`). A private method or accessor of the derived class is refused there
+too, since JavaScript throws a TypeError.
 
 A derived class may declare a field of its base again. With no value (`override b!: f32;`)
 JavaScript sets the field to undefined after the constructor of the base, so the declaration is
@@ -5586,6 +5610,13 @@ subclass method overrides a base's. Two FIELDS of that name written with differe
 one case that is not an override but a change of layout, and it is reported: picking either
 silently would change what the other's code reads.
 
+**The field initializers run in JavaScript's order**: those of the base, or its constructor, then
+those of each mixin from the inner one out, then those of the class. So `c: f32 = this.b * 2.` of a
+mixin reads what the constructor of the base set. An initializer that an outer declaration of the
+same field replaces runs too. The rules of §26 for a field with no value yet hold for a mixin as for
+a class (TS8035): a read of a field that a later step gives, a private method that a base
+constructor reaches too early, and a field declared again with no value (`b!: f32`).
+
 **Refused, each in one sentence.** A function whose body is more than one `return` of a class,
 since there is no run time for the rest of it to happen in; a call to a function this file does
 not declare, since the class expression is read where it is written; a mixin applied to itself;
@@ -5635,7 +5666,7 @@ form reaches is refused, naming the type argument as the fix.
 
 **Arithmetic on a type parameter is TypeScript's limit, not this one.** `a + a` on an
 unconstrained `T` is `Operator '+' cannot be applied to types 'T' and 'T'` in the editor, before
-this compiler sees it. A generic here composes calls, selects, indexes and field reads;
+this compiler sees it. A generic here composes calls, indexes and field reads;
 `<T extends number>` is the constraint that admits scalar arithmetic, and the math builtins are
 already generic over `Numeric`.
 
@@ -5649,6 +5680,30 @@ element of an array. It leaves to the editor a read through a call (`id(q).v`), 
 function that tests the value (`q instanceof A`, `isA(q)`), which may narrow it. A type parameter of
 a function or a class whose constraint leads back to it is refused once: `Type parameter "Q" extends
 itself: its constraint, A | Q, leads back to "Q". Write <Q extends A>.` (`TS8002`).
+
+**A builtin argument is refused only where that is certain.** A builtin takes no value of a type
+parameter with no constraint. `compile()` says so for `normalize(v)` in `function g<T>(v: T)`: `"T"
+has no constraint, so "normalize" does not take a value of it. Write a constraint that "normalize"
+takes.` (`TS8003`). It does so when all of these hold:
+
+- The callee is a builtin function or a `Math` member, and no declaration of the file has its name.
+  The builtin is one of these: a math function, `atan`, `mod`, `select`, a scalar conversion, a
+  pack or unpack function, `dot4U8Packed`, `dot4I8Packed`, `quantizeToF16`.
+- The call writes no type argument, and it has a number of arguments that the builtin takes.
+- One argument is a parameter or a variable with the written type `T`, and the function does not
+  test it. A call of any function outside this list counts as a test: `vec3(v)`, `all(v)`.
+- Each other argument is such a value, a number, `true`, `false`, or a parameter or a variable
+  with a written type that is a builtin type with no type argument, a texture or a sampler.
+
+In every other case `compile()` says nothing about the call, and the editor alone reports what
+TypeScript reports. For example: a list of `T`, `any`, a ternary, a member or a method result, a
+result of a call, any other expression beside the `T`, `v!`, a destructured binding, a variable
+with no written type, a parameter of a struct type beside the `T`, a callback parameter with no
+written type, the constraint `{}` or `object`, `T | f32`, an optional or a rest parameter, a
+negative number, `max(v)` or `min(v)` with one argument, the builtins `any()`, `all()`,
+`bitcast()` and `random()`, a texture builtin and a vector constructor. A name that a failed import
+would have bound is not judged: the import is the one diagnostic. The compiler does not read `//
+@ts-ignore` or `// @ts-expect-error`, so it refuses the call under one of them too.
 
 **Refused, each in one sentence.** A call nothing in which says what the type parameter is; the
 wrong number of type arguments; a type argument that names no type; a type argument that does not
@@ -6409,7 +6464,8 @@ and a sweep of all 278 legal exponents against a WGSL driver found no disagreeme
 part from the oracle. The CPU tiers give ECMA-262's table: `(-2) ** 3` is -8, `1 ** Infinity`
 is NaN, `NaN ** 0` is 1, `(-0) ** 3` is -0 and `(-0) ** -1` is -Infinity. WGSL leaves x < 0,
 x = 1 with an infinite y and an infinite x with y = 0 outside its domain, and GLSL ES 3.00
-leaves x < 0, and x = 0 with y <= 0, undefined. Inside WGSL's domain, the bound inherited from
+leaves x < 0, and x = 0 with y <= 0, undefined. A constant integer y, the same in every
+lane, does not reach x < 0: the emit takes `abs(x)` and restores the sign (§10). Inside WGSL's domain, the bound inherited from
 exp2(y * log2(x)) does not hold an infinite result, and no target is held to the sign of a zero.
 Measured on 2026-11-10 on Chromium 153.0.8010.12, Tint at run time and WebGL2 (ANGLE), both over
 SwiftShader Vulkan, with the operands read from a buffer, eleven special pairs part (Amendment A4
@@ -8231,7 +8287,7 @@ or return the new value.`
   call when it creates the shader. `smoothstep` of `f32` operands with equal edges is 1 where `x` is above the edge
   and 0 elsewhere, on every target and on the oracle. A value the oracle gives as a NaN or an
   infinity may differ by device. A module constant or a module variable whose
-  initializer is such a call compiles. Each function that reads the constant computes it when the shader runs, and each entry sets the variable first. A call with a run-time argument is no constant and passes, as Tint
+  initializer is such a call compiles. Each function that reads the constant computes it when the shader runs, and each entry sets the variable first (§22 states a text with no entry). A call with a run-time argument is no constant and passes, as Tint
   takes it.
 
 **What this deliberately does not reach.**
@@ -14370,6 +14426,10 @@ A narrowed read of `v` lowers to `v.value`, of a path to `h.n.value`, and `v ===
 (`(v.present == false)` in the emit). Two paths that disagree, and a loop that may change `v`,
 leave it un-narrowed. Where an optional is expected, a narrowed `v` goes as `v` itself, so a call that
 set it to `undefined` after the test passes the absent value on, as TypeScript does.
+The left side of `??` and a test against `undefined` read the flag of a narrowed path `h.n` again when a
+call since the narrowing may have cleared it, so `h.n ?? d` is `d` then. The choice is a copy, so an
+index, a later argument or a list callback that may write into it (`(h.n ?? d)[f()]`) is refused there
+(`TS8099`), with the test to write.
 
 Four forms TypeScript narrows are not followed, each a recorded divergence (Rule 7.2). After a
 user type guard (`x is f32`) or an aliased condition (`const ok = v !== undefined; if (ok) …`)

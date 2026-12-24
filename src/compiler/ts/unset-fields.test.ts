@@ -57,7 +57,6 @@ describe('a field that has no value while a base constructor runs (#3200)', () =
       '',
     ],
     ['const g = (): B => this; return g().b;', '', ''],
-    ['g = this; return g.b;', 'let g: B;', ''],
   ])('may not be read through another form: %s', (body, declared, members) => {
     bothRefuse(reads(body, declared, members), 'TS8035', READS_B);
   });

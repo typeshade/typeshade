@@ -93,3 +93,42 @@ export function t(x: f32): f32 { const o = new V(); return g24(o, x).w(o.s(x)); 
     expect(bothTake(source).result.eval('t', [2])).toBe(4);
   });
 });
+
+describe('a module variable that a call gives back under a hidden name (#3222)', () => {
+  const hidden = (body: string, call: string): string => `"use typeshade";
+class B {
+  b: f32 = 5.;
+  s(q: f32): f32 { this.b = q; return q; }
+  w(q: f32): f32 { return q + this.b; }
+}
+let G: B;
+function wg(q: f32): f32 { G.b = 1.; return q; }
+function rp(q: f32): f32 { G = new B(); G.b = 9.; return q; }
+function gg(): B { return G; }
+${body}
+export function t(x: f32): f32 { G = new B(); return ${call}; }`;
+
+  it('is refused where an argument writes the variable', () => {
+    const says = (call: string): string =>
+      `"${call}" passes an object, and a later argument may write into it. Which object it is ` +
+      `depends on the run, so the function reads a copy from before that write, which is not ` +
+      `supported yet. To read what the later argument wrote, take that argument in a const on a ` +
+      `line of its own first. To read the object as it was, pass a copy of it.`;
+    for (const call of ['gg().w(wg(G.s(2.)))', 'gg().w(wg(2.))'])
+      bothRefuse(
+        hidden(`function u(G: B): f32 { return ${call} + G.b; }`, 'u(new B())'),
+        'TS8099',
+        says(call),
+      );
+  });
+
+  it('is taken where no argument does', () => {
+    for (const [body, call, want] of [
+      ['function u(G: B): f32 { return gg().w(G.s(2.)) + G.b; }', 'u(new B())', 9],
+      ['function u(G: B): f32 { return gg().w(G.b) + G.b; }', 'u(new B())', 15],
+      ['function u(H: B): f32 { return gg().w(wg(2.)) + H.b; }', 'u(new B())', 8],
+      ['function u(G: f32): f32 { return gg().w(rp(G)); }', 'u(x)', 7],
+    ] as const)
+      expect(bothTake(hidden(body, call)).result.eval('t', [2])).toBe(want);
+  });
+});

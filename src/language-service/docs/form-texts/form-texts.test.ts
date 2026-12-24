@@ -167,6 +167,6 @@ describe('the form texts', () => {
     const sha256 = createHash('sha256')
       .update(JSON.stringify(FORM_TEXT_FAMILIES, byName))
       .digest('hex');
-    expect(sha256).toBe('fe4cfd44a8b9bb0b13fde524ab531931227b4e6461f4b926687e971630b61b7a');
+    expect(sha256).toBe('0f77bbcc1df0175215c9ebd4666da07015dbaee0657c30502ad8a614b577ead0');
   });
 });

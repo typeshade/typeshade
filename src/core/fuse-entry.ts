@@ -804,7 +804,7 @@ function assemble(
   // The same validation and writer `typeshade/emit` runs. The IR of a fuse record is the module
   // before the fp64 pass, so the writer lowers it under the owner's flavor here (change 0073).
   if (fp64 === undefined && moduleUsesF64(module)) return F64_NOT_LOADED;
-  const lowered = lowerWith(fp64 ?? WITHOUT_F64, module, wgslBackend, undefined, flavor);
+  const lowered = lowerWith(fp64 ?? WITHOUT_F64, module, wgslBackend, 'module', undefined, flavor);
   const wgsl = textOf(lowered, module, wgslBackend);
 
   const args: EntryBinding = {

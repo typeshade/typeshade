@@ -87,6 +87,10 @@ struct Renderer {
 
 @group(0) @binding(0) var<uniform> u: Frame;
 
+fn _pow_odd_f32(x: f32, n: f32) -> f32 {
+  return (sign(x) * pow(abs(x), n));
+}
+
 fn SDF_SdfSphere_distanceTo(self_: ptr<function, SDF_SdfSphere>, point: vec3<f32>) -> f32 {
   return (length((point - (*self_).center)) - (*self_).radius);
 }
@@ -238,7 +242,7 @@ fn Renderer_trace(self_: ptr<function, Renderer>, primaryRay: ptr<function, Ray>
     let _i18_shininess = mix(16.0, 128.0, _gv2);
     let _i18_specular = pow(max(dot(normal, _i18_halfDirection), 0.0), _i18_shininess);
     let _i18_baseReflectance = mix(_licm4, material.albedo, material.metallic);
-    let _i18_fresnel = (_i18_baseReflectance + ((_cse0 - _i18_baseReflectance) * pow((1.0 - max(dot(normal, _i18_viewDirection), 0.0)), 5.0)));
+    let _i18_fresnel = (_i18_baseReflectance + ((_cse0 - _i18_baseReflectance) * _pow_odd_f32((1.0 - max(dot(normal, _i18_viewDirection), 0.0)), 5.0)));
     let _i18_ret_ = (_i18_diffuse + (_i18_fresnel * _i18_specular));
     let _i18_distanceSquared = max(dot(_gv0, _gv0), 1.0);
     let _i18_ret__ = (_licm5 * (_licm6 / _i18_distanceSquared));

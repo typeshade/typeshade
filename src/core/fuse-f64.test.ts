@@ -237,7 +237,11 @@ function compiled(source: string): ModuleDecl {
 }
 
 const withoutPasses = (m: ModuleDecl): string =>
-  textOf(lowerWith({ lower: (x) => x, hoistGuard: (x) => x }, m, wgslBackend), m, wgslBackend);
+  textOf(
+    lowerWith({ lower: (x) => x, hoistGuard: (x) => x }, m, wgslBackend, 'module'),
+    m,
+    wgslBackend,
+  );
 
 describe('moduleUsesF64 sees an f64 wherever a module holds one', () => {
   const refused: readonly (readonly [string, string])[] = [

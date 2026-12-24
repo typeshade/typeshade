@@ -38,7 +38,7 @@ fn fs(vo: VsOut) -> @location(0) vec4<f32> {
   if ((_av0 > 0.5)) {
     let _v2 = normalize((_cse0 + (_cse1 * _av1)));
     let _cse2 = normalize(vec3<f32>(cos(U.time), 0.75, sin(U.time)));
-    _av2 = (((vec3<f32>(0.22, 0.48, 0.95) * ((max(dot(_v2, _cse2), 0.0) * 0.85) + 0.12)) + (vec3<f32>(1.0) * (pow(max(dot(_v2, normalize((_cse2 - _cse1))), 0.0), 48.0) * 0.6))) + (vec3<f32>(0.25, 0.35, 0.55) * (pow((1.0 - max(dot(_v2, (-_cse1)), 0.0)), 2.0) * 0.5)));
+    _av2 = (((vec3<f32>(0.22, 0.48, 0.95) * ((max(dot(_v2, _cse2), 0.0) * 0.85) + 0.12)) + (vec3<f32>(1.0) * (pow(max(dot(_v2, normalize((_cse2 - _cse1))), 0.0), 48.0) * 0.6))) + (vec3<f32>(0.25, 0.35, 0.55) * (pow(abs((1.0 - max(dot(_v2, (-_cse1)), 0.0))), 2.0) * 0.5)));
   }
   return vec4<f32>(_av2, 1.0);
 }

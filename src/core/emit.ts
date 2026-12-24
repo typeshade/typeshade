@@ -13,7 +13,8 @@ import { eachExpr, eachStmtExpr } from './ir/visit.js';
 import { fragmentRequires, type EmitFragment } from './fragment.js';
 import { intrinsicNeedsAtomArgs } from './intrinsics.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
-import { lowerWith, type StageSink } from './emit/lower.js';
+import type { EntryOwner } from './passes/const-lift.js';
+import { lowerWith } from './emit/lower.js';
 import { FP64_PASSES } from './passes/fp64-passes.js';
 import type { OptLevel } from './passes/opt/index.js';
 import { hostNameOf, isPlaceholder } from './host-spelling.js';
@@ -23,6 +24,7 @@ import { inheritSpellings, spellingsOf } from './spelling-plan.js';
 import { CPU_ONLY_IDS } from './cpu-only-ids.js';
 import { oncePerNeed } from './emit/once-per-need.js';
 import { integerCastOf } from './ir/cast-of.js';
+import type { StageSink } from './emit/lower-timed.js';
 
 const pad = (depth: number): string => '  '.repeat(depth);
 
@@ -401,10 +403,21 @@ export function lowerForBackend(
   fp64Flavor?: Fp64Flavor,
   onStage?: StageSink,
 ): ModuleDecl {
-  return lowerWith(FP64_PASSES, m, be, level, fp64Flavor, onStage);
+  return lowerWithEntries(m, be, 'module', level, fp64Flavor, onStage);
 }
 
-export type { StageSink } from './emit/lower.js';
+export type { StageSink } from './emit/lower-timed.js';
+
+export function lowerWithEntries(
+  m: ModuleDecl,
+  be: Backend,
+  entries: EntryOwner,
+  level?: OptLevel,
+  fp64Flavor?: Fp64Flavor,
+  onStage?: StageSink,
+): ModuleDecl {
+  return lowerWith(FP64_PASSES, m, be, entries, level, fp64Flavor, onStage);
+}
 
 let declaredFns: ReadonlySet<string> = new Set();
 
@@ -706,7 +719,7 @@ export function emitModuleFragment(
   be: Backend,
   opts?: EmitOptions & { entryPoints?: boolean },
 ): EmitFragment {
-  const authoredLowered = lowerForBackend(m, be, undefined, opts?.fp64Flavor);
+  const authoredLowered = lowerWithEntries(m, be, 'host', undefined, opts?.fp64Flavor);
   // `declares` names what the text declares, so it reads the spelled module (Proposal 0070, C3).
   const lowered = spelledFor(
     inheritSpellings(applyIRPlugins(authoredLowered, opts), authoredLowered),

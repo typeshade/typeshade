@@ -7,11 +7,15 @@ export class State {
   ) {}
 
   static entering(params: Iterable<readonly [string, Shape]>, caller?: State): State {
-    return new State(new Map(params), caller?.globals ?? new Map());
+    return new State(new Map(params), new Map(caller?.globals));
   }
 
   read(name: string): Shape {
     return this.locals.get(name) ?? this.globals.get(name) ?? 'set';
+  }
+
+  hasLocal(name: string): boolean {
+    return this.locals.has(name);
   }
 
   declare(name: string, shape: Shape): void {
@@ -26,6 +30,10 @@ export class State {
     const { globals } = other.copy();
     this.globals.clear();
     for (const [n, shape] of globals) this.globals.set(n, shape);
+  }
+
+  get leavesUnset(): boolean {
+    return [...this.globals.values()].some((shape) => shape !== 'set');
   }
 
   copy(): State {

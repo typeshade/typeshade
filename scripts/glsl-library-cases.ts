@@ -28,6 +28,16 @@ export function pick(p: vec2i): vec4 {
 `,
     main: 'out vec4 o;\nvoid main() { o = pick(ivec2(0, 0)); }\n',
   },
+  {
+    id: 'glsl-library/run-time-start',
+    source: `"use typeshade";
+const C = 1. / 0.;
+let K: f32 = C;
+export function level(): f32 { return K; }
+export function raise(): void { K += 1.; }
+`,
+    main: 'out vec4 o;\nvoid main() { raise(); o = vec4(level()); }\n',
+  },
 ];
 
 export interface LibraryCase {

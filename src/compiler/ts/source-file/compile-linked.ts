@@ -84,10 +84,15 @@ function compileLinkedText(
   const sourceFile = unit.sourceFile;
   const projected = projectedReaderOf(options.readDocument);
   const projection = linkedProjectionOf(sourceFile, entry, linked, projected);
+  const silenced = new Set(linked.silenced.map((u) => `${u.start} ${u.end} ${u.file}`));
   const origin: LinkedOrigin = {
     sourceFile,
     files: linked.files.map((f) => f.name),
     placed: (name) => linked.placed.get(name)?.read,
+    unbound: (start, end) => {
+      const m = linked.map(start, end);
+      return m !== undefined && silenced.has(`${m.start} ${m.end} ${m.file.name}`);
+    },
     written: (start, end) => {
       const m = linked.map(start, end);
       return m && { file: m.file.name, text: m.file.sourceFile.text.slice(m.start, m.end) };
