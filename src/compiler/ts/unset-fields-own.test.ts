@@ -346,6 +346,34 @@ describe('a call through a field with no value, and one that gives its object ba
     takesAsTypeScript(program(after, 'new A(x).t'), 't', [2], 2);
   });
 
+  it.each([
+    ['a method', 'class H { o: A; keep(a: A): void { this.o = a.self(); } }', 'h.keep(this);'],
+    [
+      'a function',
+      'class H { o: A; }\nfunction put(h: H, a: A): void { h.o = id(a); }',
+      'put(h, this);',
+    ],
+    [
+      'a name of its own',
+      'class H { o: A; }\nfunction put(h: H, a: A): void { const o = id(a); h.o = o; }',
+      'put(h, this);',
+    ],
+    [
+      'a list',
+      'class H { o: A; }\nfunction put(h: H, a: A): void { const l = [id(a)]; h.o = l[0]; }',
+      'put(h, this);',
+    ],
+  ])(
+    'refuses the read of an object that %s stores after a call gave it back',
+    (_, holder, keep) => {
+      const members =
+        `t: f32; f: f32; constructor(q: f32) { const h = new H(); ${keep} this.t = h.o.f; this.f = q; } ` +
+        'self(): A { return this; }';
+      const { compiler } = bothHalves(program(members, 'new A(x).t', holder));
+      expect(compiler).toContain(`typeshade TS8035: ${says('f')}`);
+    },
+  );
+
   it('follows a module variable through the calls that name it', () => {
     const source = `"use typeshade";
 let g: A;

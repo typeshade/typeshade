@@ -51,7 +51,7 @@ export interface Effect {
   readonly state: State;
 }
 
-const MOST_TURNS = 1024;
+const MOST_TURNS = 128;
 
 const isGenerated = (f: FuncDecl): boolean => f.span === undefined;
 
