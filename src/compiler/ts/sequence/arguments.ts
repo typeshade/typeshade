@@ -7,7 +7,12 @@ import { diagnosticAtSpan } from '../diagnostic.js';
 import { functionValueSignature } from '../function-values/registry.js';
 import { optionalInner } from '../optional.js';
 import { isUnion } from '../union/registry.js';
-import { objectsGivenBy, onePlaceGivenBy, type OnePlace } from './given-back.js';
+import {
+  hiddenPlacesGivenBy,
+  objectsGivenBy,
+  onePlaceGivenBy,
+  type OnePlace,
+} from './given-back.js';
 import { isReadAtCall } from './moved.js';
 import { isOrderedSelect } from './ordered-select.js';
 import { pendingIn, waitingStatements } from './pending.js';
@@ -127,6 +132,11 @@ function mayGiveBack(call: Call, i: number, fn: Fn): boolean {
   return found;
 }
 
+const writesHidden = (expr: Expr, later: readonly Expr[], fn: Fn): boolean =>
+  hiddenPlacesGivenBy(expr, fn).some((place) =>
+    fn.objects.fateOf(place, later, fn.self, waitingStatements(fn), true).startsWith('changed'),
+  );
+
 function writtenArgument(call: Call, i: number, later: readonly Expr[], fn: Fn): Child {
   const expr = call.args[i]!;
   const byName = isReadAtCall(expr) || !fn.byName.has(call.fn) || !isReference(expr.type);
@@ -152,6 +162,7 @@ export function argumentsOf(call: Call, fn: Fn): Child[] {
     const replaced = fates.some((fate) => fate.endsWith('replaced'));
     const givenBack = written && !replaced && !settled ? onePlaceGivenBy(expr, fn) : undefined;
     if (givenBack !== undefined) return { expr, givenBack };
+    if (!written && runs && writesHidden(expr, later, fn)) refuseLostObject(call, fn, readsUnsure);
     if (written && (replaced || !settled))
       refuseLostObject(call, fn, fromCall === true && !replaced ? readsUnsure : readsBefore);
     return { expr, place: settled && !replaced };

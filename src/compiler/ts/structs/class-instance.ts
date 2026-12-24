@@ -1,5 +1,5 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { ClassDeclaration, Identifier } from 'typescript/ast';
+import type { ClassDeclaration, ClassExpression, Identifier } from 'typescript/ast';
 import { isDecorator } from 'typescript/ast/is';
 import { structT } from '../../../core/ir/types.js';
 import { checkAttributeName } from '../builtin-check.js';
@@ -17,6 +17,7 @@ import { checkClassMemberShapes } from './class-member-check.js';
 import type { CollectionState } from './collection-state.js';
 import { diag } from './diagnostics.js';
 import { basesOf } from './inheritance.js';
+import { initializersInOrder } from './masked-initializers.js';
 
 function refuseClassDecorators(state: CollectionState, stmt: ClassDeclaration): void {
   const { sourceFile, diagnostics } = state;
@@ -33,8 +34,13 @@ function refuseClassDecorators(state: CollectionState, stmt: ClassDeclaration): 
   }
 }
 
-function classMembersOf(stmt: ClassDeclaration, build: ClassBuild): ClassMembers | undefined {
-  const { methods, accessors, ctor, fieldInits, paramProps } = build;
+function classMembersOf(
+  stmt: ClassDeclaration,
+  mixins: readonly ClassExpression[],
+  build: ClassBuild,
+): ClassMembers | undefined {
+  const { methods, accessors, ctor, paramProps } = build;
+  const fieldInits = initializersInOrder(build, mixins);
   return methods.length > 0 || accessors.length > 0 || ctor !== undefined || fieldInits.length > 0
     ? { node: stmt, methods, accessors, ctor, fieldInits, paramProps }
     : undefined;
@@ -83,7 +89,7 @@ export function collectClassInstance(
     )) {
       collectMember(build, member);
     }
-    const members = classMembersOf(stmt, build);
+    const members = classMembersOf(stmt, heritage.bodies, build);
     addStruct(state, {
       name: structName,
       node: stmt.name,
@@ -97,6 +103,7 @@ export function collectClassInstance(
       binding: instance.binding,
       klass: {
         node: stmt,
+        mixins: heritage.bodies,
         privateFields: build.privateFields,
         withheld: build.withheld,
         withheldFunctions: build.withheldFunctions,

@@ -152,12 +152,19 @@ class GivenBackTable {
 
 const tables = new WeakMap<Functions, GivenBackTable>();
 
-function givenBy(call: Call, fn: Fn): GivenBack {
+function tableOf(fn: Fn): GivenBackTable {
   const table = tables.get(fn.byName) ?? new GivenBackTable(fn.byName);
   tables.set(fn.byName, table);
+  return table;
+}
+
+const hidesRoot = (g: PartGiven | undefined, table: GivenBackTable, fn: Fn): boolean =>
+  typeof g?.root === 'object' && table.namesIn(fn.self).has(g.root.name);
+
+function givenBy(call: Call, fn: Fn): GivenBack {
+  const table = tableOf(fn);
   const given = table.of(call);
-  const isHidden = (g: PartGiven | undefined): boolean =>
-    typeof g?.root === 'object' && table.namesIn(fn.self).has(g.root.name);
+  const isHidden = (g: PartGiven | undefined): boolean => hidesRoot(g, table, fn);
   return [...given.values()].some(isHidden)
     ? new Map([...given, [OTHER, undefined] as const].filter(([, g]) => !isHidden(g)))
     : given;
@@ -172,6 +179,20 @@ export function objectsGivenBy(e: Expr, fn: Fn): readonly Expr[] {
   return [...givenBy(e, fn).values()].flatMap((g) =>
     g === undefined ? [] : objectsGivenBy(argumentOf(e, g), fn).map((o) => partIn(o, g.path)),
   );
+}
+
+export function hiddenPlacesGivenBy(e: Expr, fn: Fn): readonly Expr[] {
+  if (isCopy(e)) return [];
+  if (e.op === 'member') return hiddenPlacesGivenBy(e.base, fn).map((base) => ({ ...e, base }));
+  if (e.op === 'select')
+    return [e.ifTrue, e.ifFalse].flatMap((arm) => hiddenPlacesGivenBy(arm, fn));
+  if (e.op !== 'call') return [];
+  const table = tableOf(fn);
+  return [...table.of(e).values()].flatMap((g) => {
+    if (g === undefined) return [];
+    if (typeof g.root !== 'number') return hidesRoot(g, table, fn) ? [partIn(g.root, g.path)] : [];
+    return hiddenPlacesGivenBy(e.args[g.root]!, fn).map((o) => partIn(o, g.path));
+  });
 }
 
 export interface OnePlace {

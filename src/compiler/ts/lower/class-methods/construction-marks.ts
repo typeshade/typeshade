@@ -1,18 +1,22 @@
-import type { ClassLikeDeclaration, Node } from 'typescript/ast';
+import type { ClassLikeDeclaration } from 'typescript/ast';
 import { findAncestor, isClassLikeDeclaration } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
+import type { FieldInit } from '../../struct-model.js';
 
-const initialized = new WeakMap<Expr, ClassLikeDeclaration | undefined>();
+export interface InitializerSite {
+  readonly owner: string | undefined;
+  readonly body: ClassLikeDeclaration | undefined;
+}
+
+const initialized = new WeakMap<Expr, InitializerSite>();
 const superCopies = new WeakMap<Expr, FuncDecl>();
 
-export function markInitializer(target: Expr, init: Node): Expr {
-  initialized.set(target, findAncestor(init, isClassLikeDeclaration));
+export function markInitializer(target: Expr, { init, owner }: FieldInit): Expr {
+  initialized.set(target, { owner, body: findAncestor(init, isClassLikeDeclaration) });
   return target;
 }
 
-export const isInitializer = (target: Expr): boolean => initialized.has(target);
-
-export const initializedBy = (target: Expr): ClassLikeDeclaration | undefined =>
+export const initializerSiteOf = (target: Expr): InitializerSite | undefined =>
   initialized.get(target);
 
 export function markSuperCopy(target: Expr, constructor: FuncDecl): Expr {
