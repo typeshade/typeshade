@@ -5,6 +5,7 @@
 // Rule 6.1, Rule 8.22, Rule 8.23, Rule 8.24, Rule 11.8 and Rule 11.10 (docs/language-design.md) name this file;
 // the reqs/ items of these rules read these keywords in it.
 
+import { shownParamName } from './lower/function-signature/pattern-parameter.js';
 import { externPartOf } from './host-functions/registry.js';
 import { hostSymbolsUsed } from '../../core/ir/host-functions.js';
 import type { Identifier, VariableDeclaration } from 'typescript/ast';
@@ -319,8 +320,8 @@ function faceOf(ref: ExportRef, c: FaceCtx): FaceExport | BindingRef {
     const params: { name: string; type: HostType }[] = [];
     for (const p of f.params) {
       const t = hostTypeOf(p.type, c.structs);
-      if ('none' in t) return never(name, `parameter "${p.name}": ${t.none}`);
-      if (t.k === 'void') return never(name, `parameter "${p.name}" is void`);
+      if ('none' in t) return never(name, `parameter "${shownParamName(p)}": ${t.none}`);
+      if (t.k === 'void') return never(name, `parameter "${shownParamName(p)}" is void`);
       params.push({ name: p.name, type: t });
     }
     const result = hostTypeOf(f.ret, c.structs);

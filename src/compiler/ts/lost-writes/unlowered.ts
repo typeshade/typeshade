@@ -192,6 +192,7 @@ function readBy(key: Node): readonly Node[] {
   return [
     ...(isClassDeclaration(made) ? valuesOfNew(made) : []),
     ...(body === undefined ? [] : [body]),
+    ...key.parameters.filter((p) => !isIdentifier(p.name)),
   ];
 }
 
@@ -302,6 +303,8 @@ function referencesIn(
     else {
       if (isVariableDeclaration(node) && !isIdentifier(node.name) && node.initializer !== undefined)
         destructure(node.name, node.initializer);
+      if (isParameterDeclaration(node) && !isIdentifier(node.name))
+        destructure(node.name, undefined);
       node.forEachChild(visit);
     }
   };

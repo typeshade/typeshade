@@ -80,9 +80,7 @@
     "editor": ["typeshade TS8022"]
   },
   "G-12": {
-    "status": "open",
-    "compiler": ["typeshade TS8020"],
-    "editor": ["typeshade TS8020"]
+    "status": "closed"
   },
   "G-13": {
     "status": "open",
@@ -492,5 +490,10 @@
   "G-75": {
     "status": "open",
     "unprobed": "Nothing is refused: the call runs on the CPU tier. src/core/passes/kernel-lower-gl/scalar-uniforms.test.ts holds the tier."
+  },
+  "G-76": {
+    "status": "open",
+    "compiler": ["typeshade TS8020"],
+    "editor": ["typeshade TS8020"]
   }
 }

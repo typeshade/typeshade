@@ -2007,7 +2007,7 @@ taken, as it is on `const a = vec2(1., 2.)` (Rule 6.10), and `b.x = 5.` is `TS80
 The source is evaluated once, including with `const [] = makeValues()`. A nested getter used
 as another pattern's receiver is also evaluated once, in binding order. No missing value is
 manufactured: a pattern longer than its source is refused, including omitted positions past
-the end. Array rest, defaults, assignment patterns, parameter patterns and `for...of` patterns
+the end. Array rest, defaults, assignment patterns and `for...of` patterns
 remain unsupported. A vector is read by component, not an array pattern. Runtime-sized,
 specialization-sized, empty and mixed-layout arrays remain outside this form.
 
@@ -2015,6 +2015,47 @@ An existing limit also applies: this version does not copy a whole struct elemen
 storage array on the WebGL2 tier. Read its fields with a nested pattern, e.g.
 `const [{ x }] = xs`. A struct element of a local or uniform array can be copied into a local
 value.
+
+### A destructuring parameter is the destructuring in the body
+
+A destructuring pattern is one of the ECMAScript declaration forms (Rule 2.1(b)). A pattern in a
+parameter is a parameter that has no name, read by a `let` destructuring at the start of the body
+([#3254](https://github.com/typeshade/typeshade/issues/3254)). The two functions mean the same thing,
+and they emit the same text but for the parameter's name:
+
+```ts
+function area({ a, b }: P): f32 { return a * b; }
+function area(p: P): f32 { let { a, b } = p; return a * b; }
+```
+
+Each name is a mutable local, as in JavaScript. Renaming (`{ a: width }`), nested patterns and array
+patterns read as they do in a local declaration. They are refused with the same sentences: a rest
+element, a default in the pattern, an array pattern on a vector. Helpers, generic helpers, methods,
+static methods, constructors, setters, local functions and arrow functions that a `const` with no
+function type holds take a pattern. The emitted parameter is named `arg0`, `arg1` by its position,
+with a `_` added where the file already uses that name. A generated host declaration of an exported
+function, constructor or method shows that name.
+
+These exceptions apply:
+
+- A name that binds a struct or an array cannot be written through yet. The pattern is also refused
+  (`TS8099`) where the function writes an object after it, since the name is a part of an object that
+  already has a name (Rule 8.8). Name the parameter, and read and write the part through that name.
+- A default of a parameter after a pattern is taken only where it is built from literals, constants,
+  uniforms, storage declared `"read"`, constructors of built-in types and built-in math functions.
+  Any other default is refused: JavaScript reads the pattern before it computes the default, and the
+  default is filled in at the call.
+
+These places refuse a pattern (`TS8020`), and the sentence names a form that works:
+
+- an entry's parameter;
+- a parameter of a kernel function;
+- a parameter of a function written as an argument, also of an arrow that a `const` with a function
+  type holds;
+- a host function (`declare function`);
+- a parameter that is optional or has a default;
+- a parameter property of a constructor;
+- a rest parameter, as each rest parameter is (§7).
 
 ### A default parameter value is filled in at the call site
 

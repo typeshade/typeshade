@@ -32,6 +32,7 @@ import { markMadeResult } from './made-array/lower.js';
 import { pushDiag } from './push-diag.js';
 import type { CollectedStruct } from '../struct-model.js';
 import { parseParams } from './function-signature/parameters.js';
+import { bodyForm, patternText } from './function-signature/pattern-parameter.js';
 import { settleKernelWorkgroup, type ScopedConst } from './function-signature/workgroup.js';
 import {
   declarationSiteOf,
@@ -188,6 +189,19 @@ export function parseSignature(
   )
     (decl as { kernel?: boolean }).kernel = true;
   if (made?.kind === 'kernel' && ret.kind === 'array') markMadeResult(decl, made.decl);
+  const patterned = parameters.find((p) => !isIdentifier(p.name));
+  if (decl.kernel === true && patterned !== undefined) {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      patterned,
+      `A kernel function's parameters come from the host, and a destructured one, ` +
+        `"${patternText(patterned.name, sourceFile)}", is not supported yet. ` +
+        bodyForm(patterned, sourceFile),
+      TS_CODES.FUNCTION_SHAPE,
+    );
+    return undefined;
+  }
   const optionalOnKernel =
     decl.kernel === true ? node.parameters.find((p) => p.questionToken !== undefined) : undefined;
   if (optionalOnKernel !== undefined && isIdentifier(optionalOnKernel.name)) {

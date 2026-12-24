@@ -6,7 +6,6 @@ import type {
   ModuleBlock,
   Node,
   SourceFile,
-  TemplateExpression,
   VariableStatement,
 } from 'typescript/ast';
 import {
@@ -89,6 +88,8 @@ import { ARRAY_CONSTRUCTORS, arrayReadAsConstructor } from './lower/array-constr
 import { builtinValueNames } from './builtin-names.js';
 import { asyncOrGeneratorRefusal, isAsyncOrGenerator } from './semantic/async-generator.js';
 import { markRefused, refusedBySemantics, refusedNodesOf } from './semantic/refused-nodes.js';
+import { consoleRemedy } from './semantic/console-remedy.js';
+import { refuseOverloadPatterns } from './semantic/overload-patterns.js';
 import { refuseListSpread } from './semantic/list-spreads.js';
 export { nameListSpread } from './semantic/list-spreads.js';
 export {
@@ -119,19 +120,6 @@ export function isConsoleArgument(node: Node): boolean {
     isIdentifier(call.expression.expression) &&
     call.expression.expression.text === 'console'
   );
-}
-
-function consoleRemedy(node: TemplateExpression, sourceFile: SourceFile): string {
-  const parts: string[] = [];
-  const text = (t: string): void => {
-    if (t.trim() !== '') parts.push(JSON.stringify(t.trim()));
-  };
-  text(node.head.text);
-  for (const span of node.templateSpans) {
-    parts.push(span.expression.getText(sourceFile));
-    text(span.literal.text);
-  }
-  return parts.join(', ');
 }
 
 function dynamicImportOf(
@@ -172,6 +160,7 @@ function visit(node: Node, sourceFile: SourceFile, diagnostics: TsCompilerDiagno
       makeDiagnostic(sourceFile, strict.name, strict.message, TS_CODES.RESERVED_NAME),
     );
   }
+  refuseOverloadPatterns(node, sourceFile, diagnostics);
   const imported = dynamicImportOf(node);
   if (imported !== undefined) {
     push(

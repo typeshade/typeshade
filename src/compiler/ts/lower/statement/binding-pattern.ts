@@ -4,7 +4,9 @@ import type {
   BindingPattern,
   Expression,
   Node,
+  ParameterDeclaration,
   SourceFile,
+  TypeNode,
   VariableDeclaration,
 } from 'typescript/ast';
 import {
@@ -12,6 +14,7 @@ import {
   isArrayLiteralExpression,
   isIdentifier,
   isObjectBindingPattern,
+  isParameterDeclaration,
   isSpreadElement,
 } from 'typescript/ast/is';
 import { copyOfObject } from '../second-name.js';
@@ -107,7 +110,7 @@ export function lowerBindingPattern(
     pattern,
     base,
     isConst,
-    decl,
+    { node: decl, type: decl.type, value: decl.initializer },
     sourceFile,
     scope,
     diagnostics,
@@ -119,11 +122,37 @@ export function lowerBindingPattern(
     : undefined;
 }
 
+export function lowerParameterPattern(
+  pattern: BindingPattern,
+  param: ParameterDeclaration,
+  base: Expr,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Stmt[] | undefined {
+  const out: Stmt[] = [];
+  const site = { node: param, type: undefined, value: undefined };
+  return lowerPatternInto(
+    pattern,
+    base,
+    false,
+    site,
+    sourceFile,
+    scope,
+    diagnostics,
+    param,
+    out,
+    undefined,
+  )
+    ? out
+    : undefined;
+}
+
 function lowerPatternInto(
   pattern: BindingPattern,
   base: Expr,
   isConst: boolean,
-  decl: VariableDeclaration,
+  site: PatternSite,
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
@@ -222,7 +251,7 @@ function lowerPatternInto(
           element.name,
           receiver,
           isConst,
-          decl,
+          site,
           sourceFile,
           scope,
           diagnostics,
@@ -238,7 +267,7 @@ function lowerPatternInto(
     if (
       (read.type.kind === 'struct' ||
         (read.type.kind === 'array' && read.type.size !== undefined)) &&
-      !copyOfObject(decl, element.name, isConst, sourceFile, diagnostics, read.type, scope)
+      !copyOfObject(site.node, element.name, isConst, sourceFile, diagnostics, read.type, scope)
     )
       return false;
     if (refuseAtomicDeclaration(read.type, element.name, sourceFile, diagnostics, 'a local'))
@@ -255,13 +284,13 @@ function lowerPatternInto(
       )
     )
       return false;
-    const written = unwrapParens(decl.initializer!) as Expression;
+    const written = site.value === undefined ? undefined : (unwrapParens(site.value) as Expression);
     const from =
-      array && isArrayLiteralExpression(written) && pattern === decl.name
+      array && written && isArrayLiteralExpression(written) && pattern === site.node.name
         ? written.elements[index]
         : written;
     const carries =
-      decl.type === undefined && from !== undefined && !isSpreadElement(from)
+      site.type === undefined && from !== undefined && !isSpreadElement(from)
         ? carriedBy(
             isConst ? 'const' : 'let',
             element.name.text,
@@ -276,7 +305,7 @@ function lowerPatternInto(
       read.type,
       !isConst,
       undefined,
-      decl,
+      site.node,
       sourceFile,
       scope,
       diagnostics,
@@ -285,9 +314,11 @@ function lowerPatternInto(
       undefined,
       undefined,
       carries,
+      undefined,
+      isParameterDeclaration(site.node) ? { recordedAs: 'param' } : {},
     );
     if (!bound) return false;
-    if (statesNoGpuType(decl.type) && f32OriginOf(read, scope) === 'chosen')
+    if (statesNoGpuType(site.type) && f32OriginOf(read, scope) === 'chosen')
       markChosenBinding(bound);
     const ir = irNameOf(bound);
     const stmt = withSpan(
@@ -302,6 +333,12 @@ function lowerPatternInto(
     out.push(stmt);
   }
   return true;
+}
+
+interface PatternSite {
+  readonly node: VariableDeclaration | ParameterDeclaration;
+  readonly type: TypeNode | undefined;
+  readonly value: Expression | undefined;
 }
 
 function readField(
