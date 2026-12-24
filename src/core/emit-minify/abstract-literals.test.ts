@@ -89,6 +89,14 @@ describe('a literal that WGSL reads as an f32 once is still shortened', () => {
     [`alias A=vec2<f32>;var<private>w:A=A(${TENTH});`, 'alias A=vec2<f32>;var<private>w:A=A(.1);'],
     [`let a=array<f32,2>(${TENTH},1.);`, 'let a=array<f32,2>(.1,1.);'],
     [`fn h(a:f32){}fn f(){h(${TENTH});}`, 'fn h(a:f32){}fn f(){h(.1);}'],
+    [
+      `fn tan(a:f32)->f32{return a;}var<private>w:f32=0.;fn f(){w=tan(${F32})*${TENTH};}`,
+      'fn tan(a:f32)->f32{return a;}var<private>w:f32=0.;fn f(){w=tan(1.5707)*.1;}',
+    ],
+    [
+      `fn i32(a:f32)->f32{return a;}fn f(){let y=i32(${TENTH});}`,
+      'fn i32(a:f32)->f32{return a;}fn f(){let y=i32(.1);}',
+    ],
     [`let y=f32(${TENTH});`, 'let y=f32(.1);'],
     [`let y=host(${TENTH},1.);`, 'let y=host(.1,1.);'],
     [`let y=max(1.5f,${TENTH});`, 'let y=max(1.5f,.1);'],
