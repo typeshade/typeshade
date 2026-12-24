@@ -23,6 +23,8 @@ import {
   isElementAccessExpression,
   isPostfixUnaryExpression,
   isPrefixUnaryExpression,
+  isPrivateIdentifier,
+  isStringLiteral,
   isPropertyAccessExpression,
   isPropertyAssignment,
   isPropertyDeclaration,
@@ -141,6 +143,9 @@ function classParts(c: ClassLikeDeclaration): Node[] {
   return parts;
 }
 
+const nameOf = (n: Node): string =>
+  isIdentifier(n) || isPrivateIdentifier(n) || isStringLiteral(n) ? n.text : n.getText();
+
 function indexOf(sourceFile: SourceFile): Index {
   const bodies = new Map<string, Node[]>();
   const unknown = new Set<string>();
@@ -150,14 +155,14 @@ function indexOf(sourceFile: SourceFile): Index {
   const given: (readonly [string, Expression])[] = [];
   const body = (name: Node | undefined, nodes: readonly Node[]): void => {
     if (name === undefined) return;
-    const text = name.getText(sourceFile);
+    const text = nameOf(name);
     bodies.set(text, [...(bodies.get(text) ?? []), ...nodes]);
   };
   const visit = (n: Node): void => {
     if (isFunctionDeclaration(n) || isMethodDeclaration(n)) {
       if (n.body !== undefined) body(n.name, [n.body]);
     } else if (isGetAccessorDeclaration(n) || isSetAccessorDeclaration(n)) {
-      accessors.add(n.name.getText(sourceFile));
+      accessors.add(nameOf(n.name!));
       if (n.body !== undefined) body(n.name, [n.body]);
     } else if (isClassLikeDeclaration(n)) {
       body(n.name, classParts(n));
@@ -170,14 +175,14 @@ function indexOf(sourceFile: SourceFile): Index {
     ) {
       const init = n.initializer;
       if (init !== undefined && isFunction(unwrapped(init))) body(n.name, [unwrapped(init)]);
-      else unknown.add(n.name!.getText(sourceFile));
+      else unknown.add(nameOf(n.name!));
       const type = isPropertyAssignment(n) || isBindingElement(n) ? undefined : n.type;
-      if (type !== undefined && isFunctionTypeNode(type)) held.add(n.name!.getText(sourceFile));
-      else if (init !== undefined) given.push([n.name!.getText(sourceFile), init]);
+      if (type !== undefined && isFunctionTypeNode(type)) held.add(nameOf(n.name!));
+      else if (init !== undefined) given.push([nameOf(n.name!), init]);
     } else if (isPropertySignatureDeclaration(n) || isImportSpecifier(n) || isImportClause(n)) {
       if (n.name !== undefined) {
-        unknown.add(n.name.getText(sourceFile));
-        if (!isPropertySignatureDeclaration(n)) imported.add(n.name.getText(sourceFile));
+        unknown.add(nameOf(n.name!));
+        if (!isPropertySignatureDeclaration(n)) imported.add(nameOf(n.name!));
       }
     }
     n.forEachChild(visit);
@@ -265,7 +270,7 @@ function scan(root: Node, index: Index): Scan {
         visit(n.initializer);
       return;
     }
-    if (isIdentifier(n)) {
+    if (isIdentifier(n) || isPrivateIdentifier(n)) {
       if (index.bodies.has(n.text)) out.runs.add(n.text);
       return;
     }

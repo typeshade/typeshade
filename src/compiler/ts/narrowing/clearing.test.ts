@@ -11,7 +11,8 @@ const DECLARED = `class I { z: f32 = 4.; }
 class V { v: f32 = 1.; a: array<f32, 2> = [1., 2.]; i: I = new I(); get(): f32 { return this.v; } }
 class W { o: V | undefined = new V(); a: array<f32, 2> | undefined = [1., 1.]; p: f32 | undefined = 1.;
   e: f32 | undefined = 4.; i: i32 | undefined = 1; q: f32 = 1.; clr(): f32 { this.o = undefined; return 1.; }
-  get g(): f32 { this.o = undefined; return 1.; } }
+  get g(): f32 { this.o = undefined; return 1.; } #u(): f32 { this.o = undefined; return 1.; } far(): f32 { return this.#u(); }
+  get #s(): f32 { this.o = undefined; return 1.; } near(): f32 { return this.#s; } }
 class H { w: W = new W(); }
 function rd(o: V): f32 { return o.v; }
 function pa(o: f32 | undefined): f32 { return o ?? 5.; }
@@ -39,6 +40,8 @@ const RUNS: readonly (readonly [string, string])[] = [
     'a callback of a list method',
     `${SET}const xs = [1., 2.]; xs.forEach((e) => { if (e > 1.) { w.o = undefined; } }); `,
   ],
+  ['a private method behind a method', `const m = (): f32 => w.far(); ${SET}m(); `],
+  ['a private getter behind a method', `const m = (): f32 => w.near(); ${SET}m(); `],
   ['a call that does not clear', `const inc = (): f32 => { n = n + 1.; return n; }; ${SET}inc(); `],
   [
     'a call that sets another object',
@@ -174,6 +177,12 @@ describe('a write that cannot reach the choice does not refuse it', () => {
         'class W { ks: array<K, 2> | undefined = [new K(), new K()]; q: f32 = 1.; }\n' +
         'export function f(): f32 { const w = new W(); const step = (): void => { if (w.q > 5.) { w.ks = undefined; } }; w.ks = [new K(), new K()]; ' +
         'const go = (): i32 => { if (w.ks !== undefined) { return i32(w.ks[1].up()); } return 1; }; step(); return (w.ks ?? [new K(), new K()])[go()].rd; }\n',
+    );
+    refused(
+      '"use typeshade";\nclass K { v: f32 = 1.; #u(): f32 { this.v = 9.; return 1.; } up(): f32 { return this.#u(); } }\n' +
+        'class W { ks: array<K, 2> | undefined = [new K(), new K()]; q: f32 = 1.; }\n' +
+        'export function f(): f32 { const w = new W(); const step = (): void => { if (w.q > 5.) { w.ks = undefined; } }; w.ks = [new K(), new K()]; ' +
+        'const go = (): i32 => { if (w.ks !== undefined) { return i32(w.ks[1].up()); } return 1; }; step(); return (w.ks ?? [new K(), new K()])[go()].v; }\n',
     );
     refused(
       '"use typeshade";\nclass B { z: f32 = 0.; fill(k: f32): f32 { this.z = k; return k; } }\n' +
