@@ -3,7 +3,6 @@ import type { Expression, Node, SourceFile } from 'typescript/ast';
 import {
   isBinaryExpression,
   isConditionalExpression,
-  isElementAccessExpression,
   isIdentifier,
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
@@ -44,10 +43,10 @@ export function hasKnownState(
       if (!holdsAFlag(e)) return false;
       return everyValueOf(e, sourceFile)?.every(isKnown) === true;
     }
-    let at = e;
-    while (isPropertyAccessExpression(at) || isElementAccessExpression(at)) {
+    for (let at = e; isPropertyAccessExpression(at); at = underAssertions(at.expression)) {
+      const values = everyValueOf(at, sourceFile);
+      if (values?.every((v) => isCertainlyThere(v, sourceFile)) !== true) return false;
       if (at.questionDotToken !== undefined) return true;
-      at = underAssertions(at.expression);
     }
     return false;
   };

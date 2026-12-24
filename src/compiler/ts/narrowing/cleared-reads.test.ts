@@ -156,6 +156,7 @@ describe('a cleared optional reads as absent where the program asks for it', () 
     'const l: array<f32, 2> = [1., 1.]; l[0] = k; return l[0] === c.p ? 1. : 2.;',
     'const g = (x: f32): f32 => x; return g(k) === c.p ? 1. : 2.;',
     'const h = new H(k); return h.r() === c.p ? 1. : 2.;',
+    'let z: Z | undefined = new Z(); const w = (): void => { if (c.q > 5.) { z = undefined; } }; z.v = k; w(); return z?.v === c.p ? 1. : 2.;',
     'const a = k; const b = a; let s: f32 | undefined = b; return s === c.p ? 1. : 2.;',
     'const z = new Z(); const d = new M(); z.v = k; const w = (): void => { c.p = undefined; d.p = z.v; }; c.p = 2.; d.p = 3.; w(); return d.p === c.p ? 1. : 2.;',
     'const z = new Z(); let s: f32 | undefined = 3.; z.v = k; const w = (): void => { c.p = undefined; s = z.m(); }; c.p = 2.; s = 3.; w(); return s === c.p ? 1. : 2.;',

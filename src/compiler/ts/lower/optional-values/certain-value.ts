@@ -17,6 +17,7 @@ import {
   isFunctionExpression,
   isFunctionLike,
   isIdentifier,
+  isImportDeclaration,
   isNumericLiteral,
   isPrefixUnaryExpression,
   isPropertyAccessExpression,
@@ -136,7 +137,9 @@ export function everyValueOf(
 ): readonly Expression[] | undefined {
   const { values, results, others, members, spread } = namesOf(sourceFile);
   if (isPropertyAccessExpression(place))
-    return spread.has(place.name.text) ? undefined : (members.get(place.name.text) ?? []);
+    return spread.has(place.name.text) || sourceFile.statements.some((s) => isImportDeclaration(s))
+      ? undefined
+      : (members.get(place.name.text) ?? []);
   const name = textOf(place);
   return others.has(name) || results.has(name) ? undefined : values.get(name);
 }
