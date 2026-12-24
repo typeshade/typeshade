@@ -13109,7 +13109,7 @@ const program = device.load(brick, { console: true }); // recorded, though the b
   emitter when it carries IR, and otherwise is refused with the remedy.
 - The emitter carries the IR, the WGSL and GLSL writers, the console lowering and the manifest
   builder, and no file of the front end and no `typescript` (Rule 11.11): about 91 KB gzipped,
-  held to its budget in CI. The writers' rename of a function named like a builtin (§10) and the
+  held to its size ceiling in CI. The writers' rename of a function named like a builtin (§10) and the
   two lists of names it reads are about 2 KB of that.
 
 **The fuse scope.** `device.fuse()` includes its recorder and needs no registration import (change 0085, Rule 11.11). The body runs synchronously. Its queued plan loads a package-owned executor automatically. `typeshade/fuse` retains the named `fuse` API for default-owner scopes and the types `FuseScope` and `FuseReport` (§71); existing registration-only imports remain accepted. The package root and `typeshade/runtime` export no named `fuse`. Production bundlers may create a deferred local chunk or inline the executor. Deploy every emitted asset for offline use and strict CSP. No compiler, external package, `eval` or `Function` is added to these assets; CI checks each chunk and records initial and aggregate sizes separately.
@@ -13994,7 +13994,7 @@ distance it saw. The two scans and `compact` are required on WebGL2. A function 
 (the three whole reductions and `histogram` on WebGL2) falls to the next tier of a host's
 `prefer` (Rule 11.8); the arm names each refusal and holds the function on the tiers that run it.
 `scripts/bundle-boundary.ts` holds the host face to `typeshade/runtime` and `src/core/` and to its
-budget.
+size ceiling.
 
 **Not yet.** Sort, partition, a segmented reduction, `reduceByKey`, a nearest-neighbour search,
 matrix products and `f64` linear algebra, a workgroup-memory scan, and the workgroup-level helpers

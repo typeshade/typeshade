@@ -5556,7 +5556,7 @@
       "clamp": "7c4b1f0d7e27",
       "cos": "7be88b8d3c6f",
       "cross": "57ff0d1af176",
-      "determinant": "bd71d9d7cf53",
+      "determinant": "f6278b2a0584",
       "distance": "e9265bd3cbab",
       "dot": "97d2f21e737c",
       "dpdx": "c1b90480ca50",
@@ -5567,7 +5567,7 @@
       "fract": "ff103d676273",
       "length": "cdf4f7bc3ae4",
       "log2": "0994395e3537",
-      "mat2": "02285bfb7569",
+      "mat2": "683518bcb884",
       "mat3": "854d222fdd6b",
       "max": "686f24b15bc0",
       "min": "78570377e9be",
@@ -5584,7 +5584,7 @@
       "vec3": "15c83665fad0",
       "vec4": "b27ed358a34a"
     },
-    "cause": "The emulated double takes the operations of an f32 (Rules 5.2, 9.2, 9.4 and 12.7, OD-12), so the documentation of these builtins names `f64` and the vectors and matrices of `f64` among the types that they take and give, and it no longer asks for `f64(...)` around a written number"
+    "cause": "The emulated double takes the operations of an f32 (Rules 5.2, 9.2, 9.4 and 12.7, OD-12), so the documentation of these builtins names `f64` and the vectors and matrices of `f64` among the types that they take and give, and it no longer asks for `f64(...)` around a written number. `determinant` and `mat2` also name the parameter of the specification (change 0201, deviation 19)"
   },
   {
     "feature": "signatureHelp",
@@ -5632,7 +5632,7 @@
       "clamp": "5fcab5c15a05",
       "cos": "6e9abd11cfba",
       "cross": "20d052b77536",
-      "determinant": "e835a8d622db",
+      "determinant": "0a4a7efe98e3",
       "distance": "48eb15a55c22",
       "dot": "47470144110b",
       "dpdx": "ebd69de2a454",
@@ -5643,7 +5643,7 @@
       "fract": "91053d707535",
       "length": "480a3717c2a4",
       "log2": "7195fec21896",
-      "mat2": "c00dd836c5e9",
+      "mat2": "064620fd2774",
       "max": "f1af87f18f63",
       "min": "cd4f84f00bee",
       "mix": "be0195c4c139",
@@ -5660,7 +5660,7 @@
       "vec3": "ddd1f6fe5043",
       "vec4": "cfaabc9decef"
     },
-    "cause": "The emulated double takes the operations of an f32 (Rules 5.2, 9.2, 9.4 and 12.7, OD-12), so the documentation of these builtins names `f64` and the vectors and matrices of `f64` among the types that they take and give, and it no longer asks for `f64(...)` around a written number. Their overloads changed with the same rules: `mod` and `determinant` have overloads for doubles, `mat2`, `mat3` and `mat4` take a matrix of doubles, `vec2i` takes a `vec2f64`, `f64()` is the zero value, and the overloads of `min` and `max` for two vectors of doubles are now part of the generic overload"
+    "cause": "The emulated double takes the operations of an f32 (Rules 5.2, 9.2, 9.4 and 12.7, OD-12), so the documentation of these builtins names `f64` and the vectors and matrices of `f64` among the types that they take and give, and it no longer asks for `f64(...)` around a written number. Their overloads changed with the same rules: `mod` and `determinant` have overloads for doubles, `mat2`, `mat3` and `mat4` take a matrix of doubles, `vec2i` takes a `vec2f64`, `f64()` is the zero value, and the overloads of `min` and `max` for two vectors of doubles are now part of the generic overload. `determinant` and `mat2` also name the parameter of the specification (change 0201, deviation 19)"
   },
   {
     "feature": "completions",
@@ -5759,7 +5759,7 @@
       "cosh": "431853aee7ed",
       "cross": "cbffc46531cb",
       "degrees": "5ffebc1c8c93",
-      "determinant": "bebc7b635b9b",
+      "determinant": "c21bb12f76d2",
       "distance": "c833ab2adfd4",
       "dot": "724a85ef927b",
       "dpdx": "843e91dff96f",
@@ -5824,7 +5824,7 @@
       "vec4i": "fd563135025f",
       "vec4u": "7c9b4579faa2"
     },
-    "cause": "The emulated double takes the operations of an f32 (Rules 5.2, 9.2, 9.4 and 12.7, OD-12), so the documentation of these builtins names `f64` and the vectors and matrices of `f64` among the types that they take and give, and it no longer asks for `f64(...)` around a written number"
+    "cause": "The emulated double takes the operations of an f32 (Rules 5.2, 9.2, 9.4 and 12.7, OD-12), so the documentation of these builtins names `f64` and the vectors and matrices of `f64` among the types that they take and give, and it no longer asks for `f64(...)` around a written number. `determinant` and `mat2` also name the parameter of the specification (change 0201, deviation 19)"
   },
   {
     "feature": "completions",
@@ -8573,5 +8573,20 @@
     "feature": "completions",
     "labels": ["extern"],
     "cause": "`extern` is a type of the ambient library that 5.6.3 did not have (change 0209, surface §79)"
+  },
+  {
+    "feature": "completions",
+    "labels": ["transpose", "workgroupUniformLoad"],
+    "answers": {
+      "transpose": "5095f404303a",
+      "workgroupUniformLoad": "7a84df7bf421"
+    },
+    "cause": "The @param texts of these builtins name the parameter of the specification (change 0201, deviation 19)"
+  },
+  {
+    "source": "example/gallery/storage-texture/storage-texture.shade.ts",
+    "feature": "hover",
+    "at": "42:15 textureDimensions",
+    "cause": "The @param texts of these builtins name the parameter of the specification (change 0201, deviation 19)"
   }
 ]

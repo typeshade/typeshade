@@ -11,16 +11,9 @@ export interface NoSpecNamesGroup {
 
 export const NO_SPEC_NAMES: readonly NoSpecNamesGroup[] = [
   {
-    why: 'a declared type that the shape machinery does not read: an array, a bitcast argument or the conditional type of `select`',
+    why: 'an array parameter: one rest parameter cannot take the names of WGSL `array`, and `min` and `max` over an array are TypeShade folds',
     reason: 'a type outside the matcher',
-    forms: [
-      'array(V)',
-      'array(readonly T[])',
-      'bitcast(BitcastArg<T>)',
-      'select(T extends (...args: never[]) => unknown ? never : [ k…',
-      'min(array<T>)',
-      'max(array<T>)',
-    ],
+    forms: ['array(V)', 'array(readonly T[])', 'min(array<T>)', 'max(array<T>)'],
   },
   {
     why: 'a TypeShade extension: WGSL has no function of this name',
@@ -41,19 +34,6 @@ export const NO_SPEC_NAMES: readonly NoSpecNamesGroup[] = [
       'mod(vec3f64, number)',
       'mod(vec4f64, number)',
     ],
-  },
-  {
-    why: 'the specification parameterization of the storage textures has a comma inside angle brackets, which the matcher splits',
-    reason: 'no overload',
-    forms: [
-      'textureDimensions(texture_storage_2d<F, A> | texture_storage_2d_array<F, A>)',
-      'textureNumLayers(texture_storage_2d_array<F, A>)',
-    ],
-  },
-  {
-    why: 'the declaration takes `T`, WGSL takes `ptr<workgroup, T>`',
-    reason: 'no overload',
-    forms: ['workgroupUniformLoad(T)'],
   },
   {
     why: 'an f64 emulation form: WGSL has no f64',
@@ -128,14 +108,11 @@ export const NO_SPEC_NAMES: readonly NoSpecNamesGroup[] = [
       'vec4f64(vec4i)',
       'vec4f64(vec4u)',
       'vec4f64(vec4b)',
-      'mat2(VecFor2<T>, VecFor2<T>)',
-      'mat3(VecFor3<T>, VecFor3<T>, VecFor3<T>)',
-      'mat4(VecFor4<T>, VecFor4<T>, VecFor4<T>, VecFor4<T>)',
       'f64()',
     ],
   },
   {
-    why: 'a zero-value constructor: no zero-argument overload in the specification',
+    why: 'a zero-value constructor: the specification declares it as a zero value built-in function, which the generated module does not hold, and it has no parameter to name',
     reason: 'no overload',
     forms: [
       'mat2x2()',
@@ -160,6 +137,9 @@ export const NO_SPEC_NAMES: readonly NoSpecNamesGroup[] = [
       'i32()',
       'u32()',
       'bool()',
+      'mat2()',
+      'mat3()',
+      'mat4()',
     ],
   },
   {
@@ -220,15 +200,6 @@ export const NO_SPEC_NAMES: readonly NoSpecNamesGroup[] = [
       'mat4x2f(mat4x4 | mat4x4<f64>)',
       'mat4x3(mat4x4 | mat4x4<f64>)',
       'mat4x3f(mat4x4 | mat4x4<f64>)',
-    ],
-  },
-  {
-    why: 'TypeShade shorthand for a square matrix: WGSL has no function of this name',
-    reason: 'no WGSL function',
-    forms: [
-      'mat2()',
-      'mat2(number, number, number, number)',
-      'mat2(mat2x2 | mat2x2<f64>)',
       'mat2(mat2x3)',
       'mat2(mat2x4)',
       'mat2(mat3x2)',
@@ -237,15 +208,9 @@ export const NO_SPEC_NAMES: readonly NoSpecNamesGroup[] = [
       'mat2(mat4x2)',
       'mat2(mat4x3)',
       'mat2(mat4x4 | mat4x4<f64>)',
-      'mat3()',
-      'mat3(number, number, number, number, number, number, number, number, number)',
-      'mat3(mat3x3 | mat3x3<f64>)',
       'mat3(mat3x4)',
       'mat3(mat4x3)',
       'mat3(mat4x4 | mat4x4<f64>)',
-      'mat4()',
-      'mat4(number, number, number, number, number, number, number,…',
-      'mat4(mat4x4 | mat4x4<f64>)',
     ],
   },
   {
@@ -270,24 +235,6 @@ export const NO_SPEC_NAMES: readonly NoSpecNamesGroup[] = [
       'min(vec2u, number)',
       'min(vec3u, number)',
       'min(vec4u, number)',
-    ],
-  },
-  {
-    why: 'the specification writes the matrix size with the metavariables R and C, which the matcher cannot bind',
-    reason: 'no overload',
-    forms: [
-      'transpose(mat2x2)',
-      'transpose(mat2x3)',
-      'transpose(mat2x4)',
-      'transpose(mat3x2)',
-      'transpose(mat3x3)',
-      'transpose(mat3x4)',
-      'transpose(mat4x2)',
-      'transpose(mat4x3)',
-      'transpose(mat4x4)',
-      'determinant(mat2x2)',
-      'determinant(mat3x3)',
-      'determinant(mat4x4)',
     ],
   },
   {

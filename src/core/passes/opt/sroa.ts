@@ -1,9 +1,11 @@
+// Implements: Rule 3.2 (docs/language-design.md; traced in reqs/).
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../../ir/index.js';
 import { typeKey } from '../../ir/types.js';
 import { fnWrites } from '../effects.js';
+import { namesVisibleIn } from '../fresh-names.js';
 import { eachExpr } from '../../ir/visit.js';
 import { mapExpr } from './ir-transform.js';
-import { bodyHasRaw, collectLocals, collectMutatedRoots } from './expr-utils.js';
+import { bodyHasRaw, collectMutatedRoots } from './expr-utils.js';
 import { eachBlockStmt, eachBodyExpr, rewriteBlocks } from './sroa/blocks.js';
 
 const MAX_ELEMENTS = 16;
@@ -85,19 +87,19 @@ function onlyLiteralIndexed(body: readonly Stmt[], found: Map<string, Split>): v
   }
 }
 
-function splitFunction(f: FuncDecl, writes: ReturnType<typeof fnWrites>): FuncDecl {
+function splitFunction(m: ModuleDecl, f: FuncDecl, writes: ReturnType<typeof fnWrites>): FuncDecl {
   const found = candidates(f.body);
   if (found.size === 0) return f;
   onlyLiteralIndexed(f.body, found);
   if (found.size === 0) return f;
-  const taken = new Set<string>(f.params.map((p) => p.name));
-  collectLocals(f.body, taken);
+  const taken = namesVisibleIn(m, f);
   const names = new Map<string, string[]>();
   for (const [name, split] of found) {
     const parts: string[] = [];
     for (let k = 0; k < split.size; k++) {
       let candidate = splitName(name, k);
-      while (taken.has(candidate)) candidate = `${candidate}_`;
+      if (taken.has(candidate)) candidate = `${candidate}_e`;
+      while (taken.has(candidate)) candidate = `${candidate}e`;
       taken.add(candidate);
       parts.push(candidate);
     }
@@ -152,6 +154,6 @@ export function splitLocalArrays(m: ModuleDecl): ModuleDecl {
   const writes = fnWrites(m);
   return {
     ...m,
-    funcs: m.funcs.map((f) => (bodyHasRaw(f.body) ? f : splitFunction(f, writes))),
+    funcs: m.funcs.map((f) => (bodyHasRaw(f.body) ? f : splitFunction(m, f, writes))),
   };
 }
