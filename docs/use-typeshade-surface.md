@@ -2440,7 +2440,12 @@ override<f32>` has nowhere to put one and takes the type's zero. It must be a sc
 (`f32`, `i32`, `u32`, `bool`) and the default must be a literal of that type, since the declaration
 each backend emits carries it, so it has to be known here, and `override<bool> = 1` is refused
 rather than emitted as `override q: bool = 1.0;`, which neither compiler accepts. WGSL emits
-`override q: f32 = 0.5;`; GLSL ES 3.00 has no equivalent and emits a `#define`.
+`override q: f32 = 0.5;`; GLSL ES 3.00 has no equivalent and emits a `#define`, which it reads into a
+constant and ends at once (`const highp float ov_q_ = q;`, `#undef q`). So an override may be named
+`x` beside the `p.x` of a vector `p`, or like a parameter of an entry point. The `#define` stays for
+the text that follows in `glsl.library` and `emitGlslFragment`, where several pasted texts share one
+override, and in a program that holds raw GLSL text. There, give an override a name that nothing
+else in the host's program has.
 WebGPU evaluates an operation over overrides when it creates the pipeline, and an integer division
 by an override that is 0 fails there. The compiler reads the override from a `let` in such an
 operation (`let _c1 = O;` and `(i / _c1)`), so it has the value of the run-time form on every
@@ -2471,10 +2476,10 @@ length: run `scratch.forEach(…)` and store each value. The length is no consta
 `case` and no length of a new array.
 
 **An override may not take the name of a struct field or a resource.** That `#define` is a
-preprocessor substitution, so it rewrites every later occurrence of the name, a declaration
-included: an override called `uv` beside a `@location(0) uv` varying emitted `#define uv 0.85`
-above `in vec2 uv;`, which ANGLE reads as `in vec2 0.85;`. The collision is refused at the
-declaration; the WGSL was always fine, which is exactly why nothing caught it.
+preprocessor substitution, so where it stays (`glsl.library`, `emitGlslFragment`, raw GLSL text) it
+rewrites every later occurrence of the name, a declaration included: an override called `uv` beside a `@location(0) uv` varying once emitted
+`#define uv 0.85` above `in vec2 uv;`, which ANGLE reads as `in vec2 0.85;`. The collision is
+refused at the declaration; the WGSL was always fine, which is exactly why nothing caught it.
 
 **A layer and a mip level are whole numbers of 0 or more.** A fractional or negative one is
 refused rather than emitted: WGSL rejects it and GLSL ES 3.00 silently rounds, so the two
@@ -5332,6 +5337,17 @@ refused (TS8035) where the program constructs the class or exports it, since Jav
 reads undefined there. Move the call out of "A", to the constructor of "B" after "super(...)", or
 declare "b" in "A".` So is a write to such a field that nothing sets after `super(...)`, which
 JavaScript loses, and an override that is a field holding a function.
+
+The object may reach the read through any form: a function that gives it back (`id(this).b`), a
+getter, a copy (`{ ...this }`), an array, a field of another object or a function value. The read is
+refused (TS8035) with the same reason: `This reads "b" of an object while the constructor of "A"
+runs, …`. A private method or accessor of the derived class is refused there too, since JavaScript
+throws a TypeError.
+
+A derived class may declare a field of its base again. With no value (`override b!: f32;`)
+JavaScript sets the field to undefined after the constructor of the base, so the declaration is
+refused (TS8035) where no constructor surely sets the field after it. `declare b: f32;` keeps the
+value of the base.
 
 **Refused, each with the reason.** A base this file does not declare as a struct; a cycle, named
 through its chain; a field that changes type on the way down; and a generic base, which is one

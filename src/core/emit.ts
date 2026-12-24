@@ -191,8 +191,8 @@ function emitLeaf(
     case 'externref':
     case 'param':
     case 'varref':
-      // `overrideref` (X-GIS #923) emits as the bare name on BOTH backends — the WGSL
-      // `override` identifier and the GLSL `#define` macro share the declared name.
+      // `overrideref` (X-GIS #923) emits as the bare name on BOTH backends — the GLSL
+      // assembly names the constant that holds the `#define` in it first.
       // `externref` (X-GIS #1713) likewise: its per-target spelling was already resolved into
       // `.name` as a placeholder during lowering, which `hostNameOf` reads back.
       //

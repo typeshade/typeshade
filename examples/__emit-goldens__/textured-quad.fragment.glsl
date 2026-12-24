@@ -5,9 +5,13 @@ precision highp int;
 #ifndef tint
 #define tint 0.85
 #endif
+const highp float ov_tint_ = tint;
+#undef tint
 #ifndef desaturate
 #define desaturate 0.0
 #endif
+const highp float ov_desaturate_ = desaturate;
+#undef desaturate
 uniform sampler2D tex;
 
 layout(std140) uniform size_block_ {
@@ -24,7 +28,7 @@ void main() {
   float width = float(dims.x);
   float edge = clamp(((_cse0 * width) / (width + 1.0)), 0.0, 1.0);
   float grey = dot(texel.rgb, vec3(0.299, 0.587, 0.114));
-  vec3 mixed = mix(texel.rgb, vec3(grey, grey, grey), vec3(desaturate, desaturate, desaturate));
-  vec3 shaded = (mixed * (tint * edge));
+  vec3 mixed = mix(texel.rgb, vec3(grey, grey, grey), vec3(ov_desaturate_, ov_desaturate_, ov_desaturate_));
+  vec3 shaded = (mixed * (ov_tint_ * edge));
   _ret = vec4(shaded, texel.a);
 }

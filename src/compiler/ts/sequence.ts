@@ -1,6 +1,7 @@
 import type { SourceFile } from 'typescript/ast'; // Implements: Rule 7.9 (docs/language-design.md; traced in reqs/).
 import type { Expr, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
+import type { OnePlace } from './sequence/given-back.js';
 import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';
 import { runWithNext, stripMoved, unitOf } from './sequence/moved.js';
 import { argumentsOf, type Child } from './sequence/arguments.js';
@@ -13,6 +14,7 @@ import {
   NONE,
   writesOf,
   hasWrite,
+  writesIn,
   readsAny,
   isPlace,
   type Call,
@@ -63,11 +65,23 @@ function seqList(
   );
   return children.map((c, i) => {
     if (c.keptObject) return keepObject(seqPlace(c.expr, out, fn, NONE), out, fn);
+    if (c.givenBack) return seqGivenBack(c, c.givenBack, later[i]!, out, fn);
     if (c.place) return seqPlace(c.expr, out, fn, later[i]!);
     let r = seqExpr(c.expr, out, false, fn);
     if (!c.live && readsAny(r, later[i]!, fn)) r = bind(r, out, fn);
     return r;
   });
+}
+
+function seqGivenBack(
+  { expr }: Child,
+  { place, runOn }: OnePlace,
+  later: ReadonlySet<string>,
+  out: Stmt[],
+  fn: Fn,
+): Expr {
+  const after = new Set([...later, ...writesIn(expr, fn)]);
+  return runOn(seqPlace(place, out, fn, after), (call) => void seqExpr(call, out, false, fn));
 }
 
 function seqPlace(p: Expr, out: Stmt[], fn: Fn, after: ReadonlySet<string>): Expr {
