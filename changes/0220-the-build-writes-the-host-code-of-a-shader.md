@@ -246,7 +246,28 @@ On 2026-12-24 (KST) the owner answered "승인" (English: "Approved") to a repor
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require, for each stage, the commits, the tested configuration and the results of the validation above.
+Delivery requires, for each stage, the commits, the tested configuration and the results of the validation above. Stages 2 and 3 are not started.
+
+**Stage 1**, on branch `wt-0220-stage1`, 2026-12-24 UTC, Bun 1.5.0, Vite 7.3.8. The commits are those that say `Change: 0220`.
+
+First load of a page that opens a device and draws, built by Vite with `minify: 'esbuild'`, in bytes:
+
+| Build                   |     Raw |   gzip | Brotli |
+| ----------------------- | ------: | -----: | -----: |
+| Before, with the plugin | 156,885 | 51,987 | 45,196 |
+| After, with the plugin  | 132,570 | 43,977 | 38,502 |
+| After, without it       | 157,562 | 52,156 | 45,496 |
+
+The bytes that one part adds to that page (raw, gzip, Brotli): fuse 13,131, 4,379, 3,702; mipmaps 7,196, 2,456, 2,100; arrays 2,571, 808, 763; indirect 2,412, 792, 664; texture writes 370, 145, 152; all five 25,524, 8,686, 7,198.
+
+Deviations from the text above, each open for the owner to see:
+
+- The proposal gave at most 10.6 KB of Brotli for stage 1. The measured gain is 6.7 KB. Arrays give 0.8 KB, not 4.0 KB.
+- The free `array()` moved to `src/runtime/free-array.ts`, which imports the arrays part. A generated module imports `src/runtime/resource.ts`, so an import there would keep the part in each such page.
+- `typeshade/fuse` imports no part. It runs its recorder directly, and its own name brings the part to the page.
+- A server build holds every part. The plugin adds no import there.
+- A CommonJS module of a package gets a `require` of the part. A CommonJS module outside `node_modules` gets nothing.
+- A Vue or Svelte component gets the import inside its `<script>`. No test builds one with its own plugin.
 
 ## What it owes downstream
 
