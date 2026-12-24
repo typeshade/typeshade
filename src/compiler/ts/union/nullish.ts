@@ -1,6 +1,5 @@
-import { SyntaxKind } from 'typescript/ast';
 import type { BinaryExpression, Expression, SourceFile } from 'typescript/ast';
-import { isIdentifier, isPrefixUnaryExpression } from 'typescript/ast/is';
+import { isIdentifier } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey, u32T } from '../../../core/ir/types.js';
@@ -12,22 +11,22 @@ import { once } from '../lower/optional-values/operands.js';
 import { isStale, narrowingAt } from '../narrowing.js';
 import { underAssertions } from '../narrowing/absent-sources.js';
 import { absentLiteral } from '../optional.js';
+import { retargetIntegerSelection } from '../retarget-integer-selection.js';
 import { fullMask } from './classes.js';
-import { peek } from '../lower/peek.js';
-import { literalMemberOf, withUnionTag } from './coerce.js';
+import { withUnionTag } from './coerce.js';
 import { unionAbsence, unionMembers, unionSlotName, unionT, unionTagCount } from './registry.js';
 import { tagIn } from './test.js';
 
 const isThere = (union: Expr): Expr =>
   tagIn(union, fullMask(unionMembers(union.type)!.length), unionTagCount(union.type));
 
-function withoutAbsence(value: Expr, present: ShaderType): Expr {
+function sameTagIn(value: Expr, target: ShaderType): Expr {
   return {
     op: 'construct',
-    type: present,
+    type: target,
     args: [
       { op: 'member', type: u32T, base: value, field: 'tag' },
-      ...unionMembers(present)!.map<Expr>((type, i) => ({
+      ...unionMembers(target)!.map<Expr>((type, i) => ({
         op: 'member',
         type,
         base: value,
@@ -66,13 +65,6 @@ function narrowedOrRight(
   return chosen ?? 'not-a-union';
 }
 
-function unsigned(node: Expression): Expression {
-  const e = underAssertions(node);
-  return isPrefixUnaryExpression(e) && e.operator === SyntaxKind.MinusToken
-    ? underAssertions(e.operand)
-    : e;
-}
-
 function integerMemberOf(union: ShaderType): ShaderType | undefined {
   const members = unionMembers(union)!;
   const named = (key: string): ShaderType | undefined => members.find((m) => typeKey(m) === key);
@@ -100,25 +92,28 @@ export function lowerUnionNullish(
     absentLiteral(node.right) !== undefined ||
     (contextual !== undefined && typeKey(contextual) === typeKey(read.type));
   const target = keepsState ? read.type : present;
-  const member = literalMemberOf(present, unsigned(node.right));
-  const context = member ?? target;
   const mark = scope.hoistMark();
   const said = diagnostics.length;
-  const lowered = scope.lower.expression(node.right, sourceFile, scope, diagnostics, context);
-  const whole = member ?? integerMemberOf(present);
-  const right = lowered && whole ? retargetIntLitCtx(lowered, node.right, whole) : lowered;
-  const setup = scope.takeHoisted(mark);
-  if (right === undefined) {
-    const plain = diagnostics.length === said && peek(node.right, sourceFile, scope)?.type;
-    if (plain) refuse(present, plain);
+  const lowered = scope.lower.expression(node.right, sourceFile, scope, diagnostics, target);
+  if (lowered === undefined) {
+    if (diagnostics.length === said) refuse(present, present);
     return undefined;
   }
+  const whole = integerMemberOf(present);
+  const right = whole
+    ? retargetIntLitCtx(retargetIntegerSelection(lowered, node.right, whole), node.right, whole)
+    : lowered;
   const ofLeft = keepsState || typeKey(right.type) === typeKey(read.type);
-  const other = withUnionTag(right, ofLeft ? read.type : present, scope)!;
-  if (typeKey(other.type) !== typeKey(ofLeft ? read.type : present)) {
+  const wanted = ofLeft ? read.type : present;
+  const isPresent = ofLeft && typeKey(right.type) === typeKey(present);
+  const tagged = isPresent ? once(right, node.right, sourceFile, scope, diagnostics) : right;
+  const setup = scope.takeHoisted(mark);
+  if (tagged === undefined) return undefined;
+  const other = isPresent ? sameTagIn(tagged, wanted) : withUnionTag(tagged, wanted, scope)!;
+  if (typeKey(other.type) !== typeKey(wanted)) {
     refuse(present, right.type);
     return undefined;
   }
-  const held = ofLeft ? left : withoutAbsence(left, present);
+  const held = ofLeft ? left : sameTagIn(left, present);
   return scope.selectWithSetup(node, isThere(left), held, other, [], setup);
 }

@@ -1,7 +1,7 @@
 import { isMemberPath, optionalBindingOf, rawRead } from './bindings.js';
 import { isStale, narrowingAt } from '../../narrowing.js';
 import type { Expression, SourceFile } from 'typescript/ast';
-import { isConditionalExpression, isIdentifier, isNumericLiteral } from 'typescript/ast/is';
+import { isConditionalExpression, isIdentifier } from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -10,22 +10,47 @@ import { underAssertions } from '../../narrowing/absent-sources.js';
 import { isObjectType } from '../../new-object.js';
 import { peek } from '../peek.js';
 import { mayTakeAbsent } from './asks.js';
-import { isOptional, mayBeOptional, optionalHolding, optionalT } from '../../optional.js';
+import {
+  absentLiteral,
+  isOptional,
+  mayBeOptional,
+  optionalAbsence,
+  optionalHolding,
+  optionalInner,
+  optionalT,
+  type Absence,
+} from '../../optional.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from './diagnostic.js';
+
+const armsOf = (node: Expression): readonly Expression[] => {
+  const e = underAssertions(node);
+  return isConditionalExpression(e) ? [...armsOf(e.whenTrue), ...armsOf(e.whenFalse)] : [e];
+};
 
 function keptTypeOf(
   node: Expression,
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): ShaderType | undefined {
-  const e = underAssertions(node);
-  if (isConditionalExpression(e))
-    return keptTypeOf(e.whenTrue, sourceFile, scope) ?? keptTypeOf(e.whenFalse, sourceFile, scope);
-  if (isNumericLiteral(e)) return undefined;
-  const type = peek(e, sourceFile, scope)?.type;
-  if (type === undefined || isOptional(type)) return type;
-  return isObjectType(type) || !mayBeOptional(type) ? undefined : optionalT(type);
+  let inner: ShaderType | undefined;
+  let absence = 0;
+  for (const arm of armsOf(node)) {
+    const literal = absentLiteral(arm);
+    if (literal !== undefined) {
+      absence |= literal;
+      continue;
+    }
+    const type = peek(arm, sourceFile, scope)?.type;
+    const isCleared = mayTakeAbsent(arm, sourceFile);
+    absence |= optionalAbsence(type) ?? (isCleared ? 1 : 0);
+    if (type !== undefined && (isCleared || isOptional(type)))
+      inner ??= optionalInner(type) ?? type;
+  }
+  if (inner === undefined || absence === 0) return undefined;
+  return isObjectType(inner) || !mayBeOptional(inner)
+    ? undefined
+    : optionalT(inner, absence as Absence);
 }
 
 export function lowerOptionalOperand(
@@ -75,7 +100,7 @@ export function once(
 ): Expr | undefined {
   if (readsOnce(value)) return value;
   if (scope.canHoist()) return scope.hoistTemp('_opt', value, node);
-  if (value.op === 'construct' && value.args.every(readsOnce)) return value;
+  if (!scope.runsCode(value)) return value;
   pushDiag(
     diagnostics,
     sourceFile,

@@ -44,6 +44,8 @@ describe('"??" on a union takes the right side when the union is absent', () => 
     ['i32', '5'],
     ['i32', '-5'],
     ['i32', '(2 + 3)'],
+    ['i32', '(o.q > 5. ? true : 5)'],
+    ['i32', '(o.q > 0. ? 5 : 6)'],
     ['u32', '5'],
   ] as const)
     for (const value of ['true', 'undefined'])
@@ -63,6 +65,22 @@ describe('"??" on a union takes the right side when the union is absent', () => 
           'const y: f32 | bool | undefined = w.u ?? 5.; return of(w.u) * 100. + of(or5(w.u)) * 10. + of(y);',
         `${DECLARED}function of(o: f32 | bool | undefined): f32 { return o === undefined ? 9. : 3.; }\n` +
           'function or5(v: f32 | bool | undefined): f32 | bool | undefined { return v ?? 5.; }\n',
+      );
+    });
+
+  it('takes a union with no absent state on the right', () => {
+    agreesWithTypeScript(
+      'const h = new H(); h.u = undefined; h.u = h.u ?? h.d; const y: f32 | bool | undefined = h.u ?? h.d; return of(h.u) + of(y) * 10.;',
+      'class H { u: f32 | bool | undefined = true; d: f32 | bool = 5.; }\n' +
+        'function of(o: f32 | bool | undefined): f32 { if (o === undefined) { return 9.; } if (typeof o === "number") { return o; } return 3.; }\n',
+    );
+  });
+
+  for (const int of ['i32', 'u32'])
+    it(`gives a whole number to a union with an ${int} member`, () => {
+      agreesWithTypeScript(
+        `let v: ${int} | bool = true; v = 5; let s = 1.; s += un(6); return s + un(v) * 10.;`,
+        `function un(o: ${int} | bool): f32 { if (typeof o === "number") { return f32(o); } return 11.; }\n`,
       );
     });
 

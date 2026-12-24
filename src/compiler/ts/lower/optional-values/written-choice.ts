@@ -17,6 +17,7 @@ import {
   isSatisfiesExpression,
 } from 'typescript/ast/is';
 import type { ShaderType } from '../../../../core/ir/types.js';
+import { isObjectType } from '../../new-object.js';
 import { TS_CODES } from '../../codes.js';
 import type { LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -158,9 +159,13 @@ function writerOf(
   inner: ShaderType,
   sourceFile: SourceFile,
   scope: LoweringScope,
+  isCleared: boolean,
 ): Expression | undefined {
   const whole = reachedFrom(inner, scope);
+  const isValue = (read: Reading): boolean =>
+    read !== undefined && read !== 'an object' && !isObjectType(read);
   const writes: Reaches = (e, read) =>
+    (isCleared || !isValue(read)) &&
     mayReach(
       storesAt(e, sourceFile).inside,
       read === undefined || read === 'an object' ? whole : reachedFrom(read, scope),
@@ -193,7 +198,7 @@ export function refuseWrittenChoice(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
-  const writer = writerOf(node, inner, sourceFile, scope);
+  const writer = writerOf(node, inner, sourceFile, scope, isCleared);
   if (writer === undefined) return false;
   const field = underAssertions(node.left).getText(sourceFile);
   pushDiag(

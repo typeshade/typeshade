@@ -7,6 +7,7 @@ import { TS_CODES } from '../../codes.js';
 import { keysOf } from '../../key-types.js';
 import { absentLiteral } from '../../optional/syntax.js';
 import { absentUnion, literalMemberOf, unionOf } from '../../union/coerce.js';
+import { retargetIntLitCtx } from '../../lit-coerce.js';
 import { placeOf } from '../place-of.js';
 import { pushDiag } from '../push-diag.js';
 import { isNumberLiteral, keyMismatchSentence } from './key-operands.js';
@@ -50,5 +51,5 @@ export function lowerLiteralForContext(
   const lowered = lower(node, sourceFile, scope, diagnostics, member);
   return lowered === undefined
     ? undefined
-    : unionOf(contextual!, lowered, (n) => scope.structByName(n));
+    : unionOf(contextual!, retargetIntLitCtx(lowered, node, member), (n) => scope.structByName(n));
 }

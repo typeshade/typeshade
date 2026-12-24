@@ -1581,6 +1581,8 @@ hold one. Read each resource where it is used, and select between the results.` 
     `i === 0` on an `i32 | undefined` is read, where it was refused (`TS8003`).
   - `u ?? 7.` with a `u: f32 | bool | undefined` dropped the right side. It takes it when `u` is absent. A
     right side that is no member of the union is refused (`TS8003`), where it was dropped.
+  - A whole number written for a union with an `i32` or a `u32` member and no `f32`, such as `v = 5` or `f(5)` with
+    `i32 | bool`, dropped its statement with no word. It is the integer member now.
   - `(w.d ?? r)[ix()]` gives the component of the old `w.d` when `ix` sets `w.d`.
   - A file that reads a field with `??` and declares a class with `implements` threw a `TypeError` in `compile()` and in
     the editor. It compiles.

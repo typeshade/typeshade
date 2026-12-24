@@ -38,6 +38,10 @@ const FORMS: readonly string[] = [
   'cl(); return (w.q > 0. ? k : 1.) === 0. ? 1. : 2.;',
   'cl(); return (w.q > 0. ? k : 3.) !== w.p ? 1. : 2.;',
   'cl(); return w.p === (w.q > 5. ? 1. : k) ? 1. : 2.;',
+  'cl(); return (w.q > 5. ? -1 : w.i) === -1 ? 1. : 2.;',
+  'cl(); return f32((w.q > 5. ? 1 + 1 : w.i) ?? 5);',
+  'cl(); return (w.q > 5. ? null : k) ?? 5.;',
+  'cl(); let g = 0.; while ((w.q > 5. ? -1 : w.i) === 2 && g < 3.) { g += 1.; } return g;',
   'cl(); return w.p === (w.v?.v ?? k) ? 1. : 2.;',
   'cl(); return (w.v?.v ?? k) === w.p ? 1. : 2.;',
   'cl(); return (w.v?.v ?? (w.p ?? k)) ?? 6.;',
@@ -248,6 +252,14 @@ describe('a choice that a later index or argument changes', () => {
 function f(): f32 { const y = new Y(); const ix = (): i32 => { if (y.d !== undefined) { y.d.y = 9.; } return 1; };
   y.d = vec2(4., 5.); return (y.d ?? vec2(3.))[ix()]; }`;
     expect(expectValue(takeForm('f()', '', module), 0.5)).toBe(9);
+  });
+
+  it('takes an index that writes another object beside a vector member of the choice', () => {
+    const module = `class R { x: i32 = 0; next(): i32 { this.x = this.x + 1; return this.x; } }
+class B { d: vec2 = vec2(6., 7.); }
+class H { b: B | undefined = new B(); }
+function pick(h: H, r: R): f32 { return (h.b ?? new B()).d[r.next()]; }`;
+    expect(expectValue(takeForm('pick(new H(), new R())', '', module), 0.5)).toBe(7);
   });
 
   it('takes an index that writes another field of the class', () => {
