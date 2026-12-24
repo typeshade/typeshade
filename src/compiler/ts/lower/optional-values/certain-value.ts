@@ -5,6 +5,11 @@ import {
   isBinaryExpression,
   isBlock,
   isCallExpression,
+  isClassLikeDeclaration,
+  isConstructorDeclaration,
+  isInterfaceDeclaration,
+  isObjectLiteralExpression,
+  isParameterDeclaration,
   isConditionalExpression,
   isEnumDeclaration,
   isForOfStatement,
@@ -15,6 +20,9 @@ import {
   isNumericLiteral,
   isPrefixUnaryExpression,
   isPropertyAccessExpression,
+  isPropertyAssignment,
+  isPropertyDeclaration,
+  isShorthandPropertyAssignment,
   isReturnStatement,
   isVariableDeclaration,
 } from 'typescript/ast/is';
@@ -26,6 +34,8 @@ interface Names {
   readonly results: ReadonlyMap<string, readonly Expression[]>;
   readonly others: ReadonlySet<string>;
   readonly enums: ReadonlySet<string>;
+  readonly members: ReadonlyMap<string, readonly Expression[]>;
+  readonly spread: ReadonlySet<string>;
 }
 
 const HANDS_ON_AN_OPERAND: ReadonlySet<SyntaxKind> = new Set([
@@ -34,6 +44,20 @@ const HANDS_ON_AN_OPERAND: ReadonlySet<SyntaxKind> = new Set([
   SyntaxKind.AmpersandAmpersandToken,
   SyntaxKind.CommaToken,
 ]);
+
+const STORES_A_VALUE: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.EqualsToken,
+  SyntaxKind.QuestionQuestionEqualsToken,
+  SyntaxKind.BarBarEqualsToken,
+  SyntaxKind.AmpersandAmpersandEqualsToken,
+]);
+
+const isMember = (n: Node): boolean =>
+  isClassLikeDeclaration(n.parent) ||
+  isInterfaceDeclaration(n.parent) ||
+  isObjectLiteralExpression(n.parent);
+
+const textOf = (n: Node): string => (n as { readonly text?: string }).text ?? '';
 
 const KEEPS_ITS_ARGUMENTS = /^(vec|mat|array|select)/;
 
@@ -58,6 +82,8 @@ function namesOf(sourceFile: SourceFile): Names {
   const results = new Map<string, Expression[]>();
   const others = new Set<string>();
   const enums = new Set<string>();
+  const members = new Map<string, Expression[]>();
+  const spread = new Set<string>();
   const add = (into: Map<string, Expression[]>, name: string, more: readonly Expression[]): void =>
     void into.set(name, [...(into.get(name) ?? []), ...more]);
   const declared = new Set<Node>();
@@ -73,27 +99,46 @@ function namesOf(sourceFile: SourceFile): Names {
         add(results, n.name.text, resultsOf(init.body));
       else add(values, n.name.text, init === undefined ? [] : [init]);
     }
-    if (isBinaryExpression(n) && n.operatorToken.kind === SyntaxKind.EqualsToken) {
+    if (isBinaryExpression(n) && STORES_A_VALUE.has(n.operatorToken.kind)) {
       const target = underAssertions(n.left);
       if (isIdentifier(target)) add(values, target.text, [n.right]);
-      else if (!isPropertyAccessExpression(target)) target.forEachChild(everyName);
+      else if (isPropertyAccessExpression(target)) add(members, target.name.text, [n.right]);
+      else target.forEachChild(everyName);
     }
+    if ((isPropertyAssignment(n) || isPropertyDeclaration(n)) && n.initializer !== undefined)
+      add(members, textOf(n.name), [n.initializer]);
+    if (isShorthandPropertyAssignment(n)) spread.add(textOf(n.name));
     if (isEnumDeclaration(n)) {
       enums.add(n.name.text);
       declared.add(n.name);
     }
     const { name } = n as { readonly name?: Node };
     if (name !== undefined && isIdentifier(name) && !declared.has(name))
-      if (!isPropertyAccessExpression(n)) others.add(name.text);
+      if (!isPropertyAccessExpression(n) && !isMember(n)) others.add(name.text);
+    if (isParameterDeclaration(n) && isConstructorDeclaration(n.parent)) spread.add(textOf(n.name));
     n.forEachChild(visit);
   };
   const everyName = (n: Node): void => {
-    if (isIdentifier(n)) others.add(n.text);
+    if (isIdentifier(n)) {
+      others.add(n.text);
+      spread.add(n.text);
+    }
     n.forEachChild(everyName);
   };
   visit(sourceFile);
-  tables.set(sourceFile, (names = { values, results, others, enums }));
+  tables.set(sourceFile, (names = { values, results, others, enums, members, spread }));
   return names;
+}
+
+export function everyValueOf(
+  place: Expression,
+  sourceFile: SourceFile,
+): readonly Expression[] | undefined {
+  const { values, results, others, members, spread } = namesOf(sourceFile);
+  if (isPropertyAccessExpression(place))
+    return spread.has(place.name.text) ? undefined : (members.get(place.name.text) ?? []);
+  const name = textOf(place);
+  return others.has(name) || results.has(name) ? undefined : values.get(name);
 }
 
 export function isCertainlyThere(node: Expression, sourceFile: SourceFile): boolean {

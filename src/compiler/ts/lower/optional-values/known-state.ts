@@ -9,12 +9,11 @@ import {
 } from 'typescript/ast/is';
 import { keepsAbsent } from '../../binding-model.js';
 import type { LoweringScope } from '../../context.js';
-import { narrowingAt } from '../../narrowing.js';
 import { underAssertions } from '../../narrowing/absent-sources.js';
 import { absentLiteral, isOptional, optionalHolding } from '../../optional.js';
 import { peeking } from '../peek.js';
 import { isMemberPath } from './bindings.js';
-import { isCertainlyThere } from './certain-value.js';
+import { everyValueOf, isCertainlyThere } from './certain-value.js';
 import { lowerOptionalOperand } from './operands.js';
 
 export function hasKnownState(
@@ -43,9 +42,7 @@ export function hasKnownState(
       );
     if (isIdentifier(e) || isMemberPath(e)) {
       if (!holdsAFlag(e)) return false;
-      const narrowing = narrowingAt(sourceFile, e);
-      if (typeof narrowing !== 'object') return true;
-      return narrowing.sources.every((source) => source === null || isKnown(source));
+      return everyValueOf(e, sourceFile)?.every(isKnown) === true;
     }
     let at = e;
     while (isPropertyAccessExpression(at) || isElementAccessExpression(at)) {

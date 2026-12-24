@@ -26,6 +26,7 @@ import { unionAbsentTest } from '../../union/test.js';
 import { isPlainWithoutItsState } from './absence-taken.js';
 import { mayTakeAbsent } from './asks.js';
 import { hasKnownState } from './known-state.js';
+import { bothAbsentOr } from './cleared-equality.js';
 import { isCertainlyThere } from './certain-value.js';
 import { unnarrowedReadSentence, anOf } from './sentences.js';
 import {
@@ -191,6 +192,17 @@ export function lowerOptionalEquality(
       const same = equalValues(a, b);
       if (isEqualsOp(node.operatorToken.kind)) return same;
       return same.type.kind === 'vec' ? notVec(same) : notOf(same);
+    }
+    const isPair =
+      readsOnce(left) &&
+      readsOnce(right) &&
+      typeKey(left.type) === typeKey(right.type) &&
+      optionalAbsence(left.type) !== 3;
+    if (isPair && isOptional(a.type) !== isOptional(b.type)) {
+      const equal = lowerOptionalEquality(node, a, b, sourceFile, scope, diagnostics);
+      if (equal === undefined || equal === 'not-optional' || equal.type.kind === 'vec')
+        return equal;
+      return bothAbsentOr(equal, left, right, !isEqualsOp(node.operatorToken.kind));
     }
     [left, right] = [a, b];
   }

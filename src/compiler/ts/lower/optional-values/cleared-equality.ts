@@ -4,14 +4,20 @@ import type { Expr } from '../../../../core/ir/nodes.js';
 import { boolT } from '../../../../core/ir/types.js';
 import type { LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import { isOptional, notOf, presentFlagOf } from '../../optional.js';
+import {
+  isOptional,
+  logicalTypeKey,
+  optionalAbsence,
+  notOf,
+  presentFlagOf,
+} from '../../optional.js';
 import { optionalHelper } from '../../optional/helpers.js';
 import { isEqualityOperator } from '../expression/operators.js';
 import { peeking } from '../peek.js';
 import { hasKnownState } from './known-state.js';
 import { isCertainlyThere } from './certain-value.js';
 import { mayTakeAbsent } from './asks.js';
-import { lowerOptionalOperand, staleField } from './operands.js';
+import { lowerOptionalOperand, readsOnce, staleField } from './operands.js';
 
 const isUnequal = (node: BinaryExpression): boolean =>
   node.operatorToken.kind === SyntaxKind.ExclamationEqualsToken ||
@@ -37,6 +43,40 @@ function whereThere(flag: Expr, equal: Expr, unequal: boolean): Expr {
     : { op: 'logical', type: boolT, lop: '&&', a: flag, b: equal };
 }
 
+function orBothAbsent(
+  node: BinaryExpression,
+  holders: readonly (Expr | undefined)[],
+  lower: () => Expr | undefined,
+  scope: LoweringScope,
+): Expr | undefined | 'ordinary' {
+  const [a, b] = holders;
+  if (a === undefined || b === undefined || !readsOnce(a) || !readsOnce(b)) return 'ordinary';
+  if (logicalTypeKey(a.type) !== logicalTypeKey(b.type) || optionalAbsence(a.type) === 3)
+    return 'ordinary';
+  const equal = lower();
+  if (equal === undefined || equal.type.kind === 'vec' || scope.runsCode(equal)) return equal;
+  return bothAbsentOr(equal, a, b, isUnequal(node));
+}
+
+export function bothAbsentOr(equal: Expr, a: Expr, b: Expr, unequal: boolean): Expr {
+  const [fa, fb] = [presentFlagOf(a), presentFlagOf(b)];
+  return unequal
+    ? {
+        op: 'logical',
+        type: boolT,
+        lop: '&&',
+        a: equal,
+        b: { op: 'logical', type: boolT, lop: '||', a: fa, b: fb },
+      }
+    : {
+        op: 'logical',
+        type: boolT,
+        lop: '||',
+        a: equal,
+        b: { op: 'logical', type: boolT, lop: '&&', a: notOf(fa), b: notOf(fb) },
+      };
+}
+
 export function lowerClearedEquality(
   node: BinaryExpression,
   sourceFile: SourceFile,
@@ -59,6 +99,12 @@ export function lowerClearedEquality(
   if (left === undefined && right === undefined) return 'ordinary';
   const lower = (): Expr | undefined =>
     scope.lower.expression(node, sourceFile, scope, diagnostics);
+  const lowerOrdinary = (): Expr | undefined =>
+    scope.withChainAlias(
+      left === undefined ? node.right : node.left,
+      () => (left ?? right)!.value,
+      lower,
+    );
   const otherSide = left === undefined ? node.left : node.right;
   const other = read(otherSide);
   if (
@@ -66,8 +112,10 @@ export function lowerClearedEquality(
     (other !== undefined && isOptional(other.type))
   ) {
     if (!mayTakeAbsent(otherSide, sourceFile)) return 'ordinary';
-    if (!hasKnownState(node.left, sourceFile, scope)) return 'ordinary';
-    if (!hasKnownState(node.right, sourceFile, scope)) return 'ordinary';
+    if (![node.left, node.right].every((side) => hasKnownState(side, sourceFile, scope))) {
+      const flags = [left?.holder ?? other, right?.holder ?? other];
+      return orBothAbsent(node, flags, lowerOrdinary, scope);
+    }
     const withRight = (): Expr | undefined =>
       right === undefined ? lower() : scope.withChainAlias(node.right, () => right.holder, lower);
     return left === undefined
