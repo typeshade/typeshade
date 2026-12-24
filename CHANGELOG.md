@@ -1323,6 +1323,12 @@ read-only resource.` or `Cannot assign to "t" — it is declared with const.` A 
   stands later is refused (`TS8003`), where the constant of the file was read. A constant of a linked
   file that an enum reads under a member of its name (`import { p as a }`, `enum E { p = 3, u = a }`)
   is emitted under a fresh name (`l_p`).
+- **An enum member that reads a host value of another file is refused under a member of its name**
+  (#3221; Rule 6.3, Rule 3.9, surface `enum`). With `export const p: override<i32> = 100;` in another
+  file and `import { p as a }`, `enum E { p = 3, u = a + 1 }` gave `E.u` the value 4 with no
+  diagnostic. It is `TS8022` (`Unknown identifier "p".`), as with no member `p`. The same holds for a
+  binding and for `l.p`. An enum of a linked file that has two declarations is read whole: `E.u` of
+  `enum E { q = 3 } enum E { u = 7 }` was `TS8022` there.
 - **`mix` of a vector of doubles refuses a scalar as its second argument** (bug fix, Rule 5.3, Rule 12.7
   and surface section 10; finding OUT-D22 of `docs/audits/2026-12-outer-duplication.md`). Before,
   `mix(d2, f, f)` with a `vec2f64` `d2` and an `f32` `f` compiled, and the editor drew `typescript 2769`.

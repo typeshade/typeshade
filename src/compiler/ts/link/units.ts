@@ -1,5 +1,5 @@
 import type { Node, Statement } from 'typescript/ast';
-import { isFunctionDeclaration, isIdentifier } from 'typescript/ast/is';
+import { isEnumDeclaration, isFunctionDeclaration, isIdentifier } from 'typescript/ast/is';
 import type { Symbol } from 'typescript/sync';
 import type { LinkSymbols } from './link-symbols.js';
 import { declaredNames, isTopLevelDeclaration, topStatementOf } from './statements.js';
@@ -8,26 +8,27 @@ import type { ProgramFile, Unit } from './types.js';
 export interface Units {
   readonly units: readonly Unit[];
   readonly unitOfStatement: ReadonlyMap<Statement, Unit>;
-  readonly overloadsOf: ReadonlyMap<Unit, readonly Unit[]>;
+  readonly declarationsBeside: ReadonlyMap<Unit, readonly Unit[]>;
   unitsOf(symbol: Symbol): Unit[];
   topNameOf(symbol: Symbol): { unit: Unit; name: string } | undefined;
 }
 
-function overloadGroups(units: readonly Unit[]): Map<Unit, readonly Unit[]> {
-  const overloadsOf = new Map<Unit, readonly Unit[]>();
+function declarationGroups(units: readonly Unit[]): Map<Unit, readonly Unit[]> {
+  const declarationsBeside = new Map<Unit, readonly Unit[]>();
   const groups = new Map<string, Unit[]>();
   for (const u of units) {
-    if (!isFunctionDeclaration(u.stmt) || u.names.length !== 1) continue;
+    if (!isFunctionDeclaration(u.stmt) && !isEnumDeclaration(u.stmt)) continue;
+    if (u.names.length !== 1) continue;
     const k = `${u.file.name}\0${u.names[0]!.text}`;
     groups.set(k, [...(groups.get(k) ?? []), u]);
   }
   for (const group of groups.values()) {
     for (const u of group) {
-      overloadsOf.set(u, group);
+      declarationsBeside.set(u, group);
       for (const other of group) if (other !== u) u.refs.add(other);
     }
   }
-  return overloadsOf;
+  return declarationsBeside;
 }
 
 export function unitsOfFiles(files: readonly ProgramFile[], symbols: LinkSymbols): Units {
@@ -49,7 +50,7 @@ export function unitsOfFiles(files: readonly ProgramFile[], symbols: LinkSymbols
   return {
     units,
     unitOfStatement,
-    overloadsOf: overloadGroups(units),
+    declarationsBeside: declarationGroups(units),
     unitsOf(symbol) {
       const out: Unit[] = [];
       for (const d of symbols.declarationsOf(symbol)) {
