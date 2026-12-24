@@ -5647,7 +5647,7 @@ form reaches is refused, naming the type argument as the fix.
 
 **Arithmetic on a type parameter is TypeScript's limit, not this one.** `a + a` on an
 unconstrained `T` is `Operator '+' cannot be applied to types 'T' and 'T'` in the editor, before
-this compiler sees it. A generic here composes calls, selects, indexes and field reads;
+this compiler sees it. A generic here composes calls, indexes and field reads;
 `<T extends number>` is the constraint that admits scalar arithmetic, and the math builtins are
 already generic over `Numeric`.
 
@@ -5661,6 +5661,30 @@ element of an array. It leaves to the editor a read through a call (`id(q).v`), 
 function that tests the value (`q instanceof A`, `isA(q)`), which may narrow it. A type parameter of
 a function or a class whose constraint leads back to it is refused once: `Type parameter "Q" extends
 itself: its constraint, A | Q, leads back to "Q". Write <Q extends A>.` (`TS8002`).
+
+**A builtin argument is refused only where that is certain.** A builtin takes no value of a type
+parameter with no constraint. `compile()` says so for `normalize(v)` in `function g<T>(v: T)`: `"T"
+has no constraint, so "normalize" does not take a value of it. Write a constraint that "normalize"
+takes.` (`TS8003`). It does so when all of these hold:
+
+- The callee is a builtin function or a `Math` member, and no declaration of the file has its name.
+  The builtin is one of these: a math function, `atan`, `mod`, `select`, a scalar conversion, a
+  pack or unpack function, `dot4U8Packed`, `dot4I8Packed`, `quantizeToF16`.
+- The call writes no type argument, and it has a number of arguments that the builtin takes.
+- One argument is a parameter or a variable with the written type `T`, and the function does not
+  test it. A call of any function outside this list counts as a test: `vec3(v)`, `all(v)`.
+- Each other argument is such a value, a number, `true`, `false`, or a parameter or a variable
+  with a written type that is a builtin type with no type argument, a texture or a sampler.
+
+In every other case `compile()` says nothing about the call, and the editor alone reports what
+TypeScript reports. For example: a list of `T`, `any`, a ternary, a member or a method result, a
+result of a call, any other expression beside the `T`, `v!`, a destructured binding, a variable
+with no written type, a parameter of a struct type beside the `T`, a callback parameter with no
+written type, the constraint `{}` or `object`, `T | f32`, an optional or a rest parameter, a
+negative number, `max(v)` or `min(v)` with one argument, the builtins `any()`, `all()`,
+`bitcast()` and `random()`, a texture builtin and a vector constructor. A name that a failed import
+would have bound is not judged: the import is the one diagnostic. The compiler does not read `//
+@ts-ignore` or `// @ts-expect-error`, so it refuses the call under one of them too.
 
 **Refused, each in one sentence.** A call nothing in which says what the type parameter is; the
 wrong number of type arguments; a type argument that names no type; a type argument that does not
