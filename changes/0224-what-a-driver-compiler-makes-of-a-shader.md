@@ -20,13 +20,13 @@ downstream:
 
 **Document control**
 
-| Field                         | Record                                                                                                                                                                                  |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change 0224, `draft`.                                                                                                                                                                   |
-| Date and attribution          | 2026-12-28, KST (authorship). Written by an agent session after the owner asked for optimization and static analysis with FXC and similar tools. This row is not an approval.           |
-| Applicability / Effectivity   | `src/cli/explain/`, and a repository gate under `scripts/`. WGSL and GLSL ES 3.00. No release version is assigned.                                                                      |
-| Review baseline               | `main` at `1e2a4a1d`. The prototype ran on that tree at commit `b66848d1` of the pull request, with `typeshade/radiance` at `94dfc37` in the container and at its `main` on the runner. |
-| Review and revision authority | The pull request that adds this file. Git records the revisions. The review and merge records of the pull request will establish the decisions.                                         |
+| Field                         | Record                                                                                                                                                                        |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Change 0224, `draft`.                                                                                                                                                         |
+| Date and attribution          | 2026-12-28, KST (authorship). Written by an agent session after the owner asked for optimization and static analysis with FXC and similar tools. This row is not an approval. |
+| Applicability / Effectivity   | `src/cli/explain/`, and a repository gate under `scripts/`. WGSL and GLSL ES 3.00. No release version is assigned.                                                            |
+| Review baseline               | `main` at `1e2a4a1d`. The prototype ran on that tree at commit `b66848d1` of the pull request, with `typeshade/radiance` at `94dfc37`.                                        |
+| Review and revision authority | [PR #3324](https://github.com/typeshade/typeshade/pull/3324). Git records the revisions. The review and merge records of the pull request will establish the decisions.       |
 
 ## What changes
 
@@ -35,7 +35,7 @@ Change 0211 counts what TypeShade emits. It cannot say what a driver does with t
 |        | An author who asks "why does this shader take 23 seconds to link on Windows?"                                       |
 | ------ | ------------------------------------------------------------------------------------------------------------------- |
 | Before | `typeshade explain` gives characters, loops and texture reads. The driver's cost is found by removing code by hand. |
-| After  | `typeshade explain --driver fxc src/scene.shade.ts` adds the driver's numbers, and the functions that cause them.   |
+| After  | `typeshade explain --driver fxc src/scene.shade.ts` adds the driver's numbers, and the functions to look at first.  |
 
 ### The report
 
@@ -46,14 +46,18 @@ main, @fragment, line 4255
 
   driver compiler: FXC (Windows SDK 10.0.26100.0), ps_5_0, /O2
 
-  instructions                    14900
-  temporary registers                29
-  compile time on this machine     22 s
+  measured
+    instructions                  14900
+    temporary registers              29
+    compile time on this machine   22 s
 
-  without the body of     instructions
-  Noise.hash12                    6017
-  Noise.value                     6588
-  Noise.fbm                       7502
+  experiment: instructions with the body of one function empty
+    NamekScene.colorAt                2
+    NamekScene.render                28
+    Terrain.march                   688
+    Noise.hash12                   6017
+    Noise.value                    6588
+    Noise.fbm                      7502
 ```
 
 ### Rules of the report
@@ -64,7 +68,7 @@ main, @fragment, line 4255
 4. An instruction count is not a time on a GPU. The help text says so.
 5. A driver compiler that is not installed is named, with the way to get it. The command then exits with 2. It downloads nothing.
 6. A function is named as the author wrote it. No generated name or text appears.
-7. "Without the body of" is an experiment: the tool empties one function and compiles again. The emptied function returns zero, so the driver can also remove code that used its result. The rows do not add up to the total.
+7. "Without the body of" is an experiment: the tool empties one function and compiles again. The emptied function returns zero, so the driver can also remove code that used its result. The first rows are therefore the functions near the entry. A row is a candidate and not a proven cause, and the rows do not add up to the total.
 
 ### The compilers
 
@@ -78,7 +82,7 @@ AMD's RGA and Arm's `malioc` are not in this proposal (Alternatives).
 
 ### The gate of this repository
 
-`bun run gate:driver` compiles a fixed corpus with `radv` and compares the counts with a recorded baseline. It adds no author-facing name, and the criteria of `changes/README.md` ask no proposal for it. It is written here because the command and the gate share one module.
+`bun run gate:driver` compiles a fixed corpus with `radv` and compares instructions and registers with a recorded baseline. It ignores a change under 1%, and it does not use the estimated latency. It adds no author-facing name, and the criteria of `changes/README.md` ask no proposal for it. It is written here because the command and the gate share one module.
 
 ## Why
 
@@ -88,9 +92,9 @@ All of these are **facts** of 2026-12-28 (KST). The Windows runs used a GitHub `
 
 **1. FXC finds a problem that no gate of this repository sees.** The gallery example `capsule-corp-namek-class` took 27.4, 25.0 and 22.4 s to link through ANGLE on D3D11. The next slowest of the 83 programs took 0.7 s. `fxc.exe` alone, on the HLSL that ANGLE gave it, took 22.5 s. So the time is FXC's.
 
-**2. Emptying one function at a time names the cause.** The whole program has 14900 instructions. With `Noise.hash12` empty it has 6017. The text of that function is three lines, and 0211 does not list it among the largest. The HLSL calls it 51 times in the text, and FXC inlines each call. Each of the 56 experiments gives an instruction count that does not depend on the load of the machine. Their times do: three ran at once, and most took longer than the whole program alone.
+**2. Emptying one function at a time gives candidates.** The whole program has 14900 instructions. Three functions near the entry leave 2, 28 and 688, because nearly all of the program hangs on them. With `Noise.hash12` empty it has 6017. The text of that function is three lines, and 0211 does not list it among the largest. The HLSL calls it 51 times in the text, and FXC inlines a call (inference). No rewrite that keeps the values was tried, so `hash12` is not confirmed as the cause. Each of the 56 experiments gives an instruction count that does not depend on the load of the machine. Their times do: three ran at once, and most took longer than the whole program alone. The 56 experiments took 1760 s of process time, about 10 minutes.
 
-**3. RADV gives instructions, registers, spills and an estimated latency with no GPU.** It compiled 58 compute entries of the engine in `typeshade/radiance` in 2.4 s in total, in a Linux container.
+**3. RADV gives instructions, registers, spills and an estimated latency with no GPU.** It compiled 60 compute entries of the engine in `typeshade/radiance`. The compiles took 1.2 s, and the whole script 2.4 s, in a Linux container. The SPIR-V came from Chromium on its SwiftShader adapter, so that adapter's features shaped it. `vis` and `atomicproof` need a feature that it lacks, and they are left out.
 
 **4. The driver already does most of what the optimizer does, on this corpus.** The prototype emitted `radiance` at `O0`, `O1` and `O2` and compiled 60 compute entries for `navi21`:
 
@@ -100,11 +104,11 @@ All of these are **facts** of 2026-12-28 (KST). The Windows runs used a GitHub `
 | Estimated latency            | 1018612 | 1027740 | 1022890 |
 | Estimated inverse throughput |  900864 |  909967 |  883983 |
 
-- 40 of the 60 entries have the same estimated latency at `O0` and `O2`, 9 are better and 11 are worse. On `navi31` the counts are 40, 8 and 12.
-- `gi.mean` gains most: 1102 to 606 instructions. `licm` moves `textureDimensions` and a `log2` out of a loop of 256 turns, and RADV does not do that.
-- `etcenc.etc2rgb` loses: 39% fewer instructions, and 4% more estimated latency.
+- 40 of the 60 entries have the same estimated latency at `O0` and `O2`, 9 are better and 11 are worse. Only 3 are better and 6 are worse by more than 1%. On `navi31` the counts are 40, 8 and 12.
+- `gi.mean` gains most: 1102 to 606 instructions, and more inverse throughput than the whole sum gains. `licm` moves `textureDimensions` and a `log2` out of a loop of 256 turns, and the `O0` result does not show that RADV did it.
+- `etcenc.etc2rgb` is **unresolved**: 39% fewer instructions, and 4% more estimated latency. Its branches fall from 331 to 87. The two forms may hold different loops, and the model then compares known turns with assumed ones.
 
-**5. FXC takes longer than DXC.** Dawn created 63 compute pipelines of `radiance` in 23.9 s with DXC turned off. With DXC it created 70 in 6.8 s. `sand.bake` took 10.5 s against 1.2 s.
+**5. FXC takes longer than DXC.** Dawn created the 63 compute pipelines of `radiance` that both can hold in 23.9 s with DXC turned off, and in 6.3 s with DXC. FXC was faster on 20 of them. Each configuration ran once. `sand.bake` took 10.5 s against 1.2 s.
 
 ### What the prototype did not show
 
@@ -113,13 +117,15 @@ All of these are **facts** of 2026-12-28 (KST). The Windows runs used a GitHub `
 - **Fragment and vertex entries on RADV**, except one small program. `mesh`, the largest file of `radiance`, has no compute entry.
 - **The label of the "DXC turned off" run.** The prototype set Dawn's switch, and did not read back which compiler ran.
 - **The instructions of DXC.** Only its times were read.
+- **Emptying a function on RADV.** It ran on FXC only.
+- **An author's name for each function.** The experiment edited ANGLE's HLSL. Its rows include functions that TypeShade made (`_f2i`, `_flow12_shared`), and a function that TypeShade inlined has no row. `ShipMaterial.shade` and `Terrain.shade`, the two largest of `typeshade explain`, are such functions.
 
 ### What follows
 
 These are **inferences** from facts 1 to 4:
 
-- An optimizer pass should be judged by a driver's result. Emitted characters and instruction counts alone are not enough, as `etcenc` shows.
-- The gain is in what a driver cannot do: a texture query in a loop, a function that is inlined 51 times, and facts that only TypeShade knows.
+- A driver's counts are a useful check of an optimizer pass. The estimated latency is not one until it is compared with a GPU, as `etcenc` shows.
+- The gain is in what a driver does not do by itself, such as a texture query in a loop, and in facts that only TypeShade knows.
 - The gate belongs on `radv`, because the CI runners are Linux.
 
 ### Alternatives
@@ -130,13 +136,13 @@ These are **inferences** from facts 1 to 4:
 - **`malioc`.** The best answer for phones. The terms for use in CI were not confirmed, so it waits.
 - **Mesa's other compilers** (Intel, Adreno, Mali). Not tried. They could join later as further names.
 - **A range analysis that removes the wrappers of a checked division and conversion** (issue #2638, item 3). It is an optimization with its own proof, and not a report. The gate would measure it.
-- **A line for each instruction.** FXC can print source lines, but they are lines of ANGLE's HLSL. Emptying functions needs no map.
+- **A line for each instruction.** FXC can print source lines, but they are lines of ANGLE's HLSL. Emptying functions in the IR, before the inliner, would need no map. That form was not tried.
 
 ## Owner's decisions
 
 - OD-3: the author writes nothing new in a shader. What the numbers show is work for the compiler first.
 - OD-6: nothing is released, so the option and the JSON can still change.
-- OD-13: a missing compiler, a refused target and an unknown number are each named.
+- OD-13 concerns language forms. The report follows its last part by analogy: a missing compiler, a refused target and an unknown number are each named.
 - OD-14: `--driver` and its three values are names that an author types, so the owner sees them first (Question 1).
 - OD-21: the work is done by a command and in CI, never in the browser of a user.
 
@@ -154,9 +160,9 @@ Not applicable: the proposal adds no author-facing name of the language, no rule
 
 ### Milestones, one pull request each
 
-1. **M1.** The gate on `radv`, with the compute entries of the examples. No author-facing change.
+1. **M1.** The gate on `radv`, with the compute and the fragment entries of the examples, and a scheduled job on Windows that times the FXC links. No author-facing change. Of the examples, 15 files hold a compute entry and 96 a fragment entry, so compute alone would miss most of them, and `radv` alone would miss fact 1.
 2. **M2.** `--driver radv` and `--driver fxc`, with the counts and the compile time.
-3. **M3.** "Without the body of", for both.
+3. **M3.** The experiment that empties functions, as an option of its own. A prototype comes first: it empties functions in the IR before the inliner, and shows that each row has an author's name. If it cannot, M3 is dropped.
 4. **M4.** `--driver dxc`.
 
 Separate work, not part of this proposal: a fix that makes `capsule-corp-namek-class` link faster, and a look at the 11 entries that `O2` makes worse.
@@ -173,19 +179,34 @@ Separate work, not part of this proposal: a fix that makes `capsule-corp-namek-c
 
 - **Dependencies.** The prototype took the driver's input from Chromium (Dawn's `dump_shaders`, and `WEBGL_debug_shaders`). A published command cannot ask every author for Playwright. M2 must find another way to run Tint and ANGLE, or name a browser as a requirement. This is **not resolved**.
 - **RADV.** `RADV_FORCE_FAMILY` is a variable for Mesa's developers, and a new Mesa version changes the counts. The gate therefore pins the version.
+- **The experiment of M3.** About 10 minutes for the example above. It needs a choice of functions or a limit.
 - **Bundle size.** None expected: only `src/cli/` and `scripts/` change.
-- **Time in CI.** 58 entries took 2.4 s in RADV. The emit and the start of Chromium come on top and were not measured apart.
+- **Time in CI.** 60 entries took 2.4 s with RADV's script. The emit and the start of Chromium come on top and were not measured apart.
 - **Duration of the work.** Not estimated.
 
 ### Questions for the owner
 
 1. **Is `--driver radv|fxc|dxc` the name?** Recommendation: yes. The other choice is a subcommand of its own, and an author then learns a second word for one report.
-2. **May the report show a compile time when the author asks for a driver?** Recommendation: yes, with "on this machine". Without it, the 22 s of the example above cannot be shown.
-3. **Is M1 the start, before any author-facing work?** Recommendation: yes. It serves the optimizer at once, and the open question on dependencies does not hold it.
+2. **May the report show a compile time when the author asks for a driver?** Recommendation: yes, with "on this machine". Without it, the 22 s of the example above cannot be shown. There is a tension with principle 2 of `docs/dx.md`: "The generated code is never the explanation." A driver's count measures generated code. Change 0211 settled the same tension for characters: the report uses the count as a measure, and shows no generated text or name.
+3. **Is M1 the start, before any author-facing work?** Recommendation: yes. It serves the optimizer at once, and the open question on dependencies does not hold it. Questions 1 and 2 can wait until that question has an answer.
 
 ### Independent review record
 
-Not done yet. The proposal is not ready for the owner's decision until this record is filled.
+Reviewer: an agent that did not write the proposal. Date: 2026-12-28, KST. Revision: the first draft of this file in PR #3324. Verdict: not ready until findings 1 to 5 are fixed.
+The author recomputed the numbers of findings 2 and 4 to 8 from the raw data, and each one holds. The reviewer has not read this revision.
+
+| #   | Finding                                                                            | Answer                                                    |
+| --- | ---------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| 1   | Blocking. The sample hid three rows above `hash12`, and the method shows no cause. | Fixed: the rows are shown, and a row is a candidate.      |
+| 2   | Blocking. The 56 experiments cost about 10 minutes, and the text did not say so.   | Fixed: stated, and M3 is an option of its own.            |
+| 3   | Blocking. No path from the HLSL's functions to the author's names was shown.       | Open: stated, and M3 depends on a prototype.              |
+| 4   | Blocking. The loss of `etcenc` may come from the model.                            | Fixed: unresolved, and the gate does not use the latency. |
+| 5   | Blocking. M1 would not see the slow link of fact 1.                                | Fixed: fragment entries, and a scheduled FXC job.         |
+| 6   | "9 better, 11 worse" counts noise.                                                 | Fixed: the counts above 1% are given.                     |
+| 7   | Fact 5 compared two different sets.                                                | Fixed: the 63 shared pipelines.                           |
+| 8   | 58 entries should be 60, and 2.4 s is the whole script.                            | Fixed.                                                    |
+| 9   | The source of the SPIR-V and the dropped modules were not named.                   | Fixed.                                                    |
+| 10  | The tension with principle 2 of `docs/dx.md` was not raised.                       | Fixed: in Question 2, and the sample labels its numbers.  |
 
 ### Approval and plan record
 
