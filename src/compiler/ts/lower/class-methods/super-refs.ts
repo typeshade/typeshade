@@ -4,6 +4,7 @@ import { isPropertyAccessExpression } from 'typescript/ast/is';
 import type { CollectedStruct } from '../../struct-model.js';
 import { nearestIn, type FoundStatic } from '../../class-names/static-member.js';
 import { emittedMemberName } from '../../class-names/member-names.js';
+import { isStaticArrow } from '../../structs/field-function.js';
 import { memberUses, type MemberUse } from './accessed-member.js';
 import type { MemberFunction } from './model.js';
 import { superFnName, MISSING_HALF } from './model.js';
@@ -55,10 +56,16 @@ export function eachSuperRef(node: Node, f: (ref: SuperRef) => void): void {
   walk(node);
 }
 
+const namesThis = (node: Node): boolean =>
+  node.kind === SyntaxKind.ThisKeyword ||
+  node.kind === SyntaxKind.SuperKeyword ||
+  (node.forEachChild((n) => namesThis(n) || undefined) ?? false);
+
 interface SuperMember {
   readonly node: MemberFunction;
   readonly owner: string;
   readonly fnName: string;
+  readonly isHidden?: boolean;
 }
 
 type SuperTarget =
@@ -92,7 +99,18 @@ export function superTargetOf(
     : levels;
   for (const level of reached) {
     const replacedStatic = isStatic ? replacedStaticAt(level, ref.member, from) : undefined;
-    if (replacedStatic !== undefined) return { replacedStatic };
+    if (replacedStatic !== undefined) {
+      const arrow = membersAt(level, ref.member, true).find(
+        (m) => isStaticArrow(m) && !namesThis(m),
+      );
+      if (arrow === undefined || ref.kind !== 'method') return { replacedStatic };
+      const named = superFnName(
+        target,
+        superOwnerName(level, arrow),
+        emittedMemberName(ref.member),
+      );
+      return { node: arrow, owner: level.struct.decl.name, fnName: named, isHidden: true };
+    }
     const found = membersAt(level, ref.member, isStatic).filter(
       (m) => (accessorHalf(m) === undefined) === (ref.kind === 'method'),
     );

@@ -3,6 +3,7 @@ import { isPropertyDeclaration } from 'typescript/ast/is';
 import { bodiesOf } from '../../class-names/class-bodies.js';
 import { isStaticMember } from '../../class-names/member-modifiers.js';
 import { writtenMemberName } from '../../class-names/member-names.js';
+import { staticIn } from '../../class-names/static-member.js';
 import { writtenStaticFields } from '../../class-names.js';
 import { mergedConstant } from '../../class-names/static-fields.js';
 import { mixinShown } from '../../mixins.js';
@@ -86,7 +87,11 @@ export function replacedStaticAt(
   }
   const mixin = `the mixin "${mixinShown(body)}"`;
   const bodies = bodiesOf(struct);
-  if (bodies.slice(0, bodies.indexOf(body)).some((b) => declaresNamed(b, member))) {
+  if (
+    bodies
+      .slice(0, bodies.indexOf(body))
+      .some((b) => declaresNamed(b, member) || staticIn(b, member) !== undefined)
+  ) {
     return (
       `${mixin}, and a declaration over the mixin replaces it. A shader keeps one static of a ` +
       `name here, so there is no value of the mixin to reach. Rename one of them.`

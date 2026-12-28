@@ -1,8 +1,9 @@
 import type { PropertyAccessExpression, PropertyDeclaration, SourceFile } from 'typescript/ast';
-import { isClassLikeDeclaration, isIdentifier } from 'typescript/ast/is';
+import { isClassLikeDeclaration } from 'typescript/ast/is';
 import { keywordAccessOf } from '../class-names/member-modifiers.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { checkKeywordAccess } from '../lower/class-access/checks.js';
+import { staticOwnerOf } from '../lower/static-field-access.js';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import { emittedMemberName } from '../class-names/member-names.js';
 import { emittedNameOf } from '../declared-name.js';
@@ -63,9 +64,8 @@ export function heldMemberAt(
   if (member !== undefined && holders.get(sourceFile)?.has(member) === true) {
     return emittedCallee(scope, member);
   }
-  const on = node.expression;
-  if (!isIdentifier(on) || scope.resolve(on.text) !== undefined) return undefined;
-  return heldStatic(scope.declaredName(on.text) ?? on.text, node.name.text, sourceFile, scope);
+  const owner = staticOwnerOf(node.expression, scope);
+  return owner === undefined ? undefined : heldStatic(owner, node.name.text, sourceFile, scope);
 }
 
 export function heldStatic(

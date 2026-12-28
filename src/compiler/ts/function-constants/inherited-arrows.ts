@@ -26,7 +26,9 @@ export function shareInheritedArrows(
         if (!isMethodDeclaration(member) && !isPropertyDeclaration(member)) continue;
         if (!isStaticMember(member)) continue;
         const written = writtenMemberName(member.name);
-        if (written === undefined || nearestStatic(chain, written)?.struct !== owner) continue;
+        if (written === undefined || nearestStatic(chain, written)?.body !== member.parent) {
+          continue;
+        }
         if (owner === struct || !isPropertyDeclaration(member)) continue;
         if (member.initializer === undefined || !isStaticArrow(writtenUnder(member.initializer))) {
           continue;

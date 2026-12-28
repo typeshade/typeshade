@@ -22,7 +22,7 @@ import { mathDeclarationOf } from './math-binding.js';
 import { writtenStaticFields } from './class-names.js';
 import { emittedMemberName, writtenMemberName } from './class-names/member-names.js';
 import { holdsFunction } from './class-names/method-shape.js';
-import { staticFieldsOf } from './class-names/static-chain.js';
+import { staticFieldsOf } from './class-names/own-static-fields.js';
 import { emittedClassName, shadowedStaticFields } from './class-names/static-fields.js';
 import { isTopLevelConst } from './module-names.js';
 import { staticConstName } from './static-const-name.js';

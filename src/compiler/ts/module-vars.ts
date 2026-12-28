@@ -49,7 +49,7 @@ import { staticConstName } from './static-const-name.js';
 import { writtenStaticFields } from './class-names.js';
 import { emittedMemberName, writtenMemberName } from './class-names/member-names.js';
 import { holdsFunction } from './class-names/method-shape.js';
-import { staticFieldsOf } from './class-names/static-chain.js';
+import { staticFieldsOf } from './class-names/own-static-fields.js';
 import { namedClassesOf, shadowedStaticFields } from './class-names/static-fields.js';
 import { setModuleClasses } from './context/class-tables.js';
 import type { CollectedStruct } from './struct-model.js';

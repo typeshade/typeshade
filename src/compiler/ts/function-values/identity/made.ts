@@ -14,7 +14,8 @@ import {
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { isStaticMember } from '../../class-names/member-modifiers.js';
-import type { Origin } from './origin.js';
+import { mixinClassOf, returnedClass } from '../../mixins.js';
+import type { Origin, WrittenOrigin } from './origin.js';
 
 const isBody = (n: Node): boolean =>
   isArrowFunction(n) ||
@@ -33,8 +34,19 @@ function bodyAround(node: Node): Node | undefined {
   return undefined;
 }
 
+function isMadeOnce({ node, application }: WrittenOrigin): boolean {
+  const around = bodyAround(node);
+  if (around === undefined) return true;
+  return (
+    application !== undefined &&
+    bodyAround(application) === undefined &&
+    isFunctionDeclaration(around) &&
+    returnedClass(around) === mixinClassOf(application)
+  );
+}
+
 export const madeByABody = (origin: Origin): boolean =>
-  origin.kind === 'method' || (origin.kind === 'written' && bodyAround(origin.node) !== undefined);
+  origin.kind === 'method' || (origin.kind === 'written' && !isMadeOnce(origin));
 
 function nameOfBody(body: Node): string | undefined {
   if (isPropertyDeclaration(body) || isConstructorDeclaration(body)) {

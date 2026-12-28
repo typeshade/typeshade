@@ -13,6 +13,7 @@ import {
 import { bodiesOf } from '../../class-names/class-bodies.js';
 import { isStaticMember } from '../../class-names/member-modifiers.js';
 import { writtenMemberName } from '../../class-names/member-names.js';
+import { isStaticRead } from '../../class-names/static-reads.js';
 import { isAccessorKind, nearestIn, type FoundStatic } from '../../class-names/static-member.js';
 import {
   exportedNames,
@@ -82,6 +83,7 @@ function thisReads(node: Node, into: { at: Node; name: string }[]): void {
 }
 
 export function mixinThisCollisions(chain: readonly CollectedStruct[]): MemberCollision[] {
+  const cls = chain[0]?.classNode;
   const bodies = chain.flatMap(bodiesOf);
   const mixins: readonly ClassExpression[] = chain[0]?.mixins ?? [];
   const nearest = (from: number, name: string): ClassLikeDeclaration | undefined =>
@@ -91,6 +93,7 @@ export function mixinThisCollisions(chain: readonly CollectedStruct[]): MemberCo
       if (!isPropertyDeclaration(m) || !isStaticMember(m) || m.initializer === undefined) return [];
       const written = writtenMemberName(m.name);
       if (written === undefined || nearest(0, written) !== mixin) return [];
+      if (cls === undefined || !isStaticRead(cls, mixin, written)) return [];
       const reads: { at: Node; name: string }[] = [];
       thisReads(m.initializer, reads);
       return reads.flatMap(({ at, name }) => {

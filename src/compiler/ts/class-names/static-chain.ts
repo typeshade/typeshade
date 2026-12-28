@@ -8,7 +8,6 @@ import type {
   Expression,
   Node,
   PropertyAccessExpression,
-  PropertyDeclaration,
 } from 'typescript/ast';
 import {
   isCallExpression,
@@ -17,7 +16,6 @@ import {
   isIdentifier,
   isParameterDeclaration,
   isPropertyAccessExpression,
-  isPropertyDeclaration,
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { declarationOf } from '../lower/closures.js';
@@ -25,18 +23,21 @@ import { namespaceMemberOf } from '../file-function.js';
 import { mixinClassOf } from '../mixins.js';
 import { nodeRunTable } from '../source-file/run-state.js';
 import { heritageTarget } from '../syntax/heritage-target.js';
-import { isStaticMember } from './member-modifiers.js';
-import { writtenMemberName } from './member-names.js';
-import { isAccessorKind, nearestIn, staticsIn } from './static-member.js';
+import { isAccessorKind, nearestIn } from './static-member.js';
 
 type Target = Expression | EntityName;
+
+interface Applied {
+  readonly body: ClassLikeDeclaration;
+  readonly call?: CallExpression;
+}
 
 const baseTarget = (cls: ClassLikeDeclaration): Target | undefined => {
   const base = cls.heritageClauses?.find((c) => c.token === SyntaxKind.ExtendsKeyword)?.types[0];
   return base && heritageTarget(base);
 };
 
-const named = (target: Target): Node | undefined =>
+export const classNamed = (target: Target): Node | undefined =>
   isIdentifier(target)
     ? declarationOf(target)
     : isPropertyAccessExpression(target)
@@ -45,20 +46,20 @@ const named = (target: Target): Node | undefined =>
 
 function mixinBase(body: ClassLikeDeclaration, call: CallExpression): Target | undefined {
   const target = baseTarget(body);
-  const decl = target && named(target);
+  const decl = target && classNamed(target);
   return decl !== undefined && isParameterDeclaration(decl) ? call.arguments[0] : target;
 }
 
-function addBodies(target: Target | undefined, into: ClassLikeDeclaration[]): void {
+function addBodies(target: Target | undefined, into: Applied[]): void {
   if (target === undefined) return;
   if (isCallExpression(target)) {
     const body = mixinClassOf(target);
-    if (body === undefined || into.includes(body)) return;
-    into.push(body);
+    if (body === undefined || into.some((a) => a.body === body)) return;
+    into.push({ body, call: target });
     addBodies(mixinBase(body, target), into);
     return;
   }
-  const decl = named(target);
+  const decl = classNamed(target);
   if (decl === undefined) return;
   if (isVariableDeclaration(decl)) {
     if (decl.initializer !== undefined && isCallExpression(decl.initializer)) {
@@ -66,21 +67,35 @@ function addBodies(target: Target | undefined, into: ClassLikeDeclaration[]): vo
     }
     return;
   }
-  if (!isClassLikeDeclaration(decl) || into.includes(decl)) return;
-  into.push(decl);
+  if (!isClassLikeDeclaration(decl) || into.some((a) => a.body === decl)) return;
+  into.push({ body: decl });
   addBodies(baseTarget(decl), into);
 }
 
-const chains = nodeRunTable<ClassLikeDeclaration, readonly ClassLikeDeclaration[]>();
+interface Chain {
+  readonly applied: readonly Applied[];
+  readonly bodies: readonly ClassLikeDeclaration[];
+}
 
-export function staticBodies(cls: ClassLikeDeclaration): readonly ClassLikeDeclaration[] {
+const chains = nodeRunTable<ClassLikeDeclaration, Chain>();
+
+function chainOf(cls: ClassLikeDeclaration): Chain {
   const had = chains.get(cls);
   if (had !== undefined) return had;
-  const out: ClassLikeDeclaration[] = [cls];
-  addBodies(baseTarget(cls), out);
-  chains.set(cls, out);
-  return out;
+  const applied: Applied[] = [{ body: cls }];
+  addBodies(baseTarget(cls), applied);
+  const chain = { applied, bodies: applied.map((a) => a.body) };
+  chains.set(cls, chain);
+  return chain;
 }
+
+export const staticBodies = (cls: ClassLikeDeclaration): readonly ClassLikeDeclaration[] =>
+  chainOf(cls).bodies;
+
+export const applicationHolding = (
+  cls: ClassLikeDeclaration | undefined,
+  body: Node,
+): CallExpression | undefined => cls && chainOf(cls).applied.find((a) => a.body === body)?.call;
 
 export const classHolding = (
   bodies: readonly ClassLikeDeclaration[],
@@ -91,28 +106,8 @@ export const classHolding = (
     .reverse()
     .find(isClassDeclaration);
 
-export function staticFieldsOf(cls: ClassDeclaration): readonly PropertyDeclaration[] {
-  const bodies = staticBodies(cls);
-  const end = bodies.findIndex((b, i) => i > 0 && isClassDeclaration(b));
-  const own = bodies.slice(0, end < 0 ? bodies.length : end);
-  const isHidden = (at: number, written: string | undefined): boolean =>
-    written === undefined ||
-    own.slice(0, at).some((nearer) => staticsIn(nearer, written).length > 0);
-  return own
-    .map((body, at) =>
-      body.members.filter(
-        (m): m is PropertyDeclaration =>
-          isPropertyDeclaration(m) &&
-          isStaticMember(m) &&
-          (at === 0 || !isHidden(at, writtenMemberName(m.name))),
-      ),
-    )
-    .reverse()
-    .flat();
-}
-
 export function readsInheritedAccessor(access: PropertyAccessExpression): boolean {
-  const cls = named(access.expression);
+  const cls = classNamed(access.expression);
   return (
     cls !== undefined &&
     isClassDeclaration(cls) &&

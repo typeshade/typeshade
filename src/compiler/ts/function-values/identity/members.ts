@@ -1,8 +1,8 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
-import type { SourceFile } from 'typescript/ast';
+import type { Node, SourceFile } from 'typescript/ast';
 import { fileRunTable } from '../../source-file/run-state.js';
 import { functionValueMembers } from '../state.js';
-import type { Origin } from './origin.js';
+import type { Origin, WrittenOrigin } from './origin.js';
 
 export type Identity = number;
 
@@ -15,6 +15,7 @@ interface Tables {
   readonly members: Map<string, Origin | undefined>;
   readonly ids: Map<unknown, Identity>;
   readonly origins: Origin[];
+  readonly applied: Map<Node, Map<Node, object>>;
 }
 
 const tables = fileRunTable<Tables>();
@@ -24,6 +25,7 @@ function tablesOf(sourceFile: SourceFile): Tables {
     members: new Map(),
     ids: new Map(),
     origins: [],
+    applied: new Map(),
   };
   tables.set(sourceFile, have);
   return have;
@@ -48,10 +50,20 @@ export function memberOrigin(
   return tablesOf(sourceFile).members.get(memberKey(structName, name));
 }
 
+function writtenKey(sourceFile: SourceFile, { node, application }: WrittenOrigin): unknown {
+  if (application === undefined) return node;
+  const { applied } = tablesOf(sourceFile);
+  const byNode = applied.get(application) ?? new Map<Node, object>();
+  applied.set(application, byNode);
+  const key = byNode.get(node) ?? {};
+  byNode.set(node, key);
+  return key;
+}
+
 export function identityOf(sourceFile: SourceFile, origin: Origin): Identity {
   const { ids, origins } = tablesOf(sourceFile);
   const key = origin.kind === 'method' ? `method ${origin.name}` : origin;
-  const stable = origin.kind === 'written' ? origin.node : key;
+  const stable = origin.kind === 'written' ? writtenKey(sourceFile, origin) : key;
   const had = ids.get(stable);
   if (had !== undefined) return had;
   const id = origins.push(origin) - 1;

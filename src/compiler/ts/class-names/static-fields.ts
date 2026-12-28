@@ -14,7 +14,7 @@ import {
 } from 'typescript/ast/is';
 import { writtenMemberName, emittedMemberName } from './member-names.js';
 import { isStaticMember } from './member-modifiers.js';
-import { staticFieldsOf } from './static-chain.js';
+import { staticFieldsOf } from './own-static-fields.js';
 import { eachNamespaceStatement } from '../namespaces.js';
 import { emittedNameOf, namespaceBeside, valueDeclaredIn } from '../declared-name.js';
 import { staticConstName } from '../static-const-name.js';

@@ -16,24 +16,29 @@ import {
   isVariableDeclaration,
   isVariableDeclarationList,
 } from 'typescript/ast/is';
-import { staticBodies } from '../../class-names/static-chain.js';
+import { applicationHolding, staticBodies } from '../../class-names/static-chain.js';
 import { nearestIn } from '../../class-names/static-member.js';
 import { namespaceBeside, valueDeclaredIn } from '../../declared-name.js';
 import { declarationNamed, functionAround } from '../../lower/closures.js';
+import { originAt, type WrittenOrigin } from './origin.js';
 import { unwrapped } from './unwrapped.js';
 
 export type ThisClass = () => ClassLikeDeclaration | undefined;
 
 export type Member =
-  | { readonly kind: 'function'; readonly at: Node; readonly node: Node }
+  | { readonly kind: 'function'; readonly at: Node; readonly origin: WrittenOrigin }
   | { readonly kind: 'private'; readonly at?: Node };
 
 function heldAt(at: Node | undefined, seen: Set<Node>): Member | undefined {
-  const node = at && functionAt(at, seen);
-  return node && { kind: 'function', at: at!, node };
+  const origin = at && functionAt(at, seen);
+  return origin && { kind: 'function', at: at!, origin };
 }
 
+const isInside = (node: Node, outer: Node): boolean =>
+  node.pos >= outer.pos && node.end <= outer.end && node.getSourceFile() === outer.getSourceFile();
+
 function staticOf(
+  cls: ClassLikeDeclaration,
   bodies: readonly ClassLikeDeclaration[],
   name: string,
   seen: Set<Node>,
@@ -43,10 +48,15 @@ function staticOf(
   if (name.startsWith('#') && found.body !== bodies[0]) return { kind: 'private', at: bodies[0]! };
   if (found.kind === 'merged') return heldAt(found.declared[0], seen);
   const method = found.declared.find((m) => isMethodDeclaration(m) && m.body !== undefined);
-  if (method !== undefined) return { kind: 'function', at: method, node: method };
+  const application = applicationHolding(cls, found.body);
+  if (method !== undefined) {
+    return { kind: 'function', at: method, origin: originAt(method, application) };
+  }
   const field = found.declared.find(isPropertyDeclaration);
-  const node = field?.initializer && constantFunction(field.initializer, seen);
-  return node && { kind: 'function', at: field!, node };
+  const held = field?.initializer && constantFunction(field.initializer, seen);
+  if (held === undefined) return undefined;
+  const origin = isInside(held.node, found.body) ? originAt(held.node, application) : held;
+  return { kind: 'function', at: field!, origin };
 }
 
 function memberOf(
@@ -57,17 +67,19 @@ function memberOf(
 ): Member | undefined {
   if (on.kind === SyntaxKind.ThisKeyword) {
     const cls = self();
-    return cls && staticOf(staticBodies(cls), name, seen);
+    return cls && staticOf(cls, staticBodies(cls), name, seen);
   }
   if (on.kind === SyntaxKind.SuperKeyword) {
     let at: Node | undefined = on.parent;
     while (at !== undefined && !isClassLikeDeclaration(at)) at = at.parent;
-    return at && staticOf(staticBodies(at).slice(1), name, seen);
+    return at && staticOf(at, staticBodies(at).slice(1), name, seen);
   }
   const owner = ownerOf(on, self, seen);
   if (owner === undefined) return undefined;
   if (isModuleDeclaration(owner)) return heldAt(valueDeclaredIn(owner, name), seen);
-  return isClassLikeDeclaration(owner) ? staticOf(staticBodies(owner), name, seen) : undefined;
+  return isClassLikeDeclaration(owner)
+    ? staticOf(owner, staticBodies(owner), name, seen)
+    : undefined;
 }
 
 function ownerOf(on: Expression, self: ThisClass, seen: Set<Node>): Node | undefined {
@@ -89,11 +101,11 @@ export function memberRead(
   return memberOf(access.expression, access.name.text, self, seen);
 }
 
-function functionAt(decl: Node, seen: Set<Node>): Node | undefined {
+function functionAt(decl: Node, seen: Set<Node>): WrittenOrigin | undefined {
   if (seen.has(decl)) return undefined;
   seen.add(decl);
   if (isFunctionDeclaration(decl)) {
-    return decl.body && !decl.modifiers?.some(isDecorator) ? decl : undefined;
+    return decl.body && !decl.modifiers?.some(isDecorator) ? originAt(decl) : undefined;
   }
   if (!isVariableDeclaration(decl) || functionAround(decl) !== undefined) return undefined;
   const list = decl.parent;
@@ -101,9 +113,9 @@ function functionAt(decl: Node, seen: Set<Node>): Node | undefined {
   return decl.initializer && constantFunction(decl.initializer, seen);
 }
 
-function constantFunction(x: Expression, seen: Set<Node>): Node | undefined {
+function constantFunction(x: Expression, seen: Set<Node>): WrittenOrigin | undefined {
   const at = unwrapped(x);
-  if (isArrowFunction(at) || isFunctionExpression(at)) return at;
+  if (isArrowFunction(at) || isFunctionExpression(at)) return originAt(at);
   return declaredFunction(at, () => undefined, seen);
 }
 
@@ -111,12 +123,12 @@ export function declaredFunction(
   x: Expression,
   self: ThisClass,
   seen: Set<Node> = new Set(),
-): Node | undefined {
+): WrittenOrigin | undefined {
   if (isIdentifier(x)) {
     const decl = declarationNamed(x.text, x);
     return decl && functionAt(decl, seen);
   }
   if (!isPropertyAccessExpression(x)) return undefined;
   const found = memberRead(x, self, seen);
-  return found?.kind === 'function' ? found.node : undefined;
+  return found?.kind === 'function' ? found.origin : undefined;
 }

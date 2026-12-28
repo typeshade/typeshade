@@ -83,8 +83,10 @@ export function effectiveMembers(
       const written = writtenMemberName(memberNameOf(m));
       if (written === undefined) continue;
       const isStatic = isStaticMember(m);
-      if (isStatic && !isPrivateName(written) && nearestStatic(chain, written)?.struct !== owner)
-        continue;
+      if (isStatic && !isPrivateName(written)) {
+        const nearest = nearestStatic(chain, written);
+        if (nearest?.struct !== owner || nearest.kind === 'merged') continue;
+      }
       const half = accessorHalf(m);
       const key = `${isStatic ? 'static ' : ''}${half !== undefined ? 'accessor ' : ''}${written}`;
       const holder = taken.get(key);
@@ -169,7 +171,7 @@ export function effectiveMembers(
         if (ref.kind === 'get') take({ kind: 'method', member: ref.member });
         return;
       }
-      if (isStaticArrow(found.node)) {
+      if (isStaticArrow(found.node) && found.isHidden !== true) {
         const shared = methodFnName(found.owner, emittedMemberName(ref.member));
         superMethods.set(superKey(ref), shared);
         return;

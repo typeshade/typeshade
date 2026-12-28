@@ -31,7 +31,8 @@ import {
   type KeywordAccess,
 } from './class-names/member-modifiers.js';
 import { enclosingClasses } from './class-names/private-owner.js';
-import { classHolding, staticBodies, staticFieldsOf } from './class-names/static-chain.js';
+import { classHolding, staticBodies } from './class-names/static-chain.js';
+import { staticFieldsOf } from './class-names/own-static-fields.js';
 import { staticIn } from './class-names/static-member.js';
 import { staticThisMember } from './class-names/static-this.js';
 import { heritageTarget } from './syntax/heritage-target.js';

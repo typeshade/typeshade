@@ -102,6 +102,24 @@ class B extends A { ${M} }`,
   });
 });
 
+describe('a static method of a mixin is one function for each application', () => {
+  const mixin =
+    'type Ctor = new (...args: any[]) => object;\n' +
+    'function Mix<T extends Ctor>(S: T) { return class extends S { static m(a: f32): f32 { return a; } }; }\n' +
+    'class P { x: f32 = 0.; static m: F = f; }\n';
+  const two = `${mixin}class B extends Mix(P) {}\nclass C extends B {}\nclass D extends Mix(P) {}`;
+  it('the one of one application is equal to itself, also held and in a subclass', () => {
+    holds(two, 'B.m === B.m', true);
+    holds(two, 'C.m === B.m', true);
+    holds(two, 'k === B.m', true, 'let k = B.m;');
+    holds(two, 'B.m === f', false);
+  });
+  it('those of two applications differ', () => {
+    holds(two, 'B.m === D.m', false);
+    holds(two, 'k === D.m', false, 'let k = C.m;');
+  });
+});
+
 describe('a name of a namespace reads the member TypeScript reads', () => {
   const twice = 'namespace N { const q = f; }\nnamespace N { export const q = h; }';
   it('only an exported member answers N.q from outside', () => {
