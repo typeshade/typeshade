@@ -180,8 +180,10 @@ export function secondNameOf(
   }
   const mutable = !isConst;
   try {
-    if (plain) scope.defineAlias(name, target!);
-    else scope.define({ kind: 'local', name, type, mutable });
+    if (plain) {
+      scope.defineAlias(name, target!);
+      scope.bindDeclaration(decl, target!);
+    } else scope.define({ kind: 'local', name, type, mutable });
   } catch (e) {
     pushDiag(
       diagnostics,

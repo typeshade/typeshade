@@ -1,3 +1,4 @@
+import { keepInlinedScope } from '../../../core/ir/scoped-names.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 
 export function rewriteSpans(
@@ -15,8 +16,8 @@ export function rewriteSpans(
     const o = value as Record<string, unknown>;
     for (const k of Object.keys(o)) {
       const v = o[k];
-      if ((k === 'span' || k === 'nameSpan') && isSourceSpan(v)) {
-        o[k] = rewrite(v);
+      if ((k === 'span' || k === 'nameSpan' || k === 'clause') && isSourceSpan(v)) {
+        o[k] = keepInlinedScope(v, rewrite(v));
         continue;
       }
       visit(v);

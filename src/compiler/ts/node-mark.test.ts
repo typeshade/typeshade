@@ -66,6 +66,6 @@ export function f(a: f32): f32 {
       for (const key of Reflect.ownKeys(value)) walk(Reflect.get(value, key));
     };
     walk(compile(source).module);
-    expect([...kinds].sort()).toEqual(['Array', 'Map', 'Object']);
+    expect([...kinds].sort()).toEqual(['Array', 'Object']);
   });
 });
