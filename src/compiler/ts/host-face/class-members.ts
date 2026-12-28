@@ -3,6 +3,7 @@ import type {
   AccessorDeclaration,
   ArrowFunction,
   ClassDeclaration,
+  ClassElement,
   FunctionExpression,
   Node,
   SignatureDeclaration,
@@ -53,12 +54,13 @@ export function classChain(cls: ClassDeclaration): ClassDeclaration[] {
   return out;
 }
 
-const hidesStatic = (cls: ClassDeclaration, written: string): boolean =>
-  classChain(cls)
-    .slice(1)
-    .some((above) =>
-      staticsIn(above, written).some((x) => !isPropertyDeclaration(x) && !isPrivateName(written)),
-    );
+function hidesStatic(cls: ClassDeclaration, m: ClassElement, written: string): boolean {
+  if (!isPropertyDeclaration(m) || !isStaticMember(m) || isPrivateName(written)) return false;
+  const hidden = classChain(cls)
+    .flatMap((above) => staticsIn(above, written))
+    .find((x) => !isPropertyDeclaration(x));
+  return hidden !== undefined && !(isMethodDeclaration(hidden) && holdsFunction(m));
+}
 
 const isGenericMember = (f: SignatureDeclaration): boolean =>
   (f.typeParameters?.length ?? 0) > 0 &&
@@ -149,8 +151,7 @@ export function classMembers(
       const accessor = isGetAccessorDeclaration(m) || isSetAccessorDeclaration(m);
       const holder = isPropertyDeclaration(m) && holdsFunction(m) && !isStatic;
       if (!isMethodDeclaration(m) && !accessor && !holder) {
-        const data = isStatic && isPropertyDeclaration(m) && !holdsFunction(m);
-        if (data && !seen.has(`static ${written}`) && hidesStatic(cls, written)) {
+        if (!seen.has(`static ${written}`) && hidesStatic(cls, m, written)) {
           seen.add(`static ${written}`);
           const reason = REASON.staticData(name, written);
           out.push({ kind: 'accessor', name: written, static: true, abstract: false, reason });

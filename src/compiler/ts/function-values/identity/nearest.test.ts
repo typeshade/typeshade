@@ -22,27 +22,23 @@ const holds = (decls: string, expression: string, want: boolean, before = ''): v
   takesAsTypeScript(program(decls, expression, before), 'run', [], want ? 1 : 0);
 };
 
-const F = '(p1: f32) => f32';
-const unsupported = (why: string): string =>
-  `Cannot === ${F}: ${why}. Comparing it is not supported yet (change 0221). Compare with a ` +
-  `function declared at the top of the file.`;
-const accessor = (name: string): string =>
-  unsupported(
-    `"${name}" reads a getter or a setter, and the compiler does not compare what one gives`,
-  );
 const early = (name: string): string =>
   `"${name}" is read before its declaration. Declare it above this line.`;
 
 describe('a static accessor is not read past to another member', () => {
   const getter = `${A}class B extends A { static get m(): F { return h; } }`;
-  const refused = (decls: string, expression: string, name: string, before = ''): void => {
-    bothRefuse(program(decls, expression, before), 'TS8002', accessor(name));
-  };
   it('a getter that hides an inherited method, read in each way', () => {
-    refused(getter, 'B.m === A.m', 'B.m');
-    refused(getter, 'B.m === h', 'B.m');
-    refused(`${getter}\nclass C extends B {}`, 'C.m === A.m', 'C.m');
-    refused(getter, 'x === A.m', 'B.m', 'const x = B.m;');
+    holds(getter, 'B.m === A.m', false);
+    holds(getter, 'B.m === h', true);
+    holds(`${getter}\nclass C extends B {}`, 'C.m === h', true);
+    holds(getter, 'x === A.m', false, 'const x = B.m;');
+    holds(getter, 'x === h', true, 'const x = B.m;');
+    holds(getter, '(run2(1.) ? B.m : f) === h', true, 'const run2 = (a: f32): bool => a > 0.;');
+  });
+  it('a static field that names the member of a subclass', () => {
+    const field = `${A}class B extends A { static m: F = h; }\nclass K { static z: F = B.m; }`;
+    holds(field, 'K.z === h', true);
+    holds(field, 'K.z === A.m', false);
   });
   it('a getter that hides nothing gives its function', () => {
     const plain = 'class S { static get g(): F { return f; } }\nclass T extends S {}';
@@ -58,15 +54,20 @@ class U extends T {}`;
     holds(two, 'T.g === S.g', false);
     holds(two, 'U.g === T.g', true);
   });
-  it('a setter with no getter', () => {
-    refused(`${A}class B extends A { static set m(v: F) {} }`, 'B.m === A.m', 'B.m');
+  it('a setter with no getter gives nothing to compare', () => {
+    bothRefuse(
+      program(`${A}class B extends A { static set m(v: F) {} }`, 'B.m === A.m'),
+      'TS8035',
+      '"B.m" has a setter and no getter, so there is nothing to read. Declare "get m()" beside ' +
+        'the setter.',
+    );
   });
   it('this.m in an inherited static method', () => {
-    refused(
+    holds(
       `class A { ${M} static t(): f32 { if (this.m === h) { return 1.; } return 0.; } }
 class B extends A { static get m(): F { return h; } }`,
-      'B.t() === 1.',
-      'this.m',
+      'B.t() === 1. && A.t() === 0.',
+      true,
     );
   });
 });

@@ -18,9 +18,11 @@ import {
   superReplacedKey,
 } from './model.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
+import { emittedNameOf } from '../../declared-name.js';
 import { nearestStatic } from '../../class-names/static-member.js';
 import { ancestorsOf, superKey, eachSuperRef, superTargetOf, type SuperRef } from './super-refs.js';
 import { bodyHolding } from './super-levels.js';
+import { mixinThisCollisions, namespaceCollisions } from './static-clashes.js';
 import type { ClassBody, MemberCollision } from './collected-types.js';
 import { isStaticArrow, memberNameOf } from '../../structs/field-function.js';
 import { writtenOwner } from '../../structs/class-wording.js';
@@ -38,7 +40,10 @@ export function effectiveMembers(
   const target = struct.decl.name;
   const chain = [struct, ...ancestorsOf(target, byName)];
   const bodies: ClassBody[] = [];
-  const collisions: MemberCollision[] = [];
+  const collisions: MemberCollision[] = [
+    ...namespaceCollisions(chain),
+    ...mixinThisCollisions(chain),
+  ];
   const emitted = new Map<string, MemberFunction>();
   const pending: {
     node: MemberFunction;
@@ -78,7 +83,8 @@ export function effectiveMembers(
       const written = writtenMemberName(memberNameOf(m));
       if (written === undefined) continue;
       const isStatic = isStaticMember(m);
-      if (isStatic && !isPrivateName(written) && nearestStatic(chain, written) !== owner) continue;
+      if (isStatic && !isPrivateName(written) && nearestStatic(chain, written)?.struct !== owner)
+        continue;
       const half = accessorHalf(m);
       const key = `${isStatic ? 'static ' : ''}${half !== undefined ? 'accessor ' : ''}${written}`;
       const holder = taken.get(key);
@@ -149,12 +155,18 @@ export function effectiveMembers(
         return;
       }
       if ('shadowed' in found) {
-        superMethods.set(superShadowKey(found.shadowed, ref.member), found.owner);
-        if (found.shadowed === 'getter') take({ kind: 'get', member: ref.member });
+        const { kind, declared } = found.shadowed;
+        superMethods.set(superShadowKey(kind, ref.member), found.owner);
+        if (kind === 'getter') take({ kind: 'get', member: ref.member });
+        if (kind === 'member' && ref.kind === 'get') take({ kind: 'method', member: ref.member });
+        if (kind === 'merged') {
+          superMethods.set(ref.member, emittedNameOf(declared[0]!, ref.member));
+        }
         return;
       }
       if ('field' in found) {
         superMethods.set(superFieldKey(ref.member), found.field);
+        if (ref.kind === 'get') take({ kind: 'method', member: ref.member });
         return;
       }
       if (isStaticArrow(found.node)) {

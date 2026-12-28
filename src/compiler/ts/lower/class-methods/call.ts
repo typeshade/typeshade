@@ -25,7 +25,9 @@ import { pushDiag } from './push-diag.js';
 import { emptyContractCall, methodOrFirst } from '../../tagged/dispatch.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
 import { noStaticFunction, staticOnValue } from './static-messages.js';
-import { lowerStaticSuperCall, setterOnlyCall } from './static-super-call.js';
+import { writtenOwner } from '../../class-names/static-fields.js';
+import { unreadStatic } from '../class-access/unread-static.js';
+import { lowerStaticSuperCall } from './static-super-call.js';
 import { memberNameOf } from '../../structs/field-function.js';
 import { methodAtRunTime } from './run-time-copies.js';
 import { emittedCallee } from '../../emitted-callee.js';
@@ -180,9 +182,15 @@ export function lowerClassCall(
   ) {
     const name = owner;
     const shown = `${name}.${member}`;
-    const setterOnly = setterOnlyCall(name, member, scope);
-    if (setterOnly !== undefined) {
-      pushDiag(diagnostics, sourceFile, callee, setterOnly);
+    const unread = unreadStatic(
+      name,
+      `${writtenOwner(name, sourceFile)}.${member}`,
+      callee,
+      scope,
+      sourceFile,
+    );
+    if (unread !== undefined) {
+      pushDiag(diagnostics, sourceFile, callee, unread);
       return undefined;
     }
     const decl = emittedCallee(scope, methodFnName(name, emittedMemberName(member)));

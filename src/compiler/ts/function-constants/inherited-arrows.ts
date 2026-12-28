@@ -1,6 +1,7 @@
 import type { SourceFile } from 'typescript/ast';
 import { isMethodDeclaration, isPropertyDeclaration } from 'typescript/ast/is';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
+import { bodiesOf } from '../class-names/class-bodies.js';
 import { emittedMemberName, writtenMemberName } from '../class-names/member-names.js';
 import { isStaticMember } from '../class-names/member-modifiers.js';
 import { nearestStatic } from '../class-names/static-member.js';
@@ -21,17 +22,17 @@ export function shareInheritedArrows(
     const own = struct.decl.name;
     const chain = [struct, ...ancestorsOf(own, byName)];
     for (const owner of chain) {
-      for (const member of owner.classNode?.members ?? []) {
+      for (const member of bodiesOf(owner).flatMap((body) => [...body.members])) {
         if (!isMethodDeclaration(member) && !isPropertyDeclaration(member)) continue;
         if (!isStaticMember(member)) continue;
         const written = writtenMemberName(member.name);
-        if (written === undefined || nearestStatic(chain, written) !== owner) continue;
+        if (written === undefined || nearestStatic(chain, written)?.struct !== owner) continue;
         if (owner === struct || !isPropertyDeclaration(member)) continue;
         if (member.initializer === undefined || !isStaticArrow(writtenUnder(member.initializer))) {
           continue;
         }
         const emitted = emittedMemberName(written);
-        const target = callees.get(methodFnName(owner.decl.name, emitted));
+        const target = callees.get(methodFnName(owner.staticHolder ?? owner.decl.name, emitted));
         const alias = methodFnName(own, emitted);
         if (target === undefined || callees.has(alias)) continue;
         callees.set(alias, target);

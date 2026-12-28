@@ -5,8 +5,11 @@ import {
   isFunctionDeclaration,
   isIdentifier,
   isInterfaceDeclaration,
+  isModuleDeclaration,
   isTypeAliasDeclaration,
+  isVariableStatement,
 } from 'typescript/ast/is';
+import { holdsValues } from '../declared-name.js';
 import type { Symbol } from 'typescript/sync';
 import type { LinkSymbols } from './link-symbols.js';
 import { declaredNames, isTopLevelDeclaration, topStatementOf } from './statements.js';
@@ -40,12 +43,31 @@ function declarationGroups(units: readonly Unit[]): Map<Unit, readonly Unit[]> {
     groups.set(k, [...(groups.get(k) ?? []), u]);
   }
   for (const group of groups.values()) {
-    for (const u of group) {
-      declarationsBeside.set(u, group);
-      for (const other of group) if (other !== u) u.refs.add(other);
-    }
+    for (const u of group) declarationsBeside.set(u, group);
+    joinUnits(group);
   }
   return declarationsBeside;
+}
+
+function joinUnits(group: readonly Unit[]): void {
+  for (const u of group) for (const other of group) if (other !== u) u.refs.add(other);
+}
+
+function joinMergedNamespaces(units: readonly Unit[]): void {
+  const namespaces = units.filter((u) => isModuleDeclaration(u.stmt) && holdsValues(u.stmt));
+  for (const ns of namespaces) {
+    const name = ns.names[0]!.text;
+    joinUnits(
+      units.filter(
+        (u) =>
+          u === ns ||
+          (u.file === ns.file &&
+            !declaresTypeAlone(u.stmt) &&
+            !isVariableStatement(u.stmt) &&
+            u.names[0]!.text === name),
+      ),
+    );
+  }
 }
 
 export function unitsOfFiles(files: readonly ProgramFile[], symbols: LinkSymbols): Units {
@@ -60,6 +82,7 @@ export function unitsOfFiles(files: readonly ProgramFile[], symbols: LinkSymbols
       unitOfStatement.set(stmt, unit);
     }
   }
+  joinMergedNamespaces(units);
   const unitOfDeclaration = (declaration: Node): Unit | undefined => {
     const stmt = topStatementOf(declaration);
     return stmt === undefined ? undefined : unitOfStatement.get(stmt);

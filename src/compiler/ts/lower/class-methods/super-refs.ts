@@ -2,7 +2,7 @@ import { SyntaxKind } from 'typescript/ast';
 import type { Expression, Node } from 'typescript/ast';
 import { isPropertyAccessExpression } from 'typescript/ast/is';
 import type { CollectedStruct } from '../../struct-model.js';
-import { staticKindIn, type StaticKind } from '../../class-names/static-member.js';
+import { nearestIn, type FoundStatic } from '../../class-names/static-member.js';
 import { emittedMemberName } from '../../class-names/member-names.js';
 import { memberUses, type MemberUse } from './accessed-member.js';
 import type { MemberFunction } from './model.js';
@@ -65,7 +65,7 @@ type SuperTarget =
   | SuperMember
   | { readonly field: string }
   | { readonly replacedStatic: string }
-  | { readonly shadowed: StaticKind; readonly owner: string }
+  | { readonly shadowed: FoundStatic; readonly owner: string }
   | typeof MISSING_HALF
   | undefined;
 
@@ -80,8 +80,18 @@ export function superTargetOf(
   const from = byName.get(declaredIn);
   const above = ancestorsOf(declaredIn, byName);
   if (from === undefined) return undefined;
-  for (const level of levelsAbove(from, body, above)) {
-    const replacedStatic = isStatic ? replacedStaticAt(level, ref.member) : undefined;
+  const levels = levelsAbove(from, body, above);
+  const nearest = isStatic
+    ? nearestIn(
+        levels.flatMap((l) => l.body ?? []),
+        ref.member,
+      )
+    : undefined;
+  const reached = isStatic
+    ? levels.filter((l) => nearest !== undefined && l.body === nearest.body)
+    : levels;
+  for (const level of reached) {
+    const replacedStatic = isStatic ? replacedStaticAt(level, ref.member, from) : undefined;
     if (replacedStatic !== undefined) return { replacedStatic };
     const found = membersAt(level, ref.member, isStatic).filter(
       (m) => (accessorHalf(m) === undefined) === (ref.kind === 'method'),
@@ -90,9 +100,7 @@ export function superTargetOf(
       if (!isStatic) continue;
       const owner = level.struct.decl.name;
       if (staticFieldAt(level, ref.member)) return { field: owner };
-      const shadowed = level.body && staticKindIn(level.body, ref.member);
-      if (shadowed !== undefined) return { shadowed, owner };
-      continue;
+      return { shadowed: nearest!, owner };
     }
     const hit = found.find((m) => (accessorHalf(m) ?? 'method') === ref.kind);
     if (hit === undefined) return MISSING_HALF;

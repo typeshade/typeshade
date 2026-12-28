@@ -14,6 +14,7 @@ import { memberFunctionOf } from '../lower/class-access/checks.js';
 import { classFunctionOf, methodFnName } from '../lower/class-methods/model.js';
 import type { ClassFunction } from '../lower/class-methods/model.js';
 import { functionTypeOf } from '../lower/function-types.js';
+import { readsInheritedAccessor } from '../class-names/static-chain.js';
 import { emittedMemberName } from '../class-names/member-names.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { makeDiagnostic } from '../diagnostic.js';
@@ -187,7 +188,7 @@ export function lowerMethod(
     if (!reachesHeld(node, held, sourceFile, scope, diagnostics)) return undefined;
     return lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);
   }
-  if (namespaceMemberCallee(node) !== undefined) {
+  if (namespaceMemberCallee(node) !== undefined && !readsInheritedAccessor(node)) {
     const reported = diagnostics.length;
     const held = lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);
     if (held !== undefined || diagnostics.length > reported) return held;

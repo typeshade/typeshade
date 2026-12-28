@@ -1,60 +1,75 @@
 // Implements: Rule 8.13 (docs/language-design.md; traced in reqs/).
-import type { ClassElement, ClassLikeDeclaration } from 'typescript/ast';
+import type { ClassElement, ClassLikeDeclaration, Node } from 'typescript/ast';
 import {
   isClassDeclaration,
   isGetAccessorDeclaration,
   isSetAccessorDeclaration,
 } from 'typescript/ast/is';
-import type { LoweringScope } from '../context.js';
 import { namespaceBeside, valueDeclaredIn } from '../declared-name.js';
 import type { CollectedStruct } from '../struct-model.js';
+import { nodeRunTable } from '../source-file/run-state.js';
 import { declaredNameOf } from '../syntax/declared-name.js';
 import { bodiesOf } from './class-bodies.js';
 import { isStaticMember } from './member-modifiers.js';
 import { writtenMemberName } from './member-names.js';
 
-export const staticsIn = (body: ClassLikeDeclaration, written: string): readonly ClassElement[] =>
-  body.members.filter((m) => {
-    const name = declaredNameOf(m);
-    return name !== undefined && isStaticMember(m) && writtenMemberName(name) === written;
-  });
+export type StaticKind = 'getter' | 'setter' | 'member' | 'merged';
 
-export type StaticKind = 'getter' | 'setter' | 'other';
-
-export function staticKindIn(body: ClassLikeDeclaration, written: string): StaticKind | undefined {
-  const found = staticsIn(body, written);
-  if (found.some(isGetAccessorDeclaration)) return 'getter';
-  if (found.some(isSetAccessorDeclaration)) return 'setter';
-  if (found.length > 0) return 'other';
-  const beside = isClassDeclaration(body) ? namespaceBeside(body) : undefined;
-  return beside !== undefined && valueDeclaredIn(beside, written) !== undefined
-    ? 'other'
-    : undefined;
+export interface FoundStatic {
+  readonly body: ClassLikeDeclaration;
+  readonly kind: StaticKind;
+  readonly declared: readonly Node[];
 }
 
-export function staticKindOf(struct: CollectedStruct, written: string): StaticKind | undefined {
-  for (const body of bodiesOf(struct)) {
-    const kind = staticKindIn(body, written);
-    if (kind !== undefined) return kind;
+export const isAccessorKind = (kind: StaticKind | undefined): boolean =>
+  kind === 'getter' || kind === 'setter';
+
+const statics = nodeRunTable<ClassLikeDeclaration, ReadonlyMap<string, readonly ClassElement[]>>();
+
+function staticsByName(body: ClassLikeDeclaration): ReadonlyMap<string, readonly ClassElement[]> {
+  const had = statics.get(body);
+  if (had !== undefined) return had;
+  const out = new Map<string, ClassElement[]>();
+  for (const m of body.members) {
+    const name = isStaticMember(m) ? declaredNameOf(m) : undefined;
+    const written = name && writtenMemberName(name);
+    if (written !== undefined) out.set(written, [...(out.get(written) ?? []), m]);
+  }
+  statics.set(body, out);
+  return out;
+}
+
+export const staticsIn = (body: ClassLikeDeclaration, written: string): readonly ClassElement[] =>
+  staticsByName(body).get(written) ?? [];
+
+export function staticIn(body: ClassLikeDeclaration, written: string): FoundStatic | undefined {
+  const declared = staticsIn(body, written);
+  if (declared.some(isGetAccessorDeclaration)) return { body, kind: 'getter', declared };
+  if (declared.some(isSetAccessorDeclaration)) return { body, kind: 'setter', declared };
+  if (declared.length > 0) return { body, kind: 'member', declared };
+  const beside = isClassDeclaration(body) ? namespaceBeside(body) : undefined;
+  const merged = beside && valueDeclaredIn(beside, written);
+  return merged && { body, kind: 'merged', declared: [merged] };
+}
+
+export function nearestIn(
+  bodies: readonly ClassLikeDeclaration[],
+  written: string,
+): FoundStatic | undefined {
+  for (const [at, body] of bodies.entries()) {
+    const found = staticIn(body, written);
+    if (found === undefined) continue;
+    const above = found.kind === 'merged' ? nearestIn(bodies.slice(at + 1), written) : undefined;
+    return isAccessorKind(above?.kind) ? above : found;
   }
   return undefined;
 }
 
-export const nearestStatic = (
+export function nearestStatic(
   chain: readonly CollectedStruct[],
   written: string,
-): CollectedStruct | undefined => chain.find((s) => staticKindOf(s, written) !== undefined);
-
-export function nearestStaticOf(
-  owner: string,
-  written: string,
-  scope: LoweringScope,
-): { readonly owner: string; readonly kind: StaticKind } | undefined {
-  const structs = scope.classOrigins();
-  for (const name of [owner, ...scope.ancestorsOf(owner)]) {
-    const struct = structs.find((s) => s.decl.name === name);
-    const kind = struct === undefined ? undefined : staticKindOf(struct, written);
-    if (kind !== undefined) return { owner: name, kind };
-  }
-  return undefined;
+): (FoundStatic & { readonly struct: CollectedStruct }) | undefined {
+  const found = nearestIn(chain.flatMap(bodiesOf), written);
+  const struct = found && chain.find((s) => bodiesOf(s).includes(found.body));
+  return struct && { ...found, struct };
 }

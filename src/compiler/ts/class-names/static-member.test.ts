@@ -1,6 +1,6 @@
 // Verifies: Rule 8.13 (docs/language-design.md; traced in reqs/).
-import { describe, it } from 'bun:test';
-import { bothRefuse } from '../../../testing/both-halves.js';
+import { describe, expect, it } from 'bun:test';
+import { bothHalves, bothRefuse } from '../../../testing/both-halves.js';
 import { fragmentProgram, takesAsTypeScript } from '../../../testing/typescript-value.js';
 
 const F =
@@ -125,12 +125,81 @@ describe('a static of a subclass hides the base static of its name, whatever the
     );
   });
 
-  it('refuses a static method read as a value through "super"', () => {
+  for (const [name, member] of Object.entries(FUNCTIONS)) {
+    it(`${name}: read as a value through "super"`, () => {
+      takes(
+        'return B.r();',
+        `class A { ${member(2)} }\n` +
+          'class B extends A { static m: F = g1;\n' +
+          '  static r(): f32 { const g = super.m; return g(1.) + (super.m === A.m ? 0. : 9.); } }\n',
+        3,
+      );
+    });
+  }
+
+  it('calls the one function through "super", with no switch over the others of its type', () => {
+    const source = program(
+      'return B.r() + A.n(1.);',
+      'class A { static m(a: f32): f32 { return a; } static n(a: f32): f32 { return a; } }\n' +
+        'class B extends A { static r(): f32 { return super.m(1.); } }\n',
+    );
+    const { result } = takesAsTypeScript(source, 'f', [], 2);
+    expect(result.wgsl).not.toContain('switch');
+  });
+
+  it('refuses a value through "super" of a function whose types the call decides', () => {
     refuses(
       'return B.r();',
-      'class A { static m(a: f32): f32 { return a; } }\n' +
-        'class B extends A { static r(): f32 { const g = super.m; return g(1.); } }\n',
-      '"super.m" reads a static method as a value, which is not supported yet: write "A.m".',
+      'class A { static m(a: f32, h: F): f32 { return h(a); } }\n' +
+        'class B extends A { static r(): f32 { const g = super.m; return g(1., g1); } }\n',
+      '"super.m" is a function that takes a function or whose types the call decides, and using ' +
+        'one as a value through "super" is not supported yet. Call it where its value is needed.',
+    );
+  });
+
+  it('refuses a private static through "super", called or read, whatever its kind', () => {
+    const sentence =
+      '"A.m" is private, so only the body of "A" may name it. Reach it through a public member of "A".';
+    for (const member of [FUNCTIONS['method']!(1), FUNCTIONS['field']!(1)]) {
+      for (const use of ['return super.m(1.);', 'const g = super.m; return g(1.);']) {
+        const source = program(
+          'return B.r();',
+          `class A { private ${member} }\nclass B extends A { static r(): f32 { ${use} } }\n`,
+        );
+        const { compiler, editor } = bothHalves(source);
+        expect(compiler).toEqual([`typeshade TS8035: ${sentence}`]);
+        expect(editor).toContain(`typeshade TS8035: ${sentence}`);
+      }
+      takes(
+        'return B.r();',
+        `class A { protected ${member} }\n` +
+          'class B extends A { static r(): f32 { return super.m(1.); } }\n',
+        2,
+      );
+    }
+  });
+
+  it('a "#" static hides nothing: each class keeps its own', () => {
+    const kinds = [
+      ['static #v: f32 = 1.;', 'static #v: f32 = 2.;'],
+      ['static get #v(): f32 { return 1.; }', 'static #v: f32 = 2.;'],
+      ['static #v: f32 = 1.;', 'static get #v(): f32 { return 2.; }'],
+    ] as const;
+    for (const [base, own] of kinds) {
+      takes(
+        'return B.r() * 10. + B.q();',
+        `class A { ${base} static r(): f32 { return A.#v; } }\n` +
+          `class B extends A { ${own} static q(): f32 { return B.#v; } }\n`,
+        12,
+      );
+    }
+    refuses(
+      'return B.r() * 10. + B.q();',
+      'class A { static #m(a: f32): f32 { return a; } static r(): f32 { return A.#m(1.); } }\n' +
+        'class B extends A { static #m(a: f32): f32 { return a + 1.; }\n' +
+        '  static q(): f32 { return B.#m(1.); } }\n',
+      '"B.#m" and "A.#m" would both be the function "B_m": a private name is emitted without ' +
+        'its "#". Rename one of them.',
     );
   });
 });

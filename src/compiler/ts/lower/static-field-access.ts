@@ -8,7 +8,9 @@ import {
 } from 'typescript/ast/is';
 import { irNameOf, type Binding, type LoweringScope } from '../context.js';
 import { emittedMemberName, isPrivateName } from '../class-names/member-names.js';
-import { nearestStaticOf } from '../class-names/static-member.js';
+import { nearestStaticOf } from '../class-names/nearest-static.js';
+import { readsNamespaceMember } from '../class-names/static-chain.js';
+import { isAccessorKind } from '../class-names/static-member.js';
 import { isReadonlyMember } from '../class-names/member-modifiers.js';
 import {
   staticFieldDeclaration,
@@ -19,6 +21,9 @@ import { emittedMemberAt, emittedNamespaceValueAt } from '../file-function.js';
 
 export const unparen = (e: Expression): Expression =>
   isParenthesizedExpression(e) ? unparen(e.expression) : e;
+
+export const inStaticMember = (scope: LoweringScope): boolean =>
+  scope.resolve('this') === undefined && scope.staticClass() !== undefined;
 
 export function staticOwnerOf(obj: Expression, scope: LoweringScope): string | undefined {
   const e = unparen(obj);
@@ -88,10 +93,14 @@ export function staticFieldRead(
   sourceFile: SourceFile,
 ): { binding: Binding; declaredOn: string } | undefined {
   const written = node.name.text;
+  const nearest =
+    isPrivateName(written) || readsNamespaceMember(node)
+      ? undefined
+      : nearestStaticOf(owner, written, scope, sourceFile);
+  if (isAccessorKind(nearest?.kind)) return undefined;
   const own = ownStaticBinding(owner, node, scope, sourceFile);
   if (own !== undefined) return { binding: own, declaredOn: owner };
-  const nearest = isPrivateName(written) ? undefined : nearestStaticOf(owner, written, scope);
-  if (nearest === undefined || nearest.owner === owner) return undefined;
+  if (nearest === undefined) return undefined;
   const holder = scope.staticHolderOf(nearest.owner);
   const b = staticFieldBinding(holder, written, scope, sourceFile);
   return b === undefined ? undefined : { binding: b, declaredOn: holder };
@@ -182,9 +191,10 @@ export function inheritedPrivateStaticField(
 export function readsStaticMember(callee: Expression, scope: LoweringScope): boolean {
   const e = unparen(callee);
   if (!isPropertyAccessExpression(e)) return false;
-  if (e.expression.kind === SyntaxKind.SuperKeyword) {
-    return scope.resolve('this') === undefined && scope.staticClass() !== undefined;
-  }
+  if (e.expression.kind === SyntaxKind.SuperKeyword) return true;
   const owner = staticOwnerOf(e.expression, scope);
-  return owner !== undefined && nearestStaticOf(owner, e.name.text, scope) !== undefined;
+  return (
+    owner !== undefined &&
+    nearestStaticOf(owner, e.name.text, scope, e.getSourceFile()) !== undefined
+  );
 }

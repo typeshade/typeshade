@@ -49,11 +49,7 @@ interface Walk {
   readonly seen: Set<Node>;
 }
 
-const SENTENCES = {
-  accessor: 'reads a getter or a setter, and the compiler does not compare what one gives',
-  hidden: 'hides a member of a base class, and the compiler cannot tell which function it reads',
-  private: 'reads a private member through a subclass, where JavaScript throws a TypeError',
-} as const;
+const PRIVATE = 'reads a private member through a subclass, where JavaScript throws a TypeError';
 
 function initializerOf(decl: Node): Expression | undefined {
   return isVariableDeclaration(decl) || isPropertyDeclaration(decl) ? decl.initializer : undefined;
@@ -80,10 +76,7 @@ function accessed(access: PropertyAccessExpression, walk: Walk): Unread | undefi
   const found = memberRead(access, walk.self);
   if (found === undefined) return undefined;
   if (found.kind !== 'function') {
-    return {
-      node: access,
-      why: `"${access.getText()}" ${SENTENCES[found.kind]}`,
-    };
+    return { node: access, why: `"${access.getText()}" ${PRIVATE}` };
   }
   return declared(access, access.getText(), found.at, walk);
 }

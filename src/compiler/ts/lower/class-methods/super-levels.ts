@@ -3,6 +3,7 @@ import { isPropertyDeclaration } from 'typescript/ast/is';
 import { bodiesOf } from '../../class-names/class-bodies.js';
 import { isStaticMember } from '../../class-names/member-modifiers.js';
 import { writtenMemberName } from '../../class-names/member-names.js';
+import { writtenStaticFields } from '../../class-names.js';
 import { mergedConstant } from '../../class-names/static-fields.js';
 import { mixinShown } from '../../mixins.js';
 import type { CollectedStruct } from '../../struct-model.js';
@@ -74,14 +75,29 @@ export function staticFieldAt({ struct, body }: SuperLevel, member: string): boo
   );
 }
 
-export function replacedStaticAt(level: SuperLevel, member: string): string | undefined {
+export function replacedStaticAt(
+  level: SuperLevel,
+  member: string,
+  from: CollectedStruct,
+): string | undefined {
   const { struct, body } = level;
   if (body === undefined || body === struct.classNode || !staticFieldAt(level, member)) {
     return undefined;
   }
+  const mixin = `the mixin "${mixinShown(body)}"`;
   const bodies = bodiesOf(struct);
-  return bodies.slice(0, bodies.indexOf(body)).some((b) => declaresNamed(b, member))
-    ? mixinShown(body)
+  if (bodies.slice(0, bodies.indexOf(body)).some((b) => declaresNamed(b, member))) {
+    return (
+      `${mixin}, and a declaration over the mixin replaces it. A shader keeps one static of a ` +
+      `name here, so there is no value of the mixin to reach. Rename one of them.`
+    );
+  }
+  const { classNode } = struct;
+  const written = `${classNode?.name?.text ?? ''}.${member}`;
+  return struct === from && writtenStaticFields(body.getSourceFile()).has(written)
+    ? `${mixin}, and an assignment gives "${classNode!.name!.text}" a static "${member}" of its ` +
+        `own. A shader keeps one static of a name here, so reading the one of the mixin is not ` +
+        `supported yet. Rename one of them.`
     : undefined;
 }
 

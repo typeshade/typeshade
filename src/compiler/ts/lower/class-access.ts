@@ -47,6 +47,7 @@ import { optionalMemberTest } from '../tagged/optional-member.js';
 import { contractSetterTarget } from '../tagged/contract-setter.js';
 import { checkPrivateStatic, checkInheritedPrivateStatic } from './class-access/private-static.js';
 import { callOf } from './class-access/accessor-call.js';
+import { setterAlone } from './class-access/unread-static.js';
 import type { AccessorTarget } from './class-access/accessor-target.js';
 import { superAccessorTarget } from './class-access/super-access.js';
 import { emittedCallee } from '../emitted-callee.js';
@@ -91,13 +92,7 @@ export function lowerAccessorRead(
     return undefined;
   }
   if (found !== getter) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      `"${shown}" has a setter and no getter, so there is nothing to read. Declare ` +
-        `"get ${written}()" beside the setter.`,
-    );
+    pushDiag(diagnostics, sourceFile, node, setterAlone(shown, written));
     return undefined;
   }
   if (

@@ -14,6 +14,7 @@ import {
 } from 'typescript/ast/is';
 import { writtenMemberName, emittedMemberName } from './member-names.js';
 import { isStaticMember } from './member-modifiers.js';
+import { staticFieldsOf } from './static-chain.js';
 import { eachNamespaceStatement } from '../namespaces.js';
 import { emittedNameOf, namespaceBeside, valueDeclaredIn } from '../declared-name.js';
 import { staticConstName } from '../static-const-name.js';
@@ -43,8 +44,7 @@ export function staticFieldDeclarations(
   const out = new Map<string, PropertyDeclaration>();
   const walk = (n: Node): void => {
     if (isClassDeclaration(n) && n.name !== undefined) {
-      for (const m of n.members) {
-        if (!isPropertyDeclaration(m) || !isStaticMember(m)) continue;
+      for (const m of staticFieldsOf(n)) {
         const written = writtenMemberName(m.name);
         if (written !== undefined) out.set(`${n.name.text}.${written}`, m);
       }
@@ -88,16 +88,17 @@ export const writtenOwner = (owner: string, sourceFile: SourceFile): string =>
 export const staticName = (owner: string, written: string, sourceFile: SourceFile): string =>
   staticConstName(writtenOwner(owner, sourceFile), emittedMemberName(written));
 
-export const staticFieldDeclaration = (
+export function staticFieldDeclaration(
   owner: string,
   emittedMember: string,
   sourceFile: SourceFile,
-): PropertyDeclaration | undefined =>
-  classNamed(owner, sourceFile)?.cls.members.find((m): m is PropertyDeclaration => {
-    if (!isPropertyDeclaration(m) || !isStaticMember(m)) return false;
+): PropertyDeclaration | undefined {
+  const cls = classNamed(owner, sourceFile)?.cls;
+  return (cls === undefined ? [] : staticFieldsOf(cls)).find((m) => {
     const written = writtenMemberName(m.name);
     return written !== undefined && emittedMemberName(written) === emittedMember;
   });
+}
 
 export function mergedConstant(cls: ClassDeclaration, name: string): string | undefined {
   const merged = namespaceBeside(cls);

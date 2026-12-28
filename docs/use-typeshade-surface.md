@@ -753,7 +753,7 @@ Do not start Execution Graph or class methods before 2–4 are green. (Class met
 | a vector or matrix argument to a `Math` member: `Math.sqrt(v)`, `Math.max(v, 0.)`, `Math.pow(v, w)` | `TS8003`, in one sentence that names the WGSL name or operator that takes the vector: `Math.sqrt takes a number; for a vec3 write sqrt(v).`, `Math.pow takes a number; for a vec3 write v ** w.` The editor reports the same sentence (§10) |
 | A module variable declared or used where its address space forbids | `TS8033`. A `let` with neither type nor initializer, a resource type without `declare` (`"dst" is a storage binding the host provides, and needs declare: write "declare const dst: storage<array<f32>, "read_write">".` — the mode is the one the `let` asked for, and a resource with no type argument names the shape `storage<...>`), a `const` with a wrapper, a `workgroup` initializer, a type the space cannot hold, an initializer that is not a constant, or workgroup memory read from a vertex or fragment entry (§24) |
 | A barrier where one cannot stand | `TS8034`. `workgroupBarrier()` or `storageBarrier()` in a vertex or fragment entry, or used as a value (§25). One under a branch the invocations may not share is `TS8052` (§54) |
-| A class member the surface does not take, or a method call the class rules refuse | `TS8035`. A static field that the program writes and that holds a function, a decorator on a method, `this` outside a method, a method called on the class or a static function on a value, a member the class does not have, a member a class that extends declares as another kind than its base, `super.f` on a field that holds a function, a method that changes its object called on a `const` whose value something else may hold, a parameter or a dropped value, one that returns nothing used as a value, a `private`, `protected` or `#x` member named where TypeScript does not allow it, or a changing call on the copy a `return this` method hands back inside an expression (§26) |
+| A class member the surface does not take, or a method call the class rules refuse | `TS8035`. A static field that the program writes and that holds a function, a decorator on a method, `this` outside a method, a method called on the class or a static function on a value, a member the class does not have, an instance member a class that extends declares as another kind than its base, a static setter with no getter that is read, a static getter read in a module constant, an exported member of a namespace over an inherited getter with no setter or with a setter that has a body, `super.f` on a field that holds a function, a method that changes its object called on a `const` whose value something else may hold, a parameter or a dropped value, one that returns nothing used as a value, a `private`, `protected` or `#x` member named where TypeScript does not allow it, or a changing call on the copy a `return this` method hands back inside an expression (§26) |
 | A call that passes an object, with a later argument that may write into that object and also put another one in its place | `TS8099`: the function would read the object from before, which no target keeps. To read the new object, take the later argument in a `const` on a line of its own first; to read the object as it was, pass a copy (§26, Rule 7.9) |
 | A call that passes an object to a parameter that its function writes, with a later argument that may put another one in its place, where that is not certain, where something writes into the first object before, where the function gives the object back, or where the object came in as a parameter | `TS8099`: the function writes into the object from before, as TypeScript does, and here the compiler cannot tell the two apart. Take the later argument in a `const` on a line of its own first to write into the new object. In every other case the call is taken, and the new object keeps its value (Rule 7.9) |
 | An object literal that calls a function in a field and writes its fields in another order than the type declares, where no statement can hold the call: a class field's initializer, a loop's condition | `TS8099`: the call would run in the declared order, and TypeScript runs it in the written one. Write the fields in the declared order, or put the object in a `const` first. In a statement the literal runs in the written order (Rule 7.9) |
@@ -2360,9 +2360,9 @@ export function fs(uv: location<0, vec2>): vec4 {
 
 A function that a body makes, such as an arrow function inside a function, and a method read from
 an object (`s.m === t.m`), are new or hold their object, so a comparison where both sides may be
-one of them is `TS8002`, not supported yet. So is a static getter, setter or field that hides a
-member of a base class, where the compiler cannot tell which function it gives. Compare with a
-function declared at the top of the file. An optional function follows §76: `g === f` is false where `g` is absent.
+one of them is `TS8002`, not supported yet. Compare with a function declared at the top of the file.
+An optional function follows §76: `g === f` is false where `g` is absent. `B.m === f` compares the
+function that the nearest static `m` of the class chain names, holds or, for a getter, returns.
 
 `zip(xs, ys, f)` takes the same arguments: an arrow function, typed by the arrays, and what its
 body returns is what one `zip` is handed returns. So do an array's own methods, `xs.map(f)`,
@@ -5791,7 +5791,7 @@ class's own. `const AgedParticle = Aged(Particle)` names an application, and a c
 that name; the const holds a class, so it is no module constant and folds to nothing.
 
 **A mixin may carry what a class carries.** A constructor, including one that calls `super(…)`
-over a base that has one; a static function, which becomes the applying class's; a field typed
+over a base that has one; a static function or a static field, which becomes the applying class's; a field typed
 `builtin<"...">` or `location<n, T>`, or with no attribute, or with the decorated form of the
 migration release, which reaches entry I/O the way any field does; a method
 reading a field of the base it was mixed over.
