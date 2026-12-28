@@ -1,5 +1,6 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 
+import { originOf, type Origin } from './identity/origin.js';
 import type { ParameterDeclaration, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import { isIdentifier } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
@@ -27,7 +28,7 @@ import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { isOptional, mayBeOptional, optionalT } from '../optional.js';
 import { isElastic } from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT } from './registry.js';
-import { ownParameters } from '../structs/field-function.js';
+import { isFieldFunction, ownParameters } from '../structs/field-function.js';
 import { namespaceMemberCallee, emittedMemberAt } from '../file-function.js';
 import { functionAsValueSentence, lowerNamedFunctionValue, saidWhyNoResult } from './named.js';
 import { emittedCallee } from '../emitted-callee.js';
@@ -95,13 +96,14 @@ function wrapperOf(
   count: number,
   passes: number,
   scope: LoweringScope,
+  stands: Origin | undefined,
 ): MadeFunction | undefined {
   const byCount = wrappers.get(node) ?? new Map<string, MadeFunction | null>();
   wrappers.set(node, byCount);
   const key = `${String(count)}/${String(passes)}`;
   const had = byCount.get(key);
   if (had !== undefined) return had ?? undefined;
-  const made = methodCalling(node, count, scope, passes);
+  const made = methodCalling(node, count, scope, passes, stands);
   byCount.set(key, made ?? null);
   return made;
 }
@@ -113,7 +115,7 @@ interface MethodValue {
   readonly receiver?: { readonly value: Expr; readonly diagnostics: TsCompilerDiagnostic[] };
 }
 
-function staticMethodOf(
+export function staticMethodOf(
   node: PropertyAccessExpression,
   scope: LoweringScope,
 ): MethodValue | undefined {
@@ -248,7 +250,9 @@ export function lowerMethod(
       return undefined;
     }
   }
-  const arrow = wrapperOf(node, count, passes, scope);
+  const stands =
+    method.receivers === 0 || isFieldFunction(method.cf.node) ? originOf(method.decl) : undefined;
+  const arrow = wrapperOf(node, count, passes, scope, stands);
   const before = diagnostics.length;
   const value =
     arrow === undefined

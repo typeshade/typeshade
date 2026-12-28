@@ -32,24 +32,3 @@ export function refuseFunctionValueAt(
   );
   return true;
 }
-
-export function refuseFunctionValueEquality(
-  op: string,
-  t: ShaderType,
-  node: Node,
-  sourceFile: SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): boolean {
-  if (!isFunctionValue(t)) return false;
-  diagnostics.push(
-    makeDiagnostic(
-      sourceFile,
-      node,
-      `Cannot ${op} ${authorTypeText(t)}: comparing function values is not supported yet ` +
-        `(change 0162: a later proposal defines the identity of a closure and its equality). ` +
-        `Compare a field the functions share, or the tags the program holds.`,
-      TS_CODES.UNKNOWN_TYPE,
-    ),
-  );
-  return true;
-}
