@@ -16,6 +16,8 @@ import {
 } from '../symbols.js';
 import { sortFileDiagnosticsByPosition } from '../diagnostic.js';
 import { linkProgram } from '../link.js';
+import { patternsToRead, type ByParts } from '../patterns/by-parts.js';
+import { linkedPlaces, withPatternsExpanded } from '../patterns/expand-linked.js';
 import { carryDroppedHosts } from '../../../core/host-externs.js';
 import { isSilenced } from '../link/silenced.js';
 import type { ImportHooks, LinkedProgram } from '../link/types.js';
@@ -25,6 +27,7 @@ import { locateProgramErrors } from '../program-refusals.js';
 import { withLinkedOrigin, type LinkedOrigin } from '../written-context.js';
 import { UNKNOWN_NAME_CODES } from './unknown-name-codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { withoutMadeNames } from './made-name-errors.js';
 import { remapSpans } from './remap-spans.js';
 import { allInlinedScopes, allScopedNames } from '../../../core/ir/scoped-names.js';
 import { insertedBy } from '../type-map/library-scope.js';
@@ -43,7 +46,7 @@ export function compileLinked(
     ...(options.readDocument ? { readDocument: options.readDocument } : {}),
     ...(options.resolveImport ? { resolveImport: options.resolveImport } : {}),
   };
-  const linked = linkProgram(
+  const program = linkProgram(
     [{ fileName: parsed.hostName, text: entry.text }, ...(options.roots ?? [])],
     hooks,
     insertedBy(
@@ -51,8 +54,10 @@ export function compileLinked(
       { starts: options.projection?.starts ?? [], lengths: options.projection?.lengths ?? [] },
       projectedReaderOf(options.readDocument),
     ),
+    options.byParts,
   );
-  diagnostics.push(...linked.diagnostics);
+  const reported = diagnostics.length;
+  diagnostics.push(...program.diagnostics);
   const empty: ProgramCompile['result'] = {
     hasDirective: true,
     funcs: [],
@@ -66,8 +71,8 @@ export function compileLinked(
     symbols: [],
     expressions: [],
   };
-  if (linked.fatal) return { result: empty };
-  for (const f of linked.files) {
+  if (program.fatal) return { result: empty };
+  for (const f of program.files) {
     if (!f.kept) continue;
     const late = directiveStatementOf(f.sourceFile);
     if (late !== undefined) {
@@ -75,9 +80,14 @@ export function compileLinked(
     }
   }
 
-  return withSourceUnit(linked.fileName, linked.source, (unit) =>
+  const linked = withPatternsExpanded(program);
+  const compiled = withSourceUnit(linked.fileName, linked.source, (unit) =>
     compileLinkedText(unit, parsed, linked, options, diagnostics, compileText),
   );
+  if (!('unread' in compiled)) return compiled;
+  const byParts = new Set([...linked.byParts, ...compiled.unread]);
+  diagnostics.length = reported;
+  return compileLinked(parsed, { ...options, byParts }, diagnostics, compileText);
 }
 
 function compileLinkedText(
@@ -87,7 +97,7 @@ function compileLinkedText(
   options: ProgramOptions,
   diagnostics: TsCompilerDiagnostic[],
   compileText: (source: string, options: ProgramOptions) => ProgramCompile,
-): ProgramCompile {
+): ProgramCompile | { readonly unread: ByParts } {
   const entry = parsed.sourceFile;
   const sourceFile = unit.sourceFile;
   const projected = projectedReaderOf(options.readDocument);
@@ -101,13 +111,15 @@ function compileLinkedText(
       return m?.file.sourceFile.getLineAndCharacterOfPosition(m.start).line;
     },
     placed: (name) => linked.placed.get(name)?.read,
+    positions: (name) => linked.made.names.get(name)?.positions,
     unbound: (start, end) => {
       const m = linked.map(start, end);
       return m !== undefined && silenced.has(`${m.start} ${m.end} ${m.file.name}`);
     },
     written: (start, end) => {
       const m = linked.map(start, end);
-      return m && { file: m.file.name, text: m.file.sourceFile.text.slice(m.start, m.end) };
+      const text = linked.made.textOf(start, end);
+      return m && { file: m.file.name, text: text ?? m.file.sourceFile.text.slice(m.start, m.end) };
     },
   };
   const inner = withLinkedOrigin(
@@ -124,8 +136,12 @@ function compileLinkedText(
         readDocument: undefined,
         resolveImport: undefined,
         roots: undefined,
+        byParts: undefined,
       }).result,
   );
+
+  const unread = patternsToRead(sourceFile, inner.diagnostics, linkedPlaces(linked));
+  if (unread.size > 0) return { unread };
 
   const entryFile = linked.files[0]!;
   carryRefusals(sourceFile, entry, (start, end) => {
@@ -166,12 +182,15 @@ function compileLinkedText(
     linked,
     linkedSource: sourceFile,
     roots: new Set([parsed.hostName, ...(options.roots ?? []).map((r) => r.fileName)]),
-    errors: inner.diagnostics.flatMap((d, i) => {
-      const mapped = mapDiagnostic(d);
-      return mapped === undefined || repeatsPlacedObject(d, linked, inner.diagnostics, i)
-        ? []
-        : [{ raised: d, mapped }];
-    }),
+    errors: withoutMadeNames(
+      inner.diagnostics.flatMap((d, i) => {
+        const mapped = mapDiagnostic(d);
+        return mapped === undefined || repeatsPlacedObject(d, linked, inner.diagnostics, i)
+          ? []
+          : [{ raised: d, mapped }];
+      }),
+      linked.made,
+    ),
     resolve: (from, specifier) =>
       options.resolveImport?.(from, specifier) ??
       resolveSpecifierFile(from, specifier, options.readDocument),
@@ -194,6 +213,7 @@ function compileLinkedText(
         projection: projected?.(file.name),
         exportedConstants: undefined,
         roots: undefined,
+        byParts: undefined,
         emit: false,
       }).result.diagnostics,
   });
@@ -214,7 +234,9 @@ function compileLinkedText(
     start: number,
     length: number,
   ): { start: number; length: number } | undefined => {
-    const m = linked.map(start, start + length);
+    const m = linked.made.covers(start, start + length)
+      ? undefined
+      : linked.map(start, start + length);
     if (m === undefined || m.file.name !== entryFile.name) return undefined;
     return { start: m.start, length: m.end - m.start };
   };
@@ -236,7 +258,7 @@ function compileLinkedText(
     recordAbstractConstTable(entry, {
       decls: table.decls.flatMap((d) => {
         const m = linked.map(d.start, d.start + d.length);
-        return m === undefined
+        return m === undefined || linked.made.covers(d.start, d.start + d.length)
           ? []
           : [{ ...d, fileName: m.file.name, start: m.start, length: m.end - m.start }];
       }),
@@ -258,6 +280,7 @@ function compileLinkedText(
     symbols,
     expressions,
   };
-  const linkedCompile: LinkedCompile = { linked, sourceFile, symbols: inner.symbols };
+  const written = inner.symbols.filter((s) => !linked.made.covers(s.start, s.start + s.length));
+  const linkedCompile: LinkedCompile = { linked, sourceFile, symbols: written };
   return { result, linked: linkedCompile };
 }

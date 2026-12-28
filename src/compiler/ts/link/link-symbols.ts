@@ -24,6 +24,7 @@ export interface LinkSymbols {
   resolveAlias(symbol: Symbol): Symbol | undefined;
   isModule(symbol: Symbol): boolean;
   declarationsOf(symbol: Symbol): readonly Node[];
+  memberTaken(binding: Identifier): Symbol | undefined;
   memberNamed(owner: Symbol, name: string): Symbol | undefined;
   valueAt(name: Identifier): Symbol | undefined;
 }
@@ -91,6 +92,10 @@ export function createLinkSymbols(link: LinkProject): LinkSymbols {
     exportTargetOf: (specifier) => checker.getExportSpecifierLocalTargetSymbol(specifier),
     exportsOf,
     exportNamed,
+    memberTaken(binding) {
+      const type = checker.getTypeAtLocation(binding.parent.parent);
+      return type && checker.getPropertyOfType(type, binding.text);
+    },
     memberNamed: (owner, name) =>
       exportNamed(owner, name) ?? exportsOf(owner).find((e) => e.name === name),
     immediateAliasOf: (symbol) => checker.getImmediateAliasedSymbol(symbol),

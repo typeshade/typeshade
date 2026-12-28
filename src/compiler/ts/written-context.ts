@@ -37,6 +37,7 @@ export interface LinkedOrigin {
   ) => { readonly file: string; readonly text: string } | undefined;
   readonly line: (start: number) => number | undefined;
   readonly placed: (name: string) => Read | undefined;
+  readonly positions: (name: string) => number | undefined;
   readonly unbound: (start: number, end: number) => boolean;
 }
 
@@ -59,6 +60,10 @@ export const joinsFiles = (sf: SourceFile): boolean =>
 
 export function placedReadOf(sf: SourceFile, name: string): Read | undefined {
   return LINKED_ORIGIN?.sourceFile === sf ? LINKED_ORIGIN.placed(name) : undefined;
+}
+
+export function positionsTaken(sf: SourceFile, name: string): number | undefined {
+  return LINKED_ORIGIN?.sourceFile === sf ? LINKED_ORIGIN.positions(name) : undefined;
 }
 
 export function isUnboundName(id: Identifier): boolean {

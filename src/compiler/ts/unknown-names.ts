@@ -1,7 +1,6 @@
 // Implements: Rule 12.1 (docs/language-design.md; traced in reqs/).
 import { SyntaxKind } from 'typescript/ast';
 import type {
-  BindingName,
   CanHaveModifiers,
   ClassDeclaration,
   ClassElement,
@@ -48,6 +47,7 @@ import { foreignNameRemedy } from './foreign-names.js';
 import { isCodeSignature } from './syntax/code-signature.js';
 import { declaredNameOf } from './syntax/declared-name.js';
 import { fileRunTable } from './source-file/run-state.js';
+import { boundNames } from './patterns/bound-names.js';
 
 export type NameScopes = Iterable<Iterable<string>>;
 
@@ -130,15 +130,6 @@ export function unknownNameSentence(
 }
 
 export type NameMeaning = 'value' | 'callee' | 'type' | 'class';
-
-function boundNames(pattern: BindingName): string[] {
-  if (isIdentifier(pattern)) return [pattern.text];
-  const out: string[] = [];
-  for (const element of pattern.elements) {
-    if (element.name !== undefined) out.push(...boundNames(element.name));
-  }
-  return out;
-}
 
 const holdsFunction = (d: VariableDeclaration): boolean =>
   d.initializer !== undefined &&

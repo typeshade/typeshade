@@ -25,6 +25,8 @@ import {
 import { diagnosticInFile } from './host-diagnostic.js';
 import { identifiersIn, isUse } from './identifiers.js';
 import type { LinkSymbols } from './link-symbols.js';
+import { writtenKeyOf } from '../patterns/by-parts.js';
+import { patternsOver, takersFrom } from './patterns-over.js';
 import type { PlainUses } from './plain-uses.js';
 import { attributeRefusesAlone, readsValue, typeOnlyRefusal } from './type-only.js';
 import type { ProgramFile, SilencedUse, Unit } from './types.js';
@@ -35,6 +37,7 @@ export interface Use {
   readonly span?: Node;
   readonly unit: Unit;
   readonly name: string;
+  readonly key?: string;
 }
 
 export interface UnresolvedSize {
@@ -55,6 +58,8 @@ export interface UseTable {
   readonly globalsOf: ReadonlyMap<Statement, ReadonlyMap<string, Identifier[]>>;
   readonly usesOf: ReadonlyMap<ProgramFile, readonly Use[]>;
   readonly unresolvedSizes: readonly UnresolvedSize[];
+  readonly unread: ReadonlyMap<ProgramFile, readonly Identifier[]>;
+  readonly byParts: ReadonlySet<string>;
 }
 
 export interface UseInputs {
@@ -96,6 +101,8 @@ export function collectUses(inputs: UseInputs): UseTable {
   const globalsOf = new Map<Statement, Map<string, Identifier[]>>();
   const usesOf = new Map<ProgramFile, Use[]>();
   const unresolvedSizes: UnresolvedSize[] = [];
+  const unread = new Map<ProgramFile, Identifier[]>();
+  const byParts = new Set<string>();
   const silence = (f: ProgramFile, id: Identifier): void => silenceUse(silenced, f, id);
   for (const f of files) {
     const uses: Use[] = [];
@@ -174,6 +181,20 @@ export function collectUses(inputs: UseInputs): UseTable {
             const target = found && symbols.resolveAlias(found);
             return target && units.topNameOf(target, spaceOf(p));
           };
+          const takers = member === undefined ? takersFrom(id) : undefined;
+          const taken = takers?.map(({ key }) => ({
+            key,
+            top: topOf(symbols.memberNamed(symbol!, key)),
+          }));
+          if (taken !== undefined && taken.every((t) => t.top !== undefined)) {
+            byParts.add(writtenKeyOf(f.name, patternsOver(id)!.decl));
+            if (taken.length === 0) unread.set(f, [...(unread.get(f) ?? []), id]);
+            for (const { key, top } of taken) {
+              uses.push({ id, span: id, unit: top!.unit, name: top!.name, key });
+              from?.refs.add(top!.unit);
+            }
+            continue;
+          }
           const top =
             member &&
             (topOf(symbols.symbolAt(member)) ??
@@ -207,5 +228,5 @@ export function collectUses(inputs: UseInputs): UseTable {
       }
     }
   }
-  return { written, globalsOf, usesOf, unresolvedSizes, typeOnlyReads };
+  return { written, globalsOf, usesOf, unresolvedSizes, typeOnlyReads, unread, byParts };
 }

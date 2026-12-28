@@ -21,6 +21,7 @@ import type { NameBook } from './emitted-names.js';
 import type { ExportPlan } from './export-plan.js';
 import { identifiersIn } from './identifiers.js';
 import type { LinkSymbols } from './link-symbols.js';
+import { moduleLiteral } from './patterns-over.js';
 import { declaresLocalName, topStatementOf } from './statements.js';
 import type { Edit, ProgramFile } from './types.js';
 import type { Units } from './units.js';
@@ -35,6 +36,30 @@ export interface EditInputs extends CarryInputs {
   readonly hiding: ReadonlySet<Identifier>;
   readonly isInserted: IsInserted;
   readonly plainEdits: ReadonlyMap<ProgramFile, readonly Edit[]>;
+}
+
+function isShorthandBinding(id: Identifier): boolean {
+  const { parent } = id;
+  return (
+    isBindingElement(parent) &&
+    parent.name === id &&
+    parent.propertyName === undefined &&
+    isObjectBindingPattern(parent.parent)
+  );
+}
+
+function shorthandBindingText(
+  { symbols, units, book }: EditInputs,
+  localNames: ReadonlyMap<Symbol, string>,
+  id: Identifier,
+): string {
+  const bound = symbols.symbolAt(id);
+  const top = bound && units.topNameOf(bound);
+  const name = top ? book.emittedName(top.unit, top.name) : bound && localNames.get(bound);
+  const mayRename = [...localNames.keys()].some((member) => member.name === id.text);
+  const member = mayRename ? symbols.memberTaken(id) : undefined;
+  const key = (member && localNames.get(member)) ?? id.text;
+  return key === (name ?? id.text) ? key : `${key}: ${name ?? id.text}`;
 }
 
 function respelledUses({ uses, book }: EditInputs, f: ProgramFile): ReadonlySet<string> {
@@ -120,20 +145,18 @@ function localRenames(
     if (!carries(inputs, f, stmt)) continue;
     for (const id of identifiersIn(stmt)) {
       const parent = id.parent;
+      if (isShorthandBinding(id)) {
+        const text = shorthandBindingText(inputs, localNames, id);
+        if (text !== id.text) edits.push({ start: id.getStart(f.sf), end: id.getEnd(), text });
+        continue;
+      }
       const symbol = symbolRead(symbols, id);
       const name = symbol === undefined ? undefined : localNames.get(symbol);
       if (name === undefined) continue;
       edits.push({
         start: id.getStart(f.sf),
         end: id.getEnd(),
-        text:
-          isShorthandPropertyAssignment(parent) ||
-          (isBindingElement(parent) &&
-            parent.name === id &&
-            parent.propertyName === undefined &&
-            isObjectBindingPattern(parent.parent))
-            ? `${id.text}: ${name}`
-            : name,
+        text: isShorthandPropertyAssignment(parent) ? `${id.text}: ${name}` : name,
       });
     }
   }
@@ -178,7 +201,7 @@ function declarationEdits(inputs: EditInputs, f: ProgramFile, edits: Edit[]): vo
       }
       for (const id of unit.names) {
         const name = book.emittedName(unit, id.text);
-        if (name !== id.text)
+        if (name !== id.text && !isShorthandBinding(id))
           edits.push({ start: id.getStart(f.sf), end: id.getEnd(), text: name });
       }
     }
@@ -209,9 +232,20 @@ function useEdits(inputs: EditInputs, f: ProgramFile, edits: Edit[]): void {
     book.reserve(name);
     edits.push({ start: size.id.getStart(f.sf), end: size.id.getEnd(), text: name });
   }
-  for (const use of uses.usesOf.get(f) ?? []) {
+  for (const id of uses.unread.get(f) ?? []) {
+    const text = moduleLiteral(id, [], () => '');
+    edits.push({ start: id.getStart(f.sf), end: id.getEnd(), text });
+  }
+  const all = uses.usesOf.get(f) ?? [];
+  for (const use of all) {
     const stmt = topStatementOf(use.id);
     if (stmt === undefined || !carries(inputs, f, stmt) || isExportDeclaration(stmt)) continue;
+    if (use.key !== undefined) {
+      const parts = all.filter((u) => u.id === use.id);
+      const text = moduleLiteral(use.id, parts, (u) => book.emittedName(u.unit, u.name));
+      edits.push({ start: use.id.getStart(f.sf), end: use.id.getEnd(), text });
+      continue;
+    }
     const name = book.emittedName(use.unit, use.name);
     const node = use.span ?? use.id;
     if (use.span === undefined && name === use.id.text) continue;

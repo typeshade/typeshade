@@ -74,7 +74,11 @@ describe('fixed-array binding declarations', () => {
       'no implicit',
     );
     expect(errors('const xs = [1, 2]; return 0.;')).toEqual([]);
-    expect(errors('const [a, b] = [1., u32(2)]; return a;')[0]?.message).toContain(
+    agree('const [a, b] = [1., u32(2)]; return a + f32(b);', 3);
+    expect(errors('const xs = [1., u32(2)]; return xs[0];')[0]?.message).toContain(
+      'whose elements must share one type',
+    );
+    expect(errors('const [a, b] = array(1., u32(2)); return a;')[0]?.message).toContain(
       'one element type',
     );
     expect(errors('const [a]: array<f32, 1> = array<u32, 1>(1); return a;')[0]?.message).toContain(
@@ -221,7 +225,7 @@ let tile: workgroup<array<f32, N>>;
     ['const [...a] = array(2.); return 0.;', '', 'rest'],
     ['const [a] = vec3(1.); return a;', '', 'fixed-length'],
     ['const [a] = xs; return a;', 'declare const xs: storage<array<f32>>;', 'fixed-length'],
-    ['const [a] = []; return a;', '', 'no elements'],
+    ['const [a] = []; return a;', '', '0 elements'],
     ['const [a] = [,,]; return a;', '', 'hole'],
     [
       'const [a] = xs; return 0.;',

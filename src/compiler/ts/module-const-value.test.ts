@@ -187,7 +187,7 @@ describe('what a module constant still is not', () => {
       'Module const "V" must be constant: a literal, a whole earlier module const, a ' +
         'constructor over those, or arithmetic over those. It may ' +
         'call a math builtin over those, but not a declared function or a derivative, and it ' +
-        'cannot read a resource or take a component, field or element.',
+        'cannot read a resource, or take a component, field or element inside a larger expression.',
     );
   });
 

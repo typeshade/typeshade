@@ -10,6 +10,9 @@ import { namesInScope, unknownNameSentence, type NameScopes } from './unknown-na
 import { builtinValueNames } from './builtin-names.js';
 import { builtinCalleeNames } from './builtin-names.js';
 
+export const readEarlySentence = (name: string): string =>
+  `"${name}" is read before its declaration. Declare it above this line.`;
+
 export const valueScopes = (node: Node): NameScopes => [
   ...namesInScope(node, 'value'),
   builtinValueNames(),
@@ -31,7 +34,7 @@ export function unknownIdentifierSentence(node: Identifier, mistake: string): st
     (isVariableDeclaration(declared) || isBindingElement(declared)) &&
     declared.getStart() > node.getStart()
   ) {
-    return `"${node.text}" is read before its declaration. Declare it above this line.`;
+    return readEarlySentence(node.text);
   }
   return mistake;
 }

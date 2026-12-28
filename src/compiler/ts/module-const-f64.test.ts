@@ -323,7 +323,7 @@ export function k(): f32 { return NEXT; }
     const constant =
       'Module const "K" must be constant: a scalar literal, a whole earlier module ' +
       'const, or supported scalar arithmetic and math builtins over those with a non-zero ' +
-      'divisor. It cannot call a declared function or read a resource, component, field or element.';
+      'divisor. It cannot call a declared function, read a resource, or take a component, field or element that is not f64 or is inside a larger expression.';
     for (const [before, expr, code, message] of [
       ['const V = vec3(1., 2., 3.);', 'f64(V.x)', 'TS8003', constant],
       ['const V: array<f32, 2> = [1., 2.];', 'f64(V[0])', 'TS8003', constant],

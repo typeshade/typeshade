@@ -15,6 +15,7 @@ import { listBinding } from '../lower/expression-array/list-values.js';
 import { foldDoubles } from '../module-const-f64.js';
 import { isFoldableValueExpr } from '../module-names.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
+import { isPartOfConstant } from './constant-part.js';
 import { constantShown } from './constant-shown.js';
 import { isValueExprType } from './value-expr-type.js';
 
@@ -53,9 +54,10 @@ export function valueExprConst(
     `${constantShown(decl, sourceFile)} must be constant: a literal, a whole earlier module ` +
     `const, a constructor over those, or arithmetic over those. ` +
     `It may call a math builtin over those, but not a declared function or a derivative, ` +
-    `and it cannot read a resource or take a component, field or element.`;
+    `and it cannot read a resource, or take a component, field or element inside a larger expression.`;
   const value = foldDoubles(init, scope);
-  if (value === undefined || !isFoldableValueExpr(value, scope, valueExprs)) {
+  const isConstant = (e: Expr): boolean => isFoldableValueExpr(e, scope, valueExprs);
+  if (value === undefined || !(isConstant(value) || isPartOfConstant(value, isConstant))) {
     return refuse(notConstant);
   }
   if (!isValueExprType(type)) {

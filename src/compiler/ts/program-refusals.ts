@@ -111,6 +111,7 @@ export function locateProgramErrors(input: {
       for (const [name, constant] of linked.placed) {
         if (name !== constant.written) found.set(name, constant.written);
       }
+      for (const [name, { text }] of linked.made.names) found.set(name, text);
       renames = found;
     }
     if (renames.size === 0) return message;
