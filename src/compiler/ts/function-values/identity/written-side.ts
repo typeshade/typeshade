@@ -85,7 +85,7 @@ function methodSide(
   if (node.questionDotToken !== undefined) return undefined;
   if (!isIdentifier(on) && on.kind !== SyntaxKind.ThisKeyword) return undefined;
   if (isIdentifier(on) && scope.resolve(on.text) === undefined) return undefined;
-  const receiver = scope.lower.expression(on, sourceFile, scope, []);
+  const receiver = scope.withoutTrace(() => scope.lower.expression(on, sourceFile, scope, []));
   if (receiver?.type.kind !== 'struct') return undefined;
   const owner = receiver.type.name;
   const member = memberFunctionOf(owner, node.name.text, 'method', scope);
