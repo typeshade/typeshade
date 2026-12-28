@@ -1,3 +1,4 @@
+import type { Identifier } from 'typescript/ast';
 import { followAliases } from './alias-chain.js';
 import { emitLinkedText } from './emit-text.js';
 import type { LinkedText } from './emit-text.js';
@@ -20,6 +21,7 @@ import type { Units } from './units.js';
 import { silenceUse } from './uses.js';
 import type { UseTable } from './uses.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import type { IsInserted } from '../type-map/library-scope.js';
 
 export interface Analysis {
   readonly link: LinkProject;
@@ -27,6 +29,8 @@ export interface Analysis {
   readonly units: Units;
   readonly uses: UseTable;
   readonly plain: PlainUses;
+  readonly isInserted: IsInserted;
+  readonly hiding: ReadonlySet<Identifier>;
 }
 
 export interface Assembly {
@@ -55,7 +59,7 @@ export function assembleFrom(
   diagnostics: TsCompilerDiagnostic[],
   silenced: SilencedUse[],
 ): Assembly {
-  const { link, symbols, units, uses, plain } = analysis;
+  const { link, symbols, units, uses, plain, hiding } = analysis;
   const entry = files[0]!;
   const { whole, aliasTarget } = followAliases(entry, roots, link.importedBy);
   const entryExports = collectEntryExports(entry, link.refused, symbols, units);
@@ -78,6 +82,7 @@ export function assembleFrom(
     kept: reach,
     written: uses.written,
     underMembers: namesUnderEnumMembers(uses.usesOf),
+    hiding,
     diagnostics,
   });
   diagnostics.push(
@@ -110,6 +115,8 @@ export function assembleFrom(
     book,
     plan,
     uses,
+    hiding,
+    isInserted: analysis.isInserted,
     plainEdits: placed.edits,
   };
   const localNames = localNamesOf(editInputs, files);

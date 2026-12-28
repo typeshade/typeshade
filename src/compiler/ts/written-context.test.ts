@@ -48,6 +48,7 @@ function linked(): { origin: LinkedOrigin; a: Identifier; b: Identifier } {
     origin: {
       sourceFile: sf,
       files: ['entry.shade.ts', 'library.shade.ts'],
+      line: () => undefined,
       placed: () => undefined,
       unbound: () => false,
       written: (start, end) => ({

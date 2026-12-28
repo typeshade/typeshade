@@ -1,7 +1,3 @@
-import { ScriptKind } from 'typescript/ast';
-import type { Node } from 'typescript/ast';
-import { isIdentifier, isTypeReferenceNode } from 'typescript/ast/is';
-import { parseSourceFile } from './program/source-file.js';
 import {
   isGuard,
   type DrawBinding,
@@ -37,11 +33,11 @@ import {
 import { baseClass, exportIdentifier, header, propName, sameField } from './host-face-shared.js';
 import { madeView, TYPED_NAME } from './host-face/made.js';
 import { bufferArgument } from './host-view/buffer-argument.js';
+import { nameLibraryTypes, viewName } from './host-view/library-names.js';
 import { matName, vecName } from './host-view/spellings.js';
 import { gapSentence, paramText } from './host-view/optional-params.js';
 import { hostTypeOf } from './host-types.js';
 import { keyTypeText } from './key-types.js';
-import { HANDLE_TYPE_NAMES, SUPPORTED_TYPE_NAMES } from './type-map.js';
 import {
   argType,
   resultType,
@@ -57,7 +53,7 @@ export function structNames(exports: readonly FaceExport[], results: boolean): M
   const out = new Map<string, string>();
   for (const e of exports)
     if (e.kind === 'struct' || (e.kind === 'class' && !(results && e.abstract)))
-      out.set(e.type.s, e.name);
+      out.set(e.type.s, viewName(e.name));
   return out;
 }
 
@@ -325,7 +321,9 @@ function resourceTypes(
   exports: readonly FaceExport[],
 ): (cls: string, kind: 'uniform' | 'buffer') => string | undefined {
   const classes = new Map(
-    exports.flatMap((e) => (e.kind === 'class' && !e.abstract ? [[e.name, e] as const] : [])),
+    exports.flatMap((e) =>
+      e.kind === 'class' && !e.abstract ? [[viewName(e.name), e] as const] : [],
+    ),
   );
   return (cls, kind) => {
     const c = classes.get(cls);
@@ -409,15 +407,15 @@ export function viewText(
         const values = [...new Set(e.members.map(([, v]) => v))].join(' | ') || 'never';
         out.push(
           ...above(),
-          `export declare const ${e.name}: ${enumBody(e.members, doc?.members)};`,
-          `export type ${e.name} = ${values};`,
+          `export declare const ${viewName(e.name)}: ${enumBody(e.members, doc?.members)};`,
+          `export type ${viewName(e.name)} = ${values};`,
         );
         break;
       }
       case 'struct':
         out.push(
           ...above(),
-          `export interface ${e.name} ${structBody(e.type, named, doc?.members)}`,
+          `export interface ${viewName(e.name)} ${structBody(e.type, named, doc?.members)}`,
         );
         break;
       case 'class':
@@ -426,7 +424,7 @@ export function viewText(
       case 'shape':
         out.push(
           ...above(`A type with no host value: ${hoverReason(e.reason)}.`),
-          `export interface ${e.name} ${fieldsBody(
+          `export interface ${viewName(e.name)} ${fieldsBody(
             e.fields.map(
               ([n, t]) => [n, t === undefined ? 'never' : resultType(t, named)] as const,
             ),
@@ -536,13 +534,13 @@ export function viewText(
         );
         break;
       case 'resource': {
-        const type = `Omit<${e.length === undefined ? 'Uniform' : 'Buffer'}<${e.cls}>, 'dispose' | keyof Disposable>`;
+        const type = `Omit<${e.length === undefined ? 'Uniform' : 'Buffer'}<${viewName(e.cls)}>, 'dispose' | keyof Disposable>`;
         out.push(...above(resourceSentence(e.length)), `export declare const ${e.name}: ${type};`);
         break;
       }
       case 'never': {
         out.push(...above(notCallable(e.reason)));
-        if (e.typeOnly) out.push(`export type ${e.name} = never;`);
+        if (e.typeOnly) out.push(`export type ${viewName(e.name)} = never;`);
         else out.push(`export declare const ${e.name}: never;`);
         break;
       }
@@ -553,31 +551,8 @@ export function viewText(
     `declare const program: Pack<${program}>;`,
     'export default program;',
   );
-  return `${[header(stem), ...viewImports(out.join('\n'), runtime), ...out].join('\n')}\n`;
-}
-
-const FAMILY_NAMES: readonly string[] = [
-  ...SUPPORTED_TYPE_NAMES.filter((n) => !HANDLE_TYPE_NAMES.has(n)),
-  'array',
-];
-
-function viewImports(body: string, runtime: string): string[] {
-  const sf = parseSourceFile('view.ts', body, ScriptKind.TS);
-  const used = new Set<string>();
-  const visit = (n: Node): void => {
-    if (isTypeReferenceNode(n) && isIdentifier(n.typeName)) used.add(n.typeName.text);
-    n.forEachChild(visit);
-  };
-  visit(sf);
-  const from = JSON.stringify(runtime);
-  const family = FAMILY_NAMES.filter((n) => used.has(n));
-  return [
-    ...(family.length > 0 ? [`import type { ${family.join(', ')} } from ${from};`] : []),
-    `import type { Pack } from ${from};`,
-    ...(used.has('Texture') ? [`import type { Texture } from ${from};`] : []),
-    ...(used.has('Uniform') ? [`import type { Uniform } from ${from};`] : []),
-    ...(used.has('Buffer') ? [`import type { Buffer } from ${from};`] : []),
-  ];
+  const { imports, body } = nameLibraryTypes(out.join('\n'), exports, runtime);
+  return `${[header(stem), ...imports, body].join('\n')}\n`;
 }
 
 interface MemberView {
@@ -613,7 +588,7 @@ function memberLines(
               declarations: [
                 {
                   keys: [memberKey(m.name, { isStatic: m.static })],
-                  line: `  ${lead}${m.name}(${params(call)}): ${call.self ? e.name : resultType(call.result, named)};`,
+                  line: `  ${lead}${m.name}(${params(call)}): ${call.self ? viewName(e.name) : resultType(call.result, named)};`,
                 },
               ],
             },
@@ -695,7 +670,7 @@ function classView(
   }
   return [
     ...commentLines(doc?.blocks ?? []),
-    `export declare ${e.abstract ? 'abstract ' : ''}class ${e.name}${base !== undefined ? ` extends ${base.name}` : ''} {`,
+    `export declare ${e.abstract ? 'abstract ' : ''}class ${viewName(e.name)}${base !== undefined ? ` extends ${viewName(base.name)}` : ''} {`,
     ...lines,
     '}',
   ];

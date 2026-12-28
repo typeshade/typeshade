@@ -297,7 +297,7 @@ describe('the neighbours keep their emitted names', () => {
       'export function bool(x: f32): f32 { return x + 1.; }',
       'fn bool_(',
     ],
-    ['a class', 'array', 'export class array { a: f32 = 5.; }', 'struct array_ '],
+    ['a class', 'array', 'export class array { a: f32 = 5.; }', 'struct lib_array '],
   ])('%s under an alias', (_name, name, declaration, emitted) => {
     const call = name === 'array' ? 'new w().a' : 'w(x)';
     const halves = take({
