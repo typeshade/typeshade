@@ -45,6 +45,7 @@ export function lowerSwitch(
   let defaultBody: readonly Stmt[] | undefined;
   let seenDefault = false;
   scope.enterSwitch();
+  scope.push();
   try {
     const clauses = node.caseBlock.clauses;
     for (const [index, clause] of clauses.entries()) {
@@ -126,6 +127,7 @@ export function lowerSwitch(
       pending = [];
     }
   } finally {
+    scope.pop();
     scope.exitSwitch();
   }
   if (pending.length > 0) {
