@@ -21,6 +21,7 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { sameFile, writtenText } from './context.js';
 import { calleeNamesOf } from './function-call-graph.js';
 import { checkVertexReadsWritten } from './storage-access.js';
+import { warnClearedReads } from './lower/optional-values/cleared-read-warning.js';
 import { warnLostWrites } from './lost-writes.js';
 import { declaredNameOf } from './syntax/declared-name.js';
 import { writtenNameOf } from './lower/declared-function.js';
@@ -263,5 +264,6 @@ export function checkEntryStageUses(
   checkVertexReadsWritten(funcs, bindings, nodes, sourceFile, diagnostics);
   checkComputeOnlyUses(funcs, vars, nodes, sourceFile, diagnostics);
   const byName = new Map(structs.map((s) => [s.decl.name, s.decl]));
+  warnClearedReads(funcs, sourceFile, diagnostics);
   warnLostWrites(funcs, vars, byName, nodes, sourceFile, diagnostics, consts);
 }

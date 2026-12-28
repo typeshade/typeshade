@@ -1,8 +1,11 @@
 // Verifies: Rule 7.10 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
-import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake, type BothHalves } from '../../../testing/both-halves.js';
 import { expectValue, takeForm } from '../../../testing/direct-form.js';
 import { agreesWithTypeScript } from '../../../testing/typescript-value.js';
+
+const agreesOnTheValue = (body: string, before = ''): BothHalves =>
+  agreesWithTypeScript(body, before, ['TS8083']);
 
 const DECLARED = `class I { z: f32 = 4.; }
 class V { v: f32 = 1.; i: I = new I(); a: array<f32, 2> = [1., 2.]; }
@@ -98,7 +101,7 @@ describe('a cleared optional reads as absent where the program asks for it', () 
       ['5.', 'does not clear'],
     ] as const)
       it(`${form} when the call ${when}`, () => {
-        agreesWithTypeScript(START + clears(limit) + form, DECLARED);
+        agreesOnTheValue(START + clears(limit) + form, DECLARED);
       });
 
   for (const form of [
@@ -120,7 +123,7 @@ describe('a cleared optional reads as absent where the program asks for it', () 
   ])
     for (const limit of ['0.', '5.'])
       it(`keeps null apart from undefined, over ${limit}: ${form}`, () => {
-        agreesWithTypeScript(
+        agreesOnTheValue(
           'let k: f32 | null = 2.; const c = new N(); const go = c.q > 0.; k = 2.; c.n = 2.; c.u = 2.; ' +
             `const cl = (): void => { if (c.q > ${limit}) { k = null; c.n = null; c.u = undefined; } }; cl(); ${form}`,
           'class N { n: f32 | null = 1.; u: f32 | undefined = 1.; q: f32 = 1.; }\n',
@@ -142,7 +145,7 @@ describe('a cleared optional reads as absent where the program asks for it', () 
   ])
     for (const limit of ['0.', '5.'])
       it(`keeps the state of a local that takes the value later, over ${limit}: ${form}`, () => {
-        agreesWithTypeScript(LOST.replace('LIMIT', limit) + form, M);
+        agreesOnTheValue(LOST.replace('LIMIT', limit) + form, M);
       });
 
   for (const form of [
@@ -173,7 +176,7 @@ describe('a cleared optional reads as absent where the program asks for it', () 
     'const z = new Z(); z.v = k; return w3(z.v) === (go ? k : 1.) ? 1. : 2.;',
   ])
     it(`compares the values where the other side holds no state: ${form}`, () => {
-      agreesWithTypeScript(
+      agreesOnTheValue(
         LOST.replace('LIMIT', '0.') + form,
         `enum E { A, B }\n${M}class G { x: f32; constructor(a: f32) { this.x = a; } r(): f32 { return this.x; } }\nclass H extends G { }\n` +
           'function w3(x: f32): f32 { return x; }\n',
@@ -182,7 +185,7 @@ describe('a cleared optional reads as absent where the program asks for it', () 
 
   for (const other of ['0.', '-0. + 0.', 'n0 * 1.', 'f32(0)'])
     it(`reads the state beside a literal or an operation: ${other}`, () => {
-      agreesWithTypeScript(
+      agreesOnTheValue(
         `${LOST.replace('LIMIT', '0.')}const n0 = 0.; const h = k; ` +
           `return (c.p === ${other} ? 1. : 2.) + (${other} === h ? 10. : 20.);`,
         M,
@@ -208,7 +211,7 @@ function f(): f32 {
   });
 
   it('takes the declarations of unusual syntax beside a cleared copy', () => {
-    agreesWithTypeScript(
+    agreesOnTheValue(
       `const xs: array<f32, 3> = [1., 2., 3.]; const [a, , c] = xs; ${START}${clears('0.')}` +
         'cl(); const $h = k; return ($h ?? 5.) + a + c + (w.v?.v ?? 7.);',
       DECLARED,
@@ -221,7 +224,7 @@ function f(): f32 {
     'abstract class A { z: f32 = 1.; }\nclass P extends A { y: f32 = 1.; }',
     'class A<T> { z: T; constructor(z: T) { this.z = z; } }\nclass P extends A<f32> { constructor() { super(1.); } }',
   ])('takes a class with a heritage clause beside a cleared field: %s', (declared) => {
-    agreesWithTypeScript(
+    agreesOnTheValue(
       `${START}${clears('0.')}cl(); const o = new P(); return (w.p ?? 5.) + o.z;`,
       `${DECLARED}${declared}\n`,
     );
@@ -303,7 +306,7 @@ export function t(): f32 {
     'const h = k; const m = h ?? w.p; return (h ?? 5.) + m;',
     'const h = k; return h ?? mk() ?? 7.;',
   ])('gives a plain value where the right side of ?? may be absent: %s', (form) => {
-    agreesWithTypeScript(
+    agreesOnTheValue(
       START + clears('5.') + 'cl(); if (n > 5.) { w.p = undefined; w.t = null; } ' + form,
       `${DECLARED}function mk(): f32 | undefined { return undefined; }\n`,
     );
@@ -316,7 +319,7 @@ describe('a choice whose right side may be absent, beside a value that lost its 
     'return (k ?? w.t) === z.q ? 1. : 2.;',
     'const h = k; const s: f32 | undefined = (k as f32) ?? h; return s ?? 9.;',
   ])('reads the state of a declared optional: %s', (form) => {
-    agreesWithTypeScript(
+    agreesOnTheValue(
       `${START}const z = new W();\n${clears('0.')}w.t = 4.; cl(); w.t = 4.; z.q = id(k); ${form}`,
       `${DECLARED}function id<T>(a: T): T { return a; }
 function mk(b: bool): f32 | undefined { return b ? 6. : undefined; }\n`,
@@ -332,10 +335,7 @@ function mk(b: bool): f32 | undefined { return b ? 6. : undefined; }\n`,
     'return ((k ?? h) as f32) === z.q ? 1. : 2.;',
     'return ((k ?? (w.p ?? k)) as f32) === z.q ? 1. : 2.;',
   ])('compares the values: %s', (form) => {
-    agreesWithTypeScript(
-      START_OF_CHOICE + form,
-      `${DECLARED}function id<T>(a: T): T { return a; }\n`,
-    );
+    agreesOnTheValue(START_OF_CHOICE + form, `${DECLARED}function id<T>(a: T): T { return a; }\n`);
   });
 
   it.each([
@@ -349,7 +349,7 @@ function mk(b: bool): f32 | undefined { return b ? 6. : undefined; }\n`,
     'const h = k; const m = h ?? (w.n ?? null); return m;',
     'const h = k; const m = h ?? (w.q > 0. ? w.n : null); return m;',
   ])('takes the choice of a value that a call may have cleared: %s', (form) => {
-    agreesWithTypeScript(
+    agreesOnTheValue(
       `const w = new Z(); let k: f32 | undefined = 2.; let ko: O | undefined = { a: 1., b: 2. };
 const cl = (): void => { if (w.q > 5.) { k = undefined; ko = undefined; } }; cl(); ${form}`,
       `interface O { a: f32; b: f32; }
@@ -370,7 +370,7 @@ describe('a copy that hands its value to a declared optional', () => {
   for (const form of HANDED)
     for (const equal of ['s === z.p', 'z.p !== s'])
       it(`keeps the value that TypeScript gives: ${form} ${equal}`, () => {
-        agreesWithTypeScript(
+        agreesOnTheValue(
           `${START}const z = new W();\n${clears('0.')}${form} return ${equal} ? 1. : 2.;`,
           `${DECLARED}function same(o: f32 | undefined): f32 | undefined { return o; }\nfunction id<T>(a: T): T { return a; }\n`,
         );
@@ -387,7 +387,7 @@ describe('the operand beside an optional always runs', () => {
   ])
     for (const p of ['1.', 'undefined'])
       it(`${form} with ${p}`, () => {
-        agreesWithTypeScript(
+        agreesOnTheValue(
           `let n = 0.; const inc = (): f32 => { n = n + 1.; return n; }; const w = new W(); let p: f32 | undefined = 3.; ` +
             `if (w.q > 0.) { p = ${p}; } ${form}`,
           DECLARED,
@@ -409,7 +409,7 @@ ${body}
 describe('a choice that a later index or argument changes', () => {
   for (const eff of ['y.l = undefined;', 'y.l = [8., 9.];', 'c = c + 1.;'])
     it(`keeps the list that was there when the index runs ${eff}`, () => {
-      agreesWithTypeScript(
+      agreesOnTheValue(
         `const y = new Y(); let c = 0.; const ix = (): i32 => { ${eff} return 1; }; y.l = [4., 5.]; ` +
           'return (y.l ?? [3., 4.])[ix()] + c;',
         CHOICE,
@@ -482,7 +482,7 @@ function pick(h: H, r: R): f32 { return (h.b ?? new B()).d[r.next()]; }`;
   });
 
   it('takes an index that writes another field of the class', () => {
-    agreesWithTypeScript(
+    agreesOnTheValue(
       'const q = new Q(); const nx = (): i32 => { q.b = 3.; return 1; }; return pick(q, nx()) + (q.o ?? new P()).e[nx()];',
       'class P { b: f32 = 1.; e: array<f32, 2> = [1., 2.]; }\nclass Q { b: f32 = 1.; o: P | undefined = new P(); }\n' +
         'function pick(q: Q, i: i32): f32 { return (q.o ?? new P()).e[i]; }\n',
@@ -490,7 +490,7 @@ function pick(h: H, r: R): f32 { return (h.b ?? new B()).d[r.next()]; }`;
   });
 
   it('takes a method whose name a function that gives no choice shares', () => {
-    agreesWithTypeScript(
+    agreesOnTheValue(
       `const y = new Y(); const rs: array<K, 2> = [new K(), new K()]; const go = (): f32 => { ${WRITES_V} return 1.; }; ` +
         'const at = (): K => rs[1]; const l = y.at(); return rk(at(), go()) + l[0];',
       CHOICE,
@@ -498,7 +498,7 @@ function pick(h: H, r: R): f32 { return (h.b ?? new B()).d[r.next()]; }`;
   });
 
   it('takes the remedy that the sentence names', () => {
-    agreesWithTypeScript(
+    agreesOnTheValue(
       `const y = new Y(); const ix = (): i32 => { ${WRITES_L} return 1; }; if (y.l !== undefined) { return y.l[ix()]; } return 4.;`,
       CHOICE,
     );
