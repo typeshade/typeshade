@@ -55,7 +55,7 @@ export function partFor<K extends keyof Parts>(key: K, call: string): NonNullabl
   const part = parts[key];
   if (part === undefined)
     throw new TypeError(
-      `${call}: the build holds no code for this. Write the name "${NAMES[key]}" in a file of the page, so that the build includes it.`,
+      `${call}: the build holds no code for this. Write the name "${NAMES[key]}" in a file that is loaded with typeshade/runtime, so that the build includes it.`,
     );
   return part;
 }

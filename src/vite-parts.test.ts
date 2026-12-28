@@ -3,7 +3,8 @@ import { describe, expect, it } from 'bun:test';
 import { partsPlugin, shipsParts, withParts } from './vite-parts.js';
 
 const ROOT = '/p/src/';
-const added = (id: string, code: string): string | undefined => withParts(ROOT, id, code);
+const added = (id: string, code: string): string | undefined =>
+  withParts(ROOT, id, code)?.replace(/(typeshade-part:)[0-9a-z]+:/g, '$1');
 const WRITE = 'import "\\u0000typeshade-part:texture-write";';
 
 describe('the imports that the plugin adds to the built JavaScript (change 0220)', () => {
@@ -64,13 +65,31 @@ describe('the imports that the plugin adds to the built JavaScript (change 0220)
     );
   });
 
-  it('resolves the import to the module of the part, beside the plugin', () => {
-    const { resolveId } = partsPlugin('/p/dist/', 'file:///p/dist/vite.js', false);
+  it('gives each importer an import of its own', () => {
+    expect(withParts(ROOT, '/app/a.js', 't.write()')).not.toBe(
+      withParts(ROOT, '/app/b.js', 't.write()'),
+    );
+  });
+
+  it('adds nothing to the module of the import', () => {
+    expect(withParts(ROOT, '\0typeshade-part:x:texture-write', 'write()')).toBeUndefined();
+  });
+
+  it('resolves the import to a module of its own, which installs the part', () => {
+    const plugin = partsPlugin('/p/dist/', 'file:///p/dist/vite.js', false);
     const none = { parse: () => undefined, resolve: () => Promise.resolve(null) };
-    expect(resolveId.handler.call(none, '\0typeshade-part:fuse', undefined)).toEqual({
-      id: '/p/dist/runtime/parts/fuse.js',
+    const resolved = (source: string) => plugin.resolveId.handler.call(none, source, undefined);
+    expect(resolved('\0typeshade-part:x:fuse')).toEqual({
+      id: '\0typeshade-part:x:fuse',
       moduleSideEffects: true,
     });
-    expect(resolveId.handler.call(none, 'typeshade/fuse', undefined)).toBeNull();
+    expect(plugin.load.handler('\0typeshade-part:x:fuse')?.code).toBe(
+      'import { install } from "\\u0000typeshade-part-module:fuse";\ninstall();\n',
+    );
+    expect(resolved('\0typeshade-part-module:fuse')).toEqual({
+      id: '/p/dist/runtime/parts/fuse.js',
+      moduleSideEffects: false,
+    });
+    expect(resolved('typeshade/fuse')).toBeNull();
   });
 });

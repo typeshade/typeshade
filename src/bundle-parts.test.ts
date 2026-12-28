@@ -1,7 +1,7 @@
 // Verifies: Rule 11.11 (docs/language-design.md; traced in reqs/).
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { packModule } from './compiler/ts/pack.js';
 import { fakeGl } from './rhi/webgl2-fake-gl.js';
@@ -9,14 +9,24 @@ import type { Device } from './runtime.js';
 import { fakeDevice } from './runtime/testing/fake-device.js';
 import { bothTake } from './testing/both-halves.js';
 import { typeshade } from './vite.js';
+import {
+  type Chunk,
+  type Built,
+  SRC,
+  RUNTIME,
+  project,
+  build,
+  modulesOf,
+  partsOf,
+  ran,
+  OPEN,
+  SEVEN,
+  ON_CPU,
+  LIB,
+  removeProjects,
+} from './testing/parts-build.js';
 
-const SRC = import.meta.dirname;
-const TEMP_ROOT = join(SRC, '..', '.bun-test');
-const RUNTIME = JSON.stringify(join(SRC, 'runtime.ts'));
-const dirs: string[] = [];
-afterAll(() => {
-  for (const d of dirs) rmSync(d, { recursive: true, force: true });
-});
+afterAll(removeProjects);
 
 const PARTS = ['arrays', 'fuse', 'indirect', 'mipmaps', 'texture-write'] as const;
 const ALL = ['arrays', 'fuse', 'indirect', 'mipmaps', 'textureWrite'] as const;
@@ -62,100 +72,6 @@ export async function drawWith(device, buffer, key) {
   await frame.submit();
 }
 `;
-
-interface Chunk {
-  readonly type: string;
-  readonly fileName: string;
-  readonly isEntry: boolean;
-  readonly name: string;
-  readonly imports: readonly string[];
-  readonly dynamicImports: readonly string[];
-  readonly code: string;
-  readonly modules: Readonly<Record<string, { readonly renderedLength: number }>>;
-}
-
-interface Built {
-  readonly chunks: readonly Chunk[];
-  readonly dir: string;
-}
-
-function project(files: Readonly<Record<string, string>>): string {
-  mkdirSync(TEMP_ROOT, { recursive: true });
-  const dir = mkdtempSync(join(TEMP_ROOT, 'typeshade-parts-'));
-  dirs.push(dir);
-  for (const [name, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(dir, name)), { recursive: true });
-    writeFileSync(join(dir, name), text);
-  }
-  return dir;
-}
-
-interface Options {
-  readonly entries?: Readonly<Record<string, string>>;
-  readonly plugin?: boolean;
-  readonly write?: boolean;
-  readonly external?: RegExp | ((id: string) => boolean);
-  readonly ssr?: boolean;
-  readonly plugins?: readonly object[];
-  readonly config?: Readonly<Record<string, unknown>>;
-  readonly build?: Readonly<Record<string, unknown>>;
-  readonly treeshake?: unknown;
-}
-
-async function build(files: Readonly<Record<string, string>>, options: Options = {}) {
-  const dir = project(files);
-  const { build: viteBuild } = await import('vite');
-  const input = Object.fromEntries(
-    Object.entries(options.entries ?? { main: 'main.js' }).map(([k, v]) => [k, join(dir, v)]),
-  );
-  const out = (await viteBuild({
-    root: dir,
-    configFile: false,
-    logLevel: 'silent',
-    plugins: [
-      ...((options.plugins ?? []) as never[]),
-      ...(options.plugin === false ? [] : [typeshade()]),
-    ],
-    resolve: {
-      alias: [
-        { find: /^typeshade\/runtime$/, replacement: join(SRC, 'runtime.ts') },
-        { find: /^typeshade\/fuse$/, replacement: join(SRC, 'fuse.ts') },
-      ],
-    },
-    ...options.config,
-    build: {
-      write: options.write === true,
-      outDir: join(dir, 'out'),
-      minify: false,
-      target: 'es2022',
-      modulePreload: false,
-      ...options.build,
-      ...(options.ssr === true ? { ssr: true } : {}),
-      rollupOptions: {
-        input,
-        preserveEntrySignatures: 'strict',
-        ...(options.external !== undefined ? { external: options.external as never } : {}),
-        ...(options.treeshake !== undefined ? { treeshake: options.treeshake as never } : {}),
-        output: { format: 'es', entryFileNames: '[name].js' },
-      },
-    },
-  })) as unknown as { output: Chunk[] } | { output: Chunk[] }[];
-  const { output } = Array.isArray(out) ? out[0]! : out;
-  return { dir, chunks: output.filter((c) => c.type === 'chunk') } satisfies Built;
-}
-
-const modulesOf = (chunks: readonly Chunk[]): string[] =>
-  chunks.flatMap((c) =>
-    Object.entries(c.modules)
-      .filter(([, m]) => m.renderedLength > 0)
-      .map(([id]) => relative(SRC, id).replaceAll('\\', '/')),
-  );
-
-const partsOf = (chunks: readonly Chunk[]): string[] =>
-  modulesOf(chunks)
-    .filter((m) => /^runtime\/parts\/(?!all)/.test(m))
-    .map((m) => m.slice('runtime/parts/'.length, -'.ts'.length))
-    .sort();
 
 function reachedFrom(built: Built, entry: string, lazy: boolean): Chunk[] {
   const byName = new Map(built.chunks.map((c) => [c.fileName, c]));
@@ -438,7 +354,7 @@ export const free = (name, ...args) => runtime[name](...args);
 `;
 
 const refusal = (call: string, name: string): string =>
-  `${call}: the build holds no code for this. Write the name "${name}" in a file of the page, so that the build includes it.`;
+  `${call}: the build holds no code for this. Write the name "${name}" in a file that is loaded with typeshade/runtime, so that the build includes it.`;
 
 const thrown = (run: () => unknown): unknown => {
   try {
@@ -592,24 +508,6 @@ describe('vite dev serves the whole runtime (change 0220)', () => {
   }, 120_000);
 });
 
-async function ran(
-  files: Readonly<Record<string, string>>,
-  options: Options = {},
-): Promise<{ readonly value: unknown; readonly built: Built }> {
-  const built = await build(files, { ...options, write: true });
-  writeFileSync(join(built.dir, 'out', 'package.json'), '{"type":"module"}');
-  const entry = built.chunks.find((c) => c.isEntry) ?? built.chunks[0]!;
-  const globals = globalThis as { R?: unknown };
-  globals.R = undefined;
-  await import(pathToFileURL(join(built.dir, 'out', entry.fileName)).href);
-  return { value: await globals.R, built };
-}
-
-const OPEN = `import { createDevice } from 'typeshade/runtime';\n`;
-const SEVEN = `t.write(new Uint8Array(16).fill(7));return (await t.read())[0];`;
-const ON_CPU = (body: string): string =>
-  `globalThis.R=(async()=>{const d=await createDevice({prefer:['cpu']});const t=d.texture({size:[2,2],format:'rgba8unorm'});${body}})();`;
-const LIB = `export const use = async (t) => {${SEVEN}};`;
 const USING = `${OPEN}import { use } from 'it';\n${ON_CPU('return use(t);')}`;
 
 const virtual = (id: string) => ({
