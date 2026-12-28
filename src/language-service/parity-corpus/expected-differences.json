@@ -8615,5 +8615,10 @@
     "labels": ["pure"],
     "answers": { "pure": "8e39d4c73a9e" },
     "cause": "`pure`, the attribute of a `declare function` (change 0218), is a declaration of the ambient library, so it is listed as the other attributes are; 5.6.3 did not have it"
+  },
+  {
+    "source": "example/gallery/null-values/null-values.shade.ts",
+    "feature": "compiledWgsl",
+    "cause": "the generated name of the struct of an optional value holds the text of its type, so that two types never share one name (Rule 8.18); 5.6.3 joined the parts and could give two types one name"
   }
 ]
