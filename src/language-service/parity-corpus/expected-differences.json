@@ -8186,6 +8186,11 @@
   },
   {
     "source": "example/gallery/null-values/null-values.shade.ts",
+    "feature": "compiledWgsl",
+    "cause": "the generated name of the struct of an optional value holds the text of its type, so that two types never share one name (Rule 8.18); 5.6.3 joined the parts and could give two types one name"
+  },
+  {
+    "source": "example/gallery/null-values/null-values.shade.ts",
     "feature": "completions",
     "labels": ["extern"],
     "cause": "`extern` is a type of the ambient library that 5.6.3 did not have (change 0209, surface §79)"
@@ -8625,5 +8630,31 @@
       "texture_storage_3d": "c445f59e605a"
     },
     "cause": "`texture_storage_3d` (change 0226) is a type of the ambient library, and `textureLoad`, `textureStore` and `textureDimensions` have one more overload for it; 5.6.3 knew no 3D storage texture"
+  },
+  {
+    "feature": "completions",
+    "labels": [
+      "@vertex",
+      "@fragment",
+      "@compute",
+      "@workgroup_size",
+      "@builtin",
+      "@location",
+      "@interpolate",
+      "@invariant",
+      "@blend_src"
+    ],
+    "answers": {
+      "@vertex": "c273b2febc62",
+      "@fragment": "4986b9702272",
+      "@compute": "b5e7da57ee02",
+      "@workgroup_size": "c7930f173e6c",
+      "@builtin": "a4a1776ca707",
+      "@location": "8d89f30681c4",
+      "@interpolate": "861cf6bea9c1",
+      "@invariant": "59041b4efb5d",
+      "@blend_src": "fafdea2a9321"
+    },
+    "cause": "An attribute item carries `insertText` and a `textEdit` that starts at the typed `@`, so that an editor writes one `@` (typeshade/vscode-typeshade#101); 5.6.3 answered with the label only"
   }
 ]

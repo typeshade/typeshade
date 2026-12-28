@@ -24,7 +24,7 @@ struct _opt_Sample_ {
 
 @group(0) @binding(0) var<uniform> size: vec2<f32>;
 
-fn _opt_widen_struct_opt_f32_2_f32__into(_dst: ptr<function, _opt3_f32_>, v0: ptr<function, _opt_f32_>) {
+fn _opt_widen_struct_n9_opt_f32_2_f32__into(_dst: ptr<function, _opt3_f32_>, v0: ptr<function, _opt_f32_>) {
   (*_dst) = _opt3_f32_((*v0).value, (*v0).present, true);
 }
 
@@ -49,7 +49,7 @@ fn fs(@builtin(position) p: vec4<f32>) -> Color {
   var _opt: _opt_Sample_ = _i1ret;
   var _sel1: _opt3_f32_;
   if (_opt.present) {
-    _opt_widen_struct_opt_f32_2_f32__into(&_sel1, &_opt.value.value);
+    _opt_widen_struct_n9_opt_f32_2_f32__into(&_sel1, &_opt.value.value);
   } else {
     _sel1 = _opt3_f32_(0.0, false, false);
   }

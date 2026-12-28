@@ -8709,7 +8709,9 @@ to add to the gate.
 Three of those rows decide as much as the first. **The filter is the derivative rule's**: a
 barrier's requirement is not `derivative_uniformity` and is not filterable, so no filter lifts
 it, and no rewrite applies to it either. **A `return` under a non-uniform condition makes
-everything after it non-uniform** — those invocations are gone. **A `discard` does not**: the
+everything after it non-uniform** — those invocations are gone. That
+also holds after an earlier `return` under a condition that the walk cannot classify, such as a
+host function's result. **A `discard` does not**: the
 invocation is demoted to a helper rather than ended, so it goes on contributing the neighbour a
 derivative differences against, which is why `discard` beside `fwidth` is the ordinary
 antialiased-cutout idiom and `examples/gallery/cutout/cutout.shade.ts` compiles.
@@ -14570,8 +14572,10 @@ export function probe(x: f32): f32 {
 **The lowering.** Each `T | undefined` is one internal struct of two fields, the value and a
 `bool`, the same on WGSL, on GLSL ES 3.00 and on the CPU oracle. The struct is named `__opt_`
 and the type's key (`__opt_f32`, `__opt_vec2_f32`, `__opt_Hit` for a struct `Hit`), which no
-author may write (Rule 2.2); each writer spells it afresh under §62, since a name that begins
-with `__` is reserved on both targets:
+author may write (Rule 2.2). The name of a struct other than a capital letter with ASCII letters and
+digits after it stands there with its length (`__opt_n2_A` for `A_`), or with the code points of its
+other characters, so the optionals of two structs never share a name. Each writer spells the name
+afresh under §62, since a name that begins with `__` is reserved on both targets:
 
 ```wgsl
 struct _opt_f32_ {

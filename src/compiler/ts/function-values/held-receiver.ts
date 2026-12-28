@@ -1,5 +1,6 @@
 // Implements: Rule 7.9, Rule 8.8, Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 import type { PropertyAccessExpression, SourceFile } from 'typescript/ast';
+import { madeName } from '../../../core/ir/marked-names.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { u32T, type ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
@@ -16,7 +17,7 @@ import { argumentNames, type MadeFunction } from './made-function.js';
 import { lowerMethodCallOf } from '../lower/class-methods/call-of-parts.js';
 import { nodeRunTable } from '../source-file/run-state.js';
 
-const RECEIVER = 'callback_receiver';
+const RECEIVER = madeName('callback_receiver');
 
 const wrappers = nodeRunTable<PropertyAccessExpression, Map<string, MadeFunction>>();
 
