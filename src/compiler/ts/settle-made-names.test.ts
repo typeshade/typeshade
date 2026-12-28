@@ -50,6 +50,21 @@ export function k(init: array<f32>, out: array<f32>): void {
     }
   });
 
+  it.each(['v', 'w', 'p'])('spares a module variable named as the inlined local %s_k', (name) => {
+    const source = `"use typeshade";
+let ${name}_k: f32 = 100.;
+export function k(a: array<f32>, o: array<f32>): void {
+  o[0] = a.reduce((p, w) => { const v = w; return p + v + ${name}_k; }, 0.);
+}
+`;
+    const { result } = bothTake(source, { allowedWarnings: ['TS8070'] });
+    for (const make of [compileModule, compileModuleJs]) {
+      const out = [0];
+      make(result.module).fns['k']!([1, 2] as never, out as never);
+      expect(out, make.name).toEqual([203]);
+    }
+  });
+
   it('spares authored names in a method inside a method', () => {
     const source = `"use typeshade";
 export function f(): f32 {

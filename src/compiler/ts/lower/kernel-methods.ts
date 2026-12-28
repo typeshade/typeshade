@@ -63,9 +63,8 @@ export function inlineKernelMethods(
   body.forEach(declared);
   const fresh = (base: string): string => {
     const stem = `${shownName(base)}_k`;
-    const spell = (text: string): string => (isMadeName(base) ? madeName(text) : text);
-    let name = spell(stem);
-    for (let n = 1; taken.has(name); n++) name = spell(`${stem}${String(n)}`);
+    let name = madeName(stem);
+    for (let n = 1; taken.has(name); n++) name = madeName(`${stem}${String(n)}`);
     taken.add(name);
     return name;
   };

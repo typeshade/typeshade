@@ -1,4 +1,4 @@
-import { isMadeName, madeHint, madeKey } from '../../core/ir/marked-names.js';
+import { isMadeName, madeHint, madeKey, shownName } from '../../core/ir/marked-names.js';
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import { inlinedScopesOf, scopedNamesOf, setScopedNames } from '../../core/ir/scoped-names.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../core/ir/visit.js';
@@ -68,7 +68,7 @@ function renameRecords(f: FuncDecl, spelled: Spelling): void {
   if (source !== undefined)
     kernelSourceNames.set(f, {
       ...source,
-      locals: new Map([...source.locals].map(([ir, shown]) => [named(ir), shown])),
+      locals: new Map([...source.locals].map(([ir, shown]) => [named(ir), shownName(shown)])),
     });
 }
 
@@ -81,6 +81,7 @@ function assertNoMadeName(funcs: readonly FuncDecl[]): void {
     for (const p of f.params) check(p.name, f);
     const stmt = (s: Stmt): void => {
       if (s.s === 'let' || s.s === 'var') check(s.name, f);
+      if (s.s === 'for' && s.counted !== undefined) check(s.counted.name, f);
       eachStmtExpr(
         s,
         (e) =>
