@@ -1,6 +1,7 @@
 import type { StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT, typeKey } from '../../../core/ir/types.js';
+import { generatedTypeName, typeNameText } from '../generated-type-name.js';
 import { collectUnionNames, unionDeclOf } from '../union/registry.js';
 import { collectFunctionValueNames, functionValueDeclOf } from '../function-values/registry.js';
 
@@ -42,8 +43,7 @@ export function logicalTypeKey(t: ShaderType): string {
 const OPTIONALS = new Map<string, { readonly inner: ShaderType; readonly decl: StructDecl }>();
 
 export function optionalStructName(inner: ShaderType): string {
-  const key = inner.kind === 'struct' ? inner.name : typeKey(inner);
-  return `${PREFIX}${key.replace(/[^A-Za-z0-9_]+/g, '_').replace(/_+$/, '')}`;
+  return generatedTypeName(PREFIX, [typeNameText(inner)]);
 }
 
 function physicalPayload(type: ShaderType): ShaderType {

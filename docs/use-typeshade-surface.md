@@ -14532,7 +14532,10 @@ export function probe(x: f32): f32 {
 ```
 
 **The lowering.** Each `T | undefined` is one internal struct of two fields, the value and a
-`bool`, the same on WGSL, on GLSL ES 3.00 and on the CPU oracle. The struct is named `__opt_`
+`bool`, the same on WGSL, on GLSL ES 3.00 and on the CPU oracle. Two types never share
+one struct: a struct name other than a capital letter with ASCII letters and digits after it carries
+its length in the generated name (`__opt_n2_A_` for `A_`), or the code points of its other
+characters. The struct is named `__opt_`
 and the type's key (`__opt_f32`, `__opt_vec2_f32`, `__opt_Hit` for a struct `Hit`), which no
 author may write (Rule 2.2); each writer spells it afresh under §62, since a name that begins
 with `__` is reserved on both targets:

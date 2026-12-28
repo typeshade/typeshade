@@ -2,7 +2,8 @@
 
 import type { StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { typeKey, u32T } from '../../../core/ir/types.js';
+import { u32T } from '../../../core/ir/types.js';
+import { generatedTypeName, typeNameText } from '../generated-type-name.js';
 
 const PREFIX = '__fn_';
 
@@ -21,15 +22,16 @@ interface FunctionValueEntry {
 const FUNCTION_VALUES = new Map<string, FunctionValueEntry>();
 
 export function functionValueStructName(signature: FunctionSignature): string {
-  const keyOf = (t: ShaderType): string => (t.kind === 'struct' ? t.name : typeKey(t));
   const omitted = signature.omittable?.some(Boolean)
     ? [`o${signature.omittable.map((o) => (o ? '1' : '0')).join('')}`]
     : [];
-  const rest = signature.rest === undefined ? [] : ['rest', keyOf(signature.rest)];
-  return `${PREFIX}${[...signature.params.map(keyOf), keyOf(signature.ret), ...omitted, ...rest]
-    .join('_')
-    .replace(/[^A-Za-z0-9_]+/g, '_')
-    .replace(/_+$/, '')}`;
+  const rest = signature.rest === undefined ? [] : ['rest', typeNameText(signature.rest)];
+  return generatedTypeName(PREFIX, [
+    ...signature.params.map(typeNameText),
+    typeNameText(signature.ret),
+    ...omitted,
+    ...rest,
+  ]);
 }
 
 export function functionValueT(signature: FunctionSignature): ShaderType {

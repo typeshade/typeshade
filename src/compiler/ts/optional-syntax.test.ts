@@ -244,7 +244,7 @@ describe('optional struct collection and order', () => {
     ]);
     expect(used.map((d) => d.name)).toEqual([
       '__opt_Q',
-      '__opt_array_struct___opt_Q_2',
+      '__opt_array_struct_n7___opt_Q_2',
       '__opt_i32',
     ]);
   });
