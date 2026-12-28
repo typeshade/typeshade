@@ -14,6 +14,7 @@ import type { Receiver } from '../class-methods/model.js';
 import { capturedName, unheldThis, type CaptureBinding } from '../local-functions/captures.js';
 import { hiddenNames } from '../local-functions/hidden-names.js';
 import { pushDiag } from '../push-diag.js';
+import { SELF } from '../../receiver-name.js';
 
 export interface HiddenCaptureRequest {
   readonly keys: readonly CaptureKey[];
@@ -93,7 +94,7 @@ export function bindHiddenCaptures(request: HiddenCaptureRequest):
     }
     if (k === THIS_CAPTURE || k === ownThis) {
       hidden.unshift({
-        name: 'self_',
+        name: SELF,
         type: held.type,
         ...(held.mutable ? { mode: 'inout' as const } : {}),
       });

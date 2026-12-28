@@ -22,6 +22,7 @@ import { declarationOf } from '../closures.js';
 import { pushDiag } from '../push-diag.js';
 import { skipParens } from './return-checks.js';
 import { bodyDecidedValue, isBodyDecided } from '../function-signature/body-decided.js';
+import { SELF } from '../../receiver-name.js';
 
 export function bindParameters(
   stub: FuncDecl,
@@ -63,7 +64,7 @@ export function bindParameters(
   const copied: { declared: ParameterDeclaration; param: FuncDecl['params'][number] }[] = [];
   const offset = stub.params.length - declaredParams.length;
   for (const { name, type } of stub.params.slice(0, offset)) {
-    if (name === 'self_') continue;
+    if (name === SELF) continue;
     scope.define({ kind: 'param', name: `#hidden_${name}`, irName: name, type, mutable: true });
   }
   const parameterNames = new Set<string>();

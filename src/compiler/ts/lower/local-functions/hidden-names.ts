@@ -15,7 +15,7 @@ export function hiddenNames(
   params: readonly { readonly name: string }[],
   callees: CalleeTable,
 ): (base: string) => string {
-  const taken = new Set([...params.map((p) => p.name), 'self_']);
+  const taken = new Set(params.map((p) => p.name));
   const values = moduleValues.get(callees);
   return (base) => {
     let name = base;

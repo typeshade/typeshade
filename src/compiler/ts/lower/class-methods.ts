@@ -1,5 +1,3 @@
-// Why: the emitted object is `self_`, not `self`: Tint refuses `self`, a WGSL reserved word.
-
 import { originAt, setOrigin } from '../function-values/identity/origin.js';
 import { TS_CODES } from '../codes.js';
 import { attributeNameOf } from '../attribute.js';
@@ -56,6 +54,7 @@ import { reportEarlyFields } from './class-methods/early-fields.js';
 import { reportRedeclaredFields } from './class-methods/redeclared-fields.js';
 import { reportUnreadyFunctions } from './class-methods/unready-functions.js';
 import { constructorFunction } from './class-methods/constructor-function.js';
+import { SELF } from '../receiver-name.js';
 
 function writtenClass(struct: CollectedStruct): string {
   if (struct.classNode === undefined) return struct.decl.name;
@@ -229,7 +228,7 @@ export function collectClassFunctions(
           params: isStatic
             ? params
             : [
-                { name: 'self_', type: selfT, ...(writes ? { mode: 'inout' as const } : {}) },
+                { name: SELF, type: selfT, ...(writes ? { mode: 'inout' as const } : {}) },
                 ...params,
               ],
           ret,

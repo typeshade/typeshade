@@ -23,7 +23,6 @@ function ownParametersOf(
   widths: WidthCopy | undefined,
   site: Site,
   owner: string,
-  forbidSelf: boolean,
 ): FuncDecl['params'] {
   const written = parameters.filter((_, i) => !copiedAt.has(i));
   const own =
@@ -31,7 +30,6 @@ function ownParametersOf(
       ? stubParams
       : (parseParams(written, site.sf, site.diags, site.structs, undefined, {
           owner,
-          forbidSelf,
           references: true,
         }) ?? stubParams);
   return widths === undefined ? own.map((p) => ({ ...p })) : withWidths(own, written, widths.bound);
@@ -52,7 +50,6 @@ export function ownMemberParameters(
     widths,
     site,
     cf.shown,
-    cf.kind !== 'static',
   );
 }
 
@@ -70,6 +67,5 @@ export function ownLocalParameters(
     widths,
     site,
     fn.localName,
-    false,
   );
 }

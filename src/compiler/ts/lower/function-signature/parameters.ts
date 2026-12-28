@@ -42,7 +42,6 @@ export function parseParams(
   stage: FuncDecl['stage'] | undefined,
   opts: {
     readonly owner?: string;
-    readonly forbidSelf?: boolean;
     readonly fnName?: string;
     readonly mayBeKernel?: boolean;
     readonly references?: boolean;
@@ -130,17 +129,6 @@ export function parseParams(
       }
       const written = isCodeSignature(p.parent) ? p.parent.parameters : parameters;
       if (refuseDefaultReadingAParameter(p, written, sourceFile, diagnostics)) return undefined;
-    }
-    if (opts.forbidSelf && shown === 'self_') {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        p,
-        `"${shown}" is a name ${opts.owner ?? 'the method'} gives its object in the ` +
-          `emitted function; rename the parameter.`,
-        TS_CODES.CLASS_MEMBER,
-      );
-      return undefined;
     }
     const { implicit, deferred } = implicitWidthOf(p, sourceFile);
     if (p.type === undefined && implicit === undefined) {

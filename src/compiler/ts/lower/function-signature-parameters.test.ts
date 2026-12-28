@@ -68,12 +68,6 @@ const REFUSALS: readonly Row[] = [
     'A default cannot read "this": the default is filled in where the function is called, and "this" is an expression there, which would then run a second time. Give "a" a default that stands on its own and compute from "this" in the body.',
   ],
   [
-    'a method parameter named self_',
-    'class C { v = 1.; m(self_: f32): f32 { return self_ } }\n@fragment export function fs(): vec4 { return vec4(0.) }',
-    'TS8035',
-    '"self_" is a name C.m gives its object in the emitted function; rename the parameter.',
-  ],
-  [
     'a union as an entry parameter',
     '@fragment export function fs(v: f32 | vec3): vec4 { return vec4(0.) }',
     'TS8002',
