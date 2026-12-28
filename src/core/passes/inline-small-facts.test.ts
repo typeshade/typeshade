@@ -2,6 +2,8 @@ import { describe, expect, it } from 'bun:test';
 import { shadeExamples } from '../../../examples/_shade.js';
 import { examples } from '../../../examples/index.js';
 import { bothTake } from '../../testing/both-halves.js';
+import { emitGlslModule } from '../backends/glsl.js';
+import { emitModule } from '../backends/wgsl.js';
 import { BARRIER_INTRINSICS, DERIVATIVE_INTRINSICS, SUBGROUP_INTRINSICS } from '../intrinsics.js';
 import type { FuncDecl, ModuleDecl } from '../ir/index.js';
 import { bodyHasEffectfulCall, fnWrites, writeFacts, type FnWrites } from './effects.js';
@@ -183,10 +185,19 @@ function g(x: f32): f32 {
   const a = x * x + 1; const b = a * x + a; const c = b * b + a * x; return b * a * c + b + x;
 }${entry(`return { color: vec4(h(uv.x), h(uv.y), 0, 1) };`)}`;
 
+const LARGE_HELPER_KEPT_BESIDE_ITS_UNUSED_CALL = `
+function g(x: f32): f32 {
+  const a = x * x + 1; const b = a * x + a; const c = b * b + a * x; return b * a * c + b + x;
+}
+function h(x: f32): f32 { const t = g(x) * 2 + g(x + 1); return x * 3; }${entry(
+  `return { color: vec4(uv.x, g(uv.x) + g(uv.y), h(uv.x), h(uv.y)) };`,
+)}`;
+
 const CORPUS: readonly (readonly [string, ModuleDecl])[] = [
   ...[...examples, ...shadeExamples].map((e) => [e.id, e.module] as const),
   ['a caller before its callee', moduleOf(CALLER_BEFORE_ITS_CALLEE)],
   ['a large helper in an unused local', moduleOf(LARGE_HELPER_IN_AN_UNUSED_LOCAL)],
+  ['a large helper kept', moduleOf(LARGE_HELPER_KEPT_BESIDE_ITS_UNUSED_CALL)],
   ...Array.from({ length: 48 }, (_, i) => [`generated ${i}`, generated(i)] as const),
 ];
 
@@ -227,6 +238,23 @@ describe('inlineSmall with facts kept per function object', () => {
     for (const [, m] of CORPUS) {
       fnWrites({ ...m }, factsOf);
       expect(listed(fnWrites({ ...m }, factsOf))).toEqual(listed(fnWrites({ ...m })));
+    }
+  });
+});
+
+describe('a module that is emitted more than once', () => {
+  const authored = CORPUS.slice(examples.length + shadeExamples.length);
+
+  it('gives the texts of a module that is emitted for the first time', () => {
+    expect(authored.map(([id]) => id)).toContain('a large helper kept');
+    for (const [id, m] of authored) {
+      const reused = separate(m);
+      const first = emitModule(reused);
+      expect([id, emitModule(reused)]).toEqual([id, first]);
+      expect([id, emitGlslModule(reused, 'fragment')]).toEqual([
+        id,
+        emitGlslModule(separate(m), 'fragment'),
+      ]);
     }
   });
 });

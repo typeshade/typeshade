@@ -30,7 +30,3 @@ export function settledFn(f: FuncDecl, m: ModuleDecl): FuncDecl {
   settled.set(f, out);
   return out;
 }
-
-export function forgetSettled(funcs: readonly FuncDecl[], stays: (f: FuncDecl) => boolean): void {
-  for (const f of funcs) if (settled.has(f) && !stays(f)) settled.delete(f);
-}
