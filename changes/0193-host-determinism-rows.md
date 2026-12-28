@@ -1,7 +1,7 @@
 ---
 id: '0193'
 title: A defined divergence of a host member between tiers is a row of a report that a host can read, and a test holds each row
-status: accepted
+status: implemented
 rules:
   - '11.5'
   - '11.11'
@@ -28,7 +28,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0193`, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                 |
+| Identity and status           | Change proposal `0193`, `status: implemented`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                              |
 | Date and attribution          | Written 2026-12-15 by a Claude Code child session of the orchestrating session. The owner decided on 2026-12-15 that open item V13 of change 0185 is a separate proposal ("추천대로 I3 병합하고 V13은 별도 제안으로"). This row is attribution, not approval.                                                                         |
 | Applicability / Effectivity   | `src/core/passes/determinism.ts` and `src/core/passes/determinism/` (the report of a module), `src/runtime/` (the host members that the rows describe), Rule 11.5, Rule 11.11, surface §38 and §69. Targets: the WebGPU, WebGL2 and CPU tiers of `Device`. No release is assigned (OD-6).                                             |
 | Review baseline               | `origin/main` at `2b2430d`. Every "Fact" below was read at that commit on 2026-12-15.                                                                                                                                                                                                                                                 |
@@ -182,7 +182,36 @@ No finding is open.
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will need: the policy test, the tests of change 0185 that the rows name, `bun run bake:api-surface`, `bun scripts/changes.ts --base origin/main`, `bun run docs:impact`, `bun run docs:refs`, `bun run reqs:sync`, `python scripts/doorstop-check.py -C` and the functional gates of `AGENTS.md#tests` that the change reaches. Nothing in this list has run.
+Delivered by pull request #2327, head `7260cbe50`, merged as `2ffceb04a` on 2026-12-22. Its commits are `d3314b00f`, `22a16412d` and `78ee4da81`, and `e229fc978` merges `main` at `b54d73fa9`. The status line and this record were not written then. They were written on 2026-12-28, from the pull request and from `main` at `87313c7dc`.
+
+**What it touches.** Each item is delivered.
+
+| Item                                                                     | Delivered as                                                                                            |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| Exports `hostDeterminism` and `HostDeterminismEntry`, from the root only | `src/core/passes/determinism/host.ts`, exported by `src/index.ts` and baked in `src/__api__/surface.md` |
+| The one row, H2                                                          | `draw-indirect-first-instance`, `kind: 'target'`, `status: 'open'`                                      |
+| Policy test                                                              | `src/host-determinism-policy.test.ts` holds the map from a row to its test                              |
+| Rules 11.5 and 11.11                                                     | Edited in `docs/language-design.md`. `RULE-1105` and `RULE-1111` were read and reviewed                 |
+| Surface §38 and §69                                                      | Edited. `SURF-038` and `SURF-069` were read and reviewed                                                |
+| Change 0185, V13                                                         | Closed in its open-item lines by the same pull request                                                  |
+
+**Functional validation.**
+
+- CI on the head `7260cbe50`, 2026-12-22: the four required checks passed. The macOS package smoke was cancelled. Every other check passed.
+- On `e229fc978`, 2026-12-22, Bun 1.5.0 and TypeScript 7.1.2, as the pull request records: both type checks, `lint`, `format:check` and the bundle boundary passed. The policy tests passed (73), and so did the tests of the determinism report, the API surface, the bundle, the boundary and the draw record (288).
+- On `87313c7dc`, 2026-12-28: `src/host-determinism-policy.test.ts` passed (4 tests).
+
+**Document audit.** On `e229fc978`, `docs:refs`, `docs:impact`, `reqs:sync`, Doorstop and `scripts/changes.ts` passed. On `87313c7dc` the type, the row and the example of §38 were read against this proposal, and they agree.
+
+**Deviations.**
+
+| #   | Difference                                                                                                                                  | Disposition                                                                 |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| 1   | The text of `tiers.webgpu` also says that the behaviour of a real device is not measured. The example under After does not show that clause | Closed. The text of the proposal asks for it (V16 of change 0185)           |
+| 2   | The draft impact estimate counts two rows. One row is delivered                                                                             | Closed. The owner's Decision 4 removed H1, and #2324 (`49404d93b`) fixed it |
+| 3   | The pull request names no independent review of the implementation                                                                          | Open. It is recorded, and no finding rests on it                            |
+
+**Not done.** What a real device draws for H2 is not measured (V10 and V16 of change 0185), so the row stays `open`. The downstream obligations are pending (below).
 
 ## Open questions
 
@@ -209,4 +238,4 @@ The owner answered Questions 1 to 6 on 2026-12-15 in the orchestrating session's
 - typeshade.github.io: the reference page of `compile().determinism` and the page of `Geometry` gain `hostDeterminism` and the rows. Not searched.
 - vscode-typeshade: `plugins/typeshade/skills/typeshade/references/host.md` gains a sentence on `hostDeterminism`. Not searched.
 - Other downstream repositories: none expected. A host that reads `compile().determinism` is not changed.
-- All of these obligations are pending. None is delivered by this draft.
+- The two obligations are pending. The repository typeshade.github.io is archived, and `typeshade/web` holds the site now.
