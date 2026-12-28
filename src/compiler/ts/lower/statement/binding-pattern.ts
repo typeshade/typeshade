@@ -47,7 +47,7 @@ import {
   refusalDiagnostic,
 } from '../../patterns/element-refusal.js';
 import { patternRefusal } from '../../patterns/pattern-refusal.js';
-import { partsOf } from '../../patterns/written-parts.js';
+import { computedParts, partsOf } from '../../patterns/written-parts.js';
 import { noteNoValueBuilt } from '../../patterns/by-parts.js';
 import { unwrapParens } from './roots.js';
 import { defineLocal } from './define-local.js';
@@ -99,8 +99,13 @@ export function lowerBindingPattern(
     const isWritten = partsOf([pattern], init) !== undefined;
     if (annotated !== undefined || !(isWritten || readsPlaced(init))) return undefined;
     const mistake = isWritten ? patternRefusal(decl) : undefined;
-    if (mistake === undefined) noteNoValueBuilt(decl);
-    else diagnostics.splice(before, Infinity, refusalDiagnostic(sourceFile, mistake));
+    if (mistake === undefined) {
+      noteNoValueBuilt(decl);
+      return undefined;
+    }
+    diagnostics.length = before;
+    for (const part of computedParts(init)) lowerExpression(part, sourceFile, scope, diagnostics);
+    diagnostics.push(refusalDiagnostic(sourceFile, mistake));
     return undefined;
   }
   if (annotated && typeKey(annotated) !== typeKey(value.type)) {

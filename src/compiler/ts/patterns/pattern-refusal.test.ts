@@ -1,6 +1,6 @@
 // Verifies: Rule 6.3, Rule 12.5, Rule 12.7
-import { describe, it } from 'bun:test';
-import { bothRefuse } from '../../../testing/both-halves.js';
+import { describe, expect, it } from 'bun:test';
+import { bothHalves, bothRefuse } from '../../../testing/both-halves.js';
 
 const inModule = (top: string): string =>
   `"use typeshade";\n${top}\nexport function f(x: f32): f32 { return x; }\n`;
@@ -146,5 +146,36 @@ describe('a module pattern whose source has no constant value (issue #3337)', ()
       'A module pattern takes an object literal of plain fields, { name: value }. Write each ' +
         'field by its name.',
     );
+  });
+});
+
+describe('a refused pattern of a function with a second mistake in its source (issue #3337)', () => {
+  const saysBoth = (body: string, ...said: string[]): void => {
+    const source =
+      '"use typeshade";\nfunction h(a: f32): f32 { return a * 5.; }\n' +
+      `export function f(x: f32): f32 { ${body} return x; }\n`;
+    const { compiler, editor } = bothHalves(source);
+    expect(editor).toEqual(compiler);
+    expect(compiler).toHaveLength(said.length);
+    for (const text of said) expect(compiler.some((d) => d.includes(text))).toBe(true);
+  };
+
+  it('says the mistakes of the values too', () => {
+    saysBoth(
+      'const { z } = { a: x + u32(1), b: true + 1. };',
+      'has no field "z"',
+      'cannot + f32 and u32',
+      'cannot + bool and f32',
+    );
+    saysBoth(
+      'const { a } = { a: vec2(1.) + vec3(1.), c: 1. };',
+      'does not take the field "c"',
+      'cannot + vec2 and vec3',
+    );
+  });
+
+  it('says nothing of a function or a list that a pattern can take', () => {
+    saysBoth('const { z } = { a: h, b: (c: f32): f32 => c };', 'has no field "z"');
+    saysBoth('const { z } = { a: [1., vec2(1.)] };', 'has no field "z"');
   });
 });

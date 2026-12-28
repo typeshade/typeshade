@@ -2,13 +2,16 @@ import type { BindingName, BindingPattern, Expression, TypeNode } from 'typescri
 import {
   isArrayBindingPattern,
   isArrayLiteralExpression,
+  isArrowFunction,
   isAsExpression,
+  isFunctionExpression,
   isIdentifier,
   isNonNullExpression,
   isObjectBindingPattern,
   isObjectLiteralExpression,
   isOmittedExpression,
   isParenthesizedExpression,
+  isPropertyAccessExpression,
   isPropertyAssignment,
   isSatisfiesExpression,
   isSpreadElement,
@@ -51,6 +54,19 @@ export function writtenParts(source: Expression): readonly WrittenPart[] | undef
     } else return undefined;
   }
   return new Set(parts.map((p) => p.key)).size === parts.length ? parts : undefined;
+}
+
+const isFunctionOrName = (value: Expression): boolean =>
+  isIdentifier(value) ||
+  isPropertyAccessExpression(value) ||
+  isArrowFunction(value) ||
+  isFunctionExpression(value);
+
+export function computedParts(value: Expression): readonly Expression[] {
+  const source = writtenSource(value);
+  const parts = writtenParts(source);
+  if (parts !== undefined) return parts.flatMap((p) => computedParts(p.value));
+  return isFunctionOrName(source) ? [] : [source];
 }
 
 export function writtenSource(source: Expression): Expression {
