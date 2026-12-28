@@ -1,5 +1,5 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { Node, SourceFile } from 'typescript/ast';
+import type { Expression, Node, SourceFile } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
   isBinaryExpression,
@@ -7,6 +7,7 @@ import {
   isElementAccessExpression,
   isIdentifier,
   isNewExpression,
+  isNonNullExpression,
   isParenthesizedExpression,
   isPostfixUnaryExpression,
   isPrefixUnaryExpression,
@@ -66,6 +67,22 @@ function isWrittenOrCalledInto(place: Node): boolean {
   return up.left === at && op >= SyntaxKind.FirstAssignment && op <= SyntaxKind.LastAssignment;
 }
 
+function chainFrom(place: OptionalPlace): Expression | undefined {
+  let at: Expression = place;
+  let chain: Expression | undefined;
+  for (;;) {
+    const up = at.parent;
+    if (isParenthesizedExpression(up) || isNonNullExpression(up)) at = up;
+    else if (
+      (isPropertyAccessExpression(up) || isElementAccessExpression(up)) &&
+      up.expression === at &&
+      (chain !== undefined || up.questionDotToken !== undefined)
+    )
+      chain = at = up;
+    else return chain;
+  }
+}
+
 function takesAValueInstead(place: OptionalPlace, type: ShaderType, isCopied: boolean): boolean {
   if (type.kind === 'struct' || isWrittenOrCalledInto(place)) return false;
   if (isShorthandPropertyAssignment(place.parent)) return false;
@@ -85,15 +102,18 @@ function sentence(
   if (type === undefined) return undefined;
   const name = writtenText(place);
   const cause = clearingPlace(by, sourceFile);
-  const value = takesAValueInstead(place, type, isCopied)
-    ? `, or give the absent case a value, "(${name} ?? ${absentRemedyValue(type, authorTypeText)})"`
-    : '';
+  const chain = chainFrom(place);
+  const test = chain === undefined ? presenceTest(name, holder.type) : `${name} != null`;
+  const value =
+    chain === undefined && takesAValueInstead(place, type, isCopied)
+      ? `, or give the absent case a value, "(${name} ?? ${absentRemedyValue(type, authorTypeText)})"`
+      : '';
   return (
     (isCopied
       ? `"${name}" copies a value that ${cause} may have cleared`
       : `${capital(cause)} may have cleared the value that "${name}" holds`) +
-    `, and this read takes it as ${anOf(authorTypeText(type))} with no test. ` +
-    `Test it before this read, "if (${presenceTest(name, holder.type)})"${value}.`
+    `, and this read takes ${chain === undefined ? 'it' : `"${writtenText(chain)}"`} as ${anOf(authorTypeText(type))} with no test. ` +
+    `Test it before this read, "if (${test})"${value}.`
   );
 }
 

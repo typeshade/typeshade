@@ -14647,7 +14647,8 @@ with no test. Test it before this read, "if (k !== undefined)", or give the abse
   (`h.p === h.q`).
 - The text names a constructor, an accessor or a write in place of the call where that is the cause.
   It gives only the test for an object, a copy that is handed on, an equality, an element of a list, a
-  shorthand property, and a place that the program writes into or calls a method on.
+  shorthand property, and a place that the program writes into or calls a method on. For `h.v?.x === n`
+  it names `h.v?.x` and gives the test `h.v != null`.
 - There is one warning for each value and each call that cleared it, at the first such read. Where
   calls on two branches may have cleared it, the text names the later one in the source.
 - It is silent after a new test or assignment, where the program asks for the flag, and where the call
@@ -14659,7 +14660,8 @@ with no test. Test it before this read, "if (k !== undefined)", or give the abse
   too. So is `cl(); set(3.); k + 1.`. A call is followed by its name, so another function of that name
   in the file, which clears a value of the same name, counts too.
 - Silent, although the value may be absent: a `const` that names a cleared object or array, or an object
-  inside one (`const u = h.v; u.x`), a function that nothing instantiates, `(c ? h.v : h.v)?.x ?? 5.`, `for…of`
+  inside one (`const u = h.v.i; u.z`), a function that nothing instantiates, a copy on
+  the path where a test found it absent, `for…of`
   and `.length` on a cleared array, a name or a field whose bare name stands in the target of a list
   assignment in the file, and a closure that reads a `let` which a call outside the closure cleared,
   where the editor reports TS18048.

@@ -8,7 +8,7 @@ const DECLARED = `class V { x: f32 = 1.; add(d: f32): void { this.x = this.x + d
 class W {
   p: f32 | undefined = 1.; q: f32 | undefined = 1.; n: f32 | null = 1.; i: i32 | undefined = 1;
   b: bool | undefined = true; d: vec2 | undefined = vec2(1.); v: V | undefined = new V();
-  a: array<f32, 2> | undefined = [1., 2.]; s: f32 = 1.;
+  a: array<f32, 2> | undefined = [1., 2.]; s: f32 = 1.; z: V | null = new V();
   get g(): f32 { this.p = undefined; return 1.; }
 }
 class Q { k: f32 = 1.; }
@@ -21,10 +21,10 @@ function rd(o: f32 | undefined): f32 { return o ?? 5.; }
 function pl(o: f32): f32 { return o + 1.; }
 `;
 const START = `  const w = new W(); let k: f32 | undefined = 2.; let j: f32 | undefined = 2.; let n = 0.;
-  w.p = 2.; w.q = 2.; w.n = 2.; w.i = 2; w.b = true; w.d = vec2(2.); w.v = new V(); w.a = [1., 2.];
+  w.p = 2.; w.q = 2.; w.n = 2.; w.i = 2; w.b = true; w.d = vec2(2.); w.v = new V(); w.a = [1., 2.]; w.z = new V();
   const cl = (): f32 => {
     k = undefined; w.p = undefined; w.q = undefined; w.n = null; w.i = undefined; w.b = undefined;
-    w.d = undefined; w.v = undefined; w.a = undefined; return 1.;
+    w.d = undefined; w.v = undefined; w.a = undefined; w.z = null; return 1.;
   };
   const dl = (): void => { k = undefined; };
   const set = (x: f32): void => { k = x; w.p = x; };
@@ -69,6 +69,12 @@ const text = (
 const onlyTest = (name: string, type = 'an f32'): Said => ({
   at: name,
   message: text(name, type).message.replace(/, or give.*$/, '.'),
+});
+const throughChain = (name: string, chain: string): Said => ({
+  at: name,
+  message:
+    `The call of "cl" may have cleared the value that "${name}" holds, and this read takes "${chain}" as an f32 with no test. ` +
+    `Test it before this read, "if (${name} != null)".`,
 });
 const copied = (name: string, value = ''): Said => ({
   at: name,
@@ -153,6 +159,10 @@ describe('TS8083 at a copy and at an equality, with the test alone', () => {
     ['cl(); const [a] = [w.p]; return a ?? 5.;', [onlyTest('w.p')]],
     ['cl(); return w.p === n ? 1. : 2.;', [onlyTest('w.p')]],
     ['cl(); return n !== w.p ? 1. : 2.;', [onlyTest('w.p')]],
+    ['cl(); return w.v?.x === n ? 1. : 2.;', [throughChain('w.v', 'w.v?.x')]],
+    ['cl(); return w.z?.x === n ? 1. : 2.;', [throughChain('w.z', 'w.z?.x')]],
+    ['cl(); const h = k; const g = w.p; return (h ?? g) === n ? 1. : 2.;', [copied('h')]],
+    ['cl(); return (n > 1. ? w.v : new V())?.x ?? 5.;', [onlyTest('w.v', 'a V')]],
     ['cl(); const h = k; return h === n ? 1. : 2.;', [copied('h')]],
     ['cl(); const h = k; return n !== h ? 1. : 2.;', [copied('h')]],
     ['cl(); const h = k; return h === rd(0.) ? 1. : 2.;', [copied('h')]],
@@ -199,6 +209,9 @@ describe('TS8083 stays silent', () => {
     'for (let i = 0; i < 2; i++) { if (k !== undefined) { n += k; } cl(); } return n;',
     'cl(); k = 3.; return k + 1.;',
     'cl(); return w.v?.x ?? 5.;',
+    'cl(); if (w.z != null) { return w.z?.x === n ? 1. : 2.; } return 3.;',
+    'cl(); if (w.v != null) { return w.v?.x === n ? 1. : 2.; } return 3.;',
+    'cl(); const h = k; return rd(h ?? j);',
     'cl(); return k === 0. ? 1. : 2.;',
     'cl(); return k === undefined ? 1. : 2.;',
     'cl(); return rd(k);',
@@ -212,7 +225,7 @@ describe('TS8083 stays silent', () => {
     'const s2 = (x: f32): void => { k = x + 1.; }; s2(3.); return k + 1.;',
     'const o = new W(); const v: f32 = 3.; o.p = v; return w.p + 1.;',
     'const s2 = (): void => { let x: i32 = 3; w.i = x; }; s2(); return f32(w.i);',
-    'const s2 = (): void => { w.v = new V(); w.d = vec2(3.); w.b = n > 1.; w.a = [1., 2.]; }; s2(); return w.v.x + w.d.x + w.a[0];',
+    'const s2 = (): void => { w.v = new V(); w.d = vec2(3.); w.b = n > 1.; w.a = [1., 2.]; }; s2(); return w.v.x + w.d.x + w.a[0] + (w.b ? 1. : 0.);',
     'cl(); const h = k; return h === 0. ? 1. : 2.;',
     'const h = k; return h === n ? 1. : 2.;',
     'cl(); const h = k; if (h !== undefined) { return h === n ? 1. : 2.; } return 3.;',
@@ -244,6 +257,7 @@ describe('TS8083 stays silent', () => {
       'cl(); for (const e of w.a) { n += e; } return n;',
       'cl(); const q: array<f32, 2> = w.a; return q[1];',
       'cl(); return f32(w.a.length);',
+      'cl(); const h = k; if (h !== undefined) { return 1.; } return h === n ? 1. : 2.;',
       'let p = 0.; [p, n] = [1., 2.]; cl(); return w.p + p;',
     ])
       bothTake(program(body));

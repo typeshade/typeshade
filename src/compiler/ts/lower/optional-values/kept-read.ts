@@ -55,7 +55,7 @@ export function valueAlone(
 ): Expr | undefined {
   const b = optionalBindingOf(local, scope);
   if (b !== undefined && keepsAbsent(b))
-    return withoutItsState(valueOf(rawRead(b), optionalInner(b.type)!));
+    return takenAlone(withoutItsState(valueOf(rawRead(b), optionalInner(b.type)!)), local);
   const isPlain = (read: Expr | undefined): boolean => read !== undefined && !isOptional(read.type);
   const read = scope.keepingIf(() => scope.lower.expression(local, sourceFile, scope, []), isPlain);
   return isPlain(read) ? read : undefined;

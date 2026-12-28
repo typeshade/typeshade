@@ -407,8 +407,8 @@ lists the checks that ran, the reviews and what did not run.
 Observed on 2026-12-28, against `29df58f5` and again against `5d925585` after a merge of `main`:
 
 - The matrix gives the counts above: 50 wrong and 100 right programs are warned, and 2 wrong ones
-  are silent. The WGSL and GLSL text of all 336 programs is that of `main`.
-- The 242 `*.shade.ts` files get 0 warnings, and their WGSL and GLSL text is that of `main`.
+  are silent. The WGSL and GLSL text of all 336 programs is that of `5d925585`.
+- The 242 `*.shade.ts` files get 0 warnings, and their WGSL and GLSL text is that of `5d925585`.
 - `src/compiler/ts/lower/optional-values/cleared-read-warning.test.ts` pins each warned and each
   silent form, the text, and the same warnings at the same place in both halves, also in a file that
   imports another.
@@ -429,6 +429,12 @@ Deviations:
 - Closed. The known limit on a `const` that names a cleared object is wider than its example. It holds
   also for an array (`const q: array<f32, 2> = p.a`) and for an object inside a cleared one
   (`const u = z.o.i`).
+- Closed. For an equality of a chain, `w.v?.x === n`, the text names the chain, and the test is
+  `w.v != null`, since an absent `w.v` is what makes it absent.
+- Closed. `(c ? w.v : w.v)?.v ?? 5.` was a known limit, and it is warned: a choice of objects reads no
+  flag, so the read of `w.v` meets the two conditions.
+- Closed. One more known limit: a copy that a test found absent, on that path
+  (`if (h !== undefined) { … } return h === n;`), is compared by its value.
 - Closed. The silent stores hold also a list and the result of a builtin, such as `vec2(3.)`.
 
 Compile time and bundle size are in the body of #3315.
