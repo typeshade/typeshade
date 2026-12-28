@@ -6,12 +6,9 @@ import type {
   SourceFile,
 } from 'typescript/ast';
 import {
-  isGetAccessorDeclaration,
-  isSetAccessorDeclaration,
   isClassDeclaration,
   isEnumDeclaration,
   isIdentifier,
-  isMethodDeclaration,
   isPropertyDeclaration,
   isVariableDeclaration,
 } from 'typescript/ast/is';
@@ -131,19 +128,4 @@ export function staticValueName(
   return staticFieldDeclaration(owner, emittedMember, sourceFile) === undefined
     ? mergedConstant(named.cls, emittedMember)
     : staticConstName(named.name, emittedMember);
-}
-
-export function declaresStaticFunction(
-  owner: string,
-  written: string,
-  sourceFile: SourceFile,
-): boolean {
-  return (
-    classNamed(owner, sourceFile)?.cls.members.some(
-      (m) =>
-        (isMethodDeclaration(m) || isGetAccessorDeclaration(m) || isSetAccessorDeclaration(m)) &&
-        isStaticMember(m) &&
-        writtenMemberName(m.name) === written,
-    ) ?? false
-  );
 }

@@ -5,6 +5,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { checkKeywordAccess } from '../lower/class-access/checks.js';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import { emittedMemberName } from '../class-names/member-names.js';
+import { nearestStaticOf } from '../class-names/static-member.js';
 import type { LoweringScope } from '../context.js';
 import { emittedCallee } from '../emitted-callee.js';
 import { emittedMemberAt } from '../file-function.js';
@@ -69,9 +70,11 @@ export function heldStatic(
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): FuncDecl | undefined {
+  const nearest = nearestStaticOf(owner, member, scope)?.owner;
   for (const at of [owner, ...scope.ancestorsOf(owner)]) {
     const name = methodFnName(at, emittedMemberName(member));
     if (holders.get(sourceFile)?.has(name) === true) return emittedCallee(scope, name);
+    if (at === nearest) break;
   }
   return undefined;
 }

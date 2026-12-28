@@ -6,6 +6,7 @@ import { irNameOf, type LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
 import { MISSING_HALF, NO_SUPER, classFunctionOf, superFieldKey } from '../class-methods/model.js';
 import { replacedStaticText } from '../class-methods/static-messages.js';
+import { staticMethodRead } from '../class-methods/static-super-call.js';
 import { staticFieldBinding } from '../static-field-access.js';
 import { checkFunctionAccess, checkStaticFieldAccess, pushDiag, visibleField } from './checks.js';
 import { callOf } from './accessor-call.js';
@@ -54,7 +55,8 @@ function superMiss(
   const shown = `super.${written}`;
   const self = scope.resolve('this');
   const struct = self?.type.kind === 'struct' ? self.type.name : undefined;
-  const replaced = replacedStaticText(written, scope);
+  const replaced =
+    replacedStaticText(written, scope) ?? staticMethodRead(written, scope, sourceFile);
   if (replaced !== undefined) {
     pushDiag(diagnostics, sourceFile, node, replaced);
     return;

@@ -27,6 +27,7 @@ import {
 } from '../class-names/member-names.js';
 import { buildsCallerClass } from '../class-names/static-this.js';
 import { holdsFunction, returnsThis } from '../class-names/method-shape.js';
+import { staticsIn } from '../class-names/static-member.js';
 import { isStaticMember, keywordAccessOf } from '../class-names/member-modifiers.js';
 import type { ClassMember, MemberCall, Refused } from '../host-face-contracts.js';
 import { REASON } from '../host-face-shared.js';
@@ -51,6 +52,13 @@ export function classChain(cls: ClassDeclaration): ClassDeclaration[] {
   }
   return out;
 }
+
+const hidesStatic = (cls: ClassDeclaration, written: string): boolean =>
+  classChain(cls)
+    .slice(1)
+    .some((above) =>
+      staticsIn(above, written).some((x) => !isPropertyDeclaration(x) && !isPrivateName(written)),
+    );
 
 const isGenericMember = (f: SignatureDeclaration): boolean =>
   (f.typeParameters?.length ?? 0) > 0 &&
@@ -140,7 +148,15 @@ export function classMembers(
       const isStatic = isStaticMember(m);
       const accessor = isGetAccessorDeclaration(m) || isSetAccessorDeclaration(m);
       const holder = isPropertyDeclaration(m) && holdsFunction(m) && !isStatic;
-      if (!isMethodDeclaration(m) && !accessor && !holder) continue;
+      if (!isMethodDeclaration(m) && !accessor && !holder) {
+        const data = isStatic && isPropertyDeclaration(m) && !holdsFunction(m);
+        if (data && !seen.has(`static ${written}`) && hidesStatic(cls, written)) {
+          seen.add(`static ${written}`);
+          const reason = REASON.staticData(name, written);
+          out.push({ kind: 'accessor', name: written, static: true, abstract: false, reason });
+        }
+        continue;
+      }
       const abstract = hasModifier(m, SyntaxKind.AbstractKeyword);
       if (isMethodDeclaration(m) && m.body === undefined && !abstract) continue;
       const key = `${isStatic ? 'static ' : ''}${written}`;

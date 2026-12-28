@@ -23,6 +23,7 @@ import { functionValueSignature, functionValueT, type FunctionSignature } from '
 import { zeroOfInner } from '../optional/values.js';
 import { heldCaptureValues, type HeldCaptures } from './captured.js';
 import { readsAnExpressionName } from '../lower/closures.js';
+import { readsStaticMember } from '../lower/static-field-access.js';
 import { lowerInvokedFunction } from './invoked.js';
 import { lowerPropertyAccess } from '../lower/expression-prop.js';
 import { readsItsOwnReceiver, type ReceiverRead } from '../lower/receiver.js';
@@ -327,6 +328,6 @@ export function lowerHeldCallOf(
   if (invoked !== undefined) return invoked;
   const value = heldCallee(node.expression, sourceFile, scope, diagnostics, receiver);
   if (value === undefined) return undefined;
-  receiver?.(diagnostics);
+  if (!readsStaticMember(node.expression, scope)) receiver?.(diagnostics);
   return { expr: lowerHeldCall(node, value, sourceFile, scope, diagnostics) };
 }

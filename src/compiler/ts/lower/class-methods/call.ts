@@ -20,18 +20,12 @@ import { isStaticMember } from '../../class-names/member-modifiers.js';
 import { checkFunctionAccess, memberFunctionOf, visibleField } from '../class-access/checks.js';
 import { lowerCopyCall, mutatingReceiver } from './mutating.js';
 import { reachesInstanceMember, reachesStaticMember } from './member-access.js';
-import {
-  methodFnName,
-  isCollidedFunction,
-  classFunctionOf,
-  MISSING_HALF,
-  NO_SUPER,
-  unparen,
-} from './model.js';
+import { methodFnName, isCollidedFunction, classFunctionOf, NO_SUPER, unparen } from './model.js';
 import { pushDiag } from './push-diag.js';
 import { emptyContractCall, methodOrFirst } from '../../tagged/dispatch.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
-import { noStaticFunction, replacedStaticText, staticOnValue } from './static-messages.js';
+import { noStaticFunction, staticOnValue } from './static-messages.js';
+import { lowerStaticSuperCall, setterOnlyCall } from './static-super-call.js';
 import { memberNameOf } from '../../structs/field-function.js';
 import { methodAtRunTime } from './run-time-copies.js';
 import { emittedCallee } from '../../emitted-callee.js';
@@ -161,40 +155,6 @@ function lowerSuperMethodCall(
   });
 }
 
-function lowerStaticSuperCall(
-  node: CallExpression,
-  callee: PropertyAccessExpression,
-  member: string,
-  sourceFile: SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): Expr | undefined {
-  const fn = scope.superMethods()?.get(member);
-  const decl = fn === undefined || fn === MISSING_HALF ? undefined : emittedCallee(scope, fn);
-  if (!decl) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      callee,
-      replacedStaticText(member, scope) ??
-        `Nothing above this class declares a static function "${member}", so "super.${member}" ` +
-          `names no body.`,
-    );
-    return undefined;
-  }
-  const cf = classFunctionOf(decl);
-  if (
-    cf !== undefined &&
-    !checkFunctionAccess(cf, undefined, callee.name, sourceFile, scope, diagnostics)
-  ) {
-    return undefined;
-  }
-  if (cf?.takesFunctions !== undefined) {
-    return lowerCopyCall(node, cf, undefined, undefined, false, sourceFile, scope, diagnostics);
-  }
-  return lowerUserCall(node, decl, sourceFile, scope, diagnostics, { shown: `super.${member}` });
-}
-
 export function lowerClassCall(
   node: CallExpression,
   callee: PropertyAccessExpression,
@@ -220,6 +180,11 @@ export function lowerClassCall(
   ) {
     const name = owner;
     const shown = `${name}.${member}`;
+    const setterOnly = setterOnlyCall(name, member, scope);
+    if (setterOnly !== undefined) {
+      pushDiag(diagnostics, sourceFile, callee, setterOnly);
+      return undefined;
+    }
     const decl = emittedCallee(scope, methodFnName(name, emittedMemberName(member)));
     const held = heldStatic(name, member, sourceFile, scope);
     if (held !== undefined) {

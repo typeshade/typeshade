@@ -1,11 +1,16 @@
 import { SyntaxKind } from 'typescript/ast';
 import type { Expression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
-import { isIdentifier, isParenthesizedExpression, isPrivateIdentifier } from 'typescript/ast/is';
+import {
+  isIdentifier,
+  isParenthesizedExpression,
+  isPrivateIdentifier,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
 import { irNameOf, type Binding, type LoweringScope } from '../context.js';
 import { emittedMemberName, isPrivateName } from '../class-names/member-names.js';
+import { nearestStaticOf } from '../class-names/static-member.js';
 import { isReadonlyMember } from '../class-names/member-modifiers.js';
 import {
-  declaresStaticFunction,
   staticFieldDeclaration,
   staticValueName,
   writtenOwner,
@@ -85,16 +90,11 @@ export function staticFieldRead(
   const written = node.name.text;
   const own = ownStaticBinding(owner, node, scope, sourceFile);
   if (own !== undefined) return { binding: own, declaredOn: owner };
-  if (isPrivateName(written) || declaresStaticFunction(owner, written, sourceFile)) {
-    return undefined;
-  }
-  for (const base of scope.ancestorsOf(owner)) {
-    const holder = scope.staticHolderOf(base);
-    const b = staticFieldBinding(holder, written, scope, sourceFile);
-    if (b !== undefined) return { binding: b, declaredOn: holder };
-    if (declaresStaticFunction(holder, written, sourceFile)) return undefined;
-  }
-  return undefined;
+  const nearest = isPrivateName(written) ? undefined : nearestStaticOf(owner, written, scope);
+  if (nearest === undefined || nearest.owner === owner) return undefined;
+  const holder = scope.staticHolderOf(nearest.owner);
+  const b = staticFieldBinding(holder, written, scope, sourceFile);
+  return b === undefined ? undefined : { binding: b, declaredOn: holder };
 }
 
 export const replacesStaticField = (
@@ -177,4 +177,14 @@ export function inheritedPrivateStaticField(
     }
   }
   return undefined;
+}
+
+export function readsStaticMember(callee: Expression, scope: LoweringScope): boolean {
+  const e = unparen(callee);
+  if (!isPropertyAccessExpression(e)) return false;
+  if (e.expression.kind === SyntaxKind.SuperKeyword) {
+    return scope.resolve('this') === undefined && scope.staticClass() !== undefined;
+  }
+  const owner = staticOwnerOf(e.expression, scope);
+  return owner !== undefined && nearestStaticOf(owner, e.name.text, scope) !== undefined;
 }

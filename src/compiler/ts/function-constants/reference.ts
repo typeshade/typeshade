@@ -30,13 +30,13 @@ import {
   isVariableDeclaration,
   isVariableDeclarationList,
 } from 'typescript/ast/is';
-import { emittedMemberName, writtenMemberName } from '../class-names/member-names.js';
-import { isStaticMember } from '../class-names/member-modifiers.js';
+import { emittedMemberName } from '../class-names/member-names.js';
 import { emittedClassName } from '../class-names/static-fields.js';
 import { emittedNameOf } from '../declared-name.js';
 import { namespaceMemberOf } from '../file-function.js';
 import { heritageTarget } from '../syntax/heritage-target.js';
 import { declarationOf, functionAround } from '../lower/closures.js';
+import { staticKindIn, staticsIn } from '../class-names/static-member.js';
 import { methodFnName } from '../lower/class-methods/model.js';
 import { functionTypeOf } from '../lower/function-types.js';
 import { localFunctionOf } from '../lower/local-functions/model.js';
@@ -70,13 +70,12 @@ function staticMemberOf(
   let owner: Node | undefined = cls;
   while (owner !== undefined && isClassDeclaration(owner) && !seen.has(owner)) {
     seen.add(owner);
-    const member = owner.members.find(
-      (m): m is StaticMember =>
-        (isMethodDeclaration(m) || isPropertyDeclaration(m)) &&
-        isStaticMember(m) &&
-        writtenMemberName(m.name) === name,
-    );
-    if (member !== undefined) return { member, owner };
+    if (staticKindIn(owner, name) !== undefined) {
+      const member = staticsIn(owner, name).find(
+        (m): m is StaticMember => isMethodDeclaration(m) || isPropertyDeclaration(m),
+      );
+      return member === undefined ? undefined : { member, owner };
+    }
     const base: HeritageClauseElement | undefined = owner.heritageClauses?.find(
       (c) => c.token === SyntaxKind.ExtendsKeyword,
     )?.types[0];

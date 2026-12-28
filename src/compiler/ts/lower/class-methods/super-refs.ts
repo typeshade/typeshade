@@ -2,6 +2,7 @@ import { SyntaxKind } from 'typescript/ast';
 import type { Expression, Node } from 'typescript/ast';
 import { isPropertyAccessExpression } from 'typescript/ast/is';
 import type { CollectedStruct } from '../../struct-model.js';
+import { staticKindIn, type StaticKind } from '../../class-names/static-member.js';
 import { emittedMemberName } from '../../class-names/member-names.js';
 import { memberUses, type MemberUse } from './accessed-member.js';
 import type { MemberFunction } from './model.js';
@@ -64,6 +65,7 @@ type SuperTarget =
   | SuperMember
   | { readonly field: string }
   | { readonly replacedStatic: string }
+  | { readonly shadowed: StaticKind; readonly owner: string }
   | typeof MISSING_HALF
   | undefined;
 
@@ -85,9 +87,11 @@ export function superTargetOf(
       (m) => (accessorHalf(m) === undefined) === (ref.kind === 'method'),
     );
     if (found.length === 0) {
-      if (ref.kind !== 'method' && isStatic && staticFieldAt(level, ref.member)) {
-        return { field: level.struct.decl.name };
-      }
+      if (!isStatic) continue;
+      const owner = level.struct.decl.name;
+      if (staticFieldAt(level, ref.member)) return { field: owner };
+      const shadowed = level.body && staticKindIn(level.body, ref.member);
+      if (shadowed !== undefined) return { shadowed, owner };
       continue;
     }
     const hit = found.find((m) => (accessorHalf(m) ?? 'method') === ref.kind);

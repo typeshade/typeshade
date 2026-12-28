@@ -10,9 +10,16 @@ import {
 import { isStaticMember } from '../../class-names/member-modifiers.js';
 import { holdsFunction } from '../../class-names/method-shape.js';
 import type { MemberFunction } from './model.js';
-import { methodFnName, MISSING_HALF, superFieldKey, superReplacedKey } from './model.js';
+import {
+  methodFnName,
+  MISSING_HALF,
+  superFieldKey,
+  superShadowKey,
+  superReplacedKey,
+} from './model.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
-import { ancestorsOf, superKey, eachSuperRef, superTargetOf } from './super-refs.js';
+import { nearestStatic } from '../../class-names/static-member.js';
+import { ancestorsOf, superKey, eachSuperRef, superTargetOf, type SuperRef } from './super-refs.js';
 import { bodyHolding } from './super-levels.js';
 import type { ClassBody, MemberCollision } from './collected-types.js';
 import { isStaticArrow, memberNameOf } from '../../structs/field-function.js';
@@ -71,6 +78,7 @@ export function effectiveMembers(
       const written = writtenMemberName(memberNameOf(m));
       if (written === undefined) continue;
       const isStatic = isStaticMember(m);
+      if (isStatic && !isPrivateName(written) && nearestStatic(chain, written) !== owner) continue;
       const half = accessorHalf(m);
       const key = `${isStatic ? 'static ' : ''}${half !== undefined ? 'accessor ' : ''}${written}`;
       const holder = taken.get(key);
@@ -129,7 +137,7 @@ export function effectiveMembers(
     isStatic = false,
   ): Map<string, string> => {
     const superMethods = new Map<string, string>();
-    eachSuperRef(body, (ref) => {
+    const take = (ref: SuperRef): void => {
       const found = superTargetOf(target, declaredIn, holder, ref, byName, isStatic);
       if (found === undefined) return;
       if (found === MISSING_HALF) {
@@ -138,6 +146,11 @@ export function effectiveMembers(
       }
       if ('replacedStatic' in found) {
         superMethods.set(superReplacedKey(ref.member), found.replacedStatic);
+        return;
+      }
+      if ('shadowed' in found) {
+        superMethods.set(superShadowKey(found.shadowed, ref.member), found.owner);
+        if (found.shadowed === 'getter') take({ kind: 'get', member: ref.member });
         return;
       }
       if ('field' in found) {
@@ -151,7 +164,8 @@ export function effectiveMembers(
       }
       superMethods.set(superKey(ref), found.fnName);
       see(found.node, found.owner, found.fnName, ref.member, true);
-    });
+    };
+    eachSuperRef(body, take);
     return superMethods;
   };
   for (const name of [target, ...specialized]) {
