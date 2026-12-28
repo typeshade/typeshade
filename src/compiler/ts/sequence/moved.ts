@@ -10,6 +10,8 @@ const HELD = '__heldForOrder';
 const LIVE = '__readAtCall';
 const ABSENT = '__absentReceiver';
 const CHOICE = '__onReceiver';
+const LOGICAL = '__shortCircuit';
+const AHEAD = '__beforeChoice';
 
 interface Marks {
   [INTO]?: string;
@@ -19,6 +21,8 @@ interface Marks {
   [LIVE]?: true;
   [ABSENT]?: Expr;
   [CHOICE]?: true;
+  [LOGICAL]?: true;
+  [AHEAD]?: true;
   [COPIED]?: true;
   [FIRST]?: readonly string[];
 }
@@ -37,6 +41,8 @@ export const isHeld = (s: Stmt): boolean => marks(s)[HELD] === true;
 export const isReadAtCall = (e: Expr): boolean => marks(e)[LIVE] === true;
 export const absentOfReceiver = (e: Expr): Expr | undefined => marks(e)[ABSENT];
 export const choosesOnReceiver = (s: Stmt): boolean => marks(s)[CHOICE] === true;
+export const isShortCircuit = (s: Stmt): boolean => marks(s)[LOGICAL] === true;
+export const isBeforeChoice = (s: Stmt): boolean => marks(s)[AHEAD] === true;
 export const runsFirst = (e: Expr): readonly string[] => marks(e)[FIRST] ?? [];
 
 export function asOneUnit(moved: readonly Stmt[], owners: readonly Stmt[]): Stmt[] {
@@ -63,6 +69,16 @@ export function readOnReceiver(e: Expr, absent: Expr): Expr {
 
 export function choiceOnReceiver(s: Stmt): Stmt {
   marks(s)[CHOICE] = true;
+  return s;
+}
+
+export function shortCircuit(s: Stmt): Stmt {
+  marks(s)[LOGICAL] = true;
+  return s;
+}
+
+export function beforeItsChoice(s: Stmt): Stmt {
+  marks(s)[AHEAD] = true;
   return s;
 }
 
@@ -137,7 +153,19 @@ export function stripMoved(funcs: readonly FuncDecl[]): void {
   const strip = (node: Stmt | Expr): void => {
     if (marks(node)[INTO] !== undefined && marks(node)[UNIT] === undefined)
       throw new Error(`"${marks(node)[INTO]}" was moved out of its statement and has no place.`);
-    for (const mark of [INTO, UNIT, LANES, FIRST, HELD, LIVE, ABSENT, CHOICE, COPIED] as const)
+    for (const mark of [
+      INTO,
+      UNIT,
+      LANES,
+      FIRST,
+      HELD,
+      LIVE,
+      ABSENT,
+      CHOICE,
+      LOGICAL,
+      AHEAD,
+      COPIED,
+    ] as const)
       delete marks(node)[mark];
   };
   for (const f of funcs)

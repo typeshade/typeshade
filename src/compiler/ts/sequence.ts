@@ -3,8 +3,8 @@ import type { Expr, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { OnePlace } from './sequence/given-back.js';
 import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';
-import { runWithNext, stripMoved, unitOf } from './sequence/moved.js';
-import { stripOrigins } from './function-values/identity/origin.js';
+import { runWithNext, unitOf } from './sequence/moved.js';
+import { settleMoves } from './sequence/settle-moves.js';
 import { argumentsOf, type Child } from './sequence/arguments.js';
 import { afterItsOperands, heldAcross, runMoved, waitForMoved } from './sequence/run-moved.js';
 import { runRemaining } from './sequence/run-remaining.js';
@@ -24,12 +24,7 @@ import {
 import { fresh, bind, keepObject, noteNames, same } from './sequence/names.js';
 import { runsTheRight } from './sequence/short-circuit.js';
 import { chosenInto, runsInAnArm } from './sequence/match-arms.js';
-import {
-  choiceFor,
-  nameChainBranches,
-  quietChoices,
-  writtenAs,
-} from './sequence/receiver-choice.js';
+import { choiceFor, quietChoices, writtenAs } from './sequence/receiver-choice.js';
 import { seqLoop } from './sequence/ordered-loop.js';
 
 export function sequenceEffects(
@@ -48,9 +43,7 @@ export function sequenceEffects(
     if (body !== f.body) (f as { body: readonly Stmt[] }).body = body;
   }
   stripOrdered(m);
-  nameChainBranches(m.funcs, built);
-  stripMoved(m.funcs);
-  stripOrigins(m.funcs);
+  settleMoves(m, built);
   return built;
 }
 

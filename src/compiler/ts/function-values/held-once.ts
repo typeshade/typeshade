@@ -12,9 +12,10 @@ import { isElastic } from '../lower/omitted-arguments.js';
 import { readsOnce } from '../lower/optional-values/operands.js';
 import { lowerReferenceArgument } from '../lower/references.js';
 import { runningFirst } from '../sequence/moved.js';
+import { runAhead } from '../sequence/runs-once.js';
 import { asPassedPlace } from './copied-places.js';
 import { functionValueSignature } from './registry.js';
-import { functionValueMembers, slotLayoutOf } from './state.js';
+import { functionValueMembers, nameHelper, slotLayoutOf } from './state.js';
 
 const HELD = 'held';
 
@@ -55,17 +56,23 @@ export function afterCallee(call: Expr, held: Expr, scope: LoweringScope): Expr 
   return runningFirst(call, moved);
 }
 
-function argumentsFor(
+export interface HeldArguments {
+  readonly args: Expr[];
+  readonly params: FuncDecl['params'];
+}
+
+export function argumentsFor(
   node: CallExpression,
   held: Expr,
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-): { readonly args: Expr[]; readonly params: FuncDecl['params'] } | undefined {
+): HeldArguments | undefined {
   const signature = functionValueSignature(held.type)!;
   const { name } = held.type as { name: string };
   const { of } = slotLayoutOf(sourceFile, name);
   const members = functionValueMembers(sourceFile, name).map((member) => ({
+    name: member,
     decl: emittedCallee(scope, member),
     leading: (of.get(member) ?? []).length,
   }));
@@ -73,20 +80,12 @@ function argumentsFor(
   const params: FuncDecl['params'][number][] = [];
   for (const [i, written] of node.arguments.entries()) {
     const type: ShaderType | undefined = signature.params[i] ?? signature.rest;
-    const by = members
-      .map(({ decl, leading }) => decl?.params[leading + i])
-      .find((p) => p?.mode === 'inout');
+    const writer = members.find(({ decl, leading }) => decl?.params[leading + i]?.mode === 'inout');
+    const by = writer?.decl!.params[writer.leading + i];
     const lowered =
       by === undefined
         ? lowerIntoPlace(written, type, sourceFile, scope, diagnostics)
-        : lowerReferenceArgument(
-            written,
-            by,
-            node.expression.getText(sourceFile),
-            sourceFile,
-            scope,
-            diagnostics,
-          );
+        : lowerReferenceArgument(written, by, writer!.name, sourceFile, scope, diagnostics);
     if (lowered === undefined) return undefined;
     const arg = type === undefined ? lowered : retargetIntLitCtx(lowered, written, type);
     args.push(arg);
@@ -104,12 +103,35 @@ export function calledThroughHelper(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): { readonly call: Expr | undefined } | undefined {
-  if (scope.canHoist() || !runsAgain(held, sourceFile, scope)) return undefined;
+  if (scope.canHoist()) return undefined;
   const { name } = held.type as { name: string };
   const members = functionValueMembers(sourceFile, name);
   if (members.length === 0) return undefined;
-  const passed = argumentsFor(node, held, sourceFile, scope, diagnostics);
+  const again = runsAgain(held, sourceFile, scope);
+  if (!again && members.length === 1) return undefined;
+  const found: TsCompilerDiagnostic[] = [];
+  const { value: passed, drop } = scope.tentatively(() =>
+    argumentsFor(node, held, sourceFile, scope, found),
+  );
+  if (!again && (passed === undefined || !runAhead(passed.args, scope))) {
+    drop();
+    return undefined;
+  }
+  diagnostics.push(...found);
   if (passed === undefined) return { call: undefined };
+  return throughHelper(held, passed, body, sourceFile, scope, diagnostics);
+}
+
+export function throughHelper(
+  held: Expr,
+  passed: HeldArguments,
+  body: HeldBody,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): { readonly call: Expr | undefined } {
+  const { name } = held.type as { name: string };
+  const members = functionValueMembers(sourceFile, name);
   const params: FuncDecl['params'] = [{ name: HELD, type: held.type }, ...passed.params];
   const [value, ...rest] = params.map((p) => {
     const read: Expr = { op: 'param', type: p.type, name: p.name };
@@ -128,6 +150,7 @@ export function calledThroughHelper(
     (helper) => ({ name: helper, params, ret, body: statements }),
   );
   if (built === undefined) return { call: undefined };
+  nameHelper(sourceFile, built.name, authorTypeText(held.type));
   const args = [held, ...passed.args];
   return { call: { op: 'call', type: built.ret, fn: built.name, args, declRef: built } };
 }

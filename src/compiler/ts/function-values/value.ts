@@ -32,7 +32,8 @@ import { lowerPropertyAccess } from '../lower/expression-prop.js';
 import { readsItsOwnReceiver, type ReceiverRead } from '../lower/receiver.js';
 import { cellRead } from './cells/registry.js';
 import { refuseCopiedPlaces } from './copied-places.js';
-import { afterCallee, calledThroughHelper, takenOnce } from './held-once.js';
+import { runBeforeChoice } from './before-choice.js';
+import { afterCallee, calledThroughHelper, takenOnce, type HeldBody } from './held-once.js';
 import { callsRefusedHolder } from '../function-constants/held-writes.js';
 import {
   functionValueCaptures,
@@ -205,25 +206,22 @@ export function lowerHeldCall(
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-  lowered?: readonly Expr[],
+  args?: readonly Expr[],
 ): Expr | undefined {
-  if (lowered === undefined && isCallExpression(node)) {
-    const helped = calledThroughHelper(
-      node,
-      callee,
-      (held, args, into) => {
-        const value = lowerHeldCall(node, held, sourceFile, scope, into, args);
-        return value && [{ s: 'return', expr: value }];
-      },
-      sourceFile,
-      scope,
-      diagnostics,
-    );
-    if (helped !== undefined) return helped.call;
-  }
-  const held = takenOnce(node, callee, sourceFile, scope);
+  const body: HeldBody = (held, passed, into) => {
+    const value = lowerHeldCall(node, held, sourceFile, scope, into, passed);
+    return value && [{ s: 'return', expr: value }];
+  };
+  const direct = args === undefined && isCallExpression(node) ? node : undefined;
+  const helped =
+    direct && calledThroughHelper(direct, callee, body, sourceFile, scope, diagnostics);
+  if (helped !== undefined) return helped.call;
+  const taken = takenOnce(node, callee, sourceFile, scope);
+  const before = direct && runBeforeChoice(direct, taken, body, sourceFile, scope, diagnostics);
+  if (before !== undefined && 'call' in before) return before.call;
+  const { held, given } = before ?? { held: taken, given: args };
   const signature = functionValueSignature(held.type)!;
-  const calls = heldMemberCalls(node, held, sourceFile, scope, diagnostics, lowered);
+  const calls = heldMemberCalls(node, held, sourceFile, scope, diagnostics, given);
   if (calls === undefined) return undefined;
   if (calls.length === 0) return { op: 'lit', type: signature.ret, value: 0 };
   if (calls.length === 1) return afterCallee(calls[0]!.call, held, scope);
@@ -250,20 +248,20 @@ export function lowerHeldCallStatement(
     found.drop();
     return undefined;
   }
-  const helped = calledThroughHelper(
-    node,
-    value,
-    (held, args, into) => {
-      const calls = heldMemberCalls(node, held, sourceFile, scope, into, args);
-      return calls?.every(({ call }) => call.op === 'call') ? [heldSwitch(held, calls)] : undefined;
-    },
-    sourceFile,
-    scope,
-    diagnostics,
-  );
-  if (helped !== undefined) return { stmt: helped.call && { s: 'call', expr: helped.call } };
-  const held = takenOnce(node, value, sourceFile, scope);
-  const calls = heldMemberCalls(node, held, sourceFile, scope, diagnostics);
+  const body: HeldBody = (held, args, into) => {
+    const calls = heldMemberCalls(node, held, sourceFile, scope, into, args);
+    return calls?.every(({ call }) => call.op === 'call') ? [heldSwitch(held, calls)] : undefined;
+  };
+  const statement = (call: Expr | undefined): { readonly stmt: Stmt | undefined } => ({
+    stmt: call && { s: 'call', expr: call },
+  });
+  const helped = calledThroughHelper(node, value, body, sourceFile, scope, diagnostics);
+  if (helped !== undefined) return statement(helped.call);
+  const taken = takenOnce(node, value, sourceFile, scope);
+  const before = runBeforeChoice(node, taken, body, sourceFile, scope, diagnostics);
+  if (before !== undefined && 'call' in before) return statement(before.call);
+  const { held, given } = before ?? { held: taken };
+  const calls = heldMemberCalls(node, held, sourceFile, scope, diagnostics, given);
   if (calls === undefined) return { stmt: undefined };
   if (calls.length === 0 || calls.some(({ call }) => call.op !== 'call')) {
     found.drop();

@@ -10,9 +10,11 @@ import type {
   Known,
   UniformitySource,
 } from './uniformity/types.js';
+import { joinArgument } from './uniformity/choice.js';
 import { joinKnown, sameArgs } from './uniformity/lattice.js';
 import { returnDependencies } from './uniformity/summary.js';
 import { hostCallersOf } from './host-calls.js';
+import { ExprBranches } from './uniformity/branch-of.js';
 import { walkFunction } from './uniformity/walk.js';
 export type {
   Uniformity,
@@ -36,6 +38,7 @@ export function uniformityViolations(
 
   const callers = hostCallersOf(m);
   const retDeps = returnDependencies(m, byName, sourceOf, callers);
+  const branches = new ExprBranches(m, callers);
   const isEntry = (name: string): boolean => {
     const f = byName.get(name);
     return f !== undefined && stageOf(f) !== undefined;
@@ -62,7 +65,12 @@ export function uniformityViolations(
     const record = (callee: string, at: Known, args: readonly Known[]): void => {
       if (!byName.has(callee) || isEntry(callee)) return;
       const prior = next.get(callee);
-      next.set(callee, prior === undefined ? at : joinKnown(prior, at));
+      next.set(
+        callee,
+        prior === undefined
+          ? at
+          : { ...joinKnown(prior, at), unproven: prior.unproven ?? at.unproven },
+      );
       const priorArgs = nextArgs.get(callee);
       nextArgs.set(
         callee,
@@ -70,7 +78,7 @@ export function uniformityViolations(
           ? args
           : args.map((a, i) => {
               const p = priorArgs[i];
-              return p === undefined ? a : joinKnown(p, a);
+              return p === undefined ? a : joinArgument(p, a);
             }),
       );
     };
@@ -81,7 +89,7 @@ export function uniformityViolations(
         startAt.get(f.name),
         seedArgs(f.name, startArgs.get(f.name) ?? []),
         retDeps,
-        callers,
+        branches,
         source,
         [],
         record,
@@ -89,8 +97,10 @@ export function uniformityViolations(
     }
     for (const f of m.funcs) if (!next.has(f.name)) next.set(f.name, entrySeed(f.name));
     const settled =
-      m.funcs.every((f) => next.get(f.name)?.at === startAt.get(f.name)?.at) &&
-      m.funcs.every((f) => sameArgs(nextArgs.get(f.name), startArgs.get(f.name)));
+      m.funcs.every((f) => {
+        const [now, before] = [next.get(f.name), startAt.get(f.name)];
+        return now?.at === before?.at && !now?.unproven === !before?.unproven;
+      }) && m.funcs.every((f) => sameArgs(nextArgs.get(f.name), startArgs.get(f.name)));
     startAt = next;
     startArgs = nextArgs;
     if (settled) break;
@@ -104,7 +114,7 @@ export function uniformityViolations(
       startAt.get(f.name),
       seedArgs(f.name, startArgs.get(f.name) ?? []),
       retDeps,
-      callers,
+      branches,
       source,
       found,
       () => undefined,

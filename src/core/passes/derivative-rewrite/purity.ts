@@ -12,7 +12,7 @@ import type { Call, ModuleFacts, Needs } from './types.js';
 import { blocksOf, walkExprs } from './walk.js';
 import { rootName } from './site.js';
 
-export function factsOf(m: ModuleDecl): ModuleFacts {
+export function factsOf(m: ModuleDecl, unlikeSlots: ReadonlySet<Expr>): ModuleFacts {
   const writes = fnWrites(m);
   const externs = new Set(externVarsOf(m).map((x) => x.name));
   const written = new Set<string>();
@@ -27,6 +27,7 @@ export function factsOf(m: ModuleDecl): ModuleFacts {
     written,
     externs,
     pure: new Map(),
+    unlikeSlots,
   };
 }
 
@@ -201,9 +202,23 @@ export function addTextureRead(
   } else if (loads) checkMemory(facts, name);
 }
 
+export const readsOwnChoice = (facts: ModuleFacts, tag: Expr): boolean =>
+  tag.op === 'member' && facts.unlikeSlots.has(tag);
+
+const readsSlot = (facts: ModuleFacts, x: Expr): boolean =>
+  x.op === 'member' && x.field !== 'tag' && facts.unlikeSlots.has(x);
+
 export function addReads(facts: ModuleFacts, e: Expr, needs: Needs): void {
   const visit = (x: Expr): void => {
+    if (!needs.followsChoice && readsSlot(facts, x)) refuse({ kind: 'capture' });
     switch (x.op) {
+      case 'matchExpr': {
+        visit(x.scrutinee);
+        const own = readsOwnChoice(facts, x.scrutinee) ? { ...needs, followsChoice: true } : needs;
+        for (const arm of [...x.cases.map(([, value]) => value), x.default])
+          addReads(facts, arm, own);
+        return;
+      }
       case 'varref':
         if (facts.memory.has(x.name)) checkMemory(facts, x.name);
         else {

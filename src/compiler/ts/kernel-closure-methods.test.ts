@@ -141,6 +141,16 @@ describe('an array method on a captured array in a closure of a kernel function 
       '',
       'let c = 0.; const p = (v: f32): f32 => v; const q = (v: f32): f32 => v * 2.; const g = i > 2 ? p : q; const r = g(xs.reduce((a, x) => { c += 1.; return a + x; }, 0.)); out[i] = r + c;',
     ],
+    [
+      'the choice of a function value that is written in the call',
+      '',
+      'let c = 0.; const p = (v: f32): f32 => v; const q = (v: f32): f32 => v * 2.; const r = (c > 3. ? p : q)(xs.reduce((a, x) => { c += 1.; return a + x; }, 0.)); out[i] = r + c;',
+    ],
+    [
+      'an operand on the left of a call of a function value',
+      '',
+      'let c = 1.; const p = (v: f32): f32 => v; const q = (v: f32): f32 => v * 2.; const g = i > 2 ? p : q; out[i] = c * g(xs.reduce((a, x) => { c += 1.; return a + x; }, 0.));',
+    ],
   ])('refuses a method that would move past %s', (_name, module, body) => {
     bothRefuse(program(`${module}\n${kernel(body, three)}`), 'TS8099', order('an array of "f"'));
   });

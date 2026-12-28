@@ -123,6 +123,45 @@ export function rewriteChecks(body: readonly Stmt[], raise: Raise = raiseAtomic)
   return each(body);
 }
 
+const isJump = (s: Stmt): boolean =>
+  s.s === 'return' || s.s === 'break' || s.s === 'continue' || s.s === 'discard';
+
+function readsAny(s: Stmt, names: ReadonlySet<string>): boolean {
+  let found = false;
+  const visit = (b: Stmt): void =>
+    eachStmtExpr(
+      b,
+      (e) =>
+        eachExpr(e, (x) => {
+          if (x.op === 'varref' && names.has(x.name)) found = true;
+        }),
+      visit,
+    );
+  if (names.size > 0) visit(s);
+  return found;
+}
+
+const TEMP = '_';
+
+function isQuietDeclaration(s: Stmt): boolean {
+  if (s.s !== 'let' && s.s !== 'var') return false;
+  if (s.name.startsWith(TEMP)) return true;
+  let calls = false;
+  eachStmtExpr(
+    s,
+    (e) =>
+      eachExpr(e, (x) => {
+        if (x.op === 'call' && x.declRef !== undefined) calls = true;
+      }),
+    () => {},
+  );
+  return !calls;
+}
+
+// Why: Tint refuses a derivative after `if (_err_stop) { return …; }`, and the function that takes the
+// argument can hold one, so the stop follows the statement that reads the argument.
+const ARGUMENT_TEMP = `${TEMP}arg`;
+
 export function stopAfterFailures(
   f: FuncDecl,
   failing: ReadonlySet<string>,
@@ -154,11 +193,23 @@ export function stopAfterFailures(
     );
     return found;
   };
-  const each = (b: readonly Stmt[]): Stmt[] => b.flatMap(one);
-  const tail = (s: Stmt, out: Stmt): Stmt[] =>
-    s.s === 'return' || s.s === 'break' || s.s === 'continue' || s.s === 'discard' || !canFail(s)
-      ? [out]
-      : [out, leave];
+  const each = (b: readonly Stmt[]): Stmt[] => {
+    const waiting = new Set<string>();
+    return b.flatMap((s): Stmt[] => {
+      const reads = readsAny(s, waiting);
+      const isArgument = s.s === 'let' && s.name.startsWith(ARGUMENT_TEMP);
+      if (s.s === 'let' && (reads || (isArgument && canFail(s)))) {
+        waiting.add(s.name);
+        return [s];
+      }
+      const done = one(s);
+      if (waiting.size === 0 || (!reads && isQuietDeclaration(s))) return done;
+      waiting.clear();
+      if (!reads) return [leave, ...done];
+      return done.at(-1) === leave || isJump(s) ? done : [...done, leave];
+    });
+  };
+  const tail = (s: Stmt, out: Stmt): Stmt[] => (isJump(s) || !canFail(s) ? [out] : [out, leave]);
   const one = (s: Stmt): Stmt[] => {
     switch (s.s) {
       case 'if':

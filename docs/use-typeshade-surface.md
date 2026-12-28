@@ -6003,7 +6003,12 @@ the hardware runs both arms for the whole group, and the `if` saves nothing. An 
 a derivative, an implicit-LOD sample, a barrier, or a call of a function that reaches one keeps
 `select`: the uniformity analysis of Rule 8.5 ran in the front end on the `select`, and an
 `if` on a non-uniform condition would put the collective operation outside uniform control
-flow. A componentwise `select`, with a vector condition, keeps the operator. A conditional
+flow. An arm that needs a statement of its own is the exception. A call of a held function and an
+operation on a union are each a `switch` (§54), so a `?:` around one is an `if`, and the analysis
+reads it as one. The arguments of such a call run before the `if` where the `?:` writes nothing,
+cannot `discard` and holds no barrier: in `q.y > 0.3 ? f(fbm(q.x)) : 1.` with a held `f`, `fbm`
+runs for both answers, as in the `select` of `q.y > 0.3 ? fbm(q.x) : 1.`. A componentwise
+`select`, with a vector condition, keeps the operator. A conditional
 inside a loop body hoists inside that body, never out of it. The CPU backends read the IR,
 where the conditional is still a conditional, and need none of it.
 `examples/gallery/pick-composite/pick-composite.shade.ts` is the gate's evidence for the composite on both targets;
@@ -8715,8 +8720,18 @@ and so is a `textureSample` right of a fragment input. A left side the walk cann
 narrows nothing, as a jump's condition does not. **So does an arm of a `?:` that WGSL writes as
 an `if`**: its `select` takes a scalar or a vector, so a `?:` that picks a struct, an array, a
 matrix or a vector of doubles is an `if` and an `else` there, and a call in either arm is under
-the condition. A `?:` that picks a scalar or a vector is `select`, which evaluates both arms,
-and narrows nothing, unless an arm calls a `@pure` host function (§79): it is then an `if` too. Where a helper that writes or can `discard` stands on the right of `&&` or
+the condition. A `?:` that picks a scalar or a vector is `select`, which evaluates both arms and
+narrows nothing. It is an `if` too in three cases:
+
+- an arm calls a `@pure` host function (§79),
+- an arm calls `workgroupUniformLoad`,
+- an arm holds a choice by a tag (below), which WGSL writes as a `switch` statement.
+
+The walk does not read the `if` of an arm that is only costly (§31), because the optimizer can put
+the function in place and keep `select`. A subgroup call in a function that such an arm calls has
+no diagnostic, and Tint refuses it where the condition is not uniform.
+
+Where a helper that writes or can `discard` stands on the right of `&&` or
 `||`, or in an arm of `?:`, the compiler writes that operand as an `if` of its own (§26); the walk reads it as
 the operator the author wrote, and names it so.
 
@@ -8789,6 +8804,9 @@ The reasons:
 | depends on a subgroup operation | its operand depends on a subgroup operation, whose value depends on which invocations run it |
 | is computed in a loop without a constant trip count, or with a jump out of it | its operand is computed in a loop whose trip count is not a constant |
 | is an argument of a call with no gradient form that fails one of the above | "…" is a depth texture (or a texture_1d), which has no gradient form, and its arguments are computed in the branch |
+| reads a value that the function chosen by a held call captured, where the choice is not uniform (below) | its operand reads a value that the chosen function captured, and a neighbouring invocation that chose another function can hold another value in its place |
+| reads a captured variable that the program writes | its operand reads a captured variable, which the compiler keeps in a module variable that the program writes |
+| is in a program with more than 256 such calls | the program has more such calls than the 256 that the compiler moves |
 | changes from one iteration of a loop on the path to the next | its operand changes on each iteration of a loop that not every invocation runs |
 | depends on anything else the compiler cannot repeat (a `raw` statement, a write through an `inout` parameter, a call with an effect) | its operand depends on a value the compiler cannot recompute there |
 
@@ -8798,6 +8816,8 @@ Each move compiles on Tint:
 | The call is reached | The sentence says it is reached | The move |
 | --- | --- | --- |
 | under an `if` or a `switch` on the value | under … | out of the branch, or the call hoisted above it |
+| in a case that a union tag or a held function chooses (below) | in code that a union tag or a held function chooses, and the choice reads … | before the choice |
+| in such a case, where the choice is uniform and the function value or the union value is not | in code that a union tag or a held function chooses, and the choice reads a function value (or a union value) that holds … | before the choice, or the value given to the function as an argument |
 | right of an `&&` or `\|\|` whose left side reads it | on the right of an && or \|\| whose left side reads … | before the `&&` or `\|\|` |
 | in an arm of a `?:` WGSL writes as an `if`, whose condition reads it | in an arm of a ?: whose condition reads … | before the `?:` |
 | after a `return` taken under it | after a return taken under … | above the return |
@@ -8807,6 +8827,38 @@ Each move compiles on Tint:
 | after a `break` taken under it out of a `switch` case | after a break out of the switch taken under … | above the break |
 | in or after a loop a `return` taken under it leaves | after a return taken inside a loop under … | above the loop |
 | after a loop whose condition reads it, which a `return` on a shared value left | after a return inside a loop whose condition reads … | above the loop |
+
+**A union value and a held function choose by a tag.** An operation on a union, and a call of a
+function value that can hold one of several functions, are each a `switch` over a tag in WGSL. A
+case runs only for its tag, so a call in a case is under a branch on the value that chose the tag.
+The table names this form where the choice is an expression. A call of a held function whose result
+nothing reads is a `switch` statement, and its sentence is the one of an `if` or a `switch`.
+
+- An argument of the call, or an operand of the operation, that holds a call, a derivative, a
+  sample or another choice runs once, before the choice. It is not in a case. The arguments run in
+  the order in which they are written (Rule 7.9).
+- An object, an array or a place that the function writes stays the author's own object. Where such
+  an argument stands before one that runs, or runs itself, the compiler writes the choice into a
+  function of its own, `call_held`, and passes the object by reference. So `g(a, w(a))`, where `w` writes
+  `a`, reads the `a` that `w` left, as TypeScript does.
+- An argument that runs a loop over an array of a kernel (`xs.reduce(…)`) stays in the cases.
+- The compiler computes a derivative, or the gradients of a sample, of each case ahead of the
+  `switch`, as it does for an `if` (change 0132), and the tag selects the result. An invocation of
+  the quad that has another tag supplies the value of that member or argument as it holds it: zero
+  for the slot of a union member that it is not.
+- An invocation that holds another function can hold another value in the place of a captured
+  value. So a derivative or an implicit-LOD sample whose operand reads a captured value is `TS8052`
+  where the choice is not uniform. Compute the derivative before the choice, and capture its
+  result.
+- The choice of a function value that a call returns, that a field of an object holds or that two
+  calls of a helper give differently is `unknown`. A derivative there stays where it is written
+  when the compiler cannot move it, and Tint owns the rule, as for every `unknown` below.
+- A barrier and a subgroup call in a case are `TS8052` where the choice is not uniform. This holds
+  also where the function makes the same call twice and the optimizer would move it ahead of the
+  `switch`: the invocations that did not choose it would then take part.
+- Function values of one signature share one list of functions, and the `switch` of each call
+  lists all of them. So a call of `f` can be refused for a function that only `g`, of the same
+  signature, holds.
 
 The sentence names the statement whose own condition made the flow non-uniform first. A loop
 inside an `if` on the value is reached under that `if`, whatever its bound, and a `break` on a

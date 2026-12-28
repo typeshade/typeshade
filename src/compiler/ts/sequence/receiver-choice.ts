@@ -7,6 +7,7 @@ import {
   besideInUnit,
   choosesOnReceiver,
   inTheUnitOf,
+  isShortCircuit,
   readOnReceiver,
 } from './moved.js';
 import { withBodies } from '../../../core/passes/hoist-in-place/step-in-body.js';
@@ -32,6 +33,7 @@ export const writtenAs = (choice: Expr): BuiltIf =>
 export function nameChainBranches(funcs: readonly FuncDecl[], built: Fn['built']): void {
   const visit = (s: Stmt): void => {
     if (choosesOnReceiver(s)) built.set(s, 'optional-chain');
+    if (isShortCircuit(s)) built.set(s, 'short-circuit');
     eachStmtExpr(s, () => {}, visit);
   };
   for (const f of funcs) f.body.forEach(visit);

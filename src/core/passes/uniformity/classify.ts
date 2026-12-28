@@ -4,6 +4,7 @@ import { DERIVATIVE_INTRINSICS, isKnownIntrinsic } from '../../intrinsics.js';
 import { hostNames, isHostCall } from '../../ir/host-functions.js';
 import { argAccess } from '../access.js';
 import type { Known, Env, Cx, NonUniformSource } from './types.js';
+import { choiceOf } from './choice.js';
 import { join, UNKNOWN, joinKnown } from './lattice.js';
 
 const isUniformBuiltin = (name: string): boolean =>
@@ -73,7 +74,17 @@ export const NON_UNIFORM_BECAUSE: Readonly<Record<NonUniformSource, string>> = {
   recursion: 'which is recursive and hands its result back in a module variable',
 };
 
+export const CAPTURED =
+  'a captured variable, which the compiler keeps in a module variable that each invocation owns';
+
 export function classify(cx: Cx, env: Env, e: Expr): Known {
+  const whole = classifyWhole(cx, env, e);
+  if (cx.source.choosesBy?.(e.type) !== undefined)
+    return { ...whole, choice: choiceOf(cx, env, e, whole) };
+  return whole.choice === undefined ? whole : { ...whole, choice: undefined };
+}
+
+function classifyWhole(cx: Cx, env: Env, e: Expr): Known {
   switch (e.op) {
     case 'lit':
     case 'constref':
@@ -92,6 +103,8 @@ export function classify(cx: Cx, env: Env, e: Expr): Known {
       // `uniform`, read-only storage, a module const and an override are accepted.
       const v = (cx.m.vars ?? []).find((x) => x.name === e.name);
       if (v !== undefined) {
+        if (cx.source.isCaptureStore?.(e.name) === true)
+          return { at: 'non-uniform', why: CAPTURED };
         return v.space === 'workgroup'
           ? {
               at: 'non-uniform',
@@ -144,6 +157,7 @@ export function classify(cx: Cx, env: Env, e: Expr): Known {
           ? { at: 'unknown', why: `${e.fn}(…)` }
           : joinAll(cx, env, e.args, `${e.fn}(…)`);
       }
+      if (cx.source.isCaptureStore?.(e.fn) === true) return { at: 'non-uniform', why: CAPTURED };
       const summary = cx.retDeps(e, cx.f);
       const reaching =
         summary === undefined ? e.args : e.args.filter((_a, i) => summary.result.params.has(i));

@@ -26,7 +26,7 @@ export interface Child {
   readonly givenBack?: OnePlace;
 }
 
-function isReference(t: ShaderType): boolean {
+export function isReference(t: ShaderType): boolean {
   if (t.kind === 'array') return true;
   if (t.kind !== 'struct') return false;
   const inner = optionalInner(t);
@@ -34,7 +34,7 @@ function isReference(t: ShaderType): boolean {
   return !isUnion(t) && functionValueSignature(t) === undefined;
 }
 
-const isConstant = (e: Expr): boolean =>
+export const isConstant = (e: Expr): boolean =>
   e.op === 'lit' || (e.op === 'construct' && e.args.every(isConstant));
 
 interface Objects {

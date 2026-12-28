@@ -1,4 +1,5 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
+import type { ShaderType } from '../../ir/types.js';
 import type { SourceSpan } from '../../ir/span.js';
 
 export type Uniformity = 'uniform' | 'non-uniform' | 'unknown';
@@ -8,6 +9,9 @@ export type BuiltIf = 'short-circuit' | 'conditional' | 'optional-chain';
 export type Via =
   | BuiltIf
   | 'branch'
+  | 'dispatch'
+  | 'held-function'
+  | 'held-union'
   | 'loop'
   | 'return'
   | 'loop-return'
@@ -23,6 +27,7 @@ export interface UniformityViolation {
   readonly isDerivativeBuiltin: boolean;
   readonly cause: string;
   readonly via: Via;
+  readonly isProven: boolean;
   readonly span?: SourceSpan | undefined;
   readonly call: Extract<Expr, { op: 'call' }>;
 }
@@ -30,12 +35,26 @@ export interface UniformityViolation {
 export interface UniformityObservation {
   readonly stmt: Map<Stmt, Uniformity>;
   readonly call: Map<Expr, Uniformity>;
+  readonly slot: Map<Expr, Uniformity>;
 }
 
 export interface Known {
   readonly at: Uniformity;
   readonly why: string;
   readonly via?: Via | undefined;
+  readonly choice?: Chosen | undefined;
+  readonly unproven?: Unproven | undefined;
+}
+
+export interface Chosen {
+  readonly at: Uniformity;
+  readonly why: string;
+  readonly tag?: number | 'varies' | undefined;
+}
+
+export interface Unproven {
+  readonly why: string;
+  readonly via: Via;
 }
 
 export type Env = Map<string, Known>;
@@ -61,9 +80,13 @@ export type ReturnDeps = (
   caller: FuncDecl,
 ) => Effects | undefined;
 
+export type Choice = 'function' | 'union';
+
 export interface UniformitySource {
   readonly builtIfs?: ReadonlyMap<Stmt, BuiltIf>;
   readonly calleeText?: (call: Extract<Expr, { op: 'call' }>) => string | undefined;
+  readonly choosesBy?: (type: ShaderType) => Choice | undefined;
+  readonly isCaptureStore?: (name: string) => boolean;
   readonly observe?: UniformityObservation;
 }
 
@@ -80,6 +103,7 @@ export interface Flow {
   at: Uniformity;
   why: string;
   via?: Via | undefined;
+  unproven?: Unproven | undefined;
   // Why: Tint accepts a `discard` under a non-uniform condition above a derivative, since the
   // invocation is demoted to a helper, so only a `return` diverges (measured).
   diverged: Known | undefined;
