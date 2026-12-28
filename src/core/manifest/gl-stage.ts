@@ -57,7 +57,7 @@ export function glStageOf(
   const declared = new Set<string>();
   const declaredBlocks = new Set<string>();
   const sampled = (name: string): boolean =>
-    new RegExp(`uniform (?:\\w+ )*[iu]?sampler2D(?:Array)?(?:Shadow)? ${name};`).test(text);
+    new RegExp(`uniform (?:\\w+ )*[iu]?sampler(?:2D(?:Array)?(?:Shadow)?|3D) ${name};`).test(text);
   for (const b of bindings) {
     if (b.space === 'uniform') {
       const g = gl(b.name);

@@ -37,6 +37,10 @@ export function recordPass(
       const common = { clearValue: c.clear, loadOp: c.load, storeOp: c.store } as const;
       if (t instanceof GlTextureImpl) {
         refuseCompressedPassTarget(t.format);
+        if (t.viewDimension === '3d')
+          throw new TypeError(
+            `pass(): colour target ${i} is a 3D texture; a pass into a slice of one is not supported yet on the WebGL2 tier (Rule 11.11).`,
+          );
         if (t.kind === 'depth')
           throw new TypeError(
             `pass(): colour target ${i} is a ${t.format} texture, which holds depth.`,

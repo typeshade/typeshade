@@ -1,5 +1,5 @@
 import { pixelState } from '../../core/gl-default-state.js';
-import { checkTextureSize } from '../../core/gl-texture-size.js';
+import { checkTextureSize, checkVolumeSize } from '../../core/gl-texture-size.js';
 import type {
   RhiBuffer,
   RhiSampler,
@@ -50,31 +50,45 @@ export function createGlTexture(
   extensions: ReadonlySet<string>,
 ): RhiTexture {
   checkCompressedCreate(desc, extensions);
-  if ((desc.dimension ?? '2d') !== '2d' || desc.size[2] !== 1)
-    throw new TypeError('A 3D or layered texture is not supported yet on the WebGL2 tier.');
+  const volume = desc.dimension === '3d';
+  if (!volume && desc.size[2] !== 1)
+    throw new TypeError('A layered texture is not supported yet on the WebGL2 tier.');
   if ((desc.sampleCount ?? 1) !== 1)
     throw new TypeError(
       'A multisampled texture is not supported yet on the WebGL2 tier (Rule 10.5, Rule 11.11).',
     );
   const fmt = formatOf(gl, desc.format);
   if (fmt === undefined) throw new TypeError(`${desc.format} is not supported yet on WebGL2.`);
-  const [w, h] = desc.size;
-  if (!(w >= 1) || !(h >= 1))
+  const [w, h, d] = desc.size;
+  if (!(w >= 1) || !(h >= 1) || !(d >= 1))
     throw new TypeError(
-      `A ${String(w)}x${String(h)} texture has no texels: each side is a whole number of 1 or more.`,
+      `A ${String(w)}x${String(h)}${volume ? `x${String(d)}` : ''} texture has no texels: each side is a whole number of 1 or more.`,
     );
-  checkTextureSize(gl, w, h, `A ${desc.format} texture`);
+  if (volume && fmt.kind === 'depth')
+    throw new TypeError(`A ${desc.format} texture is 2D: no 3D texture holds a depth format.`);
+  if (volume) checkVolumeSize(gl, w, h, d, `A ${desc.format} texture`);
+  else checkTextureSize(gl, w, h, `A ${desc.format} texture`);
   const levels = desc.mipLevelCount ?? 1;
   const most = Math.floor(Math.log2(Math.max(w, h))) + 1;
   if (!Number.isInteger(levels) || levels < 1 || levels > most)
     throw new TypeError(
       `A ${String(w)}x${String(h)} texture has 1 to ${String(most)} mip levels, not ${String(levels)}.`,
     );
+  if (volume && levels > 1)
+    throw new TypeError(
+      'A 3D or layered texture with more than one mip level is not supported yet.',
+    );
   const t = gl.createTexture()!;
-  gl.bindTexture(gl.TEXTURE_2D, t);
-  gl.texStorage2D(gl.TEXTURE_2D, levels, fmt.internal, w, h);
-  gl.bindTexture(gl.TEXTURE_2D, null);
-  const handle = new GlTexture(t, w, h, desc.format, fmt, false, levels);
+  if (volume) {
+    gl.bindTexture(gl.TEXTURE_3D, t);
+    gl.texStorage3D(gl.TEXTURE_3D, levels, fmt.internal, w, h, d);
+    gl.bindTexture(gl.TEXTURE_3D, null);
+  } else {
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, levels, fmt.internal, w, h);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+  }
+  const handle = new GlTexture(t, w, h, desc.format, fmt, false, levels, volume ? d : undefined);
   handles.set(t, handle);
   return handle;
 }
@@ -90,6 +104,8 @@ export function writeGlTexture(
   const fmt = t.fmt;
   if (fmt === undefined || t.native === undefined)
     throw new TypeError('writeTexture on WebGL2 writes a texture the device made.');
+  if (t.slices !== undefined)
+    throw new TypeError('writeTexture: a 3D texture is not supported yet on the WebGL2 tier.');
   checkMipLevel(t.mipLevelCount, level, 'writeTexture');
   checkLayer(t.layers, layer, 'writeTexture');
   checkRegion(t, level, origin, width, height, 'writeTexture');
@@ -153,7 +169,12 @@ export function readGlTexture(
     checkLayer(t.layers, layer, 'readTexture');
     return readTexels(
       state(),
-      { tex: t.native, level, levels: t.mipLevelCount },
+      {
+        tex: t.native,
+        level,
+        levels: t.mipLevelCount,
+        ...(t.slices === undefined ? {} : { slice: layer }),
+      },
       t.format,
       t.fmt,
       levelSize(t.width, level),

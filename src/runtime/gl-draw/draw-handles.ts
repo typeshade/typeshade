@@ -17,6 +17,14 @@ export function textureOf(rhi: RhiDevice, v: unknown, where: string): RhiTexture
   );
 }
 
+export function checkTextureDimension(v: unknown, wanted: string, where: string): void {
+  const texture = v instanceof TextureViewImpl ? v.texture : v;
+  if (!(texture instanceof GlTextureImpl)) return;
+  const made = texture.viewDimension;
+  if (made !== wanted && (made === '3d' || wanted === '3d'))
+    throw new TypeError(`${where} takes a ${wanted} texture; this one is ${made}.`);
+}
+
 export function viewOf(rhi: RhiDevice, v: unknown, where: string): RhiTextureView {
   const texture = textureOf(rhi, v, where);
   return v instanceof TextureViewImpl

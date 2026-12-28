@@ -312,7 +312,8 @@ export class GlRenderPass implements RhiRenderPass {
             : 'sampler' in sr
               ? (sr.sampler as GlSampler).forLevels(levels)
               : ((sr as { native: object }).native as WebGLSampler);
-        if (view !== undefined) this.#ranged.push(...bindView(gl, slot.unit, view, sampler));
+        if (view !== undefined)
+          this.#ranged.push(...bindView(gl, slot.unit, view, sampler, slot.volume));
         else bindTexture(gl, slot.unit, (r as { native: WebGLTexture }).native, sampler);
         continue;
       }

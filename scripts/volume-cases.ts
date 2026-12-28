@@ -32,6 +32,23 @@ declare const out: storage<array<vec4>, "read_write">;
 }
 `;
 
+export const DRAWN = [5, 13] as const;
+
+export const DRAW = `"use typeshade";
+declare const written: texture_3d<f32>;
+declare const linear: sampler;
+@vertex export function vs(vi: builtin<"vertex_index">): builtin<"position"> {
+  return vec4(f32(i32(vi & 1) * 4 - 1), f32(i32(vi & 2) * 2 - 1), 0., 1.);
+}
+@fragment export function fs(at: builtin<"position">): location<0, vec4> {
+  const x = i32(at.x);
+  const y = i32(at.y);
+  const between = textureSample(written, linear, vec3(2.5 / 5., 1.5 / 3., 2. / 4.));
+  if (y == 12) { return between; }
+  return textureLoad(written, vec3i(x, y % 3, y / 3), 0);
+}
+`;
+
 export interface VolumePair {
   readonly name: string;
   readonly format: string;
@@ -42,6 +59,7 @@ export interface VolumePair {
 export interface VolumeInput {
   readonly fill: Pack;
   readonly probe: Pack;
+  readonly draw: Pack;
   readonly pairs: readonly VolumePair[];
 }
 
@@ -49,12 +67,15 @@ export interface VolumeTier {
   readonly written: number[];
   readonly sizes: number[];
   readonly sampled?: number[];
+  readonly first?: number[];
+  readonly drawn?: number[];
   readonly errors: string[];
 }
 
 export interface VolumeReport {
   readonly webgpu: VolumeTier;
   readonly webgl2: VolumeTier;
+  readonly webgl2Runtime: VolumeTier;
   readonly pairs: readonly {
     readonly name: string;
     readonly error?: string;

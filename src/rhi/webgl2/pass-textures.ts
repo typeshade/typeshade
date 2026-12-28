@@ -2,9 +2,15 @@ import type { GL } from './types.js';
 import type { GlView } from './handles.js';
 import { refuseCompressedTarget } from '../compressed/blocks.js';
 
-export function bindTexture(gl: GL, unit: number, tex: WebGLTexture, sampler: WebGLSampler): void {
+export function bindTexture(
+  gl: GL,
+  unit: number,
+  tex: WebGLTexture,
+  sampler: WebGLSampler,
+  volume = false,
+): void {
   gl.activeTexture(gl.TEXTURE0 + unit);
-  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.bindTexture(volume ? gl.TEXTURE_3D : gl.TEXTURE_2D, tex);
   gl.bindSampler(unit, sampler);
 }
 
@@ -18,9 +24,10 @@ export function bindView(
   unit: number,
   view: GlView,
   sampler: WebGLSampler,
+  volume?: boolean,
 ): PartialRange[] {
-  bindTexture(gl, unit, view.texture.native!, sampler);
   const t = view.texture;
+  bindTexture(gl, unit, t.native!, sampler, volume);
   if (t.fmt === undefined || t.mipLevelCount < 2) return [];
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, view.baseMipLevel);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, view.baseMipLevel + view.mipLevelCount - 1);

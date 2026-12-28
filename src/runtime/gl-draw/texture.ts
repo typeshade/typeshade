@@ -23,6 +23,7 @@ export class GlTextureImpl implements Texture {
   #destroyed = false;
   #w: number;
   #h: number;
+  readonly #slices: number | undefined;
   readonly #kind: GlTextureKind;
   readonly #storage: boolean;
   readonly #levels: number;
@@ -43,9 +44,10 @@ export class GlTextureImpl implements Texture {
         `texture() on WebGL2 takes { size, format }; got ${describe(options)}. A host's own texture is bound as it is, not wrapped.`,
       );
     refuseUnknownTextureKey(o);
-    if ((o.dimension ?? '2d') !== '2d' || (o.size[2] ?? 1) !== 1)
+    const volume = o.dimension === '3d';
+    if (!volume && ((o.dimension ?? '2d') !== '2d' || (o.size[2] ?? 1) !== 1))
       throw new TypeError(
-        'texture(): the WebGL2 tier makes 2D textures of one layer; an array or a 3D texture is not here yet.',
+        'texture(): an array or a 1D texture is not supported yet on the WebGL2 tier (Rule 11.11); it makes a 2D texture of one layer or a 3D texture.',
       );
     if ((o.sampleCount ?? 1) !== 1)
       throw new TypeError(
@@ -60,6 +62,7 @@ export class GlTextureImpl implements Texture {
     this.#storage = o.storage === true;
     this.#w = o.size[0];
     this.#h = o.size[1];
+    this.#slices = volume ? (o.size[2] ?? 1) : undefined;
     this.#tex = this.#make();
     this.track?.(this, true);
   }
@@ -68,8 +71,9 @@ export class GlTextureImpl implements Texture {
 
   #make(): RhiTexture {
     return this.d.rhi.createTexture({
-      size: [this.#w, this.#h, 1],
+      size: [this.#w, this.#h, this.#slices ?? 1],
       format: this.format,
+      dimension: this.viewDimension,
       mipLevelCount: this.#levels,
       usage:
         blockOf(this.format) !== undefined
@@ -98,6 +102,12 @@ export class GlTextureImpl implements Texture {
   }
   get height(): number {
     return this.#h;
+  }
+  get depth(): number {
+    return this.#slices ?? 1;
+  }
+  get viewDimension(): '2d' | '3d' {
+    return this.#slices === undefined ? '2d' : '3d';
   }
   get destroyed(): boolean {
     return this.#destroyed;
@@ -147,8 +157,8 @@ export class GlTextureImpl implements Texture {
       width: this.#w,
       height: this.#h,
       levels: this.#tex.mipLevelCount,
-      layers: 1,
-      kind: undefined,
+      layers: this.depth,
+      kind: this.#slices === undefined ? undefined : '3d',
       texel: layoutOf(this.format)?.bytes,
       snormRefused: blockOf(this.format) === undefined && /snorm$/.test(this.format),
       block: blockOf(this.format),
@@ -212,6 +222,10 @@ export class GlTextureImpl implements Texture {
   }
 
   async [CPU_MEMORY](): Promise<CpuMemory> {
+    if (this.#slices !== undefined)
+      throw new TypeError(
+        "A 3D texture is not supported yet as a kernel function's texture, which is 2D (Rule 8.23).",
+      );
     const layout = layoutOf(this.format);
     const tex = this.#tex;
     const [w, h] = [this.#w, this.#h];

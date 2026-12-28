@@ -1,6 +1,7 @@
 // The compile gate's volume leg (change 0226): a compute entry writes a 3D storage texture whose
-// three sides differ, on WebGPU through the program runtime and on WebGL2 through its pass
-// program. A second entry on WebGPU reads the volume and samples it linearly between two slices.
+// three sides differ, through the program runtime on WebGPU and on WebGL2, and through the pass
+// program on WebGL2. Through the runtime, a second entry and a draw read the volume and sample it
+// linearly between two slices.
 // Every format and access that the language accepts also gets a pipeline and a bind group at the
 // view dimension 3d.
 //
@@ -18,6 +19,8 @@ import { ALL_STORAGE_TEXTURE_FORMATS } from '../src/core/ir/types/storage-textur
 import { createTypeshadeLanguageService } from '../src/language-service/index.js';
 import { bunBuild } from './bun-build/client.js';
 import {
+  DRAW,
+  DRAWN,
   FILL,
   PROBE,
   PROBE_AT,
@@ -72,7 +75,12 @@ ${out}@compute([1]) export function main(): void {
 }
 
 export function volumeInput(): VolumeInput {
-  return { fill: packed('fill', FILL), probe: packed('probe', PROBE), pairs: pairs() };
+  return {
+    fill: packed('fill', FILL),
+    probe: packed('probe', PROBE),
+    draw: packed('draw', DRAW),
+    pairs: pairs(),
+  };
 }
 
 export async function volumeBundle(): Promise<string> {
@@ -116,7 +124,6 @@ export function tierFaults(tier: VolumeTier): string[] {
     const said = differs(tier[name], want[name]);
     if (said !== undefined) faults.push(`${name}: ${said}`);
   }
-  if (tier.sampled === undefined) return faults;
   const [x, y, z] = PROBE_AT;
   const slice = (at: number): number[] => {
     const start = ((at * H + y) * W + x) * 4;
@@ -125,8 +132,27 @@ export function tierFaults(tier: VolumeTier): string[] {
   const [below, above] = [slice(z), slice(z + 1)];
   const between = below.map((v, k) => (v + above[k]!) / 2);
   if (below[0] === above[0]) faults.push('the two slices beside the sample are equal');
-  if (tier.sampled.some((v, k) => Math.abs(v - between[k]!) > 0.5))
+  const sampledOff = (at: readonly number[]): boolean =>
+    at.length !== 4 || at.some((v, k) => Math.abs(v - between[k]!) > 0.5);
+  if (tier.sampled !== undefined && sampledOff(tier.sampled))
     faults.push(`the sample between slices is ${tier.sampled.join(' ')}, not ${between.join(' ')}`);
+  if (tier.first !== undefined) {
+    const said = differs(tier.first, want.written.slice(0, W * H * 4));
+    if (said !== undefined) faults.push(`read() of the first slice: ${said}`);
+  }
+  if (tier.drawn !== undefined) {
+    const [width, height] = DRAWN;
+    const said = differs(tier.drawn.slice(0, want.written.length), want.written);
+    if (said !== undefined) faults.push(`drawn: ${said}`);
+    const row = tier.drawn.slice((height - 1) * width * 4);
+    for (let i = 0; i < width; i++)
+      if (sampledOff(row.slice(i * 4, i * 4 + 4))) {
+        faults.push(
+          `the draw's sample between slices is ${row.join(' ')}, not ${between.join(' ')}`,
+        );
+        break;
+      }
+  }
   return faults;
 }
 
@@ -137,9 +163,14 @@ export function volumeVerdicts(report: VolumeReport): number {
     console.log(`${ok ? 'ok  ' : 'FAIL'}  volume  ${what}`);
     for (const f of faults) console.log(`        ${f}`);
   };
-  for (const tier of ['webgpu', 'webgl2'] as const) {
+  const tiers = [
+    ['webgpu', 'typeshade/runtime on webgpu'],
+    ['webgl2', 'the pass program on webgl2'],
+    ['webgl2Runtime', 'typeshade/runtime on webgl2'],
+  ] as const;
+  for (const [tier, how] of tiers) {
     const faults = tierFaults(report[tier]);
-    say(faults.length === 0, `a compute entry writes a 5 by 3 by 4 volume on ${tier}`, faults);
+    say(faults.length === 0, `a compute entry writes a 5 by 3 by 4 volume through ${how}`, faults);
   }
   for (const pair of report.pairs) {
     if (pair.skipped !== undefined) console.log(`—     volume  ${pair.name} (${pair.skipped})`);
@@ -152,7 +183,7 @@ export function volumeVerdicts(report: VolumeReport): number {
   if (tierFaults(shifted).length === 0)
     say(false, 'the instrument', ['the comparison takes a volume shifted by one texel']);
   console.log(
-    `volume: 2 tiers and ${String(report.pairs.length)} format and access pairs at dimension 3d · failures: ${String(failures)}`,
+    `volume: 3 runs and ${String(report.pairs.length)} format and access pairs at dimension 3d · failures: ${String(failures)}`,
   );
   return failures;
 }
