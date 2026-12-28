@@ -1,11 +1,12 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
-import { eachExpr, mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
+import { mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
 import { TS_CODES } from '../codes.js';
 import { diagnosticAtSpan } from '../diagnostic.js';
 import { isReference, objectBefore, runsAny, type Child } from './arguments.js';
 import { listWalkedBy, walking } from './moved.js';
 import { namesOfCounter, partsBeforeATurn, readsAName } from './leaving-parts.js';
 import { bind } from './names.js';
+import { callSpanIn, callSpanInBody, listReadAt, listWalkedAt, textAt } from './shown-list.js';
 import type { ObjectFate } from './object-writes.js';
 import { pendingIn, waitingStatements } from './pending.js';
 import { runMoved } from './run-moved.js';
@@ -21,23 +22,20 @@ function refuse(message: string, span: Stmt['span'], fn: Fn): void {
   );
 }
 
-function firstSpanIn(e: Expr): Stmt['span'] {
-  let found: Stmt['span'];
-  eachExpr(e, (x) => {
-    if (x.op === 'call') found ??= x.span;
-  });
-  return found;
-}
+const APART =
+  'That is not supported yet. Let the call only write into the list, and put the new list in place ';
 
-const refuseReplacedRead = (read: Index, fn: Fn): void =>
+function refuseReplacedRead(read: Index, fn: Fn): void {
+  const span = callSpanIn(read.idx, (call) => fn.byName.has(call.fn));
+  const [call, list] = [textAt(span, fn), listReadAt(span, fn.sourceFile)];
   refuse(
-    'This index may write into the list that it reads from and also put another list in its ' +
-      'place. TypeScript reads the list from before, with what was written into it, which is ' +
-      'not supported yet. To read the new list, take the index in a const on a line of its own ' +
-      'first.',
-    firstSpanIn(read.idx) ?? fn.self.span,
+    `"${call}" may write into "${list}" and also put another list in its place, and "${list}[…]" ` +
+      `reads the list from before, with what was written into it. ${APART}in a statement after ` +
+      `this one, if this one does not read the new list.`,
+    span ?? fn.self.span,
     fn,
   );
+}
 
 export function indexParts(read: Index, fn: Fn): Child[] {
   const { base, idx } = read;
@@ -68,12 +66,16 @@ export function overTheOldList(loop: For, out: Stmt[], fn: Fn): For {
     fn.objects.fateOf(list, [], fn.self, waitingStatements(fn), false, body);
   const isLate = (leaving: readonly Stmt[]): boolean =>
     read === undefined && readsLate(leaving, loop, (body) => fateIn(body).endsWith('replaced'));
-  if (!fateIn(partsBeforeATurn(loop, isLate)).endsWith('replaced')) return loop;
-  if (fateIn(loop.body) === 'changed and replaced') {
+  const again = partsBeforeATurn(loop, isLate);
+  if (!fateIn(again).endsWith('replaced')) return loop;
+  if (fateIn(read === undefined ? loop.body : again) === 'changed and replaced') {
+    const replaces = (x: Expr): boolean => fateIn([{ s: 'call', expr: x }]).endsWith('replaced');
+    const call = textAt(callSpanInBody(loop.body, replaces), fn);
+    const shown = listWalkedAt(loop.span, fn.sourceFile);
     refuse(
-      'This loop walks a list, and its body may write into the list and also put another one in ' +
-        'its place. TypeScript walks the list from before, with what was written into it, which ' +
-        'is not supported yet. To walk the new list, loop over the indexes.',
+      `"${call}" replaces "${shown}", which this loop walks, and the body also writes into it. ` +
+        `TypeScript walks the list from before, with what was written into it. ${APART}after the ` +
+        `loop, if the loop does not read the new list.`,
       loop.span,
       fn,
     );

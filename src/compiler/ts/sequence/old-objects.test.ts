@@ -51,12 +51,12 @@ describe('an element at an index that replaces the list', () => {
 
   it('is refused where the index does both', () => {
     bothRefuse(
-      program('return ga[both(1)];'),
+      program('return ga[i32(f32(both(1)))];'),
       'TS8099',
-      'This index may write into the list that it reads from and also put another list in its ' +
-        'place. TypeScript reads the list from before, with what was written into it, which is ' +
-        'not supported yet. To read the new list, take the index in a const on a line of its own ' +
-        'first.',
+      '"both(1)" may write into "ga" and also put another list in its place, and "ga[…]" reads the ' +
+        'list from before, with what was written into it. That is not supported yet. Let the call ' +
+        'only write into the list, and put the new list in place in a statement after this one, if ' +
+        'this one does not read the new list.',
     );
   });
 });
@@ -83,6 +83,11 @@ describe('a for...of whose body replaces the list', () => {
       'through a function value',
       'let a: array<f32, 2> = [1., 2.]; let s = 0.; const g = (): void => { a = [7., 8.]; }; const h = g; for (const v of a) { s += v; h(); } return s;',
       3,
+    ],
+    [
+      'on one path and writes an element on one that leaves',
+      'let r = 0.; for (const v of ga) { if (v > 1.) { ga[0] = 5.; return ga[0] + v + r * 100.; } r += v; rep(1); } return r;',
+      107,
     ],
     [
       'and reads the variable',
@@ -174,19 +179,41 @@ export function t(x: f32): f32 { let r = 0.; `;
   });
 
   it.each([
-    ['a value', 'let r = 0.; for (const v of ga) { r += v; both(1); } return r;'],
-    ['an object', 'let r = 0.; for (const s of gs) { s.v += 1.; r += s.v; reps(1); } return r;'],
+    ['a value', 'both(1)', 'ga', 'let r = 0.; for (const v of ga) { r += v; both(1); } return r;'],
+    [
+      'an object',
+      'reps(1)',
+      'gs',
+      'let r = 0.; for (const s of gs) { s.v += 1.; r += s.v; reps(1); } return r;',
+    ],
     [
       'an object that is read late',
+      'reps(1)',
+      'gs',
       'let r = 0.; for (const s of gs) { s.v += 1.; reps(1); r = s.v; break; } return r;',
     ],
-  ] as const)('is refused where the body also writes, for %s', (_, body) => {
+    [
+      'a function value',
+      'h()',
+      'a',
+      'let a: array<f32, 2> = [1., 2.]; let r = 0.; const g = (): void => { a[0] = 4.; a = [7., 8.]; }; const h = g; for (const v of a) { r += v; h(); } return r;',
+    ],
+  ] as const)('is refused where the body also writes, for %s', (_, call, list, body) => {
     bothRefuse(
       program(body),
       'TS8099',
-      'This loop walks a list, and its body may write into the list and also put another one in ' +
-        'its place. TypeScript walks the list from before, with what was written into it, which ' +
-        'is not supported yet. To walk the new list, loop over the indexes.',
+      `"${call}" replaces "${list}", which this loop walks, and the body also writes into it. ` +
+        'TypeScript walks the list from before, with what was written into it. That is not ' +
+        'supported yet. Let the call only write into the list, and put the new list in place ' +
+        'after the loop, if the loop does not read the new list.',
+    );
+  });
+
+  it('gives the value that is refused by the rewrite that the sentences name', () => {
+    agrees('const r = ga[write(1)]; rep(1); return r + ga[1] * 100.;', 4150);
+    agrees(
+      'let r = 0.; for (const v of ga) { r = r * 100. + v; write(1); } rep(1); return r + ga[1] * 1000.;',
+      41150,
     );
   });
 });
