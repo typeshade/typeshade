@@ -1,4 +1,9 @@
-import { heldStatic, reachesHeld } from '../../function-constants/static-holders.js';
+import {
+  genericStatic,
+  heldStatic,
+  reachesGeneric,
+  reachesHeld,
+} from '../../function-constants/static-holders.js';
 import { receiverOf, type ReceiverRead } from '../receiver.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { SyntaxKind } from 'typescript/ast';
@@ -198,6 +203,12 @@ export function lowerClassCall(
     if (held !== undefined) {
       return reachesHeld(callee, held, sourceFile, scope, diagnostics)
         ? lowerUserCall(node, held, sourceFile, scope, diagnostics, { shown })
+        : undefined;
+    }
+    const generic = genericStatic(name, member, sourceFile, scope);
+    if (generic !== undefined) {
+      return reachesGeneric(callee, generic, sourceFile, scope, diagnostics)
+        ? lowerGenericCall(node, generic, shown, sourceFile, scope, diagnostics)
         : undefined;
     }
     const cf = decl === undefined ? undefined : classFunctionOf(decl);

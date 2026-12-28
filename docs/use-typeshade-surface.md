@@ -2322,7 +2322,11 @@ change 0162). A function written and called where it is written, `(() => 1.)()`,
 read as a value, `o.m`, are function values too. A `const` that writes a function
 type, `const g: (x: f32) => f32 = (x) => x * 2.`, holds one, and its function takes its types from
 that type and may call `g`. At the top of a file or of a namespace it is a function as `const g =
-(x: f32): f32 => x * 2.` is, and `const g = sq` is another name of `sq` (change 0214). A function written in the call is a local function of the body
+(x: f32): f32 => x * 2.` is, and `const g = sq` is another name of `sq` (change 0214). A generic
+function takes another name the same way, at the top of a file, in a function's body, or in a static
+field that nothing writes (`static k = scale`, called as `C.k(x)`). A call of
+that name is a call of the function, so `const g = scale` makes `g<f32>(x)` the call
+`scale<f32>(x)`, and each call has its own type arguments. A function written in the call is a local function of the body
 the call is in, so it reads and writes that body's variables as §14's local functions do, and the
 copy takes what it captures and passes it on: `total` above is written through a pointer from
 `shade_body`, by way of `times_shade_body`. It takes its parameters' types from the parameter's
