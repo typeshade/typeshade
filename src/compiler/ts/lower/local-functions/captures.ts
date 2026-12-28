@@ -21,7 +21,9 @@ import { closureUse, functionAround, type ClosureUse } from '../closures.js';
 import { nestView, noteThisOwner, thisOwnerOfCaptures, viewedCaptures } from '../capture-views.js';
 import { isOuterThis, thisOwnerOf, type CallersObject } from '../this-owner.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
-import { declaresFunction, push, type LocalFunction } from './model.js';
+import { capturedLaterSentence } from './captured-later.js';
+import { declaresFunction } from './declares-function.js';
+import { push, type LocalFunction } from './model.js';
 import { hiddenNames } from './hidden-names.js';
 import { reachedCaptures } from './reached-captures.js';
 import { noteCaptureCount } from '../../function-values/cells/requests.js';
@@ -299,9 +301,7 @@ export function captureArguments(
         node,
         k !== THIS_CAPTURE && isOuterThis(k)
           ? unheldThis(written)
-          : `"${written}" reads "${name}", which is not declared yet where "${written}" is called: ` +
-              `a let or a const is not there before its declaration, and TypeScript throws. Call ` +
-              `"${written}" after "${name}" is declared.`,
+          : capturedLaterSentence(written, name),
         TS_CODES.UNKNOWN_NAME,
       );
       return undefined;

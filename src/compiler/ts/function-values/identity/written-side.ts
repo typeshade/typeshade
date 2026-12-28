@@ -15,11 +15,13 @@ import {
 } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import { f32T, voidT } from '../../../../core/ir/types.js';
-import type { LoweringScope } from '../../context.js';
+import { fileFunctionsOf, type LoweringScope } from '../../context.js';
+import { emittedCallee } from '../../emitted-callee.js';
+import { genericMemberAt } from '../../function-constants/static-holders.js';
 import { declarationNamed, functionAround, variableRead } from '../../lower/closures.js';
 import { isFieldFunction } from '../../structs/field-function.js';
 import { memberFunctionOf } from '../../lower/class-access/checks.js';
-import { declaresFunction } from '../../lower/local-functions/model.js';
+import { declaresFunction } from '../../lower/local-functions/declares-function.js';
 import { namesAVariable } from '../../lower/local-functions/named-callee.js';
 import { calleeNamed } from '../named.js';
 import { functionValueT, isFunctionValue } from '../registry.js';
@@ -57,10 +59,32 @@ function written(
 
 function generic(id: Identifier, sourceFile: SourceFile, scope: LoweringScope): Expr | undefined {
   if (namesAVariable(id, scope)) return undefined;
-  const emitted = scope.genericName(id.text);
-  const node = emitted === undefined ? undefined : templateOf(sourceFile, emitted);
+  return genericNamed(scope.genericName(id.text), id, sourceFile, scope);
+}
+
+function genericNamed(
+  emitted: string | undefined,
+  at: Expression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): Expr | undefined {
+  if (emitted === undefined) return undefined;
+  const method = emittedCallee(scope, emitted);
+  if (method !== undefined) return written(method, at, sourceFile, scope);
+  const node = templateOf(sourceFile, emitted);
   if (node === undefined) return undefined;
   return comparedFunction(functionValueT({ params: [f32T], ret: voidT }), originAt(node));
+}
+
+function genericMember(
+  node: PropertyAccessExpression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): Expr | undefined {
+  const emitted = genericMemberAt(node, sourceFile, scope);
+  if (emitted === undefined) return undefined;
+  const target = fileFunctionsOf(scope.calleeTable()).genericAliases.get(emitted) ?? emitted;
+  return genericNamed(target, node, sourceFile, scope);
 }
 
 function methodSide(
@@ -70,6 +94,8 @@ function methodSide(
 ): Expr | undefined {
   const named = calleeNamed(node, sourceFile, scope);
   if (named !== undefined) return written(named, node, sourceFile, scope);
+  const generic = genericMember(node, sourceFile, scope);
+  if (generic !== undefined) return generic;
   const found = staticMethodOf(node, scope);
   if (found !== undefined) return written(found.decl, node, sourceFile, scope);
   const on = node.expression;

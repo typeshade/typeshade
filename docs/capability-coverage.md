@@ -21,14 +21,14 @@ Each count is one status of one target. The rows column counts the rows of the t
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | A | WebGPU | 197 | 100 | 0 | 39 | 73 | 21 | 430 |
 | A | WebGL2 | 155 | 11 | 9 | 0 | 124 | 131 | 430 |
-| B | WebGPU | 244 | 0 | 12 | 0 | 35 | 3 | 294 |
-| B | WebGL2 | 224 | 0 | 18 | 0 | 37 | 15 | 294 |
+| B | WebGPU | 245 | 0 | 12 | 0 | 34 | 3 | 294 |
+| B | WebGL2 | 225 | 0 | 18 | 0 | 36 | 15 | 294 |
 | C | WebGPU | 96 | 0 | 0 | 1 | 23 | 14 | 134 |
 | C | WebGL2 | 102 | 0 | 0 | 0 | 23 | 9 | 134 |
 | D | WebGPU | 30 | 11 | 0 | 1 | 15 | 22 | 79 |
 | D | WebGL2 | 29 | 10 | 4 | 0 | 25 | 11 | 79 |
-| all | WebGPU | 567 | 111 | 12 | 41 | 146 | 60 | 937 |
-| all | WebGL2 | 510 | 21 | 31 | 0 | 209 | 166 | 937 |
+| all | WebGPU | 568 | 111 | 12 | 41 | 145 | 60 | 937 |
+| all | WebGL2 | 511 | 21 | 31 | 0 | 208 | 166 | 937 |
 
 ## Table A: WebGPU host API
 
@@ -670,10 +670,10 @@ Each count is one status of one target. The rows column counts the rows of the t
 | WGSL type generator | `texture_cube` | `src/core/spec-conformance/fixtures/wgsl-names.json §predeclared-types` | docs/language-design.md:1531 | typed (`src/compiler/ts/texture-dims.test.ts`) | typed (`src/compiler/ts/texture-dims.test.ts`) |  |
 | WGSL type generator | `texture_cube_array` | `src/core/spec-conformance/fixtures/wgsl-names.json §predeclared-types` | docs/language-design.md:1531 | typed (`src/compiler/ts/texture-wgsl-only.test.ts`) | refused (Rule 10.5; portable: none: no WebGL2 lowering yet); #135; the family #130 to #139 |  |
 | WGSL type generator | `texture_multisampled_2d` | `src/core/spec-conformance/fixtures/wgsl-names.json §predeclared-types` | docs/language-design.md:1531; docs/use-typeshade-surface.md:4514-4515 | typed (`src/compiler/ts/msaa-load.test.ts`) | refused (Rule 10.5; portable: none: no WebGL2 lowering yet); #132; the family #130 to #139 |  |
-| WGSL type generator | `texture_storage_1d` | `src/core/spec-conformance/fixtures/wgsl-names.json §predeclared-types` | docs/language-design.md:1539; src/core/spec-conformance/coredef-texture-overloads.test.ts:270 | gap (group 12, #162); refused today with no rule number: TS8099 (Appendix A, docs/language-design.md:1539); roadmap 13c, docs/roadmap.md:229 | gap (group 12, #162); refused today with no rule number: TS8099 (Appendix A, docs/language-design.md:1539); roadmap 13c, docs/roadmap.md:229 |  |
+| WGSL type generator | `texture_storage_1d` | `src/core/spec-conformance/fixtures/wgsl-names.json §predeclared-types` | docs/language-design.md:2038; src/core/spec-conformance/coredef-texture-overloads.test.ts:270 | gap (group 12, #3341); refused as not supported yet, TS8099 in a declare and TS8002 on a type (Appendix A, docs/language-design.md:2038; change 0226); roadmap 13c, docs/roadmap.md:239 | gap (group 12, #3341); refused as not supported yet, TS8099 in a declare and TS8002 on a type (Appendix A, docs/language-design.md:2038; change 0226); roadmap 13c, docs/roadmap.md:239 |  |
 | WGSL type generator | `texture_storage_2d` | `src/core/spec-conformance/fixtures/wgsl-names.json §predeclared-types` | docs/language-design.md:1533; docs/use-typeshade-surface.md:4152-4154; docs/use-typeshade-surface.md:4191-4192; src/core/passes/gl-compute.ts#storageTexturesAsRoots; docs/language-design.md:1153 | typed (`src/compiler/ts/storage-textures.test.ts`) | typed (`src/core/passes/gl-compute.test.ts`); compute entry only; Rule 10.5 (docs/language-design.md:1153) lifts the deferral for the storage texture (#136) in a compute entry on WebGL2; changes/0054-webgl2-compute.md:171 states the same lift; gap inside: group 10 (#641): an rgba8snorm storage texture the entry writes is not supported yet on the WebGL2 tier (EXT_render_snorm would give it a render target); roadmap 10, docs/roadmap.md:223 |  |
 | WGSL type generator | `texture_storage_2d_array` | `src/core/spec-conformance/fixtures/wgsl-names.json §predeclared-types` | docs/language-design.md:1533; docs/use-typeshade-surface.md:7948-7949; docs/language-design.md:1250 | typed (`src/compiler/ts/storage-textures.test.ts`) | refused (Rule 11.11; portable: none: a runtime texture on the WebGL2 tier is 2D) |  |
-| WGSL type generator | `texture_storage_3d` | `src/core/spec-conformance/fixtures/wgsl-names.json §predeclared-types` | docs/language-design.md:1539; src/core/spec-conformance/coredef-texture-overloads.test.ts:270 | gap (group 12, #162); refused today with no rule number: TS8099 (Appendix A, docs/language-design.md:1539); roadmap 13c, docs/roadmap.md:229 | gap (group 12, #162); refused today with no rule number: TS8099 (Appendix A, docs/language-design.md:1539); roadmap 13c, docs/roadmap.md:229 |  |
+| WGSL type generator | `texture_storage_3d` | `src/core/spec-conformance/fixtures/wgsl-names.json §predeclared-types` | docs/language-design.md:2030; docs/use-typeshade-surface.md:6133-6139; src/core/passes/gl-compute.test.ts | typed (`src/compiler/ts/storage-texture-3d.test.ts`) | typed (`src/core/passes/gl-compute.test.ts`); the pass program of a compute entry holds it as memory (change 0226); the program runtime does not bind a Texture for it yet; gap inside: group 12 (#3341): the WebGL2 program runtime refuses a texture_storage_3d binding as not supported yet (change 0226, stage 2) |  |
 | WGSL type generator | `vec2` | `src/core/spec-conformance/fixtures/wgsl-names.json §predeclared-types` | docs/language-design.md:1516-1523 | typed (`src/compiler/ts/entry-io-attributes.test.ts`) | typed (`src/compiler/ts/module-vars.test.ts`) | WGSL name |
 | WGSL type generator | `vec3` | `src/core/spec-conformance/fixtures/wgsl-names.json §predeclared-types` | docs/language-design.md:1516-1523 | typed (`src/compiler/ts/class-statics.test.ts`) | typed (`src/compiler/ts/module-vars.test.ts`) | WGSL name |
 | WGSL type generator | `vec4` | `src/core/spec-conformance/fixtures/wgsl-names.json §predeclared-types` | docs/language-design.md:1516-1523 | typed (`src/compiler/ts/bool-vectors.test.ts`) | typed (`src/core/backends/glsl.test.ts`) | WGSL name |
@@ -1503,7 +1503,7 @@ Gap cells: WebGPU 0, WebGL2 15. Sub-gaps: WebGPU 0, WebGL2 1. Issues named: #642
 
 ### Group 12: Refusals without a rule number
 
-Gap cells: WebGPU 18, WebGL2 5. Sub-gaps: WebGPU 3, WebGL2 4. Issues named: #160, #162, #536, #643.
+Gap cells: WebGPU 17, WebGL2 4. Sub-gaps: WebGPU 3, WebGL2 5. Issues named: #160, #162, #536, #643, #3341.
 
 - WebGPU, `GPUDevice.importExternalTexture()`: gap (#162)
 - WebGPU, `GPUExternalTexture`: gap (#162)
@@ -1512,10 +1512,9 @@ Gap cells: WebGPU 18, WebGL2 5. Sub-gaps: WebGPU 3, WebGL2 4. Issues named: #160
 - WebGPU, `GPUExternalTextureDescriptor.source`: gap (#162)
 - WebGPU, `GPUExternalTextureDescriptor.colorSpace`: gap (#162)
 - WebGPU, `texture_external`: gap (#162)
-- WebGPU, `texture_storage_1d`: gap (#162)
-- WebGL2, `texture_storage_1d`: gap (#162)
-- WebGPU, `texture_storage_3d`: gap (#162)
-- WebGL2, `texture_storage_3d`: gap (#162)
+- WebGPU, `texture_storage_1d`: gap (#3341)
+- WebGL2, `texture_storage_1d`: gap (#3341)
+- WebGL2, `texture_storage_3d`: inside typed (#3341)
 - WebGPU, `global_invocation_index`: gap (#643)
 - WebGPU, `workgroup_index`: gap (#643)
 - WebGPU, `@must_use`: gap (#643)

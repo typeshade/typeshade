@@ -102,7 +102,7 @@ function refuseLostObject(call: Call, fn: Fn, reason: string): void {
   );
 }
 
-const runsAny = (later: readonly Expr[], fn: Fn): boolean =>
+export const runsAny = (later: readonly Expr[], fn: Fn): boolean =>
   later.some((a) => hasWrite(a, fn) || pendingIn(a, fn).length > 0);
 
 const rootOf = (e: Expr): string | undefined =>
@@ -159,23 +159,33 @@ function writtenArgument(call: Call, i: number, later: readonly Expr[], fn: Fn):
   return { expr, place: true };
 }
 
+export function objectBefore(
+  expr: Expr,
+  later: readonly Expr[],
+  fn: Fn,
+  refuse: (reason: string) => void,
+): Child {
+  if (!isReference(expr.type)) return { expr };
+  const runs = runsAny(later, fn);
+  const { places, settled, fromCall } = objectsIn(expr, fn, runs);
+  const waiting = runs ? waitingStatements(fn) : new Map();
+  const fates = runs ? places.map((o) => fn.objects.fateOf(o, later, fn.self, waiting)) : [];
+  const written = fates.some((fate) => fate.startsWith('changed'));
+  const replaced = fates.some((fate) => fate.endsWith('replaced'));
+  const givenBack = written && !replaced && !settled ? onePlaceGivenBy(expr, fn) : undefined;
+  if (givenBack !== undefined) return { expr, givenBack };
+  if (!written && runs && writesHidden(expr, later, fn)) refuse(readsUnsure);
+  if (written && (replaced || !settled))
+    refuse(fromCall === true && !replaced ? readsUnsure : readsBefore);
+  return { expr, place: settled && !replaced };
+}
+
 export function argumentsOf(call: Call, fn: Fn): Child[] {
   return call.args.map((expr, i) => {
     const later = call.args.slice(i + 1);
     if (placeArg(call, i, fn)) return writtenArgument(call, i, later, fn);
     if (isReadAtCall(expr)) return { expr, live: true, place: isPlace(expr) };
-    if (!fn.byName.has(call.fn) || !isReference(expr.type)) return { expr };
-    const runs = runsAny(later, fn);
-    const { places, settled, fromCall } = objectsIn(expr, fn, runs);
-    const waiting = runs ? waitingStatements(fn) : new Map();
-    const fates = runs ? places.map((o) => fn.objects.fateOf(o, later, fn.self, waiting)) : [];
-    const written = fates.some((fate) => fate.startsWith('changed'));
-    const replaced = fates.some((fate) => fate.endsWith('replaced'));
-    const givenBack = written && !replaced && !settled ? onePlaceGivenBy(expr, fn) : undefined;
-    if (givenBack !== undefined) return { expr, givenBack };
-    if (!written && runs && writesHidden(expr, later, fn)) refuseLostObject(call, fn, readsUnsure);
-    if (written && (replaced || !settled))
-      refuseLostObject(call, fn, fromCall === true && !replaced ? readsUnsure : readsBefore);
-    return { expr, place: settled && !replaced };
+    if (!fn.byName.has(call.fn)) return { expr };
+    return objectBefore(expr, later, fn, (reason) => refuseLostObject(call, fn, reason));
   });
 }

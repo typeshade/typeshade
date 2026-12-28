@@ -165,7 +165,7 @@ declare const s: sampler
 }`,
     },
     'textureLoad with a vec3 coordinate on a 2d storage texture': {
-      from: ['typescript 2345', 'typeshade TS8041'],
+      from: ['typeshade TS8041'],
       src: `declare const src: texture_storage_2d<"r32float", "read">
 declare const out: storage<array<vec4>, "read_write">
 @compute([64, 1, 1]) export function cs(gid: builtin<"global_invocation_id">): void {

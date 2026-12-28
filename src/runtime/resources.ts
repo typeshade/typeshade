@@ -11,7 +11,7 @@ import { refuseUnknownTextureKey } from './option-keys.js';
 import { textureGpus } from '../core/device-mismatch.js';
 import { layoutOf, type Layout } from './texture-layout.js';
 import { checkResize, mipLevelCountOf } from './texture-mips.js';
-import { shapeOf } from './texture-shape.js';
+import { shapeOf, viewDimensionOf } from './texture-shape.js';
 import { partFor } from './parts.js';
 import './parts/all.js';
 import { textureView } from './texture-view.js';
@@ -257,6 +257,9 @@ export class TextureImpl implements Texture {
   }
   get format(): string {
     return this.#gpu.format;
+  }
+  get viewDimension(): string {
+    return viewDimensionOf(this.#gpu, this.#options);
   }
   get width(): number {
     return this.#gpu.width;

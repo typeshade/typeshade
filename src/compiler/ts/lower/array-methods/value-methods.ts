@@ -159,14 +159,16 @@ export function lowerValueMethod(
   let arrayParam: { name: string; inout: boolean; arg: Expr } | undefined;
   let arrayIn: Expr;
   let reading: string;
-  if (global) {
+  const mayBeReplaced = fixed && rootBinding?.kind === 'modvar' && scope.runsCode(value);
+  if (global && !mayBeReplaced) {
     arrayIn = rebase(recv, globalRoot!, fresh, hoisted);
     reading = `${kernelArray ? 'kernel' : 'global'}:${pathKey(arrayIn)}`;
   } else {
     const name = fresh(recv.op === 'varref' ? shownName(recv.name) : 'xs');
-    arrayParam = { name, inout: through !== undefined, arg: recv };
+    const isWritten = through !== undefined || (global && method === 'fill');
+    arrayParam = { name, inout: isWritten, arg: recv };
     arrayIn = { op: 'param', type: arrayType, name };
-    reading = through !== undefined ? 'through' : 'value';
+    reading = isWritten ? 'through' : 'value';
   }
   const valueName = fresh('v');
   const counter = fresh('i');

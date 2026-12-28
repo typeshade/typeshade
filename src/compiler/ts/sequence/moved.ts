@@ -12,6 +12,22 @@ const ABSENT = '__absentReceiver';
 const CHOICE = '__onReceiver';
 const LOGICAL = '__shortCircuit';
 const AHEAD = '__beforeChoice';
+const WALKS = '__walks';
+
+const MARKS = [
+  INTO,
+  UNIT,
+  LANES,
+  FIRST,
+  HELD,
+  LIVE,
+  ABSENT,
+  CHOICE,
+  LOGICAL,
+  AHEAD,
+  WALKS,
+  COPIED,
+] as const;
 
 interface Marks {
   [INTO]?: string;
@@ -23,6 +39,7 @@ interface Marks {
   [CHOICE]?: true;
   [LOGICAL]?: true;
   [AHEAD]?: true;
+  [WALKS]?: Expr;
   [COPIED]?: true;
   [FIRST]?: readonly string[];
 }
@@ -43,6 +60,7 @@ export const absentOfReceiver = (e: Expr): Expr | undefined => marks(e)[ABSENT];
 export const choosesOnReceiver = (s: Stmt): boolean => marks(s)[CHOICE] === true;
 export const isShortCircuit = (s: Stmt): boolean => marks(s)[LOGICAL] === true;
 export const isBeforeChoice = (s: Stmt): boolean => marks(s)[AHEAD] === true;
+export const listWalkedBy = (loop: Stmt): Expr | undefined => marks(loop)[WALKS];
 export const runsFirst = (e: Expr): readonly string[] => marks(e)[FIRST] ?? [];
 
 export function asOneUnit(moved: readonly Stmt[], owners: readonly Stmt[]): Stmt[] {
@@ -80,6 +98,11 @@ export function shortCircuit(s: Stmt): Stmt {
 export function beforeItsChoice(s: Stmt): Stmt {
   marks(s)[AHEAD] = true;
   return s;
+}
+
+export function walking<S extends Stmt>(loop: S, list: Expr): S {
+  marks(loop)[WALKS] = list;
+  return loop;
 }
 
 export function besideInUnit(original: Stmt, statement: Stmt): Stmt {
@@ -153,20 +176,7 @@ export function stripMoved(funcs: readonly FuncDecl[]): void {
   const strip = (node: Stmt | Expr): void => {
     if (marks(node)[INTO] !== undefined && marks(node)[UNIT] === undefined)
       throw new Error(`"${marks(node)[INTO]}" was moved out of its statement and has no place.`);
-    for (const mark of [
-      INTO,
-      UNIT,
-      LANES,
-      FIRST,
-      HELD,
-      LIVE,
-      ABSENT,
-      CHOICE,
-      LOGICAL,
-      AHEAD,
-      COPIED,
-    ] as const)
-      delete marks(node)[mark];
+    for (const mark of MARKS) delete marks(node)[mark];
   };
   for (const f of funcs)
     for (const s of f.body) {

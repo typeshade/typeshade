@@ -37,6 +37,11 @@ ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureLoad'))}
 declare function textureLoad(texture: texture_depth_multisampled_2d, coords: TexelCoord2, sample_index: number): f32
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureLoad'))}
 declare function textureLoad<F extends StorageFormat, A extends 'read' | 'read_write'>(
+  texture: texture_storage_3d<F, A>,
+  coords: TexelCoord3,
+): StorageTexel<F>
+${renderJSDoc(docOf(FUNCTION_DOCS, 'textureLoad'))}
+declare function textureLoad<F extends StorageFormat, A extends 'read' | 'read_write'>(
   texture: texture_storage_2d<F, A>,
   coords: TexelCoord2,
 ): StorageTexel<F>
@@ -46,6 +51,12 @@ declare function textureLoad<F extends StorageFormat, A extends 'read' | 'read_w
   coords: TexelCoord2,
   array_index: number,
 ): StorageTexel<F>
+${renderJSDoc(docOf(FUNCTION_DOCS, 'textureStore'))}
+declare function textureStore<F extends StorageFormat, A extends 'write' | 'read_write'>(
+  texture: texture_storage_3d<F, A>,
+  coords: TexelCoord3,
+  value: StorageTexel<F>,
+): void
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureStore'))}
 declare function textureStore<F extends StorageFormat, A extends 'write' | 'read_write'>(
   texture: texture_storage_2d<F, A>,
@@ -99,6 +110,10 @@ ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureNumLayers'))}
 declare function textureNumLayers(texture: texture_depth_cube_array): u32
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureNumLayers'))}
 declare function textureNumLayers(texture: texture_depth_2d_array): u32
+${renderJSDoc(docOf(FUNCTION_DOCS, 'textureDimensions'))}
+declare function textureDimensions<F extends StorageFormat, A extends StorageAccess>(
+  texture: texture_storage_3d<F, A>,
+): vec3u
 ${renderJSDoc(docOf(FUNCTION_DOCS, 'textureDimensions'))}
 declare function textureDimensions<F extends StorageFormat, A extends StorageAccess>(
   texture: texture_storage_2d<F, A> | texture_storage_2d_array<F, A>,

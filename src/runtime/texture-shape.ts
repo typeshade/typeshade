@@ -26,3 +26,13 @@ export function shapeOf(gpu: RhiTexture, options: TextureOptions | undefined): T
     block: blockOf(gpu.format),
   };
 }
+
+export function viewDimensionOf(gpu: RhiTexture, options: TextureOptions | undefined): string {
+  const dimension = options === undefined ? gpu.dimension : options.dimension;
+  if (dimension === '3d' || dimension === '1d') return dimension;
+  const layers =
+    options === undefined
+      ? (gpu as { readonly depthOrArrayLayers?: number }).depthOrArrayLayers
+      : options.size[2];
+  return (layers ?? 1) > 1 ? '2d-array' : '2d';
+}

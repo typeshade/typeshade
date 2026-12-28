@@ -1,32 +1,20 @@
 import type { SourceFile } from 'typescript/ast'; // Implements: Rule 7.9 (docs/language-design.md; traced in reqs/).
 import type { Expr, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
-import type { OnePlace } from './sequence/given-back.js';
-import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';
+import { stripOrdered } from './sequence/ordered-select.js';
 import { runWithNext, unitOf } from './sequence/moved.js';
 import { moveFactsOf, settleMoves } from './sequence/settle-moves.js';
 import { undoMoves } from './sequence/undo-moves.js';
-import { argumentsOf, type Child } from './sequence/arguments.js';
-import { afterItsOperands, heldAcross, runMoved, waitForMoved } from './sequence/run-moved.js';
+import { heldAcross, runMoved, waitForMoved } from './sequence/run-moved.js';
 import { runRemaining } from './sequence/run-remaining.js';
 import { lanesAfter, type Lane } from './sequence/lanes.js';
 import { acts, pendingIn, pendingInAll, writesAfterEach } from './sequence/pending.js';
 import { factsOf, passStateOf } from './sequence/pass-state.js';
-import {
-  NONE,
-  writesOf,
-  hasWrite,
-  writesIn,
-  readsAny,
-  isPlace,
-  type Call,
-  type Fn,
-} from './sequence/writes.js';
-import { fresh, bind, keepObject, noteNames, same } from './sequence/names.js';
-import { runsTheRight } from './sequence/short-circuit.js';
-import { chosenInto, runsInAnArm } from './sequence/match-arms.js';
-import { choiceFor, quietChoices, writtenAs } from './sequence/receiver-choice.js';
+import { NONE, hasWrite, readsAny, isPlace, type Fn } from './sequence/writes.js';
+import { bind, noteNames } from './sequence/names.js';
+import { quietChoices } from './sequence/receiver-choice.js';
 import { seqLoop } from './sequence/ordered-loop.js';
+import { seqExpr, seqPlace } from './sequence/expressions.js';
 
 export function sequenceEffects(
   m: ModuleDecl,
@@ -47,197 +35,6 @@ export function sequenceEffects(
   stripOrdered(m);
   settleMoves(m, built);
   return built;
-}
-
-function seqList(
-  children: readonly Child[],
-  out: Stmt[],
-  fn: Fn,
-  after: ReadonlySet<string> = NONE,
-): Expr[] {
-  const later = writesAfterEach(
-    children.map((c) => c.expr),
-    after,
-    fn,
-  );
-  return children.map((c, i) => {
-    if (c.keptObject) return keepObject(seqPlace(c.expr, out, fn, NONE), out, fn);
-    if (c.givenBack) return seqGivenBack(c, c.givenBack, later[i]!, out, fn);
-    if (c.place) return seqPlace(c.expr, out, fn, later[i]!);
-    let r = seqExpr(c.expr, out, false, fn);
-    if (!c.live && readsAny(r, later[i]!, fn)) r = bind(r, out, fn);
-    return r;
-  });
-}
-
-function seqGivenBack(
-  { expr }: Child,
-  { place, runOn }: OnePlace,
-  later: ReadonlySet<string>,
-  out: Stmt[],
-  fn: Fn,
-): Expr {
-  const after = new Set([...later, ...writesIn(expr, fn)]);
-  return runOn(seqPlace(place, out, fn, after), (call) => void seqExpr(call, out, false, fn));
-}
-
-function seqPlace(p: Expr, out: Stmt[], fn: Fn, after: ReadonlySet<string>): Expr {
-  if (p.op === 'construct') {
-    const [object, ...rest] = p.args;
-    return object ? { ...p, args: [seqPlace(object, out, fn, after), ...rest] } : p;
-  }
-  if (p.op === 'select') {
-    const asked = seqExpr(p.cond, out, false, fn);
-    const cond = readsAny(asked, after, fn) ? bind(asked, out, fn) : asked;
-    const [ifTrue, ifFalse] = [p.ifTrue, p.ifFalse].map((arm) => seqPlace(arm, out, fn, after));
-    return { ...p, cond, ifTrue: ifTrue!, ifFalse: ifFalse! };
-  }
-  const idxs: Expr[] = [];
-  const collect = (e: Expr): void => {
-    if (e.op === 'member') collect(e.base);
-    else if (e.op === 'index') {
-      collect(e.base);
-      idxs.push(e.idx);
-    } else if (e.op === 'varref') runMoved([e.name], out, fn);
-  };
-  collect(p);
-  if (idxs.length === 0) return p;
-  const next = seqList(
-    idxs.map((expr) => ({ expr })),
-    out,
-    fn,
-    after,
-  );
-  let k = 0;
-  const rebuild = (e: Expr): Expr => {
-    if (e.op === 'member') {
-      const base = rebuild(e.base);
-      return base === e.base ? e : { ...e, base };
-    }
-    if (e.op === 'index') {
-      const base = rebuild(e.base);
-      const idx = next[k++]!;
-      return base === e.base && idx === e.idx ? e : { ...e, base, idx };
-    }
-    return e;
-  };
-  return rebuild(p);
-}
-
-function seqExpr(e: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
-  if (!hasWrite(e, fn) && pendingIn(e, fn).length === 0) return e;
-  if (whole) return seqNode(e, out, true, fn);
-  let done = fn.done.get(out);
-  if (done === undefined) fn.done.set(out, (done = new Map()));
-  const hit = done.get(e);
-  if (hit !== undefined) return hit;
-  const r = seqNode(e, out, false, fn);
-  done.set(e, r);
-  return r;
-}
-
-function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
-  const e = afterItsOperands(node, out, fn);
-  switch (e.op) {
-    case 'varref':
-      runMoved([e.name], out, fn);
-      return e;
-    case 'call': {
-      const args = seqList(argumentsOf(e, fn), out, fn);
-      const call: Call = same(args, e.args) ? e : { ...e, args };
-      if (whole || writesOf(e, fn).size === 0) return call;
-      return bind(call, out, fn);
-    }
-    case 'binop':
-    case 'compare': {
-      const [a, b] = seqList([{ expr: e.a }, { expr: e.b }], out, fn);
-      return a === e.a && b === e.b ? e : { ...e, a: a!, b: b! };
-    }
-    case 'unop': {
-      const [a] = seqList([{ expr: e.a }], out, fn);
-      return a === e.a ? e : { ...e, a: a! };
-    }
-    case 'construct': {
-      const choice = choiceFor(e, fn);
-      if (choice !== undefined) return seqExpr(choice, out, whole, fn);
-      const args = seqList(
-        e.args.map((expr) => ({ expr })),
-        out,
-        fn,
-      );
-      return same(args, e.args) ? e : { ...e, args };
-    }
-    case 'member': {
-      if (isPlace(e)) return seqPlace(e, out, fn, NONE);
-      const [base] = seqList([{ expr: e.base }], out, fn);
-      return base === e.base ? e : { ...e, base: base! };
-    }
-    case 'index': {
-      if (isPlace(e)) return seqPlace(e, out, fn, NONE);
-      const [base, idx] = seqList([{ expr: e.base }, { expr: e.idx }], out, fn);
-      return base === e.base && idx === e.idx ? e : { ...e, base: base!, idx: idx! };
-    }
-    case 'logical': {
-      const a = heldAcross(seqExpr(e.a, out, false, fn), pendingIn(e.b, fn), out, fn);
-      if (!hasWrite(e.b, fn)) return a === e.a ? e : { ...e, a };
-      const name = fresh(fn);
-      out.push({ s: 'var', name, type: e.type, init: a });
-      const t: Expr = { op: 'varref', type: e.type, name };
-      const body: Stmt[] = [];
-      assignInto(t, e.b, body, fn);
-      const cond = runsTheRight(e.lop, t);
-      const branch: Stmt = { s: 'if', arms: [{ cond, body }] };
-      fn.built.set(branch, 'short-circuit');
-      out.push(branch);
-      return t;
-    }
-    case 'select': {
-      if (isOrderedSelect(e) || e.cond.type.kind === 'vec') {
-        const [ifFalse, ifTrue, cond] = seqList(
-          [{ expr: e.ifFalse }, { expr: e.ifTrue }, { expr: e.cond }],
-          out,
-          fn,
-        );
-        return cond === e.cond && ifTrue === e.ifTrue && ifFalse === e.ifFalse
-          ? e
-          : { ...e, cond: cond!, ifTrue: ifTrue!, ifFalse: ifFalse! };
-      }
-      const asked = seqExpr(e.cond, out, false, fn);
-      const arms = [...pendingIn(e.ifTrue, fn), ...pendingIn(e.ifFalse, fn)];
-      const cond = heldAcross(asked, arms, out, fn);
-      if (!hasWrite(e.ifTrue, fn) && !hasWrite(e.ifFalse, fn)) {
-        return cond === e.cond ? e : { ...e, cond };
-      }
-      const name = fresh(fn);
-      out.push({ s: 'var', name, type: e.type });
-      const t: Expr = { op: 'varref', type: e.type, name };
-      const then: Stmt[] = [];
-      const otherwise: Stmt[] = [];
-      assignInto(t, e.ifTrue, then, fn);
-      assignInto(t, e.ifFalse, otherwise, fn);
-      const branch: Stmt = { s: 'if', arms: [{ cond, body: then }], elseBody: otherwise };
-      fn.built.set(branch, writtenAs(e));
-      out.push(branch);
-      return t;
-    }
-    case 'matchExpr': {
-      const read = seqExpr(e.scrutinee, out, false, fn);
-      const arms = [...e.cases.map(([, v]) => v), e.default].flatMap((v) => pendingIn(v, fn));
-      const scrutinee = heldAcross(read, arms, out, fn);
-      if (runsInAnArm(e, fn)) return chosenInto({ ...e, scrutinee }, out, fn);
-      return scrutinee === e.scrutinee ? e : { ...e, scrutinee };
-    }
-    default:
-      return e;
-  }
-}
-
-function assignInto(t: Expr, e: Expr, out: Stmt[], fn: Fn): void {
-  const expr = seqExpr(e, out, true, fn);
-  const span = expr.op === 'call' ? expr.span : undefined;
-  out.push(
-    span !== undefined ? { s: 'assign', target: t, expr, span } : { s: 'assign', target: t, expr },
-  );
 }
 
 function seqBody(body: readonly Stmt[], fn: Fn): readonly Stmt[] {

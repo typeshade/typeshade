@@ -10,6 +10,10 @@ import {
 } from 'typescript/ast/is';
 import type { LocalFunction } from './model.js';
 
+export interface NamedLocal extends Pick<LocalFunction, 'decl' | 'localName'> {
+  readonly stub: { readonly name: string };
+}
+
 type LocalNames = ReadonlyMap<string, string>;
 
 const BLOCK_NAMES = new WeakMap<LocalNames, Map<Node, Map<string, string>>>();
@@ -23,7 +27,7 @@ function blockOf(decl: Node): Node | undefined {
   return undefined;
 }
 
-export function bindLocal(alias: Map<string, string>, fn: LocalFunction): void {
+export function bindLocal(alias: Map<string, string>, fn: NamedLocal): void {
   const block = blockOf(fn.decl);
   if (block === undefined) {
     alias.set(fn.localName, fn.stub.name);

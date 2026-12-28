@@ -45,16 +45,27 @@ export interface GlPipelineOwner {
   readonly manifest: Pack;
 }
 
+const UNBOUND_STORAGE: Readonly<
+  Record<NonNullable<PackBinding['resource']['textureDim']>, string | undefined>
+> = {
+  '2d': undefined,
+  '2d-array':
+    'is an array, and a Texture of the WebGL2 runtime is 2D: the WebGL2 tier binds a texture_storage_2d_array to no texture yet.',
+  '3d': 'is 3D, and a Texture of the WebGL2 runtime is 2D: a texture_storage_3d is not supported yet on the WebGL2 tier (Rule 11.11).',
+  '2d-ms': undefined,
+  cube: undefined,
+  '1d': undefined,
+  'cube-array': undefined,
+};
+
 export function storageOf(
   v: unknown,
   b: PackBinding,
   where: string,
   rhi?: RhiDevice,
 ): Extract<Given, { kind: 'storage' }> {
-  if (b.resource.textureDim === '2d-array')
-    throw new TypeError(
-      `${where} is an array, and a Texture of the WebGL2 runtime is 2D: the WebGL2 tier binds a texture_storage_2d_array to no texture yet.`,
-    );
+  const unbound = UNBOUND_STORAGE[b.resource.textureDim ?? '2d'];
+  if (unbound !== undefined) throw new TypeError(`${where} ${unbound}`);
   foreignView(v, (t) => t instanceof GlTextureImpl && (rhi === undefined || t.rhi === rhi), where);
   const view = v instanceof TextureViewImpl ? v : undefined;
   const texture = view === undefined ? v : view.texture;
