@@ -167,7 +167,7 @@ describe('classes whose names join to one text are told apart, in both halves', 
       'declare const a: uniform<P>;\ndeclare const b: uniform<Q>;\n' +
       '@fragment export function fs(): location<0, vec4> { return vec4(a.l[1].x + b.l[1].y); }\n';
     bothTake(source);
-    const held = [...compile(source).wgsl.matchAll(/@size\(16\) v: (.),/g)].map((m) => m[1]);
+    const held = [...compile(source).wgsl!.matchAll(/@size\(16\) v: (.),/g)].map((m) => m[1]);
     expect(held).toEqual(['가', '나']);
   });
 
