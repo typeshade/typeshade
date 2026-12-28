@@ -3491,7 +3491,8 @@ scope in the whole `switch` and ends with it, as in TypeScript. In
 `let x = 9.; switch (k) { case 0: let x = 6.; s += x; break; default: break; } s += x;` the last
 `x` is the outer one. Two clauses cannot declare one name (TS8023). A read of the name in another
 clause, or above its declaration, is refused with `TS8022`, since TypeScript throws there. It never
-reads the outer name.
+reads an outer name that the file declares. A call of a builtin function that a later clause hides
+still runs the builtin (issue #3321).
 
 **What the rename does not change.** Diagnostics and the symbol table (hover, rename,
 references) use the name as the author spelled it; a loop diagnostic about the second `i` says

@@ -125,8 +125,7 @@ function hidingSentence(name: string): string {
 function earlySentence(name: string): string {
   return (
     `"${name}" is read before its declaration, which hides the outer "${name}" in the whole ` +
-    `switch, so TypeScript throws here. Give one of the two another name, or move the ` +
-    `declaration above this line.`
+    `switch, so TypeScript throws here. Give one of the two another name.`
   );
 }
 

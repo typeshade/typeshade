@@ -278,8 +278,7 @@ describe('a read of a name of the switch where it holds no value (issue #3305)',
     'and TypeScript throws. Give one of the two another name.';
   const early =
     '"x" is read before its declaration, which hides the outer "x" in the whole switch, so ' +
-    'TypeScript throws here. Give one of the two another name, or move the declaration above ' +
-    'this line.';
+    'TypeScript throws here. Give one of the two another name.';
   const refused: readonly (readonly [string, string, string])[] = [
     [
       'in a clause above the one that declares it',
@@ -304,6 +303,11 @@ describe('a read of a name of the switch where it holds no value (issue #3305)',
     [
       'above its declaration in one clause',
       'case 0: s += x; let x = 6.; s += x; break; default: s += 1.;',
+      early,
+    ],
+    [
+      'in its own declaration',
+      'case 0: let x: f32 = x + 1.; s += x; break; default: s += 1.;',
       early,
     ],
     [
@@ -342,6 +346,41 @@ export function t(k: i32): f32 {
   it('refuses it in the label of a clause', () => {
     bothRefuse(
       around('', 'case x: s += 5.; break; default: let x = 6.; s += x;', '', 'const x: i32 = 1;'),
+      TS_CODES.UNKNOWN_NAME,
+      elsewhere,
+    );
+  });
+
+  it('refuses it in the label of the clause that declares it', () => {
+    bothRefuse(
+      around('', 'case x: let x = 6.; s += x; break; default: s += 1.;', '', 'const x: i32 = 1;'),
+      TS_CODES.UNKNOWN_NAME,
+      early,
+    );
+  });
+
+  it('refuses it in a switch over the tag of a union', () => {
+    bothRefuse(
+      `"use typeshade";
+type S = { kind: "a"; r: f32 } | { kind: "b"; w: f32 };
+function area(v: S): f32 {
+  let x = 9.; let s = 0.;
+  switch (v.kind) { case "a": s += x; break; case "b": let x = v.w; s += x; break; }
+  return s + x;
+}
+export function t(k: f32): f32 { return area({ kind: "a", r: k }) + area({ kind: "b", w: 2. }); }
+`,
+      TS_CODES.UNKNOWN_NAME,
+      elsewhere,
+    );
+  });
+
+  it('refuses the call of an outer arrow function that a clause below hides', () => {
+    bothRefuse(
+      around(
+        'const x = (): f32 => 1.;',
+        'case 0: s += x(); break; case 1: const x = (): f32 => 6.; s += x(); break; default: s += 1.;',
+      ).replace('s += x;\n', '\n'),
       TS_CODES.UNKNOWN_NAME,
       elsewhere,
     );
