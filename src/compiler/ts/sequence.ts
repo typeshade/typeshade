@@ -4,7 +4,8 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { OnePlace } from './sequence/given-back.js';
 import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';
 import { runWithNext, unitOf } from './sequence/moved.js';
-import { settleMoves } from './sequence/settle-moves.js';
+import { moveFactsOf, settleMoves } from './sequence/settle-moves.js';
+import { undoMoves } from './sequence/undo-moves.js';
 import { argumentsOf, type Child } from './sequence/arguments.js';
 import { afterItsOperands, heldAcross, runMoved, waitForMoved } from './sequence/run-moved.js';
 import { runRemaining } from './sequence/run-remaining.js';
@@ -34,9 +35,10 @@ export function sequenceEffects(
 ): Fn['built'] {
   const built: Fn['built'] = new Map();
   const shared = { ...factsOf(m), built, sourceFile, diagnostics };
+  const moveFacts = moveFactsOf(m);
   for (const f of m.funcs) {
     const fn = passStateOf(m, f, shared, (s, out) => seqStmt(s, out, fn));
-    (f as { body: readonly Stmt[] }).body = quietChoices(f.body, fn);
+    (f as { body: readonly Stmt[] }).body = quietChoices(undoMoves(f.body, moveFacts(fn)), fn);
     if (!f.body.some((s) => unitOf(s) !== undefined || acts(s, fn))) continue;
     for (const s of f.body) noteNames(s, fn.taken);
     const body = seqBody(f.body, fn);

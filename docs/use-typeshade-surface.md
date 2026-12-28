@@ -6005,9 +6005,12 @@ a derivative, an implicit-LOD sample, a barrier, or a call of a function that re
 `if` on a non-uniform condition would put the collective operation outside uniform control
 flow. An arm that needs a statement of its own is the exception. A call of a held function and an
 operation on a union are each a `switch` (§54), so a `?:` around one is an `if`, and the analysis
-reads it as one. The arguments of such a call run before the `if` where the `?:` writes nothing,
-cannot `discard` and holds no barrier: in `q.y > 0.3 ? f(fbm(q.x)) : 1.` with a held `f`, `fbm`
-runs for both answers, as in the `select` of `q.y > 0.3 ? fbm(q.x) : 1.`. A componentwise
+reads it as one. The arguments of such a call run inside that `if`, so in
+`n < 20. ? f(fac(n)) : 1.` a recursive `fac` runs only where `n < 20.`. An argument that holds a
+derivative, an implicit-LOD sample, a subgroup call or `workgroupUniformLoad` runs before the `if`
+where the `?:` writes nothing, cannot `discard`, holds no barrier and calls no host function: in
+`q.y > 0.3 ? f(fbm(q.x)) : 1.` with a held `f`, `fbm` runs for both answers on a GPU, as in the
+`select` of `q.y > 0.3 ? fbm(q.x) : 1.`. A componentwise
 `select`, with a vector condition, keeps the operator. A conditional
 inside a loop body hoists inside that body, never out of it. The CPU backends read the IR,
 where the conditional is still a conditional, and need none of it.
@@ -8836,7 +8839,8 @@ nothing reads is a `switch` statement, and its sentence is the one of an `if` or
 
 - An argument of the call, or an operand of the operation, that holds a call, a derivative, a
   sample or another choice runs once, before the choice. It is not in a case. The arguments run in
-  the order in which they are written (Rule 7.9).
+  the order in which they are written (Rule 7.9). In an arm of a `?:`, they run in that arm, and §31
+  gives the one exception.
 - An object, an array or a place that the function writes stays the author's own object. Where such
   an argument stands before one that runs, or runs itself, the compiler writes the choice into a
   function of its own, `call_held`, and passes the object by reference. So `g(a, w(a))`, where `w` writes

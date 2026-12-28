@@ -12,12 +12,16 @@ import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { once } from '../lower/optional-values/operands.js';
 import { unionOf } from './coerce.js';
+import { isFixedObject, isTheSameLater } from '../sequence/arguments.js';
+import { runningFirst } from '../sequence/moved.js';
+import { mustRunOnce } from '../sequence/runs-once.js';
 import { beforeChoice } from './ordered-operands.js';
 import { mayBeUnionMember, unionMembers, unionSlotName, unionT } from './registry.js';
 
 export interface TaggedOperand {
   readonly node: Expression;
   readonly value: Expr;
+  readonly isWhole?: boolean;
 }
 
 export interface CaseOperand {
@@ -32,6 +36,7 @@ export interface CaseLowering {
     diagnostics: TsCompilerDiagnostic[],
   ) => readonly CaseOperand[] | undefined;
   readonly lower: (diagnostics: TsCompilerDiagnostic[]) => Expr | undefined;
+  readonly runsOperandsFirst?: boolean;
 }
 
 interface Settled {
@@ -90,16 +95,18 @@ export function dispatchOnTags(
     );
     return undefined;
   }
-  const settled: Settled[] = [];
+  const read: Settled[] = [];
   for (const operand of operands) {
-    const members = unionMembers(operand.value.type);
+    const members = operand.isWhole === true ? undefined : unionMembers(operand.value.type);
     const value =
       members === undefined
         ? operand.value
         : once(operand.value, operand.node, sourceFile, scope, diagnostics);
     if (value === undefined) return undefined;
-    settled.push({ operand, members, value });
+    read.push({ operand, members, value });
   }
+  const isHeldCall = how.runsOperandsFirst === true;
+  const settled = isHeldCall ? operandsFirst(read, scope) : read;
   const tagged = settled.filter((s) => s.members !== undefined);
   const results: Expr[] = [];
   const found: TsCompilerDiagnostic[] = [];
@@ -147,11 +154,27 @@ export function dispatchOnTags(
       default: inner[count - 1]!,
     };
   };
+  const choice = build(0, []);
+  if (isHeldCall)
+    return runningFirst(
+      choice,
+      settled.filter((s, i) => s !== read[i]).map((s) => s.value),
+    );
   return beforeChoice(
-    build(0, []),
+    choice,
     settled.map((s) => ({ node: s.operand.node, value: s.value })),
     scope,
   );
+}
+
+function operandsFirst(settled: readonly Settled[], scope: LoweringScope): readonly Settled[] {
+  const runs = settled.some((s) => scope.runsCode(s.value));
+  return settled.map((s) => {
+    const { value } = s;
+    const waits = runs && !isTheSameLater(value) && !isFixedObject(value);
+    if (!waits && !mustRunOnce(value, scope)) return s;
+    return { ...s, value: scope.hoistBeforeChoice('_arg', value, s.operand.node) };
+  });
 }
 
 function indexOf(prefix: readonly number[], counts: readonly number[]): number {

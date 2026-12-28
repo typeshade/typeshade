@@ -85,16 +85,40 @@ function times(x: f32, y: f32): f32 { return x * y; }
     );
   });
 
-  it('returns before the call where no chosen function takes the argument that can fail', () => {
+  it.each([
+    ['const _arg = fac(o[0]); const _b = w(); o[2] = _arg + _b;', 'let _b = w()'],
+    ['const _argh = fac(o[0]); const _t = w(); o[2] = _argh + _t;', 'let _t = w()'],
+    ['const _arg = fac(o[0]); const _arg_1 = w(); o[2] = _arg + _arg_1;', 'let _arg_1 = w()'],
+    ['while (o[0] < 1.) { o[1] = o[1] + 1.; const _arg = fac(o[1]); } o[2] = 1.;', 'o[2] = 1.0'],
+    ['const h = o[7] > 0. ? add : sub; o[2] = h(fac(o[1]), w());', 'w();'],
+  ])('returns ahead of the next write, whatever the author names a value: %s', (body, write) => {
     const wgsl = wgslOf(`"use typeshade";
 declare const o: storage<array<f32>, "read_write">;
 function fac(x: f32): f32 { if (x <= 1.) { return 1.; } return x * fac(x - 1.); }
+function w(): f32 { o[5] = 9.; return 2.; }
+function add(a: f32, b: f32): f32 { return a + b; }
+function sub(a: f32, b: f32): f32 { return a - b; }
+@compute([1]) export function main(id: builtin<"local_invocation_id">): void { ${body} }`);
+    const entry = wgsl.slice(wgsl.indexOf('fn main('), wgsl.indexOf('fn _rs_run'));
+    const failing = entry.indexOf('fac(o[');
+    const stop = entry.indexOf('if (_err_stop)', failing);
+    expect(failing).toBeGreaterThan(0);
+    expect(stop).toBeGreaterThan(failing);
+    expect(entry.indexOf(write, failing)).toBeGreaterThan(stop);
+  });
+
+  it('returns before the call where no chosen function takes the argument that can fail', () => {
+    const wgsl = wgslOf(`"use typeshade";
+declare const o: storage<array<f32>, "read_write">;
+let n: f32 = 0.;
+function once(): f32 { n += 1.; return n; }
+function fac(x: f32): f32 { if (x <= 1.) { return 1.; } return x * fac(x - 1.); }
 @compute([4]) export function main(id: builtin<"local_invocation_id">): void {
   const g: (x: f32, y: f32) => f32 = id.x > 1 ? (x: f32): f32 => x : (x: f32): f32 => x * 2.;
-  o[0] = g(1., fac(3.)); o[1] = 1.; }`);
+  o[0] = g(1., fac(once())); o[1] = 1.; }`);
     const entry = wgsl.slice(wgsl.indexOf('@compute'), wgsl.indexOf('fn _rs_run'));
     const stop = entry.indexOf('if (_err_stop)');
-    expect(stop).toBeGreaterThan(entry.indexOf('fac(3.0)'));
+    expect(stop).toBeGreaterThan(entry.indexOf('fac('));
     expect(entry.indexOf('switch g.tag')).toBeGreaterThan(stop);
   });
 

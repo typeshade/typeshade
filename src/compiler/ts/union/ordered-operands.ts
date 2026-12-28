@@ -15,10 +15,10 @@ export function afterOperands(
   operands: readonly Operand[],
   scope: LoweringScope,
 ): Expr {
-  const all = operands.some((o) => scope.runsCode(o.value));
+  if (!operands.some((o) => scope.runsCode(o.value))) return result;
   return afterChosen(
     result,
-    operands.filter((o) => all && !isFixed(o.value)),
+    operands.filter((o) => !isFixed(o.value)),
     scope,
   );
 }

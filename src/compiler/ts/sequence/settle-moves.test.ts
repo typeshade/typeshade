@@ -26,7 +26,7 @@ const entryOf = (body: string): string => {
 const isAheadOfChoice = (entry: string, call: string): void => {
   const before = entry.slice(0, entry.indexOf(call));
   expect(before).not.toBe(entry);
-  expect(before).toMatch(/\n +let _\w+ = $/);
+  expect(before).toMatch(/\n +let _\w+ = (select\(0\.0, )*$/);
   expect(before).not.toContain('if ((q.y > 0.3))');
 };
 
@@ -107,8 +107,10 @@ function meet(x: f32): f32 { workgroupBarrier(); return x; }
     for (const argument of ['workgroupUniformLoad(w)', 'subgroupAdd(1.)']) {
       const source = compute(`o[id.x] = id.x > 1 ? f(${argument}) : 1.;`);
       const { wgsl } = bothTake(source).result;
-      expect(wgsl!).toMatch(/let _arg = (workgroupUniformLoad|subgroupAdd)\([^;]*;/);
-      expect(wgsl!.indexOf('let _arg')).toBeLessThan(wgsl!.indexOf('(id.x > 1u)'));
+      expect(wgsl!).toMatch(
+        /let _arg = (workgroupUniformLoad\(|select\(0\.0, subgroupAdd\()[^;]*;/,
+      );
+      expect(wgsl!.indexOf(argument.split('(')[0]!)).toBeLessThan(wgsl!.indexOf('switch f.tag'));
     }
   });
 

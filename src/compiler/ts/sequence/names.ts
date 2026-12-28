@@ -1,4 +1,5 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
+import { orderedTemp } from '../../../core/ir/ordered-temp.js';
 import { eachExpr } from '../../../core/ir/visit.js';
 import type { Fn } from './writes.js';
 
@@ -15,13 +16,14 @@ export function fresh(fn: Fn): string {
 export function bind(e: Expr, out: Stmt[], fn: Fn): Expr {
   const name = fresh(fn);
   const span = e.op === 'call' ? e.span : undefined;
-  out.push(span !== undefined ? { s: 'let', name, expr: e, span } : { s: 'let', name, expr: e });
+  const temp: Stmt = { s: 'let', name, expr: e, ...(span !== undefined && { span }) };
+  out.push(orderedTemp(temp));
   return { op: 'varref', type: e.type, name };
 }
 
 export function keepObject(e: Expr, out: Stmt[], fn: Fn): Expr {
   const name = fresh(fn);
-  out.push({ s: 'var', name, type: e.type, init: e });
+  out.push(orderedTemp({ s: 'var', name, type: e.type, init: e }));
   return { op: 'varref', type: e.type, name };
 }
 

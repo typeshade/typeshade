@@ -251,3 +251,21 @@ export function fs(q: location<0, vec2>): vec4 {
     expect(lines).toEqual([7, 9, 10, 8, 12]);
   });
 });
+
+describe('an argument that a later one cannot change (Rule 8.5)', () => {
+  it('names no texture and no constant ahead of the choice', () => {
+    const { wgsl } = bothTake(`"use typeshade";
+declare const t: texture_2d<f32>;
+type Read = (t: texture_2d<f32>, x: f32, y: f32) => f32;
+let n: f32 = 0.;
+function mark(x: f32): f32 { n = n * 10. + x; return x; }
+function near(t: texture_2d<f32>, x: f32, y: f32): f32 { return textureLoad(t, vec2i(0), 0).x * x * y; }
+function far(t: texture_2d<f32>, x: f32, y: f32): f32 { return textureLoad(t, vec2i(1), 0).x + x - y; }
+@fragment
+export function fs(q: location<0, vec2>): vec4 {
+  const read: Read = q.x > 0. ? near : far;
+  return vec4(read(t, 4., mark(1.)) + n);
+}`).result;
+    expect(wgsl!.match(/let _arg\w* = .*;/g)).toEqual(['let _arg = mark(1.0);']);
+  });
+});

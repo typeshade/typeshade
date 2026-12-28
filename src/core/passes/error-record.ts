@@ -5,6 +5,7 @@ import { UnsupportedFeatureError } from '../backend.js';
 import { collectCheckSites, type CheckSite } from '../check-sites.js';
 import { reachFrom } from './stage-bindings.js';
 import { DEFAULT_STORAGE_BUFFERS_PER_STAGE } from './console-buffer.js';
+import { holdsCollective } from './error-record/collective.js';
 import { ERROR_NAMES, ERROR_SITE_LIMIT } from './error-record/names.js';
 import {
   failingFunctions,
@@ -60,7 +61,9 @@ export function errorRecord(m: ModuleDecl): ErrorRecordResult {
   }
   const entryNames = new Set(reaching.map((f) => f.name));
   const funcs = m.funcs.map((f): FuncDecl => {
-    const body = entryNames.has(f.name) ? stopAfterFailures(f, failing, structs) : f.body;
+    const body = entryNames.has(f.name)
+      ? stopAfterFailures(f, failing, structs, holdsCollective(m, f))
+      : f.body;
     return { ...f, body: rewriteChecks(body) };
   });
   const group0 = m.bindings.filter((b) => b.group === 0);

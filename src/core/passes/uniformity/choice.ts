@@ -3,7 +3,7 @@ import { classify } from './classify.js';
 import { joinKnown, widestChoice } from './lattice.js';
 import type { Choice, Chosen, Cx, Env, Known, Via } from './types.js';
 
-export const UNKNOWN_CHOICE: Chosen = {
+const UNKNOWN_CHOICE: Chosen = {
   at: 'unknown',
   why: 'a choice this compiler cannot classify',
 };

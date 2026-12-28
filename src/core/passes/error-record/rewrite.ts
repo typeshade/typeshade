@@ -3,6 +3,7 @@ import { boolT, u32T, voidT, type ShaderType } from '../../ir/types.js';
 import { CHECK_FN, checkFacts, isCheckCall } from '../../check-message.js';
 import { eachExpr, eachStmtExpr } from '../../ir/visit.js';
 import { ERROR_CODE_SHIFT, ERROR_NAMES } from './names.js';
+import { isOrderedTemp } from '../../ir/ordered-temp.js';
 import { zeroValue } from '../zero-value.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
@@ -141,31 +142,13 @@ function readsAny(s: Stmt, names: ReadonlySet<string>): boolean {
   return found;
 }
 
-const TEMP = '_';
-
-function isQuietDeclaration(s: Stmt): boolean {
-  if (s.s !== 'let' && s.s !== 'var') return false;
-  if (s.name.startsWith(TEMP)) return true;
-  let calls = false;
-  eachStmtExpr(
-    s,
-    (e) =>
-      eachExpr(e, (x) => {
-        if (x.op === 'call' && x.declRef !== undefined) calls = true;
-      }),
-    () => {},
-  );
-  return !calls;
-}
-
-// Why: Tint refuses a derivative after `if (_err_stop) { return …; }`, and the function that takes the
-// argument can hold one, so the stop follows the statement that reads the argument.
-const ARGUMENT_TEMP = `${TEMP}arg`;
+const isDeclaration = (s: Stmt): boolean => s.s === 'let' || s.s === 'var';
 
 export function stopAfterFailures(
   f: FuncDecl,
   failing: ReadonlySet<string>,
   structs: ReadonlyMap<string, StructDecl>,
+  holdsCollective: boolean,
 ): Stmt[] {
   const names = new Set([...failing, CHECK_FN]);
   const leave: Stmt = {
@@ -195,19 +178,21 @@ export function stopAfterFailures(
   };
   const each = (b: readonly Stmt[]): Stmt[] => {
     const waiting = new Set<string>();
-    return b.flatMap((s): Stmt[] => {
+    const out = b.flatMap((s): Stmt[] => {
       const reads = readsAny(s, waiting);
-      const isArgument = s.s === 'let' && s.name.startsWith(ARGUMENT_TEMP);
-      if (s.s === 'let' && (reads || (isArgument && canFail(s)))) {
+      // Why: Tint refuses a derivative after `if (_err_stop) { return …; }`, and the function that
+      // takes the argument can hold one, so the stop follows the statement that reads the argument.
+      if (s.s === 'let' && (reads || (holdsCollective && isOrderedTemp(s) && canFail(s)))) {
         waiting.add(s.name);
         return [s];
       }
       const done = one(s);
-      if (waiting.size === 0 || (!reads && isQuietDeclaration(s))) return done;
+      if (waiting.size === 0 || (!reads && isDeclaration(s))) return done;
       waiting.clear();
       if (!reads) return [leave, ...done];
       return done.at(-1) === leave || isJump(s) ? done : [...done, leave];
     });
+    return waiting.size === 0 ? out : [...out, leave];
   };
   const tail = (s: Stmt, out: Stmt): Stmt[] => (isJump(s) || !canFail(s) ? [out] : [out, leave]);
   const one = (s: Stmt): Stmt[] => {

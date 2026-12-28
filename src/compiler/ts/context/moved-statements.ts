@@ -1,12 +1,14 @@
 import type { Node } from 'typescript/ast';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { EFFECTFUL_INTRINSICS } from '../../../core/passes/effects.js';
+import { orderedTemp } from '../../../core/ir/ordered-temp.js';
 import { eachExpr } from '../../../core/ir/visit.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { RevertibleNames } from './revertible-names.js';
 import { holding } from '../chosen-f32/held-value.js';
 import { spanOf } from '../span.js';
 import { StandingMoves, type MovedFrom } from './standing-moves.js';
+import { isCollectiveCall } from '../sequence/collective.js';
 import {
   asOneUnit,
   beforeItsChoice,
@@ -89,7 +91,7 @@ export abstract class MovedStatements extends RevertibleNames {
       [value],
       value.type,
       false,
-      (name) => [beforeItsChoice({ s: 'let', name, expr: value, span })],
+      (name) => [beforeItsChoice(orderedTemp({ s: 'let', name, expr: value, span }))],
       [value],
     );
   }
@@ -137,6 +139,17 @@ export abstract class MovedStatements extends RevertibleNames {
 
   private isMoved(name: string): boolean {
     return this.hoisted.some((s) => movedTempOf(s) === name);
+  }
+
+  isAlreadyHeld(e: Expr): boolean {
+    const lets = new Set(this.hoisted.flatMap((s) => (s.s === 'let' ? [movedTempOf(s)] : [])));
+    let isHeld = true;
+    eachExpr(e, (x) => {
+      if (x.op === 'call' && (x.declRef !== undefined || isCollectiveCall(x.fn))) isHeld = false;
+      if (x.op === 'call' && EFFECTFUL_INTRINSICS.has(x.fn)) isHeld = false;
+      if (x.op === 'varref' && this.isMoved(x.name) && !lets.has(x.name)) isHeld = false;
+    });
+    return isHeld;
   }
 
   hoistVar(prefix: string, init: Expr, from: MovedFrom): Expr {

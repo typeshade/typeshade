@@ -3,13 +3,10 @@ import type { CallExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import { isConstant, isReference } from '../sequence/arguments.js';
-import { isFixed, mustRunOnce, runAhead } from '../sequence/runs-once.js';
+import { isReference, isTheSameLater } from '../sequence/arguments.js';
+import { mustRunOnce, argumentsRunFirst } from '../sequence/runs-once.js';
 import { argumentsFor, throughHelper, type HeldArguments, type HeldBody } from './held-once.js';
-import { isHandle } from '../sequence/writes.js';
 import { functionValueMembers, slotLayoutOf } from './state.js';
-
-const isTheSameLater = (e: Expr): boolean => isFixed(e) || isConstant(e) || isHandle(e.type);
 
 const lastThatRuns = (args: readonly Expr[], scope: LoweringScope): number =>
   args.reduce((last, arg, i) => (scope.runsCode(arg) ? i : last), -1);
@@ -44,7 +41,11 @@ export function runBeforeChoice(
     diagnostics.push(...found);
     return { call: undefined };
   }
-  if (passed === undefined || !runAhead(passed.args, scope)) {
+  if (
+    passed === undefined ||
+    !argumentsRunFirst(passed.args, scope) ||
+    passed.args.every((arg) => scope.isAlreadyHeld(arg))
+  ) {
     drop();
     return undefined;
   }

@@ -12,7 +12,7 @@ import { isElastic } from '../lower/omitted-arguments.js';
 import { readsOnce } from '../lower/optional-values/operands.js';
 import { lowerReferenceArgument } from '../lower/references.js';
 import { runningFirst } from '../sequence/moved.js';
-import { runAhead } from '../sequence/runs-once.js';
+import { argumentsRunFirst } from '../sequence/runs-once.js';
 import { asPassedPlace } from './copied-places.js';
 import { functionValueSignature } from './registry.js';
 import { functionValueMembers, nameHelper, slotLayoutOf } from './state.js';
@@ -113,7 +113,7 @@ export function calledThroughHelper(
   const { value: passed, drop } = scope.tentatively(() =>
     argumentsFor(node, held, sourceFile, scope, found),
   );
-  if (!again && (passed === undefined || !runAhead(passed.args, scope))) {
+  if (!again && (passed === undefined || !argumentsRunFirst(passed.args, scope))) {
     drop();
     return undefined;
   }

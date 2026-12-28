@@ -5,6 +5,7 @@ import { checkUnsupported } from '../../check-message.js';
 import { reachFrom } from '../stage-bindings.js';
 import { ERROR_NAMES } from './names.js';
 import { fragmentOutput } from './fragment-output.js';
+import { holdsCollective } from './collective.js';
 import {
   failingFunctions,
   hasCheck,
@@ -34,7 +35,7 @@ export function errorRecordGlsl(m: ModuleDecl, target: string): ModuleDecl {
   const wrapped = reaching.map((f) =>
     fragmentOutput(
       f,
-      rewriteChecks(stopAfterFailures(f, failing, structs), raiseWord),
+      rewriteChecks(stopAfterFailures(f, failing, structs, holdsCollective(m, f)), raiseWord),
       structs,
       taken,
     ),

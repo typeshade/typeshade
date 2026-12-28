@@ -7,6 +7,7 @@ import {
   besideInUnit,
   choosesOnReceiver,
   inTheUnitOf,
+  isBeforeChoice,
   isShortCircuit,
   readOnReceiver,
 } from './moved.js';
@@ -33,6 +34,7 @@ export const writtenAs = (choice: Expr): BuiltIf =>
 export function nameChainBranches(funcs: readonly FuncDecl[], built: Fn['built']): void {
   const visit = (s: Stmt): void => {
     if (choosesOnReceiver(s)) built.set(s, 'optional-chain');
+    if (s.s === 'if' && isBeforeChoice(s)) built.set(s, 'conditional');
     if (isShortCircuit(s)) built.set(s, 'short-circuit');
     eachStmtExpr(s, () => {}, visit);
   };
