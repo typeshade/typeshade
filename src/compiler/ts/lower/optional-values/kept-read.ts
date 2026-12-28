@@ -59,6 +59,18 @@ export function valueAlone(
   return read === undefined || isOptional(read.type) ? undefined : read;
 }
 
+export function dropsTheStateOfRight(
+  choice: BinaryExpression,
+  local: Identifier,
+  contextual: ShaderType | undefined,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): boolean {
+  const b = optionalBindingOf(local, scope);
+  const handsOnItsState = b !== undefined && !keepsAbsent(b) && isOptional(contextual);
+  return handsOnItsState && mayTakeAbsent(choice.right, sourceFile);
+}
+
 export function takesTheChoice(
   choice: BinaryExpression,
   contextual: ShaderType | undefined,

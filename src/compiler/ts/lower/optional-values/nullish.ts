@@ -36,7 +36,7 @@ import { isObjectType } from '../../new-object.js';
 import { foldConstNumber } from '../../loop-bound/fold-const.js';
 import { retargetIntLitCtx } from '../../lit-coerce.js';
 import { peeking } from '../peek.js';
-import { clearedLocalOf, takesTheChoice, valueAlone } from './kept-read.js';
+import { clearedLocalOf, dropsTheStateOfRight, takesTheChoice, valueAlone } from './kept-read.js';
 import { absenceTaken } from './absence-taken.js';
 import { isAskedAsItIs, mayTakeAbsent } from './asks.js';
 import { refuseReadonlyWrite } from '../class-access.js';
@@ -200,7 +200,11 @@ export function lowerNullish(
     });
   const local = clearedLocalOf(node.left, sourceFile, scope);
   const type = optionalInner(read.type) ?? read.type;
-  if (local !== undefined && !takesTheChoice(node, contextual, offeredBy(type), scope)) {
+  if (
+    local !== undefined &&
+    (dropsTheStateOfRight(node, local, contextual, sourceFile, scope) ||
+      !takesTheChoice(node, contextual, offeredBy(type), scope))
+  ) {
     const alone = valueAlone(local, sourceFile, scope);
     if (alone !== undefined) return alone;
   }

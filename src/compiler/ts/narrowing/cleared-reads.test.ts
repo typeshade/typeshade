@@ -314,6 +314,7 @@ describe('a choice whose right side may be absent, beside a value that lost its 
   it.each([
     'const s: f32 | undefined = k ?? (mk(false) ?? mk(true)); return s ?? 9.;',
     'return (k ?? w.t) === z.q ? 1. : 2.;',
+    'const h = k; const s: f32 | undefined = (k as f32) ?? h; return s ?? 9.;',
   ])('reads the state of a declared optional: %s', (form) => {
     agreesWithTypeScript(
       `${START}const z = new W();\n${clears('0.')}w.t = 4.; cl(); w.t = 4.; z.q = id(k); ${form}`,
