@@ -12,6 +12,7 @@ export interface Group {
   readonly result: ReadonlyMap<string, string>;
   readonly structs: ReadonlyMap<string, StructDecl>;
   readonly temps: Map<string, Field[]>;
+  readonly locals: Set<string>;
   nextSite(): number;
 }
 

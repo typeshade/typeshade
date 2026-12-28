@@ -1,10 +1,11 @@
 import type { SourceFile } from 'typescript/ast';
-import type { FuncDecl, ModuleVarDecl } from '../../core/ir/nodes.js';
+import type { FuncDecl, ModuleDecl, ModuleVarDecl } from '../../core/ir/nodes.js';
 import { UnsupportedFeatureError } from '../../core/backend.js';
 import { lowerRecursion, RecursionRefusal } from '../../core/passes/recursion.js';
 import { TS_CODES } from './codes.js';
 import { backendDiagnostic, diagnosticAtSpan } from './diagnostic.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
+import { renamedOf } from './host-functions/registry.js';
 import { emittedStructDecls } from './structs.js';
 import type { CollectedStruct } from './struct-model.js';
 import { recursionSentence } from './recursion-sentence.js';
@@ -13,15 +14,16 @@ import { writtenFunctionsOf } from './written-functions.js';
 export function lowerCallCycles(
   sourceFile: SourceFile,
   funcs: FuncDecl[],
-  vars: readonly ModuleVarDecl[],
+  module: ModuleDecl,
   structs: CollectedStruct[],
-  reserved: readonly string[],
   diagnostics: TsCompilerDiagnostic[],
 ): readonly ModuleVarDecl[] {
+  const vars = module.vars ?? [];
   if (diagnostics.some((d) => d.category === 'error')) return vars;
   try {
     const declared = emittedStructDecls(structs);
-    const lowered = lowerRecursion({ funcs, vars, structs: declared, reserved });
+    const reserved = [...renamedOf(sourceFile).values()];
+    const lowered = lowerRecursion({ ...module, funcs, vars, structs: declared, reserved });
     for (const decl of lowered.structs.slice(declared.length))
       structs.push({ decl, packing: 'wgsl', spelling: 'interface' });
     if (lowered.funcs !== funcs) funcs.splice(0, funcs.length, ...lowered.funcs);
