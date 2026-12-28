@@ -15,7 +15,6 @@ import type { AbstractConst } from '../../abstract-const/types.js';
 import { localNumericInference } from '../../local-numeric-inference.js';
 import { SyntaxKind } from 'typescript/ast';
 import type {
-  BinaryExpression,
   Expression,
   ForStatement,
   Identifier,
@@ -148,20 +147,19 @@ export function isHeaderCounter(decl: VariableDeclaration, sourceFile: SourceFil
   return mapped !== undefined && isIntScalar(mapped);
 }
 
-function comparedBound(node: ForStatement, name: string): Expression | undefined {
+function comparedBounds(node: ForStatement, name: string): readonly Expression[] {
   const isCounter = (e: Expression): boolean => isIdentifier(e) && e.text === name;
-  const compared = (e: Expression): BinaryExpression | undefined => {
+  const compared = (e: Expression): readonly Expression[] => {
     if (isParenthesizedExpression(e)) return compared(e.expression);
-    if (!isBinaryExpression(e)) return undefined;
+    if (!isBinaryExpression(e)) return [];
     if (e.operatorToken.kind === SyntaxKind.AmpersandAmpersandToken) {
-      return compared(e.left) ?? compared(e.right);
+      return [...compared(e.left), ...compared(e.right)];
     }
-    const counted = isCounter(e.left) || isCounter(e.right);
-    return isComparison(e.operatorToken.kind) && counted ? e : undefined;
+    if (!isComparison(e.operatorToken.kind)) return [];
+    if (isCounter(e.left)) return [e.right];
+    return isCounter(e.right) ? [e.left] : [];
   };
-  const cond = node.condition && compared(node.condition);
-  if (!cond) return undefined;
-  return isCounter(cond.left) ? cond.right : cond.left;
+  return node.condition ? compared(node.condition) : [];
 }
 
 function isComparison(kind: SyntaxKind): boolean {
@@ -172,6 +170,8 @@ function isComparison(kind: SyntaxKind): boolean {
     case SyntaxKind.GreaterThanEqualsToken:
     case SyntaxKind.EqualsEqualsEqualsToken:
     case SyntaxKind.ExclamationEqualsEqualsToken:
+    case SyntaxKind.EqualsEqualsToken:
+    case SyntaxKind.ExclamationEqualsToken:
       return true;
     default:
       return false;
@@ -231,12 +231,11 @@ export function lowerHeaderCounter(
   if (!init) return undefined;
   let start: Expression = written;
   while (isParenthesizedExpression(start)) start = start.expression;
-  const bound = comparedBound(node, name);
-  const boundExpr =
-    bound === undefined
-      ? undefined
-      : peeking(scope, (unsaid) => scope.lower.expression(bound, sourceFile, scope, unsaid));
-  const boundType = boundExpr?.type;
+  const bounds = comparedBounds(node, name).map((bound) =>
+    peeking(scope, (unsaid) => scope.lower.expression(bound, sourceFile, scope, unsaid)),
+  );
+  const boundExpr = bounds[0];
+  const unsignedBound = bounds.find((b) => b !== undefined && typeKey(b.type) === 'u32');
   const stated = unwrapStart(written);
   const floatWritten = isNumericLiteral(stated) && !isIntegerWritten(stated);
   const builtin = (callee: string): boolean =>
@@ -256,12 +255,8 @@ export function lowerHeaderCounter(
   const quotient = annotated === undefined && readsRefusedQuotient(init);
   if (!fromConstant && !conversion && !quotient && (annotated !== undefined || !floatWritten)) {
     const hint =
-      decl.type === undefined &&
-      isNumericLiteral(start) &&
-      isIntegerWritten(start) &&
-      boundType !== undefined &&
-      typeKey(boundType) === 'u32'
-        ? boundType
+      decl.type === undefined && isNumericLiteral(start) && isIntegerWritten(start)
+        ? unsignedBound?.type
         : undefined;
     const undecided =
       readsUndecided(init) || (boundExpr !== undefined && readsUndecided(boundExpr));
