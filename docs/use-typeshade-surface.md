@@ -14615,10 +14615,38 @@ takes such a value keeps its flag for the places that ask later: `const o = h.n;
 type of `o` stays the `T` that TypeScript gives. A copy hands on its value alone: after
 `const o = h.n; const p: f32 | undefined = o;`, or as an argument or a field, `p` counts as present. So does the value of `o ?? e`
 where `e` may be absent, unless another `??` or `?.` asks about the result. A read that takes the value alone, such as `h.n + 1.`,
-reads the flag nowhere, and gives a value computed from the zero of the type. An equality reads
+reads the flag nowhere, and gives a value computed from the zero of the type (`TS8083`, below). An equality reads
 the flag of a cleared value beside a literal or an operation. Beside any other value, such as a name or a
 field, it compares the values alone, and an absent value counts as the zero of its type. The other operand of an equality always runs,
 also when the optional is absent. `u ?? d` on a union with an absent state gives the union without that state.
+
+A read that takes a value with no flag, where a call since its last test or assignment may have
+cleared it, is a `TS8083` warning on the read (change 0222, OD-13). The output does not change. After
+`let k: f32 | undefined = 2.; const cl = (): void => { k = undefined; }; cl();`, `return k + 1.` gives:
+`TS8083 The call of "cl" may have cleared the value that "k" holds, and this read takes it as an f32
+with no test. Test it before this read, "if (k !== undefined)", or give the absent case a value,
+"(k ?? 0.)".` JavaScript gives `NaN` there, and the program gives 1.
+
+- The warning covers an operand, a condition, an argument, a result or a store of a plain type, and a
+  member, an element or a method of the value (`h.v.x`). It also covers a copy that is handed on
+  (`"o" copies a value that the call of "cl" may have cleared, …`) and an equality that reads no flag
+  (`h.p === h.q`).
+- The text names a constructor, an accessor or a write in place of the call where that is the cause.
+  It gives only the test for an object, a copy that is handed on, an equality, and a place that the
+  program writes into or calls a method on.
+- There is one warning for each value and each call that cleared it, at the first such read. Where
+  calls on two branches may have cleared it, the text names the later one in the source.
+- It is silent after a new test or assignment, where the program asks for the flag, and where the call
+  stores only a literal, the result of an arithmetic or comparison operator, a new object or a plain
+  name. A plain name is a parameter, a `const` or a `let` that the storing function declares once, with
+  a written scalar, vector or matrix type, so `const set = (x: f32): void => { k = x; };` clears
+  nothing.
+- A call that clears the value only on a branch that does not run, or that sets it again, is warned
+  too. So is `cl(); set(3.); k + 1.`.
+- Silent, although the value may be absent: a member of a `const` that names a cleared object, `for…of`
+  and `.length` on a cleared array, a name or a field whose bare name stands in the target of a list
+  assignment in the file, and a closure that is written before the call.
+- A file answers for its own reads. A module with an error reports no `TS8083`.
 
 The choice of `h.n ?? d` is a copy, so an index, a later argument or a list callback that may write into
 it (`(h.n ?? d)[f()]`) is refused (`TS8099`), with the test to write. The same holds where a function

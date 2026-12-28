@@ -66,7 +66,7 @@ import { isShorthandProperty } from './syntax/shorthand-property.js';
 import { assignedNames, pathText, rootOf, skipParens } from './narrowing/paths.js';
 import { isAccessor, storesAt } from './narrowing/clearing.js';
 import { declarePattern } from './narrowing/declare-pattern.js';
-import { takesCleared } from './narrowing/list-targets.js';
+import { narrowingTaken } from './narrowing/list-targets.js';
 import { jumpTargets } from './narrowing/jump-targets.js';
 import { factsOf } from './narrowing/facts.js';
 import { writingMethods } from './narrowing/writing-methods.js';
@@ -79,14 +79,14 @@ import {
   set,
   apply,
   afterStores,
-  assigned,
+  withoutClearing,
   type Narrowing,
   NO_FACTS,
   type Facts,
   type Tracked,
   type State,
 } from './narrowing/state.js';
-export { isStale, type Narrowing } from './narrowing/state.js';
+export { clearingOf, isStale, type Clearing, type Narrowing } from './narrowing/state.js';
 
 const tables = fileRunTable<ReadonlyMap<Node, Narrowing>>();
 
@@ -141,13 +141,14 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
         const later = assignedNames(body, node.getStart());
         for (const [t, n] of s) {
           if (t.path !== undefined) continue;
-          if (t.isConst || !later.has(t.name)) kept.set(t, n);
+          if (t.isConst) kept.set(t, n);
+          else if (!later.has(t.name)) kept.set(t, withoutClearing(n));
         }
       }
       walkFunction(
         node,
         scopes,
-        afterStores(kept, () => storesAt(body, sourceFile)),
+        afterStores(kept, () => storesAt(body, sourceFile), undefined),
       );
     };
 
@@ -170,14 +171,11 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
       else result.set(id, n);
     };
 
-    const taken = (e: Expression): Narrowing =>
-      assigned(
-        e,
-        takesCleared(e, sourceFile, (id) => result.get(id)),
-      );
+    const taken = (e: Expression, into: Tracked | null): Narrowing =>
+      narrowingTaken(e, into, sourceFile, (id) => result.get(id));
 
     const stored = (e: Node, s: State): State =>
-      s === null ? s : afterStores(s, () => storesAt(e, sourceFile));
+      s === null ? s : afterStores(s, () => storesAt(e, sourceFile), e);
 
     const written = (target: Expression, s: State, n: Narrowing | undefined): State => {
       const t = trackedOf(target);
@@ -241,7 +239,7 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
               isPropertyAccessExpression(target) ? target.expression : target,
               expr(e.right, s),
             );
-            return written(target, stored(e, after), taken(e.right));
+            return written(target, stored(e, after), taken(e.right, trackedOf(target)));
           }
           return stored(e, expr(e.right, expr(e.left, s)));
         }
@@ -249,7 +247,7 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
           const target = skipParens(e.left);
           const left = expr(e.left, s);
           const after = join(left, expr(e.right, left));
-          return written(target, stored(e, after), taken(e.right));
+          return written(target, stored(e, after), taken(e.right, trackedOf(target)));
         }
         if (op >= SyntaxKind.FirstCompoundAssignment && op <= SyntaxKind.LastCompoundAssignment) {
           const target = skipParens(e.left);
@@ -308,7 +306,7 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
         if (isIdentifier(d.name)) {
           const t: Tracked = { name: d.name.text, isConst };
           define(d.name.text, t);
-          if (d.initializer !== undefined) after = set(after, t, taken(d.initializer));
+          if (d.initializer !== undefined) after = set(after, t, taken(d.initializer, t));
           else if (writesUndefinedUnion(d.type)) after = set(after, t, 'absent');
         } else declarePattern(d.name, scopes[scopes.length - 1]!, isConst);
       }

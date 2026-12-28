@@ -63,9 +63,14 @@ function writerName(write: Write, node: Node | undefined, sourceFile: SourceFile
   return authorNameOf(written) ?? authorNameOf(node) ?? write.in.name;
 }
 
-export function dropLostWritesOnError(diagnostics: TsCompilerDiagnostic[]): void {
+const ONLY_WITHOUT_ERRORS: ReadonlySet<string | undefined> = new Set([
+  TS_CODES.MODULE_VAR_WRITE_LOST,
+  TS_CODES.CLEARED_VALUE_READ,
+]);
+
+export function dropWarningsBesideErrors(diagnostics: TsCompilerDiagnostic[]): void {
   if (!diagnostics.some((d) => d.category === 'error')) return;
-  const kept = diagnostics.filter((d) => d.code !== TS_CODES.MODULE_VAR_WRITE_LOST);
+  const kept = diagnostics.filter((d) => !ONLY_WITHOUT_ERRORS.has(d.code));
   diagnostics.splice(0, diagnostics.length, ...kept);
 }
 

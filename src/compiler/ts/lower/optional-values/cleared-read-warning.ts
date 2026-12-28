@@ -1,0 +1,119 @@
+import { SyntaxKind } from 'typescript/ast';
+import type { Node, SourceFile } from 'typescript/ast';
+import {
+  isArrayLiteralExpression,
+  isBinaryExpression,
+  isCallExpression,
+  isElementAccessExpression,
+  isIdentifier,
+  isNewExpression,
+  isParenthesizedExpression,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
+import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
+import { TS_CODES } from '../../codes.js';
+import { authorTypeText } from '../../context.js';
+import { makeDiagnostic, type TsCompilerDiagnostic } from '../../diagnostic.js';
+import { isOwn } from '../../lost-writes/taken-names.js';
+import { clearingOf, narrowingAt, type Clearing } from '../../narrowing.js';
+import { isListTarget } from '../../narrowing/list-targets.js';
+import { isObjectType } from '../../new-object.js';
+import { absentRemedyValue, isOptional, presenceTest } from '../../optional.js';
+import { spanOf } from '../../span.js';
+import { writtenLine, writtenText } from '../../written-context.js';
+import { asksOf } from './asks.js';
+import { anOf } from './sentences.js';
+import { readsWithNoFlag, type OptionalPlace } from './taken-alone.js';
+
+const LONGEST_QUOTE = 40;
+
+function clearingPlace(by: Node, sourceFile: SourceFile): string {
+  const named = (kind: string, node: Node): string => {
+    const text = writtenText(node);
+    if (text.length <= LONGEST_QUOTE && !text.includes('\n')) return `${kind} "${text}"`;
+    const line = writtenLine(spanOf(sourceFile, by));
+    return `${kind.replace(/ of$/, '')} on line ${String(line + 1)}`;
+  };
+  if (isCallExpression(by)) return named('the call of', by.expression);
+  if (isNewExpression(by)) return named('the constructor of', by.expression);
+  return named(isIdentifier(by) ? 'the accessor' : 'the write', by);
+}
+
+const capital = (s: string): string => s[0]!.toUpperCase() + s.slice(1);
+
+const isStep = (n: Node): boolean =>
+  (isPrefixUnaryExpression(n) || isPostfixUnaryExpression(n)) &&
+  (n.operator === SyntaxKind.PlusPlusToken || n.operator === SyntaxKind.MinusMinusToken);
+
+function isWrittenOrCalledInto(place: Node): boolean {
+  let at = place;
+  let isInside = false;
+  while (
+    isParenthesizedExpression(at.parent) ||
+    ((isPropertyAccessExpression(at.parent) || isElementAccessExpression(at.parent)) &&
+      at.parent.expression === at)
+  ) {
+    at = at.parent;
+    isInside ||= !isParenthesizedExpression(at);
+  }
+  const up = at.parent;
+  if (!isInside) return false;
+  if (isCallExpression(up)) return up.expression === at;
+  if (!isBinaryExpression(up)) return isStep(up);
+  const op = up.operatorToken.kind;
+  return up.left === at && op >= SyntaxKind.FirstAssignment && op <= SyntaxKind.LastAssignment;
+}
+
+function takesAValueInstead(place: OptionalPlace, read: Expr, isCopied: boolean): boolean {
+  const isObject = isObjectType(read.type) && read.type.kind !== 'array';
+  if (isObject || isWrittenOrCalledInto(place)) return false;
+  const asks = asksOf(place);
+  if (asks === 'asked') return false;
+  return asks === 'no' || !(isCopied || isArrayLiteralExpression(place.parent));
+}
+
+function sentence(
+  place: OptionalPlace,
+  read: Expr,
+  { by, isCopied }: Clearing,
+  sourceFile: SourceFile,
+): string | undefined {
+  if (read.op !== 'member' || !isOptional(read.base.type)) return undefined;
+  const name = writtenText(place);
+  const cause = clearingPlace(by, sourceFile);
+  const value = takesAValueInstead(place, read, isCopied)
+    ? `, or give the absent case a value, "(${name} ?? ${absentRemedyValue(read.type, authorTypeText)})"`
+    : '';
+  return (
+    (isCopied
+      ? `"${name}" copies a value that ${cause} may have cleared`
+      : `${capital(cause)} may have cleared the value that "${name}" holds`) +
+    `, and this read takes it as ${anOf(authorTypeText(read.type))} with no test. ` +
+    `Test it before this read, "if (${presenceTest(name, read.base.type)})"${value}.`
+  );
+}
+
+export function warnClearedReads(
+  funcs: readonly FuncDecl[],
+  sourceFile: SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): void {
+  if (diagnostics.some((d) => d.category === 'error')) return;
+  const warned = new Map<Clearing['of'], Set<Node>>();
+  const reads = [...readsWithNoFlag(funcs)]
+    .filter(([place]) => place.getSourceFile() === sourceFile && isOwn(place))
+    .sort(([a], [b]) => a.pos - b.pos);
+  for (const [place, read] of reads) {
+    if (isListTarget(place, sourceFile)) continue;
+    const clearing = clearingOf(narrowingAt(sourceFile, place));
+    if (clearing === undefined || warned.get(clearing.of)?.has(clearing.by)) continue;
+    const said = sentence(place, read, clearing, sourceFile);
+    if (said === undefined) continue;
+    warned.set(clearing.of, (warned.get(clearing.of) ?? new Set()).add(clearing.by));
+    diagnostics.push(
+      makeDiagnostic(sourceFile, place, said, TS_CODES.CLEARED_VALUE_READ, 'warning'),
+    );
+  }
+}
