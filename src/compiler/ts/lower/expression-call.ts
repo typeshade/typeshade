@@ -59,7 +59,7 @@ import { captureArguments } from './local-functions/captures.js';
 import { declaresFunction } from './local-functions/model.js';
 import { declarationOf, functionAround, variableRead } from './closures.js';
 import { refuseUnknownFunction } from './expression-call/unknown-function.js';
-import { declaresNoFunction } from './expression-call/not-a-function.js';
+import { namesNoFunction } from './expression-call/not-a-function.js';
 import { TS_CODES } from '../codes.js';
 import { unknownNameSentence } from '../unknown-names.js';
 import { checkMathArgs } from './math-args.js';
@@ -378,7 +378,7 @@ export function lowerCall(
       if (leading === undefined) return undefined;
       return lowerUserCall(node, local, sourceFile, scope, diagnostics, { leading, shown: name });
     }
-    if (declaresNoFunction(declared)) {
+    if (namesNoFunction(callee, scope)) {
       refuseUnknownFunction(node, callee, sourceFile, scope, diagnostics);
       return undefined;
     }
