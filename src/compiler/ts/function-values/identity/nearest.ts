@@ -29,6 +29,7 @@ import { namespaceBeside, valueDeclaredIn } from '../../declared-name.js';
 import { declarationNamed, functionAround } from '../../lower/closures.js';
 import { unwrapped } from './unwrapped.js';
 
+type Unfound = 'undeclared' | 'getter' | undefined;
 type NamedMember = Pick<MethodDeclaration, 'name'>;
 
 export type ThisClass = () => ClassLikeDeclaration | undefined;
@@ -54,11 +55,7 @@ function exported(ns: Node, name: string, seen: Set<Node>): Member | undefined {
   return node && { kind: 'function', at, node };
 }
 
-function staticOf(
-  cls: ClassLikeDeclaration,
-  name: string,
-  seen: Set<Node>,
-): Member | 'undeclared' | undefined {
+function staticOf(cls: ClassLikeDeclaration, name: string, seen: Set<Node>): Member | Unfound {
   if (seen.has(cls)) return 'undeclared';
   seen.add(cls);
   const own = cls.members.filter((m) => {
@@ -67,11 +64,11 @@ function staticOf(
   });
   const accessor = own.find((m) => isGetAccessorDeclaration(m) || isSetAccessorDeclaration(m));
   const base = baseOf(cls);
-  const above = (): Member | 'undeclared' | undefined =>
+  const above = (): Member | Unfound =>
     base === undefined ? 'undeclared' : staticOf(base, name, seen);
   if (accessor !== undefined) {
-    const gives = own.some(isGetAccessorDeclaration) && above() === 'undeclared';
-    return gives ? undefined : { kind: 'accessor', at: accessor };
+    const under = own.some(isGetAccessorDeclaration) ? above() : undefined;
+    return typeof under === 'string' ? 'getter' : { kind: 'accessor', at: accessor };
   }
   const method = own.find((m) => isMethodDeclaration(m) && m.body !== undefined);
   if (method !== undefined) return { kind: 'function', at: method, node: method };
@@ -125,7 +122,7 @@ export function memberRead(
   seen: Set<Node> = new Set(),
 ): Member | undefined {
   const found = memberOf(access.expression, access.name.text, self, seen);
-  return found === 'undeclared' ? undefined : found;
+  return typeof found === 'string' ? undefined : found;
 }
 
 function functionAt(decl: Node, seen: Set<Node>): Node | undefined {

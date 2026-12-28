@@ -50,6 +50,14 @@ describe('a static accessor is not read past to another member', () => {
     holds(plain, 'S.g === h', false);
     holds(plain, 'T.g === S.g', true);
   });
+  it('a getter that overrides a getter gives its own function', () => {
+    const two = `class S { static get g(): F { return f; } }
+class T extends S { static get g(): F { return h; } }
+class U extends T {}`;
+    holds(two, 'T.g === h', true);
+    holds(two, 'T.g === S.g', false);
+    holds(two, 'U.g === T.g', true);
+  });
   it('a setter with no getter', () => {
     refused(`${A}class B extends A { static set m(v: F) {} }`, 'B.m === A.m', 'B.m');
   });
