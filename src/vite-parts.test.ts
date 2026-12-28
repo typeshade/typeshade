@@ -65,11 +65,12 @@ describe('the imports that the plugin adds to the built JavaScript (change 0220)
   });
 
   it('resolves the import to the module of the part, beside the plugin', () => {
-    const { resolveId } = partsPlugin('/p/dist/', 'file:///p/dist/vite.js');
-    expect(resolveId('\0typeshade-part:fuse')).toEqual({
+    const { resolveId } = partsPlugin('/p/dist/', 'file:///p/dist/vite.js', false);
+    const none = { parse: () => undefined, resolve: () => Promise.resolve(null) };
+    expect(resolveId.handler.call(none, '\0typeshade-part:fuse', undefined)).toEqual({
       id: '/p/dist/runtime/parts/fuse.js',
       moduleSideEffects: true,
     });
-    expect(resolveId('typeshade/fuse')).toBeNull();
+    expect(resolveId.handler.call(none, 'typeshade/fuse', undefined)).toBeNull();
   });
 });

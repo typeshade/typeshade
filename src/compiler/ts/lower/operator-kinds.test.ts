@@ -19,12 +19,6 @@ const REFUSED = [
     'P: whether two names are one object is not supported yet (change 0142, stage 2). To compare what they hold, compare the fields one by one.',
   ],
   [
-    'two functions',
-    'const a: F = sq; const b = a;',
-    'TS8002',
-    '(p1: f32) => f32: comparing function values is not supported yet (change 0162: a later proposal defines the identity of a closure and its equality). Compare a field the functions share, or the tags the program holds.',
-  ],
-  [
     'two arrays',
     'const a: array<f32, 2> = [k, 1.]; const b = a;',
     'TS8003',
@@ -55,6 +49,7 @@ describe('the loose operators compare what the strict ones compare', () => {
       'c == 1.',
     ],
     ['bools', 'const a = k > 0.;', 'a != false'],
+    ['two functions', 'const a: F = sq; const b = a;', 'a == b && !(a != b) && a === b'],
     ['vectors', 'const a = vec2(k);', 'all(a == vec2(1.))'],
     [
       'an optional object and undefined',

@@ -1,5 +1,7 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 
+import { noteMember } from './identity/members.js';
+import { originOf } from './identity/origin.js';
 import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
 import {
   isCallExpression,
@@ -60,6 +62,7 @@ export function lowerFunctionValue(
   if (held === undefined) return undefined;
   const captured = held.values;
   wantFunctionValue(sourceFile, structName, decl.name, held.slots);
+  noteMember(sourceFile, structName, decl.name, originOf(decl));
   const mine = slotLayoutOf(sourceFile, structName);
   const where = mine.of.get(decl.name) ?? [];
   const args: Expr[] = [
