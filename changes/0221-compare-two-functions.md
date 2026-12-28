@@ -1,7 +1,7 @@
 ---
 id: '0221'
 title: A program compares two functions with `===`, as JavaScript does
-status: accepted
+status: implemented
 rules:
   - '8.17'
 surface:
@@ -23,7 +23,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                         |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0221`, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                          |
+| Identity and status           | Change proposal `0221`, `status: implemented`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                       |
 | Date and attribution          | Drafted 2026-12-28 UTC by a Claude agent. The agent asked the owner whether to write a proposal that lets `===` compare named functions and the constants that hold them, with JavaScript's meaning. The owner answered "네". That answer asked for this text. It does not approve the design. |
 | Applicability / Effectivity   | The front end: `src/compiler/ts/function-values/`, `src/compiler/ts/lower/operator-kinds.ts` and the editor, which reads the same front end. All targets: WGSL, GLSL ES 3.00 and the CPU tiers. No release version is assigned.                                                                |
 | Review baseline               | `main` at `87313c7dc6e99810cb380b15050d5b869e8d836b`. Each measurement below ran at that commit with Bun 1.5.0, on both halves (`src/testing/both-halves.ts`).                                                                                                                                 |
@@ -237,7 +237,37 @@ after the merge. The owner answered: "승인".
 
 ### Configuration and validation record
 
-This record does not yet apply. It requires the implementing commits, the delivered configuration and the results of the evidence above.
+**Delivered** (pull request #3299, head `74eab8824`, merged on 2026-12-28 as `31abf0bfe`): D1 to D4. Bun 1.5.0. One Claude Code child session
+wrote the implementation, at an estimated cost of 15.15 US dollars. The orchestrating session read the diff, and it and its
+sub-agents wrote the fixes of the reviews. Three independent review rounds ran, and the last one checked the fixes of the second.
+
+- D1 and D2: `function-values/identity/origin.ts` keeps, on each lowered function, the node that the author wrote, and `members.ts` records what each tag of a function type stands for. `number-of.ts` gives the number of the written function, through the wrappers. `equality.ts` writes the comparison: a constant, one `u32` comparison, or a helper with a `switch` on the tag.
+- D1, names: `written-side.ts` and `nearest.ts` find the function that a name or a member reads; `constant-side.ts` does it in a module constant and a static field.
+- D3: `made.ts` says which functions a body makes. A tag with no record counts as one, so a missed place refuses and gives no wrong value.
+- D4: `lower/optional-values/equality.ts` compares optional functions, and `in-order.ts` keeps the order of evaluation where a side runs code.
+
+Checks, on 2026-12-28 with Bun 1.5.0:
+
+1. CI of the merged head `74eab8824` (run 52282032954): `typecheck + unit`, `traceability (Doorstop)`, `compile gate (Tint + WebGL2)` and
+   `user journeys (packed tarball, WebGPU)` pass. The merge has the same tree.
+2. Evidence 1 to 4: `identity/equality.test.ts` and `identity/nearest.test.ts`, both halves, with values against the same text run as JavaScript.
+3. Evidence 5, generated programs: about 770 at `fa1fb6650` (about 120 refused) and 105 at `92a1a1057` (21 refused). The optional and
+   generated comparisons had no mismatch. Programs written by hand found wrong values for hidden static members and namespaces; the fixes are in the merge.
+4. Tint and WebGL2 accepted 186 programs at `fa1fb6650` and 40 of the fixes.
+5. Evidence 6: the 128 examples gave the same WGSL, GLSL and diagnostics as `main` before the last two merges of `main`.
+6. `bun run gate:boundary` at the merged head: every number is under its ceiling.
+
+Not run: a device with a real GPU.
+
+Deviations and open items:
+
+- A method read from an object has refusal words of its own: `the method "m" read from an object, and a method value holds its object`. The proposal gave the words for an arrow function only. Disposition: closed, the words are the agent's to choose (OD-14, change 3).
+- A comparison is refused (`TS8002`) where a side reads a static getter, setter or field that hides a member of a base class and the compiler cannot tell which function it gives. Rule 8.17 says so. Disposition: open under OD-12.
+- A comparison in a constant that reads a name before its declaration is `TS8022`, where JavaScript throws. Disposition: closed.
+- `a.m === b.m` of two unrelated classes is refused, not false. "Excluded" covers two methods that are read from objects. Disposition: open.
+- A module constant or a static field compares two written functions only. `gs[0] === f` there stays `TS8022`. Disposition: open.
+- A static member that hides one of another kind, stored or chosen before the comparison (`let x = B.m; x === f`), gives a wrong value, since `main` reads the wrong member there. Disposition: open, #3325.
+- `m2(k) === f`, where `m2` gives `f` as an optional function through a plain `return`, emits an invalid shader, as `m2(k) === undefined` does. Disposition: open, #3308.
 
 ## What it owes downstream
 

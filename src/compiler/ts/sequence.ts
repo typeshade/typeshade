@@ -4,6 +4,7 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { OnePlace } from './sequence/given-back.js';
 import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';
 import { runWithNext, stripMoved, unitOf } from './sequence/moved.js';
+import { stripOrigins } from './function-values/identity/origin.js';
 import { argumentsOf, type Child } from './sequence/arguments.js';
 import { afterItsOperands, heldAcross, runMoved, waitForMoved } from './sequence/run-moved.js';
 import { runRemaining } from './sequence/run-remaining.js';
@@ -49,6 +50,7 @@ export function sequenceEffects(
   stripOrdered(m);
   nameChainBranches(m.funcs, built);
   stripMoved(m.funcs);
+  stripOrigins(m.funcs);
   return built;
 }
 
