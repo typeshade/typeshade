@@ -132,7 +132,7 @@ export function bindParameters(
       s: 'var',
       name: local.irName ?? local.name,
       type: param.type,
-      init: { op: 'varref', name: param.name, type: param.type },
+      init: { op: 'param', name: param.name, type: param.type },
     });
   }
   return parameterLocals;
