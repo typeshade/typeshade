@@ -97,12 +97,6 @@ export function collectUses(inputs: UseInputs): UseTable {
   const usesOf = new Map<ProgramFile, Use[]>();
   const unresolvedSizes: UnresolvedSize[] = [];
   const silence = (f: ProgramFile, id: Identifier): void => silenceUse(silenced, f, id);
-  const blocksHolding = (id: Identifier): readonly Unit[] => {
-    const p = id.parent;
-    const isMember = isPropertyAccessExpression(p) && p.name === id;
-    const read = isMember ? symbols.symbolAt(id) : undefined;
-    return read === undefined ? [] : units.unitsOf(read);
-  };
   for (const f of files) {
     const uses: Use[] = [];
     usesOf.set(f, uses);
@@ -119,11 +113,7 @@ export function collectUses(inputs: UseInputs): UseTable {
       globalsOf.set(stmt, g);
       for (const id of identifiersIn(stmt)) {
         written.add(id.text);
-        if (!isUse(id)) {
-          const blocks = blocksHolding(id);
-          if (!blocks.some((u) => from?.refs.has(u))) for (const u of blocks) from?.refs.add(u);
-          continue;
-        }
+        if (!isUse(id)) continue;
         const p = id.parent;
         if (isArraySize(id)) {
           if (plain.use(f, id, symbols.valueAt(id), true)) continue;

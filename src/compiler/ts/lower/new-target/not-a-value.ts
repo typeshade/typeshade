@@ -21,6 +21,7 @@ import {
   isVariableStatement,
 } from 'typescript/ast/is';
 import { namespaceMember } from '../../namespaces.js';
+import { genericStaticSentence } from '../../class-names/generic-static.js';
 import { firstStatic, isStaticsOnly, namedStatics, namespaceStaticSentence } from './statics.js';
 import { scopedDeclaration, typeNamed } from './scope.js';
 import { staticNameOf } from './statics.js';
@@ -94,6 +95,10 @@ export function notAValueSentence(
   if (isAbstract(decl)) {
     return `"${name}" is an abstract class, not a value. Build a class that extends it.`;
   }
+  const generic = isPropertyAccessExpression(id.parent)
+    ? genericStaticSentence(id.parent)
+    : undefined;
+  if (generic !== undefined) return generic;
   const first = isStaticsOnly(decl) ? firstStatic(decl) : undefined;
   if (first !== undefined) {
     const member = `${name}.${staticNameOf(first, sourceFile)!}`;

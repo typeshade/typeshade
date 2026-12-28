@@ -29,7 +29,7 @@ function kernelOf(source: string, fuse: boolean): { wgsl: string; loop: GlLoop }
   return { wgsl: kernel.gpu.wgsl, loop: kernel.gl.loops[0]! };
 }
 
-const readsKernel = (name: string, extra = ''): string => `const K: f32 = sqrt(-1.);
+const readsKernel = (name: string, extra = ''): string => `const K: f32 = Math.sqrt(-1.);
 ${extra}export function addK(out: array<f32>, ${name}: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) { out[i] = ${name}[i] + K; }
 }
@@ -55,7 +55,7 @@ describe('a kernel array parameter named like a GLSL builtin function (#2052)', 
 
   it('a scalar parameter is a uniform the host finds by its reported name', () => {
     const { loop } = kernelOf(
-      `const K: f32 = sqrt(-1.);
+      `const K: f32 = Math.sqrt(-1.);
 export function addK(out: array<f32>, mix: f32): void {
   for (let i: u32 = 0; i < out.length; i++) { out[i] = mix + K; }
 }
@@ -106,7 +106,7 @@ describe('a kernel array parameter named like a name the writer declares', () =>
 });
 
 describe('a resource of an entry module named like a GLSL builtin function (#2052)', () => {
-  const entry = (decl: string): string => `const K: f32 = sqrt(-1.);
+  const entry = (decl: string): string => `const K: f32 = Math.sqrt(-1.);
 ${decl}
 @fragment export function fs(p: builtin<"position">): vec4 { return vec4(sqrt[0] + K, 0, 0, 1); }
 `;

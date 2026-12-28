@@ -21,6 +21,8 @@ interface Holder {
   readonly name: Identifier;
   readonly prefix: string;
   readonly isWhole: boolean;
+  readonly isEmitted?: boolean;
+  readonly hiddenBy?: string | undefined;
 }
 
 export interface ApartMember {
@@ -82,24 +84,32 @@ function holdersOf(sourceFile: SourceFile, classAt: DeclarationOf): Holder[] {
       }
       if (!isClass) continue;
       const { own, inherited } = classNamesOf(stmt, classAt);
-      for (const [members, mark] of [
-        [own, ''],
-        [inherited, '^'],
-      ] as const) {
-        for (const { member, isStatic } of members) {
-          holders.push({
-            symbol: `${symbol}.${isStatic ? mark : `${mark}new `}${member}`,
-            emitted: namespaceMemberName(emitted, member),
-            keeps: isInNamespace ? rank : KEEPS.fixed,
-            name,
-            prefix,
-            isWhole: true,
-          });
-        }
+      const hold = (
+        member: string,
+        held: string,
+        more?: Pick<Holder, 'isEmitted' | 'hiddenBy'>,
+      ): void => {
+        holders.push({
+          symbol: `${symbol}.${held}`,
+          emitted: namespaceMemberName(emitted, member),
+          keeps: isInNamespace ? rank : KEEPS.fixed,
+          name,
+          prefix,
+          isWhole: true,
+          ...more,
+        });
+      };
+      for (const { member, isStatic } of own) hold(member, isStatic ? member : `new ${member}`);
+      for (const { member, isStatic, isEmitted } of inherited) {
+        const hiddenBy = isStatic ? `${symbol}.${member}` : undefined;
+        hold(member, isStatic ? `^${member}` : `^new ${member}`, { isEmitted, hiddenBy });
       }
     }
   });
-  return holders;
+  const hiding = new Set(holders.map((h) => h.hiddenBy));
+  return holders
+    .filter((h) => h.isEmitted !== false)
+    .map((h) => (hiding.has(h.symbol) ? { ...h, keeps: KEEPS.fixed } : h));
 }
 
 const isDuplicated = (group: readonly Holder[]): boolean =>

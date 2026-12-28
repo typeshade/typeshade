@@ -1,11 +1,15 @@
 import type { PropertyAccessExpression, PropertyDeclaration, SourceFile } from 'typescript/ast';
-import { isClassLikeDeclaration, isIdentifier } from 'typescript/ast/is';
+import { isClassLikeDeclaration } from 'typescript/ast/is';
 import { keywordAccessOf } from '../class-names/member-modifiers.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import { declaresStaticFunction, staticFieldDeclaration } from '../class-names/static-fields.js';
 import { checkKeywordAccess } from '../lower/class-access/checks.js';
+import { staticOwnerOf } from '../lower/static-field-access.js';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import { emittedMemberName } from '../class-names/member-names.js';
+import { emittedNameOf } from '../declared-name.js';
+import { readsInheritedAccessor } from '../class-names/static-chain.js';
+import { nearestStaticOf } from '../class-names/nearest-static.js';
+import { isAccessorKind } from '../class-names/static-member.js';
 import type { LoweringScope } from '../context.js';
 import { emittedCallee } from '../emitted-callee.js';
 import { emittedMemberAt } from '../file-function.js';
@@ -58,32 +62,29 @@ export function heldMemberAt(
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): FuncDecl | undefined {
+  if (readsInheritedAccessor(node)) return undefined;
   const member = emittedMemberAt(node);
   if (member !== undefined) {
     return holders.get(sourceFile)?.has(member) === true ? emittedCallee(scope, member) : undefined;
   }
-  const on = node.expression;
-  if (!isIdentifier(on) || scope.resolve(on.text) !== undefined) return undefined;
-  return heldStatic(scope.declaredName(on.text) ?? on.text, node, sourceFile, scope);
+  const owner = staticOwnerOf(node.expression, scope);
+  return owner === undefined ? undefined : heldStatic(owner, node.name.text, sourceFile, scope);
 }
-
-const declaresStatic = (owner: string, written: string, sourceFile: SourceFile): boolean =>
-  declaresStaticFunction(owner, written, sourceFile) ||
-  staticFieldDeclaration(owner, emittedMemberName(written), sourceFile) !== undefined;
 
 export function heldStatic(
   owner: string,
-  node: PropertyAccessExpression,
+  member: string,
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): FuncDecl | undefined {
-  const held = holders.get(sourceFile);
-  const member = emittedMemberAt(node);
-  if (member !== undefined) return held?.has(member) ? emittedCallee(scope, member) : undefined;
-  for (const at of [owner, ...scope.ancestorsOf(owner)]) {
-    const name = methodFnName(at, emittedMemberName(node.name.text));
-    if (held?.get(name)?.owner === at) return emittedCallee(scope, name);
-    if (declaresStatic(at, node.name.text, sourceFile)) return undefined;
+  const nearest = nearestStaticOf(owner, member, scope, sourceFile);
+  if (isAccessorKind(nearest?.kind)) return undefined;
+  if (nearest?.kind === 'merged') {
+    return emittedCallee(scope, emittedNameOf(nearest.declared[0]!, member));
+  }
+  for (const at of [owner, scope.staticHolderOf(nearest?.owner ?? owner)]) {
+    const name = methodFnName(at, emittedMemberName(member));
+    if (holders.get(sourceFile)?.get(name)?.owner === at) return emittedCallee(scope, name);
   }
   return undefined;
 }

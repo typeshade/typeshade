@@ -227,6 +227,40 @@ describe('the names that a class gives', () => {
     expect(result.module!.funcs.map((fn) => fn.name)).toContain('N_q_m');
   });
 
+  const W =
+    'class A { x = 1.; static q = 9.; }\nfunction W<T extends new (...args: any[]) => {}>(X: T) ' +
+    '{ return class extends X { static q = 8.; }; }\n';
+  const SPLIT = 'namespace C { const q = 3.; export function r(): f32 { return q; } }\n';
+
+  it('a field of a mixin is one beside a private constant', () => {
+    const before = `${W}class C extends W(A) {}\n${SPLIT}`;
+    takesAsTypeScript(fragmentProgram('return C.q * 10. + C.r();', before), 'f', [], 83);
+  });
+
+  it('a field that an exported constant hides leaves the constant its name', () => {
+    const { result } = bothTake(
+      fragmentProgram(
+        'return C.q * 10. + C.r();',
+        `${W}class C extends W(A) {}\n${SPLIT}namespace C { export const q = 4.; }\n`,
+      ),
+    );
+    expect(result.eval('f', [])).toBe(43);
+    expect(result.wgsl).toContain('const C_q: f32 = 4.0;');
+  });
+
+  it('an exported constant over an inherited static gives no other value beside a method', () => {
+    const { compiler, editor } = bothHalves(
+      fragmentProgram(
+        'return C.r();',
+        `${G}class A { x = 1.; static m: F = g1; static r(): f32 { return this.m(1.); } }\n` +
+          'class C extends A { m(a: f32): f32 { return a + 7.; } }\n' +
+          'namespace C { export const m = g2; }\n',
+      ),
+    );
+    expect(compiler).toHaveLength(1);
+    expect(editor).toEqual([...compiler]);
+  });
+
   it('two classes that extend each other are refused', () => {
     const { compiler, editor } = bothHalves(
       fragmentProgram(

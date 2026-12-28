@@ -753,7 +753,7 @@ Do not start Execution Graph or class methods before 2–4 are green. (Class met
 | a vector or matrix argument to a `Math` member: `Math.sqrt(v)`, `Math.max(v, 0.)`, `Math.pow(v, w)` | `TS8003`, in one sentence that names the WGSL name or operator that takes the vector: `Math.sqrt takes a number; for a vec3 write sqrt(v).`, `Math.pow takes a number; for a vec3 write v ** w.` The editor reports the same sentence (§10) |
 | A module variable declared or used where its address space forbids | `TS8033`. A `let` with neither type nor initializer, a resource type without `declare` (`"dst" is a storage binding the host provides, and needs declare: write "declare const dst: storage<array<f32>, "read_write">".` — the mode is the one the `let` asked for, and a resource with no type argument names the shape `storage<...>`), a `const` with a wrapper, a `workgroup` initializer, a type the space cannot hold, an initializer that is not a constant, or workgroup memory read from a vertex or fragment entry (§24) |
 | A barrier where one cannot stand | `TS8034`. `workgroupBarrier()` or `storageBarrier()` in a vertex or fragment entry, or used as a value (§25). One under a branch the invocations may not share is `TS8052` (§54) |
-| A class member the surface does not take, or a method call the class rules refuse | `TS8035`. A static field that the program writes and that holds a function, a decorator on a method, `this` outside a method, a method called on the class or a static function on a value, a member the class does not have, a member a class that extends declares as another kind than its base, `super.f` on a field that holds a function, a method that changes its object called on a `const` whose value something else may hold, a parameter or a dropped value, one that returns nothing used as a value, a `private`, `protected` or `#x` member named where TypeScript does not allow it, or a changing call on the copy a `return this` method hands back inside an expression (§26) |
+| A class member the surface does not take, or a method call the class rules refuse | `TS8035`. A static field that the program writes and that holds a function, a decorator on a method, `this` outside a method, a method called on the class or a static function on a value, a member the class does not have, an instance member a class that extends declares as another kind than its base, a static setter with no getter that is read, a static getter or a static the program writes read in a module constant, a static field of a mixin that reads a `this.x` which the applying class declares again, an exported member of a namespace over an inherited getter with no setter or with a setter that has a body, `super.f` on a field that holds a function, a method that changes its object called on a `const` whose value something else may hold, a parameter or a dropped value, one that returns nothing used as a value, a `private`, `protected` or `#x` member named where TypeScript does not allow it, or a changing call on the copy a `return this` method hands back inside an expression (§26) |
 | A call that passes an object, with a later argument that may write into that object and also put another one in its place | `TS8099`: the function would read the object from before, which no target keeps. To read the new object, take the later argument in a `const` on a line of its own first; to read the object as it was, pass a copy (§26, Rule 7.9) |
 | A call that passes an object to a parameter that its function writes, with a later argument that may put another one in its place, where that is not certain, where something writes into the first object before, where the function gives the object back, or where the object came in as a parameter | `TS8099`: the function writes into the object from before, as TypeScript does, and here the compiler cannot tell the two apart. Take the later argument in a `const` on a line of its own first to write into the new object. In every other case the call is taken, and the new object keeps its value (Rule 7.9) |
 | An object literal that calls a function in a field and writes its fields in another order than the type declares, where no statement can hold the call: a class field's initializer, a loop's condition | `TS8099`: the call would run in the declared order, and TypeScript runs it in the written one. Write the fields in the declared order, or put the object in a `const` first. In a statement the literal runs in the written order (Rule 7.9) |
@@ -2360,9 +2360,9 @@ export function fs(uv: location<0, vec2>): vec4 {
 
 A function that a body makes, such as an arrow function inside a function, and a method read from
 an object (`s.m === t.m`), are new or hold their object, so a comparison where both sides may be
-one of them is `TS8002`, not supported yet. So is a static getter, setter or field that hides a
-member of a base class, where the compiler cannot tell which function it gives. Compare with a
-function declared at the top of the file. An optional function follows §76: `g === f` is false where `g` is absent.
+one of them is `TS8002`, not supported yet. Compare with a function declared at the top of the file.
+An optional function follows §76: `g === f` is false where `g` is absent. `B.m === f` compares the
+function that the nearest static `m` of the class chain names, holds or, for a getter, returns.
 
 `zip(xs, ys, f)` takes the same arguments: an arrow function, typed by the arrays, and what its
 body returns is what one `zip` is handed returns. So do an array's own methods, `xs.map(f)`,
@@ -3518,12 +3518,20 @@ it is still a binding write to every pass. Function parameters may shadow module
 too; the signature retains the authored parameter name, and closures read the nearest
 declaration, as they do in TypeScript (Rule 3.2).
 
+**The clauses of a `switch` are one block.** A name that a clause declares without braces is in
+scope in the whole `switch` and ends with it, as in TypeScript. In
+`let x = 9.; switch (k) { case 0: let x = 6.; s += x; break; default: break; } s += x;` the last
+`x` is the outer one. Two clauses cannot declare one name (TS8023). A read of the name in another
+clause, or above its declaration, is refused with `TS8022`, since TypeScript throws there. It never
+reads the outer name. A call of a builtin function that such a name hides is `TS8004` (§28).
+
 **What the rename does not change.** Diagnostics and the symbol table (hover, rename,
 references) use the name as the author spelled it; a loop diagnostic about the second `i` says
 `i`. A name declared twice in one scope stays refused (TS8023), including a body local
 that repeats a parameter. A module value and a function parameter or body local occupy
-different scopes, so their shared spelling is valid (issue #429). The debug stepper reports a local by its IR name for now, so a shadowed `p`
-steps as `p_1`.
+different scopes, so their shared spelling is valid (issue #429). The debugger does too: at a pause, a frame lists `p` once, with the value
+of the `p` that is in scope at that statement, and a watch of `p` reads the same one. A frame of a recursive function still
+lists its locals by IR name.
 
 ---
 
@@ -4347,7 +4355,7 @@ returns (mark the class abstract, or give the member a body), an `abstract` over
 of a method whose body is not (remove `abstract`), a class that is not abstract and leaves an
 abstract method or accessor of its base unimplemented (write it there), a call of a method on
 the class or of a static function on a value, a member the class does not have, a field called as a method and an accessor called as
-one, a member a class that extends declares as another kind than its base does, a method that
+one, an instance member a class that extends declares as another kind than its base does, a method that
 changes its object called on a `const` whose value something else may hold, a parameter or a
 value that is dropped, one that returns nothing used as a value, and a parameter named `self_`.
 A field holding an arrow function was on this list; it is the method it is written as now
@@ -5082,7 +5090,7 @@ method is the class the call names.
 Refused, with the fix: a static field that the program writes and that holds a function;
 type parameters; and an `async` or generator function. Until this, every such field was `A field holding a function is a method: write "focus(...) { ... }".`
 
-A class that extends keeps the kind each member has above it, as TypeScript requires: a field
+A class that extends keeps the kind each instance member has above it, as TypeScript requires: a field
 that holds a function may stand where a method was, and a method may not stand where such a field
 was (TS2425); a method, an accessor and a field of a shader type may not stand in for one another
 either. Those that did not involve a function field compiled before, to the derived class's member
@@ -5640,9 +5648,17 @@ the builtin, as TypeScript reads it: beside a `class sin`, `sin(x)` is
 `TS8004 "sin" is a class, not a value. Build one with "new sin(...)".`, and `Math.sin(x)` is still
 the builtin. An interface or a type alias hides no value, so beside an `interface vec3` the call
 `vec3(1.)` still builds the library's vector. In a file with no `import` or `export`, a
-`namespace sin` merges with the library's function, and `sin(x)` calls that function. A call in a
-generic function that nothing calls, and a call `N.C()` of a class `C` of a namespace, do not say
-this sentence yet.
+`namespace sin` merges with the library's function, and `sin(x)` calls that function.
+
+A constant, a variable or a parameter that holds a value hides a function of its name too, the
+library's or the file's own: after `const sin = 2.;`, `sin(x)` is `TS8004 "sin" is not a function
+that can be called here. Give the declaration another name to call the "sin" that it hides.` One that
+holds a function is called.
+
+A call of a class, an enum, a namespace or a value in a generic function that nothing calls, and a
+call `N.C()` of a class `C` of a namespace, do not say these sentences yet. A function that a
+pattern at module scope binds (`const { h: g } = { h };`) cannot be called yet, and `g(x)` says the
+last sentence.
 
 A file with no `import` or `export` shares one scope with the ambient library, as TypeScript
 reads it (Rule 4.2, change 0217). There a declaration of a type name of the library collides with
@@ -5793,7 +5809,7 @@ class's own. `const AgedParticle = Aged(Particle)` names an application, and a c
 that name; the const holds a class, so it is no module constant and folds to nothing.
 
 **A mixin may carry what a class carries.** A constructor, including one that calls `super(…)`
-over a base that has one; a static function, which becomes the applying class's; a field typed
+over a base that has one; a static function or a static field, which becomes the applying class's; a field typed
 `builtin<"...">` or `location<n, T>`, or with no attribute, or with the decorated form of the
 migration release, which reaches entry I/O the way any field does; a method
 reading a field of the base it was mixed over.
@@ -5809,9 +5825,11 @@ its parameters to `super(…)`.
 **`super.m()`, `super.x` and `super.x = v` name the next class outwards that has the member**, mixins
 included: from the class, the outermost mixin first; from a mixin, the one inside it, then the base.
 A method or an accessor that an outer declaration replaces is kept for the `super` that names it, as
-a function of the class (`D_super_D_M_v` for the `v` of `M` under `D`). A static field, or a static
-that holds an arrow function, has one place for each class. So a `super.k` that names one a
-declaration over the mixin replaces is refused (TS8035).
+a function of the class (`D_super_D_M_v` for the `v` of `M` under `D`), and so is a static arrow
+function that does not name `this`, where an exported member of a namespace merged with the class
+replaces it. Another static field has one place for each class. So a
+`super.k` that names one a declaration over the mixin replaces is refused (TS8035). A static field
+of a mixin that nothing reads is left out of the shader, and its initializer is not checked.
 
 **The field initializers run in JavaScript's order**: those of the base, or its constructor, then
 those of each mixin from the inner one out, then those of the class. So `c: f32 = this.b * 2.` of a
@@ -8672,7 +8690,9 @@ to add to the gate.
 Three of those rows decide as much as the first. **The filter is the derivative rule's**: a
 barrier's requirement is not `derivative_uniformity` and is not filterable, so no filter lifts
 it, and no rewrite applies to it either. **A `return` under a non-uniform condition makes
-everything after it non-uniform** — those invocations are gone. **A `discard` does not**: the
+everything after it non-uniform** — those invocations are gone. That
+also holds after an earlier `return` under a condition that the walk cannot classify, such as a
+host function's result. **A `discard` does not**: the
 invocation is demoted to a helper rather than ended, so it goes on contributing the neighbour a
 derivative differences against, which is why `discard` beside `fwidth` is the ordinary
 antialiased-cutout idiom and `examples/gallery/cutout/cutout.shade.ts` compiles.
@@ -10499,7 +10519,7 @@ module of the same file, which the module imports when the WebGL2 tier first run
 (change 0183). A page on WebGPU or on the CPU tier never loads it. The plugin serves the second
 module as the same file with the query `typeshade-gl`, and a call keeps its contract, since the
 WebGL2 tier already loads its own code before it runs. The default export, the program's manifest,
-holds its GLSL as it did.
+holds its GLSL too, except in a build of a page that only loads the program (below).
 
 The body of each kernel function and each entry, the CPU-tier form, is not in that module either
 in a build. It is in another module of the same file, with the query `typeshade-cpu`, which the
@@ -10509,6 +10529,23 @@ synchronous: a helper, a constant, a class member, a parameter default and the r
 (Rules 8.20, 8.21). A page on WebGPU or WebGL2 never loads the CPU-tier form, and a call on those
 tiers never waits for it. In a bundler that splits, the CPU runtime, the libm and the CPU device
 load with it, not with the page. `vite dev` keeps the whole form in the module.
+
+**A page that only loads a program does not ship its GLSL** (change 0223). A production build looks
+at how each file uses the default import. This file only loads it:
+
+```ts
+import program from './flower.shade.ts';
+
+const device = await createDevice({ programs: [program] });
+const petals = await device.load(program).render({ vertex: 'petalVs', fragment: 'petalFs' });
+```
+
+When every file of a page is like this one, the page gets every field but the values of `gl` and
+`glsl`, those of the two that the program has. The WebGL2 tier loads `gl` from another module of the same file, and a page on WebGPU never
+does. The two uses that count are the first argument of a member named `load`, and an element of
+`programs` in the object given to the `createDevice` of `typeshade/runtime`. A file that does
+anything else with the program, such as a read, a copy, a post or a table, gets every field, and
+then the whole page has them, in the same object. §69 says when a read throws.
 
 **Without Vite** (change 0062). A tool that runs host code without Vite, such as a playground in a
 browser, computes the face with `hostFace` from `typeshade/language-service`:
@@ -12256,6 +12293,29 @@ A host that runs a compiled program with a pipeline of its own reads everything 
 object, the program's **manifest** (Rule 11.10). `packModule(compile(source).module)` returns it,
 and a module's host import gives it as its default export (§64). It is plain JSON, so a build
 writes it to disk, a worker posts it and a cache stores it unchanged.
+
+One production build differs (change 0223, §64). When each file of the page that imports the program
+only loads it, the page does not hold the values of `gl` and `glsl`. A read of each of the two
+fields that the program has is a `TypeError`, and so is what reads every field: `JSON.stringify`,
+`{ ...program }`, `Object.entries` and `structuredClone`. A program without `glsl` has no such field,
+and its read is `undefined` as before.
+The loaded program holds the manifest too, so a walk through every field of `device.load(program)`,
+such as a deep watcher or a deep comparison, reaches it.
+
+```
+"gl" of flower.shade.ts is not in this page: each file that imports the program only loads it. To keep it, write the word "manifest" in the code of such a file, for example in a list of strings.
+```
+
+This can meet a method `load` of your own that reads or copies the program, a file that reads
+`Program.manifest.gl` of a program that another file loads, and an `emit` of your own that reads the
+GLSL. A word in a comment does not count, since the comment is gone before the plugin reads the file.
+Once a file that needs every field has run its import, each of these works, on the same object.
+`vite dev`, a server build, a build with Rolldown (Vite 8), a build without the plugin or whose
+bundler does not take the plugin of its `options` hook, a worker whose `worker.plugins` leaves the
+plugin out, a Vite config that is bundled with the plugin inside, a library build that keeps
+`typeshade` external, a build by Rollup without Vite, a page with a second copy of the package, and
+a build that writes one file hold every field. `inlineDynamicImports` writes one file, and so does a
+worker in the format `iife`, which is Vite's default (`worker.format`).
 
 ```ts
 import { compile, packModule } from 'typeshade';
@@ -14488,8 +14548,10 @@ export function probe(x: f32): f32 {
 **The lowering.** Each `T | undefined` is one internal struct of two fields, the value and a
 `bool`, the same on WGSL, on GLSL ES 3.00 and on the CPU oracle. The struct is named `__opt_`
 and the type's key (`__opt_f32`, `__opt_vec2_f32`, `__opt_Hit` for a struct `Hit`), which no
-author may write (Rule 2.2); each writer spells it afresh under §62, since a name that begins
-with `__` is reserved on both targets:
+author may write (Rule 2.2). The name of a struct other than a capital letter with ASCII letters and
+digits after it stands there with its length (`__opt_n2_A` for `A_`), or with the code points of its
+other characters, so the optionals of two structs never share a name. Each writer spells the name
+afresh under §62, since a name that begins with `__` is reserved on both targets:
 
 ```wgsl
 struct _opt_f32_ {

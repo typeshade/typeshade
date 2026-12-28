@@ -6,7 +6,8 @@ import { irNameOf, type LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
 import { MISSING_HALF, NO_SUPER, classFunctionOf, superFieldKey } from '../class-methods/model.js';
 import { replacedStaticText } from '../class-methods/static-messages.js';
-import { staticFieldBinding } from '../static-field-access.js';
+import { superFunctionValue } from '../class-methods/static-super-call.js';
+import { inStaticMember, staticFieldBinding } from '../static-field-access.js';
 import { checkFunctionAccess, checkStaticFieldAccess, pushDiag, visibleField } from './checks.js';
 import { callOf } from './accessor-call.js';
 import type { AccessorTarget } from './accessor-target.js';
@@ -27,9 +28,6 @@ function superReceiver(
     ? { op: 'param', type: self.type, name: irNameOf(self) }
     : { op: 'varref', type: self.type, name: irNameOf(self) };
 }
-
-const inStaticMember = (scope: LoweringScope): boolean =>
-  scope.resolve('this') === undefined && scope.staticClass() !== undefined;
 
 const superField = (written: string, scope: LoweringScope): string | undefined =>
   inStaticMember(scope) ? scope.superMethods()?.get(superFieldKey(written)) : undefined;
@@ -71,11 +69,13 @@ function superMiss(
       : struct !== undefined && visibleField(struct, written, node.name, scope) !== undefined
         ? `"${shown}" names a field, and a field is the object's own, which "super" does not ` +
           `reach. Write "this.${written}".`
-        : inStaticMember(scope)
-          ? `Nothing above this class declares a static accessor or field "${written}", so ` +
-            `"${shown}" names nothing.`
-          : `Nothing above this class declares an accessor "${written}", so "${shown}" names ` +
-            `nothing.`,
+        : scope.moduleScopeKind() !== undefined
+          ? `"${shown}" in the initializer of a static field is not supported yet.`
+          : inStaticMember(scope)
+            ? `Nothing above this class declares a static accessor or field "${written}", so ` +
+              `"${shown}" names nothing.`
+            : `Nothing above this class declares an accessor "${written}", so "${shown}" names ` +
+              `nothing.`,
   );
 }
 
@@ -90,6 +90,8 @@ export function lowerSuperAccessorRead(
   if (fieldOwner !== undefined) {
     const b = staticFieldBinding(scope.staticHolderOf(fieldOwner), written, scope, sourceFile);
     if (b === undefined) {
+      const held = superFunctionValue(node, sourceFile, scope, diagnostics);
+      if (held !== undefined) return held.value;
       pushDiag(
         diagnostics,
         sourceFile,
@@ -112,6 +114,8 @@ export function lowerSuperAccessorRead(
   if (!statik && recv === undefined) return undefined;
   const getter = superHalf(written, 'get', scope);
   if (getter === undefined) {
+    const held = statik ? superFunctionValue(node, sourceFile, scope, diagnostics) : undefined;
+    if (held !== undefined) return held.value;
     superMiss(node, 'get', sourceFile, scope, diagnostics);
     return undefined;
   }

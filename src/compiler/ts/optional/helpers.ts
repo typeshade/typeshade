@@ -1,6 +1,7 @@
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { logicalTypeKey } from '../optional.js';
+import { typeKeyText } from '../generated-type-name.js';
 
 // Why: a helper keeps an effectful argument in its expression position. Hoisting the argument
 // before the enclosing statement would reorder the earlier arguments or operands.
@@ -16,10 +17,11 @@ export function optionalHelper(
   inputs: readonly Expr[],
   build: (params: Expr[]) => Expr,
 ): Expr {
-  const name = `__opt_${operation}_${inputs.map((v) => logicalTypeKey(v.type)).join('_')}`.replace(
-    /[^A-Za-z0-9_]/g,
-    '_',
-  );
+  const name =
+    `__opt_${operation}_${inputs.map((v) => typeKeyText(logicalTypeKey(v.type))).join('_')}`.replace(
+      /[^A-Za-z0-9_]/g,
+      '_',
+    );
   let decl = OPTIONAL_HELPERS.get(name);
   if (decl === undefined) {
     const params = inputs.map((v, i) => ({ name: `v${i}`, type: v.type }));

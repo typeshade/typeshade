@@ -13,7 +13,7 @@ import type {
 import { voidT } from '../../../core/ir/types.js';
 import { emittedMemberName, writtenMemberName } from '../class-names/member-names.js';
 import { holdsFunction } from '../class-names/method-shape.js';
-import { isStaticMember } from '../class-names/member-modifiers.js';
+import { staticFieldsOf } from '../class-names/own-static-fields.js';
 import { emittedClassName, shadowedStaticFields } from '../class-names/static-fields.js';
 import { writtenStaticFields } from '../class-names.js';
 import { refusedDeclarationsOf, type LoweringScope } from '../context.js';
@@ -72,8 +72,7 @@ function sitesOf(sourceFile: SourceFile): Site[] {
     if (isClassDeclaration(stmt) && stmt.name !== undefined) {
       const written = writtenStaticFields(sourceFile);
       const shadowed = shadowedStaticFields(stmt);
-      for (const member of stmt.members) {
-        if (!isPropertyDeclaration(member) || !isStaticMember(member)) continue;
+      for (const member of staticFieldsOf(stmt)) {
         if (holdsFunction(member) || shadowed.has(member)) continue;
         const name = writtenMemberName(member.name);
         if (name === undefined || written.has(`${stmt.name.text}.${name}`)) continue;

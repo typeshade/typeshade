@@ -1,13 +1,19 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
-import type { Node, SourceFile } from 'typescript/ast';
+import type { CallExpression, Node, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../../core/ir/span.js';
 import { spanOf } from '../../span.js';
 import { u32T, type ShaderType } from '../../../../core/ir/types.js';
 import { fileRunTable } from '../../source-file/run-state.js';
 
+export interface WrittenOrigin {
+  readonly kind: 'written';
+  readonly node: Node;
+  readonly application?: CallExpression;
+}
+
 export type Origin =
-  | { readonly kind: 'written'; readonly node: Node }
+  | WrittenOrigin
   | { readonly kind: 'method'; readonly name: string }
   | { readonly kind: 'held'; readonly from: string };
 
@@ -18,7 +24,11 @@ interface Marks {
 
 const marks = (of: FuncDecl | Expr): Marks => of as Marks;
 
-export const originAt = (node: Node): Origin => ({ kind: 'written', node });
+export const originAt = (node: Node, application?: CallExpression): WrittenOrigin => ({
+  kind: 'written',
+  node,
+  ...(application === undefined ? {} : { application }),
+});
 
 export function setOrigin(decl: FuncDecl, origin: Origin | undefined): void {
   if (origin !== undefined) marks(decl).__origin = origin;

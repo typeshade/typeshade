@@ -22,27 +22,23 @@ const holds = (decls: string, expression: string, want: boolean, before = ''): v
   takesAsTypeScript(program(decls, expression, before), 'run', [], want ? 1 : 0);
 };
 
-const F = '(p1: f32) => f32';
-const unsupported = (why: string): string =>
-  `Cannot === ${F}: ${why}. Comparing it is not supported yet (change 0221). Compare with a ` +
-  `function declared at the top of the file.`;
-const accessor = (name: string): string =>
-  unsupported(
-    `"${name}" reads a getter or a setter, and the compiler does not compare what one gives`,
-  );
 const early = (name: string): string =>
   `"${name}" is read before its declaration. Declare it above this line.`;
 
 describe('a static accessor is not read past to another member', () => {
   const getter = `${A}class B extends A { static get m(): F { return h; } }`;
-  const refused = (decls: string, expression: string, name: string, before = ''): void => {
-    bothRefuse(program(decls, expression, before), 'TS8002', accessor(name));
-  };
   it('a getter that hides an inherited method, read in each way', () => {
-    refused(getter, 'B.m === A.m', 'B.m');
-    refused(getter, 'B.m === h', 'B.m');
-    refused(`${getter}\nclass C extends B {}`, 'C.m === A.m', 'C.m');
-    refused(getter, 'x === A.m', 'B.m', 'const x = B.m;');
+    holds(getter, 'B.m === A.m', false);
+    holds(getter, 'B.m === h', true);
+    holds(`${getter}\nclass C extends B {}`, 'C.m === h', true);
+    holds(getter, 'x === A.m', false, 'const x = B.m;');
+    holds(getter, 'x === h', true, 'const x = B.m;');
+    holds(getter, '(run2(1.) ? B.m : f) === h', true, 'const run2 = (a: f32): bool => a > 0.;');
+  });
+  it('a static field that names the member of a subclass', () => {
+    const field = `${A}class B extends A { static m: F = h; }\nclass K { static z: F = B.m; }`;
+    holds(field, 'K.z === h', true);
+    holds(field, 'K.z === A.m', false);
   });
   it('a getter that hides nothing gives its function', () => {
     const plain = 'class S { static get g(): F { return f; } }\nclass T extends S {}';
@@ -58,15 +54,20 @@ class U extends T {}`;
     holds(two, 'T.g === S.g', false);
     holds(two, 'U.g === T.g', true);
   });
-  it('a setter with no getter', () => {
-    refused(`${A}class B extends A { static set m(v: F) {} }`, 'B.m === A.m', 'B.m');
+  it('a setter with no getter gives nothing to compare', () => {
+    bothRefuse(
+      program(`${A}class B extends A { static set m(v: F) {} }`, 'B.m === A.m'),
+      'TS8035',
+      '"B.m" has a setter and no getter, so there is nothing to read. Declare "get m()" beside ' +
+        'the setter.',
+    );
   });
   it('this.m in an inherited static method', () => {
-    refused(
+    holds(
       `class A { ${M} static t(): f32 { if (this.m === h) { return 1.; } return 0.; } }
 class B extends A { static get m(): F { return h; } }`,
-      'B.t() === 1.',
-      'this.m',
+      'B.t() === 1. && A.t() === 0.',
+      true,
     );
   });
 });
@@ -98,6 +99,24 @@ class B extends A { ${M} }`,
     holds(merged, 'B.m === h', true);
     holds(merged, 'B.m === A.m', false);
     holds(`${merged}\nconst C = B.m === h;`, 'C', true);
+  });
+});
+
+describe('a static method of a mixin is one function for each application', () => {
+  const mixin =
+    'type Ctor = new (...args: any[]) => object;\n' +
+    'function Mix<T extends Ctor>(S: T) { return class extends S { static m(a: f32): f32 { return a; } }; }\n' +
+    'class P { x: f32 = 0.; static m: F = f; }\n';
+  const two = `${mixin}class B extends Mix(P) {}\nclass C extends B {}\nclass D extends Mix(P) {}`;
+  it('the one of one application is equal to itself, also held and in a subclass', () => {
+    holds(two, 'B.m === B.m', true);
+    holds(two, 'C.m === B.m', true);
+    holds(two, 'k === B.m', true, 'let k = B.m;');
+    holds(two, 'B.m === f', false);
+  });
+  it('those of two applications differ', () => {
+    holds(two, 'B.m === D.m', false);
+    holds(two, 'k === D.m', false, 'let k = C.m;');
   });
 });
 

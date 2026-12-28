@@ -81,6 +81,38 @@ describe('a struct that holds itself (#1204)', () => {
     ['through an array with a size', program('interface R { a: f32; r: array<R, 2>; }'), R_CYCLE],
     ['through an array with no size', program('interface R { a: f32; r: array<R>; }'), R_CYCLE],
     ['through an optional', program('interface R { a: f32; r: R | undefined; }'), R_CYCLE],
+    [
+      'through a union, as a class field',
+      program('class R { r: f32 | R = 1.; }', 'let r = new R(); r.r = 2.;'),
+      R_CYCLE,
+    ],
+    [
+      'through a union, in a class nothing uses',
+      program('class R { r: f32 | R = 1.; }', ''),
+      R_CYCLE,
+    ],
+    [
+      'through a union with an absent value',
+      program('class R { r: f32 | R | undefined = 1.; }', ''),
+      R_CYCLE,
+    ],
+    ['through a union, in an interface', program('interface R { a: f32; r: f32 | R; }'), R_CYCLE],
+    [
+      'through a union told apart by a field, which emitted a struct that holds itself',
+      `${H}interface A { kind: "a"; n: A | B; }\ninterface B { kind: "b"; x: f32; }\n` +
+        'export function f(a: A): f32 { return a.kind === "a" ? 1. : 2.; }\n',
+      cycle('A.n', ['A', 'A']),
+    ],
+    [
+      'through an array of a union',
+      program('class R { r: array<f32 | R, 2> = [1., 2.]; }', ''),
+      R_CYCLE,
+    ],
+    [
+      'through the unions of two classes',
+      program('class A { b: f32 | B = 1.; }\nclass B { a: f32 | A = 1.; }', ''),
+      cycle('B.a', ['A', 'B', 'A']),
+    ],
     ['as a type over an object literal', program('type R = { a: f32; r: R; };'), R_CYCLE],
     [
       'as a class with an initializer',
@@ -722,6 +754,13 @@ describe('a struct that holds itself (#1204)', () => {
       program(
         'interface Q { a: f32; }\ninterface R { q: Q; b: f32; }',
         'let r: R = { q: { a: 1. }, b: 2. }; r.b = r.q.a;',
+      ),
+    ],
+    [
+      'a class that holds a union of another class',
+      program(
+        'class Q { a: f32 = 3.; }\nclass R { r: f32 | Q = 1.; }',
+        'let r = new R(); r.r = new Q(); if (r.r instanceof Q) { r.r.a = 2.; }',
       ),
     ],
     [

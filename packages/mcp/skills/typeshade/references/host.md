@@ -530,6 +530,8 @@ Insertion order is preserved, and Map keeps the value last set for each key.
 A module's default export is its compiled program, the manifest (`Pack`), and
 `packModule(compile(source).module)` returns the same object. `typeshade/runtime` loads it and
 runs it on WebGPU or on WebGL2. The runtime entry point imports no compiler.
+In a production Vite build, a page whose files only load the program lacks its GLSL, and a read of
+`gl` or `glsl` throws. To keep it, write the word `"manifest"` in the code of a file that imports the program.
 
 ```ts
 import { createDevice } from 'typeshade/runtime'
@@ -645,7 +647,9 @@ const layout = reflect(result.module)
 - `glsl` is `{ vertex, fragment }` in GLSL ES 3.00, or `undefined` for a compute-only module or
   one that uses something GLSL has no form for (a `TS8015` warning says what).
 - `module` is the compiler's IR, always present (partial when there is an error).
-- `determinism` lists the operations whose results may differ between GPUs.
+- `determinism` lists the operations whose results may differ between GPUs. `hostDeterminism`, a
+  table that `typeshade` exports, lists the members of `typeshade/runtime` whose result differs by
+  tier on some input, such as an indirect draw whose first instance is not 0.
 - `eval(name, args)` runs a function on the CPU, in double precision; it throws when the module
   has an error.
 - `reflect(module)` returns `bindGroups[].entries[]` (`group`, `binding`, `name`, `space`,

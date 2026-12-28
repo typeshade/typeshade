@@ -2,6 +2,7 @@
 
 import { writtenLine } from './written-context.js';
 import type { SourceFile } from 'typescript/ast';
+import { shownName } from '../../core/ir/marked-names.js';
 import type { Expr, FuncDecl, ModuleDecl } from '../../core/ir/nodes.js';
 import type { SourceSpan } from '../../core/ir/span.js';
 import { sourceSpanOf } from '../../core/ir/span.js';
@@ -123,7 +124,7 @@ class Wording {
   }
 
   private local(ir: string): string {
-    return this.names.locals.get(ir) ?? ir;
+    return shownName(this.names.locals.get(ir) ?? ir);
   }
 
   private value(ir: string): string {

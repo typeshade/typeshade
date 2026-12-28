@@ -9,20 +9,20 @@ import {
   isPropertyAccessExpression,
   isPropertyDeclaration,
 } from 'typescript/ast/is';
+import { classNamed, staticBodies } from '../class-names/static-chain.js';
+import { nearestIn } from '../class-names/static-member.js';
 import { namespaceMemberOf } from '../file-function.js';
 import { isUse } from '../link/identifiers.js';
 import { declarationOf } from '../lower/closures.js';
-import { staticMemberOf, type ConstantSite } from './reference.js';
+import type { ConstantSite } from './reference.js';
 
 function readsStatic(at: Node, field: PropertyDeclaration, name: string): boolean {
   if (!isPropertyAccessExpression(at) || at.name.text !== name) return false;
   const on = at.expression;
   if (on.kind === SyntaxKind.ThisKeyword || on.kind === SyntaxKind.SuperKeyword) return true;
-  if (!isIdentifier(on)) return false;
-  const root = declarationOf(on);
-  return (
-    root !== undefined && isClassDeclaration(root) && staticMemberOf(root, name)?.member === field
-  );
+  const cls = classNamed(on);
+  if (cls === undefined || !isClassDeclaration(cls)) return false;
+  return nearestIn(staticBodies(cls), name)?.declared.includes(field) === true;
 }
 
 export function isReadIn(sourceFile: SourceFile, decl: ConstantSite): boolean {

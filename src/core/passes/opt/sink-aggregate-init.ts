@@ -30,7 +30,7 @@ export function sinkAggregateInit(m: ModuleDecl): ModuleDecl {
         branch = out[i + 1]!;
       if (
         decl.s !== 'var' ||
-        decl.init?.op !== 'varref' ||
+        (decl.init?.op !== 'varref' && decl.init?.op !== 'param') ||
         (decl.type.kind !== 'struct' && decl.type.kind !== 'array') ||
         decl.init.name === decl.name ||
         branch.s !== 'if' ||

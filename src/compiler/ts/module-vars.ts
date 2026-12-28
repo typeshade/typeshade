@@ -9,12 +9,11 @@ import {
   isArrowFunction,
   isFunctionExpression,
   isIdentifier,
-  isPropertyDeclaration,
   isTypeReferenceNode,
   isVariableDeclaration,
   isVariableStatement,
 } from 'typescript/ast/is';
-import type { ModuleVarDecl, OverrideDecl, StructDecl } from '../../core/ir/nodes.js';
+import type { ModuleVarDecl, OverrideDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { structT } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
@@ -50,8 +49,10 @@ import { staticConstName } from './static-const-name.js';
 import { writtenStaticFields } from './class-names.js';
 import { emittedMemberName, writtenMemberName } from './class-names/member-names.js';
 import { holdsFunction } from './class-names/method-shape.js';
-import { isStaticMember } from './class-names/member-modifiers.js';
+import { staticFieldsOf } from './class-names/own-static-fields.js';
 import { namedClassesOf, shadowedStaticFields } from './class-names/static-fields.js';
+import { setModuleClasses } from './context/class-tables.js';
+import type { CollectedStruct } from './struct-model.js';
 import type { ScopedConst } from './lower/function-signature/workgroup.js';
 import { refuseOptionalAt, type StructLookup } from './optional.js';
 import type { VarSite } from './module-vars/var-site.js';
@@ -123,7 +124,7 @@ export function collectModuleVars(
   diagnostics: TsCompilerDiagnostic[],
   symbols?: DeclaredSymbolSink,
   consts: readonly ScopedConst[] = [],
-  structs: readonly StructDecl[] = [],
+  structs: readonly CollectedStruct[] = [],
   overrides: readonly OverrideDecl[] = [],
 ): ModuleVarDecl[] {
   const out: ModuleVarDecl[] = [];
@@ -135,7 +136,7 @@ export function collectModuleVars(
       { type: override.type, default: override.default },
     ]),
   );
-  scope.setStructs(structs);
+  setModuleClasses(scope, structs);
   structsHere = (n) => scope.structByName(n);
   for (const refused of refusedModuleNames(sourceFile)) {
     refusedDeclarationsOf(scope.calleeTable()).add(refused);
@@ -155,8 +156,7 @@ export function collectModuleVars(
   const writtenStatics = writtenStaticFields(sourceFile);
   for (const { cls, name: owner, emitted } of namedClassesOf(sourceFile)) {
     scope.setSite(cls);
-    for (const member of cls.members) {
-      if (!isPropertyDeclaration(member) || !isStaticMember(member)) continue;
+    for (const member of staticFieldsOf(cls)) {
       if (holdsFunction(member) || shadowedStaticFields(cls).has(member)) continue;
       const written = writtenMemberName(member.name);
       if (written === undefined || !writtenStatics.has(`${owner}.${written}`)) continue;
