@@ -98,6 +98,12 @@ describe('a struct that holds itself (#1204)', () => {
     ],
     ['through a union, in an interface', program('interface R { a: f32; r: f32 | R; }'), R_CYCLE],
     [
+      'through a union told apart by a field, which emitted a struct that holds itself',
+      `${H}interface A { kind: "a"; n: A | B; }\ninterface B { kind: "b"; x: f32; }\n` +
+        'export function f(a: A): f32 { return a.kind === "a" ? 1. : 2.; }\n',
+      cycle('A.n', ['A', 'A']),
+    ],
+    [
       'through an array of a union',
       program('class R { r: array<f32 | R, 2> = [1., 2.]; }', ''),
       R_CYCLE,
@@ -748,6 +754,13 @@ describe('a struct that holds itself (#1204)', () => {
       program(
         'interface Q { a: f32; }\ninterface R { q: Q; b: f32; }',
         'let r: R = { q: { a: 1. }, b: 2. }; r.b = r.q.a;',
+      ),
+    ],
+    [
+      'a class that holds a union of another class',
+      program(
+        'class Q { a: f32 = 3.; }\nclass R { r: f32 | Q = 1.; }',
+        'let r = new R(); r.r = new Q(); if (r.r instanceof Q) { r.r.a = 2.; }',
       ),
     ],
     [
