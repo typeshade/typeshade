@@ -1,5 +1,6 @@
 // Why: the emitted object is `self_`, not `self`: Tint refuses `self`, a WGSL reserved word.
 
+import { originAt, setOrigin } from '../function-values/identity/origin.js';
 import { TS_CODES } from '../codes.js';
 import { attributeNameOf } from '../attribute.js';
 import { misplacedAttribute } from '../builtin-check.js';
@@ -235,6 +236,7 @@ export function collectClassFunctions(
           body: [],
         };
         (stub as { span?: SourceSpan }).span = spanOf(sourceFile, memberSiteOf(method));
+        setOrigin(stub, originAt(method));
         (stub as { nameSpan?: SourceSpan }).nameSpan = spanOf(sourceFile, memberNameOf(method));
         const copied =
           half === undefined &&
