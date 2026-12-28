@@ -1,6 +1,7 @@
 import type { TsCompilerDiagnostic } from '../../compiler/ts/diagnostic.js';
 import type { ImportHooks } from '../../compiler/ts/link.js';
 import {
+  againAfterRestart,
   CompilerNotInitialized,
   type CompilerStop,
 } from '../../compiler/ts/program/not-initialized.js';
@@ -30,8 +31,10 @@ export function analyseWritten(
   imports: ImportHooks | undefined,
 ): WrittenAnalysis | undefined {
   try {
-    return againOnLoss(() =>
-      compileTsProgram(text, { fileName, requireDirective: true, emit: false, ...imports }),
+    return againAfterRestart(() =>
+      againOnLoss(() =>
+        compileTsProgram(text, { fileName, requireDirective: true, emit: false, ...imports }),
+      ),
     );
   } catch (error) {
     if (hostHasNoCompiler(error)) throw error;
