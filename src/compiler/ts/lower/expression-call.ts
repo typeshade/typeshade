@@ -69,6 +69,7 @@ import { crossedClampAsMinMax } from './expression-call/crossed-clamp.js';
 import { isConsoleMethod } from '../../../core/console.js';
 import { BIT_CALLS, TEXTURE_CALLS } from '../builtin-names.js';
 import { numberPredicateSentence } from '../unknown-sentences.js';
+import { own } from '../own-row.js';
 import { pushDiag } from './push-diag.js';
 import { lowerTextureCall } from './expression-call/texture-call.js';
 import { lowerBitBuiltinCall } from './expression-call/bit-builtins.js';
@@ -442,12 +443,11 @@ export function lowerCall(
       }
       return lowerWorkgroupUniformLoad(loaded, node, sourceFile, scope, diagnostics);
     }
-    if (SCALAR_CAST[name]) return lowerScalarCastCall(name, node, sourceFile, scope, diagnostics);
-    const matCtor = MAT_CTOR[name];
-    if (matCtor !== undefined) {
-      return lowerMatrixCtor(matCtor, node, sourceFile, scope, diagnostics);
-    }
-    ctor = VEC_CTOR[name];
+    if (own(SCALAR_CAST, name))
+      return lowerScalarCastCall(name, node, sourceFile, scope, diagnostics);
+    const matCtor = own(MAT_CTOR, name);
+    if (matCtor) return lowerMatrixCtor(matCtor, node, sourceFile, scope, diagnostics);
+    ctor = own(VEC_CTOR, name);
     ctorName = name;
     if (!ctor) {
       const internalOp = internalOpOf(name);
