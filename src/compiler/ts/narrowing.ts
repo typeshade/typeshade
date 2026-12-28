@@ -67,6 +67,7 @@ import { assignedNames, pathText, rootOf, skipParens } from './narrowing/paths.j
 import { isAccessor, storesAt } from './narrowing/clearing.js';
 import { declarePattern } from './narrowing/declare-pattern.js';
 import { takesCleared } from './narrowing/list-targets.js';
+import { jumpTargets } from './narrowing/jump-targets.js';
 import { factsOf } from './narrowing/facts.js';
 import { writingMethods } from './narrowing/writing-methods.js';
 import { fileRunTable } from './source-file/run-state.js';
@@ -75,7 +76,6 @@ import {
   clearUnder,
   join,
   joinAll,
-  equal,
   set,
   apply,
   afterStores,
@@ -83,7 +83,6 @@ import {
   type Narrowing,
   NO_FACTS,
   type Facts,
-  type Target,
   type Tracked,
   type State,
 } from './narrowing/state.js';
@@ -123,7 +122,7 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
       if (isIdentifier(p.name)) own.set(p.name.text, { name: p.name.text, isConst: false });
       else declarePattern(p.name, own, false);
     }
-    const targets: Target[] = [];
+    const { find: findTarget, within, loop } = jumpTargets();
 
     const resolve = (name: string): Tracked | null => {
       for (let i = scopes.length - 1; i >= 0; i--) {
@@ -332,44 +331,6 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
       return after;
     };
 
-    const target = (label: string | undefined, loop: boolean): Target => ({
-      label,
-      loop,
-      breaks: [],
-      continues: [],
-    });
-
-    const findTarget = (label: string | undefined, isContinue: boolean): Target | undefined => {
-      for (let i = targets.length - 1; i >= 0; i--) {
-        const t = targets[i]!;
-        if (label !== undefined ? t.label === label : isContinue ? t.loop : true) {
-          if (isContinue && !t.loop) continue;
-          return t;
-        }
-      }
-      return undefined;
-    };
-
-    const loop = (
-      label: string | undefined,
-      entry: State,
-      run: (head: State, t: Target) => { back: State; exit: State },
-    ): State => {
-      let head: State = entry;
-      let exit: State = null;
-      for (let round = 0; round < 3; round++) {
-        const t = target(label, true);
-        targets.push(t);
-        const r = run(head, t);
-        targets.pop();
-        exit = joinAll([r.exit, ...t.breaks]);
-        const next = joinAll([entry, r.back, ...t.continues]);
-        if (equal(next, head)) break;
-        head = next;
-      }
-      return exit;
-    };
-
     const stmt = (st: Statement, s: State, label?: string): State => {
       if (s === null) return null;
       if (isVariableStatement(st)) return declareList(st.declarationList, s);
@@ -401,11 +362,7 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
       if (isLabeledStatement(st)) {
         const inner = st.statement;
         if (isIterationStatement(inner, false)) return stmt(inner, s, st.label.text);
-        const t = target(st.label.text, false);
-        targets.push(t);
-        const after = stmt(inner, s);
-        targets.pop();
-        return joinAll([after, ...t.breaks]);
+        return within(st.label.text, () => stmt(inner, s));
       }
       if (isWhileStatement(st)) {
         return loop(label, s, (head) => {
@@ -456,22 +413,21 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
       }
       if (isSwitchStatement(st)) {
         const head = expr(st.expression, s);
-        const t = target(label, false);
-        targets.push(t);
-        scopes.push(new Map());
-        let fall: State = null;
-        let hasDefault = false;
-        for (const clause of st.caseBlock.clauses) {
-          if (isDefaultClause(clause)) hasDefault = true;
-          else expr(clause.expression, head);
-          let at = join(head, fall);
-          hoist(clause.statements);
-          for (const inner of clause.statements) at = stmt(inner, at);
-          fall = at;
-        }
-        scopes.pop();
-        targets.pop();
-        return joinAll([fall, ...t.breaks, hasDefault ? null : head]);
+        return within(label, () => {
+          scopes.push(new Map());
+          let fall: State = null;
+          let hasDefault = false;
+          for (const clause of st.caseBlock.clauses) {
+            if (isDefaultClause(clause)) hasDefault = true;
+            else expr(clause.expression, head);
+            let at = join(head, fall);
+            hoist(clause.statements);
+            for (const inner of clause.statements) at = stmt(inner, at);
+            fall = at;
+          }
+          scopes.pop();
+          return hasDefault ? fall : join(fall, head);
+        });
       }
       if (isFunctionDeclaration(st)) {
         closure(st, s);
