@@ -58,7 +58,12 @@ import {
   withPlannerExecutor,
   type BundleEntry,
 } from './vite-planner.js';
-import { holdsEveryPart, writesOneFile, type BuildConfig } from './vite-build-kind.js';
+import {
+  holdsEveryPart,
+  configOfEnvironment,
+  writesOneFile,
+  type BuildConfig,
+} from './vite-build-kind.js';
 import { partsPlugin, shipsParts } from './vite-parts.js';
 
 interface Compiled {
@@ -243,7 +248,12 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
     options(input) {
       const everyPart = holdsEveryPart(this, Boolean(built?.build?.ssr));
       if (dev || everyPart || !shipsParts(packageSources, moduleUrl)) return null;
-      const parts = partsPlugin(packageSources, moduleUrl, writesOneFile(input.output, built));
+      const own = configOfEnvironment(this, built);
+      const parts = partsPlugin(packageSources, moduleUrl, {
+        oneFile: writesOneFile(input.output, own),
+        library: Boolean(own?.build?.lib) && own?.isWorker !== true,
+        shakes: (input as { readonly treeshake?: unknown }).treeshake !== false,
+      });
       return { ...input, plugins: [input.plugins, parts] };
     },
     buildStart() {

@@ -2,7 +2,7 @@ import { describe } from '../core/host-entry.js';
 import { makeResident, type ZeroedElement } from '../core/resident.js';
 import { defaultDevice } from './default-device.js';
 import type { array as HostArray } from './host-types.js';
-import './parts/arrays.js';
+import { install as installArrays } from './parts/arrays.js';
 import { globalRegion } from './region.js';
 import {
   makeBuffer,
@@ -13,6 +13,8 @@ import {
   type Some,
   type ZeroedBufferElement,
 } from './resource.js';
+
+installArrays();
 
 /**
  * A host value of an array with no size, or the function that makes a storage array (change

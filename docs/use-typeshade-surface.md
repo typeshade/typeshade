@@ -13321,7 +13321,7 @@ const program = device.load(brick, { console: true }); // recorded, though the b
   held to its size ceiling in CI. The writers' rename of a function named like a builtin (§10) and the
   two lists of names it reads are about 2 KB of that.
 
-**The parts of a production build.** `vite build` with the plugin gives a page only the features of a device that its files can use (change 0220, Rule 11.11). The host writes no import for one. The plugin reads the JavaScript of each module of the bundle, after every other plugin has made it: the host's TypeScript, a package, a virtual module, a compiled component or other file, an inline module script of `index.html`. A module that holds one of these words, as a name, a member, a key, in a string or in a comment that is still there, brings its part:
+**The parts of a production build.** `vite build` with the plugin gives a page only the features of a device that its files can use (change 0220, Rule 11.11). The host writes no import for one. The plugin reads the JavaScript of each module of the bundle, after every other plugin has made it: the host's TypeScript, a package, a virtual module, a compiled component or other file, an inline module script of `index.html`. A module that holds one of these words, as a name, a member, a key, in a string or in a comment that is still there, asks for its part:
 
 | The word                 | The part                                  |
 | ------------------------ | ----------------------------------------- |
@@ -13336,13 +13336,44 @@ The host writes no `callKernel`: the generated code of a shader module, of `type
 and of `typeshade/random` holds it where it calls a kernel function, whose result can be a `Buffer`. That generated code
 brings no other part.
 
+**Which page gets the part.** The build follows `import` and `import()` from each entry. An entry
+reaches a file through either one. Two entries that reach one file are in one group, and so are
+two entries that a third one joins to it. A device can pass between the entries of a group. A file
+of this package and a helper of the bundler join no entries: a device or a texture of this package
+comes only to a file that imports the runtime, and such a file gets its parts.
+
+For a file that holds a word, the build reads three cases. A load is an entry, or an `import()`,
+with each file that it takes through `import`.
+
+- No entry of the group reaches the runtime. The build leaves the part out.
+- Each load that brings the file also brings the runtime. The part comes with the file.
+- Some load brings the file and not the runtime. The part comes with the files of the group that
+  import the runtime, and not with the file. This is the case of a file that two pages share, and
+  of a page that loads the runtime later with `import()`. A file imports the runtime by a
+  `typeshade` name of the package, or by a relative or absolute path into the package. A generated
+  module of a shader is such a file.
+
+A file keeps its part, with the runtime or without it, in three cases:
+
+- An entry of the group takes the runtime through a file that imports it by another name (an
+  alias, a `require`), or through a file that imports it and exports it again. Each word file of
+  the group then keeps its part.
+- The build has `treeshake: false`.
+- The build is a library build (`build.lib`). Its consumer joins the entries. Rollup drops a part
+  that nothing in the build can read.
+
+A device that passes between entries of two groups does not count. Such entries pass it through
+`window`, through a chunk that a page loads by its URL, or in a consumer that joins the entries of
+a build without `build.lib`. The entry that does not load the runtime then gets no part, and its
+call is the `TypeError` below.
+
 A page that computes the name, as in `device['fu' + 'se']`, holds no such word. The call is then a `TypeError`, and `device.fuse()` rejects with it:
 
 ```
-Device #1.fuse(): the build holds no code for this. Write the name "fuse" in a file of the page, so that the build includes it.
+Device #1.fuse(): the build holds no code for this. Write the name "fuse" in a file that imports typeshade/runtime, so that the build includes it.
 ```
 
-Write the word in a file of the page, for example in a list of strings. A script from outside the bundle is not read: a classic script, a file of `public/`, a script of another server. A page that gives such a script its device writes the word of each feature the script uses. `vite dev`, a server build, a page built without the plugin and a worker whose `worker.plugins` leaves the plugin out hold every part. So do a build with Rolldown (Vite 8), not supported yet, a build whose Vite config is bundled with the plugin inside, and a build whose bundler does not take the plugin that `typeshade()` adds in its `options` hook. A library build that keeps `typeshade` external imports no part; the build of the page that uses the library reads its modules.
+Write the word in a file that imports `typeshade/runtime`, for example in a list of strings. A script from outside the bundle is not read: a classic script, a file of `public/`, a script of another server. A page that gives such a script its device writes the word of each feature the script uses. `vite dev`, a server build, a page built without the plugin and a worker whose `worker.plugins` leaves the plugin out hold every part. So do a build with Rolldown (Vite 8), not supported yet, a build whose Vite config is bundled with the plugin inside, and a build whose bundler does not take the plugin that `typeshade()` adds in its `options` hook. A library build that keeps `typeshade` external holds no part; the build of the page that uses the library reads its modules.
 
 **The fuse scope.** `device.fuse()` needs no registration import (change 0085, Rule 11.11), and a page that names `fuse` holds its recorder. The body runs synchronously. Its queued plan loads a package-owned executor automatically. `typeshade/fuse` retains the named `fuse` API for default-owner scopes and the types `FuseScope` and `FuseReport` (§71); existing registration-only imports remain accepted. The package root and `typeshade/runtime` export no named `fuse`. Production bundlers may create a deferred local chunk or inline the executor. Deploy every emitted asset for offline use and strict CSP. No compiler, external package, `eval` or `Function` is added to these assets; CI checks each chunk and records initial and aggregate sizes separately.
 
