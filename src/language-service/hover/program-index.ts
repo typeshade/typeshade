@@ -12,6 +12,8 @@ import type { ProgramView } from '../session/program-view.js';
 import { linkedCompileOf, type CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import type { DeclaredSymbol } from '../../compiler/ts/symbols.js';
 import { patternText } from '../../compiler/ts/lower/function-signature/pattern-parameter.js';
+import { marked } from '../projection/shown-types.js';
+import { isHiddenIn } from './library-type.js';
 import { nodeAt } from './node-at.js';
 import type { HoverProgram, StructNames } from './types.js';
 import { spellShaderType, withDeclaredName } from './spell-type.js';
@@ -139,12 +141,14 @@ export function structNamesOf(
   sourceFile: SourceFile,
   view: ProgramView,
 ): StructNames {
-  return (name) => {
+  const written = (name: string): string => {
     const decl = programIndexOf(program).structs.get(name);
     if (decl === undefined) return name;
     const imported = importNamesOf(view, sourceFile).get(decl.place);
     return withDeclaredName(name, decl.emitted, imported ?? decl.written);
   };
+  const library = (name: string): string => (isHiddenIn(sourceFile, name) ? marked(name) : name);
+  return Object.assign(written, { library });
 }
 
 export function writtenParams(

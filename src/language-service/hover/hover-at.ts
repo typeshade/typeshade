@@ -22,6 +22,7 @@ import {
   type GenericCall,
   type GenericCallContext,
 } from './generic-call.js';
+import { namesLibraryType } from './library-type.js';
 import { earlyHoverName } from './early-name.js';
 import { entryLocationLines } from './entry-location-lines.js';
 import { isFlattenedConstant, writtenNameLine } from './flattened-constant.js';
@@ -45,7 +46,9 @@ export function getHover(
   const sourceFile = view.sourceFile(uri);
   if (sourceFile === undefined) return undefined;
   const node = touchingNodeAtPosition(sourceFile, offset);
-  const early = earlyHoverName(sourceFile, node, offset);
+  const early = earlyHoverName(sourceFile, node, offset, (name) =>
+    namesLibraryType(view, sourceFile, name),
+  );
   if (early !== undefined) {
     return {
       contents: renderHoverName(early.name),

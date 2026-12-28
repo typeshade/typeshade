@@ -25,7 +25,11 @@ export {
   mapLoweredExpressions,
 } from './symbols/lowered-expressions.js';
 export type { LoweredExpression } from './symbols/lowered-expressions.js';
-export { recordInferredReturn, inferredReturnAt } from './symbols/inferred-returns.js';
+export {
+  recordInferredReturn,
+  inferredReturnAt,
+  mapInferredReturns,
+} from './symbols/inferred-returns.js';
 export { recordDeclaration } from './symbols/declared.js';
 export type {
   DeclaredSymbolKind,
