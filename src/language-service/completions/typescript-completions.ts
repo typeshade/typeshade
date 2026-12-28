@@ -1,6 +1,7 @@
 import { SymbolFlags } from 'typescript/sync';
 import type { CompletionEntry } from 'typescript/sync';
 import { ambientDeclarationsOf } from '../hover/ambient-declarations.js';
+import { isHiddenIn } from '../hover/library-type.js';
 import type { Node, SourceFile } from 'typescript/ast';
 import {
   isExpressionWithTypeArguments,
@@ -80,6 +81,7 @@ function typeScriptCompletions(
 }
 
 function declaresValue(view: ProgramView, sourceFile: SourceFile, name: string): boolean {
+  if (!isHiddenIn(sourceFile, name)) return false;
   const value = view.checker.resolveName(name, SymbolFlags.Value, sourceFile, false);
   return value !== undefined && ambientDeclarationsOf(view, value) === undefined;
 }

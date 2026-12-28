@@ -32,8 +32,8 @@ describe.each(['array', 'Map'])('a type and a value that are both named %s', (n)
       7,
     ],
     [
-      'a namespace that merges with a class',
-      `namespace ${n} { export const K: i32 = 3; }\nclass ${n} { q: i32 = 1; }`,
+      'a class that merges with a namespace',
+      `class ${n} { q: i32 = 1; }\nnamespace ${n} { export const K: i32 = 3; }`,
       `v.q + ${n}.K`,
       { q: 4 },
       7,
