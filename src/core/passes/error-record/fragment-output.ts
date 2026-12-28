@@ -3,6 +3,7 @@ import { ioAttrOf, retIoAttrOf } from '../../ir/entry-io.js';
 import { u32T } from '../../ir/types.js';
 import { UnsupportedFeatureError } from '../../backend.js';
 import { ERROR_NAMES } from './names.js';
+import { markMade } from '../../ir/made.js';
 
 export const ERROR_LOCATION = 1;
 
@@ -74,12 +75,12 @@ export function fragmentOutput(
   void _a;
   void _b;
   return {
-    helper: {
+    helper: markMade({
       name,
       params: f.params.map((p) => ({ name: p.name, type: p.type })),
       ret: f.ret,
       body,
-    },
+    }),
     entry: {
       ...rest,
       ret: { kind: 'struct', name: struct.name },

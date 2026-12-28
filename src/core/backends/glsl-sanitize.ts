@@ -54,10 +54,14 @@ export const isGlslReserved = (name: string): boolean => GLSL_RESERVED.has(name)
  *  the fresh names avoid every name the plan gives a declaration. Identity for a module with no
  *  such local. Module-scope names, struct fields and entry parameters are the plan's, and are
  *  spelled before this runs (`spellModule`). */
-export function sanitizeReservedIdents(m: ModuleDecl, plan: TargetSpellings): ModuleDecl {
+export function sanitizeReservedIdents(
+  m: ModuleDecl,
+  plan: TargetSpellings,
+  addedBindings: ReadonlySet<string> = new Set(),
+): ModuleDecl {
   return sanitizeVariableNames(
     m,
-    (name) => unspellable('glsl', name),
+    (name) => unspellable('glsl', name) || addedBindings.has(name),
     plannedNames(plan),
     GLSL_CALLABLE_NAMES,
   );

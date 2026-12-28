@@ -40,6 +40,7 @@ import { padUniformArrays } from '../passes/uniform-layout.js';
 import { renamePredeclaredFunctions } from '../passes/rename-predeclared.js';
 import { flatIntegerVaryings } from '../passes/varying-interpolate.js';
 import { sanitizeVariableNames } from '../passes/variable-names.js';
+import { renameMadeFunctions } from '../emit/spelled-module.js';
 import { plannedNames, spellingsOf } from '../spelling-plan.js';
 import { unspellable, WGSL_PREDECLARED } from '../reserved-words.js';
 import { typeConstantFloats } from './wgsl/typed-constants.js';
@@ -124,17 +125,19 @@ export const wgslBackend: Backend = {
     const body = withPointerParams(wgslBackend, f, () => emitBody(f.body, 1, wgslBackend, parens));
     return `${attrs}fn ${f.name}(${params})${ret} {\n${body}\n}`;
   },
-  preOptimize: (m) =>
-    flatIntegerVaryings(
+  preOptimize: (m) => {
+    const { wgsl, addedBindings } = spellingsOf(m);
+    return flatIntegerVaryings(
       padUniformArrays(
         sanitizeVariableNames(
           m,
-          (name) => unspellable('wgsl', name),
-          plannedNames(spellingsOf(m).wgsl),
+          (name) => unspellable('wgsl', name) || addedBindings.has(name),
+          plannedNames(wgsl),
           WGSL_PREDECLARED,
         ),
       ),
-    ),
+    );
+  },
   optimize: (m) => fixpoint(m),
   postLower: (m) =>
     typeConstantFloats(
@@ -215,10 +218,13 @@ export const emitFunc = (f: FuncDecl): string => wgslBackend.emitFunc(f);
  *  set when the declarations form a module. */
 export function emitFuncs(funcs: readonly FuncDecl[]): string {
   funcs = funcs.filter((f) => f.kernel !== true);
-  const renamed = renamePredeclaredFunctions(
-    { consts: [], structs: [], bindings: [], funcs: [...funcs] },
-    'wgsl',
-  );
+  const given: ModuleDecl = { consts: [], structs: [], bindings: [], funcs: [...funcs] };
+  const { addedBindings } = spellingsOf(given);
+  const predeclared = renamePredeclaredFunctions(given, 'wgsl');
+  const renamed =
+    addedBindings.size === 0
+      ? predeclared
+      : sanitizeVariableNames(predeclared, (name) => addedBindings.has(name), new Set());
   const lowered = typeConstantFloats(
     pointerSpaces(
       returnInto(
@@ -238,7 +244,9 @@ export function emitFuncs(funcs: readonly FuncDecl[]): string {
       ),
     ),
   );
-  return lowered.funcs.map((f) => wgslBackend.emitFunc(f)).join('\n\n');
+  return renameMadeFunctions(lowered, undefined, 'wgsl', 'declarations and callers')
+    .funcs.map((f) => wgslBackend.emitFunc(f))
+    .join('\n\n');
 }
 
 /** Alias of {@link emitFuncs}.

@@ -20,6 +20,7 @@ import { expansionPays, nodeCount } from './expansion-gain.js';
 import { scalarizeLocals } from './scalarize-locals.js';
 import { outlineRegions } from './outline-regions.js';
 import { connectLocalCalls } from './connect-local-calls.js';
+import { markMade } from '../ir/made.js';
 
 export function restructureCalls(m: ModuleDecl): ModuleDecl {
   if (!m.funcs.some((f) => stageOf(f) !== undefined) || m.funcs.some((f) => bodyHasRaw(f.body)))
@@ -187,7 +188,7 @@ export function restructureCalls(m: ModuleDecl): ModuleDecl {
         children.map((c) => c.expr),
       ).body,
     );
-    const draft: FuncDecl = { name: fresh('fused'), params, ret: root.ret, body };
+    const draft = markMade({ name: fresh('fused'), params, ret: root.ret, body });
     const scope = { ...m, funcs: [...m.funcs, ...created, draft] };
     const optimized = (expandLoopsWithLocals: boolean): FuncDecl => {
       const scalar = scalarizeLocals(draft, scope, fresh, expandLoopsWithLocals);
