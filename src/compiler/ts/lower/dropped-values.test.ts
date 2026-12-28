@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { emitModuleAt } from '../../../core/backends/wgsl.js';
 import { bothTake } from '../../../testing/both-halves.js';
 import { takesAsTypeScript, typescriptValue } from '../../../testing/typescript-value.js';
 
@@ -63,6 +64,21 @@ function md(q: i32 = ar(2.).length): i32 { return q; }
 export function t(x: f32): f32 { n = 0.; const z = new Z(); return f32(z.k + md() + md(1)) + n * 10.; }`,
       127,
     );
+  });
+
+  it('passes the index that runs, and not an array of atomics', () => {
+    const { wgsl, module } = bothTake(`"use typeshade";
+declare const cs: storage<array<array<atomic<u32>, 4>, 2>, "read_write">;
+declare const out: storage<f32[], "read_write">;
+let n: f32 = 0.;
+function at(): i32 { n += 1.; return 1; }
+@compute([1]) export function main(id: builtin<"global_invocation_id">): void {
+  const l = f32(cs[at()].length);
+  out[id.x] = l + n;
+}
+`).result;
+    expect(wgsl).not.toContain('length_after');
+    expect(emitModuleAt(module!, 'O0')).toMatch(/fn length_after\(a0: i32\) -> i32/);
   });
 
   it('stays a number for an array that no call gives', () => {

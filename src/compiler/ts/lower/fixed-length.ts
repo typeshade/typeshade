@@ -32,27 +32,28 @@ export function readFixedLength(type: ArrayType, scope: LoweringScope): Expr | u
     : lengthRead((as) => fixedLengthOf(type, as, scope)!);
 }
 
+function partsThatRun(object: Expr, scope: LoweringScope): readonly Expr[] {
+  if (!scope.runsCode(object)) return [];
+  if (object.op === 'member') return partsThatRun(object.base, scope);
+  if (object.op !== 'index') return [object];
+  return [object.base, object.idx].flatMap((part) => partsThatRun(part, scope));
+}
+
 export function lengthAfter(object: Expr, length: Expr, scope: LoweringScope): Expr {
-  const { type } = object;
+  const args = partsThatRun(object, scope);
   const built = scope.buildFunction(
-    `length|${typeKey(type)}`,
+    ['length', typeKey(object.type), ...args.map((a) => typeKey(a.type))].join('|'),
     'length_after',
-    authorTypeText(type),
+    authorTypeText(object.type),
     [],
     (name) => ({
       name,
-      params: [{ name: 'xs', type }],
+      params: args.map(({ type }, i) => ({ name: `a${String(i)}`, type })),
       ret: length.type,
       body: [{ s: 'return', expr: length }],
     }),
   );
   if (built === undefined) throw new Error('the length of an array needs no capture');
-  const read: Expr = {
-    op: 'call',
-    type: built.ret,
-    fn: built.name,
-    args: [object],
-    declRef: built,
-  };
+  const read: Expr = { op: 'call', type: built.ret, fn: built.name, args, declRef: built };
   return lengthRead((as) => (as === 'i32' ? read : (lowerScalarCast(as, read) as Expr)));
 }
