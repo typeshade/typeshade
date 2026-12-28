@@ -1,6 +1,7 @@
 import type { Stmt } from '../../../core/ir/nodes.js';
 import { cloneIr } from '../context.js';
 import { countingLoop, withStep } from './step-in-body.js';
+import { choosesLateCall } from './late-step.js';
 import { refuseHostInUpdate, testedInOrder } from './loop-condition.js';
 import { fresh } from './names.js';
 import { acts, pendingIn, pendingInAll } from './pending.js';
@@ -31,7 +32,7 @@ export function seqLoop(
   const loop = testedInOrder(s, fn);
   const body = seqBody(loop.body);
   const step = stepOf(s.update, fn);
-  if (step.length === 1) {
+  if (step.length === 1 && !choosesLateCall(s.update, fn.writes)) {
     out.push({ ...loop, init, update: step[0]!, body });
     return;
   }

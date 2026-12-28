@@ -1,6 +1,7 @@
 import type { Expr, FuncDecl, Stmt } from '../../ir/nodes.js';
 import type { ShaderType } from '../../ir/types.js';
 import type { SourceSpan } from '../../ir/span.js';
+import type { FnWrites } from '../effects.js';
 
 export type ForStmt = Stmt & { s: 'for' };
 
@@ -187,7 +188,7 @@ export interface TreeLoop {
 
 export interface Ctx {
   readonly byName: ReadonlyMap<string, FuncDecl>;
-  readonly writes: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly writes: FnWrites;
   readonly hosts: ReadonlySet<string>;
   readonly moduleNames: ReadonlySet<string>;
   readonly workgroup: ReadonlySet<string>;

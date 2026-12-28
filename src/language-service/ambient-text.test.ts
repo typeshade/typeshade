@@ -6,15 +6,15 @@ const sha256 = (text: string): string => createHash('sha256').update(text).diges
 
 describe('ambient library text', () => {
   it('keeps SHADE_DTS byte-identical', () => {
-    expect(SHADE_DTS.length).toBe(833862);
+    expect(SHADE_DTS.length).toBe(834653);
     expect(sha256(SHADE_DTS)).toBe(
-      'f7416418564484180c32bdaabd79abdc74b0ca6989197573e7aead2cbeae8302',
+      '3ccd45e220ec0e5fc95ebb8eefeeb77f4c69bcc0fff464d316982c7dce5a5331',
     );
   });
 
   it('keeps the exported name lists identical', () => {
     expect(sha256(JSON.stringify([WGSL_BUILTIN_NAMES, ATTRIBUTE_NAMES]))).toBe(
-      '776423329ab304365e488c384b8539a146a715b2b09182279aa60a64eff4418e',
+      '3ed922cef58ba60c44597e5d9c05a2d99e8c5314c4e32ffe00654c6fe28ef1b4',
     );
   });
 });

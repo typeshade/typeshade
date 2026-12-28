@@ -78,6 +78,9 @@ export function sameMistakeSpans(
   if (code === 2304 && error.code === TS_CODES.ATTRIBUTE_NAME) {
     return sameUtilityOptionsMistake(context, diagnostic, error);
   }
+  if (code === 2347 || code === 2348) {
+    return diagnostic.span.start === error.span.start && within(error.span, diagnostic.span);
+  }
   if (code === 2391) return sameFunctionWithNoBody(context, diagnostic, error);
   const ofParameter = sameTypeParameterMistake(context, diagnostic, error);
   if (ofParameter !== undefined) return ofParameter;

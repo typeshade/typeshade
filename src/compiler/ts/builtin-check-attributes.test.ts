@@ -3,7 +3,7 @@ import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 const USE = '"use typeshade"\n';
 const SUPPORTED =
-  'Supported attributes: @vertex, @fragment, @compute, @workgroup_size, @builtin, @location, @interpolate, @invariant, @blend_src.';
+  'Supported attributes: @vertex, @fragment, @compute, @workgroup_size, @builtin, @location, @interpolate, @invariant, @blend_src, @pure.';
 const GROUP_REMEDY =
   "is WGSL's attribute, and is not applied: write the group as a type, " +
   '"declare const obj: group<1, uniform<Obj>>". reflect() reports the group and slot each ' +

@@ -14,7 +14,7 @@ import type { TypeshadeCompletionItem } from '../types.js';
 import { builtinIdCompletions, isBuiltinIdLiteral } from './builtin-ids.js';
 import { contextAt } from './completion-context.js';
 import { kindOfCompletionEntry } from './completion-kinds.js';
-import { DECORATOR_NAMES } from './decorator-names.js';
+import { decoratorNamesAt } from './decorator-names.js';
 import { completionDetails, entryDetails, type CompletionPlace } from './builtin-details.js';
 import { completionEntryFilter, labelOf } from './entry-filter.js';
 import { receiverAt } from './member-receiver.js';
@@ -104,7 +104,7 @@ export function getCompletions(
       ? builtinIdCompletions(sourceFile, context.literal, offset)
       : [];
   }
-  if (isAttributeSlot(context.slot)) return DECORATOR_NAMES.map(attributeItem);
+  if (isAttributeSlot(context.slot)) return decoratorNamesAt(context.slot).map(attributeItem);
   const merged = new Map(
     typeScriptCompletions(view, uri, offset, dropsClassMembers(context.slot)).map((item) => [
       item.label,

@@ -4,7 +4,8 @@ import { eachExpr, eachStmtExpr, mapChildren } from '../ir/visit.js';
 import { UnsupportedFeatureError } from '../backend.js';
 import { callArgAccess } from './access.js';
 import { callWrites, fnReads } from './effects.js';
-import { hostCallCount, hostWrites, reachesHost } from './effects/host-state.js';
+import { hostWrites } from './effects/host-state.js';
+import { hostCallCount, reachesHost, unmarkedHostCallCount } from './host-calls.js';
 import {
   acts,
   directHostCall,
@@ -27,6 +28,7 @@ interface Cx extends Order {
 interface Statement {
   readonly out: Stmt[];
   readonly written: ReadonlySet<string>;
+  readonly orders: boolean;
   direct?: Expr | undefined;
   left: number;
 }
@@ -58,6 +60,9 @@ function exprsOfStmt(s: Stmt): Expr[] {
 
 const hostsIn = (cx: Cx, es: readonly Expr[]): number =>
   es.reduce((n, e) => n + hostCallCount(e, cx.writes), 0);
+
+const unmarkedIn = (cx: Cx, es: readonly Expr[]): number =>
+  es.reduce((n, e) => n + unmarkedHostCallCount(e, cx.writes), 0);
 
 function bind(cx: Cx, st: Statement, value: Expr): Expr {
   const name = freshTemp('_hs', cx.names);
@@ -185,7 +190,12 @@ function value(cx: Cx, st: Statement, e: Expr, root: boolean): Expr {
     out.op === 'select' ||
     out.op === 'logical' ||
     out.op === 'matchExpr';
-  return !root && st.left > 0 && reads && holdsValue(out.type) && hasEffect(cx, st.written, out)
+  return !root &&
+    st.orders &&
+    st.left > 0 &&
+    reads &&
+    holdsValue(out.type) &&
+    hasEffect(cx, st.written, out)
     ? bind(cx, st, out)
     : out;
 }
@@ -230,7 +240,8 @@ function open(cx: Cx, es: readonly Expr[]): Statement {
       if (x.op === 'call') for (const n of callWrites(x, cx.writes)) written.add(n);
     });
   const left = hostsIn(cx, es);
-  const st: Statement = { out: [], written, left };
+  const orders = written.size > 0 || unmarkedIn(cx, es) > 0;
+  const st: Statement = { out: [], written, orders, left };
   if (left === 1) st.direct = es.map((e) => directHostCall(cx, written, e)).find(Boolean);
   return st;
 }
@@ -275,9 +286,9 @@ function keepsCondition(cx: Cx, cond: Expr): boolean {
 function statement(cx: Cx, s: Stmt): Stmt[] {
   if (s.s === 'if') return ifChain(cx, s);
   if (s.s === 'for') {
-    if (hostsIn(cx, [s.cond]) > 0 && !keepsCondition(cx, s.cond))
+    if (unmarkedIn(cx, [s.cond]) > 0 && !keepsCondition(cx, s.cond))
       notSupported("A host function's call in this place of a loop condition");
-    if (hostsIn(cx, exprsOfStmt(s.update)) > 0)
+    if (unmarkedIn(cx, exprsOfStmt(s.update)) > 0)
       notSupported("A host function's call in a loop update");
     const before = statement(cx, s.init);
     const init = before.pop()!;
