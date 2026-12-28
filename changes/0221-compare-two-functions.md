@@ -1,7 +1,7 @@
 ---
 id: '0221'
 title: A program compares two functions with `===`, as JavaScript does
-status: draft
+status: accepted
 rules:
   - '8.17'
 surface:
@@ -23,7 +23,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                         |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0221`, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                             |
+| Identity and status           | Change proposal `0221`, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                          |
 | Date and attribution          | Drafted 2026-12-28 UTC by a Claude agent. The agent asked the owner whether to write a proposal that lets `===` compare named functions and the constants that hold them, with JavaScript's meaning. The owner answered "네". That answer asked for this text. It does not approve the design. |
 | Applicability / Effectivity   | The front end: `src/compiler/ts/function-values/`, `src/compiler/ts/lower/operator-kinds.ts` and the editor, which reads the same front end. All targets: WGSL, GLSL ES 3.00 and the CPU tiers. No release version is assigned.                                                                |
 | Review baseline               | `main` at `87313c7dc6e99810cb380b15050d5b869e8d836b`. Each measurement below ran at that commit with Bun 1.5.0, on both halves (`src/testing/both-halves.ts`).                                                                                                                                 |
@@ -225,7 +225,15 @@ The review did not check imports, namespaces, recursion, Tint or WebGL2.
 
 ### Approval and plan record
 
-This record does not yet apply. It requires the owner's answer, its date and the approved commit.
+On 2026-12-28 the orchestrating session showed the owner the example before and after, what stays
+refused, the cost and the risk. It said that the text was corrected after its independent review and not
+reviewed again. It asked whether to approve this scope, and to start the implementation in a new session
+after the merge. The owner answered: "승인".
+
+- Approved scope: D1 to D4, at the text of commit `fde950384`. The commit that records this approval
+  changes the status and this record only.
+- Responsibility: one implementing session works, and the orchestrating session reviews and merges.
+- Milestone: none is assigned. The expected cost of the implementing session is 8 to 16 US dollars.
 
 ### Configuration and validation record
 
