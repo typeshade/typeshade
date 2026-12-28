@@ -16,7 +16,9 @@ import {
 } from 'typescript/ast/is';
 import { closureUse, declarationOf, functionAround } from '../lower/closures.js';
 import { thisOwnerOf } from '../lower/this-owner.js';
-import { declaresFunction, localFunctionOf } from '../lower/local-functions/model.js';
+import { declaresFunction } from '../lower/local-functions/declares-function.js';
+import { localGenericNamed } from '../lower/local-functions/generic-alias.js';
+import { localFunctionOf } from '../lower/local-functions/model.js';
 import { rootOf, writeTargets } from '../object-reference/places.js';
 import { literalAccessorsOf, literalMethodsOf } from './literal-struct.js';
 
@@ -70,7 +72,7 @@ export function capturesOfLiteral(node: ObjectLiteralExpression): LiteralCapture
       const callee = isFunctionDeclaration(g)
         ? g
         : isVariableDeclaration(g)
-          ? localFunctionOf(g)
+          ? (localFunctionOf(g) ?? localGenericNamed(g))
           : undefined;
       if (callee !== undefined) take(callee, callee as unknown as FunctionDeclaration);
     }

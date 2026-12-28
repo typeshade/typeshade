@@ -11,6 +11,7 @@ import type {
   SourceFile,
   Statement,
 } from 'typescript/ast';
+import { functionParamsNamed, genericNamed, instanceNamed } from './context/generic-names.js';
 import { MovedStatements } from './context/moved-statements.js';
 import { CAS_RESULT_STRUCTS, type ShaderType } from '../../core/ir/types.js';
 import { optionalDeclOf } from './optional.js';
@@ -85,6 +86,7 @@ export function fileFunctionsOf(callees: Map<string, FuncDecl>): FileFunctions {
   const made: FileFunctions = {
     refused: new Set(),
     generics: new Set(),
+    genericAliases: new Map(),
     instantiate: undefined,
     instantiateMember: undefined,
     fnParams: new Map(),
@@ -176,8 +178,7 @@ export class LoweringScope extends MovedStatements {
     sourceFile: SourceFile,
     diagnostics: TsCompilerDiagnostic[],
   ): FuncDecl | undefined {
-    if (!this.isGenericDeclaration(emitted)) return undefined;
-    return this.fns.instantiate?.(emitted, node, argTypes, sourceFile, diagnostics, this);
+    return instanceNamed(this.fns, this, emitted, node, argTypes, sourceFile, diagnostics);
   }
 
   instantiateMember(
@@ -192,7 +193,7 @@ export class LoweringScope extends MovedStatements {
   }
 
   functionParamsOf(emitted: string): ReadonlySet<number> | undefined {
-    return this.isGenericDeclaration(emitted) ? this.fns.fnParams.get(emitted) : undefined;
+    return functionParamsNamed(this.fns, this, emitted);
   }
 
   liftArgument(
@@ -226,10 +227,7 @@ export class LoweringScope extends MovedStatements {
   }
 
   genericName(name: string): string | undefined {
-    const local = this.localFunctions()?.get(name);
-    if (this.isGenericDeclaration(local)) return local;
-    const declared = this.declaredName(name);
-    return this.isGenericDeclaration(declared) ? declared : undefined;
+    return genericNamed(this.fns, [this.localFunctions()?.get(name), this.declaredName(name)]);
   }
 
   declarationRefused(name: string): boolean {
