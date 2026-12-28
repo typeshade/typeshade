@@ -277,6 +277,12 @@ Deviations from the text above, each open for the owner to see:
 - A server build holds every part. The plugin adds no import there.
 - The plugin reads the built JavaScript of each module, not its source file. It does so in a second plugin, which the `options` hook of `typeshade()` adds. The same plugin empties the module that holds every part, so a bundler that does not take the added plugin keeps every part.
 - The part of arrays gives 0.8 KB because the kernel calls that return arrays use the same code, through the owner hooks of `DeviceImpl`. Stage 2 has that work.
+- A build that bundles the plugin into a file of its own keeps every part, because the parts are not beside that file. TypeNN does so: its build with the first version of this stage failed because it did not find the file of the arrays part.
+- A worker gets parts only with the plugin in `worker.plugins`. Without it the worker holds every part.
+- A script from outside the bundle and a computed name bring no part. The call is then a `TypeError`.
+- No test builds a page with the Vue or the Svelte plugin. A test with a plugin that compiles markup stands for them.
+- Not run locally: `gate:render`, the journeys and a real browser. CI runs the first two.
+- A build with Rolldown (Vite 8) keeps every part, so its pages are as large as before. The second review tried the parts there with Vite 8.4.6 and Rolldown 1.6.0: a `.cjs` file with a word of the table failed the build, and a page with no TypeShade kept the parts that the plugin added. Open: the same gain on Vite 8.
 
 Stage 2, slice 1, on 2026-12-28 (Bun 1.5.0, Vite, esbuild, the page of `src/bundle-draw-lazy.test.ts` with the plugin): the part of arrays owns the store of a device's `Buffer`s, their binding and their geometry. The first load goes from 132,870 bytes (gzip 44,186, Brotli 38,659) to 115,467 bytes (gzip 38,528, Brotli 33,995). A page with the two shaders of the flower goes from 201,617 bytes (Brotli 50,090) to 184,307 bytes (Brotli 45,420).
 
@@ -285,12 +291,8 @@ Deviations of slice 1, open for the owner to see:
 - The table of triggers gains `callKernel` and `callMadeKernel`. The result of a kernel call is a `Buffer`, and a page that names no `array` reaches one. The plugin reads these two words in the generated code of a shader module and of this package, and in each other module.
 - The fuse recorder's part registers the code of a `Buffer` too, for the scratch arrays of a scope.
 - A page built without the plugin grows from 157,994 to 158,549 bytes, 0.4%: the class and the slot that the move adds.
-- A build that bundles the plugin into a file of its own keeps every part, because the parts are not beside that file. TypeNN does so: its build with the first version of this stage failed because it did not find the file of the arrays part.
-- A worker gets parts only with the plugin in `worker.plugins`. Without it the worker holds every part.
-- A script from outside the bundle and a computed name bring no part. The call is then a `TypeError`.
-- No test builds a page with the Vue or the Svelte plugin. A test with a plugin that compiles markup stands for them.
-- Not run locally: `gate:render`, the journeys and a real browser. CI runs the first two.
-- A build with Rolldown (Vite 8) keeps every part, so its pages are as large as before. The second review tried the parts there with Vite 8.4.6 and Rolldown 1.6.0: a `.cjs` file with a word of the table failed the build, and a page with no TypeShade kept the parts that the plugin added. Open: the same gain on Vite 8.
+- A build with plain Rollup and no resolver for packages takes the part even where it leaves the runtime outside: the review measured 1.4 KB of Brotli on such a library. Without a resolution the plugin cannot tell that build from a page that needs the part, so it keeps the part.
+- `device.statistics` lists `variants` last. The values are the same.
 
 ## What it owes downstream
 

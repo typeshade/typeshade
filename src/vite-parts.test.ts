@@ -51,9 +51,8 @@ describe('the imports that the plugin adds to the built JavaScript (change 0220)
   it.each(['/app/a.shade.ts', '/p/src/algorithms/face.ts', '/p/src/random/face.ts'])(
     'takes the arrays part for a kernel call of the generated module %s',
     (id) => {
-      expect(added(id, '__ts_rt.callKernel(k)')).toBe(
-        '__ts_rt.callKernel(k)\nimport "\\u0000typeshade-part:arrays";\n',
-      );
+      for (const call of ['__ts_rt.callKernel(k)', '__ts_rt.callMadeKernel(k)'])
+        expect(added(id, call)).toBe(`${call}\nimport "\\u0000typeshade-part:arrays";\n`);
       expect(added(id, 'const s = "array<u32>"')).toBeUndefined();
     },
   );

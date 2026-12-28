@@ -13217,8 +13217,8 @@ const program = device.load(brick, { console: true }); // recorded, though the b
 | `write`                  | `write()` of a texture                    |
 | `indirect`               | a draw with `geometry.indirect`           |
 
-The host writes no `callKernel`: the generated code of a shader module and of `typeshade/algorithms`
-holds it where it calls a kernel function, whose result can be a `Buffer`. That generated code
+The host writes no `callKernel`: the generated code of a shader module, of `typeshade/algorithms`
+and of `typeshade/random` holds it where it calls a kernel function, whose result can be a `Buffer`. That generated code
 brings no other part.
 
 A page that computes the name, as in `device['fu' + 'se']`, holds no such word. The call is then a `TypeError`, and `device.fuse()` rejects with it:

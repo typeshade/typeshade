@@ -851,6 +851,56 @@ describe('the other host code that gives a Buffer (change 0220)', () => {
     120_000,
   );
 
+  it.each([
+    ['an array that a kernel function makes', '', `ramp(zeros(P, 3))`, [0, 2, 4]],
+    [
+      'the reduction of typeshade/algorithms over one',
+      `import { sum } from ${JSON.stringify(join(SRC, 'algorithms', 'index.ts'))};`,
+      `sum(ramp(zeros(P, 3)))`,
+      [6],
+    ],
+  ])(
+    'keeps on the device in use, reads and releases %s',
+    async (_what, imports, call, value) => {
+      const out = await build(
+        {
+          'main.js': `
+import { createDevice, zeros } from ${RUNTIME};
+import { P, ramp } from './ramp.shade.ts';
+${imports}
+export async function run() {
+  const device = await createDevice({ prefer: ['cpu'] });
+  const used = device.use();
+  const result = ${call};
+  used.dispose();
+  const value = Array.from(await result.read());
+  const before = device.statistics.live;
+  device.release(result);
+  await device.dispose();
+  return { value, held: before > 0 };
+}
+`,
+          'ramp.shade.ts': `"use typeshade";
+export class P { life: f32 = 2.; }
+export function ramp(xs: array<P>): f32[] {
+  const out = new Float32Array(xs.length);
+  for (let i: u32 = 0; i < xs.length; i++) out[i] = xs[i].life + f32(i) * 2.;
+  return out;
+}
+`,
+        },
+        { write: true },
+      );
+      expect(partsOf(out.chunks)).toEqual(['arrays']);
+      writeFileSync(join(out.dir, 'out', 'package.json'), '{"type":"module"}');
+      const built = (await import(pathToFileURL(join(out.dir, 'out', 'main.js')).href)) as {
+        run(): Promise<unknown>;
+      };
+      expect(await built.run()).toEqual({ value, held: true });
+    },
+    120_000,
+  );
+
   it('holds the store and the binding of a Buffer for a page that names fuse()', async () => {
     const built = await build({ 'main.js': `${DRAW}\n${FEATURES.fuse}` });
     expect(modulesOf(built.chunks)).toContain('runtime/device/buffer-store.ts');
