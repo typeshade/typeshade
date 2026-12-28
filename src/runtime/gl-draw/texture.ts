@@ -1,6 +1,6 @@
 import { CPU_MEMORY, CpuTexture, type CpuMemory } from '../../core/cpu-texture.js';
 import { describe } from '../../core/host-entry.js';
-import { levelSize, textureTarget, type TextureShape } from '../../core/texture-write.js';
+import { levelSize, textureTarget, type TextureShape } from '../../core/texture-target.js';
 import { kernelQueue } from '../../core/resident.js';
 import { refuseUnknownTextureKey } from '../option-keys.js';
 import type { Texture, TextureOptions, TextureView } from '../resources.js';

@@ -1,3 +1,4 @@
+import { writtenText } from '../../written-context.js';
 import { SyntaxKind } from 'typescript/ast';
 import type {
   ArrayLiteralExpression,
@@ -195,7 +196,7 @@ export function lowerExpressionAsStatement(
     diagnostics,
     sourceFile,
     node,
-    `Unsupported expression statement "${truncate(node.getText(sourceFile))}".`,
+    `Unsupported expression statement "${truncate(writtenText(node))}".`,
     TS_CODES.UNSUPPORTED,
   );
   return undefined;

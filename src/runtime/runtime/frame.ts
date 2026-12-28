@@ -6,7 +6,7 @@ import { mipmapTexture } from '../texture-mipmaps.js';
 import { partFor } from '../parts.js';
 import '../parts/all.js';
 import { TextureViewImpl, checkViewTargets } from '../texture-view.js';
-import { levelSize } from '../../core/texture-write.js';
+import { levelSize } from '../../core/texture-target.js';
 import type { Frame, PassTargets, RenderPass, RuntimeImpl } from '../runtime.js';
 import { frameScopes, type Recording } from './recording.js';
 import { activeFramePasses, submittedEncoders } from '../program/host-pass-encoder.js';
