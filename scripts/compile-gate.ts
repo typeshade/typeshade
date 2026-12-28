@@ -259,6 +259,8 @@ import { rhiConformanceBundle, rhiConformanceVerdicts } from './rhi-conformance-
 import { hostCanvasBundle, hostCanvasVerdicts } from './host-canvas-arm.js';
 import type { HostCanvasReport } from './host-canvas-cases.js';
 import { hostLimitsBundle, hostLimitsVerdicts } from './host-limits-arm.js';
+import { volumeBundle, volumeInput, volumeVerdicts } from './volume-arm.js';
+import type { VolumeInput, VolumeReport } from './volume-cases.js';
 import type { HostLimitsReport } from './host-limits-cases.js';
 import type { RhiConformanceReport } from './rhi-conformance-page.js';
 import {
@@ -2691,12 +2693,14 @@ function serve(
   rhi: string,
   hostCanvas: string,
   hostLimits: string,
+  volume: string,
 ): Promise<Server> {
   const scripts = new Map([
     ['/entries.js', entries],
     ['/rhi.js', rhi],
     ['/host-canvas.js', hostCanvas],
     ['/host-limits.js', hostLimits],
+    ['/volume.js', volume],
   ]);
   return new Promise((resolveServer) => {
     const server = createServer((req, res) => {
@@ -4124,6 +4128,7 @@ async function main(): Promise<number> {
     await rhiConformanceBundle(),
     await hostCanvasBundle(),
     await hostLimitsBundle(),
+    await volumeBundle(),
   );
   const port = (server.address() as AddressInfo).port;
   const browser = await chromium.launch(browserSettings.launch).catch((error: unknown) => {
@@ -4135,6 +4140,8 @@ async function main(): Promise<number> {
   let rhiReport: RhiConformanceReport;
   let hostCanvasReport: HostCanvasReport;
   let hostLimitsReport: HostLimitsReport;
+  let volumeReport: VolumeReport;
+  const volumeCase = volumeInput();
   let graphReport: GraphVerdict[];
   let gpuGraphReport: GpuGraphVerdict[];
   let valueReport: { id: string; out: number[]; errors: string[] }[];
@@ -4216,6 +4223,15 @@ struct Out { @builtin(position) pos: vec4<f32> }
     await page.waitForFunction(() => '__runHostLimits' in globalThis);
     hostLimitsReport = await page.evaluate(() =>
       (globalThis as unknown as { __runHostLimits(): Promise<HostLimitsReport> }).__runHostLimits(),
+    );
+    await page.addScriptTag({ url: '/volume.js', type: 'module' });
+    await page.waitForFunction(() => '__runVolume' in globalThis);
+    volumeReport = await page.evaluate(
+      (input) =>
+        (
+          globalThis as unknown as { __runVolume(i: VolumeInput): Promise<VolumeReport> }
+        ).__runVolume(input),
+      volumeCase,
     );
   } catch (error) {
     primaryFailed = true;
@@ -4326,6 +4342,7 @@ struct Out { @builtin(position) pos: vec4<f32> }
   failures += sharedLayoutVerdicts(sharedInput, sharedReport);
   failures += hostCanvasVerdicts(hostCanvasReport);
   failures += hostLimitsVerdicts(hostLimitsReport);
+  failures += volumeVerdicts(volumeReport);
   const withGlsl = examplesOnly.filter((v) => v.glslErrors !== null).length;
   const withPipeline = examplesOnly.filter((v) => v.pipelineErrors !== null).length;
   console.log(

@@ -38,6 +38,7 @@ import { sameSecondDeclaration } from './second-declaration.js';
 import { sameTypeParameterMistake } from './type-parameter.js';
 import { sameClassDeclaration } from './same-class-declaration.js';
 import { sameCircularAlias } from './same-mistake-circular-alias.js';
+import { sameTextureArgumentMistake } from './same-mistake-texture.js';
 
 function newCovering(
   context: DiagnosticFilterContext,
@@ -81,6 +82,9 @@ export function sameMistakeSpans(
   }
   if (code === 2347 || code === 2348) {
     return diagnostic.span.start === error.span.start && within(error.span, diagnostic.span);
+  }
+  if (error.code === TS_CODES.TEXTURE_ARGUMENT && (code === 2345 || code === 2769)) {
+    return sameTextureArgumentMistake(context, diagnostic, error);
   }
   if (code === 2391) return sameFunctionWithNoBody(context, diagnostic, error);
   const ofParameter = sameTypeParameterMistake(context, diagnostic, error);

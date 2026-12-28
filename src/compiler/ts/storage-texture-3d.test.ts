@@ -253,3 +253,93 @@ export function h(t: texture_storage_1d<"rgba16float", "write">, xs: array<f32>)
       bothRefuse(source, 'TS8002', `"texture_storage_1d" is not supported yet. ${remedy}`);
   });
 });
+
+describe('what a wrong program with a storage texture is told (change 0226, Rules 2.1 and 12.7)', () => {
+  const vertex = (declaration: string, call: string): string => `"use typeshade";
+${declaration}
+@vertex
+export function vs(): builtin<"position"> {
+  const size = ${call};
+  return vec4(0.);
+}
+`;
+
+  it('names the call as it is written, not by its internal name, in a vertex entry', () => {
+    const reads = (op: string): string =>
+      `"${op}" is only valid in a fragment or compute shader; "vs" is a vertex entry. A storage texture declared "read_write" must not be reached from a vertex stage at all, so reading or measuring one there is refused with writing it. (A "write" one refuses the read itself, whatever the stage.)`;
+    bothRefuse(vertex(WRITE, 'textureDimensions(density)'), 'TS8099', reads('textureDimensions'));
+    bothRefuse(
+      vertex(
+        'declare const a: texture_storage_2d_array<"r32float", "read_write">;',
+        'textureNumLayers(a)',
+      ),
+      'TS8099',
+      reads('textureNumLayers'),
+    );
+  });
+
+  for (const [dim, coordinate, got] of [
+    ['2d', 'id', 'takes a vec2 coordinate; got vec3u.'],
+    ['2d_array', 'id, 0', 'takes a vec2 coordinate; got vec3u.'],
+    ['3d', 'id.xy', 'takes a vec3 coordinate; got vec2u.'],
+  ] as const) {
+    const type = `texture_storage_${dim}<"rgba16float", "write">`;
+    for (const texel of ['vec4(1.)', 'vec4u(1)', '1.'])
+      it(`says a wrong coordinate once on ${dim}, with the texel ${texel}`, () => {
+        bothRefuse(
+          compute(`declare const t: ${type};`, `  textureStore(t, ${coordinate}, ${texel});`),
+          'TS8041',
+          `textureStore on a ${type} ${got}`,
+        );
+      });
+  }
+
+  it('keeps the error of another argument beside a layer it refuses', () => {
+    const { compiler, editor } = bothHalves(
+      compute(
+        'declare const t: texture_storage_2d_array<"rgba16float", "write">;',
+        '  textureStore(t, id.xy, 1.5, 1.);',
+      ),
+    );
+    expect(compiler).toEqual([expect.stringContaining('got 1.5')]);
+    expect(editor).toEqual([
+      expect.stringContaining('got 1.5'),
+      expect.stringMatching(/^typescript 2345: .*'vec4'/),
+    ]);
+  });
+
+  for (const name of ['texture_storage_2d', 'texture_storage_2d_array', 'texture_storage_3d']) {
+    const sentence = `${name}<Format, Access> needs a texel format written as a string, one of "`;
+    for (const [position, source] of Object.entries({
+      'in a declare': `"use typeshade";\ndeclare const v: ${name};\n`,
+      'on a parameter': `"use typeshade";\nfunction f(p: ${name}): void {}\n`,
+      'behind an alias': `"use typeshade";\ntype V = ${name};\nfunction f(p: V): void {}\n`,
+    }))
+      it(`says ${name} needs a format ${position}, and suggests no other name`, () => {
+        const { compiler, editor } = bothHalves(source);
+        expect(compiler).toEqual([expect.stringContaining(`typeshade TS8002: ${sentence}`)]);
+        expect(compiler[0]).not.toContain('Did you mean');
+        expect(editor).toContain(compiler[0]!);
+      });
+  }
+
+  for (const [dim, coordinate, advice] of [
+    [
+      '2d',
+      'vec2u(i % 4)',
+      ' Store at vec2u(i % W, i / W), with the same W at every store to the texture.',
+    ],
+    ['3d', 'vec3u(i % 4)', ''],
+  ] as const)
+    it(`gives a kernel loop that stores into a ${dim} storage texture true advice`, () => {
+      const sentence = `This loop runs on the CPU because line 4 stores into "density" at a texel two iterations can share.${advice}`;
+      const { result, editor } = bothHalves(`"use typeshade";
+declare const density: texture_storage_${dim}<"r32float", "write">;
+export function fill(a: array<f32>): void {
+  for (let i: u32 = 0; i < a.length; i++) textureStore(density, ${coordinate}, vec4(a[i]));
+}
+`);
+      expect(result.diagnostics.map((d) => d.message)).toContain(sentence);
+      expect(editor).toEqual([`typeshade TS8070: ${sentence}`]);
+    });
+});

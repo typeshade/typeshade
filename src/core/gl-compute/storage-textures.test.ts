@@ -95,5 +95,8 @@ describe('the volume of a pass program (change 0226)', () => {
     const { gl, calls } = fakeGl();
     imageIn(gl as never, {} as never, PROGRAM, volume, MEMORY);
     expect(calls).toContain('bindTexture(TEXTURE_3D,target)');
+    expect(calls.filter((c) => c.startsWith('shaderSource(')).join('')).toContain(
+      'uniform sampler3D u_src;',
+    );
   });
 });

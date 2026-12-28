@@ -17,6 +17,13 @@ const literalText = (node: TypeNode | undefined): string | undefined =>
     ? node.literal.text
     : undefined;
 
+export const formatNeededSentence = (name: string): string =>
+  `${name}<Format, Access> needs a texel format written as a string, one of ` +
+  `${ALL_STORAGE_TEXTURE_FORMATS.map((f) => `"${f}"`).join(', ')}. ` +
+  `All but the last are the formats every WebGPU device stores to with no feature ` +
+  `requested, and "bgra8unorm" is the one that needs "bgra8unorm-storage"; a format ` +
+  `outside them compiles and then fails when the host builds the bind group.`;
+
 export function mapStorageTexture(
   name: string,
   dim: Extract<ShaderType, { kind: 'storage-texture' }>['dim'],
@@ -33,13 +40,7 @@ export function mapStorageTexture(
     format === undefined ||
     !(ALL_STORAGE_TEXTURE_FORMATS as readonly string[]).includes(format)
   ) {
-    refuse(
-      `${name}<Format, Access> needs a texel format written as a string, one of ` +
-        `${ALL_STORAGE_TEXTURE_FORMATS.map((f) => `"${f}"`).join(', ')}. ` +
-        `All but the last are the formats every WebGPU device stores to with no feature ` +
-        `requested, and "bgra8unorm" is the one that needs "bgra8unorm-storage"; a format ` +
-        `outside them compiles and then fails when the host builds the bind group.`,
-    );
+    refuse(formatNeededSentence(name));
     return undefined;
   }
   const access = literalText(args[1]) ?? 'write';

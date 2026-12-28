@@ -394,7 +394,7 @@ declare const src: texture_storage_2d<"rgba8snorm", "read">;
 declare const vol: texture_storage_3d<"r32float", "read_write">;
 @compute([4, 4]) export function main(gid: builtin<"global_invocation_id">) {
   const size = textureDimensions(vol);
-  textureStore(vol, gid, textureLoad(vol, vec3i(gid)) + vec4f(f32(size.z), 0., 0., 0.));
+  textureStore(vol, gid, textureLoad(vol, vec3i(gid) + vec3i(1)) + vec4f(vec3f(size), 0.));
 }
 `);
     expect(m.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
@@ -411,8 +411,23 @@ declare const vol: texture_storage_3d<"r32float", "read_write">;
     ]);
     expect(g.roots.find((r) => r.name === 'vol')).toMatchObject({ space: 'storage', stride: 4 });
     expect(g.vertex).not.toMatch(/image3D|imageStore|imageLoad/);
-    expect(g.vertex).toContain('_phx_size0.s.z');
-    expect(g.vertex).toContain('ivec3');
+    const side = String.raw`_phx_size0\.s\.`;
+    const inside = (k: string): string =>
+      String.raw`\(\w+\.${k} >= 0\) && \(\w+\.${k} < int\(${side}${k}\)\)`;
+    const clamped = (k: string): string =>
+      String.raw`uint\(clamp\(\w+\.${k}, 0, \(int\(${side}${k}\) - 1\)\)\)`;
+    for (const k of ['x', 'y', 'z']) expect(g.vertex).toMatch(new RegExp(inside(k)));
+    expect(g.vertex).toMatch(
+      new RegExp(
+        String.raw`\(\(uint\(\w+\.z\) \* ${side}y\) \+ uint\(\w+\.y\)\) \* ${side}x\) \+ uint\(\w+\.x\)`,
+      ),
+    );
+    expect(g.vertex).toMatch(
+      new RegExp(
+        String.raw`${clamped('z')} \* ${side}y\) \+ ${clamped('y')}\) \* ${side}x\) \+ ${clamped('x')}`,
+      ),
+    );
+    expect(g.vertex).toContain('uvec3(_phx_size0.s.x, _phx_size0.s.y, _phx_size0.s.z)');
   });
 
   it('lets no accessor parameter take the name of a binding (Rule 3.2)', () => {

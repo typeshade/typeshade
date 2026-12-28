@@ -88,12 +88,12 @@ export const CALL_MISTAKES: readonly SameMistake[] = [
   },
   {
     typescript: 2345,
-    typeshade: new Set(['TS8003', 'TS8019', 'TS8036']),
+    typeshade: new Set(['TS8003', 'TS8019', 'TS8036', 'TS8041']),
     reason: 'An argument of the wrong type, or too few components for a vector constructor.',
   },
   {
     typescript: 2769,
-    typeshade: new Set(['TS8003', 'TS8019', 'TS8036']),
+    typeshade: new Set(['TS8003', 'TS8019', 'TS8036', 'TS8041']),
     reason: 'The same at an overloaded callee, the math builtins and the vector constructors.',
   },
 ];

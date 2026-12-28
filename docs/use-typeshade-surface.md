@@ -12517,8 +12517,7 @@ await frame.submit(); // console lines print here
   makes on either tier: the dispatch reads its texels in before the first pass and draws them
   back after the last (§33). A host's own `WebGLTexture` is not supported yet on the WebGL2 tier
   (Rule 11.11), since the runtime has no way to learn its size, and so are a `texture_storage_2d_array` and a
-  `texture_storage_3d`, since a runtime texture is 2D there. On WebGPU a storage binding takes a `Texture` or view of
-  its own dimension and refuses another with a `TypeError` (change 0226). The
+  `texture_storage_3d`, since a runtime texture is 2D there. The
   WebGL2 tier does not support recording a console yet (Rule 11.11):
   `load(m, { console: true })` is refused, and
   `configure({ runtime })` takes no WebGL2 context.
@@ -12700,6 +12699,9 @@ await frame.submit(); // console lines print here
   one binding each read their own (a camera per layer, say); a `Buffer` is one buffer every
   draw shares. A value that is no array is passed as plain data at each draw (change 0138,
   Amendment A11, Q3). A frame that repeats its shapes creates no GPU object.
+- **A storage binding takes one dimension** (change 0226). On WebGPU a `Texture`, or a view of
+  one, must have the binding's dimension (2D, 2D array or 3D); another is a `TypeError`. A host's
+  own `GPUTexture` keeps WebGPU's validation.
 - **Bindings are typed from the manifest** (change 0030). A module's default export carries the
   bindings each entry reaches (§64), and the runtime carries them through: `device.load(program)` is
   a `Program` of them, `compute(entry)` a pipeline of that entry's bindings, `render(state)` one
