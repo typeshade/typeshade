@@ -1,4 +1,4 @@
-import { ScriptTarget, type Node } from "typescript/ast";
+import { ScriptTarget, type Node } from 'typescript/ast';
 import {
   isBlock,
   isCallExpression,
@@ -8,15 +8,15 @@ import {
   isForStatement,
   isFunctionLike,
   isPropertyAccessExpression,
-} from "typescript/ast/is";
-import { compile } from "../compiler/ts/compile.js";
-import { withSharedApi } from "../compiler/ts/program/session.js";
-import { parseSourceFile } from "../compiler/ts/program/source-file.js";
-import type { CpuValue } from "../core/cpu-runtime.js";
-import { startDebugSession } from "../debug/session.js";
-import type { DebugSession } from "../debug/session/types.js";
-import { localReads } from "./debug-reads.js";
-import { NAMES, UNIFORMS, type ShadowedProgram } from "./shadowed-programs.js";
+} from 'typescript/ast/is';
+import { compile } from '../compiler/ts/compile.js';
+import { withSharedApi } from '../compiler/ts/program/session.js';
+import { parseSourceFile } from '../compiler/ts/program/source-file.js';
+import type { CpuValue } from '../core/cpu-runtime.js';
+import { startDebugSession } from '../debug/session.js';
+import type { DebugSession } from '../debug/session/types.js';
+import { localReads } from './debug-reads.js';
+import { NAMES, UNIFORMS, type ShadowedProgram } from './shadowed-programs.js';
 
 export interface Verdict {
   readonly refused: boolean;
@@ -40,14 +40,12 @@ interface Pause {
 
 const PAUSES = 4000;
 
-const same = (a: unknown, b: unknown): boolean =>
-  JSON.stringify(a) === JSON.stringify(b);
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 function loops(at: Node): boolean {
   if (isFunctionLike(at) || isBlock(at)) return false;
   if (isForStatement(at) || isForOfStatement(at)) return true;
-  if (isCallExpression(at) && isPropertyAccessExpression(at.expression))
-    return true;
+  if (isCallExpression(at) && isPropertyAccessExpression(at.expression)) return true;
   return at.forEachChild((child) => loops(child) || undefined) === true;
 }
 
@@ -57,10 +55,10 @@ interface Ran {
 }
 
 function javascript(source: string, args: readonly unknown[]): Ran {
-  const file = parseSourceFile("x.ts", source);
+  const file = parseSourceFile('x.ts', source);
   const hooks = new Map<number, Hook>();
   const inserts: [number, string][] = [];
-  const getters = `{${NAMES.map((n) => `${n}: () => ${n}`).join(", ")}}`;
+  const getters = `{${NAMES.map((n) => `${n}: () => ${n}`).join(', ')}}`;
   const walk = (at: Node): void => {
     if (isBlock(at) || isCaseClause(at) || isDefaultClause(at))
       for (const statement of at.statements) {
@@ -76,18 +74,16 @@ function javascript(source: string, args: readonly unknown[]): Ran {
   for (const [at, text] of inserts.sort((a, b) => b[0] - a[0]))
     hooked = hooked.slice(0, at) + text + hooked.slice(at);
   const typed = hooked
-    .replace(/declare const (\w+): uniform<f32>;/g, "const $1 = __u.$1;")
-    .replace(/export /g, "");
+    .replace(/declare const (\w+): uniform<f32>;/g, 'const $1 = __u.$1;')
+    .replace(/export /g, '');
   const compilerOptions = { target: ScriptTarget.ES2022 };
-  const script = withSharedApi((api) =>
-    api.transpileModule(typed, { compilerOptions }),
-  ).outputText;
+  const script = withSharedApi((api) => api.transpileModule(typed, { compilerOptions })).outputText;
   const hit = (at: number, read: Record<string, () => unknown>): void => {
     const seen = new Map<string, unknown>();
     for (const name of NAMES) {
       try {
         const value = read[name]!();
-        if (typeof value !== "function") seen.set(name, value);
+        if (typeof value !== 'function') seen.set(name, value);
       } catch {
         seen.delete(name);
       }
@@ -95,11 +91,11 @@ function javascript(source: string, args: readonly unknown[]): Ran {
     hooks.get(at)!.hits.push(seen);
   };
   const run = new Function(
-    "__hit",
-    "__u",
-    "f32",
-    "i32",
-    "__args",
+    '__hit',
+    '__u',
+    'f32',
+    'i32',
+    '__args',
     `${script}\nreturn k(...__args);`,
   ) as (...all: unknown[]) => unknown;
   const given = structuredClone(args);
@@ -118,32 +114,27 @@ function watched(session: DebugSession, name: string): CpuValue | undefined {
 export function judge(program: ShadowedProgram): Verdict {
   const source = `"use typeshade";\n${program.source}`;
   const { module, diagnostics } = compile(source);
-  if (diagnostics.some((d) => d.category === "error")) {
+  if (diagnostics.some((d) => d.category === 'error')) {
     return { refused: true, checked: 0, wrong: [] };
   }
   const { hooks, ended } = javascript(source, program.args);
   const given = structuredClone(program.args) as CpuValue[];
-  const session = startDebugSession(module, "k", given, {
+  const session = startDebugSession(module, 'k', given, {
     bindings: UNIFORMS,
-    precision: "f64",
+    precision: 'f64',
     stopOnEntry: true,
   });
   const pauses: Pause[] = [];
   for (let i = 0; session.pause && i < PAUSES; i++, session.stepIn()) {
     const { start, line } = session.pause.span;
     const listed = session.pause.frames[0]!.locals;
-    const answers = NAMES.map((name) => [
-      watched(session, name),
-      listed.get(name),
-    ]);
+    const answers = NAMES.map((name) => [watched(session, name), listed.get(name)]);
     pauses.push({ start, line, answers });
   }
   const { checked, wrong } = compare(hooks, pauses);
   const got = [session.result, given];
   if (!session.pause && !same(got, ended))
-    wrong.push(
-      `at the end: JavaScript ${JSON.stringify(ended)}, debugger ${JSON.stringify(got)}`,
-    );
+    wrong.push(`at the end: JavaScript ${JSON.stringify(ended)}, debugger ${JSON.stringify(got)}`);
   return { refused: false, checked, wrong };
 }
 
