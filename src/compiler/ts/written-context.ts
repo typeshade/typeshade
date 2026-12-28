@@ -2,6 +2,7 @@ import { unionAbsence, unionMembers } from './union/registry.js';
 import { functionValueSignature } from './function-values/registry.js';
 import type { ClassDeclaration, Identifier, Node, SourceFile } from 'typescript/ast';
 import { isIdentifier, isModuleDeclaration, isSourceFile } from 'typescript/ast/is';
+import type { SourceSpan } from '../../core/ir/span.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { shownShape } from './type-map/shapes.js';
 import { CAS_RESULT_STRUCTS } from '../../core/ir/types.js';
@@ -34,6 +35,7 @@ export interface LinkedOrigin {
     start: number,
     end: number,
   ) => { readonly file: string; readonly text: string } | undefined;
+  readonly line: (start: number) => number | undefined;
   readonly placed: (name: string) => Read | undefined;
   readonly unbound: (start: number, end: number) => boolean;
 }
@@ -195,6 +197,11 @@ export function authorTypeText(t: ShaderType): string {
     default:
       return authorTypeName(t) ?? typeKey(t);
   }
+}
+
+export function writtenLine(at: SourceSpan): number {
+  const isLinked = LINKED_ORIGIN?.sourceFile.fileName === at.file;
+  return (isLinked ? LINKED_ORIGIN?.line(at.start) : undefined) ?? at.line;
 }
 
 export function writtenFile(node: Node): string {

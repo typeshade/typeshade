@@ -17,21 +17,14 @@ import {
 export { at, constantsOf, wgslConstants, specializedWorkgroupShape } from '../core/overrides.js';
 
 import type { ConsoleLog } from '../core/console.js';
-import {
-  byteSize,
-  describe,
-  Misfit,
-  pack,
-  type GpuDevice,
-  type Layout,
-} from '../core/host-entry.js';
+import { byteSize, describe, Misfit, pack, type Layout } from '../core/host-entry.js';
 import { cacheUnlessRejected } from './program/rejection-free-cache.js';
-import { decide, layoutKind, residentState, tentatively } from '../core/resident.js';
-import { hostSite } from '../core/submission.js';
+import { residentState } from '../core/resident/registry.js';
+import { tentatively } from '../core/resident/tentative.js';
+import { partFor } from './parts.js';
 import { checkGeometry, drawGeometry, type Geometry } from './geometry.js';
 import { layoutEntry } from './program/layout-entry.js';
 import { checkBindingSizes } from './program/binding-sizes.js';
-import { refuseBufferOfOtherDevice } from './device-mismatch.js';
 import { residentGeometryBuffer, uploadedGeometryBuffer } from './program/geometry-buffers.js';
 import {
   layoutFromPack,
@@ -1503,40 +1496,12 @@ export class ProgramImpl implements Program {
         typeof v === 'object' && v !== null ? this.device.fromNative('buffer', v) : undefined;
       if (host !== undefined) return { buffer: host };
       const state = residentState(v);
-      if (state !== undefined && this.device.backend === 'cpu')
-        throw new TypeError(
-          `${where} is a Buffer, which the CPU tier of a program runtime does not support yet; pass its host value (Rule 11.7).`,
-        );
       if (state !== undefined) {
-        refuseBufferOfOtherDevice(where, state, this.device.native);
-        // The binding fixes an open element as its scalar (Amendment A12, D-l).
-        decide(state, s.layout === undefined ? undefined : layoutKind(s.layout), where, hostSite);
-        // One buffer of both layers (change 0025): the Resident's, uploaded on its first use.
-        if (s.layout === undefined)
+        if (this.device.backend === 'cpu')
           throw new TypeError(
-            `${where} has no host value${b.noLayout !== undefined ? `: ${b.noLayout}` : ''}.`,
+            `${where} is a Buffer, which the CPU tier of a program runtime does not support yet; pass its host value (Rule 11.7).`,
           );
-        const layout = s.layout;
-        const writes = entry.bindings?.find((x) => x.name === b.name)?.writes ?? false;
-        try {
-          return {
-            buffer: this.residentBuffer(
-              state.bufferFor(
-                this.device.native as GpuDevice,
-                layout,
-                () => {
-                  const bytes = new ArrayBuffer(byteSize(layout, state.host, b.name));
-                  pack(new DataView(bytes), 0, layout, state.host, b.name);
-                  return bytes;
-                },
-                writes,
-              ),
-            ),
-          };
-        } catch (err) {
-          if (err instanceof Misfit) throw new TypeError(`${where}: ${err.path} ${err.problem}.`);
-          throw err;
-        }
+        return partFor('buffers', where).bound(this, state, s.layout, b, entry, where);
       }
       if (s.layout === undefined)
         throw new TypeError(

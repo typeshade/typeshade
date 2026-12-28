@@ -1,5 +1,12 @@
 import type { Node, Statement } from 'typescript/ast';
-import { isEnumDeclaration, isFunctionDeclaration, isIdentifier } from 'typescript/ast/is';
+import {
+  isClassDeclaration,
+  isEnumDeclaration,
+  isFunctionDeclaration,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isTypeAliasDeclaration,
+} from 'typescript/ast/is';
 import type { Symbol } from 'typescript/sync';
 import type { LinkSymbols } from './link-symbols.js';
 import { declaredNames, isTopLevelDeclaration, topStatementOf } from './statements.js';
@@ -10,8 +17,18 @@ export interface Units {
   readonly unitOfStatement: ReadonlyMap<Statement, Unit>;
   readonly declarationsBeside: ReadonlyMap<Unit, readonly Unit[]>;
   unitsOf(symbol: Symbol): Unit[];
-  topNameOf(symbol: Symbol): { unit: Unit; name: string } | undefined;
+  topNameOf(symbol: Symbol, space?: NameSpace): { unit: Unit; name: string } | undefined;
 }
+
+export type NameSpace = 'type' | 'value';
+
+export const declaresTypeAlone = (node: Node): boolean =>
+  isInterfaceDeclaration(node) || isTypeAliasDeclaration(node);
+
+const isIn = (space: NameSpace, node: Node): boolean =>
+  space === 'value'
+    ? !declaresTypeAlone(node)
+    : declaresTypeAlone(node) || isClassDeclaration(node) || isEnumDeclaration(node);
 
 function declarationGroups(units: readonly Unit[]): Map<Unit, readonly Unit[]> {
   const declarationsBeside = new Map<Unit, readonly Unit[]>();
@@ -59,16 +76,15 @@ export function unitsOfFiles(files: readonly ProgramFile[], symbols: LinkSymbols
       }
       return out;
     },
-    topNameOf(symbol) {
-      for (const d of symbols.declarationsOf(symbol)) {
-        if (!isTopLevelDeclaration(d)) continue;
-        const unit = unitOfDeclaration(d);
+    topNameOf(symbol, space = 'value') {
+      const found = symbols.declarationsOf(symbol).flatMap((d) => {
+        const unit = isTopLevelDeclaration(d) ? unitOfDeclaration(d) : undefined;
         const name = (d as { name?: Node }).name;
-        if (unit !== undefined && name !== undefined && isIdentifier(name)) {
-          return { unit, name: name.text };
-        }
-      }
-      return undefined;
+        return unit !== undefined && name !== undefined && isIdentifier(name)
+          ? [{ unit, name: name.text, declaration: d }]
+          : [];
+      });
+      return found.find(({ declaration }) => isIn(space, declaration)) ?? found[0];
     },
   };
 }

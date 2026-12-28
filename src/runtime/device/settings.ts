@@ -1,4 +1,4 @@
-import { checkFp64Flavor } from '../../core/resident.js';
+import { checkFp64Flavor } from '../../core/fp64-flavor-option.js';
 import type { CallRequest } from '../../core/host-entry.js';
 import type { Fp64Flavor } from '../../core/passes/fp64-lower.js';
 import { DEFAULT_POOL_BYTES } from '../free-pool.js';

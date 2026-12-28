@@ -136,7 +136,10 @@ export function getDocumentSymbols(
 ): readonly TypeshadeDocumentSymbol[] {
   const sourceFile = view.sourceFile(uri);
   if (sourceFile === undefined) return [];
-  const structNames = new Set(analysis.structs.map((struct) => struct.decl.name));
+  const structNames = new Set([
+    ...analysis.structs.map((struct) => struct.decl.name),
+    ...analysis.symbols.flatMap((s) => (s.kind === 'struct' ? [s.name] : [])),
+  ]);
   return sourceFile.statements.flatMap((statement) => [
     ...structOutline(sourceFile, statement, structNames),
     ...functionOutline(sourceFile, statement),

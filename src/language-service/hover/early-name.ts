@@ -1,4 +1,4 @@
-import type { Node, SourceFile } from 'typescript/ast';
+import type { Identifier, Node, SourceFile } from 'typescript/ast';
 import { isIdentifier } from 'typescript/ast/is';
 import { WGSL_BUILTIN_NAMES } from '../ambient.js';
 import { DECORATOR_NAMES } from '../completions/decorator-names.js';
@@ -17,6 +17,7 @@ export function earlyHoverName(
   sourceFile: SourceFile,
   node: Node,
   offset: number,
+  namesLibrary: (name: Identifier) => boolean,
 ): EarlyHover | undefined {
   if (
     isBuiltinStringLiteral(node) &&
@@ -34,7 +35,7 @@ export function earlyHoverName(
       span: { start: node.getStart(), length: node.getWidth() },
     };
   }
-  if (isTypeName(node) && TYPE_DOCS[node.text]) {
+  if (isTypeName(node) && TYPE_DOCS[node.text] && namesLibrary(node)) {
     return {
       name: typeNameHover(node.text),
       span: { start: node.getStart(), length: node.getWidth() },

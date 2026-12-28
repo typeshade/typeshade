@@ -24,9 +24,11 @@ export function collectEntryExports(
   const addExport = (name: string, symbol: Symbol | undefined, at: Node): void => {
     if (symbol === undefined || name === 'default') return;
     const target = symbols.resolveAlias(symbol);
-    const top = target === undefined ? undefined : units.topNameOf(target);
-    if (top === undefined || entryExports.some((e) => e.name === name)) return;
-    entryExports.push({ name, unit: top.unit, declared: top.name, at });
+    if (target === undefined || entryExports.some((e) => e.name === name)) return;
+    const value = units.topNameOf(target);
+    const type = units.topNameOf(target, 'type');
+    for (const top of new Set([value?.unit === type?.unit ? undefined : value, type]))
+      if (top !== undefined) entryExports.push({ name, unit: top.unit, declared: top.name, at });
   };
   for (const s of entry.sf.statements) {
     if (isExportDeclaration(s)) {

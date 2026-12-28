@@ -69,38 +69,13 @@ describe('a declaration of a builtin type name in an imported file', () => {
 });
 
 const GENERIC = 'export class S<T> { q: i32 = 1; w: T; constructor(w: T) { this.w = w; } }';
-const importingGeneric = (argument: string) =>
-  importing(
-    `import { S as vec3 } from './lib.shade';\nexport function f(v: vec3<${argument}>): i32 { return v.q; }`,
-    { 'lib.shade.ts': GENERIC },
-  );
-const NO_COMPONENT = "typeshade TS8022: .q — 'q' is not a component (xyzw / rgba).";
 
 describe('a generic class imported under a vector name stays taken', () => {
-  it('takes it with an argument that is no element type', () => {
+  it.each(['vec2u', 'i32', 'u32', 'f32', 'f64'])('takes vec3<%s>', (argument) => {
     bothTake(
-      `${U}import { S as vec3 } from './lib.shade';\nexport function f(v: vec3<vec2u>): i32 { return v.q; }`,
+      `${U}import { S as vec3 } from './lib.shade';\nexport function f(v: vec3<${argument}>): i32 { return v.q; }`,
       { compile: { readDocument: () => U + GENERIC } },
     );
-  });
-
-  it.each(['i32', 'u32', 'f64'])(
-    'compiles vec3<%s>, where the editor alone reads the builtin',
-    (argument) => {
-      const halves = importingGeneric(argument);
-      expect(halves.compiler).toEqual([]);
-      expect(halves.editor).toEqual([NO_COMPONENT]);
-    },
-  );
-
-  it('compiles vec3<f32>, where the editor alone drops the argument', () => {
-    const halves = importingGeneric('f32');
-    expect(halves.compiler).toEqual([]);
-    expect(halves.editor).toEqual([
-      "typescript 2314: Generic type 'S<T>' requires 1 type argument(s).",
-      'typeshade TS8019: "vec3" takes 1 type argument(s), got 0.',
-      'typeshade TS8022: Unknown field "q" on S.',
-    ]);
   });
 });
 

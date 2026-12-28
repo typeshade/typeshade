@@ -1161,6 +1161,15 @@ returns a `bool` was TS2322. Where the front end lowered it to a `bool`
 - a semantic token on the inserted text is dropped, since the author never wrote it;
 - `positionAt` and `offsetAt` convert against the document as written.
 
+A type that the projection writes is always the library's. Where a declaration or an import of the
+file hides its name (change 0217), the projection writes `globalThis.vec2` for `vec2`, which no
+declaration of a module can hide, and the linker drops `globalThis.` from the inserted text before
+the front end reads it. TypeScript prints the same prefix for a type of the library that the file
+hides. No answer of the service holds it: `projection/shown-types.ts` writes `builtin vec2` in a
+hover, a signature, a completion item and a diagnostic, and the compiler's own hover lines say the
+same, so `v: vec3` of the file and `w: builtin vec3` of the library read apart. `vec3<i32>` gets the same prefix where the file hides `vec3i`, the name
+that the program reads it by.
+
 A function that writes no return type returns what its body does (Rule 8.19), and when its
 `return` applies one of those operators TypeScript types it a `number` or a `boolean` the same
 way: `glow(uv).x` was TS2339,

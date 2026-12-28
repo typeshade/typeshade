@@ -1,6 +1,13 @@
 import type { SourceFile, TypeNode } from 'typescript/ast';
-import { isTypeAliasDeclaration, isTypeLiteralNode } from 'typescript/ast/is';
+import {
+  isParenthesizedTypeNode,
+  isTypeAliasDeclaration,
+  isTypeLiteralNode,
+} from 'typescript/ast/is';
 import { fileRunTable } from '../source-file/run-state.js';
+
+const unwrapped = (type: TypeNode): TypeNode =>
+  isParenthesizedTypeNode(type) ? unwrapped(type.type) : type;
 
 export function aliasTargetsOf(sourceFile: SourceFile): ReadonlyMap<string, TypeNode> {
   const cached = ALIAS_CACHE.get(sourceFile);
@@ -10,7 +17,9 @@ export function aliasTargetsOf(sourceFile: SourceFile): ReadonlyMap<string, Type
     if (!isTypeAliasDeclaration(stmt)) continue;
     if (isTypeLiteralNode(stmt.type)) continue;
     if ((stmt.typeParameters?.length ?? 0) > 0) continue;
-    if (!out.has(stmt.name.text)) out.set(stmt.name.text, stmt.type);
+    const target = unwrapped(stmt.type);
+    const held = isTypeLiteralNode(target) ? stmt.type : target;
+    if (!out.has(stmt.name.text)) out.set(stmt.name.text, held);
   }
   ALIAS_CACHE.set(sourceFile, out);
   return out;

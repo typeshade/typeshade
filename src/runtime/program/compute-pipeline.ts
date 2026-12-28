@@ -1,7 +1,7 @@
 import { checkDispatchSize } from './dispatch-size.js';
 import { workgroupsOf } from './entry-checks.js';
 import { describe } from '../../core/host-entry.js';
-import { tentatively } from '../../core/resident.js';
+import { tentatively } from '../../core/resident/tentative.js';
 import type { PackEntry } from '../../core/manifest-types.js';
 import type { PackAtomicFallbackEntry } from '../../core/manifest/atomic-fallback-types.js';
 import { RESOLVE_GROUPS, RESOLVE_WORKGROUP } from '../../core/passes/atomic-fallback/names.js';

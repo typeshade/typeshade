@@ -240,12 +240,13 @@ On 2026-12-24 (KST) the owner answered "승인" (English: "Approved") to a repor
 
 - Approved revision: `39c9f01c`, in pull request #3285. The commit after it adds this record and the status.
 - Scope: the three stages above. The manifest without its descriptions and GLSL is not in it.
-- Responsible: the Claude agent that drafted the proposal implements stage 1. Stages 2 and 3 are unassigned.
+- Responsible: the Claude agent that drafted the proposal implements stage 1. The same agent orchestrates stage 2. Stage 3 is unassigned.
 - Milestones: the size is measured again after stage 1 and shown to the owner before stage 2 starts. No date is agreed.
+- Start of stage 2: on 2026-12-28 (KST) the owner answered "네" (English: "Yes") to the question whether stage 2 starts. The owner had the sizes of stage 1 (45.6 KB to 39.0 KB with Brotli, a page that only draws) and those of a pilot on the home page of typeshade.dev. The pilot generates the host code of its two pictures in the site (typeshade/web#113): 63.4 KB to 15.5 KB for the flower. It is removed when stage 2 replaces it.
 
 ### Configuration and validation record
 
-Delivery requires, for each stage, the commits, the tested configuration and the results of the validation above. Stages 2 and 3 are not started.
+Delivery requires, for each stage, the commits, the tested configuration and the results of the validation above. Stage 1 is delivered (merge commit `aaa05b10`). Stage 2 is in progress. Stage 3 is not started.
 
 **Stage 1**, pull request #3286, 2026-12-24 UTC, Bun 1.5.0, Vite 7.3.8. The commits are those that say `Change: 0220`.
 
@@ -282,6 +283,16 @@ Deviations from the text above, each open for the owner to see:
 - No test builds a page with the Vue or the Svelte plugin. A test with a plugin that compiles markup stands for them.
 - Not run locally: `gate:render`, the journeys and a real browser. CI runs the first two.
 - A build with Rolldown (Vite 8) keeps every part, so its pages are as large as before. The second review tried the parts there with Vite 8.4.6 and Rolldown 1.6.0: a `.cjs` file with a word of the table failed the build, and a page with no TypeShade kept the parts that the plugin added. Open: the same gain on Vite 8.
+
+Stage 2, slice 1, on 2026-12-28 (Bun 1.5.0, Vite, esbuild, the page of `src/bundle-draw-lazy.test.ts` with the plugin): the part of arrays owns the store of a device's `Buffer`s, their binding and their geometry. The first load goes from 132,870 bytes (gzip 44,186, Brotli 38,659) to 115,467 bytes (gzip 38,528, Brotli 33,995). A page with the two shaders of the flower goes from 201,617 bytes (Brotli 50,090) to 184,307 bytes (Brotli 45,420).
+
+Deviations of slice 1, open for the owner to see:
+
+- The table of triggers gains `callKernel` and `callMadeKernel`. The result of a kernel call is a `Buffer`, and a page that names no `array` reaches one. The plugin reads these two words in the generated code of a shader module and of this package, and in each other module.
+- The fuse recorder's part registers the code of a `Buffer` too, for the scratch arrays of a scope.
+- A page built without the plugin grows from 157,994 to 158,549 bytes, 0.4%: the class and the slot that the move adds.
+- A build with plain Rollup and no resolver for packages takes the part even where it leaves the runtime outside: the review measured 1.4 KB of Brotli on such a library. Without a resolution the plugin cannot tell that build from a page that needs the part, so it keeps the part.
+- `device.statistics` lists `variants` last. The values are the same.
 
 ## What it owes downstream
 
