@@ -167,6 +167,25 @@ function add(a: f32, b: f32): f32 { return a + b; }
 export function t(x: f32): f32 { return max(add(1., lookInner()?.f ?? 2.), 1.); }`,
   ),
   p(
+    2773,
+    'the text of the issue, with an object literal',
+    `interface Inner { f: f32; a: array<f32, 2>; }
+let gz: array<f32, 2> = [1., 2.];
+let n: f32 = 0.;
+function lookInner(): Inner | undefined { return { f: n, a: [n, n + 1.] }; }
+function first(a: f32): f32 { return a * 2.; }
+export function t(x: f32): f32 { return gz[i32(first(lookInner()?.f ?? 3.) * 0.)]; }`,
+  ),
+  p(
+    3165,
+    'a getter behind ?. that returns an optional',
+    `function id(a: f32 | undefined): f32 { return a ?? 4.; }
+class G { v: f32 = 3.; get o(): f32 | undefined { return this.v > 2. ? this.v : undefined; } }
+function mk(x: f32): G | undefined { return x > 0. ? new G() : undefined; }
+export function t(x: f32): f32 { const g = mk(x); let s = 0.;
+  for (let i = 0.; i < 9.; i += id(g?.o)) { s += i; } return s; }`,
+  ),
+  p(
     2785,
     'a default that writes, two calls',
     `let n: f32 = 0.;
@@ -388,7 +407,7 @@ export function t(x: f32): f32 { const q = op(x); let s = q?.r.inc ?? 9.;
     'a local typed from a caller-decided call',
     `function m() { return 3; }
 function q() { let k = 2; return m() * k; }
-export function t(x: f32): f32 { return x * q() + f32(1 + m()); }`,
+export function t(x: f32): f32 { const vi: u32 = 1; return x * q() + f32(vi + m()); }`,
     2,
   ),
   p(
@@ -435,6 +454,14 @@ export const KERNELS: readonly { issue: number; form: string; source: string }[]
     form: 'a callback that replaces, in an index',
     source: kernel(`    let la: array<f32, 2> = [1., 2.];
     la[u32(xs.reduce((p, q) => { la = [31., 41.]; return 1.; }, 0.))] = 5.;
+    out[i] = la[0] * 100. + la[1];`),
+  },
+  {
+    issue: 2917,
+    form: 'a callback that calls a closure which replaces',
+    source: kernel(`    let la: array<f32, 2> = [1., 2.];
+    const put = (): void => { la = [31., 41.]; };
+    la[1] = xs.reduce((p, q) => { put(); return p + q; }, 0.);
     out[i] = la[0] * 100. + la[1];`),
   },
   {

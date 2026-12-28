@@ -186,6 +186,21 @@ export const BUILT: readonly BuiltCase[] = [
   },
   {
     issue: 3184,
+    form: 'row 2: an adjoint of a call that never runs backward',
+    want: '41.6',
+    run: () => adjoint('const a = hk(x); const b = next(); return a * b;', { plain: 'reading' }),
+  },
+  {
+    issue: 3184,
+    form: 'row 3: a write on another branch',
+    want: '2.6',
+    run: () =>
+      adjoint('let y = x; if (k > 5.) { y = plain(x); } else { const t = next(); } return y * y;', {
+        plain: 'reading',
+      }),
+  },
+  {
+    issue: 3184,
     form: 'row 4: an adjoint that adds, beside a clear',
     want: '8.788',
     run: () => adjoint('const b = plain(x); clear(); return b * b;', { plain: 'adding' }),

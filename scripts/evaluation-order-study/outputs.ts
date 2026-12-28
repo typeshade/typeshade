@@ -47,7 +47,8 @@ for (const form of Object.keys(FORMS))
 take('order kernels', orderedKernels(12));
 for (const { name, source } of programsThatKeepAName) take(`name ${name}`, source);
 
-for (const { issue, form, source } of [...PROGRAMS, ...KERNELS]) take(`study ${issue} ${form}`, source);
+for (const { issue, form, source } of [...PROGRAMS, ...KERNELS])
+  take(`study ${issue} ${form}`, source);
 
 const bytes = (part: 'wgsl' | 'glsl'): number =>
   Object.entries(texts)

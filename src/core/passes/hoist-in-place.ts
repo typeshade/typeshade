@@ -1,6 +1,6 @@
 import type { Expr, Stmt } from '../ir/nodes.js';
 import { boolT, i32T } from '../ir/types.js';
-import { eachStmtExpr, mapChildren } from '../ir/visit.js';
+import { eachExpr, eachStmtExpr, mapChildren } from '../ir/visit.js';
 import { DISCARD_EFFECT, SYNC_WRITE, exprHasEffect } from './effects.js';
 import { bodyHasRaw } from './opt/expr-utils/statements.js';
 import { collectMutatedRoots, refsLocal } from './opt/expr-utils/roots.js';
@@ -45,6 +45,17 @@ function asSwitchable(scrutinee: Expr): Expr {
   const { type } = scrutinee;
   const isInteger = type.kind === 'scalar' && (type.scalar === 'i32' || type.scalar === 'u32');
   return isInteger ? scrutinee : { op: 'call', type: i32T, fn: 'i32', args: [scrutinee] };
+}
+
+function holdsComposite(s: Stmt): boolean {
+  let found = false;
+  eachStmtExpr(s, (e) =>
+    eachExpr(e, (x) => {
+      const { kind } = x.type;
+      if (x.op === 'select' && (kind === 'struct' || kind === 'array')) found = true;
+    }),
+  );
+  return found;
 }
 
 class InPlaceHoister {
@@ -304,7 +315,7 @@ class InPlaceHoister {
   }
 
   private loop(written: ForStmt, out: Stmt[]): void {
-    const isPlain = !this.holdsIn(written.init) && !this.holdsIn(written.update);
+    const isPlain = !holdsComposite(written.init) && !holdsComposite(written.update);
     const s = isPlain ? written : this.withPlainHeader(written, out);
     const body = this.list(s.body);
     const cond = this.holds(s.cond) ? this.steadyPartsBefore(s, out) : s.cond;
