@@ -233,10 +233,11 @@ export function lowerMethod(
   }
   const lifted =
     signature !== undefined &&
+    !isElastic(signature) &&
     optionalInner(signature.ret) !== undefined &&
     optionalInner(method.decl.ret) === undefined;
   const type = lifted
-    ? functionValueT({ params: types.slice(0, count), ret: method.decl.ret })
+    ? functionValueT({ params: signature.params, ret: method.decl.ret })
     : signature !== undefined
       ? wanted
       : functionValueT({ ...own!, ret: method.decl.ret });

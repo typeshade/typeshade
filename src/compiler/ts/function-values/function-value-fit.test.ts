@@ -104,8 +104,8 @@ describe('a value of the wanted type under an optional keeps its type', () => {
 });
 
 const OBJECT =
-  "the object would be handed on as a copy, and a function writes the caller's " +
-  'object. Declare the parameter of the function with exactly the wanted type.';
+  "the function would be handed a copy of the object, so a write would not reach the caller's. " +
+  'Declare the parameter of the function with exactly the wanted type.';
 
 const MV =
   'class P { x: f32 = 1.; }\ntype B = (p: P) => f32;\n' +
@@ -185,7 +185,6 @@ describe('a parameter default', () => {
   );
 
   it.each([
-    ['(a: f32) => nope(a)', 'TS8004: Unknown function "nope".'],
     ['(a: f32, b: f32, c: f32) => a', 'TS8019: This function takes 3 parameter(s)'],
     ['void 0', 'TS8099: Unsupported expression "void 0".'],
     ['mk(1n)', 'TS8099: Unsupported expression "1n".'],
@@ -194,6 +193,22 @@ describe('a parameter default', () => {
     const halves = bothHalves(defaulted(value));
     expect(halves.compiler.join()).toContain(said);
     expect(halves.compiler.join()).not.toContain('not supported yet');
+  });
+
+  it.each([
+    '(a: f32) => nope(a)',
+    '(a: f32) => a + colr',
+    '(a: f32) => { return a; }',
+    '(a: f32) => n(a)',
+  ])('does not read the body of an arrow: %s', (value) => {
+    const halves = bothHalves(
+      program(
+        `const n = (a: f32): f32 => a;\n` +
+          `function u(color: f32 = 1., v: F2 | undefined = ${value}): f32 { return color; }`,
+        'return u();',
+      ),
+    );
+    expect(halves.compiler).toEqual([DEFAULT_LATER('F2 | undefined')]);
   });
 
   it('takes what the sentence advises', () => {
@@ -210,25 +225,71 @@ describe('a parameter default', () => {
 const LATER = 'is not supported yet: write an arrow function of the wanted type that calls it.';
 
 describe('a sentence of a value that does not fit', () => {
-  it('writes an optional function type in parentheses, and its advice compiles', () => {
-    const made =
-      'function f(a: f32): f32 { return a + 1.; }\n' +
-      'function a(): F1 | undefined { return undefined; }\n';
-    const sentence =
-      'typeshade TS8099: A value of type ((p1: f32) => f32) | undefined as ' +
-      '((p1: f32, p2: f32) => f32) | undefined is not supported yet: name a function for the ' +
-      'absent case, "const z: (p1: f32) => f32 = it ?? f", and write an arrow function of ' +
-      'the wanted type that calls "z".';
-    for (const body of ['return a();', 'const m = a(); return m;']) {
-      bothSay(program(`${made}function pf(): F2 | undefined { ${body} }`), sentence);
-    }
-    runs(
+  const MADE_F1 = 'function f(a: f32): f32 { return a + 1.; }\n';
+  const OPTIONAL = (absent: string): string =>
+    `typeshade TS8099: A value of type ((p1: f32) => f32) | ${absent} as ` +
+    `((p1: f32, p2: f32) => f32) | ${absent} is not supported yet`;
+
+  it.each(['undefined', 'null'])(
+    'writes an optional function type in parentheses, and its advice keeps %s',
+    (absent) => {
+      const made =
+        MADE_F1 +
+        `function g(a: f32): f32 { return a * 100.; }\n` +
+        `function a(n: f32): F1 | ${absent} { if (n > 0.) { return f; } return ${absent}; }\n`;
+      const sentence =
+        `${OPTIONAL(absent)}: name the value "it", write "const z: (p1: f32) => f32 = it ?? f" ` +
+        `with any function "f" of that type, and then "it === ${absent} ? ${absent} : " before ` +
+        `an arrow function of the wanted type that calls "z".`;
+      for (const body of ['return a(n);', 'const m = a(n); return m;']) {
+        bothSay(program(`${made}function pf(n: f32): F2 | ${absent} { ${body} }`), sentence);
+      }
+      runs(
+        program(
+          `${made}function pf(n: f32): F2 | ${absent} { const it = a(n); ` +
+            `const z: F1 = it ?? g; return it === ${absent} ? ${absent} : (x, y) => z(x); }\n` +
+            `function val(n: f32): f32 {` +
+            ` const d: F2 = (x, y) => 100.; const v = pf(n) ?? d; return v(3., 0.); }`,
+          'return val(1.) * 1000. + val(-1.);',
+        ),
+      );
+    },
+  );
+
+  it('gives no advice where the value may be absent in two ways', () => {
+    bothSay(
       program(
-        `${made}function pf(): F2 | undefined {` +
-          ' const it = a(); const z: F1 = it ?? f; return (x, y) => z(x); }',
-        'const d: F2 = (x, y) => 0.; const v = pf() ?? d; return v(k, 1.);',
+        'function a(): F1 | null | undefined { return null; }\n' +
+          'function pf(): F2 | null | undefined { return a(); }',
+      ),
+      `${OPTIONAL('null | undefined')}.`,
+    );
+  });
+
+  it.each(['function pf(): Y { return f; }', 'function pf(): Y { const g: X = f; return g; }'])(
+    'a result that may also be null is not supported yet: %s',
+    (declaration) => {
+      bothSay(
+        program(
+          'type X = (a: f32) => f32 | undefined;\ntype Y = (a: f32) => f32 | null | undefined;\n' +
+            `function f(a: f32): f32 | undefined { return a; }\n${declaration}`,
+        ),
+        'typeshade TS8099: A value of type (p1: f32) => f32 | undefined as ' +
+          `(p1: f32) => f32 | null | undefined ${LATER}`,
+      );
+    },
+  );
+
+  it('says only why a place cannot be written, where the wrapper cannot be made', () => {
+    const halves = bothHalves(
+      program(
+        'class P { x: f32 = 1.; }\ntype B = (p: P) => void;\n' +
+          'function mv(p: P): f32 { p.x += 1.; return p.x; }\nfunction pf(): B { return mv; }',
+        'const o = new P(); pf()(o); return o.x;',
       ),
     );
+    expect(halves.compiler).toHaveLength(1);
+    expect(halves.compiler[0]).toContain('TS8073: "mv" writes its parameter "p"');
   });
 
   it.each([
@@ -274,5 +335,56 @@ describe('a sentence of a value that does not fit', () => {
       'return p3()(k, 1.) + p4()(k, 1.);',
     );
     expect(bothHalves(source).compiler.join()).not.toContain('fewer_value');
+  });
+});
+
+describe('a method or a file constant gives the value that JavaScript gives', () => {
+  const G = 'type G = (a: f32) => f32 | undefined;\n';
+
+  it.each(['', 'b: f32'])('a method of parameters "%s" wanted with an optional result', (own) => {
+    const call = own === '' ? '5.' : 'b + 1.';
+    for (const declarations of [
+      `class C { static s(${own}): f32 { return ${call}; } }\nconst v: G = C.s;`,
+      `class C { static s(${own}): f32 { return ${call}; } }\nfunction pf(): G { return C.s; }\n` +
+        'const v = (a: f32) => pf()(a);',
+      `class C { s(${own}): f32 { return ${call}; } }\n` +
+        'function pf(): G { const c = new C(); return c.s; }\nconst v = (a: f32) => pf()(a);',
+      `class B { s(${own}): f32 { return ${call}; } }\nclass C extends B {}\n` +
+        'function pf(): G { const c = new C(); return c.s; }\nconst v = (a: f32) => pf()(a);',
+    ]) {
+      givesOnTheCpu(program(`${G}${declarations}`, 'return v(k) ?? 0.;'), own === '' ? 5 : 4);
+    }
+  });
+
+  it('a static method of fewer parameters, and a function, as a file constant', () => {
+    givesOnTheCpu(
+      program(`${G}function s(): f32 { return 5.; }\nconst v: G = s;`, 'return v(k) ?? 0.;'),
+      5,
+    );
+  });
+
+  const FO = 'function fo(a: f32, b?: f32): f32 { return a + (b ?? 2.); }\n';
+
+  it.each([
+    [`${FO}function pf(): F1 { const g = fo; const q: F1 = g; return q; }`, 'return pf()(k);', 5],
+    [`${FO}const G1: F1 = fo;`, 'return G1(k);', 5],
+    [`${FO}class C { static G: F1 = fo; }`, 'return C.G(k);', 5],
+    [
+      'function d(a: f32, b: f32 = 4.): f32 { return a + b; }\nconst G1: F1 = d;',
+      'return G1(k);',
+      7,
+    ],
+  ])('compiles %s', (declarations, body, want) => {
+    givesOnTheCpu(program(declarations, body), want);
+  });
+
+  it('says a default behind a local is not supported yet', () => {
+    bothSay(
+      program(
+        'function d(a: f32, b: f32 = 4.): f32 { return a + b; }\n' +
+          'function pf(): F1 { const g = d; const q: F1 = g; return q; }',
+      ),
+      `typeshade TS8099: A value of type (p1: f32, p2: f32) => f32 as (p1: f32) => f32 ${LATER}`,
+    );
   });
 });

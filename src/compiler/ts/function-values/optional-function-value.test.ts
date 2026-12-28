@@ -177,9 +177,10 @@ describe('a function value that does not fit is refused', () => {
       'type F1 = (a: f32) => f32;\nfunction a(): F1 | undefined { return undefined; }\n' +
         'function pf(): F2 { const q: F2 | undefined = a(); return q!; }',
       'A value of type ((p1: f32) => f32) | undefined as ((p1: f32, p2: f32) => f32) | ' +
-        'undefined is not supported yet: name a function for the absent case, ' +
-        '"const z: (p1: f32) => f32 = it ?? f", and write an arrow function of the wanted ' +
-        'type that calls "z".',
+        'undefined is not supported yet: name the value "it", write ' +
+        '"const z: (p1: f32) => f32 = it ?? f" with any function "f" of that type, and then ' +
+        '"it === undefined ? undefined : " before an arrow function of the wanted type that ' +
+        'calls "z".',
     ],
     [
       'a type with an optional parameter',

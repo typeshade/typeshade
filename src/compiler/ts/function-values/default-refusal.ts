@@ -1,14 +1,7 @@
 // Implements: Rule 8.17, Rule 7.10 (docs/language-design.md; traced in reqs/).
-import type {
-  ArrowFunction,
-  Expression,
-  FunctionExpression,
-  ParameterDeclaration,
-  SourceFile,
-} from 'typescript/ast';
+import type { Expression, ParameterDeclaration, SourceFile } from 'typescript/ast';
 import {
   isArrowFunction,
-  isBlock,
   isFunctionExpression,
   isIdentifier,
   isParenthesizedExpression,
@@ -21,7 +14,7 @@ import { authorTypeText, type LoweringScope } from '../context.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { emittedMemberAt } from '../file-function.js';
 import { argumentSignature } from '../lower/function-args.js';
-import { functionValueSignature, type FunctionSignature } from './registry.js';
+import { functionValueSignature } from './registry.js';
 import { wantedFunctionType } from './wanted.js';
 
 function bare(e: Expression): Expression {
@@ -42,35 +35,6 @@ function optionalText(node: Expression): string {
   return /\bundefined\b/.test(written) ? written : `${written} | undefined`;
 }
 
-function ownErrors(
-  node: ArrowFunction | FunctionExpression,
-  signature: FunctionSignature,
-  text: string,
-  outer: FuncDecl['params'],
-  scope: LoweringScope,
-  sourceFile: SourceFile,
-): TsCompilerDiagnostic[] {
-  const said: TsCompilerDiagnostic[] = [];
-  const written = argumentSignature(node, { ...signature, text }, sourceFile, said);
-  if (written === undefined || isBlock(node.body)) return said;
-  const body = node.body;
-  const inner: TsCompilerDiagnostic[] = [];
-  scope.withoutTrace(() => {
-    scope.push();
-    for (const p of written.params) {
-      scope.define({ kind: 'param', name: p.name, irName: p.name, type: p.type, mutable: false });
-    }
-    scope.lower.expression(body, sourceFile, scope, inner);
-    scope.pop();
-  });
-  const unknown = inner.filter(
-    (d) =>
-      (d.code === TS_CODES.UNKNOWN_FN || d.code === TS_CODES.UNKNOWN_NAME) &&
-      !outer.some((p) => d.message.includes(`"${p.name}"`)),
-  );
-  return [...said, ...unknown];
-}
-
 export function madeFunctionDefault(
   stub: FuncDecl,
   index: number,
@@ -87,8 +51,9 @@ export function madeFunctionDefault(
   if (!written && !namesGeneric(x, scope)) return undefined;
   const text = authorTypeText(wanted);
   if (written) {
-    const own = ownErrors(x, signature, text, stub.params, scope, sourceFile);
-    if (own.length > 0) return own;
+    const said: TsCompilerDiagnostic[] = [];
+    argumentSignature(x, { ...signature, text }, sourceFile, said);
+    if (said.length > 0) return said;
   }
   const message =
     `The default for "${param.name}" is a function written there, or a generic one, which is ` +

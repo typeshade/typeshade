@@ -10,6 +10,7 @@ import {
   type LoweringScope,
 } from '../context.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
+import { adaptedResult } from '../function-values/adapts.js';
 import { refusalForNow } from '../function-values/refused-for-now.js';
 import { genericInstanceFor } from '../function-values/generic-instance.js';
 import {
@@ -83,7 +84,7 @@ export function aliasTarget(
   if (fit === undefined) {
     const own = functionValueT({ params: target.params.map((p) => p.type), ret: target.ret });
     const name = decl.name.getText(sourceFile);
-    const later = refusalForNow(own, type, (i) => declaresParamDefault(target, i));
+    const later = refusalForNow(own, type, (i) => declaresParamDefault(target, i), false);
     diagnostics.push(
       makeDiagnostic(
         sourceFile,
@@ -113,8 +114,14 @@ function fitOf(
       ? misfit(own, target.ret, shape, hasDefault) === undefined
       : false;
   if (whole) return 'alias';
-  if (own.length > signature.params.length && signature.rest === undefined) return undefined;
   const { rest, ...fixed } = shape;
+  if (own.length > signature.params.length && rest === undefined) {
+    const taken = signature.params.length;
+    const filled = own.every((_, i) => i < taken || hasDefault(i));
+    return filled && misfit(own.slice(0, taken), target.ret, fixed, hasDefault) === undefined
+      ? 'forward'
+      : undefined;
+  }
   const reached = { ...fixed, params: own.map((_, i) => signature.params[i] ?? rest!) };
   const fewer = own.length < signature.params.length || isElastic(signature);
   return fewer && misfit(own, target.ret, reached, hasDefault) === undefined
@@ -148,7 +155,7 @@ function forwarding(
   const body: Stmt[] =
     typeKey(stub.ret) === typeKey(voidT)
       ? [{ s: 'call', expr: call }]
-      : [{ s: 'return', expr: call }];
+      : [{ s: 'return', expr: adaptedResult(call, stub.ret) }];
   (stub as { body: readonly Stmt[] }).body = body;
   if (signature.omittable?.some(Boolean)) recordOmittable(stub, signature.omittable);
   if (signature.rest !== undefined) recordCalledShape(stub, signature);

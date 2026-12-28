@@ -13,8 +13,6 @@ import { isUnion } from '../union/registry.js';
 import { isElastic } from '../lower/omitted-arguments.js';
 import type { FunctionSignature } from './registry.js';
 
-export const MADE = 'fewer_value';
-
 function lifts(from: ShaderType, to: ShaderType): boolean {
   const inner = optionalInner(to);
   return (

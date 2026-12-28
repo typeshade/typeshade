@@ -4,12 +4,11 @@ import { isArrayLiteralExpression, isIdentifier } from 'typescript/ast/is';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { u32T, type ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
-import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
-import { TS_CODES } from '../codes.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { settleUnionRead } from '../union/read.js';
 import { holdsItself, type HeldCaptures } from './captured.js';
-import { adaptedArguments, adaptedResult, adapts, MADE } from './adapts.js';
+import { adaptedArguments, adaptedResult, adapts } from './adapts.js';
 import { declaredOmittable } from './declared-omittable.js';
 import { refusedForNow } from './refused-for-now.js';
 import { newCell } from './cells/registry.js';
@@ -18,6 +17,7 @@ import { heldMemberCalls, heldSwitch, lowerFunctionValue, lowerHeldCall } from '
 import { wantedFunctionType } from './wanted.js';
 
 const HELD = 'callback_held';
+const MADE = 'fewer_value';
 
 function wrapperDecl(
   name: string,
@@ -65,21 +65,6 @@ function keptValue(
   };
 }
 
-function namedByAuthor(
-  said: readonly TsCompilerDiagnostic[],
-  node: Expression,
-  from: ShaderType,
-  to: ShaderType,
-  sourceFile: SourceFile,
-): readonly TsCompilerDiagnostic[] {
-  const message =
-    `A value of type ${authorTypeText(from)} as ${authorTypeText(to)} is not supported yet: ` +
-    `write an arrow function of the wanted type that calls it.`;
-  return said.map((d) =>
-    d.message.includes(MADE) ? makeDiagnostic(sourceFile, node, message, TS_CODES.UNSUPPORTED) : d,
-  );
-}
-
 function widen(
   value: Expr,
   node: Expression,
@@ -97,21 +82,23 @@ function widen(
   if (isArrayLiteralExpression(node.parent) && !named) return value;
   const target = (contextual as { name: string }).name;
   const source = (value.type as { name: string }).name;
-  let failed = false;
+  const trial: TsCompilerDiagnostic[] = [];
+  const probe = scope.tentatively(() =>
+    wrapperDecl(MADE, node, value.type, to, sourceFile, scope, trial),
+  );
+  probe.drop();
+  if (probe.value === undefined) {
+    diagnostics.push(...trial);
+    return undefined;
+  }
   const built = scope.buildFunction(
     `fewer|${source}|${target}`,
     MADE,
     authorTypeText(contextual),
     [],
-    (name) => {
-      const said: TsCompilerDiagnostic[] = [];
-      const decl = wrapperDecl(name, node, value.type, to, sourceFile, scope, said);
-      diagnostics.push(...namedByAuthor(said, node, value.type, contextual, sourceFile));
-      failed = decl === undefined;
-      return decl ?? { name, params: [], ret: to.ret, body: [] };
-    },
+    (name) => wrapperDecl(name, node, value.type, to, sourceFile, scope, diagnostics)!,
   );
-  if (built === undefined || failed) return undefined;
+  if (built === undefined) return undefined;
   return lowerFunctionValue(
     built,
     node,
