@@ -144,6 +144,35 @@ describe('a for...of whose body replaces the list', () => {
     agrees(`gs = [{ v: 1. }, { v: 2. }]; let r = 0.; ${body} return r;`, want);
   });
 
+  const NESTED = `"use typeshade";
+interface E { w: f32; }
+interface P { v: f32; es: array<E, 2>; }
+let ps: array<P, 2> = [{ v: 1., es: [{ w: 1. }, { w: 2. }] }, { v: 2., es: [{ w: 3. }, { w: 4. }] }];
+function reset(): void { ps = [{ v: 7., es: [{ w: 7. }, { w: 7. }] }, { v: 8., es: [{ w: 8. }, { w: 8. }] }]; }
+export function t(x: f32): f32 { let r = 0.; `;
+
+  it.each([
+    [
+      'at an index that is held',
+      'let i = 0; if (x > 2.) { i = 1; } for (const e of ps[i].es) { r = r * 10. + e.w; reset(); }',
+      34,
+    ],
+    [
+      'of the object of an outer loop',
+      'for (const p of ps) { for (const e of p.es) { r = r * 10. + e.w; reset(); } }',
+      1234,
+    ],
+    [
+      'of the object of an outer loop that may replace it',
+      'for (const p of ps) { for (const e of p.es) { r = r * 10. + e.w; if (r > 100.) { reset(); } } }',
+      1234,
+    ],
+  ] as const)('walks a list inside an object, %s', (_, body, want) => {
+    const source = `${NESTED}${body} return r; }\n`;
+    expect(typescriptValue(source, 't', [3])).toBe(want);
+    takesAsTypeScript(source, 't', [3], want);
+  });
+
   it.each([
     ['a value', 'let r = 0.; for (const v of ga) { r += v; both(1); } return r;'],
     ['an object', 'let r = 0.; for (const s of gs) { s.v += 1.; r += s.v; reps(1); } return r;'],
