@@ -8,6 +8,7 @@ import { stemOf } from './generated-names.js';
 import { diagnosticInFile } from './host-diagnostic.js';
 import type { KeptUnits } from './keep-units.js';
 import { fixedNameOf, isHostName } from './statements.js';
+import { declaresTypeAlone } from './units.js';
 import type { FixedName, ProgramFile, Unit } from './types.js';
 
 export interface NameBook {
@@ -26,12 +27,36 @@ export interface NamingInputs {
   readonly kept: KeptUnits;
   readonly written: ReadonlySet<string>;
   readonly underMembers: ReadonlySet<string>;
+  readonly hiding: ReadonlySet<Identifier>;
   readonly diagnostics: TsCompilerDiagnostic[];
 }
 
 export const nameKey = (file: ProgramFile, name: string): string => `${file.name}\0${name}`;
 
-function createNameBook(written: ReadonlySet<string>): NameBook {
+function sharedKeysOf({ units, hiding }: NamingInputs): ReadonlySet<string> {
+  return new Set(
+    units.flatMap((u) =>
+      declaresTypeAlone(u.stmt)
+        ? []
+        : u.names.filter((id) => hiding.has(id)).map((id) => nameKey(u.file, id.text)),
+    ),
+  );
+}
+
+type KeyOf = (unit: Unit, name: string) => string;
+
+function keysOf({ hiding }: NamingInputs, shared: ReadonlySet<string>): KeyOf {
+  return (unit, name) => {
+    const key = nameKey(unit.file, name);
+    const apart =
+      declaresTypeAlone(unit.stmt) &&
+      !shared.has(key) &&
+      unit.names.some((id) => id.text === name && hiding.has(id));
+    return apart ? `${key}\0type` : key;
+  };
+}
+
+function createNameBook(written: ReadonlySet<string>, keyOf: KeyOf): NameBook {
   const taken = new Set<string>();
   const emitted = new Map<string, string>();
   return {
@@ -54,7 +79,7 @@ function createNameBook(written: ReadonlySet<string>): NameBook {
     },
     reserve: (name) => void taken.add(name),
     isTaken: (name) => taken.has(name),
-    emittedName: (unit, name) => emitted.get(nameKey(unit.file, name)) ?? name,
+    emittedName: (unit, name) => emitted.get(keyOf(unit, name)) ?? name,
   };
 }
 
@@ -142,7 +167,9 @@ function claimHostNames(inputs: NamingInputs, book: NameBook): void {
 
 export function assignNames(inputs: NamingInputs): { book: NameBook; dropped: Set<Identifier> } {
   const { files, units, kept } = inputs;
-  const book = createNameBook(inputs.written);
+  const shared = sharedKeysOf(inputs);
+  const keyOf = keysOf(inputs, shared);
+  const book = createNameBook(inputs.written, keyOf);
   const reserve = book.reserve;
   const dropped = new Set<Identifier>();
   claimHostNames(inputs, book);
@@ -156,10 +183,14 @@ export function assignNames(inputs: NamingInputs): { book: NameBook; dropped: Se
         if (u.file !== f || !kept.kept.has(u)) continue;
         if (isTypeAliasDeclaration(u.stmt) !== aliases) continue;
         for (const id of u.names) {
-          const k = nameKey(f, id.text);
+          const k = keyOf(u, id.text);
           if (book.emitted.has(k)) continue;
           const clash = book.isTaken(id.text);
-          const hides = called.has(id.text) || inputs.underMembers.has(k);
+          const hides =
+            inputs.hiding.has(id) ||
+            shared.has(k) ||
+            called.has(id.text) ||
+            inputs.underMembers.has(k);
           if (!clash && !hides) {
             book.emitted.set(k, id.text);
             reserve(id.text);

@@ -4,8 +4,7 @@ import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';
-import { bothRefuse } from '../../testing/both-halves.js';
-import { builtinDeclarationSentence } from './type-map/builtin-declarations.js';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { redeclaredLibraryTypeSentence } from './type-map/script-declarations.js';
 
 const errorsOf = (src: string) =>
@@ -145,15 +144,12 @@ function mid(p: P): f32 {
     expect(r.wgsl).toContain('struct P {');
   });
 
-  it('a module refuses an alias of another type under a builtin name (change 0217)', () => {
-    bothRefuse(
-      file(
-        `type vec3 = f32\nfunction f(v: vec3): f32 {\n  return v\n}\n`,
-        `  return vec4(f(1.), 0., 0., 1.)`,
-      ),
-      'TS8099',
-      builtinDeclarationSentence('vec3'),
+  it('a module reads an alias of another type under a builtin name as the file type (change 0217)', () => {
+    const { result } = bothTake(
+      '"use typeshade"\nexport type vec3 = f32\nexport function f(v: vec3): f32 {\n  return v\n}\n',
     );
+    expect(result.wgsl).toContain('fn f(v: f32) -> f32');
+    expect(result.eval('f', [2])).toBe(2);
   });
 
   it('a file with no import or export refuses an alias of a builtin type name (change 0217)', () => {

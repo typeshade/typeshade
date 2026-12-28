@@ -2,11 +2,12 @@ import { unionAbsence, unionMembers } from './union/registry.js';
 import { functionValueSignature } from './function-values/registry.js';
 import type { ClassDeclaration, Identifier, Node, SourceFile } from 'typescript/ast';
 import { isIdentifier, isModuleDeclaration, isSourceFile } from 'typescript/ast/is';
+import type { SourceSpan } from '../../core/ir/span.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { shownShape } from './type-map/shapes.js';
 import { CAS_RESULT_STRUCTS } from '../../core/ir/types.js';
 import { logicalTypeKey as typeKey, optionalInner, optionalAbsence } from './optional.js';
-import { authorTypeName } from './type-map/scalar-names.js';
+import { authorTypeName, SCALAR_AND_VEC_MAP } from './type-map/scalar-names.js';
 import type { Read } from './link/plain/sentences.js';
 
 interface WrittenStruct {
@@ -34,6 +35,7 @@ export interface LinkedOrigin {
     start: number,
     end: number,
   ) => { readonly file: string; readonly text: string } | undefined;
+  readonly line: (start: number) => number | undefined;
   readonly placed: (name: string) => Read | undefined;
   readonly unbound: (start: number, end: number) => boolean;
 }
@@ -109,13 +111,18 @@ export interface StructOrigin {
   readonly binding?: ReadonlyMap<string, ShaderType>;
 }
 
+const sentenceName = (id: Identifier): string => {
+  const written = writtenName(id);
+  return Object.hasOwn(SCALAR_AND_VEC_MAP, written) ? id.text : written;
+};
+
 export function useWrittenStructs(structs: readonly StructOrigin[]): void {
   const written = new Map<string, WrittenStruct>();
   for (const s of structs) {
     const node = s.classNode;
     if (node?.name === undefined) continue;
     const path = [node.name.text];
-    const shown = [writtenName(node.name)];
+    const shown = [sentenceName(node.name)];
     for (let at: Node = node.parent; !isSourceFile(at); at = at.parent) {
       if (isModuleDeclaration(at)) {
         path.unshift(at.name.text);
@@ -195,6 +202,11 @@ export function authorTypeText(t: ShaderType): string {
     default:
       return authorTypeName(t) ?? typeKey(t);
   }
+}
+
+export function writtenLine(at: SourceSpan): number {
+  const isLinked = LINKED_ORIGIN?.sourceFile.fileName === at.file;
+  return (isLinked ? LINKED_ORIGIN?.line(at.start) : undefined) ?? at.line;
 }
 
 export function writtenFile(node: Node): string {

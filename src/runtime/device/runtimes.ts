@@ -5,10 +5,12 @@ import { RuntimeImpl, type ProgramRuntime, type ProgramRuntimeOptions } from '..
 import type { Pack } from '../../core/manifest-types.js';
 import type { DeviceOptions } from './types.js';
 import type { kernelOnlyTexture } from './kernel-only-texture.js';
+import type { hostGl } from './host-context.js';
 
 export interface TierRuntime {
   readonly make: () => ProgramRuntime;
   readonly memoryTexture?: typeof kernelOnlyTexture;
+  readonly hostContext?: typeof hostGl;
 }
 
 export type FrameOptions = ProgramRuntimeOptions & {
@@ -67,9 +69,14 @@ export async function webgl2Runtime(
       throw new TypeError(
         `createDevice({ ${name} }): recording console calls is not supported yet on the WebGL2 tier of a Device (Rule 11.9); omit ${name}, or prefer a tier that records.`,
       );
-  const [{ GlRuntimeImpl }, { kernelOnlyTexture }] = await Promise.all([
+  const [{ GlRuntimeImpl }, { kernelOnlyTexture }, { hostGl }] = await Promise.all([
     import('../gl.js'),
     import('./kernel-only-texture.js'),
+    import('./host-context.js'),
   ]);
-  return { make: () => new GlRuntimeImpl(gl), memoryTexture: kernelOnlyTexture };
+  return {
+    make: () => new GlRuntimeImpl(gl),
+    memoryTexture: kernelOnlyTexture,
+    hostContext: hostGl,
+  };
 }

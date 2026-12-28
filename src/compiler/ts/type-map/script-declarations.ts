@@ -13,16 +13,18 @@ import {
 export const libraryCollisionStart = (name: string): string =>
   `"${name}" is a type of the library, and a file with no "import" or "export" `;
 
+const MODULE_EDIT = 'write "export {};" to make this file a module of its own.';
+
 export const redeclaredLibraryTypeSentence = (name: string): string =>
-  `${libraryCollisionStart(name)}shares its names. Give this declaration another name.`;
+  `${libraryCollisionStart(name)}shares its names. Give this declaration another name, or ${MODULE_EDIT}`;
 
 export const addedLibraryTypeSentence = (name: string, reason: string): string =>
   `${libraryCollisionStart(name)}adds this interface to it. ${reason} Give the interface another ` +
-  `name.`;
+  `name, or ${MODULE_EDIT}`;
 
 export const mergedLibraryClassSentence = (name: string): string =>
   `${libraryCollisionStart(name)}merges this class into it. The library's "${name}" is not a ` +
-  `struct. Give the class another name.`;
+  `struct. Give the class another name, or ${MODULE_EDIT}`;
 
 const HAS_MEMBERS: ReadonlySet<string> = new Set(['Console', 'MathObject', 'SymbolConstructor']);
 

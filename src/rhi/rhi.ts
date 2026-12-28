@@ -15,6 +15,7 @@
 // runs each command when it is recorded (`caps.immediate`); the runtime records a pass and submits
 // it in one go, so the order of the commands is the same on every backend.
 
+import type { CompressionFamily } from './compressed/formats.js';
 import type { CpuProgram } from './cpu-program.js';
 
 export interface RhiBuffer {
@@ -324,6 +325,10 @@ export interface RhiCaps {
   // Why: WebGL2 has no `GPUSupportedLimits`; `maxViewportDimension` is the smaller of `MAX_VIEWPORT_DIMS`, read once.
   readonly limits: Readonly<Record<string, number>>;
   hasFeature(name: string): boolean;
+  readonly compressionNames?: {
+    ofFamily(family: CompressionFamily): readonly string[];
+    ofFormat(format: string): readonly string[];
+  };
 }
 
 export interface RhiNativeKinds {

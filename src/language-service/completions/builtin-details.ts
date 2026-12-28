@@ -2,6 +2,8 @@ import type { Expression, SourceFile } from 'typescript/ast';
 import { SymbolFlags, type Symbol } from 'typescript/sync';
 import { TYPE_DOCS } from '../docs.js';
 import { attributeHover, builtinValueHover, typeNameHover } from '../hover/ambient-names.js';
+import { ambientDeclarationsOf } from '../hover/ambient-declarations.js';
+import { isHiddenIn } from '../hover/library-type.js';
 import { builtinName } from '../hover/builtin-hover.js';
 import type { HoverName } from '../hover/name-model.js';
 import { documentationSections } from '../hover/render-name.js';
@@ -37,6 +39,8 @@ export const builtinValueDetails = (id: string): CompletionDetails =>
 function detailsAt(place: CompletionPlace, name: string, symbol: () => Symbol | undefined) {
   const { view, sourceFile, typePosition } = place;
   if (typePosition) {
+    const listed = isHiddenIn(sourceFile, name) ? symbol() : undefined;
+    if (listed !== undefined && ambientDeclarationsOf(view, listed) === undefined) return {};
     return Object.hasOwn(TYPE_DOCS, name) ? detailsOf(typeNameHover(name)) : {};
   }
   const found = symbol();

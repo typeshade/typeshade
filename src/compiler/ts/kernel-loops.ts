@@ -1,5 +1,6 @@
 // Implements: Rule 8.22, its TS8070 wording (docs/language-design.md; traced in reqs/).
 
+import { writtenLine } from './written-context.js';
 import type { SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl, ModuleDecl } from '../../core/ir/nodes.js';
 import type { SourceSpan } from '../../core/ir/span.js';
@@ -105,7 +106,7 @@ export function describeRead(
   const words = new Wording(undefined, kernelSourceNames.get(f) ?? NO_NAMES);
   return {
     text: words.expr(first.place),
-    ...(first.at !== undefined ? { line: first.at.line + 1 } : {}),
+    ...(first.at !== undefined ? { line: writtenLine(first.at) + 1 } : {}),
   };
 }
 
@@ -118,7 +119,7 @@ class Wording {
   ) {}
 
   private line(at: SourceSpan | undefined): string {
-    return at === undefined ? 'a line' : `line ${at.line + 1}`;
+    return at === undefined ? 'a line' : `line ${writtenLine(at) + 1}`;
   }
 
   private local(ir: string): string {

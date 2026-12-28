@@ -3,41 +3,74 @@ import type { ShaderType } from '../../core/ir/types.js';
 import { authorTypeText } from '../../compiler/ts/context.js';
 import { optionalInner } from '../../compiler/ts/optional.js';
 import { isArrayConstructorExpression } from '../../compiler/ts/lower/array-constructor/form.js';
+import { writtenStructNames } from '../../compiler/ts/link/written-structs.js';
+import { linkedCompileOf } from '../../compiler/ts/source-file.js';
+import { LIBRARY_SCOPE } from '../../compiler/ts/type-map/library-scope.js';
+import type { WrittenAnalysis } from './written-analysis.js';
 
-export function ambientSpelling(type: ShaderType): string | undefined {
-  if (type.kind === 'vec') {
-    const suffix = { f32: '', i32: 'i', u32: 'u', bool: 'b' }[type.elem as string];
-    return suffix === undefined ? undefined : `vec${type.n}${suffix}`;
-  }
-  if (type.kind === 'vec64') return `vec${type.n}f64`;
-  if (type.kind === 'mat') {
-    const name = `mat${type.cols}x${type.rows}`;
-    return type.elem === 'f64' ? `${name}<f64>` : name;
-  }
-  return undefined;
+export interface TypeSpelling {
+  library(name: string): string;
+  ambient(type: ShaderType): string | undefined;
+  member(type: ShaderType): string | undefined;
+  sizedArray(type: ShaderType | undefined, field: Node | undefined): string | undefined;
+  author(type: ShaderType): string;
 }
 
-export function memberSpelling(type: ShaderType): string | undefined {
-  if (type.kind === 'scalar') return type.scalar === 'bool' ? undefined : type.scalar;
-  if (type.kind === 'f64') return 'f64';
-  const inner = optionalInner(type);
-  if (inner !== undefined) {
-    const spelled = memberSpelling(inner);
-    return spelled === undefined ? undefined : `${spelled} | undefined`;
-  }
-  return ambientSpelling(type);
-}
+export function typeSpelling(compiled: WrittenAnalysis, hidden: ReadonlySet<string>): TypeSpelling {
+  const library = (name: string): string => (hidden.has(name) ? `${LIBRARY_SCOPE}.${name}` : name);
+  let structs: ReadonlyMap<string, string> | undefined;
 
-export function sizedArraySpelling(
-  type: ShaderType | undefined,
-  field: Node | undefined,
-): string | undefined {
-  if (type?.kind !== 'array' || type.size === undefined) return undefined;
-  const initializer = (field as { readonly initializer?: Expression } | undefined)?.initializer;
-  if (
-    field !== undefined &&
-    (initializer === undefined || !isArrayConstructorExpression(initializer))
-  )
+  const ambient = (type: ShaderType): string | undefined => {
+    if (type.kind === 'vec') {
+      const suffix = { f32: '', i32: 'i', u32: 'u', bool: 'b' }[type.elem as string];
+      return suffix === undefined ? undefined : library(`vec${type.n}${suffix}`);
+    }
+    if (type.kind === 'vec64') return library(`vec${type.n}f64`);
+    if (type.kind === 'mat') {
+      const name = library(`mat${type.cols}x${type.rows}`);
+      return type.elem === 'f64' ? `${name}<${library('f64')}>` : name;
+    }
     return undefined;
-  return `array<${ambientSpelling(type.elem) ?? authorTypeText(type.elem)}, ${String(type.size)}>`;
+  };
+  const member = (type: ShaderType): string | undefined => {
+    if (type.kind === 'scalar') return type.scalar === 'bool' ? undefined : library(type.scalar);
+    if (type.kind === 'f64') return library('f64');
+    const inner = optionalInner(type);
+    if (inner !== undefined) {
+      const spelled = member(inner);
+      return spelled === undefined ? undefined : `${spelled} | undefined`;
+    }
+    return ambient(type);
+  };
+  const author = (type: ShaderType): string => {
+    if (hidden.size === 0) return authorTypeText(type);
+    if (type.kind === 'array') {
+      const size = type.size === undefined ? '' : `, ${String(type.sizeOverride ?? type.size)}`;
+      return `${library('array')}<${author(type.elem)}${size}>`;
+    }
+    if (type.kind === 'struct' && optionalInner(type) === undefined) {
+      const linked = linkedCompileOf(compiled.result);
+      structs ??= linked === undefined ? new Map() : writtenStructNames(linked);
+      return structs.get(type.name) ?? authorTypeText(type);
+    }
+    if (type.kind === 'scalar') return library(type.scalar);
+    return member(type) ?? authorTypeText(type);
+  };
+  return {
+    library,
+    ambient,
+    member,
+    author,
+    sizedArray(type, field) {
+      if (type?.kind !== 'array' || type.size === undefined) return undefined;
+      const initializer = (field as { readonly initializer?: Expression } | undefined)?.initializer;
+      if (
+        field !== undefined &&
+        (initializer === undefined || !isArrayConstructorExpression(initializer))
+      )
+        return undefined;
+      const element = ambient(type.elem) ?? author(type.elem);
+      return `${library('array')}<${element}, ${String(type.size)}>`;
+    },
+  };
 }

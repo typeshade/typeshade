@@ -2,8 +2,7 @@
 
 import { compileTsSources } from '../module.js';
 import { describe, expect, it } from 'bun:test';
-import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
-import { builtinDeclarationSentence } from '../type-map/builtin-declarations.js';
+import { bothHalves, bothTake } from '../../../testing/both-halves.js';
 
 const U = '"use typeshade";\n';
 
@@ -17,90 +16,72 @@ const importing = (entry: string, libraries: Readonly<Record<string, string>>) =
     },
   });
 
-const reported = (halves: ReturnType<typeof bothHalves>) =>
-  halves.result.diagnostics.map((d) => [d.fileName, d.code, d.message]);
-
 describe('a declaration of a builtin type name in an imported file', () => {
   it.each([
     [
       'a private interface',
-      'vec3',
       'interface vec3 { x: f32; y: f32; z: f32 }\nexport function g(): f32 { return 1.; }',
       "import { g } from './lib.shade';\nexport function f(v: vec3): f32 { return g() + v.x; }",
+      'fn f(v: vec3<f32>) -> f32',
+      [[2, 0, 0]],
+      3,
     ],
     [
-      'an enum',
-      'f32',
-      'export enum f32 { A }\nexport function g(x: i32): i32 { return x; }',
-      "import { g } from './lib.shade';\nexport function f(a: i32): i32 { return g(a); }",
+      'a private enum',
+      'enum f32 { A }\nexport function g(x: i32): i32 { return x; }',
+      "import { g } from './lib.shade';\nexport function f(a: f32): i32 { return g(i32(a)); }",
+      'fn f(a: f32) -> i32',
+      [2.5],
+      2,
     ],
     [
       'an interface imported under another name',
-      'vec3',
       'export interface vec3 { q: f32 }',
       "import { vec3 as V } from './lib.shade';\nexport function f(v: V, w: vec3): f32 { return v.q + w.x; }",
+      'fn f(v: lib_vec3, w: vec3<f32>) -> f32',
+      [{ q: 1 }, [2, 0, 0]],
+      3,
     ],
     [
       'an interface imported under its name',
-      'vec3',
       'export interface vec3 { q: f32 }',
       "import { vec3 } from './lib.shade';\nexport function f(v: vec3): f32 { return v.q; }",
+      'fn f(v: lib_vec3) -> f32',
+      [{ q: 4 }],
+      4,
     ],
     [
       'an interface that an imported function takes',
-      'vec3',
       'export interface vec3 { x: f32 }\nexport function h(v: vec3): f32 { return v.x; }',
       "import { h } from './lib.shade';\nexport function f(a: f32): f32 { return h({ x: a }); }",
+      'fn h(v: lib_vec3) -> f32',
+      [5],
+      5,
     ],
     [
       'a type parameter',
-      'builtin',
       'export function g<builtin>(a: builtin): builtin { return a; }',
       "import { g } from './lib.shade';\nexport function f(a: f32): f32 { return g(a); }",
+      'fn g_f32(a: f32) -> f32',
+      [6],
+      6,
     ],
-  ])('%s is refused in the library only', (_what, name, library, entry) => {
+  ])('%s is read in the library only', (_what, library, entry, emitted, args, value) => {
     const halves = importing(entry, { 'lib.shade.ts': library });
-    expect(reported(halves)).toEqual([
-      ['lib.shade.ts', 'TS8099', builtinDeclarationSentence(name)],
-    ]);
-    expect(halves.editor).toEqual([]);
-    bothRefuse(U + library, 'TS8099', builtinDeclarationSentence(name));
+    expect([halves.compiler, halves.editor]).toEqual([[], []]);
+    expect(halves.result.wgsl).toContain(emitted);
+    expect(halves.result.eval('f', args)).toBe(value);
+    bothTake(U + library);
   });
 });
 
 const GENERIC = 'export class S<T> { q: i32 = 1; w: T; constructor(w: T) { this.w = w; } }';
-const importingGeneric = (argument: string) =>
-  importing(
-    `import { S as vec3 } from './lib.shade';\nexport function f(v: vec3<${argument}>): i32 { return v.q; }`,
-    { 'lib.shade.ts': GENERIC },
-  );
-const NO_COMPONENT = "typeshade TS8022: .q — 'q' is not a component (xyzw / rgba).";
-
 describe('a generic class imported under a vector name stays taken', () => {
-  it('takes it with an argument that is no element type', () => {
+  it.each(['vec2u', 'i32', 'u32', 'f32', 'f64'])('takes vec3<%s>', (argument) => {
     bothTake(
-      `${U}import { S as vec3 } from './lib.shade';\nexport function f(v: vec3<vec2u>): i32 { return v.q; }`,
+      `${U}import { S as vec3 } from './lib.shade';\nexport function f(v: vec3<${argument}>): i32 { return v.q; }`,
       { compile: { readDocument: () => U + GENERIC } },
     );
-  });
-
-  it.each(['i32', 'u32', 'f64'])(
-    'compiles vec3<%s>, where the editor alone reads the builtin',
-    (argument) => {
-      const halves = importingGeneric(argument);
-      expect(halves.compiler).toEqual([]);
-      expect(halves.editor).toEqual([NO_COMPONENT]);
-    },
-  );
-
-  it('compiles vec3<f32>, where the editor alone drops the argument', () => {
-    const halves = importingGeneric('f32');
-    expect(halves.compiler).toEqual([]);
-    expect(halves.editor).toEqual([
-      "typescript 2314: Generic type 'S<T>' requires 1 type argument(s).",
-      'typeshade TS8019: "vec3" takes 1 type argument(s), got 0.',
-      'typeshade TS8022: Unknown field "q" on S.',
-    ]);
   });
 });
 
@@ -199,54 +180,37 @@ const ENUM_G = 'export function g(): i32 { return 1; }';
 const ENUM_USE =
   'export function f(): i32 { const e: f32 = f32.A; let k: f32 = e; k = e; return g(); }';
 
-describe('the uses of a refused name report nothing more', () => {
+describe('the uses of a declared builtin name are the uses of its struct or enum', () => {
   it.each(VEC_USES)('%s, declared in the entry', (_what, use) => {
     const halves = importing(`import { g } from './lib.shade';\n${DECLARED}\n${use}`, {
       'lib.shade.ts': LIBRARY_G,
     });
-    const refusal = [`typeshade TS8099: ${builtinDeclarationSentence('vec3')}`];
-    expect(halves.compiler).toEqual(refusal);
-    expect(halves.editor).toEqual(refusal);
+    expect([halves.compiler, halves.editor]).toEqual([[], []]);
+    expect(halves.result.wgsl).toContain('struct a_vec3 {');
   });
 
   it.each(VEC_USES)('%s, declared in the library', (_what, use) => {
     const halves = importing(`import { g, vec3 } from './lib.shade';\n${use}`, {
       'lib.shade.ts': `${DECLARED}\n${LIBRARY_G}`,
     });
-    expect(reported(halves)).toEqual([
-      ['lib.shade.ts', 'TS8099', builtinDeclarationSentence('vec3')],
-    ]);
-    expect(halves.editor).toEqual([]);
+    expect([halves.compiler, halves.editor]).toEqual([[], []]);
+    expect(halves.result.wgsl).toContain('struct lib_vec3 {');
   });
 
   it('an enum local, declared in the entry', () => {
     const halves = importing(`import { g } from './lib.shade';\n${ENUM_DECLARED}\n${ENUM_USE}`, {
       'lib.shade.ts': ENUM_G,
     });
-    const refusal = [`typeshade TS8099: ${builtinDeclarationSentence('f32')}`];
-    expect(halves.compiler).toEqual(refusal);
-    expect(halves.editor).toEqual(refusal);
+    expect([halves.compiler, halves.editor]).toEqual([[], []]);
+    expect(halves.result.eval('f', [])).toBe(1);
   });
 
   it('an enum local, declared in the library', () => {
     const halves = importing(`import { g, f32 } from './lib.shade';\n${ENUM_USE}`, {
       'lib.shade.ts': `${ENUM_DECLARED}\n${ENUM_G}`,
     });
-    expect(reported(halves)).toEqual([
-      ['lib.shade.ts', 'TS8099', builtinDeclarationSentence('f32')],
-    ]);
-    expect(halves.editor).toEqual([]);
-  });
-
-  it('a builtin of the refused name in the entry, which imports another name', () => {
-    const halves = importing(
-      "import { g } from './lib.shade';\nexport function f(): i32 { const a: f32 = 1.; return i32(a) + g(); }",
-      { 'lib.shade.ts': `enum f32 { A }\n${ENUM_G}` },
-    );
-    expect(reported(halves)).toEqual([
-      ['lib.shade.ts', 'TS8099', builtinDeclarationSentence('f32')],
-    ]);
-    expect(halves.editor).toEqual([]);
+    expect([halves.compiler, halves.editor]).toEqual([[], []]);
+    expect(halves.result.eval('f', [])).toBe(1);
   });
 });
 
