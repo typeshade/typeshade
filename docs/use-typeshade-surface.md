@@ -3518,6 +3518,13 @@ it is still a binding write to every pass. Function parameters may shadow module
 too; the signature retains the authored parameter name, and closures read the nearest
 declaration, as they do in TypeScript (Rule 3.2).
 
+**The clauses of a `switch` are one block.** A name that a clause declares without braces is in
+scope in the whole `switch` and ends with it, as in TypeScript. In
+`let x = 9.; switch (k) { case 0: let x = 6.; s += x; break; default: break; } s += x;` the last
+`x` is the outer one. Two clauses cannot declare one name (TS8023). A read of the name in another
+clause, or above its declaration, is refused with `TS8022`, since TypeScript throws there. It never
+reads the outer name. A call of a builtin function that such a name hides is `TS8004` (§28).
+
 **What the rename does not change.** Diagnostics and the symbol table (hover, rename,
 references) use the name as the author spelled it; a loop diagnostic about the second `i` says
 `i`. A name declared twice in one scope stays refused (TS8023), including a body local
@@ -8679,7 +8686,9 @@ to add to the gate.
 Three of those rows decide as much as the first. **The filter is the derivative rule's**: a
 barrier's requirement is not `derivative_uniformity` and is not filterable, so no filter lifts
 it, and no rewrite applies to it either. **A `return` under a non-uniform condition makes
-everything after it non-uniform** — those invocations are gone. **A `discard` does not**: the
+everything after it non-uniform** — those invocations are gone. That
+also holds after an earlier `return` under a condition that the walk cannot classify, such as a
+host function's result. **A `discard` does not**: the
 invocation is demoted to a helper rather than ended, so it goes on contributing the neighbour a
 derivative differences against, which is why `discard` beside `fwidth` is the ordinary
 antialiased-cutout idiom and `examples/gallery/cutout/cutout.shade.ts` compiles.
@@ -14535,8 +14544,10 @@ export function probe(x: f32): f32 {
 **The lowering.** Each `T | undefined` is one internal struct of two fields, the value and a
 `bool`, the same on WGSL, on GLSL ES 3.00 and on the CPU oracle. The struct is named `__opt_`
 and the type's key (`__opt_f32`, `__opt_vec2_f32`, `__opt_Hit` for a struct `Hit`), which no
-author may write (Rule 2.2); each writer spells it afresh under §62, since a name that begins
-with `__` is reserved on both targets:
+author may write (Rule 2.2). The name of a struct other than a capital letter with ASCII letters and
+digits after it stands there with its length (`__opt_n2_A` for `A_`), or with the code points of its
+other characters, so the optionals of two structs never share a name. Each writer spells the name
+afresh under §62, since a name that begins with `__` is reserved on both targets:
 
 ```wgsl
 struct _opt_f32_ {

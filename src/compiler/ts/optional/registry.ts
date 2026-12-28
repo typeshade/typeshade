@@ -1,6 +1,9 @@
 import type { StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT, typeKey } from '../../../core/ir/types.js';
+import { generatedTypeName, typeNameText } from '../generated-type-name.js';
+import { LOGICAL_OPTIONAL, logicalTypeKey } from './logical-type.js';
+import type { Absence, OptionalType } from './logical-type.js';
 import { runTable } from '../type-names/run-table.js';
 import { collectUnionNames, unionDeclOf } from '../union/registry.js';
 import {
@@ -8,15 +11,10 @@ import {
   collectFunctionValueNames,
   functionValueDeclOf,
 } from '../function-values/registry.js';
-import {
-  identityKey,
-  LOGICAL_OPTIONAL,
-  logicalTypeKey,
-  type Absence,
-  type OptionalType,
-} from './logical-key.js';
+import { identityKey } from './logical-key.js';
 
-export { logicalTypeKey, type Absence };
+export { logicalTypeKey };
+export type { Absence };
 
 const PREFIX = '__opt_';
 
@@ -39,8 +37,7 @@ const OPTIONALS = runTable<{
 }>(true);
 
 export function optionalStructName(inner: ShaderType): string {
-  const key = inner.kind === 'struct' ? inner.name : typeKey(inner);
-  return `${PREFIX}${key.replace(/[^A-Za-z0-9_]+/g, '_').replace(/_+$/, '')}`;
+  return generatedTypeName(PREFIX, [typeNameText(inner)]);
 }
 
 function physicalPayload(type: ShaderType): ShaderType {

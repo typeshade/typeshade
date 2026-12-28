@@ -2,6 +2,7 @@
 import { setOrigin } from './identity/origin.js';
 import type { Expression, SourceFile } from 'typescript/ast';
 import { isArrayLiteralExpression, isIdentifier } from 'typescript/ast/is';
+import { madeName } from '../../../core/ir/marked-names.js';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { boolT, u32T, type ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
@@ -31,7 +32,7 @@ import { functionValueSignature, isFunctionValue, type FunctionSignature } from 
 import { heldMemberCalls, heldSwitch, lowerFunctionValue, lowerHeldCall } from './value.js';
 import { wantedFunctionType } from './wanted.js';
 
-const HELD = 'callback_held';
+const HELD = madeName('callback_held');
 const MADE = 'fewer_value';
 
 interface Site {
@@ -71,7 +72,7 @@ function wrapperDecl(
   const taken = functionValueSignature(from)!;
   const params = [
     { name: HELD, type: from },
-    ...to.params.map((type, i) => ({ name: `a${String(i)}`, type })),
+    ...to.params.map((type, i) => ({ name: madeName(`a${String(i)}`), type })),
   ];
   const held: Expr = { op: 'param', type: from, name: HELD };
   const args = taken.params.map((want, i): Expr | undefined => {

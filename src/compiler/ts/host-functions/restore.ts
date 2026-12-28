@@ -1,4 +1,5 @@
 import type { SourceFile } from 'typescript/ast';
+import { shownName } from '../../../core/ir/marked-names.js';
 import type { Expr, StructDecl, Stmt } from '../../../core/ir/nodes.js';
 import { mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
 import { giveWayToHosts, type Declarations } from './give-way.js';
@@ -21,6 +22,7 @@ export function restoreHostNames(
   diagnostics: { message: string }[],
 ): ExternPart {
   unmarkHostNames(diagnostics);
+  for (const d of diagnostics) d.message = shownName(d.message);
   const authored = renamedOf(sourceFile);
   const { funcs } = lowered;
   if (authored.size === 0) return externsOf(sourceFile);

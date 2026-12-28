@@ -2,7 +2,8 @@
 
 import type { StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { typeKey, u32T } from '../../../core/ir/types.js';
+import { u32T } from '../../../core/ir/types.js';
+import { generatedTypeName, logicalTypeNameText } from '../generated-type-name.js';
 import { identityKey } from '../optional/logical-key.js';
 import { runTable } from '../type-names/run-table.js';
 
@@ -45,21 +46,17 @@ function signatureKey({ params, ret, omittable, rest }: FunctionSignature): stri
   ]);
 }
 
-export function functionValueStructName({
-  params,
-  ret,
-  omittable,
-  rest,
-}: FunctionSignature): string {
-  const keyOf = (t: ShaderType): string => (t.kind === 'struct' ? t.name : typeKey(t));
-  const omitted = omittable?.some(Boolean)
-    ? [`o${omittable.map((o) => (o ? '1' : '0')).join('')}`]
+export function functionValueStructName(signature: FunctionSignature): string {
+  const omitted = signature.omittable?.some(Boolean)
+    ? [`o${signature.omittable.map((o) => (o ? '1' : '0')).join('')}`]
     : [];
-  const restKeys = rest === undefined ? [] : ['rest', keyOf(rest)];
-  return `${PREFIX}${[...params.map(keyOf), keyOf(ret), ...omitted, ...restKeys]
-    .join('_')
-    .replace(/[^A-Za-z0-9_]+/g, '_')
-    .replace(/_+$/, '')}`;
+  const rest = signature.rest === undefined ? [] : ['rest', logicalTypeNameText(signature.rest)];
+  return generatedTypeName(PREFIX, [
+    ...signature.params.map(logicalTypeNameText),
+    logicalTypeNameText(signature.ret),
+    ...omitted,
+    ...rest,
+  ]);
 }
 
 export function functionValueT(signature: FunctionSignature): ShaderType {

@@ -1,5 +1,6 @@
 // Implements: Rule 8.17, Rule 7.10 (docs/language-design.md; traced in reqs/).
 import type { Expression, SourceFile } from 'typescript/ast';
+import { madeName } from '../../../core/ir/marked-names.js';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { u32T, type ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
@@ -16,7 +17,7 @@ import {
   type CaptureSlot,
 } from './state.js';
 
-const HELD = 'callback_held';
+const HELD = madeName('callback_held');
 const MADE = 'same_value';
 
 const nameOf = (t: ShaderType): string => (t as { name: string }).name;

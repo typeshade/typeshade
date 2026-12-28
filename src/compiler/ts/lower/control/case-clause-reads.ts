@@ -13,9 +13,13 @@ import {
   isBindingElement,
   isBreakOrContinueStatement,
   isCaseClause,
+  isClassDeclaration,
+  isEnumDeclaration,
   isFunctionDeclaration,
+  isFunctionLike,
   isIdentifier,
   isLabeledStatement,
+  isModuleDeclaration,
   isObjectBindingPattern,
   isPropertyAccessExpression,
   isShorthandPropertyAssignment,
@@ -25,8 +29,9 @@ import {
   isVariableStatement,
 } from 'typescript/ast/is';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
+import type { LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
-import { declarationOf } from '../closures.js';
+import { declarationNamed, declarationOf } from '../closures.js';
 import { pushDiag } from '../push-diag.js';
 
 type Clause = CaseOrDefaultClause;
@@ -40,23 +45,47 @@ interface ClauseBinding {
 export function refuseReadsAcrossClauses(
   node: SwitchStatement,
   sourceFile: SourceFile,
+  scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   const clauses = node.caseBlock.clauses;
   const reads = readsOfHoistedFunctions(clauses);
+  const takesAnOuterValue = (name: string): boolean =>
+    scope.resolve(name) !== undefined ||
+    scope.resolveCallee(name) !== undefined ||
+    holdsMembers(declarationNamed(name, node));
+  const hidesAnOuterName = (name: string): boolean => declarationNamed(name, node) !== undefined;
   for (const clause of clauses) {
-    const visit = (at: Node): void => {
+    const visit = (at: Node, runsLater: boolean): void => {
       if (isTypeNode(at) || isHoistedToTheCaseBlock(at, clauses)) return;
       if (isIdentifier(at) && isRead(at)) {
-        const message = refusalOf(at, clause, clauses, reads);
+        const message =
+          refusalOf(at, clause, clauses, reads, hidesAnOuterName) ??
+          (runsLater ? undefined : earlyReadRefusalOf(at, clause, clauses, takesAnOuterValue));
         if (message !== undefined)
           pushDiag(diagnostics, sourceFile, at, message, TS_CODES.UNKNOWN_NAME);
       }
-      at.forEachChild(visit);
+      at.forEachChild((child) => visit(child, runsLater || isFunctionLike(at)));
     };
-    if (isCaseClause(clause)) visit(clause.expression);
-    for (const statement of clause.statements) visit(statement);
+    if (isCaseClause(clause)) visit(clause.expression, false);
+    for (const statement of clause.statements) visit(statement, false);
   }
+}
+
+const holdsMembers = (declared: Node | undefined): boolean =>
+  declared !== undefined &&
+  (isClassDeclaration(declared) || isEnumDeclaration(declared) || isModuleDeclaration(declared));
+
+function earlyReadRefusalOf(
+  id: Identifier,
+  clause: Clause,
+  clauses: readonly Clause[],
+  takesAnOuterValue: (name: string) => boolean,
+): string | undefined {
+  const binding = clauseBindingOf(id, declarationOf(id), clauses);
+  if (binding === undefined || binding.end <= id.getStart() || !takesAnOuterValue(id.text))
+    return undefined;
+  return binding.clause === clause ? earlySentence(id.text) : hidingSentence(id.text);
 }
 
 function refusalOf(
@@ -64,12 +93,13 @@ function refusalOf(
   clause: Clause,
   clauses: readonly Clause[],
   reads: ReadonlyMap<Node, readonly ClauseBinding[]>,
+  hidesAnOuterName: (name: string) => boolean,
 ): string | undefined {
   const declared = declarationOf(id);
   const binding = clauseBindingOf(id, declared, clauses);
   if (binding !== undefined)
     return binding.clause !== clause && binding.end <= id.getStart()
-      ? readSentence(binding.name)
+      ? (hidesAnOuterName(binding.name) ? hidingSentence : readSentence)(binding.name)
       : undefined;
   const elsewhere =
     declared && reads.get(declared)?.find((b) => b.clause !== clause && b.end <= id.getStart());
@@ -81,6 +111,21 @@ function readSentence(name: string): string {
     `"${name}" is declared in another clause of this switch. TypeScript runs one clause, so ` +
     `"${name}" is not there when this clause reads it, and TypeScript throws. Declare "${name}" ` +
     `in this clause, or above the switch.`
+  );
+}
+
+function hidingSentence(name: string): string {
+  return (
+    `"${name}" is declared in another clause of this switch, and that declaration hides the ` +
+    `outer "${name}" in every clause. TypeScript runs one clause, so "${name}" is not there when ` +
+    `this clause reads it, and TypeScript throws. Give one of the two another name.`
+  );
+}
+
+function earlySentence(name: string): string {
+  return (
+    `"${name}" is read before its declaration, which hides the outer "${name}" in the whole ` +
+    `switch, so TypeScript throws here. Give one of the two another name.`
   );
 }
 

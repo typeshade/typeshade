@@ -3,6 +3,8 @@
 import type { StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey, u32T } from '../../../core/ir/types.js';
+import { generatedTypeName, logicalTypeNameText } from '../generated-type-name.js';
+import { logicalTypeKey } from '../optional/logical-type.js';
 import { runTable } from '../type-names/run-table.js';
 import { identityKey, LOGICAL_UNION, type UnionType } from '../optional/logical-key.js';
 import { byNameAlone } from '../function-values/registry.js';
@@ -21,13 +23,10 @@ const UNIONS = runTable<UnionEntry>(true);
 export const unionSlotName = (index: number): string => `m${String(index)}`;
 
 export function unionStructName(members: readonly ShaderType[], absence = 0): string {
-  const held = members.map((m) => (m.kind === 'struct' ? m.name : typeKey(m)));
+  const held = members.map(logicalTypeNameText);
   if ((absence & 2) !== 0) held.push('null');
   if ((absence & 1) !== 0) held.push('undefined');
-  return `${PREFIX}${held
-    .join('_')
-    .replace(/[^A-Za-z0-9_]+/g, '_')
-    .replace(/_+$/, '')}`;
+  return generatedTypeName(PREFIX, held);
 }
 
 function withoutKeys(t: ShaderType): ShaderType {
@@ -86,7 +85,7 @@ export function unionDeclOf(name: string): StructDecl | undefined {
 }
 
 export function unionTagOf(union: ShaderType, member: ShaderType): number {
-  return (unionMembers(union) ?? []).findIndex((m) => typeKey(m) === typeKey(member));
+  return (unionMembers(union) ?? []).findIndex((m) => logicalTypeKey(m) === logicalTypeKey(member));
 }
 
 export function mayBeUnionMember(t: ShaderType): boolean {
