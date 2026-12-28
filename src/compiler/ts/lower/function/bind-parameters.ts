@@ -17,7 +17,6 @@ import type { FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { TS_CODES } from '../../codes.js';
 import type { LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import { setParameterLocals } from '../../../../core/ir/parameter-locals.js';
 import { inferenceConflict } from '../../use-inference.js';
 import { declarationOf } from '../closures.js';
 import { pushDiag } from '../push-diag.js';
@@ -123,14 +122,12 @@ export function bindParameters(
     scope.bindDeclaration(declared, stored);
     if (copy) copied.push({ declared, param: p });
   });
-  const localNames = new Map<string, string>();
   for (const { declared, param } of copied) {
     const local = scope.define(
       { kind: 'local', name: param.name, type: param.type, mutable: true },
       true,
     );
     scope.bindDeclaration(declared, local);
-    localNames.set(param.name, local.irName ?? local.name);
     parameterLocals.push({
       s: 'var',
       name: local.irName ?? local.name,
@@ -138,6 +135,5 @@ export function bindParameters(
       init: { op: 'varref', name: param.name, type: param.type },
     });
   }
-  setParameterLocals(stub, localNames);
   return parameterLocals;
 }

@@ -2,10 +2,11 @@
 import type { FunctionLikeDeclaration, Node, SourceFile } from 'typescript/ast';
 import { isForOfStatement, isIdentifier, isVariableDeclarationList } from 'typescript/ast/is';
 import type { FuncDecl, Stmt } from '../../../core/ir/nodes.js';
-import { parameterLocalsOf } from '../../../core/ir/parameter-locals.js';
+import { scopedNamesOf } from '../../../core/ir/scoped-names.js';
 import { sourceSpanOf } from '../../../core/ir/span.js';
 import { diagnosticAtSpan, makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
+import { writtenName } from '../written-context.js';
 import { isObjectType } from '../new-object.js';
 import type { Declared } from '../object-reference/origins.js';
 import { objectWrites } from '../object-reference/written.js';
@@ -45,7 +46,10 @@ export function refuseLostObjectWrites(
       const hosts = f.kernel === true;
       if (!isObjectType(p.type) || (hosts ? false : p.mode === 'inout' || f.stage !== undefined))
         continue;
-      const writes = reached(f, [p.name, parameterLocalsOf(f)?.get(p.name) ?? p.name]);
+      const id = parameterNamed(node, p.name)?.declared?.name;
+      const authored = id && isIdentifier(id) ? writtenName(id) : p.name;
+      const local = scopedNamesOf(f)?.find((n) => n.param && n.source === authored)?.ir;
+      const writes = reached(f, [p.name, local ?? p.name]);
       if (writes.length === 0) continue;
       const source = parameterNamed(node, p.name);
       const whole = source === undefined ? undefined : reassignment(source, writes, sourceFile);
