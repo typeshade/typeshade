@@ -1,8 +1,9 @@
 import type { Expr } from '../../../core/ir/nodes.js';
 import { f32T, i32T, typeKey, u32T, type ShaderType } from '../../../core/ir/types.js';
-import { authorTypeText, type LoweringScope } from '../context.js';
+import type { LoweringScope } from '../context.js';
 import { lengthRead, type LengthScalar } from '../length-read.js';
 import { lowerScalarCast } from '../numeric.js';
+import { authorTypeText } from '../written-context.js';
 
 const SCALARS = { i32: i32T, u32: u32T, f32: f32T };
 
