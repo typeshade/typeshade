@@ -68,6 +68,7 @@ import { takenAlone } from './optional-values/taken-alone.js';
 import { chainReceiver } from './optional-values/cleared-chain.js';
 import { noteValueType } from './optional-values/value-types.js';
 import { unnarrowedReadSentence } from './optional-values/sentences.js';
+import { flagOf, objectInPlace } from './optional-values/object-in-place.js';
 import { lowerOptionalOperand, once, readsOnce } from './optional-values/operands.js';
 
 export function refuseOptionalWhereInnerWanted(
@@ -179,17 +180,6 @@ export function continuesOptionalChain(e: Expression): boolean {
     return false;
   }
 }
-
-function objectInPlace(obj: Expr, inner: ShaderType): Expr | undefined {
-  if (obj.op !== 'construct' || (inner.kind !== 'array' && inner.kind !== 'struct'))
-    return undefined;
-  const [value, flag] = obj.args;
-  return value !== undefined && flag !== undefined && readsOnce(value) && readsOnce(flag)
-    ? value
-    : undefined;
-}
-
-const flagOf = (o: Expr): Expr => (o.op === 'construct' ? o.args[1]! : presentFlagOf(o));
 
 export function lowerOptionalChain(
   node: PropertyAccessExpression | ElementAccessExpression,
