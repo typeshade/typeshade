@@ -107,6 +107,12 @@ describe('a derivative of a host global that a marked call does not stop', () =>
       `${READS_THEN_CALLS}function k(x: f32): f32 { return g(x); }\n`,
     ],
     ['the loop body itself', 'q.x * p(1.) > f32(i)', 'r += dpdx(e * q.y); r += u(1.);', ''],
+    [
+      'an inner loop',
+      'q.x > 9.',
+      'for (let j = 0; j < 3; j++) { if (q.x > f32(j)) { break; } r += g(q.y); }',
+      READS_THEN_CALLS,
+    ],
   ])(
     'refuses it out of a loop whose next turn reads what the unmarked call wrote: %s',
     (_, cond, step, functions) => {
@@ -119,6 +125,24 @@ describe('a derivative of a host global that a marked call does not stop', () =>
       expect(editor).toEqual(compiler);
     },
   );
+
+  it.each([
+    [
+      'with no host global in the operand',
+      'function g(x: f32): f32 { const d = dpdx(x); return d + u(1.); }\n',
+      '',
+      'r += g(q.y);',
+    ],
+    [
+      'of a copy taken before the loop',
+      'function g(x: f32, c: f32): f32 { const d = dpdx(c * x); return d + u(1.); }\n',
+      'const c = e;\n  ',
+      'r += g(q.y, c);',
+    ],
+  ])('moves it out of a loop that calls an unmarked function: %s', (_, functions, before, step) => {
+    const wgsl = wgslOf(fragment(`${before}${inLoop('q.x > f32(i)', step)}`, functions));
+    expect(wgsl).toMatch(/dpdx\([^]*for \(/);
+  });
 
   it('moves it out of a loop that calls a marked function only', () => {
     const functions =
