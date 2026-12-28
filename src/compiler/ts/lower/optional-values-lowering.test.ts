@@ -161,7 +161,7 @@ function g(a: f32): f32 | undefined { return a > 0. ? a : undefined; }
 function h(x: f32 | null | undefined): f32 { return x ?? 1.; }
 export function f(a: f32): f32 { return h(g(a)); }
 `);
-    expect(halves.result.wgsl).toContain('h(_opt_widen_struct_opt_f32_(g(a)))');
+    expect(halves.result.wgsl).toContain('h(_opt_widen_struct_n9_opt_f32_(g(a)))');
     expect(run(halves, 'f', 3)).toBe(3);
     expect(run(halves, 'f', -3)).toBe(1);
   });
