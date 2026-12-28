@@ -49,9 +49,12 @@ describe('an element at an index that replaces the list', () => {
     agrees('return get()[write(1)];', 50);
   });
 
-  it('is refused where the index does both', () => {
+  it.each([
+    'return ga[i32(f32(both(1)))];',
+    'const gb: array<i32, 2> = [0, 1]; return ga[gb[both(1)]];',
+  ])('is refused where the index does both: %s', (body) => {
     bothRefuse(
-      program('return ga[i32(f32(both(1)))];'),
+      program(body),
       'TS8099',
       '"both(1)" may write into "ga" and also put another list in its place, and "ga[…]" reads the ' +
         'list from before, with what was written into it. That is not supported yet. Let the call ' +

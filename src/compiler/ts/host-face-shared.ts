@@ -45,6 +45,8 @@ export const REASON = {
   notStruct: 'it is not a struct, and a host view names a struct only',
   abstract:
     'it is abstract, so there is no instance of it to build; construct a class that extends it',
+  staticData: (shown: string, member: string) =>
+    `"${shown}.${member}" is a static field, and a host reads no static field of a class`,
   abstractMember: (shown: string, member: string) =>
     `"${shown}" is abstract, so there is no instance of it on which "${member}" could run. ` +
     'No exported class that a host can build extends it. Add an exported class that extends it',
