@@ -1,30 +1,7 @@
 import type { Layout } from '../host-entry/layout-types.js';
 import type { ResidentArrayState } from '../resident.js';
-
-let tentative: (() => void)[] | undefined;
-
-const fixedHere = new Set<ResidentArrayState>();
-
-export function isOpenHere(state: ResidentArrayState): boolean {
-  return state.open !== undefined || fixedHere.has(state);
-}
-
-export function tentatively<T>(check: () => T): T {
-  const outer = tentative;
-  const undo: (() => void)[] = [];
-  tentative = undo;
-  try {
-    const r = check();
-    tentative = outer;
-    if (outer === undefined) fixedHere.clear();
-    else outer.push(...undo);
-    return r;
-  } catch (e) {
-    tentative = outer;
-    for (const u of undo.reverse()) u();
-    throw e;
-  }
-}
+import { fixedHere, onUndo } from './tentative.js';
+export { isOpenHere, tentatively } from './tentative.js';
 
 export function layoutKind(l: Layout): string | undefined {
   if (l.k === 's' || l.k === 'v') return l.t;
@@ -83,8 +60,7 @@ export function decide(
   } else state.host = typed;
   state.open = undefined;
   state.fixed = { kind, site: typeof site === 'function' ? site() : site };
-  if (tentative !== undefined) fixedHere.add(state);
-  tentative?.push(() => {
+  onUndo(state, () => {
     fixedHere.delete(state);
     state.host = was.host;
     state.next = was.next;
