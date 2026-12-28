@@ -4355,7 +4355,7 @@ returns (mark the class abstract, or give the member a body), an `abstract` over
 of a method whose body is not (remove `abstract`), a class that is not abstract and leaves an
 abstract method or accessor of its base unimplemented (write it there), a call of a method on
 the class or of a static function on a value, a member the class does not have, a field called as a method and an accessor called as
-one, a member a class that extends declares as another kind than its base does, a method that
+one, an instance member a class that extends declares as another kind than its base does, a method that
 changes its object called on a `const` whose value something else may hold, a parameter or a
 value that is dropped, one that returns nothing used as a value, and a parameter named `self_`.
 A field holding an arrow function was on this list; it is the method it is written as now
@@ -5090,7 +5090,7 @@ method is the class the call names.
 Refused, with the fix: a static field that the program writes and that holds a function;
 type parameters; and an `async` or generator function. Until this, every such field was `A field holding a function is a method: write "focus(...) { ... }".`
 
-A class that extends keeps the kind each member has above it, as TypeScript requires: a field
+A class that extends keeps the kind each instance member has above it, as TypeScript requires: a field
 that holds a function may stand where a method was, and a method may not stand where such a field
 was (TS2425); a method, an accessor and a field of a shader type may not stand in for one another
 either. Those that did not involve a function field compiled before, to the derived class's member
