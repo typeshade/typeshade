@@ -14589,7 +14589,7 @@ name or the path `h.n` counts, so the flag is read again. The places that ask ar
 takes such a value keeps its flag for the places that ask later: `const o = h.n; o ?? d` is `d` too. The
 type of `o` stays the `T` that TypeScript gives. A copy hands on its value alone: after
 `const o = h.n; const p: f32 | undefined = o;`, or as an argument or a field, `p` counts as present. So does the value of `o ?? e`
-where `e` may be absent and nothing asks about the result. A read that takes the value alone, such as `h.n + 1.`,
+where `e` may be absent, unless another `??` or `?.` asks about the result. A read that takes the value alone, such as `h.n + 1.`,
 reads the flag nowhere, and gives a value computed from the zero of the type. An equality reads
 the flag of a cleared value beside a literal or an operation. Beside any other value, such as a name or a
 field, it compares the values alone, and an absent value counts as the zero of its type. The other operand of an equality always runs,

@@ -310,6 +310,37 @@ export function t(): f32 {
   });
 });
 
+describe('a choice whose right side may be absent, beside a value that lost its state', () => {
+  const START_OF_CHOICE = `${START}const z = new W();\n${clears('0.')}cl(); const h = k; z.q = id(k); `;
+  it.each([
+    'return (h ?? w.p) === z.q ? 1. : 2.;',
+    'return z.q !== (h ?? undefined) ? 1. : 2.;',
+    'return (z.q > 1. ? 1. : h ?? w.p) === z.q ? 1. : 2.;',
+    'return ((h ?? w.p) as f32) === z.q ? 1. : 2.;',
+    'return ((k ?? h) as f32) === z.q ? 1. : 2.;',
+    'return ((k ?? (w.p ?? k)) as f32) === z.q ? 1. : 2.;',
+  ])('compares the values: %s', (form) => {
+    agreesWithTypeScript(
+      START_OF_CHOICE + form,
+      `${DECLARED}function id<T>(a: T): T { return a; }\n`,
+    );
+  });
+
+  it.each([
+    'const h = ko; const m = h ?? w.o; return m.a;',
+    'const h = ko; return (h ?? undefined).a;',
+    'const h = k; const m = h ?? (mk(false) ?? mk(true)); return m;',
+  ])('takes the choice of a value that a call may have cleared: %s', (form) => {
+    agreesWithTypeScript(
+      `const w = new Z(); let k: f32 | undefined = 2.; let ko: O | undefined = { a: 1., b: 2. };
+const cl = (): void => { if (w.q > 5.) { k = undefined; ko = undefined; } }; cl(); ${form}`,
+      `interface O { a: f32; b: f32; }
+class Z { o: O | undefined = { a: 3., b: 4. }; q: f32 = 1.; }
+function mk(b: bool): f32 | undefined { return b ? 6. : undefined; }\n`,
+    );
+  });
+});
+
 describe('a copy that hands its value to a declared optional', () => {
   const HANDED = [
     'cl(); const h = k; let s: f32 | undefined = h; z.p = id(k);',

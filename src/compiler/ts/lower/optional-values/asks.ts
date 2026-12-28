@@ -89,6 +89,18 @@ function readerOf(node: Expression): { readonly asks: Asks; readonly by: Node } 
   }
 }
 
+export function isAskedByAChoice(node: Expression): boolean {
+  const { by } = readerOf(node);
+  return isAskedAsItIs(node) && !(isBinaryExpression(by) && EQUALITIES.has(by.operatorToken.kind));
+}
+
+export function isAskedAsItIs(node: Expression): boolean {
+  const { asks, by } = readerOf(node);
+  for (let at: Node = node; at !== by; at = at.parent)
+    if (isAsExpression(at) || isSatisfiesExpression(at)) return false;
+  return asks === 'asked';
+}
+
 export const asksOf = (node: Expression): Asks => readerOf(node).asks;
 
 export function isHandedToAnotherPlace(

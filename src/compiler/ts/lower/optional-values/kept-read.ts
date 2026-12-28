@@ -6,12 +6,14 @@ import type { Binding, LoweringScope } from '../../context.js';
 import {
   isOptional,
   logicalTypeKey,
+  mayBeOptional,
   optionalInner,
+  optionalT,
   valueOf,
   withoutItsState,
 } from '../../optional.js';
 import { peek } from '../peek.js';
-import { asksOf, isHandedToAnotherPlace } from './asks.js';
+import { isAskedByAChoice, isHandedToAnotherPlace } from './asks.js';
 import { optionalBindingOf, rawRead } from './bindings.js';
 
 export function readKeptLocal(id: Identifier, b: Binding, scope: LoweringScope): Expr {
@@ -29,20 +31,24 @@ function givesItsStateAway(node: Expression, scope: LoweringScope): boolean {
 
 export function keptValueAlone(
   choice: BinaryExpression,
+  read: Expr,
   contextual: ShaderType | undefined,
-  given: ShaderType | undefined,
+  offered: ShaderType | undefined,
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): Expr | undefined {
   const b = optionalBindingOf(choice.left, scope);
-  if (b === undefined || !keepsAbsent(b)) return undefined;
-  const right = given ?? peek(choice.right, sourceFile, scope)?.type;
+  const isKept = b !== undefined && keepsAbsent(b);
+  const value = isKept ? withoutItsState(valueOf(rawRead(b), optionalInner(b.type)!)) : read;
+  if (isOptional(value.type)) return undefined;
+  const wide = mayBeOptional(value.type) ? optionalT(value.type) : undefined;
+  const right = offered ?? peek(choice.right, sourceFile, scope, wide)?.type;
   if (right === undefined || !isOptional(right)) return undefined;
   const isTaken =
-    given !== undefined &&
-    (asksOf(choice) === 'asked' ||
+    offered !== undefined &&
+    (isAskedByAChoice(choice) ||
       (isOptional(contextual) &&
         logicalTypeKey(contextual!) === logicalTypeKey(right) &&
         !givesItsStateAway(choice, scope)));
-  return isTaken ? undefined : withoutItsState(valueOf(rawRead(b), optionalInner(b.type)!));
+  return isTaken ? undefined : value;
 }

@@ -38,7 +38,7 @@ import { retargetIntLitCtx } from '../../lit-coerce.js';
 import { peeking } from '../peek.js';
 import { keptValueAlone } from './kept-read.js';
 import { absenceTaken } from './absence-taken.js';
-import { asksOf, mayTakeAbsent } from './asks.js';
+import { isAskedAsItIs, mayTakeAbsent } from './asks.js';
 import { refuseReadonlyWrite } from '../class-access.js';
 import { isReplacedLater, refuseWrittenChoice } from './written-choice.js';
 import { pushDiag } from './diagnostic.js';
@@ -74,7 +74,7 @@ function valueIn(value: Expr, type: ShaderType, scope: LoweringScope): Expr | un
 }
 
 const takesTheState = (node: BinaryExpression, contextual: ShaderType | undefined): boolean =>
-  optionalInner(contextual) !== undefined || asksOf(node) === 'asked';
+  optionalInner(contextual) !== undefined || isAskedAsItIs(node);
 
 function lowerRight(
   node: BinaryExpression,
@@ -103,7 +103,7 @@ function lowerRight(
       ? optionalT(inner, literal)
       : optionalInner(contextual) !== undefined
         ? contextual
-        : asksOf(node) === 'asked' && mayTakeAbsent(right, sourceFile)
+        : isAskedAsItIs(node) && mayTakeAbsent(right, sourceFile)
           ? optionalT(inner, absenceTaken([right], sourceFile, scope))
           : inner;
   return scope.lower.expression(right, sourceFile, scope, diagnostics, context);
@@ -193,6 +193,16 @@ export function lowerNullish(
   );
   if (chosen !== 'not-a-union') return chosen;
   const stale = staleField(read, node.left, sourceFile);
+  const local = optionalBindingOf(node.left, scope);
+  const isKept = local !== undefined && keepsAbsent(local);
+  if (isIdentifier(skipParens(node.left)) && (isKept || stale !== undefined)) {
+    const type = optionalInner(read.type) ?? read.type;
+    const offered = peeking(scope, (unsaid) =>
+      lowerRight(node, type, contextual, sourceFile, scope, unsaid),
+    );
+    const alone = keptValueAlone(node, read, contextual, offered?.type, sourceFile, scope);
+    if (alone !== undefined) return alone;
+  }
   const holder = isNumberOrBool(read.type)
     ? (narrowedScalarField(read, node.left) ?? stale)
     : undefined;
@@ -221,11 +231,6 @@ export function lowerNullish(
     scope.withoutTrace(() => scope.lower.expression(node.right, sourceFile, scope, [], left.type));
     return left;
   }
-  const offered = peeking(scope, (unsaid) =>
-    lowerRight(node, inner, contextual, sourceFile, scope, unsaid),
-  );
-  const alone = keptValueAlone(node, contextual, offered?.type, sourceFile, scope);
-  if (alone !== undefined) return alone;
   const v = once(left, node.left, sourceFile, scope, diagnostics);
   if (v === undefined) return undefined;
   const rightMark = scope.hoistMark();
