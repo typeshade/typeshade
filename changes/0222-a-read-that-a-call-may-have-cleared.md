@@ -1,7 +1,7 @@
 ---
 id: '0222'
 title: A warning tells an author that a call may have cleared the optional value that a read takes
-status: draft
+status: accepted
 rules: []
 surface:
   - 76
@@ -24,7 +24,7 @@ downstream:
 
 | Field                         | Value                                                                                                                                                                                              |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal `0222`, status `draft`.                                                                                                                                                                   |
+| Identity and status           | Proposal `0222`, status `accepted`.                                                                                                                                                                |
 | Date and attribution          | Authored 2026-12-28 (UTC, the session's date) by a Claude agent on the orchestrating session's brief. The decision is the owner's (Owner's decisions, below). The rules of detail are the agent's. |
 | Applicability / Effectivity   | `src/compiler/ts/`, so `compile()`, the language service and `typeshade check`. All targets: the emitted text does not change. The release version is unassigned.                                  |
 | Review baseline               | `main` at `acba4a2a`.                                                                                                                                                                              |
@@ -32,8 +32,8 @@ downstream:
 
 ## What changes
 
-The compiler and the language service report a new warning, `TS8083` (`CLEARED_VALUE_READ`), at a
-read that takes the value of an optional alone after a call that may have cleared it.
+The compiler and the language service report a new warning, `TS8083` (`CLEARED_VALUE_READ`). It
+marks a read that takes the value of an optional alone after a call that may have cleared it.
 
 ### Example
 
@@ -54,7 +54,7 @@ Before (observed on 2026-12-28 at `acba4a2a`): `compile()` and the editor report
 
 After (proposed): the program compiles to the same text, and both halves warn at `k` on line 6:
 
-> warning TS8083: The call of "cl" may have cleared the value that "k" holds, and this read takes it as an f32 with no test. Test it again after the call, "if (k !== undefined)", or give the absent case a value, "k ?? 0.".
+> warning TS8083: The call of "cl" may have cleared the value that "k" holds, and this read takes it as an f32 with no test. Test it before this read, "if (k !== undefined)", or give the absent case a value, "(k ?? 0.)".
 
 The author writes one of these lines. Both compile with no diagnostic (observed on the prototype
 described under Why):
@@ -77,11 +77,15 @@ are true:
 - The walk marks the value that the read names.
 - The compiled program takes the value from that read and does not take its flag.
 
-So the warning covers an operand (`k + 1.`), an argument or a result of a plain type (`f(k)`,
-`return k`), an initializer or a store of a plain type (`w.s = k`), a member or a method of an
-object (`w.v.x`, also as the target of a write), and the condition of a loop.
+The warning covers these reads:
 
-Two neighbours are covered by the same two conditions, so they are included:
+- an operand (`k + 1.`, also `(k as f32) + 1.`) and a condition of a loop;
+- an argument or a result of a plain type (`f(k)`, `return k`);
+- an initializer or a store of a plain type (`w.s = k`). In `const h = k; return h + 1.;` the
+  warning is at `k`;
+- a member, an element or a method of the value (`w.v.x`, `w.a[1]`), also as the target of a write.
+
+Two neighbours meet the same two conditions, so they are included:
 
 - **A copy of a cleared value that is handed on.** After `const h = k;`, the reads `rd(h)`,
   `const s: f32 | undefined = h` and `z.p = h` hand on the value without its flag. JavaScript gives
@@ -90,60 +94,75 @@ Two neighbours are covered by the same two conditions, so they are included:
 - **An equality that reads no flag**, `w.p === w.q` or `w.p === n`. The warning is at each cleared
   side.
 
+These two have one meaning that the compiler could carry, unlike `k + 1.`. They are gaps of the
+compiler, and #3238 and #3153 keep them open. #3277 tried to carry the flag there and took it out,
+since it turned right programs wrong. Until such a fix, the warning says what is dropped. A fix that
+reads the flag ends the warning by the second condition, with no change of this proposal.
+
 It is silent in these cases:
 
 - The program asks whether the value is there: `k ?? 5.`, `w.v?.x`, `k === undefined`, `k === 0.`.
 - The flag goes with the value: `rd(k)` where `rd` takes an `f32 | undefined`, `z.p = k`, or
   `const h = k` where a later line asks about `h`.
 - A test or an assignment of the value comes after the call.
-- No call since the last test or assignment can clear the value, by the walk: `k` is not stored
-  there, or only a literal or a new object is.
+- By the walk, no call since the last test or assignment can clear the value. The call does not store
+  it, or it stores only a literal or a new object.
 - The module has an error, as for `TS8082`.
 
 ### Where and how often
 
 - The warning underlines the read: the name `k` or the path `w.p`.
-- There is one warning for each value and each call that may have cleared it, at the first such
-  read in source order. `cl(); const a = k + 1.; const b = k + 2.;` has one warning. The cause is
-  one call, and one mistake reads as one diagnostic (Rule 12.4).
-- A cost: when the author repairs the first read with `k ?? 0.`, the next read of `k` gets the
-  warning. A test after the call repairs all the reads that it guards.
-- Where calls on two branches may have cleared the value, there is one warning, and it names the
-  later one in the source.
-- A copy (`h`) is a value of its own.
-- `compile()` and the editor on the same file give the same warnings. As for `TS8082`, a file
-  answers only for the reads that it holds. Checking an imported file reports the reads of that file.
+- The walk marks a value once: at the first call that may clear it since its last test or
+  assignment. There is one warning for each value and each such mark, at the first read in source
+  order that meets the conditions. `cl(); dl(); return k + k;` has one warning, and it names `cl`.
+  The cause is one call, and one mistake reads as one diagnostic (Rule 12.4).
+- A cost: when the author repairs the first read with `(k ?? 0.)`, the next read of `k` gets the
+  warning. A test repairs all the reads that it guards.
+- Where calls on two branches marked the value, the warning names the later one in the source.
+- In a loop the call can stand after the read in the source.
+- A copy (`h`) is a value of its own. It carries the mark of the value that it copies, so the text
+  names the call that may have cleared that value.
+- A file answers only for the reads that it holds, as for `TS8082`. `compile()` and the editor on
+  one file give the same warnings, also when that file imports another. Checking the imported file
+  reports the reads of that file. The prototype did not do this yet, and the implementation tests
+  it.
 
 ### The text
 
 - The subject names what may have cleared the value: `The call of "cl"`, `The constructor of "V"`,
-  `The accessor "g"`, or `The write "z.p = v"` for a store in a field of the same name. Where the
-  walk knows no single place (a function that is written before the call and reads the value), the
-  subject is `A call`.
+  `The accessor "g"`, or `The write "z.p = v"` for a store in a field of the same name.
+- For a copy the first sentence starts: `"h" copies a value that the call of "cl" may have cleared`.
 - The type is the author's name for it (`an f32`, `a V`).
-- The test and the value after `??` are the ones that `TS8003` writes for the same type:
-  `k !== null` for `T | null`, `vec2()` for a vector. For a class the value is `new V()`. `TS8003`
-  writes `V()` there today, and both halves refuse that text (observed on 2026-12-28), so this
-  warning does not copy it. That fault of `TS8003` is out of scope.
-- The remedy says `after the call`, `after the write` or `after it`, to fit the subject.
+- The test is the one that `TS8003` writes for the type, `k !== null` for `T | null`.
+- The value after `??` is the one that `TS8003` writes, in parentheses, since `k ?? 0. + 1.` means
+  `k ?? (0. + 1.)`.
+- The text gives only the test in three cases. An object has no value that always compiles, for
+  example where its constructor takes arguments. For a copy that is handed on and for an equality, a
+  value in place of the absent one would change the answer and hide the fault.
+
+These remedies compile in both halves, end the warning and give the value of JavaScript (observed on
+2026-12-28 on the prototype): `(k ?? 0.) + 1.`, a test around a read, around `s += k` in a loop that
+clears `k` later, around `w.v.x = 3.`, around `rd(h)`, and of both sides of an equality.
 
 The agent chooses the words (OD-14, change 3), and the tests of the implementation pin each form
 (Rule 12.5).
 
 ## Why
 
-The program has a silent wrong value (#3153, #3238). #3277 made each place that asks for the flag
-read it again, and it left the read that takes the value alone. An `f32` in a shader has no `NaN`
-for "absent", so the compiler has no value to give that would be right.
+The program has a silent wrong value (#3153, #3238). #3277 made most places that ask for the flag
+read it again, and it left the read that takes the value alone. An `f32` has no state for "absent",
+so the compiler has no value to give there that would be right.
 
 The orchestrating session showed the owner three choices: a warning, a refusal, or no change. A
 refusal would block right programs: on 400 programs made to hit the form, 167 right ones to catch
-64 wrong ones. TypeScript accepts the form too (OD-12). No change leaves a value that is dropped
+64 wrong ones. That count is the orchestrating session's, and the owner saw it. This document holds
+no commit, engine or script for it. The owner did not see the matrix below, which came later. TypeScript accepts the form too (OD-12). No change leaves a value that is dropped
 with no word (OD-13).
 
 ### Counts
 
-A prototype on `acba4a2a` gave the warning by the two conditions above. It was run on 2026-12-28
+A prototype on `acba4a2a` gave the warning by the two conditions above. The prototype and its script
+are not kept in the repository. The implementation repeats the comparison. The prototype was run on 2026-12-28
 on both CPU engines and compared with the same text run as JavaScript. It is a fixed matrix of 336
 programs: 7 bodies of the called function, by 48 reads (22 forms on a local and on a field, and 4 on an
 object). No program was refused. The WGSL and GLSL text of all 336 is that of `main`.
@@ -161,7 +180,7 @@ object). No program was refused. The WGSL and GLSL text of all 336 is that of `m
 - Warned: 50 wrong programs and 128 right ones. The rows are chosen and not sampled, so this is no
   rate of real programs.
 - By form: a plain read 36 wrong and 94 right, a copy that is handed on 12 and 24, an equality 2
-  and 10.
+  and 10. So 14 of the 50 wrong programs are the two neighbours.
 - The 242 `*.shade.ts` files of the repository get 0 warnings, and their WGSL and GLSL text is that
   of `main`.
 
@@ -175,19 +194,31 @@ A warning can be given to a right program. The proposal does not widen the analy
   not its type. After `const set = (x: f32): void => { k = x; }; set(3.);` a read of `k` is warned,
   although `x` is never absent. A write `b.x = v` with a plain `v` also marks `a.x`, since `a` and
   `b` may be one object.
-- An equality where both sides are absent, or a comparison that is false for `undefined` and for 0.
+- An equality where both sides are absent, or a comparison or a condition that is false for
+  `undefined` and for the zero (`k > 1.`, `if (w.b)`).
+- Arithmetic on `T | null`: JavaScript reads `null` as 0, so `k + 1.` is right.
 
-The remedy is one token group and changes no result of such a program.
+**The wrong value stays.** After the warning, `k + 1.` still gives 1 where JavaScript gives `NaN`.
+The owner chose a word over a refusal. This is a cost under OD-13, whose text also says that no form
+is read "in a way that is not its meaning".
 
 ### Known limits
 
 These stay silent:
 
 - `const h = w.v; return h.x;`, where `h` names a cleared object. JavaScript throws. It is the one
-  silent form of the matrix. The read of `h` holds no flag, so the mark does not reach it.
+  silent form of the matrix.
+- `for (const e of w.a)` and `w.a.length` on a cleared array. JavaScript throws. The noted read does
+  not reach the finished function in these two forms.
 - A function that nothing instantiates, such as an uncalled generic function.
-- A place that a list assignment writes anywhere in the file, and what the open lists of #3153 and
-  #3238 hold beside the forms above.
+- A local or a field whose bare name stands in the target of a list assignment anywhere in the file.
+  `[x, y] = [1., 2.]` silences `a.x + 1.`, also where the `x` of the list is another variable. #3277
+  has this exemption.
+- A closure that is written before the call and reads the value:
+  `const g = (): f32 => k + 1.; cl(); return g();`. The walk knows no single call there. The editor
+  reports TypeScript's own error (TS18048), so a second diagnostic would repeat it (Rule 12.4).
+  `compile()` alone stays silent, as today.
+- The other forms of the open lists of #3153 and #3238, such as `(c ? w.v : w.v)?.v ?? 5.`.
 
 ## Owner's decisions
 
@@ -205,9 +236,14 @@ This proposal reverses no entry. It rests on these entries:
 
 ## Why the compiler cannot do it
 
-This proposal adds a diagnostic code. The compiler finds the read, and it cannot repair it: an
-`f32`, a `bool` or a vector has no value that means "absent", and what the program should do then
-is the author's choice. The author writes that choice as a test or as the value after `??`.
+This proposal adds a diagnostic code. For a read of the value alone, the compiler finds the read and
+cannot repair it. An `f32`, a `bool` or a vector has no value that means "absent". What the program
+should do then is the author's choice, and the author writes it as a test or as the value after
+`??`.
+
+For the two neighbours the compiler could do it, by carrying the flag. That work is open in #3238 and
+#3153, and it is not part of this proposal. The warning adds nothing for the author to write there
+that a later fix would make wrong.
 
 ## What it touches
 
@@ -215,8 +251,8 @@ is the author's choice. The author writes that choice as a test or as the value 
   leaves no gap.
 - `surface: 76`: the paragraphs on a cleared value say today that such a read "reads the flag
   nowhere". They gain the warning, its text and its silent cases.
-- `rules`: none changes. The change rests on Rules 7.10, 12.1, 12.2, 12.3 (WGSL accepts the program,
-  so it is a warning), 12.4, 12.5, 12.7 and 13.9.
+- `rules`: none changes. The change rests on Rules 7.10, 12.1, 12.2, 12.3 (it demands
+  an error only where WGSL refuses the program), 12.4, 12.5, 12.7 and 13.9.
 - `exports`, `names`, `examples`: none. `src/__api__/surface.md` does not list the members of
   `TS_CODES`.
 
@@ -230,7 +266,7 @@ The implementation is expected to touch these files:
 - Tests: each warned form and each silent form, in both halves.
 
 No tool changes. `typeshade check` prints and counts a warning, and it exits with 0 (observed with
-`TS8082`). `typeshade sync` and the Vite plugin print the notes and the errors of a file and no
+`TS8082` on 2026-12-28 at `acba4a2a`). `typeshade sync` and the Vite plugin print the notes and the errors of a file and no
 warning, so they show neither `TS8082` nor `TS8083`. An author sees the warning in the editor, from
 `typeshade check` and from `compile()`. Printing warnings in a build is a separate question, for all
 warnings, and is open.
@@ -243,20 +279,73 @@ warnings, and is open.
   A new warning is no breaking change (Rule 13.9).
 - Existing tests that demand no diagnostic at all and hold such a read will expect the warning. Their
   number is unknown.
+- File size: `narrowing.ts` has 522 lines and is in `scripts/file-size-baseline.json`. A line added
+  there needs a move out of it first, in a commit of its own.
 - Compile time and bundle size: to be measured by the implementation.
 - Dependencies and tools: none.
-- Validation: the WGSL, GLSL and CPU text of the 242 shaders and of the matrix is byte-identical to
-  `main`; the same warnings at the same place in both halves; no warning on the 242 shaders.
+- Validation, output: the WGSL, GLSL and CPU text of the 242 shaders and of generated programs is
+  byte-identical to `main`.
+- Validation, warnings: both halves give the same warnings at the same place. The 242 shaders give
+  none.
 - Downstream: the two entries of `downstream`. Their effort is unknown.
 
 ### Independent review record
 
-This record does not yet apply. Two independent reviews are required before the merge.
+Two Claude agents that did not write the proposal reviewed `836482d5` on 2026-12-28. The owner chose
+the warning before these reviews, from the example, the 400-program counts and the three choices.
+The orchestrating session receives the open findings before the merge.
+
+Reviewer A, a stronger model, ran about 70 programs on the prototype:
+
+1. **High.** The remedy `k ?? 0.` binds wrongly beside an operator, and `new V()` does not compile
+   for a write target, an interface or a constructor with arguments. Answer: fixed, in "The text".
+2. **High.** The compiler could carry the flag for the two neighbours, so a warning there conflicts
+   with OD-3, OD-12 and OD-13. Answer: kept, with the text corrected. The orchestrating session asked
+   for them where the same mark covers them. The alternative on `main` is silence. The gaps stay
+   open in #3238 and #3153. The finding stays open for the orchestrating session.
+3. **Medium.** `for…of` and `.length` on a cleared array are silent. Answer: fixed, in "Known
+   limits".
+4. **Medium.** The exemption of a list assignment goes by bare name over the file. Answer: fixed,
+   in "Known limits".
+5. **Medium.** The subject `A call` stood beside an editor error on the same mistake. Answer: fixed.
+   The subject is gone, and the form is a known limit.
+6. **Medium.** "One warning per value and call" was not defined for copies, two calls and loops.
+   Answer: fixed, in "Where and how often" and in "The text".
+7. **Low.** More false warnings, `k as f32`, and the rule for imports. Answer: fixed.
+
+Reviewer B checked the record and the process:
+
+1. **High.** The document held no review record. Answer: fixed, by this section.
+2. **High.** The value stays wrong after the warning, which OD-13 speaks against. Answer: fixed, as a
+   cost in "False warnings, a cost". A line under "Costs observed" of OD-13 needs its own pull
+   request, and the orchestrating session decides it.
+3. **Medium.** "#3277 made each place" was too strong. Answer: fixed.
+4. **Medium.** The 400-program count has no provenance. Answer: stated under "Why".
+5. **Medium.** The file size of `narrowing.ts` was missing. Answer: fixed.
+6. **Low.** Long sentences, the citation of Rule 12.3, the place of the warning for a copy, and the
+   date of an observation. Answer: fixed.
+
+The five questions of `README.md`, from both reviews:
+
+- What an author learns: one code, and that TypeScript's narrowing outlives a call.
+- Whether the compiler can do it: not for a read of the value alone. For the two neighbours, yes.
+- Conflicts: finding A2 and finding B2.
+- One example before and after: `return k + 1.;` is silent today and gets one warning. The emitted
+  text does not change.
+- What it removes: nothing.
+
+The revision that answers the findings had no second review.
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the two reviews, the green required checks
-and the merge of this proposal with `status: accepted`.
+- Decision: the owner chose the warning on 2026-12-28 (Owner's decisions). The answer covers the merge
+  (OD-14, change 4), which the orchestrating session performs after the reviews and the required
+  checks.
+- Merge reference: pull request #3310. Git records the merge commit.
+- Approved scope: the warning `TS8083` as "What changes" states it.
+- Responsibility: the session that wrote this proposal implements it in a second pull request. No
+  schedule is agreed.
+- Required validation: the list under "Draft impact estimate" and the required checks.
 
 ### Configuration and validation record
 
