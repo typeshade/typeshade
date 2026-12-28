@@ -8664,7 +8664,7 @@ narrows nothing, as a jump's condition does not. **So does an arm of a `?:` that
 an `if`**: its `select` takes a scalar or a vector, so a `?:` that picks a struct, an array, a
 matrix or a vector of doubles is an `if` and an `else` there, and a call in either arm is under
 the condition. A `?:` that picks a scalar or a vector is `select`, which evaluates both arms,
-and narrows nothing. Where a helper that writes or can `discard` stands on the right of `&&` or
+and narrows nothing, unless an arm calls a `@pure` host function (§79): it is then an `if` too. Where a helper that writes or can `discard` stands on the right of `&&` or
 `||`, or in an arm of `?:`, the compiler writes that operand as an `if` of its own (§26); the walk reads it as
 the operator the author wrote, and names it so.
 
