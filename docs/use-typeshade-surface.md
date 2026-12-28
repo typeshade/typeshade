@@ -13514,7 +13514,8 @@ or a holder of it (`xs = …`, `h.ps = …` in a loop over `h.ps`) is `TS8099`, 
 (`xs[k] = new P()`), or that hands the array to a function or a method that writes it. The
 sentence names the loop over the indexes to write in its place. Where a function that the body
 calls assigns the array, a loop over values goes on over the array from before, and the refusal
-stands where the body also writes an element, or where the loop names objects. An index that puts
+stands where the body also writes an element, or where the loop names objects, unless the body
+then leaves the loop. An index that puts
 another array in place, `xs[f()]`, reads the array from before too, and is `TS8099` where `f` also
 writes an element. A loop name over objects that
 may be absent (`array<P | undefined, N>`) is a copy of the element, and a body that writes the
