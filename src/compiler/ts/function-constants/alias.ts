@@ -74,7 +74,11 @@ export function aliasTarget(
       )
     : scope.calleeTable().get(reference.emitted);
   if (target === undefined || !scope.calleeReady(target, reference.at, sourceFile, diagnostics)) {
-    if (reference.generic && diagnostics.length === said) {
+    const isMissing =
+      target === undefined &&
+      !scope.declarationRefused(reference.emitted) &&
+      !diagnostics.some((d) => d.category === 'error');
+    if (isMissing || (reference.generic && diagnostics.length === said)) {
       const sentence = functionAsValueSentence(reference.at.getText(sourceFile));
       diagnostics.push(makeDiagnostic(sourceFile, reference.at, sentence, TS_CODES.UNSUPPORTED));
     }

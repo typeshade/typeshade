@@ -25,7 +25,7 @@ type CapturesOf = (param: Node) => readonly CaptureKey[];
 
 class Reached {
   readonly keys: CaptureKey[] = [];
-  private readonly seen = new Set<Node>();
+  readonly seen = new Set<Node>();
 
   constructor(private readonly ofHanded: CapturesOf) {}
 
@@ -55,6 +55,12 @@ export function reachedCaptures(from: Node, ofHanded: CapturesOf = () => []): Ca
   const reached = new Reached(ofHanded);
   reached.take(from);
   return reached.keys;
+}
+
+export function functionsReached(from: Node): ReadonlySet<Node> {
+  const reached = new Reached(() => []);
+  reached.take(from);
+  return reached.seen;
 }
 
 export function capturesReachedByReads(

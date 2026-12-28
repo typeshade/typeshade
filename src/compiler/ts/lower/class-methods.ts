@@ -36,8 +36,7 @@ import { mutatingBodiesOfAll } from './class-methods/mutation-analysis.js';
 import { effectiveMembers } from './class-methods/effective-members.js';
 import { callerClassRefusal, accessorSignature } from './class-methods/accessor-signatures.js';
 import { literalClassShown } from '../object-classes/registry.js';
-import { takesWidthCopies } from '../implicit-parameters.js';
-import { usesOwnTypeParameter } from './function/typed-copies.js';
+import { isCompiledInCopies } from './class-methods/compiled-in-copies.js';
 import {
   namesConstructed,
   callsSuper,
@@ -238,11 +237,7 @@ export function collectClassFunctions(
         (stub as { span?: SourceSpan }).span = spanOf(sourceFile, memberSiteOf(method));
         setOrigin(stub, originAt(method));
         (stub as { nameSpan?: SourceSpan }).nameSpan = spanOf(sourceFile, memberNameOf(method));
-        const copied =
-          half === undefined &&
-          !('apply' in signature) &&
-          (takesWidthCopies(method) ||
-            (usesOwnTypeParameter(method) && !('callerClass' in signature)));
+        const copied = half === undefined && !('apply' in signature) && isCompiledInCopies(method);
         if (fnAt.size === 0 && !copied)
           recordParamDefaults(stub, ownParameters(method), isStatic ? 0 : 1);
         if ('apply' in signature) signature.apply?.(stub);

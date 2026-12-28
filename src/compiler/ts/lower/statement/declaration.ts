@@ -14,6 +14,7 @@ import type { LoweringScope } from '../../context.js';
 import { lowerChainPrelude } from '../chains.js';
 import { checkGenericReach } from '../../function-constants/static-holders.js';
 import { declaresFunction } from '../local-functions/declares-function.js';
+import { checkEarlyReads } from '../local-functions/early-alias-reads.js';
 import { lowerDeclarationKind } from './declaration-kind.js';
 
 export function lowerVariableStatement(
@@ -64,6 +65,7 @@ function lowerVariableDeclaration(
   spanNode: Node = decl,
 ): Stmt | Stmt[] | undefined {
   if (declaresFunction(decl)) {
+    checkEarlyReads(decl, sourceFile, diagnostics);
     checkGenericReach(decl.initializer, sourceFile, scope, diagnostics);
     return undefined;
   }

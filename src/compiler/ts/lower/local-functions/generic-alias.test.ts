@@ -267,3 +267,44 @@ describe('a call that the function refuses is refused under the alias, once (iss
     );
   });
 });
+
+describe('an alias keeps the access of the method that it names (issue #3339)', () => {
+  const OWN = 'm<T extends f32>(a: T): f32 { return a * 5.; }';
+  const refusals = {
+    private:
+      '"C.m" is private, so only the body of "C" may name it. Reach it through a public member of "C".',
+    protected:
+      '"C.m" is protected, so only "C" and the classes that extend it may name it. ' +
+      'Reach it through a public member of "C".',
+  };
+
+  it.each(['private', 'protected'] as const)('a %s generic static method', (access) => {
+    for (const method of [OWN, OWN.replace('<T extends f32>(a: T)', '(a: f32)')]) {
+      const top = `${APPLY}class C { ${access} static ${method} }\n`;
+      for (const body of [
+        'const g = C.m; return g(x);',
+        'const g = (C.m); const h = g; return h(x) + h(x);',
+        'const g = C.m; return ap(g, x);',
+        'const w = (a: f32): f32 => { const g = C.m; return g(a); }; return w(x);',
+        'return C.m(x);',
+      ]) {
+        const halves = bothHalves(file(top, body));
+        const why = `typeshade TS8035: ${refusals[access]}`;
+        expect(halves.compiler).toEqual([why]);
+        expect(halves.editor.filter((line) => line === why)).toHaveLength(1);
+      }
+    }
+  });
+
+  it('is taken in the body that may name it', () => {
+    const inside = 'static r(x: f32): f32 { const g = C.m; return g(x); }';
+    gives(file(`class C { private static ${OWN} ${inside} }\n`, 'return C.r(x);'), 10);
+    gives(
+      file(
+        `class C { protected static ${OWN} }\nclass D extends C { ${inside} }\n`,
+        'return D.r(x);',
+      ),
+      10,
+    );
+  });
+});

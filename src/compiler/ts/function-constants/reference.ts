@@ -37,6 +37,7 @@ import { emittedNameOf } from '../declared-name.js';
 import { namespaceMemberOf } from '../file-function.js';
 import { heritageTarget } from '../syntax/heritage-target.js';
 import { declarationOf, functionAround } from '../lower/closures.js';
+import { isCompiledInCopies } from '../lower/class-methods/compiled-in-copies.js';
 import { methodFnName } from '../lower/class-methods/model.js';
 import { functionTypeOf } from '../lower/function-types.js';
 import { localFunctionOf } from '../lower/local-functions/model.js';
@@ -106,8 +107,7 @@ function ofClassMember(
   const copied = isMethodDeclaration(member) || holdsArrow(member);
   const emitted = methodFnName(emittedClassName(copied ? cls : owner)!, emittedMemberName(name));
   if (isMethodDeclaration(member)) {
-    const isGeneric = member.typeParameters !== undefined && cls.typeParameters === undefined;
-    return { at: access, emitted, generic: isGeneric };
+    return { at: access, emitted, generic: isCompiledInCopies(member) };
   }
   if (seen.has(member) || member.initializer === undefined) return undefined;
   seen.add(member);

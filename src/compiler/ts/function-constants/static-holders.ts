@@ -11,7 +11,11 @@ import {
 } from 'typescript/ast/is';
 import { keywordAccessOf } from '../class-names/member-modifiers.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import { checkKeywordAccess } from '../lower/class-access/checks.js';
+import {
+  checkFunctionAccess,
+  checkKeywordAccess,
+  memberFunctionOf,
+} from '../lower/class-access/checks.js';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import { emittedMemberName } from '../class-names/member-names.js';
 import type { LoweringScope } from '../context.js';
@@ -104,6 +108,21 @@ export function checkGenericReach(
   if (at === undefined || !isPropertyAccessExpression(at)) return;
   const emitted = genericMemberAt(at, sourceFile, scope);
   if (emitted !== undefined) reachesGeneric(at, emitted, sourceFile, scope, diagnostics);
+  else reachesMethod(at, sourceFile, scope, diagnostics);
+}
+
+function reachesMethod(
+  node: PropertyAccessExpression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): void {
+  const on = node.expression;
+  if (!isIdentifier(on) || scope.resolve(on.text) !== undefined) return;
+  const owner = scope.declaredName(on.text) ?? on.text;
+  const cf = memberFunctionOf(owner, node.name.text, 'method', scope)?.cf;
+  if (cf?.kind !== 'static') return;
+  checkFunctionAccess(cf, undefined, node.name, sourceFile, scope, diagnostics);
 }
 
 export function genericStatic(

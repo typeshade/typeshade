@@ -108,6 +108,9 @@ function readyNow(
   return target !== undefined && scope.calleeReady(target, reference.at, sourceFile, []);
 }
 
+const hasNoFunction = ({ emitted }: FunctionReference, callees: Map<string, FuncDecl>): boolean =>
+  !callees.has(emitted) && !refusedDeclarationsOf(callees).has(emitted);
+
 export function holdFunctionConstants(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
@@ -154,7 +157,11 @@ export function holdFunctionConstants(
     if (callees.has(site.aliasName) || consts.some((c) => c.name === site.aliasName)) continue;
     if (refusedDeclarationsOf(callees).has(site.aliasName)) continue;
     const reference = functionReference(site.decl);
-    if (reference?.generic === true && contractType(site.decl) === undefined) {
+    if (
+      reference !== undefined &&
+      contractType(site.decl) === undefined &&
+      (reference.generic || (phase === 'all' && hasNoFunction(reference, callees)))
+    ) {
       nameTheGeneric(fileFunctionsOf(callees), site.aliasName, reference.emitted);
       noteHolder(sourceFile, site.aliasName, field);
       continue;
