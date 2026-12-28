@@ -14,12 +14,12 @@ export function addHostEntries(m: ModuleDecl, table: Map<string, Set<string>>): 
   }
 }
 
-interface HostCallers {
+export interface HostCallers {
   readonly all: ReadonlySet<string>;
   readonly pure: ReadonlySet<string>;
 }
 
-const callersOf = new WeakMap<FnWrites, HostCallers>();
+export const NO_HOST_CALLERS: HostCallers = { all: new Set(), pure: new Set() };
 
 function withCallers(m: ModuleDecl, hosts: readonly string[]): ReadonlySet<string> {
   const out = new Set(hosts);
@@ -44,18 +44,18 @@ function withCallers(m: ModuleDecl, hosts: readonly string[]): ReadonlySet<strin
   return out;
 }
 
-export function recordHostCallers(m: ModuleDecl, writes: FnWrites): void {
+export function hostCallersOf(m: ModuleDecl): HostCallers {
   const hosts = externFnsOf(m);
-  if (hosts.length === 0) return;
+  if (hosts.length === 0) return NO_HOST_CALLERS;
   const named = (of: typeof hosts): string[] => of.map((h) => h.name);
-  callersOf.set(writes, {
+  return {
     all: withCallers(m, named(hosts)),
     pure: withCallers(m, named(hosts.filter((h) => h.pure === true))),
-  });
+  };
 }
 
 export const reachesHost = (name: string, writes: FnWrites | undefined): boolean =>
-  writes !== undefined && callersOf.get(writes)?.all.has(name) === true;
+  writes?.hostCallers.all.has(name) === true;
 
 function countCalls(e: Expr, counted: (fn: string) => boolean): number {
   let n = 0;
@@ -72,4 +72,4 @@ export const unmarkedHostCallCount = (e: Expr, writes: FnWrites): number =>
   countCalls(e, (fn) => writes.get(fn)?.has(HOST_STATE) === true);
 
 export const mayRunEarly = (e: Expr, writes: FnWrites): boolean =>
-  countCalls(e, (fn) => callersOf.get(writes)?.pure.has(fn) === true) === 0;
+  countCalls(e, (fn) => writes.hostCallers.pure.has(fn)) === 0;

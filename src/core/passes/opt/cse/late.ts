@@ -65,7 +65,14 @@ function runsInStatement(s: Stmt, late: LateKey): boolean {
   );
 }
 
-const LEAVES: ReadonlySet<Stmt['s']> = new Set(['return', 'discard', 'break', 'continue']);
+const LEAVES: ReadonlySet<Stmt['s']> = new Set([
+  'return',
+  'discard',
+  'break',
+  'continue',
+  'raw',
+  'placeholder',
+]);
 
 function mayLeave(s: Stmt, late: LateKey): boolean {
   let found = LEAVES.has(s.s);

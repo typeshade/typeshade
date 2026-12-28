@@ -1,7 +1,7 @@
 // Verifies: Rule 6.12, Rule 7.9
 
 import { describe, expect, it } from 'bun:test';
-import { inline } from '../../emit-prod.js';
+import { inline, obfuscate } from '../../emit-prod.js';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { lowerForGlsl } from '../backends/glsl/lowering.js';
 import { wgslBackend } from '../backends/wgsl.js';
@@ -36,6 +36,19 @@ const lowerings = (m: ModuleDecl): readonly (readonly [string, ModuleDecl])[] =>
   ['WGSL', lowerWithEntries(m, wgslBackend, 'module')],
   ['GLSL', lowerForGlsl(m, {}, 'module')],
   ['optimize()', optimize(m)],
+  [
+    'inline({ maxGrowth })',
+    inline({ opaque: 'all', maxGrowth: 1.5 }).transformIR!(
+      lowerWithEntries(m, wgslBackend, 'module'),
+    ),
+  ],
+  [
+    'obfuscate()',
+    obfuscate().reduce(
+      (out, plugin) => plugin.transformIR?.(out) ?? out,
+      lowerWithEntries(m, wgslBackend, 'module'),
+    ),
+  ],
   ['inline()', inline({ opaque: 'all' }).transformIR!(lowerWithEntries(m, wgslBackend, 'module'))],
 ];
 
@@ -145,6 +158,36 @@ const CONDITIONAL: readonly (readonly [string, (call: string) => string])[] = [
   return vec4(${c} + ${c});`,
   ],
   [
+    'calls on both sides of a discard',
+    (c) => `let r = 0.;
+  if (q.y > 0.) { r += ${c}; }
+  if (q.x > 0.) { discard; }
+  if (q.y > 1.) { r += ${c}; }
+  return vec4(r);`,
+  ],
+  [
+    'calls on both sides of an early return',
+    (c) => `let r = 0.;
+  if (q.y > 0.) { r += ${c}; }
+  if (q.x > 0.) { return vec4(r); }
+  r += ${c};
+  return vec4(r);`,
+  ],
+  [
+    'a while loop',
+    (c) => `let r = 0.;
+  let i = 0;
+  while (i < i32(q.x)) { r += ${c} + ${c}; i++; }
+  return vec4(r);`,
+  ],
+  [
+    'a while condition',
+    (c) => `let r = 0.;
+  let i = 0;
+  if (q.x > 0.) { while (${c} > f32(i) && i < 3) { i++; } r = ${c}; }
+  return vec4(r, f32(i), 0., 1.);`,
+  ],
+  [
     'after a discard',
     (c) => `if (q.x > 0.) { discard; }
   return vec4(${c} + ${c});`,
@@ -189,6 +232,69 @@ describe('each pass that moves code keeps a marked call where it runs (change 02
     for (const text of texts(fragment(CONDITIONAL[1]![1]('h(q.y)')))) {
       expect(text.indexOf(' h(')).toBeGreaterThan(text.indexOf('for ('));
     }
+  });
+
+  it('if-convert: a branch that holds a call stays a branch', () => {
+    const source = fragment(`let r = 1.;
+  if (q.x > 0.) { r = h(q.y); }
+  return vec4(r);`);
+    for (const text of texts(source)) {
+      expect(text.indexOf('h(q.y)')).toBeGreaterThan(text.indexOf('if ('));
+    }
+    expectNoExtraRun(source);
+  });
+
+  it('gvn and unroll: a call of a counted loop runs no more often than the loop', () => {
+    const source = fragment(`let r = 0.;
+  for (let i = 0; i < 3; i++) {
+    r += h(f32(i)) + h(q.y);
+    if (r > 1.) { r += h(q.y) + h(f32(i)); }
+  }
+  return vec4(r);`);
+    expectNoExtraRun(source);
+  });
+
+  it('sroa and var-to-let: a call that fills a local of a struct stays in its branch', () => {
+    const source = fragment(
+      `let p = new P();
+  if (q.x > 0.) { p.a = h(q.y); p.b = h(q.x); }
+  return vec4(p.a, p.b, 0., 1.);`,
+      'class P { a: f32 = 0.; b: f32 = 0.; }',
+    );
+    expectNoExtraRun(source);
+  });
+
+  it('a read of an extern and an equal expression are shared across the call', () => {
+    for (const text of texts(
+      fragment(
+        `const a = k * 2.;
+  const b = h(sin(q.x));
+  return vec4(a, b, k * 2., sin(q.x));`,
+        'declare const k: extern<f32>;',
+      ),
+    )) {
+      expect(count(text, '(k * 2.0)')).toBe(1);
+      expect(count(text, 'sin(q.x)')).toBe(1);
+    }
+  });
+
+  it('writes the example of the proposal', () => {
+    const [wgsl, glsl] = texts(
+      fragment(
+        `const a = place(q);
+  return a * sin(q.x);`,
+        `@pure declare function project(p: vec2, h: f32): vec4;
+function place(p: vec2): vec4 {
+  return project(p, sin(p.x));
+}`,
+      ),
+    );
+    expect(wgsl).toContain(
+      'let _cse0 = sin(q.x);\n  let a = project(q, _cse0);\n  return (a * _cse0);',
+    );
+    expect(glsl).toContain(
+      'float _cse0 = sin(q.x);\n  vec4 a = project(q, _cse0);\n  _ret = (a * _cse0);',
+    );
   });
 
   it('dce: a call whose value nothing uses is dropped', () => {

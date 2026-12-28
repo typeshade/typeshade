@@ -33,6 +33,7 @@ const DECLARED_BESIDE_BUILTINS: readonly string[] = [
   'interpolate',
   'invariant',
   'blend_src',
+  'pure',
   'vertex',
   'fragment',
   'compute',

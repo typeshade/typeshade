@@ -783,6 +783,7 @@ declare const u: uniform<T>
       interpolate: "an entry's input or output",
       invariant: "an entry's input or output",
       blend_src: "a field of a fragment entry's output",
+      pure: 'a `declare function`',
     };
     expect<unknown>(Object.keys(marks)).toEqual(ATTRIBUTE_NAMES);
     for (const name of ATTRIBUTE_NAMES) {

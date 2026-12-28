@@ -3,7 +3,7 @@ import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { ATOMIC_INTRINSICS, BARRIER_INTRINSICS, isAtomicIntrinsic } from '../intrinsics.js';
 import { bodyHasRaw, collectLocals } from './opt/expr-utils/statements.js';
 import { externFnsOf } from '../ir/host-functions.js';
-import { addHostEntries, recordHostCallers } from './host-calls.js';
+import { addHostEntries, hostCallersOf, type HostCallers } from './host-calls.js';
 
 export {
   HOST_STATE,
@@ -36,7 +36,9 @@ export const SYNC_WRITE = '<workgroup sync>';
 
 export const DISCARD_EFFECT = '<discard>';
 
-export type FnWrites = ReadonlyMap<string, ReadonlySet<string>>;
+export type FnWrites = ReadonlyMap<string, ReadonlySet<string>> & {
+  readonly hostCallers: HostCallers;
+};
 
 const memo = new WeakMap<ModuleDecl, FnWrites>();
 
@@ -265,11 +267,11 @@ export function fnWrites(m: ModuleDecl): FnWrites {
       if (w.outside.size + w.throughParams.size !== before) changed = true;
     }
   }
-  const writes = new Map(
-    [...own].map(([name, w]) => [name, new Set([...w.throughParams, ...w.outside])]),
+  const writes: FnWrites = Object.assign(
+    new Map([...own].map(([name, w]) => [name, new Set([...w.throughParams, ...w.outside])])),
+    { hostCallers: hostCallersOf(m) },
   );
   memo.set(m, writes);
-  recordHostCallers(m, writes);
   ownWritesOf.set(writes, own);
   paramsOf.set(writes, new Map(m.funcs.map((f) => [f.name, f.params])));
   sharedOf.set(writes, [
