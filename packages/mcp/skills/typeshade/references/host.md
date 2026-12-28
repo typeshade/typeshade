@@ -530,6 +530,8 @@ Insertion order is preserved, and Map keeps the value last set for each key.
 A module's default export is its compiled program, the manifest (`Pack`), and
 `packModule(compile(source).module)` returns the same object. `typeshade/runtime` loads it and
 runs it on WebGPU or on WebGL2. The runtime entry point imports no compiler.
+In a production Vite build, a page whose files only load the program lacks its GLSL, and a read of
+`gl` or `glsl` throws. To keep it, write the word `"manifest"` in the code of a file that imports the program.
 
 ```ts
 import { createDevice } from 'typeshade/runtime'

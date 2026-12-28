@@ -40,7 +40,7 @@ export const functionAsValueSentence = (name: string): string =>
   `needed, "${name}(...)", or hand it to a parameter that takes a function ` +
   `(Rule 8.18).`;
 
-function calleeNamed(
+export function calleeNamed(
   node: Identifier | PropertyAccessExpression,
   sourceFile: SourceFile,
   scope: LoweringScope,

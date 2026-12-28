@@ -67,7 +67,7 @@ export const FRAMEBUFFERS_AND_READBACK_ROWS: readonly Row[] = [
     name: 'Multisampled renderbuffers: `renderbufferStorageMultisample`',
     covers: ['webgl:WebGL2RenderingContextBase.renderbufferStorageMultisample'],
     evidence:
-      'src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor~"sampleCount"; src/runtime/gl-draw/render-programs.ts#GlRenderPrograms~"a multisampled target is not supported" (no multisampled texture or target on the WebGL2 tier)',
+      'src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor~"sampleCount"; src/runtime/gl-draw/render-programs.ts#checkTier~"a multisampled target is not supported" (no multisampled texture or target on the WebGL2 tier)',
     note: 'a multisampled draw on WebGL2 is refused; the platform has a multisampled renderbuffer path that the runtime does not take',
     webgpu: gap(
       15,

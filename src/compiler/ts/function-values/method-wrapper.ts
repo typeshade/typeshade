@@ -1,4 +1,5 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
+import type { Origin } from './identity/origin.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { Expression, PropertyAccessExpression } from 'typescript/ast';
 import {
@@ -47,6 +48,7 @@ export function methodCalling(
   count: number,
   scope: LoweringScope,
   passes: number = count,
+  stands?: Origin,
 ): MadeFunction | undefined {
   if (!readAgain(method, scope)) return undefined;
   const names = argumentNames(count);
@@ -55,6 +57,7 @@ export function methodCalling(
     site: method,
     parameters: names,
     reads: [method],
+    stands: () => stands ?? { kind: 'method', name: method.name.text },
     value: (body) =>
       lowerMethodCallOf(
         method,

@@ -1,4 +1,5 @@
 import { needsBody } from '../host-functions/needs-body.js';
+import { originAt, setOrigin } from '../function-values/identity/origin.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { SourceFile, TypeNode } from 'typescript/ast';
 import { isIdentifier } from 'typescript/ast/is';
@@ -176,6 +177,7 @@ export function parseSignature(
     diagnostics,
   );
   const decl: FuncDecl = { name, params, ret, body: [] };
+  setOrigin(decl, originAt(node));
   if (
     params.some(
       (p) =>

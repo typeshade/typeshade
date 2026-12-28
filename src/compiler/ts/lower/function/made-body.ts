@@ -1,4 +1,5 @@
 import type { SourceFile } from 'typescript/ast';
+import { setOrigin } from '../../function-values/identity/origin.js';
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { u32T, voidT, type ShaderType } from '../../../../core/ir/types.js';
 import { authorTypeText, THIS_CAPTURE, type LoweringScope } from '../../context.js';
@@ -45,12 +46,16 @@ export const stubOfMade = (
   name: string,
   shape: FunctionShape,
   sf: SourceFile,
-): FuncDecl =>
-  withSpan(
+  scope: LoweringScope,
+): FuncDecl => {
+  const stub = withSpan(
     { name, params: madeParameters(made, shape.params), ret: shape.ret ?? voidT, body: [] },
     sf,
     made.site,
   );
+  setOrigin(stub, made.stands?.(scope));
+  return stub;
+};
 
 export function fillMadeBody(
   made: MadeFunction,
