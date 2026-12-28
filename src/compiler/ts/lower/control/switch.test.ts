@@ -360,6 +360,37 @@ export function t(k: i32): f32 {
     );
   });
 
+  const outer: readonly (readonly [string, string, string])[] = [
+    ['an enum', 'enum x { A = 1 }', 'f32(x.A)'],
+    ['a class', 'class x { static A: f32 = 2.; }', 'x.A'],
+    ['a namespace', 'namespace x { export const A = 2.; }', 'x.A'],
+  ];
+  for (const [form, top, read] of outer) {
+    it(`refuses a read of ${form} that the switch hides`, () => {
+      const last = 'default: s += 1.;';
+      bothRefuse(
+        around(
+          '',
+          `case 0: s += ${read}; break; case 1: const x: Held = { A: 6. }; s += x.A; break; ${last}`,
+          '',
+          `interface Held { A: f32 } ${top}`,
+        ),
+        TS_CODES.UNKNOWN_NAME,
+        elsewhere,
+      );
+      bothRefuse(
+        around(
+          '',
+          `case 0: s += ${read}; const x: Held = { A: 6. }; s += x.A; break; ${last}`,
+          '',
+          `interface Held { A: f32 } ${top}`,
+        ),
+        TS_CODES.UNKNOWN_NAME,
+        early,
+      );
+    });
+  }
+
   it('refuses a read of a name of the clauses after the switch', () => {
     bothRefuse(
       around('', 'case 0: let y = 6.; s += y; break; default: s += 1.;', 's += y;'),

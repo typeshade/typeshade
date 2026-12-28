@@ -13,10 +13,13 @@ import {
   isBindingElement,
   isBreakOrContinueStatement,
   isCaseClause,
+  isClassDeclaration,
+  isEnumDeclaration,
   isFunctionDeclaration,
   isFunctionLike,
   isIdentifier,
   isLabeledStatement,
+  isModuleDeclaration,
   isObjectBindingPattern,
   isPropertyAccessExpression,
   isShorthandPropertyAssignment,
@@ -48,7 +51,9 @@ export function refuseReadsAcrossClauses(
   const clauses = node.caseBlock.clauses;
   const reads = readsOfHoistedFunctions(clauses);
   const takesAnOuterValue = (name: string): boolean =>
-    scope.resolve(name) !== undefined || scope.resolveCallee(name) !== undefined;
+    scope.resolve(name) !== undefined ||
+    scope.resolveCallee(name) !== undefined ||
+    holdsMembers(declarationNamed(name, node));
   const hidesAnOuterName = (name: string): boolean => declarationNamed(name, node) !== undefined;
   for (const clause of clauses) {
     const visit = (at: Node, runsLater: boolean): void => {
@@ -66,6 +71,10 @@ export function refuseReadsAcrossClauses(
     for (const statement of clause.statements) visit(statement, false);
   }
 }
+
+const holdsMembers = (declared: Node | undefined): boolean =>
+  declared !== undefined &&
+  (isClassDeclaration(declared) || isEnumDeclaration(declared) || isModuleDeclaration(declared));
 
 function earlyReadRefusalOf(
   id: Identifier,
