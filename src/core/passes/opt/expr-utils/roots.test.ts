@@ -8,9 +8,10 @@ import {
   type Stmt,
 } from '../../../ir/index.js';
 import { SYNC_WRITE, fnWrites, type FnWrites } from '../../effects.js';
+import { NO_HOST_CALLERS } from '../../host-calls.js';
 import { collectMutatedRoots, localsWrittenIn } from './roots.js';
 
-const NO_CALLS: FnWrites = new Map();
+const NO_CALLS: FnWrites = Object.assign(new Map(), { hostCallers: NO_HOST_CALLERS });
 
 const write = (target: Expr): Stmt => ({
   s: 'assign',

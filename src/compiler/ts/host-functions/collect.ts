@@ -61,8 +61,21 @@ interface HostCollector {
 
 const signatureOf = (d: ExternDecl): string =>
   isExternFn(d)
-    ? `${d.params.map((p) => typeKey(p.type)).join(',')}:${typeKey(d.ret)}`
+    ? `${d.pure === true ? 'pure ' : ''}${d.params.map((p) => typeKey(p.type)).join(',')}:${typeKey(d.ret)}`
     : typeKey(d.type);
+
+const withoutMark = (d: ExternDecl): string => signatureOf(d).replace(/^pure /, '');
+
+function markedOnce(name: string, first: HostNode, again: HostNode): string {
+  const where = sameFile(first, again)
+    ? `"${name}" is declared`
+    : `${[first, again].map((n) => `"${shownPath(declaringFileOf(n))}"`).join(' and ')} declare ` +
+      `"${name}"`;
+  return (
+    `${where} once with "@pure" and once without, and the host has one function "${name}": ` +
+    'put "@pure" on both declarations or on neither.'
+  );
+}
 
 const nameOf = (node: HostNode): Identifier => node.name as Identifier;
 
@@ -105,6 +118,11 @@ function hostCollector(
       return;
     }
     const what = isExternFn(decl) ? 'function' : 'global';
+    const marksOnly = !same && sameKind && withoutMark(first.decl) === withoutMark(decl);
+    if (marksOnly) {
+      report(node, markedOnce(name, first.node, node), TS_CODES.DUPLICATE_SYMBOL);
+      return;
+    }
     if (!sameFile(first.node, node)) {
       if (same) return;
       const files = [first.node, node].map((n) => `"${shownPath(declaringFileOf(n))}"`);

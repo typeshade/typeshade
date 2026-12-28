@@ -172,7 +172,7 @@ describe('the TSDoc of the decorators', () => {
       Object.hasOwn(ATTRIBUTE_DOCS, s.name.text),
   );
 
-  it('are the nine declarations of the table, the compute call form and bare form apart', () => {
+  it('are the declarations of the table, the compute call form and bare form apart', () => {
     expect(decorators.map((d) => d.name!.text).sort()).toEqual(
       [...Object.keys(ATTRIBUTE_DOCS), 'compute'].sort(),
     );
@@ -187,8 +187,9 @@ describe('the TSDoc of the decorators', () => {
         tagsOf(block, 'param').map((t) => t.split(' ')[0]),
         name,
       ).toEqual(d.parameters.map((p) => (p.name as Identifier).text));
+      const anchor = wgslAttributeAnchor(name);
       expect(links(block), name).toEqual([
-        `${SPEC}${wgslAttributeAnchor(name)}`,
+        ...(anchor === undefined ? [] : [`${SPEC}${anchor}`]),
         `${SITE}attributes/${name}/`,
       ]);
     }

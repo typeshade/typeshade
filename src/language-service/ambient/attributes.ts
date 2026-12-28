@@ -1,6 +1,10 @@
 import { WGSL_BUILTIN_NAMES as SOT_WGSL_BUILTIN_NAMES } from '../../core/sot.js';
 import { ATTRIBUTE_NAMES as COMPILER_ATTRIBUTE_NAMES } from '../../compiler/ts/builtin-check.js';
-import { INPUT_DECORATORS_DTS, STAGE_DECORATORS_DTS } from './attribute-decorators.js';
+import {
+  HOST_DECORATORS_DTS,
+  INPUT_DECORATORS_DTS,
+  STAGE_DECORATORS_DTS,
+} from './attribute-decorators.js';
 import { builtinTypeDts, LOCATION_TYPE_DTS } from './attribute-types.js';
 
 /** WGSL builtin ids `@builtin(...)` accepts — `core/sot.ts`'s own runtime array (the compiler
@@ -28,5 +32,6 @@ export const ATTRIBUTES_DTS = `${INPUT_DECORATORS_DTS}
 ${builtinTypeDts(WGSL_BUILTIN_NAMES)}
 ${LOCATION_TYPE_DTS}
 ${STAGE_DECORATORS_DTS}
+${HOST_DECORATORS_DTS}
 
 `;

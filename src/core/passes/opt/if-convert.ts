@@ -6,7 +6,8 @@ import { isCheapAndPure } from './if-convert/pure.js';
 import { parallelAssign, selectValues } from './if-convert/sequence.js';
 import { bodyHasRaw, collectMutatedRoots } from './expr-utils.js';
 import { fnWrites } from '../effects.js';
-import { hostWrites, reachesHost } from '../effects/host-state.js';
+import { hostWrites } from '../effects/host-state.js';
+import { reachesHost } from '../host-calls.js';
 import { eachBlockStmt, eachBodyExpr, rewriteBlocks, type Fused } from './sroa/blocks.js';
 
 function localVars(f: FuncDecl): Map<string, LocalVar> {

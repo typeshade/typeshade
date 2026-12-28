@@ -168,6 +168,10 @@ describe('a completion item carries the hover away from a call', () => {
     const found = new Map(
       attributes.complete('"use typeshade";\n@'.length).map((i) => [i.label, i]),
     );
+    const marked = open('"use typeshade";\n@pu\ndeclare function h(x: f32): f32;\n');
+    for (const item of marked.complete('"use typeshade";\n@pu'.length)) {
+      if (item.label === '@pure') found.set(item.label, item);
+    }
     const hovered = open(
       `"use typeshade";\n${DECORATOR_NAMES.map((n) => `@${n}`).join('\n')}\nexport function f(): f32 { return 1.; }\n`,
     );
