@@ -29,6 +29,20 @@ function givesItsStateAway(node: Expression, scope: LoweringScope): boolean {
   return isHandedToAnotherPlace(node, keeps);
 }
 
+function typeOfRight(
+  right: Expression,
+  inner: ShaderType,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): ShaderType | undefined {
+  const wide = mayBeOptional(inner) ? ([1, 2, 3] as const).map((a) => optionalT(inner, a)) : [];
+  for (const context of [undefined, ...wide]) {
+    const type = peek(right, sourceFile, scope, context)?.type;
+    if (type !== undefined) return type;
+  }
+  return undefined;
+}
+
 export function keptValueAlone(
   choice: BinaryExpression,
   read: Expr,
@@ -41,8 +55,7 @@ export function keptValueAlone(
   const isKept = b !== undefined && keepsAbsent(b);
   const value = isKept ? withoutItsState(valueOf(rawRead(b), optionalInner(b.type)!)) : read;
   if (isOptional(value.type)) return undefined;
-  const wide = mayBeOptional(value.type) ? optionalT(value.type) : undefined;
-  const right = offered ?? peek(choice.right, sourceFile, scope, wide)?.type;
+  const right = offered ?? typeOfRight(choice.right, value.type, sourceFile, scope);
   if (right === undefined || !isOptional(right)) return undefined;
   const isTaken =
     offered !== undefined &&

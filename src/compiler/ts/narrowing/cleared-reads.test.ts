@@ -330,12 +330,16 @@ describe('a choice whose right side may be absent, beside a value that lost its 
     'const h = ko; const m = h ?? w.o; return m.a;',
     'const h = ko; return (h ?? undefined).a;',
     'const h = k; const m = h ?? (mk(false) ?? mk(true)); return m;',
+    'const h = k; return (h ?? st(true)) + 1.;',
+    'const h = k; const m = h ?? (w.n ?? null); return m;',
+    'const h = k; const m = h ?? (w.q > 0. ? w.n : null); return m;',
   ])('takes the choice of a value that a call may have cleared: %s', (form) => {
     agreesWithTypeScript(
       `const w = new Z(); let k: f32 | undefined = 2.; let ko: O | undefined = { a: 1., b: 2. };
 const cl = (): void => { if (w.q > 5.) { k = undefined; ko = undefined; } }; cl(); ${form}`,
       `interface O { a: f32; b: f32; }
-class Z { o: O | undefined = { a: 3., b: 4. }; q: f32 = 1.; }
+class Z { o: O | undefined = { a: 3., b: 4. }; n: f32 | null = 3.; q: f32 = 1.; }
+function st(b: bool): f32 | null { return b ? 3. : null; }
 function mk(b: bool): f32 | undefined { return b ? 6. : undefined; }\n`,
     );
   });
