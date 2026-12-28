@@ -81,10 +81,12 @@ function addWrite(name: string, inoutParams: ReadonlySet<string>, out: OwnWrites
 const inoutParamsOf = (f: FuncDecl): ReadonlySet<string> =>
   new Set(f.params.filter((p) => p.mode === 'inout').map((p) => p.name));
 
-function directWrites(f: FuncDecl, out: OwnWrites): void {
-  const owned = new Set<string>(f.params.filter((p) => p.mode !== 'inout').map((p) => p.name));
-  collectLocals(f.body, owned);
-  const inoutParams = inoutParamsOf(f);
+function directWrites(
+  f: FuncDecl,
+  owned: ReadonlySet<string>,
+  inoutParams: ReadonlySet<string>,
+): OwnWrites {
+  const out: OwnWrites = { outside: new Set(), throughParams: new Set() };
   const write = (name: string): void => {
     if (!owned.has(name)) addWrite(name, inoutParams, out);
   };
@@ -120,6 +122,7 @@ function directWrites(f: FuncDecl, out: OwnWrites): void {
     }
   };
   walk(f.body);
+  return out;
 }
 
 export interface WriteFacts {
@@ -130,8 +133,9 @@ export interface WriteFacts {
 }
 
 export function writeFacts(f: FuncDecl): WriteFacts {
-  const direct: OwnWrites = { outside: new Set(), throughParams: new Set() };
-  directWrites(f, direct);
+  const owned = new Set<string>(f.params.filter((p) => p.mode !== 'inout').map((p) => p.name));
+  collectLocals(f.body, owned);
+  const inoutParams = inoutParamsOf(f);
   const calls: (Expr & { op: 'call' })[] = [];
   for (const s of f.body)
     eachStmtExpr(s, (e) =>
@@ -139,9 +143,7 @@ export function writeFacts(f: FuncDecl): WriteFacts {
         if (x.op === 'call') calls.push(x);
       }),
     );
-  const owned = new Set<string>(f.params.filter((p) => p.mode !== 'inout').map((p) => p.name));
-  collectLocals(f.body, owned);
-  return { direct, calls, owned, inoutParams: inoutParamsOf(f) };
+  return { direct: directWrites(f, owned, inoutParams), calls, owned, inoutParams };
 }
 
 function rootsWrittenThrough(
@@ -157,16 +159,6 @@ function rootsWrittenThrough(
     if (root.op === 'varref' || root.op === 'param') roots.push(root.name);
   }
   return roots;
-}
-
-function calleesOf(f: FuncDecl, declared: ReadonlySet<string>, out: Set<string>): void {
-  for (const s of f.body) {
-    eachStmtExpr(s, (e) => {
-      eachExpr(e, (x) => {
-        if (x.op === 'call' && (x.declRef !== undefined || declared.has(x.fn))) out.add(x.fn);
-      });
-    });
-  }
 }
 
 export function inheritEffects(from: ModuleDecl, to: ModuleDecl): void {
@@ -195,9 +187,11 @@ export function fnReads(m: ModuleDecl): FnReads {
     const owned = new Set<string>(f.params.map((p) => p.name));
     collectLocals(f.body, owned);
     const r = new Set<string>();
+    const c = new Set<string>();
     for (const s of f.body)
       eachStmtExpr(s, (e) =>
         eachExpr(e, (x) => {
+          if (x.op === 'call' && (x.declRef !== undefined || declared.has(x.fn))) c.add(x.fn);
           if (
             (x.op === 'varref' || x.op === 'constref' || x.op === 'externref') &&
             !owned.has(x.name)
@@ -207,8 +201,6 @@ export function fnReads(m: ModuleDecl): FnReads {
       );
     if (bodyHasRaw(f.body)) for (const n of opaque) r.add(n);
     reads.set(f.name, r);
-    const c = new Set<string>();
-    calleesOf(f, declared, c);
     callees.set(f.name, c);
   }
   addHostEntries(m, reads);
@@ -390,21 +382,6 @@ export function calleeWritesOf(s: Stmt, writes: FnWrites, out: Set<string>): voi
     () => {},
   );
 }
-
-export function hostWrites(m: ModuleDecl): FnWrites | undefined {
-  return externFnsOf(m).length === 0 ? undefined : fnWrites(m);
-}
-
-export function hostCallCount(e: Expr, writes: FnWrites): number {
-  let n = 0;
-  eachExpr(e, (x) => {
-    if (x.op === 'call' && writes.get(x.fn)?.has(HOST_STATE) === true) n++;
-  });
-  return n;
-}
-
-export const reachesHost = (name: string, writes: FnWrites | undefined): boolean =>
-  writes?.get(name)?.has(HOST_STATE) === true;
 
 function namesPassedByReference(x: Expr & { op: 'call' }, writes: FnWrites): string[] {
   const params = paramsOf.get(writes)?.get(x.fn) ?? x.declRef?.params ?? [];

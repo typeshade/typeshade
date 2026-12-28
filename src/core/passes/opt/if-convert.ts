@@ -5,7 +5,8 @@ import { armValues, type LocalVar } from './if-convert/arms.js';
 import { isCheapAndPure } from './if-convert/pure.js';
 import { parallelAssign, selectValues } from './if-convert/sequence.js';
 import { bodyHasRaw, collectMutatedRoots } from './expr-utils.js';
-import { fnWrites, hostWrites, reachesHost } from '../effects.js';
+import { fnWrites } from '../effects.js';
+import { hostWrites, reachesHost } from '../effects/host-state.js';
 import { eachBlockStmt, eachBodyExpr, rewriteBlocks, type Fused } from './sroa/blocks.js';
 
 function localVars(f: FuncDecl): Map<string, LocalVar> {
