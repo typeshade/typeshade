@@ -55,8 +55,9 @@ export function valueAlone(
   const b = optionalBindingOf(local, scope);
   if (b !== undefined && keepsAbsent(b))
     return withoutItsState(valueOf(rawRead(b), optionalInner(b.type)!));
-  const read = scope.lower.expression(local, sourceFile, scope, []);
-  return read === undefined || isOptional(read.type) ? undefined : read;
+  const isPlain = (read: Expr | undefined): boolean => read !== undefined && !isOptional(read.type);
+  const read = scope.keepingIf(() => scope.lower.expression(local, sourceFile, scope, []), isPlain);
+  return isPlain(read) ? read : undefined;
 }
 
 export function dropsTheStateOfRight(
