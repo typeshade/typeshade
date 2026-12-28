@@ -1,8 +1,8 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
-import type { BinaryExpression, SourceFile } from 'typescript/ast';
+import type { BinaryExpression, Node, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
-import { boolT } from '../../../../core/ir/types.js';
-import { TS_CODES } from '../../codes.js';
+import { boolT, type ShaderType } from '../../../../core/ir/types.js';
+import { TS_CODES, type TsCode } from '../../codes.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { notOf } from '../../optional.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -16,6 +16,8 @@ import {
 } from './members.js';
 import { fixedNumbers, numberOfValue, tagOf, u32Literal } from './number-of.js';
 import { comparedAs } from './origin.js';
+import { unreadSide } from './unread.js';
+import { thisClass } from './written-side.js';
 
 const bool = (value: boolean): Expr => ({ op: 'lit', type: boolT, value });
 
@@ -86,6 +88,10 @@ function sameOf(a: Side, b: Side, sourceFile: SourceFile, scope: LoweringScope):
   return left && right && equals(left, right);
 }
 
+const unsupported = (op: string, type: ShaderType, why: string, what = 'Comparing it'): string =>
+  `Cannot ${op} ${authorTypeText(type)}: ${why}. ${what} is not supported yet (change 0221). ` +
+  `Compare with a function declared at the top of the file.`;
+
 export const differ = (same: Expr): Expr => (same.op === 'lit' ? bool(!same.value) : notOf(same));
 
 export function sameFunction(
@@ -96,6 +102,24 @@ export function sameFunction(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  const op = node.operatorToken.getText(sourceFile);
+  const refuse = (at: Node, text: string, code: TsCode): undefined => {
+    diagnostics.push(makeDiagnostic(sourceFile, at, text, code));
+    return undefined;
+  };
+  const constant = scope.moduleScopeKind() === 'constant';
+  for (const [side, value] of [
+    [node.left, left],
+    [node.right, right],
+  ] as const) {
+    const unread = unreadSide(side, constant, thisClass(scope));
+    if (unread === undefined) continue;
+    if (unread.early !== undefined) {
+      const text = `"${unread.early}" is read before its declaration. Declare it above this line.`;
+      return refuse(unread.node, text, TS_CODES.UNKNOWN_NAME);
+    }
+    return refuse(node, unsupported(op, value.type, unread.why!), TS_CODES.UNKNOWN_TYPE);
+  }
   const a = sideOf(left, sourceFile);
   const b = sideOf(right, sourceFile);
   const made =
@@ -103,18 +127,10 @@ export function sameFunction(
       ? undefined
       : sharedMade(a, b, sourceFile);
   if (made !== undefined) {
-    const shown = authorTypeText(a.one === undefined ? left.type : right.type);
-    diagnostics.push(
-      makeDiagnostic(
-        sourceFile,
-        node,
-        `Cannot ${node.operatorToken.getText(sourceFile)} ${shown}: both sides may be ${made}. ` +
-          `Comparing two of those is not supported yet (change 0221). Compare with a function ` +
-          `declared at the top of the file.`,
-        TS_CODES.UNKNOWN_TYPE,
-      ),
-    );
-    return undefined;
+    const type = a.one === undefined ? left.type : right.type;
+    const why = `both sides may be ${made}`;
+    const text = unsupported(op, type, why, 'Comparing two of those');
+    return refuse(node, text, TS_CODES.UNKNOWN_TYPE);
   }
   return sameOf(a, b, sourceFile, scope);
 }

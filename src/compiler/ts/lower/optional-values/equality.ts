@@ -259,7 +259,8 @@ export function lowerOptionalEquality(
     const readsFlag =
       !isPlainWithoutItsState(isHeldLeft ? node.left : node.right, sourceFile, scope) ||
       isLiteralOrOperation(isHeldLeft ? node.right : node.left);
-    if (scope.runsCode(right) || (!isHeldLeft && scope.runsCode(left))) {
+    const late = functions && !scope.canHoist() && scope.runsCode(left);
+    if (late || scope.runsCode(right) || (!isHeldLeft && scope.runsCode(left))) {
       const same = (a: Expr, b: Expr): Expr | undefined =>
         isHeldLeft
           ? equalsHeld(a, b, negated, readsFlag, equal)
@@ -283,7 +284,7 @@ export function lowerOptionalEquality(
   const strict =
     node.operatorToken.kind === SyntaxKind.EqualsEqualsEqualsToken ||
     node.operatorToken.kind === SyntaxKind.ExclamationEqualsEqualsToken;
-  if (scope.runsCode(right)) {
+  if (scope.runsCode(right) || (functions && !scope.canHoist() && scope.runsCode(left))) {
     const same = (a: Expr, b: Expr): Expr | undefined =>
       equalOptionals(a, b, strict, negated, equal);
     if (functions) return inOrder([left, right], scope, same);

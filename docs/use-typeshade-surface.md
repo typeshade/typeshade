@@ -2360,8 +2360,9 @@ export function fs(uv: location<0, vec2>): vec4 {
 
 A function that a body makes, such as an arrow function inside a function, and a method read from
 an object (`s.m === t.m`), are new or hold their object, so a comparison where both sides may be
-one of them is `TS8002`, not supported yet. Compare with a function declared at the top of the
-file. An optional function follows §76: `g === f` is false where `g` is absent.
+one of them is `TS8002`, not supported yet. So is a static getter, setter or field that hides a
+member of a base class, where the compiler cannot tell which function it gives. Compare with a
+function declared at the top of the file. An optional function follows §76: `g === f` is false where `g` is absent.
 
 `zip(xs, ys, f)` takes the same arguments: an arrow function, typed by the arrays, and what its
 body returns is what one `zip` is handed returns. So do an array's own methods, `xs.map(f)`,

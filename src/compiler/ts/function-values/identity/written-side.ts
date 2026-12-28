@@ -1,10 +1,7 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
-import { emittedMemberName } from '../../class-names/member-names.js';
-import { heldStatic } from '../../function-constants/static-holders.js';
-import { classFunctionOf, methodFnName } from '../../lower/class-methods/model.js';
-import { emittedCallee } from '../../emitted-callee.js';
 import { optionalInner } from '../../optional.js';
-import { constantSide } from './constant-side.js';
+import { comparedDeclaration, constantSide } from './constant-side.js';
+import { declaredFunction, type ThisClass } from './nearest.js';
 import { unwrapped } from './unwrapped.js';
 import { SyntaxKind, NodeFlags } from 'typescript/ast';
 import type { Expression, Identifier, PropertyAccessExpression, SourceFile } from 'typescript/ast';
@@ -66,27 +63,11 @@ function generic(id: Identifier, sourceFile: SourceFile, scope: LoweringScope): 
   return comparedFunction(functionValueT({ params: [f32T], ret: voidT }), originAt(node));
 }
 
-function ownStatic(
-  node: PropertyAccessExpression,
-  sourceFile: SourceFile,
-  scope: LoweringScope,
-): Expr | undefined {
-  if (node.expression.kind !== SyntaxKind.ThisKeyword) return undefined;
-  const owner = scope.resolve('this') === undefined ? scope.staticClass() : undefined;
-  if (owner === undefined) return undefined;
-  const held = heldStatic(owner, node.name.text, sourceFile, scope);
-  const decl = emittedCallee(scope, methodFnName(owner, emittedMemberName(node.name.text)));
-  const method = decl && classFunctionOf(decl)?.kind === 'static' ? decl : undefined;
-  return written(held ?? method, node, sourceFile, scope);
-}
-
 function methodSide(
   node: PropertyAccessExpression,
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): Expr | undefined {
-  const self = ownStatic(node, sourceFile, scope);
-  if (self !== undefined) return self;
   const named = calleeNamed(node, sourceFile, scope);
   if (named !== undefined) return written(named, node, sourceFile, scope);
   const found = staticMethodOf(node, scope);
@@ -133,13 +114,12 @@ function shadowed(
   return { found: written(decl, id, sourceFile, scope) };
 }
 
-export function writtenSide(
+function loweredSide(
   side: Expression,
   sourceFile: SourceFile,
   scope: LoweringScope,
   use?: Expression,
 ): Expr | undefined {
-  if (scope.moduleScopeKind() === 'constant') return constantSide(side);
   const x = unwrapped(side);
   if (isPropertyAccessExpression(x)) {
     const root = rootName(x);
@@ -160,4 +140,24 @@ export function writtenSide(
   return (
     written(scope.resolveCallee(x.text), x, sourceFile, scope) ?? generic(x, sourceFile, scope)
   );
+}
+
+export function thisClass(scope: LoweringScope): ThisClass {
+  return () => {
+    const name = scope.resolve('this') === undefined ? scope.staticClass() : undefined;
+    return scope.classOrigins().find((s) => s.decl.name === name)?.classNode;
+  };
+}
+
+export function writtenSide(
+  side: Expression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  use?: Expression,
+): Expr | undefined {
+  if (scope.moduleScopeKind() === 'constant') return constantSide(side);
+  const lowered = loweredSide(side, sourceFile, scope, use);
+  const node = declaredFunction(unwrapped(side), thisClass(scope));
+  if (node === undefined) return lowered;
+  return lowered ? comparedFunction(lowered.type, originAt(node)) : comparedDeclaration(node);
 }
