@@ -36,7 +36,7 @@ import { isObjectType } from '../../new-object.js';
 import { foldConstNumber } from '../../loop-bound/fold-const.js';
 import { retargetIntLitCtx } from '../../lit-coerce.js';
 import { peeking } from '../peek.js';
-import { keptValueAlone } from './kept-read.js';
+import { clearedLocalOf, takesTheChoice, valueAlone } from './kept-read.js';
 import { absenceTaken } from './absence-taken.js';
 import { isAskedAsItIs, mayTakeAbsent } from './asks.js';
 import { refuseReadonlyWrite } from '../class-access.js';
@@ -193,14 +193,15 @@ export function lowerNullish(
   );
   if (chosen !== 'not-a-union') return chosen;
   const stale = staleField(read, node.left, sourceFile);
-  const local = optionalBindingOf(node.left, scope);
-  const isKept = local !== undefined && keepsAbsent(local);
-  if (isIdentifier(skipParens(node.left)) && (isKept || stale !== undefined)) {
-    const type = optionalInner(read.type) ?? read.type;
-    const offered = peeking(scope, (unsaid) =>
-      lowerRight(node, type, contextual, sourceFile, scope, unsaid),
-    );
-    const alone = keptValueAlone(node, read, contextual, offered?.type, sourceFile, scope);
+  const offeredBy = (inner: ShaderType): ShaderType | undefined =>
+    peeking(scope, (unsaid) => {
+      const right = lowerRight(node, inner, contextual, sourceFile, scope, unsaid);
+      return unsaid.some((d) => d.category === 'error') ? undefined : right?.type;
+    });
+  const local = clearedLocalOf(node.left, sourceFile, scope);
+  const type = optionalInner(read.type) ?? read.type;
+  if (local !== undefined && !takesTheChoice(node, contextual, offeredBy(type), scope)) {
+    const alone = valueAlone(local, sourceFile, scope);
     if (alone !== undefined) return alone;
   }
   const holder = isNumberOrBool(read.type)

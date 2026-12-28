@@ -1,4 +1,6 @@
+import { SyntaxKind } from 'typescript/ast';
 import type { BinaryExpression, Expression, Identifier, SourceFile } from 'typescript/ast';
+import { isBinaryExpression, isIdentifier } from 'typescript/ast/is';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { keepsAbsent } from '../../binding-model.js';
@@ -6,14 +8,12 @@ import type { Binding, LoweringScope } from '../../context.js';
 import {
   isOptional,
   logicalTypeKey,
-  mayBeOptional,
   optionalInner,
-  optionalT,
   valueOf,
   withoutItsState,
 } from '../../optional.js';
-import { peek } from '../peek.js';
-import { isAskedByAChoice, isHandedToAnotherPlace } from './asks.js';
+import { underAssertions } from '../../narrowing/absent-sources.js';
+import { isAskedByAChoice, isHandedToAnotherPlace, mayTakeAbsent } from './asks.js';
 import { optionalBindingOf, rawRead } from './bindings.js';
 
 export function readKeptLocal(id: Identifier, b: Binding, scope: LoweringScope): Expr {
@@ -29,39 +29,42 @@ function givesItsStateAway(node: Expression, scope: LoweringScope): boolean {
   return isHandedToAnotherPlace(node, keeps);
 }
 
-function typeOfRight(
-  right: Expression,
-  inner: ShaderType,
+export function clearedLocalOf(
+  left: Expression,
   sourceFile: SourceFile,
   scope: LoweringScope,
-): ShaderType | undefined {
-  const wide = mayBeOptional(inner) ? ([1, 2, 3] as const).map((a) => optionalT(inner, a)) : [];
-  for (const context of [undefined, ...wide]) {
-    const type = peek(right, sourceFile, scope, context)?.type;
-    if (type !== undefined) return type;
-  }
-  return undefined;
+): Identifier | undefined {
+  let at = underAssertions(left);
+  while (isBinaryExpression(at) && at.operatorToken.kind === SyntaxKind.QuestionQuestionToken)
+    at = underAssertions(at.left);
+  if (!isIdentifier(at)) return undefined;
+  const b = optionalBindingOf(at, scope);
+  return (b !== undefined && keepsAbsent(b)) || mayTakeAbsent(at, sourceFile) ? at : undefined;
 }
 
-export function keptValueAlone(
-  choice: BinaryExpression,
-  read: Expr,
-  contextual: ShaderType | undefined,
-  offered: ShaderType | undefined,
+export function valueAlone(
+  local: Identifier,
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): Expr | undefined {
-  const b = optionalBindingOf(choice.left, scope);
-  const isKept = b !== undefined && keepsAbsent(b);
-  const value = isKept ? withoutItsState(valueOf(rawRead(b), optionalInner(b.type)!)) : read;
-  if (isOptional(value.type)) return undefined;
-  const right = offered ?? typeOfRight(choice.right, value.type, sourceFile, scope);
-  if (right === undefined || !isOptional(right)) return undefined;
-  const isTaken =
-    offered !== undefined &&
-    (isAskedByAChoice(choice) ||
-      (isOptional(contextual) &&
-        logicalTypeKey(contextual!) === logicalTypeKey(right) &&
-        !givesItsStateAway(choice, scope)));
-  return isTaken ? undefined : value;
+  const b = optionalBindingOf(local, scope);
+  if (b !== undefined && keepsAbsent(b))
+    return withoutItsState(valueOf(rawRead(b), optionalInner(b.type)!));
+  const read = scope.lower.expression(local, sourceFile, scope, []);
+  return read === undefined || isOptional(read.type) ? undefined : read;
+}
+
+export function takesTheChoice(
+  choice: BinaryExpression,
+  contextual: ShaderType | undefined,
+  offered: ShaderType | undefined,
+  scope: LoweringScope,
+): boolean {
+  if (offered === undefined) return false;
+  if (!isOptional(offered) || isAskedByAChoice(choice)) return true;
+  return (
+    isOptional(contextual) &&
+    logicalTypeKey(contextual!) === logicalTypeKey(offered) &&
+    !givesItsStateAway(choice, scope)
+  );
 }

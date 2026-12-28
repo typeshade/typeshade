@@ -331,6 +331,9 @@ describe('a choice whose right side may be absent, beside a value that lost its 
     'const h = ko; return (h ?? undefined).a;',
     'const h = k; const m = h ?? (mk(false) ?? mk(true)); return m;',
     'const h = k; return (h ?? st(true)) + 1.;',
+    'const h = k; return (h! ?? st(true)) + 1.;',
+    'const h = k; return (h as f32) ?? st(true) ?? 4.;',
+    'const h = k; return h ?? undefined ?? null ?? st(true) ?? 4.;',
     'const h = k; const m = h ?? (w.n ?? null); return m;',
     'const h = k; const m = h ?? (w.q > 0. ? w.n : null); return m;',
   ])('takes the choice of a value that a call may have cleared: %s', (form) => {
