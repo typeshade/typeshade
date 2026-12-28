@@ -36,6 +36,7 @@ function receiverWrapperOf(
     site: node,
     parameters: [RECEIVER, ...names],
     reads: [],
+    stands: () => ({ kind: 'method', name: node.name.text }),
     value: (body) =>
       lowerMethodCallOf(
         node,

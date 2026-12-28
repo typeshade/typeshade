@@ -66,6 +66,7 @@ import { placeOf } from './place-of.js';
 import { pushDiag } from './optional-values/diagnostic.js';
 import { refuseOtherKeys } from './expression/key-operands.js';
 import { readKeptLocal } from './optional-values/kept-read.js';
+import { takenAlone } from './optional-values/taken-alone.js';
 import { chainReceiver } from './optional-values/cleared-chain.js';
 import { noteValueType } from './optional-values/value-types.js';
 import { unnarrowedReadSentence } from './optional-values/sentences.js';
@@ -99,7 +100,7 @@ export function lowerOptionalMember(
   const inner = optionalInner(member.type);
   if (inner === undefined || !isMemberPath(node)) return member;
   return narrowedStateOf(sourceFile, node, member.type) === 'present'
-    ? valueOf(member, inner)
+    ? takenAlone(valueOf(member, inner), node)
     : narrowOptional(member, narrowingAt(sourceFile, node));
 }
 
@@ -127,7 +128,8 @@ export function lowerOptionalRead(
 ): Expr | undefined {
   if (keepsAbsent(b)) return readKeptLocal(id, b, scope);
   const inner = optionalInner(b.type)!;
-  if (narrowedStateOf(sourceFile, id, b.type) === 'present') return valueOf(rawRead(b), inner);
+  if (narrowedStateOf(sourceFile, id, b.type) === 'present')
+    return takenAlone(valueOf(rawRead(b), inner), id);
   const narrowed = narrowOptional(rawRead(b), narrowingAt(sourceFile, id));
   const into = optionalInner(contextual);
   if (into !== undefined && (typeKey(into) === typeKey(inner) || bothFunctions(into, inner)))
@@ -339,7 +341,7 @@ export function lowerOptionalInitializer(
   const value = keepsAbsent(b)
     ? readKeptLocal(id, b, scope)
     : narrowedStateOf(sourceFile, id, b.type) === 'present'
-      ? valueOf(rawRead(b), inner)
+      ? takenAlone(valueOf(rawRead(b), inner), id)
       : narrowOptional(rawRead(b), narrowingAt(sourceFile, id));
   noteValueType(init, value.type);
   return value;
@@ -347,8 +349,8 @@ export function lowerOptionalInitializer(
 
 function narrowOptional(value: Expr, state: ReturnType<typeof narrowingAt>): Expr {
   const old = optionalAbsence(value.type)!;
-  if (typeof state !== 'number' || old !== 3) return value;
-  const remaining = old & state;
+  if (typeof state !== 'object' || !('states' in state) || old !== 3) return value;
+  const remaining = old & state.states;
   if (remaining !== 1 && remaining !== 2) return value;
   return {
     op: 'construct',

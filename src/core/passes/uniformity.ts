@@ -12,6 +12,7 @@ import type {
 } from './uniformity/types.js';
 import { joinKnown, sameArgs } from './uniformity/lattice.js';
 import { returnDependencies } from './uniformity/summary.js';
+import { hostCallersOf } from './host-calls.js';
 import { walkFunction } from './uniformity/walk.js';
 export type {
   Uniformity,
@@ -33,7 +34,8 @@ export function uniformityViolations(
     return b?.space === 'storage' && b.access === 'read_write' ? 'memory' : undefined;
   };
 
-  const retDeps = returnDependencies(m, byName, sourceOf);
+  const callers = hostCallersOf(m);
+  const retDeps = returnDependencies(m, byName, sourceOf, callers);
   const isEntry = (name: string): boolean => {
     const f = byName.get(name);
     return f !== undefined && stageOf(f) !== undefined;
@@ -79,6 +81,7 @@ export function uniformityViolations(
         startAt.get(f.name),
         seedArgs(f.name, startArgs.get(f.name) ?? []),
         retDeps,
+        callers,
         source,
         [],
         record,
@@ -101,6 +104,7 @@ export function uniformityViolations(
       startAt.get(f.name),
       seedArgs(f.name, startArgs.get(f.name) ?? []),
       retDeps,
+      callers,
       source,
       found,
       () => undefined,

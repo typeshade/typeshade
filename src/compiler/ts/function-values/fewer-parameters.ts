@@ -1,4 +1,5 @@
 // Implements: Rule 8.18 (docs/language-design.md; traced in reqs/).
+import { originOf } from './identity/origin.js';
 import type { Identifier, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import { isIdentifier } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
@@ -58,6 +59,10 @@ export function takingFewer(
     site: node,
     parameters: names,
     reads: [node],
+    stands: (scope) => {
+      const target = calleeAt(scope);
+      return target && originOf(target);
+    },
     value: ({ scope, sourceFile, diagnostics, param }) =>
       callDropping(node, calleeAt(scope), names, scope, sourceFile, diagnostics, param),
   };

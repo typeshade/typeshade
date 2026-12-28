@@ -1,4 +1,5 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
+import { setOrigin } from './identity/origin.js';
 import type { Expression, SourceFile } from 'typescript/ast';
 import { isArrayLiteralExpression, isIdentifier } from 'typescript/ast/is';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
@@ -129,6 +130,7 @@ function wrapped(
     (name) => wrapperDecl(name, value.type, to, site)!,
   );
   if (built === undefined) return undefined;
+  setOrigin(built, { kind: 'held', from: source });
   return lowerFunctionValue(
     built,
     node,

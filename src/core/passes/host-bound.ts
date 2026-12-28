@@ -1,6 +1,7 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
-import { hostCallCount, hostWrites, reachesHost } from './effects/host-state.js';
+import { hostWrites } from './effects/host-state.js';
+import { hostCallCount, reachesHost } from './host-calls.js';
 
 export function hostBound(m: ModuleDecl, f: FuncDecl): boolean {
   const writes = hostWrites(m);

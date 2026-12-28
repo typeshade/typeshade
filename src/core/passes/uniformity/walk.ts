@@ -24,6 +24,7 @@ import { targetRoot } from '../opt/expr-utils/roots.js';
 import { isWorkgroupUniformCall } from './workgroup-uniform-call.js';
 import { joinExit, afterLoop, writesIn, pickedBySelect } from './flow.js';
 import { isBuiltinCall } from '../../builtin-ids.js';
+import { choosesArmLate, type HostCallers } from '../host-calls.js';
 
 export function walkFunction(
   m: ModuleDecl,
@@ -31,6 +32,7 @@ export function walkFunction(
   start: Known | undefined,
   paramAt: ReadonlyMap<string, Known>,
   retDeps: ReturnDeps,
+  callers: HostCallers,
   source: UniformitySource,
   found: UniformityViolation[],
   record: (callee: string, at: Known, args: readonly Known[]) => void,
@@ -72,7 +74,11 @@ export function walkFunction(
       checkExpr(e.b, narrowed(flow, e.a, 'short-circuit'));
       return;
     }
-    if (e.op === 'select' && e.cond.type.kind === 'scalar' && !pickedBySelect(e.type)) {
+    if (
+      e.op === 'select' &&
+      e.cond.type.kind === 'scalar' &&
+      (!pickedBySelect(e.type) || choosesArmLate(e, callers))
+    ) {
       checkExpr(e.cond, flow);
       const arms = narrowed(flow, e.cond, 'conditional');
       checkExpr(e.ifTrue, arms);

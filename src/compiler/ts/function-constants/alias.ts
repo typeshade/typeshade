@@ -1,4 +1,5 @@
 import type { SourceFile } from 'typescript/ast';
+import { originOf, setOrigin } from '../function-values/identity/origin.js';
 import { isVariableDeclaration } from 'typescript/ast/is';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey, voidT } from '../../../core/ir/types.js';
@@ -147,6 +148,7 @@ function forwarding(
     type,
   }));
   const stub: FuncDecl = { name: site.emitted, params, ret: signature.ret, body: [] };
+  setOrigin(stub, originOf(target));
   scope.setOwner(stub);
   scope.setReturnType(stub.ret);
   const passed = params

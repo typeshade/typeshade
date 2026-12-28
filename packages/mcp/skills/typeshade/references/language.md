@@ -65,6 +65,11 @@ export function vs(p: location<0, vec2>): vec4 {
   `bool`. A struct is `TS8099`, `f64` `TS8002`, an optional parameter `TS8020`.
 - A global is read-only (`TS8005`) and `const` (`declare let` is `TS8099`). A kernel loop that
   calls a host function runs on the CPU (`TS8070`).
+- A call runs where it is written and as often as it is written. Write `@pure declare function` only
+  for a function that writes nothing, does not `discard`, has no barrier, takes no derivative in a fragment
+  entry and
+  gives one value for equal arguments. Then the compiler may share and drop its calls. It never runs
+  one the program would not run. A wrong mark gives a wrong picture with no diagnostic.
 
 ## Importing another shader file
 
@@ -611,7 +616,10 @@ The selected size determines shared-array lengths and CPU builtins too; the call
   return it (`function pick(c: bool): (a: f32) => f32`), put it in a fixed-size array or in a
   field, and call it. A call of a function value is a branch on a tag the compiler keeps. An
   arrow that reads a local captures it. A method value (`ap(c.m, x)`) and an arrow called in
-  place work too. `===` between two function values is `TS8002`: compare a field they share.
+  place work too. `===` and `!==` between two function values tell whether they are one function,
+  whatever constant or copy holds it (0221); two functions with equal bodies are not. A comparison
+  where both sides may hold a function that a body makes, or a method read from an object, is
+  `TS8002`.
   A function value in a binding (`TS8002`) or an entry's parameter (`TS8020`) is refused: branch
   on a `u32` the host passes. An exported function that takes one is not callable from host code.
   A module constant and a static field that nothing writes hold a function too

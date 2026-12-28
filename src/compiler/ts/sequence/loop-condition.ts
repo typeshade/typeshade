@@ -45,7 +45,7 @@ export function refuseHostInUpdate(s: For, fn: Fn): void {
       call.span,
       undefined,
       `A loop update runs "${shownCall(call, fn)}", and a call that reaches a ` +
-        `function the host supplies is not supported yet there. Call it at the end of the body.`,
+        `host function with no "@pure" is not supported yet there. Call it at the end of the body.`,
       TS_CODES.LOOP_BOUND,
     ),
   );

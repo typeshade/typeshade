@@ -2,6 +2,7 @@ import type { SourceFile, VariableDeclaration } from 'typescript/ast';
 import type { Binding, LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
+import { declaringNode } from '../closures.js';
 import { pushDiag } from '../push-diag.js';
 import { refuseCapturedRuntimeArray } from '../second-name.js';
 
@@ -16,6 +17,7 @@ export function bindRuntimeArrayAlias(
   if (refuseCapturedRuntimeArray(decl, sourceFile, diagnostics)) return;
   try {
     scope.defineAlias(name, target);
+    scope.bindDeclaration(declaringNode(decl, name), target);
   } catch (e) {
     pushDiag(
       diagnostics,

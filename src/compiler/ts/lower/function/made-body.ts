@@ -1,4 +1,5 @@
 import type { SourceFile } from 'typescript/ast';
+import { setOrigin } from '../../function-values/identity/origin.js';
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { u32T, voidT, type ShaderType } from '../../../../core/ir/types.js';
 import { authorTypeText, THIS_CAPTURE, type LoweringScope } from '../../context.js';
@@ -14,6 +15,7 @@ import { declaresFunction } from '../local-functions/model.js';
 import { enterLocalFunctionScope } from '../local-functions/enter-scope.js';
 import type { FunctionShape } from '../function-types.js';
 import type { ArgumentCaptures } from './argument-captures.js';
+import { recordScopedNames } from './scoped-names.js';
 import { retargetIntLit } from '../../lit-coerce.js';
 
 function voidStatements(value: Expr): Stmt[] {
@@ -45,12 +47,16 @@ export const stubOfMade = (
   name: string,
   shape: FunctionShape,
   sf: SourceFile,
-): FuncDecl =>
-  withSpan(
+  scope: LoweringScope,
+): FuncDecl => {
+  const stub = withSpan(
     { name, params: madeParameters(made, shape.params), ret: shape.ret ?? voidT, body: [] },
     sf,
     made.site,
   );
+  setOrigin(stub, made.stands?.(scope));
+  return stub;
+};
 
 export function fillMadeBody(
   made: MadeFunction,
@@ -105,6 +111,7 @@ export function fillMadeBody(
         ? voidStatements(value).map((s) => withSpan(s, sourceFile, made.site))
         : [withSpan({ s: 'return', expr: value }, sourceFile, made.site)];
   (stub as { body: readonly Stmt[] }).body = [...locals, ...prologue, ...body];
+  recordScopedNames(stub, made.site, scope, sourceFile);
   if (value === undefined || typeKey(stub.ret) === 'void') return;
   if (typeKey(value.type) !== typeKey(stub.ret)) {
     diagnostics.push(

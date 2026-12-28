@@ -12,12 +12,10 @@ import { compilingCheckedEdit, resetAbstractConsts, abstractConstFacts } from '.
 import { lowerFunctionsWithKernelLoops } from './lower/kernel-closures.js';
 import { withSourceUnit, type ParsedSource, type SourceUnit } from './program/compile-unit.js';
 import { sourceOrNotInitialized } from './not-initialized-results.js';
-import { withTypeQueries } from './type-map/type-queries.js';
 import { giveHostNames } from './source-file/give-host-names.js';
 import { checkDerivativeUniformity } from './source-file/uniformity-diagnostic.js';
 import { refuseTypeParameterMistakes } from './type-parameters/mistakes.js';
-import { beginSourceRun, endSourceRun } from './source-file/begin-run.js';
-import { inTypeNameRun } from './type-names/run-table.js';
+import { beginSourceRun, endSourceRun, inUnitRun } from './source-file/begin-run.js';
 import { editCheckOf } from './source-file/division-edit-check.js';
 import type {
   BindingDecl,
@@ -36,7 +34,6 @@ import { reportMisplacedDirective } from './source-file/misplaced-directive.js';
 import { settleModule } from './settle-module.js';
 import { settleLargeZeros } from './large-zero/settle.js';
 import { kernelLoopDiagnostics } from './kernel-loops.js';
-import { dropLostWritesOnError } from './lost-writes.js';
 import { arrayLimitDiagnostics } from './array-limits/module-check.js';
 import { directiveStatementOf, USE_TYPESHADE } from './directive-statement.js';
 import { hasUseTypeshadeDirective } from './directive.js';
@@ -63,7 +60,12 @@ import { closeExpressionTable, openExpressionTable, recordAbstractConstTable } f
 import { orderedStructDecls, typesOfFunctions, usedOptionalDecls } from './optional.js';
 import { helpersCalledBy } from './optional/helpers.js';
 import { TS_CODES } from './codes.js';
-import { backendDiagnostic, makeDiagnostic, syntaxDiagnostics } from './diagnostic.js';
+import {
+  backendDiagnostic,
+  dropWarningsBesideErrors,
+  makeDiagnostic,
+  syntaxDiagnostics,
+} from './diagnostic.js';
 import { collectEnables } from './enables.js';
 import { linkedCompileOf, noteLinkedCompile } from './source-file/linked-compiles.js';
 import { needsLink } from './source-file/needs-link.js';
@@ -183,13 +185,13 @@ export function compileTsProgram(source: string, options: ProgramOptions = {}): 
 }
 
 function compileUnit(unit: SourceUnit, options: ProgramOptions): HostedCompile {
-  return inTypeNameRun(() => withTypeQueries(unit, () => compileParsed(unit, options)));
+  return inUnitRun(unit, () => compileParsed(unit, options));
 }
 
 function compileParsed(parsed: ParsedSource, options: ProgramOptions): HostedCompile {
   beginSourceRun(parsed.sourceFile, options);
   const compiled = withWrittenStructs(() => compileOneSource(parsed, options));
-  dropLostWritesOnError(compiled.result.diagnostics as TsCompilerDiagnostic[]);
+  dropWarningsBesideErrors(compiled.result.diagnostics as TsCompilerDiagnostic[]);
   giveHostNames(compiled, parsed);
   endSourceRun(parsed.sourceFile, compiled.result);
   return { ...compiled, hostName: parsed.hostName, sourceFile: parsed.sourceFile };
