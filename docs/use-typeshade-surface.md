@@ -10497,7 +10497,7 @@ module of the same file, which the module imports when the WebGL2 tier first run
 (change 0183). A page on WebGPU or on the CPU tier never loads it. The plugin serves the second
 module as the same file with the query `typeshade-gl`, and a call keeps its contract, since the
 WebGL2 tier already loads its own code before it runs. The default export, the program's manifest,
-holds its GLSL as it did.
+holds its GLSL too, except in a build of a page that only loads the program (below).
 
 The body of each kernel function and each entry, the CPU-tier form, is not in that module either
 in a build. It is in another module of the same file, with the query `typeshade-cpu`, which the
@@ -10507,6 +10507,23 @@ synchronous: a helper, a constant, a class member, a parameter default and the r
 (Rules 8.20, 8.21). A page on WebGPU or WebGL2 never loads the CPU-tier form, and a call on those
 tiers never waits for it. In a bundler that splits, the CPU runtime, the libm and the CPU device
 load with it, not with the page. `vite dev` keeps the whole form in the module.
+
+**A page that only loads a program does not ship its GLSL** (change 0223). A production build looks
+at how each file uses the default import. This file only loads it:
+
+```ts
+import program from './flower.shade.ts';
+
+const device = await createDevice({ programs: [program] });
+const petals = await device.load(program).render({ vertex: 'petalVs', fragment: 'petalFs' });
+```
+
+When every file of a page is like this one, the page gets every field but the values of `gl` and
+`glsl`, those of the two that the program has. The WebGL2 tier loads `gl` from another module of the same file, and a page on WebGPU never
+does. The two uses that count are the first argument of a member named `load`, and an element of
+`programs` in the object given to the `createDevice` of `typeshade/runtime`. A file that does
+anything else with the program, such as a read, a copy, a post or a table, gets every field, and
+then the whole page has them, in the same object. §69 says when a read throws.
 
 **Without Vite** (change 0062). A tool that runs host code without Vite, such as a playground in a
 browser, computes the face with `hostFace` from `typeshade/language-service`:
@@ -12254,6 +12271,29 @@ A host that runs a compiled program with a pipeline of its own reads everything 
 object, the program's **manifest** (Rule 11.10). `packModule(compile(source).module)` returns it,
 and a module's host import gives it as its default export (§64). It is plain JSON, so a build
 writes it to disk, a worker posts it and a cache stores it unchanged.
+
+One production build differs (change 0223, §64). When each file of the page that imports the program
+only loads it, the page does not hold the values of `gl` and `glsl`. A read of each of the two
+fields that the program has is a `TypeError`, and so is what reads every field: `JSON.stringify`,
+`{ ...program }`, `Object.entries` and `structuredClone`. A program without `glsl` has no such field,
+and its read is `undefined` as before.
+The loaded program holds the manifest too, so a walk through every field of `device.load(program)`,
+such as a deep watcher or a deep comparison, reaches it.
+
+```
+"gl" of flower.shade.ts is not in this page: each file that imports the program only loads it. To keep it, write the word "manifest" in the code of such a file, for example in a list of strings.
+```
+
+This can meet a method `load` of your own that reads or copies the program, a file that reads
+`Program.manifest.gl` of a program that another file loads, and an `emit` of your own that reads the
+GLSL. A word in a comment does not count, since the comment is gone before the plugin reads the file.
+Once a file that needs every field has run its import, each of these works, on the same object.
+`vite dev`, a server build, a build with Rolldown (Vite 8), a build without the plugin or whose
+bundler does not take the plugin of its `options` hook, a worker whose `worker.plugins` leaves the
+plugin out, a Vite config that is bundled with the plugin inside, a library build that keeps
+`typeshade` external, a build by Rollup without Vite, a page with a second copy of the package, and
+a build that writes one file hold every field. `inlineDynamicImports` writes one file, and so does a
+worker in the format `iife`, which is Vite's default (`worker.format`).
 
 ```ts
 import { compile, packModule } from 'typeshade';

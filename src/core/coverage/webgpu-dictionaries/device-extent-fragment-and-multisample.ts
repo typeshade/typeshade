@@ -144,7 +144,7 @@ export const DEVICE_EXTENT_FRAGMENT_AND_MULTISAMPLE_ROWS: readonly Row[] = [
     name: '`GPUMultisampleState.count`',
     covers: ['GPUMultisampleState.count'],
     evidence:
-      'src/runtime/program.ts#RenderState.multisample~"count"; src/runtime/gl-draw/render-programs.ts#GlRenderPrograms~"a multisampled target is not supported"',
+      'src/runtime/program.ts#RenderState.multisample~"count"; src/runtime/gl-draw/render-programs.ts#checkTier~"a multisampled target is not supported"',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no WebGPU pipeline or texture with a count above 1 is created in the tree (src/rhi/webgpu.ts:222-231); count only; the WebGL2 tier draws with one sample',
