@@ -14,7 +14,7 @@ import type { Binding, LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { underAssertions } from '../../narrowing/absent-sources.js';
 import { skipParens } from '../../narrowing/paths.js';
-import { isIntegerLiteralTree, retargetIntLitCtx } from '../../lit-coerce.js';
+import { isIntegerLiteralTree, reportIntLitRange, retargetIntLitCtx } from '../../lit-coerce.js';
 import { fileRunTable } from '../../source-file/run-state.js';
 import { isObjectType } from '../../new-object.js';
 import { usesOfDeclared, wholeWrite } from '../../object-share/uses.js';
@@ -156,6 +156,7 @@ export function refusesKeptValue(
     scope.lower.expression(value, sourceFile, scope, said, type),
   );
   const plain = read && retargetIntLitCtx(read, value, type);
+  if (plain !== undefined) reportIntLitRange(plain, value, type, sourceFile, said);
   const fits = plain !== undefined && typeKey(plain.type) === typeKey(type);
   if (fits && !said.some((d) => d.category === 'error')) return false;
   if (said.length > 0) diagnostics.push(...said);

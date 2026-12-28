@@ -63,6 +63,7 @@ import { narrowingAt } from '../narrowing.js';
 import { readOnReceiver } from '../sequence/moved.js';
 import { placeOf } from './place-of.js';
 import { pushDiag } from './optional-values/diagnostic.js';
+import { readKeptLocal } from './optional-values/kept-read.js';
 import { chainReceiver } from './optional-values/cleared-chain.js';
 import { noteValueType } from './optional-values/value-types.js';
 import { unnarrowedReadSentence } from './optional-values/sentences.js';
@@ -116,11 +117,12 @@ export function lowerOptionalRead(
   b: Binding,
   contextual: ShaderType | undefined,
   sourceFile: SourceFile,
+  scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  if (keepsAbsent(b)) return readKeptLocal(id, b, scope);
   const inner = optionalInner(b.type)!;
-  if (keepsAbsent(b) || narrowedStateOf(sourceFile, id, b.type) === 'present')
-    return valueOf(rawRead(b), inner);
+  if (narrowedStateOf(sourceFile, id, b.type) === 'present') return valueOf(rawRead(b), inner);
   const narrowed = narrowOptional(rawRead(b), narrowingAt(sourceFile, id));
   if (isOptional(contextual) && typeKey(optionalInner(contextual)!) === typeKey(inner))
     return narrowed;
@@ -328,8 +330,9 @@ export function lowerOptionalInitializer(
   if (b === undefined) return undefined;
   const id = skipParens(init) as Identifier;
   const inner = optionalInner(b.type)!;
-  const value =
-    keepsAbsent(b) || narrowedStateOf(sourceFile, id, b.type) === 'present'
+  const value = keepsAbsent(b)
+    ? readKeptLocal(id, b, scope)
+    : narrowedStateOf(sourceFile, id, b.type) === 'present'
       ? valueOf(rawRead(b), inner)
       : narrowOptional(rawRead(b), narrowingAt(sourceFile, id));
   noteValueType(init, value.type);

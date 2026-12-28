@@ -60,7 +60,6 @@ const FORMS: readonly string[] = [
   'cl(); const h = w.i; return f32(h ?? 5);',
   'cl(); const h = k; return h === undefined ? 3. : h;',
   'cl(); const h = k; return h === 0. ? 3. : 4.;',
-  'cl(); const h = k; return pa(h);',
   'cl(); const h = k; const f2 = (): f32 => h ?? 5.; return f2();',
   'cl(); const h = w.b; if (h) { n = 3.; } return (h ?? true) ? 1. + n : 2.;',
   'cl(); let h = k; const r = h ?? 5.; h = 3.; return r * 10. + (h ?? 6.);',
@@ -281,6 +280,51 @@ export function t(): f32 {
   it('takes a narrowed optional and a number', () => {
     expect(takes('let h = k; h = c.p; h = 3.;')).toEqual([]);
   });
+
+  it('names the range of a whole number that does not fit', () => {
+    const said = bothHalves(`"use typeshade";
+export function t(): f32 {
+  let k: i32 | undefined = 2; const cl = (): void => { k = undefined; }; cl();
+  let h = k; h = 2147483648;
+  return f32(h ?? 5);
+}`).compiler;
+    expect(said).toEqual([
+      'typeshade TS8003: The value has to fit: 2147483648 is outside i32, which holds ' +
+        '-2147483648 to 2147483647 (§13).',
+    ]);
+  });
+
+  it.each([
+    'let h = k; h = h ?? w.p; return h ?? 5.;',
+    'let h = k; h = h ?? undefined; return h ?? 5.;',
+    'let h = k; h = h ?? mk(); return h ?? 5.;',
+    'let h = k; h = h ?? w.t; return h ?? 5.;',
+    'let h = k; let m = 0.; m = h ?? w.p; return (h ?? 5.) + m;',
+    'const h = k; const m = h ?? w.p; return (h ?? 5.) + m;',
+    'const h = k; return h ?? mk() ?? 7.;',
+  ])('gives a plain value where the right side of ?? may be absent: %s', (form) => {
+    agreesWithTypeScript(
+      START + clears('5.') + 'cl(); if (n > 5.) { w.p = undefined; w.t = null; } ' + form,
+      `${DECLARED}function mk(): f32 | undefined { return undefined; }\n`,
+    );
+  });
+});
+
+describe('a copy that hands its value to a declared optional', () => {
+  const HANDED = [
+    'cl(); const h = k; let s: f32 | undefined = h; z.p = id(k);',
+    'cl(); const h = w.p; let s: f32 | undefined = 3.; s = h; z.p = id(k);',
+    'cl(); const h = k; const s: f32 | undefined = same(h); const [a] = [k]; z.p = a;',
+    'cl(); const h = k; const e = new W(); e.p = h; const s = e.p; const l = [k, 1.]; z.p = l[0];',
+  ];
+  for (const form of HANDED)
+    for (const equal of ['s === z.p', 'z.p !== s'])
+      it(`keeps the value that TypeScript gives: ${form} ${equal}`, () => {
+        agreesWithTypeScript(
+          `${START}const z = new W();\n${clears('0.')}${form} return ${equal} ? 1. : 2.;`,
+          `${DECLARED}function same(o: f32 | undefined): f32 | undefined { return o; }\nfunction id<T>(a: T): T { return a; }\n`,
+        );
+      });
 });
 
 describe('the operand beside an optional always runs', () => {

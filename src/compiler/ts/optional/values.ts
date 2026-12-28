@@ -92,8 +92,15 @@ const isPlace = (e: Expr): boolean =>
 const isRereadable = (e: Expr): boolean =>
   isPlace(e) || (e.op === 'construct' && e.args.every(isPlace));
 
+const valuesAlone = new WeakSet<Expr>();
+
+export function withoutItsState(value: Expr): Expr {
+  valuesAlone.add(value);
+  return value;
+}
+
 export function optionalHolding(value: Expr): Expr | undefined {
-  if (value.op !== 'member' || value.field !== 'value') return undefined;
+  if (value.op !== 'member' || value.field !== 'value' || valuesAlone.has(value)) return undefined;
   return optionalAbsence(value.base.type) !== undefined && isRereadable(value.base)
     ? value.base
     : undefined;

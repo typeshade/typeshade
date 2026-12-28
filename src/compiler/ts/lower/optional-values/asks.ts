@@ -1,5 +1,5 @@
 import { SyntaxKind } from 'typescript/ast';
-import type { Expression, Node, SourceFile } from 'typescript/ast';
+import type { Expression, Identifier, Node, SourceFile } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
   isArrowFunction,
@@ -8,6 +8,7 @@ import {
   isCallExpression,
   isConditionalExpression,
   isElementAccessExpression,
+  isIdentifier,
   isNewExpression,
   isNonNullExpression,
   isParenthesizedExpression,
@@ -19,6 +20,7 @@ import {
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { narrowingAt } from '../../narrowing.js';
+import { underAssertions } from '../../narrowing/absent-sources.js';
 import { takesCleared } from '../../narrowing/list-targets.js';
 
 export type Asks = 'asked' | 'handed on' | 'no';
@@ -43,7 +45,7 @@ function isLinkOfChain(up: Node, at: Node): boolean {
   return false;
 }
 
-export function asksOf(node: Expression): Asks {
+function readerOf(node: Expression): { readonly asks: Asks; readonly by: Node } {
   let at: Node = node;
   for (let up = at.parent; ; at = up, up = up.parent) {
     if (
@@ -56,30 +58,49 @@ export function asksOf(node: Expression): Asks {
     )
       continue;
     if (isAccess(up) && up.expression === at)
-      return (up as { readonly questionDotToken?: Node }).questionDotToken === undefined
-        ? 'no'
-        : 'asked';
+      return {
+        asks:
+          (up as { readonly questionDotToken?: Node }).questionDotToken === undefined
+            ? 'no'
+            : 'asked',
+        by: up,
+      };
     if (isBinaryExpression(up)) {
       const op = up.operatorToken.kind;
-      if (EQUALITIES.has(op)) return 'asked';
+      if (EQUALITIES.has(op)) return { asks: 'asked', by: up };
       if (op === SyntaxKind.QuestionQuestionEqualsToken)
-        return up.left === at ? 'asked' : 'handed on';
-      if (op === SyntaxKind.EqualsToken) return up.left === at ? 'no' : 'handed on';
-      if (op !== SyntaxKind.QuestionQuestionToken) return 'no';
-      if (up.left === at) return 'asked';
+        return { asks: up.left === at ? 'asked' : 'handed on', by: up };
+      if (op === SyntaxKind.EqualsToken)
+        return { asks: up.left === at ? 'no' : 'handed on', by: up };
+      if (op !== SyntaxKind.QuestionQuestionToken) return { asks: 'no', by: up };
+      if (up.left === at) return { asks: 'asked', by: up };
       continue;
     }
-    return isVariableDeclaration(up) ||
+    const isHandedOn =
+      isVariableDeclaration(up) ||
       isReturnStatement(up) ||
       isArrowFunction(up) ||
       isCallExpression(up) ||
       isNewExpression(up) ||
       isArrayLiteralExpression(up) ||
       isPropertyAssignment(up) ||
-      isShorthandPropertyAssignment(up)
-      ? 'handed on'
-      : 'no';
+      isShorthandPropertyAssignment(up);
+    return { asks: isHandedOn ? 'handed on' : 'no', by: up };
   }
+}
+
+export const asksOf = (node: Expression): Asks => readerOf(node).asks;
+
+export function isHandedToAnotherPlace(
+  node: Expression,
+  keepsState: (target: Identifier) => boolean,
+): boolean {
+  const { asks, by } = readerOf(node);
+  if (asks !== 'handed on') return false;
+  if (isVariableDeclaration(by)) return by.type !== undefined;
+  const isAssigned = isBinaryExpression(by) && by.operatorToken.kind === SyntaxKind.EqualsToken;
+  const target = isAssigned ? underAssertions(by.left) : undefined;
+  return target === undefined || !isIdentifier(target) || !keepsState(target);
 }
 
 export const mayTakeAbsent = (node: Expression, sourceFile: SourceFile): boolean =>

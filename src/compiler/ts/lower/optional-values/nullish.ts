@@ -35,6 +35,8 @@ import { intElemOf, wrapInt } from '../../../../core/passes/opt/expr-utils.js';
 import { isObjectType } from '../../new-object.js';
 import { foldConstNumber } from '../../loop-bound/fold-const.js';
 import { retargetIntLitCtx } from '../../lit-coerce.js';
+import { peeking } from '../peek.js';
+import { keptValueAlone } from './kept-read.js';
 import { absenceTaken } from './absence-taken.js';
 import { asksOf, mayTakeAbsent } from './asks.js';
 import { refuseReadonlyWrite } from '../class-access.js';
@@ -219,6 +221,11 @@ export function lowerNullish(
     scope.withoutTrace(() => scope.lower.expression(node.right, sourceFile, scope, [], left.type));
     return left;
   }
+  const offered = peeking(scope, (unsaid) =>
+    lowerRight(node, inner, contextual, sourceFile, scope, unsaid),
+  );
+  const alone = keptValueAlone(node, contextual, offered?.type, sourceFile, scope);
+  if (alone !== undefined) return alone;
   const v = once(left, node.left, sourceFile, scope, diagnostics);
   if (v === undefined) return undefined;
   const rightMark = scope.hoistMark();
