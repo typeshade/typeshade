@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'bun:test';
+import { bothRefuse } from '../../../testing/both-halves.js';
+import { takesAsTypeScript, typescriptValue } from '../../../testing/typescript-value.js';
+
+const HEAD = `"use typeshade";
+class R { v: f32 = 3.; k: array<f32, 2> = [1., 2.]; get inc(): f32 { this.v += 1.; return this.v; } }
+class Q { r: R; constructor() { this.r = new R(); } }
+interface S { v: f32; }
+let ga: array<f32, 2> = [1., 2.];
+let gs: array<S, 2> = [{ v: 1. }, { v: 2. }];
+function get(): array<f32, 2> { return ga; }
+function rep(i: i32): i32 { ga = [31., 41.]; return i; }
+function write(i: i32): i32 { ga[1] = 50.; return i; }
+function both(i: i32): i32 { ga[1] = 60.; ga = [32., 42.]; return i; }
+function reps(i: i32): i32 { gs = [{ v: 5. }, { v: 6. }]; return i; }
+function op(i: f32): Q | undefined { return i > 0. ? new Q() : undefined; }
+`;
+const program = (body: string): string =>
+  `${HEAD}export function t(x: f32): f32 { ga = [1., 2.]; ${body} }\n`;
+
+const agrees = (body: string, want: number, x = 1): void => {
+  expect(typescriptValue(program(body), 't', [x])).toBe(want);
+  takesAsTypeScript(program(body), 't', [x], want);
+};
+
+describe('an element at an index that replaces the list', () => {
+  it.each([
+    ['is read from the list from before', 'return ga[rep(1)] + ga[1] * 10.;', 412],
+    ['beside a read on its left', 'return ga[0] + ga[rep(1)];', 3],
+    ['twice', 'return ga[rep(1)] + ga[rep(0)] * 10.;', 312],
+    ['of a list that a call gives back', 'return get()[rep(1)];', 2],
+    ['of a list of objects', 'return gs[reps(1)].v + gs[1].v * 10.;', 62],
+    [
+      'in a loop',
+      'let r = 0.; for (let q = 0; q < 3; q++) { if (q === 1) { continue; } r += ga[rep(1)]; } return r;',
+      43,
+    ],
+    [
+      'of a local list',
+      'let la: array<f32, 2> = [1., 2.]; const h = (): i32 => { la = [5., 6.]; return 1; }; return la[h()] + la[1] * 10.;',
+      62,
+    ],
+  ] as const)('%s', (_, body, want) => {
+    agrees(body, want);
+  });
+
+  it('reads what the index writes into the list', () => {
+    agrees('return ga[write(1)];', 50);
+    agrees('return get()[write(1)];', 50);
+  });
+
+  it('is refused where the index does both', () => {
+    bothRefuse(
+      program('return ga[both(1)];'),
+      'TS8099',
+      'This index may write into the list that it reads from and also put another list in its ' +
+        'place. TypeScript reads the list from before, with what was written into it, which is ' +
+        'not supported yet. To read the new list, take the index in a const on a line of its own ' +
+        'first.',
+    );
+  });
+});
+
+describe('an array method whose value replaces the list', () => {
+  it.each([
+    ['fill', 'ga.fill(f32(rep(7))); return ga[0] + ga[1] * 10.;', 441],
+    ['fill, with a write', 'ga.fill(f32(write(7))); return ga[0] + ga[1] * 10.;', 77],
+    ['includes', 'return ga.includes(f32(rep(2))) ? 1. : 2.;', 1],
+    ['indexOf', 'return f32(ga.indexOf(f32(rep(2))));', 1],
+  ] as const)('%s works on the list from before', (_, body, want) => {
+    agrees(body, want);
+  });
+});
+
+describe('a for...of whose body replaces the list', () => {
+  it.each([
+    [
+      'through a call',
+      'let r = 0.; for (const v of ga) { r = r * 10. + v; rep(1); } return r;',
+      12,
+    ],
+    [
+      'through a function value',
+      'let a: array<f32, 2> = [1., 2.]; let s = 0.; const g = (): void => { a = [7., 8.]; }; const h = g; for (const v of a) { s += v; h(); } return s;',
+      3,
+    ],
+    [
+      'and reads the variable',
+      'let r = 0.; for (const v of ga) { r = r * 10. + v + ga[0]; rep(1); } return r;',
+      53,
+    ],
+  ] as const)('walks the list from before %s', (_, body, want) => {
+    agrees(body, want);
+  });
+
+  it('sees what the body writes into the list', () => {
+    agrees('let r = 0.; for (const v of ga) { r = r * 10. + v; write(1); } return r;', 60);
+  });
+
+  it.each([
+    ['the body does both', 'let r = 0.; for (const v of ga) { r += v; both(1); } return r;'],
+    [
+      'the loop names an object',
+      'let r = 0.; for (const s of gs) { r += s.v; reps(1); } return r;',
+    ],
+  ] as const)('is refused where %s', (_, body) => {
+    bothRefuse(
+      program(body),
+      'TS8099',
+      'This loop walks a list, and its body may put another list or another object in its ' +
+        'place. TypeScript walks the list from before, which is not supported yet here. To walk ' +
+        'the new list, loop over the indexes.',
+    );
+  });
+});
+
+describe('the object behind ?.', () => {
+  const HELD =
+    'let r: R | undefined = x > 0. ? new R() : undefined; const f = (): i32 => { if (r !== undefined) { r.k[1] = 50.; } return 1; };';
+
+  it('is the object, not a copy from before the index', () => {
+    agrees(`${HELD} return r?.k[f()] ?? 7.;`, 50);
+    agrees(`${HELD} return r?.k[f()] ?? 7.;`, 7, 0);
+    agrees(`${HELD} return (r?.k[f()] ?? 7.) + (r?.k[1] ?? 1.) * 10.;`, 550);
+  });
+
+  it('takes the write of a getter behind a longer chain', () => {
+    agrees(
+      'const q = op(x); let s = q?.r.inc ?? 9.; s += (q?.r.inc ?? 1.) * 10. + (q?.r.v ?? 2.) * 100.; return s;',
+      554,
+    );
+  });
+});

@@ -2,6 +2,7 @@ import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import type { OnePlace } from './given-back.js';
 import { isOrderedSelect } from './ordered-select.js';
 import { argumentsOf, type Child } from './arguments.js';
+import { indexParts, readsAnOldObject } from './old-objects.js';
 import { afterItsOperands, heldAcross, runMoved } from './run-moved.js';
 import { pendingIn, writesAfterEach } from './pending.js';
 import {
@@ -138,13 +139,13 @@ function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
       return same(args, e.args) ? e : { ...e, args };
     }
     case 'member': {
-      if (isPlace(e)) return seqPlace(e, out, fn, NONE);
+      if (isPlace(e) && !readsAnOldObject(e, fn)) return seqPlace(e, out, fn, NONE);
       const [base] = seqList([{ expr: e.base }], out, fn);
       return base === e.base ? e : { ...e, base: base! };
     }
     case 'index': {
-      if (isPlace(e)) return seqPlace(e, out, fn, NONE);
-      const [base, idx] = seqList([{ expr: e.base }, { expr: e.idx }], out, fn);
+      if (isPlace(e) && !readsAnOldObject(e, fn)) return seqPlace(e, out, fn, NONE);
+      const [base, idx] = seqList(indexParts(e, fn), out, fn);
       return base === e.base && idx === e.idx ? e : { ...e, base: base!, idx: idx! };
     }
     case 'logical': {
