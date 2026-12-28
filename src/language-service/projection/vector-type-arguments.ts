@@ -1,6 +1,13 @@
 import type { Node } from 'typescript/ast';
-import { isIdentifier, isTypeReferenceNode } from 'typescript/ast/is';
+import {
+  isClassDeclaration,
+  isIdentifier,
+  isInterfaceDeclaration,
+  isTypeAliasDeclaration,
+  isTypeReferenceNode,
+} from 'typescript/ast/is';
 import { parseSourceFile } from '../../compiler/ts/program/source-file.js';
+import { isModule } from '../../compiler/ts/type-map/builtin-declarations.js';
 
 const VECTOR_NAME = /^vec[234]$/;
 const SUFFIX_OF_ELEMENT: Readonly<Record<string, string>> = {
@@ -14,11 +21,21 @@ export function vectorTypeArgumentsAsShortNames(text: string): string {
   if (!/\bvec[234]\s*</.test(text)) return text;
   const syntax = parseSourceFile('a.ts', text);
   const edits: { readonly from: number; readonly to: number; readonly suffix: string }[] = [];
+  const generic = new Set(
+    (isModule(syntax) ? syntax.statements : []).flatMap((s) =>
+      (isClassDeclaration(s) || isInterfaceDeclaration(s) || isTypeAliasDeclaration(s)) &&
+      s.name !== undefined &&
+      (s.typeParameters?.length ?? 0) > 0
+        ? [s.name.text]
+        : [],
+    ),
+  );
   const visit = (node: Node): void => {
     if (
       isTypeReferenceNode(node) &&
       isIdentifier(node.typeName) &&
       VECTOR_NAME.test(node.typeName.text) &&
+      !generic.has(node.typeName.text) &&
       node.typeArguments?.length === 1
     ) {
       const argument = node.typeArguments[0]!;

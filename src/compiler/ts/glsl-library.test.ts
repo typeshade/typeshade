@@ -173,6 +173,7 @@ describe('a module whose text the host cannot paste', () => {
       refusal:
         'the module needs host symbols (host_tone) that glsl.library does not list, so it is not ' +
         'given; read requires of emitGlslFragment instead',
+      fragmentHasIt: true,
     });
   });
 
@@ -184,6 +185,7 @@ describe('a module whose text the host cannot paste', () => {
       refusal:
         'the module needs host symbols (u_gain) that glsl.library does not list, so it is not ' +
         'given; read requires of emitGlslFragment instead',
+      fragmentHasIt: true,
     });
   });
 
@@ -197,6 +199,7 @@ describe('a module whose text the host cannot paste', () => {
       refusal:
         'the module needs an #extension directive, which must come before every other token of ' +
         'the host shader, so glsl.library is not given; paste the result of emitGlslFragment instead',
+      fragmentHasIt: true,
     });
   });
 });

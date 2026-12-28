@@ -7,6 +7,8 @@ import { markCarriedRead } from '../abstract-const.js';
 import { recordCopyCall } from '../symbols.js';
 import { callerDecidedCall, markInferredRead } from '../use-inference.js';
 import { carriedOf } from '../inferred-origin.js';
+import { hostCallExpr } from '../host-functions/call.js';
+import { isHostStub } from '../host-functions/registry.js';
 
 export function userCallExpr(
   decl: FuncDecl,
@@ -14,6 +16,7 @@ export function userCallExpr(
   node: Node,
   sourceFile: SourceFile,
 ): Expr {
+  if (isHostStub(decl)) return hostCallExpr(decl, args);
   const site = callerDecidedCall(decl, node, sourceFile);
   const target = site?.target ?? decl;
   if (site !== undefined) {

@@ -10,6 +10,7 @@ import type {
 import {
   isBinaryExpression,
   isCallExpression,
+  isForStatement,
   isIdentifier,
   isPrivateIdentifier,
   isPropertyAccessExpression,
@@ -18,6 +19,7 @@ import {
 } from 'typescript/ast/is';
 import { untypedListOf } from '../../compiler/ts/lower/expression-array/untyped-list.js';
 import { isArrayConstructorExpression } from '../../compiler/ts/lower/array-constructor/form.js';
+import { hasOperator } from './erasing-operators.js';
 
 const LOGICAL_BITWISE_OPERATORS: ReadonlySet<SyntaxKind> = new Set([
   SyntaxKind.AmpersandToken,
@@ -51,6 +53,19 @@ export function reduceCandidates(sourceFile: SourceFile): CallExpression[] {
     node.typeArguments === undefined &&
     node.arguments.length === 2
       ? node
+      : undefined,
+  );
+}
+
+export function operatorCandidates(sourceFile: SourceFile): Identifier[] {
+  return collect(sourceFile, (node) =>
+    isVariableDeclaration(node) &&
+    isIdentifier(node.name) &&
+    node.type === undefined &&
+    node.initializer !== undefined &&
+    !isForStatement(node.parent.parent) &&
+    hasOperator(node.initializer)
+      ? node.name
       : undefined,
   );
 }

@@ -111,8 +111,13 @@ export function recordPass(
       colorAttachments,
       ...(depthStencilAttachment !== undefined ? { depthStencilAttachment } : {}),
     });
-    for (const step of steps) step.run(p);
-    p.end();
+    let whole = false;
+    try {
+      for (const step of steps) step.run(p);
+      whole = true;
+    } finally {
+      p.end(whole);
+    }
     await rhi.submit([encoder]);
   };
 }

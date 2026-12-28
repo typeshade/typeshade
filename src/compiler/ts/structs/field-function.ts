@@ -10,19 +10,30 @@ import {
   isArrowFunction,
   isFunctionExpression,
   isIdentifier,
+  isParenthesizedExpression,
   isPropertyDeclaration,
+  isSatisfiesExpression,
 } from 'typescript/ast/is';
+import { isStaticMember } from '../class-names/member-modifiers.js';
 import type { ClassMethod, FieldFunction } from '../struct-model.js';
 import { functionParams } from '../lower/function-types.js';
+
+export function holderOfValue(node: Node): Node {
+  let at = node.parent;
+  while (at !== undefined && (isParenthesizedExpression(at) || isSatisfiesExpression(at))) {
+    at = at.parent;
+  }
+  return at;
+}
 
 export const isFieldFunction = (node: Node | undefined): node is FieldFunction =>
   node !== undefined &&
   (isArrowFunction(node) || isFunctionExpression(node)) &&
   node.parent !== undefined &&
-  isPropertyDeclaration(node.parent);
+  isPropertyDeclaration(holderOfValue(node));
 
 export function fieldOf(fn: FieldFunction): PropertyDeclaration {
-  const field = fn.parent;
+  const field = holderOfValue(fn);
   if (!isPropertyDeclaration(field)) throw new Error('a field function is held by a field');
   return field;
 }
@@ -49,3 +60,6 @@ export const ownParameters = (
 
 export const memberFunctionParams = (member: Member): ReadonlySet<number> =>
   functionParams(member, ownParameters(member));
+
+export const isStaticArrow = (node: Node): boolean =>
+  isArrowFunction(node) && isFieldFunction(node) && isStaticMember(node);

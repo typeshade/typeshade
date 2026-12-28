@@ -27,11 +27,13 @@ import {
   retargetIntLitCtx,
   retypeKindlessDeclared,
 } from '../lit-coerce.js';
+import type { LoweringScope } from '../context.js';
 import type { QuotientAt } from '../named-read.js';
 import { wrapChosenF32 } from './wrapped-float-conversion.js';
 
-function guardZero(div: Expr & { op: 'binop' }, writtenDivisor: Expr): Expr {
-  if (writtenDivisor.op === 'lit' || (div.b.op === 'lit' && div.b.value !== 0)) return div;
+function guardZero(div: Expr & { op: 'binop' }): Expr {
+  if (div.b.op === 'lit' && div.b.value !== 0) return div;
+  if (div.a.op === 'lit' && div.b.op === 'lit') return { op: 'lit', type: div.type, value: 0 };
   return optionalHelper('div0', [div.a, div.b], ([a, b]) => ({
     op: 'select',
     type: div.type,
@@ -143,7 +145,7 @@ export function integerQuotientIn(
   }
   noteWrittenDivisionRead(site.node, site.sourceFile, declared ? 'read' : u32 ? 'u32' : 'i32');
   const div = { op: 'binop', type: target, bop: '/', a, b } as const;
-  return declared ? guardZero(div, right) : div;
+  return declared ? guardZero(div) : div;
 }
 
 export function integerConversionArg(arg: Expr, target: ShaderType): Expr {
@@ -178,9 +180,10 @@ export function convertedQuotientArg(
   node: Expression,
   sourceFile: SourceFile,
   name: 'i32' | 'u32',
+  scope: LoweringScope,
 ): { readonly arg: Expr; readonly wrapped?: Expr } {
   const converted = readQuotientArg(arg, node, sourceFile, name);
   readKindlessExactly(converted);
-  const wrapped = wrapChosenF32(name, converted);
+  const wrapped = wrapChosenF32(name, converted, scope);
   return wrapped === undefined ? { arg: converted } : { arg: converted, wrapped };
 }

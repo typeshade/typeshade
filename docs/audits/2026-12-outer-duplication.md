@@ -915,7 +915,7 @@ BoolVec | Vec64Any | f64`); the select lowering of the compiler builds an `if`.
   `src/rhi/webgpu.ts` and the 5 files of `src/core/` import it.
 - Met on the way: `BUFFER`, `TEXTURE` and `MAP_READ` of `src/rhi/webgpu.ts` are exported and have
   no importer.
-- Pins: `scripts/bundle-budget.json` (`typeshade/compute` holds `compute/runner/webgpu.ts`).
+- Pins: `scripts/bundle-budget.json` (`typeshade/compute` holds `compute/runner/webgpu.ts`). <!-- doc-refs: skip — the budget file is gone since 2026-12-24 (OD-18) -->
 - Effort: S. Lines removed: about 30. Route: internal cleanup.
 
 #### OUT-X3. `dataTexture` of `src/core/` and `dataTextureOf` of `src/rhi/` build one kind of texture in two ways
@@ -1498,7 +1498,7 @@ Also not audited:
   arguments. A form outside the pools (f64 coordinates, atomics) was not tried.
 - Each "safe under the frozen test suite" is a reading. No cleanup ran against the tests.
 - The pin inventory of a finding lists what a search found. It is no proof that no other test
-  holds the code. No finding was checked against `scripts/bundle-budget.json`: a cleanup that
+  holds the code. No finding was checked against `scripts/bundle-budget.json`: a cleanup that <!-- doc-refs: skip — the budget file is gone since 2026-12-24 (OD-18) -->
   adds a shared module to `typeshade/runtime` or `typeshade/compute` meets that budget.
 
 ## 6. Checks that did not run

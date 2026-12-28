@@ -258,6 +258,21 @@ describe('an f64 field', () => {
     expect([...joined]).toEqual([x, 2, 3]);
   });
 
+  it('keeps an infinity, and reads a double past the f32 range as one', async () => {
+    const m = await load();
+    const precise = makeUniform(new Region(), m.Precise, undefined) as Any;
+    for (const [x, held] of [
+      [Infinity, Infinity],
+      [-Infinity, -Infinity],
+      [1e39, Infinity],
+    ]) {
+      precise.d.set(x);
+      expect(precise.d.get()).toBe(held);
+      precise.dv.set(1, x, 2);
+      expect([...(precise.dv.get() as Float64Array)]).toEqual([1, held, 2]);
+    }
+  });
+
   it('marks its bytes dirty only when a half changed', async () => {
     const m = await load();
     const precise = makeUniform(new Region(), m.Precise, undefined) as Any;

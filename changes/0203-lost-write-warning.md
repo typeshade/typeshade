@@ -1,7 +1,7 @@
 ---
 id: '0203'
 title: A warning tells an author that a host call's write to a top-level let never reaches an entry
-status: accepted
+status: implemented
 rules: []
 surface:
   - 24
@@ -186,7 +186,11 @@ of scope here. A later fix follows OD-13.
 - A write in an entry or a kernel counts the variable as kept. In the first case of #2507, a
   kernel writes, `fs` reads and a host call writes. It stays silent, because an entry reaches a
   write. The new text names the reader, but the condition is not per reader.
-- A suggested name for a static field can collide with a name of the module.
+- A suggested name for a static field can collide with a name of the module. #3112 closed this
+  one on 2026-12-24: where the name is taken, the text ends with the general sentence.
+
+Issue [#3167](https://github.com/typeshade/typeshade/issues/3167) records three forms that give no
+warning beside a generic function that nothing instantiates.
 
 ## Owner's decisions
 
@@ -308,11 +312,23 @@ Open findings: none. There are no open questions for the owner.
 
 ### Configuration and validation record
 
-This record does not yet apply. #2499 is not merged, and its commit messages at `08a0ccc` say
-`Change: none`. That code was written before this proposal was accepted. This is an open deviation
-from `CLAUDE.md`. Disposition: open. A commit of #2499 must say `Change: 0203` after the merge of
-this proposal. Delivery requires the merged commits, the delivered configuration and the observed
-check results.
+Delivered on 2026-12-23 by #2499 (head `3950a1471`, merge commit `6293809a8`) and extended on
+2026-12-24 by #3112 (head `2ba65c50b`, merge commit `00c837237`), which fixed #3100. The four
+required checks were green on both heads. The body of each pull request lists its reviews, its
+local checks and what did not run.
+
+Deviations:
+
+- Closed. Commit `9be5d4a` implements this proposal and says `Change: none`. Commit `960f5d5` of
+  #2499 carries `Change: 0203`.
+- Closed. #3112 follows a generic function that nothing instantiates by the source of what it
+  calls. #3167 holds the forms that it still misses.
+- Open. A generic writer that nothing instantiates (`function setTime<T extends f32>(v: T)`) gives
+  no warning, since the program never runs its write. Surface §24 says so.
+- Open. An error that only `compile()` reports drops the warning there, and the editor keeps it
+  (Rule 12.7).
+- Open, as #2499 records it. A write through a setter (`p.v = 2.`) is underlined as `p.v`, and a
+  write in the first part of a `for` is underlined as the whole loop.
 
 ## What it owes downstream
 

@@ -57,7 +57,7 @@ export type { ReflectedStruct } from './reflect/structs.js';
  *    ids are neutral, so translate them through {@link hostFeaturesFor} for one target.
  *  - `overrides`: each specialization constant's name, type and default, the values a host
  *    pins through pipeline constants or a define header.
- *  - `requires`: the host-provided globals the module references and does not declare.
+ *  - `requires`: the host symbols the module calls or reads and does not declare.
  *
  *  A texture binding reports three more fields a host needs to create a matching view and
  *  layout. `textureDim` is `'2d'`, `'2d-ms'`, `'2d-array'`, `'cube'`, `'3d'`, `'1d'` or

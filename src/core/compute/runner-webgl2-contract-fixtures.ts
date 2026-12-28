@@ -58,6 +58,7 @@ export interface StubOptions {
   readonly framebufferStatus?: number;
   readonly failFramebuffer?: boolean;
   readonly failTextureAt?: number;
+  readonly maxTextureSize?: number;
 }
 
 export const COMPLETE = 0x8cd5;
@@ -85,12 +86,14 @@ export function glStub(init: StubOptions = {}) {
   const bindings = new Map<number, object | null>();
   if (init.tex0 !== undefined) bindings.set(constant('TEXTURE0'), init.tex0);
   let activeUnit = init.activeUnit ?? constant('TEXTURE0');
+  let lost = false;
+  let generation = 0;
   let program: object | null = init.program ?? null;
   let viewport = [...(init.viewport ?? [0, 0, 640, 480])];
   let textureCount = 0;
   const api: Record<string, (...args: never[]) => unknown> = {
     createShader: () => ({}),
-    createProgram: () => ({ kind: 'program' }),
+    createProgram: () => ({ kind: 'program', generation }),
     createTexture: () => {
       textureCount += 1;
       return init.failTextureAt === textureCount ? null : { kind: 'texture', id: textureCount };
@@ -98,6 +101,9 @@ export function glStub(init: StubOptions = {}) {
     createFramebuffer: () => (init.failFramebuffer ? null : { kind: 'framebuffer' }),
     getShaderParameter: () => true,
     getProgramParameter: () => true,
+    isProgram: (...a: never[]) =>
+      !lost && (a[0] as unknown as { generation: number }).generation === generation,
+    isContextLost: () => lost,
     getUniformLocation: (...a: never[]) => ({ kind: 'location', name: a[1] as unknown as string }),
     checkFramebufferStatus: () => init.framebufferStatus ?? COMPLETE,
     enable: (...a: never[]) => enabled.add(a[0] as unknown as number),
@@ -127,6 +133,7 @@ export function glStub(init: StubOptions = {}) {
       if (pname === constant('CURRENT_PROGRAM')) return program;
       if (pname === constant('ACTIVE_TEXTURE')) return activeUnit;
       if (pname === constant('TEXTURE_BINDING_2D')) return bindings.get(activeUnit) ?? null;
+      if (pname === constant('MAX_TEXTURE_SIZE')) return init.maxTextureSize ?? 2048;
       return 0;
     },
   };
@@ -154,6 +161,13 @@ export function glStub(init: StubOptions = {}) {
     activeUnit: () => activeUnit,
     bindingOn: (unit: number) => bindings.get(unit) ?? null,
     viewport: () => viewport,
+    lose: () => {
+      lost = true;
+      generation += 1;
+    },
+    restore: () => {
+      lost = false;
+    },
   };
 }
 

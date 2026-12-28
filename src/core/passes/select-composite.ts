@@ -43,15 +43,12 @@
 
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
-import { eachExpr, eachStmtExpr, mapStmtExpr } from '../ir/visit.js';
+import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { BARRIER_INTRINSICS, DERIVATIVE_INTRINSICS } from '../intrinsics.js';
-import { moduleDeclaredNames } from '../ir/declared-names.js';
 import { namesVisibleIn } from './fresh-names.js';
-import { mapExpr } from './opt/ir-transform.js';
-
-interface Counter {
-  n: number;
-}
+import { exprHasEffect } from './effects.js';
+import { hoistInPlace } from './hoist-in-place.js';
+import { effectsOf, readsWhatIsWrittenBy, type Effects } from './hoist-in-place/operands.js';
 
 /** An arm at or above this cost is hoisted (change 0097, decision D1). */
 export const COSTLY_ARM = 8;
@@ -133,156 +130,82 @@ export function collectiveFunctions(m: ModuleDecl): ReadonlySet<string> {
 const hasOperator = (t: ShaderType): boolean =>
   t.kind === 'scalar' || t.kind === 'vec' || t.kind === 'f64' || t.kind === 'vec64';
 
-/** What the pass knows of the module while it walks a function (change 0097). */
-interface Cx {
-  readonly counter: Counter;
-  readonly declared: ReadonlySet<string>;
-  readonly taken: ReadonlySet<string>;
-  readonly collective: ReadonlySet<string>;
+export interface ConditionalRules {
+  readonly effects: Effects;
+  readonly mustStayConditional: (e: Expr) => boolean;
+  readonly isCollective: (e: Expr) => boolean;
+  readonly becomesIf: (e: Expr) => boolean;
 }
 
-/** Whether `e` is a conditional this pass hoists: a composite value chosen by a scalar
- *  condition, or a scalar or vector conditional with a costly arm and no collective operation
- *  in either arm (change 0097). A componentwise select has a vector condition and a vector
- *  value, so it keeps the operator; a shape neither branch expects is left alone and reaches
- *  the backend, which fails loudly rather than being guessed at here. */
-function isHoisted(e: Expr, cx: Cx): boolean {
-  if (e.op !== 'select' || e.cond.type.kind !== 'scalar') return false;
-  if (!hasOperator(e.type)) return true;
-  if (armCost(e.ifTrue, cx.declared) < COSTLY_ARM && armCost(e.ifFalse, cx.declared) < COSTLY_ARM)
-    return false;
-  return !holdsCollective(e.ifTrue, cx.collective) && !holdsCollective(e.ifFalse, cx.collective);
+export function conditionalRules(m: ModuleDecl): ConditionalRules {
+  const declared = new Set(m.funcs.map((f) => f.name));
+  const collective = collectiveFunctions(m);
+  const effects = effectsOf(m);
+  const mustStayConditional = (e: Expr): boolean =>
+    armCost(e, declared) >= COSTLY_ARM || exprHasEffect(e, effects.writes);
+  const isCollective = (e: Expr): boolean => holdsCollective(e, collective);
+  const becomesIf = (e: Expr): boolean => {
+    if (e.op !== 'select' || e.cond.type.kind !== 'scalar') return false;
+    if (!hasOperator(e.type)) return true;
+    const arms = [e.ifTrue, e.ifFalse];
+    const isOperator =
+      !arms.some(mustStayConditional) &&
+      !arms.some((arm) => readsWhatIsWrittenBy(arm, [e.cond], effects));
+    return !isOperator && !arms.some(isCollective);
+  };
+  return { effects, mustStayConditional, isCollective, becomesIf };
+}
+
+const isFixedArray = (t: ShaderType): boolean => t.kind === 'array' && t.size !== undefined;
+
+function directTarget(s: Stmt): { target: Expr; value: Expr } | undefined {
+  if (s.s === 'var' && s.init !== undefined && isFixedArray(s.type))
+    return { target: { op: 'varref', type: s.type, name: s.name }, value: s.init };
+  if (s.s === 'let' && isFixedArray(s.expr.type))
+    return { target: { op: 'varref', type: s.expr.type, name: s.name }, value: s.expr };
+  if (s.s === 'assign' && s.target.op === 'varref' && isFixedArray(s.target.type))
+    return { target: s.target, value: s.expr };
+  return undefined;
 }
 
 /** Rewrite every composite conditional in `m`, and every scalar or vector conditional with a
  *  costly arm (change 0097), into a slot and an `if`. Identity for a module with neither. */
 export function selectComposite(m: ModuleDecl): ModuleDecl {
-  const cx: Cx = {
-    counter: { n: 0 },
-    declared: new Set(m.funcs.map((f) => f.name)),
-    taken: moduleDeclaredNames(m),
-    collective: collectiveFunctions(m),
-  };
-  if (!m.funcs.some((f) => f.body.some((s) => holdsHoisted(s, cx)))) return m;
+  if (!holdsExpr(m, (e) => e.op === 'select')) return m;
+  const { becomesIf, ...rules } = conditionalRules(m);
+  if (!holdsExpr(m, becomesIf)) return m;
+  let slots = 0;
   return {
     ...m,
-    funcs: m.funcs.map((f) => ({ ...f, body: lowerStmtList(f.body, withLocals(cx, m, f)) })),
-  };
-}
-
-function withLocals(cx: Cx, m: ModuleDecl, f: FuncDecl): Cx {
-  return { ...cx, taken: namesVisibleIn(m, f) };
-}
-
-function freshSlotName(cx: Cx): string {
-  let name = `_sel${String(cx.counter.n++)}`;
-  while (cx.taken.has(name)) name = `_sel${String(cx.counter.n++)}`;
-  return name;
-}
-
-/** Whether a statement, its own expressions or its nested blocks, holds one. */
-function holdsHoisted(s: Stmt, cx: Cx): boolean {
-  let found = false;
-  eachStmtExpr(
-    s,
-    (e) => {
-      eachExpr(e, (x) => {
-        if (isHoisted(x, cx)) found = true;
+    funcs: m.funcs.map((f) => {
+      const taken = namesVisibleIn(m, f);
+      const freshName = (): string => {
+        let name = `_sel${String(slots++)}`;
+        while (taken.has(name)) name = `_sel${String(slots++)}`;
+        return name;
+      };
+      const body = hoistInPlace(f.body, {
+        ...rules,
+        needsStatement: becomesIf,
+        freshName,
+        directTarget,
       });
-    },
-    (b) => {
-      if (holdsHoisted(b, cx)) found = true;
-    },
-  );
-  return found;
-}
-
-function lowerStmtList(stmts: readonly Stmt[], cx: Cx): Stmt[] {
-  const out: Stmt[] = [];
-  for (const s of stmts) {
-    // A nested block hoists INSIDE itself: a slot lifted out of a loop body and assigned each
-    // iteration would run the arms where the loop does not. `match-lower.ts` splits the same
-    // way, for the same reason.
-    const nested = lowerSubStmts(s, cx);
-    const { hoisted, rewritten } = hoistComposites(nested, cx);
-    out.push(...hoisted, rewritten);
-  }
-  return out;
-}
-
-function lowerSubStmts(s: Stmt, cx: Cx): Stmt {
-  switch (s.s) {
-    case 'for':
-      return { ...s, body: lowerStmtList(s.body, cx) };
-    case 'if':
-      return {
-        ...s,
-        arms: s.arms.map((arm) => ({ ...arm, body: lowerStmtList(arm.body, cx) })),
-        elseBody: s.elseBody ? lowerStmtList(s.elseBody, cx) : undefined,
-      };
-    case 'switch':
-      return {
-        ...s,
-        cases: s.cases.map((c) => ({ ...c, body: lowerStmtList(c.body, cx) })),
-        defaultBody: s.defaultBody ? lowerStmtList(s.defaultBody, cx) : undefined,
-      };
-    default:
-      return s;
-  }
-}
-
-const isFixedArray = (t: ShaderType): boolean => t.kind === 'array' && t.size !== undefined;
-
-function directSelect(s: Stmt): { slot: Expr; value: Expr } | undefined {
-  if (s.s === 'var' && s.init !== undefined && isFixedArray(s.type))
-    return { slot: { op: 'varref', type: s.type, name: s.name }, value: s.init };
-  if (s.s === 'let' && isFixedArray(s.expr.type))
-    return { slot: { op: 'varref', type: s.expr.type, name: s.name }, value: s.expr };
-  if (s.s === 'assign' && s.target.op === 'varref' && isFixedArray(s.target.type))
-    return { slot: s.target, value: s.expr };
-  return undefined;
-}
-
-function hoistComposites(s: Stmt, cx: Cx): { hoisted: Stmt[]; rewritten: Stmt } {
-  const hoisted: Stmt[] = [];
-  // Bottom-up, so a composite inside a composite's arm hoists deepest first and the outer one
-  // sees a slot read where its arm was. `mapExpr` is the shared bottom-up rewrite.
-  const visit = (walked: Expr): Expr => {
-    if (!isHoisted(walked, cx) || walked.op !== 'select') return walked;
-    const name = freshSlotName(cx);
-    const slot: Expr = { op: 'varref', type: walked.type, name };
-    hoisted.push(
-      { s: 'var', name, type: walked.type },
-      {
-        s: 'if',
-        arms: [{ cond: walked.cond, body: [{ s: 'assign', target: slot, expr: walked.ifTrue }] }],
-        elseBody: [{ s: 'assign', target: slot, expr: walked.ifFalse }],
-      },
-    );
-    return slot;
+      return { ...f, body };
+    }),
   };
-  const sel = directSelect(s);
-  if (sel !== undefined && isHoisted(sel.value, cx) && sel.value.op === 'select') {
-    const cond = mapExpr(sel.value.cond, visit);
-    const ifTrue = mapExpr(sel.value.ifTrue, visit);
-    const ifFalse = mapExpr(sel.value.ifFalse, visit);
-    if (s.s === 'var' || s.s === 'let')
-      hoisted.push({ s: 'var', name: s.name, type: sel.value.type, span: s.span });
-    return {
-      hoisted,
-      rewritten: {
-        s: 'if',
-        arms: [{ cond, body: [{ s: 'assign', target: sel.slot, expr: ifTrue }] }],
-        elseBody: [{ s: 'assign', target: sel.slot, expr: ifFalse }],
-      },
-    };
-  }
-  // Only this statement's OWN expressions: its nested blocks were lowered by `lowerSubStmts`
-  // above, and hoisting out of one would move the arms to where the block does not run.
-  const rewritten = mapStmtExpr(
-    s,
-    (e) => mapExpr(e, visit),
-    (b) => b,
-  );
-  return { hoisted, rewritten };
+}
+
+function holdsExpr(m: ModuleDecl, wanted: (e: Expr) => boolean): boolean {
+  let found = false;
+  const visit = (s: Stmt): void =>
+    eachStmtExpr(
+      s,
+      (e) =>
+        eachExpr(e, (x) => {
+          if (!found && wanted(x)) found = true;
+        }),
+      visit,
+    );
+  for (const f of m.funcs) f.body.forEach(visit);
+  return found;
 }

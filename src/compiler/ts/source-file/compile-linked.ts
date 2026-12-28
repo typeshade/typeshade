@@ -1,18 +1,22 @@
-import { projectedReaderOf } from '../abstract-const.js';
+import { cycleMembers } from '../../../core/passes/recursion.js';
+import { projectedReaderOf } from '../abstract-const/projected-readers.js';
 import { withSourceUnit } from '../program/compile-unit.js';
 import type { ParsedSource, SourceUnit } from '../program/compile-unit.js';
 import { reportMisplacedDirective } from './misplaced-directive.js';
 import { directiveStatementOf } from '../directive-statement.js';
 import { carryRefusals } from '../semantic.js';
-import type { DeclaredSymbol, LoweredExpression } from '../symbols.js';
+import type { DeclaredSymbol } from '../symbols.js';
 import {
   abstractConstTableOf,
   recordAbstractConstTable,
+  mapLoweredExpressions,
   mapResultCopies,
   resetResultCopies,
 } from '../symbols.js';
 import { sortFileDiagnosticsByPosition } from '../diagnostic.js';
 import { linkProgram } from '../link.js';
+import { carryDroppedHosts } from '../../../core/host-externs.js';
+import { isSilenced } from '../link/silenced.js';
 import type { ImportHooks, LinkedProgram } from '../link/types.js';
 import type { LinkedCompile, ProgramCompile, ProgramOptions } from './program-types.js';
 import { resolveSpecifierFile } from '../specifier.js';
@@ -22,6 +26,7 @@ import { UNKNOWN_NAME_CODES } from './unknown-name-codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { remapSpans } from './remap-spans.js';
 import { linkedProjectionOf } from './linked-projections.js';
+import { withoutHiddenCastsOfFile } from './linked-hidden-casts.js';
 import { placedObjectDiagnostic, repeatsPlacedObject } from './placed-object.js';
 
 export function compileLinked(
@@ -77,16 +82,17 @@ function compileLinkedText(
 ): ProgramCompile {
   const entry = parsed.sourceFile;
   const sourceFile = unit.sourceFile;
-  const projection = linkedProjectionOf(
-    sourceFile,
-    entry,
-    linked,
-    options.readDocument === undefined ? undefined : projectedReaderOf(options.readDocument),
-  );
+  const projected = projectedReaderOf(options.readDocument);
+  const projection = linkedProjectionOf(sourceFile, entry, linked, projected);
+  const silenced = new Set(linked.silenced.map((u) => `${u.start} ${u.end} ${u.file}`));
   const origin: LinkedOrigin = {
     sourceFile,
     files: linked.files.map((f) => f.name),
     placed: (name) => linked.placed.get(name)?.read,
+    unbound: (start, end) => {
+      const m = linked.map(start, end);
+      return m !== undefined && silenced.has(`${m.start} ${m.end} ${m.file.name}`);
+    },
     written: (start, end) => {
       const m = linked.map(start, end);
       return m && { file: m.file.name, text: m.file.sourceFile.text.slice(m.start, m.end) };
@@ -99,6 +105,9 @@ function compileLinkedText(
         ...options,
         unit,
         projection,
+        numbering: { first: 0, reserved: linked.reserved },
+        refusedNames: linked.refusedNames,
+        emit: linked.refusedNames.size === 0 && (options.emit ?? true),
         exportedConstants: undefined,
         readDocument: undefined,
         resolveImport: undefined,
@@ -123,12 +132,7 @@ function compileLinkedText(
       m !== undefined &&
       d.code !== undefined &&
       UNKNOWN_NAME_CODES.has(d.code) &&
-      linked.silenced.some(
-        (u) =>
-          u.file === m.file.name &&
-          (u.start === start ||
-            (u.start >= start && u.end <= end && d.message.includes(`"${u.name}"`))),
-      )
+      isSilenced(linked.silenced, m, d.message)
     ) {
       return undefined;
     }
@@ -146,7 +150,7 @@ function compileLinkedText(
     };
   };
   const located = locateProgramErrors({
-    entry,
+    entryName: parsed.hostName,
     linked,
     linkedSource: sourceFile,
     roots: new Set([parsed.hostName, ...(options.roots ?? []).map((r) => r.fileName)]),
@@ -169,21 +173,23 @@ function compileLinkedText(
         ? undefined
         : value,
     ),
+    projected,
     ownProgram: (file) =>
       compileText(file.sourceFile.text, {
         ...options,
         fileName: file.name,
         unit: undefined,
-        projection: undefined,
+        projection: projected?.(file.name),
         exportedConstants: undefined,
         roots: undefined,
         emit: false,
       }).result.diagnostics,
   });
-  diagnostics.push(...located);
+  diagnostics.push(...located.map((d) => withoutHiddenCastsOfFile(d, linked)));
   sortFileDiagnosticsByPosition(diagnostics, parsed.hostName);
   remapSpans(linked, [
     ...inner.funcs,
+    ...cycleMembers(inner.funcs),
     ...inner.consts,
     ...inner.bindings,
     ...inner.structs.map((s) => s.decl),
@@ -205,11 +211,7 @@ function compileLinkedText(
     const written = entry.text.slice(at.start, at.start + at.length);
     symbols.push({ ...sym, ...at, name: /^[A-Za-z_]\w*$/.test(written) ? written : sym.name });
   }
-  const expressions: LoweredExpression[] = [];
-  for (const x of inner.expressions) {
-    const at = inEntry(x.start, x.length);
-    if (at !== undefined) expressions.push({ ...x, ...at });
-  }
+  const expressions = mapLoweredExpressions(sourceFile, entry, inner.expressions, inEntry);
   const table = abstractConstTableOf(sourceFile);
   if (table !== undefined) {
     recordAbstractConstTable(entry, {
@@ -227,8 +229,10 @@ function compileLinkedText(
   }
   resetResultCopies(entry);
   mapResultCopies(sourceFile, entry, (offset) => inEntry(offset, 1)?.start);
+  const externs = carryDroppedHosts(inner.externs, linked.hostNames);
   const result: ProgramCompile['result'] = {
     ...inner,
+    ...(externs === undefined ? {} : { externs }),
     diagnostics,
     symbols,
     expressions,

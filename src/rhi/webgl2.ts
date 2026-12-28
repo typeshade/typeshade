@@ -51,7 +51,8 @@ import type {
 import type { FlatDraw, GL } from './webgl2/types.js';
 import { GlState } from './webgl2/state.js';
 import { drawStateOf } from './webgl2/draw-state.js';
-import { boundDataTexture } from './webgl2/data-texture.js';
+import { STORAGE_BUFFER, boundDataTexture } from './webgl2/data-texture.js';
+import { dataTextureSize } from '../core/gl-texture-size.js';
 import { GlValidation } from './webgl2/validation.js';
 import { destroyGlBuffer, readGlBuffer, writeGlBuffer } from './webgl2/buffer-ops.js';
 import {
@@ -160,6 +161,8 @@ class GlDevice implements RhiDevice {
 
   createBuffer(desc: RhiBufferDesc): RhiBuffer {
     const usage = new Set(desc.usage);
+    if (usage.has('storage'))
+      dataTextureSize(this.native, Math.ceil(desc.size / 4), STORAGE_BUFFER);
     const object = usage.has('vertex') || usage.has('index') || usage.has('uniform');
     return new GlBuffer(
       desc.size,

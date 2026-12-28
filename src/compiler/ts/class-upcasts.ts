@@ -28,9 +28,10 @@ import type { ShaderType } from '../../core/ir/types.js';
 import { structT } from '../../core/ir/types.js';
 import type { LoweringScope } from './context.js';
 import { mapTsTypeToShaderType } from './type-map.js';
+import { classUpcast, liftedToTagged, stepToUntagged } from './tagged/lost-classes.js';
 import { isTaggedBase, wantTag } from './tagged/state.js';
-import { isContract, liftContract, liftToTagged } from './tagged/convert.js';
-import { mayTag, tagEligible } from './tagged/eligible.js';
+import { liftToTagged } from './tagged/convert.js';
+import { isFreshObject, mayTag, tagEligible } from './tagged/eligible.js';
 import { classFunctionOf } from './lower/class-methods/model.js';
 import { declarationOf } from './lower/closures.js';
 import type { ClassFunction } from './lower/class-methods/model.js';
@@ -217,22 +218,25 @@ function equivalentMethods(base: string, derived: string, scope: LoweringScope):
 export function readonlyClassUpcast(
   expr: Expr,
   want: ShaderType | undefined,
+  node: Node,
   scope: LoweringScope,
   sourceFile: SourceFile,
+  use: Node | 'any' = node,
 ): Expr {
   if (want?.kind !== 'struct' || expr.type.kind !== 'struct' || expr.type.name === want.name)
     return expr;
   const derived = expr.type.name;
   const base = want.name;
   if (!scope.extendsStruct(derived, base)) return expr;
-  if (isTaggedBase(sourceFile, base))
+  classUpcast(derived, sourceFile, scope);
+  if (isTaggedBase(sourceFile, base)) {
+    if (!isFreshObject(expr)) liftedToTagged(derived, sourceFile, scope);
     return (
       (mayTag(expr, base, scope, sourceFile)
-        ? isContract(derived, scope)
-          ? liftContract(expr, derived, base, scope)
-          : liftToTagged(expr, derived, base, scope)
+        ? liftToTagged(expr, derived, base, scope)
         : undefined) ?? expr
     );
+  }
   const origin = scope.classOrigins().find((s) => s.decl.name === base);
   const concrete = scope.classOrigins().find((s) => s.decl.name === derived);
   if (origin?.spelling !== 'class' || concrete?.spelling !== 'class') return expr;
@@ -245,6 +249,11 @@ export function readonlyClassUpcast(
   )
     return expr;
   if (projectedWrites(base, new Set(fields.map((f) => f.name)), scope, sourceFile)) return expr;
+  stepToUntagged(
+    { from: derived, to: base, down: false, fresh: isFreshObject(expr), node, use },
+    sourceFile,
+    scope,
+  );
   const from = expr.type;
   const helper = scope.buildFunction(
     `class-upcast:${derived}:${base}`,

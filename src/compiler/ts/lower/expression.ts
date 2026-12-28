@@ -1,10 +1,5 @@
 // Implements: Rule 7.4, Rule 7.10 (docs/language-design.md; traced in reqs/).
-import {
-  carriedByCall,
-  markCarriedRead,
-  noteAbstractDivision,
-  noteWrittenDivisionRead,
-} from '../abstract-const.js';
+import { carriedByCall, markCarriedRead, noteAbstractDivision } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { SyntaxKind } from 'typescript/ast';
 import type {
@@ -36,19 +31,17 @@ import {
   isTemplateExpression,
   isTypeAssertion,
 } from 'typescript/ast/is';
-import { lowerMethod, lowerWrittenFunctionValue } from '../function-values/written-function.js';
+import { lowerArrowExpression, lowerMethod } from '../function-values/written-function.js';
+import { lowerDoublePart } from './expression/double-part.js';
 import { lowerNumericLiteral } from './expression/numeric-literal.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { boolT, isVec64 } from '../../../core/ir/types.js';
-import { refuseHeldComparison } from './integer-quotient.js';
+import { boolT } from '../../../core/ir/types.js';
 import type { QuotientSite } from './integer-quotient.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import { authorTypeText, type LoweringScope } from '../context.js';
+import type { LoweringScope } from '../context.js';
 import { refusedBySemantics } from '../semantic.js';
-import { f64WidenResultType } from '../numeric.js';
-import { refuseNumericMismatch } from './refuse-numeric-mismatch.js';
-import { isIntegerQuotient, readKindlessExactly, retargetIntLitCtx } from '../lit-coerce.js';
+import { retargetIntLitCtx } from '../lit-coerce.js';
 import { lowerIndex, lowerSelect } from './index-select.js';
 import { lowerArrayLiteral, refuseListSpread } from './expression-array.js';
 import { lowerThis } from './class-methods/construct.js';
@@ -61,14 +54,14 @@ import { lowerObjectLiteral } from './expression-prop/object-literal.js';
 import { pushDiag } from './push-diag.js';
 import { withSpan } from '../span.js';
 import { TS_CODES } from '../codes.js';
-import { refuseOperatorKind } from './operator-kinds.js';
 import { recordLoweredExpression } from '../symbols.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
 import { narrowedIdentifier } from '../tagged/narrow.js';
-import { settleUnionRead } from '../union/read.js';
+import { settleRead } from '../function-values/widen.js';
 import { lowerUnionBinary } from '../union/binary.js';
 import { lowerUnionUnary } from '../union/unary.js';
 import { lowerLogicalNot } from './expression/logical-not.js';
+import { lowerLogical } from './expression/logical.js';
 import { lowerTypeClaim } from './expression/type-claim.js';
 import { lowerPower } from './expression/power.js';
 import { keysOf } from '../key-types.js';
@@ -100,6 +93,7 @@ import { lowerArithmeticOf } from './expression/arithmetic.js';
 import { counterSide, lowerBesideFloat } from './expression/beside-counter.js';
 import { lowerBitwise } from './expression/bitwise.js';
 import { binaryPartsOf } from './expression/binary-parts.js';
+import { lowerComparison } from './expression/comparison.js';
 import { refuseKeyMismatch } from './expression/key-operands.js';
 import { lowerLiteralForContext } from './expression/literal-context.js';
 
@@ -110,6 +104,10 @@ export function lowerExpression(
   diagnostics: TsCompilerDiagnostic[],
   contextual?: ShaderType,
 ): Expr | undefined {
+  const double = lowerDoublePart(node, sourceFile, scope, diagnostics, (into) =>
+    lowerExpression(node, sourceFile, scope, into, contextual),
+  );
+  if (double !== undefined) return double;
   const literal = lowerLiteralForContext(
     node,
     sourceFile,
@@ -119,7 +117,7 @@ export function lowerExpression(
     lowerExpression,
   );
   if (literal !== 'none') return literal;
-  let value = settleUnionRead(
+  let value = settleRead(
     lowerExpressionNode(node, sourceFile, scope, diagnostics, contextual),
     node,
     contextual,
@@ -134,8 +132,7 @@ export function lowerExpression(
     return undefined;
   if (value !== undefined && refuseKeyMismatch(value, node, contextual, sourceFile, diagnostics))
     value = undefined;
-  let lowered =
-    value === undefined ? undefined : readonlyClassUpcast(value, contextual, scope, sourceFile);
+  let lowered = value && readonlyClassUpcast(value, contextual, node, scope, sourceFile);
   if (value !== undefined) recordLoweredExpression(sourceFile, node, value);
   const inner = optionalInner(contextual);
   if (lowered !== undefined && inner !== undefined) {
@@ -209,8 +206,8 @@ function lowerExpressionNode(
     return lowerMethod(node, contextual, sourceFile, scope, diagnostics);
   if (isElementAccessExpression(node)) return lowerIndex(node, sourceFile, scope, diagnostics);
   if (isArrowFunction(node) || isFunctionExpression(node)) {
-    const written = lowerWrittenFunctionValue(node, contextual, sourceFile, scope, diagnostics);
-    if (written !== undefined) return written;
+    const written = lowerArrowExpression(node, contextual, sourceFile, scope, diagnostics);
+    if (written !== undefined) return written.expr;
   }
   if (isConditionalExpression(node))
     return lowerSelect(node, sourceFile, scope, diagnostics, contextual);
@@ -330,8 +327,7 @@ function lowerBinary(
     notePeerOfBitwiseNot(node.operatorToken.kind, node.right, left?.type);
     right = operand(node.right, literalRight ? left?.type : undefined);
   }
-  const rightSetup =
-    logicalOperator(node.operatorToken.kind) !== undefined ? scope.takeHoisted(rightMark) : [];
+  const rightSetup = logicalOperator(node.operatorToken.kind) && scope.takeHoisted(rightMark);
   if (!left || !right) return undefined;
   const unionOperands = lowerUnionBinary(node, left, right, sourceFile, scope, diagnostics);
   if (unionOperands !== 'not-a-union-op') return unionOperands;
@@ -352,7 +348,7 @@ function lowerBinary(
   if (equality !== 'not-optional') return equality;
   if (refuseKeyOperands(parts, left.type, right.type, sourceFile, diagnostics)) return undefined;
   if (
-    !scope.preservesConstantF32() ||
+    scope.f64ConstantType() === undefined ||
     typeKey(left.type) !== 'f32' ||
     typeKey(right.type) !== 'f32'
   ) {
@@ -375,75 +371,12 @@ function lowerBinary(
     return lowerBitwise(bit, left, right, node, sourceFile, scope, diagnostics);
   const log = logicalOperator(node.operatorToken.kind);
   if (log !== undefined) {
-    if (typeKey(left.type) !== 'bool' || typeKey(right.type) !== 'bool') {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `Logical "${log}" requires bool operands.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
-    if (rightSetup.length > 0) {
-      const fixed: Expr = { op: 'lit', type: boolT, value: log === '||' };
-      return log === '&&'
-        ? scope.selectWithSetup(left, right, fixed, rightSetup)
-        : scope.selectWithSetup(left, fixed, right, [], rightSetup);
-    }
-    return { op: 'logical', type: boolT, lop: log, a: left, b: right };
+    const setup = rightSetup ?? [];
+    return lowerLogical(log, left, right, setup, node, sourceFile, scope, diagnostics);
   }
   const cmp = compareOperator(node.operatorToken.kind);
-  if (cmp !== undefined) {
-    if (typeKey(left.type) === 'f32' && typeKey(right.type) === 'f32') {
-      for (const [e, n] of [
-        [left, node.left],
-        [right, node.right],
-      ] as const) {
-        readKindlessExactly(e);
-        refuseHeldComparison(e);
-        if (isIntegerQuotient(e)) noteWrittenDivisionRead(skipParens(n), sourceFile, 'read');
-      }
-    }
-    if (f64WidenResultType(left.type, right.type, '-') !== undefined) {
-      return { op: 'compare', type: boolT, cop: cmp, a: left, b: right };
-    }
-    if (typeKey(left.type) !== typeKey(right.type)) {
-      refuseNumericMismatch('compare', left, right, parts, sourceFile, diagnostics);
-      return undefined;
-    }
-    if (left.type.kind === 'vec' || isVec64(left.type)) {
-      if (left.type.kind === 'vec' && left.type.elem === 'bool' && cmp !== '==' && cmp !== '!=') {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          node,
-          `"${cmp}" has no meaning on ${authorTypeText(left.type)}: compare bool vectors with === or !==, or reduce them with any() or all().`,
-          TS_CODES.TYPE_MISMATCH,
-        );
-        return undefined;
-      }
-      return {
-        op: 'compare',
-        type: { kind: 'vec', n: left.type.n, elem: 'bool' },
-        cop: cmp,
-        a: left,
-        b: right,
-      };
-    }
-    if (
-      refuseOperatorKind(
-        node.operatorToken.getText(sourceFile),
-        left.type,
-        node,
-        sourceFile,
-        diagnostics,
-      )
-    ) {
-      return undefined;
-    }
-    return { op: 'compare', type: boolT, cop: cmp, a: left, b: right };
-  }
+  if (cmp !== undefined)
+    return lowerComparison(cmp, left, right, parts, node, sourceFile, scope, diagnostics);
   if (node.operatorToken.kind === SyntaxKind.GreaterThanGreaterThanGreaterThanToken) {
     pushDiag(
       diagnostics,

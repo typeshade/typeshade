@@ -2,7 +2,7 @@
 // Speculative expansion is committed only when it forms an accepted fused helper.
 import type { Expr, FuncDecl, Stmt } from '../ir/index.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../ir/visit.js';
-import { bodyHasEffectfulCall, type FnReads, type FnWrites } from './effects.js';
+import { bodyHasStoringCall, type FnReads, type FnWrites } from './effects.js';
 import { collectLocals, collectMutatedRoots, mapStmtValue, refsLocal } from './opt/expr-utils.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
@@ -96,7 +96,7 @@ export function connectLocalCalls(
         if ([...p.sites].some((at) => i - at > 32)) available.delete(name);
       const changed = new Set<string>();
       collectMutatedRoots([s], changed, writes);
-      const effect = bodyHasEffectfulCall([s], writes);
+      const effect = bodyHasStoringCall([s], writes);
       const external =
         s.s === 'assign' || s.s === 'assignOp'
           ? s.target.op !== 'varref' || !owned.has(s.target.name)

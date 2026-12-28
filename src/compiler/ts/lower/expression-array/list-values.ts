@@ -1,6 +1,8 @@
-import type { ShaderType } from '../../../../core/ir/types.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
+import type { LoweringScope } from '../../context.js';
 import type { InferredValue } from '../../use-inference.js';
+import { moduleScalarValue } from '../../index-bound.js';
+import { emittedNumber, oneNumber, type OneNumber } from '../../loop-bound/float-exact.js';
 
 const listValues = new WeakMap<Expr, InferredValue>();
 
@@ -17,13 +19,19 @@ export function listBinding(init: Expr): { readonly inferred?: InferredValue } {
   return inferred === undefined ? {} : { inferred };
 }
 
-export function valueExprBinding(c: {
-  readonly type: ShaderType;
-  readonly valueExpr?: Expr | undefined;
-}): {
+export function valueExprBinding(
+  c: Parameters<typeof moduleScalarValue>[0] & { readonly valueExpr?: Expr | undefined },
+  scope: LoweringScope,
+): {
   readonly valueExpr?: Expr;
   readonly inferred?: InferredValue;
+  readonly oneNumber?: OneNumber | undefined;
 } {
-  if (c.type.kind === 'scalar' || c.valueExpr === undefined) return {};
+  if (c.type.kind === 'scalar') {
+    if (c.valueExpr !== undefined) return { oneNumber: oneNumber(c.valueExpr, scope) };
+    const value = moduleScalarValue(c);
+    return { oneNumber: typeof value === 'number' ? emittedNumber(c.type, value) : undefined };
+  }
+  if (c.valueExpr === undefined) return {};
   return { valueExpr: c.valueExpr, ...listBinding(c.valueExpr) };
 }

@@ -1,3 +1,4 @@
+import type { BuiltIf } from './uniformity/types.js';
 import { applyRewrite } from './derivative-rewrite/emit.js';
 
 // Implements: Rule 8.5 (docs/language-design.md; traced in reqs/).
@@ -19,7 +20,7 @@ export type { DerivativeRewriteReason } from './derivative-rewrite/refusal.js';
 
 export interface DerivativeRewrite {
   readonly module: ModuleDecl;
-  readonly builtIfs: ReadonlyMap<Stmt, 'short-circuit' | 'conditional'>;
+  readonly builtIfs: ReadonlyMap<Stmt, BuiltIf>;
   readonly unreached: ReadonlyMap<string, DerivativeRewriteReason>;
 }
 
@@ -73,7 +74,7 @@ function rewriteOne(
   v: UniformityViolation,
   found: readonly UniformityViolation[],
   observe: UniformityObservation,
-  builtIfs: Map<Stmt, 'short-circuit' | 'conditional'>,
+  builtIfs: Map<Stmt, BuiltIf>,
   clones: Set<string>,
 ):
   | { module: ModuleDecl; reason?: undefined }

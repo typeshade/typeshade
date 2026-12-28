@@ -1,5 +1,18 @@
 import { describe, it, expect } from 'bun:test';
-import { fn, module, Loop, Var, Break, If, toF32, f32, f32T, u32, u32T } from './index.js';
+import {
+  fn,
+  module,
+  Loop,
+  Var,
+  Break,
+  If,
+  toF32,
+  f32,
+  f32T,
+  u32,
+  u32T,
+  type ReadonlyNode,
+} from './index.js';
 import { emitModuleAt } from '../backends/wgsl.js';
 
 // ═══ #8 B2 — the trip-count Loop ═══
@@ -11,8 +24,8 @@ import { emitModuleAt } from '../backends/wgsl.js';
 // hand-written expectation the sugar could drift from. The text is the O1 emit: the builder's
 // output, before O2 unrolls a loop of eight trips or fewer.
 
-const emit = (body: () => void): string =>
-  emitModuleAt(module({ funcs: [fn('f', {}, f32T, () => (body(), f32(0)))] }), 'O1');
+const emit = (body: () => ReadonlyNode<'f32'>): string =>
+  emitModuleAt(module({ funcs: [fn('f', {}, f32T, body)] }), 'O1');
 
 describe('#8 B2 — Loop(count, body)', () => {
   it('emits the same for-header as the spelled-out loop', () => {
@@ -21,6 +34,7 @@ describe('#8 B2 — Loop(count, body)', () => {
       Loop(96, (i) => {
         acc.assign(acc.add(toF32(i)));
       });
+      return acc;
     });
     const long = emit(() => {
       const acc = Var('acc', f32(0));
@@ -31,6 +45,7 @@ describe('#8 B2 — Loop(count, body)', () => {
           acc.assign(acc.add(toF32(i)));
         },
       );
+      return acc;
     });
     expect(short).toBe(long);
     expect(short).toContain('for (var _v0: u32 = 0u; (_v0 < 96u); _v0 = (_v0 + 1u))');
@@ -42,6 +57,7 @@ describe('#8 B2 — Loop(count, body)', () => {
       Loop('k', 8, (i) => {
         acc.assign(acc.add(toF32(i)));
       });
+      return acc;
     });
     const long = emit(() => {
       const acc = Var('acc', f32(0));
@@ -53,6 +69,7 @@ describe('#8 B2 — Loop(count, body)', () => {
           acc.assign(acc.add(toF32(i)));
         },
       );
+      return acc;
     });
     expect(short).toBe(long);
     expect(short).toContain('for (var k: u32 = 0u; (k < 8u); k = (k + 1u))');
@@ -65,6 +82,7 @@ describe('#8 B2 — Loop(count, body)', () => {
         If(i.gt(u32(2)), () => Break());
         acc.assign(acc.add(toF32(i)));
       });
+      return acc;
     });
     expect(src).toContain('> 2u');
     expect(src).toContain('break;');
@@ -97,6 +115,7 @@ describe('#8 B2 — Loop(count, body)', () => {
         },
         0.5,
       );
+      return acc;
     });
     expect(src).toContain('for (var _v0: f32 = 0.0; (_v0 < 2.0); _v0 = (_v0 + 0.5))');
   });

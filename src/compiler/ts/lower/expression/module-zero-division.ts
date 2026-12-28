@@ -41,7 +41,7 @@ export function moduleZeroDivision(
   ) {
     return undefined;
   }
-  if (intElem(left.type) === undefined && !scope.preservesConstantF32()) return undefined;
+  if (intElem(left.type) === undefined && scope.f64ConstantType()?.kind !== 'f64') return undefined;
   const typed =
     operandOrigin(left, parts.left, scope, sourceFile) === 'typed' ||
     operandOrigin(right, divisor, scope, sourceFile) === 'typed';

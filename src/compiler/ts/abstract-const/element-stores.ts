@@ -21,6 +21,7 @@ import {
 import { namespaceMemberOf } from '../file-function.js';
 import { skipParenUp } from './syntax-lookup.js';
 import { destructuringSource, skipParenNodes } from './written-syntax.js';
+import { callsConstructor } from './constructor-callee.js';
 
 export interface ElementStore {
   readonly root: Identifier;
@@ -35,11 +36,7 @@ const TYPED_AGGREGATE = /^(vec[234]|mat[234](x[234])?|array)[fiuh]?$/;
 function typedAggregate(d: Node | undefined): boolean {
   if (d === undefined || !isVariableDeclaration(d) || d.initializer === undefined) return false;
   const init = skipParenNodes(d.initializer);
-  return (
-    isCallExpression(init) &&
-    isIdentifier(init.expression) &&
-    TYPED_AGGREGATE.test(init.expression.text)
-  );
+  return callsConstructor(init, TYPED_AGGREGATE);
 }
 
 function bare(e: Expression): Expression {

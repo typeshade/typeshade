@@ -21,11 +21,20 @@ export interface Receiver {
   readonly superMethods?: ReadonlyMap<string, string> | undefined;
   readonly paramProps?: readonly { readonly name: string; readonly type: ShaderType }[];
   readonly afterSuper?: {
+    readonly mixed: readonly FieldInit[];
     readonly paramProps: readonly { readonly name: string; readonly type: ShaderType }[];
     readonly fieldInits: readonly FieldInit[];
   };
   readonly afterBody?: readonly FieldInit[];
   readonly ownInits?: readonly FieldInit[];
+}
+
+export interface ConstructionSite {
+  readonly chain: readonly CollectedStruct[];
+  readonly level: number;
+  readonly ownerLevel: number;
+  readonly startLevel: number;
+  readonly isBuilt: boolean;
 }
 
 export type MemberFunction = ClassMethod | AccessorDeclaration;
@@ -43,10 +52,12 @@ export interface ClassFunction {
   readonly staticOwner?: string;
   readonly staticSuper?: ReadonlyMap<string, string>;
   readonly inherited?: true;
+  readonly constructs?: ConstructionSite;
   readonly returnsThis?: true;
   readonly infers?: true;
   readonly valueFromGetter?: true;
   readonly takesFunctions?: ReadonlySet<number>;
+  readonly typeArguments?: ReadonlyMap<string, ShaderType> | undefined;
 }
 
 export const methodFnName = (struct: string, member: string): string => `${struct}_${member}`;
@@ -64,26 +75,17 @@ export const isCollidedFunction = (decl: FuncDecl): boolean => collided.has(decl
 
 export const classFunctionOf = (decl: FuncDecl): ClassFunction | undefined => registry.get(decl);
 
-export interface MemberCopyOrigin {
-  readonly source: FuncDecl;
-  readonly askers: Set<FuncDecl | undefined>;
-}
+const copiedFrom = new WeakMap<FuncDecl, FuncDecl>();
 
-const copiedFrom = new WeakMap<FuncDecl, MemberCopyOrigin>();
+export const memberCopySource = (decl: FuncDecl): FuncDecl | undefined => copiedFrom.get(decl);
 
-export const memberCopyOrigin = (decl: FuncDecl): MemberCopyOrigin | undefined =>
-  copiedFrom.get(decl);
-
-export function askedBy<T extends { readonly decl: FuncDecl } | undefined>(
-  made: T,
-  scope: { owner(): FuncDecl | undefined },
-): T {
-  if (made !== undefined) copiedFrom.get(made.decl)?.askers.add(scope.owner());
-  return made;
+export function copyOf(copy: FuncDecl, source: FuncDecl): FuncDecl {
+  copiedFrom.set(copy, source);
+  return copy;
 }
 
 export function registerClassCopy(copy: FuncDecl, cf: ClassFunction, writes: boolean): void {
-  copiedFrom.set(copy, { source: cf.stub, askers: new Set() });
+  copyOf(copy, cf.stub);
   const receiver: Receiver | undefined =
     cf.receiver === undefined || cf.receiver.mode === 'ctor'
       ? cf.receiver
@@ -100,6 +102,8 @@ export function unparen(e: Expression): Expression {
 export const MISSING_HALF = '';
 
 export const superFieldKey = (member: string): string => `field ${member}`;
+
+export const superReplacedKey = (member: string): string => `replaced ${member}`;
 
 export const NO_SUPER =
   '"super" names the class above the one whose body it is written in; a top-level function has none.';

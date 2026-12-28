@@ -163,18 +163,32 @@ export interface OverrideInfo {
   readonly default: number | boolean;
 }
 
-/** One host-provided global a module expects, declared with {@link externVar}. `type` is the
- *  DSL type key (the string {@link typeKey} returns). `wgsl` and `glsl` are the per-target
- *  spellings the emit writes, and the host provides the global under those; `name` is the
- *  logical name the module uses. `stage`, when present, is the advisory stage the declaration
- *  named.
+/** One host symbol a module expects: a function declared with {@link externFn} or a global
+ *  declared with {@link externVar}, listed in the module's `externs`. A type is the DSL type key
+ *  (the string {@link typeKey} returns), and the result of a function with no value is `void`.
+ *  `wgsl` and `glsl` are the per-target spellings the emit writes, and the host provides the
+ *  symbol under those; `name` is the logical name the module uses. `stage`, when present, is the
+ *  advisory stage the declaration of a global named.
  *
  *  Exported from `typeshade`.
  */
-export interface ExternRequirement {
-  readonly name: string;
-  readonly type: string;
-  readonly wgsl: string;
-  readonly glsl: string;
-  readonly stage?: 'vertex' | 'fragment' | 'compute';
-}
+export type ExternRequirement =
+  | {
+      readonly kind: 'function';
+      readonly name: string;
+      readonly wgsl: string;
+      readonly glsl: string;
+      readonly params: readonly {
+        readonly name: string;
+        readonly type: string;
+      }[];
+      readonly result: string;
+    }
+  | {
+      readonly kind: 'global';
+      readonly name: string;
+      readonly wgsl: string;
+      readonly glsl: string;
+      readonly type: string;
+      readonly stage?: 'vertex' | 'fragment' | 'compute';
+    };

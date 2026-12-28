@@ -20,6 +20,7 @@ import { foldConstNumber } from '../../loop-bound/fold-const.js';
 import { forUpdateRefusal } from '../../loop-bound/step.js';
 import { withSpan } from '../../span.js';
 import { TS_CODES } from '../../codes.js';
+import { writesHeldConstant } from '../../function-constants/held-writes.js';
 import { unknownNameAlreadyReported } from '../../refused-names.js';
 import { pushDiag } from '../push-diag.js';
 import { unknownIdentifierSentence } from '../../unknown-sentences.js';
@@ -74,7 +75,10 @@ export function lowerUpdate(
       const binding = scope.resolve(targetExpr.text);
       if (!binding && scope.declarationRefused(targetExpr.text)) return undefined;
       if (!binding) {
-        if (!unknownNameAlreadyReported(targetExpr, targetExpr.text, sourceFile, diagnostics)) {
+        if (
+          !writesHeldConstant(targetExpr, sourceFile, diagnostics) &&
+          !unknownNameAlreadyReported(targetExpr, targetExpr.text, sourceFile, diagnostics)
+        ) {
           pushDiag(
             diagnostics,
             sourceFile,
@@ -171,7 +175,10 @@ export function lowerUpdate(
       if (!isIdentifier(left)) return refuse();
       const binding = scope.resolve(left.text);
       if (!binding) {
-        if (!unknownNameAlreadyReported(left, left.text, sourceFile, diagnostics)) {
+        if (
+          !writesHeldConstant(left, sourceFile, diagnostics) &&
+          !unknownNameAlreadyReported(left, left.text, sourceFile, diagnostics)
+        ) {
           pushDiag(
             diagnostics,
             sourceFile,
@@ -287,11 +294,10 @@ function isFoldableStepType(t: ShaderType): boolean {
 }
 
 function stepHint(t: ShaderType): string {
-  if (!isVec(t)) return '';
-  const one = t.elem === 'f32' ? '1.' : t.elem === 'i32' || t.elem === 'u32' ? '1' : undefined;
-  if (one === undefined) return '';
-  const suffix = t.elem === 'f32' ? '' : t.elem === 'i32' ? 'i' : 'u';
-  return `, e.g. v = v + vec${t.n}${suffix}(${Array.from({ length: t.n }, () => one).join(', ')})`;
+  if (!isVec(t) && !isVec64(t)) return '';
+  if (isVec(t) && t.elem === 'bool') return '';
+  const one = isVec64(t) || t.elem === 'f32' ? '1.' : '1';
+  return `, e.g. v = v + ${authorTypeText(t)}(${Array.from({ length: t.n }, () => one).join(', ')})`;
 }
 
 function isSteppable(t: ShaderType): boolean {

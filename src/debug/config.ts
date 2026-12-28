@@ -1,3 +1,5 @@
+import { hostRun } from '../core/host-externs.js';
+import type { HostImplementations } from '../core/host-externs.js';
 import type { ConsoleSink } from '../core/console.js';
 import type { ModuleDecl } from '../core/ir/nodes.js';
 import type { DebugSession } from './session.js';
@@ -56,7 +58,8 @@ const CONFIG_KEYS: ReadonlySet<string> = new Set([
  *  @param m - the module to run, as `compile()` produced it.
  *  @param config - the run to start.
  *  @param hooks - what cannot ride in a JSON configuration: `consoleSink`, where the
- *    `console.*` calls the run steps over go ({@link DebugSessionOptions.consoleSink}).
+ *    `console.*` calls the run steps over go ({@link DebugSessionOptions.consoleSink}), and
+ *    `externs`, the implementation of each host symbol ({@link DebugSessionOptions.externs}).
  *  @returns the session, already stopped on its first statement, or already finished when the
  *    module carries no spans.
  *  @throws {@link DebugConfigError} when the configuration does not fit the module.
@@ -80,7 +83,10 @@ const CONFIG_KEYS: ReadonlySet<string> = new Set([
 export function startDebugSessionFromConfig(
   m: ModuleDecl,
   config: DebugLaunchConfig,
-  hooks?: { readonly consoleSink?: ConsoleSink },
+  hooks?: {
+    readonly consoleSink?: ConsoleSink;
+    readonly externs?: HostImplementations | undefined;
+  },
 ): DebugSession {
   const problems: string[] = [];
   for (const key of Object.keys(config)) {
@@ -116,6 +122,9 @@ export function startDebugSessionFromConfig(
   const bindings = resolveBindings(m, config.bindings ?? {}, structs, problems, decl);
   if (problems.length > 0) throw new DebugConfigError(problems);
 
+  const call = 'startDebugSessionFromConfig(module, config';
+  hostRun(m, hooks?.externs, call)?.check(config.entry);
+
   return startDebugSession(m, config.entry, args, {
     precision: config.precision,
     gpuStubs: config.derivatives === 'zero',
@@ -124,5 +133,6 @@ export function startDebugSessionFromConfig(
     stopOnEntry: config.stopOnEntry,
     maxSteps: config.maxSteps,
     consoleSink: hooks?.consoleSink,
+    externs: hooks?.externs,
   });
 }

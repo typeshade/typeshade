@@ -144,7 +144,7 @@ describe('df64 known answers — multiplication / division / sqrt (~48-bit resul
   });
 
   it('(1e8 + 0.5)·2 and (1e8 + 0.5)/4 are exact — a scale moves the exponent, never the tail', () => {
-    expect(helpersOf('k_x2')).toEqual([]);
+    expect(helpersOf('k_x2')).toEqual(['df64_scale']);
     expect(helpersOf('k_div4')).toEqual([]);
     // Discriminative half: f32 has already dropped the 0.5 before it scales anything.
     expect(Math.fround(1e8 + 0.5) * 2).toBe(2e8);

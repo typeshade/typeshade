@@ -17,6 +17,8 @@ import { keepHelpers } from '../testing/keep-helpers.js';
 import { TypeShadeError } from '../diagnostics/error.js';
 import { grad } from './grad.js';
 import { gradCheck } from './grad-check.js';
+import { bothTake } from '../../testing/both-halves.js';
+import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import type { Expr, FuncDecl, ModuleDecl } from '../ir/nodes.js';
 
@@ -1144,6 +1146,49 @@ export function f(x: f32, k: f32): f32 {
     expect(refusal(rev({ g: 'nope' })).message).toContain('"nope" as the adjoint of "g"');
     expect(refusal(rev({ h: 'g_right' })).message).toContain('names "h"');
   });
+});
+
+describe('grad: a function of the author under the name of a builtin takes the call', () => {
+  const sourceWith = (adjoint: string): string => `"use typeshade";
+interface A { v: f32 }
+function g1(v: f32): f32 { return v * 2.; }
+export function ${adjoint}(v: f32, dy: f32): A { return { v: 2. * dy }; }
+export function f(x: f32): f32 { return g1(x * x); }`;
+
+  it.each(['u32', 'floor', 'min', 'g1a'])('an adjoint of opts.custom named %s', (adjoint) => {
+    const { module } = bothTake(sourceWith(adjoint)).result;
+    const custom = { g1: adjoint };
+    const made = grad(module, 'f', 'x', { mode: 'reverse', custom });
+    for (const make of MODULES) {
+      const { x } = make(made.module).fns[made.name]!(1.3, 1) as { x: number };
+      expect(x).toBeCloseTo(5.2, 6);
+    }
+    const wgsl = emitModule(made.module);
+    const spelled = /fn (\w+)\([^)]*v: f32, dy: f32\)/.exec(wgsl)![1]!;
+    expect(wgsl.split(`${spelled}(`).length).toBe(3);
+  });
+
+  it.each(['forward', 'reverse'] as const)(
+    'each call that %s mode makes to a function of the module holds its declaration',
+    (mode) => {
+      const { module } = bothTake(`"use typeshade";
+function floor(v: f32): f32 { return v * v; }
+function twice(v: f32): f32 { return floor(v) * 2.; }
+export function f(x: f32): f32 { return twice(x) + floor(x); }`).result;
+      const made = grad(module, 'f', 'x', { mode });
+      const got = compileModule(made.module).fns[made.name]!(1.3, 1);
+      expect(mode === 'forward' ? got : (got as { x: number }).x).toBeCloseTo(7.8, 6);
+      const declared = new Set(made.module.funcs.map((fn) => fn.name));
+      const calls: boolean[] = [];
+      const visit = (e: Expr): void => {
+        if (e.op === 'call' && declared.has(e.fn)) calls.push(e.declRef !== undefined);
+      };
+      for (const fn of made.module.funcs)
+        for (const s of fn.body) eachStmtExpr(s, (e) => eachExpr(e, visit));
+      expect(calls.length).toBeGreaterThanOrEqual(6);
+      expect(calls).not.toContain(false);
+    },
+  );
 });
 
 describe('grad reverse: what it refuses, by name', () => {

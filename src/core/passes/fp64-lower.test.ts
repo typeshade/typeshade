@@ -22,7 +22,6 @@ import {
   sqrt,
   sin,
   cos,
-  exp,
   abs,
   min,
   max,
@@ -44,7 +43,8 @@ import {
   type ShaderType,
 } from '../ir/index.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
-import { fp64Guard, FP64_GUARD_NAME, DF64_ORDER } from '../fp64/df64-lib.js';
+import { fp64Guard, FP64_GUARD_NAME } from '../fp64/df64-lib.js';
+import { writtenHelpers } from '../testing/f64-forms/library.js';
 import { ioStruct, location, builtin, uniformStruct, resource } from '../sot.js';
 import { fp64Lower, foldGuardChain, hoistGuardFetch } from './fp64-lower.js';
 import { emitModule, emitModuleAt } from '../backends/wgsl.js';
@@ -158,31 +158,18 @@ describe('rewrite shapes', () => {
     );
   });
 
-  it('sin / cos on f64 lower to df64_sin / df64_cos with the transcendental helpers injected', () => {
+  it('sin / cos on f64 share one df64_reduce of the renormed operand', () => {
     const k = fn('k', { a: f64T }, (p) => toF32(sin(p.a).add(cos(p.a))));
     const lowered = fp64Lower(module({ funcs: [k] }));
     const names = lowered.funcs.map((f) => f.name);
-    // The reduction helpers and their Taylor + nint deps are injected, in
-    // dependency-first order (define-before-use holds for GLSL).
-    for (const n of ['df64_sin', 'df64_cos', 'df64_sin_taylor', 'df64_cos_taylor', 'df64_nint'])
-      expect(names).toContain(n);
-    expect(names.indexOf('df64_sin_taylor')).toBeLessThan(names.indexOf('df64_sin'));
-    expect(names.indexOf('df64_nint')).toBeLessThan(names.indexOf('df64_sin'));
-    // A raw loaded operand feeding sin/cos is renormed first (the reduction's
-    // df64_div/df64_sub cancel on it — the X-GIS #915 loaded-lo defense, as for fract):
-    // `a` is laundered through df64_add(a, 0) before it reaches sin/cos (the CSE
-    // shares the one renorm between the two calls).
-    //
-    // The zero is spelled through the optBarrier bitcast round-trip, not as a bare
-    // `0.0` — a literal there is foldable, and `opt/member-fold.ts` resolving it back
-    // out of the vec2 is what deletes the twoSum this renorm exists to run. Both
-    // components CSE to one binding.
+    for (const n of ['df64_reduce', 'df64_sinReduced']) expect(names).toContain(n);
     const wgsl = emitModule(module({ funcs: [k] }));
     expect(wgsl).toMatch(/let (\w+) = bitcast<f32>\(bitcast<u32>\(0\.0\)\);/);
     const zero = /let (\w+) = bitcast<f32>\(bitcast<u32>\(0\.0\)\);/.exec(wgsl)![1]!;
-    expect(wgsl).toContain(`df64_add(a, vec2<f32>(${zero}, ${zero}), _fp64_g)`);
-    expect(wgsl).toMatch(/\bdf64_sin\(/);
-    expect(wgsl).toMatch(/\bdf64_cos\(/);
+    expect(wgsl).toContain(`df64_addInRange(a, vec2<f32>(${zero}, ${zero}), _fp64_g)`);
+    const body = wgsl.slice(wgsl.indexOf('fn k('), wgsl.indexOf('\n}\n', wgsl.indexOf('fn k(')));
+    expect(body.match(/df64_reduce\(/g)).toHaveLength(1);
+    expect(body.match(/df64_sinReduced\(/g)).toHaveLength(2);
   });
 
   it('sin / cos on vec64 lower to the per-lane df64_vN_sin / df64_vN_cos twins', () => {
@@ -260,8 +247,12 @@ describe('cheaper multiplies: the square and exact power-of-two scaling', () => 
     expect(names).not.toContain('df64_mul');
     expect(names).not.toContain('df64_twoProd');
     // Dependency-first, so GLSL's define-before-use holds.
-    expect(names.indexOf('df64_twoSqr')).toBeLessThan(names.indexOf('df64_sqr'));
-    expect(names.indexOf('df64_quickTwoSum')).toBeLessThan(names.indexOf('df64_sqr'));
+    const at = (name: string): number => {
+      expect(names).toContain(name);
+      return names.indexOf(name);
+    };
+    expect(at('df64_twoSqrInRange')).toBeLessThan(at('df64_sqr'));
+    expect(at('df64_quickTwoSum')).toBeLessThan(at('df64_sqr'));
     // A compound expression squares once too: `(a + b) * (a + b)`.
     expect(kBody((p) => p.a.add(p.b).mul(p.a.add(p.b)))).toContain(
       'df64_sqr(df64_add(a, b, _fp64_g), _fp64_g)',
@@ -300,21 +291,28 @@ function half(x: f64): f64 {
   });
 
   it('a power-of-two literal scales the pair: 2*x, x*2, x*0.5, x/4, x*-2', () => {
-    expect(kBody((p) => p.a.mul(2.0))).toContain('return (a * 2.0);');
-    expect(kBody((p) => f64(2.0).mul(p.a))).toContain('return (a * 2.0);');
+    expect(kBody((p) => p.a.mul(2.0))).toContain('return df64_scale(a, 2.0);');
+    expect(kBody((p) => f64(2.0).mul(p.a))).toContain('return df64_scale(a, 2.0);');
     expect(kBody((p) => p.a.mul(0.5))).toContain('return (a * 0.5);');
     expect(kBody((p) => p.a.div(4.0))).toContain('return (a * 0.25);');
-    expect(kBody((p) => p.a.mul(-2.0))).toContain('return (a * -2.0);');
+    expect(kBody((p) => p.a.mul(-2.0))).toContain('return df64_scale(a, -2.0);');
     // The `f64(lit)` widen and an f32 literal a mixed operand widens are the same literal.
-    expect(kBody((p) => p.a.mul(f64(f32(2.0))))).toContain('return (a * 2.0);');
+    expect(kBody((p) => p.a.mul(f64(f32(2.0))))).toContain('return df64_scale(a, 2.0);');
     expect(kBody((p) => p.a.mul(f32(0.125)))).toContain('return (a * 0.125);');
     // ±1 are the identity and the negation; neither multiplies.
     expect(kBody((p) => p.a.mul(1.0))).toContain('return a;');
     expect(kBody((p) => p.a.mul(-1.0))).toContain('return (-a);');
-    // A scaling reads no helper, so a module that only scales declares no guard binding.
     const onlyScales = fp64Lower(module({ funcs: [fn('k', { a: f64T }, (p) => p.a.mul(2.0))] }));
-    expect(onlyScales.funcs.map((f) => f.name)).toEqual(['k']);
+    expect(onlyScales.funcs.map((f) => f.name)).toEqual(['k', 'df64_scale']);
     expect(onlyScales.bindings).toEqual([]);
+  });
+
+  it('an operand of + - * / that a literal scales is two f32 multiplies, whatever the literal', () => {
+    expect(kBody((p) => p.a.mul(2.0).add(p.b))).toContain('df64_add((a * 2.0), b, _fp64_g)');
+    expect(kBody((p) => p.a.mul(p.b.mul(4.0)))).toContain('df64_mul(a, (b * 4.0), _fp64_g)');
+    expect(kBody((p) => p.a.mul(2.0).mul(p.a.mul(2.0)))).toContain('df64_sqr((a * 2.0), _fp64_g)');
+    expect(kBody((p) => p.a.mul(2.0).mul(8.0))).toContain('return df64_scale((a * 2.0), 8.0);');
+    expect(kBody((p) => p.a.mul(2.0).mul(0.25))).toContain('return (df64_scale(a, 2.0) * 0.25);');
   });
 
   it('anything that is not an exact power of two keeps df64_mul / df64_div', () => {
@@ -344,36 +342,33 @@ function half(x: f64): f64 {
     });
     const wgsl = emitModule(module({ funcs: [k] }));
     expect(wgsl).toContain('x = df64_sqr(x, _fp64_g);');
-    expect(wgsl).toContain('x = (x * 2.0);');
+    expect(wgsl).toContain('x = df64_scale(x, 2.0);');
     expect(wgsl).toContain('x = (x * 0.25);');
     expect(wgsl).not.toMatch(/\bdf64_(mul|div)\(/);
   });
 
-  it('length / distance / dot(v, v) square each lane with df64_sqr', () => {
-    /** `k(u, w: vec3<f64>) -> f32`, the narrow of `body`, emitted. */
+  it('dot, length and distance call one vector helper each', () => {
     const emitV = (body: (p: { u: V64; w: V64 }) => F64): string =>
       kText(
         module({
           funcs: [fn('k', { u: vec3f64T, w: vec3f64T }, f32T, (p, bb) => bb.ret(toF32(body(p))))],
         }),
       );
-    for (const body of [
-      (p: { u: V64; w: V64 }) => length(p.u),
-      (p: { u: V64; w: V64 }) => distance(p.u, p.w),
-      (p: { u: V64; w: V64 }) => dot(p.u, p.u),
-    ]) {
-      const k = emitV(body);
-      expect(k.match(/df64_sqr\(/g)).toHaveLength(3);
-      expect(k).not.toMatch(/df64_mul\(/);
-    }
-    // dot of two different vectors is still a sum of products.
-    expect(emitV((p) => dot(p.u, p.w))).toMatch(/df64_mul\(/);
+    for (const square of [emitV((p) => dot(p.u, p.u)), emitV((p) => dot(p.u, p.w))])
+      expect(square.match(/df64_v3_dot\(/g)).toHaveLength(1);
+    expect(emitV((p) => length(p.u)).match(/df64_v3_length\(/g)).toHaveLength(1);
+    const span = emitV((p) => distance(p.u, p.w));
+    expect(span.match(/df64_v3_length\(/g)).toHaveLength(1);
+    expect(span.match(/df64_v3_sub\(/g)).toHaveLength(1);
   });
 
   it('a vec64 times a power-of-two literal scales both planes; any other factor keeps df64_vN_mul', () => {
     const emitV = (body: (v: V64) => V64): string =>
       kText(module({ funcs: [fn('k', { v: vec3f64T }, (p) => body(p.v))] }));
-    expect(emitV((v) => v.mul(2.0))).toContain('return DF64Vec3((v.hi * 2.0), (v.lo * 2.0));');
+    expect(emitV((v) => v.mul(2.0))).toContain('return df64_v3_scale(v, 2.0);');
+    expect(emitV((v) => v.mul(2.0).add(v))).toContain(
+      'df64_v3_add(DF64Vec3((v.hi * 2.0), (v.lo * 2.0)), v, _fp64_g)',
+    );
     expect(emitV((v) => v.div(4.0))).toContain('return DF64Vec3((v.hi * 0.25), (v.lo * 0.25));');
     expect(emitV((v) => v.mul(3.0))).toMatch(/df64_v3_mul\(/);
   });
@@ -431,11 +426,11 @@ declare const dst: storage<array<f32>, "read_write">;
     const shape = storeShapes(m, 'main_k');
     const scaled = (i: number): boolean =>
       shape.get(i)!.scales === 1 && !shape.get(i)!.calls.includes('df64_mul');
-    const multiplied = (i: number): boolean =>
-      shape.get(i)!.scales === 0 && shape.get(i)!.calls.includes('df64_mul');
+    const called = (i: number): boolean =>
+      shape.get(i)!.scales === 0 && shape.get(i)!.calls.includes('df64_scale');
     // Not proven to be computed at run time: a local const-prop turns INTO the literal, a module
-    // const, an override, a lane of a constant vector. Each keeps df64_mul.
-    for (const i of [1, 2, 3, 4]) expect(multiplied(i), `dst[${i}]`).toBe(true);
+    // const, an override, a lane of a constant vector. Each goes through a call.
+    for (const i of [1, 2, 3, 4]) expect(called(i), `dst[${i}]`).toBe(true);
     // |s| ≤ 1 cannot grow a word, so a constant scales (`k / 2`). Run-time operands scale: a
     // binding, an f64 local, a helper output, a widened storage read.
     for (const i of [6, 7, 8, 9, 10]) expect(scaled(i), `dst[${i}]`).toBe(true);
@@ -445,11 +440,11 @@ declare const dst: storage<array<f32>, "read_write">;
     expect(wgsl).toContain('vec2<f32>(1e+38, 0.0)');
     expect(wgsl).not.toMatch(/vec2<f32>\(1e\+38, 0\.0\) \* 4\.0/);
     // A literal operand: the front end folds literal f64 arithmetic, so the IR builder spells it.
-    expect(kBody(() => f64(1e38).mul(4.0))).toMatch(/df64_mul\(vec2<f32>\(9\.99/);
+    expect(kBody(() => f64(1e38).mul(4.0))).toMatch(/df64_scale\(vec2<f32>\(9\.99/);
     expect(kBody(() => f64(3e38).mul(0.5))).toContain('(vec2<f32>(3.0000000054977558e+38, ');
   });
 
-  it('an f64 module const, and a local copy-prop turns into it, keep df64_mul under a growing scale', () => {
+  it('an f64 module const, and a local copy-prop turns into it, take a call for a growing scale', () => {
     // The front end refuses an f64 module const; the IR builder declares one. `let y = KD` is a
     // bare copy, which copy-prop replaces with `KD` after this pass, so `y * 4` would become the
     // const-expression `KD * 4.0` that Tint refuses for KD = 1e38.
@@ -465,13 +460,11 @@ declare const dst: storage<array<f32>, "read_write">;
       bb.ret(toF32(y.mul(4.0).add(p.a)));
     });
     for (const f of [direct, copied])
-      expect(emitK(f)).toContain('df64_mul(KD, vec2<f32>(4.0, 0.0), _fp64_g)');
+      expect(emitK(f)).toContain('df64_add(df64_scale(KD, 4.0), a, _fp64_g)');
     // A pair the const could have been copied into is not proven either: in this module a
-    // vec2<f32> parameter keeps df64_mul too. That is the whole cost, and only where an f64
-    // const exists; `* 0.5` cannot grow a word and still scales.
-    expect(emitK(fn('k', { a: f64T }, f32T, (p, bb) => bb.ret(toF32(p.a.mul(4.0)))))).toContain(
-      'df64_mul(a, ',
-    );
+    // vec2<f32> parameter takes the call too. `* 0.5` cannot grow a word and still scales.
+    const doubled = fn('k', { a: f64T }, f32T, (p, bb) => bb.ret(toF32(p.a.mul(4.0).add(p.a))));
+    expect(emitK(doubled)).toContain('df64_add(df64_scale(a, 4.0), a, _fp64_g)');
     expect(emitK(fn('k', { a: f64T }, f32T, (_p, bb) => bb.ret(toF32(kd.mul(0.5)))))).toContain(
       '(KD * 0.5)',
     );
@@ -499,7 +492,7 @@ function purev(x: f32): vec3<f64> {
   const a = normalize(u * w) * f64(2.0);
   const b = nextv(gid.x) * f64(2.0);
   const c = purev(dst[gid.x]) * f64(2.0);
-  const d = u * f64(2.0);
+  const d = u * f64(2.0) + w;
   const e = (u + w) * f64(0.5);
   dst[gid.x] = f32(a.x) + f32(b.y) + f32(c.z) + f32(d.x) + f32(e.y) + bump(gid.x);
 }
@@ -509,7 +502,7 @@ function purev(x: f32): vec3<f64> {
       const start = wgsl.indexOf('fn main_k(');
       const body = wgsl.slice(start, wgsl.indexOf('\n}\n', start));
       const count = (needle: string): number => body.split(needle).length - 1;
-      // A helper output, a writing call and a pure call are each computed once: df64_v3_mul.
+      // A helper output, a writing call and a pure call are each computed once: df64_v3_scale.
       expect(count('df64_v3_normalize('), 'normalize').toBe(1);
       expect(count('nextv(gid.x)'), 'nextv').toBe(1);
       expect(count('purev(') + count('* 2.0), 3.0)'), 'purev').toBe(1);
@@ -520,38 +513,30 @@ function purev(x: f32): vec3<f64> {
     }
   });
 
-  it('dot(v, v) squares only a v whose evaluation has no effect', () => {
+  it('dot of two calls of a writing function makes both calls', () => {
     const { module: m, diagnostics } = compile(`"use typeshade";
 declare const dst: storage<array<f32>, "read_write">;
 function nextv(i: u32): vec3<f64> {
   dst[i] = dst[i] + 1.;
   return vec3<f64>(f64(dst[i]), f64(1.0), f64(2.0));
 }
-function purev(x: f32): vec3<f64> {
-  return vec3<f64>(f64(x), f64(x * 2.), f64(3.));
-}
 @compute([64, 1, 1]) export function main_k(gid: builtin<"global_invocation_id">): void {
   dst[0] = f32(dot(nextv(gid.x), nextv(gid.x)));
-  dst[1] = f32(dot(purev(dst[2]), purev(dst[2])));
 }
 `);
     expect(diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-    const shape = storeShapes(m, 'main_k');
-    // Two writing calls are two values: a sum of products, as written.
-    expect(shape.get(0)!.calls.filter((c) => c === 'df64_mul')).toHaveLength(3);
-    expect(shape.get(0)!.calls).not.toContain('df64_sqr');
-    // Two pure calls are one value: a sum of squares.
-    expect(shape.get(1)!.calls.filter((c) => c === 'df64_sqr')).toHaveLength(3);
-    expect(shape.get(1)!.calls).not.toContain('df64_mul');
+    expect(emitModule(m).match(/= nextv\(gid\.x\);/g)).toHaveLength(2);
   });
 
   it('a scaled helper output is still a helper output; a scaled LOADED pair is renormed', () => {
-    // (a * b) * 2 - b: the scaled product's lo word was computed by df64_mul's quickTwoSum, so
-    // the cancelling sub renorms only the raw param `b`, exactly as it did before the scaling.
+    // (a * b) * 2 - b: the scaled product's lo word was computed by df64_product, so the
+    // cancelling difference renorms only the raw param `b`, exactly as it did before the scaling.
     const k = kBody((p) => p.a.mul(p.b).mul(2.0).sub(p.b));
-    expect(k).toMatch(/df64_sub\(\(df64_mul\(a, b, _fp64_g\) \* 2\.0\), df64_add\(b, /);
+    expect(k).toContain(
+      'df64_difference((df64_product(a, b, _fp64_g) * 2.0), df64_settle(b, _fp64_g), _fp64_g)',
+    );
     // a * 2 - b: `a` is a raw param, and so is the pair it scales.
-    expect(kBody((p) => p.a.mul(2.0).sub(p.b))).toMatch(/df64_sub\(df64_add\(\(a \* 2\.0\), /);
+    expect(kBody((p) => p.a.mul(2.0).sub(p.b))).toContain('df64_sub(df64_settle((a * 2.0), ');
   });
 
   it('the integer flavor squares with the same composition, and stays guard-free', () => {
@@ -646,18 +631,15 @@ describe('integer flavor — fast-math-immune registry, host-guard-free (X-GIS #
   const arithModule = () =>
     module({ funcs: [fn('k', { a: f64T, b: f64T }, (p) => p.a.add(p.b).mul(p.a))] });
 
-  it('swaps in the integer EFT leaves (df64_ipack/df64_iround) the float flavor never emits', () => {
+  it('takes the integer form of each helper under the name the float flavor gives it', () => {
     const m = arithModule();
-    const flo = emitModule(m);
-    const int = emitModule(m, { fp64Flavor: 'integer' });
-    // The compositions bind by the SAME names in both flavors (drop-in leaves)…
-    expect(int).toContain('df64_add');
-    expect(int).toContain('df64_mul');
-    // …only the integer registry carries its exact-rounding integer leaves.
-    expect(int).toContain('df64_ipack');
-    expect(int).toContain('df64_iround');
-    expect(flo).not.toContain('df64_ipack');
-    expect(flo).not.toContain('df64_iround');
+    const [flo, int] = [emitModule(m), emitModule(m, { fp64Flavor: 'integer' })];
+    for (const name of ['fn df64_add(', 'fn df64_mul(']) {
+      expect(int).toContain(name);
+      expect(flo).toContain(name);
+    }
+    expect(int).toContain('fn df64_rounded(');
+    expect(flo).not.toContain('df64_rounded');
   });
 
   it('injects NO _fp64 guard — the integer bodies never fetch it, so the host binds nothing', () => {
@@ -677,13 +659,20 @@ describe('fail-loud gates', () => {
     expect(() => fp64Lower(module({ funcs: [k], uses: [squatter] }))).toThrow(/SD0042/);
   });
 
-  it('SD0041 — a non-whitelisted builtin on f64 operands', () => {
-    // exp is NOT emulated (sin/cos ARE — see the transcendentals block below).
-    // The key-domain bound now rejects this at tsc too; the runtime SD0041 stays
-    // the backstop for raw-IR authoring that bypasses the typed surface.
-    // @ts-expect-error — exp's key domain is FloatKey (no f64)
-    const k = fn('k', { a: f64T }, (p) => exp(p.a));
-    expect(() => fp64Lower(module({ funcs: [k] }))).toThrow(/SD0041/);
+  it('SD0041 — a builtin whose meaning is that of f32, on an f64 operand', () => {
+    const packed: Expr = {
+      op: 'call',
+      type: f32T,
+      fn: 'quantizeToF16',
+      args: [{ op: 'param', type: f64T, name: 'a' }],
+    };
+    const k: FuncDecl = {
+      name: 'k',
+      params: [{ name: 'a', type: f64T }],
+      ret: f32T,
+      body: [{ s: 'return', expr: packed }],
+    };
+    expect(() => fp64Lower(module({ funcs: [k] }))).toThrow(/SD0041.*quantizeToF16/);
   });
 
   it('SD0041 — a vec64 comparison typed as one bool, or over two widths', () => {
@@ -739,22 +728,15 @@ describe('optimizer invariants (the guard survives O2)', () => {
     expect(wgsl).toContain('let _fp64_g = textureLoad(_fp64, vec2<i32>(0, 0), 0).x;');
   });
 
-  it('df64_sin / df64_cos stay opaque (not inlined / algebraically folded) after O2', () => {
+  it('df64_reduce and df64_sinReduced stay calls after O2, and keep the guard', () => {
     const k = fn('k', { a: f64T }, (p) => toF32(sin(p.a).add(cos(p.a))));
     const wgsl = emitModule(module({ funcs: [k] }));
-    // The transcendental helpers survive as CALLS — the optimizer must never
-    // inline an EFT-bearing body (algebraic/const-fold could then cancel the
-    // error terms) nor const-fold a df64_sin over a constant argument.
-    expect(wgsl).toMatch(/fn df64_sin\(/);
-    expect(wgsl).toMatch(/fn df64_cos\(/);
-    expect(wgsl).toMatch(/\bdf64_sin\(/);
-    expect(wgsl).toMatch(/\bdf64_cos\(/);
-    // The reduction's own guard threads survive: the Taylor bodies multiply
-    // through df64_mul, whose split/twoProd still fetch the opaque one.
-    for (const name of ['df64_sin_taylor', 'df64_cos_taylor']) {
-      const body = wgsl.split(`fn ${name}(`)[1]!.split('\nfn ')[0]!;
-      expect(body).toMatch(/df64_mul\(/);
+    for (const name of ['df64_reduce', 'df64_sinReduced']) {
+      expect(wgsl).toMatch(new RegExp(`fn ${name}\\(`));
+      expect(wgsl).toMatch(new RegExp(`= ${name}\\(|\\(${name}\\(`));
     }
+    const body = wgsl.split('fn df64_sinReduced(')[1]!.split('\nfn ')[0]!;
+    expect(body).toMatch(/df64_mulInRange\([^;]*_fp64_g\)/);
   });
 });
 
@@ -821,7 +803,9 @@ describe('the guard: folded, threaded, read once per function', () => {
 
   it('no helper multiplies by the guard twice in a row — in the registry or in a lowered module', () => {
     // The registry as written: the chain luma.gl's twoSum and twoSqr carried is gone at the source…
-    expect(doubledGuards(DF64_ORDER, (e) => e.op === 'call' && e.fn === 'f64Guard')).toEqual([]);
+    expect(doubledGuards(writtenHelpers(), (e) => e.op === 'call' && e.fn === 'f64Guard')).toEqual(
+      [],
+    );
     // …and the lowered helpers, where the guard is the `_fp64_g` parameter.
     const helpers = fp64Lower(wide()).funcs.filter((f) => f.name.startsWith('df64_'));
     expect(helpers.length).toBeGreaterThan(30);
@@ -881,12 +865,11 @@ describe('the guard: folded, threaded, read once per function', () => {
     const k = wgsl.slice(wgsl.indexOf('fn k('), wgsl.indexOf('\n}\n', wgsl.indexOf('fn k(')));
     expect(k.indexOf('let _fp64_g = textureLoad(_fp64, vec2<i32>(0, 0), 0).x;')).toBeGreaterThan(0);
     expect(k.indexOf('let _fp64_g')).toBeLessThan(k.indexOf('for ('));
-    expect(k).toContain('df64_add(df64_mul(acc, k, _fp64_g), c, _fp64_g)');
+    expect(k).toContain('df64_sum(df64_product(acc, k, _fp64_g), c, _fp64_g)');
     // Every helper declares the parameter rather than reading the texture.
-    for (const f of wgsl
-      .split('\nfn ')
-      .filter((f) => f.startsWith('df64_twoSum') || f.startsWith('df64_add')))
-      expect(f.slice(0, f.indexOf('{'))).toContain('_fp64_g: f32');
+    const guarded = wgsl.split('\nfn ').filter((f) => /^df64_(twoSum|sum|product)\(/.test(f));
+    expect(guarded).toHaveLength(3);
+    for (const f of guarded) expect(f.slice(0, f.indexOf('{'))).toContain('_fp64_g: f32');
 
     const glsl = emitGlslModule(loop(), 'fragment');
     expect(glsl.match(/texelFetch\(_fp64/g)).toHaveLength(1);
@@ -936,10 +919,10 @@ describe('the guard: folded, threaded, read once per function', () => {
       ],
     });
     const wgsl = emitModule(m);
-    const hoisted = /let (_\w+) = df64_mul\(a, b, _fp64_g\);/.exec(wgsl);
+    const hoisted = /let (_\w+) = df64_product\(a, b, _fp64_g\);/.exec(wgsl);
     expect(hoisted).not.toBeNull();
     expect(wgsl.indexOf(hoisted![0])).toBeLessThan(wgsl.indexOf('for ('));
-    expect(wgsl).toContain(`acc = df64_add(acc, ${hoisted![1]}, _fp64_g);`);
+    expect(wgsl).toContain(`acc = df64_sum(acc, ${hoisted![1]}, _fp64_g);`);
   });
 
   it('hoistGuardFetch picks a fresh name when _fp64_g is taken, and is the identity without a fetch', () => {

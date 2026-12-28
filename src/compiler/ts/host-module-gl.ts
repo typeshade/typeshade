@@ -1,3 +1,4 @@
+import { jsonLiteral } from '../../core/js-object-text.js';
 import type { FaceExport } from './host-face-contracts.js';
 
 const MARK = '\u0000gl:';
@@ -47,7 +48,7 @@ export function splitGlsl(exports: readonly FaceExport[], scope: string): GlSpli
 }
 
 export function jsonWithGlsl(value: unknown): string {
-  return JSON.stringify(value).replace(MARKED, '{load:__ts_gl,key:"$1"}');
+  return jsonLiteral(value).replace(MARKED, '{load:__ts_gl,key:"$1"}');
 }
 
 export function glModuleText(texts: ReadonlyMap<string, string>): string {

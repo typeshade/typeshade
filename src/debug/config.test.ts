@@ -11,6 +11,7 @@ import { compileTsSource } from '../compiler/ts/source-file.js';
 import type { FuncDecl, ModuleDecl, StructDecl } from '../core/ir/index.js';
 import { f32T, samplerT, texture2dfT, u32T, vec2fT, vec4fT } from '../core/ir/types.js';
 import type { CpuValue } from '../core/cpu-runtime.js';
+import { compile } from '../compiler/ts/compile.js';
 import { DebugConfigError, startDebugSessionFromConfig } from './config.js';
 import { resolveBindings } from './config/bindings.js';
 import { resolveInvocation } from './config/invocation.js';
@@ -727,6 +728,30 @@ declare const constructor: uniform<f32>;
     s.continue();
     expect(s.result).toEqual([0, 0, 0, 1]);
   });
+
+  it.each(['constructor', '__proto__'])(
+    'a binding and a private variable named %s hold their values',
+    (name) => {
+      const bound = compiled(`"use typeshade";
+declare const ${name}: uniform<f32>;
+@fragment export function fs(): vec4 { return vec4(${name}, 0., 0., 1.); }
+`);
+      const s = startDebugSessionFromConfig(bound, {
+        entry: 'fs',
+        precision: 'f64',
+        bindings: JSON.parse(`{"${name}":5}`) as Record<string, number>,
+      });
+      s.continue();
+      expect(s.result).toEqual([5, 0, 0, 1]);
+      const held = compile(`"use typeshade";
+let ${name}: f32 = 5.;
+@fragment export function fs(): vec4 { ${name} += 1.; return vec4(${name}, 0., 0., 1.); }
+`).module!;
+      const t = startDebugSessionFromConfig(held, { entry: 'fs', precision: 'f64' });
+      t.continue();
+      expect(t.result).toEqual([6, 0, 0, 1]);
+    },
+  );
 });
 
 describe('two parameters that declare the same field name', () => {

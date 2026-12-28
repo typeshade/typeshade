@@ -42,15 +42,7 @@ export class DocumentAnalyses {
     const key = this.dependencyKeyOf(uri, plan);
     const cached = this.entries.get(uri);
     if (cached?.key === key && heldBy(cached)) return cached;
-    const projection = plan.projectionOf(uri);
-    const analyzed = this.analyze(
-      text,
-      uri,
-      projection === undefined
-        ? undefined
-        : { starts: projection.insertionStarts(), lengths: projection.insertionLengths() },
-      this.session.importHooks(),
-    );
+    const analyzed = this.analyze(text, uri, plan.insertionsOf(uri), this.session.importHooks());
     const entry = { key, analysis: analyzed.result, tree: analyzed.sourceFile };
     this.entries.set(uri, entry);
     return entry;

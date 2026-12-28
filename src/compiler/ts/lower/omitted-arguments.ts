@@ -72,7 +72,7 @@ export function hoistedArguments(
     else if (!scope.canHoist() && isObject(value.type)) {
       if (refuseCopiedObject(arg, call, scope, sourceFile, diagnostics)) return undefined;
       out.push(value);
-    } else out.push(scope.hoistTemp('_arg', value));
+    } else out.push(scope.hoistTemp('_arg', value, arg));
   }
   return out;
 }

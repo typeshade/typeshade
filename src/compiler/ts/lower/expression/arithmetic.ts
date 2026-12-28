@@ -2,7 +2,6 @@ import type { Expression, SourceFile } from 'typescript/ast';
 import { isParenthesizedExpression } from 'typescript/ast/is';
 import type { BinOp, Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
-import { isF64, isVec64 } from '../../../../core/ir/types.js';
 import { noteWrittenDivision, twoReadingsOf } from '../../abstract-const.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -15,8 +14,9 @@ import {
   noteKindlessDivision,
   readingsOf,
 } from '../../lit-coerce.js';
-import { broadcastResultType, f64WidenResultType } from '../../numeric.js';
+import { broadcastResultType } from '../../operand-types.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
+import { widenBesideDouble } from '../../widen-to-double.js';
 import { floatQuotient, integerQuotientIn, quotientPeerEdit } from '../integer-quotient.js';
 import type { QuotientSite } from '../integer-quotient.js';
 import { matVecMul } from '../index-select.js';
@@ -46,10 +46,11 @@ export interface ArithmeticSite {
 export function lowerArithmeticOf(
   parts: BinaryParts,
   arith: BinOp,
-  left: Expr,
-  right: Expr,
+  writtenLeft: Expr,
+  writtenRight: Expr,
   at: ArithmeticSite,
 ): Expr | undefined {
+  const [left, right] = widenBesideDouble([writtenLeft, writtenRight]) as [Expr, Expr];
   const { sourceFile, scope, diagnostics, contextual, quotient } = at;
   const written = quotient?.node;
   const zero = moduleZeroDivision(arith, left, right, parts, {
@@ -140,8 +141,6 @@ export function lowerArithmeticOf(
         return undefined;
       return { op: 'binop', type: broadcast, bop: arith, a: left, b: right };
     }
-    const widened = f64WidenResultType(left.type, right.type, arith);
-    if (widened) return { op: 'binop', type: widened, bop: arith, a: left, b: right };
     refuseNumericMismatch(parts.operatorText, left, right, parts, sourceFile, diagnostics);
     return undefined;
   }
@@ -179,18 +178,6 @@ export function lowerArithmeticOf(
     );
     return undefined;
   }
-  if (arith === '%' && (isF64(left.type) || isVec64(left.type))) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      parts.site,
-      `Cannot % ${authorTypeText(left.type)}: the emulated double has no remainder — the fp64 ` +
-        `pass has a df64 body for + - * / and the comparisons only. Narrow first, e.g. ` +
-        `${isF64(left.type) ? 'f32(x) % f32(y)' : `vec${(left.type as { n: number }).n}(v) % vec${(left.type as { n: number }).n}(w)`}.`,
-      TS_CODES.TYPE_MISMATCH,
-    );
-    return undefined;
-  }
   const sum: Expr = { op: 'binop', type: left.type, bop: arith, a: left, b: right };
   return sum;
 }
@@ -215,7 +202,9 @@ export function lowerArithmeticCase(
   if (refuseOptionalOperand(parts, left, right, sourceFile, diagnostics)) return undefined;
   if (refuseKeyOperands(parts, left.type, right.type, sourceFile, diagnostics)) return undefined;
   const keepsF32 =
-    scope.preservesConstantF32() && typeKey(left.type) === 'f32' && typeKey(right.type) === 'f32';
+    scope.f64ConstantType() !== undefined &&
+    typeKey(left.type) === 'f32' &&
+    typeKey(right.type) === 'f32';
   const [a, b] =
     keepsF32 || isLiteralOne(parts.right)
       ? [left, right]

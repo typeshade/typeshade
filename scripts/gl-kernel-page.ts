@@ -4,9 +4,11 @@
 
 import { onWebgl2, type KernelGlLoop } from '../src/core/host-kernel-gl.js';
 
-/** One array argument: a typed array of one scalar, or any other value as the host holds it. */
+/** One array argument: a typed array of one scalar or of doubles, or any other value as the host
+ *  holds it. */
 export type KernelArray =
   | { readonly name: string; readonly scalar: 'f32' | 'i32' | 'u32'; readonly bits: number[] }
+  | { readonly name: string; readonly doubles: readonly number[] }
   | { readonly name: string; readonly value: unknown };
 
 /** One kernel call the arm asks for: its loops in order, each with its range. */
@@ -32,6 +34,7 @@ export interface KernelResult {
 let gl: WebGL2RenderingContext | undefined;
 
 function hostArray(a: KernelArray): unknown {
+  if ('doubles' in a) return new Float64Array(a.doubles);
   if (!('scalar' in a)) return a.value;
   const words = new Uint32Array(a.bits);
   if (a.scalar === 'f32') return new Float32Array(words.buffer);

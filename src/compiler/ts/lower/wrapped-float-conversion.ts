@@ -4,7 +4,9 @@
 import type { Expr } from '../../../core/ir/nodes.js';
 import { boolT, f32T, i32T, u32T } from '../../../core/ir/types.js';
 import { optionalHelper } from '../optional/helpers.js';
-import { readsUndecided } from '../use-inference.js';
+import { foldConstNumber } from '../loop-bound/fold-const.js';
+import { f32OriginOf } from '../chosen-f32/origin.js';
+import type { LoweringScope } from '../context.js';
 
 const TWO_POW_31 = 2147483648;
 const TWO_POW_32 = 4294967296;
@@ -17,9 +19,14 @@ const call = (fn: string, type: Expr['type'], ...args: Expr[]): Expr => ({
   args,
 });
 
-export function wrapChosenF32(name: 'i32' | 'u32', arg: Expr): Expr | undefined {
-  const chosen = arg.type.kind === 'scalar' && arg.type.scalar === 'f32' && readsUndecided(arg);
-  if (!chosen) return undefined;
+export function wrapChosenF32(
+  name: 'i32' | 'u32',
+  arg: Expr,
+  scope: LoweringScope,
+): Expr | undefined {
+  const chosen =
+    arg.type.kind === 'scalar' && arg.type.scalar === 'f32' && f32OriginOf(arg, scope) === 'chosen';
+  if (!chosen || foldConstNumber(arg, scope) !== undefined) return undefined;
   const target = name === 'u32' ? u32T : i32T;
   const other = name === 'u32' ? i32T : u32T;
   return optionalHelper(`wrap_${name}`, [arg], ([v]) => {

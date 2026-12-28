@@ -1,0 +1,133 @@
+// Implements: Rule 7.9, Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
+import type { CallExpression, Expression, SourceFile } from 'typescript/ast';
+import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
+import { typeKey, voidT, type ShaderType } from '../../../core/ir/types.js';
+import { eachExpr } from '../../../core/ir/visit.js';
+import { authorTypeText, type LoweringScope } from '../context.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { emittedCallee } from '../emitted-callee.js';
+import { retargetIntLitCtx } from '../lit-coerce.js';
+import { lowerIntoPlace } from '../lower/counter-reading.js';
+import { isElastic } from '../lower/omitted-arguments.js';
+import { readsOnce } from '../lower/optional-values/operands.js';
+import { lowerReferenceArgument } from '../lower/references.js';
+import { runningFirst } from '../sequence/moved.js';
+import { asPassedPlace } from './copied-places.js';
+import { functionValueSignature } from './registry.js';
+import { functionValueMembers, slotLayoutOf } from './state.js';
+
+const HELD = 'held';
+
+export type HeldBody = (
+  held: Expr,
+  args: readonly Expr[],
+  diagnostics: TsCompilerDiagnostic[],
+) => readonly Stmt[] | undefined;
+
+function readOnlyOnce(held: Expr, sourceFile: SourceFile): boolean {
+  const { name } = held.type as { name: string };
+  const members = functionValueMembers(sourceFile, name);
+  const { of } = slotLayoutOf(sourceFile, name);
+  if (members.length > 1) return members.every((m) => (of.get(m) ?? []).length === 0);
+  const captured = members.length === 0 ? 0 : (of.get(members[0]!) ?? []).length;
+  return captured === 1 && !isElastic(functionValueSignature(held.type));
+}
+
+const runsAgain = (held: Expr, sourceFile: SourceFile, scope: LoweringScope): boolean =>
+  !readsOnce(held) && scope.runsCode(held) && !readOnlyOnce(held, sourceFile);
+
+export function takenOnce(
+  node: Expression,
+  held: Expr,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): Expr {
+  return scope.canHoist() && runsAgain(held, sourceFile, scope)
+    ? scope.hoistTemp('_callee', held, node)
+    : held;
+}
+
+export function afterCallee(call: Expr, held: Expr, scope: LoweringScope): Expr {
+  const moved: Expr[] = [];
+  eachExpr(held, (e) => {
+    if (e.op === 'varref' && scope.runsCode(e)) moved.push(e);
+  });
+  return runningFirst(call, moved);
+}
+
+function argumentsFor(
+  node: CallExpression,
+  held: Expr,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): { readonly args: Expr[]; readonly params: FuncDecl['params'] } | undefined {
+  const signature = functionValueSignature(held.type)!;
+  const { name } = held.type as { name: string };
+  const { of } = slotLayoutOf(sourceFile, name);
+  const members = functionValueMembers(sourceFile, name).map((member) => ({
+    decl: emittedCallee(scope, member),
+    leading: (of.get(member) ?? []).length,
+  }));
+  const args: Expr[] = [];
+  const params: FuncDecl['params'][number][] = [];
+  for (const [i, written] of node.arguments.entries()) {
+    const type: ShaderType | undefined = signature.params[i] ?? signature.rest;
+    const by = members
+      .map(({ decl, leading }) => decl?.params[leading + i])
+      .find((p) => p?.mode === 'inout');
+    const lowered =
+      by === undefined
+        ? lowerIntoPlace(written, type, sourceFile, scope, diagnostics)
+        : lowerReferenceArgument(
+            written,
+            by,
+            node.expression.getText(sourceFile),
+            sourceFile,
+            scope,
+            diagnostics,
+          );
+    if (lowered === undefined) return undefined;
+    const arg = type === undefined ? lowered : retargetIntLitCtx(lowered, written, type);
+    args.push(arg);
+    const param = { name: `a${String(i)}`, type: arg.type };
+    params.push(by === undefined ? param : { ...param, mode: 'inout' });
+  }
+  return { args, params };
+}
+
+export function calledThroughHelper(
+  node: CallExpression,
+  held: Expr,
+  body: HeldBody,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): { readonly call: Expr | undefined } | undefined {
+  if (scope.canHoist() || !runsAgain(held, sourceFile, scope)) return undefined;
+  const { name } = held.type as { name: string };
+  const members = functionValueMembers(sourceFile, name);
+  if (members.length === 0) return undefined;
+  const passed = argumentsFor(node, held, sourceFile, scope, diagnostics);
+  if (passed === undefined) return { call: undefined };
+  const params: FuncDecl['params'] = [{ name: HELD, type: held.type }, ...passed.params];
+  const [value, ...rest] = params.map((p) => {
+    const read: Expr = { op: 'param', type: p.type, name: p.name };
+    return p.mode === 'inout' ? asPassedPlace(read) : read;
+  });
+  const statements = body(value!, rest, diagnostics);
+  if (statements === undefined) return { call: undefined };
+  const last = statements.at(-1);
+  const ret = last?.s === 'return' && last.expr !== undefined ? last.expr.type : voidT;
+  const shape = passed.params.map((p) => `${p.mode ?? ''}${typeKey(p.type)}`);
+  const built = scope.buildFunction(
+    `called|${name}|${members.join()}|${shape.join()}|${typeKey(ret)}`,
+    'call_held',
+    authorTypeText(held.type),
+    [],
+    (helper) => ({ name: helper, params, ret, body: statements }),
+  );
+  if (built === undefined) return { call: undefined };
+  const args = [held, ...passed.args];
+  return { call: { op: 'call', type: built.ret, fn: built.name, args, declRef: built } };
+}

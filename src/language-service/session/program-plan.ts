@@ -1,4 +1,5 @@
 import type { ModuleResolutionEntry, ModuleResolutionSpec } from 'typescript/sync';
+import type { ProjectedInsertions } from '../../compiler/ts/abstract-const/projected-readers.js';
 import type { Projection } from '../projection.js';
 import { vectorTypeArgumentsAsShortNames } from '../projection/vector-type-arguments.js';
 import { closureOf, type ImportClosure } from './import-closure.js';
@@ -18,6 +19,7 @@ export interface ProgramPlan {
   readonly resolutionsKey: string;
   programTextOf(uri: string): string | undefined;
   projectionOf(uri: string): Projection | undefined;
+  readonly insertionsOf: ProjectedInsertions;
 }
 
 export interface PlanInputs {
@@ -76,5 +78,14 @@ export function planProgram(inputs: PlanInputs): ProgramPlan {
     resolutionsKey: JSON.stringify(resolutions),
     programTextOf: (uri) => texts.get(uri),
     projectionOf: (uri) => lookups.get(uri),
+    insertionsOf: (uri) => {
+      const projection = lookups.get(uri);
+      return (
+        projection && {
+          starts: projection.insertionStarts(),
+          lengths: projection.insertionLengths(),
+        }
+      );
+    },
   };
 }

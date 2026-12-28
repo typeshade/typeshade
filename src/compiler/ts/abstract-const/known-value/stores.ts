@@ -89,6 +89,8 @@ function storeAt(target: Expression): Store | undefined {
   return patternTarget(target) ? { at: target, target } : undefined;
 }
 
+export const storeOf = (id: Identifier): Store | undefined => storeAt(accessTop(id));
+
 const readsElement = (id: Identifier): boolean => {
   let n: Node = id;
   while (isParenthesizedExpression(n.parent) || isNonNullExpression(n.parent)) n = n.parent;
@@ -104,6 +106,6 @@ export function usesOf(d: Held, declarationOf: (name: string, at: Node) => Node 
   const ids = identifiersNamed(d.getSourceFile(), name).filter(
     (id) => id !== d.name && declarationOf(name, id) === d,
   );
-  const stores = ids.flatMap((id) => storeAt(accessTop(id)) ?? []);
+  const stores = ids.flatMap((id) => storeOf(id) ?? []);
   return { names: ids, stores, shared: ids.some((id) => !readsElement(id)) };
 }

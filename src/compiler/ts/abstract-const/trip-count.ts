@@ -37,11 +37,7 @@ function namesTargeted(target: Expression): Identifier[] {
   return names;
 }
 
-export function storesTo(
-  name: string,
-  body: Node,
-  refersToIt: (id: Identifier) => boolean = () => true,
-): boolean {
+function storesTo(name: string, body: Node): boolean {
   let found = false;
   const visit = (n: Node): void => {
     if (found) return;
@@ -55,7 +51,7 @@ export function storesTo(
           ? n.operand
           : undefined;
     if (target !== undefined)
-      found = namesTargeted(target as Expression).some((id) => id.text === name && refersToIt(id));
+      found = namesTargeted(target as Expression).some((id) => id.text === name);
     n.forEachChild(visit);
   };
   visit(body);

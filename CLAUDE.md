@@ -371,8 +371,8 @@ through the owner's account can too, so the rule is written here:
   - a pull request that implements a proposal already `accepted` on `main`, within what the
     proposal declares (`scripts/changes.ts` passes), and that adds or renames no author-facing
     name and does not change how an author writes an example (below);
-  - a bug fix that needs no proposal. A rise of a budget inside it needs no approval: OD-18 and the
-    rule of the bundle budget below govern it.
+  - a bug fix that needs no proposal. A bundle that grows inside its ceiling needs no approval:
+    OD-18 and the rule of the bundle ceiling below govern it.
   - a fix that makes the compiler follow an existing rule or an entry of `docs/owner-decisions.md`,
     also when it adds a refusal sentence or a surface row (OD-14, change 2). Its commits say
     `Change: none, <rule or entry>`. All of these conditions hold:
@@ -396,43 +396,38 @@ through the owner's account can too, so the rule is written here:
     - It changes no rule, surface section, diagnostic code or example. Each public export keeps
       its name, its type and its import path.
     - It raises no number of `scripts/file-size-baseline.json` or
-      `scripts/comment-baseline.json`, and it adds no `KNOWN` edge. A rise of a number of
-      `scripts/bundle-budget.json` follows the rule of the bundle budget below: a move changes
-      the module boundaries, and that alone changes a gzip size (#2109: `split.initial` +51,
-      `split.total` +95, `bytes` -461). The orchestrating session found the conflict of the two
-      rules on 2026-12-08, and the owner answered: "네".
+      `scripts/comment-baseline.json`, and it adds no `KNOWN` edge. A bundle that grows follows
+      the rule of the bundle ceiling below: a move changes the module boundaries, and that alone
+      changes a gzip size (#2109: `split.initial` +51, `split.total` +95, `bytes` -461).
     - Its commits say `Change: none, <reason>`. Its body names each design problem that it
       removes, and each one that it found and left.
     - The session that orchestrates the structure refactoring reads the diff and merges it. It
       reports the merge to the owner.
-  - The bundle budget and its ceiling: a rise of a budget of `scripts/bundle-budget.json` inside
-    any pull request, at or under the ceiling of `scripts/bundle-ceiling.json`. The rise needs no
-    approval of its own: the pull request merges as this section says for it (OD-18). The orchestrating
-    session recommended this rule on 2026-12-07, and the owner answered: "추천대로". It replaces
-    the six rules for a rise that this section held before that day; the commit that added it
-    lists them. A number here is `bytes`, `split.initial` or `split.total` of one bundle.
-    - The ceiling of a number is its measured size at the start of a milestone plus 3%:
+  - The bundle ceiling: a pull request that makes a bundle grow, at or under the ceiling of
+    `scripts/bundle-ceiling.json`. The growth needs no approval of its own: the pull request merges
+    as this section says for it (OD-18). A pull request records no size. The owner approved this
+    on 2026-12-24: "네" (OD-18, amended). A number here is `bytes`, `split.initial` or
+    `split.total` of one bundle.
+    - The ceiling of a number is its measured size at the reference commit plus 3%:
       `floor(measured * 1.03)`. `scripts/bundle-ceiling.json` records the reference commit, the
-      date of the measurement, each measured number and each ceiling. `src/bundle-ceiling-policy.test.ts` holds each
-      ceiling to that product, and each budget to its ceiling.
-    - `bun run gate:boundary` passes on the head of the pull request.
-    - The pull request sets each number that it exceeds to the measured number, and no more.
-      Its `CHANGELOG.md` entry gives the bytes.
-    - A `Move:` range may not change `scripts/bundle-budget.json`. Its rise goes first, in a pull
-      request of its own (`docs/structure-slice-playbook.md`, The bundle budget).
-    - A budget with no room must not shape a change. The change is written in its plain form,
+      date of the measurement, each measured number and each ceiling.
+      `src/bundle-ceiling-policy.test.ts` holds each ceiling to that product.
+    - `bun run gate:boundary` passes on the head of the pull request. It holds each number to its
+      ceiling. In CI it writes a table in the summary of the run: each number, its change since
+      the reference commit and the room under its ceiling.
+    - A ceiling with no room must not shape a change. The change is written in its plain form,
       and it removes no unrelated code to make room.
-    - A floor never changes.
-    - A pull request never edits `scripts/bundle-ceiling.json` to fit a budget. When a number
-      would pass its ceiling, the agent stops and reports to the owner. The owner decides, or
-      the change waits for the reset of the ceilings.
-    - The orchestrating agent sets the ceilings again when a milestone ends. It runs
-      `bun run bake:bundle-ceiling` on the commit of `main` that ends the milestone. The pull
-      request changes only `scripts/bundle-ceiling.json` and its record in `CHANGELOG.md`, with
-      each ceiling before and after. It is approved in advance.
+    - A floor (`SUBPATHS` of `scripts/bundle-boundary.ts`) never changes.
+    - A pull request that makes a bundle grow never edits `scripts/bundle-ceiling.json`. When a
+      number would pass its ceiling, the agent stops and reports to the orchestrating agent.
+    - The orchestrating agent sets the ceilings again when a milestone ends, and when a bug fix or
+      an accepted proposal needs it, while `typeshade/emit` stays at or under 170,000 bytes (OD-18,
+      amended). Past that number, the owner decides. The agent runs `bun run bake:bundle-ceiling` on
+      a commit of `main`. The pull request changes only `scripts/bundle-ceiling.json` and its
+      record in `CHANGELOG.md`, with each ceiling before and after. It is approved in advance.
     - The review report of each milestone (OD-16) gives, for each bundle, the cumulative rise
       since the reference commit and its causes.
-    - Risk that the owner accepted: inside a milestone a bundle can grow by up to 3%, and nobody
+    - Risk that the owner accepted: between two resets a bundle can grow by up to 3%, and nobody
       asks. Nothing is released yet (OD-6). The factor must tighten when the first release is
       near.
 

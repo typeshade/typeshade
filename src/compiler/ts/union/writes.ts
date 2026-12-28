@@ -108,7 +108,8 @@ function callWrites(call: CallExpression | NewExpression, key: string, seen: Set
     if (callables === undefined || callables.length === 0 || path.cut) return true;
     for (const c of callables) {
       const param = c.params[i]?.name;
-      if (param === undefined || !isIdentifier(param)) return true;
+      if (param === undefined) return true;
+      if (!isIdentifier(param)) continue;
       const relative = [param.text, ...keyPath.slice(path.segments.length)].join('.');
       if (bodyWrites(c, relative, seen)) return true;
     }

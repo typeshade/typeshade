@@ -3,6 +3,7 @@ import type { FuncDecl, StructDecl } from '../../core/ir/nodes.js';
 import { stageOf, workgroupShapeOf } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { typeKey } from '../../core/ir/types.js';
+import { setOwnField } from '../../core/own-field.js';
 import { coerceValue, shapeError, zeroValueOf } from '../../core/debug/value.js';
 import type { DebugInvocation } from './types.js';
 
@@ -97,9 +98,12 @@ export function resolveInvocation(
         const hit = f.builtin
           ? resolved.get(f.builtin)
           : resolved.get(inputKey(`${p.name}.${f.name}`));
-        out[f.name] =
+        setOwnField(
+          out,
+          f.name,
           hit ??
-          (f.builtin ? builtinDefault(f.builtin, f.type, structs) : zeroValueOf(f.type, structs));
+            (f.builtin ? builtinDefault(f.builtin, f.type, structs) : zeroValueOf(f.type, structs)),
+        );
       }
       return out;
     }

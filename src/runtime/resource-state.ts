@@ -2,6 +2,7 @@ import type { Layout } from '../core/host-entry.js';
 import { readLane, readNumber } from '../core/host-entry/layout-reads.js';
 import { callDefault, type CallOwner } from '../core/owner.js';
 import { handleOf, ResidentArrayState } from '../core/resident.js';
+import { setOwnField } from '../core/own-field.js';
 import { type Range, type Region } from './region.js';
 
 interface Slot {
@@ -192,7 +193,27 @@ export function readValue(
     }
     case 'o': {
       const o = (proto === undefined ? {} : Object.create(proto)) as Record<string, unknown>;
-      for (const [name, off, fl] of l.f) o[name] = readValue(dv, at + off, fl, undefined, decode);
+      for (const [name, off, fl] of l.f)
+        setOwnField(o, name, readValue(dv, at + off, fl, undefined, decode));
+      return o;
+    }
+  }
+}
+
+export function rawOf(l: Layout, v: unknown): unknown {
+  switch (l.k) {
+    case 's':
+      return l.b === 1 ? (v === true ? 1 : 0) : l.m !== undefined ? l.m.indexOf(v as string) : v;
+    case 'v':
+      return Array.from(v as ArrayLike<unknown>, (x) => (l.b === 1 ? (x === true ? 1 : 0) : x));
+    case 'm':
+      return Array.from(v as ArrayLike<number>);
+    case 'a':
+      return Array.from(v as ArrayLike<unknown>, (x) => rawOf(l.e, x));
+    case 'o': {
+      const o: Record<string, unknown> = {};
+      for (const [name, , fl] of l.f)
+        setOwnField(o, name, rawOf(fl, (v as Record<string, unknown>)[name]));
       return o;
     }
   }

@@ -28,7 +28,7 @@ declare const xs: storage<array<Q>>;
 @fragment export function fs(i: location<0, u32, { interpolate: "flat" }>): vec4 {
   return vec4(xs[i].a, xs[i].v.z, xs[i].w.y, 1.)
 }`);
-    expect(text).toContain('uniform sampler2D xs;');
+    expect(text).toContain('uniform highp sampler2D xs;');
     expect(text).toContain('uint _cse2 = (i * 12u);');
     expect(text).toContain('uint _cse0 = (_cse2 + 4u);');
     expect(text).toContain('uint _cse1 = (_cse2 + 8u);');
@@ -45,7 +45,7 @@ declare const vf: storage<array<vec3>>;
   return vec4(f32(ids[i]) + f32(vs[i].y) + fl[i] + vf[i].z, 0., 0., 1.)
 }`);
     expect(text).toContain(
-      'uniform usampler2D ids;\n\nuniform isampler2D vs;\n\nuniform sampler2D fl;\n\nuniform sampler2D vf;',
+      'uniform usampler2D ids;\n\nuniform isampler2D vs;\n\nuniform highp sampler2D fl;\n\nuniform highp sampler2D vf;',
     );
     expect(text).toMatch(/\}\n\nuint _sfetchU\(usampler2D t, int i\) \{[^}]*\}\n\nint _sfetchI\(/u);
     expect(text).toContain('uint _cse2 = (uint(i) * 4u);');

@@ -196,23 +196,31 @@ let stash: f32 = 0.
       'pick(v.uv.x, k) > 0.5',
       'pick(k, k) > 0.5',
     ],
-    [
-      'a copy chain written against the order of its statements',
-      'export function chain(x: f32, y: f32): f32 { let a: f32 = y\n let b: f32 = y\n a = b\n b = x\n return a }',
-      'chain(v.uv.x, k) > 0.5',
-      'chain(k, k) > 0.5',
-    ],
-    [
-      'a local overwritten before the return',
-      'export function gate(x: f32, y: f32): f32 { let acc: f32 = x * 2.\n acc = y\n return acc }',
-      'gate(v.uv.x, k) > 0.5',
-      'gate(k, k) > 0.5',
-    ],
   ])('keeps a parameter that reaches the result through %s', (_what, helper, taken, left) => {
     const refused = refusals(sampleUnder(helper, taken));
     expect(refused).toHaveLength(1);
     expect(refused[0]).toContain('textureSample() is reached');
     expect(refusals(sampleUnder(helper, left))).toEqual([]);
+  });
+
+  // Why: Tint of Chromium accepts both, measured on 2026-12-22: a value that the return no longer
+  // reads does not reach it.
+  it.each([
+    [
+      'a copy chain that takes it after the return value is read',
+      'export function chain(x: f32, y: f32): f32 { let a: f32 = y\n let b: f32 = y\n a = b\n b = x\n return a }',
+      'chain(v.uv.x, k) > 0.5',
+      'chain(k, v.uv.x) > 0.5',
+    ],
+    [
+      'a local overwritten before the return',
+      'export function gate(x: f32, y: f32): f32 { let acc: f32 = x * 2.\n acc = y\n return acc }',
+      'gate(v.uv.x, k) > 0.5',
+      'gate(k, v.uv.x) > 0.5',
+    ],
+  ])('drops a parameter that reaches only %s', (_what, helper, taken, refused) => {
+    expect(refusals(sampleUnder(helper, taken))).toEqual([]);
+    expect(refusals(sampleUnder(helper, refused))).toHaveLength(1);
   });
 
   it.each([

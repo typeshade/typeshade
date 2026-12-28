@@ -1,5 +1,6 @@
 // Implements: Rule 4.1, Rule 4.8, Rule 6.6 (docs/language-design.md; traced in reqs/).
 
+import { declareMarkerRefusal } from './type-map/declare-marker.js';
 import { unsupportedTypeSyntax } from './type-map/unsupported-syntax.js';
 import { refusedTypesOf } from './type-map/refused-types.js';
 import { isBrandType, isShapeLiteral, shapeNameOf } from './type-map/shapes.js';
@@ -62,7 +63,6 @@ import {
   f32T,
   i32T,
   boolT,
-  matT,
   structT,
   arrayT,
   samplerT,
@@ -82,7 +82,7 @@ import {
   namespaceStructsOf,
 } from './type-map/namespace-structs.js';
 import { boundTypeArgument } from './generics.js';
-import { genericStructName, isGenericClass } from './generic-structs.js';
+import { namesGenericClass } from './generic-structs.js';
 import { TS_CODES, type TsCode } from './codes.js';
 import {
   declaredValueNamesOf,
@@ -106,9 +106,13 @@ export { aliasTargetsOf };
 import { isReadonlyArrayOperator } from './type-map/readonly-array.js';
 import { memoizedAlias, withAliasMemo } from './type-map/alias-memo.js';
 import { aliasTargetsOf } from './type-map/alias-targets.js';
+import { circularAliasSentence } from './type-map/circular-alias-sentence.js';
+import { mapGenericClass } from './type-map/generic-class.js';
 import { writtenName } from './written-context.js';
+import { matrixTypeOf } from './type-map/matrix.js';
 import { SCALAR_AND_VEC_MAP, authorTypeName } from './type-map/scalar-names.js';
 import { isIntegerWritten } from './integer-written.js';
+import { isLengthPosition } from './array-limits/length-name.js';
 import { arrayOfArguments } from './type-map/array-arguments.js';
 import { fileRunTable } from './source-file/run-state.js';
 
@@ -124,7 +128,7 @@ const MAT_SHAPE: Readonly<Record<string, readonly [2 | 3 | 4, 2 | 3 | 4]>> = Obj
 
 const spell = (t: ShaderType): string => authorTypeName(t) ?? typeKey(t);
 
-const HANDLE_MAP: Readonly<Record<string, ShaderType>> = {
+export const HANDLE_MAP: Readonly<Record<string, ShaderType>> = {
   sampler: samplerT,
   sampler_comparison: samplerComparisonT,
   texture_depth_2d: textureDepth2dT,
@@ -173,6 +177,7 @@ export const BUILTIN_TYPE_NAMES: readonly string[] = [
   'atomic',
   'override',
   'group',
+  'extern',
   ...Object.keys(ATTRIBUTE_TYPES),
 ];
 
@@ -223,7 +228,7 @@ const LIBRARY_TYPE_REMEDY: Readonly<Record<string, string>> = {
 };
 
 const libraryTypeMessage = (name: string): string => {
-  const remedy = LIBRARY_TYPE_REMEDY[name];
+  const remedy = Object.hasOwn(LIBRARY_TYPE_REMEDY, name) ? LIBRARY_TYPE_REMEDY[name] : undefined;
   const mistake = `"${name}" is not a shader type: the library declares it for TypeScript's own use.`;
   return remedy === undefined ? mistake : `${mistake} ${remedy}`;
 };
@@ -248,7 +253,7 @@ export function libraryNameSentence(
     return remedy === undefined ? mistake : `${mistake} ${remedy}`;
   }
   const what = as === 'value' ? 'value' : as === 'callee' ? 'function' : 'class';
-  const call = LIBRARY_OBJECTS[name];
+  const call = Object.hasOwn(LIBRARY_OBJECTS, name) ? LIBRARY_OBJECTS[name] : undefined;
   if (call !== undefined) {
     return `"${name}" is an object of functions, not a ${what}. Call one of them, ${call}.`;
   }
@@ -283,6 +288,7 @@ const GENERIC_TYPE_NAMES: ReadonlySet<string> = new Set([
   'workgroup',
   'override',
   'group',
+  'extern',
   ...Object.keys(ATTRIBUTE_TYPES),
 ]);
 
@@ -316,7 +322,7 @@ function mappedWhereWritten(generic: TypeReferenceNode, sourceFile: SourceFile):
     if (isNewExpression(outer)) return false;
     if (!isTypeReferenceNode(outer)) return true;
     const name = typeNameOf(outer) ?? dottedTypeName(outer.typeName);
-    if (isGenericClass(name, sourceFile)) return false;
+    if (namesGenericClass(outer, sourceFile)) return false;
     if (name === undefined || !MAPS_ITS_ARGUMENT.has(name)) return true;
     if (fileDeclaresType(outer, name, sourceFile)) return true;
   }
@@ -346,14 +352,7 @@ export function undeclaredTypeName(node: Node, sourceFile: SourceFile): Identifi
   let id: Node;
   let isClassBase = false;
   if (isTypeReferenceNode(node)) {
-    if (
-      isTypeReferenceNode(node.parent) &&
-      isIdentifier(node.parent.typeName) &&
-      node.parent.typeName.text === 'array' &&
-      node.parent.typeArguments?.[1] === node
-    ) {
-      return undefined;
-    }
+    if (isLengthPosition(node)) return undefined;
     id = node.typeName;
   } else if (isExpressionWithTypeArguments(node) && isHeritageClause(node.parent)) {
     id = node.expression;
@@ -485,24 +484,21 @@ function mapType(
       const bound = boundTypeArgument(name);
       if (bound !== undefined) return bound;
     }
-    if (name !== undefined && HANDLE_MAP[name]) {
+    if (name !== undefined && refusedTypesOf(sourceFile)?.has(name) === true) {
+      return undefined;
+    }
+    if (name !== undefined && Object.hasOwn(HANDLE_MAP, name)) {
       if (typeNode.typeArguments && typeNode.typeArguments.length > 0) {
         pushDiag(diagnostics, sourceFile, typeNode, `${name} takes no type argument.`);
         return undefined;
       }
       return HANDLE_MAP[name];
     }
-    const generic = name ?? dottedTypeName(typeNode.typeName);
-    if (generic !== undefined && isGenericClass(generic, sourceFile)) {
-      const instance = genericStructName(generic, typeNode.typeArguments, sourceFile);
-      if (instance !== undefined) return structT(instance);
-      if (typeNode.typeArguments?.some((a) => writesUndeclaredType(a, sourceFile))) {
-        return undefined;
-      }
-      return structT(generic);
-    }
-    if (name !== undefined && refusedTypesOf(sourceFile)?.has(name) === true) {
-      return undefined;
+    if (namesGenericClass(typeNode, sourceFile)) {
+      const written = name ?? dottedTypeName(typeNode.typeName)!;
+      return mapGenericClass(written, typeNode, sourceFile, diagnostics, (a, into) =>
+        mapType(a, sourceFile, into, resolving),
+      );
     }
     if (typeNode.typeArguments && typeNode.typeArguments.length > 0) {
       return mapGeneric(name, typeNode, sourceFile, diagnostics, resolving, sizeOverrides);
@@ -529,7 +525,7 @@ function mapType(
       );
       return undefined;
     }
-    const mapped = SCALAR_AND_VEC_MAP[name];
+    const mapped = lookupTypeName(name);
     if (mapped !== undefined) return mapped;
     const around = namespaceClassAround(typeNode, name);
     if (around !== undefined) return structT(around);
@@ -539,12 +535,11 @@ function mapType(
     if (alias !== undefined) {
       if (resolving?.has(name)) {
         const chain = [...resolving.values()];
-        const cycle = [...chain.slice(chain.indexOf(name)), name].join(' -> ');
         pushDiag(
           diagnostics,
           sourceFile,
           typeNode,
-          `Type alias "${name}" is defined in terms of itself (${cycle}), so it names no type.`,
+          circularAliasSentence([...chain.slice(chain.indexOf(name)), name]),
         );
         return undefined;
       }
@@ -869,15 +864,8 @@ function mapGeneric(
   if (name === 'uniform' || name === 'storage') {
     return mapType(args[0], sourceFile, diagnostics, resolving, sizeOverrides);
   }
-  if (name === 'group') {
-    diagnostics?.push(
-      makeDiagnostic(
-        sourceFile,
-        typeNode,
-        'group<G, T> marks a binding of a declare statement. It is not a type of a local variable, a parameter or a field.',
-        TS_CODES.UNKNOWN_TYPE,
-      ),
-    );
+  if (name === 'group' || (name === 'extern' && !fileDeclaresType(typeNode, name, sourceFile))) {
+    diagnostics?.push(declareMarkerRefusal(name, sourceFile, typeNode));
     return undefined;
   }
   if (name !== undefined && Object.hasOwn(ATTRIBUTE_TYPES, name)) {
@@ -921,7 +909,7 @@ function mapGeneric(
     pushDiag(diagnostics, sourceFile, typeNode, `${name}<T> T must be f32, i32, u32, or f64.`);
     return undefined;
   }
-  if (name !== undefined && TEXTURE_DIM[name]) {
+  if (name !== undefined && Object.hasOwn(TEXTURE_DIM, name)) {
     const dim = TEXTURE_DIM[name]!;
     const elemName = args[0] === undefined ? 'f32' : typeNameOfArg(args[0]);
     if (elemName !== 'f32' && elemName !== 'i32' && elemName !== 'u32') {
@@ -930,7 +918,7 @@ function mapGeneric(
     }
     return { kind: 'texture', dim, elem: elemName };
   }
-  if (name !== undefined && STORAGE_TEXTURE_DIM[name]) {
+  if (name !== undefined && Object.hasOwn(STORAGE_TEXTURE_DIM, name)) {
     return mapStorageTexture(
       name,
       STORAGE_TEXTURE_DIM[name]!,
@@ -940,38 +928,9 @@ function mapGeneric(
       diagnostics,
     );
   }
-  const matShape = name === undefined ? undefined : MAT_SHAPE[name];
+  const matShape = name && Object.hasOwn(MAT_SHAPE, name) ? MAT_SHAPE[name] : undefined;
   if (matShape !== undefined) {
-    const [cols, rows] = matShape;
-    const elemName = typeNameOfArg(args[0]);
-    if (elemName === 'u32' || elemName === 'i32' || elemName === 'bool') {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        typeNode,
-        `${name} is floating-point only (${name}<f32>). WGSL gives matCxR<T> only f32, f16 ` +
-          `and AbstractFloat (wgsl.txt:4621), and GLSL ES 3.00 has no integer matrix either.`,
-      );
-      return undefined;
-    }
-    if (elemName === 'f64') {
-      if (cols !== rows) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          typeNode,
-          `${name}<f64> has no emulated-double form: the fp64 pass carries a square matrix ` +
-            `of doubles only (mat2, mat3, mat4). Declare it ${name} and narrow, or use a ` +
-            `square shape.`,
-          TS_CODES.MAT_UNSUPPORTED,
-        );
-        return undefined;
-      }
-      return matT(cols, rows, 'f64');
-    }
-    if (elemName === 'f32' || elemName === undefined) return matT(cols, rows);
-    pushDiag(diagnostics, sourceFile, typeNode, `${name}<T> T must be f32 or f64.`);
-    return undefined;
+    return matrixTypeOf(name!, matShape, args[0], typeNode, sourceFile, diagnostics);
   }
   const base = undeclaredGenericBase(typeNode, sourceFile);
   if (base !== undefined) {
@@ -1103,7 +1062,7 @@ function pushDiag(
 }
 
 export function lookupTypeName(name: string): ShaderType | undefined {
-  return SCALAR_AND_VEC_MAP[name];
+  return Object.hasOwn(SCALAR_AND_VEC_MAP, name) ? SCALAR_AND_VEC_MAP[name] : undefined;
 }
 
 function mapRecord(

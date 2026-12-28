@@ -149,18 +149,19 @@ describe('unread private scalar self-stores', () => {
       update: { s: 'assignOp', target: ref('i', i32T), bop: '+', expr: lit(1, i32T) },
       body: [],
     };
+    const live: Stmt[] = [{ s: 'assign', target: ref('global', i32T), expr: lit(1, i32T) }];
     const roots: Stmt[] = [
       { s: 'return', expr: ref('dead', i32T) },
       {
         s: 'if',
         arms: [
-          { cond: compare, body: [] },
-          { cond: compare, body: [] },
+          { cond: compare, body: live },
+          { cond: compare, body: live },
         ],
-        elseBody: [],
+        elseBody: live,
       },
-      { s: 'switch', scrut: ref('dead', i32T), cases: [], defaultBody: [] },
-      header,
+      { s: 'switch', scrut: ref('dead', i32T), cases: [], defaultBody: live },
+      { ...header, body: live },
       {
         ...header,
         cond: { op: 'lit', type: boolT, value: false },

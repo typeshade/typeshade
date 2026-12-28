@@ -21,6 +21,16 @@ export const workgroupSizeAttr = (
   return `@workgroup_size(${extents.join(', ')})`;
 };
 
+const NAME_OR_NUMBER = /[\p{ID_Continue}$]+/gu;
+
+export const renameWorkgroupSizeNames = (
+  attr: string,
+  renames: ReadonlyMap<string, string>,
+): string =>
+  attr.replace(/(?<=@workgroup_size\().*(?=\))/u, (extents) =>
+    extents.replace(NAME_OR_NUMBER, (extent) => renames.get(extent) ?? extent),
+  );
+
 /** Normalize one to three workgroup extents to a {@link WorkgroupShape}, a missing `y` or `z`
  *  being 1. */
 export const toWorkgroupShape = (

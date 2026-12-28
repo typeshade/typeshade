@@ -1,4 +1,6 @@
+import { setDouble } from '../../core/fp64/host-words.js';
 import type { PackLayout } from '../../core/manifest-types.js';
+import { setOwnField } from '../../core/own-field.js';
 
 function readNumber(dv: DataView, at: number, type: string, lo = 4): number {
   switch (type) {
@@ -24,11 +26,8 @@ function writeNumber(dv: DataView, at: number, type: string, x: number, lo = 4):
     case 'u32':
       dv.setUint32(at, x >>> 0, true);
       return;
-    default: {
-      const hi = Math.fround(x);
-      dv.setFloat32(at, hi, true);
-      dv.setFloat32(at + lo, Math.fround(x - hi), true);
-    }
+    default:
+      setDouble(dv, at, at + lo, x);
   }
 }
 
@@ -57,7 +56,8 @@ export function decode(dv: DataView, at: number, layout: PackLayout, end: number
     }
     case 'struct': {
       const out: Record<string, unknown> = {};
-      for (const f of layout.fields) out[f.name] = decode(dv, at + f.offset, f.layout, end);
+      for (const f of layout.fields)
+        setOwnField(out, f.name, decode(dv, at + f.offset, f.layout, end));
       return out;
     }
   }

@@ -13,6 +13,7 @@ const VALUES = {
   f32: Math.fround,
   i32: (v: number): number => Math.trunc(v) | 0,
   u32: (v: number): number => Math.trunc(v) >>> 0,
+  select: (no: unknown, yes: unknown, when: boolean): unknown => (when ? yes : no),
 };
 
 export const fragmentProgram = (body: string, before = ''): string =>
@@ -22,16 +23,25 @@ export const fragmentProgram = (body: string, before = ''): string =>
   '@fragment export function fs(uv: location<0, vec2>): location<0, vec4> {\n' +
   '  return vec4(f(), 0., 0., 1.);\n}\n';
 
-export function typescriptValue(source: string, fn = 'f', args: readonly number[] = []): number {
+export function typescriptModule(
+  source: string,
+  shims: Readonly<Record<string, unknown>> = {},
+): Record<string, (...args: unknown[]) => unknown> {
   const js = withSharedApi((api) =>
     api.transpileModule(source, {
       compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
     }),
   ).outputText;
-  const exports: Record<string, HostFunction> = {};
-  new Function('exports', ...Object.keys(VALUES), js)(exports, ...Object.values(VALUES));
-  return exports[fn]!(...args);
+  const values = { ...VALUES, ...shims };
+  const exports: Record<string, (...args: unknown[]) => unknown> = {};
+  new Function(...Object.keys(values), `return (exports) => {${js}\n};`)(...Object.values(values))(
+    exports,
+  );
+  return exports;
 }
+
+export const typescriptValue = (source: string, fn = 'f', args: readonly number[] = []): number =>
+  typescriptModule(source)[fn]!(...args) as number;
 
 export function takesAsTypeScript(
   source: string,

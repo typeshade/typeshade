@@ -376,8 +376,8 @@ export function t(ii: i32): f32 {
 `;
   const writes = (name: string, type: string): string =>
     `"${name}" writes its parameter "c", the caller's object (c: ${type}), and ` +
-    `"callback_arg_0" is a parameter that holds a copy of its caller's value, which this ` +
-    `function cannot hand on as a place. Copy it into a let.`;
+    `an array method hands a copy of each element to a function that a name or a choice holds. ` +
+    `Write a for loop that calls the function.`;
   const cases: [string, 'class' | 'struct', string, string][] = [
     [
       'forEach of a held function, a class',
@@ -463,19 +463,19 @@ export function t(ii: i32): f32 {
   ${body}
 }
 `;
-    const writesLater = (name: string, slot: number): string =>
+    const writesLater = (name: string): string =>
       `"${name}" writes its parameter "c", the caller's object (c: C), and ` +
-      `"callback_arg_${String(slot)}" is a parameter that holds a copy of its caller's value, ` +
-      `which this function cannot hand on as a place. Copy it into a let.`;
-    const methods: [string, string, string, string, number][] = [
-      ['forEach', 'void', 'V', 'cs.forEach(CB); return total;', 0],
-      ['map', 'f32', 'E', 'return cs.map(CB)[0];', 0],
-      ['reduce', 'f32', 'R', 'return cs.reduce(CB, 0.);', 1],
-      ['some', 'boolean', 'B', 'return select(0., 1., cs.some(CB));', 0],
-      ['every', 'boolean', 'B', 'return select(0., 1., cs.every(CB));', 0],
-      ['findIndex', 'boolean', 'B', 'return f32(cs.findIndex(CB));', 0],
+      `an array method hands a copy of each element to a function that a name or a choice holds. ` +
+      `Write a for loop that calls the function.`;
+    const methods: [string, string, string, string][] = [
+      ['forEach', 'void', 'V', 'cs.forEach(CB); return total;'],
+      ['map', 'f32', 'E', 'return cs.map(CB)[0];'],
+      ['reduce', 'f32', 'R', 'return cs.reduce(CB, 0.);'],
+      ['some', 'boolean', 'B', 'return select(0., 1., cs.some(CB));'],
+      ['every', 'boolean', 'B', 'return select(0., 1., cs.every(CB));'],
+      ['findIndex', 'boolean', 'B', 'return f32(cs.findIndex(CB));'],
     ];
-    for (const [method, ret, suffix, call, slot] of methods) {
+    for (const [method, ret, suffix, call] of methods) {
       const params = method === 'reduce' ? '(acc: f32, c: C)' : '(c: C)';
       const type = `${params} => ${ret}`;
       const keep = `k${suffix}`;
@@ -493,7 +493,7 @@ export function t(ii: i32): f32 {
       ];
       for (const [label, body] of choices) {
         it(`${method}, ${label}`, () => {
-          bothRefuse(laterProgram(body), 'TS8073', writesLater(write, slot));
+          bothRefuse(laterProgram(body), 'TS8073', writesLater(write));
         });
       }
     }
@@ -502,6 +502,20 @@ export function t(ii: i32): f32 {
   it('a held callback that only reads its object parameter still runs', () => {
     bothTake(
       objectProgram('class', 'const q: (c: C) => void = keep; cs.forEach(q); return cs[0].x;'),
+    );
+  });
+});
+
+describe('a method handed as a function', () => {
+  it('says what its call refuses, though the argument is read more than once', () => {
+    bothRefuse(
+      `"use typeshade";
+class A { static go(n: i32): i32 { return n; } }
+function run(f: (n: f32) => f32): f32 { return f(1.); }
+export function t(): f32 { return run(A.go); }
+`,
+      'TS8003',
+      'Argument 1 of "A.go" type mismatch.',
     );
   });
 });

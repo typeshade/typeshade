@@ -3,9 +3,9 @@
 fn rings(cell: vec2<f32>) -> f32 {
   var level: f32 = 0.0;
   let _cse0 = length(cell);
-  level = select(level, (level + 1.0), (_cse0 < 0.15));
+  level = select(level, (level + 1.0), (_cse0 < 0.15000000596046448));
   level = select(level, (level + 1.0), (_cse0 < 0.25));
-  level = select(level, (level + 1.0), (_cse0 < 0.35));
+  level = select(level, (level + 1.0), (_cse0 < 0.3500000238418579));
   return (level / 3.0);
 }
 

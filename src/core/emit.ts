@@ -6,30 +6,26 @@
 // in `backend.ts`). Backends provide those fragments; they do NOT re-implement
 // the control-flow walk (no duplicated if/for/switch/return logic that can drift).
 
-import { withoutKernels } from './ir/kernels.js';
 import { UnsupportedFeatureError, type Backend } from './backend.js';
 import type { Expr, Stmt, ModuleDecl, ShaderType, FuncDecl } from './ir/index.js';
 import { stageOf } from './ir/index.js';
 import { eachExpr, eachStmtExpr } from './ir/visit.js';
 import { fragmentRequires, type EmitFragment } from './fragment.js';
 import { intrinsicNeedsAtomArgs } from './intrinsics.js';
-import { validate } from './passes/validate.js';
-import { assertCaps, assertBuiltins } from './passes/required-caps.js';
-import { lowerModule } from './passes/match-lower.js';
-import { selectComposite } from './passes/select-composite.js';
-import { lowerEmptyStructs } from './passes/empty-struct.js';
-import { settleConstExprs } from './passes/const-expr.js';
-import { fp64Lower, hoistGuardFetch, type Fp64Flavor } from './passes/fp64-lower.js';
-import { autoVars, optimizeAt, type OptLevel } from './passes/opt/index.js';
-import { specializeAndInline } from './passes/specialize-and-inline.js';
-import { restructureCalls } from './passes/restructure-calls.js';
-import { storageLoadReuse } from './passes/storage-load-reuse.js';
-import { spellExterns } from './passes/spell-externs.js';
-import { renameFunctions, renameTargetOf } from './passes/rename-predeclared.js';
+import type { Fp64Flavor } from './passes/fp64-lower.js';
+import type { EntryOwner } from './passes/const-lift.js';
+import { lowerWith } from './emit/lower.js';
+import { FP64_PASSES } from './passes/fp64-passes.js';
+import type { OptLevel } from './passes/opt/index.js';
+import { hostNameOf, isPlaceholder } from './host-spelling.js';
+import { renameTargetOf } from './passes/rename-predeclared.js';
 import { spellModule } from './passes/spell-names.js';
-import { assertHostOwnedSpellable, inheritSpellings, spellingsOf } from './spelling-plan.js';
+import { inheritSpellings, spellingsOf } from './spelling-plan.js';
 import { CPU_ONLY_IDS } from './cpu-only-ids.js';
 import { oncePerNeed } from './emit/once-per-need.js';
+import { applyTextPlugins, declaredModule, runIRPlugins } from './emit/plugins.js';
+import { integerCastOf } from './ir/cast-of.js';
+import type { StageSink } from './emit/lower-timed.js';
 
 const pad = (depth: number): string => '  '.repeat(depth);
 
@@ -187,10 +183,10 @@ function emitLeaf(
     case 'externref':
     case 'param':
     case 'varref':
-      // `overrideref` (X-GIS #923) emits as the bare name on BOTH backends — the WGSL
-      // `override` identifier and the GLSL `#define` macro share the declared name.
+      // `overrideref` (X-GIS #923) emits as the bare name on BOTH backends — the GLSL
+      // assembly names the constant that holds the `#define` in it first.
       // `externref` (X-GIS #1713) likewise: its per-target spelling was already resolved into
-      // `.name` by `spellExterns` during lowering, so the walk stays target-neutral.
+      // `.name` as a placeholder during lowering, which `hostNameOf` reads back.
       //
       // A parameter this target spells as a pointer is the one name that is not itself: the
       // body wrote `self_.pos`, and WGSL reads that through `(*self_).pos`. GLSL's `inout`
@@ -198,7 +194,7 @@ function emitLeaf(
       // there and this is the bare name on both targets as before.
       return pointerParams.has(e.name) && be.dereference !== undefined
         ? be.dereference(e.name)
-        : e.name;
+        : hostNameOf(e.name);
     case 'call': {
       // JavaScript Console API calls are host/debug effects. They intentionally have no target
       // source spelling yet: the GPU transport will instrument these same IR calls, while the
@@ -211,7 +207,7 @@ function emitLeaf(
         throw new Error(`typeshade/emit: "${e.fn}" is CPU-only and has no shader spelling`);
       }
       // A registry spelling that splices an argument into a tighter position — `mod`'s
-      // `/` operand, `pack4x8unorm`'s `.x` base — needs it as a PRIMARY: at the loose
+      // `/` operand, the operand of `~` — needs it as a PRIMARY: at the loose
       // argument precedence a minimally-parenthesized `a + b` re-associates inside the
       // template, changing the parse (X-GIS #2350). The registry declares which entries do
       // that; `base` is the same ATOM rendering `.field` / `[i]` already demand, and
@@ -248,14 +244,11 @@ function emitLeaf(
               }
               return be.reference!(base(arg));
             });
-      if (declaredFns.has(e.fn)) return `${e.fn}(${args.join(', ')})`;
+      if (declaredFns.has(e.fn) || isPlaceholder(e.fn))
+        return `${hostNameOf(e.fn)}(${args.join(', ')})`;
       // A float's conversion to an integer saturates in WGSL, and a target whose bare
       // conversion does not spells it through the backend (GLSL ES 3.00, Rule 11.12).
-      if (
-        (e.fn === 'i32' || e.fn === 'u32') &&
-        e.args.length === 1 &&
-        be.floatToInt !== undefined
-      ) {
+      if (integerCastOf(e) !== undefined && e.args.length === 1 && be.floatToInt !== undefined) {
         const settled = be.floatToInt(e.type, e.args[0]!.type, args[0]!);
         if (settled !== undefined) return settled;
       }
@@ -411,153 +404,22 @@ export function lowerForBackend(
   fp64Flavor?: Fp64Flavor,
   onStage?: StageSink,
 ): ModuleDecl {
-  // A kernel function runs on the host's side of the call (Rule 8.22): no target emits it. The
-  // spelling plan (Proposal 0070) is the plan of this kernel-free module, and every module the
-  // lowering derives from it inherits that plan, so the writers and the records read one answer.
-  const authored = inheritSpellings(withoutKernels(m), m);
-  // The host names a host-owned binding and its struct, so the plan never renames them: one the
-  // target cannot spell is refused here, with a clear error (Rule 3.2, Proposal 0070, Q3).
-  const target = renameTargetOf(be.id);
-  if (target !== undefined) assertHostOwnedSpellable(authored, target);
-  return inheritSpellings(lowerFrom(authored, be, level, fp64Flavor, onStage), authored);
+  return lowerWithEntries(m, be, 'module', level, fp64Flavor, onStage);
 }
 
-/** `lowerForBackend`'s body for a module with no kernel function: `authored` is the module the
- *  spelling plan belongs to. */
-function lowerFrom(
-  authored: ModuleDecl,
-  be: Backend,
-  level: OptLevel | undefined,
-  fp64Flavor: Fp64Flavor | undefined,
-  onStage: StageSink | undefined,
-): ModuleDecl {
-  let m = authored;
-  // A function the module declares under a name its target predeclares is emitted under another,
-  // and each call through it with it (Rule 9.5, change 0029). First of every pass, so that from
-  // here a call's name says whether it reaches the declaration or the builtin. The names come from
-  // the plan (Proposal 0070).
-  const renameFor = renameTargetOf(be.id);
-  if (renameFor !== undefined) m = renameFunctions(m, spellingsOf(authored)[renameFor].funcs);
-  // Profiling (X-GIS #2449) times the stages HERE rather than in a parallel copy of this list,
-  // because a profiler that re-derives the pipeline measures whatever it drifted into. The
-  // production path passes no sink and takes the untimed branch below.
-  if (onStage !== undefined) return lowerTimed(m, authored, be, level, fp64Flavor, onStage);
-  // Validate the AUTHORED module before any lowering (the rules reason about the
-  // pre-lower shape — e.g. matchExpr chains, placeholder swap sites).
-  validate(m);
-  assertCaps(be, m); // principled fail-closed gate
-  assertBuiltins(be, m); // …and its builtin-vocabulary twin (X-GIS #1672)
-  // matchExpr→{var slot, Stmt.switch} lowering first so the rest of the emitter stays
-  // matchExpr-unaware (identity for modules with no matchExpr); fp64Lower then rewrites
-  // every f64 into vec2<f32> + df64_* calls (identity for modules with no f64) — HERE,
-  // before the per-function optimizer, so every backend lowers identically and that optimizer only
-  // sees ordinary vec2/f32 IR plus opaque df64_* calls. Auto-cache (cse, in the
-  // WGSL backend's optimize) then hoists any input-only subexpression reused ≥2x into one
-  // shared `let`, so authors write plain inline expressions and the reuse is bound for them.
-  // `level` overrides the backend's default optimizer tier (used by the measurement A/B and
-  // debug emit); omitted → the backend's own `optimize` (= O2 fixpoint), the production path.
-  // A conditional on a struct or a fixed-length array has no operator on EITHER target, so the
-  // rewrite into a helper function is neutral and runs here rather than in a backend (#113).
-  // O2 first specializes calls at module scope while authored aggregate types remain
-  // visible. Its generated helpers then follow the same fp64 and ABI lowerings.
-  const pre = inheritSpellings(
-    spellExterns(
-      lowerEmptyStructs(
-        selectComposite(
-          fp64Lower(
-            level === undefined || level === 'O2'
-              ? storageLoadReuse(restructureCalls(specializeAndInline(lowerModule(autoVars(m)))))
-              : lowerModule(autoVars(m)),
-            fp64Flavor ? { flavor: fp64Flavor } : undefined,
-          ),
-        ),
-      ),
-      be,
-    ),
-    authored,
-  );
-  // The target's own LOWERINGS, before EITHER optimizer tier: a lowering makes the module
-  // the target accepts and cannot be skipped by asking for a different optimization level.
-  const lowered = be.preOptimize === undefined ? pre : be.preOptimize(pre);
-  // The fp64 guard is read once per function AFTER the optimizer (fp64-lower's "The guard"),
-  // so a df64 call over loop-invariant operands stays input-only while the optimizer runs.
-  // Identity for a module that never fetches the guard. Before it, after every tier, O0
-  // included: a constant expression the target would refuse to evaluate is given its value
-  // at run time, whether the author's constants made it or the optimizer's (#368).
-  const optimized = hoistGuardFetch(
-    settleConstExprs(level === undefined ? be.optimize(lowered) : optimizeAt(lowered, level)),
-  );
-  // After every tier, so a target whose spelling needs a shape the IR does not carry gets it
-  // whichever optimizer ran. Identity for a backend that declares none.
-  return be.postLower === undefined ? optimized : be.postLower(optimized);
-}
+export type { StageSink } from './emit/lower-timed.js';
 
-/** Called once per pre-emit stage when profiling (X-GIS #2449). */
-export type StageSink = (stage: string, ms: number) => void;
-
-/** `performance.now()` where it exists, else a coarser fallback — the package declares no
- *  ambient lib types, so this reads through globalThis. */
-const nowMs = (): number => {
-  const perf = (globalThis as { performance?: { now(): number } }).performance;
-  return perf ? perf.now() : Date.now();
-};
-
-/** `lowerForBackend`'s body with a stopwatch around each stage. It must stay step-for-step
- *  identical to the branch above — `profileEmit` asserts the two produce `irEqual` modules,
- *  so a stage added to one and not the other fails a test rather than silently mis-attributing
- *  the time. */
-function lowerTimed(
+export function lowerWithEntries(
   m: ModuleDecl,
-  authored: ModuleDecl,
   be: Backend,
-  level: OptLevel | undefined,
-  fp64Flavor: Fp64Flavor | undefined,
-  onStage: StageSink,
+  entries: EntryOwner,
+  level?: OptLevel,
+  fp64Flavor?: Fp64Flavor,
+  onStage?: StageSink,
 ): ModuleDecl {
-  const step = <T>(name: string, run: () => T): T => {
-    const t0 = nowMs();
-    const out = run();
-    onStage(name, nowMs() - t0);
-    return out;
-  };
-  step('validate', () => validate(m));
-  step('assertCaps', () => assertCaps(be, m));
-  step('assertBuiltins', () => assertBuiltins(be, m));
-  const av = step('autoVars', () => autoVars(m));
-  const lm = step('lowerModule', () => lowerModule(av));
-  const specialized = step('specializeCalls', () =>
-    level === undefined || level === 'O2' ? specializeAndInline(lm) : lm,
-  );
-  const restructured = step('restructureCalls', () =>
-    level === undefined || level === 'O2' ? restructureCalls(specialized) : specialized,
-  );
-  const cached = step('storageLoadReuse', () =>
-    level === undefined || level === 'O2' ? storageLoadReuse(restructured) : restructured,
-  );
-  const f64 = step('fp64Lower', () =>
-    fp64Lower(cached, fp64Flavor ? { flavor: fp64Flavor } : undefined),
-  );
-  const composite = step('selectComposite', () => selectComposite(f64));
-  const empty = step('lowerEmptyStructs', () => lowerEmptyStructs(composite));
-  const pre = inheritSpellings(
-    step('spellExterns', () => spellExterns(empty, be)),
-    authored,
-  );
-  const lowered = step('preOptimize', () =>
-    be.preOptimize === undefined ? pre : be.preOptimize(pre),
-  );
-  const optimized = step('optimize', () =>
-    level === undefined ? be.optimize(lowered) : optimizeAt(lowered, level),
-  );
-  const settled = step('settleConstExprs', () => settleConstExprs(optimized));
-  const guarded = step('hoistGuardFetch', () => hoistGuardFetch(settled));
-  return step('postLower', () => (be.postLower === undefined ? guarded : be.postLower(guarded)));
+  return lowerWith(FP64_PASSES, m, be, entries, level, fp64Flavor, onStage);
 }
 
-/** Assemble an ALREADY-lowered module into a target string: the declaration assembly
- *  (consts → structs → bindings → funcs, only non-empty sections), joined `\n\n` with a
- *  trailing newline. Split out of `emitModule` so the string and the reflection can be
- *  derived from the SAME lowered module (see `emitModuleWithReflection`). */
 let declaredFns: ReadonlySet<string> = new Set();
 
 /** The module's own function names that a call in it actually RESOLVES to — a declared name
@@ -700,7 +562,8 @@ function assembleParts(lowered: ModuleDecl, be: Backend, parens: ParenMode = 'fu
  *
  *  The hooks fire in stages across all plugins: every plugin's `transformIR` runs, in `plugins`
  *  order, before the module is assembled; then every plugin's `transformText` runs, in
- *  `plugins` order, on the assembled string.
+ *  `plugins` order, on the assembled string. Between the two, `minify` alone has one more step of
+ *  its own, which rewrites the module that every `transformIR` left.
  *
  *  @example
  *  ```ts
@@ -761,21 +624,6 @@ export interface EmitOptions {
   readonly fp64Flavor?: Fp64Flavor | undefined;
 }
 
-/** Fold every plugin's `transformIR` over the lowered module, in `plugins`
- *  order. Shared by the WGSL driver below and the GLSL backend's own assembly. */
-export function applyIRPlugins(lowered: ModuleDecl, opts?: EmitOptions): ModuleDecl {
-  let m = lowered;
-  for (const p of opts?.plugins ?? []) if (p.transformIR) m = p.transformIR(m);
-  return m;
-}
-
-/** Fold every plugin's `transformText` over the emitted string, in `plugins` order. */
-export function applyTextPlugins(code: string, opts?: EmitOptions): string {
-  let c = code;
-  for (const p of opts?.plugins ?? []) if (p.transformText) c = p.transformText(c);
-  return c;
-}
-
 /** The backend's directive header, ready to PREPEND (X-GIS #1670). `modulePreamble` returns
  *  bare directive lines with no trailing separator (backend.ts — one contract for every
  *  target); this driver's slot puts a blank line between them and the first declaration,
@@ -790,7 +638,7 @@ function directiveHeader(be: Backend, m: ModuleDecl): string {
  *  declaration assembly (consts → structs → bindings → funcs, only non-empty sections),
  *  joined `\n\n` with a trailing newline. Each backend's public module entry
  *  (`emitModule` for WGSL) routes through here, so the assembly lives once.
- *  `opts.plugins` run staged around the assembly (all transformIR, then all transformText).
+ *  `opts.plugins` run staged around the assembly: all transformIR, `minify`'s step, all transformText.
  *
  *  `level` runs the optimizer at that named tier, as {@link emitModuleAt} does, with `opts` as well:
  *  the one call the manifest's emit options (`packModule(m, { emit })`, Rule 11.10) need, since the
@@ -816,11 +664,17 @@ export function emitModuleLowered(
   // caps (m.enables) — the lowering passes rebuild the module object and do not carry
   // it — and prepended to the assembled declarations. '' for enables-free modules, so
   // their emit stays byte-identical.
-  return {
-    code:
-      directiveHeader(be, m) + applyTextPlugins(assembleLowered(lowered, be, opts?.parens), opts),
-    lowered,
-  };
+  return { code: textOf(lowered, m, be, opts), lowered };
+}
+
+export function textOf(
+  lowered: ModuleDecl,
+  m: ModuleDecl,
+  be: Backend,
+  opts?: EmitOptions,
+): string {
+  const text = assembleLowered(declaredModule(lowered, opts), be, opts?.parens);
+  return directiveHeader(be, m) + applyTextPlugins(text, opts);
 }
 
 export function loweredWithPlugins(
@@ -830,7 +684,13 @@ export function loweredWithPlugins(
   level?: OptLevel,
 ): ModuleDecl {
   const authoredLowered = lowerForBackend(m, be, level, opts?.fp64Flavor);
-  return inheritSpellings(applyIRPlugins(authoredLowered, opts), authoredLowered);
+  return inheritSpellings(
+    runIRPlugins(authoredLowered, opts, {
+      target: be.id,
+      fragment: false,
+    }),
+    authoredLowered,
+  );
 }
 
 /** Emit a ModuleDecl as a header-less FRAGMENT for `be` (X-GIS #1711) — the declaration
@@ -851,10 +711,16 @@ export function emitModuleFragment(
   be: Backend,
   opts?: EmitOptions & { entryPoints?: boolean },
 ): EmitFragment {
-  const authoredLowered = lowerForBackend(m, be, undefined, opts?.fp64Flavor);
+  const authoredLowered = lowerWithEntries(m, be, 'host', undefined, opts?.fp64Flavor);
   // `declares` names what the text declares, so it reads the spelled module (Proposal 0070, C3).
   const lowered = spelledFor(
-    inheritSpellings(applyIRPlugins(authoredLowered, opts), authoredLowered),
+    inheritSpellings(
+      runIRPlugins(authoredLowered, opts, {
+        target: be.id,
+        fragment: true,
+      }),
+      authoredLowered,
+    ),
     be,
   );
   const entries = lowered.funcs.filter((f) => stageOf(f) !== undefined);
@@ -874,7 +740,7 @@ export function emitModuleFragment(
       overrides: (lowered.overrides ?? []).map((o) => o.name),
       entryPoints: entries.map((f) => f.name),
     },
-    requires: fragmentRequires(lowered, kept, be.id === 'wgsl' ? 'wgsl' : 'glsl'),
+    requires: fragmentRequires(lowered, kept),
   };
 }
 

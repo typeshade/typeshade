@@ -74,9 +74,6 @@ export interface ComparisonTexts {
     vectorParam(type: string): string;
     scalarParam(scalarType: string): string;
     broadcastResult(which: Extremum, type: string): string;
-    wideFirst(type: string): string;
-    wideSecond(type: string): string;
-    wideResult(which: Extremum, type: string): string;
     readonly wideScalarParam: string;
     readonly elementType: string;
     readonly arrayParam: string;
@@ -114,8 +111,8 @@ export interface GeometryTexts {
   transposeResult(columns: string, rows: string): string;
   wideTransposeParam(size: string): string;
   wideTransposeResult(size: string): string;
-  determinantParam(size: string): string;
-  readonly determinantResult: string;
+  determinantParam(type: string): string;
+  determinantResult(element: 'f32' | 'f64'): string;
 }
 
 export interface LengthTexts {

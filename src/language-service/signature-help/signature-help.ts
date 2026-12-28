@@ -8,8 +8,13 @@ import {
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
 import { SignatureKind } from 'typescript/sync';
-import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
+import { normalizeSourcePath } from '../../compiler/ts/specifier.js';
 import { STAGE_CALLEES } from '../../compiler/ts/stage-call.js';
+import { genericCallAt, genericSignature, type GenericCall } from '../hover/generic-call.js';
+import { siteKey } from '../references/symbol-references.js';
+import { isRefusedCall } from '../hover/call-types.js';
+import { parameterText } from '../hover/forms.js';
+import type { DocumentAnalysisEntry } from '../service/document-analyses.js';
 import type { ProgramView } from '../session/program-view.js';
 import type { TypeshadeSignatureHelp } from '../types.js';
 import { activeSignatureIndex } from './active-signature.js';
@@ -68,12 +73,35 @@ function helpFrom(
   };
 }
 
+function instantiated(
+  view: ProgramView,
+  candidate: SignatureCandidate,
+  name: string,
+  found: GenericCall,
+): SignatureCandidate {
+  const declaration = candidate.signature.declaration?.resolve(view.project);
+  if (declaration === undefined || siteKey(declaration) !== siteKey(found.declaration)) {
+    return candidate;
+  }
+  return {
+    ...candidate,
+    label: `${name}${genericSignature(found)}`,
+    parameters: candidate.parameters.map((parameter, i) => ({
+      ...parameter,
+      label:
+        found.parameters[i] === undefined ? parameter.label : parameterText(found.parameters[i]!),
+    })),
+  };
+}
+
 function argumentHelp(
   view: ProgramView,
   list: ArgumentsAt,
-  analysis: CompileTsSourceResult | undefined,
+  uri: string,
+  entry: DocumentAnalysisEntry | undefined,
 ): TypeshadeSignatureHelp | undefined {
   const { invocation, argumentIndex, argumentCount } = list;
+  const analysis = entry?.analysis;
   if (isStageCall(view, invocation)) return undefined;
   if (isCallExpression(invocation)) {
     const attribute = attributeCallName(view, invocation);
@@ -93,9 +121,18 @@ function argumentHelp(
   const resolvedTarget = (resolved.getTarget() ?? resolved).id;
   const callee = checker.getSymbolAtLocation(calleeNameNode(invocation));
   const name = callee?.name ?? '';
+  const refused =
+    entry !== undefined &&
+    isCallExpression(invocation) &&
+    isRefusedCall(entry.analysis, invocation.getSourceFile(), normalizeSourcePath(uri), invocation);
   const candidates = () =>
     declared.map((signature) =>
-      candidateOf(view, signature.id === resolvedTarget ? resolved : signature, name, invocation),
+      candidateOf(
+        view,
+        !refused && signature.id === resolvedTarget ? resolved : signature,
+        name,
+        invocation,
+      ),
     );
   const builtin =
     callee === undefined ||
@@ -108,10 +145,28 @@ function argumentHelp(
           symbol: callee,
           argumentIndex,
           argumentCount,
+          refused,
           selectedIndex: () => activeSignatureIndex(candidates(), resolved, argumentCount),
         });
   if (builtin !== undefined) return builtin;
-  const all = candidates();
+  const generic =
+    entry === undefined || !isCallExpression(invocation)
+      ? undefined
+      : genericCallAt(
+          {
+            view,
+            sourceFile: invocation.getSourceFile(),
+            analysis: entry.analysis,
+            uri: normalizeSourcePath(uri),
+            tree: entry.tree,
+          },
+          invocation,
+        );
+  const found = candidates();
+  const all =
+    generic === undefined
+      ? found
+      : found.map((candidate) => instantiated(view, candidate, name, generic));
   return helpFrom(all, activeSignatureIndex(all, resolved, argumentCount), argumentIndex);
 }
 
@@ -119,12 +174,12 @@ export function getSignatureHelp(
   view: ProgramView,
   uri: string,
   offset: number,
-  analysis?: CompileTsSourceResult,
+  entry?: DocumentAnalysisEntry,
 ): TypeshadeSignatureHelp | undefined {
   const sourceFile = view.sourceFile(uri);
   const list = sourceFile === undefined ? undefined : argumentListAt(sourceFile, offset);
   if (list === undefined) return undefined;
   if (list.kind === 'typeArguments') return typeArgumentHelp(view, list);
   if (list.kind === 'contextual') return contextualHelp(view, list);
-  return argumentHelp(view, list, analysis);
+  return argumentHelp(view, list, uri, entry);
 }

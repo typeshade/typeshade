@@ -125,6 +125,18 @@ describe('the type a remedy spells is the one an author writes', () => {
       names: 'declare const dv: storage<array<vec2f64>, "read_write">',
     },
     {
+      what: 'a lane of a vector of doubles',
+      decl: 'declare const dv: storage<array<vec2f64>, "read">',
+      body: 'dv[gid.x].x = 1.',
+      names: 'declare const dv: storage<array<vec2f64>, "read_write">',
+    },
+    {
+      what: 'a column of a matrix of doubles',
+      decl: 'declare const md: storage<mat3<f64>, "read">',
+      body: 'md[0] = vec3f64(1., 2., 3.)',
+      names: 'declare const md: storage<mat3x3<f64>, "read_write">',
+    },
+    {
       what: 'a struct',
       decl: 'declare const p: storage<Params, "read">',
       body: 'p.scale = 1.',
@@ -234,6 +246,21 @@ declare const acc: storage<Acc, "read">;
       what: 'declare let on a uniform binding',
       site: 'bindings.ts fromType, the keyword arm',
       program: write('declare let gain: uniform<f32>', 'let n = gain * 2.'),
+    },
+    {
+      what: 'declare let on a global of the host',
+      site: 'host-functions/global-signature.ts, the keyword arm',
+      program: write('declare let gain: extern<f32>', 'let n = gain * 2.'),
+    },
+    {
+      what: 'a bind group on a global of the host',
+      site: 'bindings.ts, the group arm of a global of the host',
+      program: write('declare const gain: group<1, extern<f32>>', 'let n = gain * 2.'),
+    },
+    {
+      what: 'a wrapper inside extern<T>',
+      site: 'host-functions/global-signature.ts, the wrapper arm',
+      program: write('declare const gain: extern<uniform<f32>>', 'let n = gain * 2.'),
     },
     {
       what: 'a call-form storage binding declared let',
@@ -423,18 +450,11 @@ describe('a refusal names no line when it could not make the line good', () => {
     says: readonly string[];
   }[] = [
     {
-      what: 'an f64 matrix, which no access mode makes indexable',
-      read: 'declare const md: storage<mat3<f64>>',
-      writable: 'declare const md: storage<mat3<f64>, "read_write">',
-      body: 'md[0] = vec3f64(f64(1.), f64(2.), f64(3.))',
-      says: ['TS8003 Cannot index mat3x3<f64>.'],
-    },
-    {
       what: 'a matrix with no emulated-double form, recovered',
       read: 'declare const mnd: storage<mat2x3<f64>, "read">',
       writable: 'declare const mnd: storage<mat2x3<f64>, "read_write">',
       body: 'mnd[0] = vec3f64(f64(1.), f64(2.), f64(3.))',
-      says: ['TS8027 mat2x3<f64> has no emulated-double form'],
+      says: ['TS8027 mat2x3<f64> is not supported yet: a matrix of doubles is square'],
     },
     {
       what: 'an array of an unknown element type, recovered',
@@ -445,13 +465,6 @@ describe('a refusal names no line when it could not make the line good', () => {
         'TS8002 Unknown type "vec2h"',
         'TS8004 Unknown function "vec2h". Did you mean "vec2"?',
       ],
-    },
-    {
-      what: 'a lane of an emulated-double vector, which is a read on either mode',
-      read: 'declare const dv: storage<array<vec2f64>>',
-      writable: 'declare const dv: storage<array<vec2f64>, "read_write">',
-      body: 'dv[0].x = f64(1.)',
-      says: ['TS8018 Cannot assign to the lane ".x" of a vec2f64'],
     },
     {
       what: 'a swizzle that names a component twice',
@@ -477,7 +490,7 @@ describe('a refusal names no line when it could not make the line good', () => {
       what: 'a matrix with no emulated-double form',
       decl: 'declare const mnd: storage<mat2x3<f64>, "read">',
       body: 'mnd = mat2x3(vec3(1.), vec3(2.))',
-      first: 'TS8027 mat2x3<f64> has no emulated-double form',
+      first: 'TS8027 mat2x3<f64> is not supported yet: a matrix of doubles is square',
     },
     {
       what: 'a scalar this surface does not have',
@@ -529,9 +542,9 @@ describe('every refusal that names a line is pinned above', () => {
     },
     {
       file: 'bindings.ts',
-      sites: 3,
-      lines: 3,
-      note: 'the keyword arm of the declare form, the atomic arm and the handle arm',
+      sites: 4,
+      lines: 4,
+      note: 'the keyword arm of the declare form, the atomic arm, the handle arm and the bind group on a global of the host (change 0209)',
     },
     {
       file: 'bindings/from-call.ts',
@@ -569,7 +582,7 @@ describe('every refusal that names a line is pinned above', () => {
       lines: 0,
       note: 'quotes a payload-bearing optional type, `T | null` or `T | undefined`, for an absent-only type: a type, not a declaration (changes 0088, 0098)',
     },
-    { file: 'structs/property-member.ts', sites: 3, lines: 0, note: 'quotes a member shape' },
+    { file: 'structs/property-member.ts', sites: 2, lines: 0, note: 'quotes a member shape' },
     { file: 'structs/abstract-checks.ts', sites: 1, lines: 0, note: 'quotes a member shape' },
     {
       file: 'lower/counter-reading.ts',
@@ -595,7 +608,12 @@ describe('every refusal that names a line is pinned above', () => {
       lines: 0,
       note: 'two refusals say a body cannot `write "this"`, which is prose and names nothing to write',
     },
-    { file: 'lower/array-methods.ts', sites: 1, lines: 0, note: 'a captured name to write (0079)' },
+    {
+      file: 'lower/array-methods/written-receiver.ts',
+      sites: 1,
+      lines: 0,
+      note: 'a captured name to write (0079)',
+    },
     { file: 'lower/array-methods/value-refusals.ts', sites: 1, lines: 0, note: 'a findIndex call' },
     { file: 'lower/class-access/super-access.ts', sites: 2, lines: 0, note: 'a member access' },
     { file: 'lower/static-field-access.ts', sites: 1, lines: 0, note: 'a member access to write' },
@@ -611,14 +629,43 @@ describe('every refusal that names a line is pinned above', () => {
       lines: 0,
       note: 'quotes a paired return-expression edit around a newline; it is no complete declaration to replace',
     },
-    { file: 'lower/function-signature.ts', sites: 1, lines: 0, note: 'a parameter type left open' },
+    {
+      file: 'lower/function-signature.ts',
+      sites: 1,
+      lines: 0,
+      note: 'a parameter type left open',
+    },
+    {
+      file: 'host-functions/needs-body.ts',
+      sites: 1,
+      lines: 0,
+      note: 'the `declare function f(…)` head with its parameters and result left open (change 0209)',
+    },
+    {
+      file: 'host-functions/global-signature.ts',
+      sites: 2,
+      lines: 2,
+      note: 'declare let on a global of the host and a wrapper inside extern<T> name the declare const line (change 0209)',
+    },
+    {
+      file: 'host-functions/host-signature.ts',
+      sites: 1,
+      lines: 0,
+      note: 'the `declare function f(…): T` shape with its parameters and result left open (change 0209)',
+    },
     { file: 'lower/function-signature/parameters.ts', sites: 3, lines: 0, note: 'shapes' },
+    {
+      file: 'lower/function-signature/pattern-default.ts',
+      sites: 1,
+      lines: 0,
+      note: 'names two edits, an optional parameter `z?: f32` and a first statement of the body: neither is a declaration of the program; `parameter-destructuring-refusals.test.ts` applies both and holds the result to compile clean in both halves with its value',
+    },
     { file: 'lower/function-signature/stage.ts', sites: 1, lines: 0, note: 'an attribute edit' },
     {
       file: 'lower/expression/kindless-division.ts',
-      sites: 3,
+      sites: 4,
       lines: 0,
-      note: "names `u32(0xF0000000) >> 28` for a `>>` over a written number only a u32 holds whose u32 and TypeScript readings differ: an expression, not a declaration; `use-inference.test.ts` applies it and holds the result to compile clean in both halves with the u32 value (issue 1261, the owner's decision of 2026-11-11). The second names the edit for a `/` of a tree of written integers whose quotient is no integer (verdict 4 of THE RULE in `lit-coerce.ts`): `f32(1 | 2) / 2`, or `i32(1 << 3) / 3` beside an integer peer; `use-inference.test.ts` applies each and holds it to compile clean in both halves (D-b). The third names the one edit that chooses the division of a tree whose operand no integer type holds, `f32(4294967296)/3`, where the module's edits do not compile together (the owner's decision of 2026-11-12); `use-inference.test.ts` applies it and holds that the refusal is gone and no error is added in both halves.",
+      note: "names `u32(0xF0000000) >> 28` for a `>>` over a written number only a u32 holds whose u32 and TypeScript readings differ: an expression, not a declaration; `use-inference.test.ts` applies it and holds the result to compile clean in both halves with the u32 value (issue 1261, the owner's decision of 2026-11-11). The second names the edit for a `/` of a tree of written integers whose quotient is no integer (verdict 4 of THE RULE in `lit-coerce.ts`): `f32(1 | 2) / 2`, or `i32(1 << 3) / 3` beside an integer peer; `use-inference.test.ts` applies each and holds it to compile clean in both halves (D-b). The third names the one edit that chooses the division of a tree whose operand no integer type holds, `f32(4294967296)/3`, where the module's edits do not compile together (the owner's decision of 2026-11-12); `use-inference.test.ts` applies it and holds that the refusal is gone and no error is added in both halves. The fourth names the comparison of the quotient beside a typed integer in f32, `f32(5 | 0) / 2 > f32(ii)`, an expression; `issue-2603-typed-comparison-edit.test.ts` applies it in both halves (the owner's decision of 2026-12-22).",
     },
     {
       file: 'lower/function-types.ts',
@@ -634,9 +681,15 @@ describe('every refusal that names a line is pinned above', () => {
     },
     {
       file: 'abstract-const.ts',
-      sites: 3,
+      sites: 2,
       lines: 0,
-      note: 'names one edit for a `/` that reaches a constant of no fixed type, built from the source of the `/`: the constant declared with the type the position asks, or the `/` with each value converted; the author chooses which division is meant, so no case pastes it mechanically here; `abstract-const.test.ts` applies each edit and holds the result to compile clean in both halves (change 0134). The second names the edit for a `/` over a bitwise expression of written integers, `f32(1 | 2) / 2` or the declaration with its type for a `/=`; `use-inference.test.ts` applies each and holds it to compile clean in both halves (issue 1261, D-b). The third names `f32(…)` around a tree of written integers in a position that takes an `f32` (`Write \"f32(K)\" for the float value.`, E3 of 2026-11-13); the module\'s check verifies it, and `ts-syntax.test.ts` and `use-inference.test.ts` apply it in both halves',
+      note: 'names one edit for a `/` that reaches a constant of no fixed type, built from the source of the `/`: the constant declared with the type the position asks, or the `/` with each value converted; the author chooses which division is meant, so no case pastes it mechanically here; `abstract-const.test.ts` applies each edit and holds the result to compile clean in both halves (change 0134). The second names the edit for a `/` over a bitwise expression of written integers, `f32(1 | 2) / 2` or the declaration with its type for a `/=`; `use-inference.test.ts` applies each and holds it to compile clean in both halves (issue 1261, D-b)',
+    },
+    {
+      file: 'abstract-const/message-edits.ts',
+      sites: 1,
+      lines: 0,
+      note: 'names `f32(…)` around a tree of written integers in a position that takes an `f32` (`Write "f32(K)" for the float value.`, E3 of 2026-11-13); the module\'s check verifies it, and `ts-syntax.test.ts` and `use-inference.test.ts` apply it in both halves',
     },
     {
       file: 'abstract-const/edit-patterns.ts',
@@ -649,6 +702,24 @@ describe('every refusal that names a line is pinned above', () => {
       sites: 2,
       lines: 0,
       note: "names the edit of a value whose u32 bits and TypeScript value differ (the owner's decision of 2026-11-12, D2, and change 0202): `u32(x)` or `i32(x)`, an expression, or the declaration or store of the variable with that conversion, `let a = u32(3000000000|0)`; the module's check verifies each with the other edits (Amendment A6), and `use-inference.test.ts`, `written-type-two-readings.test.ts` and the differential test apply each and hold the result to compile clean in both halves",
+    },
+    {
+      file: 'lower/class-methods/early-fields.ts',
+      sites: 1,
+      lines: 0,
+      note: 'names the head of the method that replaces a field holding a function, `v(…) { … }`, with its parameters and its body left open: a head and no whole member; `constructor-overrides.test.ts` holds an override written as a method to its value in both halves (#3101)',
+    },
+    {
+      file: 'lower/class-methods/unready-functions.ts',
+      sites: 1,
+      lines: 0,
+      note: 'names the head of the method that replaces a field holding a function, `f(…) { … }`, as `early-fields.ts` does; `mixins-construction.test.ts` holds the program with the methods to its value in both halves (#3237)',
+    },
+    {
+      file: 'lower/class-methods/redeclared-fields.ts',
+      sites: 1,
+      lines: 0,
+      note: 'names the modifier `declare` to write before a field: an edit of the declaration that is there; `redeclared-fields.test.ts` takes `declare b: f32;`',
     },
     {
       file: 'lower/readonly-promise.ts',
@@ -706,6 +777,6 @@ export function f(): u32 {
   });
 
   it('pastes back every sentence that quotes a whole declaration', () => {
-    expect(expected.reduce((n, row) => n + row.lines, 0)).toBe(12);
+    expect(expected.reduce((n, row) => n + row.lines, 0)).toBe(15);
   });
 });

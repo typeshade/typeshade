@@ -41,8 +41,10 @@ export interface Region {
 export interface ModuleFacts {
   readonly m: ModuleDecl;
   readonly byName: ReadonlyMap<string, FuncDecl>;
+  readonly hosts: ReadonlySet<string>;
   readonly memory: ReadonlySet<string>;
   readonly written: ReadonlySet<string>;
+  readonly externs: ReadonlySet<string>;
   readonly pure: Map<string, DerivativeRewriteReason | null>;
 }
 
@@ -51,6 +53,7 @@ export interface Needs {
   readonly types: Map<string, ShaderType>;
   readonly params: Set<string>;
   readonly loadedTextures: Set<string>;
+  crossesHostCall: boolean;
 }
 
 export interface Tap {

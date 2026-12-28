@@ -155,3 +155,14 @@ describe('Phase 7 - Math aliases', () => {
     }
   });
 });
+
+describe('a member of Math that only a JavaScript object has', () => {
+  it.each(Object.getOwnPropertyNames(Object.prototype))('Math.%s is no alias', (name) => {
+    expect(resolveMathFn(name)).toBeUndefined();
+    bothRefuse(
+      `"use typeshade";\nexport function f(): f32 { return Math.${name}(1.); }\n`,
+      'TS8022',
+      `"Math.${name}(...)" is not a TypeShade Math alias.`,
+    );
+  });
+});

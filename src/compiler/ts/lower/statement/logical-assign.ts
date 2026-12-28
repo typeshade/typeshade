@@ -22,12 +22,14 @@ export function refuseReadOnlyLogicalAssign(
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const attempt: TsCompilerDiagnostic[] = [];
-  const accessor = lowerAccessorTarget(left, false, sourceFile, scope, attempt);
-  const target =
-    accessor === 'not-an-accessor'
-      ? lowerLValue(left, sourceFile, scope, attempt, false, true)
-      : undefined;
-  if (target) refuseReadonlyWrite(target, left, sourceFile, scope, attempt);
+  scope.withoutTrace(() => {
+    const accessor = lowerAccessorTarget(left, false, sourceFile, scope, attempt);
+    const target =
+      accessor === 'not-an-accessor'
+        ? lowerLValue(left, sourceFile, scope, attempt, false, true)
+        : undefined;
+    if (target) refuseReadonlyWrite(target, left, sourceFile, scope, attempt);
+  });
   const readOnly = attempt.filter((d) => d.code === TS_CODES.CONST_ASSIGN);
   diagnostics.push(...readOnly);
   return readOnly.length > 0;

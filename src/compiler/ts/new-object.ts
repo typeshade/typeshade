@@ -51,6 +51,8 @@ import {
   writeTargets,
   writesAnObject,
 } from './object-reference/places.js';
+import { hasEffect } from './lower/hoist-order.js';
+import { readRunsAWrite } from './object-reference.js';
 import { nodeRunTable } from './source-file/run-state.js';
 
 export function isNewObject(e: Expression, sourceFile: SourceFile, lowered?: ShaderType): boolean {
@@ -59,6 +61,39 @@ export function isNewObject(e: Expression, sourceFile: SourceFile, lowered?: Sha
     new Reader(sourceFile, (x) => (x === e || x === bare(e) ? lowered : undefined)),
   );
 }
+
+export function callGivesNewObject(
+  e: Expression,
+  sourceFile: SourceFile,
+  lowered: ShaderType,
+): boolean {
+  if (isNewObject(e, sourceFile, lowered)) return true;
+  const x = bare(e);
+  if (isPropertyAccessExpression(x)) {
+    const getters = membersNamed(x.name.text, sourceFile);
+    return (
+      getters.length > 0 &&
+      getters.every((m) => isGetAccessorDeclaration(m) && makesNewObject(m, sourceFile))
+    );
+  }
+  if (!isCallExpression(x)) return false;
+  const local = new Reader(sourceFile).localFunction(x);
+  if (local !== undefined) return makesNewObject(local, sourceFile);
+  if (!isPropertyAccessExpression(x.expression)) return false;
+  const members = membersNamed(x.expression.name.text, sourceFile);
+  return (
+    members.length > 0 &&
+    members.every((m) => isMethodDeclaration(m) && makesNewObject(m, sourceFile))
+  );
+}
+
+function makesNewObject(fn: FunctionLikeDeclaration, sourceFile: SourceFile): boolean {
+  if (fn.body === undefined || isBlock(fn.body)) return returnsNew(fn, sourceFile);
+  return isAbsent(bare(fn.body)) || newObject(fn.body, new Reader(sourceFile));
+}
+
+export const isAbsent = (e: Expression): boolean =>
+  e.kind === SyntaxKind.NullKeyword || (isIdentifier(e) && e.text === 'undefined');
 
 export function isObjectType(t: ShaderType): boolean {
   const inner = optionalInner(t);
@@ -75,11 +110,7 @@ export function newObject(e: Expression, reader: Reader): boolean {
   if (isConditionalExpression(x)) {
     const arm = (a: Expression): boolean => {
       const v = bare(a);
-      return (
-        v.kind === SyntaxKind.NullKeyword ||
-        (isIdentifier(v) && v.text === 'undefined') ||
-        newObject(v, reader)
-      );
+      return isAbsent(v) || newObject(v, reader);
     };
     return arm(x.whenTrue) && arm(x.whenFalse);
   }
@@ -176,18 +207,42 @@ function returnsNew(fn: FunctionLikeDeclaration, sourceFile: SourceFile): boolea
   const known = NEW.get(fn);
   if (known !== undefined) return known;
   NEW.set(fn, false);
+  const every = everyReturn(fn, new Reader(sourceFile), () => false);
+  NEW.set(fn, every);
+  return every;
+}
+
+function everyReturn(
+  fn: FunctionLikeDeclaration,
+  reader: Reader,
+  allowed: (v: Identifier) => boolean,
+): boolean {
   if (fn.body === undefined) return false;
-  const reader = new Reader(sourceFile);
   let returns = 0;
   let every = true;
   eachOwn(fn.body, (n) => {
     if (!isReturnStatement(n) || n.expression === undefined) return;
     returns++;
     const v = bare(n.expression);
-    every &&= newObject(v, reader) || (isIdentifier(v) && builtLocal(v, fn, reader));
+    every &&=
+      isAbsent(v) ||
+      newObject(v, reader) ||
+      (isIdentifier(v) && (allowed(v) || builtLocal(v, fn, reader)));
   });
-  NEW.set(fn, every && returns > 0);
   return every && returns > 0;
+}
+
+export function returnsNewOrParameter(fn: FunctionLikeDeclaration, at: number): boolean {
+  const reader = new Reader(fn.getSourceFile());
+  const p = fn.parameters[at];
+  let assigned = false;
+  eachOwn(fn.body ?? fn, (n) => {
+    for (const t of writeTargets(n)) {
+      const x = bare(t);
+      if (isIdentifier(x) && reader.declOf(x.text, x) === p) assigned = true;
+    }
+  });
+  return !assigned && everyReturn(fn, reader, (v) => reader.declOf(v.text, v) === p);
 }
 
 function builtLocal(id: Identifier, fn: FunctionLikeDeclaration, reader: Reader): boolean {
@@ -244,6 +299,28 @@ export function returnsItsParameter(callee: FunctionDeclaration): number | undef
     if (isVariableDeclaration(n) && isIdentifier(n.name) && n.name.text === name) ok = false;
   });
   return ok ? at : undefined;
+}
+
+function mayHaveEffect(n: Node): boolean {
+  const getterWrites = (x: Node): boolean =>
+    (isPropertyAccessExpression(x) && readRunsAWrite(x, x.getSourceFile())) ||
+    x.forEachChild((c) => getterWrites(c) || undefined) === true;
+  return hasEffect(n) || getterWrites(n);
+}
+
+function onlyGivesBack(call: CallExpression): Expression | undefined {
+  const callee = fileFunction(call);
+  const at = callee === undefined ? undefined : returnsItsParameter(callee);
+  if (at === undefined || mayHaveEffect(callee!.body!)) return undefined;
+  return call.arguments.some((a, i) => i !== at && mayHaveEffect(a))
+    ? undefined
+    : call.arguments[at];
+}
+
+export function givenObject(e: Expression): Expression {
+  const x = bare(e);
+  const given = isCallExpression(x) ? onlyGivesBack(x) : undefined;
+  return given === undefined ? x : givenObject(given);
 }
 
 export function aliasedCall(

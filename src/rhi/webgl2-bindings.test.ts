@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import type { RhiBindLayoutEntry, RhiDevice, RhiRenderPipeline } from './rhi.js';
 import { webgl2Device } from './webgl2.js';
-import { DATA_WIDTH } from './webgl2/data-texture.js';
+import { DATA_WIDTH } from '../core/gl-texture-size.js';
 import { glReadBindings } from './webgl2/pipeline.js';
 import { colourPass, fakeGl, pipelineOf, type FakeGlOptions } from './webgl2-fake-gl.js';
 

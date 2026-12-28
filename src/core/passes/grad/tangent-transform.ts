@@ -1,22 +1,27 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
 import { plainParam } from './plain-param.js';
 import type { ShaderType } from '../../ir/types.js';
-import { isKnownIntrinsic } from '../../intrinsics.js';
-import { add, bin, call, neg, sub, zero } from './expr-constructors.js';
+import { isBuiltinCall } from '../../builtin-ids.js';
+import { add, bin, call, callOf, neg, sub, zero } from './expr-constructors.js';
 import { refuse, shown } from './refusal.js';
+import { StoredPlaces, moduleNames, refusedSecondWrite, setBack } from './stored-places.js';
 import { RULES, collectNames, isDiffType, retarget, rootOf } from './tangent-types.js';
 
 export class GradContext {
   readonly generated: FuncDecl[] = [];
   private readonly funcs: Map<string, FuncDecl>;
-  private readonly jvpNames = new Map<string, string>();
+  private readonly jvps = new Map<string, FuncDecl>();
   private readonly inProgress = new Set<string>();
+  readonly stored: StoredPlaces;
+  readonly moduleNames: ReadonlySet<string>;
 
   constructor(
     m: ModuleDecl,
     private readonly taken: Set<string>,
   ) {
     this.funcs = new Map(m.funcs.map((g) => [g.name, g]));
+    this.stored = new StoredPlaces(m);
+    this.moduleNames = moduleNames(m);
   }
 
   transform(f: FuncDecl, env: Map<string, Expr | null>): Stmt[] {
@@ -32,12 +37,12 @@ export class GradContext {
   }
 
   callee(e: Extract<Expr, { op: 'call' }>): FuncDecl | undefined {
-    if (e.declRef === undefined && isKnownIntrinsic(e.fn)) return undefined;
+    if (isBuiltinCall(e)) return undefined;
     return this.funcs.get(e.fn);
   }
 
-  jvpOf(g: FuncDecl): string {
-    const done = this.jvpNames.get(g.name);
+  jvpOf(g: FuncDecl): FuncDecl {
+    const done = this.jvps.get(g.name);
     if (done !== undefined) return done;
     if (this.inProgress.has(g.name))
       throw refuse(`"${g.name}" calls itself; grad differentiates non-recursive functions only`);
@@ -59,7 +64,7 @@ export class GradContext {
         continue;
       }
       let t = `d_${p.name}`;
-      for (let i = 2; used.has(t); i++) t = `d_${p.name}${i}`;
+      for (let i = 2; used.has(t) || this.moduleNames.has(t); i++) t = `d_${p.name}${i}`;
       used.add(t);
       params.push({ name: t, type: p.type });
       env.set(p.name, { op: 'param', type: p.type, name: t });
@@ -74,9 +79,10 @@ export class GradContext {
       ...(g.lintDisable !== undefined ? { lintDisable: g.lintDisable } : {}),
     };
     this.generated.push(decl);
-    this.jvpNames.set(g.name, name);
+    this.jvps.set(g.name, decl);
+    this.stored.derived(name, g.name);
     this.inProgress.delete(g.name);
-    return name;
+    return decl;
   }
 }
 
@@ -90,7 +96,7 @@ class FnTransform {
 
   private fresh(base: string): string {
     let n = `d_${base}`;
-    for (let i = 2; this.names.has(n); i++) n = `d_${base}${i}`;
+    for (let i = 2; this.names.has(n) || this.ctx.moduleNames.has(n); i++) n = `d_${base}${i}`;
     this.names.add(n);
     return n;
   }
@@ -104,32 +110,40 @@ class FnTransform {
   private stmt(s: Stmt, out: Stmt[]): void {
     switch (s.s) {
       case 'let': {
-        out.push(s);
         const t = this.d(s.expr);
         if (t === null) {
+          out.push(s);
           this.env.set(s.name, null);
           return;
         }
         const name = this.fresh(s.name);
-        out.push({ s: 'let', name, expr: t });
+        out.push(...this.both(s, { s: 'let', name, expr: t }, t, s.expr));
         this.env.set(s.name, { op: 'varref', type: s.expr.type, name });
         return;
       }
       case 'var': {
-        out.push(s);
         if (!isDiffType(s.type)) {
+          out.push(s);
           if (s.init !== undefined) this.refuseCarrier(s.init, s.name, s.type);
           this.env.set(s.name, null);
           return;
         }
         const name = this.fresh(s.name);
         const init = s.init !== undefined ? this.d(s.init) : null;
-        out.push({ s: 'var', name, type: s.type, init: init ?? zero(s.type) });
+        const tangent: Stmt = { s: 'var', name, type: s.type, init: init ?? zero(s.type) };
+        out.push(...this.both(s, tangent, init, s.init));
         this.env.set(s.name, { op: 'varref', type: s.type, name });
         return;
       }
       case 'assign':
       case 'assignOp': {
+        this.ctx.stored.refuseInside(this.f.name, s.target, this.names);
+        if (s.s === 'assignOp' && this.isApart(s.expr, s.target)) {
+          const name = this.fresh('value');
+          this.stmt({ s: 'let', name, expr: s.expr }, out);
+          this.stmt({ ...s, expr: { op: 'varref', type: s.expr.type, name } }, out);
+          return;
+        }
         const value: Expr =
           s.s === 'assign'
             ? s.expr
@@ -138,11 +152,9 @@ class FnTransform {
         const root = rootOf(s.target);
         const tangent = root !== undefined ? this.env.get(root) : undefined;
         if (tangent !== undefined && tangent !== null && tangent.op !== 'param') {
-          out.push({
-            s: 'assign',
-            target: retarget(s.target, tangent),
-            expr: t ?? zero(s.target.type),
-          });
+          const target = retarget(s.target, tangent);
+          const step: Stmt = { s: 'assign', target, expr: t ?? zero(s.target.type) };
+          out.push(...(this.setsBack(step, t, value) ?? [step]));
         } else if (t !== null) {
           throw refuse(
             `"${this.f.name}" writes a value that depends on the parameter to ${root !== undefined ? `"${root}"` : 'a location'}, which is ${this.describeCarrier(root)}; grad carries a derivative through f32, float-vector and float-matrix locals only`,
@@ -175,13 +187,16 @@ class FnTransform {
           ...(s.defaultBody !== undefined ? { defaultBody: this.stmts(s.defaultBody) } : {}),
         });
         return;
-      case 'return':
+      case 'return': {
         if (s.expr === undefined) {
           out.push(s);
           return;
         }
-        out.push({ s: 'return', expr: this.d(s.expr) ?? zero(s.expr.type) });
+        const t = this.d(s.expr);
+        if (t !== null) this.refuseNested(s.expr);
+        out.push({ s: 'return', expr: t ?? zero(s.expr.type) });
         return;
+      }
       case 'call': {
         const e = s.expr;
         if (
@@ -204,6 +219,35 @@ class FnTransform {
       case 'placeholder':
         throw refuse(`"${this.f.name}" contains a ${s.s} statement, which grad cannot read`);
     }
+  }
+
+  private both(primal: Stmt, tangent: Stmt, value: Expr | null, of?: Expr): Stmt[] {
+    const first = this.setsBack(tangent, value, of);
+    return first === undefined ? [primal, tangent] : [...first, primal];
+  }
+
+  private setsBack(tangent: Stmt, value: Expr | null, of?: Expr): Stmt[] | undefined {
+    if (value === null || of === undefined) return undefined;
+    this.refuseNested(of);
+    const stores = this.ctx.stored.of(value, this.names);
+    if (stores.calls.length === 0) return undefined;
+    if (stores.beyond.length > 0) throw refusedSecondWrite(this.f.name, stores);
+    const { held, restore } = setBack(stores, ({ ref }) => this.fresh(`kept_${ref.name}`));
+    const kept = held.map(({ ref, copy }): Stmt => ({ s: 'let', name: copy.name, expr: ref }));
+    return [...kept, tangent, ...restore];
+  }
+
+  private refuseNested(e: Expr): void {
+    if (!this.ctx.stored.isWholeCall(e, this.names))
+      this.ctx.stored.refuseInside(this.f.name, e, this.names);
+  }
+
+  private isApart(e: Expr, target: Expr): boolean {
+    const root = rootOf(target);
+    return (
+      this.ctx.stored.isWholeCall(e, this.names) &&
+      this.ctx.stored.of(e, this.names).places.every(({ ref }) => ref.name !== root)
+    );
   }
 
   private describeCarrier(root: string | undefined): string {
@@ -317,11 +361,11 @@ class FnTransform {
     if (!isDiffType(e.type)) return null;
     const g = this.ctx.callee(e);
     if (g !== undefined) {
-      const name = this.ctx.jvpOf(g);
+      const jvp = this.ctx.jvpOf(g);
       const tangents = g.params.flatMap((p, i) =>
         isDiffType(p.type) ? [ts[i] ?? zero(p.type)] : [],
       );
-      return call(name, [...e.args, ...tangents], e.type);
+      return callOf(jvp, [...e.args, ...tangents]);
     }
     const rule = RULES[e.fn];
     if (rule === undefined)

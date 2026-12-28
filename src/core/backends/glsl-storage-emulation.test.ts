@@ -45,9 +45,9 @@ describe('glsl-es300 — storage → data-texture emulation (default-on)', () =>
 
   it('the storage lowering turns a storage array<f32> into a sampler2D + texelFetch (no SSBO)', () => {
     const fs = emitGlslModule(storageMod, 'fragment');
-    expect(fs).toContain('uniform sampler2D data;');
+    expect(fs).toContain('uniform highp sampler2D data;');
     expect(fs).toContain(
-      'float _sfetch(sampler2D t, int i) {\n  int w = textureSize(t, 0).x;\n  return texelFetch(t, ivec2(i % w, i / w), 0).r;\n}',
+      'float _sfetch(highp sampler2D t, int i) {\n  int w = textureSize(t, 0).x;\n  return texelFetch(t, ivec2(i % w, i / w), 0).r;\n}',
     );
     expect(fs).toMatch(/_sfetch\(data, /);
     expect(fs).not.toContain('data[');
@@ -56,7 +56,7 @@ describe('glsl-es300 — storage → data-texture emulation (default-on)', () =>
   it('a storage module emits by DEFAULT (no opts) and spells the data-texture fetch', () => {
     expect(() => emitGlslModule(storageMod, 'fragment')).not.toThrow();
     const fs = emitGlslModule(storageMod, 'fragment');
-    expect(fs).toContain('uniform sampler2D data;');
+    expect(fs).toContain('uniform highp sampler2D data;');
     expect(fs).toContain('_sfetch(data,');
   });
 
@@ -95,7 +95,7 @@ describe('glsl-es300 — storage → data-texture emulation (default-on)', () =>
       ],
     };
     const fs = emitGlslModule(vecMod, 'fragment');
-    expect(fs).toContain('uniform sampler2D tint;');
+    expect(fs).toContain('uniform highp sampler2D tint;');
     expect(fs).toMatch(/vec4\(/);
     const fetches = fs.match(/_sfetch\(tint,/g) ?? [];
     expect(fetches.length).toBe(4);

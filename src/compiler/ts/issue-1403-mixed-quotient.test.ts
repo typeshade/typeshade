@@ -20,16 +20,6 @@ const valuesAt = (source: string, args: readonly unknown[]): unknown[] => {
 const at = (value: number): number[] => LEVELS.map(() => value);
 const toUint32 = (x: number): number => Math.trunc(x) >>> 0;
 
-const refusal = (
-  quotient: string,
-  subject: string,
-  edit: string,
-  kind: string,
-  by = 'by its bit operator',
-): string =>
-  `"${subject}" is an integer ${by}, and no operand of "${quotient}" has a ` +
-  `declared type, so the "/" does not say which division it is. Write "${edit}" for the ${kind} division.`;
-
 const noEdit = (quotient: string, subject: string, by = 'by its bit operator'): string =>
   `"${subject}" is an integer ${by}, and no operand of "${quotient}" has a ` +
   `declared type, so the "/" does not say which division it is. ` +
@@ -55,17 +45,21 @@ describe('a quotient of an inferred i32 and an inferred u32 operand is refused (
     expect(noEdit('a / b', 'a')).not.toContain('i32(a) / i32(b)');
   });
 
-  it('refuses i32() of the quotient with the float edit, which gives TypeScript value', () => {
-    const forward = refusal('a / b', 'a', 'f32(a) / f32(b)', 'float');
+  it('refuses i32() of the quotient, and names no float edit, which is wrong for a divisor of 0', () => {
+    const forward = noEdit('a / b', 'a');
     bothRefuse(program('f32', 'return f32(i32(a / b));'), 'TS8003', forward);
     bothRefuse(program('i32', 'return i32(a / b);'), 'TS8003', forward);
-    const swapped = refusal('b / a', 'b', 'f32(b) / f32(a)', 'float', 'by inference');
+    const swapped = noEdit('b / a', 'b', 'by inference');
     bothRefuse(program('i32', 'return i32(b / a);'), 'TS8003', swapped);
     expect(valuesAt(program('i32', 'return i32(f32(a) / f32(b));'), [-9, 3, 1.5])).toEqual(
       at(Math.trunc(-7 / 3)),
     );
     expect(valuesAt(program('i32', 'return i32(f32(b) / f32(a));'), [-9, 30, 1.5])).toEqual(
       at(Math.trunc(30 / -7)),
+    );
+    expect((-7 / 0) | 0).toBe(0);
+    expect(valuesAt(program('i32', 'return i32(f32(a) / f32(b));'), [-9, 0, 1.5])).toEqual(
+      at(-2147483648),
     );
     for (const vi of [3, 2147483648, 4294967295]) {
       expect(valuesAt(program('i32', 'return i32(f32(a) / f32(b));'), [-9, vi, 1.5])).toEqual(

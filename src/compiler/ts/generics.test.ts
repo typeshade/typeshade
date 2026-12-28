@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
 import { setSmallInlining } from '../../core/passes/specialize-and-inline.js';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 beforeEach(() => setSmallInlining(false));
 afterEach(() => setSmallInlining(true));
@@ -47,6 +48,25 @@ function pick<T>(c: bool, a: T, b: T): T {
     expect(r.wgsl).toContain('fn pick_f32(');
     expect(r.wgsl).toContain('fn pick_vec3(');
     expect(r.wgsl?.match(/fn pick_f32\(/g)).toHaveLength(1);
+  });
+
+  it('emits an instance for a matrix of f32 and one for a matrix of f64 (Rule 8.9)', () => {
+    const source = `"use typeshade";
+function twice<T extends mat2x2 | mat2<f64>>(m: T, k: f32): f32 { return k; }
+class Box<T> { constructor(public v: T) {} }
+export function t(x: f32): f32 {
+  const m = mat2x2(x, 0., 0., x);
+  const d = mat2<f64>(f64(x), f64(0.), f64(0.), f64(x));
+  const a = new Box<mat2x2>(m);
+  const b = new Box<mat2<f64>>(d);
+  return twice(m, 1.) + twice(d, 2.) + a.v[0].x + f32(b.v[1].y);
+}
+`;
+    const { result } = bothTake(source);
+    expect(result.eval('t', [3])).toBe(9);
+    expect(result.module!.funcs.map((f) => f.name)).toContain('twice_mat2x2');
+    expect(result.module!.funcs.map((f) => f.name)).toContain('twice_mat2x2f64');
+    expect(result.module!.structs.map((s) => s.name)).toEqual(['Box_mat2x2', 'Box_mat2x2f64']);
   });
 
   it('declares each instance before the body that calls it', () => {
@@ -212,6 +232,25 @@ function zero<T>(): T {
 }
 `)[0],
     ).toContain('This call does not say what "T" is in "zero"');
+  });
+
+  it('names the type arguments it knows as the author writes them', () => {
+    const program = (value: string): string => `"use typeshade";
+function g<T, U>(v: T): f32 { return 1.; }
+export function t(x: f32): f32 { const v = ${value}; return g(v); }
+`;
+    for (const [value, type] of [
+      ['vec2i(1, 2)', 'vec2i'],
+      ['array<f32, 2>(x, x)', 'array<f32, 2>'],
+      ['mat2<f64>(f64(x), f64(0.), f64(0.), f64(x))', 'mat2x2<f64>'],
+    ]) {
+      bothRefuse(
+        program(value!),
+        'TS8002',
+        `This call does not say what "U" is in "g". A type argument is read off an argument whose ` +
+          `parameter is written as it, or as array<it, N>; write it instead, as "g<${type!}, f32>(…)".`,
+      );
+    }
   });
 
   it('the wrong number of type arguments', () => {

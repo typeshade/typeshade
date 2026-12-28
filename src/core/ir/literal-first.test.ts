@@ -102,7 +102,7 @@ describe('#8 B3 — literal-first pow / mix / atan2', () => {
         funcs: [fn('p3', { v: vec3fT }, vec3fT, ({ v }) => pow(v, vec3(2, 2, 2)))],
       }),
     );
-    expect(src).toContain('pow(v, vec3<f32>(2.0, 2.0, 2.0))');
+    expect(src).toContain('pow(abs(v), vec3<f32>(2.0, 2.0, 2.0))');
   });
 
   it('a u32 receiver still types its own literal after the refactor', () => {

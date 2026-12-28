@@ -4,6 +4,7 @@ import { isTypedU32 } from './expression-call/args.js';
 import { refuseTwoReadings, twoReadingsOf, besideI32Readings } from '../abstract-const.js';
 import type { CallExpression, Node, SourceFile } from 'typescript/ast';
 import {
+  isFunctionExpression,
   isIdentifier,
   isNoSubstitutionTemplateLiteral,
   isPropertyAccessExpression,
@@ -37,7 +38,7 @@ import { lowerCollectionCall } from './collections.js';
 import { lowerWorkgroupUniformLoad } from './barriers.js';
 import { lowerSubgroupCall } from './subgroups.js';
 import { lowerClassCall } from './class-methods/call.js';
-import { MAT_CTOR, VEC_CTOR, isValueConstructor, type VecCtorElem } from './constructors.js';
+import { MAT_CTOR, VEC_CTOR, type VecCtorElem } from './constructors.js';
 import { calleeReceiver } from './receiver.js';
 import { isArrayMethod, lowerArrayMethod, otherArrayMethod } from './array-methods.js';
 import { refusesReadonlyMutatorCall } from './readonly-promise.js';
@@ -57,17 +58,18 @@ import {
 } from './expression-misc/scalar-calls.js';
 import { captureArguments } from './local-functions/captures.js';
 import { declaresFunction } from './local-functions/model.js';
-import { declarationOf, functionAround } from './closures.js';
+import { declarationOf, functionAround, variableRead } from './closures.js';
+import { refuseUnknownFunction } from './expression-call/unknown-function.js';
 import { TS_CODES } from '../codes.js';
 import { unknownNameSentence } from '../unknown-names.js';
 import { checkMathArgs } from './math-args.js';
 import { crossedClampBounds } from '../loop-bound/const-proofs.js';
+import { lowerSlice, takesSlice } from './expression-call/array-slice.js';
 import { crossedClampAsMinMax } from './expression-call/crossed-clamp.js';
-import { stageCallRefusalAt } from '../stage-call.js';
-import { unknownNameAlreadyReported } from '../refused-names.js';
 import { isConsoleMethod } from '../../../core/console.js';
 import { BIT_CALLS, TEXTURE_CALLS } from '../builtin-names.js';
-import { unknownFunctionSentence, numberPredicateSentence } from '../unknown-sentences.js';
+import { numberPredicateSentence } from '../unknown-sentences.js';
+import { own } from '../own-row.js';
 import { pushDiag } from './push-diag.js';
 import { lowerTextureCall } from './expression-call/texture-call.js';
 import { lowerBitBuiltinCall } from './expression-call/bit-builtins.js';
@@ -83,6 +85,7 @@ import { lowerUnionCall } from '../union/call.js';
 import { READINGS_SENSITIVE, peerKeysOf } from './expression-call/reading-peers.js';
 import { retargetIntrinsicLiterals } from './expression-call/intrinsic-literals.js';
 import { isFunctionArgument } from './expression-call/call-spellings.js';
+import { refuseUnaskedTypeArguments } from './expression-call/unasked-type-arguments.js';
 import { lowerIntoPlace } from './counter-reading.js';
 import {
   componentPlace,
@@ -99,6 +102,7 @@ export function lowerCall(
 ): Expr | undefined {
   const callee = node.expression;
   if (refuseOptionalCall(node, sourceFile, diagnostics)) return undefined;
+  if (refuseUnaskedTypeArguments(node, sourceFile, diagnostics)) return undefined;
   const dispatched = lowerUnionCall(node, sourceFile, scope, diagnostics, (out) =>
     lowerCall(node, sourceFile, scope, out),
   );
@@ -271,28 +275,8 @@ export function lowerCall(
       if (viaClass !== 'not-a-class-call') return viaClass;
       if (refusesReadonlyMutatorCall(node, callee, sourceFile, scope, diagnostics))
         return undefined;
-      if (
-        callee.name.text === 'slice' &&
-        node.arguments.length === 0 &&
-        seen.recv?.type.kind === 'array' &&
-        seen.recv.type.size !== undefined
-      ) {
-        const elem = seen.recv.type.elem;
-        if (elem.kind === 'struct' || elem.kind === 'array') {
-          pushDiag(
-            diagnostics,
-            sourceFile,
-            node,
-            `"${callee.expression.getText(sourceFile)}.slice()" gives a new array of the same ` +
-              `objects, each one shared with "${callee.expression.getText(sourceFile)}". Sharing ` +
-              `the elements of two arrays is not supported yet (change 0142, stage 3). To copy ` +
-              `each element, build the new array in a loop.`,
-            TS_CODES.UNSUPPORTED,
-          );
-          return undefined;
-        }
-        return seen.recv;
-      }
+      if (callee.name.text === 'slice' && takesSlice(node, seen.recv))
+        return lowerSlice(node, callee, seen.recv, sourceFile, diagnostics);
       if (isArrayMethod(callee.name.text) && seen.recv !== undefined) {
         return lowerArrayMethod(node, callee, seen.recv, sourceFile, scope, diagnostics);
       }
@@ -368,7 +352,7 @@ export function lowerCall(
     if (taken !== 'intrinsic') return taken.result;
   } else if (isIdentifier(callee)) {
     const name = callee.text;
-    const declared = declarationOf(callee);
+    const declared = variableRead(callee);
     const local =
       declared !== undefined &&
       functionAround(declared) !== undefined &&
@@ -394,18 +378,20 @@ export function lowerCall(
       if (leading === undefined) return undefined;
       return lowerUserCall(node, local, sourceFile, scope, diagnostics, { leading, shown: name });
     }
-    if (name === 'array') return lowerArrayCtor(node, sourceFile, scope, diagnostics);
-    if (!isValueConstructor(name)) {
-      const decl = scope.isFileGenericFunction(name) ? undefined : scope.resolveFileCallee(name);
-      if (decl) {
-        const leading = captureArguments(decl, name, node, sourceFile, scope, diagnostics);
-        if (leading === undefined) return undefined;
-        return lowerUserCall(node, decl, sourceFile, scope, diagnostics, { leading, shown: name });
-      }
-      if (scope.isFileGenericFunction(name)) {
-        return lowerNamedGenericCall(node, name, sourceFile, scope, diagnostics);
-      }
+    if (declared !== undefined && isFunctionExpression(declared)) {
+      refuseUnknownFunction(node, callee, sourceFile, scope, diagnostics);
+      return undefined;
     }
+    const decl = scope.isFileGenericFunction(name) ? undefined : scope.resolveFileCallee(name);
+    if (decl) {
+      const leading = captureArguments(decl, name, node, sourceFile, scope, diagnostics);
+      if (leading === undefined) return undefined;
+      return lowerUserCall(node, decl, sourceFile, scope, diagnostics, { leading, shown: name });
+    }
+    if (scope.isFileGenericFunction(name)) {
+      return lowerNamedGenericCall(node, name, sourceFile, scope, diagnostics);
+    }
+    if (name === 'array') return lowerArrayCtor(node, sourceFile, scope, diagnostics);
     const removed = removedCallSentence(name);
     if (removed !== undefined) {
       pushDiag(diagnostics, sourceFile, callee, removed, TS_CODES.UNKNOWN_FN);
@@ -457,12 +443,11 @@ export function lowerCall(
       }
       return lowerWorkgroupUniformLoad(loaded, node, sourceFile, scope, diagnostics);
     }
-    if (SCALAR_CAST[name]) return lowerScalarCastCall(name, node, sourceFile, scope, diagnostics);
-    const matCtor = MAT_CTOR[name];
-    if (matCtor !== undefined) {
-      return lowerMatrixCtor(matCtor, node, sourceFile, scope, diagnostics);
-    }
-    ctor = VEC_CTOR[name];
+    if (own(SCALAR_CAST, name))
+      return lowerScalarCastCall(name, node, sourceFile, scope, diagnostics);
+    const matCtor = own(MAT_CTOR, name);
+    if (matCtor) return lowerMatrixCtor(matCtor, node, sourceFile, scope, diagnostics);
+    ctor = own(VEC_CTOR, name);
     ctorName = name;
     if (!ctor) {
       const internalOp = internalOpOf(name);
@@ -502,24 +487,7 @@ export function lowerCall(
   }
 
   if (isIdentifier(callee) && ctor === undefined && intrinsicId === undefined) {
-    if (scope.declarationRefused(callee.text)) return undefined;
-    const stageCall = stageCallRefusalAt(callee, sourceFile);
-    if (stageCall !== undefined) {
-      pushDiag(diagnostics, sourceFile, callee, stageCall, TS_CODES.ATTRIBUTE_NAME);
-      return undefined;
-    }
-    if (!unknownNameAlreadyReported(callee, callee.text, sourceFile, diagnostics))
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        callee,
-        unknownFunctionSentence(callee),
-        TS_CODES.UNKNOWN_FN,
-      );
-    for (const arg of node.arguments) {
-      if (isFunctionArgument(arg, scope) || isStringLiteralLikeNode(arg)) continue;
-      scope.lower.expression(arg, sourceFile, scope, diagnostics);
-    }
+    refuseUnknownFunction(node, callee, sourceFile, scope, diagnostics);
     return undefined;
   }
 
@@ -542,8 +510,8 @@ export function lowerCall(
     const held = (a: Expr, i: number) =>
       (a.op === 'varref' ? readingsOf(a, (n) => scope.resolveIr(n)) : undefined) ??
       besideI32Readings(node.arguments[i]!, callee.text);
-    const i =
-      peers.includes('i32') && !peers.includes('f32') ? args.findIndex((a, j) => held(a, j)) : -1;
+    const besideFloat = peers.includes('f32') || peers.includes('f64');
+    const i = peers.includes('i32') && !besideFloat ? args.findIndex((a, j) => held(a, j)) : -1;
     if (i >= 0) {
       refuseTwoReadings(sourceFile, diagnostics, {
         node: node.arguments[i]!,
@@ -555,7 +523,7 @@ export function lowerCall(
       });
       return undefined;
     }
-    if (!peers.includes('i32') && !peers.includes('f32')) {
+    if (!peers.includes('i32') && !besideFloat) {
       for (let i = 0; i < args.length; i++) {
         const arg = node.arguments[i]!;
         const readings = readingsOf(args[i]!, (n) => scope.resolveIr(n)) ?? twoReadingsOf(arg);

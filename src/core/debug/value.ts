@@ -16,6 +16,7 @@ import type { ShaderType } from '../ir/types.js';
 import type { CpuPrecision } from '../oracle.js';
 import { typeKey } from '../ir/types.js';
 import type { StructDecl } from '../ir/nodes.js';
+import { holdsField, setOwnField } from '../own-field.js';
 
 /** The zero of `type`, all the way down.
  *
@@ -44,7 +45,7 @@ export function zeroValueOf(type: ShaderType, structs: ReadonlyMap<string, Struc
       const decl = structs.get(type.name);
       if (!decl) return {};
       const out: CpuStruct = {};
-      for (const f of decl.fields) out[f.name] = zeroValueOf(f.type, structs);
+      for (const f of decl.fields) setOwnField(out, f.name, zeroValueOf(f.type, structs));
       return out;
     }
     case 'array': {
@@ -105,7 +106,7 @@ export function shapeError(
           return `${type.name} has no field "${k}"; its fields are ${decl.fields.map((f) => f.name).join(', ')}`;
       }
       for (const f of decl.fields) {
-        const v = (value as CpuStruct)[f.name];
+        const v = holdsField(value, f.name) ? (value as CpuStruct)[f.name] : undefined;
         if (v === undefined) continue; // absent fields are zero-filled, not an error
         const inner = shapeError(v, f.type, structs);
         if (inner) return `field "${f.name}": ${inner}`;
@@ -154,10 +155,12 @@ export function coerceValue(
     const given = value as CpuStruct;
     const out: CpuStruct = {};
     for (const f of decl.fields) {
-      out[f.name] =
-        given[f.name] === undefined
-          ? zeroValueOf(f.type, structs)
-          : coerceValue(given[f.name]!, f.type, structs);
+      const v = holdsField(given, f.name) ? given[f.name] : undefined;
+      setOwnField(
+        out,
+        f.name,
+        v === undefined ? zeroValueOf(f.type, structs) : coerceValue(v, f.type, structs),
+      );
     }
     return out;
   }

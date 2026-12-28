@@ -4,6 +4,7 @@ import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 const errorsOf = (src: string) =>
   compileTsSource(src)
@@ -75,6 +76,77 @@ declare const u: uniform<P>;
     expect(errorsOf(file('', `  const k = 0.5 as Nope\n  return vec4(k, 0., 0., 1.)`))[0]).toBe(
       `${TS_CODES.UNKNOWN_TYPE} Unknown type "Nope". Declare it in this file, or import it from another shader module.`,
     );
+  });
+});
+
+describe('a claim, and a unary plus, leave a number what it is beside a typed value (Rules 5.2, 5.3)', () => {
+  const program = (statement: string): string => `"use typeshade";
+const STEP = 0.1;
+function widen(x: f64): f64 { return x; }
+export function t(x: f64, y: f32, n: i32, u: u32): f64 {
+  let s = f64(0.);
+  for (let i = 0; i < 4; i++) { ${statement} }
+  return s;
+}`;
+  const CLAIMS = [
+    (e: string, type: string): string => `(${e} as ${type})`,
+    (e: string, type: string): string => `(<${type}>(${e}))`,
+    (e: string): string => `(${e})!`,
+    (e: string): string => `+(${e})`,
+  ];
+
+  it.each([
+    ['i * 0.1', 'f32'],
+    ['0.1', 'f32'],
+    ['3. * STEP', 'f32'],
+    ['f32(0.1)', 'f32'],
+    ['f32(0.1) * 3.', 'f32'],
+    ['y * 0.1', 'f32'],
+  ])('%s emits the same beside a double, with a claim and without', (operand, type) => {
+    for (const place of [
+      (e: string): string => `s += x + ${e};`,
+      (e: string): string => `s += ${e};`,
+      (e: string): string => `s += max(x, ${e});`,
+      (e: string): string => `s += x < ${e} ? 1. : 0.;`,
+    ]) {
+      const { wgsl } = bothTake(program(place(`(${operand})`))).result;
+      for (const claim of [...CLAIMS, (e: string): string => `(${e} satisfies number)`]) {
+        const written = place(claim(operand, type));
+        expect(bothTake(program(written)).result.wgsl, written).toBe(wgsl);
+      }
+    }
+  });
+
+  it.each([
+    [
+      'const q: f64 = @; s += q;',
+      'f32(0.1)',
+      'f32',
+      'let/const q f64 and f32. An f32 is not widened here; convert it with f64(x).',
+    ],
+    [
+      'let q = y; q += @;',
+      'i32(3)',
+      'i32',
+      '+= f32 and i32 — no implicit int/float conversion. Cast explicitly: f32(intVal) or i32(floatVal) / u32(floatVal).',
+    ],
+    [
+      'let q = n; q += @;',
+      'u32(3)',
+      'u32',
+      '+= i32 and u32 — WGSL has no implicit integer conversion. Cast one side: i32(…) or u32(…), e.g. a + i32(b).',
+    ],
+    [
+      'const q = u + @;',
+      'i32(3) + 1',
+      'i32',
+      '+ u32 and i32 — WGSL has no implicit integer conversion. Cast one side: u32(…) or i32(…), e.g. a + u32(b).',
+    ],
+  ])('a conversion under it keeps the type it states: %s with %s', (place, operand, type, why) => {
+    for (const claim of [(e: string): string => `(${e})`, ...CLAIMS]) {
+      const written = place.replace('@', claim(operand, type));
+      bothRefuse(program(written), 'TS8003', `Type mismatch: cannot ${why}`);
+    }
   });
 });
 

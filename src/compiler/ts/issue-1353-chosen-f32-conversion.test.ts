@@ -152,13 +152,6 @@ describe('neighbours of the decision (issue 1353)', () => {
     ]);
   });
 
-  it('a copy that is a second let, and a destructured name, stay saturating', () => {
-    rows([
-      ['u32', 'let [a, b] = [5, 6];\n  a -= 8;\n  return u32(a);', 0],
-      ['u32', 'let k = 5;\n  k -= 8;\n  let j = k;\n  j -= 1;\n  return u32(j);', 0],
-    ]);
-  });
-
   it('an f32 the author typed, stored into a chosen let, wraps with the let', () => {
     rows([
       ['u32', 'let k = 5;\n  k -= 8;\n  k += f;\n  return u32(k);', 4294967295],
@@ -209,11 +202,11 @@ describe('neighbours of the decision (issue 1353)', () => {
     ]);
   });
 
-  it('chosen lets that no copy sits between wrap, and a copy chain saturates', () => {
+  it('chosen lets wrap, also through a let of their difference', () => {
     rows([
       ['u32', 'let k = -3;\n  return u32(k);', 4294967293],
       ['u32', 'let a = 3;\n  let b = 5;\n  return u32(a - b);', 4294967294],
-      ['u32', 'let a = 3;\n  let b = 5;\n  let c = a - b;\n  return u32(c);', 0],
+      ['u32', 'let a = 3;\n  let b = 5;\n  let c = a - b;\n  return u32(c);', 4294967294],
       ['u32', 'let k = 5;\n  k -= 8.5;\n  return u32(k);', 4294967293],
       ['u32', 'let k = 3;\n  while (k > -5) {\n    k -= 1;\n  }\n  return u32(k);', 4294967291],
       ['i32', 'let k = 5;\n  k = k * 3000000000;\n  return i32(k);', 2115098624],

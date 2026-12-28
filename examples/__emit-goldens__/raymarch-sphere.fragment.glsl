@@ -32,7 +32,7 @@ void main() {
   if ((_av0 > 0.5)) {
     vec3 _v2 = normalize((_cse0 + (_cse1 * _av1)));
     vec3 _cse2 = normalize(vec3(cos(U.time), 0.75, sin(U.time)));
-    _av2 = (((vec3(0.22, 0.48, 0.95) * ((max(dot(_v2, _cse2), 0.0) * 0.85) + 0.12)) + (vec3(1.0) * (pow(max(dot(_v2, normalize((_cse2 - _cse1))), 0.0), 48.0) * 0.6))) + (vec3(0.25, 0.35, 0.55) * (pow((1.0 - max(dot(_v2, (-_cse1)), 0.0)), 2.0) * 0.5)));
+    _av2 = (((vec3(0.22, 0.48, 0.95) * ((max(dot(_v2, _cse2), 0.0) * 0.85) + 0.12)) + (vec3(1.0) * (pow(max(dot(_v2, normalize((_cse2 - _cse1))), 0.0), 48.0) * 0.6))) + (vec3(0.25, 0.35, 0.55) * (pow(abs((1.0 - max(dot(_v2, (-_cse1)), 0.0))), 2.0) * 0.5)));
   }
   _ret = vec4(_av2, 1.0);
 }

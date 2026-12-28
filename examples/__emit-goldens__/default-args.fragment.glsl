@@ -20,5 +20,5 @@ void main() {
   vec3 warm = bands(uv, WARM, 6.0);
   vec3 mixed = mix(cool, warm, smoothstep(-1.0, 1.0, _cse0));
   vec3 lit = (mixed * (1.0 - (0.8 * smoothstep(0.0, 1.35, dot(uv, uv)))));
-  _ret = vec4(pow(max(lit, vec3(0.0)), vec3(0.45454545454545453)), 1.0);
+  _ret = vec4(pow(max(lit, vec3(0.0)), vec3(0.45454543828964233)), 1.0);
 }

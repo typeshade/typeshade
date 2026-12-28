@@ -1,6 +1,5 @@
-import type { ConstructorDeclaration, Node } from 'typescript/ast';
+import type { ClassLikeDeclaration, Node } from 'typescript/ast';
 import { isPropertyDeclaration } from 'typescript/ast/is';
-import type { ShaderType } from '../../../../core/ir/types.js';
 import type { CollectedStruct, FieldInit } from '../../struct-model.js';
 import {
   accessorFnName,
@@ -9,16 +8,21 @@ import {
   writtenMemberName,
 } from '../../class-names/member-names.js';
 import { isStaticMember } from '../../class-names/member-modifiers.js';
+import { holdsFunction } from '../../class-names/method-shape.js';
 import type { MemberFunction } from './model.js';
-import { methodFnName, MISSING_HALF, superFieldKey } from './model.js';
+import { methodFnName, MISSING_HALF, superFieldKey, superReplacedKey } from './model.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
 import { ancestorsOf, superKey, eachSuperRef, superTargetOf } from './super-refs.js';
+import { bodyHolding } from './super-levels.js';
 import type { ClassBody, MemberCollision } from './collected-types.js';
-import { memberNameOf } from '../../structs/field-function.js';
+import { isStaticArrow, memberNameOf } from '../../structs/field-function.js';
+import { writtenOwner } from '../../structs/class-wording.js';
+import { effectiveCtor } from './constructor-owner.js';
 
 export function effectiveMembers(
   struct: CollectedStruct,
   byName: ReadonlyMap<string, CollectedStruct>,
+  specialized: ReadonlySet<string>,
 ): {
   bodies: readonly ClassBody[];
   fieldInits: readonly FieldInit[];
@@ -28,7 +32,7 @@ export function effectiveMembers(
   const chain = [struct, ...ancestorsOf(target, byName)];
   const bodies: ClassBody[] = [];
   const collisions: MemberCollision[] = [];
-  const emitted = new Set<string>();
+  const emitted = new Map<string, MemberFunction>();
   const pending: {
     node: MemberFunction;
     declaredIn: string;
@@ -44,8 +48,20 @@ export function effectiveMembers(
     member: string,
     isSuper: boolean,
   ): void => {
-    if (emitted.has(fnName)) return;
-    emitted.add(fnName);
+    const prior = emitted.get(fnName);
+    if (prior !== undefined && prior !== node) {
+      const written = (m: MemberFunction): string =>
+        `${writtenOwner(bodyHolding(m) as ClassLikeDeclaration)}.${memberNameOf(m).getText()}`;
+      collisions.push({
+        at: memberNameOf(node),
+        fnName,
+        message:
+          `"${written(node)}", which a "super" names, and "${written(prior)}" would both ` +
+          `be the function "${fnName}". Rename one of them.`,
+      });
+    }
+    if (prior !== undefined) return;
+    emitted.set(fnName, node);
     pending.push({ node, declaredIn, fnName, member, isSuper });
   };
   const claimed = new Map<string, { key: string; owner: string; shown: string; written: string }>();
@@ -81,12 +97,13 @@ export function effectiveMembers(
         continue;
       }
       claimed.set(fnName, { key, owner: owner.decl.name, shown, written });
+      if (owner !== struct && isStaticArrow(m)) continue;
       see(m, owner.decl.name, fnName, written, false);
     }
   }
   if (struct.binding === undefined) {
     for (const f of struct.classNode?.members ?? []) {
-      if (!isPropertyDeclaration(f) || !isStaticMember(f)) continue;
+      if (!isPropertyDeclaration(f) || !isStaticMember(f) || holdsFunction(f)) continue;
       const written = writtenMemberName(f.name);
       if (written === undefined) continue;
       const fnName = methodFnName(target, emittedMemberName(written));
@@ -105,17 +122,31 @@ export function effectiveMembers(
       });
     }
   }
-  const follow = (body: Node, declaredIn: string, isStatic = false): Map<string, string> => {
+  const follow = (
+    body: Node,
+    declaredIn: string,
+    holder: Node,
+    isStatic = false,
+  ): Map<string, string> => {
     const superMethods = new Map<string, string>();
     eachSuperRef(body, (ref) => {
-      const found = superTargetOf(target, declaredIn, ref, byName, isStatic);
+      const found = superTargetOf(target, declaredIn, holder, ref, byName, isStatic);
       if (found === undefined) return;
       if (found === MISSING_HALF) {
         superMethods.set(superKey(ref), MISSING_HALF);
         return;
       }
+      if ('replacedStatic' in found) {
+        superMethods.set(superReplacedKey(ref.member), found.replacedStatic);
+        return;
+      }
       if ('field' in found) {
         superMethods.set(superFieldKey(ref.member), found.field);
+        return;
+      }
+      if (isStaticArrow(found.node)) {
+        const shared = methodFnName(found.owner, emittedMemberName(ref.member));
+        superMethods.set(superKey(ref), shared);
         return;
       }
       superMethods.set(superKey(ref), found.fnName);
@@ -123,11 +154,14 @@ export function effectiveMembers(
     });
     return superMethods;
   };
-  const ctor = effectiveCtor(struct, byName);
-  if (ctor?.node.body !== undefined) follow(ctor.node.body, ctor.owner.decl.name);
+  for (const name of [target, ...specialized]) {
+    const ctor = effectiveCtor(byName.get(name) ?? struct, byName);
+    if (ctor?.node.body !== undefined)
+      follow(ctor.node.body, ctor.owner.decl.name, ctor.node.parent);
+  }
   while (pending.length > 0) {
     const { node, declaredIn, fnName, member, isSuper } = pending.shift()!;
-    const superMethods = follow(node.body!, declaredIn, isStaticMember(node));
+    const superMethods = follow(node.body!, declaredIn, bodyHolding(node), isStaticMember(node));
     const half = accessorHalf(node);
     bodies.push({
       node,
@@ -145,44 +179,9 @@ export function effectiveMembers(
     if (!s || seen.has(s.decl.name)) return;
     seen.add(s.decl.name);
     for (const base of s.bases ?? []) initsOf(byName.get(base), seen);
-    for (const f of s.members?.fieldInits ?? []) fieldInits.push(f);
+    for (const f of s.members?.fieldInits ?? [])
+      fieldInits.push({ ...f, owner: s.decl.name, typeArguments: s.binding });
   };
   initsOf(struct, new Set());
   return { bodies, fieldInits, collisions };
-}
-
-export function effectiveCtor(
-  struct: CollectedStruct,
-  byName: ReadonlyMap<string, CollectedStruct>,
-): { node: ConstructorDeclaration; owner: CollectedStruct } | undefined {
-  const seen = new Set<string>();
-  const walk = (
-    s: CollectedStruct | undefined,
-  ): { node: ConstructorDeclaration; owner: CollectedStruct } | undefined => {
-    if (!s || seen.has(s.decl.name)) return undefined;
-    seen.add(s.decl.name);
-    if (s.members?.ctor) return { node: s.members.ctor, owner: s };
-    for (const base of s.bases ?? []) {
-      const hit = walk(byName.get(base));
-      if (hit) return hit;
-    }
-    return undefined;
-  };
-  return walk(struct);
-}
-
-export function inheritedBinding(
-  struct: CollectedStruct,
-  byName: ReadonlyMap<string, CollectedStruct>,
-  seen: Set<string> = new Set(),
-): ReadonlyMap<string, ShaderType> | undefined {
-  for (const base of struct.bases ?? []) {
-    if (seen.has(base)) continue;
-    seen.add(base);
-    const owner = byName.get(base);
-    if (owner === undefined) continue;
-    const found = owner.binding ?? inheritedBinding(owner, byName, seen);
-    if (found !== undefined) return found;
-  }
-  return undefined;
 }

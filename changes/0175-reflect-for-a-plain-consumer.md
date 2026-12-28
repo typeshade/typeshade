@@ -363,7 +363,7 @@ Not applicable: this proposal adds no author-facing name, rule for authors, diag
 - P4. Add `structs` to `reflect()`. Add one predicate for "this struct has a valid layout under this rule" beside `typeLayout` in `src/core/reflect/layout.ts`, so that `reflect()` does not catch an exception to learn it. The `uniforms` and `storage` lists stay as they are.
 - P5. Build `shape` in `structLayout` from the `ShaderType` that `typeLayout` reads. The `StructLayout` that `wgslLayout` returns gets `shape` too, since it is the same record.
 - The file-size rule (400 lines for a file of `src/` that is not a test) applies. `src/core/reflect.ts` has 305 lines and `src/core/reflect/layout.ts` 262, so the implementation may need a move first (`CLAUDE.md`, File size). Types go to a types file of `src/core/reflect/`.
-- The bundle budgets: `reflect()` is in the compiler bundle. The implementing pull request measures `scripts/bundle-budget.json` and follows OD-18 and the rule of the bundle budget if a number rises.
+- The bundle budgets: `reflect()` is in the compiler bundle. The implementing pull request measures `scripts/bundle-budget.json` and follows OD-18 and the rule of the bundle budget if a number rises. <!-- doc-refs: skip — the budget file is gone since 2026-12-24 (OD-18) -->
 - Tests read both halves (`CLAUDE.md`, A test reads both halves). These fields are not something an author writes, so no language service assertion applies. Each part has a test that compares the field with the emitted text of both targets (P1 and P2: the GLSL and WGSL declarations; P3: the `uniform` lines; P4 and P5: the offsets of `wgslLayout` and of the compile gate's measurement of Tint).
 
 ### Draft impact estimate

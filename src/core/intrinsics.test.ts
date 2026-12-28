@@ -218,11 +218,7 @@ describe('every divergent spelling is asserted as text, not only as divergent', 
     },
     ldexp: {
       wgsl: 'ldexp(a, b, c, d, e, f, g)',
-      // The exponent is applied in TWO halves since #164. Built in one step as
-      // `intBitsToFloat((b + 127) << 23)`, a large `b` pushes the biased exponent past the
-      // eight bits it has and the shift runs into the sign bit; splitting it means each factor
-      // carries half the exponent, and their product is the same 2^b over a far wider range.
-      glsl: '(a * intBitsToFloat(((b >> 1) + 127) << 23) * intBitsToFloat(((b - (b >> 1)) + 127) << 23))',
+      glsl: '_ldexp(a, b, c, d, e, f, g)',
     },
     mod: { wgsl: '(a - b * floor(a / b))', glsl: 'mod(a, b, c, d, e, f, g)' },
     pack2x16float: {
@@ -239,38 +235,32 @@ describe('every divergent spelling is asserted as text, not only as divergent', 
     },
     pack4x8snorm: {
       wgsl: 'pack4x8snorm(a, b, c, d, e, f, g)',
-      // No native form: each lane is clamped to [-1, 1], scaled by 127, rounded half-up through
-      // `floor(0.5 + x)`, masked to a byte and shifted into place.
-      glsl: '(uint(int(floor(0.5 + clamp(a.x, -1.0, 1.0) * 127.0)) & 0xFF) | (uint(int(floor(0.5 + clamp(a.y, -1.0, 1.0) * 127.0)) & 0xFF) << 8) | (uint(int(floor(0.5 + clamp(a.z, -1.0, 1.0) * 127.0)) & 0xFF) << 16) | (uint(int(floor(0.5 + clamp(a.w, -1.0, 1.0) * 127.0)) & 0xFF) << 24))',
+      glsl: '_pack4x8snorm(a, b, c, d, e, f, g)',
     },
     pack4x8unorm: {
       wgsl: 'pack4x8unorm(a, b, c, d, e, f, g)',
-      // `floor(0.5 + x)` rather than `round(x)` since #164: GLSL ES 3.00 leaves `round`'s
-      // half-way behaviour to the implementation, while unorm packing wants half-up every
-      // time — and this is now the same rounding `pack4x8snorm` below uses.
-      glsl: '(uint(floor(0.5 + clamp(a.x, 0.0, 1.0) * 255.0)) | (uint(floor(0.5 + clamp(a.y, 0.0, 1.0) * 255.0)) << 8) | (uint(floor(0.5 + clamp(a.z, 0.0, 1.0) * 255.0)) << 16) | (uint(floor(0.5 + clamp(a.w, 0.0, 1.0) * 255.0)) << 24))',
+      glsl: '_pack4x8unorm(a, b, c, d, e, f, g)',
     },
     pack4xI8: { wgsl: 'pack4xI8(a, b, c, d, e, f, g)', glsl: null },
     pack4xI8Clamp: { wgsl: 'pack4xI8Clamp(a, b, c, d, e, f, g)', glsl: null },
     pack4xU8: { wgsl: 'pack4xU8(a, b, c, d, e, f, g)', glsl: null },
     pack4xU8Clamp: { wgsl: 'pack4xU8Clamp(a, b, c, d, e, f, g)', glsl: null },
-    // One WGSL name over four ids, one per width: the id carries the shape the GLSL expansion
-    // needs, since there the quantization is a half round-trip done lane by lane.
+    // One WGSL name over four ids, one per width: the id carries the shape the GLSL helper needs.
     quantizeToF16: {
       wgsl: 'quantizeToF16(a, b, c, d, e, f, g)',
       glsl: 'unpackHalf2x16(packHalf2x16(vec2(a, 0.0))).x',
     },
     quantizeToF16Vec2: {
       wgsl: 'quantizeToF16(a, b, c, d, e, f, g)',
-      glsl: 'vec2(unpackHalf2x16(packHalf2x16(vec2(a.x, 0.0))).x, unpackHalf2x16(packHalf2x16(vec2(a.y, 0.0))).x)',
+      glsl: '_quantizeF16(a, b, c, d, e, f, g)',
     },
     quantizeToF16Vec3: {
       wgsl: 'quantizeToF16(a, b, c, d, e, f, g)',
-      glsl: 'vec3(unpackHalf2x16(packHalf2x16(vec2(a.x, 0.0))).x, unpackHalf2x16(packHalf2x16(vec2(a.y, 0.0))).x, unpackHalf2x16(packHalf2x16(vec2(a.z, 0.0))).x)',
+      glsl: '_quantizeF16(a, b, c, d, e, f, g)',
     },
     quantizeToF16Vec4: {
       wgsl: 'quantizeToF16(a, b, c, d, e, f, g)',
-      glsl: 'vec4(unpackHalf2x16(packHalf2x16(vec2(a.x, 0.0))).x, unpackHalf2x16(packHalf2x16(vec2(a.y, 0.0))).x, unpackHalf2x16(packHalf2x16(vec2(a.z, 0.0))).x, unpackHalf2x16(packHalf2x16(vec2(a.w, 0.0))).x)',
+      glsl: '_quantizeF16(a, b, c, d, e, f, g)',
     },
     reverseBits: { wgsl: 'reverseBits(a, b, c, d, e, f, g)', glsl: '_brev(a, b, c, d, e, f, g)' },
     round: { wgsl: 'round(a, b, c, d, e, f, g)', glsl: 'roundEven(a, b, c, d, e, f, g)' },
@@ -428,13 +418,11 @@ describe('every divergent spelling is asserted as text, not only as divergent', 
     },
     unpack4x8snorm: {
       wgsl: 'unpack4x8snorm(a, b, c, d, e, f, g)',
-      // Each byte is sign-extended by shifting it up to the top of an i32 and back down, then
-      // scaled by 1/127 and floored at -1, which is what the snorm rule asks for.
-      glsl: 'max(vec4(ivec4(uvec4(a, a >> 8, a >> 16, a >> 24) << 24) >> 24) / 127.0, vec4(-1.0))',
+      glsl: '_unpack4x8snorm(a, b, c, d, e, f, g)',
     },
     unpack4x8unorm: {
       wgsl: 'unpack4x8unorm(a, b, c, d, e, f, g)',
-      glsl: '(vec4(uvec4(a, a >> 8, a >> 16, a >> 24) & 0xFFu) / 255.0)',
+      glsl: '_unpack4x8unorm(a, b, c, d, e, f, g)',
     },
     unpack4xI8: { wgsl: 'unpack4xI8(a, b, c, d, e, f, g)', glsl: null },
     unpack4xU8: { wgsl: 'unpack4xU8(a, b, c, d, e, f, g)', glsl: null },

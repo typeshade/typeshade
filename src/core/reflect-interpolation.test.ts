@@ -177,10 +177,10 @@ describe('EntryIoField.interpolate (Proposal 0175, P1)', () => {
 });
 
 describe('the manifest follows reflect() (Proposal 0175, Rule 11.10, Rule 12.7)', () => {
-  it('carries schema 4 and each field of each entry as reflect() reports it', () => {
+  it('carries schema 5 and each field of each entry as reflect() reports it', () => {
     const m = moduleOf(PILOT);
     const p = buildManifest(m);
-    expect(p.schema).toBe(4);
+    expect(p.schema).toBe(5);
     const r = reflect(m);
     expect(p.entries.map((e) => [e.name, e.inputs, e.outputs])).toEqual(
       r.entries.map((e) => [e.name, e.io.inputs, e.io.outputs]),

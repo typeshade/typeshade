@@ -34,6 +34,7 @@ import { dslError } from '../../diagnostics/error.js';
 import { structCtor } from './struct-ctor.js';
 import { sinkAggregateInit } from './sink-aggregate-init.js';
 import { splitLocalArrays } from './sroa.js';
+import { splitLocalStructs } from './sroa/structs.js';
 import { ifConvert } from './if-convert.js';
 import { loopLoadReuse } from './loop-load-reuse.js';
 import { memberFold } from './member-fold.js';
@@ -41,6 +42,11 @@ import { unrollLoops } from './unroll.js';
 import { guardProducers, prepareGuardProducers } from './guard-producers.js';
 
 export type OptPass = (m: ModuleDecl) => ModuleDecl;
+
+export function splitFoldedStructs(m: ModuleDecl): ModuleDecl {
+  const split = splitLocalStructs(m);
+  return split === m || irEqual(memberFold(m), m) ? split : m;
+}
 
 /** The default pipeline. const/copy-prop first (move literals & copies into uses),
  *  then const-fold + algebraic-simplify (collapse the exposed literals / identities),
@@ -91,6 +97,7 @@ export const DEFAULT_PASSES: readonly OptPass[] = [
   structCtor,
   // Read a component back out of the immutable vector or struct just built (#844).
   memberFold,
+  splitFoldedStructs,
   cse,
   cseLocal,
   gvn,
@@ -288,6 +295,16 @@ export function fixpoint(
   maxIters = 8,
   onPass?: PassSink,
 ): ModuleDecl {
+  return fixpointWhere(m, () => true, passes, maxIters, onPass);
+}
+
+export function fixpointWhere(
+  m: ModuleDecl,
+  picks: (fn: FuncDecl) => boolean,
+  passes: readonly OptPass[],
+  maxIters = 8,
+  onPass?: PassSink,
+): ModuleDecl {
   for (const fn of m.funcs) assertUniqueLocalNames(fn);
   // Computed once for the whole module; every per-function view inherits both. A view holds one
   // function, so a table computed from it could not see what a helper writes or reads.
@@ -295,7 +312,9 @@ export function fixpoint(
   fnReads(m);
   prepareDce(m);
   prepareGuardProducers(m);
-  return { ...m, funcs: m.funcs.map((fn) => fnFixpoint(fn, m, passes, maxIters, onPass)) };
+  const run = (fn: FuncDecl): FuncDecl =>
+    picks(fn) ? fnFixpoint(fn, m, passes, maxIters, onPass) : fn;
+  return { ...m, funcs: m.funcs.map(run) };
 }
 
 // ── Named optimization levels (C-compiler -O0/-O1/-O2) ──

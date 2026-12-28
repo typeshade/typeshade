@@ -79,6 +79,7 @@ interface FakeBuffer {
 
 interface DeviceOptions {
   readonly mapFails?: boolean;
+  readonly limits?: Readonly<Record<string, number>>;
 }
 
 function deviceStub(opts: DeviceOptions = {}) {
@@ -92,6 +93,7 @@ function deviceStub(opts: DeviceOptions = {}) {
   const groupLayouts = new Map<number, unknown>([[0, layout]]);
   const counts = { shaderModules: 0, pipelines: 0 };
   const device = {
+    ...(opts.limits === undefined ? {} : { limits: opts.limits }),
     createShaderModule: () => {
       counts.shaderModules += 1;
       return {};
@@ -336,5 +338,46 @@ describe('createComputeRunner webgpu tier: lifetime and order', () => {
     const r = await createComputeRunner(kernelOf(), { device: s.device, gl });
     expect(r.backend).toBe('webgpu');
     expect(r.rejected).toEqual([]);
+  });
+});
+
+describe('createComputeRunner webgpu tier: the limits of the device (#2718)', () => {
+  const refusal = async (
+    limits: Readonly<Record<string, number>> | undefined,
+    invocations: number,
+    input = 4,
+  ): Promise<string | undefined> => {
+    const s = deviceStub(limits === undefined ? {} : { limits });
+    const r = await runnerOn(s);
+    try {
+      await r.run(new Float32Array(input), invocations);
+    } catch (e) {
+      expect(s.buffers).toEqual([]);
+      return String(e);
+    }
+    return undefined;
+  };
+
+  it('dispatches the most workgroups that the device takes, and refuses one invocation more', async () => {
+    const limits = { maxComputeWorkgroupsPerDimension: 4 };
+    expect(await refusal(limits, 256)).toBeUndefined();
+    expect(await refusal(limits, 257)).toBe(
+      'TypeError: createComputeRunner: 257 invocations take 5 workgroups of 64, and this WebGPU device dispatches at most 4 (maxComputeWorkgroupsPerDimension). More is not supported yet (Rule 11.8).',
+    );
+  });
+
+  it('reads the least limits of WebGPU where the device names none', async () => {
+    expect(await refusal(undefined, 65535 * 64)).toBeUndefined();
+    expect(await refusal(undefined, 65535 * 64 + 1)).toContain('at most 65535 ');
+  });
+
+  it('refuses an input and a result that no storage buffer of the device holds', async () => {
+    const limits = { maxStorageBufferBindingSize: 64, maxBufferSize: 256 };
+    expect(await refusal(limits, 16, 16)).toBeUndefined();
+    expect(await refusal(limits, 16, 17)).toBe(
+      'TypeError: createComputeRunner: the input is 68 bytes, and a storage buffer of this WebGPU device holds at most 64 (maxStorageBufferBindingSize). More is not supported yet (Rule 11.8).',
+    );
+    expect(await refusal(limits, 17, 16)).toContain('the result is 68 bytes');
+    expect(await refusal({ maxBufferSize: 32 }, 4, 9)).toContain('at most 32 (maxBufferSize)');
   });
 });

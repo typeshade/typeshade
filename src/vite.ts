@@ -29,6 +29,7 @@ import { portableOrigin } from './vite-origin.js';
 import { shaderCacheKeyGenerator, type VitestPluginContext } from './vite-cache-key.js';
 import {
   formatBuildErrors,
+  formatBuildNotes,
   hostFace,
   hostViewPath,
   isShaderModulePath,
@@ -337,6 +338,9 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
       if (face.code === undefined || face.view === undefined) {
         throw new Error(`${path} does not compile:\n${formatBuildErrors(face.diagnostics)}`);
       }
+      if (!wantsGl && !wantsCpu)
+        for (const note of formatBuildNotes(face.diagnostics))
+          hostConsole().info(`typeshade: ${note}`);
       if (wantsGl) return { code: face.gl ?? 'export {};\n', map: null };
       if (wantsCpu) return { code: face.cpu ?? 'export default () => ({});\n', map: null };
       if (!dev && !holdsCpuTier(tiers)) cpuOnly.set(path, cpuOnlyExports(face.exports ?? []));

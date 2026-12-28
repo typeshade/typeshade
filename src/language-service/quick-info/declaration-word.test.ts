@@ -44,7 +44,7 @@ const WORDS: readonly (readonly [string, number, string])[] = [
   ['far(v', 0, '(setter) Point.far: f32'],
   ['measure(m', 0, '(method) Point.measure(m: f32): f32'],
   ['Light {', 0, 'interface Light'],
-  ['Pair<A', 0, 'type Pair<A extends f32 = f32> = {\n    a: vec2;\n    b: A;\n}'],
+  ['Pair<A', 0, 'type Pair<A extends f32 = f32> = { a: vec2; b: A }'],
   ['Tone {', 0, 'namespace Tone'],
   ['Mode {', 0, 'enum Mode'],
   ['Dir {', 0, 'const enum Dir'],

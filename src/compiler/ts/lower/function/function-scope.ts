@@ -38,6 +38,7 @@ import { namespaceNamesOf } from './namespace-names.js';
 import { lowerLocalDefault } from '../local-default-reads.js';
 import { pushDiag } from '../push-diag.js';
 import { resourceStructsOf } from './resource-structs.js';
+import { hostGlobalsOf } from '../../host-functions/registry.js';
 
 export function functionScope(
   stub: FuncDecl,
@@ -90,8 +91,8 @@ export function functionScope(
       mutable: false,
       constValue: moduleScalarValue(c),
       indexConstValue: moduleIndexConst(c, scope),
+      ...valueExprBinding(c, scope),
       ...moduleConstant(sourceFile, c.name),
-      ...valueExprBinding(c),
     });
   }
   for (const b of bindings) {
@@ -105,6 +106,8 @@ export function functionScope(
   }
   for (const o of overrides)
     defineOnce({ kind: 'override', name: o.name, type: o.type, mutable: false });
+  for (const g of sourceFile ? hostGlobalsOf(sourceFile) : [])
+    scope.define({ kind: 'extern', name: g.name, irName: g.key, type: g.type, mutable: false });
   for (const v of vars) {
     const inferred = inferredModuleVar(v);
     defineOnce({
@@ -118,6 +121,12 @@ export function functionScope(
     });
   }
   scope.push();
+  return scope;
+}
+
+export function ownedScope(...args: Parameters<typeof functionScope>): LoweringScope {
+  const scope = functionScope(...args);
+  scope.setOwner(args[0]);
   return scope;
 }
 

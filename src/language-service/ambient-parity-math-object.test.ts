@@ -117,7 +117,7 @@ describe("the Math object the ambient library declares is the compiler's table (
   });
 
   it('sees a name one side lacks, in either direction, in a doctored copy of the library', () => {
-    const withoutCall = SHADE_DTS.replace(/^ {2}sin\(.*\n/m, '');
+    const withoutCall = SHADE_DTS.replace(/^ {2}sin[<(].*\n/m, '');
     expect(withoutCall).not.toBe(SHADE_DTS);
     expect(mathNameDrift(withoutCall)).toEqual([
       'Math.sin is a call the compiler resolves and the library does not declare',
@@ -191,12 +191,15 @@ export function read(): f64 { return Math.${name}; }
         service.getHover('constant.shade.ts', service.positionAt('constant.shade.ts', offset + 5))
           ?.contents,
       ).toContain(`(property) Math.${name}: f32`);
-      for (const alias of ['pattern', 'member']) {
+      for (const [alias, type] of [
+        ['pattern', 'f32'],
+        ['member', 'f64'],
+      ] as const) {
         const at = source.lastIndexOf(alias);
         expect(
           service.getHover('constant.shade.ts', service.positionAt('constant.shade.ts', at))
             ?.contents,
-        ).toContain(`${alias}: f32`);
+        ).toContain(`${alias}: ${type}`);
       }
       expect(compileTsSource(source).expressions.find((e) => e.start === offset)?.type).toEqual({
         kind: 'scalar',
@@ -204,8 +207,8 @@ export function read(): f64 { return Math.${name}; }
       });
       const constants = new Map(result.module.consts.map((c) => [c.name, c.cpuValue]));
       expect(constants.get('DIRECT')).toBe(2 * value);
-      for (const id of ['PATTERN', 'CAST']) expect(constants.get(id)).toBe(value);
-      for (const id of ['MEMBER', 'NARROW']) expect(constants.get(id)).toBe(Math.fround(value));
+      for (const id of ['PATTERN', 'MEMBER', 'CAST']) expect(constants.get(id)).toBe(value);
+      expect(constants.get('NARROW')).toBe(Math.fround(value));
       expect(result.eval('read')).toBe(value);
     },
   );
@@ -288,7 +291,7 @@ describe("a builtin's scalar overload returns ScalarOf, and the type it gives is
 
   const CALLS: readonly (readonly [string, string, string, string])[] = [
     ['atan2(a, b)', 'f32', 'f32', 'u32'],
-    ['atan2(2., 3.)', 'f32', 'f32', ''],
+    ['atan2(f32(2.), 3.)', 'f32', 'f32', ''],
     ['atan2(2., a)', 'f32', 'f32', 'i32'],
     ['clamp(i, 0, 10)', 'i32', 'i32', 'f32'],
     ['clamp(0.5, 0., a)', 'f32', 'f32', 'u32'],
@@ -298,6 +301,18 @@ describe("a builtin's scalar overload returns ScalarOf, and the type it gives is
     ['select(a, b, c)', 'f32', 'f32', 'i32'],
     ['fma(1., 2., a)', 'f32', 'f32', 'u32'],
   ];
+
+  it('atan2(2., 3.): the compiler writes the value and the editor takes the same program', () => {
+    const source = programOf('f32', 'atan2(2., 3.)');
+    expect(errorsOf(source)).toEqual([]);
+    expect(compile(source).wgsl).toContain('return 0.5880026035475675;');
+    const editor = createTypeshadeLanguageService();
+    const uri = '/scalar-of/written.shade.ts';
+    editor.openDocument(uri, source);
+    expect(editor.getDiagnostics(uri)).toEqual([]);
+    const at = editor.positionAt(uri, source.indexOf('return atan2') + 8);
+    expect(editor.getHover(uri, at)?.contents).toContain('f32');
+  });
 
   for (const [expression, compiled, hovered, other] of CALLS) {
     it(`${expression}: ${compiled} to the compiler, ${hovered} in the editor's hover`, () => {

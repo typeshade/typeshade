@@ -18,7 +18,7 @@ function implementsNames(struct: CollectedStruct, sourceFile: SourceFile): Set<s
         const target = heritageTarget(type);
         if (!isIdentifier(target)) continue;
         const written = target.text;
-        names.add(genericStructName(written, type.typeArguments, sourceFile) ?? written);
+        names.add(genericStructName(type, sourceFile) ?? written);
       }
     }
   } finally {

@@ -1341,6 +1341,11 @@ module-variable sentence of item 6 included; merge when green." The owner answer
 
 **A2.5 What closes the change.** `status: implemented` is set when D-b and D-j are closed and the text of A2.4 is corrected.
 
+**Later revision, 2026-12-24** (change 0216, Rule 5.6). An operation or a builtin over written numbers
+alone has TypeScript's value. Where that value is finite, the compiler writes it, also outside the domain
+of the WGSL builtin: `(-2.) ** 2.` is 4. The run-time form of this change stays for an operand of type
+`f32` and for a value that is not finite. Disposition: closed.
+
 ## Open items and out of scope
 
 Open, each with its reason and its next action:

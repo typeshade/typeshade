@@ -1,4 +1,5 @@
 import type { Expr, Stmt } from '../../../ir/index.js';
+import type { FnWrites } from '../../effects.js';
 import { freshTemp, type TempCounter } from '../../fresh-names.js';
 import { keyOf, mapChildren } from '../expr-utils.js';
 import { type EnclosingTemp, keysToBindInTallyOrder } from './choose.js';
@@ -24,9 +25,13 @@ interface TempLet {
 
 type TempsInScope = ReadonlyMap<string, EnclosingTemp>;
 
-function tempsALoopBodyMayTrust(loop: Stmt, live: TempsInScope): Map<string, EnclosingTemp> {
+function tempsALoopBodyMayTrust(
+  loop: Stmt,
+  live: TempsInScope,
+  writes: FnWrites,
+): Map<string, EnclosingTemp> {
   if (live.size === 0) return new Map();
-  const written = namesWrittenOrShadowedBy(loop);
+  const written = namesWrittenOrShadowedBy(loop, writes);
   const out = new Map<string, EnclosingTemp>();
   for (const [k, temp] of live) if (!writesAnyRoot(written, temp.roots)) out.set(k, temp);
   return out;
@@ -41,7 +46,10 @@ function numberNestedBlocks(s: Stmt, scope: FnScope, live: TempsInScope): Stmt {
         elseBody: s.elseBody ? numberBlock(s.elseBody, scope, live) : undefined,
       };
     case 'for':
-      return { ...s, body: numberBlock(s.body, scope, tempsALoopBodyMayTrust(s, live)) };
+      return {
+        ...s,
+        body: numberBlock(s.body, scope, tempsALoopBodyMayTrust(s, live, scope.writes)),
+      };
     case 'switch':
       return {
         ...s,
@@ -66,7 +74,7 @@ function mintTempsBeforeFirstOccurrence(
     writtenByStmt,
     enclosing,
     scope.deny.get(body),
-    scope.reads,
+    scope,
   );
   for (const [key, occur] of keys) {
     const at = firstStmtOf(occur);
@@ -84,7 +92,7 @@ export function numberBlock(
   scope: FnScope,
   enclosing: TempsInScope = new Map(),
 ): Stmt[] {
-  const writtenByStmt = body.map(namesWrittenOrShadowedBy);
+  const writtenByStmt = body.map((s) => namesWrittenOrShadowedBy(s, scope.writes));
   const letsBeforeStmt = mintTempsBeforeFirstOccurrence(body, scope, enclosing, writtenByStmt);
   const live = new Map<string, EnclosingTemp>(enclosing);
   const out: Stmt[] = [];

@@ -11,7 +11,12 @@ import { parseRowType } from '../../core/builtins/row-types.js';
 import { voidT } from '../../core/ir/types.js';
 import { paramName } from '../builtin-signatures.js';
 import { memoised, writtenText, type AmbientLibrary } from './ambient-library.js';
-import { firstAdmittedText, substituteTypeParameters, tidyTypeText } from './declared-types.js';
+import {
+  firstAdmittedText,
+  substituteTypeParameters,
+  tidyTypeText,
+  typesOfNumbers,
+} from './declared-types.js';
 import { spellShaderType } from './spell-type.js';
 
 export interface FormParameter {
@@ -96,6 +101,13 @@ function writtenParameterType(node: TypeNode | undefined): string {
     .join(' | ');
 }
 
+const SLOT_CALLS: ReadonlySet<string> = new Set(['uniform', 'storage']);
+
+export function numberElement(name: string): 'i32' | 'u32' | undefined {
+  if (SLOT_CALLS.has(name) || /^vec[234]i$/.test(name)) return 'i32';
+  return /^vec[234]u$/.test(name) ? 'u32' : undefined;
+}
+
 export function declaredForm(
   library: AmbientLibrary,
   name: string,
@@ -105,20 +117,16 @@ export function declaredForm(
   const replacements = new Map<string, string>();
   const boolean = /^vec[234]$/.test(name) && namesBool(declaration);
   let written = name;
+  const numbers = typesOfNumbers(declaration.type);
   for (const p of typeParameters) {
-    const first = firstAdmittedText(library, p);
+    const first = numbers.has(p.name.text) ? 'f32' : firstAdmittedText(library, p);
     if (first !== undefined) replacements.set(p.name.text, first);
     else if (boolean) {
       replacements.set(p.name.text, 'bool');
       written = `${name}<bool>`;
     }
   }
-  const element =
-    /^vec[234]([iu])$/.exec(name)?.[1] === 'i'
-      ? 'i32'
-      : /^vec[234]u$/.test(name)
-        ? 'u32'
-        : undefined;
+  const element = numberElement(name);
   const tidied = (raw: string): string =>
     tidyTypeText(
       substituteTypeParameters(

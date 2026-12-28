@@ -10,7 +10,7 @@ import { checkDrawnPair, targetsOf } from './program/entry-checks.js';
 import {
   at,
   constantsOf,
-  wgslConstants,
+  pipelineConstants,
   specializedWorkgroupShape,
   checkWorkgroupShape,
 } from '../core/overrides.js';
@@ -33,9 +33,7 @@ import { layoutEntry } from './program/layout-entry.js';
 import { checkBindingSizes } from './program/binding-sizes.js';
 import { refuseBufferOfOtherDevice } from './device-mismatch.js';
 import { residentGeometryBuffer, uploadedGeometryBuffer } from './program/geometry-buffers.js';
-import { VERSION } from '../core/version.js';
 import {
-  PACK_SCHEMA,
   layoutFromPack,
   type Pack,
   type PackBindings,
@@ -431,18 +429,7 @@ export interface RenderPipeline<B = Bindings> {
 
 const RESOURCE_KINDS = new Set(['uniform-buffer', 'storage-buffer']);
 
-/** `program` as a manifest this runtime reads, or a `TypeError` that says why it is not one. */
-export function checkManifest(program: unknown): asserts program is Pack {
-  if (typeof program !== 'object' || program === null || !('wgsl' in program))
-    throw new TypeError(
-      'load() takes a manifest: packModule()’s result, or a module’s default export.',
-    );
-  const m = program as Pack;
-  if (m.schema !== PACK_SCHEMA)
-    throw new TypeError(
-      `This manifest is schema ${String(m.schema)} (written by typeshade ${m.compiler ?? 'unknown'}); this runtime (typeshade ${VERSION}) reads schema ${PACK_SCHEMA}.`,
-    );
-}
+export { checkManifest } from './program/check-manifest.js';
 
 /** Entry `name` of `stage` in `manifest`: its only one of the stage when `name` is omitted. */
 export function entryOf(manifest: Pack, name: string | undefined, stage: string): PackEntry {
@@ -1321,7 +1308,7 @@ export class ProgramImpl implements Program {
           module: this.shaderModule(),
           entryPoint: e.emitted,
           ...(constants !== undefined
-            ? { constants: wgslConstants(this.manifest, constants.values) }
+            ? { constants: pipelineConstants(this, constants.values) }
             : {}),
         })
         .catch((err: unknown) => {
@@ -1439,7 +1426,7 @@ export class ProgramImpl implements Program {
           ? { fragment: { entryPoint: fs.emitted, targets: plan.targets } }
           : {}),
         ...(plan.constants !== undefined
-          ? { constants: wgslConstants(this.manifest, plan.constants) }
+          ? { constants: pipelineConstants(this, plan.constants) }
           : {}),
         primitive: plan.primitive,
         ...(plan.depth !== undefined ? { depthStencil: plan.depth } : {}),

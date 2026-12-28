@@ -19,7 +19,7 @@ const options = (fileName: string, view: string) => ({
 });
 
 const SENTENCE = (importerName: string, viewName: string): string =>
-  `Binding "V" is declared in both "${importerName}" and "${viewName}". A program is one module, and the host knows a binding by its name; rename one.`;
+  `Binding "V" is declared in both "${importerName}" and "${viewName}". A program is one module, and the host knows a binding by its name. To share it, declare it in one file and import it in the other; for two resources, rename one.`;
 
 describe('a binding declared in a module and again in the module that imports it (TS8023)', () => {
   it('both halves refuse it, at the declaration of the importer', () => {

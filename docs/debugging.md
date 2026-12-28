@@ -696,6 +696,18 @@ With `stopOnEntry: false`, this can happen during `startDebugSessionFromConfig` 
 The budget is not a time limit or a count of loop iterations. An adapter can choose its own
 default budget; the shared launch configuration supplies none.
 
+A launch configuration is data and holds no function, so the CPU implementation of each host
+symbol (`externs`, surface §79) goes in the third argument of `startDebugSessionFromConfig`,
+beside `consoleSink`, and in the options of `startDebugSession`. A run that reaches a symbol with
+no implementation throws when it starts.
+A statement with a host call whose order matters runs that call before the pause at the statement,
+into a temporary, as the emitted text does. The variables view shows it as `_seq0` for a shader
+file, and as `_hs0` for a module of the IR builder.
+
+A watch of a host global (`session.evaluate('g')`) gives its value from `externs`. Without a value it
+gives the sentence of a missing value. A watch that calls a host function, itself or through a
+helper, is not supported yet.
+
 ### 4.2 The invocation
 
 **Decision: one object keyed by WGSL builtin id, plus an `inputs` map keyed by parameter or
@@ -850,8 +862,10 @@ recorded here as decisions rather than proposals, and the sections above follow 
    through the `__fround` wrapper the pass puts around an f32-typed call, or every step-into
    lands on the rounding rather than the callee. And §4.5's watch snippet evaluates at the
    session's precision, so a watched expression agrees with the locals beside it rather than
-   answering in a different arithmetic. "Debug the optimized module" is a separate, honestly
-   labelled mode for chasing optimizer bugs.
+   answering in a different arithmetic. One case differs: the compiler computes an expression of
+   written numbers in doubles (Rule 5.6), and a watch reads each name as an `f32`. With
+   `const x = 0.7 / 0.1;` and `const c = floor(x);`, `c` is 6 and a watch of `floor(x)` is 7.
+   "Debug the optimized module" is a separate, honestly labelled mode for chasing optimizer bugs.
 6. **Stepping evaluates at `f32` by default**, because the author's question is what the GPU
    computes, and the mode is visible in the UI: `f64` answers a different question, and the two
    disagree exactly where the interesting bugs are.

@@ -69,7 +69,7 @@ describe('a declared f64 position takes a written number and no call', () => {
     bothRefuse(
       fn('f64', 'const k: f64 = f32(0.1); return k;'),
       'TS8003',
-      'Type mismatch: cannot let/const k f64 and f32. Types must match.',
+      'Type mismatch: cannot let/const k f64 and f32. An f32 is not widened here; convert it with f64(x).',
     );
   });
 
@@ -77,15 +77,13 @@ describe('a declared f64 position takes a written number and no call', () => {
     bothRefuse(
       fn('f64', 'const k: f64 = (f32(0.1)); return k;'),
       'TS8003',
-      'Type mismatch: cannot let/const k f64 and f32. Types must match.',
+      'Type mismatch: cannot let/const k f64 and f32. An f32 is not widened here; convert it with f64(x).',
     );
   });
 
-  it('folds arithmetic over written numbers and keeps arithmetic beside an f64 conversion', () => {
-    const written = bothTake(fn('f64', 'const k: f64 = 0.5 * 4.; return k;'));
-    expect(written.result.wgsl).toContain('let k = vec2<f32>(2.0, 0.0);');
-    const converted = bothTake(fn('f64', 'const k: f64 = f64(0.5) * 4.; return k;'));
-    expect(converted.result.wgsl).toContain('let k = (vec2<f32>(4.0, 0.0) * 0.5);');
+  it.each(['0.5 * 4.', 'f64(0.5) * 4.'])('folds %s, which holds written numbers only', (value) => {
+    const { result } = bothTake(fn('f64', `const k: f64 = ${value}; return k;`));
+    expect(result.wgsl).toContain('let k = vec2<f32>(2.0, 0.0);');
   });
 
   it('takes a written number and arithmetic over written numbers', () => {

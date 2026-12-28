@@ -119,3 +119,15 @@ describe('an accessor of an object literal reaches the enclosing function (issue
     expect(glsl).toContain('return cells_f32[a_cell];');
   });
 });
+
+describe('a literal with many captures (issue #2554)', () => {
+  it('puts each captured let that is written later in its cell in one pass', () => {
+    const names = Array.from({ length: 20 }, (_, i) => `a${String(i)}`);
+    const { result } = agrees(
+      `${names.map((n) => `let ${n} = 0.;`).join('\n')}\n` +
+        `const o = { m(): f32 { return ${names.join(' + ')}; } };\n` +
+        `${names.map((n) => `${n} = 1.;`).join('\n')}\nreturn o.m();`,
+    );
+    expect(result.eval('f', [])).toBe(20);
+  });
+});

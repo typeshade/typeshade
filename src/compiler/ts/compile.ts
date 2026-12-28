@@ -7,16 +7,19 @@ import { buildGlCompute } from '../../core/passes/gl-compute.js';
 import { isPortableComputeEntry } from '../../core/passes/portable-kernel.js';
 import { determinismReport, type DeterminismEntry } from '../../core/passes/determinism.js';
 import { compileTsProgram } from './source-file.js';
+import { dropLostWritesOnError } from './lost-writes.js';
 import { giveHostNamesToDiagnostics } from './source-file/give-host-names.js';
 import { backendDiagnostic } from './diagnostic.js';
 import { evalEntry } from './eval-entry.js';
+import { externPartOf } from './host-functions/registry.js';
+import { bindExterns, type HostImplementations } from '../../core/host-externs.js';
 import type { ConsoleLog, ConsoleSink } from '../../core/console.js';
 import { consoleBuffer } from '../../core/passes/console-buffer.js';
 import { inheritSpellings } from '../../core/spelling-plan.js';
 import { TS_CODES } from './codes.js';
 import { emittedStructDecls } from './structs.js';
 import { renderPart } from './render-part.js';
-import { glslLibrary } from './glsl-library.js';
+import { glslLibrary, noLibraryDiagnostic } from './glsl-library.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { ResourceDeclaration } from '../../core/sampler-declaration.js';
 import { applyResources } from './resources/check.js';
@@ -76,7 +79,7 @@ export interface CompileResult {
    * the text, and then the text is the same program as `fragment`. The host supplies each
    * resource the text declares (`emitGlslFragment(module).declares.bindings` lists them) and
    * declares no name that the text declares, among them names the author did not write (`mod_`,
-   * `_fp64`, `df64_*`, `_popcnt`, `_rs_*`). `library` is absent for a module with a stage entry,
+   * `_fp64`, `df64_*`, `_popcnt`, `_rs_*`, `_k_*`). `library` is absent for a module with a stage entry,
    * and, with one `BACKEND` warning, for a module that needs an `#extension` line or a host
    * symbol (`externFn`, `externVar`): for those, and for `declares`, `requires` and a stage
    * scope, use `emitGlslFragment(module)`. `vertex` and `fragment` of a module with no entry stay
@@ -95,10 +98,10 @@ export interface CompileResult {
    * driver may reassociate or fuse (`pow`, `mix`, `fma`, `fract`, the matrix products), a
    * derivative, a filtered texture read or gather, an operation the GLSL ES 3.00 spelling may
    * answer differently (`ldexp`, the `pack` builtins), and every emulated `f64` arithmetic
-   * operator and bounded builtin, each with the spec's bound in words, its count and where it
-   * occurs. Empty when every operation has one answer, so a GPU result and the CPU oracle can
-   * differ only by the oracle's own rounding. Computed on the front end's IR even when
-   * `diagnostics` has an error, since a partial module still says what it uses. See
+   * operator, rounding builtin and bounded builtin, each with the spec's bound in words, its
+   * count and where it occurs. Empty when every operation has one answer, so a GPU result and
+   * the CPU oracle can differ only by the oracle's own rounding. Computed on the front end's IR
+   * even when `diagnostics` has an error, since a partial module still says what it uses. See
    * {@link determinismReport}.
    */
   readonly determinism: readonly DeterminismEntry[];
@@ -145,6 +148,18 @@ export interface CompileOptions {
   readonly fileName?: string | undefined;
   /** Host sink for `console.*` calls made by CPU/debug evaluation. */
   readonly consoleSink?: ConsoleSink | undefined;
+  /**
+   * The CPU implementation of each symbol that the host's shader text supplies, by its authored
+   * name: a function for a `declare function`, a value for a `declare const x: extern<T>` (Rule
+   * 6.12). {@link CompileResult.eval} uses it, and the emitted WGSL and GLSL do not depend on it.
+   * A value is a number, a boolean or a tuple, as Rule 8.21 takes one. It is checked and copied
+   * once, when `compile()` is called, so compile again to run with another. A function gets
+   * fresh copies of its arguments, and its result is checked against the declared type and rounded
+   * to `f32`. A missing implementation is no diagnostic: `eval` throws it for a function that
+   * reaches the symbol. A name that no file of the program declares, or a value that does not fit its
+   * declaration, is a `TypeError` from `compile()` when the program has no error.
+   */
+  readonly externs?: HostImplementations | undefined;
   /**
    * Report DEPRECATION warnings for spellings whose meaning is scheduled to change (Rule
    * 13.10). No window is open today, so the option reports nothing.
@@ -245,6 +260,7 @@ function compileReady(source: string, options: CompileOptions): CompileResult {
     result: r,
     hostName,
     sourceFile,
+    linked,
   } = compileTsProgram(source, {
     fileName: options.fileName,
     ...(options.deprecations === true ? { deprecations: true } : {}),
@@ -259,7 +275,9 @@ function compileReady(source: string, options: CompileOptions): CompileResult {
     overrides: [...r.overrides],
     vars: [...r.vars],
     enables: [...r.enables],
+    ...externPartOf(r),
   };
+  const emittedNames = new Map(linked?.linked.exports.map((e) => [e.name, e.emitted]));
   const diagnostics = [...r.diagnostics];
   if (options.resources !== undefined && !diagnostics.some((d) => d.category === 'error')) {
     const applied = applyResources(sourceFile, module, options.resources);
@@ -277,6 +295,7 @@ function compileReady(source: string, options: CompileOptions): CompileResult {
   }
   const firstError = (): TsCompilerDiagnostic | undefined =>
     diagnostics.find((d) => d.category === 'error');
+  const externs = firstError() ? undefined : bindExterns(module, options.externs);
 
   let wgsl: string | undefined;
   let glsl: CompileResult['glsl'];
@@ -308,7 +327,7 @@ function compileReady(source: string, options: CompileOptions): CompileResult {
       try {
         const lib = glslLibrary(module);
         if ('library' in lib) glsl = { ...glsl, library: lib.library };
-        else diagnostics.push(backendDiagnostic(sourceFile, new Error(lib.refusal), 'warning'));
+        else diagnostics.push(noLibraryDiagnostic(sourceFile, lib));
       } catch (e) {
         diagnostics.push(backendDiagnostic(sourceFile, e, 'warning'));
       }
@@ -332,6 +351,7 @@ function compileReady(source: string, options: CompileOptions): CompileResult {
     }
   }
 
+  dropLostWritesOnError(diagnostics);
   giveHostNamesToDiagnostics(diagnostics, sourceFile.fileName, hostName);
   return {
     diagnostics,
@@ -349,7 +369,7 @@ function compileReady(source: string, options: CompileOptions): CompileResult {
             `${err.fileName}:${err.line}:${err.character}${code} ${err.message}`,
         );
       }
-      return evalEntry(module, name, args, options.consoleSink);
+      return evalEntry(module, emittedNames.get(name) ?? name, args, options.consoleSink, externs);
     },
   };
 }

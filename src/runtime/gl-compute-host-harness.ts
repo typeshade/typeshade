@@ -26,6 +26,7 @@ export function recordingGl(): { gl: WebGL2RenderingContext; calls: string[] } {
     createSampler: () => ({}),
     createTexture: () => ({}),
     getError: () => 0,
+    isSync: () => true,
     checkFramebufferStatus: () => valueOf('FRAMEBUFFER_COMPLETE'),
   };
   const gl = new Proxy(

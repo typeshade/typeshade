@@ -20,11 +20,15 @@ import {
   differences,
   expectedFrame,
   FRAMES,
+  ROW_A,
+  ROW_B,
+  rowsOf,
   SIZE,
   SOURCES,
   type FrameName,
 } from './render-case.js';
 import { compile } from '../src/compiler/ts/compile.js';
+import { packModule } from '../src/compiler/ts/pack.js';
 import { createTypeshadeLanguageService } from '../src/language-service/index.js';
 
 const names = Object.keys(FRAMES) as FrameName[];
@@ -98,6 +102,32 @@ describe('the grouped frames (change 0190)', () => {
       expect(wgsl).toContain('@group(1) @binding(0)');
       expect(wgsl).not.toContain('@binding(1)');
     }
+  });
+});
+
+describe('the doubles frame', () => {
+  it('holds each rectangle at its own place, the nearer one in front', () => {
+    const d = expectedFrame('doubles');
+    expect(at(d, 0, 0)).toEqual({ color: BLACK, depth: 0 });
+    expect(at(d, 2, 3)).toEqual({ color: MAGENTA, depth: Math.fround(0.5) });
+    expect(at(d, 7, 7)).toEqual({ color: CYAN, depth: Math.fround(0.7) });
+    expect(at(d, 13, 11)).toEqual({ color: CYAN, depth: Math.fround(0.7) });
+  });
+
+  it('has corners that an f32 cannot tell apart and a double can', () => {
+    const places = [...rowsOf(ROW_A, 7), ...rowsOf(ROW_B, 3)].map((r) => r.at);
+    expect(new Set(places.map((p) => p.map(Math.fround).join())).size).toBe(1);
+    expect(new Set(places.map((p) => p.join())).size).toBe(8);
+  });
+
+  it('gives the WebGL2 tier one texture format in the shader and in the manifest', () => {
+    const pack = packModule(compile(SOURCES.doubles, { fileName: 'doubles.shade.ts' }).module);
+    const vertex = pack.gl!.vertices!.vs!;
+    if ('none' in vertex) throw new Error(vertex.none);
+    expect(vertex.vertex).toContain('uniform usampler2D rows;');
+    expect(vertex.data).toEqual(['rows']);
+    const rows = pack.bindings.find((b) => b.name === 'rows')!;
+    expect(rows.dataTexture).toEqual({ format: 'r32uint', lanes: 6 });
   });
 });
 

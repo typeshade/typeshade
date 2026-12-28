@@ -2,7 +2,6 @@ import type { Identifier, Node } from 'typescript/ast';
 import {
   isElementAccessExpression,
   isExpressionWithTypeArguments,
-  isIdentifier,
   isNonNullExpression,
   isNumericLiteral,
   isParenthesizedExpression,
@@ -17,6 +16,7 @@ import type { Symbol } from 'typescript/sync';
 import { TS_CODES } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { diagnosticInFile } from './host-diagnostic.js';
+import { sizeThatNames } from './array-sizes.js';
 import type { PlainBinding, PlainBindings } from './plain-imports.js';
 import { memberOf } from './plain/members.js';
 import {
@@ -97,22 +97,6 @@ const isAccessed = (node: Node): boolean =>
   (isPropertyAccessExpression(node.parent) || isElementAccessExpression(node.parent)) &&
   node.parent.expression === node;
 
-function isEnumSize(id: Identifier, value: Value): boolean {
-  const name = id.parent;
-  if (!isQualifiedName(name) || name.left !== id || !isTypeReferenceNode(name.parent)) return false;
-  const size = name.parent;
-  const list = size.parent;
-  return (
-    isCompound(value) &&
-    value.of === 'object' &&
-    value.enumeration === true &&
-    isTypeReferenceNode(list) &&
-    isIdentifier(list.typeName) &&
-    list.typeName.text === 'array' &&
-    list.typeArguments?.[1] === size
-  );
-}
-
 export function createPlainUses(
   bindings: PlainBindings,
   diagnostics: TsCompilerDiagnostic[],
@@ -171,7 +155,12 @@ export function createPlainUses(
     if (message !== undefined) return refuse(node, message);
     let text = scalarText(value as number | boolean);
     if (!size && (text.startsWith('-') || isAccessed(node))) text = `(${text})`;
-    replace(file, node, isShorthandPropertyAssignment(node.parent) ? `${id.text}: ${text}` : text);
+    const replaced = sizeThatNames(id) ?? node;
+    replace(
+      file,
+      replaced,
+      isShorthandPropertyAssignment(node.parent) ? `${id.text}: ${text}` : text,
+    );
   };
 
   return {
@@ -181,7 +170,7 @@ export function createPlainUses(
       const binding = symbol === undefined ? undefined : bindings.get(symbol);
       if (binding === undefined) return false;
       if (binding.dead) silence(file, id);
-      else if (isEnumSize(id, binding.value)) walk(file, id, binding, true);
+      else if (sizeThatNames(id) !== undefined) walk(file, id, binding, true);
       else if (!size && inTypePosition(id)) {
         diagnostics.push(
           diagnosticInFile(

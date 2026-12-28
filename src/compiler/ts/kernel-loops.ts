@@ -143,6 +143,8 @@ class Wording {
 
   loop(r: LoopRefusal, counter: string | undefined): string {
     const why = 'This loop runs on the CPU because';
+    if (r.rule === 'R6' && r.why === 'host')
+      return `This loop is not a kernel: ${this.line(r.at)} calls ${this.fn(r.name)}(), which the host's shader text supplies. Call it outside the function.`;
     switch (r.rule) {
       case 'R1':
         return r.why === 'while'
@@ -159,6 +161,8 @@ class Wording {
           return `${why} ${this.line(r.at)} writes "${this.value(r.name)}" with a matrix product, which depends on the order of the iterations. Declare it inside the loop if each iteration starts it over.`;
         if (r.why === 'matrix-scale')
           return `${why} ${this.line(r.at)} multiplies the matrix "${this.value(r.name)}" by a number, and a kernel loop does not combine a matrix with * yet. Declare it inside the loop if each iteration starts it over.`;
+        if (r.why === 'header')
+          return `${why} its header, on ${this.line(r.at)}, calls a function that writes "${this.value(r.name)}". Make that call before the loop.`;
         if (r.why === 'push-mixed')
           return `${why} ${this.line(r.at)} writes "${this.local(r.name)}" in place, and the loop also pushes onto it. Push every element, or write every element in place.`;
         if (r.target.type.kind === 'storage-texture')
@@ -191,6 +195,8 @@ class Wording {
   }
 
   shape(r: ShapeRefusal): string {
+    if (r.why === 'host')
+      return `This function is not a kernel: ${this.line(r.at)} calls a function that the host's shader text supplies, outside its loops. Call it in the code that calls the function.`;
     if (r.why === 'split')
       return `This loop runs on the CPU because ${this.line(r.at)} reads "${this.value(r.name)}", which the loop on ${this.line(r.reducedAt)} combines. Split the function: return "${this.value(r.name)}" from one kernel function and pass it to the next.`;
     const what =

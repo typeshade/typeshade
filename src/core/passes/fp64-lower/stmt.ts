@@ -1,123 +1,119 @@
-import { vec64StructName, mapType, BINOP_FN, VEC_BINOP_FN } from './mapping.js';
-import type { Expr, Stmt } from '../../ir/nodes.js';
-import { vec2fT, isF64, isVec64, structT, typeKey } from '../../ir/types.js';
 import { dslError } from '../../diagnostics/error.js';
-import type { LowerCtx } from './context.js';
-import { widen, once, cheapMulDiv } from './pair.js';
+import type { Expr, Stmt } from '../../ir/nodes.js';
+import { isF64, typeKey, type ShaderType } from '../../ir/types.js';
+import type { LowerCtx, Walk } from './context.js';
 import { lowerExpr } from './expr.js';
+import { formOf } from './form.js';
+import { mapType } from './mapping.js';
+import { pairOperand, settled } from './pair.js';
+import { unroundedProduct } from './product-sums.js';
+import { containsF64, holdsF64 } from './usage.js';
+import { lowerSplitWrite, pinnedPlace, splitsWrite } from './writes.js';
 
-export function lowerStmt(s: Stmt, ctx: LowerCtx): Stmt {
+type Assign = Extract<Stmt, { s: 'assign' }>;
+
+function written(by: Stmt, name: string | undefined, value: Expr, ctx: LowerCtx, walk: Walk): Expr {
+  if (ctx.settledWrites.has(by)) return settled(ctx, value, walk(value));
+  const product =
+    name !== undefined && ctx.unrounded.has(name)
+      ? unroundedProduct(value, formOf(value.type, ctx), ctx, walk)
+      : undefined;
+  return product ?? walk(value);
+}
+
+function stored(target: ShaderType, value: Expr, walk: Walk): Expr {
+  if (typeKey(value.type) === typeKey(target)) return walk(value);
+  if (isF64(target) && value.type.kind === 'scalar' && value.type.scalar === 'f32')
+    return pairOperand(value, walk);
+  throw dslError('SD0041', `assign of ${typeKey(value.type)} to a target of ${typeKey(target)}`);
+}
+
+function lowerAssign(s: Assign, ctx: LowerCtx, walk: Walk): Stmt[] {
+  const { target, expr } = s;
+  if (!containsF64(target.type)) return [{ ...s, target: walk(target), expr: walk(expr) }];
+  if (splitsWrite(target))
+    return lowerSplitWrite(target, expr, stored(target.type, expr, walk), ctx, walk);
+  if (!holdsF64(target.type)) return [{ ...s, target: walk(target), expr: walk(expr) }];
+  const name = target.op === 'varref' ? target.name : undefined;
+  const words = (x: Expr): Expr => written(s, name, x, ctx, walk);
+  return [{ ...s, target: walk(target), expr: stored(target.type, expr, words) }];
+}
+
+function lowerCompound(s: Extract<Stmt, { s: 'assignOp' }>, ctx: LowerCtx, walk: Walk): Stmt[] {
+  if (!holdsF64(s.target.type)) return [{ ...s, target: walk(s.target), expr: walk(s.expr) }];
+  const [target, before] = pinnedPlace(s.target, s.expr, ctx, walk);
+  const expr: Expr = {
+    op: 'binop',
+    type: target.type,
+    bop: s.bop,
+    a: target,
+    b: s.expr,
+  };
+  return [...before, ...lowerAssign({ s: 'assign', target, expr }, ctx, walk)];
+}
+
+function only(lowered: Stmt[], what: string): Stmt {
+  if (lowered.length === 1) return lowered[0]!;
+  throw dslError('SD0041', `a write to one lane of an f64 vector in the ${what} of a for`);
+}
+
+export function lowerStmt(s: Stmt, ctx: LowerCtx): Stmt[] {
   const walk = (x: Expr): Expr => lowerExpr(x, ctx);
+  const block = (body: readonly Stmt[]): Stmt[] => body.flatMap((b) => lowerStmt(b, ctx));
   switch (s.s) {
     case 'let':
-      return { ...s, expr: walk(s.expr) };
-    case 'var':
-      return {
-        ...s,
-        type: mapType(s.type),
-        ...(s.init !== undefined ? { init: walk(s.init) } : {}),
-      };
-    case 'assign': {
-      if (isVec64(s.target.type) && !isVec64(s.expr.type)) {
-        throw dslError(
-          'SD0041',
-          `assign of ${typeKey(s.expr.type)} to a ${typeKey(s.target.type)} target`,
-        );
-      }
-      if (isF64(s.target.type) && !isF64(s.expr.type)) {
-        const value =
-          s.expr.type.kind === 'scalar' && s.expr.type.scalar === 'f32'
-            ? widen(walk(s.expr))
-            : (() => {
-                throw dslError('SD0041', `assign of ${typeKey(s.expr.type)} to an f64 target`);
-              })();
-        return { s: 'assign', target: walk(s.target), expr: value };
-      }
-      return { ...s, target: walk(s.target), expr: walk(s.expr) };
-    }
+      return [{ ...s, expr: written(s, s.name, s.expr, ctx, walk) }];
     case 'call':
-      return { ...s, expr: walk(s.expr) };
-    case 'assignOp': {
-      if (isVec64(s.target.type)) {
-        const n = s.target.type.n;
-        const op = VEC_BINOP_FN[s.bop];
-        if (op === undefined)
-          throw dslError('SD0041', `compound assign '${s.bop}=' on ${typeKey(s.target.type)}`);
-        const target = lowerExpr(s.target, ctx);
-        ctx.used.add(`df64_v${n}_${op}`);
-        const rhs = isVec64(s.expr.type)
-          ? lowerExpr(s.expr, ctx)
-          : (() => {
-              throw dslError('SD0041', `'${s.bop}=' of ${typeKey(s.expr.type)} on vec64`);
-            })();
-        return {
-          s: 'assign',
-          target,
-          expr: {
-            op: 'call',
-            type: structT(vec64StructName(n)),
-            fn: `df64_v${n}_${op}`,
-            args: [target, rhs],
-          },
-        };
-      }
-      if (isF64(s.target.type)) {
-        const fnName = BINOP_FN[s.bop];
-        if (fnName === undefined) throw dslError('SD0041', `compound assign '${s.bop}=' on f64`);
-        const target = walk(s.target);
-        const rhs = once(() =>
-          isF64(s.expr.type)
-            ? walk(s.expr)
-            : s.expr.type.kind === 'scalar' && s.expr.type.scalar === 'f32'
-              ? widen(walk(s.expr))
-              : (() => {
-                  throw dslError('SD0041', `'${s.bop}=' of ${typeKey(s.expr.type)} on f64`);
-                })(),
-        );
-        if (s.bop === '*' || s.bop === '/') {
-          const cheap = cheapMulDiv(s.bop, s.target, s.expr, ctx, () => target, rhs);
-          if (cheap !== undefined) return { s: 'assign', target, expr: cheap };
-        }
-        ctx.used.add(fnName);
-        return {
-          s: 'assign',
-          target,
-          expr: { op: 'call', type: vec2fT, fn: fnName, args: [target, rhs()] },
-        };
-      }
-      return { ...s, target: walk(s.target), expr: walk(s.expr) };
-    }
+      return [{ ...s, expr: walk(s.expr) }];
+    case 'var':
+      return [
+        {
+          ...s,
+          type: mapType(s.type),
+          ...(s.init !== undefined ? { init: written(s, s.name, s.init, ctx, walk) } : {}),
+        },
+      ];
+    case 'assign':
+      return lowerAssign(s, ctx, walk);
+    case 'assignOp':
+      return lowerCompound(s, ctx, walk);
     case 'return':
-      return s.expr !== undefined ? { ...s, expr: walk(s.expr) } : s;
+      return [s.expr !== undefined ? { ...s, expr: walk(s.expr) } : s];
     case 'if':
-      return {
-        ...s,
-        arms: s.arms.map((arm) => ({
-          cond: walk(arm.cond),
-          body: arm.body.map((b) => lowerStmt(b, ctx)),
-        })),
-        ...(s.elseBody ? { elseBody: s.elseBody.map((b) => lowerStmt(b, ctx)) } : {}),
-      };
+      return [
+        {
+          ...s,
+          arms: s.arms.map((arm) => ({
+            cond: walk(arm.cond),
+            body: block(arm.body),
+          })),
+          ...(s.elseBody ? { elseBody: block(s.elseBody) } : {}),
+        },
+      ];
     case 'for':
-      return {
-        ...s,
-        init: lowerStmt(s.init, ctx),
-        cond: walk(s.cond),
-        update: lowerStmt(s.update, ctx),
-        body: s.body.map((b) => lowerStmt(b, ctx)),
-      };
+      return [
+        {
+          ...s,
+          init: only(lowerStmt(s.init, ctx), 'initializer'),
+          cond: walk(s.cond),
+          update: only(lowerStmt(s.update, ctx), 'update'),
+          body: block(s.body),
+        },
+      ];
     case 'switch':
-      return {
-        ...s,
-        scrut: walk(s.scrut),
-        cases: s.cases.map((c) => ({ ...c, body: c.body.map((b) => lowerStmt(b, ctx)) })),
-        ...(s.defaultBody ? { defaultBody: s.defaultBody.map((b) => lowerStmt(b, ctx)) } : {}),
-      };
+      return [
+        {
+          ...s,
+          scrut: walk(s.scrut),
+          cases: s.cases.map((c) => ({ ...c, body: block(c.body) })),
+          ...(s.defaultBody ? { defaultBody: block(s.defaultBody) } : {}),
+        },
+      ];
     case 'break':
     case 'continue':
     case 'discard':
     case 'placeholder':
     case 'raw':
-      return s;
+      return [s];
   }
 }

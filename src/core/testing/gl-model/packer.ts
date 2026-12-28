@@ -2,6 +2,7 @@ import type { StructDecl, ShaderType } from '../../ir/index.js';
 import { typeLayout, wgslLayout } from '../../reflect.js';
 import type { CpuValue } from '../../cpu-runtime.js';
 import { splitF64 } from '../../fp64/df64-lib.js';
+import { columnTypeOf } from '../../ir/types/column-type.js';
 
 const view = new DataView(new ArrayBuffer(4));
 const f32Bits = (x: number): number => {
@@ -21,6 +22,16 @@ export class Packer {
   stride(t: ShaderType): number {
     const { size, align } = typeLayout(t, 'std430', this.structs);
     return (Math.ceil(size / align) * align) / 4;
+  }
+
+  private columns<T>(
+    t: Extract<ShaderType, { kind: 'mat' }>,
+    at: number,
+    of: (column: ShaderType, wordAt: number, c: number) => T,
+  ): T[] {
+    const column = columnTypeOf(t);
+    const stride = this.stride(column);
+    return Array.from({ length: t.cols }, (_, c) => of(column, at + c * stride, c));
   }
 
   words(t: ShaderType, v: CpuValue): number {
@@ -69,14 +80,11 @@ export class Packer {
           this.pack({ kind: 'scalar', scalar: t.elem }, x, out, at + k),
         );
         return;
-      case 'mat': {
-        const cs = this.stride({ kind: 'vec', n: t.rows, elem: 'f32' });
-        const flat = v as number[];
-        for (let c = 0; c < t.cols; c++) {
-          for (let r = 0; r < t.rows; r++) out[at + c * cs + r] = f32Bits(flat[c * t.rows + r]!);
-        }
+      case 'mat':
+        this.columns(t, at, (column, wordAt, c) =>
+          this.pack(column, (v as number[]).slice(c * t.rows, (c + 1) * t.rows), out, wordAt),
+        );
         return;
-      }
       case 'struct': {
         const decl = this.structs.get(t.name)!;
         const layout = wgslLayout(decl, 'std430', this.structs);
@@ -112,11 +120,9 @@ export class Packer {
       case 'vec':
         if (t.elem === 'f32') for (let k = 0; k < t.n; k++) out[at + k] = 1;
         return;
-      case 'mat': {
-        const cs = this.stride({ kind: 'vec', n: t.rows, elem: 'f32' });
-        for (let c = 0; c < t.cols; c++) for (let r = 0; r < t.rows; r++) out[at + c * cs + r] = 1;
+      case 'mat':
+        this.columns(t, at, (column, wordAt) => this.floats(column, v, out, wordAt));
         return;
-      }
       case 'struct': {
         const decl = this.structs.get(t.name)!;
         const layout = wgslLayout(decl, 'std430', this.structs);
@@ -158,14 +164,10 @@ export class Packer {
         return Array.from({ length: t.n }, (_, k) =>
           this.unpack({ kind: 'scalar', scalar: t.elem }, words, at + k, 0),
         ) as CpuValue;
-      case 'mat': {
-        const cs = this.stride({ kind: 'vec', n: t.rows, elem: 'f32' });
-        const out: number[] = [];
-        for (let c = 0; c < t.cols; c++) {
-          for (let r = 0; r < t.rows; r++) out.push(bitsF32(words[at + c * cs + r]!));
-        }
-        return out;
-      }
+      case 'mat':
+        return this.columns(t, at, (column, wordAt) =>
+          this.unpack(column, words, wordAt, like),
+        ).flat() as CpuValue;
       case 'struct': {
         const decl = this.structs.get(t.name)!;
         const layout = wgslLayout(decl, 'std430', this.structs);

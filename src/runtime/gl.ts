@@ -2,6 +2,7 @@ import { GlProgramImpl } from './gl/program.js';
 
 // Implements: Rule 11.11
 
+import { keptContext } from '../core/gl-lost-context.js';
 import { deviceInfo, type DeviceInfo } from '../core/device-info.js';
 import type { RhiDevice, RhiSampler } from '../rhi/rhi.js';
 import { webgl2Device } from '../rhi/webgl2.js';
@@ -24,10 +25,12 @@ export class GlRuntimeImpl implements ProgramRuntime<WebGL2RenderingContext> {
   readonly rhi: RhiDevice;
   readonly drawing: GlDrawing;
   #nearest: RhiSampler | undefined;
+  readonly #kept: () => boolean;
   readonly #textures = new LiveSet<GlTextureImpl>();
 
   constructor(gl: WebGL2RenderingContext) {
     this.rhi = webgl2Device(gl);
+    this.#kept = keptContext(gl);
     this.drawing = new GlDrawing(this.rhi);
     this.info = deviceInfo('webgl2', gl);
   }
@@ -66,7 +69,7 @@ export class GlRuntimeImpl implements ProgramRuntime<WebGL2RenderingContext> {
   }
 
   frame(): Frame {
-    return new GlFrameImpl(this.drawing);
+    return new GlFrameImpl(this.drawing, this.#kept);
   }
 
   runPass(targets: PassTargets, record: (pass: RenderPass) => void): Promise<void> {
@@ -74,7 +77,7 @@ export class GlRuntimeImpl implements ProgramRuntime<WebGL2RenderingContext> {
   }
 
   async runFrame(record: (frame: Frame) => void): Promise<void> {
-    const frame = new GlFrameImpl(this.drawing);
+    const frame = new GlFrameImpl(this.drawing, this.#kept);
     record(frame);
     await frame.runNow();
   }

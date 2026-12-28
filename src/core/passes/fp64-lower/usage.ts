@@ -2,13 +2,15 @@ import type { Expr, Stmt, FuncDecl, ModuleDecl } from '../../ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../ir/visit.js';
 import { type ShaderType, isF64, isVec64, isMat64 } from '../../ir/types.js';
 
+export const holdsF64 = (t: ShaderType): boolean => isF64(t) || isVec64(t) || isMat64(t);
+
 export function containsF64(t: ShaderType): boolean {
-  if (isF64(t) || isVec64(t) || isMat64(t)) return true;
+  if (holdsF64(t)) return true;
   if (t.kind === 'array') return containsF64(t.elem);
   return false;
 }
 
-function exprHasF64(e: Expr): boolean {
+export function exprHasF64(e: Expr): boolean {
   if (containsF64(e.type)) return true;
   switch (e.op) {
     case 'lit':
@@ -74,10 +76,13 @@ function stmtHasF64(s: Stmt): boolean {
 }
 
 export function moduleUsesF64(m: ModuleDecl): boolean {
+  const has = (type: ShaderType, value?: Expr): boolean =>
+    containsF64(type) || (value !== undefined && exprHasF64(value));
   return (
-    m.consts.some((c) => containsF64(c.type)) ||
-    m.structs.some((s) => s.fields.some((f) => containsF64(f.type))) ||
-    m.bindings.some((b) => containsF64(b.type)) ||
+    m.consts.some((c) => has(c.type, c.valueExpr)) ||
+    m.structs.some((s) => s.fields.some((f) => has(f.type))) ||
+    m.bindings.some((b) => has(b.type)) ||
+    (m.vars ?? []).some((v) => has(v.type, v.init)) ||
     m.funcs.some(
       (f) =>
         containsF64(f.ret) || f.params.some((p) => containsF64(p.type)) || f.body.some(stmtHasF64),
@@ -85,33 +90,13 @@ export function moduleUsesF64(m: ModuleDecl): boolean {
   );
 }
 
-export function helperCallees(d: FuncDecl): string[] {
-  const out = new Set<string>();
+export function helperCallees(d: FuncDecl): ReadonlyMap<string, FuncDecl | undefined> {
+  const out = new Map<string, FuncDecl | undefined>();
   for (const s of d.body)
     eachStmtExpr(s, (e) =>
       eachExpr(e, (x) => {
-        if (x.op === 'call' && x.fn.startsWith('df64_')) out.add(x.fn);
+        if (x.op === 'call' && x.fn.startsWith('df64_')) out.set(x.fn, x.declRef as FuncDecl);
       }),
     );
-  return [...out];
-}
-
-export function helperClosure(
-  used: ReadonlySet<string>,
-  fns: ReadonlyMap<string, FuncDecl>,
-  order: readonly FuncDecl[],
-): FuncDecl[] {
-  const need = new Set(used);
-  const queue = [...used];
-  while (queue.length) {
-    const d = fns.get(queue.pop()!);
-    if (!d) continue;
-    for (const callee of helperCallees(d)) {
-      if (!need.has(callee)) {
-        need.add(callee);
-        queue.push(callee);
-      }
-    }
-  }
-  return order.filter((d) => need.has(d.name));
+  return out;
 }

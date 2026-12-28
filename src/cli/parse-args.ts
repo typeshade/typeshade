@@ -1,4 +1,5 @@
 import { CHECK_FORMATS, type CheckFormat } from './format.js';
+import { EXPLAIN_FORMATS } from './explain/formats.js';
 
 interface ParsedArgs {
   readonly command?: string | undefined;
@@ -60,7 +61,8 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
         };
     } else if (arg === '--format' || arg.startsWith('--format=')) {
       const value = arg === '--format' ? argv[++i] : arg.slice('--format='.length);
-      if (!(CHECK_FORMATS as readonly string[]).includes(value ?? '')) {
+      const formats: readonly string[] = command === 'explain' ? EXPLAIN_FORMATS : CHECK_FORMATS;
+      if (!formats.includes(value ?? '')) {
         return {
           paths,
           format,
@@ -70,7 +72,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
           project,
           help,
           version,
-          error: `--format takes one of ${CHECK_FORMATS.join(', ')}; got ${value === undefined ? 'nothing' : JSON.stringify(value)}.`,
+          error: `--format takes one of ${formats.join(', ')}; got ${value === undefined ? 'nothing' : JSON.stringify(value)}.`,
         };
       }
       format = value as CheckFormat;

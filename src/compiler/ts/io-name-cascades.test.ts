@@ -2,10 +2,12 @@
 import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
+import { builtinDeclarationSentence } from './type-map/builtin-declarations.js';
 
 const URI = '/io/main.shade.ts';
 const LIB = '/io/lib.shade.ts';
 const D = '"use typeshade";\n';
+const DECLARED = builtinDeclarationSentence('builtin');
 const UNKNOWN = 'Unknown builtin "positon". Did you mean "position"?';
 const POSITION =
   '"vs" is a vertex entry, so what it returns has to carry the position: give "Out" a field typed builtin<"position">.';
@@ -132,10 +134,10 @@ describe('a refused entry IO name is one diagnostic', () => {
     );
   });
 
-  it('does not preflight an unused generic field with a user type named builtin', () => {
+  it('refuses a user type named builtin, and preflights no field that uses it', () => {
     paired(
       'type builtin<N, T> = T; class Unused<T> { pos: builtin<"positon", T>; }\nexport function f(): f32 { return 1.; }',
-      [],
+      [{ code: 'TS8099', message: DECLARED, at: 'builtin' }],
     );
   });
 
@@ -247,19 +249,20 @@ describe('a refused entry IO name is one diagnostic', () => {
       D +
       'type builtin<N extends "good", T> = T; type Payload = builtin<"bad", f32>; export function f(): f32 { return 1.; }';
     const result = compile(source, { fileName: URI });
-    expect(result.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
+    expect(result.diagnostics.filter((d) => d.category === 'error').map((d) => d.message)).toEqual([
+      DECLARED,
+    ]);
     const service = createTypeshadeLanguageService();
     service.openDocument(URI, source);
     const errors = service.getDiagnostics(URI).filter((d) => d.severity === 'error');
     service.closeDocument(URI);
-    expect(errors).toHaveLength(1);
-    expect(errors[0]).toMatchObject({
-      code: 2344,
+    expect(errors.map((d) => d.code)).toEqual(['TS8099', 2344]);
+    expect(errors[1]).toMatchObject({
       span: { start: source.indexOf('"bad"'), length: 5 },
     });
   });
 
-  it('does not merge a collected user builtin constraint into the existing compiler homonym refusal', () => {
+  it('does not merge a collected user builtin constraint into the refusal of the name', () => {
     const source =
       D +
       'type builtin<N extends "good", T> = T; class Out { pos: builtin<"bad", vec4>; }\n' +
@@ -271,9 +274,9 @@ describe('a refused entry IO name is one diagnostic', () => {
     const compiled = compile(source, { fileName: URI }).diagnostics.filter(
       (d) => d.category === 'error',
     );
-    expect(compiled.map((d) => d.code)).toEqual(['TS8024']);
-    expect(errors.map((d) => d.code)).toEqual([2344, 'TS8024']);
-    expect(errors[0]).toMatchObject({
+    expect(compiled.map((d) => d.code)).toEqual(['TS8099']);
+    expect(errors.map((d) => d.code)).toEqual(['TS8099', 2344]);
+    expect(errors[1]).toMatchObject({
       message: 'Type \'"bad"\' does not satisfy the constraint \'"good"\'.',
       span: { start: source.indexOf('"bad"'), length: 5 },
     });

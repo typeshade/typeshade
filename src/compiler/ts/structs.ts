@@ -3,6 +3,7 @@ import { isClassDeclaration } from 'typescript/ast/is';
 import type { StructDecl } from '../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { aliasTargetsOf, mapTsTypeToShaderType } from './type-map.js';
+import { refuseCircularAliases } from './type-map/circular-aliases.js';
 import type { DeclaredSymbolSink } from './symbols.js';
 import { useWrittenStructs, type StructOrigin } from './context.js';
 import { genericClasses, writtenInstances, type StructInstance } from './generic-structs.js';
@@ -40,6 +41,7 @@ export function collectStructs(
   const candidates = collectCandidates(sourceFile);
   const reachable = reachableCandidates(sourceFile, candidates, aliasTargetsOf(sourceFile));
   const refusedGenerics = refuseGenericsOf(sourceFile, candidates);
+  refuseCircularAliases(sourceFile, diagnostics);
   const state: CollectionState = {
     sourceFile,
     diagnostics,

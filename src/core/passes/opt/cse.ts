@@ -56,7 +56,8 @@ import {
   isWorthHoisting,
 } from './expr-utils.js';
 import {
-  bodyHasEffectfulCall,
+  bodyHasStoringCall,
+  exprHasEffect,
   fnReads,
   fnWrites,
   type FnReads,
@@ -183,7 +184,7 @@ function cseFn(
   if (bodyHasRaw(f.body)) return f;
   // A call that writes a binding is not shareable: hoisting `store(i)` to one temp would
   // make two writes one (issue #47).
-  if (bodyHasEffectfulCall(f.body, writes)) return f;
+  if (bodyHasStoringCall(f.body, writes)) return f;
   // Non-invariant names: function locals AND any mutated name (incl. a read_write
   // binding written in this fn). A read of a mutated name is not safely shareable, and
   // neither is a call to a helper that reads one (`reads`): `h(x)` is not input-only when
@@ -199,6 +200,7 @@ function cseFn(
   const sites = new Map<string, Occurrence[]>();
   eachOccurrence(f.body, [], (e, bp, idx) => {
     if (!isCompound(e) || !isWorthHoisting(e) || refsLocal(e, noHoist, reads)) return;
+    if (exprHasEffect(e, writes)) return;
     const k = keyOf(e);
     counts.set(k, (counts.get(k) ?? 0) + 1);
     if (!exemplar.has(k)) exemplar.set(k, e);

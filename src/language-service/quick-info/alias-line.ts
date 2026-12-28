@@ -2,7 +2,7 @@ import type { Node } from 'typescript/ast';
 import { isExportAssignment, isExportSpecifier } from 'typescript/ast/is';
 import { getNameOfDeclaration } from 'typescript/ast/utils';
 import type { ProgramView } from '../session/program-view.js';
-import { nameText, signatureText } from './display-text.js';
+import { calledText, nameText, signatureText } from './display-text.js';
 import { invokingCallOf, isConstructCall } from './invoking-call.js';
 import { overloadsText, signatureAtCall } from './signature-choice.js';
 import type { DisplayLine, Subject } from './subject.js';
@@ -34,6 +34,7 @@ export function aliasTarget(view: ProgramView, subject: Subject): AliasTarget | 
       declaration,
       named: true,
       aliasName: symbol.name === 'default' ? undefined : symbol.name,
+      called: subject.called,
     },
     trailer: importOrExport(first, symbol.name),
   };
@@ -50,7 +51,7 @@ export function aliasCallLine(view: ProgramView, subject: Subject): DisplayLine 
   const first = symbol.declarations[0]?.resolve(view.project);
   const trailer = importOrExport(first, symbol.name);
   return {
-    text: `(alias) ${construct}${nameText(view, symbol, node)}${signatureText(view, chosen.signature, node)}${overloadsText(chosen.all)}\n${trailer}`,
+    text: `(alias) ${construct}${nameText(view, symbol, node)}${calledText(subject, call) ?? signatureText(view, chosen.signature, node)}${overloadsText(chosen.all)}\n${trailer}`,
     signature: chosen.signature,
     word: '(alias)',
   };

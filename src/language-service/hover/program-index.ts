@@ -1,4 +1,4 @@
-import type { Identifier, Node, SourceFile } from 'typescript/ast';
+import type { Node, SourceFile } from 'typescript/ast';
 import {
   isFunctionDeclaration,
   isIdentifier,
@@ -11,6 +11,7 @@ import type { Checker } from 'typescript/sync';
 import type { ProgramView } from '../session/program-view.js';
 import { linkedCompileOf, type CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import type { DeclaredSymbol } from '../../compiler/ts/symbols.js';
+import { patternText } from '../../compiler/ts/lower/function-signature/pattern-parameter.js';
 import { nodeAt } from './node-at.js';
 import type { HoverProgram, StructNames } from './types.js';
 import { spellShaderType, withDeclaredName } from './spell-type.js';
@@ -159,10 +160,12 @@ export function writtenParams(
   const { params } = programIndexOf(program);
   const kept = (node?.parameters ?? []).filter(
     (p) =>
-      isIdentifier(p.name) &&
+      !isIdentifier(p.name) ||
       params.has(placeKey(sourceFile.fileName, p.name.getStart(sourceFile))),
   );
   if (kept.length !== types.length)
     return (fn.params ?? []).map((p, i) => `${p.name}: ${types[i]!}`);
-  return kept.map((p, i) => `${(p.name as Identifier).text}: ${types[i]!}`);
+  return kept.map((p, i) => {
+    return `${patternText(p.name, sourceFile)}: ${types[i]!}`;
+  });
 }

@@ -1,19 +1,14 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-
-export interface Numbers {
-  bytes: number;
-  split: { initial: number; total: number };
-}
+import { SUBPATHS } from './bundle-boundary.js';
+import { CEILING_PATH, numbersOf, type Sizes } from './bundle-boundary/sizes.js';
 
 export const FACTOR = 1.03;
-const CEILING_PATH = 'scripts/bundle-ceiling.json';
-const BUDGET_PATH = 'scripts/bundle-budget.json';
 
 export const ceilingOf = (value: number): number => Math.floor((value * 103) / 100);
 
-export const ceilingsOf = (measured: Record<string, Numbers>): Record<string, Numbers> =>
+export const ceilingsOf = (measured: Record<string, Sizes>): Record<string, Sizes> =>
   Object.fromEntries(
     Object.entries(measured).map(([name, n]) => [
       name,
@@ -27,8 +22,8 @@ export const ceilingsOf = (measured: Record<string, Numbers>): Record<string, Nu
 export const parseGateOutput = (
   stdout: string,
   names: readonly string[],
-): Record<string, Numbers> => {
-  const found: Record<string, Numbers> = {};
+): Record<string, Sizes> => {
+  const found: Record<string, Sizes> = {};
   const missing: string[] = [];
   for (const name of names) {
     const escaped = name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
@@ -52,12 +47,6 @@ export const parseGateOutput = (
   return found;
 };
 
-const flat = (n: Numbers | undefined): Array<[string, number | undefined]> => [
-  ['bytes', n?.bytes],
-  ['split.initial', n?.split.initial],
-  ['split.total', n?.split.total],
-];
-
 const run = (command: string, args: string[]): string => {
   const result = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (result.status !== 0) {
@@ -78,10 +67,12 @@ const main = (): number => {
     );
     return 1;
   }
-  const budgets = JSON.parse(readFileSync(BUDGET_PATH, 'utf8')) as Record<string, unknown>;
-  const measured = parseGateOutput(run('bun', ['run', 'gate:boundary']), Object.keys(budgets));
+  const measured = parseGateOutput(
+    run('bun', ['run', 'gate:boundary', '--measure']),
+    SUBPATHS.map((s) => s.name),
+  );
   const before = (
-    JSON.parse(readFileSync(CEILING_PATH, 'utf8')) as { ceilings: Record<string, Numbers> }
+    JSON.parse(readFileSync(CEILING_PATH, 'utf8')) as { ceilings: Record<string, Sizes> }
   ).ceilings;
   const ceilings = ceilingsOf(measured);
   const next = {
@@ -94,9 +85,9 @@ const main = (): number => {
   writeFileSync(CEILING_PATH, `${JSON.stringify(next, null, 2)}\n`);
   run('bun', ['fmt', '--no-script', CEILING_PATH]);
   for (const name of Object.keys(ceilings)) {
-    const old = flat(before[name]);
-    flat(ceilings[name]).forEach(([key, value], i) =>
-      console.log(`${name} ${key}: ceiling ${old[i]![1] ?? 'none'} -> ${value}`),
+    const old = before[name] && numbersOf(before[name]);
+    numbersOf(ceilings[name]!).forEach(([key, value], i) =>
+      console.log(`${name} ${key}: ceiling ${old?.[i]![1] ?? 'none'} -> ${value}`),
     );
   }
   console.log(`${CEILING_PATH}: reference ${next.reference}, date ${next.date}.`);

@@ -53,9 +53,9 @@ describe('glsl-es300 — integer storage lowers to a typed data texture', () => 
     expect(fs).toContain('uint _sfetchU(usampler2D t, int i) {');
     expect(fs).toContain('return texelFetch(t, ivec2(i % w, i / w), 0).r;');
     expect(fs).toMatch(/_sfetchU\(idx_data, /);
-    expect(fs).not.toContain('float _sfetch(sampler2D');
+    expect(fs).not.toContain('float _sfetch(');
     expect(fs).not.toContain('idx_data[');
-    expect(fs).not.toContain('uniform sampler2D idx_data;');
+    expect(fs).not.toMatch(/uniform (?:highp )?sampler2D idx_data;/);
     expect(fs).not.toContain('floatBitsToUint');
   });
 
@@ -65,7 +65,7 @@ describe('glsl-es300 — integer storage lowers to a typed data texture', () => 
     expect(fs).toContain('precision highp isampler2D;');
     expect(fs).toContain('int _sfetchI(isampler2D t, int i) {');
     expect(fs).toContain('_sfetchI(sign_data,');
-    expect(fs).not.toContain('uniform sampler2D sign_data;');
+    expect(fs).not.toMatch(/uniform (?:highp )?sampler2D sign_data;/);
   });
 
   const intVecStorageMod = (name: string, elem: 'u32' | 'i32', n: 2 | 3 | 4): ModuleDecl => {
@@ -126,7 +126,7 @@ describe('glsl-es300 — integer storage lowers to a typed data texture', () => 
         (_, k) => `${helper}(words, int(${3 * stride + k}u))`,
       );
       expect(fs).toContain(`${ctor}(${lanes.join(', ')})`);
-      expect(fs).not.toContain('uniform sampler2D words;');
+      expect(fs).not.toMatch(/uniform (?:highp )?sampler2D words;/);
       expect(fs).not.toContain('floatBitsToUint');
       expect(fs).not.toContain('intBitsToFloat');
     },
@@ -163,6 +163,6 @@ describe('glsl-es300 — integer storage lowers to a typed data texture', () => 
       ],
     );
     const fs = emitGlslModule(m, 'fragment');
-    expect(fs).not.toContain('uniform sampler2D flags;');
+    expect(fs).not.toMatch(/uniform (?:highp )?sampler2D flags;/);
   });
 });

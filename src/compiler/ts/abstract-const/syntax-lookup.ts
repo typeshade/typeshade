@@ -18,6 +18,7 @@ import {
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { fileRunTable } from '../source-file/run-state.js';
+import { callsConstructor } from './constructor-callee.js';
 
 const identifiersOf = fileRunTable<Map<string, Identifier[]>>();
 
@@ -57,10 +58,10 @@ export function nodeAtOffset(sourceFile: SourceFile, offset: number): Node | und
 }
 
 export function isTypedConstructor(call: CallExpression): boolean {
-  const callee = call.expression;
-  if (!isIdentifier(callee)) return false;
-  if (/^(vec[234]|mat[234]x[234])[uifh]$/.test(callee.text)) return true;
-  return /^(vec[234]|mat[234]x[234])$/.test(callee.text) && (call.typeArguments?.length ?? 0) > 0;
+  if (callsConstructor(call, /^(vec[234]|mat[234]x[234])[uifh]$/)) return true;
+  return (
+    callsConstructor(call, /^(vec[234]|mat[234]x[234])$/) && (call.typeArguments?.length ?? 0) > 0
+  );
 }
 
 export function identifiersNamed(sourceFile: SourceFile, name: string): readonly Identifier[] {

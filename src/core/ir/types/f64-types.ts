@@ -12,16 +12,16 @@ import type { ShaderType } from './shader-type.js';
  *  parameter, a uniform field or a struct field `f64T` and the operators, the comparisons and
  *  the builtins read exactly as they do for f32.
  *
- *  These operations are emulated: `+`, `-`, `*`, `/`, all comparisons, `neg`, `abs`, `min`,
- *  `max`, `sqrt`, `mix` with an f32 interpolant, `floor`, `fract`, `sin` and `cos`, and on the
- *  vector types {@link vec2f64T} and its siblings also `dot`, `length`, `distance` and
- *  `normalize`. Anything else on an f64 operand fails at emit with `SD0041`, naming the
- *  operation: narrow explicitly with {@link toF32} first. `%` and the bitwise operators are
- *  rejected at author time, since neither has a meaning on a two-part value.
+ *  An f64 takes the operators, the comparisons, the math functions and the derivatives that an
+ *  f32 takes, and {@link vec2f64T}, {@link mat2f64T} and their siblings take those of their f32
+ *  forms. What reads the bits or the format of an f32 has no double: a `bitcast`, the `pack`
+ *  family, `quantizeToF16` and the bitwise operators. The subgroup operations have none either.
+ *  Those are rejected at author time or fail at emit with `SD0041`, naming the operation: narrow
+ *  explicitly with {@link toF32} first.
  *
  *  Conversion goes one way implicitly. An f32 widens to f64 in arithmetic, exactly, and
- *  {@link toF64} or a bare number literal does it explicitly; a JavaScript number is already a
- *  double, so a literal splits losslessly at build time. Narrowing is always explicit,
+ *  {@link toF64} does it explicitly, for an integer or a boolean too. A bare number literal is
+ *  already a double and splits into its pair at build time. Narrowing is always explicit,
  *  {@link toF32}, and loses precision. Mixing f64 with an integer or a boolean is `SD0004` at
  *  author time.
  *
@@ -29,14 +29,11 @@ import type { ShaderType } from './shader-type.js';
  *  is numerically wrong. Narrow to f32 for the varying, or carry the two parts as two f32
  *  locations and rebuild them with {@link f64FromParts}.
  *
- *  `sin` and `cos` are less accurate than the arithmetic. They use a three-stage argument
- *  reduction, a tabled angle addition and a short Taylor series on the remainder, and the
- *  truncation floors the relative error at about 2^-36 for the transcendental itself, which
- *  then degrades with the argument's magnitude through the reduction. That is still far past
- *  f32, whose sine of an argument near 2^24 is noise.
+ *  The math functions keep about 46 of those bits, and `pow` about 41. `sin`, `cos` and `tan`
+ *  keep them for an angle of any size, where the f32 sine of an argument near 2^24 is noise.
  *
- *  Each f64 operation costs several to ten times an f32 one, so opt in per value: declare f64
- *  only where the precision is needed.
+ *  An f64 sum or product costs tens of f32 operations, and a division, a root or a math function
+ *  hundreds, so opt in per value: declare f64 only where the precision is needed.
  *
  *  A module doing f64 arithmetic gets a guard texture injected automatically: a 1 by 1
  *  `texture_2d<f32>` binding named `_fp64` whose texel, always 1.0, multiplies the

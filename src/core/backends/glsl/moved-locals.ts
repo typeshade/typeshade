@@ -95,7 +95,7 @@ function zeroable(t: ShaderType, structs: ReadonlyMap<string, StructDecl>): bool
   }
 }
 
-function declaredNames(m: ModuleDecl): Set<string> {
+export function glslDeclaredNames(m: ModuleDecl): Set<string> {
   const names = new Set<string>([
     'main',
     '_ret',
@@ -225,7 +225,7 @@ export function moveLocalPlaces(m: ModuleDecl): ModuleDecl {
   for (const f of m.funcs) if (!bodyHasRaw(f.body)) walkBody(f.body, paramScope(f), analyse);
   if (wanted.size === 0) return m;
 
-  const taken = declaredNames(m);
+  const taken = glslDeclaredNames(m);
   const fresh = (wantedName: string): string => {
     const base = wantedName.replace(/_+/g, '_').replace(/^gl_/, 'gl');
     let name = base;

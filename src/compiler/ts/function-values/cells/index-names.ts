@@ -1,12 +1,20 @@
 // Implements: Rule 8.17 (docs/language-design.md; traced in reqs/).
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../../../core/ir/visit.js';
+import { renameTemps } from '../../sequence/moved.js';
 
 const UNNAMED = '#cell';
 
 export const cellIndexName = (irName: string): string => `${irName}${UNNAMED}`;
 
-function namesIn(f: FuncDecl): Set<string> {
+export function freeName(base: string, taken: Set<string>): string {
+  let free = base;
+  for (let n = 1; taken.has(free); n++) free = `${base.replace(/_+$/, '')}_${String(n)}`;
+  taken.add(free);
+  return free;
+}
+
+export function namesIn(f: FuncDecl): Set<string> {
   const names = new Set(f.params.map((p) => p.name));
   const read = (e: Expr): void =>
     eachExpr(e, (x) => {
@@ -26,20 +34,20 @@ export function nameCellIndexes(f: FuncDecl): FuncDecl {
   const given = new Map<string, string>();
   for (const name of [...names].filter((n) => n.endsWith(UNNAMED))) {
     const base = `${name.slice(0, -UNNAMED.length).replace(/_+$/, '')}_cell`;
-    let free = base;
-    for (let n = 1; names.has(free); n++) free = `${base}_${String(n)}`;
-    names.add(free);
-    given.set(name, free);
+    given.set(name, freeName(base, names));
   }
   if (given.size === 0) return f;
   const named = <T extends { readonly name: string }>(at: T): T =>
     given.has(at.name) ? { ...at, name: given.get(at.name)! } : at;
+  const celled = (temp: string): string | undefined => given.get(cellIndexName(temp));
   const expr = (e: Expr): Expr => {
     const inner = mapChildren(e, expr);
+    renameTemps(inner, celled);
     return inner.op === 'varref' ? named(inner) : inner;
   };
   const stmt = (s: Stmt): Stmt => {
     const inner = mapStmtExpr(s, expr, stmt);
+    renameTemps(inner, celled);
     return inner.s === 'let' || inner.s === 'var' ? named(inner) : inner;
   };
   return { ...f, params: f.params.map(named), body: f.body.map(stmt) };

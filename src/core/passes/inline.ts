@@ -13,6 +13,7 @@
 
 import type { Expr, Stmt, ModuleDecl, FuncDecl } from '../ir/index.js';
 import { mapExpr, mapStmt } from './opt/ir-transform.js';
+import { hostBound } from './host-bound.js';
 
 /** Substitute param/varref names in `e` with their mapped argument expr. */
 function substParams(e: Expr, subst: ReadonlyMap<string, Expr>): Expr {
@@ -34,7 +35,7 @@ function callsFn(body: readonly Stmt[], name: string): boolean {
 
 export function inlineFn(m: ModuleDecl, fnName: string): ModuleDecl {
   const target = m.funcs.find((f) => f.name === fnName);
-  if (!target) return m;
+  if (!target || hostBound(m, target)) return m;
   const only = target.body.length === 1 ? target.body[0] : undefined;
   if (!only || only.s !== 'return' || only.expr === undefined) return m; // v1: single-return only
   const retExpr = only.expr;

@@ -3,7 +3,7 @@ import type { Binding } from '../binding-model.js';
 import { fileRunTable } from '../source-file/run-state.js';
 import { resetOverriddenStatics } from './overridden-static.js';
 
-type ModuleConstant = Pick<Binding, 'abstract' | 'untypedInteger'>;
+type ModuleConstant = Pick<Binding, 'abstract' | 'untypedInteger' | 'oneNumber'>;
 
 const constantsOf = fileRunTable<Map<string, ModuleConstant>>();
 

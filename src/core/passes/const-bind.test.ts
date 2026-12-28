@@ -228,8 +228,8 @@ describe('settleConstExprs binds one constant operand of an operation the target
     });
     const out = settleConstExprs(m);
     expect(out.consts).toEqual([]);
-    expect(out.vars).toEqual([{ ...m.vars![0]!, init: undefined }]);
-    expect(out.funcs[0]!.body).toEqual([ret(X)]);
+    expect(out.vars![0]).toEqual({ ...m.vars![0]!, init: undefined });
+    expect(out.funcs.at(-1)!.body).toEqual([ret(X)]);
   });
 
   it('a user function is no builtin', () => {

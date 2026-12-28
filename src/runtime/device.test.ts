@@ -421,7 +421,7 @@ describe('the flavor of the emulated double (change 0073)', () => {
       const m = await loadDoubles();
       await m.scale(Float64Array.of(1, 2), 2);
       expect(gpu.codes).toHaveLength(1);
-      expect(gpu.codes[0]).toContain('fn df64_ipack');
+      expect(gpu.codes[0]).toContain('fn df64_rounded');
       expect(gpu.codes[0]).not.toContain('_fp64');
       expect(requestAdapter).toHaveBeenCalledTimes(1);
     } finally {
@@ -452,7 +452,7 @@ describe('the flavor of the emulated double (change 0073)', () => {
     expect(gf.textures).toBe(1);
     expect(gi.codes).toHaveLength(1);
     expect(gi.codes[0]).not.toContain('_fp64');
-    expect(gi.codes[0]).toContain('fn df64_ipack');
+    expect(gi.codes[0]).toContain('fn df64_rounded');
     expect(gi.textures).toBe(0);
     // A fused group's entry is emitted under the owner's flavor too (Rule 11.13).
     const zeros = (): Float64Array => new Float64Array(3);
@@ -473,7 +473,7 @@ describe('the flavor of the emulated double (change 0073)', () => {
     expect(gf.textures).toBe(2);
     expect(gi.codes).toHaveLength(2);
     expect(gi.codes[1]).not.toContain('_fp64');
-    expect(gi.codes[1]).toContain('fn df64_ipack');
+    expect(gi.codes[1]).toContain('fn df64_rounded');
     expect(gi.textures).toBe(0);
     await a.dispose();
     await b.dispose();

@@ -6,6 +6,8 @@ export const TYPE_TEXTS: DocTexts = {
   i32: '32-bit signed integer value.',
   u32: '32-bit unsigned integer value.',
   bool: 'Boolean value.',
+  extern:
+    "A global that the host's own shader text declares, `declare const u_gain: extern<f32>`: a shader reads it and cannot write it, and the emitted WGSL and GLSL hold the read and no declaration (Rule 6.12). The host joins its declaration to the emitted text, and `reflect().requires` lists the name. `T` is `f32`, `i32`, `u32`, `bool`, or a vector or a matrix of them.",
   workgroup:
     "A module variable one workgroup shares, `let tile: workgroup<array<f32, 64>>`: zero at the start of each workgroup, read and written by every invocation of the workgroup, and a compute entry's alone. WGSL `var<workgroup>`; its GLSL lowering in a render entry is not supported yet (Rule 10.5), and a `@compute` entry that reaches no texture runs on WebGL2 as its pass program, which holds the workgroup memory as layers (Rule 8.24, Rule 11.8).",
   atomic:

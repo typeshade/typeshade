@@ -131,6 +131,36 @@ describe('the WebGL2 data texture of a read-only storage array', () => {
       } as StructDecl,
     ],
     [
+      'Doubles',
+      {
+        name: 'Doubles',
+        fields: [
+          { name: 'a', type: { kind: 'f64' } },
+          { name: 'b', type: { kind: 'vec64', n: 3 } },
+        ],
+      } as StructDecl,
+    ],
+    [
+      'Tagged',
+      {
+        name: 'Tagged',
+        fields: [
+          { name: 'id', type: { kind: 'scalar', scalar: 'u32' } },
+          { name: 'at', type: { kind: 'f64' } },
+        ],
+      } as StructDecl,
+    ],
+    [
+      'Signed',
+      {
+        name: 'Signed',
+        fields: [
+          { name: 'by', type: { kind: 'scalar', scalar: 'i32' } },
+          { name: 'to', type: { kind: 'scalar', scalar: 'f32' } },
+        ],
+      } as StructDecl,
+    ],
+    [
       'Bad',
       {
         name: 'Bad',
@@ -164,11 +194,20 @@ describe('the WebGL2 data texture of a read-only storage array', () => {
     expect(dataTextureOf(storage({ kind: 'vec', n: 4, elem: 'f32' }), structs)?.lanes).toBe(4);
   });
 
-  it('is the std430 stride in r32float lanes for a struct of f32, u32 and vecN<f32>', () => {
-    expect(dataTextureOf(storage({ kind: 'struct', name: 'Lanes' }), structs)).toEqual({
-      format: 'r32float',
-      lanes: 8,
-    });
+  it('is the two planes of a vector of doubles, and two lanes for one double', () => {
+    const lanesOf = (elem: ShaderType) => dataTextureOf(storage(elem), structs);
+    expect(lanesOf({ kind: 'f64' })).toEqual({ format: 'r32float', lanes: 2 });
+    expect(lanesOf({ kind: 'vec64', n: 2 })).toEqual({ format: 'r32float', lanes: 4 });
+    expect(lanesOf({ kind: 'vec64', n: 3 })).toEqual({ format: 'r32float', lanes: 8 });
+    expect(lanesOf({ kind: 'vec64', n: 4 })).toEqual({ format: 'r32float', lanes: 8 });
+  });
+
+  it('is the std430 stride for a struct, in r32uint lanes when a field is an integer', () => {
+    const laneOf = (name: string) => dataTextureOf(storage({ kind: 'struct', name }), structs);
+    expect(laneOf('Lanes')).toEqual({ format: 'r32float', lanes: 8 });
+    expect(laneOf('Doubles')).toEqual({ format: 'r32float', lanes: 12 });
+    expect(laneOf('Tagged')).toEqual({ format: 'r32uint', lanes: 4 });
+    expect(laneOf('Signed')).toEqual({ format: 'r32uint', lanes: 2 });
   });
 
   it('has none for a read_write array, a struct of another field and another element', () => {

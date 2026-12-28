@@ -1,6 +1,6 @@
 import type { Signature } from 'typescript/sync';
 import type { ProgramView } from '../session/program-view.js';
-import { nameText, signatureText } from './display-text.js';
+import { calledText, nameText, signatureText } from './display-text.js';
 import { invokingCallOf, isConstructCall } from './invoking-call.js';
 import { overloadsText, signaturesOf, signatureAtCall } from './signature-choice.js';
 import type { Subject } from './subject.js';
@@ -29,13 +29,14 @@ export function functionLine(view: ProgramView, subject: Subject, word: string):
   const all = signaturesOf(type, construct);
   const chosen = call === undefined ? undefined : signatureAtCall(view, call, type);
   const signature = chosen?.signature ?? signatureOfNamedDeclaration(view, subject, all) ?? all[0];
-  const name = subject.aliasName ?? nameText(view, symbol, node);
+  const member = call === undefined ? undefined : subject.called?.name;
+  const name = subject.aliasName ?? member ?? nameText(view, symbol, node);
   const head = `${word} ${name}`;
   return {
     text:
       signature === undefined
         ? head
-        : `${head}${signatureText(view, signature, node)}${overloadsText(all)}`,
+        : `${head}${(call && calledText(subject, call)) ?? signatureText(view, signature, node)}${overloadsText(all)}`,
     signature,
   };
 }

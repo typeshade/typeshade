@@ -98,8 +98,8 @@ export function fs_de(vo: VsOut): vec4 {
   }
 
   // d = 1/2*|z|*ln|z| / |dz|, normalised by the span, which makes the shading depth-invariant.
-  // Everything from here on is f32 on both halves, so `log` and `exp`, which have no emulated
-  // double form, are reached with an f32 operand exactly as the original reaches them.
+  // Everything from here on is f32 on both halves, so `log` and `exp` take an f32 operand exactly
+  // as in the original, and each costs one operation.
   const mz = sqrt(max(m2f, 1));
   const de = mz * log(mz) * 0.5 / sqrt(max(dm2, 1e-30));
   const t = min(de / (span * 0.012), 40);

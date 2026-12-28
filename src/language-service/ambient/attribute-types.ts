@@ -74,7 +74,6 @@ export function builtinTypeDts(ids: readonly string[]): string {
     '            (',
     ...[
       'vecTag',
-      'vec64Tag',
       'arrayTag',
       'matTag',
       'textureTag',

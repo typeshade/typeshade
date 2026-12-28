@@ -4,7 +4,9 @@
 import { checkOrThrow, isCheckCall } from './check-message.js';
 import type { Expr, Stmt, ModuleDecl, StructDecl, ShaderType, FuncDecl } from './ir/index.js';
 import { compoundValue } from './ir/compound-value.js';
-import { validate } from './passes/validate.js';
+import { validateForCpu } from './passes/host-lowering.js';
+import { nameTable } from './name-table.js';
+import { setOwnField } from './own-field.js';
 import { autoVars } from './passes/opt/index.js';
 import { froundF32 } from './passes/precision.js';
 import {
@@ -22,14 +24,12 @@ import {
   BUILTINS,
   GPU_STUBS,
   zeroOf,
-  f32ToU32Sat,
-  f32ToI32Sat,
   numKindOf,
   wrapValue,
   cloneValue,
   copiedParams,
   inoutReturn,
-  isAggregateType,
+  isVectorType,
   convertComponent,
   convertComponents,
   elemKindOf,
@@ -44,11 +44,14 @@ import {
   setMatColumn,
 } from './cpu-runtime.js';
 import { barrierOutsideDispatch } from './barrier-error.js';
+import { readHost } from './host-value-error.js';
+import { guardEntries, hostRun, type HostImplementations, type HostRun } from './host-externs.js';
+import { isPlaceholder } from './host-spelling.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from './intrinsics.js';
 import { NORMAL, type Signal } from './oracle/signal.js';
 import { fnWrites } from './passes/effects.js';
 import { consoleArgs, consoleTableRows, type ConsoleMethod, type ConsoleSink } from './console.js';
-import { dispatchCompute, type WorkgroupCount } from './debug/dispatch.js';
+import { dispatchCompute } from './debug/dispatch.js';
 import { binaryValue } from './cpu-runtime/binary-value.js';
 import { isColumnElement, matrixElement, type Place } from './cpu-runtime/column-element.js';
 import {
@@ -59,6 +62,10 @@ import {
   placeAt,
   slotPlace,
 } from './cpu-runtime/located.js';
+import { saturatingCastOf } from './ir/cast-of.js';
+import { bindValue } from './oracle/bind-value.js';
+import type { CpuModule } from './oracle/cpu-module.js';
+export type { CpuModule, DispatchReport } from './oracle/cpu-module.js';
 
 // Preserve the historical `typeshade` oracle surface: the value-model
 // types + the builtin/stub name sets moved to cpu-runtime.ts (single authority),
@@ -87,51 +94,11 @@ interface Ctx {
    *  mode for a reference backend. */
   gpuStubs: boolean;
   consoleSink?: ConsoleSink | undefined;
+  host?: HostRun | undefined;
   /** The loops a kernel function's reduction is combined in the tree order by (Rule 7.2),
    *  and whether an `f32` combine rounds. */
   trees?: ReadonlyMap<Stmt, TreeLoop>;
   f32?: boolean;
-}
-
-/** The shape both CPU backends return, so a caller can compile with {@link compileModuleJs}
- *  and fall back to {@link compileModule} without touching call sites (for example when the
- *  host forbids `new Function` under a Content Security Policy). `fns` is a table of the
- *  module's declared functions by name, each taking its parameters positionally in declaration
- *  order. `setBinding` supplies a storage or uniform binding's value before a function that
- *  reads it runs. The two backends return the same value for the same call:
- *  `compileModuleJs(m).fns.f(args)` and `compileModule(m).fns.f(args)` agree under `Object.is`,
- *  element for element.
- *
- *  Exported from `typeshade`.
- */
-export interface CpuModule {
-  /** The module's declared functions by name. Parameters are positional, in declaration
-   *  order; the return value is the function's result as a {@link CpuValue}. */
-  fns: Record<string, (...args: CpuValue[]) => CpuValue>;
-  /** Supply a storage or uniform binding's value by its declared name, before invoking a
-   *  function that reads it. */
-  setBinding(name: string, value: CpuValue): void;
-  /** Run a `@compute` entry over `workgroups` workgroups of its declared size (one number for
-   *  a 1-D grid, or the three counts), every invocation of a workgroup in lockstep at each
-   *  `workgroupBarrier()` / `storageBarrier()`, with the builtin parameters
-   *  (`global_invocation_id`, `local_invocation_id`, `local_invocation_index`, `workgroup_id`,
-   *  `num_workgroups`) filled in (roadmap 0.2 item 5). Workgroup memory starts zero for each
-   *  workgroup and a per-invocation variable at its initializer for each invocation; the
-   *  bindings are the ones {@link setBinding} supplied, arrays written in place. Throws when the
-   *  invocations of one workgroup disagree about a barrier, naming its line and the counts.
-   *  A kernel with no barrier may also be run one invocation at a time through {@link fns}. */
-  dispatch(entry: string, workgroups: WorkgroupCount): DispatchReport;
-}
-
-/** What a {@link CpuModule.dispatch} ran: the workgroups, the invocations across them, and
- *  how many barrier phases the invocations of each workgroup went through in total.
- *
- *  Exported from `typeshade`.
- */
-export interface DispatchReport {
-  readonly workgroups: number;
-  readonly invocations: number;
-  readonly barrierPhases: number;
 }
 
 function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
@@ -150,7 +117,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
     }
     // X-GIS #1713 — see cpu-codegen: no host here, so no value. Throw rather than fabricate.
     case 'externref':
-      throw new Error(`typeshade/cpu: host-provided global '${e.name}' has no CPU value`);
+      return readHost(ctx.host, 'cpu', e.name);
     case 'param':
     case 'varref': {
       if (env.has(e.name)) return env.get(e.name) as CpuValue;
@@ -206,6 +173,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
         }
         return evalExpr(a, env, ctx);
       });
+      if (isPlaceholder(e.fn)) return ctx.host!.call(e.fn, args);
       if (isCheckCall(e)) return checkOrThrow(e, args[0], args[1]) as unknown as CpuValue;
       if (e.declRef === undefined && e.fn.startsWith('console.')) {
         const method = e.fn.slice('console.'.length);
@@ -224,15 +192,9 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
           });
         return undefined as unknown as CpuValue;
       }
-      // f32→u32/i32 SATURATES per WGSL (integer sources keep wrapping — see
-      // cpu-runtime's f32To*Sat). The value alone cannot tell the sources apart,
-      // so branch on the ARG's static type; cpu-codegen bakes the same branch at
-      // compile time, keeping the twins bit-identical.
-      if (e.fn === 'u32' || e.fn === 'i32') {
-        const src = e.args[0]!.type;
-        if (src.kind === 'f64' || (src.kind === 'scalar' && src.scalar === 'f32')) {
-          return e.fn === 'u32' ? f32ToU32Sat(args[0] as number) : f32ToI32Sat(args[0] as number);
-        }
+      const cast = saturatingCastOf(e);
+      if (cast !== undefined) {
+        return convertComponent(args[0] as number, elemKindOf(e.args[0]!.type)!, cast);
       }
       // `transpose` needs the matrix's SHAPE, and a flat column-major list cannot carry it:
       // six numbers are a mat2x3 or a mat3x2, and the two transpose to different things. The
@@ -288,9 +250,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
         const decl = ctx.structs.get(e.type.name);
         if (decl === undefined) throw new Error(`oracle: struct '${e.type.name}' not declared`);
         const obj: Record<string, CpuValue> = {};
-        decl.fields.forEach((f, i) => {
-          obj[f.name] = evalExpr(e.args[i]!, env, ctx);
-        });
+        decl.fields.forEach((f, i) => setOwnField(obj, f.name, evalExpr(e.args[i]!, env, ctx)));
         return obj as CpuValue;
       }
       // Vector constructor: flatten scalar/vec args into one component list, each component
@@ -298,7 +258,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
       // constructor every kind already matches and convertComponent(s) returns the value
       // untouched; for WGSL's element-CONVERTING form, vecN<T>(v: vecN<S>), it applies the
       // same saturating / reinterpreting rules the scalar cast path applies.
-      const elem = e.type.kind === 'vec' ? e.type.elem : undefined;
+      const elem = elemKindOf(e.type);
       const out: number[] = [];
       for (const a of e.args) {
         const v = evalExpr(a, env, ctx);
@@ -312,7 +272,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
         else out.push(convertComponent(v as number, from, elem));
       }
       // WGSL splat: vecN<T>(singleScalar) fills all N components (e.g. vec3(0.5) = [0.5,0.5,0.5]).
-      if ((e.type.kind === 'vec' || e.type.kind === 'vec64') && out.length === 1)
+      if (isVectorType(e.type) && out.length === 1)
         return new Array(e.type.n as number).fill(out[0]);
       return out;
     }
@@ -459,20 +419,6 @@ function setLValue(target: Expr, value: CpuValue, env: Map<string, CpuValue>, ct
 
 // Why: one flat env per call matches WGSL block scoping only while a binding is reached through
 // the Node b.let()/b.var()/forRange returns; a read of a binding by name would diverge from it.
-/** A value about to be STORED under a name — bound to a `let`/`var`, or assigned to an
- *  existing one: copied when it is an aggregate, so the store has the value semantics both
- *  GPU targets give it. A freshly built value would not need the copy, but telling those
- *  apart statically is the kind of special case that drifts from the generator; both backends
- *  apply the one rule.
- *
- *  The binding half alone was not enough. `w = v` assigns without binding, so it stored the
- *  same array under the second name and a later `w.x = 100.` reached through to `v` — the CPU
- *  said 100 where both GPU targets say 3. The rule belongs at every store, not at declaration
- *  sites only. */
-function bindValue(v: CpuValue, t: ShaderType): CpuValue {
-  return isAggregateType(t) ? cloneValue(v) : v;
-}
-
 /** A kernel function's reduction loop (Rule 7.2): each iteration combines into the variable
  *  from the identity, what it holds after the iteration is collected, and after the loop the
  *  variable is combined with the collection folded in the tree order (`kernel-tree.ts`). The
@@ -683,6 +629,12 @@ export type CpuPrecision = 'f64' | 'f32';
  *  `textureLoad` and `textureDimensions` and written by `textureStore`, with or without
  *  `gpuStubs`, as `compileModuleJs` does.
  *
+ *  `opts.externs` gives the implementation of each symbol that the host's shader text supplies
+ *  (`declare function` and `extern<T>`, Rule 6.12), by its authored name: a function for a
+ *  host function and a value for a host global. An argument arrives as a fresh copy, and a
+ *  result is checked against the declared type and rounded as Rule 8.21 rounds it. A function of
+ *  the module that reaches a symbol with no implementation throws before its first statement.
+ *
  *  `setBinding(name, value)` supplies a uniform or storage binding by its declared name, since
  *  a CPU run has no bind groups. Call it before invoking an entry that reads that binding.
  *
@@ -696,10 +648,12 @@ export type CpuPrecision = 'f64' | 'f32';
  *  Exported from `typeshade`.
  *
  *  @param m - the module to evaluate.
- *  @param opts - `precision` and `gpuStubs`, as above.
+ *  @param opts - `precision`, `gpuStubs` and `externs`, as above.
  *  @returns the compiled module: `fns` by name, and `setBinding`.
- *  @throws {@link ValidationError} when the module fails a core rule, and `Error` when a
- *    GPU-only intrinsic is called with `gpuStubs` off, or when a raw statement is reached.
+ *  @throws {@link ValidationError} when the module fails a core rule, `TypeError` when
+ *    `externs` or a host function's result does not fit the declaration, and `Error` when a
+ *    GPU-only intrinsic is called with `gpuStubs` off, when a raw statement is reached, or when a
+ *    host symbol has no implementation.
  *
  *  @example
  *  ```ts
@@ -720,11 +674,13 @@ export function compileModule(
     precision?: CpuPrecision;
     consoleSink?: ConsoleSink | undefined;
     overrides?: Readonly<Record<string, CpuValue>>;
+    externs?: HostImplementations | undefined;
   },
 ): CpuModule {
   // Same validation gate as the WGSL/GLSL writers — the oracle is the third
   // backend over the same IR, so it must reject a structurally-invalid module.
-  validate(m);
+  const host = hostRun(m, opts?.externs, 'compileModule(module');
+  m = validateForCpu(m);
   // Materialise auto-vars (plain `const x = …; assign(x, …)`) into real `var` bindings, exactly
   // as the WGSL backend does, so the CPU mirror evaluates the same assignable lvalues.
   m = autoVars(m);
@@ -736,15 +692,15 @@ export function compileModule(
   for (const [name, value] of Object.entries(opts?.overrides ?? {})) overrides.set(name, value);
   const ctx: Ctx = {
     consts: new Map<string, CpuValue>(),
-    // X-GIS #923 — an override reads as its default on the CPU mirror.
     overrides,
     fns: {},
     params: new Map(m.funcs.map((f) => [f.name, f.params])),
-    bindings: {},
-    vars: {},
+    bindings: nameTable(),
+    vars: nameTable(),
     structs: new Map(m.structs.map((s) => [s.name, s])),
     gpuStubs: opts?.gpuStubs ?? false,
     consoleSink: opts?.consoleSink,
+    host,
     trees: treeLoops(unrounded, m),
     f32: opts?.precision === 'f32',
   };
@@ -794,10 +750,11 @@ export function compileModule(
     }
   }
   return {
-    fns,
+    fns: guardEntries(fns, host),
     setBinding: (name, value) => {
       ctx.bindings[name] = value;
     },
-    dispatch: (entry, workgroups) => dispatchCompute(m, entry, workgroups, ctx.bindings, opts),
+    dispatch: (entry, workgroups) =>
+      dispatchCompute(m, entry, workgroups, ctx.bindings, { ...opts, host }),
   };
 }

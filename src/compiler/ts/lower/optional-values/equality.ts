@@ -23,7 +23,13 @@ import { binaryPartsOf, type BinaryParts } from '../expression/binary-parts.js';
 import { unionAbsence } from '../../union/registry.js';
 import { unionAbsentTest } from '../../union/test.js';
 import { unnarrowedReadSentence, anOf } from './sentences.js';
-import { lowerOptionalOperand, once, readsOnce } from './operands.js';
+import {
+  lowerOptionalOperand,
+  narrowedScalarField,
+  once,
+  readsOnce,
+  staleField,
+} from './operands.js';
 
 const isEqualityOp = (k: SyntaxKind): boolean =>
   k === SyntaxKind.EqualsEqualsEqualsToken ||
@@ -48,8 +54,9 @@ export function lowerUndefinedTest(
     if (presence === undefined) return undefined;
     return isEqualsOp(node.operatorToken.kind) ? notOf(presence) : presence;
   }
-  const value = lowerOptionalOperand(tested, sourceFile, scope, diagnostics);
-  if (value === undefined) return undefined;
+  const read = lowerOptionalOperand(tested, sourceFile, scope, diagnostics);
+  if (read === undefined) return undefined;
+  const value = narrowedScalarField(read, tested) ?? staleField(read, tested, sourceFile) ?? read;
   if (unionAbsence(value.type) !== 0)
     return unionAbsentTest(node, value, tested, sourceFile, scope, diagnostics);
   if (!isOptional(value.type)) {

@@ -44,15 +44,14 @@ const isLoweredNumber = (name: string): boolean =>
   name.startsWith('DF64Vec') || name.startsWith('DF64Mat');
 
 /** Whether `p` of `f` is a parameter a module-scope place may reach by name: one the callee
- *  writes through, or a struct or a fixed-size array it takes by value, of a function that is
+ *  writes through, or a struct or an array it takes by value, of a function that is
  *  not an entry point. */
 export const keyedParam = (f: FuncDecl, p: Param): boolean =>
   stageOf(f) === undefined &&
   (p.mode === 'inout' ||
     (p.builtin === undefined &&
       p.location === undefined &&
-      ((p.type.kind === 'struct' && !isLoweredNumber(p.type.name)) ||
-        (p.type.kind === 'array' && p.type.size !== undefined))));
+      ((p.type.kind === 'struct' && !isLoweredNumber(p.type.name)) || p.type.kind === 'array')));
 
 /** The root of an l-value, `R` for `R[i].a`, when the path to it is members and indices. */
 export function placeRoot(e: Expr): (Expr & { op: 'varref' }) | undefined {
@@ -109,9 +108,13 @@ function placeOf(arg: Expr, prefix: string): Place | undefined {
   return { root: root.name, template, indices, key: parts.join('_') };
 }
 
+const sizeOf = (e: Expr): number | undefined | null =>
+  e.type.kind === 'array' ? e.type.size : null;
+
 /** Replace every read of the parameter `name` in `e` with `place`. */
 function substitute(e: Expr, name: string, place: Expr): Expr {
-  if ((e.op === 'param' || e.op === 'varref') && e.name === name) return place;
+  if ((e.op === 'param' || e.op === 'varref') && e.name === name && sizeOf(e) === sizeOf(place))
+    return place;
   return mapChildren(e, (c) => substitute(c, name, place));
 }
 
@@ -167,7 +170,7 @@ export function lowerGlobalPlaceArguments(
     if (arg === undefined) return undefined;
     const place = placeOf(arg, 'at');
     if (place === undefined || !globals.has(place.root)) return undefined;
-    if (p.mode === 'inout') return place;
+    if (p.mode === 'inout' || (p.type.kind === 'array' && p.type.size === undefined)) return place;
     // A read-only argument whose place may change while the callee runs stays a copy.
     const origin = originOf.get(callee.name) ?? callee.name;
     if ((writes.get(origin) ?? new Set()).has(place.root)) return undefined;

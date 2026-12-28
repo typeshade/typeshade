@@ -79,6 +79,7 @@ describe('a function whose second argument is the first one or a scalar', () => 
     bothTake(program(['vec2f64', 'vec2f64'], 'min(p0, p1)'));
     bothTake(program(['vec3f64', 'f64'], 'max(p0, p1)'));
     bothTake(program(['vec4f64', 'f32'], 'max(p0, p1)'));
+    bothTake(program(['vec2f64', 'vec2f64'], 'mod(p0, p1)'));
   });
 
   it('keeps the refusals of the compiler', () => {
@@ -89,15 +90,11 @@ describe('a function whose second argument is the first one or a scalar', () => 
       ],
       [
         program(['vec2f64', 'vec2'], 'min(p0, p1)'),
-        'typeshade TS8036: min takes arguments of one type; the first is vec2f64, this one vec2. A vector of f32 is not widened to a vector of doubles — build it with vec2f64(...), or narrow the first argument with vec2(v).',
+        'typeshade TS8036: min takes arguments of one type; the first is vec2f64, this one vec2. Cast one side: vec2f64(x) or vec2(x).',
       ],
       [
         program(['vec2f64', 'vec2'], 'max(p0, p1)'),
-        'typeshade TS8036: max takes arguments of one type; the first is vec2f64, this one vec2. A vector of f32 is not widened to a vector of doubles — build it with vec2f64(...), or narrow the first argument with vec2(v).',
-      ],
-      [
-        program(['vec2f64', 'vec2f64'], 'mod(p0, p1)'),
-        'typeshade TS8036: mod has no emulated-double form; got vec2f64. On a vector of doubles the pass lowers abs, cos, distance, dot, floor, fract, length, max, min, mix, normalize, round and sin — narrow first, e.g. mod(vec2(v)).',
+        'typeshade TS8036: max takes arguments of one type; the first is vec2f64, this one vec2. Cast one side: vec2f64(x) or vec2(x).',
       ],
     ];
     for (const [source, sentence] of refused) {

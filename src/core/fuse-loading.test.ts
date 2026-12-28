@@ -32,7 +32,7 @@ fuseSlot.planner = () => {
   return Promise.reject(new Error('failed to load ./fuse-plan.js', { cause: failure.error }));
 };
 
-it('propagates a cached load failure after synchronous recording, releases scratch and leaves the queue usable', async () => {
+it('propagates a load failure after synchronous recording, releases scratch and leaves the queue usable', async () => {
   const owner = await createDevice({ prefer: ['cpu'] });
   const input = owner.array(Float32Array.of(1, 2));
   const out = owner.array(2, 'f32');
@@ -74,8 +74,9 @@ it('propagates a cached load failure after synchronous recording, releases scrat
     expect(owner.statistics).toMatchObject({ live: 2, allocations: 2, reuses: 0, pooledBytes: 0 });
     expect(execute).not.toHaveBeenCalled();
     expect(bodies).toBe(1);
-    await expect(owner.fuse(() => undefined)).rejects.toBe(error);
     expect(failure.loads).toBe(1);
+    await expect(owner.fuse(() => undefined)).rejects.toHaveProperty('cause', failure.error);
+    expect(failure.loads).toBe(2);
   } finally {
     await owner.dispose();
   }

@@ -1,13 +1,16 @@
 import { zeroOf, type CpuValue } from '../cpu-runtime.js';
 import type { ModuleVarDecl } from '../ir/index.js';
-import { bindValue, drain, evalExpr } from './interp.js';
+import { nameTable } from '../name-table.js';
+import { evalExpr } from './interp.js';
+import { drain } from './interp/drain.js';
+import { bindValue } from '../oracle/bind-value.js';
 import type { StepCtx } from './interp.js';
 
 export function initialPrivates(
   vars: readonly ModuleVarDecl[],
   ctx: StepCtx,
 ): Record<string, CpuValue> {
-  const privates: Record<string, CpuValue> = {};
+  const privates = nameTable<CpuValue>();
   for (const v of vars) {
     if (v.space !== 'private') continue;
     privates[v.name] = v.init

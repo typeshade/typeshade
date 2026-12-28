@@ -1,4 +1,5 @@
 import type { PackLayout } from '../core/manifest-types.js';
+import type { WorkgroupVar } from '../core/workgroup-memory.js';
 
 export const CPU_PROGRAM: unique symbol = Symbol.for('typeshade.cpuProgram') as never;
 
@@ -21,6 +22,8 @@ export interface CpuEntry {
   readonly params: readonly CpuIo[];
   readonly out?: CpuIo;
   readonly workgroupSize?: readonly [number, number, number];
+  readonly workgroupSizeOverrides?: readonly [string | null, string | null, string | null];
+  readonly workgroupVars?: readonly WorkgroupVar[];
   readonly noCpu?: string;
 }
 
@@ -48,6 +51,7 @@ export interface CpuProgram {
   readonly entries: Readonly<Record<string, CpuEntry>>;
   readonly bindings: readonly CpuBinding[];
   readonly workgroupZero: Readonly<Record<string, unknown>>;
+  readonly overrides?: readonly { readonly name: string; readonly type: string }[];
 }
 
 export function isCpuProgram(v: unknown): v is CpuProgram {

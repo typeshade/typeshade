@@ -42,14 +42,12 @@ fn fs_rtc(vo: VsOut) -> @location(0) vec4<f32> {
   let isF32 = (_cse0 || (u.fp64 < 0.5));
   let _cse1 = vec2<f32>(u.center.hi.x, u.center.lo.x);
   let _cse2 = vec2<f32>(u.mark.hi.x, u.mark.lo.x);
-  let _cse6 = bitcast<f32>(bitcast<u32>(0.0));
-  let _cse3 = vec2<f32>(_cse6, _cse6);
-  let ex64 = df64_narrow(df64_sub(df64_add(_cse1, vec2<f32>(dx, 0.0), _fp64_g), df64_add(_cse2, _cse3, _fp64_g), _fp64_g));
-  let _cse4 = vec2<f32>(u.center.hi.y, u.center.lo.y);
-  let _cse5 = vec2<f32>(u.mark.hi.y, u.mark.lo.y);
-  let ey64 = df64_narrow(df64_sub(df64_add(_cse4, vec2<f32>(dy, 0.0), _fp64_g), df64_add(_cse5, _cse3, _fp64_g), _fp64_g));
+  let ex64 = df64_narrow(df64_sub(df64_add(_cse1, vec2<f32>(dx, 0.0), _fp64_g), df64_settle(_cse2, _fp64_g), _fp64_g));
+  let _cse3 = vec2<f32>(u.center.hi.y, u.center.lo.y);
+  let _cse4 = vec2<f32>(u.mark.hi.y, u.mark.lo.y);
+  let ey64 = df64_narrow(df64_sub(df64_add(_cse3, vec2<f32>(dy, 0.0), _fp64_g), df64_settle(_cse4, _fp64_g), _fp64_g));
   let ex32 = ((df64_narrow(_cse1) + dx) - df64_narrow(_cse2));
-  let ey32 = ((df64_narrow(_cse4) + dy) - df64_narrow(_cse5));
+  let ey32 = ((df64_narrow(_cse3) + dy) - df64_narrow(_cse4));
   let ex = select(ex64, ex32, isF32);
   let ey = select(ey64, ey32, isF32);
   let rw = (span * 0.125);
@@ -78,20 +76,28 @@ fn df64_quickTwoSum(a: f32, b: f32, _fp64_g: f32) -> vec2<f32> {
   return vec2<f32>(_v0, _v1);
 }
 
-fn df64_add(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
-  var _v0: vec2<f32> = df64_twoSum(a.x, b.x, _fp64_g);
+fn df64_addInRange(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
+  let _v0 = df64_twoSum(a.x, b.x, _fp64_g);
   let _v1 = df64_twoSum(a.y, b.y, _fp64_g);
-  _v0.y = (_v0.y + _v1.x);
-  _v0 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
-  _v0.y = (_v0.y + _v1.y);
-  _v0 = df64_quickTwoSum(_v0.x, _v0.y, _fp64_g);
-  return _v0;
+  let _v2 = df64_quickTwoSum(_v0.x, (_v0.y + _v1.x), _fp64_g);
+  return df64_quickTwoSum(_v2.x, (_v2.y + _v1.y), _fp64_g);
 }
 
-fn df64_sub(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
-  return df64_add(a, (-b), _fp64_g);
+fn df64_add(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
+  let _v0 = df64_addInRange(a, b, _fp64_g);
+  return select(vec2<f32>(((a.x + b.x) * 1.0000001192092896), 0.0), _v0, ((bitcast<u32>(_v0.x) & 2147483647u) < 2139095040u));
 }
 
 fn df64_narrow(a: vec2<f32>) -> f32 {
   return (a.x + a.y);
+}
+
+fn df64_settle(a: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
+  let _cse0 = bitcast<f32>(bitcast<u32>(0.0));
+  let _v0 = df64_addInRange(a, vec2<f32>(_cse0, _cse0), _fp64_g);
+  return select(vec2<f32>(a.x, 0.0), _v0, ((bitcast<u32>(_v0.x) & 2147483647u) < 2139095040u));
+}
+
+fn df64_sub(a: vec2<f32>, b: vec2<f32>, _fp64_g: f32) -> vec2<f32> {
+  return df64_add(a, (-b), _fp64_g);
 }

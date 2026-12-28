@@ -14,8 +14,12 @@ import type { CpuCode, CpuProgram } from '../rhi/cpu-program.js';
 
 /** The CPU program of `source`, whose diagnostics must have no error and whose every function
  *  the generator must write. */
-export function cpuProgramOf(source: string, fileName = '/test/program.shade.ts'): CpuProgram {
-  const r = compile(source, { fileName });
+export function cpuProgramOf(
+  source: string,
+  fileName = '/test/program.shade.ts',
+  readDocument?: (fileName: string) => string | undefined,
+): CpuProgram {
+  const r = compile(source, { fileName, readDocument });
   const errors = r.diagnostics.filter((d) => d.category === 'error');
   if (errors.length > 0)
     throw new Error(`${fileName}: ${errors.map((d) => `${d.code} ${d.message}`).join('; ')}`);

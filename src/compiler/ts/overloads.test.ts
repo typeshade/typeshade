@@ -102,18 +102,20 @@ export function fs(): vec4 {
   return vec4(1.);
 }
 `)[0],
-    ).toBe(`${TS_CODES.FUNCTION_SHAPE} Function "lum" needs a body (no ambient declarations).`);
+    ).toBe(
+      `${TS_CODES.FUNCTION_SHAPE} Function "lum" needs a body. If the host's shader text supplies it, write "declare function lum(…)".`,
+    );
   });
 
-  it('and when it is ambient, even beside an implementation', () => {
+  it('but an ambient one declares a function of the host, and no implementation beside it', () => {
     expect(
       errorsOf(`"use typeshade";
 declare function lum(c: vec3): f32;
 @fragment export function fs(): vec4 {
   return vec4(1.);
 }
-`)[0],
-    ).toBe(`${TS_CODES.FUNCTION_SHAPE} Function "lum" needs a body (no ambient declarations).`);
+`),
+    ).toEqual([]);
     expect(
       errorsOf(`"use typeshade";
 declare function lum(c: vec3): f32;
@@ -124,7 +126,7 @@ function lum(c: vec3): f32 {
   return vec4(lum(vec3(1.)), 0., 0., 1.);
 }
 `)[0],
-    ).toBe(`${TS_CODES.FUNCTION_SHAPE} Function "lum" needs a body (no ambient declarations).`);
+    ).toBe(`${TS_CODES.DUPLICATE_SYMBOL} Duplicate function "lum".`);
   });
 
   it('and two implementations of one name are still a duplicate', () => {

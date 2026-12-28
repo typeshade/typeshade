@@ -4,6 +4,9 @@ import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';
+import { bothRefuse } from '../../testing/both-halves.js';
+import { builtinDeclarationSentence } from './type-map/builtin-declarations.js';
+import { redeclaredLibraryTypeSentence } from './type-map/script-declarations.js';
 
 const errorsOf = (src: string) =>
   compileTsSource(src)
@@ -124,7 +127,7 @@ const UNIT: Meters = 1.
     expect(r.wgsl).toContain('const UNIT: f32 = 1.0;');
   });
 
-  it('an object-type alias is still a struct, and a builtin name still wins', () => {
+  it('an object-type alias is still a struct', () => {
     const r = compile(
       file(
         `type P = {
@@ -140,15 +143,24 @@ function mid(p: P): f32 {
     );
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('struct P {');
-    const shadow = compile(
+  });
+
+  it('a module refuses an alias of another type under a builtin name (change 0217)', () => {
+    bothRefuse(
       file(
-        `type vec3 = f32\nfunction f(v: vec3): f32 {\n  return v.x\n}\n`,
-        `  return vec4(f(vec3(1., 2., 3.)), 0., 0., 1.)`,
+        `type vec3 = f32\nfunction f(v: vec3): f32 {\n  return v\n}\n`,
+        `  return vec4(f(1.), 0., 0., 1.)`,
       ),
+      'TS8099',
+      builtinDeclarationSentence('vec3'),
     );
-    expect(shadow.diagnostics).toEqual([]);
-    expect(signature(shadow, 'f')).toBe(
-      signature(file('function f(v: vec3): f32 {\n  return v.x\n}\n', '  return vec4(1.)'), 'f'),
+  });
+
+  it('a file with no import or export refuses an alias of a builtin type name (change 0217)', () => {
+    bothRefuse(
+      '"use typeshade"\ntype vec3 = f32\nfunction f(v: vec3): f32 {\n  return v.x\n}\n',
+      'TS8023',
+      redeclaredLibraryTypeSentence('vec3'),
     );
   });
 

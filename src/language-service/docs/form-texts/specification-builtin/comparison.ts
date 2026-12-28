@@ -35,23 +35,14 @@ function extremum(name: Extremum): FormTexts {
     ),
   );
   const wide = Object.fromEntries(
-    SIZES.flatMap((size) => {
+    SIZES.map((size) => {
       const vec = `vec${size}f64`;
       return [
-        [
-          `${name}(${vec}, ${vec})`,
-          {
-            params: [e.wideFirst(vec), e.wideSecond(vec)],
-            returns: e.wideResult(name, vec),
-          },
-        ],
-        [
-          `${name}(${vec}, number)`,
-          {
-            params: [e.vectorParam(vec), e.wideScalarParam],
-            returns: e.broadcastResult(name, vec),
-          },
-        ],
+        `${name}(${vec}, number)`,
+        {
+          params: [e.vectorParam(vec), e.wideScalarParam],
+          returns: e.broadcastResult(name, vec),
+        },
       ];
     }),
   );
@@ -79,7 +70,7 @@ export const COMPARISON_FORM_TEXTS: FormTexts = merged(
   triple('atan2', 'f32_f16', ['y', 'x'], t.atan2, { tFirst: true }),
   {
     'atan(T, T)': shaped(
-      { kind: 'generic', domain: 'f32_f16', names: ['y', 'x'] },
+      { kind: 'generic', domain: 'f32_f16', names: ['y', 'x'], f64: true },
       { ...t.atan2, summary: t.atanOfPointSummary },
     ),
   },

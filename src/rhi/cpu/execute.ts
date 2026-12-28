@@ -35,7 +35,7 @@ export function dispatch(
     for (let wz = 0; wz < wg[2]; wz++)
       for (let wy = 0; wy < wg[1]; wy++)
         for (let wx = 0; wx < wg[0]; wx++) {
-          for (const [name, zero] of Object.entries(s.program.workgroupZero))
+          for (const [name, zero] of Object.entries(s.workgroupZero))
             s.code.$.vars[name] = fresh(zero);
           for (let lz = 0; lz < sz; lz++)
             for (let ly = 0; ly < sy; ly++)

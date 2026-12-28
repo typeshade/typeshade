@@ -1,6 +1,6 @@
 import type { CallExpression, Node, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
-import { i32T, u32T } from '../../../core/ir/types.js';
+import { i32T, u32T, type ShaderType } from '../../../core/ir/types.js';
 import { builtinResultType, supportedRows } from '../../../core/builtins/resolve.js';
 import { scalarDomain, valueRowTypes } from '../../../core/builtins/row-types.js';
 import { COREDEF } from '../../../core/builtins/coredef.js';
@@ -11,6 +11,7 @@ import { TS_CODES, type TsCode } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { isIntegerLiteralTree, retargetIntLitCtx } from '../lit-coerce.js';
 import { withSpan } from '../span.js';
+import { holdsDoubles } from '../widen-to-double.js';
 
 function pushDiag(
   diagnostics: TsCompilerDiagnostic[],
@@ -48,6 +49,10 @@ function takesSentence(name: string): string {
     : vector
       ? `a vector of ${list.join(', ')}`
       : named;
+}
+
+function missesDoubles(name: string, type: ShaderType): boolean {
+  return holdsDoubles(type) && takesSentence(name).includes('f32');
 }
 
 export function lowerSubgroupCall(
@@ -100,7 +105,8 @@ export function lowerSubgroupCall(
     const message =
       wrong === lane
         ? `${name}'s lane must be a u32; got ${authorTypeText(lane.type)}.`
-        : `${name} takes ${takesSentence(name)}; got ${authorTypeText(wrong.type)}.`;
+        : `${name} takes ${takesSentence(name)}; got ${authorTypeText(wrong.type)}.` +
+          (missesDoubles(name, wrong.type) ? ` ${name} of a double is not supported yet.` : '');
     pushDiag(
       diagnostics,
       sourceFile,

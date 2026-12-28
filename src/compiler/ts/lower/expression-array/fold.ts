@@ -6,13 +6,12 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { fillArray, unrollMinMax, unrollZip } from '../../array-ops.js';
 import { arrayTypeOfArguments } from '../../type-map.js';
-import { constructorCallbackMessage, isValueConstructor } from '../constructors.js';
 import { TS_CODES } from '../../codes.js';
-import { namesLocalFunction } from '../local-functions.js';
 import { captureArguments } from '../local-functions/captures.js';
 import type { FunctionShape } from '../function-types.js';
 import { liftWritten } from '../function-args.js';
 import { typeArrayElement } from './element.js';
+import { loopExtremum, moduleArrayOf } from './extremum-loop.js';
 import { pushDiag } from '../push-diag.js';
 import { namedCallee } from '../local-functions/named-callee.js';
 
@@ -90,17 +89,6 @@ export function lowerArrayFold(
     }
     if (isIdentifier(arg)) {
       const decl = namedCallee(arg, scope);
-      const local = namesLocalFunction(arg);
-      if (decl && !local && isValueConstructor(arg.text)) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          arg,
-          constructorCallbackMessage(arg.text, name),
-          TS_CODES.TYPE_MISMATCH,
-        );
-        return undefined;
-      }
       if (decl) {
         const captured = captureArguments(decl, arg.text, arg, sourceFile, scope, diagnostics);
         if (captured === undefined) return undefined;
@@ -117,7 +105,8 @@ export function lowerArrayFold(
   const first = args[0];
   const asArray = first && first.type.kind === 'array';
   if ((name === 'min' || name === 'max') && asArray && args.length === 1) {
-    const out = unrollMinMax(name, first!);
+    const loop = moduleArrayOf(first!, scope);
+    const out = loop === undefined ? unrollMinMax(name, first!) : loopExtremum(name, loop, scope);
     if (typeof out === 'string') {
       pushDiag(diagnostics, sourceFile, node, out, TS_CODES.TYPE_MISMATCH);
       return undefined;

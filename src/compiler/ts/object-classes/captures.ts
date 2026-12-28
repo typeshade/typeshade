@@ -9,25 +9,22 @@ import type {
 } from 'typescript/ast';
 import {
   findAncestor,
-  isBinaryExpression,
-  isElementAccessExpression,
   isFunctionDeclaration,
   isIdentifier,
-  isParenthesizedExpression,
-  isPostfixUnaryExpression,
-  isPrefixUnaryExpression,
-  isPropertyAccessExpression,
   isTypeNode,
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { closureUse, declarationOf, functionAround } from '../lower/closures.js';
+import { thisOwnerOf } from '../lower/this-owner.js';
 import { declaresFunction, localFunctionOf } from '../lower/local-functions/model.js';
+import { rootOf, writeTargets } from '../object-reference/places.js';
 import { literalAccessorsOf, literalMethodsOf } from './literal-struct.js';
 
 export interface CapturedLocal {
   readonly decl: Node;
   readonly name: string;
-  readonly use: Identifier;
+  readonly use: Expression;
+  readonly owns?: 'this';
 }
 
 export interface LiteralCaptures {
@@ -48,11 +45,20 @@ function firstUse(body: Node, decl: Node, name: string): Identifier | undefined 
   return found;
 }
 
+function firstThis(at: Node): Expression | undefined {
+  return at.kind === SyntaxKind.ThisKeyword || at.kind === SyntaxKind.SuperKeyword
+    ? (at as Expression)
+    : at.forEachChild(firstThis);
+}
+
 export function capturesOfLiteral(node: ObjectLiteralExpression): LiteralCaptures {
   const locals: CapturedLocal[] = [];
   const reached = new Set<Node>();
   const take = (body: Node, fn: FunctionDeclaration): void => {
     const use = closureUse(fn, declaresFunction);
+    const owner = use.usesThis ? thisOwnerOf(fn) : undefined;
+    if (owner !== undefined && !locals.some((l) => l.decl === owner))
+      locals.push({ decl: owner, name: 'this', use: firstThis(body)!, owns: 'this' });
     for (const c of use.captures) {
       if (locals.some((l) => l.decl === c.decl)) continue;
       const at = firstUse(body, c.decl, c.name);
@@ -74,40 +80,21 @@ export function capturesOfLiteral(node: ObjectLiteralExpression): LiteralCapture
   return { locals };
 }
 
-function writtenTarget(node: Node): Expression | undefined {
-  if (
-    isBinaryExpression(node) &&
-    node.operatorToken.kind >= SyntaxKind.FirstAssignment &&
-    node.operatorToken.kind <= SyntaxKind.LastAssignment
-  )
-    return node.left;
-  if (
-    (isPrefixUnaryExpression(node) || isPostfixUnaryExpression(node)) &&
-    (node.operator === SyntaxKind.PlusPlusToken || node.operator === SyntaxKind.MinusMinusToken)
-  )
-    return node.operand;
-  return undefined;
-}
+export const declaredAfter = (decl: Node, literal: Node): boolean =>
+  decl.pos >= literal.end && functionAround(decl) === functionAround(literal);
 
-function rootIdentifier(e: Expression): Identifier | undefined {
-  let at = e;
-  while (
-    isParenthesizedExpression(at) ||
-    isPropertyAccessExpression(at) ||
-    isElementAccessExpression(at)
-  )
-    at = at.expression;
-  return isIdentifier(at) ? at : undefined;
-}
+const writtenPlaces = (n: Node, decl: Node): Identifier[] =>
+  writeTargets(n).flatMap((target) => {
+    const root = rootOf(target)?.name;
+    return root !== undefined && declarationOf(root) === decl ? [root] : [];
+  });
 
 export function writesOf(decl: Node): Identifier[] {
   const around = functionAround(decl) as FunctionLikeDeclaration | undefined;
   if (around?.body === undefined) return [];
   const out: Identifier[] = [];
   const walk = (n: Node): void => {
-    const target = writtenTarget(n);
-    const root = target === undefined ? undefined : rootIdentifier(target);
-    if (root !== undefined && declarationOf(root) === decl) out.push(root);
+    out.push(...writtenPlaces(n, decl));
     n.forEachChild(walk);
   };
   walk(around.body);
@@ -120,13 +107,9 @@ export function writtenAfter(decl: Node, literal: Node): Node | undefined {
   let hit: Node | undefined;
   const walk = (n: Node): void => {
     if (hit !== undefined) return;
-    const target = writtenTarget(n);
-    const root = target === undefined ? undefined : rootIdentifier(target);
-    if (
-      root !== undefined &&
-      declarationOf(root) === decl &&
-      (root.pos >= literal.pos || findAncestor(root, (a) => a === literal) !== undefined)
-    ) {
+    const after = (w: Identifier): boolean =>
+      w.pos >= literal.pos || findAncestor(w, (a) => a === literal) !== undefined;
+    if (writtenPlaces(n, decl).some(after)) {
       hit = n;
       return;
     }

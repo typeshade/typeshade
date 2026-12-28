@@ -3,6 +3,7 @@ import { provenI32Minimum, type Reading } from './reading.js';
 import { reachesAbsOfI32, type MinimumReads } from './i32-minimum.js';
 import { skipParenNodes } from './written-syntax.js';
 import { authoredText } from './authored-text.js';
+import { isFloatConversion } from './float-taken.js';
 
 export function readingsSentenceOf(
   r: {
@@ -39,7 +40,7 @@ export const absOfI32Minimum = (
 ): boolean =>
   r.operator === 'abs'
     ? [r.readings, ...all].some((x) => x.unproven === true || (x.ts | 0) === -2147483648)
-    : r.operator === 'f32()' &&
+    : isFloatConversion(r.operator) &&
       r.operation !== undefined &&
       reachesAbsOfI32(r.operation, reads) &&
       all.length > 0 &&

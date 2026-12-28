@@ -41,6 +41,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { agreesByTruncation } from './structural-congruence.js';
 import { readsRefused } from './written-unsettled.js';
 import { arrayShape, uniformElement, writtenTypeNode, type WrittenShape } from './written-shape.js';
+import { callsConstructor } from '../abstract-const/constructor-callee.js';
 
 export interface WrittenSite {
   readonly sourceFile: SourceFile;
@@ -267,7 +268,7 @@ export function checkWritten(
     for (const e of n.elements) {
       if (!isSpreadElement(e)) checkWritten(e, element, inner, site);
     }
-  } else if (isCallExpression(n) && isIdentifier(n.expression) && n.expression.text === 'array') {
+  } else if (callsConstructor(n, /^array$/)) {
     for (const e of n.arguments) checkWritten(e, element, inner, site);
   } else if (element.kind === 'scalar') {
     if (isIdentifier(n) && checkStored(n, element, place, site)) return;

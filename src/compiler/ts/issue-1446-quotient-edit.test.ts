@@ -80,13 +80,11 @@ describe('a refused tree quotient names no edit that truncates where TypeScript 
     expect(valuesAt(program(`${A}return i32(b) / 7 | 0;`))).toEqual(at(value));
   });
 
-  it('names the edit where a bit operator or an i32 result converts a quotient by a typed i32', () => {
+  it('names the edit where a bit operator converts a quotient by a typed i32 that is not 0', () => {
     const value = ((TS_B | 0) / -9) | 0;
     expect(value).toBe(238609294);
-    bothRefuse(program(`${A}return (b / ii) | 0;`), 'TS8003', unproven('b', 'i32(b)'));
-    expect(valuesAt(program(`${A}return i32(b) / ii | 0;`))).toEqual(at(value));
-    bothRefuse(program(`${A}return b / ii;`), 'TS8003', unproven('b', 'i32(b)'));
-    expect(valuesAt(program(`${A}return i32(b) / ii;`))).toEqual(at(value));
+    bothRefuse(program(`${A}return (b / (ii | 1)) | 0;`), 'TS8003', unproven('b', 'i32(b)'));
+    expect(valuesAt(program(`${A}return i32(b) / (ii | 1) | 0;`))).toEqual(at(value));
   });
 
   it("keeps Rule 1.3 for typed i32 operands: the quotient truncates where TypeScript's does not", () => {

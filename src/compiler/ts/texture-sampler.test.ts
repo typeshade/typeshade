@@ -206,7 +206,7 @@ describe('override constants', () => {
     const ret = r.funcs[0]!.body[0]!;
     if (ret.s !== 'return' || ret.expr?.op !== 'binop') throw new Error('expected a binop');
     expect(ret.expr.a.op).toBe('overrideref');
-    expect(r.wgsl).toContain('(quality * 2.0)');
+    expect(r.wgsl).toContain('let _c1 = quality;\n  return (_c1 * 2.0);');
   });
 
   it('refuses a non-scalar type, a non-literal default, a let, and a write', () => {

@@ -320,7 +320,7 @@ describe('a var in a function stops no call of it', () => {
 @fragment export function fs(): vec4 { const b: bool = f(); return vec4(1.) }`,
       [
         'TS8013: `var` is not allowed. Use `let` (mutable) or `const` (immutable).',
-        'TS8003: Type mismatch: cannot let/const b bool and f32. Types must match, or cast with f32()/i32()/u32().',
+        'TS8003: Type mismatch: cannot let/const b bool and f32. Types must match, or cast with bool().',
       ],
     );
   });

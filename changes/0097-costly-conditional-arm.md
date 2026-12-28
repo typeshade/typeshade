@@ -76,8 +76,13 @@ GLSL ES 3.00 gets the same `if`; `x > 0.5 ? x * 2. : x * 3.` keeps `select` and 
   (decision D1).
 - **The lowering.** A `select` whose condition is a scalar and whose value is a scalar or a
   vector, with at least one costly arm, is hoisted into a slot and an `if`, exactly as surface
-  §31 hoists a composite: inside the statement's own block, never out of a loop body, bottom-up
-  so a nested conditional hoists first. The CPU backends read the IR and change nothing.
+  §31 hoists a composite: where the program evaluates it (Rule 7.9), and never out of a loop
+  body. A conditional nested in an arm stands inside that arm of the outer `if`, so it runs only
+  when the outer one takes the arm. A conditional in the test of a loop runs on each test, unless
+  the loop changes nothing that it reads; then it runs once, before the loop. A nested part that
+  writes nothing runs ahead of the outer `if` in two cases: it holds a derivative, an
+  implicit-LOD sample or a `workgroupUniformLoad`, or it is nested more than 24 deep, since the
+  targets refuse both. The CPU backends read the IR and change nothing.
 - **Kept as `select`.** A conditional whose arms are both cheap; a componentwise `select` (a
   vector condition); and a conditional whose arm holds a derivative builtin, an implicit-LOD
   sample, a barrier, or a call of a function that reaches one of those (decision D2). The
@@ -233,6 +238,19 @@ Deviations from the approved text: none. The text's Evidence said the exact numb
 implementing pull request's to record; they are the ones above. The branch shader's path,
 which the approved text did not fix, is `journeys/loop-fuse/branch.shade.ts` rather than
 `scripts/`, since `scripts/**/*.ts` is TypeScript to `tsconfig.tests.json` and to the lint.
+
+### Amendment A1, 2026-12-23: a nested conditional stands inside the arm that holds it
+
+- **Finding.** "The lowering" hoisted a nested conditional first, bottom-up, ahead of the outer one. So the inner
+  conditional ran before the outer condition, and also where the outer one takes the other arm. A conditional in the
+  test of a loop ran once, before the loop: #2960 and #2994 hold programs whose value on a GPU is wrong for it. For a
+  program of an author, the nested case of #3041 costs the work of the arm that is not taken.
+- **Change.** The text of "The lowering" says where the hoisted `if` stands: where the program evaluates the
+  conditional (Rule 7.9). It names the two cases in which a nested part still runs ahead, since the targets refuse the
+  part inside the outer `if`. The text before this amendment said: "inside the statement's own block, never out of a
+  loop body, bottom-up so a nested conditional hoists first".
+- **What does not change.** Decisions D1 and D2, what an author writes, each rule and each diagnostic.
+- **Delivery.** Pull request #3057. Until it merges, `main` follows the text before this amendment.
 
 ## What it owes downstream
 

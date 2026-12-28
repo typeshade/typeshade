@@ -2,6 +2,7 @@ import type { UniformityViolation } from '../uniformity.js';
 
 export type DerivativeRewriteReason =
   | { readonly kind: 'memory'; readonly name: string }
+  | { readonly kind: 'host-write'; readonly name: string }
   | { readonly kind: 'atomic' }
   | { readonly kind: 'subgroup' }
   | { readonly kind: 'loop-trips' }

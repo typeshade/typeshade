@@ -10,6 +10,7 @@ import {
   writesNoArgument,
   type ValueRange,
 } from './value-range.js';
+import { integerCastOf } from '../../ir/cast-of.js';
 
 type Ranges = ReadonlyMap<string, ValueRange>;
 type ForStmt = Extract<Stmt, { s: 'for' }>;
@@ -125,13 +126,14 @@ export function settleIntegers(m: ModuleDecl, fullPrecision: boolean): ModuleDec
     if (x.op !== 'call' || declared.has(x.fn)) return x;
     if (x.fn === 'extractBits') return bitField(x, ranges);
     if (x.args.length !== 1) return x;
-    if ((x.fn !== 'i32' && x.fn !== 'u32') || x.type.kind !== 'scalar') return x;
+    const cast = integerCastOf(x);
+    if (cast === undefined || x.type.kind !== 'scalar') return x;
     const source = x.args[0]!;
     if (floatToIntHelper(x.type, source.type) === undefined) return x;
     const r = rangeIn(source, ranges);
     const holds =
       r !== undefined &&
-      (x.fn === 'u32'
+      (cast === 'u32'
         ? r.lo >= 0 && r.hi <= 4294967040
         : r.lo >= -2147483648 && r.hi <= 2147483520);
     return holds ? { op: 'construct', type: x.type, args: [source] } : x;

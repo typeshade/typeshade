@@ -5,6 +5,7 @@ import type { Binding, LoweringScope } from './context.js';
 import { constShiftAmountOutOfRange, crossedClampBounds } from './loop-bound/const-proofs.js';
 import { foldConstComponents } from './loop-bound/const-components.js';
 import { foldConstNumber } from './loop-bound/fold-const.js';
+import { typedFloatLit } from './typed-float-lit.js';
 
 const lit = (value: number | boolean, type: ShaderType = i32T): Expr => ({
   op: 'lit',
@@ -164,22 +165,43 @@ describe('foldConstComponents folds componentwise', () => {
 });
 
 describe('foldConstNumber gives no value for a call outside its domain', () => {
+  const at = (fn: string, ...xs: number[]): number | undefined =>
+    foldConstNumber(call(fn, [typedFloatLit(f(xs[0]!)), ...xs.slice(1).map(f)]), none);
+
   it('folds a call inside its domain', () => {
-    expect(foldConstNumber(call('sqrt', [f(4)]), none)).toBe(2);
-    expect(foldConstNumber(call('pow', [f(0), f(2)]), none)).toBe(0);
-    expect(foldConstNumber(call('pow', [f(-2), f(2)]), none)).toBeUndefined();
+    expect(at('sqrt', 4)).toBe(2);
+    expect(at('pow', 0, 2)).toBe(0);
+    expect(at('pow', -2, 2)).toBeUndefined();
   });
 
   it('gives no value for sqrt, log, acos and pow outside their domains', () => {
-    expect(foldConstNumber(call('sqrt', [f(-1)]), none)).toBeUndefined();
-    expect(foldConstNumber(call('log', [f(0)]), none)).toBeUndefined();
-    expect(foldConstNumber(call('acos', [f(1.5)]), none)).toBeUndefined();
-    expect(foldConstNumber(call('pow', [f(0), f(0)]), none)).toBeUndefined();
+    expect(at('sqrt', -1)).toBeUndefined();
+    expect(at('log', 0)).toBeUndefined();
+    expect(at('acos', 1.5)).toBeUndefined();
+    expect(at('pow', 0, 0)).toBeUndefined();
   });
 
   it('checks the smoothstep edges whatever x is', () => {
-    expect(foldConstNumber(call('smoothstep', [f(1), f(1), f(0.5)]), none)).toBeUndefined();
-    expect(foldConstNumber(call('smoothstep', [f(2), f(1), f(0.5)]), none)).toBeDefined();
+    expect(at('smoothstep', 1, 1, 0.5)).toBeUndefined();
+    expect(at('smoothstep', 2, 1, 0.5)).toBeDefined();
+  });
+});
+
+describe('foldConstNumber gives a call of written numbers the value of TypeScript', () => {
+  const at = (fn: string, ...xs: number[]): number | undefined =>
+    foldConstNumber(call(fn, xs.map(f)), none);
+
+  it('gives the value of TypeScript wherever it is a finite number', () => {
+    expect(at('pow', -2, 2)).toBe((-2) ** 2);
+    expect(at('pow', 0, 0)).toBe(1);
+    expect(at('floor', 0.7 / 0.1)).toBe(6);
+  });
+
+  it('gives no value where that is no finite number', () => {
+    expect(at('sqrt', -1)).toBeUndefined();
+    expect(at('log', 0)).toBeUndefined();
+    expect(at('acos', 1.5)).toBeUndefined();
+    expect(at('pow', -8, 1 / 3)).toBeUndefined();
   });
 });
 

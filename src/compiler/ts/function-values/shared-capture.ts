@@ -10,7 +10,14 @@ import {
 } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { u32T, type ShaderType } from '../../../core/ir/types.js';
-import { THIS_CAPTURE, irNameOf, type Binding, type LoweringScope } from '../context.js';
+import {
+  THIS_CAPTURE,
+  irNameOf,
+  type Binding,
+  type CaptureKey,
+  type LoweringScope,
+} from '../context.js';
+import { CallersObject, isOuterThis } from '../lower/this-owner.js';
 import { optionalInner } from '../optional/registry.js';
 import { capturedName } from '../lower/local-functions/captures.js';
 import { writesOf } from '../object-classes/captures.js';
@@ -38,26 +45,21 @@ export const writtenInBody = (key: Node, loop: ForStatement): boolean =>
 export const writtenInLoop = (key: Node): boolean =>
   writesOf(key).some((w) => findAncestor(w, (a) => isIterationStatement(a, false)) !== undefined);
 
-export const isHanded = (key: Node, scope: LoweringScope): boolean =>
+export const isHanded = (key: CaptureKey, scope: LoweringScope): boolean =>
   scope.capturesOf(scope.owner()?.name ?? '').includes(key);
 
-export function sharedBinding(
-  key: Node | typeof THIS_CAPTURE,
-  scope: LoweringScope,
-): Binding | undefined {
+export function sharedBinding(key: CaptureKey, scope: LoweringScope): Binding | undefined {
   const b = bindingSharedBy(key, scope);
   return b !== undefined && cellableKinds.has(b.type.kind) ? b : undefined;
 }
 
-function bindingSharedBy(
-  key: Node | typeof THIS_CAPTURE,
-  scope: LoweringScope,
-): Binding | undefined {
+function bindingSharedBy(key: CaptureKey, scope: LoweringScope): Binding | undefined {
   if (scope.owner() === undefined) return undefined;
   if (key === THIS_CAPTURE) {
     const self = scope.bindingOfDeclaration(key) ?? scope.resolve('this');
     return self !== undefined && !isValueType(self.type) ? self : undefined;
   }
+  if (isOuterThis(key)) return undefined;
   const b = scope.bindingOfDeclaration(key);
   if (b === undefined) return undefined;
   if (b.capture !== undefined || isHanded(key, scope)) return b;
@@ -73,7 +75,7 @@ export const isFixedSize = (type: ShaderType): boolean => {
 export function holdShared(
   binding: Binding,
   value: Expr,
-  key: Node | typeof THIS_CAPTURE,
+  key: CaptureKey,
   changed: boolean,
   at: { readonly node: Node; readonly shown: Holder; readonly structName: string },
   sourceFile: SourceFile,
@@ -85,7 +87,7 @@ export function holdShared(
     owner,
     irName,
     type: binding.type,
-    site: key === THIS_CAPTURE ? at.node : key,
+    site: key === THIS_CAPTURE || key instanceof CallersObject ? at.node : key,
     shown: at.shown,
     name: key === THIS_CAPTURE ? 'this' : capturedName(key),
   };

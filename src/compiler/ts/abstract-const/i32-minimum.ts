@@ -15,6 +15,7 @@ import { usesOf } from './known-value/stores.js';
 import { holdsMinimum, truth } from './known-value/value.js';
 import { fileRunTable } from '../source-file/run-state.js';
 import { skipParenNodes } from './written-syntax.js';
+import { callsConstructor } from './constructor-callee.js';
 
 export type MinimumReads = ValueReads;
 
@@ -122,7 +123,7 @@ export const reachesAbsOfI32 = (
 ): boolean => {
   const up = outer(n);
   if (up === undefined || depth > DEPTH) return false;
-  if (isCall(up, 'i32')) return reachesAbsOfI32(up, reads, true, depth + 1);
+  if (callsConstructor(up, /^i32$/)) return reachesAbsOfI32(up, reads, true, depth + 1);
   if (isCall(up, 'abs')) return converted;
   if (!isVariableDeclaration(up) || !isIdentifier(up.name)) return false;
   const { names, stores } = usesOf(up, reads.declarationOf);

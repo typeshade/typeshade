@@ -34,6 +34,13 @@ export type LoopRefusal =
       readonly target: Expr;
       readonly at?: SourceSpan | undefined;
     }
+  /** A call in the header of the loop writes `name`. */
+  | {
+      readonly rule: 'R3';
+      readonly why: 'header';
+      readonly name: string;
+      readonly at?: SourceSpan | undefined;
+    }
   /** `name` is pushed onto, and written another way too (change 0078). */
   | {
       readonly rule: 'R3';
@@ -73,7 +80,7 @@ export type LoopRefusal =
     }
   | {
       readonly rule: 'R6';
-      readonly why: 'console' | 'barrier' | 'workgroup';
+      readonly why: 'console' | 'barrier' | 'workgroup' | 'host';
       readonly name: string;
       readonly at?: SourceSpan | undefined;
     };
@@ -155,7 +162,7 @@ export type LoopVerdict =
 
 export type ShapeRefusal =
   | {
-      readonly why: 'outside';
+      readonly why: 'outside' | 'host';
       readonly what?: string | undefined;
       readonly at?: SourceSpan | undefined;
     }
@@ -181,6 +188,7 @@ export interface TreeLoop {
 export interface Ctx {
   readonly byName: ReadonlyMap<string, FuncDecl>;
   readonly writes: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly hosts: ReadonlySet<string>;
   readonly moduleNames: ReadonlySet<string>;
   readonly workgroup: ReadonlySet<string>;
 }

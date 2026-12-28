@@ -4,6 +4,7 @@ import type { Declaration, Node } from 'typescript/ast';
 import type { ProgramView } from '../session/program-view.js';
 import { nameText, signatureText, typeParametersText, typeText } from './display-text.js';
 import type { Subject } from './subject.js';
+import { writtenAliasLine } from './written-alias.js';
 
 function shownName(view: ProgramView, subject: Subject): string {
   return subject.aliasName ?? nameText(view, subject.symbol, subject.node);
@@ -15,7 +16,9 @@ export function classLine(view: ProgramView, subject: Subject, word: string): st
 }
 
 export function typeAliasLine(view: ProgramView, subject: Subject, word: string): string {
-  const { node, symbol } = subject;
+  const { node, symbol, declaration } = subject;
+  const written = writtenAliasLine(`${word} ${shownName(view, subject)}`, declaration);
+  if (written !== undefined) return written;
   const declared = view.checker.getDeclaredTypeOfSymbol(symbol);
   const head = classLine(view, subject, word);
   return `${head} = ${typeText(view, declared, node, TypeFormatFlags.InTypeAlias | TypeFormatFlags.NoTruncation)}`;

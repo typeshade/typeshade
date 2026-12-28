@@ -38,6 +38,8 @@ export interface ExtensionTexts {
     readonly returns: string;
   };
   readonly mod: {
+    readonly dividendType: string;
+    readonly divisorType: string;
     readonly dividend: string;
     readonly scalarDivisor: string;
     readonly scalarResult: string;

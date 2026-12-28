@@ -9,7 +9,8 @@ export interface UniformBlockSpelling {
 function isBareBlockElem(type: ShaderType): boolean {
   return (
     (type.kind === 'vec' && type.elem !== 'bool') ||
-    (type.kind === 'mat' && isBareBlockType(type)) ||
+    (type.kind === 'mat' && (type.elem === 'f64' || isBareBlockType(type))) ||
+    type.kind === 'vec64' ||
     type.kind === 'struct'
   );
 }
@@ -23,13 +24,13 @@ export function isBareBlockType(type: ShaderType): boolean {
   );
 }
 
+function isHeldAsStruct(type: ShaderType): boolean {
+  if (type.kind === 'struct') return !type.name.startsWith('_Ph');
+  return type.kind === 'vec64' || (type.kind === 'mat' && type.elem === 'f64');
+}
+
 export function isModuleOwnedStructUniform(b: ModuleDecl['bindings'][number]): boolean {
-  return (
-    b.space === 'uniform' &&
-    b.owner !== 'host' &&
-    b.type.kind === 'struct' &&
-    !b.type.name.startsWith('_Ph')
-  );
+  return b.space === 'uniform' && b.owner !== 'host' && isHeldAsStruct(b.type);
 }
 
 export function planUniformBlocks(
@@ -58,7 +59,7 @@ export function planUniformBlocks(
     const block = fresh(`${b.name}_block`);
     out.set(b.name, {
       block,
-      member: b.type.kind === 'struct' ? bindingSpelling(b.name) : fresh('_value'),
+      member: isModuleOwnedStructUniform(b) ? bindingSpelling(b.name) : fresh('_value'),
     });
   }
   return out;

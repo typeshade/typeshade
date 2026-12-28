@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { builtinCalleeNames } from './builtin-names.js';
-import { isValueConstructor } from './lower/constructors.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { startDebugSession } from '../../debug/session.js';
@@ -193,111 +192,71 @@ interface Color {
   });
 });
 
-describe('a value constructor keeps its precedence over a declaration of its name', () => {
+describe('a declared function takes the call of a value constructor name', () => {
   const SOURCE = `"use typeshade";
-function f32(x: f32): f32 { return 99.; }
-function vec3(x: f32): f32 { return 99.; }
-function mat2x2f(x: f32): f32 { return 99.; }
-function array(x: f32): f32 { return 99.; }
-export function g(): f32 {
-  const c = f32(i32(3));
-  const v = vec3(1., 2., 3.);
-  const m = mat2x2f(1., 2., 3., 4.);
-  const a = array(5., 6.);
-  return c + v.y + m[1].x + a[1];
-}
+function f32(x: f32): f32 { return x + 1.; }
+function vec3(x: f32): f32 { return x + 10.; }
+function mat2x2f(x: f32): f32 { return x + 100.; }
+function array(x: f32): f32 { return x + 1000.; }
+export function g(x: f32): f32 { return f32(x) + vec3(x) + mat2x2f(x) + array(x); }
+export function types(v: vec3, m: mat2x2f, xs: array<f32, 2>): f32 { return v.x + m[0].x + xs[1]; }
 `;
 
-  it('builds the value, and the declaration is a function nothing calls by its name', () => {
+  it('calls each, beside the types of the same names', () => {
     const c = compile(SOURCE);
     expect(errorsOf(c)).toEqual([]);
+    expect(editorDiagnostics(SOURCE)).toEqual([]);
     for (const make of [compileModule, compileModuleJs]) {
-      expect(make(c.module).fns.g!(), make.name).toBe(14);
+      expect(make(c.module).fns.g!(2), make.name).toBe(1119);
+      expect(make(c.module).fns.types!([1, 2, 3], [4, 5, 6, 7], [8, 9]), make.name).toBe(14);
     }
     for (const name of ['f32', 'vec3', 'mat2x2f', 'array']) {
       expect(c.wgsl, name).toContain(`fn ${name}_(`);
       expect(c.wgsl, name).not.toContain(`fn ${name}(`);
     }
-    const wgsl = c.wgsl ?? '';
-    const g = wgsl.slice(wgsl.indexOf('fn g('));
-    expect(g).not.toMatch(/\b(f32|vec3|mat2x2f|array)_\(/);
-  });
-
-  it('is what isValueConstructor says, for the names the surface builds by', () => {
-    for (const name of [
-      'f32',
-      'i32',
-      'u32',
-      'vec2',
-      'vec3f',
-      'vec4u',
-      'vec2b',
-      'mat2',
-      'mat3x2f',
-      'array',
-    ]) {
-      expect(isValueConstructor(name), name).toBe(true);
-    }
-    for (const name of [
-      'bool',
-      'f64',
-      'fract',
-      'random',
-      'sum',
-      'fill',
-      'select',
-      'textureSample',
-    ]) {
-      expect(isValueConstructor(name), name).toBe(false);
-    }
+    expect(c.wgsl).toContain('return (((f32_(x) + vec3_(x)) + mat2x2f_(x)) + array_(x));');
   });
 
   it.each([
     [
       'a fold',
-      'zip',
       `"use typeshade";
 function f32(a: f32, b: f32): f32 { return a + b; }
 export function g(xs: array<f32, 2>, ys: array<f32, 2>): array<f32, 2> { return zip(xs, ys, f32); }
 `,
-      'f32',
+      [
+        [1, 2],
+        [10, 20],
+      ],
+      [11, 22],
     ],
     [
       'an array method',
-      '"xs.map"',
       `"use typeshade";
 function u32(x: f32): f32 { return x * 100.; }
 export function g(xs: array<f32, 2>): array<f32, 2> { return xs.map(u32); }
 `,
-      'u32',
+      [[1.5, 2]],
+      [150, 200],
     ],
     [
       'a function that takes one',
-      '"apply"',
       `"use typeshade";
-function vec3(a: f32): f32 { return a; }
+function vec3(a: f32): f32 { return a * 3.; }
 function apply(f: (a: f32) => f32, x: f32): f32 { return f(x); }
 export function g(x: f32): f32 { return apply(vec3, x); }
 `,
-      'vec3',
+      [2],
+      6,
     ],
-  ])(
-    'refuses %s handed one, since a call of it would be the constructor',
-    (_what, taker, source, name) => {
-      const errors = compile(source).diagnostics.filter((d) => d.category === 'error');
-      expect(errors.map((d) => `${d.code} ${d.message}`)).toEqual([
-        expect.stringContaining(
-          `"${name}" is a value constructor, and a declared function of that name`,
-        ),
-      ]);
-      expect(errors[0]!.message).toContain(
-        `(Rule 9.5); ${taker} takes a function declared in this file`,
-      );
-      expect(editorDiagnostics(source)).toEqual([
-        `typeshade ${errors[0]!.code}: ${errors[0]!.message}`,
-      ]);
-    },
-  );
+  ])('is handed by that name to %s', (_what, source, args, want) => {
+    const c = compile(source);
+    expect(errorsOf(c)).toEqual([]);
+    expect(editorDiagnostics(source)).toEqual([]);
+    for (const make of [compileModule, compileModuleJs]) {
+      expect(make(c.module).fns.g!(...(args as never[])), make.name).toEqual(want as never);
+    }
+  });
 
   it('hands over a local function or a parameter of the name, which the body declares', () => {
     const source = `"use typeshade";
@@ -427,7 +386,7 @@ export function f(x: f32): f32 { const v: V = { v: x }; return v.min(1.) + min(x
 });
 
 describe('every builtin function a file can call', () => {
-  const NAMES = builtinCalleeNames().filter((n) => !isValueConstructor(n) && n !== 'mod');
+  const NAMES = builtinCalleeNames().filter((n) => n !== 'mod');
 
   it('reads a scan that has something to scan', () => {
     expect(NAMES.length).toBeGreaterThan(100);
@@ -447,8 +406,9 @@ describe('every builtin function a file can call', () => {
     for (const name of ['pow', 'sum', 'none', 'arrayLength', 'log10', 'cbrt', 'hypot']) {
       expect(NAMES, name).not.toContain(name);
     }
-    expect(NAMES).not.toContain('f32');
-    expect(NAMES).not.toContain('vec3');
+    for (const name of ['f32', 'i32', 'u32', 'array', 'vec3', 'vec2i', 'mat3x2f']) {
+      expect(NAMES, name).toContain(name);
+    }
     expect(
       compile(`"use typeshade";\nfunction mod(x: f32): f32 { return x; }\n`).diagnostics,
     ).toEqual([]);
@@ -462,7 +422,7 @@ interface Color {
 }
 @fragment export function fs(p: builtin<"position">): Color {
   const v = ${name}(p.x);
-  return { color: vec4(v, v, v, 1.) };
+  return { color: ${name === 'vec4' ? 'vec4f' : 'vec4'}(v, v, v, 1.) };
 }
 `;
 

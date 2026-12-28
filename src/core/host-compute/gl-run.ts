@@ -10,6 +10,7 @@ import {
 import { runGlCompute, type GlComputeReport } from '../gl-compute.js';
 import type { GlComputeProgram } from '../passes/gl-compute.js';
 import { uploadImage } from '../gl-image.js';
+import { checkTextureSize } from '../gl-texture-size.js';
 import type { WebGL2RenderingContext, WebGLTexture } from '../gl-types.js';
 
 const ENTRY_SAMPLER_UNITS = 8;
@@ -43,6 +44,7 @@ export async function onGl(
         filter: 'nearest',
         address: 'clamp',
       };
+      checkTextureSize(gl, img.width, img.height, `${e.name}(): binding "${t.name}"`);
       const tex = gl.createTexture()!;
       textures[t.name] = { texture: tex };
       gl.bindTexture(gl.TEXTURE_2D, tex);

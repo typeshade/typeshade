@@ -172,7 +172,7 @@ export interface Backend {
   /** Spell an intrinsic or builtin call from already-emitted argument strings.
    *  `name` is the WGSL id of the function (the call node's `fn`, plus the reserved
    *  `'select'`). The WGSL writer emits `name(args)` as is; the GLSL writer remaps the
-   *  names that differ (textureSample to texture, unpack4x8unorm to unpackUnorm4x8,
+   *  names that differ (textureSample to texture, unpack4x8unorm to the helper _unpack4x8unorm,
    *  bitcast<u32> to floatBitsToUint, select(f, t, c) to a ternary) and passes the rest
    *  through. Calls to user-defined functions also arrive here and pass through unchanged. */
   intrinsic(name: string, args: string[]): string;

@@ -339,6 +339,16 @@ export function staticMemberNames(cls: string, sourceFile: SourceFile): string[]
   });
 }
 
+export function staticMembersOf(
+  cls: string,
+  member: string,
+  sourceFile: SourceFile,
+): readonly ClassElement[] {
+  const decl = declarationNamed(sourceFile, cls);
+  if (decl === undefined || !isClassDeclaration(decl)) return [];
+  return decl.members.filter((m) => isStatic(m) && writtenName(m) === member);
+}
+
 export function methodNames(cls: string, sourceFile: SourceFile): string[] {
   const decl = declarationNamed(sourceFile, cls);
   if (decl === undefined || !isClassDeclaration(decl)) return [];

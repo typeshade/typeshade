@@ -1,5 +1,6 @@
 import type { Expr, Stmt } from '../../../ir/index.js';
 import { eachExpr, eachStmtExpr } from '../../../ir/visit.js';
+import { rootName } from '../expr-utils.js';
 
 export function addNamesOf(e: Expr, out: Set<string>): void {
   eachExpr(e, (x) => {
@@ -38,4 +39,11 @@ export function namesWrittenOutside(s: Stmt): Set<string> {
   };
   walk(s);
   return out;
+}
+
+export function namesReadBy(e: Expr, out: Set<string>): void {
+  eachExpr(e, (x) => {
+    const name = rootName(x);
+    if (name !== undefined) out.add(name);
+  });
 }

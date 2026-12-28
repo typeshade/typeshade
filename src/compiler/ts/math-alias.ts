@@ -2,6 +2,7 @@
 
 import { isKnownIntrinsic, SUBGROUP_INTRINSICS } from '../../core/intrinsics.js';
 import type { ExpandId } from './math-expand-id.js';
+import { own } from './own-row.js';
 
 export const MATH_FN_ALIAS: Readonly<Record<string, string>> = {
   abs: 'abs',
@@ -219,34 +220,30 @@ export const EXTRA_BUILTIN_FUNCTIONS: ReadonlySet<string> = new Set([
   'select',
 ]);
 
-export const USER_FIRST_BUILTINS: ReadonlySet<string> = new Set(['bool', 'f64']);
-
 export function resolveMathFn(jsName: string): string | undefined {
-  const id = MATH_FN_ALIAS[jsName];
+  const id = own(MATH_FN_ALIAS, jsName);
   if (!id) return undefined;
   if (id !== 'f32' && !isKnownIntrinsic(id) && id !== 'atan2' && id !== 'mod') return undefined;
   return id;
 }
 
 export function resolveMathExpand(name: string): ExpandId | undefined {
-  return MATH_EXPAND_ALIAS[name];
+  return own(MATH_EXPAND_ALIAS, name);
 }
 
 export function resolveMathConst(jsName: string): number | undefined {
-  return Object.prototype.hasOwnProperty.call(MATH_CONST_ALIAS, jsName)
-    ? MATH_CONST_ALIAS[jsName]
-    : undefined;
+  return own(MATH_CONST_ALIAS, jsName);
 }
 
 export function isCanonicalMathFn(name: string): boolean {
-  if (name === 'mod' || MATH_EXPAND_ALIAS[name]) return true;
-  if (MATH_FN_ARITY[name] !== undefined && !MATH_FN_ALIAS[name]) return true;
+  if (name === 'mod' || Object.hasOwn(MATH_EXPAND_ALIAS, name)) return true;
+  if (Object.hasOwn(MATH_FN_ARITY, name) && !Object.hasOwn(MATH_FN_ALIAS, name)) return true;
   for (const id of Object.values(MATH_FN_ALIAS)) if (id === name) return true;
   return false;
 }
 
 export function expectedArity(intrinsicId: string): number | undefined {
-  return MATH_FN_ARITY[intrinsicId];
+  return own(MATH_FN_ARITY, intrinsicId);
 }
 
 export const LANG_CONST: Readonly<Record<string, number>> = {
@@ -254,7 +251,7 @@ export const LANG_CONST: Readonly<Record<string, number>> = {
 };
 
 export function resolveLangConst(name: string): number | undefined {
-  return Object.prototype.hasOwnProperty.call(LANG_CONST, name) ? LANG_CONST[name] : undefined;
+  return own(LANG_CONST, name);
 }
 
 export function isConstEvaluableMathFn(name: string): boolean {

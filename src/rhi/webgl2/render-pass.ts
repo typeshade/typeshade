@@ -362,7 +362,7 @@ export class GlRenderPass implements RhiRenderPass {
     this.#reference = reference;
   }
 
-  end(): void {
+  end(whole = true): void {
     const gl = this.#gl;
     const s = this.s;
     const d = this.#depth;
@@ -381,7 +381,7 @@ export class GlRenderPass implements RhiRenderPass {
     if (this.#stencil && d?.stencilStoreOp === 'discard')
       gl.clearBufferiv(gl.STENCIL, 0, new Int32Array([0]));
     this.#colour.forEach((c, i) => {
-      if (c.tex === 'screen') blitScreen(s, i, 'out');
+      if (whole && c.tex === 'screen') blitScreen(s, i, 'out');
     });
     if (this.#provoking !== undefined) s.provokingVertex!.provokingVertexWEBGL(this.#provoking);
     const host = this.#host;

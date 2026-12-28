@@ -25,7 +25,7 @@ ${body}
 const UV: number[][] = [[0.75, 0.25]];
 
 function runs(body: string, expected: number[]): void {
-  const { result } = bothTake(program(body));
+  const { result } = bothTake(program(body), { allowedWarnings: ['log is written in '] });
   expect(result.eval('fs', UV)).toEqual(expected);
   expect(compileModuleJs(result.module).fns['fs']!(...UV)).toEqual(expected);
 }

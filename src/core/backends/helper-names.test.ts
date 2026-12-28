@@ -28,7 +28,7 @@ const HELPERS: readonly Helper[] = [
     name: '_smoothstep_vec2',
     use: (n) => `smoothstep(vec2(st[0]), vec2(st[1]), vec2(${n})).x`,
   },
-  { name: '_mod_f32', use: (n) => `mod(sin(${n}), 0.5)` },
+  { name: '_mod_f32', use: (n) => `mod(sin(f32(${n})), 0.5)` },
 ];
 
 const spin = (n: string, use: string): string =>
@@ -112,6 +112,20 @@ describe('a helper that the compiler adds takes a name that no function of the m
       });
     }
   }
+});
+
+describe('a helper that the compiler adds is not added for written numbers', () => {
+  it('writes the value of mod over a module constant of no fixed type', () => {
+    const { result } = bothTake(
+      HEADER +
+        'const _mod_f32 = 0.25;\n' +
+        vertexPair +
+        fragmentOf('', 'return vec4(mod(sin(_mod_f32), 0.5), 0, 0, 1);'),
+    );
+    expect(result.wgsl).toContain('0.24740395925452294');
+    expect(result.glsl?.fragment).toContain('0.24740395925452294');
+    expect(definedFunctions(result.wgsl ?? '', 'mod_f32')).toEqual([]);
+  });
 });
 
 describe('a helper name is never a name of the module nor a name with two underscores (#2141)', () => {

@@ -1,8 +1,8 @@
-import { glslCannotSpell } from '../../reserved-words.js';
+import { glslCannotSpell, inIdentifierCharacters } from '../../reserved-words.js';
 
 export function glslSafeStem(base: string): string {
   if (!glslCannotSpell(base)) return base;
-  const collapsed = base.replace(/_+/gu, '_');
+  const collapsed = inIdentifierCharacters(base);
   return `${collapsed.startsWith('_') ? 'ts' : 'ts_'}${collapsed}`;
 }
 

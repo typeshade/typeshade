@@ -587,13 +587,16 @@ Findings and answers:
   - D3. The structs the pass program makes for itself (`_PhCtl`, `_PhSize<k>`) keep their named
     block, since the runtime binds `_PhCtl` by that name (`draw-pass.ts`). The plan skips a struct
     uniform whose struct name starts with `_Ph`. Found by CI. Closed.
-  - D4. The refusal of case 2 covers the whole module, not one stage, and reaches a nested struct.
-    A host block struct that only a function parameter reaches is not refused. Open.
+  - D4. The refusal of case 2 covered the whole module, not one stage. Since #3121 it covers only the
+    module-owned bindings that the stage declares. A host block struct that only a field of another
+    struct or a function parameter reaches is not refused, and it compiles: the value takes the twin
+    `P_value` (measured on WebGL2 on 2026-12-23). Closed.
   - D5. A module-owned struct binding is told from a bare uniform's synthetic struct by
     `planned.member === b.name`, not by the struct name. Closed.
   - D6. `glslBlock` also reports an `f64` uniform, which the writer lowers to a block. Closed.
   - D7. `uniform<vec2<f64>>` (the lowered struct `DF64Vec2`) keeps the old named block and has no
-    `glslBlock`. Two of them would clash. Open; needs its own change.
+    `glslBlock`. Two of them would clash. Closed by #2801, which holds a bare emulated-double
+    vector or matrix as a struct.
   - D8. `PackResource.glslBlock` has no doc comment, since `manifest-types.ts` is at the 400-line
     limit and a doc comment is a banned comment line. Closed.
   - D9. The test of P2's vertex input beside a struct binding and the check that every module-owned

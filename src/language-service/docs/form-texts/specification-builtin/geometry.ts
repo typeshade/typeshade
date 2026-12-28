@@ -1,6 +1,7 @@
 import { ENGLISH } from '../../text/en/index.js';
 import type { Kind } from '../../text/form-types/facts.js';
 import type { FormTexts } from '../types.js';
+import { takesDouble } from '../../../builtin-signatures.js';
 import { merged, shaped } from './shapes.js';
 
 const t = ENGLISH.forms.specificationBuiltin.geometry;
@@ -10,7 +11,6 @@ const vector = (
   name: string,
   names: string[],
   texts: { params: readonly string[]; returns: string; fixed?: number[] },
-  f64 = false,
 ): FormTexts => {
   const first = names[0]!;
   const returns = sameTypeResult(texts.returns, first);
@@ -22,7 +22,7 @@ const vector = (
         names,
         ...(texts.fixed === undefined ? {} : { fixed: texts.fixed }),
         ...(kind === 'generic' ? { vectorOnly: true } : {}),
-        ...(kind === 'generic' && f64 ? { f64 } : {}),
+        f64: takesDouble(name),
       },
       { params: texts.params, returns: { [kind]: returns } },
     );
@@ -40,7 +40,10 @@ const lengthLike = (
   { params, vectorResult, scalarResult, genericResult }: typeof t.length,
 ): FormTexts => {
   const entry = (kind: Kind, returns: string) =>
-    shaped({ kind, domain: 'f32_f16', names, f64: true }, { params, returns: { [kind]: returns } });
+    shaped(
+      { kind, domain: 'f32_f16', names, f64: takesDouble(name) },
+      { params, returns: { [kind]: returns } },
+    );
   const same = (type: string): string => names.map(() => type).join(', ');
   return {
     [`fn ${name}<N: num, T: f32_f16>(${same('vec<N, T>')}) -> T`]: entry('vec', vectorResult),
@@ -64,9 +67,13 @@ const matrices = (): FormTexts => {
   ]);
   const determinants = COLUMNS.map((n) => [
     `determinant(mat${n}x${n})`,
-    { params: [t.determinantParam(n)], returns: t.determinantResult },
+    { params: [t.determinantParam(`mat${n}x${n}`)], returns: t.determinantResult('f32') },
   ]);
-  return Object.fromEntries([...transposes, ...wide, ...determinants]);
+  const wideDeterminants = COLUMNS.map((n) => [
+    `determinant(mat${n}x${n}<f64>)`,
+    { params: [t.determinantParam(`mat${n}x${n}<f64>`)], returns: t.determinantResult('f64') },
+  ]);
+  return Object.fromEntries([...transposes, ...wide, ...determinants, ...wideDeterminants]);
 };
 
 export const GEOMETRY_FORM_TEXTS: FormTexts = merged(
@@ -74,7 +81,7 @@ export const GEOMETRY_FORM_TEXTS: FormTexts = merged(
   lengthLike('distance', ['a', 'b'], t.distance),
   {
     'fn dot<N: num, T: fiu32_f16>(vec<N, T>, vec<N, T>) -> T': shaped(
-      { kind: 'vec', domain: 'fiu32_f16', names: ['a', 'b'] },
+      { kind: 'vec', domain: 'fiu32_f16', names: ['a', 'b'], f64: true },
       { params: t.dot.params, returns: { vec: t.dot.vectorResult } },
     ),
     'dot(T, T)': shaped(
@@ -88,7 +95,7 @@ export const GEOMETRY_FORM_TEXTS: FormTexts = merged(
       { params: t.dot.params, returns: { generic: t.dot.genericResult } },
     ),
   },
-  vector('normalize', ['v'], t.normalize, true),
+  vector('normalize', ['v'], t.normalize),
   {
     'fn cross<T: f32_f16>(vec3<T>, vec3<T>) -> vec3<T>': {
       typeParams: { V: t.cross.type },
@@ -112,6 +119,7 @@ export const REFRACTION_FORM_TEXTS: FormTexts = merged(
         domain: 'f32_f16',
         names: ['i', 'n', 'eta'],
         fixed: [2],
+        f64: true,
       },
       { params: t.refract.params, returns: { vec: t.refract.returns } },
     ),
@@ -122,6 +130,7 @@ export const REFRACTION_FORM_TEXTS: FormTexts = merged(
         names: ['i', 'n', 'eta'],
         fixed: [2],
         vectorOnly: true,
+        f64: true,
       },
       { params: t.refract.params, returns: { generic: t.refract.returns } },
     ),

@@ -2,12 +2,12 @@ import { abstractTreeOf, markCarriedRead } from '../abstract-const.js';
 import { markOverriddenStatic } from '../abstract-const/overridden-static.js';
 import { readConstant } from './module-read.js';
 import { markInferredRead } from '../use-inference.js';
-import { inferredFieldOf } from '../structs/field-shapes.js';
+import { inferredFieldUp, untypedFieldRead } from '../structs/untyped-field-read.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { Node, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
-import { f32T, i32T, type ShaderType } from '../../../core/ir/types.js';
-import { authorTypeText, irNameOf, writtenText, type LoweringScope } from '../context.js';
+import { f32T, type ShaderType } from '../../../core/ir/types.js';
+import { irNameOf, writtenText, type LoweringScope } from '../context.js';
 import { kernelStaticReadNames } from '../kernel-loops.js';
 import {
   MATH_MEMBER_NAMES,
@@ -33,23 +33,20 @@ import { refuseUnionUse } from '../union/read.js';
 import { parseSwizzle } from '../swizzle.js';
 import { declaredTypeNamesOf, isLibraryTypeName } from '../type-map.js';
 import { recordKeyText, recordOf, type RecordKeys } from '../key-types.js';
-import {
-  continuesOptionalChain,
-  lowerOptionalChain,
-  lowerOptionalMember,
-  refuseOptionalUse,
-} from './optional-values.js';
+import { lowerOptionalChain, lowerOptionalMember, refuseOptionalUse } from './optional-values.js';
 import { refuseBareAtomic } from './atomics.js';
 import { builtinResultType } from '../../../core/builtins/resolve.js';
 import { isArrayMethod, otherArrayMethod } from './array-methods.js';
-import { receiverOf, type ReceiverRead } from './receiver.js';
+import { readsItsOwnReceiver, receiverOf, type ReceiverRead } from './receiver.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { pushDiag } from './push-diag.js';
 import { TS_CODES } from '../codes.js';
 import { enumMemberNames, staticMemberNames, unknownNameSentence } from '../unknown-names.js';
 import { staticName, writtenOwner } from '../class-names/static-fields.js';
-import { staticFieldRefused } from '../refused-names.js';
+import { memberTypeRefused, staticFieldRefused } from '../refused-names.js';
+import { unknownField } from './class-methods/static-messages.js';
 import { lowerCollectionSize } from './collections.js';
+import { readFixedLength } from './fixed-length.js';
 import { storageRooted } from './expression-prop/rooted.js';
 import { JS_ARRAY_METHODS } from './expression-prop/js-array-methods.js';
 import { carriedOf } from '../inferred-origin.js';
@@ -88,7 +85,7 @@ export function lowerPropertyAccess(
   diagnostics: TsCompilerDiagnostic[],
   receiver: ReceiverRead = receiverOf(node, sourceFile, scope, diagnostics),
 ): Expr | undefined {
-  if (node.questionDotToken !== undefined || continuesOptionalChain(node.expression)) {
+  if (readsItsOwnReceiver(node)) {
     return lowerOptionalChain(node, sourceFile, scope, diagnostics, () =>
       lowerPropertyAccessOf(
         node,
@@ -193,10 +190,10 @@ function lowerPropertyAccessOf(
     }
     if (scope.declarationRefused(staticName(owner, prop, sourceFile))) return undefined;
     if (scope.structByName(owner) !== undefined) {
+      const owners = [owner, ...scope.ancestorsOf(owner)];
       if (
-        [owner, ...scope.ancestorsOf(owner)].some((c) =>
-          staticFieldRefused(c, prop, sourceFile, diagnostics),
-        )
+        memberTypeRefused(owners, prop, sourceFile) ||
+        owners.some((c) => staticFieldRefused(c, prop, sourceFile, diagnostics))
       ) {
         return undefined;
       }
@@ -237,10 +234,9 @@ function lowerPropertyAccessOf(
   const rec = recordOf(base.type);
   if (rec !== undefined) return recordMember(node, base, rec, prop, sourceFile, diagnostics);
   if (prop === 'length' && base.type.kind === 'array') {
-    if (base.type.size === undefined) {
-      return arrayLengthOf(base, node, sourceFile, scope, diagnostics);
-    }
-    return { op: 'lit', type: i32T, value: base.type.size };
+    return (
+      readFixedLength(base.type, scope) ?? arrayLengthOf(base, node, sourceFile, scope, diagnostics)
+    );
   }
   if (JS_ARRAY_METHODS.has(prop) && base.type.kind === 'array') {
     pushDiag(
@@ -275,6 +271,8 @@ function lowerPropertyAccessOf(
         ? scope.privateField(base.type.name, emittedMemberName(prop))
         : undefined;
       const owner = hidden?.owner.name?.text ?? base.type.name;
+      const holders = [base.type.name, ...scope.ancestorsOf(base.type.name)];
+      if (memberTypeRefused(holders, prop, sourceFile)) return undefined;
       pushDiag(
         diagnostics,
         sourceFile,
@@ -282,9 +280,13 @@ function lowerPropertyAccessOf(
         hidden !== undefined && hidden.written === prop
           ? `"${prop}" is private to "${owner}", and this code is outside its class body. Reach ` +
               `it through a member "${owner}" declares without the "#".`
-          : unknownNameSentence(`Unknown field "${prop}" on ${authorTypeText(base.type)}.`, prop, [
+          : unknownField(
+              node,
+              base.type.name,
               publicFieldNames(base.type.name, scope),
-            ]),
+              scope,
+              sourceFile,
+            ),
         hidden !== undefined ? TS_CODES.CLASS_MEMBER : TS_CODES.UNKNOWN_NAME,
       );
       return undefined;
@@ -294,17 +296,17 @@ function lowerPropertyAccessOf(
     }
     if (refuseBareAtomic(ft, node, sourceFile, scope, diagnostics)) return undefined;
     const field = emittedMemberName(prop);
-    const inferred = [base.type.name, ...scope.ancestorsOf(base.type.name)]
-      .map((n) => inferredFieldOf(sourceFile, n, field))
-      .find((v) => v !== undefined);
+    const inferred = inferredFieldUp(base.type.name, field, sourceFile, scope);
     return lowerOptionalMember(
       node,
-      markInferredRead(
+      untypedFieldRead(
         markCarriedRead(
           { op: 'member', type: ft, base, field },
           node,
           carriedOf(undefined, inferred),
         ),
+        base.type.name,
+        field,
         node,
         inferred,
       ),

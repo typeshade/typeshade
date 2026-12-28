@@ -20,14 +20,11 @@ import {
   f64T,
   sin,
   sinh,
-  tan,
   saturate,
   atan2,
   pow,
   mix,
   normalize,
-  floor,
-  sqrt,
   min,
   clamp,
   abs,
@@ -56,6 +53,9 @@ import {
   textureDimensions,
   toF32,
   vec2i,
+  vec4f64,
+  bitcastU32,
+  pack4x8unorm,
   type Node,
   type ReadonlyNode,
   type ShaderType,
@@ -405,18 +405,12 @@ describe('builtin key domains — per-fn WGSL/df64 bounds (the K-extends-string 
     expect(true).toBe(true);
   });
 
-  it('f64 keys are accepted exactly where the df64 whitelist can lower them', () => {
+  it('takes no f64 where the builtin reads the bits of an f32', () => {
     fn('bd2', { a: f64T, x: f32T }, ({ a, x }) => {
-      // Whitelisted (fp64-lower CALL_FN): these must COMPILE.
-      void floor(a);
-      void sin(a);
-      void sqrt(a);
-      void min(a, a);
-      void mix(a, a, x);
-      // @ts-expect-error — tan is NOT df64-whitelisted; what was emit-time SD0041 is now a tsc error
-      void tan(a);
-      // @ts-expect-error — clamp has no df64 twin (floats + ints only)
-      void clamp(a, a, a);
+      // @ts-expect-error — the bits of an f64 are the bits of two words
+      void bitcastU32(a);
+      // @ts-expect-error — a pack reads f32 lanes
+      void pack4x8unorm(vec4f64(a));
       return x;
     });
     expect(true).toBe(true);

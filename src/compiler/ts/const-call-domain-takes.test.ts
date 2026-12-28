@@ -24,9 +24,18 @@ ${consts}
 }
 `;
 
+const TYPED: Readonly<Record<string, string | undefined>> = {
+  '0. ** 0.': 'f32(0.) ** 0.',
+  'Math.pow(-2., 2.)': 'Math.pow(f32(-2.), 2.)',
+};
+const FORMS: readonly BoundForm[] = CLASS_D_FORMS.map((form) => {
+  const call = TYPED[form.name];
+  return call === undefined ? form : { ...form, name: call, call };
+});
+
 const VALUE = new Map<string, number>([
   ['(-2.) ** 0.5', Number.NaN],
-  ['0. ** 0.', 1],
+  ['f32(0.) ** 0.', 1],
   ['sqrt(-1.)', Number.NaN],
   ['inverseSqrt(0.)', Number.POSITIVE_INFINITY],
   ['log(0.)', Number.NEGATIVE_INFINITY],
@@ -35,7 +44,7 @@ const VALUE = new Map<string, number>([
   ['asin(-1.5)', Number.NaN],
   ['acosh(0.5)', Number.NaN],
   ['atanh(1.)', Number.POSITIVE_INFINITY],
-  ['Math.pow(-2., 2.)', 4],
+  ['Math.pow(f32(-2.), 2.)', 4],
   ['Math.sqrt(-4.)', Number.NaN],
   ['normalize(vec2(0., 0.)).x', Number.NaN],
   ['sqrt(vec2(1., -1.)).y', Number.NaN],
@@ -50,7 +59,7 @@ const value = (form: BoundForm, x: number): number => {
 };
 
 describe('a constant call outside its domain, written in the entry, is taken by both halves (decision D8)', () => {
-  for (const form of CLASS_D_FORMS) {
+  for (const form of FORMS) {
     it(`${form.name}: the default WGSL and GLSL hold the call`, () => {
       const { result } = bothTake(entry(form.call, form.helpers, form.before));
       expect(result.wgsl).toMatch(spelled(form.bound));
@@ -74,6 +83,16 @@ describe('a constant call outside its domain, written in the entry, is taken by 
       });
     }
   }
+
+  it.each([
+    ['0. ** 0.', '1.0'],
+    ['Math.pow(-2., 2.)', '4.0'],
+  ])('%s holds written numbers only, so the text holds %s', (call, text) => {
+    const { result } = bothTake(entry(call));
+    expect(result.wgsl).toContain(`(${text} + uv.y)`);
+    expect(result.glsl?.fragment).toContain(`(${text} + uv.y)`);
+    expect(result.wgsl).not.toContain('pow(');
+  });
 
   it('smoothstep with two equal edges is a step at the edge, on the oracle', () => {
     for (const form of CLASS_D_FORMS.filter((f) => f.call.startsWith('smoothstep'))) {

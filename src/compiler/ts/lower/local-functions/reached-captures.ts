@@ -8,6 +8,7 @@ import {
 import { THIS_CAPTURE } from '../../context.js';
 import type { CaptureKey } from '../../file-functions.js';
 import { closureUse, readsUse, type ClosureUse } from '../closures.js';
+import { thisOwnerOf } from '../this-owner.js';
 import { declaresFunction, localFunctionOf, type LocalFunctionNode } from './model.js';
 
 function functionAt(at: Node): LocalFunctionNode | undefined {
@@ -29,12 +30,13 @@ class Reached {
     this.seen.add(at);
     const fn = functionAt(at);
     if (fn === undefined) this.ofHanded(at).forEach((k) => this.add(k));
-    else this.takeUse(closureUse(fn, declaresFunction), isArrowFunction(fn));
+    else this.takeUse(fn, closureUse(fn, declaresFunction));
   }
 
-  takeUse(use: ClosureUse, takesThis: boolean): void {
+  takeUse(at: Node, use: ClosureUse): void {
     for (const c of use.captures) this.add(c.decl);
-    if (use.usesThis && takesThis) this.add(THIS_CAPTURE);
+    const owner = use.usesThis ? thisOwnerOf(at) : undefined;
+    if (owner !== undefined) this.add(owner);
     for (const g of use.calls) this.take(g);
   }
 
@@ -57,6 +59,6 @@ export function capturesReachedByReads(
   ofHanded: CapturesOf,
 ): CaptureKey[] {
   const reached = new Reached(ofHanded);
-  reached.takeUse(readsUse(site, reads, declaresFunction), true);
+  reached.takeUse(site, readsUse(site, reads, declaresFunction));
   return reached.keys;
 }

@@ -74,7 +74,7 @@ describe('group<G, T> (change 0190)', () => {
         FRAME_ONLY,
       ),
       'TS8099',
-      'declare "obj" must be uniform<T>, storage<T>, a texture, a sampler or override<T>.',
+      'declare "obj" must be uniform<T>, storage<T>, a texture, a sampler, override<T> or extern<T>.',
     );
   });
 

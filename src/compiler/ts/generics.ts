@@ -64,7 +64,7 @@ export function typeSuffix(t: ShaderType): string {
     case 'vec64':
       return `vec${String(t.n)}f64`;
     case 'mat':
-      return `mat${String(t.cols)}x${String(t.rows)}`;
+      return `mat${String(t.cols)}x${String(t.rows)}${t.elem === 'f64' ? 'f64' : ''}`;
     case 'struct': {
       const inner = optionalInner(t);
       const nested =

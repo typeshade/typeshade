@@ -14,7 +14,7 @@ describe('issue 1307: the result of an operation beside a typed u32 keeps two re
   it.each([
     ['f32(a + vi)', 'f32', 'a + vi', 'f32()', 'f32(i32(a + vi))', -268435449],
     ['(a + vi) > vi ? 1.0 : 0.0', 'f32', 'a + vi', '>', 'u32(a + vi) > vi ? 1.0 : 0.0', 1],
-    ['(a + vi) / vi', 'u32', 'a + vi', '/', 'u32(a + vi) / vi', 575218835],
+    ['(a + vi) / (vi | 1)', 'u32', 'a + vi', '/', 'u32(a + vi) / (vi | 1)', 575218835],
     ['(a + vi) % 3', 'u32', 'a + vi', '%', 'u32(a + vi) % 3', 4026531847 % 3],
     ['max(a + vi, vi)', 'u32', 'a + vi', 'max', 'max(u32(a + vi), vi)', 4026531847],
     ['f32(~(a ^ vi))', 'f32', '~(a ^ vi)', 'f32()', 'f32(i32(~(a ^ vi)))', ~(-268435456 ^ 7)],

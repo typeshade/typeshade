@@ -9,38 +9,39 @@ Standalone tooling of the repository: gates, bakers, policy checks, benchmarks, 
 
 ## Structure
 
-| Directory                               | Holds                                                                                    |
-| --------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `node/`                                 | `register.mjs`: the Node hook that transforms `.ts` files and resolves `.js` to them.    |
-| `bun-build/`                            | `bunBuild`: `Bun.build` for a Node script (`client.ts`), run by `worker.ts` under `bun`. |
-| `bundle-boundary/`                      | Fixture `bundle-boundary/eager-runtime.ts` for `bundle-boundary.ts`.                     |
-| `code-shape/`                           | Signals of `code-shape.ts`.                                                              |
-| `convert-evidence/`                     | Modules of `convert-evidence.ts`.                                                        |
-| `move-declarations/`                    | Modules of `move-declarations.ts`.                                                       |
-| `move-purity/`                          | Modules of `move-purity.ts`. The largest subdirectory.                                   |
-| `remove-comments/`, `remove-reexports/` | Modules of the two removal tools.                                                        |
-| `scope/`                                | Context-pack modules of `scope.ts` and `scope-backtest.ts`.                              |
-| `symbol-anchors/`                       | Grammar of the symbol anchors (`symbol-anchors/grammar.ts`).                             |
-| `wgsl-spec/`                            | Modules of `bake-wgsl-names.ts` and `check-wgsl-anchors.ts`.                             |
-| `benchmarks/`                           | Recorded benchmark JSON. Data, not code.                                                 |
-| `__render-goldens__/`                   | Image golden of `render-rt-golden.ts`.                                                   |
+| Directory                               | Holds                                                                                        |
+| --------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `node/`                                 | `register.mjs`: the Node hook that transforms `.ts` files and resolves `.js` to them.        |
+| `bun-build/`                            | `bunBuild`: `Bun.build` for a Node script (`client.ts`), run by `worker.ts` under `bun`.     |
+| `bundle-boundary/`                      | `sizes.ts` (ceilings, floors, the CI table) and `eager-runtime.ts` for `bundle-boundary.ts`. |
+| `code-shape/`                           | Signals of `code-shape.ts`.                                                                  |
+| `convert-evidence/`                     | Modules of `convert-evidence.ts`.                                                            |
+| `f64-forms-arm/`                        | The cases, the shaders and the page code of `f64-forms-arm.ts`.                              |
+| `move-declarations/`                    | Modules of `move-declarations.ts`.                                                           |
+| `move-purity/`                          | Modules of `move-purity.ts`. The largest subdirectory.                                       |
+| `remove-comments/`, `remove-reexports/` | Modules of the two removal tools.                                                            |
+| `scope/`                                | Context-pack modules of `scope.ts` and `scope-backtest.ts`.                                  |
+| `symbol-anchors/`                       | Grammar of the symbol anchors (`symbol-anchors/grammar.ts`).                                 |
+| `wgsl-spec/`                            | Modules of `bake-wgsl-names.ts` and `check-wgsl-anchors.ts`.                                 |
+| `benchmarks/`                           | Recorded benchmark JSON. Data, not code.                                                     |
+| `__render-goldens__/`                   | Image golden of `render-rt-golden.ts`.                                                       |
 
 ## Where to look
 
-| Task                       | Location                                                                                                                                                                                     |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Run a gate                 | `package.json` scripts `gate:*`; entries `compile-gate.ts`, `gpu-differential.ts`, `compressed-row-order.ts`, `user-journey.ts`, `perf-gate.ts`, `render-rt-golden.ts`, `bundle-boundary.ts` |
-| Add a GPU differential arm | `gpu-differential.ts` imports each arm: `class-arm.ts`, `common-modules-arm.ts`, `libm-arm.ts`, `resident-failure-arm.ts`, `resource-call-arm.ts`, `rhi-conformance-arm.ts`                  |
-| Browser launch for a gate  | `gate-browser.ts`, `gate-children.ts`                                                                                                                                                        |
-| Consumer type gate         | `consumer-gate.ts` (`bun run build` runs it; `--tsc <bin>` takes the `tsc` of any TypeScript version, which the CI job `consumer-types` uses), `consumer-gate/` (change 0182)                |
-| Re-bake a generated file   | `bake-*.ts`; run the matching `bake:*` script                                                                                                                                                |
-| Prose and trace checks     | `doc-refs.ts`, `doc-impact.ts`, `ifchange.ts`, `changes.ts`, `rule-citation.ts`, `reqs-sync.ts`, `doorstop-check.py`                                                                         |
-| Commit policy              | `precommit.ts`, `hook-target.ts`, `install-hooks.ts`; `pr-checks.ts` runs the steps that CI runs only on a pull request                                                                      |
-| Move and comment policy    | `move-purity.ts`, `comment-policy.ts`, `file-size-policy.ts`, `test-location-policy.ts`                                                                                                      |
-| Test selection             | `affected-tests.ts`, `doc-tests.ts`, `doc-test-selection.ts`, `static-related.ts`, `test-inventory.ts`                                                                                       |
-| Packaging                  | `publish-manifest.ts`, `package-smoke.mjs`, `build-info.ts`                                                                                                                                  |
-| Bug-origin analysis        | `szz.ts`                                                                                                                                                                                     |
-| Issue context pack         | `scope.ts`, `scope-backtest.ts`                                                                                                                                                              |
+| Task                       | Location                                                                                                                                                                                        |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Run a gate                 | `package.json` scripts `gate:*`; entries `compile-gate.ts`, `gpu-differential.ts`, `compressed-row-order.ts`, `user-journey.ts`, `perf-gate.ts`, `render-rt-golden.ts`, `bundle-boundary.ts`    |
+| Add a GPU differential arm | `gpu-differential.ts` imports each arm: `class-arm.ts`, `common-modules-arm.ts`, `f64-forms-arm.ts`, `libm-arm.ts`, `resident-failure-arm.ts`, `resource-call-arm.ts`, `rhi-conformance-arm.ts` |
+| Browser launch for a gate  | `gate-browser.ts`, `gate-children.ts`                                                                                                                                                           |
+| Consumer type gate         | `consumer-gate.ts` (`bun run build` runs it; `--tsc <bin>` takes the `tsc` of any TypeScript version, which the CI job `consumer-types` uses), `consumer-gate/` (change 0182)                   |
+| Re-bake a generated file   | `bake-*.ts`; run the matching `bake:*` script                                                                                                                                                   |
+| Prose and trace checks     | `doc-refs.ts`, `doc-impact.ts`, `ifchange.ts`, `changes.ts`, `rule-citation.ts`, `reqs-sync.ts`, `doorstop-check.py`                                                                            |
+| Commit policy              | `precommit.ts`, `hook-target.ts`, `install-hooks.ts`; `pr-checks.ts` runs the steps that CI runs only on a pull request                                                                         |
+| Move and comment policy    | `move-purity.ts`, `comment-policy.ts`, `file-size-policy.ts`, `test-location-policy.ts`                                                                                                         |
+| Test selection             | `affected-tests.ts`, `doc-tests.ts`, `doc-test-selection.ts`, `static-related.ts`, `test-inventory.ts`                                                                                          |
+| Packaging                  | `publish-manifest.ts`, `package-smoke.mjs`, `build-info.ts`                                                                                                                                     |
+| Bug-origin analysis        | `szz.ts`                                                                                                                                                                                        |
+| Issue context pack         | `scope.ts`, `scope-backtest.ts`                                                                                                                                                                 |
 
 ## Conventions
 
@@ -53,14 +54,14 @@ Standalone tooling of the repository: gates, bakers, policy checks, benchmarks, 
 - A test sits beside its subject (`ifchange.ts`, `ifchange.test.ts`). `scripts/run-tests.ts` runs `scripts/**/*.test.ts`.
 - A policy script splits the rule from the entry. The rule is in a `*-policy.ts` file or a subdirectory. The entry exports `runCli` so that tests call it in process.
 - A script links a directory with `symlinkSync(<absolute target>, <path>, 'junction')`. A `'dir'` or `'file'` link needs a privilege on Windows. `symlink-policy.test.ts` holds it for each file that is not a test.
-- A baseline is a JSON file beside the script: `comment-baseline.json`, `file-size-baseline.json`, `test-location-baseline.json`, `gap-register-baseline.json`, `bundle-budget.json`, `bundle-ceiling.json`. Re-bake with the matching `bake:*` script. Never edit a baseline by hand.
+- A baseline is a JSON file beside the script: `comment-baseline.json`, `file-size-baseline.json`, `test-location-baseline.json`, `gap-register-baseline.json`, `bundle-ceiling.json`. Re-bake with the matching `bake:*` script. Never edit a baseline by hand.
 - `bench-*.mjs` and `package-smoke.mjs` are plain ESM JavaScript. All other code is TypeScript.
 - Git and other tools run with an argument array and throw on a non-zero exit (`../AGENTS.md#gate-discipline`).
 - The files `entry-calls-page.ts`, `gl-compute-page.ts`, `gl-kernel-page.ts` and `rhi-conformance-page.ts` are bundled for the browser. Keep Node-only imports out of them.
 
 ## Anti-patterns
 
-- Do not edit `bundle-ceiling.json` in a pull request. `bun run bake:bundle-ceiling` writes it, and the orchestrating agent runs it at the end of a milestone (`../CLAUDE.md`, Merging).
+- Do not edit `bundle-ceiling.json` in a pull request. `bun run bake:bundle-ceiling` writes it, and only the orchestrating agent runs it (`../CLAUDE.md`, Merging, The bundle ceiling).
 - Do not add a gate that passes on an empty set. Add a test that feeds it a known failure first.
 - Do not edit `gen-example-registry.ts` output by hand. It carries a DO NOT EDIT marker.
 - `bake-capability-coverage.ts` output carries `doc-refs: skip-file`. Do not remove the marker.

@@ -363,6 +363,14 @@ and every person reads this file before any other document of this repository.
     the same way, so a host that passes an object with keys of its own takes them off first.
     `device.load(m, null)` is refused on the CPU tier, where it loaded before. The checks add 262
     gzip bytes to `typeshade/runtime` (118167 to 118429).
+  - 2026-12-23, #2542 (#1242). A `for` counter that `f32(...)` starts counts in `f32`, where it was
+    an `i32` with no word. A program that uses it as an `i32` (`xs[j]`, `hi(j)`, `j < ii`,
+    `j & 1`) is refused (`TS8003`) where it compiled before, and the loop of a kernel function over
+    it runs on the CPU with `TS8070`. An `f32` header of constants that never ends, or one of whole
+    numbers that `f32` runs another number of times than the numbers say, is refused (`TS8007`).
+  - 2026-12-23, #2609 (#2561). The same holds for a counter that `f64(...)` starts. The author
+    writes `xs[i32(f32(j))]`, or starts the counter with a whole number. A header that never ends
+    in doubles is refused (`TS8007`), also where the pair of `f32` of a GPU could end it.
 - Reviews (OD-16):
   - 2026-12-08. The list held five lines. The agent showed the five costs and three choices
     (keep, amend, withdraw), and it recommended to keep the entry. OD-16 lets the agent recommend
@@ -583,6 +591,27 @@ and every person reads this file before any other document of this repository.
     orchestrating agent re-measures the ceilings on `main` and reports them to the owner.
   - Cost recorded: inside this milestone a bundle can grow by more than 3%, and nobody asks. The
     review of the milestone (OD-16) reports the cumulative rise and its causes.
+- Amended, 2026-12-24: the agent sets the ceilings again when a bug fix or an accepted proposal
+  needs it, while `typeshade/emit` stays at or under 170,000 bytes.
+  - The question: the open fixes would pass the ceilings of #2882. The agent recommended to set the
+    ceilings again each time that a bug fix or an accepted proposal needs it, and to ask the owner
+    past 170,000 bytes of `typeshade/emit`.
+  - The owner's words: "네".
+  - What it means: the orchestrating session makes each reset in a pull request of its own, and
+    reports each ceiling before and after. #3214 is the first.
+  - Cost recorded: a bundle can grow by more than 3% before a milestone ends, and nobody asks.
+- Amended, 2026-12-24: a pull request records no budget. The gate holds each bundle to its ceiling.
+  - The question: every pull request that changes a bundle set the same numbers of one budget
+    file, so each merge made the others conflict and run CI again. In the seven days before, 140
+    commits of `main` changed that file, and 86 of them were merges. #2826 was green and ran CI a
+    second time for it. The agent recommended that CI holds a bundle to its
+    ceiling alone and writes the measured sizes in the summary of the run.
+  - The owner's words: "네".
+  - What it means: this replaces the point above that a pull request raises a budget to the
+    measured number and gives the bytes in `CHANGELOG.md`. The ceilings, their reset and the report
+    of the cumulative rise (OD-16) stand.
+  - Cost recorded: a rise inside the ceiling shows in the summary of the CI run, and not in the
+    diff of a pull request.
 
 ### OD-19. Fused WGSL is baked at build time, and a page does not plan its fusion in the browser
 

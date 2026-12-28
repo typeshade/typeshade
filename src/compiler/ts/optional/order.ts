@@ -69,8 +69,11 @@ export function orderedStructDecls<S extends { readonly decl: StructDecl }>(
   return out;
 }
 
-export function typesOfFunctions(funcs: readonly FuncDecl[]): ShaderType[] {
-  const out: ShaderType[] = [];
+export function typesOfFunctions(
+  funcs: readonly FuncDecl[],
+  consts: readonly { readonly type: ShaderType }[] = [],
+): ShaderType[] {
+  const out: ShaderType[] = consts.map((c) => c.type);
   const visitExpr = (e: Expr): void => eachExpr(e, (x) => out.push(x.type));
   const visitStmt = (s: Stmt): void => {
     if (s.s === 'var') out.push(s.type);

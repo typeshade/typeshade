@@ -90,8 +90,8 @@ const xs = array<f32, 2>(1., 2.);
       inFs('  const f: f32 = (x: f32): f32 => x * 2.;\n  return vec4(f(3.), 0., 0., 1.);'),
     );
     expect(typed.compiler).toEqual([
-      'typeshade TS8020: "f" is a function; its types are written on its own parameters and ' +
-        'after them, not as a type on the const.',
+      'typeshade TS8020: "f" holds a function, and "f32" is no function type: write one on ' +
+        'the const, such as "(a: f32) => f32", or leave the type off.',
     ]);
     expect(typed.editor).toContain(typed.compiler[0]);
   });

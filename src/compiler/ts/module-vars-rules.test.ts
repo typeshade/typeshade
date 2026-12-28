@@ -174,11 +174,13 @@ let a = K * 2. + sqrt(K);
 let b: P = { a: 1., b: vec2(2., 3.) };
 let c: array<f32, 2> = [K, 1.];
 let v = vec3(K, 1., 2.) * 2.;
-let m = max(vec2(K, 1.), vec2(0.5));`,
+let m = max(vec2(K, 1.), vec2(0.5));
+let n = K * 2. + sqrt(f32(K));`,
       ),
     );
     const wgsl = halves.result.wgsl ?? '';
-    expect(wgsl).toContain('var<private> a: f32 = ((K * 2.0) + sqrt(K));');
+    expect(wgsl).toContain('var<private> a: f32 = 5.414213562373095;');
+    expect(wgsl).toContain('var<private> n: f32 = ((K * 2.0) + sqrt(f32(K)));');
     expect(wgsl).toContain('var<private> b: P = P(1.0, vec2<f32>(2.0, 3.0));');
     expect(wgsl).toContain('var<private> c: array<f32, 2> = array<f32, 2>(K, 1.0);');
     expect(wgsl).toContain('var<private> v: vec3<f32> =');

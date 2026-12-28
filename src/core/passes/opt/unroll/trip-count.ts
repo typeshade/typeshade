@@ -114,6 +114,18 @@ function signedConstantStep(update: Stmt, counter: string): number | undefined {
   return undefined;
 }
 
+export function countsByOneTowards(s: ForStmt): Expr | undefined {
+  if (s.init.s !== 'var' || !isIntegerScalar(s.init.type) || s.cond.op !== 'compare')
+    return undefined;
+  const { a, b, cop } = s.cond;
+  const step = signedConstantStep(s.update, s.init.name);
+  const nextBoundStopsIt = (towards: CmpOp): boolean =>
+    (towards === '<' && step === 1) || (towards === '>' && step === -1);
+  if (isCounter(a, s.init.name) && nextBoundStopsIt(cop)) return b;
+  if (isCounter(b, s.init.name) && nextBoundStopsIt(withOperandsSwapped(cop))) return a;
+  return undefined;
+}
+
 interface LoopInfo {
   name: string;
   type: ShaderType;

@@ -147,6 +147,7 @@ export class Session implements DebugSession {
       }
     }
 
+    this.ctx.host?.expect(expression, compiled.expr);
     const before = this.ctx.stubHits;
     this.ctx.frames.push({
       fnName: frame.fnName,

@@ -1,4 +1,5 @@
 import { pixelState } from '../../core/gl-default-state.js';
+import { checkTextureSize } from '../../core/gl-texture-size.js';
 import type {
   RhiBuffer,
   RhiSampler,
@@ -62,6 +63,7 @@ export function createGlTexture(
     throw new TypeError(
       `A ${String(w)}x${String(h)} texture has no texels: each side is a whole number of 1 or more.`,
     );
+  checkTextureSize(gl, w, h, `A ${desc.format} texture`);
   const levels = desc.mipLevelCount ?? 1;
   const most = Math.floor(Math.log2(Math.max(w, h))) + 1;
   if (!Number.isInteger(levels) || levels < 1 || levels > most)

@@ -5,6 +5,7 @@ import { isExportDeclaration, isNamedExports, isStringLiteral } from 'typescript
 import { DiagnosticCategory, flattenDiagnosticMessage } from 'typescript/sync';
 import type { Diagnostic } from 'typescript/sync';
 import { TS_CODES, type TsCode } from './codes.js';
+import { EmitChoiceError } from '../../core/emit-choice-error.js';
 import type { SourceSpan } from '../../core/ir/span.js';
 import { isNumericSuffixAt, numericSuffixesOf, numericSuffixMessage } from './numeric-suffix.js';
 
@@ -37,6 +38,9 @@ export interface TsCompilerDiagnostic {
   readonly endCharacter: number;
 }
 
+const inSourceNames = (message: string): string =>
+  message.replace(/\bObjectLiteralIn_\w+?_(\d+)(?![\w])/g, 'ObjectLiteral_$1');
+
 function diagnosticForSpan(
   sourceFile: SourceFile,
   start: number,
@@ -48,7 +52,7 @@ function diagnosticForSpan(
   const startPos = sourceFile.getLineAndCharacterOfPosition(start);
   const endPos = sourceFile.getLineAndCharacterOfPosition(end);
   return {
-    message,
+    message: inSourceNames(message),
     fileName: sourceFile.fileName,
     line: startPos.line + 1,
     character: startPos.character + 1,
@@ -109,14 +113,21 @@ export function backendDiagnostic(
   error: unknown,
   category: TsCompilerDiagnostic['category'] = 'error',
 ): TsCompilerDiagnostic {
-  return makeDiagnostic(
+  const said = makeDiagnostic(
     sourceFile,
     undefined,
     `Backend emit failed: ${error instanceof Error ? error.message : String(error)}`,
     TS_CODES.BACKEND,
     category,
   );
+  if (error instanceof EmitChoiceError) EMIT_CHOICES.add(said);
+  return said;
 }
+
+const EMIT_CHOICES = new WeakSet<TsCompilerDiagnostic>();
+
+export const asksForAnEmitChoice = (diagnostic: TsCompilerDiagnostic): boolean =>
+  EMIT_CHOICES.has(diagnostic);
 
 export function syntaxDiagnostics(
   sourceFile: SourceFile,
@@ -245,6 +256,47 @@ export function usesOf(
 export function keepUses(copy: TsCompilerDiagnostic, diagnostic: TsCompilerDiagnostic): void {
   const uses = USES.get(diagnostic);
   if (uses !== undefined) USES.set(copy, [...uses]);
+  setCauses(copy, causesOf(diagnostic));
+}
+
+export interface CauseSite {
+  readonly fileName: string;
+  readonly start: number;
+  readonly length: number;
+}
+
+const CAUSES = new WeakMap<TsCompilerDiagnostic, readonly CauseSite[]>();
+
+export function noteCauses(
+  diagnostic: TsCompilerDiagnostic,
+  causes: readonly Node[],
+  sourceFile: SourceFile,
+): void {
+  setCauses(
+    diagnostic,
+    causes.map((cause) => ({
+      fileName: sourceFile.fileName,
+      start: cause.getStart(sourceFile),
+      length: cause.getWidth(sourceFile),
+    })),
+  );
+}
+
+export function setCauses(diagnostic: TsCompilerDiagnostic, causes: readonly CauseSite[]): void {
+  if (causes.length > 0) CAUSES.set(diagnostic, causes);
+}
+
+export function causesOf(diagnostic: TsCompilerDiagnostic): readonly CauseSite[] {
+  return CAUSES.get(diagnostic) ?? [];
+}
+
+export function withMessage(
+  diagnostic: TsCompilerDiagnostic,
+  message: string,
+): TsCompilerDiagnostic {
+  const said = { ...diagnostic, message };
+  keepUses(said, diagnostic);
+  return said;
 }
 
 export function setRelatedSites(
@@ -288,11 +340,16 @@ export function renamedDiagnostic(
 ): TsCompilerDiagnostic {
   const copy: TsCompilerDiagnostic = { ...diagnostic, fileName: rename(diagnostic.fileName) };
   keepUses(copy, diagnostic);
+  setCauses(
+    copy,
+    causesOf(diagnostic).map((site) => ({ ...site, fileName: rename(site.fileName) })),
+  );
   setRelatedSites(
     copy,
     relatedSitesOf(diagnostic).map((site) => ({ ...site, fileName: rename(site.fileName) })),
   );
   const members = cycleMembers.get(diagnostic);
   if (members !== undefined) cycleMembers.set(copy, members);
+  if (EMIT_CHOICES.has(diagnostic)) EMIT_CHOICES.add(copy);
   return copy;
 }

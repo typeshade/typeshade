@@ -6,8 +6,10 @@ import {
   isTypeAliasDeclaration,
 } from 'typescript/ast/is';
 import { SignatureKind } from 'typescript/sync';
+import { ambientDeclarationsOf } from '../hover/ambient-declarations.js';
 import type { ProgramView } from '../session/program-view.js';
 import type { TypeshadeSignatureHelp } from '../types.js';
+import { ambientTypeArgumentHelp } from './ambient-type-help.js';
 import type { TypeArgumentsAt } from './call-at.js';
 import { candidateOf, typeParameterDeclarationText } from './candidate-labels.js';
 
@@ -65,6 +67,9 @@ export function typeArgumentHelp(
   view: ProgramView,
   list: TypeArgumentsAt,
 ): TypeshadeSignatureHelp | undefined {
+  const symbol = view.checker.getSymbolAtLocation(list.called);
+  const ambient = symbol === undefined ? undefined : ambientDeclarationsOf(view, symbol);
+  if (ambient !== undefined) return ambientTypeArgumentHelp(symbol!, ambient, list);
   const generic = genericCallHelp(view, list);
   if (generic !== undefined) return generic;
   const declared = typeParametersDeclaredBy(view, list.called);

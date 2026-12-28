@@ -3,7 +3,7 @@ import { isIdentifier } from 'typescript/ast/is';
 import type { Identifier, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { f32T, type ShaderType } from '../../../core/ir/types.js';
-import type { LoweringScope } from '../context.js';
+import { authorTypeText, type LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { emittedCallee } from '../emitted-callee.js';
 import { emittedMemberAt } from '../file-function.js';
@@ -15,6 +15,9 @@ import { misfitParameters } from '../lower/function-types.js';
 import { declaresParamDefault } from '../lower/param-defaults.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { namedCallee } from '../lower/local-functions/named-callee.js';
+import { takingFewer } from './fewer-parameters.js';
+import { heldMemberAt } from '../function-constants/static-holders.js';
+import { lowerWrittenFunctionValue } from './written-function.js';
 
 function fitsSignature(
   own: FuncDecl['params'],
@@ -39,9 +42,12 @@ export const functionAsValueSentence = (name: string): string =>
 
 function calleeNamed(
   node: Identifier | PropertyAccessExpression,
+  sourceFile: SourceFile,
   scope: LoweringScope,
 ): FuncDecl | undefined {
   if (isIdentifier(node)) return namedCallee(node, scope);
+  const held = heldMemberAt(node, sourceFile, scope);
+  if (held !== undefined) return held;
   const emitted = emittedMemberAt(node);
   return emitted === undefined ? undefined : emittedCallee(scope, emitted);
 }
@@ -51,7 +57,7 @@ export function saidWhyNoResult(
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): boolean {
-  const decl = calleeNamed(node, scope);
+  const decl = calleeNamed(node, sourceFile, scope);
   return decl !== undefined && !scope.calleeReady(decl, node, sourceFile, []);
 }
 
@@ -65,7 +71,7 @@ export function lowerNamedFunctionValue(
   const signature = functionValueSignature(contextual);
   const shown = isIdentifier(node) ? node.text : node.getText(sourceFile);
   const decl =
-    calleeNamed(node, scope) ??
+    calleeNamed(node, sourceFile, scope) ??
     (signature === undefined
       ? undefined
       : genericInstanceFor(node, signature.params, sourceFile, scope, diagnostics));
@@ -73,7 +79,26 @@ export function lowerNamedFunctionValue(
     return undefined;
   }
   if (!functionValueEligible(decl)) return undefined;
-  const own = decl.params.slice(scope.capturesOf(decl.name).length);
+  const captured = scope.capturesOf(decl.name).length;
+  const own = decl.params.slice(captured);
+  if (signature !== undefined && calleeNamed(node, sourceFile, scope) === decl) {
+    const asked = askResultOf(decl, node, sourceFile, signature.ret);
+    const shape = { ...signature, text: authorTypeText(contextual!) };
+    const fewer = takingFewer(
+      node,
+      decl,
+      captured,
+      shape,
+      asked ? signature.ret : decl.ret!,
+      (within) =>
+        isIdentifier(node)
+          ? within.resolveCallee(node.text)
+          : calleeNamed(node, sourceFile, within),
+    );
+    if (fewer !== undefined) {
+      return lowerWrittenFunctionValue(fewer, contextual, sourceFile, scope, diagnostics);
+    }
+  }
   if (
     signature !== undefined &&
     fitsSignature(own, decl, scope.capturesOf(decl.name).length, signature) &&

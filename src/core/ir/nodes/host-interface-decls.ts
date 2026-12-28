@@ -99,3 +99,20 @@ export interface ExternVarDecl {
    *  provides. Advisory metadata for `reflect().requires`; nothing gates on it. */
   readonly stage?: 'vertex' | 'fragment' | 'compute';
 }
+
+/** A host-provided function, the declaration behind the `.decl` of {@link externFn}.
+ *
+ *  It emits no definition and no prototype on either backend: the host's own shader text defines
+ *  the function. A module that lists it in `externs` keeps each call where it is written, as often
+ *  as it is written, since the function can have an effect. `reflect().requires` lists it when a
+ *  function of the module calls it.
+ *
+ *  Exported from `typeshade`, `typeshade/core/ir`. */
+export interface ExternFnDecl {
+  readonly kind: 'function';
+  readonly name: string;
+  readonly params: readonly { readonly name: string; readonly type: ShaderType }[];
+  readonly ret: ShaderType;
+  /** Per-target spelling. A missing side is decided from `name`. */
+  readonly spelling?: { readonly wgsl?: string; readonly glsl?: string };
+}

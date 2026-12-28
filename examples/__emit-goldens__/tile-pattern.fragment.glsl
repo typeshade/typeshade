@@ -16,9 +16,9 @@ int _f2i(float x) {
 float rings(vec2 cell) {
   float level = 0.0;
   float _cse0 = length(cell);
-  level = mix(level, (level + 1.0), (_cse0 < 0.15));
+  level = mix(level, (level + 1.0), (_cse0 < 0.15000000596046448));
   level = mix(level, (level + 1.0), (_cse0 < 0.25));
-  level = mix(level, (level + 1.0), (_cse0 < 0.35));
+  level = mix(level, (level + 1.0), (_cse0 < 0.3500000238418579));
   return (level / 3.0);
 }
 layout(location = 0) out vec4 _ret;

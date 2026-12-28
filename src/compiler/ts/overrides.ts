@@ -1,4 +1,6 @@
 import { logicalTypeKey as typeKey } from './optional.js';
+import { callsHostIn } from './host-functions/declaration.js';
+import { readsHostGlobalIn } from './host-functions/global-declaration.js';
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
 import type {
   Identifier,
@@ -106,7 +108,8 @@ function lowerOne(
       diag(
         sourceFile,
         decl,
-        `override "${name}" must be f32, i32, u32 or bool, not ${authorTypeText(type)}.`,
+        `override "${name}" must be f32, i32, u32 or bool, not ${authorTypeText(type)}.` +
+          (k === 'f64' ? ` An override of a double is not supported yet.` : ''),
       ),
     );
     return undefined;
@@ -187,7 +190,11 @@ function defaultValue(
       sourceFile,
       init,
       `override "${name}" default must be a literal; ` +
-        `the declaration each backend emits carries it.`,
+        (callsHostIn(init, sourceFile)
+          ? `it calls a function the host supplies, so call it inside a function.`
+          : readsHostGlobalIn(init)
+            ? `it reads a global the host supplies, so read it inside a function.`
+            : `the declaration each backend emits carries it.`),
     ),
   );
   return undefined;

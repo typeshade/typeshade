@@ -9,7 +9,7 @@ const t = ENGLISH.forms.specificationBuiltin.derivatives;
 const derivative = (name: DerivativeName): FormTexts => {
   const entry = (kind: Kind) =>
     shaped(
-      { kind, domain: 'f32_f16', names: ['x'] },
+      { kind, domain: 'f32_f16', names: ['x'], f64: true },
       { params: [t.param], returns: t.returns[name] },
     );
   return {

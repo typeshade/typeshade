@@ -29,9 +29,9 @@ export const VECTOR_TEXTS: DocTexts = {
   vec4b:
     'Builds a `vec4b` from four `bool` scalars `x`, `y`, `z` and `w`, a `vec3b` `xyz` and a scalar `w`, a `vec2b` `xy` and two scalars `z` and `w`, broadcasts the `bool` `value`, or converts `value`, a `vec4` of a different element kind. A comparison of two `vec4` values yields one.',
   vec2f64:
-    'Builds a `vec2f64` from two `f64` scalars `x` and `y` or broadcasts the `f64` scalar `value` to both components; emulated in software on both GPU targets.',
+    'Builds a `vec2f64` from two `f64` scalars `x` and `y`, broadcasts the `f64` scalar `value`, or converts `value`, a `vec2` of a different element kind; emulated in software on both GPU targets.',
   vec3f64:
-    'Builds a `vec3f64` from three `f64` scalars `x`, `y` and `z`, a `vec2f64` `xy` and a scalar `z`, or broadcasts the `f64` scalar `value`; emulated in software on both GPU targets.',
+    'Builds a `vec3f64` from three `f64` scalars `x`, `y` and `z`, a `vec2f64` `xy` and a scalar `z`, broadcasts the `f64` scalar `value`, or converts `value`, a `vec3` of a different element kind; emulated in software on both GPU targets.',
   vec4f64:
-    'Builds a `vec4f64` from four `f64` scalars `x`, `y`, `z` and `w`, a `vec3f64` `xyz` and a scalar `w`, a `vec2f64` `xy` and two scalars `z` and `w`, or broadcasts the `f64` scalar `value`; emulated in software on both GPU targets.',
+    'Builds a `vec4f64` from four `f64` scalars `x`, `y`, `z` and `w`, a `vec3f64` `xyz` and a scalar `w`, a `vec2f64` `xy` and two scalars `z` and `w`, broadcasts the `f64` scalar `value`, or converts `value`, a `vec4` of a different element kind; emulated in software on both GPU targets.',
 };

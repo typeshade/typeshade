@@ -30,7 +30,9 @@ describe('an enum member as an array size (Rule 3.9)', () => {
     const files = { 'p.ts': 'export enum E { A = 3 }' };
     const imported = taken(`import { E } from "./p";\nexport ${body}`, files);
     expect(imported).toContain('fn f(a: array<f32, 3>) -> f32');
-    taken(`enum E { A = 3 }\nexport ${body}`, {});
+    expect(taken(`enum E { A = 3 }\nexport ${body}`, {})).toContain(
+      'fn f(a: array<f32, 3>) -> f32',
+    );
   });
 
   it('stays refused where the enum is a type', () => {
@@ -44,15 +46,11 @@ describe('an enum member as an array size (Rule 3.9)', () => {
 });
 
 describe('an object field as an array size (Rule 3.9)', () => {
-  it('is refused with one sentence in both halves', () => {
-    bothRefuse(
-      source(
-        'import { L } from "./p";\nexport function f(a: array<f32, L.n>): f32 { return a[0]; }\n',
-      ),
-      'TS8072',
-      '"L" of "./p.ts" gives a value and is not a type.',
-      options({ 'p.ts': 'export const L = { n: 4 } as const;' }),
-    );
+  it('is the size (change 0215)', () => {
+    const files = { 'p.ts': 'export const L = { n: 4 } as const;' };
+    const main =
+      'import { L } from "./p";\nexport function f(a: array<f32, L.n>): f32 { return a[0]; }\n';
+    expect(taken(main, files)).toContain('fn f(a: array<f32, 4>) -> f32');
   });
 });
 

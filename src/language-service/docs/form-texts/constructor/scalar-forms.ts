@@ -23,5 +23,6 @@ export const SCALAR_FORM_TEXTS: FormTexts = {
   'u32(number | bool)': cast('u32'),
   'bool()': { params: [], returns: t.boolZero },
   'bool(number | bool)': { params: [t.boolParam], returns: t.boolResult },
-  'f64(number)': { params: [t.widenParam], returns: t.widenResult },
+  'f64()': zero('f64'),
+  'f64(number | bool)': cast('f64'),
 };

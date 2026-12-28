@@ -17,12 +17,14 @@ export function loopFunction(
   arrayType: ShaderType & { kind: 'array' },
   o: {
     readonly byValue: string | undefined;
+    readonly inout: boolean;
     readonly hoisted: readonly { name: string; type: ShaderType }[];
     readonly initName: string | undefined;
     readonly acc: ShaderType | undefined;
     readonly counter: string;
     readonly outName: string | undefined;
     readonly accName: string | undefined;
+    readonly fixedLength: Expr | undefined;
     readonly kernel?: boolean;
     readonly through?: readonly { readonly name: string; readonly type: ShaderType }[];
   },
@@ -34,11 +36,7 @@ export function loopFunction(
   const index: Expr = o.kernel === true ? (lowerScalarCast('i32', i) as Expr) : i;
   const length: Expr = { op: 'call', type: u32T, fn: 'arrayLength', args: [arrayIn] };
   const bound: Expr =
-    arrayType.size !== undefined
-      ? lit(i32T, arrayType.size)
-      : o.kernel === true
-        ? length
-        : (lowerScalarCast('i32', length) as Expr);
+    o.fixedLength ?? (o.kernel === true ? length : (lowerScalarCast('i32', length) as Expr));
   const at = (idx: Expr): Expr => ({ op: 'index', type: elem, base: arrayIn, idx });
   const caps: Expr[] = capParams.map((p) => ({ op: 'param', type: p.type, name: p.name }));
   const call = (passed: readonly Expr[]): Expr => ({
@@ -212,7 +210,15 @@ export function loopFunction(
     name,
     params: [
       ...capParams,
-      ...(o.byValue === undefined ? [] : [{ name: o.byValue, type: arrayType as ShaderType }]),
+      ...(o.byValue === undefined
+        ? []
+        : [
+            {
+              name: o.byValue,
+              type: arrayType as ShaderType,
+              ...(o.inout ? { mode: 'inout' as const } : {}),
+            },
+          ]),
       ...o.hoisted.map((h) => ({ name: h.name, type: h.type })),
       ...(o.initName === undefined ? [] : [{ name: o.initName, type: o.acc! }]),
     ],

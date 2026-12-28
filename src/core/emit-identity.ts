@@ -57,7 +57,7 @@ export interface EmitIdentityInput extends EmitOptions {
  * ```ts
  * emitIdentity('glsl-es300')                       // 'glsl-es300;parens=full;fp64=float;plugins=-#…'
  * emitIdentity('glsl-es300', { plugins: obfuscate() })
- * //   '…;plugins=mangle+prune-prototypes+alias-types+minify#…'
+ * //   '…;plugins=prune-prototypes+mangle+alias-types+minify#…'
  * ```
  *
  * Write it beside a committed artifact (a registry banner, a manifest line, a file name) and

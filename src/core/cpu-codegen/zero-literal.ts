@@ -1,6 +1,5 @@
 import type { ModuleDecl, ShaderType, StructDecl } from '../ir/index.js';
-
-const q = (s: string): string => JSON.stringify(s);
+import { objectKey, quoted as q } from '../js-object-text.js';
 
 const LITERAL_ELEMENTS = 16;
 
@@ -11,7 +10,7 @@ export function zeroLit(t: ShaderType, structs: ReadonlyMap<string, StructDecl>)
   if (t.kind === 'struct') {
     const decl = structs.get(t.name);
     if (decl === undefined) return '{}';
-    const fields = decl.fields.map((f) => `${q(f.name)}: ${zeroLit(f.type, structs)}`);
+    const fields = decl.fields.map((f) => `${objectKey(f.name)}: ${zeroLit(f.type, structs)}`);
     return `{${fields.join(', ')}}`;
   }
   if (t.kind === 'array') {
@@ -43,7 +42,7 @@ function unboundValue(t: ShaderType, structs: ReadonlyMap<string, StructDecl>): 
   if (t.kind === 'struct') {
     const decl = structs.get(t.name);
     if (decl === undefined) return '({})';
-    return `({ ${decl.fields.map((f) => `${q(f.name)}: ${unboundValue(f.type, structs)}`).join(', ')} })`;
+    return `({ ${decl.fields.map((f) => `${objectKey(f.name)}: ${unboundValue(f.type, structs)}`).join(', ')} })`;
   }
   return zeroLit(t, structs);
 }

@@ -6,10 +6,52 @@ import { TS_CODES } from '../../codes.js';
 import { authorTypeText } from '../../context.js';
 import { keepUses, type TsCompilerDiagnostic } from '../../diagnostic.js';
 import { calleeNamesOf } from '../../function-call-graph.js';
-import { declaringClassOf, memberCopyOrigin, type ClassFunction } from '../class-methods/model.js';
+import { askersWithin, refusedCallsOf } from '../../function-askers.js';
+import { DeclaredRun, sharedRefusals, type DeclaredRefusal } from './declared-run.js';
+import { declaringClassOf, memberCopySource, type ClassFunction } from '../class-methods/model.js';
+
+export interface InheritedSaid {
+  readonly cf: ClassFunction;
+  readonly said: TsCompilerDiagnostic[];
+}
+
+type SaidFor = (cf: ClassFunction) => TsCompilerDiagnostic[];
+
+export type InitializersSaid = (ctor: ClassFunction, said: readonly TsCompilerDiagnostic[]) => void;
+
+export function inheritedSayings(diagnostics: TsCompilerDiagnostic[]): {
+  readonly inheritedSaid: readonly InheritedSaid[];
+  readonly saidFor: SaidFor;
+  readonly sayInitializers: InitializersSaid;
+  readonly declared: DeclaredRun;
+} {
+  const inheritedSaid: InheritedSaid[] = [];
+  const saidOf = new Map<ClassFunction, TsCompilerDiagnostic[]>();
+  const declared = new DeclaredRun();
+  const saidOfInherited = (cf: ClassFunction): TsCompilerDiagnostic[] => {
+    let said = saidOf.get(cf);
+    if (said === undefined) {
+      said = [];
+      saidOf.set(cf, said);
+      inheritedSaid.push({ cf, said });
+    }
+    return said;
+  };
+  const saidFor = (cf: ClassFunction): TsCompilerDiagnostic[] =>
+    cf.inherited === true ? saidOfInherited(cf) : diagnostics;
+  const sayInitializers: InitializersSaid = (ctor, said) => {
+    const own = ctor.struct.classNode;
+    for (const d of said) {
+      const inOwnClass = own === undefined || (d.start >= own.pos && d.start < own.end);
+      (inOwnClass ? diagnostics : saidOfInherited(ctor)).push(d);
+    }
+  };
+  return { inheritedSaid, saidFor, sayInitializers, declared };
+}
 
 export function sayInherited(
-  inherited: readonly { cf: ClassFunction; said: readonly TsCompilerDiagnostic[] }[],
+  inherited: readonly InheritedSaid[],
+  declaredRefusals: readonly DeclaredRefusal[],
   funcs: FuncDecl[],
   classStubs: ReadonlySet<FuncDecl>,
   diagnostics: TsCompilerDiagnostic[],
@@ -18,19 +60,14 @@ export function sayInherited(
     (cf.kind !== 'static' || (cf.node !== undefined && buildsCallerClass(cf.node))) &&
     (declaringClassOf(cf)?.modifiers?.some((m) => m.kind === SyntaxKind.AbstractKeyword) ?? false);
   const byName = new Map(funcs.map((f) => [f.name, f]));
-  const copiesAskedBy = new Map<string, string[]>();
-  const askersOf = (f: FuncDecl): string[] | undefined => {
-    const askers = memberCopyOrigin(f)?.askers;
-    if (askers === undefined || askers.size === 0) return undefined;
-    const names = [...askers].map((asker) => asker?.name);
-    return names.every((name) => name !== undefined && byName.has(name))
-      ? (names as string[])
-      : undefined;
-  };
+  const within = new Set(funcs);
+  const madeFor = new Map<FuncDecl, FuncDecl[]>();
+  const roots: FuncDecl[] = [];
   for (const f of funcs) {
-    for (const asker of askersOf(f) ?? []) {
-      copiesAskedBy.set(asker, [...(copiesAskedBy.get(asker) ?? []), f.name]);
-    }
+    if (classStubs.has(f)) continue;
+    const askers = askersWithin(f, within);
+    if (askers === undefined) roots.push(f);
+    for (const asker of askers ?? []) madeFor.set(asker, [...(madeFor.get(asker) ?? []), f]);
   }
   const live = new Set<string>();
   const visit = (names: Iterable<string>): void => {
@@ -38,13 +75,14 @@ export function sayInherited(
       if (live.has(name)) continue;
       live.add(name);
       const f = byName.get(name);
-      if (f !== undefined) visit(calleeNamesOf(f.body));
-      visit(copiesAskedBy.get(name) ?? []);
+      if (f === undefined) continue;
+      visit(calleeNamesOf(f.body));
+      visit([...(madeFor.get(f) ?? []), ...refusedCallsOf(f)].map((other) => other.name));
     }
   };
-  for (const f of funcs) if (!classStubs.has(f) && askersOf(f) === undefined) visit([f.name]);
+  visit(roots.map((f) => f.name));
   const reachedStubs = new Set(
-    funcs.filter((f) => live.has(f.name)).map((f) => memberCopyOrigin(f)?.source ?? f),
+    funcs.filter((f) => live.has(f.name)).map((f) => memberCopySource(f) ?? f),
   );
   const dropped = new Set(
     inherited
@@ -58,17 +96,19 @@ export function sayInherited(
       .map(({ cf }) => cf.stub.name),
   );
   for (const f of funcs) {
-    const source = memberCopyOrigin(f)?.source;
+    const source = memberCopySource(f);
     if (source !== undefined && dropped.has(source.name)) dropped.add(f.name);
   }
+  const lost = (f: FuncDecl): boolean =>
+    [...calleeNamesOf(f.body)].some((n) => dropped.has(n)) ||
+    refusedCallsOf(f).some((callee) => dropped.has(callee.name)) ||
+    (!classStubs.has(f) && (askersWithin(f, within)?.every((a) => dropped.has(a.name)) ?? false));
   for (let grew = dropped.size > 0; grew;) {
     grew = false;
     for (const f of funcs) {
-      if (dropped.has(f.name) || live.has(f.name)) continue;
-      if ([...calleeNamesOf(f.body)].some((n) => dropped.has(n))) {
-        dropped.add(f.name);
-        grew = true;
-      }
+      if (dropped.has(f.name) || live.has(f.name) || !lost(f)) continue;
+      dropped.add(f.name);
+      grew = true;
     }
   }
   for (let i = funcs.length - 1; i >= 0; i--) if (dropped.has(funcs[i]!.name)) funcs.splice(i, 1);
@@ -108,5 +148,9 @@ export function sayInherited(
       }
       diagnostics.push(d);
     }
+  }
+  for (const d of sharedRefusals(declaredRefusals, inherited)) {
+    if (!said.has(key(d.here)) && !said.has(key(d.above))) diagnostics.push(d.above);
+    said.add(key(d.above));
   }
 }

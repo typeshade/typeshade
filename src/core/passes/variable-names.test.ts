@@ -46,6 +46,27 @@ describe('freshSpelling: no candidate is a reserved GLSL name', () => {
       expect(glslBad(freshSpelling(name, none, glslBad)), name).toBe(false);
   });
 
+  it('finds a spelling for a name with any ASCII punctuation, on both targets', () => {
+    const within = (bad: (name: string) => boolean): ((name: string) => boolean) => {
+      let asked = 0;
+      return (name) => {
+        if (++asked > 100) throw new Error(`no spelling after 100 candidates, the last "${name}"`);
+        return bad(name);
+      };
+    };
+    const spelled = (name: string): [string, string] => [
+      freshSpelling(name, none, within(glslBad)),
+      freshSpelling(name, none, within(wgslBad)),
+    ];
+    expect(spelled('D_#p')).toEqual(['D_u23p_', 'D_u23p_']);
+    expect(spelled('a-b')).toEqual(['au2db_', 'au2db_']);
+    for (const name of ['D_#p', 'a-b', 'a b', 'a.b']) {
+      expect(unspellable('wgsl', name), name).toBe(true);
+      expect(unspellable('glsl', name), name).toBe(true);
+    }
+    expect(unspellable('wgsl', 'été')).toBe(false);
+  });
+
   it('keeps the spelling that WGSL gave before', () => {
     expect(freshSpelling('gl', none, wgslBad)).toBe('gl_');
     expect(freshSpelling('webgl_x', none, wgslBad)).toBe('webgl_x_');

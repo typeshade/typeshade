@@ -1,7 +1,11 @@
 import { planKernel } from './runner/kernel-plan.js';
 import { type ModuleDecl } from '../ir/index.js';
+import { withoutKernels } from '../ir/kernels.js';
 import { createCpuRunner } from './runner/cpu.js';
 import { TIERS } from '../tiers.js';
+import { hostTextRefusal } from '../host-refusal.js';
+import { hostRequirements } from '../reflect/requires.js';
+import { moduleFileOf } from '../host-module-file.js';
 import type {
   ComputeBackend,
   RejectedBackend,
@@ -34,6 +38,12 @@ export async function createComputeRunner(
   m: ModuleDecl,
   opts?: ComputeRunnerOptions,
 ): Promise<ComputeRunner> {
+  const needs = hostRequirements(withoutKernels(m));
+  if (needs.length > 0)
+    throw hostTextRefusal(
+      moduleFileOf(m),
+      needs.map((r) => r.name),
+    );
   const plan = planKernel(m);
   const prefer = opts?.prefer ?? DEFAULT_PREFER;
   const rejected: RejectedBackend[] = [];

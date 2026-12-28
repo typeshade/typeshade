@@ -56,6 +56,7 @@ import { automaticFp64Flavor } from './device-info.js';
 import { fuseSlot } from './fuse-scope.js';
 import { kernelQueue, throwFailure } from './submission.js';
 import { readFence } from './gl-fence.js';
+import { setOwnField } from './own-field.js';
 import { warnDeprecated } from './deprecation.js';
 import {
   firstChanged,
@@ -589,15 +590,7 @@ function walkCopy(root: object, caller: string, places: boolean): object {
       const target = into as Record<string, unknown>;
       for (const k of Object.keys(from)) {
         const val = child((from as Record<string, unknown>)[k], at, k, depth);
-        // Assigning `__proto__` would set the prototype of the copy, as `JSON.parse` can give it.
-        if (k === '__proto__')
-          Object.defineProperty(target, k, {
-            value: val,
-            writable: true,
-            enumerable: true,
-            configurable: true,
-          });
-        else target[k] = val;
+        setOwnField(target, k, val);
       }
       return target;
     }

@@ -12,36 +12,27 @@ const matTypeAliases = MAT_ARITIES.flatMap((cols) =>
 ).join('\n');
 
 export const MATRIX_TYPES_DTS = `declare const matTag: unique symbol
+// The literal keys a matrix takes a constant column index by, at each column count.
+type LaneKeys<N extends 2 | 3 | 4> = N extends 2 ? 0 | 1 : N extends 3 ? 0 | 1 | 2 : 0 | 1 | 2 | 3
 /** A matrix of \`C\` columns and \`R\` rows (§40), column-major as both targets are: \`m[j]\` is
  * column j, a \`vecR\`. The tag carries the element and BOTH dimensions, so \`mat2x3\` and
  * \`mat3x2\` are not interchangeable — they transpose into each other rather than being the
  * same type.
  *
- * An f32 matrix takes any integer column index, a runtime one included (\`m[i]\` with an
- * \`i: u32\`), which WGSL allows and the compiler lowers, so it carries an index signature the
- * way a native vector does, and admits what that one admits (\`m[4]\` is the compiler's TS8016
- * alone). An emulated-double matrix takes none, because the compiler refuses to index one at
- * all (\`TS8003 Cannot index mat4x4<f64>.\`), so \`m[i]\` stays TS7053 on it. The literal lane
- * keys stay on both: a constant index reads through them as it always has, and they keep the
- * intersection two types wide, which is what keeps \`mat4<f64>\` its name in a message rather
- * than the bare tag it prints as without them. */
-type Mat<E extends string, C extends 2 | 3 | 4, R extends 2 | 3 | 4> = {
+ * A matrix takes any integer column index, a runtime one included (\`m[i]\` with an
+ * \`i: u32\`), which WGSL allows and the compiler lowers. The literal keys are what keeps
+ * \`mat4<f64>\` its name in a message rather than the bare tag it prints as without them. */
+type Mat<E extends 'f32' | 'f64', C extends 2 | 3 | 4, R extends 2 | 3 | 4> = {
   readonly [matTag]: readonly [E, C, R]
 } & Pick<
   { 0: MatColumn<E, R>; 1: MatColumn<E, R>; 2: MatColumn<E, R>; 3: MatColumn<E, R> },
   LaneKeys<C>
-> &
-  (E extends 'f32' ? { [column: number]: MatColumn<E, R> } : {})
-/** A column of a matrix: a \`vecR\` of its element. An emulated-double matrix has no column
- * type an author can hold — the compiler refuses indexing one — so it resolves to \`never\`
- * rather than quietly reading as a vector of f32. */
-type MatColumn<E extends string, R extends 2 | 3 | 4> = E extends 'f32'
-  ? R extends 2
-    ? vec2
-    : R extends 3
-      ? vec3
-      : vec4
-  : never
+> & { [column: number]: MatColumn<E, R> }
+/** A column of a matrix: a \`vecR\` of its element. */
+type MatColumn<E extends 'f32' | 'f64', R extends 2 | 3 | 4> = {
+  f32: { 2: vec2; 3: vec3; 4: vec4 }
+  f64: { 2: vec2f64; 3: vec3f64; 4: vec4f64 }
+}[E][R]
 ${matTypeAliases}
 
 `;

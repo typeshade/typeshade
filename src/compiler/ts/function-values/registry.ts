@@ -57,10 +57,20 @@ export function functionValueNames(): readonly string[] {
 export function setFunctionValueSlots(name: string, slots: readonly ShaderType[]): void {
   const entry = FUNCTION_VALUES.get(name);
   if (entry === undefined) return;
-  (entry.decl as { fields: StructDecl['fields'] }).fields = [
-    { name: 'tag', type: u32T },
-    ...slots.map((type, i) => ({ name: `c${String(i)}`, type })),
-  ];
+  FUNCTION_VALUES.set(name, {
+    signature: entry.signature,
+    decl: {
+      name,
+      fields: [
+        { name: 'tag', type: u32T },
+        ...slots.map((type, i) => ({ name: `c${String(i)}`, type })),
+      ],
+    },
+  });
+}
+
+export function forgetFunctionValueSlots(): void {
+  for (const name of FUNCTION_VALUES.keys()) setFunctionValueSlots(name, []);
 }
 
 export function functionValueDeclOf(name: string): StructDecl | undefined {

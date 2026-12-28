@@ -41,7 +41,7 @@ describe('the GLSL that a face carries', () => {
     const manifest = (code: string): string =>
       code.split('\n').find((l) => l.startsWith('export default '))!;
     expect(manifest(lazy)).toBe(manifest(inline));
-    expect(JSON.parse(manifest(lazy).slice('export default '.length, -1)).schema).toBe(4);
+    expect(JSON.parse(manifest(lazy).slice('export default '.length, -1)).schema).toBe(5);
   });
 
   it('is no module at all for a face with no GLSL', () => {

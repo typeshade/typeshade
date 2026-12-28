@@ -1,15 +1,18 @@
+import { asOneUnit } from '../sequence/moved.js';
 import {
+  counterNamed,
   counterShown,
   headerText,
   lowerHeaderClause,
   openFor,
+  startAhead,
   isHeaderCounter,
   lowerHeaderCounter,
 } from './control/for-header.js';
 import { markUntypedCounter } from './control/untyped-counter.js';
 // Implements: Rule 7.5 (docs/language-design.md; traced in reqs/).
 import { isOpenCounter, noteOpenCounter } from '../use-inference.js';
-import { peekingReads } from '../abstract-const.js';
+import { peek } from './peek.js';
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
 import type {
   Expression,
@@ -26,7 +29,9 @@ import { boolT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { analyzeCountedFor, type CountedLoop, boundWrittenIn } from '../loop-bound/counted-for.js';
+import { refusedFloatHeader } from '../loop-bound/float-header.js';
 import { openLoopError } from '../loop-bound/open-loop.js';
+import { storesCounter } from './control/stores-counter.js';
 import { isIntegerLiteralTree } from '../lit-coerce.js';
 import { withSpan } from '../span.js';
 import { TS_CODES } from '../codes.js';
@@ -121,9 +126,7 @@ function lowerForLoop(
           isLet &&
           decl.initializer !== undefined &&
           ((): boolean => {
-            const t = peekingReads(() =>
-              scope.lower.expression(decl.initializer!, sourceFile, scope, []),
-            )?.type;
+            const t = peek(decl.initializer!, sourceFile, scope)?.type;
             return t !== undefined && (t.kind === 'struct' || t.kind === 'array');
           })();
         if (
@@ -136,7 +139,7 @@ function lowerForLoop(
           if (!one) return undefined;
           withSpan(one, sourceFile, single ? init : decl);
           lowered = [one];
-          if (single) counter = one;
+          if (single && typeKey(one.type) !== 'f64') counter = one;
         } else {
           const before = diagnostics.length;
           const list = scope.lower.declarationList(
@@ -152,8 +155,8 @@ function lowerForLoop(
           lowered = list === undefined ? [] : Array.isArray(list) ? list : [list];
         }
         markUntypedCounter(decl, scope);
-        if (mark !== undefined) pre.push(...scope.takeHoisted(mark));
-        pre.push(...lowered);
+        const hoisted = mark === undefined ? [] : scope.takeHoisted(mark);
+        pre.push(...asOneUnit(hoisted, lowered));
       }
     } else if (init !== undefined) {
       const clauses = commaClauses(init);
@@ -195,9 +198,11 @@ function lowerForLoop(
     if (counter !== undefined && node.condition !== undefined && clauses.length === 1) {
       const shown = counterShown(node);
       const scratch: TsCompilerDiagnostic[] = [...diagnostics];
-      const step = scope.withHoisting(false, () =>
+      const mark = scope.hoistMark();
+      const step = scope.withHoisting(true, () =>
         lowerUpdate(clauses[0]!, sourceFile, scope, scratch, shown),
       );
+      const holds = scope.takeHoisted(mark).length > 0;
       const aside = scratch.slice(diagnostics.length);
       const own = aside.filter((d) => d.category === 'error' && d.code !== TS_CODES.LOOP_INDUCTION);
       if (own.length > 0) {
@@ -205,7 +210,7 @@ function lowerForLoop(
         diagnostics.push(...aside);
         return undefined;
       }
-      if (step !== undefined && !aside.some((d) => d.category === 'error')) {
+      if (step !== undefined && !holds && !aside.some((d) => d.category === 'error')) {
         withSpan(step, sourceFile, node.incrementor!);
         const verdict = analyzeCountedFor(counter, cond, step, scope);
         if (!verdict.ok && verdict.endless) {
@@ -226,12 +231,13 @@ function lowerForLoop(
       }
     }
     if (counted === undefined) {
-      const err = openLoopError(
-        cond,
-        scope,
-        bodyHasExit(node.statement),
-        `for (${headerText(node, sourceFile)})`,
-      );
+      const hasExit = bodyHasExit(node.statement);
+      const writtenInBody = (name: string): boolean =>
+        counterNamed(node, name) === undefined ||
+        storesCounter(node.statement, counterNamed(node, name)!);
+      const err =
+        openLoopError(cond, scope, hasExit, `for (${headerText(node, sourceFile)})`) ??
+        (hasExit ? undefined : refusedFloatHeader(pre, cond, update, scope, writtenInBody));
       if (err) {
         pushDiag(diagnostics, sourceFile, node, err.message, err.code);
         return undefined;
@@ -241,9 +247,11 @@ function lowerForLoop(
     const tested = testedInBody(test, body, node.condition ?? node, sourceFile);
     if (test.setup.length > 0) counted = undefined;
     if (counted !== undefined && boundWrittenIn(cond, counter!.name, scope, body) === undefined) {
+      const { ahead, init } = startAhead(counter!, scope);
       return [
         ...pre.filter((s) => s !== counter),
-        { s: 'for', init: counter!, cond, update: update[0]!, body, counted: countedFact(counted) },
+        ...ahead,
+        { s: 'for', init, cond, update: update[0]!, body, counted: countedFact(counted) },
       ];
     }
     if (writtenCounter !== undefined) noteOpenCounter(sourceFile, writtenCounter);

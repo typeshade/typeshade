@@ -6,10 +6,11 @@ import { errorRecordGlsl } from '../../../core/passes/error-record/glsl.js';
 import type { FuncDecl, ModuleDecl } from '../../../core/ir/nodes.js';
 import type { CompileTsSourceResult } from '../source-file.js';
 import { emittedStructDecls } from '../structs.js';
+import { externPartOf } from '../host-functions/registry.js';
 
 type Parts = Pick<
   CompileTsSourceResult,
-  'consts' | 'structs' | 'bindings' | 'funcs' | 'overrides' | 'vars' | 'enables'
+  'consts' | 'structs' | 'bindings' | 'funcs' | 'overrides' | 'vars' | 'enables' | 'externs'
 >;
 
 const lowered = wgslBackend.preOptimize;
@@ -35,6 +36,7 @@ export function emitWgslKept(parts: Parts): string {
       overrides: [...parts.overrides],
       vars: [...parts.vars],
       enables: parts.enables,
+      ...externPartOf(parts),
     },
     wgslBackend,
   );
@@ -45,8 +47,15 @@ export function emitWgslKept(parts: Parts): string {
 export function wgslLoweredOf(r: CompileTsSourceResult): ModuleDecl | undefined {
   const at = kept.get(r.funcs);
   if (at === undefined) return undefined;
-  const same = (['consts', 'structs', 'bindings', 'overrides', 'vars', 'enables'] as const).every(
-    (k) => at.parts[k] === r[k],
-  );
+  const held = [
+    'consts',
+    'structs',
+    'bindings',
+    'overrides',
+    'vars',
+    'enables',
+    'externs',
+  ] as const;
+  const same = held.every((k) => at.parts[k] === r[k]);
   return same ? at.lowered : undefined;
 }

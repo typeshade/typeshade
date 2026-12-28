@@ -11,6 +11,7 @@ import { voidT, type ShaderType } from '../../../../core/ir/types.js';
 import type { LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
+import { asOneUnit } from '../../sequence/moved.js';
 import { withSpan } from '../../span.js';
 import { stageCallOfFunction } from '../../stage-call.js';
 import { isFieldFunction } from '../../structs/field-function.js';
@@ -69,7 +70,7 @@ function lowerAsOneStatement(
   return [withSpan({ s: 'return', expr: value }, sourceFile, body)];
 }
 
-export function lowerConciseBody(
+function lowerBodyExpression(
   fn: ArrowFunction,
   stub: FuncDecl,
   infers: boolean,
@@ -85,4 +86,22 @@ export function lowerConciseBody(
   return typeKey(stub.ret) === 'void'
     ? lowerVoidArrowBody(body, sourceFile, scope, diagnostics)
     : lowerArrowValue(body, stub, sourceFile, scope, diagnostics);
+}
+
+export function lowerConciseBody(
+  fn: ArrowFunction,
+  stub: FuncDecl,
+  infers: boolean,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Stmt[] {
+  const mark = scope.hoistMark();
+  const list = scope.withHoisting(true, () =>
+    lowerBodyExpression(fn, stub, infers, sourceFile, scope, diagnostics),
+  );
+  const held = scope.takeHoisted(mark);
+  const ordered = asOneUnit(held, list);
+  if (held.length > 0) for (const s of ordered) withSpan(s, sourceFile, fn.body);
+  return ordered;
 }

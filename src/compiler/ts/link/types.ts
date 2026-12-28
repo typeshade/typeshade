@@ -2,6 +2,7 @@ import type { Read } from './plain/sentences.js';
 import type { Value } from './plain/values.js';
 import type { Identifier, SourceFile, Statement } from 'typescript/ast';
 import type { Diagnostic } from 'typescript/sync';
+import type { SlotReservation } from '../bindings/numbering.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 
 export interface ImportHooks {
@@ -54,9 +55,13 @@ export interface LinkedProgram {
   readonly placed: ReadonlyMap<string, PlacedConstant>;
   readonly silenced: readonly SilencedUse[];
   readonly readFiles: readonly string[];
+  readonly hostNames: readonly string[];
+  readonly refusedNames: ReadonlyMap<string, boolean>;
+  readonly reserved: readonly SlotReservation[];
 }
 
 export interface SilencedUse {
+  readonly nameOnly?: true;
   readonly file: string;
   readonly start: number;
   readonly end: number;
@@ -86,11 +91,12 @@ export interface ProgramFile {
   readonly imports: ProgramFile[];
 }
 
+export type FixedName = 'entry point' | 'binding' | 'override' | 'host function' | 'host global';
+
 export interface Unit {
   readonly file: ProgramFile;
   readonly stmt: Statement;
   readonly names: readonly Identifier[];
-  readonly fixedName: 'entry point' | 'binding' | 'override' | undefined;
   readonly refs: Set<Unit>;
 }
 

@@ -100,7 +100,7 @@ describe('glsl-es300 — storage fetch spells a helper call (X-GIS #1878)', () =
       ]),
       'fragment',
     );
-    expect(fs).toContain('float _sfetch(sampler2D t, int i) {');
+    expect(fs).toContain('float _sfetch(highp sampler2D t, int i) {');
     expect(fs).toContain('uint _sfetchU(usampler2D t, int i) {');
     expect(fs).not.toContain('_sfetchI');
   });
@@ -151,13 +151,14 @@ describe('glsl-es300 — storage fetch spells a helper call (X-GIS #1878)', () =
       ]),
       'fragment',
     );
-    expect(fs).toContain('float _sfetch(sampler2D t, int i) {');
+    expect(fs).toContain('float _sfetch(highp sampler2D t, int i) {');
     expect(fs).toMatch(/_sfetch\(data, int\(/);
   });
 
   it('the table\u2019s `fn` is the name the spelling actually calls', () => {
     for (const [id, h] of Object.entries(INTRINSIC_HELPERS)) {
-      expect(spellIntrinsic('glsl', id, ['t', 'i'])).toBe(`${h.fn}(t, int(i))`);
+      const args = id.startsWith('storageFetch') ? 't, int(i)' : 't, i';
+      expect(spellIntrinsic('glsl', id, ['t', 'i'])).toBe(`${h.fn}(${args})`);
       expect(h.def).toContain(`${h.fn}(`);
     }
   });

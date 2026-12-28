@@ -2,7 +2,6 @@
 
 import { NodeFlags, SyntaxKind } from 'typescript/ast';
 import type {
-  BindingName,
   CallExpression,
   Expression,
   FunctionLikeDeclaration,
@@ -17,13 +16,11 @@ import {
   isArrowFunction,
   isAsExpression,
   isBinaryExpression,
-  isBindingElement,
   isBlock,
   isBreakStatement,
   isCallExpression,
   isClassDeclaration,
   isClassExpression,
-  isClassLikeDeclaration,
   isConditionalExpression,
   isConstructorDeclaration,
   isContinueStatement,
@@ -63,10 +60,13 @@ import {
   isVariableStatement,
   isWhileStatement,
 } from 'typescript/ast/is';
-import { referenceOf } from './object-reference/written.js';
+import { writesArgument } from './object-reference/written.js';
 import { isUndefinedLiteral, optionalTestOperand, writesUndefinedUnion } from './optional.js';
 import { isShorthandProperty } from './syntax/shorthand-property.js';
 import { assignedNames, pathText, rootOf, skipParens } from './narrowing/paths.js';
+import { isAccessor, storesAt } from './narrowing/clearing.js';
+import { declarePattern } from './narrowing/declare-pattern.js';
+import { writingMethods } from './narrowing/writing-methods.js';
 import { fileRunTable } from './source-file/run-state.js';
 import {
   pathOf,
@@ -76,25 +76,18 @@ import {
   equal,
   set,
   apply,
+  afterStores,
+  assigned,
+  refined,
+  sameStates,
   type Narrowing,
+  NO_FACTS,
+  type Facts,
+  type Target,
   type Tracked,
   type State,
 } from './narrowing/state.js';
-export type { Narrowing } from './narrowing/state.js';
-
-interface Facts {
-  readonly t: ReadonlyMap<Tracked, number>;
-  readonly f: ReadonlyMap<Tracked, number>;
-}
-
-interface Target {
-  readonly label: string | undefined;
-  readonly loop: boolean;
-  readonly breaks: State[];
-  readonly continues: State[];
-}
-
-const NO_FACTS: Facts = { t: new Map(), f: new Map() };
+export { isStale, type Narrowing } from './narrowing/state.js';
 
 const tables = fileRunTable<ReadonlyMap<Node, Narrowing>>();
 
@@ -110,71 +103,8 @@ export function narrowingAt(
   return table.get(id);
 }
 
-function referenceParams(sourceFile: SourceFile): ReadonlyMap<string, ReadonlySet<number>> {
-  const out = new Map<string, Set<number>>();
-  const visit = (n: Node): void => {
-    if (isFunctionDeclaration(n) && n.name !== undefined) {
-      const refs = new Set<number>();
-      n.parameters.forEach((p, i) => {
-        if (referenceOf(p, sourceFile) !== undefined) refs.add(i);
-      });
-      if (refs.size > 0) out.set(n.name.text, refs);
-    }
-    n.forEachChild(visit);
-  };
-  visit(sourceFile);
-  return out;
-}
-
-function writingMethods(sourceFile: SourceFile): ReadonlySet<string> {
-  const out = new Set<string>();
-  const writesThis = (body: Node): boolean => {
-    let found = false;
-    const visit = (n: Node): void => {
-      if (found) return;
-      if (isArrowFunction(n) || isFunctionExpression(n) || isFunctionDeclaration(n)) return;
-      const target = isBinaryExpression(n)
-        ? n.operatorToken.kind >= SyntaxKind.FirstAssignment &&
-          n.operatorToken.kind <= SyntaxKind.LastAssignment
-          ? n.left
-          : undefined
-        : (isPrefixUnaryExpression(n) || isPostfixUnaryExpression(n)) &&
-            (n.operator === SyntaxKind.PlusPlusToken || n.operator === SyntaxKind.MinusMinusToken)
-          ? n.operand
-          : undefined;
-      if (target !== undefined) {
-        let x = skipParens(target);
-        while (isPropertyAccessExpression(x) || isElementAccessExpression(x)) {
-          x = skipParens(x.expression);
-        }
-        if (x.kind === SyntaxKind.ThisKeyword) {
-          found = true;
-          return;
-        }
-      }
-      n.forEachChild(visit);
-    };
-    visit(body);
-    return found;
-  };
-  const visit = (n: Node): void => {
-    if (isClassLikeDeclaration(n)) {
-      for (const m of n.members) {
-        if (isMethodDeclaration(m) && m.body !== undefined && writesThis(m.body)) {
-          out.add(m.name.getText(sourceFile));
-        }
-        if (isSetAccessorDeclaration(m)) out.add(m.name.getText(sourceFile));
-      }
-    }
-    n.forEachChild(visit);
-  };
-  visit(sourceFile);
-  return out;
-}
-
 function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
   const result = new Map<Node, Narrowing>();
-  const references = referenceParams(sourceFile);
   const writers = writingMethods(sourceFile);
 
   const walkFunction = (
@@ -229,19 +159,19 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
         if (k === SyntaxKind.AmpersandAmpersandToken) {
           const a = facts(x.left);
           const b = facts(x.right);
-          const t = new Map(a.t);
-          for (const [tr, n] of b.t) t.set(tr, (t.get(tr) ?? 7) & n);
+          const t = new Map(afterStores(a.t, () => storesAt(x.right, sourceFile)));
+          for (const [tr, n] of b.t) t.set(tr, refined(t.get(tr), n));
           const f = new Map<Tracked, number>();
-          for (const [tr, n] of a.f) if (b.f.get(tr) === n) f.set(tr, n);
+          for (const [tr, n] of a.f) if (sameStates(b.f.get(tr), n)) f.set(tr, n | b.f.get(tr)!);
           return { t, f };
         }
         if (k === SyntaxKind.BarBarToken) {
           const a = facts(x.left);
           const b = facts(x.right);
-          const f = new Map(a.f);
-          for (const [tr, n] of b.f) f.set(tr, (f.get(tr) ?? 7) & n);
+          const f = new Map(afterStores(a.f, () => storesAt(x.right, sourceFile)));
+          for (const [tr, n] of b.f) f.set(tr, refined(f.get(tr), n));
           const t = new Map<Tracked, number>();
-          for (const [tr, n] of a.t) if (b.t.get(tr) === n) t.set(tr, n);
+          for (const [tr, n] of a.t) if (sameStates(b.t.get(tr), n)) t.set(tr, n | b.t.get(tr)!);
           return { t, f };
         }
         const equality =
@@ -284,8 +214,12 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
       const t = trackedOf(id);
       if (t === null || s === null) return;
       const n = s.get(t);
-      if (n !== undefined) result.set(id, n);
+      if (n === undefined) result.delete(id);
+      else result.set(id, n);
     };
+
+    const stored = (e: Node, s: State): State =>
+      s === null ? s : afterStores(s, () => storesAt(e, sourceFile));
 
     const written = (target: Expression, s: State, n: Narrowing | undefined): State => {
       const t = trackedOf(target);
@@ -298,22 +232,15 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
     const callWrites = (e: CallExpression, s: State): State => {
       let after = s;
       const callee = skipParens(e.expression);
-      if (isIdentifier(callee)) {
-        const refs = references.get(callee.text);
-        if (refs !== undefined) {
-          e.arguments.forEach((arg, i) => {
-            if (refs.has(i)) after = written(arg, after, undefined);
-          });
-        }
-      }
+      e.arguments.forEach((arg, i) => {
+        if (trackedOf(arg) !== null && writesArgument(e, i, sourceFile))
+          after = written(arg, after, undefined);
+      });
       if (isPropertyAccessExpression(callee) && writers.has(callee.name.text)) {
         after = written(callee.expression, after, undefined);
       }
       return after;
     };
-
-    const assigned = (e: Expression): Narrowing =>
-      isUndefinedLiteral(e) ? 'absent' : { sources: [e] };
 
     const expr = (e: Node | undefined, s: State): State => {
       if (e === undefined || s === null) return s;
@@ -335,7 +262,8 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
       }
       if (isPropertyAccessExpression(e)) {
         if (e.questionDotToken === undefined) read(e, s);
-        return expr(e.expression, s);
+        const after = expr(e.expression, s);
+        return isAccessor(e.name.text, sourceFile) ? stored(e.name, after) : after;
       }
       if (isElementAccessExpression(e)) {
         return expr(e.argumentExpression, expr(e.expression, s));
@@ -355,20 +283,20 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
               isPropertyAccessExpression(target) ? target.expression : target,
               expr(e.right, s),
             );
-            return written(target, after, assigned(e.right));
+            return written(target, stored(e, after), assigned(e.right));
           }
-          return expr(e.right, expr(e.left, s));
+          return stored(e, expr(e.right, expr(e.left, s)));
         }
         if (op === SyntaxKind.QuestionQuestionEqualsToken) {
           const target = skipParens(e.left);
           const left = expr(e.left, s);
           const after = join(left, expr(e.right, left));
-          return written(target, after, assigned(e.right));
+          return written(target, stored(e, after), assigned(e.right));
         }
         if (op >= SyntaxKind.FirstCompoundAssignment && op <= SyntaxKind.LastCompoundAssignment) {
           const target = skipParens(e.left);
           const after = expr(e.right, expr(e.left, s));
-          return written(target, after, undefined);
+          return written(target, stored(e, after), undefined);
         }
         if (op === SyntaxKind.AmpersandAmpersandToken) {
           const left = expr(e.left, s);
@@ -394,6 +322,7 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
       if (isCallExpression(e) || isNewExpression(e)) {
         let after: State = expr(e.expression, s);
         for (const arg of e.arguments ?? []) after = expr(arg, after);
+        after = stored(e, after);
         return isCallExpression(e) ? callWrites(e, after) : after;
       }
       if (isObjectLiteralExpression(e)) {
@@ -631,18 +560,4 @@ function walkFile(sourceFile: SourceFile): ReadonlyMap<Node, Narrowing> {
   };
   visit(sourceFile);
   return result;
-}
-
-function declarePattern(
-  pattern: BindingName,
-  into: Map<string, Tracked | null>,
-  isConst: boolean,
-): void {
-  const each = (n: Node): void => {
-    if (isBindingElement(n) && n.name !== undefined && isIdentifier(n.name)) {
-      into.set(n.name.text, { name: n.name.text, isConst });
-    }
-    n.forEachChild(each);
-  };
-  each(pattern);
 }

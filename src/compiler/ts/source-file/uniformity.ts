@@ -19,6 +19,11 @@ const UNIFORMITY_SITES: Readonly<
     move: 'Call it before the ?:',
     on: 'make the condition',
   },
+  'optional-chain': {
+    reached: 'behind a ?. whose receiver depends on',
+    move: 'Call it before the ?.',
+    on: 'make the receiver depend on',
+  },
   loop: {
     reached: 'in a loop whose condition reads',
     move: 'Move it out of the loop',
@@ -79,6 +84,7 @@ const HOIST_PAST: Readonly<Record<UniformityViolation['via'], string>> = {
   branch: 'the branch',
   'short-circuit': 'the && or ||',
   conditional: 'the ?:',
+  'optional-chain': 'the ?.',
   loop: 'the loop',
   return: 'the return',
   'loop-return': 'the loop',
@@ -92,6 +98,11 @@ function unreachedReason(r: DerivativeRewriteReason): string {
   switch (r.kind) {
     case 'memory':
       return `its operand reads "${r.name}", which the branch writes`;
+    case 'host-write':
+      return (
+        `its operand reads "${r.name}", which a function the host supplies can write, and ` +
+        `such a call runs in between`
+      );
     case 'atomic':
       return 'its operand depends on an atomic operation';
     case 'subgroup':

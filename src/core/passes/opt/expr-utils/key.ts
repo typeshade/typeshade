@@ -1,5 +1,9 @@
 import type { Expr } from '../../../ir/index.js';
 import { typeKey } from '../../../ir/index.js';
+import { isBuiltinId } from '../../../builtin-ids.js';
+
+const isCallOfHidingFunction = (e: Expr & { op: 'call' }): boolean =>
+  e.declRef !== undefined && isBuiltinId(e.fn);
 
 // Why: the IR is immutable, so one node's key never changes. A pass that edited a node in
 // place would make this memo return a stale key.
@@ -35,7 +39,7 @@ function keyOfUncached(e: Expr): string {
     case 'unop':
       return `(-${keyOf(e.a)})`;
     case 'call':
-      return `${e.fn}(${e.args.map(keyOf).join(',')})`;
+      return `${isCallOfHidingFunction(e) ? '@' : ''}${e.fn}(${e.args.map(keyOf).join(',')})`;
     case 'construct':
       return `${typeKey(e.type)}{${e.args.map(keyOf).join(',')}}`;
     case 'member':

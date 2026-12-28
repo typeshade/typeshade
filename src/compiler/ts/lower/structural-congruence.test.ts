@@ -33,11 +33,15 @@ describe('a conversion takes an operand that is congruent by structure (change 0
   it.each([
     ['an arithmetic shift', 'u32', 'u32(g >> 1)', unproven('g', '>>', i32Edit), G >> 1],
     ['a quotient', 'u32', 'u32(g / 3)', unproven('g', '/', i32Edit), Math.trunc(G / 3)],
-    ['a max', 'u32', 'u32(max(g, 1))', unproven('g', 'max', i32Edit), Math.max(G, 1)],
   ])('refuses %s and takes its edit', (_name, type, value, sentence, expected) => {
     const source = (v: string) => program('', type, `${LOOP}return ${v};`);
     bothRefuse(source(value), 'TS8003', sentence);
     expect(valuesAt(source(value.replace('(g', '(i32(g)')))).toEqual(at(expected >>> 0));
+  });
+
+  it('refuses a max with no edit, since a round of the loop can pass i32 (#2815)', () => {
+    const source = program('', 'u32', `${LOOP}return u32(max(g, 1));`);
+    bothRefuse(source, 'TS8003', unproven('g', 'max'));
   });
 
   it('refuses a builtin that reads the sign, with no edit', () => {

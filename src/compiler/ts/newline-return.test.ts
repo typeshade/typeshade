@@ -54,6 +54,6 @@ export function f(): f32 {
   );
 }`);
     expect(result.diagnostics).toEqual([]);
-    expect(result.wgsl).toContain('return 0.024;');
+    expect(result.wgsl).toContain(`return ${String(Math.fround(0.024))};`);
   });
 });

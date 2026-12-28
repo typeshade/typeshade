@@ -13,6 +13,7 @@ import type { Expression, SourceFile } from 'typescript/ast';
 import { shiftAmountMessage } from '../../shift-amount.js';
 import type { BinOp, Stmt } from '../../../../core/ir/nodes.js';
 import { u32T } from '../../../../core/ir/types.js';
+import { retargetLength } from '../../length-read.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { LoweringScope, authorTypeText } from '../../context.js';
 import { finishAccessorWrite, lowerAccessorTarget, refuseReadonlyWrite } from '../class-access.js';
@@ -139,7 +140,7 @@ function lowerBitwiseAssignOpTo(
     if (!isShift && reportIntLitRange(value, right, want, sourceFile, diagnostics))
       return undefined;
   }
-  value = untypedIntegerAt(value, right, want);
+  value = retargetLength(untypedIntegerAt(value, right, want), want);
   const folded = foldNumericLit(
     abstractTreeOf(right)?.integerWritten === true ? (abstractLiteralOf(value) ?? value) : value,
   );

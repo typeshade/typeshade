@@ -1,10 +1,14 @@
 // The late rename of Proposal 0070 (C2): every declaration and every reference kind of the spelling
 // plan, on the IR, with no writer. Names come from the all-kinds factory and from hand-built IR.
 
+import { externVarsOf } from '../ir/host-functions.js';
 import { describe, expect, it } from 'bun:test';
 import type { ConstDecl, Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import { f32T, u32T, vec3fT } from '../ir/index.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
+import { emitModule } from '../backends/wgsl.js';
+import { packModule } from '../../compiler/ts/pack.js';
+import { bothTake } from '../../testing/both-halves.js';
 import { allKindsModule } from '../testing/all-kinds-module.js';
 import { planSpellings, unspellable, type TargetSpellings } from '../spelling-plan.js';
 import { spellModule } from './spell-names.js';
@@ -256,7 +260,7 @@ describe('spellModule: rules of the scope and the reference kinds', () => {
     const plan = planSpellings(m).wgsl;
     const out = spellModule(m, plan, 'wgsl');
     expect(out.vars![0]!.type).toEqual({ kind: 'struct', name: 'this_' });
-    expect(out.externs![0]!.type).toEqual({ kind: 'struct', name: 'this_' });
+    expect(externVarsOf(out)[0]!.type).toEqual({ kind: 'struct', name: 'this_' });
     expect(out.externs![0]!.name).toBe('host');
     expect(out.externs![0]!.spelling).toEqual({ wgsl: 'host_value' });
   });
@@ -297,7 +301,7 @@ describe('spellModule: rules of the scope and the reference kinds', () => {
           name: 'enum',
           params: [],
           ret: { kind: 'void' },
-          attrs: ['@compute', '@workgroup_size(class, template)'],
+          attrs: ['@compute @workgroup_size(class, template)'],
           workgroupSizeOverrides: [undefined, 'template', undefined],
           body: [],
         },
@@ -311,7 +315,7 @@ describe('spellModule: rules of the scope and the reference kinds', () => {
       elem: f32T,
       sizeOverride: 'template_',
     });
-    expect(fnNamed(out, 'enum_').attrs).toEqual(['@compute', '@workgroup_size(class_, template_)']);
+    expect(fnNamed(out, 'enum_').attrs).toEqual(['@compute @workgroup_size(class_, template_)']);
     expect(fnNamed(out, 'enum_').workgroupSizeOverrides).toEqual([
       undefined,
       'template',
@@ -397,5 +401,40 @@ describe('spellModule: identity, the authored module, and the refusals', () => {
     expect(() => spellModule(m, plan, 'wgsl')).toThrow(
       /collides with a declaration of the same name/,
     );
+  });
+});
+
+describe('a respelled name in @workgroup_size (issue #2820)', () => {
+  const entry = (declarations: string, size: string): string => `"use typeshade";
+${declarations}
+declare const out: storage<array<f32>, "read_write">;
+@compute([${size}]) export function cs(id: builtin<"global_invocation_id">): void { out[id.x] = f32(id.x); }`;
+
+  it('is the name that the WGSL declares, and the host keeps the authored one', () => {
+    const { module } = bothTake(
+      entry('const as: u32 = 8;\nconst active: override<u32> = 4;', 'as, active'),
+    ).result;
+    const wgsl = emitModule(module);
+    expect(wgsl).toContain('const as_: u32 = 8u;');
+    expect(wgsl).toContain('override active_: u32 = 4u;');
+    expect(wgsl).toContain('@compute @workgroup_size(as_, active_)');
+    const [cs] = packModule(module).entries;
+    expect(cs!.workgroupSize).toEqual([8, 4, 1]);
+    expect(cs!.workgroupSizeOverrides).toEqual([null, 'active', null]);
+  });
+
+  it('keeps apart two constants when one has the fresh spelling of the other', () => {
+    const { module } = bothTake(
+      entry('const as: u32 = 8;\nconst as_: u32 = 2;', 'as, as_, 4'),
+    ).result;
+    const wgsl = emitModule(module);
+    const as = /const (\w+): u32 = 8u;/.exec(wgsl)![1]!;
+    expect(as).not.toBe('as_');
+    expect(wgsl).toContain(`@workgroup_size(${as}, as_, 4)`);
+  });
+
+  it('is the same for the name of every kind of the all-kinds module', () => {
+    const wgsl = emitModule(allKindsModule({ override: 'active' }, 'compute'));
+    expect(wgsl).toContain('@compute @workgroup_size(2, active_)');
   });
 });

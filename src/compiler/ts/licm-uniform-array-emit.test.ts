@@ -123,6 +123,6 @@ export function fs(position: builtin<"position">): vec4 {
   return shade({ light: L0, lights: array(L0, L0, L0, L0) }, 3, position);
 }`);
     expect(glsl).not.toMatch(/Light\[4\] _licm/);
-    expect(glsl).toContain('lit(su.lights[(i % 4)], p)');
+    expect(glsl).toContain('lit(su_.lights[(i % 4)], p)');
   });
 });

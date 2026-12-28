@@ -11,12 +11,16 @@ import { stageOf } from '../../ir/index.js';
 import { collectFnRefs, emptyRefSet, typeStructNames } from '../../ir/collect-refs.js';
 import { eachExpr, eachStmtExpr } from '../../ir/visit.js';
 import { UnsupportedFeatureError } from '../../backend.js';
+import { EmitChoiceError } from '../../emit-choice-error.js';
 import { INTRINSIC_HELPERS } from '../../intrinsics.js';
+import { ldexpHelperDefs } from '../../intrinsics/bit-formats.js';
 import { BIT_HELPER_OF, bitHelperDefs } from '../glsl-bits.js';
 import { intDivHelper, intHelperDefs, intHelperUses, type IntHelperUse } from '../glsl-int.js';
 import { fragmentRequires, type FragmentDeclares } from '../../fragment.js';
+import { fnWrites } from '../../passes/effects.js';
 import { texturePairs } from '../../passes/texture-pairs.js';
-import { applyTextPlugins, withDeclaredFns } from '../../emit.js';
+import { withDeclaredFns } from '../../emit.js';
+import { applyTextPlugins } from '../../emit/plugins.js';
 import { wgslLayout } from '../../reflect/layout.js';
 import { glslDepthSampler, qualified, glslType } from './spelling.js';
 import { localLegalizationState, writtenFirst } from './local-zero.js';
@@ -24,12 +28,14 @@ import { topoSortStructs, topoSortFuncs } from './topo-sort.js';
 import { entryGlobals, isEntry, stageScope } from './stage-scope.js';
 import { structByName } from './entry-builtins.js';
 import { glslModuleVar, glslEs300Backend } from './backend.js';
+import { overrideLines, overridesAsMacros, readOverridesAsConstants } from './override-macros.js';
 import { isMovedLocal, movedLocalReached } from './moved-locals.js';
 import { assertHostBlockStructsAreNotShared } from './host-block-structs.js';
 import { spellingsOf } from '../../spelling-plan.js';
 import { isModuleOwnedStructUniform } from '../../spelling-uniform-blocks.js';
 import { emitGlslEntry } from './entry.js';
 import type { GlslEmitOptions } from './options.js';
+import { nameTable } from '../../name-table.js';
 
 function emitGlslUbo(
   b: BindingDecl,
@@ -73,16 +79,28 @@ export function assembleGlsl(
   stage: 'vertex' | 'fragment' | undefined,
   opts?: GlslEmitOptions,
   keepEntry?: string,
-  omitEntries?: boolean,
+  fragment?: { readonly omitEntries: boolean },
 ): GlslAssembly {
-  return withDeclaredFns(lowered, () =>
-    assembleGlslParts(extHeader, lowered, writtenBindings, stage, opts, keepEntry, omitEntries),
+  const { module, constantOf } =
+    fragment === undefined ? readOverridesAsConstants(lowered) : overridesAsMacros(lowered);
+  return withDeclaredFns(module, () =>
+    assembleGlslParts(
+      extHeader,
+      module,
+      constantOf,
+      writtenBindings,
+      stage,
+      opts,
+      keepEntry,
+      fragment?.omitEntries,
+    ),
   );
 }
 
 function assembleGlslParts(
   extHeader: string,
   lowered: ModuleDecl,
+  constantOf: ReadonlyMap<string, string>,
   writtenBindings: ReadonlyMap<string, string>,
   stage: 'vertex' | 'fragment' | undefined,
   opts?: GlslEmitOptions,
@@ -100,7 +118,7 @@ function assembleGlslParts(
       (keepEntry === undefined || f.name === keepEntry),
   );
   if (stage !== undefined && omitEntries !== true && entries.length > 1) {
-    throw new UnsupportedFeatureError(
+    throw new EmitChoiceError(
       `glsl-es300: the ${stage} stage has ${String(entries.length)} entries ` +
         `(${entries.map((f) => f.name).join(', ')}) and a GLSL ES 3.00 shader has one main(); ` +
         `name the one to emit with emitGlslStages's ${stage}Entry option`,
@@ -115,7 +133,7 @@ function assembleGlslParts(
     stage === undefined || !lowered.funcs.some(isEntry) ? [...helpers, ...entries] : entries;
   assertTextureSamplerPairs(lowered, pairRoots, writtenBindings);
 
-  const blockPlan = spellingsOf(lowered).glsl.uniformBlocks;
+  const { uniformBlocks: blockPlan, overrides: overridePlan } = spellingsOf(lowered).glsl;
   const moduleBlockOf = (b: BindingDecl): string | undefined => {
     const planned = blockPlan.get(writtenBindings.get(b.name) ?? b.name);
     return planned !== undefined && isModuleOwnedStructUniform(b) && planned.member === b.name
@@ -126,7 +144,13 @@ function assembleGlslParts(
   for (const b of lowered.bindings)
     if (b.type.kind === 'struct' && moduleBlockOf(b) === undefined)
       bindingStructNames.add(b.type.name);
-  assertHostBlockStructsAreNotShared(structs, lowered.bindings, moduleBlockOf);
+  assertHostBlockStructsAreNotShared(
+    structs,
+    lowered.bindings.filter(
+      (b) => b.owner === 'host' || scope === null || scope.bindings.has(b.name),
+    ),
+    moduleBlockOf,
+  );
 
   const samplerPrecisions = [
     ...new Set(
@@ -152,15 +176,20 @@ function assembleGlslParts(
   ];
   const parts: string[] = [];
 
-  // Why: the GLSL preprocessor's `#if` evaluates integer constant expressions only, so an override is a `#define` that a runtime `if` reads and the compiler folds.
+  const pins = nameTable(opts?.overrideValues);
+
+  // Why: the GLSL preprocessor's `#if` evaluates integer constant expressions only, so an override is a `#define` whose value a runtime `if` reads and the compiler folds.
+  const writtenOverrides = new Map([...overridePlan].map(([name, spelled]) => [spelled, name]));
   if (lowered.overrides?.length)
     parts.push(
       lowered.overrides
         .map((o) => {
-          const pinned = opts?.overrideValues?.[o.name];
-          return pinned !== undefined
-            ? `#define ${o.name} ${glslEs300Backend.literal(pinned, o.type)}`
-            : `#ifndef ${o.name}\n#define ${o.name} ${glslEs300Backend.literal(o.default, o.type)}\n#endif`;
+          const pinned = pins[writtenOverrides.get(o.name) ?? o.name];
+          const define =
+            pinned !== undefined
+              ? `#define ${o.name} ${glslEs300Backend.literal(pinned, o.type)}`
+              : `#ifndef ${o.name}\n#define ${o.name} ${glslEs300Backend.literal(o.default, o.type)}\n#endif`;
+          return overrideLines(o, define, constantOf);
         })
         .join('\n'),
     );
@@ -233,19 +262,22 @@ function assembleGlslParts(
 
   const helperRefs = emptyRefSet();
   for (const f of [...helpers, ...entries]) collectFnRefs(f, helperRefs);
-  const helperDefs = Object.entries(INTRINSIC_HELPERS)
-    .filter(([id]) => helperRefs.calls.has(id))
-    .map(([, h]) => h.def);
-  if (helperDefs.length) parts.push(helperDefs.join('\n\n'));
   const declared = new Set(lowered.funcs.map((f) => f.name));
+  const helperDefs = Object.entries(INTRINSIC_HELPERS)
+    .filter(([id]) => id !== 'ldexp' && helperRefs.calls.has(id) && !declared.has(id))
+    .map(([, h]) => h.def);
   const bitCalls: { fn: string; argType: ShaderType }[] = [];
+  const ldexpTypes: ShaderType[] = [];
   const seeBitCall = (e: Expr): void => {
-    if (e.op !== 'call' || !(e.fn in BIT_HELPER_OF) || declared.has(e.fn)) return;
-    if (e.args[0] !== undefined) bitCalls.push({ fn: e.fn, argType: e.args[0].type });
+    if (e.op !== 'call' || declared.has(e.fn) || e.args[0] === undefined) return;
+    if (e.fn === 'ldexp') ldexpTypes.push(e.args[0].type);
+    else if (e.fn in BIT_HELPER_OF) bitCalls.push({ fn: e.fn, argType: e.args[0].type });
   };
   for (const f of [...helpers, ...entries]) {
     for (const st of f.body) eachStmtExpr(st, (e) => eachExpr(e, seeBitCall));
   }
+  const formatDefs = [...helperDefs, ...ldexpHelperDefs(ldexpTypes)];
+  if (formatDefs.length) parts.push(formatDefs.join('\n\n'));
   const bitDefs = bitHelperDefs(bitCalls);
   if (bitDefs.length) parts.push(bitDefs.join('\n\n'));
   const intUses: IntHelperUse[] = [];
@@ -278,7 +310,10 @@ function assembleGlslParts(
     parts.push(ordered.map((f) => glslEs300Backend.emitFunc(f, opts?.parens)).join('\n\n'));
   if (entries.length && omitEntries !== true) {
     const globals = entryGlobals(lowered, scope);
-    parts.push(entries.map((f) => emitGlslEntry(f, structs, opts?.parens, globals)).join('\n\n'));
+    const writes = fnWrites(lowered);
+    parts.push(
+      entries.map((f) => emitGlslEntry(f, structs, writes, opts?.parens, globals)).join('\n\n'),
+    );
   }
 
   const spelled = parts.join('\n');
@@ -318,7 +353,7 @@ function assembleGlslParts(
       overrides: (lowered.overrides ?? []).map((o) => o.name),
       entryPoints: entries.map((f) => f.name),
     },
-    requires: fragmentRequires(lowered, helpers.concat(entries), 'glsl'),
+    requires: fragmentRequires(lowered, helpers.concat(entries)),
   };
 }
 

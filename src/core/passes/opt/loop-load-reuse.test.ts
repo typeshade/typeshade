@@ -111,6 +111,22 @@ describe('reuse a storage slice across a small loop nest', () => {
     }
   });
 
+  it('reuses the slice around a call that can discard and keeps each call (#2953)', () => {
+    const m = fixture(
+      'values[k] += input[r] * clip(f32(k));',
+      '6',
+      '3',
+      'function clip(x: f32): f32 { if (x > 50.) { discard; } return 1.; }',
+    );
+    const out = loopLoadReuse(m);
+    expect(hoists(out)).toHaveLength(3);
+    const nest = JSON.stringify(out.funcs.find((f) => f.name === 'f')!.body);
+    expect(nest.split('"fn":"clip"')).toHaveLength(4);
+    const cpu = compileModule(out);
+    cpu.setBinding('input', [1, 2, 3]);
+    expect(cpu.fns.f!(6)).toEqual([6, 6, 6, 6, 6, 6]);
+  });
+
   it('keeps reads within the enclosing guard', () => {
     const m = fixture(),
       f = m.funcs[0]!;

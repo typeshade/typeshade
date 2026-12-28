@@ -14,8 +14,8 @@ fn fs(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
   let acc_2 = (acc_1 + (step(0.25, band) * 0.25));
   let acc_3 = (acc_2 + (step(0.5, band) * 0.25));
   let acc_4 = (acc_3 + (step(0.75, band) * 0.25));
-  let acc_5 = (acc_4 * (1.0 - (abs((band - 0.3333333333333333)) * 0.5)));
-  let acc_6 = (acc_5 * (1.0 - (abs((band - 0.6666666666666666)) * 0.5)));
+  let acc_5 = (acc_4 * (1.0 - (abs((band - 0.3333333432674408)) * 0.5)));
+  let acc_6 = (acc_5 * (1.0 - (abs((band - 0.6666666865348816)) * 0.5)));
   let acc_7 = (acc_6 * (1.0 - (abs((band - 1.0)) * 0.5)));
   var tint: vec3<f32> = vec3<f32>(0.1, 0.2, 0.5);
   if ((r < 0.5)) {

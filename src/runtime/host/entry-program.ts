@@ -261,7 +261,7 @@ async function onGlProgram(
   checked: Checked,
   wg: readonly [number, number, number],
 ): Promise<void> {
-  const rt: GlRuntimeImpl = await glRuntimeOf(gl);
+  const rt: GlRuntimeImpl = await glRuntimeOf(gl, `${e.name}()`);
   const m = callManifestOf(e, 'webgl2');
   let byManifest = programs.get(rt);
   if (byManifest === undefined) programs.set(rt, (byManifest = new WeakMap()));

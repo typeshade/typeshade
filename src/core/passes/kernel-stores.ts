@@ -26,6 +26,7 @@ import { u32T } from '../ir/types.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { eachOperand } from './access.js';
 import { EFFECTFUL_INTRINSICS } from './effects.js';
+import { castOf } from '../ir/cast-of.js';
 
 const boolT: ShaderType = { kind: 'scalar', scalar: 'bool' };
 
@@ -328,12 +329,15 @@ export function guardKernelBody(f: Pick<FuncDecl, 'params' | 'body'>): Stmt[] {
   });
 }
 
+const namesDeclaration = (e: object): boolean => (e as { declRef?: unknown }).declRef !== undefined;
+
 /** Whether two expressions are the same expression, field by field, whatever the spans and the
  *  callee objects: the guard and its store read one index. */
 function sameIndex(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
   if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (namesDeclaration(a) !== namesDeclaration(b)) return false;
   const keys = (o: object): string[] =>
     Object.keys(o).filter((k) => k !== 'span' && k !== 'declRef');
   const [ka, kb] = [keys(a), keys(b)];
@@ -347,7 +351,7 @@ function sameIndex(a: unknown, b: unknown): boolean {
 
 /** The index the guard compares, through the `u32()` or the literal `asU32` made of it. */
 function guardedIndex(e: Expr): Expr {
-  return e.op === 'call' && e.fn === 'u32' && e.args.length === 1 ? e.args[0]! : e;
+  return e.op === 'call' && castOf(e) === 'u32' && e.args.length === 1 ? e.args[0]! : e;
 }
 
 /**

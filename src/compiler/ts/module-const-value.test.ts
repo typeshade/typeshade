@@ -4,7 +4,7 @@ import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
 import { typeKey } from '../../core/ir/types.js';
 import type { ConstDecl } from '../../core/ir/nodes.js';
-import { bothHalves, bothRefuse } from '../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 function editorAgrees(source: string): ReturnType<typeof compileTsSource> {
   const r = compileTsSource(source);
@@ -324,8 +324,8 @@ describe('what a module constant still is not', () => {
 });
 
 describe('a module constant that calls a math builtin', () => {
-  const SRC = `const K: f32 = sin(1.)
-const HALF: f32 = sin(1.) * 0.5 + cos(0.)
+  const SRC = `const K: f32 = sin(f32(1.))
+const HALF: f32 = sin(f32(1.)) * 0.5 + cos(f32(0.))
 const N: i32 = max(i32(4), 8)
 const UP: vec3 = normalize(vec3(1., 1., 0.))
 export function f(): f32 {
@@ -371,11 +371,35 @@ export function f(): f32 {
     );
   });
 
-  it('does not fold a transcendental into a JavaScript value', () => {
+  it('does not fold a transcendental of an f32 into a JavaScript value', () => {
     const r = compile(
-      '"use typeshade";\nconst K: f32 = sin(1.)\nexport function f(): f32 { return K }',
+      '"use typeshade";\nconst K: f32 = sin(f32(1.))\nexport function f(): f32 { return K }',
     );
     expect(r.wgsl).not.toContain('0.8414709848078965');
     expect(r.wgsl).toContain('sin(1.0)');
+  });
+
+  it('writes the JavaScript value of a transcendental over written numbers', () => {
+    const r = compile(
+      `"use typeshade";
+const K: f32 = sin(1.);
+const HALF: f32 = sin(1.) * 0.5 + cos(0.);
+export function f(): f32 { return K + HALF; }`,
+    );
+    expect(r.diagnostics).toEqual([]);
+    expect(r.wgsl).toContain('const K: f32 = 0.8414709848078965;');
+    expect(r.wgsl).toContain('const HALF: f32 = 1.4207354924039484;');
+  });
+});
+
+describe('an f32 conversion in a module constant that keeps its call (#2600, #2787)', () => {
+  it('keeps the arithmetic of the initializer for each target to compute', () => {
+    const { result } = bothTake(`"use typeshade";
+const K = i32(max(f32(16777216) + 1 - 16777216, 0.));
+const V = [f32(16777216) + 1 - 16777216, 1.];
+export function f(x: i32): f32 { switch (x) { case K: return V[0]!; default: return 7.; } }`);
+    expect(result.wgsl).toContain('const K: i32 = i32(max((16777217.0 - 16777216.0), 0.0));');
+    expect(result.wgsl).toContain('array<f32, 2>((16777217.0 - 16777216.0), 1.0)');
+    expect(result.wgsl).toContain('case 1:');
   });
 });

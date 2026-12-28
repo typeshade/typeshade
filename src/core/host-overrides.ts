@@ -1,6 +1,6 @@
 // Imported-entry specializations (0084). A variant is an entry object, so the existing
 // per-device pipeline cache and the fp64-flavor cache keep their usual ownership.
-import { copy, describe, type ComputeEntry, type GeneratedCpu } from './host-entry.js';
+import { describe, type ComputeEntry, type GeneratedCpu } from './host-entry.js';
 import {
   constantsOf,
   wgslConstants,
@@ -8,7 +8,13 @@ import {
   checkWorkgroupShape,
 } from './overrides.js';
 import { glslOverrideNames, pinOverrides } from './gl-overrides.js';
-import type { CpuValue } from './cpu-runtime.js';
+import {
+  checkWorkgroupMemory,
+  cpuOverrideValues,
+  resizesWorkgroupMemory,
+  specializedZeros,
+  workgroupBytes,
+} from './workgroup-memory.js';
 
 const variants = /*#__PURE__*/ new WeakMap<ComputeEntry, Map<string, ComputeEntry>>();
 const cpus = /*#__PURE__*/ new WeakMap<ComputeEntry, { cpu: GeneratedCpu; entry: ComputeEntry }>();
@@ -50,12 +56,7 @@ export function specializeEntry(e: ComputeEntry, options: unknown): ComputeEntry
       wg,
     );
     const changed = wg.some((n, i) => n !== e.wg[i]);
-    const resized = (e.workgroupVars ?? []).some(
-      (w) =>
-        w.override !== undefined &&
-        constants.values[w.override] !== undefined &&
-        constants.values[w.override] !== (e.workgroupZero[w.name] as readonly CpuValue[]).length,
-    );
+    const resized = resizesWorkgroupMemory({ ...e, overrideValues: constants.values });
     v = {
       ...e,
       wg,
@@ -84,29 +85,6 @@ export function specializeEntry(e: ComputeEntry, options: unknown): ComputeEntry
   return v;
 }
 
-function lengthOf(e: ComputeEntry, name: string, override: string): number {
-  const n = e.overrideValues?.[override] ?? (e.workgroupZero[name] as readonly CpuValue[]).length;
-  if (!Number.isInteger(n) || n < 1)
-    throw new TypeError(
-      `${e.name}(): workgroup-array override "${override}" must be a positive integer; got ${n}.`,
-    );
-  return n;
-}
-
-/** WebGPU counts each workgroup allocation rounded up to 16 bytes. */
-function workgroupBytes(e: ComputeEntry): number {
-  let total = 0;
-  for (const v of e.workgroupVars ?? []) {
-    const bytes =
-      v.override === undefined
-        ? v.size
-        : (v.size / (e.workgroupZero[v.name] as readonly CpuValue[]).length) *
-          lengthOf(e, v.name, v.override);
-    total += Math.ceil(bytes / 16) * 16;
-  }
-  return total;
-}
-
 /** Apply an owner's actual limits before buffer uploads or pipeline creation. The CPU tier
  *  uses WebGPU's portable minima, which also bounds allocation of specialized zero arrays. */
 export function checkEntryLimits(
@@ -114,12 +92,7 @@ export function checkEntryLimits(
   limits: Readonly<Record<string, number>> = {},
 ): void {
   checkWorkgroupShape(limits, e, e.wg);
-  const bytes = workgroupBytes(e),
-    most = limits['maxComputeWorkgroupStorageSize'] ?? 16384;
-  if (bytes > most)
-    throw new TypeError(
-      `${e.name}(): workgroup storage needs ${bytes} bytes; this device allows ${most}.`,
-    );
+  checkWorkgroupMemory(e, limits);
 }
 
 /** Select pre-generated CPU closures and resize reachable workgroup zeros only on the CPU
@@ -135,16 +108,10 @@ export function cpuSpecialization(
       throw new TypeError(
         `${e.name}(): this host module has no generated CPU override factory; rebuild it with this compiler.`,
       );
-    const values: Record<string, number | boolean> = { ...e.overrideValues };
-    for (const o of e.overrides ?? [])
-      if (o.type === 'bool' && Object.hasOwn(values, o.name)) values[o.name] = values[o.name] !== 0;
-    const zero = { ...e.workgroupZero };
-    for (const w of e.workgroupVars ?? [])
-      if (w.override !== undefined)
-        zero[w.name] = Array.from({ length: lengthOf(e, w.name, w.override) }, () =>
-          copy((e.workgroupZero[w.name] as readonly CpuValue[])[0]!),
-        ) as CpuValue;
-    v = { cpu: cpu.specialize(values), entry: { ...e, workgroupZero: zero } };
+    v = {
+      cpu: cpu.specialize(cpuOverrideValues(e.overrides, e.overrideValues)),
+      entry: { ...e, workgroupZero: specializedZeros(e) },
+    };
     cpus.set(e, v);
   }
   return v;

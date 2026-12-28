@@ -474,7 +474,7 @@ export function run(k: f32): f32 {
 }`),
       ),
     ).toBe(
-      `${F.UNSUPPORTED} "vs.indexOf" compares each element with "===", which ECMAScript reads as the same object for a vec2. It looks for an f32, i32, u32 or bool here: for any other element write "vs.findIndex((x) => …)".`,
+      `${F.UNSUPPORTED} "vs.indexOf" compares each element with "===", which ECMAScript reads as the same object for a vec2. It looks for an f32, f64, i32, u32 or bool here: for any other element write "vs.findIndex((x) => …)".`,
     );
     expect(only(XS('return f32(xs.indexOf(k, 1));'))).toBe(
       `${F.ARITY_MISMATCH} "xs.indexOf" takes one argument here, the value. The index to start or stop at is not taken in this version: write the loop, "for (let i = start; i < end; i++) { … }".`,

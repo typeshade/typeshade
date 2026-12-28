@@ -1,9 +1,9 @@
 import type { DocTexts } from '../../types.js';
 
 export const TRIGONOMETRY_TEXTS: DocTexts = {
-  sin: 'Returns the sine of `x` (in radians), componentwise over vectors. Also accepts `f64` operands.',
-  cos: 'Returns the cosine of `x` (in radians), componentwise over vectors. Also accepts `f64` operands.',
-  tan: 'Returns the tangent of `x` (in radians), componentwise over vectors. Accepts `f32` and integer scalar/vector operands only.',
+  sin: 'Returns the sine of `x` (in radians), componentwise over vectors.',
+  cos: 'Returns the cosine of `x` (in radians), componentwise over vectors.',
+  tan: 'Returns the tangent of `x` (in radians), componentwise over vectors.',
   asin: 'Returns the arcsine of `x` (in radians), componentwise over vectors. The domain is `[-1, 1]`. Outside it the GPU result is undefined, and the CPU oracle returns NaN.',
   acos: 'Returns the arccosine of `x` (in radians), componentwise over vectors. The domain is `[-1, 1]`. Outside it the GPU result is undefined, and the CPU oracle returns NaN.',
   atan: 'Returns the arctangent of `x` (in radians), componentwise over vectors.',

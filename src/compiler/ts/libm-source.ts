@@ -1,3 +1,4 @@
+import { externPartOf } from './host-functions/registry.js';
 import type { ModuleDecl } from '../../core/ir/nodes.js';
 import { compileTsSource } from './source-file.js';
 import { withInternalOps } from './internal-ops.js';
@@ -17,6 +18,7 @@ export function compileLibmSource(source: string, fileName: string): LibmCompile
       structs: emittedStructDecls(r.structs),
       bindings: [...r.bindings],
       funcs: [...r.funcs],
+      ...externPartOf(r),
     },
     diagnostics: r.diagnostics,
   };

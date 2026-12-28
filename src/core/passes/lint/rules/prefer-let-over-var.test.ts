@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'bun:test';
 import { lint, applyFixes } from '../engine.js';
 import { module, fn, f32T, f32 } from '../../../ir/index.js';
+import { bothTake } from '../../../../testing/both-halves.js';
 import { emitFunc } from '../../../backends/wgsl.js';
 import { preferLetOverVar } from './prefer-let-over-var.js';
 
@@ -42,6 +43,14 @@ describe('prefer-let-over-var', () => {
       ],
     });
     expect(ids(m)).not.toContain('prefer-let-over-var');
+  });
+
+  it('does not flag or rewrite a var that a call takes by reference', () => {
+    const { result } = bothTake(`"use typeshade";
+export function t(x: f32): f32 { let k = x; const h = (): void => { k += 1.; }; h(); return k; }
+`);
+    expect(ids(result.module)).not.toContain('prefer-let-over-var');
+    expect(applyFixes(result.module, [preferLetOverVar]).applied).toEqual([]);
   });
 
   it('a clean fn with no var declarations is silent', () => {

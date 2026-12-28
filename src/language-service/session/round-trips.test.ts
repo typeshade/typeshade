@@ -21,6 +21,33 @@ describe('the round trips of a diagnostics request', () => {
     expect(requestsOf(() => service.getDiagnostics('/w/a.shade.ts'))).toBe(0);
   });
 
+  it.each([
+    ['refuses', 'export function f(): i32 { return zzz; }', 'zzz'],
+    [
+      'refuses with an import that the projection rewrites',
+      'import { lit } from "./a.shade.ts";\nexport const x = zzz;',
+      'zzz',
+    ],
+  ])('keep the analysis of a file that the compiler %s', (_, body, name) => {
+    const service = createTypeshadeLanguageService();
+    const uri = '/w/b.shade.ts';
+    const text = `"use typeshade";\n${body}\n`;
+    service.openDocument(
+      '/w/a.shade.ts',
+      '"use typeshade";\nexport function lit(a: vec2<f32>): f32 { return a.x; }\n',
+    );
+    service.openDocument(uri, text);
+    try {
+      const first = service.getDiagnostics(uri);
+      expect(first.map((d) => d.source)).toContain('typeshade');
+      expect(first.some((d) => d.message.includes(name))).toBe(true);
+      expect(requestsOf(() => expect(service.getDiagnostics(uri)).toEqual(first))).toBe(0);
+    } finally {
+      service.closeDocument(uri);
+      service.closeDocument('/w/a.shade.ts');
+    }
+  });
+
   it('read both lists of TypeScript diagnostics in one batch', () => {
     const service = createTypeshadeLanguageService();
     service.openDocument('/w/a.shade.ts', SHADER);

@@ -9,6 +9,8 @@ import { isOnlyAtOptions } from '../options-object/only-at-options.js';
 import type { CollectionState } from './collection-state.js';
 import { isMixinDeclaration, returnedClass } from '../mixins.js';
 import { refuseNamespaceStatement } from '../namespaces.js';
+import { isCollidingName } from '../type-map/refused-types.js';
+import { isUnaddedVector, writesValuelessMember } from './unadded-vector.js';
 import {
   checkUnreachableCandidate,
   collectSignatureStruct,
@@ -45,7 +47,7 @@ function collectCandidateStatement(
     refuseGenericCandidate(state, stmt, candidate, walk.refusedGenerics);
     return;
   }
-  if (!walk.reachable.has(candidate.name)) {
+  if (!walk.reachable.has(candidate.name) && !writesValuelessMember(stmt)) {
     checkUnreachableCandidate(state, stmt, candidate);
     return;
   }
@@ -60,6 +62,10 @@ export function collectStatements(state: CollectionState, walk: StatementWalk): 
       continue;
     }
     const candidate = candidateOf(stmt);
+    const declared = candidate?.name ?? (isClassDeclaration(stmt) ? stmt.name?.text : undefined);
+    if (prefix === '' && declared !== undefined && isCollidingName(state.sourceFile, declared))
+      continue;
+    if (prefix === '' && isUnaddedVector(state.sourceFile, stmt)) continue;
     if (candidate) {
       collectCandidateStatement(state, stmt, prefix, candidate, walk);
       continue;

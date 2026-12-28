@@ -7,5 +7,6 @@
   "debug": ["core", "compiler"],
   "algorithms": ["core", "runtime"],
   "random": ["core", "runtime"],
-  "cli": ["core", "compiler", "language-service", "runtime"]
+  "cli": ["core", "compiler", "language-service", "runtime"],
+  "mcp": ["core", "compiler", "language-service", "debug"]
 }

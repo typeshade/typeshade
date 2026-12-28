@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
 import { hostFace } from '../compiler/ts/host-face.js';
+import { emitModuleAt } from './backends/wgsl.js';
 import { fusedFor, type Fused } from './fuse-entry.js';
 import type { FuseLoop, KernelFace } from './host-kernel.js';
 
@@ -115,6 +116,32 @@ describe('the names a fused entry makes', () => {
     const names = f.module.funcs.map((x) => x.name);
     expect(new Set(names).size).toBe(names.length);
     expect(names).toContain('fused_fsum_fold');
+  });
+
+  it('renames the helper two files declare, and no conversion of its name', () => {
+    const entryOf = (name: string): string => {
+      const member = (by: string, file: string): KernelFace =>
+        facesOf(
+          `"use typeshade";
+function ${name}(x: f32): f32 { return x * ${by}; }
+export function scaled(out: array<f32>, x: array<f32>): void {
+  for (let i = 0; i < out.length; i++) { out[i] = ${name}(x[i]) + i * 0.5; }
+}
+`,
+          file,
+        ).get('scaled')!;
+      const { module } = built(
+        fusedFor([
+          { k: member('2.', '/app/one.shade.ts'), slots: [0, 1] },
+          { k: member('3.', '/app/two.shade.ts'), slots: [2, 1] },
+        ]),
+      );
+      return emitModuleAt(module, 'O0');
+    };
+    const plain = entryOf('q');
+    expect(plain).toMatch(/fn _\w+_q\(x: f32\)/);
+    expect(plain).toMatch(/[^\w]f32\(/);
+    expect(entryOf('f32').replaceAll('f32_(', 'q(').replaceAll('_f32(', '_q(')).toBe(plain);
   });
 
   it('declares no struct of a member beside the merged uniform', () => {

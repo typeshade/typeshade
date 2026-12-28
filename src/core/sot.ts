@@ -1059,9 +1059,9 @@ type MutableView<V> = {
  *  The host has one obligation the DSL cannot check for it: give that data texture the
  *  internal format matching the element. `array<u32>` and `array<vecN<u32>>` become a
  *  `usampler2D` and want R32UI, `array<i32>` and `array<vecN<i32>>` an `isampler2D` and want
- *  R32I, and the float case wants R32F. A vector element takes its std430 lanes. A struct
- *  element wants R32F when its fields are all floats and R32UI when it has a `u32` or `i32`
- *  field, its float fields read back through `uintBitsToFloat`. A texture whose format
+ *  R32I, and floats and doubles want R32F. A vector takes its std430 lanes, an `f64` two. A
+ *  struct wants R32F when its fields are all floats or doubles and R32UI when it has a `u32` or
+ *  `i32` field, its floats read back through `uintBitsToFloat`. A texture whose format
  *  disagrees with its sampler type is merely incomplete, which raises nothing: `texelFetch` on
  *  it returns zero. Read the format off `reflect(m)`, whose per-binding `glslDataTexture`
  *  reports it.

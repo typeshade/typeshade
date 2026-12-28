@@ -43,6 +43,7 @@ import type { WrittenInteger } from '../abstract-const/written-readings.js';
 import { hasNoWrittenResult, hasNoWrittenType } from '../written-annotation.js';
 import { structOfLowered } from './written-lowered.js';
 import { declaredNamed, structShape } from './written-members.js';
+import { constructorCallee } from '../abstract-const/constructor-callee.js';
 
 export type WrittenShape =
   | { readonly kind: 'scalar'; readonly type: WrittenInteger }
@@ -195,8 +196,9 @@ export function shapeOfValue(node: Expression | undefined, depth = 0): WrittenSh
   if (isCallExpression(node) && isIdentifier(node.expression)) {
     const callee = node.expression.text;
     const first = node.typeArguments?.[0];
-    if (callee === 'u32' || callee === 'i32') return scalarShape(callee);
-    if (callee === 'array') {
+    const made = constructorCallee(node);
+    if (made === 'u32' || made === 'i32') return scalarShape(made);
+    if (made === 'array') {
       return arrayShape(shapeOfType(first) ?? node.arguments.map(of).find((s) => s !== undefined));
     }
     return RESOURCES.has(callee) ? shapeOfType(first) : undefined;

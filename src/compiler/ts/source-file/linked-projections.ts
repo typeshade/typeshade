@@ -1,4 +1,5 @@
 import { projectedAnnotationStarts } from '../abstract-const.js';
+import type { ProjectedInsertions } from '../abstract-const/projected-readers.js';
 import type { Node, SourceFile, TypeNode } from 'typescript/ast';
 import { isTypeNode } from 'typescript/ast/is';
 import type { LinkedProgram } from '../link/types.js';
@@ -9,7 +10,7 @@ export function linkedProjectionOf(
   sourceFile: SourceFile,
   entry: SourceFile,
   linked: LinkedProgram,
-  projected: ((fileName: string) => readonly number[] | undefined) | undefined,
+  projected: ProjectedInsertions | undefined,
 ): ProjectedAnnotations | undefined {
   const entryName = normalizeSourcePath(entry.fileName);
   const startsOf = new Map<string, ReadonlySet<number> | undefined>();
@@ -17,7 +18,7 @@ export function linkedProjectionOf(
     const name = normalizeSourcePath(fileName);
     if (!startsOf.has(name)) {
       const own = name === entryName ? projectedAnnotationStarts(entry) : undefined;
-      const read = own ?? projected?.(name);
+      const read = own ?? projected?.(name)?.starts;
       startsOf.set(name, read === undefined ? undefined : new Set(read));
     }
     return startsOf.get(name);

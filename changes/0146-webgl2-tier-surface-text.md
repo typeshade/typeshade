@@ -516,7 +516,7 @@ review` and `doorstop clear`. This section changes no code and no rule.
    Rule 11.11 puts the refusals in two groups, so the sentence no longer agreed with the rule. It
    now says that the `TypeError` names what the WebGL2 tier does not support yet, or what only
    WebGPU has (Rule 11.11). Disposition: closed, since the surface follows the rule.
-4. [fact] `scripts/bundle-budget.json`: the split total of `typeshade/runtime` changes from 180784
+4. [fact] `scripts/bundle-budget.json`: the split total of `typeshade/runtime` changes from 180784 <!-- doc-refs: skip — the budget file is gone since 2026-12-24 (OD-18) -->
    to 180803, the measured value. The longer refusal text in `src/core/gl-compute.ts` adds the
    bytes. The patch's change to `typeshade/emit` is dropped: emit measures 124610 and passes.
 5. [open] §67 says "does not support a storage binding in a draw yet (OD-11)", as the table

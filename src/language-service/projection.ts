@@ -7,7 +7,6 @@ import type {
   FunctionDeclaration,
   FunctionExpression,
   GetAccessorDeclaration,
-  Identifier,
   MethodDeclaration,
   Node,
   PropertyAccessExpression,
@@ -19,7 +18,6 @@ import {
   isCallExpression,
   isClassLikeDeclaration,
   isDecorator,
-  isForStatement,
   isFunctionDeclaration,
   isFunctionExpression,
   isFunctionLike,
@@ -27,67 +25,58 @@ import {
   isIdentifier,
   isMethodDeclaration,
   isReturnStatement,
-  isVariableDeclaration,
 } from 'typescript/ast/is';
 import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import type { ShaderType } from '../core/ir/types.js';
-import { compileTsProgram, type CompileTsSourceResult } from '../compiler/ts/source-file.js';
 import type { ImportHooks } from '../compiler/ts/link.js';
 import { inferredReturnAt } from '../compiler/ts/symbols.js';
 import { authorTypeText } from '../compiler/ts/context.js';
 import { clampPosition } from './positions.js';
 import type { TypeshadePosition } from './types.js';
-import { optionalInner } from '../compiler/ts/optional.js';
-import { ambientSpelling, sizedArraySpelling } from './projection/spelling.js';
+import { ambientSpelling, memberSpelling, sizedArraySpelling } from './projection/spelling.js';
 import {
   fieldCandidates,
   listCandidates,
   logicalBitwiseOperations,
+  operatorCandidates,
   reduceCandidates,
 } from './projection/candidates.js';
 import { hasOperator } from './projection/erasing-operators.js';
+import { analyseWritten, type ownSentences } from './projection/written-analysis.js';
+import type { LiteralInsertion } from './projection/inserted-text.js';
+import { computedLengthForms, lengthInsertions } from './projection/computed-length.js';
+import { lengthNameInsertions, lengthNames } from './projection/length-names.js';
 
 export interface Insertion {
   readonly at: number;
   readonly text: string;
+  readonly leads?: boolean;
+  readonly repeats?: number;
+  readonly literal?: LiteralInsertion;
 }
 
-function memberSpelling(type: ShaderType): string | undefined {
-  if (type.kind === 'scalar') return type.scalar === 'bool' ? undefined : type.scalar;
-  if (type.kind === 'f64') return 'f64';
-  const inner = optionalInner(type);
-  if (inner !== undefined) {
-    const spelled = memberSpelling(inner);
-    return spelled === undefined ? undefined : `${spelled} | undefined`;
-  }
-  return ambientSpelling(type);
-}
-
-export function planInsertions(text: string, fileName: string, imports?: ImportHooks): Insertion[] {
+export function planInsertions(
+  text: string,
+  fileName: string,
+  imports?: ImportHooks,
+  analyse = () => analyseWritten(text, fileName, imports),
+): Insertion[] {
   const syntax = parseSourceFile(fileName, text);
   if (
-    candidates(syntax).length === 0 &&
+    operatorCandidates(syntax).length === 0 &&
     functionCandidates(syntax).length === 0 &&
     fieldCandidates(syntax).length === 0 &&
     reduceCandidates(syntax).length === 0 &&
     logicalBitwiseOperations(syntax).length === 0 &&
-    listCandidates(syntax).length === 0
+    listCandidates(syntax).length === 0 &&
+    computedLengthForms(syntax).length === 0 &&
+    lengthNames(syntax).length === 0
   ) {
     return [];
   }
-  let analysis: CompileTsSourceResult;
-  let tree: SourceFile;
-  try {
-    ({ result: analysis, sourceFile: tree } = compileTsProgram(text, {
-      fileName,
-      requireDirective: true,
-      emit: false,
-      ...imports,
-    }));
-  } catch {
-    return [];
-  }
-  if (!analysis.hasDirective) return [];
+  const compiled = analyse();
+  if (!compiled?.result.hasDirective) return [];
+  const { result: analysis, sourceFile: tree } = compiled;
   const byNameStart = new Map<number, ShaderType>();
   for (const symbol of analysis.symbols) {
     if (symbol.kind === 'local' || symbol.kind === 'const')
@@ -107,7 +96,7 @@ export function planInsertions(text: string, fileName: string, imports?: ImportH
         : memberSpelling(type);
     if (spelled !== undefined) out.push({ at: name.getEnd(), text: `: ${spelled}` });
   }
-  for (const name of candidates(tree)) {
+  for (const name of operatorCandidates(tree)) {
     const type = byNameStart.get(name.getStart(tree));
     const spelled = type === undefined ? undefined : ambientSpelling(type);
     if (spelled !== undefined) out.push({ at: name.getEnd(), text: `: ${spelled}` });
@@ -140,12 +129,15 @@ export function planInsertions(text: string, fileName: string, imports?: ImportH
   const lowered = new Map(analysis.expressions.map((e) => [`${e.start}:${e.length}`, e.type]));
   const typeOf = (node: Node): ShaderType | undefined =>
     lowered.get(`${node.getStart(sf)}:${node.getWidth(sf)}`) ?? undefined;
+  const declaredType = (name: Node): ShaderType | undefined =>
+    byNameStart.get(name.getStart(sf)) ?? fieldTypes.get(name.getStart(sf));
+  out.push(...lengthInsertions(sf, typeOf, declaredType), ...lengthNameInsertions(sf));
   for (const call of reduceCandidates(sf)) {
     const type = typeOf(call);
     const spelled = type === undefined ? undefined : memberSpelling(type);
     if (spelled === undefined) continue;
     const receiver = typeOf((call.expression as PropertyAccessExpression).expression);
-    const size = receiver?.kind === 'array' ? receiver.size : undefined;
+    const size = receiver?.kind === 'array' && !receiver.sizeOverride ? receiver.size : undefined;
     const args = size === undefined ? spelled : `${spelled}, ${String(size)}`;
     out.push({ at: call.expression.getEnd(), text: `<${args}>` });
   }
@@ -220,25 +212,6 @@ function functionCandidates(sourceFile: SourceFile): FunctionCandidate[] {
   return out;
 }
 
-function candidates(sourceFile: SourceFile): Identifier[] {
-  const out: Identifier[] = [];
-  const visit = (node: Node): void => {
-    if (
-      isVariableDeclaration(node) &&
-      isIdentifier(node.name) &&
-      node.type === undefined &&
-      node.initializer !== undefined &&
-      !isForStatement(node.parent.parent) &&
-      hasOperator(node.initializer)
-    ) {
-      out.push(node.name);
-    }
-    node.forEachChild(visit);
-  };
-  visit(sourceFile);
-  return out;
-}
-
 export class Projection {
   readonly projected: string;
   private readonly originalFile: SourceFile;
@@ -247,6 +220,7 @@ export class Projection {
   constructor(
     readonly original: string,
     readonly insertions: readonly Insertion[],
+    readonly writtenSentences: () => ReturnType<typeof ownSentences> = () => [],
   ) {
     let out = '';
     let from = 0;
@@ -280,7 +254,7 @@ export class Projection {
     let shift = 0;
     for (const insertion of this.insertions) {
       if (insertion.at > offset) break;
-      if (insertion.at < offset || insertion.text.startsWith('(')) {
+      if (insertion.at < offset || insertion.leads === true || insertion.text.startsWith('(')) {
         shift += insertion.text.length;
       }
     }
@@ -292,7 +266,9 @@ export class Projection {
     for (const insertion of this.insertions) {
       const start = insertion.at + shift;
       if (offset <= start) break;
-      if (offset < start + insertion.text.length) return insertion.at;
+      const inside = offset - start;
+      if (inside < insertion.text.length)
+        return insertion.at + (inside <= (insertion.repeats ?? 0) ? inside : 0);
       shift += insertion.text.length;
     }
     return offset - shift;

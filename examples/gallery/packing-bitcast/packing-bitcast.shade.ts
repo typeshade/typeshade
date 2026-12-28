@@ -8,7 +8,7 @@
 // ids and the two bitcast ids since the registry was written, and nothing on this surface could
 // name them. GLSL ES 3.00 spells six of the pack ids natively under other names
 // (`packHalf2x16`, `packUnorm2x16`, `packSnorm2x16` and their inverses) and has neither the 4x8
-// pair (ES 3.10) nor `quantizeToF16` at all, so those three are hand-inlined; the compile gate
+// pair (ES 3.10) nor `quantizeToF16` at all, so a helper computes each; the compile gate
 // runs both targets, so the two spellings have to agree about the picture.
 //
 // The colour is built by round-tripping through each packing, which is the only honest way to
@@ -43,10 +43,9 @@ export function fs(v: VsOut): vec4 {
   bands[1] = steps.y;
 
   // Two channels through the 8-bit round trip: unorm keeps [0, 1], snorm keeps [-1, 1], and
-  // both put component 0 in the LOW byte. Each packed word is BOUND before it is unpacked,
-  // rather than nested: GLSL ES 3.00 has neither 4x8 form, so the backend inlines the
-  // arithmetic, and an inline that re-reads its argument four times re-reads a nested call
-  // four times too. One `const` is the difference between a line and sixteen copies of one.
+  // both put component 0 in the LOW byte. GLSL ES 3.00 has
+  // neither 4x8 form, so the backend calls a helper that takes the value, and a nested call
+  // would run once too. Each packed word has a name because the picture reads better so.
   //
   // Not named `unorm`/`snorm`: both are WGSL reserved words, and an author-written local is not
   // renamed on the WGSL side the way `half` below is on the GLSL side, so Tint would refuse the

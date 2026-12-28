@@ -24,6 +24,7 @@ import {
   isForStatement,
   isFunctionDeclaration,
   isFunctionLike,
+  isGetAccessorDeclaration,
   isIdentifier,
   isImportDeclaration,
   isInterfaceDeclaration,
@@ -44,6 +45,8 @@ import {
 } from 'typescript/ast/is';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { refusalWithin } from './semantic.js';
+import { refusedTypesOf } from './type-map/refused-types.js';
+import { writesRefusedType } from './type-map.js';
 import { heritageTarget } from './syntax/heritage-target.js';
 import { isCodeSignature } from './syntax/code-signature.js';
 
@@ -209,6 +212,7 @@ function typeRefused(
   diagnostics: readonly TsCompilerDiagnostic[],
   seen: Set<string> = new Set(),
 ): boolean {
+  if (refusedTypesOf(sourceFile)?.has(name) === true) return true;
   if (seen.has(name)) return false;
   seen.add(name);
   return sourceFile.statements.some(
@@ -303,6 +307,25 @@ export function staticFieldRefused(
   };
   walk(sourceFile.statements, '');
   return found;
+}
+
+export function memberTypeRefused(
+  owners: readonly string[],
+  member: string,
+  sourceFile: SourceFile,
+): boolean {
+  return sourceFile.statements.some(
+    (s) =>
+      isClassDeclaration(s) &&
+      owners.includes(s.name?.text ?? '') &&
+      s.members.some(
+        (m) =>
+          (isPropertyDeclaration(m) || isGetAccessorDeclaration(m)) &&
+          m.name.getText(sourceFile) === member &&
+          m.type !== undefined &&
+          writesRefusedType(m.type, sourceFile),
+      ),
+  );
 }
 
 export function unknownNameAlreadyReported(

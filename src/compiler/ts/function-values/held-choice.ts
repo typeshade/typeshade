@@ -179,7 +179,9 @@ function leafValue(leaf: Leaf, names: readonly string[], body: MadeBody): Expr |
   if (decl === undefined) return undefined;
   const leading = captureArguments(decl, name, leaf.node, sourceFile, scope, diagnostics);
   if (leading === undefined) return undefined;
-  if (refuseCopiedPlaces(decl, leading.length, args, leaf.node, name, sourceFile, diagnostics)) {
+  if (
+    refuseCopiedPlaces(decl, leading.length, args, leaf.node, name, sourceFile, scope, diagnostics)
+  ) {
     return undefined;
   }
   return lowerUserCall(leaf.node, decl, sourceFile, scope, diagnostics, {

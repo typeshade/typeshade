@@ -25,15 +25,24 @@
 // on real Tint + ANGLE by playground/e2e/_emit-obfuscate-gate.spec.ts.
 
 import type { EmitPlugin } from './core/emit.js';
-import { mangleModule } from './core/passes/mangle.js';
-import { minifyShaderText, type MinifyOptions } from './core/emit-minify.js';
-import { aliasShaderTypes } from './core/emit-alias.js';
+import type { ModuleDecl } from './core/ir/index.js';
+import { manglePlugin } from './core/emit-mangle-plugin.js';
+import { dropUnreadConstants, dropUnreadStructs } from './core/passes/drop-unread-constants.js';
+import type { MinifyOptions } from './core/emit-minify.js';
+import { minifyPlugin } from './core/emit-minify-plugin.js';
+import { aliasSparing } from './core/emit-alias.js';
+import { hostNameOf } from './core/host-spelling.js';
 import { pruneRedundantPrototypes } from './core/emit-prune.js';
 import {
   forceInline as inlineModule,
   type InlineOpaque,
   type InlineDecision,
 } from './core/passes/force-inline.js';
+import type { DeclaringPlugin } from './core/emit/plugins.js';
+import { settleConstExprs } from './core/passes/const-expr.js';
+import { autoVars, constFold } from './core/passes/opt/index.js';
+import { foldInlinedStructs } from './core/passes/opt/fold-inlined-structs.js';
+import { smoothstepEqualEdges } from './core/backends/smoothstep-helper.js';
 
 export type { EmitPlugin, EmitOptions } from './core/emit.js';
 export { minifyShaderText, type MinifyOptions } from './core/emit-minify.js';
@@ -46,8 +55,8 @@ export type { InlineOpaque, InlineDecision } from './core/passes/force-inline.js
 /** Identifier-mangling plugin: renames the authored vocabulary to short names, and returns
  *  the mapping so a production driver log can be read back.
  *
- *  It renames helper function names, plain struct names, module constants including the
- *  injected `df64_` emulation library, the params of ordinary helpers, and every local. Names
+ *  It renames helper function names including the injected `df64_` emulation library, module
+ *  constants, the params of ordinary helpers, and every local. Names
  *  come from a bijective base-52 pool, `a`, `b`, through `Z`, then `aa`. One pool names the
  *  module scope, and a fresh pool names each function's own scope, so the short end of the
  *  alphabet is reused in every function instead of the counter climbing. That reuse is where
@@ -63,11 +72,15 @@ export type { InlineOpaque, InlineDecision } from './core/passes/force-inline.js
  *    from its return struct's field name, in a separate emit call, so renaming one side links
  *    to nothing. Helper params have no such reader and are renamed;
  *  - binding names, the fp64 guard binding included, which hosts resolve by name;
- *  - binding-struct names, which are the GLSL uniform block tags;
+ *  - struct names, since {@link reflect} gives a host each struct of the module by name, and one
+ *    can be a GLSL uniform block tag;
  *  - struct field names, which std140 packing and the vertex-to-fragment varying link both
  *    read by name.
  *
- *  So a host driven by {@link reflect} binds unchanged.
+ *  So a host driven by {@link reflect} binds unchanged. The name of a struct that only the
+ *  shader's own functions use is therefore readable in the shipped text too. So is the name of a
+ *  helper function, a constant or a local that made the compiler respell a name of the host, as a
+ *  function `uv` beside an entry parameter `uv` does.
  *
  *  Renaming is deterministic per module, in declaration order, which the two GLSL stage emits
  *  depend on: they are separate calls, and a program links only if both agree on the shared
@@ -101,14 +114,7 @@ export type { InlineOpaque, InlineDecision } from './core/passes/force-inline.js
  *  @see {@link decodeShaderLog} for reading a driver log through the map.
  */
 export function mangle(opts?: { renames?: Map<string, string> }): EmitPlugin {
-  return {
-    name: 'mangle',
-    transformIR: (lowered) => {
-      const r = mangleModule(lowered);
-      if (opts?.renames) for (const [from, to] of r.renames) opts.renames.set(from, to);
-      return r.module;
-    },
-  };
+  return manglePlugin(opts?.renames);
 }
 
 /** Text-minification plugin: compacts the emitted string without changing what it means.
@@ -132,18 +138,26 @@ export function mangle(opts?: { renames?: Map<string, string> }): EmitPlugin {
  *  significand digit is ever dropped, and a float with no exponent always keeps its `.`, since
  *  `1` is an integer in WGSL.
  *
- *  `{ numbers: 'f32' }` goes further and re-spells each float as the shortest decimal that
- *  rounds to the same f32. `0.800000011920929` is the f64 printout of the f32 nearest 0.8, and
- *  `.8` loads identical bits. That is exact, because a decimal float literal
- *  in an f32 context is rounded to f32 by the compiler, and this emitter spells only bool,
- *  i32, u32 and f32 literals. It is a claim about the context, so the mode stands down to the
- *  lossless canonicalisation for any shader whose token stream mentions `f16`, where the
- *  context may not be f32. `{ numbers: false }` leaves literals exactly as emitted, which is
- *  what you want when diffing against a hand-checked baseline.
+ *  `{ numbers: 'f32' }` goes further and re-spells a float as the shortest decimal that rounds
+ *  to the same f32. `0.800000011920929` is the f64 printout of the f32 nearest 0.8, and `.8`
+ *  loads identical bits where WGSL reads it as an f32. A literal of a WGSL operation on
+ *  constants keeps its digits, since WGSL computes that as an abstract float, which is wider:
+ *  `tan(1.5707000494003296)` and `tan(1.5707)` differ. The mode stands down to the lossless
+ *  canonicalisation for any shader whose token stream mentions `f16`, where the context may
+ *  not be f32. `{ numbers: false }` leaves literals exactly as emitted, which is what you want
+ *  when diffing against a hand-checked baseline.
  *
- *  The pass is idempotent, and it runs in the text stage.
+ *  The plugin also writes a scalar module constant at its uses, and drops the declaration,
+ *  where that is shorter in total. It does so after every plugin's IR stage, so the names it
+ *  measures are the final ones. It keeps a constant that text outside can read (a fragment emit,
+ *  a module with no entry point, a raw statement or a host symbol), one that an attribute or
+ *  another declaration reads, and in WGSL one in an operator or a built-in call whose value
+ *  operands are all literals or `i32` and `f32` constants (a shift has one value operand, its
+ *  left). A unary minus over a constant does not by itself keep it, so `-K` is written. Also
+ *  without `mangle()`, host text joined to a full module with an entry cannot read a constant
+ *  written this way. The text pass is idempotent.
  *
- *  {@link minifyShaderText} is the raw function it wraps, for a string you already hold.
+ *  {@link minifyShaderText} is the text pass alone, for a string you already hold.
  *
  *  Exported from `typeshade/emit-prod`.
  *
@@ -163,8 +177,11 @@ export function mangle(opts?: { renames?: Map<string, string> }): EmitPlugin {
  *  @see {@link obfuscate} for the preset that includes it.
  */
 export function minify(opts?: MinifyOptions): EmitPlugin {
-  return { name: 'minify', transformText: (code) => minifyShaderText(code, opts) };
+  return minifyPlugin(opts);
 }
+
+const holdsAutoVars = (m: ModuleDecl): boolean =>
+  autoVars(m).funcs.some((f, i) => f !== m.funcs[i]);
 
 /** Call-graph-flattening plugin: inlines every helper it can at all its call sites, so those
  *  functions vanish from the output and a reader has no structure left to follow.
@@ -172,13 +189,15 @@ export function minify(opts?: MinifyOptions): EmitPlugin {
  *  A single-return helper inlines by expression substitution, its body becoming the expression
  *  at each call. A multi-statement helper with a single exit inlines by lifting its statements
  *  into the caller ahead of the call, in the order the call would run them, with each argument
- *  bound once to a new local. The lifted prelude may contain control flow.
+ *  bound once to a new local. On WGSL, an object that the helper only reads is read in place,
+ *  with each index of its place bound once. The lifted prelude may contain control flow.
  *
  *  What it leaves alone: entry points and recursive functions, always; a helper whose body it
  *  cannot lift, which is one with a second exit, with a `break` or `continue` that would bind
  *  to the caller's loop, with a `discard`, or with a raw statement; a multi-statement helper
  *  that writes a parameter, which is a struct, a class instance or an array it changes for its
- *  caller, since a local copy of the argument would take those writes; and, at the default
+ *  caller, since a local copy of the argument would take those writes; one that takes an object
+ *  by pointer and writes the variable that holds it by name, or runs a barrier; and, at the default
  *  `opaque: 'keep'`, the injected `df64_` emulation library, whose bodies carry a
  *  do-not-optimize flag.
  *
@@ -188,23 +207,26 @@ export function minify(opts?: MinifyOptions): EmitPlugin {
  *  helper with exactly one call site, where removing the declaration and its one call
  *  duplicates nothing. `'all'` unlocks every one, so the library leaves the output entirely
  *  and the call graph really does disappear, at five to twenty-seven times the emitted bytes.
- *  Values are unchanged at every setting. `maxGrowth` caps how far the module's operation
- *  count may grow while unlocking, as a multiplier, and with a budget helpers are unlocked
- *  cheapest first; omitted, it is unlimited.
+ *  Values are unchanged at every setting. `maxGrowth` caps the module's operation count, as
+ *  a multiplier of the count before any inlining, for every helper in every mode. Helpers are
+ *  then taken one at a time, fewest call sites first. One with a single call site is inlined
+ *  wherever the inliner can, since that makes no second copy of its body. So `0` inlines only
+ *  those, and `1` also takes a helper that does not raise the count. Omitted, it is unlimited.
  *
- *  It is not a size win. A helper called from several sites is duplicated at each, and the
- *  following {@link minify} only recovers the whitespace. Duplicated text is not duplicated
- *  work, though: flattening is followed by a re-hoisting pass, so a value several inlined
- *  copies derive from the same argument is still computed once.
+ *  After the inlining it splits an object that only its fields are read from into one local for
+ *  each field, and folds the constants that are left. It is not a size win: a helper called from
+ *  several sites is duplicated at each, though a value the copies share is computed once. In
+ *  WGSL, as after any IR plugin that changes the module, a float constant that WGSL would
+ *  compute in another precision is read from a `let`.
  *
  *  It runs in the IR stage, so place it before {@link mangle} in the array. It is opt-in and
  *  not part of {@link obfuscate}, so no existing output moves.
  *
  *  Exported from `typeshade/emit-prod`.
  *
- *  @param opts - `opaque` to unlock the emulation library, `maxGrowth` to cap how far the
- *    module's operation count may grow, and `report` to receive one decision per helper
- *    considered.
+ *  @param opts - `opaque` to unlock the emulation library, `maxGrowth` to cap the module's
+ *    operation count, and `report` to receive one decision per helper considered: with
+ *    `maxGrowth` every candidate, without it each flagged helper under `opaque: 'all'`.
  *  @returns the plugin, for an emit call's `plugins` array.
  *
  *  @example
@@ -226,8 +248,12 @@ export function inline(opts?: {
   const opaque = opts?.opaque ?? 'keep';
   return {
     name: 'inline',
-    transformIR: (m) =>
-      inlineModule(m, opaque, { maxGrowth: opts?.maxGrowth, report: opts?.report }),
+    transformIR: (m) => {
+      const flat = inlineModule(m, opaque, { maxGrowth: opts?.maxGrowth, report: opts?.report });
+      return flat === m || holdsAutoVars(m)
+        ? flat
+        : settleConstExprs(smoothstepEqualEdges(constFold(foldInlinedStructs(flat)), 'constant'));
+    },
   };
 }
 
@@ -276,13 +302,27 @@ export function inline(opts?: {
  *  @see {@link decodeShaderLog} for reading a log through the shared map.
  */
 export function aliasTypes(opts?: { renames?: Map<string, string> }): EmitPlugin {
+  let hostNames: readonly string[] = [];
   return {
     name: 'alias-types',
-    transformText: (code) => aliasShaderTypes(code, opts?.renames),
+    transformIR: (m) => {
+      hostNames = (m.externs ?? []).map((x) => hostNameOf(x.name));
+      return m;
+    },
+    transformText: (code) => aliasSparing(hostNames, code, opts?.renames),
   };
 }
 
-/** Forward-prototype pruning plugin, for GLSL ES 3.00.
+/** Pruning plugin: drops the declarations that the shipped text does not need. It has two parts.
+ *
+ *  In the IR stage it drops each module constant that no function, module variable or kept
+ *  constant reads. As the text is assembled, after every IR stage, it leaves out of WGSL each
+ *  struct that no function, binding, variable, kept constant or kept struct names. The module
+ *  and `reflect()` keep it, so a text plugin does not find its name. A module keeps every
+ *  constant and struct when it has no entry point, a raw statement, or a global or function of
+ *  the host, since outside text can then name one. `emitModuleFragment` keeps every struct.
+ *
+ *  In the text stage it also drops redundant forward prototypes, on GLSL ES 3.00 only.
  *
  *  A prototype is redundant exactly when the definition already declares the function at every
  *  one of its uses, which is decidable from the token stream, and those are the ones this
@@ -297,10 +337,7 @@ export function aliasTypes(opts?: { renames?: Map<string, string> }): EmitPlugin
  *  raw text, host-spliced fragments, and the backend's own fallback when it cannot sort, which
  *  a raw helper body triggers by hiding its calls from the IR walk.
  *
- *  It is a no-op on WGSL, which resolves module-scope declarations out of order and has no
- *  prototype syntax at all.
- *
- *  It runs in the text stage.
+ *  Place it before {@link mangle}, so that a dropped constant takes no short name.
  *
  *  Exported from `typeshade/emit-prod`.
  *
@@ -317,22 +354,25 @@ export function aliasTypes(opts?: { renames?: Map<string, string> }): EmitPlugin
  *  @see {@link obfuscate} for the preset that includes it.
  */
 export function prune(): EmitPlugin {
-  return { name: 'prune-prototypes', transformText: pruneRedundantPrototypes };
+  return {
+    name: 'prune-prototypes',
+    transformIR: dropUnreadConstants,
+    declared: dropUnreadStructs,
+    transformText: pruneRedundantPrototypes,
+  } satisfies DeclaringPlugin as EmitPlugin;
 }
 
 /** The standard production preset. It expands, in order, to
- *  `[mangle(opts), prune(), aliasTypes(opts), minify({ numbers: 'f32' })]`: rename the
- *  authored vocabulary, drop the redundant GLSL prototypes, shorten the type vocabulary
- *  mangling may not rename, then compact the text with f32-exact literal re-spelling. Spread
- *  it into a `plugins` array, and pair it with `parens: 'minimal'` for the smallest shipped
- *  shader.
+ *  `[prune(), mangle(opts), aliasTypes(opts), minify({ numbers: 'f32' })]`: drop the unread
+ *  constants and structs and the redundant GLSL prototypes, rename the authored vocabulary,
+ *  shorten the type names mangling may not rename, then compact the text with f32-exact
+ *  literals. Pair it with `parens: 'minimal'` for the smallest shipped shader.
  *
- *  Plugins fire in two stages. Every plugin's `transformIR` runs, in array order, before the
- *  module is assembled into text, and then every plugin's `transformText` runs, in array
- *  order, over that text. So the IR-stage plugins, {@link inline} and {@link mangle}, compose
- *  in the order you list them and always run ahead of the text-stage ones, {@link prune},
- *  {@link aliasTypes} and {@link minify}, which compose in array order among themselves.
- *  Putting `inline()` in front of the spread is therefore enough to order it correctly.
+ *  Plugins fire in two stages. First every plugin's `transformIR` runs, in array order, then
+ *  `minify` writes short constants, and the module is assembled into text. After that, every
+ *  plugin's `transformText` runs over the text, in array order. So {@link inline}, {@link prune}
+ *  and {@link mangle} act on the IR in the order you list them, ahead of every text stage, and
+ *  `inline()` in front of the spread is ordered correctly.
  *
  *  Exported from `typeshade/emit-prod`.
  *
@@ -356,5 +396,5 @@ export function prune(): EmitPlugin {
  *  @see {@link semanticDiff} for asserting the production emit is the development one.
  */
 export function obfuscate(opts?: { renames?: Map<string, string> }): EmitPlugin[] {
-  return [mangle(opts), prune(), aliasTypes(opts), minify({ numbers: 'f32' })];
+  return [prune(), mangle(opts), aliasTypes(opts), minify({ numbers: 'f32' })];
 }

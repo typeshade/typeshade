@@ -85,11 +85,7 @@ export function shade(n: vec3, l: vec3, albedo: vec3, d: f32): vec3 {
   const OPERATED_TYPES = [...VECTOR_AND_MATRIX_NAMES, 'mat2<f64>', 'mat3<f64>', 'mat4<f64>'];
   for (const type of OPERATED_TYPES) {
     it(`carries its type into a parameter of type ${type}`, () => {
-      const operation = /^vec\db$/.test(type)
-        ? 'a & a'
-        : type.endsWith('<f64>')
-          ? 'a * a'
-          : 'a + a';
+      const operation = /^vec\db$/.test(type) ? 'a & a' : 'a + a';
       const source = `"use typeshade"
 function g(v: ${type}): ${type} {
   return v
@@ -97,6 +93,9 @@ function g(v: ${type}): ${type} {
 export function f(a: ${type}): ${type} {
   const x = ${operation}
   return g(x)
+}
+export function h(a: ${type}): ${type} {
+  return g(${operation})
 }
 `;
       expect(typeScriptDiagnosticsOf(source), source).toEqual([]);

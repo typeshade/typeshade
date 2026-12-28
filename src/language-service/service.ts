@@ -137,7 +137,7 @@ export function createTypeshadeLanguageServiceWith(
       }, []),
     getSignatureHelp: (uri, position) =>
       atPosition(uri, position, undefined, (view, offset) =>
-        getSignatureHelp(view, uri, offset, analyses.entryOf(uri)?.analysis),
+        getSignatureHelp(view, uri, offset, analyses.entryOf(uri)),
       ),
     prepareRename: (uri, position) =>
       atPosition(uri, position, undefined, (view, offset) => prepareRename(view, uri, offset)),

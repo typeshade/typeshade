@@ -8,6 +8,7 @@ import { startDebugSession } from '../../debug/session.js';
 import { optimize } from '../../core/passes/opt/optimize.js';
 import { autoVars } from '../../core/passes/opt/index.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
+import { bothRefuse } from '../../testing/both-halves.js';
 import { keepHelpers } from '../../core/testing/keep-helpers.js';
 
 const BIG = `class Big {
@@ -175,22 +176,28 @@ function run(): f32 {
     expect(wgsl).toContain('Big_pick_function(&_cse0, 0)');
   });
 
-  it('a callee that writes the place by its name reads the copy taken at the call', () => {
-    const { wgsl, glsl } = runs(
-      `class Cell {
+  it('a callee that writes the place by its name may read its object before that, and not after', () => {
+    const cell = (peek: string): string => `class Cell {
   a: f32;
-  peek(): f32 { G.a = 9.; return this.a; }
+  peek(): f32 { ${peek} }
 }
 let G: Cell;
 function run(): f32 {
   G.a = 1.;
   return G.peek() + G.a;
-}`,
-      10,
-    );
+}`;
+    const { wgsl, glsl } = runs(cell('const h = this.a; G.a = 9.; return h;'), 10);
     expect(wgsl).toContain('fn Cell_peek(self_: Cell) -> f32');
     expect(wgsl).toContain('Cell_peek(G)');
     expect(glsl).not.toContain('Cell_peek_G');
+    bothRefuse(
+      `"use typeshade";\n${cell('G.a = 9.; return this.a;')}`,
+      'TS8074',
+      'This call hands "G" to "Cell.peek", which reads "this" after "G" is written by its name: ' +
+        'one object under two names inside "Cell.peek", which is not supported yet (change 0142, ' +
+        'stage 2). Read "G" by its name inside "Cell.peek" after the write, or read the ' +
+        'parameter before it.',
+    );
   });
 
   it('refuses one object as the argument a callee writes and as one it reads', () => {

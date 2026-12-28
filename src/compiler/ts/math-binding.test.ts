@@ -125,7 +125,7 @@ export function f(x: f32): f32 { return abs(x) + g(x); }
 });
 
 describe('the editor types a bound name as the member', () => {
-  it('hovers a bound function and a bound constant as the member the checker gives them', () => {
+  it('hovers a bound function as the member of Math, and a bound constant as its value', () => {
     const source = `"use typeshade";
 const { sqrt, PI } = Math;
 export function f(x: f32): f32 { return sqrt(x) * PI; }
@@ -136,7 +136,8 @@ export function f(x: f32): f32 { return sqrt(x) * PI; }
     const at = (needle: string): string =>
       service.getHover('a.ts', service.positionAt('a.ts', source.lastIndexOf(needle) + 1))
         ?.contents ?? '';
-    expect(at('sqrt(x)')).toContain('(x: number) => number');
+    expect(at('sqrt(x)')).toContain('(method) Math.sqrt(x: f32): f32');
+    expect(at('sqrt, PI')).toContain('(method) Math.sqrt(x: f32): f32');
     expect(at('PI;')).toContain('const PI: f32');
   });
 });

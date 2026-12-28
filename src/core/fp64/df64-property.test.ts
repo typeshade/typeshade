@@ -214,9 +214,8 @@ describe('df64 arithmetic tracks f64 across random inputs (and f32 cannot)', () 
   });
 
   it('power-of-two scaling is exact, and is the df64_mul it replaces bit for bit', () => {
-    // Non-vacuous: the scale kernels call no df64 helper at all.
     const lowered = fp64Lower(m);
-    for (const [name] of SCALES) {
+    for (const [name, by] of SCALES) {
       const k = lowered.funcs.find((f) => f.name === name)!;
       const calls: string[] = [];
       for (const s of k.body)
@@ -225,7 +224,7 @@ describe('df64 arithmetic tracks f64 across random inputs (and f32 cannot)', () 
             if (x.op === 'call' && x.fn.startsWith('df64_')) calls.push(x.fn);
           }),
         );
-      expect(calls, name).toEqual([]);
+      expect(calls, name).toEqual(Math.abs(by) > 1 ? ['df64_scale'] : []);
     }
     // A quarter of N pairs, five scales each: 25,000 comparisons, and this file's longest
     // synchronous stretch stays near the others' (df64-int-property.test.ts's `sweep` note).

@@ -6,7 +6,7 @@ import {
   type InferredValue,
 } from '../../use-inference.js';
 import { abstractConstFor, abstractTreeOf, carriedBy } from '../../abstract-const.js';
-import { kindlessSource } from '../../abstract-const/kindless-source.js';
+import { oneNumber } from '../../loop-bound/float-exact.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { writtenIntegerSelection, writtenIntegerTree, writtenTypeOf } from '../written-type.js';
 import { NodeFlags } from 'typescript/ast';
@@ -24,16 +24,7 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { LoweringScope, authorTypeText, irNameOf, writtenText } from '../../context.js';
 import { noteAssignedTag } from '../../union/assigned.js';
 import { lowerOptionalInitializer } from '../optional-values.js';
-import {
-  isIntegerQuotient,
-  pendingKindlessRefusal,
-  kindlessOrigin,
-  markReadingsBinding,
-  markKindlessBinding,
-  markQuotientBinding,
-  retargetDeclaredIntLit,
-  reportIntLitRange,
-} from '../../lit-coerce.js';
+import { retargetDeclaredIntLit, reportIntLitRange } from '../../lit-coerce.js';
 import { integerTypeOfArms, retargetIntegerSelection } from '../../retarget-integer-selection.js';
 import { lowerExpression } from '../expression.js';
 import { lowerIntoPlace } from '../counter-reading.js';
@@ -56,6 +47,9 @@ import { localNumericInference } from '../../local-numeric-inference.js';
 import { foldConstValue } from '../../loop-bound/fold-const.js';
 import { isComposite } from './composite.js';
 import { defineLocal } from './define-local.js';
+import { markDeclaredOrigins } from './declared-origins.js';
+import { markUntypedBinding } from '../../chosen-f32/declared.js';
+import { statesNoGpuType } from '../../chosen-f32/number-type.js';
 import { becomesVarOnWrite } from './var-on-write.js';
 import { lowerBindingPattern } from './binding-pattern.js';
 import { bindRuntimeArrayAlias } from './runtime-array-alias.js';
@@ -304,29 +298,24 @@ export function lowerDeclarationKind(
         )
       : undefined,
     inferredValue ?? listValueOf(init),
-    isConst && writtenType === undefined
-      ? untypedIntegerConst(bindingType, init, decl.initializer)
-      : {},
+    {
+      ...(isConst && writtenType === undefined
+        ? untypedIntegerConst(bindingType, init, decl.initializer)
+        : {}),
+      ...(isConst ? { oneNumber: oneNumber(init, scope) } : {}),
+    },
   );
   if (!bound) return undefined;
-  const refusedQuotient = isIntegerQuotient(init) || pendingKindlessRefusal(init) === 'quotient';
-  if (refusedQuotient) markQuotientBinding(bound);
-  if (pendingKindlessRefusal(init) === undefined && writtenType === undefined) {
-    markReadingsBinding(bound, init, (n) => scope.resolveIr(n));
-  }
-  if (
-    writtenType === undefined &&
-    !refusedQuotient &&
-    (kindlessOrigin(init, (n) => scope.resolveIr(n), sourceFile) === 'kindless' ||
-      (kindlessOrigin(init, (n) => scope.resolveIr(n), sourceFile) !== 'written' &&
-        kindlessSource(decl.initializer)))
-  ) {
-    markKindlessBinding(
-      bound,
-      `${isConst ? 'const' : 'let'} ${name}: ${typeKey(bound.type)} = ` +
-        decl.initializer.getText(sourceFile).replace(/\s+/g, ' '),
-    );
-  }
+  markDeclaredOrigins(
+    bound,
+    init,
+    decl.initializer,
+    writtenType !== undefined,
+    isConst,
+    sourceFile,
+    scope,
+  );
+  if (statesNoGpuType(writtenType)) markUntypedBinding(bound, init, decl.initializer, scope);
   const ir = irNameOf(bound);
   if (isConst) {
     if (bindingType.kind === 'vec') (bound as { valueExpr?: Expr }).valueExpr = init;

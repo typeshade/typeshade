@@ -1,7 +1,8 @@
 import type { Expression } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
-import { isKindlessBitwise, retargetIntLit } from '../lit-coerce.js';
+import { isKindlessBitwise } from '../lit-coerce.js';
 import { holdingNamedReads } from '../named-read.js';
+import { retargetChoiceArm } from '../numeric.js';
 
 export function lacksDeclaredKind(peer: Expr): boolean {
   if (isKindlessBitwise(peer)) return true;
@@ -21,7 +22,7 @@ export function retargetArmsTogether(
   first: 'whenTrue' | 'whenFalse',
 ): readonly [Expr, Expr] {
   const arm = (e: Expr, node: Expression, peer: Expr): Expr =>
-    besidePeer(peer, () => retargetIntLit(e, node, peer.type));
+    besidePeer(peer, () => retargetChoiceArm(e, node, peer.type));
   if (first === 'whenTrue') {
     const t = arm(ifTrue, nodes.whenTrue, ifFalse);
     return [t, arm(ifFalse, nodes.whenFalse, t)];

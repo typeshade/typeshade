@@ -77,6 +77,7 @@ import {
   isAggregate,
   type Verdict,
 } from './two-reading-operator.js';
+import { callsConstructor } from '../abstract-const/constructor-callee.js';
 
 export type { Verdict } from './two-reading-operator.js';
 
@@ -135,7 +136,7 @@ function argument(node: CallExpression | NewExpression, value: Node): Verdict {
   if (value === callee) return CARRY;
   const i = node.arguments?.indexOf(value as Expression) ?? -1;
   if (isIdentifier(callee) && builtin(callee)) {
-    if (/^(u32|i32)$/.test(callee.text)) {
+    if (isCallExpression(node) && callsConstructor(node, /^(u32|i32)$/)) {
       return congruentValue(value as Expression) ? AGREE : refuse(node);
     }
     if (
@@ -145,7 +146,8 @@ function argument(node: CallExpression | NewExpression, value: Node): Verdict {
     ) {
       return CARRY;
     }
-    if (callee.text === 'array' && node.typeArguments === undefined) return verdictOf(node);
+    if (callsConstructor(node, /^array$/) && node.typeArguments === undefined)
+      return verdictOf(node);
     return refuse(node);
   }
   if (isPropertyAccessExpression(callee)) {

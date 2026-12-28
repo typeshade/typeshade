@@ -54,7 +54,7 @@ export function displayLine(view: ProgramView, subject: Subject): DisplayLine | 
       const inner = resolved === undefined ? undefined : displayLine(view, resolved.target);
       return resolved === undefined || inner === undefined
         ? plain(`import ${subject.symbol.name}`, word)
-        : { ...inner, text: `${word} ${inner.text}\n${resolved.trailer}` };
+        : { ...inner, valueName: undefined, text: `${word} ${inner.text}\n${resolved.trailer}` };
     }
   }
 }

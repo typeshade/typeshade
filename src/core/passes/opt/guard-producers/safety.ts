@@ -50,7 +50,6 @@ export function functionsSafeToSkip(m: ModuleDecl, writes: FnWrites): ReadonlySe
     calling.add(name);
     let ok = true;
     const visit = (s: Stmt): void => {
-      if (s.s === 'discard') ok = false;
       eachStmtExpr(
         s,
         (e) => {

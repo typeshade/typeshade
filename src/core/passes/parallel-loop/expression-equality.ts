@@ -1,5 +1,6 @@
 import type { Expr } from '../../ir/nodes.js';
 import { eachExpr } from '../../ir/visit.js';
+import { integerCastOf } from '../../ir/cast-of.js';
 
 export function transparent(e: Expr): Expr {
   if (
@@ -7,7 +8,7 @@ export function transparent(e: Expr): Expr {
     e.args.length === 1 &&
     e.type.kind === 'scalar' &&
     (e.type.scalar === 'u32' || e.type.scalar === 'i32') &&
-    (e.op === 'construct' || e.fn === 'u32' || e.fn === 'i32')
+    (e.op === 'construct' || integerCastOf(e) !== undefined)
   )
     return e.args[0]!;
   return e;
@@ -31,6 +32,9 @@ export function readsAny(e: Expr, names: ReadonlySet<string>): boolean {
   });
   return hit;
 }
+
+const sameCallee = (a: Expr & { op: 'call' }, b: Expr & { op: 'call' }): boolean =>
+  a.fn === b.fn && (a.declRef === undefined) === (b.declRef === undefined);
 
 export function sameExpr(a: Expr, b: Expr, lets?: ReadonlyMap<string, Expr>, depth = 0): boolean {
   if (depth > 16) return false;
@@ -73,7 +77,7 @@ export function sameExpr(a: Expr, b: Expr, lets?: ReadonlyMap<string, Expr>, dep
     case 'call':
     case 'construct': {
       const o = y as typeof x;
-      if (x.op === 'call' && x.fn !== (o as typeof x).fn) return false;
+      if (x.op === 'call' && !sameCallee(x, o as typeof x)) return false;
       return x.args.length === o.args.length && x.args.every((p, k) => same(p, o.args[k]!));
     }
     default:

@@ -1,3 +1,4 @@
+import { forgetFunctionValueSlots } from '../function-values/registry.js';
 import type { SourceFile } from 'typescript/ast';
 import { markProjectedAnnotations } from '../abstract-const.js';
 import { markExportedConstants } from '../abstract-const/exported.js';
@@ -10,6 +11,7 @@ export function beginSourceRun(sourceFile: SourceFile, options: ProgramOptions):
   forgetRunState(sourceFile);
   forgetCells();
   forgetRequests();
+  forgetFunctionValueSlots();
   const projection = options.projection;
   markProjectedAnnotations(sourceFile, projection?.starts, projection?.lengths);
   markExportedConstants(sourceFile, options.exportedConstants ?? new Set());

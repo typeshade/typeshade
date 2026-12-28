@@ -39,7 +39,7 @@ export const FUNCTIONS_I32_TO_NORMALIZE_ROWS: readonly Row[] = [
     name: '`ldexp`',
     covers: ['wgsl:builtinFunctions:ldexp'],
     evidence:
-      'src/core/intrinsics.ts#INTRINSICS.ldexp; src/core/builtins/overlay.ts#MATH~"\'ldexp\'"',
+      'src/core/intrinsics/bit-formats.ts#BIT_FORMAT_SPELLINGS.ldexp; src/core/builtins/overlay.ts#MATH~"\'ldexp\'"',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/compiler/ts/builtin-breadth.test.ts'),
     webgl2: typed('src/compiler/ts/builtin-breadth.test.ts'),

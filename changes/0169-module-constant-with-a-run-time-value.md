@@ -612,6 +612,9 @@ acos(1.5)` gives `let hoist_gx_h1 = dpdx(...)` ahead of the `if`, and `textureSa
   has no such guard. 0168 names the guard. The implementation needs it. **Fact (`bbfbf65c`).**
   `src/compiler/ts/loop-bound/fold-const.ts` holds no domain test, and `(-2.) ** 2.` at module
   scope is refused with S-D today, so the guard is not reached until the module-scope refusal goes.
+  **Later revision, 2026-12-24** (change 0216, Rule 5.6). The compiler writes 4 for `(-2.) ** 2.`, so no
+  device computes it, and the front end holds the value: `L` is 8. The guard stays for a call with an
+  operand of type `f32`, such as `f32(-2.) ** 2.`. Disposition: closed.
 - **F9. The cost of shape F.** (a) The host view of a lifted constant is lost. `export const K: f32 =
 sqrt(-1.)` gives `never` (`the host view does not describe this kind of export`) on F and
   `const K` on E. (b) A host-facing call of a function that is no entry and reads a lifted

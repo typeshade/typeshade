@@ -150,6 +150,15 @@ export function firstAdmittedText(
   return firstOfTypeNode(library, declaration.constraint);
 }
 
+export function typesOfNumbers(result: TypeNode | undefined): ReadonlySet<string> {
+  const readsNumbers =
+    result !== undefined &&
+    isTypeReferenceNode(result) &&
+    isIdentifier(result.typeName) &&
+    result.typeName.text === 'ScalarOf';
+  return new Set(readsNumbers ? result.typeArguments?.map(writtenText) : []);
+}
+
 export function substituteTypeParameters(
   text: string,
   replacements: ReadonlyMap<string, string>,

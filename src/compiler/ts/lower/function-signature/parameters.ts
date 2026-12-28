@@ -1,12 +1,5 @@
-import { SyntaxKind } from 'typescript/ast';
-import type { Node, ParameterDeclaration, SourceFile } from 'typescript/ast';
-import {
-  isExpressionWithTypeArguments,
-  isIdentifier,
-  isPropertyAccessExpression,
-  isPropertyAssignment,
-  isTypeNode,
-} from 'typescript/ast/is';
+import type { ParameterDeclaration, SourceFile } from 'typescript/ast';
+import { isIdentifier } from 'typescript/ast/is';
 import type { FuncDecl, StructDecl } from '../../../../core/ir/nodes.js';
 import {
   checkAttributeName,
@@ -37,6 +30,9 @@ import { refuseRuntimeArraySignature } from '../runtime-array.js';
 import { pushDiag } from '../push-diag.js';
 import { invariantPositionAttr } from './invariant-position.js';
 import type { CollectedStruct } from '../../struct-model.js';
+import { refuseDefaultReadingAParameter } from './default-reads-parameter.js';
+import * as pattern from './pattern-parameter.js';
+import { refuseDefaultAfterPattern } from './pattern-default.js';
 
 export function parseParams(
   parameters: readonly ParameterDeclaration[],
@@ -61,14 +57,11 @@ export function parseParams(
     let unknownAttribute = false;
     for (const d of attributesOf(p))
       if (checkAttributeName(diagnostics, sourceFile, d, site)) unknownAttribute = true;
-    if (!isIdentifier(p.name)) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        p,
-        'Parameter must be a simple identifier.',
-        TS_CODES.FUNCTION_SHAPE,
-      );
+    const name = pattern.paramNameOf(p, sourceFile);
+    const shown = isIdentifier(p.name) ? name : pattern.patternText(p.name, sourceFile);
+    const unsupported = pattern.unsupportedPatternSentence(p, sourceFile, stage !== undefined);
+    if (unsupported !== undefined) {
+      pushDiag(diagnostics, sourceFile, p, unsupported, TS_CODES.FUNCTION_SHAPE);
       return undefined;
     }
     if (p.questionToken) {
@@ -77,8 +70,8 @@ export function parseParams(
           diagnostics,
           sourceFile,
           p.questionToken,
-          `An entry's parameters come from the pipeline, not from a call, so "${p.name.text}" ` +
-            `cannot be optional. Write "${p.name.text}: T".`,
+          `An entry's parameters come from the pipeline, not from a call, so "${shown}" ` +
+            `cannot be optional. Write "${shown}: T".`,
           TS_CODES.FUNCTION_SHAPE,
         );
         return undefined;
@@ -88,9 +81,9 @@ export function parseParams(
           diagnostics,
           sourceFile,
           p,
-          `"${p.name.text}?: T = d" gives "${p.name.text}" two fillers: a parameter is ` +
+          `"${shown}?: T = d" gives "${shown}" two fillers: a parameter is ` +
             `optional, or has a default, not both (TypeScript's TS1015). Write ` +
-            `"${p.name.text}?: T" or "${p.name.text}: T = d".`,
+            `"${shown}?: T" or "${shown}: T = d".`,
           TS_CODES.FUNCTION_SHAPE,
         );
         return undefined;
@@ -100,14 +93,14 @@ export function parseParams(
         (q) => q.pos < p.pos && q.questionToken !== undefined && isIdentifier(q.name),
       );
       if (before !== undefined && isIdentifier(before.name)) {
+        const either = isIdentifier(p.name) ? `Write "${shown}?: T", or move` : 'Move';
         pushDiag(
           diagnostics,
           sourceFile,
           p,
-          `"${p.name.text}" is required and follows the optional parameter ` +
+          `"${shown}" is required and follows the optional parameter ` +
             `"${before.name.text}": a required parameter cannot follow an optional one ` +
-            `(TypeScript's TS1016). Write "${p.name.text}?: T", or move it before ` +
-            `"${before.name.text}".`,
+            `(TypeScript's TS1016). ${either} it before "${before.name.text}".`,
           TS_CODES.FUNCTION_SHAPE,
         );
         return undefined;
@@ -118,7 +111,7 @@ export function parseParams(
         diagnostics,
         sourceFile,
         p,
-        `Rest parameter "${p.name.text}" is not supported.`,
+        `Rest parameter "${shown}" is not supported.`,
         TS_CODES.FUNCTION_SHAPE,
       );
       return undefined;
@@ -129,7 +122,7 @@ export function parseParams(
           diagnostics,
           sourceFile,
           p.initializer,
-          `An entry's parameters come from the pipeline, not from a call, so "${p.name.text}" ` +
+          `An entry's parameters come from the pipeline, not from a call, so "${shown}" ` +
             `cannot have a default.`,
           TS_CODES.FUNCTION_SHAPE,
         );
@@ -138,12 +131,12 @@ export function parseParams(
       const written = isCodeSignature(p.parent) ? p.parent.parameters : parameters;
       if (refuseDefaultReadingAParameter(p, written, sourceFile, diagnostics)) return undefined;
     }
-    if (opts.forbidSelf && p.name.text === 'self_') {
+    if (opts.forbidSelf && shown === 'self_') {
       pushDiag(
         diagnostics,
         sourceFile,
         p,
-        `"${p.name.text}" is a name ${opts.owner ?? 'the method'} gives its object in the ` +
+        `"${shown}" is a name ${opts.owner ?? 'the method'} gives its object in the ` +
           `emitted function; rename the parameter.`,
         TS_CODES.CLASS_MEMBER,
       );
@@ -155,7 +148,7 @@ export function parseParams(
         diagnostics,
         sourceFile,
         p,
-        `Parameter "${p.name.text}" requires a TypeShade type annotation.`,
+        `Parameter "${shown}" requires a TypeShade type annotation.`,
         TS_CODES.UNKNOWN_TYPE,
       );
       return undefined;
@@ -174,12 +167,15 @@ export function parseParams(
     const pType = optionalDeclaredType(
       pMapped,
       p.questionToken,
-      `parameter "${p.name.text}?"`,
+      `parameter "${shown}?"`,
       sourceFile,
       diagnostics,
       authorTypeText,
     );
     if (!pType) return undefined;
+    const typed = p.type?.getText(sourceFile) ?? authorTypeText(pType);
+    if (!stage && refuseDefaultAfterPattern(p, parameters, pType, typed, sourceFile, diagnostics))
+      return undefined;
     const structOf = (n: string): StructDecl | undefined =>
       structs.find((c) => c.decl.name === n)?.decl;
     if (
@@ -215,7 +211,7 @@ export function parseParams(
       !kernelArray &&
       refuseRuntimeArraySignature(
         pType,
-        { kind: 'parameter', name: p.name.text },
+        { kind: 'parameter', name: shown },
         written,
         sourceFile,
         diagnostics,
@@ -262,7 +258,7 @@ export function parseParams(
           diagnostics,
           sourceFile,
           p,
-          `"${p.name.text}" is a user-defined input of a compute entry, which has no user IO: a ` +
+          `"${shown}" is a user-defined input of a compute entry, which has no user IO: a ` +
             `compute shader reads its work from resources and the builtin<…> invocation ids.`,
           TS_CODES.STRUCT_FIELD_MISSING_ATTR,
         );
@@ -273,7 +269,7 @@ export function parseParams(
       location !== undefined &&
       refuseF64EntryIo(
         pType,
-        `Parameter "${p.name.text}"`,
+        `Parameter "${shown}"`,
         stage === 'vertex' ? 'attribute' : 'varying',
         p,
         sourceFile,
@@ -302,27 +298,27 @@ export function parseParams(
           diagnostics,
           sourceFile,
           p,
-          `"${p.name.text}" is at a location<…> on a compute entry, which has no user IO: a ` +
+          `"${shown}" is at a location<…> on a compute entry, which has no user IO: a ` +
             `compute shader reads its work from resources and the builtin<…> invocation ids.`,
           TS_CODES.STRUCT_FIELD_MISSING_ATTR,
         );
       }
-      checkLocationType(diagnostics, sourceFile, p, p.name.text, pType, interpolate);
+      checkLocationType(diagnostics, sourceFile, p, shown, pType, interpolate);
       const prior = paramLocations.get(location);
       if (prior !== undefined) {
         pushDiag(
           diagnostics,
           sourceFile,
           p,
-          `"${fnName}" puts "${prior}" and "${p.name.text}" both at location<` +
+          `"${fnName}" puts "${prior}" and "${shown}" both at location<` +
             `${String(location)}, …>; each slot carries one value.`,
           TS_CODES.STRUCT_FIELD,
         );
-      } else paramLocations.set(location, p.name.text);
+      } else paramLocations.set(location, shown);
     }
     const invariantAttr = invariantPositionAttr(p, builtin, sourceFile, diagnostics, before);
     const param: FuncDecl['params'][number] = {
-      name: p.name.text,
+      name,
       type: pType,
       ...(builtin ? { builtin } : {}),
       ...(location !== undefined ? { location } : {}),
@@ -335,6 +331,7 @@ export function parseParams(
     if (builtin === undefined && location === undefined && (builtinArg || unknownAttribute))
       refusedIoParams.add(param);
     if (deferred || locationNumber) markBodyDecided(param);
+    pattern.markPatternParam(param, p);
     params.push(param);
   }
   return params;
@@ -344,49 +341,4 @@ const refusedIoParams = new WeakSet<FuncDecl['params'][number]>();
 
 export function hasRefusedIoParam(param: FuncDecl['params'][number]): boolean {
   return refusedIoParams.has(param);
-}
-
-function refuseDefaultReadingAParameter(
-  p: ParameterDeclaration,
-  parameters: readonly ParameterDeclaration[],
-  sourceFile: SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): boolean {
-  const names = new Set<string>();
-  for (const other of parameters) if (isIdentifier(other.name)) names.add(other.name.text);
-  let found: { at: Node; what: string } | undefined;
-  const walk = (node: Node): void => {
-    if (found || (isTypeNode(node) && !isExpressionWithTypeArguments(node))) return;
-    if (node.kind === SyntaxKind.ThisKeyword) {
-      found = { at: node, what: 'this' };
-      return;
-    }
-    if (isPropertyAccessExpression(node)) {
-      walk(node.expression);
-      return;
-    }
-    if (isPropertyAssignment(node)) {
-      walk(node.initializer);
-      return;
-    }
-    if (isIdentifier(node) && names.has(node.text)) {
-      found = { at: node, what: node.text };
-      return;
-    }
-    node.forEachChild(walk);
-  };
-  walk(p.initializer!);
-  if (!found) return false;
-  const own = found.what === 'this';
-  pushDiag(
-    diagnostics,
-    sourceFile,
-    found.at,
-    `A default cannot read ${own ? '"this"' : `the parameter "${found.what}"`}: the default is ` +
-      `filled in where the function is called, and ${own ? '"this"' : `"${found.what}"`} is an ` +
-      `expression there, which would then run a second time. Give "${isIdentifier(p.name) ? p.name.text : 'the parameter'}" a ` +
-      `default that stands on its own and compute from ${own ? '"this"' : `"${found.what}"`} in the body.`,
-    TS_CODES.FUNCTION_SHAPE,
-  );
-  return true;
 }

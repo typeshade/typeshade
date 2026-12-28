@@ -26,21 +26,21 @@ describe('getHover: a call through an alias shows the documentation of the direc
       body: '  const { min: m } = Math;\n  return m(x, 1.) + Math.min(x, 1.)',
       alias: 'm(x, 1.)',
       direct: 'min(x, 1.)',
-      display: 'const m: (a: number, b: number) => number',
+      display: '(method) Math.min(a: f32, b: f32): f32',
     },
     {
       name: 'a member of Math kept in a const',
       body: '  const q = Math.min;\n  return q(x, 2.) + Math.min(x, 2.)',
       alias: 'q(x, 2.)',
       direct: 'min(x, 2.)',
-      display: 'const q: (a: number, b: number) => number',
+      display: '(method) Math.min(a: f32, b: f32): f32',
     },
     {
       name: 'a builtin function kept in a const',
       body: '  const mn = min;\n  return mn(x, 2.) + min(x, 2.)',
       alias: 'mn(x, 2.)',
       direct: 'min(x, 2.)',
-      display: 'const mn: <f32, 2>(a: f32, b: 2) => f32 (+17 overloads)',
+      display: 'const mn: <f32, 2>(a: f32, b: 2) => f32 (+14 overloads)',
       refusal: 'Unknown identifier "min".',
     },
     {
@@ -48,7 +48,7 @@ describe('getHover: a call through an alias shows the documentation of the direc
       body: '  const { abs } = Math;\n  return abs(x) + Math.abs(x)',
       alias: 'abs(x) +',
       direct: 'abs(x)\n',
-      display: 'const abs: (x: number) => number',
+      display: '(method) Math.abs(x: f32): f32',
     },
   ];
 

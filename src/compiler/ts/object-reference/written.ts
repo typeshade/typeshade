@@ -1,123 +1,154 @@
 // Implements: Rule 7.10, Rule 8.8, Rule 8.25 (docs/language-design.md; traced in reqs/).
-import type { Node, ParameterDeclaration, SourceFile } from 'typescript/ast';
+import type {
+  Expression,
+  Identifier,
+  Node,
+  ParameterDeclaration,
+  SignatureDeclaration,
+  SourceFile,
+} from 'typescript/ast';
 import {
   canHaveDecorators,
+  isArrowFunction,
   isCallExpression,
-  isDecorator,
+  isConstructorDeclaration,
   isFunctionDeclaration,
-  isFunctionLike,
-  isGetAccessorDeclaration,
+  isFunctionExpression,
   isIdentifier,
-  isPrivateIdentifier,
+  isMethodDeclaration,
+  isModuleBlock,
+  isNewExpression,
   isPropertyAccessExpression,
-  isSetAccessorDeclaration,
+  isSourceFile,
 } from 'typescript/ast/is';
-import { methodWritesThis, namesOfOneObject } from '../object-reference.js';
-import {
-  writesAnObject,
-  rootOf,
-  ARRAY_MUTATORS,
-  fileFunction,
-  writeTargets,
-  declaresAgain,
-} from './places.js';
-import { fileRunTable, nodeRunTable } from '../source-file/run-state.js';
+import { methodWritesThis, readRunsAWrite } from '../object-reference.js';
+import { isPropertyName, Reader } from '../source-types.js';
+import { callbackWritesArray } from './callback-writes.js';
+import { originsOf, readsOf, type Declared } from './origins.js';
+import { calleesOf, type Call } from './callees.js';
+import { ARRAY_MUTATORS, bare, writeTargets, writesAnObject } from './places.js';
+import { isDecorator } from 'typescript/ast/is';
+import { nodeRunTable } from '../source-file/run-state.js';
+import { isCodeSignature } from '../syntax/code-signature.js';
+
+export interface ObjectWrites {
+  readonly members: readonly Node[];
+  readonly wholeAt: readonly Node[];
+  readonly captured: boolean;
+  readonly direct: boolean;
+}
 
 export function objectWrites(
   name: string,
+  declared: Declared,
   body: Node,
   sourceFile: SourceFile,
-  at?: Node,
-): {
-  readonly member: boolean;
-  readonly whole: boolean;
-  readonly shadowed: boolean;
-  readonly memberAt: readonly Node[];
-  readonly wholeAt: readonly Node[];
-  readonly captured: boolean;
-} {
-  const names = namesOfOneObject(name, body, sourceFile);
-  const memberAt: Node[] = [];
+): ObjectWrites {
+  const reader = new Reader(sourceFile);
+  const members: Node[] = [];
   const wholeAt: Node[] = [];
   let captured = false;
-  let home: Node | undefined;
-  for (let scope: Node | undefined = at; scope !== undefined; scope = scope.parent) {
-    if (declaresAgain(scope, name)) {
-      home = scope;
-      break;
-    }
-  }
-  if (home === undefined && isFunctionLike(body) && declaresAgain(body, name)) home = body;
-  const findHome = (n: Node): void => {
-    if (home !== undefined) return;
-    if (declaresAgain(n, name)) {
-      home = n;
-      return;
-    }
-    n.forEachChild(findHome);
-  };
-  findHome(body);
-  const inBody = (n: Node): boolean => n.getStart() >= body.getStart() && n.end <= body.end;
-  const root = home !== undefined && home !== body && inBody(home) ? home : body;
+  let direct = false;
+  const names = (id: Identifier): boolean =>
+    id.text === name && reader.declOf(name, id) === declared;
   const scan = (n: Node, inner: boolean): void => {
-    if (n !== root && n !== home && declaresAgain(n, name)) return;
-    const within = inner || (n !== root && isFunctionLike(n));
-    if (within && isIdentifier(n) && n.text === name) captured = true;
+    const within = inner || (n !== body && isCodeSignature(n));
+    if (within && isIdentifier(n) && !isPropertyName(n) && names(n)) captured = true;
+    const reads: Identifier[] = [];
     for (const target of writeTargets(n)) {
-      const root = rootOf(target);
-      if (root !== undefined && names.has(root.name.text)) {
-        if (!root.whole) memberAt.push(n);
-        else if (root.name.text === name) wholeAt.push(n);
-      }
+      const place = bare(target);
+      if (isIdentifier(place)) {
+        if (!names(place)) continue;
+        wholeAt.push(n);
+      } else reads.push(...readsBehind(place));
     }
-    if (isCallExpression(n)) {
-      if (isPropertyAccessExpression(n.expression)) {
-        const root = rootOf(n.expression.expression);
-        const method = n.expression.name.text;
-        if (
-          root !== undefined &&
-          names.has(root.name.text) &&
-          (ARRAY_MUTATORS.has(method) || methodWritesThis(method, sourceFile))
-        )
-          memberAt.push(n);
-      }
-      const callee = fileFunction(n);
-      if (callee !== undefined) {
-        n.arguments.forEach((a, i) => {
-          const root = rootOf(a);
-          const q = callee.parameters[i];
-          if (
-            root !== undefined &&
-            names.has(root.name.text) &&
-            q !== undefined &&
-            takesThePlace(q, sourceFile)
-          )
-            memberAt.push(n);
-        });
-      }
+    if (reads.length > 0) direct = true;
+    for (const written of writesOf(n, sourceFile)) {
+      const behind = readsBehind(written.object);
+      if (behind.length > 0 && written.direct) direct = true;
+      reads.push(...behind);
     }
+    if (reads.length > 0) members.push(n);
     n.forEachChild((c) => scan(c, within));
   };
-  scan(root, false);
-  return {
-    member: memberAt.length > 0,
-    whole: wholeAt.length > 0,
-    shadowed: false,
-    memberAt,
-    wholeAt,
-    captured,
-  };
+  const readsBehind = (place: Expression): readonly Identifier[] =>
+    originsOf(place, sourceFile).flatMap(({ root }) =>
+      isIdentifier(root) ? readsOf(root, name, declared, reader) : [],
+    );
+  scan(body, false);
+  return { members, wholeAt, captured, direct };
 }
 
-export function takesThePlace(q: ParameterDeclaration, sourceFile: SourceFile): boolean {
-  const qualified = (canHaveDecorators(q) ? (q.modifiers?.filter(isDecorator) ?? []) : []).some(
+interface Written {
+  readonly object: Expression;
+  readonly direct: boolean;
+}
+
+export const objectsWrittenBy = (n: Node, sourceFile: SourceFile): readonly Expression[] =>
+  writesOf(n, sourceFile).map(({ object }) => object);
+
+function writesOf(n: Node, sourceFile: SourceFile): readonly Written[] {
+  if (isPropertyAccessExpression(n))
+    return readRunsAWrite(n, sourceFile) ? [{ object: n.expression, direct: true }] : [];
+  if (!isCallExpression(n) && !isNewExpression(n)) return [];
+  const out: Written[] = [];
+  if (isCallExpression(n) && isPropertyAccessExpression(n.expression)) {
+    const { expression: object, name } = n.expression;
+    if (callbackWritesArray(n, sourceFile)) out.push({ object, direct: false });
+    else if (ARRAY_MUTATORS.has(name.text) || methodWritesThis(name.text, sourceFile, object))
+      out.push({ object, direct: true });
+  }
+  for (const [i, object] of (n.arguments ?? []).entries()) {
+    if (!writesArgument(n, i, sourceFile)) continue;
+    const taking = calleesOf(n).map((callee) => callee.parameters[i]);
+    out.push({ object, direct: taking.some((q) => q !== undefined && takesDirectly(q)) });
+  }
+  return out;
+}
+
+export function writesArgument(call: Call, index: number, sourceFile: SourceFile): boolean {
+  return calleesOf(call).some((callee) => {
+    const q = callee.parameters[index];
+    return q !== undefined && takesThePlace(q, sourceFile);
+  });
+}
+
+type WithBody = SignatureDeclaration & { readonly body?: Node | undefined };
+
+export function isOfTheFile(fn: WithBody): boolean {
+  return (
+    isFunctionDeclaration(fn) &&
+    fn.body !== undefined &&
+    fn.typeParameters === undefined &&
+    (isSourceFile(fn.parent) || isModuleBlock(fn.parent))
+  );
+}
+
+const isUntypedArgument = (p: ParameterDeclaration): boolean =>
+  p.type === undefined && (isArrowFunction(p.parent) || isFunctionExpression(p.parent));
+
+const takesWhatItHandsOn = (fn: WithBody): boolean =>
+  fn.body !== undefined &&
+  (isFunctionDeclaration(fn) ||
+    isMethodDeclaration(fn) ||
+    isConstructorDeclaration(fn) ||
+    isArrowFunction(fn) ||
+    isFunctionExpression(fn));
+
+const isQualified = (q: ParameterDeclaration): boolean =>
+  (canHaveDecorators(q) ? (q.modifiers?.filter(isDecorator) ?? []) : []).some(
     (d) =>
       isIdentifier(d.expression) && (d.expression.text === 'inout' || d.expression.text === 'out'),
   );
-  return qualified || isWrittenObjectParameter(q, sourceFile);
-}
+
+export const takesThePlace = (q: ParameterDeclaration, sourceFile: SourceFile): boolean =>
+  isQualified(q) || isWrittenObjectParameter(q, sourceFile);
+
+export const takesDirectly = (q: ParameterDeclaration): boolean =>
+  isCodeSignature(q.parent) && isOfTheFile(q.parent) && (isQualified(q) || DIRECT.get(q) === true);
 
 const WRITTEN = nodeRunTable<ParameterDeclaration, boolean>();
+const DIRECT = nodeRunTable<ParameterDeclaration, boolean>();
 
 const READING = new Set<ParameterDeclaration>();
 
@@ -126,55 +157,21 @@ export function isWrittenObjectParameter(p: ParameterDeclaration, sourceFile: So
   if (known !== undefined) return known;
   const fn = p.parent;
   if (
-    !isFunctionDeclaration(fn) ||
-    fn.body === undefined ||
-    fn.typeParameters !== undefined ||
+    !isCodeSignature(fn) ||
+    !(isOfTheFile(fn) || takesWhatItHandsOn(fn)) ||
     !isIdentifier(p.name) ||
-    !writesAnObject(p.type, sourceFile) ||
+    !(isUntypedArgument(p) || writesAnObject(p.type, sourceFile)) ||
     READING.has(p)
   )
     return false;
   READING.add(p);
-  const w = objectWrites(p.name.text, fn.body, sourceFile);
+  const w = objectWrites(p.name.text, p, (fn as WithBody).body!, sourceFile);
   READING.delete(p);
-  const written = w.member && !w.whole && !w.shadowed;
+  const written = w.members.length > 0 && w.wholeAt.length === 0 && (isOfTheFile(fn) || !w.direct);
   WRITTEN.set(p, written);
+  DIRECT.set(p, w.direct);
   return written;
 }
-
-export function accessorMayWrite(name: string, sourceFile: SourceFile): boolean {
-  let byName = ACCESSORS.get(sourceFile);
-  if (byName === undefined) ACCESSORS.set(sourceFile, (byName = new Map()));
-  const known = byName.get(name);
-  if (known !== undefined) return known;
-  byName.set(name, false);
-  let writes = false;
-  const scan = (n: Node): void => {
-    if (writes) return;
-    if (writeTargets(n).length > 0) writes = true;
-    if (
-      isCallExpression(n) &&
-      (isPropertyAccessExpression(n.expression) || fileFunction(n) !== undefined)
-    )
-      writes = true;
-    n.forEachChild(scan);
-  };
-  const visit = (n: Node): void => {
-    if (
-      (isGetAccessorDeclaration(n) || isSetAccessorDeclaration(n)) &&
-      n.body !== undefined &&
-      (isIdentifier(n.name) || isPrivateIdentifier(n.name)) &&
-      n.name.text === name
-    )
-      scan(n.body);
-    n.forEachChild(visit);
-  };
-  visit(sourceFile);
-  byName.set(name, writes);
-  return writes;
-}
-
-const ACCESSORS = fileRunTable<Map<string, boolean>>();
 
 export function referenceOf(
   p: ParameterDeclaration,

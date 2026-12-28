@@ -54,5 +54,6 @@ export function repack(manifest: Pack, options: { readonly console?: boolean } =
     ...(options.console === true ? { console: true } : {}),
     ...(manifest.emit !== undefined ? { emit: manifest.emit } : {}),
   };
-  return { ...buildManifest(fromPortable(ir), pack), ir };
+  const file = manifest.file !== undefined ? { file: manifest.file } : {};
+  return { ...buildManifest(fromPortable(ir), pack), ...file, ir };
 }

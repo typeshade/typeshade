@@ -1,5 +1,5 @@
 import type { Stmt } from '../../../ir/index.js';
-import type { FnReads } from '../../effects.js';
+import type { FnReads, FnWrites } from '../../effects.js';
 import { eachExpr, keyOf } from '../expr-utils.js';
 import { isNestingStmt } from './positions.js';
 import { keysMentionedInside, tempIsReadInside } from './reach.js';
@@ -9,6 +9,11 @@ import { firstStmtOf, type Occur, type Tally } from './tally.js';
 export interface EnclosingTemp {
   readonly name: string;
   readonly roots: ReadonlySet<string>;
+}
+
+interface Effects {
+  readonly reads: FnReads;
+  readonly writes: FnWrites;
 }
 
 type Candidate = [key: string, occur: Occur];
@@ -60,11 +65,11 @@ function readByANestedBlockBeforeARootMoves(
   o: Occur,
   body: readonly Stmt[],
   writtenByStmt: WrittenByStmt,
-  reads: FnReads,
+  { reads, writes }: Effects,
 ): boolean {
   const roots = rootsOf(o.exemplar, reads);
   for (let j = firstStmtOf(o); j < body.length; j++) {
-    if (tempIsReadInside(body[j]!, k, roots)) return true;
+    if (tempIsReadInside(body[j]!, k, roots, writes)) return true;
     if (writesAnyRoot(writtenByStmt[j]!, roots)) return false;
   }
   return false;
@@ -76,7 +81,7 @@ function keysDominatingANestedRead(
   keptRepeats: ReadonlySet<string>,
   body: readonly Stmt[],
   writtenByStmt: WrittenByStmt,
-  reads: FnReads,
+  effects: Effects,
 ): Candidate[] {
   const mentionedInside = keysMentionedInside(body);
   const partsOfKeptRepeats = new Set<string>();
@@ -91,7 +96,7 @@ function keysDominatingANestedRead(
         !keptRepeats.has(k) &&
         !partsOfKeptRepeats.has(k) &&
         !holdsAKeptRepeat(o) &&
-        readByANestedBlockBeforeARootMoves(k, o, body, writtenByStmt, reads),
+        readByANestedBlockBeforeARootMoves(k, o, body, writtenByStmt, effects),
     ),
   );
 }
@@ -102,7 +107,7 @@ export function keysToBindInTallyOrder(
   writtenByStmt: WrittenByStmt,
   enclosing: ReadonlyMap<string, EnclosingTemp>,
   deniedKeys: ReadonlySet<string> | undefined,
-  reads: FnReads,
+  effects: Effects,
 ): Candidate[] {
   const eligible = [...unguarded.entries()].filter(
     ([k, o]) =>
@@ -113,7 +118,7 @@ export function keysToBindInTallyOrder(
   const repeats = notInsideAnotherCandidate(eligible.filter(([, o]) => o.stmts.size >= 2));
   const keptRepeats = new Set(
     repeats
-      .filter(([, o]) => noRootWrittenBetweenOccurrences(o, writtenByStmt, reads))
+      .filter(([, o]) => noRootWrittenBetweenOccurrences(o, writtenByStmt, effects.reads))
       .map(([k]) => k),
   );
   const chosen = new Set(keptRepeats);
@@ -124,7 +129,7 @@ export function keysToBindInTallyOrder(
       keptRepeats,
       body,
       writtenByStmt,
-      reads,
+      effects,
     ))
       chosen.add(k);
   return eligible.filter(([k]) => chosen.has(k));

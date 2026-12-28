@@ -1,5 +1,9 @@
 import type { CoreDefRow } from '../../core/builtins/coredef-types.js';
-import { isAddedByTypeShade, remarksOfForms } from '../docs/spec-remarks/index.js';
+import {
+  isAddedByTypeShade,
+  remarksOfForms,
+  rowsOfDeclaration,
+} from '../docs/spec-remarks/index.js';
 import type { FunctionSignature } from './declared-function.js';
 
 export type RowsOfName = ReadonlyMap<string, readonly CoreDefRow[]>;
@@ -19,7 +23,7 @@ export function remarksOfDeclarations(
     const names = signature.parameters.map((p) => p.name);
     const rows =
       row === undefined
-        ? (rowsOfName.get(signature.name) ?? []).filter((r) => r.params.length === names.length)
+        ? rowsOfDeclaration(rowsOfName.get(signature.name) ?? [], signature)
         : [row];
     if (rows.length === 0) return undefined;
     const key = `${rows.map((r) => r.signature).join(';')}|${names.join(',')}`;

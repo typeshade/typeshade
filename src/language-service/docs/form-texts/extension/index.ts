@@ -24,13 +24,17 @@ export const EXTENSION_FORM_TEXTS: FormTexts = {
     params: [t.slot, t.binding],
     returns: t.storage.returns,
   },
-  'mod(number, number)': {
+  'mod(A, B)': {
+    typeParams: { A: t.mod.dividendType, B: t.mod.divisorType },
     params: [t.mod.dividend, t.mod.scalarDivisor],
     returns: t.mod.scalarResult,
   },
   'mod(vec2, number)': modByScalar('vec2'),
   'mod(vec3, number)': modByScalar('vec3'),
   'mod(vec4, number)': modByScalar('vec4'),
+  'mod(vec2f64, number)': modByScalar('vec2f64'),
+  'mod(vec3f64, number)': modByScalar('vec3f64'),
+  'mod(vec4f64, number)': modByScalar('vec4f64'),
   'mod(T, T)': {
     typeParams: { T: t.mod.genericType },
     params: [t.mod.genericDividend, t.mod.genericDivisor],

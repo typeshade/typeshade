@@ -79,7 +79,7 @@ export const QUAD_TO_STEP_FUNCTIONS_ROWS: readonly Row[] = [
     name: '`quantizeToF16`',
     covers: ['wgsl:builtinFunctions:quantizeToF16'],
     evidence:
-      'src/core/intrinsics.ts#INTRINSICS.quantizeToF16; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+      'src/core/intrinsics/bit-formats.ts#BIT_FORMAT_SPELLINGS.quantizeToF16; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/compiler/ts/builtin-breadth.test.ts'),
     webgl2: typed('src/compiler/ts/builtin-breadth.test.ts'),

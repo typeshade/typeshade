@@ -4,6 +4,7 @@
 import type { SourceFile } from 'typescript/ast';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
+import { writesHiddenCast } from '../hidden-casts.js';
 import { NO_DIVISION } from './contracts.js';
 import type { BatchItem, DivisionEditCheck, SourceChange } from './contracts.js';
 
@@ -40,8 +41,14 @@ export function checkModuleEdits(
   if (items.length === 0) return;
   // A module with one refusal whose positions ask one type names no wrap it has not verified:
   // the text names no edit only where refusals conflict (D4 of 2026-11-12).
-  const unverified = (it: BatchItem): void =>
-    items.length === 1 && !it.conflict && it.bare !== undefined ? it.bare() : it.generic();
+  const writesHidden = (c: SourceChange | undefined): boolean =>
+    c !== undefined && writesHiddenCast(c.text, sourceFile, c.start);
+  const unverified = (it: BatchItem): void => {
+    const hidden = ([0, 1] as const).find((set) => writesHidden(it.sets[set]));
+    if (hidden !== undefined) it.name(hidden);
+    else if (items.length === 1 && !it.conflict && it.bare !== undefined) it.bare();
+    else it.generic();
+  };
   if (items.some((it) => it.conflict || it.sets[0] === undefined)) {
     for (const it of items) unverified(it);
     return;
@@ -63,7 +70,7 @@ export function checkModuleEdits(
     const changes = new Map<string, SourceChange>();
     for (const it of items) {
       const c = it.sets[set];
-      if (c === undefined) return false;
+      if (c === undefined || writesHidden(c)) return false;
       changes.set(`${String(c.start)}:${String(c.end)}:${c.text}`, c);
     }
     const sorted = [...changes.values()].sort((a, b) => a.start - b.start);

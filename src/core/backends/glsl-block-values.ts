@@ -28,6 +28,7 @@
 // `hoistDiscardingCtorArgs`, so the module the assembly spells holds no whole read of a block
 // whatever a plugin did, and the legalisation still sees the final IR.
 
+import { isExternFn } from '../ir/host-functions.js';
 import type { Expr, ModuleDecl, Stmt, StructDecl } from '../ir/index.js';
 import { structT, type ShaderType } from '../ir/index.js';
 import { typeStructNames } from '../ir/collect-refs.js';
@@ -159,7 +160,7 @@ export function lowerUniformBlockValues(m: ModuleDecl): ModuleDecl {
         }
       : {}),
     ...(m.externs !== undefined
-      ? { externs: m.externs.map((x) => ({ ...x, type: retype(x.type) })) }
+      ? { externs: m.externs.map((x) => (isExternFn(x) ? x : { ...x, type: retype(x.type) })) }
       : {}),
     funcs: m.funcs.map((f) => ({
       ...f,

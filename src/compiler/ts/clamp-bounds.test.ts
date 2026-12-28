@@ -48,12 +48,15 @@ describe('a clamp whose constant bounds cross, written in a function (change 016
   });
 
   it('takes a constant argument, which O2 settles to the crossed value', () => {
-    const halves = takeForm('f32(clamp(5, 2, 1))');
+    const halves = takeForm('f32(clamp(f32(5), 2, 1))');
     for (const level of ['O0', 'O1'] as const) {
       expect(wgslAt(halves, level)).toContain('f32(min(max(5.0, 2.0), 1.0))');
     }
     expect(wgslAt(halves, 'O2')).toContain('f32(1.0)');
     expect(expectValue(halves, 1.5)).toBe(1);
+    const written = takeForm('f32(clamp(5, 2, 1))');
+    for (const level of LEVELS) expect(wgslAt(written, level)).toContain('f32(1.0)');
+    expect(expectValue(written, 1.5)).toBe(1);
     expect(expectValue(takeForm('clamp(0.5, 2., 1.)'), 1.5)).toBe(1);
   });
 

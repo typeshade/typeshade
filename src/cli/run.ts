@@ -9,12 +9,15 @@ import { checkDocuments, type CheckDocument } from '../language-service/check.js
 import { formatCheckReport } from './format.js';
 import { resolvePath, relativeTo } from './paths.js';
 import { inheritedRules, isIgnored, parseIgnoreFile, type IgnoreRule } from './ignore.js';
+import { explain } from './explain/explain.js';
 import { initializeProject } from './init.js';
 import { migrateSource } from './migrate.js';
 import { unwrittenView } from './unwritten-view.js';
 import {
   formatBuildErrors,
+  formatBuildNotes,
   hostFace,
+  type HostFace,
   hostViewPath,
   isShaderModulePath,
 } from '../compiler/ts/host-face.js';
@@ -53,6 +56,7 @@ export const USAGE = `Usage: typeshade check [options] [paths...]
        typeshade sync [--check] [--allow-empty] [paths...]
        typeshade init [--project <host-tsconfig.json>] [--agents | --no-agents] [directory]
        typeshade migrate [--check] [paths...]
+       typeshade explain [--format <text|json>] <paths...>
 
 Checks "use typeshade" files the way the editor does, and runs the WGSL and GLSL
 backends the way compile() does. A directory is searched for *.shade.ts files
@@ -82,6 +86,15 @@ names, by line, a form it leaves as written. With --check it writes nothing and
 fails when a file would
 change.
 
+explain reports, for each entry of a file and for WGSL and GLSL, the loops with
+their turns and why each stays a loop, and how often each function runs at most
+in one run of the entry, with the lines that call it. It also gives the characters
+that each function adds to the emitted text, before any minifier; inlined text
+belongs to the function that holds it in the source. For the texture reads of one
+run it gives two bounds, at least and at most. A number that the compiler does not
+have is "unknown", with its line and reason. The report gives no milliseconds and no
+advice: a driver may still unroll a loop that TypeShade keeps.
+
 init configures a Vite project explicitly, preserves unrelated settings and comments,
 and refuses conflicts before writing. Repeating it makes no changes. The first set-up
 also writes a marked section for coding agents in AGENTS.md; a later run renews the
@@ -97,6 +110,7 @@ Options:
   --format <text|short|json>  text (default): each diagnostic with its source line
                               short: one line per diagnostic
                               json: the report as data (one-based lines and columns)
+                              explain takes text or json
   --deprecations              also report deprecation warnings (none today)
   -h, --help                  show this help
   -v, --version               show the version
@@ -173,7 +187,17 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
     host.stderr('typeshade: --agents and --no-agents belong to typeshade init.\n');
     return 2;
   }
-  if (args.command !== 'check' && args.command !== 'sync' && args.command !== 'migrate') {
+  if (args.command === 'explain') {
+    if (args.paths.length === 0) {
+      host.stderr('typeshade explain: name at least one file or directory.\n');
+      return 2;
+    }
+    if (args.check || args.allowEmpty || args.deprecations || args.format === 'short') {
+      host.stderr('typeshade explain: use paths and optional --format <text|json>.\n');
+      return 2;
+    }
+  }
+  if (!['check', 'explain', 'sync', 'migrate'].includes(args.command)) {
     host.stderr(`typeshade: unknown command ${JSON.stringify(args.command)}.\n\n${USAGE}`);
     return 2;
   }
@@ -203,6 +227,8 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
     return 2;
   }
 
+  if (args.command === 'explain')
+    return explain(unique, host, args.format === 'json' ? 'json' : 'text');
   if (args.command === 'sync') return sync(unique, host, args.check);
   if (args.command === 'migrate') return migrate(unique, host, args.check);
 
@@ -231,10 +257,18 @@ export function runCli(argv: readonly string[], host: CliHost, info: CliInfo): n
   return report.errors > 0 ? 1 : 0;
 }
 
+function printBuildErrors(host: CliHost, diagnostics: HostFace['diagnostics']): boolean {
+  const errors = diagnostics.map((d) => ({ ...d, fileName: relativeTo(host.cwd, d.fileName) }));
+  for (const note of formatBuildNotes(errors)) host.stdout(`${note}\n`);
+  if (!errors.some((d) => d.category === 'error')) return false;
+  host.stderr(`${formatBuildErrors(errors)}\n`);
+  return true;
+}
+
 /**
  * `typeshade sync`: write the host view of each shader module beside it (surface §64), or with
- * `check`, report each one that is missing or stale and write nothing. A module that does not
- * compile has no view; its errors are printed, and the status is 1.
+ * `check`, report each one that is missing or stale and write nothing. An error is printed and
+ * gives status 1; a module that does not compile has no view (surface §64).
  */
 function sync(files: readonly string[], host: CliHost, check: boolean): number {
   let status = 0;
@@ -260,15 +294,8 @@ function sync(files: readonly string[], host: CliHost, check: boolean): number {
       fileName: path,
       readDocument: (f) => (host.kind(f) === 'file' ? host.readFile(f) : undefined),
     });
-    if (face.view === undefined) {
-      const errors = face.diagnostics.map((d) => ({
-        ...d,
-        fileName: relativeTo(host.cwd, d.fileName),
-      }));
-      host.stderr(`${formatBuildErrors(errors)}\n`);
-      status = 1;
-      continue;
-    }
+    if (printBuildErrors(host, face.diagnostics)) status = 1;
+    if (face.view === undefined) continue;
     const viewPath = hostViewPath(path);
     const viewShown = relativeTo(host.cwd, viewPath);
     if (host.kind(viewPath) === 'file' && host.readFile(viewPath) === face.view) {

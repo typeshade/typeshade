@@ -38,7 +38,7 @@ export const HELPER_FORMS: readonly BoundForm[] = [
     helpers: 'function pw(a: f32, b: f32): f32 { return a ** b; }',
     call: 'pw(-2., 2.)',
     bound: 'let # = 2.0;',
-    read: 'pow(-2.0, #)',
+    read: 'pow(abs(-2.0), #)',
     refused: /pow\(-2\.0, 2\.0\)/,
   },
   {
@@ -310,7 +310,7 @@ export const CLASS_D_FORMS: readonly BoundForm[] = [
   operand('asin(-1.5)', 'asin(#)', '-1.5', /asin\(-1\.5\)/),
   operand('acosh(0.5)', 'acosh(#)', '0.5', /acosh\(0\.5\)/),
   operand('atanh(1.)', 'atanh(#)', '1.0', /atanh\(1\.0\)/),
-  operand('Math.pow(-2., 2.)', 'pow(-2.0, #)', '2.0', /pow\(-2\.0, 2\.0\)/),
+  operand('Math.pow(-2., 2.)', 'pow(abs(-2.0), #)', '2.0', /pow\(-2\.0, 2\.0\)/),
   operand('Math.sqrt(-4.)', 'sqrt(#)', '-4.0', /sqrt\(-4(\.0)?\)/),
   {
     name: 'normalize(vec2(0., 0.)).x',

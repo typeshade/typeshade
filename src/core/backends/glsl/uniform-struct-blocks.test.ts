@@ -8,6 +8,8 @@ import { Let, fn, module, vec4, vec4fT } from '../../ir/index.js';
 import { builtin, hostBlock, ioStruct, uniformStruct } from '../../sot.js';
 import { UnsupportedFeatureError } from '../../backend.js';
 import { emitGlslModule } from '../glsl.js';
+import { packModule } from '../../../compiler/ts/pack.js';
+import { obfuscate } from '../../../emit-prod.js';
 import { uninlined } from '../../testing/keep-helpers.js';
 
 const FRAGMENT = (decls: string, body: string): string => `"use typeshade";
@@ -183,9 +185,69 @@ interface VsOut {
     expect(fragment).not.toContain('P_value');
   });
 
+  describe('a bare uniform of a type that is a struct on GLSL (issue #3106)', () => {
+    const CASES = [
+      ['vec2f64', 'DF64Vec2', 'a * f64(2.)', 'b.x'],
+      ['vec3f64', 'DF64Vec3', 'a * f64(2.)', 'b.x'],
+      ['vec4f64', 'DF64Vec4', 'a * f64(2.)', 'b.x'],
+      [
+        'mat3x3<f64>',
+        'DF64Mat3',
+        'a * vec3f64(f64(1.), f64(2.), f64(3.))',
+        '(b * vec3f64(f64(1.))).x',
+      ],
+      [
+        'mat4x4<f64>',
+        'DF64Mat4',
+        'a * vec4f64(f64(1.), f64(2.), f64(3.), f64(4.))',
+        '(b * vec4f64(f64(1.))).x',
+      ],
+    ] as const;
+
+    it.each(CASES)(
+      'declares the struct of %s once and one block for each binding',
+      (type, struct, use, read) => {
+        const { fragment, entries } = glslOf(
+          FRAGMENT(
+            `declare const a: uniform<${type}>;\ndeclare const b: uniform<${type}>;`,
+            `  const p = ${use};\n  return vec4(f32(p.x), f32(${read}), 0., 1.);`,
+          ),
+        );
+        expect(fragment.split(`struct ${struct} {`)).toHaveLength(2);
+        expect(fragment).toContain(`layout(std140) uniform a_block_ {\n  ${struct} a;\n};`);
+        expect(fragment).toContain(`layout(std140) uniform b_block_ {\n  ${struct} b;\n};`);
+        expect(blocksOf(fragment)).toEqual(['a_block_', 'b_block_']);
+        expect(entries.filter((e) => e.glslBlock !== undefined).map((e) => e.glslBlock)).toEqual([
+          'a_block_',
+          'b_block_',
+        ]);
+      },
+    );
+
+    it('gives the manifest the block that the shipped GLSL declares, also under obfuscate()', () => {
+      const { result } = bothTake(`"use typeshade";
+declare const a: uniform<vec2f64>;
+@vertex export function vs(i: builtin<"vertex_index">): builtin<"position"> {
+  return vec4(f32(i), 0., 0., 1.);
+}
+@fragment export function fs(): vec4 {
+  const p = a * f64(2.);
+  return vec4(f32(p.x));
+}
+`);
+      for (const plugins of [[], obfuscate()]) {
+        const pack = packModule(result.module, { emit: { plugins } });
+        const draw = pack.gl?.draws?.['fs'];
+        if (draw === undefined || 'none' in draw) throw new Error(draw?.none ?? 'no draw');
+        expect(draw.blocks).toEqual({ a: 'a_block_' });
+        expect(draw.fragment.match(/uniform a_block_ ?\{/gu)).toHaveLength(1);
+      }
+    });
+  });
+
   describe('a struct that is also the block of a host-owned binding (open item, case 2)', () => {
     const VsOut = ioStruct('BlockVsOut', { pos: builtin('position', vec4fT) });
-    const vertexOf = (host: 'std140-block' | 'loose') => {
+    const vertexOf = (host: 'std140-block' | 'loose', reads: 'both' | 'host' = 'both') => {
       const hosted = hostBlock(
         'P',
         { group: 0, binding: 0, as: 'h' },
@@ -197,7 +259,10 @@ interface VsOut {
         'vs',
         {},
         () => {
-          const sum = Let('sum', hosted.field.k.add(owned.field.k));
+          const sum = Let(
+            'sum',
+            reads === 'both' ? hosted.field.k.add(owned.field.k) : hosted.field.k,
+          );
           return VsOut.construct({ pos: vec4(sum.x, sum.y, sum.z, sum.w) });
         },
         { stage: 'vertex' },
@@ -211,6 +276,38 @@ interface VsOut {
       );
       expect(() => emitGlslModule(vertexOf('std140-block'), 'vertex')).toThrowError(
         /struct 'P'.*'h'.*'a'/u,
+      );
+    });
+
+    it('takes a stage that reads only the host-owned one', () => {
+      const vertex = emitGlslModule(vertexOf('std140-block', 'host'), 'vertex');
+      expect(blocksOf(vertex)).toEqual(['P']);
+      expect(vertex).not.toContain('struct P');
+    });
+
+    describe('beside a host-owned uniform of the same emulated vector', () => {
+      const withHost = (body: string) => {
+        const { result } = bothTake(
+          FRAGMENT(
+            'declare const h: uniform<vec2f64>;\ndeclare const q: uniform<vec2f64>;',
+            `  return vec4(f32(${body}));`,
+          ),
+        );
+        const bindings = result.module.bindings.map((b) =>
+          b.name === 'h' ? { ...b, owner: 'host' as const } : b,
+        );
+        return () => emitGlslModule({ ...result.module, bindings }, 'fragment');
+      };
+
+      it.each(['h.x', '(h * h).x'])('takes a stage that reads only the host one: %s', (read) => {
+        expect(blocksOf(withHost(read)())).toEqual(['DF64Vec2']);
+      });
+
+      it.each(['h.x + q.x', '(q * q).x'])(
+        'refuses a stage that declares the module-owned one: %s',
+        (read) => {
+          expect(withHost(read)).toThrowError(/struct 'DF64Vec2'.*'h'.*'q'/u);
+        },
       );
     });
 

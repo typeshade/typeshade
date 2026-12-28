@@ -3,7 +3,7 @@
 // A uniform holding a list, which is the shape WGSL lays out differently from every other
 // (surface doc §51).
 //
-// `weights: array<f32, 4>` is four floats in the source and four SIXTEEN-byte slots in the
+// `weights: array<f32, WEIGHTS>` (§63) is four floats in the source and four SIXTEEN-byte slots in the
 // buffer, because WGSL's uniform address space aligns every array element to 16 bytes. The
 // compiler emits the padding itself — a wrapper struct carrying `@size(16)`, with the reads
 // rewritten through it — so the bytes the WGSL declares are the bytes `reflect()` reports:
@@ -28,6 +28,8 @@
 // `stops: array<vec4, 2>` is the control: a `vec4` is already 16 bytes, so it is emitted as
 // written and nothing is padded that does not need to be.
 
+const WEIGHTS = 4;
+
 class Palette {
   // BEFORE the list, deliberately. A scalar ahead of a padded array is the shape that needs
   // the second half of the fix: the wrapper gives the element its 16-byte stride, and
@@ -35,7 +37,7 @@ class Palette {
   // `weights` at offset 4 and says so, while `reflect()` reports 16.
   count: f32;
   // Under 16 bytes an element: padded on WGSL, native on GLSL std140.
-  weights: array<f32, 4>;
+  weights: array<f32, WEIGHTS>;
   // Already 16 bytes an element: untouched on both.
   stops: array<vec4, 2>;
 }
@@ -50,7 +52,7 @@ export function fs(p: builtin<"position">): vec4 {
   // Read every padded element, so the emitted `.v` hop is exercised at each index rather
   // than only at a constant one.
   let acc = 0;
-  for (let i: i32 = 0; i < 4; i++) {
+  for (let i: i32 = 0; i < WEIGHTS; i++) {
     acc = acc + U.weights[i] * f32(i + 1);
   }
   // …and both unpadded ones, which are read exactly as written.

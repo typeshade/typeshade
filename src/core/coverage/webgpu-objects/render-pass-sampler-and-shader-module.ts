@@ -130,7 +130,7 @@ export const RENDER_PASS_SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     name: '`GPURenderPassEncoder.end()`',
     covers: ['GPURenderPassEncoder.end'],
     evidence:
-      'src/runtime/runtime.ts#Frame.pass; src/runtime/gl-draw/record-pass.ts#recordPass~"p.end()"',
+      'src/runtime/runtime.ts#Frame.pass; src/runtime/gl-draw/record-pass.ts#recordPass~"p.end(whole)"',
     webgpu: typed('src/runtime/runtime.test.ts', 'Frame.pass()'),
     webgl2: typed('scripts/compile-gate.ts', 'Frame.pass()'),
   },

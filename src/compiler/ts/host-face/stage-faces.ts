@@ -4,7 +4,7 @@ import { workgroupShapeOf } from '../../../core/ir/nodes.js';
 import { colourOf } from './entry-shapes.js';
 import { glDrawOf } from '../../../core/manifest.js';
 import { emittedName, spellingsOf } from '../../../core/spelling-plan.js';
-import { typeLayout } from '../../../core/reflect.js';
+import { workgroupVarsOf } from '../../../core/reflect/workgroup-vars.js';
 import type { HostExport } from '../host-face-contracts.js';
 import { REASON } from '../host-face-shared.js';
 import { isBufferBinding, objectType } from '../host-view.js';
@@ -29,9 +29,7 @@ export function computeFace(name: string, f: FuncDecl, c: FaceCtx): HostExport {
   const noCpu = noCpuTier(closure, bindings, c);
   const gl = glTier(f, c);
   const touched = new Set([...(x.reads.get(f.name) ?? []), ...(x.writes.get(f.name) ?? [])]);
-  const workgroupVars = (x.module.vars ?? []).filter(
-    (v) => v.space === 'workgroup' && touched.has(v.name),
-  );
+  const workgroupVars = workgroupVarsOf(x.module, touched, c.structs);
   return {
     kind: 'compute',
     name,
@@ -49,17 +47,7 @@ export function computeFace(name: string, f: FuncDecl, c: FaceCtx): HostExport {
               string | null,
             ],
           }),
-      ...(workgroupVars.length === 0
-        ? {}
-        : {
-            workgroupVars: workgroupVars.map((v) => ({
-              name: v.name,
-              size: typeLayout(v.type, 'std430', c.structs).size,
-              ...(v.type.kind === 'array' && v.type.sizeOverride !== undefined
-                ? { override: v.type.sizeOverride }
-                : {}),
-            })),
-          }),
+      ...(workgroupVars.length === 0 ? {} : { workgroupVars }),
       params: f.params.map((p) => p.builtin!),
       bindings,
       workgroupZero: Object.fromEntries(

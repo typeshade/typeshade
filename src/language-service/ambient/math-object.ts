@@ -23,6 +23,18 @@ const MATH_ALSO_TAKES: Readonly<Record<string, string>> = { atan: 'atan2' };
 
 const MEMBER_INDENT = '  ';
 
+const RESULT_OF_ONE_TYPE: Readonly<Record<string, string>> = { fround: 'f32' };
+
+function memberSignature(name: string, names: readonly string[], fewest: number): string {
+  const types = names.map((_, i) => ['A', 'B', 'C'][i]!);
+  const fixed = RESULT_OF_ONE_TYPE[name];
+  if (fixed !== undefined || types.length === 0)
+    return `${name}(${names.map((n) => `${n}: number`).join(', ')}): ${fixed ?? 'number'}`;
+  const typeParams = types.map((t) => `${t} extends number`).join(', ');
+  const parameters = names.map((n, i) => `${n}${i < fewest ? '' : '?'}: ${types[i]!}`).join(', ');
+  return `${name}<${typeParams}>(${parameters}): ScalarOf<${types.join(', ')}>`;
+}
+
 function parameterNames(form: string, most: number): readonly string[] {
   return MATH_PARAMETER_NAMES[form] ?? (most === 1 ? ['x'] : ['a', 'b', 'c', 'd'].slice(0, most));
 }
@@ -30,7 +42,6 @@ function parameterNames(form: string, most: number): readonly string[] {
 function mathMethod(name: string, form: string, fewest: number, most: number): string {
   const names = parameterNames(form, most);
   const remarks = mathRemarks(MATH_FN_ALIAS[form], names);
-  const parameters = names.map((n, i) => `${n}${i < fewest ? '' : '?'}: number`).join(', ');
   const formKey = declarationForm(
     name,
     names.map(() => 'number'),
@@ -54,7 +65,7 @@ function mathMethod(name: string, form: string, fewest: number, most: number): s
     },
     MEMBER_INDENT,
   );
-  return `${doc}\n${MEMBER_INDENT}${name}(${parameters}): number`;
+  return `${doc}\n${MEMBER_INDENT}${memberSignature(name, names, fewest)}`;
 }
 
 const mathMethods = [

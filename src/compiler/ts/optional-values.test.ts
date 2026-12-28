@@ -168,7 +168,7 @@ export function pick(v: i32 | undefined): i32 { return v ?? 1; }`,
     const r = bothAccept(
       program(`export function run(): f32 { let v: f32 | undefined; return v ?? 7.; }`),
     );
-    expect(r.wgsl).toContain('var v: _opt_f32_ = _opt_f32_(0.0, false);');
+    expect(r.wgsl).toContain('return 7.0;');
     expect(cpu(r)('run')).toBe(7);
   });
 });

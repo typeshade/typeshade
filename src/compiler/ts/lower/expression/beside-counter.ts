@@ -65,11 +65,12 @@ function floatOperator(kind: SyntaxKind): FloatOperator | undefined {
 
 export function floatBeside(operator: FloatOperator, peer: ShaderType): ShaderType | undefined {
   if (typeKey(peer) === 'f32') return f32T;
-  if (isF64(peer)) return operator === '%' || operator === '**' ? undefined : f64T;
+  if (isF64(peer)) return f64T;
   if (operator === '**' || operator === 'compare') return undefined;
   if (isVec(peer)) return peer.elem === 'f32' ? f32T : undefined;
-  if (isVec64(peer)) return operator === '%' ? undefined : f64T;
-  return peer.kind === 'mat' && peer.elem === 'f32' && operator === '*' ? f32T : undefined;
+  if (isVec64(peer)) return f64T;
+  if (peer.kind !== 'mat' || operator !== '*') return undefined;
+  return peer.elem === 'f64' ? f64T : f32T;
 }
 
 function headerTested(node: Node): ForStatement | undefined {

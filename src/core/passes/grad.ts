@@ -1,6 +1,9 @@
 import type { Expr, FuncDecl, ModuleDecl } from '../ir/nodes.js';
 import { plainParam } from './grad/plain-param.js';
 import { gradReverse } from './grad-reverse.js';
+import { hostWrites, reachesHost } from './effects.js';
+import { isolateHostSymbols } from './host-symbols.js';
+import { derivedWithNoLoss } from './grad/double-flow.js';
 import { refuse, shown } from './grad/refusal.js';
 import { isDiffType } from './grad/tangent-types.js';
 import { GradContext } from './grad/tangent-transform.js';
@@ -66,9 +69,10 @@ export interface GradResult {
  *  Both modes differentiate `f32`, float-vector and float-matrix arithmetic, the
  *  component-wise builtins (`sin`, `exp`, `pow`, `mix`, `smoothstep`, `dot`, `length`,
  *  `normalize` and the rest), `if`, `switch` and `for`, and calls to other functions of the module. `floor`, `ceil`, `round`, `trunc`, `sign` and
- *  `step` have a zero derivative. A construct with no derivative rule, a texture sample or a
- *  derivative builtin among them, is refused by name when the parameter reaches it, never
- *  given a zero derivative.
+ *  `step` have a zero derivative. A construct with no derivative rule, a texture sample, a
+ *  derivative builtin or a conversion from an `f64` among them, is refused by name when it
+ *  stands between the parameter and the result. So is a value that the result reads from a
+ *  struct, an array, an optional value or a variable that another function writes.
  *
  *  Exported from `typeshade`.
  *
@@ -106,18 +110,23 @@ export function grad(
   wrt: string | readonly string[],
   opts?: GradOptions,
 ): GradResult {
+  const writes = hostWrites(isolateHostSymbols(m));
+  if (reachesHost(fn, writes))
+    throw refuse(
+      `"${fn}" reaches a function that the host's shader text supplies; grad does not differentiate it, which is not supported yet`,
+    );
   if (opts?.mode === 'reverse') {
     if (opts.direction !== undefined)
       throw refuse(
         'reverse mode takes no direction: it returns the adjoint of every name of wrt for the seed dy',
       );
-    return gradReverse(
+    const names = typeof wrt === 'string' ? [wrt] : wrt;
+    return derivedWithNoLoss(
       m,
       fn,
-      typeof wrt === 'string' ? [wrt] : wrt,
-      opts.name,
-      opts.checkpoints,
-      opts.custom,
+      new Map(names.map((name) => [name, 'kept'])),
+      Object.keys(opts.custom ?? {}),
+      () => gradReverse(m, fn, names, opts.name, opts.checkpoints, opts.custom),
     );
   }
   if (typeof wrt !== 'string') {
@@ -144,11 +153,12 @@ export function grad(
   if (taken.has(name))
     throw refuse(`the module already has a function "${name}"; pass another name as opts.name`);
   taken.add(name);
+  const along = opts?.direction?.map((d) => (d === 0 ? 'none' : 'kept')) ?? 'kept';
 
   const ctx = new GradContext(m, taken);
   const env = new Map<string, Expr | null>();
   for (const q of f.params) env.set(q.name, q.name === param ? seed : null);
-  const body = ctx.transform(f, env);
+  const body = derivedWithNoLoss(m, fn, new Map([[param, along]]), [], () => ctx.transform(f, env));
   const out: FuncDecl = {
     name,
     params: f.params.map(plainParam),

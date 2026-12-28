@@ -1,5 +1,6 @@
 import type {
   ArrowFunction,
+  Expression,
   FunctionDeclaration,
   FunctionExpression,
   Node,
@@ -10,6 +11,7 @@ import {
   isArrowFunction,
   isFunctionDeclaration,
   isFunctionExpression,
+  isIdentifier,
   isParameterDeclaration,
   isVariableDeclaration,
 } from 'typescript/ast/is';
@@ -18,6 +20,9 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { TS_CODES } from '../../codes.js';
 import { makeDiagnostic } from '../../diagnostic.js';
 import { functionTypeOf } from '../function-types.js';
+import { functionAround, isValueRead, variableRead } from '../closures.js';
+import { writtenInside } from '../../syntax/own-name.js';
+import { writtenUnder } from '../../syntax/written-under.js';
 
 export function declaresFunction(decl: Node): boolean {
   if (isVariableDeclaration(decl) || isFunctionDeclaration(decl)) {
@@ -42,10 +47,33 @@ export interface LocalFunction {
 
 export function localFunctionOf(decl: LocalFunctionDecl): LocalFunctionNode | undefined {
   if (isFunctionDeclaration(decl)) return decl.body !== undefined ? decl : undefined;
-  const init = decl.initializer;
-  if (!init) return undefined;
+  if (!decl.initializer || holdsAsValue(decl)) return undefined;
+  const init = functionWritten(decl, decl.initializer);
   if (isArrowFunction(init) || isFunctionExpression(init)) return init;
   return undefined;
+}
+
+function functionWritten(decl: VariableDeclaration, init: Expression): Expression {
+  if (functionAround(decl) === undefined) return writtenUnder(init);
+  const inside = writtenInside(init);
+  return inside !== init && readsItself(decl, inside) ? inside : init;
+}
+
+function holdsAsValue(decl: VariableDeclaration): boolean {
+  return (
+    functionAround(decl) !== undefined &&
+    functionTypeOf(decl.type) !== undefined &&
+    !readsItself(decl, decl.initializer!)
+  );
+}
+
+function readsItself(decl: VariableDeclaration, at: Node): boolean {
+  if (isIdentifier(at)) return isValueRead(at) && variableRead(at) === decl;
+  let found = false;
+  at.forEachChild((child) => {
+    found = found || readsItself(decl, child);
+  });
+  return found;
 }
 
 export function push(

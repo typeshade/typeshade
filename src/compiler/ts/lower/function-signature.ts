@@ -1,3 +1,4 @@
+import { needsBody } from '../host-functions/needs-body.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { SourceFile, TypeNode } from 'typescript/ast';
 import { isIdentifier } from 'typescript/ast/is';
@@ -17,6 +18,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf } from '../span.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import {
+  refuseComputeResult,
   refuseF64EntryIo,
   refuseVertexWithoutPosition,
   isVertexPosition,
@@ -30,6 +32,7 @@ import { markMadeResult } from './made-array/lower.js';
 import { pushDiag } from './push-diag.js';
 import type { CollectedStruct } from '../struct-model.js';
 import { parseParams } from './function-signature/parameters.js';
+import { bodyForm, patternText } from './function-signature/pattern-parameter.js';
 import { settleKernelWorkgroup, type ScopedConst } from './function-signature/workgroup.js';
 import {
   declarationSiteOf,
@@ -117,7 +120,7 @@ export function parseSignature(
       diagnostics,
       sourceFile,
       node,
-      `Function "${declared.text}" needs a body (no ambient declarations).`,
+      needsBody(node, declared.text),
       TS_CODES.FUNCTION_SHAPE,
     );
     return undefined;
@@ -131,9 +134,10 @@ export function parseSignature(
   const params = parseParams(parameters, sourceFile, diagnostics, structs, stageInfo.stage, {
     fnName: name,
     mayBeKernel: stageInfo.stage === undefined && isExportedFunction(node),
-    references: stageInfo.stage === undefined && node.typeParameters === undefined,
+    references: stageInfo.stage === undefined,
   });
   if (!params) return undefined;
+  const beforeResult = diagnostics.length;
   const ret = parseReturnType(
     stageInfo.stage === undefined && hasNoWrittenResult(node, sourceFile) ? undefined : node.type,
     sourceFile,
@@ -156,6 +160,13 @@ export function parseSignature(
   ) {
     return undefined;
   }
+  if (
+    stageInfo.stage === 'compute' &&
+    !hasNoWrittenResult(node, sourceFile) &&
+    diagnostics.length === beforeResult &&
+    refuseComputeResult(ret, name, node.type!, sourceFile, diagnostics)
+  )
+    return undefined;
   const refusedResult = refuseBareResultAttribute(
     node.type,
     stageInfo.stage,
@@ -178,6 +189,19 @@ export function parseSignature(
   )
     (decl as { kernel?: boolean }).kernel = true;
   if (made?.kind === 'kernel' && ret.kind === 'array') markMadeResult(decl, made.decl);
+  const patterned = parameters.find((p) => !isIdentifier(p.name));
+  if (decl.kernel === true && patterned !== undefined) {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      patterned,
+      `A kernel function's parameters come from the host, and a destructured one, ` +
+        `"${patternText(patterned.name, sourceFile)}", is not supported yet. ` +
+        bodyForm(patterned, sourceFile),
+      TS_CODES.FUNCTION_SHAPE,
+    );
+    return undefined;
+  }
   const optionalOnKernel =
     decl.kernel === true ? node.parameters.find((p) => p.questionToken !== undefined) : undefined;
   if (optionalOnKernel !== undefined && isIdentifier(optionalOnKernel.name)) {

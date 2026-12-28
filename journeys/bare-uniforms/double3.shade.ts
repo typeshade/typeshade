@@ -12,5 +12,6 @@ export function vs(i: builtin<"vertex_index">): vec4 {
 
 @fragment
 export function fs(): location<0, vec4> {
-  return vec4(f32((double3Value.x - f64(1)) * f64(1073741824) + (double3Value.y - f64(1)) * f64(2147483648) + (double3Value.z - f64(1)) * f64(3221225472)) / 64., 0.25, 0.75, 1.);
+  const d = (double3Value - vec3f64(f64(1), f64(1), f64(1))) * f64(1073741824);
+  return vec4(f32(d.x + d.y * f64(2) + d.z * f64(3)) / 64., 0.25, 0.75, 1.);
 }

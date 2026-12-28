@@ -46,6 +46,7 @@ import {
 import { calleeOf } from './written-callee.js';
 import { agreesByTruncation } from './structural-congruence.js';
 import { leaveUnsettled, readsRefused, refusedWithin } from './written-unsettled.js';
+import { constructorCallee } from '../abstract-const/constructor-callee.js';
 
 const VALUES = new Set([
   SyntaxKind.Identifier,
@@ -191,7 +192,7 @@ const isLogical = (node: Expression): boolean =>
   isPrefixUnaryExpression(node) && node.operator === SyntaxKind.ExclamationToken;
 
 const rewrapsItself = (at: Node, type: string): boolean =>
-  isCallExpression(at) && isIdentifier(at.expression) && at.expression.text === type;
+  isCallExpression(at) && constructorCallee(at) === type;
 
 function returnsRefusedBody(node: Node, site: WrittenSite): boolean {
   const f = isCallExpression(node) ? calleeAt(node.expression.getText(), node) : undefined;

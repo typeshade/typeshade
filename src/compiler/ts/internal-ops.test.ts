@@ -60,12 +60,11 @@ describe('an author cannot write a compiler-internal operation', () => {
     expect(editorDiagnostics(source)).toEqual([]);
   });
 
-  it('what the libm source does without stays refused for an author on both halves', () => {
+  it('what the libm source does without is an author form of an f64, save the bitcast', () => {
     for (const call of ['i32(x)', 'u32(x)', 'trunc(x)', 'ceil(x)', 'x % x', 'ldexp(x, 2)']) {
       const source = program(call);
-      const fromCompiler = compilerDiagnostics(source);
-      expect([call, fromCompiler.length]).toEqual([call, 1]);
-      expect(editorDiagnostics(source)).toEqual(fromCompiler);
+      expect([call, compilerDiagnostics(source)]).toEqual([call, []]);
+      expect([call, editorDiagnostics(source)]).toEqual([call, []]);
     }
     const source = program('bitcast<u32>(x)');
     expect(compilerDiagnostics(source)[0]).toMatch(/^TS8003 bitcast<u32> reads the bits of an f32/);

@@ -223,8 +223,8 @@ describe('generated-program differentials (X-GIS #2406)', () => {
     let bitwiseDrift = 0;
     let checks = 0;
     for (const c of CORPUS) {
-      const base = compileModule(c.module);
-      const opt = compileModule(optimizeAt(c.module, 'O2'));
+      const base = compileModule(c.module, { precision: 'f32' });
+      const opt = compileModule(optimizeAt(c.module, 'O2'), { precision: 'f32' });
       for (const { fn, args, key } of sweep(c.module)) {
         const a = base.fns[fn]!(...(clone(args) as never[]));
         const b = opt.fns[fn]!(...(clone(args) as never[]));
@@ -240,5 +240,6 @@ describe('generated-program differentials (X-GIS #2406)', () => {
       `[D6.1 B3] ${checks} O0-vs-O2 checks · ${bitwiseDrift} bitwise-differing (within tolerance)`,
     );
     expect(divergences).toEqual([]);
+    expect(bitwiseDrift).toBe(0);
   });
 });

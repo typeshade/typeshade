@@ -10,6 +10,7 @@ import {
 } from 'typescript/ast/is';
 import { TypeFormatFlags } from 'typescript/sync';
 import type { Signature, Symbol, Type } from 'typescript/sync';
+import { patternText } from '../../compiler/ts/lower/function-signature/pattern-parameter.js';
 import { readViewName } from '../hover/read-view.js';
 import type { ProgramView } from '../session/program-view.js';
 
@@ -91,6 +92,11 @@ function writtenParameterDocumentation(declaration: ParameterDeclaration | undef
     .join('\n');
 }
 
+const writtenName = (declaration: ParameterDeclaration | undefined, symbol: Symbol): string =>
+  declaration === undefined || isIdentifier(declaration.name)
+    ? symbol.name
+    : patternText(declaration.name, declaration.getSourceFile());
+
 function parameterOf(view: ProgramView, symbol: Symbol, enclosing: Node): CandidateParameter {
   const { checker } = view;
   const declaration = parameterDeclarationOf(view, symbol);
@@ -113,7 +119,7 @@ function parameterOf(view: ProgramView, symbol: Symbol, enclosing: Node): Candid
       ? writtenText(view, declaration.type)
       : typeText(view, shown, enclosing);
   return {
-    label: `${rest ? '...' : ''}${symbol.name}${optional ? '?' : ''}: ${shownText}`,
+    label: `${rest ? '...' : ''}${writtenName(declaration, symbol)}${optional ? '?' : ''}: ${shownText}`,
     documentation:
       writtenParameterDocumentation(declaration) ||
       symbol.getDocumentationComment(checker) ||

@@ -4,7 +4,12 @@
 
 import type { ModuleDecl } from '../ir/nodes.js';
 import { stageOf } from '../ir/nodes.js';
-import type { UniformityViolation, Known, UniformitySource } from './uniformity/types.js';
+import type {
+  NonUniformSource,
+  UniformityViolation,
+  Known,
+  UniformitySource,
+} from './uniformity/types.js';
 import { joinKnown, sameArgs } from './uniformity/lattice.js';
 import { returnDependencies } from './uniformity/summary.js';
 import { walkFunction } from './uniformity/walk.js';
@@ -21,13 +26,14 @@ export function uniformityViolations(
   source: UniformitySource = {},
 ): UniformityViolation[] {
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
-  const readsNonUniformSpace = (name: string): boolean => {
-    if ((m.vars ?? []).some((v) => v.name === name)) return true;
+  const sourceOf = (name: string): NonUniformSource | undefined => {
+    const v = (m.vars ?? []).find((x) => x.name === name);
+    if (v !== undefined) return v.space === 'workgroup' ? 'memory' : 'module variable';
     const b = m.bindings.find((x) => x.name === name);
-    return b !== undefined && b.space === 'storage' && b.access === 'read_write';
+    return b?.space === 'storage' && b.access === 'read_write' ? 'memory' : undefined;
   };
 
-  const retDeps = returnDependencies(m, byName, readsNonUniformSpace);
+  const retDeps = returnDependencies(m, byName, sourceOf);
   const isEntry = (name: string): boolean => {
     const f = byName.get(name);
     return f !== undefined && stageOf(f) !== undefined;

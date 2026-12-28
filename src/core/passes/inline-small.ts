@@ -1,4 +1,4 @@
-import type { Expr, ModuleDecl, Stmt } from '../ir/index.js';
+import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import { mapChildren } from '../ir/visit.js';
 import { eachBlockStmt as eachBodyStmt } from './opt/sroa/blocks.js';
 import { adoptTemp } from './inline-small-rename.js';
@@ -281,28 +281,36 @@ function tempCounterOf(m: ModuleDecl): IndexCounter {
   return { n: next, used: familyIndices(INLINE_FAMILY, declaredNames(m)) };
 }
 
-export function inlineSmall(m: ModuleDecl): ModuleDecl {
+function planNext(
+  m: ModuleDecl,
+  facts: InlineFacts,
+  tried: ReadonlySet<string>,
+  writes: FnWrites,
+): Plan | undefined {
+  const sensitive = sensitiveFns(m, facts);
+  for (const f of m.funcs) {
+    if (tried.has(f.name)) continue;
+    const raw = planOf(f, m.funcs, facts, writes, sensitive);
+    const plan = raw && settledPlan(raw, m, facts, writes, sensitive);
+    if (plan !== undefined) return plan;
+  }
+  return undefined;
+}
+
+export type InlineStep = (before: ModuleDecl, after: ModuleDecl, callee: FuncDecl) => void;
+
+export function inlineSmall(m: ModuleDecl, onStep?: InlineStep): ModuleDecl {
   const facts = inlineFacts();
   if (!m.funcs.some(isEntry) || m.funcs.some(facts.raw)) return m;
-  let cur = m;
   const tried = new Set<string>();
   const counter = tempCounterOf(m);
-  for (let i = 0; i < m.funcs.length; i++) {
-    const writes = fnWrites(cur, facts.writes);
-    const sensitive = sensitiveFns(cur, facts);
-    let plan: Plan | undefined;
-    for (const f of cur.funcs) {
-      if (tried.has(f.name)) continue;
-      const raw = planOf(f, cur.funcs, facts, writes, sensitive);
-      const p = raw && settledPlan(raw, cur, facts, writes, sensitive);
-      if (p !== undefined) {
-        plan = p;
-        break;
-      }
-    }
-    if (plan === undefined) break;
+  for (;;) {
+    const writes = fnWrites(m, facts.writes);
+    const plan = planNext(m, facts, tried, writes);
+    if (plan === undefined) return m;
     tried.add(plan.fn.name);
-    cur = inlineOne(cur, facts, plan, writes, counter);
+    const next = inlineOne(m, facts, plan, writes, counter);
+    onStep?.(m, next, plan.fn);
+    m = next;
   }
-  return cur;
 }

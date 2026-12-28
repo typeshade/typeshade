@@ -8,6 +8,7 @@
 // framework holds up as the ruleset grows to hundreds. Adding a rule is O(1): write a
 // LintRule, push it into the registry (rules.ts).
 
+import { isolateHostSymbols } from '../host-symbols.js';
 import type { ModuleDecl, FuncDecl, Stmt, Expr } from '../../ir/index.js';
 import type { SourceLoc } from '../../diagnostics/error.js';
 import { getLoc } from '../../diagnostics/loc.js';
@@ -262,7 +263,7 @@ const suppressed = (m: ModuleDecl, d: Diagnostic): boolean => {
 
 /** Run the ruleset and drop diagnostics a fn opts out of via `lintDisable`. */
 export function lint(m: ModuleDecl, rules: readonly LintRule[], config?: LintConfig): Diagnostic[] {
-  return lintRaw(m, rules, config).filter((d) => !suppressed(m, d));
+  return lintRaw(isolateHostSymbols(m), rules, config).filter((d) => !suppressed(m, d));
 }
 
 /** Counts over a diagnostic set — what a CI line or a dashboard reads instead of walking the
@@ -340,7 +341,10 @@ export function mapStmts(body: readonly Stmt[], f: (s: Stmt) => Stmt | null): St
     if (cur.s === 'if') {
       cur = {
         ...cur,
-        arms: cur.arms.map((a) => ({ cond: a.cond, body: mapStmts(a.body, f) })),
+        arms: cur.arms.map((a) => ({
+          cond: a.cond,
+          body: mapStmts(a.body, f),
+        })),
         elseBody: cur.elseBody ? mapStmts(cur.elseBody, f) : undefined,
       };
     } else if (cur.s === 'for') {
@@ -348,7 +352,10 @@ export function mapStmts(body: readonly Stmt[], f: (s: Stmt) => Stmt | null): St
     } else if (cur.s === 'switch') {
       cur = {
         ...cur,
-        cases: cur.cases.map((c) => ({ values: c.values, body: mapStmts(c.body, f) })),
+        cases: cur.cases.map((c) => ({
+          values: c.values,
+          body: mapStmts(c.body, f),
+        })),
         defaultBody: cur.defaultBody ? mapStmts(cur.defaultBody, f) : undefined,
       };
     }

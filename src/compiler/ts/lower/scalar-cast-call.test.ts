@@ -6,16 +6,14 @@ const HEAD = '"use typeshade"\n';
 const wgslOf = (source: string): string => bothTake(source).result.wgsl ?? '';
 
 describe('a scalar constructor with no argument is its zero', () => {
-  it('f32(), i32(), u32() and bool() write the literal, and f64() has no zero form', () => {
+  it('f32(), i32(), u32(), bool() and f64() write the zero', () => {
     const wgsl = wgslOf(
       `${HEAD}@fragment export function fs(): vec4 { return vec4(f32(), f32(i32()), f32(u32()), f32(bool())) }\n`,
     );
     expect(wgsl).toContain('return vec4<f32>(0.0, 0.0, 0.0, f32(false));');
-    bothRefuse(
-      `${HEAD}export function t(): f64 { return f64() }\n`,
-      'TS8019',
-      'f64() expects 1 argument.',
-    );
+    expect(
+      bothTake(`${HEAD}export function t(): f64 { return f64() }\n`).result.eval('t', []),
+    ).toBe(0);
   });
 
   it('a wrong count says the zero form for the scalars that have one', () => {
@@ -29,7 +27,7 @@ describe('a scalar constructor with no argument is its zero', () => {
     bothRefuse(
       `${HEAD}export function t(): f64 { return f64(1., 2.) }\n`,
       'TS8019',
-      'f64() expects 1 argument.',
+      'f64() expects 1 argument, or none for the zero value.',
     );
   });
 });

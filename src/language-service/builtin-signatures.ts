@@ -1,4 +1,5 @@
 import { COREDEF } from '../core/builtins/coredef.js';
+import { F64_BUILTINS, F64_DERIVATIVES, F64_VECTOR_BUILTINS } from '../core/fp64/twins.js';
 import type { CoreDefRow } from '../core/builtins/coredef-types.js';
 import { claimOf, OVERLAID_COREDEF } from '../core/builtins/overlay.js';
 import { parameterName } from './docs/parameter-names/index.js';
@@ -13,13 +14,19 @@ import {
   type ValueType,
 } from '../core/builtins/row-types.js';
 
-const SUFFIX: Readonly<Record<TypeshadeScalar, string>> = {
+type Element = TypeshadeScalar | 'f64';
+
+const SUFFIX: Readonly<Record<Element, string>> = {
   f32: '',
   i32: 'i',
   u32: 'u',
   bool: 'b',
+  f64: 'f64',
 };
-const vecName = (s: TypeshadeScalar, n: string): string => `vec${n}${SUFFIX[s]}`;
+const vecName = (s: Element, n: string): string => `vec${n}${SUFFIX[s]}`;
+
+export const takesDouble = (name: string): boolean =>
+  F64_BUILTINS.has(name) || F64_VECTOR_BUILTINS.has(name) || F64_DERIVATIVES.has(name);
 const LENGTHS = ['2', '3', '4'] as const;
 
 const BRANDS = [
@@ -36,7 +43,9 @@ export const SCALAR_OF_ARITY = SCALAR_OF_PARAMS.length;
 export function scalarOfDeclaration(): string {
   const [first, ...rest] = SCALAR_OF_PARAMS;
   const params = [first, ...rest.map((p) => `${p} = unknown`)].join(', ');
+  const anyIsDouble = `typeof f64Tag extends ${SCALAR_OF_PARAMS.map((p) => `keyof ${p}`).join(' | ')}`;
   const arms: [string, string][] = [
+    [anyIsDouble, 'f64'],
     ['unknown extends A', 'number'],
     ['[A] extends [boolean]', 'bool'],
     ...BRANDS.map(([s, tag]): [string, string] => [`typeof ${tag} extends keyof A`, s]),
@@ -61,7 +70,7 @@ function scalarOf(row: CoreDefRow, params: readonly string[]): string {
   return `ScalarOf<${params.join(', ')}>`;
 }
 
-function elementOf(elems: readonly TypeshadeScalar[]): string {
+function elementOf(elems: readonly Element[]): string {
   let out: string = elems[elems.length - 1]!;
   for (let i = elems.length - 2; i >= 0; i--) {
     const s = elems[i]!;
@@ -70,7 +79,7 @@ function elementOf(elems: readonly TypeshadeScalar[]): string {
   return `(${out})`;
 }
 
-const sameLength = (s: TypeshadeScalar): string =>
+const sameLength = (s: Element): string =>
   `(V extends { readonly [vecTag]: readonly [unknown, 2] } ? ${vecName(s, '2')} : ` +
   `V extends { readonly [vecTag]: readonly [unknown, 3] } ? ${vecName(s, '3')} : ${vecName(s, '4')})`;
 
@@ -141,12 +150,16 @@ export function overloadOf(
   if (![...parsed.params, parsed.ret].every(isValueType))
     return locationOverloadOf(row, parsed, matchers);
   const types = valueRowTypes(row)!;
-  const domain = (s: string): TypeshadeScalar[] =>
+  const declared = (s: string): TypeshadeScalar[] =>
     s in row.implicit
       ? scalarDomain(row.implicit[s]!, matchers)
       : s in matchers
         ? scalarDomain(s, matchers)
         : [s as TypeshadeScalar];
+  const domain = (s: string): Element[] => {
+    const elems = declared(s);
+    return takesDouble(row.name) && elems.includes('f32') ? [...elems, 'f64'] : elems;
+  };
   const all = [...types.params, types.ret];
   const anchor = all.find((t) => t.k === 'vec' && (t.n in row.implicit || t.s in row.implicit));
 
@@ -175,14 +188,15 @@ export function overloadOf(
     return `declare function ${row.name}<V extends ${bound}>(${params}): ${withoutOuterParentheses(spell(types.ret))}`;
   }
 
+  const isGenericScalar = (s: string): boolean =>
+    s in row.implicit || (!(s in matchers) && domain(s).length > 1);
   const typeParams: string[] = [];
   const generic: { readonly p: string; readonly of: string }[] = [];
   const params = types.params.map((t, i) => {
     const name = paramName(row, i);
-    if (t.k === 'vec') return `${name}: ${vecName(t.s as TypeshadeScalar, t.n)}`;
-    if (!(t.s in row.implicit))
-      return `${name}: ${t.s in matchers ? domain(t.s).join(' | ') : t.s}`;
+    if (t.k === 'vec') return `${name}: ${vecName(t.s as Element, t.n)}`;
     const elems = domain(t.s);
+    if (!isGenericScalar(t.s)) return `${name}: ${t.s in matchers ? elems.join(' | ') : t.s}`;
     const bound =
       elems.length === 1 && elems[0] === 'bool'
         ? 'boolean'
@@ -197,8 +211,8 @@ export function overloadOf(
   const ret = types.ret;
   const result =
     ret.k === 'vec'
-      ? vecName(ret.s as TypeshadeScalar, ret.n)
-      : ret.s in row.implicit
+      ? vecName(ret.s as Element, ret.n)
+      : isGenericScalar(ret.s)
         ? scalarOf(
             row,
             generic.filter((g) => g.of === ret.s).map((g) => g.p),

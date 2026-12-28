@@ -3,6 +3,7 @@ import type { ShaderType } from '../../../core/ir/types.js';
 import { eachExpr } from '../../../core/ir/visit.js';
 import type { FaceExport } from '../host-face-contracts.js';
 import { declaresParamDefault, isOptionalParam, paramDefault } from '../lower/param-defaults.js';
+import { settledExpr } from '../settle-constants.js';
 
 export interface FilledParam {
   readonly name: string;
@@ -36,7 +37,7 @@ function constantDefault(f: FuncDecl, i: number): Expr | undefined {
   eachExpr(expr, (e) => {
     if (!CONSTANT_OPS.has(e.op)) constant = false;
   });
-  return constant ? expr : undefined;
+  return constant ? settledExpr(expr) : undefined;
 }
 
 function defaultFn(fn: string, name: string, type: ShaderType, expr: Expr): FuncDecl {

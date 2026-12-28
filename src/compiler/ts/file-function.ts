@@ -21,6 +21,7 @@ import {
   isModuleDeclaration,
   isParenthesizedExpression,
   isPropertyAccessExpression,
+  isSatisfiesExpression,
   isSourceFile,
   isVariableDeclaration,
 } from 'typescript/ast/is';
@@ -83,7 +84,9 @@ export function namespaceMemberCallee(callee: Expression): Callable | undefined 
   if (decl === undefined) return undefined;
   if (isFunctionDeclaration(decl)) return decl;
   let held = isVariableDeclaration(decl) ? decl.initializer : undefined;
-  while (held !== undefined && isParenthesizedExpression(held)) held = held.expression;
+  while (held !== undefined && (isParenthesizedExpression(held) || isSatisfiesExpression(held))) {
+    held = held.expression;
+  }
   return held !== undefined && (isArrowFunction(held) || isFunctionExpression(held))
     ? held
     : undefined;

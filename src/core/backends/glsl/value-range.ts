@@ -1,6 +1,7 @@
 // Implements: Rule 11.12 (docs/language-design.md; traced in reqs/).
 import type { Expr } from '../../ir/nodes.js';
 import type { ShaderType } from '../../ir/types.js';
+import { castOf, integerCastOf } from '../../ir/cast-of.js';
 
 export interface ValueRange {
   readonly lo: number;
@@ -230,7 +231,7 @@ export function rangeOfExpr(e: Expr, facts: RangeFacts): ValueRange | undefined 
         if (facts.declared.has(e.fn)) return undefined;
         const args = e.args.map(of);
         if (!args.every((a) => a !== undefined)) return undefined;
-        if (CONVERSIONS.has(e.fn))
+        if (integerCastOf(e) !== undefined || castOf(e) === 'f32')
           return args.length === 1 ? converted(elem, elemOf(e.args[0]!.type), args[0]!) : undefined;
         if (!Object.hasOwn(BUILTIN_RANGE, e.fn)) return undefined;
         const r = BUILTIN_RANGE[e.fn]!(args);

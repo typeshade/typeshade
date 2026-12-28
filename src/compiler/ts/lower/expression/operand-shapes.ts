@@ -15,7 +15,7 @@ export function laneCount(t: ShaderType): 1 | 2 | 3 | 4 {
 
 export function isFloatPowOperand(t: ShaderType): boolean {
   if (t.kind === 'vec') return t.elem === 'f32';
-  return typeKey(t) === 'f32';
+  return t.kind === 'vec64' || typeKey(t) === 'f32' || typeKey(t) === 'f64';
 }
 
 export function isWholeF32Pair(a: Expr, b: Expr, scope: LoweringScope): boolean {

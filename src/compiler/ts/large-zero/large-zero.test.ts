@@ -206,8 +206,8 @@ describe('the text is no larger than before in the shapes where a binding meets 
         'return vec4(r(3), 0., 0., 1.);',
         `function r(d: i32): f32 { const a = ${SMALL_ZERO}(); if (d <= 0) { return a[1][2]; } return r(d - 1) + a[2][2]; }`,
       ),
-      344212,
-      87344390,
+      344300,
+      87348281,
     ],
     'a zero in a while loop': [
       fragment(

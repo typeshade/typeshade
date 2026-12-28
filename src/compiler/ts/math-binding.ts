@@ -22,8 +22,10 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { TS_CODES, type TsCode } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { declarationOf } from './lower/closures.js';
+import { declaresValue } from './lower/declares-value.js';
 import {
   MATH_MEMBER_NAMES,
+  resolveLangConst,
   resolveMathConst,
   resolveMathExpand,
   resolveMathFn,
@@ -258,6 +260,16 @@ export function mathBindingOf(id: Identifier): MathBinding | undefined {
   const hit = made.bound.find((b) => b.name.text === id.text);
   if (hit === undefined) return undefined;
   return { member: hit.member, constant: resolveMathConst(hit.member) !== undefined };
+}
+
+export function mathConstantOf(node: Expression): number | undefined {
+  const at = unwrap(node);
+  if (isIdentifier(at)) {
+    const named = resolveLangConst(at.text);
+    if (named !== undefined && !declaresValue(declarationOf(at))) return named;
+  }
+  const member = isIdentifier(at) ? mathBindingOf(at)?.member : memberInitializer(at)?.name.text;
+  return member === undefined ? undefined : resolveMathConst(member);
 }
 
 export function isMathAlias(decl: VariableDeclaration, sourceFile: SourceFile): boolean {

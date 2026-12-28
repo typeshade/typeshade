@@ -24,8 +24,10 @@ import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
 import { compile } from '../compiler/ts/compile.js';
 import { hostFace } from '../compiler/ts/host-face.js';
-import { emitModule, lowerWgsl } from './backends/wgsl.js';
-import { fusedFor, uniformFor, type Fused } from './fuse-entry.js';
+import { emitModule, emitModuleAt, lowerWgsl } from './backends/wgsl.js';
+import { fusedFor, type Fused } from './fuse-entry.js';
+import { uniformFor } from './fuse-entry/uniform.js';
+import { FP64_PASSES } from './passes/fp64-passes.js';
 import { assignSlots, groupCalls, type GroupCall } from './fuse-group.js';
 import type { KernelFace } from './host-kernel.js';
 import type { ModuleDecl } from './ir/nodes.js';
@@ -72,6 +74,16 @@ export function scale(out: array<f32>, x: array<f32>, k: f32): void {
 export function square(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) {
     out[i] = act(x[i]);
+  }
+}
+export function windowed(out: array<f32>, x: array<f32>): void {
+  for (let i: u32 = 0; i < out.length; i++) {
+    const near$ = (k: u32): f32 => {
+      let s = 0.;
+      for (let d: u32 = 1; d < 4; d++) { s += x[k / d]; }
+      return s;
+    };
+    out[i] = near$(i) - near$(i / 2);
   }
 }
 export function copy(out: array<f32>, x: array<f32>): void {
@@ -514,6 +526,8 @@ function together(
   const fused = fusedFor(
     steps.map((_, m) => ({ k: calls[m]!.k, slots: slots[m]! })),
     arrays.flatMap((a, at) => (held.includes(a as Arr) ? [at] : [])),
+    'float',
+    FP64_PASSES,
   );
   if ('none' in fused) throw new Error(fused.none);
   const store = cloneStore(init);
@@ -618,6 +632,11 @@ const FUSED: readonly Chain[] = [
     title: 'helpers: file A, the same helper twice, and file B, another function by the same name',
     steps: [step('square', t, a), step('square', u, t), step('bias', out, u)],
     init: fresh([a, data(12)], [t], [u], [out]),
+  },
+  {
+    title: 'a closure that reads its array, in two calls over two arrays (#1244)',
+    steps: [step('windowed', t, a), step('windowed', u, b), step('add', out, t, u)],
+    init: fresh([a, data(43)], [b, data(44)], [t], [u], [out]),
   },
   {
     title: 'a loop that starts at 3 and steps by 2',
@@ -745,6 +764,17 @@ describe('a fused group computes what its calls compute, bit for bit', () => {
     for (const level of ch.levels ?? LEVELS) {
       const { store } = together(ch.steps, ch.init, level);
       expect(differing(want, store), `at ${level ?? 'the module as built'}`).toEqual([]);
+    }
+  });
+
+  it('hands a closure fused over two arrays a pointer to each (#1244)', () => {
+    const ch = FUSED.find((x) => x.title.startsWith('a closure that reads its array'))!;
+    const { module } = together(ch.steps, ch.init).fused;
+    for (const level of ['O0', 'O1', 'O2'] as const) {
+      const wgsl = emitModuleAt(module, level);
+      expect(wgsl, level).toMatch(/fn windowed_near_\(x: ptr<storage, array<f32>, read>, k: u32\)/);
+      const reads = new Set([...wgsl.matchAll(/windowed_near_\(&(\w+),/g)].map((m) => m[1]));
+      expect(reads.size, level).toBe(2);
     }
   });
 
@@ -1531,19 +1561,19 @@ describe('the entry', () => {
       const calls = d.steps.map((s) => groupCall(s, d.init));
       const { slots } = assignSlots(calls);
       const members = d.steps.map((_, m) => ({ k: calls[m]!.k, slots: slots[m]! }));
-      const float = fusedFor(members) as Fused;
-      const integer = fusedFor(members, [], 'integer') as Fused;
+      const float = fusedFor(members, [], 'float', FP64_PASSES) as Fused;
+      const integer = fusedFor(members, [], 'integer', FP64_PASSES) as Fused;
       expect('none' in integer).toBe(false);
       expect(integer).not.toBe(float);
       expect(float.entry.wgsl).toMatch(/var _fp64: texture_2d<f32>/);
       expect(integer.entry.wgsl).not.toContain('_fp64');
-      expect(integer.entry.wgsl).toContain('fn df64_ipack');
+      expect(integer.entry.wgsl).toContain('fn df64_rounded');
       expect(integer.reduce === undefined).toBe(d === map);
       for (const entry of [integer.entry, ...(integer.reduce ? [integer.reduce.fold] : [])])
         expect(entry.bindings.find((x) => x.name === '_fp64')).toBeUndefined();
       // Each flavor's entry is built once for its shape.
-      expect(fusedFor(members, [], 'integer')).toBe(integer);
-      expect(fusedFor(members)).toBe(float);
+      expect(fusedFor(members, [], 'integer', FP64_PASSES)).toBe(integer);
+      expect(fusedFor(members, [], 'float', FP64_PASSES)).toBe(float);
     }
   });
 

@@ -117,11 +117,17 @@ export function xform(m: mat4, p: vec4, n: vec3, k: f32): vec4 {
 
   it('reads a module constant initializer, attributed to the constant', () => {
     const r = moduleOf(`"use typeshade";
-const K: f32 = sin(1.);
+const K: f32 = sin(f32(1.));
 export function f(a: f32): f32 {
   return a * K;
 }`);
     expect(rows(r)).toEqual([['sin', 'f32', 'absolute', 1, ['K']]]);
+    const written = moduleOf(`"use typeshade";
+const K: f32 = sin(1.);
+export function f(a: f32): f32 {
+  return a * K;
+}`);
+    expect(rows(written)).toEqual([]);
   });
 
   it('lists emulated f64 arithmetic, floor and the bounded builtins as their own kind, and keeps abs exact on a double', () => {

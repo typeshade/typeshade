@@ -11,6 +11,7 @@ import { push } from '../array-methods/push.js';
 import { declarationOf } from '../closures.js';
 import { liftWritten } from '../function-args.js';
 import { captureArguments } from '../local-functions/captures.js';
+import { producedConstant } from './constant-producer.js';
 import { constantLength, type Lowering } from './lowering.js';
 import { constructedLength, shortText, unparenthesized } from './form.js';
 
@@ -162,6 +163,11 @@ export function lowerFrom(call: CallExpression, at: Lowering): Expr | undefined 
   }
   const n = constantLength(call, length, at);
   if (n === undefined) return undefined;
+  const constant = producedConstant(fn, n);
+  if (constant !== undefined) {
+    const value = scope.lower.expression(constant, sourceFile, scope, diagnostics);
+    return value && fillArray(value.type, n, value);
+  }
   const own = fn.parameters.length;
   const shape = {
     params: [i32T, i32T].slice(0, own),

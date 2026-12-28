@@ -6,6 +6,7 @@ import {
   mat3f64T,
   mat4f64T,
   vec3f64T,
+  vec4f64T,
   vec3fT,
   vec4fT,
   f32T,
@@ -62,11 +63,10 @@ describe('binary result types', () => {
     expect(keyOf(p(f64T).add(p(f32T)))).toBe('f64');
   });
 
-  it('refuses f64 with an integer and f64 modulo', () => {
+  it('refuses f64 with an integer', () => {
     expect(() => p(f64T).add(p(i32T))).toThrow(/SD0004/);
     expect(() => p(i32T).mul(p(f64T))).toThrow(/SD0004/);
-    expect(() => p(f64T).mod(p(f32T))).toThrow(/SD0041/);
-    expect(() => p(f32T).mod(p(f64T))).toThrow(/SD0041/);
+    expect(() => p(f64T).mod(p(i32T))).toThrow(/SD0004/);
   });
 
   it('keeps vec64 with a same-width vec64 or an f32 or f64 scalar', () => {
@@ -74,14 +74,19 @@ describe('binary result types', () => {
     expect(keyOf(p(vec3f64T).mul(p(f32T)))).toBe('vec3<f64>');
     expect(keyOf(p(f64T).mul(p(vec3f64T)))).toBe('vec3<f64>');
     expect(() => p(vec3f64T).add(p(i32T))).toThrow(/SD0004/);
-    expect(() => p(vec3f64T).mod(p(vec3f64T))).toThrow(/SD0041/);
+    expect(keyOf(p(vec3f64T).mod(p(vec3f64T)))).toBe('vec3<f64>');
     expect(() => p(vec3f64T).add(p(vec3fT))).toThrow(/SD0004/);
   });
 
-  it('allows only the product on mat64', () => {
-    expect(() => p(mat4f64T).add(p(mat4f64T))).toThrow(/SD0041/);
-    expect(keyOf(p(mat4f64T).mul(p(mat4f64T)))).toBe('mat4x4<f64>');
-    expect(() => p(mat4f64T).mul(p(mat3f64T))).toThrow(/SD0002/);
+  it('gives a matrix of doubles the operators of a matrix of f32', () => {
+    const [m, v] = [p(mat4f64T), p(vec4f64T)];
+    for (const same of [m.add(m), m.sub(m), m.mul(m), m.mul(p(f64T)), p(f32T).mul(m)])
+      expect(keyOf(same)).toBe('mat4x4<f64>');
+    for (const vector of [m.mul(v), v.mul(m)]) expect(keyOf(vector)).toBe('vec4<f64>');
+    expect(() => m.mul(p(mat3f64T))).toThrow(/SD0001/);
+    expect(() => m.add(p(mat3f64T))).toThrow(/SD0002/);
+    expect(() => m.mul(p(vec4fT))).toThrow(/SD0004/);
+    expect(() => m.div(p(f64T))).toThrow(/SD0004/);
   });
 
   it('refuses a matrix product across element kinds', () => {

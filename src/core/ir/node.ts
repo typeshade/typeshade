@@ -10,7 +10,6 @@ import {
   isVec,
   isScalar,
   isMat,
-  isMat64,
   isF64,
   isVec64,
   f32T,
@@ -168,20 +167,12 @@ const stmtSink = (): StmtSink => {
   return _stmtSink;
 };
 
+const isLaneScalar = (elem: string, t: ShaderType): boolean =>
+  isF64(t) ? elem === 'f64' : isScalar(t) && t.scalar === (elem === 'f64' ? 'f32' : elem);
+const laneElem = (t: ShaderType): string | undefined =>
+  isVec(t) ? t.elem : isVec64(t) ? 'f64' : undefined;
+
 function binResultType(a: ShaderType, b: ShaderType, ctx: string): ShaderType {
-  if (isMat64(a)) {
-    if (ctx !== '*') throw dslError('SD0041', `${ctx}: '${ctx}' on ${typeKey(a)}`);
-    if (isMat64(b)) {
-      if (a.cols !== b.cols || a.rows !== b.rows)
-        throw dslError('SD0002', `${ctx}: ${typeKey(a)} vs ${typeKey(b)}`);
-      return a;
-    }
-    if (isVec64(b)) {
-      if (a.cols !== b.n) throw dslError('SD0001', `${ctx}: ${typeKey(a)} * ${typeKey(b)}`);
-      return b;
-    }
-    throw dslError('SD0004', `${ctx}: ${typeKey(a)} / ${typeKey(b)}`);
-  }
   // Why: WGSL fixes these matrix products (wgsl.txt:9960-9995) and GLSL ES 3.00 spells them identically.
   if (isMat(a) && isMat(b)) {
     if (ctx === '+' || ctx === '-') {
@@ -193,20 +184,15 @@ function binResultType(a: ShaderType, b: ShaderType, ctx: string): ShaderType {
     if (a.cols !== b.rows) throw dslError('SD0001', `${ctx}: ${typeKey(a)} * ${typeKey(b)}`);
     return { kind: 'mat', cols: b.cols, rows: a.rows, elem: a.elem };
   }
-  if (isMat(a) && isVec(b)) {
-    if (ctx !== '*') throw dslError('SD0004', `${ctx}: ${typeKey(a)} / ${typeKey(b)}`);
-    if (a.elem !== b.elem) throw dslError('SD0004', `${ctx}: ${typeKey(a)} / ${typeKey(b)}`);
-    if (a.cols !== b.n) throw dslError('SD0001', `${ctx}: ${typeKey(a)} * ${typeKey(b)}`);
-    return { kind: 'vec', n: a.rows, elem: b.elem };
+  const [m, other] = isMat(a) ? [a, b] : [b, a];
+  if (isMat(m) && (isVec(other) || isVec64(other))) {
+    if (ctx !== '*' || m.elem !== laneElem(other))
+      throw dslError('SD0004', `${ctx}: ${typeKey(a)} / ${typeKey(b)}`);
+    const [taken, given] = m === a ? [m.cols, m.rows] : [m.rows, m.cols];
+    if (taken !== other.n) throw dslError('SD0001', `${ctx}: ${typeKey(a)} * ${typeKey(b)}`);
+    return { ...other, n: given };
   }
-  if (isVec(a) && isMat(b)) {
-    if (ctx !== '*') throw dslError('SD0004', `${ctx}: ${typeKey(a)} / ${typeKey(b)}`);
-    if (a.elem !== b.elem) throw dslError('SD0004', `${ctx}: ${typeKey(a)} / ${typeKey(b)}`);
-    if (b.rows !== a.n) throw dslError('SD0001', `${ctx}: ${typeKey(a)} * ${typeKey(b)}`);
-    return { kind: 'vec', n: b.cols, elem: a.elem };
-  }
-  if (isMat(a) && isScalar(b) && b.scalar === a.elem && ctx === '*') return a;
-  if (isScalar(a) && isMat(b) && a.scalar === b.elem && ctx === '*') return b;
+  if (isMat(m) && ctx === '*' && isLaneScalar(m.elem, other)) return m;
   if (isVec(a) && isVec(b)) {
     if (!typeEq(a, b)) throw dslError('SD0002', `${ctx}: ${typeKey(a)} vs ${typeKey(b)}`);
     return a;
@@ -214,21 +200,17 @@ function binResultType(a: ShaderType, b: ShaderType, ctx: string): ShaderType {
   if (isVec(a) && isScalar(b)) return a;
   if (isScalar(a) && isVec(b)) return b;
   if (isVec64(a) || isVec64(b)) {
-    if (ctx === '%') throw dslError('SD0041', `binary op '%' on ${typeKey(a)} / ${typeKey(b)}`);
     if (isVec64(a) && isVec64(b)) {
       if (a.n !== b.n) throw dslError('SD0002', `${ctx}: ${typeKey(a)} vs ${typeKey(b)}`);
       return a;
     }
     const [v, other] = isVec64(a) ? [a, b] : [b, a];
-    if (isF64(other) || (isScalar(other) && other.scalar === 'f32')) return v;
+    if (isLaneScalar('f64', other)) return v;
     throw dslError('SD0004', `${ctx}: ${typeKey(a)} / ${typeKey(b)}`);
   }
   if (isF64(a) || isF64(b)) {
     const other = isF64(a) ? b : a;
-    if (isF64(other) || (isScalar(other) && other.scalar === 'f32')) {
-      if (ctx === '%') throw dslError('SD0041', `binary op '%' on ${typeKey(a)} / ${typeKey(b)}`);
-      return f64T;
-    }
+    if (isLaneScalar('f64', other)) return f64T;
     throw dslError('SD0004', `${ctx}: ${typeKey(a)} / ${typeKey(b)}`);
   }
   if (isScalar(a) && isScalar(b)) {
@@ -337,6 +319,7 @@ export class ReadonlyNode<K extends string = string> {
     this: ReadonlyNode<NonComposite<K>>,
     o: ReadonlyNode<K2>,
   ): Node<K2>;
+  mod(this: ReadonlyNode<'f32'>, o: ReadonlyNode<'f64'>): Node<'f64'>;
   mod(o: ArithArg<K>): Node<K>;
   mod(o: NodeLike): Node {
     return this.bin('%', o);
@@ -571,13 +554,11 @@ export class ReadonlyNode<K extends string = string> {
   u32(this: ReadonlyNode<NonComposite<K>>): Node<'u32'> {
     return scalarCast(this, 'u32', u32T) as Node<'u32'>;
   }
-  /** Widen this f32 to the emulated double `f64`, exactly — the result is the pair `(x, 0.0)`.
-   *  The method form of {@link toF64}, and bounded to an f32 receiver for the same reason that
-   *  is: no other scalar has an exact widening the fp64 lowering implements.
+  /** Widen this scalar to the emulated double `f64`, exactly. The method form of {@link toF64}.
    *
    *  @throws `SD0116` when the receiver is not a scalar.
    */
-  f64(this: ReadonlyNode<'f32'>): Node<'f64'> {
+  f64(this: ReadonlyNode<NonComposite<K>>): Node<'f64'> {
     return scalarCast(this, 'f64', f64T) as Node<'f64'>;
   }
 
@@ -838,13 +819,12 @@ export function u32(v: number | ReadonlyNode<string>): Node<'u32'> {
  *  split into its (hi, lo) f32 halves when the module is built, so the authored constant
  *  round-trips without loss.
  *
- *  An f32 Node argument is a CAST instead — the exact widening {@link toF64} performs, and the
- *  free-function twin of `x.f64()`. Bounded to f32 for the reason `toF64` is: no other scalar
- *  has an exact widening the fp64 lowering implements.
+ *  A Node argument is a CAST instead — the exact widening {@link toF64} performs, and the
+ *  free-function twin of `x.f64()`.
  *
  *  Exported from `typeshade/core/ir`.
  *
- *  @throws {TypeError} `v` is neither a JS number nor an f32 node.
+ *  @throws {TypeError} `v` is neither a JS number nor a node.
  *  @throws `SD0116` when the node operand is not a scalar.
  *
  *  @example
@@ -855,7 +835,7 @@ export function u32(v: number | ReadonlyNode<string>): Node<'u32'> {
  *  ```
  */
 export function f64(v: number): Node<'f64'>;
-export function f64(x: ReadonlyNode<'f32'>): Node<'f64'>;
+export function f64(x: ReadonlyNode<ScalarCastSource>): Node<'f64'>;
 export function f64(v: number | ReadonlyNode<string>): Node<'f64'> {
   return typeof v === 'number'
     ? new Node<'f64'>({ op: 'lit', type: f64T, value: litNum(v, 'f64') })
@@ -1055,10 +1035,9 @@ export function div(a: NodeLike, b: NodeLike): Node {
  *  Exported from `typeshade`, `typeshade/core/ir`.
  */
 export type FloatKey = 'f32' | `vec${number}<f32>`;
-/** The emulated-double keys, `'f64'` and the f64 vectors. Only the builtins with an f64
- *  emulation accept them: `abs`, `floor`, `fract`, `sin`, `cos`, `min`, `max`, `mix`, vector
- *  `normalize` and scalar `sqrt`. Every other builtin bounds its key to {@link FloatKey}, so
- *  an f64 argument to one is a `tsc` error at the authoring site.
+/** The emulated-double keys, `'f64'` and the f64 vectors. A math builtin or a derivative that
+ *  takes a {@link FloatKey} takes them too. A builtin that reads the bits of an f32 or a
+ *  texture does not, so an f64 argument to one is a `tsc` error at the authoring site.
  *
  *  Exported from `typeshade`, `typeshade/core/ir`.
  */
@@ -1071,14 +1050,14 @@ export type Float64Key = 'f64' | `vec${number}<f64>`;
  */
 export type IntKey = 'i32' | 'u32' | `vec${number}<i32>` | `vec${number}<u32>`;
 
-const elemScalarType = (t: ShaderType): ShaderType =>
-  isVec(t) ? { kind: 'scalar', scalar: t.elem } : t;
-
 const call = (fn: string, type: ShaderType, ...args: NodeLike[]): Node =>
   new Node({ op: 'call', type, fn, args: args.map((a) => lift(a).expr) });
 
+const callLike = (fn: string, type: ShaderType, ...args: NodeLike[]): Node =>
+  call(fn, type, ...args.map((a) => liftAgainst(type, a)));
+
 const genType1 =
-  <A extends string = FloatKey>(fn: string) =>
+  <A extends string = FloatKey | Float64Key>(fn: string) =>
   <K extends A>(x: ReadonlyNode<K>): Node<K> =>
     call(fn, x.type, x) as Node<K>;
 
@@ -1093,7 +1072,7 @@ const genType1 =
  *  const wave = fn('wave', { t: f32T }, ({ t }) => sin(t))
  *  ```
  */
-export const sin = genType1<FloatKey | Float64Key>('sin');
+export const sin = genType1('sin');
 /** `cos(x)`: cosine of `x` in radians, component-wise. Spelled the same on WGSL and GLSL ES 3.00.
  *
  *  Exported from `typeshade/core/ir`.
@@ -1105,7 +1084,7 @@ export const sin = genType1<FloatKey | Float64Key>('sin');
  *  const wave = fn('wave', { t: f32T }, ({ t }) => cos(t))
  *  ```
  */
-export const cos = genType1<FloatKey | Float64Key>('cos');
+export const cos = genType1('cos');
 /** `tan(x)`: tangent of `x` in radians, component-wise. Spelled the same on WGSL and GLSL ES 3.00.
  *
  *  Exported from `typeshade/core/ir`.
@@ -1211,7 +1190,7 @@ export const log2 = genType1('log2');
  *  const cell = fn('cell', { x: f32T }, ({ x }) => floor(x))
  *  ```
  */
-export const floor = genType1<FloatKey | Float64Key>('floor');
+export const floor = genType1('floor');
 /** `ceil(x)`: round toward +∞, component-wise. {@link floor} rounds the other way.
  *
  *  Exported from `typeshade/core/ir`.
@@ -1254,7 +1233,7 @@ export const abs = <K extends FloatKey | Float64Key | IntKey>(x: ReadonlyNode<K>
  *  const dist = fn('dist', { sq: f32T }, ({ sq }) => sqrt(sq))
  *  ```
  */
-export const sqrt = genType1<FloatKey | 'f64'>('sqrt');
+export const sqrt = genType1('sqrt');
 /** `fract(x)`: fractional part, `x − floor(x)`, component-wise. The building block for domain
  *  repetition (tiling a coordinate into `[0, 1)`) and for hash-style noise such as
  *  `fract(dot(p3, p3.yzx.add(33.33)))`.
@@ -1268,7 +1247,7 @@ export const sqrt = genType1<FloatKey | 'f64'>('sqrt');
  *  const wrap = fn('wrap', { x: f32T }, ({ x }) => fract(x))
  *  ```
  */
-export const fract = genType1<FloatKey | Float64Key>('fract');
+export const fract = genType1('fract');
 /** `radians(deg)`: degrees to radians, component-wise, with the built-in's exact π/180. Write
  *  it in place of `x.mul(DEG2RAD)` with a hand-rounded constant; {@link degrees} is the inverse. */
 export const radians = genType1('radians');
@@ -1296,7 +1275,7 @@ export const degrees = genType1('degrees');
  *  const dir = fn('dir', { x: f32T }, ({ x }) => sign(x))
  *  ```
  */
-export const sign = genType1<FloatKey | 'i32' | `vec${number}<i32>`>('sign');
+export const sign = genType1<FloatKey | Float64Key | 'i32' | `vec${number}<i32>`>('sign');
 /** `exp2(x)`: 2ˣ, component-wise; the inverse of {@link log2}. */
 export const exp2 = genType1('exp2');
 /** `trunc(x)`: round toward zero, component-wise. */
@@ -1380,10 +1359,13 @@ export const saturate = genType1('saturate');
  *  const heading = fn('heading', { dy: f32T, dx: f32T }, ({ dy, dx }) => atan2(dy, dx))
  *  ```
  */
-export function atan2<K extends FloatKey>(y: ReadonlyNode<K>, x: NoInfer<ArithArg<K>>): Node<K>;
-export function atan2(y: number, x: ReadonlyNode<'f32'>): Node<'f32'>;
+export function atan2<K extends FloatKey | Float64Key>(
+  y: ReadonlyNode<K>,
+  x: NoInfer<ArithArg<K>>,
+): Node<K>;
+export function atan2<K extends 'f32' | 'f64'>(y: number, x: ReadonlyNode<K>): Node<K>;
 export function atan2(y: ReadonlyNode<string> | number, x: NodeLike): Node<string> {
-  return call('atan2', lift(y).type, y, x);
+  return callLike('atan2', (typeof y === 'number' ? lift(x) : y).type, y, x);
 }
 /** `min(a, b)`: component-wise minimum. `b` may be a scalar broadcast against a vector `a`,
  *  the same rule as the arithmetic methods, so `min(color, 1)` caps every channel against one
@@ -1401,7 +1383,8 @@ export function atan2(y: ReadonlyNode<string> | number, x: NodeLike): Node<strin
 export const min = <K extends FloatKey | Float64Key | IntKey>(
   a: ReadonlyNode<K>,
   b: NoInfer<ArithArg<K>>,
-): Node<K> => call('min', binResultType(a.type, lift(b).type, 'min'), a, b) as Node<K>;
+): Node<K> =>
+  callLike('min', binResultType(a.type, liftAgainst(a.type, b).type, 'min'), a, b) as Node<K>;
 /** `max(a, b)`: component-wise maximum, the partner of {@link min}. `b` may be a scalar
  *  broadcast against a vector `a`. A common floor idiom is `max(x, f32(1e-6))`, which keeps a
  *  divisor or a `sqrt` or `log` argument off zero without a branch.
@@ -1418,15 +1401,19 @@ export const min = <K extends FloatKey | Float64Key | IntKey>(
 export const max = <K extends FloatKey | Float64Key | IntKey>(
   a: ReadonlyNode<K>,
   b: NoInfer<ArithArg<K>>,
-): Node<K> => call('max', binResultType(a.type, lift(b).type, 'max'), a, b) as Node<K>;
+): Node<K> =>
+  callLike('max', binResultType(a.type, liftAgainst(a.type, b).type, 'max'), a, b) as Node<K>;
 /** `pow(a, b)`: `a` raised to the power `b`, component-wise. A JS number `b` lifts to the
  *  kind of `a`, so `pow(z, 4)` emits `pow(z, 4.0)` for an f32 base. WGSL requires `a` and `b`
  *  to have the same type, so a vector `a` needs a vector `b`; a scalar `b` against a vector
  *  `a` passes the type check here and is rejected by the WGSL compiler. */
-export function pow<K extends FloatKey>(a: ReadonlyNode<K>, b: NoInfer<ArithArg<K>>): Node<K>;
-export function pow(a: number, b: ReadonlyNode<'f32'>): Node<'f32'>;
+export function pow<K extends FloatKey | Float64Key>(
+  a: ReadonlyNode<K>,
+  b: NoInfer<ArithArg<K>>,
+): Node<K>;
+export function pow<K extends 'f32' | 'f64'>(a: number, b: ReadonlyNode<K>): Node<K>;
 export function pow(a: ReadonlyNode<string> | number, b: NodeLike): Node<string> {
-  return call('pow', binResultType(lift(a).type, lift(b).type, 'pow'), a, b);
+  return callLike('pow', binResultType(lift(a).type, lift(b).type, 'pow'), a, b);
 }
 /** Floor modulo: `x - y * floor(x / y)`, with identical semantics on both targets. Use it
  *  wherever a negative operand is possible, which is what domain repetition and angle folds
@@ -1457,8 +1444,10 @@ export function pow(a: ReadonlyNode<string> | number, b: NodeLike): Node<string>
  *
  *  @see {@link floor} for the rounding this is built on.
  */
-export const mod = <K extends FloatKey>(x: ReadonlyNode<K>, y: NoInfer<ArithArg<K>>): Node<K> =>
-  call('mod', binResultType(x.type, lift(y).type, 'mod'), x, y) as Node<K>;
+export const mod = <K extends FloatKey | Float64Key>(
+  x: ReadonlyNode<K>,
+  y: NoInfer<ArithArg<K>>,
+): Node<K> => callLike('mod', binResultType(x.type, lift(y).type, 'mod'), x, y) as Node<K>;
 /** `clamp(x, lo, hi)`: restricts `x` to `[lo, hi]`, component-wise. `lo` and `hi` may be
  *  scalar broadcasts against a vector `x`. It is the standard guard before {@link asin} and
  *  {@link acos}, whose domain is `[-1, 1]`, keeping float rounding from pushing an in-range
@@ -1473,11 +1462,11 @@ export const mod = <K extends FloatKey>(x: ReadonlyNode<K>, y: NoInfer<ArithArg<
  *  const norm = fn('norm', { x: f32T }, ({ x }) => clamp(x, 0, 1))
  *  ```
  */
-export const clamp = <K extends FloatKey | IntKey>(
+export const clamp = <K extends FloatKey | Float64Key | IntKey>(
   x: ReadonlyNode<K>,
   lo: NoInfer<ArithArg<K>>,
   hi: NoInfer<ArithArg<K>>,
-): Node<K> => call('clamp', x.type, x, lo, hi) as Node<K>;
+): Node<K> => callLike('clamp', x.type, x, lo, hi) as Node<K>;
 /** `fma(a, b, c)`: multiply-add, `a·b + c`, component-wise for vectors. WGSL emits the
  *  `fma` builtin. Its accuracy rules allow an ordinary multiply followed by an ordinary add,
  *  so it does not guarantee a single rounding or an exact product error term.
@@ -1486,11 +1475,11 @@ export const clamp = <K extends FloatKey | IntKey>(
  *  Neither spelling guarantees identical results across devices or backends.
  *
  *  See [WGSL fma](https://www.w3.org/TR/WGSL/#fma-builtin) and GLSL ES 3.00 section 4.5.1. */
-export const fma = <K extends FloatKey>(
+export const fma = <K extends FloatKey | Float64Key>(
   a: ReadonlyNode<K>,
   b: NoInfer<ArithArg<K>>,
   c: NoInfer<ArithArg<K>>,
-): Node<K> => call('fma', a.type, a, b, c) as Node<K>;
+): Node<K> => callLike('fma', a.type, a, b, c) as Node<K>;
 /** `mix(a, b, t)`: linear interpolation `a + t·(b − a)`, component-wise, keyed by `a`. A `t`
  *  outside `[0, 1]` extrapolates; pass `t` through {@link clamp} or {@link smoothstep} when the
  *  result must stay within the `a..b` range.
@@ -1507,41 +1496,39 @@ export const fma = <K extends FloatKey>(
 export function mix<K extends FloatKey | Float64Key>(
   a: ReadonlyNode<K>,
   b: NoInfer<ArithArg<K>>,
-  t: ReadonlyNode<'f32'> | number,
+  t: NoInfer<ArithArg<ElemKey<K>>>,
 ): Node<K>;
-export function mix(
+export function mix<K extends 'f32' | 'f64' = 'f32'>(
   a: number,
-  b: ReadonlyNode<'f32'> | number,
-  t: ReadonlyNode<'f32'> | number,
-): Node<'f32'>;
-export function mix(a: NodeLike, b: NodeLike, t: ReadonlyNode<'f32'> | number): Node<string> {
-  return call('mix', lift(a).type, a, b, t);
+  b: ReadonlyNode<K> | number,
+  t: ReadonlyNode<K> | number,
+): Node<K>;
+export function mix(a: NodeLike, b: NodeLike, t: NodeLike): Node<string> {
+  return callLike('mix', lift([a, b, t].find((x) => typeof x !== 'number') ?? a).type, a, b, t);
 }
 /** `smoothstep(e0, e1, x)`: Hermite interpolation from 0 at `x = e0` to 1 at `x = e1`,
  *  component-wise. WGSL requires all three arguments to have the same type, scalar or vector.
- *  The vector overload keeps the key of `x`; the scalar overload takes f32 nodes or JS numbers. */
-export function smoothstep<K extends `vec${number}<f32>`>(
+ *  The vector overload keeps the key of `x`; the scalar overload takes nodes or JS numbers. */
+export function smoothstep<K extends `vec${number}<f32>` | `vec${number}<f64>`>(
   e0: ReadonlyNode<K>,
   e1: ReadonlyNode<K>,
   x: ReadonlyNode<K>,
 ): Node<K>;
-export function smoothstep(
-  e0: ReadonlyNode<'f32'> | number,
-  e1: ReadonlyNode<'f32'> | number,
-  x: ReadonlyNode<'f32'> | number,
-): Node<'f32'>;
-export function smoothstep(
-  e0: ReadonlyNode<string> | number,
-  e1: ReadonlyNode<string> | number,
-  x: ReadonlyNode<string> | number,
-): Node<string> {
-  const n = lift(x);
-  return call('smoothstep', n.type.kind === 'vec' ? n.type : elemScalarType(n.type), e0, e1, n);
+export function smoothstep<K extends 'f32' | 'f64' = 'f32'>(
+  e0: ReadonlyNode<K> | number,
+  e1: ReadonlyNode<K> | number,
+  x: ReadonlyNode<K> | number,
+): Node<K>;
+export function smoothstep(e0: NodeLike, e1: NodeLike, x: NodeLike): Node<string> {
+  const typed = [x, e0, e1].find((edge) => typeof edge !== 'number') ?? x;
+  return callLike('smoothstep', lift(typed).type, e0, e1, x);
 }
 /** `step(edge, x)`: 0 where `x < edge`, else 1, component-wise. The result is keyed by `x`;
  *  WGSL requires `edge` and `x` to have the same type. */
-export const step = <K extends FloatKey>(edge: NoInfer<ArithArg<K>>, x: ReadonlyNode<K>): Node<K> =>
-  call('step', x.type, edge, x) as Node<K>;
+export const step = <K extends FloatKey | Float64Key>(
+  edge: NoInfer<ArithArg<K>>,
+  x: ReadonlyNode<K>,
+): Node<K> => callLike('step', x.type, edge, x) as Node<K>;
 /** `length(v)`: Euclidean vector magnitude, `|v|`. The return precision follows the operand: an
  *  f32 vector (vec2, vec3 or vec4) returns f32, and an emulated-double `vec${N}<f64>` returns
  *  f64, so an f64 operand keeps its precision without a cast.
@@ -1622,11 +1609,11 @@ export function distance<K extends `vec${number}<f32>`>(
 export function distance(a: ReadonlyNode<string>, b: ReadonlyNode<string>): Node<string> {
   return call('distance', isVec64(a.type) ? f64T : f32T, a, b);
 }
-/** `cross(a, b)`: 3-D cross product of two `vec3<f32>` values. */
-export const cross = (
-  a: ReadonlyNode<'vec3<f32>'>,
-  b: ReadonlyNode<'vec3<f32>'>,
-): Node<'vec3<f32>'> => call('cross', vec3fT, a, b) as Node<'vec3<f32>'>;
+/** `cross(a, b)`: 3-D cross product of two vectors of one key, `vec3<f32>` or `vec3<f64>`. */
+export const cross = <K extends 'vec3<f32>' | 'vec3<f64>'>(
+  a: ReadonlyNode<K>,
+  b: NoInfer<ReadonlyNode<K>>,
+): Node<K> => call('cross', a.type, a, b) as Node<K>;
 /** Pack a vec4<f32> (each component in [0,1]) into a u32 RGBA8. */
 export const pack4x8unorm = (v: ReadonlyNode<'vec4<f32>'>): Node<'u32'> =>
   call('pack4x8unorm', u32T, v) as Node<'u32'>;
@@ -2104,9 +2091,10 @@ export function matchEnum<M extends Record<string, number>, R extends string>(
  *  `float(x)` on GLSL. */
 export const toF32 = (x: ReadonlyNode<string> | number): Node<'f32'> =>
   call('f32', f32T, x) as Node<'f32'>;
-/** Widen f32 to f64, exactly (the result is the pair `(x, 0.0)`). This is the explicit form
- *  of the widening the arithmetic methods apply on their own when an f32 meets an f64. */
-export const toF64 = (x: ReadonlyNode<'f32'> | number): Node<'f64'> =>
+/** Widen a scalar to f64, exactly: an f32 gives the pair `(x, 0.0)`, and an i32 or a u32 keeps
+ *  all its digits. This is the explicit form of the widening the arithmetic methods apply on
+ *  their own when an f32 meets an f64. */
+export const toF64 = (x: ReadonlyNode<ScalarCastSource> | number): Node<'f64'> =>
   call('f64', f64T, x) as Node<'f64'>;
 /** Assemble an f64 from its (hi, lo) f32 halves, the shader-side counterpart of `splitF64` for
  *  a value that arrives as two f32 components (a hi/lo vertex attribute pair, a packed buffer).

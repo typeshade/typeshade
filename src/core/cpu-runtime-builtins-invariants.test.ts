@@ -58,9 +58,9 @@ describe('component-wise builtins', () => {
     expect(call('mix', 0, 10, [0, 0.5, 1])).toEqual([0, 5, 10]);
     expect(call('mix', [0, 0], [10, 20], 0.5)).toEqual([5, 10]);
   });
-  it('fma is component-wise and rounds once to f32', () => {
+  it('fma is component-wise and rounds the product and the sum once', () => {
     expect(call('fma', [1, 2], [3, 4], [5, 6])).toEqual([8, 14]);
-    expect(call('fma', 0.1, 1, 0)).toBe(Math.fround(0.1));
+    expect(call('fma', 0.1, 1, 0)).toBe(0.1);
     const a = 1 + 2 ** -12;
     expect(Math.fround(a)).toBe(a);
     expect(Math.fround(Math.fround(a * a) - (1 + 2 ** -11))).toBe(0);

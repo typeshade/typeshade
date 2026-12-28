@@ -329,10 +329,8 @@ describe('grad: each builtin rule agrees with a finite difference', () => {
   }
 });
 
-describe('grad: fma, whose f32 rounding a finite difference cannot resolve', () => {
+describe('grad: fma', () => {
   it('is x + 2k for fma(k, x, k * k)', () => {
-    // The oracle rounds fma to f32 (a single rounding, as the GPU does), so a central
-    // difference at h = 1e-5 is off in the third digit; the analytic value is exact.
     const m = moduleOf(`export function f(x: f32, k: f32): f32 {\n  return fma(k, x, k * k)\n}`);
     const d = grad(m, 'f', 'k');
     expect(compileModule(d.module).fns[d.name]!(2.5, 1.25)).toBe(2.5 + 2 * 1.25);

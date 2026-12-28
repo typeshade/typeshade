@@ -1,5 +1,5 @@
 import { markInferredRead } from '../use-inference.js';
-import { peekingReads } from '../abstract-const.js';
+import { peek } from './peek.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { Expression, Node, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import {
@@ -41,6 +41,7 @@ import {
   visibleField,
 } from './class-access/checks.js';
 import { getterOf } from '../tagged/dispatch.js';
+import { memberPicked } from '../tagged/lost-classes.js';
 import { contractGetterRead } from '../tagged/contract-member.js';
 import { optionalMemberTest } from '../tagged/optional-member.js';
 import { contractSetterTarget } from '../tagged/contract-setter.js';
@@ -157,12 +158,12 @@ export function lowerAccessorTarget(
     if (staticFieldRead(owner, node, scope, sourceFile) !== undefined) return 'not-an-accessor';
     struct = owner;
   } else {
-    const peek = peekingReads(() => scope.lower.expression(obj, sourceFile, scope, []));
-    if (peek === undefined || peek.type.kind !== 'struct') return 'not-an-accessor';
-    if (visibleField(peek.type.name, written, node.name, scope) !== undefined) {
+    const seen = peek(obj, sourceFile, scope);
+    if (seen === undefined || seen.type.kind !== 'struct') return 'not-an-accessor';
+    if (visibleField(seen.type.name, written, node.name, scope) !== undefined) {
       return 'not-an-accessor';
     }
-    struct = peek.type.name;
+    struct = seen.type.name;
   }
   const isStatic = owner !== undefined;
   if (!isStatic) {
@@ -171,6 +172,7 @@ export function lowerAccessorTarget(
   }
   const getter = memberFunctionOf(struct, written, 'get', scope);
   const setter = memberFunctionOf(struct, written, 'set', scope);
+  if (!isStatic) memberPicked(struct, written, 'set', sourceFile, scope);
   const usable = (
     f: { cf: ClassFunction } | undefined,
   ): f is { decl: FuncDecl; cf: ClassFunction } =>

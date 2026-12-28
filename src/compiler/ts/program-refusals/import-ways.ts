@@ -1,10 +1,4 @@
-import type {
-  ExportDeclaration,
-  ImportDeclaration,
-  Node,
-  SourceFile,
-  Statement,
-} from 'typescript/ast';
+import type { ExportDeclaration, ImportDeclaration, Node, Statement } from 'typescript/ast';
 import {
   isExportDeclaration,
   isFunctionDeclaration,
@@ -60,17 +54,31 @@ export function programEdges(
   };
 }
 
+export function filesReached(
+  targets: (from: string) => readonly Edge[],
+): (from: string) => ReadonlySet<string> {
+  const known = new Map<string, ReadonlySet<string>>();
+  return (from) => {
+    const had = known.get(from);
+    if (had !== undefined) return had;
+    const reached = new Set([from]);
+    for (const name of reached) for (const { to } of targets(name)) reached.add(to);
+    known.set(from, reached);
+    return reached;
+  };
+}
+
 export function importWays(
-  entry: SourceFile,
+  entryFile: string,
   linked: LinkedProgram,
   targets: (from: string) => readonly Edge[],
 ): (file: string, at: number | undefined) => Place[] {
   const byName = new Map(linked.files.map((f) => [f.name, f]));
   const above = new Map<string, string>();
-  const queue: string[] = [entry.fileName];
+  const queue: string[] = [entryFile];
   for (let i = 0; i < queue.length; i++) {
     for (const t of targets(queue[i]!)) {
-      if (t.to === entry.fileName || above.has(t.to)) continue;
+      if (t.to === entryFile || above.has(t.to)) continue;
       above.set(t.to, queue[i]!);
       queue.push(t.to);
     }

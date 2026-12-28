@@ -4,6 +4,7 @@ import { isFunctionDeclaration } from 'typescript/ast/is';
 import { getCombinedModifierFlags } from 'typescript/ast/utils';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
+import { hostExportedDeclarations } from '../../host-exports.js';
 import { isValueType } from '../captured.js';
 import { functionValueNames } from '../registry.js';
 import { functionValueMembers } from '../state.js';
@@ -12,14 +13,16 @@ import { celledIn } from './registry.js';
 import { copiedCaptures, indexedCaptures, wantIndexed } from './requests.js';
 import { escapes, isWritten, writtenObjects, type Structs } from './objects.js';
 import { notOneObject } from './refusals.js';
+import { settleHeldCopies } from '../../object-classes/held-copies.js';
 import { stillWhileHeld } from './still-while-held.js';
 
-function exportedNames(sourceFile: SourceFile): ReadonlySet<string> {
+export function exportedNames(sourceFile: SourceFile): ReadonlySet<string> {
   return new Set(
     sourceFile.statements.flatMap((s) =>
       isFunctionDeclaration(s) &&
       s.name !== undefined &&
-      getCombinedModifierFlags(s as Declaration) & ModifierFlags.Export
+      (hostExportedDeclarations(sourceFile).has(s) ||
+        getCombinedModifierFlags(s as Declaration) & ModifierFlags.Export)
         ? [s.name.text]
         : [],
     ),
@@ -48,6 +51,7 @@ export function settleShared(
     if (!isWritten(copy.type, program.written, structs)) continue;
     if (!stillWhileHeld(copy, program, capturing, sourceFile)) wantIndexed(sourceFile, copy);
   }
+  settleHeldCopies(sourceFile, program, capturing);
   const indexed: Indexed = new Map();
   for (const capture of indexedCaptures()) {
     const why = indexer(program, indexed, capture)(capture.owner, capture.irName);

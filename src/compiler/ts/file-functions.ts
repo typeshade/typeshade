@@ -5,6 +5,7 @@ import type { Binding, LoweringScope, THIS_CAPTURE } from './context.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { FunctionShape } from './lower/function-types.js';
 import type { ClassFunction } from './lower/class-methods/model.js';
+import type { CallersObject } from './lower/this-owner.js';
 import type { FunctionArgument } from './function-values/made-function.js';
 
 export type Instantiator = (
@@ -63,4 +64,4 @@ export interface FileFunctions {
   readonly captures: Map<string, readonly CaptureKey[]>;
 }
 
-export type CaptureKey = Node | typeof THIS_CAPTURE;
+export type CaptureKey = Node | CallersObject | typeof THIS_CAPTURE;

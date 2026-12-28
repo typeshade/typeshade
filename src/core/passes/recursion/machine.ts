@@ -3,7 +3,8 @@ import { boolT, u32T, voidT } from '../../ir/types.js';
 import { Blocks } from './blocks.js';
 import type { Ctx, Group } from './context.js';
 import { flatten } from './flatten.js';
-import { framedType, Frames, RecursionRefusal, type Field } from './frames.js';
+import { runsCycle } from './written.js';
+import { framedType, Frames, RecursionRefusal, type ArrayBoxes, type Field } from './frames.js';
 
 export interface Lowered {
   readonly funcs: ReadonlyMap<string, FuncDecl>;
@@ -46,10 +47,11 @@ export function lowerGroup(
   members: readonly FuncDecl[],
   structs: ReadonlyMap<string, StructDecl>,
   fresh: (base: string) => string,
+  boxes: ArrayBoxes,
   nextSite: () => number,
 ): Lowered {
   refuse(members);
-  const frames = new Frames(fresh);
+  const frames = new Frames(fresh, boxes);
   const blocks = new Blocks(frames);
   const entry = new Map(members.map((f) => [f.name, blocks.open()]));
   const params = new Map(
@@ -136,5 +138,5 @@ export function lowerGroup(
       return [f.name, { ...f, body: [...stores, enter, ...out] }] as const;
     }),
   );
-  return { funcs: wrappers, added: [machine], vars: frames.vars };
+  return { funcs: wrappers, added: [runsCycle(machine, members)], vars: frames.vars };
 }

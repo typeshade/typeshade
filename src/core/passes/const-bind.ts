@@ -14,7 +14,14 @@ export function checkedOperand(e: Expr, envs: readonly Env[]): Expr | undefined 
   const overflow = envs.some((x) => constValue(e, x)?.some((v) => 1 / Math.fround(v) === 0));
   if (e.op === 'index') {
     const t = e.base.type;
-    const n = t.kind === 'vec' ? t.n : t.kind === 'array' && !t.sizeOverride ? t.size : undefined;
+    const n =
+      t.kind === 'vec'
+        ? t.n
+        : t.kind === 'mat'
+          ? t.cols
+          : t.kind === 'array' && !t.sizeOverride
+            ? t.size
+            : undefined;
     const i = constValue(e.idx, env)?.[0] ?? NaN;
     return n !== undefined && (i < 0 || i >= n) ? e.idx : undefined;
   }

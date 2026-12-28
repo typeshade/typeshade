@@ -25,6 +25,7 @@ import {
 import type { Attribute, TypeAttribute } from './attribute.js';
 import { optionLiteralOf, optionValueOf } from './option-value.js';
 import { aliasTargetsOf } from './type-map/alias-targets.js';
+import { refusedTypesOf } from './type-map/refused-types.js';
 import { namesInScope } from './unknown-names.js';
 import { isOptionsArgument } from './options-object/is-options-argument.js';
 import { optionsOf } from './options-object/read.js';
@@ -105,15 +106,17 @@ function standsShadowed(node: TypeReferenceNode, name: string): boolean {
     .some((names) => names.includes(name));
 }
 
+const isRefused = (node: TypeReferenceNode): boolean =>
+  refusedTypesOf(node.getSourceFile())?.has((node.typeName as Identifier).text) === true;
+
 function attributeTypeBehind(
   node: TypeNode | undefined,
   followed: ReadonlySet<string>,
   via: readonly TypeReferenceNode[],
 ): TypeReferenceNode | undefined {
   if (isAttributeType(node))
-    return via.some((reference) =>
-      standsShadowed(reference, (reference.typeName as Identifier).text),
-    )
+    return isRefused(node) ||
+      via.some((reference) => standsShadowed(reference, (reference.typeName as Identifier).text))
       ? undefined
       : node;
   if (

@@ -35,13 +35,15 @@ describe('a square matrix column is its vector in the editor, as in the compiler
     }
   }
 
-  it('a column of a mat3<f64> is still refused, by the compiler and by the editor', () => {
+  it('a column of a mat3<f64> is read and written in both layers', () => {
     expect(bothLayers(program('mat3<f64>', 'f64', '  return m[0].x;'))).toEqual({
-      compiler: ['TS8003 Cannot index mat3x3<f64>.'],
-      editor: [
-        'typeshade TS8003: Cannot index mat3x3<f64>.',
-        "typescript 2339: Property 'x' does not exist on type 'never'.",
-      ],
+      compiler: [],
+      editor: [],
+    });
+    const write = '  let c = m;\n  c[1] = vec3f64(f64(1.));\n  return c;';
+    expect(bothLayers(program('mat3<f64>', 'mat3<f64>', write))).toEqual({
+      compiler: [],
+      editor: [],
     });
   });
 
@@ -144,21 +146,14 @@ describe('an index and a swizzle, as each layer answers them (Rule 12.7)', () =>
     {
       what: 'a runtime column index on a matrix of doubles',
       body: 'export function f(m: mat4<f64>, i: u32): f32 {\n  const c = m[i];\n  return 0.;\n}',
-      typescript: [
-        "TS7053 Element implicitly has an 'any' type because expression of type 'u32' can't be used to index type 'mat4<f64>'.",
-      ],
-      compiler: ['TS8003 Cannot index mat4x4<f64>.'],
+      typescript: [],
+      compiler: [],
     },
     {
       what: 'a runtime lane index on a vector of doubles',
       body: 'export function f(v: vec4f64, i: u32): f64 { return v[i]; }',
-      typescript: [
-        "TS7053 Element implicitly has an 'any' type because expression of type 'u32' can't be used to index type 'vec4f64'.",
-      ],
-      compiler: [
-        'TS8003 A vec4f64 is indexed by a constant lane, since an emulated double is a pair of ' +
-          'hi/lo planes and a lane of it is a swizzle of both; write v.x, v.y or a whole-number index.',
-      ],
+      typescript: [],
+      compiler: [],
     },
     {
       what: 'a constant column index past the last column',

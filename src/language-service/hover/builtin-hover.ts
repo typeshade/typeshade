@@ -3,6 +3,7 @@ import type { Symbol } from 'typescript/sync';
 import type { CompileTsSourceResult } from '../../compiler/ts/source-file.js';
 import type { ProgramView } from '../session/program-view.js';
 import { declarationsOf, isAmbientDeclaration } from './ambient-declarations.js';
+import { builtinMemberBoundTo } from './bound-member.js';
 import { builtinSymbolOf } from './builtin-target.js';
 import { lineAway, resolvedDeclaration, selectAtCall } from './call-line.js';
 import { formLine } from './forms.js';
@@ -88,7 +89,8 @@ export function builtinNameAtNode(
   node: Identifier,
   known: { readonly symbol: Symbol | undefined; readonly declarations: readonly Declaration[] },
 ): HoverName | undefined {
-  return known.symbol === undefined
-    ? undefined
-    : builtinName({ view, sourceFile }, known.symbol, { node, analysis }, known.declarations);
+  const { symbol, declarations } = known;
+  if (symbol === undefined) return undefined;
+  const named = builtinMemberBoundTo(view, declarations) ?? { symbol, declarations };
+  return builtinName({ view, sourceFile }, named.symbol, { node, analysis }, named.declarations);
 }

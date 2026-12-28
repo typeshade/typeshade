@@ -5,7 +5,8 @@ import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
 import type { SourceSpan } from '../ir/span.js';
 import { sourceSpanOf } from '../ir/span.js';
 import { eachExpr } from '../ir/visit.js';
-import { fnWrites } from './effects.js';
+import { fnWrites, hostCallCount } from './effects.js';
+import { hostNames } from '../ir/host-functions.js';
 import { lastLoopOf, storeAfterLoops } from './kernel-stores.js';
 import { isName, readsAny } from './parallel-loop/expression-equality.js';
 import type {
@@ -68,10 +69,21 @@ export function treeCombine(r: LoopReduction, f32: boolean): Expr {
   return f32 && elem === 'f32' ? { op: 'call', type: r.type, fn: '__fround', args: [e] } : e;
 }
 
+function holdsHostCall(st: Stmt, c: Ctx): boolean {
+  let found = false;
+  walk([st], (s) =>
+    exprsOf(s, (e) => {
+      if (hostCallCount(e, c.writes) > 0) found = true;
+    }),
+  );
+  return found;
+}
+
 function ctxOf(m: ModuleDecl): Ctx {
   return {
     byName: new Map(m.funcs.map((f) => [f.name, f])),
     writes: fnWrites(m),
+    hosts: hostNames(m),
     moduleNames: new Set([...m.bindings.map((b) => b.name), ...(m.vars ?? []).map((v) => v.name)]),
     workgroup: new Set((m.vars ?? []).filter((v) => v.space === 'workgroup').map((v) => v.name)),
   };
@@ -91,6 +103,8 @@ function proveKernel(f: FuncDecl, m: ModuleDecl, opts?: ProofOptions): KernelPro
   const lastLoop = lastLoopOf(f.body);
   f.body.forEach((st, index) => {
     if (st.s === 'for') {
+      if (shape === undefined && holdsHostCall({ ...st, body: [] }, c))
+        shape = { why: 'host', at: sourceSpanOf(st) };
       if (shape === undefined) {
         const late = firstRead(st, reduced);
         if (late !== undefined)
@@ -103,6 +117,10 @@ function proveKernel(f: FuncDecl, m: ModuleDecl, opts?: ProofOptions): KernelPro
     }
     if (st.s === 'let' && !readsAny(st.expr, mutable)) lets.set(st.name, st.expr);
     if (shape !== undefined) return;
+    if (holdsHostCall(st, c)) {
+      shape = { why: 'host', at: sourceSpanOf(st) };
+      return;
+    }
     const last = index === f.body.length - 1;
     if (st.s === 'return' && last) return;
     if (index > lastLoop && storeAfterLoops(st, arrays) !== undefined) return;

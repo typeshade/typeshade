@@ -19,6 +19,9 @@
 // STRUCTURED DATA in `preamble`, never silently dropped and never left for a regex. A
 // composer merges and de-duplicates those lines across the fragments it assembles.
 
+import { hostNameOf, isPlaceholder } from './host-spelling.js';
+import { bodyHasRaw } from './passes/opt/dce.js';
+import { hostUses } from './passes/host-symbols.js';
 import { collectFnRefs, emptyRefSet } from './ir/collect-refs.js';
 import { isKnownIntrinsic } from './intrinsics.js';
 import type { FuncDecl, ModuleDecl } from './ir/nodes.js';
@@ -57,8 +60,9 @@ export interface EmitFragment {
   /** Symbols the fragment references but does not define: functions declared with
    *  {@link externFn}, and variables declared with {@link externVar}, spelled for the
    *  target. A composer can check this list against what the host actually provides.
-   *  Function names come from call sites that resolve to neither a module function nor a
-   *  known intrinsic. Sorted and de-duplicated. */
+   *  A symbol listed in the module's `externs` appears when a function of the text calls or
+   *  reads it. A function that is not listed is found by a call that resolves to neither a
+   *  module function nor a known intrinsic. Sorted and de-duplicated. */
   readonly requires: readonly string[];
 }
 
@@ -76,20 +80,19 @@ export function externCallNames(
 ): readonly string[] {
   const refs = emptyRefSet();
   for (const f of walk) collectFnRefs(f, refs);
-  return [...refs.calls].filter((n) => !moduleFns.has(n) && !isKnownIntrinsic(n)).sort();
+  return [...refs.calls]
+    .filter((n) => !moduleFns.has(n) && !isPlaceholder(n) && !isKnownIntrinsic(n))
+    .sort();
 }
 
-/** Everything a fragment expects its host to provide: the extern FUNCTIONS it calls
- *  (derived from call sites, since `externFn` leaves no declaration) plus the extern
- *  VARIABLES it declares (X-GIS #1713), spelled for `target` — the host binds by the spelling,
- *  not by the logical name. Sorted and de-duplicated. */
-export function fragmentRequires(
-  m: ModuleDecl,
-  walk: readonly FuncDecl[],
-  target: 'wgsl' | 'glsl',
-): readonly string[] {
+/** Everything a fragment expects its host to provide: the functions its text calls and does not
+ *  define, and each host symbol that a function of `walk` calls or reads, under the name the
+ *  `target` text holds. Sorted and de-duplicated. */
+export function fragmentRequires(m: ModuleDecl, walk: readonly FuncDecl[]): readonly string[] {
   const out = new Set(externCallNames(walk, new Set(m.funcs.map((f) => f.name))));
-  for (const e of m.externs ?? [])
-    out.add((target === 'wgsl' ? e.spelling?.wgsl : e.spelling?.glsl) ?? e.name);
+  const used = walk.some((f) => bodyHasRaw(f.body))
+    ? (m.externs ?? []).map((x) => x.name)
+    : hostUses(walk);
+  for (const name of used) out.add(hostNameOf(name));
   return [...out].sort();
 }

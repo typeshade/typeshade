@@ -30,12 +30,13 @@ import {
   writtenTypeNode,
   type WrittenShape,
 } from './written-shape.js';
+import { constructorCallee } from '../abstract-const/constructor-callee.js';
 
 export function checkConstructor(node: CallExpression | NewExpression, site: WrittenSite): boolean {
   const callee = node.expression;
   if (isNewExpression(node) || !isIdentifier(callee)) return false;
-  const vector = /^vec[234]([iu])?$/.exec(callee.text);
-  if (vector === null || calleeAt(callee.text, callee) !== undefined) return false;
+  const vector = /^vec[234]([iu])?$/.exec(constructorCallee(node) ?? '');
+  if (vector === null) return false;
   const suffix = vector[1];
   const named = node.typeArguments?.[0];
   const element =

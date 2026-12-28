@@ -1,6 +1,8 @@
 import { emitModule, lowerWgsl } from '../core/backends/wgsl.js';
 import type { CpuValue } from '../core/cpu-runtime.js';
-import { fusedFor, uniformFor, type Fused } from '../core/fuse-entry.js';
+import { fusedFor, type Fused } from '../core/fuse-entry.js';
+import { uniformFor } from '../core/fuse-entry/uniform.js';
+import { FP64_PASSES } from '../core/passes/fp64-passes.js';
 import { assignSlots, type GroupCall } from '../core/fuse-group.js';
 import type { EntryBinding, Layout } from '../core/host-entry.js';
 import type {
@@ -251,20 +253,13 @@ export function fuseGroup(
   const fused = fusedFor(
     idx.map((i, m) => ({ k: lows[i]!.face, slots: slots[m]! })),
     arrays.flatMap((a, at) => (contracted.includes(a) ? [at] : [])),
+    'float',
+    FP64_PASSES,
   );
   return 'none' in fused ? fused : { fused, arrays };
 }
 
-export function localsStartingAtOne(wgsl: string, locals: number): string {
-  let n = 0;
-  const out = wgsl.replace(/var (_fs\d+): f32;/g, (_, name: string) => {
-    n += 1;
-    return `var ${name}: f32 = 1.0;`;
-  });
-  if (n !== locals)
-    throw new Error(`the entry declares ${n} scratch locals, and the group holds ${locals}`);
-  return out;
-}
+export { localsStartingAtOne } from './fuse-chain/locals.js';
 
 export function fusedUniform(
   c: ChainCorpus,

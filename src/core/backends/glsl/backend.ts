@@ -3,7 +3,9 @@ import { glslSelect } from '../glsl-select.js';
 import type { ModuleVarDecl, StructDecl } from '../../ir/index.js';
 import { UnsupportedFeatureError, type Backend, type CapProfile } from '../../backend.js';
 import { spellIntrinsic } from '../../intrinsics.js';
+import { constantSpelling } from '../../intrinsics/bit-formats.js';
 import { floatToIntHelper, glslIntBinop } from '../glsl-int.js';
+import { integerPowers } from '../integer-power.js';
 import { emitBody, emitExpr as emitExprNeutral } from '../../emit.js';
 import { requiredCaps } from '../../passes/required-caps.js';
 import { fixpoint } from '../../passes/opt/index.js';
@@ -19,7 +21,7 @@ export function glslModuleVar(v: ModuleVarDecl, structs?: ReadonlyMap<string, St
     );
   const type = glslType(v.type);
   if (isMovedLocal(v)) return `${type} ${v.name};`;
-  const init = v.init ? emitExprNeutral(v.init, glslEs300Backend) : glslZero(v.type, structs);
+  const init = v.init ? emitExprNeutral(v.init, CONSTANT_BACKEND) : glslZero(v.type, structs);
   return `${type} ${v.name} = ${init};`;
 }
 
@@ -104,7 +106,7 @@ export const glslEs300Backend: Backend = {
     glslEs300Backend.constDecl(
       c.name,
       c.type,
-      c.valueExpr ? emitExprNeutral(c.valueExpr, glslEs300Backend) : glslLit(c.wgslValue, c.type),
+      c.valueExpr ? emitExprNeutral(c.valueExpr, CONSTANT_BACKEND) : glslLit(c.wgslValue, c.type),
     ),
   emitStruct: (s) => {
     const fields = s.fields.map((f) => `  ${glslType(f.type)} ${f.name};`).join('\n');
@@ -137,6 +139,7 @@ export const glslEs300Backend: Backend = {
     return `${glslType(f.ret)} ${f.name}(${params}) {\n${emitBody(f.body, 1, glslEs300Backend, parens)}\n}`;
   },
   optimize: (m) => fixpoint(m),
+  postLower: (m) => integerPowers(m),
   modulePreamble: (m) => {
     const dirs = requiredCaps(m)
       .map((c) => GLSL_CAP_PROFILE[c]?.directive)
@@ -147,4 +150,9 @@ export const glslEs300Backend: Backend = {
       .map((d) => `#extension ${d} : require`)
       .join('\n');
   },
+};
+
+const CONSTANT_BACKEND: Backend = {
+  ...glslEs300Backend,
+  intrinsic: (name, args) => constantSpelling(name, args) ?? glslEs300Backend.intrinsic(name, args),
 };

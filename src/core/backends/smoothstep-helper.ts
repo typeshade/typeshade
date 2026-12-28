@@ -42,7 +42,7 @@ const settled = (t: ShaderType, lo: Expr, x: Expr): Expr => ({
   args: [{ op: 'compare', type: toBool(t), cop: '>', a: x, b: lo }],
 });
 
-export function smoothstepEqualEdges(m: ModuleDecl): ModuleDecl {
+export function smoothstepEqualEdges(m: ModuleDecl, edges: 'all' | 'constant' = 'all'): ModuleDecl {
   const consts = constTable(m);
   let taken: Set<string> | undefined;
   const helpers = new Map<string, FuncDecl>();
@@ -72,6 +72,7 @@ export function smoothstepEqualEdges(m: ModuleDecl): ModuleDecl {
       const equal = a && b && a.map((v, i) => +(Math.fround(v) === Math.fround(b[i]!)));
       if (equal?.every((v) => v === 0)) return e;
       if (equal?.every((v) => v === 1)) return settled(e.type, lo, x);
+      if (equal === undefined && edges === 'constant') return e;
       const helper = helperFor(e.type);
       return { ...e, fn: helper.name, declRef: helper };
     };

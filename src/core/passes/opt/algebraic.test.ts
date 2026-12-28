@@ -19,6 +19,7 @@ type NodeI = ReadonlyNode<'i32'>;
 type NodeV = ReadonlyNode<'vec2<u32>'>;
 import { emitModule } from '../../backends/wgsl.js';
 import { compileModule } from '../../oracle.js';
+import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../../ir/index.js';
 
 // P2 — algebraic simplification of IEEE-sound (for finite values) identities:
 // x+0, 0+x, x-0, x*1, 1*x, x/1. x*0 -> 0 is NOT applied by default (unsound for
@@ -177,5 +178,71 @@ describe('optimize — algebraic identities vs gcc -O2', () => {
     ]) {
       expect(compileModule(fixpoint(m)).fns.k!(a, c)).toBe(compileModule(m).fns.k!(a, c));
     }
+  });
+});
+
+describe('algebraic simplification beside a call with an effect (#2953)', () => {
+  const uintT: ShaderType = { kind: 'scalar', scalar: 'u32' };
+  const boolType: ShaderType = { kind: 'scalar', scalar: 'bool' };
+  const uint = (value: number): Expr => ({ op: 'lit', type: uintT, value });
+  const callOf = (name: string): Expr => ({ op: 'call', type: uintT, fn: name, args: [] });
+  const func = (name: string, body: readonly Stmt[]): FuncDecl => ({
+    name,
+    params: [],
+    ret: uintT,
+    body,
+  });
+  const returns = (expr: Expr): Stmt => ({ s: 'return', expr });
+  const HELPERS: readonly FuncDecl[] = [
+    func('pure', [returns(uint(1))]),
+    func('clip', [{ s: 'discard' }]),
+    func('clipBelow', [returns(callOf('clip'))]),
+    func('store', [
+      { s: 'assign', target: { op: 'varref', type: uintT, name: 'count' }, expr: uint(1) },
+      returns(uint(1)),
+    ]),
+  ];
+  const simplified = (expr: Expr): Expr => {
+    const m: ModuleDecl = {
+      funcs: [...HELPERS, func('k', [returns(expr)])],
+      structs: [],
+      bindings: [],
+      consts: [],
+    };
+    const last = algebraicSimplify(m).funcs.at(-1)!.body[0]!;
+    if (last.s !== 'return' || last.expr === undefined) throw new Error('no return');
+    return last.expr;
+  };
+  type Bop = Extract<Expr, { op: 'binop' }>['bop'];
+  const bin = (bop: Bop, a: Expr, b: Expr): Expr => ({ op: 'binop', type: uintT, bop, a, b });
+  const FORMS: Readonly<Record<string, (c: Expr) => Expr>> = {
+    'c * 0': (c) => bin('*', c, uint(0)),
+    '0 * c': (c) => bin('*', uint(0), c),
+    'c & 0': (c) => bin('&', c, uint(0)),
+    '0 & c': (c) => bin('&', uint(0), c),
+    'c % 1': (c) => bin('%', c, uint(1)),
+    'c - c': (c) => bin('-', c, c),
+    'c ^ c': (c) => bin('^', c, c),
+    'c > 0 ? 4 : 4': (c) => ({
+      op: 'select',
+      type: uintT,
+      cond: { op: 'compare', type: boolType, cop: '>', a: c, b: uint(0) },
+      ifTrue: uint(4),
+      ifFalse: uint(4),
+    }),
+  };
+  for (const [form, build] of Object.entries(FORMS)) {
+    it(`${form} keeps the call that can discard or write, and drops a pure one`, () => {
+      for (const name of ['clip', 'clipBelow', 'store']) {
+        const e = build(callOf(name));
+        expect(simplified(e)).toEqual(e);
+      }
+      expect(simplified(build(callOf('pure'))).op).toBe('lit');
+    });
+  }
+
+  it('drops the identity operand beside a call that can discard', () => {
+    expect(simplified(bin('*', callOf('clip'), uint(1)))).toEqual(callOf('clip'));
+    expect(simplified(bin('+', callOf('clip'), uint(0)))).toEqual(callOf('clip'));
   });
 });

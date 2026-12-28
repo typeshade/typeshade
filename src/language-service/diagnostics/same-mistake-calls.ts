@@ -2,6 +2,21 @@ import type { SameMistake } from './same-mistake-type.js';
 
 export const CALL_MISTAKES: readonly SameMistake[] = [
   {
+    typescript: 2371,
+    typeshade: new Set(['TS8020']),
+    reason: 'A default on a parameter of a `declare function` (Rule 6.12).',
+  },
+  {
+    typescript: 7010,
+    typeshade: new Set(['TS8020']),
+    reason: 'A `declare function` with no result type (Rule 6.12).',
+  },
+  {
+    typescript: 1184,
+    typeshade: new Set(['TS8099']),
+    reason: '`declare` on a statement inside a function body.',
+  },
+  {
     typescript: 1015,
     typeshade: new Set(['TS8020']),
     reason: 'A parameter written `x?: T = d`, optional and with a default (change 0093).',

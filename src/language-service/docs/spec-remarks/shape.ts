@@ -33,8 +33,17 @@ export function intersects(a: Kinds, b: Kinds): boolean {
   return false;
 }
 
+const NAMED_SIZES = /^([A-Z])x([A-Z])$/;
+const WRITTEN_SIZES = /^([234])x([234])$/;
+
+function namedSizesTake(named: string, written: string): boolean {
+  const names = NAMED_SIZES.exec(named);
+  const sizes = WRITTEN_SIZES.exec(written);
+  return names !== null && sizes !== null && (names[1] !== names[2] || sizes[1] === sizes[2]);
+}
+
 export function extentsAgree(a: string, b: string): boolean {
-  return a === ANY_EXTENT || b === ANY_EXTENT || a === b;
+  return a === ANY_EXTENT || b === ANY_EXTENT || a === b || namedSizesTake(a, b);
 }
 
 export function shapesAgree(spec: Shape, row: Shape): boolean {

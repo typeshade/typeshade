@@ -75,6 +75,9 @@ annotation, `const [a, b] = [1., 2.]` uses the same inference as `array(1., 2.)`
 Nested object/array patterns and getters work, with each receiver evaluated once. The bound
 values are local copies, and numeric conversions still require explicit constructors.
 Rest, defaults, vector iteration and patterns on runtime-sized arrays remain unsupported.
+A helper, method, constructor or local function also takes a pattern as a parameter:
+`function area({ a, b }: P): f32`. A struct or array that such a pattern binds cannot be written
+through yet. An entry does not take a pattern: name the parameter and destructure it in the body.
 See `docs/use-typeshade-surface.md` §14 and §18.
 
 ### Importing
@@ -470,6 +473,9 @@ TypeScript's operators, and they mean what WGSL means by them:
 | ternary    | `c ? a : b`                                       |
 | power      | `a ** b`, which lowers to WGSL's `pow(a, b)`      |
 
+WGSL's `pow` is undefined for a negative `a`. With a constant integer exponent, as in `x ** 3.0`,
+the compiler keeps the result defined for a negative `x`; with any other exponent, keep `a` positive.
+
 A few operations are builtin functions. `select(f, t, c)` is WGSL's own, so mind the
 argument order: the condition is last, and `select(f, t, c)` is `c ? t : f`. `mod(x, y)` is
 the floor modulo, the one to reach for wherever an operand can be negative, as in domain
@@ -586,12 +592,15 @@ export function tint(i: i32): vec4 {
 
 The value must be constant: a literal, a constant declared earlier in the file, a
 constructor over those, arithmetic over those, or a math builtin over those
-(`const K: f32 = sin(1.)`). A constant read in a function is a name the editor resolves, so
-a renamed or misspelt constant is an error at every use site.
+(`const K: f32 = sin(1.)`). An expression that holds only written numbers has the value that
+TypeScript gives, rounded to `f32` once, in a constant and in a function: `floor(0.7 / 0.1)` is 6. A
+constant read in a function is a name the editor resolves, so a renamed or misspelt constant is an
+error at every use site.
 
-A scalar `f64` constant is also allowed: `const TAU: f64 = 2 * Math.PI` folds to a double for
-the CPU and a literal pair for the GPU. Its permitted builtin calls fold at compile time too.
-Written `f32` conversions and `f32` operations retain their rounding boundaries; an earlier
+An `f64` constant is also allowed: `const TAU: f64 = 2 * Math.PI` folds to a double for
+the CPU and a literal pair for the GPU. Its permitted builtin calls fold at compile time too. A
+vector, a matrix, a list and a struct of doubles fold in the same way, component by component.
+A written `f32(...)` rounds, and so does each operation with an operand of type `f32`; an earlier
 `f32` constant supplies its recorded compile-time value rounded to `f32`, which need not be
 the value of its retained GPU builtin expression. Section 12 of
 `docs/use-typeshade-surface.md` gives the precision rules and the finite-pair range limit.
@@ -858,10 +867,14 @@ for (let i: u32 = 0; i < 64; i++) {
 }
 ```
 
-The counter needs no annotation when its start is a non-negative literal and the bound is a
-`u32`; otherwise it is an `i32`. When the start, the bound and the step are
-constants, a step that moves the counter away from its bound is refused with `TS8007`, because
-the loop would not exit. `while (cond)` is the open loop, for a loop with no counter.
+The counter needs no annotation when its start is a non-negative literal and the bound is a `u32`.
+It is an `i32` for any other start written as an integer. A start that is a float or states an
+`i32`, `u32`, `f32` or `f64` (`1.0`, `f32(3)`, `u32(3)`) gives the counter that type. When the
+start, the bound and the step are constants, a step that moves an integer counter away from its
+bound is refused with `TS8007`, because the loop would not exit, and so is an `f32` or `f64` step
+that never reaches the bound, where the body does not leave the loop or write the counter (Appendix
+B of the language design lists the headers that are not checked). `while (cond)` is the open loop,
+for a loop with no counter.
 A counter with no annotation needs no cast in float arithmetic: with `let i = 0`, `acc += i * 0.5`
 reads `i` as `f32(i)`. An annotated counter, as above, takes the written cast.
 
@@ -1117,7 +1130,8 @@ export function vs(pos: vec3): vec4 {
 ```
 
 The slot is the declaration's place in the file: each `declare const` takes the next binding
-of group 0, and `reflect()` reports it to the host. `uniform<T>` takes no access mode, since a
+of group 0, and `reflect()` reports it to the host. The bindings of an imported file keep
+their places when the module reads one of them in that group (see below). `uniform<T>` takes no access mode, since a
 uniform buffer is read-only.
 
 A uniform may also hold one scalar or vector, `declare const mode: uniform<u32>`, on WGSL.
@@ -1187,17 +1201,49 @@ GLSL ES 3.00 has no storage buffer object, so a read binding lowers to a data-te
 at emit and the shader source stays as written. On the GLSL target the host allocates that
 data texture, and its internal format has to match the sampler the lowering declares: R32F
 for a float array, R32UI for `array<u32>` and `array<vecN<u32>>`, R32I for `array<i32>` and
-`array<vecN<i32>>`. A vector element takes its std430 lanes, so a `vec4u` is four texels. A
-struct element takes R32F when its fields are all floats, and R32UI when it has a `u32` or
-`i32` field: upload its std430 bytes as a `Uint32Array`, and the shader reads its float fields
-back through `uintBitsToFloat`. Nothing checks the pairing at runtime, so allocate from the
-binding's `glslDataTexture` in `reflect()` (`'r32f'`, `'r32ui'` or `'r32i'`) instead of
-tracking it separately.
+`array<vecN<i32>>`. A vector element takes its std430 lanes, so a `vec4u` is four texels. An
+[`f64`](/guide/authoring/fp64/) is its high and its low word, so `array<f64>` is an R32F
+texture with two texels for each element. A struct element takes R32F when its fields are all
+floats and doubles, and R32UI when it has a `u32` or `i32` field: upload its std430 bytes as a
+`Uint32Array`, and the shader reads its float fields back through `uintBitsToFloat`. Nothing
+checks the pairing at runtime, so allocate from the binding's `glslDataTexture` in `reflect()`
+(`'r32f'`, `'r32ui'` or `'r32i'`) instead of tracking it separately.
+
+A float data texture is declared `uniform highp sampler2D`. GLSL ES 3.00 gives `sampler2D` a
+default precision of lowp, and a texel fetch returns the precision of its sampler.
 
 That lowering only gathers. A `"read_write"` binding that a vertex or fragment entry
 reaches is not supported yet by the GLSL backend (Rule 10.5): `compile()` keeps the WGSL, leaves
 `glsl` undefined and reports a `TS8015` warning. A compute entry writes one on WebGL2 through its pass program,
 which [Portable compute kernels](#portable-compute-kernels) describes.
+
+### One layout file for modules that share a group
+
+Two modules that you compile apart can share one bind group. Declare each binding of the group
+once, in a layout file, and import what each module reads:
+
+```ts
+// layout.shade.ts
+'use typeshade';
+export declare const tint: group<1, uniform<vec4>>;
+export declare const image: group<1, texture_2d<f32>>;
+export declare const imageSampler: group<1, sampler>;
+
+// fs.shade.ts
+'use typeshade';
+import { image, imageSampler } from './layout.shade.ts';
+
+@fragment
+export function fs(uv: location<0, vec2>): location<0, vec4> {
+  return textureSample(image, imageSampler, uv);
+}
+```
+
+A module that imports only `image` and `imageSampler` gives them the slots 1 and 2, as the layout
+file does alone. The slot of `tint` stays empty in that module. Keep the whole group in one file.
+Share a group other than 0, because the compiler's own bindings stand in group 0. The host joins
+the modules' `reflect()` rows for one bind group layout: the union of the `stages`, and the
+`sampleType` `float` when a module reports `float`.
 
 ### Textures and samplers
 
@@ -1409,7 +1455,8 @@ the host's side of the contract:
 
 1. Before the pasted text, the host's shader declares `#version 300 es`,
    `precision highp float;` and `precision highp int;`. The text is then the same program
-   that `glsl.fragment` holds. The text carries no precision qualifier of its own, so a
+   that `glsl.fragment` holds. Except for the pack, unpack, `ldexp` and
+   `quantizeToF16` helpers, the text carries no precision qualifier of its own, so a
    host that declares `mediump int` (the default of a fragment shader) runs 32-bit integer
    helpers at the range of `mediump`.
 2. The host supplies each resource the text declares. For a module that uses `f64` that is
@@ -1417,9 +1464,11 @@ the host's side of the contract:
 .declares.bindings` lists them, and `reflect()` gives the slots.
 3. The host declares no name that the text declares. The text spells some names that the
    author did not write: `mod_`, `_fp64`, `df64_*`, `_popcnt` and the other bit helpers,
-   `_rs_*`. `declares` lists the emitted names of the author's helpers, structs, bindings and
+   `_ldexp`, `_quantizeF16`, `_pack4x8*`, `_unpack4x8*`, `_rs_*`. `declares` lists the emitted names of the author's helpers, structs, bindings and
    constants and the `df64_*` helpers, but it is a partial list: it does not list the bit
-   helpers (`_popcnt`) nor the `_rs_*` names.
+   helpers (`_popcnt`), the pack, unpack, `ldexp` and `quantizeToF16` helpers, nor the `_rs_*`
+   names. Two pasted texts that use the same helper both define it, so the host keeps one
+   definition.
 
 A module with an entry point has no `glsl.library`. A helper module that cannot be pasted
 also has none, and `compile()` adds one `TS8015` warning. These are:
@@ -1429,7 +1478,11 @@ also has none, and `compile()` adds one `TS8015` warning. These are:
   declare. Add an entry, or read `emitGlslFragment(m)`.
 - A module that needs an `#extension` line, which must precede every other token of the host
   shader.
-- A module that needs a host symbol (`externFn`, `externVar`).
+- A module in which a function uses a host symbol (`declare function`, `extern<T>`, `externFn`,
+  `externVar`).
+
+`typeshade check` repeats the warning only for the first of the three: `emitGlslFragment(m)` gives
+the whole text of the other two.
 
 Two more limits come from the GLSL backend and not from `library`. A helper with a `texture_2d`
 or `sampler` parameter gets no GLSL at all, as before. A derivative (`dpdx`, `fwidth`)
@@ -1473,7 +1526,7 @@ r.entries // [{ name: 'vs', stage: 'vertex', inputs: ['vec2<f32>'], output: 'str
 r.overrides // the pipeline constants a host supplies per variant
 r.requiredFeatures // the capabilities a host must have active before it creates a pipeline
 r.requiredLanguageFeatures // the WGSL language features the browser must implement
-r.requires // host-provided globals the module references and does not declare
+r.requires // host functions and globals the module calls or reads and does not declare
 ```
 
 `uniforms` is std140 and `storage` is std430, the two byte layouts the targets use for a
@@ -1548,6 +1601,14 @@ wrong. It runs the same validation the two GPU writers run, so a module it rejec
 they would reject too.
 
 ### Compiling a module for the CPU
+
+`typeshade/runtime` does not load a program with a host symbol yet. The build takes it and notes
+each symbol; join your text with the emitted text in the build (surface §79).
+
+A module with a host symbol (`declare function`, `extern<T>`, or a listed `externFn` or
+`externVar`) runs on the CPU with `externs`, which gives each symbol a function or a value:
+`compile(source, { externs })`, `compileModule(m, { externs })` and
+`compileModuleJs(m, { externs })` (surface §79).
 
 `compileModule(m)` returns a `CpuModule`: a `fns` record keyed by function name, plus a
 `setBinding` method for the resources the module reads. Entry points and helpers are both in
@@ -1752,10 +1813,41 @@ and `step` have a zero derivative, which is the derivative everywhere but at the
 vector parameter, pass `{ direction: [...] }` and the result is the derivative along it.
 
 A construct with no derivative rule is refused with `SD0118` naming it, a texture sample, a
-derivative builtin or a struct the parameter would flow into among them, and only when the
-parameter reaches it; the pass never returns a zero derivative it did not derive. The generated
-function is checked against a central finite difference on the oracle, which is how to check
-one of your own.
+derivative builtin, a conversion from an `f64` or a struct the parameter would flow into among
+them, and only when the parameter reaches it; the pass never returns a zero derivative it did not
+derive. A conversion from an `f64` is refused only when the result reads its value too. The pass
+follows the statements in order, and each lane, field and element of its own: a value that is
+written over before the result reads it is taken, and so is `v.y` where `v.x` holds the conversion.
+Four things stand for all their parts: an element at an index that is no constant, an element of an
+array of more than 64, the product of a matrix with a vector or a matrix, and a builtin that mixes
+components, such as `dot`.
+A branch counts as one that may run or not, and so does the body of a loop.
+
+A derivative does not follow a value through a struct, an array, an optional value or a variable
+that another function writes. Both modes refuse such a function with `SD0118` when the result reads
+the value from there: `mk(x).a`, `mb(x) ?? 2.`, `rd({ a: x, b: 1. })`, or a local that a closure
+writes. Write a function that takes the number and returns the number instead.
+
+The same holds for the bits of a value. `bitcast<u32>(x)` and `pack2x16float(v)` hand them to an
+integer, and both modes refuse a function whose result is made from them again:
+`bitcast<f32>(bitcast<u32>(x) ^ 0x80000000)`, or a hash of the bits. Write `-x`, `abs(x)` or the
+arithmetic itself, or, in reverse mode, give the function that holds the bits an adjoint in
+`opts.custom` (below). The sign and the exponent alone are steps, as `floor` is, so
+`f32((bitcast<u32>(x) >> 23) & 255)` has a zero derivative and is taken. The pass sees that only
+through a shift, `&`, `|` and `^` with a constant. A test, a loop count or an index may read any
+bits. A conversion such as `f32(i32(x))` and a pack that rounds, such as `pack4x8unorm`, have a
+zero derivative too.
+
+A helper can change a place that does not depend on the parameter, such as the counter of a random
+sequence in an object. The derivative runs such a helper more than once, and it puts the place back
+between the runs. It can do this for a local and for a module variable, and it copies the whole
+variable each time. It cannot do this for a storage buffer or for workgroup memory. A call that
+writes one is refused where its value depends on the parameter, and in reverse mode also in a loop,
+or after a value that the backward sweep reads again. Make such a write in a function that
+you call as a statement, outside a loop and outside a helper that the parameter reaches.
+
+The generated function
+is checked against a central finite difference on the oracle, which is how to check one of your own.
 
 `grad(m, fn, wrt, { mode: 'reverse' })` differentiates with respect to every name of `wrt` at
 once (change 0056). The new function, `<fn>_vjp` by default, takes the same arguments followed
@@ -1779,14 +1871,17 @@ from the header of a counted `for`, or from a count sweep that runs a `while` or
 `break` once more. The loop's state is saved every `ceil(N / C)` iterations into `C` slots
 (`opts.checkpoints`, 32 by default), and each segment is run again from its slot. Up to `C²`
 iterations the body runs about three times forward and once backward. Past `C²` the time grows
-as `N² / C`. `d.tapeBytes` reports the function memory the schedule takes per call. A call or a
-`discard` whose effect would repeat when an iteration runs again is refused with `SD0118`, and so
-is a write to a module variable or a binding.
+as `N² / C`. `d.tapeBytes` reports the function memory the schedule takes per call. A `discard` or a call such as `console.log()` in the loop itself would
+repeat its effect when an iteration runs again, so it is refused with `SD0118`, and so is a write to a binding. A write to a module
+variable is taken when the value does not depend on the parameter.
 
 `opts.custom` gives a function an author-written adjoint: `{ custom: { g: 'g_adjoint' } }` makes
 each call to `g` take its adjoints from `g_adjoint(g's arguments, dy)`, which returns a struct
-with a field for each float parameter of `g`. Use it for a recurrence you can invert, such as
-the transmittance of front-to-back compositing.
+with a field for each float parameter of `g`. The adjoint stands for those parameters alone, so a
+call is refused with `SD0118` where the result of `g` also reads the parameter through an `f64`: an
+argument, a field of an object, or a module variable. An adjoint may write a storage buffer, for
+example to add up a gradient. The buffer must be one that the backward sweep does not read. Use an
+adjoint for a recurrence you can invert, such as the transmittance of front-to-back compositing.
 
 `gradCheck(m, fn, { wrt, at, mode })` compares a derivative of either mode with a central
 difference on the `f64` oracle at the argument lists `at`, and returns `{ ok, checked, worst }`.
@@ -2056,7 +2151,9 @@ object has: a function that writes a field or an element of its parameter change
 caller passed, and the author writes no mark on either side. A number, a `bool`, a vector and a
 matrix are values, as a JavaScript primitive is, so a function that changes one gives it back,
 and `[a, b] = f(a, b)` assigns more than one. `@inout` and `@out` are removed (`TS8073`), and
-`typeshade migrate` deletes them from an object parameter.
+`typeshade migrate` deletes them from an object parameter. One case is not
+supported yet: a kernel function that the host calls writes its `array<T>` parameters in place,
+and a write of any other object parameter of it is `TS8018`.
 
 ```ts
 "use typeshade";
@@ -2272,9 +2369,9 @@ preprocessor. A program is a file and what it imports, so the thing that varies 
 file you compile, and the code the variants share is a file they both import. The emitted
 program carries the winning variant's code with no dispatch chain around it.
 
-Three questions hide under "the program changes", and each one has its own answer: the shape
-of the program differs, a single value differs, or the choice belongs to the host. A
-capability the device may or may not have is a fourth question, and
+Four questions hide under "the program changes", and each one has its own answer: the shape
+of the program differs, only its outputs differ, a single value differs, or the choice belongs
+to the host. A capability the device may or may not have is a fifth question, and
 [Capabilities & extensions](/guide/authoring/capabilities-extensions/) answers it.
 
 ### One file per variant
@@ -2335,6 +2432,104 @@ binding slot.
 
 Some choices cannot be made until draw time. Those stay as a runtime branch on a uniform,
 which the GPU evaluates. Specializing is for a choice you already know when you build.
+
+### One body with different outputs
+
+Two passes can draw the same surface into different render targets: a colour pass writes a
+colour, and a picking pass writes the colour and an id. The outputs of an entry are its return
+type, and no `override` changes a type. Write the body once as a function, and one entry for
+each set of outputs, in one file:
+
+```ts
+"use typeshade";
+
+class Scene {
+  tint: vec4;
+}
+
+declare const scene: uniform<Scene>;
+declare const ids: texture_2d<u32>;
+
+export class Varyings {
+  position: builtin<"position">;
+  uv: location<0, vec2>;
+}
+
+export class Picked {
+  color: location<0, vec4>;
+  id: location<1, u32>;
+}
+
+@vertex
+export function vs(i: builtin<"vertex_index">): Varyings {
+  const uv = vec2(f32((i << 1) & 2), f32(i & 2));
+  return { position: vec4(uv * 2. - 1., 0., 1.), uv };
+}
+
+function shade(v: Varyings): vec4 {
+  if (length(v.uv - 0.5) > 0.5) {
+    discard;
+  }
+  return vec4(v.uv, 0., 1.) * scene.tint;
+}
+
+@fragment
+export function color(v: Varyings): vec4 {
+  return shade(v);
+}
+
+@fragment
+export function pick(v: Varyings): Picked {
+  const id = textureLoad(ids, vec2u(0), 0).x;
+  return { color: shade(v), id };
+}
+```
+
+A change of `shade` reaches both passes, its `discard` included.
+
+The program runtime picks the entry when it makes the pipeline, on WebGPU and on WebGL2. The
+default export of a module that the Vite plugin imports is its program:
+
+```ts
+import { createDevice } from 'typeshade/runtime'
+import scene from './scene.shade.ts'
+
+const program = (await createDevice()).load(scene)
+const color = await program.render({ vertex: 'vs', fragment: 'color', targets: ['rgba8unorm'] })
+const pick = await program.render({
+  vertex: 'vs',
+  fragment: 'pick',
+  targets: ['rgba8unorm', 'r32uint'],
+})
+```
+
+A host that creates its own WebGPU pipelines compiles the one WGSL text and names the entry in the
+pipeline. For WebGL2 it emits each program by the name of its entry, with the override values of
+that program:
+
+```ts
+import { compile, emitGlslStages, packModule } from 'typeshade'
+
+const { module } = compile(source)
+const color = emitGlslStages(module, { fragmentEntry: 'color' })
+const pick = emitGlslStages(module, { fragmentEntry: 'pick' })
+
+// With `declare const quality: override<f32>` in the file:
+const fine = emitGlslStages(module, { fragmentEntry: 'color', overrideValues: { quality: 2 } })
+
+packModule(module).entries // each entry with the `bindings` that it reaches
+```
+
+- Each GLSL program declares only what its entry reaches, so `color.fragment` does not declare
+  `ids`. The WGSL text holds both entries and every binding. `packModule(module).entries` says
+  which bindings an entry needs.
+- A file may hold no vertex entry. Then `vertex` has no `main()`, so do not compile it. The
+  host's own vertex shader writes the inputs of the fragment by name, here `out vec2 uv`.
+- `compile(source).glsl` is `undefined` for this file, and `compile()` gives a `TS8015` warning
+  that names both entries. A GLSL ES 3.00 shader has one `main()`, so the compiler does not choose
+  an entry for you. `typeshade check` does not repeat that warning. It writes the GLSL of each
+  entry. It warns only about an entry that has none, and about a fragment entry whose GLSL
+  is refused with the vertex entries of the file.
 
 ### A value that differs with override
 
@@ -2691,11 +2886,21 @@ GPU does, but neither specification promises it: GLSL ES 3.00 leaves the roundin
 and lets a subnormal flush to zero, and WGSL fixes no rounding mode. The figure rests on that
 hardware practice; §39 of `docs/use-typeshade-surface.md` has the detail.
 
+An operation keeps the f32 range too: a result that fits an f32 is right however large the
+operands are, except within one f32 step of the largest f32. A product and a partial sum inside
+`dot` or a matrix multiply are results of their own, so each has to fit as well. §39 of
+`docs/use-typeshade-surface.md` lists the limits at both ends of the range.
+
+A result past the largest f32 is an infinity, as it is when TypeScript narrows the double with
+`Math.fround`. That too rests on hardware practice: WGSL lets an implementation give any value where
+a computation makes an infinity. The CPU oracle keeps the whole double, so an intermediate past the
+f32 range can come back into it there and not on the GPU.
+
 ### Declaring an f64 value
 
 Write `f64` where you would write `f32`: in a uniform field, in a parameter, in a local or in a
-scalar module constant. A module initializer folds before emit; its final double and both
-`f32` words must be finite. The [module constant rules](#module-constants) describe its precision boundaries. The
+module constant. A module initializer folds before emit; the final double of a scalar constant
+and both its `f32` words must be finite. The [module constant rules](#module-constants) describe its precision boundaries. The
 operators, the comparisons and the builtins keep their spelling, so a body converted from f32
 usually changes only in its signature.
 
@@ -2719,11 +2924,17 @@ Nothing on the module announces fp64. The lowering pass finds the f64 types itse
 
 An f32 widens to f64 implicitly beside an f64, and the widen is exact, so `x + dx` for an f64
 `x` and an f32 `dx` needs no conversion. `f64(x)` is the explicit spelling of that widen, for
-a value that has to be f64 before it meets any arithmetic. A literal in a position the
-surrounding type declares `f64`, a declaration, a parameter, a field or the other side of an
-operator, keeps the whole double, and so does `f64(0.1)`. Narrowing is always explicit:
-`f32(x)` adds the two halves back together and gives an f32, losing the extra precision.
-`%` and the integer casts `i32(x)` and `u32(x)` on an f64 are refused; narrow to `f32` first.
+a value that has to be f64 before it meets any arithmetic. It also takes an `i32`, a `u32` or a
+`bool`, each without rounding.
+
+A written number where a double is declared, or beside a double, keeps the whole double: in a
+declaration, a parameter, a field, on the other side of an operator, in an argument of a builtin,
+and in `f64(0.1)`. An expression of written numbers is computed in double precision there, so
+`const r: f64 = sqrt(2) / 2` gives what JavaScript gives. The compiler computes it, and the shader
+holds the pair. A number that states its type keeps it: `f32(0.1)` is that f32.
+
+Narrowing is always explicit. `f32(x)` adds the two halves back together and gives an f32, losing
+the extra precision. `i32(x)` and `u32(x)` truncate toward zero, as they do on an f32.
 
 ```ts
 "use typeshade";
@@ -2731,7 +2942,8 @@ operator, keeps the whole double, and so does `f64(0.1)`. Narrowing is always ex
 export function g(a: f32, b: f64): f32 {
   const widened = f64(a); // exact
   const lit: f64 = 1e-9; // a literal in a declared f64 position keeps the double
-  return f32(widened + lit + b); // the explicit narrow
+  const cell = i32(b / 256.); // the whole part, exact where f32 has lost it
+  return f32(widened + lit + b - f64(cell) * 256.); // the explicit narrow
 }
 ```
 
@@ -2741,13 +2953,19 @@ an `f32` at the boundary.
 
 ### The operations f64 supports
 
-The four arithmetic operations, every comparison, `abs`, `cos`, `floor`, `fract`, `max`,
-`min`, `mix`, `round`, `sin` and `sqrt` accept f64 operands. Anything else on an f64 operand
-is refused at the call, naming that list and the narrow to write, so narrow the value with
-`f32(x)` first and finish that part of the computation in f32. `sin` and `cos` are less
-accurate than the arithmetic around them. Relative error for the transcendental itself
-floors at about 2^-36, and it grows with the size of the argument through the range
-reduction.
+An f64 takes every operation that an f32 takes, with the same spelling, and gives an f64: the
+operators with `%` and `**`, the comparisons, `select`, the rounding builtins, `exp`, `log`, the
+trigonometric and hyperbolic functions, and the members of `Math`. The derivatives work in a
+fragment entry. §39 of `docs/use-typeshade-surface.md` has the whole list.
+
+The operators on bits, `bitcast` and the packing builtins have no meaning for a pair of f32 words. A
+mip level, or another argument that is an f32 by its declaration, takes a written conversion. So
+convert the operand first there, with `f32(a)` or `u32(a)`. A matrix of doubles that is not square, an
+`override` of a double and a subgroup operation on one are not supported yet; §39 lists the rest.
+
+An operation is right to 44 bits or more, and `**` to 39. `sin` and `cos` have an absolute error of
+at most 2^-45, for an argument of any size. Whole numbers of up to 46 bits are exact through
+`+ - * /` and `sqrt`, so `floor(a / b)` of two of them is the number that TypeScript gives.
 
 ```ts
 "use typeshade";
@@ -2767,10 +2985,11 @@ small correction terms this emulation is built on. Every emitted helper therefor
 value the compiler cannot see through those terms: a 1 read from a texture. Any module whose
 f64 arithmetic calls one of those helpers gets a `texture_2d<f32>` binding named `_fp64`
 injected for it, at group 0 and the first free binding, and it appears in `reflect()` as an
-ordinary 2D texture. A module that only compares, widens, narrows, negates or scales f64
-values by a power of two calls none of them and gets no binding, so a host reads `reflect()`
-rather than binding `_fp64` to every pipeline. The host binds a 1 by 1 texture whose texel
-reads exactly 1.0, white RGBA8 or R32F holding 1.0.
+ordinary 2D texture. A module that only compares or negates f64 values, converts them from and to
+`f32`, or multiplies a scalar, a vector or a named matrix of them by a power-of-two literal calls
+none of them and gets no binding, so a host reads `reflect()` rather than binding `_fp64` to every
+pipeline. The host binds a 1 by 1
+texture whose texel reads exactly 1.0, white RGBA8 or R32F holding 1.0.
 The value lives in a texture because some drivers specialize a pipeline on the uniform
 values they observe and re-optimize it, which folds the correction terms away again; no
 compiler treats a texel as a constant.
@@ -2826,11 +3045,14 @@ new Float32Array(uniformBuffer, 0, 2).set([hi, lo])
 
 `vec2f64`, `vec3f64` and `vec4f64` are the vector types, built with `vec2f64(x, y)` and its
 siblings. Components, swizzles, componentwise arithmetic with f64, f32 and number broadcast,
-the componentwise builtins of the scalar list but `sqrt`, plus `normalize`, and the reductions
+the builtins of the scalar list, `cross`, `normalize`, `reflect` and `refract`, and the reductions
 `dot`, `length` and `distance`, which give back an f64, all read the same as their f32
-counterparts. A lane is a read: `v.x = …` is refused, so rebuild the whole vector. `vec3(v)`
-narrows one per lane. A vector lowers to a struct holding a hi plane and a lo plane, so
-componentwise work runs once for the whole vector.
+counterparts. A lane is a place too: `v.x = …` and `v[i] *= …` write it. `vec3(v)`
+narrows one per lane, and `vec3f64(w)` widens a `vec3`. A vector lowers to a struct holding a hi
+plane and a lo plane, so componentwise work runs once for the whole vector.
+
+`mat2<f64>`, `mat3<f64>` and `mat4<f64>` are the matrix types. They take `+` and `-`, the products
+with a matrix, a vector and a scalar, `transpose` and `determinant`. A matrix of doubles is square.
 
 ```ts
 "use typeshade";
@@ -2852,9 +3074,23 @@ three or four under std140. A vector vertex attribute would need two slots and i
 
 ### What it costs
 
-One f64 operation is several f32 operations, ten or more for a multiply or an add. So opt in
-per value: hold the coordinates that need the range in f64, narrow as soon as the difference
-is small enough for f32, and let the rest of the shader run at f32 speed.
+One f64 operation is many operations on 32-bit words. The table counts those of the emitted WGSL,
+where a division and a root count 4 and another builtin counts 8. The `'integer'` flavor, which an
+Apple GPU takes, has a column of its own:
+
+| Form      | `'float'` | `'integer'` |
+| --------- | --------- | ----------- |
+| `a + b`   | 38        | 113         |
+| `a - b`   | 112       | 115         |
+| `a * b`   | 41        | 113         |
+| `a / b`   | 186       | 162         |
+| `sqrt(a)` | 95        | 118         |
+| `exp(a)`  | 355       | 2,301       |
+| `sin(a)`  | 584       | 2,304       |
+| `a ** b`  | 1,394     | 6,602       |
+
+So opt in per value: hold the coordinates that need the range in f64, narrow as soon as the
+difference is small enough for f32, and let the rest of the shader run at f32 speed.
 
 ```ts
 "use typeshade";
@@ -2865,14 +3101,18 @@ export function shade(world: f64, camera: f64): f32 {
 }
 ```
 
-Two f64 multiplies cost less, with nothing to write differently. `x * x` is a square, about
-30% cheaper than a general multiply, as long as computing `x` has no side effect, such as a
-call that writes a storage binding. A multiply or a divide by a power-of-two literal, `2.0`,
-`0.5` or `-4.0`, scales the two f32 words and nothing else, which is exact barring overflow and
-underflow: two f32 operations, none for `1.0`, and a sign change for `-1.0`. A scale that can grow the value
-(by more than 1) applies to a value computed at run time; a constant keeps the general
-multiply, so that WGSL, which evaluates constants while it creates the shader and refuses one
-that overflows, never has to.
+Some forms cost less, with nothing to write differently. On both flavors a multiply or a divide by
+a power-of-two literal, `2.0`, `0.5` or `-4.0`, scales the two f32 words, which is exact barring
+overflow and underflow: two f32 operations, none for `1.0`, and a sign change for `-1.0`. A vector
+and a named matrix are scaled in the same way, two operations for each component. A scale
+by more than 1 whose result is stored, compared or returned takes four more, which test it for
+the end of the range. A comparison with `0` reads one word, so it costs one operation.
+
+On the `'float'` flavor `x * x` is a square, about a third cheaper than a general multiply, as long as
+computing `x` has no side effect, such as a call that writes a storage binding. A product that is
+added or subtracted there, as in `a * b + c` and `s += a * b`, leaves its last rounding to the sum, so
+the two together cost about a third less. A `const` between the two changes nothing, as long as only
+sums read it.
 
 One example in the gallery, `examples/gallery/fp64-lane-stripes/fp64-lane-stripes.shade.ts`, runs one formula on both
 types side by side, and shows the f32 half collapsing to a flat field while the f64 half
@@ -3038,6 +3278,7 @@ Vite or Webpack plugin is passed to a build. Both `emitModule` and `emitGlslModu
 `plugins` array in their options. A plugin acts in one of two stages: `transformIR`
 rewrites the module before it is assembled, `transformText` rewrites the emitted string.
 Every IR stage runs before any text stage, and within a stage they run in array order.
+`minify()` alone has one more step between the two, on the module that every IR stage left.
 
 ```ts
 import { emitModule, emitGlslModule } from 'typeshade'
@@ -3046,7 +3287,7 @@ import { mangle, minify, obfuscate } from 'typeshade/emit-prod'
 const renames = new Map<string, string>()
 const wgsl = emitModule(m, { plugins: [mangle({ renames }), minify()] })
 
-// obfuscate() is the standard preset: [mangle, prune, aliasTypes, minify]
+// obfuscate() is the standard preset: [prune, mangle, aliasTypes, minify]
 const vs = emitGlslModule(m, 'vertex', { plugins: obfuscate() })
 const fs = emitGlslModule(m, 'fragment', { parens: 'minimal', plugins: obfuscate() })
 ```
@@ -3062,7 +3303,7 @@ takes the same options, so the manifest a runtime loads carries the shipped text
 ### Shorter names
 
 Mangling is renaming the identifiers the emitted text does not need to keep. `mangle()`
-renames helper functions, plain structs, module consts, helper parameters and every local
+renames helper functions, module consts, helper parameters and every local
 to short base-52 names, `a`, `b`, and on to `aa`. Function-scoped names restart from the
 same pool in every function, so the short end of the alphabet is reused instead of
 counting upward, and that reuse is where most of the bytes are. The rename is
@@ -3087,9 +3328,27 @@ Three plugins shrink the text itself.
 `minify()` lexes the emitted source and re-emits the token stream, writing a separator
 only where the two neighbours would otherwise merge into one token. Comments go, `#`
 directives keep their own line, and numeric literals are canonicalized without changing
-their value, so `0.500` becomes `.5`. `{ numbers: 'f32' }` re-spells each float as the
-shortest decimal that rounds to the same f32. Pass `{ numbers: false }` when diffing
-against a hand-checked baseline.
+their value, so `0.500` becomes `.5`. `{ numbers: 'f32' }` re-spells a float as the
+shortest decimal that rounds to the same f32, where the shader reads it as an f32. A
+literal of a WGSL operation on constants keeps its digits, since WGSL computes it as an
+abstract float: `tan(1.5707000494003296)` and `tan(1.5707)` differ. Pass
+`{ numbers: false }` when diffing against a hand-checked baseline.
+
+The `minify()` plugin also writes a scalar module constant at its uses, and drops the
+declaration, where that is shorter in total. `const EDGE: f32 = 0.5;` read once becomes
+`.5` at the read. A long literal that is read often keeps its name. The plugin measures
+after the IR stage of every plugin, so `mangle()` can come before it or after it. A
+constant stays where text outside the module can read it: a fragment emit, a module with
+no entry point, a raw statement or a host symbol. It also stays where an attribute or
+another declaration reads it. In WGSL it also stays in an operator or a built-in call
+whose value operands are all literals or `i32` and `f32` constants (a shift has one value
+operand, its left), as in `A * B`, `u32(N)`, `f32(N)`, `sqrt(K)` or `A << 2u`. The
+exception is a unary minus over a constant, which does not by itself keep it: `-K` is
+written. `minifyShaderText()` does not do this, since it reads text only.
+
+`minify()` without `mangle()` therefore removes a constant such as `EDGE` from a full module with
+an entry point. Host text that you join to that output cannot read the name. To keep it, emit a
+fragment, or declare the host function or value in the module.
 
 `aliasTypes()` gives each heavily used type a short name and declares it once, WGSL
 `alias A=vec2<f32>;` and GLSL `#define A vec2`. Both targets accept the short name
@@ -3098,10 +3357,11 @@ type names, so `mangle()` may not touch them and they are the largest category l
 mangling. A spelling that would not pay for its own declaration is skipped. It reports
 type to alias into the same `renames` map.
 
-`prune()` drops GLSL forward prototypes whose definition already declares the function at
-each of its uses, and keeps every other one. It is a no-op on WGSL. The GLSL backend
-emits a prototype only where the call graph forces one, so reach for this on GLSL the
-backend did not author, such as a fragment a host splices in.
+`prune()` drops the module constants that nothing reads. From the WGSL text it also leaves out a
+struct that no statement or declaration names, such as the struct of an object the optimizer
+split into locals. `reflect()` still lists it. On GLSL it drops a forward prototype whose
+definition already declares the function at each of its uses. A module with no entry point, a
+raw statement, or a global or function of the host keeps every constant and struct.
 
 ```ts
 import { aliasTypes, minify, minifyShaderText, prune } from 'typeshade/emit-prod'
@@ -3130,9 +3390,16 @@ Its one axis is `opaque`, which decides what happens to helpers carrying the
 do-not-optimize flag that the f64 lowering stamps on the emulation library it injects.
 `'keep'`, the default, leaves them alone. `'single-call'` also unlocks the ones with one
 call site, where removing the declaration and its call duplicates nothing. `'all'` unlocks
-every one, and costs 5.1x to 27.2x the emitted bytes. `maxGrowth` caps how far the
-module's operation count may grow while unlocking, as a multiplier, and `report` collects
-one decision per flagged helper considered.
+every one, and costs 5.1x to 27.2x the emitted bytes.
+
+`maxGrowth` caps the module's operation count, as a multiplier of the count before any
+inlining. It covers every helper that `inline()` flattens, flagged or not, under each
+value of `opaque`. With a cap, helpers are taken one at a time, fewest call sites first,
+and by name between equals. A helper with one call site is inlined wherever the inliner
+can, since that makes no second copy of its body. So `0` inlines only those, `1` also
+takes a helper that does not raise the count, and no cap is the default. With a cap,
+`report` collects one decision per candidate helper. Without one, it collects one per
+flagged helper under `'all'`.
 
 ```ts
 import { inline, obfuscate, type InlineDecision } from 'typeshade/emit-prod'
@@ -3182,10 +3449,23 @@ binding. Five kinds are left alone. Entry-point names, because a WebGPU pipeline
 `entryPoint`. Entry-point parameter names, because a non-struct entry parameter is the GLSL
 varying name, and the vertex side spells that varying from its return struct's field name in
 a separate emit call. Binding names, including the `_fp64` guard, because hosts resolve them
-by name. Binding-struct names, because that is the GLSL uniform block tag. Struct field
+by name. Struct names, because `reflect()` gives a host each struct of the module by name,
+and one can be the GLSL uniform block tag. Struct field
 names, because they carry std140 packing and because GLSL varyings link the two stages by
 name. A module the IR builder assembled with a raw statement in it is left unmangled
 altogether ([`docs/ir-builder.md`](docs/ir-builder.md)).
+
+A helper, a const or a local that made the compiler respell one of these names keeps its name
+too. Beside a function `uv`, an entry parameter `uv` is written `uv_`, and `mangle()` leaves
+the function alone.
+
+So after `obfuscate()`, `reflect()` of the shipped module equals `reflect()` of the module you
+tested. `inline()` can remove such a function, and then the parameter is `uv` again. The cost is
+that the name of a struct only your helper functions use is readable in the shipped text, while
+some function still names it. The example corpus ships 1.1% more characters for it, and a small
+shader with several such structs grows by more. In WGSL, a float constant that an IR plugin
+leaves can be read from a `let` named `_c0`, `_c1` and so on. The compiler makes that name after
+`mangle()` has run, so it holds no authored name and the `renames` map does not list it.
 
 ```ts
 const renames = new Map<string, string>()
@@ -3223,7 +3503,7 @@ budgets only the residue. Text-stage plugins explain nothing, because the compar
 sees emitted text, so declaring the whole production array is safe.
 
 Over the example corpus in this repository `obfuscate()` with `parens: 'minimal'` takes
-plain emit from 182,437 characters to 93,753, and two gates hold it to its properties.
+plain emit from 192,810 characters to 100,632, and two gates hold it to its properties.
 `examples/minify-safety.test.ts` asserts that the lexed token stream and every literal's
 f32 value survive minification and that the pass is idempotent.
 `examples/reserved-word-safety.test.ts` runs the corpus through `obfuscate()` and through
@@ -3243,20 +3523,23 @@ A construct here is one piece of GLSL source you have to account for: a uniform 
 preprocessor branch, an `#include`, an extension directive. Find the row, follow the
 spelling to the page that explains it, and read the note for what changes.
 
-| GLSL construct                                 | `"use typeshade"` spelling                                                                     | WGSL result                                     | Notes                                                                                                                                                                  |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `uniform Block { … } name;`                    | [`declare const name: uniform<Block>`](/guide/authoring/layouts-and-resources/)                | `@group`/`@binding` `var<uniform>`              | the std140 layout comes from `reflect()`, so no offset is counted by hand                                                                                              |
-| a loose `uniform float u_x;`                   | a field of a uniform struct                                                                    | a field of a `var<uniform>` struct              | `declare const u_x: uniform<f32>` is not supported yet by the GLSL backend (Rule 10.3); use a struct                                                                   |
-| a symbol or a block the host prelude declares  | none; the IR builder's `externVar`, `hostUniform` and `hostBlock`                              | the same reference, spelled per target          | [`docs/ir-builder.md`](docs/ir-builder.md) has them                                                                                                                    |
-| `in` / `out` / `inout` on a function parameter | none / [an object the function writes](#an-object-a-function-writes-and-a-value-it-gives-back) | a pointer parameter                             | an object is the caller's, a value is returned                                                                                                                         |
-| `#ifdef FEATURE` where this module decides     | [one file per variant](/guide/authoring/conditional-programs/)                                 | no preprocessor                                 | the variant that does not declare a binding never has it                                                                                                               |
-| `#ifdef FEATURE` where the host decides        | [`variantFamily`](/guide/authoring/conditional-programs/)                                      | one module per point in the matrix              | `emitGuarded` generates the `#if` ladder for a GLSL host that owns the define, and every arm is byte-identical to the standalone variant                               |
-| a variant that changes only a value            | [`override<T>` with `overrideValues`](/guide/authoring/conditional-programs/)                  | `override` plus pipeline constants              | building a separate variant for this multiplies pipelines for nothing                                                                                                  |
-| `#include "helper.glsl"`                       | [`import` from another shader file](/guide/authoring/functions-and-entry-points/)              | one module                                      | for a host that composes its own program, `emitGlslFragment` and `emitFragment` return a module fragment                                                               |
-| `precision mediump float;`                     | [the `floatPrecision` emit option](/guide/authoring/glsl-float-precision/)                     | nothing, since WGSL has no precision qualifiers | it sets the stage-wide default at emit                                                                                                                                 |
-| `usampler2D` and `isampler2D`                  | [`texture_2d<u32>` and `texture_2d<i32>`](/guide/authoring/layouts-and-resources/)             | `texture_2d<u32>` and `texture_2d<i32>`         | the sampler precision line is emitted for you                                                                                                                          |
-| `#extension … : require`                       | [the use that needs it, or `"enable …"`](/guide/authoring/capabilities-extensions/)            | `enable …;`                                     | fails closed with SD0030 on a backend whose profile has no row. That page also says which capabilities survive on WGSL                                                 |
-| comparing two emits after an optimizer pass    | [`semanticDiff`](/guide/authoring/production-emit/)                                            | the same                                        | compares IR and reflection, so folding and renaming do not drown the diff. Declare the production plugins as `transforms` and their rewrites classify into `explained` |
+| GLSL construct                                 | `"use typeshade"` spelling                                                                     | WGSL result                                     | Notes                                                                                                                                                                                             |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `uniform Block { … } name;`                    | [`declare const name: uniform<Block>`](/guide/authoring/layouts-and-resources/)                | `@group`/`@binding` `var<uniform>`              | the std140 layout comes from `reflect()`, so no offset is counted by hand                                                                                                                         |
+| a loose `uniform float u_x;`                   | a field of a uniform struct                                                                    | a field of a `var<uniform>` struct              | `declare const u_x: uniform<f32>` is not supported yet by the GLSL backend (Rule 10.3); use a struct. A loose uniform that the host's prelude declares is `declare const u_x: extern<f32>;` (§79) |
+| a function the host prelude declares           | `declare function f(p: vec2): vec4;` (§79)                                                     | the same call, spelled per target               | [`docs/use-typeshade-surface.md`](docs/use-typeshade-surface.md) §79                                                                                                                              |
+| a global the host prelude declares             | `declare const u: extern<f32>;` (§79)                                                          | the same read, spelled per target               | [`docs/use-typeshade-surface.md`](docs/use-typeshade-surface.md) §79                                                                                                                              |
+| a block the host prelude declares              | none; the IR builder's `hostUniform` and `hostBlock`                                           | the same reference, spelled per target          | [`docs/ir-builder.md`](docs/ir-builder.md) has them                                                                                                                                               |
+| `in` / `out` / `inout` on a function parameter | none / [an object the function writes](#an-object-a-function-writes-and-a-value-it-gives-back) | a pointer parameter                             | an object is the caller's, a value is returned                                                                                                                                                    |
+| `#ifdef FEATURE` where this module decides     | [one file per variant](/guide/authoring/conditional-programs/)                                 | no preprocessor                                 | the variant that does not declare a binding never has it                                                                                                                                          |
+| `#ifdef FEATURE` where the host decides        | [`variantFamily`](/guide/authoring/conditional-programs/)                                      | one module per point in the matrix              | `emitGuarded` generates the `#if` ladder for a GLSL host that owns the define, and every arm is byte-identical to the standalone variant                                                          |
+| a variant that changes only a value            | [`override<T>` with `overrideValues`](/guide/authoring/conditional-programs/)                  | `override` plus pipeline constants              | building a separate variant for this multiplies pipelines for nothing                                                                                                                             |
+| a variant that writes other render targets     | [one file, one entry for each set of outputs](/guide/authoring/conditional-programs/)          | one module, one entry point for each            | `render({ fragment })` or `emitGlslStages(m, { fragmentEntry })` names the entry                                                                                                                  |
+| `#include "helper.glsl"`                       | [`import` from another shader file](/guide/authoring/functions-and-entry-points/)              | one module                                      | for a host that composes its own program, `emitGlslFragment` and `emitFragment` return a module fragment                                                                                          |
+| `precision mediump float;`                     | [the `floatPrecision` emit option](/guide/authoring/glsl-float-precision/)                     | nothing, since WGSL has no precision qualifiers | it sets the stage-wide default at emit                                                                                                                                                            |
+| `usampler2D` and `isampler2D`                  | [`texture_2d<u32>` and `texture_2d<i32>`](/guide/authoring/layouts-and-resources/)             | `texture_2d<u32>` and `texture_2d<i32>`         | the sampler precision line is emitted for you                                                                                                                                                     |
+| `#extension … : require`                       | [the use that needs it, or `"enable …"`](/guide/authoring/capabilities-extensions/)            | `enable …;`                                     | fails closed with SD0030 on a backend whose profile has no row. That page also says which capabilities survive on WGSL                                                                            |
+| comparing two emits after an optimizer pass    | [`semanticDiff`](/guide/authoring/production-emit/)                                            | the same                                        | compares IR and reflection, so folding and renaming do not drown the diff. Declare the production plugins as `transforms` and their rewrites classify into `explained`                            |
 
 A block this module owns is the most common first row. Declare the struct and the binding,
 and read the fields by name:

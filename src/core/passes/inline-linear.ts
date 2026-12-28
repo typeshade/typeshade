@@ -7,6 +7,9 @@ import { fixpoint, LEVEL_PASSES, type OptPass } from './opt/optimize.js';
 import { inlineFn } from './inline.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
 import { familyIndices } from './fresh-names.js';
+import { hostBound } from './host-bound.js';
+import { hiddenAtACall } from './inline-capture.js';
+import { onlyReadsReferences, placeWithSteadyIndices } from './inline-linear-places.js';
 
 const isEntry = (f: FuncDecl): boolean => stageOf(f) !== undefined;
 
@@ -161,15 +164,15 @@ function stmtDeepCallsName(s: Stmt, name: string): boolean {
 }
 
 function isInlinable(m: ModuleDecl, f: FuncDecl, requireMultiStatement: boolean): boolean {
-  if (isEntry(f) || f.opaque === true) return false;
+  if (isEntry(f) || f.opaque === true || hostBound(m, f)) return false;
   const lb = liftableBody(f);
   if (lb === undefined) return false;
   if (requireMultiStatement !== lb.prelude.length > 0) return false;
-  if (requireMultiStatement && f.params.some((p) => p.mode === 'inout')) return false;
   if (exprCallsName(lb.ret, f.name) || lb.prelude.some((s) => stmtDeepCallsName(s, f.name)))
     return false;
-  if (!moduleCallsName(m, f.name)) return false;
+  if (!moduleCallsName(m, f.name) || hiddenAtACall(m, f)) return false;
   if (requireMultiStatement && calledInForHeader(m, f.name)) return false;
+  if (requireMultiStatement && !onlyReadsReferences(m, f)) return false;
   return true;
 }
 
@@ -194,7 +197,7 @@ function liftedNames(
 export function inlineLinearFn(m: ModuleDecl, name: string, counter: { n: number }): ModuleDecl {
   const target = m.funcs.find((f) => f.name === name);
   const lb = target && liftableBody(target);
-  if (!target || !lb) return m;
+  if (!target || !lb || hostBound(m, target)) return m;
   const used = familyIndices(/^_inl(\d+)_/, declaredNames(m));
 
   const usedParams = new Set<string>();
@@ -214,14 +217,21 @@ export function inlineLinearFn(m: ModuleDecl, name: string, counter: { n: number
       while (used.has(counter.n)) counter.n++;
       const p = `_inl${counter.n++}_`;
       const subst = new Map<string, Expr>();
+      const retTmp = `${p}ret`;
+      const temps = [retTmp, ...target.params.map((_, i) => `${p}a${i}`)];
       target.params.forEach((param, i) => {
         if (!usedParams.has(param.name)) return;
         const argTmp = `${p}a${i}`;
+        if (param.mode === 'inout') {
+          const indices: Stmt[] = [];
+          subst.set(param.name, placeWithSteadyIndices(x.args[i]!, argTmp, indices));
+          for (const s of indices) if (s.s === 'let') temps.push(s.name);
+          lifted.push(...indices);
+          return;
+        }
         lifted.push({ s: 'let', name: argTmp, expr: x.args[i]! });
         subst.set(param.name, { op: 'varref', type: param.type, name: argTmp });
       });
-      const retTmp = `${p}ret`;
-      const temps = [retTmp, ...target.params.map((_, i) => `${p}a${i}`)];
       const localRen = liftedNames(declaredNamesDeep(lb.prelude), p, temps);
       const rw = (ex: Expr): Expr =>
         mapExpr(ex, (y) => {
@@ -262,7 +272,10 @@ export function inlineLinearFn(m: ModuleDecl, name: string, counter: { n: number
         case 'if':
           s2 = {
             ...s,
-            arms: s.arms.map((a) => ({ cond: L(a.cond), body: inlineInBlock(a.body) })),
+            arms: s.arms.map((a) => ({
+              cond: L(a.cond),
+              body: inlineInBlock(a.body),
+            })),
             elseBody: s.elseBody ? inlineInBlock(s.elseBody) : undefined,
           };
           break;
@@ -358,16 +371,20 @@ function renameStmt(s: Stmt, localRen: ReadonlyMap<string, string>, rw: (e: Expr
 
 const CLEANUP: readonly OptPass[] = LEVEL_PASSES.O1;
 
-export function inlineLinearAll(m: ModuleDecl, counter: { n: number } = { n: 0 }): ModuleDecl {
+export function inlineLinearAll(
+  m: ModuleDecl,
+  counter: { n: number } = { n: 0 },
+  admits: (name: string) => boolean = () => true,
+): ModuleDecl {
   if (m.funcs.some((f) => bodyHasRaw(f.body))) return m;
   let cur = m;
   for (let i = 0; i <= m.funcs.length; i++) {
-    const single = cur.funcs.find((f) => isInlinable(cur, f, false));
+    const single = cur.funcs.find((f) => admits(f.name) && isInlinable(cur, f, false));
     if (single) {
       cur = inlineFn(cur, single.name);
       continue;
     }
-    const linear = cur.funcs.find((f) => isInlinable(cur, f, true));
+    const linear = cur.funcs.find((f) => admits(f.name) && isInlinable(cur, f, true));
     if (linear) {
       cur = inlineLinearFn(cur, linear.name, counter);
       continue;

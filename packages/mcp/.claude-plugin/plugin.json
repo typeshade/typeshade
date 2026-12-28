@@ -1,0 +1,12 @@
+{
+  "name": "typeshade",
+  "version": "0.3.0",
+  "description": "Write \"use typeshade\" shaders with an agent: a skill that teaches the language, and an MCP server that answers from TypeShade's own compiler.",
+  "author": {
+    "name": "Seungup Noh"
+  },
+  "homepage": "https://typeshade.dev",
+  "repository": "https://github.com/typeshade/typeshade",
+  "license": "Apache-2.0",
+  "keywords": ["typeshade", "shader", "wgsl", "glsl", "webgpu", "mcp"]
+}

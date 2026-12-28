@@ -1,5 +1,6 @@
 // Pin the same normalized override values in every WebGL2 host path (0057, 0084).
 import type { Pack } from './manifest-types.js';
+import { nameTable } from './name-table.js';
 
 /** `source` with each override named in `values` pinned: GLSL ES 3.00 has no specialization
  *  constants, so a program declares each override as a `#define` under `#ifndef`, and a
@@ -13,7 +14,7 @@ export function pinOverrides(
     .map(([name, v]) => {
       // The define is the GLSL spelling of the override (Proposal 0070, C8); the value is keyed
       // by the name the host supplies.
-      const g = names[name] ?? name;
+      const g = Object.hasOwn(names, name) ? names[name]! : name;
       return `#define ${g} ${glslLiteral(source, g, v)}\n`;
     })
     .join('');
@@ -24,7 +25,7 @@ export function pinOverrides(
 /** The GLSL spelling of each override of `m` that differs from the name the host supplies it by
  *  (Proposal 0070, C8): the key is the authored name, the value the name the program declares. */
 export function glslOverrideNames(m: Pick<Pack, 'overrides'>): Record<string, string> {
-  const out: Record<string, string> = {};
+  const out = nameTable<string>();
   for (const o of m.overrides ?? []) {
     const g = o.emittedGlsl;
     if (g !== o.name) out[o.name] = g;

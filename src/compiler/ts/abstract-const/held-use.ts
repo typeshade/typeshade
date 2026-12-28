@@ -2,12 +2,11 @@ import { SyntaxKind } from 'typescript/ast';
 import type { Expression, Node } from 'typescript/ast';
 import {
   isBinaryExpression,
-  isCallExpression,
   isElementAccessExpression,
-  isIdentifier,
   isParenthesizedExpression,
   isPrefixUnaryExpression,
 } from 'typescript/ast/is';
+import { callsConstructor } from './constructor-callee.js';
 
 const CARRIES = new Set([
   SyntaxKind.PlusToken,
@@ -24,9 +23,7 @@ export function readsNegativeAsWgsl(division: Expression): boolean {
     if (isParenthesizedExpression(p) || isPrefixUnaryExpression(p)) n = p;
     else if (isBinaryExpression(p) && CARRIES.has(p.operatorToken.kind)) n = p;
     else if (isElementAccessExpression(p)) return p.argumentExpression === n;
-    else {
-      return isCallExpression(p) && isIdentifier(p.expression) && p.expression.text === 'u32';
-    }
+    else return callsConstructor(p, /^u32$/);
   }
 }
 

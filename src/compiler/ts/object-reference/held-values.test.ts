@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'bun:test';
+import { parseSourceFile } from '../program/source-file.js';
+import { heldValues } from './held-values.js';
+
+const fileOf = () => parseSourceFile('m.shade.ts', 'const a = 1;');
+
+function chain(names: readonly string[], next: ReadonlyMap<string, readonly string[]>) {
+  const file = fileOf();
+  const held = heldValues<string>();
+  let reads = 0;
+  const of = (name: string): readonly string[] =>
+    held.of(file, name, () => {
+      reads++;
+      return [name, ...(next.get(name) ?? []).flatMap(of)];
+    });
+  return { answers: () => names.map((n) => of(n)), reads: () => reads };
+}
+
+describe('heldValues', () => {
+  const N = 200;
+  const names = Array.from({ length: N }, (_, i) => `f${i}`);
+
+  it('reads a holder again only when one that it reads has grown', () => {
+    const inFile = chain(['f0'], new Map(names.map((n, i) => [n, names.slice(i + 1, i + 2)])));
+    expect(inFile.answers()[0]).toHaveLength(N);
+    expect(inFile.reads()).toBeLessThanOrEqual(2 * N);
+  });
+
+  it('asks nothing again once the answer is settled', () => {
+    const inFile = chain(names, new Map(names.map((n, i) => [n, names.slice(i + 1, i + 2)])));
+    inFile.answers();
+    const once = inFile.reads();
+    inFile.answers();
+    expect(inFile.reads()).toBe(once);
+  });
+
+  it('gives each holder of a cycle all that the cycle holds', () => {
+    const next = new Map([
+      ['f0', ['f1']],
+      ['f1', ['f2']],
+      ['f2', ['f0', 'f3']],
+    ]);
+    const [a, b, c] = chain(['f0', 'f1', 'f2'], next).answers();
+    for (const held of [a, b, c]) expect([...held!].sort()).toEqual(['f0', 'f1', 'f2', 'f3']);
+  });
+
+  it('keeps no answer that was read before its holders settled', () => {
+    const file = fileOf();
+    const held = heldValues<string>();
+    const early: number[] = [];
+    const late = (): readonly string[] => held.of(file, 'late', () => ['value']);
+    const answer = held.once(late);
+    held.of(file, 'first', () => {
+      early.push(answer(file).length);
+      return [];
+    });
+    expect(early[0]).toBe(0);
+    expect(answer(file)).toEqual(['value']);
+  });
+});

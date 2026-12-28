@@ -1,5 +1,5 @@
 import type { Expr, Stmt } from '../../../ir/index.js';
-import type { FnReads } from '../../effects.js';
+import type { FnReads, FnWrites } from '../../effects.js';
 import { collectMutatedRoots, eachExpr } from '../expr-utils.js';
 
 export function rootsOf(e: Expr, reads: FnReads): Set<string> {
@@ -18,9 +18,9 @@ export function writesAnyRoot(written: ReadonlySet<string>, roots: ReadonlySet<s
   return false;
 }
 
-export function namesWrittenOrShadowedBy(s: Stmt): Set<string> {
+export function namesWrittenOrShadowedBy(s: Stmt, writes: FnWrites): Set<string> {
   const out = new Set<string>();
-  collectMutatedRoots([s], out, undefined);
+  collectMutatedRoots([s], out, writes);
   if (s.s === 'let' || s.s === 'var') out.add(s.name);
   else if (s.s === 'for' && (s.init.s === 'let' || s.init.s === 'var')) out.add(s.init.name);
   return out;

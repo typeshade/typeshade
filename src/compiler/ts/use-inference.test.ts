@@ -1659,7 +1659,7 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   });
 
   it.each([
-    ['/', 'return (3000000000|0)/vi;', '3000000000|0', 'u32', 600000000],
+    ['/', 'return (3000000000|0)/(vi|1);', '3000000000|0', 'u32', 600000000],
     ['%', 'return (0xF0000000|0) % u32(7);', '0xF0000000|0', 'u32', 4026531840 % 7],
     ['<', 'return u32((0xF0000000|0) < u32(7));', '0xF0000000|0', 'u32', 0],
     ['/ a conversion', 'return f32((3000000000|0)/u32(2));', '3000000000|0', 'f32', 1500000000],
@@ -1825,17 +1825,8 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   );
 
   it.each([
-    ['/ vi', 'return (3000000000|0) / vi;', '3000000000|0', '/', 'u32(3000000000|0)'],
+    ['/ (vi | 1)', 'return (3000000000|0) / (vi | 1);', '3000000000|0', '/', 'u32(3000000000|0)'],
     ['% u32', 'return (0xF0000000|0) % u32(7);', '0xF0000000|0', '%', 'u32(0xF0000000|0)'],
-    ['max', 'return max((3000000000|0), vi);', '3000000000|0', 'max', 'u32(3000000000|0)'],
-    ['min', 'return min((3000000000|0), vi);', '3000000000|0', 'min', 'u32(3000000000|0)'],
-    [
-      'clamp',
-      'return clamp((3000000000|0), vi, vi + 9);',
-      '3000000000|0',
-      'clamp',
-      'u32(3000000000|0)',
-    ],
     ['>> vi', 'return (3000000000|0) >> vi;', '3000000000|0', '>>', 'u32(3000000000|0)'],
     [
       '>>= vi',
@@ -1846,7 +1837,7 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     ],
     [
       'through a binding',
-      'let a = (3000000000|0);\n  let b = a;\n  return b / vi;',
+      'let a = (3000000000|0);\n  let b = a;\n  return b / (vi | 1);',
       'b',
       '/',
       'u32(b)',
@@ -1878,6 +1869,21 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
       expect(both(fixed)).toEqual([]);
     },
   );
+
+  it.each([
+    ['max', 'max((3000000000|0), vi)'],
+    ['min', 'min((3000000000|0), vi)'],
+    ['clamp', 'clamp((3000000000|0), vi, vi + 9)'],
+    ['abs', 'abs(3000000000|0)'],
+    ['max', 'max(a + a, vi)'],
+    ['sign', 'u32(sign(3000000000|0) + 1)'],
+  ])('names no edit that changes the value of a builtin (#2603, #2815): %s', (op, call) => {
+    const got = both(T12(`let a = (0xF0000000|0);\n  return ${call};`, 'u32'));
+    expect(got).toHaveLength(1);
+    expect(got[0]).toContain(`so the "${op}" does not say which value it means.`);
+    if (op === 'sign') expect(got[0]).toContain('Write "i32(3000000000|0)" for the i32 value.');
+    else expect(got[0]).not.toContain('Write "');
+  });
 
   it('F3 (D2): a "/=" by a typed u32 names no declaration, which TypeScript does not read (#1446)', () => {
     const got = both(T12('let a = (3000000000|0);\n  a /= vi;\n  return a;', 'u32'));
@@ -2013,19 +2019,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
       -268435456,
     ],
     [
-      'max(a + a, vi)',
-      'return max(a + a, vi);',
-      'u32',
-      'a + a',
-      3758096384,
-      -536870912,
-      'max',
-      'u32',
-      'max(a + a,',
-      'max(u32(a + a),',
-      3758096384,
-    ],
-    [
       '(a + a) > vi',
       'return (a + a) > vi ? 1.0 : 0.0;',
       'f32',
@@ -2039,8 +2032,8 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
       1,
     ],
     [
-      '(a | a) / vi',
-      'return (a | a) / vi;',
+      '(a | a) / (vi | 1)',
+      'return (a | a) / (vi | 1);',
       'u32',
       'a | a',
       4026531840,
@@ -2052,16 +2045,16 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
       575218834,
     ],
     [
-      'let c = a + a; c / vi',
-      'let c = a + a;\n  return c / vi;',
+      'let c = a + a; c / (vi | 1)',
+      'let c = a + a;\n  return c / (vi | 1);',
       'u32',
       'c',
       3758096384,
       -536870912,
       '/',
       'u32',
-      'c / vi',
-      'u32(c) / vi',
+      'c / (vi | 1)',
+      'u32(c) / (vi | 1)',
       536870912,
     ],
     [
@@ -2164,8 +2157,8 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
       1,
     ],
     [
-      'a = a - K, then / vi',
-      'a = a - 0x10000000;\n  return (a + 0x10000000) / vi;',
+      'a = a - K, then / (vi | 1)',
+      'a = a - 0x10000000;\n  return (a + 0x10000000) / (vi | 1);',
       'u32',
       SUM,
       '/',
@@ -3269,7 +3262,7 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     expect(both(source)[0]).toContain('Write "f32(i32(0x80000000|1))/2" for the float division.');
     const fixed = source.replace('(0x80000000|1)/2', 'f32(i32(0x80000000|1))/2');
     expect(both(fixed)).toEqual([]);
-    expect(compile(fixed).eval('t', [-3, 7, 2.5])).toBe((0x80000000 | 1) / 2);
+    expect(compile(fixed).eval('t', [-3, 7, 2.5])).toBe(Math.fround(0x80000000 | 1) / 2);
   });
 
   it('F8: an arm of ?: is a typed peer', () => {
@@ -3277,8 +3270,8 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     expect(both(source)[0]).toContain('Write "u32(5|2)/2" for the integer division.');
   });
 
-  it('a zero divisor with no declared type reads as a kindless division (change 0168)', () => {
-    const kind = `"Z" is an i32 where another line reads it, and no operand of "(1|2) / Z" has a declared type, so the "/" does not say which division it is. Write "(1|2) / i32(Z)" for the integer division.`;
+  it('a zero divisor with no declared type reads as a kindless division (change 0168), and names no edit (#2503)', () => {
+    const kind = `"Z" is an i32 where another line reads it, and no operand of "(1|2) / Z" has a declared type, so the "/" does not say which division it is. Declare the type of the division's operands to choose it.`;
     expect(one(T('return f32((1|2) / Z);', 'f32', 'const Z = 0;\n'))).toBe(`TS8003: ${kind}`);
   });
 });

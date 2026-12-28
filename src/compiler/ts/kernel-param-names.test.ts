@@ -107,7 +107,7 @@ describe('Rule 3.3: a kernel array parameter named by a WGSL reserved word', () 
     const name = spelled(word, isGlslReserved);
     expect(face.noWebgl2).toBeUndefined();
     const glsl: string = face.gl.loops[0].glsl;
-    expect(glsl).toContain(`uniform sampler2D ${name};`);
+    expect(glsl).toContain(`uniform highp sampler2D ${name};`);
     expect(face.gl.loops[0].reads.map((r: { param: string }) => r.param)).toEqual([word]);
     expect(face.gl.loops[0].reads.map((r: { name: string }) => r.name)).toEqual([name]);
   });

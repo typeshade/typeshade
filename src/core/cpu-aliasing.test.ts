@@ -55,15 +55,16 @@ export function run(): f32 {
     expect(compile(src).wgsl).toContain('V_add(&a, ');
   });
 
-  it('a function that writes the module variable it was passed', () => {
+  it('a function that reads its argument and then writes the module variable it was passed', () => {
     const src = `"use typeshade";
 class V {
   x: f32 = 1.;
 }
 let g: V = { x: 1. };
 function f(p: V): f32 {
+  const before = p.x;
   g.x = 5.;
-  return p.x;
+  return before;
 }
 export function run(): f32 {
   return f(g);

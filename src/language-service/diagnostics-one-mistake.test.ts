@@ -245,10 +245,6 @@ describe('one mistake reads as one diagnostic across the two halves (Rule 12.4)'
       fn('  const t = v * w\n  const u = t * 2.\n  return u.x + t.y', 'v: vec3, w: vec2'),
       'typeshade TS8003',
     ],
-    'a matrix of doubles scaled by a double (TS2322)': [
-      fn('  const t = m * f64(2.)\n  return t', 'm: mat3<f64>', 'mat3<f64>'),
-      'typeshade TS8003',
-    ],
   };
   for (const [name, [body, only]] of Object.entries(cases)) {
     it(`${name}: ${only}`, () => {

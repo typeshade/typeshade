@@ -7,7 +7,7 @@
 // to its Chromium page, which calls each entry on every tier and compares the results. Each case
 // carries the module's default export, its manifest (Rule 11.10), which the page loads into the
 // program runtime (`typeshade/runtime`, change 0025) as one more tier of a compute entry. The
-// bundle carries the manifests of the render case's three programs too (`scripts/render-case.ts`,
+// bundle carries the manifests of the render case's programs too (`scripts/render-case.ts`,
 // issue #392), which the page draws through the same runtime.
 //
 // The bundle is built from `src/`, not `dist/`: the gate checks what this tree calls, as the

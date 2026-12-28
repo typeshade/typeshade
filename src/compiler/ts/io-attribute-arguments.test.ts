@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'bun:test';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
+import { builtinDeclarationSentence } from './type-map/builtin-declarations.js';
 
 const URI = '/attributes/main.shade.ts';
 const BUILTIN = '@builtin takes one name as a string: @builtin("position").';
@@ -311,18 +312,31 @@ describe('attribute declarations in imported and uncollected types', () => {
   }
   for (const body of [
     'interface Host { seed: number; callback: () => number; } type RecordType = { text: string }; export {};',
-    'type location<I, T> = T; interface Host { x: location<0.5, number>; } export {};',
-    'type builtin<I, T> = T; type Host = { x: builtin<3, number> }; export {};',
-    'class location<I, T> { value: T; } interface Host { x: location<0.5, number>; } export {};',
-    'class builtin<I, T> { value: T; } type Host = { x: builtin<3, number> }; export {};',
     'interface location<I, T> { value: T; } interface Host { x: location<0.5, number>; } export {};',
-    'class Host<location> { value: location; } export {};',
     'class Host<L extends number> { value: location<L, f32>; } export {};',
   ]) {
     it(`does not collect or reinterpret host-only declarations: ${body}`, () => {
       expect(paired(body).wgsl).toBe('\n');
     });
   }
+  it.each([
+    [
+      'location',
+      'type location<I, T> = T; interface Host { x: location<0.5, number>; } export {};',
+    ],
+    ['builtin', 'type builtin<I, T> = T; type Host = { x: builtin<3, number> }; export {};'],
+    [
+      'location',
+      'class location<I, T> { value: T; } interface Host { x: location<0.5, number>; } export {};',
+    ],
+    [
+      'builtin',
+      'class builtin<I, T> { value: T; } type Host = { x: builtin<3, number> }; export {};',
+    ],
+    ['location', 'class Host<location> { value: location; } export {};'],
+  ])('refuses the %s that a host-only file declares (change 0217): %s', (name, body) => {
+    paired(body, { code: 'TS8099', message: builtinDeclarationSentence(name), at: name });
+  });
   it('checks an independent option on an uninstantiated generic declaration', () => {
     paired('class Out<T> { x: location<"0", T, { interpolate: "bogus" }>; } export {};', {
       code: 'TS8028',

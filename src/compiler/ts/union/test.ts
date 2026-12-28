@@ -10,7 +10,7 @@ import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { once } from '../lower/optional-values/operands.js';
 import { fullMask, tagsOf } from './classes.js';
-import { peekingReads } from '../abstract-const.js';
+import { peek } from '../lower/peek.js';
 import {
   absentTest,
   discriminantTest,
@@ -52,7 +52,7 @@ export function lowerUnionTest(
   const field = typeofTest === undefined ? discriminantTest(node) : undefined;
   if (typeofTest === undefined && field === undefined) return 'not-a-union-test';
   const operand = typeofTest?.operand ?? field!.base;
-  const peeked = peekingReads(() => scope.lower.expression(operand, sourceFile, scope, []));
+  const peeked = peek(operand, sourceFile, scope);
   if (unionMembers(peeked?.type) === undefined) {
     if (typeofTest === undefined) return 'not-a-union-test';
     const tested = operand.getText(sourceFile);

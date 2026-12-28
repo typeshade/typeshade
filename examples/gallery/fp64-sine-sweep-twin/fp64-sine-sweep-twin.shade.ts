@@ -7,7 +7,7 @@
 // plain-f32 argument `base + sx * SPAN` quantizes to a few discrete steps and its sine
 // renders as a STAIRCASE: the wave the eye expects has dissolved into aliased blocks. The
 // f64 side carries the base in extended precision, adds the sweep exactly, and the injected
-// df64_sin (3-stage reduction, tabled angle-addition, short Taylor) resolves the smooth
+// df64_sin (a reduction to an eighth turn, a short Taylor series) resolves the smooth
 // curve. Drag the BASE slider from 1e4 (both smooth) up to 1e8 (the f32 wave shatters, the
 // f64 wave holds); flip the fp64 toggle to shatter both.
 //

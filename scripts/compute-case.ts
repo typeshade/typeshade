@@ -27,9 +27,25 @@
 // `emulationNames` names a module constant `_phx_wg` and a helper `_phLoad`, as the pass program of the
 // WebGL2 tier declares them itself; each takes a fresh GLSL spelling there (#2141, Rule 3.2).
 //
+// `largeDoubles` runs each `f64` operation on operands of 2^103 to 2^127, whose result fits an `f32`,
+// a small dividend over such a divisor, and a quotient of two operands near the least normal (#2678). Two results past the largest `f32`
+// add 1 each where they are infinite. A driver that reassociates the test for them turns the finite
+// sum of slot 9 into an infinity, which no run on the CPU shows. Each value it writes is a ratio from 0.01 to 40, so a NaN, a 0 or a wrong word shows. The CPU tier
+// computes in binary64, so it is the reference that the GPU tiers cannot agree past.
+//
 // `doubleStorage` writes scalar and vec2/3/4 doubles with nonzero low words, then reads
 // them across a storage barrier. Its f32 check magnifies the low word, so losing it cannot
 // hide within a relative comparison tolerance. Both GL tiers must run it (#1021).
+//
+// `doubleState` keeps a matrix of doubles and an infinite double in locals across a storage
+// barrier, and moves a vector of doubles by a uniform of doubles read as a whole. The pass program
+// carries each lane as the high and the low word of its value, and an infinity has the low word 0:
+// a low word of -inf would turn it into a NaN, and the quotient it is read through into a NaN too.
+// Its last store leaves a finite value, since the page cannot compare two infinities.
+//
+// `twoWordSum` keeps a 64-bit sum in two `atomic<u32>` words, by the old value that `atomicAdd`
+// returns (#138). The old values depend on the order of the invocations, and the words do not. It
+// writes the words byte by byte, so a wrong low bit is past the page's relative tolerance.
 //
 // `PROGRAM_CASES` are entries the call layer cannot call at all: they reach a texture that has
 // no host value there (#204), so the page dispatches each through the program runtime alone, on
@@ -44,6 +60,29 @@
 
 /** Each case as an author writes it, by its id. */
 export const COMPUTE_CASES = {
+  largeDoubles: `"use typeshade";
+declare const out: storage<array<f32>, "read_write">;
+@compute([25]) export function main(li: builtin<"local_invocation_index">): void {
+  const word = bitcast<f32>((li + 230) << 23);
+  const big = word * 1.75;
+  const x = f64(big);
+  const w = f64(1.) / f64(f32(li + 3));
+  const v = vec2f64(x * f64(0.375), x * f64(0.5));
+  out[li * 10] = f32(x * w) / big;
+  out[li * 10 + 1] = f32(x / (x * w)) / f32(li + 3);
+  out[li * 10 + 2] = f32(sqrt(x)) / sqrt(big);
+  out[li * 10 + 3] = f32(mix(x, -x, 0.25)) / big;
+  out[li * 10 + 4] = f32(length(v)) / big;
+  out[li * 10 + 5] = f32(distance(v, v * w)) / big;
+  out[li * 10 + 6] = f32(normalize(v).x);
+  const small = bitcast<f32>((li + 190) << 23);
+  const least = bitcast<f32>((li + 1) << 23);
+  const past = select(0., 1., f32(x + x) > 3.3e38) + select(0., 1., f32(x / w * x) > 3.3e38);
+  out[li * 10 + 8] = f32(f64(small) / x) * (big / small) + past;
+  out[li * 10 + 9] = f32(f64(least * 1.75) / f64(least * 1.25)) + f32(f64(1.5 / least) * f64(least)) + f32(x + x * f64(0.0078125)) / big;
+  out[li * 10 + 7] = f32((v / v.yx).y * (v * w).x / v.x);
+}
+`,
   doubleStorage: `"use typeshade";
 declare const scalar: storage<array<f64>, "read_write">;
 declare const pairs: storage<array<vec2f64>, "read_write">;
@@ -63,6 +102,25 @@ declare const checks: storage<array<f32>, "read_write">;
   const v = triples[i].zyx;
   pairs[i] = vec2f64(v.x, v.z);
   checks[i * 2 + 1] = f32((scalar[i] - f64(1.)) * f64(134217728.));
+}
+`,
+  doubleState: `"use typeshade";
+declare const by: uniform<vec2f64>;
+declare const kept: storage<array<f64>, "read_write">;
+declare const out: storage<array<f32>, "read_write">;
+@compute([4]) export function main(li: builtin<"local_invocation_index">): void {
+  const x = f64(f32(li + 1)) + f64(f32(li + 3)) / 1073741824.;
+  const turn = mat2<f64>(x, x + 1., -x, x * 2.);
+  const past = x * 1e38 * 1e38;
+  const at = vec2f64(x, -x) + by;
+  kept[li] = past;
+  storageBarrier();
+  const seen = turn * vec2f64(2., 1.);
+  out[li * 4] = f32((seen.x - f64(f32(li + 1))) * 1073741824.);
+  out[li * 4 + 1] = f32((seen.y - f64(f32(li * 4 + 6))) * 1073741824.);
+  out[li * 4 + 2] = f32(1. / past) + f32(1. / kept[li]) + 1.;
+  out[li * 4 + 3] = f32((at - by).x) - f32((at - by).y);
+  kept[li] = x;
 }
 `,
   textured: `"use typeshade";
@@ -158,16 +216,37 @@ function _phLoad(a: f32): f32 {
   data[li] = tile[63 - li];
 }
 `,
+  twoWordSum: `"use typeshade";
+
+declare const contributions: storage<array<i32>>;
+declare const words: storage<array<atomic<u32>>, "read_write">;
+declare const bytes: storage<array<u32>, "read_write">;
+
+@compute([64, 1, 1]) export function twoWordSum(li: builtin<"local_invocation_index">): void {
+  const c = (contributions[li] - 2) * 300000000 + i32(li);
+  const low = u32(c);
+  const old = atomicAdd(words[0], low);
+  const carry = select(u32(0), u32(1), old + low < old);
+  const extension = select(u32(0), u32(0xffffffff), c < 0);
+  atomicAdd(words[1], extension + carry);
+  storageBarrier();
+  if (li < 8) {
+    bytes[li] = (atomicLoad(words[li / 4]) >> ((li % 4) * 8)) & 0xff;
+  }
+}
+`,
 } as const;
 
 /** The cases that must run on both WebGL2 tiers, the call layer's and the program runtime's: a
  *  case skipped there would pass the gate having shown nothing. */
 export const ON_WEBGL2: readonly (keyof typeof COMPUTE_CASES)[] = [
+  'largeDoubles',
   'textured',
   'twiddle',
   'butterfly',
   'across',
   'doubleStorage',
+  'doubleState',
   'emulationNames',
 ];
 

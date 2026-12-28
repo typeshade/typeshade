@@ -23,7 +23,7 @@ function nameOf(view: ProgramView, handle: NodeHandle): Node | undefined {
     : (getNameOfDeclaration(declaration as Declaration) ?? declaration);
 }
 
-function siteKey(node: Node): string {
+export function siteKey(node: Node): string {
   return `${node.getSourceFile().fileName}:${node.getStart()}`;
 }
 

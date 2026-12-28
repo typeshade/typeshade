@@ -5,6 +5,7 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { irNameOf, type LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
 import { MISSING_HALF, NO_SUPER, classFunctionOf, superFieldKey } from '../class-methods/model.js';
+import { replacedStaticText } from '../class-methods/static-messages.js';
 import { staticFieldBinding } from '../static-field-access.js';
 import { checkFunctionAccess, checkStaticFieldAccess, pushDiag, visibleField } from './checks.js';
 import { callOf } from './accessor-call.js';
@@ -53,6 +54,11 @@ function superMiss(
   const shown = `super.${written}`;
   const self = scope.resolve('this');
   const struct = self?.type.kind === 'struct' ? self.type.name : undefined;
+  const replaced = replacedStaticText(written, scope);
+  if (replaced !== undefined) {
+    pushDiag(diagnostics, sourceFile, node, replaced);
+    return;
+  }
   const other = scope.superMethods()?.get(`${half} ${written}`) === MISSING_HALF;
   pushDiag(
     diagnostics,

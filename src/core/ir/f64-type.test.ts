@@ -20,6 +20,7 @@ import {
   min,
   toF64,
   toF32,
+  type Node,
   type ReadonlyNode,
 } from './index.js';
 
@@ -80,8 +81,9 @@ describe('binResultType f64 rules (unchanged operator syntax)', () => {
     expect(() => f64(1).mul(i32(1))).toThrow(/SD0004/);
   });
 
-  it('f64 % has no emulation — rejected at author time (SD0041)', () => {
-    expect(() => f64(1).mod(f64(2))).toThrow(/SD0041/);
+  it('f64 % f64 and f32 % f64 are f64', () => {
+    const remainders: Node<'f64'>[] = [f64(1).mod(f64(2)), f32(1).mod(f64(2)), f64(1).mod(2)];
+    expect(remainders.map((r) => typeKey(r.type))).toEqual(['f64', 'f64', 'f64']);
   });
 
   it('f64 ∘ vec is rejected (no vec64 in milestone A)', () => {
@@ -118,7 +120,7 @@ describe('f64 comparisons and genType builtins', () => {
   it('toF64 / toF32 are the explicit conversions', () => {
     expect(typeKey(toF64(f32(1)).type)).toBe('f64');
     expect(typeKey(toF32(f64(1)).type)).toBe('f32');
-    // @ts-expect-error — toF64 takes f32 (narrow ints explicitly first)
-    void toF64(u32(1));
+    const widened: Node<'f64'>[] = [toF64(u32(1)), toF64(i32(1)), f64(u32(1)), i32(1).f64()];
+    expect(widened.map((w) => typeKey(w.type))).toEqual(['f64', 'f64', 'f64', 'f64']);
   });
 });

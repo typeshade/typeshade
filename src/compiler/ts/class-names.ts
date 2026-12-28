@@ -34,6 +34,7 @@ import { enclosingClasses } from './class-names/private-owner.js';
 import { staticThisClass } from './class-names/static-this.js';
 import { heritageTarget } from './syntax/heritage-target.js';
 import { declaredNameOf } from './syntax/declared-name.js';
+import { mixinClassOf } from './mixins.js';
 import { fileRunTable } from './source-file/run-state.js';
 
 function namesSuper(node: Node, member: string): boolean {
@@ -249,6 +250,7 @@ export function classExtends(
       return unknown ? 'unknown' : false;
     }
     if (isCallExpression(e)) {
+      if (mixinClassOf(e) === owner) return true;
       let unknown = false;
       for (const a of e.arguments) {
         const r = viaExpr(a);

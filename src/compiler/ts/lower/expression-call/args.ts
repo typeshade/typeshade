@@ -34,7 +34,7 @@ export const absPeerKey = (a: Expr, arg: Expression, callee: string): string =>
 
 export function foldConstComponent(arg: Expr, scope: LoweringScope): Expr {
   if (arg.op === 'constref') {
-    const binding = scope.resolve(arg.name);
+    const binding = scope.resolveModuleValue(arg.name);
     if (binding?.kind === 'module' && typeof binding.constValue === 'number') {
       return { op: 'lit', type: arg.type, value: binding.constValue };
     }
@@ -205,17 +205,6 @@ export function intArg(
 ): Expr | undefined {
   const arg = takePositionArms(argWritten, node, want, what, sourceFile, diagnostics);
   if (arg === undefined) return undefined;
-  if (arg.type.kind === 'f64' || arg.type.kind === 'vec64') {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      `A texture ${what} must be an i32 or u32; got ${authorTypeText(arg.type)}. An emulated double ` +
-        `narrows to f32 first, so write i32(f32(x)).`,
-      TS_CODES.TYPE_MISMATCH,
-    );
-    return undefined;
-  }
   noteDemand(arg, 'int');
   const lit = foldNumericLit(abstractLiteralOf(arg) ?? arg);
   if (!isBareNumber(node) || lit.op !== 'lit' || typeof lit.value !== 'number') {

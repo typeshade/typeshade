@@ -33,6 +33,7 @@ import {
 } from 'typescript/ast/is';
 import { hasNoWrittenResult, hasNoWrittenType } from '../written-annotation.js';
 import { calleeAt, declaredLocally } from './callee-at.js';
+import { callsConstructor } from './constructor-callee.js';
 
 type Scalar = 'f32' | 'i32' | 'u32';
 
@@ -333,7 +334,7 @@ export function reachedBy(
 
 export function i32Argument(arg: Expression): Expression | undefined {
   const n = skipParenNodes(arg);
-  return isCallExpression(n) && n.expression.getText() === 'i32' ? n.arguments[0] : undefined;
+  return callsConstructor(n, /^i32$/) ? n.arguments[0] : undefined;
 }
 
 export function writtenTypeText(

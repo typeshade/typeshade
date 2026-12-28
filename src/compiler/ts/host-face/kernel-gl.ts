@@ -1,4 +1,5 @@
 import { emitGlslModule } from '../../../core/backends/glsl.js';
+import { declaresGuard } from '../../../core/gl-compute/fp64-guard.js';
 import type { KernelParam } from '../../../core/host-kernel.js';
 import type { KernelGlLoop } from '../../../core/host-kernel-gl.js';
 import type { FuncDecl, ModuleDecl } from '../../../core/ir/nodes.js';
@@ -24,6 +25,7 @@ export function kernelGl(
     }
     loops.push({
       glsl,
+      ...(declaresGuard(glsl, l.reads) ? { guard: true } : {}),
       out: l.out,
       outScalar: l.outScalar,
       reads: l.reads.map((r) => {
@@ -44,6 +46,7 @@ export function kernelGl(
             : (u.type as { scalar: string }).scalar) as 'f32',
           n: u.type.kind === 'vec' ? u.type.n : 1,
           ...(u.lengthOf !== undefined ? { lengthOf: u.lengthOf } : {}),
+          ...(u.word !== undefined ? { word: u.word } : {}),
         };
       }),
     });

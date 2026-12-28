@@ -76,7 +76,10 @@ import { workgroupShapeOf } from './ir/index.js';
 import { resolveWorkgroupShape } from './ir/workgroup.js';
 import { eachExpr, eachStmtExpr } from './ir/visit.js';
 import { compoundValue } from './ir/compound-value.js';
-import { validate } from './passes/validate.js';
+import { validateForCpu } from './passes/host-lowering.js';
+import { noHostValue } from './host-value-error.js';
+import { isPlaceholder } from './host-spelling.js';
+import { guardEntries, hostRun, type HostImplementations } from './host-externs.js';
 import { autoVars } from './passes/opt/index.js';
 import { froundF32 } from './passes/precision.js';
 import { treeCombine, treeLoops, type TreeLoop } from './passes/parallel-loop.js';
@@ -86,19 +89,19 @@ import { consoleTableRows, type ConsoleSink } from './console.js';
 import {
   type CpuValue,
   type NumKind,
-  type Componentwise,
   FIELD_IDX,
   BUILTINS,
-  COMPONENTWISE,
   GPU_STUBS,
   numKindOf,
   copiedParams,
   isAggregateType,
+  isVectorType,
   elemKindOf,
   zeroOf,
   comparesAsF32,
   TYPED_BIT_BUILTINS,
 } from './cpu-runtime.js';
+import { componentwiseOf } from './cpu-codegen/componentwise-of.js';
 import { compileModule, type CpuModule } from './oracle.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from './intrinsics.js';
 import { fnWrites } from './passes/effects.js';
@@ -107,6 +110,7 @@ import { createCodegenRuntime, type CodegenRuntime } from './cpu-codegen-full-ru
 import { unboundBindings, zeroLit } from './cpu-codegen/zero-literal.js';
 import { alwaysReturns, returnsNothing } from './cpu-codegen/returns.js';
 import type { Helper } from './cpu-codegen/helper.js';
+import { objectKey, quoted as q } from './js-object-text.js';
 import { CodegenUnsupported, identityJs, jsNum } from './cpu-codegen/js-literal.js';
 import { isColumnElement } from './cpu-runtime/column-element.js';
 import { typeExtent } from './cpu-runtime/element-write.js';
@@ -123,8 +127,9 @@ import {
   type PlaceSpeller,
 } from './cpu-codegen/element-place.js';
 import { LoopRange } from './cpu-codegen/loop-range.js';
-
-const q = (s: string): string => JSON.stringify(s);
+import { saturatingCastOf } from './ir/cast-of.js';
+import { paramUses } from './cpu-codegen/param-uses.js';
+import { isScalar, widthOf } from './cpu-codegen/shapes.js';
 
 /** A value whose runtime shape is number[] (interpreter `isArr(v)` true):
  *  vec / vec64 / mat / array. Scalars, f64 (a native JS number here), bool are not. */
@@ -324,14 +329,6 @@ function litJs(v: number | boolean): Js {
   return { js: jsNum(v), atom: true, stable: true, num: v, rounded: Object.is(Math.fround(v), v) };
 }
 
-/** How many components the runtime holds a value of `t` as, one number or bool each: a vector
- *  of any element, or an emulated-double vector. Undefined for any other type. */
-function widthOf(t: ShaderType | undefined): number | undefined {
-  return t !== undefined && (t.kind === 'vec' || t.kind === 'vec64') ? t.n : undefined;
-}
-/** A type the runtime holds as one number or bool, which a vector operation hands every
- *  component. */
-const isScalar = (t: ShaderType): boolean => t.kind === 'scalar' || t.kind === 'f64';
 /** An operand an operation of `n` components reads per component: a vector of `n`, or a
  *  scalar. */
 const fits = (t: ShaderType, n: number): boolean => widthOf(t) === n || isScalar(t);
@@ -386,13 +383,6 @@ function wrapped(js: string, t: ShaderType, S: FnCtx): string {
 /** `terms` added up from 0 in order, the way `reduce((s, t) => s + t, 0)` adds them. */
 const sumOf = (terms: readonly string[]): string => terms.reduce((s, t) => `(${s} + ${t})`, '0');
 
-/** The per-component builtin `name`, if it is one. */
-function componentwiseOf(name: string): Componentwise | undefined {
-  return Object.hasOwn(COMPONENTWISE, name)
-    ? (COMPONENTWISE as Readonly<Record<string, Componentwise>>)[name]
-    : undefined;
-}
-
 /** Where a call goes, decided in the interpreter's order (oracle.ts, `evalExpr`'s `call`). */
 type CallKind =
   | 'barrier'
@@ -410,13 +400,7 @@ function callKind(e: Call, fnNames: ReadonlySet<string>): CallKind {
   if (intrinsic && isBarrierIntrinsic(e.fn)) return 'barrier';
   if (intrinsic && isAtomicIntrinsic(e.fn)) return 'atomic';
   if (intrinsic && (isCheckCall(e) || e.fn.startsWith('console.'))) return 'console';
-  // f32→u32/i32 SATURATES per WGSL — the SAME static-type branch the interpreter takes
-  // (oracle.ts 'call'), baked at compile time so the twins stay bit-identical. Integer sources
-  // fall through to the wrapping BUILTINS forms.
-  if (e.fn === 'u32' || e.fn === 'i32') {
-    const src = e.args[0]!.type;
-    if (src.kind === 'f64' || (src.kind === 'scalar' && src.scalar === 'f32')) return 'saturate';
-  }
+  if (saturatingCastOf(e) !== undefined) return 'saturate';
   // `transpose` needs the matrix's SHAPE, baked in here from the static type: a flat
   // column-major list cannot tell a mat2x3 from a mat3x2, and `BUILTINS.transpose` recovers its
   // dimension from the array length, which is only right for a square one (#149).
@@ -842,7 +826,7 @@ function constructLanes(
   n: number,
   S: FnCtx,
 ): Lanes | undefined {
-  const elem = e.type.kind === 'vec' ? e.type.elem : undefined;
+  const elem = elemKindOf(e.type);
   const splat = e.args.length === 1 && !isArrayValued(e.args[0]!.type);
   let count = 0;
   for (const a of e.args) {
@@ -995,11 +979,10 @@ function emit(e: Expr, S: FnCtx): Js {
       if (id === undefined) throw new CodegenUnsupported(`unknown override ${e.name}`);
       return { js: id, atom: true, stable: true };
     }
-    // X-GIS #1713 — a HOST-provided global has no CPU value: there is no host here. Refusing is
-    // the honest answer; substituting 0 would make the oracle silently disagree with the
-    // GPU, which is the one thing a reference implementation must never do.
     case 'externref':
-      throw new CodegenUnsupported(`host-provided global '${e.name}' has no CPU value`);
+      if (!isPlaceholder(e.name))
+        throw new CodegenUnsupported(noHostValue('cpu', 'global', e.name));
+      return { js: `$.host.read(${q(e.name)})`, fresh: true };
     case 'param':
     case 'varref':
       return { js: readVar(e.name, S), atom: true };
@@ -1032,7 +1015,11 @@ function emit(e: Expr, S: FnCtx): Js {
       return { js: e.lop === '&&' ? `(${a} && ${b})` : `(${a} || ${b})` };
     }
     case 'call':
-      return emitCall(e, S);
+      if (!isPlaceholder(e.fn)) return emitCall(e, S);
+      return {
+        js: `$.host.call(${q(e.fn)}, [${e.args.map((a) => emitExpr(a, S)).join(', ')}])`,
+        fresh: true,
+      };
     case 'member': {
       if (isArrayValued(e.base.type)) {
         if (e.field.length > 1) {
@@ -1138,7 +1125,11 @@ function emitCall(e: Call, S: FnCtx): Js {
       };
     }
     case 'saturate':
-      return { js: `${helper(S, e.fn === 'u32' ? 'u32Sat' : 'i32Sat')}(${args[0]})` };
+      if (elemKindOf(e.args[0]!.type) === 'f64')
+        return { js: `${helper(S, 'cvt')}(${args[0]}, "f64", ${q(e.fn)})` };
+      return {
+        js: `${helper(S, saturatingCastOf(e) === 'u32' ? 'u32Sat' : 'i32Sat')}(${args[0]})`,
+      };
     case 'transpose': {
       const t = e.args[0]!.type as Extract<ShaderType, { kind: 'mat' }>;
       return {
@@ -1216,11 +1207,7 @@ function emitBinop(e: Extract<Expr, { op: 'binop' }>, S: FnCtx): Js {
   // interpreter dispatches (values are type-blind number[] at runtime).
   // The SHAPE is baked in from the static type: a flat list cannot tell a mat2x3 from a
   // mat3x2, and the two multiply differently (#149).
-  if (
-    e.bop === '*' &&
-    e.a.type.kind === 'mat' &&
-    (e.b.type.kind === 'vec' || e.b.type.kind === 'vec64')
-  )
+  if (e.bop === '*' && e.a.type.kind === 'mat' && isVectorType(e.b.type))
     return {
       js: `${helper(S, 'matVecShaped')}(${a}, ${b}, ${e.a.type.cols}, ${e.a.type.rows})`,
       fresh: true,
@@ -1231,7 +1218,7 @@ function emitBinop(e: Extract<Expr, { op: 'binop' }>, S: FnCtx): Js {
       fresh: true,
     };
   // vecR * matCxR — the row-vector product, `transpose(m) * v`.
-  if (e.bop === '*' && e.a.type.kind === 'vec' && e.b.type.kind === 'mat')
+  if (e.bop === '*' && isVectorType(e.a.type) && e.b.type.kind === 'mat')
     return {
       js: `${helper(S, 'vecMatShaped')}(${a}, ${b}, ${e.b.type.cols}, ${e.b.type.rows})`,
       fresh: true,
@@ -1290,7 +1277,7 @@ function emitConstruct(e: Extract<Expr, { op: 'construct' }>, S: FnCtx): Js {
     const decl = S.mod.structs.get(e.type.name);
     if (decl === undefined) throw new CodegenUnsupported(`struct ${e.type.name} not declared`);
     const vals = decl.fields.map((_, i) => emit(e.args[i]!, S));
-    const fields = decl.fields.map((f, i) => `${q(f.name)}: ${vals[i]!.js}`);
+    const fields = decl.fields.map((f, i) => `${objectKey(f.name)}: ${vals[i]!.js}`);
     return { js: `{ ${fields.join(', ')} }`, fresh: freshAll(vals) };
   }
   // Vector: WGSL splat (single scalar arg fills all N) vs flatten (scalars +
@@ -1298,8 +1285,8 @@ function emitConstruct(e: Extract<Expr, { op: 'construct' }>, S: FnCtx): Js {
   // kind differs from the constructed vector's is converted, which is the same
   // convertComponent(s) the interpreter calls — WGSL's element-CONVERTING constructor,
   // vecN<T>(v: vecN<S>).
-  const elem = e.type.kind === 'vec' ? e.type.elem : undefined;
-  const n = e.type.kind === 'vec' || e.type.kind === 'vec64' ? e.type.n : 0;
+  const elem = elemKindOf(e.type);
+  const n = isVectorType(e.type) ? e.type.n : 0;
   const cvt = (a: Expr): string => {
     const src = emitExpr(a, S);
     const from = elemKindOf(a.type);
@@ -1564,76 +1551,6 @@ function emitBody(body: readonly Stmt[], S: FnCtx): string {
   return body.map((s) => emitStmt(s, S)).join('\n');
 }
 
-/** How the body of a function uses one of its parameters. */
-interface ParamUse {
-  /** Every read of it, a rounding's included. */
-  reads: number;
-  /** The reads the precision pass rounds (`__fround(p)`) with the parameter's own shape, which
-   *  a parameter rounded at entry serves. */
-  wrapped: number;
-  /** Anything may write it: an assignment into it, an atomic on it, an `inout` argument, or a
-   *  local of its name, which the flat environment makes the same variable. */
-  written: boolean;
-}
-
-/** How `f`'s body uses each of its parameters, by name. A name two parameters share counts as
- *  written, so neither is rounded at entry. */
-function paramUses(f: FuncDecl, mod: ModCtx): ReadonlyMap<string, ParamUse> {
-  const uses = new Map<string, ParamUse>();
-  const types = new Map<string, ShaderType>();
-  for (const p of f.params) {
-    uses.set(p.name, { reads: 0, wrapped: 0, written: uses.has(p.name) });
-    types.set(p.name, p.type);
-  }
-  const shaped = (t: ShaderType, decl: ShaderType): boolean => {
-    const w = widthOf(decl);
-    return w === undefined ? isScalar(t) : widthOf(t) === w;
-  };
-  const write = (e: Expr | undefined): void => {
-    let x = e;
-    while (x !== undefined && (x.op === 'member' || x.op === 'index' || x.op === 'call'))
-      x = x.op === 'call' ? x.args[0] : x.base;
-    if (x !== undefined && (x.op === 'param' || x.op === 'varref')) {
-      const u = uses.get(x.name);
-      if (u !== undefined) u.written = true;
-    }
-  };
-  const visit = (x: Expr): void => {
-    if (x.op === 'param' || x.op === 'varref') {
-      const u = uses.get(x.name);
-      if (u !== undefined) u.reads++;
-      return;
-    }
-    if (x.op !== 'call') return;
-    const a = x.args[0];
-    if (
-      x.fn === '__fround' &&
-      x.args.length === 1 &&
-      !(x.declRef !== undefined && mod.fnNames.has(x.fn)) &&
-      a !== undefined &&
-      a.op === 'param'
-    ) {
-      const u = uses.get(a.name);
-      const t = types.get(a.name);
-      if (u !== undefined && t !== undefined && shaped(a.type, t) && shaped(x.type, t)) u.wrapped++;
-    }
-    if (x.declRef === undefined && isAtomicIntrinsic(x.fn)) write(a);
-    mod.params.get(x.fn)?.forEach((p, i) => {
-      if (p.mode === 'inout') write(x.args[i]);
-    });
-  };
-  const stmt = (s: Stmt): void => {
-    if (s.s === 'let' || s.s === 'var') {
-      const u = uses.get(s.name);
-      if (u !== undefined) u.written = true;
-    }
-    if (s.s === 'assign' || s.s === 'assignOp') write(s.target);
-    eachStmtExpr(s, (e) => eachExpr(e, visit), stmt);
-  };
-  for (const s of f.body) stmt(s);
-  return uses;
-}
-
 /** What {@link generateModuleJs} writes for a module: the source of the factory
  *  {@link compileModuleJs} hands to `new Function`, and the pieces it is made of, for a caller
  *  that writes the code into a module of its own instead (the Vite plugin, through
@@ -1671,7 +1588,7 @@ export function generateModuleJs(
   // materialises plain-const assignables into var bindings; froundF32 makes f32
   // arithmetic round like the target's — X-GIS #2426, and it must be the same rewrite in
   // the same place, or the two engines stop being differentials of each other).
-  validate(m);
+  m = validateForCpu(m);
   const av = autoVars(m);
   const mv = opts?.precision === 'f32' ? froundF32(av) : av;
 
@@ -1776,7 +1693,7 @@ export function generateModuleJs(
       // array as before. A parameter read ONLY that way needs no copy either, since nothing
       // reads the caller's value after this point.
       const copies = copiedParams(f.params, (writes.get(f.name)?.size ?? 0) > 0);
-      const uses = paramUses(f, mod);
+      const uses = paramUses(f, mod.fnNames, mod.params);
       const entry: string[] = [];
       f.params.forEach((p, i) => {
         const id = params[i]!;
@@ -1813,7 +1730,7 @@ export function generateModuleJs(
       const exit = S.inoutPublish !== undefined ? `\n${S.inoutPublish};` : '';
       const hoist = S.hoisted.length ? `let ${S.hoisted.join(', ')};\n` : '';
       fnSrcs.push(
-        `${q(f.name)}: function(${params.join(', ')}) {\n${hoist}${entry.map((l) => `${l}\n`).join('')}${bodySrc}${exit}\n}`,
+        `${objectKey(f.name)}: function(${params.join(', ')}) {\n${hoist}${entry.map((l) => `${l}\n`).join('')}${bodySrc}${exit}\n}`,
       );
     } catch (err) {
       if (err instanceof CodegenUnsupported) {
@@ -1866,7 +1783,7 @@ export function generateModuleJs(
  *  Exported from `typeshade`.
  *
  *  @param m - the module to evaluate.
- *  @param opts - the same `precision` and `gpuStubs` {@link compileModule} takes.
+ *  @param opts - the same `precision`, `gpuStubs` and `externs` {@link compileModule} takes.
  *  @returns the compiled module: `fns` by name, and `setBinding`.
  *  @throws `Error` when the host forbids `new Function`, which is the case to catch and fall
  *    back to {@link compileModule} for. It also throws {@link ValidationError} when the module
@@ -1895,6 +1812,7 @@ export function compileModuleJs(
     precision?: CpuPrecision;
     consoleSink?: ConsoleSink | undefined;
     overrides?: Readonly<Record<string, CpuValue>>;
+    externs?: HostImplementations | undefined;
   },
 ): CpuModule {
   const gen = generateModuleJs(m, opts);
@@ -1908,6 +1826,8 @@ export function compileModuleJs(
   ) => Record<string, (...a: CpuValue[]) => CpuValue>;
 
   const runtime = createCodegenRuntime(opts);
+  const host = hostRun(m, opts?.externs, 'compileModuleJs(module');
+  runtime.host = host;
 
   const jsFns = factory(runtime);
   const structs = new Map(mv.structs.map((s) => [s.name, s]));
@@ -1942,6 +1862,7 @@ export function compileModuleJs(
       };
     }
   }
+  fns = guardEntries(fns, host);
   return {
     fns,
     setBinding: (name, value) => {
@@ -1954,7 +1875,8 @@ export function compileModuleJs(
     // The bindings are the runtime's own table either way, so arrays are shared.
     dispatch: (entry, workgroups) => {
       if (needsLockstep(mv, entry, interpreted))
-        return dispatchCompute(m, entry, workgroups, runtime.bindings, opts);
+        return dispatchCompute(m, entry, workgroups, runtime.bindings, { ...opts, host });
+      host?.check(entry);
       const decl = mv.funcs.find((f) => f.name === entry)!;
       const run = fns[entry]!;
       const selectedShape = resolveWorkgroupShape(

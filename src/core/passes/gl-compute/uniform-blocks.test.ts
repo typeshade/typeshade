@@ -34,6 +34,16 @@ describe('the block of a bare uniform of a WebGL2 pass program (#2103)', () => {
     expect(identifiers(p.vertex).filter((i) => i.includes('__'))).toEqual([]);
   });
 
+  it.each([
+    ['é', 'ts_PhU_ue9'],
+    ['$u', 'ts_PhU_u'],
+  ])('%s, which GLSL cannot spell, gets a block and the compile ends (#3249)', (name, block) => {
+    const p = program([name]);
+    expect(p.uniforms.map((u) => [u.name, u.block])).toEqual([[name, block]]);
+    expect(p.vertex).toContain(`uniform ${block} {`);
+    expect(p.vertex).not.toMatch(/[^\x00-\x7F]/u);
+  });
+
   it('two names that would give one block name get two', () => {
     const p = program(['x', '_x', '__x']);
     const blocks = p.uniforms.map((u) => u.block);

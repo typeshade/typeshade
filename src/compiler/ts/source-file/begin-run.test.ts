@@ -199,6 +199,59 @@ describe('a method held as a value lowers the same in each run of one text', () 
   });
 });
 
+const WRITTEN = '/p/writes.shade.ts';
+const WRITES_ELSEWHERE = '/p/writes-elsewhere.shade.ts';
+const WRITES_TEXT = `"use typeshade";
+class Cell { v: f32 = 0.; tick(): void { this.v += 1.; } }
+class Slow extends Cell { override tick(): void { this.v += 3.; } }
+class K { go(q: array<Cell, 2>, f: (c: Cell) => void): void { q.forEach(f); } }
+function set(c: Cell): void { c.v += 2.; }
+export function h(x: f32): f32 {
+  const q: array<Cell, 2> = [new Cell(), new Cell()];
+  let p = new Cell();
+  p.v = x;
+  p = new Cell();
+  p.tick();
+  const s = new Slow();
+  s.tick();
+  new K().go(q, set);
+  return q[0].v * 100. + q[1].v * 10. + p.v + s.v;
+}
+`;
+const LOST_TEXT = WRITES_TEXT.replace('q.forEach(f); }', 'q.forEach(f); q[0].v = 5.; }');
+
+describe('the writes of a caller’s object are read the same in each run of one text', () => {
+  for (const [name, text, codes] of [
+    ['accepted', WRITES_TEXT, []],
+    ['refused', LOST_TEXT, ['TS8018']],
+  ] as const) {
+    it(`${name}, while the editor holds the file, compile after compile`, () => {
+      const alone = compile(text, { fileName: WRITES_ELSEWHERE });
+      const said = alone.diagnostics.map((d) => [String(d.code), d.message]);
+      expect([...new Set(said.map(([code]) => code))]).toEqual([...codes]);
+      if (codes.length === 0) expect(alone.eval('h', [5])).toBe(224);
+      const service = createTypeshadeLanguageService();
+      service.openDocument(WRITTEN, text);
+      const shown = (): string[][] =>
+        service.getDiagnostics(WRITTEN).map((d) => [String(d.code), d.message]);
+      try {
+        expect(shown()).toEqual(said);
+        for (const again of [1, 2]) {
+          const held = compile(text, { fileName: WRITTEN });
+          expect([again, held.diagnostics.map((d) => [String(d.code), d.message])]).toEqual([
+            again,
+            said,
+          ]);
+          expect(held.wgsl).toBe(alone.wgsl);
+        }
+        expect(shown()).toEqual(said);
+      } finally {
+        service.closeDocument(WRITTEN);
+      }
+    });
+  }
+});
+
 const INTEGER = '/p/integer.shade.ts';
 const INTEGER_ELSEWHERE = '/p/integer-elsewhere.shade.ts';
 const FLAG_READ = (written: string): string => `"use typeshade";
@@ -300,6 +353,54 @@ describe('the names of a refused recursion are those of the compiled text', () =
       expect(shown()).toEqual([['TS8031', WRITES('all')]]);
     } finally {
       service.closeDocument(SHOWN);
+    }
+  });
+});
+
+describe('a class that a narrowing loses reads the same in each run of one text', () => {
+  const LOST = '/p/lost.shade.ts';
+  const CLASSES = `"use typeshade";
+class B { v: f32 = 1.; q(): f32 { return 1.; } }
+class C extends B { q(): f32 { return 7.; } }
+class D extends C { q(): f32 { return 70.; } }
+function g(c: C): f32 { return c.q(); }
+function f(b: B): f32 { if (b instanceof C) { return g(b); } return b.q(); }
+`;
+
+  it('gives the text of a fresh compile while the editor holds the file', () => {
+    const program = `${CLASSES}export function t(): f32 { return f(new D()); }\n`;
+    const text = (fileName: string): string | undefined => {
+      const { diagnostics, wgsl } = compile(program, { fileName });
+      expect(diagnostics.filter((d) => d.category === 'error')).toEqual([]);
+      return wgsl;
+    };
+    const fresh = text(ELSEWHERE);
+    const service = createTypeshadeLanguageService();
+    service.openDocument(LOST, program);
+    try {
+      expect(service.getDiagnostics(LOST)).toEqual([]);
+      expect(text(LOST)).toBe(fresh);
+      expect(text(LOST)).toBe(fresh);
+      expect(service.getDiagnostics(LOST)).toEqual([]);
+    } finally {
+      service.closeDocument(LOST);
+    }
+  });
+
+  it('says the refusal of a bound class once, compile after compile', () => {
+    const bound = `${CLASSES}declare const s: storage<array<C>, "read">;
+export function k(b: B): f32 { return f(new D()) + s[0].v + g(s[0]); }
+@fragment export function fs(uv: location<0, vec2>): vec4 { return vec4(k(new B()), 0., 0., 1.); }
+`;
+    const want = codesOf(ELSEWHERE, bound);
+    expect(want.map(([code]) => code)).toEqual(['TS8002']);
+    const service = createTypeshadeLanguageService();
+    service.openDocument(LOST, bound);
+    try {
+      expect(codesOf(LOST, bound)).toEqual(want);
+      expect(codesOf(LOST, bound)).toEqual(want);
+    } finally {
+      service.closeDocument(LOST);
     }
   });
 });

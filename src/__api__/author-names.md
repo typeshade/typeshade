@@ -116,6 +116,7 @@ dpdyCoarse
 dpdyFine
 exp
 exp2
+extern
 extractBits
 f32
 f32Tag
@@ -289,7 +290,6 @@ vec4f
 vec4f64
 vec4i
 vec4u
-vec64Tag
 vecTag
 vertex
 workgroup

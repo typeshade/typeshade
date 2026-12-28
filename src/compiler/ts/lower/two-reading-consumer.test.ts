@@ -142,7 +142,7 @@ describe('a second sentence for one mistake is not added (change 0202)', () => {
   });
 
   it('names no edit over a value of a type parameter, which the editor would refuse', () => {
-    const top = 'function w<T>(x: T): f32 { return f32(x); }\n';
+    const top = 'function w<T extends number>(x: T): f32 { return f32(x); }\n';
     bothRefuse(
       program(`let h = ${T};\n  return w(h);`, 'f32', top),
       'TS8003',

@@ -8,6 +8,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { pushDiag } from '../lower/class-methods/push-diag.js';
 import { tagEligible } from './eligible.js';
 import { tagTest } from './convert.js';
+import { classTested } from './lost-classes.js';
 import { isTaggedBase, wantTag } from './state.js';
 import { unionInstanceOf } from '../union/instance.js';
 
@@ -26,6 +27,7 @@ export function lowerTypeTest(
     if (held !== undefined) return held;
     if (tested !== undefined && value?.type.kind === 'struct') {
       const base = value.type.name;
+      classTested(tested.name, sourceFile, scope);
       if (
         isTaggedBase(sourceFile, base) &&
         (base === tested.name ||

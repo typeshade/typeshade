@@ -6,7 +6,7 @@ import {
   isPrefixUnaryExpression,
   isVariableDeclaration,
 } from 'typescript/ast/is';
-import { isUnionType } from 'typescript/sync';
+import { isUnionType, TypeFlags } from 'typescript/sync';
 import type { Checker, Type } from 'typescript/sync';
 import { ERASING_OPERATORS, ERASING_UNARY_OPERATORS } from '../projection/erasing-operators.js';
 import { GPU_BRAND_TAG_NAMES } from './gpu-tables.js';
@@ -56,6 +56,14 @@ export function gpuShapeKeysOfType(
       for (const constituent of candidate.getTypes()) collect(constituent);
       return;
     }
+    const bound =
+      (candidate.flags & TypeFlags.Conditional) !== 0
+        ? checker.getBaseConstraintOfType(candidate)
+        : undefined;
+    if (bound !== undefined) {
+      collect(bound);
+      return;
+    }
     for (const property of candidate.getProperties()) {
       const tag = UNIQUE_SYMBOL_PROPERTY.exec(property.name)?.[1];
       if (tag === undefined || !GPU_BRAND_TAG_NAMES.has(tag)) continue;
@@ -88,13 +96,11 @@ function gpuOperationShape(
   return left;
 }
 
-const VECTOR_SHAPE = /^(?:vecTag:readonly \["(\w+)", (\d)\]|vec64Tag:(\d))$/;
+const VECTOR_SHAPE = /^vecTag:readonly \["(\w+)", (\d)\]$/;
 
 export function vectorOfShape(shape: string): { elem: string; width: number } | undefined {
   const match = VECTOR_SHAPE.exec(shape);
-  return match === null
-    ? undefined
-    : { elem: match[1] ?? 'f64', width: Number(match[2] ?? match[3]) };
+  return match === null ? undefined : { elem: match[1]!, width: Number(match[2]) };
 }
 
 function comparisonShape(shape: string): string | undefined {

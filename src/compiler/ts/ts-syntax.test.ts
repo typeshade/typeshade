@@ -262,8 +262,7 @@ describe('a float operand of & | ^', () => {
     expect(refusal('export function k(a: f64, b: f64): f64 {\n  return a & b;\n}')).toEqual({
       code: 'TS8003',
       message:
-        'Bitwise "&" needs i32 or u32 operands, got f64. Narrow and convert first, e.g. ' +
-        'u32(f32(a)) & u32(f32(b)).',
+        'Bitwise "&" needs i32 or u32 operands, got f64. Convert first, e.g. u32(a) & u32(b).',
       at: 'a & b',
     });
     expect(
@@ -271,8 +270,8 @@ describe('a float operand of & | ^', () => {
     ).toEqual({
       code: 'TS8003',
       message:
-        'Bitwise "^" needs i32 or u32 operands, got vec3f64. Narrow and convert first, e.g. ' +
-        'vec3u(vec3(a)) ^ vec3u(vec3(b)).',
+        'Bitwise "^" needs i32 or u32 operands, got vec3f64. Convert first, e.g. ' +
+        'vec3u(a) ^ vec3u(b).',
       at: 'a ^ b',
     });
   });
@@ -300,10 +299,10 @@ describe('a float operand of & | ^', () => {
         return vec3u(a) | vec3u(b);
       }
       export function double(a: f64, b: f64): u32 {
-        return u32(f32(a)) & u32(f32(b));
+        return u32(a) & u32(b);
       }
       export function doubleLanes(a: vec3f64, b: vec3f64): vec3u {
-        return vec3u(vec3(a)) ^ vec3u(vec3(b));
+        return vec3u(a) ^ vec3u(b);
       }
       export function control(a: u32, b: u32): u32 {
         return a & b;
@@ -313,7 +312,8 @@ describe('a float operand of & | ^', () => {
       'return (u32(a) & u32(b));',
       'return (bitcast<u32>(a) & bitcast<u32>(b));',
       'return (vec3<u32>(a) | vec3<u32>(b));',
-      'return (u32(df64_narrow(a)) & u32(df64_narrow(b)));',
+      'return (df64_toU32(a, _fp64_g) & df64_toU32(b, _fp64_g));',
+      'return (df64_v3_toU32(a, _fp64_g) ^ df64_v3_toU32(b, _fp64_g));',
       'return (a & b);',
     ]) {
       expect(c.wgsl).toContain(line);
@@ -331,7 +331,7 @@ describe('a float operand of & | ^', () => {
         [4, 4, 4],
       ]),
     ).toEqual([1 | 4, 2 | 4, 3 | 4]);
-    expect(c.eval('double', [12, 10])).toBe(12 & 10);
+    expect(c.eval('double', [16777217, 4294967295])).toBe(16777217);
     expect(
       c.eval('doubleLanes', [
         [1, 2, 3],

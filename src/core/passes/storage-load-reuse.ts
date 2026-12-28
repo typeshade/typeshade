@@ -2,7 +2,7 @@
 // bindings are never assumed disjoint, even when their names or indices differ.
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js';
-import { bodyHasEffectfulCall, fnWrites } from './effects.js';
+import { bodyHasStoringCall, fnWrites } from './effects.js';
 import { entryFieldNames } from './fresh-names.js';
 import {
   bodyHasRaw,
@@ -87,7 +87,7 @@ export function storageLoadReuse(m: ModuleDecl): ModuleDecl {
     let budget = 32;
     const hoistLoop = (loop: Extract<Stmt, { s: 'for' }>): Stmt[] => {
       const proof = analyzeLoop(loop, 64);
-      if (!proof || proof.seq.length < 2 || bodyHasEffectfulCall([loop], writes)) return [loop];
+      if (!proof || proof.seq.length < 2 || bodyHasStoringCall([loop], writes)) return [loop];
       const changed = new Set<string>();
       collectMutatedRoots([loop], changed, writes);
       if ([...changed].some((n) => !owned.has(n))) return [loop];
@@ -139,7 +139,7 @@ export function storageLoadReuse(m: ModuleDecl): ModuleDecl {
             });
           continue;
         }
-        if (bodyHasEffectfulCall([s], writes) || s.s === 'placeholder') {
+        if (bodyHasStoringCall([s], writes) || s.s === 'placeholder') {
           live.clear();
           out.push(s);
           continue;

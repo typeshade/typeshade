@@ -30,6 +30,12 @@ function picked(i: u32, fromXs: bool): f32 { return fromXs ? xs[i] + vs4[i].y : 
 @compute([4, 1, 1]) export function b(g: builtin<"global_invocation_id">): void {
   out[g.x] = picked(g.x, false) + 1.0;
 }
+@compute([4, 1, 1]) export function c(g: builtin<"global_invocation_id">): void {
+  let u = 0.;
+  if (xs[g.x] > params.scale) { u = 1.; }
+  for (let i: i32 = 0; i < i32(xs[0] * params.scale) + 12; i++) { u = u + 1.; }
+  out[g.x] = f32(g.x) * 3.0;
+}
 `;
 
 const FRAGMENT = `"use typeshade";
@@ -132,11 +138,14 @@ describe('the CPU tier runs an entry whose emitted program drops a read (#1337)'
     const m = await load(COMPUTE);
     const a = m.a as (b: unknown, n: number) => Promise<void>;
     const b = m.b as (b: unknown, n: number) => Promise<void>;
+    const c = m.c as (b: unknown, n: number) => Promise<void>;
     const out = new Float32Array(4);
     await a({ out }, 1);
     expect([...out]).toEqual([0, 2, 4, 6]);
     await b({ out }, 1);
     expect([...out]).toEqual([1, 2, 3, 4]);
+    await c({ out }, 1);
+    expect([...out]).toEqual([0, 3, 6, 9]);
   });
 
   it('draws a fragment entry with a dead storage and uniform read through the host face', async () => {
@@ -163,8 +172,8 @@ describe('the CPU tier runs an entry whose emitted program drops a read (#1337)'
       const pack = packed(COMPUTE, level);
       const rt = cpuRuntime() as unknown as RuntimeImpl;
       const program = rt.load(pack);
-      const want: Record<string, number[]> = { a: [0, 2, 4, 6], b: [1, 2, 3, 4] };
-      for (const entry of ['a', 'b']) {
+      const want: Record<string, number[]> = { a: [0, 2, 4, 6], b: [1, 2, 3, 4], c: [0, 3, 6, 9] };
+      for (const entry of ['a', 'b', 'c']) {
         const pipeline = await program.compute(entry);
         const out = rt.rhi.createBuffer({ size: 16, usage: ['storage', 'copy-src'] });
         const values: Record<string, unknown> = { out };
@@ -181,6 +190,7 @@ describe('the CPU tier runs an entry whose emitted program drops a read (#1337)'
       if (level === 'O2') {
         expect(bound(pack, 'a')).toEqual(['out']);
         expect(bound(pack, 'b')).toEqual(['out']);
+        expect(bound(pack, 'c')).toEqual(['out']);
       }
       rt.destroy();
     });

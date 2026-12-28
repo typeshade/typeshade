@@ -128,8 +128,9 @@ export function f(x: f32): f32 {
       `${POINT}export function f(ps: array<P, 2>): f32 { return f32(ps.map((e) => { e.v = 2.; return e.v; }).length); }`,
       'TS8018',
       'Cannot write through parameter "e": this kind of function does not take the ' +
-        "caller's object yet (change 0142, stage 2). A function of the file or of a namespace " +
-        'does: move the write there, or return the new value.',
+        "caller's object yet (change 0142, stage 2). Write this function as a function of the " +
+        "file or of a namespace with no type parameter, which takes the caller's object, or " +
+        'return the new value.',
     );
     bothRefuse(
       `"use typeshade";\nexport function f(xs: array<f32, 2>): f32 { return f32(xs.map((e) => { const k: i32 = e; return e; }).length); }`,

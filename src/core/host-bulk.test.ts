@@ -285,20 +285,17 @@ describe('the layouts the bulk copy does not take keep the element path', () => 
     expect(Array.from(back)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
-  it('an f64 array splits each value into its two f32 planes', () => {
+  it('an f64 array splits each value into its two f32 parts, one past the f32 range into an infinity', () => {
     const host = new Float64Array([0.1, -2.5, 1e300]);
     const dv = new DataView(new ArrayBuffer(host.length * 8));
     pack(dv, 0, F64, host, '');
-    for (let i = 0; i < host.length; i++) {
-      const hi = Math.fround(host[i]!);
-      expect(dv.getFloat32(i * 8, true)).toBe(hi);
-      expect(dv.getFloat32(i * 8 + 4, true)).toBe(Math.fround(host[i]! - hi));
-    }
+    const near = Math.fround(0.1);
+    const left = Math.fround(0.1 - near);
+    const words = Array.from({ length: host.length * 2 }, (_, i) => dv.getFloat32(i * 4, true));
+    expect(words).toEqual([near, left, -2.5, 0, Infinity, 0]);
     const back = new Float64Array(host.length);
     readInto(dv, 0, F64, back);
-    expect(Array.from(back)).toEqual(
-      Array.from(host, (x) => Math.fround(x) + Math.fround(x - Math.fround(x))),
-    );
+    expect(Array.from(back)).toEqual([near + left, -2.5, Infinity]);
   });
 });
 

@@ -40,7 +40,8 @@ describe('X-GIS #923 — specialization constants (WGSL override ↔ GLSL #defin
   it('GLSL emits a #ifndef/#define default seam and keeps the guarded branch', () => {
     const glsl = emitGlslModule(m);
     expect(glsl).toContain('#ifndef quality\n#define quality 1.0\n#endif');
-    expect(glsl).toContain('if ((quality > 1.0)) {');
+    expect(glsl).toContain('const highp float ov_quality_ = quality;\n#undef quality\n');
+    expect(glsl).toContain('if ((ov_quality_ > 1.0)) {');
     // no WGSL `override` keyword leaks into GLSL
     expect(glsl).not.toContain('override ');
   });
@@ -115,7 +116,7 @@ describe('X-GIS #923 — specialization constants (WGSL override ↔ GLSL #defin
       );
     }
     // the override-guarded branch survives into the specialized variant (the driver DCEs it)
-    expect(specialized).toContain('if ((quality > 1.0)) {');
+    expect(specialized).toContain('if ((ov_quality_ > 1.0)) {');
 
     // the DEFAULT emit (no host values) still standalone-compiles via the `#ifndef` guard.
     const base = emitGlslModule(m);

@@ -81,8 +81,9 @@ describe('determinant and transpose', () => {
     refuses('const a = determinant(mat2x3())', 2769, 'TS8036');
   });
 
-  it('refuse the determinant of a matrix of doubles', () => {
-    refuses('let m: mat3<f64>\n const a = determinant(m)', 2769, 'TS8036');
+  it('take the determinant of a matrix of doubles as an f64', () => {
+    takes('const m = mat3<f64>()\n const a = determinant(m)');
+    expect(hoverAt('const a = determinant(mat3<f64>())', 'a =')).toContain('const a: f64');
   });
 
   it('turn a non-square matrix into the one of swapped dimensions', () => {
@@ -99,9 +100,8 @@ describe('the scalar casts', () => {
     );
   });
 
-  it('give a double no bool and no zero value', () => {
-    refuses('const a = f64(true)', 2345, 'TS8003');
-    refuses('const a = f64()', 2554, 'TS8019');
+  it('give a double a bool and the zero value too', () => {
+    takes('const a = f64(true)\n const b = f64()');
   });
 
   it('declare f32 as a cast only, never as a math function', () => {
@@ -131,9 +131,8 @@ describe('the free math signatures', () => {
     );
   });
 
-  it('refuse a vector of doubles in a builtin the pass has no body for', () => {
-    refuses(`${F64_VECTOR}const b = tan(a)`, 2769, 'TS8036');
-    refuses(`${F64_VECTOR}const b = sqrt(a)`, 2769, 'TS8036');
+  it('take a vector of doubles in the builtins that only an f32 vector took', () => {
+    takes(`${F64_VECTOR}const b = tan(a)\n const c = sqrt(a)`);
   });
 
   it('splat a scalar beside a vector in min and max', () => {

@@ -138,10 +138,10 @@ describe('grad reverse: the record of a branch inside a loop', () => {
 });
 
 describe('grad reverse: a call a loop would repeat', () => {
-  it('a function that writes a module variable is refused inside a loop', () => {
-    const m = moduleOf(`let counter: f32 = 0.;
+  it('a function that writes a buffer is refused inside a loop', () => {
+    const m = moduleOf(`declare const counter: storage<array<f32>, "read_write">;
 function bump(): void {
-  counter += 1.;
+  counter[0] += 1.;
 }
 export function f(x: f32, k: f32): f32 {
   let acc: f32 = 0.;
@@ -152,7 +152,7 @@ export function f(x: f32, k: f32): f32 {
   return acc;
 }`);
     expect(refusalOf(() => grad(m, 'f', ['k'], { mode: 'reverse' }))).toContain(
-      'which writes a module variable or a binding',
+      'which writes "counter", and the write would repeat',
     );
   });
 });

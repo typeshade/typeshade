@@ -21,6 +21,7 @@ import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import { boolT, u32T, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
+import { indexesOf, isPlace } from '../../place-chain.js';
 import { irNameOf } from '../../context.js';
 import type { CountedLoop } from '../../loop-bound/counted-for.js';
 import { withSpan } from '../../span.js';
@@ -29,12 +30,15 @@ import { pushDiag } from '../push-diag.js';
 import { lowerBody } from './body.js';
 import { objectWrites } from '../../object-reference/written.js';
 import { arrayLengthOf } from '../expression-prop.js';
+import { lengthIsKnown } from '../../array-size.js';
+import { fixedLengthOf } from '../fixed-length.js';
 import { holdIndexesOnce } from '../second-name.js';
 import { defineLoopElement } from '../for-of-element.js';
 import { isCodeSignature } from '../../syntax/code-signature.js';
 import { isNewObject } from '../../new-object.js';
 import { bare, rootOf } from '../../object-reference/places.js';
 import { writeRules } from '../../binding-model.js';
+import { Reader } from '../../source-types.js';
 
 export function lowerForOf(
   node: ForOfStatement,
@@ -83,7 +87,7 @@ export function lowerForOf(
     );
     return undefined;
   }
-  if (!isPlace(array)) {
+  if (!isNamedPlace(array)) {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -107,7 +111,7 @@ export function lowerForOf(
     return undefined;
   }
   const iterated = copiesItsArray(node.expression, fixed, sourceFile, scope)
-    ? scope.hoistTemp('_copy', fixed)
+    ? scope.hoistTemp('_copy', fixed, node.expression)
     : fixed;
   return lowerForOfOver(
     node,
@@ -154,9 +158,8 @@ function lowerForOfOver(
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
   const length =
-    array.type.size !== undefined
-      ? ({ op: 'lit', type: u32T, value: array.type.size } as const)
-      : arrayLengthOf(array, node.expression, sourceFile, scope, diagnostics);
+    fixedLengthOf(array.type, 'u32', scope) ??
+    arrayLengthOf(array, node.expression, sourceFile, scope, diagnostics);
   if (!length) return undefined;
   const elemType = array.type.elem;
   const mutable = (list.flags & NodeFlags.Let) !== 0;
@@ -184,11 +187,12 @@ function lowerForOfOver(
       mutable,
     });
     const read: Expr = { op: 'index', type: elemType, base: array, idx: i };
-    const through = objectWrites(decl.name.text, node.statement, sourceFile, node);
+    const through = objectWrites(decl.name.text, decl, node.statement, sourceFile);
     const inner = optionalInner(elemType);
     const held = inner ?? elemType;
     const object = held.kind === 'struct' || held.kind === 'array';
-    const names = object && inner === undefined && isPlace(array) && !through.whole;
+    const names =
+      object && inner === undefined && isNamedPlace(array) && through.wholeAt.length === 0;
     const arrayRoot = ((): string | undefined => {
       let at = array as Expr;
       while (at.op === 'member' || at.op === 'index') at = at.base;
@@ -197,9 +201,14 @@ function lowerForOfOver(
     if (
       object &&
       inner !== undefined &&
-      (through.member ||
+      (through.members.length > 0 ||
         (arrayRoot !== undefined &&
-          objectWrites(arrayRoot, node.statement, sourceFile, node).member))
+          objectWrites(
+            arrayRoot,
+            new Reader(sourceFile).declOf(arrayRoot, node),
+            node.statement,
+            sourceFile,
+          ).members.length > 0))
     ) {
       pushDiag(
         diagnostics,
@@ -252,9 +261,7 @@ function lowerForOfOver(
         op: 'add',
         step: 1,
         start: 0,
-        ...(array.type.size !== undefined
-          ? { bound: array.type.size, trips: array.type.size }
-          : {}),
+        ...(lengthIsKnown(array.type) ? { bound: array.type.size, trips: array.type.size } : {}),
       },
     };
   } finally {
@@ -296,18 +303,5 @@ export function countedFact(loop: CountedLoop): NonNullable<(Stmt & { s: 'for' }
   };
 }
 
-function isPlace(e: Expr): boolean {
-  switch (e.op) {
-    case 'varref':
-    case 'param':
-    case 'constref':
-    case 'externref':
-      return true;
-    case 'member':
-      return isPlace(e.base);
-    case 'index':
-      return isPlace(e.base) && (isPlace(e.idx) || e.idx.op === 'lit');
-    default:
-      return false;
-  }
-}
+const isNamedPlace = (e: Expr): boolean =>
+  isPlace(e) && indexesOf(e).every((i) => i.op === 'lit' || isNamedPlace(i));

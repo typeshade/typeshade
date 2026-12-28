@@ -39,6 +39,16 @@ export const IMPORT_MISTAKES: readonly SameMistake[] = [
     reason: 'The same, where TypeScript suggests the named import the module does have.',
   },
   {
+    typescript: 1361,
+    typeshade: new Set(['TS8022']),
+    reason: 'A value read of a name the file imports with `import type` (Rule 3.9), on the name.',
+  },
+  {
+    typescript: 1362,
+    typeshade: new Set(['TS8022']),
+    reason: 'The same, where an `export type` on the way drops the value.',
+  },
+  {
     typescript: 2711,
     typeshade: new Set(['TS8072']),
     reason:

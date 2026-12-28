@@ -1,17 +1,11 @@
 // Cache a small read-only storage slice reused by an outer fixed-count loop.
 // Unroll only the inner loop that exposes the reuse, keeping arithmetic order.
 // No storage access declaration changes: even different bindings may alias, so
-// any write to a non-local root, barrier or effectful call rejects the loop.
+// any write to a non-local root, barrier or call that stores rejects the loop.
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/index.js';
 import { freshTemp, namesVisibleIn, tempCounter } from '../fresh-names.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../ir/visit.js';
-import {
-  bodyHasEffectfulCall,
-  fnReads,
-  fnWrites,
-  type FnReads,
-  type FnWrites,
-} from '../effects.js';
+import { bodyHasStoringCall, fnReads, fnWrites, type FnReads, type FnWrites } from '../effects.js';
 import {
   bodyHasRaw,
   collectLocals,
@@ -59,7 +53,7 @@ function reuseInFunction(
       )
     )
       return undefined;
-    if (bodyHasEffectfulCall([outer], writes)) return undefined;
+    if (bodyHasStoringCall([outer], writes)) return undefined;
     const mutated = new Set<string>(),
       declared = new Set<string>();
     collectMutatedRoots(outer.body, mutated, writes);

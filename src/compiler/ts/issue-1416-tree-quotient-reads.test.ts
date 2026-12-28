@@ -76,7 +76,7 @@ describe('a D-b quotient of a tree whose two readings differ (issue 1416, D2)', 
     bothRefuse(
       program('i32', `${A}return b / 7 > ii ? 1 : 0;`),
       'TS8003',
-      division('b', 'b / 7', 'Write "i32(b) / 7" for the integer division.'),
+      division('b', 'b / 7', NO_WRAP),
     );
   });
 

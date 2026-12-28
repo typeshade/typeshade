@@ -9,6 +9,23 @@ export const TYPED_BIT_BUILTINS: ReadonlySet<string> = new Set([
   'insertBits',
 ]);
 
+export const BIT_COUNTS: Readonly<Record<string, (x: number) => number>> = {
+  countOneBits: (x) => {
+    let u = x >>> 0;
+    let c = 0;
+    while (u !== 0) {
+      u &= u - 1;
+      c++;
+    }
+    return c;
+  },
+  countLeadingZeros: (x) => Math.clz32(x >>> 0),
+  countTrailingZeros: (x) => {
+    const u = x >>> 0;
+    return u === 0 ? 32 : 31 - Math.clz32(u & -u);
+  },
+};
+
 const asKind = (v: number, kind: 'u32' | 'i32'): number => (kind === 'i32' ? v | 0 : v >>> 0);
 
 const bitOne = (fn: string, kind: 'u32' | 'i32', x: number, more: number[]): number => {

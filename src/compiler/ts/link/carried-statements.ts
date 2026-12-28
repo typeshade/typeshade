@@ -1,4 +1,4 @@
-import type { Statement } from 'typescript/ast';
+import type { Identifier, Statement } from 'typescript/ast';
 import {
   isExportAssignment,
   isExportDeclaration,
@@ -13,7 +13,7 @@ export interface CarryInputs {
   readonly aliasTarget: ProgramFile | undefined;
   readonly unitOfStatement: ReadonlyMap<Statement, Unit>;
   readonly kept: ReadonlySet<Unit>;
-  readonly dropped: ReadonlySet<Unit>;
+  readonly dropped: ReadonlySet<Identifier>;
 }
 
 export function carries(inputs: CarryInputs, f: ProgramFile, stmt: Statement): boolean {
@@ -28,5 +28,6 @@ export function carries(inputs: CarryInputs, f: ProgramFile, stmt: Statement): b
     return false;
   }
   const unit = inputs.unitOfStatement.get(stmt);
-  return unit === undefined || (inputs.kept.has(unit) && !inputs.dropped.has(unit));
+  if (unit === undefined) return true;
+  return inputs.kept.has(unit) && !unit.names.every((id) => inputs.dropped.has(id));
 }

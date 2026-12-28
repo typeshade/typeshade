@@ -17,6 +17,7 @@ import {
 import type { BindingDecl, StructDecl } from '../../core/ir/nodes.js';
 import { structT } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
+import { writtenName } from './written-context.js';
 import { mapTsTypeToShaderType, HANDLE_TYPE_NAMES, writesRefusedType } from './type-map.js';
 import { atomicWithin } from './lower/atomics.js';
 import { inferredStorageAccess } from './storage-access.js';
@@ -24,6 +25,7 @@ import { recordDeclaration, type DeclaredSymbolSink } from './symbols.js';
 import { authorTypeText, recordRecoveredBinding } from './context.js';
 import { refuseOptionalAt, type StructLookup } from './optional.js';
 import { isOverrideType } from './overrides.js';
+import { isExternType } from './host-functions/global-declaration.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { exportedByList } from './host-resource.js';
@@ -31,6 +33,7 @@ import { checkHostShareable } from './bindings/host-shareable.js';
 import { readStorageAccess, type StorageBufferAccess } from './bindings/storage-access-mode.js';
 import { unwrapGroup } from './bindings/group-type.js';
 import { diag } from './bindings/diag.js';
+import { OWN_NUMBERING, slotCounter, type SlotNumbering } from './bindings/numbering.js';
 import { fromCall } from './bindings/from-call.js';
 import { refuseJaggedArray } from './bindings/jagged-array.js';
 import { refuseReservedFields } from './bindings/reserved-fields.js';
@@ -49,18 +52,19 @@ export function collectBindings(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   symbols?: DeclaredSymbolSink,
-  firstBinding = 0,
+  numbering: SlotNumbering = OWN_NUMBERING,
   structs: readonly StructDecl[] = [],
 ): BindingDecl[] {
   const out: BindingDecl[] = [];
   const byName = new Map(structs.map((s) => [s.name, s]));
   structsHere = (n) => byName.get(n);
-  const next = new Map<number, number>();
-  const nextIn = (group: number): number => next.get(group) ?? firstBinding;
+  const counter = slotCounter(numbering);
+  const { nextIn } = counter;
   const listed = exportedByList(sourceFile);
   const exported = new Map<BindingDecl, string>();
   for (const stmt of sourceFile.statements) {
     if (!isVariableStatement(stmt)) continue;
+    counter.countReservedUpTo(stmt.getStart(sourceFile));
     const isConst = (stmt.declarationList.flags & NodeFlags.Const) !== 0;
     const isLet = (stmt.declarationList.flags & NodeFlags.Let) !== 0;
     if (!isConst && !isLet) continue;
@@ -89,11 +93,11 @@ export function collectBindings(
             type: b.type,
             mutable: b.access === 'read_write',
           });
-          next.set(b.group, Math.max(nextIn(b.group), b.binding + 1));
+          counter.take(decl, b.group, b.binding);
         }
         continue;
       }
-      if (isOverrideType(decl.type)) continue;
+      if (isOverrideType(decl.type) || isExternType(decl.type)) continue;
       if (decl.type?.kind === SyntaxKind.TypeOperator) {
         const op = decl.type as TypeOperatorNode;
         if (op.operator === SyntaxKind.UniqueKeyword) continue;
@@ -111,6 +115,19 @@ export function collectBindings(
               TS_CODES.UNKNOWN_TYPE,
             ),
           );
+          continue;
+        }
+        if (isExternType(type)) {
+          diagnostics.push(
+            makeDiagnostic(
+              sourceFile,
+              decl.type,
+              "group<G, T> does not mark a global of the host's text. It has no bind group: " +
+                `write "declare const ${writtenName(decl.name)}: ${type.getText(sourceFile)}".`,
+              TS_CODES.UNKNOWN_TYPE,
+            ),
+          );
+          recordRecoveredBinding(sourceFile, decl.name.text);
           continue;
         }
         const group = grouped?.group ?? 0;
@@ -135,7 +152,7 @@ export function collectBindings(
             type: b.type,
             mutable: b.access === 'read_write',
           });
-          next.set(b.group, Math.max(nextIn(b.group), b.binding + 1));
+          counter.take(decl, b.group, b.binding);
         }
       }
     }
@@ -199,7 +216,7 @@ function fromType(
       diag(
         sourceFile,
         type,
-        `declare "${name}" must be uniform<T>, storage<T>, a texture, a sampler or override<T>.`,
+        `declare "${name}" must be uniform<T>, storage<T>, a texture, a sampler, override<T> or extern<T>.`,
       ),
     );
     return undefined;
@@ -221,7 +238,7 @@ function fromType(
       diag(
         sourceFile,
         type,
-        `declare "${name}" must be uniform<T>, storage<T>, a texture, a sampler or override<T>.`,
+        `declare "${name}" must be uniform<T>, storage<T>, a texture, a sampler, override<T> or extern<T>.`,
       ),
     );
     return undefined;

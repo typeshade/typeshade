@@ -114,6 +114,7 @@ const regroup = (plan: Plan, groups: readonly SettledGroup[]): SettledPlan => ({
 });
 
 export interface Strategy<R> {
+  prepare?(calls: readonly RecordedCall[], owner: CallOwner): Promise<void> | undefined;
   settle(
     calls: readonly RecordedCall[],
     checked: readonly (CheckedCall | CheckedEntry)[],
@@ -158,6 +159,8 @@ export async function execute<R>(
   const results: unknown[] = [];
   for (const s of scratch) s.phase = 'running';
   try {
+    const preparing = strategy.prepare?.(calls, owner);
+    if (preparing !== undefined) await preparing;
     const checked = calls.map((c) =>
       c.kind === 'kernel'
         ? checkCall(c.cpu, c.k, c.argc, c.args)

@@ -1,7 +1,7 @@
 import type { ModuleDecl } from '../ir/index.js';
 import { stageOf } from '../ir/index.js';
 import { type EmitFragment } from '../fragment.js';
-import { applyTextPlugins } from '../emit.js';
+import { applyTextPlugins } from '../emit/plugins.js';
 import { glslEs300Backend } from './glsl/backend.js';
 import type { GlslEmitOptions } from './glsl/options.js';
 import { glslEntryNames, type GlslEntryNames } from './glsl/entry-names.js';
@@ -116,15 +116,16 @@ export function emitGlslEntries(
  *  whole-module form is for modules without entries and for inspecting output.
  *
  *  The source is assembled in this order: `#version 300 es`, any `#extension` directive a
- *  declared capability needs, the precision lines, a `#define` per override, plain structs,
+ *  declared capability needs, the precision lines, a `#define` per override with the constant
+ *  that holds its value and an `#undef`, plain structs,
  *  consts and module variables, `layout(std140) uniform` blocks and sampler uniforms, helper functions, then the
  *  entry: its `in`/`out` varyings, a `<name>_impl` function where the body cannot be
  *  inlined into `main()`, and `main()` itself. A `uniform` struct binding becomes a std140
  *  block whose byte offsets are the ones {@link wgslLayout} reports, so a host packs one
  *  buffer for both backends. A `storage` binding, which WebGL2 cannot express, is read from
- *  a data texture instead: `array<f32>`, `array<u32>`, `array<i32>`, `array<vecN<f32>>` and
- *  arrays of structs with `f32`, `u32` and `vecN<f32>` fields are supported, and `data[i]`
- *  becomes a `texelFetch` at `(i % width, i / width)` in a `sampler2D` (`R32F`),
+ *  a data texture instead: arrays of a number, of an `f64`, of a vector of either and of a
+ *  struct with fields of `f32`, `u32`, `i32`, `f64` and vectors of floats work, and `data[i]`
+ *  becomes a `texelFetch` at `(i % width, i / width)` in a `highp sampler2D` (`R32F`),
  *  `usampler2D` (`R32UI`) or `isampler2D` (`R32I`) of the same name. A compute entry
  *  declared `portable: true` is emitted as a fragment pass; see
  *  {@link lowerComputeToFragment}.
@@ -196,6 +197,9 @@ export function emitGlslModule(
  *  `declares.entryPoints` either way, and they still decide the stage scope, so the
  *  fragment carries exactly the helpers, structs and bindings the stage's entry reaches.
  *
+ *  An override stays a `#define` for the rest of the host's program, so that several fragments
+ *  share one override. Its name must then be no other name of that program.
+ *
  *  Exported from `typeshade`.
  *
  *  @param m - the module to emit.
@@ -221,12 +225,12 @@ export function emitGlslFragment(
   const o = withPortableLowering(m, opts);
   const a = assembleGlsl(
     glslEs300Backend.modulePreamble?.(m) ?? '',
-    lowerForGlsl(m, o, false),
+    lowerForGlsl(m, o, 'host'),
     glslBindingNames(m),
     stage,
     o,
     undefined,
-    o?.entryPoints !== true,
+    { omitEntries: o?.entryPoints !== true },
   );
   return {
     source: applyTextPlugins(a.sections.join('\n') + '\n', o),

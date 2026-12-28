@@ -5,7 +5,7 @@ import { stageOf } from '../ir/index.js';
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { collectFnRefs } from '../ir/collect-refs.js';
-import { bodyHasEffectfulCall, fnWrites, inheritEffects } from './effects.js';
+import { bodyHasStoringCall, fnStores, fnWrites, inheritEffects } from './effects.js';
 import { bodyHasRaw, collectLocals, collectMutatedRoots } from './opt/expr-utils.js';
 import { mapStmt } from './opt/ir-transform.js';
 import { constProp } from './opt/const-prop.js';
@@ -178,8 +178,8 @@ export function specializeCalls(input: ModuleDecl): ModuleDecl {
             !callee ||
             !eligible(callee) ||
             e.args.length !== callee.params.length ||
-            bodyHasEffectfulCall(callee.body, writes) ||
-            (writes.get(callee.name)?.size ?? 0) > 0
+            bodyHasStoringCall(callee.body, writes) ||
+            fnStores(callee.name, writes)
           )
             return e;
           // Recursive call graphs are not candidates for specialization growth.
@@ -256,8 +256,8 @@ export function specializeCalls(input: ModuleDecl): ModuleDecl {
         !callee ||
         !eligible(callee) ||
         mutated.has(local) ||
-        bodyHasEffectfulCall(callee.body, writes) ||
-        (writes.get(callee.name)?.size ?? 0) > 0
+        bodyHasStoringCall(callee.body, writes) ||
+        fnStores(callee.name, writes)
       )
         continue;
       if (callee.ret.kind !== 'struct') continue;
