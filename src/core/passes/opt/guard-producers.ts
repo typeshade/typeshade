@@ -1,6 +1,8 @@
 import { stageOf, type Expr, type FuncDecl, type ModuleDecl, type Stmt } from '../../ir/index.js';
 import { eachStmtExpr } from '../../ir/visit.js';
-import { fnWrites, hostWrites, reachesHost, type FnWrites } from '../effects.js';
+import { fnWrites, type FnWrites } from '../effects.js';
+import { hostWrites } from '../effects/host-state.js';
+import { reachesHost } from '../host-calls.js';
 import { bodyHasRaw } from './dce.js';
 import { GUARD_PREFIX } from './guard-producers/guard-expr.js';
 import { guardOneChain, type ChainScope } from './guard-producers/one-chain.js';

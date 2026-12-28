@@ -13211,10 +13211,15 @@ const program = device.load(brick, { console: true }); // recorded, though the b
 | The word                 | The part                                  |
 | ------------------------ | ----------------------------------------- |
 | `array`, `arrayAs`       | `device.array()` and the free `array()`   |
+| `callKernel`, `callMadeKernel` | the same part, for the result of a kernel |
 | `fuse`                   | the recorder of `device.fuse()`           |
 | `generateMipmaps`        | `generateMipmaps()` of a texture or frame |
 | `write`                  | `write()` of a texture                    |
 | `indirect`               | a draw with `geometry.indirect`           |
+
+The host writes no `callKernel`: the generated code of a shader module, of `typeshade/algorithms`
+and of `typeshade/random` holds it where it calls a kernel function, whose result can be a `Buffer`. That generated code
+brings no other part.
 
 A page that computes the name, as in `device['fu' + 'se']`, holds no such word. The call is then a `TypeError`, and `device.fuse()` rejects with it:
 

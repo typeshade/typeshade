@@ -54,6 +54,8 @@ import type { CallOwner } from './owner.js';
 import { checkLimitValues } from './device-limits.js';
 import { automaticFp64Flavor } from './device-info.js';
 import { fuseSlot } from './fuse-scope.js';
+import { checkFp64Flavor } from './fp64-flavor-option.js';
+export { FP64_FLAVORS, checkFp64Flavor } from './fp64-flavor-option.js';
 import { kernelQueue, throwFailure } from './submission.js';
 import { readFence } from './gl-fence.js';
 import { setOwnField } from './own-field.js';
@@ -1081,9 +1083,6 @@ export function preferredTiers(): readonly Tier[] {
   return preferred;
 }
 
-/** The two flavors of the emulated double a call may run (`Fp64Flavor`, change 0073). */
-export const FP64_FLAVORS: readonly Fp64Flavor[] = ['float', 'integer'];
-
 let fp64Flavor: 'auto' | Fp64Flavor = 'auto';
 
 /** Resolve the default owner's setting against the GPU executing this call (change 0085).
@@ -1095,16 +1094,6 @@ export function configuredFp64Flavor(native?: object): Fp64Flavor {
       ? 'float'
       : automaticFp64Flavor('webgpu', device)
     : fp64Flavor;
-}
-
-/** `v` as a flavor of the emulated double, or the refusal `at` makes of a word that is not one.
- *  @throws `TypeError` naming the call and the three settings. */
-export function checkFp64Flavor(at: string, v: unknown): 'auto' | Fp64Flavor {
-  if (v !== 'auto' && !FP64_FLAVORS.includes(v as Fp64Flavor))
-    throw new TypeError(
-      `${at}: "${String(v)}" is not a flavor setting of the emulated double; the choices are 'auto', 'float' and 'integer'.`,
-    );
-  return v as 'auto' | Fp64Flavor;
 }
 
 /**

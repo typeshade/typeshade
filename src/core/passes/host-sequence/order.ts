@@ -1,13 +1,7 @@
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../../ir/index.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../ir/visit.js';
-import {
-  callReadsAny,
-  EFFECTFUL_INTRINSICS,
-  hostCallCount,
-  reachesHost,
-  type FnReads,
-  type FnWrites,
-} from '../effects.js';
+import { callReadsAny, EFFECTFUL_INTRINSICS, type FnReads, type FnWrites } from '../effects.js';
+import { hostCallCount, reachesHost } from '../host-calls.js';
 
 export interface Order {
   readonly writes: FnWrites;
