@@ -639,7 +639,7 @@ entry may also return nothing, which is what a program that only writes to stora
 | Static class as bind group | Extra ban list; emit `.d.ts` instead |
 | Per-decl binding numbers as the happy path | Host mismatch is silent on GPU |
 | JS `Array` / `filter` length change | IR + WGSL constraints |
-| A function held in a variable, returned, or chosen at run time | Accepted (Rules 8.17 and 8.18, change 0162). A function value is a tag, and a call of it is a switch on the tag; a function value in a binding, an entry's or kernel function's I/O, and `===` of two function values are `TS8002`, not supported yet |
+| A function held in a variable, returned, or chosen at run time | Accepted (Rules 8.17 and 8.18, change 0162). A function value is a tag, and a call of it is a switch on the tag; a function value in a binding or an entry's or kernel function's I/O is `TS8002`, not supported yet. Two function values compare with `===`, `!==`, `==` and `!=` (§14, change 0221); a comparison where both sides may hold one function that a body makes, or a method read from an object, is `TS8002`, not supported yet |
 | Implicit `gid` / `vid` / `pid` globals | Hidden stage inputs make dependencies less explicit |
 | Recursion, direct or mutual | Accepted (Rule 8.4, change 0163). The compiler lowers each call cycle to a loop over an explicit stack that it owns, and a full stack rejects the call with `RangeError` (`Maximum call stack size exceeded`) |
 
@@ -2315,6 +2315,37 @@ TypeScript allows, and so may a function handed over by its name or held in a va
 `times(() => n += k)` adds. Inside the function that takes it, a parameter of function type is
 called, or handed on to another such parameter (`twice(f)` calling `apply(f, x)` makes
 `apply_…` for whatever `f` was).
+
+Two function values compare with `===`, `!==`, `==` and `!=`, as JavaScript does (change 0221,
+Rule 8.17). Two values are equal when they are one function, whatever names, constants or copies
+hold it:
+
+```ts
+"use typeshade";
+
+type F = (a: f32) => f32;
+
+function f(a: f32): f32 {
+  return a;
+}
+function h(a: f32): f32 {
+  return a;
+}
+const g = f;
+
+@fragment
+export function fs(uv: location<0, vec2>): vec4 {
+  const step: F = uv.x > 0. ? f : h;
+  const same = g === f; // true: one function with two names
+  const other = f === h; // false: two functions, though the bodies are equal
+  return step === f && same && !other ? vec4(1., 0., 0., 1.) : vec4(0., 0., 1., 1.);
+}
+```
+
+A function that a body makes, such as an arrow function inside a function, and a method read from
+an object (`s.m === t.m`), are new or hold their object, so a comparison where both sides may be
+one of them is `TS8002`, not supported yet. Compare with a function declared at the top of the
+file. An optional function follows §76: `g === f` is false where `g` is absent.
 
 `zip(xs, ys, f)` takes the same arguments: an arrow function, typed by the arrays, and what its
 body returns is what one `zip` is handed returns. So do an array's own methods, `xs.map(f)`,

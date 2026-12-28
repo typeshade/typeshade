@@ -1,4 +1,6 @@
 import { logicalTypeKey as typeKey } from '../../optional.js';
+import { isFunctionValue } from '../../function-values/registry.js';
+import { sameFunction } from '../../function-values/identity/equality.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { BinaryExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
@@ -135,7 +137,9 @@ export function lowerOptionalEquality(
     return undefined;
   }
   const inner = lo ?? ro!;
+  const functions = isFunctionValue(lo ?? left.type) && isFunctionValue(ro ?? right.type);
   if (
+    !functions &&
     typeKey(inner) !== typeKey(lo === undefined ? left.type : ro === undefined ? right.type : ro!)
   ) {
     pushDiag(
@@ -146,7 +150,7 @@ export function lowerOptionalEquality(
     );
     return undefined;
   }
-  if (inner.kind !== 'scalar' && inner.kind !== 'vec' && inner.kind !== 'f64') {
+  if (!functions && inner.kind !== 'scalar' && inner.kind !== 'vec' && inner.kind !== 'f64') {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -160,12 +164,14 @@ export function lowerOptionalEquality(
   const r = ro !== undefined ? once(right, node.right, sourceFile, scope, diagnostics) : right;
   if (l === undefined || r === undefined) return undefined;
   const negated = !isEqualsOp(node.operatorToken.kind);
-  const lv = lo !== undefined ? valueOf(l, inner) : l;
-  const rv = ro !== undefined ? valueOf(r, inner) : r;
-  const sameValue: Expr =
-    inner.kind === 'vec'
+  const lv = lo !== undefined ? valueOf(l, lo) : l;
+  const rv = ro !== undefined ? valueOf(r, ro) : r;
+  const sameValue: Expr | undefined = functions
+    ? sameFunction(node, lv, rv, sourceFile, scope, diagnostics)
+    : inner.kind === 'vec'
       ? { op: 'compare', type: { kind: 'vec', n: inner.n, elem: 'bool' }, cop: '==', a: lv, b: rv }
       : { op: 'compare', type: boolT, cop: '==', a: lv, b: rv };
+  if (sameValue === undefined) return undefined;
   let both: Expr;
   if (lo !== undefined && ro !== undefined) {
     const flags: Expr = {

@@ -1,5 +1,6 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
+import { writtenSide } from '../function-values/identity/written-side.js';
 import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
 import {
   isCallExpression,
@@ -67,6 +68,7 @@ const isPath = (node: Node): boolean =>
 function readsUnionPath(node: Node, sourceFile: SourceFile, scope: LoweringScope): boolean {
   if (isFunctionLike(node)) return false;
   if (isPath(node)) {
+    if (writtenSide(node as Expression, sourceFile, scope) !== undefined) return false;
     const peeked = peek(node as Expression, sourceFile, scope);
     return isUnion(peeked?.type);
   }
