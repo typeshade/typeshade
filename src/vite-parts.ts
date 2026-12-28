@@ -7,6 +7,7 @@ import {
   TAKES_LOAD_FORM,
   type LoadedShaders,
   type LoadFormContext,
+  type ResolveOptions,
 } from './vite-load-form.js';
 
 const SPECIFIER = '\0typeshade-part:';
@@ -83,7 +84,12 @@ export function partsPlugin(directory: string, url: string, oneFile: boolean) {
     name: 'typeshade:parts',
     resolveId: {
       order: 'pre' as const,
-      handler(this: LoadFormContext, source: string, importer: string | undefined) {
+      handler(
+        this: LoadFormContext,
+        source: string,
+        importer: string | undefined,
+        options?: ResolveOptions,
+      ) {
         if (source === TAKES_LOAD_FORM)
           return oneFile || importer === undefined
             ? null
@@ -96,7 +102,7 @@ export function partsPlugin(directory: string, url: string, oneFile: boolean) {
         const loaded = importer === undefined ? undefined : loadedBy.get(importer);
         return loaded === undefined || importer === undefined || source.startsWith('\0')
           ? null
-          : resolveLoaded(this, loaded, source, importer);
+          : resolveLoaded(this, loaded, source, importer, options);
       },
     },
     transform: {

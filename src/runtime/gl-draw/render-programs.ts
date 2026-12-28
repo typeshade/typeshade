@@ -76,7 +76,7 @@ export class GlRenderPrograms {
     if (!(gl instanceof Promise)) return this.#compile(vs, fs, plan, gl);
     gl.catch(() => undefined);
     this.#checkPlan(vs, fs, plan);
-    const kept = { ...plan, targets: plan.targets.map(withOwnBlend) };
+    const kept = { ...plan, targets: plan.targets.map(ownTarget) };
     return gl.then((tables) => this.#compile(vs, fs, kept, tables));
   }
 
@@ -244,9 +244,9 @@ function stageOf<T>(p: T | { readonly none: string } | undefined, e: PackEntry):
 const prefixOf = (vs: PackEntry, fs: PackEntry | undefined): string =>
   `The render pipeline of "${(fs ?? vs).name}"${at(fs ?? vs)}`;
 
-function withOwnBlend(target: RenderPlan['targets'][number]): RenderPlan['targets'][number] {
+function ownTarget(target: RenderPlan['targets'][number]): RenderPlan['targets'][number] {
   const blend = target.blend as { color?: object; alpha?: object } | undefined;
-  if (blend === undefined) return target;
+  if (blend === undefined) return { ...target };
   return { ...target, blend: { color: { ...blend.color }, alpha: { ...blend.alpha } } } as never;
 }
 

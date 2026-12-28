@@ -13,13 +13,14 @@ export interface Resolved {
   readonly external?: unknown;
 }
 
+export interface ResolveOptions {
+  readonly attributes?: Readonly<Record<string, string>>;
+  readonly skipSelf?: boolean;
+}
+
 export interface LoadFormContext {
   parse(code: string): unknown;
-  resolve(
-    source: string,
-    importer: string,
-    options?: { readonly skipSelf: boolean },
-  ): Promise<Resolved | null>;
+  resolve(source: string, importer: string, options?: ResolveOptions): Promise<Resolved | null>;
 }
 
 export async function takesLoadForm(context: unknown, id: string): Promise<boolean> {
@@ -42,6 +43,14 @@ const importedName = (specifier: Node): unknown => {
 const localName = (specifier: Node): string => (specifier['local'] as Node)['name'] as string;
 
 const specifiersOf = (node: Node): readonly Node[] => (node['specifiers'] ?? []) as readonly Node[];
+
+const attributesOf = (node: Node): Record<string, string> =>
+  Object.fromEntries(
+    ((node['attributes'] ?? []) as readonly Node[]).map((attribute) => {
+      const key = attribute['key'] as Node;
+      return [key['name'] ?? key['value'], (attribute['value'] as Node)['value']];
+    }),
+  );
 
 const slashed = (path: string): string => path.replace(/\\/g, '/');
 
@@ -67,7 +76,7 @@ export async function loadedShaders(
   for (const node of program['body'] as readonly Node[]) {
     const source = sourceOf(node);
     if (source === undefined) continue;
-    const resolved = await context.resolve(source, id);
+    const resolved = await context.resolve(source, id, { attributes: attributesOf(node) });
     if (resolved === null || resolved.external) continue;
     const path = slashed(resolved.id);
     if (RUNTIME.test(ownPathOf(path) ?? '')) runtimes.add(source);
@@ -82,7 +91,7 @@ export async function loadedShaders(
   for (const [path, nodes] of shaders) {
     const names = nodes.flatMap(specifiersOf);
     const programs = names.filter((s) => importedName(s) === 'default');
-    const plain = nodes.every((n) => ((n['attributes'] ?? []) as readonly Node[]).length === 0);
+    const plain = nodes.every((n) => Object.keys(attributesOf(n)).length === 0);
     if (programs.length === 0 || !plain || whole.has(path)) continue;
     if (!programs.every((s) => direct(localName(s))) || !(await takesLoadForm(context, path)))
       continue;
@@ -97,8 +106,9 @@ export async function resolveLoaded(
   loaded: LoadedShaders,
   source: string,
   importer: string,
+  options: ResolveOptions = {},
 ): Promise<Resolved | null> {
-  const resolved = await context.resolve(source, importer);
+  const resolved = await context.resolve(source, importer, { ...options, skipSelf: true });
   const form = resolved?.external ? undefined : loaded.get(slashed(resolved?.id ?? ''));
-  return form === undefined ? resolved : { id: form };
+  return form === undefined ? resolved : { ...resolved, id: form };
 }

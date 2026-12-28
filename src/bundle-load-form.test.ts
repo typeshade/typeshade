@@ -9,6 +9,7 @@ import type { Pack } from './core/manifest-types.js';
 import type { Device } from './runtime.js';
 import { fakeDevice } from './runtime/testing/fake-device.js';
 import { bothTake } from './testing/both-halves.js';
+import type { LoadFormContext, ResolveOptions } from './vite-load-form.js';
 import { typeshade } from './vite.js';
 
 const SRC = import.meta.dirname;
@@ -27,6 +28,10 @@ declare const xs: storage<array<f32>, "read_write">;
 export function twice(x: f32): f32 { return x * 2.; }
 `;
 
+interface ModuleGraph {
+  getModuleIds(): Iterable<string>;
+  getModuleInfo(id: string): { readonly meta: Readonly<Record<string, unknown>> };
+}
 interface Chunk {
   readonly type: string;
   readonly fileName: string;
@@ -199,6 +204,51 @@ describe('the form that each page gets for its use of the default import (change
     expect(formOf(built, 'space', 'space')).toBe('whole form');
     const { f } = await load<{ f(d: object): Promise<unknown> }>(built, 'lazy');
     expect(await f({ load: (p: Pack) => JSON.stringify(p.gl).includes(VERSION) })).toBe(true);
+  });
+
+  it('leaves what other plugins read and give at the imports of the file', async () => {
+    const seen: unknown[] = [];
+    const virtual = {
+      name: 'virtual',
+      enforce: 'pre',
+      async resolveId(
+        this: LoadFormContext,
+        source: string,
+        importer: string,
+        options: ResolveOptions,
+      ) {
+        if (source === 'virt') {
+          seen.push(options.attributes);
+          return `\0virt-${options.attributes?.['type']}`;
+        }
+        if (source !== './scene.shade.ts') return null;
+        const found = await this.resolve(source, importer, { ...options, skipSelf: true });
+        return { ...found, meta: { virtual: { mark: 1 } } };
+      },
+      load: (id: string) => (id.startsWith('\0virt-') ? `export default "${id.slice(1)}";` : null),
+    };
+    const marks: unknown[] = [];
+    const reader = {
+      name: 'reader',
+      buildEnd(this: ModuleGraph) {
+        for (const id of this.getModuleIds())
+          if (id.includes('typeshade-load') && !id.includes('typeshade-load-gl'))
+            marks.push(this.getModuleInfo(id).meta['virtual']);
+      },
+    };
+    const built = await build(
+      {
+        'scene.shade.ts': SHADER,
+        'main.js': `import scene from './scene.shade.ts';
+import kind from 'virt' with { type: 'v' };
+export const go = (d) => d.load(scene);
+export { kind };`,
+      },
+      { plugins: [typeshade(), virtual, reader] },
+    );
+    expect(built.chunks.map((c) => c.code).join('')).toContain('virt-v');
+    expect(new Set(seen.map((s) => JSON.stringify(s)))).toEqual(new Set(['{"type":"v"}']));
+    expect(marks).toContainEqual({ mark: 1 });
   });
 
   it('is no manifest at all for a page that imports a function', () => {

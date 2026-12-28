@@ -344,6 +344,7 @@ Deviations from the text above, each open for the owner to see:
 - A worker in the format `iife`, Vite's default, holds the whole form too, since it is one file.
 - The plan said two commits, for the WebGL2 tier and for the plugin. The delivery is one commit, `aa18e062`, and the fixes that the reviews asked for.
 - The host file keeps its text. The build resolves its import of the shader file to the load form, so the order of evaluation, the lines and the columns stay. The first commit rewrote the import and moved it to the end of the file.
+- An error of Rollup about a missing named import beside the program names the file with `?typeshade-load-names` after it.
 - An assignment to `program.gl` of a sealed or frozen load form throws. On a sealed program it worked before.
 
 ## What it owes downstream

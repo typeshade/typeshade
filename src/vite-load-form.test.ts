@@ -90,6 +90,7 @@ describe('the form that a use of the default import gets (change 0223)', () => {
     ['the word manifest', 'd.load(program); const keep = ["manifest"];'],
     ['import * as of the same file', `import * as all from './a.shade.ts';\nd.load(program);`],
     ['import() of the same file', `d.load(program); import('#a');`],
+    ['import() of a template literal', 'd.load(program); import(`#a`);'],
     [
       'a re-export of the default',
       `d.load(program);\nexport { default as p } from './a.shade.ts';`,

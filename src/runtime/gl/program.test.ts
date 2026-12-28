@@ -115,6 +115,22 @@ describe('the WebGL2 tier loads the GLSL of a load form (change 0223)', () => {
     ]);
   });
 
+  it('reads a target with no blend at the call', async () => {
+    const { rhi } = recordingRhi();
+    const pipelines = spyOn(rhi, 'createRenderPipeline');
+    const light = lightOf(async () => ({ default: WHOLE.gl }));
+    const drawing = new GlDrawing(rhi);
+    const program = new GlProgramImpl({ drawing } as unknown as GlProgramImpl['rt'], light);
+    const target = { format: 'rgba8unorm' as const, writeMask: 1 };
+    const drawn = program.render({ ...STATE, targets: [target] } as never);
+    target.writeMask = 0;
+    Object.assign(target, { blend: { color: { srcFactor: 'one' }, alpha: {} } });
+    await drawn;
+    const made = JSON.stringify(pipelines.mock.calls);
+    expect(made).toContain('"writeMask":1');
+    expect(made).not.toContain('srcFactor');
+  });
+
   it('gives two calls in flight one pipeline', async () => {
     const program = programOf(lightOf(async () => ({ default: WHOLE.gl })));
     const renders = [program.render(STATE), program.render(STATE)];

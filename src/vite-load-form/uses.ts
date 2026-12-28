@@ -89,6 +89,16 @@ function programsOf(options: unknown): readonly Node[] {
   });
 }
 
+function textOf(source: unknown): string | undefined {
+  if (!isNode(source)) return undefined;
+  const [only, ...rest] = (source['quasis'] ?? []) as readonly Node[];
+  const text =
+    source.type === 'TemplateLiteral' && rest.length === 0
+      ? (only?.['value'] as { readonly cooked?: unknown } | undefined)?.cooked
+      : source['value'];
+  return typeof text === 'string' ? text : undefined;
+}
+
 function wholeSource(node: Node): string | undefined {
   const specifiers = (node['specifiers'] ?? []) as readonly Node[];
   const takesWhole =
@@ -101,10 +111,7 @@ function wholeSource(node: Node): string | undefined {
         const local = s['local'] as Node;
         return (local['name'] ?? local['value']) === 'default';
       }));
-  const source = node['source'];
-  return takesWhole && isNode(source) && typeof source['value'] === 'string'
-    ? source['value']
-    : undefined;
+  return takesWhole ? textOf(node['source']) : undefined;
 }
 
 export function onlyLoaded(program: Node, runtimes: ReadonlySet<string>): Uses {
