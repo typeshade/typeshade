@@ -17,6 +17,19 @@ export function genericInstanceFor(
 ): FuncDecl | undefined {
   if (isIdentifier(name) && namesAVariable(name, scope)) return undefined;
   const generic = isIdentifier(name) ? scope.genericName(name.text) : emittedMemberAt(name);
-  if (generic === undefined || scope.functionParamsOf(generic)?.size) return undefined;
-  return scope.instantiateGeneric(generic, name, params, sourceFile, diagnostics);
+  return generic === undefined
+    ? undefined
+    : instanceOfGeneric(generic, name, params, sourceFile, scope, diagnostics);
+}
+
+export function instanceOfGeneric(
+  generic: string,
+  at: Identifier | PropertyAccessExpression,
+  params: readonly ShaderType[],
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): FuncDecl | undefined {
+  if (scope.functionParamsOf(generic)?.size) return undefined;
+  return scope.instantiateGeneric(generic, at, params, sourceFile, diagnostics);
 }

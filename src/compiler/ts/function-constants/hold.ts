@@ -16,7 +16,8 @@ import { holdsFunction } from '../class-names/method-shape.js';
 import { isStaticMember } from '../class-names/member-modifiers.js';
 import { emittedClassName, shadowedStaticFields } from '../class-names/static-fields.js';
 import { writtenStaticFields } from '../class-names.js';
-import { refusedDeclarationsOf, type LoweringScope } from '../context.js';
+import { fileFunctionsOf, refusedDeclarationsOf, type LoweringScope } from '../context.js';
+import { nameTheGeneric } from '../context/generic-names.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { unknownIdentifierSentence } from '../unknown-sentences.js';
@@ -33,6 +34,7 @@ import type { CollectedStruct } from '../struct-model.js';
 import type { DeclaredSymbolSink } from '../symbols.js';
 import { aliasTarget } from './alias.js';
 import {
+  contractType,
   functionReference,
   isFunctionData,
   laterReadOf,
@@ -151,6 +153,10 @@ export function holdFunctionConstants(
     if (callees.has(site.aliasName) || consts.some((c) => c.name === site.aliasName)) continue;
     if (refusedDeclarationsOf(callees).has(site.aliasName)) continue;
     const reference = functionReference(site.decl);
+    if (reference?.generic === true && contractType(site.decl) === undefined) {
+      nameTheGeneric(fileFunctionsOf(callees), site.aliasName, reference.emitted);
+      continue;
+    }
     if (reference !== undefined) {
       if (phase === 'ready' && !readyNow(reference, scopeAt(site, site.aliasName), sourceFile)) {
         continue;

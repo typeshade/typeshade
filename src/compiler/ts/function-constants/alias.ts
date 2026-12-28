@@ -11,7 +11,8 @@ import {
   type LoweringScope,
 } from '../context.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
-import { genericInstanceFor } from '../function-values/generic-instance.js';
+import { functionAsValueSentence } from '../function-values/named.js';
+import { instanceOfGeneric } from '../function-values/generic-instance.js';
 import {
   functionValueSignature,
   functionValueT,
@@ -61,10 +62,22 @@ export function aliasTarget(
     return undefined;
   }
   const signature = functionValueSignature(type);
+  const said = diagnostics.length;
   const target = reference.generic
-    ? genericInstanceFor(reference.at, signature!.params, sourceFile, scope, diagnostics)
+    ? instanceOfGeneric(
+        reference.emitted,
+        reference.at,
+        signature!.params,
+        sourceFile,
+        scope,
+        diagnostics,
+      )
     : scope.calleeTable().get(reference.emitted);
   if (target === undefined || !scope.calleeReady(target, reference.at, sourceFile, diagnostics)) {
+    if (reference.generic && diagnostics.length === said) {
+      const sentence = functionAsValueSentence(reference.at.getText(sourceFile));
+      diagnostics.push(makeDiagnostic(sourceFile, reference.at, sentence, TS_CODES.UNSUPPORTED));
+    }
     refuseAlias(site, scope, sourceFile);
     return undefined;
   }

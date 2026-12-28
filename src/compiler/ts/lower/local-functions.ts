@@ -35,8 +35,8 @@ import {
   refusedContractSentence,
   typedSignature,
 } from './local-functions/typed-signature.js';
+import { declaresFunction } from './local-functions/declares-function.js';
 import {
-  declaresFunction,
   localFunctionOf,
   push,
   type LocalFunctionDecl,

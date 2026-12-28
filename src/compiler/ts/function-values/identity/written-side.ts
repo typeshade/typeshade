@@ -19,7 +19,7 @@ import type { LoweringScope } from '../../context.js';
 import { declarationNamed, functionAround, variableRead } from '../../lower/closures.js';
 import { isFieldFunction } from '../../structs/field-function.js';
 import { memberFunctionOf } from '../../lower/class-access/checks.js';
-import { declaresFunction } from '../../lower/local-functions/model.js';
+import { declaresFunction } from '../../lower/local-functions/declares-function.js';
 import { namesAVariable } from '../../lower/local-functions/named-callee.js';
 import { calleeNamed } from '../named.js';
 import { functionValueT, isFunctionValue } from '../registry.js';
