@@ -77,7 +77,7 @@ const MINIMAL_BEFORE_BATCH_3 = {
     returns: 256,
   },
   subgroup: { declarations: 38, params: 47, typeParams: 34, returns: 38 },
-  texture: { declarations: 67, params: 231, typeParams: 29, returns: 64 },
+  texture: { declarations: 70, params: 231, typeParams: 29, returns: 64 },
 };
 
 describe('the minimal texts that batch 3 replaces', () => {

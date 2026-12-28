@@ -165,7 +165,7 @@ export function refusedPlace(
     );
     return true;
   }
-  if (stub.params.some((p) => p.type.kind === 'storage-texture')) {
+  if (stub.params.some((p) => p.type.kind === 'storage-texture' && p.type.dim === '2d')) {
     say(
       at,
       decl,

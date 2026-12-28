@@ -5,6 +5,7 @@ import { i32T, u32T, vec2uT, vec3uT } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { arraySuffix } from './array-suffix.js';
+import { STORAGE_TEXTURE_NAME } from '../../../../core/ir/types/storage-texture-name.js';
 import { TS_CODES } from '../../codes.js';
 import { lowerGatherCall } from './gather.js';
 import { lowerStorageTextureCall, lowerDepthTextureCall } from './storage-depth.js';
@@ -54,7 +55,8 @@ export function lowerTextureCall(
       node,
       `textureStore writes a storage texture; "${authorTypeText(tex.type)}" is a sampled texture, ` +
         `which is read through a sampler and never written. Declare the binding as ` +
-        `texture_storage_2d<"rgba8unorm", "write"> (or whichever format) to write to it.`,
+        `${STORAGE_TEXTURE_NAME[tex.type.dim === '3d' ? '3d' : '2d']}<"rgba8unorm", "write"> ` +
+        `(or whichever format) to write to it.`,
       TS_CODES.TYPE_MISMATCH,
     );
     return undefined;

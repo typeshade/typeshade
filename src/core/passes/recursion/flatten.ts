@@ -47,22 +47,28 @@ function leaves(list: readonly Stmt[], loop: boolean, inSwitch: boolean): boolea
   });
 }
 
-function plain(s: Stmt, hidden: Set<string>, c: Ctx): Stmt {
+function keepLocal(name: string, hidden: Map<string, string>, c: Ctx): string {
+  const { locals, frames } = c.group;
+  const own = locals.has(name) ? frames.fresh(name) : name;
+  locals.add(own);
+  hidden.set(name, own);
+  return own;
+}
+
+function plain(s: Stmt, hidden: Map<string, string>, c: Ctx): Stmt {
   const r = (e: Expr): Expr => rename(e, c, hidden);
-  const block = (list: readonly Stmt[], outer: Set<string>): Stmt[] => {
-    const here = new Set(outer);
+  const block = (list: readonly Stmt[], outer: ReadonlyMap<string, string>): Stmt[] => {
+    const here = new Map(outer);
     return list.map((x) => plain(x, here, c));
   };
   switch (s.s) {
     case 'let': {
-      const out = { ...s, expr: r(s.expr) };
-      hidden.add(s.name);
-      return out;
+      const expr = r(s.expr);
+      return { ...s, name: keepLocal(s.name, hidden, c), expr };
     }
     case 'var': {
-      const out = { ...s, ...(s.init === undefined ? {} : { init: r(s.init) }) };
-      hidden.add(s.name);
-      return out;
+      const init = s.init === undefined ? {} : { init: r(s.init) };
+      return { ...s, name: keepLocal(s.name, hidden, c), ...init };
     }
     case 'assign':
     case 'assignOp':
@@ -76,10 +82,12 @@ function plain(s: Stmt, hidden: Set<string>, c: Ctx): Stmt {
         ...(s.elseBody === undefined ? {} : { elseBody: block(s.elseBody, hidden) }),
       };
     case 'for': {
-      const inner = new Set(hidden);
+      const inner = new Map(hidden);
       const init = plain(s.init, inner, c);
+      const counted = s.counted && inner.get(s.counted.name);
       const kept = {
         ...s,
+        ...(counted === undefined ? {} : { counted: { ...s.counted!, name: counted } }),
         init,
         cond: rename(s.cond, c, inner),
         update: plain(s.update, inner, c),
@@ -125,7 +133,7 @@ function stmt(s: Stmt, c: Ctx): void {
   c.used.clear();
   const isDeclaration = s.s === 'let' || s.s === 'var';
   if (!isDeclaration && !holdsGroupCall(s, c) && !leaves([s], false, false)) {
-    blocks.emit(plain(s, new Set(), c));
+    blocks.emit(plain(s, new Map(), c));
     return;
   }
   switch (s.s) {

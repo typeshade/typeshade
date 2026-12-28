@@ -75,6 +75,7 @@ export function lowerGroup(
     result,
     structs,
     temps: new Map(),
+    locals: new Set(),
     nextSite,
   };
   for (const f of members) {

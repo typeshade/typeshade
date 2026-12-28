@@ -1,4 +1,5 @@
 import type { ShaderType } from './types/shader-type.js';
+import { STORAGE_TEXTURE_NAME } from './types/storage-texture-name.js';
 export { structT, arrayT } from './types/composite-types.js';
 export {
   texture2dfT,
@@ -122,9 +123,7 @@ export function typeKey(t: ShaderType): string {
           return t satisfies never;
       }
     case 'storage-texture':
-      return t.dim === '2d-array'
-        ? `texture_storage_2d_array<${t.format}, ${t.access}>`
-        : `texture_storage_2d<${t.format}, ${t.access}>`;
+      return `${STORAGE_TEXTURE_NAME[t.dim]}<${t.format}, ${t.access}>`;
     case 'atomic':
       return `atomic<${t.elem}>`;
     case 'depth-texture':
