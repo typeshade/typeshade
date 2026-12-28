@@ -1,4 +1,4 @@
-import { levelSize } from './texture-write.js';
+import { levelSize } from './texture-target.js';
 
 export type MipRule = 'unorm' | 'float';
 

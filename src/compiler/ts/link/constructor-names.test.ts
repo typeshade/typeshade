@@ -9,7 +9,6 @@ import { compileModule } from '../../../core/oracle.js';
 import { optimizeAt } from '../../../core/passes/opt/index.js';
 import { bothRefuse, bothTake, type BothHalves } from '../../../testing/both-halves.js';
 import { withSharedApi } from '../program/session.js';
-import { builtinDeclarationSentence } from '../type-map/builtin-declarations.js';
 
 type Files = Readonly<Record<string, string>>;
 
@@ -282,9 +281,11 @@ describe('every use that is no aliased read keeps its meaning beside one (#2318)
 });
 
 describe('a struct under a constructor name (change 0217)', () => {
-  it('is refused in the file that declares it, also beside a function of the name', () => {
-    const library = `${D}export interface vec3 { x: f32; y: f32; z: f32 }\nexport function vec3(x: f32): vec3f { return vec3f(x + 1., x, x); }\nexport function h(v: vec3): f32 { return v.x; }\n`;
-    bothRefuse(library, 'TS8099', builtinDeclarationSentence('vec3'));
+  it('is the struct of the file that declares it, also beside a function of the name', () => {
+    const library = `${D}export interface vec3 { x: f32; y: f32; z: f32 }\nexport function vec3(x: f32): vec3f { return vec3f(x + 1., x, x); }\nexport function h(v: vec3): f32 { return v.x; }\nexport function g(x: f32): f32 { return h({ x, y: 0., z: 0. }) + vec3(x).x; }\n`;
+    const halves = bothTake(library);
+    expect(halves.result.wgsl).toMatch(/struct a_vec3 \{/);
+    expect(values(halves, [4])).toEqual(Array(6).fill(9));
   });
 });
 

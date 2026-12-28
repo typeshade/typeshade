@@ -26,6 +26,12 @@ describe('a sentence in the names the author wrote', () => {
     );
   });
 
+  it('drops such a suggestion for a name that is no scalar and no vector', () => {
+    expect(writtenSentence('Unknown type "array_". Did you mean "array"?', RENAMES)).toBe(
+      'Unknown type "array".',
+    );
+  });
+
   it('does not mark a name inside an edit to write', () => {
     expect(writtenSentence('vec3_ is wrong: write "Box<vec3>".', RENAMES)).toBe(
       'vec3 is wrong: write "Box<vec3>".',

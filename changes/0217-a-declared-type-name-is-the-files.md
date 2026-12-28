@@ -1,7 +1,7 @@
 ---
 id: "0217"
 title: A type name that the file declares is the file's, also when it is a builtin type name
-status: accepted
+status: implemented
 rules:
   - "4.2"
   - "9.5"
@@ -25,7 +25,7 @@ downstream:
 
 | Field                         | Record                                                                                                                            |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change 0217, `accepted`.                                                                                                          |
+| Identity and status           | Change 0217, `implemented`.                                                                                                       |
 | Date and attribution          | 2026-12-24, KST (authorship). Written by an agent session for deviation 29 of change 0201.                                        |
 | Applicability / Effectivity   | Rules 4.2 and 9.5; surface §2, §7 and §28; `src/compiler/ts/`; the language service. All targets. No release version is assigned. |
 | Review baseline               | `main` at `690d9de46`. The measurements ran at that commit, with Bun 1.5.0 and TypeScript 7.1.2.                                  |
@@ -336,8 +336,21 @@ A second agent reviewed `09ae36b17` on 2026-12-24 (KST). The author ran the revi
 
 ### Configuration and validation record
 
-**Section 3 is delivered** in the pull request that holds this record. The reading of section 1 and the other items of stage 2
-are not delivered by it. Its commits and the results of its checks are in that pull request.
+**Section 3 is delivered** in pull request #3270. **Stage 2 is delivered** in two pull requests: #3291 gives a declaration that
+hides a library type a name of its own and prepares the projection and the host view, and the pull request that holds this record
+removes the refusal of stage 1. Their commits and the results of their checks are in those pull requests.
+
+How stage 2 was built, in place of a change of each place that reads a type by its spelling:
+
+- The linker renames the declaration and each use whose symbol is that declaration (`type-map/hiding-declarations.ts`). A single
+  file with such a declaration goes through the linker too. No reader by spelling meets a hidden name.
+- The projection writes `globalThis.vec3` where the file hides `vec3`. The linker drops the prefix from inserted text only.
+
+Validation of 2026-12-28, KST, with Bun 1.5.0 and TypeScript 7.1.2: 5,418 generated programs (41 names, each declaration kind, 33
+uses) were compared with the same program under the name `Foo` for the diagnostics of both halves, the WGSL and the hover. Each
+remaining difference is a program that also writes the builtin name itself. An independent review then found that a type and a
+value of one name took one emitted name. #3291 gives each its own, and `link/type-and-value-names.test.ts` holds it. The `*.shade.ts` files of the repository (136) keep
+their diagnostics and their WGSL.
 
 A `class` of an empty library interface was measured against the base: diagnostics, WGSL and hover are the same for `class N`,
 `declare class N` and an unused `class N`, for each of the nine names. A `type` and an `enum` of the nine names are refused,
@@ -345,18 +358,27 @@ because TypeScript reports `TS2300` and `TS2567` for them.
 
 Deviations:
 
-| Deviation from the approved text                                                                                                    | Disposition                                                               |
-| ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| The `TS8023` sentences do not offer `export {}`: with it, stage 1 refuses the declaration (`TS8099`).                               | open: the reading of section 1 closes it                                  |
-| A `class` of an empty library interface is taken: TypeScript merges it with no error (OD-12).                                       | closed: OD-12 decides it                                                  |
-| Every method of `MathObject` is refused, also one spelled as the library spells it.                                                 | open: an amendment, or a reading of that signature, closes it             |
-| `interface Map<K, V> {}`, a generic library type with its own parameters, is refused. TypeScript merges it.                         | open: an amendment of the table's row, or a rule that takes it, closes it |
-| Two non-empty `interface vec3` that an `extends` or `implements` clause names keep `TS8023` "declared more than once".              | open: a struct that merges their members closes it                        |
-| A member type that the compiler cannot read takes the compiler's report, only for a struct that the file uses.                      | open: a check of the member types of every struct closes it               |
-| A generic interface or type alias as a base keeps the compiler's `TS8010` in place of `TS8023`, only when the file uses the vector. | open: a compiler that reads a generic base closes it                      |
-| A mistake that only TypeScript reports, in a statement that reaches the refused name, shows after the rename.                       | open: a filter that reads each TypeScript error's cause closes it         |
-| A type parameter named `builtin` or `location` takes the `TS8099` sentence of a module.                                             | open: an amendment, or the reading of section 2, closes it                |
-| Four cases of `swizzle-features.test.ts` changed, not five, and one case of `type-alias.test.ts` also changed.                      | closed: the `ww` case passes with no change                               |
+| Deviation from the approved text                                                                                                                                                                                             | Disposition                                                               |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| The `TS8023` sentences did not offer `export {}`: with it, stage 1 refused the declaration (`TS8099`).                                                                                                                       | closed: the sentences offer it                                            |
+| A `class` of an empty library interface is taken: TypeScript merges it with no error (OD-12).                                                                                                                                | closed: OD-12 decides it                                                  |
+| Every method of `MathObject` is refused, also one spelled as the library spells it.                                                                                                                                          | open: an amendment, or a reading of that signature, closes it             |
+| `interface Map<K, V> {}`, a generic library type with its own parameters, is refused. TypeScript merges it.                                                                                                                  | open: an amendment of the table's row, or a rule that takes it, closes it |
+| Two non-empty `interface vec3` that an `extends` or `implements` clause names keep `TS8023` "declared more than once".                                                                                                       | open: a struct that merges their members closes it                        |
+| A member type that the compiler cannot read takes the compiler's report, only for a struct that the file uses.                                                                                                               | open: a check of the member types of every struct closes it               |
+| A generic interface or type alias as a base keeps the compiler's `TS8010` in place of `TS8023`, only when the file uses the vector.                                                                                          | open: a compiler that reads a generic base closes it                      |
+| A mistake that only TypeScript reports, in a statement that reaches the refused name, shows after the rename.                                                                                                                | open: a filter that reads each TypeScript error's cause closes it         |
+| A type parameter named `builtin` or `location` took the `TS8099` sentence of a module.                                                                                                                                       | closed: it is the file's                                                  |
+| Four cases of `swizzle-features.test.ts` changed, not five, and one case of `type-alias.test.ts` also changed.                                                                                                               | closed: the `ww` case passes with no change                               |
+| The struct is emitted as `<file>_vec3`, not as `vec3_`. With `vec3_`, the optional of a struct `i32_` and of the builtin `i32` got one name.                                                                                 | closed: the linker's scheme for a name that two files declare             |
+| `reflect()` shows the emitted name of such a struct, as it does for each name that the linker changes.                                                                                                                       | open: a record of the written name beside the emitted one closes it       |
+| The call `vec3(1.)` of a `class` or an `enum` named `vec3` is refused already, as `TS8004` `Unknown function "vec3".`, not with the sentence of surface §28. A call of a `namespace` still takes the builtin in both halves. | open: the change of its own that section 2 names closes it                |
+| `vec3<f32>` beside `interface vec3` is two reports in the editor, `TS2315` and `TS8002`, as `Foo<f32>` is.                                                                                                                   | closed: section 1 asks for the refusal, and the name does not change it   |
+| A sentence says `builtin vec3` only where it also prints the file's `vec3`, and only for a scalar, a vector or a matrix.                                                                                                     | closed: section 2 asks to tell two printed types apart                    |
+| `type f32 = number` decides no type for a value that is assigned to it, as `type N = number` does (issue #1510). Stage 1 took it as the builtin.                                                                             | closed: section 1, the file's `f32` is an alias of `number`               |
+| An assignment of a vector to an `enum vec3` is TypeScript's `TS2719` in the editor, `Type 'vec3' is not assignable to type 'vec3'`. The compiler's report beside it names `i32` and `vec3`.                                  | open: a text for `TS2719` that tells the two apart closes it              |
+| `extern` keeps its refusal of a host global (surface §79). A type of the file under that name is the file's.                                                                                                                 | closed: surface §79 decides it                                            |
+| `type A = (B)` is read under any name. It was `TS8002` under a name that is not a builtin name.                                                                                                                              | closed: OD-12 decides it                                                  |
 
 ## What it owes downstream
 

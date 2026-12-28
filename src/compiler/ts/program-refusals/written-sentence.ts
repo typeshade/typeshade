@@ -6,15 +6,10 @@ const SUGGESTION = / Did you mean "([^"]+)"\?/g;
 
 export function writtenSentence(message: string, renames: ReadonlyMap<string, string>): string {
   const words = new Set(message.match(IDENTIFIER_WORDS));
-  const besideFiles = new Set(
-    [...words].flatMap((word) => {
-      const written = renames.get(word);
-      const isHidden = written !== undefined && lookupTypeName(written) !== undefined;
-      return isHidden ? [written] : [];
-    }),
-  );
+  const refused = new Set([...words].flatMap((word) => renames.get(word) ?? []));
+  const besideFiles = new Set([...refused].filter((name) => lookupTypeName(name) !== undefined));
   const asked = message.replace(SUGGESTION, (clause, name: string) =>
-    besideFiles.has(name) ? '' : clause,
+    refused.has(name) ? '' : clause,
   );
   const edits = [...asked.matchAll(EDIT)].map((m) => [m.index, m.index + m[0].length] as const);
   return asked.replace(IDENTIFIER_WORDS, (word, at: number) => {

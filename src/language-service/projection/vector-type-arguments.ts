@@ -1,15 +1,7 @@
 import type { Node, SourceFile, TypeReferenceNode } from 'typescript/ast';
-import {
-  isClassDeclaration,
-  isIdentifier,
-  isInterfaceDeclaration,
-  isQualifiedName,
-  isTypeAliasDeclaration,
-  isTypeReferenceNode,
-} from 'typescript/ast/is';
+import { isIdentifier, isQualifiedName, isTypeReferenceNode } from 'typescript/ast/is';
 import { own } from '../../compiler/ts/own-row.js';
 import { parseSourceFile } from '../../compiler/ts/program/source-file.js';
-import { isModule } from '../../compiler/ts/type-map/builtin-declarations.js';
 import { hiddenLibraryTypes } from '../../compiler/ts/type-map/hiding-declarations.js';
 import { LIBRARY_SCOPE } from '../../compiler/ts/type-map/library-scope.js';
 import type { Insertion } from '../projection.js';
@@ -27,16 +19,6 @@ interface VectorArguments {
   readonly name: string;
   readonly suffix: string;
   readonly scoped: boolean;
-}
-
-function genericDeclarations(syntax: SourceFile): string[] {
-  return (isModule(syntax) ? syntax.statements : []).flatMap((s) =>
-    (isClassDeclaration(s) || isInterfaceDeclaration(s) || isTypeAliasDeclaration(s)) &&
-    s.name !== undefined &&
-    (s.typeParameters?.length ?? 0) > 0
-      ? [s.name.text]
-      : [],
-  );
 }
 
 function vectorArgumentsOf(node: Node, hidden: ReadonlySet<string>): VectorArguments | undefined {
@@ -84,7 +66,7 @@ export function hiddenShortNameInsertions(syntax: SourceFile): Insertion[] {
 export function vectorTypeArgumentsAsShortNames(text: string): string {
   if (!/\bvec[234]\s*</.test(text)) return text;
   const syntax = parseSourceFile('a.ts', text);
-  const hidden = new Set([...hiddenLibraryTypes(syntax), ...genericDeclarations(syntax)]);
+  const hidden = hiddenLibraryTypes(syntax);
   let out = text;
   for (const { node, suffix } of vectorArguments(syntax, hidden)) {
     const from = node.typeName.end;
