@@ -28,7 +28,7 @@ downstream:
 | Date and attribution          | Authored 2026-12-28 (UTC, the session's date) by a Claude agent on the orchestrating session's brief. The decision is the owner's (Owner's decisions, below). The rules of detail are the agent's. |
 | Applicability / Effectivity   | `src/compiler/ts/`, so `compile()`, the language service and `typeshade check`. All targets: the emitted text does not change. The release version is unassigned.                                  |
 | Review baseline               | `main` at `acba4a2a`.                                                                                                                                                                              |
-| Review and revision authority | No pull request is assigned yet. Git records the revisions of this document. The review and merge records of its pull request record the decisions.                                                |
+| Review and revision authority | Pull request [#3310](https://github.com/typeshade/typeshade/pull/3310). Git records the revisions of this document. The review and merge records of its pull request record the decisions.         |
 
 ## What changes
 
