@@ -1,6 +1,6 @@
 import { at } from '../../core/overrides.js';
 import { byteSize } from '../../core/host-entry.js';
-import { residentState } from '../../core/resident.js';
+import { residentState } from '../../core/resident/registry.js';
 import type { PackEntry } from '../../core/manifest-types.js';
 import type { Bindings, PipelineShape, ProgramImpl, Slot } from '../program.js';
 

@@ -277,6 +277,14 @@ Deviations from the text above, each open for the owner to see:
 - A server build holds every part. The plugin adds no import there.
 - The plugin reads the built JavaScript of each module, not its source file. It does so in a second plugin, which the `options` hook of `typeshade()` adds. The same plugin empties the module that holds every part, so a bundler that does not take the added plugin keeps every part.
 - The part of arrays gives 0.8 KB because the kernel calls that return arrays use the same code, through the owner hooks of `DeviceImpl`. Stage 2 has that work.
+
+Stage 2, slice 1, on 2026-12-28 (Bun 1.5.0, Vite, esbuild, the page of `src/bundle-draw-lazy.test.ts` with the plugin): the part of arrays owns the store of a device's `Buffer`s, their binding and their geometry. The first load goes from 132,870 bytes (gzip 44,186, Brotli 38,659) to 115,467 bytes (gzip 38,528, Brotli 33,995). A page with the two shaders of the flower goes from 201,617 bytes (Brotli 50,090) to 184,307 bytes (Brotli 45,420).
+
+Deviations of slice 1, open for the owner to see:
+
+- The table of triggers gains `callKernel` and `callMadeKernel`. The result of a kernel call is a `Buffer`, and a page that names no `array` reaches one. The plugin reads these two words in the generated code of a shader module and of this package, and in each other module.
+- The fuse recorder's part registers the code of a `Buffer` too, for the scratch arrays of a scope.
+- A page built without the plugin grows from 157,994 to 158,549 bytes, 0.4%: the class and the slot that the move adds.
 - A build that bundles the plugin into a file of its own keeps every part, because the parts are not beside that file. TypeNN does so: its build with the first version of this stage failed because it did not find the file of the arrays part.
 - A worker gets parts only with the plugin in `worker.plugins`. Without it the worker holds every part.
 - A script from outside the bundle and a computed name bring no part. The call is then a `TypeError`.

@@ -8,9 +8,15 @@ import {
   type ZeroedElement,
 } from '../../core/resident.js';
 import { BYTES, elementOf, rezero, type PooledElement, type Slot } from '../device/pooled.js';
-import { parts, type ArrayStore } from '../parts.js';
+import { holdBuffers } from '../device/buffer-part.js';
+import type { BufferStore } from '../device/buffer-store.js';
+import { parts } from '../parts.js';
 
-function arrayOfDevice(store: ArrayStore, at: string, args: readonly unknown[]): Resident<unknown> {
+function arrayOfDevice(
+  store: BufferStore,
+  at: string,
+  args: readonly unknown[],
+): Resident<unknown> {
   const zeroed = args.length >= 2;
   const [given, element] = args as [unknown, unknown];
   const numbers = zeroed ? undefined : plainNumbers(given, at);
@@ -44,4 +50,5 @@ function arrayOfDevice(store: ArrayStore, at: string, args: readonly unknown[]):
   return store.handle(slot);
 }
 
+holdBuffers();
 parts.arrays = arrayOfDevice;
