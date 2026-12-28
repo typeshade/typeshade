@@ -9,13 +9,18 @@ const isFixed = (e: Expr): boolean =>
 
 export function afterOperands(
   result: Expr,
-  operands: readonly { readonly node: MovedFrom; readonly value: Expr }[],
+  operands: readonly {
+    readonly node: MovedFrom;
+    readonly value: Expr;
+    readonly moved?: boolean;
+  }[],
   scope: LoweringScope,
 ): Expr {
   if (!operands.some((o) => scope.runsCode(o.value))) return result;
   const temps = new Map<Expr, Expr>();
-  for (const { value: operand, node: from } of operands)
-    if (!isFixed(operand)) temps.set(operand, scope.hoistOperand('_opt', operand, from));
+  for (const { value: operand, node: from, moved } of operands)
+    if (!isFixed(operand))
+      temps.set(operand, moved ? operand : scope.hoistOperand('_opt', operand, from));
   const replace = (e: Expr): Expr => temps.get(e) ?? mapChildren(e, replace);
   return runningFirst(replace(result), [...temps.values()]);
 }

@@ -2,7 +2,7 @@ import { logicalTypeKey as typeKey } from '../../optional.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { BinaryExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../../core/ir/nodes.js';
-import { boolT } from '../../../../core/ir/types.js';
+import { boolT, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import {
@@ -16,6 +16,7 @@ import {
   valueOf,
 } from '../../optional.js';
 import { optionalHelper } from '../../optional/helpers.js';
+import { afterOperands } from '../../union/ordered-operands.js';
 import { optionalMethodPresence } from '../../tagged/optional-member.js';
 import { pushDiag } from './diagnostic.js';
 import { isLiteralOne } from '../../abstract-const/literal-one.js';
@@ -159,6 +160,29 @@ export function lowerOptionalEquality(
   const l = lo !== undefined ? once(left, node.left, sourceFile, scope, diagnostics) : left;
   const r = ro !== undefined ? once(right, node.right, sourceFile, scope, diagnostics) : right;
   if (l === undefined || r === undefined) return undefined;
+  const compared = (x: Expr, y: Expr): Expr => comparedOptionals(node, x, y, inner);
+  const runsRight = scope.runsCode(right);
+  const runsLeft = lo === undefined && scope.runsCode(left);
+  if (!runsRight && !runsLeft) return compared(l, r);
+  if (!scope.canHoist()) {
+    const k = node.operatorToken.kind;
+    const loose = k === SyntaxKind.EqualsEqualsToken || k === SyntaxKind.ExclamationEqualsToken;
+    const operation = `${isEqualsOp(k) ? 'eq' : 'ne'}_${loose ? 'loose' : 'strict'}`;
+    return optionalHelper(operation, [l, r], ([x, y]) => compared(x!, y!));
+  }
+  return afterOperands(
+    compared(l, r),
+    [
+      { node: node.left, value: l, moved: l !== left },
+      ...(runsRight ? [{ node: node.right, value: r, moved: r !== right }] : []),
+    ],
+    scope,
+  );
+}
+
+function comparedOptionals(node: BinaryExpression, l: Expr, r: Expr, inner: ShaderType): Expr {
+  const lo = optionalInner(l.type);
+  const ro = optionalInner(r.type);
   const negated = !isEqualsOp(node.operatorToken.kind);
   const lv = lo !== undefined ? valueOf(l, inner) : l;
   const rv = ro !== undefined ? valueOf(r, inner) : r;

@@ -7,6 +7,7 @@ import { authorTypeText, type LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { emittedCallee } from '../emitted-callee.js';
 import { emittedMemberAt } from '../file-function.js';
+import { optionalInner } from '../optional.js';
 import { askResultOf, isCallerDecidedResult } from '../use-inference.js';
 import { genericInstanceFor } from './generic-instance.js';
 import { functionValueSignature, functionValueT, type FunctionSignature } from './registry.js';
@@ -63,11 +64,12 @@ export function saidWhyNoResult(
 
 export function lowerNamedFunctionValue(
   node: Identifier | PropertyAccessExpression,
-  contextual: ShaderType | undefined,
+  expected: ShaderType | undefined,
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  const contextual = optionalInner(expected) ?? expected;
   const signature = functionValueSignature(contextual);
   const shown = isIdentifier(node) ? node.text : node.getText(sourceFile);
   const decl =

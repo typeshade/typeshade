@@ -24,7 +24,7 @@ import { mutatingReceiver } from '../lower/class-methods/mutating.js';
 import { markValueRefusals } from './value-refusals.js';
 import { containsCall } from '../expression-calls.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
-import { isOptional, mayBeOptional, optionalT } from '../optional.js';
+import { isOptional, mayBeOptional, optionalInner, optionalT } from '../optional.js';
 import { isElastic } from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT } from './registry.js';
 import { ownParameters } from '../structs/field-function.js';
@@ -37,11 +37,12 @@ import { heldMemberAt, reachesHeld } from '../function-constants/static-holders.
 
 export function lowerWrittenFunctionValue(
   node: FunctionArgument,
-  contextual: ShaderType | undefined,
+  expected: ShaderType | undefined,
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  const contextual = optionalInner(expected) ?? expected;
   const signature = functionValueSignature(contextual);
   if (signature === undefined) return undefined;
   const shape = { ...signature, text: authorTypeText(contextual!) };
@@ -205,7 +206,7 @@ export function lowerMethod(
     return lowerPropertyAccess(node, sourceFile, scope, diagnostics, readReceiver);
   }
   const written = writtenOf(method);
-  const signature = functionValueSignature(contextual);
+  const signature = functionValueSignature(optionalInner(contextual) ?? contextual);
   if (method.cf.infers === true && !scope.calleeReady(method.decl, node, sourceFile, diagnostics)) {
     return undefined;
   }
@@ -229,7 +230,9 @@ export function lowerMethod(
     return undefined;
   }
   const type =
-    signature !== undefined ? contextual : functionValueT({ ...own!, ret: method.decl.ret });
+    signature !== undefined
+      ? (optionalInner(contextual) ?? contextual)
+      : functionValueT({ ...own!, ret: method.decl.ret });
   const receiver = method.receiver;
   const writesItsObject = method.decl.params[0]?.mode === 'inout';
   if (receiver !== undefined && containsCall(receiver.value)) {
