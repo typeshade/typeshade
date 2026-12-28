@@ -25,6 +25,7 @@ import { pushTypeArguments } from '../generics.js';
 import { writtenInstanceArgs } from '../generic-structs.js';
 import { spanOf } from '../span.js';
 import { recordParamDefaults } from './param-defaults.js';
+import { applicationHolding } from '../class-names/static-chain.js';
 import { buildsCallerClass } from '../class-names/static-this.js';
 import { returnsThis } from '../class-names/method-shape.js';
 import type { ClassFunction } from './class-methods/model.js';
@@ -236,7 +237,7 @@ export function collectClassFunctions(
           body: [],
         };
         (stub as { span?: SourceSpan }).span = spanOf(sourceFile, memberSiteOf(method));
-        setOrigin(stub, originAt(method));
+        setOrigin(stub, originAt(method, applicationHolding(struct.classNode, written.parent)));
         (stub as { nameSpan?: SourceSpan }).nameSpan = spanOf(sourceFile, memberNameOf(method));
         const copied =
           half === undefined &&

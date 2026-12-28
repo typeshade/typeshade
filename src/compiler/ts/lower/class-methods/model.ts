@@ -101,6 +101,9 @@ export function unparen(e: Expression): Expression {
 
 export const MISSING_HALF = '';
 
+export const superShadowKey = (kind: string, member: string): string =>
+  `shadowed ${kind} ${member}`;
+
 export const superFieldKey = (member: string): string => `field ${member}`;
 
 export const superReplacedKey = (member: string): string => `replaced ${member}`;

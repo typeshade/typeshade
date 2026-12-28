@@ -1,10 +1,15 @@
 import type { PropertyAccessExpression, PropertyDeclaration, SourceFile } from 'typescript/ast';
-import { isClassLikeDeclaration, isIdentifier } from 'typescript/ast/is';
+import { isClassLikeDeclaration } from 'typescript/ast/is';
 import { keywordAccessOf } from '../class-names/member-modifiers.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { checkKeywordAccess } from '../lower/class-access/checks.js';
+import { staticOwnerOf } from '../lower/static-field-access.js';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import { emittedMemberName } from '../class-names/member-names.js';
+import { emittedNameOf } from '../declared-name.js';
+import { readsInheritedAccessor } from '../class-names/static-chain.js';
+import { nearestStaticOf } from '../class-names/nearest-static.js';
+import { isAccessorKind } from '../class-names/static-member.js';
 import type { LoweringScope } from '../context.js';
 import { emittedCallee } from '../emitted-callee.js';
 import { emittedMemberAt } from '../file-function.js';
@@ -54,13 +59,13 @@ export function heldMemberAt(
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): FuncDecl | undefined {
+  if (readsInheritedAccessor(node)) return undefined;
   const member = emittedMemberAt(node);
   if (member !== undefined && holders.get(sourceFile)?.has(member) === true) {
     return emittedCallee(scope, member);
   }
-  const on = node.expression;
-  if (!isIdentifier(on) || scope.resolve(on.text) !== undefined) return undefined;
-  return heldStatic(scope.declaredName(on.text) ?? on.text, node.name.text, sourceFile, scope);
+  const owner = staticOwnerOf(node.expression, scope);
+  return owner === undefined ? undefined : heldStatic(owner, node.name.text, sourceFile, scope);
 }
 
 export function heldStatic(
@@ -69,7 +74,12 @@ export function heldStatic(
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): FuncDecl | undefined {
-  for (const at of [owner, ...scope.ancestorsOf(owner)]) {
+  const nearest = nearestStaticOf(owner, member, scope, sourceFile);
+  if (isAccessorKind(nearest?.kind)) return undefined;
+  if (nearest?.kind === 'merged') {
+    return emittedCallee(scope, emittedNameOf(nearest.declared[0]!, member));
+  }
+  for (const at of [owner, scope.staticHolderOf(nearest?.owner ?? owner)]) {
     const name = methodFnName(at, emittedMemberName(member));
     if (holders.get(sourceFile)?.has(name) === true) return emittedCallee(scope, name);
   }
