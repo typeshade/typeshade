@@ -15226,8 +15226,8 @@ use a derivative or discard. So each written call of a function with no mark run
 as often as it is written and in order: `h(x) + h(x)` calls twice, and a call whose result is not used still runs.
 A read of an `extern<T>` is not merged with a read across a call of a host function with no mark,
 which can write it. A
-derivative under a branch is not moved before it when a host call runs between the read and that
-place.
+derivative under a branch whose operand reads an `extern<T>` is not moved before it when such a
+call runs between the read and that place.
 Write `const q = h(x);` for one call. A call may stand anywhere in a loop condition, as a call of a
 function that writes may (§26): `while (more(p))` and `while (depth(p) > depth(q))` compile, and each
 test makes its calls in order. A call with no mark in a loop update is not supported yet: call it at
