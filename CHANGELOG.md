@@ -1662,8 +1662,8 @@ slot is interpolated one way on both sides. Write one interpolation on both, or 
 - **A list that is replaced in the statement that reads it stays the list from before** (#2733, #3164, #3166, #3008; `Change: none, Rule 7.9`, OD-5).
   `ga[f()]`, `ga.fill(f())`, `ga.includes(f())` and `for (const v of ga) { f(); }`, where `f` puts
   another array in `ga`, read the new array with no diagnostic. They work on the array from before now.
-  Where `f` also writes an element, or may replace the array of a `fill`, or where the loop names
-  objects and goes on, the form is refused (`TS8099`). `r?.k[f()]` and a getter behind `q?.r` reach the object and
+  Where `f` also writes an element, or may replace the array of a `fill`, the form is refused
+  (`TS8099`). `r?.k[f()]` and a getter behind `q?.r` reach the object and
   not a copy of it, so a write of `f` or of the getter is seen.
 - **`??` on a field that a call may have cleared reads the state of the field** (#3220; Rule 7.10,
   OD-5, OD-13). After `w.d = vec2(2.);` and a call of a closure that sets `w.d = undefined;`,

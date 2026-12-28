@@ -1,11 +1,12 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
-import { eachExpr, mapStmtExpr } from '../../../core/ir/visit.js';
+import { eachExpr, mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
 import { TS_CODES } from '../codes.js';
 import { diagnosticAtSpan } from '../diagnostic.js';
 import { isReference, objectBefore, runsAny, type Child } from './arguments.js';
 import { listWalkedBy } from './moved.js';
-import { partsBeforeATurn, readsName } from './leaving-parts.js';
+import { namesOfCounter, partsBeforeATurn, readsAName } from './leaving-parts.js';
 import { bind } from './names.js';
+import type { ObjectFate } from './object-writes.js';
 import { waitingStatements } from './pending.js';
 import { isPlace, type Fn } from './writes.js';
 
@@ -62,32 +63,51 @@ export function overTheOldList(loop: For, out: Stmt[], fn: Fn): For {
   const read = readOfElement(loop);
   const list = read?.base ?? walked;
   if (!isPlace(list)) return loop;
-  const namesElement = read === undefined;
-  const again = partsBeforeATurn(loop, (last) => namesElement && readsLate(last, loop, list, fn));
-  const fate = fn.objects.fateOf(list, [], fn.self, waitingStatements(fn), false, again);
-  if (!fate.endsWith('replaced')) return loop;
-  const [first, ...rest] = loop.body;
-  if (fate === 'changed and replaced' || read === undefined || first === undefined) {
+  const fateIn = (body: readonly Stmt[]): ObjectFate =>
+    fn.objects.fateOf(list, [], fn.self, waitingStatements(fn), false, body);
+  const isLate = (leaving: readonly Stmt[]): boolean =>
+    read === undefined && readsLate(leaving, loop, (body) => fateIn(body).endsWith('replaced'));
+  if (!fateIn(partsBeforeATurn(loop, isLate)).endsWith('replaced')) return loop;
+  if (fateIn(loop.body) === 'changed and replaced') {
     refuse(
-      'This loop walks a list, and its body may put another list or another object in its ' +
-        'place. TypeScript walks the list from before, which is not supported yet here. To walk ' +
-        'the new list, loop over the indexes.',
+      'This loop walks a list, and its body may write into the list and also put another one in ' +
+        'its place. TypeScript walks the list from before, with what was written into it, which ' +
+        'is not supported yet. To walk the new list, loop over the indexes.',
       loop.span,
       fn,
     );
     return loop;
   }
-  const kept = bind(list, out, fn);
-  const element = (e: Expr): Expr => (e.op === 'index' ? { ...e, base: kept } : e);
-  return { ...loop, body: [mapStmtExpr(first, element), ...rest] };
+  return withReadsOf(bind(list, out, fn), loop);
 }
 
-function readsLate(leaving: readonly Stmt[], loop: For, list: Expr, fn: Fn): boolean {
-  const counter = loop.init.s === 'var' ? loop.init.name : '';
-  const first = leaving.findIndex((s) =>
-    fn.objects.fateOf(list, [], fn.self, waitingStatements(fn), false, [s]).endsWith('replaced'),
-  );
-  return first >= 0 && leaving.slice(first).some((s) => readsName(s, counter));
+function withReadsOf(kept: Expr, loop: For): For {
+  const names = namesOfCounter(loop);
+  const read = (e: Expr): Expr => {
+    const x = mapChildren(e, read);
+    const isElement = x.op === 'index' && x.idx.op === 'varref' && names.has(x.idx.name);
+    return isElement ? { ...x, base: kept } : x;
+  };
+  const statement = (s: Stmt): Stmt => mapStmtExpr(s, read, statement);
+  return { ...loop, body: loop.body.map(statement) };
+}
+
+function readsLate(
+  leaving: readonly Stmt[],
+  loop: For,
+  replaces: (body: readonly Stmt[]) => boolean,
+): boolean {
+  const names = namesOfCounter(loop);
+  const isLateIn = (body: readonly Stmt[]): boolean => {
+    const first = body.findIndex((s) => replaces([s]));
+    if (first < 0) return false;
+    if (body.slice(first + 1).some((s) => readsAName(s, names))) return true;
+    const s = body[first]!;
+    if (s.s !== 'if' || s.arms.some(({ cond }) => replaces([{ s: 'call', expr: cond }])))
+      return readsAName(s, names);
+    return [...s.arms.map((a) => a.body), s.elseBody ?? []].some(isLateIn);
+  };
+  return isLateIn(leaving);
 }
 
 function readOfElement(loop: For): Index | undefined {

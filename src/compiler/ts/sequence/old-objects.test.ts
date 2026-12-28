@@ -109,6 +109,16 @@ describe('a for...of whose body replaces the list', () => {
       2,
     ],
     [
+      'after a continue',
+      'let r = 0.; for (const s of gs) { if (s.v < 2.) { continue; } r = s.v; reps(1); break; } return r;',
+      2,
+    ],
+    [
+      'after a condition',
+      'let r = 0.; for (const s of gs) { if (s.v > 1.) { if (x > 0.) { r = s.v; reps(1); } break; } } return r;',
+      2,
+    ],
+    [
       'after it wrote an element',
       'let r = 0.; for (const v of ga) { r += v; if (v < 1.5) { both(1); break; } } return r + ga[0];',
       33,
@@ -118,18 +128,36 @@ describe('a for...of whose body replaces the list', () => {
   });
 
   it.each([
-    ['the body does both', 'let r = 0.; for (const v of ga) { r += v; both(1); } return r;'],
+    ['on each turn', 'for (const s of gs) { r = r * 10. + s.v; reps(1); }', 12],
+    ['before the object is read', 'for (const s of gs) { reps(1); r = r * 10. + s.v; }', 12],
     [
-      'the loop names an object',
-      'let r = 0.; for (const s of gs) { r += s.v; reps(1); } return r;',
+      'before a second name is read',
+      'for (const s of gs) { const p = s; reps(1); r = p.v; break; }',
+      1,
     ],
-  ] as const)('is refused where %s', (_, body) => {
+    [
+      'and the variable is read beside the object',
+      'for (const s of gs) { reps(1); r = r * 10. + s.v + gs[1].v; }',
+      78,
+    ],
+  ] as const)('walks the objects from before where it is replaced %s', (_, body, want) => {
+    agrees(`gs = [{ v: 1. }, { v: 2. }]; let r = 0.; ${body} return r;`, want);
+  });
+
+  it.each([
+    ['a value', 'let r = 0.; for (const v of ga) { r += v; both(1); } return r;'],
+    ['an object', 'let r = 0.; for (const s of gs) { s.v += 1.; r += s.v; reps(1); } return r;'],
+    [
+      'an object that is read late',
+      'let r = 0.; for (const s of gs) { s.v += 1.; reps(1); r = s.v; break; } return r;',
+    ],
+  ] as const)('is refused where the body also writes, for %s', (_, body) => {
     bothRefuse(
       program(body),
       'TS8099',
-      'This loop walks a list, and its body may put another list or another object in its ' +
-        'place. TypeScript walks the list from before, which is not supported yet here. To walk ' +
-        'the new list, loop over the indexes.',
+      'This loop walks a list, and its body may write into the list and also put another one in ' +
+        'its place. TypeScript walks the list from before, with what was written into it, which ' +
+        'is not supported yet. To walk the new list, loop over the indexes.',
     );
   });
 });
