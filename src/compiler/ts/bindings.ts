@@ -19,6 +19,7 @@ import { structT } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { writtenName } from './written-context.js';
 import { mapTsTypeToShaderType, HANDLE_TYPE_NAMES, writesRefusedType } from './type-map.js';
+import { unspelledDeclareSentence } from './type-map/unspelled-types.js';
 import { atomicWithin } from './lower/atomics.js';
 import { inferredStorageAccess } from './storage-access.js';
 import { recordDeclaration, type DeclaredSymbolSink } from './symbols.js';
@@ -238,7 +239,8 @@ function fromType(
       diag(
         sourceFile,
         type,
-        `declare "${name}" must be uniform<T>, storage<T>, a texture, a sampler, override<T> or extern<T>.`,
+        unspelledDeclareSentence(name, kind) ??
+          `declare "${name}" must be uniform<T>, storage<T>, a texture, a sampler, override<T> or extern<T>.`,
       ),
     );
     return undefined;

@@ -129,7 +129,7 @@ export function checkComputeOnlyUses(
 }
 
 const writtenName = (op: string): string =>
-  op.replace(/^(texture\w+?)(CubeArray|Array|Cube)$/, '$1');
+  op.replace(/^(texture\w+?)(CubeArray|Array|Cube|3d|Storage)$/, '$1');
 
 export const FRAGMENT_ONLY_CALLS: ReadonlySet<string> = new Set([
   'textureSample',
@@ -234,7 +234,7 @@ function checkFragmentOnlyOps(
             sourceFile,
             anchor,
             vertexOnlyRule
-              ? `"${op}" is only valid in a fragment or compute shader; ${where}. ` +
+              ? `"${writtenName(op)}" is only valid in a fragment or compute shader; ${where}. ` +
                   whyNotVertex(op)
               : `"${writtenName(op)}" is only valid in a fragment shader; ${where}.`,
             TS_CODES.UNSUPPORTED,

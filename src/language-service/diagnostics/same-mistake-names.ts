@@ -54,7 +54,7 @@ export const NAME_MISTAKES: readonly SameMistake[] = [
   },
   {
     typescript: 2552,
-    typeshade: new Set(['TS8022', 'TS8004', 'TS8002']),
+    typeshade: new Set(['TS8022', 'TS8004', 'TS8002', 'TS8099']),
     reason:
       "The same, where TypeScript has a spelling to suggest (`clmap`: Did you mean 'clamp'?), " +
       'which the compiler names as well.',
