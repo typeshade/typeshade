@@ -279,13 +279,8 @@ describe('a redeclaration is one report, and its uses add none', () => {
     expect(editor).toEqual([...compiler]);
   });
 
-  it('keeps the refusal of an attribute name as a type parameter', () => {
-    const { compiler, editor } = bothHalves(
-      `${U}function h<builtin>(a: builtin): builtin { return a; }${AFTER}`,
-    );
-    expect(compiler).toHaveLength(1);
-    expect(compiler[0]).toStartWith('typeshade TS8099:');
-    expect(editor).toEqual([...compiler]);
+  it('takes an attribute name as a type parameter, which is the function own type', () => {
+    expect(takes('function h<builtin>(a: builtin): builtin { return a; }')).toBeDefined();
   });
 });
 
@@ -362,13 +357,23 @@ describe('a declaration that holds a refused type', () => {
     refuses(vector + source, added);
   });
 
-  it.each([
-    'interface A { a: vec3 }\ninterface B extends A { b: f32 }\nexport function h(b: B): f32 { return b.b; }',
-    'class C { get a(): vec3 { return vec3(1.); } b: f32 = 1. }\nexport function h(): f32 { return new C().a.x; }',
-  ])('adds no second report in a module: %s', (source) => {
-    const { compiler } = bothHalves(`${U}export type vec3 = f32;\n${source}`);
-    expect(compiler).toHaveLength(1);
-    expect(compiler[0]).toStartWith('typeshade TS8099:');
+  it('reads an inherited field of the alias in a module', () => {
+    expect(
+      takes(
+        'export type vec3 = f32;\ninterface A { a: vec3 }\ninterface B extends A { b: f32 }\nexport function h(b: B): f32 { return b.a; }',
+      ),
+    ).toContain('return b.a;');
+  });
+
+  it('gives the vector that vec3(1.) builds beside an alias of the name in a module', () => {
+    const { compiler, editor } = bothHalves(
+      `${U}export type vec3 = f32;\nclass C { get a(): vec3 { return vec3(1.); } b: f32 = 1. }\nexport function h(): f32 { return new C().a.x; }`,
+    );
+    expect(compiler).toEqual([
+      'typeshade TS8003: Function "C.a" return type mismatch: declared f32, got vec3.',
+      'typeshade TS8022: .x on f32 — swizzle requires vec2/vec3/vec4.',
+    ]);
+    expect(editor).toEqual([...compiler]);
   });
 });
 

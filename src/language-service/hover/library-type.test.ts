@@ -49,6 +49,14 @@ describe('a declaration of a library type name in the editor', () => {
   });
 });
 
+describe('a declaration of a vector name in the editor', () => {
+  it('shows the declaration of the file on a use, with no text of the library', () => {
+    const source =
+      '"use typeshade";\nexport interface vec3 { q: f32 }\nexport function f(v: vec3): f32 { return v.q; }\n';
+    expect(bothTake(source).hover('vec3): f32')).toBe('```ts\ninterface vec3\n```');
+  });
+});
+
 describe('a library type name in declare global', () => {
   it('is refused with one report', () => {
     const global = createTypeshadeLanguageService();

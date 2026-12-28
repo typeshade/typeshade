@@ -63,6 +63,17 @@ describe('the types the editor writes where the file hides their names', () => {
   });
 });
 
+describe('a file that declares vec3', () => {
+  const SOURCE = `${U}export interface vec3 { q: f32 }
+export function f(): vec3f { const a = vec3f(1.) * 2.; return a; }
+`;
+
+  it('writes the inferred vector from the library, and both halves take the file', () => {
+    expect(bothTake(SOURCE).result.wgsl).toContain('fn f() -> vec3<f32>');
+    expect(inserted(SOURCE)).toContain(': globalThis.vec3');
+  });
+});
+
 describe('a file that the linker reads', () => {
   const LIBRARY = `${U}export function one(): f32 { return 1.; }\n`;
   const GLOW = `function glow(p: vec3f) { return p * 0.5; }
