@@ -240,12 +240,13 @@ On 2026-12-24 (KST) the owner answered "승인" (English: "Approved") to a repor
 
 - Approved revision: `39c9f01c`, in pull request #3285. The commit after it adds this record and the status.
 - Scope: the three stages above. The manifest without its descriptions and GLSL is not in it.
-- Responsible: the Claude agent that drafted the proposal implements stage 1. Stages 2 and 3 are unassigned.
+- Responsible: the Claude agent that drafted the proposal implements stage 1. The same agent orchestrates stage 2. Stage 3 is unassigned.
 - Milestones: the size is measured again after stage 1 and shown to the owner before stage 2 starts. No date is agreed.
+- Start of stage 2: on 2026-12-28 (KST) the owner answered "네" (English: "Yes") to the question whether stage 2 starts. The owner had the sizes of stage 1 (45.6 KB to 39.0 KB with Brotli, a page that only draws) and those of a pilot on the home page of typeshade.dev. The pilot generates the host code of its two pictures in the site (typeshade/web#113): 63.4 KB to 15.5 KB for the flower. It is removed when stage 2 replaces it.
 
 ### Configuration and validation record
 
-Delivery requires, for each stage, the commits, the tested configuration and the results of the validation above. Stages 2 and 3 are not started.
+Delivery requires, for each stage, the commits, the tested configuration and the results of the validation above. Stage 1 is delivered (merge commit `aaa05b10`). Stage 2 is in progress. Stage 3 is not started.
 
 **Stage 1**, pull request #3286, 2026-12-24 UTC, Bun 1.5.0, Vite 7.3.8. The commits are those that say `Change: 0220`.
 
