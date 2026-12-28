@@ -276,6 +276,7 @@ Deviations from the text above, each open for the owner to see:
 - A server build holds every part. The plugin adds no import there.
 - The plugin reads the built JavaScript of each module, not its source file. It does so in a second plugin, which the `options` hook of `typeshade()` adds. The same plugin empties the module that holds every part, so a bundler that does not take the added plugin keeps every part.
 - The part of arrays gives 0.8 KB because the kernel calls that return arrays use the same code, through the owner hooks of `DeviceImpl`. Stage 2 has that work.
+- A build that bundles the plugin into a file of its own keeps every part, because the parts are not beside that file. TypeNN does so: its build with the first version of this stage failed because it did not find the file of the arrays part.
 - A worker gets parts only with the plugin in `worker.plugins`. Without it the worker holds every part.
 - A script from outside the bundle and a computed name bring no part. The call is then a `TypeError`.
 - No test builds a page with the Vue or the Svelte plugin. A test with a plugin that compiles markup stands for them.

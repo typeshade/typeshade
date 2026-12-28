@@ -59,7 +59,7 @@ import {
   type BundleEntry,
 } from './vite-planner.js';
 import { holdsEveryPart } from './vite-build-kind.js';
-import { partsPlugin } from './vite-parts.js';
+import { partsPlugin, shipsParts } from './vite-parts.js';
 
 interface Compiled {
   readonly source: string;
@@ -246,7 +246,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
       );
     },
     options(input) {
-      if (dev || holdsEveryPart(this, ssr)) return null;
+      if (dev || holdsEveryPart(this, ssr) || !shipsParts(packageSources, moduleUrl)) return null;
       return { ...input, plugins: [input.plugins, partsPlugin(packageSources, moduleUrl)] };
     },
     buildStart() {

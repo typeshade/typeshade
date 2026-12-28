@@ -1,5 +1,6 @@
 // Implements: Rule 11.11 (docs/language-design.md; traced in reqs/).
 import { isShaderModulePath } from './compiler/ts/host-face.js';
+import { builtinFs } from './vite-cache-key.js';
 
 const SPECIFIER = '\0typeshade-part:';
 
@@ -27,8 +28,13 @@ export function withParts(directory: string, id: string, code: string): string |
   return imports.length === 0 ? undefined : `${code}\n${imports.join('')}\n`;
 }
 
+const extensionOf = (url: string): string => /\.[cm]?[jt]s$/.exec(url)?.[0] ?? '.js';
+
+export const shipsParts = (directory: string, url: string): boolean =>
+  builtinFs()?.existsSync(`${directory}runtime/parts/all${extensionOf(url)}`) === true;
+
 export function partsPlugin(directory: string, url: string) {
-  const extension = /\.[cm]?[jt]s$/.exec(url)?.[0] ?? '.js';
+  const extension = extensionOf(url);
   return {
     name: 'typeshade:parts',
     resolveId(source: string) {

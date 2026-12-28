@@ -1,12 +1,19 @@
 // Verifies: Rule 11.11 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
-import { partsPlugin, withParts } from './vite-parts.js';
+import { partsPlugin, shipsParts, withParts } from './vite-parts.js';
 
 const ROOT = '/p/src/';
 const added = (id: string, code: string): string | undefined => withParts(ROOT, id, code);
 const WRITE = 'import "\\u0000typeshade-part:texture-write";';
 
 describe('the imports that the plugin adds to the built JavaScript (change 0220)', () => {
+  it('leaves every part in a page when the plugin is bundled into a file away from the runtime', () => {
+    const sources = `${import.meta.dirname}/`;
+    expect(shipsParts(sources, `file://${sources}vite.ts`)).toBe(true);
+    expect(shipsParts(sources, `file://${sources}vite.config.mjs`)).toBe(false);
+    expect(shipsParts('/app/.build/', 'file:///app/.build/vite.config.mjs')).toBe(false);
+  });
+
   it('appends them, so that each line and the directive stay where they are', () => {
     const code = "#!/usr/bin/env node\n'use strict';\nexport const f = (t) => t.write(x) // end";
     expect(added('/app/a.js', code)).toBe(`${code}\n${WRITE}\n`);
