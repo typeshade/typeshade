@@ -197,9 +197,15 @@ class Writer {
     if (!indexes.length) return this.declare(scope, pad);
     const name = use(scope, this.pick(indexes));
     const clauses = inside(scope);
-    const arm = (label: string): string =>
-      `${pad}  ${label}: {\n${this.block(inside(clauses), `${pad}    `)}${pad}    break;\n${pad}  }\n`;
-    return `${pad}switch (${name}) {\n${arm('case 0')}${arm('default')}${pad}}\n`;
+    const braced = (label: string, at: Scope): string =>
+      `${pad}  ${label}: {\n${this.block(inside(at), `${pad}    `)}${pad}    break;\n${pad}  }\n`;
+    const around = (arms: string): string => `${pad}switch (${name}) {\n${arms}${pad}}\n`;
+    if (this.chance(0.5))
+      return around(`${braced('case 0', clauses)}${braced('default', clauses)}`);
+    const first = `${pad}  case 0:\n${this.block(clauses, `${pad}    `)}${pad}    break;\n`;
+    const rest = inside(clauses);
+    for (const declared of clauses.names.keys()) rest.names.set(declared, 'pending');
+    return around(`${first}${braced('default', rest)}`);
   }
 
   private arrow(scope: Scope, pad: string, returns: boolean): [string, Kind[]] {
