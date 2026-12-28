@@ -4,6 +4,7 @@ import { parseSourceFile } from './program/source-file.js';
 import { compile } from './compile.js';
 import { collectModuleVars } from './module-vars.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
+import type { CollectedStruct } from './struct-model.js';
 import type { StructDecl } from '../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from './source-file.js';
 
@@ -125,6 +126,9 @@ const SHAPES = [
   },
 ] as const;
 
+const collected = (decls: readonly StructDecl[]): CollectedStruct[] =>
+  decls.map((decl) => ({ decl, packing: 'wgsl', spelling: 'class' }));
+
 describe('atomic-containing module variables', () => {
   for (const shape of SHAPES) {
     it(`refuses private ${shape.name} at its complete type annotation`, () => {
@@ -188,7 +192,7 @@ describe('atomic-containing module variables', () => {
         ],
       },
     ];
-    expect(collectModuleVars(source, diagnostics, undefined, [], structs)).toEqual([]);
+    expect(collectModuleVars(source, diagnostics, undefined, [], collected(structs))).toEqual([]);
     expect(diagnostics.map(({ code, message }) => ({ code, message }))).toEqual([
       { code: 'TS8033', message: `"s" cannot be S: ${REASON}.` },
     ]);
@@ -200,7 +204,7 @@ describe('atomic-containing module variables', () => {
     const structs: StructDecl[] = [
       { name: 'S', fields: [{ name: 'next', type: { kind: 'struct', name: 'S' } }] },
     ];
-    expect(collectModuleVars(source, diagnostics, undefined, [], structs)).toEqual([
+    expect(collectModuleVars(source, diagnostics, undefined, [], collected(structs))).toEqual([
       { name: 's', space: 'private', type: { kind: 'struct', name: 'S' } },
     ]);
     expect(diagnostics).toEqual([]);
