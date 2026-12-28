@@ -5,8 +5,8 @@ import { TS_CODES } from '../../codes.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { isFunctionValue } from '../../function-values/registry.js';
-import { sameFunction } from '../../function-values/identity/equality.js';
-import { logicalTypeKey as typeKey, notOf } from '../../optional.js';
+import { differ, sameFunction } from '../../function-values/identity/equality.js';
+import { logicalTypeKey as typeKey } from '../../optional.js';
 import { widenBesideScalarDouble } from '../../widen-to-double.js';
 import { refuseOperatorKind } from '../operator-kinds.js';
 import { pushDiag } from '../push-diag.js';
@@ -27,7 +27,7 @@ export function lowerComparison(
   if (isFunctionValue(writtenLeft.type) && isFunctionValue(writtenRight.type)) {
     if (cmp === '==' || cmp === '!=') {
       const same = sameFunction(node, writtenLeft, writtenRight, sourceFile, scope, diagnostics);
-      return same && cmp === '!=' ? notOf(same) : same;
+      return same && cmp === '!=' ? differ(same) : same;
     }
   }
   const [left, right] = widenBesideScalarDouble(writtenLeft, writtenRight);

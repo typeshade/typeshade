@@ -4,6 +4,7 @@ import type { Expr } from '../../../../core/ir/nodes.js';
 import { boolT } from '../../../../core/ir/types.js';
 import { TS_CODES } from '../../codes.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
+import { notOf } from '../../optional.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../../diagnostic.js';
 import { madeByABody, madeSentence } from './made.js';
 import {
@@ -84,6 +85,8 @@ function sameOf(a: Side, b: Side, sourceFile: SourceFile, scope: LoweringScope):
   const right = numberOfValue(b.value, sourceFile, scope);
   return left && right && equals(left, right);
 }
+
+export const differ = (same: Expr): Expr => (same.op === 'lit' ? bool(!same.value) : notOf(same));
 
 export function sameFunction(
   node: BinaryExpression,

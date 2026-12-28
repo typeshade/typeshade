@@ -1,14 +1,18 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
+import { emittedMemberName } from '../../class-names/member-names.js';
+import { heldStatic } from '../../function-constants/static-holders.js';
+import { classFunctionOf, methodFnName } from '../../lower/class-methods/model.js';
+import { emittedCallee } from '../../emitted-callee.js';
+import { optionalInner } from '../../optional.js';
+import { constantSide } from './constant-side.js';
+import { unwrapped } from './unwrapped.js';
 import { SyntaxKind, NodeFlags } from 'typescript/ast';
 import type { Expression, Identifier, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import {
-  isAsExpression,
+  isArrowFunction,
+  isFunctionExpression,
   isIdentifier,
-  isNonNullExpression,
-  isParenthesizedExpression,
   isPropertyAccessExpression,
-  isSatisfiesExpression,
-  isTypeAssertion,
   isVariableDeclaration,
   isVariableDeclarationList,
 } from 'typescript/ast/is';
@@ -21,20 +25,10 @@ import { memberFunctionOf } from '../../lower/class-access/checks.js';
 import { declaresFunction } from '../../lower/local-functions/model.js';
 import { namesAVariable } from '../../lower/local-functions/named-callee.js';
 import { calleeNamed } from '../named.js';
-import { functionValueT } from '../registry.js';
+import { functionValueT, isFunctionValue } from '../registry.js';
 import { functionValueEligible } from '../value.js';
 import { staticMethodOf } from '../written-function.js';
 import { comparedFunction, originOf, templateOf, originAt, type Origin } from './origin.js';
-
-function unwrapped(x: Expression): Expression {
-  return isParenthesizedExpression(x) ||
-    isAsExpression(x) ||
-    isSatisfiesExpression(x) ||
-    isTypeAssertion(x) ||
-    isNonNullExpression(x)
-    ? unwrapped(x.expression)
-    : x;
-}
 
 function constInitializer(id: Identifier, sourceFile: SourceFile): Expression | undefined {
   const decl = variableRead(id);
@@ -72,11 +66,27 @@ function generic(id: Identifier, sourceFile: SourceFile, scope: LoweringScope): 
   return comparedFunction(functionValueT({ params: [f32T], ret: voidT }), originAt(node));
 }
 
+function ownStatic(
+  node: PropertyAccessExpression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): Expr | undefined {
+  if (node.expression.kind !== SyntaxKind.ThisKeyword) return undefined;
+  const owner = scope.resolve('this') === undefined ? scope.staticClass() : undefined;
+  if (owner === undefined) return undefined;
+  const held = heldStatic(owner, node.name.text, sourceFile, scope);
+  const decl = emittedCallee(scope, methodFnName(owner, emittedMemberName(node.name.text)));
+  const method = decl && classFunctionOf(decl)?.kind === 'static' ? decl : undefined;
+  return written(held ?? method, node, sourceFile, scope);
+}
+
 function methodSide(
   node: PropertyAccessExpression,
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): Expr | undefined {
+  const self = ownStatic(node, sourceFile, scope);
+  if (self !== undefined) return self;
   const named = calleeNamed(node, sourceFile, scope);
   if (named !== undefined) return written(named, node, sourceFile, scope);
   const found = staticMethodOf(node, scope);
@@ -96,6 +106,13 @@ function methodSide(
   const origin: Origin = { kind: 'method', name: node.name.text };
   const own = member.decl.params.slice(1).map((p) => p.type);
   return comparedFunction(functionValueT({ params: own, ret: member.decl.ret }), origin);
+}
+
+function heldArrow(id: Identifier, held: Expression, scope: LoweringScope): Expr | undefined {
+  if (!isArrowFunction(held) && !isFunctionExpression(held)) return undefined;
+  const type = scope.resolve(id.text)?.type;
+  const value = optionalInner(type) ?? type;
+  return value && isFunctionValue(value) ? comparedFunction(value, originAt(held)) : undefined;
 }
 
 function rootName(x: Expression): Identifier | undefined {
@@ -122,6 +139,7 @@ export function writtenSide(
   scope: LoweringScope,
   use?: Expression,
 ): Expr | undefined {
+  if (scope.moduleScopeKind() === 'constant') return constantSide(side);
   const x = unwrapped(side);
   if (isPropertyAccessExpression(x)) {
     const root = rootName(x);
@@ -132,6 +150,8 @@ export function writtenSide(
   const hidden = use && shadowed(x, use, sourceFile, scope);
   if (hidden !== undefined) return hidden.found;
   const through = constInitializer(x, sourceFile);
+  const own = through && heldArrow(x, unwrapped(through), scope);
+  if (own !== undefined) return own;
   if (through !== undefined) {
     const found = writtenSide(through, sourceFile, scope, use ?? x);
     if (found !== undefined) return found;

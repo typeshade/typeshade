@@ -287,6 +287,108 @@ describe('the shader', () => {
   });
 });
 
+describe('a const that holds an arrow function names that function (D3)', () => {
+  it('is taken against another one, written with a type or with as', () => {
+    holds(
+      '',
+      `const a: F = (x) => x; const b: F = (x) => x; const c = a;
+  const d: F = function (x) { return x; }; const e: F = function (x) { return x; };
+  const w: F2 = (x) => x; const y: F2 = (x) => x;
+  const p = ((x: f32) => x) as F; const q: F = ((x: f32) => x);`,
+      [
+        ['a === b', false],
+        ['c === b', false],
+        ['c !== f', true],
+        ['d === e', false],
+        ['w === y', false],
+        ['p === q', false],
+        ['p !== a', true],
+      ],
+    );
+  });
+  it('is refused against itself and against a value that may be it', () => {
+    refused('', 'const a: F = (x) => x; const c = a; return f32(a === c);', '===', arrow('run'));
+    refused(
+      'function give(p: F): F { return p; }',
+      'const a: F = (x) => x; return f32(a === give(a));',
+      '===',
+      arrow('run'),
+    );
+  });
+});
+
+describe('this.m in a static method names the static method of the class that runs', () => {
+  const m = 'static m(a: f32): f32 { return a; }';
+  it('is the method of the class the copy is made for', () => {
+    holds(
+      `class A { ${m}
+  static t(): f32 { return f32(this.m === A.m); }
+  static u(): f32 { const g = (): bool => A.m === this.m; return f32(g()); }
+  static v(): f32 { return f32(this.m === this.m && this.m !== f); } }
+class B extends A {}
+class C extends A { ${m} }
+class D extends C {}`,
+      '',
+      [
+        ['A.t() === 1.', true],
+        ['B.t() === 1.', true],
+        ['C.t() === 1.', false],
+        ['D.t() === 1.', false],
+        ['B.u() === 1.', true],
+        ['C.u() === 1.', false],
+        ['C.v() === 1.', true],
+      ],
+    );
+  });
+  it('is the function of a static field', () => {
+    holds(
+      `class A { static m: F = f; static t(): f32 { return f32(this.m === f); } }
+class B extends A { static m: F = h; }`,
+      '',
+      [
+        ['A.t() === 1.', true],
+        ['B.t() === 1.', false],
+      ],
+    );
+  });
+});
+
+describe('a comparison in a module constant or a static field is a constant', () => {
+  it('compares the functions that are written there', () => {
+    holds(
+      `const g = f;
+const top: F = (a) => a;
+namespace N { export function p(a: f32): f32 { return a; } }
+const C1 = f === h;
+const C2 = g === f;
+const C3 = top === top;
+const C4 = N.p !== N.p;
+const C5 = S.m === V.m;
+const C6 = gen == gen;
+class K { static c: bool = f === h; static d = f !== h; }`,
+      '',
+      [
+        ['C1', false],
+        ['C2', true],
+        ['C3', true],
+        ['C4', false],
+        ['C5', true],
+        ['C6', true],
+        ['K.c', false],
+        ['K.d', true],
+      ],
+    );
+  });
+  it('stays refused where a side is not a function that is written there', () => {
+    const unknown = 'Unknown identifier "f".';
+    bothRefuse(program('const C = f === 1.;', 'return f32(C);'), 'TS8022', unknown);
+    bothRefuse(program('const C = gs[0] === f;', 'return f32(C);'), 'TS8022', [
+      'Unknown identifier "gs".',
+      unknown,
+    ]);
+  });
+});
+
 describe('a name under another name', () => {
   it('is the same function when a file imports it', () => {
     const lib = `"use typeshade";
