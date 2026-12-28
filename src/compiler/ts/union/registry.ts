@@ -3,6 +3,7 @@
 import type { StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey, u32T } from '../../../core/ir/types.js';
+import { byNameAlone } from '../function-values/registry.js';
 
 const PREFIX = '__union_';
 
@@ -13,6 +14,9 @@ interface UnionEntry {
 }
 
 const UNIONS = new Map<string, UnionEntry>();
+
+const MEMBERS = Symbol('union members');
+type UnionType = ShaderType & { readonly [MEMBERS]?: readonly ShaderType[] };
 
 export const unionSlotName = (index: number): string => `m${String(index)}`;
 
@@ -30,22 +34,23 @@ export function unionT(members: readonly ShaderType[], absence = 0): ShaderType 
   const name = unionStructName(members, absence);
   if (!UNIONS.has(name)) {
     UNIONS.set(name, {
-      members,
+      members: members.map(byNameAlone),
       absence,
       decl: {
         name,
         fields: [
           { name: 'tag', type: u32T },
-          ...members.map((type, i) => ({ name: unionSlotName(i), type })),
+          ...members.map((type, i) => ({ name: unionSlotName(i), type: byNameAlone(type) })),
         ],
       },
     });
   }
-  return { kind: 'struct', name };
+  return { kind: 'struct', name, [MEMBERS]: members } as UnionType;
 }
 
 export function unionMembers(t: ShaderType | undefined): readonly ShaderType[] | undefined {
-  return t?.kind === 'struct' ? UNIONS.get(t.name)?.members : undefined;
+  if (t?.kind !== 'struct') return undefined;
+  return (t as UnionType)[MEMBERS] ?? UNIONS.get(t.name)?.members;
 }
 
 export const unionAbsence = (t: ShaderType | undefined): number =>

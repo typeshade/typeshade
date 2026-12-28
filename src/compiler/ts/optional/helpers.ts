@@ -7,6 +7,10 @@ import { logicalTypeKey } from '../optional.js';
 const OPTIONAL_HELPERS = new Map<string, FuncDecl>();
 const HELPERS = new WeakSet<FuncDecl>();
 
+export function forgetOptionalHelpers(): void {
+  OPTIONAL_HELPERS.clear();
+}
+
 export function markHelper(decl: FuncDecl): void {
   HELPERS.add(decl);
 }

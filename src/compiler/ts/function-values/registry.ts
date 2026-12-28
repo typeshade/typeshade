@@ -3,7 +3,7 @@
 import type { StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey, u32T } from '../../../core/ir/types.js';
-import { logicalTypeKey } from '../optional/logical-key.js';
+import { identityKey } from '../optional/logical-key.js';
 
 const PREFIX = '__fn_';
 
@@ -21,26 +21,36 @@ interface FunctionValueEntry {
 }
 
 let functionValues = new Map<string, FunctionValueEntry>();
-let openRuns = 0;
+
+const SIGNATURE = Symbol('function signature');
+type FunctionValueType = ShaderType & { readonly [SIGNATURE]?: FunctionSignature };
 
 export function inFunctionValueRun<T>(compile: () => T): T {
   const enclosing = functionValues;
   functionValues = new Map();
-  openRuns++;
   try {
     return compile();
   } finally {
-    openRuns--;
-    if (openRuns > 0) functionValues = enclosing;
+    functionValues = enclosing;
   }
+}
+
+export function byNameAlone(t: ShaderType): ShaderType {
+  if (t.kind === 'array') {
+    const elem = byNameAlone(t.elem);
+    return elem === t.elem ? t : { ...t, elem };
+  }
+  return (t as FunctionValueType)[SIGNATURE] === undefined || t.kind !== 'struct'
+    ? t
+    : { kind: 'struct', name: t.name };
 }
 
 function signatureKey({ params, ret, omittable, rest }: FunctionSignature): string {
   return JSON.stringify([
-    params.map(logicalTypeKey),
-    logicalTypeKey(ret),
+    params.map(identityKey),
+    identityKey(ret),
     params.map((_, i) => omittable?.[i] === true),
-    rest === undefined ? null : logicalTypeKey(rest),
+    rest === undefined ? null : identityKey(rest),
   ]);
 }
 
@@ -75,11 +85,12 @@ export function functionValueT(signature: FunctionSignature): ShaderType {
       decl: { name, fields: [{ name: 'tag', type: u32T }] },
     });
   }
-  return { kind: 'struct', name };
+  return { kind: 'struct', name, [SIGNATURE]: signature } as FunctionValueType;
 }
 
 export function functionValueSignature(t: ShaderType | undefined): FunctionSignature | undefined {
-  return t?.kind === 'struct' ? functionValues.get(t.name)?.signature : undefined;
+  if (t?.kind !== 'struct') return undefined;
+  return (t as FunctionValueType)[SIGNATURE] ?? functionValues.get(t.name)?.signature;
 }
 
 export const isFunctionValue = (t: ShaderType | undefined): boolean =>

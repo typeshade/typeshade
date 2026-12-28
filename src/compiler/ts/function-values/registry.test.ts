@@ -3,6 +3,7 @@ import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../../../testing/both-halves.js';
 import { fragmentProgram, takesAsTypeScript } from '../../../testing/typescript-value.js';
 import { compile } from '../compile.js';
+import { hostFace } from '../host-face.js';
 import { compileModule } from '../../../core/oracle.js';
 import { emitModule } from '../../../core/backends/wgsl.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -83,6 +84,61 @@ function mk2(): (a: f32 | undefined) => f32 | undefined { return (a) => a; }
       11,
     ],
     [
+      'by the keys of a Record result',
+      fragmentProgram(
+        `const s: S = { g: ga, h: hb };
+  return s.g().b * 100. + s.h().b;`,
+        `function ga(): Record<'a' | 'b', f32> { return { a: 1., b: 2. }; }
+function hb(): Record<'b' | 'c', f32> { return { b: 30., c: 4. }; }
+interface S { g: () => Record<'a' | 'b', f32>; h: () => Record<'b' | 'c', f32> }
+`,
+      ),
+      230,
+    ],
+    [
+      'by the keys of a Record in an optional result',
+      fragmentProgram(
+        `const s: S = { g: ga, h: hb };
+  const x = s.g(); const y = s.h();
+  return (x?.b ?? 0.) * 100. + (y?.b ?? 0.);`,
+        `function ga(): Record<'a' | 'b', f32> | undefined { return { a: 1., b: 2. }; }
+function hb(): Record<'b' | 'c', f32> | undefined { return { b: 30., c: 4. }; }
+interface S {
+  g: () => Record<'a' | 'b', f32> | undefined;
+  h: () => Record<'b' | 'c', f32> | undefined;
+}
+`,
+      ),
+      230,
+    ],
+    [
+      'by the string keys of a parameter',
+      fragmentProgram(
+        `const s: S = { g: ga, h: hb };
+  return s.g('a') + s.h('y') * 10.;`,
+        `function ga(k: 'a' | 'b'): f32 { return k === 'a' ? 1. : 2.; }
+function hb(k: 'x' | 'y'): f32 { return k === 'x' ? 3. : 4.; }
+interface S { g: (k: 'a' | 'b') => f32; h: (k: 'x' | 'y') => f32 }
+`,
+      ),
+      41,
+    ],
+    [
+      'by the numbers of a parameter',
+      fragmentProgram(
+        `const g = mk(); const h = mk2();
+  return g(2) + h(1) * 100.;`,
+        `function mk(): (k: 0 | 1 | 2) => f32 {
+  return (k) => { const r: Record<0 | 1 | 2, f32> = { 0: 7., 1: 8., 2: 9. }; return r[k]; };
+}
+function mk2(): (k: 0 | 1) => f32 {
+  return (k) => { const r: Record<0 | 1, f32> = { 0: 3., 1: 4. }; return r[k]; };
+}
+`,
+      ),
+      409,
+    ],
+    [
       'by where a nested function type ends, with no parameter',
       fragmentProgram(
         `const m: () => F = () => dbl;
@@ -113,6 +169,30 @@ function mk2(): (a: f32 | undefined) => f32 | undefined { return (a) => a; }
     takesAsTypeScript(taking(first), 'f', [], 7);
     const { result } = takesAsTypeScript(taking(next), 'f', [], 7);
     expect(emitModule(result.module!)).not.toContain('_1_');
+  });
+});
+
+describe('a function type read after its compile', () => {
+  const lib = `"use typeshade";\nexport const K = 1.;`;
+  const source = (result: string): string => `"use typeshade";
+import { K } from './lib.shade.ts';
+type G = (a: f32) => ${result};
+export class Q { h: G | null = null; k(): f32 { return K; } }
+`;
+  const options = {
+    fileName: '/p/m.shade.ts',
+    readDocument: (path: string) => (path.endsWith('lib.shade.ts') ? lib : undefined),
+  };
+
+  it('keeps its text in a file with an import, and after another compile', () => {
+    const first = hostFace(source('f32'), options);
+    const second = hostFace(source('vec2'), options);
+    expect([...first.diagnostics, ...second.diagnostics]).toEqual([]);
+    expect(first.view).toContain('(p1: f32) => f32 | null, has no host value yet');
+    expect(second.view).toContain('(p1: f32) => vec2 | null, has no host value yet');
+    expect(
+      bothTake(source('f32'), { fileName: options.fileName, compile: options }).editor,
+    ).toEqual([]);
   });
 });
 
