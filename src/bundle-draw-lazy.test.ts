@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { typeshade } from './vite.js';
 
 const SRC = import.meta.dirname;
 const TEMP_ROOT = join(SRC, '..', '.bun-test');
@@ -46,7 +47,10 @@ interface Chunk {
   readonly modules: Readonly<Record<string, { readonly renderedLength: number }>>;
 }
 
-describe('the first load of a page that opens a device and draws (#2877)', () => {
+describe.each([
+  ['without the plugin', [], 158_000],
+  ['with the plugin (change 0220)', [typeshade()], 134_000],
+])('the first load of a page that opens a device and draws (#2877), %s', (_how, plugins, most) => {
   let dir: string;
   let eager: readonly string[];
   let lazy: readonly string[];
@@ -61,6 +65,7 @@ describe('the first load of a page that opens a device and draws (#2877)', () =>
       root: dir,
       configFile: false,
       logLevel: 'silent',
+      plugins: plugins as never[],
       build: {
         write: false,
         minify: 'esbuild',
@@ -110,8 +115,6 @@ describe('the first load of a page that opens a device and draws (#2877)', () =>
 
   it('keeps the parts of a first use in chunks that load later', () => {
     for (const module of [
-      'core/fuse-inorder.ts',
-      'core/host-entry/dispatch-batch.ts',
       'core/cpu-texture.ts',
       'runtime/gl.ts',
       'runtime/program/compute-pipeline.ts',
@@ -119,8 +122,13 @@ describe('the first load of a page that opens a device and draws (#2877)', () =>
       expect(lazy).toContain(module);
   });
 
-  it('weighs at most 157,000 bytes', () => {
+  it('holds the executor of a fuse scope only where the page can open one', () => {
+    for (const module of ['core/fuse-inorder.ts', 'core/host-entry/dispatch-batch.ts'])
+      expect(lazy.includes(module)).toBe(plugins.length === 0);
+  });
+
+  it(`weighs at most ${most.toLocaleString('en-US')} bytes`, () => {
     expect(bytes).toBeGreaterThan(60_000);
-    expect(bytes).toBeLessThanOrEqual(157_000);
+    expect(bytes).toBeLessThanOrEqual(most);
   });
 });
