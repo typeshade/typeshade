@@ -62,6 +62,7 @@ import { WGSL_BUILTIN_TYPES, type FixedTypeBuiltinName } from '../../core/sot.js
 import { f32T, i32T, boolT, structT, arrayT } from '../../core/ir/types.js';
 import { mapStorageTexture } from './type-map/storage-texture.js';
 import { HANDLE_MAP, TEXTURE_DIM, STORAGE_TEXTURE_DIM } from './type-map/handle-names.js';
+import { enumNamesOf } from './type-map/enum-names.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic } from './diagnostic.js';
 import {
@@ -141,19 +142,6 @@ export const BUILTIN_TYPE_NAMES: readonly string[] = [
   'extern',
   ...Object.keys(ATTRIBUTE_TYPES),
 ];
-
-function enumNamesOf(sourceFile: SourceFile): ReadonlySet<string> {
-  const cached = ENUM_CACHE.get(sourceFile);
-  if (cached) return cached;
-  const out = new Set<string>();
-  for (const stmt of sourceFile.statements) {
-    if (isEnumDeclaration(stmt)) out.add(stmt.name.text);
-  }
-  ENUM_CACHE.set(sourceFile, out);
-  return out;
-}
-
-const ENUM_CACHE = fileRunTable<ReadonlySet<string>>();
 
 export function declaredTypeNamesOf(sourceFile: SourceFile): ReadonlySet<string> {
   const cached = DECLARED_TYPES.get(sourceFile);
