@@ -1,16 +1,16 @@
 import type { StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT, typeKey } from '../../../core/ir/types.js';
+import { generatedTypeName, typeNameText } from '../generated-type-name.js';
+import { LOGICAL_OPTIONAL, logicalTypeKey } from './logical-type.js';
+import type { Absence, OptionalType } from './logical-type.js';
 import { collectUnionNames, unionDeclOf } from '../union/registry.js';
 import { collectFunctionValueNames, functionValueDeclOf } from '../function-values/registry.js';
 
-const PREFIX = '__opt_';
+export { logicalTypeKey };
+export type { Absence };
 
-export type Absence = 1 | 2 | 3;
-const LOGICAL_OPTIONAL = Symbol('logical optional');
-type OptionalType = ShaderType & {
-  readonly [LOGICAL_OPTIONAL]?: { readonly inner: ShaderType; readonly absence: Absence };
-};
+const PREFIX = '__opt_';
 
 export function optionalAbsence(t: ShaderType | undefined): Absence | undefined {
   if (t === undefined) return undefined;
@@ -24,26 +24,10 @@ export function optionalAbsence(t: ShaderType | undefined): Absence | undefined 
   );
 }
 
-export function logicalTypeKey(t: ShaderType): string {
-  const logical = (t as OptionalType)[LOGICAL_OPTIONAL];
-  if (logical !== undefined) {
-    const base = typeKey(t);
-    return logical.absence === 1 && logicalTypeKey(logical.inner) === typeKey(logical.inner)
-      ? base
-      : `${base}:${logical.absence}:${logicalTypeKey(logical.inner)}`;
-  }
-  if (t.kind === 'array')
-    return t.size === undefined
-      ? `array<${logicalTypeKey(t.elem)}>`
-      : `array<${logicalTypeKey(t.elem)},${t.sizeOverride ?? t.size}>`;
-  return typeKey(t);
-}
-
 const OPTIONALS = new Map<string, { readonly inner: ShaderType; readonly decl: StructDecl }>();
 
 export function optionalStructName(inner: ShaderType): string {
-  const key = inner.kind === 'struct' ? inner.name : typeKey(inner);
-  return `${PREFIX}${key.replace(/[^A-Za-z0-9_]+/g, '_').replace(/_+$/, '')}`;
+  return generatedTypeName(PREFIX, [typeNameText(inner)]);
 }
 
 function physicalPayload(type: ShaderType): ShaderType {
