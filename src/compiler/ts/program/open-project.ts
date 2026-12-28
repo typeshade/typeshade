@@ -8,7 +8,7 @@ import type {
   Snapshot,
 } from 'typescript/sync';
 import type { InMemoryFile } from './in-memory-program.js';
-import { isSharedApi, openOnSharedApi, withSharedApi } from './session.js';
+import { openOnSharedApi, releaseOnSharedApi, withSharedApi } from './session.js';
 
 export interface ProjectRequest {
   readonly files: readonly InMemoryFile[];
@@ -80,10 +80,6 @@ function createProject(
   }
 }
 
-function releaseWhileShared(api: API, release: () => void): void {
-  if (isSharedApi(api)) release();
-}
-
 function readOnApi<Value, T>(api: API, value: Value, read: (value: Value, api: API) => T): T {
   return withSharedApi((current) => {
     if (current !== api) throw new Error(ABANDONED);
@@ -101,7 +97,7 @@ function held<Value>(api: API, value: Value, release: () => void): Held<Value> {
     close() {
       if (closed) return;
       closed = true;
-      releaseWhileShared(api, release);
+      releaseOnSharedApi(api, release);
     },
   };
 }
@@ -111,10 +107,10 @@ function scoped<T>(api: API, release: () => void, use: () => T): T {
   try {
     result = use();
   } catch (error) {
-    attempt(() => releaseWhileShared(api, release));
+    attempt(() => releaseOnSharedApi(api, release));
     throw error;
   }
-  releaseWhileShared(api, release);
+  releaseOnSharedApi(api, release);
   return result;
 }
 

@@ -1,4 +1,5 @@
 // Implements: Rule 7.4, Rule 7.10 (docs/language-design.md; traced in reqs/).
+import { writtenText } from '../written-context.js';
 import { carriedByCall, markCarriedRead, noteAbstractDivision } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { SyntaxKind } from 'typescript/ast';
@@ -256,7 +257,7 @@ function lowerExpressionNode(
     diagnostics,
     sourceFile,
     node,
-    `Unsupported expression "${node.getText(sourceFile)}".`,
+    `Unsupported expression "${writtenText(node)}".`,
     TS_CODES.UNSUPPORTED,
   );
   return undefined;

@@ -24,7 +24,7 @@ import './parts/all.js';
 import { checkCapabilities, requestFor } from './device/request.js';
 import { cpuRuntime, webgl2Runtime, webgpuRuntime, type TierRuntime } from './device/runtimes.js';
 import { readSettings } from './device/settings.js';
-import { checkHostGl, HOST_GL_TIERS, hostGl, lostOf, type HostGl } from './device/host-gl.js';
+import { checkHostGl, HOST_GL_TIERS, lostOf, type HostGl } from './device/host-gl.js';
 import { checkTextureOptions } from './device/texture-options.js';
 import {
   checkCompressedTexture,
@@ -102,7 +102,7 @@ class DeviceImpl implements Device {
     host: WebGL2RenderingContext | null = null,
   ) {
     this.tier = tier;
-    this.#host = host === null ? null : hostGl(host);
+    this.#host = host === null ? null : runtime.hostContext!(host);
     const native = gpu ?? host ?? (tier === 'webgl2' ? glContext() : null);
     this.info = deviceInfo(tier, native, subgroups);
     this.fp64Flavor =

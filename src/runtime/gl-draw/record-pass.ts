@@ -4,7 +4,7 @@ import type { PassTargets, RenderPass } from '../runtime.js';
 import type { RhiColorAttachment, RhiTexture } from '../../rhi/rhi.js';
 import type { GlDrawing } from './drawing.js';
 import { TextureViewImpl, checkViewTargets } from '../texture-view.js';
-import { levelSize } from '../../core/texture-write.js';
+import { levelSize } from '../../core/texture-target.js';
 import { refuseCompressedPassTarget } from '../../rhi/compressed/blocks.js';
 import { GlTextureImpl } from './texture.js';
 import { GlPass } from './pass.js';

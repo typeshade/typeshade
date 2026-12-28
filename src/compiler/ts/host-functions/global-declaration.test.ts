@@ -2,7 +2,6 @@
 
 import { describe, expect, it } from 'bun:test';
 import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
-import { builtinDeclarationSentence } from '../type-map/builtin-declarations.js';
 
 const D = '"use typeshade";\n';
 const fs = (body: string): string =>
@@ -355,20 +354,13 @@ describe('the name of a host global (D2)', () => {
     bothRefuse(two('type extern = f32;', 'declare const g: extern;'), 'TS8023', hidden('extern'));
   });
 
-  it('refuses a generic alias named extern on its name, and says nothing more', () => {
-    bothRefuse(two('type extern<T> = T;', g), 'TS8099', builtinDeclarationSentence('extern'));
-  });
-
-  it('refuses in the library an imported generic alias named extern', () => {
+  it('refuses a file that hides extern with a generic alias, or imports one', () => {
+    bothRefuse(two('type extern<T> = T;', g), 'TS8023', hidden('extern<f32>'));
     const library = `${D}export type extern<T> = T;\n`;
-    const { result, editor } = bothHalves(two("import { extern } from './t.shade.ts';", g), {
+    bothRefuse(two("import { extern } from './t.shade.ts';", g), 'TS8023', hidden('extern<f32>'), {
       compile: { readDocument: () => library },
     });
-    expect(result.diagnostics.map((d) => [d.fileName, d.message])).toEqual([
-      ['t.shade.ts', builtinDeclarationSentence('extern')],
-    ]);
-    expect(editor).toEqual([]);
-    bothRefuse(library, 'TS8099', builtinDeclarationSentence('extern'));
+    bothTake(library);
   });
 
   it('takes a value named extern', () => {

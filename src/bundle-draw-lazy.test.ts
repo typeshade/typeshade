@@ -21,21 +21,29 @@ export async function draw(manifest, canvas, vertices) {
 const NOT_NEEDED_TO_DRAW = [
   'core/fuse-inorder.ts',
   'core/fuse-run.ts',
+  'core/console.ts',
+  'core/console-print.ts',
+  'core/gl-default-state.ts',
+  'core/gl-lost-context.ts',
   'core/host-compute.ts',
   'core/host-kernel.ts',
   'core/host-entry/cpu-values.ts',
   'core/host-entry/dispatch-batch.ts',
+  'rhi/compressed/gl-internal-formats.ts',
   'rhi/cpu.ts',
   'rhi/cpu/format.ts',
   'rhi/webgl2.ts',
+  'rhi/webgl2/compression-names.ts',
   'rhi/webgl2/format.ts',
   'core/cpu-texture.ts',
+  'runtime/device/host-context.ts',
   'runtime/gl.ts',
   'runtime/program/atomic-log.ts',
   'runtime/program/compute-pipeline.ts',
   'runtime/region.ts',
   'runtime/resource-state.ts',
   'runtime/resource.ts',
+  'runtime/runtime/console-rows.ts',
 ];
 
 const NOT_NEEDED_WITH_THE_PLUGIN = [
@@ -57,8 +65,8 @@ interface Chunk {
 }
 
 describe.each([
-  ['without the plugin', [], 160_000],
-  ['with the plugin (change 0220)', [typeshade()], 117_000],
+  ['without the plugin', [], 154_000],
+  ['with the plugin (change 0220)', [typeshade()], 108_500],
 ])('the first load of a page that opens a device and draws (#2877), %s', (_how, plugins, most) => {
   let dir: string;
   let eager: readonly string[];
@@ -131,10 +139,17 @@ describe.each([
   it('keeps the parts of a first use in chunks that load later', () => {
     for (const module of [
       'core/cpu-texture.ts',
+      'runtime/device/host-context.ts',
       'runtime/gl.ts',
+      'runtime/runtime/console-rows.ts',
       'runtime/program/compute-pipeline.ts',
     ])
       expect(lazy).toContain(module);
+  });
+
+  it('holds the plan of a texture write only where the page can write one', () => {
+    expect(eager.includes('core/texture-write.ts')).toBe(plugins.length === 0);
+    expect(lazy.includes('core/texture-write.ts')).toBe(plugins.length > 0);
   });
 
   it('holds the executor of a fuse scope only where the page can open one', () => {

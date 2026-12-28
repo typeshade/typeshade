@@ -1,6 +1,6 @@
 import { createFileSystemFromSnapshot, createFileSystemLayer } from 'typescript/fs';
 import type { API, ModuleResolver, Project, Snapshot, SyntheticProjectId } from 'typescript/sync';
-import { isSharedApi } from '../../compiler/ts/program/session.js';
+import { releaseOnSharedApi } from '../../compiler/ts/program/session.js';
 import type { AmbientBases } from './ambient-base.js';
 import { TYPESHADE_COMPILER_OPTIONS } from './compiler-options.js';
 import type { ProgramPlan } from './program-plan.js';
@@ -44,12 +44,14 @@ export class ProgramSnapshot implements Pooled {
   dispose(): void {
     const built = this.built;
     this.built = undefined;
-    if (built === undefined || !isSharedApi(built.api)) return;
-    try {
-      built.snapshot.dispose();
-    } finally {
-      built.resolver.dispose();
-    }
+    if (built === undefined) return;
+    releaseOnSharedApi(built.api, () => {
+      try {
+        built.snapshot.dispose();
+      } finally {
+        built.resolver.dispose();
+      }
+    });
   }
 
   drop(): void {
