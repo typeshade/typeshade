@@ -510,7 +510,7 @@ describe('a module of the IR builder', () => {
     const module = runs([{ s: 'return', expr: lanes(cond, both(yes), both(no)) }], 1, want);
     for (const level of LEVELS) {
       expect(emitModuleAt(module, level)).toMatch(
-        /let _sel0 = [^]*let _sel1 = [^]*select\([^\n]*, _sel1, _sel0\)/,
+        /let _sel0 = [^]*let _sel1 = [^]*let _sel2 = [^]*select\(_sel2, _sel1, _sel0\)/,
       );
     }
   });
@@ -528,6 +528,34 @@ describe('a module of the IR builder', () => {
     const module = { consts: [], structs: [], bindings: [], vars, funcs: [bumpG, t] };
     expect(emitModuleAt(module, 'O0')).toMatch(
       /let _sel0 = \(bumpG\(\) > 5\.0\);\n[^]*select\(g, [^\n]*_sel0\)/,
+    );
+  });
+
+  it('keeps the operator of a componentwise select that is the arm of an if', () => {
+    const inner = lanes(called(bumpG), both(lit(3)), both(ref('g')));
+    const select = (inner as Expr & { op: 'member' }).base;
+    const outer: Expr = {
+      op: 'select',
+      type: vec2T,
+      cond: compared('>', arg('x'), lit(0)),
+      ifTrue: select,
+      ifFalse: both(lit(7)),
+    };
+    const picks: Expr = { op: 'member', type: f32T, base: outer, field: 'x' };
+    const module = runs([{ s: 'return', expr: picks }], 1, 1);
+    expect(emitModuleAt(module, 'O0')).toMatch(/if \(\(x > 0\.0\)\) \{[^]*select\(_sel/);
+  });
+
+  it('leaves an arm that writes beside a derivative to the operator, which GLSL evaluates lazily', () => {
+    const slope: Expr = { op: 'call', type: f32T, fn: 'dpdx', args: [arg('x')] };
+    const q = chosen(compared('>', arg('x'), lit(5)), add(slope, called(bumpG)), ref('g'));
+    runs(
+      [
+        { s: 'let', name: 'q', expr: q },
+        { s: 'return', expr: add(ref('g'), ref('q')) },
+      ],
+      1,
+      0,
     );
   });
 
