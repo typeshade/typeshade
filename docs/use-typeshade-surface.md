@@ -10561,7 +10561,9 @@ while the import and a kernel function that reaches no symbol work.
 A function that takes an array with no size, `array<T>`, or a 2D storage texture,
 `texture_storage_2d<F, A>` (change 0077), and is exported is a **kernel function** (Rule 8.22).
 A sampled texture alone makes none: an exported helper that reads one stays a helper an entry
-calls. Its array is the caller's storage, read and written in place (§70, change 0142); each `for` at the
+calls. A `texture_storage_2d_array` or `texture_1d` parameter of a kernel function is refused as
+not supported yet (Rule 8.23); use such a texture in a `@compute` entry through a `declare const`
+binding. Its array is the caller's storage, read and written in place (§70, change 0142); each `for` at the
 top level of its body is a loop that can run on the GPU, one invocation per iteration, when the
 compiler proves that no iteration touches what another one does. No `compute` call, no binding and no
 `global_invocation_id` is written:
