@@ -1390,6 +1390,12 @@ path reaches the end of its body without a "return". Return a value on every pat
   `TS2344` stays where the compiler takes the form (a generic alias whose constraint the argument breaks).
   This reverses the line of the OUT-D27 entry below that says the `TS2344` of `location<…>` stays. The change
   adds 0 bytes to each bundle.
+- **A `?:` that chooses a struct, an array or an optional value works in the init and the update of a `for`** (#3144, #3165; `Change: none, Rule 7.9`).
+  For `i += u32((i < 2 ? s : t).b) + 1`, the emit kept a `select` of a struct in the header. Tint and
+  WebGL2 refused the text, and `compile()` reported nothing. The choice of an init now runs once, ahead
+  of the loop. The choice of an update runs at the end of the body and before each `continue`. In a
+  module of the IR builder, a `select` that keeps its operator now evaluates its condition before its
+  arms where one of them writes what another one reads (#3115).
 - **`||=` and `&&=` on a read-only target give the sentence of `=`** (bug fix, Rule 12.5, OD-13, closes
   the `||=` row of OUT-D11). Before, `t.r ||= 3.` on a `readonly` field, `frame.time ||= 3.` on a uniform
   and `t ||= true` on a `const` gave `TS8099`, `Unsupported expression statement "t.r ||= 3.;".`, which does

@@ -135,6 +135,8 @@ export interface ConditionalRules {
   readonly mustStayConditional: (e: Expr) => boolean;
   readonly isCollective: (e: Expr) => boolean;
   readonly becomesIf: (e: Expr) => boolean;
+  readonly settlesOperands: (e: Expr) => boolean;
+  readonly cannotStayInUpdate: (e: Expr) => boolean;
 }
 
 export function conditionalRules(m: ModuleDecl): ConditionalRules {
@@ -153,7 +155,31 @@ export function conditionalRules(m: ModuleDecl): ConditionalRules {
       !arms.some((arm) => readsWhatIsWrittenBy(arm, [e.cond], effects));
     return !isOperator && !arms.some(isCollective);
   };
-  return { effects, mustStayConditional, isCollective, becomesIf };
+  const hasEffect = (e: Expr): boolean => exprHasEffect(e, effects.writes);
+  const dependsOnOrder = (a: Expr, b: Expr): boolean =>
+    (hasEffect(a) && hasEffect(b)) ||
+    readsWhatIsWrittenBy(a, [b], effects) ||
+    readsWhatIsWrittenBy(b, [a], effects);
+  const settlesOperands = (e: Expr): boolean =>
+    e.op === 'select' &&
+    !becomesIf(e) &&
+    (dependsOnOrder(e.cond, e.ifTrue) ||
+      dependsOnOrder(e.cond, e.ifFalse) ||
+      dependsOnOrder(e.ifTrue, e.ifFalse));
+  const cannotStayInUpdate = (e: Expr): boolean => {
+    if (e.op !== 'select') return false;
+    if (settlesOperands(e) || !hasOperator(e.type)) return true;
+    const arms = [e.ifTrue, e.ifFalse];
+    return arms.some((arm) => hasEffect(arm) || readsWhatIsWrittenBy(arm, [e.cond], effects));
+  };
+  return {
+    effects,
+    mustStayConditional,
+    isCollective,
+    becomesIf,
+    settlesOperands,
+    cannotStayInUpdate,
+  };
 }
 
 const isFixedArray = (t: ShaderType): boolean => t.kind === 'array' && t.size !== undefined;
@@ -173,7 +199,8 @@ function directTarget(s: Stmt): { target: Expr; value: Expr } | undefined {
 export function selectComposite(m: ModuleDecl): ModuleDecl {
   if (!holdsExpr(m, (e) => e.op === 'select')) return m;
   const { becomesIf, ...rules } = conditionalRules(m);
-  if (!holdsExpr(m, becomesIf)) return m;
+  const needsStatement = (e: Expr): boolean => becomesIf(e) || rules.settlesOperands(e);
+  if (!holdsExpr(m, needsStatement)) return m;
   let slots = 0;
   return {
     ...m,
@@ -186,7 +213,7 @@ export function selectComposite(m: ModuleDecl): ModuleDecl {
       };
       const body = hoistInPlace(f.body, {
         ...rules,
-        needsStatement: becomesIf,
+        needsStatement,
         freshName,
         directTarget,
       });
