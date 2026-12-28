@@ -39,6 +39,7 @@ import {
 } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { keepsAbsent } from '../binding-model.js';
+import { isFunctionValue } from '../function-values/registry.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -112,6 +113,9 @@ export function refuseOptionalUse(
   return true;
 }
 
+const bothFunctions = (a: ShaderType, b: ShaderType): boolean =>
+  isFunctionValue(a) && isFunctionValue(b);
+
 export function lowerOptionalRead(
   id: Identifier,
   b: Binding,
@@ -124,7 +128,8 @@ export function lowerOptionalRead(
   const inner = optionalInner(b.type)!;
   if (narrowedStateOf(sourceFile, id, b.type) === 'present') return valueOf(rawRead(b), inner);
   const narrowed = narrowOptional(rawRead(b), narrowingAt(sourceFile, id));
-  if (isOptional(contextual) && typeKey(optionalInner(contextual)!) === typeKey(inner))
+  const into = optionalInner(contextual);
+  if (into !== undefined && (typeKey(into) === typeKey(inner) || bothFunctions(into, inner)))
     return narrowed;
   pushDiag(diagnostics, sourceFile, placeOf(id), unnarrowedReadSentence(id, b.type, sourceFile));
   return undefined;

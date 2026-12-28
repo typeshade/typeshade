@@ -12,13 +12,14 @@ import {
 import { asOneUnit, runningFirst } from '../sequence/moved.js';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey, u32T, type ShaderType } from '../../../core/ir/types.js';
-import type { LoweringScope } from '../context.js';
+import { authorTypeText, type LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { emittedCallee } from '../emitted-callee.js';
 import { resultCopyOf } from '../use-inference.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
 import { recordLoweredExpression } from '../symbols.js';
 import { hoistedArguments, isElastic, refuseShortRestCall } from '../lower/omitted-arguments.js';
+import { MADE } from './adapts.js';
 import { functionValueSignature, functionValueT, type FunctionSignature } from './registry.js';
 import { zeroOfInner } from '../optional/values.js';
 import { heldCaptureValues, type HeldCaptures } from './captured.js';
@@ -171,7 +172,7 @@ export function heldMemberCalls(
       scope,
       i === 0 ? diagnostics : own,
       {
-        shown: decl.name,
+        shown: decl.name.startsWith(MADE) ? authorTypeText(held.type) : decl.name,
         shape: signature,
         ...(leading.length > 0 ? { leading } : {}),
         ...(lowered !== undefined

@@ -11,7 +11,7 @@ import { askResultOf, isCallerDecidedResult } from '../use-inference.js';
 import { genericInstanceFor } from './generic-instance.js';
 import { functionValueSignature, functionValueT, type FunctionSignature } from './registry.js';
 import { isElastic } from '../lower/omitted-arguments.js';
-import { misfitParameters } from '../lower/function-types.js';
+import { misfit } from '../lower/function-types.js';
 import { declaresParamDefault } from '../lower/param-defaults.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { namedCallee } from '../lower/local-functions/named-callee.js';
@@ -25,10 +25,12 @@ function fitsSignature(
   decl: FuncDecl,
   captured: number,
   signature: FunctionSignature,
+  ret: ShaderType,
 ): boolean {
   return (
-    misfitParameters(
+    misfit(
       own.map((p) => p.type),
+      ret,
       { ...signature, text: '' },
       (i) => declaresParamDefault(decl, captured + i),
     ) === undefined
@@ -41,7 +43,7 @@ export const functionAsValueSentence = (name: string): string =>
   `needed, "${name}(...)", or hand it to a parameter that takes a function ` +
   `(Rule 8.18).`;
 
-function calleeNamed(
+export function calleeNamed(
   node: Identifier | PropertyAccessExpression,
   sourceFile: SourceFile,
   scope: LoweringScope,
@@ -101,9 +103,13 @@ export function lowerNamedFunctionValue(
       return lowerWrittenFunctionValue(fewer, contextual, sourceFile, scope, diagnostics);
     }
   }
+  const fits = (wanted: FunctionSignature): boolean => {
+    const asked = askResultOf(decl, node, sourceFile, wanted.ret);
+    return fitsSignature(own, decl, captured, wanted, asked ? wanted.ret : decl.ret!);
+  };
   if (
     signature !== undefined &&
-    fitsSignature(own, decl, scope.capturesOf(decl.name).length, signature) &&
+    fits(signature) &&
     askResultOf(decl, node, sourceFile, signature.ret)
   ) {
     return lowerFunctionValue(decl, node, sourceFile, scope, diagnostics, contextual, shown);
@@ -116,9 +122,7 @@ export function lowerNamedFunctionValue(
     diagnostics,
     isCallerDecidedResult(decl, sourceFile)
       ? functionValueT({ params: own.map((p) => p.type), ret: f32T })
-      : signature !== undefined &&
-          isElastic(signature) &&
-          fitsSignature(own, decl, scope.capturesOf(decl.name).length, signature)
+      : signature !== undefined && isElastic(signature) && fits(signature)
         ? contextual
         : undefined,
     shown,

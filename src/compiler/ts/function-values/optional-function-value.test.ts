@@ -176,20 +176,19 @@ describe('a function value that does not fit is refused', () => {
       'an optional of another function type',
       'type F1 = (a: f32) => f32;\nfunction a(): F1 | undefined { return undefined; }\n' +
         'function pf(): F2 { const q: F2 | undefined = a(); return q!; }',
-      '(p1: f32) => f32 | undefined',
-      `${T2} | undefined`,
+      'A value of type ((p1: f32) => f32) | undefined as ((p1: f32, p2: f32) => f32) | ' +
+        'undefined is not supported yet: name a function for the absent case, ' +
+        '"const z: (p1: f32) => f32 = it ?? f", and write an arrow function of the wanted ' +
+        'type that calls "z".',
     ],
     [
       'a type with an optional parameter',
       'type FO = (a?: f32) => f32;\nfunction a(): FO { return (x?: f32) => 5.; }\n' +
         'function pf(): F2 { return a(); }',
-      '(p1?: f32) => f32',
-      T2,
+      `A value of type (p1?: f32) => f32 as ${T2} is not supported yet: write an arrow ` +
+        'function of the wanted type that calls it.',
     ],
-  ])('%s is not supported yet', (_, declarations, from, to) => {
-    const sentence =
-      `A value of type ${from} as ${to} is not supported yet: write an arrow function ` +
-      `of the wanted type that calls it.`;
+  ])('%s is not supported yet', (_, declarations, sentence) => {
     const said = bothHalvesOf(refused(declarations));
     expect(said.compiler).toContain(`typeshade TS8099: ${sentence}`);
     expect(said.editor).toContain(`typeshade TS8099: ${sentence}`);
@@ -208,8 +207,8 @@ describe('a function value that does not fit is refused', () => {
         source,
         'TS8099',
         'The default for "v" is a function written there, or a generic one, which is not ' +
-          'supported yet: name a function of the file that is not generic, or apply the value ' +
-          'in the body with "??".',
+          'supported yet: name a function of the file that is not generic, or declare ' +
+          '"v: F2 | undefined = undefined" and take the value in the body with "??".',
       );
     },
   );

@@ -6,10 +6,12 @@ import { u32T, type ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
-import { isOptional, logicalTypeKey as typeKey, optionalInner } from '../optional.js';
+import { logicalTypeKey as typeKey } from '../optional.js';
 import { settleUnionRead } from '../union/read.js';
 import { holdsItself, type HeldCaptures } from './captured.js';
-import { adaptedArguments, adaptedResult, adapts, typescriptTakes } from './adapts.js';
+import { adaptedArguments, adaptedResult, adapts, MADE } from './adapts.js';
+import { declaredOmittable } from './declared-omittable.js';
+import { refusedForNow } from './refused-for-now.js';
 import { newCell } from './cells/registry.js';
 import { functionValueSignature, type FunctionSignature } from './registry.js';
 import { heldMemberCalls, heldSwitch, lowerFunctionValue, lowerHeldCall } from './value.js';
@@ -63,6 +65,21 @@ function keptValue(
   };
 }
 
+function namedByAuthor(
+  said: readonly TsCompilerDiagnostic[],
+  node: Expression,
+  from: ShaderType,
+  to: ShaderType,
+  sourceFile: SourceFile,
+): readonly TsCompilerDiagnostic[] {
+  const message =
+    `A value of type ${authorTypeText(from)} as ${authorTypeText(to)} is not supported yet: ` +
+    `write an arrow function of the wanted type that calls it.`;
+  return said.map((d) =>
+    d.message.includes(MADE) ? makeDiagnostic(sourceFile, node, message, TS_CODES.UNSUPPORTED) : d,
+  );
+}
+
 function widen(
   value: Expr,
   node: Expression,
@@ -73,8 +90,9 @@ function widen(
 ): Expr | undefined {
   const from = functionValueSignature(value.type);
   const to = functionValueSignature(contextual);
-  if (from === undefined || to === undefined || !adapts(from, to)) return value;
+  if (from === undefined || to === undefined) return value;
   if (typeKey(value.type) === typeKey(contextual)) return value;
+  if (!adapts(from, to, declaredOmittable(node, sourceFile, scope))) return value;
   const named = isIdentifier(node) && scope.resolve(node.text) === undefined;
   if (isArrayLiteralExpression(node.parent) && !named) return value;
   const target = (contextual as { name: string }).name;
@@ -82,11 +100,13 @@ function widen(
   let failed = false;
   const built = scope.buildFunction(
     `fewer|${source}|${target}`,
-    'fewer_value',
+    MADE,
     authorTypeText(contextual),
     [],
     (name) => {
-      const decl = wrapperDecl(name, node, value.type, to, sourceFile, scope, diagnostics);
+      const said: TsCompilerDiagnostic[] = [];
+      const decl = wrapperDecl(name, node, value.type, to, sourceFile, scope, said);
+      diagnostics.push(...namedByAuthor(said, node, value.type, contextual, sourceFile));
       failed = decl === undefined;
       return decl ?? { name, params: [], ret: to.ret, body: [] };
     },
@@ -104,29 +124,6 @@ function widen(
   );
 }
 
-function refusedForNow(
-  value: Expr,
-  node: Expression,
-  contextual: ShaderType,
-  sourceFile: SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): boolean {
-  const to = functionValueSignature(wantedFunctionType(contextual));
-  const inner = optionalInner(value.type);
-  const from = functionValueSignature(inner ?? value.type);
-  if (from === undefined || to === undefined) return false;
-  if (typeKey(value.type) === typeKey(contextual) || !typescriptTakes(from, to)) return false;
-  if (inner === undefined ? adapts(from, to) : !isOptional(contextual)) return false;
-  if (inner !== undefined && typeKey(inner) === typeKey(wantedFunctionType(contextual)!)) {
-    return false;
-  }
-  const message =
-    `A value of type ${authorTypeText(value.type)} as ${authorTypeText(contextual)} is not ` +
-    `supported yet: write an arrow function of the wanted type that calls it.`;
-  diagnostics.push(makeDiagnostic(sourceFile, node, message, TS_CODES.UNSUPPORTED));
-  return true;
-}
-
 export function settleRead(
   value: Expr | undefined,
   node: Expression,
@@ -137,7 +134,8 @@ export function settleRead(
 ): Expr | undefined {
   const settled = settleUnionRead(value, node, contextual, sourceFile, scope, diagnostics);
   if (settled === undefined || contextual === undefined) return settled;
-  return refusedForNow(settled, node, contextual, sourceFile, diagnostics)
+  const leftOut = declaredOmittable(node, sourceFile, scope);
+  return refusedForNow(settled, node, contextual, leftOut, sourceFile, diagnostics)
     ? undefined
     : widen(settled, node, wantedFunctionType(contextual)!, sourceFile, scope, diagnostics);
 }

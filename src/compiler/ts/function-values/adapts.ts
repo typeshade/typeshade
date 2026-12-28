@@ -9,8 +9,11 @@ import {
   optionalInner,
   presentOf,
 } from '../optional.js';
+import { isUnion } from '../union/registry.js';
 import { isElastic } from '../lower/omitted-arguments.js';
 import type { FunctionSignature } from './registry.js';
+
+export const MADE = 'fewer_value';
 
 function lifts(from: ShaderType, to: ShaderType): boolean {
   const inner = optionalInner(to);
@@ -22,6 +25,15 @@ function lifts(from: ShaderType, to: ShaderType): boolean {
 const passes = (from: ShaderType, to: ShaderType): boolean =>
   typeKey(from) === typeKey(to) || lifts(from, to);
 
+const isObject = (t: ShaderType): boolean =>
+  t.kind === 'array' || (t.kind === 'struct' && !isUnion(t));
+
+export const liftsObject = (from: FunctionSignature, to: FunctionSignature): boolean =>
+  to.params.some((p, i) => {
+    const want = from.params[i];
+    return want !== undefined && lifts(p, want) && isObject(p);
+  });
+
 const omitted = (t: ShaderType): boolean => ((optionalAbsence(t) ?? 0) & 1) !== 0;
 
 const held = (t: ShaderType): ShaderType => optionalInner(t) ?? t;
@@ -30,9 +42,12 @@ export function typescriptTakes(from: FunctionSignature, to: FunctionSignature):
   if (from.rest !== undefined || to.rest !== undefined) return false;
   const fits = from.params.every((p, i) => {
     const passed = to.params[i];
-    if (passed === undefined) return from.omittable?.[i] === true || omitted(p);
+    if (passed === undefined) return from.omittable?.[i] === true;
     const widened = optionalInner(passed) !== undefined && optionalInner(p) === undefined;
-    return typeKey(held(p)) === typeKey(held(passed)) && (!widened || to.omittable?.[i] === true);
+    return (
+      typeKey(held(p)) === typeKey(held(passed)) &&
+      (!widened || to.omittable?.[i] === true || from.omittable?.[i] === true)
+    );
   });
   if (!fits) return false;
   if (to.ret.kind === 'void') return true;
@@ -40,10 +55,16 @@ export function typescriptTakes(from: FunctionSignature, to: FunctionSignature):
   return !absent && typeKey(held(from.ret)) === typeKey(held(to.ret));
 }
 
-export function adapts(from: FunctionSignature, to: FunctionSignature): boolean {
-  if (isElastic(from) || isElastic(to)) return false;
+export function adapts(
+  from: FunctionSignature,
+  to: FunctionSignature,
+  leftOut: (i: number) => boolean,
+): boolean {
+  if (isElastic(from) || isElastic(to) || liftsObject(from, to)) return false;
   return (
-    from.params.every((p, i) => (i < to.params.length ? passes(to.params[i]!, p) : omitted(p))) &&
+    from.params.every((p, i) =>
+      i < to.params.length ? passes(to.params[i]!, p) : omitted(p) && leftOut(i),
+    ) &&
     (to.ret.kind === 'void' || passes(from.ret, to.ret))
   );
 }

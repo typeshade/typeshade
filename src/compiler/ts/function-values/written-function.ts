@@ -24,7 +24,7 @@ import { mutatingReceiver } from '../lower/class-methods/mutating.js';
 import { markValueRefusals } from './value-refusals.js';
 import { containsCall } from '../expression-calls.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
-import { isOptional, mayBeOptional, optionalT } from '../optional.js';
+import { isOptional, mayBeOptional, optionalInner, optionalT } from '../optional.js';
 import { isElastic } from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT } from './registry.js';
 import { wantedFunctionType } from './wanted.js';
@@ -231,7 +231,15 @@ export function lowerMethod(
     );
     return undefined;
   }
-  const type = signature !== undefined ? wanted : functionValueT({ ...own!, ret: method.decl.ret });
+  const lifted =
+    signature !== undefined &&
+    optionalInner(signature.ret) !== undefined &&
+    optionalInner(method.decl.ret) === undefined;
+  const type = lifted
+    ? functionValueT({ params: types.slice(0, count), ret: method.decl.ret })
+    : signature !== undefined
+      ? wanted
+      : functionValueT({ ...own!, ret: method.decl.ret });
   const receiver = method.receiver;
   const writesItsObject = method.decl.params[0]?.mode === 'inout';
   if (receiver !== undefined && containsCall(receiver.value)) {

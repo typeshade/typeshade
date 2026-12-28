@@ -10,6 +10,7 @@ import {
   type LoweringScope,
 } from '../context.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
+import { refusalForNow } from '../function-values/refused-for-now.js';
 import { genericInstanceFor } from '../function-values/generic-instance.js';
 import {
   functionValueSignature,
@@ -82,12 +83,13 @@ export function aliasTarget(
   if (fit === undefined) {
     const own = functionValueT({ params: target.params.map((p) => p.type), ret: target.ret });
     const name = decl.name.getText(sourceFile);
+    const later = refusalForNow(own, type, (i) => declaresParamDefault(target, i));
     diagnostics.push(
       makeDiagnostic(
         sourceFile,
         decl,
-        numericMismatch(`let/const ${name}`, type, own),
-        TS_CODES.TYPE_MISMATCH,
+        later ?? numericMismatch(`let/const ${name}`, type, own),
+        later === undefined ? TS_CODES.TYPE_MISMATCH : TS_CODES.UNSUPPORTED,
       ),
     );
     refuseAlias(site, scope, sourceFile);

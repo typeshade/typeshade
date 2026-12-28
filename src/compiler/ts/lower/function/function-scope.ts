@@ -162,15 +162,14 @@ export function lowerParamDefaults(
   for (const [i, node] of nodes) {
     const want = stub.params[i]!.type;
     const before = diagnostics.length;
+    const unmade = madeFunctionDefault(stub, i, node, scope, sourceFile);
+    if (unmade !== undefined) {
+      if (final) diagnostics.push(...unmade);
+      continue;
+    }
     const lowered = lowerLocalDefault(stub, i, final, node, diagnostics, (into) =>
       scope.lower.expression(node, sourceFile, scope, into, want),
     );
-    const unmade = madeFunctionDefault(stub.params[i]!.name, want, diagnostics.slice(before));
-    if (unmade !== undefined) {
-      diagnostics.length = before;
-      pushDiag(diagnostics, sourceFile, node, unmade, TS_CODES.UNSUPPORTED);
-      continue;
-    }
     if (!lowered) {
       if (
         final &&
