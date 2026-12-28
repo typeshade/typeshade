@@ -4,7 +4,7 @@ derived: false
 level: 53
 links:
 - RULE-0402: s2I6IQmBns3e0V4jFY4qBSVt1ec4ksVHmxC399RexO8=
-- RULE-0606: ZQIGxCMLCPML6lowOGlJIMR7P0wmicLuGCFgS3LFSnQ=
+- RULE-0606: k1CHy6ynIrX79TlG-yBkYbGYv1ZZ1kKTlRi8Zkv16lY=
 - RULE-0607: 7fQUyYSJmunEfXykf6lu8pZWsJk0bO1ouuIjljBgVZE=
 - RULE-1003: n58hWzeF8OKlkCMH5HP__tB45yGOYkd-oBs2EaG1OyY=
 normative: true

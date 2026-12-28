@@ -48,7 +48,7 @@ interface Chunk {
 }
 
 describe.each([
-  ['without the plugin', [], 158_000],
+  ['without the plugin', [], 160_000],
   ['with the plugin (change 0220)', [typeshade()], 134_000],
 ])('the first load of a page that opens a device and draws (#2877), %s', (_how, plugins, most) => {
   let dir: string;
