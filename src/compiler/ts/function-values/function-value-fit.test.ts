@@ -267,15 +267,14 @@ describe('a sentence of a value that does not fit', () => {
   });
 
   it.each(['function pf(): Y { return f; }', 'function pf(): Y { const g: X = f; return g; }'])(
-    'a result that may also be null is not supported yet: %s',
+    'a result that may also be null is taken: %s',
     (declaration) => {
-      bothSay(
+      runs(
         program(
           'type X = (a: f32) => f32 | undefined;\ntype Y = (a: f32) => f32 | null | undefined;\n' +
-            `function f(a: f32): f32 | undefined { return a; }\n${declaration}`,
+            `function f(a: f32): f32 | undefined { return a > 5. ? a : undefined; }\n${declaration}`,
+          'const r = pf()(k); return r === undefined ? 5. : 6.;',
         ),
-        'typeshade TS8099: A value of type (p1: f32) => f32 | undefined as ' +
-          `(p1: f32) => f32 | null | undefined ${LATER}`,
       );
     },
   );

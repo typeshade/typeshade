@@ -1,5 +1,6 @@
 import { unionAbsence, unionMembers } from './union/registry.js';
 import { functionValueSignature } from './function-values/registry.js';
+import { keysOf, keyTypeText, recordKeyText, recordOf } from './key-types.js';
 import type { ClassDeclaration, Identifier, Node, SourceFile } from 'typescript/ast';
 import { isIdentifier, isModuleDeclaration, isSourceFile } from 'typescript/ast/is';
 import type { SourceSpan } from '../../core/ir/span.js';
@@ -190,10 +191,14 @@ export function authorTypeText(t: ShaderType): string {
       }
       return shownShape(t.name) ?? t.name;
     }
-    case 'array':
+    case 'array': {
+      const record = recordOf(t);
+      if (record !== undefined)
+        return `Record<${recordKeyText(record)}, ${authorTypeText(t.elem)}>`;
       return t.size !== undefined
         ? `array<${authorTypeText(t.elem)}, ${t.sizeOverride ?? t.size}>`
         : `array<${authorTypeText(t.elem)}>`;
+    }
     case 'atomic':
       return `atomic<${t.elem}>`;
     case 'collection':
@@ -202,8 +207,10 @@ export function authorTypeText(t: ShaderType): string {
       const name = t.dim === '2d-array' ? 'texture_storage_2d_array' : 'texture_storage_2d';
       return `${name}<"${t.format}", "${t.access}">`;
     }
-    default:
-      return authorTypeName(t) ?? typeKey(t);
+    default: {
+      const keys = keysOf(t);
+      return keys === undefined ? (authorTypeName(t) ?? typeKey(t)) : keyTypeText(keys);
+    }
   }
 }
 

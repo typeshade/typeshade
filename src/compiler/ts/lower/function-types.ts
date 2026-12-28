@@ -24,6 +24,7 @@ import type { ShaderType } from '../../../core/ir/types.js';
 import { voidT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText } from '../context.js';
+import { keyFlow } from '../key-flow.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
@@ -151,7 +152,8 @@ export function misfitParameters(
     const passed = shape.params[i] ?? shape.rest!;
     const inner = shape.omittable?.[i] === true ? optionalInner(passed) : undefined;
     const takesDefault = inner !== undefined && hasDefault(i) && typeKey(t) === typeKey(inner);
-    if (typeKey(t) !== typeKey(passed) && !takesDefault) {
+    const like = typeKey(t) === typeKey(passed) || takesDefault;
+    if (!like || keyFlow(passed, t) === 'none') {
       return `takes ${authorTypeText(t)} for argument ${String(i + 1)}, where "${shape.text}" passes ${authorTypeText(passed)}`;
     }
   }
@@ -169,8 +171,8 @@ export function misfit(
   if (
     shape.ret !== undefined &&
     typeKey(shape.ret) !== 'void' &&
-    typeKey(ret) !== typeKey(shape.ret) &&
-    !fitsOptional(ret, shape.ret)
+    ((typeKey(ret) !== typeKey(shape.ret) && !fitsOptional(ret, shape.ret)) ||
+      keyFlow(ret, shape.ret) === 'none')
   ) {
     return `returns ${authorTypeText(ret)}, where "${shape.text}" returns ${authorTypeText(shape.ret)}`;
   }

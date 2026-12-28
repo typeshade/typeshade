@@ -17,7 +17,7 @@ import { giveHostNames } from './source-file/give-host-names.js';
 import { checkDerivativeUniformity } from './source-file/uniformity-diagnostic.js';
 import { refuseTypeParameterMistakes } from './type-parameters/mistakes.js';
 import { beginSourceRun, endSourceRun } from './source-file/begin-run.js';
-import { inFunctionValueRun } from './function-values/registry.js';
+import { inTypeNameRun } from './type-names/run-table.js';
 import { editCheckOf } from './source-file/division-edit-check.js';
 import type {
   BindingDecl,
@@ -183,7 +183,7 @@ export function compileTsProgram(source: string, options: ProgramOptions = {}): 
 }
 
 function compileUnit(unit: SourceUnit, options: ProgramOptions): HostedCompile {
-  return inFunctionValueRun(() => withTypeQueries(unit, () => compileParsed(unit, options)));
+  return inTypeNameRun(() => withTypeQueries(unit, () => compileParsed(unit, options)));
 }
 
 function compileParsed(parsed: ParsedSource, options: ProgramOptions): HostedCompile {

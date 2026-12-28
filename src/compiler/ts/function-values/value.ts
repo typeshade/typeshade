@@ -21,6 +21,7 @@ import { recordLoweredExpression } from '../symbols.js';
 import { hoistedArguments, isElastic, refuseShortRestCall } from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT, type FunctionSignature } from './registry.js';
 import { zeroOfInner } from '../optional/values.js';
+import { refusesChoice } from './common-type.js';
 import { heldCaptureValues, type HeldCaptures } from './captured.js';
 import { readsAnExpressionName } from '../lower/closures.js';
 import { lowerInvokedFunction } from './invoked.js';
@@ -326,7 +327,10 @@ export function lowerHeldCallOf(
   const invoked = lowerInvokedFunction(node, sourceFile, scope, diagnostics);
   if (invoked !== undefined) return invoked;
   const value = heldCallee(node.expression, sourceFile, scope, diagnostics, receiver);
-  if (value === undefined) return undefined;
+  if (value === undefined)
+    return refusesChoice(node.expression, sourceFile, scope, diagnostics)
+      ? { expr: undefined }
+      : undefined;
   receiver?.(diagnostics);
   return { expr: lowerHeldCall(node, value, sourceFile, scope, diagnostics) };
 }

@@ -1,3 +1,4 @@
+import { asCommonType } from '../function-values/common-type.js';
 import { selectArmRefusal } from './expression-call/select-arm-refusal.js';
 import { refuseUnionUse } from '../union/read.js';
 import { inferredOfExpr, markInferredRead, softDemands } from '../use-inference.js';
@@ -221,6 +222,10 @@ export function lowerSelect(
       ifTrue = capture(trueSetup, () => fit(ifTrue, node.whenTrue));
       ifFalse = capture(falseSetup, () => fit(ifFalse, node.whenFalse));
     }
+  }
+  if (contextual === undefined) {
+    const nodes = [node.whenTrue, node.whenFalse] as const;
+    [ifTrue, ifFalse] = asCommonType([ifTrue, ifFalse], nodes, sourceFile, scope, diagnostics);
   }
   if (!cond || !ifTrue || !ifFalse) return undefined;
   if (typeKey(cond.type) !== 'bool') {

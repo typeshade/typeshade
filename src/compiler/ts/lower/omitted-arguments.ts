@@ -19,6 +19,8 @@ import { pushDiag } from './push-diag.js';
 import { lowerIntoPlace } from './counter-reading.js';
 
 export interface ElasticShape {
+  readonly params?: readonly ShaderType[];
+  readonly ret?: ShaderType | undefined;
   readonly omittable?: readonly boolean[];
   readonly rest?: ShaderType;
 }

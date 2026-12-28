@@ -12,7 +12,8 @@ import {
   optionalAbsence,
   optionalInner,
 } from '../optional.js';
-import { adapts, liftsObject, passedOn, typescriptTakes } from './adapts.js';
+import { keepsIds, resultFlow, signatureFlow } from '../key-flow.js';
+import { adapts, copiesObject, sameButForKeys, typescriptTakes } from './adapts.js';
 import { functionValueSignature } from './registry.js';
 import { wantedFunctionType } from './wanted.js';
 
@@ -22,6 +23,23 @@ function shown(t: ShaderType): string {
   if (inner === undefined) return text;
   const held = authorTypeText(inner);
   return text.replace(held, `(${held})`);
+}
+
+export const otherKeysSentence = (from: ShaderType, to: ShaderType): string =>
+  `A value of type ${shown(from)} as ${shown(to)} is not supported yet: write the same string ` +
+  `literals in both types.`;
+
+export function refusalOfKeys(
+  value: ShaderType,
+  wanted: ShaderType,
+  leftOut: (i: number) => boolean,
+): string | undefined {
+  const [from, to] = [functionValueSignature(value), functionValueSignature(wanted)];
+  if (from === undefined || to === undefined || signatureFlow(from, to) !== 'other-ids') {
+    return undefined;
+  }
+  const direct = sameButForKeys(from, to) && keepsIds(resultFlow(from, to));
+  return direct ? undefined : refusalForNow(value, wanted, leftOut);
 }
 
 export function refusalForNow(
@@ -41,18 +59,22 @@ export function refusalForNow(
   if (inner !== undefined && typeKey(inner) === typeKey(wanted)) return undefined;
   const omittable = from.params.map((_, i) => from.omittable?.[i] === true || leftOut(i));
   if (!typescriptTakes({ ...from, omittable }, to)) return undefined;
-  if (inner === undefined ? adapter && adapts(from, to, leftOut) : !isOptional(contextual)) {
+  if (inner === undefined && adapter && adapts(from, to, leftOut)) return undefined;
+  if (inner !== undefined && !isOptional(contextual)) return undefined;
+  if (inner !== undefined && sameButForKeys(from, to) && adapts(from, to, leftOut)) {
     return undefined;
   }
   const refused = `A value of type ${shown(value)} as ${shown(contextual)} is not supported yet`;
   const said = `${refused}: `;
-  if (liftsObject(from, to)) {
+  if (signatureFlow(from, to) === 'other-ids') {
+    return otherKeysSentence(value, contextual);
+  }
+  if (copiesObject(from, to)) {
     return (
       `${said}the function would be handed a copy of the object, so a write would not reach ` +
       `the caller's. Declare the parameter of the function with exactly the wanted type.`
     );
   }
-  if (passedOn(from, to)) return `${refused}.`;
   if (inner !== undefined) {
     const advice = keepingAbsent(value, inner, contextual);
     return advice === undefined ? `${refused}.` : `${said}${advice}`;
@@ -91,7 +113,11 @@ export function refusedForNow(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
-  if (isArgument(node)) return false;
+  const [from, to] = [value.type, contextual].map((t) =>
+    functionValueSignature(wantedFunctionType(t)),
+  );
+  const apart = from !== undefined && to !== undefined && signatureFlow(from, to) === 'other-ids';
+  if (isArgument(node) && !apart) return false;
   const message = refusalForNow(value.type, contextual, leftOut);
   if (message === undefined) return false;
   diagnostics.push(makeDiagnostic(sourceFile, node, message, TS_CODES.UNSUPPORTED));

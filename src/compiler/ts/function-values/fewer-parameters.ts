@@ -5,10 +5,10 @@ import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { captureArguments } from '../lower/local-functions/captures.js';
+import { keepsIds, signatureFlow } from '../key-flow.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
 import { misfit, type FunctionShape } from '../lower/function-types.js';
 import { declaresParamDefault } from '../lower/param-defaults.js';
-import { handsOnIds } from './adapts.js';
 import { refuseCopiedPlaces } from './copied-places.js';
 import { argumentNames, type MadeBody, type MadeFunction } from './made-function.js';
 import { nodeRunTable } from '../source-file/run-state.js';
@@ -30,7 +30,8 @@ function fitsDroppingTheRest(
   const hasDefault = (i: number): boolean => declaresParamDefault(decl, captured + i);
   const taken = Math.min(own.length, shape.params.length);
   if (!own.every((_, i) => i < taken || hasDefault(i))) return false;
-  if (own.length > taken && handsOnIds(own, ret)) return false;
+  if (!keepsIds(signatureFlow({ params: own, ret }, { ...shape, ret: shape.ret ?? ret })))
+    return false;
   const shorter = { ...shape, params: shape.params.slice(0, taken) };
   return misfit(own.slice(0, taken), ret, shorter, hasDefault) === undefined;
 }

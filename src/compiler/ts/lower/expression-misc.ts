@@ -13,6 +13,7 @@ import { reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
 import { functionContextOf, withoutValueArguments } from '../function-values/arguments.js';
 import { isFunctionValue } from '../function-values/registry.js';
+import { passedType, resultOf } from '../function-values/passed-keys.js';
 import { captureArguments } from './local-functions/captures.js';
 import { lowerReferenceArgument } from './references.js';
 import { refuseCopiedPlaces } from '../function-values/copied-places.js';
@@ -20,6 +21,7 @@ import { isObjectType } from '../new-object.js';
 import { calleesOf } from '../object-reference/callees.js';
 import { referenceOf } from '../object-reference/written.js';
 import { pushDiag } from './push-diag.js';
+import { refuseOtherKeys } from './expression/key-operands.js';
 import { TS_CODES } from '../codes.js';
 import { calledShapeOf, declaresParamDefault, requiredParamCount } from './param-defaults.js';
 import { defaultInScope, refuseHiddenReference } from './default-readers.js';
@@ -113,7 +115,7 @@ export function lowerUserCall(
       ? hoistedArguments(
           all,
           takes,
-          (i) => decl.params[leading.length + i]?.type,
+          (i) => passedType(decl.params[leading.length + i]?.type, handed, i),
           shown,
           sourceFile,
           scope,
@@ -159,6 +161,7 @@ export function lowerUserCall(
       return undefined;
     for (const [i, value] of preLowered.entries()) {
       const want = decl.params[leading.length + i]?.type;
+      if (refuseOtherKeys(value, written[i]!, want, sourceFile, diagnostics)) return undefined;
       const inner = optionalInner(want);
       const fitted =
         inner === undefined
@@ -189,7 +192,7 @@ export function lowerUserCall(
         arg,
         (mayOmit(at) || isIdentifier(arg)
           ? optionalForDefault(arg, decl, at, sourceFile, scope)
-          : undefined) ?? param?.type,
+          : undefined) ?? passedType(param?.type, handed, i),
         sourceFile,
         scope,
         diagnostics,
@@ -265,7 +268,7 @@ export function lowerUserCall(
       return undefined;
     }
   }
-  const call = userCallExpr(decl, args, node, sourceFile);
+  const call = resultOf(userCallExpr(decl, args, node, sourceFile), handed);
   const result = wrapHandedResult(call, node, scope, sourceFile, diagnostics);
   return result === undefined ? undefined : runningFirst(result, hoisted ?? []);
 }

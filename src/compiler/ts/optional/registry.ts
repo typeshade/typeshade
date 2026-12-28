@@ -1,6 +1,7 @@
 import type { StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT, typeKey } from '../../../core/ir/types.js';
+import { runTable } from '../type-names/run-table.js';
 import { collectUnionNames, unionDeclOf } from '../union/registry.js';
 import {
   byNameAlone,
@@ -31,7 +32,11 @@ export function optionalAbsence(t: ShaderType | undefined): Absence | undefined 
   );
 }
 
-const OPTIONALS = new Map<string, { readonly inner: ShaderType; readonly decl: StructDecl }>();
+const OPTIONALS = runTable<{
+  readonly key: string;
+  readonly inner: ShaderType;
+  readonly decl: StructDecl;
+}>(true);
 
 export function optionalStructName(inner: ShaderType): string {
   const key = inner.kind === 'struct' ? inner.name : typeKey(inner);
@@ -45,22 +50,27 @@ function physicalPayload(type: ShaderType): ShaderType {
 }
 
 export function optionalT(inner: ShaderType, absence: Absence = 1): ShaderType {
-  const name = optionalStructName(inner).replace(PREFIX, absence === 3 ? '__opt3_' : PREFIX);
-  if (!OPTIONALS.has(name)) {
-    OPTIONALS.set(name, {
-      inner: physicalPayload(inner),
-      decl: {
-        name,
-        fields: [
-          { name: 'value', type: physicalPayload(inner) },
-          { name: 'present', type: boolT },
-          ...(absence === 3 ? [{ name: 'isNull', type: boolT }] : []),
-        ],
-      },
-    });
-  }
-  if (absence === 1 && identityKey(inner) === typeKey(inner) && byNameAlone(inner) === inner)
-    return { kind: 'struct', name };
+  const readable = optionalStructName(inner).replace(PREFIX, absence === 3 ? '__opt3_' : PREFIX);
+  const value = physicalPayload(inner);
+  const key = `${value.kind} ${typeKey(value)}`;
+  const name = OPTIONALS.add(readable, key, (own) => ({
+    key,
+    inner: value,
+    decl: {
+      name: own,
+      fields: [
+        { name: 'value', type: value },
+        { name: 'present', type: boolT },
+        ...(absence === 3 ? [{ name: 'isNull', type: boolT }] : []),
+      ],
+    },
+  }));
+  const readByName =
+    absence === 1 &&
+    identityKey(inner) === typeKey(inner) &&
+    byNameAlone(inner) === inner &&
+    OPTIONALS.isFirst(name, key);
+  if (readByName) return { kind: 'struct', name };
   return { kind: 'struct', name, [LOGICAL_OPTIONAL]: { inner, absence } } as OptionalType;
 }
 

@@ -1,35 +1,53 @@
 // Verifies: Rule 8.17, Rule 7.10 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
-import { bothHalves } from '../../../testing/both-halves.js';
+import { bothHalves, bothTake } from '../../../testing/both-halves.js';
+import { takesAsTypeScript, typescriptValue } from '../../../testing/typescript-value.js';
 
 const HEAD = `"use typeshade";
-type S3 = "a" | "b" | "c";
+type S3 = 'a' | 'b' | 'c';
+type S2 = 'a' | 'b';
+type AC = 'a' | 'c';
+type BC = 'b' | 'c';
 `;
 
-const READ = 'return r === "c" ? 3. : r === "b" ? 2. : 1.;';
+const READ = "return r === 'c' ? 3. : r === 'b' ? 2. : 1.;";
 
-const program = (declarations: string, body = 'return 0.;'): string =>
+const program = (declarations: string, body: string): string =>
   `${HEAD}${declarations}\nexport function t(k: f32): f32 { ${body} }`;
 
-function saysNotYet(source: string, from: string, to: string): void {
-  const sentence = `typeshade TS8099: A value of type ${from} as ${to} is not supported yet.`;
-  const halves = bothHalves(source);
-  expect(halves.compiler).toContain(sentence);
-  expect(halves.editor).toContain(sentence);
+function runs(source: string): void {
+  takesAsTypeScript(source, 't', [3], typescriptValue(source, 't', [3]));
 }
 
-const NARROW: [string, string][] = [
-  ['"a" | "c"', 'c'],
-  ['"b" | "c"', 'c'],
-  ['"a" | "b"', 'b'],
-];
+function bothSay(source: string, said: string): void {
+  const halves = bothHalves(source);
+  expect(halves.compiler).toContain(said);
+  expect(halves.editor).toContain(said);
+}
+
+const notYet = (from: string, to: string): string =>
+  `typeshade TS8099: A value of type ${from} as ${to} is not supported yet: write the same ` +
+  `string literals in both types.`;
+
+const TEXT: Record<string, string> = {
+  S3: '"a" | "b" | "c"',
+  S2: '"a" | "b"',
+  AC: '"a" | "c"',
+  BC: '"b" | "c"',
+};
 
 const POSITIONS: [string, (pick: string) => string][] = [
-  ['return', (pick) => `function pf(): X { return ${pick}; }`],
-  ['const', (pick) => `function pf(): X { const q: X = ${pick}; return q; }`],
+  ['a return', (f) => `function pf(): X { return ${f}; }`],
+  ['a const', (f) => `function pf(): X { const q: X = ${f}; return q; }`],
+  ['an assignment', (f) => `function pf(): X { let q: X = z; q = ${f}; return q; }`],
   [
-    'field',
-    (pick) => `interface O { g: X }\nfunction pf(): X { const o: O = { g: ${pick} }; return o.g; }`,
+    'a field',
+    (f) => `interface O { g: X }\nfunction pf(): X { const o: O = { g: ${f} }; return o.g; }`,
+  ],
+  ['an element', (f) => `function pf(): X { const l: array<X, 2> = [${f}, z]; return l[0]; }`],
+  [
+    'a held argument',
+    (f) => `function id(q: X): X { return q; }\nfunction pf(): X { return id(${f}); }`,
   ],
 ];
 
@@ -38,81 +56,264 @@ const PICKS: [string, string][] = [
   ['one of two', '1. > 0. ? s : s2'],
 ];
 
-const READS_RESULT = `const v = pf(); const r: S3 = v(k) ?? "a"; ${READ}`;
+const both = (declare: (name: string) => string): string => `${declare('s')}\n${declare('s2')}\n`;
 
-describe('a key is not lifted into an optional of a function type', () => {
-  for (const [narrow, member] of NARROW) {
+const PARAMETER = both((n) => `function ${n}(r: S3): f32 { ${READ} }`);
+const result = (type: string, member: string): string =>
+  both((n) => `function ${n}(a: f32): ${type} { return '${member}'; }`);
+
+describe('a function type of a narrower set whose members keep their index', () => {
+  for (const [position, declare] of POSITIONS) {
+    it.each(PICKS)(`takes a parameter in ${position}: %s`, (_, pick) => {
+      const made = `type X = (k: S2) => f32;\nfunction z(k: S2): f32 { return 9.; }\n${PARAMETER}`;
+      runs(program(`${made}${declare(pick)}`, "const v = pf(); return v('b');"));
+      runs(program(`${made}${declare(pick)}`, "const v = pf(); const b: S2 = 'b'; return v(b);"));
+    });
+
+    it.each(PICKS)(`takes a result in ${position}: %s`, (_, pick) => {
+      const made = `type X = (a: f32) => S3;\nfunction z(a: f32): S3 { return 'c'; }\n${result('S2', 'b')}`;
+      runs(program(`${made}${declare(pick)}`, `const v = pf(); const r: S3 = v(k); ${READ}`));
+    });
+
+    it(`lifts a result into an optional in ${position}`, () => {
+      const made =
+        `type X = (a: f32) => S3 | undefined;\n` +
+        `function z(a: f32): S3 | undefined { return undefined; }\n${result('S2', 'b')}`;
+      runs(program(`${made}${declare('s')}`, `const v = pf(); const r: S3 = v(k) ?? 'a'; ${READ}`));
+    });
+  }
+
+  it.each([
+    [
+      'a parameter',
+      "function u(q: (k: S2) => f32): f32 { const b: S2 = 'b'; return q(b); }",
+      PARAMETER,
+      'return u(s);',
+    ],
+    [
+      'a result',
+      `function u(q: (a: f32) => S3): f32 { const r: S3 = q(1.); ${READ} }`,
+      result('S2', 'b'),
+      'return u(s);',
+    ],
+    [
+      'a default',
+      `function u(q: (a: f32) => S3 = s): f32 { const r: S3 = q(1.); ${READ} }`,
+      result('S2', 'b'),
+      'return u(s2);',
+    ],
+    [
+      'a constant of the file',
+      'const g: (a: f32) => S3 = s;',
+      result('S2', 'b'),
+      `const r: S3 = g(k); ${READ}`,
+    ],
+    [
+      'a list with no type',
+      '',
+      `${result('S2', 'b')}function w(a: f32): S3 { return 'c'; }\n`,
+      `const g = [s, w]; const i = i32(k) - 2; const r: S3 = g[i](k); ${READ}`,
+    ],
+    [
+      'two results of one function',
+      'function pick(k: f32) { if (k > 1.) { return s; } return w; }',
+      `${result('S2', 'b')}function w(a: f32): S3 { return 'c'; }\n`,
+      `const r: S3 = pick(k)(k); ${READ}`,
+    ],
+  ])('takes %s that is handed to a function or held in a list', (_, declared, made, body) => {
+    runs(program(`${made}${declared}`, body));
+  });
+});
+
+describe('a function type of a set whose members have another index', () => {
+  for (const [narrow, member] of [
+    ['AC', 'c'],
+    ['BC', 'c'],
+  ] as const) {
     for (const [position, declare] of POSITIONS) {
-      it.each(PICKS)(`a result of ${narrow}, in a ${position}, %s`, (_, pick) => {
-        const made = ['s', 's2']
-          .map((n) => `function ${n}(a: f32): N { return "${member}"; }`)
-          .join('\n');
-        const source = program(
-          `type N = ${narrow};\ntype X = (a: f32) => S3 | undefined;\n${made}\n${declare(pick)}`,
-          READS_RESULT,
+      it.each(PICKS)(`refuses a result of ${narrow} in ${position}: %s`, (_, pick) => {
+        const made = `type X = (a: f32) => S3;\nfunction z(a: f32): S3 { return 'a'; }\n${result(narrow, member)}`;
+        bothSay(
+          program(`${made}${declare(pick)}`, `const v = pf(); const r: S3 = v(k); ${READ}`),
+          notYet(`(p1: f32) => ${TEXT[narrow]!}`, `(p1: f32) => ${TEXT['S3']!}`),
         );
-        saysNotYet(source, '(p1: f32) => u32', '(p1: f32) => u32 | undefined');
       });
     }
 
-    it(`a parameter passed ${narrow} where the function takes it or nothing`, () => {
-      const source = program(
-        `type N = ${narrow};\ntype X = (a: N) => f32;\n` +
-          `function s(a: S3 | undefined): f32 { const r: S3 = a ?? "a"; ${READ} }\n` +
-          `function pf(): X { return s; }`,
-        `const v = pf(); return v("${member}");`,
+    it.each([
+      [
+        'fewer parameters',
+        `type X = (k: ${narrow}, b: f32) => f32;`,
+        "pf()('c', 1.)",
+        `(p1: ${TEXT[narrow]!}, p2: f32) => f32`,
+      ],
+      [
+        'a lifted result',
+        `type X = (k: ${narrow}) => f32 | undefined;`,
+        "(pf()('c') ?? 0.)",
+        `(p1: ${TEXT[narrow]!}) => f32 | undefined`,
+      ],
+    ])(`refuses a parameter of ${narrow} with %s`, (_, type, call, to) => {
+      bothSay(
+        program(`${type}\n${PARAMETER}function pf(): X { return s; }`, `return ${call};`),
+        notYet(`(p1: ${TEXT['S3']!}) => f32`, to),
       );
-      expect(bothHalves(source).compiler.join()).toContain('is not supported yet.');
-      expect(bothHalves(source).editor.join()).toContain('is not supported yet.');
+    });
+
+    it(`refuses a function that is handed to a parameter, of ${narrow}`, () => {
+      bothSay(
+        program(
+          `${result(narrow, member)}function u(q: (a: f32) => S3): f32 { const r: S3 = q(1.); ${READ} }`,
+          'return u(s);',
+        ),
+        notYet(`(p1: f32) => ${TEXT[narrow]!}`, `(p1: f32) => ${TEXT['S3']!}`),
+      );
+    });
+
+    it(`takes a result of ${narrow} where both types write the same members`, () => {
+      const made = `${result(narrow, member)}function pf(): (a: f32) => ${narrow} | undefined { return s; }`;
+      runs(
+        program(
+          made,
+          `const d: ${narrow} = '${member}'; const r = pf()(k) ?? d; return r === 'c' ? 3. : 1.;`,
+        ),
+      );
+    });
+
+    it(`keeps a written member of ${narrow}, and refuses a variable`, () => {
+      const made = `${PARAMETER}function pf(): (k: ${narrow}) => f32 { return s; }`;
+      runs(program(made, "return pf()('c');"));
+      const halves = bothHalves(program(made, `const v: ${narrow} = 'c'; return pf()(v);`));
+      expect(halves.compiler).toHaveLength(1);
+      expect(halves.editor).toHaveLength(1);
     });
   }
 
   it.each([
     [
       'a static method',
-      'class C { static s(a: f32): N { return "c"; } }\nfunction pf(): X { return C.s; }',
+      "class C { static s(a: f32): AC { return 'c'; } }\nfunction pf(): X { return C.s; }",
     ],
     [
       'a method',
-      'class C { s(a: f32): N { return "c"; } }\nfunction pf(): X { const c = new C(); return c.s; }',
+      "class C { s(a: f32): AC { return 'c'; } }\nfunction pf(): X { const c = new C(); return c.s; }",
     ],
     [
       'a held value',
-      'type Y = (a: f32) => N;\nfunction s(a: f32): N { return "c"; }\nfunction pf(): X { const h: Y = s; return h; }',
+      "function s(a: f32): AC { return 'c'; }\nfunction pf(): X { const h = s; return h; }",
     ],
-  ])('%s', (_, declarations) => {
-    saysNotYet(
+    [
+      'a constant of the file',
+      "function s(a: f32): AC { return 'c'; }\nconst pf2: X = s;\nfunction pf(): X { return pf2; }",
+    ],
+  ])('refuses %s', (_, declared) => {
+    bothSay(
+      program(`type X = (a: f32) => S3;\n${declared}`, `const r: S3 = pf()(k); ${READ}`),
+      notYet(`(p1: f32) => ${TEXT['AC']!}`, `(p1: f32) => ${TEXT['S3']!}`),
+    );
+  });
+
+  it('refuses the function of an array method', () => {
+    bothSay(
+      program(PARAMETER, "const l: array<AC, 2> = ['c', 'c']; const m = l.map(s); return m[0];"),
+      notYet(TEXT['AC']!, TEXT['S3']!),
+    );
+  });
+
+  it('refuses the member of a union', () => {
+    bothSay(
       program(
-        `type N = "a" | "c";\ntype X = (a: f32) => S3 | undefined;\n${declarations}`,
-        READS_RESULT,
+        "function s(a: f32): AC | f32 { const c: AC = 'c'; return c; }",
+        'const g: (a: f32) => S3 | f32 = s; return 1.;',
       ),
-      '(p1: f32) => u32',
-      '(p1: f32) => u32 | undefined',
+      notYet(`(p1: f32) => ${TEXT['AC']!} | f32`, `(p1: f32) => ${TEXT['S3']!} | f32`),
     );
   });
 });
 
-describe('a key is not handed on to a function type of another number of parameters', () => {
-  const made = 'type N = "a" | "c";\nfunction d(a: f32, b: f32 = 1.): N { return "c"; }\n';
-
+describe('a set in a value', () => {
   it.each([
     [
-      'function pf(): (a: f32) => S3 { return d; }',
-      '(p1: f32, p2: f32) => u32',
-      '(p1: f32) => u32',
+      'an optional',
+      "const c: AC = 'c'; const n: AC | undefined = k > 1. ? c : undefined; const q: S3 | undefined = n;",
+      `(${TEXT['AC']!}) | undefined`,
+      `(${TEXT['S3']!}) | undefined`,
     ],
     [
-      'function pf(): (a: f32, b: f32, c: f32) => S3 { const h = d; return h; }',
-      '(p1: f32, p2: f32) => u32',
-      '(p1: f32, p2: f32, p3: f32) => u32',
+      'a value into an optional',
+      "const c: AC = 'c'; const q: S3 | undefined = c;",
+      TEXT['AC']!,
+      TEXT['S3']!,
     ],
-  ])('%s', (declaration, from, to) => {
-    saysNotYet(program(`${made}${declaration}`), from, to);
+  ])('of another index is refused in %s', (_, body, from, to) => {
+    bothSay(program('', `${body} return q === 'c' ? 1. : 2.;`), notYet(from, to));
+  });
+});
+
+describe('a number is no member of a set', () => {
+  it.each([
+    [
+      'a u32 with fewer parameters',
+      'function s(a: u32): u32 { return a + u32(1); }\nfunction pf(): (a: u32, b: f32) => u32 { return s; }',
+      'return f32(pf()(u32(3), 1.));',
+    ],
+    [
+      'a u32 lifted into an optional',
+      'function s(a: u32): u32 { return a + u32(1); }\nfunction pf(): (a: u32) => u32 | undefined { return s; }',
+      'const d: u32 = u32(9); return f32(pf()(u32(3)) ?? d);',
+    ],
+    [
+      'an enum',
+      'enum E { A, B }\nfunction s(a: E): E { return a === E.A ? E.B : E.A; }\nfunction pf(): (a: E, b: f32) => E { return s; }',
+      'return pf()(E.A, 1.) === E.B ? 5. : 6.;',
+    ],
+    [
+      'a union of numbers',
+      'function s(a: 0 | 1): 0 | 1 { return a === 0 ? 1 : 0; }\nfunction pf(): (a: 0 | 1, b: f32) => 0 | 1 { return s; }',
+      'return f32(pf()(0, 1.));',
+    ],
+  ])('%s', (_, declared, body) => {
+    runs(program(declared, body));
+  });
+});
+
+const ABSENT = `function p(a: f32): f32 | null { return null; }
+function q(a: f32): f32 | undefined { return undefined; }
+`;
+const ASK = 'return r === null ? 3. : r === undefined ? 2. : 1.;';
+
+describe('functions with null and undefined results', () => {
+  it.each([
+    ['a choice in a const', '', `const g = k > 5. ? p : q; const r = g(k); ${ASK}`],
+    ['a choice that is called', '', `const r = (k > 5. ? p : q)(k); ${ASK}`],
+    ['a list', '', `const l = [p, q]; const i = i32(k) - 2; const r = l[i](k); ${ASK}`],
+    [
+      'two results',
+      'function g(k: f32) { if (k > 5.) { return p; } return q; }',
+      `const r = g(k)(k); ${ASK}`,
+    ],
+    [
+      'a wider type',
+      'function g(): (a: f32) => f32 | null | undefined { return q; }',
+      `const r = g()(k); ${ASK}`,
+    ],
+  ])('keep both in %s', (_, declared, body) => {
+    runs(program(`${ABSENT}${declared}`, body));
   });
 
-  it('a constant of the file', () => {
-    const halves = bothHalves(program(`${made}const g: (a: f32) => S3 = d;`, 'return 0.;'));
-    expect(halves.compiler.join()).toContain('is not supported yet.');
-    expect(halves.editor.join()).toContain('is not supported yet.');
+  it.each(['return p;', 'const h = p; return h;'])('are not taken for one another: %s', (body) => {
+    const source = program(
+      `${ABSENT}function g(): (a: f32) => f32 | undefined { ${body} }`,
+      `const r = g()(k); return r === undefined ? 2. : 1.;`,
+    );
+    const halves = bothHalves(source);
+    expect(halves.compiler.join()).toContain('TS8003');
+    expect(halves.editor.length).toBeGreaterThan(0);
+  });
+
+  it('takes the choice in both halves', () => {
+    expect(
+      bothTake(program(ABSENT, `const g = k > 5. ? p : q; const r = g(k); ${ASK}`)).editor,
+    ).toEqual([]);
   });
 });

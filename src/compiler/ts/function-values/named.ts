@@ -10,6 +10,8 @@ import { emittedMemberAt } from '../file-function.js';
 import { askResultOf, isCallerDecidedResult } from '../use-inference.js';
 import { genericInstanceFor } from './generic-instance.js';
 import { functionValueSignature, functionValueT, type FunctionSignature } from './registry.js';
+import { keepsIds, parameterFlow, resultFlow } from '../key-flow.js';
+import { logicalTypeKey as typeKey } from '../optional.js';
 import { isElastic } from '../lower/omitted-arguments.js';
 import { misfit } from '../lower/function-types.js';
 import { declaresParamDefault } from '../lower/param-defaults.js';
@@ -27,15 +29,20 @@ function fitsSignature(
   signature: FunctionSignature,
   ret: ShaderType,
 ): boolean {
+  const params = own.map((p) => p.type);
   return (
-    misfit(
-      own.map((p) => p.type),
-      ret,
-      { ...signature, text: '' },
-      (i) => declaresParamDefault(decl, captured + i),
+    parameterFlow({ params, ret }, signature) !== 'none' &&
+    keepsIds(resultFlow({ params, ret }, signature)) &&
+    misfit(params, ret, { ...signature, text: '' }, (i) =>
+      declaresParamDefault(decl, captured + i),
     ) === undefined
   );
 }
+
+const sameTypes = (own: FuncDecl['params'], ret: ShaderType, to: FunctionSignature): boolean =>
+  own.length === to.params.length &&
+  own.every((p, i) => typeKey(p.type) === typeKey(to.params[i]!)) &&
+  typeKey(ret) === typeKey(to.ret);
 
 export const functionAsValueSentence = (name: string): string =>
   `"${name}" is a function, and a shader has no function values: nothing at run ` +
@@ -122,7 +129,9 @@ export function lowerNamedFunctionValue(
     diagnostics,
     isCallerDecidedResult(decl, sourceFile)
       ? functionValueT({ params: own.map((p) => p.type), ret: f32T })
-      : signature !== undefined && isElastic(signature) && fits(signature)
+      : signature !== undefined &&
+          (isElastic(signature) || sameTypes(own, decl.ret!, signature)) &&
+          fits(signature)
         ? contextual
         : undefined,
     shown,

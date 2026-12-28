@@ -73,6 +73,7 @@ import { refusedBySemantics } from '../semantic.js';
 import { withSpan } from '../span.js';
 import { TS_CODES } from '../codes.js';
 import { peeking } from './peek.js';
+import { asReturnedType } from '../function-values/common-type.js';
 import { pushDiag } from './push-diag.js';
 import { noteFirstResultOrigin } from '../chosen-f32/origin.js';
 import { untypedOrigin } from '../chosen-f32/declared.js';
@@ -209,6 +210,8 @@ function lowerStatementKind(
         : lowerIntoPlace(node.expression!, contextual, sourceFile, scope, diagnostics),
     );
     let expr = first.value;
+    if (contextual === undefined)
+      expr = asReturnedType(expr, node.expression, sourceFile, scope, diagnostics);
     if (expr && scope.inferredReturn() !== undefined && contextual === undefined) {
       const builtin = (callee: string): boolean =>
         scope.resolveCallee(callee) === undefined && scope.resolve(callee) === undefined;

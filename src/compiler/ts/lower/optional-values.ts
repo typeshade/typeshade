@@ -64,6 +64,7 @@ import { narrowingAt } from '../narrowing.js';
 import { readOnReceiver } from '../sequence/moved.js';
 import { placeOf } from './place-of.js';
 import { pushDiag } from './optional-values/diagnostic.js';
+import { refuseOtherKeys } from './expression/key-operands.js';
 import { readKeptLocal } from './optional-values/kept-read.js';
 import { chainReceiver } from './optional-values/cleared-chain.js';
 import { noteValueType } from './optional-values/value-types.js';
@@ -364,6 +365,7 @@ export function convertOptional(
   _scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  if (refuseOtherKeys(value, node, target, sourceFile, diagnostics)) return undefined;
   const from = optionalAbsence(value.type);
   const to = optionalAbsence(target);
   if (from === undefined || to === undefined || typeKey(value.type) === typeKey(target))

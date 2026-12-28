@@ -1,6 +1,6 @@
 // Verifies: Rule 8.17 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
-import { bothTake } from '../../../testing/both-halves.js';
+import { bothHalves, bothTake } from '../../../testing/both-halves.js';
 import { fragmentProgram, takesAsTypeScript } from '../../../testing/typescript-value.js';
 import { compile } from '../compile.js';
 import { hostFace } from '../host-face.js';
@@ -8,8 +8,11 @@ import { compileModule } from '../../../core/oracle.js';
 import { emitModule } from '../../../core/backends/wgsl.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { arrayT, f32T, structT, vec2fT, voidT } from '../../../core/ir/types.js';
+import { collectionKeyT, keyTypeT, recordT } from '../key-types.js';
 import { optionalT } from '../optional.js';
-import { functionValueT, inFunctionValueRun, type FunctionSignature } from './registry.js';
+import { inTypeNameRun } from '../type-names/run-table.js';
+import { unionT } from '../union/registry.js';
+import { functionValueT, type FunctionSignature } from './registry.js';
 
 const entry = (body: string) =>
   `@fragment export function fs(): vec4 { ${body} return vec4(a, 0., 0., 1.); }`;
@@ -170,6 +173,29 @@ function mk2(): (k: 0 | 1) => f32 {
     const { result } = takesAsTypeScript(taking(next), 'f', [], 7);
     expect(emitModule(result.module!)).not.toContain('_1_');
   });
+
+  it.each([
+    ['null first', 'null', 'undefined'],
+    ['undefined first', 'undefined', 'null'],
+  ])('do not depend on a helper of an earlier compile: %s', (_, first, next) => {
+    const chosen = (absence: string, read: string): string =>
+      fragmentProgram(
+        `const q = one(1.) > 0. ? mk(1.) : none(1.);
+  const p = ${read};
+  return p(1.) === ${absence} ? 5. : 6.;`,
+        `type H = (a: f32) => f32 | ${absence};
+function one(k: f32): f32 { return k; }
+function h(a: f32): f32 | ${absence} { return ${absence}; }
+function mk(k: f32): H | undefined { return k > 0. ? h : undefined; }
+function none(k: f32): H | null { return k > 5. ? h : null; }
+`,
+      );
+    takesAsTypeScript(chosen(first, 'q ?? h'), 'f', [], 5);
+    takesAsTypeScript(chosen(next, 'q ?? h'), 'f', [], 5);
+    const halves = bothHalves(chosen(next, 'q!'));
+    expect(halves.compiler.join()).toContain(`"q ?? (p1: f32) => f32 | ${next}()"`);
+    expect(halves.editor.join()).toContain(`"q ?? (p1: f32) => f32 | ${next}()"`);
+  });
 });
 
 describe('a function type read after its compile', () => {
@@ -196,6 +222,9 @@ export class Q { h: G | null = null; k(): f32 { return K; } }
   });
 });
 
+const mapOf = (keys: readonly string[]): ShaderType =>
+  collectionKeyT({ kind: 'collection', key: 'u32', value: f32T }, keyTypeT(keys));
+
 const described = (
   signature: FunctionSignature,
   texts: ReadonlyMap<ShaderType, string>,
@@ -211,7 +240,7 @@ const described = (
 
 describe('the name of a function type', () => {
   it('is one name for one signature and no name for two', () => {
-    inFunctionValueRun(() => {
+    inTypeNameRun(() => {
       const texts = new Map<ShaderType, string>();
       const atom = (type: ShaderType, text: string): ShaderType => {
         texts.set(type, text);
@@ -227,6 +256,14 @@ describe('the name of a function type', () => {
         atom(optionalT(f32T, 1), 'f32?u'),
         atom(optionalT(f32T, 2), 'f32?n'),
         atom(optionalT(f32T, 3), 'f32?un'),
+        atom(keyTypeT(['a', 'b']), 'ab'),
+        atom(keyTypeT(['a', 'b', 'c']), 'abc'),
+        atom(recordT(keyTypeT(['a', 'b']), f32T), 'ab=>f32'),
+        atom(recordT(keyTypeT(['x', 'y']), f32T), 'xy=>f32'),
+        atom(unionT([keyTypeT(['a', 'b']), f32T]), 'ab|f32'),
+        atom(unionT([keyTypeT(['x', 'y']), f32T]), 'xy|f32'),
+        atom(mapOf(['a', 'b']), 'Map ab'),
+        atom(mapOf(['x', 'y']), 'Map xy'),
       ];
       const inner: ShaderType[] = [];
       const signatures: FunctionSignature[] = [];

@@ -37,7 +37,9 @@ import { thisWhereCalled } from './function/local-hidden-captures.js';
 import { captureArguments } from './local-functions/captures.js';
 import { capturesReachedByReads, reachedCaptures } from './local-functions/reached-captures.js';
 import { misfit } from './function-types.js';
-import { isFunctionValue } from '../function-values/registry.js';
+import { otherKeysSentence, refusalOfKeys } from '../function-values/refused-for-now.js';
+import { functionValueT, isFunctionValue } from '../function-values/registry.js';
+import { keyFlow } from '../key-flow.js';
 import { genericInstanceFor } from '../function-values/generic-instance.js';
 import { askResultOf, resultCopyOf } from '../use-inference.js';
 import { isAsyncOrGenerator } from '../semantic/async-generator.js';
@@ -178,6 +180,14 @@ export function functionArgument(
       const captured = fileFunctionsOf(scope.calleeTable()).captures.get(decl.name)?.length ?? 0;
       const own = decl.params.slice(captured).map((p) => p.type);
       const asked = shape.ret !== undefined && askResultOf(decl, x, sourceFile, shape.ret);
+      const ret = (asked ? shape.ret : decl.ret) ?? voidT;
+      const given = functionValueT({ params: own, ret });
+      const wanted = functionValueT({ ...shape, ret: shape.ret ?? ret });
+      const apart = refusalOfKeys(given, wanted, (i) => declaresParamDefault(decl, captured + i));
+      if (apart !== undefined) {
+        push(diagnostics, sourceFile, x, apart, TS_CODES.UNSUPPORTED);
+        return undefined;
+      }
       const fewer = takingFewer(x, decl, captured, shape, asked ? shape.ret! : decl.ret);
       if (fewer !== undefined) {
         return liftWritten(fewer, shape, pname, scope, sourceFile, diagnostics);
@@ -304,7 +314,7 @@ export function argumentSignature(
         authorTypeText,
       );
       if (mapped === undefined) return undefined;
-      if (typeKey(mapped) !== typeKey(want)) {
+      if (typeKey(mapped) !== typeKey(want) || keyFlow(want, mapped) === 'none') {
         return refuse(
           p.type,
           `"${p.name.text}" is written ${authorTypeText(mapped)}, and "${shape.text}" passes ${authorTypeText(want)}.`,
@@ -326,14 +336,17 @@ export function argumentSignature(
       if (
         shape.ret !== undefined &&
         typeKey(shape.ret) !== 'void' &&
-        typeKey(mapped) !== typeKey(shape.ret) &&
-        !fitsOptional(mapped, shape.ret)
+        ((typeKey(mapped) !== typeKey(shape.ret) && !fitsOptional(mapped, shape.ret)) ||
+          keyFlow(mapped, shape.ret) === 'none')
       ) {
         return refuse(
           node.type,
           `This function returns ${authorTypeText(mapped)}, and "${shape.text}" returns ${authorTypeText(shape.ret!)}.`,
           TS_CODES.TYPE_MISMATCH,
         );
+      }
+      if (shape.ret !== undefined && keyFlow(mapped, shape.ret) === 'other-ids') {
+        return refuse(node.type, otherKeysSentence(mapped, shape.ret), TS_CODES.UNSUPPORTED);
       }
       ret = mapped;
     }

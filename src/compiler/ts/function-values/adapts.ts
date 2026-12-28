@@ -1,67 +1,54 @@
 // Implements: Rule 8.17, Rule 8.18, Rule 7.10 (docs/language-design.md; traced in reqs/).
-import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import type { StructLookup } from '../optional.js';
-import {
-  absentOf,
-  logicalTypeKey as typeKey,
-  optionalAbsence,
-  optionalInner,
-  presentOf,
-} from '../optional.js';
+import { keepsIds, keyFlow, signatureFlow } from '../key-flow.js';
+import { logicalTypeKey as typeKey, optionalAbsence, optionalInner } from '../optional.js';
 import { isUnion } from '../union/registry.js';
 import { isElastic } from '../lower/omitted-arguments.js';
-import type { FunctionSignature } from './registry.js';
-
-function lifts(from: ShaderType, to: ShaderType): boolean {
-  const inner = optionalInner(to);
-  return (
-    inner !== undefined && optionalInner(from) === undefined && typeKey(inner) === typeKey(from)
-  );
-}
-
-const passes = (from: ShaderType, to: ShaderType): boolean =>
-  typeKey(from) === typeKey(to) || lifts(from, to);
-
-const isObject = (t: ShaderType): boolean =>
-  t.kind === 'array' || (t.kind === 'struct' && !isUnion(t));
-
-export const liftsObject = (from: FunctionSignature, to: FunctionSignature): boolean =>
-  to.params.some((p, i) => {
-    const want = from.params[i];
-    return want !== undefined && lifts(p, want) && isObject(p);
-  });
-
-function holdsId(t: ShaderType): boolean {
-  const held = optionalInner(t) ?? t;
-  return held.kind === 'array' ? holdsId(held.elem) : typeKey(held) === 'u32';
-}
-
-export const handsOnIds = (params: readonly ShaderType[], ret: ShaderType): boolean =>
-  params.some(holdsId) || holdsId(ret);
-
-export const passedOn = (from: FunctionSignature, to: FunctionSignature): boolean =>
-  handsOnIds(from.params, to.ret.kind === 'void' ? to.ret : from.ret);
-
-const omitted = (t: ShaderType): boolean => ((optionalAbsence(t) ?? 0) & 1) !== 0;
+import { functionValueSignature, isFunctionValue, type FunctionSignature } from './registry.js';
 
 const held = (t: ShaderType): ShaderType => optionalInner(t) ?? t;
 
+const absent = (t: ShaderType): number => optionalAbsence(t) ?? 0;
+
+const absentElsewhere = (from: ShaderType, to: ShaderType): number => absent(from) & ~absent(to);
+
+const never = (): boolean => false;
+
+function passes(from: ShaderType, to: ShaderType): boolean {
+  if (!keepsIds(keyFlow(from, to)) || absentElsewhere(from, to) !== 0) return false;
+  const [mine, theirs] = [held(from), held(to)];
+  if (typeKey(mine) === typeKey(theirs)) return true;
+  const [own, wanted] = [functionValueSignature(from), functionValueSignature(theirs)];
+  return own !== undefined && wanted !== undefined && adapts(own, wanted, never);
+}
+
+const isObject = (t: ShaderType): boolean =>
+  t.kind === 'array' || (t.kind === 'struct' && !isUnion(t) && !isFunctionValue(t));
+
+export const copiesObject = (from: FunctionSignature, to: FunctionSignature): boolean =>
+  to.params.some((p, i) => {
+    const want = from.params[i];
+    return want !== undefined && absent(p) !== absent(want) && isObject(held(p));
+  });
+
+const likeType = (from: ShaderType, to: ShaderType): boolean =>
+  typeKey(from) === typeKey(to) ||
+  (isFunctionValue(from) &&
+    isFunctionValue(to) &&
+    typescriptTakes(functionValueSignature(from)!, functionValueSignature(to)!));
+
 export function typescriptTakes(from: FunctionSignature, to: FunctionSignature): boolean {
   if (from.rest !== undefined || to.rest !== undefined) return false;
+  if (signatureFlow(from, to) === 'none') return false;
   const fits = from.params.every((p, i) => {
     const passed = to.params[i];
     if (passed === undefined) return from.omittable?.[i] === true;
-    const widened = optionalInner(passed) !== undefined && optionalInner(p) === undefined;
-    return (
-      typeKey(held(p)) === typeKey(held(passed)) &&
-      (!widened || to.omittable?.[i] === true || from.omittable?.[i] === true)
-    );
+    const omitted = to.omittable?.[i] === true || from.omittable?.[i] === true ? 1 : 0;
+    return likeType(held(passed), held(p)) && (absentElsewhere(passed, p) & ~omitted) === 0;
   });
   if (!fits) return false;
   if (to.ret.kind === 'void') return true;
-  const absent = optionalInner(from.ret) !== undefined && optionalInner(to.ret) === undefined;
-  return !absent && typeKey(held(from.ret)) === typeKey(held(to.ret));
+  return likeType(held(from.ret), held(to.ret)) && absentElsewhere(from.ret, to.ret) === 0;
 }
 
 export function adapts(
@@ -69,27 +56,34 @@ export function adapts(
   to: FunctionSignature,
   leftOut: (i: number) => boolean,
 ): boolean {
-  if (isElastic(from) || isElastic(to) || liftsObject(from, to) || passedOn(from, to)) return false;
+  if (isElastic(from) || isElastic(to) || copiesObject(from, to)) return false;
   return (
     from.params.every((p, i) =>
-      i < to.params.length ? passes(to.params[i]!, p) : omitted(p) && leftOut(i),
+      i < to.params.length ? passes(to.params[i]!, p) : (absent(p) & 1) !== 0 && leftOut(i),
     ) &&
     (to.ret.kind === 'void' || passes(from.ret, to.ret))
   );
 }
 
-export function adaptedArguments(
-  from: FunctionSignature,
-  given: readonly Expr[],
-  struct: StructLookup,
-): Expr[] {
-  return from.params.map((want, i) => {
-    const value = given[i];
-    if (value === undefined) return absentOf(want, optionalInner(want)!, struct, 1);
-    return lifts(value.type, want) ? presentOf(want, value) : value;
-  });
-}
-
-export function adaptedResult(result: Expr, to: ShaderType): Expr {
-  return lifts(result.type, to) ? presentOf(to, result) : result;
+export function sameButForKeys(from: FunctionSignature, to: FunctionSignature): boolean {
+  const like = (a: ShaderType, b: ShaderType): boolean => {
+    if (typeKey(a) === typeKey(b)) return true;
+    const [own, wanted] = [functionValueSignature(held(a)), functionValueSignature(held(b))];
+    return (
+      own !== undefined &&
+      wanted !== undefined &&
+      absent(a) === absent(b) &&
+      sameButForKeys(own, wanted)
+    );
+  };
+  const omittable = (s: FunctionSignature): string =>
+    s.params.map((_, i) => s.omittable?.[i] === true).join();
+  return (
+    from.rest === undefined &&
+    to.rest === undefined &&
+    from.params.length === to.params.length &&
+    omittable(from) === omittable(to) &&
+    from.params.every((p, i) => like(p, to.params[i]!)) &&
+    like(from.ret, to.ret)
+  );
 }

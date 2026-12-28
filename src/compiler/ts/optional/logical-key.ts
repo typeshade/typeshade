@@ -8,6 +8,17 @@ export type OptionalType = ShaderType & {
   readonly [LOGICAL_OPTIONAL]?: { readonly inner: ShaderType; readonly absence: Absence };
 };
 
+export const LOGICAL_UNION = Symbol('logical union');
+export type UnionType = ShaderType & {
+  readonly [LOGICAL_UNION]?: { readonly members: readonly ShaderType[]; readonly absence: number };
+};
+
+const membersKey = (t: ShaderType): string => {
+  const members = (t as UnionType)[LOGICAL_UNION]?.members ?? [];
+  const keys = members.map(identityKey);
+  return keys.every((key, i) => key === typeKey(members[i]!)) ? '' : JSON.stringify(keys);
+};
+
 export function logicalTypeKey(t: ShaderType): string {
   const logical = (t as OptionalType)[LOGICAL_OPTIONAL];
   if (logical !== undefined) {
@@ -41,7 +52,7 @@ export function identityKey(t: ShaderType): string {
     const value = t.value === undefined ? '' : identityKey(t.value);
     return `${typeKey(t)}${listed(keysOf(collectionKeyOf(t)))}${value}`;
   }
-  return `${typeKey(t)}${listed(keysOf(t))}`;
+  return `${typeKey(t)}${listed(keysOf(t))}${membersKey(t)}`;
 }
 
 const listed = (values: readonly string[] | undefined): string =>

@@ -10,8 +10,8 @@ import {
   type LoweringScope,
 } from '../context.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
-import { adaptedResult, handsOnIds } from '../function-values/adapts.js';
 import { refusalForNow } from '../function-values/refused-for-now.js';
+import { asType } from '../function-values/widen.js';
 import { genericInstanceFor } from '../function-values/generic-instance.js';
 import {
   functionValueSignature,
@@ -19,6 +19,7 @@ import {
   isFunctionValue,
   type FunctionSignature,
 } from '../function-values/registry.js';
+import { keepsIds, resultFlow, signatureFlow } from '../key-flow.js';
 import { optionalInner } from '../optional.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
 import { misfit } from '../lower/function-types.js';
@@ -113,19 +114,22 @@ function fitOf(
     signature.rest === undefined && own.length === signature.params.length
       ? misfit(own, target.ret, shape, hasDefault) === undefined
       : false;
-  if (whole) return 'alias';
+  const sig = { params: own, ret: target.ret };
+  const flow = signatureFlow(sig, signature);
+  if (flow === 'none' || !keepsIds(resultFlow(sig, signature))) return undefined;
+  if (whole && flow !== 'equal-ids') return 'alias';
+  if (!keepsIds(flow)) return undefined;
   const { rest, ...fixed } = shape;
   if (own.length > signature.params.length && rest === undefined) {
     const taken = signature.params.length;
-    const filled = own.every((_, i) => i < taken || hasDefault(i)) && !handsOnIds(own, target.ret);
+    const filled = own.every((_, i) => i < taken || hasDefault(i));
     return filled && misfit(own.slice(0, taken), target.ret, fixed, hasDefault) === undefined
       ? 'forward'
       : undefined;
   }
   const reached = { ...fixed, params: own.map((_, i) => signature.params[i] ?? rest!) };
-  const fewer = own.length < signature.params.length || isElastic(signature);
-  const lifted = optionalInner(signature.ret) !== undefined && handsOnIds([], target.ret);
-  return fewer && !lifted && misfit(own, target.ret, reached, hasDefault) === undefined
+  const fewer = whole || own.length < signature.params.length || isElastic(signature);
+  return fewer && misfit(own, target.ret, reached, hasDefault) === undefined
     ? 'forward'
     : undefined;
 }
@@ -153,10 +157,11 @@ function forwarding(
     written: passed.map(() => site.reference.at),
   });
   if (call === undefined) return undefined;
-  const body: Stmt[] =
-    typeKey(stub.ret) === typeKey(voidT)
-      ? [{ s: 'call', expr: call }]
-      : [{ s: 'return', expr: adaptedResult(call, stub.ret) }];
+  const dropped = typeKey(stub.ret) === typeKey(voidT);
+  const at = { node: site.reference.at, sourceFile, scope, diagnostics };
+  const expr = dropped ? call : asType(call, stub.ret, at);
+  if (expr === undefined) return undefined;
+  const body: Stmt[] = [dropped ? { s: 'call', expr } : { s: 'return', expr }];
   (stub as { body: readonly Stmt[] }).body = body;
   if (signature.omittable?.some(Boolean)) recordOmittable(stub, signature.omittable);
   if (signature.rest !== undefined) recordCalledShape(stub, signature);

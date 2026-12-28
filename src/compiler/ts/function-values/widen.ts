@@ -2,40 +2,74 @@
 import type { Expression, SourceFile } from 'typescript/ast';
 import { isArrayLiteralExpression, isIdentifier } from 'typescript/ast/is';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
-import { u32T, type ShaderType } from '../../../core/ir/types.js';
+import { boolT, u32T, type ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import { logicalTypeKey as typeKey } from '../optional.js';
+import { keyFlow } from '../key-flow.js';
+import { convertOptional } from '../lower/optional-values.js';
+import {
+  absentOf,
+  isOptional,
+  logicalTypeKey as typeKey,
+  notOf,
+  optionalAbsence,
+  optionalInner,
+  presentFlagOf,
+  presentOf,
+  valueOf,
+} from '../optional.js';
 import { settleUnionRead } from '../union/read.js';
 import { holdsItself, type HeldCaptures } from './captured.js';
-import { adaptedArguments, adaptedResult, adapts } from './adapts.js';
+import { adapts, sameButForKeys } from './adapts.js';
 import { declaredOmittable } from './declared-omittable.js';
 import { refusedForNow } from './refused-for-now.js';
 import { newCell } from './cells/registry.js';
-import { functionValueSignature, type FunctionSignature } from './registry.js';
+import { functionValueSignature, isFunctionValue, type FunctionSignature } from './registry.js';
 import { heldMemberCalls, heldSwitch, lowerFunctionValue, lowerHeldCall } from './value.js';
 import { wantedFunctionType } from './wanted.js';
 
 const HELD = 'callback_held';
 const MADE = 'fewer_value';
 
+interface Site {
+  readonly node: Expression;
+  readonly sourceFile: SourceFile;
+  readonly scope: LoweringScope;
+  readonly diagnostics: TsCompilerDiagnostic[];
+}
+
+export function asType(value: Expr, to: ShaderType, site: Site): Expr | undefined {
+  const { node, sourceFile, scope, diagnostics } = site;
+  if (typeKey(value.type) === typeKey(to))
+    return keyFlow(value.type, to) === 'same' ? value : { ...value, type: to };
+  if (isOptional(value.type))
+    return convertOptional(value, to, node, sourceFile, scope, diagnostics);
+  const inner = optionalInner(to) ?? to;
+  const fitted =
+    typeKey(value.type) === typeKey(inner) ? value : wrapped(value, inner, () => false, site);
+  return fitted === undefined || inner === to ? fitted : presentOf(to, fitted);
+}
+
 function wrapperDecl(
   name: string,
-  node: Expression,
   from: ShaderType,
   to: FunctionSignature,
-  sourceFile: SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
+  site: Site,
 ): FuncDecl | undefined {
+  const { node, sourceFile, scope, diagnostics } = site;
   const taken = functionValueSignature(from)!;
   const params = [
     { name: HELD, type: from },
     ...to.params.map((type, i) => ({ name: `a${String(i)}`, type })),
   ];
   const held: Expr = { op: 'param', type: from, name: HELD };
-  const given = params.slice(1).map((p): Expr => ({ op: 'param', ...p }));
-  const args = adaptedArguments(taken, given, (n) => scope.structByName(n));
+  const args = taken.params.map((want, i): Expr | undefined => {
+    const given = params[i + 1];
+    return given === undefined
+      ? absentOf(want, optionalInner(want)!, (n) => scope.structByName(n), 1)
+      : asType({ op: 'param', ...given }, want, site);
+  });
+  if (!args.every((a) => a !== undefined)) return undefined;
   let body: Stmt[];
   if (to.ret.kind === 'void') {
     const calls = heldMemberCalls(node, held, sourceFile, scope, diagnostics, args);
@@ -43,8 +77,9 @@ function wrapperDecl(
     body = [heldSwitch(held, calls)];
   } else {
     const result = lowerHeldCall(node, held, sourceFile, scope, diagnostics, args);
-    if (result === undefined) return undefined;
-    body = [{ s: 'return', expr: adaptedResult(result, to.ret) }];
+    const expr = result && asType(result, to.ret, site);
+    if (expr === undefined) return undefined;
+    body = [{ s: 'return', expr }];
   }
   return { name, params, ret: to.ret, body };
 }
@@ -65,26 +100,21 @@ function keptValue(
   };
 }
 
-function widen(
+function wrapped(
   value: Expr,
-  node: Expression,
   contextual: ShaderType,
-  sourceFile: SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
+  leftOut: (i: number) => boolean,
+  site: Site,
 ): Expr | undefined {
+  const { node, sourceFile, scope, diagnostics } = site;
   const from = functionValueSignature(value.type);
   const to = functionValueSignature(contextual);
-  if (from === undefined || to === undefined) return value;
-  if (typeKey(value.type) === typeKey(contextual)) return value;
-  if (!adapts(from, to, declaredOmittable(node, sourceFile, scope))) return value;
-  const named = isIdentifier(node) && scope.resolve(node.text) === undefined;
-  if (isArrayLiteralExpression(node.parent) && !named) return value;
+  if (from === undefined || to === undefined || !adapts(from, to, leftOut)) return value;
   const target = (contextual as { name: string }).name;
   const source = (value.type as { name: string }).name;
   const trial: TsCompilerDiagnostic[] = [];
   const probe = scope.tentatively(() =>
-    wrapperDecl(MADE, node, value.type, to, sourceFile, scope, trial),
+    wrapperDecl(MADE, value.type, to, { ...site, diagnostics: trial }),
   );
   probe.drop();
   if (probe.value === undefined) {
@@ -96,7 +126,7 @@ function widen(
     MADE,
     authorTypeText(contextual),
     [],
-    (name) => wrapperDecl(name, node, value.type, to, sourceFile, scope, diagnostics)!,
+    (name) => wrapperDecl(name, value.type, to, site)!,
   );
   if (built === undefined) return undefined;
   return lowerFunctionValue(
@@ -109,6 +139,69 @@ function widen(
     authorTypeText(contextual),
     keptValue(value, target, node, sourceFile, scope),
   );
+}
+
+function isNullOf(held: Expr, present: Expr): Expr {
+  const absence = optionalAbsence(held.type);
+  if (absence === 3) return { op: 'member', type: boolT, base: held, field: 'isNull' };
+  return absence === 2 ? notOf(present) : { op: 'lit', type: boolT, value: false };
+}
+
+function wrappedOptional(value: Expr, contextual: ShaderType, site: Site): Expr | undefined {
+  const held: Expr = { op: 'param', type: value.type, name: HELD };
+  const inner = optionalInner(value.type)!;
+  const wanted = optionalInner(contextual)!;
+  const body = (into: Site): Stmt[] | undefined => {
+    const fitted = wrapped(valueOf(held, inner), wanted, () => false, into);
+    if (fitted === undefined) return undefined;
+    const present = presentFlagOf(held);
+    const args = [fitted, present];
+    if (optionalAbsence(contextual) === 3) args.push(isNullOf(held, present));
+    return [{ s: 'return', expr: { op: 'construct', type: contextual, args } }];
+  };
+  const probe = site.scope.tentatively(() => body(site));
+  probe.drop();
+  if (probe.value === undefined) return undefined;
+  const names = [value.type, contextual].map((t) => (t as { name: string }).name);
+  const built = site.scope.buildFunction(
+    `fewer|${names.join('|')}`,
+    MADE,
+    authorTypeText(contextual),
+    [],
+    (name) => ({
+      name,
+      params: [{ name: HELD, type: value.type }],
+      ret: contextual,
+      body: body(site)!,
+    }),
+  );
+  if (built === undefined) return undefined;
+  return { op: 'call', type: contextual, fn: built.name, args: [value], declRef: built };
+}
+
+function widen(
+  value: Expr,
+  node: Expression,
+  contextual: ShaderType,
+  leftOut: (i: number) => boolean,
+  site: Site,
+): Expr | undefined {
+  const inner = optionalInner(value.type);
+  if (inner !== undefined) {
+    const wanted = optionalInner(contextual);
+    const from = functionValueSignature(inner);
+    const to = functionValueSignature(wanted);
+    if (from === undefined || to === undefined || typeKey(inner) === typeKey(wanted!)) return value;
+    const kept = (optionalAbsence(value.type)! & ~optionalAbsence(contextual)!) === 0;
+    const fits = kept && sameButForKeys(from, to) && adapts(from, to, leftOut);
+    return fits ? wrappedOptional(value, contextual, site) : value;
+  }
+  const wanted = wantedFunctionType(contextual)!;
+  if (!isFunctionValue(value.type) || typeKey(value.type) === typeKey(wanted)) return value;
+  const named = isIdentifier(node) && site.scope.resolve(node.text) === undefined;
+  const [from, to] = [functionValueSignature(value.type)!, functionValueSignature(wanted)!];
+  if (isArrayLiteralExpression(node.parent) && !named && !sameButForKeys(from, to)) return value;
+  return wrapped(value, wanted, leftOut, site);
 }
 
 export function settleRead(
@@ -124,5 +217,5 @@ export function settleRead(
   const leftOut = declaredOmittable(node, sourceFile, scope);
   return refusedForNow(settled, node, contextual, leftOut, sourceFile, diagnostics)
     ? undefined
-    : widen(settled, node, wantedFunctionType(contextual)!, sourceFile, scope, diagnostics);
+    : widen(settled, node, contextual, leftOut, { node, sourceFile, scope, diagnostics });
 }
