@@ -3,7 +3,7 @@ import { isFunctionExpression } from 'typescript/ast/is';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { LoweringScope } from '../../context.js';
 import { functionAround, variableRead } from '../closures.js';
-import { declaresFunction } from './model.js';
+import { declaresFunction } from './declares-function.js';
 
 export function namesAVariable(id: Identifier, scope: LoweringScope): boolean {
   const decl = variableRead(id);

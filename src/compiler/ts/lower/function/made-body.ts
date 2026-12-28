@@ -12,7 +12,7 @@ import { logicalTypeKey as typeKey } from '../../optional.js';
 import { spanOf, withSpan } from '../../span.js';
 import { ctorParts } from '../class-methods/construct.js';
 import { readsUse } from '../closures.js';
-import { declaresFunction } from '../local-functions/model.js';
+import { declaresFunction } from '../local-functions/declares-function.js';
 import { enterLocalFunctionScope } from '../local-functions/enter-scope.js';
 import type { FunctionShape } from '../function-types.js';
 import type { ArgumentCaptures } from './argument-captures.js';

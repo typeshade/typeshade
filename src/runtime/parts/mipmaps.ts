@@ -32,4 +32,6 @@ function generateMipmapsNow(
   else void run();
 }
 
-parts.mipmaps = { now: generateMipmapsNow, record: recordMipmaps, check: checkMipmaps };
+export function install(): void {
+  parts.mipmaps = { now: generateMipmapsNow, record: recordMipmaps, check: checkMipmaps };
+}

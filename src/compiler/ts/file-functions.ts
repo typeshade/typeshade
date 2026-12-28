@@ -54,6 +54,7 @@ export type BodyFiller = (
 export interface FileFunctions {
   readonly refused: Set<string>;
   readonly generics: Set<string>;
+  readonly genericAliases: Map<string, string>;
   instantiate: Instantiator | undefined;
   instantiateMember: MemberInstantiator | undefined;
   readonly fnParams: Map<string, ReadonlySet<number>>;
