@@ -4,13 +4,11 @@ import { BIT_BUILTINS, builtinCalleeNames, PACKED_DOTS } from '../builtin-names.
 import { MATH_EXPAND_ALIAS, MATH_FN_ALIAS, MATH_FN_ARITY } from '../math-alias.js';
 import { EXPAND_ARITY } from '../math-expand.js';
 import { SCALAR_CAST } from '../numeric.js';
+import { own } from '../own-row.js';
 import { isUnboundName } from '../written-context.js';
 import { declarationAt, type Scopes } from './scopes.js';
 
 type Counts = readonly number[];
-
-const own = <T>(of: Readonly<Record<string, T>>, key: string): T | undefined =>
-  Object.hasOwn(of, key) ? of[key] : undefined;
 
 function countsOfMath(member: string): Counts | undefined {
   const expanded = own(MATH_EXPAND_ALIAS, member);
