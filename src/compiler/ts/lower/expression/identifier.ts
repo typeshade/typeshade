@@ -113,7 +113,7 @@ export function lowerIdentifier(
   switch (binding.kind) {
     case 'param':
       if (isOptional(binding.type)) {
-        return lowerOptionalRead(node, binding, contextual, sourceFile, diagnostics);
+        return lowerOptionalRead(node, binding, contextual, sourceFile, scope, diagnostics);
       }
       return markInferredRead(
         markCarriedRead(
@@ -162,7 +162,7 @@ export function lowerIdentifier(
       if (dropsRecoveredUse(sourceFile, binding)) return undefined;
       if (refuseBareAtomic(binding.type, node, sourceFile, scope, diagnostics)) return undefined;
       if (binding.kind === 'local' && isOptional(binding.type)) {
-        return lowerOptionalRead(node, binding, contextual, sourceFile, diagnostics);
+        return lowerOptionalRead(node, binding, contextual, sourceFile, scope, diagnostics);
       }
       {
         const forced = readTypeFor(binding.abstract);
