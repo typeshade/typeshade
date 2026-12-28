@@ -5,8 +5,20 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { typeshade } from './vite.js';
 import {
+  assigns,
   build,
+  chunksOf,
+  COMPILER,
+  FROM_PROJECT,
+  GUIDE,
+  holdsNoRuntime,
+  loadedBy,
   modulesOf,
+  opened,
+  PLAY,
+  played,
+  RUNTIME_FILE,
+  WRITES,
   ON_CPU,
   OPEN,
   partsOf,
@@ -26,25 +38,6 @@ export const use = (o) => [
 `;
 
 const USE = `export const use = async (t) => {${SEVEN}};`;
-const assigns = (code: string): boolean => /parts(\$\d+)?\.textureWrite = /.test(code);
-
-function chunksOf(built: Built, entry: string): Built['chunks'] {
-  const byName = new Map(built.chunks.map((c) => [c.fileName, c]));
-  const seen = new Set<string>();
-  const pending = [`${entry}.js`];
-  for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
-    const chunk = byName.get(name);
-    if (chunk === undefined || seen.has(name)) continue;
-    seen.add(name);
-    pending.push(...chunk.imports, ...chunk.dynamicImports);
-  }
-  return built.chunks.filter((c) => seen.has(c.fileName));
-}
-
-const loadedBy = (built: Built, entry: string): string =>
-  chunksOf(built, entry)
-    .map((c) => c.code)
-    .join('');
 
 const PARTS = ['arrays', 'fuse', 'indirect', 'mipmaps', 'texture-write'];
 
@@ -257,6 +250,7 @@ export function make(xs: array<f32>): f32[] {
     expect(imported).toContain('typeshade/runtime/internal');
     expect(partsOf(built.chunks)).toEqual([]);
     expect(built.chunks.map((c) => c.code).join('')).not.toContain('typeshade-part');
+    expect(modulesOf(built.chunks).filter((m) => /^runtime\b/.test(m))).toEqual([]);
   }, 120_000);
 
   it('refuses a write in a script that shares a device and loads no runtime', async () => {
@@ -279,7 +273,7 @@ export function make(xs: array<f32>): f32[] {
       const texture = await window_.open!();
       expect(() => window_.write!(texture)).toThrow(
         new TypeError(
-          'write(): the build holds no code for this. Write the name "write" in a file that the page loads together with typeshade/runtime, so that the build includes it.',
+          'write(): the build holds no code for this. Write the name "write" in a file that imports typeshade/runtime, so that the build includes it.',
         ),
       );
     } finally {
@@ -288,29 +282,6 @@ export function make(xs: array<f32>): f32[] {
     }
   }, 120_000);
 });
-
-const WRITES = `export const w = async (t) => {${SEVEN}};`;
-const GUIDE = `export { w } from './shared.js';`;
-const RUNTIME_FILE = JSON.stringify(join(import.meta.dirname, 'runtime.ts'));
-const FROM_PROJECT = "'../../src/runtime.ts'";
-const COMPILER = "'../../src/core/version.ts'";
-const opened = (from: string): string =>
-  `import { createDevice } from ${from};\nexport const open = async () => (await createDevice({prefer:['cpu']})).texture({size:[2,2],format:'rgba8unorm'});`;
-const PLAY = `import { w } from './shared.js';\nimport { open } from './device.js';\nglobalThis.R=open().then(w);`;
-
-async function played(built: Built): Promise<unknown> {
-  writeFileSync(join(built.dir, 'out', 'package.json'), '{"type":"module"}');
-  const globals = globalThis as { R?: unknown };
-  globals.R = undefined;
-  await import(pathToFileURL(join(built.dir, 'out', 'play.js')).href);
-  return await globals.R;
-}
-
-const holdsNoRuntime = (built: Built, entry: string): void => {
-  expect(
-    modulesOf(chunksOf(built, entry)).filter((m) => /^(?:runtime|core|rhi)\b/.test(m)),
-  ).toEqual([]);
-};
 
 describe('a file that pages with and without the runtime share (change 0220)', () => {
   it.each([
@@ -349,7 +320,7 @@ describe('a file that pages with and without the runtime share (change 0220)', (
         },
         { entries: { guide: 'guide.js', play: 'play.js' }, write: true },
       );
-      holdsNoRuntime(built, 'guide');
+      expect(holdsNoRuntime(built, 'guide')).toBe(true);
       expect(await played(built)).toBe(7);
     },
     120_000,

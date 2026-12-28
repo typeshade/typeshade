@@ -32,6 +32,7 @@ const nameOf = (node: unknown): string | undefined =>
 export interface RuntimeImports {
   readonly runtime: boolean;
   readonly passedOn: readonly string[];
+  readonly firstImport?: number | undefined;
 }
 
 export function runtimeImports(
@@ -54,8 +55,10 @@ export function runtimeImports(
   }
   const bindings = new Map<string, string>();
   let runtime = [...code.matchAll(DEFERRED)].some((match) => namesIt(match[2]!));
+  let firstImport: number | undefined;
   for (const node of body) {
     if (node.type !== 'ImportDeclaration') continue;
+    firstImport ??= node['start'] as number;
     const source = sourceOf(node)!;
     runtime ||= namesIt(source);
     for (const specifier of node['specifiers'] as readonly Node[])
@@ -77,5 +80,5 @@ export function runtimeImports(
           passes(bindings.get(nameOf(specifier['local']) ?? ''));
     }
   }
-  return { runtime, passedOn };
+  return { runtime, passedOn, firstImport };
 }

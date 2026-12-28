@@ -23,6 +23,7 @@ function graph() {
   const reach = reachOfParts({
     isRegistry: (id) => id === 'pkg:registry',
     isPackage: (id) => id.startsWith('pkg:'),
+    isHelper: (id) => id.startsWith('helper:'),
     partImport: (id) => {
       if (!id.startsWith('part:')) return undefined;
       const [, kind] = id.split(':') as [string, string];
@@ -34,6 +35,7 @@ function graph() {
   const parse = (...args: Parameters<typeof module_>): void =>
     reach.parsed(module_(...args), {
       isEntry: (id) => entries.has(id),
+      isExternal: () => false,
       keep: (id, keep) => kept.set(id, keep),
     });
   return { reach, kept, entries, parse };
@@ -172,5 +174,58 @@ describe('which parts a build keeps (change 0220)', () => {
     for (const id of [word('shared'), device('lazy')]) g.parse(id);
     runtime(g);
     expect(on(g)).toEqual([word('shared')]);
+  });
+
+  it('follows import() from an entry without the runtime to a file another entry imports', () => {
+    const g = graph();
+    g.parse('play', ['pkg:runtime', 'shared', device('play')]);
+    g.parse('guide', [], ['demo']);
+    g.parse('demo', ['shared']);
+    g.parse('shared', [word('shared')]);
+    for (const id of [device('play'), word('shared')]) g.parse(id);
+    runtime(g);
+    expect(on(g)).toEqual([device('play')]);
+  });
+
+  it('joins two entries through an external module both import', () => {
+    const g = graph();
+    g.parse('play', ['pkg:runtime', device('play')], [], ['store']);
+    g.parse('guide', ['words'], [], ['store']);
+    g.parse('words', [word('words')]);
+    for (const id of [device('play'), word('words')]) g.parse(id);
+    runtime(g);
+    expect(on(g)).toEqual([device('play')]);
+  });
+
+  it('joins no two entries through a helper of the bundler or a module of the package', () => {
+    const g = graph();
+    g.parse('play', ['pkg:runtime', 'pkg:compiler', 'helper:preload', device('play')]);
+    g.parse('guide', ['pkg:compiler', 'helper:preload', 'words']);
+    g.parse('words', [word('words')]);
+    for (const id of ['pkg:compiler', 'helper:preload', device('play'), word('words')]) g.parse(id);
+    runtime(g);
+    expect(on(g)).toEqual([]);
+  });
+
+  it('keeps the words of an entry that shares a module with one that takes a device unseen', () => {
+    const g = graph();
+    g.parse('play', ['other', 'store']);
+    g.parse('other', ['pkg:runtime']);
+    g.parse('guide', ['store', 'words']);
+    g.parse('words', [word('words')]);
+    g.parse('store');
+    g.parse(word('words'));
+    runtime(g);
+    expect(on(g)).toEqual([word('words')]);
+  });
+
+  it('keeps the word of a module of the package, in each group that reaches it', () => {
+    const g = graph();
+    g.parse('one', ['pkg:runtime', 'pkg:face']);
+    g.parse('two', ['pkg:runtime', 'pkg:face']);
+    g.parse('pkg:face', [word('face')]);
+    g.parse(word('face'));
+    runtime(g);
+    expect(on(g)).toEqual([word('face')]);
   });
 });

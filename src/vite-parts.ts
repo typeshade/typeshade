@@ -2,6 +2,7 @@
 import { isShaderModulePath } from './compiler/ts/host-face.js';
 import { builtinFs } from './vite-cache-key.js';
 import { runtimeImports } from './vite-parts/device.js';
+import { insertedAt } from './vite-parts/insert.js';
 import { reachOfParts, type ParsedModule, type PartImport } from './vite-parts/reach.js';
 import {
   loadedShaders,
@@ -33,6 +34,7 @@ const HOST_FACE = /^(?:[\w-]+\/)*face(?:\.gl)?\.[cm]?[jt]s$/;
 const ALL_PARTS = /^runtime\/parts\/all\.[cm]?[jt]s$/;
 const OTHER_COPY = /\/node_modules\/typeshade\/(?:src|dist)\//;
 const COMMONJS_PROXY = /^\0commonjs|\?commonjs-/;
+const HELPER = /^\0(?:vite\/(?:preload-helper|modulepreload-polyfill)|commonjsHelpers)\.js$/;
 const REGISTRY = /^runtime\/parts\.[cm]?[jt]s$/;
 const OTHER_REGISTRY =
   /\/node_modules\/typeshade\/(?:src|dist\/src|dist)\/runtime\/parts\.[cm]?[jt]s$/;
@@ -69,24 +71,35 @@ const takesImports = (directory: string, id: string): boolean => {
   );
 };
 
+function importsFor(directory: string, id: string, code: string, device: boolean): string {
+  const path = pathOf(id);
+  const triggers = isHostCode(path, ownPathOf(directory, path)) ? KERNEL_TRIGGERS : TRIGGERS;
+  const words = new Set(triggers.filter(([, trigger]) => trigger.test(code)).map(([part]) => part));
+  const tag = importerTag(id);
+  return PARTS.filter((part) => device || words.has(part))
+    .map((part) => {
+      const kind = `${words.has(part) ? 'w' : ''}${device ? 'd' : ''}`;
+      return `import ${JSON.stringify(`${PART_IMPORT}${tag}:${kind}:${part}`)};`;
+    })
+    .join('');
+}
+
+const emptied = (directory: string, id: string): string | undefined => {
+  const own = ownPathOf(directory, pathOf(id));
+  return own !== undefined && ALL_PARTS.test(own) ? 'export {};\n' : undefined;
+};
+
+const appended = (code: string, imports: string): string | undefined =>
+  imports === '' ? undefined : `${code}\n${imports}\n`;
+
 export function withParts(
   directory: string,
   id: string,
   code: string,
   device = false,
 ): string | undefined {
-  const path = pathOf(id);
-  const own = ownPathOf(directory, path);
-  if (own !== undefined && ALL_PARTS.test(own)) return 'export {};\n';
-  if (!takesImports(directory, id)) return undefined;
-  const triggers = isHostCode(path, own) ? KERNEL_TRIGGERS : TRIGGERS;
-  const words = new Set(triggers.filter(([, trigger]) => trigger.test(code)).map(([part]) => part));
-  const tag = importerTag(id);
-  const imports = PARTS.filter((part) => device || words.has(part)).map((part) => {
-    const kind = `${words.has(part) ? 'w' : ''}${device ? 'd' : ''}`;
-    return `import ${JSON.stringify(`${PART_IMPORT}${tag}:${kind}:${part}`)};`;
-  });
-  return imports.length === 0 ? undefined : `${code}\n${imports.join('')}\n`;
+  if (!takesImports(directory, id)) return emptied(directory, id);
+  return appended(code, importsFor(directory, id, code, device));
 }
 
 const extensionOf = (url: string): string => /\.[cm]?[jt]s$/.exec(url)?.[0] ?? '.js';
@@ -117,9 +130,11 @@ async function loadFormTaken(
 }
 
 interface GraphContext {
-  getModuleInfo(
-    id: string,
-  ): { moduleSideEffects: boolean | 'no-treeshake'; readonly isEntry: boolean } | null;
+  getModuleInfo(id: string): {
+    moduleSideEffects: boolean | 'no-treeshake';
+    readonly isEntry: boolean;
+    readonly isExternal?: boolean;
+  } | null;
 }
 
 const partOf = (id: string): string => id.slice(id.lastIndexOf(':') + 1);
@@ -137,40 +152,55 @@ const isPackageModule = (directory: string, id: string): boolean => {
   );
 };
 
-async function givesDevice(
+async function deviceImports(
   context: LoadFormContext,
   directory: string,
   code: string,
   id: string,
-): Promise<boolean> {
-  const { runtime, passedOn } = runtimeImports(context, code, pathOf(id), (path) =>
+): Promise<{ readonly firstImport: number | undefined } | undefined> {
+  const { runtime, passedOn, firstImport } = runtimeImports(context, code, pathOf(id), (path) =>
     isPackageModule(directory, path),
   );
-  if (!runtime) return false;
+  if (!runtime) return undefined;
   for (const source of passedOn) {
     const resolved = await context.resolve(source, id);
     if (resolved !== null && !resolved.external && isPackageModule(directory, resolved.id))
-      return false;
+      return undefined;
   }
-  return true;
+  return { firstImport };
 }
 
-export function partsPlugin(directory: string, url: string, oneFile: boolean) {
+export interface PartsBuild {
+  readonly oneFile: boolean;
+  readonly library: boolean;
+  readonly shakes: boolean;
+}
+
+export function partsPlugin(
+  directory: string,
+  url: string,
+  { oneFile, library, shakes }: PartsBuild,
+) {
   const extension = extensionOf(url);
   const loadedBy = new Map<string, LoadedShaders>();
-  const reach = reachOfParts({
-    isRegistry: (id) => {
-      const path = pathOf(id);
-      return REGISTRY.test(ownPathOf(directory, path) ?? '') || OTHER_REGISTRY.test(path);
+  const reach = reachOfParts(
+    {
+      isRegistry: (id) => {
+        const path = pathOf(id);
+        return REGISTRY.test(ownPathOf(directory, path) ?? '') || OTHER_REGISTRY.test(path);
+      },
+      isPackage: (id) => isPackageModule(directory, id),
+      isHelper: (id) => HELPER.test(id),
+      partImport,
     },
-    isPackage: (id) => isPackageModule(directory, id),
-    partImport,
-  });
+    library,
+  );
   return {
     name: 'typeshade:parts',
     moduleParsed(this: GraphContext, module: ParsedModule): void {
       reach.parsed(module, {
         isEntry: (id) => this.getModuleInfo(id)?.isEntry === true,
+        isExternal: (id) => this.getModuleInfo(id)?.isExternal === true,
         keep: (id, keep) => {
           const info = this.getModuleInfo(id);
           if (info !== null) info.moduleSideEffects = keep;
@@ -221,13 +251,20 @@ export function partsPlugin(directory: string, url: string, oneFile: boolean) {
         }
         const path = pathOf(id);
         const generated = isHostCode(path, ownPathOf(directory, path));
-        let device = takesImports(directory, id) && (await givesDevice(this, directory, code, id));
-        if (generated || device) {
+        if (!takesImports(directory, id)) {
+          const bare = emptied(directory, id);
+          return bare === undefined ? null : { code: bare, map: null };
+        }
+        let device = shakes ? await deviceImports(this, directory, code, id) : undefined;
+        if (generated || device !== undefined) {
           const runtime = await this.resolve('typeshade/runtime/internal', id);
           if (runtime?.external && generated) return null;
-          device &&= !runtime?.external;
+          if (runtime?.external) device = undefined;
         }
-        const added = withParts(directory, id, code, device);
+        const imports = importsFor(directory, id, code, device !== undefined);
+        if (imports !== '' && device?.firstImport !== undefined)
+          return insertedAt(id, code, device.firstImport, imports);
+        const added = appended(code, imports);
         return added === undefined ? null : { code: added, map: null };
       },
     },

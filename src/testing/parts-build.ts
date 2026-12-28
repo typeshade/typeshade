@@ -123,3 +123,43 @@ export const SEVEN = `t.write(new Uint8Array(16).fill(7));return (await t.read()
 export const ON_CPU = (body: string): string =>
   `globalThis.R=(async()=>{const d=await createDevice({prefer:['cpu']});const t=d.texture({size:[2,2],format:'rgba8unorm'});${body}})();`;
 export const LIB = `export const use = async (t) => {${SEVEN}};`;
+
+export function chunksOf(built: Built, entry: string): Built['chunks'] {
+  const byName = new Map(built.chunks.map((c) => [c.fileName, c]));
+  const seen = new Set<string>();
+  const pending = [`${entry}.js`];
+  for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
+    const chunk = byName.get(name);
+    if (chunk === undefined || seen.has(name)) continue;
+    seen.add(name);
+    pending.push(...chunk.imports, ...chunk.dynamicImports);
+  }
+  return built.chunks.filter((c) => seen.has(c.fileName));
+}
+
+export const loadedBy = (built: Built, entry: string): string =>
+  chunksOf(built, entry)
+    .map((c) => c.code)
+    .join('');
+
+export const assigns = (code: string): boolean => /parts(\$\d+)?\.textureWrite = /.test(code);
+
+export const holdsNoRuntime = (built: Built, entry: string): boolean =>
+  modulesOf(chunksOf(built, entry)).every((m) => !/^(?:runtime|core|rhi)\b/.test(m));
+
+export const WRITES = `export const w = async (t) => {${SEVEN}};`;
+export const GUIDE = `export { w } from './shared.js';`;
+export const RUNTIME_FILE = JSON.stringify(join(SRC, 'runtime.ts'));
+export const FROM_PROJECT = "'../../src/runtime.ts'";
+export const COMPILER = "'../../src/core/version.ts'";
+export const opened = (from: string): string =>
+  `import { createDevice } from ${from};\nexport const open = async () => (await createDevice({prefer:['cpu']})).texture({size:[2,2],format:'rgba8unorm'});`;
+export const PLAY = `import { w } from './shared.js';\nimport { open } from './device.js';\nglobalThis.R=open().then(w);`;
+
+export async function played(built: Built, entry = 'play'): Promise<unknown> {
+  writeFileSync(join(built.dir, 'out', 'package.json'), '{"type":"module"}');
+  const globals = globalThis as { R?: unknown };
+  globals.R = undefined;
+  await import(pathToFileURL(join(built.dir, 'out', `${entry}.js`)).href);
+  return await globals.R;
+}

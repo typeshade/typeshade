@@ -16,6 +16,7 @@ describe('the module that may give a page a device (change 0220)', () => {
     ["import { a } from '/app/vendor/pkg/src/runtime.ts';"],
     ["export const load = () => import('../../vendor/pkg/src/runtime.ts');"],
     ['export const load = () => import(`typeshade`);'],
+    ["import { a } from './../../vendor/pkg/src/runtime.ts';"],
   ])('is one that writes %s', (code) => {
     expect(read(code).runtime).toBe(true);
   });
@@ -54,5 +55,24 @@ describe('the module that may give a page a device (change 0220)', () => {
       pathFrom('/a/b/c.ts', '/d'),
       pathFrom('/a', 'd'),
     ]).toEqual(['/a/d', '/d', undefined]);
+  });
+
+  it('reads a path with a drive letter, and ./ into the package', () => {
+    const at = (importer: string, specifier: string) =>
+      runtimeImports(
+        { parse: (text) => parseAst(text) },
+        `import { a } from '${specifier}';`,
+        importer,
+        (path) => path.startsWith('C:/pkg/src/') || path.startsWith('/app/vendor/pkg/src/'),
+      ).runtime;
+    expect([
+      at('C:/app/a.ts', 'C:/pkg/src/runtime.ts'),
+      at('C:/app/a.ts', '../pkg/src/runtime.ts'),
+      at('/app/a.ts', './vendor/pkg/src/runtime.ts'),
+    ]).toEqual([true, true, true]);
+  });
+
+  it('is not one that does not parse', () => {
+    expect(read("import { from 'typeshade/runtime';").runtime).toBe(false);
   });
 });

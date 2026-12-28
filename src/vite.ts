@@ -243,7 +243,11 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
     options(input) {
       const everyPart = holdsEveryPart(this, Boolean(built?.build?.ssr));
       if (dev || everyPart || !shipsParts(packageSources, moduleUrl)) return null;
-      const parts = partsPlugin(packageSources, moduleUrl, writesOneFile(input.output, built));
+      const parts = partsPlugin(packageSources, moduleUrl, {
+        oneFile: writesOneFile(input.output, built),
+        library: Boolean(built?.build?.lib) && built?.isWorker !== true,
+        shakes: (input as { readonly treeshake?: unknown }).treeshake !== false,
+      });
       return { ...input, plugins: [input.plugins, parts] };
     },
     buildStart() {

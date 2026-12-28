@@ -3,10 +3,13 @@ export interface Resolution {
   readonly external?: unknown;
 }
 
+import { sharingGroups } from './share.js';
+
 export interface ParsedModule {
   readonly id: string;
   readonly importedIdResolutions: readonly Resolution[];
   readonly dynamicallyImportedIdResolutions: readonly Resolution[];
+  readonly dynamicallyImportedIds?: readonly string[];
 }
 
 export interface PartImport {
@@ -18,17 +21,20 @@ export interface PartImport {
 export interface Modules {
   isRegistry(id: string): boolean;
   isPackage(id: string): boolean;
+  isHelper(id: string): boolean;
   partImport(id: string): PartImport | undefined;
 }
 
 export interface Graph {
   isEntry(id: string): boolean;
+  isExternal(id: string): boolean;
   keep(id: string, keep: boolean): void;
 }
 
 interface Node {
   readonly imports: readonly string[];
   readonly statics: readonly string[];
+  readonly externals: readonly string[];
   readonly parts: readonly string[];
 }
 
@@ -40,7 +46,7 @@ function closure(start: Iterable<string>, edges: Edges): Set<string> {
   return seen;
 }
 
-export function reachOfParts(modules: Modules) {
+export function reachOfParts(modules: Modules, everyWord = false) {
   const nodes = new Map<string, Node>();
   const partImports = new Map<string, PartImport>();
   const imported = new Set<string>();
@@ -61,8 +67,13 @@ export function reachOfParts(modules: Modules) {
   const mayGiveDeviceUnseen = (id: string, above: ReadonlySet<string>): boolean =>
     !modules.isPackage(id) && !loadsDevice(id) && importsRuntime(id, above);
 
+  const shares = (id: string): boolean => !modules.isPackage(id) && !modules.isHelper(id);
+  const linksOf: Edges = (id) => [...importsOf(id), ...(nodes.get(id)?.externals ?? [])];
+
   function needed(isEntry: Graph['isEntry']): Set<string> {
     const registries = [...nodes.keys()].filter((id) => modules.isRegistry(id));
+    const words = [...partImports].flatMap(([virtual, { word }]) => (word ? [virtual] : []));
+    if (everyWord) return new Set(words);
     const reaching = (edges: Edges): Set<string> => {
       const importers = new Map<string, string[]>();
       for (const id of nodes.keys())
@@ -83,12 +94,10 @@ export function reachOfParts(modules: Modules) {
       [...entries, ...lazy].filter((id) => !loaded.has(id)),
       staticsOf,
     );
-    const unseen = new Set([...nodes.keys()].filter((id) => mayGiveDeviceUnseen(id, above)));
     const on = new Set<string>();
-    for (const entry of entries) {
-      if (!above.has(entry)) continue;
-      const reached = [...closure([entry], importsOf)];
-      const always = reached.some((id) => unseen.has(id));
+    for (const reached of sharingGroups(entries, linksOf, shares)) {
+      if (!reached.some((id) => above.has(id))) continue;
+      const always = reached.some((id) => mayGiveDeviceUnseen(id, above));
       const moved = new Set<string>();
       for (const id of reached)
         for (const virtual of partsOf(id)) {
@@ -98,11 +107,12 @@ export function reachOfParts(modules: Modules) {
           else moved.add(part);
         }
       if (moved.size === 0) continue;
-      for (const id of reached.filter((module) => importsRuntime(module, above)))
-        for (const virtual of partsOf(id)) {
-          const { part, device } = partImports.get(virtual)!;
-          if (device && moved.has(part)) on.add(virtual);
-        }
+      for (const id of reached)
+        if (importsRuntime(id, above))
+          for (const virtual of partsOf(id)) {
+            const { part, device } = partImports.get(virtual)!;
+            if (device && moved.has(part)) on.add(virtual);
+          }
     }
     return on;
   }
@@ -119,8 +129,18 @@ export function reachOfParts(modules: Modules) {
       pending.delete(id);
       const idsOf = (list: readonly Resolution[]): string[] =>
         list.flatMap((child) => (child.external ? [] : [child.id]));
+      const listed = new Set(module.dynamicallyImportedIdResolutions.map((child) => child.id));
+      const dynamic = [
+        ...module.dynamicallyImportedIdResolutions,
+        ...(module.dynamicallyImportedIds ?? [])
+          .filter((child) => !listed.has(child))
+          .map((child) => ({ id: child, external: graph.isExternal(child) })),
+      ];
       const statics = idsOf(module.importedIdResolutions);
-      const children = [...statics, ...idsOf(module.dynamicallyImportedIdResolutions)];
+      const children = [...statics, ...idsOf(dynamic)];
+      const externals = [...module.importedIdResolutions, ...dynamic].flatMap((child) =>
+        child.external ? [child.id] : [],
+      );
       for (const child of children) {
         imported.add(child);
         if (child !== id && !nodes.has(child) && !partImports.has(child)) pending.add(child);
@@ -131,6 +151,7 @@ export function reachOfParts(modules: Modules) {
         nodes.set(id, {
           imports: children.filter((child) => modules.partImport(child) === undefined),
           statics: statics.filter((child) => modules.partImport(child) === undefined),
+          externals,
           parts: children.filter((child) => modules.partImport(child) !== undefined),
         });
       if (pending.size === 0 && loading.size === 0) {
