@@ -42,23 +42,23 @@ export interface DebugStackFrame {
   readonly callSpan: SourceSpan | undefined;
   /** The statement this frame is stopped on. */
   readonly span: SourceSpan | undefined;
-  /** The names this frame holds and their current values, copied at the pause.
+  /** The names in scope at this pause and their current values, copied at the pause.
    *
    *  The copy is one level deep, which is what the CPU value model makes meaningful: a vector
    *  is a `number[]` and a struct a plain object, shared by reference so that `p.x = ...`
    *  assigns in place. So a scalar reads as it was at the pause, and a vector or struct is a
    *  live view of the frame's own storage. Read them before stepping again.
    *
-   *  One call's whole environment, NOT a lexical scope. The interpreter keeps one map per
-   *  call, as `oracle.ts` does, so a name declared inside a block stays in it after the block
-   *  ends: a `for` counter, or a local of an `if` body, is still listed with its last value
-   *  once control has left. Per-block scopes would be the fix and are not M2's; until then a
-   *  variables view showing this map is showing what the frame HAS, which is a superset of
-   *  what the next statement can name. */
+   *  A name of the source means the binding that is lexically visible at the statement: a
+   *  local that another one hides is not listed, and neither is one whose block or loop has
+   *  ended. A name that is in scope and not yet declared is not listed. The names of one
+   *  destructuring declaration are listed after the whole statement. A temporary of the
+   *  compiler is listed under its own name. A frame of a recursive function, and of a module
+   *  that was not written in `"use typeshade"` source, lists what the run holds. */
   readonly locals: ReadonlyMap<string, CpuValue>;
-  /** The declared type of every name this frame can hold, so {@link formatCpuValue} can render
-   *  a local the way its author spelled it. A name absent from `locals` but present here has
-   *  not been declared yet at this pause. */
+  /** The declared type of every name in scope at this pause, so {@link formatCpuValue} can
+   *  render a local the way its author spelled it. A name absent from `locals` but present
+   *  here has no value yet at this pause. */
   readonly localTypes: ReadonlyMap<string, ShaderType>;
   /** The names in {@link locals} whose value is a **stand-in**, not a computed result: it came
    *  from a GPU-only intrinsic that `gpuStubs` let stand in, or from arithmetic on one. Empty
@@ -225,10 +225,10 @@ export interface DebugSession {
    *  Reads only; nothing a watch does can change the run. An assignment is a compile error
    *  rather than a side effect.
    *
-   *  The scope is the chosen frame's parameters and locals plus the module's bindings, minus
-   *  any name whose type the source language cannot yet spell (a texture, a sampler, a
-   *  runtime-sized storage array); watching one of those is an error naming it, never a wrong
-   *  number. Compiled watches are cached by text and frame shape, so stepping with a watch
+   *  The scope is the chosen frame's parameters and locals in scope at the pause plus the
+   *  module's bindings, where a local hides a binding of its name. It excludes any name whose
+   *  type the source language cannot yet spell (a texture, a sampler, a runtime-sized storage
+   *  array); watching one of those is an error naming it, never a wrong number. Compiled watches are cached by text and frame shape, so stepping with a watch
    *  open costs one compile, not one per step.
    *
    *  @param expression - the watch text, as the user typed it.

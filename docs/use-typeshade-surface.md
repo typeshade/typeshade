@@ -3522,8 +3522,9 @@ declaration, as they do in TypeScript (Rule 3.2).
 references) use the name as the author spelled it; a loop diagnostic about the second `i` says
 `i`. A name declared twice in one scope stays refused (TS8023), including a body local
 that repeats a parameter. A module value and a function parameter or body local occupy
-different scopes, so their shared spelling is valid (issue #429). The debug stepper reports a local by its IR name for now, so a shadowed `p`
-steps as `p_1`.
+different scopes, so their shared spelling is valid (issue #429). The debugger does too: at a pause, a frame lists `p` once, with the value
+of the `p` that is in scope at that statement, and a watch of `p` reads the same one. A frame of a recursive function still
+lists its locals by IR name.
 
 ---
 

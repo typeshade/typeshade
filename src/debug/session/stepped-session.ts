@@ -15,6 +15,12 @@ import {
   type StepFrame,
 } from '../../core/debug/interp.js';
 import type { DebugBreakpoint, DebugPause, DebugSession } from './types.js';
+import { visibleNames } from './visible-names.js';
+
+interface Snapshot {
+  readonly pause: DebugPause;
+  readonly hidden: readonly ReadonlySet<string>[];
+}
 
 function snapshot(
   reason: DebugPause['reason'],
@@ -23,38 +29,26 @@ function snapshot(
   frames: readonly StepFrame[],
   bindings: Readonly<Record<string, CpuValue>>,
   bindingTypes: ReadonlyMap<string, ShaderType>,
-): DebugPause {
+): Snapshot {
+  const stack = frames
+    .map((f, depth) => {
+      const current = f.current ? sourceSpanOf(f.current) : undefined;
+      const at = current ?? frames[depth + 1]?.callSpan;
+      const { hidden, ...names } = visibleNames(f, at, bindings, bindingTypes);
+      const { fnName, fnSpan, callSpan } = f;
+      return { frame: { fnName, fnSpan, callSpan, span: current, ...names }, hidden };
+    })
+    .reverse();
   return {
-    reason,
-    span,
-    stmt,
-    frames: frames
-      .map((f) => {
-        const locals = new Map(f.env);
-        const localTypes = new Map(f.types);
-        const stubbedLocals = new Set(f.stubbed);
-        for (const [authored, local] of f.parameterLocals ?? []) {
-          if (locals.has(local)) locals.set(authored, locals.get(local)!);
-          if (localTypes.has(local)) localTypes.set(authored, localTypes.get(local)!);
-          locals.delete(local);
-          localTypes.delete(local);
-          stubbedLocals.delete(authored);
-          if (stubbedLocals.has(local)) stubbedLocals.add(authored);
-          stubbedLocals.delete(local);
-        }
-        return {
-          fnName: f.fnName,
-          fnSpan: f.fnSpan,
-          callSpan: f.callSpan,
-          span: f.current ? sourceSpanOf(f.current) : undefined,
-          locals,
-          localTypes,
-          stubbedLocals,
-        };
-      })
-      .reverse(),
-    bindings: new Map(Object.entries(bindings)),
-    bindingTypes,
+    pause: {
+      reason,
+      span,
+      stmt,
+      frames: stack.map((s) => s.frame),
+      bindings: new Map(Object.entries(bindings)),
+      bindingTypes,
+    },
+    hidden: stack.map((s) => s.hidden),
   };
 }
 
@@ -65,6 +59,7 @@ export class Session implements DebugSession {
   private readonly bindingTypes: ReadonlyMap<string, ShaderType>;
   private breakpoints: readonly DebugBreakpoint[];
   private paused: DebugPause | undefined;
+  private hidden: readonly ReadonlySet<string>[] = [];
   private finished = false;
   private signal: Signal | undefined;
   private readonly prepared: ModuleDecl;
@@ -128,6 +123,7 @@ export class Session implements DebugSession {
 
     const scope = new Map<string, ShaderType>(this.bindingTypes);
     for (const [name, type] of frame.localTypes) scope.set(name, type);
+    for (const name of this.hidden[frameIndex] ?? []) scope.delete(name);
 
     const key = watchCacheKey(scope, expression);
     let compiled = this.watches.get(key);
@@ -139,7 +135,8 @@ export class Session implements DebugSession {
     const env = new Map<string, CpuValue>();
     for (const name of compiled.reads) {
       if (frame.locals.has(name)) env.set(name, frame.locals.get(name) as CpuValue);
-      else if (pause.bindings.has(name)) env.set(name, pause.bindings.get(name) as CpuValue);
+      else if (!frame.localTypes.has(name) && pause.bindings.has(name))
+        env.set(name, pause.bindings.get(name) as CpuValue);
       else {
         throw new Error(
           `typeshade/debug: "${name}" is declared in ${frame.fnName} but not yet assigned at this pause`,
@@ -243,21 +240,31 @@ export class Session implements DebugSession {
       const span = sourceSpanOf(stmt);
       if (afterCall) {
         if (span === undefined || !wantAfterCall?.(frames.length)) continue;
-        this.paused = snapshot('step', stmt, span, frames, this.ctx.bindings, this.bindingTypes);
-        return this.paused;
+        return this.stop('step', stmt, span, frames);
       }
       if (span === undefined) continue;
       const hit = this.hits(span);
       if (!hit && !want(frames.length, span)) continue;
-      this.paused = snapshot(
-        hit ? 'breakpoint' : reason,
-        stmt,
-        span,
-        frames,
-        this.ctx.bindings,
-        this.bindingTypes,
-      );
-      return this.paused;
+      return this.stop(hit ? 'breakpoint' : reason, stmt, span, frames);
     }
+  }
+
+  private stop(
+    reason: DebugPause['reason'],
+    stmt: Stmt,
+    span: SourceSpan,
+    frames: readonly StepFrame[],
+  ): DebugPause {
+    const { pause, hidden } = snapshot(
+      reason,
+      stmt,
+      span,
+      frames,
+      this.ctx.bindings,
+      this.bindingTypes,
+    );
+    this.hidden = hidden;
+    this.paused = pause;
+    return pause;
   }
 }
