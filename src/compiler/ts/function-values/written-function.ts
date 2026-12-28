@@ -27,9 +27,9 @@ import { containsCall } from '../expression-calls.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { isOptional, mayBeOptional, optionalInner, optionalT } from '../optional.js';
 import { isElastic } from '../lower/omitted-arguments.js';
-import { keepsIds, resultFlow, signatureFlow } from '../key-flow.js';
-import { sameButForKeys } from './adapts.js';
-import { refusalOfKeys } from './refused-for-now.js';
+import { keepsIds, signatureFlow } from '../key-flow.js';
+import { sameButForKeys, staysOneFunction } from './adapts.js';
+import { refusalOfMethod } from './refused-for-now.js';
 import { functionValueSignature, functionValueT } from './registry.js';
 import { wantedFunctionType } from './wanted.js';
 import { isFieldFunction, ownParameters } from '../structs/field-function.js';
@@ -58,7 +58,7 @@ export function lowerWrittenFunctionValue(
     params: lifted.params.slice(scope.capturesOf(lifted.name).length).map((p) => p.type),
     ret: lifted.ret ?? voidT,
   };
-  const direct = sameButForKeys(mine, signature) && keepsIds(resultFlow(mine, signature));
+  const direct = sameButForKeys(mine, signature);
   return lowerFunctionValue(
     lifted,
     site,
@@ -231,9 +231,12 @@ export function lowerMethod(
   if (signature !== undefined) {
     const mine = { params: types, ret: method.decl.ret };
     if (!keepsIds(signatureFlow(mine, signature))) {
+      if (staysOneFunction(mine, signature)) {
+        return lowerMethod(node, undefined, sourceFile, scope, diagnostics);
+      }
       const given = functionValueT(mine);
       const hasDefault = (i: number): boolean => written[i]?.initializer !== undefined;
-      const apart = refusalOfKeys(given, wanted!, hasDefault);
+      const apart = refusalOfMethod(given, wanted!, hasDefault);
       const mismatch = `Type mismatch: ${authorTypeText(given)} to ${authorTypeText(wanted!)}.`;
       const code = apart === undefined ? TS_CODES.TYPE_MISMATCH : TS_CODES.UNSUPPORTED;
       diagnostics.push(makeDiagnostic(sourceFile, node, apart ?? mismatch, code));

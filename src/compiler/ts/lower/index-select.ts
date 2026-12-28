@@ -1,3 +1,4 @@
+import { onlyFunctionArm } from './constant-arm.js';
 import { asCommonType } from '../function-values/common-type.js';
 import { selectArmRefusal } from './expression-call/select-arm-refusal.js';
 import { refuseUnionUse } from '../union/read.js';
@@ -181,6 +182,10 @@ export function lowerSelect(
     return undefined;
   }
   const cond = scope.lower.expression(node.condition, sourceFile, scope, diagnostics);
+  const only = onlyFunctionArm(node, cond, sourceFile, scope);
+  if (only !== undefined) {
+    return scope.lower.expression(only, sourceFile, scope, diagnostics, contextual);
+  }
   const trueSetup: Stmt[] = [];
   const falseSetup: Stmt[] = [];
   const capture = (setup: Stmt[], work: () => Expr | undefined): Expr | undefined => {

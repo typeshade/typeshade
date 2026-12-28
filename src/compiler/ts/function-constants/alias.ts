@@ -11,7 +11,7 @@ import {
   type LoweringScope,
 } from '../context.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
-import { refusalForNow } from '../function-values/refused-for-now.js';
+import { otherKeysSentence, refusalForNow } from '../function-values/refused-for-now.js';
 import { asType } from '../function-values/widen.js';
 import { genericInstanceFor } from '../function-values/generic-instance.js';
 import {
@@ -20,7 +20,7 @@ import {
   isFunctionValue,
   type FunctionSignature,
 } from '../function-values/registry.js';
-import { keepsIds, resultFlow, signatureFlow } from '../key-flow.js';
+import { keepsIds, keyFlow, passesResult, signatureFlow } from '../key-flow.js';
 import { optionalInner } from '../optional.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
 import { misfit } from '../lower/function-types.js';
@@ -86,7 +86,9 @@ export function aliasTarget(
   if (fit === undefined) {
     const own = functionValueT({ params: target.params.map((p) => p.type), ret: target.ret });
     const name = decl.name.getText(sourceFile);
-    const later = refusalForNow(own, type, (i) => declaresParamDefault(target, i), false);
+    const later =
+      refusalForNow(own, type, (i) => declaresParamDefault(target, i), false) ??
+      (keyFlow(own, type) === 'other-ids' ? otherKeysSentence(own, type) : undefined);
     diagnostics.push(
       makeDiagnostic(
         sourceFile,
@@ -117,7 +119,7 @@ function fitOf(
       : false;
   const sig = { params: own, ret: target.ret };
   const flow = signatureFlow(sig, signature);
-  if (flow === 'none' || !keepsIds(resultFlow(sig, signature))) return undefined;
+  if (flow === 'none' || !passesResult(target.ret, signature.ret)) return undefined;
   if (whole && flow !== 'equal-ids') return 'alias';
   if (!keepsIds(flow)) return undefined;
   const { rest, ...fixed } = shape;

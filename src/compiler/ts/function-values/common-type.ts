@@ -12,6 +12,7 @@ import type { ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { keyFlow } from '../key-flow.js';
+import { keysOf, keyTypeT } from '../key-types.js';
 import { isElastic } from '../lower/omitted-arguments.js';
 import { peek } from '../lower/peek.js';
 import {
@@ -25,6 +26,13 @@ import { unparenthesized } from './made-function.js';
 import { functionValueSignature, functionValueT, isFunctionValue } from './registry.js';
 import { settleRead } from './widen.js';
 
+function keysOfBoth(a: ShaderType, b: ShaderType, either: boolean): ShaderType | undefined {
+  const [mine, theirs] = [keysOf(a), keysOf(b)];
+  if (mine === undefined || theirs === undefined) return undefined;
+  const keys = either ? [...mine, ...theirs] : mine.filter((k) => theirs.includes(k));
+  return keys.length === 0 ? undefined : keyTypeT(keys);
+}
+
 function common(
   a: ShaderType,
   b: ShaderType,
@@ -33,7 +41,11 @@ function common(
 ): ShaderType | undefined {
   const [mine, theirs] = [optionalInner(a) ?? a, optionalInner(b) ?? b];
   if (typeKey(mine) !== typeKey(theirs)) return undefined;
-  const inner = first(mine, theirs) ? mine : first(theirs, mine) ? theirs : undefined;
+  const inner = first(mine, theirs)
+    ? mine
+    : first(theirs, mine)
+      ? theirs
+      : keysOfBoth(mine, theirs, absence(1, 0) === 1);
   const mask = absence(optionalAbsence(a) ?? 0, optionalAbsence(b) ?? 0);
   return inner === undefined || mask === 0 ? inner : optionalT(inner, mask as Absence);
 }

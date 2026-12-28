@@ -125,69 +125,164 @@ describe('a function type of a narrower set whose members keep their index', () 
   });
 });
 
+const SHARED = new Set(['an assignment', 'an element']);
+const IS_C = "return r === 'c' ? 3. : 1.;";
+const noMember = (value: string, from: string, to: string): string =>
+  `typeshade TS8003: "${value}" is ${from}, and a place of ${to} holds one of its members. ` +
+  `Write a member as a string.`;
+
 describe('a function type of a set whose members have another index', () => {
-  for (const [narrow, member] of [
-    ['AC', 'c'],
-    ['BC', 'c'],
+  for (const [narrow, other] of [
+    ['AC', 'a'],
+    ['BC', 'b'],
   ] as const) {
+    const returns = both(
+      (n) => `function ${n}(a: f32): ${narrow} { return a > 2. ? 'c' : '${other}'; }`,
+    );
     for (const [position, declare] of POSITIONS) {
-      it.each(PICKS)(`refuses a result of ${narrow} in ${position}: %s`, (_, pick) => {
-        const made = `type X = (a: f32) => S3;\nfunction z(a: f32): S3 { return 'a'; }\n${result(narrow, member)}`;
-        bothSay(
-          program(`${made}${declare(pick)}`, `const v = pf(); const r: S3 = v(k); ${READ}`),
-          notYet(`(p1: f32) => ${TEXT[narrow]!}`, `(p1: f32) => ${TEXT['S3']!}`),
+      it.each(PICKS)(`takes a parameter of ${narrow} in ${position}: %s`, (_, pick) => {
+        const made = `type X = (k: ${narrow}) => f32;\nfunction z(k: ${narrow}): f32 { return 9.; }\n${PARAMETER}`;
+        for (const from of [pick, 'h']) {
+          const held = from === 'h' ? `const h = ${pick}; ` : '';
+          const declared = declare(from).replace(/(function pf\(\): X \{ )/, `$1${held}`);
+          runs(
+            program(`${made}${declared}`, `const v = pf(); return v('c') * 10. + v('${other}');`),
+          );
+          const refused = bothHalves(
+            program(`${made}${declared}`, `const v = pf(); const c: ${narrow} = 'c'; return v(c);`),
+          );
+          const said = [noMember('c', TEXT[narrow]!, TEXT['S3']!)];
+          expect(refused).toMatchObject({ compiler: said, editor: said });
+        }
+      });
+
+      it.each(PICKS)(`gives a result of ${narrow} in ${position}: %s`, (_, pick) => {
+        const made = `type X = (a: f32) => S3;\nfunction z(a: f32): S3 { return 'a'; }\n${returns}`;
+        const source = program(
+          `${made}${declare(pick)}`,
+          `const v = pf(); const r = v(k); ${IS_C}`,
         );
+        if (SHARED.has(position)) bothSay(source, notYet(TEXT[narrow]!, TEXT['S3']!));
+        else runs(source);
       });
     }
 
-    it.each([
-      [
-        'fewer parameters',
-        `type X = (k: ${narrow}, b: f32) => f32;`,
-        "pf()('c', 1.)",
-        `(p1: ${TEXT[narrow]!}, p2: f32) => f32`,
-      ],
-      [
-        'a lifted result',
-        `type X = (k: ${narrow}) => f32 | undefined;`,
-        "(pf()('c') ?? 0.)",
-        `(p1: ${TEXT[narrow]!}) => f32 | undefined`,
-      ],
-    ])(`refuses a parameter of ${narrow} with %s`, (_, type, call, to) => {
+    it(`refuses a result of ${narrow} at a place of the wider set`, () => {
+      const made = `${returns}function pf(): (a: f32) => S3 { return s; }`;
       bothSay(
-        program(`${type}\n${PARAMETER}function pf(): X { return s; }`, `return ${call};`),
-        notYet(`(p1: ${TEXT['S3']!}) => f32`, to),
+        program(made, `const r: S3 = pf()(k); ${READ}`),
+        noMember('pf()(k)', TEXT[narrow]!, TEXT['S3']!),
       );
     });
 
-    it(`refuses a function that is handed to a parameter, of ${narrow}`, () => {
+    it(`refuses a parameter of ${narrow} with a lifted result`, () => {
+      const type = `type X = (k: ${narrow}) => f32 | undefined;`;
       bothSay(
-        program(
-          `${result(narrow, member)}function u(q: (a: f32) => S3): f32 { const r: S3 = q(1.); ${READ} }`,
-          'return u(s);',
-        ),
-        notYet(`(p1: f32) => ${TEXT[narrow]!}`, `(p1: f32) => ${TEXT['S3']!}`),
+        program(`${type}\n${PARAMETER}function pf(): X { return s; }`, "return pf()('c') ?? 0.;"),
+        notYet(`(p1: ${TEXT['S3']!}) => f32`, `(p1: ${TEXT[narrow]!}) => f32 | undefined`),
       );
+    });
+
+    it.each([
+      ['given', 'return s;'],
+      ['held', 'const h = s; return h;'],
+      ['chosen', 'const h = 1. > 0. ? s : s2; return h;'],
+    ])(`drops the arguments that a function of ${narrow} does not take: %s`, (_, body) => {
+      const type = `type X = (k: ${narrow}, b: f32) => f32;`;
+      const made = `${type}\n${PARAMETER}function pf(): X { ${body} }`;
+      runs(program(made, "return pf()('c', 1.);"));
+    });
+
+    it(`takes a function of ${narrow} that is handed to a parameter`, () => {
+      const parameter = `function u(q: (k: ${narrow}, b?: f32) => f32): f32 { return q('c') + q('${other}', 1.); }`;
+      runs(program(`${PARAMETER}${parameter}`, 'return u(s);'));
+      const fewer = `function u(q: (k: ${narrow}, b: f32) => f32): f32 { return q('c', 1.); }`;
+      runs(program(`${PARAMETER}${fewer}`, 'const h = s; return u(s) + u(h);'));
+      const result = `function u(q: (a: f32) => S3, k: f32): f32 { const r = q(k); ${IS_C} }`;
+      runs(program(`${returns}${result}`, 'const h = s; return u(s, k) + u(h, k) * 10.;'));
     });
 
     it(`takes a result of ${narrow} where both types write the same members`, () => {
-      const made = `${result(narrow, member)}function pf(): (a: f32) => ${narrow} | undefined { return s; }`;
-      runs(
-        program(
-          made,
-          `const d: ${narrow} = '${member}'; const r = pf()(k) ?? d; return r === 'c' ? 3. : 1.;`,
-        ),
-      );
-    });
-
-    it(`keeps a written member of ${narrow}, and refuses a variable`, () => {
-      const made = `${PARAMETER}function pf(): (k: ${narrow}) => f32 { return s; }`;
-      runs(program(made, "return pf()('c');"));
-      const halves = bothHalves(program(made, `const v: ${narrow} = 'c'; return pf()(v);`));
-      expect(halves.compiler).toHaveLength(1);
-      expect(halves.editor).toHaveLength(1);
+      const made = `${returns}function pf(): (a: f32) => ${narrow} | undefined { return s; }`;
+      runs(program(made, `const d: ${narrow} = 'c'; const r = pf()(k) ?? d; ${IS_C}`));
     });
   }
+
+  it.each([
+    [
+      'that a function gives',
+      'function gg(): (k: S3) => f32 { return s; }\nfunction pf(): () => (k: AC) => f32 { return gg; }',
+      "return pf()()('c');",
+    ],
+    [
+      'that a held function gives',
+      'function gg(): (k: S3) => f32 { return s; }\nfunction pf(): () => (k: AC) => f32 { const h = gg; return h; }',
+      "return pf()()('c');",
+    ],
+    [
+      'that a parameter gives',
+      "function gg(): (k: S3) => f32 { return s; }\nfunction u(q: () => (k: AC) => f32): f32 { return q()('c'); }",
+      'return u(gg);',
+    ],
+    [
+      'that a function takes',
+      "function tk(g: (k: AC) => f32): f32 { return g('c'); }",
+      'const h: (g: (k: S3) => f32) => f32 = (g) => tk(g); return h(s);',
+    ],
+    [
+      'by a key',
+      "function gg(a: S3): (k: S3) => f32 { return a === 'c' ? s : s2; }\nfunction pf(): (a: AC) => (k: AC) => f32 { return gg; }",
+      "return pf()('c')('c');",
+    ],
+    [
+      'that holds a function of its own type',
+      `function n(k: AC): f32 { return k === 'c' ? 5. : 6.; }
+function mk(p: (k: AC) => f32, z: f32): (k: S3) => f32 { return (q: S3) => p('c') + z + s(q); }
+function pf(k: f32): (k: AC) => f32 { let r: (k: AC) => f32 = n; for (let i = 0; i < 2; i++) { const h = mk(r, k); r = h; } return r; }`,
+      "return pf(k)('a');",
+    ],
+    [
+      'that writes what it captures',
+      '',
+      "let n = 0.; const h = (q: S3) => { n += 1.; return s(q) + n; }; const g: (k: AC) => f32 = h; const r = g('c'); return r * 10. + n + h('b');",
+    ],
+  ])('takes a function %s', (_, declared, body) => {
+    runs(program(`${PARAMETER}${declared}`, body));
+  });
+
+  it('takes the one function that a constant condition chooses', () => {
+    const made = "function n(a: f32): AC { return 'c'; }\nfunction w(a: f32): S3 { return 'b'; }\n";
+    for (const [choice, member] of [
+      ['1. > 0. ? n : w', 'c'],
+      ['1. < 0. ? w : n', 'c'],
+      ['1. < 0. ? n : w', 'b'],
+    ] as const) {
+      runs(
+        program(made, `const g = ${choice}; const r = g(k); return r === '${member}' ? 3. : 1.;`),
+      );
+    }
+    bothSay(
+      program(made, `const g = k > 1. ? n : w; const r = g(k); ${IS_C}`),
+      notYet(TEXT['AC']!, TEXT['S3']!),
+    );
+  });
+
+  it('says one sentence for a result that it refuses', () => {
+    const made = "function n(a: f32): AC { return 'c'; }\nfunction w(a: f32): S3 { return 'b'; }\n";
+    const said = [notYet(TEXT['AC']!, TEXT['S3']!)];
+    const source = program(made, `const g = k > 1. ? n : w; const r = g(k); ${IS_C}`);
+    expect(bothHalves(source)).toMatchObject({ compiler: said, editor: said });
+  });
+
+  it('refuses a lift of a held function whose result has another index', () => {
+    const made =
+      "function n(a: f32): AC { return 'c'; }\n" +
+      'function pf(): (a: f32) => S3 | undefined { const g: (a: f32) => S3 = n; return g; }';
+    bothSay(
+      program(made, `const r: S3 = pf()(k) ?? 'a'; ${READ}`),
+      notYet(TEXT['AC']!, TEXT['S3']!),
+    );
+  });
 
   it.each([
     [
@@ -198,18 +293,41 @@ describe('a function type of a set whose members have another index', () => {
       'a method',
       "class C { s(a: f32): AC { return 'c'; } }\nfunction pf(): X { const c = new C(); return c.s; }",
     ],
-    [
-      'a held value',
-      "function s(a: f32): AC { return 'c'; }\nfunction pf(): X { const h = s; return h; }",
-    ],
-    [
-      'a constant of the file',
-      "function s(a: f32): AC { return 'c'; }\nconst pf2: X = s;\nfunction pf(): X { return pf2; }",
-    ],
-  ])('refuses %s', (_, declared) => {
+  ])('gives a result of %s in its own set', (_, declared) => {
+    const made = `type X = (a: f32) => S3;\n${declared}`;
+    runs(program(made, `const r = pf()(k); ${IS_C}`));
     bothSay(
-      program(`type X = (a: f32) => S3;\n${declared}`, `const r: S3 = pf()(k); ${READ}`),
-      notYet(`(p1: f32) => ${TEXT['AC']!}`, `(p1: f32) => ${TEXT['S3']!}`),
+      program(made, `const r: S3 = pf()(k); ${READ}`),
+      noMember('pf()(k)', TEXT['AC']!, TEXT['S3']!),
+    );
+  });
+
+  it('takes a parameter of a method, also with fewer parameters', () => {
+    const made = `${PARAMETER}class C { static m(k: S3): f32 { return s(k); } }
+function pf(): (k: AC) => f32 { return C.m; }
+function pg(): (k: AC, b: f32) => f32 { return C.m; }`;
+    runs(program(made, "return pf()('c') * 10. + pg()('a', 1.) + (pf() === C.m ? 100. : 0.);"));
+  });
+
+  it.each([
+    ['an arrow function in a field', 'B', 'new B((k: S3) => s(k))', 'q.g'],
+    ['a method in a field', 'B', 'new B(C.m)', 'q.g'],
+    ['an arrow function in an optional', 'X | undefined', '(k: S3) => s(k)', '(q ?? z)'],
+    ['a method in an optional', 'X | undefined', 'C.m', '(q ?? z)'],
+  ])('reads a written member in the set of a function that a later body makes: %s', (...row) => {
+    const [, type, given, held] = row;
+    const made = `${PARAMETER}type X = (k: AC) => f32;
+class C { static m(k: S3): f32 { return s(k); } }
+class B { g: X; constructor(g: X) { this.g = g; } }
+function z(k: AC): f32 { return 9.; }
+function u(q: ${type}): f32 { const g = ${held}; return g('c') * 10. + g('a'); }`;
+    runs(program(made, `return u(${given});`));
+  });
+
+  it('refuses a constant of the file with fewer parameters', () => {
+    bothSay(
+      program(`${PARAMETER}const g: (k: AC, b: f32) => f32 = s;`, "return g('c', 1.);"),
+      notYet(`(p1: ${TEXT['S3']!}) => f32`, `(p1: ${TEXT['AC']!}, p2: f32) => f32`),
     );
   });
 
@@ -218,6 +336,11 @@ describe('a function type of a set whose members have another index', () => {
       program(PARAMETER, "const l: array<AC, 2> = ['c', 'c']; const m = l.map(s); return m[0];"),
       notYet(TEXT['AC']!, TEXT['S3']!),
     );
+  });
+
+  it.each(['l.map((q: S3) => 2.)', 'l.map(one)'])('takes %s, which reads no member', (mapped) => {
+    const made = 'function one(q: S3): f32 { return 4.; }';
+    runs(program(made, `const l: array<AC, 2> = ['c', 'c']; const m = ${mapped}; return m[0];`));
   });
 
   it('refuses the member of a union', () => {

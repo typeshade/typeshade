@@ -38,8 +38,13 @@ import { captureArguments } from './local-functions/captures.js';
 import { capturesReachedByReads, reachedCaptures } from './local-functions/reached-captures.js';
 import { misfit } from './function-types.js';
 import { otherKeysSentence, refusalOfKeys } from '../function-values/refused-for-now.js';
-import { functionValueT, isFunctionValue } from '../function-values/registry.js';
-import { keyFlow } from '../key-flow.js';
+import { staysOneFunction } from '../function-values/adapts.js';
+import {
+  functionValueSignature,
+  functionValueT,
+  isFunctionValue,
+} from '../function-values/registry.js';
+import { keyFlow, passesResult } from '../key-flow.js';
 import { genericInstanceFor } from '../function-values/generic-instance.js';
 import { askResultOf, resultCopyOf } from '../use-inference.js';
 import { isAsyncOrGenerator } from '../semantic/async-generator.js';
@@ -192,9 +197,12 @@ export function functionArgument(
       if (fewer !== undefined) {
         return liftWritten(fewer, shape, pname, scope, sourceFile, diagnostics);
       }
-      const why = misfit(own, asked ? shape.ret! : decl.ret, shape, (i) =>
-        declaresParamDefault(decl, captured + i),
-      );
+      const taken = functionValueSignature(given)!;
+      const why = staysOneFunction(taken, functionValueSignature(wanted)!)
+        ? undefined
+        : misfit(own, asked ? shape.ret! : decl.ret, shape, (i) =>
+            declaresParamDefault(decl, captured + i),
+          );
       if (why !== undefined) {
         push(
           diagnostics,
@@ -345,7 +353,7 @@ export function argumentSignature(
           TS_CODES.TYPE_MISMATCH,
         );
       }
-      if (shape.ret !== undefined && keyFlow(mapped, shape.ret) === 'other-ids') {
+      if (shape.ret !== undefined && !passesResult(mapped, shape.ret)) {
         return refuse(node.type, otherKeysSentence(mapped, shape.ret), TS_CODES.UNSUPPORTED);
       }
       ret = mapped;

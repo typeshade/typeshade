@@ -5,8 +5,9 @@ import { isArrayLiteralExpression, isIdentifier } from 'typescript/ast/is';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { boolT, u32T, type ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
-import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import { keyFlow } from '../key-flow.js';
+import { TS_CODES } from '../codes.js';
+import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
+import { keepsIds, keyFlow } from '../key-flow.js';
 import { convertOptional } from '../lower/optional-values.js';
 import {
   absentOf,
@@ -21,9 +22,10 @@ import {
 } from '../optional.js';
 import { settleUnionRead } from '../union/read.js';
 import { holdsItself, type HeldCaptures } from './captured.js';
-import { adapts, sameButForKeys } from './adapts.js';
+import { adapts, dropsOnly, sameButForKeys, staysOneFunction } from './adapts.js';
 import { declaredOmittable } from './declared-omittable.js';
-import { refusedForNow } from './refused-for-now.js';
+import { inOtherStruct } from './other-struct.js';
+import { otherKeysSentence, refusedForNow } from './refused-for-now.js';
 import { newCell } from './cells/registry.js';
 import { functionValueSignature, isFunctionValue, type FunctionSignature } from './registry.js';
 import { heldMemberCalls, heldSwitch, lowerFunctionValue, lowerHeldCall } from './value.js';
@@ -41,13 +43,21 @@ interface Site {
 
 export function asType(value: Expr, to: ShaderType, site: Site): Expr | undefined {
   const { node, sourceFile, scope, diagnostics } = site;
-  if (typeKey(value.type) === typeKey(to))
-    return keyFlow(value.type, to) === 'same' ? value : { ...value, type: to };
+  if (typeKey(value.type) === typeKey(to)) {
+    const flow = keyFlow(value.type, to);
+    if (flow === 'same') return value;
+    if (keepsIds(flow)) return { ...value, type: to };
+    const message = otherKeysSentence(value.type, to);
+    diagnostics.push(makeDiagnostic(sourceFile, node, message, TS_CODES.UNSUPPORTED));
+    return undefined;
+  }
   if (isOptional(value.type))
     return convertOptional(value, to, node, sourceFile, scope, diagnostics);
   const inner = optionalInner(to) ?? to;
   const fitted =
-    typeKey(value.type) === typeKey(inner) ? value : wrapped(value, inner, () => false, site);
+    typeKey(value.type) === typeKey(inner)
+      ? asType(value, inner, site)
+      : wrapped(value, inner, () => false, site);
   return fitted === undefined || inner === to ? fitted : presentOf(to, fitted);
 }
 
@@ -110,7 +120,11 @@ function wrapped(
   const { node, sourceFile, scope, diagnostics } = site;
   const from = functionValueSignature(value.type);
   const to = functionValueSignature(contextual);
-  if (from === undefined || to === undefined || !adapts(from, to, leftOut)) return value;
+  if (from === undefined || to === undefined) return value;
+  if (staysOneFunction(from, to)) {
+    return inOtherStruct(value, contextual, node, sourceFile, scope);
+  }
+  if (!adapts(from, to, leftOut)) return value;
   const target = (contextual as { name: string }).name;
   const source = (value.type as { name: string }).name;
   const trial: TsCompilerDiagnostic[] = [];
@@ -118,6 +132,9 @@ function wrapped(
     wrapperDecl(MADE, value.type, to, { ...site, diagnostics: trial }),
   );
   probe.drop();
+  if (probe.value === undefined && dropsOnly(from, to)) {
+    return inOtherStruct(value, contextual, node, sourceFile, scope);
+  }
   if (probe.value === undefined) {
     diagnostics.push(...trial);
     return undefined;
@@ -195,8 +212,7 @@ function widen(
     const to = functionValueSignature(wanted);
     if (from === undefined || to === undefined || typeKey(inner) === typeKey(wanted!)) return value;
     const kept = (optionalAbsence(value.type)! & ~optionalAbsence(contextual)!) === 0;
-    const fits = kept && sameButForKeys(from, to) && adapts(from, to, leftOut);
-    return fits ? wrappedOptional(value, contextual, site) : value;
+    return kept && sameButForKeys(from, to) ? wrappedOptional(value, contextual, site) : value;
   }
   const wanted = wantedFunctionType(contextual)!;
   if (!isFunctionValue(value.type) || typeKey(value.type) === typeKey(wanted)) return value;

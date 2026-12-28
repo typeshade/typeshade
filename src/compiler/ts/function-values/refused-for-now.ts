@@ -12,8 +12,15 @@ import {
   optionalAbsence,
   optionalInner,
 } from '../optional.js';
-import { keepsIds, resultFlow, signatureFlow } from '../key-flow.js';
-import { adapts, copiesObject, sameButForKeys, typescriptTakes } from './adapts.js';
+import { keyFlow, signatureFlow } from '../key-flow.js';
+import { isElastic } from '../lower/omitted-arguments.js';
+import {
+  adapts,
+  copiesObject,
+  sameButForKeys,
+  staysOneFunction,
+  typescriptTakes,
+} from './adapts.js';
 import { functionValueSignature } from './registry.js';
 import { wantedFunctionType } from './wanted.js';
 
@@ -38,9 +45,17 @@ export function refusalOfKeys(
   if (from === undefined || to === undefined || signatureFlow(from, to) !== 'other-ids') {
     return undefined;
   }
-  const direct = sameButForKeys(from, to) && keepsIds(resultFlow(from, to));
+  const direct = staysOneFunction(from, to) || isElastic(to);
   return direct ? undefined : refusalForNow(value, wanted, leftOut);
 }
+
+export const refusalOfMethod = (
+  value: ShaderType,
+  wanted: ShaderType,
+  leftOut: (i: number) => boolean,
+): string | undefined =>
+  refusalOfKeys(value, wanted, leftOut) ??
+  (keyFlow(value, wanted) === 'other-ids' ? otherKeysSentence(value, wanted) : undefined);
 
 export function refusalForNow(
   value: ShaderType,
@@ -61,9 +76,7 @@ export function refusalForNow(
   if (!typescriptTakes({ ...from, omittable }, to)) return undefined;
   if (inner === undefined && adapter && adapts(from, to, leftOut)) return undefined;
   if (inner !== undefined && !isOptional(contextual)) return undefined;
-  if (inner !== undefined && sameButForKeys(from, to) && adapts(from, to, leftOut)) {
-    return undefined;
-  }
+  if (inner === undefined ? staysOneFunction(from, to) : sameButForKeys(from, to)) return undefined;
   const refused = `A value of type ${shown(value)} as ${shown(contextual)} is not supported yet`;
   const said = `${refused}: `;
   if (signatureFlow(from, to) === 'other-ids') {

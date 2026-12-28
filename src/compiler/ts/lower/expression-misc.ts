@@ -33,7 +33,7 @@ import { functionTypeOf, shapeOf } from './function-types.js';
 import type { FunctionShape } from './function-types.js';
 import {
   hoistedArguments,
-  isElastic,
+  dropsRest,
   refuseShortRestCall,
   takenArguments,
   type ElasticShape,
@@ -111,7 +111,7 @@ export function lowerUserCall(
   )
     return undefined;
   const hoisted =
-    opts.lowered === undefined && isElastic(handed) && all.length > takes
+    opts.lowered === undefined && dropsRest(handed, all.length) && all.length > takes
       ? hoistedArguments(
           all,
           takes,
@@ -126,7 +126,9 @@ export function lowerUserCall(
   const written = takenArguments(all, takes, handed);
   const given = hoisted ?? opts.lowered;
   const preLowered =
-    given !== undefined && (hoisted !== null || isElastic(handed)) ? given.slice(0, takes) : given;
+    given !== undefined && (hoisted !== null || dropsRest(handed, given.length))
+      ? given.slice(0, takes)
+      : given;
   const args: Expr[] = [...leading];
   const owner = scope.owner();
   const mayOmit = (at: number): boolean =>
@@ -280,12 +282,12 @@ function wrapHandedResult(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const shape = handedShapeOf(node, scope, sourceFile);
-  const inner = optionalInner(shape?.ret);
-  if (shape === undefined || inner === undefined) return call;
+  const wanted = handedShapeOf(node, scope, sourceFile)?.ret;
+  const inner = optionalInner(wanted);
+  if (!wanted || !inner || typeKey(call.type) === typeKey(wanted)) return call;
   if (isOptional(call.type))
-    return convertOptional(call, shape.ret!, node, sourceFile, scope, diagnostics);
-  return typeKey(inner) === typeKey(call.type) ? presentOf(shape.ret!, call) : call;
+    return convertOptional(call, wanted, node, sourceFile, scope, diagnostics);
+  return typeKey(inner) === typeKey(call.type) ? presentOf(wanted, call) : call;
 }
 
 function handedShapeOf(

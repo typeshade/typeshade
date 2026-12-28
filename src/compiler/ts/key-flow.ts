@@ -2,6 +2,7 @@
 import type { ShaderType } from '../../core/ir/types.js';
 import { functionValueSignature, type FunctionSignature } from './function-values/registry.js';
 import { collectionKeyOf, keysOf, recordOf, sameKeys, type KeySet } from './key-types.js';
+import { logicalTypeKey } from './optional.js';
 import { optionalInner } from './optional/registry.js';
 import { unionMembers } from './union/registry.js';
 
@@ -65,6 +66,14 @@ export function parameterFlow(from: FunctionSignature, to: FunctionSignature): K
 
 export const resultFlow = (from: FunctionSignature, to: FunctionSignature): KeyFlow =>
   to.ret.kind === 'void' || from.ret.kind === 'void' ? 'same' : keyFlow(from.ret, to.ret);
+
+export function passesResult(from: ShaderType, to: ShaderType): boolean {
+  if (to.kind === 'void' || from.kind === 'void') return true;
+  const flow = keyFlow(from, to);
+  if (keepsIds(flow)) return true;
+  const known = unionMembers(from) === undefined;
+  return flow === 'other-ids' && known && logicalTypeKey(from) === logicalTypeKey(to);
+}
 
 export const signatureFlow = (from: FunctionSignature, to: FunctionSignature): KeyFlow =>
   worst([parameterFlow(from, to), resultFlow(from, to)]);

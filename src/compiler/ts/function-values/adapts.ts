@@ -15,10 +15,12 @@ const absentElsewhere = (from: ShaderType, to: ShaderType): number => absent(fro
 const never = (): boolean => false;
 
 function passes(from: ShaderType, to: ShaderType): boolean {
-  if (!keepsIds(keyFlow(from, to)) || absentElsewhere(from, to) !== 0) return false;
+  if (absentElsewhere(from, to) !== 0) return false;
   const [mine, theirs] = [held(from), held(to)];
-  if (typeKey(mine) === typeKey(theirs)) return true;
   const [own, wanted] = [functionValueSignature(from), functionValueSignature(theirs)];
+  if (own !== undefined && wanted !== undefined && sameButForKeys(own, wanted)) return true;
+  if (!keepsIds(keyFlow(from, to))) return false;
+  if (typeKey(mine) === typeKey(theirs)) return true;
   return own !== undefined && wanted !== undefined && adapts(own, wanted, never);
 }
 
@@ -65,15 +67,12 @@ export function adapts(
   );
 }
 
-export function sameButForKeys(from: FunctionSignature, to: FunctionSignature): boolean {
+function sameShape(from: FunctionSignature, to: FunctionSignature): boolean {
   const like = (a: ShaderType, b: ShaderType): boolean => {
     if (typeKey(a) === typeKey(b)) return true;
     const [own, wanted] = [functionValueSignature(held(a)), functionValueSignature(held(b))];
     return (
-      own !== undefined &&
-      wanted !== undefined &&
-      absent(a) === absent(b) &&
-      sameButForKeys(own, wanted)
+      own !== undefined && wanted !== undefined && absent(a) === absent(b) && sameShape(own, wanted)
     );
   };
   const omittable = (s: FunctionSignature): string =>
@@ -87,3 +86,20 @@ export function sameButForKeys(from: FunctionSignature, to: FunctionSignature): 
     like(from.ret, to.ret)
   );
 }
+
+export const sameButForKeys = (from: FunctionSignature, to: FunctionSignature): boolean =>
+  sameShape(from, to) &&
+  signatureFlow(from, to) !== 'none' &&
+  (!isUnion(held(from.ret)) || keepsIds(keyFlow(from.ret, to.ret)));
+
+const fixedTo = (count: number, to: FunctionSignature): FunctionSignature => ({
+  ...to,
+  params: to.params.slice(0, count),
+});
+
+export const dropsOnly = (from: FunctionSignature, to: FunctionSignature): boolean =>
+  from.params.length < to.params.length && sameButForKeys(from, fixedTo(from.params.length, to));
+
+export const staysOneFunction = (from: FunctionSignature, to: FunctionSignature): boolean =>
+  sameButForKeys(from, to) ||
+  (dropsOnly(from, to) && signatureFlow(from, fixedTo(from.params.length, to)) === 'other-ids');

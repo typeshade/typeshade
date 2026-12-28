@@ -20,10 +20,11 @@ import { emittedCallee } from '../emitted-callee.js';
 import { resultCopyOf } from '../use-inference.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
 import { recordLoweredExpression } from '../symbols.js';
-import { hoistedArguments, isElastic, refuseShortRestCall } from '../lower/omitted-arguments.js';
-import { functionValueSignature, functionValueT, type FunctionSignature } from './registry.js';
+import { hoistedArguments, dropsRest, refuseShortRestCall } from '../lower/omitted-arguments.js';
+import { functionValueSignature, functionValueT } from './registry.js';
 import { zeroOfInner } from '../optional/values.js';
 import { refusesChoice } from './common-type.js';
+import { withOneResult } from './one-result.js';
 import { heldCaptureValues, type HeldCaptures } from './captured.js';
 import { readsAnExpressionName } from '../lower/closures.js';
 import { lowerInvokedFunction } from './invoked.js';
@@ -39,6 +40,9 @@ import {
   functionValueTag,
   slotLayoutOf,
   wantFunctionValue,
+  noteOwnTypes,
+  ownTypesOf,
+  type OwnTypes,
 } from './state.js';
 
 export function functionValueEligible(decl: FuncDecl): boolean {
@@ -64,6 +68,10 @@ export function lowerFunctionValue(
   const captured = held.values;
   wantFunctionValue(sourceFile, structName, decl.name, held.slots);
   noteMember(sourceFile, structName, decl.name, originOf(decl));
+  noteOwnTypes(sourceFile, decl.name, {
+    params: decl.params.slice(captured.length).map((p) => p.type),
+    ret: decl.ret,
+  });
   const mine = slotLayoutOf(sourceFile, structName);
   const where = mine.of.get(decl.name) ?? [];
   const args: Expr[] = [
@@ -81,7 +89,7 @@ export function lowerFunctionValue(
 function forwardDeclaration(
   name: string,
   captures: readonly { readonly type: ShaderType }[],
-  signature: FunctionSignature,
+  signature: OwnTypes,
 ): FuncDecl {
   return {
     name,
@@ -94,7 +102,7 @@ function forwardDeclaration(
   };
 }
 
-interface Arm {
+export interface Arm {
   readonly call: Expr;
   readonly setup: readonly Stmt[];
 }
@@ -114,7 +122,11 @@ export function heldMemberCalls(
   const decls = names.map(
     (name) =>
       emittedCallee(scope, name) ??
-      forwardDeclaration(name, functionValueCaptures(sourceFile, structName, name), signature),
+      forwardDeclaration(
+        name,
+        functionValueCaptures(sourceFile, structName, name),
+        ownTypesOf(sourceFile, name) ?? signature,
+      ),
   );
   const written = lowered === undefined && isCallExpression(node) ? node : undefined;
   const passed = lowered?.length ?? written?.arguments.length;
@@ -139,7 +151,9 @@ export function heldMemberCalls(
   const takes = decls.map((d, i) => d.params.length - (layout.of.get(names[i]!) ?? []).length);
   const least = Math.min(...takes);
   const hoisted =
-    written !== undefined && isElastic(signature) && written.arguments.length > least
+    written !== undefined &&
+    dropsRest(signature, written.arguments.length) &&
+    written.arguments.length > least
       ? hoistedArguments(
           written.arguments,
           least,
@@ -222,7 +236,9 @@ export function lowerHeldCall(
   }
   const held = takenOnce(node, callee, sourceFile, scope);
   const signature = functionValueSignature(held.type)!;
-  const calls = heldMemberCalls(node, held, sourceFile, scope, diagnostics, lowered);
+  const arms = heldMemberCalls(node, held, sourceFile, scope, diagnostics, lowered);
+  if (arms === undefined) return undefined;
+  const calls = withOneResult(arms, signature.ret, node, sourceFile, scope, diagnostics);
   if (calls === undefined) return undefined;
   if (calls.length === 0) return { op: 'lit', type: signature.ret, value: 0 };
   if (calls.length === 1) return afterCallee(calls[0]!.call, held, scope);

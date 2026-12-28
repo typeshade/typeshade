@@ -13,7 +13,7 @@ import { captureArguments } from './local-functions/captures.js';
 import { type FunctionShape } from './function-types.js';
 import { liftWritten } from './function-args.js';
 import { namedFunction } from './array-methods/named-function.js';
-import { refuseReorderedKeys } from '../function-values/passed-keys.js';
+import { readsParameter, refuseReorderedKeys } from '../function-values/passed-keys.js';
 import { heldCallback } from '../function-values/held-callback.js';
 import { movePendingShares } from './pending-shares.js';
 import { push } from './array-methods/push.js';
@@ -241,6 +241,7 @@ export function lowerArrayMethod(
     refuseReorderedKeys(
       full,
       { params: handed, ret: f.ret },
+      (i) => readsParameter(f, keys.length + i),
       ret,
       args[0]!,
       sourceFile,

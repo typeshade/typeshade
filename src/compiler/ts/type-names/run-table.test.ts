@@ -1,5 +1,6 @@
 // Verifies: Rule 7.10 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
+import { hostFace } from '../host-face.js';
 import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
 import { takesAsTypeScript } from '../../../testing/typescript-value.js';
 
@@ -82,6 +83,49 @@ describe('two types whose readable names are one', () => {
       source,
       'TS8003',
       'Type mismatch: Record<"a" | "b", f32> | undefined to Record<"b" | "c", f32> | undefined.',
+    );
+  });
+});
+
+describe('two collections whose keys are sets of strings', () => {
+  const kernel = (first: string, second: string): string => `"use typeshade";
+export function run(m: Set<'a' | 'b'>, n: Set<'a' | 'c'>, out: array<f32>) {
+  for (let i: u32 = 0; i < out.length; i++) {
+    out[i] = (m.has('${first}') ? 1. : 2.) + (n.has('${second}') ? 10. : 20.);
+  }
+}`;
+
+  it('read each member in its own set, in one program and after another one', () => {
+    const written = (source: string): string => {
+      bothTake(source);
+      const face = hostFace(source, { fileName: '/app/m.shade.ts', runtime: '/app/runtime.ts' });
+      return face.code!;
+    };
+    const idsApart = written(kernel('b', 'c'));
+    const first = written(kernel('a', 'a'));
+    expect(first).not.toBe(idsApart);
+    expect(written(kernel('b', 'c'))).toBe(idsApart);
+    for (const [one, other, members] of [
+      ['c', 'c', '"a" | "b"'],
+      ['b', 'b', '"a" | "c"'],
+    ] as const) {
+      bothRefuse(
+        kernel(one, other),
+        'TS8003',
+        `"${one}" is not a member of ${members}, so it has no id there. Write one of the members.`,
+      );
+    }
+  });
+
+  it('are no parameter of a function type', () => {
+    bothRefuse(
+      kernel('b', 'c').replace(
+        '  for',
+        "  const f: (q: Map<'a' | 'b', f32>) => f32 = (q) => 1.;\n  for",
+      ),
+      'TS8002',
+      "A Map<K, V> is a kernel function's parameter only: an exported function that takes an array " +
+        'with no size (Rule 8.22). Take it as a parameter of that function.',
     );
   });
 });

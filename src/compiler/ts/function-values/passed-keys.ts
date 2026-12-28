@@ -1,6 +1,7 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 import type { Expression, SourceFile } from 'typescript/ast';
-import type { Expr } from '../../../core/ir/nodes.js';
+import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
+import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
@@ -27,15 +28,32 @@ export function resultOf(call: Expr, shape: ElasticShape | undefined): Expr {
   return keyFlow(call.type, ret) === 'equal-ids' ? { ...call, type: ret } : call;
 }
 
+export function readsParameter(decl: FuncDecl, at: number): boolean {
+  const name = decl.params[at]?.name;
+  if (name === undefined || decl.body.length === 0) return true;
+  let reads = false;
+  for (const stmt of decl.body) {
+    eachStmtExpr(stmt, (slot) =>
+      eachExpr(slot, (e) => {
+        if ((e.op === 'param' || e.op === 'varref') && e.name === name) reads = true;
+      }),
+    );
+  }
+  return reads;
+}
+
 export function refuseReorderedKeys(
   passed: readonly ShaderType[],
   taken: FunctionSignature,
+  reads: (at: number) => boolean,
   ret: ShaderType | undefined,
   node: Expression,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
-  const pairs = taken.params.map((type, i) => [passed[i] ?? type, type] as const);
+  const pairs = taken.params.map(
+    (type, i) => [reads(i) ? (passed[i] ?? type) : type, type] as const,
+  );
   if (ret !== undefined) pairs.push([taken.ret, ret]);
   const apart = pairs.find(([from, to]) => keyFlow(from, to) === 'other-ids');
   if (apart === undefined) return false;
