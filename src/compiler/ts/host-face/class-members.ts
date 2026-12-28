@@ -3,6 +3,7 @@ import type {
   AccessorDeclaration,
   ArrowFunction,
   ClassDeclaration,
+  ClassElement,
   FunctionExpression,
   Node,
   SignatureDeclaration,
@@ -27,6 +28,7 @@ import {
 } from '../class-names/member-names.js';
 import { buildsCallerClass } from '../class-names/static-this.js';
 import { holdsFunction, returnsThis } from '../class-names/method-shape.js';
+import { staticsIn } from '../class-names/static-member.js';
 import { isStaticMember, keywordAccessOf } from '../class-names/member-modifiers.js';
 import type { ClassMember, MemberCall, Refused } from '../host-face-contracts.js';
 import { REASON } from '../host-face-shared.js';
@@ -50,6 +52,14 @@ export function classChain(cls: ClassDeclaration): ClassDeclaration[] {
     at = baseClassOf(at);
   }
   return out;
+}
+
+function hidesStatic(cls: ClassDeclaration, m: ClassElement, written: string): boolean {
+  if (!isPropertyDeclaration(m) || !isStaticMember(m) || isPrivateName(written)) return false;
+  const hidden = classChain(cls)
+    .flatMap((above) => staticsIn(above, written))
+    .find((x) => !isPropertyDeclaration(x));
+  return hidden !== undefined && !(isMethodDeclaration(hidden) && holdsFunction(m));
 }
 
 const isGenericMember = (f: SignatureDeclaration): boolean =>
@@ -140,7 +150,14 @@ export function classMembers(
       const isStatic = isStaticMember(m);
       const accessor = isGetAccessorDeclaration(m) || isSetAccessorDeclaration(m);
       const holder = isPropertyDeclaration(m) && holdsFunction(m) && !isStatic;
-      if (!isMethodDeclaration(m) && !accessor && !holder) continue;
+      if (!isMethodDeclaration(m) && !accessor && !holder) {
+        if (!seen.has(`static ${written}`) && hidesStatic(cls, m, written)) {
+          seen.add(`static ${written}`);
+          const reason = REASON.staticData(name, written);
+          out.push({ kind: 'accessor', name: written, static: true, abstract: false, reason });
+        }
+        continue;
+      }
       const abstract = hasModifier(m, SyntaxKind.AbstractKeyword);
       if (isMethodDeclaration(m) && m.body === undefined && !abstract) continue;
       const key = `${isStatic ? 'static ' : ''}${written}`;

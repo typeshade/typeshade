@@ -27,6 +27,8 @@ import { refusesChoice } from './common-type.js';
 import { withOneResult } from './one-result.js';
 import { heldCaptureValues, type HeldCaptures } from './captured.js';
 import { readsAnExpressionName } from '../lower/closures.js';
+import { callsStaticSuper } from '../lower/class-methods/static-super-call.js';
+import { readsStaticMember } from '../lower/static-field-access.js';
 import { lowerInvokedFunction } from './invoked.js';
 import { lowerPropertyAccess } from '../lower/expression-prop.js';
 import { readsItsOwnReceiver, type ReceiverRead } from '../lower/receiver.js';
@@ -324,15 +326,21 @@ function heldCallee(
   ) {
     return undefined;
   }
+  if (isPropertyAccessExpression(callee) && callsStaticSuper(callee, sourceFile, scope)) {
+    return undefined;
+  }
   const isHeld = (value: Expr | undefined): boolean =>
     functionValueSignature(value?.type) !== undefined;
+  const said: TsCompilerDiagnostic[] = [];
   const read = (): Expr | undefined =>
     isPropertyAccessExpression(callee)
       ? lowerPropertyAccess(callee, sourceFile, scope, [], receiver)
-      : scope.lower.expression(callee, sourceFile, scope, []);
+      : scope.lower.expression(callee, sourceFile, scope, said);
   const receiverIsShared = receiver !== undefined && !readsItsOwnReceiver(callee);
   const value = receiverIsShared ? read() : scope.keepingIf(read, isHeld);
-  return isHeld(value) ? value : undefined;
+  if (isHeld(value)) return value;
+  if (isConditionalExpression(callee)) diagnostics.push(...said);
+  return undefined;
 }
 
 export function lowerHeldCallOf(
@@ -345,11 +353,13 @@ export function lowerHeldCallOf(
   if (callsRefusedHolder(node.expression, scope)) return { expr: undefined };
   const invoked = lowerInvokedFunction(node, sourceFile, scope, diagnostics);
   if (invoked !== undefined) return invoked;
+  const before = diagnostics.length;
   const value = heldCallee(node.expression, sourceFile, scope, diagnostics, receiver);
-  if (value === undefined)
-    return refusesChoice(node.expression, sourceFile, scope, diagnostics)
-      ? { expr: undefined }
-      : undefined;
-  receiver?.(diagnostics);
+  if (value === undefined) {
+    const isRefused =
+      diagnostics.length > before || refusesChoice(node.expression, sourceFile, scope, diagnostics);
+    return isRefused ? { expr: undefined } : undefined;
+  }
+  if (!readsStaticMember(node.expression, scope)) receiver?.(diagnostics);
   return { expr: lowerHeldCall(node, value, sourceFile, scope, diagnostics) };
 }

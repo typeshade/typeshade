@@ -279,20 +279,13 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
     options.numbering,
     emittedStructDecls(structs),
   );
-  const consts = collectModuleConsts(sourceFile, diagnostics, symbols, emittedStructDecls(structs));
+  const consts = collectModuleConsts(sourceFile, diagnostics, symbols, structs);
   const glslNames = new Set<string>([
     ...structs.flatMap((s) => s.decl.fields.map((f) => f.name)),
     ...bindings.map((b) => b.name),
   ]);
   const overrides = collectOverrides(sourceFile, diagnostics, symbols, glslNames);
-  let vars = collectModuleVars(
-    sourceFile,
-    diagnostics,
-    symbols,
-    consts,
-    emittedStructDecls(structs),
-    overrides,
-  );
+  let vars = collectModuleVars(sourceFile, diagnostics, symbols, consts, structs, overrides);
   reportCrossDeclarationCollisions(sourceFile, diagnostics, consts, bindings, overrides, vars);
   vars = separateModuleVars(sourceFile, vars, [...consts, ...bindings, ...overrides]);
   const funcs = lowerFunctionsWithKernelLoops(

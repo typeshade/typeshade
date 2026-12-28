@@ -14,6 +14,7 @@ import {
   isBinaryExpression,
   isCallExpression,
   isClassDeclaration,
+  isClassLikeDeclaration,
   isConstructorDeclaration,
   isElementAccessExpression,
   isIdentifier,
@@ -22,7 +23,6 @@ import {
   isPostfixUnaryExpression,
   isPrefixUnaryExpression,
   isPropertyAccessExpression,
-  isPropertyDeclaration,
 } from 'typescript/ast/is';
 import { writtenMemberName } from './class-names/member-names.js';
 import {
@@ -31,7 +31,10 @@ import {
   type KeywordAccess,
 } from './class-names/member-modifiers.js';
 import { enclosingClasses } from './class-names/private-owner.js';
-import { staticThisClass } from './class-names/static-this.js';
+import { classHolding, staticBodies } from './class-names/static-chain.js';
+import { staticFieldsOf } from './class-names/own-static-fields.js';
+import { staticIn } from './class-names/static-member.js';
+import { staticThisMember } from './class-names/static-this.js';
 import { heritageTarget } from './syntax/heritage-target.js';
 import { declaredNameOf } from './syntax/declared-name.js';
 import { mixinClassOf } from './mixins.js';
@@ -59,8 +62,8 @@ export function writtenStaticFields(sourceFile: SourceFile): ReadonlySet<string>
     if (isClassDeclaration(n) && n.name !== undefined) {
       classes.push(n);
       const own = fields.get(n.name.text) ?? new Set<string>();
-      for (const m of n.members) {
-        if (!isPropertyDeclaration(m) || !isStaticMember(m) || isReadonlyMember(m)) continue;
+      for (const m of staticFieldsOf(n)) {
+        if (isReadonlyMember(m)) continue;
         const written = writtenMemberName(m.name);
         if (written !== undefined) own.add(written);
       }
@@ -76,30 +79,22 @@ export function writtenStaticFields(sourceFile: SourceFile): ReadonlySet<string>
     const found = e !== undefined && isIdentifier(e) ? byName.get(e.text) : undefined;
     return found?.length === 1 ? found[0] : undefined;
   };
-  const declaresStatic = (cls: ClassDeclaration, member: string): boolean =>
-    cls.members.some(
-      (m) =>
-        (isMethodDeclaration(m) || isAccessorDeclaration(m)) &&
-        isStaticMember(m) &&
-        writtenMemberName(m.name) === member,
-    );
-  const reachesSuper = (cls: ClassDeclaration, member: string): boolean =>
-    cls.members.some((m) => isStaticMember(m) && namesSuper(m, member));
-  const runsFor = (owner: ClassDeclaration, member: string | undefined): string[] => {
-    const out = [owner.name!.text];
-    if (member === undefined) return out;
-    for (const cls of classes) {
-      for (let at: ClassDeclaration | undefined = cls, depth = 0; at !== undefined; depth++) {
-        if (at === owner) {
-          if (cls !== owner) out.push(cls.name!.text);
-          break;
-        }
-        if (depth > classes.length) break;
-        if (declaresStatic(at, member) && !reachesSuper(at, member)) break;
-        at = baseOf(at);
-      }
+  const hides = (body: ClassLikeDeclaration, member: string): boolean =>
+    staticIn(body, member) !== undefined &&
+    !body.members.some((m) => isStaticMember(m) && namesSuper(m, member));
+  const runsFor = (owner: ClassLikeDeclaration, member: string | undefined): string[] => {
+    if (member === undefined) {
+      return classes
+        .filter((cls) => classHolding(staticBodies(cls), owner) === cls)
+        .map((cls) => cls.name!.text);
     }
-    return out;
+    return classes
+      .filter((cls) => {
+        const bodies = staticBodies(cls);
+        const at = bodies.indexOf(owner);
+        return at >= 0 && !bodies.slice(0, at).some((body) => hides(body, member));
+      })
+      .map((cls) => cls.name!.text);
   };
   const declaringAncestor = (name: string, field: string): string | undefined => {
     const found = byName.get(name);
@@ -143,10 +138,9 @@ export function writtenStaticFields(sourceFile: SourceFile): ReadonlySet<string>
     }
   };
   const thisClassesOf = (node: Node): string[] => {
-    const owner = staticThisClass(node);
-    if (owner?.name === undefined) return [];
-    let member: Node = node;
-    while (member.parent !== owner) member = member.parent;
+    const member = staticThisMember(node);
+    const owner = member?.parent;
+    if (member === undefined || owner === undefined || !isClassLikeDeclaration(owner)) return [];
     return runsFor(
       owner,
       isMethodDeclaration(member) || isAccessorDeclaration(member)

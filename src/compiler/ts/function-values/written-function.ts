@@ -14,6 +14,7 @@ import { memberFunctionOf } from '../lower/class-access/checks.js';
 import { classFunctionOf, methodFnName } from '../lower/class-methods/model.js';
 import type { ClassFunction } from '../lower/class-methods/model.js';
 import { functionTypeOf } from '../lower/function-types.js';
+import { readsInheritedAccessor } from '../class-names/static-chain.js';
 import { emittedMemberName } from '../class-names/member-names.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { makeDiagnostic } from '../diagnostic.js';
@@ -21,6 +22,7 @@ import { TS_CODES } from '../codes.js';
 import { methodCalling } from './method-wrapper.js';
 import { isMadeFunction, type FunctionArgument, type MadeFunction } from './made-function.js';
 import { lowerHeldReceiver } from './held-receiver.js';
+import { staticOwnerOf } from '../lower/static-field-access.js';
 import { mutatingReceiver } from '../lower/class-methods/mutating.js';
 import { markValueRefusals } from './value-refusals.js';
 import { containsCall } from '../expression-calls.js';
@@ -130,12 +132,11 @@ export function staticMethodOf(
   scope: LoweringScope,
 ): MethodValue | undefined {
   const on = node.expression;
-  if (!isIdentifier(on) || node.questionDotToken !== undefined) return undefined;
-  if (scope.resolve(on.text) !== undefined || scope.structByName(on.text) === undefined) {
-    return undefined;
-  }
-  if (scope.declaredName(on.text) !== on.text) return undefined;
-  const decl = emittedCallee(scope, methodFnName(on.text, emittedMemberName(node.name.text)));
+  const owner = staticOwnerOf(on, scope);
+  if (owner === undefined || node.questionDotToken !== undefined) return undefined;
+  if (scope.structByName(owner) === undefined) return undefined;
+  if (isIdentifier(on) && owner !== on.text) return undefined;
+  const decl = emittedCallee(scope, methodFnName(owner, emittedMemberName(node.name.text)));
   const cf = decl === undefined ? undefined : classFunctionOf(decl);
   return decl !== undefined && cf?.kind === 'static' && cf.member === node.name.text
     ? { decl, cf, receivers: 0 }
@@ -197,7 +198,7 @@ export function lowerMethod(
     if (!reachesHeld(node, held, sourceFile, scope, diagnostics)) return undefined;
     return lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);
   }
-  if (namespaceMemberCallee(node) !== undefined) {
+  if (namespaceMemberCallee(node) !== undefined && !readsInheritedAccessor(node)) {
     const reported = diagnostics.length;
     const held = lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);
     if (held !== undefined || diagnostics.length > reported) return held;

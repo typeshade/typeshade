@@ -15,6 +15,7 @@ import {
   refusedDeclarationsOf,
   refusedModuleNames,
 } from '../../context.js';
+import { setClassTables } from '../../context/class-tables.js';
 import {
   privateFieldTableOf,
   readonlyFieldTableOf,
@@ -59,20 +60,12 @@ export function functionScope(
   }
   scope.setSite(site ?? sourceFile);
   scope.setStructs(structs.map((s) => s.decl));
-  scope.setClassStructs(structs);
+  setClassTables(scope, structs);
   scope.setPrivateFields(privateFieldTableOf(structs));
   scope.setWithheldFields(withheldTableOf(structs));
   scope.setReadonlyFields(readonlyFieldTableOf(structs));
   scope.setRestrictedFields(restrictedFieldTableOf(structs));
-  scope.setBases(new Map(structs.filter((s) => s.bases).map((s) => [s.decl.name, s.bases!])));
   scope.setAbstractStructs(new Set(structs.filter((s) => s.abstract).map((s) => s.decl.name)));
-  scope.setStaticHolders(
-    new Map(
-      structs
-        .filter((s) => s.staticHolder !== undefined)
-        .map((s) => [s.decl.name, s.staticHolder!] as const),
-    ),
-  );
   if (sourceFile) {
     scope.setEnums(sourceFile.statements.filter(isEnumDeclaration).map((e) => e.name.text));
     scope.setNamespaces(namespaceNamesOf(sourceFile));
