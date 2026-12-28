@@ -247,7 +247,7 @@ On 2026-12-24 (KST) the owner answered "승인" (English: "Approved") to a repor
 
 Delivery requires, for each stage, the commits, the tested configuration and the results of the validation above. Stages 2 and 3 are not started.
 
-**Stage 1**, on branch `wt-0220-stage1`, 2026-12-24 UTC, Bun 1.5.0, Vite 7.3.8. The commits are those that say `Change: 0220`.
+**Stage 1**, pull request #3286, 2026-12-24 UTC, Bun 1.5.0, Vite 7.3.8. The commits are those that say `Change: 0220`.
 
 First load of a page that opens a device and draws, built by Vite with `minify: 'esbuild'`, in bytes:
 
@@ -279,7 +279,7 @@ Deviations from the text above, each open for the owner to see:
 - A script from outside the bundle and a computed name bring no part. The call is then a `TypeError`.
 - No test builds a page with the Vue or the Svelte plugin. A test with a plugin that compiles markup stands for them.
 - Not run locally: `gate:render`, the journeys and a real browser. CI runs the first two.
-- Vite 8.4.6 with Rolldown 1.6.0 was tried once by hand: the parts were the same. No test holds it.
+- A build with Rolldown (Vite 8) keeps every part, so its pages are as large as before. The second review tried the parts there with Vite 8.4.6 and Rolldown 1.6.0: a `.cjs` file with a word of the table failed the build, and a page with no TypeShade kept the parts that the plugin added. Open: the same gain on Vite 8.
 
 ## What it owes downstream
 

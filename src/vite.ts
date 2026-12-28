@@ -58,6 +58,7 @@ import {
   withPlannerExecutor,
   type BundleEntry,
 } from './vite-planner.js';
+import { holdsEveryPart } from './vite-build-kind.js';
 import { partsPlugin } from './vite-parts.js';
 
 interface Compiled {
@@ -165,13 +166,6 @@ export interface TypeshadeVitePlugin {
 const isProjectTs = (path: string): boolean =>
   /\.[cm]?tsx?$/.test(path) && !path.includes('/node_modules/');
 
-interface HookContext {
-  readonly environment?: { readonly config?: { readonly consumer?: string } };
-}
-
-const consumerOf = (context: unknown): string | undefined =>
-  (context as HookContext | undefined)?.environment?.config?.consumer;
-
 /**
  * The TypeShade plugin for Vite: `plugins: [typeshade()]` in `vite.config.ts`.
  *
@@ -252,8 +246,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
       );
     },
     options(input) {
-      const consumer = consumerOf(this);
-      if (dev || (consumer === undefined ? ssr : consumer === 'server')) return null;
+      if (dev || holdsEveryPart(this, ssr)) return null;
       return { ...input, plugins: [input.plugins, partsPlugin(packageSources, moduleUrl)] };
     },
     buildStart() {
