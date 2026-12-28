@@ -3,11 +3,12 @@ import { eachExpr, mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
 import { TS_CODES } from '../codes.js';
 import { diagnosticAtSpan } from '../diagnostic.js';
 import { isReference, objectBefore, runsAny, type Child } from './arguments.js';
-import { listWalkedBy } from './moved.js';
+import { listWalkedBy, walking } from './moved.js';
 import { namesOfCounter, partsBeforeATurn, readsAName } from './leaving-parts.js';
 import { bind } from './names.js';
 import type { ObjectFate } from './object-writes.js';
-import { waitingStatements } from './pending.js';
+import { pendingIn, waitingStatements } from './pending.js';
+import { runMoved } from './run-moved.js';
 import { isPlace, type Fn } from './writes.js';
 
 type Index = Extract<Expr, { op: 'index' }>;
@@ -78,6 +79,7 @@ export function overTheOldList(loop: For, out: Stmt[], fn: Fn): For {
     );
     return loop;
   }
+  runMoved(pendingIn(list, fn), out, fn);
   return withReadsOf(bind(list, out, fn), loop);
 }
 
@@ -88,7 +90,11 @@ function withReadsOf(kept: Expr, loop: For): For {
     const isElement = x.op === 'index' && x.idx.op === 'varref' && names.has(x.idx.name);
     return isElement ? { ...x, base: kept } : x;
   };
-  const statement = (s: Stmt): Stmt => mapStmtExpr(s, read, statement);
+  const statement = (s: Stmt): Stmt => {
+    const rewritten = mapStmtExpr(s, read, statement);
+    const walked = listWalkedBy(s);
+    return walked === undefined ? rewritten : walking({ ...rewritten }, read(walked));
+  };
   return { ...loop, body: loop.body.map(statement) };
 }
 
