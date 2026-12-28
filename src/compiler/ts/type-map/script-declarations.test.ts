@@ -502,3 +502,16 @@ describe('the errors beside a refused interface stay', () => {
     expect(editor).toEqual([sentence, report]);
   });
 });
+
+describe('the statement that the refusal offers', () => {
+  it.each([
+    ['type f32 = i32;', 'f32', 'v + v'],
+    ['interface vec3 { extra: i32 }', 'vec3', 'v.extra'],
+    ['class Console { q: i32 = 1; }', 'Console', 'v.q'],
+  ])('makes the declaration the file type: %s', (declaration, name, value) => {
+    const source = `"use typeshade";\n${declaration}\nfunction f(v: ${name}): i32 { return ${value}; }\n`;
+    const { compiler } = bothHalves(source);
+    expect(compiler[0]).toContain('or write "export {};" to make this file a module of its own.');
+    bothTake(`${source}export {};\n`);
+  });
+});

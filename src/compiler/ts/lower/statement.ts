@@ -1,5 +1,6 @@
 // Implements: Rule 7.4, Rule 7.10 (docs/language-design.md; traced in reqs/).
 
+import { writtenText } from '../written-context.js';
 import { asOneUnit } from '../sequence/moved.js';
 import { isCallerDecided, noteCallerDecided, readsUndecided } from '../use-inference.js';
 import {
@@ -384,7 +385,7 @@ function lowerStatementKind(
     diagnostics,
     sourceFile,
     node,
-    `Unsupported statement "${truncate(node.getText(sourceFile))}".`,
+    `Unsupported statement "${truncate(writtenText(node))}".`,
     TS_CODES.UNSUPPORTED,
   );
   return undefined;

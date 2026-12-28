@@ -131,3 +131,13 @@ describe('a declaration of a builtin type name in a module (change 0217)', () =>
     expect(halves.editor).toEqual([...halves.compiler]);
   });
 });
+
+describe('a refusal that quotes the source quotes it as written', () => {
+  it('a statement with the name in shorthand', () => {
+    bothRefuse(
+      `${U}export class vec3 { q: f32 = 1.; }\nexport function f(v: vec3): f32 { ({ vec3 }); return v.q; }`,
+      'TS8099',
+      'Unsupported expression statement "({ vec3 });".',
+    );
+  });
+});
