@@ -415,14 +415,23 @@ Observed on 2026-12-28, against `29df58f5`:
 
 Deviations:
 
-- Closed. The text gives only the test in a fourth case: a place that the program writes into, or
-  calls a method on (`w.d.x = 3.`). `(w.d ?? vec2()).x = 3.` does not compile.
-- Closed. A closure that reads a `let` stays silent also when it is written after the call. The
+- Closed. The text gives only the test in three more cases: a place that the program writes into or
+  calls a method on (`(w.d ?? vec2()).x = 3.` does not compile), an element of a list, and a shorthand
+  property (`{ k }`).
+- Closed. A closure that reads a `let` which a call outside it cleared stays silent also when it is
+  written after the call. The
   editor reports TS18048 on each such read, as for a closure written before the call.
 - Closed. One more false warning was found. The walk of #3277 follows a call by its name, so another
   function of that name in the file, which clears a value of the same name, counts too.
 - Closed. Where the text of the call or of the write is longer than 40 characters or has more than one
   line, the subject names the line: `The write on line 6`.
+
+- Closed. The known limit on a `const` that names a cleared object is wider than its example. It holds
+  also for an array (`const q: array<f32, 2> = p.a`) and for an object inside a cleared one
+  (`const u = z.o.i`).
+- Closed. The silent stores hold also a list and the result of a builtin, such as `vec2(3.)`.
+
+Compile time and bundle size are in the body of #3315.
 
 Pending: the two entries of `downstream`.
 

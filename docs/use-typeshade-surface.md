@@ -14632,21 +14632,23 @@ with no test. Test it before this read, "if (k !== undefined)", or give the abse
   (`"o" copies a value that the call of "cl" may have cleared, …`) and an equality that reads no flag
   (`h.p === h.q`).
 - The text names a constructor, an accessor or a write in place of the call where that is the cause.
-  It gives only the test for an object, a copy that is handed on, an equality, and a place that the
-  program writes into or calls a method on.
+  It gives only the test for an object, a copy that is handed on, an equality, an element of a list, a
+  shorthand property, and a place that the program writes into or calls a method on.
 - There is one warning for each value and each call that cleared it, at the first such read. Where
   calls on two branches may have cleared it, the text names the later one in the source.
 - It is silent after a new test or assignment, where the program asks for the flag, and where the call
-  stores only a literal, the result of an arithmetic or comparison operator, a new object or a plain
-  name. A plain name is a parameter, a `const` or a `let` that the storing function declares once, with
-  a written scalar, vector or matrix type, so `const set = (x: f32): void => { k = x; };` clears
+  stores only a literal, a list, the result of an arithmetic or comparison operator or of a builtin, a
+  new object or a plain name. A plain name is a parameter, a `const` or a `let` that the storing function declares once, with
+  a written scalar, vector or matrix type and no `?`, so `const set = (x: f32): void => { k = x; };` clears
   nothing.
 - A call that clears the value only on a branch that does not run, or that sets it again, is warned
   too. So is `cl(); set(3.); k + 1.`. A call is followed by its name, so another function of that name
   in the file, which clears a value of the same name, counts too.
-- Silent, although the value may be absent: a member of a `const` that names a cleared object, `for…of`
+- Silent, although the value may be absent: a `const` that names a cleared object or array, or an object
+  inside one (`const u = h.v; u.x`), a function that nothing instantiates, `(c ? h.v : h.v)?.x ?? 5.`, `for…of`
   and `.length` on a cleared array, a name or a field whose bare name stands in the target of a list
-  assignment in the file, and a closure that reads a `let`, where the editor reports TS18048.
+  assignment in the file, and a closure that reads a `let` which a call outside the closure cleared,
+  where the editor reports TS18048.
 - A file answers for its own reads. A module with an error reports no `TS8083`.
 
 The choice of `h.n ?? d` is a copy, so an index, a later argument or a list callback that may write into

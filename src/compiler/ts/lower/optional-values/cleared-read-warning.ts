@@ -11,16 +11,17 @@ import {
   isPostfixUnaryExpression,
   isPrefixUnaryExpression,
   isPropertyAccessExpression,
+  isShorthandPropertyAssignment,
 } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
+import type { ShaderType } from '../../../../core/ir/types.js';
 import { TS_CODES } from '../../codes.js';
 import { authorTypeText } from '../../context.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../../diagnostic.js';
 import { isOwn } from '../../lost-writes/taken-names.js';
 import { clearingOf, narrowingAt, type Clearing } from '../../narrowing.js';
 import { isListTarget } from '../../narrowing/list-targets.js';
-import { isObjectType } from '../../new-object.js';
-import { absentRemedyValue, isOptional, presenceTest } from '../../optional.js';
+import { absentRemedyValue, isOptional, optionalInner, presenceTest } from '../../optional.js';
 import { spanOf } from '../../span.js';
 import { writtenLine, writtenText } from '../../written-context.js';
 import { asksOf } from './asks.js';
@@ -30,14 +31,13 @@ import { readsWithNoFlag, type OptionalPlace } from './taken-alone.js';
 const LONGEST_QUOTE = 40;
 
 function clearingPlace(by: Node, sourceFile: SourceFile): string {
-  const named = (kind: string, node: Node): string => {
+  const named = (kind: string, node: Node, of = ''): string => {
     const text = writtenText(node);
-    if (text.length <= LONGEST_QUOTE && !text.includes('\n')) return `${kind} "${text}"`;
-    const line = writtenLine(spanOf(sourceFile, by));
-    return `${kind.replace(/ of$/, '')} on line ${String(line + 1)}`;
+    if (text.length <= LONGEST_QUOTE && !text.includes('\n')) return `${kind}${of} "${text}"`;
+    return `${kind} on line ${String(writtenLine(spanOf(sourceFile, by)) + 1)}`;
   };
-  if (isCallExpression(by)) return named('the call of', by.expression);
-  if (isNewExpression(by)) return named('the constructor of', by.expression);
+  if (isCallExpression(by)) return named('the call', by.expression, ' of');
+  if (isNewExpression(by)) return named('the constructor', by.expression, ' of');
   return named(isIdentifier(by) ? 'the accessor' : 'the write', by);
 }
 
@@ -66,9 +66,9 @@ function isWrittenOrCalledInto(place: Node): boolean {
   return up.left === at && op >= SyntaxKind.FirstAssignment && op <= SyntaxKind.LastAssignment;
 }
 
-function takesAValueInstead(place: OptionalPlace, read: Expr, isCopied: boolean): boolean {
-  const isObject = isObjectType(read.type) && read.type.kind !== 'array';
-  if (isObject || isWrittenOrCalledInto(place)) return false;
+function takesAValueInstead(place: OptionalPlace, type: ShaderType, isCopied: boolean): boolean {
+  if (type.kind === 'struct' || isWrittenOrCalledInto(place)) return false;
+  if (isShorthandPropertyAssignment(place.parent)) return false;
   const asks = asksOf(place);
   if (asks === 'asked') return false;
   return asks === 'no' || !(isCopied || isArrayLiteralExpression(place.parent));
@@ -80,18 +80,20 @@ function sentence(
   { by, isCopied }: Clearing,
   sourceFile: SourceFile,
 ): string | undefined {
-  if (read.op !== 'member' || !isOptional(read.base.type)) return undefined;
+  const holder = read.op === 'member' && !isOptional(read.type) ? read.base : read;
+  const type = optionalInner(holder.type);
+  if (type === undefined) return undefined;
   const name = writtenText(place);
   const cause = clearingPlace(by, sourceFile);
-  const value = takesAValueInstead(place, read, isCopied)
-    ? `, or give the absent case a value, "(${name} ?? ${absentRemedyValue(read.type, authorTypeText)})"`
+  const value = takesAValueInstead(place, type, isCopied)
+    ? `, or give the absent case a value, "(${name} ?? ${absentRemedyValue(type, authorTypeText)})"`
     : '';
   return (
     (isCopied
       ? `"${name}" copies a value that ${cause} may have cleared`
       : `${capital(cause)} may have cleared the value that "${name}" holds`) +
-    `, and this read takes it as ${anOf(authorTypeText(read.type))} with no test. ` +
-    `Test it before this read, "if (${presenceTest(name, read.base.type)})"${value}.`
+    `, and this read takes it as ${anOf(authorTypeText(type))} with no test. ` +
+    `Test it before this read, "if (${presenceTest(name, holder.type)})"${value}.`
   );
 }
 

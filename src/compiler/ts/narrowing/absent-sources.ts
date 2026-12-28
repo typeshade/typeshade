@@ -22,26 +22,26 @@ export function underAssertions(node: Expression): Expression {
   return e;
 }
 
-function readsTaken(node: Expression): readonly (Identifier | PropertyAccessExpression)[] {
+export function placesTaken(node: Expression): readonly (Identifier | PropertyAccessExpression)[] {
   const e = underAssertions(node);
-  if (isConditionalExpression(e)) return [...readsTaken(e.whenTrue), ...readsTaken(e.whenFalse)];
+  if (isConditionalExpression(e)) return [...placesTaken(e.whenTrue), ...placesTaken(e.whenFalse)];
   if (isBinaryExpression(e) && e.operatorToken.kind === SyntaxKind.QuestionQuestionToken)
-    return readsTaken(e.right);
+    return placesTaken(e.right);
   if (isIdentifier(e)) return [e];
   const reads = isPropertyAccessExpression(e) ? [e] : [];
   let at: Expression = e;
   while (isPropertyAccessExpression(at) || isElementAccessExpression(at)) {
-    if (at.questionDotToken !== undefined) return [...readsTaken(at.expression), ...reads];
+    if (at.questionDotToken !== undefined) return [...placesTaken(at.expression), ...reads];
     at = skipParens(at.expression);
   }
   return reads;
 }
 
 export const takesAbsent = (node: Expression, narrowingOf: NarrowingOf): boolean =>
-  readsTaken(node).some((read) => isStale(narrowingOf(read)));
+  placesTaken(node).some((read) => isStale(narrowingOf(read)));
 
 export const clearingTaken = (node: Expression, narrowingOf: NarrowingOf): Clearing | undefined =>
-  readsTaken(node).reduce<Clearing | undefined>(
+  placesTaken(node).reduce<Clearing | undefined>(
     (last, read) => laterClearing(last, clearingOf(narrowingOf(read))),
     undefined,
   );

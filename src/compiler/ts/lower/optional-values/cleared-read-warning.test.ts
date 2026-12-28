@@ -11,6 +11,7 @@ class W {
   a: array<f32, 2> | undefined = [1., 2.]; s: f32 = 1.;
   get g(): f32 { this.p = undefined; return 1.; }
 }
+class Q { k: f32 = 1.; }
 class Z {
   p: f32 | undefined = 1.;
   constructor() { this.reset(); }
@@ -112,6 +113,17 @@ describe('TS8083 at a read that takes the value alone', () => {
       expect(warningsOf(program(body))).toEqual(said);
     });
 
+  it('gives the line of a text that is too long', () => {
+    const long = 'aNameThatIsLongerThanFortyCharactersInTheText';
+    const at = (name: string): string =>
+      warningsOf(
+        program(`const ${name} = (): void => { k = undefined; }; ${name}(); return k + 1.;`),
+      )[0]!.message.split(' may ')[0]!;
+    expect(at(long)).toMatch(/^The call on line [0-9]+$/);
+    expect(at(long.slice(0, 41))).toMatch(/^The call on line [0-9]+$/);
+    expect(at(long.slice(0, 40))).toBe(`The call of "${long.slice(0, 40)}"`);
+  });
+
   it('names what cleared the value', () => {
     const cause = (body: string): string =>
       warningsOf(program(body))[0]!.message.split(' may ')[0]!;
@@ -124,7 +136,7 @@ describe('TS8083 at a read that takes the value alone', () => {
       cause(
         'const o = new W(); const m = 3.; o.p = n > 1. ? undefined : m + 1000. * 2000.; return w.p;',
       ),
-    ).toBe('The write on line 25');
+    ).toBe('The write on line 26');
   });
 });
 
@@ -140,6 +152,14 @@ describe('TS8083 at a copy and at an equality, with the test alone', () => {
     ],
     ['cl(); const [a] = [w.p]; return a ?? 5.;', [onlyTest('w.p')]],
     ['cl(); return w.p === n ? 1. : 2.;', [onlyTest('w.p')]],
+    ['cl(); return n !== w.p ? 1. : 2.;', [onlyTest('w.p')]],
+    ['cl(); const h = k; return h === n ? 1. : 2.;', [copied('h')]],
+    ['cl(); const h = k; return n !== h ? 1. : 2.;', [copied('h')]],
+    ['cl(); const h = k; return h === rd(0.) ? 1. : 2.;', [copied('h')]],
+    ['cl(); const h = k; const g = w.p; return h === g ? 1. : 2.;', [copied('h'), copied('g')]],
+    ['cl(); return (n > 1. ? 1. : k) === n ? 1. : 2.;', [onlyTest('k')]],
+    ['cl(); const l: array<f32, 2> = [k, 1.]; return l[0];', [onlyTest('k')]],
+    ['cl(); const o: Q = { k }; return o.k;', [onlyTest('k')]],
     ['cl(); return w.p === w.q ? 1. : 2.;', [onlyTest('w.p'), onlyTest('w.q')]],
   ] as const)
     it(body, () => {
@@ -191,6 +211,11 @@ describe('TS8083 stays silent', () => {
     'const s2 = (): void => { const x: f32 = 3.; k = (x); }; s2(); return k + 1.;',
     'const s2 = (x: f32): void => { k = x + 1.; }; s2(3.); return k + 1.;',
     'const o = new W(); const v: f32 = 3.; o.p = v; return w.p + 1.;',
+    'const s2 = (): void => { let x: i32 = 3; w.i = x; }; s2(); return f32(w.i);',
+    'const s2 = (): void => { w.v = new V(); w.d = vec2(3.); w.b = n > 1.; w.a = [1., 2.]; }; s2(); return w.v.x + w.d.x + w.a[0];',
+    'cl(); const h = k; return h === 0. ? 1. : 2.;',
+    'const h = k; return h === n ? 1. : 2.;',
+    'cl(); const h = k; if (h !== undefined) { return h === n ? 1. : 2.; } return 3.;',
   ])
     it(body, () => {
       bothTake(program(body));
@@ -217,6 +242,7 @@ describe('TS8083 stays silent', () => {
     for (const body of [
       'cl(); const h = w.v; return h.x;',
       'cl(); for (const e of w.a) { n += e; } return n;',
+      'cl(); const q: array<f32, 2> = w.a; return q[1];',
       'cl(); return f32(w.a.length);',
       'let p = 0.; [p, n] = [1., 2.]; cl(); return w.p + p;',
     ])
