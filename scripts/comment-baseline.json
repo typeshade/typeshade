@@ -113,7 +113,7 @@
   "src/core/emit-identity.test.ts": 28,
   "src/core/emit-identity.ts": 24,
   "src/core/emit-minify.test.ts": 32,
-  "src/core/emit-minify.ts": 96,
+  "src/core/emit-minify.ts": 91,
   "src/core/emit-parens.test.ts": 47,
   "src/core/emit-prune.test.ts": 16,
   "src/core/emit-prune.ts": 47,
