@@ -10,6 +10,8 @@ function mb(c: f32): f32 | undefined { return c > 0. ? c : undefined; }
 function reads(a: f32, b: f32 = n, c: f32): f32 { return a + b * 10. + c * 100.; }
 function writes(a: f32, b: f32 = g(3.), c: f32): f32 { return a + b * 10. + c * 100.; }
 function all(a: f32 = n + 1., b: f32 = g(3.), c: f32 = n * 2.): f32 { return a + b * 10. + c * 100.; }
+function sum(a: array<f32, 2> = [1., 1.], c: f32 = 0.): f32 { return a[0] + a[1] + c; }
+function two(a: array<f32, 2> = [1., 1.], b: f32 = g(3.), c: f32 = 0.): f32 { return a[0] + a[1] + b * 100. + c; }
 function replaces(b: f32 = rep(3.), a: array<f32, 2>): f32 { return a[0] + b * 10.; }
 `;
 
@@ -39,5 +41,22 @@ describe('a default that an absent value takes', () => {
     ],
   ] as const)('%s', (_, body, want) => {
     agrees(body, want);
+  });
+
+  const HELD =
+    'let l: array<f32, 2> | undefined = x > 1. ? [7., 8.] : undefined; const w = (): f32 => { if (l !== undefined) { l[1] = 80.; } return 1.; };';
+
+  it.each([
+    ['sees what a later argument writes into the object', 'return sum(l, w());', 88, 3],
+    ['is taken for an absent object', 'return sum(l, w());', 3, 1],
+    ['stands beside another default', 'return two(l, o, w());', 388, 3],
+    [
+      'works on the object from before one that replaces it',
+      'const r = (): f32 => { l = [5., 6.]; return 1.; }; return sum(l, r()) + (l?.[1] ?? 0.) * 100.;',
+      616,
+      3,
+    ],
+  ] as const)('%s', (_, body, want, x) => {
+    agrees(`${HELD} ${body}`, want, x);
   });
 });

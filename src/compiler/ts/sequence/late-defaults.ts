@@ -15,7 +15,7 @@ export const hasLateDefault = (children: readonly Child[]): boolean =>
   children.some((c) => isLate(c.expr));
 
 export const withoutDefaults = (children: readonly Child[]): Child[] =>
-  children.map((c) => (isLate(c.expr) ? { expr: c.expr.cond.base } : c));
+  children.map((c) => (isLate(c.expr) ? { ...c, expr: c.expr.cond.base } : c));
 
 export function writtenByDefaults(children: readonly Child[], fn: Fn): ReadonlySet<string> {
   const defaults = children.flatMap(({ expr }) => (isLate(expr) ? [expr.ifFalse] : []));
@@ -37,5 +37,5 @@ export const withDefaults = (children: readonly Child[], taken: readonly Expr[])
     }
     const { cond, ifTrue } = expr;
     const read = ifTrue.op === 'member' ? { ...ifTrue, base } : ifTrue;
-    return { expr: { ...expr, cond: { ...cond, base }, ifTrue: read } };
+    return { expr: { ...expr, cond: { ...cond, base }, ifTrue: read }, place: place === true };
   });
