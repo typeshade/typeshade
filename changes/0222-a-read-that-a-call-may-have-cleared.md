@@ -70,11 +70,13 @@ return 0.;
 
 ### When it is given
 
-The narrowing walk of #3277 marks a local or a member path as possibly cleared. This proposal uses
-that mark and adds no analysis of the program's flow. A read gets the warning when both conditions
-are true:
+The narrowing walk of #3277 marks a local or a member path as possibly cleared. This proposal
+follows the same walk and adds no analysis of the program's flow. It keeps a mark of its own beside
+the mark of #3277, which leaves out one kind of store (A store of a plain name, below). The mark of
+#3277 decides which reads take the flag, and it does not change. A read gets the warning when both
+conditions are true:
 
-- The walk marks the value that the read names.
+- The value that the read names has the mark of this warning.
 - The compiled program takes the value from that read and does not take its flag.
 
 The warning covers these reads:
@@ -106,8 +108,40 @@ It is silent in these cases:
   `const h = k` where a later line asks about `h`.
 - A test or an assignment of the value comes after the call.
 - By the walk, no call since the last test or assignment can clear the value. The call does not store
-  it, or it stores only a literal or a new object.
+  it, or it stores only a literal, the result of an arithmetic or a comparison operator, a new object or a plain name (below).
 - The module has an error, as for `TS8082`.
+
+### A store of a plain name
+
+An ordinary setter does not clear a value. This program is right and gets no warning:
+
+```ts
+"use typeshade";
+export function t(): f32 {
+  let k: f32 | undefined = 2.;
+  const set = (x: f32): void => { k = x; };
+  set(3.);
+  return k + 1.;
+}
+```
+
+A store does not count for the warning when all of these conditions are true:
+
+- The stored value is a name, also in parentheses.
+- The function that holds the store declares the name, as a parameter, a `const` or a `let`.
+- The declaration has a written type, and the type is the name of a scalar, a vector or a matrix, or `boolean`. A type that the file declares under such a name does not count.
+- A parameter has no `?`.
+- The function declares the name once, nested blocks and functions included.
+
+A store of any other value that the walk counts stays warned: a name with no written type, a name of
+an outer function, a shadowed name, an object, a call.
+
+The same test covers a store through another object. After `b.x = v` with `const v: f32 = 3.;` in the
+same function, a read of `a.x` is silent.
+
+A plain name can hold a cleared value only through a read that takes the value alone, such as
+`set(k)` or `const x: f32 = k`. That read has the warning,
+except in the forms under Known limits. The later read of `k` is then silent too.
 
 ### Where and how often
 
@@ -174,13 +208,13 @@ object). No program was refused. The WGSL and GLSL text of all 336 is that of `m
 | clears them in a branch that did not run | 0             | 30            | 18            | 0             |
 | clears them and sets them again          | 0             | 30            | 18            | 0             |
 | holds the clear, and did not run         | 0             | 30            | 18            | 0             |
-| stores a parameter of type `f32`         | 0             | 28            | 20            | 0             |
+| stores a parameter of type `f32`         | 0             | 0             | 48            | 0             |
 | stores a literal                         | 0             | 0             | 48            | 0             |
 
-- Warned: 50 wrong programs and 128 right ones. The rows are chosen and not sampled, so this is no
+- Warned: 50 wrong programs and 100 right ones. The rows are chosen and not sampled, so this is no
   rate of real programs.
-- By form: a plain read 36 wrong and 94 right, a copy that is handed on 12 and 24, an equality 2
-  and 10. So 14 of the 50 wrong programs are the two neighbours.
+- By form: a plain read 36 wrong and 74 right, a copy that is handed on 12 and 18, an equality 2
+  and 8. So 14 of the 50 wrong programs are the two neighbours.
 - The 242 `*.shade.ts` files of the repository get 0 warnings, and their WGSL and GLSL text is that
   of `main`.
 
@@ -190,10 +224,10 @@ A warning can be given to a right program. The proposal does not widen the analy
 
 - A closure that always sets the value again (`k = undefined; k = 2.;`), or a branch that did not
   run.
-- **A store that cannot be absent by its type.** The walk reads the syntax of the stored value and
-  not its type. After `const set = (x: f32): void => { k = x; }; set(3.);` a read of `k` is warned,
-  although `x` is never absent. A write `b.x = v` with a plain `v` also marks `a.x`, since `a` and
-  `b` may be one object.
+- A later call that sets the value again: `cl(); set(3.); return k + 1.;`. The mark of `cl()` stays.
+- A store of a value that is never absent and that the test for a plain name does not take: a name
+  with no written type (`const x = 3.; k = x;`), a name of an outer function, a plain field, the
+  result of a function, or an object.
 - An equality where both sides are absent, or a comparison or a condition that is false for
   `undefined` and for the zero (`k > 1.`, `if (w.b)`).
 - Arithmetic on `T | null`: JavaScript reads `null` as 0, so `k + 1.` is right.
@@ -258,8 +292,8 @@ that a later fix would make wrong.
 
 The implementation is expected to touch these files:
 
-- Code: `src/compiler/ts/codes.ts`, `narrowing.ts` and `narrowing/state.ts` (the mark also keeps
-  which call set it), `lower/optional-values/`, `optional/values.ts` and `stage-restrictions.ts`.
+- Code: `src/compiler/ts/codes.ts`, `narrowing.ts` and `narrowing/state.ts` (the second mark and the
+  call that set it), `lower/optional-values/`, `optional/values.ts` and `stage-restrictions.ts`.
 - Documents: surface §76, `docs/language-service-api.md`, `src/AGENTS.md`,
   `packages/mcp/skills/typeshade/references/diagnostics.md`, `CHANGELOG.md` and the item of §76 in
   `reqs/surface/`.
@@ -291,9 +325,9 @@ warnings, and is open.
 
 ### Independent review record
 
-Two Claude agents that did not write the proposal reviewed `836482d5` on 2026-12-28. The owner chose
+Three Claude agents that did not write the proposal reviewed it. A and B reviewed `836482d5` on 2026-12-28. The owner chose
 the warning before these reviews, from the example, the 400-program counts and the three choices.
-The orchestrating session receives the open findings before the merge.
+No finding is open.
 
 Reviewer A, a stronger model, ran about 70 programs on the prototype:
 
@@ -302,7 +336,9 @@ Reviewer A, a stronger model, ran about 70 programs on the prototype:
 2. **High.** The compiler could carry the flag for the two neighbours, so a warning there conflicts
    with OD-3, OD-12 and OD-13. Answer: kept, with the text corrected. The orchestrating session asked
    for them where the same mark covers them. The alternative on `main` is silence. The gaps stay
-   open in #3238 and #3153. The finding stays open for the orchestrating session.
+   open in #3238 and #3153. The orchestrating session closed the finding on
+   2026-12-28 for this reason: the alternative today is silence, and the warning ends by itself when
+   the compiler reads the flag. It tells the owner about both forms.
 3. **Medium.** `for…of` and `.length` on a cleared array are silent. Answer: fixed, in "Known
    limits".
 4. **Medium.** The exemption of a list assignment goes by bare name over the file. Answer: fixed,
@@ -334,7 +370,21 @@ The five questions of `README.md`, from both reviews:
   text does not change.
 - What it removes: nothing.
 
-The revision that answers the findings had no second review.
+After these reviews the orchestrating session asked for one change on 2026-12-28: an ordinary setter
+must not be warned. "A store of a plain name", the count table and "False warnings" hold it. The
+prototype was changed and measured again. The matrix, the 242 shaders and 18 programs on the test for
+a plain name gave the text of `main`.
+
+Reviewer C, a stronger model, read only the diff of that change on 2026-12-28 and ran 42 programs:
+
+1. **Medium.** A cleared field whose name stands in a list assignment reaches the setter with no
+   warning, and then the read of `k` is silent too. Answer: fixed, in the text of "A store of a plain
+   name". The cause is the known limit on list assignments.
+2. **Low.** "The result of an operator" was too wide, `boolean` was not taken as a plain type, and a
+   later call that sets the value again was not listed. Answer: fixed.
+
+It found no other hole, and the text of its programs is that of `main`. The answers to its findings
+had no further review.
 
 ### Approval and plan record
 
