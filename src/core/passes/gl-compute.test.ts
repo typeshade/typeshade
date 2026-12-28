@@ -415,6 +415,21 @@ declare const vol: texture_storage_3d<"r32float", "read_write">;
     expect(g.vertex).toContain('ivec3');
   });
 
+  it('lets no accessor parameter take the name of a binding (Rule 3.2)', () => {
+    const built = (name: string) => {
+      const m = compile(`"use typeshade";
+declare const ${name}: texture_storage_2d_array<"r32float", "read_write">;
+@compute([4]) export function main(gid: builtin<"global_invocation_id">) {
+  textureStore(${name}, gid.xy, 1, textureLoad(${name}, gid.xy, 0) + 1.);
+}
+`);
+      expect(m.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
+      return buildGlCompute(m.module, 'main');
+    };
+    const plain = built('q');
+    for (const name of ['c', 'l', 'v']) expect(built(name).vertex).toBe(plain.vertex);
+  });
+
   it('refuses a storage texture passed to a function, naming the function', () => {
     const m = compile(`"use typeshade";
 declare const img: texture_storage_2d<"r32float", "write">;
