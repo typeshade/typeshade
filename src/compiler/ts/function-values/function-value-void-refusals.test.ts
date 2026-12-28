@@ -67,20 +67,16 @@ describe('a void function is a function value (proposal 0162, D3)', () => {
   });
 });
 
-describe('the refusals of proposal 0162 carry their sentences (D6)', () => {
-  const frag = (body: string) => `${head}@fragment export function fs(): vec4 { ${body} }`;
-  const equality = (op: string) =>
-    `Cannot ${op} (p1: f32) => f32: comparing function values is not supported yet (change 0162: a later proposal defines the identity of a closure and its equality). Compare a field the functions share, or the tags the program holds.`;
-  it('refuses === of two function values', () => {
-    bothRefuse(
-      frag('const g = sq; const h = neg; return vec4(g === h ? 1. : 0.);'),
-      'TS8002',
-      equality('==='),
+describe('two function values compare (change 0221)', () => {
+  it('by the function each one is', () => {
+    agrees(
+      'const g = sq; const h = neg; return vec4(g === h ? 1. : 0., g !== sq ? 1. : 0., g === sq ? 1. : 0., 1.);',
+      [0, 0, 1, 1],
     );
   });
-  it('refuses !== of two function values', () => {
-    bothRefuse(frag('const g = sq; return vec4(g !== sq ? 1. : 0.);'), 'TS8002', equality('!=='));
-  });
+});
+
+describe('the refusals of proposal 0162 carry their sentences (D6)', () => {
   const binding = (path: string, shown: string) =>
     `"${path}" is a function value ("${shown}"), and a function value in a binding, an entry's input or output or a kernel function's input or output is not supported yet: the host layout of a tag and its captures is not written (change 0162). Branch on a u32 the host passes.`;
   it('refuses a function value in a binding', () => {
