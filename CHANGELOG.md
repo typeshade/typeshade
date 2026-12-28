@@ -1513,14 +1513,16 @@ hold one. Read each resource where it is used, and select between the results.` 
   function of a namespace still show their emitted names (`t_g`, `N_g`), as every return sentence
   does for them; that gap stays open.
 - **A drawn pair whose slot has two interpolations is refused on both tiers** (bug fix, Rule 6.6, closes
-  #2117). In a module with two or more vertex entries, a vertex output with `{ interpolate: ["perspective",
-"centroid"] }` and a fragment input with no option drew on WebGL2, and WebGPU refused the pipeline. Before,
+  #2117). With several vertex or fragment entries, a vertex output with `{ interpolate: ["perspective",
+"centroid"] }` and a fragment input with no option drew on WebGL2, and WebGPU refused the pipeline.
+  `["flat", "first"]` against `["flat", "either"]` also drew on WebGL2 only. Before,
   `render({ vertex: 'va', fragment: 'fs' })` built the WebGL2 program. After, `render()` throws on WebGL2 and
   rejects on WebGPU with one `TypeError`, before any program is built: `@location(0) leaves "va" with
 @interpolate(perspective, centroid) and enters "fs" with @interpolate(perspective, center); an interstage
 slot is interpolated one way on both sides. Write one interpolation on both, or draw another pair.` The check
-  compares the type and the sampling with WGSL's defaults filled in, as `TS8010` does for a module with one
-  entry of each stage. No emit changes.
+  compares the interpolation type and the sampling of a slot of one value type, with WGSL's defaults filled
+  in, as `TS8010` does for a module with one entry of each stage. A slot of two value types is left to the
+  backends, as before. No emit changes.
 - **A host that draws a vertex entry and a fragment entry of a module with several entries is told when a slot
   has another name** (bug fix, Rule 6.6, closes #2111). GLSL ES 3.00 links a varying by name, and WGSL
   and the CPU oracle link it by location. `compile()` reads the pair only when a module has one vertex entry and

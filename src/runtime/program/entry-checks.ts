@@ -65,6 +65,7 @@ export function checkDrawnPair(vs: PackEntry, fs: PackEntry | undefined, prefix:
             : `${slot} leaves "${vs.name}" as "${have.name}" and enters "${fs.name}" as "${want.name}"; GLSL ES 3.00 links a varying by name, so the two sides of a slot carry one name. Rename one of them`
         }, or draw another pair.`,
       );
+    if (have.type !== want.type) continue;
     const left = interpolationText(have);
     const entered = interpolationText(want);
     if (left !== entered)

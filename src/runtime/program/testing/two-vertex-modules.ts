@@ -44,3 +44,10 @@ ${other}@vertex export function va(i: builtin<"vertex_index">): O { return { p: 
 @fragment export function fs(a: ${slot(fs)}): vec4 { return vec4(f32(a), 0., 0., 1.); }
 `;
 }
+
+export function retyped(out: string, into: string): string {
+  return `${HEAD}interface O { p: builtin<"position">; a: location<0, ${out}>; }
+@vertex export function va(i: builtin<"vertex_index">): O { return { p: ${POSITION}, a: ${out}(1) }; }
+@fragment export function fs(a: location<0, ${into}>): vec4 { return vec4(f32(a), 0., 0., 1.); }
+`;
+}

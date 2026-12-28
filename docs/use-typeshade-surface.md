@@ -506,7 +506,7 @@ export function fs(v: VsOut): Color {
   compiler refuses two names at one location (§53).
 - With several vertex or fragment entries, the compiler cannot read the pair that a host draws. The runtime
   reads it on the WebGPU and the WebGL2 tier. It throws a `TypeError` before any program is built. The cause
-  is a slot with another name, a slot with two interpolations, or no vertex output at the slot:
+  is a slot with another name, a slot of one type with two interpolations, or no vertex output at the slot:
   `@location(0) leaves "va" as "a" and enters "fb" as "b"; GLSL ES 3.00 links a varying by name, so the two sides of a slot carry one name. Rename one of them, or draw another pair.`
   `@location(0) leaves "va" with @interpolate(perspective, centroid) and enters "fs" with @interpolate(perspective, center); an interstage slot is interpolated one way on both sides. Write one interpolation on both, or draw another pair.`
 - A fragment input that writes no location and whose name no vertex result has, or to which two
