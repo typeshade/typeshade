@@ -179,7 +179,7 @@ export function createRuntimeOver(
     bindings: nameTable(),
     overrides: nameTable(opts?.overrides),
     vars: nameTable(),
-    F: {},
+    F: nameTable(),
     splat: (n, v) => new Array(n).fill(v),
     swiz: (a, idx) => idx.map((i) => a[i]!),
     negVec: (a) => a.map((v) => -v),
