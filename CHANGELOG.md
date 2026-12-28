@@ -707,7 +707,6 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
-
 - **A static member of a subclass hides the one of its base, whatever the kind of each** (`Change: none, Rule 8.13 and OD-13`). A field, a method, an arrow function, a getter and a setter each replace a static of the same name in the base class. Before, a reader looked for its own kind and went past the nearer declaration: with `static m(a)` in `A` and `static get m()` or `static m: F = g` in `B`, `(c ? B.m : h)(1.)` or `B.m(1.)` could call the method of `A`. `super.m(1.)` in a static method reaches a getter and a field of the base now. A setter alone gives nothing to read and is refused (`TS8035`).
   \=======
 - **A `compile()` that an internal failure of the TypeScript wasm build stopped runs once more** (#3224; `Change: none`). On Bun, on Node without the native binary and in a Worker, a stop of the wasm build ended a correct source with `TS8081`, "The compiler stopped on this source after an internal failure, and it started again." The compiler now runs that request once more on the build that started again, in `compile()`, `hostFace()` and the language service. The second run can call `readDocument` and `resolveImport` again. It reports `TS8081` only when the second run stops too. A stop while a finished request frees its memory no longer throws from `compile()`, `hostFace()` or `closeDocument()`. A source that nests too deeply is reported at once, as before.
