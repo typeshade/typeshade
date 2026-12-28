@@ -160,12 +160,14 @@ Not applicable: the proposal adds no author-facing name of the language, no rule
 
 ### Milestones, one pull request each
 
-1. **M1** ([PR #3329](https://github.com/typeshade/typeshade/pull/3329), open). The gate on `radv`, with the compute and the fragment entries of the examples, and a scheduled job on Windows that times the FXC links. No author-facing change. Of the examples, 15 files hold a compute entry and 96 a fragment entry, so compute alone would miss most of them, and `radv` alone would miss fact 1.
+1. **M1** ([PR #3329](https://github.com/typeshade/typeshade/pull/3329), merged on 2026-12-28 as `ed20acac`). The gate on `radv`, with the compute and the fragment entries of the examples, and a scheduled job on Windows that times the FXC links. No author-facing change. Of the examples, 15 files hold a compute entry and 96 a fragment entry, so compute alone would miss most of them, and `radv` alone would miss fact 1.
 2. **M2.** `--driver radv` and `--driver fxc`, with the counts and the compile time.
-3. **M3.** The experiment that empties functions, as an option of its own. A prototype comes first: it empties functions in the IR before the inliner, and shows that each row has an author's name. If it cannot, M3 is dropped.
+3. **M3.** A cost for each function of the author, as an option of its own. A prototype of 2026-12-28 compiled each function alone, behind a compute entry that reads its arguments from a buffer. For `capsule-corp-namek-class` it took 3.9 s with `radv`, and each row had the author's name and line. It gave a number for 46 of the 73 functions that the fragment entry reaches: a function that takes a pointer was skipped. A number includes the functions it calls and the cost of the buffer, and counts a loop body once. It is an alternative to the experiment that empties functions, which took about 10 minutes. The two answer different questions, and M3 chooses between them. The example above still shows the experiment.
 4. **M4.** `--driver dxc`.
 
-Separate work, not part of this proposal: a fix that makes `capsule-corp-namek-class` link faster, and a look at the 11 entries that `O2` makes worse.
+Separate work, not part of this proposal: a fix that makes `capsule-corp-namek-class` link faster (below), and a look at the 11 entries that `O2` makes worse.
+
+**The slow link is not explained.** On 2026-12-28 a Windows runner linked the example with one pass left out of the final fixpoint, twice for each variant. No variant was faster in both runs, and one variant differs by up to 1.8 times between its two runs. In seconds: all passes 34.5 and 22.5, no unrolling 48.0 and 27.2, no CSE 35.5 and 21.8, no LICM 42.7 and 41.5, no if-conversion 41.9 and 32.9, none of the final passes 45.9 and 42.4. So unrolling is not shown to be the cause. A pass that earlier lowerings also run was not removed there.
 
 ### Tests
 
@@ -199,7 +201,7 @@ The author recomputed the numbers of findings 2 and 4 to 8 from the raw data, an
 | --- | ---------------------------------------------------------------------------------- | --------------------------------------------------------- |
 | 1   | Blocking. The sample hid three rows above `hash12`, and the method shows no cause. | Fixed: the rows are shown, and a row is a candidate.      |
 | 2   | Blocking. The 56 experiments cost about 10 minutes, and the text did not say so.   | Fixed: stated, and M3 is an option of its own.            |
-| 3   | Blocking. No path from the HLSL's functions to the author's names was shown.       | Open: stated, and M3 depends on a prototype.              |
+| 3   | Blocking. No path from the HLSL's functions to the author's names was shown.       | Fixed for 46 of 73 functions: the prototype in M3.        |
 | 4   | Blocking. The loss of `etcenc` may come from the model.                            | Fixed: unresolved, and the gate does not use the latency. |
 | 5   | Blocking. M1 would not see the slow link of fact 1.                                | Fixed: fragment entries, and a scheduled FXC job.         |
 | 6   | "9 better, 11 worse" counts noise.                                                 | Fixed: the counts above 1% are given.                     |
