@@ -18,4 +18,7 @@ export interface DefinitionPlace {
   readonly length: number;
 }
 
-export type StructNames = (emitted: string) => string;
+export interface StructNames {
+  (emitted: string): string;
+  readonly library?: (name: string) => string;
+}

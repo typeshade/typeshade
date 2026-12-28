@@ -29,19 +29,21 @@ export function spellShaderType(t: ShaderType, struct: StructNames = (name) => n
     const key = members === undefined ? t.key : keyTypeText(members);
     return t.value === undefined ? `Set<${key}>` : `Map<${key}, ${spell(t.value)}>`;
   }
+  const library = (written: string): string =>
+    written.replace(/^\w+/, (name) => struct.library?.(name) ?? name);
   const vectorOrMatrix = spellVectorOrMatrix(t);
-  if (vectorOrMatrix !== undefined) return vectorOrMatrix;
+  if (vectorOrMatrix !== undefined) return library(vectorOrMatrix);
   switch (t.kind) {
     case 'struct':
       return struct(t.name);
     case 'f64':
-      return 'f64';
+      return library('f64');
     case 'array':
       return t.size !== undefined
-        ? `array<${spell(t.elem)}, ${t.size}>`
-        : `array<${spell(t.elem)}>`;
+        ? library(`array<${spell(t.elem)}, ${t.size}>`)
+        : library(`array<${spell(t.elem)}>`);
     default:
-      return wgslType(t);
+      return library(wgslType(t));
   }
 }
 
