@@ -24,6 +24,7 @@ export function withSharedApi<T>(use: (api: API) => T): T {
     return use(api);
   } catch (error) {
     if (opened.poisoned()) {
+      if (open !== opened && error instanceof CompilerNotInitialized) throw error;
       abandon(api);
       recordReactorStop(error);
       throw new CompilerNotInitialized(stopAfter(error, restartReactor()), error);
@@ -46,6 +47,16 @@ export function openOnSharedApi<T>(opening: (api: API) => T): T {
   } catch (error) {
     if (!(error instanceof TypeScriptProcessLost)) throw error;
     return withSharedApi(opening);
+  }
+}
+
+export function releaseOnSharedApi(api: API, release: () => void): void {
+  if (!isSharedApi(api)) return;
+  try {
+    withSharedApi(release);
+  } catch (error) {
+    if (error instanceof CompilerNotInitialized || error instanceof TypeScriptProcessLost) return;
+    throw error;
   }
 }
 

@@ -32,6 +32,25 @@ const RESTARTING =
 const errorsOf = (source: string): string[] =>
   compile(source).diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`);
 
+async function reactorThatTrapsAt(message: number): Promise<() => number> {
+  let calls = 0;
+  const module = new WebAssembly.Module(readFileSync(WASM_PATH));
+  const { exports } = await instantiateWasm(module, QUIET);
+  const real = exports as Record<string, unknown>;
+  const receive = real['receive_message'] as () => number;
+  resetCompilerTransport();
+  useReactor(module, {
+    exports: {
+      ...real,
+      receive_message: (): number => {
+        if (++calls >= message) throw new WebAssembly.RuntimeError('unreachable');
+        return receive();
+      },
+    },
+  });
+  return () => calls;
+}
+
 function editorErrors(source: string): string[] {
   const service = createTypeshadeLanguageService();
   service.openDocument('trap.shade.ts', source);
@@ -89,6 +108,41 @@ describe('a wasm reactor that a trap poisons, where a synchronous start is allow
       expect(runningReactor()).toBeDefined();
       expect(stoppedReactorModule()).toBeUndefined();
     }
+  });
+
+  it('gives the result for a stop at each message of a compile(), the release of its snapshot included', async () => {
+    const source = fresh();
+    const calls = await reactorThatTrapsAt(Infinity);
+    const expected = compile(source).wgsl;
+    const messages = calls();
+    expect(messages).toBeGreaterThan(3);
+    for (let at = 1; at <= messages; at++) {
+      await reactorThatTrapsAt(at);
+      const before = lastReactorStops().at(-1);
+      expect(compile(source).wgsl).toBe(expected!);
+      expect(lastReactorStops().at(-1)).not.toBe(before);
+      expect(runningReactor()).toBeDefined();
+    }
+  });
+
+  it('closes a document when the reactor stops during the release of its snapshot', async () => {
+    const reactor = await reactorThatTraps(new WebAssembly.RuntimeError('unreachable'));
+    const service = createTypeshadeLanguageService();
+    service.openDocument('trap.shade.ts', fresh());
+    expect(service.getDiagnostics('trap.shade.ts')).toEqual([]);
+    reactor.arm();
+    service.closeDocument('trap.shade.ts');
+    expect(compile(fresh()).wgsl).toBeDefined();
+  });
+
+  it('records one stop for one trap inside a request of the editor', async () => {
+    const reactor = await reactorThatTraps(new WebAssembly.RuntimeError('unreachable'));
+    expect(compile(fresh()).wgsl).toBeDefined();
+    const before = lastReactorStops().at(-1);
+    reactor.arm();
+    expect(editorErrors(fresh())).toEqual([]);
+    const stops = lastReactorStops();
+    expect(stops.slice(before === undefined ? 0 : stops.indexOf(before) + 1)).toHaveLength(1);
   });
 
   it('reports a stack overflow on the failing compile() only, and the next compile() runs', async () => {
