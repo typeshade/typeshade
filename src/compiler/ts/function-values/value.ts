@@ -100,6 +100,23 @@ interface Arm {
   readonly setup: readonly Stmt[];
 }
 
+const isValue = (type: ShaderType): boolean =>
+  type.kind === 'scalar' || type.kind === 'vec' || type.kind === 'f64';
+
+function valuesAhead(
+  signature: FunctionSignature,
+  scope: LoweringScope,
+  lower: (into: TsCompilerDiagnostic[]) => readonly Expr[] | undefined | null,
+): readonly Expr[] | null {
+  if (signature.rest !== undefined || !signature.params.every(isValue)) return null;
+  const said: TsCompilerDiagnostic[] = [];
+  const isTyped = (values: readonly Expr[] | undefined | null): boolean =>
+    said.length === 0 &&
+    values?.every((v, i) => typeKey(v.type) === typeKey(signature.params[i]!)) === true;
+  const values = scope.keepingIf(() => lower(said), isTyped);
+  return isTyped(values) ? values! : null;
+}
+
 export function heldMemberCalls(
   node: Expression,
   held: Expr,
@@ -139,24 +156,26 @@ export function heldMemberCalls(
   }
   const takes = decls.map((d, i) => d.params.length - (layout.of.get(names[i]!) ?? []).length);
   const least = Math.min(...takes);
-  const isShared =
-    decls.length > 1 &&
-    scope.canHoist() &&
-    signature.rest === undefined &&
-    signature.params.every((p) => p.kind === 'scalar' || p.kind === 'vec' || p.kind === 'f64');
+  const ahead = (from: number, into: TsCompilerDiagnostic[]): readonly Expr[] | undefined | null =>
+    hoistedArguments(
+      written!.arguments,
+      from,
+      (i) => signature.params[i] ?? signature.rest,
+      written!.expression.getText(sourceFile),
+      sourceFile,
+      scope,
+      into,
+    );
   const isDropped =
     written !== undefined && isElastic(signature) && written.arguments.length > least;
-  const hoisted =
-    written !== undefined && (isDropped || isShared)
-      ? hoistedArguments(
-          written.arguments,
-          isShared ? 0 : least,
-          (i) => signature.params[i] ?? signature.rest,
-          written.expression.getText(sourceFile),
-          sourceFile,
-          scope,
-          diagnostics,
-        )
+  const readsACell = names.some((name) =>
+    functionValueCaptures(sourceFile, structName, name).some((c) => c.cell !== undefined),
+  );
+  const isShared = written !== undefined && names.length > 1 && readsACell && scope.canHoist();
+  const hoisted = isDropped
+    ? ahead(least, diagnostics)
+    : isShared
+      ? valuesAhead(signature, scope, (into) => ahead(0, into))
       : null;
   if (hoisted === undefined) return undefined;
   const calls: Arm[] = [];

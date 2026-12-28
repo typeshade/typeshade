@@ -49,4 +49,22 @@ describe('the arguments of a call of a held function', () => {
   ] as const)('%s', (_, body, want) => {
     agrees(body, want);
   });
+
+  it.each([
+    ['a named constant', 'K + 1', 12],
+    ['a constant expression', '1 + 2', 9],
+    ['a variable', 'm', 15],
+    ['a choice', 'x > 2. ? K : 2', 9],
+  ] as const)('keep the type of an integer parameter for %s', (_, arg, want) => {
+    const source = `"use typeshade";
+const K = 3;
+let n: i32 = 0;
+function next(k: i32): i32 { n = n + k; return n; }
+function plus(a: i32, b: i32): i32 { return a + b; }
+function times(a: i32, b: i32): i32 { return a * b; }
+export function t(x: f32): f32 { n = 0; let m = 5; const k = x > 2. ? times : plus; return f32(k(${arg}, next(3))); }
+`;
+    expect(typescriptValue(source, 't', [3])).toBe(want);
+    takesAsTypeScript(source, 't', [3], want);
+  });
 });
