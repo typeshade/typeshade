@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { chromium, type Browser, type LaunchOptions, type Page } from 'playwright';
-import { withGateBrowser } from '../gate-browser.js';
+import { withGateBrowser } from '../../scripts/gate-browser.js';
 import { ToolMissing } from './tools.js';
 
 export async function withBlankPage<T>(
