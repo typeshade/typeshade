@@ -171,7 +171,8 @@ back.
 
 A frame shows a name of the source once, as the binding that is lexically visible at the
 statement (Rule 3.2). A hidden local and a local whose block has ended are not listed. A local
-that is in scope and not yet declared has no value.
+that is in scope and not yet declared has no value. A frame of a recursive function, and of a module that
+was not written in `"use typeshade"` source, lists what the run holds, by IR name.
 
 The stepping engine lives here and knows nothing about DAP; that is the same split
 `docs/language-service-api.md` §1 already made for the language service, for the same reason.
@@ -180,25 +181,25 @@ Sketch of the shape (§3 supplies `SourceSpan`):
 
 ```ts
 export interface DebugPause {
-  readonly reason: 'entry' | 'step' | 'breakpoint'
-  readonly span: SourceSpan
+  readonly reason: "entry" | "step" | "breakpoint";
+  readonly span: SourceSpan;
   /** Innermost frame first; each names its function and its own span. */
-  readonly frames: readonly DebugFrame[]
+  readonly frames: readonly DebugFrame[];
 }
 export interface DebugFrame {
-  readonly fnName: string
-  readonly span: SourceSpan
+  readonly fnName: string;
+  readonly span: SourceSpan;
   /** A copy, taken at the pause: names in scope to their current values. */
-  readonly locals: ReadonlyMap<string, CpuValue>
+  readonly locals: ReadonlyMap<string, CpuValue>;
 }
 export interface DebugSession {
-  readonly pause: DebugPause | undefined
-  stepOver(): DebugPause | undefined
-  stepIn(): DebugPause | undefined
-  stepOut(): DebugPause | undefined
-  continue(): DebugPause | undefined
-  evaluate(expression: string): CpuValue
-  readonly result: CpuValue | undefined
+  readonly pause: DebugPause | undefined;
+  stepOver(): DebugPause | undefined;
+  stepIn(): DebugPause | undefined;
+  stepOut(): DebugPause | undefined;
+  continue(): DebugPause | undefined;
+  evaluate(expression: string): CpuValue;
+  readonly result: CpuValue | undefined;
 }
 ```
 
@@ -468,19 +469,19 @@ statement and reports where it paused; B has nothing to write into a source map 
 /** Where an IR node came from in its authored source. */
 export interface SourceSpan {
   /** The compilation unit's file name, as the compiler was given it. */
-  readonly file: string
+  readonly file: string;
   /** UTF-16 offset of the first character, into that file's text. */
-  readonly start: number
+  readonly start: number;
   /** Length in UTF-16 code units. `start + length` is the exclusive end. */
-  readonly length: number
+  readonly length: number;
   /** Zero-based line of `start`. */
-  readonly line: number
+  readonly line: number;
   /** Zero-based UTF-16 character of `start` within its line. */
-  readonly character: number
+  readonly character: number;
   /** Zero-based line of the exclusive end. */
-  readonly endLine: number
+  readonly endLine: number;
   /** Zero-based UTF-16 character of the exclusive end within its line. */
-  readonly endCharacter: number
+  readonly endCharacter: number;
 }
 ```
 
@@ -636,7 +637,9 @@ stacks cannot give.
 ```ts
 /** The authored source span of an IR node, when the node came from a `"use typeshade"`
  *  compilation and no pass has rebuilt it from scratch. */
-export function sourceSpanOf(node: Stmt | Expr | FuncDecl): SourceSpan | undefined
+export function sourceSpanOf(
+  node: Stmt | Expr | FuncDecl,
+): SourceSpan | undefined;
 ```
 
 A function rather than a bare field read, for three reasons: it is the one place to document
@@ -674,7 +677,10 @@ or from the engine.
     "inputs": { "uv": [0.5, 0.25] },
   },
   "bindings": {
-    "camera": { "view": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], "pos": [0, 0, 5] },
+    "camera": {
+      "view": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+      "pos": [0, 0, 5],
+    },
     "pixels": [0, 0, 0, 0, 0, 0, 0, 0],
   },
 }

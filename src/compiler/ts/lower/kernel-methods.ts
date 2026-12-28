@@ -1,13 +1,13 @@
 // Implements: Rule 8.22 (docs/language-design.md; traced in reqs/).
 
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
-import type { ScopedName } from '../../../core/ir/scoped-names.js';
+import { inScope, type InlinedScope } from '../../../core/ir/scoped-names.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
 import { withRenamedTemps } from '../sequence/moved.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 import { movesPastItsOperands } from './kernel-order.js';
-import { inlinedScopedNames, renameScopedName } from './kernel-scoped-names.js';
+import { InlinedCallee, renameInlined, type Inlining } from './kernel-scoped-names.js';
 
 const WRITTEN_IN = new WeakSet<FuncDecl>();
 
@@ -48,7 +48,7 @@ export function inlineKernelMethods(
   params: readonly string[],
   gaps: KernelInlineGap[],
   names: Map<string, string>,
-  scoped: ScopedName[],
+  inlining: Inlining,
 ): Stmt[] {
   const taken = new Set(params);
   const visit = (x: Expr): Expr => {
@@ -66,14 +66,16 @@ export function inlineKernelMethods(
     taken.add(name);
     return name;
   };
-  return block(body, new Set(), { fresh, gaps, names, scoped });
+  return block(body, new Set(), { fresh, gaps, names, inlining });
 }
 
 interface Ctx {
   readonly fresh: (base: string) => string;
   readonly gaps: KernelInlineGap[];
   readonly names: Map<string, string>;
-  readonly scoped: ScopedName[];
+  readonly inlining: Inlining;
+  readonly scope?: InlinedScope | undefined;
+  readonly site?: SourceSpan | undefined;
 }
 
 const inlined = (e: Expr, callbacks: ReadonlySet<FuncDecl>): FuncDecl | undefined =>
@@ -126,13 +128,16 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
       const own = result?.op === 'varref' ? w.declared.get(result.name) : undefined;
       if (own !== undefined && result !== undefined && result.op === 'varref') {
         c.names.delete(result.name);
-        renameScopedName(c.scoped, result.name, s.name);
+        renameInlined(c.inlining.scopes, result.name, s.name);
         return w.before.map((b) => rename(b, result.name, s.name));
       }
       if (result !== undefined)
         return [
           ...w.before,
-          { ...s, ...(s.s === 'let' ? { expr: result } : { init: result }) } as Stmt,
+          {
+            ...s,
+            ...(s.s === 'let' ? { expr: result } : { init: result }),
+          } as Stmt,
         ];
     }
   }
@@ -155,7 +160,11 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
   return [...before, shallow];
 }
 
-const VOID: Expr = { op: 'lit', type: { kind: 'void' }, value: 0 } as unknown as Expr;
+const VOID: Expr = {
+  op: 'lit',
+  type: { kind: 'void' },
+  value: 0,
+} as unknown as Expr;
 
 function callsIn(s: Stmt, callbacks: ReadonlySet<FuncDecl>): boolean {
   let found = false;
@@ -208,6 +217,7 @@ function written(
   const assigned = assignedNames(fn.body);
   const subst = new Map<string, Expr>();
   const before: Stmt[] = [];
+  const passed: string[] = [];
   fn.params.forEach((p, k) => {
     const arg = call.args[k];
     if (arg === undefined) return;
@@ -221,19 +231,19 @@ function written(
     }
     const local = fresh(p.name);
     c.names.set(local, p.name);
-    before.push(
-      assigned.has(p.name)
-        ? { s: 'var', name: local, type: p.type, init: arg }
-        : { s: 'let', name: local, expr: arg },
-    );
+    passed.push(local);
+    const held: Stmt = assigned.has(p.name)
+      ? { s: 'var', name: local, type: p.type, init: arg }
+      : { s: 'let', name: local, expr: arg };
+    before.push(inScope(held, c.scope));
     subst.set(p.name, { op: 'varref', type: p.type, name: local });
   });
+  const made = KERNEL_LOOPS.has(fn);
   const locals = new Map<string, string>();
   const declared = new Map<string, Stmt>();
   const collect = (sts: readonly Stmt[]): void => {
     for (const s of sts) {
       if (s.s === 'let' || s.s === 'var') {
-        const made = KERNEL_LOOPS.has(fn);
         const to = fresh(made ? `_${s.name}` : s.name);
         if (!made) c.names.set(to, s.name);
         locals.set(s.name, to);
@@ -252,7 +262,10 @@ function written(
     }
   };
   collect(lead);
-  c.scoped.push(...inlinedScopedNames(fn, subst, locals));
+  const callee = new InlinedCallee(c.inlining, fn, subst, locals);
+  const within: Ctx = made
+    ? { ...c, site: call.span ?? c.site }
+    : { ...c, scope: callee.scope(c.scope, c.site ?? call.span, passed) };
   const expr = (e: Expr): Expr => {
     const x = withRenamedTemps(mapChildren(e, expr), locals);
     if (x.op === 'param' && subst.has(x.name)) return subst.get(x.name)!;
@@ -262,11 +275,15 @@ function written(
   const at = KERNEL_LOOPS.has(fn) ? call.span : undefined;
   const stmt = (s: Stmt): Stmt => {
     const t0 = withRenamedTemps(mapStmtExpr(s, expr, stmt), locals);
-    const t = at !== undefined && t0.span === undefined ? ({ ...t0, span: at } as Stmt) : t0;
+    const spanned = at !== undefined && t0.span === undefined ? ({ ...t0, span: at } as Stmt) : t0;
+    const t = callee.tag(spanned, within.scope);
     if ((t.s === 'let' || t.s === 'var') && locals.has(t.name))
       return { ...t, name: locals.get(t.name)! };
     if (t.s === 'for' && t.counted !== undefined && locals.has(t.counted.name))
-      return { ...t, counted: { ...t.counted, name: locals.get(t.counted.name)! } };
+      return {
+        ...t,
+        counted: { ...t.counted, name: locals.get(t.counted.name)! },
+      };
     return t;
   };
   const body = lead.map(stmt);
@@ -276,10 +293,11 @@ function written(
       handed.add(c);
       WRITTEN_IN.add(c);
     }
-  before.push(...block(body, handed, c));
+  before.push(...block(body, handed, within));
   let result = tail === undefined ? undefined : expr(tail);
   if (result !== undefined && hasCall(result, handed)) {
-    const st = statement({ s: 'let', name: fresh('_r'), expr: result }, handed, c);
+    const held = inScope({ s: 'let', name: fresh('_r'), expr: result }, within.scope);
+    const st = statement(held, handed, within);
     const lastSt = st[st.length - 1]!;
     before.push(...st.slice(0, -1));
     if (lastSt.s === 'let') result = lastSt.expr;

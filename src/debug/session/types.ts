@@ -226,9 +226,9 @@ export interface DebugSession {
    *  rather than a side effect.
    *
    *  The scope is the chosen frame's parameters and locals in scope at the pause plus the
-   *  module's bindings, where a local hides a binding of its name. It excludes any name whose type the source language cannot yet spell (a texture, a sampler, a
-   *  runtime-sized storage array); watching one of those is an error naming it, never a wrong
-   *  number. Compiled watches are cached by text and frame shape, so stepping with a watch
+   *  module's bindings, where a local hides a binding of its name. It excludes any name whose
+   *  type the source language cannot yet spell (a texture, a sampler, a runtime-sized storage
+   *  array); watching one of those is an error naming it, never a wrong number. Compiled watches are cached by text and frame shape, so stepping with a watch
    *  open costs one compile, not one per step.
    *
    *  @param expression - the watch text, as the user typed it.

@@ -1,5 +1,6 @@
 import type {
   BindingName,
+  Identifier,
   Node,
   ParameterDeclaration,
   SourceFile,
@@ -9,12 +10,15 @@ import {
   isBindingElement,
   isBlock,
   isCaseBlock,
+  isCaseClause,
+  isDefaultClause,
   isForInStatement,
   isForOfStatement,
   isForStatement,
   isFunctionDeclaration,
   isFunctionLike,
   isIdentifier,
+  isParameterDeclaration,
   isVariableDeclaration,
   isVariableDeclarationList,
 } from 'typescript/ast/is';
@@ -23,12 +27,14 @@ import { setScopedNames, type ScopedName } from '../../../../core/ir/scoped-name
 import type { SourceSpan } from '../../../../core/ir/span.js';
 import { irNameOf, type LoweringScope } from '../../context.js';
 import { spanOf } from '../../span.js';
+import { writtenName } from '../../written-context.js';
 
 interface Declared {
   readonly key: Node;
   readonly name: string;
   readonly region: Node;
   readonly whole?: Node | undefined;
+  readonly clause?: Node | undefined;
   readonly param?: true | undefined;
 }
 
@@ -47,6 +53,7 @@ export function recordScopedNames(
       ir: binding === undefined ? undefined : irNameOf(binding),
       span: regionSpan(sourceFile, d.region),
       nameSpan: captured || d.whole === undefined ? undefined : spanOf(sourceFile, d.whole),
+      clause: captured || d.clause === undefined ? undefined : spanOf(sourceFile, d.clause),
       param: d.param,
     });
   };
@@ -69,9 +76,14 @@ const encloses = (region: Node, node: Node): boolean =>
 
 function regionSpan(sourceFile: SourceFile, region: Node): SourceSpan {
   if (!isVariableDeclarationList(region)) return spanOf(sourceFile, region);
+  if (isForStatement(region.parent)) return spanOf(sourceFile, region.parent);
   const loop = spanOf(sourceFile, region.parent);
   const from = spanOf(sourceFile, region);
-  return { ...from, length: loop.start + loop.length - from.start, ...endOf(loop) };
+  return {
+    ...from,
+    length: loop.start + loop.length - from.start,
+    ...endOf(loop),
+  };
 }
 
 const endOf = (span: SourceSpan): Pick<SourceSpan, 'endLine' | 'endCharacter'> => ({
@@ -80,34 +92,48 @@ const endOf = (span: SourceSpan): Pick<SourceSpan, 'endLine' | 'endCharacter'> =
 });
 
 function parameterNames(param: ParameterDeclaration): Declared[] {
-  return binders(param.name, param).map((b) => ({ ...b, region: param.parent, param: true }));
+  return binders(param.name, param).map((b) => ({
+    ...b,
+    region: param.parent,
+    param: true,
+  }));
 }
 
-function declaredBy(fn: Node & { readonly parameters?: unknown }): Declared[] {
+function declaredBy(fn: Node): Declared[] {
   const out: Declared[] = [];
   const walk = (at: Node): void => {
     if (isFunctionDeclaration(at) && at.name !== undefined)
-      out.push({ key: at, name: at.name.text, region: regionOf(at) });
+      out.push({ key: at, name: writtenName(at.name), region: regionOf(at) });
     if (isFunctionLike(at)) return;
     if (isVariableDeclaration(at)) out.push(...variableNames(at));
     at.forEachChild(walk);
   };
-  const { parameters, body } = fn as unknown as {
-    readonly parameters: Iterable<ParameterDeclaration>;
-    readonly body?: Node;
-  };
-  for (const p of parameters) out.push(...parameterNames(p));
-  if (body !== undefined) walk(body);
+  fn.forEachChild((child) => {
+    if (isParameterDeclaration(child)) out.push(...parameterNames(child));
+    else walk(child);
+  });
   return out;
 }
 
 function variableNames(decl: VariableDeclaration): Declared[] {
   const region = regionOf(decl);
-  return binders(decl.name, decl).map((b) => ({ ...b, region, whole: decl }));
+  const clause = isCaseBlock(region) ? clauseOf(decl) : undefined;
+  return binders(decl.name, decl).map((b) => ({
+    ...b,
+    region,
+    whole: decl,
+    clause,
+  }));
+}
+
+function clauseOf(node: Node): Node | undefined {
+  let at: Node | undefined = node.parent;
+  while (at !== undefined && !isCaseClause(at) && !isDefaultClause(at)) at = at.parent;
+  return at;
 }
 
 function binders(name: BindingName, declaration: Node): { key: Node; name: string }[] {
-  if (isIdentifier(name)) return [{ key: declaration, name: name.text }];
+  if (isIdentifier(name)) return [{ key: declaration, name: writtenName(name as Identifier) }];
   return [...name.elements].flatMap((e) =>
     isBindingElement(e) && e.name !== undefined ? binders(e.name, e) : [],
   );

@@ -1,6 +1,6 @@
 import type { FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { sourceSpanOf } from '../../../core/ir/span.js';
-import { scopedNamesOf, setScopedNames, type ScopedName } from '../../../core/ir/scoped-names.js';
+import { setInlinedScopes } from '../../../core/ir/scoped-names.js';
 import { isRuntimeArray } from '../../../core/passes/kernel-lower-ir.js';
 import { guardKernelBody } from '../../../core/passes/kernel-stores.js';
 import { TS_CODES } from '../codes.js';
@@ -35,19 +35,25 @@ function writeLoops(f: FuncDecl): readonly KernelInlineGap[] {
   const gaps: KernelInlineGap[] = [];
   const names = new Map<string, string>();
   const params = f.params.map((p) => p.name);
-  const scoped: ScopedName[] = [];
-  const body = inlineKernelMethods(f.body, params, gaps, names, scoped);
+  const inlining = { frame: sourceSpanOf(f), scopes: [] };
+  const body = inlineKernelMethods(f.body, params, gaps, names, inlining);
   (f as { body: readonly Stmt[] }).body = body;
   const source = kernelSourceNames.get(f);
   if (source !== undefined)
-    kernelSourceNames.set(f, { ...source, locals: new Map([...source.locals, ...names]) });
-  setScopedNames(f, [...(scopedNamesOf(f) ?? []), ...scoped]);
+    kernelSourceNames.set(f, {
+      ...source,
+      locals: new Map([...source.locals, ...names]),
+    });
+  setInlinedScopes(f, inlining.scopes);
   return gaps;
 }
 
 function settleKernelBody(f: FuncDecl): void {
   const body = countPushedLengths(f.body, pushedParams(f.body));
-  (f as { body: readonly Stmt[] }).body = guardKernelBody({ params: f.params, body });
+  (f as { body: readonly Stmt[] }).body = guardKernelBody({
+    params: f.params,
+    body,
+  });
 }
 
 const sentenceOf = (f: FuncDecl, why: KernelInlineGap['why']): string =>

@@ -2,9 +2,14 @@
 import type { CpuValue } from '../../core/cpu-runtime.js';
 import type { StepFrame } from '../../core/debug/interp.js';
 import type { ShaderType, Stmt } from '../../core/ir/index.js';
-import { scopedNamesOf, type ScopedName } from '../../core/ir/scoped-names.js';
+import {
+  inlinedScopeOf,
+  inlinedScopesOf,
+  scopedNamesOf,
+  type InlinedScope,
+  type ScopedName,
+} from '../../core/ir/scoped-names.js';
 import type { SourceSpan } from '../../core/ir/span.js';
-import { eachStmtExpr } from '../../core/ir/visit.js';
 
 export interface VisibleNames {
   readonly locals: Map<string, CpuValue>;
@@ -12,6 +17,13 @@ export interface VisibleNames {
   readonly stubbedLocals: Set<string>;
   readonly hidden: ReadonlySet<string>;
 }
+
+interface Bound {
+  readonly name: ScopedName;
+  readonly declared: boolean;
+}
+
+type Scope = Map<string, Bound>;
 
 export function visibleNames(
   frame: StepFrame,
@@ -28,18 +40,74 @@ export function visibleNames(
       hidden: new Set(),
     };
   }
-  const tabled = new Set(table.flatMap((n) => [n.source, n.ir ?? n.source]));
-  const inScope = innermost(table, at, frame);
-  const declared = inScope.filter(
-    (n) => n.nameSpan === undefined || at.start >= n.nameSpan.start + n.nameSpan.length,
-  );
+  const current = frame.current;
+  const view = (
+    scope: InlinedScope | undefined,
+    point: SourceSpan,
+    reached: SourceSpan,
+    stmt?: Stmt,
+  ): Scope => {
+    if (scope === undefined) return resolve(table, point, reached, new Map(), stmt);
+    const { lexical } = scope;
+    const outer =
+      lexical === undefined ? new Map() : view(lexical.scope, scope.span, lexical.site.span);
+    return resolve(scope.names, point, reached, outer, stmt);
+  };
+  const found = [...view(current && inlinedScopeOf(current), at, at, current).values()];
+  const declared = found.filter((b) => b.declared).map((b) => b.name);
+  const scoped = found.map((b) => b.name);
+  const tabled = everyName(table, inlinedScopesOf(frame.decl!));
   const locals = renamed(frame.env, declared, tabled, bindings);
-  const localTypes = renamed(frame.types, inScope, tabled, Object.fromEntries(bindingTypes));
+  const localTypes = renamed(frame.types, scoped, tabled, Object.fromEntries(bindingTypes));
   const stubbedLocals = new Set([...frame.stubbed].filter((n) => !tabled.has(n)));
   for (const n of declared)
     if (n.ir !== undefined && frame.stubbed.has(n.ir)) stubbedLocals.add(n.source);
-  const hidden = new Set(inScope.map((n) => n.source).filter((n) => !localTypes.has(n)));
+  const hidden = new Set(scoped.map((n) => n.source).filter((n) => !localTypes.has(n)));
   return { locals, localTypes, stubbedLocals, hidden };
+}
+
+function resolve(
+  table: readonly ScopedName[],
+  point: SourceSpan,
+  reached: SourceSpan,
+  outer: Scope,
+  stmt: Stmt | undefined,
+): Scope {
+  const inner = new Map<string, ScopedName>();
+  for (const n of table) {
+    if (!contains(n.span, point)) continue;
+    const best = inner.get(n.source);
+    if (best === undefined || n.span.length < best.span.length) inner.set(n.source, n);
+  }
+  for (const [source, name] of inner)
+    outer.set(source, { name, declared: ran(name, reached, stmt) });
+  return outer;
+}
+
+function ran(n: ScopedName, reached: SourceSpan, stmt: Stmt | undefined): boolean {
+  if (n.clause !== undefined && !contains(n.clause, reached)) return false;
+  if (n.nameSpan === undefined || reached.start >= n.nameSpan.start + n.nameSpan.length)
+    return true;
+  if (stmt?.s !== 'for' || n.span.start !== reached.start) return false;
+  const { init } = stmt;
+  return !((init.s === 'let' || init.s === 'var') && init.name === n.ir);
+}
+
+const contains = (region: SourceSpan, at: SourceSpan): boolean =>
+  region.file === at.file && region.start <= at.start && at.start < region.start + region.length;
+
+function everyName(table: readonly ScopedName[], inlined: readonly InlinedScope[]): Set<string> {
+  const out = new Set<string>();
+  const add = (n: ScopedName): void => {
+    out.add(n.source);
+    if (n.ir !== undefined) out.add(n.ir);
+  };
+  table.forEach(add);
+  for (const scope of inlined) {
+    scope.names.forEach(add);
+    for (const ir of scope.passed) out.add(ir);
+  }
+  return out;
 }
 
 function renamed<T>(
@@ -48,49 +116,20 @@ function renamed<T>(
   tabled: ReadonlySet<string>,
   module: Readonly<Record<string, T>>,
 ): Map<string, T> {
+  const sources = new Map<string, string[]>();
+  for (const { ir, source } of names) {
+    if (ir === undefined) continue;
+    const same = sources.get(ir);
+    if (same === undefined) sources.set(ir, [source]);
+    else same.push(source);
+  }
   const out = new Map<string, T>();
   for (const [ir, value] of held) {
     if (!tabled.has(ir)) out.set(ir, value);
-    for (const n of names) if (n.ir === ir) out.set(n.source, value);
+    for (const source of sources.get(ir) ?? []) out.set(source, value);
   }
-  for (const n of names)
-    if (n.ir !== undefined && !held.has(n.ir) && Object.hasOwn(module, n.ir))
-      out.set(n.source, module[n.ir]!);
+  for (const [ir, all] of sources)
+    if (!held.has(ir) && Object.hasOwn(module, ir))
+      for (const source of all) out.set(source, module[ir]!);
   return out;
-}
-
-function innermost(table: readonly ScopedName[], at: SourceSpan, frame: StepFrame): ScopedName[] {
-  const found = new Map<string, ScopedName[]>();
-  for (const n of table) {
-    if (!contains(n.span, at)) continue;
-    const best = found.get(n.source);
-    const narrower = best === undefined ? -1 : n.span.length - best[0]!.span.length;
-    if (narrower < 0) found.set(n.source, [n]);
-    else if (narrower === 0) best!.push(n);
-  }
-  return [...found.values()].map((same) => latest(same, frame));
-}
-
-const contains = (region: SourceSpan, at: SourceSpan): boolean =>
-  region.file === at.file && region.start <= at.start && at.start < region.start + region.length;
-
-function latest(same: readonly ScopedName[], frame: StepFrame): ScopedName {
-  const held = same.filter((n) => n.ir !== undefined);
-  if (held.length < 2) return held[0] ?? same[0]!;
-  const order = declaredBefore(frame.decl?.body ?? [], frame.current);
-  const rank = (n: ScopedName): number => order.get(n.ir!) ?? -1;
-  return held.reduce((a, b) => (rank(b) > rank(a) ? b : a));
-}
-
-function declaredBefore(body: readonly Stmt[], current: Stmt | undefined): Map<string, number> {
-  const order = new Map<string, number>();
-  let reached = false;
-  const visit = (s: Stmt): void => {
-    reached ||= s === current;
-    if (reached) return;
-    if (s.s === 'let' || s.s === 'var') order.set(s.name, order.size);
-    eachStmtExpr(s, () => {}, visit);
-  };
-  body.forEach(visit);
-  return order;
 }
