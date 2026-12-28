@@ -13579,7 +13579,12 @@ and names each element as the loop finds it. An index in the array's place that 
 or a holder of it (`xs = …`, `h.ps = …` in a loop over `h.ps`) is `TS8099`, not supported yet
 (change 0142, stage 2). Over objects, so is a body that puts another object at an element
 (`xs[k] = new P()`), or that hands the array to a function or a method that writes it. The
-sentence names the loop over the indexes to write in its place. A loop name over objects that
+sentence names the loop over the indexes to write in its place. Where a function that the body
+calls assigns the array, the loop goes on over the array from before. It is refused where the body
+also writes an element and does not leave the loop, or, in a loop over objects, where any path
+of the body writes one. An index that puts
+another array in place, `xs[f()]`, reads the array from before too, and is `TS8099` where `f` also
+writes an element. A loop name over objects that
 may be absent (`array<P | undefined, N>`) is a copy of the element, and a body that writes the
 array or the element is `TS8099`.
 
