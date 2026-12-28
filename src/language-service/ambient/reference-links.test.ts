@@ -50,9 +50,14 @@ describe('the section of the WGSL specification that a type links', () => {
 describe('the sections of attributes and built-in values', () => {
   it('give every documented attribute an anchor of the specification', () => {
     for (const name of Object.keys(ATTRIBUTE_DOCS)) {
+      if (name === 'pure') continue;
       expect(wgslAttributeAnchor(name), name).toMatch(/-attr$/);
       expect(attributeSee(name), name).toHaveLength(2);
     }
+  });
+
+  it("give TypeShade's own attribute the reference link alone", () => {
+    expect(attributeSee('pure').map((l) => l.url)).toEqual([referenceUrl('attributes', 'pure')]);
   });
 
   it('give every documented built-in value an anchor of the specification', () => {

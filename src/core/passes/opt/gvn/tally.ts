@@ -1,5 +1,6 @@
 import type { Expr, Stmt } from '../../../ir/index.js';
 import { exprHasEffect, type FnReads, type FnWrites } from '../../effects.js';
+import { mayRunEarly } from '../../host-calls.js';
 import { isCompound, isWorthHoisting, keyOf, refsLocal } from '../expr-utils.js';
 import { exprsRunOncePerBlockRun } from './positions.js';
 
@@ -17,8 +18,14 @@ export interface TallyScope {
   readonly writes: FnWrites;
 }
 
-function tallyExpr(e: Expr, stmt: number, guarded: boolean, scope: TallyScope, into: Tally): void {
+interface Visit {
+  readonly stmt: number;
+  readonly afterEffect: boolean;
+}
+
+function tallyExpr(e: Expr, at: Visit, guarded: boolean, scope: TallyScope, into: Tally): void {
   const { localSet, loadRoots, reads, writes } = scope;
+  const { stmt, afterEffect } = at;
   const [unguarded, guardedKeys] = into;
   if (
     isCompound(e) &&
@@ -27,7 +34,7 @@ function tallyExpr(e: Expr, stmt: number, guarded: boolean, scope: TallyScope, i
     !exprHasEffect(e, writes)
   ) {
     const k = keyOf(e);
-    if (guarded) {
+    if (guarded || (afterEffect && !mayRunEarly(e, writes))) {
       guardedKeys.add(k);
     } else {
       const o = unguarded.get(k);
@@ -35,8 +42,8 @@ function tallyExpr(e: Expr, stmt: number, guarded: boolean, scope: TallyScope, i
       else unguarded.set(k, { stmts: new Set([stmt]), exemplar: e });
     }
   }
-  const same = (x: Expr): void => tallyExpr(x, stmt, guarded, scope, into);
-  const underGuard = (x: Expr): void => tallyExpr(x, stmt, true, scope, into);
+  const same = (x: Expr): void => tallyExpr(x, at, guarded, scope, into);
+  const underGuard = (x: Expr): void => tallyExpr(x, at, true, scope, into);
   switch (e.op) {
     case 'logical':
       same(e.a);
@@ -79,7 +86,9 @@ function tallyExpr(e: Expr, stmt: number, guarded: boolean, scope: TallyScope, i
 export function tallyBlock(body: readonly Stmt[], scope: TallyScope): Tally {
   const tally: Tally = [new Map(), new Set()];
   body.forEach((s, stmt) => {
-    for (const e of exprsRunOncePerBlockRun(s)) tallyExpr(e, stmt, false, scope, tally);
+    const exprs = exprsRunOncePerBlockRun(s);
+    const afterEffect = exprs.some((e) => exprHasEffect(e, scope.writes));
+    for (const e of exprs) tallyExpr(e, { stmt, afterEffect }, false, scope, tally);
   });
   return tally;
 }

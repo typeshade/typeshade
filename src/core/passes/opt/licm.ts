@@ -16,6 +16,7 @@ import type { Expr, Stmt, ModuleDecl, FuncDecl } from '../../ir/index.js';
 import { mapStmtExpr } from '../../ir/visit.js';
 import { freshTemp, namesVisibleIn, tempCounter } from '../fresh-names.js';
 import {
+  bodyHasEffectfulCall,
   bodyHasStoringCall,
   exprHasEffect,
   fnReads,
@@ -23,6 +24,7 @@ import {
   type FnReads,
   type FnWrites,
 } from '../effects.js';
+import { mayRunEarly } from '../host-calls.js';
 import {
   keyOf,
   isCompound,
@@ -98,11 +100,12 @@ function hoistLocalInputs(
           collectLocals([s], excluded);
           collectMutatedRoots([s], excluded, writes);
           const temps = new Map<string, string>();
+          let quiet = true;
           const replace = (e: Expr): Expr => {
             if (
               isCompound(e) &&
               isWorthHoisting(e) &&
-              refsLocal(e, visible, reads) &&
+              (mayRunEarly(e, writes) ? refsLocal(e, visible, reads) : quiet) &&
               !refsLocal(e, excluded, reads) &&
               !exprHasEffect(e, writes)
             ) {
@@ -129,6 +132,7 @@ function hoistLocalInputs(
             ...s,
             body: s.body.map((stmt) => {
               if (!prefix) return stmt;
+              quiet &&= !bodyHasEffectfulCall([stmt], writes);
               if (stmt.s === 'let') return { ...stmt, expr: replace(stmt.expr) };
               if (stmt.s === 'var')
                 return stmt.init === undefined ? stmt : { ...stmt, init: replace(stmt.init) };
@@ -173,7 +177,8 @@ function gatherExpr(
     isCompound(e) &&
     !copiesAWholeAggregate(e) &&
     !refsLocal(e, locals, reads) &&
-    !exprHasEffect(e, writes)
+    !exprHasEffect(e, writes) &&
+    mayRunEarly(e, writes)
   ) {
     out.set(keyOf(e), e);
     return;

@@ -110,7 +110,7 @@ describe('a host function in a loop condition (Rule 7.9)', () => {
     bothRefuse(
       body('for (let i = 0; i < 4; i += step())'),
       'TS8006',
-      'A loop update runs "step()", and a call that reaches a function the host supplies is not ' +
+      'A loop update runs "step()", and a call that reaches a host function with no "@pure" is not ' +
         'supported yet there. Call it at the end of the body.',
     );
   });
