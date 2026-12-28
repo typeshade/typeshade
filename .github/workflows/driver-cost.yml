@@ -1,0 +1,116 @@
+name: driver cost
+
+# What a driver compiler makes of the emitted shaders. No job here is a required check of the
+# ruleset of `main`: a red run is a report for the reviewer.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'src/**'
+      - 'examples/**'
+      - 'scripts/driver-cost.ts'
+      - 'scripts/driver-cost/**'
+      - 'scripts/gate-browser.ts'
+      - 'scripts/gate-render-pipeline.ts'
+      - '.github/workflows/driver-cost.yml'
+  schedule:
+    - cron: '37 2 * * 1'
+  workflow_dispatch:
+  push:
+    branches: [claude/driver-cost-gate]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: driver-cost-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  radv:
+    name: driver cost (RADV)
+    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'push') || github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # A pull request is checked out as its merge commit, so the first parent is the `main` it merges into.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - id: base
+        run: |
+          if [ '${{ github.event_name }}' = pull_request ]; then ref=$(git rev-parse HEAD^1); else ref=main; fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.base.outputs.ref }}
+          path: driver-cost-base
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libvulkan-dev spirv-tools gcc
+      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile
+        working-directory: driver-cost-base
+      - run: ./node_modules/.bin/playwright install --with-deps --only-shell chromium
+      - run: bun run gate:driver --base driver-cost-base --json driver-cost.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: driver-cost
+          path: driver-cost.json
+          if-no-files-found: ignore
+
+  passes:
+    name: driver cost of each pass
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libvulkan-dev spirv-tools gcc
+      - run: bun install --frozen-lockfile
+      - run: ./node_modules/.bin/playwright install --with-deps --only-shell chromium
+      - run: bun run gate:driver --passes --json driver-cost-passes.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: driver-cost-passes
+          path: driver-cost-passes.json
+          if-no-files-found: ignore
+
+  links:
+    name: WebGL2 link time (FXC)
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: ./node_modules/.bin/playwright install chromium
+      - run: bun run gate:driver --links --json driver-cost-links.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: driver-cost-links
+          path: driver-cost-links.json
+          if-no-files-found: ignore
