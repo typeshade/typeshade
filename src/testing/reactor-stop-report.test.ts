@@ -64,10 +64,9 @@ function runInOneWorker(files: Record<string, string>): string {
 }
 
 describe('the report of a TypeScript wasm reactor that stops in a test', () => {
-  it('names the inner error, the output of the reactor and the files of the worker, once', () => {
+  it('names the inner error, the output of the reactor and the files of the worker, once, also when the second run passes', () => {
     const output = runInOneWorker({ 'a-clean.test.ts': clean, 'b-stops.test.ts': stops });
-    expect(output).toContain('(fail) stops the reactor');
-    expect(output).toMatch(/\b2 pass\b[\s\S]*\b1 fail\b/);
+    expect(output).toMatch(/\b3 pass\b[\s\S]*\b0 fail\b/);
     expect(
       output.match(/The TypeScript wasm reactor stopped in .*b-stops\.test\.ts/g),
     ).toHaveLength(1);

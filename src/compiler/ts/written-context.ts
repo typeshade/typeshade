@@ -54,6 +54,9 @@ export function withLinkedOrigin<R>(origin: LinkedOrigin, f: () => R): R {
 
 export const isLinkedSource = (sf: SourceFile): boolean => LINKED_ORIGIN?.sourceFile === sf;
 
+export const joinsFiles = (sf: SourceFile): boolean =>
+  LINKED_ORIGIN?.sourceFile === sf && LINKED_ORIGIN.files.length > 1;
+
 export function placedReadOf(sf: SourceFile, name: string): Read | undefined {
   return LINKED_ORIGIN?.sourceFile === sf ? LINKED_ORIGIN.placed(name) : undefined;
 }
