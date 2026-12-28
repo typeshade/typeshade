@@ -2,6 +2,8 @@ name: driver cost
 
 # What a driver compiler makes of the emitted shaders. No job here is a required check of the
 # ruleset of `main`: a red run is a report for the reviewer.
+# The RADV jobs stay on ubuntu-24.04 (Mesa 25.2): Mesa 26 removed RADV_FORCE_FAMILY, which compiles
+# with no GPU, and asks for its drm-shim instead.
 
 on:
   pull_request:
@@ -31,7 +33,7 @@ jobs:
   radv:
     name: driver cost (RADV)
     if: (github.event_name == 'workflow_dispatch' || github.event_name == 'push') || github.event_name == 'pull_request' && !github.event.pull_request.draft
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       # A pull request is checked out as its merge commit, so the first parent is the `main` it merges into.
@@ -68,7 +70,7 @@ jobs:
   passes:
     name: driver cost of each pass
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5

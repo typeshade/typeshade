@@ -46,7 +46,9 @@ export function prepareRadv(scratch: string): Radv {
   try {
     device = execFileSync(tool, [], { env, encoding: 'utf8' }).trim();
   } catch (e) {
-    throw new ToolMissing(`RADV gives no device; install it: ${APT}\n${String(e)}`);
+    throw new ToolMissing(
+      `RADV gives no device; it needs Mesa 25 (Mesa 26 removed RADV_FORCE_FAMILY): ${APT}\n${String(e)}`,
+    );
   }
   if (!device.includes('RADV'))
     throw new ToolMissing(`the Vulkan device is not RADV but ${device}`);

@@ -315,7 +315,7 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   tolerance 0.5; `docs/performance.md`, A software baseline) and records the run for the next baseline;
   `--hardware --record` on a machine writes that adapter's baseline under `perf/`, and
   `--hardware --check` holds a later run to it.
-- `bun run gate:driver` (Linux with Mesa): what a driver compiler makes of the emitted WGSL. Tint
+- `bun run gate:driver` (Linux with Mesa 25; Mesa 26 has no RADV without a GPU): what a driver compiler makes of the emitted WGSL. Tint
   in headless Chromium writes the SPIR-V of each example's compute entries, render pair and kernel
   loops, and Mesa RADV compiles it for a navi21 with no GPU (`scripts/driver-cost/`). With
   `--base <checkout>` it compares instruction counts with the base checkout, emitted by the base
