@@ -173,16 +173,7 @@ function directTarget(s: Stmt): { target: Expr; value: Expr } | undefined {
 export function selectComposite(m: ModuleDecl): ModuleDecl {
   if (!holdsExpr(m, (e) => e.op === 'select')) return m;
   const { becomesIf, ...rules } = conditionalRules(m);
-  const lazy = inLazyArms(m, becomesIf);
-  const settlesOperands = (e: Expr): boolean =>
-    e.op === 'select' &&
-    e.cond.type.kind !== 'scalar' &&
-    !lazy.has(e) &&
-    [e.cond, e.ifTrue, e.ifFalse].some((x) => exprHasEffect(x, rules.effects.writes));
-  const needsStatement = (e: Expr): boolean => becomesIf(e) || settlesOperands(e);
-  if (!holdsExpr(m, needsStatement)) return m;
-  const leavesTheHeader = (e: Expr): boolean =>
-    e.op === 'select' && (!hasOperator(e.type) || settlesOperands(e));
+  if (!holdsExpr(m, becomesIf)) return m;
   let slots = 0;
   return {
     ...m,
@@ -195,25 +186,14 @@ export function selectComposite(m: ModuleDecl): ModuleDecl {
       };
       const body = hoistInPlace(f.body, {
         ...rules,
-        needsStatement,
-        settlesOperands,
-        leavesTheHeader,
+        needsStatement: becomesIf,
         freshName,
         directTarget,
+        leavesTheHeader: (e) => e.op === 'select' && !hasOperator(e.type),
       });
       return { ...f, body };
     }),
   };
-}
-
-function inLazyArms(m: ModuleDecl, becomesIf: (e: Expr) => boolean): ReadonlySet<Expr> {
-  const lazy = new Set<Expr>();
-  holdsExpr(m, (e) => {
-    if (e.op === 'select' && e.cond.type.kind === 'scalar' && !becomesIf(e))
-      for (const arm of [e.ifTrue, e.ifFalse]) eachExpr(arm, (x) => lazy.add(x));
-    return false;
-  });
-  return lazy;
 }
 
 function holdsExpr(m: ModuleDecl, wanted: (e: Expr) => boolean): boolean {

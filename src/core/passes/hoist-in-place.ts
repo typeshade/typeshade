@@ -11,18 +11,16 @@ import type { Effects, Rewrite } from './hoist-in-place/operands.js';
 type ForStmt = Extract<Stmt, { s: 'for' }>;
 type IfStmt = Extract<Stmt, { s: 'if' }>;
 type AssignOp = Extract<Stmt, { s: 'assignOp' }>;
-type Select = Extract<Expr, { op: 'select' }>;
 type Branch = Extract<Expr, { op: 'select' | 'matchExpr' | 'logical' }>;
 
 export interface HoistRules {
   readonly effects: Effects;
   readonly needsStatement: (e: Expr) => boolean;
-  readonly leavesTheHeader: (e: Expr) => boolean;
-  readonly settlesOperands: (e: Expr) => boolean;
   readonly mustStayConditional: (e: Expr) => boolean;
   readonly isCollective: (e: Expr) => boolean;
   readonly freshName: () => string;
   readonly directTarget?: (s: Stmt) => { target: Expr; value: Expr } | undefined;
+  readonly leavesTheHeader?: (e: Expr) => boolean;
 }
 
 export const MAX_NESTED = 24;
@@ -129,22 +127,13 @@ class InPlaceHoister {
 
   private value(e: Expr, out: Stmt[]): Expr {
     if (!this.holds(e)) return e;
-    if (e.op === 'select' && this.rules.settlesOperands(e)) return this.operandsAhead(e, out);
     if (this.isBranch(e)) return this.intoSlot(e, out);
     return this.inOrder(operandsOf(e, this.rules.effects), out);
   }
 
-  private operandsAhead(e: Select, out: Stmt[]): Expr {
-    const [cond, ifTrue, ifFalse] = [e.cond, e.ifTrue, e.ifFalse].map((operand) =>
-      this.bind(this.value(operand, out), out),
-    );
-    return { ...e, cond: cond!, ifTrue: ifTrue!, ifFalse: ifFalse! };
-  }
-
   private isBranch(e: Expr): e is Branch {
     if (e.op === 'logical') return this.holds(e.b) && this.rules.mustStayConditional(e.b);
-    const { needsStatement, settlesOperands } = this.rules;
-    return (e.op === 'select' || e.op === 'matchExpr') && needsStatement(e) && !settlesOperands(e);
+    return (e.op === 'select' || e.op === 'matchExpr') && this.rules.needsStatement(e);
   }
 
   private inOrder<T>(mapOperands: (onOperand: Rewrite) => T, out: Stmt[]): T {
@@ -303,7 +292,7 @@ class InPlaceHoister {
   }
 
   private withPlainHeader(s: ForStmt, out: Stmt[]): ForStmt {
-    const { leavesTheHeader } = this.rules;
+    const { leavesTheHeader = () => false } = this.rules;
     const init = statementHolds(s.init, leavesTheHeader) ? this.simple(s.init, out) : s.init;
     if (!statementHolds(s.update, leavesTheHeader) || bodyHasRaw(s.body)) return { ...s, init };
     out.push(init);

@@ -77,16 +77,7 @@ export function lowerModule(m: ModuleDecl): ModuleDecl {
       while (taken.has(name)) name = `_mr_${String(slots++)}`;
       return name;
     };
-    return {
-      ...f,
-      body: hoistInPlace(f.body, {
-        ...rules,
-        needsStatement,
-        leavesTheHeader: () => false,
-        settlesOperands: () => false,
-        freshName,
-      }),
-    };
+    return { ...f, body: hoistInPlace(f.body, { ...rules, needsStatement, freshName }) };
   };
   return { ...m, funcs: m.funcs.map(lowerFunc) };
 }

@@ -486,66 +486,15 @@ describe('a module of the IR builder', () => {
     }
   });
 
-  const vec2T = { kind: 'vec', elem: 'f32', n: 2 } as const;
-  const vec2bT = { kind: 'vec', elem: 'bool', n: 2 } as const;
-  const both = (e: Expr): Expr => ({ op: 'construct', type: vec2T, args: [e] });
-  const lanes = (cond: Expr, ifTrue: Expr, ifFalse: Expr): Expr => ({
-    op: 'member',
-    type: f32T,
-    base: {
-      op: 'select',
-      type: vec2T,
-      cond: { op: 'compare', type: vec2bT, cop: '>', a: both(cond), b: both(lit(5)) },
-      ifTrue,
-      ifFalse,
-    },
-    field: 'x',
-  });
-
-  it.each([
-    ['the condition writes what an arm reads', called(bumpG), lit(3), ref('g'), 1],
-    ['an arm writes what the condition reads', add(ref('g'), lit(5)), lit(3), called(bumpG), 1],
-    ['both arms write', lit(9), add(called(bumpG), ref('g')), called(bumpG), 2],
-  ] as const)('keeps the operator of a componentwise select where %s', (_, cond, yes, no, want) => {
-    const module = runs([{ s: 'return', expr: lanes(cond, both(yes), both(no)) }], 1, want);
-    for (const level of LEVELS) {
-      expect(emitModuleAt(module, level)).toMatch(
-        /let _sel0 = [^]*let _sel1 = [^]*let _sel2 = [^]*select\(_sel2, _sel1, _sel0\)/,
-      );
-    }
-  });
-
-  it('keeps the operator of a componentwise select that is the arm of an if', () => {
-    const inner = lanes(called(bumpG), both(lit(3)), both(ref('g')));
-    const select = (inner as Expr & { op: 'member' }).base;
-    const outer: Expr = {
-      op: 'select',
-      type: vec2T,
-      cond: compared('>', arg('x'), lit(0)),
-      ifTrue: select,
-      ifFalse: both(lit(7)),
-    };
-    const picks: Expr = { op: 'member', type: f32T, base: outer, field: 'x' };
-    const module = runs([{ s: 'return', expr: picks }], 1, 1);
-    expect(emitModuleAt(module, 'O0')).toMatch(/if \(\(x > 0\.0\)\) \{[^]*select\(_sel/);
-  });
-
-  it('leaves a componentwise select in an arm that GLSL evaluates lazily', () => {
-    const slope: Expr = { op: 'call', type: f32T, fn: 'dpdx', args: [arg('x')] };
-    const inner = lanes(called(bumpG), both(lit(3)), both(ref('g')));
-    const q = chosen(compared('>', arg('x'), lit(5)), add(slope, inner), ref('g'));
-    const body: FuncDecl['body'] = [
-      { s: 'let', name: 'q', expr: q },
-      { s: 'return', expr: add(ref('g'), ref('q')) },
-    ];
-    runs(body, 1, 0);
-  });
-
   it('leaves the update of a loop with a raw statement, which may hold a continue', () => {
+    const one = { kind: 'array', elem: f32T, size: 1 } as const;
+    const list = (value: number): Expr => ({ op: 'construct', type: one, args: [lit(value)] });
+    const cond = compared('>', called(io, ref('v')), lit(3));
+    const base: Expr = { op: 'select', type: one, cond, ifTrue: list(1), ifFalse: list(9) };
     const update: FuncDecl['body'][number] = {
       s: 'assign',
       target: ref('v'),
-      expr: lanes(called(io, ref('v')), both(ref('v')), both(lit(9))),
+      expr: { op: 'index', type: f32T, base, idx: int(0) },
     };
     const loop: FuncDecl['body'][number] = {
       s: 'for',
