@@ -13682,7 +13682,8 @@ WGSL's alias analysis, measured on Tint (`invalid aliased pointer argument`) wit
 it accepts. GLSL ES 3.00 copies an `inout` argument in at the call and out at the return in an
 order it leaves undefined, so these calls are the one place two targets could disagree. A
 reference lives for its call only: between calls the variable is read and written as always.
-`a === b` and `a !== b` on two objects are `TS8003`, "not supported yet (change 0142, stage 2)":
+`a === b` and `a !== b` on two objects, and `==` and `!=` with them, are `TS8003`, "not supported
+yet (change 0142, stage 2)":
 `Cannot === P: whether two names are one object is not supported yet (change 0142, stage 2). To
 compare what they hold, compare the fields one by one.`
 
