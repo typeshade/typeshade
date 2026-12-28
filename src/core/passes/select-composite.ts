@@ -173,7 +173,12 @@ function directTarget(s: Stmt): { target: Expr; value: Expr } | undefined {
 export function selectComposite(m: ModuleDecl): ModuleDecl {
   if (!holdsExpr(m, (e) => e.op === 'select')) return m;
   const { becomesIf, ...rules } = conditionalRules(m);
-  if (!holdsExpr(m, becomesIf)) return m;
+  const readsAfterItsCondition = (e: Expr): boolean =>
+    e.op === 'select' &&
+    !becomesIf(e) &&
+    [e.ifTrue, e.ifFalse].some((arm) => readsWhatIsWrittenBy(arm, [e.cond], rules.effects));
+  const needsStatement = (e: Expr): boolean => becomesIf(e) || readsAfterItsCondition(e);
+  if (!holdsExpr(m, needsStatement)) return m;
   let slots = 0;
   return {
     ...m,
@@ -186,7 +191,8 @@ export function selectComposite(m: ModuleDecl): ModuleDecl {
       };
       const body = hoistInPlace(f.body, {
         ...rules,
-        needsStatement: becomesIf,
+        needsStatement,
+        readsAfterItsCondition,
         freshName,
         directTarget,
       });

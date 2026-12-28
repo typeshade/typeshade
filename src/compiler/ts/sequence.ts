@@ -3,9 +3,16 @@ import type { Expr, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { OnePlace } from './sequence/given-back.js';
 import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';
-import { runWithNext, stripMoved, unitOf } from './sequence/moved.js';
+import { isLateDefault, runWithNext, stripMoved, unitOf } from './sequence/moved.js';
 import { stripOrigins } from './function-values/identity/origin.js';
-import { argumentsOf, type Child } from './sequence/arguments.js';
+import {
+  argumentsOf,
+  holdsAnOldObject,
+  indexParts,
+  refuseReplacedTarget,
+  refuseReplacedWork,
+  type Child,
+} from './sequence/arguments.js';
 import { afterItsOperands, heldAcross, runMoved, waitForMoved } from './sequence/run-moved.js';
 import { runRemaining } from './sequence/run-remaining.js';
 import { lanesAfter, type Lane } from './sequence/lanes.js';
@@ -72,6 +79,28 @@ function seqList(
     let r = seqExpr(c.expr, out, false, fn);
     if (!c.live && readsAny(r, later[i]!, fn)) r = bind(r, out, fn);
     return r;
+  });
+}
+
+function seqArguments(call: Call, out: Stmt[], fn: Fn): Expr[] {
+  const children = argumentsOf(call, fn);
+  if (!call.args.some(isLateDefault)) return seqList(children, out, fn);
+  const early = seqList(
+    children.map((c) =>
+      isLateDefault(c.expr) && c.expr.op === 'select' && c.expr.cond.op === 'member'
+        ? { expr: c.expr.cond.base }
+        : c,
+    ),
+    out,
+    fn,
+  );
+  return children.map(({ expr }, i) => {
+    if (!isLateDefault(expr) || expr.op !== 'select' || expr.cond.op !== 'member') return early[i]!;
+    const from = expr.cond.base;
+    const held = (x: Expr): Expr =>
+      x.op === 'member' && (x.base === from || isPlace(from)) ? { ...x, base: early[i]! } : x;
+    const late = { ...expr, cond: held(expr.cond), ifTrue: held(expr.ifTrue) };
+    return seqExpr(late, out, false, fn);
   });
 }
 
@@ -148,7 +177,8 @@ function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
       runMoved([e.name], out, fn);
       return e;
     case 'call': {
-      const args = seqList(argumentsOf(e, fn), out, fn);
+      refuseReplacedWork(e, fn);
+      const args = seqArguments(e, out, fn);
       const call: Call = same(args, e.args) ? e : { ...e, args };
       if (whole || writesOf(e, fn).size === 0) return call;
       return bind(call, out, fn);
@@ -173,13 +203,13 @@ function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
       return same(args, e.args) ? e : { ...e, args };
     }
     case 'member': {
-      if (isPlace(e)) return seqPlace(e, out, fn, NONE);
+      if (isPlace(e) && !holdsAnOldObject(e, fn)) return seqPlace(e, out, fn, NONE);
       const [base] = seqList([{ expr: e.base }], out, fn);
       return base === e.base ? e : { ...e, base: base! };
     }
     case 'index': {
-      if (isPlace(e)) return seqPlace(e, out, fn, NONE);
-      const [base, idx] = seqList([{ expr: e.base }, { expr: e.idx }], out, fn);
+      if (isPlace(e) && !holdsAnOldObject(e, fn)) return seqPlace(e, out, fn, NONE);
+      const [base, idx] = seqList(indexParts(e, fn), out, fn);
       return base === e.base && idx === e.idx ? e : { ...e, base: base!, idx: idx! };
     }
     case 'logical': {
@@ -320,6 +350,7 @@ function seqStmtIn(s: Stmt, out: Stmt[], fn: Fn): void {
       return;
     }
     case 'assign': {
+      refuseReplacedTarget(s, fn);
       const [later] = writesAfterEach([s.target, s.expr], NONE, fn);
       const target = seqTarget(s.target, out, fn, later!);
       const expr = seqExpr(s.expr, out, true, fn);

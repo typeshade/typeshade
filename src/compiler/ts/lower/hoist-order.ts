@@ -42,6 +42,9 @@ export const hasEffect = (x: Node): boolean =>
 export const isLiteralNode = (x: Node): boolean =>
   isNumericLiteral(x) || x.kind === SyntaxKind.TrueKeyword || x.kind === SyntaxKind.FalseKeyword;
 
+export const isConstantArithmetic = (x: Node): boolean =>
+  !isLiteralNode(x) && !hasEffect(x) && !holds(x, isIdentifier);
+
 const isMath = (x: Node): boolean => isIdentifier(x) && x.text === 'Math';
 
 function changesUnder(n: Node, scope: LoweringScope): boolean {

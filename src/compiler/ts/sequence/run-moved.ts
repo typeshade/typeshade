@@ -2,7 +2,7 @@ import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { eachExpr, mapChildren } from '../../../core/ir/visit.js';
 import { isHeld, runsFirst } from './moved.js';
 import { bind } from './names.js';
-import { groupMoved, writesOfPending } from './pending.js';
+import { groupMoved, storedBy, writesOfPending } from './pending.js';
 import { hasWrite, readsAny, stmtWriteNames, type Fn } from './writes.js';
 
 export function runMoved(names: readonly (string | undefined)[], out: Stmt[], fn: Fn): void {
@@ -61,11 +61,9 @@ export function heldAcross(a: Expr, conditional: readonly string[], out: Stmt[],
   return r;
 }
 
-const isStore = (s: Stmt): boolean => s.s === 'assign' || s.s === 'assignOp';
-
 export function waitForMoved(run: readonly Stmt[], out: Stmt[], fn: Fn): readonly Stmt[] {
   if (
-    !run.slice(0, -1).some(isStore) &&
+    !run.slice(0, -1).some((s) => storedBy(s).size > 0) &&
     !run.some((s) => stmtWriteNames(s, fn).size > 0 || isHeld(s))
   )
     return run;

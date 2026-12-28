@@ -20,6 +20,7 @@ import { emittedCallee } from '../emitted-callee.js';
 import { resultCopyOf } from '../use-inference.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
 import { recordLoweredExpression } from '../symbols.js';
+import { hasEffect, isConstantArithmetic } from '../lower/hoist-order.js';
 import { hoistedArguments, isElastic, refuseShortRestCall } from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT, type FunctionSignature } from './registry.js';
 import { zeroOfInner } from '../optional/values.js';
@@ -137,11 +138,20 @@ export function heldMemberCalls(
   }
   const takes = decls.map((d, i) => d.params.length - (layout.of.get(names[i]!) ?? []).length);
   const least = Math.min(...takes);
+  const isRepeated =
+    decls.length > 1 &&
+    scope.canHoist() &&
+    written?.arguments.some(hasEffect) === true &&
+    !written.arguments.some(isConstantArithmetic) &&
+    signature.rest === undefined &&
+    signature.params.every((p) => p.kind === 'scalar' || p.kind === 'vec' || p.kind === 'f64');
+  const isDropped =
+    written !== undefined && isElastic(signature) && written.arguments.length > least;
   const hoisted =
-    written !== undefined && isElastic(signature) && written.arguments.length > least
+    written !== undefined && (isDropped || isRepeated)
       ? hoistedArguments(
           written.arguments,
-          least,
+          isRepeated ? 0 : least,
           (i) => signature.params[i] ?? signature.rest,
           written.expression.getText(sourceFile),
           sourceFile,

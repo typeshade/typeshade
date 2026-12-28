@@ -1,10 +1,11 @@
 import type { Expr, Stmt } from '../ir/nodes.js';
 import { boolT, i32T } from '../ir/types.js';
-import { mapChildren } from '../ir/visit.js';
+import { eachExpr, eachStmtExpr, mapChildren } from '../ir/visit.js';
 import { DISCARD_EFFECT, SYNC_WRITE, exprHasEffect } from './effects.js';
 import { bodyHasRaw } from './opt/expr-utils/statements.js';
 import { collectMutatedRoots, refsLocal } from './opt/expr-utils/roots.js';
 import { mapPlace, mustPrecede, operandsOf, effectNames } from './hoist-in-place/operands.js';
+import { countingLoop, withStep } from './hoist-in-place/step-in-body.js';
 import type { Effects, Rewrite } from './hoist-in-place/operands.js';
 
 type ForStmt = Extract<Stmt, { s: 'for' }>;
@@ -15,6 +16,7 @@ type Branch = Extract<Expr, { op: 'select' | 'matchExpr' | 'logical' }>;
 export interface HoistRules {
   readonly effects: Effects;
   readonly needsStatement: (e: Expr) => boolean;
+  readonly readsAfterItsCondition?: (e: Expr) => boolean;
   readonly mustStayConditional: (e: Expr) => boolean;
   readonly isCollective: (e: Expr) => boolean;
   readonly freshName: () => string;
@@ -43,6 +45,17 @@ function asSwitchable(scrutinee: Expr): Expr {
   const { type } = scrutinee;
   const isInteger = type.kind === 'scalar' && (type.scalar === 'i32' || type.scalar === 'u32');
   return isInteger ? scrutinee : { op: 'call', type: i32T, fn: 'i32', args: [scrutinee] };
+}
+
+function holdsComposite(s: Stmt): boolean {
+  let found = false;
+  eachStmtExpr(s, (e) =>
+    eachExpr(e, (x) => {
+      const { kind } = x.type;
+      if (x.op === 'select' && (kind === 'struct' || kind === 'array')) found = true;
+    }),
+  );
+  return found;
 }
 
 class InPlaceHoister {
@@ -114,6 +127,10 @@ class InPlaceHoister {
 
   private value(e: Expr, out: Stmt[]): Expr {
     if (!this.holds(e)) return e;
+    if (e.op === 'select' && this.rules.readsAfterItsCondition?.(e) === true) {
+      const cond = this.bind(this.value(e.cond, out), out);
+      return this.value({ ...e, cond }, out);
+    }
     if (this.isBranch(e)) return this.intoSlot(e, out);
     return this.inOrder(operandsOf(e, this.rules.effects), out);
   }
@@ -278,7 +295,28 @@ class InPlaceHoister {
     out.push({ ...s, arms: lowered, elseBody: rest && this.list(rest) });
   }
 
-  private loop(s: ForStmt, out: Stmt[]): void {
+  private holdsIn(s: Stmt): boolean {
+    let found = false;
+    eachStmtExpr(s, (e) => {
+      if (this.holds(e)) found = true;
+    });
+    return found;
+  }
+
+  private withPlainHeader(s: ForStmt, out: Stmt[]): ForStmt {
+    const before = this.holdsIn(s.init) ? this.list([s.init]) : [s.init];
+    const init = before.pop()!;
+    out.push(...before);
+    if (!this.holdsIn(s.update)) return { ...s, init };
+    const step = (): Stmt[] => this.list([s.update]);
+    out.push(init);
+    const body = withStep(s.body, step, step);
+    return { ...countingLoop(this.rules.freshName(), s.cond, body), span: s.span };
+  }
+
+  private loop(written: ForStmt, out: Stmt[]): void {
+    const isPlain = !holdsComposite(written.init) && !holdsComposite(written.update);
+    const s = isPlain ? written : this.withPlainHeader(written, out);
     const body = this.list(s.body);
     const cond = this.holds(s.cond) ? this.steadyPartsBefore(s, out) : s.cond;
     if (!this.holds(cond)) {

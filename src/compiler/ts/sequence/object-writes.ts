@@ -349,6 +349,7 @@ export class ObjectWrites {
     caller: FuncDecl,
     waiting: ReadonlyMap<string, readonly Stmt[]>,
     isHidden = false,
+    run: readonly Stmt[] = [],
   ): ObjectFate {
     const scope = this.scopeOf(caller);
     const place = isHidden ? hiddenPlaceOf(object) : scope.placeOf(object);
@@ -356,6 +357,7 @@ export class ObjectWrites {
     const walk = new Walk(this.settled(), this.byName, scope, waiting);
     const replacedHere: Replaced = new Map();
     for (const e of later) walk.expr(e, replacedHere);
+    walk.body(run, replacedHere);
     let changed = false;
     let replaced = false;
     for (const w of walk.writes.values()) {
