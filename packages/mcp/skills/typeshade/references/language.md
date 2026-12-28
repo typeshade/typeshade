@@ -616,7 +616,10 @@ The selected size determines shared-array lengths and CPU builtins too; the call
   return it (`function pick(c: bool): (a: f32) => f32`), put it in a fixed-size array or in a
   field, and call it. A call of a function value is a branch on a tag the compiler keeps. An
   arrow that reads a local captures it. A method value (`ap(c.m, x)`) and an arrow called in
-  place work too. `===` between two function values is `TS8002`: compare a field they share.
+  place work too. `===` and `!==` between two function values tell whether they are one function,
+  whatever constant or copy holds it (0221); two functions with equal bodies are not. A comparison
+  where both sides may hold a function that a body makes, or a method read from an object, is
+  `TS8002`.
   A function value in a binding (`TS8002`) or an entry's parameter (`TS8020`) is refused: branch
   on a `u32` the host passes. An exported function that takes one is not callable from host code.
   A module constant and a static field that nothing writes hold a function too
