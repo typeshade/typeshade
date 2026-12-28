@@ -35,7 +35,6 @@ import { reportMisplacedDirective } from './source-file/misplaced-directive.js';
 import { settleModule } from './settle-module.js';
 import { settleLargeZeros } from './large-zero/settle.js';
 import { kernelLoopDiagnostics } from './kernel-loops.js';
-import { dropLostWritesOnError } from './lost-writes.js';
 import { arrayLimitDiagnostics } from './array-limits/module-check.js';
 import { directiveStatementOf, USE_TYPESHADE } from './directive-statement.js';
 import { hasUseTypeshadeDirective } from './directive.js';
@@ -62,7 +61,12 @@ import { closeExpressionTable, openExpressionTable, recordAbstractConstTable } f
 import { orderedStructDecls, typesOfFunctions, usedOptionalDecls } from './optional.js';
 import { helpersCalledBy } from './optional/helpers.js';
 import { TS_CODES } from './codes.js';
-import { backendDiagnostic, makeDiagnostic, syntaxDiagnostics } from './diagnostic.js';
+import {
+  backendDiagnostic,
+  dropWarningsBesideErrors,
+  makeDiagnostic,
+  syntaxDiagnostics,
+} from './diagnostic.js';
 import { collectEnables } from './enables.js';
 import { linkedCompileOf, noteLinkedCompile } from './source-file/linked-compiles.js';
 import { needsLink } from './source-file/needs-link.js';
@@ -188,7 +192,7 @@ function compileUnit(unit: SourceUnit, options: ProgramOptions): HostedCompile {
 function compileParsed(parsed: ParsedSource, options: ProgramOptions): HostedCompile {
   beginSourceRun(parsed.sourceFile, options);
   const compiled = withWrittenStructs(() => compileOneSource(parsed, options));
-  dropLostWritesOnError(compiled.result.diagnostics as TsCompilerDiagnostic[]);
+  dropWarningsBesideErrors(compiled.result.diagnostics as TsCompilerDiagnostic[]);
   giveHostNames(compiled, parsed);
   endSourceRun(parsed.sourceFile, compiled.result);
   return { ...compiled, hostName: parsed.hostName, sourceFile: parsed.sourceFile };

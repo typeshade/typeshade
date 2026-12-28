@@ -36,6 +36,7 @@ import {
 } from 'typescript/ast/is';
 import { fileRunTable } from '../source-file/run-state.js';
 import { ownLists } from './own-lists.js';
+import { isPlainName } from './plain-name.js';
 import { rootOf, skipParens } from './paths.js';
 
 export const AN_ELEMENT = '[]';
@@ -45,6 +46,7 @@ export interface Stores {
   readonly names: ReadonlySet<string>;
   readonly absent: ReadonlySet<string>;
   readonly cleared: ReadonlySet<string>;
+  readonly emptied: ReadonlySet<string>;
   readonly locals: ReadonlySet<string>;
   readonly inside: ReadonlySet<string>;
 }
@@ -53,6 +55,7 @@ interface Scan {
   readonly names: Set<string>;
   readonly absent: Set<string>;
   readonly cleared: Set<string>;
+  readonly emptied: Set<string>;
   readonly locals: Set<string>;
   readonly runs: Set<string>;
   runsAny: boolean;
@@ -124,6 +127,7 @@ const emptyScan = (): Scan => ({
   names: new Set(),
   absent: new Set(),
   cleared: new Set(),
+  emptied: new Set(),
   locals: new Set(),
   runs: new Set(),
   runsAny: false,
@@ -254,17 +258,27 @@ function scan(root: Node, index: Index): Scan {
     if (isPropertyAccessExpression(x)) out.inside.add(x.name.text);
     else if (isElementAccessExpression(x)) writesElementOf(x.expression);
   };
+  const stores = (
+    absent: Set<string>,
+    name: string,
+    place: string,
+    value: Expression | undefined,
+  ): void => {
+    if (value !== undefined && !mayBeAbsent(value, index)) return;
+    absent.add(name);
+    if (value === undefined || !isPlainName(value)) out.emptied.add(place);
+  };
   const target = (e: Expression, value: Expression | undefined): void => {
     const x = unwrapped(e);
     if (isPropertyAccessExpression(x)) {
       if (constructs && x.expression.kind === SyntaxKind.ThisKeyword) return;
       out.names.add(x.name.text);
       writesInside(x);
-      if (value === undefined || mayBeAbsent(value, index)) out.absent.add(x.name.text);
+      stores(out.absent, x.name.text, `.${x.name.text}`, value);
     } else if (isIdentifier(x)) {
       out.names.add(x.text);
       out.locals.add(x.text);
-      if (value === undefined || mayBeAbsent(value, index)) out.cleared.add(x.text);
+      stores(out.cleared, x.text, x.text, value);
     } else if (isElementAccessExpression(x)) writesInside(x);
     else if (isArrayLiteralExpression(x) || isObjectLiteralExpression(x)) everyTargetIn(x);
   };
@@ -326,6 +340,7 @@ function storesOf(root: Node, index: Index): Stores {
   const names = new Set<string>();
   const absent = new Set<string>();
   const cleared = new Set<string>();
+  const emptied = new Set<string>();
   const locals = new Set<string>();
   const seen = new Set<string>();
   const queue: string[] = [];
@@ -334,6 +349,7 @@ function storesOf(root: Node, index: Index): Stores {
     for (const n of found.names) names.add(n);
     for (const n of found.absent) absent.add(n);
     for (const n of found.cleared) cleared.add(n);
+    for (const n of found.emptied) emptied.add(n);
     for (const n of found.locals) locals.add(n);
     for (const n of found.inside) inside.add(n);
     for (const name of found.runsAny ? index.bodies.keys() : found.runs)
@@ -344,7 +360,7 @@ function storesOf(root: Node, index: Index): Stores {
   };
   add(scan(root, index));
   for (let name = queue.pop(); name !== undefined; name = queue.pop()) add(scanOf(name, index));
-  return { names, absent, cleared, locals, inside };
+  return { names, absent, cleared, emptied, locals, inside };
 }
 
 function scanOf(name: string, index: Index): Scan {
@@ -356,6 +372,7 @@ function scanOf(name: string, index: Index): Scan {
       for (const n of found.names) whole.names.add(n);
       for (const n of found.absent) whole.absent.add(n);
       for (const n of found.cleared) whole.cleared.add(n);
+      for (const n of found.emptied) whole.emptied.add(n);
       for (const n of found.locals) whole.locals.add(n);
       for (const n of found.runs) whole.runs.add(n);
       whole.runsAny ||= found.runsAny;

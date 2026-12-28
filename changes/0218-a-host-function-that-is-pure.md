@@ -356,8 +356,8 @@ Deviations from the text above.
    `vertex` and `invariant` do the same. Open.
 5. **`@pure` on a field of an interface is a syntax error**, not `TS8028`. Open.
 6. **Surface §54 still says that a `?:` of a scalar or a vector is always `select`.** With a marked call in an arm it is
-   an `if`, as §79 says. This proposal does not declare §54, so the sentence is not changed here. Open: a documentation
-   pull request of its own corrects it.
+   an `if`, as §79 says. This proposal does not declare §54, so #3288 left the sentence. Closed: a documentation pull
+   request of its own corrected it.
 7. **A program can be `TS8052` only with the mark.** In `if (h(k) > 0.) { if (q.x > 0.) { return …; } r += q.x; }`
    with `r = dpdx(r)` after it, `k` a uniform, the unmarked call gets a `let` of its own and the program compiles.
    The marked program is refused. The refusal gives no wrong text. Open.

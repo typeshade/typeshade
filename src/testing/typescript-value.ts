@@ -48,8 +48,9 @@ export function takesAsTypeScript(
   fn: string,
   args: readonly number[],
   want: number,
+  allowedWarnings: readonly string[] = [],
 ): BothHalves {
-  const halves = bothTake(source, { allowedWarnings: [NO_LIBRARY_WARNING] });
+  const halves = bothTake(source, { allowedWarnings: [NO_LIBRARY_WARNING, ...allowedWarnings] });
   const host = typescriptValue(source, fn, args);
   if (!Object.is(host, want)) throw new Error(`TypeScript gives ${host}, not ${want}`);
   for (const level of LEVELS) {
@@ -65,7 +66,11 @@ export function takesAsTypeScript(
   return halves;
 }
 
-export function agreesWithTypeScript(body: string, before = ''): BothHalves {
+export function agreesWithTypeScript(
+  body: string,
+  before = '',
+  allowedWarnings: readonly string[] = [],
+): BothHalves {
   const source = fragmentProgram(body, before);
-  return takesAsTypeScript(source, 'f', [], typescriptValue(source));
+  return takesAsTypeScript(source, 'f', [], typescriptValue(source), allowedWarnings);
 }

@@ -14,8 +14,9 @@ import {
   isObjectLiteralExpression,
 } from 'typescript/ast/is';
 import { fileRunTable } from '../source-file/run-state.js';
-import { takesAbsent, type NarrowingOf } from './absent-sources.js';
+import { clearingTaken, takesAbsent, type NarrowingOf } from './absent-sources.js';
 import { skipParens } from './paths.js';
+import { assigned, type Narrowing, type Tracked } from './state.js';
 
 const tables = fileRunTable<ReadonlySet<string>>();
 
@@ -47,9 +48,25 @@ export function isListTarget(
   return names.has(isIdentifier(place) ? place.text : place.name.text);
 }
 
+const exceptListTargets =
+  (sourceFile: SourceFile, narrowingOf: NarrowingOf): NarrowingOf =>
+  (id) =>
+    isListTarget(id, sourceFile) ? undefined : narrowingOf(id);
+
 export const takesCleared = (
   value: Expression,
   sourceFile: SourceFile,
   narrowingOf: NarrowingOf,
-): boolean =>
-  takesAbsent(value, (id) => (isListTarget(id, sourceFile) ? undefined : narrowingOf(id)));
+): boolean => takesAbsent(value, exceptListTargets(sourceFile, narrowingOf));
+
+export function narrowingTaken(
+  value: Expression,
+  into: Tracked | null,
+  sourceFile: SourceFile,
+  narrowingOf: NarrowingOf,
+): Narrowing {
+  const from = clearingTaken(value, exceptListTargets(sourceFile, narrowingOf));
+  const copied =
+    from === undefined || into === null ? undefined : { of: into, by: from.by, isCopied: true };
+  return assigned(value, takesCleared(value, sourceFile, narrowingOf), copied);
+}
