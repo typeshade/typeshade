@@ -112,6 +112,18 @@ describe('a return under an unknown value does not hide a later non-uniform one'
     },
   );
 
+  it('takes workgroupUniformLoad after a return under an unknown value alone', () => {
+    bothTake(compute('if (h(1.) > 0.) { return; }\nconst v = workgroupUniformLoad(w);'));
+  });
+
+  it('gives a sample the gradients that it computes before the first return', () => {
+    const text = entryOf(
+      fragment(`${early('h(1.) > 0.')}\n${late}\nreturn textureSample(t, sm, q);`),
+    );
+    expect(text).toContain('textureSampleGrad(');
+    expect(text).not.toContain('textureSample(');
+  });
+
   it('names the non-uniform return for a barrier', () => {
     bothRefuse(
       compute(`${returns('done(g)')}workgroupBarrier();`),

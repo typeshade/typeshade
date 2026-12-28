@@ -189,10 +189,10 @@ export function walkFunction(
           const root = targetRoot(s.target);
           if (root !== undefined) {
             const v = classify(cx, cur.env, s.expr);
-            const under: Known = { at: cur.at, why: cur.why };
+            const around: Known = { at: cur.at, why: cur.why };
             const whole = targetIndices(s.target).reduce(
               (acc, i) => joinKnown(acc, classify(cx, cur.env, i)),
-              joinKnown(v, under),
+              joinKnown(v, around),
             );
             const old =
               s.s === 'assign' && s.target.op === 'varref' ? undefined : before.env.get(root);
