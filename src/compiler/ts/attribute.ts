@@ -43,3 +43,10 @@ export const hasInvariantAttribute = (attributes: readonly Attribute[]): boolean
       attributeNameOf(attribute) === 'invariant' &&
       attributeCallArgumentsOf(attribute) === undefined,
   );
+
+export const ATTRIBUTE_TYPES: Readonly<Record<string, number>> = {
+  builtin: 1,
+  location: 1,
+  inout: 0,
+  out: 0,
+};

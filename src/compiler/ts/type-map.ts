@@ -55,7 +55,8 @@ import {
   isUnionTypeNode,
 } from 'typescript/ast/is';
 import { numericRecordValues } from './type-map/numeric-record-values.js';
-import { ATTRIBUTE_TYPES, attributeArgumentsOf, builtinNameOf } from './attribute-types.js';
+import { ATTRIBUTE_TYPES } from './attribute.js';
+import { attributeArgumentsOf, builtinNameOf } from './attribute-types.js';
 import { type ShaderType } from '../../core/ir/types.js';
 import { mapAtomic } from './type-map/atomic.js';
 import { WGSL_BUILTIN_TYPES, type FixedTypeBuiltinName } from '../../core/sot.js';
@@ -74,8 +75,7 @@ import {
   textureDepthMultisampled2dT,
 } from '../../core/ir/types.js';
 import { mapStorageTexture } from './type-map/storage-texture.js';
-import type { TsCompilerDiagnostic } from './diagnostic.js';
-import { makeDiagnostic } from './diagnostic.js';
+import { makeDiagnostic, type TsCompilerDiagnostic } from './diagnostic.js';
 import {
   dottedTypeName,
   isKeywordTypeSyntax,
