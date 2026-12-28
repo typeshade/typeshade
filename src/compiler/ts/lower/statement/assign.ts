@@ -3,7 +3,9 @@ import { noteStoredType } from '../../use-inference.js';
 import { noteAssignedTag } from '../../union/assigned.js';
 import { declaredWithoutType } from '../../abstract-const.js';
 import { assignedReadings } from '../../abstract-const/assigned-readings.js';
-import { logicalTypeKey as typeKey } from '../../optional.js';
+import { logicalTypeKey as typeKey, optionalInner } from '../../optional.js';
+import { keepsAbsent } from '../../binding-model.js';
+import { refusesKeptValue } from './kept-absent.js';
 import type { ArrayLiteralExpression, Expression, SourceFile } from 'typescript/ast';
 import {
   isBinaryExpression,
@@ -171,6 +173,10 @@ export function lowerAssign(
   const want = target?.type ?? (accessor as AccessorTarget).type;
   const inner = isParenthesizedExpression(left) ? left.expression : left;
   const bound = isIdentifier(inner) ? scope.resolve(inner.text) : undefined;
+  if (bound !== undefined && keepsAbsent(bound)) {
+    const type = optionalInner(want)!;
+    if (refusesKeptValue(right, type, sourceFile, scope, diagnostics)) return undefined;
+  }
   const stated =
     bound === undefined ||
     (bound.inferred === undefined &&

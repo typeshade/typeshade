@@ -3,7 +3,7 @@ import { mapChildren } from '../ir/visit.js';
 import { eachBlockStmt as eachBodyStmt } from './opt/sroa/blocks.js';
 import { adoptTemp } from './inline-small-rename.js';
 import { exprHasEffect, fnWrites, type FnWrites } from './effects.js';
-import { bodyHasRaw } from './opt/expr-utils.js';
+import { inlineFacts, type InlineFacts } from './inline-small-facts.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
 import { familyIndices, nextFamilyIndex, type IndexCounter } from './fresh-names.js';
 import {
@@ -14,7 +14,6 @@ import {
   planOf,
   shadows,
   sensitiveFns,
-  countSites,
   type Plan,
 } from './inline-small-plan.js';
 import { mapExpr } from './opt/ir-transform.js';
@@ -198,7 +197,7 @@ function rewriteExpr(r: Rewriter, e: Expr, cond: boolean, lifted: Stmt[] | undef
   return res.result;
 }
 
-function rewriteBlock(r: Rewriter, body: readonly Stmt[]): Stmt[] {
+export function rewriteBlock(r: Rewriter, body: readonly Stmt[]): Stmt[] {
   const out: Stmt[] = [];
   for (const s of body) {
     const lifted: Stmt[] = [];
@@ -248,17 +247,25 @@ function rewriteBlock(r: Rewriter, body: readonly Stmt[]): Stmt[] {
   return out;
 }
 
-function inlineOne(m: ModuleDecl, plan: Plan, writes: FnWrites, counter: IndexCounter): ModuleDecl {
+function inlineOne(
+  m: ModuleDecl,
+  facts: InlineFacts,
+  plan: Plan,
+  writes: FnWrites,
+  counter: IndexCounter,
+): ModuleDecl {
   const r: Rewriter = { plan, writes, counter, changed: false };
+  const { name } = plan.fn;
   const funcs = m.funcs.map((f) =>
-    f === plan.fn || shadows(plan, f) ? f : { ...f, body: rewriteBlock(r, f.body) },
+    f === plan.fn || shadows(plan, f)
+      ? f
+      : facts.sites(f).has(name)
+        ? { ...f, body: rewriteBlock(r, f.body) }
+        : facts.copy(f),
   );
   if (!r.changed) return m;
-  const stillCalled = countSites(
-    funcs.filter((f) => f.name !== plan.fn.name),
-    plan.fn.name,
-  );
-  return { ...m, funcs: stillCalled > 0 ? funcs : funcs.filter((f) => f.name !== plan.fn.name) };
+  const stillCalled = funcs.some((f) => f.name !== name && facts.sites(f).has(name));
+  return { ...m, funcs: stillCalled ? funcs : funcs.filter((f) => f.name !== name) };
 }
 
 const INLINE_FAMILY = /^_i(\d+)(?:_|[adr])/;
@@ -274,12 +281,17 @@ function tempCounterOf(m: ModuleDecl): IndexCounter {
   return { n: next, used: familyIndices(INLINE_FAMILY, declaredNames(m)) };
 }
 
-function planNext(m: ModuleDecl, tried: ReadonlySet<string>, writes: FnWrites): Plan | undefined {
-  const sensitive = sensitiveFns(m);
+function planNext(
+  m: ModuleDecl,
+  facts: InlineFacts,
+  tried: ReadonlySet<string>,
+  writes: FnWrites,
+): Plan | undefined {
+  const sensitive = sensitiveFns(m, facts);
   for (const f of m.funcs) {
     if (tried.has(f.name)) continue;
-    const raw = planOf(f, m.funcs, writes, sensitive);
-    const plan = raw && settledPlan(raw, m, writes, sensitive);
+    const raw = planOf(f, m.funcs, facts, writes, sensitive);
+    const plan = raw && settledPlan(raw, m, facts, writes, sensitive);
     if (plan !== undefined) return plan;
   }
   return undefined;
@@ -288,15 +300,16 @@ function planNext(m: ModuleDecl, tried: ReadonlySet<string>, writes: FnWrites): 
 export type InlineStep = (before: ModuleDecl, after: ModuleDecl, callee: FuncDecl) => void;
 
 export function inlineSmall(m: ModuleDecl, onStep?: InlineStep): ModuleDecl {
-  if (!m.funcs.some(isEntry) || m.funcs.some((f) => bodyHasRaw(f.body))) return m;
+  const facts = inlineFacts();
+  if (!m.funcs.some(isEntry) || m.funcs.some(facts.raw)) return m;
   const tried = new Set<string>();
   const counter = tempCounterOf(m);
   for (;;) {
-    const writes = fnWrites(m);
-    const plan = planNext(m, tried, writes);
+    const writes = fnWrites(m, facts.writes);
+    const plan = planNext(m, facts, tried, writes);
     if (plan === undefined) return m;
     tried.add(plan.fn.name);
-    const next = inlineOne(m, plan, writes, counter);
+    const next = inlineOne(m, facts, plan, writes, counter);
     onStep?.(m, next, plan.fn);
     m = next;
   }

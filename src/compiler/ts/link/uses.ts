@@ -1,11 +1,16 @@
 import type { Identifier, Node, Statement } from 'typescript/ast';
 import {
+  isClassLikeDeclaration,
   isExportDeclaration,
+  isExpressionWithTypeArguments,
+  isHeritageClause,
   isImportDeclaration,
   isImportEqualsDeclaration,
   isPropertyAccessExpression,
   isQualifiedName,
+  isTypeReferenceNode,
 } from 'typescript/ast/is';
+import { SyntaxKind } from 'typescript/ast';
 import { SymbolFlags } from 'typescript/sync';
 import type { Symbol } from 'typescript/sync';
 import { TS_CODES } from '../codes.js';
@@ -23,7 +28,7 @@ import type { LinkSymbols } from './link-symbols.js';
 import type { PlainUses } from './plain-uses.js';
 import { attributeRefusesAlone, readsValue, typeOnlyRefusal } from './type-only.js';
 import type { ProgramFile, SilencedUse, Unit } from './types.js';
-import type { Units } from './units.js';
+import type { NameSpace, Units } from './units.js';
 
 export interface Use {
   readonly id: Identifier;
@@ -62,6 +67,16 @@ export interface UseInputs {
   readonly diagnostics: TsCompilerDiagnostic[];
   readonly silenced: SilencedUse[];
   readonly plain: PlainUses;
+}
+
+function spaceOf(name: Node): NameSpace {
+  const at = name.parent;
+  if (isTypeReferenceNode(at)) return 'type';
+  if (!isExpressionWithTypeArguments(at) || !isHeritageClause(at.parent)) return 'value';
+  const { parent: clause } = at;
+  const isBaseClass =
+    clause.token === SyntaxKind.ExtendsKeyword && isClassLikeDeclaration(clause.parent);
+  return isBaseClass ? 'value' : 'type';
 }
 
 export function silenceUse(
@@ -157,7 +172,7 @@ export function collectUses(inputs: UseInputs): UseTable {
                 : undefined;
           const topOf = (found: Symbol | undefined) => {
             const target = found && symbols.resolveAlias(found);
-            return target && units.topNameOf(target);
+            return target && units.topNameOf(target, spaceOf(p));
           };
           const top =
             member &&
@@ -180,7 +195,7 @@ export function collectUses(inputs: UseInputs): UseTable {
           from?.refs.add(top.unit);
           continue;
         }
-        const top = units.topNameOf(symbol);
+        const top = units.topNameOf(symbol, spaceOf(id));
         if (sizeThatNames(id) !== undefined)
           for (const u of units.unitsOf(symbol)) from?.refs.add(u);
         if (top !== undefined) {

@@ -8,14 +8,14 @@ import {
 } from './bindings.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { SyntaxKind } from 'typescript/ast';
-import type { BinaryExpression, Identifier, Node, SourceFile } from 'typescript/ast';
+import type { BinaryExpression, Expression, Identifier, SourceFile } from 'typescript/ast';
 import {
-  isBinaryExpression,
   isElementAccessExpression,
-  isParenthesizedExpression,
+  isIdentifier,
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
+import { keepsAbsent } from '../../binding-model.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, refusesWrite, writeRules, type LoweringScope } from '../../context.js';
@@ -25,18 +25,26 @@ import {
   presentOf,
   isOptional,
   notOf,
+  optionalHolding,
   optionalInner,
   optionalT,
   presentFlagOf,
   valueOf,
 } from '../../optional.js';
 import { intElemOf, wrapInt } from '../../../../core/passes/opt/expr-utils.js';
+import { isObjectType } from '../../new-object.js';
 import { foldConstNumber } from '../../loop-bound/fold-const.js';
 import { retargetIntLitCtx } from '../../lit-coerce.js';
+import { peeking } from '../peek.js';
+import { clearedLocalOf, dropsTheStateOfRight, takesTheChoice, valueAlone } from './kept-read.js';
+import { absenceTaken } from './absence-taken.js';
+import { isAskedAsItIs, mayTakeAbsent } from './asks.js';
 import { refuseReadonlyWrite } from '../class-access.js';
-import { refuseWrittenChoice } from './written-choice.js';
+import { isReplacedLater, refuseWrittenChoice } from './written-choice.js';
 import { pushDiag } from './diagnostic.js';
 import { anOf } from './sentences.js';
+import { lowerUnionNullish } from '../../union/nullish.js';
+import { underAssertions } from '../../narrowing/absent-sources.js';
 import { bindIndexes } from '../statement/bind-indexes.js';
 import {
   lowerOptionalOperand,
@@ -65,17 +73,8 @@ function valueIn(value: Expr, type: ShaderType, scope: LoweringScope): Expr | un
   return whole === known ? { op: 'lit', type, value: whole } : undefined;
 }
 
-function takesTheState(node: BinaryExpression, contextual: ShaderType | undefined): boolean {
-  if (optionalInner(contextual) !== undefined) return true;
-  let at: Node = node;
-  while (isParenthesizedExpression(at.parent)) at = at.parent;
-  const up = at.parent;
-  return (
-    isBinaryExpression(up) &&
-    up.operatorToken.kind === SyntaxKind.QuestionQuestionToken &&
-    up.left === at
-  );
-}
+const takesTheState = (node: BinaryExpression, contextual: ShaderType | undefined): boolean =>
+  optionalInner(contextual) !== undefined || isAskedAsItIs(node);
 
 function lowerRight(
   node: BinaryExpression,
@@ -89,10 +88,11 @@ function lowerRight(
   const name = optionalBindingOf(right, scope);
   if (
     name !== undefined &&
+    !keepsAbsent(name) &&
     narrowedStateOf(sourceFile, skipParens(right) as Identifier, name.type) !== 'present'
   )
     return rawRead(name);
-  if (isMemberPath(right)) {
+  if (isMemberPath(right) || name !== undefined) {
     const read = scope.lower.expression(right, sourceFile, scope, diagnostics);
     if (read === undefined || !takesTheState(node, contextual)) return read;
     return staleField(read, right, sourceFile) ?? read;
@@ -103,9 +103,18 @@ function lowerRight(
       ? optionalT(inner, literal)
       : optionalInner(contextual) !== undefined
         ? contextual
-        : inner;
+        : isAskedAsItIs(node) && mayTakeAbsent(right, sourceFile)
+          ? optionalT(inner, absenceTaken([right], sourceFile, scope))
+          : inner;
   return scope.lower.expression(right, sourceFile, scope, diagnostics, context);
 }
+
+const isNamedPlace = (node: Expression): boolean => {
+  let place = underAssertions(node);
+  while (isPropertyAccessExpression(place) && place.questionDotToken === undefined)
+    place = underAssertions(place.expression);
+  return isIdentifier(place) || place.kind === SyntaxKind.ThisKeyword;
+};
 
 const presentValueOf = (e: Expr): Expr =>
   e.op === 'construct' && isOptional(e.type) && e.args[1]!.op === 'lit' && e.args[1]!.value === true
@@ -173,7 +182,32 @@ export function lowerNullish(
 ): Expr | undefined {
   const read = lowerOptionalOperand(node.left, sourceFile, scope, diagnostics);
   if (read === undefined) return undefined;
+  const chosen = lowerUnionNullish(
+    node,
+    read,
+    contextual,
+    sourceFile,
+    scope,
+    diagnostics,
+    (left, right) => refuseTwoTypes(node, left, right, sourceFile, diagnostics),
+  );
+  if (chosen !== 'not-a-union') return chosen;
   const stale = staleField(read, node.left, sourceFile);
+  const offeredBy = (inner: ShaderType): ShaderType | undefined =>
+    peeking(scope, (unsaid) => {
+      const right = lowerRight(node, inner, contextual, sourceFile, scope, unsaid);
+      return unsaid.some((d) => d.category === 'error') ? undefined : right?.type;
+    });
+  const local = clearedLocalOf(node.left, sourceFile, scope);
+  const type = optionalInner(read.type) ?? read.type;
+  if (
+    local !== undefined &&
+    (dropsTheStateOfRight(node, local, contextual, sourceFile, scope) ||
+      !takesTheChoice(node, contextual, offeredBy(type), scope))
+  ) {
+    const alone = valueAlone(local, sourceFile, scope);
+    if (alone !== undefined) return alone;
+  }
   const holder = isNumberOrBool(read.type)
     ? (narrowedScalarField(read, node.left) ?? stale)
     : undefined;
@@ -188,9 +222,15 @@ export function lowerNullish(
       scope,
       diagnostics,
     );
-  if (stale !== undefined && refuseWrittenChoice(node, read.type, sourceFile, scope, diagnostics))
-    return undefined;
-  const left = stale ?? read;
+  const given = optionalInner(read.type) ?? read.type;
+  const isCleared = stale !== undefined;
+  const reread =
+    stale ?? (isReplacedLater(node, given, sourceFile, scope) ? optionalHolding(read) : undefined);
+  const left = reread ?? read;
+  if (isOptional(left.type) && isNamedPlace(node.left) && (isCleared || isObjectType(given))) {
+    if (refuseWrittenChoice(node, given, isCleared, sourceFile, scope, diagnostics))
+      return undefined;
+  }
   const inner = optionalInner(left.type);
   if (inner === undefined) {
     scope.withoutTrace(() => scope.lower.expression(node.right, sourceFile, scope, [], left.type));
@@ -202,7 +242,7 @@ export function lowerNullish(
   let right = lowerRight(node, inner, contextual, sourceFile, scope, diagnostics);
   const rightSetup = scope.takeHoisted(rightMark);
   if (right === undefined) return undefined;
-  if (stale !== undefined) right = presentValueOf(right);
+  if (reread !== undefined) right = presentValueOf(right);
   right = retargetIntLitCtx(right, node.right, inner);
   if (typeKey(right.type) === typeKey(inner)) {
     return scope.selectWithSetup(node, presentFlagOf(v), valueOf(v, inner), right, [], rightSetup);

@@ -9,6 +9,7 @@ import type { DeclaredSymbol } from '../symbols.js';
 import {
   abstractConstTableOf,
   recordAbstractConstTable,
+  mapInferredReturns,
   mapLoweredExpressions,
   mapResultCopies,
   resetResultCopies,
@@ -26,6 +27,7 @@ import { UNKNOWN_NAME_CODES } from './unknown-name-codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { remapSpans } from './remap-spans.js';
 import { allInlinedScopes, allScopedNames } from '../../../core/ir/scoped-names.js';
+import { insertedBy } from '../type-map/library-scope.js';
 import { linkedProjectionOf } from './linked-projections.js';
 import { withoutHiddenCastsOfFile } from './linked-hidden-casts.js';
 import { placedObjectDiagnostic, repeatsPlacedObject } from './placed-object.js';
@@ -44,6 +46,11 @@ export function compileLinked(
   const linked = linkProgram(
     [{ fileName: parsed.hostName, text: entry.text }, ...(options.roots ?? [])],
     hooks,
+    insertedBy(
+      parsed.hostName,
+      { starts: options.projection?.starts ?? [], lengths: options.projection?.lengths ?? [] },
+      projectedReaderOf(options.readDocument),
+    ),
   );
   diagnostics.push(...linked.diagnostics);
   const empty: ProgramCompile['result'] = {
@@ -89,6 +96,10 @@ function compileLinkedText(
   const origin: LinkedOrigin = {
     sourceFile,
     files: linked.files.map((f) => f.name),
+    line: (start) => {
+      const m = linked.map(start, start + 1);
+      return m?.file.sourceFile.getLineAndCharacterOfPosition(m.start).line;
+    },
     placed: (name) => linked.placed.get(name)?.read,
     unbound: (start, end) => {
       const m = linked.map(start, end);
@@ -212,7 +223,12 @@ function compileLinkedText(
     const at = inEntry(sym.start, sym.length);
     if (at === undefined) continue;
     const written = entry.text.slice(at.start, at.start + at.length);
-    symbols.push({ ...sym, ...at, name: /^[A-Za-z_]\w*$/.test(written) ? written : sym.name });
+    const isWhole = sourceFile.text.slice(sym.start, sym.start + sym.length) === sym.name;
+    symbols.push({
+      ...sym,
+      ...at,
+      name: isWhole && /^[A-Za-z_]\w*$/.test(written) ? written : sym.name,
+    });
   }
   const expressions = mapLoweredExpressions(sourceFile, entry, inner.expressions, inEntry);
   const table = abstractConstTableOf(sourceFile);
@@ -231,7 +247,9 @@ function compileLinkedText(
     });
   }
   resetResultCopies(entry);
-  mapResultCopies(sourceFile, entry, (offset) => inEntry(offset, 1)?.start);
+  const startInEntry = (offset: number): number | undefined => inEntry(offset, 1)?.start;
+  mapResultCopies(sourceFile, entry, startInEntry);
+  mapInferredReturns(sourceFile, entry, startInEntry);
   const externs = carryDroppedHosts(inner.externs, linked.hostNames);
   const result: ProgramCompile['result'] = {
     ...inner,

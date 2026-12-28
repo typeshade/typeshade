@@ -28,6 +28,7 @@ export {
   presentFlagOf,
   notOf,
   optionalHolding,
+  withoutItsState,
 } from './optional/values.js';
 export type { StructLookup } from './optional/values.js';
 export {

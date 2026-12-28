@@ -38,6 +38,15 @@ const NOT_NEEDED_TO_DRAW = [
   'runtime/resource.ts',
 ];
 
+const NOT_NEEDED_WITH_THE_PLUGIN = [
+  'core/gl-fence.ts',
+  'core/resident.ts',
+  'core/resident/kind-decision.ts',
+  'runtime/device/buffer-store.ts',
+  'runtime/device/pooled.ts',
+  'runtime/program/resident-binding.ts',
+];
+
 interface Chunk {
   readonly type: string;
   readonly fileName: string;
@@ -49,7 +58,7 @@ interface Chunk {
 
 describe.each([
   ['without the plugin', [], 160_000],
-  ['with the plugin (change 0220)', [typeshade()], 134_000],
+  ['with the plugin (change 0220)', [typeshade()], 117_000],
 ])('the first load of a page that opens a device and draws (#2877), %s', (_how, plugins, most) => {
   let dir: string;
   let eager: readonly string[];
@@ -106,11 +115,17 @@ describe.each([
   });
 
   it('names only modules that exist under src/', () => {
-    expect(NOT_NEEDED_TO_DRAW.filter((m) => !existsSync(join(SRC, m)))).toEqual([]);
+    const named = [...NOT_NEEDED_TO_DRAW, ...NOT_NEEDED_WITH_THE_PLUGIN];
+    expect(named.filter((m) => !existsSync(join(SRC, m)))).toEqual([]);
   });
 
   it('holds no module that a draw does not need', () => {
     expect(eager.filter((m) => NOT_NEEDED_TO_DRAW.includes(m))).toEqual([]);
+  });
+
+  it('holds no code of a Buffer where no file of the page names one', () => {
+    const held = eager.filter((m) => NOT_NEEDED_WITH_THE_PLUGIN.includes(m));
+    expect(held.length === 0).toBe(plugins.length > 0);
   });
 
   it('keeps the parts of a first use in chunks that load later', () => {

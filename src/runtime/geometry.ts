@@ -3,7 +3,7 @@ import type { Buffer } from './resource.js';
 import type { f32, i32, u32 } from './host-types.js';
 import { at } from '../core/overrides.js';
 import { describe } from '../core/host-entry.js';
-import { residentState } from '../core/resident.js';
+import { residentState } from '../core/resident/registry.js';
 import type { RhiRenderPass } from '../rhi/rhi.js';
 import type { DrawSite } from './indirect-geometry.js';
 import { partFor } from './parts.js';
