@@ -56,7 +56,8 @@ import { CopiesInProgress } from './local-functions/copies-in-progress.js';
 import { recordModuleValues } from './local-functions/hidden-names.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
-import { kernelSourceNames } from '../kernel-loops.js';
+import { recordKernelNames } from './function/record-kernel-names.js';
+import { recordScopedNames } from './function/scoped-names.js';
 import {
   recordLocalFunction,
   recordNamespaceFunction,
@@ -157,7 +158,6 @@ import { namespaceFunctionsOf } from './function/namespace-functions.js';
 import { errorsOf } from './function/errors-of.js';
 import { lowerBody } from './function/body.js';
 import { shownParamName } from './function-signature/pattern-parameter.js';
-import { writtenModuleNames } from './function/written-module-names.js';
 import { checkReferenceAliases } from './references.js';
 import { resolvePendingShares } from './pending-shares.js';
 import { reportSharedObjects } from './function/shared-objects-report.js';
@@ -1768,12 +1768,9 @@ function fillFunctionBodyNow(
   }
   body = [...locals, ...body];
   (stub as { body: readonly Stmt[] }).body = body;
+  recordScopedNames(stub, node, scope, sourceFile, declaredParams);
   // Implements: Rule 8.22
-  if (stub.kernel === true)
-    kernelSourceNames.set(stub, {
-      locals: new Map(scope.sourceNames()),
-      ...writtenModuleNames(scope, sourceFile),
-    });
+  recordKernelNames(stub, scope, sourceFile);
   if (node.type === undefined) recordInferredReturn(sourceFile, node, stub.ret);
   if (hasNoWrittenResult(node, sourceFile) && stub.stage !== undefined) {
     settleInferredEntryResult(

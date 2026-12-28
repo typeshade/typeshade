@@ -4,6 +4,7 @@ import { relatedSitesOf, renamedDiagnostic, type TsCompilerDiagnostic } from '..
 import type { ProgramCompile } from './program-types.js';
 import { recordModuleFile } from '../../../core/host-module-file.js';
 import { rewriteSpans } from './rewrite-spans.js';
+import { allScopedNames } from '../../../core/ir/scoped-names.js';
 
 export function giveHostNamesToDiagnostics(
   diagnostics: TsCompilerDiagnostic[],
@@ -29,6 +30,7 @@ export function giveHostNames(compiled: ProgramCompile, parsed: ParsedSource): v
     [
       ...result.funcs,
       ...cycleMembers(result.funcs),
+      ...allScopedNames(result.funcs),
       ...result.consts,
       ...result.bindings,
       ...result.structs.map((s) => s.decl),

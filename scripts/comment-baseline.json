@@ -200,7 +200,6 @@
   "src/core/ir/not.test.ts": 8,
   "src/core/ir/notation.test.ts": 3,
   "src/core/ir/opt-barrier.test.ts": 6,
-  "src/core/ir/parameter-locals.ts": 2,
   "src/core/ir/phantom-key-struct.test.ts": 21,
   "src/core/ir/placeholder-stmt.test.ts": 23,
   "src/core/ir/portable.test.ts": 15,

@@ -25,6 +25,7 @@ import { withLinkedOrigin, type LinkedOrigin } from '../written-context.js';
 import { UNKNOWN_NAME_CODES } from './unknown-name-codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { remapSpans } from './remap-spans.js';
+import { allScopedNames } from '../../../core/ir/scoped-names.js';
 import { linkedProjectionOf } from './linked-projections.js';
 import { withoutHiddenCastsOfFile } from './linked-hidden-casts.js';
 import { placedObjectDiagnostic, repeatsPlacedObject } from './placed-object.js';
@@ -190,6 +191,7 @@ function compileLinkedText(
   remapSpans(linked, [
     ...inner.funcs,
     ...cycleMembers(inner.funcs),
+    ...allScopedNames(inner.funcs),
     ...inner.consts,
     ...inner.bindings,
     ...inner.structs.map((s) => s.decl),

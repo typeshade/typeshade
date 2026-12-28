@@ -169,6 +169,10 @@ readable snapshot of the frame. A session object drives it with `stepOver`, `ste
 line. A DAP server in the extension repository translates the protocol to that object and
 back.
 
+A frame shows a name of the source once, as the binding that is lexically visible at the
+statement (Rule 3.2). A hidden local and a local whose block has ended are not listed. A local
+that is in scope and not yet declared has no value.
+
 The stepping engine lives here and knows nothing about DAP; that is the same split
 `docs/language-service-api.md` §1 already made for the language service, for the same reason.
 
@@ -816,8 +820,9 @@ explicit-LOD read (`textureSampleLevel`) can be exact from the start.
 A DAP `evaluate` request and a Playground watch box both ask the same question: what is the
 value of this expression, here, now. The proposal reuses the front end rather than building a
 second evaluator: synthesise a `"use typeshade"` source that carries the module's own
-declarations plus one helper whose parameters are the frame's in-scope names with their
-recorded types and whose body returns the typed expression, compile it with `compileTsSource`,
+declarations plus one helper whose parameters are the names in scope at the frame's statement,
+under their source names and with their recorded types, where a local hides a binding of its
+name, and whose body returns the typed expression, compile it with `compileTsSource`,
 and evaluate that one function against the frame's environment.
 
 What that buys: the snippet is checked by the real compiler, so a type error in a watch is the

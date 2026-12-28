@@ -1,11 +1,13 @@
 // Implements: Rule 8.22 (docs/language-design.md; traced in reqs/).
 
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
+import type { ScopedName } from '../../../core/ir/scoped-names.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
 import { withRenamedTemps } from '../sequence/moved.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 import { movesPastItsOperands } from './kernel-order.js';
+import { inlinedScopedNames, renameScopedName } from './kernel-scoped-names.js';
 
 const WRITTEN_IN = new WeakSet<FuncDecl>();
 
@@ -46,6 +48,7 @@ export function inlineKernelMethods(
   params: readonly string[],
   gaps: KernelInlineGap[],
   names: Map<string, string>,
+  scoped: ScopedName[],
 ): Stmt[] {
   const taken = new Set(params);
   const visit = (x: Expr): Expr => {
@@ -63,13 +66,14 @@ export function inlineKernelMethods(
     taken.add(name);
     return name;
   };
-  return block(body, new Set(), { fresh, gaps, names });
+  return block(body, new Set(), { fresh, gaps, names, scoped });
 }
 
 interface Ctx {
   readonly fresh: (base: string) => string;
   readonly gaps: KernelInlineGap[];
   readonly names: Map<string, string>;
+  readonly scoped: ScopedName[];
 }
 
 const inlined = (e: Expr, callbacks: ReadonlySet<FuncDecl>): FuncDecl | undefined =>
@@ -122,6 +126,7 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
       const own = result?.op === 'varref' ? w.declared.get(result.name) : undefined;
       if (own !== undefined && result !== undefined && result.op === 'varref') {
         c.names.delete(result.name);
+        renameScopedName(c.scoped, result.name, s.name);
         return w.before.map((b) => rename(b, result.name, s.name));
       }
       if (result !== undefined)
@@ -247,6 +252,7 @@ function written(
     }
   };
   collect(lead);
+  c.scoped.push(...inlinedScopedNames(fn, subst, locals));
   const expr = (e: Expr): Expr => {
     const x = withRenamedTemps(mapChildren(e, expr), locals);
     if (x.op === 'param' && subst.has(x.name)) return subst.get(x.name)!;
