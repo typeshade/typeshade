@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'bun:test';
 import { createTypeshadeLanguageService } from '../../../language-service/service.js';
-import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
 
 const USE = `
 @fragment
@@ -117,12 +117,44 @@ describe('@pure on a declare function (change 0218, P3)', () => {
     bothRefuse(source(decl), code, sentence);
   });
 
-  it('refuses the mark on a class method', () => {
+  it.each([
+    ['a method', '@pure m(): f32 {\n    return 1.;\n  }'],
+    ['a static method', '@pure static m(): f32 {\n    return 1.;\n  }'],
+    ['a getter', '@pure get m(): f32 {\n    return 1.;\n  }'],
+  ])('refuses the mark on %s', (_what, member) => {
     bothRefuse(
-      source('class A {\n  x: f32 = 0.;\n  @pure m(): f32 {\n    return 1.;\n  }\n}'),
-      'TS8035',
-      'A decorator has no place on "A.m"; an entry is a function declaration with a stage ' +
-        'attribute, "@vertex export function vs(…) { … }".',
+      source(`class A {\n  x: f32 = 0.;\n  ${member}\n}`),
+      'TS8028',
+      notHere('a class member'),
+    );
+  });
+
+  it('says where a host function is declared when the mark is inside a function', () => {
+    bothRefuse(
+      source(
+        'export function f(): f32 {\n  @pure declare function h(x: f32): f32;\n  return h(1.);\n}',
+      ),
+      'TS8028',
+      '"@pure" marks a host function, and a host function is declared at the top level of the ' +
+        'file: move the declaration there.',
+    );
+  });
+
+  it.each([
+    ['@prue function h(x: f32): f32 {\n  return x;\n}', 'Unknown attribute "@prue". '],
+    ['@prue class A {\n  x: f32 = 0.;\n}', 'Unknown attribute "@prue". '],
+  ])('does not suggest "@pure" where it is refused: %s', (decl, start) => {
+    const found = bothHalves(source(decl)).compiler;
+    expect(found).toHaveLength(1);
+    expect(found[0]).toStartWith(`typeshade TS8028: ${start}Supported attributes: `);
+  });
+
+  it('refuses the mark written on one of two declarations in one file', () => {
+    bothRefuse(
+      source('@pure declare function h(x: f32): f32;\ndeclare function h(x: f32): f32;'),
+      'TS8023',
+      '"h" is declared once with "@pure" and once without, and the host has one function "h": ' +
+        'put "@pure" on both declarations or on neither.',
     );
   });
 
@@ -165,8 +197,9 @@ describe('@pure on a declare function (change 0218, P3)', () => {
           'h(q.x) + flat(q.y)',
         ),
         'TS8023',
-        '"/app/marked.shade.ts" and "/app/plain.shade.ts" declare "h" with two signatures, and ' +
-          'the host has one function "h": make the two declarations the same.',
+        '"/app/marked.shade.ts" and "/app/plain.shade.ts" declare "h" once with "@pure" and once ' +
+          'without, and the host has one function "h": put "@pure" on both declarations or on ' +
+          'neither.',
         options,
       );
     });

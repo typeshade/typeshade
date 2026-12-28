@@ -5,13 +5,7 @@ import { bodyHasRaw, collectLocals } from './opt/expr-utils/statements.js';
 import { externFnsOf } from '../ir/host-functions.js';
 import { addHostEntries, hostCallersOf, type HostCallers } from './host-calls.js';
 
-export {
-  HOST_STATE,
-  hostCallCount,
-  mayRunEarly,
-  reachesHost,
-  unmarkedHostCallCount,
-} from './host-calls.js';
+export { HOST_STATE, hostCallCount, reachesHost } from './host-calls.js';
 
 export const EFFECTFUL_INTRINSICS: ReadonlySet<string> = new Set<string>([
   ...Object.keys(ATOMIC_INTRINSICS),

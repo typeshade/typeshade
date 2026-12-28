@@ -103,9 +103,9 @@ export interface ExternVarDecl {
 /** A host-provided function, the declaration behind the `.decl` of {@link externFn}.
  *
  *  It emits no definition and no prototype on either backend: the host's own shader text defines
- *  the function. A module that lists it in `externs` keeps each call where it is written, as often
- *  as it is written, since the function can have an effect. With {@link ExternFnDecl.pure} the
- *  compiler may share and drop its calls. `reflect().requires` lists it when a function of the
+ *  the function. A module that lists it in `externs` keeps each call of a function with no mark
+ *  where it is written, as often as it is written, since such a function can have an effect. With
+ *  {@link ExternFnDecl.pure} the compiler may share and drop its calls. `reflect().requires` lists it when a function of the
  *  module calls it.
  *
  *  Exported from `typeshade`, `typeshade/core/ir`. */

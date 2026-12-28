@@ -1,5 +1,6 @@
 // Implements: Rule 7.4, Rule 7.10 (docs/language-design.md; traced in reqs/).
 
+import { isMarkedHostDeclaration } from '../host-functions/mark.js';
 import { asOneUnit } from '../sequence/moved.js';
 import { isCallerDecided, noteCallerDecided, readsUndecided } from '../use-inference.js';
 import {
@@ -379,7 +380,7 @@ function lowerStatementKind(
     );
     return undefined;
   }
-  if (refusedBySemantics(node)) return undefined;
+  if (refusedBySemantics(node) || isMarkedHostDeclaration(node)) return undefined;
   pushDiag(
     diagnostics,
     sourceFile,

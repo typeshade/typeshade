@@ -60,10 +60,10 @@ import {
   exprHasEffect,
   fnReads,
   fnWrites,
-  mayRunEarly,
   type FnReads,
   type FnWrites,
 } from '../effects.js';
+import { mayRunEarly } from '../host-calls.js';
 import { lateGroups, statementAt, type Placed } from './cse/late.js';
 
 /** Where one occurrence of a subexpression lives: the placement BLOCK (a path of

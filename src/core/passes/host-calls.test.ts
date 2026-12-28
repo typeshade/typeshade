@@ -1,406 +1,582 @@
-// Verifies: Rule 6.12, Rule 7.9
-
 import { describe, expect, it } from 'bun:test';
-import { inline, obfuscate } from '../../emit-prod.js';
-import { bothRefuse, bothTake } from '../../testing/both-halves.js';
-import { lowerForGlsl } from '../backends/glsl/lowering.js';
-import { wgslBackend } from '../backends/wgsl.js';
-import { lowerWithEntries } from '../emit.js';
-import type { ModuleDecl } from '../ir/index.js';
-import { compileModule } from '../oracle.js';
-import { optimize } from './opt/optimize.js';
+import { compile } from '../../compiler/ts/compile.js';
+import { emitModule } from '../backends/wgsl.js';
+import { emitGlslFragment } from '../backends/glsl.js';
+import type { Expr, ModuleDecl, ShaderType } from '../ir/index.js';
+import { readLocalsInPlace } from './local-places.js';
+import type { ExternDecl } from '../ir/host-functions.js';
+import { mapStmt } from './opt/ir-transform.js';
+import { autoInline } from './auto-inline.js';
+import { inlineLinearAll } from './inline-linear.js';
+import { inlineFn } from './inline.js';
+import { algebraicSimplify } from './opt/algebraic.js';
+import { constFold } from './opt/const-fold.js';
+import { memberFold } from './opt/member-fold.js';
+import { ifConvert } from './opt/if-convert.js';
+import { grad } from './grad.js';
+import { proveKernels } from './parallel-loop.js';
+import { rewriteDerivatives } from './derivative-rewrite.js';
+import { uniformityViolations } from './uniformity.js';
+import { fnReads, fnWrites, HOST_STATE } from './effects.js';
+import { constProp } from './opt/const-prop.js';
+import { copyProp } from './opt/copy-prop.js';
+import { deadBranch } from './opt/dead-branch.js';
+import { loopLoadReuse } from './opt/loop-load-reuse.js';
+import { sinkAggregateInit } from './opt/sink-aggregate-init.js';
+import { splitLocalArrays } from './opt/sroa.js';
+import { varToLet } from './opt/var-to-let.js';
 
-const HEAD = `"use typeshade";
-@pure declare function h(x: f32): f32;
+function hosted(source: string, ...names: readonly string[]): ModuleDecl {
+  const r = compile(`"use typeshade";\n${source}`, { fileName: 'm.shade.ts' });
+  expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
+  const m = r.module;
+  const externs: ExternDecl[] = m.funcs
+    .filter((f) => names.includes(f.name))
+    .map((f) => ({ kind: 'function', name: f.name, params: f.params, ret: f.ret }));
+  const globals = m.bindings.filter((b) => b.name.startsWith('ext_'));
+  externs.push(...globals.map((b) => ({ name: b.name, type: b.type })));
+  const isGlobal = new Set(globals.map((b) => b.name));
+  const mark = (e: Expr): Expr => {
+    if (e.op === 'varref' && e.name === 'sw_q') return { op: 'param', type: e.type, name: 'q' };
+    if (e.op === 'varref' && isGlobal.has(e.name))
+      return { op: 'externref', type: e.type, name: e.name };
+    if (e.op === 'call' && names.includes(e.fn)) {
+      const { declRef: _declRef, ...rest } = e;
+      return { ...rest, host: true };
+    }
+    return e;
+  };
+  return {
+    ...m,
+    externs,
+    bindings: m.bindings.filter((b) => !isGlobal.has(b.name) && b.name !== 'sw_q'),
+    funcs: m.funcs
+      .filter((f) => !names.includes(f.name))
+      .map((f) => ({ ...f, body: f.body.map((s) => mapStmt(s, mark)) })),
+  };
+}
+
+function renamed(m: ModuleDecl, from: string, to: string): ModuleDecl {
+  const name = (e: Expr): Expr => (e.op === 'call' && e.fn === from ? { ...e, fn: to } : e);
+  return {
+    ...m,
+    externs: (m.externs ?? []).map((x) => (x.name === from ? { ...x, name: to } : x)),
+    funcs: m.funcs.map((f) => ({ ...f, body: f.body.map((s) => mapStmt(s, name)) })),
+  };
+}
+
+const HOST = `function hostF(x: f32): f32 { return x; }
+function hostG(x: f32): f32 { return x + 1.; }
+declare const ext_gain: uniform<f32>;
 `;
 
-const fragment = (body: string, decls = ''): string => `${HEAD}${decls}
-@fragment
-export function fs(q: location<0, vec2>): vec4 {
+function texts(m: ModuleDecl): { wgsl: string; glsl: string } {
+  return {
+    wgsl: emitModule(m),
+    glsl: emitGlslFragment(m, 'fragment', { entryPoints: true }).source,
+  };
+}
+
+const calls = (text: string): string[] => text.match(/host\w*\([^;{]*?\)|ext_gain/g) ?? [];
+
+const count = (text: string, name = 'hostF'): number => text.split(`${name}(`).length - 1;
+
+function fragment(body: string, extra = '', names = ['hostF', 'hostG']): ModuleDecl {
+  return hosted(
+    `${HOST}${extra}
+@fragment export function fs(q: location<0, f32>): location<0, f32> {
 ${body}
-}
-`;
-
-const take = (source: string) =>
-  bothTake(source, { allowedWarnings: ['Backend emit failed: the module needs host symbols'] });
-
-const INPUTS: readonly (readonly [number, number])[] = [
-  [-1.5, 0.3],
-  [0.4, 1.2],
-  [1.7, 2.6],
-  [2.5, -1.1],
-  [0, 0],
-];
-
-const lowerings = (m: ModuleDecl): readonly (readonly [string, ModuleDecl])[] => [
-  ['WGSL', lowerWithEntries(m, wgslBackend, 'module')],
-  ['GLSL', lowerForGlsl(m, {}, 'module')],
-  ['optimize()', optimize(m)],
-  [
-    'inline({ maxGrowth })',
-    inline({ opaque: 'all', maxGrowth: 1.5 }).transformIR!(
-      lowerWithEntries(m, wgslBackend, 'module'),
-    ),
-  ],
-  [
-    'obfuscate()',
-    obfuscate().reduce(
-      (out, plugin) => plugin.transformIR?.(out) ?? out,
-      lowerWithEntries(m, wgslBackend, 'module'),
-    ),
-  ],
-  ['inline()', inline({ opaque: 'all' }).transformIR!(lowerWithEntries(m, wgslBackend, 'module'))],
-];
-
-function runsOf(module: ModuleDecl, q: readonly [number, number]) {
-  const calls: number[] = [];
-  const run = compileModule(module, {
-    externs: {
-      h: (x) => {
-        calls.push(x as number);
-        return Math.sin((x as number) * 1.3) * 2;
-      },
-    },
-  });
-  return { value: run.fns['fs']!([...q]) as number[] | undefined, calls };
-}
-
-const times = (calls: readonly number[], x: number): number =>
-  calls.filter((c) => Math.abs(c - x) < 1e-6).length;
-
-function expectNoExtraRun(source: string, unmarkedCompiles = true): void {
-  const marked = take(source).result;
-  const plain = unmarkedCompiles ? take(source.replace('@pure ', '')).result : marked;
-  for (const [target, lowered] of lowerings(marked.module)) {
-    for (const q of INPUTS) {
-      const program = runsOf(plain.module, q);
-      const emitted = runsOf(lowered, q);
-      expect([target, q, emitted.value]).toEqual([target, q, program.value]);
-      for (const x of emitted.calls)
-        expect([target, q, x, times(emitted.calls, x) <= times(program.calls, x)]).toEqual([
-          target,
-          q,
-          x,
-          true,
-        ]);
-    }
-  }
-}
-
-const texts = (source: string): readonly string[] => {
-  const { result } = take(source);
-  return [result.wgsl!, result.glsl!.fragment];
-};
-
-const count = (text: string, part: string): number => text.split(part).length - 1;
-
-const G = 'function g(x: f32): f32 { return h(x) * 2.; }';
-
-const CONDITIONAL: readonly (readonly [string, (call: string) => string])[] = [
-  [
-    'two branches with one equal call each',
-    (c) => `let r = 0.;
-  if (q.x > 0.) { r += ${c}; }
-  if (q.x > 1.) { r += ${c}; }
-  return vec4(r);`,
-  ],
-  [
-    'a loop that can run zero times',
-    (c) => `let r = 0.;
-  for (let i = 0; i < i32(q.x); i++) { r += ${c}; }
-  return vec4(r);`,
-  ],
-  [
-    'a call in a branch inside a loop',
-    (c) => `let r = 0.;
-  for (let i = 0; i < 4; i++) { if (f32(i) > q.x) { r += ${c}; } }
-  return vec4(r);`,
-  ],
-  [
-    'a loop that returns before the call',
-    (c) => `let r = 0.;
-  for (let i = 0; i < 4; i++) { if (q.x > 0.) { return vec4(1.); } r += ${c}; }
-  return vec4(r);`,
-  ],
-  ['an arm of ?:', (c) => `return vec4(q.x > 0. ? ${c} : 1.);`],
-  ['both arms of ?: with a vector', (c) => `return q.x > 0. ? vec4(${c}) : vec4(1.);`],
-  [
-    'the right operand of &&',
-    (c) => `const b = q.x > 0. && ${c} > 0.;
-  return vec4(b ? 1. : 0.);`,
-  ],
-  [
-    'the right operand of ||',
-    (c) => `const b = q.x > 0. || ${c} > 0.;
-  return vec4(b ? 1. : 0.);`,
-  ],
-  [
-    'a chain of &&',
-    (c) => `let r = 0.;
-  if (q.x > 0. && q.y > 0. && q.x + q.y > 1. && ${c} > 0.) { r = 1.; }
-  return vec4(r);`,
-  ],
-  [
-    'an else-if condition',
-    (c) => `let r = 0.;
-  if (q.x > 0.) { r = 1.; } else if (${c} > 0.) { r = 2.; }
-  return vec4(r);`,
-  ],
-  [
-    'one case of a switch',
-    (c) => `let r = 0.;
-  switch (i32(q.x)) { case 0: { r = ${c}; break; } case 1: { r = ${c} * 3.; break; } default: {} }
-  return vec4(r);`,
-  ],
-  [
-    'after an early return',
-    (c) => `if (q.x > 0.) { return vec4(0.); }
-  return vec4(${c} + ${c});`,
-  ],
-  [
-    'calls on both sides of a discard',
-    (c) => `let r = 0.;
-  if (q.y > 0.) { r += ${c}; }
-  if (q.x > 0.) { discard; }
-  if (q.y > 1.) { r += ${c}; }
-  return vec4(r);`,
-  ],
-  [
-    'calls on both sides of an early return',
-    (c) => `let r = 0.;
-  if (q.y > 0.) { r += ${c}; }
-  if (q.x > 0.) { return vec4(r); }
-  r += ${c};
-  return vec4(r);`,
-  ],
-  [
-    'a while loop',
-    (c) => `let r = 0.;
-  let i = 0;
-  while (i < i32(q.x)) { r += ${c} + ${c}; i++; }
-  return vec4(r);`,
-  ],
-  [
-    'a while condition',
-    (c) => `let r = 0.;
-  let i = 0;
-  if (q.x > 0.) { while (${c} > f32(i) && i < 3) { i++; } r = ${c}; }
-  return vec4(r, f32(i), 0., 1.);`,
-  ],
-  [
-    'after a discard',
-    (c) => `if (q.x > 0.) { discard; }
-  return vec4(${c} + ${c});`,
-  ],
-];
-
-describe('a marked call never runs where the program does not run it (change 0218, P2)', () => {
-  it.each(CONDITIONAL)('%s', (_what, body) => {
-    expectNoExtraRun(fragment(body('h(q.y)')));
-  });
-
-  it.each(CONDITIONAL)('%s, through a function of the file', (_what, body) => {
-    expectNoExtraRun(fragment(body('g(q.y)'), G));
-  });
-});
-
-describe('each pass that moves code keeps a marked call where it runs (change 0218, P2)', () => {
-  it('cse: two equal calls in two branches stay in them', () => {
-    for (const text of texts(fragment(CONDITIONAL[0]![1]('h(q.y)')))) {
-      expect(count(text, 'h(q.y)')).toBe(2);
-    }
-  });
-
-  it('cse: one call before an if stands for an equal call in each arm', () => {
-    for (const text of texts(
-      fragment(`let r = 0.;
-  if (q.x > 0.) { r = h(q.y); } else { r = h(q.y) * 3.; }
-  return vec4(r);`),
-    )) {
-      expect(count(text, 'h(q.y)')).toBe(1);
-      expect(text.indexOf('h(q.y)')).toBeLessThan(text.indexOf('if ('));
-    }
-  });
-
-  it('cse: two equal calls share one value', () => {
-    for (const text of texts(fragment('return vec4(h(q.y) + h(q.y));'))) {
-      expect(count(text, 'h(q.y)')).toBe(1);
-    }
-  });
-
-  it('licm: a call stays in a loop that can run zero times', () => {
-    for (const text of texts(fragment(CONDITIONAL[1]![1]('h(q.y)')))) {
-      expect(text.indexOf(' h(')).toBeGreaterThan(text.indexOf('for ('));
-    }
-  });
-
-  it('if-convert: a branch that holds a call stays a branch', () => {
-    const source = fragment(`let r = 1.;
-  if (q.x > 0.) { r = h(q.y); }
-  return vec4(r);`);
-    for (const text of texts(source)) {
-      expect(text.indexOf('h(q.y)')).toBeGreaterThan(text.indexOf('if ('));
-    }
-    expectNoExtraRun(source);
-  });
-
-  it('gvn and unroll: a call of a counted loop runs no more often than the loop', () => {
-    const source = fragment(`let r = 0.;
-  for (let i = 0; i < 3; i++) {
-    r += h(f32(i)) + h(q.y);
-    if (r > 1.) { r += h(q.y) + h(f32(i)); }
-  }
-  return vec4(r);`);
-    expectNoExtraRun(source);
-  });
-
-  it('sroa and var-to-let: a call that fills a local of a struct stays in its branch', () => {
-    const source = fragment(
-      `let p = new P();
-  if (q.x > 0.) { p.a = h(q.y); p.b = h(q.x); }
-  return vec4(p.a, p.b, 0., 1.);`,
-      'class P { a: f32 = 0.; b: f32 = 0.; }',
-    );
-    expectNoExtraRun(source);
-  });
-
-  it('a read of an extern and an equal expression are shared across the call', () => {
-    for (const text of texts(
-      fragment(
-        `const a = k * 2.;
-  const b = h(sin(q.x));
-  return vec4(a, b, k * 2., sin(q.x));`,
-        'declare const k: extern<f32>;',
-      ),
-    )) {
-      expect(count(text, '(k * 2.0)')).toBe(1);
-      expect(count(text, 'sin(q.x)')).toBe(1);
-    }
-  });
-
-  it('writes the example of the proposal', () => {
-    const [wgsl, glsl] = texts(
-      fragment(
-        `const a = place(q);
-  return a * sin(q.x);`,
-        `@pure declare function project(p: vec2, h: f32): vec4;
-function place(p: vec2): vec4 {
-  return project(p, sin(p.x));
 }`,
-      ),
-    );
-    expect(wgsl).toContain(
-      'let _cse0 = sin(q.x);\n  let a = project(q, _cse0);\n  return (a * _cse0);',
-    );
-    expect(glsl).toContain(
-      'float _cse0 = sin(q.x);\n  vec4 a = project(q, _cse0);\n  _ret = (a * _cse0);',
-    );
-  });
-
-  it('dce: a call whose value nothing uses is dropped', () => {
-    for (const text of texts(
-      fragment(`h(q.x);
-  const unused = h(q.y);
-  return vec4(1.);`),
-    )) {
-      expect(text).not.toContain('h(');
-    }
-  });
-
-  it('select-composite and hoist-in-place: an arm with a call stays conditional', () => {
-    for (const text of texts(fragment('return q.x > 0. ? vec4(h(q.y)) : vec4(1.);'))) {
-      expect(text.indexOf('h(q.y)')).toBeGreaterThan(text.indexOf('if ('));
-    }
-  });
-
-  it('host-sequence: a marked call is not held for the order of the calls', () => {
-    for (const text of texts(fragment('return vec4(h(q.x) + h(q.y), h(q.x), 0., 1.);'))) {
-      expect(count(text, 'h(q.x)')).toBe(1);
-    }
-  });
-
-  it('the inliners: a function that reaches a marked call is not run twice', () => {
-    for (const source of [
-      fragment('return vec4(g(q.x) + g(q.x));', G),
-      fragment('return vec4(g(sin(q.x)));', 'function g(x: f32): f32 { return h(x) + x * x; }'),
-    ]) {
-      for (const text of texts(source)) expect(count(text, ' h(') + count(text, '(h(')).toBe(1);
-      expectNoExtraRun(source);
-    }
-  });
-
-  it('inline(): the CPU run of the inlined module takes each call once', () => {
-    expectNoExtraRun(fragment('return vec4(g(q.x), g(q.y), g(q.x), 1.);', G));
-  });
-});
-
-describe('a marked call in a loop update (change 0218, "Loop update")', () => {
-  const UPDATE = 'i += 1 + i32(h(f32(i)) * 0.)';
-  const bodies: readonly (readonly [string, string])[] = [
-    ['continue', 'if (q.x > 0.) { continue; } r += 1.;'],
-    ['a break before the first update', 'if (q.x > 0.) { break; } r += 1.;'],
-    ['a return before the first update', 'if (q.y > 1.) { return vec4(9.); } r += 1.;'],
-  ];
-  const loop = (update: string, body: string): string => `let r = 0.;
-  for (let i = 0; i < 4; ${update}) { ${body} }
-  return vec4(r);`;
-
-  it.each(bodies)('with %s', (_what, body) => {
-    expectNoExtraRun(fragment(loop(UPDATE, body)), false);
-  });
-
-  it.each(bodies)('through a function of the file, with %s', (_what, body) => {
-    expectNoExtraRun(fragment(loop('i += 1 + i32(g(f32(i)) * 0.)', body), G), false);
-  });
-
-  it('runs an arm of ?: only when the update takes it', () => {
-    expectNoExtraRun(
-      fragment(loop('i += q.x > 0. ? 1 + i32(h(f32(i)) * 0.) : 2', 'r += 1.;')),
-      false,
-    );
-  });
-
-  it('is still refused for a call with no mark', () => {
-    bothRefuse(
-      fragment(
-        loop('i += 1 + i32(u(f32(i)) * 0.)', 'r += 1.;'),
-        'declare function u(x: f32): f32;',
-      ),
-      'TS8006',
-      'A loop update runs "u(f32(i))", and a call that reaches a host function with no "@pure" is ' +
-        'not supported yet there. Call it at the end of the body.',
-    );
-  });
-});
-
-describe('the CPU run and the refusals that ask what reaches the host (change 0218)', () => {
-  it('gives the same values with the mark and without it', () => {
-    const source = fragment(
-      `let r = 0.;
-  for (let i = 0; i < 3; i++) { r += g(q.y) + h(q.x); }
-  return vec4(r, h(q.x), 0., 1.);`,
-      G,
-    );
-    const marked = take(source).result.module;
-    const plain = take(source.replace('@pure ', '')).result.module;
-    for (const q of INPUTS) expect(runsOf(marked, q).value).toEqual(runsOf(plain, q).value);
-  });
-
-  it('keeps TS8052 for a derivative under a branch whose operand holds the call', () => {
-    bothRefuse(
-      `${HEAD}@fragment
-export function fs(p: builtin<"position">): vec4 {
-  let r = 0.;
-  if (p.x > 3.) { r = dpdx(h(p.x)); }
-  return vec4(r);
+    ...names,
+  );
 }
-`,
-      'TS8052',
-      'dpdx() is reached under "p" (@builtin(position)), which WGSL\'s derivative_uniformity rule ' +
-        'refuses: it differences neighbouring invocations, and one that did not run has no value ' +
-        'to difference against. The compiler could not compute it before the branch: its operand ' +
-        'depends on a value the compiler cannot recompute there. Compute the value it ' +
-        'differences before the branch, call dpdx() there, and use the result inside.',
+
+function both(m: ModuleDecl, check: (text: string) => void): void {
+  const t = texts(m);
+  check(t.wgsl);
+  check(t.glsl);
+}
+
+describe('the effect tables', () => {
+  it('give a host function, and each function that reaches it, the host state', () => {
+    const m = fragment('return twice(q);', 'function twice(x: f32): f32 { return hostF(x) * 2.; }');
+    for (const table of [fnWrites(m), fnReads(m)]) {
+      for (const name of ['hostF', 'twice', 'fs']) {
+        expect(table.get(name)).toContain(HOST_STATE);
+        expect(table.get(name)).toContain('ext_gain');
+      }
+    }
+  });
+});
+
+describe('a written host call runs as often as written, in order', () => {
+  it('cse and cse-local keep two equal calls', () => {
+    both(fragment('return hostF(q) + hostF(q);'), (t) => expect(count(t)).toBe(2));
+    both(fragment('const a = hostF(q * 2.);\nconst b = hostF(q * 2.);\nreturn a + b;'), (t) =>
+      expect(count(t)).toBe(2),
+    );
+  });
+
+  it('gvn keeps a call in an arm and the call before it', () => {
+    both(
+      fragment(`let r = hostF(q * q + 1.);
+if (q > 0.) { r += hostF(q * q + 1.); }
+return r;`),
+      (t) => expect(count(t)).toBe(2),
+    );
+  });
+
+  it('dce keeps a call whose value is not read', () => {
+    both(fragment('const unused = hostF(1.);\nconst other = hostG(2.) + 1.;\nreturn q;'), (t) => {
+      expect(count(t)).toBe(1);
+      expect(count(t, 'hostG')).toBe(1);
+      expect(t.indexOf('hostF(')).toBeLessThan(t.indexOf('hostG('));
+    });
+  });
+
+  it('licm leaves an invariant call in its loop', () => {
+    both(
+      fragment(`let r = 0.;
+for (let i = 0; i < 100; i++) { r += hostF(q * 2.); }
+return r;`),
+      (t) => expect(t.indexOf('hostF(')).toBeGreaterThan(t.indexOf('for (')),
+    );
+  });
+
+  it('unroll runs each copy of a call once, in order', () => {
+    both(
+      fragment(`let r = 0.;
+for (let i = 0; i < 3; i++) { r += hostF(f32(i)); }
+return r;`),
+      (t) => expect(calls(t)).toEqual(['hostF(0.0)', 'hostF(1.0)', 'hostF(2.0)']),
+    );
+  });
+
+  it('if-convert keeps a call in its arm', () => {
+    both(
+      fragment(`let r = 0.;
+if (q > 0.) { r = hostF(q); } else { r = hostG(q); }
+return r;`),
+      (t) => {
+        expect(t).toContain('if (');
+        expect(count(t)).toBe(1);
+        expect(count(t, 'hostG')).toBe(1);
+      },
+    );
+  });
+
+  it('if-convert keeps a host function with the name of a builtin in its arm', () => {
+    const m = renamed(
+      fragment(`let r = 0.;
+if (q > 0.) { r = hostF(q); } else { r = 1.; }
+return r;`),
+      'hostF',
+      'saturate',
+    );
+    expect(emitModule(ifConvert(m))).toContain('if (');
+  });
+
+  it('guard-producers does not move a call into an arm', () => {
+    both(
+      fragment(`const a = hostF(q) * 2.;
+let r = 0.;
+if (q > 0.) { r = a; } else { r = 1.; }
+return r;`),
+      (t) => expect(t.indexOf('hostF(')).toBeLessThan(t.indexOf('if (')),
+    );
+  });
+
+  it('a local read from the element it copies does not run the call that names it again', () => {
+    const i32: ShaderType = { kind: 'scalar', scalar: 'i32' };
+    const P: ShaderType = { kind: 'struct', name: 'P' };
+    const list: ShaderType = { kind: 'array', elem: P, size: 4 };
+    const call: Expr = { op: 'call', type: i32, fn: 'hostI', args: [], host: true };
+    const element: Expr = {
+      op: 'index',
+      type: P,
+      base: { op: 'varref', type: list, name: 'items' },
+      idx: call,
+    };
+    const local: Expr = { op: 'varref', type: P, name: 'p' };
+    const m: ModuleDecl = {
+      consts: [],
+      structs: [{ name: 'P', fields: [{ name: 'a', type: i32 }] }],
+      bindings: [],
+      vars: [{ name: 'items', type: list, space: 'private' }],
+      externs: [{ kind: 'function', name: 'hostI', params: [], ret: i32 }],
+      funcs: [
+        {
+          name: 'f',
+          params: [],
+          ret: i32,
+          body: [
+            { s: 'let', name: 'p', expr: element },
+            {
+              s: 'return',
+              expr: {
+                op: 'binop',
+                type: i32,
+                bop: '+',
+                a: { op: 'member', type: i32, base: local, field: 'a' },
+                b: { op: 'member', type: i32, base: local, field: 'a' },
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const body = JSON.stringify(readLocalsInPlace(m).funcs[0]!.body);
+    expect(body.split('"hostI"').length - 1).toBe(1);
+  });
+
+  it('a double-precision lowering keeps each call', () => {
+    const m = fragment('const a = f64(hostF(q)) * f64(hostF(q));\nreturn f32(a);');
+    expect(count(emitModule(m))).toBe(2);
+  });
+
+  it('small inlining keeps a helper that reaches a host function, called twice', () => {
+    const helper = 'function twice(x: f32): f32 { return hostF(x) * 2.; }';
+    both(fragment('return twice(q) + twice(q);', helper), (t) => {
+      expect(count(t)).toBe(1);
+      expect(count(t, 'twice')).toBe(3);
+    });
+  });
+
+  it('small inlining does not copy a call into a parameter read twice', () => {
+    const helper = 'function sq(x: f32): f32 { return x * x; }';
+    both(fragment('return sq(hostF(q));', helper), (t) => expect(count(t)).toBe(1));
+  });
+
+  it.each([
+    ['inlineFn', (m: ModuleDecl) => inlineFn(m, 'sq')],
+    ['autoInline', (m: ModuleDecl) => autoInline(m)],
+    ['inlineLinearAll', (m: ModuleDecl) => inlineLinearAll(m)],
+  ])('%s does not copy a call into a parameter read twice', (_name, pass) => {
+    const m = fragment('return sq(hostF(q));', 'function sq(x: f32): f32 { return x * x; }');
+    expect(count(emitModule(pass(m)))).toBe(1);
+  });
+
+  it.each([
+    ['inlineFn', (m: ModuleDecl) => inlineFn(m, 'g')],
+    ['autoInline', (m: ModuleDecl) => autoInline(m)],
+    ['inlineLinearAll', (m: ModuleDecl) => inlineLinearAll(m)],
+  ])('%s does not move a host global after a call', (_name, pass) => {
+    const m = fragment(
+      'return g(ext_gain) + hostF(q);',
+      'function g(x: f32): f32 { return hostG(q0()) + x; }\nfunction q0(): f32 { return 1.; }',
+    );
+    const t = emitModule(pass(m));
+    expect(t).toMatch(/\bg\(_hs\d\)/);
+    expect(t.indexOf('= ext_gain')).toBeLessThan(t.indexOf('hostF('));
+  });
+
+  it('algebraic simplification drops no call', () => {
+    const m = hosted(
+      `function hostI(x: i32): i32 { return x; }
+@fragment export function fs(q: location<0, f32>): location<0, f32> {
+  const i = i32(q);
+  const a = hostI(i) - hostI(i);
+  const b = hostI(i) * 0;
+  return f32(a + b);
+}`,
+      'hostI',
+    );
+    expect(count(emitModule(m), 'hostI')).toBe(3);
+    expect(count(emitModule(algebraicSimplify(m)), 'hostI')).toBe(3);
+  });
+
+  it('const-fold does not compute a host function that has the name of a builtin', () => {
+    const lit: Expr = { op: 'lit', type: { kind: 'scalar', scalar: 'f32' }, value: 2 };
+    const call: Expr = { op: 'call', type: lit.type, fn: 'saturate', args: [lit], host: true };
+    const m: ModuleDecl = {
+      consts: [],
+      structs: [],
+      bindings: [],
+      externs: [
+        {
+          kind: 'function',
+          name: 'saturate',
+          params: [{ name: 'x', type: lit.type }],
+          ret: lit.type,
+        },
+      ],
+      funcs: [{ name: 'f', params: [], ret: lit.type, body: [{ s: 'return', expr: call }] }],
+    };
+    expect(constFold(m).funcs[0]!.body[0]).toEqual({ s: 'return', expr: call });
+  });
+
+  it('member-fold drops no call and moves no host global past one', () => {
+    both(fragment('return vec2(hostF(q), 2.).y;'), (t) => expect(count(t)).toBe(1));
+    const m = fragment('const c = vec2(ext_gain, 0.);\nconst a = hostF(q);\nreturn c.x + a;');
+    const t = emitModule(memberFold(m));
+    expect(calls(t)[0]).toBe('ext_gain');
+    both(m, (text) => expect(calls(text).slice(0, 2)).toEqual(['ext_gain', 'hostF(q)']));
+  });
+
+  it('keeps a host global read on each side of a call, and merges it where no call stands', () => {
+    both(fragment('const a = ext_gain;\nconst b = hostF(q);\nreturn a + b + ext_gain;'), (t) => {
+      expect(t.indexOf('ext_gain')).toBeLessThan(t.indexOf('hostF('));
+      expect(t.lastIndexOf('ext_gain')).toBeGreaterThan(t.indexOf('hostF('));
+    });
+    both(fragment('return (ext_gain * q + 1.) * (ext_gain * q + 1.);'), (t) =>
+      expect(t.split('ext_gain').length - 1).toBe(1),
+    );
+  });
+
+  it('a struct constructor keeps the order of the calls', () => {
+    const m = fragment(
+      'const s = new S(hostF(1.), hostF(2.));\nreturn hostG(0.) + new S(hostF(3.), ext_gain).a + s.a + s.b;',
+      'class S { a: f32; b: f32; constructor(a: f32, b: f32) { this.a = a; this.b = b; } }',
+    );
+    const t = texts(m).glsl;
+    expect(calls(t)).toEqual(['hostF(1.0)', 'hostF(2.0)', 'hostG(0.0)', 'hostF(3.0)']);
+  });
+});
+
+describe('the GLSL writes each host call once', () => {
+  it('under a float remainder, a compound remainder and a compound division', () => {
+    const m = fragment(`let a = hostF(q) % 2.;
+a %= hostF(q + 1.);
+const v = [a, q];
+v[i32(hostG(q))] /= 2;
+return a + v[0];`);
+    const t = texts(m).glsl;
+    expect(count(t)).toBe(2);
+    expect(count(t, 'hostG')).toBe(1);
+  });
+});
+
+describe('a temporary of a writer never meets the name of a host function', () => {
+  const minted = [
+    '_dh0',
+    '_seq0',
+    '_i1a0',
+    'readAt_g',
+    'readAt_fs_v',
+    '_mod_f32',
+    '_smoothstep_f32',
+    '_dst',
+    '_out',
+    '_ret',
+    'typeshade_frag_pos',
+    '_popcnt',
+    '_idiv',
+    '_f2i',
+    '_msb',
+    '_hs0',
+    '_sel0',
+    '_av0',
+    '_lc0',
+    '_cse0',
+    '_at',
+    '_pl0',
+    '_i0a0',
+    '_guard0',
+    '_licm0',
+    '_c0',
+    '_sc0',
+    '_switchContinue0',
+    '_match0',
+  ];
+
+  it.each(minted)('%s', (name) => {
+    const m = renamed(
+      hosted(
+        `${HOST}class S { a: f32; b: f32; constructor(a: f32, b: f32) { this.a = a; this.b = b; } }
+function kill(x: f32): f32 { if (x > 3.) { discard; } return x; }
+function readAt(a: array<f32, 2>, k: i32): f32 { a[k] += 1.; return a[k]; }
+let g: array<f32, 2> = [0., 1.];
+@fragment export function fs(q: location<0, f32>): location<0, f32> {
+  const i = i32(q);
+  const n = i / i32(q * 3.) + i32(countOneBits(i));
+  const t = new S(kill(q), kill(q + 1.));
+  let s = 0.;
+  for (let k = 0; k < 40; k++) {
+    switch (k) { case 1: { continue; } default: { s += 1.; } }
+  }
+  let v: array<f32, 2> = [q, q];
+  const c = mod(kill(q), 2.) + smoothstep(q, q * 2., hostF(q + 1.)) + readAt(v, i) + readAt(g, i);
+  return f32(n) + s + c + t.a + mod(hostG(q), q);
+}`,
+        'hostF',
+        'hostG',
+      ),
+      'hostF',
+      name,
+    );
+    for (const emit of [emitModule, (x: ModuleDecl) => texts(x).glsl]) {
+      let text: string;
+      try {
+        text = emit(m);
+      } catch (e) {
+        expect(String(e)).toContain('not supported yet');
+        continue;
+      }
+      expect(text).not.toMatch(
+        new RegExp(`\\b(let|var|const|float|int|uint|bool|void|fn|[iu]?vec\\d) ${name}\\b`),
+      );
+    }
+  });
+});
+
+describe('analyses that read a host call', () => {
+  it('the derivative rewrite moves a derivative past no host call', () => {
+    const rewritten = (arm: string, first: string): boolean => {
+      const m = hosted(
+        `${HOST}declare const sw_q: uniform<f32>;
+@fragment export function fs(q: location<0, f32>): location<0, f32> {
+  let r = ${first};
+  if (sw_q > 0.) { r = dpdx(${arm}); }
+  return r;
+}`,
+        'hostF',
+        'hostG',
+      );
+      expect(uniformityViolations(m).map((v) => v.callee)).toEqual(['dpdx']);
+      return rewriteDerivatives(m).module !== m;
+    };
+    expect(rewritten('q * 2.', '0.')).toBe(true);
+    expect(rewritten('q * ext_gain', '0.')).toBe(true);
+    expect(rewritten('q * ext_gain', 'hostG(q)')).toBe(true);
+    expect(rewritten('hostF(q)', '0.')).toBe(false);
+  });
+
+  it('uniformity reads a host call as at most as uniform as its arguments', () => {
+    const m = hosted(
+      `function hostB(x: f32): bool { return x > 0.; }
+declare const sw_q: uniform<f32>;
+@fragment export function fs(q: location<0, f32>): location<0, f32> {
+  let r = 0.;
+  if (hostB(sw_q)) { r = dpdx(q); }
+  return r;
+}`,
+      'hostB',
+    );
+    expect(uniformityViolations(m).map((v) => v.callee)).toEqual(['dpdx']);
+  });
+
+  it('a loop with a host call is not independent', () => {
+    const m = hosted(
+      `function hostF(x: f32): f32 { return x; }
+function viaHelper(x: f32): f32 { return hostF(x); }
+export function render(n: u32, out: array<f32>) {
+  for (let i: u32 = 0; i < n; i++) { out[i] = viaHelper(f32(i)); }
+}`,
+      'hostF',
+    );
+    const loop = proveKernels(m)[0]!.loops[0]!;
+    expect(loop.ok ? undefined : loop.refusal).toMatchObject({ rule: 'R6', why: 'host' });
+  });
+
+  it('grad refuses a function that reaches a host function', () => {
+    const m = hosted(
+      `function hostF(x: f32): f32 { return x; }
+export function f(x: f32): f32 { return x * hostF(x); }`,
+      'hostF',
+    );
+    expect(() => grad(m, 'f', 'x')).toThrow(/not supported yet/);
+    expect(() => grad(m, 'f', ['x'], { mode: 'reverse' })).toThrow(/not supported yet/);
+  });
+});
+
+const bodyOf = (m: ModuleDecl): string => JSON.stringify(m.funcs.at(-1)!.body);
+
+const eventsOf = (m: ModuleDecl): string[] =>
+  [...bodyOf(m).matchAll(/"fn":"(host\w)"|"name":"(ext_gain)"/g)].map((x) => x[1] ?? x[2]!);
+
+function keeps(pass: (m: ModuleDecl) => ModuleDecl, m: ModuleDecl, order: readonly string[]): void {
+  expect(eventsOf(m)).toEqual([...order]);
+  const out = pass(m);
+  expect(bodyOf(out)).not.toBe(bodyOf(m));
+  expect(eventsOf(out)).toEqual([...order]);
+}
+
+const loopNest = (element: string): ModuleDecl =>
+  hosted(
+    `function hostF(x: f32): f32 { return x; }
+declare const input: storage<array<f32>, "read_write">;
+export function f(n: u32): array<f32, 6> {
+  let values: array<f32, 6> = [0., 0., 0., 0., 0., 0.];
+  for (let k: u32 = 0; k < 6; k++) {
+    for (let r: u32 = 0; r < 3; r++) { values[k] += ${element}; }
+  }
+  return values;
+}`,
+    'hostF',
+  );
+
+describe('each optimizer pass keeps each host call and read in place (D5)', () => {
+  it('const-prop', () => {
+    keeps(
+      constProp,
+      fragment(`const two = 2.;
+const a = ext_gain;
+const b = hostF(two);
+const c = hostF(two);
+return a + b + c + ext_gain;`),
+      ['ext_gain', 'hostF', 'hostF', 'ext_gain'],
+    );
+  });
+
+  it('copy-prop', () => {
+    keeps(
+      copyProp,
+      fragment(`const p = q;
+const a = ext_gain;
+const b = hostF(p);
+const c = hostF(p);
+return a + b + c + ext_gain;`),
+      ['ext_gain', 'hostF', 'hostF', 'ext_gain'],
+    );
+  });
+
+  it('var-to-let', () => {
+    keeps(
+      varToLet,
+      fragment(`let a = ext_gain;
+let b = hostF(q);
+let unused = hostG(q);
+return a + b + ext_gain;`),
+      ['ext_gain', 'hostF', 'hostG', 'ext_gain'],
+    );
+  });
+
+  it('loop-load-reuse moves no load of a loop that holds a host call', () => {
+    const plain = loopNest('input[r]');
+    expect(bodyOf(loopLoadReuse(plain))).not.toBe(bodyOf(plain));
+    const m = loopNest('input[r] * hostF(1.)');
+    expect(bodyOf(loopLoadReuse(m))).toBe(bodyOf(m));
+  });
+
+  it('sink-aggregate-init', () => {
+    keeps(
+      sinkAggregateInit,
+      fragment(`let other: array<f32, 2> = [hostF(q), ext_gain];
+let v: array<f32, 2> = other;
+if (q > 0.) { v = [hostG(q), 0.]; }
+return v[0] + v[1];`),
+      ['hostF', 'ext_gain', 'hostG'],
+    );
+  });
+
+  it('dead-branch', () => {
+    keeps(
+      deadBranch,
+      fragment(`let r = 0.;
+if (hostF(q) > 0.) { }
+if (true) { r += hostG(q); }
+return r;`),
+      ['hostF', 'hostG'],
+    );
+  });
+
+  it('sroa', () => {
+    keeps(
+      splitLocalArrays,
+      fragment(`let v: array<f32, 2> = [hostF(q), hostG(q)];
+v[0] += ext_gain;
+return v[0] + v[1];`),
+      ['hostF', 'hostG', 'ext_gain'],
     );
   });
 });

@@ -1,7 +1,7 @@
 import { SymbolFlags } from 'typescript/sync';
 import { isHostDeclaration } from '../../compiler/ts/host-functions/declaration.js';
 import { isHostGlobalDeclaration } from '../../compiler/ts/host-functions/global-declaration.js';
-import { isMarkedPure } from '../../compiler/ts/host-functions/pure-mark.js';
+import { isMarkedPure } from '../../compiler/ts/host-functions/mark.js';
 import type { QuickSymbol } from '../quick-info/quick-info.js';
 import type { ProgramView } from '../session/program-view.js';
 

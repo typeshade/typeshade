@@ -9,9 +9,6 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { writtenName } from '../written-context.js';
 
-export const isMarkedPure = (node: FunctionDeclaration): boolean =>
-  writtenDecoratorsOf(node).some((d) => attributeNameOf(d) === 'pure');
-
 export function pureMark(
   node: FunctionDeclaration,
   sourceFile: SourceFile,
@@ -34,7 +31,7 @@ export function pureMark(
             `attribute.`,
           TS_CODES.FUNCTION_SHAPE,
         );
-      checkAttributeName(diagnostics, sourceFile, d, 'a function');
+      checkAttributeName(diagnostics, sourceFile, d, 'a function', 'offers @pure');
       return undefined;
     }
     if (attributeCallArgumentsOf(d) !== undefined)

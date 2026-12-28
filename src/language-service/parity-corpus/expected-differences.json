@@ -8607,7 +8607,7 @@
   {
     "feature": "completions",
     "labels": ["pure"],
-    "answers": { "pure": "e7f9a1b8c9e0" },
+    "answers": { "pure": "8e39d4c73a9e" },
     "cause": "`pure`, the attribute of a `declare function` (change 0218), is a declaration of the ambient library, so it is listed as the other attributes are; 5.6.3 did not have it"
   }
 ]

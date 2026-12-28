@@ -63,6 +63,7 @@ export type AttributeSite =
   | 'a parameter of a function that is not an entry'
   | 'a declaration'
   | 'a local function'
+  | 'a class member'
   | 'a static field'
   | 'a constructor'
   | 'an overload signature'
@@ -272,8 +273,9 @@ export function checkAttributeName(
   sourceFile: SourceFile,
   attribute: Attribute,
   site: AttributeSite,
+  offersPure?: 'offers @pure',
 ): boolean {
-  const refusal = attributeRefusal(attribute, sourceFile, site);
+  const refusal = attributeRefusal(attribute, sourceFile, site, offersPure);
   if (refusal === undefined) return false;
   const { message } = refusal;
   const written = attributeSiteOf(attribute);
@@ -305,6 +307,7 @@ function attributeRefusal(
   attribute: Attribute,
   sourceFile: SourceFile,
   site: AttributeSite,
+  offersPure: 'offers @pure' | undefined,
 ): { message: string; unknownName?: true } | undefined {
   const name = attributeNameOf(attribute);
   if (name === undefined) {
@@ -329,7 +332,7 @@ function attributeRefusal(
   if (name === 'std140') return { message: STD140_NOT_APPLIED };
   const elsewhere = wgslAttributeSentence(name, site);
   return elsewhere === undefined
-    ? { message: unknownAttribute(name), unknownName: true }
+    ? { message: unknownAttribute(name, offersPure), unknownName: true }
     : { message: elsewhere };
 }
 
@@ -352,10 +355,11 @@ export function wgslAttributeSentence(name: string, site: AttributeSite): string
   return WGSL_ATTRIBUTES_ELSEWHERE.get(name);
 }
 
-export function unknownAttribute(name: string): string {
+export function unknownAttribute(name: string, offersPure?: 'offers @pure'): string {
   const listed = ATTRIBUTE_NAMES.flatMap((n) => (n === 'compute' ? [n, 'workgroup_size'] : [n]));
   const supported = `Supported attributes: ${listed.map((n) => `@${n}`).join(', ')}.`;
-  return unknownNameSentence(`Unknown attribute "@${name}".`, name, [listed], supported, '@');
+  const near = offersPure ? listed : listed.filter((n) => n !== 'pure');
+  return unknownNameSentence(`Unknown attribute "@${name}".`, name, [near], supported, '@');
 }
 
 export function checkDeclarationDecorators(

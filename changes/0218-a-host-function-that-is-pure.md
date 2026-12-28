@@ -1,7 +1,7 @@
 ---
 id: '0218'
 title: A declared host function can promise that it is pure
-status: accepted
+status: implemented
 rules:
   - '6.7'
   - '6.12'
@@ -316,8 +316,45 @@ acceptance. No milestone and no responsible session is assigned yet.
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery requires the tests that "What it touches" names and the gates of
-`AGENTS.md`.
+The work of this repository is delivered by pull request #3288, based on `main` at `87313c7dc`. The downstream
+work of the front matter is still owed.
+
+| Item of "What it touches"            | Where                                                                                                                                                                                            |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| P3, each form, both halves           | `src/compiler/ts/host-functions/pure-mark.test.ts`                                                                                                                                               |
+| P2, conditional shapes and each pass | `src/core/passes/pure-host-calls.test.ts`, also through one function of the file and through two. `src/core/passes/opt/cse/late.test.ts` holds where `cse` may share a call, on IR built by hand |
+| The example, Tint and WebGL2         | `scripts/host-symbol-cases.ts`: `host-symbols/pure`, and `host-symbols/pure-branch` for conditionals beside a derivative                                                                         |
+| A marked call in a loop update       | `src/core/passes/pure-host-calls.test.ts`                                                                                                                                                        |
+| The CPU run                          | `src/core/passes/pure-host-calls.test.ts`                                                                                                                                                        |
+| Excluded                             | `src/core/passes/pure-host-calls.test.ts`: `grad`, a kernel loop, a barrier under the value of a marked call, and `TS8052`                                                                       |
+
+Checks, 2026-12-28 (UTC), Bun 1.5.0, on the delivered tree. `bun run gate:compile`: 652 examples, 0 failures on Tint and WebGL2.
+
+- The tests of `scripts/`, `src/*.test.ts`, `src/core/passes`, `src/compiler/ts` and `src/language-service` ran in
+  parts, with two workers. One test failed on a text of this change, and it passed after the text changed. The full
+  suite did not run.
+- `bun run build` and `bun run gate:boundary` passed. No bundle passed its ceiling.
+- `tsc` for both configurations, `bun run lint`, `bun run docs:refs` and `bun run reqs:sync` reported nothing.
+  Doorstop reported unreviewed `RULE-0612` and `RULE-0709`, and the suspect links that follow from `RULE-0709` and
+  `RULE-0612`.
+- A random program check compared the marked calls of 898 programs with the unmarked ones, on the CPU, for the
+  emitted WGSL and GLSL, `optimize()`, `inline()` and `obfuscate()`. It found no added call and no different value.
+
+Deviations from the text above.
+
+1. **Equal marked calls are not shared across a call of a host function with no mark.** P2 permits sharing and does
+   not require it. The same holds for a read of an `extern<T>` and an equal expression in a function that holds such a
+   call. Closed: the text of surface §79 says "may share".
+2. **`inline()` does not inline a function that reaches a host call.** The default emit does. P2 permits it. Closed.
+3. **A `?:` with a marked call in an arm is a branch to the uniformity analysis.** The text above does not name it.
+   Without it, a derivative in the other arm was inside an `if`, and Tint refused the text. Closed: Rule 6.12 and
+   surface §79 say it.
+4. **In a file with no `import` and no `export`, `const pure = 1.;` compiles, and the editor reports `TS2451`.**
+   `vertex` and `invariant` do the same. Open.
+5. **`@pure` on a field of an interface is a syntax error**, not `TS8028`. Open.
+6. **Surface §54 still says that a `?:` of a scalar or a vector is always `select`.** With a marked call in an arm it is
+   an `if`, as §79 says. This proposal does not declare §54, so the sentence is not changed here. Open: a documentation
+   pull request of its own corrects it.
 
 ## What it owes downstream
 

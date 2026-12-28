@@ -1,5 +1,6 @@
 import type { Expr, Stmt } from '../../../ir/index.js';
-import { exprHasEffect, mayRunEarly, type FnReads, type FnWrites } from '../../effects.js';
+import { exprHasEffect, type FnReads, type FnWrites } from '../../effects.js';
+import { mayRunEarly } from '../../host-calls.js';
 import { isCompound, isWorthHoisting, keyOf, refsLocal } from '../expr-utils.js';
 import { exprsRunOncePerBlockRun } from './positions.js';
 

@@ -66,7 +66,8 @@ export function vs(p: location<0, vec2>): vec4 {
 - A global is read-only (`TS8005`) and `const` (`declare let` is `TS8099`). A kernel loop that
   calls a host function runs on the CPU (`TS8070`).
 - A call runs where it is written and as often as it is written. Write `@pure declare function` only
-  for a function that writes nothing, does not `discard`, takes no derivative in a fragment entry and
+  for a function that writes nothing, does not `discard`, has no barrier, takes no derivative in a fragment
+  entry and
   gives one value for equal arguments. Then the compiler may share and drop its calls. It never runs
   one the program would not run. A wrong mark gives a wrong picture with no diagnostic.
 

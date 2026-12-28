@@ -15034,7 +15034,8 @@ initializer and an `override` default cannot call it.
 **What the compiler assumes.** A host function can have an effect, read and write the host's state,
 use a derivative or discard. So each written call of a function with no mark runs where it is written,
 as often as it is written and in order: `h(x) + h(x)` calls twice, and a call whose result is not used still runs.
-A read of an `extern<T>` is not merged with a read across a host call, which can write it. A
+A read of an `extern<T>` is not merged with a read across a call of a host function with no mark,
+which can write it. A
 derivative under a branch is not moved before it when a host call runs between the read and that
 place.
 Write `const q = h(x);` for one call. A call may stand anywhere in a loop condition, as a call of a
@@ -15082,14 +15083,18 @@ It may read what does not change during the invocation: a uniform of the host's 
 host's text with an explicit level, an input. A function that reads a global which another host
 function writes does not give the same value each time. Do not mark it.
 
-The compiler may then write a call fewer times than you wrote it. It shares the value of two equal
-calls, drops a call whose value nothing uses (a call written as a statement among them), shares an
-equal expression or the read of an `extern<T>` across the call, and writes a function that calls it
+The compiler may then write a call fewer times than you wrote it. It may share the value of two
+equal calls, drop a call whose value nothing uses (a call written as a statement among them), share
+an equal expression or the read of an `extern<T>` across the call, and write a function that calls it
 into its caller. It never runs a call that the program would not run, and never runs it more often
 than the program does, the calls of a function of the file that reaches it among them. So a call in
 one branch, or in a loop that can run zero times, stays there; one call before an `if` may stand for
-an equal call in each of its arms. Where the compiler cannot prove that a loop runs a call, a call
-that does not change in the loop runs in each iteration: write `const q = project(…);` before the loop.
+an equal call in each of its arms. The compiler does not promise to move a marked call out of a loop:
+for one call, write `const q = project(…);` before the loop.
+
+Because a marked call does not run in the arm of a `?:` that is not taken, a `?:` with such a call in
+an arm is a branch. A derivative or an implicit-LOD sample in the other arm is computed before it,
+where the compiler can, as under an `if`; where it cannot, it is `TS8052`.
 
 A marked call may stand in a loop update, and so may a call of a function of the file that reaches
 marked calls only. It runs after each iteration, also one that `continue` ends, and not when `break`,

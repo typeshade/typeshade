@@ -3,14 +3,8 @@ import { stageOf } from '../ir/index.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../ir/visit.js';
 import { UnsupportedFeatureError } from '../backend.js';
 import { callArgAccess } from './access.js';
-import {
-  callWrites,
-  fnReads,
-  hostCallCount,
-  hostWrites,
-  reachesHost,
-  unmarkedHostCallCount,
-} from './effects.js';
+import { callWrites, fnReads, hostCallCount, hostWrites, reachesHost } from './effects.js';
+import { unmarkedHostCallCount } from './host-calls.js';
 import {
   acts,
   directHostCall,

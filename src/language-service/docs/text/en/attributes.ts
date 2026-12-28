@@ -5,7 +5,7 @@ export const ATTRIBUTE_TEXTS: DocTexts = {
     "Marks the pipeline's vertex-stage entry point, on the function declaration: `@vertex export function vs(…) { … }`. The entry takes the function's name.",
   fragment:
     "Marks the pipeline's fragment-stage entry point, on the function declaration: `@fragment export function fs(…) { … }`. The entry takes the function's name.",
-  pure: 'Marks a function that the host supplies, on a `declare function`: `@pure declare function project(p: vec3): vec4;`. It promises that the function writes nothing, does not `discard`, takes no derivative or implicit-level texture sample in a fragment entry, and gives one value for equal arguments. So the compiler may share and drop its calls but never runs one the program would not run, and a wrong mark gives a wrong picture with no diagnostic.',
+  pure: 'Marks a function that the host supplies, on a `declare function`: `@pure declare function project(p: vec3): vec4;`. It promises that the function writes nothing, does not `discard`, has no barrier, takes no derivative or implicit-level texture sample in a fragment entry, and gives one value for equal arguments. So the compiler may share and drop its calls but never runs one the program would not run, and a wrong mark gives a wrong picture with no diagnostic.',
   compute:
     'Marks a compute-stage entry point with its workgroup size, one to three extents, on the function declaration: `@compute([64]) export function main(…) { … }`. A bare `@compute` takes 64.',
   workgroup_size:

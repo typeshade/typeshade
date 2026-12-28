@@ -21,10 +21,10 @@ import {
   exprHasEffect,
   fnReads,
   fnWrites,
-  mayRunEarly,
   type FnReads,
   type FnWrites,
 } from '../effects.js';
+import { mayRunEarly } from '../host-calls.js';
 import {
   keyOf,
   isCompound,

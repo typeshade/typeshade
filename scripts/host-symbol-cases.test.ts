@@ -6,6 +6,7 @@ describe('the joined host case of the compile gate', () => {
     expect(hostSymbolCases().map((c) => c.id)).toEqual([
       'host-symbols/joined',
       'host-symbols/pure',
+      'host-symbols/pure-branch',
     ]);
   });
 

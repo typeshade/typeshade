@@ -1,6 +1,7 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
-import { mayRunEarly, type FnWrites } from '../../../core/passes/effects.js';
+import type { FnWrites } from '../../../core/passes/effects.js';
+import { mayRunEarly } from '../../../core/passes/host-calls.js';
 
 const armsOf = (e: Expr): readonly Expr[] =>
   e.op === 'select'

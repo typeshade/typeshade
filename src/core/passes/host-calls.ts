@@ -16,10 +16,10 @@ export function addHostEntries(m: ModuleDecl, table: Map<string, Set<string>>): 
 
 export interface HostCallers {
   readonly all: ReadonlySet<string>;
-  readonly pure: ReadonlySet<string>;
+  readonly marked: ReadonlySet<string>;
 }
 
-export const NO_HOST_CALLERS: HostCallers = { all: new Set(), pure: new Set() };
+export const NO_HOST_CALLERS: HostCallers = { all: new Set(), marked: new Set() };
 
 function withCallers(m: ModuleDecl, hosts: readonly string[]): ReadonlySet<string> {
   const out = new Set(hosts);
@@ -50,7 +50,7 @@ export function hostCallersOf(m: ModuleDecl): HostCallers {
   const named = (of: typeof hosts): string[] => of.map((h) => h.name);
   return {
     all: withCallers(m, named(hosts)),
-    pure: withCallers(m, named(hosts.filter((h) => h.pure === true))),
+    marked: withCallers(m, named(hosts.filter((h) => h.pure === true))),
   };
 }
 
@@ -72,4 +72,11 @@ export const unmarkedHostCallCount = (e: Expr, writes: FnWrites): number =>
   countCalls(e, (fn) => writes.get(fn)?.has(HOST_STATE) === true);
 
 export const mayRunEarly = (e: Expr, writes: FnWrites): boolean =>
-  countCalls(e, (fn) => writes.hostCallers.pure.has(fn)) === 0;
+  countCalls(e, (fn) => writes.hostCallers.marked.has(fn)) === 0;
+
+export const choosesArmLate = (e: Expr, callers: HostCallers): boolean =>
+  e.op === 'select' &&
+  e.cond.type.kind === 'scalar' &&
+  countCalls(e.ifTrue, (fn) => callers.marked.has(fn)) +
+    countCalls(e.ifFalse, (fn) => callers.marked.has(fn)) >
+    0;
