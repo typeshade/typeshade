@@ -9,6 +9,7 @@ import type {
   SourceFile,
 } from 'typescript/ast';
 import { isConditionalExpression, isIdentifier } from 'typescript/ast/is';
+import { madeName } from '../../../core/ir/marked-names.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { typeKey, u32T, type ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
@@ -99,7 +100,7 @@ function bind(prefix: string, value: Expr, path: Path, r: Reading): string {
           value,
         ),
   );
-  const name = `${prefix}_${String(r.bound.length - 1)}`;
+  const name = madeName(`${prefix}_${String(r.bound.length - 1)}`);
   r.boundNames.push(name);
   return name;
 }

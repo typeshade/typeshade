@@ -1,5 +1,6 @@
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { CallExpression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
+import { madeNamer, shownName } from '../../../../core/ir/marked-names.js';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { boolT, f32T, i32T, isF64, u32T, voidT } from '../../../../core/ir/types.js';
@@ -153,13 +154,7 @@ export function lowerValueMethod(
     }
   }
 
-  const taken = new Set<string>();
-  const fresh = (base: string): string => {
-    let name = base;
-    for (let n = 1; taken.has(name); n++) name = `${base}_${String(n)}`;
-    taken.add(name);
-    return name;
-  };
+  const fresh = madeNamer([]);
   const hoisted: { name: string; type: ShaderType; arg: Expr }[] = [];
   let arrayParam: { name: string; inout: boolean; arg: Expr } | undefined;
   let arrayIn: Expr;
@@ -168,7 +163,7 @@ export function lowerValueMethod(
     arrayIn = rebase(recv, globalRoot!, fresh, hoisted);
     reading = `${kernelArray ? 'kernel' : 'global'}:${pathKey(arrayIn)}`;
   } else {
-    const name = fresh(recv.op === 'varref' ? recv.name : 'xs');
+    const name = fresh(recv.op === 'varref' ? shownName(recv.name) : 'xs');
     arrayParam = { name, inout: through !== undefined, arg: recv };
     arrayIn = { op: 'param', type: arrayType, name };
     reading = through !== undefined ? 'through' : 'value';

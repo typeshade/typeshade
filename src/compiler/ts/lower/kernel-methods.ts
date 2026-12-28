@@ -1,5 +1,6 @@
 // Implements: Rule 8.22 (docs/language-design.md; traced in reqs/).
 
+import { isMadeName, madeName, shownName } from '../../../core/ir/marked-names.js';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { inScope, type InlinedScope } from '../../../core/ir/scoped-names.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
@@ -61,8 +62,10 @@ export function inlineKernelMethods(
   };
   body.forEach(declared);
   const fresh = (base: string): string => {
-    let name = `${base}_k`;
-    for (let n = 1; taken.has(name); n++) name = `${base}_k${String(n)}`;
+    const stem = `${shownName(base)}_k`;
+    const spell = (text: string): string => (isMadeName(base) ? madeName(text) : text);
+    let name = spell(stem);
+    for (let n = 1; taken.has(name); n++) name = spell(`${stem}${String(n)}`);
     taken.add(name);
     return name;
   };
@@ -218,7 +221,7 @@ function written(
       arg.op === 'varref' || arg.op === 'param' || arg.op === 'lit' || arg.op === 'constref';
     if (p.mode === 'inout' || (name && !assigned.has(p.name))) {
       subst.set(p.name, arg);
-      if (arg.op === 'varref' && arg.name.startsWith('_') && !c.names.has(arg.name))
+      if (arg.op === 'varref' && shownName(arg.name).startsWith('_') && !c.names.has(arg.name))
         c.names.set(arg.name, p.name);
       return;
     }
@@ -237,7 +240,7 @@ function written(
   const collect = (sts: readonly Stmt[]): void => {
     for (const s of sts) {
       if (s.s === 'let' || s.s === 'var') {
-        const to = fresh(made ? `_${s.name}` : s.name);
+        const to = fresh(made ? underscored(s.name) : s.name);
         if (!made) c.names.set(to, s.name);
         locals.set(s.name, to);
         if (sts === lead) declared.set(to, s);
@@ -297,6 +300,9 @@ function written(
   for (const [name, s] of declared) declaredOut.set(name, s);
   return { before, result, declared: declaredOut };
 }
+
+const underscored = (name: string): string =>
+  isMadeName(name) ? madeName(`_${shownName(name)}`) : `_${name}`;
 
 function calledIn(body: readonly Stmt[]): FuncDecl[] {
   const out: FuncDecl[] = [];
