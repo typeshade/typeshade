@@ -450,10 +450,11 @@ A symbol listed in `externs` is a _host symbol_:
 - **CPU.** `compileModule`, `compileModuleJs` and a debug session take the implementation of each
   listed symbol in `externs`, by name: a function, or the value of a global. A run of a function
   that reaches a symbol with none throws before its first statement, and names it.
-- **Order.** A call of a listed function runs where it is written, as often as it is written. A
-  function that reaches one and holds a raw statement is refused as not supported yet. Where a
-  body holds a raw statement, `requires` lists every declared symbol, since the raw text can use
-  any of them.
+- **Order.** A call of a listed function runs where it is written, as often as it is written, unless
+  its `ExternFnDecl` has `pure: true`: the compiler may then share and drop its calls
+  ([`docs/use-typeshade-surface.md`](use-typeshade-surface.md) §79). A function that reaches one
+  and holds a raw statement is refused as not supported yet. Where a body holds a raw statement,
+  `requires` lists every declared symbol, since the raw text can use any of them.
 - **Plugins.** `EmitPlugin.transformIR` sees a host symbol under an internal name that begins
   with `#`, not under the name of its declaration. Do not match or change that name.
 

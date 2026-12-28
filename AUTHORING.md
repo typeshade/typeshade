@@ -3528,7 +3528,7 @@ spelling to the page that explains it, and read the note for what changes.
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `uniform Block { … } name;`                    | [`declare const name: uniform<Block>`](/guide/authoring/layouts-and-resources/)                | `@group`/`@binding` `var<uniform>`              | the std140 layout comes from `reflect()`, so no offset is counted by hand                                                                                                                         |
 | a loose `uniform float u_x;`                   | a field of a uniform struct                                                                    | a field of a `var<uniform>` struct              | `declare const u_x: uniform<f32>` is not supported yet by the GLSL backend (Rule 10.3); use a struct. A loose uniform that the host's prelude declares is `declare const u_x: extern<f32>;` (§79) |
-| a function the host prelude declares           | `declare function f(p: vec2): vec4;` (§79)                                                     | the same call, spelled per target               | [`docs/use-typeshade-surface.md`](docs/use-typeshade-surface.md) §79                                                                                                                              |
+| a function the host prelude declares           | `declare function f(p: vec2): vec4;` (§79)                                                     | the same call, spelled per target               | `@pure` before it where the function only computes a value (below); [`docs/use-typeshade-surface.md`](docs/use-typeshade-surface.md) §79                                                          |
 | a global the host prelude declares             | `declare const u: extern<f32>;` (§79)                                                          | the same read, spelled per target               | [`docs/use-typeshade-surface.md`](docs/use-typeshade-surface.md) §79                                                                                                                              |
 | a block the host prelude declares              | none; the IR builder's `hostUniform` and `hostBlock`                                           | the same reference, spelled per target          | [`docs/ir-builder.md`](docs/ir-builder.md) has them                                                                                                                                               |
 | `in` / `out` / `inout` on a function parameter | none / [an object the function writes](#an-object-a-function-writes-and-a-value-it-gives-back) | a pointer parameter                             | an object is the caller's, a value is returned                                                                                                                                                    |
@@ -3561,6 +3561,28 @@ export function vs(pos: vec2): vec4 {
   return u_camera.u_matrix * vec4(pos / u_camera.u_viewport_px, 0., 1.);
 }
 ```
+
+A function that the host's prelude declares is a `declare function`. The compiler cannot read its
+body, so a call runs where it is written, as often as it is written. Write `@pure`
+before the declaration when the function only computes a value from its arguments and from what does
+not change during the invocation, such as a uniform:
+
+```ts
+"use typeshade";
+
+// vec4 project(vec2 p, float h), in the text of the host
+@pure declare function project(p: vec2, h: f32): vec4;
+
+@vertex
+export function vsHost(pos: vec2): vec4 {
+  return project(pos, 0.5);
+}
+```
+
+The compiler may then share two equal calls and drop a call whose value nothing uses. Do not write
+`@pure` when the function writes anything, discards, has a barrier, or takes a derivative or an
+implicit-LOD sample in a fragment entry: the picture is then wrong, with no diagnostic. The full list
+of conditions is in [`docs/use-typeshade-surface.md`](docs/use-typeshade-surface.md) §79.
 
 ### Builtin values
 

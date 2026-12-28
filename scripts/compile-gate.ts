@@ -237,6 +237,7 @@ import { spellingsOf, type TargetSpellings } from '../src/core/spelling-plan.js'
 
 import { gateBrowserSettings, verifyGateGpu } from './gate-browser.js';
 import { RECURSION_SOURCE } from './compile-gate-recursion.js';
+import { CASE_SCOPE_SOURCES } from './compile-gate-case-scope.js';
 import { TEMPORARY_NAME_SOURCES } from './compile-gate-temporary-names.js';
 import { HELPER_NAME_SOURCES, OVERRIDE_NAME_SOURCES } from './compile-gate-helper-names.js';
 import { STORAGE_COPY_SOURCES } from './compile-gate-storage-copies.js';
@@ -1541,6 +1542,15 @@ const TEMPORARY_NAME_EXAMPLES = TEMPORARY_NAME_SOURCES.map(({ id, source }) => {
   return { id, module: c.module, renderable: true };
 });
 
+/** The programs where a case clause declares a name with no braces (#3305, Rule 3.2), judged as
+ *  examples are. */
+const CASE_SCOPE_EXAMPLES = CASE_SCOPE_SOURCES.map(({ id, source }) => {
+  const c = compile(source);
+  const errors = c.diagnostics.filter((d) => d.category === 'error');
+  if (errors.length > 0) throw new Error(`${id} does not compile: ${errors[0]!.message}`);
+  return { id, module: c.module, renderable: true };
+});
+
 /** The programs that read a storage array whole (#2483), judged as examples are. */
 const STORAGE_COPY_EXAMPLES = STORAGE_COPY_SOURCES.map(({ id, source }) => {
   const c = compile(source);
@@ -2607,6 +2617,7 @@ function readableJobs(): Job[] {
     ...MODULE_OBJECT_NAME_EXAMPLES,
     ...SHADOWED_CALL_EXAMPLES,
     ...TEMPORARY_NAME_EXAMPLES,
+    ...CASE_SCOPE_EXAMPLES,
     ...HELPER_NAME_EXAMPLES,
     ...STORAGE_COPY_EXAMPLES,
     ...WRITTEN_COUNTER_EXAMPLES,

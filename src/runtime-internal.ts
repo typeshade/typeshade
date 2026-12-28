@@ -8,3 +8,4 @@
 // compiler, so an application that imports a shader module ships the op library alone.
 
 export * from './runtime/host/runtime.js';
+export { loadForm, wholeForm } from './core/load-form.js';

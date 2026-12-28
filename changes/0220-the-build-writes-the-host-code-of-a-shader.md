@@ -102,6 +102,7 @@ A runtime module or a generated module that uses a part imports it by itself. Co
 ### What stays
 
 - **The default export of a shader file stays the manifest that Rule 11.10 describes**, a plain JSON object with every field. The generated code stands beside it, and the runtime finds it by the identity of that object. A copy of the object has no generated code, so it runs through the general code. A page that imports only the functions of a shader file must still lose the manifest (surface §64), so the link between the two must be one that a bundler can remove.
+  - Amended on 2026-12-28 by change 0223: in a production build, a page whose files only load the program gets the object without the values of `gl` and `glsl`. Every other page keeps every field.
 - No host writes an import for a feature. `device.fuse()` "requires no registration import" (Rule 11.11) stays true.
 - Every refusal of Rule 11.11 stays, with the same sentence: an unknown name, a missing binding, a value of the wrong shape, an unknown entry (OD-13).
 - The WebGL2 tier and the CPU tier run the code that they run today (OD-11, OD-15).

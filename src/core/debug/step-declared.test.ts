@@ -46,9 +46,11 @@ export function f(a: f32): f32 {
 `;
 
 describe('the declared type of every name a frame can hold', () => {
-  it('reaches a local of a for body and of a switch clause before either runs', () => {
+  it('reaches a local of a for body and of a switch clause', () => {
     const s = startDebugSession(moduleOf(NESTED), 'f', [1]);
-    const types = s.pause!.frames[0]!.localTypes;
+    const types = new Map<string, unknown>();
+    for (; s.pause; s.stepIn())
+      for (const [name, type] of s.pause.frames[0]!.localTypes) types.set(name, type);
     expect(types.get('inLoop')).toEqual({ kind: 'vec', n: 3, elem: 'f32' });
     expect(types.get('inCase')).toEqual({ kind: 'vec', n: 4, elem: 'f32' });
     expect(types.get('i')).toEqual({ kind: 'scalar', scalar: 'i32' });

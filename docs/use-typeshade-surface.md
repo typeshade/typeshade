@@ -655,7 +655,7 @@ entry may also return nothing, which is what a program that only writes to stora
 | Static class as bind group | Extra ban list; emit `.d.ts` instead |
 | Per-decl binding numbers as the happy path | Host mismatch is silent on GPU |
 | JS `Array` / `filter` length change | IR + WGSL constraints |
-| A function held in a variable, returned, or chosen at run time | Accepted (Rules 8.17 and 8.18, change 0162). A function value is a tag, and a call of it is a switch on the tag; a function value in a binding, an entry's or kernel function's I/O, and `===` of two function values are `TS8002`, not supported yet |
+| A function held in a variable, returned, or chosen at run time | Accepted (Rules 8.17 and 8.18, change 0162). A function value is a tag, and a call of it is a switch on the tag; a function value in a binding or an entry's or kernel function's I/O is `TS8002`, not supported yet. Two function values compare with `===`, `!==`, `==` and `!=` (§14, change 0221); a comparison where both sides may hold one function that a body makes, or a method read from an object, is `TS8002`, not supported yet |
 | Implicit `gid` / `vid` / `pid` globals | Hidden stage inputs make dependencies less explicit |
 | Recursion, direct or mutual | Accepted (Rule 8.4, change 0163). The compiler lowers each call cycle to a loop over an explicit stack that it owns, and a full stack rejects the call with `RangeError` (`Maximum call stack size exceeded`) |
 
@@ -2332,6 +2332,38 @@ TypeScript allows, and so may a function handed over by its name or held in a va
 called, or handed on to another such parameter (`twice(f)` calling `apply(f, x)` makes
 `apply_…` for whatever `f` was).
 
+Two function values compare with `===`, `!==`, `==` and `!=`, as JavaScript does (change 0221,
+Rule 8.17). Two values are equal when they are one function, whatever names, constants or copies
+hold it:
+
+```ts
+"use typeshade";
+
+type F = (a: f32) => f32;
+
+function f(a: f32): f32 {
+  return a;
+}
+function h(a: f32): f32 {
+  return a;
+}
+const g = f;
+
+@fragment
+export function fs(uv: location<0, vec2>): vec4 {
+  const step: F = uv.x > 0. ? f : h;
+  const same = g === f; // true: one function with two names
+  const other = f === h; // false: two functions, though the bodies are equal
+  return step === f && same && !other ? vec4(1., 0., 0., 1.) : vec4(0., 0., 1., 1.);
+}
+```
+
+A function that a body makes, such as an arrow function inside a function, and a method read from
+an object (`s.m === t.m`), are new or hold their object, so a comparison where both sides may be
+one of them is `TS8002`, not supported yet. So is a static getter, setter or field that hides a
+member of a base class, where the compiler cannot tell which function it gives. Compare with a
+function declared at the top of the file. An optional function follows §76: `g === f` is false where `g` is absent.
+
 `zip(xs, ys, f)` takes the same arguments: an arrow function, typed by the arrays, and what its
 body returns is what one `zip` is handed returns. So do an array's own methods, `xs.map(f)`,
 `xs.forEach(f)`, `xs.some(p)`, `xs.every(p)` and `xs.reduce(f, init)`, each a counted loop the call
@@ -3486,12 +3518,20 @@ it is still a binding write to every pass. Function parameters may shadow module
 too; the signature retains the authored parameter name, and closures read the nearest
 declaration, as they do in TypeScript (Rule 3.2).
 
+**The clauses of a `switch` are one block.** A name that a clause declares without braces is in
+scope in the whole `switch` and ends with it, as in TypeScript. In
+`let x = 9.; switch (k) { case 0: let x = 6.; s += x; break; default: break; } s += x;` the last
+`x` is the outer one. Two clauses cannot declare one name (TS8023). A read of the name in another
+clause, or above its declaration, is refused with `TS8022`, since TypeScript throws there. It never
+reads the outer name. A call of a builtin function that such a name hides is `TS8004` (§28).
+
 **What the rename does not change.** Diagnostics and the symbol table (hover, rename,
 references) use the name as the author spelled it; a loop diagnostic about the second `i` says
 `i`. A name declared twice in one scope stays refused (TS8023), including a body local
 that repeats a parameter. A module value and a function parameter or body local occupy
-different scopes, so their shared spelling is valid (issue #429). The debug stepper reports a local by its IR name for now, so a shadowed `p`
-steps as `p_1`.
+different scopes, so their shared spelling is valid (issue #429). The debugger does too: at a pause, a frame lists `p` once, with the value
+of the `p` that is in scope at that statement, and a watch of `p` reads the same one. A frame of a recursive function still
+lists its locals by IR name.
 
 ---
 
@@ -5606,9 +5646,17 @@ the builtin, as TypeScript reads it: beside a `class sin`, `sin(x)` is
 `TS8004 "sin" is a class, not a value. Build one with "new sin(...)".`, and `Math.sin(x)` is still
 the builtin. An interface or a type alias hides no value, so beside an `interface vec3` the call
 `vec3(1.)` still builds the library's vector. In a file with no `import` or `export`, a
-`namespace sin` merges with the library's function, and `sin(x)` calls that function. A call in a
-generic function that nothing calls, and a call `N.C()` of a class `C` of a namespace, do not say
-this sentence yet.
+`namespace sin` merges with the library's function, and `sin(x)` calls that function.
+
+A constant, a variable or a parameter that holds a value hides a function of its name too, the
+library's or the file's own: after `const sin = 2.;`, `sin(x)` is `TS8004 "sin" is not a function
+that can be called here. Give the declaration another name to call the "sin" that it hides.` One that
+holds a function is called.
+
+A call of a class, an enum, a namespace or a value in a generic function that nothing calls, and a
+call `N.C()` of a class `C` of a namespace, do not say these sentences yet. A function that a
+pattern at module scope binds (`const { h: g } = { h };`) cannot be called yet, and `g(x)` says the
+last sentence.
 
 A file with no `import` or `export` shares one scope with the ambient library, as TypeScript
 reads it (Rule 4.2, change 0217). There a declaration of a type name of the library collides with
@@ -10465,7 +10513,7 @@ module of the same file, which the module imports when the WebGL2 tier first run
 (change 0183). A page on WebGPU or on the CPU tier never loads it. The plugin serves the second
 module as the same file with the query `typeshade-gl`, and a call keeps its contract, since the
 WebGL2 tier already loads its own code before it runs. The default export, the program's manifest,
-holds its GLSL as it did.
+holds its GLSL too, except in a build of a page that only loads the program (below).
 
 The body of each kernel function and each entry, the CPU-tier form, is not in that module either
 in a build. It is in another module of the same file, with the query `typeshade-cpu`, which the
@@ -10475,6 +10523,23 @@ synchronous: a helper, a constant, a class member, a parameter default and the r
 (Rules 8.20, 8.21). A page on WebGPU or WebGL2 never loads the CPU-tier form, and a call on those
 tiers never waits for it. In a bundler that splits, the CPU runtime, the libm and the CPU device
 load with it, not with the page. `vite dev` keeps the whole form in the module.
+
+**A page that only loads a program does not ship its GLSL** (change 0223). A production build looks
+at how each file uses the default import. This file only loads it:
+
+```ts
+import program from './flower.shade.ts';
+
+const device = await createDevice({ programs: [program] });
+const petals = await device.load(program).render({ vertex: 'petalVs', fragment: 'petalFs' });
+```
+
+When every file of a page is like this one, the page gets every field but the values of `gl` and
+`glsl`, those of the two that the program has. The WebGL2 tier loads `gl` from another module of the same file, and a page on WebGPU never
+does. The two uses that count are the first argument of a member named `load`, and an element of
+`programs` in the object given to the `createDevice` of `typeshade/runtime`. A file that does
+anything else with the program, such as a read, a copy, a post or a table, gets every field, and
+then the whole page has them, in the same object. §69 says when a read throws.
 
 **Without Vite** (change 0062). A tool that runs host code without Vite, such as a playground in a
 browser, computes the face with `hostFace` from `typeshade/language-service`:
@@ -12222,6 +12287,29 @@ A host that runs a compiled program with a pipeline of its own reads everything 
 object, the program's **manifest** (Rule 11.10). `packModule(compile(source).module)` returns it,
 and a module's host import gives it as its default export (§64). It is plain JSON, so a build
 writes it to disk, a worker posts it and a cache stores it unchanged.
+
+One production build differs (change 0223, §64). When each file of the page that imports the program
+only loads it, the page does not hold the values of `gl` and `glsl`. A read of each of the two
+fields that the program has is a `TypeError`, and so is what reads every field: `JSON.stringify`,
+`{ ...program }`, `Object.entries` and `structuredClone`. A program without `glsl` has no such field,
+and its read is `undefined` as before.
+The loaded program holds the manifest too, so a walk through every field of `device.load(program)`,
+such as a deep watcher or a deep comparison, reaches it.
+
+```
+"gl" of flower.shade.ts is not in this page: each file that imports the program only loads it. To keep it, write the word "manifest" in the code of such a file, for example in a list of strings.
+```
+
+This can meet a method `load` of your own that reads or copies the program, a file that reads
+`Program.manifest.gl` of a program that another file loads, and an `emit` of your own that reads the
+GLSL. A word in a comment does not count, since the comment is gone before the plugin reads the file.
+Once a file that needs every field has run its import, each of these works, on the same object.
+`vite dev`, a server build, a build with Rolldown (Vite 8), a build without the plugin or whose
+bundler does not take the plugin of its `options` hook, a worker whose `worker.plugins` leaves the
+plugin out, a Vite config that is bundled with the plugin inside, a library build that keeps
+`typeshade` external, a build by Rollup without Vite, a page with a second copy of the package, and
+a build that writes one file hold every field. `inlineDynamicImports` writes one file, and so does a
+worker in the format `iife`, which is Vite's default (`worker.format`).
 
 ```ts
 import { compile, packModule } from 'typeshade';

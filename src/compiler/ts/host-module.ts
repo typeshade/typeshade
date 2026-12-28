@@ -1,4 +1,3 @@
-import type { ConsoleLog } from '../../core/console.js';
 import { generateModuleJs } from '../../core/cpu-codegen.js';
 import { HOST_BUILTINS } from '../../core/cpu-codegen-host-runtime.js';
 import type { HostType } from '../../core/host-values.js';
@@ -6,13 +5,14 @@ import { jsonLiteral, objectKey } from '../../core/js-object-text.js';
 import { isMadeParam, madeOf } from '../../core/kernel-made-face.js';
 import { type Pack } from '../../core/manifest.js';
 import { hostContentReads } from './host-content-access.js';
-import type { HostFaceOptions } from './host-face/contracts.js';
+import type { HostFace } from './host-face/contracts.js';
 import { splitForms, type FormPart } from './host-face/cpu-split.js';
-import { holdsCpuTier } from './host-face/tiers.js';
 import type { HostFill } from './host-face/param-fill.js';
 import { type ClassExport, type FaceExport, type MemberCall } from './host-face-contracts.js';
 import { compactExport, compactPack, compactText } from './compact-shader-text.js';
 import { cpuModuleText } from './host-module-cpu.js';
+import type { ModuleExtras } from './host-module-extras.js';
+import { manifestExport } from './host-module-load.js';
 import { glLoaderLines, glModuleText, jsonWithGlsl, splitGlsl } from './host-module-gl.js';
 import { REASON, baseClass, exportIdentifier, header, isRefused } from './host-face-shared.js';
 
@@ -26,32 +26,6 @@ function holdsStructs(t: HostType): boolean {
 const RT = '__ts_rt';
 
 const MOD = '__ts_m';
-
-export interface ModuleExtras {
-  readonly log?: ConsoleLog | undefined;
-  readonly glModule?: string | undefined;
-  readonly glScope?: string | undefined;
-  readonly compact?: boolean | undefined;
-  readonly cpu?: boolean | undefined;
-  readonly cpuModule?: string | undefined;
-  readonly cpuNames?: ReadonlySet<string> | undefined;
-}
-
-export function moduleExtras(
-  options: HostFaceOptions,
-  log: ConsoleLog | undefined,
-  cpuNames?: ReadonlySet<string>,
-): ModuleExtras {
-  return {
-    log,
-    glModule: options.glModule,
-    glScope: options.origin ?? options.fileName,
-    compact: options.compact === true && options.ir !== true,
-    cpu: holdsCpuTier(options.tiers),
-    cpuModule: options.cpuModule,
-    cpuNames,
-  };
-}
 
 const LIBM_TABLE_USE = /\$\.L\b|\$\.B\[("(?:[^"\\]|\\.)*")\]/g;
 
@@ -72,8 +46,9 @@ export function moduleText(
   plainWgslInteger: string | undefined,
   plainPack: Pack,
   contentReads: ReturnType<typeof hostContentReads>,
-  { log, glModule, glScope, compact, cpu, cpuModule, cpuNames }: ModuleExtras = {},
-): { readonly code: string; readonly gl?: string; readonly cpu?: string } {
+  extras: ModuleExtras = {},
+): Pick<HostFace, 'gl' | 'cpu' | 'load' | 'loadGl'> & { readonly code: string } {
+  const { log, glModule, glScope, compact, cpu, cpuModule, cpuNames } = extras;
   const unsplit = compact === true ? readable.map(compactExport) : readable;
   const wgsl = compact === true ? compactText(plainWgsl) : plainWgsl;
   const wgslInteger =
@@ -84,6 +59,7 @@ export function moduleText(
   const split = glModule === undefined ? undefined : splitGlsl(unsplit, glScope ?? stem);
   const lazy = split !== undefined && split.texts.size > 0;
   const exports = lazy ? split.exports : unsplit;
+  const manifest = manifestExport(stem, runtime, pack, extras);
   const q = (s: string): string => JSON.stringify(s);
   const consts = exports.filter((e) => e.kind === 'const');
   const constTable = consts
@@ -114,7 +90,7 @@ export function moduleText(
     `return { F: $.F, C: { ${constTable} }, $: $${splitCpu ? `, load: ${RT}.cpuForm($, () => import(${q(cpuModule)}))` : ''}${specializes ? ', specialize: __ts_cpu' : ''} };`,
     `})(/*#__PURE__*/ ${RT}.${runtimeOf(hostForm, splitCpu ? false : cpu)}({ consoleSink: ${RT}.hostConsole${specializes ? ', overrides: __ts_overrides' : ''} }));`,
     ...(specializes ? ['}', `const ${MOD} = /*#__PURE__*/ __ts_cpu();`] : []),
-    `export default ${jsonLiteral(pack)};`,
+    ...manifest.lines,
     ...(lazy ? glLoaderLines(glModule!) : []),
   ];
   if (exports.some((e) => e.kind === 'compute' || e.kind === 'fragment')) {
@@ -280,6 +256,7 @@ export function moduleText(
   if (bound.length > 0) out.push(`export { ${bound.join(', ')} };`);
   return {
     code: `${out.join('\n')}\n`,
+    ...manifest.modules,
     ...(lazy ? { gl: glModuleText(split.texts) } : {}),
     ...(form !== undefined ? { cpu: cpuModuleText(stem, runtime, form.cpu) } : {}),
   };

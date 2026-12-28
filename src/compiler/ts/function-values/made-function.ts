@@ -5,6 +5,7 @@ import type {
   Node,
   SourceFile,
 } from 'typescript/ast';
+import type { Origin } from './identity/origin.js';
 import {
   isArrowFunction,
   isFunctionExpression,
@@ -30,6 +31,7 @@ export interface MadeFunction {
   readonly site: Expression;
   readonly parameters: readonly string[];
   readonly reads: readonly Node[];
+  readonly stands?: (scope: LoweringScope) => Origin | undefined;
   readonly value: (body: MadeBody) => Expr | undefined;
 }
 
