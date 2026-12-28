@@ -77,7 +77,9 @@ const D3D11 = [
 ];
 let angle = {};
 for (let repeat = 0; repeat < REPEATS; repeat++) {
-  const order = programs.filter((p) => repeat === 0 || isReplica(p));
+  const order = programs.filter(
+    (p) => repeat === 0 || isReplica(p) || (repeat < 3 && rows[p.name].linkMs[0] > 100),
+  );
   if (repeat % 2) order.reverse();
   await withPage(D3D11, async (page, _logs, version) => {
     await linkOnce(page, {
@@ -118,7 +120,12 @@ const readDxbc = (asm) => ({
 mkdirSync(join(out, 'hlsl'), { recursive: true });
 for (const [name, row] of Object.entries(rows)) {
   const file = join(out, 'hlsl', `${name}.hlsl`);
-  writeFileSync(file, row.hlslText ?? '');
+  writeFileSync(
+    file,
+    /\/\/ COMPILER INPUT HLSL BEGIN\s*([\s\S]*?)\/\/ COMPILER INPUT HLSL END/.exec(
+      row.hlslText ?? '',
+    )?.[1] ?? '',
+  );
   delete row.hlslText;
   if (!fxc) continue;
   for (const level of isReplica({ name }) ? ['/O0', '/O1', '/O2', '/O3'] : ['/O2']) {
@@ -135,62 +142,6 @@ for (const [name, row] of Object.entries(rows)) {
     row[level].warnings = [...new Set((r.stderr + r.stdout).match(/warning X\d+/g) ?? [])];
   }
 }
-
-const dawn = async (label, extra) => {
-  try {
-    await withPage(
-      ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', ...CACHES_OFF, ...extra],
-      async (page, logs) => {
-        for (const p of programs.filter(isReplica)) {
-          logs.length = 0;
-          const r = await page.evaluate(async (wgsl) => {
-            const adapter = await navigator.gpu?.requestAdapter();
-            if (!adapter) return { error: 'no adapter' };
-            const device = await adapter.requestDevice();
-            const module = device.createShaderModule({ code: wgsl });
-            const v = device.createShaderModule({
-              code: '@vertex fn v(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32(i), 0, 0, 1); }',
-            });
-            const t = performance.now();
-            let error = null;
-            try {
-              await device.createRenderPipelineAsync({
-                layout: 'auto',
-                vertex: { module: v },
-                fragment: { module, targets: [{ format: 'rgba8unorm' }] },
-              });
-            } catch (e) {
-              error = String(e);
-            }
-            const ms = performance.now() - t;
-            await new Promise((r) => setTimeout(r, 300));
-            const { vendor, architecture, description } = adapter.info;
-            return { ms, error, vendor, architecture, description };
-          }, p.wgsl);
-          const dir = join(out, label);
-          mkdirSync(dir, { recursive: true });
-          logs.forEach((l, i) => writeFileSync(join(dir, `${p.name}.${i}.txt`), l));
-          console.log(
-            label,
-            p.name,
-            JSON.stringify(r),
-            logs.map((l) => l.slice(0, 40).replace(/\s+/g, ' ')).join(' | '),
-          );
-        }
-      },
-    );
-  } catch (e) {
-    console.log(label, 'FAILED', String(e).slice(0, 500));
-  }
-};
-const DUMP = 'dump_shaders,allow_unsafe_apis';
-await dawn('dawn-default', [`--enable-dawn-features=${DUMP}`]);
-await dawn('dawn-dxc', [`--enable-dawn-features=${DUMP},use_dxc`]);
-await dawn('dawn-fxc', [`--enable-dawn-features=${DUMP}`, '--disable-dawn-features=use_dxc']);
-await dawn('dawn-swiftshader', [
-  `--enable-dawn-features=${DUMP}`,
-  '--use-webgpu-adapter=swiftshader',
-]);
 
 writeFileSync(join(out, 'results.json'), JSON.stringify({ angle, fxc, dxc, rows }, null, 1));
 for (const [name, row] of Object.entries(rows)) console.log('ROW', name, JSON.stringify(row));
