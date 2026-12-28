@@ -6,6 +6,7 @@ import {
   isHeritageClause,
   isImportDeclaration,
   isImportEqualsDeclaration,
+  isModuleDeclaration,
   isPropertyAccessExpression,
   isQualifiedName,
   isTypeReferenceNode,
@@ -97,6 +98,14 @@ export function collectUses(inputs: UseInputs): UseTable {
   const usesOf = new Map<ProgramFile, Use[]>();
   const unresolvedSizes: UnresolvedSize[] = [];
   const silence = (f: ProgramFile, id: Identifier): void => silenceUse(silenced, f, id);
+  const blocksHolding = (id: Identifier): readonly Unit[] => {
+    const p = id.parent;
+    const isMember =
+      (isPropertyAccessExpression(p) && p.name === id) || (isQualifiedName(p) && p.right === id);
+    const read = isMember ? symbols.symbolAt(id) : undefined;
+    if (read === undefined || (read.flags & SymbolFlags.Alias) !== 0) return [];
+    return units.unitsOf(read).filter((u) => isModuleDeclaration(u.stmt));
+  };
   for (const f of files) {
     const uses: Use[] = [];
     usesOf.set(f, uses);
@@ -113,7 +122,11 @@ export function collectUses(inputs: UseInputs): UseTable {
       globalsOf.set(stmt, g);
       for (const id of identifiersIn(stmt)) {
         written.add(id.text);
-        if (!isUse(id)) continue;
+        if (!isUse(id)) {
+          const blocks = blocksHolding(id);
+          if (!blocks.some((u) => from?.refs.has(u))) for (const u of blocks) from?.refs.add(u);
+          continue;
+        }
         const p = id.parent;
         if (isArraySize(id)) {
           if (plain.use(f, id, symbols.valueAt(id), true)) continue;

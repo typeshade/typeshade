@@ -10,6 +10,7 @@ import {
   isTypeParameterDeclaration,
   isVariableDeclaration,
 } from 'typescript/ast/is';
+import { emittedNameOf } from './declared-name.js';
 import { writtenSentence } from './program-refusals/written-sentence.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { ProjectedInsertions } from './abstract-const/projected-readers.js';
@@ -101,8 +102,12 @@ export function locateProgramErrors(input: {
           if (parent.name !== node || !declaresName(parent)) return;
           const m = linked.map(node.getStart(linkedSource), node.getEnd());
           const text = m?.file.sourceFile.text.slice(m.start, m.end);
-          if (text !== undefined && text !== node.text && IDENTIFIER.test(text))
+          if (text !== undefined && text !== node.text && IDENTIFIER.test(text)) {
             found.set(node.text, text);
+            const emitted = emittedNameOf(parent, node.text);
+            const around = emitted.slice(0, emitted.length - node.text.length);
+            found.set(emitted, `${around}${text}`);
+          }
           return;
         }
         node.forEachChild(visit);
