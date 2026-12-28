@@ -242,6 +242,7 @@ import { TEMPORARY_NAME_SOURCES } from './compile-gate-temporary-names.js';
 import { HELPER_NAME_SOURCES, OVERRIDE_NAME_SOURCES } from './compile-gate-helper-names.js';
 import { STORAGE_COPY_SOURCES } from './compile-gate-storage-copies.js';
 import { WRITTEN_COUNTER_SOURCES } from './compile-gate-written-counter.js';
+import { KERNEL_CALLBACK_WRITE_SOURCE } from './compile-gate-kernel-callback-writes.js';
 import { KERNEL_HOST_LOCAL_SOURCE } from './compile-gate-kernel-host-locals.js';
 import { mutantCorpus, mutantJobs, mutantVerdicts, type MutantInfo } from './mutant-arm.js';
 import {
@@ -600,6 +601,9 @@ export function pushLocalName(a: array<f32>, out: array<f32>): void {
 }
 `;
 const KERNEL_NAMES_WGSL_ONLY: ReadonlySet<string> = new Set([
+  'foldedByWriter',
+  'testedByWriter',
+  'foundByWriter',
   'pushLocalName',
   ...KERNEL_COLLECTION_CLOSURES,
 ]);
@@ -2642,6 +2646,7 @@ function readableJobs(): Job[] {
       deviceRangeJobs(),
       kernelSourceJobs('kernel-names', KERNEL_NAMES_SOURCE),
       kernelSourceJobs('kernel-host-locals', KERNEL_HOST_LOCAL_SOURCE),
+      kernelSourceJobs('kernel-callback-writes', KERNEL_CALLBACK_WRITE_SOURCE),
       kernelTextJobs('kernel-closures', kernelClosureModule()),
       kernelTextJobs('kernel-closures', kernelCollectionClosureModule()),
       passProgramJobs(),
