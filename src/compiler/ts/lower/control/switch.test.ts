@@ -321,6 +321,24 @@ describe('a read of a name of the switch where it holds no value (issue #3305)',
     });
   }
 
+  it('refuses it in a switch of a local function, where the function around has the name', () => {
+    bothRefuse(
+      `"use typeshade";
+export function t(k: i32): f32 {
+  let x = 9.;
+  const f = (): f32 => {
+    let s = 0.;
+    switch (k) { case 0: let x = 6.; s += x; break; default: s += x; }
+    return s;
+  };
+  return f() + x;
+}
+`,
+      TS_CODES.UNKNOWN_NAME,
+      elsewhere,
+    );
+  });
+
   it('refuses it in the label of a clause', () => {
     bothRefuse(
       around('', 'case x: s += 5.; break; default: let x = 6.; s += x;', '', 'const x: i32 = 1;'),

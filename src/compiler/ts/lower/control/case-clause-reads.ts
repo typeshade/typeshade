@@ -28,7 +28,7 @@ import {
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
-import { declarationOf } from '../closures.js';
+import { declarationNamed, declarationOf } from '../closures.js';
 import { pushDiag } from '../push-diag.js';
 
 type Clause = CaseOrDefaultClause;
@@ -47,15 +47,16 @@ export function refuseReadsAcrossClauses(
 ): void {
   const clauses = node.caseBlock.clauses;
   const reads = readsOfHoistedFunctions(clauses);
-  const hidesAnOuterName = (name: string): boolean =>
+  const takesAnOuterValue = (name: string): boolean =>
     scope.resolve(name) !== undefined || scope.resolveCallee(name) !== undefined;
+  const hidesAnOuterName = (name: string): boolean => declarationNamed(name, node) !== undefined;
   for (const clause of clauses) {
     const visit = (at: Node, runsLater: boolean): void => {
       if (isTypeNode(at) || isHoistedToTheCaseBlock(at, clauses)) return;
       if (isIdentifier(at) && isRead(at)) {
         const message =
           refusalOf(at, clause, clauses, reads, hidesAnOuterName) ??
-          (runsLater ? undefined : earlyReadRefusalOf(at, clause, clauses, hidesAnOuterName));
+          (runsLater ? undefined : earlyReadRefusalOf(at, clause, clauses, takesAnOuterValue));
         if (message !== undefined)
           pushDiag(diagnostics, sourceFile, at, message, TS_CODES.UNKNOWN_NAME);
       }
@@ -70,10 +71,10 @@ function earlyReadRefusalOf(
   id: Identifier,
   clause: Clause,
   clauses: readonly Clause[],
-  hidesAnOuterName: (name: string) => boolean,
+  takesAnOuterValue: (name: string) => boolean,
 ): string | undefined {
   const binding = clauseBindingOf(id, declarationOf(id), clauses);
-  if (binding === undefined || binding.end <= id.getStart() || !hidesAnOuterName(id.text))
+  if (binding === undefined || binding.end <= id.getStart() || !takesAnOuterValue(id.text))
     return undefined;
   return binding.clause === clause ? earlySentence(id.text) : hidingSentence(id.text);
 }
