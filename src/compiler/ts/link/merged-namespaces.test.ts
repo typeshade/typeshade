@@ -51,6 +51,19 @@ describe('a namespace merged with a name that the program imports', () => {
     );
   });
 
+  it('is linked where only a type names a class of it', () => {
+    const space = 'export namespace k { export class C { x: f32; } }\n';
+    const taking = 'function q(c: k.C): f32 { return c.x; }\n';
+    for (const library of [fn, cls('v: f32;'), 'export enum k { A = 1 }\n']) {
+      const { result } = bothTake(
+        `${program('k', 'q({ x: 4. })')}${taking}`,
+        linked(library + space),
+      );
+      expect(compileModule(result.module).fns['g']!()).toBe(4);
+      gives('q', 'q({ x: 4. })', `${library}${space}export ${taking}`, 4);
+    }
+  });
+
   it('is linked where its export is assigned to an accessor of the class', () => {
     const library =
       'export class A { static get v(): f32 { return 1.; } }\nexport class k extends A {}\n' +

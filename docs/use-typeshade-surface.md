@@ -5824,7 +5824,8 @@ its parameters to `super(…)`.
 included: from the class, the outermost mixin first; from a mixin, the one inside it, then the base.
 A method or an accessor that an outer declaration replaces is kept for the `super` that names it, as
 a function of the class (`D_super_D_M_v` for the `v` of `M` under `D`), and so is a static arrow
-function that does not name `this`. Another static field has one place for each class. So a
+function that does not name `this`, where an exported member of a namespace merged with the class
+replaces it. Another static field has one place for each class. So a
 `super.k` that names one a declaration over the mixin replaces is refused (TS8035). A static field
 of a mixin that nothing reads is left out of the shader, and its initializer is not checked.
 
