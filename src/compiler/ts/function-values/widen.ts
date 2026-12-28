@@ -202,9 +202,11 @@ function wrappedOptional(value: Expr, contextual: ShaderType, site: Site): Expr 
   const probe = site.scope.tentatively(() => body(site));
   probe.drop();
   if (probe.value === undefined) return undefined;
-  const names = [value.type, contextual].map((t) => (t as { name: string }).name);
+  const kinds = [value.type, contextual].map(
+    (t) => `${(t as { name: string }).name}:${optionalAbsence(t)}`,
+  );
   const built = site.scope.buildFunction(
-    `fewer|${names.join('|')}`,
+    `fewer|${kinds.join('|')}`,
     MADE,
     authorTypeText(contextual),
     [],

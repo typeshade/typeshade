@@ -155,6 +155,28 @@ describe.each(SETS)(
         `const f: Y = v ?? z; return (v === null ? 10. : v === undefined ? 20. : 30.) + f('${m}');`;
       runs(program(set, made, body));
     });
+
+    const FROM_BOTH = {
+      'a const': 'const a: O = mn(); const b: O = mu();',
+      'an argument': 'const a = same(mn()); const b = same(mu());',
+      'a type argument': 'const a = id<O>(mn()); const b = id<O>(mu());',
+      'a function result':
+        'const s: () => O = mn; const r: () => O = mu; const a = s(); const b = r();',
+    };
+    it.each(Object.entries(FROM_BOTH))(
+      'a null and an undefined that move into one type stay apart: %s',
+      (_, moved) => {
+        const made =
+          'type O = Y | null | undefined;\n' +
+          'function mn(): W | null { return null; }\n' +
+          'function mu(): W | undefined { return undefined; }\n' +
+          'function same(o: O): O { return o; }\nfunction id<T>(v: T): T { return v; }';
+        const use = 'return (a === null ? 1. : 2.) + (b === null ? 10. : 20.);';
+        const other = moved.replaceAll('mn', 'm0').replaceAll('mu', 'mn').replaceAll('m0', 'mu');
+        runs(program(set, made, `${moved} ${use}`));
+        runs(program(set, made, `${other} ${use}`));
+      },
+    );
   },
 );
 
