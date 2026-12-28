@@ -1,7 +1,7 @@
 // Verifies: Rule 6.12
 
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
 
 const HEAD = `"use typeshade";
 @pure declare function p(x: f32): f32;
@@ -54,6 +54,11 @@ describe('a derivative of a host global that a marked call does not stop', () =>
       `if (q.x * twice(1.) > 0.) { return vec4(1.); }\n  ${AFTER}`,
       'function twice(x: f32): f32 { return p(x) + p(x + 1.); }\n',
     ],
+    ['before the branch', `const a = p(1.);\n  if (q.x * a > 0.) { return vec4(1.); }\n  ${AFTER}`],
+    [
+      'in the header of a loop that returns',
+      `for (let i = 0; f32(i) < p(1.); i++) { if (q.x > 0.) { return vec4(1.); } }\n  ${AFTER}`,
+    ],
   ];
 
   for (const [name, body, functions] of MOVED) {
@@ -86,6 +91,41 @@ describe('a derivative of a host global that a marked call does not stop', () =>
       'function both(x: f32): f32 { return p(x) + u(x); }\n',
     ],
   ];
+
+  const inLoop = (cond: string, step: string): string =>
+    `let r = 0.;\n  for (let i = 0; i < 3; i++) {\n    if (${cond}) { break; }\n    ${step}\n  }\n  return vec4(r);`;
+  const READS_THEN_CALLS =
+    'function g(x: f32): f32 { const d = dpdx(e * x); const a = u(1.); return d + a; }\n';
+
+  it.each([
+    ['a marked condition', 'q.x * p(1.) > f32(i)', 'r += g(q.y);', READS_THEN_CALLS],
+    ['a plain condition', 'q.x > f32(i)', 'r += g(q.y);', READS_THEN_CALLS],
+    [
+      'a second function',
+      'q.x > f32(i)',
+      'r += k(q.y);',
+      `${READS_THEN_CALLS}function k(x: f32): f32 { return g(x); }\n`,
+    ],
+    ['the loop body itself', 'q.x * p(1.) > f32(i)', 'r += dpdx(e * q.y); r += u(1.);', ''],
+  ])(
+    'refuses it out of a loop whose next turn reads what the unmarked call wrote: %s',
+    (_, cond, step, functions) => {
+      const { compiler, editor } = bothHalves(fragment(inLoop(cond, step), functions));
+      expect(compiler).toHaveLength(1);
+      expect(compiler[0]).toContain('typeshade TS8052: ');
+      expect(compiler[0]).toContain(
+        'its operand reads "e", which a function the host supplies can write',
+      );
+      expect(editor).toEqual(compiler);
+    },
+  );
+
+  it('moves it out of a loop that calls a marked function only', () => {
+    const functions =
+      'function g(x: f32): f32 { const d = dpdx(e * x); const a = p(1.); return d + a; }\n';
+    const wgsl = wgslOf(fragment(inLoop('q.x * p(1.) > f32(i)', 'r += g(q.y);'), functions));
+    expect(wgsl).toMatch(/dpdx\(\(e \* [^)]*\)\);[^]*for \(/);
+  });
 
   for (const [name, body, functions] of REFUSED) {
     it(`refuses it past an unmarked call ${name}`, () => {

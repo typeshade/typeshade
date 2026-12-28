@@ -73,6 +73,30 @@ const BRANCH_GLSL_PRELUDE = `float hostScale(float x) { return x * 2.0; }`;
 const BRANCH_WGSL_PRELUDE = `fn hostScale(x: f32) -> f32 { return x * 2.0; }
 `;
 
+const MOVED_SOURCE = `"use typeshade";
+@pure declare function hostScale(x: f32): f32;
+declare const hostGain: extern<f32>;
+declare const tone: texture_2d<f32>;
+declare const smooth: sampler;
+
+function twice(x: f32): f32 {
+  return hostScale(x) + hostScale(x + 1.);
+}
+
+@fragment
+export function fs(q: location<0, vec2>): vec4 {
+  if (hostScale(1.) > 5.) { return vec4(3.); }
+  if (q.x * twice(1.) > 0.) { return vec4(1.); }
+  return textureSample(tone, smooth, q * hostGain) * dpdx(hostGain * q.y);
+}
+`;
+
+const MOVED_GLSL_PRELUDE = `const float hostGain = 2.0;
+${BRANCH_GLSL_PRELUDE}`;
+
+const MOVED_WGSL_PRELUDE = `const hostGain: f32 = 2.0;
+${BRANCH_WGSL_PRELUDE}`;
+
 const VERTEX = `#version 300 es
 out vec2 q;
 void main() { q = vec2(0.0); gl_Position = vec4(0.0); }
@@ -114,6 +138,7 @@ export function hostSymbolCases(): HostSymbolCase[] {
     },
     pureCase(),
     branchCase(),
+    movedCase(),
   ];
 }
 
@@ -155,5 +180,19 @@ function branchCase(): HostSymbolCase {
     wgsl: `${wgsl}\n${BRANCH_WGSL_PRELUDE}`,
     vertex: VERTEX,
     fragment: [...fragment.preamble, BRANCH_GLSL_PRELUDE, fragment.source].join('\n'),
+  };
+}
+
+function movedCase(): HostSymbolCase {
+  const id = 'host-symbols/pure-moved-derivative';
+  const { module, wgsl, diagnostics } = compile(MOVED_SOURCE, { fileName: 'host-moved.shade.ts' });
+  if (diagnostics.some((d) => d.category === 'error') || wgsl === undefined)
+    throw new Error(`compile-gate: ${id} does not compile: ${diagnostics[0]?.message}`);
+  const fragment = emitGlslFragment(module, 'fragment', { entryPoints: true });
+  return {
+    id,
+    wgsl: `${wgsl}\n${MOVED_WGSL_PRELUDE}`,
+    vertex: VERTEX,
+    fragment: [...fragment.preamble, MOVED_GLSL_PRELUDE, fragment.source].join('\n'),
   };
 }
