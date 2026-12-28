@@ -1,6 +1,6 @@
 import { mapToOriginal, type ProjectionLookup } from '../projection.js';
 import { isInsertedLiteral, withWrittenSentences } from '../projection/inserted-text.js';
-import { withWrittenLengths } from '../projection/length-names.js';
+import { asShown, withShownTypes } from '../projection/shown-types.js';
 import type { TypeshadeDiagnostic, TypeshadePosition } from '../types.js';
 import type { TypeshadeLanguageService } from './types.js';
 
@@ -10,8 +10,8 @@ type Signature = NonNullable<
 
 const writtenSignature = (signature: Signature): Signature => ({
   ...signature,
-  label: withWrittenLengths(signature.label),
-  parameters: signature.parameters.map((p) => ({ ...p, label: withWrittenLengths(p.label) })),
+  label: asShown(signature.label),
+  parameters: signature.parameters.map((p) => ({ ...p, label: asShown(p.label) })),
 });
 
 export function projected(
@@ -32,7 +32,9 @@ export function projected(
         ];
       }),
     );
-    return found.map((d) => lists.get(d.uri)?.next().value ?? d);
+    return found
+      .map((d) => lists.get(d.uri)?.next().value ?? d)
+      .map((d) => (d.source === 'typescript' ? { ...d, message: withShownTypes(d.message) } : d));
   };
   return {
     openDocument: (uri, text, version) => inner.openDocument(uri, text, version),
@@ -42,7 +44,7 @@ export function projected(
     getCompletions: (uri, position) => {
       const projection = lookup(uri);
       const offered = back(uri, inner.getCompletions(uri, into(uri, position))).map((c) =>
-        c.detail === undefined ? c : { ...c, detail: withWrittenLengths(c.detail) },
+        c.detail === undefined ? c : { ...c, detail: asShown(c.detail) },
       );
       if (projection === undefined || projection.isIdentity) return offered;
       const offset = projection.originalOffsetAt(position);
@@ -50,7 +52,7 @@ export function projected(
     },
     getHover: (uri, position) => {
       const hover = back(uri, inner.getHover(uri, into(uri, position)));
-      return hover && { ...hover, contents: withWrittenLengths(hover.contents) };
+      return hover && { ...hover, contents: asShown(hover.contents) };
     },
     getDefinition: (uri, position) => back(uri, inner.getDefinition(uri, into(uri, position))),
     getReferences: (uri, position, options) =>

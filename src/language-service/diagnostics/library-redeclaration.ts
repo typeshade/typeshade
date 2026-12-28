@@ -5,6 +5,7 @@ import {
   isBindingElement,
   isIdentifier,
   isInterfaceDeclaration,
+  isModuleDeclaration,
   isVariableStatement,
 } from 'typescript/ast/is';
 import { TS_CODES } from '../../compiler/ts/codes.js';
@@ -22,6 +23,8 @@ const NAME_NOT_FOUND: ReadonlySet<number> = new Set([
 ]);
 
 const MEMBER_MERGE: ReadonlySet<number> = new Set([2687, 2717]);
+
+const COLLISIONS: ReadonlySet<number> = new Set([2300, 2428, 2567, 2687, 2717, 2813, 2814]);
 
 const isSemantic = (code: number): boolean =>
   (code >= 2000 && code < 3000) || (code >= 7000 && code < 8000) || (code >= 18000 && code < 19000);
@@ -101,6 +104,20 @@ function reportedMembers(
   });
 }
 
+function refusedGlobals(
+  sourceFile: SourceFile,
+  compilerErrors: readonly TypeshadeDiagnostic[],
+): Node[] {
+  return sourceFile.statements.filter((statement) => {
+    if (!isModuleDeclaration(statement) || nameOf(statement) !== 'global') return false;
+    const span = spanOfNode(statement, sourceFile);
+    return compilerErrors.some(
+      ({ code, span: { start } }) =>
+        code === TS_CODES.TOP_LEVEL && start >= span.start && start < spanEnd(span),
+    );
+  });
+}
+
 export function redeclaredLibraryNames(
   sourceFile: SourceFile,
   compilerErrors: readonly TypeshadeDiagnostic[],
@@ -108,8 +125,10 @@ export function redeclaredLibraryNames(
   readonly names: ReadonlySet<string>;
   readonly reached: readonly Statement[];
   readonly reported: readonly Node[];
+  readonly globals: readonly Node[];
 } {
-  if (isModule(sourceFile)) return { names: new Set(), reached: [], reported: [] };
+  const globals = refusedGlobals(sourceFile, compilerErrors);
+  if (isModule(sourceFile)) return { names: new Set(), reached: [], reported: [], globals };
   const names = new Set<string>();
   for (const error of compilerErrors) {
     if (error.code !== TS_CODES.DUPLICATE_SYMBOL) continue;
@@ -118,7 +137,7 @@ export function redeclaredLibraryNames(
       names.add(text);
   }
   const reached = names.size === 0 ? [] : reachedBy(sourceFile, names);
-  return { names, reached, reported: reportedMembers(sourceFile, compilerErrors) };
+  return { names, reached, reported: reportedMembers(sourceFile, compilerErrors), globals };
 }
 
 export function repeatsLibraryRedeclaration(
@@ -126,13 +145,19 @@ export function repeatsLibraryRedeclaration(
   diagnostic: TypeshadeDiagnostic,
   redeclared: ReturnType<typeof redeclaredLibraryNames>,
 ): boolean {
-  if (redeclared.reached.length === 0 && redeclared.reported.length === 0) return false;
+  if (
+    redeclared.reached.length === 0 &&
+    redeclared.reported.length === 0 &&
+    redeclared.globals.length === 0
+  )
+    return false;
   const code = Number(ruleCodeOf(context, diagnostic));
   const { sourceFile } = context;
   const holds = (node: Node): boolean => {
     const span = spanOfNode(node, sourceFile);
     return diagnostic.span.start >= span.start && diagnostic.span.start < spanEnd(span);
   };
+  if (COLLISIONS.has(code) && redeclared.globals.some(holds)) return true;
   if (MEMBER_MERGE.has(code) && redeclared.reported.some(holds)) return true;
   return isSemantic(code) && !NAME_NOT_FOUND.has(code) && redeclared.reached.some(holds);
 }

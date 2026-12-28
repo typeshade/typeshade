@@ -66,7 +66,7 @@ import { TS_CODES } from './codes.js';
 import { backendDiagnostic, makeDiagnostic, syntaxDiagnostics } from './diagnostic.js';
 import { collectEnables } from './enables.js';
 import { linkedCompileOf, noteLinkedCompile } from './source-file/linked-compiles.js';
-import { hasModuleReference } from './link.js';
+import { needsLink } from './source-file/needs-link.js';
 import type { HostedCompile, ProgramCompile, ProgramOptions } from './source-file/program-types.js';
 import { checkBuiltinTypeForms } from './builtin-type-form.js';
 import { refuseBuiltinDeclarations } from './type-map/builtin-declarations.js';
@@ -255,7 +255,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
     return { result: { ...empty, hasDirective: true } };
   }
 
-  if (hasModuleReference(sourceFile) || (options.roots?.length ?? 0) > 0) {
+  if (needsLink(sourceFile, options)) {
     const compiled = compileLinked(parsed, options, diagnostics, compileTsProgram);
     if (compiled.linked !== undefined) noteLinkedCompile(compiled.result, compiled.linked);
     return compiled;

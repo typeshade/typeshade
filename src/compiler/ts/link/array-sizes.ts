@@ -69,7 +69,7 @@ export function createArraySizes(
     const symbol = written && symbols.resolveAlias(written);
     if (symbol === undefined || (symbol.flags & SymbolFlags.Type) === 0) return undefined;
     if (symbols.declarationsOf(symbol).length === 0) return undefined;
-    return units.topNameOf(symbol) ?? 'local';
+    return units.topNameOf(symbol, 'type') ?? 'local';
   };
   return {
     sizeValueOf(id) {
