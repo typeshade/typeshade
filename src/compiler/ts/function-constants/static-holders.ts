@@ -1,5 +1,14 @@
-import type { PropertyAccessExpression, PropertyDeclaration, SourceFile } from 'typescript/ast';
-import { isClassLikeDeclaration, isIdentifier } from 'typescript/ast/is';
+import type {
+  Expression,
+  PropertyAccessExpression,
+  PropertyDeclaration,
+  SourceFile,
+} from 'typescript/ast';
+import {
+  isClassLikeDeclaration,
+  isIdentifier,
+  isPropertyAccessExpression,
+} from 'typescript/ast/is';
 import { keywordAccessOf } from '../class-names/member-modifiers.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { checkKeywordAccess } from '../lower/class-access/checks.js';
@@ -9,6 +18,7 @@ import type { LoweringScope } from '../context.js';
 import { emittedCallee } from '../emitted-callee.js';
 import { emittedMemberAt } from '../file-function.js';
 import { methodFnName } from '../lower/class-methods/model.js';
+import { writtenUnder } from '../syntax/written-under.js';
 import { fileRunTable } from '../source-file/run-state.js';
 
 const holders = fileRunTable<Map<string, PropertyDeclaration | undefined>>();
@@ -35,6 +45,16 @@ export function reachesHeld(
     ([name, at]) =>
       at !== undefined && scope.calleeTable().get(name) === held && name.endsWith(`_${emitted}`),
   )?.[1];
+  return reachesField(node, field, sourceFile, scope, diagnostics);
+}
+
+function reachesField(
+  node: PropertyAccessExpression,
+  field: PropertyDeclaration | undefined,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
   if (field === undefined || !isClassLikeDeclaration(field.parent)) return true;
   return checkKeywordAccess(
     keywordAccessOf(field),
@@ -61,6 +81,51 @@ export function heldMemberAt(
   const on = node.expression;
   if (!isIdentifier(on) || scope.resolve(on.text) !== undefined) return undefined;
   return heldStatic(scope.declaredName(on.text) ?? on.text, node.name.text, sourceFile, scope);
+}
+
+export function reachesGeneric(
+  node: PropertyAccessExpression,
+  emitted: string,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  const field = holders.get(sourceFile)?.get(emitted);
+  return reachesField(node, field, sourceFile, scope, diagnostics);
+}
+
+export function checkGenericReach(
+  held: Expression | undefined,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): void {
+  const at = held && writtenUnder(held);
+  if (at === undefined || !isPropertyAccessExpression(at)) return;
+  const emitted = genericMemberAt(at, sourceFile, scope);
+  if (emitted !== undefined) reachesGeneric(at, emitted, sourceFile, scope, diagnostics);
+}
+
+export function genericStatic(
+  owner: string,
+  member: string,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): string | undefined {
+  const name = [owner, ...scope.ancestorsOf(owner)]
+    .map((at) => methodFnName(at, emittedMemberName(member)))
+    .find((at) => holders.get(sourceFile)?.has(at) === true);
+  return scope.isGenericDeclaration(name) ? name : undefined;
+}
+
+export function genericMemberAt(
+  node: PropertyAccessExpression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): string | undefined {
+  const on = node.expression;
+  if (!isIdentifier(on) || scope.resolve(on.text) !== undefined) return undefined;
+  return genericStatic(scope.declaredName(on.text) ?? on.text, node.name.text, sourceFile, scope);
 }
 
 export function heldStatic(

@@ -150,11 +150,13 @@ export function holdFunctionConstants(
   }
   let waiting = false;
   for (const site of sitesOf(sourceFile)) {
+    const field = isPropertyDeclaration(site.decl) ? site.decl : undefined;
     if (callees.has(site.aliasName) || consts.some((c) => c.name === site.aliasName)) continue;
     if (refusedDeclarationsOf(callees).has(site.aliasName)) continue;
     const reference = functionReference(site.decl);
     if (reference?.generic === true && contractType(site.decl) === undefined) {
       nameTheGeneric(fileFunctionsOf(callees), site.aliasName, reference.emitted);
+      noteHolder(sourceFile, site.aliasName, field);
       continue;
     }
     if (reference !== undefined) {
@@ -173,11 +175,7 @@ export function holdFunctionConstants(
       }
       callees.set(site.aliasName, held.target);
       if (held.added !== undefined) added.push(held.added);
-      noteHolder(
-        sourceFile,
-        site.aliasName,
-        isPropertyDeclaration(site.decl) ? site.decl : undefined,
-      );
+      noteHolder(sourceFile, site.aliasName, field);
       continue;
     }
     if (!isFunctionData(site.decl)) continue;

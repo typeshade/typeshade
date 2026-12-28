@@ -106,7 +106,8 @@ function ofClassMember(
   const copied = isMethodDeclaration(member) || holdsArrow(member);
   const emitted = methodFnName(emittedClassName(copied ? cls : owner)!, emittedMemberName(name));
   if (isMethodDeclaration(member)) {
-    return { at: access, emitted, generic: member.typeParameters !== undefined };
+    const isGeneric = member.typeParameters !== undefined && cls.typeParameters === undefined;
+    return { at: access, emitted, generic: isGeneric };
   }
   if (seen.has(member) || member.initializer === undefined) return undefined;
   seen.add(member);
@@ -201,8 +202,7 @@ export function functionReference(decl: ConstantSite): FunctionReference | undef
   const found = referenceOfExpression(decl.initializer, decl, new Set([decl]));
   if (found === undefined || !found.generic) return found;
   const contract = contractType(decl);
-  if (contract === undefined) return isVariableDeclaration(decl) ? found : undefined;
-  return functionTypeOf(contract) === undefined ? undefined : found;
+  return contract !== undefined && functionTypeOf(contract) === undefined ? undefined : found;
 }
 
 export const contractType = (decl: ConstantSite) =>

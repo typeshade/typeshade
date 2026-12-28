@@ -34,7 +34,12 @@ import { functionAsValueSentence, lowerNamedFunctionValue, saidWhyNoResult } fro
 import { emittedCallee } from '../emitted-callee.js';
 import { nodeRunTable } from '../source-file/run-state.js';
 import { parametersOf } from '../lower/param-defaults.js';
-import { heldMemberAt, reachesHeld } from '../function-constants/static-holders.js';
+import {
+  genericMemberAt,
+  heldMemberAt,
+  reachesGeneric,
+  reachesHeld,
+} from '../function-constants/static-holders.js';
 
 export function lowerWrittenFunctionValue(
   node: FunctionArgument,
@@ -187,12 +192,16 @@ export function lowerMethod(
     if (!reachesHeld(node, held, sourceFile, scope, diagnostics)) return undefined;
     return lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);
   }
-  if (namespaceMemberCallee(node) !== undefined) {
+  const generic = genericMemberAt(node, sourceFile, scope);
+  if (generic !== undefined && !reachesGeneric(node, generic, sourceFile, scope, diagnostics)) {
+    return undefined;
+  }
+  if (generic !== undefined || namespaceMemberCallee(node) !== undefined) {
     const reported = diagnostics.length;
     const held = lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);
     if (held !== undefined || diagnostics.length > reported) return held;
     if (
-      scope.declarationRefused(emittedMemberAt(node)!) ||
+      scope.declarationRefused(generic ?? emittedMemberAt(node)!) ||
       saidWhyNoResult(node, sourceFile, scope)
     ) {
       return undefined;
