@@ -9,7 +9,7 @@ import {
   inTheUnitOf,
   readOnReceiver,
 } from './moved.js';
-import { withBodies } from './step-in-body.js';
+import { withBodies } from '../../../core/passes/hoist-in-place/step-in-body.js';
 import { hasWrite, stmtWrites, type Fn } from './writes.js';
 
 type Construct = Extract<Expr, { op: 'construct' }>;

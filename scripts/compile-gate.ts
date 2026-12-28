@@ -238,10 +238,12 @@ import { spellingsOf, type TargetSpellings } from '../src/core/spelling-plan.js'
 import { gateBrowserSettings, verifyGateGpu } from './gate-browser.js';
 import { RECURSION_SOURCE } from './compile-gate-recursion.js';
 import { CASE_SCOPE_SOURCES } from './compile-gate-case-scope.js';
+import { LOOP_HEADER_SOURCES } from './compile-gate-loop-headers.js';
 import { TEMPORARY_NAME_SOURCES } from './compile-gate-temporary-names.js';
 import { HELPER_NAME_SOURCES, OVERRIDE_NAME_SOURCES } from './compile-gate-helper-names.js';
 import { STORAGE_COPY_SOURCES } from './compile-gate-storage-copies.js';
 import { WRITTEN_COUNTER_SOURCES } from './compile-gate-written-counter.js';
+import { KERNEL_CALLBACK_WRITE_SOURCE } from './compile-gate-kernel-callback-writes.js';
 import { KERNEL_HOST_LOCAL_SOURCE } from './compile-gate-kernel-host-locals.js';
 import { mutantCorpus, mutantJobs, mutantVerdicts, type MutantInfo } from './mutant-arm.js';
 import {
@@ -600,6 +602,9 @@ export function pushLocalName(a: array<f32>, out: array<f32>): void {
 }
 `;
 const KERNEL_NAMES_WGSL_ONLY: ReadonlySet<string> = new Set([
+  'foldedByWriter',
+  'testedByWriter',
+  'foundByWriter',
   'pushLocalName',
   ...KERNEL_COLLECTION_CLOSURES,
 ]);
@@ -1541,6 +1546,15 @@ const TEMPORARY_NAME_EXAMPLES = TEMPORARY_NAME_SOURCES.map(({ id, source }) => {
 /** The programs where a case clause declares a name with no braces (#3305, Rule 3.2), judged as
  *  examples are. */
 const CASE_SCOPE_EXAMPLES = CASE_SCOPE_SOURCES.map(({ id, source }) => {
+  const c = compile(source);
+  const errors = c.diagnostics.filter((d) => d.category === 'error');
+  if (errors.length > 0) throw new Error(`${id} does not compile: ${errors[0]!.message}`);
+  return { id, module: c.module, renderable: true };
+});
+
+/** The programs whose loop header chooses a composite (#3144, #3165, Rule 7.9), judged as
+ *  examples are. */
+const LOOP_HEADER_EXAMPLES = LOOP_HEADER_SOURCES.map(({ id, source }) => {
   const c = compile(source);
   const errors = c.diagnostics.filter((d) => d.category === 'error');
   if (errors.length > 0) throw new Error(`${id} does not compile: ${errors[0]!.message}`);
@@ -2614,6 +2628,7 @@ function readableJobs(): Job[] {
     ...SHADOWED_CALL_EXAMPLES,
     ...TEMPORARY_NAME_EXAMPLES,
     ...CASE_SCOPE_EXAMPLES,
+    ...LOOP_HEADER_EXAMPLES,
     ...HELPER_NAME_EXAMPLES,
     ...STORAGE_COPY_EXAMPLES,
     ...WRITTEN_COUNTER_EXAMPLES,
@@ -2642,6 +2657,7 @@ function readableJobs(): Job[] {
       deviceRangeJobs(),
       kernelSourceJobs('kernel-names', KERNEL_NAMES_SOURCE),
       kernelSourceJobs('kernel-host-locals', KERNEL_HOST_LOCAL_SOURCE),
+      kernelSourceJobs('kernel-callback-writes', KERNEL_CALLBACK_WRITE_SOURCE),
       kernelTextJobs('kernel-closures', kernelClosureModule()),
       kernelTextJobs('kernel-closures', kernelCollectionClosureModule()),
       passProgramJobs(),

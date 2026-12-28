@@ -4,11 +4,7 @@ import type {
   PropertyDeclaration,
   SourceFile,
 } from 'typescript/ast';
-import {
-  isClassLikeDeclaration,
-  isIdentifier,
-  isPropertyAccessExpression,
-} from 'typescript/ast/is';
+import { isClassLikeDeclaration, isPropertyAccessExpression } from 'typescript/ast/is';
 import { keywordAccessOf } from '../class-names/member-modifiers.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import {
@@ -16,8 +12,13 @@ import {
   checkKeywordAccess,
   memberFunctionOf,
 } from '../lower/class-access/checks.js';
+import { staticOwnerOf } from '../lower/static-field-access.js';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import { emittedMemberName } from '../class-names/member-names.js';
+import { emittedNameOf } from '../declared-name.js';
+import { readsInheritedAccessor } from '../class-names/static-chain.js';
+import { nearestStaticOf } from '../class-names/nearest-static.js';
+import { isAccessorKind } from '../class-names/static-member.js';
 import type { LoweringScope } from '../context.js';
 import { emittedCallee } from '../emitted-callee.js';
 import { emittedMemberAt } from '../file-function.js';
@@ -78,13 +79,13 @@ export function heldMemberAt(
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): FuncDecl | undefined {
+  if (readsInheritedAccessor(node)) return undefined;
   const member = emittedMemberAt(node);
   if (member !== undefined && holders.get(sourceFile)?.has(member) === true) {
     return emittedCallee(scope, member);
   }
-  const on = node.expression;
-  if (!isIdentifier(on) || scope.resolve(on.text) !== undefined) return undefined;
-  return heldStatic(scope.declaredName(on.text) ?? on.text, node.name.text, sourceFile, scope);
+  const owner = staticOwnerOf(node.expression, scope);
+  return owner === undefined ? undefined : heldStatic(owner, node.name.text, sourceFile, scope);
 }
 
 export function reachesGeneric(
@@ -117,11 +118,9 @@ function reachesMethod(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
-  const on = node.expression;
-  if (!isIdentifier(on) || scope.resolve(on.text) !== undefined) return;
-  const owner = scope.declaredName(on.text) ?? on.text;
-  const cf = memberFunctionOf(owner, node.name.text, 'method', scope)?.cf;
-  if (cf?.kind !== 'static') return;
+  const owner = staticOwnerOf(node.expression, scope);
+  const cf = owner && memberFunctionOf(owner, node.name.text, 'method', scope)?.cf;
+  if (!cf || cf.kind !== 'static') return;
   checkFunctionAccess(cf, undefined, node.name, sourceFile, scope, diagnostics);
 }
 
@@ -131,9 +130,7 @@ export function genericStatic(
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): string | undefined {
-  const name = [owner, ...scope.ancestorsOf(owner)]
-    .map((at) => methodFnName(at, emittedMemberName(member)))
-    .find((at) => holders.get(sourceFile)?.has(at) === true);
+  const name = heldNameOf(owner, member, sourceFile, scope);
   return scope.isGenericDeclaration(name) ? name : undefined;
 }
 
@@ -142,9 +139,8 @@ export function genericMemberAt(
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): string | undefined {
-  const on = node.expression;
-  if (!isIdentifier(on) || scope.resolve(on.text) !== undefined) return undefined;
-  return genericStatic(scope.declaredName(on.text) ?? on.text, node.name.text, sourceFile, scope);
+  const owner = staticOwnerOf(node.expression, scope);
+  return owner === undefined ? undefined : genericStatic(owner, node.name.text, sourceFile, scope);
 }
 
 export function heldStatic(
@@ -153,9 +149,20 @@ export function heldStatic(
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): FuncDecl | undefined {
-  for (const at of [owner, ...scope.ancestorsOf(owner)]) {
-    const name = methodFnName(at, emittedMemberName(member));
-    if (holders.get(sourceFile)?.has(name) === true) return emittedCallee(scope, name);
-  }
-  return undefined;
+  const name = heldNameOf(owner, member, sourceFile, scope);
+  return name === undefined ? undefined : emittedCallee(scope, name);
+}
+
+function heldNameOf(
+  owner: string,
+  member: string,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): string | undefined {
+  const nearest = nearestStaticOf(owner, member, scope, sourceFile);
+  if (isAccessorKind(nearest?.kind)) return undefined;
+  if (nearest?.kind === 'merged') return emittedNameOf(nearest.declared[0]!, member);
+  return [owner, scope.staticHolderOf(nearest?.owner ?? owner)]
+    .map((at) => methodFnName(at, emittedMemberName(member)))
+    .find((name) => holders.get(sourceFile)?.has(name) === true);
 }

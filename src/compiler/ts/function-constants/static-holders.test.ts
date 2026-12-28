@@ -149,7 +149,56 @@ describe('a static field that names a generic function (issue #3339)', () => {
     bothRefuse(
       file(top, 'return C.k(x);'),
       'TS8022',
-      '"C" is a class of static members, not a value: its values are its members, C.k.',
+      '"C.k" is a static of a class with type parameters, and reading it through "C" is not ' +
+        'supported yet here. Declare "k" in a class with no type parameters, and read it there.',
     );
+  });
+});
+
+describe('the nearest static member decides which generic function a name calls (issue #3339)', () => {
+  const two = `${DECLARED}function n<T extends f32>(a: T): f32 { return a * 7.; }\n`;
+  const merged = `${two}class C { }\nnamespace C { export const k = m; }\nclass D extends C { }\n`;
+
+  it.each([
+    [
+      'a field over a field',
+      'class C { static k = m; }\nclass D extends C { static k = n; }\n',
+      'return D.k(x) + C.k(x);',
+      24,
+    ],
+    [
+      'a method over a field',
+      'class C { static k = m; }\nclass D extends C { static k(a: f32): f32 { return a * 3.; } }\n',
+      'return D.k(x);',
+      6,
+    ],
+    [
+      'a field over a method',
+      'class C { static k(a: f32): f32 { return a * 3.; } }\nclass D extends C { static k = m; }\n',
+      'return D.k(x);',
+      10,
+    ],
+    [
+      'a getter over a field',
+      'class C { static k = m; }\n' +
+        'class D extends C { static get k(): (a: f32) => f32 { return n; } }\n',
+      'return D.k(x);',
+      14,
+    ],
+    [
+      'the class that a static method is called on',
+      'class C { static k = m; static r(a: f32): f32 { return this.k(a); } }\n' +
+        'class D extends C { static k = n; }\n',
+      'return D.r(x) + C.r(x);',
+      24,
+    ],
+  ])('%s', (_, top, body, value) => {
+    gives(file(two + top, body), value);
+  });
+
+  it('a name of the namespace beside the class that is extended', () => {
+    gives(file(merged, 'return D.k(x);'), 10);
+    gives(file(merged, 'const g = D.k; return g(x);'), 10);
+    gives(file(`${merged}const g: (a: f32) => f32 = D.k;\n`, 'return g(x);'), 10);
   });
 });

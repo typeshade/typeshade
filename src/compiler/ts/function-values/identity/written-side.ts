@@ -183,7 +183,7 @@ export function writtenSide(
 ): Expr | undefined {
   if (scope.moduleScopeKind() === 'constant') return constantSide(side);
   const lowered = loweredSide(side, sourceFile, scope, use);
-  const node = declaredFunction(unwrapped(side), thisClass(scope));
-  if (node === undefined) return lowered;
-  return lowered ? comparedFunction(lowered.type, originAt(node)) : comparedDeclaration(node);
+  const origin = declaredFunction(unwrapped(side), thisClass(scope));
+  if (origin === undefined) return lowered;
+  return lowered ? comparedFunction(lowered.type, origin) : comparedDeclaration(origin);
 }

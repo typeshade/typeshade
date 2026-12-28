@@ -22,7 +22,8 @@ describe('a const that names a static method of a generic class (issue #3339)', 
   });
 
   const why =
-    '"C" is a class of static members, not a value: its values are its members, C.m(...).';
+    '"C.m" is a static of a class with type parameters, and reading it through "C" is not ' +
+    'supported yet here. Declare "m" in a class with no type parameters, and read it there.';
 
   it('is refused where the program builds none, as the call of the method is', () => {
     const top = `class C<U> { ${PLAIN} }\n`;

@@ -1,6 +1,7 @@
 // Implements: Rule 7.9, Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 import type { Expression, SourceFile } from 'typescript/ast';
 import { isIdentifier } from 'typescript/ast/is';
+import { madeName } from '../../../core/ir/marked-names.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -41,7 +42,7 @@ export function heldCallback(
     return tooManyParameters(callback, signature.params.length, most, label, sourceFile);
   }
   const names = argumentNames(signature.params.length);
-  const held = 'callback_held';
+  const held = madeName('callback_held');
   return {
     made: {
       kind: 'made-function',
