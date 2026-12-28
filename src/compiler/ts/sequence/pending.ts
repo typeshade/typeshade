@@ -1,5 +1,6 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
+import { targetRoot } from '../../../core/passes/effects.js';
 import { holdsUnit, movedTempOf, runsFirst, unitOf } from './moved.js';
 import { stmtWriteNames, stmtWrites, writesIn, type Fn } from './writes.js';
 import { holdsLateStep } from './late-step.js';
@@ -35,6 +36,20 @@ function namesOfStmt(s: Stmt): Set<string> {
   return names;
 }
 
+export function storedBy(s: Stmt): ReadonlySet<string> {
+  const names = new Set<string>();
+  const visit = (x: Stmt): void => {
+    if (x.s === 'assign' || x.s === 'assignOp') {
+      const root = targetRoot(x.target);
+      if (root.op === 'varref' || root.op === 'param') names.add(root.name);
+    }
+    eachStmtExpr(x, () => undefined, visit);
+    if (x.s === 'for') [x.init, x.update].forEach(visit);
+  };
+  visit(s);
+  return names;
+}
+
 export function groupMoved(
   run: readonly Stmt[],
   fn: Fn,
@@ -48,7 +63,7 @@ export function groupMoved(
   const moved = [...byTemp].map(([name, statements]): Moved => {
     const reads = new Set(statements.flatMap((s) => [...namesOfStmt(s)]));
     reads.delete(name);
-    const writes = new Set(statements.flatMap((s) => [...stmtWriteNames(s, fn)]));
+    const writes = new Set(statements.flatMap((s) => [...stmtWriteNames(s, fn), ...storedBy(s)]));
     return {
       name,
       unit: unitOf(statements[0]!),

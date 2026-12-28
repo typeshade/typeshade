@@ -3,8 +3,9 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { inScope, type InlinedScope } from '../../../core/ir/scoped-names.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
+import { boolT } from '../../../core/ir/types.js';
 import { mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
-import { inOneUnit, movedInto, unitOf, withRenamedTemps } from '../sequence/moved.js';
+import { inOneUnit, movedInto, movedTempOf, unitOf, withRenamedTemps } from '../sequence/moved.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 import { orderOfLoops } from './kernel-order.js';
 import { InlinedCallee, renameInlined, type Inlining } from './kernel-scoped-names.js';
@@ -157,8 +158,7 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
     const target: Expr = { op: 'varref', type: w.result.type, name };
     const run: Stmt[] = [
       { s: 'var', name, type: target.type },
-      ...w.before,
-      { s: 'assign', target, expr: w.result },
+      ...inItsOwnBlock([...w.before, { s: 'assign', target, expr: w.result }]),
     ];
     before.push(...run.map((b) => movedInto(name, b)));
     return target;
@@ -166,6 +166,12 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
   const shallow = mapStmtExpr(s, rewrite, (b) => b);
   if (shallow.s === 'call' && shallow.expr === VOID) return before;
   return waits ? inOneUnit(st, before, shallow) : [...before, shallow];
+}
+
+function inItsOwnBlock(run: readonly Stmt[]): readonly Stmt[] {
+  if (!run.some((s) => movedTempOf(s) !== undefined || unitOf(s) !== undefined)) return run;
+  const cond: Expr = { op: 'lit', type: boolT, value: true };
+  return [{ s: 'if', arms: [{ cond, body: run }] }];
 }
 
 const VOID: Expr = { op: 'lit', type: { kind: 'void' }, value: 0 } as unknown as Expr;

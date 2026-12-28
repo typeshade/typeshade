@@ -205,7 +205,15 @@ export function refuseReplacedTarget(
     const fate = fn.objects.fateOf(at.base, [...indexes, expr], fn.self, waiting);
     if (fate.endsWith('replaced')) isReplaced = true;
   }
-  if (!isReplaced) return;
+  const isSaid = fn.diagnostics.some(
+    (d) =>
+      d.code === TS_CODES.UNSUPPORTED &&
+      span !== undefined &&
+      d.start !== undefined &&
+      d.start >= span.start &&
+      d.start <= span.start + span.length,
+  );
+  if (!isReplaced || isSaid) return;
   const message =
     'This statement writes into an object, and a function that it runs may put another one in its ' +
     'place. TypeScript writes into the object from before, which is not supported yet.';
