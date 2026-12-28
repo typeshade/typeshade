@@ -161,6 +161,7 @@ describe('TS8083 at a copy and at an equality, with the test alone', () => {
     ['cl(); return n !== w.p ? 1. : 2.;', [onlyTest('w.p')]],
     ['cl(); return w.v?.x === n ? 1. : 2.;', [throughChain('w.v', 'w.v?.x')]],
     ['cl(); return w.z?.x === n ? 1. : 2.;', [throughChain('w.z', 'w.z?.x')]],
+    ['cl(); return (w.z as V)?.x === n ? 1. : 2.;', [throughChain('w.z', '(w.z as V)?.x')]],
     ['cl(); const h = k; const g = w.p; return (h ?? g) === n ? 1. : 2.;', [copied('h')]],
     ['cl(); return (n > 1. ? w.v : new V())?.x ?? 5.;', [onlyTest('w.v', 'a V')]],
     ['cl(); const h = k; return h === n ? 1. : 2.;', [copied('h')]],

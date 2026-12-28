@@ -2,6 +2,7 @@ import { SyntaxKind } from 'typescript/ast';
 import type { Expression, Node, SourceFile } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
+  isAsExpression,
   isBinaryExpression,
   isCallExpression,
   isElementAccessExpression,
@@ -12,6 +13,7 @@ import {
   isPostfixUnaryExpression,
   isPrefixUnaryExpression,
   isPropertyAccessExpression,
+  isSatisfiesExpression,
   isShorthandPropertyAssignment,
 } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
@@ -67,12 +69,18 @@ function isWrittenOrCalledInto(place: Node): boolean {
   return up.left === at && op >= SyntaxKind.FirstAssignment && op <= SyntaxKind.LastAssignment;
 }
 
+const isTransparent = (n: Node): n is Expression =>
+  isParenthesizedExpression(n) ||
+  isNonNullExpression(n) ||
+  isAsExpression(n) ||
+  isSatisfiesExpression(n);
+
 function chainFrom(place: OptionalPlace): Expression | undefined {
   let at: Expression = place;
   let chain: Expression | undefined;
   for (;;) {
     const up = at.parent;
-    if (isParenthesizedExpression(up) || isNonNullExpression(up)) at = up;
+    if (isTransparent(up)) at = up;
     else if (
       (isPropertyAccessExpression(up) || isElementAccessExpression(up)) &&
       up.expression === at &&
