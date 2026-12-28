@@ -26,6 +26,12 @@ describe('a sentence in the names the author wrote', () => {
     );
   });
 
+  it('does not mark a name inside an edit to write', () => {
+    expect(writtenSentence('vec3_ is wrong: write "Box<vec3>".', RENAMES)).toBe(
+      'vec3 is wrong: write "Box<vec3>".',
+    );
+  });
+
   it('does not mark a call', () => {
     expect(writtenSentence('vec3_ is what vec3(1.) does not make.', RENAMES)).toBe(
       'vec3 is what vec3(1.) does not make.',

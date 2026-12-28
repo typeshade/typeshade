@@ -95,6 +95,10 @@ function compileLinkedText(
   const origin: LinkedOrigin = {
     sourceFile,
     files: linked.files.map((f) => f.name),
+    line: (start) => {
+      const m = linked.map(start, start + 1);
+      return m?.file.sourceFile.getLineAndCharacterOfPosition(m.start).line;
+    },
     placed: (name) => linked.placed.get(name)?.read,
     unbound: (start, end) => {
       const m = linked.map(start, end);

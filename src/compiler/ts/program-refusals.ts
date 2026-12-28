@@ -1,6 +1,6 @@
 import type { Node, SourceFile } from 'typescript/ast';
 import {
-  isClassDeclaration,
+  isClassLikeDeclaration,
   isEnumDeclaration,
   isFunctionDeclaration,
   isIdentifier,
@@ -67,7 +67,7 @@ const IDENTIFIER = /^[\p{ID_Start}_$][\p{ID_Continue}$\u200c\u200d]*$/u;
 function declaresName(node: Node): boolean {
   return (
     isFunctionDeclaration(node) ||
-    isClassDeclaration(node) ||
+    isClassLikeDeclaration(node) ||
     isInterfaceDeclaration(node) ||
     isTypeAliasDeclaration(node) ||
     isEnumDeclaration(node) ||

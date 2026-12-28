@@ -13,6 +13,7 @@ import { withLinkProject } from './link/link-project.js';
 import type { LinkProject } from './link/link-project.js';
 import { createLinkSymbols } from './link/link-symbols.js';
 import type { LinkedProgram, ImportHooks, LinkRoot, SilencedUse } from './link/types.js';
+import type { ExportRef } from './link/entry-exports.js';
 import { typeOnlyImports } from './link/type-only.js';
 import { unitsOfFiles } from './link/units.js';
 import { collectUses, silenceUse } from './link/uses.js';
@@ -38,6 +39,9 @@ interface Linked {
   readonly program: Omit<LinkedProgram, 'reserved'>;
   readonly layouts: readonly LayoutFile[];
 }
+
+const firstOfEachName = (exports: readonly ExportRef[]): readonly ExportRef[] =>
+  exports.filter((e) => exports.find((x) => x.name === e.name) === e);
 
 function linkFiles(link: LinkProject, discovery: Discovery, isInserted: IsInserted): Linked {
   const { files } = link;
@@ -99,7 +103,7 @@ function linkFiles(link: LinkProject, discovery: Discovery, isInserted: IsInsert
     fileName: linkedFileName,
     source: built.text.source,
     files: built.all,
-    exports: built.exports.map((e) => ({
+    exports: firstOfEachName(built.exports).map((e) => ({
       name: e.name,
       emitted: built.book.emittedName(e.unit, e.declared),
       file: e.unit.file.name,

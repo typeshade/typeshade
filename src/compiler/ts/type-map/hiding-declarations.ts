@@ -13,13 +13,22 @@ import {
   isTypeAliasDeclaration,
   isTypeParameterDeclaration,
 } from 'typescript/ast/is';
-import { RETIRED_VAR_WRAPPER, isLibraryTypeName } from '../type-map.js';
+import { RETIRED_VAR_WRAPPER, isLibraryTypeName, LIBRARY_TYPE_NAMES } from '../type-map.js';
 import { isModule, lexicalTypeNames, unreadBuiltinDeclarations } from './builtin-declarations.js';
 
-const REFUSED_BESIDE_ITS_FILE = 'extern';
+const READ_AS_FILES: ReadonlySet<string> = new Set([
+  ...LIBRARY_TYPE_NAMES,
+  'extern',
+  'inout',
+  'out',
+  'ptr',
+]);
+const STANDARD_TYPES = ['Array', 'ReadonlyArray', 'Map', 'Set', 'Record'];
 
 export const isReadBySpelling = (name: string): boolean =>
-  name !== REFUSED_BESIDE_ITS_FILE && (isLibraryTypeName(name) || name === RETIRED_VAR_WRAPPER);
+  STANDARD_TYPES.includes(name) ||
+  name === RETIRED_VAR_WRAPPER ||
+  (isLibraryTypeName(name) && !READ_AS_FILES.has(name));
 
 const declaresType = (node: Node): boolean =>
   isClassLikeDeclaration(node) ||

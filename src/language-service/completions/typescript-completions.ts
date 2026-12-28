@@ -1,4 +1,6 @@
+import { SymbolFlags } from 'typescript/sync';
 import type { CompletionEntry } from 'typescript/sync';
+import { ambientDeclarationsOf } from '../hover/ambient-declarations.js';
 import type { Node, SourceFile } from 'typescript/ast';
 import {
   isExpressionWithTypeArguments,
@@ -77,6 +79,11 @@ function typeScriptCompletions(
     }));
 }
 
+function declaresValue(view: ProgramView, sourceFile: SourceFile, name: string): boolean {
+  const value = view.checker.resolveName(name, SymbolFlags.Value, sourceFile, false);
+  return value !== undefined && ambientDeclarationsOf(view, value) === undefined;
+}
+
 function dropsClassMembers(slot: Node): boolean {
   return !isClassMemberSlot(slot) && !isObjectLiteralNameSlot(slot) && !isBindingPatternSlot(slot);
 }
@@ -105,6 +112,7 @@ export function getCompletions(
   if (isExpressionSlot(context.slot)) {
     const place = { ...placeAt(view, sourceFile, offset), receiver: undefined };
     for (const snippet of VECTOR_SNIPPETS) {
+      if (declaresValue(view, sourceFile, snippet.label)) continue;
       merged.set(
         snippet.label,
         vectorSnippetItem(snippet, completionDetails(place, snippet.label)),
