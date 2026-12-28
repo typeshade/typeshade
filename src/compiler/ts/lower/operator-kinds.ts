@@ -19,6 +19,8 @@ const FAMILY: Readonly<Record<string, 'arithmetic' | 'ordering' | 'equality' | '
   '>=': 'ordering',
   '===': 'equality',
   '!==': 'equality',
+  '==': 'equality',
+  '!=': 'equality',
   '&': 'bitwise',
   '|': 'bitwise',
   '^': 'bitwise',
