@@ -311,6 +311,17 @@ export function t(): f32 {
 });
 
 describe('a choice whose right side may be absent, beside a value that lost its state', () => {
+  it.each([
+    'const s: f32 | undefined = k ?? (mk(false) ?? mk(true)); return s ?? 9.;',
+    'return (k ?? w.t) === z.q ? 1. : 2.;',
+  ])('reads the state of a declared optional: %s', (form) => {
+    agreesWithTypeScript(
+      `${START}const z = new W();\n${clears('0.')}w.t = 4.; cl(); w.t = 4.; z.q = id(k); ${form}`,
+      `${DECLARED}function id<T>(a: T): T { return a; }
+function mk(b: bool): f32 | undefined { return b ? 6. : undefined; }\n`,
+    );
+  });
+
   const START_OF_CHOICE = `${START}const z = new W();\n${clears('0.')}cl(); const h = k; z.q = id(k); `;
   it.each([
     'return (h ?? w.p) === z.q ? 1. : 2.;',

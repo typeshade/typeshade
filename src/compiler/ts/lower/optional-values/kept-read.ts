@@ -14,7 +14,7 @@ import {
 } from '../../optional.js';
 import { underAssertions } from '../../narrowing/absent-sources.js';
 import { isAskedByAChoice, isHandedToAnotherPlace, mayTakeAbsent } from './asks.js';
-import { optionalBindingOf, rawRead } from './bindings.js';
+import { optionalBindingOf, rawRead, skipParens } from './bindings.js';
 
 export function readKeptLocal(id: Identifier, b: Binding, scope: LoweringScope): Expr {
   const value = valueOf(rawRead(b), optionalInner(b.type)!);
@@ -34,12 +34,17 @@ export function clearedLocalOf(
   sourceFile: SourceFile,
   scope: LoweringScope,
 ): Identifier | undefined {
-  let at = underAssertions(left);
-  while (isBinaryExpression(at) && at.operatorToken.kind === SyntaxKind.QuestionQuestionToken)
-    at = underAssertions(at.left);
+  let outer = left;
+  let at = underAssertions(outer);
+  while (isBinaryExpression(at) && at.operatorToken.kind === SyntaxKind.QuestionQuestionToken) {
+    outer = at.left;
+    at = underAssertions(outer);
+  }
   if (!isIdentifier(at)) return undefined;
   const b = optionalBindingOf(at, scope);
-  return (b !== undefined && keepsAbsent(b)) || mayTakeAbsent(at, sourceFile) ? at : undefined;
+  if (b !== undefined && keepsAbsent(b)) return at;
+  const readsItsState = b !== undefined && skipParens(outer) === at;
+  return !readsItsState && mayTakeAbsent(at, sourceFile) ? at : undefined;
 }
 
 export function valueAlone(
