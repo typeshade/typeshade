@@ -52,19 +52,22 @@ return step === f ? red : blue;
 ```
 
 **D1. The meaning is JavaScript's.** Two values are equal when they are one function. The text of
-the function does not count. `!==` is the negation. `==` and `!=` mean the same as `===` and
-`!==` (Rule 7.1).
+the function does not count. `!==` is the negation. For two functions, `==` and `!=` mean the same
+as `===` and `!==` (Rule 7.1).
 
-**D2. A function that the program makes once.** The comparison needs to know which function a
-value is. The tag of a function value (change 0162) tells that for a function that the program
-makes once. These are:
+**D2. The compiler compares the written function, not the tag.** A function value is a tag
+(change 0162), and one written function can have several tags. On `main`, `const w1: F2 = f; const w2: F2 = f;`
+gives `f` two tags in the type `F2`, which passes one argument more than `f` takes. `S.m` and `V.m` have two tags where `V`
+inherits `m`. The comparison therefore reads the function that the author wrote behind each tag:
 
-- a function declared at the top of a file or of a namespace, also one that is imported;
-- a static method, and a static method that a class inherits is the one of the class that declares it;
-- a function written on a constant or in an array or an object at the top (change 0214), and on a static field.
+- A function that the compiler makes to forward a call stands for the function it calls. Where it forwards to
+  a value that is known only at run time, the comparison reads that value.
+- A static method that a class inherits is the one of the class that declares it.
+- A generic function is one function, whatever its type arguments are.
+- A function that is compiled in several copies (Rule 8.18) is one function.
 
-A constant, a local, a parameter, a field or an element that holds such a function is that function.
-A generic function is one function, whatever its type arguments are.
+The types of the two sides may differ. `g === f` is true for `const g: F2 = f`. Two functions that have
+nothing in common give false, as in JavaScript.
 
 **D3. A function that a body makes.** JavaScript makes a new function each time it evaluates an
 arrow function or a nested `function`:
@@ -74,41 +77,50 @@ function make(): F { return (a) => a * 2.; }
 make() === make(); // false in JavaScript
 ```
 
-Both values have one tag, so the tag cannot tell them apart. The rule is therefore:
+The value does not tell which evaluation made it, so two such values cannot be told apart. The rule is:
 
-1. Where one side is known at compile time to be a function of D2, the comparison is always taken.
-   A function that a body makes is never that function, so the tag gives the right answer.
-2. Where both sides are known only at run time, the comparison is taken when each function that a value of that type
-   may hold is a function of D2.
-3. In each other case the comparison is refused with `TS8002`, "not supported yet". It never gives a wrong value.
+**A comparison is refused where both sides may hold the same function that a body makes.** Each other
+comparison is taken.
 
-The sentence of the refusal names the function that causes it:
+What a side may hold:
 
-`Cannot === F: one of the two may be the arrow function in "make", and JavaScript makes a new function each time "make" runs. Comparing two of those is not supported yet (change 0221). Compare with a function declared at the top of the file.`
+1. A name of a function, a static method, a constant or a `const` local that names one, and a parameter in the
+   copy that Rule 8.18 compiles for one function: that function only.
+2. Any other expression: each function that a value of its type holds somewhere in the program.
 
-**D4. An optional function.** `g === f` with `g` a `F | undefined` is false where `g` is absent.
-Two absent values are equal. This is what Rule 7.10 says of each other optional.
+So `g === f` with `f` declared at the top is always taken, whatever `g` holds. `s === t`
+with two values chosen at run time is taken when no value of that type is a function that a body makes. An arrow
+function elsewhere in the program can therefore refuse `s === t`. It cannot refuse `g === f`.
 
-**D5. Two function types.** A function of fewer parameters may stand where a type passes more, so
-`const g: (a: f32, b: f32) => f32 = f;` holds `f`, and `g === f` is true. Where one side is a function of
-D2, the types of the two sides may differ. Where both sides are known only at run time, their types must be one
-type, as today (`TS8003`).
+The refusal is `TS8002`, "not supported yet", and it names the function that causes it. No comparison gives
+a wrong value.
+
+`Cannot === F: both sides may be the arrow function in "make", and JavaScript makes a new function each time "make" runs. Comparing two of those is not supported yet (change 0221). Compare with a function declared at the top of the file.`
+
+These functions are made once, so they are not in this rule: a function at the top of a file or of a
+namespace, also an imported one; a static method; a function written on a constant or in an
+array or an object at the top (change 0214); and a function on a static field.
+
+**D4. An optional function.** Rule 7.10 holds as for each other optional. `g === f` is false where `g` is absent.
+Two values that are both `undefined` are equal. `null === undefined` is false, and `null == undefined` is true.
 
 **The cost in the shader.** A comparison of two functions that the compiler knows is a constant. A
-comparison with a value is one comparison of two `u32`. A function that a program only compares
-with adds no case to the `switch` of a call.
+comparison with a value is one comparison of two `u32` where each function has one tag. Where one function has several tags, or
+a side forwards to a value, the comparison first reads which function it is, with a branch on the tag. A
+function that a program only compares with adds no case to the `switch` of a call.
 
 ### Excluded
 
 Each form here that TypeScript accepts is a gap. It stays open work under OD-12. This proposal
 does not decide to refuse it.
 
-- Two functions that a body makes (D3, case 3). They need an identity for each evaluation, such as a counter in
+- Two functions that a body makes (D3). They need an identity for each evaluation, such as a counter in
   the value. That grows each function value of the program, so it needs its own measurement.
-- `s.m === t.m` for a method read from an object. JavaScript answers true for two objects of one
-  class, since the method is one function. A held method of TypeShade also holds its object. It stays refused.
-- `gs.includes(f)`, `gs.indexOf(f)` and `switch (g) { case f: … }`. Each compares as `===` does. They
-  can follow with the same tag test.
+- Two methods that are read from objects: `s.m === t.m`, also where a constant holds one (`const x: F = s.m`). JavaScript
+  answers true for two objects of one class, since the method is one function. A held method of
+  TypeShade also holds its object. D3 refuses it as it refuses a function that a body makes.
+- `gs.includes(f)`, `gs.indexOf(f)`, `gs.lastIndexOf(f)`, `Object.is(g, f)` and `switch (g) { case f: … }`. Each asks the
+  same question as `===`. They can follow with the same test.
 - `===` of two objects or two arrays (change 0142, stage 2).
 - A built-in function as a value (`g === sin`): `sin` is no function value today (`TS8022`).
 
@@ -130,7 +142,8 @@ The author's way around it today is a number beside each function, which the aut
 | `g === f` with `g` chosen by `?:` or assigned by an `if`                        | by the value | `TS8002`                                                             |
 | `gs[1] === h`, `o.g === h`                                                      | true         | `TS8002`                                                             |
 | `S.m === S.m`, and `U.m === S.m` with `U` a class that inherits `m`             | true         | `TS8002`                                                             |
-| `p === f` with `p` a parameter, also an optional one                            | by the value | `TS8002`                                                             |
+| `p === f` with `p` a parameter, also `p?: F`                                    | by the value | `TS8002`                                                             |
+| `g === f` with `g` a `F \| undefined`                                           | by the value | `TS8003 … WGSL has no equality on a struct`                          |
 | `g === f` with `g` of a type that passes two arguments and `f` of one parameter | true         | `TS8003`, types must match                                           |
 | `make() === make()`                                                             | false        | `TS8002`                                                             |
 | `g === undefined`                                                               | by the value | compiles, and stays                                                  |
@@ -138,23 +151,23 @@ The author's way around it today is a number beside each function, which the aut
 
 The last row is a fault, not a design. The refusal reads `===` and `!==` only, so `==` emits
 `_cse0 == _cse0` on two structs, and WGSL has no equality on a struct. `a == b` on two objects has the
-same fault. Its fix rests on Rule 7.1 and needs no proposal, so it goes in a pull request of its own. After that fix
+same fault. Its fix rests on Rule 7.1 and needs no proposal, so it goes in a pull request of its own (#3290). After that fix
 `==` is refused as `===` is, until this proposal is implemented.
 
 **Alternatives.**
 
-- Compare the tags with no condition. `make() === make()` would be true. A wrong value with no word
-  goes against OD-13.
+- Compare the tags alone. `make() === make()` would be true, and `w1 === w2` in D2 would be false. A wrong
+  value with no word goes against OD-13.
 - Refuse each comparison in a program that has a function made in a body. An unrelated arrow
-  function would then break `g === f`. D3, case 1 avoids that.
+  function would then break `g === f`. D3 avoids that.
 - Two functions are equal when their text is equal. JavaScript does not say so (OD-13).
 - Keep the refusal. OD-12 excludes it.
 
 ## Owner's decisions
 
 - OD-12: a form that TypeScript accepts is not refused because the compiler does not implement it.
-- OD-13: a form with one meaning is read, and nothing is read in a way that is not its meaning. D3, case 3 rests on it.
-- OD-5: a value that names a function names that function, as JavaScript passes it.
+- OD-13: a form with one meaning is read, and nothing is read in a way that is not its meaning. D3 rests on it.
+- OD-5: an object is passed as JavaScript passes it. A function that is handed on stays the same function.
 - OD-9: WGSL has no function value, and the compiler provides the comparison.
 
 This proposal reverses no entry. It adds no author-facing name.
@@ -166,14 +179,15 @@ and needs a proposal. The work is the compiler's.
 
 ## What it touches
 
-- **Rule 8.17:** the sentence that refuses `===` and `!==` of two function values gives way to D1 to D5.
+- **Rule 8.17:** the sentence that refuses `===` and `!==` of two function values gives way to D1 to D4.
+- **Rule 7.10:** not changed. D4 applies it.
 - **Surface §4:** the row on a function held in a variable names the case that stays refused.
 - **Surface §14:** a paragraph on the comparison, with the example above.
 - **The record of 0162:** its row on `===` names this change.
 
 Evidence that the implementation owes:
 
-1. Both halves take each form of D1 to D5 (`bothTake`), and refuse case 3 of D3 with the text above (`bothRefuse`).
+1. Both halves take each form of D1 to D4 (`bothTake`), and refuse the case of D3 with the text above (`bothRefuse`).
 2. Both CPU tiers give the value that the same text gives as JavaScript, over generated programs that mix the forms.
 3. Tint and WebGL2 accept the WGSL and the GLSL of each such program.
 4. A comparison with a function adds no case to the `switch` of a call.
@@ -187,12 +201,27 @@ Evidence that the implementation owes:
 - Editor: it reads the same front end. No projection change is expected; this is an inference.
 - Bundle: the browser runtime does not import these files, so no budget should move. `bun run gate:boundary` decides.
 - Duration: unknown. Cost: one implementing session, 8 to 16 US dollars by the 15.65 dollars that the session of change 0214 took. The review costs more on top.
-- Risk: the compiler makes several functions of one written function. Each has a tag of its own in
-  the type that holds it. An answer that compares tags without the written function behind them would be wrong. Point 5 of the evidence covers it.
+- Risk: the compiler makes several functions of one written function, in more places than the ones of D2. A
+  place that the implementation misses gives false for one function. Point 5 of the evidence covers it, and it needs generated programs.
 
 ### Independent review record
 
-This record does not yet apply. An agent that did not write the text reviews it before the owner decides.
+A second agent, which did not write this text, reviewed commit `cafe545a8` on 2026-12-28 and argued against
+it. The author measured findings 1, 3 and 7 again before the answer.
+
+| Finding                                                                                                                              | Answer                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| 1. A value of fewer parameters that is known at run time is wrapped, and the wrapper has a tag of its own. `w === f` would be false. | Fixed: D2 compares the written function and reads through the wrapper.    |
+| 2. Two such wrappers share one tag. `w1 === w2` would be true for two functions.                                                     | Fixed by D2.                                                              |
+| 3. One function has several tags: two constants of one function, an inherited static method, a method read twice.                    | Fixed: D2 names the cases. A method read from an object is in "Excluded". |
+| 4. "Two absent values are equal" contradicts Rule 7.10 for `null` and `undefined`.                                                   | Fixed: D4 follows Rule 7.10.                                              |
+| 5. Two values of different types, both known only at run time, stayed refused with no word in "Excluded".                            | Fixed: D2 takes them.                                                     |
+| 6. "Known at compile time" had no definition, and an unrelated arrow function can refuse `s === t`.                                  | Fixed: D3 lists what a side may hold and states that cost.                |
+| 7. `Object.is`, `lastIndexOf` and a constant that holds a method were in neither list.                                               | Fixed: "Excluded" names them.                                             |
+| 8. A static method of a class that a body declares would be made on each call.                                                       | No change: such a class is refused today (`TS8099`).                      |
+| 9. An optional declared as `F \| undefined` gives `TS8003` today, not `TS8002`.                                                      | Fixed in the table.                                                       |
+
+The review did not check imports, namespaces, recursion, Tint or WebGL2.
 
 ### Approval and plan record
 
