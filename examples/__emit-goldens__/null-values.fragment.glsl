@@ -25,7 +25,7 @@ _opt_Sample_ fs_opt;
 layout(std140) uniform size_block_ {
   vec2 _value_;
 } size;
-_opt3_f32_ _opt_widen_struct_opt_f32_2_f32_fs_opt_value_value() {
+_opt3_f32_ _opt_widen_struct_n9_opt_f32_2_f32_fs_opt_value_value() {
   return _opt3_f32_(fs_opt.value.value.value, fs_opt.value.value.present, true);
 }
 layout(location = 0) out vec4 color;
@@ -51,7 +51,7 @@ void main() {
   fs_opt = _i1ret;
   _opt3_f32_ _sel1;
   if (fs_opt.present) {
-    _sel1 = _opt_widen_struct_opt_f32_2_f32_fs_opt_value_value();
+    _sel1 = _opt_widen_struct_n9_opt_f32_2_f32_fs_opt_value_value();
   } else {
     _sel1 = _opt3_f32_(0.0, false, false);
   }

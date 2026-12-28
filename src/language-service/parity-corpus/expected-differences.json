@@ -8186,6 +8186,11 @@
   },
   {
     "source": "example/gallery/null-values/null-values.shade.ts",
+    "feature": "compiledWgsl",
+    "cause": "the generated name of the struct of an optional value holds the text of its type, so that two types never share one name (Rule 8.18); 5.6.3 joined the parts and could give two types one name"
+  },
+  {
+    "source": "example/gallery/null-values/null-values.shade.ts",
     "feature": "completions",
     "labels": ["extern"],
     "cause": "`extern` is a type of the ambient library that 5.6.3 did not have (change 0209, surface §79)"
