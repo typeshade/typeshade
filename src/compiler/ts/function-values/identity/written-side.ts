@@ -15,7 +15,7 @@ import {
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import { f32T, voidT } from '../../../../core/ir/types.js';
 import type { LoweringScope } from '../../context.js';
-import { functionAround, variableRead } from '../../lower/closures.js';
+import { declarationNamed, functionAround, variableRead } from '../../lower/closures.js';
 import { isFieldFunction } from '../../structs/field-function.js';
 import { memberFunctionOf } from '../../lower/class-access/checks.js';
 import { declaresFunction } from '../../lower/local-functions/model.js';
@@ -98,17 +98,42 @@ function methodSide(
   return comparedFunction(functionValueT({ params: own, ret: member.decl.ret }), origin);
 }
 
+function rootName(x: Expression): Identifier | undefined {
+  if (isPropertyAccessExpression(x)) return rootName(x.expression);
+  return isIdentifier(x) ? x : undefined;
+}
+
+function shadowed(
+  id: Identifier,
+  use: Expression,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+): { readonly found: Expr | undefined } | undefined {
+  const meant = declarationNamed(id.text, id);
+  if (meant === declarationNamed(id.text, use)) return undefined;
+  const top = meant === undefined || functionAround(meant) === undefined;
+  const decl = top ? scope.resolveFileCallee(id.text) : undefined;
+  return { found: written(decl, id, sourceFile, scope) };
+}
+
 export function writtenSide(
   side: Expression,
   sourceFile: SourceFile,
   scope: LoweringScope,
+  use?: Expression,
 ): Expr | undefined {
   const x = unwrapped(side);
-  if (isPropertyAccessExpression(x)) return methodSide(x, sourceFile, scope);
+  if (isPropertyAccessExpression(x)) {
+    const root = rootName(x);
+    const hidden = use && root && shadowed(root, use, sourceFile, scope);
+    return hidden ? undefined : methodSide(x, sourceFile, scope);
+  }
   if (!isIdentifier(x)) return undefined;
+  const hidden = use && shadowed(x, use, sourceFile, scope);
+  if (hidden !== undefined) return hidden.found;
   const through = constInitializer(x, sourceFile);
   if (through !== undefined) {
-    const found = writtenSide(through, sourceFile, scope);
+    const found = writtenSide(through, sourceFile, scope, use ?? x);
     if (found !== undefined) return found;
   }
   if (namesAVariable(x, scope)) return undefined;

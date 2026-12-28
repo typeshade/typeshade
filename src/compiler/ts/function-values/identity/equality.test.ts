@@ -152,6 +152,20 @@ function give(p: F): F { return p; }`,
   });
 });
 
+describe('a constant keeps its function where its name is declared again', () => {
+  it('compares the function the constant was given, not the nearer one', () => {
+    holds(
+      '',
+      'const g = f; let inner = false; let other = false; if (k > 0.) { const f = (x: f32) => x; inner = g === f; } if (k > 0.) { const f = h; other = g === f; }',
+      [
+        ['inner', false],
+        ['other', false],
+        ['g === f', true],
+      ],
+    );
+  });
+});
+
 describe('a function that a body makes (D3)', () => {
   const make = 'function make(): F { return (a) => a * 2.; }';
   it('is refused where both sides may hold it', () => {

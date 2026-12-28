@@ -43,10 +43,9 @@ function sideOf(value: Expr, sourceFile: SourceFile): Side {
 }
 
 function sharedMade(a: Side, b: Side, sourceFile: SourceFile): string | undefined {
-  if ((a.may.unknown && b.may.unknown) || (a.may.unknown && b.may.ids.size > 0)) {
-    return 'a function the compiler cannot tell apart, and it may be made by a body';
-  }
-  if (b.may.unknown && a.may.ids.size > 0) {
+  const unseen = (x: Side, y: Side): boolean =>
+    x.may.unknown && (y.may.unknown || y.may.ids.size > 0);
+  if (unseen(a, b) || unseen(b, a)) {
     return 'a function the compiler cannot tell apart, and it may be made by a body';
   }
   const id = [...a.may.ids]
