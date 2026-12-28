@@ -90,7 +90,8 @@ export type {
 // Host resources (change 0138, milestone 1): uniforms and storage arrays in typed views of one
 // memory region, and a texture of the device `device.use()` makes the default (Amendment A2).
 // `array` is a function and the host type family's `array<T>` at once.
-export { array, texture, uniform, zeros, type Buffer, type Uniform } from './runtime/resource.js';
+export { array } from './runtime/free-array.js';
+export { texture, uniform, zeros, type Buffer, type Uniform } from './runtime/resource.js';
 export { configure } from './core/resident.js';
 export {
   createDevice,

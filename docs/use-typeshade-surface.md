@@ -509,8 +509,9 @@ export function fs(v: VsOut): Color {
   compiler refuses two names at one location (§53).
 - With several vertex or fragment entries, the compiler cannot read the pair that a host draws. The runtime
   reads it on the WebGPU and the WebGL2 tier. It throws a `TypeError` before any program is built. The cause
-  is a slot with another name, or no vertex output at the slot:
+  is a slot with another name, a slot of one type with two interpolations, or no vertex output at the slot:
   `@location(0) leaves "va" as "a" and enters "fb" as "b"; GLSL ES 3.00 links a varying by name, so the two sides of a slot carry one name. Rename one of them, or draw another pair.`
+  `@location(0) leaves "va" with @interpolate(perspective, centroid) and enters "fs" with @interpolate(perspective, center); an interstage slot is interpolated one way on both sides. Write one interpolation on both, or draw another pair.`
 - A fragment input that writes no location and whose name no vertex result has, or to which two
   vertex results give different locations, is refused (`TS8010`):
   `"FsIn.n" has no location and the vertex results give "n" none: write location<n, T> on it.`
@@ -13370,7 +13371,25 @@ const program = device.load(brick, { console: true }); // recorded, though the b
   held to its size ceiling in CI. The writers' rename of a function named like a builtin (§10) and the
   two lists of names it reads are about 2 KB of that.
 
-**The fuse scope.** `device.fuse()` includes its recorder and needs no registration import (change 0085, Rule 11.11). The body runs synchronously. Its queued plan loads a package-owned executor automatically. `typeshade/fuse` retains the named `fuse` API for default-owner scopes and the types `FuseScope` and `FuseReport` (§71); existing registration-only imports remain accepted. The package root and `typeshade/runtime` export no named `fuse`. Production bundlers may create a deferred local chunk or inline the executor. Deploy every emitted asset for offline use and strict CSP. No compiler, external package, `eval` or `Function` is added to these assets; CI checks each chunk and records initial and aggregate sizes separately.
+**The parts of a production build.** `vite build` with the plugin gives a page only the features of a device that its files can use (change 0220, Rule 11.11). The host writes no import for one. The plugin reads the JavaScript of each module of the bundle, after every other plugin has made it: the host's TypeScript, a package, a virtual module, a compiled component or other file, an inline module script of `index.html`. A module that holds one of these words, as a name, a member, a key, in a string or in a comment that is still there, brings its part:
+
+| The word                 | The part                                  |
+| ------------------------ | ----------------------------------------- |
+| `array`, `arrayAs`       | `device.array()` and the free `array()`   |
+| `fuse`                   | the recorder of `device.fuse()`           |
+| `generateMipmaps`        | `generateMipmaps()` of a texture or frame |
+| `write`                  | `write()` of a texture                    |
+| `indirect`               | a draw with `geometry.indirect`           |
+
+A page that computes the name, as in `device['fu' + 'se']`, holds no such word. The call is then a `TypeError`, and `device.fuse()` rejects with it:
+
+```
+Device #1.fuse(): the build holds no code for this. Write the name "fuse" in a file of the page, so that the build includes it.
+```
+
+Write the word in a file of the page, for example in a list of strings. A script from outside the bundle is not read: a classic script, a file of `public/`, a script of another server. A page that gives such a script its device writes the word of each feature the script uses. `vite dev`, a server build, a page built without the plugin and a worker whose `worker.plugins` leaves the plugin out hold every part. So do a build with Rolldown (Vite 8), not supported yet, a build whose Vite config is bundled with the plugin inside, and a build whose bundler does not take the plugin that `typeshade()` adds in its `options` hook. A library build that keeps `typeshade` external imports no part; the build of the page that uses the library reads its modules.
+
+**The fuse scope.** `device.fuse()` needs no registration import (change 0085, Rule 11.11), and a page that names `fuse` holds its recorder. The body runs synchronously. Its queued plan loads a package-owned executor automatically. `typeshade/fuse` retains the named `fuse` API for default-owner scopes and the types `FuseScope` and `FuseReport` (§71); existing registration-only imports remain accepted. The package root and `typeshade/runtime` export no named `fuse`. Production bundlers may create a deferred local chunk or inline the executor. Deploy every emitted asset for offline use and strict CSP. No compiler, external package, `eval` or `Function` is added to these assets; CI checks each chunk and records initial and aggregate sizes separately.
 
 **A device's frames (change 0174, milestone 1).** A `Device` that `createDevice()` returns has the
 members of a program runtime: `device.load(manifest)`, `device.texture(options)`,
@@ -14214,7 +14233,7 @@ allocations. This is an illustrative count, not a memory-usage or performance me
 
 **The example.** `loop-fuse` is a host example, `examples/hosts/loop-fuse/`. Its module has five kernel functions, `add`, `mul`, `relu`, `pairsum` and `total`, and its host has three scopes. In the first, `add`, `mul` and `relu` are one dispatch. In the second, `pairsum` sits between them and reads `t[i ^ 1]`, so there are two dispatches and a `why` that names its line. In the third, `add`, `mul` and `total` are a fused group that ends in a reduction. `bun run gate:journeys` holds the three reports above on WebGPU and each result to a reference in plain JavaScript. The unit suite holds the values on the CPU tier. The journey `journeys/loop-fuse` runs a module of the same five functions and holds each report to the dispatches and submissions that the device counts, and each group to the tier it ran on.
 
-**A device's scope.** `dev.fuse(body)` of a device owner (§69) records the calls of `body` and runs them as one plan on that device, with everything above, and with that device's tiers. A call in the body that takes a `Buffer` of another owner, the default owner's among them, is a `TypeError` naming both owners; a `fuse` call inside the body joins the device's scope. Its recorder is built in (change 0085). The body runs once synchronously and reserves the plan's queue position before loading the executor from a fixed package-owned path. Later calls and reads wait behind it. A loading failure rejects each recorded call and each written resident's `read()`, and releases scratch arrays. Deploy the executor and shared chunks with the entry; single-file bundles may inline them.
+**A device's scope.** `dev.fuse(body)` of a device owner (§69) records the calls of `body` and runs them as one plan on that device, with everything above, and with that device's tiers. A call in the body that takes a `Buffer` of another owner, the default owner's among them, is a `TypeError` naming both owners; a `fuse` call inside the body joins the device's scope. Its recorder needs no registration import (change 0085; the parts of a production build, §69). The body runs once synchronously and reserves the plan's queue position before loading the executor from a fixed package-owned path. Later calls and reads wait behind it. A loading failure rejects each recorded call and each written resident's `read()`, and releases scratch arrays. Deploy the executor and shared chunks with the entry; single-file bundles may inline them.
 
 **A chunk of a long kernel.** `dev.fuse(body, { chunk: { key, units } })` runs one chunk of a
 kernel loop that you cut (§65, change 0074). `key` names the loop, and `units` is the work the
