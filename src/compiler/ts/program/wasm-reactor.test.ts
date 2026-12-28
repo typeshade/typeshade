@@ -7,7 +7,9 @@ import { initCompiler } from '../../../wasm.js';
 import { compile } from '../compile.js';
 import { browserLikeHost } from '../../../testing/browser-like-host.js';
 import { replaceCompilerHost } from './compiler-host.js';
+import { createTypeshadeLanguageService } from '../../../language-service/service.js';
 import { resetCompilerTransport } from './init-compiler.js';
+import { lastReactorStops } from './reactor-stop.js';
 import {
   reactorRestart,
   runningReactor,
@@ -23,14 +25,22 @@ export function fs(): vec4 { return vec4(1, 0, 0, 1); }
 `;
 let made = 0;
 const fresh = (): string => `${SHADER}export const n${++made}: f32 = 1.;\n`;
-const FAILED_ONCE =
-  'typeshade TS8081: The compiler stopped on this source after an internal failure, and it started again.';
 const TOO_DEEP =
   'typeshade TS8081: The source nests too deeply for the wasm build of the compiler. Shorten the nesting.';
 const RESTARTING =
   "typeshade TS8081: The compiler stopped after an internal failure, and it starts again. Compile again after 'await initCompiler()' from 'typeshade/wasm' resolves.";
 const errorsOf = (source: string): string[] =>
   compile(source).diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`);
+
+function editorErrors(source: string): string[] {
+  const service = createTypeshadeLanguageService();
+  service.openDocument('trap.shade.ts', source);
+  try {
+    return service.getDiagnostics('trap.shade.ts').map((d) => d.message);
+  } finally {
+    service.closeDocument('trap.shade.ts');
+  }
+}
 
 const QUIET = { stdout: (): void => undefined, stderr: (): void => undefined };
 
@@ -60,23 +70,34 @@ afterEach(() => {
 
 describe('a wasm reactor that a trap poisons, where a synchronous start is allowed', () => {
   it.each([
-    ['a trap', new WebAssembly.RuntimeError('unreachable'), FAILED_ONCE],
-    ['an exit', new Error('TypeScript WASM runtime exited with code 2'), FAILED_ONCE],
-    ['a stack overflow', new RangeError('Maximum call stack size exceeded'), TOO_DEEP],
-  ])(
-    'reports %s on the failing compile() only, and the next compile() runs',
-    async (_w, failure, sentence) => {
+    ['a trap', new WebAssembly.RuntimeError('unreachable')],
+    ['an exit', new Error('TypeScript WASM runtime exited with code 2')],
+  ])('runs the compile() that %s stopped once more, in both halves', async (_what, failure) => {
+    const source = fresh();
+    const expected = compile(source);
+    for (const run of [
+      () => expect(compile(source).wgsl).toBe(expected.wgsl!),
+      () => expect(bothHalves(source)).toMatchObject({ compiler: [], editor: [] }),
+      () => expect(editorErrors(source)).toEqual([]),
+    ]) {
       const reactor = await reactorThatTraps(failure);
       expect(compile(fresh()).wgsl).toBeDefined();
+      const stops = lastReactorStops().at(-1);
       reactor.arm();
-      const first = compile(fresh());
-      expect(first.wgsl).toBeUndefined();
-      expect(first.diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`)).toEqual([sentence]);
+      run();
+      expect(lastReactorStops().at(-1)).not.toBe(stops);
       expect(runningReactor()).toBeDefined();
       expect(stoppedReactorModule()).toBeUndefined();
-      expect(compile(fresh()).wgsl).toBeDefined();
-    },
-  );
+    }
+  });
+
+  it('reports a stack overflow on the failing compile() only, and the next compile() runs', async () => {
+    const reactor = await reactorThatTraps(new RangeError('Maximum call stack size exceeded'));
+    reactor.arm();
+    expect(errorsOf(fresh())).toEqual([TOO_DEEP]);
+    expect(runningReactor()).toBeDefined();
+    expect(compile(fresh()).wgsl).toBeDefined();
+  });
 
   it('reports a source that nests too deeply for the wasm build, and compiles the next source', async () => {
     await initCompiler(WASM_PATH);

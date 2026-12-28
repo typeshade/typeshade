@@ -239,6 +239,9 @@ Test each such path with `bothTake` and `bothRefuse` on the forms of `main`, as
   Before it, `compile()` reports `TS8081`.
 - A lost native process throws `TypeScriptProcessLost`. `openOnSharedApi` retries an opening request
   once. Do not add a probe, an exit hook or a public close.
+- A wasm reactor that a trap poisons starts again. Where it starts synchronously, `againAfterRestart`
+  runs the stopped request once more, and `TS8081` is reported when the second run stops too. A
+  source that nests too deeply does not run again.
 - A file name that reaches the API must be rooted. Inside the compiler, `programNameOf(hostName)`
   gives the program name, and `compileTsProgram` and `linkProgram` give the host names back.
 
