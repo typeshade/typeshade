@@ -1,7 +1,7 @@
 import type { Expr, FuncDecl, ModuleDecl } from '../ir/nodes.js';
 import { plainParam } from './grad/plain-param.js';
 import { gradReverse } from './grad-reverse.js';
-import { hostWrites, reachesHost } from './effects.js';
+import { hostWrites, reachesHost } from './effects/host-state.js';
 import { isolateHostSymbols } from './host-symbols.js';
 import { derivedWithNoLoss } from './grad/double-flow.js';
 import { refuse, shown } from './grad/refusal.js';

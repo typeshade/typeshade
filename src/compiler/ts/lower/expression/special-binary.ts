@@ -8,6 +8,7 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { lowerTypeTest } from '../../tagged/type-test.js';
 import { lowerUnionTest } from '../../union/test.js';
 import { optionalConditionSentence } from '../optional-values.js';
+import { lowerClearedEquality } from '../optional-values/cleared-equality.js';
 import { lowerUndefinedTest } from '../optional-values/equality.js';
 import { lowerNullish } from '../optional-values/nullish.js';
 import { pushDiag } from '../push-diag.js';
@@ -38,5 +39,5 @@ export function lowerSpecialBinary(
       }
     }
   }
-  return 'ordinary';
+  return lowerClearedEquality(node, sourceFile, scope, diagnostics);
 }
