@@ -13,6 +13,7 @@ import {
 } from '../../optional.js';
 import { optionalHelper } from '../../optional/helpers.js';
 import { isEqualityOperator } from '../expression/operators.js';
+import { writtenSide } from '../../function-values/identity/written-side.js';
 import { peeking } from '../peek.js';
 import { isLiteralOrOperation } from './always-there.js';
 import { mayTakeAbsent } from './asks.js';
@@ -102,7 +103,7 @@ export function lowerClearedEquality(
   const lowerOrdinary = (): Expr | undefined =>
     scope.withChainAlias(left === undefined ? node.right : node.left, () => cleared.value, lower);
   const otherSide = left === undefined ? node.left : node.right;
-  const other = read(otherSide);
+  const other = writtenSide(otherSide, sourceFile, scope) ?? read(otherSide);
   if (other !== undefined && isOptional(other.type))
     return orBothAbsent(node, cleared.holder, other, lowerOrdinary, scope);
   if (!isLiteralOrOperation(otherSide)) return 'ordinary';
