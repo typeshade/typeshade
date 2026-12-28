@@ -313,7 +313,7 @@ The gates of `bun run gate:boundary`, before and after: the eager number goes fr
 Deviations of slice 3, open for the owner to see:
 
 - The device limits stay in the page. A short test there is a second copy of the count of `needOfEntry`, and the check of a pipeline would wait for a chunk before it refuses. The most that both could give is about 2,300 bytes (630 with Brotli). The derivation alone gives 842 bytes (223 with Brotli), with a request before the device opens.
-- A pipeline that records waits for the console chunk. When the chunk does not load, `compute()` or `render()` rejects with the error of the load, and the next call loads it again. A first draft of the slice loaded the chunk at the submit. Its independent review found that the first lines then came out of order and that frames held their buffers during the load, so the load moved to the pipeline.
+- A pipeline that records waits for the console chunk. When the chunk does not load, `compute()` or `render()` rejects with the error of the load, and the next call asks for it again. Chromium then fetches it again; other browsers were not checked. A first draft of the slice loaded the chunk at the submit. Its independent review found that the first lines then came out of order and that frames held their buffers during the load, so the load moved to the pipeline.
 
 ## What it owes downstream
 
