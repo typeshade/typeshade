@@ -739,6 +739,12 @@ describe('every refusal that names a line is pinned above', () => {
       lines: 0,
       note: 'names the head of the declaration that replaces a refused stage call, `@vertex export function vs(…)`, with its parameters left open, and of the one that replaces `export default` on an entry, `export function k`: a head and no whole declaration; `typeshade migrate` writes each, and `stage-call.test.ts` holds the file it writes to compile clean in both halves (changes 0130 and 0140)',
     },
+    {
+      file: 'type-map/script-declarations.ts',
+      sites: 1,
+      lines: 0,
+      note: 'names the statement `export {};` that makes the file a module, where the declaration is its own (Rule 4.2): a statement and no declaration; `script-declarations.test.ts` adds it to a refused program of each of the three sentences and compiles both halves (change 0217)',
+    },
   ];
 
   it('finds the sites this test was written against, and no others', () => {

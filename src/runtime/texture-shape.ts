@@ -1,4 +1,4 @@
-import type { TextureShape } from '../core/texture-write.js';
+import type { TextureShape } from '../core/texture-target.js';
 import type { RhiTexture } from '../rhi/rhi.js';
 import type { TextureOptions } from './resources.js';
 import { compressedFormatOf } from '../rhi/compressed/formats.js';

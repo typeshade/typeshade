@@ -279,13 +279,8 @@ describe('a redeclaration is one report, and its uses add none', () => {
     expect(editor).toEqual([...compiler]);
   });
 
-  it('keeps the refusal of an attribute name as a type parameter', () => {
-    const { compiler, editor } = bothHalves(
-      `${U}function h<builtin>(a: builtin): builtin { return a; }${AFTER}`,
-    );
-    expect(compiler).toHaveLength(1);
-    expect(compiler[0]).toStartWith('typeshade TS8099:');
-    expect(editor).toEqual([...compiler]);
+  it('takes an attribute name as a type parameter, which is the function own type', () => {
+    expect(takes('function h<builtin>(a: builtin): builtin { return a; }')).toBeDefined();
   });
 });
 
@@ -362,13 +357,23 @@ describe('a declaration that holds a refused type', () => {
     refuses(vector + source, added);
   });
 
-  it.each([
-    'interface A { a: vec3 }\ninterface B extends A { b: f32 }\nexport function h(b: B): f32 { return b.b; }',
-    'class C { get a(): vec3 { return vec3(1.); } b: f32 = 1. }\nexport function h(): f32 { return new C().a.x; }',
-  ])('adds no second report in a module: %s', (source) => {
-    const { compiler } = bothHalves(`${U}export type vec3 = f32;\n${source}`);
-    expect(compiler).toHaveLength(1);
-    expect(compiler[0]).toStartWith('typeshade TS8099:');
+  it('reads an inherited field of the alias in a module', () => {
+    expect(
+      takes(
+        'export type vec3 = f32;\ninterface A { a: vec3 }\ninterface B extends A { b: f32 }\nexport function h(b: B): f32 { return b.a; }',
+      ),
+    ).toContain('return b.a;');
+  });
+
+  it('gives the vector that vec3(1.) builds beside an alias of the name in a module', () => {
+    const { compiler, editor } = bothHalves(
+      `${U}export type vec3 = f32;\nclass C { get a(): vec3 { return vec3(1.); } b: f32 = 1. }\nexport function h(): f32 { return new C().a.x; }`,
+    );
+    expect(compiler).toEqual([
+      'typeshade TS8003: Function "C.a" return type mismatch: declared f32, got vec3.',
+      'typeshade TS8022: .x on f32 — swizzle requires vec2/vec3/vec4.',
+    ]);
+    expect(editor).toEqual([...compiler]);
   });
 });
 
@@ -495,5 +500,18 @@ describe('the errors beside a refused interface stay', () => {
     const { compiler, editor } = bothHalves(U + refused + source);
     expect(compiler).toEqual([sentence, report]);
     expect(editor).toEqual([sentence, report]);
+  });
+});
+
+describe('the statement that the refusal offers', () => {
+  it.each([
+    ['type f32 = i32;', 'f32', 'v + v'],
+    ['interface vec3 { extra: i32 }', 'vec3', 'v.extra'],
+    ['class Console { q: i32 = 1; }', 'Console', 'v.q'],
+  ])('makes the declaration the file type: %s', (declaration, name, value) => {
+    const source = `"use typeshade";\n${declaration}\nfunction f(v: ${name}): i32 { return ${value}; }\n`;
+    const { compiler } = bothHalves(source);
+    expect(compiler[0]).toContain('or write "export {};" to make this file a module of its own.');
+    bothTake(`${source}export {};\n`);
   });
 });
