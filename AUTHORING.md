@@ -1608,7 +1608,8 @@ each symbol; join your text with the emitted text in the build (surface §79).
 A module with a host symbol (`declare function`, `extern<T>`, or a listed `externFn` or
 `externVar`) runs on the CPU with `externs`, which gives each symbol a function or a value:
 `compile(source, { externs })`, `compileModule(m, { externs })` and
-`compileModuleJs(m, { externs })` (surface §79).
+`compileModuleJs(m, { externs })` (surface §79). How often the implementation of a `@pure declare
+function` runs is not part of the contract: it is never more often than the program runs the call.
 
 `compileModule(m)` returns a `CpuModule`: a `fns` record keyed by function name, plus a
 `setBinding` method for the resources the module reads. Entry points and helpers are both in

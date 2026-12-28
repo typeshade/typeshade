@@ -3,7 +3,11 @@ import { hostSymbolCases, requireHostUses } from './host-symbol-cases.js';
 
 describe('the joined host case of the compile gate', () => {
   it('builds, so each emitted text holds the call and the read', () => {
-    expect(hostSymbolCases().map((c) => c.id)).toEqual(['host-symbols/joined']);
+    expect(hostSymbolCases().map((c) => c.id)).toEqual([
+      'host-symbols/joined',
+      'host-symbols/pure',
+      'host-symbols/pure-branch',
+    ]);
   });
 
   it('fails when the emit drops the call or the read', () => {
