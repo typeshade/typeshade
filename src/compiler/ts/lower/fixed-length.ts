@@ -1,6 +1,6 @@
 import type { Expr } from '../../../core/ir/nodes.js';
-import { f32T, i32T, u32T, type ShaderType } from '../../../core/ir/types.js';
-import type { LoweringScope } from '../context.js';
+import { f32T, i32T, typeKey, u32T, type ShaderType } from '../../../core/ir/types.js';
+import { authorTypeText, type LoweringScope } from '../context.js';
 import { lengthRead, type LengthScalar } from '../length-read.js';
 import { lowerScalarCast } from '../numeric.js';
 
@@ -29,4 +29,29 @@ export function readFixedLength(type: ArrayType, scope: LoweringScope): Expr | u
   return type.sizeOverride === undefined
     ? fixedLengthOf(type, 'i32', scope)
     : lengthRead((as) => fixedLengthOf(type, as, scope)!);
+}
+
+export function lengthAfter(object: Expr, length: Expr, scope: LoweringScope): Expr {
+  const { type } = object;
+  const built = scope.buildFunction(
+    `length|${typeKey(type)}`,
+    'length_after',
+    authorTypeText(type),
+    [],
+    (name) => ({
+      name,
+      params: [{ name: 'xs', type }],
+      ret: length.type,
+      body: [{ s: 'return', expr: length }],
+    }),
+  );
+  if (built === undefined) throw new Error('the length of an array needs no capture');
+  const read: Expr = {
+    op: 'call',
+    type: built.ret,
+    fn: built.name,
+    args: [object],
+    declRef: built,
+  };
+  return lengthRead((as) => (as === 'i32' ? read : (lowerScalarCast(as, read) as Expr)));
 }

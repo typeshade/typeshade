@@ -46,7 +46,7 @@ import { staticName, writtenOwner } from '../class-names/static-fields.js';
 import { memberTypeRefused, staticFieldRefused } from '../refused-names.js';
 import { unknownField } from './class-methods/static-messages.js';
 import { lowerCollectionSize } from './collections.js';
-import { readFixedLength } from './fixed-length.js';
+import { lengthAfter, readFixedLength } from './fixed-length.js';
 import { storageRooted } from './expression-prop/rooted.js';
 import { JS_ARRAY_METHODS } from './expression-prop/js-array-methods.js';
 import { carriedOf } from '../inferred-origin.js';
@@ -234,9 +234,9 @@ function lowerPropertyAccessOf(
   const rec = recordOf(base.type);
   if (rec !== undefined) return recordMember(node, base, rec, prop, sourceFile, diagnostics);
   if (prop === 'length' && base.type.kind === 'array') {
-    return (
-      readFixedLength(base.type, scope) ?? arrayLengthOf(base, node, sourceFile, scope, diagnostics)
-    );
+    const fixed = readFixedLength(base.type, scope);
+    if (fixed === undefined) return arrayLengthOf(base, node, sourceFile, scope, diagnostics);
+    return scope.runsCode(base) ? lengthAfter(base, fixed, scope) : fixed;
   }
   if (JS_ARRAY_METHODS.has(prop) && base.type.kind === 'array') {
     pushDiag(

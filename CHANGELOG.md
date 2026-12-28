@@ -1501,6 +1501,11 @@ sqrt;` and `out float sqrt;`, as a bare entry parameter of that name was already
   to `typeshade/fuse`. The budgets rise from 187060 to 187076 (`typeshade/runtime`), from 188837 to
   188847 (its split total), from 129016 to 129026 (`typeshade/emit`, three numbers) and from 127526 to
   127541 (`typeshade/fuse`).
+- **A call whose value is dropped still runs** (#2855, #2973; `Change: none, Rule 7.9`).
+  `go(() => a.bump() * 2.)` emitted an empty function, and `new U(g(1.)).xs.length` became `3`, each
+  with no call and no diagnostic. The body of a void arrow function now runs its calls. The length of
+  an array that a call gives runs that call, in each place where a length can stand. `() => -a.bump()`
+  and `() => !a.big()` compile now, where they were refused as an unsupported update (`TS8099`).
 - **A return sentence names a local function and a namespace function as the author wrote them** (bug fix,
   Rule 12.5; audit finding CMP-007). Before, `function t(a: f32): f32 { return true; }` inside `g` gave `TS8003`
   _Function "g_t" return type mismatch: declared f32, got bool._, and a function `t` of `namespace N` gave
