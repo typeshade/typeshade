@@ -30,6 +30,33 @@ describe('a for counter read against a u32 bound', () => {
   });
 });
 
+describe('a for counter compared twice in the header', () => {
+  const header = (cond: string): string =>
+    `"use typeshade";
+declare const xs: storage<array<f32>>;
+const SKIP = 5;
+export function t(n: u32, m: i32, x: f32): f32 {
+  let s = 0.0;
+  for (let i = 0; ${cond}; i++) { s += x; }
+  return s;
+}`;
+
+  it('takes the type of the u32 bound, whichever comparison comes first', () => {
+    const skips = ['i != 5', '5 != i', 'i !== 5', '(i != 5)', 'i != SKIP', 'i < 5', '!(i == 5)'];
+    for (const skip of skips) {
+      for (const cond of [`${skip} && i < n`, `i < n && ${skip}`]) {
+        expect(bothTake(header(cond)).result.wgsl).toContain('i: u32 = 0u');
+      }
+    }
+    expect(bothTake(header('i != 5 && i < xs.length')).result.wgsl).toContain('i: u32 = 0u');
+  });
+
+  it('keeps the counter of a header with no u32 bound', () => {
+    expect(bothTake(header('i != 5 && i < m')).result.wgsl).toContain('i: i32 = 0');
+    expect(bothTake(header('i < 9 && i != 5')).result.wgsl).toContain('i: f32 = 0.0');
+  });
+});
+
 const loopOver = (start: string, bound: string, body: string): string =>
   `"use typeshade";
 declare const xs: storage<array<f32>>;
