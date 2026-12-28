@@ -6,10 +6,9 @@ const LIB = `${U}export const sin = 1.;\nfunction five(x: f32): f32 { return x *
 const library = (path: string): string | undefined =>
   path.includes('lib.shade') ? LIB : undefined;
 const f = (body: string): string => `export function f(x: f32): f32 { ${body} }`;
-const value = (name: string): string =>
-  `"${name}" holds a value here, not a function, so it cannot be called.`;
+const value = (name: string): string => `"${name}" is not a function that can be called here.`;
 const hides = (name: string): string =>
-  `${value(name)} Give the value another name to call the "${name}" that it hides.`;
+  `${value(name)} Give the declaration another name to call the "${name}" that it hides.`;
 const refuses = (source: string, sentence: string): unknown =>
   bothRefuse(U + source, 'TS8004', sentence, {
     fileName: '/a.shade.ts',
@@ -85,6 +84,14 @@ describe('a call of a name that holds a value', () => {
       `${declared}\nfunction q(five: f32): f32 { return five(five); }\n${f('return q(x);')}`,
       hides('five'),
     );
+  });
+});
+
+describe('a function that the compiler cannot call through its name yet', () => {
+  const five = 'function five(x: f32): f32 { return x * 5.; }';
+
+  it('is refused with no claim that the name holds a number, and the builtin does not run', () => {
+    refuses(`${five}\nconst { five: sin } = { five };\n${f('return sin(x);')}`, hides('sin'));
   });
 });
 

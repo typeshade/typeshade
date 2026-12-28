@@ -5609,12 +5609,14 @@ the builtin. An interface or a type alias hides no value, so beside an `interfac
 `namespace sin` merges with the library's function, and `sin(x)` calls that function.
 
 A constant, a variable or a parameter that holds a value hides a function of its name too, the
-library's or the file's own: after `const sin = 2.;`, `sin(x)` is `TS8004 "sin" holds a value here,
-not a function, so it cannot be called. Give the value another name to call the "sin" that it
-hides.` One that holds a function is called.
+library's or the file's own: after `const sin = 2.;`, `sin(x)` is `TS8004 "sin" is not a function
+that can be called here. Give the declaration another name to call the "sin" that it hides.` One that
+holds a function is called.
 
 A call of a class, an enum, a namespace or a value in a generic function that nothing calls, and a
-call `N.C()` of a class `C` of a namespace, do not say these sentences yet.
+call `N.C()` of a class `C` of a namespace, do not say these sentences yet. A function that a
+pattern at module scope binds (`const { h: g } = { h };`) cannot be called yet, and `g(x)` says the
+last sentence.
 
 A file with no `import` or `export` shares one scope with the ambient library, as TypeScript
 reads it (Rule 4.2, change 0217). There a declaration of a type name of the library collides with

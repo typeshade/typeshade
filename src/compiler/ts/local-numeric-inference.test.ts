@@ -119,7 +119,7 @@ describe('integer locals constrained by declared contexts', () => {
     const source = `"use typeshade"; function g(n:i32):i32 {return n;} export function run(g:f32):void {let n=1; g(n);}`;
     const written = source.replace('let n=1; g(n);', 'g(1);');
     const hidden =
-      '"g" holds a value here, not a function, so it cannot be called. Give the value another name to call the "g" that it hides.';
+      '"g" is not a function that can be called here. Give the declaration another name to call the "g" that it hides.';
     bothRefuse(written, 'TS8004', hidden);
     bothRefuse(source, 'TS8004', hidden);
   });
