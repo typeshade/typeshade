@@ -48,6 +48,12 @@ describe('the loose operators compare what the strict ones compare', () => {
   }
   for (const [name, setup, test] of [
     ['numbers', '', 'k == 1.'],
+    ['a vector and an operation on one', 'const a = vec3(k);', 'all((a * 2.) == vec3(2.))'],
+    [
+      'a loop counter and a u32 bound',
+      'const n: u32 = u32(k); let c = 0.; for (let i = 0; i != n; i++) { c += 1.; }',
+      'c == 1.',
+    ],
     ['bools', 'const a = k > 0.;', 'a != false'],
     ['vectors', 'const a = vec2(k);', 'all(a == vec2(1.))'],
     [

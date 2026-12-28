@@ -172,6 +172,8 @@ function isComparison(kind: SyntaxKind): boolean {
     case SyntaxKind.GreaterThanEqualsToken:
     case SyntaxKind.EqualsEqualsEqualsToken:
     case SyntaxKind.ExclamationEqualsEqualsToken:
+    case SyntaxKind.EqualsEqualsToken:
+    case SyntaxKind.ExclamationEqualsToken:
       return true;
     default:
       return false;
