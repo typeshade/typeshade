@@ -1,5 +1,6 @@
 // Verifies: Rule 4.2 (docs/language-design.md; traced in reqs/).
 
+import { bothTake } from '../../../testing/both-halves.js';
 import { describe, expect, it } from 'bun:test';
 import { parseSourceFile } from '../program/source-file.js';
 import { hiddenLibraryTypes, hidingDeclarations } from './hiding-declarations.js';
@@ -42,5 +43,13 @@ describe('the declarations that hide a library type name', () => {
         "import { S as vec3, T } from './a.shade';\nimport f32 from './b.shade';\nimport array = L.array;",
       ),
     ).toEqual(['array', 'f32', 'vec3']);
+  });
+});
+
+describe('a name that the compiler reads by its spelling and the library does not declare', () => {
+  it.each(['inout', 'out'])('is the type parameter of the file: %s', (name) => {
+    bothTake(
+      `"use typeshade";\nfunction same<${name}>(a: ${name}): ${name} { return a; }\nexport function f(v: f32): f32 { return same(v); }`,
+    );
   });
 });

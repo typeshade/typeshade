@@ -16,13 +16,7 @@ import {
 import { RETIRED_VAR_WRAPPER, isLibraryTypeName, LIBRARY_TYPE_NAMES } from '../type-map.js';
 import { isModule, lexicalTypeNames, unreadBuiltinDeclarations } from './builtin-declarations.js';
 
-const READ_AS_FILES: ReadonlySet<string> = new Set([
-  ...LIBRARY_TYPE_NAMES,
-  'extern',
-  'inout',
-  'out',
-  'ptr',
-]);
+const READ_AS_FILES: ReadonlySet<string> = new Set([...LIBRARY_TYPE_NAMES, 'extern', 'ptr']);
 const STANDARD_TYPES = ['Array', 'ReadonlyArray', 'Map', 'Set', 'Record'];
 
 export const isReadBySpelling = (name: string): boolean =>
