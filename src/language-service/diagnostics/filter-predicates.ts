@@ -64,6 +64,7 @@ const FUNCTION_ATTRIBUTES: ReadonlySet<string> = new Set([
   'fragment',
   'compute',
   'workgroup_size',
+  'pure',
 ]);
 
 export function isAttributeOnTopLevelFunction(

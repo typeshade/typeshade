@@ -1,15 +1,12 @@
 import { logicalTypeKey as typeKey } from './optional.js';
-import type { Node, SourceFile, StringLiteralLikeNode } from 'typescript/ast';
+import type { Node, SourceFile } from 'typescript/ast';
 import {
   canHaveModifiers,
   isConstructorDeclaration,
   isDecorator,
   isFunctionLike,
-  isNoSubstitutionTemplateLiteral,
-  isNumericLiteral,
   isParameterDeclaration,
   isParameterPropertyDeclaration,
-  isStringLiteral,
 } from 'typescript/ast/is';
 import {
   WGSL_BUILTIN_NAMES,
@@ -23,7 +20,6 @@ import { authorTypeText } from './context.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
 import {
-  attributeCallArgumentsOf,
   attributeNameOf,
   attributeOwnerOf,
   attributeSiteOf,
@@ -31,9 +27,11 @@ import {
   type Attribute,
 } from './attribute.js';
 import { BINDING_SLOT_REASON, GROUP_DECORATOR_REASON } from './bindings/decorator-reasons.js';
-import { MAX_CLIP_DISTANCES, MAX_LOCATION, locationRefusal } from './attribute-types.js';
+import { MAX_CLIP_DISTANCES } from './attribute-types.js';
 import { unknownNameSentence } from './unknown-names.js';
 import { unreadDecoratorSite, unreadDecoratorRefusal } from './builtin-check/unread-site.js';
+
+export { readIoAttributes } from './builtin-check/io-attributes.js';
 
 export type BuiltinStage = 'vertex' | 'fragment' | 'compute';
 
@@ -49,6 +47,7 @@ export const ATTRIBUTE_NAMES: readonly string[] = [
   'interpolate',
   'invariant',
   'blend_src',
+  'pure',
 ];
 
 export const REMOVED_QUALIFIER_NAMES: readonly string[] = ['inout', 'out'];
@@ -123,6 +122,7 @@ const ATTRIBUTE_TARGET: Readonly<Record<string, string>> = {
   interpolate: "an entry's input or output",
   invariant: "an entry's input or output",
   blend_src: "a field of a fragment entry's output",
+  pure: 'a `declare function`',
 };
 
 function isRemovedQualifierOnParameter(d: Attribute): boolean {
@@ -138,63 +138,6 @@ function isRemovedQualifierOnParameter(d: Attribute): boolean {
 }
 
 export type BuiltinDirection = 'input' | 'output';
-
-export function readIoAttributes(
-  diagnostics: TsCompilerDiagnostic[],
-  sourceFile: SourceFile,
-  attributes: readonly Attribute[],
-): {
-  readonly builtin?: { readonly name: string; readonly argNode: StringLiteralLikeNode } | undefined;
-  readonly location?: number | undefined;
-  readonly invalid: boolean;
-} {
-  let builtin: { name: string; argNode: StringLiteralLikeNode } | undefined;
-  let location: number | undefined;
-  let invalid = false;
-  for (const d of attributes) {
-    const name = attributeNameOf(d);
-    if (name !== 'builtin' && name !== 'location') continue;
-    const args = attributeCallArgumentsOf(d) ?? [];
-    const arg = args[0];
-    if (args.length === 1 && arg !== undefined) {
-      if (name === 'builtin' && (isStringLiteral(arg) || isNoSubstitutionTemplateLiteral(arg))) {
-        builtin ??= { name: arg.text, argNode: arg };
-        continue;
-      }
-      if (name === 'location' && isNumericLiteral(arg)) {
-        const value = Number(arg.text);
-        if (Number.isInteger(value) && value >= 0 && value <= MAX_LOCATION) {
-          location ??= value;
-          continue;
-        }
-      }
-    }
-    invalid = true;
-    const message =
-      name === 'builtin'
-        ? '@builtin takes one name as a string: @builtin("position").'
-        : locationRefusal(arg);
-    const diagnostic = makeDiagnostic(
-      sourceFile,
-      attributeSiteOf(d),
-      message,
-      name === 'builtin' ? TS_CODES.BUILTIN_NAME : TS_CODES.ATTRIBUTE_NAME,
-    );
-    if (
-      !diagnostics.some(
-        (error) =>
-          error.fileName === diagnostic.fileName &&
-          error.start === diagnostic.start &&
-          error.length === diagnostic.length &&
-          error.code === diagnostic.code &&
-          error.message === diagnostic.message,
-      )
-    ) {
-      diagnostics.push(diagnostic);
-    }
-  }
-  return { builtin, location, invalid };
-}
 
 function isWgslBuiltinName(name: string): name is WgslBuiltinName {
   return (WGSL_BUILTIN_NAMES as readonly string[]).includes(name);

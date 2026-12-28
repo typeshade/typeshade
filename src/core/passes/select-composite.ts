@@ -46,7 +46,7 @@ import type { ShaderType } from '../ir/types.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { BARRIER_INTRINSICS, DERIVATIVE_INTRINSICS } from '../intrinsics.js';
 import { namesVisibleIn } from './fresh-names.js';
-import { exprHasEffect } from './effects.js';
+import { exprHasEffect, mayRunEarly } from './effects.js';
 import { hoistInPlace } from './hoist-in-place.js';
 import { effectsOf, readsWhatIsWrittenBy, type Effects } from './hoist-in-place/operands.js';
 
@@ -142,7 +142,9 @@ export function conditionalRules(m: ModuleDecl): ConditionalRules {
   const collective = collectiveFunctions(m);
   const effects = effectsOf(m);
   const mustStayConditional = (e: Expr): boolean =>
-    armCost(e, declared) >= COSTLY_ARM || exprHasEffect(e, effects.writes);
+    armCost(e, declared) >= COSTLY_ARM ||
+    exprHasEffect(e, effects.writes) ||
+    !mayRunEarly(e, effects.writes);
   const isCollective = (e: Expr): boolean => holdsCollective(e, collective);
   const becomesIf = (e: Expr): boolean => {
     if (e.op !== 'select' || e.cond.type.kind !== 'scalar') return false;
@@ -151,7 +153,8 @@ export function conditionalRules(m: ModuleDecl): ConditionalRules {
     const isOperator =
       !arms.some(mustStayConditional) &&
       !arms.some((arm) => readsWhatIsWrittenBy(arm, [e.cond], effects));
-    return !isOperator && !arms.some(isCollective);
+    if (isOperator) return false;
+    return !arms.some(isCollective) || !arms.every((arm) => mayRunEarly(arm, effects.writes));
   };
   return { effects, mustStayConditional, isCollective, becomesIf };
 }

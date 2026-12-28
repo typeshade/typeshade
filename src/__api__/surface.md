@@ -1346,7 +1346,7 @@ src/core/ir/nodes/function-readers.ts#workgroupShapeOf  const  (f: Pick<FuncDecl
 src/core/ir/nodes/function-readers.ts#workgroupSizeOf  const  (f: Pick<FuncDecl, "attrs" | "workgroupSize">) => number
 src/core/ir/nodes/host-interface-decls.ts#AddressSpace  type  "storage" | "uniform"
 src/core/ir/nodes/host-interface-decls.ts#BindingDecl  interface  { access?: "read" | "read_write"; binding: number; declaration?: ResourceDeclaration; glsl?: "loose" | "std140-block"; group: number; name: string; owner?: "host" | "module"; precision?: "highp" | "lowp" | "mediump"; space: AddressSpace; type: ShaderType }
-src/core/ir/nodes/host-interface-decls.ts#ExternFnDecl  interface  { kind: "function"; name: string; params: readonly { readonly name: string; readonly type: ShaderType; }[]; ret: ShaderType; spelling?: { readonly wgsl?: string; readonly glsl?: string; } }
+src/core/ir/nodes/host-interface-decls.ts#ExternFnDecl  interface  { kind: "function"; name: string; params: readonly { readonly name: string; readonly type: ShaderType; }[]; pure?: boolean; ret: ShaderType; spelling?: { readonly wgsl?: string; readonly glsl?: string; } }
 src/core/ir/nodes/host-interface-decls.ts#ExternVarDecl  interface  { name: string; spelling?: { readonly wgsl?: string; readonly glsl?: string; }; stage?: "compute" | "fragment" | "vertex"; type: ShaderType }
 src/core/ir/nodes/host-interface-decls.ts#OverrideDecl  interface  { default: boolean | number; name: string; type: ShaderType }
 src/core/ir/nodes/module-var-decl.ts#ModuleVarDecl  interface  { init?: Expr; name: string; space: "private" | "workgroup"; type: ShaderType }

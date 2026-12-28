@@ -65,6 +65,10 @@ export function vs(p: location<0, vec2>): vec4 {
   `bool`. A struct is `TS8099`, `f64` `TS8002`, an optional parameter `TS8020`.
 - A global is read-only (`TS8005`) and `const` (`declare let` is `TS8099`). A kernel loop that
   calls a host function runs on the CPU (`TS8070`).
+- A call runs where it is written and as often as it is written. Write `@pure declare function` only
+  for a function that writes nothing, does not `discard`, takes no derivative in a fragment entry and
+  gives one value for equal arguments. Then the compiler may share and drop its calls. It never runs
+  one the program would not run. A wrong mark gives a wrong picture with no diagnostic.
 
 ## Importing another shader file
 

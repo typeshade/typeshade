@@ -3,7 +3,7 @@ active: true
 derived: false
 level: 79
 links:
-- RULE-0612: vVhe0xp2dsrg0ZcD5c7JjlQKRpWafWkxWANenTjM1M0=
+- RULE-0612: vX8BSmm8bVH-_bDDQluAx9SZQsuka4IrazfkvEdKElU=
 - RULE-0821: auDpcG43eAV9m56ldNLaW9i6Z4jpcXlptJfgtJ_dfO4=
 normative: true
 ref: ''

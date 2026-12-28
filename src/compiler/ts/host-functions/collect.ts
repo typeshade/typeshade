@@ -61,7 +61,7 @@ interface HostCollector {
 
 const signatureOf = (d: ExternDecl): string =>
   isExternFn(d)
-    ? `${d.params.map((p) => typeKey(p.type)).join(',')}:${typeKey(d.ret)}`
+    ? `${d.pure === true ? 'pure ' : ''}${d.params.map((p) => typeKey(p.type)).join(',')}:${typeKey(d.ret)}`
     : typeKey(d.type);
 
 const nameOf = (node: HostNode): Identifier => node.name as Identifier;

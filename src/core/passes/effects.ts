@@ -2,7 +2,16 @@ import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { ATOMIC_INTRINSICS, BARRIER_INTRINSICS, isAtomicIntrinsic } from '../intrinsics.js';
 import { bodyHasRaw, collectLocals } from './opt/expr-utils/statements.js';
-import { externFnsOf, externVarsOf } from '../ir/host-functions.js';
+import { externFnsOf } from '../ir/host-functions.js';
+import { addHostEntries, recordHostCallers } from './host-calls.js';
+
+export {
+  HOST_STATE,
+  hostCallCount,
+  mayRunEarly,
+  reachesHost,
+  unmarkedHostCallCount,
+} from './host-calls.js';
 
 export const EFFECTFUL_INTRINSICS: ReadonlySet<string> = new Set<string>([
   ...Object.keys(ATOMIC_INTRINSICS),
@@ -26,16 +35,6 @@ const SYNC_INTRINSICS: ReadonlySet<string> = new Set<string>([
 export const SYNC_WRITE = '<workgroup sync>';
 
 export const DISCARD_EFFECT = '<discard>';
-
-export const HOST_STATE = '<host>';
-
-function addHostEntries(m: ModuleDecl, table: Map<string, Set<string>>): void {
-  for (const h of externFnsOf(m)) {
-    const entry = table.get(h.name) ?? new Set<string>();
-    table.set(h.name, entry.add(HOST_STATE));
-    for (const v of externVarsOf(m)) entry.add(v.name);
-  }
-}
 
 export type FnWrites = ReadonlyMap<string, ReadonlySet<string>>;
 
@@ -270,6 +269,7 @@ export function fnWrites(m: ModuleDecl): FnWrites {
     [...own].map(([name, w]) => [name, new Set([...w.throughParams, ...w.outside])]),
   );
   memo.set(m, writes);
+  recordHostCallers(m, writes);
   ownWritesOf.set(writes, own);
   paramsOf.set(writes, new Map(m.funcs.map((f) => [f.name, f.params])));
   sharedOf.set(writes, [
@@ -378,17 +378,6 @@ export function calleeWritesOf(s: Stmt, writes: FnWrites, out: Set<string>): voi
 export function hostWrites(m: ModuleDecl): FnWrites | undefined {
   return externFnsOf(m).length === 0 ? undefined : fnWrites(m);
 }
-
-export function hostCallCount(e: Expr, writes: FnWrites): number {
-  let n = 0;
-  eachExpr(e, (x) => {
-    if (x.op === 'call' && writes.get(x.fn)?.has(HOST_STATE) === true) n++;
-  });
-  return n;
-}
-
-export const reachesHost = (name: string, writes: FnWrites | undefined): boolean =>
-  writes?.get(name)?.has(HOST_STATE) === true;
 
 function namesPassedByReference(x: Expr & { op: 'call' }, writes: FnWrites): string[] {
   const params = paramsOf.get(writes)?.get(x.fn) ?? x.declRef?.params ?? [];

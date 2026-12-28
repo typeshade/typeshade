@@ -15032,18 +15032,76 @@ called: passing it as a value is not supported yet. A module constant, a module 
 initializer and an `override` default cannot call it.
 
 **What the compiler assumes.** A host function can have an effect, read and write the host's state,
-use a derivative or discard. So each written call runs where it is written, as often as it is
-written and in order: `h(x) + h(x)` calls twice, and a call whose result is not used still runs.
+use a derivative or discard. So each written call of a function with no mark runs where it is written,
+as often as it is written and in order: `h(x) + h(x)` calls twice, and a call whose result is not used still runs.
 A read of an `extern<T>` is not merged with a read across a host call, which can write it. A
 derivative under a branch is not moved before it when a host call runs between the read and that
 place.
 Write `const q = h(x);` for one call. A call may stand anywhere in a loop condition, as a call of a
 function that writes may (§26): `while (more(p))` and `while (depth(p) > depth(q))` compile, and each
-test makes its calls in order. A call in a loop update is not supported yet: call it at the end of
-the body. A loop that holds a host call does not become a kernel (§65). The host function does not
+test makes its calls in order. A call with no mark in a loop update is not supported yet: call it at
+the end of the body. A loop that holds a host call does not become a kernel (§65). The host function does not
 touch what the module declares. The
 compiler cannot see a derivative inside it, so a call under non-uniform control flow gets no
 diagnostic, and WebGPU refuses the joined text where the function takes one.
+
+**A function that promises it is pure.** Write `@pure` before the declaration (change 0218, Rule
+6.12). `@pure export declare function` and `export @pure declare function` are both read.
+
+```ts
+"use typeshade";
+@pure declare function project(p: vec2, h: f32): vec4;
+
+function place(p: vec2): vec4 {
+  return project(p, sin(p.x));
+}
+
+@fragment
+export function fs(q: location<0, vec2>): vec4 {
+  const a = place(q);
+  return a * sin(q.x);
+}
+```
+
+The body of the GLSL `main` is:
+
+```glsl
+float _cse0 = sin(q.x);
+vec4 a = project(q, _cse0);
+_ret = (a * _cse0);
+```
+
+With the mark you promise that, for one invocation of the shader, the function:
+
+- writes nothing: no variable of the host's text, no buffer, no texture;
+- does not discard, and has no barrier;
+- in a fragment entry, takes no derivative and no texture sample with an implicit level of detail;
+- gives the same value each time it gets the same arguments.
+
+It may read what does not change during the invocation: a uniform of the host's text, a texture of the
+host's text with an explicit level, an input. A function that reads a global which another host
+function writes does not give the same value each time. Do not mark it.
+
+The compiler may then write a call fewer times than you wrote it. It shares the value of two equal
+calls, drops a call whose value nothing uses (a call written as a statement among them), shares an
+equal expression or the read of an `extern<T>` across the call, and writes a function that calls it
+into its caller. It never runs a call that the program would not run, and never runs it more often
+than the program does, the calls of a function of the file that reaches it among them. So a call in
+one branch, or in a loop that can run zero times, stays there; one call before an `if` may stand for
+an equal call in each of its arms. Where the compiler cannot prove that a loop runs a call, a call
+that does not change in the loop runs in each iteration: write `const q = project(…);` before the loop.
+
+A marked call may stand in a loop update, and so may a call of a function of the file that reaches
+marked calls only. It runs after each iteration, also one that `continue` ends, and not when `break`,
+`return` or `discard` ends the loop.
+
+**The risk.** A wrong mark gives a wrong picture with no diagnostic: the compiler cannot read the
+host's text. The mark changes nothing in `reflect().requires`.
+
+`@pure` stands on a `declare function` only. It is refused with `TS8028` on a function with a body, on
+an entry, a binding, an `extern<T>`, an interface, a class, a class member and a type, with an argument
+(`@pure()`), written twice, and on a `void` result. A stage attribute beside it is `TS8020`. Two files
+that declare one function must both write the mark or both leave it out.
 
 **Refused at the declaration.** Each of these has its own sentence: an optional parameter, a
 default, a rest parameter, a type parameter, a second signature, a `declare` inside a `namespace`,
@@ -15087,8 +15145,10 @@ configuration is data and holds no function.
   typed `never` in a function with no annotation: to use an array member of one, annotate it, as in
   `(v: number[]) => v.length`. The result of
   a `void` function is ignored. An error that the function throws reaches the caller.
-- Each call runs where it is written, in order, once, as on the GPU. So a function that returns
-  another value at each call shows each of them.
+- Each call of a function with no mark runs where it is written, in order, once, as on the GPU. So a
+  function that returns another value at each call shows each of them. The number of times a marked
+  function runs is not part of the contract; it is never more than the number of times the program
+  runs the call.
 - A missing implementation is no diagnostic. A run of a function that can reach the symbol throws
   before its first statement: `Cannot evaluate "vs": it uses "hostProject", which the host
   supplies. Pass an implementation: compile(source, { externs: { hostProject: (p, height) => … } }).`

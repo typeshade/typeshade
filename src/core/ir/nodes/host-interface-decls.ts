@@ -104,8 +104,9 @@ export interface ExternVarDecl {
  *
  *  It emits no definition and no prototype on either backend: the host's own shader text defines
  *  the function. A module that lists it in `externs` keeps each call where it is written, as often
- *  as it is written, since the function can have an effect. `reflect().requires` lists it when a
- *  function of the module calls it.
+ *  as it is written, since the function can have an effect. With {@link ExternFnDecl.pure} the
+ *  compiler may share and drop its calls. `reflect().requires` lists it when a function of the
+ *  module calls it.
  *
  *  Exported from `typeshade`, `typeshade/core/ir`. */
 export interface ExternFnDecl {
@@ -115,4 +116,11 @@ export interface ExternFnDecl {
   readonly ret: ShaderType;
   /** Per-target spelling. A missing side is decided from `name`. */
   readonly spelling?: { readonly wgsl?: string; readonly glsl?: string };
+  /** The author's promise, written `@pure` on the `declare function` (Rule 6.12). For one
+   *  invocation the function writes nothing, does not discard and has no barrier; in a fragment
+   *  entry it takes no derivative and no sample with an implicit level of detail; and it gives the
+   *  same value for the same arguments. The compiler may then share and drop its calls, and never
+   *  runs one that the program would not run or runs one more often than the program does. The
+   *  compiler cannot check the promise. */
+  readonly pure?: boolean;
 }

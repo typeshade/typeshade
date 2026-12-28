@@ -1,7 +1,7 @@
 import type { Expr, Stmt } from '../ir/nodes.js';
 import { boolT, i32T } from '../ir/types.js';
 import { mapChildren } from '../ir/visit.js';
-import { DISCARD_EFFECT, SYNC_WRITE, exprHasEffect } from './effects.js';
+import { DISCARD_EFFECT, SYNC_WRITE, exprHasEffect, mayRunEarly } from './effects.js';
 import { bodyHasRaw } from './opt/expr-utils/statements.js';
 import { collectMutatedRoots, refsLocal } from './opt/expr-utils/roots.js';
 import { mapPlace, mustPrecede, operandsOf, effectNames } from './hoist-in-place/operands.js';
@@ -206,7 +206,7 @@ class InPlaceHoister {
 
   private runsAhead(arm: Expr): boolean {
     const { effects, isCollective } = this.rules;
-    if (!this.holds(arm)) return false;
+    if (!this.holds(arm) || !mayRunEarly(arm, effects.writes)) return false;
     const names = effectNames(arm, effects);
     if ([...names].some((name) => name !== SYNC_WRITE && name !== DISCARD_EFFECT)) return false;
     if (isCollective(arm)) return true;
@@ -266,7 +266,11 @@ class InPlaceHoister {
     const holding = s.arms.filter((arm) => this.holds(arm.cond)).length;
     const isTooDeep =
       holding > MAX_NESTED &&
-      !s.arms.some((arm) => exprHasEffect(arm.cond, this.rules.effects.writes));
+      s.arms.every(
+        (arm) =>
+          !exprHasEffect(arm.cond, this.rules.effects.writes) &&
+          mayRunEarly(arm.cond, this.rules.effects.writes),
+      );
     const nested = isTooDeep ? -1 : s.arms.findIndex((arm, at) => at > 0 && this.holds(arm.cond));
     const arms = nested < 0 ? s.arms : s.arms.slice(0, nested);
     const lowered = arms.map((arm) => ({
@@ -303,7 +307,8 @@ class InPlaceHoister {
     const visit = (e: Expr): Expr => {
       if (!this.holds(e)) return e;
       if (!this.rules.needsStatement(e)) return mapChildren(e, visit);
-      const steady = !exprHasEffect(e, writes) && !refsLocal(e, changing, reads);
+      const steady =
+        !exprHasEffect(e, writes) && mayRunEarly(e, writes) && !refsLocal(e, changing, reads);
       return steady ? this.value(e, out) : e;
     };
     return visit(s.cond);

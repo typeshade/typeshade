@@ -60,9 +60,11 @@ import {
   exprHasEffect,
   fnReads,
   fnWrites,
+  mayRunEarly,
   type FnReads,
   type FnWrites,
 } from '../effects.js';
+import { lateGroups, statementAt, type Placed } from './cse/late.js';
 
 /** Where one occurrence of a subexpression lives: the placement BLOCK (a path of
  *  `${stmtIndex}#${childBlockId}` steps from the fn body) and the index, within that
@@ -208,7 +210,22 @@ function cseFn(
     if (at) at.push({ bp, idx });
     else sites.set(k, [{ bp, idx }]);
   });
-  const repeated = new Set<string>([...counts].filter(([, n]) => n >= 2).map(([k]) => k));
+  const placed = new Map<string, readonly Placed<Occurrence>[]>();
+  for (const [k, n] of counts) {
+    if (n < 2) continue;
+    if (mayRunEarly(exemplar.get(k)!, writes)) {
+      const groups = groupsOf(sites.get(k)!, f.body);
+      placed.set(
+        k,
+        groups.map((group) => ({ group, ...placementOf(group) })),
+      );
+    } else {
+      const late = { key: k, writes, blockAt: (bp: readonly string[]) => blockAt(f.body, bp) };
+      const groups = lateGroups(sites.get(k)!, late);
+      if (groups.length > 0) placed.set(k, groups);
+    }
+  }
+  const repeated = new Set<string>(placed.keys());
   if (repeated.size === 0) return f;
 
   // Keep only the MAXIMAL repeated exprs — those NOT nested inside another repeated
@@ -240,15 +257,14 @@ function cseFn(
   // Assign a temp per group of each maximal key and file its `let` under the block +
   // statement index that dominates every use in the group (see PLACEMENT and MUTUALLY
   // EXCLUSIVE ARMS in the header). A temp replaces only the uses inside its block.
-  const temps = new Map<string, { bp: readonly string[]; name: string }[]>();
+  const temps = new Map<string, { bp: readonly string[]; idx: number; name: string }[]>();
   const plan = new Map<string, Map<number, Stmt[]>>();
   for (const k of maximal) {
-    for (const group of groupsOf(sites.get(k)!, f.body)) {
+    for (const { bp, idx } of placed.get(k)!) {
       const name = freshTemp('_cse', counter);
-      const { bp, idx } = placementOf(group);
       const forKey = temps.get(k);
-      if (forKey) forKey.push({ bp, name });
-      else temps.set(k, [{ bp, name }]);
+      if (forKey) forKey.push({ bp, idx, name });
+      else temps.set(k, [{ bp, idx, name }]);
       const blockKey = bp.join('|');
       let byIdx = plan.get(blockKey);
       if (!byIdx) plan.set(blockKey, (byIdx = new Map()));
@@ -262,10 +278,12 @@ function cseFn(
 
   const within = (inner: readonly string[], outer: readonly string[]): boolean =>
     outer.length <= inner.length && outer.every((step, i) => step === inner[i]);
-  const replace = (e: Expr, bp: readonly string[]): Expr => {
-    const t = temps.get(keyOf(e))?.find((c) => within(bp, c.bp));
+  const replace = (e: Expr, bp: readonly string[], idx: number): Expr => {
+    const t = temps
+      .get(keyOf(e))
+      ?.find((c) => within(bp, c.bp) && statementAt({ bp, idx }, c.bp) >= c.idx);
     if (t !== undefined) return { op: 'varref', type: e.type, name: t.name };
-    return mapChildren(e, (x) => replace(x, bp));
+    return mapChildren(e, (x) => replace(x, bp, idx));
   };
 
   // Rebuild the body, splicing each block's planned lets in before the statement they
@@ -286,7 +304,7 @@ function cseFn(
         return {
           ...s,
           arms: s.arms.map((a, ai) => ({
-            cond: replace(a.cond, bp),
+            cond: replace(a.cond, bp, idx),
             body: rewriteBlock(a.body, [...bp, `${idx}#a${ai}`]),
           })),
           elseBody: s.elseBody ? rewriteBlock(s.elseBody, [...bp, `${idx}#e`]) : undefined,
@@ -294,7 +312,7 @@ function cseFn(
       case 'switch':
         return {
           ...s,
-          scrut: replace(s.scrut, bp),
+          scrut: replace(s.scrut, bp, idx),
           cases: s.cases.map((c, ci) => ({
             values: c.values,
             body: rewriteBlock(c.body, [...bp, `${idx}#c${ci}`]),
@@ -304,7 +322,7 @@ function cseFn(
       default:
         // `for` included: mapStmtExpr replaces through its whole subtree, which is
         // exactly right — nothing was placed inside it.
-        return mapStmtExpr(s, (e) => replace(e, bp));
+        return mapStmtExpr(s, (e) => replace(e, bp, idx));
     }
   };
   return { ...f, body: rewriteBlock(f.body, []) };
