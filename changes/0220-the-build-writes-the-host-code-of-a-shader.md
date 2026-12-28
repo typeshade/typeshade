@@ -272,6 +272,7 @@ Deviations from the text above, each open for the owner to see:
 - The proposal gave at most 10.6 KB of Brotli for stage 1. The measured gain is 6.7 KB. Arrays give 0.8 KB, not 4.0 KB.
 - The free `array()` moved to `src/runtime/free-array.ts`, which imports the arrays part. A generated module imports `src/runtime/resource.ts`, so an import there would keep the part in each such page.
 - `typeshade/fuse` imports no part. It runs its recorder directly, and its own name brings the part to the page.
+- A page built without the plugin grows by 1,082 bytes (0.7%), the registry of the parts. `src/bundle-draw-lazy.test.ts` held such a page to 157,000 bytes. It now holds it to 158,000, and a page with the plugin to 134,000.
 - A server build holds every part. The plugin adds no import there.
 - The plugin reads the built JavaScript of each module, not its source file. It does so in a second plugin, which the `options` hook of `typeshade()` adds. The same plugin empties the module that holds every part, so a bundler that does not take the added plugin keeps every part.
 - The part of arrays gives 0.8 KB because the kernel calls that return arrays use the same code, through the owner hooks of `DeviceImpl`. Stage 2 has that work.
