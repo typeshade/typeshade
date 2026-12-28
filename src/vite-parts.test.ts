@@ -4,7 +4,7 @@ import { partsPlugin, shipsParts, withParts } from './vite-parts.js';
 
 const ROOT = '/p/src/';
 const added = (id: string, code: string): string | undefined =>
-  withParts(ROOT, id, code)?.replace(/(typeshade-part:)[0-9a-z]+:/g, '$1');
+  withParts(ROOT, id, code)?.replace(/(typeshade-part:)[0-9a-z]+:[wd]+:/g, '$1');
 const WRITE = 'import "\\u0000typeshade-part:texture-write";';
 
 describe('the imports that the plugin adds to the built JavaScript (change 0220)', () => {
@@ -72,18 +72,18 @@ describe('the imports that the plugin adds to the built JavaScript (change 0220)
   });
 
   it('adds nothing to the module of the import', () => {
-    expect(withParts(ROOT, '\0typeshade-part:x:texture-write', 'write()')).toBeUndefined();
+    expect(withParts(ROOT, '\0typeshade-part:x:w:texture-write', 'write()')).toBeUndefined();
   });
 
   it('resolves the import to a module of its own, which installs the part', () => {
     const plugin = partsPlugin('/p/dist/', 'file:///p/dist/vite.js', false);
     const none = { parse: () => undefined, resolve: () => Promise.resolve(null) };
     const resolved = (source: string) => plugin.resolveId.handler.call(none, source, undefined);
-    expect(resolved('\0typeshade-part:x:fuse')).toEqual({
-      id: '\0typeshade-part:x:fuse',
+    expect(resolved('\0typeshade-part:x:w:fuse')).toEqual({
+      id: '\0typeshade-part:x:w:fuse',
       moduleSideEffects: true,
     });
-    expect(plugin.load.handler('\0typeshade-part:x:fuse')?.code).toBe(
+    expect(plugin.load.handler('\0typeshade-part:x:w:fuse')?.code).toBe(
       'import { install } from "\\u0000typeshade-part-module:fuse";\ninstall();\n',
     );
     expect(resolved('\0typeshade-part-module:fuse')).toEqual({

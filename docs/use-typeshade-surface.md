@@ -13334,22 +13334,34 @@ The host writes no `callKernel`: the generated code of a shader module, of `type
 and of `typeshade/random` holds it where it calls a kernel function, whose result can be a `Buffer`. That generated code
 brings no other part.
 
-**Which module gets its part.** A module gets the part it asks for only where an entry of the build
-reaches both the module and the program runtime, through `import` or `import()`. So a module that
-imports `typeshade/runtime` gets its parts, and so does a module that only takes a texture from it. A page that never reaches the runtime holds no
-part, whatever words its files hold. A module that two entries share gets its part when one of them
-reaches the runtime. Two entries that are built apart and pass a device through `window` do not
-count for each other: the entry that does not load `typeshade/runtime` gets no part, and its call is
-the `TypeError` below. A generated module of a shader imports `typeshade/runtime/internal`, so
-it gets its part whenever that runtime is in the bundle.
+**Which page gets the part.** A page that does not load the program runtime gets no part, also
+when it shares a file with a page that does. The build follows `import` and `import()` from each
+entry, and reads three cases for a file that holds a word:
+
+- No entry loads both the file and the runtime. The build leaves the part out.
+- Every entry that loads the file also loads the runtime. The part comes with the file.
+- Some entries that load the file load the runtime, and others do not. The part comes with the
+  files that import `typeshade` in the entries that load both, and not with the shared file.
+  A generated module of a shader is such a file.
+
+In the third case the part can stay with the shared file, and then each entry that loads that file
+gets it. This occurs when an entry takes the runtime through a file that does not import it by a
+`typeshade` name of the package (an alias, a path, a `require`), or through a file that imports it
+and exports it again.
+
+A device passed outside the imports does not count. An example is two entries of one build, neither
+of which loads the other's file, that pass a device through `window`. The entry that does not load
+the runtime gets no part, and its call is the `TypeError` below, also when a third entry with the
+runtime loads the same file. A build with `treeshake: false` keeps the part of every word that a
+file holds, with the runtime or without it.
 
 A page that computes the name, as in `device['fu' + 'se']`, holds no such word. The call is then a `TypeError`, and `device.fuse()` rejects with it:
 
 ```
-Device #1.fuse(): the build holds no code for this. Write the name "fuse" in a file that is loaded with typeshade/runtime, so that the build includes it.
+Device #1.fuse(): the build holds no code for this. Write the name "fuse" in a file that the page loads together with typeshade/runtime, so that the build includes it.
 ```
 
-Write the word in a file that is loaded with `typeshade/runtime`, for example in a list of strings. A script from outside the bundle is not read: a classic script, a file of `public/`, a script of another server. A page that gives such a script its device writes the word of each feature the script uses. `vite dev`, a server build, a page built without the plugin and a worker whose `worker.plugins` leaves the plugin out hold every part. So do a build with Rolldown (Vite 8), not supported yet, a build whose Vite config is bundled with the plugin inside, and a build whose bundler does not take the plugin that `typeshade()` adds in its `options` hook. A library build that keeps `typeshade` external holds no part; the build of the page that uses the library reads its modules.
+Write the word in a file that the page loads together with `typeshade/runtime`, for example in a list of strings. A script from outside the bundle is not read: a classic script, a file of `public/`, a script of another server. A page that gives such a script its device writes the word of each feature the script uses. `vite dev`, a server build, a page built without the plugin and a worker whose `worker.plugins` leaves the plugin out hold every part. So do a build with Rolldown (Vite 8), not supported yet, a build whose Vite config is bundled with the plugin inside, and a build whose bundler does not take the plugin that `typeshade()` adds in its `options` hook. A library build that keeps `typeshade` external holds no part; the build of the page that uses the library reads its modules.
 
 **The fuse scope.** `device.fuse()` needs no registration import (change 0085, Rule 11.11), and a page that names `fuse` holds its recorder. The body runs synchronously. Its queued plan loads a package-owned executor automatically. `typeshade/fuse` retains the named `fuse` API for default-owner scopes and the types `FuseScope` and `FuseReport` (§71); existing registration-only imports remain accepted. The package root and `typeshade/runtime` export no named `fuse`. Production bundlers may create a deferred local chunk or inline the executor. Deploy every emitted asset for offline use and strict CSP. No compiler, external package, `eval` or `Function` is added to these assets; CI checks each chunk and records initial and aggregate sizes separately.
 

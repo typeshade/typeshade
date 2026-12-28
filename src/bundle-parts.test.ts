@@ -354,7 +354,7 @@ export const free = (name, ...args) => runtime[name](...args);
 `;
 
 const refusal = (call: string, name: string): string =>
-  `${call}: the build holds no code for this. Write the name "${name}" in a file that is loaded with typeshade/runtime, so that the build includes it.`;
+  `${call}: the build holds no code for this. Write the name "${name}" in a file that the page loads together with typeshade/runtime, so that the build includes it.`;
 
 const thrown = (run: () => unknown): unknown => {
   try {

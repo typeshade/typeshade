@@ -63,6 +63,16 @@ describe('a part comes only where an entry reaches the file and the runtime (cha
     expect(loadedBy(built, 'words')).not.toContain('typeshade-part');
   }, 120_000);
 
+  it('gives a page that imports the runtime by name and names no part none', async () => {
+    const built = await build({ 'main.js': `${OPEN}export { createDevice };` });
+    expect(partsOf(built.chunks)).toEqual([]);
+  }, 120_000);
+
+  it('keeps the part of every word under treeshake: false', async () => {
+    const built = await build({ 'main.js': EVERY_WORD }, { treeshake: false });
+    expect(partsOf(built.chunks)).toEqual(PARTS);
+  }, 120_000);
+
   it('gives a build with no runtime at all no part', async () => {
     const built = await build({ 'main.js': EVERY_WORD });
     expect(partsOf(built.chunks)).toEqual([]);
@@ -259,6 +269,7 @@ export function make(xs: array<f32>): f32[] {
     );
     writeFileSync(join(built.dir, 'out', 'package.json'), '{"type":"module"}');
     const shared = globalThis as { window?: unknown };
+    const had = Object.hasOwn(shared, 'window');
     const before = shared.window;
     const window_: { open?: () => Promise<unknown>; write?: (t: unknown) => void } = {};
     shared.window = window_;
@@ -268,11 +279,198 @@ export function make(xs: array<f32>): f32[] {
       const texture = await window_.open!();
       expect(() => window_.write!(texture)).toThrow(
         new TypeError(
-          'write(): the build holds no code for this. Write the name "write" in a file that is loaded with typeshade/runtime, so that the build includes it.',
+          'write(): the build holds no code for this. Write the name "write" in a file that the page loads together with typeshade/runtime, so that the build includes it.',
         ),
       );
     } finally {
-      shared.window = before;
+      if (had) shared.window = before;
+      else delete shared.window;
     }
+  }, 120_000);
+});
+
+const WRITES = `export const w = async (t) => {${SEVEN}};`;
+const GUIDE = `export { w } from './shared.js';`;
+const RUNTIME_FILE = JSON.stringify(join(import.meta.dirname, 'runtime.ts'));
+const opened = (from: string): string =>
+  `import { createDevice } from ${from};\nexport const open = async () => (await createDevice({prefer:['cpu']})).texture({size:[2,2],format:'rgba8unorm'});`;
+const PLAY = `import { w } from './shared.js';\nimport { open } from './device.js';\nglobalThis.R=open().then(w);`;
+
+async function played(built: Built): Promise<unknown> {
+  writeFileSync(join(built.dir, 'out', 'package.json'), '{"type":"module"}');
+  const globals = globalThis as { R?: unknown };
+  globals.R = undefined;
+  await import(pathToFileURL(join(built.dir, 'out', 'play.js')).href);
+  return await globals.R;
+}
+
+const holdsNoRuntime = (built: Built, entry: string): void => {
+  expect(
+    modulesOf(chunksOf(built, entry)).filter((m) => /^(?:runtime|core|rhi)\b/.test(m)),
+  ).toEqual([]);
+};
+
+describe('a file that pages with and without the runtime share (change 0220)', () => {
+  it.each([
+    ['imports the runtime', {}],
+    [
+      'loads the runtime behind import()',
+      {
+        'play.js': `import { w } from './shared.js';\nglobalThis.R=import('./device.js').then((d)=>d.open()).then(w);`,
+      },
+    ],
+    [
+      'loads the file and the runtime behind import()',
+      {
+        'play.js': `globalThis.R=import('./device.js').then(async (d)=>(await import('./shared.js')).w(await d.open()));`,
+      },
+    ],
+    ['has no side effect in its package', { 'package.json': '{"sideEffects":false}' }],
+  ])(
+    'runs the write of the page that %s, and gives the other page nothing',
+    async (_label, files) => {
+      const built = await build(
+        {
+          'guide.js': GUIDE,
+          'play.js': PLAY,
+          'device.js': opened("'typeshade/runtime'"),
+          'shared.js': WRITES,
+          ...files,
+        },
+        { entries: { guide: 'guide.js', play: 'play.js' }, write: true },
+      );
+      holdsNoRuntime(built, 'guide');
+      expect(await played(built)).toBe(7);
+    },
+    120_000,
+  );
+
+  it.each([
+    ['imports the runtime by an alias', { 'device.js': opened("'@gpu'") }],
+    ['imports the runtime by a path', { 'device.js': opened(RUNTIME_FILE) }],
+    [
+      'takes the runtime through a file that only passes it on',
+      {
+        'device.js': opened("'./gpu.js'"),
+        'gpu.js': `export { createDevice } from 'typeshade/runtime';`,
+        'package.json': '{"sideEffects":false}',
+      },
+    ],
+    [
+      'takes the runtime through a file that imports it and exports it',
+      {
+        'device.js': `import make from './gpu.js';\nexport const open = async () => (await make({prefer:['cpu']})).texture({size:[2,2],format:'rgba8unorm'});`,
+        'gpu.js': `import { createDevice } from 'typeshade/runtime';\nexport default createDevice;`,
+        'package.json': '{"sideEffects":false}',
+      },
+    ],
+  ])(
+    'keeps the part on the shared file for a page that %s',
+    async (_label, files) => {
+      const built = await build(
+        { 'guide.js': GUIDE, 'play.js': PLAY, 'shared.js': WRITES, ...files },
+        {
+          entries: { guide: 'guide.js', play: 'play.js' },
+          write: true,
+          config: {
+            resolve: {
+              alias: {
+                '@gpu': join(import.meta.dirname, 'runtime.ts'),
+                'typeshade/runtime': join(import.meta.dirname, 'runtime.ts'),
+              },
+            },
+          },
+        },
+      );
+      expect(assigns(loadedBy(built, 'guide'))).toBe(true);
+      expect(await played(built)).toBe(7);
+    },
+    120_000,
+  );
+
+  it('gives no part to a page with the runtime that does not load the shared file', async () => {
+    const built = await build(
+      {
+        'guide.js': GUIDE,
+        'play.js': PLAY,
+        'device.js': opened("'typeshade/runtime'"),
+        'shared.js': WRITES,
+        'other.js': `${OPEN}export { createDevice };`,
+      },
+      { entries: { guide: 'guide.js', play: 'play.js', other: 'other.js' } },
+    );
+    expect(assigns(loadedBy(built, 'play'))).toBe(true);
+    expect(assigns(loadedBy(built, 'other'))).toBe(false);
+  }, 120_000);
+
+  it('moves the part when build --watch gives an entry the runtime and takes it back', async () => {
+    const dir = project({
+      'guide.js': GUIDE,
+      'play.js': PLAY,
+      'device.js': opened("'typeshade/runtime'"),
+      'shared.js': WRITES,
+      'other.js': `${OPEN}export { createDevice };`,
+    });
+    let chunks: Built['chunks'] = [];
+    const { build: viteBuild } = await import('vite');
+    const watcher = (await viteBuild({
+      root: dir,
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [
+        typeshade(),
+        {
+          name: 'chunks',
+          generateBundle(_options: unknown, bundle: object) {
+            chunks = (Object.values(bundle) as Built['chunks'][number][]).filter(
+              (c) => c.type === 'chunk',
+            );
+          },
+        },
+      ],
+      resolve: {
+        alias: [
+          { find: /^typeshade\/runtime$/, replacement: join(import.meta.dirname, 'runtime.ts') },
+        ],
+      },
+      build: {
+        watch: {},
+        outDir: join(dir, 'out'),
+        minify: false,
+        modulePreload: false,
+        rollupOptions: {
+          input: Object.fromEntries(
+            ['guide', 'play', 'other'].map((name) => [name, join(dir, `${name}.js`)]),
+          ),
+          preserveEntrySignatures: 'strict',
+          output: { entryFileNames: '[name].js' },
+        },
+      },
+    })) as unknown as {
+      on(event: 'event', listener: (e: { code: string; error?: Error }) => void): void;
+      close(): Promise<void>;
+    };
+    const held: boolean[][] = [];
+    const next = [`${OPEN}${GUIDE}\nexport { createDevice };`, GUIDE];
+    try {
+      await new Promise<void>((resolve, reject) => {
+        watcher.on('event', (e) => {
+          if (e.code === 'ERROR') reject(e.error);
+          if (e.code !== 'END') return;
+          const built = { dir, chunks };
+          held.push(['guide', 'play', 'other'].map((name) => assigns(loadedBy(built, name))));
+          const source = next.shift();
+          if (source === undefined) resolve();
+          else writeFileSync(join(dir, 'guide.js'), source);
+        });
+      });
+    } finally {
+      await watcher.close();
+    }
+    expect(held).toEqual([
+      [false, true, false],
+      [true, true, false],
+      [false, true, false],
+    ]);
   }, 120_000);
 });

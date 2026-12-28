@@ -1,7 +1,8 @@
 // Implements: Rule 11.11 (docs/language-design.md; traced in reqs/).
 import { isShaderModulePath } from './compiler/ts/host-face.js';
 import { builtinFs } from './vite-cache-key.js';
-import { reachOfParts, type ParsedModule } from './vite-parts/reach.js';
+import { runtimeImports } from './vite-parts/device.js';
+import { reachOfParts, type ParsedModule, type PartImport } from './vite-parts/reach.js';
 import {
   loadedShaders,
   resolveLoaded,
@@ -13,6 +14,8 @@ import {
 
 export const PART_IMPORT = '\0typeshade-part:';
 const PART_MODULE = '\0typeshade-part-module:';
+
+const PARTS = ['arrays', 'fuse', 'indirect', 'mipmaps', 'texture-write'] as const;
 
 const KERNEL_CALL = /\bcall(?:Made)?Kernel\b/;
 
@@ -49,17 +52,40 @@ const importerTag = (id: string): string => {
   return hash.toString(36);
 };
 
-export function withParts(directory: string, id: string, code: string): string | undefined {
-  if (id.startsWith(PART_IMPORT)) return undefined;
+const isForeign = (directory: string, id: string): boolean => {
+  const path = pathOf(id);
+  return (
+    ownPathOf(directory, path) === undefined && (COMMONJS_PROXY.test(id) || OTHER_COPY.test(path))
+  );
+};
+
+const takesImports = (directory: string, id: string): boolean => {
+  const path = pathOf(id);
+  const own = ownPathOf(directory, path);
+  return (
+    !id.startsWith(PART_IMPORT) &&
+    !isForeign(directory, id) &&
+    (own === undefined || isHostCode(path, own))
+  );
+};
+
+export function withParts(
+  directory: string,
+  id: string,
+  code: string,
+  device = false,
+): string | undefined {
   const path = pathOf(id);
   const own = ownPathOf(directory, path);
   if (own !== undefined && ALL_PARTS.test(own)) return 'export {};\n';
-  if (own === undefined && (COMMONJS_PROXY.test(id) || OTHER_COPY.test(path))) return undefined;
-  const generated = isHostCode(path, own);
-  if (own !== undefined && !generated) return undefined;
-  const imports = (generated ? KERNEL_TRIGGERS : TRIGGERS)
-    .filter(([, trigger]) => trigger.test(code))
-    .map(([part]) => `import ${JSON.stringify(`${PART_IMPORT}${importerTag(id)}:${part}`)};`);
+  if (!takesImports(directory, id)) return undefined;
+  const triggers = isHostCode(path, own) ? KERNEL_TRIGGERS : TRIGGERS;
+  const words = new Set(triggers.filter(([, trigger]) => trigger.test(code)).map(([part]) => part));
+  const tag = importerTag(id);
+  const imports = PARTS.filter((part) => device || words.has(part)).map((part) => {
+    const kind = `${words.has(part) ? 'w' : ''}${device ? 'd' : ''}`;
+    return `import ${JSON.stringify(`${PART_IMPORT}${tag}:${kind}:${part}`)};`;
+  });
   return imports.length === 0 ? undefined : `${code}\n${imports.join('')}\n`;
 }
 
@@ -91,30 +117,62 @@ async function loadFormTaken(
 }
 
 interface GraphContext {
-  getModuleInfo(id: string): { moduleSideEffects: boolean | 'no-treeshake' } | null;
+  getModuleInfo(
+    id: string,
+  ): { moduleSideEffects: boolean | 'no-treeshake'; readonly isEntry: boolean } | null;
 }
 
 const partOf = (id: string): string => id.slice(id.lastIndexOf(':') + 1);
 
+function partImport(id: string): PartImport | undefined {
+  if (!id.startsWith(PART_IMPORT)) return undefined;
+  const [, kind, part] = id.slice(PART_IMPORT.length).split(':') as [string, string, string];
+  return { part, word: kind.includes('w'), device: kind.includes('d') };
+}
+
+const isPackageModule = (directory: string, id: string): boolean => {
+  const path = pathOf(id);
+  return (
+    !id.startsWith('\0') && (ownPathOf(directory, path) !== undefined || OTHER_COPY.test(path))
+  );
+};
+
+async function givesDevice(
+  context: LoadFormContext,
+  directory: string,
+  code: string,
+  id: string,
+): Promise<boolean> {
+  const { runtime, passedOn } = runtimeImports(context, code);
+  if (!runtime) return false;
+  for (const source of passedOn) {
+    const resolved = await context.resolve(source, id);
+    if (resolved !== null && !resolved.external && isPackageModule(directory, resolved.id))
+      return false;
+  }
+  return true;
+}
+
 export function partsPlugin(directory: string, url: string, oneFile: boolean) {
   const extension = extensionOf(url);
   const loadedBy = new Map<string, LoadedShaders>();
-  const reach = reachOfParts(
-    (id) => {
+  const reach = reachOfParts({
+    isRegistry: (id) => {
       const path = pathOf(id);
       return REGISTRY.test(ownPathOf(directory, path) ?? '') || OTHER_REGISTRY.test(path);
     },
-    (id) => id.startsWith(PART_IMPORT),
-  );
+    isPackage: (id) => isPackageModule(directory, id),
+    partImport,
+  });
   return {
     name: 'typeshade:parts',
-    buildStart(): void {
-      reach.reset();
-    },
     moduleParsed(this: GraphContext, module: ParsedModule): void {
-      reach.parsed(module, (id, keep) => {
-        const info = this.getModuleInfo(id);
-        if (info !== null) info.moduleSideEffects = keep;
+      reach.parsed(module, {
+        isEntry: (id) => this.getModuleInfo(id)?.isEntry === true,
+        keep: (id, keep) => {
+          const info = this.getModuleInfo(id);
+          if (info !== null) info.moduleSideEffects = keep;
+        },
       });
     },
     resolveId: {
@@ -129,7 +187,8 @@ export function partsPlugin(directory: string, url: string, oneFile: boolean) {
           return oneFile || importer === undefined
             ? null
             : loadFormTaken(this, directory, importer);
-        if (source.startsWith(PART_IMPORT)) return { id: source, moduleSideEffects: true };
+        const own = partImport(source);
+        if (own !== undefined) return { id: source, moduleSideEffects: own.word };
         if (source.startsWith(PART_MODULE))
           return {
             id: `${directory}runtime/parts/${partOf(source)}${extension}`,
@@ -144,6 +203,7 @@ export function partsPlugin(directory: string, url: string, oneFile: boolean) {
     load: {
       order: 'pre' as const,
       handler(id: string) {
+        reach.loading(id);
         if (!id.startsWith(PART_IMPORT)) return null;
         const part = JSON.stringify(PART_MODULE + partOf(id));
         return { code: `import { install } from ${part};\ninstall();\n`, map: { mappings: '' } };
@@ -157,14 +217,16 @@ export function partsPlugin(directory: string, url: string, oneFile: boolean) {
           const loaded = await loadedShaders(this, (p) => ownPathOf(directory, p), code, id);
           if (loaded.size > 0) loadedBy.set(id, loaded);
         }
-        const added = withParts(directory, id, code);
-        if (added === undefined) return null;
         const path = pathOf(id);
-        if (isHostCode(path, ownPathOf(directory, path))) {
+        const generated = isHostCode(path, ownPathOf(directory, path));
+        let device = takesImports(directory, id) && (await givesDevice(this, directory, code, id));
+        if (generated || device) {
           const runtime = await this.resolve('typeshade/runtime/internal', id);
-          if (runtime?.external) return null;
+          if (runtime?.external && generated) return null;
+          device &&= !runtime?.external;
         }
-        return { code: added, map: null };
+        const added = withParts(directory, id, code, device);
+        return added === undefined ? null : { code: added, map: null };
       },
     },
   };

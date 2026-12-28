@@ -316,10 +316,22 @@ Deviations of slice 3, open for the owner to see:
 - The device limits stay in the page. A short test there is a second copy of the count of `needOfEntry`, and the check of a pipeline would wait for a chunk before it refuses. The most that both could give is about 2,300 bytes (630 with Brotli). The derivation alone gives 842 bytes (223 with Brotli), with a request before the device opens.
 - A pipeline that records waits for the console chunk. When the chunk does not load, `compute()` or `render()` rejects with the error of the load, and the next call asks for it again. Chromium then fetches it again; other browsers were not checked. A first draft of the slice loaded the chunk at the submit. Its independent review found that the first lines then came out of order and that frames held their buffers during the load, so the load moved to the pipeline.
 
-**Amendment, 2026-12-28.** The agent proposed to give a part only to a page that really uses the runtime, and the owner answered "네". Stage 1 gave a module its part for a word alone, so a page that never loaded the program runtime got runtime code (on typeshade.dev 92 pages grew by 4.8 KB of Brotli for a function named `write`). Now a module keeps a part only where an entry reaches both the module and `runtime/parts` through static or dynamic imports (`src/vite-parts/reach.ts`). Each part exports `install()`, and an import of the plugin's own, one for each importing module and part, calls it; the plugin sets its side effects in `moduleParsed`, and keeps every part while a module is still to parse.
+**Amendment, 2026-12-28.** The agent proposed to give a part only to a page that really uses the runtime, and the owner answered "네". Stage 1 gave a module its part for a word alone, so a page that never loaded the program runtime got runtime code (on typeshade.dev 92 pages grew by 4.8 KB of Brotli for a function named `write`). A first rule kept a part where one entry reached both the module and `runtime/parts`. A build of typeshade.dev showed that it did not help: the pages share the module with the Playground, which has the runtime.
 
-- Deviation: a page that never reaches the runtime holds no part. Two entries built apart that share a device through `window` no longer share parts, and the entry without the runtime gets the `TypeError` of a missing part (its text now says to write the word in a file that is loaded with `typeshade/runtime`).
-- The graph is that of the modules, not of the code that tree-shaking keeps. A generated shader module imports `typeshade/runtime/internal`, which imports the program runtime, so it counts as reaching the runtime.
+The rule now (`src/vite-parts/reach.ts`), for a module that holds a word, over the static and dynamic imports from each entry:
+
+1. No entry reaches both the module and the registry: the part is off.
+2. Every entry that reaches the module reaches the registry: the part is on for the module.
+3. Otherwise the part is off for the module, and on for each module that imports the runtime from `typeshade` and that such an entry reaches. It stays on the module where that entry also reaches a module that could give it a device with no import of the plugin's own.
+
+Each part exports `install()`, and an import of the plugin's own calls it. The plugin adds one for each word of a module, and one for each part to a module that imports the runtime. It sets their side effects in `moduleParsed`. While a module is still to parse, each word keeps its part.
+
+Deviations from the text above:
+
+- A part needs no entry in `sideEffects` of `package.json`, against the Implementation line above. `parts/all.ts` alone has one.
+- A page that never loads the runtime holds no part, whatever its files hold.
+- Two entries of one build, neither of which loads the other's file, that share a device through `window` no longer share parts. The entry without the runtime gets the `TypeError` of a missing part.
+- The graph is that of the modules, not of the code that tree-shaking keeps.
 - A generated module whose `typeshade/runtime/internal` is external still gets no import. A plain Rollup build reads the TypeScript of the package otherwise, and fails on it.
 
 ## What it owes downstream
