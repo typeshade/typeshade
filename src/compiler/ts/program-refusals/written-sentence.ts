@@ -1,7 +1,7 @@
 import { lookupTypeName } from '../type-map.js';
 
 const IDENTIFIER_WORDS = /[\p{ID_Start}_$][\p{ID_Continue}$\u200c\u200d]*/gu;
-const EDIT = /\bwrite "[^"]*"/gi;
+const EDIT = /\bwrite\s"[^"]*"/gi;
 const SUGGESTION = / Did you mean "([^"]+)"\?/g;
 
 export function writtenSentence(message: string, renames: ReadonlyMap<string, string>): string {

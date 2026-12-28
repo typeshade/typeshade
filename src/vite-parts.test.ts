@@ -1,0 +1,66 @@
+// Verifies: Rule 11.11 (docs/language-design.md; traced in reqs/).
+import { describe, expect, it } from 'bun:test';
+import { partsPlugin, shipsParts, withParts } from './vite-parts.js';
+
+const ROOT = '/p/src/';
+const added = (id: string, code: string): string | undefined => withParts(ROOT, id, code);
+const WRITE = 'import "\\u0000typeshade-part:texture-write";';
+
+describe('the imports that the plugin adds to the built JavaScript (change 0220)', () => {
+  it('leaves every part in a page when the plugin is bundled into a file away from the runtime', () => {
+    const sources = `${import.meta.dirname}/`;
+    expect(shipsParts(sources, `file://${sources}vite.ts`)).toBe(true);
+    expect(shipsParts(sources, `file://${sources}vite.config.mjs`)).toBe(false);
+    expect(shipsParts('/app/.build/', 'file:///app/.build/vite.config.mjs')).toBe(false);
+  });
+
+  it('appends them, so that each line and the directive stay where they are', () => {
+    const code = "#!/usr/bin/env node\n'use strict';\nexport const f = (t) => t.write(x) // end";
+    expect(added('/app/a.js', code)).toBe(`${code}\n${WRITE}\n`);
+  });
+
+  it.each([
+    ['fuse', 'd.fuse(f)', 'fuse'],
+    ['array', 'd.array(f)', 'arrays'],
+    ['arrayAs', 'd["arrayAs"]', 'arrays'],
+    ['generateMipmaps', 't.generateMipmaps()', 'mipmaps'],
+    ['write', 'const { write } = t', 'texture-write'],
+    ['indirect', 'draw({ indirect: b })', 'indirect'],
+  ])('reads the trigger %s', (_trigger, code, part) => {
+    expect(added('/app/a.ts', code)).toBe(`${code}\nimport "\\u0000typeshade-part:${part}";\n`);
+  });
+
+  it.each(['\0virtual:x', 'virtual:x', '/app/a.vue', '/app/A.svelte?x', '/app/u.civet'])(
+    'reads the module %j, whatever its name is',
+    (id) => {
+      expect(added(id, 't.write()')).toBe(`t.write()\n${WRITE}\n`);
+    },
+  );
+
+  it.each([
+    ['another word', '/app/a.js', 'new Array(3); overwrite(); arrays.fused'],
+    ['a shader module', '/app/a.shade.ts', 'const s = "array<u32>"'],
+    ['another copy of this package', '/app/node_modules/typeshade/src/x.ts', 't.write()'],
+    ['a module of this package', '/p/src/runtime/resources.ts', 't.write()'],
+    ['a proxy of CommonJS', '\0/app/node_modules/a.js?commonjs-proxy', 't.write()'],
+    ['the CommonJS helpers', '\0commonjsHelpers.js', 't.write()'],
+  ])('leaves %s', (_what, id, code) => {
+    expect(added(id, code)).toBeUndefined();
+  });
+
+  it('empties the module of all parts, of this package only', () => {
+    expect(added('/p/src/runtime/parts/all.ts', "import './fuse.js';")).toBe('export {};\n');
+    expect(added('/other/src/runtime/parts/all.ts', "import './fuse.js';")).toBe(
+      'import \'./fuse.js\';\nimport "\\u0000typeshade-part:fuse";\n',
+    );
+  });
+
+  it('resolves the import to the module of the part, beside the plugin', () => {
+    const { resolveId } = partsPlugin('/p/dist/', 'file:///p/dist/vite.js');
+    expect(resolveId('\0typeshade-part:fuse')).toEqual({
+      id: '/p/dist/runtime/parts/fuse.js',
+      moduleSideEffects: true,
+    });
+    expect(resolveId('typeshade/fuse')).toBeNull();
+  });
+});

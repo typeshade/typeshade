@@ -135,6 +135,7 @@ function constructorMatchesIn(fileName: string, text: string): string[] {
           if (/^(has|test|includes|exec|hasOwn)$/.test(f.name.text) && holdsConstructors(table))
             say(n);
         } else if (isIdentifier(f) && TYPE_READERS.has(f.text)) say(n);
+        else if (isIdentifier(f) && f.text === 'own' && holdsConstructors(n.arguments[0]!)) say(n);
       }
     } else if (isElementAccessExpression(n)) {
       if (isCalleeName(n.argumentExpression) && holdsConstructors(n.expression)) say(n);
@@ -173,9 +174,9 @@ const ASKED: ReadonlyMap<string, string> = new Map([
     'compiler/ts/lower/control/for-header.ts: COUNTER_TYPES.includes(start.expression.text)',
     'the next test, `builtin`, resolves the name in the scope',
   ],
-  ['compiler/ts/lower/expression-call.ts: MAT_CTOR[name]', RESOLVED_FIRST],
-  ['compiler/ts/lower/expression-call.ts: SCALAR_CAST[name]', RESOLVED_FIRST],
-  ['compiler/ts/lower/expression-call.ts: VEC_CTOR[name]', RESOLVED_FIRST],
+  ['compiler/ts/lower/expression-call.ts: own(MAT_CTOR, name)', RESOLVED_FIRST],
+  ['compiler/ts/lower/expression-call.ts: own(SCALAR_CAST, name)', RESOLVED_FIRST],
+  ['compiler/ts/lower/expression-call.ts: own(VEC_CTOR, name)', RESOLVED_FIRST],
   ["compiler/ts/lower/expression-call.ts: name === 'array'", RESOLVED_FIRST],
   [
     'core/backends/glsl/value-range.ts: CONVERSIONS.has(fn)',
@@ -238,6 +239,9 @@ describe('a match of a constructor name on a call asks for the declaration (Rule
     ]);
     expect(matchesOf('const a = VEC_CTOR[n.expression.getText()];')).toEqual([
       'VEC_CTOR[n.expression.getText()]',
+    ]);
+    expect(matchesOf('const a = own(VEC_CTOR, callee.text);')).toEqual([
+      'own(VEC_CTOR, callee.text)',
     ]);
     expect(matchesOf("switch (e.fn) { case 'f32': break; }")).toEqual(["'f32'"]);
     expect(matchesOf("const a = isCall(up, 'i32');")).toEqual(["isCall(up, 'i32')"]);

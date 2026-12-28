@@ -7,6 +7,7 @@ import {
   isTypeAliasDeclaration,
   isTypeReferenceNode,
 } from 'typescript/ast/is';
+import { own } from '../../compiler/ts/own-row.js';
 import { parseSourceFile } from '../../compiler/ts/program/source-file.js';
 import { isModule } from '../../compiler/ts/type-map/builtin-declarations.js';
 import { hiddenLibraryTypes } from '../../compiler/ts/type-map/hiding-declarations.js';
@@ -53,9 +54,10 @@ function vectorArgumentsOf(node: Node, hidden: ReadonlySet<string>): VectorArgum
     argument.typeArguments === undefined
       ? argument.typeName.text
       : undefined;
-  if (element === undefined || hidden.has(element) || !Object.hasOwn(SUFFIX_OF_ELEMENT, element))
-    return undefined;
-  return { node, name: name.text, suffix: SUFFIX_OF_ELEMENT[element]!, scoped };
+  if (element === undefined || hidden.has(element)) return undefined;
+  const suffix = own(SUFFIX_OF_ELEMENT, element);
+  if (suffix === undefined) return undefined;
+  return { node, name: name.text, suffix, scoped };
 }
 
 function vectorArguments(syntax: SourceFile, hidden: ReadonlySet<string>): VectorArguments[] {

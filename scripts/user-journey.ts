@@ -413,8 +413,8 @@ async function hostImport(
     'a build that mentions no fuse ships no fuse-plan chunk',
   );
   check(
-    plain.some(([name]) => /fuse-inorder/.test(name)),
-    'the same build ships the in-order executor',
+    !plain.some(([name]) => /fuse-inorder/.test(name)),
+    'the same build ships no in-order executor (change 0220)',
   );
   const glsl = plain.filter(([, code]) => code.includes('float height('));
   check(

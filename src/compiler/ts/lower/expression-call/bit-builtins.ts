@@ -18,6 +18,7 @@ import { retargetIntLitCtx } from '../../lit-coerce.js';
 import { PACKED_4X8_IDS } from '../../../../core/intrinsics.js';
 import { TS_CODES } from '../../codes.js';
 import { BIT_BUILTINS, PACKED_DOTS } from '../../builtin-names.js';
+import { own } from '../../own-row.js';
 import { pushDiag } from '../push-diag.js';
 
 const QUANTIZE_ID: Readonly<Record<number, string>> = {
@@ -79,7 +80,7 @@ export function lowerBitBuiltinCall(
   const arg = args[0]!;
   if (id === 'bitcast') {
     const written = node.typeArguments?.[0]?.getText(sourceFile);
-    const target = written === undefined ? undefined : BITCAST_ID[written];
+    const target = written === undefined ? undefined : own(BITCAST_ID, written);
     if (!target) {
       pushDiag(
         diagnostics,

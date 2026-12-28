@@ -36,9 +36,9 @@
   "src/core/sot.ts": 1139,
   "src/core/testing/draw-harness.ts": 409,
   "src/core/testing/random-ir.ts": 1728,
-  "src/runtime/device.ts": 589,
+  "src/runtime/device.ts": 575,
   "src/runtime/program.ts": 1716,
-  "src/runtime/resource.ts": 1212,
+  "src/runtime/resource.ts": 1149,
   "src/runtime/runtime.ts": 418,
   "src/testing/fuse-chain.ts": 678
 }

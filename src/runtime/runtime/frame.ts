@@ -3,7 +3,8 @@ import type { RhiCommandEncoder, RhiDevice, RhiTextureView } from '../../rhi/rhi
 import { depthStencilAttachmentOf, passOf, type ComputePipeline } from '../program.js';
 import { TextureImpl, type Texture } from '../resources.js';
 import { mipmapTexture } from '../texture-mipmaps.js';
-import { recordMipmaps } from '../../rhi/mipmaps/generate.js';
+import { partFor } from '../parts.js';
+import '../parts/all.js';
 import { TextureViewImpl, checkViewTargets } from '../texture-view.js';
 import { levelSize } from '../../core/texture-write.js';
 import type { Frame, PassTargets, RenderPass, RuntimeImpl } from '../runtime.js';
@@ -103,7 +104,8 @@ export class FrameImpl implements Frame {
       rhi,
       (t): t is TextureImpl => t instanceof TextureImpl,
     );
-    this.scoped(() => recordMipmaps(rhi, this.#enc, own.handle));
+    const mipmaps = partFor('mipmaps', 'generateMipmaps()');
+    this.scoped(() => mipmaps.record(rhi, this.#enc, own.handle));
   }
 
   async submit(): Promise<SubmitResult> {

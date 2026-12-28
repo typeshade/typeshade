@@ -8,6 +8,7 @@ import {
 } from '../attribute.js';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
+import { own } from '../own-row.js';
 
 const INTERPOLATE_TYPES: Readonly<Record<string, readonly string[]>> = {
   perspective: ['center', 'centroid', 'sample'],
@@ -40,7 +41,7 @@ export function interpolateAttributeArg(
       );
       return undefined;
     }
-    const samplings = INTERPOLATE_TYPES[type];
+    const samplings = own(INTERPOLATE_TYPES, type);
     if (samplings === undefined) {
       diagnostics.push(
         makeDiagnostic(

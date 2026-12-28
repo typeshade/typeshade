@@ -58,6 +58,7 @@ describe('the host-addressed names of a WebGL2 kernel are one list (Rule 3.2)', 
         expect(loop.glsl).toContain(`${GL_DISPATCH}.x`);
         expect(loop.glsl).not.toContain(`${GL_DISPATCH}_.x`);
         if (shape === 'const') expect(loop.glsl).toContain(`${name}_`);
+        if (shape === 'local') expect(loop.glsl).toContain(`float ${name}_ = `);
         const { gl, calls } = recordingGl();
         const arrays = new Map<string, unknown>([
           ['a', new Float32Array([1, 2, 3])],
