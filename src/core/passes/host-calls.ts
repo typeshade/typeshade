@@ -65,11 +65,14 @@ function countCalls(e: Expr, counted: (fn: string) => boolean): number {
   return n;
 }
 
+export const writesHostState = (name: string, writes: FnWrites): boolean =>
+  writes.get(name)?.has(HOST_STATE) === true;
+
 export const hostCallCount = (e: Expr, writes: FnWrites): number =>
   countCalls(e, (fn) => reachesHost(fn, writes));
 
 export const unmarkedHostCallCount = (e: Expr, writes: FnWrites): number =>
-  countCalls(e, (fn) => writes.get(fn)?.has(HOST_STATE) === true);
+  countCalls(e, (fn) => writesHostState(fn, writes));
 
 export const mayRunEarly = (e: Expr, writes: FnWrites): boolean =>
   countCalls(e, (fn) => writes.hostCallers.marked.has(fn)) === 0;

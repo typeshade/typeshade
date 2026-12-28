@@ -165,7 +165,10 @@ export function crossingOf(
     const before = (x: number): boolean => (seeded ? x <= at : x < at);
     const loops = region.loops.filter((l) => before(l.at)).map((l) => l.loop);
     const headers = region.owners.filter((o) => before(o.at)).map((o) => o.stmt);
-    return hostCallIn(facts, [...region.items.slice(0, at), ...loops], headers, moved);
+    return (
+      hostCallIn(facts, loops, [], undefined) ||
+      hostCallIn(facts, region.items.slice(0, at), headers, moved)
+    );
   };
 }
 
