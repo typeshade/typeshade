@@ -6,8 +6,8 @@ import { shadowedProgram } from './shadowed-programs.js';
 const SEEDS = 40;
 
 const PROGRAMS = [
-  { shape: 'functions', kernel: false, refused: 0, checked: 3609 },
-  { shape: 'kernels', kernel: true, refused: 10, checked: 1616 },
+  { shape: 'functions', kernel: false, refused: 0, checked: 3687 },
+  { shape: 'kernels', kernel: true, refused: 7, checked: 2005 },
 ];
 
 describe('each name a statement reads has at its pause the value JavaScript gives it (Rule 3.2)', () => {

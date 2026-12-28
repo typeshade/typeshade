@@ -49,7 +49,12 @@ function loops(at: Node): boolean {
   return at.forEachChild((child) => loops(child) || undefined) === true;
 }
 
-function javascript(source: string, args: readonly unknown[]): Map<number, Hook> {
+interface Ran {
+  readonly hooks: Map<number, Hook>;
+  readonly ended: unknown;
+}
+
+function javascript(source: string, args: readonly unknown[]): Ran {
   const file = parseSourceFile('x.ts', source);
   const hooks = new Map<number, Hook>();
   const inserts: [number, string][] = [];
@@ -93,8 +98,9 @@ function javascript(source: string, args: readonly unknown[]): Map<number, Hook>
     '__args',
     `${script}\nreturn k(...__args);`,
   ) as (...all: unknown[]) => unknown;
-  run(hit, UNIFORMS, Number, Math.trunc, structuredClone(args));
-  return hooks;
+  const given = structuredClone(args);
+  const result = run(hit, UNIFORMS, Number, Math.trunc, given);
+  return { hooks, ended: [result, given] };
 }
 
 function watched(session: DebugSession, name: string): CpuValue | undefined {
@@ -111,8 +117,9 @@ export function judge(program: ShadowedProgram): Verdict {
   if (diagnostics.some((d) => d.category === 'error')) {
     return { refused: true, checked: 0, wrong: [] };
   }
-  const hooks = javascript(source, program.args);
-  const session = startDebugSession(module, 'k', structuredClone(program.args) as CpuValue[], {
+  const { hooks, ended } = javascript(source, program.args);
+  const given = structuredClone(program.args) as CpuValue[];
+  const session = startDebugSession(module, 'k', given, {
     bindings: UNIFORMS,
     precision: 'f64',
     stopOnEntry: true,
@@ -124,7 +131,11 @@ export function judge(program: ShadowedProgram): Verdict {
     const answers = NAMES.map((name) => [watched(session, name), listed.get(name)]);
     pauses.push({ start, line, answers });
   }
-  return { refused: false, ...compare(hooks, pauses) };
+  const { checked, wrong } = compare(hooks, pauses);
+  const got = [session.result, given];
+  if (!session.pause && !same(got, ended))
+    wrong.push(`at the end: JavaScript ${JSON.stringify(ended)}, debugger ${JSON.stringify(got)}`);
+  return { refused: false, checked, wrong };
 }
 
 function compare(hooks: ReadonlyMap<number, Hook>, pauses: readonly Pause[]) {
