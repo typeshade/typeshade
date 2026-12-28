@@ -1,6 +1,7 @@
 import type { CallExpression, PropertyAccessExpression, SourceFile } from 'typescript/ast';
 import { isArrowFunction, isFunctionExpression, isIdentifier } from 'typescript/ast/is';
 import { logicalTypeKey as typeKey } from '../optional.js';
+import { madeNamer } from '../../../core/ir/marked-names.js';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT, i32T, voidT } from '../../../core/ir/types.js';
@@ -286,13 +287,7 @@ export function lowerArrayMethod(
   );
   if (receiver === undefined) return undefined;
   const capParams = f.params.slice(0, keys.length).map((p) => ({ ...p }));
-  const taken = new Set(capParams.map((p) => p.name));
-  const fresh = (base: string): string => {
-    let name = base;
-    for (let n = 1; taken.has(name); n++) name = `${base}_${String(n)}`;
-    taken.add(name);
-    return name;
-  };
+  const fresh = madeNamer(capParams.map((p) => p.name));
   const hoisted: { name: string; type: ShaderType; arg: Expr }[] = [];
   let byValue: { name: string; arg: Expr } | undefined;
   let arrayIn: Expr;
