@@ -72,17 +72,17 @@ main, @fragment, line 4255
 
 ### The compilers
 
-| Name   | What it stands for                                                 | Where it runs | Prototype                      |
-| ------ | ------------------------------------------------------------------ | ------------- | ------------------------------ |
-| `radv` | An AMD GPU on Linux, through Mesa's own compiler. No GPU is needed | Linux         | Ran, 60 entries                |
-| `fxc`  | WebGL2 on Windows, through ANGLE on D3D11                          | Windows       | Ran, 83 programs               |
-| `dxc`  | WebGPU on Windows, through Dawn on D3D12                           | Windows       | Creation time only, 70 entries |
+| Name   | What it stands for                                                              | Where it runs | Prototype                      |
+| ------ | ------------------------------------------------------------------------------- | ------------- | ------------------------------ |
+| `radv` | An AMD GPU on Linux, through Mesa's own compiler. No GPU is needed with Mesa 25 | Linux         | Ran, 60 entries                |
+| `fxc`  | WebGL2 on Windows, through ANGLE on D3D11                                       | Windows       | Ran, 83 programs               |
+| `dxc`  | WebGPU on Windows, through Dawn on D3D12                                        | Windows       | Creation time only, 70 entries |
 
 AMD's RGA and Arm's `malioc` are not in this proposal (Alternatives).
 
 ### The gate of this repository
 
-`bun run gate:driver` compiles a fixed corpus with `radv` and compares instructions and registers with a recorded baseline. It ignores a change under 1%, and it does not use the estimated latency. It adds no author-facing name, and the criteria of `changes/README.md` ask no proposal for it. It is written here because the command and the gate share one module.
+`bun run gate:driver` compiles every example with `radv`, once as the base compiler emits it and once as this checkout does, and compares the instruction counts of the same run. There is no recorded baseline, so a new Mesa version cannot fail it. It fails when an entry grows by more than 5% and at least 16 instructions, or is no longer compiled. It does not use the estimated latency. [PR #3329](https://github.com/typeshade/typeshade/pull/3329) holds it. It adds no author-facing name, and the criteria of `changes/README.md` ask no proposal for it. It is written here because the command and the gate share one module.
 
 ## Why
 
@@ -155,12 +155,12 @@ Not applicable: the proposal adds no author-facing name of the language, no rule
 ## What it touches
 
 - `src/cli/explain/` and `src/cli/parse-args.ts`: the option, the text and the JSON. The JSON gains an optional `driver` record, which does not raise `version`.
-- `scripts/`: the gate and its baseline. `.github/workflows/ci.yml`: one step, not a required check at first.
+- `scripts/driver-cost/` and `.github/workflows/driver-cost.yml`: the gate ([PR #3329](https://github.com/typeshade/typeshade/pull/3329)). It is not a required check.
 - `README.md`, `docs/dx.md`, `docs/performance.md`, `AGENTS.md`, `src/cli/AGENTS.md`.
 
 ### Milestones, one pull request each
 
-1. **M1.** The gate on `radv`, with the compute and the fragment entries of the examples, and a scheduled job on Windows that times the FXC links. No author-facing change. Of the examples, 15 files hold a compute entry and 96 a fragment entry, so compute alone would miss most of them, and `radv` alone would miss fact 1.
+1. **M1** ([PR #3329](https://github.com/typeshade/typeshade/pull/3329), open). The gate on `radv`, with the compute and the fragment entries of the examples, and a scheduled job on Windows that times the FXC links. No author-facing change. Of the examples, 15 files hold a compute entry and 96 a fragment entry, so compute alone would miss most of them, and `radv` alone would miss fact 1.
 2. **M2.** `--driver radv` and `--driver fxc`, with the counts and the compile time.
 3. **M3.** The experiment that empties functions, as an option of its own. A prototype comes first: it empties functions in the IR before the inliner, and shows that each row has an author's name. If it cannot, M3 is dropped.
 4. **M4.** `--driver dxc`.
@@ -170,7 +170,7 @@ Separate work, not part of this proposal: a fix that makes `capsule-corp-namek-c
 ### Tests
 
 1. A program with a known loop and texture read gives the expected change of the counts when each is removed.
-2. The gate fails on a baseline that was made worse by hand.
+2. The gate fails on a compiler that was made worse by hand, and on an entry that it stops emitting.
 3. A missing compiler gives its sentence and exit status 2.
 4. No line of the report holds a name that the source does not have, over all examples.
 5. The report without `--driver` is byte-identical to the one before.
@@ -178,7 +178,7 @@ Separate work, not part of this proposal: a fix that makes `capsule-corp-namek-c
 ### Draft impact estimate
 
 - **Dependencies.** The prototype took the driver's input from Chromium (Dawn's `dump_shaders`, and `WEBGL_debug_shaders`). A published command cannot ask every author for Playwright. M2 must find another way to run Tint and ANGLE, or name a browser as a requirement. This is **not resolved**.
-- **RADV.** `RADV_FORCE_FAMILY` is a variable for Mesa's developers, and a new Mesa version changes the counts. The gate therefore pins the version.
+- **RADV.** `RADV_FORCE_FAMILY` is a variable for Mesa's developers, and Mesa 26 removed it: the driver of 26.2.4 says "Please use AMDGPU drm-shim now", and it gave no device on a GitHub runner. The gate therefore stays on Ubuntu 24.04 with Mesa 25.2. An author with Mesa 26 and no AMD GPU cannot use `--driver radv` in the form that was measured. The drm-shim was not tried, so M2 needs that answer first.
 - **The experiment of M3.** About 10 minutes for the example above. It needs a choice of functions or a limit.
 - **Bundle size.** None expected: only `src/cli/` and `scripts/` change.
 - **Time in CI.** 60 entries took 2.4 s with RADV's script. The emit and the start of Chromium come on top and were not measured apart.
