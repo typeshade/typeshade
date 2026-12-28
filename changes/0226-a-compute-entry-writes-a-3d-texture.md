@@ -1,7 +1,7 @@
 ---
 id: '0226'
 title: A compute entry writes a 3D texture, with WGSL's texture_storage_3d
-status: draft
+status: accepted
 rules:
   - '8.23'
   - '11.11'
@@ -31,14 +31,14 @@ downstream:
 
 **Document control**
 
-| Field                         | Record                                                                                                                                                                              |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change proposal `0226`, `status: draft`. The front matter is the identity and lifecycle authority. `0224` and `0225` are the numbers of open pull requests #3324 and #3335.         |
-| Date and attribution          | Written 2026-12-28 UTC by a Claude agent, at the owner's request.                                                                                                                   |
-| Request source                | Issue #3341, a need of `typeshade/radiance`. The owner answered "네" on 2026-12-28 to the question whether to write this draft. That is a request to write it and not its approval. |
-| Applicability / Effectivity   | The front end, the language service, the WGSL backend, the reflection, the WebGL2 pass program and `typeshade/runtime`. The release version is unassigned.                          |
-| Review baseline               | `main` at `7244106d7eb084c1ed034814eff235e4d3f04190`.                                                                                                                               |
-| Review and revision authority | Git records the revisions. The pull request is #3348.                                                                                                                               |
+| Field                         | Record                                                                                                                                                                                                            |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Change proposal `0226`, `status: accepted`. The front matter is the identity and lifecycle authority. `0224` and `0225` are the numbers of open pull requests #3324 and #3335.                                    |
+| Date and attribution          | Written 2026-12-28 UTC by a Claude agent, at the owner's request.                                                                                                                                                 |
+| Request source                | Issue #3341, a need of `typeshade/radiance`. The owner answered "네" on 2026-12-28 to the question whether to write this draft. The owner accepted the proposal on 2026-12-28 (KST), as the approval record says. |
+| Applicability / Effectivity   | The front end, the language service, the WGSL backend, the reflection, the WebGL2 pass program and `typeshade/runtime`. The release version is unassigned.                                                        |
+| Review baseline               | `main` at `7244106d7eb084c1ed034814eff235e4d3f04190`.                                                                                                                                                             |
+| Review and revision authority | Git records the revisions. The pull request is #3348.                                                                                                                                                             |
 
 ## What changes
 
@@ -203,6 +203,13 @@ with the feature.
    form: no compiler work gives a 3D texture that an entry writes. The owner's desktop measures it with
    the first use in `typeshade/radiance`. Cost: the gain in time is unknown at acceptance.
 
+**The answers.** The owner answered on 2026-12-28 (KST): "네 세 가지 모두 추천대로 하고 CI 통과하면 병합해주세요".
+
+1. The language takes the name `texture_storage_3d`.
+2. `texture_storage_1d` does not come.
+3. The acceptance does not wait for the time on a device. The first use in `typeshade/radiance` measures
+   it.
+
 ## Owner's decisions
 
 This proposal reverses no entry.
@@ -215,7 +222,7 @@ This proposal reverses no entry.
   proposal.
 - **OD-13.** A form with no meaning on a 3D texture, such as `textureNumLayers`, is refused with its
   reason.
-- **OD-14.** The new name goes to the owner (Question 1).
+- **OD-14.** The new name went to the owner, who accepted it (Question 1).
 - **OD-20.** The declaration carries TSDoc, and go-to-definition opens it.
 
 ## Why the compiler cannot do it
@@ -229,7 +236,7 @@ host, outside the program that the compiler reads. So compiler work cannot remov
 
 The downstream issue is #3341. It gives the workaround and its count of copies. It gives no time
 measurement on a device, which `README.md` (A need from a downstream repository) asks for. That is
-an open point of this draft.
+an open point that the owner accepted (Question 3).
 
 ## What it touches
 
@@ -302,18 +309,18 @@ an open point of this draft.
 Revision reviewed: `773e737db`. Verdict: the direction holds, and no entry is reversed. The reviewer
 ran the browser measurement again, and each result of the table was the same.
 
-| #   | Finding                                                                                            | Answer                                                                                |
-| --- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| 1   | Blocks. A kernel function would take a 3D storage texture on the CPU and lose the third coordinate | Fixed: D5 refuses it. The fault of the array form is issue #3349                      |
-| 2   | D2 gave a check of the dimension as present. None exists                                           | Fixed: stage 1 adds it, and D2 gives its reach                                        |
-| 3   | The list of places that read `'3d'` as 2D was incomplete                                           | Fixed in the draft impact estimate                                                    |
-| 4   | Two requests of #3341 were declined with no word                                                   | Fixed: D4 and D5 name them                                                            |
-| 5   | Stage 2 had too little scope for its own evidence                                                  | Fixed: the table of D3                                                                |
-| 6   | The workaround has no measurement on a device                                                      | Open. No hardware GPU is in reach of the session. Question 3 puts it before the owner |
-| 7   | The 1D refusal has two texts                                                                       | Fixed: D5 names both                                                                  |
-| 8   | `rgba8snorm` with `storage: true` cannot be made on WebGPU                                         | Kept, and named in D2: the 2D form has the same gap                                   |
-| 9   | The words on the executor and on the CPU tier's refusal were not exact                             | Fixed in D3 and D4                                                                    |
-| 10  | The timezone and the pull request were missing                                                     | Fixed                                                                                 |
+| #   | Finding                                                                                            | Answer                                                                               |
+| --- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| 1   | Blocks. A kernel function would take a 3D storage texture on the CPU and lose the third coordinate | Fixed: D5 refuses it. The fault of the array form is issue #3349                     |
+| 2   | D2 gave a check of the dimension as present. None exists                                           | Fixed: stage 1 adds it, and D2 gives its reach                                       |
+| 3   | The list of places that read `'3d'` as 2D was incomplete                                           | Fixed in the draft impact estimate                                                   |
+| 4   | Two requests of #3341 were declined with no word                                                   | Fixed: D4 and D5 name them                                                           |
+| 5   | Stage 2 had too little scope for its own evidence                                                  | Fixed: the table of D3                                                               |
+| 6   | The workaround has no measurement on a device                                                      | Open. No hardware GPU is in reach of the session. The owner accepted it (Question 3) |
+| 7   | The 1D refusal has two texts                                                                       | Fixed: D5 names both                                                                 |
+| 8   | `rgba8snorm` with `storage: true` cannot be made on WebGPU                                         | Kept, and named in D2: the 2D form has the same gap                                  |
+| 9   | The words on the executor and on the CPU tier's refusal were not exact                             | Fixed in D3 and D4                                                                   |
+| 10  | The timezone and the pull request were missing                                                     | Fixed                                                                                |
 
 The answers to the five questions:
 
@@ -326,7 +333,9 @@ The answers to the five questions:
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance needs the owner's answers to Questions 1 to 3.
+The owner answered the three questions on 2026-12-28 (KST), as recorded under them, and asked for the merge
+when the required checks are green. The merge of this proposal with `status: accepted` records the
+acceptance. No implementation has started.
 
 ### Configuration and validation record
 
