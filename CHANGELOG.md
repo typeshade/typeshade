@@ -1524,7 +1524,9 @@ hold one. Read each resource where it is used, and select between the results.` 
 slot is interpolated one way on both sides. Write one interpolation on both, or draw another pair.` The check
   compares the interpolation type and the sampling of a slot of one value type, with WGSL's defaults filled
   in, as `TS8010` does for a module with one entry of each stage. A slot of two value types is left to the
-  backends, as before. No emit changes.
+  backends, as before. No emit changes. The refusal sentence adds 356 bytes to the first load of a page that
+  opens a device and draws (156,912 to 157,268 bytes, minified), so the limit of `src/bundle-draw-lazy.test.ts`
+  goes from 157,000 to 159,000 bytes (OD-18: a limit with no room does not shape a change).
 - **A host that draws a vertex entry and a fragment entry of a module with several entries is told when a slot
   has another name** (bug fix, Rule 6.6, closes #2111). GLSL ES 3.00 links a varying by name, and WGSL
   and the CPU oracle link it by location. `compile()` reads the pair only when a module has one vertex entry and
