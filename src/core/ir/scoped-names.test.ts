@@ -1,7 +1,7 @@
 // Verifies: Rule 3.2
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { SHADE_FILES } from '../../../examples/_example-file.js';
 import { compile } from '../../compiler/ts/compile.js';
 import { parseSourceFile } from '../../compiler/ts/program/source-file.js';
@@ -106,15 +106,24 @@ function sample(t: ShaderType, module: ModuleDecl): CpuValue {
       const fields = module.structs.find((s) => s.name === t.name)?.fields ?? [];
       return Object.fromEntries(fields.map((f) => [f.name, sample(f.type, module)]));
     }
+    case 'collection':
+      return (t.value === undefined ? new Set() : new Map()) as unknown as CpuValue;
     default:
       return 0;
   }
 }
 
-function unlisted(source: string, fileName: string): { reads: number; missing: string[] } {
+interface Listing {
+  readonly reads: number;
+  readonly missing: string[];
+  readonly unstarted: string[];
+}
+
+function unlisted(source: string, fileName: string): Listing {
   const { module } = compile(source, { fileName, readDocument: read });
   const file = parseSourceFile(fileName, source);
   const missing = new Set<string>();
+  const unstarted: string[] = [];
   let reads = 0;
   for (const entry of module.funcs) {
     const args = entry.params.map((p) => sample(p.type, module));
@@ -142,11 +151,14 @@ function unlisted(source: string, fileName: string): { reads: number; missing: s
           }
         }
       }
-    } catch {
-      continue;
+    } catch (error) {
+      const why = /workgroupBarrier\(\)/.test((error as Error).message)
+        ? 'barrier'
+        : (error as Error).message;
+      unstarted.push(`${basename(fileName)} ${entry.name}: ${why}`);
     }
   }
-  return { reads, missing: [...missing] };
+  return { reads, missing: [...missing], unstarted };
 }
 
 const INLINED = [
@@ -175,6 +187,35 @@ const INLINED = [
   a.forEach(g);
 }`,
   `export function k(a: array<f32>, out: array<f32>): void {
+  const x = 3.;
+  const h = (u: f32, j: i32): void => { const w = u + x; out[j] += w; };
+  a.forEach(h);
+  a.forEach((v, i) => { out.forEach(h); out[i] += v + x; });
+}`,
+  `export function k(a: array<f32>, out: array<f32>): void {
+  for (let j: i32 = 0; j < 2; j++) {
+    a.forEach((v, i) => { const w = v + f32(j); out[i] += w; });
+  }
+}`,
+  `export function k(u: f32): f32 {
+  let s = u;
+  for (let j: i32 = 0; j < 2; j++) {
+    const g = (v: f32): f32 => { const t = v + f32(j); return t; };
+    s += g(u);
+  }
+  return s;
+}`,
+  `export function k(u: f32): f32 {
+  const xs: array<f32, 2> = [1., 2.];
+  const x = 50.;
+  let s = x;
+  for (const x of xs) {
+    const g = (v: f32): f32 => { const t = v + x; return t; };
+    xs.forEach((v) => { s += g(v) * x; });
+  }
+  return s;
+}`,
+  `export function k(a: array<f32>, out: array<f32>): void {
   const g = (acc: f32, v: f32): f32 => {
     let r = acc + v;
     const h = (u: f32): void => { out[0] += u + r; };
@@ -186,8 +227,16 @@ const INLINED = [
 }`,
 ];
 
+const BARRIER_ENTRIES = [
+  'compute-sync.shade.ts cs: barrier',
+  'parallel-sum.shade.ts sum: barrier',
+  'workgroup-override.shade.ts copy: barrier',
+  'workgroup-reduce.shade.ts reduce: barrier',
+  'workgroup-tile-2d.shade.ts blur: barrier',
+];
+
 describe('a pause lists every local that its statement reads (Rule 3.2)', () => {
-  it('holds over the example corpus and over callbacks written into kernel loops', () => {
+  it('holds over the example corpus and over functions written into loops', () => {
     const programs: [string, string][] = [
       ...[...SHADE_FILES.values()].map((f): [string, string] => [
         join(EXAMPLES, f),
@@ -200,12 +249,18 @@ describe('a pause lists every local that its statement reads (Rule 3.2)', () => 
     ];
     let reads = 0;
     const missing: string[] = [];
+    const unstarted: string[] = [];
+    const unread: string[] = [];
     for (const [path, source] of programs) {
       const found = unlisted(source, path);
       reads += found.reads;
       missing.push(...found.missing.map((line) => `${path} ${line}`));
+      unstarted.push(...found.unstarted);
+      if (path.startsWith('inlined-') && found.reads === 0) unread.push(path);
     }
     expect(missing).toEqual([]);
+    expect(unread).toEqual([]);
+    expect(unstarted.sort()).toEqual(BARRIER_ENTRIES);
     expect(reads).toBeGreaterThan(2000);
   }, 240_000);
 });

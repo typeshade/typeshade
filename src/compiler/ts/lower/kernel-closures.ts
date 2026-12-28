@@ -40,20 +40,14 @@ function writeLoops(f: FuncDecl): readonly KernelInlineGap[] {
   (f as { body: readonly Stmt[] }).body = body;
   const source = kernelSourceNames.get(f);
   if (source !== undefined)
-    kernelSourceNames.set(f, {
-      ...source,
-      locals: new Map([...source.locals, ...names]),
-    });
+    kernelSourceNames.set(f, { ...source, locals: new Map([...source.locals, ...names]) });
   setInlinedScopes(f, inlining.scopes);
   return gaps;
 }
 
 function settleKernelBody(f: FuncDecl): void {
   const body = countPushedLengths(f.body, pushedParams(f.body));
-  (f as { body: readonly Stmt[] }).body = guardKernelBody({
-    params: f.params,
-    body,
-  });
+  (f as { body: readonly Stmt[] }).body = guardKernelBody({ params: f.params, body });
 }
 
 const sentenceOf = (f: FuncDecl, why: KernelInlineGap['why']): string =>

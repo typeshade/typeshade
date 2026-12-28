@@ -134,10 +134,7 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
       if (result !== undefined)
         return [
           ...w.before,
-          {
-            ...s,
-            ...(s.s === 'let' ? { expr: result } : { init: result }),
-          } as Stmt,
+          { ...s, ...(s.s === 'let' ? { expr: result } : { init: result }) } as Stmt,
         ];
     }
   }
@@ -160,11 +157,7 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
   return [...before, shallow];
 }
 
-const VOID: Expr = {
-  op: 'lit',
-  type: { kind: 'void' },
-  value: 0,
-} as unknown as Expr;
+const VOID: Expr = { op: 'lit', type: { kind: 'void' }, value: 0 } as unknown as Expr;
 
 function callsIn(s: Stmt, callbacks: ReadonlySet<FuncDecl>): boolean {
   let found = false;
@@ -280,10 +273,7 @@ function written(
     if ((t.s === 'let' || t.s === 'var') && locals.has(t.name))
       return { ...t, name: locals.get(t.name)! };
     if (t.s === 'for' && t.counted !== undefined && locals.has(t.counted.name))
-      return {
-        ...t,
-        counted: { ...t.counted, name: locals.get(t.counted.name)! },
-      };
+      return { ...t, counted: { ...t.counted, name: locals.get(t.counted.name)! } };
     return t;
   };
   const body = lead.map(stmt);

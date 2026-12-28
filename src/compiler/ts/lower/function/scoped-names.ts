@@ -29,10 +29,15 @@ import { irNameOf, type LoweringScope } from '../../context.js';
 import { spanOf } from '../../span.js';
 import { writtenName } from '../../written-context.js';
 
+interface Region {
+  readonly from: Node;
+  readonly to: Node;
+}
+
 interface Declared {
   readonly key: Node;
   readonly name: string;
-  readonly region: Node;
+  readonly region: Region;
   readonly whole?: Node | undefined;
   readonly clause?: Node | undefined;
   readonly param?: true | undefined;
@@ -71,30 +76,24 @@ export function recordScopedNames(
   setScopedNames(stub, names);
 }
 
-const encloses = (region: Node, node: Node): boolean =>
-  region.pos <= node.pos && node.end <= region.end;
+const encloses = ({ from, to }: Region, node: Node): boolean =>
+  from.pos <= node.pos && node.end <= to.end;
 
-function regionSpan(sourceFile: SourceFile, region: Node): SourceSpan {
-  if (!isVariableDeclarationList(region)) return spanOf(sourceFile, region);
-  if (isForStatement(region.parent)) return spanOf(sourceFile, region.parent);
-  const loop = spanOf(sourceFile, region.parent);
-  const from = spanOf(sourceFile, region);
+function regionSpan(sourceFile: SourceFile, { from, to }: Region): SourceSpan {
+  const first = spanOf(sourceFile, from);
+  const last = spanOf(sourceFile, to);
   return {
-    ...from,
-    length: loop.start + loop.length - from.start,
-    ...endOf(loop),
+    ...first,
+    length: last.start + last.length - first.start,
+    endLine: last.endLine,
+    endCharacter: last.endCharacter,
   };
 }
-
-const endOf = (span: SourceSpan): Pick<SourceSpan, 'endLine' | 'endCharacter'> => ({
-  endLine: span.endLine,
-  endCharacter: span.endCharacter,
-});
 
 function parameterNames(param: ParameterDeclaration): Declared[] {
   return binders(param.name, param).map((b) => ({
     ...b,
-    region: param.parent,
+    region: whole(param.parent),
     param: true,
   }));
 }
@@ -117,7 +116,7 @@ function declaredBy(fn: Node): Declared[] {
 
 function variableNames(decl: VariableDeclaration): Declared[] {
   const region = regionOf(decl);
-  const clause = isCaseBlock(region) ? clauseOf(decl) : undefined;
+  const clause = isCaseBlock(region.to) ? clauseOf(decl) : undefined;
   return binders(decl.name, decl).map((b) => ({
     ...b,
     region,
@@ -139,14 +138,16 @@ function binders(name: BindingName, declaration: Node): { key: Node; name: strin
   );
 }
 
-function regionOf(declaration: Node): Node {
+const whole = (node: Node): Region => ({ from: node, to: node });
+
+function regionOf(declaration: Node): Region {
   const list = declaration.parent;
-  if (
-    isVariableDeclarationList(list) &&
-    (isForStatement(list.parent) || isForOfStatement(list.parent) || isForInStatement(list.parent))
-  )
-    return list;
+  if (isVariableDeclarationList(list)) {
+    const loop = list.parent;
+    if (isForStatement(loop)) return whole(loop);
+    if (isForOfStatement(loop) || isForInStatement(loop)) return { from: list, to: loop };
+  }
   let at = declaration.parent;
   while (!isBlock(at) && !isCaseBlock(at) && at.parent !== undefined) at = at.parent;
-  return at;
+  return whole(at);
 }

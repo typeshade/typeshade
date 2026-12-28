@@ -96,12 +96,7 @@ function compileLinkedText(
     },
     written: (start, end) => {
       const m = linked.map(start, end);
-      return (
-        m && {
-          file: m.file.name,
-          text: m.file.sourceFile.text.slice(m.start, m.end),
-        }
-      );
+      return m && { file: m.file.name, text: m.file.sourceFile.text.slice(m.start, m.end) };
     },
   };
   const inner = withLinkedOrigin(
@@ -217,11 +212,7 @@ function compileLinkedText(
     const at = inEntry(sym.start, sym.length);
     if (at === undefined) continue;
     const written = entry.text.slice(at.start, at.start + at.length);
-    symbols.push({
-      ...sym,
-      ...at,
-      name: /^[A-Za-z_]\w*$/.test(written) ? written : sym.name,
-    });
+    symbols.push({ ...sym, ...at, name: /^[A-Za-z_]\w*$/.test(written) ? written : sym.name });
   }
   const expressions = mapLoweredExpressions(sourceFile, entry, inner.expressions, inEntry);
   const table = abstractConstTableOf(sourceFile);
@@ -231,14 +222,7 @@ function compileLinkedText(
         const m = linked.map(d.start, d.start + d.length);
         return m === undefined
           ? []
-          : [
-              {
-                ...d,
-                fileName: m.file.name,
-                start: m.start,
-                length: m.end - m.start,
-              },
-            ];
+          : [{ ...d, fileName: m.file.name, start: m.start, length: m.end - m.start }];
       }),
       reads: table.reads.flatMap((r) => {
         const at = inEntry(r.start, r.length);
@@ -256,10 +240,6 @@ function compileLinkedText(
     symbols,
     expressions,
   };
-  const linkedCompile: LinkedCompile = {
-    linked,
-    sourceFile,
-    symbols: inner.symbols,
-  };
+  const linkedCompile: LinkedCompile = { linked, sourceFile, symbols: inner.symbols };
   return { result, linked: linkedCompile };
 }
