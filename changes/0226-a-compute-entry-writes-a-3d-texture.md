@@ -335,12 +335,50 @@ The answers to the five questions:
 
 The owner answered the three questions on 2026-12-28 (KST), as recorded under them, and asked for the merge
 when the required checks are green. The merge of this proposal with `status: accepted` records the
-acceptance. No implementation has started.
+acceptance. Stage 1 is implemented (the record below). Stage 2 is not started, so the status stays
+`accepted`.
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery needs the evidence listed above, with the commits and the
-configuration that it ran on.
+**Stage 1** (branch `claude/magical-galileo-vet7tx`, 2026-12-28): D1, D2, the refusals of D3 and D5, and
+the pass program with a 3D root. Commits `7ba916bd8` (issue #3349), `3cc9d27fe` (the stage),
+`8111d3f2f` (accessor parameter names, Rule 3.2) and `f7c720b22` (the findings of two independent
+reviews). `8ab844571` and `8cd771d88` move two tables out of `type-map.ts` first. A Claude sub-agent
+wrote the implementation.
+
+Checks, on 2026-12-28 with Bun 1.5.0 and Chrome for Testing 159.0.8154.112 on SwiftShader:
+
+1. Both halves of each accepted form and each refusal: `src/compiler/ts/storage-texture-3d.test.ts`.
+2. `bun run gate:compile` at the tree of `f7c720b22`, `AGENTS.md` apart: 676 examples, no failure.
+3. Its volume leg (`scripts/volume-arm.ts`): a compute entry writes a 5 by 3 by 4 volume on WebGPU and on
+   the WebGL2 pass program, and both give the computed texels. A second entry on WebGPU samples the
+   volume linearly between two slices and reads the mean of them.
+4. The same leg builds a pipeline at view dimension 3d for each format and access that the language
+   accepts: 36 pairs, `bgra8unorm` write among them. A bind group is built for each but `rgba8snorm`,
+   which no 3D texture with `storage: true` can have.
+5. Seven planted faults of the 3D arithmetic, the sampler and `TEXTURE_MEASURES`: a unit test fails for
+   each, and the volume leg fails for five. It cannot see a dropped depth bound of a store, and it has no
+   `textureDimensions` under a derivative.
+6. `bun run gate:boundary`: every number is under its ceiling.
+
+Not run: a device with a real GPU. The whole unit suite and the user journeys are not part of this record.
+
+Deviations and open items:
+
+- The 3D overloads of `textureLoad`, `textureStore` and `textureDimensions` come before the 2D ones, so
+  the editor's own error on a wrong 2D coordinate is `TS2769`. It is hidden beside `TS8041`, and the error
+  of another argument stays. Disposition: closed.
+- The executed runs are a leg of the compile gate. No program joins `scripts/compute-case.ts`, which "What
+  it touches" names: each program there is compared on the WebGL2 runtime, and that refuses 3D until
+  stage 2. Disposition: closed for stage 1.
+- A `Texture` of one layer on a `texture_storage_2d_array` binding is now a `TypeError` at the binding. A
+  review measured that WebGPU's validation refused it before, so only the words change. Disposition:
+  closed.
+- Beyond the proposal, from the reviews: a storage texture name with no type arguments says that it needs
+  a format; a vertex entry's refusal writes `textureDimensions` and `textureNumLayers` as the author does;
+  a kernel loop that stores into a 3D storage texture gets no 2D address advice (Rules 2.1 and 12.5).
+  Disposition: closed.
+- Stage 2, the 3D `Texture` of the WebGL2 tier. Disposition: open.
 
 ## What it owes downstream
 
