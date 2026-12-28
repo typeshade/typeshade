@@ -186,6 +186,7 @@ import { recordWrittenFunctions } from '../written-functions.js';
 import { functionScope, lowerParamDefaults, ownedScope } from './function/function-scope.js';
 import { declaredNameOf } from '../syntax/declared-name.js';
 import { isFieldFunction, memberSiteOf, ownParameters } from '../structs/field-function.js';
+import { defineParamReceiver } from './function/param-receiver.js';
 
 export function lowerSourceFunctions(
   sourceFile: SourceFile,
@@ -1669,13 +1670,7 @@ function fillFunctionBodyNow(
   const afterBody: Stmt[] = [];
   if (receiver !== undefined) {
     if (receiver.mode === 'param') {
-      scope.define({
-        kind: 'param',
-        name: 'this',
-        type: receiver.type,
-        mutable: false,
-        irName: 'self_',
-      });
+      defineParamReceiver(scope, receiver.type);
     } else {
       if (receiver.mode === 'ctor') scope.setSuperCtor(receiver.superCtor);
       const parts = ctorParts(receiver, scope, sourceFile, diagnostics);
