@@ -9,7 +9,7 @@
 import type { Expr, Stmt, ModuleDecl, FuncDecl } from '../../ir/index.js';
 import { mapStmtExpr } from '../../ir/visit.js';
 import { bodyHasRaw } from './dce.js';
-import { hostCallCount, hostWrites } from '../effects.js';
+import { hostCallCount, hostWrites } from '../effects/host-state.js';
 
 /** Bottom-up expression rewrite: map children first, then apply `f` to the
  *  rebuilt node. */
