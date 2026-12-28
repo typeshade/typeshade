@@ -3,6 +3,7 @@ import type { ShaderType } from '../../core/ir/types.js';
 import { authorTypeText } from '../../compiler/ts/context.js';
 import { optionalInner } from '../../compiler/ts/optional.js';
 import { isArrayConstructorExpression } from '../../compiler/ts/lower/array-constructor/form.js';
+import { writtenStructNames } from '../../compiler/ts/link/written-structs.js';
 import { linkedCompileOf } from '../../compiler/ts/source-file.js';
 import { LIBRARY_SCOPE } from '../../compiler/ts/type-map/library-scope.js';
 import type { WrittenAnalysis } from './written-analysis.js';
@@ -13,16 +14,6 @@ export interface TypeSpelling {
   member(type: ShaderType): string | undefined;
   sizedArray(type: ShaderType | undefined, field: Node | undefined): string | undefined;
   author(type: ShaderType): string;
-}
-
-function writtenStructs(compiled: WrittenAnalysis): ReadonlyMap<string, string> {
-  const linked = linkedCompileOf(compiled.result);
-  const written = new Map<string, string>();
-  for (const { kind, name, start, length } of linked?.symbols ?? []) {
-    const at = kind === 'struct' ? linked!.linked.map(start, start + length) : undefined;
-    if (at !== undefined) written.set(name, at.file.sourceFile.text.slice(at.start, at.end));
-  }
-  return written;
 }
 
 export function typeSpelling(compiled: WrittenAnalysis, hidden: ReadonlySet<string>): TypeSpelling {
@@ -58,7 +49,8 @@ export function typeSpelling(compiled: WrittenAnalysis, hidden: ReadonlySet<stri
       return `${library('array')}<${author(type.elem)}${size}>`;
     }
     if (type.kind === 'struct' && optionalInner(type) === undefined) {
-      structs ??= writtenStructs(compiled);
+      const linked = linkedCompileOf(compiled.result);
+      structs ??= linked === undefined ? new Map() : writtenStructNames(linked);
       return structs.get(type.name) ?? authorTypeText(type);
     }
     if (type.kind === 'scalar') return library(type.scalar);

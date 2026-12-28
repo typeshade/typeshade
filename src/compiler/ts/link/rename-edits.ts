@@ -82,7 +82,7 @@ export function localNamesOf(
           const hider = symbols.symbolAt(id);
           if (hider === undefined || units.topNameOf(hider) !== undefined || localNames.has(hider))
             continue;
-          const own = book.freshBeside(f, id.text);
+          const own = book.fresh(f, id.text);
           book.reserve(own);
           localNames.set(hider, own);
           continue;

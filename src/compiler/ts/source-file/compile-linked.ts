@@ -9,6 +9,7 @@ import type { DeclaredSymbol } from '../symbols.js';
 import {
   abstractConstTableOf,
   recordAbstractConstTable,
+  mapInferredReturns,
   mapLoweredExpressions,
   mapResultCopies,
   resetResultCopies,
@@ -215,7 +216,12 @@ function compileLinkedText(
     const at = inEntry(sym.start, sym.length);
     if (at === undefined) continue;
     const written = entry.text.slice(at.start, at.start + at.length);
-    symbols.push({ ...sym, ...at, name: /^[A-Za-z_]\w*$/.test(written) ? written : sym.name });
+    const isWhole = sourceFile.text.slice(sym.start, sym.start + sym.length) === sym.name;
+    symbols.push({
+      ...sym,
+      ...at,
+      name: isWhole && /^[A-Za-z_]\w*$/.test(written) ? written : sym.name,
+    });
   }
   const expressions = mapLoweredExpressions(sourceFile, entry, inner.expressions, inEntry);
   const table = abstractConstTableOf(sourceFile);
@@ -234,7 +240,9 @@ function compileLinkedText(
     });
   }
   resetResultCopies(entry);
-  mapResultCopies(sourceFile, entry, (offset) => inEntry(offset, 1)?.start);
+  const startInEntry = (offset: number): number | undefined => inEntry(offset, 1)?.start;
+  mapResultCopies(sourceFile, entry, startInEntry);
+  mapInferredReturns(sourceFile, entry, startInEntry);
   const externs = carryDroppedHosts(inner.externs, linked.hostNames);
   const result: ProgramCompile['result'] = {
     ...inner,
