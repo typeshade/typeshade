@@ -33,6 +33,7 @@ describe('an equality with an optional runs its sides as written (Rule 7.9, Rule
     ['while (e === plain()) { n += 100.; } return n;', 1],
     ['while (plain() === e) { n += 100.; } return n;', 1],
     ['return flip() === g ? 1. : 0.;', 1],
+    ['while (o === flipO()) { n += 100.; } return n + (o ?? 0.);', 2],
   ])('%s', (body, want) => {
     takesAsTypeScript(program(body), 't', [1], want);
   });
