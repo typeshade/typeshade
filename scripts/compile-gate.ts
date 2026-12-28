@@ -241,6 +241,7 @@ import { TEMPORARY_NAME_SOURCES } from './compile-gate-temporary-names.js';
 import { HELPER_NAME_SOURCES, OVERRIDE_NAME_SOURCES } from './compile-gate-helper-names.js';
 import { STORAGE_COPY_SOURCES } from './compile-gate-storage-copies.js';
 import { WRITTEN_COUNTER_SOURCES } from './compile-gate-written-counter.js';
+import { KERNEL_HOST_LOCAL_SOURCE } from './compile-gate-kernel-host-locals.js';
 import { mutantCorpus, mutantJobs, mutantVerdicts, type MutantInfo } from './mutant-arm.js';
 import {
   CLASS_D_FORMS,
@@ -602,15 +603,16 @@ const KERNEL_NAMES_WGSL_ONLY: ReadonlySet<string> = new Set([
   ...KERNEL_COLLECTION_CLOSURES,
 ]);
 
-/** The WGSL of each function of {@link KERNEL_NAMES_SOURCE}, and the WebGL2 program of its loop
- *  for each function but those of `KERNEL_NAMES_WGSL_ONLY`. */
-function kernelNamesJobs(): Job[] {
-  const r = compile(KERNEL_NAMES_SOURCE, { fileName: 'kernel-names.shade.ts' });
+/** The WGSL of each function of a kernel source, and the WebGL2 program of its loop for each
+ *  function but those of `KERNEL_NAMES_WGSL_ONLY`: {@link KERNEL_NAMES_SOURCE} under
+ *  `kernel-names/`, and {@link KERNEL_HOST_LOCAL_SOURCE} under `kernel-host-locals/`. */
+function kernelSourceJobs(group: string, source: string): Job[] {
+  const r = compile(source, { fileName: `${group}.shade.ts` });
   if (r.diagnostics.some((d) => d.category === 'error'))
     throw new Error(
-      `compile-gate: the kernel-names source does not compile: ${r.diagnostics[0]!.message}`,
+      `compile-gate: the ${group} source does not compile: ${r.diagnostics[0]!.message}`,
     );
-  return kernelTextJobs('kernel-names', r.module);
+  return kernelTextJobs(group, r.module);
 }
 
 /** The WGSL and the WebGL2 program of each kernel function of `m`, under `<group>/<function>`. */
@@ -2627,7 +2629,8 @@ function readableJobs(): Job[] {
     .concat(
       kernelJobs(),
       deviceRangeJobs(),
-      kernelNamesJobs(),
+      kernelSourceJobs('kernel-names', KERNEL_NAMES_SOURCE),
+      kernelSourceJobs('kernel-host-locals', KERNEL_HOST_LOCAL_SOURCE),
       kernelTextJobs('kernel-closures', kernelClosureModule()),
       kernelTextJobs('kernel-closures', kernelCollectionClosureModule()),
       passProgramJobs(),

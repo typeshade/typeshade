@@ -142,7 +142,11 @@ interface Output {
 
 async function builtWith(
   source: string,
-  options: { readonly preload?: boolean; readonly minify?: false | undefined } = {},
+  options: {
+    readonly preload?: boolean;
+    readonly minify?: false | undefined;
+    readonly ssr?: boolean;
+  } = {},
 ): Promise<Output['output']> {
   const { build } = await import('vite');
   const dir = tempDir();
@@ -161,6 +165,7 @@ async function builtWith(
     },
     build: {
       write: false,
+      ssr: options.ssr === true,
       modulePreload: options.preload === false ? false : undefined,
       minify: options.minify ?? 'esbuild',
       rollupOptions: { input: join(dir, 'main.ts') },
@@ -213,14 +218,20 @@ describe('a Vite build of a host that imports the runtime', () => {
       expect(await (report as Promise<unknown>)).toMatchObject({ inOrder: true });
     });
 
-  it('ships no planner chunk when the host never mentions fuse, and every deferred import resolves', async () => {
+  it('ships no executor of a scope to a page that never mentions fuse (change 0220)', async () => {
     const files = await builtWith(HOST_WITHOUT_SCOPE);
+    const code = files.map((f) => `${f.fileName}\n${f.code ?? ''}`).join('\n');
+    expect(code).not.toMatch(/fuse-plan|fuse-inorder/);
+  });
+
+  it('ships no planner chunk to a server that never mentions fuse, and every deferred import resolves', async () => {
+    const files = await builtWith(HOST_WITHOUT_SCOPE, { ssr: true });
     const names = files.map((f) => f.fileName.split('/').pop()!);
     expect(names.some((n) => n.startsWith('fuse-plan'))).toBe(false);
     expect(names.some((n) => n.startsWith('fuse-inorder'))).toBe(true);
     for (const f of files)
       for (const m of (f.code ?? '').matchAll(DEFERRED))
-        expect(names, `${f.fileName} imports ${m[1]}`).toContain(m[1]);
+        expect(files.map((o) => o.fileName)).toContain(join(dirname(f.fileName), m[1]!));
   });
 
   it('keeps the planner chunk when the host calls fuse', async () => {
@@ -241,8 +252,8 @@ describe('a Vite build of a host that imports the runtime', () => {
         expect(names, `${f.fileName} imports ${m[1]}`).toContain(m[1]);
   });
 
-  it('points every load of a scope of a host with no mention of fuse at the in-order runner alone (change 0196)', async () => {
-    const files = await builtWith(HOST_WITHOUT_SCOPE);
+  it('points every load of a scope of a server with no mention of fuse at the in-order runner alone (change 0196)', async () => {
+    const files = await builtWith(HOST_WITHOUT_SCOPE, { ssr: true });
     const code = files.map((f) => f.code ?? '').join('\n');
     expect(code).not.toMatch(/fuse-plan/);
     expect(code).toMatch(/fuse-inorder/);
