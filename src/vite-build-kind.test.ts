@@ -1,6 +1,6 @@
 // Verifies: Rule 11.11 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
-import { holdsEveryPart, writesOneFile } from './vite-build-kind.js';
+import { configOfEnvironment, holdsEveryPart, writesOneFile } from './vite-build-kind.js';
 import { typeshade } from './vite.js';
 
 const rollup = { rollupVersion: '4.60.0' };
@@ -50,5 +50,21 @@ describe('the builds that write one file (change 0223)', () => {
     ['a build without a Vite config', { format: 'es' }, undefined, true],
   ])('answers for %s', (_what, output, config, one) => {
     expect(writesOneFile(output, config)).toBe(one);
+  });
+});
+
+describe('the build options of an environment (change 0220)', () => {
+  const lib = { formats: ['iife'] };
+
+  it('reads the library that one environment builds', () => {
+    const own = configOfEnvironment({ environment: { config: { build: { lib } } } }, { build: {} });
+    expect(own?.build?.lib).toBe(lib);
+    expect(writesOneFile(undefined, own)).toBe(true);
+  });
+
+  it('reads the shared options where the environment has none', () => {
+    const shared = { build: { lib } } as const;
+    expect(configOfEnvironment({ environment: { config: {} } }, shared)).toBe(shared);
+    expect(configOfEnvironment(undefined, undefined)).toBeUndefined();
   });
 });

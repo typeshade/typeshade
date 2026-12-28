@@ -49,6 +49,9 @@ export function lowerExpressionStatement(
   return lowerExpressionAsStatement(node.expression, node, sourceFile, scope, diagnostics);
 }
 
+const isStep = (operator: SyntaxKind): boolean =>
+  operator === SyntaxKind.PlusPlusToken || operator === SyntaxKind.MinusMinusToken;
+
 export function lowerVoidArrowBody(
   body: Expression,
   sourceFile: SourceFile,
@@ -58,14 +61,16 @@ export function lowerVoidArrowBody(
   const expr = unwrapParens(body) as Expression;
   const statement =
     isCallExpression(expr) ||
-    isPrefixUnaryExpression(expr) ||
+    (isPrefixUnaryExpression(expr) && isStep(expr.operator)) ||
     isPostfixUnaryExpression(expr) ||
     (isBinaryExpression(expr) &&
       expr.operatorToken.kind >= SyntaxKind.FirstAssignment &&
       expr.operatorToken.kind <= SyntaxKind.LastAssignment);
   if (!statement) {
-    lowerExpression(expr, sourceFile, scope, diagnostics);
-    return [];
+    const value = lowerExpression(expr, sourceFile, scope, diagnostics);
+    if (value === undefined || !scope.runsCode(value)) return [];
+    const name = scope.defineTemp('_unused', value.type);
+    return [withSpan({ s: 'let', name, expr: value }, sourceFile, body)];
   }
   const out: Stmt[] = [];
   if (isCallExpression(expr) && expr.expression.kind !== SyntaxKind.SuperKeyword) {

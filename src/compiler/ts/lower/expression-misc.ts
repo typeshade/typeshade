@@ -13,6 +13,7 @@ import { reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
 import { functionContextOf, withoutValueArguments } from '../function-values/arguments.js';
 import { isFunctionValue } from '../function-values/registry.js';
+import { refuseWithoutInstance } from './generic-without-instance.js';
 import { captureArguments } from './local-functions/captures.js';
 import { lowerReferenceArgument } from './references.js';
 import { refuseCopiedPlaces } from '../function-values/copied-places.js';
@@ -373,7 +374,7 @@ export function lowerGenericCall(
     argTypes.push(one?.type);
   }
   const decl = scope.instantiateGeneric(emitted, node, argTypes, sourceFile, diagnostics);
-  if (!decl) return undefined;
+  if (!decl) return refuseWithoutInstance(node, emitted, shown, sourceFile, scope, diagnostics);
   const leading = captureArguments(decl, shown, node, sourceFile, scope, diagnostics);
   if (leading === undefined) return undefined;
   const values: Expr[] = [];

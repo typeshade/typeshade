@@ -5,6 +5,7 @@ import { markInferredRead } from '../use-inference.js';
 import { inferredFieldUp, untypedFieldRead } from '../structs/untyped-field-read.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { Node, PropertyAccessExpression, SourceFile } from 'typescript/ast';
+import { isIdentifier } from 'typescript/ast/is';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { f32T, type ShaderType } from '../../../core/ir/types.js';
 import { irNameOf, writtenText, type LoweringScope } from '../context.js';
@@ -39,6 +40,8 @@ import { builtinResultType } from '../../../core/builtins/resolve.js';
 import { isArrayMethod, otherArrayMethod } from './array-methods.js';
 import { readsItsOwnReceiver, receiverOf, type ReceiverRead } from './receiver.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { namespaceStaticSentence } from './new-target/statics.js';
+import { unreadStatic } from './class-access/unread-static.js';
 import { pushDiag } from './push-diag.js';
 import { TS_CODES } from '../codes.js';
 import { enumMemberNames, staticMemberNames, unknownNameSentence } from '../unknown-names.js';
@@ -46,7 +49,7 @@ import { staticName, writtenOwner } from '../class-names/static-fields.js';
 import { memberTypeRefused, staticFieldRefused } from '../refused-names.js';
 import { unknownField } from './class-methods/static-messages.js';
 import { lowerCollectionSize } from './collections.js';
-import { readFixedLength } from './fixed-length.js';
+import { lengthAfter, readFixedLength } from './fixed-length.js';
 import { storageRooted } from './expression-prop/rooted.js';
 import { JS_ARRAY_METHODS } from './expression-prop/js-array-methods.js';
 import { carriedOf } from '../inferred-origin.js';
@@ -163,6 +166,11 @@ function lowerPropertyAccessOf(
       kernelStaticReadNames.set(ref, writtenText(node).replace(/\s+/g, ' ').trim());
       return ref;
     }
+    const unread = unreadStatic(owner, `${shown}.${prop}`, node, scope, sourceFile);
+    if (unread !== undefined) {
+      pushDiag(diagnostics, sourceFile, node, unread, TS_CODES.CLASS_MEMBER);
+      return undefined;
+    }
     if (scope.structByName(owner) !== undefined) {
       if (replacesStaticField(owner, prop, scope, sourceFile)) markOverriddenStatic(node);
       const read = lowerAccessorRead(node, owner, undefined, sourceFile, scope, diagnostics);
@@ -199,12 +207,15 @@ function lowerPropertyAccessOf(
       }
       const fn = emittedCallee(scope, methodFnName(owner, emittedMemberName(prop)));
       const asFunction = fn !== undefined && classFunctionOf(fn)?.member === prop;
+      const inNamespace = isIdentifier(obj) && scope.declaredName(obj.text) !== obj.text;
       pushDiag(
         diagnostics,
         sourceFile,
         asFunction ? node : node.name,
         asFunction
-          ? `"${shown}.${prop}" is a function; call it: ${shown}.${prop}(...).`
+          ? inNamespace
+            ? namespaceStaticSentence(shown, shown, prop)
+            : `"${shown}.${prop}" is a function; call it: ${shown}.${prop}(...).`
           : unknownNameSentence(`"${shown}" has no static field "${prop}".`, prop, [
               [owner, ...scope.ancestorsOf(owner)].flatMap((c) => staticMemberNames(c, sourceFile)),
             ]),
@@ -234,9 +245,9 @@ function lowerPropertyAccessOf(
   const rec = recordOf(base.type);
   if (rec !== undefined) return recordMember(node, base, rec, prop, sourceFile, diagnostics);
   if (prop === 'length' && base.type.kind === 'array') {
-    return (
-      readFixedLength(base.type, scope) ?? arrayLengthOf(base, node, sourceFile, scope, diagnostics)
-    );
+    const fixed = readFixedLength(base.type, scope);
+    if (fixed === undefined) return arrayLengthOf(base, node, sourceFile, scope, diagnostics);
+    return scope.runsCode(base) ? lengthAfter(base, fixed, scope) : fixed;
   }
   if (JS_ARRAY_METHODS.has(prop) && base.type.kind === 'array') {
     pushDiag(

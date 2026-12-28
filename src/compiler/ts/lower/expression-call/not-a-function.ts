@@ -13,7 +13,7 @@ import type { LoweringScope } from '../../context.js';
 import { functionBeside, holdsValues } from '../../declared-name.js';
 import { isModule } from '../../type-map/builtin-declarations.js';
 import { functionAround, variableRead } from '../closures.js';
-import { declaresFunction } from '../local-functions/model.js';
+import { declaresFunction } from '../local-functions/declares-function.js';
 import { joinsFiles } from '../../written-context.js';
 
 function canMergeIntoALibraryFunction(namespace: ModuleDeclaration): boolean {

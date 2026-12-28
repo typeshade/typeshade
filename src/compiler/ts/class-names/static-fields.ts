@@ -6,17 +6,15 @@ import type {
   SourceFile,
 } from 'typescript/ast';
 import {
-  isGetAccessorDeclaration,
-  isSetAccessorDeclaration,
   isClassDeclaration,
   isEnumDeclaration,
   isIdentifier,
-  isMethodDeclaration,
   isPropertyDeclaration,
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { writtenMemberName, emittedMemberName } from './member-names.js';
 import { isStaticMember } from './member-modifiers.js';
+import { staticFieldsOf } from './own-static-fields.js';
 import { eachNamespaceStatement } from '../namespaces.js';
 import { emittedNameOf, namespaceBeside, valueDeclaredIn } from '../declared-name.js';
 import { staticConstName } from '../static-const-name.js';
@@ -46,8 +44,7 @@ export function staticFieldDeclarations(
   const out = new Map<string, PropertyDeclaration>();
   const walk = (n: Node): void => {
     if (isClassDeclaration(n) && n.name !== undefined) {
-      for (const m of n.members) {
-        if (!isPropertyDeclaration(m) || !isStaticMember(m)) continue;
+      for (const m of staticFieldsOf(n)) {
         const written = writtenMemberName(m.name);
         if (written !== undefined) out.set(`${n.name.text}.${written}`, m);
       }
@@ -91,16 +88,17 @@ export const writtenOwner = (owner: string, sourceFile: SourceFile): string =>
 export const staticName = (owner: string, written: string, sourceFile: SourceFile): string =>
   staticConstName(writtenOwner(owner, sourceFile), emittedMemberName(written));
 
-export const staticFieldDeclaration = (
+export function staticFieldDeclaration(
   owner: string,
   emittedMember: string,
   sourceFile: SourceFile,
-): PropertyDeclaration | undefined =>
-  classNamed(owner, sourceFile)?.cls.members.find((m): m is PropertyDeclaration => {
-    if (!isPropertyDeclaration(m) || !isStaticMember(m)) return false;
+): PropertyDeclaration | undefined {
+  const cls = classNamed(owner, sourceFile)?.cls;
+  return (cls === undefined ? [] : staticFieldsOf(cls)).find((m) => {
     const written = writtenMemberName(m.name);
     return written !== undefined && emittedMemberName(written) === emittedMember;
   });
+}
 
 export function mergedConstant(cls: ClassDeclaration, name: string): string | undefined {
   const merged = namespaceBeside(cls);
@@ -131,19 +129,4 @@ export function staticValueName(
   return staticFieldDeclaration(owner, emittedMember, sourceFile) === undefined
     ? mergedConstant(named.cls, emittedMember)
     : staticConstName(named.name, emittedMember);
-}
-
-export function declaresStaticFunction(
-  owner: string,
-  written: string,
-  sourceFile: SourceFile,
-): boolean {
-  return (
-    classNamed(owner, sourceFile)?.cls.members.some(
-      (m) =>
-        (isMethodDeclaration(m) || isGetAccessorDeclaration(m) || isSetAccessorDeclaration(m)) &&
-        isStaticMember(m) &&
-        writtenMemberName(m.name) === written,
-    ) ?? false
-  );
 }

@@ -185,6 +185,11 @@ function exportedValue(ns: ModuleDeclaration, name: string): Node | undefined {
   return undefined;
 }
 
+export const exportedNames = (ns: ModuleDeclaration): readonly string[] =>
+  mergedNamespaces(ns)
+    .flatMap((one) => blockOf(one) ?? [])
+    .flatMap((block) => [...valuesOf(block)].flatMap(([name, d]) => (d.exported ? [name] : [])));
+
 export function valueDeclaredIn(at: Node, name: string): Node | undefined {
   if (isModuleDeclaration(at)) return exportedValue(at, name);
   return isModuleBlock(at) || isSourceFile(at) ? valuesOf(at).get(name)?.decl : undefined;

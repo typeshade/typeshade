@@ -753,7 +753,7 @@ Do not start Execution Graph or class methods before 2–4 are green. (Class met
 | a vector or matrix argument to a `Math` member: `Math.sqrt(v)`, `Math.max(v, 0.)`, `Math.pow(v, w)` | `TS8003`, in one sentence that names the WGSL name or operator that takes the vector: `Math.sqrt takes a number; for a vec3 write sqrt(v).`, `Math.pow takes a number; for a vec3 write v ** w.` The editor reports the same sentence (§10) |
 | A module variable declared or used where its address space forbids | `TS8033`. A `let` with neither type nor initializer, a resource type without `declare` (`"dst" is a storage binding the host provides, and needs declare: write "declare const dst: storage<array<f32>, "read_write">".` — the mode is the one the `let` asked for, and a resource with no type argument names the shape `storage<...>`), a `const` with a wrapper, a `workgroup` initializer, a type the space cannot hold, an initializer that is not a constant, or workgroup memory read from a vertex or fragment entry (§24) |
 | A barrier where one cannot stand | `TS8034`. `workgroupBarrier()` or `storageBarrier()` in a vertex or fragment entry, or used as a value (§25). One under a branch the invocations may not share is `TS8052` (§54) |
-| A class member the surface does not take, or a method call the class rules refuse | `TS8035`. A static field that the program writes and that holds a function, a decorator on a method, `this` outside a method, a method called on the class or a static function on a value, a member the class does not have, a member a class that extends declares as another kind than its base, `super.f` on a field that holds a function, a method that changes its object called on a `const` whose value something else may hold, a parameter or a dropped value, one that returns nothing used as a value, a `private`, `protected` or `#x` member named where TypeScript does not allow it, or a changing call on the copy a `return this` method hands back inside an expression (§26) |
+| A class member the surface does not take, or a method call the class rules refuse | `TS8035`. A static field that the program writes and that holds a function, a decorator on a method, `this` outside a method, a method called on the class or a static function on a value, a member the class does not have, an instance member a class that extends declares as another kind than its base, a static setter with no getter that is read, a static getter or a static the program writes read in a module constant, a static field of a mixin that reads a `this.x` which the applying class declares again, an exported member of a namespace over an inherited getter with no setter or with a setter that has a body, `super.f` on a field that holds a function, a method that changes its object called on a `const` whose value something else may hold, a parameter or a dropped value, one that returns nothing used as a value, a `private`, `protected` or `#x` member named where TypeScript does not allow it, or a changing call on the copy a `return this` method hands back inside an expression (§26) |
 | A call that passes an object, with a later argument that may write into that object and also put another one in its place | `TS8099`: the function would read the object from before, which no target keeps. To read the new object, take the later argument in a `const` on a line of its own first; to read the object as it was, pass a copy (§26, Rule 7.9) |
 | A call that passes an object to a parameter that its function writes, with a later argument that may put another one in its place, where that is not certain, where something writes into the first object before, where the function gives the object back, or where the object came in as a parameter | `TS8099`: the function writes into the object from before, as TypeScript does, and here the compiler cannot tell the two apart. Take the later argument in a `const` on a line of its own first to write into the new object. In every other case the call is taken, and the new object keeps its value (Rule 7.9) |
 | An object literal that calls a function in a field and writes its fields in another order than the type declares, where no statement can hold the call: a class field's initializer, a loop's condition | `TS8099`: the call would run in the declared order, and TypeScript runs it in the written one. Write the fields in the declared order, or put the object in a `const` first. In a statement the literal runs in the written order (Rule 7.9) |
@@ -2322,7 +2322,11 @@ change 0162). A function written and called where it is written, `(() => 1.)()`,
 read as a value, `o.m`, are function values too. A `const` that writes a function
 type, `const g: (x: f32) => f32 = (x) => x * 2.`, holds one, and its function takes its types from
 that type and may call `g`. At the top of a file or of a namespace it is a function as `const g =
-(x: f32): f32 => x * 2.` is, and `const g = sq` is another name of `sq` (change 0214). A function written in the call is a local function of the body
+(x: f32): f32 => x * 2.` is, and `const g = sq` is another name of `sq` (change 0214). A generic
+function takes another name the same way, at the top of a file, in a function's body, or in a static
+field that nothing writes (`static k = scale`, called as `C.k(x)`). A call of
+that name is a call of the function, so `const g = scale` makes `g<f32>(x)` the call
+`scale<f32>(x)`, and each call has its own type arguments. A function written in the call is a local function of the body
 the call is in, so it reads and writes that body's variables as §14's local functions do, and the
 copy takes what it captures and passes it on: `total` above is written through a pointer from
 `shade_body`, by way of `times_shade_body`. It takes its parameters' types from the parameter's
@@ -2360,9 +2364,9 @@ export function fs(uv: location<0, vec2>): vec4 {
 
 A function that a body makes, such as an arrow function inside a function, and a method read from
 an object (`s.m === t.m`), are new or hold their object, so a comparison where both sides may be
-one of them is `TS8002`, not supported yet. So is a static getter, setter or field that hides a
-member of a base class, where the compiler cannot tell which function it gives. Compare with a
-function declared at the top of the file. An optional function follows §76: `g === f` is false where `g` is absent.
+one of them is `TS8002`, not supported yet. Compare with a function declared at the top of the file.
+An optional function follows §76: `g === f` is false where `g` is absent. `B.m === f` compares the
+function that the nearest static `m` of the class chain names, holds or, for a getter, returns.
 
 `zip(xs, ys, f)` takes the same arguments: an arrow function, typed by the arrays, and what its
 body returns is what one `zip` is handed returns. So do an array's own methods, `xs.map(f)`,
@@ -4357,7 +4361,7 @@ returns (mark the class abstract, or give the member a body), an `abstract` over
 of a method whose body is not (remove `abstract`), a class that is not abstract and leaves an
 abstract method or accessor of its base unimplemented (write it there), a call of a method on
 the class or of a static function on a value, a member the class does not have, a field called as a method and an accessor called as
-one, a member a class that extends declares as another kind than its base does, a method that
+one, an instance member a class that extends declares as another kind than its base does, a method that
 changes its object called on a `const` whose value something else may hold, a parameter or a
 value that is dropped, and one that returns nothing used as a value.
 A field holding an arrow function was on this list; it is the method it is written as now
@@ -5092,7 +5096,7 @@ method is the class the call names.
 Refused, with the fix: a static field that the program writes and that holds a function;
 type parameters; and an `async` or generator function. Until this, every such field was `A field holding a function is a method: write "focus(...) { ... }".`
 
-A class that extends keeps the kind each member has above it, as TypeScript requires: a field
+A class that extends keeps the kind each instance member has above it, as TypeScript requires: a field
 that holds a function may stand where a method was, and a method may not stand where such a field
 was (TS2425); a method, an accessor and a field of a shader type may not stand in for one another
 either. Those that did not involve a function field compiled before, to the derived class's member
@@ -5809,7 +5813,7 @@ class's own. `const AgedParticle = Aged(Particle)` names an application, and a c
 that name; the const holds a class, so it is no module constant and folds to nothing.
 
 **A mixin may carry what a class carries.** A constructor, including one that calls `super(…)`
-over a base that has one; a static function, which becomes the applying class's; a field typed
+over a base that has one; a static function or a static field, which becomes the applying class's; a field typed
 `builtin<"...">` or `location<n, T>`, or with no attribute, or with the decorated form of the
 migration release, which reaches entry I/O the way any field does; a method
 reading a field of the base it was mixed over.
@@ -5825,9 +5829,11 @@ its parameters to `super(…)`.
 **`super.m()`, `super.x` and `super.x = v` name the next class outwards that has the member**, mixins
 included: from the class, the outermost mixin first; from a mixin, the one inside it, then the base.
 A method or an accessor that an outer declaration replaces is kept for the `super` that names it, as
-a function of the class (`D_super_D_M_v` for the `v` of `M` under `D`). A static field, or a static
-that holds an arrow function, has one place for each class. So a `super.k` that names one a
-declaration over the mixin replaces is refused (TS8035).
+a function of the class (`D_super_D_M_v` for the `v` of `M` under `D`), and so is a static arrow
+function that does not name `this`, where an exported member of a namespace merged with the class
+replaces it. Another static field has one place for each class. So a
+`super.k` that names one a declaration over the mixin replaces is refused (TS8035). A static field
+of a mixin that nothing reads is left out of the shader, and its initializer is not checked.
 
 **The field initializers run in JavaScript's order**: those of the base, or its constructor, then
 those of each mixin from the inner one out, then those of the class. So `c: f32 = this.b * 2.` of a
@@ -13321,7 +13327,7 @@ const program = device.load(brick, { console: true }); // recorded, though the b
   held to its size ceiling in CI. The writers' rename of a function named like a builtin (§10) and the
   two lists of names it reads are about 2 KB of that.
 
-**The parts of a production build.** `vite build` with the plugin gives a page only the features of a device that its files can use (change 0220, Rule 11.11). The host writes no import for one. The plugin reads the JavaScript of each module of the bundle, after every other plugin has made it: the host's TypeScript, a package, a virtual module, a compiled component or other file, an inline module script of `index.html`. A module that holds one of these words, as a name, a member, a key, in a string or in a comment that is still there, brings its part:
+**The parts of a production build.** `vite build` with the plugin gives a page only the features of a device that its files can use (change 0220, Rule 11.11). The host writes no import for one. The plugin reads the JavaScript of each module of the bundle, after every other plugin has made it: the host's TypeScript, a package, a virtual module, a compiled component or other file, an inline module script of `index.html`. A module that holds one of these words, as a name, a member, a key, in a string or in a comment that is still there, asks for its part:
 
 | The word                 | The part                                  |
 | ------------------------ | ----------------------------------------- |
@@ -13336,13 +13342,44 @@ The host writes no `callKernel`: the generated code of a shader module, of `type
 and of `typeshade/random` holds it where it calls a kernel function, whose result can be a `Buffer`. That generated code
 brings no other part.
 
+**Which page gets the part.** The build follows `import` and `import()` from each entry. An entry
+reaches a file through either one. Two entries that reach one file are in one group, and so are
+two entries that a third one joins to it. A device can pass between the entries of a group. A file
+of this package and a helper of the bundler join no entries: a device or a texture of this package
+comes only to a file that imports the runtime, and such a file gets its parts.
+
+For a file that holds a word, the build reads three cases. A load is an entry, or an `import()`,
+with each file that it takes through `import`.
+
+- No entry of the group reaches the runtime. The build leaves the part out.
+- Each load that brings the file also brings the runtime. The part comes with the file.
+- Some load brings the file and not the runtime. The part comes with the files of the group that
+  import the runtime, and not with the file. This is the case of a file that two pages share, and
+  of a page that loads the runtime later with `import()`. A file imports the runtime by a
+  `typeshade` name of the package, or by a relative or absolute path into the package. A generated
+  module of a shader is such a file.
+
+A file keeps its part, with the runtime or without it, in three cases:
+
+- An entry of the group takes the runtime through a file that imports it by another name (an
+  alias, a `require`), or through a file that imports it and exports it again. Each word file of
+  the group then keeps its part.
+- The build has `treeshake: false`.
+- The build is a library build (`build.lib`). Its consumer joins the entries. Rollup drops a part
+  that nothing in the build can read.
+
+A device that passes between entries of two groups does not count. Such entries pass it through
+`window`, through a chunk that a page loads by its URL, or in a consumer that joins the entries of
+a build without `build.lib`. The entry that does not load the runtime then gets no part, and its
+call is the `TypeError` below.
+
 A page that computes the name, as in `device['fu' + 'se']`, holds no such word. The call is then a `TypeError`, and `device.fuse()` rejects with it:
 
 ```
-Device #1.fuse(): the build holds no code for this. Write the name "fuse" in a file of the page, so that the build includes it.
+Device #1.fuse(): the build holds no code for this. Write the name "fuse" in a file that imports typeshade/runtime, so that the build includes it.
 ```
 
-Write the word in a file of the page, for example in a list of strings. A script from outside the bundle is not read: a classic script, a file of `public/`, a script of another server. A page that gives such a script its device writes the word of each feature the script uses. `vite dev`, a server build, a page built without the plugin and a worker whose `worker.plugins` leaves the plugin out hold every part. So do a build with Rolldown (Vite 8), not supported yet, a build whose Vite config is bundled with the plugin inside, and a build whose bundler does not take the plugin that `typeshade()` adds in its `options` hook. A library build that keeps `typeshade` external imports no part; the build of the page that uses the library reads its modules.
+Write the word in a file that imports `typeshade/runtime`, for example in a list of strings. A script from outside the bundle is not read: a classic script, a file of `public/`, a script of another server. A page that gives such a script its device writes the word of each feature the script uses. `vite dev`, a server build, a page built without the plugin and a worker whose `worker.plugins` leaves the plugin out hold every part. So do a build with Rolldown (Vite 8), not supported yet, a build whose Vite config is bundled with the plugin inside, and a build whose bundler does not take the plugin that `typeshade()` adds in its `options` hook. A library build that keeps `typeshade` external holds no part; the build of the page that uses the library reads its modules.
 
 **The fuse scope.** `device.fuse()` needs no registration import (change 0085, Rule 11.11), and a page that names `fuse` holds its recorder. The body runs synchronously. Its queued plan loads a package-owned executor automatically. `typeshade/fuse` retains the named `fuse` API for default-owner scopes and the types `FuseScope` and `FuseReport` (§71); existing registration-only imports remain accepted. The package root and `typeshade/runtime` export no named `fuse`. Production bundlers may create a deferred local chunk or inline the executor. Deploy every emitted asset for offline use and strict CSP. No compiler, external package, `eval` or `Function` is added to these assets; CI checks each chunk and records initial and aggregate sizes separately.
 
