@@ -404,11 +404,11 @@ The accepted revision is the one of the merge commit `29df58f5` (#3310). Pull re
 (`2fcbeaad`) moves the jump targets out of `narrowing.ts`, with no change of behaviour. Its body
 lists the checks that ran, the reviews and what did not run.
 
-Observed on 2026-12-28, against `29df58f5`:
+Observed on 2026-12-28, against `29df58f5` and again against `5d925585` after a merge of `main`:
 
 - The matrix gives the counts above: 50 wrong and 100 right programs are warned, and 2 wrong ones
-  are silent. The WGSL and GLSL text of all 336 programs is that of `29df58f5`.
-- The 242 `*.shade.ts` files get 0 warnings, and their WGSL and GLSL text is that of `29df58f5`.
+  are silent. The WGSL and GLSL text of all 336 programs is that of `main`.
+- The 242 `*.shade.ts` files get 0 warnings, and their WGSL and GLSL text is that of `main`.
 - `src/compiler/ts/lower/optional-values/cleared-read-warning.test.ts` pins each warned and each
   silent form, the text, and the same warnings at the same place in both halves, also in a file that
   imports another.

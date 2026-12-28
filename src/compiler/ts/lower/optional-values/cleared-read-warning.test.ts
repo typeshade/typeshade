@@ -274,6 +274,12 @@ describe('TS8083 counts a store that may be absent, whatever its value is', () =
       ]);
     });
 
+  it('a type of the file with the name of a builtin type', () => {
+    const source =
+      '"use typeshade";\ntype f32 = i32 | undefined;\nexport function t(): i32 {\n  let k: i32 | undefined = 2; const s2 = (x: f32): void => { k = x; }; s2(undefined);\n  return k + 1;\n}\n';
+    expect(warningsOf(source)).toEqual([text('k', 'an i32', '(k ?? 0)', 'The call of "s2"')]);
+  });
+
   it('another function of the same name, since the walk goes by name', () => {
     const other =
       'function other(): f32 { let k: f32 | undefined = 2.; const s2 = (): void => { k = undefined; }; s2(); return k ?? 1.; }\n';
