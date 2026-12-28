@@ -1,5 +1,6 @@
 import type { ShaderType } from '../../core/ir/types.js';
 import { typeKey } from '../../core/ir/types.js';
+import { logicalTypeKey } from './optional/logical-type.js';
 
 const codePoint = (character: string): string => `u${character.codePointAt(0)!.toString(16)}_`;
 
@@ -15,6 +16,9 @@ export const typeKeyText = (key: string): string =>
 
 export const typeNameText = (type: ShaderType): string =>
   type.kind === 'struct' ? structNameText(type.name) : typeKeyText(typeKey(type));
+
+export const logicalTypeNameText = (type: ShaderType): string =>
+  logicalTypeKey(type) === typeKey(type) ? typeNameText(type) : typeKeyText(logicalTypeKey(type));
 
 export const generatedTypeName = (prefix: string, parts: readonly string[]): string =>
   `${prefix}${parts

@@ -125,6 +125,26 @@ describe('classes whose names join to one text are told apart, in both halves', 
     );
   });
 
+  it('function values that give T | null and T | undefined', () => {
+    agreesWithTypeScript(
+      'let p: P = p1; let q: Q = q1; p = p0; q = q0; const a = p(); const b = q(); ' +
+        'return (a === null ? 1. : 2.) + (b === undefined ? 10. : 20.);',
+      'type P = () => i32 | null;\ntype Q = () => i32 | undefined;\n' +
+        'function p0(): i32 | null { return null; }\nfunction p1(): i32 | null { return 2; }\n' +
+        'function q0(): i32 | undefined { return undefined; }\nfunction q1(): i32 | undefined { return 2; }\n',
+    );
+  });
+
+  it('unions over arrays of f32 | null and of f32 | undefined', () => {
+    agreesWithTypeScript(
+      'const n: array<f32 | null, 2> = [null, 1.]; const u: array<f32 | undefined, 2> = [undefined, 1.]; ' +
+        'const h = new H(); h.a = n; h.b = u; let r = 0.; ' +
+        'if (typeof h.a !== "number") { r += h.a[0] === null ? 1. : 2.; } ' +
+        'if (typeof h.b !== "number") { r += h.b[0] === undefined ? 10. : 20.; } return r;',
+      'class H { a: array<f32 | null, 2> | f32 = 1.; b: array<f32 | undefined, 2> | f32 = 1.; }\n',
+    );
+  });
+
   it('a file read after another one that has the other union', () => {
     bothTake(
       '"use typeshade";\nclass A { x: f32 = 1.; }\nclass B_C { x: f32 = 1.; }\nclass H { w: A | B_C | undefined; }\n' +

@@ -3,7 +3,7 @@
 import type { StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { u32T } from '../../../core/ir/types.js';
-import { generatedTypeName, typeNameText } from '../generated-type-name.js';
+import { generatedTypeName, logicalTypeNameText } from '../generated-type-name.js';
 
 const PREFIX = '__fn_';
 
@@ -25,10 +25,10 @@ export function functionValueStructName(signature: FunctionSignature): string {
   const omitted = signature.omittable?.some(Boolean)
     ? [`o${signature.omittable.map((o) => (o ? '1' : '0')).join('')}`]
     : [];
-  const rest = signature.rest === undefined ? [] : ['rest', typeNameText(signature.rest)];
+  const rest = signature.rest === undefined ? [] : ['rest', logicalTypeNameText(signature.rest)];
   return generatedTypeName(PREFIX, [
-    ...signature.params.map(typeNameText),
-    typeNameText(signature.ret),
+    ...signature.params.map(logicalTypeNameText),
+    logicalTypeNameText(signature.ret),
     ...omitted,
     ...rest,
   ]);
