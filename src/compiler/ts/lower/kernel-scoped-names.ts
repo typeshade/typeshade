@@ -43,14 +43,22 @@ export class InlinedCallee {
     const span = sourceSpanOf(this.fn);
     if (span === undefined || site === undefined) return parent;
     const params = new Set(this.fn.params.map((p) => p.name));
-    const names = (scopedNamesOf(this.fn) ?? []).flatMap((n): ScopedName[] => {
-      if (within(span, n.span))
-        return [{ ...n, ir: n.ir === undefined ? undefined : this.moved(n.ir) }];
-      if (n.ir === undefined || !params.has(n.ir)) return [];
-      const ir = this.moved(n.ir);
-      return ir === undefined ? [] : [{ ...n, ir }];
+    const names: ScopedName[] = [];
+    const around: ScopedName[] = [];
+    for (const n of scopedNamesOf(this.fn) ?? []) {
+      const own = within(span, n.span);
+      const ir = n.ir === undefined ? undefined : this.moved(n.ir);
+      if (own) names.push({ ...n, ir });
+      else {
+        around.push({ ...n, ir: undefined });
+        if (n.ir !== undefined && params.has(n.ir) && ir !== undefined) names.push({ ...n, ir });
+      }
+    }
+    return this.made(span, site, parent, {
+      names,
+      around,
+      passed: [...passed],
     });
-    return this.made(span, site, parent, names, [...passed]);
   }
 
   tag(stmt: Stmt, current: InlinedScope | undefined): Stmt {
@@ -67,7 +75,11 @@ export class InlinedCallee {
         ir: n.ir === undefined ? undefined : this.moved(n.ir),
       }));
       const passed = inner.passed.map((ir) => this.moved(ir) ?? ir);
-      made = this.made(inner.span, inner.site.span, parent, names, passed);
+      made = this.made(inner.span, inner.site.span, parent, {
+        names,
+        around: inner.around,
+        passed,
+      });
       this.grafts.set(inner, made);
     }
     return made;
@@ -77,8 +89,7 @@ export class InlinedCallee {
     span: SourceSpan,
     site: SourceSpan,
     parent: InlinedScope | undefined,
-    names: ScopedName[],
-    passed: string[],
+    held: Pick<InlinedScope, 'names' | 'around' | 'passed'>,
   ): InlinedScope {
     let at = site;
     let outer = parent;
@@ -93,8 +104,7 @@ export class InlinedCallee {
       site: { span: site },
       parent,
       lexical: seen ? { scope: outer, site: { span: at } } : undefined,
-      names,
-      passed,
+      ...held,
     };
     this.inlining.scopes.push(made);
     return made;

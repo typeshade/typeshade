@@ -3,13 +3,16 @@ export const NAMES = ['x', 'y', 't', 'u', 'i', 'j'] as const;
 const FLOATS = ['x', 'y', 't', 'u'];
 const INDEXES = ['i', 'j'];
 const CALLBACKS = ['g', 'h'];
+const RELAYS = ['m', 'n', 'p', 'q'];
 const DEPTH = 3;
+export const UNIFORMS = { x: 9, y: 11, t: 13, i: 17 };
 
-type Kind = 'f32' | 'mutable' | 'i32' | 'callback' | 'reducer' | 'pending';
+type Kind = 'f32' | 'mutable' | 'i32' | 'callback' | 'reducer' | 'relay' | 'pending';
 
 interface Scope {
   readonly names: Map<string, Kind>;
   readonly taken: Set<string>;
+  readonly calls: Map<string, readonly Kind[]>;
   readonly up: Scope | undefined;
 }
 
@@ -21,11 +24,15 @@ export interface ShadowedProgram {
 const inside = (up: Scope | undefined): Scope => ({
   names: new Map(),
   taken: new Set(),
+  calls: new Map(),
   up,
 });
 
 const kindOf = (scope: Scope | undefined, name: string): Kind | undefined =>
   scope && (scope.names.get(name) ?? kindOf(scope.up, name));
+
+const callOf = (scope: Scope | undefined, name: string): readonly Kind[] =>
+  scope ? (scope.calls.get(name) ?? callOf(scope.up, name)) : [];
 
 function use(scope: Scope, name: string): string {
   for (let at: Scope | undefined = scope; at && !at.names.has(name); at = at.up) at.taken.add(name);
@@ -51,11 +58,12 @@ class Writer {
 
   program(): ShadowedProgram {
     const module = inside(undefined);
-    module.names.set('x', 'f32');
+    const uniforms = Object.keys(UNIFORMS);
+    for (const name of uniforms) module.names.set(name, 'f32');
     const body = inside(module);
-    const head = 'declare const x: uniform<f32>;\n';
+    const head = uniforms.map((n) => `declare const ${n}: uniform<f32>;\n`).join('');
     if (this.kernel) {
-      const text = this.block(body, '  ', 5);
+      const text = this.declare(body, '  ') + this.block(body, '  ', 4);
       return {
         source: `${head}export function k(a: array<f32>, out: array<f32>): void {\n${text}}\n`,
         args: [
@@ -148,7 +156,7 @@ class Writer {
     if (roll < 0.5) return `${pad}{\n${this.block(inside(scope), more)}${pad}}\n`;
     if (roll < 0.58) return this.branch(scope, pad);
     if (roll < 0.72) return this.counted(scope, pad);
-    if (roll < 0.8 && !this.kernel) return this.iterated(scope, pad);
+    if (roll < 0.8 && (!this.kernel || this.depth === 0)) return this.iterated(scope, pad);
     if (roll < 0.86) return this.switched(scope, pad);
     if (roll < 0.94) return this.named(scope, pad);
     return this.applied(scope, pad);
@@ -181,7 +189,7 @@ class Writer {
     const name = this.pick(FLOATS.filter((n) => n !== 'x'));
     const body = inside(scope);
     body.names.set(name, 'f32');
-    return `${pad}for (const ${name} of xs) {\n${this.block(body, `${pad}  `)}${pad}}\n`;
+    return `${pad}for (const ${name} of ${this.kernel ? 'a' : 'xs'}) {\n${this.block(body, `${pad}  `)}${pad}}\n`;
   }
 
   private switched(scope: Scope, pad: string): string {
@@ -194,7 +202,7 @@ class Writer {
     return `${pad}switch (${name}) {\n${arm('case 0')}${arm('default')}${pad}}\n`;
   }
 
-  private arrow(scope: Scope, pad: string, returns: boolean): string {
+  private arrow(scope: Scope, pad: string, returns: boolean): [string, Kind[]] {
     const own = inside(scope);
     const floats = [...FLOATS].sort(() => this.next() - 0.5);
     const params: [string, Kind][] = floats
@@ -203,11 +211,13 @@ class Writer {
     if (this.chance(0.6)) params.push([this.pick(INDEXES), 'i32']);
     for (const [name, kind] of params) own.names.set(name, kind);
     this.depth++;
-    let body = this.block(own, `${pad}  `);
+    let body = this.kernel && !returns ? `${pad}  out[0] += ${params[0]![0]};\n` : '';
+    body += this.block(own, `${pad}  `);
     if (returns) body += `${pad}  return ${this.value(own)};\n`;
     this.depth--;
     const list = params.map(([n, k]) => `${n}: ${k === 'i32' ? 'i32' : 'f32'}`).join(', ');
-    return `(${list}): ${returns ? 'f32' : 'void'} => {\n${body}${pad}}`;
+    const text = `(${list}): ${returns ? 'f32' : 'void'} => {\n${body}${pad}}`;
+    return [text, params.map(([, k]) => k)];
   }
 
   private named(scope: Scope, pad: string): string {
@@ -215,9 +225,25 @@ class Writer {
     if (this.depth >= DEPTH || name === undefined) return this.applied(scope, pad);
     const returns = this.chance(0.4);
     scope.names.set(name, 'pending');
-    const arrow = this.arrow(scope, pad, returns);
+    const [arrow, params] = this.arrow(scope, pad, returns);
+    scope.calls.set(name, params);
     scope.names.set(name, returns ? 'reducer' : 'callback');
-    return `${pad}const ${name} = ${arrow};\n`;
+    const declared = `${pad}const ${name} = ${arrow};\n`;
+    if (!this.kernel || returns) return declared;
+    const each = `${pad}a.forEach(${name});\n`;
+    const roll = this.next();
+    if (roll < 0.3) return declared;
+    if (roll < 0.65) return `${declared}${this.relayed(scope, pad, each)}`;
+    const around = `(t: f32): void => {\n${pad}  out.forEach(${name});\n${pad}}`;
+    return `${declared}${each}${pad}a.forEach(${around});\n`;
+  }
+
+  private relayed(scope: Scope, pad: string, each: string): string {
+    const relay = free(scope, RELAYS)[0];
+    if (relay === undefined) return each;
+    scope.names.set(relay, 'relay');
+    scope.calls.set(relay, []);
+    return `${pad}const ${relay} = (): void => {\n  ${each}${pad}};\n${pad}${relay}();\n`;
   }
 
   private applied(scope: Scope, pad: string): string {
@@ -226,13 +252,29 @@ class Writer {
     if (inline && this.depth >= DEPTH) return this.assign(scope, pad);
     const name = inline ? '' : use(scope, this.pick(declared));
     const returns = inline ? this.chance(0.4) : kindOf(scope, name) === 'reducer';
-    const fn = inline ? this.arrow(scope, pad, returns) : name;
+    const fn = inline ? this.arrow(scope, pad, returns)[0] : name;
     const array = this.kernel ? this.pick(['a', 'out']) : 'xs';
-    if (!returns) return `${pad}${array}.forEach(${fn});\n`;
+    if (!returns) {
+      const each = `${pad}${array}.forEach(${fn});\n`;
+      return inline ? each : this.reached(scope, pad, name, each);
+    }
     const call = `${array}.reduce(${fn}, ${this.pick(['0.', '2.'])})`;
     const targets = this.visible(scope, 'mutable');
     if (targets.length) return `${pad}${use(scope, this.pick(targets))} += ${call};\n`;
     return this.kernel ? `${pad}out[0] += ${call};\n` : this.declare(scope, pad);
+  }
+
+  private reached(scope: Scope, pad: string, name: string, each: string): string {
+    const roll = this.next();
+    if (roll < 0.25) return each;
+    if (roll < 0.45) return `${each}${pad}${this.kernel ? 'out' : 'xs'}.forEach(${name});\n`;
+    if (roll < 0.65) {
+      const args = callOf(scope, name).map((k) =>
+        k === 'i32' ? String(this.below(2)) : this.value(scope),
+      );
+      return `${pad}${name}(${args.join(', ')});\n`;
+    }
+    return this.relayed(scope, pad, each);
   }
 }
 

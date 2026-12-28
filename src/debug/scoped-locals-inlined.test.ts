@@ -107,7 +107,12 @@ describe('a callback written into a loop sees what its own text sees (Rule 3.2)'
 }`,
       run(['r', 'acc', 'u', 's']),
     );
-    const after = { r: UNKNOWN('r'), acc: UNKNOWN('acc'), u: UNKNOWN('u'), s: 3 };
+    const after = {
+      r: UNKNOWN('r'),
+      acc: UNKNOWN('acc'),
+      u: UNKNOWN('u'),
+      s: 3,
+    };
     expect(got.map((s) => [s.mark, s.watch])).toEqual([
       ['H', { r: 3, acc: 0, u: 3, s: NOT_YET('k', 's') }],
       ['S', after],
@@ -172,5 +177,69 @@ export function k(a: array<f32>, out: array<f32>): void {
       ['A', { t: 3 }],
       ['B', { t: 4 }],
     ]);
+  });
+});
+
+describe('a name a callback does not capture still hides a uniform (Rule 3.2)', () => {
+  const uniform = 'declare const y: uniform<f32>;\n';
+  const session = { bindings: { y: 11 } };
+  const halves = {
+    allowedWarnings: ['This function runs on the CPU', 'This loop runs on the CPU'],
+  };
+  const seen = (got: Stop[]) => got.map((s) => [s.mark, 'y' in s.frames[0]!, s.watch['y']]);
+  const hidden = [
+    ['W', false, UNKNOWN('y')],
+    ['S', false, UNKNOWN('y')],
+  ];
+  const callbacks = `    const g = (v: f32, i: i32): void => {
+      const w = v + 1.; // W
+      out[i] += w; // S
+    };
+    const m = (): void => { a.forEach(g); };
+    m();
+`;
+  const kernel = (body: string) =>
+    stops(`${uniform}export function k(a: array<f32>, out: array<f32>): void {\n${body}}`, {
+      entry: 'k',
+      args: [[1], [0]],
+      watch: ['y'],
+      session,
+      halves,
+    });
+  const plain = (head: string, parameters: string, local: string, args: number[]) =>
+    stops(
+      `${head}export function k(${parameters}): f32 {
+  const xs: array<f32, 2> = [1., 2.];
+${local}  let s = 0.;
+  const g = (v: f32): void => {
+    const w = v + 1.; // W
+    s += w; // S
+  };
+  const m = (): void => { g(2.); };
+  m();
+  return s + y;
+}`,
+      {
+        entry: 'k',
+        args,
+        watch: ['y'],
+        session: head === uniform ? session : {},
+      },
+    );
+
+  it('a kernel local, in a callback that another local function runs', () => {
+    expect(seen(kernel(`  const y = 85.;\n${callbacks}  out[0] += y;\n`))).toEqual(hidden);
+  });
+
+  it('a loop header name, around that callback', () => {
+    expect(seen(kernel(`  for (const y of a) {\n${callbacks}    out[0] += y;\n  }\n`))).toEqual(
+      hidden,
+    );
+  });
+
+  it('a local, a parameter and a module const of a plain function', () => {
+    expect(seen(plain(uniform, 'a: f32', '  const y = 85.;\n', [1]))).toEqual(hidden);
+    expect(seen(plain(uniform, 'y: f32', '', [85]))).toEqual(hidden);
+    expect(seen(plain('const y: f32 = 85.;\n', 'a: f32', '', [1]))).toEqual(hidden);
   });
 });

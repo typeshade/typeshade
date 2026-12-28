@@ -16,7 +16,7 @@ import type { CpuValue } from '../core/cpu-runtime.js';
 import { startDebugSession } from '../debug/session.js';
 import type { DebugSession } from '../debug/session/types.js';
 import { localReads } from './debug-reads.js';
-import { NAMES, type ShadowedProgram } from './shadowed-programs.js';
+import { NAMES, UNIFORMS, type ShadowedProgram } from './shadowed-programs.js';
 
 export interface Verdict {
   readonly refused: boolean;
@@ -38,7 +38,6 @@ interface Pause {
   readonly answers: readonly (readonly (CpuValue | undefined)[])[];
 }
 
-const UNIFORM = 9;
 const PAUSES = 4000;
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -70,7 +69,7 @@ function javascript(source: string, args: readonly unknown[]): Map<number, Hook>
   for (const [at, text] of inserts.sort((a, b) => b[0] - a[0]))
     hooked = hooked.slice(0, at) + text + hooked.slice(at);
   const typed = hooked
-    .replace(/declare const x: uniform<f32>;/, 'const x = __x;')
+    .replace(/declare const (\w+): uniform<f32>;/g, 'const $1 = __u.$1;')
     .replace(/export /g, '');
   const compilerOptions = { target: ScriptTarget.ES2022 };
   const script = withSharedApi((api) => api.transpileModule(typed, { compilerOptions })).outputText;
@@ -88,13 +87,13 @@ function javascript(source: string, args: readonly unknown[]): Map<number, Hook>
   };
   const run = new Function(
     '__hit',
-    '__x',
+    '__u',
     'f32',
     'i32',
     '__args',
     `${script}\nreturn k(...__args);`,
   ) as (...all: unknown[]) => unknown;
-  run(hit, UNIFORM, Number, Math.trunc, structuredClone(args));
+  run(hit, UNIFORMS, Number, Math.trunc, structuredClone(args));
   return hooks;
 }
 
@@ -114,7 +113,7 @@ export function judge(program: ShadowedProgram): Verdict {
   }
   const hooks = javascript(source, program.args);
   const session = startDebugSession(module, 'k', structuredClone(program.args) as CpuValue[], {
-    bindings: { x: UNIFORM },
+    bindings: UNIFORMS,
     precision: 'f64',
     stopOnEntry: true,
   });

@@ -51,6 +51,7 @@ export function visibleNames(
     const { lexical } = scope;
     const outer =
       lexical === undefined ? new Map() : view(lexical.scope, scope.span, lexical.site.span);
+    hideOthers(scope.around, scope.span, outer);
     return resolve(scope.names, point, reached, outer, stmt);
   };
   const found = [...view(current && inlinedScopeOf(current), at, at, current).values()];
@@ -84,6 +85,17 @@ function resolve(
   return outer;
 }
 
+function hideOthers(around: readonly ScopedName[], written: SourceSpan, seen: Scope): void {
+  for (const [source, { name }] of resolve(around, written, written, new Map(), undefined)) {
+    const held = seen.get(source)?.name.span;
+    if (held === undefined || !sameRegion(held, name.span))
+      seen.set(source, { name, declared: false });
+  }
+}
+
+const sameRegion = (a: SourceSpan, b: SourceSpan): boolean =>
+  a.file === b.file && a.start === b.start && a.length === b.length;
+
 function ran(n: ScopedName, reached: SourceSpan, stmt: Stmt | undefined): boolean {
   if (n.clause !== undefined && !contains(n.clause, reached)) return false;
   if (n.nameSpan === undefined || reached.start >= n.nameSpan.start + n.nameSpan.length)
@@ -105,6 +117,7 @@ function everyName(table: readonly ScopedName[], inlined: readonly InlinedScope[
   table.forEach(add);
   for (const scope of inlined) {
     scope.names.forEach(add);
+    scope.around.forEach(add);
     for (const ir of scope.passed) out.add(ir);
   }
   return out;

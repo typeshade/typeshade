@@ -22,6 +22,7 @@ export interface InlinedScope {
       }
     | undefined;
   readonly names: ScopedName[];
+  readonly around: readonly ScopedName[];
   readonly passed: string[];
 }
 
