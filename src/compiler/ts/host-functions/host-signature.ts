@@ -5,7 +5,7 @@ import { isIdentifier } from 'typescript/ast/is';
 import type { ExternFnDecl } from '../../../core/ir/nodes.js';
 import { unspellable } from '../../../core/reserved-words.js';
 import { hostSpelling } from '../../../core/host-spelling.js';
-import { attributesOf, writtenDecoratorsOf } from '../attribute-types.js';
+import { attributesOf } from '../attribute-types.js';
 import { checkAttributeName } from '../builtin-check.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -13,6 +13,7 @@ import { pushDiag } from '../lower/push-diag.js';
 import { MAT_CTOR, VEC_CTOR } from '../lower/constructors.js';
 import { writtenName } from '../written-context.js';
 import { hostType } from './types.js';
+import { pureMark } from './pure-mark.js';
 
 const REFUSED_NAMES: ReadonlySet<string> = new Set([
   'array',
@@ -51,11 +52,8 @@ export function hostSignature(
         `supported yet (Rule 6.12): give the function another name in the host's text and here.`,
       TS_CODES.UNSUPPORTED,
     );
-  if (writtenDecoratorsOf(node).length > 0)
-    return refuse(
-      node.name!,
-      `An entry needs a body, and "${name}" is supplied by the host, so it takes no stage attribute.`,
-    );
+  const pure = pureMark(node, sourceFile, diagnostics);
+  if (pure === undefined) return undefined;
   const wgsl = hostSpelling({ name }, 'wgsl');
   if (unspellable('wgsl', wgsl))
     return refuse(
@@ -128,5 +126,14 @@ export function hostSignature(
         `"declare function ${name}(…): T".`,
     );
   const ret = hostType(node.type, { fn: name, sourceFile, diagnostics }, node.name!);
-  return ret === undefined ? undefined : { kind: 'function', name: node.name!.text, params, ret };
+  if (ret === undefined) return undefined;
+  if (pure && ret.kind === 'void')
+    return refuse(
+      node.type,
+      `"@pure" says that "${name}" writes nothing, and a "void" function then does nothing: ` +
+        `remove "@pure", or give "${name}" a result type.`,
+      TS_CODES.ATTRIBUTE_NAME,
+    );
+  const decl = { kind: 'function' as const, name: node.name!.text, params, ret };
+  return pure ? { ...decl, pure } : decl;
 }

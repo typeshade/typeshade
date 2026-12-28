@@ -39,6 +39,13 @@ export const PLACEMENT_CASES: FormatCase[] = [
       'namespace N {\n  @vertex\n  export function vs() {}\n  @fragment\n  function fs() {}\n}\n',
   },
   {
+    name: 'the mark of a host function',
+    input:
+      '@pure   declare function h(x: f32): f32;\nexport @pure declare function g(x: f32): f32;',
+    output:
+      '@pure\ndeclare function h(x: f32): f32;\nexport @pure declare function g(x: f32): f32;\n',
+  },
+  {
     name: 'several attributes keep their order',
     input: '@compute([8, 8]) @workgroup_size([4]) export function k(){}',
     output: '@compute([8, 8])\n@workgroup_size([4])\nexport function k() {}\n',

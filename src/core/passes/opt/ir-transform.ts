@@ -9,7 +9,8 @@
 import type { Expr, Stmt, ModuleDecl, FuncDecl } from '../../ir/index.js';
 import { mapStmtExpr } from '../../ir/visit.js';
 import { bodyHasRaw } from './dce.js';
-import { hostCallCount, hostWrites } from '../effects/host-state.js';
+import { hostWrites } from '../effects/host-state.js';
+import { hostCallCount, unmarkedHostCallCount } from '../host-calls.js';
 
 /** Bottom-up expression rewrite: map children first, then apply `f` to the
  *  rebuilt node. */
@@ -89,7 +90,10 @@ function keepingHostCalls(m: ModuleDecl): (f: (e: Expr) => Expr) => (e: Expr) =>
   if (writes === undefined) return (f) => f;
   return (f) => (e) => {
     const out = f(e);
-    return hostCallCount(out, writes) === hostCallCount(e, writes) ? out : e;
+    const kept =
+      hostCallCount(out, writes) <= hostCallCount(e, writes) &&
+      unmarkedHostCallCount(out, writes) === unmarkedHostCallCount(e, writes);
+    return kept ? out : e;
   };
 }
 

@@ -59,8 +59,8 @@ export function narrowedStateOf(
   const n = narrowingAt(sourceFile, id);
   if (n === undefined) return undefined;
   if (n === 'absent') return n;
-  if (typeof n === 'number') {
-    const states = n & ((optionalAbsence(type) ?? 1) | 4);
+  if ('states' in n) {
+    const states = n.states & ((optionalAbsence(type) ?? 1) | 4);
     return states === 4 ? 'present' : (states & 4) === 0 ? 'absent' : undefined;
   }
   for (const source of n.sources) {

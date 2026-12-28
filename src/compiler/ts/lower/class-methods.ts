@@ -1,5 +1,9 @@
 // Why: the emitted object is `self_`, not `self`: Tint refuses `self`, a WGSL reserved word.
 
+import { originAt, setOrigin } from '../function-values/identity/origin.js';
+import { TS_CODES } from '../codes.js';
+import { attributeNameOf } from '../attribute.js';
+import { misplacedAttribute } from '../builtin-check.js';
 import { SyntaxKind } from 'typescript/ast';
 import type { AccessorDeclaration, SourceFile } from 'typescript/ast';
 import {
@@ -131,19 +135,29 @@ export function collectClassFunctions(
         const decorated = canHaveDecorators(written)
           ? (written.modifiers?.filter(isDecorator) ?? [])
           : [];
-        const at = decorated[0];
+        const marks = decorated.find((d) => attributeNameOf(d) === 'pure');
+        const at = marks ?? decorated[0];
         if (at !== undefined && !reported.has(`decorator:${at.pos}`)) {
           reported.add(`decorator:${at.pos}`);
           const owner = isClassLikeDeclaration(written.parent)
             ? written.parent.name?.text
             : undefined;
-          pushDiag(
-            diagnostics,
-            sourceFile,
-            at,
-            `A decorator has no place on "${owner ?? name}.${member}"; an entry is a function ` +
-              `declaration with a stage attribute, "@vertex export function vs(…) { … }".`,
-          );
+          if (marks !== undefined)
+            pushDiag(
+              diagnostics,
+              sourceFile,
+              marks,
+              misplacedAttribute('pure', 'a class member'),
+              TS_CODES.ATTRIBUTE_NAME,
+            );
+          else
+            pushDiag(
+              diagnostics,
+              sourceFile,
+              at,
+              `A decorator has no place on "${owner ?? name}.${member}"; an entry is a ` +
+                `function declaration with a stage attribute, "@vertex export function vs(…) { … }".`,
+            );
         }
         if (
           ((isMethodDeclaration(method) || isFunctionExpression(method)) && method.asteriskToken) ||
@@ -222,6 +236,7 @@ export function collectClassFunctions(
           body: [],
         };
         (stub as { span?: SourceSpan }).span = spanOf(sourceFile, memberSiteOf(method));
+        setOrigin(stub, originAt(method));
         (stub as { nameSpan?: SourceSpan }).nameSpan = spanOf(sourceFile, memberNameOf(method));
         const copied =
           half === undefined &&

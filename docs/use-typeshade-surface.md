@@ -655,7 +655,7 @@ entry may also return nothing, which is what a program that only writes to stora
 | Static class as bind group | Extra ban list; emit `.d.ts` instead |
 | Per-decl binding numbers as the happy path | Host mismatch is silent on GPU |
 | JS `Array` / `filter` length change | IR + WGSL constraints |
-| A function held in a variable, returned, or chosen at run time | Accepted (Rules 8.17 and 8.18, change 0162). A function value is a tag, and a call of it is a switch on the tag; a function value in a binding, an entry's or kernel function's I/O, and `===` of two function values are `TS8002`, not supported yet |
+| A function held in a variable, returned, or chosen at run time | Accepted (Rules 8.17 and 8.18, change 0162). A function value is a tag, and a call of it is a switch on the tag; a function value in a binding or an entry's or kernel function's I/O is `TS8002`, not supported yet. Two function values compare with `===`, `!==`, `==` and `!=` (§14, change 0221); a comparison where both sides may hold one function that a body makes, or a method read from an object, is `TS8002`, not supported yet |
 | Implicit `gid` / `vid` / `pid` globals | Hidden stage inputs make dependencies less explicit |
 | Recursion, direct or mutual | Accepted (Rule 8.4, change 0163). The compiler lowers each call cycle to a loop over an explicit stack that it owns, and a full stack rejects the call with `RangeError` (`Maximum call stack size exceeded`) |
 
@@ -2331,6 +2331,38 @@ TypeScript allows, and so may a function handed over by its name or held in a va
 `times(() => n += k)` adds. Inside the function that takes it, a parameter of function type is
 called, or handed on to another such parameter (`twice(f)` calling `apply(f, x)` makes
 `apply_…` for whatever `f` was).
+
+Two function values compare with `===`, `!==`, `==` and `!=`, as JavaScript does (change 0221,
+Rule 8.17). Two values are equal when they are one function, whatever names, constants or copies
+hold it:
+
+```ts
+"use typeshade";
+
+type F = (a: f32) => f32;
+
+function f(a: f32): f32 {
+  return a;
+}
+function h(a: f32): f32 {
+  return a;
+}
+const g = f;
+
+@fragment
+export function fs(uv: location<0, vec2>): vec4 {
+  const step: F = uv.x > 0. ? f : h;
+  const same = g === f; // true: one function with two names
+  const other = f === h; // false: two functions, though the bodies are equal
+  return step === f && same && !other ? vec4(1., 0., 0., 1.) : vec4(0., 0., 1., 1.);
+}
+```
+
+A function that a body makes, such as an arrow function inside a function, and a method read from
+an object (`s.m === t.m`), are new or hold their object, so a comparison where both sides may be
+one of them is `TS8002`, not supported yet. So is a static getter, setter or field that hides a
+member of a base class, where the compiler cannot tell which function it gives. Compare with a
+function declared at the top of the file. An optional function follows §76: `g === f` is false where `g` is absent.
 
 `zip(xs, ys, f)` takes the same arguments: an arrow function, typed by the arrays, and what its
 body returns is what one `zip` is handed returns. So do an array's own methods, `xs.map(f)`,
@@ -8672,7 +8704,7 @@ narrows nothing, as a jump's condition does not. **So does an arm of a `?:` that
 an `if`**: its `select` takes a scalar or a vector, so a `?:` that picks a struct, an array, a
 matrix or a vector of doubles is an `if` and an `else` there, and a call in either arm is under
 the condition. A `?:` that picks a scalar or a vector is `select`, which evaluates both arms,
-and narrows nothing. Where a helper that writes or can `discard` stands on the right of `&&` or
+and narrows nothing, unless an arm calls a `@pure` host function (§79): it is then an `if` too. Where a helper that writes or can `discard` stands on the right of `&&` or
 `||`, or in an arm of `?:`, the compiler writes that operand as an `if` of its own (§26); the walk reads it as
 the operator the author wrote, and names it so.
 
@@ -14646,10 +14678,43 @@ takes such a value keeps its flag for the places that ask later: `const o = h.n;
 type of `o` stays the `T` that TypeScript gives. A copy hands on its value alone: after
 `const o = h.n; const p: f32 | undefined = o;`, or as an argument or a field, `p` counts as present. So does the value of `o ?? e`
 where `e` may be absent, unless another `??` or `?.` asks about the result. A read that takes the value alone, such as `h.n + 1.`,
-reads the flag nowhere, and gives a value computed from the zero of the type. An equality reads
+reads the flag nowhere, and gives a value computed from the zero of the type (`TS8083`, below). An equality reads
 the flag of a cleared value beside a literal or an operation. Beside any other value, such as a name or a
 field, it compares the values alone, and an absent value counts as the zero of its type. The other operand of an equality always runs,
 also when the optional is absent. `u ?? d` on a union with an absent state gives the union without that state.
+
+A read that takes a value with no flag, where a call since its last test or assignment may have
+cleared it, is a `TS8083` warning on the read (change 0222, OD-13). The output does not change. After
+`let k: f32 | undefined = 2.; const cl = (): void => { k = undefined; }; cl();`, `return k + 1.` gives:
+`TS8083 The call of "cl" may have cleared the value that "k" holds, and this read takes it as an f32
+with no test. Test it before this read, "if (k !== undefined)", or give the absent case a value,
+"(k ?? 0.)".` JavaScript gives `NaN` there, and the program gives 1.
+
+- The warning covers an operand, a condition, an argument, a result or a store of a plain type, and a
+  member, an element or a method of the value (`h.v.x`). It also covers a copy that is handed on
+  (`"o" copies a value that the call of "cl" may have cleared, …`) and an equality that reads no flag
+  (`h.p === h.q`).
+- The text names a constructor, an accessor or a write in place of the call where that is the cause.
+  It gives only the test for an object, a copy that is handed on, an equality, an element of a list, a
+  shorthand property, and a place that the program writes into or calls a method on. For `h.v?.x === n`
+  it names `h.v?.x` and gives the test `h.v != null`.
+- There is one warning for each value and each call that cleared it, at the first such read. Where
+  calls on two branches may have cleared it, the text names the later one in the source.
+- It is silent after a new test or assignment, where the program asks for the flag, and where the call
+  stores only a literal, a list, the result of an arithmetic or comparison operator or of a builtin, a
+  new object or a plain name. A plain name is a parameter, a `const` or a `let` that the storing function declares once, with
+  a written scalar, vector or matrix type and no `?`, so `const set = (x: f32): void => { k = x; };` clears
+  nothing.
+- A call that clears the value only on a branch that does not run, or that sets it again, is warned
+  too. So is `cl(); set(3.); k + 1.`. A call is followed by its name, so another function of that name
+  in the file, which clears a value of the same name, counts too.
+- Silent, although the value may be absent: a `const` that names a cleared object or array, or an object
+  inside one (`const u = h.v.i; u.z`), a function that nothing instantiates, a copy on
+  the path where a test found it absent, `for…of`
+  and `.length` on a cleared array, a name or a field whose bare name stands in the target of a list
+  assignment in the file, and a closure that reads a `let` which a call outside the closure cleared,
+  where the editor reports TS18048.
+- A file answers for its own reads. A module with an error reports no `TS8083`.
 
 The choice of `h.n ?? d` is a copy, so an index, a later argument or a list callback that may write into
 it (`(h.n ?? d)[f()]`) is refused (`TS8099`), with the test to write. The same holds where a function
@@ -15101,18 +15166,81 @@ called: passing it as a value is not supported yet. A module constant, a module 
 initializer and an `override` default cannot call it.
 
 **What the compiler assumes.** A host function can have an effect, read and write the host's state,
-use a derivative or discard. So each written call runs where it is written, as often as it is
-written and in order: `h(x) + h(x)` calls twice, and a call whose result is not used still runs.
-A read of an `extern<T>` is not merged with a read across a host call, which can write it. A
+use a derivative or discard. So each written call of a function with no mark runs where it is written,
+as often as it is written and in order: `h(x) + h(x)` calls twice, and a call whose result is not used still runs.
+A read of an `extern<T>` is not merged with a read across a call of a host function with no mark,
+which can write it. A
 derivative under a branch is not moved before it when a host call runs between the read and that
 place.
 Write `const q = h(x);` for one call. A call may stand anywhere in a loop condition, as a call of a
 function that writes may (§26): `while (more(p))` and `while (depth(p) > depth(q))` compile, and each
-test makes its calls in order. A call in a loop update is not supported yet: call it at the end of
-the body. A loop that holds a host call does not become a kernel (§65). The host function does not
+test makes its calls in order. A call with no mark in a loop update is not supported yet: call it at
+the end of the body. A loop that holds a host call does not become a kernel (§65). The host function does not
 touch what the module declares. The
 compiler cannot see a derivative inside it, so a call under non-uniform control flow gets no
 diagnostic, and WebGPU refuses the joined text where the function takes one.
+
+**A function that promises it is pure.** Write `@pure` before the declaration (change 0218, Rule
+6.12). `@pure export declare function` and `export @pure declare function` are both read.
+
+```ts
+"use typeshade";
+@pure declare function project(p: vec2, h: f32): vec4;
+
+function place(p: vec2): vec4 {
+  return project(p, sin(p.x));
+}
+
+@fragment
+export function fs(q: location<0, vec2>): vec4 {
+  const a = place(q);
+  return a * sin(q.x);
+}
+```
+
+The body of the GLSL `main` is:
+
+```glsl
+float _cse0 = sin(q.x);
+vec4 a = project(q, _cse0);
+_ret = (a * _cse0);
+```
+
+With the mark you promise that, for one invocation of the shader, the function:
+
+- writes nothing: no variable of the host's text, no buffer, no texture;
+- does not discard, and has no barrier;
+- in a fragment entry, takes no derivative and no texture sample with an implicit level of detail;
+- gives the same value each time it gets the same arguments.
+
+It may read what does not change during the invocation: a uniform of the host's text, a texture of the
+host's text with an explicit level, an input. A function that reads a global which another host
+function writes does not give the same value each time. Do not mark it.
+
+The compiler may then write a call fewer times than you wrote it. It may share the value of two
+equal calls, drop a call whose value nothing uses (a call written as a statement among them), share
+an equal expression or the read of an `extern<T>` across the call, and write a function that calls it
+into its caller. It never runs a call that the program would not run, and never runs it more often
+than the program does, the calls of a function of the file that reaches it among them. So a call in
+one branch, or in a loop that can run zero times, stays there; one call before an `if` may stand for
+an equal call in each of its arms. The compiler does not promise to move a marked call out of a loop:
+for one call, write `const q = project(…);` before the loop.
+
+Because a marked call does not run in an arm that is not taken, a `?:` or a `select()` with such a
+call in an arm is a branch. A derivative or an implicit-LOD sample in the other arm is computed before it,
+where the compiler can, as under an `if`; where it cannot, it is `TS8052`.
+
+A marked call may stand in a loop update, and so may a call of a function of the file that reaches
+marked calls only. It runs after each iteration, also one that `continue` ends, and not when `break`,
+`return` or `discard` ends the loop.
+
+**The risk.** A wrong mark gives a wrong picture with no diagnostic: the compiler cannot read the
+host's text. The mark changes nothing in `reflect().requires`.
+
+`@pure` stands on a `declare function` only. It is refused with `TS8028` on a function with a body, on
+an entry, a binding, an `extern<T>`, an interface, a class, a class member and a type, with an argument
+(`@pure()`), written twice, and on a `void` result. A stage attribute beside it is `TS8020`. Two files
+that declare one function must both write the mark or both leave it out.
 
 **Refused at the declaration.** Each of these has its own sentence: an optional parameter, a
 default, a rest parameter, a type parameter, a second signature, a `declare` inside a `namespace`,
@@ -15156,8 +15284,10 @@ configuration is data and holds no function.
   typed `never` in a function with no annotation: to use an array member of one, annotate it, as in
   `(v: number[]) => v.length`. The result of
   a `void` function is ignored. An error that the function throws reaches the caller.
-- Each call runs where it is written, in order, once, as on the GPU. So a function that returns
-  another value at each call shows each of them.
+- Each call of a function with no mark runs where it is written, in order, once, as on the GPU. So a
+  function that returns another value at each call shows each of them. The number of times a marked
+  function runs is not part of the contract; it is never more than the number of times the program
+  runs the call.
 - A missing implementation is no diagnostic. A run of a function that can reach the symbol throws
   before its first statement: `Cannot evaluate "vs": it uses "hostProject", which the host
   supplies. Pass an implementation: compile(source, { externs: { hostProject: (p, height) => … } }).`

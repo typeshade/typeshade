@@ -7,9 +7,8 @@ import { buildGlCompute } from '../../core/passes/gl-compute.js';
 import { isPortableComputeEntry } from '../../core/passes/portable-kernel.js';
 import { determinismReport, type DeterminismEntry } from '../../core/passes/determinism.js';
 import { compileTsProgram } from './source-file.js';
-import { dropLostWritesOnError } from './lost-writes.js';
 import { giveHostNamesToDiagnostics } from './source-file/give-host-names.js';
-import { backendDiagnostic } from './diagnostic.js';
+import { backendDiagnostic, dropWarningsBesideErrors } from './diagnostic.js';
 import { evalEntry } from './eval-entry.js';
 import { externPartOf } from './host-functions/registry.js';
 import { bindExterns, type HostImplementations } from '../../core/host-externs.js';
@@ -351,7 +350,7 @@ function compileReady(source: string, options: CompileOptions): CompileResult {
     }
   }
 
-  dropLostWritesOnError(diagnostics);
+  dropWarningsBesideErrors(diagnostics);
   giveHostNamesToDiagnostics(diagnostics, sourceFile.fileName, hostName);
   return {
     diagnostics,

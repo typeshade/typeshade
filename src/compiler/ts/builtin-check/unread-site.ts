@@ -77,9 +77,13 @@ export function unreadDecoratorSite(node: Node): AttributeSite | undefined {
   return undefined;
 }
 
+const isDeclared = (fn: Node): boolean =>
+  isFunctionDeclaration(fn) &&
+  (fn.modifiers?.some((m) => m.kind === SyntaxKind.DeclareKeyword) ?? false);
+
 function implementationOf(fn: FunctionDeclaration): FunctionDeclaration | undefined {
   if (fn.body !== undefined || fn.name === undefined) return undefined;
-  if (fn.modifiers?.some((m) => m.kind === SyntaxKind.DeclareKeyword)) return undefined;
+  if (isDeclared(fn)) return undefined;
   const statements = (fn.parent as SourceFile | ModuleBlock).statements;
   return statements.find(
     (s): s is FunctionDeclaration =>
@@ -112,10 +116,13 @@ export function unreadDecoratorRefusal(
   const message =
     name === undefined
       ? `"${d.getText(sourceFile)}" is not applied: ${site} takes no decorator. Remove it.`
-      : name === 'std140'
-        ? STD140_NOT_APPLIED
-        : ATTRIBUTE_NAMES.includes(name)
-          ? misplacedAttribute(name, site, implementationSite(d))
-          : (wgslAttributeSentence(name, site) ?? unknownAttribute(name));
+      : name === 'pure' && site === 'a local function' && isDeclared(d.parent)
+        ? '"@pure" marks a host function, and a host function is declared at the top level of ' +
+          'the file: move the declaration there.'
+        : name === 'std140'
+          ? STD140_NOT_APPLIED
+          : ATTRIBUTE_NAMES.includes(name)
+            ? misplacedAttribute(name, site, implementationSite(d))
+            : (wgslAttributeSentence(name, site) ?? unknownAttribute(name));
   return makeDiagnostic(sourceFile, d, message, TS_CODES.ATTRIBUTE_NAME);
 }

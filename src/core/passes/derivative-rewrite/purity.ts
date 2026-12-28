@@ -6,7 +6,7 @@ import { isAtomicIntrinsic, SUBGROUP_INTRINSICS } from '../../intrinsics.js';
 import { isBuiltinCall } from '../../builtin-ids.js';
 import { argAccess } from '../access.js';
 import { EFFECTFUL_INTRINSICS, SYNC_WRITE, fnReads, fnWrites } from '../effects.js';
-import { reachesHost } from '../effects/host-state.js';
+import { reachesHost } from '../host-calls.js';
 import { Refusal, refuse, type DerivativeRewriteReason } from './refusal.js';
 import type { Call, ModuleFacts, Needs } from './types.js';
 import { blocksOf, walkExprs } from './walk.js';

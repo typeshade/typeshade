@@ -189,6 +189,17 @@ function categoryOf(category: DiagnosticCategory): TsCompilerDiagnostic['categor
   }
 }
 
+const ONLY_WITHOUT_ERRORS: ReadonlySet<string | undefined> = new Set([
+  TS_CODES.MODULE_VAR_WRITE_LOST,
+  TS_CODES.CLEARED_VALUE_READ,
+]);
+
+export function dropWarningsBesideErrors(diagnostics: TsCompilerDiagnostic[]): void {
+  if (!diagnostics.some((d) => d.category === 'error')) return;
+  const kept = diagnostics.filter((d) => !ONLY_WITHOUT_ERRORS.has(d.code));
+  diagnostics.splice(0, diagnostics.length, ...kept);
+}
+
 export function dropRepeatedDiagnostics(diagnostics: TsCompilerDiagnostic[]): void {
   const seen = new Set<string>();
   let kept = 0;

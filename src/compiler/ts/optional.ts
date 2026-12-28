@@ -29,6 +29,8 @@ export {
   notOf,
   optionalHolding,
   withoutItsState,
+  goesWithItsFlag,
+  noteItsFlagIsRead,
 } from './optional/values.js';
 export type { StructLookup } from './optional/values.js';
 export {
