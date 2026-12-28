@@ -24,7 +24,7 @@ import { targetRoot } from '../opt/expr-utils/roots.js';
 import { isWorkgroupUniformCall } from './workgroup-uniform-call.js';
 import { joinExit, afterLoop, writesIn, pickedBySelect } from './flow.js';
 import { isBuiltinCall } from '../../builtin-ids.js';
-import { choosesArmLate, hostCallersOf } from '../host-calls.js';
+import { choosesArmLate, type HostCallers } from '../host-calls.js';
 
 export function walkFunction(
   m: ModuleDecl,
@@ -32,13 +32,13 @@ export function walkFunction(
   start: Known | undefined,
   paramAt: ReadonlyMap<string, Known>,
   retDeps: ReturnDeps,
+  callers: HostCallers,
   source: UniformitySource,
   found: UniformityViolation[],
   record: (callee: string, at: Known, args: readonly Known[]) => void,
   observe?: UniformityObservation,
 ): void {
   const cx: Cx = { m, f, paramAt, retDeps, source };
-  const callers = hostCallersOf(m);
   const note = <K>(into: Map<K, Uniformity>, key: K, at: Uniformity): void => {
     const prior = into.get(key);
     into.set(key, prior === undefined ? at : join(prior, at));

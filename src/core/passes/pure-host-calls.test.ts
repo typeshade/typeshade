@@ -321,6 +321,13 @@ const CONDITIONAL: readonly (readonly [string, (call: string) => string])[] = [
   return vec4(r);`,
   ],
   [
+    'a return in a branch before two equal calls',
+    (c) => `if (q.x > 0.) { return vec4(${c}); }
+  const a = ${c} * 2.;
+  const b = ${c} * q.x;
+  return vec4(a, b, a, b);`,
+  ],
+  [
     'after a discard',
     (c) => `if (q.x > 0.) { discard; }
   return vec4(${c} + ${c});`,
@@ -676,6 +683,49 @@ describe('a marked call beside a derivative keeps both where they belong (change
     ],
   ])('keeps TS8052 for a derivative of the call %s', (_what, line, decls) => {
     bothRefuse(fragment(`${line}\n  return vec4(t);`, decls), 'TS8052', UNREACHED);
+  });
+
+  const BIG = `declare const k: uniform<f32>;
+interface Big { m: array<f32, 8>; k: f32 }
+function rdB(s: Big): f32 { let t = 0.; for (let i = 0; i < 8; i++) { t += s.m[i]; } return t; }`;
+
+  const picks = (value: string): string =>
+    `function pickW(s: Big, c: f32): f32 { s.m[1] = 1.; return ${value}; }`;
+
+  const UNDER_Q =
+    'dpdx() is reached under "q" (a fragment input at @location(0)), which WGSL\'s ' +
+    'derivative_uniformity rule refuses: it differences neighbouring invocations, and one that ' +
+    'did not run has no value to difference against. The compiler could not compute it before ' +
+    'the branch: its operand depends on a value the compiler cannot recompute there. Compute ' +
+    'the value it differences before the branch, call dpdx() there, and use the result inside.';
+
+  it.each([
+    ['the call in the other arm', picks('c > 0. ? rdB(s) : h(c)'), 'pickW'],
+    ['the call around the object', picks('c > 0. ? h(rdB(s)) : 1.'), 'pickW'],
+    ['a vector choice', picks('(c > 0. ? vec2(rdB(s)) : vec2(h(c))).x'), 'pickW'],
+    [
+      'a helper of the helper',
+      `${picks('c > 0. ? rdB(s) : h(c)')}
+function outer(s: Big, c: f32): f32 { s.m[2] = 1.; return pickW(s, c) + s.m[2]; }`,
+      'outer',
+    ],
+  ])('reads the branch inside a called function too: %s', (_what, helpers, callee) => {
+    bothRefuse(
+      fragment(
+        `  let s: Big = { m: [k, 0., 0., 0., 0., 0., 0., 0.], k: 1. };
+  const r = ${callee}(s, q.x);
+  let z = 0.;
+  if (s.m[0] > 0.) { z = dpdx(h(q.x)); }
+  return vec4(r, z, 0., 1.);`,
+        `${BIG}\n${helpers}`,
+      ),
+      'TS8052',
+      UNDER_Q,
+    );
+  });
+
+  it('reads an authored select() with the call in an arm as a branch', () => {
+    bothRefuse(fragment('return vec4(select(dpdx(h(q.x)), 1., q.x > 0.));'), 'TS8052', UNREACHED);
   });
 
   it('keeps the operator for a conditional with no marked call beside a derivative', () => {

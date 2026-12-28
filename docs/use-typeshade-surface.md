@@ -15125,8 +15125,8 @@ one branch, or in a loop that can run zero times, stays there; one call before a
 an equal call in each of its arms. The compiler does not promise to move a marked call out of a loop:
 for one call, write `const q = project(…);` before the loop.
 
-Because a marked call does not run in the arm of a `?:` that is not taken, a `?:` with such a call in
-an arm is a branch. A derivative or an implicit-LOD sample in the other arm is computed before it,
+Because a marked call does not run in an arm that is not taken, a `?:` or a `select()` with such a
+call in an arm is a branch. A derivative or an implicit-LOD sample in the other arm is computed before it,
 where the compiler can, as under an `if`; where it cannot, it is `TS8052`.
 
 A marked call may stand in a loop update, and so may a call of a function of the file that reaches
