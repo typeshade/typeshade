@@ -1,37 +1,29 @@
-import type { Node, Statement } from 'typescript/ast';
+import type { ModuleDeclaration, Node } from 'typescript/ast';
 import {
   isClassDeclaration,
   isEnumDeclaration,
-  isFunctionDeclaration,
   isFunctionExpression,
-  isInterfaceDeclaration,
-  isModuleBlock,
   isModuleDeclaration,
   isSourceFile,
-  isTypeAliasDeclaration,
 } from 'typescript/ast/is';
+import { functionBeside, holdsValues } from '../../declared-name.js';
+import { isModule } from '../../type-map/builtin-declarations.js';
+import { joinsFiles } from '../../written-context.js';
 
-function holdsAValue(statement: Statement): boolean {
-  if (isInterfaceDeclaration(statement) || isTypeAliasDeclaration(statement)) return false;
-  if (!isModuleDeclaration(statement)) return true;
-  const { body } = statement;
-  if (body === undefined) return false;
-  if (isModuleBlock(body)) return body.statements.some(holdsAValue);
-  return !isModuleDeclaration(body) || holdsAValue(body);
+function canMergeIntoALibraryFunction(namespace: ModuleDeclaration): boolean {
+  const home = namespace.parent;
+  return isSourceFile(home) && !isModule(home) && !joinsFiles(home);
 }
 
-function mergesIntoAFunction(declared: Node, name: string): boolean {
-  const home = declared.parent;
-  return (
-    (isSourceFile(home) || isModuleBlock(home)) &&
-    home.statements.some((st) => isFunctionDeclaration(st) && st.name?.text === name)
-  );
-}
-
-export function declaresNoFunction(declared: Node | undefined, name: string): boolean {
+export function declaresNoFunction(declared: Node | undefined): boolean {
   if (declared === undefined) return false;
-  if (isModuleDeclaration(declared))
-    return holdsAValue(declared) && !mergesIntoAFunction(declared, name);
+  if (isModuleDeclaration(declared)) {
+    return (
+      holdsValues(declared) &&
+      !canMergeIntoALibraryFunction(declared) &&
+      functionBeside(declared) === undefined
+    );
+  }
   return (
     isFunctionExpression(declared) || isClassDeclaration(declared) || isEnumDeclaration(declared)
   );

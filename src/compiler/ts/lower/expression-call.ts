@@ -378,7 +378,7 @@ export function lowerCall(
       if (leading === undefined) return undefined;
       return lowerUserCall(node, local, sourceFile, scope, diagnostics, { leading, shown: name });
     }
-    if (declaresNoFunction(declared, name)) {
+    if (declaresNoFunction(declared)) {
       refuseUnknownFunction(node, callee, sourceFile, scope, diagnostics);
       return undefined;
     }

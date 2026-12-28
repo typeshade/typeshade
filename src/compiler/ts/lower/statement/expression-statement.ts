@@ -96,7 +96,7 @@ export function lowerExpressionAsStatement(
       isIdentifier(expr.expression) &&
       isBarrierIntrinsic(expr.expression.text) &&
       scope.resolveCallee(expr.expression.text) === undefined &&
-      !declaresNoFunction(variableRead(expr.expression), expr.expression.text)
+      !declaresNoFunction(variableRead(expr.expression))
     ) {
       const barrier = lowerBarrierStatement(
         expr.expression.text,

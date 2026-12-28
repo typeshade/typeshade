@@ -40,12 +40,13 @@ export const calleeScopes = (callee: Node): NameScopes => [
 
 export function unknownFunctionSentence(callee: Identifier): string {
   const what = notAValueSentence(callee, callee.getSourceFile());
-  if (typeof what === 'string') return what;
+  if (typeof what === 'string' && declarationOf(callee) !== undefined) return what;
   if (callee.text === 'discard') {
     return `"discard" is a statement, not a function. Write it without the parentheses: "discard;".`;
   }
   const predicate = numberPredicateSentence(callee.text);
   if (predicate !== undefined) return predicate;
+  if (typeof what === 'string') return what;
   const library =
     declarationOf(callee) === undefined ? libraryNameSentence(callee.text, 'callee') : undefined;
   if (library !== undefined) return library;
