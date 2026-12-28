@@ -248,6 +248,16 @@ describe('TS8083 counts a store that may be absent, whatever its value is', () =
       ]);
     });
 
+  it('another function of the same name, since the walk goes by name', () => {
+    const other =
+      'function other(): f32 { let k: f32 | undefined = 2.; const s2 = (): void => { k = undefined; }; s2(); return k ?? 1.; }\n';
+    const source = program('const s2 = (): void => { k = 3.; }; s2(); return k + 1.;');
+    expect(warningsOf(source)).toEqual([]);
+    expect(warningsOf(source + other)).toEqual([
+      text('k', 'an f32', '(k ?? 0.)', 'The call of "s2"'),
+    ]);
+  });
+
   it('a setter before the call that clears', () => {
     expect(warningsOf(program('set(3.); cl(); return k + 1.;'))).toEqual([text('k')]);
     expect(warningsOf(program('cl(); set(3.); return k + 1.;'))).toEqual([text('k')]);

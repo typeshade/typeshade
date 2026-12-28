@@ -1,7 +1,7 @@
 ---
 id: '0222'
 title: A warning tells an author that a call may have cleared the optional value that a read takes
-status: accepted
+status: implemented
 rules: []
 surface:
   - 76
@@ -24,7 +24,7 @@ downstream:
 
 | Field                         | Value                                                                                                                                                                                              |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal `0222`, status `accepted`.                                                                                                                                                                |
+| Identity and status           | Proposal `0222`, status `implemented`.                                                                                                                                                             |
 | Date and attribution          | Authored 2026-12-28 (UTC, the session's date) by a Claude agent on the orchestrating session's brief. The decision is the owner's (Owner's decisions, below). The rules of detail are the agent's. |
 | Applicability / Effectivity   | `src/compiler/ts/`, so `compile()`, the language service and `typeshade check`. All targets: the emitted text does not change. The release version is unassigned.                                  |
 | Review baseline               | `main` at `acba4a2a`.                                                                                                                                                                              |
@@ -399,8 +399,32 @@ had no further review.
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the implementing commits, the delivered
-configuration and the results of the validation listed under "Draft impact estimate".
+The accepted revision is the one of the merge commit `29df58f5` (#3310). Pull request
+[#3315](https://github.com/typeshade/typeshade/pull/3315) implements it. Its first commit
+(`2fcbeaad`) moves the jump targets out of `narrowing.ts`, with no change of behaviour. Its body
+lists the checks that ran, the reviews and what did not run.
+
+Observed on 2026-12-28, against `29df58f5`:
+
+- The matrix gives the counts above: 50 wrong and 100 right programs are warned, and 2 wrong ones
+  are silent. The WGSL and GLSL text of all 336 programs is that of `29df58f5`.
+- The 242 `*.shade.ts` files get 0 warnings, and their WGSL and GLSL text is that of `29df58f5`.
+- `src/compiler/ts/lower/optional-values/cleared-read-warning.test.ts` pins each warned and each
+  silent form, the text, and the same warnings at the same place in both halves, also in a file that
+  imports another.
+
+Deviations:
+
+- Closed. The text gives only the test in a fourth case: a place that the program writes into, or
+  calls a method on (`w.d.x = 3.`). `(w.d ?? vec2()).x = 3.` does not compile.
+- Closed. A closure that reads a `let` stays silent also when it is written after the call. The
+  editor reports TS18048 on each such read, as for a closure written before the call.
+- Closed. One more false warning was found. The walk of #3277 follows a call by its name, so another
+  function of that name in the file, which clears a value of the same name, counts too.
+- Closed. Where the text of the call or of the write is longer than 40 characters or has more than one
+  line, the subject names the line: `The write on line 6`.
+
+Pending: the two entries of `downstream`.
 
 ## What it owes downstream
 

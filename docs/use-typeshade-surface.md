@@ -14642,10 +14642,11 @@ with no test. Test it before this read, "if (k !== undefined)", or give the abse
   a written scalar, vector or matrix type, so `const set = (x: f32): void => { k = x; };` clears
   nothing.
 - A call that clears the value only on a branch that does not run, or that sets it again, is warned
-  too. So is `cl(); set(3.); k + 1.`.
+  too. So is `cl(); set(3.); k + 1.`. A call is followed by its name, so another function of that name
+  in the file, which clears a value of the same name, counts too.
 - Silent, although the value may be absent: a member of a `const` that names a cleared object, `for…of`
   and `.length` on a cleared array, a name or a field whose bare name stands in the target of a list
-  assignment in the file, and a closure that is written before the call.
+  assignment in the file, and a closure that reads a `let`, where the editor reports TS18048.
 - A file answers for its own reads. A module with an error reports no `TS8083`.
 
 The choice of `h.n ?? d` is a copy, so an index, a later argument or a list callback that may write into
