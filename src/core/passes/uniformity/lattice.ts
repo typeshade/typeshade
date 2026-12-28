@@ -22,7 +22,9 @@ export function firstWidest(a: Known | undefined, b: Known | undefined): Known |
 }
 
 export function under(outer: Known, inner: Known): Known {
-  return inner.at !== 'uniform' && rank(inner.at) >= rank(outer.at) ? inner : outer;
+  const isInner = inner.at !== 'uniform' && rank(inner.at) >= rank(outer.at);
+  const { at, why, via } = isInner ? inner : outer;
+  return { at, why, via };
 }
 
 export function sameEnv(a: Env, b: Env): boolean {

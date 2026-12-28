@@ -51,6 +51,10 @@ const SHAPES: readonly (readonly [string, (c: string) => string])[] = [
     (c) => `for (let i = 0; i < 4; i++) { ${early(c)} }\n${late}\n${last}`,
   ],
   [
+    'a loop with a non-uniform return after the unknown one',
+    (c) => `${early(c)}\nfor (let i = 0; i < 4; i++) { ${late} }\n${last}`,
+  ],
+  [
     'a sample with an implicit level',
     (c) => `${early(c)}\n${late}\nreturn textureSample(t, sm, q);`,
   ],
@@ -129,5 +133,65 @@ describe('a return under an unknown value does not hide a later non-uniform one'
       'TS8052',
       reached('workgroupBarrier', 'under', OUT),
     );
+  });
+
+  it('names the inner one of two branches on non-uniform values', () => {
+    bothRefuse(
+      compute('if (lid.y > 0) { if (lid.x > 0) { workgroupBarrier(); } }'),
+      'TS8052',
+      reached('workgroupBarrier', 'under', OUT),
+    );
+  });
+
+  it.each([
+    ['an else', 'if (g > 1.) { } else { workgroupBarrier(); }'],
+    ['a case', 'switch (i32(g)) { case 0: { workgroupBarrier(); break; } default: { break; } }'],
+  ])('refuses a barrier in %s after a non-uniform return', (_, inner) => {
+    bothRefuse(
+      compute(`if (lid.x > 0) { return; }\n${inner}`),
+      'TS8052',
+      reached('workgroupBarrier', 'after a return taken under', ABOVE),
+    );
+  });
+});
+
+describe('a switch or an if after an earlier break reads the values of its own place', () => {
+  it.each([
+    [
+      'a switch in a loop',
+      `for (let i = 0; i < 4; i++) {
+         let x = lid.x;
+         if (g > 5.) { break; }
+         x = 0;
+         switch (i32(g)) { case 0: { break; } default: { break; } }
+         if (x > 0) { workgroupBarrier(); }
+       }`,
+    ],
+    [
+      'a switch in a case',
+      `let x = lid.x;
+       switch (i32(g)) {
+         case 0: {
+           if (g > 5.) { break; }
+           x = 0;
+           switch (i32(g)) { case 1: { break; } default: { break; } }
+           if (x > 0) { workgroupBarrier(); }
+           break;
+         }
+         default: { break; }
+       }`,
+    ],
+    [
+      'an if in a loop',
+      `for (let i = 0; i < 4; i++) {
+         let x = lid.x;
+         if (g > 5.) { break; }
+         x = 0;
+         if (g > 1.) { x = 0; } else { x = 0; }
+         if (x > 0) { workgroupBarrier(); }
+       }`,
+    ],
+  ])('takes a barrier under a local that %s left uniform', (_, body) => {
+    bothTake(compute(body));
   });
 });
