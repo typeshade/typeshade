@@ -249,8 +249,8 @@ function written(
   collect(lead);
   const expr = (e: Expr): Expr => {
     const x = withRenamedTemps(mapChildren(e, expr), locals);
-    if (x.op === 'param' && subst.has(x.name)) return subst.get(x.name)!;
     if (x.op === 'varref' && locals.has(x.name)) return { ...x, name: locals.get(x.name)! };
+    if (x.op === 'param' || x.op === 'varref') return subst.get(x.name) ?? x;
     return x;
   };
   const at = KERNEL_LOOPS.has(fn) ? call.span : undefined;
