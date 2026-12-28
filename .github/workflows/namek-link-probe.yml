@@ -1,0 +1,29 @@
+name: namek link probe (temporary)
+
+on:
+  push:
+    branches: [claude/zealous-brown-u76r1l]
+    paths: ['experiments/namek-link/**', '.github/workflows/namek-link-probe.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  link:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: node ./node_modules/playwright/cli.js install chromium
+      - run: node --import ./scripts/node/register.mjs experiments/namek-link/emit.ts variants.json
+      - run: node --import ./scripts/node/register.mjs experiments/namek-link/link.ts variants.json link.json
