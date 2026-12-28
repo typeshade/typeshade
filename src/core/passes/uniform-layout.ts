@@ -10,6 +10,7 @@
 
 import type { BindingDecl, Expr, ModuleDecl, Stmt, StructDecl } from '../ir/nodes.js';
 import { arrayT, structT, typeKey, type ShaderType } from '../ir/types.js';
+import { typeKeyText } from '../ir/type-name-text.js';
 import { eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { UnsupportedFeatureError } from '../backend.js';
 import { typeLayout } from '../reflect/layout.js';
@@ -78,7 +79,7 @@ function makeLayout(
 }
 
 const wrapperName = (elem: ShaderType): string =>
-  `_Pad16_${typeKey(elem).replace(/[^A-Za-z0-9]/g, '_')}`;
+  `_Pad16_${typeKeyText(typeKey(elem)).replace(/[^A-Za-z0-9]/g, '_')}`;
 
 // Why: a texture or sampler binding carries `space: 'uniform'` too, because it has no address
 // space of its own. Only the type check separates it from a buffer binding.

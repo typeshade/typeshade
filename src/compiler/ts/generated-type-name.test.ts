@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../../testing/both-halves.js';
+import { compile } from './compile.js';
 import { agreesWithTypeScript } from '../../testing/typescript-value.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { f32T, i32T, typeKey, vec2fT } from '../../core/ir/types.js';
@@ -143,6 +144,31 @@ describe('classes whose names join to one text are told apart, in both halves', 
         'if (typeof h.b !== "number") { r += h.b[0] === undefined ? 10. : 20.; } return r;',
       'class H { a: array<f32 | null, 2> | f32 = 1.; b: array<f32 | undefined, 2> | f32 = 1.; }\n',
     );
+  });
+
+  it('members of one union that differ in null and undefined, which no test tells apart', () => {
+    const arrays = 'array<f32 | null, 2> | array<f32 | undefined, 2> | f32';
+    bothTake(
+      `"use typeshade";\nclass H { b: ${arrays} = 1.; }\nexport function f(): f32 { const h = new H(); return 1.; }\n`,
+    );
+    const { wgsl } = compile(
+      `"use typeshade";\nclass H { b: ${arrays} = 1.; }\n@fragment export function fs(uv: location<0, vec2>): location<0, vec4> { ` +
+        'const h = new H(); if (uv.x > 0.) { const xs: array<f32 | null, 2> = [null, uv.y]; h.b = xs; } ' +
+        'return vec4(typeof h.b === "number" ? h.b : 0.); }\n',
+    );
+    expect(wgsl).toMatch(/m0: array<_opt\w*, 2>,\s+m1: array<_opt\w*, 2>,\s+m2: f32,/);
+    expect(wgsl).toMatch(/_union_\w+\(0u, /);
+  });
+
+  it('uniform arrays of two classes named in Hangul, each with a wrapper of its own', () => {
+    const source =
+      '"use typeshade";\nclass 가 { x: f32; }\nclass 나 { x: f32; y: f32; }\n' +
+      'class P { l: array<가, 4>; }\nclass Q { l: array<나, 4>; }\n' +
+      'declare const a: uniform<P>;\ndeclare const b: uniform<Q>;\n' +
+      '@fragment export function fs(): location<0, vec4> { return vec4(a.l[1].x + b.l[1].y); }\n';
+    bothTake(source);
+    const held = [...compile(source).wgsl.matchAll(/@size\(16\) v: (.),/g)].map((m) => m[1]);
+    expect(held).toEqual(['가', '나']);
   });
 
   it('a file read after another one that has the other union', () => {
