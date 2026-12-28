@@ -600,6 +600,9 @@ export function pushLocalName(a: array<f32>, out: array<f32>): void {
 }
 `;
 const KERNEL_NAMES_WGSL_ONLY: ReadonlySet<string> = new Set([
+  'foldedByWriter',
+  'testedByWriter',
+  'foundByWriter',
   'pushLocalName',
   ...KERNEL_COLLECTION_CLOSURES,
 ]);

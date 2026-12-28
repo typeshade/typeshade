@@ -5,13 +5,13 @@ export const KERNEL_CALLBACK_WRITE_SOURCE = `"use typeshade";
 export function stored(a: array<f32>, out: array<f32>): void {
   a.forEach((v, i) => { v = v * 2.; out[i] = v; });
 }
-export function folded(a: array<f32>): f32 {
+export function foldedByWriter(a: array<f32>): f32 {
   return a.reduce((p: f32, v: f32): f32 => { v = v * 2.; return p + v; }, 0.);
 }
-export function tested(a: array<f32>): bool {
+export function testedByWriter(a: array<f32>): bool {
   return a.some((v) => { v += 1.; return v > 3.; });
 }
-export function found(a: array<f32>): i32 {
+export function foundByWriter(a: array<f32>): i32 {
   return a.findIndex((v) => { v += 1.; return v > 3.; });
 }
 export function nested(a: array<f32>, out: array<f32>): void {
