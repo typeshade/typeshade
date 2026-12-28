@@ -1,8 +1,8 @@
 import type { Stmt } from '../../ir/nodes.js';
 import { eachStmtExpr } from '../../ir/visit.js';
 import type { ShaderType } from '../../ir/types.js';
-import type { Via, Exit } from './types.js';
-import { degrade, mergeEnv } from './lattice.js';
+import type { Via, Exit, Flow } from './types.js';
+import { degrade, mergeEnv, firstWidest } from './lattice.js';
 
 export function joinExit(a: Exit | undefined, b: Exit | undefined): Exit | undefined {
   if (a === undefined || b === undefined) return a ?? b;
@@ -26,4 +26,23 @@ export function writesIn(stmts: readonly Stmt[]): number {
 
 export function pickedBySelect(t: ShaderType): boolean {
   return t.kind === 'scalar' || t.kind === 'vec' || t.kind === 'f64';
+}
+
+export function rejoin(after: Flow, arm: Flow): Flow {
+  const broke = joinExit(after.broke, arm.broke);
+  const continued = joinExit(after.continued, arm.continued);
+  const diverged = firstWidest(after.diverged, arm.diverged);
+  const { at, why, via } = degrade(
+    degrade({ at: after.at, why: after.why, via: after.via }, arm.broke?.at),
+    arm.continued?.at,
+  );
+  return {
+    ...after,
+    at,
+    why,
+    diverged,
+    ...(via === undefined ? {} : { via }),
+    ...(broke === undefined ? {} : { broke }),
+    ...(continued === undefined ? {} : { continued }),
+  };
 }

@@ -8686,7 +8686,9 @@ to add to the gate.
 Three of those rows decide as much as the first. **The filter is the derivative rule's**: a
 barrier's requirement is not `derivative_uniformity` and is not filterable, so no filter lifts
 it, and no rewrite applies to it either. **A `return` under a non-uniform condition makes
-everything after it non-uniform** — those invocations are gone. **A `discard` does not**: the
+everything after it non-uniform** — those invocations are gone. That
+also holds after an earlier `return` under a condition that the walk cannot classify, such as a
+host function's result. **A `discard` does not**: the
 invocation is demoted to a helper rather than ended, so it goes on contributing the neighbour a
 derivative differences against, which is why `discard` beside `fwidth` is the ordinary
 antialiased-cutout idiom and `examples/gallery/cutout/cutout.shade.ts` compiles.
