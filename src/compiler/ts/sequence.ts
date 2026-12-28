@@ -5,7 +5,13 @@ import type { OnePlace } from './sequence/given-back.js';
 import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';
 import { runWithNext, stripMoved, unitOf } from './sequence/moved.js';
 import { stripOrigins } from './function-values/identity/origin.js';
-import { argumentsOf, type Child } from './sequence/arguments.js';
+import {
+  argumentsOf,
+  holdsAnOldObject,
+  indexParts,
+  refuseReplacedWork,
+  type Child,
+} from './sequence/arguments.js';
 import { afterItsOperands, heldAcross, runMoved, waitForMoved } from './sequence/run-moved.js';
 import { runRemaining } from './sequence/run-remaining.js';
 import { lanesAfter, type Lane } from './sequence/lanes.js';
@@ -148,6 +154,7 @@ function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
       runMoved([e.name], out, fn);
       return e;
     case 'call': {
+      refuseReplacedWork(e, fn);
       const args = seqList(argumentsOf(e, fn), out, fn);
       const call: Call = same(args, e.args) ? e : { ...e, args };
       if (whole || writesOf(e, fn).size === 0) return call;
@@ -173,13 +180,13 @@ function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
       return same(args, e.args) ? e : { ...e, args };
     }
     case 'member': {
-      if (isPlace(e)) return seqPlace(e, out, fn, NONE);
+      if (isPlace(e) && !holdsAnOldObject(e, fn)) return seqPlace(e, out, fn, NONE);
       const [base] = seqList([{ expr: e.base }], out, fn);
       return base === e.base ? e : { ...e, base: base! };
     }
     case 'index': {
-      if (isPlace(e)) return seqPlace(e, out, fn, NONE);
-      const [base, idx] = seqList([{ expr: e.base }, { expr: e.idx }], out, fn);
+      if (isPlace(e) && !holdsAnOldObject(e, fn)) return seqPlace(e, out, fn, NONE);
+      const [base, idx] = seqList(indexParts(e, fn), out, fn);
       return base === e.base && idx === e.idx ? e : { ...e, base: base!, idx: idx! };
     }
     case 'logical': {

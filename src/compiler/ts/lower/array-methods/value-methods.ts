@@ -12,6 +12,7 @@ import { widenToDouble } from '../../widen-to-double.js';
 import { spanOf } from '../../span.js';
 import { searchElementRefusal, sharedFillRefusal } from './value-refusals.js';
 import { push } from './push.js';
+import { workingOn } from '../../sequence/moved.js';
 import { refuseSearchReadings } from './search-readings.js';
 import { pathRoot, rebase, pathKey } from './capture-path.js';
 import { I32_MAX, KERNEL_LOOPS } from './loop-limits.js';
@@ -312,7 +313,7 @@ export function lowerValueMethod(
   );
   if (built === undefined) return undefined;
   if (kernelArray) KERNEL_LOOPS.add(built);
-  return {
+  const call: Expr = {
     op: 'call',
     type: built.ret,
     fn: built.name,
@@ -324,4 +325,5 @@ export function lowerValueMethod(
     declRef: built,
     span: spanOf(sourceFile, node),
   };
+  return arrayParam === undefined ? workingOn(call, recv) : call;
 }

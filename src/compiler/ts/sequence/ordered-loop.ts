@@ -1,9 +1,11 @@
-import type { Stmt } from '../../../core/ir/nodes.js';
+import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { cloneIr } from '../context.js';
 import { countingLoop, withStep } from './step-in-body.js';
 import { choosesLateCall } from './late-step.js';
 import { refuseHostInUpdate, testedInOrder } from './loop-condition.js';
-import { fresh } from './names.js';
+import { bind, fresh } from './names.js';
+import { walkedList } from './arguments.js';
+import { mapStmtExpr } from '../../../core/ir/visit.js';
 import { acts, pendingIn, pendingInAll } from './pending.js';
 import { runMoved } from './run-moved.js';
 import type { Fn } from './writes.js';
@@ -17,12 +19,22 @@ function stepOf(update: Stmt, fn: Fn): Stmt[] {
   return out;
 }
 
+function overAnOldList(loop: For, out: Stmt[], fn: Fn): For {
+  const list = walkedList(loop, loop.body, fn);
+  if (list === undefined) return loop;
+  const kept = bind(list, out, fn);
+  const [first, ...rest] = loop.body;
+  const element = (e: Expr): Expr => (e.op === 'index' ? { ...e, base: kept } : e);
+  return { ...loop, body: [mapStmtExpr(first!, element), ...rest] };
+}
+
 export function seqLoop(
-  s: For,
+  written: For,
   seqBody: (body: readonly Stmt[]) => readonly Stmt[],
   out: Stmt[],
   fn: Fn,
 ): void {
+  const s = overAnOldList(written, out, fn);
   runMoved([...pendingIn(s.cond, fn), ...pendingInAll([s.update, ...s.body], fn)], out, fn);
   const pre: Stmt[] = [];
   fn.runStatement(s.init, pre);

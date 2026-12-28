@@ -10,6 +10,8 @@ const HELD = '__heldForOrder';
 const LIVE = '__readAtCall';
 const ABSENT = '__absentReceiver';
 const CHOICE = '__onReceiver';
+const WALKS = '__walks';
+const WORKS_ON = '__worksOn';
 
 interface Marks {
   [INTO]?: string;
@@ -19,6 +21,8 @@ interface Marks {
   [LIVE]?: true;
   [ABSENT]?: Expr;
   [CHOICE]?: true;
+  [WALKS]?: true;
+  [WORKS_ON]?: Expr;
   [COPIED]?: true;
   [FIRST]?: readonly string[];
 }
@@ -37,6 +41,24 @@ export const isHeld = (s: Stmt): boolean => marks(s)[HELD] === true;
 export const isReadAtCall = (e: Expr): boolean => marks(e)[LIVE] === true;
 export const absentOfReceiver = (e: Expr): Expr | undefined => marks(e)[ABSENT];
 export const choosesOnReceiver = (s: Stmt): boolean => marks(s)[CHOICE] === true;
+export function listWalkedBy(s: Stmt): Expr | undefined {
+  if (marks(s)[WALKS] !== true || s.s !== 'for') return undefined;
+  const [first] = s.body;
+  const read = first?.s === 'let' ? first.expr : first?.s === 'var' ? first.init : undefined;
+  return read?.op === 'index' ? read.base : undefined;
+}
+export const objectWorkedOn = (e: Expr): Expr | undefined => marks(e)[WORKS_ON];
+
+export function walking<S extends Stmt>(loop: S): S {
+  marks(loop)[WALKS] = true;
+  return loop;
+}
+
+export function workingOn(call: Expr, object: Expr): Expr {
+  marks(call)[WORKS_ON] = object;
+  return call;
+}
+
 export const runsFirst = (e: Expr): readonly string[] => marks(e)[FIRST] ?? [];
 
 export function asOneUnit(moved: readonly Stmt[], owners: readonly Stmt[]): Stmt[] {
@@ -137,7 +159,19 @@ export function stripMoved(funcs: readonly FuncDecl[]): void {
   const strip = (node: Stmt | Expr): void => {
     if (marks(node)[INTO] !== undefined && marks(node)[UNIT] === undefined)
       throw new Error(`"${marks(node)[INTO]}" was moved out of its statement and has no place.`);
-    for (const mark of [INTO, UNIT, LANES, FIRST, HELD, LIVE, ABSENT, CHOICE, COPIED] as const)
+    for (const mark of [
+      INTO,
+      UNIT,
+      LANES,
+      FIRST,
+      HELD,
+      LIVE,
+      ABSENT,
+      CHOICE,
+      WALKS,
+      WORKS_ON,
+      COPIED,
+    ] as const)
       delete marks(node)[mark];
   };
   for (const f of funcs)
