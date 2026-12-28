@@ -3486,6 +3486,13 @@ it is still a binding write to every pass. Function parameters may shadow module
 too; the signature retains the authored parameter name, and closures read the nearest
 declaration, as they do in TypeScript (Rule 3.2).
 
+**The clauses of a `switch` are one block.** A name that a clause declares without braces is in
+scope in the whole `switch` and ends with it, as in TypeScript. In
+`let x = 9.; switch (k) { case 0: let x = 6.; s += x; break; default: break; } s += x;` the last
+`x` is the outer one. Two clauses cannot declare one name (TS8023). A read of the name in another
+clause, or above its declaration, is refused with `TS8022`, since TypeScript throws there. It never
+reads the outer name.
+
 **What the rename does not change.** Diagnostics and the symbol table (hover, rename,
 references) use the name as the author spelled it; a loop diagnostic about the second `i` says
 `i`. A name declared twice in one scope stays refused (TS8023), including a body local
