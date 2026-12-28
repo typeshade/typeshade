@@ -2,6 +2,7 @@
 
 import { isKnownIntrinsic, SUBGROUP_INTRINSICS } from '../../core/intrinsics.js';
 import type { ExpandId } from './math-expand-id.js';
+import { own } from './own-row.js';
 
 export const MATH_FN_ALIAS: Readonly<Record<string, string>> = {
   abs: 'abs',
@@ -218,9 +219,6 @@ export const EXTRA_BUILTIN_FUNCTIONS: ReadonlySet<string> = new Set([
   'fma',
   'select',
 ]);
-
-const own = <T>(table: Readonly<Record<string, T>>, name: string): T | undefined =>
-  Object.hasOwn(table, name) ? table[name] : undefined;
 
 export function resolveMathFn(jsName: string): string | undefined {
   const id = own(MATH_FN_ALIAS, jsName);
