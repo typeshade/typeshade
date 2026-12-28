@@ -30,3 +30,24 @@ interface B { p: builtin<"position">; a: location<0, vec2>; }
 @vertex export function vb(i: builtin<"vertex_index">): B { return { p: ${POSITION}, a: vec2(0.5) }; }
 @fragment export function fa(a: location<0, f32>): vec4 { return vec4(a, 0., 0., 1.); }
 `;
+
+export function sampled(vs: string, fs: string, type = 'f32', vertices: 1 | 2 = 2): string {
+  const slot = (options: string): string =>
+    `location<0, ${type}${options === '' ? '' : `, { interpolate: ${options} }`}>`;
+  const other =
+    vertices === 1
+      ? ''
+      : `@vertex export function vb(i: builtin<"vertex_index">): builtin<"position"> { return ${POSITION}; }\n`;
+  return `"use typeshade";
+interface O { p: builtin<"position">; a: ${slot(vs)}; }
+${other}@vertex export function va(i: builtin<"vertex_index">): O { return { p: ${POSITION}, a: ${type}(1) }; }
+@fragment export function fs(a: ${slot(fs)}): vec4 { return vec4(f32(a), 0., 0., 1.); }
+`;
+}
+
+export function retyped(out: string, into: string): string {
+  return `${HEAD}interface O { p: builtin<"position">; a: location<0, ${out}>; }
+@vertex export function va(i: builtin<"vertex_index">): O { return { p: ${POSITION}, a: ${out}(1) }; }
+@fragment export function fs(a: location<0, ${into}>): vec4 { return vec4(f32(a), 0., 0., 1.); }
+`;
+}

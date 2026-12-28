@@ -260,6 +260,38 @@ function loose(p: F | undefined, q: F | null): bool { return p == q; }`,
   });
 });
 
+describe('a side that runs code beside an optional function', () => {
+  const decls = `function give(p: F): F { return p; }
+function mk(k: f32): F | undefined { if (k > 1.) { return f; } return undefined; }
+class O { g: F | undefined; }`;
+  it('is compared by the members of the program that is compiled', () => {
+    for (const other of ['h', 'S.m']) {
+      holds(
+        decls,
+        `let v: F | undefined = k > 1. ? f : undefined; const c: F = k > 3. ? ${other} : f;
+  const o = new O(); o.g = mk(k);`,
+        [
+          ['give(f) != v', false],
+          ['v != give(f)', false],
+          ['give(c) === v', true],
+          [`give(${other}) === v`, false],
+          ['o.g === give(f)', true],
+          ['give(f) !== o.g', false],
+          [`mk(k) === ${other}`, false],
+        ],
+      );
+    }
+  });
+  it('is compared after the place was cleared and filled again', () => {
+    holds(decls, 'let v: F | undefined = f; const before = v === f; v = undefined; v = h;', [
+      ['before', true],
+      ['v === h', true],
+      ['v === f', false],
+      ['v !== undefined', true],
+    ]);
+  });
+});
+
 describe('the shader', () => {
   const source = program(
     '',

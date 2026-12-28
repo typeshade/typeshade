@@ -62,8 +62,8 @@ export interface Target {
 
 export const NO_FACTS: Facts = { t: new Map(), f: new Map() };
 
-export const assigned = (e: Expression): Narrowing =>
-  isUndefinedLiteral(e) ? 'absent' : { sources: [e] };
+export const assigned = (e: Expression, stale: boolean): Narrowing =>
+  isUndefinedLiteral(e) ? 'absent' : stale ? { sources: [e], stale } : { sources: [e] };
 
 const same = (a: Narrowing, b: Narrowing): boolean =>
   a === b ||
@@ -139,7 +139,7 @@ export const sameStates = (a: number | undefined, b: number): boolean =>
   a !== undefined && (a & ~STALE) === (b & ~STALE);
 
 function mayClear(t: Tracked, stores: Stores): boolean {
-  if (t.path === undefined) return false;
+  if (t.path === undefined) return !t.isConst && stores.cleared.has(t.name);
   const holders = t.path.split('.');
   const field = holders.pop()!;
   return (

@@ -506,8 +506,9 @@ export function fs(v: VsOut): Color {
   compiler refuses two names at one location (§53).
 - With several vertex or fragment entries, the compiler cannot read the pair that a host draws. The runtime
   reads it on the WebGPU and the WebGL2 tier. It throws a `TypeError` before any program is built. The cause
-  is a slot with another name, or no vertex output at the slot:
+  is a slot with another name, a slot of one type with two interpolations, or no vertex output at the slot:
   `@location(0) leaves "va" as "a" and enters "fb" as "b"; GLSL ES 3.00 links a varying by name, so the two sides of a slot carry one name. Rename one of them, or draw another pair.`
+  `@location(0) leaves "va" with @interpolate(perspective, centroid) and enters "fs" with @interpolate(perspective, center); an interstage slot is interpolated one way on both sides. Write one interpolation on both, or draw another pair.`
 - A fragment input that writes no location and whose name no vertex result has, or to which two
   vertex results give different locations, is refused (`TS8010`):
   `"FsIn.n" has no location and the vertex results give "n" none: write location<n, T> on it.`
@@ -14632,10 +14633,23 @@ A narrowed read of `v` lowers to `v.value`, of a path to `h.n.value`, and `v ===
 (`(v.present == false)` in the emit). Two paths that disagree, and a loop that may change `v`,
 leave it un-narrowed. Where an optional is expected, a narrowed `v` goes as `v` itself, so a call that
 set it to `undefined` after the test passes the absent value on, as TypeScript does.
-The left side of `??` and a test against `undefined` read the flag of a narrowed path `h.n` again when a
-call since the narrowing may have cleared it, so `h.n ?? d` is `d` then. The choice is a copy, so an
-index, a later argument or a list callback that may write into it (`(h.n ?? d)[f()]`) is refused there
-(`TS8099`), with the test to write.
+Where a program asks whether a value is there, a call since the narrowing that may have cleared the
+name or the path `h.n` counts, so the flag is read again. The places that ask are the left side of
+`??`, the object before `?.`, an operand of `===`, `!==`, `==` and `!=` beside a literal, and a test against `undefined` or
+`null`: `h.n ?? d` and `h.v?.x ?? d` are `d` then, and `h.n === 0.` is false. A local or a field that
+takes such a value keeps its flag for the places that ask later: `const o = h.n; o ?? d` is `d` too. The
+type of `o` stays the `T` that TypeScript gives. A copy hands on its value alone: after
+`const o = h.n; const p: f32 | undefined = o;`, or as an argument or a field, `p` counts as present. So does the value of `o ?? e`
+where `e` may be absent, unless another `??` or `?.` asks about the result. A read that takes the value alone, such as `h.n + 1.`,
+reads the flag nowhere, and gives a value computed from the zero of the type. An equality reads
+the flag of a cleared value beside a literal or an operation. Beside any other value, such as a name or a
+field, it compares the values alone, and an absent value counts as the zero of its type. The other operand of an equality always runs,
+also when the optional is absent. `u ?? d` on a union with an absent state gives the union without that state.
+
+The choice of `h.n ?? d` is a copy, so an index, a later argument or a list callback that may write into
+it (`(h.n ?? d)[f()]`) is refused (`TS8099`), with the test to write. The same holds where a function
+returns the choice, `g(k(), f())`. A write counts by the name of its field, or as a write to an element of a
+list that may have another name. An index that sets `h.n` itself is no such write: the choice is made first.
 
 Four forms TypeScript narrows are not followed, each a recorded divergence (Rule 7.2). After a
 user type guard (`x is f32`) or an aliased condition (`const ok = v !== undefined; if (ok) …`)
