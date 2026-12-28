@@ -12,6 +12,7 @@ import {
 } from '../context.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { otherKeysSentence, refusalForNow } from '../function-values/refused-for-now.js';
+import { givesResult, sameButForKeys } from '../function-values/adapts.js';
 import { asType } from '../function-values/widen.js';
 import { genericInstanceFor } from '../function-values/generic-instance.js';
 import {
@@ -20,7 +21,7 @@ import {
   isFunctionValue,
   type FunctionSignature,
 } from '../function-values/registry.js';
-import { keepsIds, keyFlow, passesResult, signatureFlow } from '../key-flow.js';
+import { keepsIds, keyFlow, parameterFlow, signatureFlow } from '../key-flow.js';
 import { optionalInner } from '../optional.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
 import { misfit } from '../lower/function-types.js';
@@ -105,6 +106,9 @@ export function aliasTarget(
   return added === undefined ? undefined : { target: added, added };
 }
 
+const givesFunction = ({ ret }: FunctionSignature): boolean =>
+  isFunctionValue(optionalInner(ret) ?? ret);
+
 function fitOf(
   target: FuncDecl,
   signature: FunctionSignature,
@@ -119,9 +123,12 @@ function fitOf(
       : false;
   const sig = { params: own, ret: target.ret };
   const flow = signatureFlow(sig, signature);
-  if (flow === 'none' || !passesResult(target.ret, signature.ret)) return undefined;
-  if (whole && flow !== 'equal-ids') return 'alias';
-  if (!keepsIds(flow)) return undefined;
+  if (flow === 'none' || !givesResult(target.ret, signature.ret)) return undefined;
+  const sameResult = !givesFunction(signature) || typeKey(target.ret) === typeKey(signature.ret);
+  if (whole && flow !== 'equal-ids' && sameResult) return 'alias';
+  if (!keepsIds(sameResult ? flow : parameterFlow(sig, signature))) {
+    return whole && !sameResult && sameButForKeys(sig, signature) ? 'alias' : undefined;
+  }
   const { rest, ...fixed } = shape;
   if (own.length > signature.params.length && rest === undefined) {
     const taken = signature.params.length;

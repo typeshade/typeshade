@@ -38,13 +38,13 @@ import { captureArguments } from './local-functions/captures.js';
 import { capturesReachedByReads, reachedCaptures } from './local-functions/reached-captures.js';
 import { misfit } from './function-types.js';
 import { otherKeysSentence, refusalOfKeys } from '../function-values/refused-for-now.js';
-import { staysOneFunction } from '../function-values/adapts.js';
+import { givesResult, likeButForKeys, staysOneFunction } from '../function-values/adapts.js';
 import {
   functionValueSignature,
   functionValueT,
   isFunctionValue,
 } from '../function-values/registry.js';
-import { keyFlow, passesResult } from '../key-flow.js';
+import { keyFlow } from '../key-flow.js';
 import { genericInstanceFor } from '../function-values/generic-instance.js';
 import { askResultOf, resultCopyOf } from '../use-inference.js';
 import { isAsyncOrGenerator } from '../semantic/async-generator.js';
@@ -344,7 +344,7 @@ export function argumentSignature(
       if (
         shape.ret !== undefined &&
         typeKey(shape.ret) !== 'void' &&
-        ((typeKey(mapped) !== typeKey(shape.ret) && !fitsOptional(mapped, shape.ret)) ||
+        ((!likeButForKeys(mapped, shape.ret) && !fitsOptional(mapped, shape.ret)) ||
           keyFlow(mapped, shape.ret) === 'none')
       ) {
         return refuse(
@@ -353,7 +353,7 @@ export function argumentSignature(
           TS_CODES.TYPE_MISMATCH,
         );
       }
-      if (shape.ret !== undefined && !passesResult(mapped, shape.ret)) {
+      if (shape.ret !== undefined && !givesResult(mapped, shape.ret)) {
         return refuse(node.type, otherKeysSentence(mapped, shape.ret), TS_CODES.UNSUPPORTED);
       }
       ret = mapped;

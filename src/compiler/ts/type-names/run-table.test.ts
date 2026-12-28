@@ -1,6 +1,7 @@
 // Verifies: Rule 7.10 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
 import { hostFace } from '../host-face.js';
+import { inTypeNameRun, runTable } from './run-table.js';
 import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
 import { takesAsTypeScript } from '../../../testing/typescript-value.js';
 
@@ -127,5 +128,17 @@ export function run(m: Set<'a' | 'b'>, n: Set<'a' | 'c'>, out: array<f32>) {
       "A Map<K, V> is a kernel function's parameter only: an exported function that takes an array " +
         'with no size (Rule 8.22). Take it as a parameter of that function.',
     );
+  });
+});
+
+describe('a name that two compiles give to two types', () => {
+  it('is the first only for the type of the first compile', () => {
+    const table = runTable<{ readonly key: string }>(true);
+    const add = (key: string): string =>
+      inTypeNameRun(() => table.add('__opt_sample', key, () => ({ key })));
+    expect([add('one'), add('two')]).toEqual(['__opt_sample', '__opt_sample']);
+    expect(table.isFirst('__opt_sample', 'one')).toBe(true);
+    expect(table.isFirst('__opt_sample', 'two')).toBe(false);
+    expect(table.get('__opt_sample')).toEqual({ key: 'one' });
   });
 });

@@ -92,7 +92,9 @@ export function refusalForNow(
     const advice = keepingAbsent(value, inner, contextual);
     return advice === undefined ? `${refused}.` : `${said}${advice}`;
   }
-  return `${said}write an arrow function of the wanted type that calls it.`;
+  return signatureFlow(from, to) === 'same'
+    ? `${said}write an arrow function of the wanted type that calls it.`
+    : otherKeysSentence(value, contextual);
 }
 
 function keepingAbsent(

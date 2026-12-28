@@ -1,6 +1,6 @@
 // Implements: Rule 8.17, Rule 8.18, Rule 7.10 (docs/language-design.md; traced in reqs/).
 import type { ShaderType } from '../../../core/ir/types.js';
-import { keepsIds, keyFlow, signatureFlow } from '../key-flow.js';
+import { keepsIds, keyFlow, passesResult, signatureFlow } from '../key-flow.js';
 import { logicalTypeKey as typeKey, optionalAbsence, optionalInner } from '../optional.js';
 import { isUnion } from '../union/registry.js';
 import { isElastic } from '../lower/omitted-arguments.js';
@@ -17,10 +17,12 @@ const never = (): boolean => false;
 function passes(from: ShaderType, to: ShaderType): boolean {
   if (absentElsewhere(from, to) !== 0) return false;
   const [mine, theirs] = [held(from), held(to)];
-  const [own, wanted] = [functionValueSignature(from), functionValueSignature(theirs)];
-  if (own !== undefined && wanted !== undefined && sameButForKeys(own, wanted)) return true;
+  if (isFunctionValue(mine) && typeKey(mine) !== typeKey(theirs) && likeButForKeys(from, to)) {
+    return true;
+  }
   if (!keepsIds(keyFlow(from, to))) return false;
   if (typeKey(mine) === typeKey(theirs)) return true;
+  const [own, wanted] = [functionValueSignature(from), functionValueSignature(theirs)];
   return own !== undefined && wanted !== undefined && adapts(own, wanted, never);
 }
 
@@ -92,6 +94,17 @@ export const sameButForKeys = (from: FunctionSignature, to: FunctionSignature): 
   signatureFlow(from, to) !== 'none' &&
   (!isUnion(held(from.ret)) || keepsIds(keyFlow(from.ret, to.ret)));
 
+export function likeButForKeys(from: ShaderType, to: ShaderType): boolean {
+  if (typeKey(from) === typeKey(to)) return true;
+  if (absentElsewhere(from, to) !== 0) return false;
+  const [own, wanted] = [functionValueSignature(held(from)), functionValueSignature(held(to))];
+  return own !== undefined && wanted !== undefined && sameButForKeys(own, wanted);
+}
+
+export const givesResult = (from: ShaderType, to: ShaderType): boolean =>
+  passesResult(from, to) ||
+  (keyFlow(from, to) !== 'none' && isFunctionValue(held(from)) && likeButForKeys(from, to));
+
 const fixedTo = (count: number, to: FunctionSignature): FunctionSignature => ({
   ...to,
   params: to.params.slice(0, count),
@@ -100,6 +113,8 @@ const fixedTo = (count: number, to: FunctionSignature): FunctionSignature => ({
 export const dropsOnly = (from: FunctionSignature, to: FunctionSignature): boolean =>
   from.params.length < to.params.length && sameButForKeys(from, fixedTo(from.params.length, to));
 
-export const staysOneFunction = (from: FunctionSignature, to: FunctionSignature): boolean =>
-  sameButForKeys(from, to) ||
-  (dropsOnly(from, to) && signatureFlow(from, fixedTo(from.params.length, to)) === 'other-ids');
+export function staysOneFunction(from: FunctionSignature, to: FunctionSignature): boolean {
+  if (sameButForKeys(from, to)) return true;
+  const flow = signatureFlow(from, fixedTo(from.params.length, to));
+  return dropsOnly(from, to) && (flow === 'other-ids' || (flow === 'equal-ids' && isElastic(to)));
+}

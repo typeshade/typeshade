@@ -10,14 +10,14 @@ import { emittedMemberAt } from '../file-function.js';
 import { askResultOf, isCallerDecidedResult } from '../use-inference.js';
 import { genericInstanceFor } from './generic-instance.js';
 import { functionValueSignature, functionValueT, type FunctionSignature } from './registry.js';
-import { parameterFlow, passesResult } from '../key-flow.js';
+import { parameterFlow } from '../key-flow.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { isElastic } from '../lower/omitted-arguments.js';
 import { misfit } from '../lower/function-types.js';
 import { declaresParamDefault } from '../lower/param-defaults.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { namedCallee } from '../lower/local-functions/named-callee.js';
-import { staysOneFunction } from './adapts.js';
+import { givesResult, staysOneFunction } from './adapts.js';
 import { takingFewer } from './fewer-parameters.js';
 import { wantedFunctionType } from './wanted.js';
 import { heldMemberAt } from '../function-constants/static-holders.js';
@@ -33,7 +33,7 @@ function fitsSignature(
   const params = own.map((p) => p.type);
   return (
     parameterFlow({ params, ret }, signature) !== 'none' &&
-    passesResult(ret, signature.ret) &&
+    givesResult(ret, signature.ret) &&
     misfit(params, ret, { ...signature, text: '' }, (i) =>
       declaresParamDefault(decl, captured + i),
     ) === undefined

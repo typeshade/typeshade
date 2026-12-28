@@ -25,8 +25,7 @@ import { voidT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText } from '../context.js';
 import { keyFlow } from '../key-flow.js';
-import { sameButForKeys } from '../function-values/adapts.js';
-import { functionValueSignature } from '../function-values/registry.js';
+import { likeButForKeys } from '../function-values/adapts.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
@@ -160,12 +159,6 @@ export function misfitParameters(
     }
   }
   return undefined;
-}
-
-function likeButForKeys(a: ShaderType, b: ShaderType): boolean {
-  if (typeKey(a) === typeKey(b)) return true;
-  const [own, wanted] = [functionValueSignature(a), functionValueSignature(b)];
-  return own !== undefined && wanted !== undefined && sameButForKeys(own, wanted);
 }
 
 export function misfit(

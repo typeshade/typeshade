@@ -13,6 +13,7 @@ import { reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
 import { functionContextOf, withoutValueArguments } from '../function-values/arguments.js';
 import { isFunctionValue } from '../function-values/registry.js';
+import { asType } from '../function-values/widen.js';
 import { passedType, resultOf } from '../function-values/passed-keys.js';
 import { captureArguments } from './local-functions/captures.js';
 import { lowerReferenceArgument } from './references.js';
@@ -26,9 +27,9 @@ import { TS_CODES } from '../codes.js';
 import { calledShapeOf, declaresParamDefault, requiredParamCount } from './param-defaults.js';
 import { defaultInScope, refuseHiddenReference } from './default-readers.js';
 import { refuseUnsupportedDefault } from './local-default-reads.js';
-import { absentLiteral, absentOf, isOptional, optionalInner, presentOf } from '../optional.js';
+import { absentLiteral, absentOf, isOptional, optionalInner } from '../optional.js';
 import { holdsDoubles } from '../widen-to-double.js';
-import { convertOptional, lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
+import { lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
 import { functionTypeOf, shapeOf } from './function-types.js';
 import type { FunctionShape } from './function-types.js';
 import {
@@ -55,7 +56,7 @@ function wantsContext(value: Expr, want: ShaderType | undefined): boolean {
   return (
     want !== undefined &&
     isFunctionValue(value.type) &&
-    isFunctionValue(want) &&
+    isFunctionValue(optionalInner(want) ?? want) &&
     typeKey(value.type) !== typeKey(want)
   );
 }
@@ -168,9 +169,7 @@ export function lowerUserCall(
       const fitted =
         inner === undefined
           ? orDefault(value, written[i]!, leading.length + i)
-          : typeKey(value.type) === typeKey(inner)
-            ? presentOf(want!, value)
-            : convertOptional(value, want!, written[i]!, sourceFile, scope, diagnostics);
+          : asType(value, want!, { node: written[i]!, sourceFile, scope, diagnostics });
       if (!fitted) return undefined;
       args.push(fitted);
     }
@@ -283,11 +282,10 @@ function wrapHandedResult(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const wanted = handedShapeOf(node, scope, sourceFile)?.ret;
-  const inner = optionalInner(wanted);
-  if (!wanted || !inner || typeKey(call.type) === typeKey(wanted)) return call;
-  if (isOptional(call.type))
-    return convertOptional(call, wanted, node, sourceFile, scope, diagnostics);
-  return typeKey(inner) === typeKey(call.type) ? presentOf(wanted, call) : call;
+  const settles = wanted && (isOptional(wanted) || isFunctionValue(wanted));
+  return settles && typeKey(call.type) !== typeKey(wanted)
+    ? asType(call, wanted, { node, sourceFile, scope, diagnostics })
+    : call;
 }
 
 function handedShapeOf(

@@ -6,6 +6,7 @@ import { authorTypeText, THIS_CAPTURE, type LoweringScope } from '../../context.
 import { diagnosticAtSpan, type TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
 import { madeParameters, type MadeFunction } from '../../function-values/made-function.js';
+import { settledFunction } from '../../function-values/widen.js';
 import { literalCapturePrologue } from '../../object-classes/prologue.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { spanOf, withSpan } from '../../span.js';
@@ -99,10 +100,11 @@ export function fillMadeBody(
     diagnostics,
     param: (name) => ({ op: 'param', type: typeOf(name), name }),
   });
+  const site = { node: made.site, sourceFile, scope, diagnostics };
   const value =
     lowered === undefined || infers || typeKey(stub.ret) === 'void'
       ? lowered
-      : retargetIntLit(lowered, made.site, stub.ret);
+      : settledFunction(retargetIntLit(lowered, made.site, stub.ret), stub.ret, site);
   if (value !== undefined && infers) (stub as { ret: ShaderType }).ret = value.type;
   const body: Stmt[] =
     value === undefined

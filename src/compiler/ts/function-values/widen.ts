@@ -52,14 +52,34 @@ export function asType(value: Expr, to: ShaderType, site: Site): Expr | undefine
     diagnostics.push(makeDiagnostic(sourceFile, node, message, TS_CODES.UNSUPPORTED));
     return undefined;
   }
-  if (isOptional(value.type))
-    return convertOptional(value, to, node, sourceFile, scope, diagnostics);
+  if (isOptional(value.type)) {
+    return movesOptional(value.type, to)
+      ? wrappedOptional(value, to, site)
+      : convertOptional(value, to, node, sourceFile, scope, diagnostics);
+  }
   const inner = optionalInner(to) ?? to;
   const fitted =
     typeKey(value.type) === typeKey(inner)
       ? asType(value, inner, site)
       : wrapped(value, inner, () => false, site);
-  return fitted === undefined || inner === to ? fitted : presentOf(to, fitted);
+  return fitted === undefined || typeKey(fitted.type) !== typeKey(inner) || inner === to
+    ? fitted
+    : presentOf(to, fitted);
+}
+
+export const settledFunction = (value: Expr, to: ShaderType, site: Site): Expr | undefined =>
+  isFunctionValue(optionalInner(value.type) ?? value.type) &&
+  isFunctionValue(optionalInner(to) ?? to)
+    ? asType(value, to, site)
+    : value;
+
+function movesOptional(from: ShaderType, to: ShaderType): boolean {
+  const [inner, wanted] = [optionalInner(from), optionalInner(to)];
+  const [own, called] = [functionValueSignature(inner), functionValueSignature(wanted)];
+  if (own === undefined || called === undefined || typeKey(inner!) === typeKey(wanted!)) {
+    return false;
+  }
+  return (optionalAbsence(from)! & ~optionalAbsence(to)!) === 0 && sameButForKeys(own, called);
 }
 
 function wrapperDecl(
@@ -206,14 +226,8 @@ function widen(
   leftOut: (i: number) => boolean,
   site: Site,
 ): Expr | undefined {
-  const inner = optionalInner(value.type);
-  if (inner !== undefined) {
-    const wanted = optionalInner(contextual);
-    const from = functionValueSignature(inner);
-    const to = functionValueSignature(wanted);
-    if (from === undefined || to === undefined || typeKey(inner) === typeKey(wanted!)) return value;
-    const kept = (optionalAbsence(value.type)! & ~optionalAbsence(contextual)!) === 0;
-    return kept && sameButForKeys(from, to) ? wrappedOptional(value, contextual, site) : value;
+  if (isOptional(value.type)) {
+    return movesOptional(value.type, contextual) ? wrappedOptional(value, contextual, site) : value;
   }
   const wanted = wantedFunctionType(contextual)!;
   if (!isFunctionValue(value.type) || typeKey(value.type) === typeKey(wanted)) return value;
