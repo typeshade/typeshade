@@ -1,6 +1,6 @@
 // Verifies: Rule 7.10 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
-import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
 import { expectValue, takeForm } from '../../../testing/direct-form.js';
 import { agreesWithTypeScript } from '../../../testing/typescript-value.js';
 
@@ -239,6 +239,47 @@ export function t(): f32 {
 }`);
     expect(halves.hover('h = k')).toContain('h: f32');
     expect(halves.hover('h = k')).not.toContain('undefined');
+  });
+});
+
+describe('a local that keeps the state of a value takes what its type takes', () => {
+  const takes = (body: string): readonly string[] =>
+    bothHalves(`"use typeshade";
+class C { p: f32 | undefined = 1.; n: f32 | null = 1.; }
+export function t(): f32 {
+  let k: f32 | undefined = 2.; const c = new C(); c.p = 2.;
+  const cl = (): void => { k = undefined; c.p = undefined; }; cl();
+  ${body}
+  return h ?? 5.;
+}`).compiler;
+  const unread = (name: string, type: string, test: string): string =>
+    `typeshade TS8003: "${name}" is "${type}" here, and "=" takes an f32. Test it first, ` +
+    `"if (${name} ${test})", or give the absent case a value, "${name} ?? 0.".`;
+
+  it.each([
+    [
+      'let h = k; const w = (): void => { h = c.p; }; w();',
+      unread('c.p', 'f32 | undefined', '!== undefined'),
+    ],
+    ['let h = k; h = c.n;', unread('c.n', 'f32 | null', '!== null')],
+  ])('refuses an un-narrowed optional: %s', (body, sentence) => {
+    expect(takes(body)).toEqual([sentence]);
+  });
+
+  it.each([
+    'let h = k; h = undefined;',
+    'let h: f32; h = k; h = undefined;',
+    'let h = k; h = c.p !== undefined ? undefined : 1.;',
+    'let h = k; h ??= undefined;',
+    'let h = k; h ??= 3.;',
+    'let h = k; h = true;',
+  ])('refuses a value of another type: %s', (body) => {
+    expect(takes(body)).toHaveLength(1);
+    expect(takes(body)[0]).toStartWith('typeshade TS8003');
+  });
+
+  it('takes a narrowed optional and a number', () => {
+    expect(takes('let h = k; h = c.p; h = 3.;')).toEqual([]);
   });
 });
 

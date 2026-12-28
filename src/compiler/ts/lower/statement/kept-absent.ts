@@ -14,7 +14,7 @@ import type { Binding, LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { underAssertions } from '../../narrowing/absent-sources.js';
 import { skipParens } from '../../narrowing/paths.js';
-import { isIntegerLiteralTree } from '../../lit-coerce.js';
+import { isIntegerLiteralTree, retargetIntLitCtx } from '../../lit-coerce.js';
 import { fileRunTable } from '../../source-file/run-state.js';
 import { isObjectType } from '../../new-object.js';
 import { usesOfDeclared, wholeWrite } from '../../object-share/uses.js';
@@ -25,16 +25,25 @@ import {
   optionalInner,
   optionalT,
 } from '../../optional.js';
+import { numericMismatch } from '../../numeric.js';
+import { TS_CODES } from '../../codes.js';
+import { pushDiag } from '../push-diag.js';
 import { declaringNode } from '../closures.js';
 import { absenceTaken, takesFromPlainPlace } from '../optional-values/absence-taken.js';
 import { asksOf, mayTakeAbsent } from '../optional-values/asks.js';
 import { peek } from '../peek.js';
 
+const FILLS_AN_ABSENT_VALUE = SyntaxKind.QuestionQuestionEqualsToken;
+
 function isRewritten(use: Identifier): boolean {
   let at: Node = use;
   while (isParenthesizedExpression(at.parent)) at = at.parent;
   const isListed = isArrayLiteralExpression(at.parent) && wholeWrite(use) !== undefined;
-  return isListed || wholeWrite(use) === 'compound';
+  if (isListed || wholeWrite(use) === 'compound') return true;
+  const up = at.parent;
+  return (
+    isBinaryExpression(up) && up.left === at && up.operatorToken.kind === FILLS_AN_ABSENT_VALUE
+  );
 }
 
 const assignedNames = fileRunTable<ReadonlySet<string>>();
@@ -133,6 +142,32 @@ export function lowerKeptAbsent(
     },
     (init) => init !== undefined,
   );
+}
+
+export function refusesKeptValue(
+  value: Expression,
+  type: ShaderType,
+  sourceFile: SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  const said: TsCompilerDiagnostic[] = [];
+  const read = scope.withoutTrace(() =>
+    scope.lower.expression(value, sourceFile, scope, said, type),
+  );
+  const plain = read && retargetIntLitCtx(read, value, type);
+  const fits = plain !== undefined && typeKey(plain.type) === typeKey(type);
+  if (fits && !said.some((d) => d.category === 'error')) return false;
+  if (said.length > 0) diagnostics.push(...said);
+  else
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      value,
+      numericMismatch('assign', type, plain?.type ?? type),
+      TS_CODES.TYPE_MISMATCH,
+    );
+  return true;
 }
 
 export function defineKeptAbsent(
