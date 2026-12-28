@@ -202,10 +202,21 @@ describe('a function of a namespace is held as a value (issue #2578, Rule 8.18)'
     expect(editor.filter((d) => d.includes('TS8099'))).toEqual([]);
   });
 
-  it('is refused with the reason where nothing says which instance of a generic one', () => {
+  it('is called under the name that a const gives a generic one (issue #3339)', () => {
+    const generic = 'namespace N { export function k<T>(y: T): T { return y; } }';
+    for (const [declared, held] of [
+      [generic, 'N.k'],
+      [`namespace A { export ${generic} }`, 'A.N.k'],
+    ] as const) {
+      const { result } = bothTake(program(`${declared}\n${h(`const g = ${held}; return g(x);`)}`));
+      expect(result.eval('h', [5])).toBe(5);
+    }
+  });
+
+  it('is refused with the reason where a let holds a generic one', () => {
     bothRefuse(
       program(
-        `namespace N { export function k<T>(y: T): T { return y; } }\n${h('const g = N.k; return x;')}`,
+        `namespace N { export function k<T>(y: T): T { return y; } }\n${h('let g = N.k; return x;')}`,
       ),
       'TS8099',
       '"N.k" is a function, and a shader has no function values: nothing at run time can hold ' +
@@ -214,7 +225,7 @@ describe('a function of a namespace is held as a value (issue #2578, Rule 8.18)'
     );
     bothRefuse(
       program(
-        `namespace A { export namespace N { export function k<T>(y: T): T { return y; } } }\n${h('const g = A.N.k; return x;')}`,
+        `namespace A { export namespace N { export function k<T>(y: T): T { return y; } } }\n${h('let g = A.N.k; return x;')}`,
       ),
       'TS8099',
       '"A.N.k" is a function, and a shader has no function values: nothing at run time can hold ' +
