@@ -93,6 +93,7 @@ export function lowerUnionSwitch(
     return body;
   };
   scope.enterSwitch();
+  scope.push();
   try {
     return {
       s: 'switch',
@@ -103,6 +104,7 @@ export function lowerUnionSwitch(
       defaultBody: defaultBody === undefined ? undefined : lowerBody(defaultBody),
     };
   } finally {
+    scope.pop();
     scope.exitSwitch();
   }
 }
