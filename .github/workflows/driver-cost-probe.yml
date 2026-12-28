@@ -1,0 +1,55 @@
+name: driver cost probe (temporary, proposal 0224)
+
+on:
+  push:
+    branches: [claude/zealous-brown-u76r1l]
+    paths:
+      - 'experiments/driver-cost/**'
+      - '.github/workflows/driver-cost-probe.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: FXC, DXC and RGA on Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: node ./node_modules/playwright/cli.js install chromium
+      - run: node --import ./scripts/node/register.mjs experiments/driver-cost/emit.ts driver-cost-out
+      - run: node experiments/driver-cost/probe.mjs driver-cost-out
+      - name: RGA
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list -R GPUOpen-Tools/radeon_gpu_analyzer -L 3
+          gh release view -R GPUOpen-Tools/radeon_gpu_analyzer --json tagName,assets --jq '.tagName, (.assets[]|"\(.name) \(.size)")'
+          gh release download -R GPUOpen-Tools/radeon_gpu_analyzer -p '*windows*.zip' -D rga
+          (cd rga && unzip -q *.zip)
+          RGA=$(find rga -name rga.exe | head -1); "$RGA" --version
+          "$RGA" -s vk-offline -l | head -40
+          for f in driver-cost-out/dawn-swiftshader/replica*.txt; do
+            grep -q 'OpEntryPoint Fragment' "$f" || continue
+            b=$(basename "$f" .txt); sed -n '/^; SPIR-V/,$p' "$f" > "driver-cost-out/$b.spvasm"
+            "$RGA" -s vk-offline-spv-txt -c gfx1030 --isa "driver-cost-out/$b.isa" -a "driver-cost-out/$b.csv" --frag "driver-cost-out/$b.spvasm" || true
+            cat driver-cost-out/*"$b"*.csv || true
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: driver-cost
+          path: driver-cost-out
