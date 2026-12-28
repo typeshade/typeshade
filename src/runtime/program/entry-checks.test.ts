@@ -3,9 +3,10 @@
 import { describe, expect, it } from 'bun:test';
 import { compile } from '../../compiler/ts/compile.js';
 import { packModule } from '../../compiler/ts/pack.js';
+import { bothHalves, bothTake } from '../../testing/both-halves.js';
 import type { Pack, PackEntry } from '../../core/manifest-types.js';
 import { checkDrawnPair } from './entry-checks.js';
-import { ISSUE, LEGIT, POSITION, SECOND, TYPED } from './testing/two-vertex-modules.js';
+import { ISSUE, LEGIT, POSITION, SECOND, TYPED, sampled } from './testing/two-vertex-modules.js';
 
 const manifestOf = (source: string): Pack => {
   const r = compile(source, { fileName: 'pair.shade.ts' });
@@ -91,4 +92,48 @@ ${decl.replaceAll('NAME', name)}
       }
     },
   );
+
+  it('refuses a slot sampled two ways, and names both sides', () => {
+    const source = sampled('["perspective", "centroid"]', '');
+    bothTake(source, {
+      allowedWarnings: ['Backend emit failed: glsl-es300: the vertex stage has 2'],
+    });
+    expect(refusal(manifestOf(source), 'va', 'fs')).toBe(
+      'The render pipeline of "fs": @location(0) leaves "va" with @interpolate(perspective, centroid) ' +
+        'and enters "fs" with @interpolate(perspective, center); an interstage slot is interpolated ' +
+        'one way on both sides. Write one interpolation on both, or draw another pair.',
+    );
+  });
+
+  it.each([
+    ['nothing and nothing', '', '', 'f32', false],
+    ['nothing and perspective', '', '"perspective"', 'f32', false],
+    ['perspective, center and nothing', '["perspective", "center"]', '', 'f32', false],
+    [
+      'centroid and centroid',
+      '["perspective", "centroid"]',
+      '["perspective", "centroid"]',
+      'f32',
+      false,
+    ],
+    ['flat and flat, first', '"flat"', '["flat", "first"]', 'f32', false],
+    ['an integer with nothing and flat', '', '"flat"', 'u32', false],
+    ['centroid and nothing', '["perspective", "centroid"]', '', 'f32', true],
+    ['nothing and centroid', '', '["perspective", "centroid"]', 'f32', true],
+    ['sample and nothing', '["perspective", "sample"]', '', 'f32', true],
+    ['flat and nothing', '"flat"', '', 'f32', true],
+    ['linear and nothing', '"linear"', '', 'f32', true],
+    ['flat, first and flat, either', '["flat", "first"]', '["flat", "either"]', 'f32', true],
+    ['an integer with nothing and flat, either', '', '["flat", "either"]', 'u32', true],
+  ])('reads %s as compile() reads the one pair of a module', (_pair, vs, fs, type, refused) => {
+    const onePair = bothHalves(sampled(vs, fs, type, 1));
+    for (const half of [onePair.compiler, onePair.editor]) {
+      expect(half.some((d) => d.includes('TS8010: @location(0) leaves "va" with'))).toBe(refused);
+    }
+    const drawn = refusal(manifestOf(sampled(vs, fs, type)), 'va', 'fs');
+    expect(drawn.includes('an interstage slot is interpolated one way on both sides')).toBe(
+      refused,
+    );
+    if (!refused) expect(drawn).toBe('no refusal');
+  });
 });

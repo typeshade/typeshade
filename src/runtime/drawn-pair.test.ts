@@ -8,7 +8,7 @@ import { recordingRhi } from '../rhi/recording-rhi.js';
 import { GlDrawing } from './gl-draw/drawing.js';
 import { GlRenderPrograms } from './gl-draw/render-programs.js';
 import { poolDevice } from './program/testing/pool-device.js';
-import { ISSUE, LEGIT } from './program/testing/two-vertex-modules.js';
+import { ISSUE, LEGIT, sampled } from './program/testing/two-vertex-modules.js';
 import { createDevice } from './device.js';
 
 const manifestOf = (source: string): Pack => {
@@ -19,6 +19,10 @@ const manifestOf = (source: string): Pack => {
 
 const NAME_SENTENCE =
   'GLSL ES 3.00 links a varying by name, so the two sides of a slot carry one name.';
+
+const SAMPLED = sampled('["perspective", "centroid"]', '');
+
+const SAMPLING_SENTENCE = 'an interstage slot is interpolated one way on both sides.';
 
 async function webgpu(source: string) {
   const fake = poolDevice();
@@ -49,6 +53,14 @@ describe('the pair that a host draws, on the WebGPU tier', () => {
     );
   });
 
+  it('rejects render() and creates no pipeline for a pair sampled two ways', async () => {
+    const { program, created } = await webgpu(SAMPLED);
+    await expect(program.render({ vertex: 'va', fragment: 'fs' })).rejects.toThrow(
+      SAMPLING_SENTENCE,
+    );
+    expect(created()).toBe(0);
+  });
+
   it('creates the pipeline of each matching pair', async () => {
     const { program, created } = await webgpu(LEGIT);
     await program.render({ vertex: 'va', fragment: 'fa' });
@@ -70,6 +82,12 @@ describe('the pair that a host draws, on the WebGL2 tier', () => {
     expect(() => programs.render({ vertex: 'vb', fragment: 'fs' })).toThrow(
       '"fs" reads @location(0), which "vb" does not produce.',
     );
+  });
+
+  it('throws from render() and builds no program for a pair sampled two ways', () => {
+    const { rec, programs } = webgl2(SAMPLED);
+    expect(() => programs.render({ vertex: 'va', fragment: 'fs' })).toThrow(SAMPLING_SENTENCE);
+    expect(rec.pipelines).toBe(0);
   });
 
   it('builds the program of each matching pair', async () => {
