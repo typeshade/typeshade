@@ -123,3 +123,38 @@ export function f(): f32 {
     expect(service.getHover(URI, at)?.contents).toContain('which `texture_storage_2d` enforces.');
   });
 });
+
+describe('the word `constructor` of a class', () => {
+  const SOURCE = `"use typeshade";
+/** A box. */
+class Box<T> {
+  v: T;
+  /** Fills a box. */
+  constructor(v: T) { this.v = v; }
+}
+class Two {
+  a: f32;
+  constructor(a: f32);
+  constructor(a: i32);
+  constructor(a: f32 | i32) { this.a = f32(a); }
+}
+class constructor { constructor(x: f32) {} }
+`;
+
+  it('shows the signature and the comment of that constructor', () => {
+    const service = createTypeshadeLanguageService();
+    service.openDocument(URI, SOURCE);
+    const shown = [...SOURCE.matchAll(/constructor/g)].map(
+      ({ index }) => service.getHover(URI, service.positionAt(URI, index))?.contents,
+    );
+    const line = (signature: string): string => `\`\`\`ts\n${signature}\n\`\`\``;
+    expect(shown).toEqual([
+      `${line('constructor Box<T>(v: T): Box<T>')}\n\nFills a box.`,
+      line('constructor Two(a: f32): Two (+1 overload)'),
+      line('constructor Two(a: i32): Two (+1 overload)'),
+      line('constructor Two(a: f32): Two (+1 overload)'),
+      line('class constructor'),
+      line('constructor constructor(x: f32): constructor'),
+    ]);
+  });
+});

@@ -1,3 +1,4 @@
+import { isConstructorDeclaration } from 'typescript/ast/is';
 import type { ProgramView } from '../session/program-view.js';
 import { aliasCallLine, aliasTarget } from './alias-line.js';
 import { categoryOf } from './category.js';
@@ -14,9 +15,12 @@ function plain(text: string, word: string): DisplayLine {
 }
 
 function constructedClassLine(view: ProgramView, subject: Subject): DisplayLine | undefined {
-  const call = invokingCallOf(subject.node);
-  if (call === undefined || !isConstructCall(call)) return undefined;
-  const line = functionLine(view, subject, 'constructor');
+  const { node } = subject;
+  const declared = isConstructorDeclaration(node);
+  const call = invokingCallOf(node);
+  if (!declared && (call === undefined || !isConstructCall(call))) return undefined;
+  const shown = declared ? { ...subject, declaration: node, named: true } : subject;
+  const line = functionLine(view, shown, 'constructor');
   return line.signature === undefined ? undefined : { ...line, word: 'constructor' };
 }
 
