@@ -1,6 +1,7 @@
 import type { Expr, Stmt } from '../../../ir/index.js';
 import { eachExpr } from '../../../ir/visit.js';
 import { callReadsAny, calleeWritesOf, type FnReads, type FnWrites } from '../../effects.js';
+import { NO_HOST_CALLERS } from '../../host-calls.js';
 
 export function rootName(e: Expr): string | undefined {
   if (e.op === 'varref' || e.op === 'constref' || e.op === 'externref' || e.op === 'param') {
@@ -26,7 +27,7 @@ export function targetRoot(e: Expr): string | undefined {
   return rootName(e);
 }
 
-const NO_FUNCTION_TABLE: FnWrites = new Map();
+const NO_FUNCTION_TABLE: FnWrites = Object.assign(new Map(), { hostCallers: NO_HOST_CALLERS });
 
 export function localsWrittenIn(body: readonly Stmt[]): ReadonlySet<string> {
   const out = new Set<string>();

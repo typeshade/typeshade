@@ -32,6 +32,10 @@ export function f(v: array) { return two(); }
 `;
 const LIB = `${U}export function two(): array<vec2f, 2> { return [vec2f(1.), vec2f(2.)]; }`;
 
+const VECTOR = `${U}export interface vec3 { q: f32 }
+export function f(v: vec3, w: vec3f): f32 { return v.q + w.x; }
+`;
+
 const errors = (source: string, app: string, lib?: string): string[] => {
   const readDocument = lib === undefined ? undefined : () => lib;
   bothTake(source, { compile: readDocument ? { readDocument } : {} });
@@ -82,5 +86,13 @@ export const n: number = out.length;
 f({ r: 1 });
 `;
     expect(errors(RETURNING, app, LIB)).toEqual(['4 TS2353']);
+  });
+
+  it('keeps the library vec3f apart from an exported vec3', () => {
+    const app = `import { f } from './s.shade.ts';
+f({ q: 1 }, [1, 2, 3]);
+f({ q: 1 }, { q: 1 });
+`;
+    expect(errors(VECTOR, app)).toEqual(['3 TS2353']);
   });
 });

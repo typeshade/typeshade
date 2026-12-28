@@ -217,10 +217,25 @@ type Point = Camera;
 The alias resolves wherever a type may stand: a parameter, a return, a class field, a local
 annotation, a module const, and the argument of `uniform<...>` or `storage<...>`. A chain
 resolves through, and a cycle (`type A = B; type B = A`) is TS8002 naming the chain rather
-than a recursion. In a module (a file with an `import` or an `export`), a declaration of a builtin
-type name that the compiler would read as the builtin is refused as not supported yet, on the
-name (`TS8099`, change 0217): `export type vec3 = f32` is refused, and `type vec3 = vec3f` is
-taken. A file with neither shares one scope with the ambient library, so `type vec3 = f32`,
+than a recursion. In a module (a file with an `import` or an `export`), a type that the file
+declares hides the builtin type of its name, as TypeScript reads it (Rule 4.2, change 0217):
+
+```ts
+"use typeshade";
+export interface vec3 {
+  q: f32;
+}
+export function f(v: vec3, w: vec3f): f32 {
+  const a = vec3(1.) * w;
+  return v.q + a.x;
+}
+```
+
+`v` is the file's struct. `vec3f` is still the vector, and so is the value `vec3(1.)`, since a type
+and a value are two spaces. `const a: vec3 = vec3(1.)` is refused: `Type mismatch: cannot let/const
+a vec3 and builtin vec3. Types must match.` The declaration holds in its own file, so an importer
+that does not import it keeps the builtin, and `import { vec3 as V }` gives it another name.
+A file with neither shares one scope with the ambient library, so `type vec3 = f32`,
 `type array = f32` and `type vec3 = vec3f` are refused (`TS8023`, §28). A generic alias has no one target type and keeps its refusal;
 generics are roadmap 0.3 item T9.
 
@@ -746,7 +761,7 @@ Do not start Execution Graph or class methods before 2–4 are green. (Class met
 | A write to an element, a field or a component whose own statement calls a function that replaces the object that holds it (`ga[1] = f()` where `f` does `ga = […]`, `s.a[1] = s.renew()`, `v.y += f()`) | `TS8099`, one sentence that names the place (`A place` where a loop header writes two such places and both writes may run code): `"ga[1]" is written here, and a call in this statement may replace the object that holds it. TypeScript writes into the object from before the call, which is not supported yet.` For a vector or a matrix the sentence ends `… TypeScript writes into the vector from before the call, and WGSL into the new one.` "May" stands for an index that the compiler does not know: `ls[i].a[1] = f()` where `f` replaces `ls[j]`. A call that writes elements or fields in place is taken (Rule 7.9, #2693) |
 | A name the file does not declare: a value, a callee, a type, a field, a member, an assignment target, an attribute, a `@builtin` id, an `enable` extension, an import | `TS8022`, `TS8004`, `TS8002` and the rest, on the name, with the remedy in one order (Rule 12.1): TypeShade's spelling of a GLSL or HLSL name (`lerp` is `mix`), else the name of the same kind it is spelled like (`Did you mean "clamp"?`), else the declaration it needs. `window`, `Date` and `fetch` are such names, once, where they are used, in a body a call lowers or not; a type nothing declares is `TS8002` wherever it is written, a claim, a type argument (`B<vec3<Foo>>` included), an alias, an `implements` clause and the base a class or an interface extends included. A type the library declares for TypeScript's own use (`Number`, `Object`) read or called is said to be one, and `Math`, `console` and `Symbol` to be what they are. A name the file declares is the file's, whatever it spells, `class Mat` and `interface Pick` included (§28), except `eval` and `arguments`, which strict mode lets no variable, parameter or function bind (`TS8068`) |
 | In a file with no `import` or `export`, a declaration of a type name of the library (§28) | `TS8023`, once, on the name, in the compiler and in the editor (change 0217) |
-| In a module (a file with an `import` or an `export`), a declaration of a builtin type name that the compiler does not read as the file's: an `interface`, a `class`, a `type` or an `enum` named as a scalar, a vector, a matrix, a sampler or a depth texture (an alias of that same type is taken); a generic `class` of `vec2`, `vec3`, `vec4`, a sampler or a depth texture; a generic alias of any builtin type name; a declaration or a type parameter named `builtin` or `location`. In any file, a class in a namespace under such a name | `TS8099`, once for each declaration, on the name, in the compiler and in the editor, and in an imported file on that file (change 0217): `A declaration of the builtin type name "vec3" is not supported yet. Give it another name.` A bare `array`, `atomic`, `uniform`, `storage`, `texture_2d`, `Map` and the like is the file's, as is a generic class named as a scalar or a matrix, and a type imported under a builtin name. A generic interface and a `declare enum` keep their own refusals (`TS8010`, `TS8014`). TypeScript reads the file's declaration, so the editor can add its own errors anywhere in the program |
+| In a module (a file with an `import` or an `export`), a type argument on a declaration of a builtin type name that takes none: `vec3<f32>` beside `interface vec3`, `array<f32, 4>` beside `interface array` (§2) | `TS8002`, `Type arguments are not supported yet (got "vec3<...>").` The editor adds TypeScript's TS2315, as it does for `Foo<f32>` (change 0217) |
 | A math builtin called with arguments its signature does not take | `TS8036`. Two shapes that had to agree (`dot(vec3, vec2)`, `clamp(v, 0., 1.)` on a vector), an element kind the builtin has no form for (`sin` on an integer vector), a scalar where a vector is due (`normalize(s)`, `cross` on a `vec2`), `mix`'s factor, `refract`'s eta, `ldexp`'s exponent or a bit offset of the wrong shape, or `transpose` on a non-matrix; the fix is named (§10) |
 | `new` on anything but a class the file declares | `TS8035`, once for the file, naming what the target is and what to write: a WGSL constructor or a function is called without `new`, a WGSL type with no constructor (`sampler`, a texture) and a type the library declares for TypeScript (`Array`) are types, `Symbol` is the library's own, an enum's values are its members, a mixin applied to a class is built through a class that extends it, and an interface, a type alias, a namespace, a type parameter, a value and an `abstract` class are no class to build. A target nothing declares, and a member the object before it does not have, is `TS8022` (§26) |
 | A local read before it is assigned on every path | `TS8075`, by TypeScript's TS2454 rule, which the editor shows in TypeScript's place: `"s" is read here before it is assigned on every path. Assign it before this read, or declare it with a value (Rule 7.6).` No parameter qualifier assigns a variable now (change 0142, §70) |
@@ -5567,8 +5582,7 @@ where a value is (`Number(x)` is "a type, not a value", with `f32(x)`, `i32(x)` 
 write); `Math` and `console` read as a value are objects of functions; and `Symbol`, which
 TypeScript's `for…of` reads an iterator through, is no value a shader has. A name the file
 imports is another file's. A name the file declares is the file's, whatever it spells, ahead of
-the library's (except a declaration that §2 refuses, and a library type name in a file with no
-`import` or `export`, below): an `enum Status { Error }`, a `window` parameter, a `class Date`, a local function
+the library's (except a library type name in a file with no `import` or `export`, below): an `enum Status { Error }`, a `window` parameter, a `class Date`, a local function
 `self`, a `class Mat` or `class String`, an `interface Pick`. Two spellings are the exception,
 `eval` and `arguments`: ECMAScript's strict mode, which every `"use typeshade"` file is in, lets
 no declaration bind them, so a variable, a parameter or a function of either name is `TS8068`,
@@ -5587,6 +5601,15 @@ sentence says what the name is and the value it offers, once, where TypeScript's
 `"TAU" is a class, not a value. Build one with "new TAU(...)".`, and `TS8099` for the function.
 Any enum, namespace, class or type the file declares is told the same (`"I" is a type, not a
 value.`); each said `Unknown identifier` of a name the file declares.
+A call of one says the same as `TS8004`, at the callee: `Pos(1.)` of a class, `E()` of an enum,
+`N()` of a namespace. A class, an enum or a namespace that takes a builtin function's name hides
+the builtin, as TypeScript reads it: beside a `class sin`, `sin(x)` is
+`TS8004 "sin" is a class, not a value. Build one with "new sin(...)".`, and `Math.sin(x)` is still
+the builtin. An interface or a type alias hides no value, so beside an `interface vec3` the call
+`vec3(1.)` still builds the library's vector. In a file with no `import` or `export`, a
+`namespace sin` merges with the library's function, and `sin(x)` calls that function. A call in a
+generic function that nothing calls, and a call `N.C()` of a class `C` of a namespace, do not say
+this sentence yet.
 
 A file with no `import` or `export` shares one scope with the ambient library, as TypeScript
 reads it (Rule 4.2, change 0217). There a declaration of a type name of the library collides with
@@ -5619,10 +5642,10 @@ interface that is taken declares no struct, unless the file names it in an `exte
 `implements` clause. A `class` of `Console`, `MathObject` or
 `SymbolConstructor` is refused, since the library's type is no struct. The sentences are
 `"f32" is a type of the library, and a file with no "import" or "export" shares its names. Give
-this declaration another name.`, `"vec3" is a type of the library, and a file with no "import"
+this declaration another name, or write "export {};" to make this file a module of its own.`, `"vec3" is a type of the library, and a file with no "import"
 or "export" adds this interface to it. "vec3" has no member "extra". Give the interface another
-name.` and `"Console" is a type of the library, and a file with no "import" or "export" merges
-this class into it. The library's "Console" is not a struct. Give the class another name.` Each
+name, or write "export {};" to make this file a module of its own.` and `"Console" is a type of the library, and a file with no "import" or "export" merges
+this class into it. The library's "Console" is not a struct. Give the class another name, or write "export {};" to make this file a module of its own.` Each
 declaration is reported once, on its name. The compiler's reports about its uses stay, such as
 `TS8035` for `new` of an alias. In the statements that reach the name, the editor adds no
 semantic error of TypeScript, except for a name or a module that is not found.
@@ -8642,7 +8665,7 @@ narrows nothing, as a jump's condition does not. **So does an arm of a `?:` that
 an `if`**: its `select` takes a scalar or a vector, so a `?:` that picks a struct, an array, a
 matrix or a vector of doubles is an `if` and an `else` there, and a call in either arm is under
 the condition. A `?:` that picks a scalar or a vector is `select`, which evaluates both arms,
-and narrows nothing. Where a helper that writes or can `discard` stands on the right of `&&` or
+and narrows nothing, unless an arm calls a `@pure` host function (§79): it is then an `if` too. Where a helper that writes or can `discard` stands on the right of `&&` or
 `||`, or in an arm of `?:`, the compiler writes that operand as an `if` of its own (§26); the walk reads it as
 the operator the author wrote, and names it so.
 
@@ -14616,10 +14639,43 @@ takes such a value keeps its flag for the places that ask later: `const o = h.n;
 type of `o` stays the `T` that TypeScript gives. A copy hands on its value alone: after
 `const o = h.n; const p: f32 | undefined = o;`, or as an argument or a field, `p` counts as present. So does the value of `o ?? e`
 where `e` may be absent, unless another `??` or `?.` asks about the result. A read that takes the value alone, such as `h.n + 1.`,
-reads the flag nowhere, and gives a value computed from the zero of the type. An equality reads
+reads the flag nowhere, and gives a value computed from the zero of the type (`TS8083`, below). An equality reads
 the flag of a cleared value beside a literal or an operation. Beside any other value, such as a name or a
 field, it compares the values alone, and an absent value counts as the zero of its type. The other operand of an equality always runs,
 also when the optional is absent. `u ?? d` on a union with an absent state gives the union without that state.
+
+A read that takes a value with no flag, where a call since its last test or assignment may have
+cleared it, is a `TS8083` warning on the read (change 0222, OD-13). The output does not change. After
+`let k: f32 | undefined = 2.; const cl = (): void => { k = undefined; }; cl();`, `return k + 1.` gives:
+`TS8083 The call of "cl" may have cleared the value that "k" holds, and this read takes it as an f32
+with no test. Test it before this read, "if (k !== undefined)", or give the absent case a value,
+"(k ?? 0.)".` JavaScript gives `NaN` there, and the program gives 1.
+
+- The warning covers an operand, a condition, an argument, a result or a store of a plain type, and a
+  member, an element or a method of the value (`h.v.x`). It also covers a copy that is handed on
+  (`"o" copies a value that the call of "cl" may have cleared, …`) and an equality that reads no flag
+  (`h.p === h.q`).
+- The text names a constructor, an accessor or a write in place of the call where that is the cause.
+  It gives only the test for an object, a copy that is handed on, an equality, an element of a list, a
+  shorthand property, and a place that the program writes into or calls a method on. For `h.v?.x === n`
+  it names `h.v?.x` and gives the test `h.v != null`.
+- There is one warning for each value and each call that cleared it, at the first such read. Where
+  calls on two branches may have cleared it, the text names the later one in the source.
+- It is silent after a new test or assignment, where the program asks for the flag, and where the call
+  stores only a literal, a list, the result of an arithmetic or comparison operator or of a builtin, a
+  new object or a plain name. A plain name is a parameter, a `const` or a `let` that the storing function declares once, with
+  a written scalar, vector or matrix type and no `?`, so `const set = (x: f32): void => { k = x; };` clears
+  nothing.
+- A call that clears the value only on a branch that does not run, or that sets it again, is warned
+  too. So is `cl(); set(3.); k + 1.`. A call is followed by its name, so another function of that name
+  in the file, which clears a value of the same name, counts too.
+- Silent, although the value may be absent: a `const` that names a cleared object or array, or an object
+  inside one (`const u = h.v.i; u.z`), a function that nothing instantiates, a copy on
+  the path where a test found it absent, `for…of`
+  and `.length` on a cleared array, a name or a field whose bare name stands in the target of a list
+  assignment in the file, and a closure that reads a `let` which a call outside the closure cleared,
+  where the editor reports TS18048.
+- A file answers for its own reads. A module with an error reports no `TS8083`.
 
 The choice of `h.n ?? d` is a copy, so an index, a later argument or a list callback that may write into
 it (`(h.n ?? d)[f()]`) is refused (`TS8099`), with the test to write. The same holds where a function
@@ -15071,18 +15127,81 @@ called: passing it as a value is not supported yet. A module constant, a module 
 initializer and an `override` default cannot call it.
 
 **What the compiler assumes.** A host function can have an effect, read and write the host's state,
-use a derivative or discard. So each written call runs where it is written, as often as it is
-written and in order: `h(x) + h(x)` calls twice, and a call whose result is not used still runs.
-A read of an `extern<T>` is not merged with a read across a host call, which can write it. A
+use a derivative or discard. So each written call of a function with no mark runs where it is written,
+as often as it is written and in order: `h(x) + h(x)` calls twice, and a call whose result is not used still runs.
+A read of an `extern<T>` is not merged with a read across a call of a host function with no mark,
+which can write it. A
 derivative under a branch is not moved before it when a host call runs between the read and that
 place.
 Write `const q = h(x);` for one call. A call may stand anywhere in a loop condition, as a call of a
 function that writes may (§26): `while (more(p))` and `while (depth(p) > depth(q))` compile, and each
-test makes its calls in order. A call in a loop update is not supported yet: call it at the end of
-the body. A loop that holds a host call does not become a kernel (§65). The host function does not
+test makes its calls in order. A call with no mark in a loop update is not supported yet: call it at
+the end of the body. A loop that holds a host call does not become a kernel (§65). The host function does not
 touch what the module declares. The
 compiler cannot see a derivative inside it, so a call under non-uniform control flow gets no
 diagnostic, and WebGPU refuses the joined text where the function takes one.
+
+**A function that promises it is pure.** Write `@pure` before the declaration (change 0218, Rule
+6.12). `@pure export declare function` and `export @pure declare function` are both read.
+
+```ts
+"use typeshade";
+@pure declare function project(p: vec2, h: f32): vec4;
+
+function place(p: vec2): vec4 {
+  return project(p, sin(p.x));
+}
+
+@fragment
+export function fs(q: location<0, vec2>): vec4 {
+  const a = place(q);
+  return a * sin(q.x);
+}
+```
+
+The body of the GLSL `main` is:
+
+```glsl
+float _cse0 = sin(q.x);
+vec4 a = project(q, _cse0);
+_ret = (a * _cse0);
+```
+
+With the mark you promise that, for one invocation of the shader, the function:
+
+- writes nothing: no variable of the host's text, no buffer, no texture;
+- does not discard, and has no barrier;
+- in a fragment entry, takes no derivative and no texture sample with an implicit level of detail;
+- gives the same value each time it gets the same arguments.
+
+It may read what does not change during the invocation: a uniform of the host's text, a texture of the
+host's text with an explicit level, an input. A function that reads a global which another host
+function writes does not give the same value each time. Do not mark it.
+
+The compiler may then write a call fewer times than you wrote it. It may share the value of two
+equal calls, drop a call whose value nothing uses (a call written as a statement among them), share
+an equal expression or the read of an `extern<T>` across the call, and write a function that calls it
+into its caller. It never runs a call that the program would not run, and never runs it more often
+than the program does, the calls of a function of the file that reaches it among them. So a call in
+one branch, or in a loop that can run zero times, stays there; one call before an `if` may stand for
+an equal call in each of its arms. The compiler does not promise to move a marked call out of a loop:
+for one call, write `const q = project(…);` before the loop.
+
+Because a marked call does not run in an arm that is not taken, a `?:` or a `select()` with such a
+call in an arm is a branch. A derivative or an implicit-LOD sample in the other arm is computed before it,
+where the compiler can, as under an `if`; where it cannot, it is `TS8052`.
+
+A marked call may stand in a loop update, and so may a call of a function of the file that reaches
+marked calls only. It runs after each iteration, also one that `continue` ends, and not when `break`,
+`return` or `discard` ends the loop.
+
+**The risk.** A wrong mark gives a wrong picture with no diagnostic: the compiler cannot read the
+host's text. The mark changes nothing in `reflect().requires`.
+
+`@pure` stands on a `declare function` only. It is refused with `TS8028` on a function with a body, on
+an entry, a binding, an `extern<T>`, an interface, a class, a class member and a type, with an argument
+(`@pure()`), written twice, and on a `void` result. A stage attribute beside it is `TS8020`. Two files
+that declare one function must both write the mark or both leave it out.
 
 **Refused at the declaration.** Each of these has its own sentence: an optional parameter, a
 default, a rest parameter, a type parameter, a second signature, a `declare` inside a `namespace`,
@@ -15126,8 +15245,10 @@ configuration is data and holds no function.
   typed `never` in a function with no annotation: to use an array member of one, annotate it, as in
   `(v: number[]) => v.length`. The result of
   a `void` function is ignored. An error that the function throws reaches the caller.
-- Each call runs where it is written, in order, once, as on the GPU. So a function that returns
-  another value at each call shows each of them.
+- Each call of a function with no mark runs where it is written, in order, once, as on the GPU. So a
+  function that returns another value at each call shows each of them. The number of times a marked
+  function runs is not part of the contract; it is never more than the number of times the program
+  runs the call.
 - A missing implementation is no diagnostic. A run of a function that can reach the symbol throws
   before its first statement: `Cannot evaluate "vs": it uses "hostProject", which the host
   supplies. Pass an implementation: compile(source, { externs: { hostProject: (p, height) => … } }).`

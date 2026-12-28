@@ -2,9 +2,10 @@ import { describe, expect, it } from 'bun:test';
 import { f32T, i32T, type Expr, type SourceSpan, type Stmt } from '../../../ir/index.js';
 import { tryUnroll } from './copies.js';
 import type { FnWrites } from '../../effects.js';
+import { NO_HOST_CALLERS } from '../../host-calls.js';
 import type { ForStmt } from './trip-count.js';
 
-const NO_CALLS: FnWrites = new Map();
+const NO_CALLS: FnWrites = Object.assign(new Map(), { hostCallers: NO_HOST_CALLERS });
 
 const span = (start: number): SourceSpan => ({
   file: 'a.shade.ts',

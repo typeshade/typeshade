@@ -16,6 +16,7 @@ import {
   absentLiteral,
   isOptional,
   mayBeOptional,
+  noteItsFlagIsRead,
   optionalHolding,
   optionalInner,
   optionalT,
@@ -79,10 +80,10 @@ export function staleField(
   sourceFile: SourceFile,
 ): Expr | undefined {
   const field = underAssertions(node);
-  return (isMemberPath(field) || (isIdentifier(field) && !isListTarget(field, sourceFile))) &&
-    isStale(narrowingAt(sourceFile, field))
-    ? holderOf(value)
-    : undefined;
+  const isPlace = isMemberPath(field) || (isIdentifier(field) && !isListTarget(field, sourceFile));
+  const holder = isPlace && isStale(narrowingAt(sourceFile, field)) ? holderOf(value) : undefined;
+  if (holder !== undefined) noteItsFlagIsRead(value);
+  return holder;
 }
 
 export function once(

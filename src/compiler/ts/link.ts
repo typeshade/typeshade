@@ -66,7 +66,7 @@ function linkFiles(link: LinkProject, discovery: Discovery, isInserted: IsInsert
       silenced: [],
       hostNames: hostNamesOf(files),
       readFiles: [...files.map((f) => f.name), ...discovery.plain.map((p) => p.target)],
-      refusedNames: new Map<string, boolean>(),
+      refusedNames: new Set<string>(),
     };
     return { program, layouts: [] };
   }
@@ -90,9 +90,7 @@ function linkFiles(link: LinkProject, discovery: Discovery, isInserted: IsInsert
     diagnostics,
     silenced,
   });
-  const hiding = new Set(
-    refusedNames.size > 0 ? [] : files.flatMap((f) => hidingDeclarations(f.sf)),
-  );
+  const hiding = new Set(files.flatMap((f) => hidingDeclarations(f.sf)));
   const analysis = { link, symbols, units, uses, plain, isInserted, hiding };
   const roots = files.filter((f) => f.root);
   const built = assembleFrom(analysis, files, roots, diagnostics, silenced);

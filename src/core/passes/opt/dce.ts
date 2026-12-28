@@ -34,6 +34,7 @@ import {
   fnWrites,
   type FnWrites,
 } from '../effects.js';
+import { externFnsOf } from '../../ir/host-functions.js';
 import { withoutEmptyControl } from './dce/empty-control.js';
 import { isKnownIntrinsic } from '../../intrinsics.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../ir/visit.js';
@@ -61,7 +62,11 @@ function canDiscard(e: Expr, writes: FnWrites, pure: ReadonlySet<string>): boole
 export function prepareDce(m: ModuleDecl): void {
   const writes = fnWrites(m);
   if (discardableFunctions.has(writes)) return;
-  const pure = new Set<string>();
+  const pure = new Set<string>(
+    externFnsOf(m)
+      .filter((h) => h.pure === true)
+      .map((h) => h.name),
+  );
   let changed = true;
   while (changed) {
     changed = false;

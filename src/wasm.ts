@@ -35,9 +35,10 @@ async function packagedWasm(): Promise<PackagedWasm> {
  * build runs, a later call resolves at once and ignores its argument. A failed call leaves nothing
  * behind, so a later call tries again.
  *
- * After an internal failure of the wasm build, only the failing `compile()` reports `TS8081`, and
- * the compiler starts again by itself. On a browser main thread the start runs in the background,
- * and `compile()` reports `TS8081` until `initCompiler()` resolves. The stack of the host limits the
+ * After an internal failure of the wasm build, the compiler starts again by itself, and the failing
+ * `compile()` runs once more. It reports `TS8081` when the second run fails too. On a browser main
+ * thread the start runs in the background, nothing runs again by itself, and `compile()` reports
+ * `TS8081` until `initCompiler()` resolves. The stack of the host limits the
  * nesting of a source. In Node 22, the first `compile()` gives `TS8081` near 263 nested parentheses
  * or 735 chained `else if`. After many compiles, it can throw a `RangeError` near 2150 levels.
  *

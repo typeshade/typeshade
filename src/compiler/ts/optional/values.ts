@@ -93,6 +93,13 @@ const isRereadable = (e: Expr): boolean =>
   isPlace(e) || (e.op === 'construct' && e.args.every(isPlace));
 
 const valuesAlone = new WeakSet<Expr>();
+const valuesWithTheirFlag = new WeakSet<Expr>();
+
+export const goesWithItsFlag = (value: Expr): boolean => valuesWithTheirFlag.has(value);
+
+export function noteItsFlagIsRead(value: Expr): void {
+  valuesWithTheirFlag.add(value);
+}
 
 export function withoutItsState(value: Expr): Expr {
   valuesAlone.add(value);
@@ -108,6 +115,7 @@ export function optionalHolding(value: Expr): Expr | undefined {
 
 export function presentOf(opt: ShaderType, value: Expr): Expr {
   const holder = optionalHolding(value);
+  if (holder !== undefined) noteItsFlagIsRead(value);
   if (holder !== undefined && logicalTypeKey(holder.type) === logicalTypeKey(opt)) return holder;
   const flag: Expr =
     holder === undefined ? { op: 'lit', type: boolT, value: true } : presentFlagOf(holder);

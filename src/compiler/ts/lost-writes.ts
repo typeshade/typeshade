@@ -63,12 +63,6 @@ function writerName(write: Write, node: Node | undefined, sourceFile: SourceFile
   return authorNameOf(written) ?? authorNameOf(node) ?? write.in.name;
 }
 
-export function dropLostWritesOnError(diagnostics: TsCompilerDiagnostic[]): void {
-  if (!diagnostics.some((d) => d.category === 'error')) return;
-  const kept = diagnostics.filter((d) => d.code !== TS_CODES.MODULE_VAR_WRITE_LOST);
-  diagnostics.splice(0, diagnostics.length, ...kept);
-}
-
 const withoutSemicolon = (sourceFile: SourceFile, span: SourceSpan | undefined) =>
   span !== undefined && sourceFile.text[span.start + span.length - 1] === ';'
     ? { ...span, length: span.length - 1 }

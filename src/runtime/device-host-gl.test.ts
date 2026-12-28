@@ -11,7 +11,7 @@ import { hostFace } from '../compiler/ts/host-face.js';
 import { configure } from '../runtime.js';
 import { fakeGl, type FakeGl } from '../rhi/webgl2-fake-gl.js';
 import { createDevice, type Device } from './device.js';
-import { hostGl } from './device/host-gl.js';
+import { hostGl } from './device/host-context.js';
 import { dataTexture } from '../rhi/webgl2/data-texture.js';
 import { GlEncoder } from '../rhi/webgl2/encoder.js';
 

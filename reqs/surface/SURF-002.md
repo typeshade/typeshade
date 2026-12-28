@@ -3,7 +3,7 @@ active: true
 derived: false
 level: 2
 links:
-- RULE-0402: s2I6IQmBns3e0V4jFY4qBSVt1ec4ksVHmxC399RexO8=
+- RULE-0402: 5bJ2McbDHSEFDFaiPKZO9ZknbZz4zzfLxWcmRL87L5k=
 - RULE-0609: DIAMvYYfwoWO8o3YvbOtpT8QGUhoYeOMm5WyK-60qEk=
 normative: true
 ref: ''

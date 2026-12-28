@@ -2,7 +2,10 @@ import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { ATOMIC_INTRINSICS, BARRIER_INTRINSICS, isAtomicIntrinsic } from '../intrinsics.js';
 import { bodyHasRaw, collectLocals } from './opt/expr-utils/statements.js';
-import { externFnsOf, externVarsOf } from '../ir/host-functions.js';
+import { externFnsOf } from '../ir/host-functions.js';
+import { addHostEntries, hostCallersOf, type HostCallers } from './host-calls.js';
+
+export { HOST_STATE } from './host-calls.js';
 
 export const EFFECTFUL_INTRINSICS: ReadonlySet<string> = new Set<string>([
   ...Object.keys(ATOMIC_INTRINSICS),
@@ -27,17 +30,9 @@ export const SYNC_WRITE = '<workgroup sync>';
 
 export const DISCARD_EFFECT = '<discard>';
 
-export const HOST_STATE = '<host>';
-
-function addHostEntries(m: ModuleDecl, table: Map<string, Set<string>>): void {
-  for (const h of externFnsOf(m)) {
-    const entry = table.get(h.name) ?? new Set<string>();
-    table.set(h.name, entry.add(HOST_STATE));
-    for (const v of externVarsOf(m)) entry.add(v.name);
-  }
-}
-
-export type FnWrites = ReadonlyMap<string, ReadonlySet<string>>;
+export type FnWrites = ReadonlyMap<string, ReadonlySet<string>> & {
+  readonly hostCallers: HostCallers;
+};
 
 const memo = new WeakMap<ModuleDecl, FnWrites>();
 
@@ -274,8 +269,9 @@ export function fnWrites(m: ModuleDecl, factsOf = writeFacts): FnWrites {
       if (w.outside.size + w.throughParams.size !== before) changed = true;
     }
   }
-  const writes = new Map(
-    [...own].map(([name, w]) => [name, new Set([...w.throughParams, ...w.outside])]),
+  const writes: FnWrites = Object.assign(
+    new Map([...own].map(([name, w]) => [name, new Set([...w.throughParams, ...w.outside])])),
+    { hostCallers: hostCallersOf(m) },
   );
   memo.set(m, writes);
   ownWritesOf.set(writes, own);
