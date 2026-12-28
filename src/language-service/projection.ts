@@ -30,10 +30,11 @@ import { parseSourceFile } from '../compiler/ts/program/source-file.js';
 import type { ShaderType } from '../core/ir/types.js';
 import type { ImportHooks } from '../compiler/ts/link.js';
 import { inferredReturnAt } from '../compiler/ts/symbols.js';
-import { authorTypeText } from '../compiler/ts/context.js';
 import { clampPosition } from './positions.js';
 import type { TypeshadePosition } from './types.js';
-import { ambientSpelling, memberSpelling, sizedArraySpelling } from './projection/spelling.js';
+import { hiddenLibraryTypes } from '../compiler/ts/type-map/hiding-declarations.js';
+import { typeSpelling } from './projection/spelling.js';
+import { hiddenShortNameInsertions } from './projection/vector-type-arguments.js';
 import {
   fieldCandidates,
   listCandidates,
@@ -62,6 +63,7 @@ export function planInsertions(
   analyse = () => analyseWritten(text, fileName, imports),
 ): Insertion[] {
   const syntax = parseSourceFile(fileName, text);
+  const shortNames = hiddenShortNameInsertions(syntax);
   if (
     operatorCandidates(syntax).length === 0 &&
     functionCandidates(syntax).length === 0 &&
@@ -72,11 +74,12 @@ export function planInsertions(
     computedLengthForms(syntax).length === 0 &&
     lengthNames(syntax).length === 0
   ) {
-    return [];
+    return shortNames;
   }
   const compiled = analyse();
-  if (!compiled?.result.hasDirective) return [];
+  if (!compiled?.result.hasDirective) return shortNames;
   const { result: analysis, sourceFile: tree } = compiled;
+  const spelling = typeSpelling(compiled, hiddenLibraryTypes(tree));
   const byNameStart = new Map<number, ShaderType>();
   for (const symbol of analysis.symbols) {
     if (symbol.kind === 'local' || symbol.kind === 'const')
@@ -87,23 +90,23 @@ export function planInsertions(
     if (symbol.kind === 'field' || symbol.kind === 'const' || symbol.kind === 'binding')
       fieldTypes.set(symbol.start, symbol.type);
   }
-  const out: Insertion[] = [];
+  const out: Insertion[] = [...shortNames];
   for (const name of fieldCandidates(tree)) {
     const type = fieldTypes.get(name.getStart(tree));
     const spelled =
       type === undefined || (type.kind !== 'scalar' && type.kind !== 'f64')
-        ? sizedArraySpelling(type, name.parent)
-        : memberSpelling(type);
+        ? spelling.sizedArray(type, name.parent)
+        : spelling.member(type);
     if (spelled !== undefined) out.push({ at: name.getEnd(), text: `: ${spelled}` });
   }
   for (const name of operatorCandidates(tree)) {
     const type = byNameStart.get(name.getStart(tree));
-    const spelled = type === undefined ? undefined : ambientSpelling(type);
+    const spelled = type === undefined ? undefined : spelling.ambient(type);
     if (spelled !== undefined) out.push({ at: name.getEnd(), text: `: ${spelled}` });
   }
   for (const name of listCandidates(tree)) {
     const at = name.getStart(tree);
-    const spelled = sizedArraySpelling(byNameStart.get(at) ?? fieldTypes.get(at), undefined);
+    const spelled = spelling.sizedArray(byNameStart.get(at) ?? fieldTypes.get(at), undefined);
     if (spelled !== undefined) out.push({ at: name.getEnd(), text: `: ${spelled}` });
   }
   const sf = tree;
@@ -112,8 +115,8 @@ export function planInsertions(
     const spelled =
       type === undefined
         ? undefined
-        : (memberSpelling(type) ??
-          (type.kind === 'struct' && isEntryFunction(fn) ? authorTypeText(type) : undefined));
+        : (spelling.member(type) ??
+          (type.kind === 'struct' && isEntryFunction(fn) ? spelling.author(type) : undefined));
     if (spelled === undefined) continue;
     const close = fn.getChildren(sf).find((c) => c.kind === SyntaxKind.CloseParenToken);
     if (close !== undefined) {
@@ -134,7 +137,7 @@ export function planInsertions(
   out.push(...lengthInsertions(sf, typeOf, declaredType), ...lengthNameInsertions(sf));
   for (const call of reduceCandidates(sf)) {
     const type = typeOf(call);
-    const spelled = type === undefined ? undefined : memberSpelling(type);
+    const spelled = type === undefined ? undefined : spelling.member(type);
     if (spelled === undefined) continue;
     const receiver = typeOf((call.expression as PropertyAccessExpression).expression);
     const size = receiver?.kind === 'array' && !receiver.sizeOverride ? receiver.size : undefined;
@@ -145,7 +148,7 @@ export function planInsertions(
     const type = typeOf(op);
     if (type?.kind !== 'scalar' || type.scalar !== 'bool') continue;
     out.push({ at: op.getStart(sf), text: '((' });
-    out.push({ at: op.getEnd(), text: ') as unknown as bool)' });
+    out.push({ at: op.getEnd(), text: `) as unknown as ${spelling.library('bool')})` });
   }
   return out.sort((a, b) => a.at - b.at);
 }

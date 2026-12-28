@@ -19,7 +19,8 @@ function refinedToken(
     return { start, length, type: 'decorator', modifiers: [] };
   const base = TOKEN_TYPE_OF_KIND[token.kind];
   const modifiers = [...token.modifiers];
-  const gpu = (base === 'type' || base === 'struct') && TYPE_DOCS[token.name] !== undefined;
+  const isType = base === 'type' || base === 'struct';
+  const gpu = isType && token.library && TYPE_DOCS[token.name] !== undefined;
   if (gpu) modifiers.push('gpu');
   if (base === 'function' && overlay.entryNameStarts.has(start)) modifiers.push('entry');
   const type = gpu

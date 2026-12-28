@@ -1,4 +1,5 @@
 import type { SourceFile } from 'typescript/ast';
+import { namesLibraryType } from '../hover/library-type.js';
 import type { ProgramView } from '../session/program-view.js';
 import type { TypeshadeSemanticTokenModifier } from '../types.js';
 import { isRightSideOfAccess } from './access-position.js';
@@ -14,6 +15,7 @@ export interface SymbolToken {
   readonly name: string;
   readonly kind: SymbolTokenKind;
   readonly modifiers: readonly TypeshadeSemanticTokenModifier[];
+  readonly library: boolean;
 }
 
 export function symbolTokens(
@@ -42,6 +44,7 @@ export function symbolTokens(
         name: identifier.text,
         kind,
         modifiers: modifiersOf(view, symbol, identifier, firstKind, kind),
+        library: namesLibraryType(view, sourceFile, identifier, symbol),
       },
     ];
   });

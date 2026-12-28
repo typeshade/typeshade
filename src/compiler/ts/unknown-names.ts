@@ -118,6 +118,9 @@ export function unknownNameRemedy(
   return similar === undefined ? undefined : didYouMean(similar, prefix);
 }
 
+const otherNames = (name: string, scopes: NameScopes): NameScopes =>
+  [...scopes].map((names) => [...names].filter((n) => n !== name));
+
 export function unknownNameSentence(
   mistake: string,
   name: string,
@@ -125,7 +128,7 @@ export function unknownNameSentence(
   otherwise?: string,
   prefix = '',
 ): string {
-  const remedy = unknownNameRemedy(name, scopes, prefix) ?? otherwise;
+  const remedy = unknownNameRemedy(name, otherNames(name, scopes), prefix) ?? otherwise;
   return remedy === undefined ? mistake : `${mistake} ${remedy}`;
 }
 
