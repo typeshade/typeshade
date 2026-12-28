@@ -66,34 +66,36 @@ declare const out: storage<array<u32>, "read_write">;
     expect([...plan.requests.values()].map((q) => q.root)).toEqual([counter]);
   });
 
-  it('does not name a binding that a local of the function hides', () => {
-    const src = `"use typeshade";
+  const hidingOut = (): ModuleDecl => {
+    const m = moduleOf(`"use typeshade";
 declare const xs: storage<array<f32>>;
 declare const out: storage<array<f32>, "read_write">;
-@compute([4, 1, 1]) export function main(gid: builtin<"global_invocation_id">): void {
-  const offsets = array<f32, 4>(1., 2., 3., 4.);
-  const samples = offsets.map((o) => xs[gid.x] * o);
-  out[gid.x] = samples.reduce((a, s) => a + s, 0.);
+function scaled(o: f32, k: u32): f32 {
+  const local = xs[k] * o;
+  return local;
 }
-`;
-    const helper = splitPhases(autoVars(moduleOf(src)), 'main').module.funcs.find((f) =>
-      f.name.startsWith('array_map'),
+@compute([4, 1, 1]) export function main(gid: builtin<"global_invocation_id">): void {
+  out[gid.x] = scaled(2., gid.x);
+}
+`);
+    const named = (body: readonly Stmt[]): readonly Stmt[] =>
+      JSON.parse(JSON.stringify(body).replaceAll('"local"', '"out"')) as Stmt[];
+    return {
+      ...m,
+      funcs: m.funcs.map((f) => (f.name === 'scaled' ? { ...f, body: named(f.body) } : f)),
+    };
+  };
+
+  it('does not name a binding that a local of the function hides', () => {
+    const helper = splitPhases(autoVars(hidingOut()), 'main').module.funcs.find(
+      (f) => f.name === 'scaled',
     )!;
     expect(JSON.stringify(helper.body)).toContain('"name":"out"');
     expect([...referenced([helper])]).toEqual(['xs']);
   });
 
   it('lowers no memory access in a helper whose local has the name of a binding', () => {
-    const src = `"use typeshade";
-declare const xs: storage<array<f32>>;
-declare const out: storage<array<f32>, "read_write">;
-@compute([4, 1, 1]) export function main(gid: builtin<"global_invocation_id">): void {
-  const offsets = array<f32, 4>(1., 2., 3., 4.);
-  const samples = offsets.map((o) => xs[gid.x] * o);
-  out[gid.x] = samples.reduce((a, s) => a + s, 0.);
-}
-`;
-    const plan = planOf(src, 'main');
+    const plan = lowerMemoryWords(splitPhases(autoVars(hidingOut()), 'main'));
     const helpers = plan.module.funcs.filter((f) => f.name !== 'main');
     expect(helpers.length).toBeGreaterThan(0);
     for (const h of helpers) {

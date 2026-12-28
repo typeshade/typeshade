@@ -3,7 +3,6 @@ import { consoleArgs, consoleTableRows, type ConsoleMethod } from '../console.js
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import type { SourceSpan } from '../ir/span.js';
 import { compoundValue } from '../ir/compound-value.js';
-import { parameterLocalsOf } from '../ir/parameter-locals.js';
 import { nameTable } from '../name-table.js';
 import { setOwnField } from '../own-field.js';
 import {
@@ -292,7 +291,7 @@ export function* runFunction(
     callSpan,
     env,
     types: declaredTypes(decl),
-    parameterLocals: parameterLocalsOf(decl),
+    decl,
     stubbed: new Set(decl.params.filter((_, i) => stubbedArgs?.[i]).map((p) => p.name)),
     current: undefined,
   };

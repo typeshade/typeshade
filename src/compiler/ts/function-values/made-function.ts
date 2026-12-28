@@ -11,6 +11,7 @@ import {
   isFunctionExpression,
   isParenthesizedExpression,
 } from 'typescript/ast/is';
+import { isMadeName, madeHint, madeName } from '../../../core/ir/marked-names.js';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { isObjectType } from '../new-object.js';
@@ -48,9 +49,10 @@ export const isWritten = (x: Expression): x is ArrowFunction | FunctionExpressio
   isArrowFunction(x) || isFunctionExpression(x);
 
 export const argumentNames = (count: number): string[] =>
-  Array.from({ length: count }, (_, i) => `callback_arg_${String(i)}`);
+  Array.from({ length: count }, (_, i) => madeName(`callback_arg_${String(i)}`));
 
-export const isArgumentName = (name: string): boolean => /^callback_arg_\d+$/.test(name);
+export const isArgumentName = (name: string): boolean =>
+  isMadeName(name) && /^callback_arg_\d+$/.test(madeHint(name));
 
 export function madeParameters(
   made: MadeFunction,

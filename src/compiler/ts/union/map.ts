@@ -3,11 +3,11 @@
 import type { SourceFile, TypeNode, UnionTypeNode } from 'typescript/ast';
 import { isLiteralTypeNode, isStringLiteral } from 'typescript/ast/is';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { typeKey } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { authorTypeText } from '../context.js';
+import { logicalTypeKey } from '../optional/logical-type.js';
 import { mayBeUnionMember, unionT } from './registry.js';
 
 export function settleUnion(
@@ -35,7 +35,7 @@ export function settleUnion(
   if (memberCount < 2) return 'refuse';
   if (mapped.some((t) => t === undefined)) return undefined;
   const distinct = new Map<string, ShaderType>();
-  for (const t of mapped) distinct.set(typeKey(t!), t!);
+  for (const t of mapped) distinct.set(logicalTypeKey(t!), t!);
   const held = [...distinct.values()];
   if (distinct.size > 1 && held.every(mayBeUnionMember)) return unionT(held, absence);
   const valueless = held.find((t) => !mayBeUnionMember(t));

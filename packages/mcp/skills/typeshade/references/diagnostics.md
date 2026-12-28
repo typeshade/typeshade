@@ -150,8 +150,9 @@ export function bumped(): vec3 {
 
 - `TS8002`: a union in a binding, an entry's parameter or result, or a kernel function's result
   ("a union in a binding is not supported yet": carry a `u32` tag beside the value); a union that
-  holds a texture or a sampler; a function value in a binding; `===` or `!==` between two
-  function values (0160, 0162).
+  holds a texture or a sampler; a function value in a binding; `===` or `!==` where
+  both sides may hold a function that a body makes, or a method read from an object (0160, 0162,
+  0221).
 - `TS8003`: a member read that no test narrowed (the message names the test); an `i32` with a
   `u32` in one operation on a union; a `/` with an integer case (`f32(n) / m`) (0160).
 - `TS8020`: a function as an entry's parameter (0162).

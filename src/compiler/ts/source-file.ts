@@ -350,7 +350,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   refuseTypeParameterMistakes(sourceFile, diagnostics);
   reportWrittenReadings(sourceFile, diagnostics, editCheckOf(parsed, options, compileTsProgram));
   warnMigrationForms(sourceFile, diagnostics);
-  vars = settleModule(funcs, consts, vars);
+  vars = settleModule(sourceFile, shape(), funcs, consts);
   vars = [...lowerCallCycles(sourceFile, funcs, vars, structs, declared, diagnostics)];
   vars = settleLargeZeros(funcs, consts, vars);
   externs = restoreHostNames(sourceFile, { funcs, consts, vars, structs }, diagnostics);

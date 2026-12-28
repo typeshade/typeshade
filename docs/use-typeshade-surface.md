@@ -3518,12 +3518,20 @@ it is still a binding write to every pass. Function parameters may shadow module
 too; the signature retains the authored parameter name, and closures read the nearest
 declaration, as they do in TypeScript (Rule 3.2).
 
+**The clauses of a `switch` are one block.** A name that a clause declares without braces is in
+scope in the whole `switch` and ends with it, as in TypeScript. In
+`let x = 9.; switch (k) { case 0: let x = 6.; s += x; break; default: break; } s += x;` the last
+`x` is the outer one. Two clauses cannot declare one name (TS8023). A read of the name in another
+clause, or above its declaration, is refused with `TS8022`, since TypeScript throws there. It never
+reads the outer name. A call of a builtin function that such a name hides is `TS8004` (§28).
+
 **What the rename does not change.** Diagnostics and the symbol table (hover, rename,
 references) use the name as the author spelled it; a loop diagnostic about the second `i` says
 `i`. A name declared twice in one scope stays refused (TS8023), including a body local
 that repeats a parameter. A module value and a function parameter or body local occupy
-different scopes, so their shared spelling is valid (issue #429). The debug stepper reports a local by its IR name for now, so a shadowed `p`
-steps as `p_1`.
+different scopes, so their shared spelling is valid (issue #429). The debugger does too: at a pause, a frame lists `p` once, with the value
+of the `p` that is in scope at that statement, and a watch of `p` reads the same one. A frame of a recursive function still
+lists its locals by IR name.
 
 ---
 
@@ -5638,9 +5646,17 @@ the builtin, as TypeScript reads it: beside a `class sin`, `sin(x)` is
 `TS8004 "sin" is a class, not a value. Build one with "new sin(...)".`, and `Math.sin(x)` is still
 the builtin. An interface or a type alias hides no value, so beside an `interface vec3` the call
 `vec3(1.)` still builds the library's vector. In a file with no `import` or `export`, a
-`namespace sin` merges with the library's function, and `sin(x)` calls that function. A call in a
-generic function that nothing calls, and a call `N.C()` of a class `C` of a namespace, do not say
-this sentence yet.
+`namespace sin` merges with the library's function, and `sin(x)` calls that function.
+
+A constant, a variable or a parameter that holds a value hides a function of its name too, the
+library's or the file's own: after `const sin = 2.;`, `sin(x)` is `TS8004 "sin" is not a function
+that can be called here. Give the declaration another name to call the "sin" that it hides.` One that
+holds a function is called.
+
+A call of a class, an enum, a namespace or a value in a generic function that nothing calls, and a
+call `N.C()` of a class `C` of a namespace, do not say these sentences yet. A function that a
+pattern at module scope binds (`const { h: g } = { h };`) cannot be called yet, and `g(x)` says the
+last sentence.
 
 A file with no `import` or `export` shares one scope with the ambient library, as TypeScript
 reads it (Rule 4.2, change 0217). There a declaration of a type name of the library collides with
@@ -8670,7 +8686,9 @@ to add to the gate.
 Three of those rows decide as much as the first. **The filter is the derivative rule's**: a
 barrier's requirement is not `derivative_uniformity` and is not filterable, so no filter lifts
 it, and no rewrite applies to it either. **A `return` under a non-uniform condition makes
-everything after it non-uniform** — those invocations are gone. **A `discard` does not**: the
+everything after it non-uniform** — those invocations are gone. That
+also holds after an earlier `return` under a condition that the walk cannot classify, such as a
+host function's result. **A `discard` does not**: the
 invocation is demoted to a helper rather than ended, so it goes on contributing the neighbour a
 derivative differences against, which is why `discard` beside `fwidth` is the ordinary
 antialiased-cutout idiom and `examples/gallery/cutout/cutout.shade.ts` compiles.
@@ -14526,8 +14544,10 @@ export function probe(x: f32): f32 {
 **The lowering.** Each `T | undefined` is one internal struct of two fields, the value and a
 `bool`, the same on WGSL, on GLSL ES 3.00 and on the CPU oracle. The struct is named `__opt_`
 and the type's key (`__opt_f32`, `__opt_vec2_f32`, `__opt_Hit` for a struct `Hit`), which no
-author may write (Rule 2.2); each writer spells it afresh under §62, since a name that begins
-with `__` is reserved on both targets:
+author may write (Rule 2.2). The name of a struct other than a capital letter with ASCII letters and
+digits after it stands there with its length (`__opt_n2_A` for `A_`), or with the code points of its
+other characters, so the optionals of two structs never share a name. Each writer spells the name
+afresh under §62, since a name that begins with `__` is reserved on both targets:
 
 ```wgsl
 struct _opt_f32_ {
