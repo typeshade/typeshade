@@ -1,7 +1,7 @@
 // Verifies: Rule 3.2, Rule 8.8
 import { describe, expect, it } from 'bun:test';
 import { bothTake } from '../../../testing/both-halves.js';
-import { cpuProgramOf } from '../../../testing/cpu-program.js';
+import { compileModuleJs } from '../../../core/cpu-codegen.js';
 import {
   agrees,
   cpuArrays,
@@ -24,7 +24,7 @@ const inLoopOnCpu = (body: string): void => {
   const want = typescriptArrays(source, DATA);
   expect(cpuArrays(m, DATA)).toEqual(want);
   const values = DATA.map(copy);
-  (cpuProgramOf(source).code.F.f as (...args: unknown[]) => unknown)(...values);
+  compileModuleJs(m, { precision: 'f32' }).fns['f']!(...values);
   expect<Arrays>(values).toEqual(want);
 };
 
@@ -118,6 +118,14 @@ describe('a callback that writes its own value parameter writes its own copy', (
     ],
   ])('%s, on every tier', (_, body) => {
     agrees(`${OVER}\n  ${body}\n}`, DATA);
+  });
+
+  it('a parameter named like a module variable that a nested callback reads', () => {
+    inLoopOnCpu(
+      `let t: f32 = 13.;\n` +
+        `${OVER}\n  const g = (u: f32): void => { out[0] += t + u; };\n` +
+        `  a.forEach((t: f32): void => { out.forEach(g); out[1] += t; });\n}`,
+    );
   });
 
   it('a callback that writes a field of its object parameter', () => {
