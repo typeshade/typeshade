@@ -734,6 +734,12 @@ describe('every refusal that names a line is pinned above', () => {
       note: 'a write through a readonly storage binding names its read_write declaration; for a parameter or a field it names the writable type, which is no declaration; readonly-ts-arrays.test.ts pastes the line back and compiles both halves (change 0114, S1)',
     },
     {
+      file: 'host-functions/pure-mark.ts',
+      sites: 1,
+      lines: 0,
+      note: 'names the head of the declaration that replaces `@pure()`, `@pure declare function h(…)`, with its parameters left open: a head and no whole declaration; `pure-mark.test.ts` holds the program without the parentheses to compile clean in both halves (change 0218)',
+    },
+    {
       file: 'numeric-suffix.ts',
       sites: 1,
       lines: 0,

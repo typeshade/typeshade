@@ -49,7 +49,7 @@ function blockOf(ns: ModuleDeclaration): Block | undefined {
   return isModuleDeclaration(body) ? body : undefined;
 }
 
-function holdsValues(ns: ModuleDeclaration): boolean {
+export function holdsValues(ns: ModuleDeclaration): boolean {
   const block = blockOf(ns);
   if (block === undefined) return false;
   return statementsOf(block).some((st) =>
@@ -113,9 +113,7 @@ function valuesOf(block: Block): ReadonlyMap<string, Declared> {
 
 const MERGED = new WeakMap<ModuleDeclaration, readonly ModuleDeclaration[]>();
 
-export function mergedNamespaces(ns: ModuleDeclaration): readonly ModuleDeclaration[] {
-  const had = MERGED.get(ns);
-  if (had !== undefined) return had;
+function homesOf(ns: ModuleDeclaration): { readonly home: Block; readonly blocks: Block[] } {
   const around: Node = ns.parent;
   const dotted = isModuleDeclaration(around);
   const home: Block = dotted ? ns : (around as SourceFile | ModuleBlock);
@@ -128,6 +126,22 @@ export function mergedNamespaces(ns: ModuleDeclaration): readonly ModuleDeclarat
     outer !== undefined && (dotted || hasExport(ns))
       ? mergedNamespaces(outer).flatMap((o) => blockOf(o) ?? [])
       : [home];
+  return { home, blocks };
+}
+
+export function functionBeside(ns: ModuleDeclaration): FunctionDeclaration | undefined {
+  const { home, blocks } = homesOf(ns);
+  return blocks
+    .flatMap((block) => statementsOf(block).filter((st) => block === home || hasExport(st)))
+    .find((st): st is FunctionDeclaration => {
+      return isFunctionDeclaration(st) && st.name?.text === ns.name.text;
+    });
+}
+
+export function mergedNamespaces(ns: ModuleDeclaration): readonly ModuleDeclaration[] {
+  const had = MERGED.get(ns);
+  if (had !== undefined) return had;
+  const { home, blocks } = homesOf(ns);
   const out = blocks.flatMap((block) =>
     statementsOf(block).filter(
       (st): st is ModuleDeclaration =>

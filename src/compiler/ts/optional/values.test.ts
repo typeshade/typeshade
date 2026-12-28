@@ -66,7 +66,7 @@ const PASSED: readonly (readonly [string, string])[] = [
   ],
   [
     'a value that is still there',
-    'let k: f32 | undefined = 2.; const cl = (): void => { k = 3.; }; cl(); return p(k) + k;',
+    'let k: f32 | undefined = 2.; const up = (): void => { k = 3.; }; up(); return p(k) + k;',
   ],
   [
     'each turn of a loop',

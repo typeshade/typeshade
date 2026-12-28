@@ -45,12 +45,21 @@ export class CompilerNotInitialized extends Error {
   }
 }
 
+export function againAfterRestart<T>(use: () => T): T {
+  try {
+    return use();
+  } catch (error) {
+    if (!(error instanceof CompilerNotInitialized) || error.stop !== 'failed-once') throw error;
+    return use();
+  }
+}
+
 export function unlessNotInitialized<T>(
   use: () => T,
   refused: (error: CompilerNotInitialized) => T,
 ): T {
   try {
-    return use();
+    return againAfterRestart(use);
   } catch (error) {
     if (error instanceof CompilerNotInitialized) return refused(error);
     throw error;

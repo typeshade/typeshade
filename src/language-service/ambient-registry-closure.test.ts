@@ -98,9 +98,11 @@ const DECLARATION_FORMS: readonly string[] = [
   'invariant',
   'blend_src',
   'workgroup_size',
+  'pure',
 ];
 
 const DECLARATION_WITNESS = `"use typeshade";
+@pure declare function hostGain(x: f32): f32;
 interface U {
   k: f32;
 }

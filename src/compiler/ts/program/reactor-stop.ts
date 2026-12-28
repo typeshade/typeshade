@@ -1,4 +1,5 @@
 const KEPT_OUTPUT = 16_000;
+const KEPT_STOPS = 4;
 
 export interface ReactorStop {
   readonly error: unknown;
@@ -6,7 +7,7 @@ export interface ReactorStop {
 }
 
 let output = '';
-let last: ReactorStop | undefined;
+let stops: readonly ReactorStop[] = [];
 
 export const REACTOR_OUTPUT = {
   stdout: (): void => undefined,
@@ -16,10 +17,10 @@ export const REACTOR_OUTPUT = {
 };
 
 export function recordReactorStop(error: unknown): void {
-  last = { error, output };
+  stops = [...stops, { error, output }].slice(-KEPT_STOPS);
   output = '';
 }
 
-export function lastReactorStop(): ReactorStop | undefined {
-  return last;
+export function lastReactorStops(): readonly ReactorStop[] {
+  return stops;
 }

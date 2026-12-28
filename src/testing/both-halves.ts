@@ -70,7 +70,7 @@ export function bothTake(source: string, options: BothHalvesOptions = {}): BothH
   const halves = bothHalves(source, options);
   const allowed = options.allowedWarnings ?? [];
   const isAllowed = (d: (typeof halves.result.diagnostics)[number]): boolean =>
-    d.category === 'warning' && allowed.some((a) => d.message.startsWith(a));
+    d.category === 'warning' && allowed.some((a) => d.code === a || d.message.startsWith(a));
   const written = (d: (typeof halves.result.diagnostics)[number]): string =>
     `typeshade ${d.code}: ${d.message}`;
   const all = halves.result.diagnostics.filter((d) => !isAllowed(d)).map(written);
