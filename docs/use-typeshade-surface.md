@@ -13335,19 +13335,22 @@ and of `typeshade/random` holds it where it calls a kernel function, whose resul
 brings no other part.
 
 **Which page gets the part.** A page that does not load the program runtime gets no part, also
-when it shares a file with a page that does. The build follows `import` and `import()` from each
-entry, and reads three cases for a file that holds a word:
+when it shares a file with a page that does. A load is an entry, or an `import()`. It brings its
+file and each file that the file takes with `import`. The build reads three cases for a file that
+holds a word:
 
-- No entry loads both the file and the runtime. The build leaves the part out.
-- Every entry that loads the file also loads the runtime. The part comes with the file.
-- Some entries that load the file load the runtime, and others do not. The part comes with the
-  files that import `typeshade` in the entries that load both, and not with the shared file.
-  A generated module of a shader is such a file.
+- No entry loads both the file and the runtime, through `import` or `import()`. The build leaves
+  the part out.
+- Each load that brings the file also brings the runtime. The part comes with the file.
+- Some load brings the file and not the runtime. The part comes with the files that import the
+  runtime, in the entries that load both, and not with the shared file. This is the case of a
+  shared file of two pages, and of a page that loads the runtime later with `import()`. A file
+  imports the runtime by a `typeshade` name of the package, or by a relative or absolute path into
+  the package. A generated module of a shader is such a file.
 
 In the third case the part can stay with the shared file, and then each entry that loads that file
-gets it. This occurs when an entry takes the runtime through a file that does not import it by a
-`typeshade` name of the package (an alias, a path, a `require`), or through a file that imports it
-and exports it again.
+gets it. This occurs when an entry takes the runtime through a file that imports it by another
+name (an alias, a `require`), or through a file that imports it and exports it again.
 
 A device passed outside the imports does not count. An example is two entries of one build, neither
 of which loads the other's file, that pass a device through `window`. The entry that does not load

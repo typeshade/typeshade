@@ -292,6 +292,8 @@ export function make(xs: array<f32>): f32[] {
 const WRITES = `export const w = async (t) => {${SEVEN}};`;
 const GUIDE = `export { w } from './shared.js';`;
 const RUNTIME_FILE = JSON.stringify(join(import.meta.dirname, 'runtime.ts'));
+const FROM_PROJECT = "'../../src/runtime.ts'";
+const COMPILER = "'../../src/core/version.ts'";
 const opened = (from: string): string =>
   `import { createDevice } from ${from};\nexport const open = async () => (await createDevice({prefer:['cpu']})).texture({size:[2,2],format:'rgba8unorm'});`;
 const PLAY = `import { w } from './shared.js';\nimport { open } from './device.js';\nglobalThis.R=open().then(w);`;
@@ -326,6 +328,14 @@ describe('a file that pages with and without the runtime share (change 0220)', (
       },
     ],
     ['has no side effect in its package', { 'package.json': '{"sideEffects":false}' }],
+    ['imports the runtime by an absolute path', { 'device.js': opened(RUNTIME_FILE) }],
+    ['imports the runtime by a relative path', { 'device.js': opened(FROM_PROJECT) }],
+    [
+      'imports the runtime by a relative path behind import()',
+      {
+        'device.js': `export const open = async () => (await (await import(${FROM_PROJECT})).createDevice({prefer:['cpu']})).texture({size:[2,2],format:'rgba8unorm'});`,
+      },
+    ],
   ])(
     'runs the write of the page that %s, and gives the other page nothing',
     async (_label, files) => {
@@ -347,7 +357,22 @@ describe('a file that pages with and without the runtime share (change 0220)', (
 
   it.each([
     ['imports the runtime by an alias', { 'device.js': opened("'@gpu'") }],
-    ['imports the runtime by a path', { 'device.js': opened(RUNTIME_FILE) }],
+    [
+      'takes the runtime through a file that passes on a relative import',
+      {
+        'device.js': `import make from './gpu.js';\nexport const open = async () => (await make({prefer:['cpu']})).texture({size:[2,2],format:'rgba8unorm'});`,
+        'gpu.js': `import { createDevice } from ${FROM_PROJECT};\nexport default createDevice;`,
+        'package.json': '{"sideEffects":false}',
+      },
+    ],
+    [
+      'takes the runtime through export * of a relative path',
+      {
+        'device.js': opened("'./gpu.js'"),
+        'gpu.js': `export * from ${FROM_PROJECT};`,
+        'package.json': '{"sideEffects":false}',
+      },
+    ],
     [
       'takes the runtime through a file that only passes it on',
       {
@@ -387,6 +412,51 @@ describe('a file that pages with and without the runtime share (change 0220)', (
     },
     120_000,
   );
+
+  it.each([
+    ['the runtime', `import('./device.js').then((d)=>d.open()).then(w)`],
+    [
+      'the runtime and a second user of the file',
+      `import('./device.js').then(async (d)=>(await import('./late.js')).w(await d.open()))`,
+    ],
+  ])(
+    'keeps the part out of the first load of a page that loads %s by import()',
+    async (_label, run) => {
+      const built = await build(
+        {
+          'play.js': `import { w } from './shared.js';\nglobalThis.R=${run};\nexport { w };`,
+          'late.js': `export { w } from './shared.js';`,
+          'device.js': opened(FROM_PROJECT),
+          'shared.js': WRITES,
+        },
+        { entries: { play: 'play.js' }, write: true },
+      );
+      const byName = new Map(built.chunks.map((c) => [c.fileName, c]));
+      const first = new Set(['play.js']);
+      for (const name of first) for (const next of byName.get(name)!.imports) first.add(next);
+      const loaded = built.chunks.filter((c) => first.has(c.fileName));
+      expect(modulesOf(loaded).filter((m) => /^(?:runtime|core|rhi)\b/.test(m))).toEqual([]);
+      expect(await played(built)).toBe(7);
+    },
+    120_000,
+  );
+
+  it('adds no part to a file that imports only the compiler of the package', async () => {
+    const built = await build(
+      {
+        'guide.js': GUIDE,
+        'play.js': `import { version } from './tool.js';\n${PLAY}\nexport { version };`,
+        'device.js': opened(FROM_PROJECT),
+        'tool.js': `import { VERSION } from ${COMPILER};\nexport const version = () => VERSION;`,
+        'shared.js': WRITES,
+      },
+      { entries: { guide: 'guide.js', play: 'play.js' } },
+    );
+    const added = built.chunks
+      .flatMap((c) => Object.entries(c.modules))
+      .filter(([id, m]) => id.startsWith('\0typeshade-part:') && m.renderedLength > 0);
+    expect(added.map(([id]) => id.slice(id.indexOf(':d:')))).toEqual([':d:texture-write']);
+  }, 120_000);
 
   it('gives no part to a page with the runtime that does not load the shared file', async () => {
     const built = await build(

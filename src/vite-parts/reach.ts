@@ -28,6 +28,7 @@ export interface Graph {
 
 interface Node {
   readonly imports: readonly string[];
+  readonly statics: readonly string[];
   readonly parts: readonly string[];
 }
 
@@ -48,32 +49,39 @@ export function reachOfParts(modules: Modules) {
   let decided = false;
 
   const importsOf: Edges = (id) => nodes.get(id)?.imports ?? [];
+  const staticsOf: Edges = (id) => nodes.get(id)?.statics ?? [];
   const partsOf = (id: string): readonly string[] => nodes.get(id)?.parts ?? [];
 
   const loadsDevice = (id: string): boolean =>
     partsOf(id).some((part) => partImports.get(part)?.device);
 
-  const mayGiveDeviceUnseen = (id: string, above: ReadonlySet<string>): boolean =>
-    !modules.isPackage(id) &&
-    !loadsDevice(id) &&
+  const importsRuntime = (id: string, above: ReadonlySet<string>): boolean =>
     importsOf(id).some((child) => above.has(child) && modules.isPackage(child));
 
+  const mayGiveDeviceUnseen = (id: string, above: ReadonlySet<string>): boolean =>
+    !modules.isPackage(id) && !loadsDevice(id) && importsRuntime(id, above);
+
   function needed(isEntry: Graph['isEntry']): Set<string> {
-    const importers = new Map<string, string[]>();
-    for (const [id, { imports }] of nodes)
-      for (const child of imports) {
-        const list = importers.get(child);
-        if (list === undefined) importers.set(child, [id]);
-        else list.push(id);
-      }
-    const above = closure(
-      [...nodes.keys()].filter((id) => modules.isRegistry(id)),
-      (id) => importers.get(id) ?? [],
-    );
+    const registries = [...nodes.keys()].filter((id) => modules.isRegistry(id));
+    const reaching = (edges: Edges): Set<string> => {
+      const importers = new Map<string, string[]>();
+      for (const id of nodes.keys())
+        for (const child of edges(id)) {
+          const list = importers.get(child);
+          if (list === undefined) importers.set(child, [id]);
+          else list.push(id);
+        }
+      return closure(registries, (id) => importers.get(id) ?? []);
+    };
+    const above = reaching(importsOf);
+    const loaded = reaching(staticsOf);
     const entries = [...nodes.keys()].filter((id) => isEntry(id) || !imported.has(id));
+    const lazy = [...nodes.keys()].flatMap((id) =>
+      importsOf(id).filter((child) => !staticsOf(id).includes(child)),
+    );
     const bare = closure(
-      entries.filter((id) => !above.has(id)),
-      importsOf,
+      [...entries, ...lazy].filter((id) => !loaded.has(id)),
+      staticsOf,
     );
     const unseen = new Set([...nodes.keys()].filter((id) => mayGiveDeviceUnseen(id, above)));
     const on = new Set<string>();
@@ -90,7 +98,7 @@ export function reachOfParts(modules: Modules) {
           else moved.add(part);
         }
       if (moved.size === 0) continue;
-      for (const id of reached)
+      for (const id of reached.filter((module) => importsRuntime(module, above)))
         for (const virtual of partsOf(id)) {
           const { part, device } = partImports.get(virtual)!;
           if (device && moved.has(part)) on.add(virtual);
@@ -109,10 +117,10 @@ export function reachOfParts(modules: Modules) {
       const { id } = module;
       loading.delete(id);
       pending.delete(id);
-      const children = [
-        ...module.importedIdResolutions,
-        ...module.dynamicallyImportedIdResolutions,
-      ].flatMap((child) => (child.external ? [] : [child.id]));
+      const idsOf = (list: readonly Resolution[]): string[] =>
+        list.flatMap((child) => (child.external ? [] : [child.id]));
+      const statics = idsOf(module.importedIdResolutions);
+      const children = [...statics, ...idsOf(module.dynamicallyImportedIdResolutions)];
       for (const child of children) {
         imported.add(child);
         if (child !== id && !nodes.has(child) && !partImports.has(child)) pending.add(child);
@@ -122,6 +130,7 @@ export function reachOfParts(modules: Modules) {
       else
         nodes.set(id, {
           imports: children.filter((child) => modules.partImport(child) === undefined),
+          statics: statics.filter((child) => modules.partImport(child) === undefined),
           parts: children.filter((child) => modules.partImport(child) !== undefined),
         });
       if (pending.size === 0 && loading.size === 0) {

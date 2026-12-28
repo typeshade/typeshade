@@ -1,8 +1,21 @@
 import type { Node } from '../vite-load-form/uses.js';
 
-const RUNTIME_SPECIFIER = /^typeshade(?:\/(?:runtime(?:\/internal)?|algorithms|random))?$/;
-const DEFERRED_RUNTIME =
-  /\bimport\(\s*["'`]typeshade(?:\/(?:runtime(?:\/internal)?|algorithms|random))?["'`]/;
+const PACKAGE_NAME = /^typeshade(?:\/|$)/;
+const PATH = /^(?:\.{1,2}(?:\/|$)|\/|[A-Za-z]:\/)/;
+const DEFERRED = /\bimport\(\s*(["'`])((?:(?!\1)[^$\n])*)\1/g;
+const MAY_NAME_IT = /(["'`])((?:typeshade|\.{1,2}|[A-Za-z]:|(?=\/))(?:\/[^"'`\n]*)?)\1/g;
+
+export function pathFrom(importer: string, specifier: string): string | undefined {
+  if (!PATH.test(specifier)) return undefined;
+  if (!specifier.startsWith('.')) return specifier;
+  const parts = importer.split('/').slice(0, -1);
+  for (const part of specifier.split('/'))
+    if (part === '..') parts.pop();
+    else if (part !== '.' && part !== '') parts.push(part);
+  return parts.join('/');
+}
+
+export type InPackage = (path: string) => boolean;
 
 export interface ProgramContext {
   parse(code: string): unknown;
@@ -21,9 +34,18 @@ export interface RuntimeImports {
   readonly passedOn: readonly string[];
 }
 
-export function runtimeImports(context: ProgramContext, code: string): RuntimeImports {
+export function runtimeImports(
+  context: ProgramContext,
+  code: string,
+  importer: string,
+  inPackage: InPackage,
+): RuntimeImports {
   const none = { runtime: false, passedOn: [] };
-  if (!code.includes('typeshade')) return none;
+  const namesIt = (specifier: string): boolean => {
+    const path = pathFrom(importer, specifier);
+    return PACKAGE_NAME.test(specifier) || (path !== undefined && inPackage(`${path}/`));
+  };
+  if (![...code.matchAll(MAY_NAME_IT)].some((match) => namesIt(match[2]!))) return none;
   let body: readonly Node[];
   try {
     body = (context.parse(code) as Node)['body'] as readonly Node[];
@@ -31,11 +53,11 @@ export function runtimeImports(context: ProgramContext, code: string): RuntimeIm
     return none;
   }
   const bindings = new Map<string, string>();
-  let runtime = DEFERRED_RUNTIME.test(code);
+  let runtime = [...code.matchAll(DEFERRED)].some((match) => namesIt(match[2]!));
   for (const node of body) {
     if (node.type !== 'ImportDeclaration') continue;
     const source = sourceOf(node)!;
-    runtime ||= RUNTIME_SPECIFIER.test(source);
+    runtime ||= namesIt(source);
     for (const specifier of node['specifiers'] as readonly Node[])
       bindings.set(nameOf(specifier['local'])!, source);
   }

@@ -318,11 +318,11 @@ Deviations of slice 3, open for the owner to see:
 
 **Amendment, 2026-12-28.** The agent proposed to give a part only to a page that really uses the runtime, and the owner answered "네". Stage 1 gave a module its part for a word alone, so a page that never loaded the program runtime got runtime code (on typeshade.dev 92 pages grew by 4.8 KB of Brotli for a function named `write`). A first rule kept a part where one entry reached both the module and `runtime/parts`. A build of typeshade.dev showed that it did not help: the pages share the module with the Playground, which has the runtime.
 
-The rule now (`src/vite-parts/reach.ts`), for a module that holds a word, over the static and dynamic imports from each entry:
+The rule now (`src/vite-parts/reach.ts`), for a module that holds a word. A load is an entry or a target of `import()`, with what it takes through static imports.
 
-1. No entry reaches both the module and the registry: the part is off.
-2. Every entry that reaches the module reaches the registry: the part is on for the module.
-3. Otherwise the part is off for the module, and on for each module that imports the runtime from `typeshade` and that such an entry reaches. It stays on the module where that entry also reaches a module that could give it a device with no import of the plugin's own.
+1. No entry reaches both the module and the registry, over static and dynamic imports: the part is off.
+2. Each load that brings the module also brings the registry: the part is on for the module. A page that loads the runtime with `import()` is not such a case, so its first load holds no part (typeshade.dev loads it this way).
+3. Otherwise the part is off for the module, and on for each module that imports the runtime and that such an entry reaches. It imports it by a `typeshade` name of the package or by a relative or absolute path into the package (typeshade.dev imports it by a relative path). It stays on the module where that entry also reaches a module that could give it a device with no import of the plugin's own.
 
 Each part exports `install()`, and an import of the plugin's own calls it. The plugin adds one for each word of a module, and one for each part to a module that imports the runtime. It sets their side effects in `moduleParsed`. While a module is still to parse, each word keeps its part.
 

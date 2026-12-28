@@ -141,4 +141,36 @@ describe('which parts a build keeps (change 0220)', () => {
     g.parse(word('a'));
     expect(g.kept.get(word('a'))).toBe(false);
   });
+
+  it('counts no module that imports only a part of the package without the runtime', () => {
+    const g = graph();
+    g.parse('play', ['pkg:runtime', 'shared', device('play'), 'tool']);
+    g.parse('tool', ['pkg:compiler', device('tool')]);
+    g.parse('guide', ['shared']);
+    g.parse('shared', [word('shared')]);
+    g.parse('pkg:compiler');
+    for (const id of [device('play'), device('tool'), word('shared')]) g.parse(id);
+    runtime(g);
+    expect(on(g)).toEqual([device('play')]);
+  });
+
+  it('moves the word to the module that imports the runtime when the runtime is lazy', () => {
+    const g = graph();
+    g.parse('one', ['shared'], ['lazy']);
+    g.parse('shared', [word('shared')]);
+    g.parse('lazy', ['pkg:runtime', device('lazy')]);
+    for (const id of [word('shared'), device('lazy')]) g.parse(id);
+    runtime(g);
+    expect(on(g)).toEqual([device('lazy')]);
+  });
+
+  it('keeps the word of a lazy module that imports the runtime itself', () => {
+    const g = graph();
+    g.parse('one', [], ['lazy']);
+    g.parse('lazy', ['pkg:runtime', 'shared', device('lazy')]);
+    g.parse('shared', [word('shared')]);
+    for (const id of [word('shared'), device('lazy')]) g.parse(id);
+    runtime(g);
+    expect(on(g)).toEqual([word('shared')]);
+  });
 });

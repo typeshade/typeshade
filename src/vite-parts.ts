@@ -143,7 +143,9 @@ async function givesDevice(
   code: string,
   id: string,
 ): Promise<boolean> {
-  const { runtime, passedOn } = runtimeImports(context, code);
+  const { runtime, passedOn } = runtimeImports(context, code, pathOf(id), (path) =>
+    isPackageModule(directory, path),
+  );
   if (!runtime) return false;
   for (const source of passedOn) {
     const resolved = await context.resolve(source, id);
