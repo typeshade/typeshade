@@ -60,5 +60,5 @@ export async function links(args: Args, root: string, scratch: string): Promise<
     ].join('\n\n'),
     { renderer, rows },
   );
-  return 0;
+  return rows.some((r) => r.error !== undefined) ? 1 : 0;
 }

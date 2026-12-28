@@ -1,4 +1,4 @@
-import type { Entry, Stats } from './types.js';
+import type { Entry, Stats, Unmeasured } from './types.js';
 
 export const IGNORE_RATIO = 0.01;
 export const REGRESSION_RATIO = 0.05;
@@ -35,16 +35,41 @@ export function judge(before: Stats, after: Stats): 'regression' | 'grew' | 'shr
   return delta > 0 ? 'grew' : 'shrank';
 }
 
-function row(id: string, before: Entry | undefined, after: Entry | undefined): Row {
+function covers(listed: string, entry: string): boolean {
+  const kernels = '#kernels';
+  if (listed.endsWith(kernels)) return entry.startsWith(`${listed.slice(0, -kernels.length)}#`);
+  return entry === listed || entry.startsWith(`${listed}:`) || entry.startsWith(`${listed}+`);
+}
+
+const reasonFor = (entry: string, unmeasured: readonly Unmeasured[]): string | undefined =>
+  unmeasured.find((u) => covers(u.id, entry))?.reason;
+
+export interface Side {
+  readonly entries: readonly Entry[];
+  readonly unmeasured: readonly Unmeasured[];
+}
+
+function row(
+  id: string,
+  before: Entry | undefined,
+  after: Entry | undefined,
+  lostOnBase: string | undefined,
+  lostHere: string | undefined,
+): Row {
   const stats = {
     ...(before?.stats === undefined ? {} : { before: before.stats }),
     ...(after?.stats === undefined ? {} : { after: after.stats }),
   };
+  if (before === undefined && lostOnBase !== undefined)
+    return { id, status: 'unmeasured', reason: `base: ${lostOnBase}`, ...stats };
   if (before === undefined)
     return after!.error === undefined
       ? { id, status: 'added', ...stats }
       : { id, status: 'unmeasured', reason: `this checkout: ${after!.error}` };
-  if (after === undefined) return { id, status: 'removed', ...stats };
+  if (after === undefined)
+    return lostHere === undefined
+      ? { id, status: 'removed', ...stats }
+      : { id, status: 'broken', reason: `this checkout: ${lostHere}`, ...stats };
   const reasons = [
     ...(before.error === undefined ? [] : [`base: ${before.error}`]),
     ...(after.error === undefined ? [] : [`this checkout: ${after.error}`]),
@@ -56,10 +81,18 @@ function row(id: string, before: Entry | undefined, after: Entry | undefined): R
   return { id, status: judge(before.stats!, after.stats!), ...stats };
 }
 
-export function compare(before: readonly Entry[], after: readonly Entry[]): Row[] {
-  const base = new Map(before.map((e) => [e.id, e]));
-  const head = new Map(after.map((e) => [e.id, e]));
+export function compare(before: Side, after: Side): Row[] {
+  const base = new Map(before.entries.map((e) => [e.id, e]));
+  const head = new Map(after.entries.map((e) => [e.id, e]));
   return [...new Set([...base.keys(), ...head.keys()])]
     .sort()
-    .map((id) => row(id, base.get(id), head.get(id)));
+    .map((id) =>
+      row(
+        id,
+        base.get(id),
+        head.get(id),
+        reasonFor(id, before.unmeasured),
+        reasonFor(id, after.unmeasured),
+      ),
+    );
 }

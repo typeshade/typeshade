@@ -1,4 +1,4 @@
-import { DEFAULT_VARIANT, type Emit } from './types.js';
+import { DEFAULT_VARIANT, NO_FINAL_PASS, type Emit } from './types.js';
 import type { ModuleDecl } from '../../src/index.js';
 
 export type Load = <T>(path: string) => Promise<T>;
@@ -35,7 +35,9 @@ export async function emitVariants(load: Load, passes: boolean): Promise<Emitter
     emitters.set('all passes', without([]));
     for (const pass of opt.DEFAULT_PASSES)
       emitters.set(`without ${pass.name}`, without([pass.name]));
-    emitters.set('O0', (m) => emit.emitModuleAt(m, wgsl.wgslBackend, 'O0'));
+    emitters.set(NO_FINAL_PASS, (m) =>
+      emit.emitModule(m, { ...wgsl.wgslBackend, optimize: (lowered) => lowered }),
+    );
   }
   return {
     variants: [...emitters.keys()],

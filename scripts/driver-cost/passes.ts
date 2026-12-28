@@ -4,11 +4,10 @@ import { summarizePass, type Change } from './pass-summary.js';
 import { cell, publish, table, unmeasuredTable } from './report.js';
 import { measureSlots } from './run.js';
 import { prepareRadv } from './tools.js';
-import { DEFAULT_VARIANT } from './types.js';
+import { DEFAULT_VARIANT, NO_FINAL_PASS } from './types.js';
 import type { Args } from './args.js';
 
 const EVERY = 'all passes';
-const NONE = 'O0';
 
 const text = (slot: Slot): string => slot.job?.wgsl ?? slot.error ?? '';
 
@@ -35,7 +34,7 @@ export async function passes(args: Args, root: string, scratch: string): Promise
   const entries = new Map([...slots].map(([v, s]) => [v, entriesOf(s, outcomes)]));
   const full = entries.get(DEFAULT_VARIANT)!;
   const rows = corpus.passes
-    .filter((v) => v !== EVERY && v !== NONE)
+    .filter((v) => v !== EVERY && v !== NO_FINAL_PASS)
     .map((variant) => ({
       pass: variant.replace('without ', ''),
       ...summarizePass(
@@ -44,16 +43,16 @@ export async function passes(args: Args, root: string, scratch: string): Promise
         changedEntries(slots.get(DEFAULT_VARIANT)!, slots.get(variant)!),
       ),
     }));
-  const unoptimized = new Map(entries.get(NONE)!.map((e) => [e.id, e]));
-  let o0 = 0;
-  let o2 = 0;
+  const unoptimized = new Map(entries.get(NO_FINAL_PASS)!.map((e) => [e.id, e]));
+  let noFinalPass = 0;
+  let allPasses = 0;
   let both = 0;
   for (const e of full) {
     const other = unoptimized.get(e.id);
     if (e.stats === undefined || other?.stats === undefined) continue;
     both++;
-    o2 += e.stats.instructions;
-    o0 += other.stats.instructions;
+    allPasses += e.stats.instructions;
+    noFinalPass += other.stats.instructions;
   }
   const failures = [...entries].flatMap(([variant, list]) =>
     variant === DEFAULT_VARIANT || variant === EVERY
@@ -74,12 +73,13 @@ export async function passes(args: Args, root: string, scratch: string): Promise
     [
       '## Driver cost of each optimizer pass (Mesa RADV, navi21)',
       `${radv.device}: ${String(measured)} entries measured, ${String(unmeasured.length)} not measured.`,
-      `O0 ${String(o0)} instructions, O2 ${String(o2)} instructions, over ${String(both)} entries measured at both.`,
+      `Without any final pass ${String(noFinalPass)} instructions, with all of them ${String(allPasses)}, over ${String(both)} entries measured at both.`,
+      'A pass is removed from the final fixpoint only. The earlier lowerings still run some of the same passes, and two passes can cover for each other, so a 0 does not prove that a pass is useless.',
       'Each delta is the instructions with the pass minus the instructions without it: a negative number is a saving. An unrolled loop has more instructions and can still run faster.',
       table(
         [
           'pass',
-          'emit changed',
+          'entries of a changed module',
           'lowers',
           'raises',
           'net',
@@ -96,11 +96,11 @@ export async function passes(args: Args, root: string, scratch: string): Promise
         ]),
       ),
       failures.length === 0
-        ? 'Every pass can be removed: each variant compiles each measured entry.'
+        ? 'Each variant compiles each measured entry.'
         : `Entries that compile with every pass and not in a variant:\n\n${unmeasuredTable(failures)}`,
       unmeasuredTable(unmeasured),
     ].join('\n\n'),
-    { device: radv.device, o0, o2, passes: rows, failures, unmeasured },
+    { device: radv.device, noFinalPass, allPasses, passes: rows, failures, unmeasured },
   );
   return 0;
 }

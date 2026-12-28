@@ -24,6 +24,8 @@ async function compileOne(page: Page, job: Job): Promise<Compiled> {
     await done;
     if (error !== null) return { error: `Tint: ${error}` };
     return { modules: dumps.map((d) => parseSpirvDump(d)!) };
+  } catch (e) {
+    return { error: `Tint: ${String(e).slice(0, 300)}` };
   } finally {
     page.off('console', listen);
   }

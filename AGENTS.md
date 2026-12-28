@@ -320,7 +320,7 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   loops, and Mesa RADV compiles it for a navi21 with no GPU (`scripts/driver-cost/`). With
   `--base <checkout>` it compares instruction counts with the base checkout, emitted by the base
   compiler, and fails on an entry that grew by more than 5% and at least 16 instructions, or that
-  no longer compiles; an entry whose example source changed is not judged. `--passes` reports what each pass of `DEFAULT_PASSES`
+  no longer compiles; an entry whose example source changed is not judged. `--passes` removes one pass at a time from the final fixpoint and reports what each pass of `DEFAULT_PASSES`
   changes, and `--links` times the WebGL2 link of each program (the FXC cost, on Windows). It exits
   2 when a tool is missing, or when a larger shader does not measure larger than a small one.
   `.github/workflows/driver-cost.yml` runs it; no job of it is a required check.

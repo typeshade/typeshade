@@ -65,3 +65,5 @@ export interface Entry {
 }
 
 export const DEFAULT_VARIANT = 'default';
+
+export const NO_FINAL_PASS = 'no final pass';
