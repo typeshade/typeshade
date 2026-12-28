@@ -17,7 +17,7 @@ type Branch = Extract<Expr, { op: 'select' | 'matchExpr' | 'logical' }>;
 export interface HoistRules {
   readonly effects: Effects;
   readonly needsStatement: (e: Expr) => boolean;
-  readonly cannotStayInUpdate: (e: Expr) => boolean;
+  readonly leavesTheHeader: (e: Expr) => boolean;
   readonly settlesOperands: (e: Expr) => boolean;
   readonly mustStayConditional: (e: Expr) => boolean;
   readonly isCollective: (e: Expr) => boolean;
@@ -135,10 +135,10 @@ class InPlaceHoister {
   }
 
   private operandsAhead(e: Select, out: Stmt[]): Expr {
-    const ahead = (operand: Expr): Expr => this.bind(this.value(operand, out), out);
-    const cond = ahead(e.cond);
-    if (e.cond.type.kind === 'scalar') return this.value({ ...e, cond }, out);
-    return { ...e, cond, ifTrue: ahead(e.ifTrue), ifFalse: ahead(e.ifFalse) };
+    const [cond, ifTrue, ifFalse] = [e.cond, e.ifTrue, e.ifFalse].map((operand) =>
+      this.bind(this.value(operand, out), out),
+    );
+    return { ...e, cond: cond!, ifTrue: ifTrue!, ifFalse: ifFalse! };
   }
 
   private isBranch(e: Expr): e is Branch {
@@ -303,9 +303,9 @@ class InPlaceHoister {
   }
 
   private withPlainHeader(s: ForStmt, out: Stmt[]): ForStmt {
-    const init = this.simple(s.init, out);
-    const staysInHeader = !statementHolds(s.update, this.rules.cannotStayInUpdate);
-    if (staysInHeader || bodyHasRaw(s.body)) return { ...s, init };
+    const { leavesTheHeader } = this.rules;
+    const init = statementHolds(s.init, leavesTheHeader) ? this.simple(s.init, out) : s.init;
+    if (!statementHolds(s.update, leavesTheHeader) || bodyHasRaw(s.body)) return { ...s, init };
     out.push(init);
     const step = (): Stmt[] => this.list([s.update]);
     const loop = countingLoop(this.rules.freshName(), s.cond, withStep(s.body, step, step));

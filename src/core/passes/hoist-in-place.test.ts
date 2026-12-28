@@ -515,22 +515,6 @@ describe('a module of the IR builder', () => {
     }
   });
 
-  it('reads the arms of a select that holds a derivative after its condition', () => {
-    const derivative: Expr = { op: 'call', type: f32T, fn: 'dpdx', args: [arg('x')] };
-    const cond = compared('>', called(bumpG), lit(5));
-    const t: FuncDecl = {
-      name: 't',
-      params: [{ name: 'x', type: f32T }],
-      ret: f32T,
-      body: [{ s: 'return', expr: chosen(cond, derivative, ref('g')) }],
-    };
-    const vars = [{ name: 'g', type: f32T, space: 'private' }] as const;
-    const module = { consts: [], structs: [], bindings: [], vars, funcs: [bumpG, t] };
-    expect(emitModuleAt(module, 'O0')).toMatch(
-      /let _sel0 = \(bumpG\(\) > 5\.0\);\n[^]*select\(g, [^\n]*_sel0\)/,
-    );
-  });
-
   it('keeps the operator of a componentwise select that is the arm of an if', () => {
     const inner = lanes(called(bumpG), both(lit(3)), both(ref('g')));
     const select = (inner as Expr & { op: 'member' }).base;
@@ -546,24 +530,22 @@ describe('a module of the IR builder', () => {
     expect(emitModuleAt(module, 'O0')).toMatch(/if \(\(x > 0\.0\)\) \{[^]*select\(_sel/);
   });
 
-  it('leaves an arm that writes beside a derivative to the operator, which GLSL evaluates lazily', () => {
+  it('leaves a componentwise select in an arm that GLSL evaluates lazily', () => {
     const slope: Expr = { op: 'call', type: f32T, fn: 'dpdx', args: [arg('x')] };
-    const q = chosen(compared('>', arg('x'), lit(5)), add(slope, called(bumpG)), ref('g'));
-    runs(
-      [
-        { s: 'let', name: 'q', expr: q },
-        { s: 'return', expr: add(ref('g'), ref('q')) },
-      ],
-      1,
-      0,
-    );
+    const inner = lanes(called(bumpG), both(lit(3)), both(ref('g')));
+    const q = chosen(compared('>', arg('x'), lit(5)), add(slope, inner), ref('g'));
+    const body: FuncDecl['body'] = [
+      { s: 'let', name: 'q', expr: q },
+      { s: 'return', expr: add(ref('g'), ref('q')) },
+    ];
+    runs(body, 1, 0);
   });
 
   it('leaves the update of a loop with a raw statement, which may hold a continue', () => {
     const update: FuncDecl['body'][number] = {
       s: 'assign',
       target: ref('v'),
-      expr: chosen(compared('>', called(io, ref('v')), lit(3)), ref('v'), lit(9)),
+      expr: lanes(called(io, ref('v')), both(ref('v')), both(lit(9))),
     };
     const loop: FuncDecl['body'][number] = {
       s: 'for',

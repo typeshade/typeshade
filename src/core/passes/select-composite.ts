@@ -130,15 +130,11 @@ export function collectiveFunctions(m: ModuleDecl): ReadonlySet<string> {
 const hasOperator = (t: ShaderType): boolean =>
   t.kind === 'scalar' || t.kind === 'vec' || t.kind === 'f64' || t.kind === 'vec64';
 
-type Select = Extract<Expr, { op: 'select' }>;
-
 export interface ConditionalRules {
   readonly effects: Effects;
   readonly mustStayConditional: (e: Expr) => boolean;
   readonly isCollective: (e: Expr) => boolean;
   readonly becomesIf: (e: Expr) => boolean;
-  readonly settlesOperands: (e: Expr) => boolean;
-  readonly cannotStayInUpdate: (e: Expr) => boolean;
 }
 
 export function conditionalRules(m: ModuleDecl): ConditionalRules {
@@ -157,27 +153,7 @@ export function conditionalRules(m: ModuleDecl): ConditionalRules {
       !arms.some((arm) => readsWhatIsWrittenBy(arm, [e.cond], effects));
     return !isOperator && !arms.some(isCollective);
   };
-  const hasEffect = (e: Expr): boolean => exprHasEffect(e, effects.writes);
-  const armReadsTheWrite = (e: Select): boolean =>
-    [e.ifTrue, e.ifFalse].some((arm) => readsWhatIsWrittenBy(arm, [e.cond], effects));
-  const settlesOperands = (e: Expr): boolean => {
-    if (e.op !== 'select' || !hasOperator(e.type)) return false;
-    if (e.cond.type.kind !== 'scalar') return [e.cond, e.ifTrue, e.ifFalse].some(hasEffect);
-    return !becomesIf(e) && armReadsTheWrite(e);
-  };
-  const cannotStayInUpdate = (e: Expr): boolean => {
-    if (e.op !== 'select') return false;
-    if (settlesOperands(e) || !hasOperator(e.type)) return true;
-    return hasEffect(e.ifTrue) || hasEffect(e.ifFalse) || armReadsTheWrite(e);
-  };
-  return {
-    effects,
-    mustStayConditional,
-    isCollective,
-    becomesIf,
-    settlesOperands,
-    cannotStayInUpdate,
-  };
+  return { effects, mustStayConditional, isCollective, becomesIf };
 }
 
 const isFixedArray = (t: ShaderType): boolean => t.kind === 'array' && t.size !== undefined;
@@ -197,8 +173,16 @@ function directTarget(s: Stmt): { target: Expr; value: Expr } | undefined {
 export function selectComposite(m: ModuleDecl): ModuleDecl {
   if (!holdsExpr(m, (e) => e.op === 'select')) return m;
   const { becomesIf, ...rules } = conditionalRules(m);
-  const needsStatement = (e: Expr): boolean => becomesIf(e) || rules.settlesOperands(e);
+  const lazy = inLazyArms(m, becomesIf);
+  const settlesOperands = (e: Expr): boolean =>
+    e.op === 'select' &&
+    e.cond.type.kind !== 'scalar' &&
+    !lazy.has(e) &&
+    [e.cond, e.ifTrue, e.ifFalse].some((x) => exprHasEffect(x, rules.effects.writes));
+  const needsStatement = (e: Expr): boolean => becomesIf(e) || settlesOperands(e);
   if (!holdsExpr(m, needsStatement)) return m;
+  const leavesTheHeader = (e: Expr): boolean =>
+    e.op === 'select' && (!hasOperator(e.type) || settlesOperands(e));
   let slots = 0;
   return {
     ...m,
@@ -212,12 +196,24 @@ export function selectComposite(m: ModuleDecl): ModuleDecl {
       const body = hoistInPlace(f.body, {
         ...rules,
         needsStatement,
+        settlesOperands,
+        leavesTheHeader,
         freshName,
         directTarget,
       });
       return { ...f, body };
     }),
   };
+}
+
+function inLazyArms(m: ModuleDecl, becomesIf: (e: Expr) => boolean): ReadonlySet<Expr> {
+  const lazy = new Set<Expr>();
+  holdsExpr(m, (e) => {
+    if (e.op === 'select' && e.cond.type.kind === 'scalar' && !becomesIf(e))
+      for (const arm of [e.ifTrue, e.ifFalse]) eachExpr(arm, (x) => lazy.add(x));
+    return false;
+  });
+  return lazy;
 }
 
 function holdsExpr(m: ModuleDecl, wanted: (e: Expr) => boolean): boolean {
