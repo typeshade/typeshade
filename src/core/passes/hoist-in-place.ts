@@ -11,18 +11,16 @@ import type { Effects, Rewrite } from './hoist-in-place/operands.js';
 type ForStmt = Extract<Stmt, { s: 'for' }>;
 type IfStmt = Extract<Stmt, { s: 'if' }>;
 type AssignOp = Extract<Stmt, { s: 'assignOp' }>;
-type Select = Extract<Expr, { op: 'select' }>;
 type Branch = Extract<Expr, { op: 'select' | 'matchExpr' | 'logical' }>;
 
 export interface HoistRules {
   readonly effects: Effects;
   readonly needsStatement: (e: Expr) => boolean;
-  readonly cannotStayInUpdate: (e: Expr) => boolean;
-  readonly settlesOperands: (e: Expr) => boolean;
   readonly mustStayConditional: (e: Expr) => boolean;
   readonly isCollective: (e: Expr) => boolean;
   readonly freshName: () => string;
   readonly directTarget?: (s: Stmt) => { target: Expr; value: Expr } | undefined;
+  readonly leavesTheHeader?: (e: Expr) => boolean;
 }
 
 export const MAX_NESTED = 24;
@@ -129,22 +127,13 @@ class InPlaceHoister {
 
   private value(e: Expr, out: Stmt[]): Expr {
     if (!this.holds(e)) return e;
-    if (e.op === 'select' && this.rules.settlesOperands(e)) return this.operandsAhead(e, out);
     if (this.isBranch(e)) return this.intoSlot(e, out);
     return this.inOrder(operandsOf(e, this.rules.effects), out);
   }
 
-  private operandsAhead(e: Select, out: Stmt[]): Expr {
-    const ahead = (operand: Expr): Expr => this.bind(this.value(operand, out), out);
-    const cond = ahead(e.cond);
-    if (e.cond.type.kind === 'scalar') return this.value({ ...e, cond }, out);
-    return { ...e, cond, ifTrue: ahead(e.ifTrue), ifFalse: ahead(e.ifFalse) };
-  }
-
   private isBranch(e: Expr): e is Branch {
     if (e.op === 'logical') return this.holds(e.b) && this.rules.mustStayConditional(e.b);
-    const { needsStatement, settlesOperands } = this.rules;
-    return (e.op === 'select' || e.op === 'matchExpr') && needsStatement(e) && !settlesOperands(e);
+    return (e.op === 'select' || e.op === 'matchExpr') && this.rules.needsStatement(e);
   }
 
   private inOrder<T>(mapOperands: (onOperand: Rewrite) => T, out: Stmt[]): T {
@@ -303,9 +292,9 @@ class InPlaceHoister {
   }
 
   private withPlainHeader(s: ForStmt, out: Stmt[]): ForStmt {
-    const init = this.simple(s.init, out);
-    const staysInHeader = !statementHolds(s.update, this.rules.cannotStayInUpdate);
-    if (staysInHeader || bodyHasRaw(s.body)) return { ...s, init };
+    const { leavesTheHeader = () => false } = this.rules;
+    const init = statementHolds(s.init, leavesTheHeader) ? this.simple(s.init, out) : s.init;
+    if (!statementHolds(s.update, leavesTheHeader) || bodyHasRaw(s.body)) return { ...s, init };
     out.push(init);
     const step = (): Stmt[] => this.list([s.update]);
     const loop = countingLoop(this.rules.freshName(), s.cond, withStep(s.body, step, step));
