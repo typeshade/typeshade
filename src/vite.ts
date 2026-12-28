@@ -58,6 +58,8 @@ import {
   withPlannerExecutor,
   type BundleEntry,
 } from './vite-planner.js';
+import { holdsEveryPart } from './vite-build-kind.js';
+import { partsPlugin, shipsParts } from './vite-parts.js';
 
 interface Compiled {
   readonly source: string;
@@ -195,15 +197,20 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
     );
   const tiers = options.tiers === undefined ? undefined : checkedTiers(options.tiers);
   let dev = false;
+  let ssr = false;
   let root: string | undefined;
   const cpuOnly = new Map<string, ReadonlyMap<string, string>>();
   let flagStubbed = false;
   const compiled = new Map<string, Compiled>();
-  const packageSources = packageDirectory((import.meta as unknown as { readonly url: string }).url);
+  const moduleUrl = (import.meta as unknown as { readonly url: string }).url;
+  const packageSources = packageDirectory(moduleUrl);
   let scoped = false;
   /** Whether this build's WGSL records the console. */
   const records = (): boolean => when === 'always' || (when === 'dev' && dev);
-  const plugin: TypeshadeVitePlugin & { configureVitest(context: VitestPluginContext): void } = {
+  const plugin: TypeshadeVitePlugin & {
+    configureVitest(context: VitestPluginContext): void;
+    options(input: { readonly plugins?: unknown }): object | null;
+  } = {
     name: 'typeshade',
     enforce: 'pre',
     // The op library and fuse share modules with the program runtime. Generated code or a late
@@ -221,6 +228,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
     configResolved(config) {
       dev = config.command === 'serve';
       root = config.root;
+      ssr = Boolean((config as { readonly build?: { readonly ssr?: unknown } }).build?.ssr);
     },
     configureVitest(context) {
       context.defineCacheKeyGenerator(
@@ -236,6 +244,10 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
           ]),
         ),
       );
+    },
+    options(input) {
+      if (dev || holdsEveryPart(this, ssr) || !shipsParts(packageSources, moduleUrl)) return null;
+      return { ...input, plugins: [input.plugins, partsPlugin(packageSources, moduleUrl)] };
     },
     buildStart() {
       if (!dev && when === 'always')

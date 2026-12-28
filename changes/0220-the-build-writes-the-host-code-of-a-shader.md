@@ -3,7 +3,6 @@ id: "0220"
 title: A page that draws on WebGPU loads the host code that its shaders need, not the general runtime
 status: accepted
 rules:
-  - "11.10"
   - "11.11"
 surface:
   - 69
@@ -246,7 +245,43 @@ On 2026-12-24 (KST) the owner answered "승인" (English: "Approved") to a repor
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require, for each stage, the commits, the tested configuration and the results of the validation above.
+Delivery requires, for each stage, the commits, the tested configuration and the results of the validation above. Stages 2 and 3 are not started.
+
+**Stage 1**, pull request #3286, 2026-12-24 UTC, Bun 1.5.0, Vite 7.3.8. The commits are those that say `Change: 0220`.
+
+First load of a page that opens a device and draws, built by Vite with `minify: 'esbuild'`, in bytes:
+
+| Build                   |     Raw |   gzip | Brotli |
+| ----------------------- | ------: | -----: | -----: |
+| Before, with the plugin | 156,885 | 51,987 | 45,196 |
+| After, with the plugin  | 132,570 | 43,977 | 38,502 |
+| After, without it       | 157,562 | 52,156 | 45,496 |
+
+The bytes that one part adds to that page (raw, gzip, Brotli): fuse 13,131, 4,379, 3,702; mipmaps 7,196, 2,456, 2,100; arrays 2,571, 808, 763; indirect 2,412, 792, 664; texture writes 370, 145, 152; all five 25,524, 8,686, 7,198.
+
+Measured again after the reviews, on 2026-12-24 UTC, with a page that opens a device and draws into a canvas. Before is `origin/main` at 310b3e40, with the plugin. The table and the part sizes above are of the first commits and of another page.
+
+| Build                           |     Raw |   gzip | Brotli |
+| ------------------------------- | ------: | -----: | -----: |
+| Before                          | 158,347 | 52,996 | 45,582 |
+| After                           | 133,998 | 44,828 | 38,993 |
+| After, without the added plugin | 159,400 | 53,253 | 45,994 |
+
+Deviations from the text above, each open for the owner to see:
+
+- The proposal gave at most 10.6 KB of Brotli for stage 1. The measured gain is 6.7 KB. Arrays give 0.8 KB, not 4.0 KB.
+- The free `array()` moved to `src/runtime/free-array.ts`, which imports the arrays part. A generated module imports `src/runtime/resource.ts`, so an import there would keep the part in each such page.
+- `typeshade/fuse` imports no part. It runs its recorder directly, and its own name brings the part to the page.
+- A page built without the plugin grows by 1,082 bytes (0.7%), the registry of the parts. `src/bundle-draw-lazy.test.ts` held such a page to 157,000 bytes. It now holds it to 158,000, and a page with the plugin to 134,000.
+- A server build holds every part. The plugin adds no import there.
+- The plugin reads the built JavaScript of each module, not its source file. It does so in a second plugin, which the `options` hook of `typeshade()` adds. The same plugin empties the module that holds every part, so a bundler that does not take the added plugin keeps every part.
+- The part of arrays gives 0.8 KB because the kernel calls that return arrays use the same code, through the owner hooks of `DeviceImpl`. Stage 2 has that work.
+- A build that bundles the plugin into a file of its own keeps every part, because the parts are not beside that file. TypeNN does so: its build with the first version of this stage failed because it did not find the file of the arrays part.
+- A worker gets parts only with the plugin in `worker.plugins`. Without it the worker holds every part.
+- A script from outside the bundle and a computed name bring no part. The call is then a `TypeError`.
+- No test builds a page with the Vue or the Svelte plugin. A test with a plugin that compiles markup stands for them.
+- Not run locally: `gate:render`, the journeys and a real browser. CI runs the first two.
+- A build with Rolldown (Vite 8) keeps every part, so its pages are as large as before. The second review tried the parts there with Vite 8.4.6 and Rolldown 1.6.0: a `.cjs` file with a word of the table failed the build, and a page with no TypeShade kept the parts that the plugin added. Open: the same gain on Vite 8.
 
 ## What it owes downstream
 
