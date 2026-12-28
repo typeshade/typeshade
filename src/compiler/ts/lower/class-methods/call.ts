@@ -221,7 +221,7 @@ export function lowerClassCall(
     const name = owner;
     const shown = `${name}.${member}`;
     const decl = emittedCallee(scope, methodFnName(name, emittedMemberName(member)));
-    const held = heldStatic(name, member, sourceFile, scope);
+    const held = heldStatic(name, callee, sourceFile, scope);
     if (held !== undefined) {
       return reachesHeld(callee, held, sourceFile, scope, diagnostics)
         ? lowerUserCall(node, held, sourceFile, scope, diagnostics, { shown })

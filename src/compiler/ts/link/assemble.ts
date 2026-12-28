@@ -2,7 +2,8 @@ import type { Identifier } from 'typescript/ast';
 import { followAliases } from './alias-chain.js';
 import { emitLinkedText } from './emit-text.js';
 import type { LinkedText } from './emit-text.js';
-import { namesFlattenedUnder, type ApartMembers } from './apart/apart-members.js';
+import type { ApartMembers } from './apart/apart-members.js';
+import { createFreshNames } from './apart/fresh-names.js';
 import { assignNames } from './emitted-names.js';
 import { hostNamesUnderEnumMembers, namesUnderEnumMembers } from './under-enum-members.js';
 import type { NameBook } from './emitted-names.js';
@@ -77,16 +78,12 @@ export function assembleFrom(
     diagnostics.push(refusal);
     silenceUse(silenced, file, id, { nameOnly: true });
   }
-  const written = new Set([
-    ...uses.written,
-    ...analysis.apart.flatMap((a) => namesFlattenedUnder(a, uses.written)),
-  ]);
   const { book, dropped } = assignNames({
     files,
     entry,
     units: units.units,
     kept: reach,
-    written,
+    written: uses.written,
     underMembers: namesUnderEnumMembers(uses.usesOf),
     hiding,
     diagnostics,
@@ -125,7 +122,11 @@ export function assembleFrom(
     isInserted: analysis.isInserted,
     plainEdits: placed.edits,
   };
-  const localNames = localNamesOf(editInputs, files);
+  const localNames = localNamesOf(
+    editInputs,
+    files,
+    createFreshNames(analysis.apart, uses.written),
+  );
   for (const f of reach.keptFiles) editsByFile.set(f, editsOf(editInputs, localNames, f));
   const all = linkedFilesOf(files, reach.keptFiles);
   const text = emitLinkedText({

@@ -62,7 +62,7 @@ const isConstAt = (decl: VariableDeclaration): boolean => {
 
 type StaticMember = MethodDeclaration | PropertyDeclaration;
 
-function staticMemberOf(
+export function staticMemberOf(
   cls: ClassDeclaration,
   name: string,
 ): { member: StaticMember; owner: ClassDeclaration } | undefined {

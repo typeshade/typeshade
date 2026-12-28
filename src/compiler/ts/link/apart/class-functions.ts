@@ -14,14 +14,9 @@ import {
   isMethodDeclaration,
   isPropertyAccessExpression,
   isPropertyDeclaration,
-  isSetAccessorDeclaration,
   isVariableDeclaration,
 } from 'typescript/ast/is';
-import {
-  emittedMemberName,
-  isPrivateName,
-  writtenMemberName,
-} from '../../class-names/member-names.js';
+import { emittedMemberName, writtenMemberName } from '../../class-names/member-names.js';
 import { isStaticMember } from '../../class-names/member-modifiers.js';
 import { mixinClassOf } from '../../mixins.js';
 import { isStaticArrow } from '../../structs/field-function.js';
@@ -42,11 +37,11 @@ const holdsArrow = ({ initializer }: PropertyDeclaration): boolean =>
 function namesOf(cls: ClassLikeDeclaration, isInherited: boolean): ClassName[] {
   return cls.members.flatMap((m) => {
     const isValue = isPropertyDeclaration(m) || isGetAccessorDeclaration(m);
-    if (!isMethodDeclaration(m) && !isValue && !isSetAccessorDeclaration(m)) return [];
+    if (!isMethodDeclaration(m) && !isValue) return [];
+    if (isMethodDeclaration(m) && m.body === undefined) return [];
     const isStatic = isStaticMember(m);
     const written = writtenMemberName(m.name);
     if (written === undefined || (!isMethodDeclaration(m) && !isStatic)) return [];
-    if (isInherited && isPrivateName(written)) return [];
     const isField = isPropertyDeclaration(m);
     const isCopied = isMethodDeclaration(m) || (isField && holdsArrow(m));
     const isEmitted = isCopied || (isField && !isInherited);
@@ -64,7 +59,7 @@ function basesOf(cls: ClassLikeDeclaration, declarationOf: DeclarationOf): Class
     const found = isIdentifier(name) ? declarationOf(name) : undefined;
     if (found === undefined) return [];
     if (isVariableDeclaration(found)) {
-      return found.initializer === undefined ? [] : classesOf(found.initializer);
+      return found.initializer ? classesOf(found.initializer) : [];
     }
     return isClassLikeDeclaration(found) ? [found] : [];
   };
@@ -80,13 +75,20 @@ export function classNamesOf(
   readonly inherited: readonly ClassName[];
 } {
   const seen = new Set<ClassLikeDeclaration>([cls]);
+  const own = namesOf(cls, false);
+  const declared = new Set(own.map((name) => name.member));
   const inherited: ClassName[] = [];
   const pending = basesOf(cls, declarationOf);
   for (let base = pending.shift(); base !== undefined; base = pending.shift()) {
     if (seen.has(base)) continue;
     seen.add(base);
-    inherited.push(...namesOf(base, true));
+    for (const name of namesOf(base, true)) {
+      if (declared.has(name.member)) continue;
+      declared.add(name.member);
+      inherited.push(name);
+    }
     pending.push(...basesOf(base, declarationOf));
   }
-  return { own: namesOf(cls, false), inherited };
+  const isEmitted = (name: ClassName): boolean => name.isEmitted;
+  return { own: own.filter(isEmitted), inherited: inherited.filter(isEmitted) };
 }

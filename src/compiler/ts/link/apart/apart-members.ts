@@ -1,46 +1,25 @@
 // Implements: Rule 3.2 (docs/language-design.md; traced in reqs/).
 import { SyntaxKind } from 'typescript/ast';
-import type {
-  Expression,
-  Identifier,
-  ModuleBlock,
-  Node,
-  SourceFile,
-  Statement,
-} from 'typescript/ast';
+import type { Identifier, Node, SourceFile, Statement } from 'typescript/ast';
 import {
   isClassDeclaration,
   isFunctionDeclaration,
-  isIdentifier,
   isModuleDeclaration,
-  isPropertyAccessExpression,
-  isVariableDeclaration,
   isVariableStatement,
 } from 'typescript/ast/is';
-import { isFunctionConstant } from '../../function-constants/reference.js';
 import { declarationOf } from '../../lower/closures.js';
 import { eachNamespaceStatement, isExported, namespaceMemberName } from '../../namespaces.js';
-import { writtenUnder } from '../../syntax/written-under.js';
-import { declaredNames, fixedNameOf, hasModifier } from '../statements.js';
+import { declaredNames, fixedNameOf } from '../statements.js';
 import { classNamesOf, type DeclarationOf } from './class-functions.js';
 
-const KEEPS = {
-  hostName: 0,
-  classMember: 1,
-  exportedFunction: 2,
-  exportedValue: 3,
-  privateClassMember: 4,
-  privateValue: 5,
-  ambient: 6,
-} as const;
+const KEEPS = { fixed: 0, exported: 1, private: 2 } as const;
 
 interface Holder {
   readonly symbol: string;
   readonly emitted: string;
   readonly keeps: number;
-  readonly name: Identifier | undefined;
+  readonly name: Identifier;
   readonly prefix: string;
-  readonly isEmitted: boolean;
   readonly isWhole: boolean;
 }
 
@@ -68,40 +47,13 @@ function homeOf(stmt: Statement, idOf: (block: Node) => string): Home {
     readonly name: Node;
   };
   const around = homeOf(holder, idOf);
-  const isShared = isModuleDeclaration(holder.parent) || isExported(holder);
+  const isShared = isExported(holder);
   const isTop = holder.parent.kind === SyntaxKind.SourceFile;
   const written = (holder.name as Identifier).text;
   return {
     path: isShared || isTop ? `${around.path}.${written}` : `${idOf(holder.parent)}.${written}`,
     isVisible: around.isVisible && (isShared || isTop),
   };
-}
-
-function readsAnotherFile(expr: Expression, seen: ReadonlySet<Node> = new Set()): boolean {
-  const at = writtenUnder(expr);
-  if (isPropertyAccessExpression(at)) return readsAnotherFile(at.expression, seen);
-  if (!isIdentifier(at)) return false;
-  const read = declarationOf(at);
-  if (read === undefined) return true;
-  if (!isVariableDeclaration(read) || read.initializer === undefined || seen.has(read))
-    return false;
-  return readsAnotherFile(read.initializer, new Set([...seen, read]));
-}
-
-function holdsFunction(name: Identifier): boolean {
-  const decl = name.parent;
-  if (!isVariableDeclaration(decl))
-    return !isFunctionDeclaration(decl) && !isClassDeclaration(decl);
-  if (decl.initializer === undefined) return false;
-  return isFunctionConstant(decl) || readsAnotherFile(decl.initializer);
-}
-
-function keepsOf(stmt: Statement, name: Identifier, isVisible: boolean): number {
-  const fixed = fixedNameOf(stmt, name);
-  if (fixed === 'entry point' || fixed === 'host function') return KEEPS.hostName;
-  if (hasModifier(stmt, SyntaxKind.DeclareKeyword)) return KEEPS.ambient;
-  if (!isVisible) return KEEPS.privateValue;
-  return isFunctionDeclaration(stmt) ? KEEPS.exportedFunction : KEEPS.exportedValue;
 }
 
 function holdersOf(sourceFile: SourceFile, classAt: DeclarationOf): Holder[] {
@@ -117,39 +69,31 @@ function holdersOf(sourceFile: SourceFile, classAt: DeclarationOf): Holder[] {
     if (!isClass && !(isInNamespace && (isVariableStatement(stmt) || isFunctionDeclaration(stmt))))
       return;
     const home = homeOf(stmt, idOf);
-    const block = stmt.parent as ModuleBlock | SourceFile;
-    const isShared = (name: Identifier): boolean =>
-      !isInNamespace ||
-      isExported(stmt) ||
-      block.statements.some(
-        (other) => isExported(other) && declaredNames(other).some((n) => n.text === name.text),
-      );
+    const isShared = !isInNamespace || isExported(stmt);
+    const path = isShared ? home.path : idOf(stmt.parent);
+    const rank = home.isVisible && isShared ? KEEPS.exported : KEEPS.private;
     for (const name of declaredNames(stmt)) {
-      const path = isShared(name) ? home.path : idOf(block);
       const symbol = `${path}.${name.text}`;
-      const isVisible = home.isVisible && isShared(name);
       const emitted = isInNamespace ? namespaceMemberName(prefix, name.text) : name.text;
-      const renamed = isInNamespace ? name : undefined;
       if (isInNamespace) {
-        const keeps = keepsOf(stmt, name, isVisible);
+        const keeps = fixedNameOf(stmt, name) === 'entry point' ? KEEPS.fixed : rank;
         const isWhole = !isFunctionDeclaration(stmt) || stmt.body !== undefined;
-        holders.push({ symbol, emitted, keeps, name, prefix, isEmitted: true, isWhole });
+        holders.push({ symbol, emitted, keeps, name, prefix, isWhole });
       }
-      if (!isClass || hasModifier(stmt, SyntaxKind.DeclareKeyword)) continue;
+      if (!isClass) continue;
       const { own, inherited } = classNamesOf(stmt, classAt);
       for (const [members, mark] of [
         [own, ''],
         [inherited, '^'],
       ] as const) {
-        for (const { member, isStatic, isEmitted } of members) {
+        for (const { member, isStatic } of members) {
           holders.push({
             symbol: `${symbol}.${isStatic ? mark : `${mark}new `}${member}`,
             emitted: namespaceMemberName(emitted, member),
-            keeps: isVisible ? KEEPS.classMember : KEEPS.privateClassMember,
-            name: renamed,
+            keeps: isInNamespace ? rank : KEEPS.fixed,
+            name,
             prefix,
-            isEmitted,
-            isWhole: isEmitted,
+            isWhole: true,
           });
         }
       }
@@ -163,28 +107,13 @@ const isDuplicated = (group: readonly Holder[]): boolean =>
 
 function movedOf(group: readonly Holder[]): readonly Holder[] {
   if (isDuplicated(group)) return [];
-  const emitted = group.filter((h) => h.isEmitted);
-  const keeper = emitted.reduce<Holder | undefined>(
-    (best, h) => (best === undefined || h.keeps < best.keeps ? h : best),
-    undefined,
-  );
-  if (keeper === undefined) return [];
-  const isRead = group.some((h) => !h.isEmitted && h.keeps === KEEPS.classMember);
-  return emitted.filter((h) => {
-    if (h.name === undefined || h.keeps <= KEEPS.classMember) return false;
-    if (keeper.symbol !== h.symbol) {
-      return keeper.keeps !== KEEPS.classMember || h.keeps > KEEPS.exportedValue;
-    }
-    return isRead && h.keeps === KEEPS.privateValue && holdsFunction(h.name);
-  });
+  const keeper = group.reduce((best, h) => (h.keeps < best.keeps ? h : best));
+  return group.filter((h) => h.keeps !== KEEPS.fixed && h.symbol !== keeper.symbol);
 }
-
-const declarationInFile = (id: Identifier): Node | undefined =>
-  isPropertyAccessExpression(id.parent) ? undefined : declarationOf(id);
 
 export function apartMembers(
   sourceFile: SourceFile,
-  classAt: DeclarationOf = declarationInFile,
+  classAt: DeclarationOf = declarationOf,
 ): ApartMembers {
   if (!sourceFile.statements.some(isModuleDeclaration)) return NONE;
   const groups = new Map<string, Holder[]>();
@@ -196,18 +125,6 @@ export function apartMembers(
   const members = [...groups.values()]
     .filter((group) => group.length > 1)
     .flatMap(movedOf)
-    .map((h) => ({ name: h.name!, prefix: h.prefix }));
+    .map((h) => ({ name: h.name, prefix: h.prefix }));
   return members.length === 0 ? NONE : { members, flattened: new Set(groups.keys()) };
-}
-
-export function namesFlattenedUnder(
-  { members, flattened }: ApartMembers,
-  written: ReadonlySet<string>,
-): string[] {
-  const prefixes = new Set(members.map((m) => `${m.prefix}_`));
-  return [...prefixes].flatMap((prefix) =>
-    [...flattened, ...written]
-      .filter((n) => n.startsWith(prefix))
-      .map((n) => n.slice(prefix.length)),
-  );
 }

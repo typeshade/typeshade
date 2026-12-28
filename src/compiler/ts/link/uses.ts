@@ -5,8 +5,6 @@ import {
   isExpressionWithTypeArguments,
   isHeritageClause,
   isImportDeclaration,
-  isImportEqualsDeclaration,
-  isModuleDeclaration,
   isPropertyAccessExpression,
   isQualifiedName,
   isTypeReferenceNode,
@@ -26,6 +24,7 @@ import {
 import { diagnosticInFile } from './host-diagnostic.js';
 import { identifiersIn, isUse } from './identifiers.js';
 import type { LinkSymbols } from './link-symbols.js';
+import { isModuleAlias } from './module-syntax.js';
 import type { PlainUses } from './plain-uses.js';
 import { attributeRefusesAlone, readsValue, typeOnlyRefusal } from './type-only.js';
 import type { ProgramFile, SilencedUse, Unit } from './types.js';
@@ -100,11 +99,9 @@ export function collectUses(inputs: UseInputs): UseTable {
   const silence = (f: ProgramFile, id: Identifier): void => silenceUse(silenced, f, id);
   const blocksHolding = (id: Identifier): readonly Unit[] => {
     const p = id.parent;
-    const isMember =
-      (isPropertyAccessExpression(p) && p.name === id) || (isQualifiedName(p) && p.right === id);
+    const isMember = isPropertyAccessExpression(p) && p.name === id;
     const read = isMember ? symbols.symbolAt(id) : undefined;
-    if (read === undefined || (read.flags & SymbolFlags.Alias) !== 0) return [];
-    return units.unitsOf(read).filter((u) => isModuleDeclaration(u.stmt));
+    return read === undefined ? [] : units.unitsOf(read);
   };
   for (const f of files) {
     const uses: Use[] = [];
@@ -113,7 +110,7 @@ export function collectUses(inputs: UseInputs): UseTable {
       if (
         isImportDeclaration(stmt) ||
         (isExportDeclaration(stmt) && stmt.moduleSpecifier !== undefined) ||
-        isImportEqualsDeclaration(stmt)
+        isModuleAlias(stmt)
       ) {
         continue;
       }

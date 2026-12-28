@@ -27,7 +27,7 @@ import { localFunctionOf } from '../lower/local-functions/model.js';
 import { lowerOne } from '../module-const/lower-one.js';
 import { isTopLevelConst } from '../module-names.js';
 import { eachNamespaceStatement, namespaceMemberName } from '../namespaces.js';
-import { fileRunTable, nodeRunTable } from '../source-file/run-state.js';
+import { fileRunTable, nodeRunSet, nodeRunTable } from '../source-file/run-state.js';
 import { staticConstName } from '../static-const-name.js';
 import type { CollectedStruct } from '../struct-model.js';
 import type { DeclaredSymbolSink } from '../symbols.js';
@@ -41,9 +41,11 @@ import {
   type FunctionReference,
 } from './reference.js';
 import { shareInheritedArrows } from './inherited-arrows.js';
+import { isReadIn, sharedConstantSentence } from './shared-name.js';
 import { noteHolder } from './static-holders.js';
 
 const refusedHere = fileRunTable<Set<string>>();
+const placed = nodeRunSet<ConstantSite>();
 const heldBack = nodeRunTable<ConstantSite, TsCompilerDiagnostic[]>();
 
 export type ModuleTables = readonly [
@@ -146,10 +148,24 @@ export function holdFunctionConstants(
     refusals.forEach(forget);
     refusals.clear();
   }
+  const reportShared = ({ decl, aliasName }: Site): void => {
+    const reference = functionReference(decl);
+    if (reference === undefined && !isFunctionData(decl)) return;
+    const target = reference && callees.get(reference.emitted);
+    if (target !== undefined && target === callees.get(aliasName)) return;
+    if (!isReadIn(sourceFile, decl)) return;
+    const sentence = sharedConstantSentence(aliasName, decl, sourceFile);
+    diagnostics.push(makeDiagnostic(sourceFile, decl.name, sentence, TS_CODES.DUPLICATE_SYMBOL));
+    refusals.add(aliasName);
+    refusedDeclarationsOf(callees).add(aliasName);
+  };
   let waiting = false;
   for (const site of sitesOf(sourceFile)) {
-    if (callees.has(site.aliasName) || consts.some((c) => c.name === site.aliasName)) continue;
     if (refusedDeclarationsOf(callees).has(site.aliasName)) continue;
+    if (callees.has(site.aliasName) || consts.some((c) => c.name === site.aliasName)) {
+      if (!placed.has(site.decl)) reportShared(site);
+      continue;
+    }
     const reference = functionReference(site.decl);
     if (reference !== undefined) {
       if (phase === 'ready' && !readyNow(reference, scopeAt(site, site.aliasName), sourceFile)) {
@@ -165,13 +181,14 @@ export function holdFunctionConstants(
         refusals.add(site.aliasName);
         continue;
       }
+      placed.add(site.decl);
       callees.set(site.aliasName, held.target);
       if (held.added !== undefined) added.push(held.added);
-      noteHolder(
-        sourceFile,
-        site.aliasName,
-        isPropertyDeclaration(site.decl) ? site.decl : undefined,
-      );
+      const field = isPropertyDeclaration(site.decl) ? site.decl : undefined;
+      noteHolder(sourceFile, site.aliasName, {
+        owner: site.cls && emittedClassName(site.cls),
+        field,
+      });
       continue;
     }
     if (!isFunctionData(site.decl)) continue;
@@ -204,6 +221,7 @@ export function holdFunctionConstants(
       refusals.add(site.constName ?? site.aliasName);
       continue;
     }
+    placed.add(site.decl);
     (consts as ScopedConst[]).push(c);
     if (c.valueExpr) values.set(c.name, c.valueExpr);
   }

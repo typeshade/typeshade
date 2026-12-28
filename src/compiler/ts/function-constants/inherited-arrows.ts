@@ -35,7 +35,7 @@ export function shareInheritedArrows(
         const alias = methodFnName(own, emitted);
         if (target === undefined || callees.has(alias)) continue;
         callees.set(alias, target);
-        noteHolder(sourceFile, alias);
+        noteHolder(sourceFile, alias, { owner: own });
       }
     }
   }

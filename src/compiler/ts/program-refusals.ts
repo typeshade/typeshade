@@ -11,7 +11,7 @@ import {
   isVariableDeclaration,
 } from 'typescript/ast/is';
 import { emittedNameOf } from './declared-name.js';
-import { writtenSentence } from './program-refusals/written-sentence.js';
+import { wordsOf, writtenSentence } from './program-refusals/written-sentence.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { ProjectedInsertions } from './abstract-const/projected-readers.js';
 import type { LinkedFile, LinkedProgram } from './link/types.js';
@@ -93,6 +93,7 @@ export function locateProgramErrors(input: {
   const files = new Map(linked.files.map((f) => [f.name, f]));
 
   let renames: ReadonlyMap<string, string> | undefined;
+  let spelled: ReadonlySet<string> | undefined;
   const written = (message: string): string => {
     if (renames === undefined) {
       const found = new Map<string, string>();
@@ -119,7 +120,8 @@ export function locateProgramErrors(input: {
       renames = found;
     }
     if (renames.size === 0) return message;
-    return writtenSentence(message, renames);
+    spelled ??= wordsOf(linkedSource.text);
+    return writtenSentence(message, renames, spelled);
   };
 
   const edges = programEdges(linked, input.resolve);
