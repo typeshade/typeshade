@@ -183,6 +183,11 @@ export function t(x: f32): f32 { return a(4) + x; }`),
   },
 ];
 
+const secondName = two(
+  'for (let i: i32 = 0; i < 2; i++) { m += f32(i) + i1; }',
+  'for (let i: i32 = 0; i < 3; i++) { m += f32(i) + i1; }',
+);
+
 const reported = program(`function r(b: f32, n: i32): f32 {
   if (n < 1) { return b; }
   let s = 0.;
@@ -202,5 +207,18 @@ describe('the names that the lowering of a call cycle makes (Rule 3.2)', () => {
 
   it.each(clashes)('keeps $name apart', ({ source, t }) => {
     expect(values(source, 1)).toEqual([t, t]);
+  });
+
+  it('gives a renamed local no name that the author wrote', () => {
+    const source = secondName.replace('function a', 'let i1: f32 = 100.;\nfunction a');
+    expect(values(source, 1)).toEqual([1009, 1009]);
+  });
+
+  it('writes the stack and the author local under two names', () => {
+    const { wgsl } = bothTake(
+      `${reported}@fragment export function fs(uv: location<0, vec2>): location<0, vec4> { return vec4(t(uv.x)); }\n`,
+    ).result;
+    expect(wgsl).toMatch(/var<private> _rs_v_s1\b/);
+    expect(wgsl).not.toMatch(/_rs_v_s\[/);
   });
 });
