@@ -11,6 +11,7 @@ type StorageDim = Extract<ShaderType, { kind: 'storage-texture' }>['dim'];
 const STORAGE_REFUSED: Readonly<Record<StorageDim, string | undefined>> = {
   '2d': undefined,
   '2d-array': 'is a texture_storage_2d_array, and a storage texture array',
+  '3d': 'is a texture_storage_3d, and a 3D storage texture',
 };
 
 const refusedAs = (type: ShaderType): string | undefined => {

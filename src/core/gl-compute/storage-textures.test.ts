@@ -76,3 +76,24 @@ describe('the storage texture of a pass program, by level (change 0177, M3)', ()
     ).toBeGreaterThan(restore);
   });
 });
+
+describe('the volume of a pass program (change 0226)', () => {
+  const volume = image({ dim: '3d', width: 2, height: 3, layers: 4 });
+
+  it('writes each slice through framebufferTextureLayer at the width and height', () => {
+    const { gl, calls } = fakeGl();
+    imageOut(gl as never, {} as never, PROGRAM, volume, MEMORY);
+    expect(calls.filter((c) => c.startsWith('framebufferTextureLayer('))).toEqual(
+      [0, 1, 2, 3].map(
+        (z) => `framebufferTextureLayer(FRAMEBUFFER,COLOR_ATTACHMENT0,target,0,${String(z)})`,
+      ),
+    );
+    expect(calls).toContain('viewport(0,0,2,3)');
+  });
+
+  it('reads it as a 3D texture', () => {
+    const { gl, calls } = fakeGl();
+    imageIn(gl as never, {} as never, PROGRAM, volume, MEMORY);
+    expect(calls).toContain('bindTexture(TEXTURE_3D,target)');
+  });
+});

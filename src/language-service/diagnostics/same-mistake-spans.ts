@@ -24,6 +24,7 @@ import type { Checker } from 'typescript/sync';
 import { attributeArgumentsOf, isAttributeType } from '../../compiler/ts/attribute-types.js';
 import { JS_ARRAY_METHODS } from '../../compiler/ts/lower/expression-prop/js-array-methods.js';
 import { TS_CODES } from '../../compiler/ts/codes.js';
+import { UNSPELLED_STORAGE_1D } from '../../compiler/ts/type-map/unspelled-types.js';
 import { nodeAtPosition } from '../positions.js';
 import type { TypeshadeDiagnostic, TypeshadeTextSpan } from '../types.js';
 import { spanEnd, spanOfNode, within } from './spans.js';
@@ -84,6 +85,9 @@ export function sameMistakeSpans(
   if (code === 2391) return sameFunctionWithNoBody(context, diagnostic, error);
   const ofParameter = sameTypeParameterMistake(context, diagnostic, error);
   if (ofParameter !== undefined) return ofParameter;
+  if (code === 2552 && error.code === TS_CODES.UNSUPPORTED) {
+    return sameUnspelledType(context, diagnostic, error);
+  }
   if (code === 2576 && !error.message.includes(' is static')) return false;
   if (code === 2717) return sameSecondDeclaration(context, diagnostic, error);
   if (code === 2456 || code === 2315) return sameCircularAlias(context, diagnostic, error);
@@ -305,4 +309,14 @@ function sameUtilityOptionsMistake(
     }
   }
   return false;
+}
+
+function sameUnspelledType(
+  context: DiagnosticFilterContext,
+  diagnostic: TypeshadeDiagnostic,
+  error: TypeshadeDiagnostic,
+): boolean {
+  if (diagnostic.uri !== error.uri || !within(diagnostic.span, error.span)) return false;
+  const name = nodeAtPosition(context.sourceFile, diagnostic.span.start);
+  return isIdentifier(name) && name.text === UNSPELLED_STORAGE_1D;
 }

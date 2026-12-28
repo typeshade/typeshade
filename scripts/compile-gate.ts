@@ -912,6 +912,8 @@ declare const image: texture_2d<f32>;
 declare const smp: sampler;
 declare const shot: texture_storage_2d<"rgba8unorm", "write">;
 declare const acc: texture_storage_2d<"r32float", "read_write">;
+declare const vol: texture_storage_3d<"rgba16float", "write">;
+declare const heat: texture_storage_3d<"r32float", "read_write">;
 let tile: workgroup<array<f32, 64>>;
 let calls: u32;
 function ${SUBJECT_FN}(x: f32): f32 {
@@ -938,6 +940,9 @@ function ${SUBJECT_FN}(x: f32): f32 {
   const c = textureSampleLevel(image, smp, uv, 0.);
   textureStore(shot, vec2i(i32(gid.x), 0), c);
   const r = textureLoad(acc, vec2i(0, 0));
+  const depth = textureDimensions(vol).z;
+  textureStore(vol, gid, c);
+  textureStore(heat, vec3i(gid), textureLoad(heat, gid) + vec4(f32(depth)));
   const x = tile[lid.x] + body.at.x;
   const y = world.x + r.x;
   const bits = gid.x;

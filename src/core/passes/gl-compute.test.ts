@@ -389,6 +389,32 @@ declare const src: texture_storage_2d<"rgba8snorm", "read">;
     expect(g.vertex).toContain('clamp(');
   });
 
+  it('holds a 3D storage texture as a root its coordinate walks slice by slice (change 0226)', () => {
+    const m = compile(`"use typeshade";
+declare const vol: texture_storage_3d<"r32float", "read_write">;
+@compute([4, 4]) export function main(gid: builtin<"global_invocation_id">) {
+  const size = textureDimensions(vol);
+  textureStore(vol, gid, textureLoad(vol, vec3i(gid)) + vec4f(f32(size.z), 0., 0., 0.));
+}
+`);
+    expect(m.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
+    const g = buildGlCompute(m.module, 'main');
+    expect(g.storageTextures).toEqual([
+      {
+        name: 'vol',
+        format: 'r32float',
+        access: 'read_write',
+        dim: '3d',
+        texel: 'float',
+        size: '_phx_size0',
+      },
+    ]);
+    expect(g.roots.find((r) => r.name === 'vol')).toMatchObject({ space: 'storage', stride: 4 });
+    expect(g.vertex).not.toMatch(/image3D|imageStore|imageLoad/);
+    expect(g.vertex).toContain('_phx_size0.s.z');
+    expect(g.vertex).toContain('ivec3');
+  });
+
   it('refuses a storage texture passed to a function, naming the function', () => {
     const m = compile(`"use typeshade";
 declare const img: texture_storage_2d<"r32float", "write">;

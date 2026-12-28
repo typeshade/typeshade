@@ -63,6 +63,7 @@ import { f32T, i32T, boolT, structT, arrayT } from '../../core/ir/types.js';
 import { mapStorageTexture } from './type-map/storage-texture.js';
 import { HANDLE_MAP, TEXTURE_DIM, STORAGE_TEXTURE_DIM } from './type-map/handle-names.js';
 import { enumNamesOf } from './type-map/enum-names.js';
+import { unspelledTypeSentence } from './type-map/unspelled-types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic } from './diagnostic.js';
 import {
@@ -248,6 +249,7 @@ export const isLibraryTypeName = (name: string): boolean =>
   lookupTypeName(name) !== undefined;
 
 export const unknownTypeSentence = (name: string, declared: NameScopes): string =>
+  unspelledTypeSentence(name) ??
   unknownNameSentence(
     `Unknown type "${name}".`,
     name,

@@ -265,6 +265,12 @@ export const TEXTURE_DECLARATION_NAMES: Readonly<Record<string, readonly string[
     'coords',
     'array_index',
   ],
+  'textureLoad(texture_storage_3d<F, A>, TexelCoord3)': ['texture', 'coords'],
+  'textureStore(texture_storage_3d<F, A>, TexelCoord3, StorageTexel<F>)': [
+    'texture',
+    'coords',
+    'value',
+  ],
   'textureStore(texture_storage_2d<F, A>, TexelCoord2, StorageTexel<F>)': [
     'texture',
     'coords',
@@ -289,6 +295,7 @@ export const TEXTURE_DECLARATION_NAMES: Readonly<Record<string, readonly string[
   'textureNumLayers(texture_depth_2d_array)': ['texture'],
   'textureDimensions(texture_depth_multisampled_2d)': ['texture'],
   'textureDimensions(texture_storage_2d<F, A> | texture_storage_2d_array<F, A>)': ['texture'],
+  'textureDimensions(texture_storage_3d<F, A>)': ['texture'],
   'textureNumLayers(texture_2d_array<E>)': ['texture'],
   'textureNumLayers(texture_storage_2d_array<F, A>)': ['texture'],
 };

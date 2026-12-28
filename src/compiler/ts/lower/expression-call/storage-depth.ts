@@ -2,7 +2,15 @@ import type { CallExpression, SourceFile } from 'typescript/ast';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
-import { f32T, i32T, storageTexel, u32T, vec2uT, voidT } from '../../../../core/ir/types.js';
+import {
+  f32T,
+  i32T,
+  storageTexel,
+  u32T,
+  vec2uT,
+  vec3uT,
+  voidT,
+} from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
@@ -10,6 +18,29 @@ import { lowerMultisampledCall } from './multisampled.js';
 import { arraySuffix } from './array-suffix.js';
 import { pushDiag } from '../push-diag.js';
 import { vecArg, floatArg, intArg, dimsArgs, arity } from './args.js';
+
+const STORAGE_SHAPE: Readonly<
+  Record<
+    Extract<ShaderType, { kind: 'storage-texture' }>['dim'],
+    {
+      readonly layered: boolean;
+      readonly size: { readonly fn: string; readonly type: ShaderType };
+      readonly depthRemedy: string;
+    }
+  >
+> = {
+  '2d': { layered: false, size: { fn: 'textureDimensions', type: vec2uT }, depthRemedy: '' },
+  '2d-array': {
+    layered: true,
+    size: { fn: 'textureDimensions', type: vec2uT },
+    depthRemedy: '',
+  },
+  '3d': {
+    layered: false,
+    size: { fn: 'textureDimensions3d', type: vec3uT },
+    depthRemedy: ': textureDimensions(t).z is its slice count',
+  },
+};
 
 export function lowerStorageTextureCall(
   id: string,
@@ -19,7 +50,7 @@ export function lowerStorageTextureCall(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const isArray = tex.dim === '2d-array';
+  const isArray = STORAGE_SHAPE[tex.dim].layered;
   const texel: ShaderType = { kind: 'vec', n: 4, elem: storageTexel(tex.format) };
   const shown = authorTypeText(tex);
   if (id === 'textureDimensions') {
@@ -35,7 +66,7 @@ export function lowerStorageTextureCall(
       return undefined;
     }
     return arity(id, args, 1, node, sourceFile, diagnostics)
-      ? { op: 'call', type: vec2uT, fn: id, args: [...args] }
+      ? { op: 'call', ...STORAGE_SHAPE[tex.dim].size, args: [...args] }
       : undefined;
   }
   if (id === 'textureNumLayers') {
@@ -44,7 +75,8 @@ export function lowerStorageTextureCall(
         diagnostics,
         sourceFile,
         node,
-        `textureNumLayers needs a texture_storage_2d_array; "${shown}" has no layers.`,
+        `textureNumLayers needs a texture_storage_2d_array; "${shown}" has no layers` +
+          `${STORAGE_SHAPE[tex.dim].depthRemedy}.`,
         TS_CODES.TYPE_MISMATCH,
       );
       return undefined;

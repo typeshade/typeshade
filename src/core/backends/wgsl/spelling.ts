@@ -1,5 +1,6 @@
 // Implements: Rule 5.6 (docs/language-design.md; traced in reqs/).
 import type { ShaderType } from '../../ir/index.js';
+import { STORAGE_TEXTURE_NAME } from '../../ir/types/storage-texture-name.js';
 import { dslError } from '../../diagnostics/error.js';
 
 /** Spell a {@link ShaderType} as WGSL type syntax (`f32`, `vec2<f32>`, `array<u32, 4>`, …).
@@ -53,9 +54,7 @@ export function wgslType(t: ShaderType): string {
           return t satisfies never;
       }
     case 'storage-texture':
-      return t.dim === '2d-array'
-        ? `texture_storage_2d_array<${t.format}, ${t.access}>`
-        : `texture_storage_2d<${t.format}, ${t.access}>`;
+      return `${STORAGE_TEXTURE_NAME[t.dim]}<${t.format}, ${t.access}>`;
     case 'depth-texture':
       switch (t.dim) {
         case '2d':

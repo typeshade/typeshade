@@ -19,7 +19,7 @@ const literalText = (node: TypeNode | undefined): string | undefined =>
 
 export function mapStorageTexture(
   name: string,
-  dim: '2d' | '2d-array',
+  dim: Extract<ShaderType, { kind: 'storage-texture' }>['dim'],
   args: readonly TypeNode[],
   typeNode: TypeReferenceNode,
   sourceFile: SourceFile,

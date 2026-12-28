@@ -31,7 +31,10 @@ export const TEXTURE_DIM: Readonly<
   texture_multisampled_2d: '2d-ms',
 };
 
-export const STORAGE_TEXTURE_DIM: Readonly<Record<string, '2d' | '2d-array'>> = {
+export const STORAGE_TEXTURE_DIM: Readonly<
+  Record<string, Extract<ShaderType, { kind: 'storage-texture' }>['dim']>
+> = {
   texture_storage_2d: '2d',
   texture_storage_2d_array: '2d-array',
+  texture_storage_3d: '3d',
 };
