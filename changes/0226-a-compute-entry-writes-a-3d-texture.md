@@ -1,14 +1,16 @@
 ---
-id: "0226"
+id: '0226'
 title: A compute entry writes a 3D texture, with WGSL's texture_storage_3d
 status: draft
 rules:
-  - "11.11"
+  - '8.23'
+  - '11.11'
 surface:
   - 33
   - 36
   - 42
   - 46
+  - 65
   - 69
 exports:
   - ShaderType
@@ -32,11 +34,11 @@ downstream:
 | Field                         | Record                                                                                                                                                                              |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Identity and status           | Change proposal `0226`, `status: draft`. The front matter is the identity and lifecycle authority. `0224` and `0225` are the numbers of open pull requests #3324 and #3335.         |
-| Date and attribution          | Written 2026-12-28 by a Claude agent, at the owner's request.                                                                                                                       |
+| Date and attribution          | Written 2026-12-28 UTC by a Claude agent, at the owner's request.                                                                                                                   |
 | Request source                | Issue #3341, a need of `typeshade/radiance`. The owner answered "네" on 2026-12-28 to the question whether to write this draft. That is a request to write it and not its approval. |
 | Applicability / Effectivity   | The front end, the language service, the WGSL backend, the reflection, the WebGL2 pass program and `typeshade/runtime`. The release version is unassigned.                          |
 | Review baseline               | `main` at `7244106d7eb084c1ed034814eff235e4d3f04190`.                                                                                                                               |
-| Review and revision authority | Git records the revisions. No pull request is assigned at the time of writing.                                                                                                      |
+| Review and revision authority | Git records the revisions. The pull request is #3348.                                                                                                                               |
 
 ## What changes
 
@@ -87,35 +89,64 @@ textureStore(density, id, vec4<f32>(1.0));
   dimension `3d`.
 - On WebGPU, `typeshade/runtime` binds a `Texture` that the host made with
   `{ size: [w, h, d], dimension: '3d', format, storage: true }`. Those options exist today.
-- A `Texture` of another dimension is refused at the binding, with both dimensions in the text.
+- Stage 1 adds a check of the dimension. A runtime `Texture`, or a view of one, whose dimension is not
+  that of the storage binding is refused at the binding, with both dimensions in the text. Today only
+  WebGPU's own validation refuses it, when the bind group is made. The check covers the storage
+  bindings of all three dimensions. A sampled binding and a host's own `GPUTexture` keep WebGPU's
+  validation.
+- `rgba8snorm` with `storage: true` cannot be made on WebGPU today, in 2D or 3D. The runtime always asks
+  for the render usage, and the format does not have it. This proposal does not change that.
 
 ### D3. WebGL2
 
 A compute entry runs on WebGL2 as a pass program. That program holds a storage texture as a memory
 root of words, layer after layer (surface §33). The slices of a 3D texture take the same form.
 
-- The pass program reads the texture through a `sampler3D`, and it draws the root back into each
-  slice with `framebufferTextureLayer`.
+- The executor reads the texture into the root through a `sampler3D` before the first pass. It draws the
+  root back into each slice with `framebufferTextureLayer` after the last.
 - An access outside the texture follows the rule of the 2D form: a store is dropped, and a load reads
   the nearest texel inside.
-- The runtime of the WebGL2 tier makes no 3D `Texture` today. Stage 2 adds it. Until then the tier
-  refuses the binding as "not supported yet" (OD-11).
+- The runtime of the WebGL2 tier makes no 3D and no array `Texture` today, and it refuses a
+  `texture_storage_2d_array` binding for that reason. In stage 1 it refuses the 3D binding in the same
+  way, as "not supported yet" (OD-11).
+- Stage 2 makes the 3D `Texture` on that tier. This table is its scope:
+
+| Use of a 3D `Texture` on WebGL2                   | In stage 2                              |
+| ------------------------------------------------- | --------------------------------------- |
+| `device.texture()` with `dimension: '3d'`         | Yes, with one mip level                 |
+| A storage binding of a compute entry              | Yes                                     |
+| A sampled `texture_3d` binding of a compute entry | Yes                                     |
+| A sampled `texture_3d` binding of a draw          | Yes, since a picture reads the volume   |
+| `resize()`, `destroy()`                           | Yes. `resize()` keeps the depth         |
+| `read()` and `readFloats()`                       | The first slice, as on WebGPU           |
+| `write()`                                         | "Not supported yet", as on WebGPU today |
+| An array `Texture`                                | "Not supported yet", as today           |
+
 - `rgba8snorm` with a write stays "not supported yet" on this tier, as it is for the 2D form.
 
 ### D4. The CPU tier
 
-The CPU tier does not run an entry that reaches a texture today (Rules 8.24 and 11.8). This proposal
-does not change that. The refusal names the 3D texture as it names the 2D one.
+The CPU tier does not run an entry that reaches a texture today (Rules 8.24 and 11.8). Issue #3341 asks
+that it runs this one. This proposal declines that part: the gap is one of every texture kind, and not
+of the dimension. The refusal names the binding, as it does for the 2D form.
 
 ### D5. What is not in this proposal
 
-- `texture_storage_1d`. No need for it is known (Question 2). Its refusal changes to say "not
-  supported yet", as OD-9 asks.
-- A 3D storage texture as the parameter that makes a kernel function (Rule 8.22). A
-  `texture_storage_2d_array` does not make one either.
-- A 3D texture with more than one mip level in `typeshade/runtime`, and `read()` of a slice past the
-  first. Both are "not supported yet" today for each 3D texture.
+- `texture_storage_1d`. No need for it is known (Question 2). Its two refusals change to say "not
+  supported yet", as OD-9 asks: `TS8099` in a `declare`, and `TS8002` on a parameter, which suggests
+  `texture_storage_2d` today.
+- **A 3D storage texture as a parameter of a kernel function.** It makes no kernel function, as a
+  `texture_storage_2d_array` makes none (Rule 8.22). Beside an array parameter it is refused as "not
+  supported yet", with a sentence in Rule 8.23 and surface §65. Without the refusal the call would run
+  on the CPU and drop the third coordinate with no word, against OD-13. The array form has that fault
+  today, which is issue #3349.
+- A 3D texture with more than one mip level in `typeshade/runtime`. It is "not supported yet" today for
+  each 3D texture. Issue #3341 asks for two levels as the source and the target of a pass. This
+  proposal declines that part. Two textures serve a pass in its place.
+- `read()` of a slice past the first.
 - Atomic operations on a texture.
+
+Issue #3341 stays open for the parts that are declined here: the CPU tier and the mip levels.
 
 ## Why
 
@@ -167,6 +198,11 @@ with the feature.
    `texture_storage_2d` of height 1 or a storage array does its work. Cost: a WGSL type stays without
    a spelling, and its refusal says so.
 
+3. **The measurement.** `README.md` asks for a time of the workaround on a device before a language change
+   for a downstream need. Does the acceptance wait for it? Recommended: no. The time does not decide the
+   form: no compiler work gives a 3D texture that an entry writes. The owner's desktop measures it with
+   the first use in `typeshade/radiance`. Cost: the gain in time is unknown at acceptance.
+
 ## Owner's decisions
 
 This proposal reverses no entry.
@@ -198,10 +234,13 @@ an open point of this draft.
 ## What it touches
 
 - **Name `texture_storage_3d`.** WGSL's, in `src/__api__/author-names.md`.
-- **Rule 11.11.** The program runtime of the WebGL2 tier makes and binds a 3D `Texture` (stage 2).
+- **Rule 8.23.** The refusal of a 3D storage texture as a kernel's parameter (stage 1).
+- **Rule 11.11.** The check of the dimension (stage 1), and the 3D `Texture` of the WebGL2 tier
+  (stage 2).
 - **Surface §33.** The type, the 3D row of the calls and the WebGL2 paragraph.
 - **Surface §36.** Its list of what is not here names the storage 1D and 3D textures.
 - **Surface §42 and §46.** The coordinate of a 3D storage texture and what `textureDimensions` gives.
+- **Surface §65.** The kernel parameters that are refused.
 - **Surface §69.** What the runtime binds on each tier.
 - **Export `ShaderType`.** The `dim` of its `storage-texture` member gains `'3d'`.
 - **Export `PackGlCompute`.** The `dim` of a storage texture gains `'3d'`.
@@ -210,13 +249,14 @@ an open point of this draft.
   `scripts/compute-case.ts`), as they do for the 2D form.
 - **Documents that change with it and are no criterion.** Appendix A of `docs/language-design.md`,
   `docs/roadmap.md` row 13c, `docs/capability-coverage.md` and the list `STORAGE_1D_3D` of
-  `src/core/spec-conformance/coredef-texture-overloads.test.ts`. The two gap rows point at the closed
+  `src/core/spec-conformance/coredef-texture-overloads.test.ts`, and the handle types of
+  `packages/mcp/skills/typeshade/references/language.md`. The two gap rows point at the closed
   issue #162 today.
 
 **Stages.** Each stage is one pull request.
 
-1. **The language and WebGPU.** D1, D2 and the refusals of D3 and D5.
-2. **WebGL2.** The pass program with a 3D root, and a 3D `Texture` in the runtime of that tier.
+1. **The language and WebGPU.** D1, D2, the refusals of D3 and D5, and the pass program with a 3D root.
+2. **WebGL2.** The 3D `Texture` in the runtime of that tier, by the table of D3.
 
 **Validation evidence that the implementation owes:**
 
@@ -224,17 +264,30 @@ an open point of this draft.
   with its code and text.
 - The compile gate: Tint takes each accepted form, and a device builds the layout for each pair of
   format and access.
+- A test that a kernel function with a 3D storage texture is refused in both halves, and that no store is
+  lost.
 - A run on WebGPU that writes a volume and samples it between two slices.
 - Stage 2: the same run on WebGL2 gives the same values, with a size whose three sides differ.
 - The emit of the 2D forms does not change by a byte.
 
 ### Draft impact estimate
 
-- **Technical work.** `dim` is `'2d' | '2d-array'` in the IR, and several places choose with a test
-  for `'2d-array'` alone (`src/core/backends/wgsl/spelling.ts`, `src/compiler/ts/written-context.ts`,
-  `src/compiler/ts/lower/expression-call/storage-depth.ts`,
-  `src/core/passes/gl-compute/storage-textures.ts`). Each would read `'3d'` as 2D with no error, so
-  each becomes a `switch` that the type checker holds complete.
+- **Technical work.** `dim` is `'2d' | '2d-array'` in the IR, and several places test for `'2d-array'`
+  or `'2d'` alone. Each would read `'3d'` wrongly with no type error, so each becomes a `switch` that
+  the type checker holds complete:
+  - The identity of the type: `typeKey` in `src/core/ir/types.ts`. A 3D type would take the key of
+    the 2D type.
+  - The front end: `src/compiler/ts/written-context.ts`,
+    `src/compiler/ts/lower/expression-call/storage-depth.ts` and
+    `src/compiler/ts/host-face/kernel-params.ts`.
+  - The backends and passes: `src/core/backends/wgsl/spelling.ts`,
+    `src/core/passes/gl-compute/storage-textures.ts`, and `TEXTURE_MEASURES` in
+    `src/core/passes/derivative-rewrite/purity.ts`.
+  - The executor and the runtime: `src/core/gl-compute/storage-textures.ts`,
+    `src/runtime/gl/binding-values.ts` and `src/core/cpu-texture.ts`.
+  - The editor: the tag in `src/language-service/ambient/texture-types.ts` is a boolean for the array
+    and needs a third value. The calls are in `src/language-service/ambient/texture-access.ts`, and
+    the texts are under `src/language-service/docs/`.
 - **Compatibility.** A program that compiles today compiles to the same text. A file that declares its
   own type of that name is not searched for.
 - **Dependencies and tools.** None.
@@ -245,12 +298,35 @@ an open point of this draft.
 
 ### Independent review record
 
-No review has run yet. The owner decides after it (`README.md`, Independent review).
+**Review 1.** Reviewer: a Claude agent that did not write the proposal. Date: 2026-12-28 UTC.
+Revision reviewed: `773e737db`. Verdict: the direction holds, and no entry is reversed. The reviewer
+ran the browser measurement again, and each result of the table was the same.
+
+| #   | Finding                                                                                            | Answer                                                                                |
+| --- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| 1   | Blocks. A kernel function would take a 3D storage texture on the CPU and lose the third coordinate | Fixed: D5 refuses it. The fault of the array form is issue #3349                      |
+| 2   | D2 gave a check of the dimension as present. None exists                                           | Fixed: stage 1 adds it, and D2 gives its reach                                        |
+| 3   | The list of places that read `'3d'` as 2D was incomplete                                           | Fixed in the draft impact estimate                                                    |
+| 4   | Two requests of #3341 were declined with no word                                                   | Fixed: D4 and D5 name them                                                            |
+| 5   | Stage 2 had too little scope for its own evidence                                                  | Fixed: the table of D3                                                                |
+| 6   | The workaround has no measurement on a device                                                      | Open. No hardware GPU is in reach of the session. Question 3 puts it before the owner |
+| 7   | The 1D refusal has two texts                                                                       | Fixed: D5 names both                                                                  |
+| 8   | `rgba8snorm` with `storage: true` cannot be made on WebGPU                                         | Kept, and named in D2: the 2D form has the same gap                                   |
+| 9   | The words on the executor and on the CPU tier's refusal were not exact                             | Fixed in D3 and D4                                                                    |
+| 10  | The timezone and the pull request were missing                                                     | Fixed                                                                                 |
+
+The answers to the five questions:
+
+- An author learns one WGSL name and a `vec3` coordinate.
+- The compiler cannot do it, since the dimension belongs to the host's resource.
+- No rule conflicts. OD-13 holds with the fix of finding 1.
+- The example before and after is in "What changes".
+- The language loses nothing. A program that writes a volume loses the packing, the second buffer and
+  the copies.
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance needs the owner's answers to Questions 1 and 2 and the
-independent review.
+This record does not yet apply. Acceptance needs the owner's answers to Questions 1 to 3.
 
 ### Configuration and validation record
 
