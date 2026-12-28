@@ -68,8 +68,9 @@ export function overTheOldList(loop: For, out: Stmt[], fn: Fn): For {
     fn.objects.fateOf(list, [], fn.self, waitingStatements(fn), false, body);
   const isLate = (leaving: readonly Stmt[]): boolean =>
     read === undefined && readsLate(leaving, loop, (body) => fateIn(body).endsWith('replaced'));
-  if (!fateIn(partsBeforeATurn(loop, isLate)).endsWith('replaced')) return loop;
-  if (fateIn(loop.body) === 'changed and replaced') {
+  const again = partsBeforeATurn(loop, isLate);
+  if (!fateIn(again).endsWith('replaced')) return loop;
+  if (fateIn(read === undefined ? loop.body : again) === 'changed and replaced') {
     refuse(
       'This loop walks a list, and its body may write into the list and also put another one in ' +
         'its place. TypeScript walks the list from before, with what was written into it, which ' +

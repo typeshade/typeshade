@@ -85,6 +85,11 @@ describe('a for...of whose body replaces the list', () => {
       3,
     ],
     [
+      'on one path and writes an element on one that leaves',
+      'let r = 0.; for (const v of ga) { if (v > 1.) { ga[0] = 5.; return ga[0] + v + r * 100.; } r += v; rep(1); } return r;',
+      107,
+    ],
+    [
       'and reads the variable',
       'let r = 0.; for (const v of ga) { r = r * 10. + v + ga[0]; rep(1); } return r;',
       53,
