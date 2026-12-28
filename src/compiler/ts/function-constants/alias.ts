@@ -10,7 +10,7 @@ import {
   type LoweringScope,
 } from '../context.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
-import { adaptedResult } from '../function-values/adapts.js';
+import { adaptedResult, handsOnIds } from '../function-values/adapts.js';
 import { refusalForNow } from '../function-values/refused-for-now.js';
 import { genericInstanceFor } from '../function-values/generic-instance.js';
 import {
@@ -117,14 +117,15 @@ function fitOf(
   const { rest, ...fixed } = shape;
   if (own.length > signature.params.length && rest === undefined) {
     const taken = signature.params.length;
-    const filled = own.every((_, i) => i < taken || hasDefault(i));
+    const filled = own.every((_, i) => i < taken || hasDefault(i)) && !handsOnIds(own, target.ret);
     return filled && misfit(own.slice(0, taken), target.ret, fixed, hasDefault) === undefined
       ? 'forward'
       : undefined;
   }
   const reached = { ...fixed, params: own.map((_, i) => signature.params[i] ?? rest!) };
   const fewer = own.length < signature.params.length || isElastic(signature);
-  return fewer && misfit(own, target.ret, reached, hasDefault) === undefined
+  const lifted = optionalInner(signature.ret) !== undefined && handsOnIds([], target.ret);
+  return fewer && !lifted && misfit(own, target.ret, reached, hasDefault) === undefined
     ? 'forward'
     : undefined;
 }

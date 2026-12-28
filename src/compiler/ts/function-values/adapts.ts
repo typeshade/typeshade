@@ -32,6 +32,17 @@ export const liftsObject = (from: FunctionSignature, to: FunctionSignature): boo
     return want !== undefined && lifts(p, want) && isObject(p);
   });
 
+function holdsId(t: ShaderType): boolean {
+  const held = optionalInner(t) ?? t;
+  return held.kind === 'array' ? holdsId(held.elem) : typeKey(held) === 'u32';
+}
+
+export const handsOnIds = (params: readonly ShaderType[], ret: ShaderType): boolean =>
+  params.some(holdsId) || holdsId(ret);
+
+export const passedOn = (from: FunctionSignature, to: FunctionSignature): boolean =>
+  handsOnIds(from.params, to.ret.kind === 'void' ? to.ret : from.ret);
+
 const omitted = (t: ShaderType): boolean => ((optionalAbsence(t) ?? 0) & 1) !== 0;
 
 const held = (t: ShaderType): ShaderType => optionalInner(t) ?? t;
@@ -58,7 +69,7 @@ export function adapts(
   to: FunctionSignature,
   leftOut: (i: number) => boolean,
 ): boolean {
-  if (isElastic(from) || isElastic(to) || liftsObject(from, to)) return false;
+  if (isElastic(from) || isElastic(to) || liftsObject(from, to) || passedOn(from, to)) return false;
   return (
     from.params.every((p, i) =>
       i < to.params.length ? passes(to.params[i]!, p) : omitted(p) && leftOut(i),

@@ -12,7 +12,7 @@ import {
   optionalAbsence,
   optionalInner,
 } from '../optional.js';
-import { adapts, liftsObject, typescriptTakes } from './adapts.js';
+import { adapts, liftsObject, passedOn, typescriptTakes } from './adapts.js';
 import { functionValueSignature } from './registry.js';
 import { wantedFunctionType } from './wanted.js';
 
@@ -52,6 +52,7 @@ export function refusalForNow(
       `the caller's. Declare the parameter of the function with exactly the wanted type.`
     );
   }
+  if (passedOn(from, to)) return `${refused}.`;
   if (inner !== undefined) {
     const advice = keepingAbsent(value, inner, contextual);
     return advice === undefined ? `${refused}.` : `${said}${advice}`;

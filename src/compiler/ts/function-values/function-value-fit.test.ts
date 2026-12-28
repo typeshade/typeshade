@@ -327,12 +327,12 @@ describe('a sentence of a value that does not fit', () => {
 
   it('names no function that the compiler made', () => {
     const source = program(
-      'type X = (a: f32 | null) => f32;\ntype Y = (a: f32 | undefined) => f32;\n' +
-        'function n(a: f32 | null): f32 { return 1.; }\n' +
-        'function u(a: f32 | undefined): f32 { return 2.; }\n' +
-        'function p3(): (a: f32 | null, b: f32) => f32 { return n; }\n' +
-        'function p4(): (a: f32 | undefined, b: f32) => f32 { return u; }',
-      'return p3()(k, 1.) + p4()(k, 1.);',
+      'type X = (a: vec3i | null) => f32;\ntype Y = (a: vec3i | undefined) => f32;\n' +
+        'function n(a: vec3i | null): f32 { return 1.; }\n' +
+        'function u(a: vec3i | undefined): f32 { return 2.; }\n' +
+        'function p3(): (a: vec3i | null, b: f32) => f32 { return n; }\n' +
+        'function p4(): (a: vec3i | undefined, b: f32) => f32 { return u; }',
+      'return p3()(vec3i(1), 1.) + p4()(vec3i(1), 1.);',
     );
     expect(bothHalves(source).compiler.join()).not.toContain('fewer_value');
   });
