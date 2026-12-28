@@ -22,7 +22,7 @@ import {
   isStringLiteral,
   isTypeReferenceNode,
 } from 'typescript/ast/is';
-import type { Attribute, TypeAttribute } from './attribute.js';
+import { ATTRIBUTE_TYPES, type Attribute, type TypeAttribute } from './attribute.js';
 import { optionLiteralOf, optionValueOf } from './option-value.js';
 import { aliasTargetsOf } from './type-map/alias-targets.js';
 import { refusedTypesOf } from './type-map/refused-types.js';
@@ -31,13 +31,6 @@ import { isOptionsArgument } from './options-object/is-options-argument.js';
 import { optionsOf } from './options-object/read.js';
 import type { Bindings } from './options-object/types.js';
 import { nodeRunTable } from './source-file/run-state.js';
-
-export const ATTRIBUTE_TYPES: Readonly<Record<string, number>> = {
-  builtin: 1,
-  location: 1,
-  inout: 0,
-  out: 0,
-};
 
 export const MAX_CLIP_DISTANCES = 8;
 
