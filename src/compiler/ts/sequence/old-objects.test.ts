@@ -98,6 +98,26 @@ describe('a for...of whose body replaces the list', () => {
   });
 
   it.each([
+    [
+      'at a break',
+      'let r = 0.; for (const s of gs) { if (s.v > 1.) { r = s.v; reps(1); break; } } return r + gs[0].v * 10.;',
+      52,
+    ],
+    [
+      'at a return',
+      'for (const s of gs) { if (s.v > 1.) { const r = s.v; reps(1); return r; } } return 0.;',
+      2,
+    ],
+    [
+      'after it wrote an element',
+      'let r = 0.; for (const v of ga) { r += v; if (v < 1.5) { both(1); break; } } return r + ga[0];',
+      33,
+    ],
+  ] as const)('is taken where the loop leaves %s', (_, body, want) => {
+    agrees(`gs = [{ v: 1. }, { v: 2. }]; ${body}`, want);
+  });
+
+  it.each([
     ['the body does both', 'let r = 0.; for (const v of ga) { r += v; both(1); } return r;'],
     [
       'the loop names an object',
