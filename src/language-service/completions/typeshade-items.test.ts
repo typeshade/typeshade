@@ -33,8 +33,18 @@ function accepted(marked: string, label: string): string {
 
 describe('accepting an attribute after @', () => {
   const places: readonly (readonly [string, string, string, string])[] = [
-    ['a function', '@|\nexport function f(): void {}', '@compute', '@compute\nexport function f(): void {}'],
-    ['a typed prefix', '@ver|\nexport function f(): void {}', '@vertex', '@vertex\nexport function f(): void {}'],
+    [
+      'a function',
+      '@|\nexport function f(): void {}',
+      '@compute',
+      '@compute\nexport function f(): void {}',
+    ],
+    [
+      'a typed prefix',
+      '@ver|\nexport function f(): void {}',
+      '@vertex',
+      '@vertex\nexport function f(): void {}',
+    ],
     [
       'the middle of a name',
       '@pu|re\ndeclare function g(): f32;',
