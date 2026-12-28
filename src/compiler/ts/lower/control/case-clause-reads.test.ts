@@ -180,3 +180,113 @@ describe('a let or a const of a case clause read in a later clause (issue #2461)
     });
   }
 });
+
+describe('a let or a const of a case clause read in an earlier clause (issue #3296)', () => {
+  const later = 'case 2: const y = x * 2.; acc = y; break;';
+  const earlier: readonly (readonly [string, string])[] = [
+    ['a read', `case 1: acc = y; break;\n${later}`],
+    ['a write', 'case 1: y = 1.; break;\ncase 2: let y = x; acc = y; break;'],
+    ['a compound assignment', 'case 1: y += 1.; break;\ncase 2: let y = x; acc = y; break;'],
+    ['an increment', 'case 1: y++; break;\ncase 2: let y = x; acc = y; break;'],
+    [
+      'a call of it',
+      'case 1: acc = y(); break;\ncase 2: const y = (): f32 => x; acc = y(); break;',
+    ],
+    ['a destructured const', 'case 1: acc = y; break;\ncase 2: const [y] = [x]; acc = y; break;'],
+    ['a read in the default clause', `default: acc = y; break;\n${later}`],
+    [
+      'a read in a nested switch',
+      `case 1: switch (k) { case 1: acc = y; break; } break;\n${later}`,
+    ],
+  ];
+  const outers: readonly (readonly [string, (body: string) => string])[] = [
+    ['no outer y', (body) => program(body)],
+    ['an outer y', (body) => program(`  let y = 9.;\n${body}`)],
+    [
+      'an outer y, in a loop',
+      (body) => program(`  let y = 9.;\nfor (let n = 0; n < 2; n++) {\n${body}\n}`),
+    ],
+    ['a module variable y', (body) => program(body).replace('export', 'let y: f32 = 9.;\nexport')],
+  ];
+  for (const [where, write] of outers) {
+    for (const [form, cases] of earlier) {
+      it(`refuses ${form}, with ${where}`, () => {
+        bothRefuse(write(`  switch (k) {\n${cases}\n  }`), TS_CODES.UNKNOWN_NAME, across('y'));
+      });
+    }
+  }
+
+  const labelOuters: readonly (readonly [string, string])[] = [
+    ['no outer y', ''],
+    ['an outer const y', '  const y = 3;\n'],
+  ];
+  for (const [where, outer] of labelOuters) {
+    it(`refuses a case label, with ${where}`, () => {
+      bothRefuse(
+        program(
+          `${outer}  switch (k) {\ncase y: acc = 7.; break;\ncase 1: const y = 3; acc = x; break;\n  }`,
+        ),
+        TS_CODES.UNKNOWN_NAME,
+        across('y'),
+      );
+    });
+  }
+
+  it('reports each read once', () => {
+    bothRefuse(
+      program(`  let y = 9.;\n  switch (k) {\ncase 1: acc = y * y; break;\n${later}\n  }`),
+      TS_CODES.UNKNOWN_NAME,
+      [across('y'), across('y')],
+    );
+  });
+
+  it('refuses it in a switch over a union', () => {
+    bothRefuse(
+      `"use typeshade"\ntype A = { kind: "a"; v: f32 } | { kind: "b"; w: f32 };\n` +
+        `export function h(a: A): f32 {\n  let y = 9.;\n  let s = 0.;\n  switch (a.kind) {\n` +
+        `    case "a": s += y; break;\n    case "b": let y = 6.; s += y; break;\n  }\n` +
+        `  return s;\n}\n`,
+      TS_CODES.UNKNOWN_NAME,
+      across('y'),
+    );
+  });
+
+  const calls: readonly (readonly [string, string])[] = [
+    ['a local function', 'case 1: { const g = (): f32 => y; acc = g(); } break;'],
+    ['a function declaration', 'case 1: function g(): f32 { return y; } acc = g(); break;'],
+  ];
+  for (const [form, clause] of calls) {
+    it(`reports one refusal, at the call, for ${form} of an earlier clause`, () => {
+      bothRefuse(
+        program(`  let y = 9.;\n  switch (k) {\n${clause}\n${later}\n  }`),
+        TS_CODES.UNKNOWN_NAME,
+        `"g" reads "y", which is not declared yet where "g" is called: a let or a const is not ` +
+          `there before its declaration, and TypeScript throws. Call "g" after "y" is declared.`,
+      );
+    });
+  }
+
+  const taken: readonly (readonly [string, string])[] = [
+    [
+      'the outer name before and after the switch',
+      'let y = 9.;\nacc += y;\nswitch (k) { case 1: acc += x; break; case 2: let y = 6.; acc += y; break; }\nacc += y;',
+    ],
+    [
+      'a clause that declares its own name of the same spelling in a block',
+      'let y = 9.;\nswitch (k) { case 1: { let y = 1.; acc += y; } break; case 2: let y = 6.; acc += y; break; }\nacc += y;',
+    ],
+    [
+      'an earlier clause that reads a name that no clause declares',
+      'let z = 9.;\nswitch (k) { case 1: acc += z; break; case 2: let y = 6.; acc += y; break; }',
+    ],
+    [
+      'a local function of an earlier clause that nothing calls',
+      'let y = 9.;\nswitch (k) { case 1: { const g = (): f32 => y; acc += x; } break; case 2: let y = 6.; acc += y; break; }\nacc += y;',
+    ],
+  ];
+  for (const [form, body] of taken) {
+    it(`takes ${form}`, () => {
+      for (const k of [1, 2, 3]) agrees(program(body), [k, 5]);
+    });
+  }
+});

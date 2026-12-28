@@ -26,7 +26,7 @@ import {
 } from 'typescript/ast/is';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
-import { declarationOf } from '../closures.js';
+import { declarationOf, functionAround } from '../closures.js';
 import { pushDiag } from '../push-diag.js';
 
 type Clause = CaseOrDefaultClause;
@@ -68,7 +68,8 @@ function refusalOf(
   const declared = declarationOf(id);
   const binding = clauseBindingOf(id, declared, clauses);
   if (binding !== undefined)
-    return binding.clause !== clause && binding.end <= id.getStart()
+    return binding.clause !== clause &&
+      (binding.end <= id.getStart() || functionAround(id) === functionAround(clause))
       ? readSentence(binding.name)
       : undefined;
   const elsewhere =
