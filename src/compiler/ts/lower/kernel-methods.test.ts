@@ -112,6 +112,14 @@ const onGpu: readonly (readonly [string, string])[] = [
   ],
 ];
 
+const indexes: readonly (readonly [string, string])[] = [
+  ['reduce', 'out[0] = a.reduce((p, v, i) => { i += 1; return p + v * f32(i); }, 0.) + f32(i);'],
+  ['some', 'out[0] = a.some((v, i) => { i += 1; return i > 3; }) ? 1. : 2.;'],
+  ['every', 'out[0] = a.every((v, i) => { i += 1; return i < 4; }) ? 1. : 2.;'],
+  ['findIndex', 'out[0] = f32(a.findIndex((v, i) => { i += 1; return i === 2; }));'],
+  ['findLastIndex', 'out[0] = f32(a.findLastIndex((v, i) => { i += 1; return i < 3; }));'],
+];
+
 const beside: readonly (readonly [string, string])[] = [
   [
     'an element with the name of a module variable that a function in the callback reads',
@@ -173,7 +181,7 @@ const inOrder: readonly (readonly [string, string])[] = [
   [
     'a parameter in a branch and in a loop',
     kernel(
-      'const y = 6.; out[0] = a.reduce((y: f32, t: f32): f32 => { if (t > 1.) { for (let j: i32 = 0; j < 2; j++) { y += t; } } return y; }, 0.) + y;',
+      'const y = 5.; out[0] = a.reduce((y: f32, t: f32): f32 => { if (t > 1.) { for (let j: i32 = 0; j < 2; j++) { y += t; } } return y; }, 0.) + y;',
     ),
   ],
   [
@@ -200,7 +208,12 @@ describe('a function that a kernel writes into its loop and that assigns its own
       });
     }
 
-  for (const [form, source] of beside) {
+  for (const [form, source] of [
+    ...beside,
+    ...indexes.map(
+      ([method, body]) => [`the index of ${method}`, kernel(`const i: i32 = 7; ${body}`)] as const,
+    ),
+  ]) {
     it(`gives ${form} the value TypeScript gives`, () => {
       const { module } = bothTake(source, onCpu).result;
       const want = asJavaScript(source);
