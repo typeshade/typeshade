@@ -9,6 +9,7 @@ import {
 } from 'typescript/ast/is';
 import type { Symbol } from 'typescript/sync';
 import type { LinkSymbols } from './link-symbols.js';
+import { reachMergedNamespaces } from './merged-namespaces.js';
 import { declaredNames, isTopLevelDeclaration, topStatementOf } from './statements.js';
 import type { ProgramFile, Unit } from './types.js';
 
@@ -40,12 +41,14 @@ function declarationGroups(units: readonly Unit[]): Map<Unit, readonly Unit[]> {
     groups.set(k, [...(groups.get(k) ?? []), u]);
   }
   for (const group of groups.values()) {
-    for (const u of group) {
-      declarationsBeside.set(u, group);
-      for (const other of group) if (other !== u) u.refs.add(other);
-    }
+    for (const u of group) declarationsBeside.set(u, group);
+    joinUnits(group);
   }
   return declarationsBeside;
+}
+
+function joinUnits(group: readonly Unit[]): void {
+  for (const u of group) for (const other of group) if (other !== u) u.refs.add(other);
 }
 
 export function unitsOfFiles(files: readonly ProgramFile[], symbols: LinkSymbols): Units {
@@ -60,6 +63,7 @@ export function unitsOfFiles(files: readonly ProgramFile[], symbols: LinkSymbols
       unitOfStatement.set(stmt, unit);
     }
   }
+  reachMergedNamespaces(units, unitOfStatement, symbols);
   const unitOfDeclaration = (declaration: Node): Unit | undefined => {
     const stmt = topStatementOf(declaration);
     return stmt === undefined ? undefined : unitOfStatement.get(stmt);
