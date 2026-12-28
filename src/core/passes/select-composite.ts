@@ -130,6 +130,8 @@ export function collectiveFunctions(m: ModuleDecl): ReadonlySet<string> {
 const hasOperator = (t: ShaderType): boolean =>
   t.kind === 'scalar' || t.kind === 'vec' || t.kind === 'f64' || t.kind === 'vec64';
 
+type Select = Extract<Expr, { op: 'select' }>;
+
 export interface ConditionalRules {
   readonly effects: Effects;
   readonly mustStayConditional: (e: Expr) => boolean;
@@ -156,21 +158,17 @@ export function conditionalRules(m: ModuleDecl): ConditionalRules {
     return !isOperator && !arms.some(isCollective);
   };
   const hasEffect = (e: Expr): boolean => exprHasEffect(e, effects.writes);
-  const dependsOnOrder = (a: Expr, b: Expr): boolean =>
-    (hasEffect(a) && hasEffect(b)) ||
-    readsWhatIsWrittenBy(a, [b], effects) ||
-    readsWhatIsWrittenBy(b, [a], effects);
-  const settlesOperands = (e: Expr): boolean =>
-    e.op === 'select' &&
-    !becomesIf(e) &&
-    (dependsOnOrder(e.cond, e.ifTrue) ||
-      dependsOnOrder(e.cond, e.ifFalse) ||
-      dependsOnOrder(e.ifTrue, e.ifFalse));
+  const armReadsTheWrite = (e: Select): boolean =>
+    [e.ifTrue, e.ifFalse].some((arm) => readsWhatIsWrittenBy(arm, [e.cond], effects));
+  const settlesOperands = (e: Expr): boolean => {
+    if (e.op !== 'select' || !hasOperator(e.type)) return false;
+    if (e.cond.type.kind !== 'scalar') return [e.cond, e.ifTrue, e.ifFalse].some(hasEffect);
+    return !becomesIf(e) && armReadsTheWrite(e);
+  };
   const cannotStayInUpdate = (e: Expr): boolean => {
     if (e.op !== 'select') return false;
     if (settlesOperands(e) || !hasOperator(e.type)) return true;
-    const arms = [e.ifTrue, e.ifFalse];
-    return arms.some((arm) => hasEffect(arm) || readsWhatIsWrittenBy(arm, [e.cond], effects));
+    return hasEffect(e.ifTrue) || hasEffect(e.ifFalse) || armReadsTheWrite(e);
   };
   return {
     effects,

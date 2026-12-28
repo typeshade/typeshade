@@ -82,7 +82,7 @@ export function lowerModule(m: ModuleDecl): ModuleDecl {
       body: hoistInPlace(f.body, {
         ...rules,
         needsStatement,
-        cannotStayInUpdate: needsStatement,
+        cannotStayInUpdate: () => false,
         settlesOperands: () => false,
         freshName,
       }),

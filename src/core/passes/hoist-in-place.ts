@@ -135,14 +135,16 @@ class InPlaceHoister {
   }
 
   private operandsAhead(e: Select, out: Stmt[]): Expr {
-    const cond = this.bind(this.value(e.cond, out), out);
-    const ifTrue = this.bind(this.value(e.ifTrue, out), out);
-    return { ...e, cond, ifTrue, ifFalse: this.value(e.ifFalse, out) };
+    const ahead = (operand: Expr): Expr => this.bind(this.value(operand, out), out);
+    const cond = ahead(e.cond);
+    if (e.cond.type.kind === 'scalar') return this.value({ ...e, cond }, out);
+    return { ...e, cond, ifTrue: ahead(e.ifTrue), ifFalse: ahead(e.ifFalse) };
   }
 
   private isBranch(e: Expr): e is Branch {
     if (e.op === 'logical') return this.holds(e.b) && this.rules.mustStayConditional(e.b);
-    return (e.op === 'select' || e.op === 'matchExpr') && this.rules.needsStatement(e);
+    const { needsStatement, settlesOperands } = this.rules;
+    return (e.op === 'select' || e.op === 'matchExpr') && needsStatement(e) && !settlesOperands(e);
   }
 
   private inOrder<T>(mapOperands: (onOperand: Rewrite) => T, out: Stmt[]): T {
