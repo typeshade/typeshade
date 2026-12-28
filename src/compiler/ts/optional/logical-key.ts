@@ -1,6 +1,6 @@
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey } from '../../../core/ir/types.js';
-import { collectionKeyOf, keysOf, numericDomainOf, recordOf } from '../key-types.js';
+import { collectionKeyOf, keysOf, recordOf } from '../key-types.js';
 
 export type Absence = 1 | 2 | 3;
 export const LOGICAL_OPTIONAL = Symbol('logical optional');
@@ -41,8 +41,8 @@ export function identityKey(t: ShaderType): string {
     const value = t.value === undefined ? '' : identityKey(t.value);
     return `${typeKey(t)}${listed(keysOf(collectionKeyOf(t)))}${value}`;
   }
-  return `${typeKey(t)}${listed(keysOf(t))}${listed(numericDomainOf(t))}`;
+  return `${typeKey(t)}${listed(keysOf(t))}`;
 }
 
-const listed = (values: readonly (string | number)[] | undefined): string =>
-  values === undefined ? '' : JSON.stringify(values.map(String).sort());
+const listed = (values: readonly string[] | undefined): string =>
+  values === undefined ? '' : JSON.stringify([...values].sort());
