@@ -6,7 +6,6 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText } from '../context.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
-import { refuseFunctionValueEquality } from '../function-values/refusals.js';
 
 const FAMILY: Readonly<Record<string, 'arithmetic' | 'ordering' | 'equality' | 'bitwise'>> = {
   '+': 'arithmetic',
@@ -144,11 +143,6 @@ export function refuseOperatorKind(
   diagnostics: TsCompilerDiagnostic[],
   compound = false,
 ): boolean {
-  if (
-    FAMILY[op] === 'equality' &&
-    refuseFunctionValueEquality(op, t, node, sourceFile, diagnostics)
-  )
-    return true;
   const refusal = operatorKindRefusal(op, t, compound);
   if (refusal === undefined) return false;
   diagnostics.push(makeDiagnostic(sourceFile, node, refusal, TS_CODES.TYPE_MISMATCH));

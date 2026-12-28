@@ -10,6 +10,7 @@ import {
 import type { LoweringScope } from '../../context.js';
 import { underAssertions } from '../../narrowing/absent-sources.js';
 import { isAbsentOnlyByClearing } from './cleared-chain.js';
+import { writtenSide } from '../../function-values/identity/written-side.js';
 import { keepsAbsent } from '../../binding-model.js';
 import { absentLiteral, isOptional, optionalAbsence, type Absence } from '../../optional.js';
 import { peeking } from '../peek.js';
@@ -84,6 +85,7 @@ export function isPlainWithoutItsState(
     if (isConditionalExpression(e)) return isPlain(e.whenTrue) && isPlain(e.whenFalse);
     if (isBinaryExpression(e) && e.operatorToken.kind === SyntaxKind.QuestionQuestionToken)
       return isPlain(e.right);
+    if (writtenSide(e, sourceFile, scope) !== undefined) return true;
     const name = isIdentifier(e) ? scope.resolve(e.text) : undefined;
     if (name !== undefined && keepsAbsent(name)) return true;
     const isWhole = e === underAssertions(node);

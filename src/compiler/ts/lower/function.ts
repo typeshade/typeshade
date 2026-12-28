@@ -1,5 +1,6 @@
 // Implements: Rule 2.3, Rule 8.3, Rule 8.8, Rule 8.23 (docs/language-design.md; traced in reqs/).
 
+import { noteTemplates, originOf, placeStub } from '../function-values/identity/origin.js';
 import type {
   ArrowFunction,
   Expression,
@@ -25,7 +26,6 @@ import type {
   OverrideDecl,
   Stmt,
 } from '../../../core/ir/nodes.js';
-import type { SourceSpan } from '../../../core/ir/span.js';
 import { f32T, voidT, type ShaderType } from '../../../core/ir/types.js';
 import { hasNoWrittenResult, noteCarriedReturn, unpeekedReads } from '../abstract-const.js';
 import { TS_CODES } from '../codes.js';
@@ -66,7 +66,6 @@ import {
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { refusalWithin } from '../semantic.js';
 import { isAsyncOrGenerator } from '../semantic/async-generator.js';
-import { spanOf } from '../span.js';
 import { stageCallOfFunction } from '../stage-call.js';
 import {
   declaredFunctionName,
@@ -315,6 +314,7 @@ export function lowerSourceFunctions(
   const aliasesOf = new Map<string, Map<string, string>>();
   const handedIn = new Map<FuncDecl, Around>();
   const localTemplates = new Map<string, LocalTemplate>();
+  noteTemplates(sourceFile, generics, localTemplates);
   const isTaken = takenNames(
     [callees, generics, refused, localTemplates],
     [structs.map((st) => st.decl), consts, bindings, overrides, vars],
@@ -1120,7 +1120,7 @@ export function lowerSourceFunctions(
       ret: fn.stub.ret,
       body: [],
     };
-    (stub as { span?: unknown }).span = spanOf(sf, fn.node);
+    placeStub(stub, sf, fn.node);
     const bound = bindHiddenCaptures({
       keys,
       mine,
@@ -1302,7 +1302,7 @@ export function lowerSourceFunctions(
       ret: typed.stub.ret,
       body: [],
     };
-    (stub as { span?: SourceSpan }).span = spanOf(sf, memberSiteOf(member));
+    placeStub(stub, sf, memberSiteOf(member), originOf(typed.stub));
     const keysOf = (fn: string): CaptureKey[] => scope.capturesOf(fn).map(keyIn);
     noteCopy(scope, file, stub, own, { targets, keysOf });
     const made = { decl: stub, writes };
@@ -1415,7 +1415,7 @@ export function lowerSourceFunctions(
     diags: TsCompilerDiagnostic[],
   ): FuncDecl | undefined => {
     const name = freshName(`${owner.name}_${hint}`);
-    const stub = stubOfMade(made, name, shape, sf);
+    const stub = stubOfMade(made, name, shape, sf, scope);
     callees.set(name, stub);
     const keys = capturesOfReads(made.site, made.reads, scope);
     const held = argumentCaptures(keys, stub.params, owner.name, scope);
@@ -1464,7 +1464,7 @@ export function lowerSourceFunctions(
       ret: signature.ret ?? voidT,
       body: [],
     };
-    (stub as { span?: unknown }).span = spanOf(sf, node);
+    placeStub(stub, sf, node);
     recordParamDefaults(stub, node.parameters, 0, true);
     callees.set(name, stub);
     const keys = capturesOfArgument(node, scope);
