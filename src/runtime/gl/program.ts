@@ -1,4 +1,5 @@
 import { GlComputePipelineImpl } from './compute-pipeline.js';
+import { glTablesOf, type GlTables } from '../../core/gl-tables.js';
 import type { Pack } from '../../core/manifest-types.js';
 import {
   at,
@@ -23,17 +24,20 @@ export class GlProgramImpl implements Program {
   constructor(
     readonly rt: GlPipelineOwner['rt'],
     readonly manifest: Pack,
-  ) {}
-
-  compute(entry?: string, options?: { readonly constants?: Constants }): Promise<ComputePipeline> {
-    try {
-      return Promise.resolve(this.#compute(entry, options?.constants));
-    } catch (err) {
-      return Promise.reject(err as Error);
-    }
+  ) {
+    this.#withTables(() => undefined).catch(() => undefined);
   }
 
-  #compute(entry: string | undefined, given: Constants | undefined): ComputePipeline {
+  async #withTables<T>(use: (gl: GlTables) => T | Promise<T>): Promise<T> {
+    const gl = glTablesOf(this.manifest);
+    return use(gl instanceof Promise ? await gl : gl);
+  }
+
+  compute(entry?: string, options?: { readonly constants?: Constants }): Promise<ComputePipeline> {
+    return this.#withTables((gl) => this.#compute(entry, options?.constants, gl));
+  }
+
+  #compute(entry: string | undefined, given: Constants | undefined, gl: GlTables): ComputePipeline {
     const e = entryOf(this.manifest, entry, 'compute');
     const constants = constantsOf(this.manifest, given);
     const defaultShape = e.workgroupSize ?? [64, 1, 1];
@@ -45,7 +49,7 @@ export class GlProgramImpl implements Program {
     const key = `${e.name}:${constants?.key ?? ''}`;
     let p = this.#pipelines.get(key);
     if (p === undefined) {
-      const program = this.manifest.gl?.computes?.[e.name];
+      const program = gl?.computes?.[e.name];
       if (program === undefined)
         throw new TypeError(
           `The manifest carries no WebGL2 program for "${e.name}"${at(e)}; pack it again with this version of typeshade.`,
@@ -73,12 +77,8 @@ export class GlProgramImpl implements Program {
   }
 
   render(state: RenderState = {}): Promise<RenderPipeline> {
-    try {
-      return Promise.resolve(
-        (this.#render ??= new GlRenderPrograms(this.rt.drawing, this.manifest)).render(state),
-      );
-    } catch (err) {
-      return Promise.reject(err as Error);
-    }
+    return this.#withTables((gl) =>
+      (this.#render ??= new GlRenderPrograms(this.rt.drawing, this.manifest)).render(state, gl),
+    );
   }
 }

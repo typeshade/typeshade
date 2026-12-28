@@ -33,7 +33,7 @@ downstream:
 
 ## What changes
 
-This section describes proposed behavior. `main` does not have it.
+This section describes the behavior that the implementing pull request brings to `main`.
 
 The default export of a shader file is the program's manifest: one JSON object with every fact of the program. A page that draws on WebGPU downloads all of it, with the GLSL that only WebGL2 runs.
 
@@ -308,7 +308,39 @@ The owner answered the question on 2026-12-28 (KST), as recorded under it. The m
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the accepted revision, the implementing commits and pull requests, the sizes of the pages above before and after, and the results of the validation above. Functional and document validation stay separate.
+Implemented on `7ba41a03`, which holds the accepted text. The implementing commits are those that say `Change: 0223`. Measured on 2026-12-28 UTC with Bun 1.5.0, Vite 7.3.8 and Rollup 4.65.1.
+
+First load, minified with esbuild, in Brotli bytes (raw bytes). Before is `7ba41a03`. It holds later parts of change 0220, so its sizes are below those of the tables above.
+
+| Page                                          |           Before |            After |
+| --------------------------------------------- | ---------------: | ---------------: |
+| Flower picture                                | 48,383 (190,979) | 45,451 (162,266) |
+| `bake`, `show`                                | 44,364 (192,014) | 41,722 (150,273) |
+| Flower shaders, no other host code            | 43,184 (176,885) | 40,182 (148,181) |
+| `softmax`                                     | 36,350 (166,053) | 33,647 (119,157) |
+| Only functions are imported                   | 57,792 (198,162) | 57,832 (198,315) |
+| One file loads, another reads (one shader)    | 37,937 (139,232) | 38,352 (140,228) |
+| Every file needs the whole form (two shaders) | 43,165 (176,931) | 43,549 (178,019) |
+
+| Item of the validation                                         | Test                                                                                            |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| The form for each use of the import, `#load` and `super.load`  | `src/bundle-load-form.test.ts` on pages that Vite builds, `src/vite-load-form.test.ts` on texts |
+| One object for each program, a frozen and a sealed one         | `src/bundle-load-form.test.ts`, `src/core/load-form.test.ts`                                    |
+| WebGL2 with the second module, without it, and a host's `gl`   | `src/runtime/gl/program.test.ts`, `src/bundle-load-form.test.ts`                                |
+| The builds with the whole form                                 | `src/bundle-load-form.test.ts`, `src/vite-build-kind.test.ts`, `src/vite-parts.test.ts`         |
+| The text of the refusal, each case that throws, and the remedy | `src/bundle-load-form.test.ts`, `src/core/load-form.test.ts`                                    |
+| `atomicFallback`, and a console variant                        | `src/runtime/runtime/device-features.test.ts`, `src/bundle-load-form.test.ts`                   |
+| The ceiling of a first load                                    | `src/bundle-load-form.test.ts`: 111,000 bytes, minified; measured 109,768                       |
+
+In Chromium 1243 on SwiftShader, a draw and a dispatch gave the same pixels and the same array as before, on WebGPU and on WebGL2. The flower picture gave the same three screenshots. A `Proxy`, `Object.create(program)`, a frozen program and a `gl` of the host gave the same pixels as before.
+
+The journeys passed (44 journeys, 200 runs) and the render gate passed, both on SwiftShader, in a copy of the working tree. `bun run gate:boundary` passed under each ceiling. Fifteen wrong versions of the code each made a test fail.
+
+Deviations from the text above, each open for the owner to see:
+
+- These builds hold the whole form too, and the list above does not name them: a build by Rollup without Vite, whose output options the plugin cannot read in time; an output in the format `umd` or `iife`, which is one file; and a page whose `typeshade/runtime/internal` is another copy of the package.
+- A file that imports the program through an alias that hides `.shade`, or with import attributes, gets the whole form.
+- An assignment to `program.gl` of a sealed or frozen load form throws. On a sealed program it worked before.
 
 ## What it owes downstream
 

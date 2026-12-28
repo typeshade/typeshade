@@ -15,5 +15,13 @@ export function checkDeviceFeatures<E extends PackBindings>(
   const form = program.atomicFallback;
   if (!lacks || form === undefined) return program;
   if ('none' in form) throw new TypeError(`The program has no form for this device: ${form.none}`);
-  return { ...program, wgsl: form.wgsl, bindings: form.bindings, entries: form.entries };
+  const copy: Partial<Record<keyof Pack<E>, unknown>> = {};
+  for (const key of Object.keys(program) as (keyof Pack<E>)[])
+    try {
+      copy[key] = program[key];
+    } catch {
+      Object.defineProperty(copy, key, Object.getOwnPropertyDescriptor(program, key)!);
+    }
+  const { wgsl, bindings, entries } = form;
+  return Object.assign(copy, { wgsl, bindings, entries }) as Pack<E>;
 }

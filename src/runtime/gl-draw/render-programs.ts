@@ -1,4 +1,5 @@
 import { pinOverrides, glslOverrideNames } from '../../core/gl-overrides.js';
+import type { GlTables } from '../../core/gl-tables.js';
 import type { Layout } from '../../core/host-entry.js';
 import {
   glslNameOf,
@@ -36,7 +37,7 @@ export class GlRenderPrograms {
     this.#bindings = new Map(manifest.bindings.map((b) => [b.name, b]));
   }
 
-  render(state: RenderState): Promise<RenderPipeline> {
+  render(state: RenderState, gl: GlTables = this.manifest.gl): Promise<RenderPipeline> {
     const m = this.manifest;
     const vs = entryOf(m, state.vertex, 'vertex');
     const fs =
@@ -46,7 +47,7 @@ export class GlRenderPrograms {
     if (hit !== undefined) return hit;
     let built = this.#built.get(plan.gpuKey);
     if (built === undefined) {
-      built = this.#build(vs, fs, plan);
+      built = this.#build(vs, fs, plan, gl);
       this.#built.set(plan.gpuKey, built);
       built.catch(() => this.#built.delete(plan.gpuKey));
     }
@@ -70,11 +71,11 @@ export class GlRenderPrograms {
     return p;
   }
 
-  #build(vs: PackEntry, fs: PackEntry | undefined, plan: RenderPlan): Promise<Built> {
+  #build(vs: PackEntry, fs: PackEntry | undefined, plan: RenderPlan, gl: GlTables): Promise<Built> {
     const m = this.manifest;
     const rhi = this.d.rhi;
-    const v = stageOf(m.gl?.vertices?.[vs.name], vs);
-    const f = fs === undefined ? undefined : stageOf(m.gl?.draws?.[fs.name], fs);
+    const v = stageOf(gl?.vertices?.[vs.name], vs);
+    const f = fs === undefined ? undefined : stageOf(gl?.draws?.[fs.name], fs);
     const prefix = `The render pipeline of "${(fs ?? vs).name}"${at(fs ?? vs)}`;
     if (plan.multisample.count !== 1)
       throw new TypeError(

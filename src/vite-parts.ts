@@ -1,6 +1,8 @@
 // Implements: Rule 11.11 (docs/language-design.md; traced in reqs/).
 import { isShaderModulePath } from './compiler/ts/host-face.js';
 import { builtinFs } from './vite-cache-key.js';
+import { LOADS, TAKES_LOAD_FORM, withLoadForms, type LoadFormContext } from './vite-load-form.js';
+import { LOAD_FORM } from './vite-second-modules.js';
 
 const SPECIFIER = '\0typeshade-part:';
 
@@ -47,15 +49,36 @@ const extensionOf = (url: string): string => /\.[cm]?[jt]s$/.exec(url)?.[0] ?? '
 export const shipsParts = (directory: string, url: string): boolean =>
   builtinFs()?.existsSync(`${directory}runtime/parts/all${extensionOf(url)}`) === true;
 
-interface Resolver {
-  resolve(source: string, importer: string): Promise<{ readonly external?: unknown } | null>;
+const RUNTIME_INTERNAL = /^runtime-internal\.[cm]?[jt]s$/;
+
+const isHostFile = (directory: string, id: string): boolean => {
+  const path = pathOf(id);
+  return (
+    ownPathOf(directory, path) === undefined &&
+    !isShaderModulePath(path) &&
+    !COMMONJS_PROXY.test(id) &&
+    !OTHER_COPY.test(path)
+  );
+};
+
+async function loadFormTaken(
+  context: LoadFormContext,
+  directory: string,
+  importer: string,
+): Promise<string | null> {
+  const runtime = await context.resolve('typeshade/runtime/internal', importer);
+  const own = runtime?.external ? undefined : ownPathOf(directory, pathOf(runtime?.id ?? ''));
+  return own !== undefined && RUNTIME_INTERNAL.test(own) ? TAKES_LOAD_FORM : null;
 }
 
-export function partsPlugin(directory: string, url: string) {
+export function partsPlugin(directory: string, url: string, oneFile: boolean) {
   const extension = extensionOf(url);
   return {
     name: 'typeshade:parts',
-    resolveId(source: string) {
+    resolveId(this: LoadFormContext, source: string, importer: string | undefined) {
+      if (source.startsWith(LOADS)) return `${source.slice(LOADS.length)}?${LOAD_FORM}`;
+      if (source === TAKES_LOAD_FORM)
+        return oneFile || importer === undefined ? null : loadFormTaken(this, directory, importer);
       return source.startsWith(SPECIFIER)
         ? {
             id: `${directory}runtime/parts/${source.slice(SPECIFIER.length)}${extension}`,
@@ -65,8 +88,11 @@ export function partsPlugin(directory: string, url: string) {
     },
     transform: {
       order: 'post' as const,
-      async handler(this: Resolver, code: string, id: string) {
-        const added = withParts(directory, id, code);
+      async handler(this: LoadFormContext, code: string, id: string) {
+        const loading = isHostFile(directory, id)
+          ? await withLoadForms(this, (path) => ownPathOf(directory, path), code, id)
+          : undefined;
+        const added = withParts(directory, id, loading ?? code) ?? loading;
         if (added === undefined) return null;
         const path = pathOf(id);
         if (isHostCode(path, ownPathOf(directory, path))) {
