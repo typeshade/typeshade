@@ -99,6 +99,14 @@ describe('a name of a namespace reads the member TypeScript reads', () => {
     holds(twice, 'N.q === f', false);
     holds(`${twice}\nconst C = N.q === f;`, 'C', false);
   });
+  it('a namespace twenty levels deep takes no longer than its text', () => {
+    const levels = Array.from({ length: 20 }, (_, i) => `N${String(i)}`);
+    const inner = 'export function p(a: f32): f32 { return a; }';
+    const nested = levels.reduceRight((body, n) => `export namespace ${n} { ${body} }`, inner);
+    const start = performance.now();
+    holds(nested, `${levels.join('.')}.p === f`, false);
+    expect(performance.now() - start).toBeLessThan(5000);
+  });
   it('a bare name reads the member of its own block', () => {
     holds(
       `namespace N { const q = f; export function u(): bool { return q === f; } }

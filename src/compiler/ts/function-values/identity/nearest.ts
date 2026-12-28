@@ -110,9 +110,6 @@ function memberOf(on: Expression, name: string, self: ThisClass, seen: Set<Node>
 
 function ownerOf(on: Expression, self: ThisClass, seen: Set<Node>): Node | undefined {
   if (isPropertyAccessExpression(on)) {
-    const inner = memberRead(on, self, seen);
-    const at = inner?.at;
-    if (at !== undefined) return at;
     const outer = ownerOf(on.expression, self, seen);
     return outer && valueDeclaredIn(outer, on.name.text);
   }
