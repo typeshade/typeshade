@@ -5,7 +5,7 @@ import type { ResidentArrayState } from '../../core/resident.js';
 import { GlTextureImpl } from '../gl-draw/texture.js';
 import { oneMip } from '../../core/one-mip.js';
 import { TextureViewImpl, foreignView } from '../texture-view.js';
-import { levelSize } from '../../core/texture-write.js';
+import { levelSize } from '../../core/texture-target.js';
 import type { GlDrawing } from '../gl-draw/drawing.js';
 
 export type Given =

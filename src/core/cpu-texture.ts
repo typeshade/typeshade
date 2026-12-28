@@ -19,11 +19,11 @@ import { kernelQueue } from './submission.js';
 import { cpuTextures, isCpuTexture } from './cpu-texture-brand.js';
 import {
   levelSize,
-  planWrite,
   textureTarget,
   type TextureRegion,
   type TextureShape,
-} from './texture-write.js';
+} from './texture-target.js';
+import { planWrite } from './texture-write.js';
 
 /** How a format holds a channel. */
 type Element =

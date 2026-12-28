@@ -242,7 +242,8 @@ On 2026-12-24 (KST) the owner answered "승인" (English: "Approved") to a repor
 - Scope: the three stages above. The manifest without its descriptions and GLSL is not in it.
 - Responsible: the Claude agent that drafted the proposal implements stage 1. The same agent orchestrates stage 2. Stage 3 is unassigned.
 - Milestones: the size is measured again after stage 1 and shown to the owner before stage 2 starts. No date is agreed.
-- Start of stage 2: on 2026-12-28 (KST) the owner answered "네" (English: "Yes") to the question whether stage 2 starts. The owner had the sizes of stage 1 (45.6 KB to 39.0 KB with Brotli, a page that only draws) and those of a pilot on the home page of typeshade.dev. The pilot generates the host code of its two pictures in the site (typeshade/web#113): 63.4 KB to 15.5 KB for the flower. It is removed when stage 2 replaces it.
+- Start of stage 2: on 2026-12-28 (KST) the owner answered "네" (English: "Yes") to the question whether stage 2 starts. The owner had the sizes of stage 1 (45.6 KB to 39.0 KB with Brotli, a page that only draws) and those of a pilot on the home page of typeshade.dev. The pilot generates the host code of its two pictures in the site (typeshade/web#113): 63.4 KB to 15.5 KB for the flower. It stays: the measurement below shows that stage 2 would make that page larger.
+- Order of stage 2: a prototype of the whole stage gave 41.3 KB of Brotli for the page with the two shaders of the flower, not the 17 KB of the estimate above. Nearly all of the gain came from moves of code that a page does not run. The generated host code of a draw gave 0.4 KB there, cost 1.8 KB more on a page with 17 shader files, and packed a uniform two to three times faster. On 2026-12-28 (KST) the owner answered "네" (English: "Yes") to the question whether to defer the generated host code, and to write first a proposal that makes the manifest smaller. The moves go on. OD-21 still asks for the generated code, so it is deferred and not dropped.
 
 ### Configuration and validation record
 
@@ -293,6 +294,25 @@ Deviations of slice 1, open for the owner to see:
 - A page built without the plugin grows from 157,994 to 158,549 bytes, 0.4%: the class and the slot that the move adds.
 - A build with plain Rollup and no resolver for packages takes the part even where it leaves the runtime outside: the review measured 1.4 KB of Brotli on such a library. Without a resolution the plugin cannot tell that build from a page that needs the part, so it keeps the part.
 - `device.statistics` lists `variants` last. The values are the same.
+
+Stage 2, slice 3, on 2026-12-28 (Bun 1.5.0, Vite, esbuild, the page of `src/bundle-draw-lazy.test.ts`). Slice 2 (the render plan, the override values and the compute checks) is set aside and is not in the tree: it gave 1.9 KB of Brotli, with a second copy of the decision on a render state and a later moment for the pipeline of a rare state. Slice 3 is measured on the tree of slice 1. It moves code and changes no refusal. Four things left the first load: the plan of a texture write, which the part `texture-write` holds; the decode and the print of the console, which load at the first submit that recorded; the hold of a WebGL2 context a host gives, which loads with the WebGL2 tier; and the WebGL2 names of the compressed formats, which the WebGL2 device gives as `caps.compressionNames`.
+
+| Build                                 |     Raw |   gzip | Brotli |
+| ------------------------------------- | ------: | -----: | -----: |
+| Before, with the plugin               | 115,823 | 38,691 | 34,070 |
+| After the plan of a texture write     | 113,298 | 37,922 | 33,466 |
+| After the console                     | 111,034 | 37,009 | 32,658 |
+| After the hold of a WebGL2 context    | 109,344 | 36,318 | 32,101 |
+| After the names of compressed formats | 107,591 | 35,836 | 31,692 |
+| Before, without the plugin            | 158,905 | 52,789 | 45,913 |
+| After, without the plugin             | 153,218 | 50,695 | 44,110 |
+
+The gates of `bun run gate:boundary`, before and after: the eager number goes from 8,288 to 7,439 of 8,293, and `split.total` of `typeshade/runtime` from 127,595 to 128,352 of 130,551. The page with the two shaders of the flower goes from 184,307 bytes (Brotli 45,420) to 176,426 bytes (Brotli 43,124).
+
+Deviations of slice 3, open for the owner to see:
+
+- The device limits stay in the page. A short test there is a second copy of the count of `needOfEntry`, and the check of a pipeline would wait for a chunk before it refuses. The most that both could give is about 2,300 bytes (630 with Brotli). The derivation alone gives 842 bytes (223 with Brotli), with a request before the device opens.
+- A submit whose console chunk does not load rejects with the error of the load. The frame ran, and its lines are lost.
 
 ## What it owes downstream
 

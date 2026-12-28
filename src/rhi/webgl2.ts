@@ -50,6 +50,7 @@ import type {
 } from './rhi.js';
 import type { FlatDraw, GL } from './webgl2/types.js';
 import { GlState } from './webgl2/state.js';
+import { compressionNames } from './webgl2/compression-names.js';
 import { drawStateOf } from './webgl2/draw-state.js';
 import { STORAGE_BUFFER, boundDataTexture } from './webgl2/data-texture.js';
 import { dataTextureSize } from '../core/gl-texture-size.js';
@@ -122,6 +123,7 @@ class GlDevice implements RhiDevice {
         return limits();
       },
       hasFeature: (name) => this.state().extensions.has(name),
+      compressionNames,
     };
   }
 

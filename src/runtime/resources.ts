@@ -6,7 +6,7 @@ import type { CompareFunction } from './program.js';
 import type { RhiDevice, RhiTexture, RhiTextureUsage, RhiTextureView } from '../rhi/rhi.js';
 import { DEVICE_VIEW } from '../core/host-entry.js';
 import { kernelQueue } from '../core/submission.js';
-import { textureTarget, type TextureShape } from '../core/texture-write.js';
+import { textureTarget, type TextureShape } from '../core/texture-target.js';
 import { refuseUnknownTextureKey } from './option-keys.js';
 import { textureGpus } from '../core/device-mismatch.js';
 import { layoutOf, type Layout } from './texture-layout.js';
