@@ -103,6 +103,55 @@ describe('a costly conditional in a loop header', () => {
   });
 });
 
+describe('a conditional that no target has an operator for, in the init or the update of a for', () => {
+  const HEADERS = `interface T3 { a: f32; b: f32; }
+class Q { k: f32 = 0.; get opt(): f32 | undefined { this.k += 1.; return this.k > 3. ? undefined : this.k; } }
+function id(a: f32 | undefined): f32 { return a ?? 4.; }
+export function t(x: f32): f32 {
+  const s: T3 = { a: 1., b: 1. }; const u: T3 = { a: 1., b: 2. };
+  const xs: array<f32, 2> = [0., 1.]; const ys: array<f32, 2> = [1., 0.];
+  const p = new P(); const q = new Q(); let r: f32 = 0.;
+  `;
+  const gives = (loop: string): string => {
+    const wgsl = agrees(`${HEADERS}${loop} return r + p.a * 100. + q.k * 1000.; }`, [0, 2, 5]);
+    expect(wgsl).not.toMatch(/for \([^\n]*select\(/);
+    return wgsl;
+  };
+  const SKIPS = 'if (i === 2) { r += 0.5; continue; } if (r > 5.) { break; } r += 1.;';
+
+  it('runs in the body for a struct in the update, also at a continue', () => {
+    gives(`for (let i: u32 = 0; i < 6; i += u32((i < 2 ? s : u).b) + 1) { ${SKIPS} }`);
+    gives(`for (let i: u32 = 0; i < 6; i += u32((next(p) > 3. ? s : u).b)) { ${SKIPS} }`);
+  });
+
+  it('runs in the body for an array and for an optional value in the update', () => {
+    gives(`for (let i = 0; i < 6; i += i32((r > 1. ? xs : ys)[1]) + 1) { ${SKIPS} }`);
+    gives(`for (let i = 0; i < 9; i += i32(id(x > f32(i) ? 3. : undefined))) { ${SKIPS} }`);
+    gives(`for (let i = 0; i < 9; i += i32(id(x > 0. ? 3. : undefined))) { ${SKIPS} }`);
+    gives(`for (let i = 0; i < 9; i += i32(id(q?.opt)) + 1) { ${SKIPS} }`);
+  });
+
+  it('runs once ahead of the loop for the init, which stays a counted for', () => {
+    const wgsl = gives(
+      `for (let i: u32 = u32((next(p) > 0. ? s : u).b); i < 6; i++) { r += p.a; }`,
+    );
+    expect(wgsl).toContain('(i < 6u); i = (i + 1u)');
+  });
+
+  it('runs in two loops of one function, and in a loop inside a loop', () => {
+    const step = 'i += i32((i < 2 ? s : u).b)';
+    gives(
+      `for (let i = 0; i < 6; ${step}) { ${SKIPS} } for (let i = 1; i < 6; ${step}) { r += 1.; }`,
+    );
+    gives(
+      `for (let k = 0; k < 3; k += i32((k < 1 ? s : u).a)) {
+        for (let i = k; i < 6; ${step}) { ${SKIPS} }
+        if (k === 1) { continue; }
+        r += 10.; }`,
+    );
+  });
+});
+
 describe('a costly conditional or a match in the condition of an else if', () => {
   it('runs after the conditions before it', () => {
     agrees(
@@ -435,6 +484,33 @@ describe('a module of the IR builder', () => {
       expect(wgsl).not.toMatch(/select\(.*io\(/);
       expect(wgsl.lastIndexOf('io(&v)')).toBeLessThan(wgsl.lastIndexOf(' v'));
     }
+  });
+
+  it('leaves the update of a loop with a raw statement, which may hold a continue', () => {
+    const one = { kind: 'array', elem: f32T, size: 1 } as const;
+    const list = (value: number): Expr => ({ op: 'construct', type: one, args: [lit(value)] });
+    const cond = compared('>', called(io, ref('v')), lit(3));
+    const base: Expr = { op: 'select', type: one, cond, ifTrue: list(1), ifFalse: list(9) };
+    const update: FuncDecl['body'][number] = {
+      s: 'assign',
+      target: ref('v'),
+      expr: { op: 'index', type: f32T, base, idx: int(0) },
+    };
+    const loop: FuncDecl['body'][number] = {
+      s: 'for',
+      init: v(0),
+      cond: { op: 'compare', type: boolT, cop: '<', a: ref('v'), b: lit(6) },
+      update,
+      body: [{ s: 'raw', wgsl: 'continue;' }],
+    };
+    const t: FuncDecl = {
+      name: 't',
+      params: [],
+      ret: f32T,
+      body: [loop, { s: 'return', expr: lit(1) }],
+    };
+    const module = { consts: [], structs: [], bindings: [], funcs: [io, t] };
+    expect(emitModuleAt(module, 'O0')).toMatch(/for \(var v: f32 = 0\.0; [^\n]*io\(/);
   });
 
   it('reads the target of a compound assignment before the match writes it', () => {

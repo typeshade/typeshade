@@ -10,10 +10,19 @@ import {
 import { isStaticMember } from '../../class-names/member-modifiers.js';
 import { holdsFunction } from '../../class-names/method-shape.js';
 import type { MemberFunction } from './model.js';
-import { methodFnName, MISSING_HALF, superFieldKey, superReplacedKey } from './model.js';
+import {
+  methodFnName,
+  MISSING_HALF,
+  superFieldKey,
+  superShadowKey,
+  superReplacedKey,
+} from './model.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
-import { ancestorsOf, superKey, eachSuperRef, superTargetOf } from './super-refs.js';
+import { emittedNameOf } from '../../declared-name.js';
+import { nearestStatic } from '../../class-names/static-member.js';
+import { ancestorsOf, superKey, eachSuperRef, superTargetOf, type SuperRef } from './super-refs.js';
 import { bodyHolding } from './super-levels.js';
+import { mixinThisCollisions, namespaceCollisions } from './static-clashes.js';
 import type { ClassBody, MemberCollision } from './collected-types.js';
 import { isStaticArrow, memberNameOf } from '../../structs/field-function.js';
 import { writtenOwner } from '../../structs/class-wording.js';
@@ -31,7 +40,10 @@ export function effectiveMembers(
   const target = struct.decl.name;
   const chain = [struct, ...ancestorsOf(target, byName)];
   const bodies: ClassBody[] = [];
-  const collisions: MemberCollision[] = [];
+  const collisions: MemberCollision[] = [
+    ...namespaceCollisions(chain),
+    ...mixinThisCollisions(chain),
+  ];
   const emitted = new Map<string, MemberFunction>();
   const pending: {
     node: MemberFunction;
@@ -71,6 +83,10 @@ export function effectiveMembers(
       const written = writtenMemberName(memberNameOf(m));
       if (written === undefined) continue;
       const isStatic = isStaticMember(m);
+      if (isStatic && !isPrivateName(written)) {
+        const nearest = nearestStatic(chain, written);
+        if (nearest?.struct !== owner || nearest.kind === 'merged') continue;
+      }
       const half = accessorHalf(m);
       const key = `${isStatic ? 'static ' : ''}${half !== undefined ? 'accessor ' : ''}${written}`;
       const holder = taken.get(key);
@@ -129,7 +145,7 @@ export function effectiveMembers(
     isStatic = false,
   ): Map<string, string> => {
     const superMethods = new Map<string, string>();
-    eachSuperRef(body, (ref) => {
+    const take = (ref: SuperRef): void => {
       const found = superTargetOf(target, declaredIn, holder, ref, byName, isStatic);
       if (found === undefined) return;
       if (found === MISSING_HALF) {
@@ -140,18 +156,30 @@ export function effectiveMembers(
         superMethods.set(superReplacedKey(ref.member), found.replacedStatic);
         return;
       }
-      if ('field' in found) {
-        superMethods.set(superFieldKey(ref.member), found.field);
+      if ('shadowed' in found) {
+        const { kind, declared } = found.shadowed;
+        superMethods.set(superShadowKey(kind, ref.member), found.owner);
+        if (kind === 'getter') take({ kind: 'get', member: ref.member });
+        if (kind === 'member' && ref.kind === 'get') take({ kind: 'method', member: ref.member });
+        if (kind === 'merged') {
+          superMethods.set(ref.member, emittedNameOf(declared[0]!, ref.member));
+        }
         return;
       }
-      if (isStaticArrow(found.node)) {
+      if ('field' in found) {
+        superMethods.set(superFieldKey(ref.member), found.field);
+        if (ref.kind === 'get') take({ kind: 'method', member: ref.member });
+        return;
+      }
+      if (isStaticArrow(found.node) && found.isHidden !== true) {
         const shared = methodFnName(found.owner, emittedMemberName(ref.member));
         superMethods.set(superKey(ref), shared);
         return;
       }
       superMethods.set(superKey(ref), found.fnName);
       see(found.node, found.owner, found.fnName, ref.member, true);
-    });
+    };
+    eachSuperRef(body, take);
     return superMethods;
   };
   for (const name of [target, ...specialized]) {

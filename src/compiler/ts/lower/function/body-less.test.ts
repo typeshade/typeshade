@@ -93,7 +93,7 @@ namespace A { export namespace B { ${k} { return x; } } }
     expect(refusedLines(USE + apart, inNamespace('k'))).toEqual([2]);
   });
 
-  it('an imported namespace of two blocks shows its mistake in its file', () => {
+  it('an imported namespace of two blocks shows both mistakes in its file', () => {
     const block = 'export namespace N { export function k(x: f32): f32; }\n';
     const main = `${USE}import { N } from "./lib.shade.ts";
 export function f(x: f32): f32 { return N.k(x); }
@@ -101,7 +101,10 @@ export function f(x: f32): f32 { return N.k(x); }
     const readDocument = (name: string) => (name === LIB ? USE + block + block : undefined);
     expect(
       compile(main, { fileName: MAIN, readDocument }).diagnostics.map((d) => [d.fileName, d.line]),
-    ).toEqual([[LIB, 2]]);
+    ).toEqual([
+      [LIB, 2],
+      [LIB, 3],
+    ]);
     const service = createTypeshadeLanguageService({ readDocument });
     service.openDocument(LIB, USE + block + block);
     service.openDocument(MAIN, main);

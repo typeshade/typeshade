@@ -753,7 +753,7 @@ Do not start Execution Graph or class methods before 2–4 are green. (Class met
 | a vector or matrix argument to a `Math` member: `Math.sqrt(v)`, `Math.max(v, 0.)`, `Math.pow(v, w)` | `TS8003`, in one sentence that names the WGSL name or operator that takes the vector: `Math.sqrt takes a number; for a vec3 write sqrt(v).`, `Math.pow takes a number; for a vec3 write v ** w.` The editor reports the same sentence (§10) |
 | A module variable declared or used where its address space forbids | `TS8033`. A `let` with neither type nor initializer, a resource type without `declare` (`"dst" is a storage binding the host provides, and needs declare: write "declare const dst: storage<array<f32>, "read_write">".` — the mode is the one the `let` asked for, and a resource with no type argument names the shape `storage<...>`), a `const` with a wrapper, a `workgroup` initializer, a type the space cannot hold, an initializer that is not a constant, or workgroup memory read from a vertex or fragment entry (§24) |
 | A barrier where one cannot stand | `TS8034`. `workgroupBarrier()` or `storageBarrier()` in a vertex or fragment entry, or used as a value (§25). One under a branch the invocations may not share is `TS8052` (§54) |
-| A class member the surface does not take, or a method call the class rules refuse | `TS8035`. A static field that the program writes and that holds a function, a decorator on a method, `this` outside a method, a method called on the class or a static function on a value, a member the class does not have, a member a class that extends declares as another kind than its base, `super.f` on a field that holds a function, a method that changes its object called on a `const` whose value something else may hold, a parameter or a dropped value, one that returns nothing used as a value, a `private`, `protected` or `#x` member named where TypeScript does not allow it, or a changing call on the copy a `return this` method hands back inside an expression (§26) |
+| A class member the surface does not take, or a method call the class rules refuse | `TS8035`. A static field that the program writes and that holds a function, a decorator on a method, `this` outside a method, a method called on the class or a static function on a value, a member the class does not have, an instance member a class that extends declares as another kind than its base, a static setter with no getter that is read, a static getter or a static the program writes read in a module constant, a static field of a mixin that reads a `this.x` which the applying class declares again, an exported member of a namespace over an inherited getter with no setter or with a setter that has a body, `super.f` on a field that holds a function, a method that changes its object called on a `const` whose value something else may hold, a parameter or a dropped value, one that returns nothing used as a value, a `private`, `protected` or `#x` member named where TypeScript does not allow it, or a changing call on the copy a `return this` method hands back inside an expression (§26) |
 | A call that passes an object, with a later argument that may write into that object and also put another one in its place | `TS8099`: the function would read the object from before, which no target keeps. To read the new object, take the later argument in a `const` on a line of its own first; to read the object as it was, pass a copy (§26, Rule 7.9) |
 | A call that passes an object to a parameter that its function writes, with a later argument that may put another one in its place, where that is not certain, where something writes into the first object before, where the function gives the object back, or where the object came in as a parameter | `TS8099`: the function writes into the object from before, as TypeScript does, and here the compiler cannot tell the two apart. Take the later argument in a `const` on a line of its own first to write into the new object. In every other case the call is taken, and the new object keeps its value (Rule 7.9) |
 | An object literal that calls a function in a field and writes its fields in another order than the type declares, where no statement can hold the call: a class field's initializer, a loop's condition | `TS8099`: the call would run in the declared order, and TypeScript runs it in the written one. Write the fields in the declared order, or put the object in a `const` first. In a statement the literal runs in the written order (Rule 7.9) |
@@ -2360,9 +2360,9 @@ export function fs(uv: location<0, vec2>): vec4 {
 
 A function that a body makes, such as an arrow function inside a function, and a method read from
 an object (`s.m === t.m`), are new or hold their object, so a comparison where both sides may be
-one of them is `TS8002`, not supported yet. So is a static getter, setter or field that hides a
-member of a base class, where the compiler cannot tell which function it gives. Compare with a
-function declared at the top of the file. An optional function follows §76: `g === f` is false where `g` is absent.
+one of them is `TS8002`, not supported yet. Compare with a function declared at the top of the file.
+An optional function follows §76: `g === f` is false where `g` is absent. `B.m === f` compares the
+function that the nearest static `m` of the class chain names, holds or, for a getter, returns.
 
 `zip(xs, ys, f)` takes the same arguments: an arrow function, typed by the arrays, and what its
 body returns is what one `zip` is handed returns. So do an array's own methods, `xs.map(f)`,
@@ -4355,7 +4355,7 @@ returns (mark the class abstract, or give the member a body), an `abstract` over
 of a method whose body is not (remove `abstract`), a class that is not abstract and leaves an
 abstract method or accessor of its base unimplemented (write it there), a call of a method on
 the class or of a static function on a value, a member the class does not have, a field called as a method and an accessor called as
-one, a member a class that extends declares as another kind than its base does, a method that
+one, an instance member a class that extends declares as another kind than its base does, a method that
 changes its object called on a `const` whose value something else may hold, a parameter or a
 value that is dropped, one that returns nothing used as a value, and a parameter named `self_`.
 A field holding an arrow function was on this list; it is the method it is written as now
@@ -5090,7 +5090,7 @@ method is the class the call names.
 Refused, with the fix: a static field that the program writes and that holds a function;
 type parameters; and an `async` or generator function. Until this, every such field was `A field holding a function is a method: write "focus(...) { ... }".`
 
-A class that extends keeps the kind each member has above it, as TypeScript requires: a field
+A class that extends keeps the kind each instance member has above it, as TypeScript requires: a field
 that holds a function may stand where a method was, and a method may not stand where such a field
 was (TS2425); a method, an accessor and a field of a shader type may not stand in for one another
 either. Those that did not involve a function field compiled before, to the derived class's member
@@ -5807,7 +5807,7 @@ class's own. `const AgedParticle = Aged(Particle)` names an application, and a c
 that name; the const holds a class, so it is no module constant and folds to nothing.
 
 **A mixin may carry what a class carries.** A constructor, including one that calls `super(…)`
-over a base that has one; a static function, which becomes the applying class's; a field typed
+over a base that has one; a static function or a static field, which becomes the applying class's; a field typed
 `builtin<"...">` or `location<n, T>`, or with no attribute, or with the decorated form of the
 migration release, which reaches entry I/O the way any field does; a method
 reading a field of the base it was mixed over.
@@ -5823,9 +5823,11 @@ its parameters to `super(…)`.
 **`super.m()`, `super.x` and `super.x = v` name the next class outwards that has the member**, mixins
 included: from the class, the outermost mixin first; from a mixin, the one inside it, then the base.
 A method or an accessor that an outer declaration replaces is kept for the `super` that names it, as
-a function of the class (`D_super_D_M_v` for the `v` of `M` under `D`). A static field, or a static
-that holds an arrow function, has one place for each class. So a `super.k` that names one a
-declaration over the mixin replaces is refused (TS8035).
+a function of the class (`D_super_D_M_v` for the `v` of `M` under `D`), and so is a static arrow
+function that does not name `this`, where an exported member of a namespace merged with the class
+replaces it. Another static field has one place for each class. So a
+`super.k` that names one a declaration over the mixin replaces is refused (TS8035). A static field
+of a mixin that nothing reads is left out of the shader, and its initializer is not checked.
 
 **The field initializers run in JavaScript's order**: those of the base, or its constructor, then
 those of each mixin from the inner one out, then those of the class. So `c: f32 = this.b * 2.` of a
@@ -15253,8 +15255,8 @@ use a derivative or discard. So each written call of a function with no mark run
 as often as it is written and in order: `h(x) + h(x)` calls twice, and a call whose result is not used still runs.
 A read of an `extern<T>` is not merged with a read across a call of a host function with no mark,
 which can write it. A
-derivative under a branch is not moved before it when a host call runs between the read and that
-place.
+derivative under a branch whose operand reads an `extern<T>` is not moved before it when such a
+call runs between the read and that place.
 Write `const q = h(x);` for one call. A call may stand anywhere in a loop condition, as a call of a
 function that writes may (§26): `while (more(p))` and `while (depth(p) > depth(q))` compile, and each
 test makes its calls in order. A call with no mark in a loop update is not supported yet: call it at
