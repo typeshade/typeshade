@@ -343,7 +343,7 @@ acceptance. Stage 1 is implemented (the record below). Stage 2 is not started, s
 **Stage 1** (branch `claude/magical-galileo-vet7tx`, 2026-12-28): D1, D2, the refusals of D3 and D5, and
 the pass program with a 3D root. Commits `7ba916bd8` (issue #3349), `3cc9d27fe` (the stage),
 `8111d3f2f` (accessor parameter names, Rule 3.2) and `f7c720b22` (the findings of two independent
-reviews). `8ab844571` and `8cd771d88` move two tables out of `type-map.ts` first. A Claude sub-agent
+reviews) and `01f1a1fec` (the editor change kept to storage textures). `8ab844571` and `8cd771d88` move two tables out of `type-map.ts` first. A Claude sub-agent
 wrote the implementation.
 
 Checks, on 2026-12-28 with Bun 1.5.0 and Chrome for Testing 159.0.8154.112 on SwiftShader:
@@ -366,8 +366,9 @@ Not run: a device with a real GPU. The whole unit suite and the user journeys ar
 Deviations and open items:
 
 - The 3D overloads of `textureLoad`, `textureStore` and `textureDimensions` come before the 2D ones, so
-  the editor's own error on a wrong 2D coordinate is `TS2769`. It is hidden beside `TS8041`, and the error
-  of another argument stays. Disposition: closed.
+  the editor's own error on a wrong 2D coordinate is `TS2769`. For a storage texture it is hidden beside
+  `TS8041`, and the error of another argument stays. A sampled texture keeps it, as on `main`. Disposition:
+  closed.
 - The executed runs are a leg of the compile gate. No program joins `scripts/compute-case.ts`, which "What
   it touches" names: each program there is compared on the WebGL2 runtime, and that refuses 3D until
   stage 2. Disposition: closed for stage 1.
