@@ -25,7 +25,7 @@ const inLoopOnCpu = (body: string): void => {
   expect(cpuArrays(m, DATA)).toEqual(want);
   const values = DATA.map(copy);
   (cpuProgramOf(source).code.F.f as (...args: unknown[]) => unknown)(...values);
-  expect(values).toEqual(want);
+  expect<Arrays>(values).toEqual(want);
 };
 
 describe('a callback that writes its own value parameter writes its own copy', () => {

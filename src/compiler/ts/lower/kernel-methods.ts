@@ -3,6 +3,7 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { inScope, type InlinedScope } from '../../../core/ir/scoped-names.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
+import { isRuntimeArray } from '../../../core/passes/kernel-lower-ir.js';
 import { mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
 import { withRenamedTemps } from '../sequence/moved.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
@@ -259,9 +260,13 @@ function written(
   const within: Ctx = made
     ? { ...c, site: call.span ?? c.site }
     : { ...c, scope: callee.scope(c.scope, c.site ?? call.span, passed) };
+  const references = new Set(
+    fn.params.filter((p) => p.mode === 'inout' && !isRuntimeArray(p.type)).map((p) => p.name),
+  );
   const expr = (e: Expr): Expr => {
     const x = withRenamedTemps(mapChildren(e, expr), locals);
-    if ((x.op === 'param' || x.op === 'varref') && subst.has(x.name)) return subst.get(x.name)!;
+    const readsParam = x.op === 'param' || (x.op === 'varref' && references.has(x.name));
+    if (readsParam && subst.has(x.name)) return subst.get(x.name)!;
     if (x.op === 'varref' && locals.has(x.name)) return { ...x, name: locals.get(x.name)! };
     return x;
   };

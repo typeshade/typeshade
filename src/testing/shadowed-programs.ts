@@ -207,7 +207,7 @@ class Writer {
     const floats = [...FLOATS].sort(() => this.next() - 0.5);
     const params: [string, Kind][] = floats
       .slice(0, returns ? 2 : 1)
-      .map((n) => [n, n !== 'x' && !this.kernel && this.chance(0.3) ? 'mutable' : 'f32']);
+      .map((n) => [n, this.chance(0.3) ? 'mutable' : 'f32']);
     if (this.chance(0.6)) params.push([this.pick(INDEXES), 'i32']);
     for (const [name, kind] of params) own.names.set(name, kind);
     this.depth++;
