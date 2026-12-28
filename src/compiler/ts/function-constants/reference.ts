@@ -1,17 +1,14 @@
 import type {
   ClassDeclaration,
-  EntityName,
   Expression,
   FunctionDeclaration,
-  HeritageClauseElement,
   Identifier,
-  MethodDeclaration,
   Node,
   PropertyAccessExpression,
   PropertyDeclaration,
   VariableDeclaration,
 } from 'typescript/ast';
-import { NodeFlags, SyntaxKind } from 'typescript/ast';
+import { NodeFlags } from 'typescript/ast';
 import {
   isArrayLiteralExpression,
   isArrowFunction,
@@ -30,13 +27,14 @@ import {
   isVariableDeclaration,
   isVariableDeclarationList,
 } from 'typescript/ast/is';
-import { emittedMemberName, writtenMemberName } from '../class-names/member-names.js';
-import { isStaticMember } from '../class-names/member-modifiers.js';
+import { emittedMemberName } from '../class-names/member-names.js';
 import { emittedClassName } from '../class-names/static-fields.js';
 import { emittedNameOf } from '../declared-name.js';
 import { namespaceMemberOf } from '../file-function.js';
-import { heritageTarget } from '../syntax/heritage-target.js';
 import { declarationOf, functionAround } from '../lower/closures.js';
+import { isCompiledInCopies } from '../lower/class-methods/compiled-in-copies.js';
+import { classHolding, staticBodies } from '../class-names/static-chain.js';
+import { nearestIn } from '../class-names/static-member.js';
 import { methodFnName } from '../lower/class-methods/model.js';
 import { functionTypeOf } from '../lower/function-types.js';
 import { localFunctionOf } from '../lower/local-functions/model.js';
@@ -60,33 +58,6 @@ const isConstAt = (decl: VariableDeclaration): boolean => {
   );
 };
 
-type StaticMember = MethodDeclaration | PropertyDeclaration;
-
-function staticMemberOf(
-  cls: ClassDeclaration,
-  name: string,
-): { member: StaticMember; owner: ClassDeclaration } | undefined {
-  const seen = new Set<Node>();
-  let owner: Node | undefined = cls;
-  while (owner !== undefined && isClassDeclaration(owner) && !seen.has(owner)) {
-    seen.add(owner);
-    const member = owner.members.find(
-      (m): m is StaticMember =>
-        (isMethodDeclaration(m) || isPropertyDeclaration(m)) &&
-        isStaticMember(m) &&
-        writtenMemberName(m.name) === name,
-    );
-    if (member !== undefined) return { member, owner };
-    const base: HeritageClauseElement | undefined = owner.heritageClauses?.find(
-      (c) => c.token === SyntaxKind.ExtendsKeyword,
-    )?.types[0];
-    const target: Expression | EntityName | undefined =
-      base === undefined ? undefined : heritageTarget(base);
-    owner = target !== undefined && isIdentifier(target) ? declarationOf(target) : undefined;
-  }
-  return undefined;
-}
-
 const holdsArrow = (member: PropertyDeclaration): boolean =>
   member.initializer !== undefined && isArrowFunction(writtenUnder(member.initializer));
 
@@ -99,22 +70,26 @@ function ofClassMember(
   const inside = from.parent === cls;
   if (cls.name === undefined || (!inside && cls.end > from.pos)) return undefined;
   const name = access.name.text;
-  const found = staticMemberOf(cls, name);
+  const bodies = staticBodies(cls);
+  const found = nearestIn(bodies, name);
   if (found === undefined) return undefined;
-  const { member, owner } = found;
+  if (found.kind === 'merged') return ofNamespaceMember(access, found.declared[0]!, from, seen);
+  const member = found.declared.find((m) => isMethodDeclaration(m) || isPropertyDeclaration(m));
+  const owner = classHolding(bodies, found.body);
+  if (member === undefined || owner === undefined) return undefined;
   if (inside && isPropertyDeclaration(member) && member.end > from.pos) return undefined;
   const copied = isMethodDeclaration(member) || holdsArrow(member);
   const emitted = methodFnName(emittedClassName(copied ? cls : owner)!, emittedMemberName(name));
-  if (isMethodDeclaration(member)) return { at: access, emitted, generic: false };
+  if (isMethodDeclaration(member)) {
+    return { at: access, emitted, generic: isCompiledInCopies(member) };
+  }
   if (seen.has(member) || member.initializer === undefined) return undefined;
   seen.add(member);
   const held = writtenUnder(member.initializer);
   if (isArrowFunction(held) || isFunctionExpression(held)) {
     return { at: access, emitted, generic: false };
   }
-  return referenceOfExpression(held, member, seen) === undefined
-    ? undefined
-    : { at: access, emitted, generic: false };
+  return heldAs(access, emitted, referenceOfExpression(held, member, seen), member);
 }
 
 function referenceOfExpression(
@@ -134,32 +109,59 @@ function referenceOfExpression(
     if (!isVariableDeclaration(decl) || !isConstAt(decl) || decl.end > from.pos) return undefined;
     if (seen.has(decl) || !isIdentifier(decl.name)) return undefined;
     seen.add(decl);
-    if (localFunctionOf(decl) === undefined) {
-      if (decl.initializer === undefined) return undefined;
-      if (referenceOfExpression(decl.initializer, decl, seen) === undefined) return undefined;
-    }
-    return { at, emitted: emittedNameOf(decl, decl.name.text), generic: false };
+    return ofConstant(at, decl, decl.name.text, seen);
   }
   if (!isPropertyAccessExpression(at)) return undefined;
+  const root = isIdentifier(at.expression) ? declarationOf(at.expression) : undefined;
+  if (root !== undefined && isClassDeclaration(root)) return ofClassMember(root, at, from, seen);
   const member = namespaceMemberOf(at);
-  if (member !== undefined) {
-    if (isFunctionDeclaration(member)) return functionDeclared(at, member);
-    if (!isVariableDeclaration(member) || !isIdentifier(member.name)) return undefined;
-    if (member.end > from.pos || seen.has(member)) return undefined;
-    seen.add(member);
-    const held =
-      localFunctionOf(member) !== undefined ||
-      (member.initializer !== undefined &&
-        referenceOfExpression(member.initializer, member, seen) !== undefined);
-    return held
-      ? { at, emitted: emittedNameOf(member, member.name.text), generic: false }
-      : undefined;
+  return member === undefined ? undefined : ofNamespaceMember(at, member, from, seen);
+}
+
+function ofNamespaceMember(
+  at: PropertyAccessExpression,
+  member: Node,
+  from: Node,
+  seen: Set<Node>,
+): FunctionReference | undefined {
+  if (isFunctionDeclaration(member)) return functionDeclared(at, member);
+  if (!isVariableDeclaration(member) || !isIdentifier(member.name)) return undefined;
+  if (member.end > from.pos || seen.has(member)) return undefined;
+  seen.add(member);
+  return ofConstant(at, member, member.name.text, seen);
+}
+
+function heldAs(
+  at: FunctionReference['at'],
+  emitted: string,
+  held: FunctionReference | undefined,
+  holder: ConstantSite,
+): FunctionReference | undefined {
+  if (held?.generic === true && contractType(holder) === undefined) return { ...held, at };
+  return held && { at, emitted, generic: false };
+}
+
+function ofConstant(
+  at: FunctionReference['at'],
+  decl: VariableDeclaration,
+  name: string,
+  seen: Set<Node>,
+): FunctionReference | undefined {
+  const emitted = emittedNameOf(decl, name);
+  const written = localFunctionOf(decl);
+  if (written !== undefined) {
+    const isTyped = contractType(decl) !== undefined;
+    return { at, emitted, generic: !isTyped && written.typeParameters !== undefined };
   }
-  if (!isIdentifier(at.expression)) return undefined;
-  const root = declarationOf(at.expression);
-  return root !== undefined && isClassDeclaration(root)
-    ? ofClassMember(root, at, from, seen)
-    : undefined;
+  if (decl.initializer === undefined) return undefined;
+  return heldAs(at, emitted, referenceOfExpression(decl.initializer, decl, seen), decl);
+}
+
+export function referenceFromAnywhere(
+  expr: Expression,
+  decl: VariableDeclaration,
+): FunctionReference | undefined {
+  return referenceOfExpression(expr, decl.getSourceFile().endOfFileToken, new Set([decl]));
 }
 
 function functionDeclared(
@@ -177,7 +179,8 @@ export function functionReference(decl: ConstantSite): FunctionReference | undef
   if (decl.initializer === undefined) return undefined;
   const found = referenceOfExpression(decl.initializer, decl, new Set([decl]));
   if (found === undefined || !found.generic) return found;
-  return functionTypeOf(contractType(decl)) === undefined ? undefined : found;
+  const contract = contractType(decl);
+  return contract !== undefined && functionTypeOf(contract) === undefined ? undefined : found;
 }
 
 export const contractType = (decl: ConstantSite) =>

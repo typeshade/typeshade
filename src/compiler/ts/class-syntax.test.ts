@@ -1925,8 +1925,6 @@ export function f(a: A): f32 { return a.x }`,
 export function f(a: A): f32 { return a.x }`,
     'one name as two kinds': `class A { x: f32; x(): f32 { return 1. } }
 export function f(a: A): f32 { return a.x }`,
-    'a parameter named self_': `class A { x: f32; m(self_: f32): f32 { return self_ } }
-export function f(a: A): f32 { return a.x }`,
     'this outside a method': `class A { x: f32 }
 export function f(a: A): f32 { return this.x }`,
     'an instance method on the class': `class A { x: f32; m(): f32 { return this.x } }

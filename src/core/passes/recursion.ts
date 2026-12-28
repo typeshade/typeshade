@@ -1,7 +1,8 @@
-import type { Expr, FuncDecl, ModuleVarDecl, Stmt, StructDecl } from '../ir/index.js';
+import type { Expr, FuncDecl, ModuleDecl, ModuleVarDecl, Stmt, StructDecl } from '../ir/index.js';
 import { checkFacts, isCheckCall } from '../check-message.js';
 import { eachExpr, eachStmtExpr, mapStmtExpr } from '../ir/visit.js';
 import { mapExpr } from './opt/ir-transform.js';
+import { namesInModule } from './fresh-names.js';
 import { recursiveGroups } from './recursion/groups.js';
 import { ArrayBoxes } from './recursion/frames.js';
 import { lowerGroup } from './recursion/machine.js';
@@ -9,7 +10,7 @@ import { lowerGroup } from './recursion/machine.js';
 export { cycleMembers, cycleOf, hasMachineShape, writtenLoopOf } from './recursion/written.js';
 export { RecursionRefusal } from './recursion/frames.js';
 
-export interface RecursionInput {
+export interface RecursionInput extends Partial<ModuleDecl> {
   readonly funcs: readonly FuncDecl[];
   readonly vars: readonly ModuleVarDecl[];
   readonly structs: readonly StructDecl[];
@@ -40,12 +41,8 @@ function highestSite(funcs: readonly FuncDecl[]): number {
 export function lowerRecursion(m: RecursionInput): RecursionOutput {
   const groups = recursiveGroups(m.funcs);
   if (groups.length === 0) return { funcs: m.funcs, vars: m.vars, structs: m.structs };
-  const taken = new Set([
-    ...m.funcs.map((f) => f.name),
-    ...m.vars.map((v) => v.name),
-    ...m.structs.map((s) => s.name),
-    ...(m.reserved ?? []),
-  ]);
+  const taken = namesInModule({ consts: [], bindings: [], ...m });
+  for (const name of m.reserved ?? []) taken.add(name);
   const fresh = (base: string): string => {
     let name = base;
     for (let n = 1; taken.has(name); n++) name = `${base}${n}`;

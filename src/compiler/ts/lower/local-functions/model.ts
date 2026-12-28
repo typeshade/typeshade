@@ -12,8 +12,6 @@ import {
   isFunctionDeclaration,
   isFunctionExpression,
   isIdentifier,
-  isParameterDeclaration,
-  isVariableDeclaration,
 } from 'typescript/ast/is';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -23,13 +21,6 @@ import { functionTypeOf } from '../function-types.js';
 import { functionAround, isValueRead, variableRead } from '../closures.js';
 import { writtenInside } from '../../syntax/own-name.js';
 import { writtenUnder } from '../../syntax/written-under.js';
-
-export function declaresFunction(decl: Node): boolean {
-  if (isVariableDeclaration(decl) || isFunctionDeclaration(decl)) {
-    return localFunctionOf(decl) !== undefined;
-  }
-  return isParameterDeclaration(decl) && functionTypeOf(decl.type) !== undefined;
-}
 
 export type LocalFunctionNode = ArrowFunction | FunctionExpression | FunctionDeclaration;
 

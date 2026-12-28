@@ -144,11 +144,9 @@ import {
   type Lifted,
   type LiftedThis,
 } from './local-functions/captures.js';
-import {
-  declaresFunction,
-  type LocalFunction,
-  type LocalFunctionDecl,
-} from './local-functions/model.js';
+import { declaresFunction } from './local-functions/declares-function.js';
+import { withGenericAliases } from './local-functions/generic-alias.js';
+import type { LocalFunction, LocalFunctionDecl } from './local-functions/model.js';
 import { bodyReturnsAbsence } from './optional-values.js';
 import { parametersOf, recordParamDefaults } from './param-defaults.js';
 import { inheritedSayings, sayInherited } from './function/say-inherited.js';
@@ -186,6 +184,7 @@ import { recordWrittenFunctions } from '../written-functions.js';
 import { functionScope, lowerParamDefaults, ownedScope } from './function/function-scope.js';
 import { declaredNameOf } from '../syntax/declared-name.js';
 import { isFieldFunction, memberSiteOf, ownParameters } from '../structs/field-function.js';
+import { defineParamReceiver } from './function/param-receiver.js';
 
 export function lowerSourceFunctions(
   sourceFile: SourceFile,
@@ -357,7 +356,7 @@ export function lowerSourceFunctions(
       bindLocal(alias, fn);
       kept.push(fn);
     }
-    aliasesOf.set(ownerName, alias);
+    aliasesOf.set(ownerName, withGenericAliases(alias, decls, fns));
     for (const fn of kept) {
       const selfHere = thisInside(self, fn.node);
       handedIn.set(fn.stub, handedParameters(around));
@@ -1669,13 +1668,7 @@ function fillFunctionBodyNow(
   const afterBody: Stmt[] = [];
   if (receiver !== undefined) {
     if (receiver.mode === 'param') {
-      scope.define({
-        kind: 'param',
-        name: 'this',
-        type: receiver.type,
-        mutable: false,
-        irName: 'self_',
-      });
+      defineParamReceiver(scope, receiver.type);
     } else {
       if (receiver.mode === 'ctor') scope.setSuperCtor(receiver.superCtor);
       const parts = ctorParts(receiver, scope, sourceFile, diagnostics);

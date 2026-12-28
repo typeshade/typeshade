@@ -280,20 +280,13 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
     options.numbering,
     emittedStructDecls(structs),
   );
-  const consts = collectModuleConsts(sourceFile, diagnostics, symbols, emittedStructDecls(structs));
+  const consts = collectModuleConsts(sourceFile, diagnostics, symbols, structs);
   const glslNames = new Set<string>([
     ...structs.flatMap((s) => s.decl.fields.map((f) => f.name)),
     ...bindings.map((b) => b.name),
   ]);
   const overrides = collectOverrides(sourceFile, diagnostics, symbols, glslNames);
-  let vars = collectModuleVars(
-    sourceFile,
-    diagnostics,
-    symbols,
-    consts,
-    emittedStructDecls(structs),
-    overrides,
-  );
+  let vars = collectModuleVars(sourceFile, diagnostics, symbols, consts, structs, overrides);
   reportCrossDeclarationCollisions(sourceFile, diagnostics, consts, bindings, overrides, vars);
   vars = separateModuleVars(sourceFile, vars, [...consts, ...bindings, ...overrides]);
   const funcs = lowerFunctionsWithKernelLoops(
@@ -358,7 +351,7 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
   reportWrittenReadings(sourceFile, diagnostics, editCheckOf(parsed, options, compileTsProgram));
   warnMigrationForms(sourceFile, diagnostics);
   vars = settleModule(sourceFile, shape(), funcs, consts);
-  vars = [...lowerCallCycles(sourceFile, funcs, vars, structs, declared, diagnostics)];
+  vars = [...lowerCallCycles(sourceFile, funcs, shape(), structs, diagnostics)];
   vars = settleLargeZeros(funcs, consts, vars);
   externs = restoreHostNames(sourceFile, { funcs, consts, vars, structs }, diagnostics);
   settleDiagnostics(sourceFile, diagnostics);

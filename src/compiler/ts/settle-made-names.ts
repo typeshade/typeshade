@@ -3,6 +3,7 @@ import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../core/ir/nodes.js';
 import { inlinedScopesOf, scopedNamesOf, setScopedNames } from '../../core/ir/scoped-names.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../../core/ir/visit.js';
 import { namesVisibleIn } from '../../core/passes/fresh-names.js';
+import { namesIn } from './function-values/cells/index-names.js';
 import { kernelSourceNames } from './kernel-loops.js';
 import { renameInlined } from './lower/kernel-scoped-names.js';
 import { withRenamedTemps } from './sequence/moved.js';
@@ -22,6 +23,7 @@ export function settleMadeNames(module: ModuleDecl, reserved: Iterable<string>):
 
 function spellingsOf(module: ModuleDecl, f: FuncDecl, reserved: readonly string[]): Spelling {
   const visible = namesVisibleIn(module, f);
+  for (const name of namesIn(f)) if (isMadeName(name)) visible.add(name);
   const made = [...visible].filter(isMadeName).sort((a, b) => madeKey(a) - madeKey(b));
   const spelled = new Map<string, string>();
   if (made.length === 0) return spelled;

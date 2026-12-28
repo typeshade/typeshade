@@ -12,8 +12,10 @@ import type { LocalFunction } from '../local-functions/model.js';
 import { reachedCaptures } from '../local-functions/reached-captures.js';
 import type { Receiver } from '../class-methods/model.js';
 import { capturedName, unheldThis, type CaptureBinding } from '../local-functions/captures.js';
+import { capturedLaterSentence } from '../local-functions/captured-later.js';
 import { hiddenNames } from '../local-functions/hidden-names.js';
 import { pushDiag } from '../push-diag.js';
+import { SELF } from '../../receiver-name.js';
 
 export interface HiddenCaptureRequest {
   readonly keys: readonly CaptureKey[];
@@ -84,16 +86,14 @@ export function bindHiddenCaptures(request: HiddenCaptureRequest):
         node,
         k !== THIS_CAPTURE && isOuterThis(k)
           ? unheldThis(fn.localName)
-          : `"${fn.localName}" reads "${keyName(k)}", which is not declared yet where ` +
-              `"${fn.localName}" is called: a let or a const is not there before its declaration, ` +
-              `and TypeScript throws. Call "${fn.localName}" after "${keyName(k)}" is declared.`,
+          : capturedLaterSentence(fn.localName, keyName(k)),
         TS_CODES.UNKNOWN_NAME,
       );
       return undefined;
     }
     if (k === THIS_CAPTURE || k === ownThis) {
       hidden.unshift({
-        name: 'self_',
+        name: SELF,
         type: held.type,
         ...(held.mutable ? { mode: 'inout' as const } : {}),
       });

@@ -1,5 +1,7 @@
 interface HookContext {
-  readonly environment?: { readonly config?: { readonly consumer?: string } };
+  readonly environment?: {
+    readonly config?: { readonly consumer?: string; readonly build?: BuildConfig['build'] };
+  };
   readonly meta?: { readonly rolldownVersion?: string };
 }
 
@@ -22,6 +24,14 @@ export interface BuildConfig {
     readonly ssr?: unknown;
     readonly lib?: false | { readonly formats?: readonly string[] };
   };
+}
+
+export function configOfEnvironment(
+  context: unknown,
+  config: BuildConfig | undefined,
+): BuildConfig | undefined {
+  const build = ((context ?? {}) as HookContext).environment?.config?.build;
+  return config === undefined || build === undefined ? config : { ...config, build };
 }
 
 export function writesOneFile(output: unknown, config: BuildConfig | undefined): boolean {

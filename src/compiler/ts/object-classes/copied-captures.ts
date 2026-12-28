@@ -5,7 +5,6 @@ import { fileRunTable } from '../source-file/run-state.js';
 import { TS_CODES } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { cellIndexName } from '../function-values/cells/index-names.js';
-import { SELF } from '../function-values/cells/objects.js';
 import { celledIn, wantCell } from '../function-values/cells/registry.js';
 import { classFunctionOf } from '../lower/class-methods/model.js';
 import { pushDiag } from '../lower/push-diag.js';
@@ -20,6 +19,7 @@ import { capturesByField } from './registry.js';
 import { givingOf, isBuiltHere } from './sole-name.js';
 import type { Lowered, Named } from './known-uses.js';
 import { eachWrite, placeOf } from './lowered-places.js';
+import { SELF } from '../receiver-name.js';
 
 export interface CopiedCapture {
   readonly owner: string;

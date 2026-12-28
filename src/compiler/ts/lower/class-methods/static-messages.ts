@@ -26,12 +26,10 @@ import { authorTypeText, sameFile } from '../../written-context.js';
 import { staticMemberNames, staticMembersOf, unknownNameSentence } from '../../unknown-names.js';
 
 export function replacedStaticText(member: string, scope: LoweringScope): string | undefined {
-  const mixin = scope.superMethods()?.get(superReplacedKey(member));
-  return mixin === undefined
+  const replaced = scope.superMethods()?.get(superReplacedKey(member));
+  return replaced === undefined
     ? undefined
-    : `"super.${member}" names the static "${member}" of the mixin "${mixin}", and a declaration ` +
-        `over the mixin replaces it. A shader keeps one static of a name here, so there is no ` +
-        `value of the mixin to reach. Rename one of them.`;
+    : `"super.${member}" names the static "${member}" of ${replaced}`;
 }
 
 export function noStaticFunction(

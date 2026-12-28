@@ -16,6 +16,7 @@ import { declaresParamDefault } from '../lower/param-defaults.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { namedCallee } from '../lower/local-functions/named-callee.js';
 import { takingFewer } from './fewer-parameters.js';
+import { readsInheritedAccessor } from '../class-names/static-chain.js';
 import { heldMemberAt } from '../function-constants/static-holders.js';
 import { lowerWrittenFunctionValue } from './written-function.js';
 
@@ -48,6 +49,7 @@ export function calleeNamed(
   if (isIdentifier(node)) return namedCallee(node, scope);
   const held = heldMemberAt(node, sourceFile, scope);
   if (held !== undefined) return held;
+  if (readsInheritedAccessor(node)) return undefined;
   const emitted = emittedMemberAt(node);
   return emitted === undefined ? undefined : emittedCallee(scope, emitted);
 }

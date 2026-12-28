@@ -56,7 +56,8 @@ import {
   lowerScalarCastCall,
 } from './expression-misc/scalar-calls.js';
 import { captureArguments } from './local-functions/captures.js';
-import { declaresFunction } from './local-functions/model.js';
+import { declaresFunction } from './local-functions/declares-function.js';
+import { callsAliasEarly } from './local-functions/generic-alias.js';
 import { declarationOf, functionAround, variableRead } from './closures.js';
 import { refuseUnknownFunction } from './expression-call/unknown-function.js';
 import { namesNoFunction } from './expression-call/not-a-function.js';
@@ -353,25 +354,20 @@ export function lowerCall(
   } else if (isIdentifier(callee)) {
     const name = callee.text;
     const declared = variableRead(callee);
-    const local =
+    const isLocal =
       declared !== undefined &&
       functionAround(declared) !== undefined &&
       declaresFunction(declared) &&
-      scope.localFunctions()?.has(name) === true
-        ? scope.resolveCallee(name)
-        : undefined;
+      scope.localFunctions()?.has(name) === true;
+    const local = isLocal ? scope.resolveCallee(name) : undefined;
     if (local === undefined && declared !== undefined && scope.declarationRefused(name)) {
       return undefined;
     }
-    if (
-      local === undefined &&
-      declared !== undefined &&
-      functionAround(declared) !== undefined &&
-      declaresFunction(declared) &&
-      scope.localFunctions()?.has(name) === true &&
-      scope.isGenericFunction(name)
-    ) {
-      return lowerNamedGenericCall(node, name, sourceFile, scope, diagnostics);
+    if (isLocal && local === undefined && scope.isGenericFunction(name)) {
+      if (!callsAliasEarly(callee, declared))
+        return lowerNamedGenericCall(node, name, sourceFile, scope, diagnostics);
+      refuseUnknownFunction(node, callee, sourceFile, scope, diagnostics);
+      return undefined;
     }
     if (local !== undefined) {
       const leading = captureArguments(local, name, node, sourceFile, scope, diagnostics);
