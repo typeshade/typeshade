@@ -715,3 +715,195 @@ describe('a built page reaches its parts (change 0220)', () => {
     await device.dispose();
   });
 });
+
+const KERNELS = `"use typeshade";
+export class P { life: f32 = 2.; }
+export function lives(xs: array<P>, out: array<f32>): void {
+  for (let i = 0; i < xs.length; i++) out[i] = xs[i].life;
+}
+export function total(xs: array<P>): f32 {
+  let sum: f32 = 0.;
+  for (let i = 0; i < xs.length; i++) sum += xs[i].life;
+  return sum + f32(xs.length);
+}
+export declare const data: storage<array<f32>>;
+@vertex export function corner(i: builtin<"vertex_index">): builtin<"position"> {
+  return vec4(data[i], 0., 0., 1.);
+}
+@fragment export function paint(): vec4 { return vec4(1., 0., 0., 1.); }
+`;
+
+const RESULTS = `
+import { createDevice, zeros } from ${RUNTIME};
+import scene, { P, total } from './scene.shade.ts';
+export const open = (device) => createDevice(device ? { device } : { prefer: ['cpu'] });
+export const made = () => total(zeros(P, 3));
+export async function kept(device) {
+  const used = device.use();
+  const result = total(zeros(P, 3));
+  used.dispose();
+  const value = Array.from(await result.read());
+  const { live } = device.statistics;
+  device.release(result);
+  return { value, live };
+}
+export async function drawn(device, bindings, geometry) {
+  const pipeline = await device.load(scene).render({ targets: ['rgba8unorm'] });
+  const target = device.texture({ size: [2, 2], format: 'rgba8unorm' });
+  const frame = device.frame();
+  frame.pass({ color: [target] }, (pass) => pass.draw(pipeline, bindings, geometry));
+  await frame.submit();
+}
+`;
+
+interface Results {
+  open(gpu?: unknown): Promise<Device>;
+  made(): { read(): Promise<ArrayLike<number>> };
+  kept(device: Device): Promise<{ value: number[]; live: number }>;
+  drawn(device: Device, bindings: object, geometry: object): Promise<void>;
+}
+
+describe('a page that names no array() takes the Buffer of a kernel result (change 0220)', () => {
+  let built: Results;
+  let held: string[];
+
+  beforeAll(async () => {
+    const out = await build({ 'main.js': RESULTS, 'scene.shade.ts': KERNELS }, { write: true });
+    held = partsOf(out.chunks);
+    writeFileSync(join(out.dir, 'out', 'package.json'), '{"type":"module"}');
+    built = (await import(pathToFileURL(join(out.dir, 'out', 'main.js')).href)) as Results;
+  }, 120_000);
+
+  it('holds the arrays part for the kernel call of the shader module', () => {
+    expect(held).toEqual(['arrays']);
+  });
+
+  it('keeps the result on the device in use, and releases it', async () => {
+    const device = await built.open();
+    expect(await built.kept(device)).toEqual({ value: [3], live: 1 });
+    await device.dispose();
+  });
+
+  it('binds the result to a draw on WebGPU', async () => {
+    const fake = fakeDevice();
+    const device = await built.open(fake.device);
+    const result = built.made();
+    await result.read();
+    await built.drawn(device, { data: result }, { count: 3 });
+    await device.dispose();
+  });
+});
+
+const OWN_BUFFERS = `
+import { array } from ${RUNTIME};
+export const ofDevice = (d) => ({ data: d.array([0.5]), indices: d.array(new Uint32Array([0, 1, 2])) });
+export const free = () => ({ data: array([0.5]), indices: array(new Uint32Array([0, 1, 2])) });
+`;
+
+describe('a built page binds and draws the Buffers that array() gives (change 0220)', () => {
+  let built: Results & {
+    ofDevice(device: Device): { data: unknown; indices: unknown };
+    free(): { data: unknown; indices: unknown };
+  };
+
+  beforeAll(async () => {
+    const out = await build(
+      { 'main.js': `${RESULTS}\n${OWN_BUFFERS}`, 'scene.shade.ts': KERNELS },
+      { write: true },
+    );
+    writeFileSync(join(out.dir, 'out', 'package.json'), '{"type":"module"}');
+    built = (await import(pathToFileURL(join(out.dir, 'out', 'main.js')).href)) as typeof built;
+  }, 120_000);
+
+  it.each(['ofDevice', 'free'] as const)(
+    'as a binding and as the indices, from %s',
+    async (from) => {
+      const fake = fakeDevice();
+      const device = await built.open(fake.device);
+      const { data, indices } = from === 'free' ? built.free() : built.ofDevice(device);
+      await built.drawn(device, { data }, { indices, count: 3 });
+      await device.dispose();
+    },
+  );
+
+  it('refuses release() of a value that is no Buffer', async () => {
+    const device = await built.open();
+    const { label } = device as unknown as { readonly label: string };
+    expect(thrown(() => device.release({} as never))).toBe(
+      `${label}.release(): takes a Buffer this device made with array().`,
+    );
+    await device.dispose();
+  });
+});
+
+describe('the other host code that gives a Buffer (change 0220)', () => {
+  it.each([
+    [
+      'typeshade/algorithms',
+      `import { fill } from ${JSON.stringify(join(SRC, 'algorithms', 'index.ts'))};\nexport const use = (x) => fill(x, 1);`,
+    ],
+  ])(
+    'holds the arrays part for %s',
+    async (_what, source) => {
+      const built = await build({ 'main.js': `${DRAW}\n${source}` });
+      expect(partsOf(built.chunks)).toEqual(['arrays']);
+    },
+    120_000,
+  );
+
+  it.each([
+    ['an array that a kernel function makes', '', `ramp(zeros(P, 3))`, [0, 2, 4]],
+    [
+      'the reduction of typeshade/algorithms over one',
+      `import { sum } from ${JSON.stringify(join(SRC, 'algorithms', 'index.ts'))};`,
+      `sum(ramp(zeros(P, 3)))`,
+      [6],
+    ],
+  ])(
+    'keeps on the device in use, reads and releases %s',
+    async (_what, imports, call, value) => {
+      const out = await build(
+        {
+          'main.js': `
+import { createDevice, zeros } from ${RUNTIME};
+import { P, ramp } from './ramp.shade.ts';
+${imports}
+export async function run() {
+  const device = await createDevice({ prefer: ['cpu'] });
+  const used = device.use();
+  const result = ${call};
+  used.dispose();
+  const value = Array.from(await result.read());
+  const before = device.statistics.live;
+  device.release(result);
+  await device.dispose();
+  return { value, held: before > 0 };
+}
+`,
+          'ramp.shade.ts': `"use typeshade";
+export class P { life: f32 = 2.; }
+export function ramp(xs: array<P>): f32[] {
+  const out = new Float32Array(xs.length);
+  for (let i: u32 = 0; i < xs.length; i++) out[i] = xs[i].life + f32(i) * 2.;
+  return out;
+}
+`,
+        },
+        { write: true },
+      );
+      expect(partsOf(out.chunks)).toEqual(['arrays']);
+      writeFileSync(join(out.dir, 'out', 'package.json'), '{"type":"module"}');
+      const built = (await import(pathToFileURL(join(out.dir, 'out', 'main.js')).href)) as {
+        run(): Promise<unknown>;
+      };
+      expect(await built.run()).toEqual({ value, held: true });
+    },
+    120_000,
+  );
+
+  it('holds the store and the binding of a Buffer for a page that names fuse()', async () => {
+    const built = await build({ 'main.js': `${DRAW}\n${FEATURES.fuse}` });
+    expect(modulesOf(built.chunks)).toContain('runtime/device/buffer-store.ts');
+    expect(modulesOf(built.chunks)).toContain('runtime/program/resident-binding.ts');
+  }, 120_000);
+});

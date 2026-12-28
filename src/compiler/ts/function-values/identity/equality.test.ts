@@ -292,6 +292,59 @@ class O { g: F | undefined; }`;
   });
 });
 
+describe('a call that writes beside an optional function', () => {
+  const writes = `let v: F | undefined = f;
+  const wv = (): F | undefined => { v = h; return f; };`;
+  it('runs after the side written before it, and before the side written after it', () => {
+    holds('', `${writes} const before = v === wv(); v = f; const after = wv() === v;`, [
+      ['before', true],
+      ['after', false],
+    ]);
+  });
+  it('keeps === apart from == where both sides are absent', () => {
+    holds(
+      '',
+      `let v: F | undefined = f; const u: F | null = k > 9. ? f : null;
+  const wv = (): F | undefined => { v = undefined; return undefined; };
+  const strict = wv() === u; const loose = wv() == u;`,
+      [
+        ['strict', false],
+        ['loose', true],
+      ],
+    );
+  });
+  it('is taken in a loop condition where the other side names a function', () => {
+    agrees(
+      'class O { n: f32 = 0.; }',
+      `const c: F = f; const w = (): F | undefined => f; let n = 0.;
+  for (let i: i32 = 0; i < 3 && (c === w()); i += 1) { n += 1.; }
+  return n;`,
+      3,
+    );
+  });
+});
+
+describe('a constant does not compare what the program may write', () => {
+  it('is refused for a static field that is written', () => {
+    bothRefuse(
+      program(
+        'class K { static g: F = f; static c: bool = K.g === h; }',
+        'K.g = h; return f32(K.c);',
+      ),
+      'TS8035',
+      'Static field "K.g" holds a function and the program writes it, so it is a variable of the ' +
+        'module, and a module variable that holds a function is not supported yet.',
+    );
+  });
+  it('is refused for a let, which cannot hold a function at the top of a file', () => {
+    bothRefuse(program('let w = f; const C = w === h;', 'return f32(C);'), 'TS8022', [
+      'Unknown identifier "f".',
+      'Unknown identifier "w".',
+      'Unknown identifier "h".',
+    ]);
+  });
+});
+
 describe('the shader', () => {
   const source = program(
     '',

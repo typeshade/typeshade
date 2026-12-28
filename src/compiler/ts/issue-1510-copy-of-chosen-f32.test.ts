@@ -153,7 +153,7 @@ describe('a type that names no GPU type decides nothing (issue 1510)', () => {
       ['let [a, b]: [number, number] = [5, 6]; a -= 8; return u32(a);', MINUS_3],
       ['let j: N = 5; j -= 8; return u32(j);', MINUS_3, 'type N = number;'],
       ['let j: N = 5; j -= 8; return u32(j);', 0, 'type N = f32;'],
-      [`${K}let j: f32 = k; return u32(j);`, 0, 'type f32 = number;'],
+      [`${K}let j: f32 = k; return u32(j);`, MINUS_3, 'type f32 = number;'],
       [
         'return g(f);',
         0,

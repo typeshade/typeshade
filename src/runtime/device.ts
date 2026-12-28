@@ -3,26 +3,13 @@ import type { FuseScope } from '../core/fuse-record.js';
 import type { FuseReport } from '../core/fuse-report.js';
 import { glContext } from '../core/gl-context.js';
 import { automaticFp64Flavor, deviceInfo, type DeviceInfo } from '../core/device-info.js';
-import {
-  pendingClears,
-  reportOf,
-  requestCallDevice,
-  type GpuDevice,
-  type Layout,
-} from '../core/host-entry.js';
+import { reportOf, requestCallDevice, type GpuDevice, type Layout } from '../core/host-entry.js';
 import type { CallOwner } from '../core/owner.js';
 import type { Fp64Flavor } from '../core/passes/fp64-lower.js';
 import { probeSubgroups, type SubgroupObservation } from '../core/subgroup-probe.js';
-import {
-  disposeState,
-  handleOf,
-  kernelQueue,
-  residentState,
-  ZeroedState,
-  type Resident,
-  type ResidentArrayState,
-  type ZeroedElement,
-} from '../core/resident.js';
+import { residentState } from '../core/resident/registry.js';
+import type { Resident, ResidentArrayState, ZeroedElement, ZeroedState } from '../core/resident.js';
+import { kernelQueue } from '../core/submission.js';
 import { ownerInUse, textureOwners } from '../core/owner.js';
 import { BUILT_TIERS, TIERS, inBuild, tierNames, tiersLeftOut, type Tier } from '../core/tiers.js';
 import type { Sampler, SamplerSource, Texture, TextureOptions } from './resources.js';
@@ -31,8 +18,8 @@ import type { Frame, LoadOptions } from './runtime.js';
 import type { Program } from './program.js';
 import { checkKey, chunkOf } from './device/chunk-option.js';
 import { FrameLayer } from './device/frame-layer.js';
-import { BYTES, elementOf, type Slot } from './device/pooled.js';
-import { partFor, type ArrayStore, type Parts } from './parts.js';
+import type { BufferStore } from './device/buffer-store.js';
+import { partFor, type Parts } from './parts.js';
 import './parts/all.js';
 import { checkCapabilities, requestFor } from './device/request.js';
 import { cpuRuntime, webgl2Runtime, webgpuRuntime, type TierRuntime } from './device/runtimes.js';
@@ -53,7 +40,6 @@ import type {
 } from './resource.js';
 import { forgetOwner } from './exported-buffers.js';
 import { fitChunk, type ChunkRate } from './chunk.js';
-import { FreePool } from './free-pool.js';
 import { defaultDevice, endUse, pushUse } from './default-device.js';
 import { isWebGl2 } from './runtime/is-webgl2.js';
 import { ownerGpus } from './device-owners.js';
@@ -68,6 +54,16 @@ import type {
   SkippedTier,
   DeviceUse,
 } from './device/types.js';
+
+const NO_BUFFERS = {
+  live: 0,
+  liveBytes: 0,
+  pooledBytes: 0,
+  allocations: 0,
+  reuses: 0,
+  uploadBytes: 0,
+  readBytes: 0,
+};
 
 let count = 0;
 
@@ -84,14 +80,8 @@ class DeviceImpl implements Device {
   readonly #gpu: GpuDevice | null;
   readonly #host: HostGl | null;
   readonly #own: boolean;
-  readonly #live = new Map<ResidentArrayState, Slot>();
-  readonly #free: FreePool<Slot>;
-  readonly #scratch = new WeakMap<ZeroedState, Slot>();
-  #liveBytes = 0;
-  #allocations = 0;
-  #reuses = 0;
-  #uploadBytes = 0;
-  #readBytes = 0;
+  readonly #poolBytes: number;
+  #buffers: BufferStore | undefined;
   readonly #rates = new Map<string, ChunkRate>();
   readonly #variants = new Map<string, 'tree' | 'subgroup'>();
   #disposing: Promise<void> | undefined;
@@ -121,7 +111,7 @@ class DeviceImpl implements Device {
     this.skipped = Object.freeze(skipped.map((s) => Object.freeze({ ...s })));
     this.#gpu = gpu;
     this.#own = own;
-    this.#free = new FreePool(poolBytes, (slot) => this.#drop(slot));
+    this.#poolBytes = poolBytes;
     this.label = `Device #${++count}`;
     this.#frames = new FrameLayer(this, runtime, this.#host?.refuse);
     this.limits = gpu === null ? Object.freeze({}) : reportOf(gpu).limits;
@@ -138,23 +128,25 @@ class DeviceImpl implements Device {
       },
       assertCall: () => this.#usable('call()'),
       scratchBuffer: (state: ZeroedState, device: GpuDevice, layout: Layout) =>
-        this.#scratchBuffer(state, device, layout),
-      releaseScratch: (state: ZeroedState) => this.#releaseScratch(state),
-      result: (state: ResidentArrayState) => this.#result(state),
+        this.#store('call()').scratchBuffer(state, device, layout),
+      releaseScratch: (state: ZeroedState) => this.#buffers?.releaseScratch(state) ?? false,
+      result: (state: ResidentArrayState) => this.#store('call()').result(state),
     });
     if (gpu !== null) ownerGpus.set(this.owner, gpu);
   }
 
+  #store(at: string): BufferStore {
+    return (this.#buffers ??= new (partFor('buffers', at).Store)(
+      this.owner,
+      this.#gpu,
+      this.#poolBytes,
+    ));
+  }
+
   get statistics(): DeviceStatistics {
     return Object.freeze({
-      live: this.#live.size,
-      liveBytes: this.#liveBytes,
-      pooledBytes: this.#free.bytes,
-      allocations: this.#allocations,
+      ...(this.#buffers?.counts() ?? NO_BUFFERS),
       variants: Object.freeze(Object.fromEntries(this.#variants)),
-      reuses: this.#reuses,
-      uploadBytes: this.#uploadBytes,
-      readBytes: this.#readBytes,
     });
   }
 
@@ -167,23 +159,7 @@ class DeviceImpl implements Device {
 
   arrayAs(at: string, args: readonly unknown[]): Resident<unknown> {
     this.#usable('array()');
-    return partFor('arrays', at)(this.#arrayStore(), at, args);
-  }
-
-  #arrayStore(): ArrayStore {
-    return {
-      gpu: this.#gpu,
-      owner: this.owner,
-      pooled: (key) => this.#free.takeOldest(key, () => true),
-      uploaded: (bytes) => {
-        this.#uploadBytes += bytes;
-      },
-      reused: () => {
-        this.#reuses++;
-      },
-      keep: (slot) => this.#keep(slot),
-      handle: (slot) => this.#handleOf(slot),
-    };
+    return partFor('arrays', at)(this.#store(at), at, args);
   }
 
   get textureCompression(): Device['textureCompression'] {
@@ -236,14 +212,10 @@ class DeviceImpl implements Device {
 
   release(array: AnyBuffer): void {
     this.#usable('release()');
-    const slot = this.#slotOf(array, 'release()');
-    this.#release(slot);
-  }
-
-  #release(slot: Slot): void {
-    if (this.#free.has(slot)) return;
-    if (slot.key === undefined || slot.bytes === 0) this.#drop(slot);
-    else this.#free.put(slot.key, slot, slot.bytes);
+    const state = residentState(array);
+    if (state === undefined)
+      throw new TypeError(`${this.label}.release(): takes a Buffer this device made with array().`);
+    this.#store('release()').release(state);
   }
 
   get chunkRates(): Readonly<Record<string, ChunkRate>> {
@@ -316,128 +288,13 @@ class DeviceImpl implements Device {
       await kernelQueue.idle();
       await this.#frames.release();
       await forgetOwner(this.owner);
-      for (const slot of this.#live.values()) disposeState(slot.state);
-      this.#live.clear();
-      this.#free.drain();
-      this.#liveBytes = 0;
+      this.#buffers?.dispose();
       if (this.#own && this.#gpu !== null) {
         const d = this.#gpu as GpuDevice & { destroy?: () => void };
         kernelQueue.whenIdle(() => d.destroy?.());
       }
     })();
     return this.#disposing;
-  }
-
-  #handleOf(slot: Slot): Resident<unknown> {
-    return handleOf(slot.state, {
-      read: (v) => {
-        if (ArrayBuffer.isView(v)) this.#readBytes += v.byteLength;
-      },
-      set: (v) => {
-        this.#uploadBytes += v.byteLength;
-      },
-      dispose: () => {
-        if (this.#live.has(slot.state)) this.#forget(slot);
-      },
-    });
-  }
-
-  #result(state: ResidentArrayState): Resident<unknown> {
-    const el = state.elem === undefined ? elementOf(state.host) : undefined;
-    const length = el !== undefined ? (state.host as ArrayLike<number>).length : 0;
-    const slot: Slot = {
-      state,
-      key: el === undefined ? undefined : `${el}:${length}`,
-      element: el,
-      length,
-      bytes: el === undefined ? 0 : length * BYTES[el],
-    };
-    state.ownedBy = this.owner;
-    this.#keep(slot);
-    return this.#handleOf(slot);
-  }
-
-  #keep(slot: Slot): void {
-    this.#live.set(slot.state, slot);
-    this.#liveBytes += slot.bytes;
-    this.#allocations++;
-  }
-
-  #scratchBuffer(state: ZeroedState, d: GpuDevice, layout: Layout): void {
-    if (this.#scratch.has(state) || d !== this.#gpu) return;
-    const key = `${state.element}:${state.length}`;
-    const bytes = state.length * 4;
-    let slot = this.#free.takeOldest(
-      key,
-      (s) => s.state.gpu === undefined || (s.state.gpu.d === d && s.state.gpu.size === bytes),
-    );
-    if (slot === undefined) {
-      const held = new ZeroedState(state.length, state.element);
-      held.ownedBy = this.owner;
-      slot = {
-        state: held,
-        key,
-        element: state.element,
-        length: state.length,
-        bytes,
-      };
-      this.#live.set(held, slot);
-      this.#liveBytes += bytes;
-    }
-    this.#scratch.set(state, slot);
-    const held = slot.state;
-    state.gpu = held.gpu;
-    held.gpu = undefined;
-    held.host = undefined;
-    held.error = undefined;
-    held.clearPending = false;
-    if (state.gpu !== undefined) {
-      state.gpu = { ...state.gpu, layout };
-      pendingClears.delete(state.gpu.buffer);
-      if (state.host === undefined) {
-        state.fresh = 'device';
-        state.clearPending = true;
-        pendingClears.set(state.gpu.buffer, state);
-      }
-    }
-    // allocations/reuses describe array() calls. Scratch adds no entry to those counters.
-  }
-
-  #releaseScratch(state: ZeroedState): boolean {
-    const slot = this.#scratch.get(state);
-    if (slot === undefined) return false;
-    this.#scratch.delete(state);
-    if (state.gpu !== undefined) pendingClears.delete(state.gpu.buffer);
-    state.clearPending = false;
-    slot.state.gpu = state.gpu;
-    slot.state.fresh = state.gpu === undefined ? 'host' : 'device';
-    this.#release(slot);
-    return true;
-  }
-
-  #drop(slot: Slot): void {
-    this.#forget(slot);
-    disposeState(slot.state);
-  }
-
-  #forget(slot: Slot): void {
-    this.#free.remove(slot);
-    this.#live.delete(slot.state);
-    this.#liveBytes -= slot.bytes;
-  }
-
-  #slotOf(array: unknown, at: string): Slot {
-    const state = residentState(array);
-    if (state === undefined)
-      throw new TypeError(`${this.label}.${at}: takes a Buffer this device made with array().`);
-    const slot = this.#live.get(state);
-    if (slot === undefined)
-      throw new TypeError(
-        state.ownedBy === this.owner
-          ? `${this.label}.${at}: this Buffer was disposed.`
-          : `${this.label}.${at}: this Buffer belongs to ${state.ownedBy?.label ?? 'the default owner (array())'}, not to ${this.label}.`,
-      );
-    return slot;
   }
 
   #usable(at: string): void {

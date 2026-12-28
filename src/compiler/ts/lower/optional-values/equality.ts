@@ -24,7 +24,6 @@ import { binaryPartsOf, type BinaryParts } from '../expression/binary-parts.js';
 import { isFunctionValue } from '../../function-values/registry.js';
 import { sameFunction } from '../../function-values/identity/equality.js';
 import { inOrder } from '../../function-values/identity/in-order.js';
-import { comparedAs } from '../../function-values/identity/origin.js';
 import { unionAbsence } from '../../union/registry.js';
 import { unionAbsentTest } from '../../union/test.js';
 import { isPlainWithoutItsState } from './absence-taken.js';
@@ -260,16 +259,17 @@ export function lowerOptionalEquality(
     const readsFlag =
       !isPlainWithoutItsState(isHeldLeft ? node.left : node.right, sourceFile, scope) ||
       isLiteralOrOperation(isHeldLeft ? node.right : node.left);
-    const isNamed = comparedAs(left) !== undefined || comparedAs(right) !== undefined;
-    if (!isNamed && scope.runsCode(isHeldLeft ? right : left)) {
+    if (scope.runsCode(right) || (!isHeldLeft && scope.runsCode(left))) {
       const same = (a: Expr, b: Expr): Expr | undefined =>
         isHeldLeft
           ? equalsHeld(a, b, negated, readsFlag, equal)
           : equalsHeld(b, a, negated, readsFlag, equal);
-      const variant = `${readsFlag ? 'held' : 'value'}_${isHeldLeft ? 'left' : 'right'}_${negated ? 'ne' : 'eq'}`;
-      return functions
-        ? inOrder(`compare|${variant}|${String(node.pos)}`, [left, right], scope, same)
-        : optionalHelper(variant, [left, right], ([a, b]) => same(a!, b!)!);
+      if (functions) return inOrder([left, right], scope, same);
+      return optionalHelper(
+        `${readsFlag ? 'held' : 'value'}_${isHeldLeft ? 'left' : 'right'}_${negated ? 'ne' : 'eq'}`,
+        [left, right],
+        ([a, b]) => same(a!, b!)!,
+      );
     }
     const held = once(
       isHeldLeft ? left : right,
@@ -280,10 +280,33 @@ export function lowerOptionalEquality(
     );
     return held && equalsHeld(held, isHeldLeft ? right : left, negated, readsFlag, equal);
   }
+  const strict =
+    node.operatorToken.kind === SyntaxKind.EqualsEqualsEqualsToken ||
+    node.operatorToken.kind === SyntaxKind.ExclamationEqualsEqualsToken;
+  if (scope.runsCode(right)) {
+    const same = (a: Expr, b: Expr): Expr | undefined =>
+      equalOptionals(a, b, strict, negated, equal);
+    if (functions) return inOrder([left, right], scope, same);
+    return optionalHelper(
+      `both_${strict ? 'strict' : 'loose'}_${negated ? 'ne' : 'eq'}`,
+      [left, right],
+      ([a, b]) => same(a!, b!)!,
+    );
+  }
   const l = once(left, node.left, sourceFile, scope, diagnostics);
   const r = once(right, node.right, sourceFile, scope, diagnostics);
-  if (l === undefined || r === undefined) return undefined;
-  const sameValue = equal(valueOf(l, lo), valueOf(r, ro));
+  return l && r && equalOptionals(l, r, strict, negated, equal);
+}
+
+function equalOptionals(
+  l: Expr,
+  r: Expr,
+  strict: boolean,
+  negated: boolean,
+  equal: Equal,
+): Expr | undefined {
+  const inner = optionalInner(l.type)!;
+  const sameValue = equal(valueOf(l, inner), valueOf(r, optionalInner(r.type)!));
   if (sameValue === undefined) return undefined;
   let both: Expr;
   const flags: Expr = {
@@ -294,9 +317,6 @@ export function lowerOptionalEquality(
     b: presentFlagOf(r),
   };
   let absentEqual: Expr = notOf(presentFlagOf(l));
-  const strict =
-    node.operatorToken.kind === SyntaxKind.EqualsEqualsEqualsToken ||
-    node.operatorToken.kind === SyntaxKind.ExclamationEqualsEqualsToken;
   if (strict && (optionalAbsence(l.type) !== 1 || optionalAbsence(r.type) !== 1)) {
     const tag = (v: Expr): Expr =>
       optionalAbsence(v.type) === 3

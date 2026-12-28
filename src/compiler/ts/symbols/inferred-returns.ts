@@ -19,3 +19,16 @@ export function recordInferredReturn(sourceFile: SourceFile, node: Node, type: S
 export function inferredReturnAt(sourceFile: SourceFile, offset: number): ShaderType | undefined {
   return inferredReturns.get(sourceFile)?.get(offset) ?? undefined;
 }
+
+export function mapInferredReturns(
+  linked: SourceFile,
+  entry: SourceFile,
+  at: (offset: number) => number | undefined,
+): void {
+  const mapped = new Map<number, ShaderType | null>();
+  for (const [offset, type] of inferredReturns.get(linked) ?? []) {
+    const start = at(offset);
+    if (start !== undefined) mapped.set(start, type);
+  }
+  inferredReturns.set(entry, mapped);
+}

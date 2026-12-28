@@ -70,6 +70,7 @@ import { typeOfBinding, namedBindings } from './host-face/entry-bindings.js';
 import { computeFace, fragmentFace } from './host-face/stage-faces.js';
 import { withDefaults, withFill } from './host-face/param-fill.js';
 import { reported } from './host-face/reported.js';
+import { writtenNamesOf } from './host-face/written-names.js';
 import { kernelFace } from './host-face/kernel-face.js';
 export { fuseRecord } from './host-face/kernel-fuse.js';
 export { typeOfBinding } from './host-face/entry-bindings.js';
@@ -251,6 +252,9 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
   logged = logged.map((e) =>
     e.kind === 'compute' || e.kind === 'fragment' ? namedBindings(e, bindingType, naming) : e,
   );
+  const written = writtenNamesOf(linked);
+  logged = logged.map(written.inSentences);
+  const typed = logged.map(written.inTypes);
   const typesOf: ViewTypes = {
     naming,
     binding: bindingType,
@@ -261,7 +265,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
       ...r.diagnostics,
       ...hostNotes(faceSource, linked?.linked, pack.requires, hostName),
     ],
-    exports: logged.map(reported),
+    exports: typed.map(reported),
     view: viewText(
       stem,
       logged,
@@ -276,7 +280,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     ...face,
     ...moduleText(
       stem,
-      cpuTier ? logged : withoutCpuOnlyKernels(logged),
+      cpuTier ? typed : withoutCpuOnlyKernels(typed),
       gen,
       options.runtime ?? 'typeshade/runtime/internal',
       wgsl,

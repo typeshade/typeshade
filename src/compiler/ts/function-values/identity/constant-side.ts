@@ -1,5 +1,5 @@
 // Implements: Rule 8.17 (docs/language-design.md; traced in reqs/).
-import type { Expression, Node } from 'typescript/ast';
+import { NodeFlags, type Expression, type Node } from 'typescript/ast';
 import {
   isArrowFunction,
   isBinaryExpression,
@@ -16,6 +16,7 @@ import {
   isPropertyAccessExpression,
   isPropertyDeclaration,
   isVariableDeclaration,
+  isVariableDeclarationList,
 } from 'typescript/ast/is';
 import { f32T, voidT } from '../../../../core/ir/types.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
@@ -60,6 +61,8 @@ function functionAt(decl: Node | undefined, seen: Set<Node>): Node | undefined {
     return decl.body && !decl.modifiers?.some(isDecorator) ? decl : undefined;
   }
   if (!isVariableDeclaration(decl) || functionAround(decl) !== undefined) return undefined;
+  const list = decl.parent;
+  if (!isVariableDeclarationList(list) || (list.flags & NodeFlags.Const) === 0) return undefined;
   return decl.initializer && constantFunction(decl.initializer, seen);
 }
 

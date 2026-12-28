@@ -8,7 +8,7 @@ import {
   isTypeElement,
 } from 'typescript/ast/is';
 import { builtinValueNames } from '../builtin-names.js';
-import { programFileOf } from '../written-context.js';
+import { programFileOf, writtenName } from '../written-context.js';
 
 const DECLARED_BESIDE_BUILTINS: readonly string[] = [
   'f32Tag',
@@ -60,7 +60,7 @@ function isMemberName(id: Identifier): boolean {
 function identifiersOf(sourceFile: SourceFile): Set<string> {
   const found = new Set<string>();
   const visit = (node: Node): void => {
-    if (isIdentifier(node) && !isMemberName(node)) found.add(node.text);
+    if (isIdentifier(node) && !isMemberName(node)) found.add(node.text).add(writtenName(node));
     node.forEachChild(visit);
   };
   visit(sourceFile);
