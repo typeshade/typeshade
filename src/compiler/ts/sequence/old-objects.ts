@@ -27,7 +27,7 @@ const APART =
 
 function refuseReplacedRead(read: Index, fn: Fn): void {
   const span = callSpanIn(read.idx, (call) => fn.byName.has(call.fn));
-  const [call, list] = [textAt(span, fn), listReadAt(span, fn.sourceFile)];
+  const [call, list] = [textAt(span, fn), listReadAt(read.idx, span, fn.sourceFile)];
   refuse(
     `"${call}" may write into "${list}" and also put another list in its place, and "${list}[…]" ` +
       `reads the list from before, with what was written into it. ${APART}in a statement after ` +

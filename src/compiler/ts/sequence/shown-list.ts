@@ -38,28 +38,39 @@ export const textAt = (span: Span, { sourceFile }: Fn): string =>
         .replace(/\s+/g, ' ')
         .replace(/;$/, '');
 
-function innermost<T extends Node>(
+function around<T extends Node>(
   span: Span,
   sourceFile: SourceFile,
-  holds: (n: Node, start: number) => T | undefined,
-): T | undefined {
-  if (span === undefined) return undefined;
-  let found: T | undefined;
+  as: (n: Node, start: number) => T | undefined,
+): readonly T[] {
+  const found: T[] = [];
+  if (span === undefined) return found;
   const visit = (n: Node): void => {
     if (n.pos > span.start || n.end < span.start + span.length) return;
-    found = holds(n, span.start) ?? found;
+    const wanted = as(n, span.start);
+    if (wanted !== undefined) found.push(wanted);
     n.forEachChild(visit);
   };
   visit(sourceFile);
   return found;
 }
 
-export const listReadAt = (span: Span, sourceFile: SourceFile): string =>
-  innermost(span, sourceFile, (n, start) =>
+function indexesAround(e: Expr, span: Span): number {
+  let count = 0;
+  eachExpr(e, (x) => {
+    if (x.op === 'index' && callSpanIn(x.idx, (call) => call.span === span) !== undefined) count++;
+  });
+  return count;
+}
+
+export function listReadAt(idx: Expr, span: Span, sourceFile: SourceFile): string {
+  const reads = around(span, sourceFile, (n, start) =>
     isElementAccessExpression(n) && n.argumentExpression.pos <= start ? n : undefined,
-  )?.expression.getText(sourceFile) ?? 'the list';
+  );
+  return reads.at(-1 - indexesAround(idx, span))?.expression.getText(sourceFile) ?? 'the list';
+}
 
 export const listWalkedAt = (span: Span, sourceFile: SourceFile): string =>
-  innermost(span, sourceFile, (n) => (isForOfStatement(n) ? n : undefined))?.expression.getText(
-    sourceFile,
-  ) ?? 'the list';
+  around(span, sourceFile, (n) => (isForOfStatement(n) ? n : undefined))
+    .at(-1)
+    ?.expression.getText(sourceFile) ?? 'the list';
