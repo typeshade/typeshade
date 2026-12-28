@@ -5587,6 +5587,12 @@
     "cause": "The emulated double takes the operations of an f32 (Rules 5.2, 9.2, 9.4 and 12.7, OD-12), so the documentation of these builtins names `f64` and the vectors and matrices of `f64` among the types that they take and give, and it no longer asks for `f64(...)` around a written number. `determinant` and `mat2` also name the parameter of the specification (change 0201, deviation 19)"
   },
   {
+    "feature": "hover",
+    "labels": ["constructor"],
+    "answers": { "constructor": "aa873f52231b" },
+    "cause": "5.6.3 read the text of the type `constructor` from Object.prototype and showed `function Object() { [native code] }` on the word `constructor` of a class; the hover shows the signature and the comment of that constructor now, as TypeScript does (Rule 12.7)"
+  },
+  {
     "feature": "signatureHelp",
     "labels": [
       "abs",

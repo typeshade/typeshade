@@ -21,6 +21,8 @@ import type { DiagnosticFilterContext } from './types.js';
 const SAME_VALUE_COMPARISONS: ReadonlySet<SyntaxKind> = new Set([
   SyntaxKind.EqualsEqualsEqualsToken,
   SyntaxKind.ExclamationEqualsEqualsToken,
+  SyntaxKind.EqualsEqualsToken,
+  SyntaxKind.ExclamationEqualsToken,
 ]);
 
 export function isGpuComparisonOfOneShape(

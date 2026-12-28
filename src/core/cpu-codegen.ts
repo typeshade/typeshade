@@ -80,6 +80,7 @@ import { validateForCpu } from './passes/host-lowering.js';
 import { noHostValue } from './host-value-error.js';
 import { isPlaceholder } from './host-spelling.js';
 import { guardEntries, hostRun, type HostImplementations } from './host-externs.js';
+import { nameTable } from './name-table.js';
 import { autoVars } from './passes/opt/index.js';
 import { froundF32 } from './passes/precision.js';
 import { treeCombine, treeLoops, type TreeLoop } from './passes/parallel-loop.js';
@@ -1842,10 +1843,9 @@ export function compileModuleJs(
   const interp: CpuModule | null = fallbackNames.length ? compileModule(m, opts) : null;
   const interpreted: ReadonlySet<string> = new Set(fallbackNames);
 
-  const F: Record<string, (...a: CpuValue[]) => CpuValue> = {};
-  for (const f of mv.funcs) {
-    F[f.name] = jsFns[f.name] ?? interp!.fns[f.name]!;
-  }
+  const F = nameTable<(...a: CpuValue[]) => CpuValue>();
+  for (const f of mv.funcs)
+    F[f.name] = interpreted.has(f.name) ? interp!.fns[f.name]! : jsFns[f.name]!;
   runtime.F = F;
 
   // A host-facing call is one invocation and starts its private variables over; a call from
@@ -1853,7 +1853,7 @@ export function compileModuleJs(
   // tables are one object, as they always were.
   let fns = F;
   if (initPrivates !== undefined) {
-    fns = {};
+    fns = nameTable();
     for (const f of mv.funcs) {
       const inner = F[f.name]!;
       fns[f.name] = (...a: CpuValue[]): CpuValue => {

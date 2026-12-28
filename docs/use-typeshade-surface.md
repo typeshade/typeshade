@@ -506,8 +506,9 @@ export function fs(v: VsOut): Color {
   compiler refuses two names at one location (§53).
 - With several vertex or fragment entries, the compiler cannot read the pair that a host draws. The runtime
   reads it on the WebGPU and the WebGL2 tier. It throws a `TypeError` before any program is built. The cause
-  is a slot with another name, or no vertex output at the slot:
+  is a slot with another name, a slot of one type with two interpolations, or no vertex output at the slot:
   `@location(0) leaves "va" as "a" and enters "fb" as "b"; GLSL ES 3.00 links a varying by name, so the two sides of a slot carry one name. Rename one of them, or draw another pair.`
+  `@location(0) leaves "va" with @interpolate(perspective, centroid) and enters "fs" with @interpolate(perspective, center); an interstage slot is interpolated one way on both sides. Write one interpolation on both, or draw another pair.`
 - A fragment input that writes no location and whose name no vertex result has, or to which two
   vertex results give different locations, is refused (`TS8010`):
   `"FsIn.n" has no location and the vertex results give "n" none: write location<n, T> on it.`
@@ -13205,7 +13206,25 @@ const program = device.load(brick, { console: true }); // recorded, though the b
   held to its size ceiling in CI. The writers' rename of a function named like a builtin (§10) and the
   two lists of names it reads are about 2 KB of that.
 
-**The fuse scope.** `device.fuse()` includes its recorder and needs no registration import (change 0085, Rule 11.11). The body runs synchronously. Its queued plan loads a package-owned executor automatically. `typeshade/fuse` retains the named `fuse` API for default-owner scopes and the types `FuseScope` and `FuseReport` (§71); existing registration-only imports remain accepted. The package root and `typeshade/runtime` export no named `fuse`. Production bundlers may create a deferred local chunk or inline the executor. Deploy every emitted asset for offline use and strict CSP. No compiler, external package, `eval` or `Function` is added to these assets; CI checks each chunk and records initial and aggregate sizes separately.
+**The parts of a production build.** `vite build` with the plugin gives a page only the features of a device that its files can use (change 0220, Rule 11.11). The host writes no import for one. The plugin reads the JavaScript of each module of the bundle, after every other plugin has made it: the host's TypeScript, a package, a virtual module, a compiled component or other file, an inline module script of `index.html`. A module that holds one of these words, as a name, a member, a key, in a string or in a comment that is still there, brings its part:
+
+| The word                 | The part                                  |
+| ------------------------ | ----------------------------------------- |
+| `array`, `arrayAs`       | `device.array()` and the free `array()`   |
+| `fuse`                   | the recorder of `device.fuse()`           |
+| `generateMipmaps`        | `generateMipmaps()` of a texture or frame |
+| `write`                  | `write()` of a texture                    |
+| `indirect`               | a draw with `geometry.indirect`           |
+
+A page that computes the name, as in `device['fu' + 'se']`, holds no such word. The call is then a `TypeError`, and `device.fuse()` rejects with it:
+
+```
+Device #1.fuse(): the build holds no code for this. Write the name "fuse" in a file of the page, so that the build includes it.
+```
+
+Write the word in a file of the page, for example in a list of strings. A script from outside the bundle is not read: a classic script, a file of `public/`, a script of another server. A page that gives such a script its device writes the word of each feature the script uses. `vite dev`, a server build, a page built without the plugin and a worker whose `worker.plugins` leaves the plugin out hold every part. So do a build with Rolldown (Vite 8), not supported yet, a build whose Vite config is bundled with the plugin inside, and a build whose bundler does not take the plugin that `typeshade()` adds in its `options` hook. A library build that keeps `typeshade` external imports no part; the build of the page that uses the library reads its modules.
+
+**The fuse scope.** `device.fuse()` needs no registration import (change 0085, Rule 11.11), and a page that names `fuse` holds its recorder. The body runs synchronously. Its queued plan loads a package-owned executor automatically. `typeshade/fuse` retains the named `fuse` API for default-owner scopes and the types `FuseScope` and `FuseReport` (§71); existing registration-only imports remain accepted. The package root and `typeshade/runtime` export no named `fuse`. Production bundlers may create a deferred local chunk or inline the executor. Deploy every emitted asset for offline use and strict CSP. No compiler, external package, `eval` or `Function` is added to these assets; CI checks each chunk and records initial and aggregate sizes separately.
 
 **A device's frames (change 0174, milestone 1).** A `Device` that `createDevice()` returns has the
 members of a program runtime: `device.load(manifest)`, `device.texture(options)`,
@@ -13681,7 +13700,8 @@ WGSL's alias analysis, measured on Tint (`invalid aliased pointer argument`) wit
 it accepts. GLSL ES 3.00 copies an `inout` argument in at the call and out at the return in an
 order it leaves undefined, so these calls are the one place two targets could disagree. A
 reference lives for its call only: between calls the variable is read and written as always.
-`a === b` and `a !== b` on two objects are `TS8003`, "not supported yet (change 0142, stage 2)":
+`a === b` and `a !== b` on two objects, and `==` and `!=` with them, are `TS8003`, "not supported
+yet (change 0142, stage 2)":
 `Cannot === P: whether two names are one object is not supported yet (change 0142, stage 2). To
 compare what they hold, compare the fields one by one.`
 
@@ -13991,7 +14011,7 @@ allocations. This is an illustrative count, not a memory-usage or performance me
 
 **The example.** `loop-fuse` is a host example, `examples/hosts/loop-fuse/`. Its module has five kernel functions, `add`, `mul`, `relu`, `pairsum` and `total`, and its host has three scopes. In the first, `add`, `mul` and `relu` are one dispatch. In the second, `pairsum` sits between them and reads `t[i ^ 1]`, so there are two dispatches and a `why` that names its line. In the third, `add`, `mul` and `total` are a fused group that ends in a reduction. `bun run gate:journeys` holds the three reports above on WebGPU and each result to a reference in plain JavaScript. The unit suite holds the values on the CPU tier. The journey `journeys/loop-fuse` runs a module of the same five functions and holds each report to the dispatches and submissions that the device counts, and each group to the tier it ran on.
 
-**A device's scope.** `dev.fuse(body)` of a device owner (§69) records the calls of `body` and runs them as one plan on that device, with everything above, and with that device's tiers. A call in the body that takes a `Buffer` of another owner, the default owner's among them, is a `TypeError` naming both owners; a `fuse` call inside the body joins the device's scope. Its recorder is built in (change 0085). The body runs once synchronously and reserves the plan's queue position before loading the executor from a fixed package-owned path. Later calls and reads wait behind it. A loading failure rejects each recorded call and each written resident's `read()`, and releases scratch arrays. Deploy the executor and shared chunks with the entry; single-file bundles may inline them.
+**A device's scope.** `dev.fuse(body)` of a device owner (§69) records the calls of `body` and runs them as one plan on that device, with everything above, and with that device's tiers. A call in the body that takes a `Buffer` of another owner, the default owner's among them, is a `TypeError` naming both owners; a `fuse` call inside the body joins the device's scope. Its recorder needs no registration import (change 0085; the parts of a production build, §69). The body runs once synchronously and reserves the plan's queue position before loading the executor from a fixed package-owned path. Later calls and reads wait behind it. A loading failure rejects each recorded call and each written resident's `read()`, and releases scratch arrays. Deploy the executor and shared chunks with the entry; single-file bundles may inline them.
 
 **A chunk of a long kernel.** `dev.fuse(body, { chunk: { key, units } })` runs one chunk of a
 kernel loop that you cut (§65, change 0074). `key` names the loop, and `units` is the work the
@@ -14582,10 +14602,23 @@ A narrowed read of `v` lowers to `v.value`, of a path to `h.n.value`, and `v ===
 (`(v.present == false)` in the emit). Two paths that disagree, and a loop that may change `v`,
 leave it un-narrowed. Where an optional is expected, a narrowed `v` goes as `v` itself, so a call that
 set it to `undefined` after the test passes the absent value on, as TypeScript does.
-The left side of `??` and a test against `undefined` read the flag of a narrowed path `h.n` again when a
-call since the narrowing may have cleared it, so `h.n ?? d` is `d` then. The choice is a copy, so an
-index, a later argument or a list callback that may write into it (`(h.n ?? d)[f()]`) is refused there
-(`TS8099`), with the test to write.
+Where a program asks whether a value is there, a call since the narrowing that may have cleared the
+name or the path `h.n` counts, so the flag is read again. The places that ask are the left side of
+`??`, the object before `?.`, an operand of `===`, `!==`, `==` and `!=` beside a literal, and a test against `undefined` or
+`null`: `h.n ?? d` and `h.v?.x ?? d` are `d` then, and `h.n === 0.` is false. A local or a field that
+takes such a value keeps its flag for the places that ask later: `const o = h.n; o ?? d` is `d` too. The
+type of `o` stays the `T` that TypeScript gives. A copy hands on its value alone: after
+`const o = h.n; const p: f32 | undefined = o;`, or as an argument or a field, `p` counts as present. So does the value of `o ?? e`
+where `e` may be absent, unless another `??` or `?.` asks about the result. A read that takes the value alone, such as `h.n + 1.`,
+reads the flag nowhere, and gives a value computed from the zero of the type. An equality reads
+the flag of a cleared value beside a literal or an operation. Beside any other value, such as a name or a
+field, it compares the values alone, and an absent value counts as the zero of its type. The other operand of an equality always runs,
+also when the optional is absent. `u ?? d` on a union with an absent state gives the union without that state.
+
+The choice of `h.n ?? d` is a copy, so an index, a later argument or a list callback that may write into
+it (`(h.n ?? d)[f()]`) is refused (`TS8099`), with the test to write. The same holds where a function
+returns the choice, `g(k(), f())`. A write counts by the name of its field, or as a write to an element of a
+list that may have another name. An index that sets `h.n` itself is no such write: the choice is made first.
 
 Four forms TypeScript narrows are not followed, each a recorded divergence (Rule 7.2). After a
 user type guard (`x is f32`) or an aliased condition (`const ok = v !== undefined; if (ok) …`)

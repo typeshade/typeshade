@@ -13,10 +13,11 @@ export interface VitestPluginContext {
 }
 
 interface SyncFs {
+  existsSync(path: string): boolean;
   readFileSync(path: string, encoding: 'utf8'): string;
 }
 
-const builtinFs = (): SyncFs | undefined => {
+export const builtinFs = (): SyncFs | undefined => {
   const process = (globalThis as { process?: { getBuiltinModule?: (id: string) => unknown } })
     .process;
   return process?.getBuiltinModule?.('node:fs') as SyncFs | undefined;
