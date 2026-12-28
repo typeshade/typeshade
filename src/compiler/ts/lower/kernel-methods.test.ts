@@ -112,6 +112,23 @@ const onGpu: readonly (readonly [string, string])[] = [
   ],
 ];
 
+const beside: readonly (readonly [string, string])[] = [
+  [
+    'an element with the name of a module variable that a function in the callback reads',
+    kernel(
+      'a.forEach((G, i) => { out[i] = a.reduce(m, G); });',
+      'let G = 7.;\nfunction m(p: f32, v: f32): f32 { return p + v + G; }',
+    ),
+  ],
+  [
+    'an element that is assigned, with the name of such a variable',
+    kernel(
+      'a.forEach((G, i) => { G += 1.; out[i] = a.reduce(m, 0.) + G; });',
+      'let G = 7.;\nfunction m(p: f32, v: f32): f32 { p += v + G; return p; }',
+    ),
+  ],
+];
+
 const inOrder: readonly (readonly [string, string])[] = [
   [
     'the accumulator of reduce',
@@ -182,6 +199,16 @@ describe('a function that a kernel writes into its loop and that assigns its own
         expect(onWgsl(module!)?.[1]).toEqual(gpu ? want : undefined);
       });
     }
+
+  for (const [form, source] of beside) {
+    it(`gives ${form} the value TypeScript gives`, () => {
+      const { module } = bothTake(source, onCpu).result;
+      const want = asJavaScript(source);
+      for (const make of [compileModule, compileModuleJs])
+        expect(written((args) => (make(module!).fns.k as Kernel)(...args))).toEqual(want);
+      expect(stepped(module!)).toEqual(want);
+    });
+  }
 
   it('keeps the element of the array when the function assigns the parameter', () => {
     const source = kernel('a.forEach((v, i) => { v = 0.; out[i] = a[i] + v; });');
