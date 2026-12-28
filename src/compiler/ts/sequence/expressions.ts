@@ -2,6 +2,12 @@ import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import type { OnePlace } from './given-back.js';
 import { isOrderedSelect } from './ordered-select.js';
 import { argumentsOf, type Child } from './arguments.js';
+import {
+  hasLateDefault,
+  withDefaults,
+  withoutDefaults,
+  writtenByDefaults,
+} from './late-defaults.js';
 import { indexParts, readsAnOldObject } from './old-objects.js';
 import { afterItsOperands, heldAcross, runMoved } from './run-moved.js';
 import { pendingIn, writesAfterEach } from './pending.js';
@@ -39,6 +45,12 @@ function seqList(
     if (!c.live && readsAny(r, later[i]!, fn)) r = bind(r, out, fn);
     return r;
   });
+}
+
+function seqArguments(children: readonly Child[], out: Stmt[], fn: Fn): Expr[] {
+  if (!hasLateDefault(children)) return seqList(children, out, fn);
+  const taken = seqList(withoutDefaults(children), out, fn, writtenByDefaults(children, fn));
+  return seqList(withDefaults(children, taken), out, fn);
 }
 
 function seqGivenBack(
@@ -114,7 +126,7 @@ function seqNode(node: Expr, out: Stmt[], whole: boolean, fn: Fn): Expr {
       runMoved([e.name], out, fn);
       return e;
     case 'call': {
-      const args = seqList(argumentsOf(e, fn), out, fn);
+      const args = seqArguments(argumentsOf(e, fn), out, fn);
       const call: Call = same(args, e.args) ? e : { ...e, args };
       if (whole || writesOf(e, fn).size === 0) return call;
       return bind(call, out, fn);

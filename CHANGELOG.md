@@ -1798,6 +1798,12 @@ literal 0 or 1, or an alias of one: { blend_src: 0 } or { blend_src: 1 }.` No fo
   stage's entry is named `fs_impl`. The varying link between the vertex `out` and the fragment `in` stays by name, and the WGSL
   is unchanged. `typeshade/emit` rises from 128110 to 128215 bytes gzipped (budget `bytes`,
   `split.initial` and `split.total`; the ceiling is 130835).
+- **The arguments of a call run once, in order, and before its defaults** (#2866, #3052, #2796, #2928; `Change: none, Rule 7.9`).
+  In `r3(1., o, bump())`, the default of the second parameter (`b: f32 = n`) read `n` before `bump()`
+  wrote it. A held function's call `h(g(1.), e(5.) ?? 6.)` ran the second argument first where an
+  argument tested a union. Both give the value of JavaScript now. The numbers and vectors that a held
+  function takes are computed once, ahead of the choice of the function, so `g(h())` compiles where `g`
+  reads a captured variable that `h` writes. It was refused before (`TS8099`).
 - **GLSL no longer gets a name that WebGL reserves** (bug fix, Rule 3.2 and Rule 3.4, closes #2094).
   Before, ANGLE refused `let webgl_x: f32 = 2.;` (`'webgl_x' : reserved built-in name`), a vertex
   parameter `_x` (spelled `a__x`: `identifiers containing two consecutive underscores (__) are

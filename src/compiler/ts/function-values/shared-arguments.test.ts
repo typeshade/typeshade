@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'bun:test';
+import { takesAsTypeScript, typescriptValue } from '../../../testing/typescript-value.js';
+
+const HEAD = `"use typeshade";
+type F = (a: f32) => f32;
+let n: f32 = 0.;
+function g(z: f32): f32 { n = n * 7. + z; return z; }
+function e(z: f32): f32 | undefined { g(z); return z > 4. ? undefined : z; }
+function add(z: f32, y: f32): f32 { return z + y * 3.; }
+function sub(z: f32, y: f32): f32 { return z - y; }
+function twice(a: f32): f32 { return a * 2.; }
+function wn(a: f32): f32 { n += 1.; return a; }
+`;
+
+const agrees = (body: string, want: number): void => {
+  const source = `${HEAD}export function t(x: f32): f32 { n = 0.; ${body} }\n`;
+  expect(typescriptValue(source, 't', [3])).toBe(want);
+  takesAsTypeScript(source, 't', [3], want);
+};
+
+const K = 'const k: (z: f32, y: f32) => f32 = x > 2. ? add : sub;';
+const CELL =
+  'let c = 1.; const h = (): f32 => { c += 1.; return 1.; }; const q = (a: f32): f32 => c * 10. + a;';
+
+describe('the arguments of a call of a held function', () => {
+  it.each([
+    ['run in order', `${K} const r = k(g(1.), g(2.)); return r * 100. + n;`, 709],
+    ['are read before a later one writes', `${K} return k(n, g(2.));`, 6],
+    [
+      'run in order where one tests a union',
+      `${K} const c: f32 | vec2 = x > 2. ? 3. : vec2(1., 2.); const r = k(g(1.), (e(5.) ?? 6.) + (typeof c === 'number' ? 2. : 3.)); return n;`,
+      12,
+    ],
+    [
+      'run once where one is such a call',
+      'const fs: array<F, 2> = [wn, twice]; const r = fs[1](fs[0](x)); return r + n * 100.;',
+      106,
+    ],
+    [
+      'run before a captured variable is read',
+      `${CELL} const f: F = n < 1. ? q : twice; return f(h());`,
+      21,
+    ],
+    [
+      'run once where the functions share a captured variable',
+      `${CELL} const w = (a: f32): f32 => { c += a; return c; }; const fs: array<F, 2> = [q, w]; return fs[1](fs[0](c)) + c * 100.;`,
+      1212,
+    ],
+  ] as const)('%s', (_, body, want) => {
+    agrees(body, want);
+  });
+});

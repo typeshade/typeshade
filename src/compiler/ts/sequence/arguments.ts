@@ -13,7 +13,7 @@ import {
   onePlaceGivenBy,
   type OnePlace,
 } from './given-back.js';
-import { isReadAtCall } from './moved.js';
+import { isLateDefault, isReadAtCall } from './moved.js';
 import { isOrderedSelect } from './ordered-select.js';
 import { pendingIn, waitingStatements } from './pending.js';
 import { hasWrite, isPlace, placeArg, type Call, type Fn } from './writes.js';
@@ -171,7 +171,7 @@ export function objectBefore(
 
 export function argumentsOf(call: Call, fn: Fn): Child[] {
   return call.args.map((expr, i) => {
-    const later = call.args.slice(i + 1);
+    const later = [...call.args.slice(i + 1), ...call.args.slice(0, i).filter(isLateDefault)];
     if (placeArg(call, i, fn)) return writtenArgument(call, i, later, fn);
     if (isReadAtCall(expr)) return { expr, live: true, place: isPlace(expr) };
     if (!fn.byName.has(call.fn)) return { expr };

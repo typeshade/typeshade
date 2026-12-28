@@ -137,11 +137,18 @@ export function heldMemberCalls(
   }
   const takes = decls.map((d, i) => d.params.length - (layout.of.get(names[i]!) ?? []).length);
   const least = Math.min(...takes);
+  const isShared =
+    decls.length > 1 &&
+    scope.canHoist() &&
+    signature.rest === undefined &&
+    signature.params.every((p) => p.kind === 'scalar' || p.kind === 'vec' || p.kind === 'f64');
+  const isDropped =
+    written !== undefined && isElastic(signature) && written.arguments.length > least;
   const hoisted =
-    written !== undefined && isElastic(signature) && written.arguments.length > least
+    written !== undefined && (isDropped || isShared)
       ? hoistedArguments(
           written.arguments,
-          least,
+          isShared ? 0 : least,
           (i) => signature.params[i] ?? signature.rest,
           written.expression.getText(sourceFile),
           sourceFile,
