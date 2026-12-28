@@ -1,5 +1,6 @@
 // Verifies: Rule 11.10, Rule 11.11 (docs/language-design.md; traced in reqs/).
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
+import { SourceMap, type SourceMapPayload, type SourceMapping } from 'node:module';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -207,6 +208,8 @@ describe('the form that each page gets for its use of the default import (change
   });
 });
 
+const TWO_COLORS = `${SHADER}@fragment export function blue(): vec4 { return vec4(0., 0., 0.75, 1.); }
+`;
 const DRAWN = SHADER.replace(/declare const xs.*\n/, '').replace(/@compute.*\n/, '');
 
 const BOTH = {
@@ -219,7 +222,7 @@ export const open = (options) => createDevice({ ...options });
 export const loaded = (d) => d.load(scene);
 export const whole = () => import('./late.js').then((late) => late.scene);
 export async function draw(d, p) {
-  const pipeline = await d.load(p).render({ targets: ['rgba8unorm'] });
+  const pipeline = await d.load(p).render({ fragment: 'paint', targets: ['rgba8unorm'] });
   if (p.entries.some((e) => e.name === 'step')) await d.load(p).compute('step');
   const target = d.texture({ size: [2, 2], format: 'rgba8unorm' });
   const frame = d.frame();
@@ -312,7 +315,8 @@ describe('a built page that only loads a program (change 0223)', () => {
     const page = await load<Page>(built);
     const { device } = await glDevice(page);
     const program = device.load(page.program);
-    await expect(program.render({ targets: ['rgba8unorm'] })).rejects.toThrow();
+    const state = { fragment: 'paint', targets: ['rgba8unorm'] } as const;
+    await expect(program.render(state as never)).rejects.toThrow();
     await expect(program.compute('step' as never)).rejects.toThrow();
     const gpu = await page.open({ device: fakeDevice().device });
     await page.draw(gpu, page.program);
@@ -330,6 +334,97 @@ describe('a built page that only loads a program (change 0223)', () => {
     const page = await load<{ scene: Pack; copy: Pack; kept: Pack }>(built);
     expect(page.kept).toBe(page.scene);
     expect(page.copy.gl).toBe(page.kept.gl);
+  }, 120_000);
+
+  it('runs its modules in the order of the imports, in a circle too', async () => {
+    const other = SHADER.replace('vec4(1., 0.', 'vec4(0.625, 0.');
+    const built = await build({
+      'main.js': `import scene, { twice } from './scene.shade.ts';
+import other from './other.shade.ts';
+import { got } from './b.js';
+export function go(d) { return [d.load(scene), d.load(other), twice(2)]; }
+export const result = () => got;`,
+      'b.js': `import { go } from './main.js';\nexport const got = go({ load: (p) => p.wgsl.includes('0.625') });`,
+      'scene.shade.ts': SHADER,
+      'other.shade.ts': other,
+    });
+    expect(formOf(built, 'main', 'scene')).toBe('load form');
+    expect(formOf(built, 'main', 'other')).toBe('load form');
+    expect((await load<{ result(): unknown }>(built)).result()).toEqual([false, true, 4]);
+  }, 120_000);
+
+  it('leaves the statements around an import with no semicolon, and their source map', async () => {
+    const main = `const log = [];
+const pick = (x) => (log.push('called'), x)
+import scene from './scene.shade.ts'
+(() => { log.push('ran') })()
+export const write = (d) => d.load(scene);
+export { log, pick }`;
+    const built = await build(
+      { 'main.js': main, 'scene.shade.ts': SHADER },
+      { build: { sourcemap: true } },
+    );
+    expect(formOf(built, 'main', 'scene')).toBe('load form');
+    expect((await load<{ log: string[] }>(built)).log).toEqual(['ran']);
+    const { code, map } = built.chunks.find((c) => c.fileName === 'main.js')! as unknown as {
+      code: string;
+      map: SourceMapPayload;
+    };
+    const lines = code.split('\n');
+    const sources = new SourceMap(map);
+    for (const word of ['log.push("called")', 'log.push("ran")', 'd.load(']) {
+      const at = lines.findIndex((l) => l.includes(word));
+      const text = word.replaceAll('"', "'");
+      const found = sources.findEntry(at, lines[at]!.indexOf(word)) as SourceMapping;
+      const original = main.split('\n').findIndex((l) => l.includes(text));
+      expect([found.originalLine, found.originalColumn]).toEqual([
+        original,
+        main.split('\n')[original]!.indexOf(text),
+      ]);
+    }
+  }, 120_000);
+
+  it('compiles on WebGL2 the state that each call was given', async () => {
+    const page = await load<Page>(await build({ ...BOTH, 'scene.shade.ts': TWO_COLORS }));
+    const { device, gl } = await glDevice(page);
+    const program = device.load(page.program);
+    const state = { fragment: 'paint', targets: ['rgba8unorm'] };
+    const paint = program.render(state as never);
+    state.fragment = 'blue';
+    await Promise.all([paint, program.render(state as never)]);
+    const compiled = JSON.stringify(gl.of('shaderSource'));
+    expect(compiled).toContain('vec4(1.0,0.0,0.0,1.0)');
+    expect(compiled).toContain('0.75');
+    await device.dispose();
+  }, 120_000);
+
+  it('refuses a walk through every field of the loaded program, which reaches its manifest', async () => {
+    const page = await load<Page>(await build(BOTH));
+    const gpu = await page.open({ device: fakeDevice().device });
+    const walk = (value: unknown, seen = new Set<unknown>()): void => {
+      if (typeof value !== 'object' || value === null || seen.has(value)) return;
+      seen.add(value);
+      for (const key in value) walk((value as Record<string, unknown>)[key], seen);
+    };
+    const loaded = page.loaded(gpu);
+    expect(() => walk(loaded)).toThrow(TypeError);
+    await page.whole();
+    expect(() => walk(loaded)).not.toThrow();
+    await gpu.dispose();
+  }, 120_000);
+
+  it('prints the notes of a shader file once', async () => {
+    const info = spyOn(console, 'info').mockImplementation(() => undefined);
+    try {
+      const shader = `${SHADER}declare function fog(x: f32): f32;
+@fragment export function misty(): vec4 { return vec4(fog(1.)); }
+`;
+      await build({ ...BOTH, 'scene.shade.ts': shader });
+      const notes = info.mock.calls.filter(([text]) => String(text).includes('fog'));
+      expect(notes).toHaveLength(1);
+    } finally {
+      info.mockRestore();
+    }
   }, 120_000);
 
   it('refuses a copy that the emit of the host makes', async () => {
@@ -367,25 +462,33 @@ export const run = async (device) => {
 });
 
 describe('a worker whose plugins hold typeshade() (change 0223)', () => {
-  it('gets the load form', async () => {
-    const dir = project({
-      'page.js': `new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });`,
-      'worker.js': `import scene from './scene.shade.ts';\nonmessage = (e) => e.data.load(scene);`,
-      'scene.shade.ts': SHADER,
-    });
-    const { build: viteBuild } = await import('vite');
-    const out = (await viteBuild({
-      root: dir,
-      configFile: false,
-      logLevel: 'silent',
-      plugins: [typeshade()],
-      worker: { format: 'es', plugins: () => [typeshade()] },
-      build: { write: false, minify: false, rollupOptions: { input: join(dir, 'page.js') } },
-    })) as unknown as { output: { fileName: string; source?: unknown }[] };
-    const worker = out.output.find((o) => /worker/.test(o.fileName))!;
-    expect(worker.source).toContain('is not in this page');
-    expect(worker.source).not.toContain(VERSION);
-  }, 120_000);
+  it.each([
+    ['load form in the format es', 'es', true],
+    ['whole form in the format of Vite, one file', undefined, false],
+  ] as const)(
+    'gets the %s',
+    async (_form, format, light) => {
+      const dir = project({
+        'page.js': `new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });`,
+        'worker.js': `import scene from './scene.shade.ts';\nonmessage = (e) => e.data.load(scene);`,
+        'scene.shade.ts': SHADER,
+      });
+      const { build: viteBuild } = await import('vite');
+      const out = (await viteBuild({
+        root: dir,
+        configFile: false,
+        logLevel: 'silent',
+        plugins: [typeshade()],
+        worker: { ...(format === undefined ? {} : { format }), plugins: () => [typeshade()] },
+        build: { write: false, minify: false, rollupOptions: { input: join(dir, 'page.js') } },
+      })) as unknown as { output: { fileName: string; source?: unknown }[] };
+      const worker = out.output.find((o) => /worker/.test(o.fileName))!;
+      const text = String(worker.source);
+      expect(text.includes('is not in this page')).toBe(light);
+      expect(text.includes(VERSION)).toBe(!light);
+    },
+    120_000,
+  );
 });
 
 const LOADS = {
@@ -548,7 +651,7 @@ describe('the first load of a page that draws the program of a shader file (chan
 import scene from './scene.shade.ts';
 export async function draw(canvas) {
   const device = await createDevice({ programs: [scene] });
-  const pipeline = await device.load(scene).render({ targets: ['rgba8unorm'] });
+  const pipeline = await device.load(scene).render({ fragment: 'paint', targets: ['rgba8unorm'] });
   const frame = device.frame();
   frame.pass({ color: [canvas] }, (pass) => pass.draw(pipeline, {}, { count: 3 }));
   await frame.submit();

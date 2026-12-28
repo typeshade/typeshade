@@ -39,7 +39,14 @@ describe('the builds that write one file (change 0223)', () => {
     ['the format iife', { format: 'iife' }, {}, true],
     ['a library in the format es', undefined, { build: { lib: { formats: ['es'] } } }, false],
     ['a library in the formats of Vite', undefined, { build: { lib: {} } }, true],
-    ['a worker of such a library', undefined, { isWorker: true, build: { lib: {} } }, false],
+    ['a worker, in the format of Vite', undefined, { isWorker: true, build: {} }, true],
+    ['an iife worker', undefined, { isWorker: true, worker: { format: 'iife' } }, true],
+    [
+      'an es worker of a library in the formats of Vite',
+      undefined,
+      { isWorker: true, worker: { format: 'es' }, build: { lib: {} } },
+      false,
+    ],
     ['a build without a Vite config', { format: 'es' }, undefined, true],
   ])('answers for %s', (_what, output, config, one) => {
     expect(writesOneFile(output, config)).toBe(one);

@@ -306,7 +306,7 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
         }
       };
       const second = secondModuleOf(id);
-      const loads = !dev && (await takesLoadForm(this, path));
+      const loads = await takesLoadForm(this, path);
       const known = compiled.get(path);
       let face: HostFace;
       if (
@@ -350,13 +350,13 @@ export function typeshade(options: TypeshadeViteOptions = {}): TypeshadeVitePlug
       if (face.code === undefined || face.view === undefined) {
         throw new Error(`${path} does not compile:\n${formatBuildErrors(face.diagnostics)}`);
       }
-      const writesView = second === (face.load === undefined ? undefined : 'load');
-      if (writesView)
+      const writesViewAndNotes = second === (face.load === undefined ? undefined : 'load');
+      if (writesViewAndNotes)
         for (const note of formatBuildNotes(face.diagnostics))
           hostConsole().info(`typeshade: ${note}`);
       if (second === undefined && !dev && !holdsCpuTier(tiers))
         cpuOnly.set(path, cpuOnlyExports(face.exports ?? []));
-      if (writesView) writeView(fs, path, face.view);
+      if (writesViewAndNotes) writeView(fs, path, face.view);
       if (second !== undefined) return { code: secondModuleText(face, second, path), map: null };
       return { code: dev ? `import 'typeshade/fuse';\n${face.code}` : face.code, map: null };
     },

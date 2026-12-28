@@ -31,15 +31,17 @@ describe('the copy that a device without the feature loads (changes 0194, 0223)'
   it.each([
     ['a plain', (p: Pack) => p],
     ['a frozen', (p: Pack) => Object.freeze(p)],
+    ['a proxied', (p: Pack) => new Proxy(p, {})],
   ])('follows %s load form: it refuses the GLSL, and then gives it', (_how, hold) => {
-    const light = hold(loadForm({ ...WHOLE, gl: 0, glsl: 0 } as unknown as Pack, 'a.shade.ts'));
+    const own = loadForm({ ...WHOLE, gl: 0, glsl: 0 } as unknown as Pack, 'a.shade.ts');
+    const light = hold(own);
     const copy = checkDeviceFeatures(light, LACKING);
     expect(copy).not.toBe(light);
     expect(copy.wgsl).toBe('fallback');
     expect(Object.keys(copy)).toEqual(Object.keys(WHOLE));
     expect(() => copy.gl).toThrow('"gl" of a.shade.ts is not in this page');
     expect(() => copy.glsl).toThrow('"glsl" of a.shade.ts is not in this page');
-    wholeForm(light, { gl: WHOLE.gl, glsl: WHOLE.glsl });
+    wholeForm(own, { gl: WHOLE.gl, glsl: WHOLE.glsl });
     expect({ ...copy }).toEqual({ ...WHOLE, ...FALLBACK } as unknown as Pack);
   });
 });

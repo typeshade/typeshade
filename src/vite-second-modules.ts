@@ -3,17 +3,20 @@ import { CPU_QUERY, resolveCpuModule } from './vite-cpu-module.js';
 import { GL_QUERY, resolveGlModule, resolveQueryModule } from './vite-gl-module.js';
 
 export const LOAD_FORM = 'typeshade-load';
+export const LOAD_FORM_WITH_NAMES = 'typeshade-load-names';
 const LOAD_FORM_GL = 'typeshade-load-gl';
 
-type SecondModule = 'gl' | 'cpu' | 'load' | 'loadGl';
+type SecondModule = 'gl' | 'cpu' | 'load' | 'loadNames' | 'loadGl';
 
 const LOAD_QUERY = /[?&]typeshade-load(?:&|$)/;
+const LOAD_NAMES_QUERY = /[?&]typeshade-load-names(?:&|$)/;
 const LOAD_GL_QUERY = /[?&]typeshade-load-gl(?:&|$)/;
 
 const QUERIES: readonly (readonly [SecondModule, RegExp])[] = [
   ['gl', GL_QUERY],
   ['cpu', CPU_QUERY],
   ['load', LOAD_QUERY],
+  ['loadNames', LOAD_NAMES_QUERY],
   ['loadGl', LOAD_GL_QUERY],
 ];
 
@@ -46,6 +49,8 @@ export function secondModuleText(face: HostFace, module: SecondModule, path: str
       return face.cpu ?? 'export default () => ({});\n';
     case 'load':
       return face.load ?? `export { default } from ${JSON.stringify(`./${fileNameOf(path)}`)};\n`;
+    case 'loadNames':
+      return `export * from ${JSON.stringify(`./${fileNameOf(path)}`)};\nexport { default } from ${JSON.stringify(`./${fileNameOf(path)}?${LOAD_FORM}`)};\n`;
     case 'loadGl':
       return face.loadGl ?? 'export default undefined;\n';
   }

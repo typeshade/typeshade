@@ -1,14 +1,14 @@
 // Implements: Rule 11.10, Rule 11.11 (docs/language-design.md; traced in reqs/).
 import { isShaderModulePath } from './compiler/ts/host-face.js';
+import { LOAD_FORM, LOAD_FORM_WITH_NAMES } from './vite-second-modules.js';
 import { onlyLoaded, type Node } from './vite-load-form/uses.js';
 
-export const LOADS = '\0typeshade-load:';
 export const TAKES_LOAD_FORM = '\0typeshade-takes-load-form';
 
 const RUNTIME = /^runtime\.[cm]?[jt]s$/;
 const KEEPS_EVERY_FIELD = /\bmanifest\b/;
 
-interface Resolved {
+export interface Resolved {
   readonly id: string;
   readonly external?: unknown;
 }
@@ -28,12 +28,6 @@ export async function takesLoadForm(context: unknown, id: string): Promise<boole
   return taken != null && !taken.external;
 }
 
-interface Edit {
-  readonly start: number;
-  readonly end: number;
-  readonly text: string;
-}
-
 const sourceOf = (node: Node): string | undefined => {
   const value = (node['source'] as Node | null | undefined)?.['value'];
   return typeof value === 'string' ? value : undefined;
@@ -47,83 +41,64 @@ const importedName = (specifier: Node): unknown => {
 
 const localName = (specifier: Node): string => (specifier['local'] as Node)['name'] as string;
 
-function namedImport(specifier: Node): string {
-  const imported = importedName(specifier) as string;
-  const local = localName(specifier);
-  if (imported === local) return local;
-  const isString = (specifier['imported'] as Node).type === 'Literal';
-  return `${isString ? JSON.stringify(imported) : imported} as ${local}`;
-}
+const specifiersOf = (node: Node): readonly Node[] => (node['specifiers'] ?? []) as readonly Node[];
 
-function inPlaceOf(statement: string, text: string): string {
-  const lines = statement.split('\n');
-  return lines.length === 1
-    ? text.padEnd(statement.length)
-    : `${text}${'\n'.repeat(lines.length - 1)}${' '.repeat(lines.at(-1)!.length)}`;
-}
+const slashed = (path: string): string => path.replace(/\\/g, '/');
 
-function withoutDefault(code: string, node: Node, specifiers: readonly Node[]): Edit {
-  const named = specifiers.filter((s) => importedName(s) !== 'default');
-  const text =
-    named.length === 0
-      ? ''
-      : `import{${named.map(namedImport).join()}}from${JSON.stringify(sourceOf(node))};`;
-  return {
-    start: node.start,
-    end: node.end,
-    text: inPlaceOf(code.slice(node.start, node.end), text),
-  };
-}
+export type LoadedShaders = ReadonlyMap<string, string>;
 
-export async function withLoadForms(
+const NONE: LoadedShaders = new Map();
+
+export async function loadedShaders(
   context: LoadFormContext,
   ownPathOf: (path: string) => string | undefined,
   code: string,
   id: string,
-): Promise<string | undefined> {
-  if (!/\.shade\b/.test(code) || KEEPS_EVERY_FIELD.test(code)) return undefined;
+): Promise<LoadedShaders> {
+  if (!/\.shade\b/.test(code) || KEEPS_EVERY_FIELD.test(code)) return NONE;
   let program: Node;
   try {
     program = context.parse(code) as Node;
   } catch {
-    return undefined;
+    return NONE;
   }
-  const imports = (program['body'] as readonly Node[]).filter(
-    (n) => n.type === 'ImportDeclaration',
-  );
   const runtimes = new Set<string>();
-  const shaders = new Map<Node, string>();
-  for (const node of imports) {
-    const source = sourceOf(node)!;
+  const shaders = new Map<string, Node[]>();
+  for (const node of program['body'] as readonly Node[]) {
+    const source = sourceOf(node);
+    if (source === undefined) continue;
     const resolved = await context.resolve(source, id);
     if (resolved === null || resolved.external) continue;
-    const path = resolved.id.replace(/\\/g, '/');
+    const path = slashed(resolved.id);
     if (RUNTIME.test(ownPathOf(path) ?? '')) runtimes.add(source);
-    else if (isShaderModulePath(path) && (await takesLoadForm(context, path)))
-      shaders.set(node, path);
+    else if (isShaderModulePath(path)) shaders.set(path, [...(shaders.get(path) ?? []), node]);
   }
-  if (shaders.size === 0) return undefined;
+  if (shaders.size === 0) return NONE;
   const { direct, wholeSources } = onlyLoaded(program, runtimes);
-  const whole = new Set<string | undefined>();
+  const whole = new Set<string>();
   for (const source of wholeSources)
-    whole.add((await context.resolve(source, id))?.id.replace(/\\/g, '/'));
-  const edits: Edit[] = [];
-  const added: string[] = [];
-  for (const [node, path] of shaders) {
-    const specifiers = node['specifiers'] as readonly Node[];
-    const programs = specifiers.filter((s) => importedName(s) === 'default').map(localName);
-    const attributes = (node['attributes'] as readonly Node[] | undefined) ?? [];
-    if (programs.length === 0 || attributes.length > 0 || whole.has(path)) continue;
-    if (!programs.every(direct)) continue;
-    edits.push(withoutDefault(code, node, specifiers));
-    for (const name of programs) added.push(`import ${name} from ${JSON.stringify(LOADS + path)};`);
+    whole.add(slashed((await context.resolve(source, id))?.id ?? ''));
+  const loaded = new Map<string, string>();
+  for (const [path, nodes] of shaders) {
+    const names = nodes.flatMap(specifiersOf);
+    const programs = names.filter((s) => importedName(s) === 'default');
+    const plain = nodes.every((n) => ((n['attributes'] ?? []) as readonly Node[]).length === 0);
+    if (programs.length === 0 || !plain || whole.has(path)) continue;
+    if (!programs.every((s) => direct(localName(s))) || !(await takesLoadForm(context, path)))
+      continue;
+    const form = names.length === programs.length ? LOAD_FORM : LOAD_FORM_WITH_NAMES;
+    loaded.set(path, `${path}?${form}`);
   }
-  if (edits.length === 0) return undefined;
-  let out = '';
-  let at = 0;
-  for (const { start, end, text } of edits) {
-    out += code.slice(at, start) + text;
-    at = end;
-  }
-  return `${out}${code.slice(at)}\n${added.join('')}\n`;
+  return loaded;
+}
+
+export async function resolveLoaded(
+  context: LoadFormContext,
+  loaded: LoadedShaders,
+  source: string,
+  importer: string,
+): Promise<Resolved | null> {
+  const resolved = await context.resolve(source, importer);
+  const form = resolved?.external ? undefined : loaded.get(slashed(resolved?.id ?? ''));
+  return form === undefined ? resolved : { id: form };
 }

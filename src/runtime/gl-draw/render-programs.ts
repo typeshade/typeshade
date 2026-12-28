@@ -1,5 +1,5 @@
 import { pinOverrides, glslOverrideNames } from '../../core/gl-overrides.js';
-import type { GlTables } from '../../core/gl-tables.js';
+import { glTablesOf, type GlTables } from '../../core/gl-tables.js';
 import type { Layout } from '../../core/host-entry.js';
 import {
   glslNameOf,
@@ -37,7 +37,7 @@ export class GlRenderPrograms {
     this.#bindings = new Map(manifest.bindings.map((b) => [b.name, b]));
   }
 
-  render(state: RenderState, gl: GlTables = this.manifest.gl): Promise<RenderPipeline> {
+  render(state: RenderState): Promise<RenderPipeline> {
     const m = this.manifest;
     const vs = entryOf(m, state.vertex, 'vertex');
     const fs =
@@ -47,7 +47,7 @@ export class GlRenderPrograms {
     if (hit !== undefined) return hit;
     let built = this.#built.get(plan.gpuKey);
     if (built === undefined) {
-      built = this.#build(vs, fs, plan, gl);
+      built = this.#build(vs, fs, plan);
       this.#built.set(plan.gpuKey, built);
       built.catch(() => this.#built.delete(plan.gpuKey));
     }
@@ -71,24 +71,37 @@ export class GlRenderPrograms {
     return p;
   }
 
-  #build(vs: PackEntry, fs: PackEntry | undefined, plan: RenderPlan, gl: GlTables): Promise<Built> {
+  #build(vs: PackEntry, fs: PackEntry | undefined, plan: RenderPlan): Promise<Built> {
+    const gl = glTablesOf(this.manifest);
+    if (!(gl instanceof Promise)) return this.#compile(vs, fs, plan, gl);
+    gl.catch(() => undefined);
+    this.#checkPlan(vs, fs, plan);
+    const kept = { ...plan, targets: plan.targets.map(withOwnBlend) };
+    return gl.then((tables) => this.#compile(vs, fs, kept, tables));
+  }
+
+  #checkPlan(vs: PackEntry, fs: PackEntry | undefined, plan: RenderPlan): void {
+    checkTier(plan, vs, fs, this.d.rhi.caps.hasFeature('EXT_polygon_offset_clamp'));
+    checkState(plan, vs, fs);
+  }
+
+  #compile(
+    vs: PackEntry,
+    fs: PackEntry | undefined,
+    plan: RenderPlan,
+    gl: GlTables,
+  ): Promise<Built> {
     const m = this.manifest;
     const rhi = this.d.rhi;
     const v = stageOf(gl?.vertices?.[vs.name], vs);
     const f = fs === undefined ? undefined : stageOf(gl?.draws?.[fs.name], fs);
-    const prefix = `The render pipeline of "${(fs ?? vs).name}"${at(fs ?? vs)}`;
-    if (plan.multisample.count !== 1)
-      throw new TypeError(
-        `${prefix}: a multisampled target is not supported yet on the WebGL2 tier (Rule 10.5, Rule 11.11).`,
-      );
-    if (plan.depth !== undefined)
-      refuseBias(prefix, plan.depth, rhi.caps.hasFeature('EXT_polygon_offset_clamp'));
+    checkTier(plan, vs, fs, rhi.caps.hasFeature('EXT_polygon_offset_clamp'));
     const samplers: Record<string, string | null> = { ...v.samplers };
     for (const [texture, sampler] of Object.entries(f?.samplers ?? {})) {
       const previous = samplers[texture];
       if (previous != null && sampler !== null && previous !== sampler)
         throw new TypeError(
-          `${prefix}: it samples "${texture}" with "${previous}" and "${sampler}", and a texture with more than one sampler is not supported yet on the WebGL2 tier. Declare the texture twice, one binding per sampler.`,
+          `${prefixOf(vs, fs)}: it samples "${texture}" with "${previous}" and "${sampler}", and a texture with more than one sampler is not supported yet on the WebGL2 tier. Declare the texture twice, one binding per sampler.`,
         );
       samplers[texture] = previous ?? sampler;
     }
@@ -226,6 +239,29 @@ function stageOf<T>(p: T | { readonly none: string } | undefined, e: PackEntry):
       `"${e.name}"${at(e)} has no WebGL2 program: ${(p as { none: string }).none}.`,
     );
   return p as T;
+}
+
+const prefixOf = (vs: PackEntry, fs: PackEntry | undefined): string =>
+  `The render pipeline of "${(fs ?? vs).name}"${at(fs ?? vs)}`;
+
+function withOwnBlend(target: RenderPlan['targets'][number]): RenderPlan['targets'][number] {
+  const blend = target.blend as { color?: object; alpha?: object } | undefined;
+  if (blend === undefined) return target;
+  return { ...target, blend: { color: { ...blend.color }, alpha: { ...blend.alpha } } } as never;
+}
+
+function checkTier(
+  plan: RenderPlan,
+  vs: PackEntry,
+  fs: PackEntry | undefined,
+  clampExtension: boolean,
+): void {
+  const prefix = prefixOf(vs, fs);
+  if (plan.multisample.count !== 1)
+    throw new TypeError(
+      `${prefix}: a multisampled target is not supported yet on the WebGL2 tier (Rule 10.5, Rule 11.11).`,
+    );
+  if (plan.depth !== undefined) refuseBias(prefix, plan.depth, clampExtension);
 }
 
 const BIASED_FORMATS: readonly string[] = ['depth24plus', 'depth32float', 'depth24plus-stencil8'];

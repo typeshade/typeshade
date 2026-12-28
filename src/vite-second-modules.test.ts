@@ -1,6 +1,7 @@
 // Verifies: Rule 11.11 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
 import {
+  LOAD_FORM_WITH_NAMES,
   loadModules,
   resolveSecondModule,
   secondModuleOf,
@@ -27,6 +28,13 @@ describe('the second modules of a shader file', () => {
     const { loadModule, loadGlModule } = loadModules(PATH);
     expect(secondModuleOf(resolveSecondModule(loadModule!, PATH)!)).toBe('load');
     expect(secondModuleOf(resolveSecondModule(loadGlModule!, PATH)!)).toBe('loadGl');
+  });
+
+  it('gives the names of the file beside the load form', () => {
+    expect(secondModuleOf(`${PATH}?${LOAD_FORM_WITH_NAMES}`)).toBe('loadNames');
+    expect(secondModuleText(FACE, 'loadNames', PATH)).toBe(
+      'export * from "./a.shade.ts";\nexport { default } from "./a.shade.ts?typeshade-load";\n',
+    );
   });
 
   it('gives the whole manifest for the load form of a program with no GLSL', () => {

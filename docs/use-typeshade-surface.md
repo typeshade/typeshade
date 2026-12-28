@@ -10478,7 +10478,7 @@ const petals = await device.load(program).render({ vertex: 'petalVs', fragment: 
 ```
 
 When every file of a page is like this one, the page gets every field but the values of `gl` and
-`glsl`. The WebGL2 tier loads `gl` from another module of the same file, and a page on WebGPU never
+`glsl`, those of the two that the program has. The WebGL2 tier loads `gl` from another module of the same file, and a page on WebGPU never
 does. The two uses that count are the first argument of a member named `load`, and an element of
 `programs` in the object given to the `createDevice` of `typeshade/runtime`. A file that does
 anything else with the program, such as a read, a copy, a post or a table, gets every field, and
@@ -12232,8 +12232,12 @@ and a module's host import gives it as its default export (§64). It is plain JS
 writes it to disk, a worker posts it and a cache stores it unchanged.
 
 One production build differs (change 0223, §64). When each file of the page that imports the program
-only loads it, the page does not hold `gl` and `glsl`. A read of either is a `TypeError`, and so is
-what reads every field: `JSON.stringify`, `{ ...program }`, `Object.entries` and `structuredClone`.
+only loads it, the page does not hold the values of `gl` and `glsl`. A read of each of the two
+fields that the program has is a `TypeError`, and so is what reads every field: `JSON.stringify`,
+`{ ...program }`, `Object.entries` and `structuredClone`. A program without `glsl` has no such field,
+and its read is `undefined` as before.
+The loaded program holds the manifest too, so a walk through every field of `device.load(program)`,
+such as a deep watcher or a deep comparison, reaches it.
 
 ```
 "gl" of flower.shade.ts is not in this page: each file that imports the program only loads it. To keep it, write the word "manifest" in the code of such a file, for example in a list of strings.
@@ -12246,7 +12250,9 @@ Once a file that needs every field has run its import, each of these works, on t
 `vite dev`, a server build, a build with Rolldown (Vite 8), a build without the plugin or whose
 bundler does not take the plugin of its `options` hook, a worker whose `worker.plugins` leaves the
 plugin out, a Vite config that is bundled with the plugin inside, a library build that keeps
-`typeshade` external and a build that writes one file (`inlineDynamicImports`) hold every field.
+`typeshade` external, a build by Rollup without Vite, a page with a second copy of the package, and
+a build that writes one file hold every field. `inlineDynamicImports` writes one file, and so does a
+worker in the format `iife`, which is Vite's default (`worker.format`).
 
 ```ts
 import { compile, packModule } from 'typeshade';
