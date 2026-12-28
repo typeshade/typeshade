@@ -192,6 +192,28 @@ export function refuseReplacedWork(call: Call, fn: Fn): void {
   if (fate.endsWith('replaced')) refuseLostObject(call, fn, writesBefore);
 }
 
+export function refuseReplacedTarget(
+  { target, expr, span }: Extract<Stmt, { s: 'assign' | 'assignOp' }>,
+  fn: Fn,
+): void {
+  const waiting = waitingStatements(fn);
+  if (waiting.size === 0) return;
+  const indexes: Expr[] = [];
+  let isReplaced = false;
+  for (let at = target; at.op === 'index' || at.op === 'member'; at = at.base) {
+    if (at.op === 'index') indexes.unshift(at.idx);
+    const fate = fn.objects.fateOf(at.base, [...indexes, expr], fn.self, waiting);
+    if (fate.endsWith('replaced')) isReplaced = true;
+  }
+  if (!isReplaced) return;
+  const message =
+    'This statement writes into an object, and a function that it runs may put another one in its ' +
+    'place. TypeScript writes into the object from before, which is not supported yet.';
+  fn.diagnostics.push(
+    diagnosticAtSpan(fn.sourceFile, span, undefined, message, TS_CODES.UNSUPPORTED),
+  );
+}
+
 export function walkedList(loop: Stmt, body: readonly Stmt[], fn: Fn): Expr | undefined {
   const list = listWalkedBy(loop);
   if (list === undefined || !isPlace(list)) return undefined;

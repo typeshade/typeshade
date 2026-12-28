@@ -11,6 +11,7 @@ import {
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { eachExpr } from '../../../core/ir/visit.js';
+import { afterTheArguments } from '../sequence/moved.js';
 import { peek } from './peek.js';
 import { TS_CODES } from '../codes.js';
 import type { LoweringScope } from '../context.js';
@@ -159,7 +160,7 @@ export function valueOrDefault(value: Expr, at: Filling): Expr | null | undefine
     ifFalse: d,
   });
   const read = defaultInScope(at.decl, at.index, at.scope)!;
-  if (isIdentifier(at.arg)) return picked(value, read);
+  if (isIdentifier(at.arg)) return afterTheArguments(picked(value, read));
   if (refuseEarlyRead(at, fallback)) return null;
   if (readsOnce(value)) return picked(value, read);
   if (holdsOp(fallback, CALL_OPS)) {

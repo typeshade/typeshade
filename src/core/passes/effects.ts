@@ -28,6 +28,8 @@ const SYNC_INTRINSICS: ReadonlySet<string> = new Set<string>([
 
 export const SYNC_WRITE = '<workgroup sync>';
 
+export const ATOMIC_READ = '<atomic read>';
+
 export const DISCARD_EFFECT = '<discard>';
 
 export type FnWrites = ReadonlyMap<string, ReadonlySet<string>> & {
@@ -93,6 +95,8 @@ function directWrites(
           eachExpr(e, (x) => {
             const root = atomicWriteRoot(x);
             if (root !== undefined) write(root);
+            if (x.op === 'call' && x.declRef === undefined && x.fn === 'atomicLoad')
+              out.outside.add(ATOMIC_READ);
             if (x.op === 'call' && x.declRef === undefined && SYNC_INTRINSICS.has(x.fn))
               out.outside.add(SYNC_WRITE);
           });

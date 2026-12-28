@@ -4,17 +4,21 @@ import { indicesOf, KernelAccess, meet, noAccesses, placeOf, readParts } from '.
 
 type Call = Expr & { op: 'call' };
 
-export function movesPastItsOperands(st: Stmt, loops: (e: Expr) => FuncDecl | undefined): Call[] {
+export interface LoopOrder {
+  readonly refused: readonly Call[];
+  readonly waits: boolean;
+}
+
+export function orderOfLoops(st: Stmt, loops: (e: Expr) => FuncDecl | undefined): LoopOrder {
   const out: Call[] = [];
+  let waits = false;
   const access = new KernelAccess();
   let staying = noAccesses();
   const moves = (e: Call, conditional: boolean): boolean => {
     const { reads, writes } = access.of(e);
-    return (
-      (conditional && writes.length > 0) ||
-      meet(staying.reads, writes) ||
-      meet(staying.writes, [...reads, ...writes])
-    );
+    const passes = meet(staying.reads, writes) || meet(staying.writes, [...reads, ...writes]);
+    if (writes.length > 0 || passes) waits = true;
+    return conditional && (writes.length > 0 || passes);
   };
   const visit = (e: Expr, conditional: boolean): void => {
     if (e.op === 'call' && loops(e) !== undefined) {
@@ -57,5 +61,5 @@ export function movesPastItsOperands(st: Stmt, loops: (e: Expr) => FuncDecl | un
       (e) => visit(e, false),
       () => {},
     );
-  return out;
+  return { refused: out, waits };
 }

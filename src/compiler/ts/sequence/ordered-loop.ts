@@ -1,6 +1,6 @@
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { cloneIr } from '../context.js';
-import { countingLoop, withStep } from './step-in-body.js';
+import { countingLoop, withStep } from '../../../core/passes/hoist-in-place/step-in-body.js';
 import { choosesLateCall } from './late-step.js';
 import { refuseHostInUpdate, testedInOrder } from './loop-condition.js';
 import { bind, fresh } from './names.js';

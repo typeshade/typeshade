@@ -64,8 +64,10 @@ export function lowerVoidArrowBody(
       expr.operatorToken.kind >= SyntaxKind.FirstAssignment &&
       expr.operatorToken.kind <= SyntaxKind.LastAssignment);
   if (!statement) {
-    lowerExpression(expr, sourceFile, scope, diagnostics);
-    return [];
+    const value = lowerExpression(expr, sourceFile, scope, diagnostics);
+    return value === undefined || !scope.runsCode(value)
+      ? []
+      : [{ s: 'let', name: scope.defineTemp('_unused', value.type), expr: value }];
   }
   const out: Stmt[] = [];
   if (isCallExpression(expr) && expr.expression.kind !== SyntaxKind.SuperKeyword) {

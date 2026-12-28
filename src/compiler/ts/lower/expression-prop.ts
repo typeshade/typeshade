@@ -1,4 +1,5 @@
 import { abstractTreeOf, markCarriedRead } from '../abstract-const.js';
+import { runningFirst } from '../sequence/moved.js';
 import { markOverriddenStatic } from '../abstract-const/overridden-static.js';
 import { readConstant } from './module-read.js';
 import { markInferredRead } from '../use-inference.js';
@@ -234,9 +235,10 @@ function lowerPropertyAccessOf(
   const rec = recordOf(base.type);
   if (rec !== undefined) return recordMember(node, base, rec, prop, sourceFile, diagnostics);
   if (prop === 'length' && base.type.kind === 'array') {
-    return (
-      readFixedLength(base.type, scope) ?? arrayLengthOf(base, node, sourceFile, scope, diagnostics)
-    );
+    const fixed = readFixedLength(base.type, scope);
+    if (fixed === undefined) return arrayLengthOf(base, node, sourceFile, scope, diagnostics);
+    if (!scope.runsCode(base) || !scope.canHoist()) return fixed;
+    return runningFirst({ ...fixed }, [scope.hoistTemp('_of', base, node.expression)]);
   }
   if (JS_ARRAY_METHODS.has(prop) && base.type.kind === 'array') {
     pushDiag(

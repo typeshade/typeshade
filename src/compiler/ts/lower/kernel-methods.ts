@@ -4,9 +4,9 @@ import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { inScope, type InlinedScope } from '../../../core/ir/scoped-names.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
-import { withRenamedTemps } from '../sequence/moved.js';
+import { inOneUnit, movedInto, unitOf, withRenamedTemps } from '../sequence/moved.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
-import { movesPastItsOperands } from './kernel-order.js';
+import { orderOfLoops } from './kernel-order.js';
 import { InlinedCallee, renameInlined, type Inlining } from './kernel-scoped-names.js';
 
 const WRITTEN_IN = new WeakSet<FuncDecl>();
@@ -140,21 +140,32 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
   }
 
   const before: Stmt[] = [];
-  const moved = callsIn(s, callbacks) ? movesPastItsOperands(s, (x) => inlined(x, callbacks)) : [];
-  for (const e of moved) c.gaps.push({ fn: e.fn, why: 'order', at: e.span });
+  const order = callsIn(s, callbacks) ? orderOfLoops(s, (x) => inlined(x, callbacks)) : undefined;
+  const waits = order !== undefined && (order.waits || unitOf(st) !== undefined);
+  for (const e of order?.refused ?? []) c.gaps.push({ fn: e.fn, why: 'order', at: e.span });
   const rewrite = (e: Expr): Expr => {
     const x = mapChildren(e, rewrite);
     const fn = inlined(x, callbacks);
     if (fn === undefined) return x;
     const w = written(x as Expr & { op: 'call' }, fn, callbacks, c);
     if (w === undefined) return x;
-    before.push(...w.before);
-    if (w.result === undefined) return VOID;
-    return w.result;
+    if (w.result === undefined || !waits) {
+      before.push(...w.before);
+      return w.result ?? VOID;
+    }
+    const name = c.fresh('_m');
+    const target: Expr = { op: 'varref', type: w.result.type, name };
+    const run: Stmt[] = [
+      { s: 'var', name, type: target.type },
+      ...w.before,
+      { s: 'assign', target, expr: w.result },
+    ];
+    before.push(...run.map((b) => movedInto(name, b)));
+    return target;
   };
   const shallow = mapStmtExpr(s, rewrite, (b) => b);
   if (shallow.s === 'call' && shallow.expr === VOID) return before;
-  return [...before, shallow];
+  return waits ? inOneUnit(st, before, shallow) : [...before, shallow];
 }
 
 const VOID: Expr = { op: 'lit', type: { kind: 'void' }, value: 0 } as unknown as Expr;

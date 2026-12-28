@@ -11,6 +11,7 @@ const LIVE = '__readAtCall';
 const ABSENT = '__absentReceiver';
 const CHOICE = '__onReceiver';
 const WALKS = '__walks';
+const RUNS_LATE = '__runsLate';
 const WORKS_ON = '__worksOn';
 
 interface Marks {
@@ -21,6 +22,7 @@ interface Marks {
   [LIVE]?: true;
   [ABSENT]?: Expr;
   [CHOICE]?: true;
+  [RUNS_LATE]?: true;
   [WALKS]?: true;
   [WORKS_ON]?: Expr;
   [COPIED]?: true;
@@ -47,6 +49,13 @@ export function listWalkedBy(s: Stmt): Expr | undefined {
   const read = first?.s === 'let' ? first.expr : first?.s === 'var' ? first.init : undefined;
   return read?.op === 'index' ? read.base : undefined;
 }
+export const isLateDefault = (e: Expr): boolean => marks(e)[RUNS_LATE] === true;
+
+export function afterTheArguments(e: Expr): Expr {
+  marks(e)[RUNS_LATE] = true;
+  return e;
+}
+
 export const objectWorkedOn = (e: Expr): Expr | undefined => marks(e)[WORKS_ON];
 
 export function walking<S extends Stmt>(loop: S): S {
@@ -65,6 +74,13 @@ export function asOneUnit(moved: readonly Stmt[], owners: readonly Stmt[]): Stmt
   const all = [...moved, ...owners];
   const first = moved.map(movedTempOf).find((name) => name !== undefined);
   if (first !== undefined) for (const s of all) marks(s)[UNIT] ??= first;
+  return all;
+}
+
+export function inOneUnit(owner: Stmt, moved: readonly Stmt[], rewritten: Stmt): Stmt[] {
+  const unit = unitOf(owner) ?? moved.map(movedTempOf).find((name) => name !== undefined);
+  const all = [...moved, rewritten];
+  if (unit !== undefined) for (const s of all) marks(s)[UNIT] = unit;
   return all;
 }
 
@@ -168,6 +184,7 @@ export function stripMoved(funcs: readonly FuncDecl[]): void {
       LIVE,
       ABSENT,
       CHOICE,
+      RUNS_LATE,
       WALKS,
       WORKS_ON,
       COPIED,
