@@ -14,10 +14,11 @@ import {
 } from '../../optional.js';
 import { underAssertions } from '../../narrowing/absent-sources.js';
 import { isAskedByAChoice, isHandedToAnotherPlace, mayTakeAbsent } from './asks.js';
+import { takenAlone } from './taken-alone.js';
 import { optionalBindingOf, rawRead, skipParens } from './bindings.js';
 
 export function readKeptLocal(id: Identifier, b: Binding, scope: LoweringScope): Expr {
-  const value = valueOf(rawRead(b), optionalInner(b.type)!);
+  const value = takenAlone(valueOf(rawRead(b), optionalInner(b.type)!), id);
   return givesItsStateAway(id, scope) ? withoutItsState(value) : value;
 }
 
@@ -54,7 +55,7 @@ export function valueAlone(
 ): Expr | undefined {
   const b = optionalBindingOf(local, scope);
   if (b !== undefined && keepsAbsent(b))
-    return withoutItsState(valueOf(rawRead(b), optionalInner(b.type)!));
+    return takenAlone(withoutItsState(valueOf(rawRead(b), optionalInner(b.type)!)), local);
   const isPlain = (read: Expr | undefined): boolean => read !== undefined && !isOptional(read.type);
   const read = scope.keepingIf(() => scope.lower.expression(local, sourceFile, scope, []), isPlain);
   return isPlain(read) ? read : undefined;
