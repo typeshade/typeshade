@@ -1,6 +1,7 @@
 import type { CpuValue } from './cpu-runtime.js';
 import { cloneValue } from './cpu-runtime.js';
 import { listed } from './host-refusal.js';
+import { nameTable } from './name-table.js';
 import { authoredOf } from './host-spelling.js';
 import { eachExpr } from './ir/visit.js';
 import { noHostValue } from './host-value-error.js';
@@ -220,13 +221,15 @@ export function guardEntries<F extends (...args: never[]) => unknown>(
   host: HostRun | undefined,
 ): Record<string, F> {
   if (host === undefined) return fns;
-  return Object.fromEntries(
-    Object.entries(fns).map(([name, run]) => [
-      name,
-      ((...args: never[]) => {
-        host.check(name);
-        return run(...args);
-      }) as F,
-    ]),
+  return nameTable(
+    Object.fromEntries(
+      Object.entries(fns).map(([name, run]) => [
+        name,
+        ((...args: never[]) => {
+          host.check(name);
+          return run(...args);
+        }) as F,
+      ]),
+    ),
   );
 }

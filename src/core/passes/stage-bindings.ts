@@ -61,8 +61,10 @@ export function reachFrom(m: ModuleDecl, entries: readonly FuncDecl[]): EntryRea
 
   const bindings = new Set<string>();
   for (const b of m.bindings) if (refs.vars.has(b.name)) bindings.add(b.name);
-  for (const call of refs.calls)
-    for (const bound of INTRINSIC_BINDING_REFS[call] ?? []) bindings.add(bound);
+  for (const call of refs.calls) {
+    if (!Object.hasOwn(INTRINSIC_BINDING_REFS, call)) continue;
+    for (const bound of INTRINSIC_BINDING_REFS[call]!) bindings.add(bound);
+  }
 
   return { fns, bindings, refs };
 }
