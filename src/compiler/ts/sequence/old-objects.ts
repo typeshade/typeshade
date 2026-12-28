@@ -4,6 +4,7 @@ import { TS_CODES } from '../codes.js';
 import { diagnosticAtSpan } from '../diagnostic.js';
 import { isReference, objectBefore, runsAny, type Child } from './arguments.js';
 import { listWalkedBy } from './moved.js';
+import { partsBeforeATurn, readsName } from './leaving-parts.js';
 import { bind } from './names.js';
 import { waitingStatements } from './pending.js';
 import { isPlace, type Fn } from './writes.js';
@@ -61,7 +62,9 @@ export function overTheOldList(loop: For, out: Stmt[], fn: Fn): For {
   const read = readOfElement(loop);
   const list = read?.base ?? walked;
   if (!isPlace(list)) return loop;
-  const fate = fn.objects.fateOf(list, [], fn.self, waitingStatements(fn), false, loop.body);
+  const namesElement = read === undefined;
+  const again = partsBeforeATurn(loop, (last) => namesElement && readsLate(last, loop, list, fn));
+  const fate = fn.objects.fateOf(list, [], fn.self, waitingStatements(fn), false, again);
   if (!fate.endsWith('replaced')) return loop;
   const [first, ...rest] = loop.body;
   if (fate === 'changed and replaced' || read === undefined || first === undefined) {
@@ -77,6 +80,14 @@ export function overTheOldList(loop: For, out: Stmt[], fn: Fn): For {
   const kept = bind(list, out, fn);
   const element = (e: Expr): Expr => (e.op === 'index' ? { ...e, base: kept } : e);
   return { ...loop, body: [mapStmtExpr(first, element), ...rest] };
+}
+
+function readsLate(leaving: readonly Stmt[], loop: For, list: Expr, fn: Fn): boolean {
+  const counter = loop.init.s === 'var' ? loop.init.name : '';
+  const first = leaving.findIndex((s) =>
+    fn.objects.fateOf(list, [], fn.self, waitingStatements(fn), false, [s]).endsWith('replaced'),
+  );
+  return first >= 0 && leaving.slice(first).some((s) => readsName(s, counter));
 }
 
 function readOfElement(loop: For): Index | undefined {

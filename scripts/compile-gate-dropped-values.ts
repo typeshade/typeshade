@@ -31,6 +31,13 @@ export const DROPPED_VALUE_SOURCES: readonly {
     source: program('declare const us: uniform<array<O, 2>>;', 'a.n += f32(us[at()].ys.length);'),
   },
   {
+    id: 'dropped-value/the length of an element with atomics',
+    source: program(
+      'declare const cs: storage<array<array<atomic<u32>, 4>, 2>, "read_write">;',
+      'a.n += f32(cs[at()].length);',
+    ),
+  },
+  {
     id: 'dropped-value/the length of a storage element',
     source: program('declare const os: storage<O[]>;', 'a.n += f32(os[at()].ys.length);'),
   },
