@@ -14,7 +14,7 @@ import {
   isTypeParameterDeclaration,
 } from 'typescript/ast/is';
 import { RETIRED_VAR_WRAPPER, isLibraryTypeName, LIBRARY_TYPE_NAMES } from '../type-map.js';
-import { isModule, lexicalTypeNames, unreadBuiltinDeclarations } from './builtin-declarations.js';
+import { isModule } from './builtin-declarations.js';
 
 const READ_AS_FILES: ReadonlySet<string> = new Set([...LIBRARY_TYPE_NAMES, 'extern', 'ptr']);
 const STANDARD_TYPES = ['Array', 'ReadonlyArray', 'Map', 'Set', 'Record'];
@@ -50,14 +50,8 @@ export function hidingDeclarations(sourceFile: SourceFile): readonly Identifier[
   return out;
 }
 
-export const readHidingDeclarations = (sourceFile: SourceFile): readonly Identifier[] => {
-  const hiding = hidingDeclarations(sourceFile);
-  if (hiding.length === 0) return hiding;
-  return unreadBuiltinDeclarations(sourceFile, lexicalTypeNames()).length > 0 ? [] : hiding;
-};
-
 export function hiddenLibraryTypes(sourceFile: SourceFile): ReadonlySet<string> {
-  const hidden = new Set(readHidingDeclarations(sourceFile).map((name) => name.text));
+  const hidden = new Set(hidingDeclarations(sourceFile).map((name) => name.text));
   const visit = (node: Node): void => {
     const imports =
       isImportSpecifier(node) || isImportClause(node) || isImportEqualsDeclaration(node);

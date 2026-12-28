@@ -217,10 +217,25 @@ type Point = Camera;
 The alias resolves wherever a type may stand: a parameter, a return, a class field, a local
 annotation, a module const, and the argument of `uniform<...>` or `storage<...>`. A chain
 resolves through, and a cycle (`type A = B; type B = A`) is TS8002 naming the chain rather
-than a recursion. In a module (a file with an `import` or an `export`), a declaration of a builtin
-type name that the compiler would read as the builtin is refused as not supported yet, on the
-name (`TS8099`, change 0217): `export type vec3 = f32` is refused, and `type vec3 = vec3f` is
-taken. A file with neither shares one scope with the ambient library, so `type vec3 = f32`,
+than a recursion. In a module (a file with an `import` or an `export`), a type that the file
+declares hides the builtin type of its name, as TypeScript reads it (Rule 4.2, change 0217):
+
+```ts
+"use typeshade";
+export interface vec3 {
+  q: f32;
+}
+export function f(v: vec3, w: vec3f): f32 {
+  const a = vec3(1.) * w;
+  return v.q + a.x;
+}
+```
+
+`v` is the file's struct. `vec3f` is still the vector, and so is the value `vec3(1.)`, since a type
+and a value are two spaces. `const a: vec3 = vec3(1.)` is refused: `Type mismatch: cannot let/const
+a vec3 and builtin vec3. Types must match.` The declaration holds in its own file, so an importer
+that does not import it keeps the builtin, and `import { vec3 as V }` gives it another name.
+A file with neither shares one scope with the ambient library, so `type vec3 = f32`,
 `type array = f32` and `type vec3 = vec3f` are refused (`TS8023`, §28). A generic alias has no one target type and keeps its refusal;
 generics are roadmap 0.3 item T9.
 
@@ -746,7 +761,7 @@ Do not start Execution Graph or class methods before 2–4 are green. (Class met
 | A write to an element, a field or a component whose own statement calls a function that replaces the object that holds it (`ga[1] = f()` where `f` does `ga = […]`, `s.a[1] = s.renew()`, `v.y += f()`) | `TS8099`, one sentence that names the place (`A place` where a loop header writes two such places and both writes may run code): `"ga[1]" is written here, and a call in this statement may replace the object that holds it. TypeScript writes into the object from before the call, which is not supported yet.` For a vector or a matrix the sentence ends `… TypeScript writes into the vector from before the call, and WGSL into the new one.` "May" stands for an index that the compiler does not know: `ls[i].a[1] = f()` where `f` replaces `ls[j]`. A call that writes elements or fields in place is taken (Rule 7.9, #2693) |
 | A name the file does not declare: a value, a callee, a type, a field, a member, an assignment target, an attribute, a `@builtin` id, an `enable` extension, an import | `TS8022`, `TS8004`, `TS8002` and the rest, on the name, with the remedy in one order (Rule 12.1): TypeShade's spelling of a GLSL or HLSL name (`lerp` is `mix`), else the name of the same kind it is spelled like (`Did you mean "clamp"?`), else the declaration it needs. `window`, `Date` and `fetch` are such names, once, where they are used, in a body a call lowers or not; a type nothing declares is `TS8002` wherever it is written, a claim, a type argument (`B<vec3<Foo>>` included), an alias, an `implements` clause and the base a class or an interface extends included. A type the library declares for TypeScript's own use (`Number`, `Object`) read or called is said to be one, and `Math`, `console` and `Symbol` to be what they are. A name the file declares is the file's, whatever it spells, `class Mat` and `interface Pick` included (§28), except `eval` and `arguments`, which strict mode lets no variable, parameter or function bind (`TS8068`) |
 | In a file with no `import` or `export`, a declaration of a type name of the library (§28) | `TS8023`, once, on the name, in the compiler and in the editor (change 0217) |
-| In a module (a file with an `import` or an `export`), a declaration of a builtin type name that the compiler does not read as the file's: an `interface`, a `class`, a `type` or an `enum` named as a scalar, a vector, a matrix, a sampler or a depth texture (an alias of that same type is taken); a generic `class` of `vec2`, `vec3`, `vec4`, a sampler or a depth texture; a generic alias of any builtin type name; a declaration or a type parameter named `builtin` or `location`. In any file, a class in a namespace under such a name | `TS8099`, once for each declaration, on the name, in the compiler and in the editor, and in an imported file on that file (change 0217): `A declaration of the builtin type name "vec3" is not supported yet. Give it another name.` A bare `array`, `atomic`, `uniform`, `storage`, `texture_2d`, `Map` and the like is the file's, as is a generic class named as a scalar or a matrix, and a type imported under a builtin name. A generic interface and a `declare enum` keep their own refusals (`TS8010`, `TS8014`). TypeScript reads the file's declaration, so the editor can add its own errors anywhere in the program |
+| In a module (a file with an `import` or an `export`), a type argument on a declaration of a builtin type name that takes none: `vec3<f32>` beside `interface vec3`, `array<f32, 4>` beside `interface array` (§2) | `TS8002`, `Type arguments are not supported yet (got "vec3<...>").` The editor adds TypeScript's TS2315, as it does for `Foo<f32>` (change 0217) |
 | A math builtin called with arguments its signature does not take | `TS8036`. Two shapes that had to agree (`dot(vec3, vec2)`, `clamp(v, 0., 1.)` on a vector), an element kind the builtin has no form for (`sin` on an integer vector), a scalar where a vector is due (`normalize(s)`, `cross` on a `vec2`), `mix`'s factor, `refract`'s eta, `ldexp`'s exponent or a bit offset of the wrong shape, or `transpose` on a non-matrix; the fix is named (§10) |
 | `new` on anything but a class the file declares | `TS8035`, once for the file, naming what the target is and what to write: a WGSL constructor or a function is called without `new`, a WGSL type with no constructor (`sampler`, a texture) and a type the library declares for TypeScript (`Array`) are types, `Symbol` is the library's own, an enum's values are its members, a mixin applied to a class is built through a class that extends it, and an interface, a type alias, a namespace, a type parameter, a value and an `abstract` class are no class to build. A target nothing declares, and a member the object before it does not have, is `TS8022` (§26) |
 | A local read before it is assigned on every path | `TS8075`, by TypeScript's TS2454 rule, which the editor shows in TypeScript's place: `"s" is read here before it is assigned on every path. Assign it before this read, or declare it with a value (Rule 7.6).` No parameter qualifier assigns a variable now (change 0142, §70) |
@@ -5566,8 +5581,7 @@ where a value is (`Number(x)` is "a type, not a value", with `f32(x)`, `i32(x)` 
 write); `Math` and `console` read as a value are objects of functions; and `Symbol`, which
 TypeScript's `for…of` reads an iterator through, is no value a shader has. A name the file
 imports is another file's. A name the file declares is the file's, whatever it spells, ahead of
-the library's (except a declaration that §2 refuses, and a library type name in a file with no
-`import` or `export`, below): an `enum Status { Error }`, a `window` parameter, a `class Date`, a local function
+the library's (except a library type name in a file with no `import` or `export`, below): an `enum Status { Error }`, a `window` parameter, a `class Date`, a local function
 `self`, a `class Mat` or `class String`, an `interface Pick`. Two spellings are the exception,
 `eval` and `arguments`: ECMAScript's strict mode, which every `"use typeshade"` file is in, lets
 no declaration bind them, so a variable, a parameter or a function of either name is `TS8068`,
@@ -5618,10 +5632,10 @@ interface that is taken declares no struct, unless the file names it in an `exte
 `implements` clause. A `class` of `Console`, `MathObject` or
 `SymbolConstructor` is refused, since the library's type is no struct. The sentences are
 `"f32" is a type of the library, and a file with no "import" or "export" shares its names. Give
-this declaration another name.`, `"vec3" is a type of the library, and a file with no "import"
+this declaration another name, or write "export {};" to make this file a module of its own.`, `"vec3" is a type of the library, and a file with no "import"
 or "export" adds this interface to it. "vec3" has no member "extra". Give the interface another
-name.` and `"Console" is a type of the library, and a file with no "import" or "export" merges
-this class into it. The library's "Console" is not a struct. Give the class another name.` Each
+name, or write "export {};" to make this file a module of its own.` and `"Console" is a type of the library, and a file with no "import" or "export" merges
+this class into it. The library's "Console" is not a struct. Give the class another name, or write "export {};" to make this file a module of its own.` Each
 declaration is reported once, on its name. The compiler's reports about its uses stay, such as
 `TS8035` for `new` of an alias. In the statements that reach the name, the editor adds no
 semantic error of TypeScript, except for a name or a module that is not found.
