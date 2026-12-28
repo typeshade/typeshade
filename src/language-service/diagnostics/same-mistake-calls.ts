@@ -27,6 +27,11 @@ export const CALL_MISTAKES: readonly SameMistake[] = [
     reason: 'A required parameter after an optional one (change 0093).',
   },
   {
+    typescript: 2348,
+    typeshade: new Set(['TS8004']),
+    reason: 'A call of a class, which is built with `new` (`Pos(1.)`).',
+  },
+  {
     typescript: 2349,
     typeshade: new Set(['TS8004']),
     reason: 'A call of a name that is not a function (`discard()`).',

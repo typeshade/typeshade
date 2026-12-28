@@ -4,7 +4,6 @@ import { isTypedU32 } from './expression-call/args.js';
 import { refuseTwoReadings, twoReadingsOf, besideI32Readings } from '../abstract-const.js';
 import type { CallExpression, Node, SourceFile } from 'typescript/ast';
 import {
-  isFunctionExpression,
   isIdentifier,
   isNoSubstitutionTemplateLiteral,
   isPropertyAccessExpression,
@@ -60,6 +59,7 @@ import { captureArguments } from './local-functions/captures.js';
 import { declaresFunction } from './local-functions/model.js';
 import { declarationOf, functionAround, variableRead } from './closures.js';
 import { refuseUnknownFunction } from './expression-call/unknown-function.js';
+import { declaresNoFunction } from './expression-call/not-a-function.js';
 import { TS_CODES } from '../codes.js';
 import { unknownNameSentence } from '../unknown-names.js';
 import { checkMathArgs } from './math-args.js';
@@ -378,7 +378,7 @@ export function lowerCall(
       if (leading === undefined) return undefined;
       return lowerUserCall(node, local, sourceFile, scope, diagnostics, { leading, shown: name });
     }
-    if (declared !== undefined && isFunctionExpression(declared)) {
+    if (declaresNoFunction(declared, name)) {
       refuseUnknownFunction(node, callee, sourceFile, scope, diagnostics);
       return undefined;
     }

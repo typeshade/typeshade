@@ -5600,6 +5600,12 @@ sentence says what the name is and the value it offers, once, where TypeScript's
 `"TAU" is a class, not a value. Build one with "new TAU(...)".`, and `TS8099` for the function.
 Any enum, namespace, class or type the file declares is told the same (`"I" is a type, not a
 value.`); each said `Unknown identifier` of a name the file declares.
+A call of one says the same as `TS8004`, at the callee: `Pos(1.)` of a class, `E()` of an enum,
+`N()` of a namespace. A class, an enum or a namespace that takes a builtin function's name hides
+the builtin, as TypeScript reads it: beside a `class sin`, `sin(x)` is
+`TS8004 "sin" is a class, not a value. Build one with "new sin(...)".`, and `Math.sin(x)` is still
+the builtin. An interface or a type alias hides no value, so beside an `interface vec3` the call
+`vec3(1.)` still builds the library's vector.
 
 A file with no `import` or `export` shares one scope with the ambient library, as TypeScript
 reads it (Rule 4.2, change 0217). There a declaration of a type name of the library collides with

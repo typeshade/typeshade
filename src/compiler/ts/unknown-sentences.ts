@@ -39,6 +39,8 @@ export const calleeScopes = (callee: Node): NameScopes => [
 ];
 
 export function unknownFunctionSentence(callee: Identifier): string {
+  const what = notAValueSentence(callee, callee.getSourceFile());
+  if (typeof what === 'string') return what;
   if (callee.text === 'discard') {
     return `"discard" is a statement, not a function. Write it without the parentheses: "discard;".`;
   }

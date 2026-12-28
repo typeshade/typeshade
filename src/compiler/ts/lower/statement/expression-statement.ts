@@ -21,6 +21,8 @@ import type { LoweringScope } from '../../context.js';
 import { lowerBarrierStatement } from '../barriers.js';
 import { lowerMutatingCall } from '../class-methods/mutating.js';
 import { lowerChainPrelude } from '../chains.js';
+import { declaresNoFunction } from '../expression-call/not-a-function.js';
+import { variableRead } from '../closures.js';
 import { isBarrierIntrinsic } from '../../../../core/intrinsics.js';
 import { recordLoweredExpression } from '../../symbols.js';
 import { lowerNullishAssign } from '../optional-values/nullish.js';
@@ -93,7 +95,8 @@ export function lowerExpressionAsStatement(
     if (
       isIdentifier(expr.expression) &&
       isBarrierIntrinsic(expr.expression.text) &&
-      scope.resolveCallee(expr.expression.text) === undefined
+      scope.resolveCallee(expr.expression.text) === undefined &&
+      !declaresNoFunction(variableRead(expr.expression), expr.expression.text)
     ) {
       const barrier = lowerBarrierStatement(
         expr.expression.text,
