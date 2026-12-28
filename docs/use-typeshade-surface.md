@@ -5610,8 +5610,8 @@ the builtin. An interface or a type alias hides no value, so beside an `interfac
 
 A constant, a variable or a parameter that holds a value hides a function of its name too, the
 library's or the file's own: after `const sin = 2.;`, `sin(x)` is `TS8004 "sin" holds a value here,
-not a function, so it cannot be called. Give the value another name to call the builtin "sin".` One
-that holds a function is called.
+not a function, so it cannot be called. Give the value another name to call the "sin" that it
+hides.` One that holds a function is called.
 
 A call of a class, an enum, a namespace or a value in a generic function that nothing calls, and a
 call `N.C()` of a class `C` of a namespace, do not say these sentences yet.

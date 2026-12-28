@@ -9,6 +9,7 @@ import { compile } from './compile.js';
 import { typeKey } from '../../core/ir/types.js';
 import { TS_CODES } from './codes.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
+import { bothRefuse } from '../../testing/both-halves.js';
 import { localNumericInference } from './local-numeric-inference.js';
 
 const single = `"use typeshade";
@@ -114,12 +115,13 @@ describe('integer locals constrained by declared contexts', () => {
     const source = `"use typeshade"; function g(n:i32):i32; function g(n:f32):f32; function g(n:f32):f32 {return n;} export function run():f32 {let n=1; return g(n);}`;
     expect(localType(source, 'n')).toBe('f32');
   });
-  it('reads the call the lowering resolves, as a written argument is read', () => {
+  it('refuses a call of a function that a parameter hides, for a local and for a written argument', () => {
     const source = `"use typeshade"; function g(n:i32):i32 {return n;} export function run(g:f32):void {let n=1; g(n);}`;
     const written = source.replace('let n=1; g(n);', 'g(1);');
-    expect(compileTsSource(written).diagnostics).toEqual([]);
-    expect(compileTsSource(source).diagnostics).toEqual([]);
-    expect(localType(source, 'n')).toBe('i32');
+    const hidden =
+      '"g" holds a value here, not a function, so it cannot be called. Give the value another name to call the "g" that it hides.';
+    bothRefuse(written, 'TS8004', hidden);
+    bothRefuse(source, 'TS8004', hidden);
   });
   it('refuses an initializer outside the signed target range', () => {
     const result = compileTsSource(

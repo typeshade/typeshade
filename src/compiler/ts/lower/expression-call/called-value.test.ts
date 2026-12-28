@@ -8,8 +8,8 @@ const library = (path: string): string | undefined =>
 const f = (body: string): string => `export function f(x: f32): f32 { ${body} }`;
 const value = (name: string): string =>
   `"${name}" holds a value here, not a function, so it cannot be called.`;
-const builtin = (name: string): string =>
-  `${value(name)} Give the value another name to call the builtin "${name}".`;
+const hides = (name: string): string =>
+  `${value(name)} Give the value another name to call the "${name}" that it hides.`;
 const refuses = (source: string, sentence: string): unknown =>
   bothRefuse(U + source, 'TS8004', sentence, {
     fileName: '/a.shade.ts',
@@ -27,13 +27,13 @@ describe('a call of a name that holds a value', () => {
   it.each(['sin', 'vec3', 'array', 'select', 'min', 'f32', 'textureLoad', 'atomicLoad', 'random'])(
     'refuses a call of a constant named %s, which hides the builtin',
     (name) => {
-      refuses(f(`const ${name} = 2.; ${name}(x); return ${name};`), builtin(name));
-      refuses(`const ${name} = 1.;\n${f(`return ${name}(x);`)}`, builtin(name));
+      refuses(f(`const ${name} = 2.; ${name}(x); return ${name};`), hides(name));
+      refuses(`const ${name} = 1.;\n${f(`return ${name}(x);`)}`, hides(name));
     },
   );
 
   it('refuses a call of a barrier name that holds a value, as a statement', () => {
-    refuses(f('const storageBarrier = 2.; storageBarrier(); return x;'), builtin('storageBarrier'));
+    refuses(f('const storageBarrier = 2.; storageBarrier(); return x;'), hides('storageBarrier'));
   });
 
   it.each([
@@ -55,7 +55,7 @@ describe('a call of a name that holds a value', () => {
     ['a constant with type arguments on the call', f('const sin = 2.; return sin<f32>(x);')],
     ['an imported constant', `import { sin } from "./lib.shade";\n${f('return sin(x);')}`],
   ])('refuses %s', (_what, source) => {
-    refuses(source, builtin('sin'));
+    refuses(source, hides('sin'));
   });
 
   it('names an imported constant as the file writes it', () => {
@@ -65,7 +65,14 @@ describe('a call of a name that holds a value', () => {
     );
   });
 
-  it('refuses a name that is no builtin, with no remedy', () => {
+  it.each([
+    ['a constant', f('const z = sin(x); const sin = 2.; return z;')],
+    ['a module constant', `const z = sin(2.);\nconst sin = 2.;\n${f('return z + x;')}`],
+  ])('says it once for a call above the declaration of %s', (_what, source) => {
+    refuses(source, hides('sin'));
+  });
+
+  it('refuses a name that hides no function, with no remedy', () => {
     refuses(f('const foo = 2.; return foo(x);'), value('foo'));
   });
 
@@ -73,10 +80,10 @@ describe('a call of a name that holds a value', () => {
     ['a function', 'function five(x: f32): f32 { return x * 5.; }'],
     ['a generic function', 'function five<T extends f32>(x: T): f32 { return x * 5.; }'],
   ])('does not call %s of the file that a constant or a parameter hides', (_what, declared) => {
-    refuses(`${declared}\n${f('const five = 2.; return five(x);')}`, value('five'));
+    refuses(`${declared}\n${f('const five = 2.; return five(x);')}`, hides('five'));
     refuses(
       `${declared}\nfunction q(five: f32): f32 { return five(five); }\n${f('return q(x);')}`,
-      value('five'),
+      hides('five'),
     );
   });
 });

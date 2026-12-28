@@ -40,10 +40,14 @@ export const calleeScopes = (callee: Node): NameScopes => [
   builtinCalleeNames(),
 ];
 
-function calledValueSentence(name: string): string {
+function calledValueSentence(callee: Identifier): string {
+  const name = writtenName(callee);
   const mistake = `"${name}" holds a value here, not a function, so it cannot be called.`;
-  return builtinCalleeNames().includes(name)
-    ? `${mistake} Give the value another name to call the builtin "${name}".`
+  const hidesAFunction =
+    builtinCalleeNames().includes(name) ||
+    namesInScope(callee, 'callee').some((names) => names.includes(callee.text));
+  return hidesAFunction
+    ? `${mistake} Give the value another name to call the "${name}" that it hides.`
     : mistake;
 }
 
@@ -51,8 +55,7 @@ export function unknownFunctionSentence(callee: Identifier): string {
   const what = notAValueSentence(callee, callee.getSourceFile());
   const declared = declarationOf(callee);
   if (typeof what === 'string' && declared !== undefined) return what;
-  if (declared !== undefined && holdsAValue(declared))
-    return calledValueSentence(writtenName(callee));
+  if (declared !== undefined && holdsAValue(declared)) return calledValueSentence(callee);
   if (callee.text === 'discard') {
     return `"discard" is a statement, not a function. Write it without the parentheses: "discard;".`;
   }
