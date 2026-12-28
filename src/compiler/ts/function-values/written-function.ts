@@ -27,6 +27,7 @@ import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { isOptional, mayBeOptional, optionalT } from '../optional.js';
 import { isElastic } from '../lower/omitted-arguments.js';
 import { functionValueSignature, functionValueT } from './registry.js';
+import { wantedFunctionType } from './wanted.js';
 import { ownParameters } from '../structs/field-function.js';
 import { namespaceMemberCallee, emittedMemberAt } from '../file-function.js';
 import { functionAsValueSentence, lowerNamedFunctionValue, saidWhyNoResult } from './named.js';
@@ -37,11 +38,12 @@ import { heldMemberAt, reachesHeld } from '../function-constants/static-holders.
 
 export function lowerWrittenFunctionValue(
   node: FunctionArgument,
-  contextual: ShaderType | undefined,
+  expected: ShaderType | undefined,
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  const contextual = wantedFunctionType(expected);
   const signature = functionValueSignature(contextual);
   if (signature === undefined) return undefined;
   const shape = { ...signature, text: authorTypeText(contextual!) };
@@ -205,7 +207,8 @@ export function lowerMethod(
     return lowerPropertyAccess(node, sourceFile, scope, diagnostics, readReceiver);
   }
   const written = writtenOf(method);
-  const signature = functionValueSignature(contextual);
+  const wanted = wantedFunctionType(contextual);
+  const signature = functionValueSignature(wanted);
   if (method.cf.infers === true && !scope.calleeReady(method.decl, node, sourceFile, diagnostics)) {
     return undefined;
   }
@@ -228,8 +231,7 @@ export function lowerMethod(
     );
     return undefined;
   }
-  const type =
-    signature !== undefined ? contextual : functionValueT({ ...own!, ret: method.decl.ret });
+  const type = signature !== undefined ? wanted : functionValueT({ ...own!, ret: method.decl.ret });
   const receiver = method.receiver;
   const writesItsObject = method.decl.params[0]?.mode === 'inout';
   if (receiver !== undefined && containsCall(receiver.value)) {

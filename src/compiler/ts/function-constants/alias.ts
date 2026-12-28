@@ -14,8 +14,10 @@ import { genericInstanceFor } from '../function-values/generic-instance.js';
 import {
   functionValueSignature,
   functionValueT,
+  isFunctionValue,
   type FunctionSignature,
 } from '../function-values/registry.js';
+import { optionalInner } from '../optional.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
 import { misfit } from '../lower/function-types.js';
 import { isElastic } from '../lower/omitted-arguments.js';
@@ -56,6 +58,14 @@ export function aliasTarget(
   const type =
     written === undefined ? undefined : mapTsTypeToShaderType(written, sourceFile, diagnostics);
   if (written !== undefined && type === undefined) {
+    refuseAlias(site, scope, sourceFile);
+    return undefined;
+  }
+  if (type !== undefined && isFunctionValue(optionalInner(type))) {
+    const message =
+      `A constant of the file with the type ${authorTypeText(type)} is not supported yet: ` +
+      `declare it with the function type alone, or declare it in the function that reads it.`;
+    diagnostics.push(makeDiagnostic(sourceFile, decl, message, TS_CODES.UNSUPPORTED));
     refuseAlias(site, scope, sourceFile);
     return undefined;
   }

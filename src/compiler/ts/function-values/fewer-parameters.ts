@@ -25,9 +25,12 @@ function fitsDroppingTheRest(
 ): boolean {
   const own = decl.params.slice(captured).map((p) => p.type);
   if (shape.rest !== undefined || shape.omittable?.some(Boolean) === true) return false;
-  if (own.length >= shape.params.length) return false;
-  const shorter = { ...shape, params: shape.params.slice(0, own.length) };
-  return misfit(own, ret, shorter, (i) => declaresParamDefault(decl, captured + i)) === undefined;
+  if (own.length === shape.params.length) return false;
+  const hasDefault = (i: number): boolean => declaresParamDefault(decl, captured + i);
+  const taken = Math.min(own.length, shape.params.length);
+  if (!own.every((_, i) => i < taken || hasDefault(i))) return false;
+  const shorter = { ...shape, params: shape.params.slice(0, taken) };
+  return misfit(own.slice(0, taken), ret, shorter, hasDefault) === undefined;
 }
 
 export function takingFewer(

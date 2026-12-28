@@ -16,6 +16,7 @@ import { declaresParamDefault } from '../lower/param-defaults.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
 import { namedCallee } from '../lower/local-functions/named-callee.js';
 import { takingFewer } from './fewer-parameters.js';
+import { wantedFunctionType } from './wanted.js';
 import { heldMemberAt } from '../function-constants/static-holders.js';
 import { lowerWrittenFunctionValue } from './written-function.js';
 
@@ -63,11 +64,12 @@ export function saidWhyNoResult(
 
 export function lowerNamedFunctionValue(
   node: Identifier | PropertyAccessExpression,
-  contextual: ShaderType | undefined,
+  expected: ShaderType | undefined,
   sourceFile: SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  const contextual = wantedFunctionType(expected);
   const signature = functionValueSignature(contextual);
   const shown = isIdentifier(node) ? node.text : node.getText(sourceFile);
   const decl =
@@ -95,7 +97,7 @@ export function lowerNamedFunctionValue(
           ? within.resolveCallee(node.text)
           : calleeNamed(node, sourceFile, within),
     );
-    if (fewer !== undefined) {
+    if (fewer !== undefined && scope.owner() !== undefined) {
       return lowerWrittenFunctionValue(fewer, contextual, sourceFile, scope, diagnostics);
     }
   }
