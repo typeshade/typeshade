@@ -7,8 +7,10 @@ import {
   isInterfaceDeclaration,
   isModuleDeclaration,
   isTypeAliasDeclaration,
+  isTypeParameterDeclaration,
   isVariableDeclaration,
 } from 'typescript/ast/is';
+import { writtenSentence } from './program-refusals/written-sentence.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { ProjectedInsertions } from './abstract-const/projected-readers.js';
 import type { LinkedFile, LinkedProgram } from './link/types.js';
@@ -60,10 +62,9 @@ interface ProgramError {
   readonly mapped: TsCompilerDiagnostic;
 }
 
-const IDENTIFIER_WORDS = /[\p{ID_Start}_$][\p{ID_Continue}$\u200c\u200d]*/gu;
 const IDENTIFIER = /^[\p{ID_Start}_$][\p{ID_Continue}$\u200c\u200d]*$/u;
 
-function declaresModuleName(node: Node): boolean {
+function declaresName(node: Node): boolean {
   return (
     isFunctionDeclaration(node) ||
     isClassDeclaration(node) ||
@@ -71,6 +72,7 @@ function declaresModuleName(node: Node): boolean {
     isTypeAliasDeclaration(node) ||
     isEnumDeclaration(node) ||
     isModuleDeclaration(node) ||
+    isTypeParameterDeclaration(node) ||
     isVariableDeclaration(node)
   );
 }
@@ -96,7 +98,7 @@ export function locateProgramErrors(input: {
       const visit = (node: Node): void => {
         if (isIdentifier(node)) {
           const parent = node.parent as Node & { readonly name?: Node };
-          if (parent.name !== node || !declaresModuleName(parent)) return;
+          if (parent.name !== node || !declaresName(parent)) return;
           const m = linked.map(node.getStart(linkedSource), node.getEnd());
           const text = m?.file.sourceFile.text.slice(m.start, m.end);
           if (text !== undefined && text !== node.text && IDENTIFIER.test(text))
@@ -112,7 +114,7 @@ export function locateProgramErrors(input: {
       renames = found;
     }
     if (renames.size === 0) return message;
-    return message.replace(IDENTIFIER_WORDS, (name) => renames!.get(name) ?? name);
+    return writtenSentence(message, renames);
   };
 
   const edges = programEdges(linked, input.resolve);

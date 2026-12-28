@@ -20,6 +20,8 @@ import { assembleFrom, linkedFilesOf } from './link/assemble.js';
 import { layoutFilesOf } from './link/layout-files.js';
 import type { LayoutFile } from './link/layout-files.js';
 import { reservedSlotsOf } from './link/layout-slots.js';
+import { hidingDeclarations } from './type-map/hiding-declarations.js';
+import type { IsInserted } from './type-map/library-scope.js';
 import { hostNamesOf } from './link/host-clash.js';
 export { hasModuleReference } from './link/module-syntax.js';
 export type {
@@ -37,7 +39,7 @@ interface Linked {
   readonly layouts: readonly LayoutFile[];
 }
 
-function linkFiles(link: LinkProject, discovery: Discovery): Linked {
+function linkFiles(link: LinkProject, discovery: Discovery, isInserted: IsInserted): Linked {
   const { files } = link;
   const diagnostics = [...discovery.diagnostics];
   const syntax = files.flatMap((f) =>
@@ -84,7 +86,10 @@ function linkFiles(link: LinkProject, discovery: Discovery): Linked {
     diagnostics,
     silenced,
   });
-  const analysis = { link, symbols, units, uses, plain };
+  const hiding = new Set(
+    refusedNames.size > 0 ? [] : files.flatMap((f) => hidingDeclarations(f.sf)),
+  );
+  const analysis = { link, symbols, units, uses, plain, isInserted, hiding };
   const roots = files.filter((f) => f.root);
   const built = assembleFrom(analysis, files, roots, diagnostics, silenced);
   diagnostics.sort((a, b) => +(b.code === TS_CODES.IMPORT) - +(a.code === TS_CODES.IMPORT));
@@ -110,8 +115,14 @@ function linkFiles(link: LinkProject, discovery: Discovery): Linked {
   return { program, layouts: layoutFilesOf(analysis, built) };
 }
 
-export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): LinkedProgram {
+export function linkProgram(
+  roots: readonly LinkRoot[],
+  hooks: ImportHooks,
+  isInserted: IsInserted = () => false,
+): LinkedProgram {
   const discovery = discoverFiles(roots, hooks);
-  const { program, layouts } = withLinkProject(discovery, (link) => linkFiles(link, discovery));
+  const { program, layouts } = withLinkProject(discovery, (link) =>
+    linkFiles(link, discovery, isInserted),
+  );
   return { ...program, reserved: reservedSlotsOf(layouts) };
 }

@@ -70,7 +70,8 @@ import type { HostedCompile, ProgramCompile, ProgramOptions } from './source-fil
 import { checkBuiltinTypeForms } from './builtin-type-form.js';
 import { refuseBuiltinDeclarations } from './type-map/builtin-declarations.js';
 import { giveEntryLocations } from './entry-locations.js';
-import { withWrittenStructs } from './written-context.js';
+import { isLinkedSource, withWrittenStructs } from './written-context.js';
+import { readHidingDeclarations } from './type-map/hiding-declarations.js';
 import type { CollectedStruct } from './struct-model.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { compileLinked } from './source-file/compile-linked.js';
@@ -254,7 +255,11 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
     return { result: { ...empty, hasDirective: true } };
   }
 
-  if (hasModuleReference(sourceFile) || (options.roots?.length ?? 0) > 0) {
+  if (
+    hasModuleReference(sourceFile) ||
+    (options.roots?.length ?? 0) > 0 ||
+    (!isLinkedSource(sourceFile) && readHidingDeclarations(sourceFile).length > 0)
+  ) {
     const compiled = compileLinked(parsed, options, diagnostics, compileTsProgram);
     if (compiled.linked !== undefined) noteLinkedCompile(compiled.result, compiled.linked);
     return compiled;

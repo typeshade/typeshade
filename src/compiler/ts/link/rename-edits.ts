@@ -10,12 +10,13 @@ import {
   isShorthandPropertyAssignment,
   isVariableStatement,
 } from 'typescript/ast/is';
-import type { Identifier, Statement } from 'typescript/ast';
+import type { Identifier, QualifiedName, Statement } from 'typescript/ast';
 import type { Symbol } from 'typescript/sync';
 import { variableOfOwnName } from '../syntax/own-name.js';
 import { symbolRead } from './array-sizes.js';
 import { carries } from './carried-statements.js';
 import type { CarryInputs } from './carried-statements.js';
+import { LIBRARY_SCOPE, namesLibraryScope, type IsInserted } from '../type-map/library-scope.js';
 import type { NameBook } from './emitted-names.js';
 import type { ExportPlan } from './export-plan.js';
 import { identifiersIn } from './identifiers.js';
@@ -31,6 +32,8 @@ export interface EditInputs extends CarryInputs {
   readonly book: NameBook;
   readonly plan: ExportPlan;
   readonly uses: UseTable;
+  readonly hiding: ReadonlySet<Identifier>;
+  readonly isInserted: IsInserted;
   readonly plainEdits: ReadonlyMap<ProgramFile, readonly Edit[]>;
 }
 
@@ -75,6 +78,15 @@ export function localNamesOf(
     for (const stmt of f.sf.statements) {
       if (!carries(inputs, f, stmt)) continue;
       for (const id of identifiersIn(stmt)) {
+        if (inputs.hiding.has(id)) {
+          const hider = symbols.symbolAt(id);
+          if (hider === undefined || units.topNameOf(hider) !== undefined || localNames.has(hider))
+            continue;
+          const own = book.freshBeside(f, id.text);
+          book.reserve(own);
+          localNames.set(hider, own);
+          continue;
+        }
         const variable = variableOfItsName(id);
         if (variable !== undefined) {
           const own = symbols.symbolAt(id);
@@ -210,6 +222,16 @@ function useEdits(inputs: EditInputs, f: ProgramFile, edits: Edit[]): void {
   }
 }
 
+function libraryScopeEdits({ isInserted }: EditInputs, f: ProgramFile, edits: Edit[]): void {
+  if (!f.sf.text.includes(LIBRARY_SCOPE)) return;
+  for (const stmt of f.sf.statements)
+    for (const id of identifiersIn(stmt)) {
+      const start = id.getStart(f.sf);
+      if (!namesLibraryScope(id) || !isInserted(f.name, start)) continue;
+      edits.push({ start, end: (id.parent as QualifiedName).right.getStart(f.sf), text: '' });
+    }
+}
+
 export function editsOf(
   inputs: EditInputs,
   localNames: ReadonlyMap<Symbol, string>,
@@ -219,6 +241,7 @@ export function editsOf(
   localRenames(inputs, localNames, f, edits);
   declarationEdits(inputs, f, edits);
   useEdits(inputs, f, edits);
+  libraryScopeEdits(inputs, f, edits);
   edits.push(...(inputs.plainEdits.get(f) ?? []));
   edits.sort((a, b) => a.start - b.start || b.end - a.end);
   const out: Edit[] = [];

@@ -14,6 +14,7 @@ export interface NameBook {
   readonly emitted: Map<string, string>;
   readonly owner: Map<string, ProgramFile>;
   fresh(file: ProgramFile, name: string): string;
+  freshBeside(file: ProgramFile, name: string): string;
   reserve(name: string): void;
   isTaken(name: string): boolean;
   emittedName(unit: Unit, name: string): string;
@@ -26,6 +27,7 @@ export interface NamingInputs {
   readonly kept: KeptUnits;
   readonly written: ReadonlySet<string>;
   readonly underMembers: ReadonlySet<string>;
+  readonly hiding: ReadonlySet<Identifier>;
   readonly diagnostics: TsCompilerDiagnostic[];
 }
 
@@ -34,24 +36,22 @@ export const nameKey = (file: ProgramFile, name: string): string => `${file.name
 function createNameBook(written: ReadonlySet<string>): NameBook {
   const taken = new Set<string>();
   const emitted = new Map<string, string>();
+  const isFree = (candidate: string): boolean =>
+    !taken.has(candidate) &&
+    !written.has(candidate) &&
+    !WGSL_RESERVED.has(candidate) &&
+    !GLSL_ES300_RESERVED.has(candidate);
+  const fresh = (file: ProgramFile, name: string): string => {
+    const base = `${stemOf(file)}_${name}`;
+    let candidate = base;
+    for (let i = 2; !isFree(candidate); i++) candidate = `${base}_${i}`;
+    return candidate;
+  };
   return {
     emitted,
     owner: new Map(),
-    fresh(file, name) {
-      const base = `${stemOf(file)}_${name}`;
-      let candidate = base;
-      for (let i = 2; ; i++) {
-        if (
-          !taken.has(candidate) &&
-          !written.has(candidate) &&
-          !WGSL_RESERVED.has(candidate) &&
-          !GLSL_ES300_RESERVED.has(candidate)
-        ) {
-          return candidate;
-        }
-        candidate = `${base}_${i}`;
-      }
-    },
+    fresh,
+    freshBeside: (file, name) => (isFree(`${name}_`) ? `${name}_` : fresh(file, name)),
     reserve: (name) => void taken.add(name),
     isTaken: (name) => taken.has(name),
     emittedName: (unit, name) => emitted.get(nameKey(unit.file, name)) ?? name,
@@ -159,7 +159,8 @@ export function assignNames(inputs: NamingInputs): { book: NameBook; dropped: Se
           const k = nameKey(f, id.text);
           if (book.emitted.has(k)) continue;
           const clash = book.isTaken(id.text);
-          const hides = called.has(id.text) || inputs.underMembers.has(k);
+          const hidesLibrary = inputs.hiding.has(id);
+          const hides = hidesLibrary || called.has(id.text) || inputs.underMembers.has(k);
           if (!clash && !hides) {
             book.emitted.set(k, id.text);
             reserve(id.text);
@@ -174,7 +175,7 @@ export function assignNames(inputs: NamingInputs): { book: NameBook; dropped: Se
             reserve(id.text);
             continue;
           }
-          const name = book.fresh(f, id.text);
+          const name = hidesLibrary ? book.freshBeside(f, id.text) : book.fresh(f, id.text);
           book.emitted.set(k, name);
           reserve(name);
           book.owner.set(name, f);

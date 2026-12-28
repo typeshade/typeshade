@@ -25,6 +25,7 @@ import { withLinkedOrigin, type LinkedOrigin } from '../written-context.js';
 import { UNKNOWN_NAME_CODES } from './unknown-name-codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { remapSpans } from './remap-spans.js';
+import { insertedBy } from '../type-map/library-scope.js';
 import { linkedProjectionOf } from './linked-projections.js';
 import { withoutHiddenCastsOfFile } from './linked-hidden-casts.js';
 import { placedObjectDiagnostic, repeatsPlacedObject } from './placed-object.js';
@@ -43,6 +44,11 @@ export function compileLinked(
   const linked = linkProgram(
     [{ fileName: parsed.hostName, text: entry.text }, ...(options.roots ?? [])],
     hooks,
+    insertedBy(
+      parsed.hostName,
+      { starts: options.projection?.starts ?? [], lengths: options.projection?.lengths ?? [] },
+      projectedReaderOf(options.readDocument),
+    ),
   );
   diagnostics.push(...linked.diagnostics);
   const empty: ProgramCompile['result'] = {
