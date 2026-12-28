@@ -1,7 +1,7 @@
 {
   "name": "typeshade",
   "version": "0.1.0",
-  "description": "A TypeScript shader DSL: author a typed node graph once and emit WGSL, GLSL ES 3.00, an f64 CPU oracle, and pipeline reflection from the same source.",
+  "description": "A shader language in TypeScript syntax: a compiler to WGSL and GLSL ES 3.00, and a runtime that runs the compiled programs on WebGPU and WebGL2.",
   "keywords": [
     "shader",
     "wgsl",
@@ -22,7 +22,13 @@
   "type": "module",
   "sideEffects": [
     "./src/core/ir/builder.ts",
-    "./src/fuse.ts"
+    "./src/fuse.ts",
+    "./src/runtime/parts/all.ts",
+    "./src/runtime/parts/arrays.ts",
+    "./src/runtime/parts/fuse.ts",
+    "./src/runtime/parts/indirect.ts",
+    "./src/runtime/parts/mipmaps.ts",
+    "./src/runtime/parts/texture-write.ts"
   ],
   "engines": {
     "node": ">=20"

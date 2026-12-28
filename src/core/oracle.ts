@@ -693,7 +693,7 @@ export function compileModule(
   const ctx: Ctx = {
     consts: new Map<string, CpuValue>(),
     overrides,
-    fns: {},
+    fns: nameTable(),
     params: new Map(m.funcs.map((f) => [f.name, f.params])),
     bindings: nameTable(),
     vars: nameTable(),
@@ -740,7 +740,7 @@ export function compileModule(
   // them. Without private variables the two tables are one object, as they always were.
   let fns = ctx.fns;
   if (privates.length > 0) {
-    fns = {};
+    fns = nameTable();
     for (const f of m.funcs) {
       const inner = ctx.fns[f.name]!;
       fns[f.name] = (...args: CpuValue[]): CpuValue => {

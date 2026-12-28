@@ -1,3 +1,4 @@
+import { isConstructorDeclaration } from 'typescript/ast/is';
 import type { Signature } from 'typescript/sync';
 import type { ProgramView } from '../session/program-view.js';
 import { calledText, nameText, signatureText } from './display-text.js';
@@ -24,7 +25,7 @@ function signatureOfNamedDeclaration(
 export function functionLine(view: ProgramView, subject: Subject, word: string): FunctionLine {
   const { node, symbol } = subject;
   const call = invokingCallOf(node);
-  const construct = call !== undefined && isConstructCall(call);
+  const construct = call === undefined ? isConstructorDeclaration(node) : isConstructCall(call);
   const type = view.checker.getTypeOfSymbolAtLocation(symbol, node);
   const all = signaturesOf(type, construct);
   const chosen = call === undefined ? undefined : signatureAtCall(view, call, type);

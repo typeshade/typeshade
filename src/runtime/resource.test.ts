@@ -16,8 +16,8 @@ import { compile } from '../compiler/ts/compile.js';
 import { createTypeshadeLanguageService } from '../language-service/service.js';
 import { tscDiagnostics } from '../testing/tsc-diagnostics.js';
 import { Region } from './region.js';
+import { array } from './free-array.js';
 import {
-  array,
   dirtyRange,
   dirtyRanges,
   makeBuffer,

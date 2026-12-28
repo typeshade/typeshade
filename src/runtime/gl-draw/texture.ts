@@ -1,17 +1,13 @@
 import { CPU_MEMORY, CpuTexture, type CpuMemory } from '../../core/cpu-texture.js';
 import { describe } from '../../core/host-entry.js';
-import {
-  levelSize,
-  planWrite,
-  textureTarget,
-  type TextureShape,
-} from '../../core/texture-write.js';
+import { levelSize, textureTarget, type TextureShape } from '../../core/texture-write.js';
 import { kernelQueue } from '../../core/resident.js';
 import { refuseUnknownTextureKey } from '../option-keys.js';
 import type { Texture, TextureOptions, TextureView } from '../resources.js';
 import { layoutOf } from '../texture-layout.js';
 import { checkResize, mipLevelCountOf } from '../texture-mips.js';
-import { generateMipmapsNow } from '../texture-mipmaps.js';
+import { partFor } from '../parts.js';
+import '../parts/all.js';
 import { blockOf } from '../texture-shape.js';
 import { textureView } from '../texture-view.js';
 import type { RhiDevice, RhiTexture } from '../../rhi/rhi.js';
@@ -135,15 +131,13 @@ export class GlTextureImpl implements Texture {
       throw new TypeError(
         'write(): the texture was destroyed; make a new one with device.texture().',
       );
-    const { bytes, region } = planWrite(this.#shape(), data, options);
-    const copy = bytes.slice();
-    const tex = this.#tex;
-    void kernelQueue.run(async () => {
-      try {
-        this.d.rhi.writeTexture(tex, copy, region);
-      } catch (err) {
-        this.#failure ??= { error: err };
-      }
+    partFor('textureWrite', 'write()').queued({
+      shape: this.#shape(),
+      data,
+      options,
+      device: this.d.rhi,
+      texture: this.#tex,
+      fail: (error) => (this.#failure ??= { error }),
     });
   }
 
@@ -166,7 +160,7 @@ export class GlTextureImpl implements Texture {
       throw new TypeError(
         'generateMipmaps(): the texture was destroyed; make a new one with device.texture().',
       );
-    generateMipmapsNow(
+    partFor('mipmaps', 'generateMipmaps()').now(
       this.d.rhi,
       () => this.#tex,
       (error) => (this.#failure ??= { error }),
