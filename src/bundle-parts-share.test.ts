@@ -74,27 +74,41 @@ describe('a device that passes between entries through a module (change 0220)', 
     expect(await handed(files, options)).toBe(7);
   }, 120_000);
 
-  it('runs a write of a library build whose consumer joins two entries', async () => {
-    const built = await build(
-      { 'index.js': `export { open } from './device.js';`, 'fx.js': WRITES, 'device.js': DEVICE },
+  const LIBRARY = {
+    lib: {
+      entry: { index: 'index.js', fx: 'fx.js' },
+      formats: ['es'],
+      fileName: (_format: string, name: string) => `${name}.js`,
+    },
+  };
+
+  it.each([
+    ['the build', { build: LIBRARY }],
+    [
+      'one environment',
       {
-        entries: { index: 'index.js', fx: 'fx.js' },
-        write: true,
-        build: {
-          lib: {
-            entry: { index: 'index.js', fx: 'fx.js' },
-            formats: ['es'],
-            fileName: (_format: string, name: string) => `${name}.js`,
-          },
+        builder: true,
+        config: {
+          builder: { sharedConfigBuild: true },
+          environments: { client: { build: LIBRARY } },
         },
       },
-    );
-    writeFileSync(
-      join(built.dir, 'out', 'use.js'),
-      `import { open } from './index.js';\nimport { w } from './fx.js';\nglobalThis.R = open().then(w);`,
-    );
-    expect(await played(built, 'use')).toBe(7);
-  }, 120_000);
+    ],
+  ])(
+    'runs a write of a library of %s whose consumer joins two entries',
+    async (_where, options) => {
+      const built = await build(
+        { 'index.js': `export { open } from './device.js';`, 'fx.js': WRITES, 'device.js': DEVICE },
+        { ...options, entries: { index: 'index.js', fx: 'fx.js' }, write: true },
+      );
+      writeFileSync(
+        join(built.dir, 'out', 'use.js'),
+        `import { open } from './index.js';\nimport { w } from './fx.js';\nglobalThis.R = open().then(w);`,
+      );
+      expect(await played(built, 'use')).toBe(7);
+    },
+    120_000,
+  );
 
   it('keeps every word of a library build, and none where nothing can read its slot', async () => {
     const lib = { build: { lib: { entry: 'main.js', formats: ['es'] } } };

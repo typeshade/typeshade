@@ -39,6 +39,7 @@ export function project(files: Readonly<Record<string, string>>): string {
 }
 
 export interface Options {
+  readonly builder?: boolean;
   readonly entries?: Readonly<Record<string, string>>;
   readonly plugin?: boolean;
   readonly write?: boolean;
@@ -52,11 +53,16 @@ export interface Options {
 
 export async function build(files: Readonly<Record<string, string>>, options: Options = {}) {
   const dir = project(files);
-  const { build: viteBuild } = await import('vite');
+  const { build: viteBuild, createBuilder } = await import('vite');
   const input = Object.fromEntries(
     Object.entries(options.entries ?? { main: 'main.js' }).map(([k, v]) => [k, join(dir, v)]),
   );
-  const out = (await viteBuild({
+  const buildOf = async (config: Parameters<typeof viteBuild>[0]) => {
+    if (options.builder !== true) return viteBuild(config);
+    const builder = await createBuilder(config);
+    return builder.build(builder.environments['client']!);
+  };
+  const out = (await buildOf({
     root: dir,
     configFile: false,
     logLevel: 'silent',
