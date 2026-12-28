@@ -3,9 +3,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { packModule } from './compiler/ts/pack.js';
 import { fakeGl } from './rhi/webgl2-fake-gl.js';
 import type { Device } from './runtime.js';
 import { fakeDevice } from './runtime/testing/fake-device.js';
+import { bothTake } from './testing/both-halves.js';
 import { typeshade } from './vite.js';
 
 const SRC = import.meta.dirname;
@@ -483,6 +485,66 @@ describe('a built page runs (change 0220)', () => {
     );
     await gpu.dispose();
     await device.dispose();
+  }, 120_000);
+});
+
+const LEFT_THE_FIRST_LOAD = `
+export const write = async (gpu) => {
+  const device = await createDevice({ device: gpu });
+  device.texture({ size: [2, 2], format: 'rgba8unorm' }).write(new Uint8Array(16).fill(7));
+  const families = device.textureCompression;
+  await drawWith(device, 3, 'count');
+  await device.dispose();
+  return families;
+};
+export const record = async (gpu, manifest) => {
+  const events = [];
+  const device = await createDevice({ device: gpu, console: (e) => events.push(e) });
+  const pipeline = await device.load(manifest).compute();
+  const frame = device.frame();
+  frame.dispatch(pipeline, { out: gpu.createBuffer({ size: 16, usage: 0x80 }) }, 1);
+  const { console: rows } = await frame.submit();
+  await device.dispose();
+  return { events, rows };
+};
+`;
+
+const RECORDS = `"use typeshade";
+declare const out: storage<array<f32>, "read_write">;
+@compute([4]) export function main(gid: builtin<"global_invocation_id">) {
+  console.log("i", gid.x);
+  out[gid.x] = 1.;
+}
+`;
+
+interface LeftPage {
+  write(gpu: unknown): Promise<readonly string[]>;
+  record(gpu: unknown, manifest: unknown): Promise<{ events: unknown[]; rows: unknown[] }>;
+}
+
+describe('the code that left the first load runs on a built page (change 0220)', () => {
+  it('writes a texture and draws on WebGPU and on WebGL2, and reads the console', async () => {
+    const built = (await page(LEFT_THE_FIRST_LOAD)) as unknown as LeftPage;
+
+    const gpu = fakeDevice();
+    expect(await built.write(gpu.device)).toEqual([]);
+    expect(gpu.textureWrites).toHaveLength(1);
+    expect(gpu.commands).toContain('draw 3');
+
+    const gl = fakeGl({ returns: { getExtension: () => ({}) } });
+    expect(await built.write(gl.gl)).toEqual(['bc', 'etc2', 'astc']);
+    expect(gl.of('texSubImage2D').length).toBeGreaterThan(0);
+    expect(gl.of('drawArraysInstanced').length + gl.of('drawArrays').length).toBeGreaterThan(0);
+
+    const recording = fakeDevice();
+    const words = new Uint32Array(64);
+    words[0] = 5;
+    words.set([0, 3, 0, 0, 3], 2);
+    recording.setConsole(words);
+    const manifest = packModule(bothTake(RECORDS).result.module!, { console: true });
+    const { events, rows } = await built.record(recording.device, manifest);
+    expect(rows).toEqual([{ entry: 'main', lines: 1, dropped: 0 }]);
+    expect(events).toEqual([expect.objectContaining({ method: 'log', args: ['i', 3] })]);
   }, 120_000);
 });
 

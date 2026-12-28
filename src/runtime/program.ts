@@ -22,6 +22,7 @@ import { cacheUnlessRejected } from './program/rejection-free-cache.js';
 import { residentState } from '../core/resident/registry.js';
 import { tentatively } from '../core/resident/tentative.js';
 import { partFor } from './parts.js';
+import { readyToRecord } from './runtime/console-reader.js';
 import { checkGeometry, drawGeometry, type Geometry } from './geometry.js';
 import { layoutEntry } from './program/layout-entry.js';
 import { checkBindingSizes } from './program/binding-sizes.js';
@@ -1249,7 +1250,7 @@ export class ProgramImpl implements Program {
     // double, and its code delivers its own `console.*` calls.
     const cpu = this.device.backend === 'cpu';
     if (cpu) console = undefined;
-    for (const [name, vis] of visibility) {
+    for (const name of visibility.keys()) {
       const b = this.#bindings.get(name);
       if (b === undefined) continue;
       if (cpu && (name === '_fp64' || name === '_console')) continue;
@@ -1259,7 +1260,6 @@ export class ProgramImpl implements Program {
         binding: b,
         ...(b.layout !== undefined ? { layout: layoutFromPack(b.layout) } : {}),
       });
-      void vis;
     }
     const maxGroup = Math.max(-1, ...byGroup.keys());
     const groups: { index: number; layout: RhiBindGroupLayout; slots: Slot[] }[] = [];
@@ -1426,7 +1426,7 @@ export class ProgramImpl implements Program {
         multisample: plan.multisample,
       })
       .then(
-        (gpu) => ({ gpu, shape }),
+        async (gpu) => (await readyToRecord(shape), { gpu, shape }),
         (err: unknown) => {
           throw new Error(
             `The render pipeline of "${vs.name}"${fs !== undefined ? ` and "${fs.name}"` : ''}${at(fs ?? vs)} could not be created: ${messageOf(err)}`,
