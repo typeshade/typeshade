@@ -6,7 +6,7 @@ import type { Call, Fn } from './writes.js';
 
 type Span = Stmt['span'];
 
-export function callSpanIn(e: Expr, wanted: (call: Call) => boolean = () => true): Span {
+export function callSpanIn(e: Expr, wanted: (call: Call) => boolean): Span {
   let found: Span;
   eachExpr(e, (x) => {
     if (x.op === 'call' && x.span !== undefined && wanted(x)) found ??= x.span;

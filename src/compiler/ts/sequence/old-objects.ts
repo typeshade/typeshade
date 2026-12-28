@@ -26,7 +26,7 @@ const APART =
   'That is not supported yet. Let the call only write into the list, and put the new list in place ';
 
 function refuseReplacedRead(read: Index, fn: Fn): void {
-  const span = callSpanIn(read.idx);
+  const span = callSpanIn(read.idx, (call) => fn.byName.has(call.fn));
   const [call, list] = [textAt(span, fn), listReadAt(span, fn.sourceFile)];
   refuse(
     `"${call}" may write into "${list}" and also put another list in its place, and "${list}[…]" ` +

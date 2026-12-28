@@ -51,7 +51,7 @@ describe('an element at an index that replaces the list', () => {
 
   it('is refused where the index does both', () => {
     bothRefuse(
-      program('return ga[both(1)];'),
+      program('return ga[i32(f32(both(1)))];'),
       'TS8099',
       '"both(1)" may write into "ga" and also put another list in its place, and "ga[…]" reads the ' +
         'list from before, with what was written into it. That is not supported yet. Let the call ' +
