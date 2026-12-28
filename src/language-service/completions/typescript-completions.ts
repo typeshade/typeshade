@@ -14,7 +14,6 @@ import type { TypeshadeCompletionItem } from '../types.js';
 import { builtinIdCompletions, isBuiltinIdLiteral } from './builtin-ids.js';
 import { contextAt } from './completion-context.js';
 import { kindOfCompletionEntry } from './completion-kinds.js';
-import { decoratorNamesAt } from './decorator-names.js';
 import { completionDetails, entryDetails, type CompletionPlace } from './builtin-details.js';
 import { completionEntryFilter, labelOf } from './entry-filter.js';
 import { receiverAt } from './member-receiver.js';
@@ -26,7 +25,7 @@ import {
   isClassMemberSlot,
   isObjectLiteralNameSlot,
 } from './slot-kinds.js';
-import { attributeItem, VECTOR_SNIPPETS, vectorSnippetItem } from './typeshade-items.js';
+import { attributeItems, VECTOR_SNIPPETS, vectorSnippetItem } from './typeshade-items.js';
 
 const COLLATOR = new Intl.Collator('en', {
   usage: 'sort',
@@ -104,7 +103,7 @@ export function getCompletions(
       ? builtinIdCompletions(sourceFile, context.literal, offset)
       : [];
   }
-  if (isAttributeSlot(context.slot)) return decoratorNamesAt(context.slot).map(attributeItem);
+  if (isAttributeSlot(context.slot)) return attributeItems(sourceFile, context.slot, offset);
   const merged = new Map(
     typeScriptCompletions(view, uri, offset, dropsClassMembers(context.slot)).map((item) => [
       item.label,
