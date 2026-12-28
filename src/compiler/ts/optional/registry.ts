@@ -2,15 +2,22 @@ import type { StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT, typeKey } from '../../../core/ir/types.js';
 import { collectUnionNames, unionDeclOf } from '../union/registry.js';
-import { collectFunctionValueNames, functionValueDeclOf } from '../function-values/registry.js';
+import {
+  byNameAlone,
+  collectFunctionValueNames,
+  functionValueDeclOf,
+} from '../function-values/registry.js';
+import {
+  identityKey,
+  LOGICAL_OPTIONAL,
+  logicalTypeKey,
+  type Absence,
+  type OptionalType,
+} from './logical-key.js';
+
+export { logicalTypeKey, type Absence };
 
 const PREFIX = '__opt_';
-
-export type Absence = 1 | 2 | 3;
-const LOGICAL_OPTIONAL = Symbol('logical optional');
-type OptionalType = ShaderType & {
-  readonly [LOGICAL_OPTIONAL]?: { readonly inner: ShaderType; readonly absence: Absence };
-};
 
 export function optionalAbsence(t: ShaderType | undefined): Absence | undefined {
   if (t === undefined) return undefined;
@@ -24,21 +31,6 @@ export function optionalAbsence(t: ShaderType | undefined): Absence | undefined 
   );
 }
 
-export function logicalTypeKey(t: ShaderType): string {
-  const logical = (t as OptionalType)[LOGICAL_OPTIONAL];
-  if (logical !== undefined) {
-    const base = typeKey(t);
-    return logical.absence === 1 && logicalTypeKey(logical.inner) === typeKey(logical.inner)
-      ? base
-      : `${base}:${logical.absence}:${logicalTypeKey(logical.inner)}`;
-  }
-  if (t.kind === 'array')
-    return t.size === undefined
-      ? `array<${logicalTypeKey(t.elem)}>`
-      : `array<${logicalTypeKey(t.elem)},${t.sizeOverride ?? t.size}>`;
-  return typeKey(t);
-}
-
 const OPTIONALS = new Map<string, { readonly inner: ShaderType; readonly decl: StructDecl }>();
 
 export function optionalStructName(inner: ShaderType): string {
@@ -49,7 +41,7 @@ export function optionalStructName(inner: ShaderType): string {
 function physicalPayload(type: ShaderType): ShaderType {
   if (type.kind === 'array') return { ...type, elem: physicalPayload(type.elem) };
   if (type.kind === 'struct' && isOptional(type)) return { kind: 'struct', name: type.name };
-  return type;
+  return byNameAlone(type);
 }
 
 export function optionalT(inner: ShaderType, absence: Absence = 1): ShaderType {
@@ -67,7 +59,8 @@ export function optionalT(inner: ShaderType, absence: Absence = 1): ShaderType {
       },
     });
   }
-  if (absence === 1 && logicalTypeKey(inner) === typeKey(inner)) return { kind: 'struct', name };
+  if (absence === 1 && identityKey(inner) === typeKey(inner) && byNameAlone(inner) === inner)
+    return { kind: 'struct', name };
   return { kind: 'struct', name, [LOGICAL_OPTIONAL]: { inner, absence } } as OptionalType;
 }
 
