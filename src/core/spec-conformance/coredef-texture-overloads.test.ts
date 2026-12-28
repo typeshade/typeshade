@@ -262,8 +262,8 @@ const BASE_CLAMP =
   '`textureSampleBaseClampToEdge` absent (audit F5); deferred by docs §36 and roadmap row 13c';
 const EXTERNAL =
   '`texture_external` absent (audit T6/F18); deferred by docs §36 and roadmap row 13c';
-const STORAGE_1D_3D =
-  'storage textures of dimension 1d and 3d absent (audit T7/T8/F17); deferred by docs §36 and roadmap row 13c';
+const STORAGE_1D =
+  'storage textures of dimension 1d absent (audit T7/T8/F17); deferred by docs §36 and roadmap row 13c';
 const DEPTH_PLAIN_READ =
   'a plain, non-comparison read of a depth texture needs separate samplers on GLSL ES 3.00, where a texture and its sampler are one object (audit F7/F9/F10); part of #133';
 const TEXEL_BUFFER =
@@ -330,29 +330,18 @@ const DEFERRED: Readonly<Record<string, string>> = {
   'textureDimensions(texture_external) -> vec2<u32>': EXTERNAL,
   'textureLoad(texture_external, vec2<C>) -> vec4<f32>': EXTERNAL,
   'textureSampleBaseClampToEdge(texture_external, sampler, vec2<f32>) -> vec4<f32>': EXTERNAL,
-  // STORAGE_1D_3D (22)
-  'textureDimensions(texture_storage_1d<F, R>) -> u32': STORAGE_1D_3D,
-  'textureDimensions(texture_storage_1d<F, W>) -> u32': STORAGE_1D_3D,
-  'textureDimensions(texture_storage_3d<F, R>) -> vec3<u32>': STORAGE_1D_3D,
-  'textureDimensions(texture_storage_3d<F, W>) -> vec3<u32>': STORAGE_1D_3D,
-  'textureLoad(texture_storage_1d<F, R>, C) -> vec4<f32>': STORAGE_1D_3D,
-  'textureLoad(texture_storage_1d<F, R>, C) -> vec4<i32>': STORAGE_1D_3D,
-  'textureLoad(texture_storage_1d<F, R>, C) -> vec4<u32>': STORAGE_1D_3D,
-  'textureLoad(texture_storage_1d<F, RW>, C) -> vec4<f32>': STORAGE_1D_3D,
-  'textureLoad(texture_storage_1d<F, RW>, C) -> vec4<i32>': STORAGE_1D_3D,
-  'textureLoad(texture_storage_1d<F, RW>, C) -> vec4<u32>': STORAGE_1D_3D,
-  'textureLoad(texture_storage_3d<F, R>, vec3<C>) -> vec4<f32>': STORAGE_1D_3D,
-  'textureLoad(texture_storage_3d<F, R>, vec3<C>) -> vec4<i32>': STORAGE_1D_3D,
-  'textureLoad(texture_storage_3d<F, R>, vec3<C>) -> vec4<u32>': STORAGE_1D_3D,
-  'textureLoad(texture_storage_3d<F, RW>, vec3<C>) -> vec4<f32>': STORAGE_1D_3D,
-  'textureLoad(texture_storage_3d<F, RW>, vec3<C>) -> vec4<i32>': STORAGE_1D_3D,
-  'textureLoad(texture_storage_3d<F, RW>, vec3<C>) -> vec4<u32>': STORAGE_1D_3D,
-  'textureStore(texture_storage_1d<F, W>, C, vec4<f32>)': STORAGE_1D_3D,
-  'textureStore(texture_storage_1d<F, W>, C, vec4<i32>)': STORAGE_1D_3D,
-  'textureStore(texture_storage_1d<F, W>, C, vec4<u32>)': STORAGE_1D_3D,
-  'textureStore(texture_storage_3d<F, W>, vec3<C>, vec4<f32>)': STORAGE_1D_3D,
-  'textureStore(texture_storage_3d<F, W>, vec3<C>, vec4<i32>)': STORAGE_1D_3D,
-  'textureStore(texture_storage_3d<F, W>, vec3<C>, vec4<u32>)': STORAGE_1D_3D,
+  // STORAGE_1D (22)
+  'textureDimensions(texture_storage_1d<F, R>) -> u32': STORAGE_1D,
+  'textureDimensions(texture_storage_1d<F, W>) -> u32': STORAGE_1D,
+  'textureLoad(texture_storage_1d<F, R>, C) -> vec4<f32>': STORAGE_1D,
+  'textureLoad(texture_storage_1d<F, R>, C) -> vec4<i32>': STORAGE_1D,
+  'textureLoad(texture_storage_1d<F, R>, C) -> vec4<u32>': STORAGE_1D,
+  'textureLoad(texture_storage_1d<F, RW>, C) -> vec4<f32>': STORAGE_1D,
+  'textureLoad(texture_storage_1d<F, RW>, C) -> vec4<i32>': STORAGE_1D,
+  'textureLoad(texture_storage_1d<F, RW>, C) -> vec4<u32>': STORAGE_1D,
+  'textureStore(texture_storage_1d<F, W>, C, vec4<f32>)': STORAGE_1D,
+  'textureStore(texture_storage_1d<F, W>, C, vec4<i32>)': STORAGE_1D,
+  'textureStore(texture_storage_1d<F, W>, C, vec4<u32>)': STORAGE_1D,
   // DEPTH_PLAIN_READ (10)
   'textureLoad(texture_depth_2d, vec2<C>, L) -> f32': DEPTH_PLAIN_READ,
   'textureLoad(texture_depth_2d_array, vec2<C>, A, L) -> f32': DEPTH_PLAIN_READ,
