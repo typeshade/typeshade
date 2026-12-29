@@ -61,6 +61,24 @@ describe('the issue case checker fails a known failure', () => {
     ).toStartWith('regression of #1: got {"compiler":["typeshade TS8022"]');
   });
 
+  it('takes any refusal for an open form, and asks for its codes after the fix', () => {
+    const refusal = { want: { refused: 'any' } } as const;
+    const unknown = source.replace('x * 2.', 'y');
+    expect(check({ ...refusal, now: { value: [6] } })).toBeUndefined();
+    expect(check({ ...refusal, now: { value: [6] }, source: unknown })).toStartWith(
+      '#1 gives the wanted result now',
+    );
+    expect(check({ ...refusal, source: unknown })).toStartWith('#1: state the codes');
+  });
+
+  it('observes a throw as a result', () => {
+    const missing = { call: { fn: 'absent', args: [] } };
+    const now = observe({ ...form, ...missing });
+    expect(now).toHaveProperty('throws');
+    expect(check({ ...missing, now })).toBeUndefined();
+    expect(check(missing)).toStartWith('regression of #1');
+  });
+
   it('fails a changed wrong result', () => {
     expect(check({ want: 7, now: { value: [5] } })).toStartWith('#1 gives a different wrong');
   });

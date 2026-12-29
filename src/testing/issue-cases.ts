@@ -4,12 +4,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export type Observation =
   | { readonly value: readonly number[] }
-  | { readonly compiler: readonly string[]; readonly editor: readonly string[] };
+  | { readonly compiler: readonly string[]; readonly editor: readonly string[] }
+  | { readonly throws: string };
 
 export interface IssueForm {
   readonly source: string;
   readonly call?: { readonly fn: string; readonly args: readonly number[] };
-  readonly want: number | { readonly refused: readonly string[] };
+  readonly want: number | { readonly refused: readonly string[] | 'any' };
   readonly now?: Observation;
   readonly wantByReading?: string;
 }
