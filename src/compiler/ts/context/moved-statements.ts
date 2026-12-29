@@ -29,6 +29,7 @@ export interface Tentative<R> {
 
 export abstract class MovedStatements extends RevertibleNames {
   private hoistable = false;
+  private ownFrom = 0;
   private readonly hoisted: Stmt[] = [];
   private readonly moves = new StandingMoves();
 
@@ -59,12 +60,14 @@ export abstract class MovedStatements extends RevertibleNames {
   }
 
   withHoisting<R>(allowed: boolean, f: () => R): R {
-    const saved = this.hoistable;
+    const [hoistable, ownFrom] = [this.hoistable, this.ownFrom];
     this.hoistable = allowed;
+    if (allowed) this.ownFrom = this.hoisted.length;
     try {
       return f();
     } finally {
-      this.hoistable = saved;
+      this.hoistable = hoistable;
+      this.ownFrom = ownFrom;
     }
   }
 
@@ -142,9 +145,11 @@ export abstract class MovedStatements extends RevertibleNames {
     return this.hoisted.some((s) => movedTempOf(s) === name);
   }
 
-  isInMovedTemp(place: Expr): boolean {
+  isInOwnTemp(place: Expr): boolean {
     const root = rootName(place);
-    return root !== undefined && this.isMoved(root);
+    return (
+      root !== undefined && this.hoisted.slice(this.ownFrom).some((s) => movedTempOf(s) === root)
+    );
   }
 
   isAlreadyHeld(e: Expr): boolean {

@@ -147,7 +147,7 @@ export function secondNameOf(
     !isBinaryExpression(direct) &&
     isPlace(init) &&
     !isPlaceOfConstant(init) &&
-    !scope.isInMovedTemp(init);
+    !scope.isInOwnTemp(init);
   if (!sameType || !(plain || isNamedPlace)) {
     if (
       optionalInner(type) === undefined &&
