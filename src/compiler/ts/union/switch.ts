@@ -12,7 +12,7 @@ import { peek } from '../lower/peek.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { once } from '../lower/optional-values/operands.js';
 import { tagsOf } from './classes.js';
-import { labelsHeld, pathKey, skip, switchScrutinee } from './condition.js';
+import { labelsHeld, skip, switchScrutinee } from './condition.js';
 import { either, heldTest } from './key-test.js';
 import { readingOf } from './read.js';
 import { unionMembers } from './registry.js';
@@ -40,8 +40,7 @@ export function lowerUnionSwitch(
   const peeked = peek(scrutinee.operand, sourceFile, scope);
   if (unionMembers(peeked?.type) === undefined) return 'not-a-union-switch';
   const value = scope.lower.expression(scrutinee.operand, sourceFile, scope, diagnostics);
-  const key = pathKey(scrutinee.operand);
-  if (value === undefined || key === undefined) return undefined;
+  if (value === undefined) return undefined;
   const settled = once(value, scrutinee.operand, sourceFile, scope, diagnostics);
   if (settled === undefined) return undefined;
   const reading = readingOf(value.type, scope);

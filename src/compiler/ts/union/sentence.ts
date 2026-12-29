@@ -1,7 +1,7 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
 import type { Expression, SourceFile } from 'typescript/ast';
-import { isElementAccessExpression, isIdentifier } from 'typescript/ast/is';
+import { isIdentifier } from 'typescript/ast/is';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText } from '../context.js';
 import { anOf, positionPhrase } from '../lower/optional-values/sentences.js';
@@ -32,8 +32,6 @@ export function unnarrowedUnionSentence(
       `"${authorTypeText(union)}".`
     );
   }
-  const note = isElementAccessExpression(x)
-    ? 'Take it in a const first, then test it, '
-    : 'Test it first, ';
+  const note = name === 'it' ? 'Take it in a const first, then test it, ' : 'Test it first, ';
   return `${head} ${note}${tests.map((t) => `"if (${t})"`).join(' or ')}.`;
 }

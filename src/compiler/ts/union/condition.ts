@@ -11,6 +11,7 @@ import {
   isStringLiteralLikeNode,
   isTypeOfExpression,
 } from 'typescript/ast/is';
+import type { ShaderType } from '../../../core/ir/types.js';
 import { fullMask, maskWhere, TYPEOF_WORDS, typeofMask } from './classes.js';
 import { heldByKeys, type Held, type Reading } from './held.js';
 import { optionalTestOperand } from '../optional/syntax.js';
@@ -69,41 +70,41 @@ export function conditionFacts(cond: Expression, key: string, reading: Reading):
       ? { t: a.t & b.t, f: a.f | b.f }
       : { t: a.t | b.t, f: a.f & b.f };
   }
-  const held = heldTags(x, key, reading);
-  if (held === undefined) return undefined;
+  const test = tagTest(x, reading);
+  if (test === undefined || pathKey(test.operand) !== key) return undefined;
+  const { held } = test;
   const equal = { t: held.may, f: all & ~held.sure };
   return UNEQUAL.has(op) ? { t: equal.f, f: equal.t } : equal;
 }
 
 const certain = (mask: number): Held => ({ may: mask, sure: mask });
 
-export function heldTags(e: BinaryExpression, key: string, reading: Reading): Held | undefined {
+export interface TagTest {
+  readonly operand: Expression;
+  readonly held: Held;
+}
+
+export function tagTest(e: BinaryExpression, reading: Reading): TagTest | undefined {
   if (e.operatorToken.kind === SyntaxKind.InstanceOfKeyword) {
     const cls = skip(e.right);
-    if (pathKey(e.left) !== key || !isIdentifier(cls)) return undefined;
-    return certain(
-      maskWhere(
-        reading.members,
-        (m) =>
-          m.kind === 'struct' && (m.name === cls.text || reading.extendsStruct(m.name, cls.text)),
-      ),
-    );
+    if (!isIdentifier(cls)) return undefined;
+    const isOfClass = (m: ShaderType): boolean =>
+      m.kind === 'struct' && (m.name === cls.text || reading.extendsStruct(m.name, cls.text));
+    return { operand: e.left, held: certain(maskWhere(reading.members, isOfClass)) };
   }
   if (!isEquality(e.operatorToken.kind)) return undefined;
   const field = discriminantTest(e);
   if (field !== undefined)
-    return pathKey(field.base) === key ? heldByKeys(field.name, [field.value], reading) : undefined;
+    return { operand: field.base, held: heldByKeys(field.name, [field.value], reading) };
   const absent = absentTest(e);
   if (absent !== undefined) {
-    if (pathKey(absent.operand) !== key) return undefined;
-    return certain(
+    const tags =
       (absent.undefined ? bitOf(reading.undefinedTag) : 0) |
-        (absent.null ? bitOf(reading.nullTag) : 0),
-    );
+      (absent.null ? bitOf(reading.nullTag) : 0);
+    return { operand: absent.operand, held: certain(tags) };
   }
   const test = typeofWord(e);
-  if (test === undefined || pathKey(test.operand) !== key) return undefined;
-  return certain(typeofHeld(test.word, reading));
+  return test && { operand: test.operand, held: certain(typeofHeld(test.word, reading)) };
 }
 
 const typeofHeld = (word: string, reading: Reading): number =>
