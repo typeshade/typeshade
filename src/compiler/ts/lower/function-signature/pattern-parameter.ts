@@ -12,6 +12,7 @@ import {
   isSourceFile,
   isVariableDeclaration,
 } from 'typescript/ast/is';
+import { authoredParamName } from '../authored-param-name.js';
 import { identifiersNamed } from '../../abstract-const/syntax-lookup.js';
 import { patternSpelling } from '../../syntax/pattern-spelling.js';
 
@@ -20,7 +21,7 @@ const SHOWN = Symbol('typeshade.destructuredParameter');
 type Named = { readonly name: string; [SHOWN]?: string };
 
 export const shownParamName = (param: { readonly name: string }): string =>
-  (param as Named)[SHOWN] ?? param.name;
+  (param as Named)[SHOWN] ?? authoredParamName(param);
 
 export function markPatternParam(param: { readonly name: string }, p: ParameterDeclaration): void {
   if (!isIdentifier(p.name)) (param as Named)[SHOWN] = patternText(p.name, p.getSourceFile());

@@ -1,4 +1,5 @@
 import type { SourceFile } from 'typescript/ast';
+import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ClassFunction } from '../class-methods/model.js';
 import { literalClassByName } from '../../object-classes/registry.js';
 import type { LiftedThis } from '../local-functions/captures.js';
@@ -30,3 +31,9 @@ export function classOuterNames(
 ): ReadonlyMap<string, string> {
   return literalClassByName(sourceFile, cf.struct.decl.name)?.localFunctions ?? new Map();
 }
+
+export const namesUnliftedFunctions = (
+  cf: ClassFunction,
+  sourceFile: SourceFile,
+  callees: ReadonlyMap<string, FuncDecl>,
+): boolean => [...classOuterNames(cf, sourceFile).values()].some((name) => !callees.has(name));

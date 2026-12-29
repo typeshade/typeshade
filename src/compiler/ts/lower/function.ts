@@ -95,7 +95,7 @@ import {
 } from '../use-inference.js';
 import { bindHiddenCaptures, capturesOfLocal } from './function/local-hidden-captures.js';
 import { handedSignatures } from './function/handed-signatures.js';
-import { classOuterNames, classSelf } from './function/class-self.js';
+import { classOuterNames, classSelf, namesUnliftedFunctions } from './function/class-self.js';
 import { withoutValueArguments } from '../function-values/arguments.js';
 import { ownLocalParameters, ownMemberParameters } from '../function-values/held-parameters.js';
 import { takeHiddenCaptures, withHandedCaptures } from './function/hidden-captures.js';
@@ -378,15 +378,9 @@ export function lowerSourceFunctions(
   for (const [prefix, decls] of topLevelDeclarations(sourceFile))
     seeLocals(decls, prefix, new Map(), undefined, new Map());
   for (const { node, stub } of ready) {
-    if (node.body) {
-      seeLocals(
-        declarationsIn(node.body),
-        stub.name,
-        new Map([[node, stub]]),
-        undefined,
-        new Map(),
-      );
-    }
+    if (!node.body) continue;
+    const own = new Map<Node, FuncDecl>([[node, stub]]);
+    seeLocals(declarationsIn(node.body), stub.name, own, undefined, new Map());
   }
   const { inheritedSaid, saidFor, sayInitializers, declared } = inheritedSayings(diagnostics);
   for (const cf of classFns) {
@@ -1524,13 +1518,13 @@ export function lowerSourceFunctions(
   funcs.push(...holdFunctionConstants(sourceFile, diagnostics, tables, 'all'));
   lowerAsDeclared(fns, classFns, inheritedSaid, declared, filling);
   recordAskers(fns, () => filling.at(-1));
-  for (const cf of classFns) {
-    if (cf.takesFunctions !== undefined) continue;
+  const lowerMember = (cf: ClassFunction): void => {
+    if (cf.takesFunctions !== undefined) return;
     if (cf.node !== undefined) {
       const waits = cf.infers === true || cf.valueFromGetter === true;
       if (waits && !decidedByCallers.has(cf.stub)) runPending(cf.stub);
       else fillClassFunction(cf, cf.node, false);
-      continue;
+      return;
     }
     if (cf.receiver !== undefined) {
       const scope = ownedScope(
@@ -1549,7 +1543,9 @@ export function lowerSourceFunctions(
       building = undefined;
     }
     funcs.push(cf.stub);
-  }
+  };
+  const late = classFns.filter((cf) => namesUnliftedFunctions(cf, sourceFile, callees));
+  for (const cf of classFns) if (!late.includes(cf)) lowerMember(cf);
   for (const r of ready) {
     if (pendingFill.has(r.stub)) runPending(r.stub);
     // A result its callers decided is lowered as one the author wrote.
@@ -1563,6 +1559,7 @@ export function lowerSourceFunctions(
           : r.node.type === undefined,
       );
   }
+  late.forEach(lowerMember);
   fillLifted(lifted, sourceFile, diagnostics);
   propagateCaptureRefs(
     [...file.captures.keys()].map((n) => callees.get(n)).filter((f) => f !== undefined),
@@ -1701,7 +1698,8 @@ function fillFunctionBodyNow(
     if (i < offset) return;
     const nameNode = declaredParams[i - offset]?.name;
     if (nameNode === undefined || !isIdentifier(nameNode)) return;
-    recordDeclaration(symbols, sourceFile, nameNode, { name: p.name, kind: 'param', type: p.type });
+    const shown = { name: shownParamName(p), kind: 'param', type: p.type } as const;
+    recordDeclaration(symbols, sourceFile, nameNode, shown);
   });
   const infers = inferRet === true;
   let body = lowerBody(node, stub, declaredParams, infers, sourceFile, scope, diagnostics);

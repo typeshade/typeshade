@@ -12,7 +12,7 @@ import type { LocalFunction } from '../local-functions/model.js';
 import { reachedCaptures } from '../local-functions/reached-captures.js';
 import type { Receiver } from '../class-methods/model.js';
 import { capturedName, unheldThis, type CaptureBinding } from '../local-functions/captures.js';
-import { capturedLaterSentence } from '../local-functions/captured-later.js';
+import { unboundCaptureSentence } from '../local-functions/captured-later.js';
 import { hiddenNames } from '../local-functions/hidden-names.js';
 import { pushDiag } from '../push-diag.js';
 import { SELF } from '../../receiver-name.js';
@@ -86,7 +86,12 @@ export function bindHiddenCaptures(request: HiddenCaptureRequest):
         node,
         k !== THIS_CAPTURE && isOuterThis(k)
           ? unheldThis(fn.localName)
-          : capturedLaterSentence(fn.localName, keyName(k)),
+          : unboundCaptureSentence(
+              fn.localName,
+              keyName(k),
+              k === THIS_CAPTURE ? undefined : k,
+              node,
+            ),
         TS_CODES.UNKNOWN_NAME,
       );
       return undefined;

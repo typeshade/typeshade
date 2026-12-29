@@ -54,6 +54,7 @@ import { collectBindings } from './bindings.js';
 import { collectOverrides } from './overrides.js';
 import { collectModuleVars } from './module-vars.js';
 import { lowerCallCycles } from './recursion-lowering.js';
+import { giveWayToEntryParameters } from './entry-parameter-names.js';
 import { separateModuleVars } from './module-var-names.js';
 import { collectStructs, emittedStructDecls } from './structs/with-shapes.js';
 import type { DeclaredSymbol, LoweredExpression } from './symbols.js';
@@ -305,12 +306,12 @@ function compileOnePass(options: ProgramOptions, parsed: ParsedSource): ProgramC
     vars,
   );
   let externs = externsOf(sourceFile);
-  const declared = [...consts, ...bindings, ...overrides].map((d) => d.name);
-  const names = [...declared, ...vars.map((v) => v.name)];
+  const names = [...consts, ...bindings, ...overrides, ...vars].map((d) => d.name);
   vars = [...vars, ...applyCells(sourceFile, funcs, structs, names, diagnostics)];
   giveEntryLocations(sourceFile, diagnostics, structs, funcs);
   settleLoweredStorageAccess(sourceFile, { funcs, bindings, symbols }, diagnostics);
   funcs.unshift(...helpersCalledBy(funcs, [consts, bindings, overrides, vars, structs]));
+  vars = giveWayToEntryParameters(sourceFile, funcs, vars, bindings, diagnostics);
   const optionals = usedOptionalDecls([
     ...typesOfFunctions(funcs, consts),
     ...structs.flatMap((s) => s.decl.fields.map((f) => f.type)),

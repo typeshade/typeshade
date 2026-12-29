@@ -12,6 +12,15 @@ const sourceNames = new WeakMap<ModuleVarDecl, string>();
 export const moduleVarSourceName = (decl: ModuleVarDecl): string =>
   sourceNames.get(decl) ?? decl.name;
 
+export function renamedModuleVar(decl: ModuleVarDecl, taken: Set<string>): ModuleVarDecl {
+  let name = `${decl.name}_module`;
+  for (let n = 1; taken.has(name); n++) name = `${decl.name}_module_${String(n)}`;
+  taken.add(name);
+  const renamed = { ...decl, name };
+  sourceNames.set(renamed, moduleVarSourceName(decl));
+  return renamed;
+}
+
 export function separateModuleVars(
   sourceFile: SourceFile,
   vars: readonly ModuleVarDecl[],
@@ -41,11 +50,6 @@ export function separateModuleVars(
   visit(sourceFile);
   return vars.map((decl) => {
     if (!statics.has(decl.name) || !parameters.has(decl.name)) return decl;
-    let name = `${decl.name}_module`;
-    for (let n = 1; taken.has(name); n++) name = `${decl.name}_module_${String(n)}`;
-    taken.add(name);
-    const renamed = { ...decl, name };
-    sourceNames.set(renamed, decl.name);
-    return renamed;
+    return renamedModuleVar(decl, taken);
   });
 }

@@ -13,7 +13,6 @@ function f(): f32 { return g(2.5); }
 @fragment export function fs(uv: location<0, vec2>): location<0, vec4> { return vec4(f(), 0., 0., 1.); }`,
       call: { fn: 'f', args: [] },
       want: 3,
-      now: { compiler: ['typeshade TS8004'], editor: ['typeshade TS8004'] },
     },
   },
 } satisfies IssueCase;

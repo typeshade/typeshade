@@ -108,22 +108,10 @@ function gg(): B { return G; }
 ${body}
 export function t(x: f32): f32 { G = new B(); return ${call}; }`;
 
-  it('is refused where an argument writes the variable', () => {
-    const says = (call: string): string =>
-      `"${call}" passes an object, and a later argument may write into it. Which object it is ` +
-      `depends on the run, so the function reads a copy from before that write, which is not ` +
-      `supported yet. To read what the later argument wrote, take that argument in a const on a ` +
-      `line of its own first. To read the object as it was, pass a copy of it.`;
-    for (const call of ['gg().w(wg(G.s(2.)))', 'gg().w(wg(2.))'])
-      bothRefuse(
-        hidden(`function u(G: B): f32 { return ${call} + G.b; }`, 'u(new B())'),
-        'TS8099',
-        says(call),
-      );
-  });
-
-  it('is taken where no argument does', () => {
+  it('is read after the arguments ran', () => {
     for (const [body, call, want] of [
+      ['function u(G: B): f32 { return gg().w(wg(G.s(2.))) + G.b; }', 'u(new B())', 5],
+      ['function u(G: B): f32 { return gg().w(wg(2.)) + G.b; }', 'u(new B())', 8],
       ['function u(G: B): f32 { return gg().w(G.s(2.)) + G.b; }', 'u(new B())', 9],
       ['function u(G: B): f32 { return gg().w(G.b) + G.b; }', 'u(new B())', 15],
       ['function u(H: B): f32 { return gg().w(wg(2.)) + H.b; }', 'u(new B())', 8],

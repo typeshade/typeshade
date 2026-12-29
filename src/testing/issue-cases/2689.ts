@@ -13,7 +13,6 @@ export function t(): f32 { const q = new P(); return g(q); }
 `,
       call: { fn: 't', args: [] },
       want: 2,
-      now: { compiler: ['typeshade TS8074'], editor: ['typeshade TS8074'] },
     },
     capturedByLocalFunction: {
       source: `"use typeshade";
@@ -36,7 +35,7 @@ export function t(): f32 { const q = new P(); return h(q, 1); }
 `,
       call: { fn: 't', args: [] },
       want: 3,
-      now: { compiler: ['typeshade TS8074'], editor: ['typeshade TS8074'] },
+      now: { compiler: ['typeshade TS8031'], editor: ['typeshade TS8031'] },
     },
   },
 } satisfies IssueCase;

@@ -5,6 +5,7 @@ import type { LoweringScope } from '../context.js';
 import { markHelper } from '../optional/helpers.js';
 import { TS_CODES } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { authoredParamName } from './authored-param-name.js';
 import { pushDiag } from './push-diag.js';
 import { paramDefault } from './param-defaults.js';
 
@@ -56,6 +57,6 @@ export function defaultInScope(decl: FuncDecl, i: number, scope: LoweringScope):
   const value = paramDefault(decl, i, (n) => scope.structByName(n));
   if (value === undefined) return undefined;
   if (!isHidden(value, scope)) return value;
-  const reader = readerOf(value, `${decl.name}_default_${decl.params[i]!.name}`);
+  const reader = readerOf(value, `${decl.name}_default_${authoredParamName(decl.params[i]!)}`);
   return { op: 'call', type: reader.ret, fn: reader.name, args: [], declRef: reader };
 }

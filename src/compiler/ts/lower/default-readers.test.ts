@@ -212,6 +212,22 @@ function d(i: f32, v: f32 = B): f32 { return v + i; }
 function g(B: f32): f32 { const c = new d_default_v(); return d(1) + B * 10 + c.s; }
 export function t(x: f32, y: f32): f32 { B = 5; return g(x); }`,
   ],
+  [
+    'a default object of the module that the function writes',
+    `"use typeshade";
+let A: array<f32, 2> = [1, 2];
+function d(v: array<f32, 2> = A): f32 { v[0] += 1; return v[0]; }
+function g(A: f32): f32 { return d() + d() * 10 + A * 100; }
+export function t(x: f32, y: f32): f32 { A = [5, 2]; return g(x) + A[0] * 1000; }`,
+  ],
+  [
+    'a default array that holds the hidden name and that the function writes',
+    `"use typeshade";
+let A: f32 = 1;
+function d(v: array<f32, 2> = [A, 2]): f32 { v[0] += 1; return v[0]; }
+function g(A: f32): f32 { return d() + d() * 10 + A * 100; }
+export function t(x: f32, y: f32): f32 { A = 5; return g(x) + A * 1000; }`,
+  ],
 ];
 
 describe('a default value reads the module variable that a parameter of the caller hides (issue 2586)', () => {
@@ -240,31 +256,18 @@ export function t(x: f32, y: f32): f32 { return g([x, y, 3, 4]); }
     expect(cpu.fns['t']!(3, -1.5)).toBe(-16);
   });
 
-  for (const [label, source] of [
-    [
-      'an object of the module',
-      `"use typeshade";
-let A: array<f32, 2> = [1, 2];
-function d(v: array<f32, 2> = A): f32 { v[0] += 1; return v[0]; }
-function g(A: f32): f32 { return d() + d() * 10 + A * 100; }
-export function t(x: f32, y: f32): f32 { A = [5, 2]; return g(x) + A[0] * 1000; }`,
-    ],
-    [
-      'a new array that holds the hidden name',
+  it('refuses a hidden default that the function writes, where the host names the parameter', () => {
+    bothRefuse(
       `"use typeshade";
 let A: f32 = 1;
 function d(v: array<f32, 2> = [A, 2]): f32 { v[0] += 1; return v[0]; }
-function g(A: f32): f32 { return d() + d() * 10 + A * 100; }
-export function t(x: f32, y: f32): f32 { A = 5; return g(x) + A * 1000; }`,
-    ],
-  ] as const)
-    it(`refuses a hidden default that the function writes: ${label}`, () => {
-      const sentence =
-        '"d" writes the object that "v" takes by default, and that default reads a name that a ' +
+export function k(o: array<f32>, A: f32): void { o[0] = d() + A; }`,
+      'TS8099',
+      '"d" writes the object that "v" takes by default, and that default reads a name that a ' +
         'parameter of this function hides: not supported yet (change 0142). Rename the parameter ' +
-        'of this function.';
-      bothRefuse(source, 'TS8099', [sentence, sentence]);
-    });
+        'of this function.',
+    );
+  });
 
   it('writes the default in place where nothing hides the name', () => {
     const { result } = bothTake(`"use typeshade";

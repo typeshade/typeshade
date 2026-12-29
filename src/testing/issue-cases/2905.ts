@@ -13,7 +13,6 @@ export function h(x: f32): f32 { return on((e) => e * 2.); }
 `,
       call: { fn: 'h', args: [5] },
       want: 82,
-      now: { value: [13] },
     },
   },
 } satisfies IssueCase;

@@ -79,7 +79,6 @@ export function t(): f32 { A = new P(); return g(new P()); }
 `,
       call: { fn: 't', args: [] },
       want: 805,
-      now: { compiler: ['typeshade TS8099'], editor: ['typeshade TS8099'] },
     },
   },
 } satisfies IssueCase;

@@ -6,6 +6,7 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
 import type { Receiver } from '../class-methods/model.js';
 import { capturedName, type CaptureBinding } from '../local-functions/captures.js';
+import { ofAnotherFunction, unheldCaptureSentence } from '../local-functions/captured-later.js';
 import { hiddenNames } from '../local-functions/hidden-names.js';
 import { pushDiag } from '../push-diag.js';
 import { SELF } from '../../receiver-name.js';
@@ -23,7 +24,7 @@ export function argumentCaptures(
   params: readonly Param[],
   ownerName: string,
   scope: LoweringScope,
-): ArgumentCaptures | { readonly unbound: string } {
+): ArgumentCaptures | { readonly unbound: CaptureKey } {
   const hiddenName = hiddenNames(params, scope.calleeTable());
   const captures: CaptureBinding[] = [];
   let receiver: Receiver | undefined;
@@ -33,7 +34,7 @@ export function argumentCaptures(
       k === THIS_CAPTURE
         ? (scope.bindingOfDeclaration(k) ?? scope.resolve('this'))
         : scope.bindingOfDeclaration(k);
-    if (held === undefined) return { unbound: k === THIS_CAPTURE ? 'this' : capturedName(k) };
+    if (held === undefined) return { unbound: k };
     if (k === THIS_CAPTURE) {
       hidden.unshift({
         name: SELF,
@@ -76,18 +77,21 @@ export function argumentCaptures(
 }
 
 export function refuseUnboundCapture(
-  shownName: string,
+  unbound: string | CaptureKey,
   at: Node,
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
+  const shownName = typeof unbound === 'string' ? unbound : capturedName(unbound);
   pushDiag(
     diagnostics,
     sourceFile,
     at,
-    `The function written here reads "${shownName}", which is not declared yet where it ` +
-      `runs: a let or a const is not there before its declaration, and TypeScript ` +
-      `throws. Declare "${shownName}" above this call.`,
+    typeof unbound !== 'string' && 'kind' in unbound && ofAnotherFunction(unbound, at)
+      ? unheldCaptureSentence('The function written here', shownName)
+      : `The function written here reads "${shownName}", which is not declared yet where it ` +
+          `runs: a let or a const is not there before its declaration, and TypeScript ` +
+          `throws. Declare "${shownName}" above this call.`,
     TS_CODES.UNKNOWN_NAME,
   );
 }

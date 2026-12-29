@@ -21,7 +21,7 @@ import { closureUse, functionAround, type ClosureUse } from '../closures.js';
 import { nestView, noteThisOwner, thisOwnerOfCaptures, viewedCaptures } from '../capture-views.js';
 import { isOuterThis, thisOwnerOf, type CallersObject } from '../this-owner.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
-import { capturedLaterSentence } from './captured-later.js';
+import { ofAnotherFunction, unboundCaptureSentence } from './captured-later.js';
 import { declaresFunction } from './declares-function.js';
 import { push, type LocalFunction } from './model.js';
 import { hiddenNames } from './hidden-names.js';
@@ -291,7 +291,8 @@ export function captureArguments(
         k !== THIS_CAPTURE &&
         !isOuterThis(k) &&
         k.getSourceFile() === sourceFile &&
-        k.end <= node.pos
+        k.end <= node.pos &&
+        !ofAnotherFunction(k, node)
       ) {
         return undefined;
       }
@@ -302,7 +303,7 @@ export function captureArguments(
         node,
         k !== THIS_CAPTURE && isOuterThis(k)
           ? unheldThis(written)
-          : capturedLaterSentence(written, name),
+          : unboundCaptureSentence(written, name, k === THIS_CAPTURE ? undefined : k, node),
         TS_CODES.UNKNOWN_NAME,
       );
       return undefined;
