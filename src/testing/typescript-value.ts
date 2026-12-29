@@ -59,6 +59,16 @@ export function takesAsTypeScript(
   const halves = bothTake(source, { allowedWarnings: [NO_LIBRARY_WARNING, ...allowedWarnings] });
   const host = typescriptValue(source, fn, args, shims);
   if (!Object.is(host, want)) throw new Error(`TypeScript gives ${host}, not ${want}`);
+  givesOnEachEngine(halves, fn, args, want);
+  return halves;
+}
+
+export function givesOnEachEngine(
+  halves: BothHalves,
+  fn: string,
+  args: readonly number[],
+  want: number,
+): void {
   for (const level of LEVELS) {
     const module = optimizeAt(halves.result.module!, level);
     for (const [engine, run] of [
@@ -69,7 +79,6 @@ export function takesAsTypeScript(
       if (!Object.is(got, want)) throw new Error(`${level} ${engine} gives ${got}, not ${want}`);
     }
   }
-  return halves;
 }
 
 export function agreesWithTypeScript(

@@ -1,7 +1,7 @@
 // Verifies: Rule 7.9, Rule 8.8 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'bun:test';
-import { bothHalves, bothRefuse } from '../../../testing/both-halves.js';
-import { takesAsTypeScript } from '../../../testing/typescript-value.js';
+import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { givesOnEachEngine, takesAsTypeScript } from '../../../testing/typescript-value.js';
 
 const vector = (...lanes: number[]): Record<string, number> =>
   Object.assign(
@@ -30,8 +30,6 @@ function repi(i: i32): i32 { gi = vec3i(7, 8, 9); return i; }
 function repm(i: i32): i32 { gm = mat2x2(5., 6., 7., 8.); return i; }
 function reps(i: i32): i32 { gs = { v: vec3(7., 8., 9.) }; return i; }
 function repv(i: i32): i32 { gs.v = vec3(7., 8., 9.); return i; }
-function both(i: i32): i32 { gv.y = 40.; gv = vec3(7., 8., 9.); return i; }
-function lane(i: i32): i32 { gv.y = 40.; return i; }
 function repw(i: i32): i32 { gw = [{ a: [5., 6.] }, { a: [7., 8.] }]; return i; }
 function mayw(i: i32): i32 { if (i > 1) { gw = [{ a: [5., 6.] }, { a: [7., 8.] }]; } return 1; }
 function writew(i: i32): i32 { gw[1].a[0] = 50.; return i; }
@@ -68,15 +66,40 @@ describe('an index that replaces what it reads', () => {
     takesAsTypeScript(program(body), 't', [1], want, [], SHIMS);
   });
 
-  it('refuses a vector that the index also writes a component of', () => {
-    bothRefuse(
-      program('return gv[both(1)];'),
-      'TS8099',
-      '"both(1)" may write into "gv" and also put another vector in its place, and "gv[…]" reads ' +
-        'the vector from before. That is not supported yet. Take the index in a const on a line ' +
-        'of its own first to read the new vector, or take "gv" in a const to read the one from ' +
-        'before.',
+  it.each([
+    ['a component', 'gv[1]', 'gv.y = 40.;', 2],
+    ['a component at an index', 'gv[1]', 'gv[i] = 40.;', 2],
+    ['two components', 'gv[1]', 'gv.xy = vec2(40., 50.);', 2],
+    ['a component, and replaces it', 'gv[1]', 'gv.y = 40.; gv = vec3(7., 8., 9.);', 2],
+    ['a component that a swizzle reads', 'gv.zyx[1]', 'gv.y = 40.;', 2],
+    ['a column', 'gm[1].x', 'gm[1] = vec2(7., 8.);', 3],
+    ['a component of a column', 'gm[1].x', 'gm[1].x = 7.;', 3],
+    ['a component of a field', 'gs.v[1]', 'gs.v.y = 40.;', 2],
+  ] as const)('reads a value from before an index that writes %s', (_, read, write, want) => {
+    const source = program(`return ${read.replace('[1]', '[f(1)]')};`).replace(
+      'export function t',
+      `function f(i: i32): i32 { ${write} return i; }\nexport function t`,
     );
+    givesOnEachEngine(bothTake(source), 't', [1], want);
+  });
+
+  it('reads an element of a list with what the index writes into it', () => {
+    const source = `"use typeshade";
+let gl: array<vec3, 2> = [vec3(1., 2., 3.), vec3(4., 5., 6.)];
+function f(i: i32): i32 { gl[1].y = 40.; return i; }
+export function t(x: f32): f32 { return gl[f(1)].y + gl[f(1)][1]; }
+`;
+    givesOnEachEngine(bothTake(source), 't', [1], 80);
+  });
+
+  it('reads a vector of workgroup memory before a barrier in the index', () => {
+    const source = `"use typeshade";
+let wv: workgroup<vec3>;
+declare const buf: storage<array<f32>, "read_write">;
+function f(): i32 { workgroupBarrier(); return 1; }
+@compute([4]) export function c() { const w = wv[f()]; buf[0] = w; }
+`;
+    expect(bothTake(source).result.wgsl).toMatch(/let (\w+) = wv;\s+let (\w+) = f\(\);/);
   });
 
   it('refuses a list that a later index writes, where the first may have replaced it', () => {
@@ -89,8 +112,9 @@ describe('an index that replaces what it reads', () => {
     );
   });
 
-  it('copies nothing where the index only writes a component', () => {
-    const wgsl = bothHalves(program('return gv[lane(1)];')).result.wgsl!;
+  it('copies nothing where the index writes something else', () => {
+    const wgsl = bothTake(program('return gv[repi(1)];')).result.wgsl!;
+    expect(wgsl).not.toMatch(/= gv;/);
     expect(wgsl).toMatch(/return gv\[/);
   });
 });

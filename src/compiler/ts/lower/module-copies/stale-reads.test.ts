@@ -115,12 +115,7 @@ function wa(): bool { ma[0] += 10.; return false; }
         'g(ma, 5.)',
       ),
       'TS8074',
-      refusal(
-        '"wa" writes "ma"',
-        'p',
-        'ma',
-        'Read "ma" by its name inside "g" after the write, or read the parameter before it.',
-      ),
+      refusal('"wa" writes "ma"', 'p', 'ma', 'Read the parameter before that.'),
     );
   });
 

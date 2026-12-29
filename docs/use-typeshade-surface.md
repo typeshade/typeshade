@@ -13736,8 +13736,9 @@ calls assigns the array, the loop goes on over the array from before. It is refu
 also writes an element and does not leave the loop, or, in a loop over objects, where any path
 of the body writes one. An index that puts
 another array in place, `xs[f()]`, reads the array from before too, and is `TS8099` where `f` also
-writes an element. The same holds for a vector or a matrix that the index replaces, `v[f()]`, and
-for an array method whose callback replaces the array, `xs.forEach((x) => { xs = […]; })` (§63). A loop name over objects that
+writes an element. An array method whose callback replaces the array goes on over the array from
+before in the same way, `xs.forEach((x) => { xs = […]; })` (§63). A vector or a matrix is a value, so
+`v[f()]` reads it from before where `f` replaces it or writes a component of it. A loop name over objects that
 may be absent (`array<P | undefined, N>`) is a copy of the element, and a body that writes the
 array or the element is `TS8099`.
 
