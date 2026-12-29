@@ -61,6 +61,27 @@ export const TYPE_MISTAKES: readonly SameMistake[] = [
     reason: 'A nullable value read before its absence has been excluded (Rule 7.10, change 0098).',
   },
   {
+    typescript: 2721,
+    typeshade: new Set(['TS8003']),
+    reason:
+      'A call of a function value that may be null (Rule 7.10, Rule 8.17): the compiler ' +
+      'follows the same narrowing and names the test to write.',
+  },
+  {
+    typescript: 2722,
+    typeshade: new Set(['TS8003']),
+    reason:
+      'A call of a function value that may be undefined (Rule 7.10, Rule 8.17): the compiler ' +
+      'follows the same narrowing and names the test to write.',
+  },
+  {
+    typescript: 2723,
+    typeshade: new Set(['TS8003']),
+    reason:
+      'A call of a function value that may be null or undefined (Rule 7.10, Rule 8.17): the compiler ' +
+      'follows the same narrowing and names the test to write.',
+  },
+  {
     typescript: 18048,
     typeshade: new Set(['TS8003']),
     reason:
