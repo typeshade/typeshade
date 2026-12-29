@@ -116,6 +116,7 @@ import {
 } from './function-args.js';
 import { fillMadeBody, stubOfMade } from './function/made-body.js';
 import { LiftedArguments } from './function/lifted-arguments.js';
+import { copyKey, typesKey } from './function/copy-key.js';
 import { isMadeFunction, type MadeFunction } from '../function-values/made-function.js';
 import { fillMadeConstructor } from './function/made-constructor.js';
 import { argumentCaptures, refuseUnboundCapture } from './function/argument-captures.js';
@@ -941,19 +942,17 @@ export function lowerSourceFunctions(
           if (fn === undefined) return undefined;
           targets.push({ param, fn });
         }
-        const typed = instanceName(
-          name,
-          order.map((n) => bound.get(n)!),
-        );
+        const types = order.map((n) => bound.get(n)!);
         const seen = (fn: string): readonly CaptureKey[] => scope.capturesOf(fn);
         const keys = withHandedCaptures([], targets, seen);
         const pattern = handedPattern(targets, keys, seen);
-        const key = [typed, [...fnAt].join(), ...targets.map((t) => t.fn.name), pattern].join('|');
+        const handedNames = targets.map((t) => t.fn.name);
+        const key = copyKey(name, typesKey(types), [...fnAt], handedNames, pattern);
         const had = instances.get(key);
         if (had !== undefined) return instanceSaid.deliver(seenBy(scope, file, had, keys), diags);
         const copy = { name, written: generic.node, shown: name };
         if (copies.refuses(copy, fnAt.size > 0, node, sf, diags)) return undefined;
-        const parts = [typed, ...targets.map((t) => t.fn.name)];
+        const parts = [instanceName(name, types), ...handedNames];
         const emitted = copyName(name, parts, [callees, refused], isTaken);
         const signatureFrom = diags.length;
         const stub = parseSignature(generic.node, sf, diags, structs, emitted, fnAt);
@@ -1101,8 +1100,8 @@ export function lowerSourceFunctions(
     const keys = withHandedCaptures(mine, targets, beside);
     const pattern = handedPattern(targets, keys, beside);
     const handedNames = targets.map((x) => x.fn.name);
-    const own = [name, widths?.suffix, [...fnAt].join(), ...handedNames, pattern].join('|');
-    const key = targets.length === 0 ? own : `${owner.name}|${own}`;
+    const inOwner = targets.length === 0 ? undefined : owner.name;
+    const key = copyKey(inOwner, name, widths?.key, [...fnAt], handedNames, pattern);
     const had = localCopies.get(key);
     if (had !== undefined) return instanceSaid.deliver(seenBy(scope, file, had, keys), diags);
     const copy = { name, written: fn.node, shown: fn.localName, local: true } as const;
@@ -1262,15 +1261,16 @@ export function lowerSourceFunctions(
     const shared = share !== undefined && keys.includes(share);
     const writes = method && (cf.mutates || (shared && holderOf(share)?.mutable === true));
     const own = keys.filter((k) => !(shared && k === share));
-    const key = [
+    const key = copyKey(
       cf.stub.name,
-      `${widths?.suffix ?? ''}/${[...fnAt].join()}`,
-      ...targets.map((t) => t.fn.name),
+      widths?.key,
+      [...fnAt],
+      targets.map((t) => t.fn.name),
       writes ? 'w' : 'r',
       shared ? keyId(share) : '-',
       declared.suffix(),
       handedPattern(targets, own, (fn) => scope.capturesOf(fn)),
-    ].join('|');
+    );
     const had = memberCopies.get(key);
     if (had !== undefined) {
       seenBy(scope, file, had.decl, own);
