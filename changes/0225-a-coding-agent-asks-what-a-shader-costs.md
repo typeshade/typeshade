@@ -1,7 +1,7 @@
 ---
 id: '0225'
 title: A coding agent asks the MCP server what a shader costs
-status: accepted
+status: implemented
 rules: []
 surface: []
 exports: []
@@ -18,7 +18,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                 |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change 0225, `accepted`.                                                                                                                                                                                               |
+| Identity and status           | Change 0225, `implemented`.                                                                                                                                                                                            |
 | Date and attribution          | 2026-12-28, KST (authorship), brought up to `main` on 2026-12-29. Written by an agent session after the owner asked what an agent that uses TypeShade could do with the cost of a shader. This row is not an approval. |
 | Applicability / Effectivity   | `src/mcp/`, `packages/mcp/` and its skill. No shader output changes. No release version is assigned.                                                                                                                   |
 | Review baseline               | `main` at `108f55b8`.                                                                                                                                                                                                  |
@@ -183,7 +183,27 @@ The merge of [PR #3335](https://github.com/typeshade/typeshade/pull/3335) record
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery needs the tests above and the document checks.
+**Delivery.** [PR #3418](https://github.com/typeshade/typeshade/pull/3418), head `5dd3c414`, merged as `0f9f2d32` on 2026-12-29 (KST). The four required checks passed on that head.
+
+**Tests of this proposal**, in `src/mcp/tools/explain.test.ts` unless another file is named:
+
+| Test                                                      | Result                                                            |
+| --------------------------------------------------------- | ----------------------------------------------------------------- |
+| The text of the command, for at most 12 functions         | Pass                                                              |
+| Every function of a larger file                           | Pass, with `Noise.hash12` and its 32668 calls                     |
+| Two fragment entries, two reports, no warning             | Pass                                                              |
+| Errors of the compiler, of TypeScript and of an import    | Pass                                                              |
+| `source`, a directory, a file with no directive           | Pass                                                              |
+| Who may import the report                                 | Pass: `src/cli/explain/boundary.test.ts`                          |
+| Nine tools, and the answer when TypeScript does not start | Pass: `server.test.ts` and `native-program.test.ts` of the server |
+
+**Times** of the built server over stdio, one run each, in a Linux container with 4 cores: 0.5 s for the first small shader, 0.2 s for the second, and 6.4 s for `capsule-corp-namek-class`. `check` took 4.4 s for that file.
+
+**Independent review of the code**, 2026-12-29 (KST), by an agent that did not write it. The text and the JSON of the command did not change for 104 examples. It found one wrong output: two files with one name in two roots were not told apart. That and three sentences of the documents were fixed before the merge.
+
+**Deviation.** "Not in this change" says that the server answers at once. For the largest example it takes 6.4 s, most of it the check of the shader. The orchestrating agent accepted it (OD-17). Disposition: closed.
+
+**Not tested.** The tool in the hands of an agent on a real task.
 
 ## What it owes downstream
 

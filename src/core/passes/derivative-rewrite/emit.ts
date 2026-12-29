@@ -96,8 +96,9 @@ export function applyRewrite(
   targets: readonly { call: Call; plan: TargetPlan; site: Site }[],
   builtIfs: Map<Stmt, BuiltIf>,
   clones: Set<string>,
+  unlikeSlots: ReadonlySet<Expr>,
 ): ModuleDecl {
-  const facts = factsOf(m);
+  const facts = factsOf(m, unlikeSlots);
   const k = chain.length - 1;
   const lastLevel = chain[k]!;
   const regions = targets.map((t) => regionOf({ ...lastLevel, site: t.site }));

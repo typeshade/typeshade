@@ -15,6 +15,8 @@ import { generated, programOf } from '../../testing/lowered-once/programs.js';
 import { parseSourceFile } from './program/source-file.js';
 
 const KNOWN: Readonly<Record<string, string>> = {
+  'function-values/held-once.ts argumentsFor > lower/expression-misc.ts lowerUserCall':
+    'the arguments of a held call, after the question whether one of them must run once',
   'function-values/written-function.ts methodOn > lower/class-access.ts lowerAccessorRead':
     'the receiver of a getter that writes, after the question whether the name is a method',
   'function-values/written-function.ts methodOn > lower/expression-prop.ts lowerPropertyAccessOf':
@@ -37,8 +39,6 @@ const KNOWN: Readonly<Record<string, string>> = {
     'a field under ++, lowered as a place',
   'lower/expression-call/counter-arguments.ts lowerArguments > lower/expression-call/counter-arguments.ts lowerArguments':
     'the arguments of a builtin that takes a union, for its message',
-  'lower/expression-misc.ts lowerUserCall > lower/expression-misc.ts lowerUserCall':
-    'one argument in each arm of a held function value, where only the arm that runs keeps it',
   'lower/expression-prop.ts lowerPropertyAccessOf > lower/class-methods/call.ts lowerClassCall':
     'the receiver of a call, after the question whether the callee holds a function value',
   'lower/expression-prop.ts lowerPropertyAccessOf > lower/class-methods/mutating.ts mutatingReceiver':

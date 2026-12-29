@@ -248,7 +248,7 @@ describe('an operand on the left of a match', () => {
 });
 
 describe('the limits of a target', () => {
-  const derived = (leave: string): string =>
+  const derived = (leave: string, choice = 'u.k > 0.5'): string =>
     bothTake(`"use typeshade";
 class U { k: f32; }
 declare const u: uniform<U>;
@@ -257,7 +257,7 @@ function C(x: f32): f32 { return x + 3.; }
 function E(x: f32, z: i32): f32 { const s = dpdx(x); ${leave}return s * f32(z); }
 function F(x: f32, z: i32): f32 { return x; }
 @fragment export function fs(uv: location<0, vec2>): location<0, vec4> {
-  const h = uv.x > 0.5 ? A : C; const d = u.k > 0.5 ? E : F;
+  const h = uv.x > 0.5 ? A : C; const d = ${choice} ? E : F;
   let n = uv.x; if (u.k > 3.) { n = 2.; }
   n = h(d(n, 1)); return vec4(n);
 }
@@ -267,41 +267,58 @@ function F(x: f32, z: i32): f32 { return x; }
     expect(derived('')).toMatch(/\n  switch d\b[^]* = E\([^]*\n  \}\n[^]*\n  switch h\b/);
   });
 
-  it('lifts a derivative ahead of such a switch, and leaves the discard in the arm', () => {
+  it('leaves a derivative and its discard in an arm of a uniform switch', () => {
     const wgsl = derived('if (x > 9.) { discard; } ');
     expect(wgsl.slice(wgsl.indexOf('  var _seq0'), wgsl.indexOf('  return vec4'))).toBe(`\
   var _seq0: f32;
-  let _gv0 = dpdx(n);
-  switch h.tag {
+  switch d.tag {
     case 0u: {
-      var _seq1: f32;
-      switch d.tag {
-        case 0u: {
-          _seq1 = E_grad(n, 1, _gv0);
-        }
-        default: {
-          _seq1 = n;
-        }
-      }
-      _seq0 = (_seq1 * 2.0);
+      _seq0 = E(n, 1);
     }
     default: {
-      var _seq2: f32;
-      switch d.tag {
-        case 0u: {
-          _seq2 = E_grad1(n, 1, _gv0);
-        }
-        default: {
-          _seq2 = n;
-        }
-      }
-      _seq0 = (_seq2 + 3.0);
+      _seq0 = n;
     }
   }
-  n = _seq0;
+  let _arg = _seq0;
+  var _mr_0: f32;
+  switch h.tag {
+    case 0u: {
+      _mr_0 = (_arg * 2.0);
+    }
+    default: {
+      _mr_0 = (_arg + 3.0);
+    }
+  }
+  n = _mr_0;
 `);
-    for (const name of ['E_grad', 'E_grad1'])
-      expect(wgsl).toContain(`fn ${name}(x: f32, z: i32, hoist_d_h0: f32) -> f32 {
+  });
+
+  it('lifts a derivative ahead of such a switch, and leaves the discard in the arm', () => {
+    const wgsl = derived('if (x > 9.) { discard; } ', 'uv.y > 0.5');
+    expect(wgsl.slice(wgsl.indexOf('  var _seq0'), wgsl.indexOf('  return vec4'))).toBe(`\
+  var _seq0: f32;
+  let hoist_d_h0 = dpdx(n);
+  switch d.tag {
+    case 0u: {
+      _seq0 = E_grad(n, 1, hoist_d_h0);
+    }
+    default: {
+      _seq0 = n;
+    }
+  }
+  let _arg = _seq0;
+  var _mr_0: f32;
+  switch h.tag {
+    case 0u: {
+      _mr_0 = (_arg * 2.0);
+    }
+    default: {
+      _mr_0 = (_arg + 3.0);
+    }
+  }
+  n = _mr_0;
+`);
+    expect(wgsl).toContain(`fn E_grad(x: f32, z: i32, hoist_d_h0: f32) -> f32 {
   if ((x > 9.0)) {
     discard;
   }

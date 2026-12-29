@@ -1,7 +1,7 @@
 import type { SourceFile } from 'typescript/ast';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey } from '../../../core/ir/types.js';
-import { setFunctionValueSlots, functionValueNames } from './registry.js';
+import { setFunctionValueSlots, functionValueNames, isFunctionValue } from './registry.js';
 import { fileRunTable } from '../source-file/run-state.js';
 
 export interface CaptureSlot {
@@ -54,6 +54,10 @@ export const functionValueMembers = (
   sourceFile: SourceFile,
   structName: string,
 ): readonly string[] => [...membersIn(known, sourceFile, structName).keys()].sort();
+
+export const isChosenFunction = (sourceFile: SourceFile, type: ShaderType): boolean =>
+  isFunctionValue(type) &&
+  functionValueMembers(sourceFile, (type as { name: string }).name).length > 1;
 
 export function wantFunctionValue(
   sourceFile: SourceFile,
@@ -126,3 +130,13 @@ export function functionValueTag(
 ): number {
   return Math.max(0, functionValueMembers(sourceFile, structName).indexOf(functionName));
 }
+
+const helpers = fileRunTable<Map<string, string>>();
+
+export function nameHelper(sourceFile: SourceFile, helper: string, shown: string): void {
+  const names = helpers.get(sourceFile) ?? new Map<string, string>();
+  helpers.set(sourceFile, names.set(helper, shown));
+}
+
+export const shownCallee = (sourceFile: SourceFile, name: string): string =>
+  helpers.get(sourceFile)?.get(name) ?? name;
