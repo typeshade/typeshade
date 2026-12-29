@@ -1722,6 +1722,16 @@ slot is interpolated one way on both sides. Write one interpolation on both, or 
     that nothing narrowed too, and where a function returns the choice (`TS8099`). Such a program read the
     old value with no word. It is also refused when the write goes to another object in that run. A vector or a matrix that no
     call may have cleared is a value, so an index that writes elsewhere is taken beside it.
+- **A vector, a matrix or a list that an index or a callback replaces is read from before** (#3369, #2918; `Change: none, Rule 7.9`, OD-5).
+  With `let gv = vec3(1., 2., 3.)` and an `f` that does `gv = vec3(7., 8., 9.); return 1;`, `gv[f()]` was 8 with no diagnostic. It is 2.
+  A vector and a matrix are values (Rule 8.8), so it is also 2 where `f` writes one component, `gv.y = 40.`; it was 40.
+  `la.forEach((x) => { la = [31., 41.]; t += x; })` over `[1., 2.]` gave 42 in `t`, and it gives 3. The same holds for `map`, `reduce`,
+  `some`, `every`, `findIndex` and `findLastIndex`, and for a list on the way to a later index, `gw[f()].a[0]`. Where the
+  callback, or a later index, also writes an element of the old list, the form is refused (`TS8099`).
+- **A parameter that a function replaces on one path is refused where it is read after a write to the object** (#3336; `Change: none, Rule 8.8`).
+  `function g(p: P, k: i32): f32 { if (w() || k === 1) { p = { x: 7., y: 8. }; } return p.x; }`, where `w` writes the
+  object that the caller passes, read the object from before that write with no diagnostic. It is `TS8074`, as the
+  function with no assignment of `p` was. The refusal also holds in a run that takes the new object.
 - **A list that is replaced in the statement that reads it stays the list from before** (#2733, #3164, #3166, #3008; `Change: none, Rule 7.9`, OD-5).
   `ga[f()]`, `ga.fill(f())`, `ga.includes(f())` and `for (const v of ga) { f(); }`, where `f` puts
   another array in `ga`, read the new array with no diagnostic. They work on the array from before now.

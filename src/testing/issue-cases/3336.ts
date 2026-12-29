@@ -14,8 +14,7 @@ function g(p: P, k: i32): f32 {
 export function t(k: i32): f32 { return g(m, k) + m.x * 100.; }
 `,
       call: { fn: 't', args: [0] },
-      want: 1111,
-      now: { value: [1101] },
+      want: { refused: ['typeshade TS8074'] },
     },
   },
 } satisfies IssueCase;

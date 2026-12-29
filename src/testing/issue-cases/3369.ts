@@ -10,7 +10,6 @@ export function t(x: f32): f32 { gv = vec3(1., 2., 3.); return gv[rep(1)]; }
 `,
       call: { fn: 't', args: [0] },
       want: 2,
-      now: { value: [8] },
       wantByReading:
         'TypeScript has no vec3: JavaScript reads gv before the index, so the element is 2.',
     },
