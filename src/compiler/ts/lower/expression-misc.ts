@@ -41,7 +41,7 @@ import {
 import { holdsDoubles } from '../widen-to-double.js';
 import { lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
 import { handedShapeOf } from './expression-misc/handed-shape.js';
-import { takingAll, writesAnObject } from './expression-misc/taking-all.js';
+import { takingAll, takesAnObject } from './expression-misc/taking-all.js';
 import {
   hoistedArguments,
   dropsRest,
@@ -110,7 +110,7 @@ export function lowerUserCall(
   )
     return undefined;
   const drops = opts.lowered === undefined && dropsRest(handed, all.length) && all.length > takes;
-  if (drops && writesAnObject(decl, leading.length)) {
+  if (drops && takesAnObject(decl, leading.length)) {
     const whole = takingAll(
       decl,
       all.slice(takes),
