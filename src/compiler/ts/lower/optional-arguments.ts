@@ -10,11 +10,6 @@ import {
   isNonNullExpression,
   isParenthesizedExpression,
   isPropertyAccessExpression,
-  isArrowFunction,
-  isAsExpression,
-  isFunctionExpression,
-  isNewExpression,
-  isVariableDeclaration,
 } from 'typescript/ast/is';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -42,13 +37,9 @@ import { tagsLeft } from '../union/read.js';
 import { underAssertions } from '../narrowing/absent-sources.js';
 import { isPlainValue } from '../sequence/late-defaults.js';
 import { definedPart } from '../union/widen.js';
-import { hasEffect, isMath, isWrite } from './hoist-order.js';
-import { accessorWrites } from '../object-reference.js';
-import { mayRun } from '../object-reference/members.js';
-import { fileFunction, rootOf, writeTargets } from '../object-reference/places.js';
-import { Reader } from '../source-types.js';
 import { pushDiag } from './push-diag.js';
 import { defaultInScope } from './default-readers.js';
+import { holdsOp, refuseEarlyRead } from './early-default.js';
 import { declaresParamDefault, noteFilledCall, paramDefault } from './param-defaults.js';
 
 function takesDefault(decl: FuncDecl, index: number): boolean {
@@ -146,15 +137,6 @@ export interface Filling {
   readonly diagnostics: TsCompilerDiagnostic[];
 }
 
-function holdsOp(x: Expr, ops: ReadonlySet<Expr['op']>): boolean {
-  let found = false;
-  eachExpr(x, (e) => {
-    if (ops.has(e.op)) found = true;
-  });
-  return found;
-}
-
-const STATE_OPS: ReadonlySet<Expr['op']> = new Set(['call', 'varref', 'member', 'index', 'param']);
 const CALL_OPS: ReadonlySet<Expr['op']> = new Set(['call']);
 
 function refuse(at: Filling, message: string): null {
@@ -167,83 +149,6 @@ function staysInItsPlace(at: Filling): boolean {
   return isUnion(params[at.index]!.type) && !params.every((p) => isPlainValue(p.type));
 }
 
-function mayChange(x: Node, scope: LoweringScope): boolean {
-  if (isAsExpression(x)) return mayChange(x.expression, scope);
-  if (isArrowFunction(x) || isFunctionExpression(x)) return false;
-  if (isWrite(x) || isNewExpression(x) || x.kind === SyntaxKind.ThisKeyword) return true;
-  if (isPropertyAccessExpression(x)) {
-    return !isMath(x.expression) && !isCallersValue(x.expression, scope);
-  }
-  if (isElementAccessExpression(x)) {
-    return !isCallersValue(x.expression, scope) || mayChange(x.argumentExpression, scope);
-  }
-  if (isCallExpression(x)) {
-    return !isBuiltin(x.expression, scope) || x.arguments.some((a) => mayChange(a, scope));
-  }
-  if (isIdentifier(x)) {
-    if (x.text === 'undefined' || isCallersValue(x, scope)) return false;
-    return scope.resolve(x.text)?.mutable !== false;
-  }
-  return x.forEachChild((c) => mayChange(c, scope) || undefined) === true;
-}
-
-function isCallersValue(x: Node, scope: LoweringScope): boolean {
-  const held = isIdentifier(x) ? scope.resolve(x.text) : undefined;
-  if (held === undefined || (held.kind !== 'param' && held.kind !== 'local')) return false;
-  return isPlainValue(held.type);
-}
-
-function isBuiltin(callee: Node, scope: LoweringScope): boolean {
-  if (isPropertyAccessExpression(callee)) return isMath(callee.expression);
-  if (!isIdentifier(callee)) return false;
-  return scope.resolveCallee(callee.text) === undefined && scope.resolve(callee.text) === undefined;
-}
-
-function runsWritingAccessor(x: Node, sourceFile: SourceFile, seen = new Set<Node>()): boolean {
-  if (isPropertyAccessExpression(x)) {
-    if (accessorWrites(x, sourceFile)) return true;
-    const getters = mayRun(x.expression, x.name.text, 'get', new Reader(sourceFile));
-    for (const { body } of getters) {
-      if (body === undefined || seen.has(body)) continue;
-      seen.add(body);
-      if (writesOutside(body, sourceFile, seen)) return true;
-    }
-  }
-  return x.forEachChild((c) => runsWritingAccessor(c, sourceFile, seen) || undefined) === true;
-}
-
-function writesOutside(body: Node, sourceFile: SourceFile, seen: Set<Node>): boolean {
-  const locals = new Set<string>();
-  const walk = (n: Node): boolean => {
-    if (isVariableDeclaration(n) && isIdentifier(n.name)) locals.add(n.name.text);
-    if (writeTargets(n).some((t) => !locals.has(rootOf(t)?.name.text ?? ''))) return true;
-    if (isCallExpression(n) && fileFunction(n) !== undefined) return true;
-    return n.forEachChild((c) => walk(c) || undefined) === true;
-  };
-  return walk(body) || runsWritingAccessor(body, sourceFile, seen);
-}
-
-function refuseEarlyRead(at: Filling, fallback: Expr): boolean {
-  const narrower = staysInItsPlace(at) && holdsOp(fallback, CALL_OPS);
-  const moves =
-    absentLiteral(at.arg) !== undefined
-      ? hasEffect
-      : (x: Expression) =>
-          (narrower ? mayChange(x, at.scope) : hasEffect(x)) ||
-          runsWritingAccessor(x, at.sourceFile);
-  if (!holdsOp(fallback, STATE_OPS) || !at.later.some(moves)) return false;
-  const text = (x: Expression): string => `"${x.getText(at.sourceFile)}"`;
-  const first = absentLiteral(at.arg) === undefined ? [at.arg] : [];
-  const moved = [...first, ...at.later.filter(moves)].map(text).join(' and ');
-  refuse(
-    at,
-    `The default of "${at.decl.params[at.index]!.name}" of "${at.shown}" reads a value that a later ` +
-      `argument may change, and it would be read before that argument runs: that is not supported ` +
-      `yet (change 0162). Take ${moved} in a const first, in the written order.`,
-  );
-  return true;
-}
-
 export function writtenDefault(
   at: Filling,
   owner: FuncDecl | undefined,
@@ -253,7 +158,7 @@ export function writtenDefault(
   if (absentLiteral(at.arg) !== 1 || !takesDefault(at.decl, at.index)) return undefined;
   const filled = paramDefault(at.decl, at.index, (n) => at.scope.structByName(n));
   if (filled === undefined) return undefined;
-  if (refuseEarlyRead(at, filled)) return null;
+  refuseEarlyRead(at, filled);
   if (owner !== undefined) noteFilled(filled, owner, node);
   return forNoArgument(defaultInScope(at.decl, at.index, at.scope)!);
 }
@@ -279,7 +184,7 @@ export function valueOrDefault(value: Expr, at: Filling): Expr | null | undefine
   const read = defaultInScope(at.decl, at.index, at.scope)!;
   const isName = isIdentifier(at.arg) || value.op === 'param';
   const isOrderedLater = union === undefined ? isName : !staysInItsPlace(at);
-  if (!isOrderedLater && refuseEarlyRead(at, fallback)) return null;
+  if (!isOrderedLater) refuseEarlyRead(at, fallback);
   if (isName || readsOnce(value)) return afterTheArguments(picked(value, read));
   if (union !== undefined && at.scope.canHoist()) {
     const held = at.scope.hoistTemp('_opt', value, at.arg);
