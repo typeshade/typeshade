@@ -1,7 +1,7 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachStmtExpr } from '../../../core/ir/visit.js';
 import { STOPS_EARLY } from './array-methods/loop-limits.js';
-import { unitOf } from '../sequence/moved.js';
+import { movedTempOf } from '../sequence/moved.js';
 import { mapInOrder, runsAllThree } from '../sequence/ordered-select.js';
 import {
   KernelAccess,
@@ -23,7 +23,7 @@ export interface LoopOrder {
 export function orderOfLoops(st: Stmt, loops: (e: Expr) => FuncDecl | undefined): LoopOrder {
   const refused: Call[] = [];
   const objects: Place[] = [];
-  let waits = unitOf(st) !== undefined;
+  let waits = false;
   const access = new KernelAccess();
   let staying = noAccesses();
   const take = (e: Call, conditional: boolean): void => {
@@ -92,4 +92,17 @@ export function orderOfLoops(st: Stmt, loops: (e: Expr) => FuncDecl | undefined)
       () => {},
     );
   return { refused, waits };
+}
+
+export function clash(unit: readonly Stmt[]): boolean {
+  const access = new KernelAccess();
+  const temps = new Set(unit.map(movedTempOf));
+  const apart = (places: readonly Place[]): Place[] => places.filter(([root]) => !temps.has(root));
+  const all = unit.map((s) => {
+    const { reads, writes } = access.ofStatement(s);
+    return { reads: apart(reads), writes: apart(writes) };
+  });
+  return all.some(({ writes }, i) =>
+    all.some((other, k) => k !== i && meet([...other.reads, ...other.writes], writes)),
+  );
 }

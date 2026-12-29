@@ -72,6 +72,11 @@ export function readAtCall(e: Expr): Expr {
   return e;
 }
 
+export function readAsWritten(read: Expr, value: Expr): Expr {
+  const { [LIVE]: _, ...rest } = value as Expr & Marks;
+  return isReadAtCall(read) ? readAtCall(rest as Expr) : (rest as Expr);
+}
+
 export function readOnReceiver(e: Expr, absent: Expr): Expr {
   marks(e)[ABSENT] = absent;
   return e;

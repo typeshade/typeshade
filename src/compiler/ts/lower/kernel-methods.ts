@@ -5,11 +5,17 @@ import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { inScope, type InlinedScope } from '../../../core/ir/scoped-names.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
-import { besideInUnit, isReadAtCall, unitOf, withRenamedTemps } from '../sequence/moved.js';
+import {
+  besideInUnit,
+  isReadAtCall,
+  readAsWritten,
+  unitOf,
+  withRenamedTemps,
+} from '../sequence/moved.js';
 import { mapInOrder } from '../sequence/ordered-select.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
-import { asWaitingLoop, inTheUnit } from './kernel-waiting.js';
-import { orderOfLoops } from './kernel-order.js';
+import { asWaitingLoop, inTheUnit, unitOfLast, unitsOf } from './kernel-waiting.js';
+import { clash, orderOfLoops } from './kernel-order.js';
 import { InlinedCallee, renameInlined, type Inlining } from './kernel-scoped-names.js';
 
 const WRITTEN_IN = new WeakSet<FuncDecl>();
@@ -91,11 +97,14 @@ const inlined = (e: Expr, callbacks: ReadonlySet<FuncDecl>): FuncDecl | undefine
 
 function block(sts: readonly Stmt[], callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
   const out: Stmt[] = [];
-  for (const st of sts) out.push(...statement(st, callbacks, c));
+  for (const run of unitsOf(sts)) {
+    const clashes = run.length > 1 && run.some((s) => callsIn(s, callbacks)) && clash(run);
+    for (const st of run) out.push(...statement(st, callbacks, c, clashes));
+  }
   return out;
 }
 
-function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
+function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx, clashes: boolean): Stmt[] {
   const nested = (sts: readonly Stmt[]): Stmt[] => block(sts, callbacks, c);
   let s: Stmt = st;
   if (s.s === 'if') {
@@ -125,7 +134,7 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
     const value = s.s === 'let' ? s.expr : s.init!;
     const fn = inlined(value, callbacks);
     const alone = value.op === 'call' && !value.args.some((a) => hasCall(a, callbacks));
-    if (fn !== undefined && alone && unitOf(st) === undefined) {
+    if (fn !== undefined && alone && !clashes) {
       const w = written(value, fn, callbacks, c);
       if (w === undefined) return [s];
       const result = w.result;
@@ -146,7 +155,7 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
   const before: Stmt[] = [];
   const order = callsIn(s, callbacks) ? orderOfLoops(s, (x) => inlined(x, callbacks)) : undefined;
   for (const e of order?.refused ?? []) c.gaps.push({ fn: e.fn, why: 'order', at: e.span });
-  const waits = order?.waits === true;
+  const waits = order !== undefined && (clashes || order.waits);
   const rewrite = (e: Expr): Expr => {
     const x = mapInOrder(e, rewrite);
     const fn = inlined(x, callbacks);
@@ -275,7 +284,7 @@ function written(
     : { ...c, scope: callee.scope(c.scope, c.site ?? call.span, passed) };
   const expr = (e: Expr): Expr => {
     const x = withRenamedTemps(mapChildren(e, expr), locals);
-    if (x.op === 'param' && subst.has(x.name)) return subst.get(x.name)!;
+    if (x.op === 'param' && subst.has(x.name)) return readAsWritten(x, subst.get(x.name)!);
     if (x.op === 'varref' && locals.has(x.name)) return { ...x, name: locals.get(x.name)! };
     return x;
   };
@@ -298,11 +307,12 @@ function written(
       WRITTEN_IN.add(c);
     }
   before.push(...block(body, handed, within));
+  const tailWaits = last !== undefined && clash(unitOfLast(fn.body));
   let result = tail === undefined ? undefined : expr(tail);
-  if (result !== undefined && (unitOf(last!) !== undefined || hasCall(result, handed))) {
+  if (result !== undefined && (tailWaits || hasCall(result, handed))) {
     const own: Stmt = { s: 'let', name: fresh('_r'), expr: result };
-    const held = inScope(besideInUnit(stmt(last!), own), within.scope);
-    const st = statement(held, handed, within);
+    const held = inScope(tailWaits ? besideInUnit(stmt(last!), own) : own, within.scope);
+    const st = statement(held, handed, within, tailWaits);
     const lastSt = st[st.length - 1]!;
     if (lastSt.s === 'let' && unitOf(lastSt) === undefined) {
       before.push(...st.slice(0, -1));

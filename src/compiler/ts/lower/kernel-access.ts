@@ -97,6 +97,12 @@ export class KernelAccess {
     return out;
   }
 
+  ofStatement(s: Stmt): Accesses {
+    const out = noAccesses();
+    this.gatherStmt(s, out);
+    return out;
+  }
+
   writtenBy(fn: FuncDecl): Set<string> {
     return new Set(this.summary(fn).writes.map(([name]) => name!));
   }

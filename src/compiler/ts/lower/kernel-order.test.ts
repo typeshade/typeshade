@@ -1,10 +1,12 @@
 // Verifies: Rule 7.9
 import { describe, expect, it } from 'bun:test';
 import type { CpuValue } from '../../../core/oracle.js';
-import { bothHalves, bothRefuse } from '../../../testing/both-halves.js';
+import { runKernelPlan } from '../../../core/testing/kernel-plan.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
 import {
   agrees,
   cpuArrays,
+  kernelPlan,
   program,
   ramp,
   typescriptArrays,
@@ -125,6 +127,47 @@ describe('moved statements inside a waiting method, and an if beside one', () =>
   ])('gives the value of TypeScript for %s', (_form, body) => {
     const xs = [4, 2, 3, 1] as unknown as CpuValue;
     agrees(`${top}\n${kernel(`${names} ${body} out[i] = r + c + out[i] + o.a;`)}`, [zeros(3), xs]);
+  });
+});
+
+describe('a captured variable that a callback hands to a call', () => {
+  const two = 'function two(x: f32, y: f32): f32 { return x - y * 0.5; }';
+  const inside = 'xs.reduce((a, y) => { c += 1.; return a + y; }, 0.)';
+
+  it.each([
+    ['a method', inside],
+    ['a call that writes it', 'next(1.)'],
+    ['a moved call', '(mb(1.) ?? 0.)'],
+  ])('is read before %s in a later argument', (_form, later) => {
+    agrees(
+      `${two}\n${kernel(`${maybe} const next = (d: f32): f32 => { c += d; return c; }; let r = 0.;
+    xs.forEach((x) => { r += two(c, ${later}) + x; }); out[i] = r + c;`)}`,
+      args,
+    );
+  });
+});
+
+describe('a moved call that writes nothing beside an array method of a kernel function', () => {
+  const top = 'function h(v: f32): f32 | undefined { return v > 0. ? v : undefined; }';
+  const folded = (value: string, start = '0.'): string => `xs.reduce((a, x) => ${value}, ${start})`;
+
+  it.each([
+    ['in the value of the callback', `out[0] = ${folded('a + (h(x) ?? 0.)')};`],
+    ['in a maximum', `out[0] = ${folded('max(a, h(x) ?? 0.)')};`],
+    [
+      'in the start value of the first of two',
+      `out[0] = ${folded('a + x', 'h(3.) ?? 0.')} + ${folded('a + x')};`,
+    ],
+    ['around the method', `const t = h(${folded('a + x')}) ?? 1.; out[0] = t;`],
+  ])('keeps the loop on the GPU %s', (_form, body) => {
+    const source = program(
+      `${top}\nexport function f(out: array<f32>, xs: array<f32>) { ${body} }`,
+    );
+    const { module } = bothTake(source).result;
+    const { plan } = kernelPlan(module);
+    const want = typescriptArrays(source, args);
+    expect(runKernelPlan(module, 'f', plan, args).arrays).toEqual(want);
+    expect(cpuArrays(module, args)).toEqual(want);
   });
 });
 

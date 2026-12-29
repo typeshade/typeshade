@@ -21,3 +21,16 @@ export function inTheUnit(owner: Stmt, statements: readonly Stmt[]): Stmt[] {
   const unit = unitOf(owner) ?? statements.map(movedTempOf).find((name) => name !== undefined);
   return unit === undefined ? [...statements] : inTheUnitNamed(unit, statements);
 }
+
+export function unitsOf(body: readonly Stmt[]): Stmt[][] {
+  const runs: Stmt[][] = [];
+  for (const s of body) {
+    const run = runs.at(-1);
+    const unit = unitOf(s);
+    if (run !== undefined && unit !== undefined && unitOf(run[0]!) === unit) run.push(s);
+    else runs.push([s]);
+  }
+  return runs;
+}
+
+export const unitOfLast = (body: readonly Stmt[]): readonly Stmt[] => unitsOf(body).at(-1) ?? [];
