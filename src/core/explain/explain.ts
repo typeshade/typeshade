@@ -5,13 +5,18 @@ import type { FuncDecl, ModuleDecl } from '../ir/index.js';
 import { stageOf } from '../ir/index.js';
 import { byPlace, type Count, type Place } from './count.js';
 import { loopsInTarget, type LoopInTarget } from './loop-forms.js';
+import { byRow, targetOperations, writtenOperations } from './operation-counts.js';
+import type { ByOwner } from './operation-walk.js';
+import { NO_OPERATIONS, type Operations } from './operations.js';
 import { keyOf, markOrigins, placeOf, type MarkedProgram } from './origins.js';
 import { NO_LINE, ownersIn, type Owner, type Owners } from './owners.js';
 import { runsOf, type FunctionRuns, type LoopRuns } from './runs.js';
 import { textureReadsOf, type TextureReads } from './texture-reads.js';
 import { glslPrograms, wgslPrograms, type EntryProgram, type TargetProgram } from './targets.js';
 
-export interface LoopCost extends Omit<LoopRuns, 'key'>, LoopInTarget {}
+export interface LoopCost extends Omit<LoopRuns, 'key'>, LoopInTarget {
+  readonly operationsInOneTurn: Operations | null;
+}
 
 export interface FunctionCost extends FunctionRuns {
   readonly owner: Owner;
@@ -19,6 +24,7 @@ export interface FunctionCost extends FunctionRuns {
   readonly characters: number;
   readonly emittedFunctions: number;
   readonly callSitesInlined: number;
+  readonly operations: Operations;
 }
 
 export interface TargetCost {
@@ -28,6 +34,8 @@ export interface TargetCost {
   readonly noSourceLine: number;
   readonly loops: readonly LoopCost[];
   readonly functions: readonly FunctionCost[];
+  readonly operations: Operations;
+  readonly noSourceLineOperations: Operations;
 }
 
 export type TargetReport =
@@ -40,6 +48,7 @@ export interface EntryCost {
   readonly reached: readonly FuncDecl[];
   readonly wgsl: TargetReport;
   readonly glsl: TargetReport;
+  readonly writtenOperations: Operations;
 }
 
 export interface ModuleCost {
@@ -80,7 +89,8 @@ function charactersIn(
   runs: readonly FunctionRuns[],
   owners: Owners,
   runInLoop: ReadonlySet<Owner>,
-): Omit<TargetCost, 'loops' | 'textureReads'> {
+  operations: ByOwner,
+): Omit<TargetCost, 'loops' | 'textureReads' | 'operations' | 'noSourceLineOperations'> {
   const rows = runs.map((f): FunctionCost => {
     const owner = ownerFor(f.decl);
     return {
@@ -90,6 +100,7 @@ function charactersIn(
       characters: characters.ofFunction.get(owner) ?? 0,
       emittedFunctions: functions.filter((e) => owners.ofFunction(e) === owner).length,
       callSitesInlined: inlinedCalls.get(owner) ?? 0,
+      operations: operations.get(owner) ?? NO_OPERATIONS,
     };
   });
   const inRows = rows.reduce((n, f) => n + f.characters, 0);
@@ -112,29 +123,38 @@ export function explainModule(
   const entries = program.module.funcs.flatMap((entry): EntryCost[] => {
     const stage = stageOf(entry);
     if (stage === undefined) return [];
-    const runs = runsOf(
-      program,
-      program.written.find((f) => f.name === entry.name)!,
-    );
+    const source = program.written.find((f) => f.name === entry.name)!;
+    const runs = runsOf(program, source);
     const decl = program.originOf(entry)!.fn;
+    const at = placeOf((decl.nameSpan ?? decl.span)!);
     const turns = new Map(runs.loops.map((l) => [l.key, l.turns]));
     const report = (target: TargetProgram, backend: Backend): TargetReport => {
       if (!('module' in target)) return target;
       const inTarget = loopsInTarget(program, target.module, target.functions);
-      const loops = runs.loops.map(({ key, ...loop }): LoopCost => ({ ...loop, ...inTarget(key) }));
+      const walked = targetOperations(program, runs, owners, target, at);
+      const loops = runs.loops.map(({ key, ...loop }): LoopCost => {
+        const held = inTarget(key);
+        const turn = held.form === 'loop' ? walked.inOneTurn.get(key) : undefined;
+        return { ...loop, ...held, operationsInOneTurn: turn ?? null };
+      });
       const runInLoop = program.cycles
         .filter((c) => inTarget(c.loop.key).form === 'loop')
         .flatMap((c) => c.members.map(ownerFor));
+      const characters = charactersIn(
+        target,
+        runs.functions,
+        owners,
+        new Set(runInLoop),
+        walked.byOwner,
+      );
+      const rows = new Set(characters.functions.map((f) => f.owner));
+      const { total, outsideRows } = byRow(walked.byOwner, rows, at);
       return {
-        ...charactersIn(target, runs.functions, owners, new Set(runInLoop)),
-        textureReads: textureReadsOf(
-          backend,
-          target,
-          program,
-          (loop) => turns.get(loop),
-          placeOf((decl.nameSpan ?? decl.span)!),
-        ),
+        ...characters,
+        textureReads: textureReadsOf(backend, target, program, (loop) => turns.get(loop), at),
         loops: mostFirst(loops, runsIn, (l) => l.at[0]!),
+        operations: total,
+        noSourceLineOperations: outsideRows,
       };
     };
     return [
@@ -145,10 +165,15 @@ export function explainModule(
         reached: runs.functions.map((f) => f.decl),
         wgsl: report(wgsl(entry), wgslBackend),
         glsl: report(glsl(entry), glslEs300Backend),
+        writtenOperations: writtenOperations(program, runs, source, at),
       },
     ];
   });
   const kernels = authored.funcs.filter((f) => f.kernel === true);
   const written = program.cycles.flatMap((c) => c.members);
-  return { entries, kernels, unreached: notIn(entries, [...authored.funcs, ...written]) };
+  return {
+    entries,
+    kernels,
+    unreached: notIn(entries, [...authored.funcs, ...written]),
+  };
 }
