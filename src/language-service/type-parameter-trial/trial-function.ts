@@ -1,4 +1,3 @@
-import { SyntaxKind } from 'typescript/ast';
 import type {
   ClassLikeDeclaration,
   Node,
@@ -10,6 +9,7 @@ import type {
 import {
   isArrowFunction,
   isBlock,
+  isCaseOrDefaultClause,
   isClassDeclaration,
   isClassLikeDeclaration,
   isFunctionDeclaration,
@@ -22,6 +22,8 @@ import {
   isSourceFile,
   isVariableDeclaration,
 } from 'typescript/ast/is';
+import { isStaticMember } from '../../compiler/ts/class-names/member-modifiers.js';
+import { holderOfValue } from '../../compiler/ts/syntax/holder-of-value.js';
 import { bindingsOf, type Binding } from './bindings.js';
 import type { GenericOwner } from './generic-owners.js';
 import type { NumericMembers } from './numeric-members.js';
@@ -29,6 +31,7 @@ import type { NumericMembers } from './numeric-members.js';
 export interface TrialFunction {
   readonly owner: GenericOwner;
   readonly at: number;
+  readonly bindings: number;
   readonly text: string;
 }
 
@@ -37,34 +40,30 @@ interface Callee {
   readonly holder: ClassLikeDeclaration | undefined;
 }
 
-function isStatic(node: Node): boolean {
-  return (
-    isMethodDeclaration(node) &&
-    node.modifiers?.some((modifier) => modifier.kind === SyntaxKind.StaticKeyword) === true
-  );
-}
-
 function calleeOf(owner: GenericOwner): Callee | undefined {
   if (isFunctionDeclaration(owner)) {
     return owner.name && { name: owner.name.text, holder: undefined };
   }
   if (isArrowFunction(owner) || isFunctionExpression(owner)) {
-    const { parent } = owner;
-    return isVariableDeclaration(parent) && isIdentifier(parent.name)
-      ? { name: parent.name.text, holder: undefined }
+    const variable = holderOfValue(owner);
+    return isVariableDeclaration(variable) && isIdentifier(variable.name)
+      ? { name: variable.name.text, holder: undefined }
       : undefined;
   }
   if (!isMethodDeclaration(owner) || !isIdentifier(owner.name)) return undefined;
   const holder = owner.parent;
   if (!isClassDeclaration(holder) || holder.name === undefined) return undefined;
-  return isStatic(owner)
+  return isStaticMember(owner)
     ? { name: `${holder.name.text}.${owner.name.text}`, holder: undefined }
     : { name: owner.name.text, holder };
 }
 
+const holdsStatements = (node: Node): boolean =>
+  isSourceFile(node) || isModuleBlock(node) || isBlock(node) || isCaseOrDefaultClause(node);
+
 function statementEnd(node: Node): number {
   let at = node;
-  while (!isSourceFile(at.parent) && !isModuleBlock(at.parent) && !isBlock(at.parent)) {
+  while (!holdsStatements(at.parent)) {
     at = at.parent;
   }
   return at.getEnd();
@@ -93,8 +92,10 @@ class TrialCalls {
   readonly parameters: string[] = [];
   readonly calls: string[] = [];
 
+  constructor(private readonly prefix: string) {}
+
   value(type: string): string {
-    const name = `value${String(this.parameters.length)}`;
+    const name = `${this.prefix}value${String(this.parameters.length)}`;
     this.parameters.push(`${name}: ${type}`);
     return name;
   }
@@ -103,13 +104,12 @@ class TrialCalls {
     parameter: ParameterDeclaration,
     types: ReadonlyMap<string, string>,
   ): string | undefined {
-    if (parameter.type === undefined || parameter.dotDotDotToken !== undefined) return undefined;
+    if (parameter.type === undefined) return undefined;
     const type = withoutParentheses(parameter.type);
     if (!isFunctionTypeNode(type)) return this.value(substituted(type, types));
     const inputs = type.parameters.map(
       (input, index) => input.type && `input${String(index)}: ${substituted(input.type, types)}`,
     );
-    if (inputs.includes(undefined)) return undefined;
     const result = substituted(type.type, types);
     const body = result === 'void' ? '{}' : this.value(result);
     return `(${inputs.join(', ')}): ${result} => ${body}`;
@@ -123,9 +123,9 @@ function typeArguments(parameters: readonly TypeParameterDeclaration[], binding:
 function classTrial(
   owner: GenericOwner & ClassLikeDeclaration,
   bindings: readonly Binding[],
+  trial: TrialCalls,
 ): TrialCalls | undefined {
   if (owner.name === undefined) return undefined;
-  const trial = new TrialCalls();
   for (const binding of bindings) {
     trial.value(`${owner.name.text}${typeArguments(owner.typeParameters, binding)}`);
   }
@@ -136,8 +136,8 @@ function functionTrial(
   owner: GenericOwner & SignatureDeclaration,
   { name, holder }: Callee,
   bindings: readonly Binding[],
+  trial: TrialCalls,
 ): TrialCalls | undefined {
-  const trial = new TrialCalls();
   for (const binding of bindings) {
     const types = new Map([...binding].map(([parameter, type]) => [parameter.name.text, type]));
     const passed = owner.parameters.map((parameter) => trial.argument(parameter, types));
@@ -165,10 +165,12 @@ export function trialFunctionFor(
     members,
   );
   if (bindings === undefined) return undefined;
+  const calls = new TrialCalls(name);
   const trial = isClassLikeDeclaration(owner)
-    ? classTrial(owner, bindings)
-    : callee && functionTrial(owner as GenericOwner & SignatureDeclaration, callee, bindings);
+    ? classTrial(owner, bindings, calls)
+    : callee &&
+      functionTrial(owner as GenericOwner & SignatureDeclaration, callee, bindings, calls);
   if (trial === undefined) return undefined;
   const text = `\nfunction ${name}(${trial.parameters.join(', ')}) { ${trial.calls.join(' ')} }`;
-  return { owner, at: statementEnd(owner), text };
+  return { owner, at: statementEnd(owner), bindings: bindings.length, text };
 }

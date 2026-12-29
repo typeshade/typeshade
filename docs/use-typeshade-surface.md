@@ -5971,28 +5971,43 @@ form reaches is refused, naming the type argument as the fix.
 **Arithmetic needs a numeric constraint.** A value of a type parameter takes arithmetic when
 each member of its constraint is a number, a vector or a matrix, as in
 `function eased<T extends f32 | vec2 | vec3>(f: T): T { return f * f * (3. - 2. * f); }`. The
-constraint may be written through an alias, as another such type parameter, or as `number`. The
-editor takes what `compile()` takes (Rule 12.7), in a generic function, class or method:
+constraint may be written through a non-generic alias, as another such type parameter, or as
+`number`. The editor takes what `compile()` takes (Rule 12.7), in a generic function, class or
+method:
 
 - `compile()` lowers a generic that the program calls, once for each instance, and it reports a
   mistake there. An instance that nothing calls is not checked. `(f: T): f32 { return f * 2.; }`
   is taken when each call passes an `f32`, and refused with `TS8003` when one passes a `vec2`.
 - `compile()` lowers nothing for a generic that nothing calls, and it reports nothing there. The
-  editor has the compiler lower that body once for each member of the constraint. When each member
-  is taken, the editor reports nothing. When one is refused, it shows TypeScript's errors.
+  editor has the compiler lower that body once for each combination of members of the constraints.
+  When each one is taken, the editor reports nothing. When one is refused, it shows TypeScript's
+  errors. A generic that passes its value to a helper which does not take each member is refused
+  in this way too.
   A library file is read alone, so a call in a file that imports it does not count.
 
 A wrong generic that nothing calls and whose constraint has vectors or matrices only can show
 nothing, because the editor drops TypeScript's errors on vector arithmetic. `compile()` reports
 the mistake once a call makes the wrong instance.
 
-A few generics that nothing calls keep TypeScript's errors although `compile()` would take a
-call of them, because the editor writes no call of them: a generic with a parameter that writes no
-type, or with a function parameter whose type is an alias; a `private` or `protected` method; and
-a generic whose type parameters have more than 64 combinations of members.
+Some generics that nothing calls keep TypeScript's errors although `compile()` would take a call
+of them, because the editor writes no call of them. Call the generic to have it judged. The kinds
+are:
 
-Arithmetic on an unconstrained `T`, or on one whose constraint has a `bool`, is TypeScript's
-limit: `a + a` is `Operator '+' cannot be applied to types 'T' and 'T'` in the editor.
+- a generic that a new function beside it cannot name or build: a `private` or `protected` method,
+  a method of an object literal or of a class with no name, and an abstract class;
+- a generic with a type that the editor cannot choose: a second type parameter, of the generic or
+  of its class, that is not numeric, or a parameter that writes no type;
+- a generic with a function parameter whose type is an alias or whose result is a function;
+- a generic past the bound of the work: 64 combinations of members for one generic, and 256 for
+  the file, where the generics with the fewest go first.
+
+When the added calls give an error that belongs to none of the generics, each of them keeps its
+errors.
+
+Arithmetic on an unconstrained `T`, or on one whose constraint has a `bool` or a generic alias, is
+TypeScript's limit, also when the program calls the generic: `a + a` is
+`Operator '+' cannot be applied to types 'T' and 'T'` in the editor. A claim of another type in the
+expression, as in `(f * 2.) as string`, keeps TypeScript's errors too.
 
 **A member read is TypeScript's limit too.** A value of a type parameter with no constraint has no
 members, so `q.v` in `function g<Q>(q: Q) { return q.v; }` is refused in both halves:
@@ -9058,9 +9073,9 @@ for those valid helper conditions too; it does not change the inline analysis.
 
 So the call-graph fixpoint computes a **summary** per function — the parameter positions its
 return value depends on — and a call site joins the arguments at those positions and no others.
-Data *and* control dependence count: `function pick(x: f32, y: f32) { if (x > 0.5) { return 1. }
-return y }` returns a value that differs by `x` though no `return` mentions it, so a `return`
-carries the parameters of every condition it sits under. The summary is transitive, so
+Data *and* control dependence count:
+`function pick(x: f32, y: f32) { if (x > 0.5) { return 1. } return y }` returns a value that
+differs by `x` though no `return` mentions it, so a `return` carries the parameters of every condition it sits under. The summary is transitive, so
 `outer(p, q) { return inner(q, p) }` depends on `q` alone when `inner`'s result depends on its
 first parameter alone. A callee with no summary — an extern, a name the walk cannot resolve —
 contributes every argument, which is the conservative floor.

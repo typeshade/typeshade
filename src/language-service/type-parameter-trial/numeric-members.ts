@@ -10,7 +10,7 @@ import {
 } from 'typescript/ast/is';
 import { SymbolFlags } from 'typescript/sync';
 import type { Checker } from 'typescript/sync';
-import { HANDLE_TYPE_NAMES, lookupTypeName } from '../../compiler/ts/type-map.js';
+import { lookupTypeName } from '../../compiler/ts/type-map.js';
 import { AMBIENT_PROGRAM_PATH } from '../session/program-paths.js';
 
 const NUMBER_MEMBERS = ['f32', 'i32', 'u32', 'f64'] as const;
@@ -18,7 +18,6 @@ const NUMBER_MEMBERS = ['f32', 'i32', 'u32', 'f64'] as const;
 export type ConstraintMember = string | TypeParameterDeclaration;
 
 function isNumericTypeName(name: string): boolean {
-  if (HANDLE_TYPE_NAMES.has(name)) return false;
   const type = lookupTypeName(name);
   if (type === undefined) return false;
   if (type.kind === 'scalar') return type.scalar !== 'bool';
@@ -51,9 +50,7 @@ function membersOfType(
   if (declaration === undefined || open.has(declaration)) return undefined;
   if (isTypeParameterDeclaration(declaration)) return [declaration];
   if (declaration.getSourceFile().fileName === AMBIENT_PROGRAM_PATH) {
-    return type.typeArguments === undefined && isNumericTypeName(type.typeName.text)
-      ? [type.typeName.text]
-      : undefined;
+    return isNumericTypeName(type.typeName.text) ? [type.typeName.text] : undefined;
   }
   return isTypeAliasDeclaration(declaration) && declaration.typeParameters === undefined
     ? membersOfType(checker, declaration.type, new Set([...open, declaration]))
@@ -67,6 +64,10 @@ export class NumericMembers {
   >();
 
   constructor(private readonly checker: Checker) {}
+
+  isNumeric(type: TypeNode): boolean {
+    return membersOfType(this.checker, type, new Set()) !== undefined;
+  }
 
   of(parameter: TypeParameterDeclaration): readonly ConstraintMember[] | undefined {
     if (!this.known.has(parameter)) this.known.set(parameter, this.read(parameter));

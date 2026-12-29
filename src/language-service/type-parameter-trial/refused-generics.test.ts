@@ -6,6 +6,7 @@ const LEFT =
   "typescript 2362: The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.";
 const RIGHT =
   "typescript 2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.";
+const VEC = 'return vec4(e(uv), 1., 1.);';
 const NOT_T = "typescript 2322: Type 'number' is not assignable to type 'T'.";
 
 interface Refused {
@@ -276,6 +277,58 @@ function e<T extends f32 | vec2>(f: T): T { k(f * 2.); return f; }`,
   },
 ];
 
+const KEPT: readonly (readonly [name: string, declares: string, codes: readonly number[]])[] = [
+  ...(
+    [
+      ['string', 2322, 2352],
+      ['string[]', 2322, 2352],
+      ['null', 2322, 2352],
+      ['1', 2322],
+      ['f32 | string', 2322],
+    ] as const
+  ).map(
+    ([type, ...codes]) =>
+      [
+        `a claim of the type ${type}`,
+        `function e<T extends f32 | vec2>(f: T): T { return (f * 2.) as ${type}; }`,
+        codes,
+      ] as const,
+  ),
+  [
+    'a satisfied type that is no number',
+    'function e<T extends f32 | vec2>(f: T): T { const k = f satisfies string; return f; }',
+    [1360],
+  ],
+  [
+    'an unrelated comparison',
+    'function e<T extends f32 | vec2>(f: T): T { { const a = f; } const a = 1; const b = a === 2; return f * 2.; }',
+    [2367],
+  ],
+  ['no constraint', 'function e<T>(f: T): T { return f * 2.; }', [2322, 2362]],
+  ['a vector of bool', 'function e<T extends vec2b | vec2>(f: T): T { return f * 2.; }', []],
+  [
+    'a vector of bool and a scalar',
+    'function e<T extends vec2b | f32 | vec2>(f: T): T { return f * 2.; }',
+    [2322, 2362],
+  ],
+  [
+    'a sampler',
+    'function e<T extends sampler | f32 | vec2>(f: T): T { return f * 2.; }',
+    [2322, 2362],
+  ],
+  [
+    'a generic alias with a numeric parameter',
+    'type N<K extends f32> = K | vec2;\nfunction e<T extends N<f32>>(f: T): T { return f * 2.; }',
+    [2322, 2362],
+  ],
+  ['a bool member', 'function e<T extends bool | vec2>(f: T): T { return f * 2.; }', [2322, 2362]],
+  [
+    'a generic alias',
+    'type N<K> = K | vec2;\nfunction e<T extends N<f32>>(f: T): T { return f * 2.; }',
+    [2322, 2362],
+  ],
+];
+
 const firstLine = (line: string): string => line.split('\n')[0]!;
 
 describe('a mistake on a numeric type parameter (Rules 12.4, 12.7)', () => {
@@ -298,4 +351,42 @@ describe('a mistake on a numeric type parameter (Rules 12.4, 12.7)', () => {
       bothRefuse(shader(declares, call), code, sentence);
     },
   );
+
+  const codeOf = (line: string): number => Number(/^typescript (\d+):/.exec(line)?.[1]);
+
+  it.each(KEPT)('that no error of the compiler covers stays reported: %s', (_, declares, codes) => {
+    for (const body of [VEC, UNCALLED]) {
+      const halves = bothHalves(shader(declares, body));
+      expect(halves.compiler).toEqual([]);
+      expect(halves.editor.map(codeOf)).toEqual([...codes]);
+    }
+  });
+
+  it.each([UNCALLED, 'return vec4(e(uv, 1.), 1., 1.);'])(
+    'stays reported when a member of the constraint has no constraint: %s',
+    (body) => {
+      const declares = 'function e<U, T extends U | vec2>(f: T, g: U): T { return f * 2.; }';
+      const { compiler, editor } = bothHalves(shader(declares, body));
+      expect(compiler).toEqual([]);
+      expect(editor.map(codeOf)).toEqual([2322, 2362]);
+    },
+  );
+
+  it('reads type parameters that extend each other once', () => {
+    const cycle = 'function e<T extends U, U extends T>(f: T, g: U): T { return f * 2.; }';
+    const { compiler, editor } = bothHalves(shader(cycle, UNCALLED));
+    expect(compiler).toEqual([
+      'typeshade TS8002: Type parameter "T" extends itself: its constraint, U, leads back to "T". Write <T>.',
+    ]);
+    expect(editor.map(firstLine)).toEqual([...compiler, NOT_T, LEFT]);
+  });
+
+  it('reads an alias that names itself once', () => {
+    const cycle = 'type N = N | f32;\nfunction e<T extends N>(f: T): T { return f * 2.; }';
+    const { compiler, editor } = bothHalves(shader(cycle, UNCALLED));
+    expect(compiler).toEqual([
+      'typeshade TS8002: Type alias "N" is defined in terms of itself (N -> N), so it names no type.',
+    ]);
+    expect(editor.map(firstLine)).toEqual([...compiler, NOT_T]);
+  });
 });

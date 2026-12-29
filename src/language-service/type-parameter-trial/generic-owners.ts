@@ -1,5 +1,5 @@
 import type { Node, NodeArray, TypeParameterDeclaration } from 'typescript/ast';
-import { isClassLikeDeclaration, isFunctionLike, isTypeNode } from 'typescript/ast/is';
+import { isClassLikeDeclaration, isFunctionLike } from 'typescript/ast/is';
 
 export interface GenericOwner extends Node {
   readonly typeParameters: NodeArray<TypeParameterDeclaration>;
@@ -7,7 +7,6 @@ export interface GenericOwner extends Node {
 
 const isGenericOwner = (node: Node): node is GenericOwner =>
   (isFunctionLike(node) || isClassLikeDeclaration(node)) &&
-  !isTypeNode(node) &&
   'typeParameters' in node &&
   node.typeParameters !== undefined;
 

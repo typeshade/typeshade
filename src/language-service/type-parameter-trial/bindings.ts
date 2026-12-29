@@ -3,7 +3,7 @@ import type { NumericMembers } from './numeric-members.js';
 
 export type Binding = ReadonlyMap<TypeParameterDeclaration, string>;
 
-const MOST_BINDINGS = 64;
+const MOST_BINDINGS_OF_ONE = 64;
 
 export function bindingsOf(
   parameters: readonly TypeParameterDeclaration[],
@@ -25,7 +25,7 @@ export function bindingsOf(
       );
       return [...new Set(types)].map((type) => new Map([...binding, [next, type]]));
     });
-    if (bindings.length > MOST_BINDINGS) return undefined;
+    if (bindings.length > MOST_BINDINGS_OF_ONE) return undefined;
     pending = pending.filter((parameter) => parameter !== next);
   }
   return bindings;

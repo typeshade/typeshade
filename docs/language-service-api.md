@@ -973,20 +973,31 @@ reads too.
 `T extends f32 | vec2` has none, so TypeScript reports `f * f * (3. - 2. * f)` and what it flows
 into. No rule guesses which of these reports is false: the compiler decides
 (`src/language-service/type-parameter-trial/`). A report is a candidate when its code is one of
-TS1360, TS2322, TS2339, TS2345, TS2352, TS2356, TS2362, TS2363, TS2365, TS2367, TS2739, TS2740,
-TS2741, TS2769 and TS7053, it stands inside a generic, and the expression it is about reads a
-value of a type parameter whose constraint holds numbers, vectors and matrices only.
+TS1360, TS2322, TS2339, TS2345, TS2352, TS2356, TS2362, TS2363, TS2365, TS2367, TS2769 and
+TS7053, it stands inside a generic, and the expression it is about reads a value of a type
+parameter whose constraint holds numbers, vectors and matrices only. The declarations decide what
+an expression reads, not the names. An expression with an `as` or a `satisfies` of a type that is
+neither numeric nor a type parameter makes no candidate, because the compiler does not judge each
+such claim.
 
 - When the analysis of the document lowered the body, for an instance that the program makes, the
   candidate is dropped. A mistake there has the compiler's own error.
 - Otherwise the service analyses the text of the document once more, with a function added after
   each such generic. The function calls the generic once for each combination of members of the
-  constraints, 64 at most. When the compiler lowers the body and reports nothing new, the
-  candidate is dropped. When it refuses one instance, TypeScript's reports stay. The added text
-  reaches no result of the service and no output of `compile()`.
+  constraints. When the compiler lowers the body and refuses no instance, the candidate is
+  dropped. When it refuses one, TypeScript's reports stay. The added text reaches no result of the
+  service and no output of `compile()`.
+- An instance that the compiler refuses outside the tried generics, such as one of an imported
+  helper, counts against each tried generic that asks for it. When a new error belongs to no tried
+  generic, the reports of each tried generic stay.
+
+The work has a bound for each version of a document: one analysis of the text and at most one
+more. The second one makes at most 64 combinations for one generic and 256 together. The generics
+with the fewest combinations go first, and a generic past the bound keeps its reports.
 
 `src/language-service/type-parameter-trial/taken-generics.test.ts`, `refused-generics.test.ts` and
-`trial-programs.test.ts` in the same directory pin both halves.
+`trial-programs.test.ts` in the same directory pin both halves, and `trial-bounds.test.ts` counts
+the analyses.
 
 A dropped diagnostic is not an unreported mistake. The compiler front end's own `TYPE_MISMATCH`
 (`TS8003`) is the authority on which shapes combine, so `vec3(1.) + vec2(1.)` is reported once,
@@ -1355,8 +1366,10 @@ if (sync.sync('a.shade.ts', true)) service.getDiagnostics('a.shade.ts');
   has asked for them, the merged TypeScript and TypeShade diagnostics. `getDiagnostics`,
   `getDocumentSymbols`, `getSemanticTokens`, `getHover` and `getCompiledOutput` all read that
   one analysis, so an editor refresh that asks for all of them lowers the document once, not
-  once per method. `getDiagnostics` analyses the text again, and keeps no entry of it, only
-  where TypeScript reports arithmetic in a numeric generic that nothing calls (§6). `getDiagnostics` and `getCompiledOutput` answer for open documents only;
+  once per method. Where TypeScript reports arithmetic in a numeric generic that nothing calls,
+  `getDiagnostics` analyses the text at most one more time for each version, with a bound on the
+  calls it adds, and keeps no entry of it (§6). `getDiagnostics` and `getCompiledOutput` answer
+  for open documents only;
   symbols, tokens and hover answer for any file the program holds, a file read through
   `readDocument` included, so such a file can hold an entry too, and every entry whose uri is
   not an open document is dropped whenever a document closes.

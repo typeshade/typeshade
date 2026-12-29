@@ -1,4 +1,4 @@
-import type { Node, TypeNode } from 'typescript/ast';
+import type { Identifier, Node, SourceFile, TypeNode } from 'typescript/ast';
 import {
   isFunctionDeclaration,
   isGetAccessorDeclaration,
@@ -6,32 +6,81 @@ import {
   isMethodDeclaration,
   isParameterDeclaration,
   isPropertyDeclaration,
+  isShorthandPropertyAssignment,
+  isTypeParameterDeclaration,
   isVariableDeclaration,
 } from 'typescript/ast/is';
+import type { Checker, Symbol } from 'typescript/sync';
+import type { NumericMembers } from './numeric-members.js';
+import type { ProjectedSpans } from './trial-text.js';
 
-export function mentions(node: Node, names: ReadonlySet<string>): boolean {
-  if (isIdentifier(node)) return names.has(node.text);
-  return node.forEachChild((child) => mentions(child, names) || undefined) ?? false;
+const declarationKey = (symbol: Symbol | undefined): string | undefined => {
+  const declared = symbol?.declarations[0];
+  return declared && `${declared.sourceFileId}#${String(declared.index)}`;
+};
+
+function identifiersIn(node: Node, found: Identifier[] = []): Identifier[] {
+  if (isIdentifier(node)) found.push(node);
+  node.forEachChild((child) => void identifiersIn(child, found));
+  return found;
 }
 
-function addNamesIn(node: Node, names: Set<string>): void {
-  if (isIdentifier(node)) names.add(node.text);
-  node.forEachChild((child) => addNamesIn(child, names));
+export interface CheckedText {
+  readonly sourceFile: SourceFile;
+  readonly projected: ProjectedSpans;
 }
 
-function isDerived(
-  { type, initializer }: { readonly type?: TypeNode; readonly initializer?: Node },
-  names: ReadonlySet<string>,
-): boolean {
-  if (type !== undefined && mentions(type, names)) return true;
-  if (initializer !== undefined) return mentions(initializer, names);
-  return type === undefined;
-}
+export class DerivedNames {
+  private readonly declared = new Map<Node, string | undefined>();
+  private readonly derived = new Set<string>();
 
-export function derivedNames(owner: Node, typeParameters: readonly string[]): ReadonlySet<string> {
-  const names = new Set(typeParameters);
-  const visit = (node: Node): void => {
-    if (
+  constructor(
+    private readonly checker: Checker,
+    private readonly checked: CheckedText,
+    private readonly members: NumericMembers,
+    owner: Node,
+  ) {
+    const names = identifiersIn(owner);
+    const symbols = checker.getSymbolAtLocation(names);
+    names.forEach((name, index) => this.declared.set(name, declarationKey(symbols[index])));
+    this.visit(owner);
+  }
+
+  areReadIn(node: Node): boolean {
+    return identifiersIn(node).some((name) => {
+      const key = this.keyOfRead(name);
+      return key !== undefined && this.derived.has(key);
+    });
+  }
+
+  private keyOfRead(name: Identifier): string | undefined {
+    const { parent } = name;
+    return isShorthandPropertyAssignment(parent)
+      ? declarationKey(this.checker.getShorthandAssignmentValueSymbol(parent))
+      : this.declared.get(name);
+  }
+
+  private isDerived({
+    type,
+    initializer,
+  }: {
+    readonly type?: TypeNode;
+    readonly initializer?: Node;
+  }): boolean {
+    if (type !== undefined && this.areReadIn(type)) return true;
+    if (initializer !== undefined) return this.areReadIn(initializer);
+    return type === undefined || this.isInferred(type);
+  }
+
+  private isInferred(type: TypeNode): boolean {
+    const colon = this.checked.sourceFile.text.lastIndexOf(':', type.getStart());
+    return this.checked.projected?.starts.includes(colon) === true;
+  }
+
+  private visit(node: Node): void {
+    if (isTypeParameterDeclaration(node)) {
+      if (this.members.of(node) !== undefined) this.add(node.name);
+    } else if (
       isVariableDeclaration(node) ||
       isParameterDeclaration(node) ||
       isPropertyDeclaration(node) ||
@@ -39,11 +88,15 @@ export function derivedNames(owner: Node, typeParameters: readonly string[]): Re
       isMethodDeclaration(node) ||
       isGetAccessorDeclaration(node)
     ) {
-      const { name } = node;
-      if (name !== undefined && isDerived(node, names)) addNamesIn(name, names);
+      if (node.name !== undefined && this.isDerived(node)) this.add(node.name);
     }
-    node.forEachChild(visit);
-  };
-  visit(owner);
-  return names;
+    node.forEachChild((child) => this.visit(child));
+  }
+
+  private add(name: Node): void {
+    for (const each of identifiersIn(name)) {
+      const key = this.declared.get(each);
+      if (key !== undefined) this.derived.add(key);
+    }
+  }
 }

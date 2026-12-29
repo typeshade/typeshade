@@ -1,4 +1,7 @@
 import type { SourceFile } from 'typescript/ast';
+import type { FuncDecl } from '../../core/ir/nodes.js';
+import { askersOf } from '../../compiler/ts/function-askers.js';
+import { isRefusedInstance } from '../../compiler/ts/lower/function/instance-said.js';
 import type { CompileTsSourceResult, TsCompilerDiagnostic } from '../../compiler/ts/source-file.js';
 import type { GenericOwner } from './generic-owners.js';
 import type { TrialFunction } from './trial-function.js';
@@ -10,6 +13,11 @@ export interface TrialProgram {
   readonly analysis: CompileTsSourceResult;
   readonly projected: ProjectedSpans;
   readonly analyse: (text: string, projected: ProjectedSpans) => CompileTsSourceResult;
+}
+
+interface SourcePlace {
+  readonly file: string;
+  readonly start: number;
 }
 
 export interface TrialOutcome {
@@ -26,7 +34,7 @@ const errorsOf = (analysis: CompileTsSourceResult): readonly TsCompilerDiagnosti
 export const loweredBodies = (
   analysis: CompileTsSourceResult,
   fileName: string,
-  startOf: (span: { readonly start: number }) => number | undefined = ({ start }) => start,
+  startOf: (place: SourcePlace) => number | undefined = ({ start }) => start,
 ): ReadonlySet<number> =>
   new Set(
     analysis.funcs.flatMap(({ span }) => {
@@ -38,63 +46,56 @@ export const loweredBodies = (
 const holds = (owner: GenericOwner, start: number): boolean =>
   owner.getStart() <= start && start < owner.getEnd();
 
-function runTogether(
-  program: TrialProgram,
-  trials: readonly TrialFunction[],
-): TrialOutcome & { readonly strayed: boolean } {
-  const trialText = new TrialText(program.sourceFile.text, trials);
-  const analysis = program.analyse(trialText.text, trialText.projected(program.projected));
-  const known = new Set(errorsOf(program.analysis).map((error) => keyOf(error, error.start)));
-  const refused = new Set<GenericOwner>();
-  let strayed = false;
-  for (const error of errorsOf(analysis)) {
-    const own = error.fileName === program.fileName;
-    const place = own
-      ? trialText.placeOf(error)
-      : ({ kind: 'written', start: error.start } as const);
-    if (place.kind === 'trial') {
-      refused.add(place.trial.owner);
-      continue;
-    }
-    if (known.has(keyOf(error, place.start))) continue;
-    const around = own ? trials.filter(({ owner }) => holds(owner, place.start)) : [];
-    for (const { owner } of around) refused.add(owner);
-    strayed ||= around.length === 0;
-  }
-  const bodies = loweredBodies(analysis, program.fileName, (span) => {
-    const place = trialText.placeOf(span);
-    return place.kind === 'written' ? place.start : undefined;
-  });
-  const accepted = trials.map(({ owner }) => owner).filter((owner) => !refused.has(owner));
-  return { accepted: new Set(accepted), bodies, strayed };
-}
+const writes = ({ span }: FuncDecl, { fileName, start }: TsCompilerDiagnostic): boolean =>
+  span?.file === fileName && span.start <= start && start < span.start + span.length;
 
-function groupsOf(trials: readonly TrialFunction[]): TrialFunction[][] {
-  const groups: TrialFunction[][] = [];
-  for (const trial of [...trials].sort((a, b) => a.owner.getStart() - b.owner.getStart())) {
-    const last = groups[groups.length - 1];
-    if (last !== undefined && holds(last[0]!.owner, trial.owner.getStart())) last.push(trial);
-    else groups.push([trial]);
-  }
-  return groups;
-}
-
-function outcomesOf(program: TrialProgram, groups: readonly TrialFunction[][]): TrialOutcome[] {
-  if (groups.length === 0) return [];
-  const outcome = runTogether(program, groups.flat());
-  if (!outcome.strayed) return [outcome];
-  if (groups.length === 1) return [];
-  const half = groups.length >> 1;
-  return [
-    ...outcomesOf(program, groups.slice(0, half)),
-    ...outcomesOf(program, groups.slice(half)),
-  ];
-}
+const siteOf = (error: TsCompilerDiagnostic): SourcePlace => ({
+  file: error.fileName,
+  start: error.start,
+});
 
 export function runTrials(program: TrialProgram, trials: readonly TrialFunction[]): TrialOutcome {
-  const outcomes = outcomesOf(program, groupsOf(trials));
+  if (trials.length === 0) return { accepted: new Set(), bodies: new Set() };
+  const { fileName } = program;
+  const trialText = new TrialText(program.sourceFile.text, trials);
+  const analysis = program.analyse(trialText.text, trialText.projected(program.projected));
+  const writtenStart = ({ file, start }: SourcePlace): number | undefined =>
+    file === fileName ? trialText.writtenStart(start) : start;
+  const ownersAt = (place: SourcePlace): readonly GenericOwner[] => {
+    if (place.file !== fileName) return [];
+    const trial = trialText.trialAt(place.start);
+    if (trial !== undefined) return [trial.owner];
+    const start = writtenStart(place)!;
+    return trials.flatMap(({ owner }) => (holds(owner, start) ? [owner] : []));
+  };
+  const ownersThatAsk = (func: FuncDecl, seen = new Set<FuncDecl>()): readonly GenericOwner[] => {
+    if (seen.has(func)) return [];
+    seen.add(func);
+    const around = func.span === undefined ? [] : ownersAt(func.span);
+    if (around.length > 0) return around;
+    return askersOf(func).flatMap((asker) => ownersThatAsk(asker, seen));
+  };
+  const isKnown = (error: TsCompilerDiagnostic): boolean => {
+    const start = writtenStart(siteOf(error));
+    return start !== undefined && known.has(keyOf(error, start));
+  };
+
+  const known = new Set(errorsOf(program.analysis).map((error) => keyOf(error, error.start)));
+  const refused = new Set<GenericOwner>();
+  const refusedFor = (owners: readonly GenericOwner[]): boolean => {
+    for (const owner of owners) refused.add(owner);
+    return owners.length > 0;
+  };
+  const instances = analysis.funcs
+    .filter(isRefusedInstance)
+    .filter((instance) => refusedFor(ownersThatAsk(instance)));
+  const hasStray = errorsOf(analysis)
+    .filter((error) => !isKnown(error))
+    .filter((error) => !refusedFor(ownersAt(siteOf(error))))
+    .some((error) => !instances.some((instance) => writes(instance, error)));
+  const judged = hasStray ? [] : trials.map(({ owner }) => owner);
   return {
-    accepted: new Set(outcomes.flatMap(({ accepted }) => [...accepted])),
-    bodies: new Set(outcomes.flatMap(({ bodies }) => [...bodies])),
+    accepted: new Set(judged.filter((owner) => !refused.has(owner))),
+    bodies: loweredBodies(analysis, fileName, writtenStart),
   };
 }
