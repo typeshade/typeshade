@@ -4,8 +4,8 @@ import type { StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey, u32T } from '../../../core/ir/types.js';
 import { generatedTypeName, logicalTypeNameText } from '../generated-type-name.js';
-import { logicalTypeKey } from '../optional/logical-type.js';
 import { runTable } from '../type-names/run-table.js';
+import { logicalTypeKey } from '../optional/logical-type.js';
 import { identityKey, LOGICAL_UNION, type UnionType } from '../optional/logical-key.js';
 import { byNameAlone } from '../function-values/registry.js';
 
@@ -33,7 +33,17 @@ function withoutKeys(t: ShaderType): ShaderType {
   return t.kind === 'array' ? { ...t, elem: withoutKeys(t.elem) } : { ...t };
 }
 
-export function unionT(members: readonly ShaderType[], absence = 0): ShaderType {
+function inOneOrder(written: readonly ShaderType[]): readonly ShaderType[] {
+  const alike = new Map<string, ShaderType[]>();
+  for (const m of written)
+    alike.set(logicalTypeKey(m), [...(alike.get(logicalTypeKey(m)) ?? []), m]);
+  for (const group of alike.values())
+    group.sort((a, b) => (identityKey(a) < identityKey(b) ? -1 : 1));
+  return written.map((m) => alike.get(logicalTypeKey(m))!.shift()!);
+}
+
+export function unionT(written: readonly ShaderType[], absence = 0): ShaderType {
+  const members = inOneOrder(written);
   const held = members.map((m) => withoutKeys(byNameAlone(m)));
   const key = JSON.stringify([...held.map((m) => `${m.kind} ${typeKey(m)}`), absence]);
   const name = UNIONS.add(unionStructName(members, absence), key, (own) => ({
@@ -82,10 +92,6 @@ export const isUnion = (t: ShaderType | undefined): boolean => unionMembers(t) !
 
 export function unionDeclOf(name: string): StructDecl | undefined {
   return UNIONS.get(name)?.decl;
-}
-
-export function unionTagOf(union: ShaderType, member: ShaderType): number {
-  return (unionMembers(union) ?? []).findIndex((m) => logicalTypeKey(m) === logicalTypeKey(member));
 }
 
 export function mayBeUnionMember(t: ShaderType): boolean {

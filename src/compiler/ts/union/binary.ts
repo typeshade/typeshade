@@ -2,6 +2,7 @@
 
 import type { BinaryExpression, Expression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
+import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -11,7 +12,8 @@ import { pushDiag } from '../lower/push-diag.js';
 import { binaryPartsOf, type BinaryParts } from '../lower/expression/binary-parts.js';
 import { dispatchOnTags, type CaseOperand, type TaggedOperand } from './dispatch.js';
 import { isLiteralOne, type LiteralOne } from '../abstract-const/literal-one.js';
-import { converted, isInteger } from './mix.js';
+import { comparesAbsent, unequalKinds, withAbsentStates } from './equality.js';
+import { converted, isInteger, numberKind } from './mix.js';
 import { unionMembers } from './registry.js';
 import { writtenNumber, type Written } from './written.js';
 
@@ -22,7 +24,7 @@ interface Side {
 }
 
 const kindOf = (s: Side): string =>
-  s.case === undefined ? (s.written ?? 'other') : typeKey(s.case.value.type);
+  s.case === undefined ? (s.written ?? 'other') : numberKind(s.case.value.type);
 
 const writtenOf = (operand: Expression | LiteralOne): Written =>
   isLiteralOne(operand) ? 'integer' : writtenNumber(operand);
@@ -83,6 +85,13 @@ export function lowerUnionBinaryOf(
     pushDiag(out, sourceFile, parts.site, message, TS_CODES.TYPE_MISMATCH);
     return undefined;
   };
+  const typeOf = (e: Expression | LiteralOne, type: ShaderType): ShaderType | 'number' =>
+    writtenOf(e) === undefined ? type : 'number';
+  const unequal = unequalKinds(
+    parts.operator,
+    typeOf(parts.left, left.type),
+    typeOf(parts.right, right.type),
+  );
   return dispatchOnTags(
     parts.site,
     operands,
@@ -120,7 +129,20 @@ export function lowerUnionBinaryOf(
         });
         return adjusted;
       },
-      lower: parts.lowerCase,
+      lower(out, cases) {
+        const kindIn = (n: Expression | LiteralOne): ShaderType | 'number' =>
+          cases.find((c) => c.node === n)?.value.type ?? 'number';
+        return unequal(kindIn(parts.left), kindIn(parts.right)) ?? parts.lowerCase(out);
+      },
+      join: (compared, valueOf) =>
+        comparesAbsent(parts.operator, left.type, right.type)
+          ? withAbsentStates(
+              parts.operator,
+              valueOf(parts.left) ?? left,
+              (isLiteralOne(parts.right) ? undefined : valueOf(parts.right)) ?? right,
+              compared,
+            )
+          : compared,
     },
     scope,
     sourceFile,

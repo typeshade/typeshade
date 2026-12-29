@@ -97,6 +97,19 @@ export function f(): f32 { const y: K = 'b'; const a: 'a' = 'a'; return w(y) + w
     expect(compileModule(compile(source).module!).fns['f']!()).toBe(3);
   });
 
+  it('makes a copy for a key that the first one does not hold', () => {
+    const source = `"use typeshade";
+type K = 'a' | 'b';
+type W = 'a' | 'b' | 'c';
+function id<T>(v: T): T { return v; }
+export function f(): f32 {
+  const k: K = 'b'; const w: W = 'c'; const p = id(k); const q = id(w); const n = id(u32(7));
+  return (p === 'b' ? 1. : 2.) + (q === 'c' ? 10. : 20.) + f32(n) * 100.;
+}`;
+    bothTake(source);
+    expect(compileModule(compile(source).module!).fns['f']!()).toBe(711);
+  });
+
   it('lets a function that takes a function call itself with a narrower literal', () => {
     const source = `"use typeshade";
 ${HANDED}type K = 'a' | 'b';

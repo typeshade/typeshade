@@ -54,6 +54,18 @@ export function f(): f32 {
 export function f(): f32 { return new P<f32>(2.).a * 10. + new P_f32().b; }`,
     27,
   ],
+  [
+    'instances over two keys and a number, beside a class with the name of one',
+    `${BOX}type K = 'a' | 'b';
+type Q = 'c' | 'd';
+class P_key_1a_1b { b: f32 = 7.; }
+export function f(): f32 {
+  const k: K = 'b'; const q: Q = 'd';
+  const key = new P<K>(k); const other = new P<Q>(q); const n = new P<u32>(u32(3));
+  return (key.a === 'b' ? 100. : 200.) + (other.a === 'd' ? 10. : 20.) + f32(n.a) + new P_key_1a_1b().b;
+}`,
+    120,
+  ],
 ];
 
 describe('each instance of a generic class has a struct name of its own', () => {
