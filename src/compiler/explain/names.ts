@@ -12,7 +12,7 @@ import {
   isSetAccessorDeclaration,
   isVariableDeclaration,
 } from 'typescript/ast/is';
-import { parseSourceFile } from '../../compiler/ts/program/source-file.js';
+import { parseSourceFile } from '../ts/program/source-file.js';
 import type { FuncDecl, SourceSpan } from '../../core/ir/index.js';
 
 export type NameOf = (f: FuncDecl) => string;

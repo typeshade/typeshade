@@ -12,7 +12,7 @@ import {
 import { linkPage, readLink, type LinkResult } from './page.js';
 import { asAngleCompiles, readSlots, SLOTS_SCRIPT } from './slots.js';
 import type { RunResult, SystemHost } from './system.js';
-import type { DriverRecord } from './report.js';
+import type { DriverRecord } from '../../compiler/explain/report.js';
 
 export const LIMIT_MS = 5 * 60_000;
 

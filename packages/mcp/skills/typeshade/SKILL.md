@@ -1,6 +1,6 @@
 ---
 name: typeshade
-description: Write, fix and review TypeShade shaders, which are TypeScript files that start with the "use typeshade" directive and compile to WGSL and GLSL ES 3.00. Use when creating or editing a .shade.ts or "use typeshade" file, porting a GLSL, HLSL or WGSL shader to TypeShade, wiring TypeShade output into WebGPU or WebGL2 host code, importing a .shade.ts into a host file through typeshade/vite, or reading TypeShade diagnostics (TS8001 to TS8099). Covers the rules that differ from both TypeScript and GLSL, the common diagnostics and their fixes, and the typeshade MCP tools (check, compile, docs, run).
+description: Write, fix and review TypeShade shaders, which are TypeScript files that start with the "use typeshade" directive and compile to WGSL and GLSL ES 3.00. Use when creating or editing a .shade.ts or "use typeshade" file, porting a GLSL, HLSL or WGSL shader to TypeShade, wiring TypeShade output into WebGPU or WebGL2 host code, importing a .shade.ts into a host file through typeshade/vite, or reading TypeShade diagnostics (TS8001 to TS8099). Covers the rules that differ from both TypeScript and GLSL, the common diagnostics and their fixes, and the typeshade MCP tools (check, compile, explain, docs, run).
 ---
 
 # TypeShade
@@ -24,7 +24,7 @@ it writes `1.` as `1` too, so run `check` after it.
 
 ## The working loop
 
-The typeshade MCP server (tools `check`, `compile`, `hover`, `definition`, `references`,
+The typeshade MCP server (tools `check`, `compile`, `explain`, `hover`, `definition`, `references`,
 `outline`, `docs`, `run`) answers from TypeShade's own compiler. Use it like this:
 
 1. **After every edit to a shader, call `check`** on the file (or on its directory) and fix what
@@ -39,8 +39,11 @@ The typeshade MCP server (tools `check`, `compile`, `hover`, `definition`, `refe
    `breakpoints` lists every local at chosen lines. It is the fastest way to find a sign error.
 4. **`compile`** shows the WGSL, the GLSL, and the reflection (bind groups, uniform byte
    offsets) the host needs.
-5. **For cost**, `npx typeshade explain <paths>` (package `@typeshade/cli`) reports per entry and
-   target the loops, the calls, the emitted characters and the texture reads. It gives no timing.
+5. **For cost**, call `explain` before and after an edit. It reports per entry and target how often
+   each loop and function runs at most in one run, the emitted characters and the texture reads. It
+   counts and does not time: a call of `sin` and a call of `abs` count the same. It does not say
+   whether the picture stayed the same, so tell the author when an edit can change it. With a shell,
+   `npx typeshade explain <paths>` (package `@typeshade/cli`) prints the same report.
 
 Lines and columns are 1-based everywhere; the navigation tools take `{ "line": 12, "symbol":
 "tint" }` instead of a column. If the MCP tools are not connected, compile with the project's own

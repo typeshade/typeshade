@@ -80,6 +80,23 @@ export function createServer(options: ServerOptions): McpServer {
   );
 
   server.registerTool(
+    'explain',
+    {
+      title: 'What a shader costs',
+      description:
+        'Report where the entry points of one shader spend their work, for WGSL and GLSL: how ' +
+        'often each loop and function runs at most in one run (one pixel, vertex or ' +
+        'invocation), who calls it, the characters it adds to the emitted text, and the texture ' +
+        'reads. Call it before and after an edit to compare the counts. The counts are not a ' +
+        'time: they do not say what one operation costs, and not whether the result of the ' +
+        'shader stayed the same. A shader with errors gets its errors and no report.',
+      inputSchema: z.object(source),
+      annotations: readOnly,
+    },
+    async (args) => compiled(() => tools.explain(args)),
+  );
+
+  server.registerTool(
     'hover',
     {
       title: 'Type of a name',
