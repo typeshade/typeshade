@@ -1,6 +1,6 @@
 import type { Expr } from '../../ir/nodes.js';
-import { DISCARD_EFFECT, SYNC_WRITE, exprHasEffect } from '../effects.js';
-import { effectNames, type Effects } from './operands.js';
+import { DISCARD_EFFECT, SYNC_WRITE } from '../effects.js';
+import { effectNames, loadsForTheWorkgroup, type Effects } from './operands.js';
 
 export function runsAhead(
   arm: Expr,
@@ -11,5 +11,5 @@ export function runsAhead(
   if ([...names].some((name) => name !== SYNC_WRITE && name !== DISCARD_EFFECT)) return false;
   if (isCollective(arm)) return true;
   if (names.has(DISCARD_EFFECT)) return false;
-  return isTooDeep || exprHasEffect(arm, effects.writes);
+  return isTooDeep || loadsForTheWorkgroup(arm);
 }
