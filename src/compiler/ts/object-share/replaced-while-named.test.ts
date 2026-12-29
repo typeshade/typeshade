@@ -15,6 +15,8 @@ function re(): void { ga = [5., 6.]; }
 function deep(): void { re(); }
 function may(x: f32): void { if (x > 1.) { ga = [5., 6.]; } }
 function f(): f32 { m = { a: 80., b: 1. }; return 2.; }
+function late(x: f32, y: f32 = f()): f32 { return x + y; }
+function sw(): void { [gx[0], gx[1]] = [gx[1], gx[0]]; }
 function wr(): void { ga[0] = 9.; }
 function rs(): void { gs = { v: 5., p: { a: 7., b: 8. } }; }
 function rx(): void { gx = [{ a: 5., b: 6. }, { a: 7., b: 8. }]; }
@@ -59,6 +61,12 @@ describe('a name of an object that a called function replaces', () => {
       'let l: array<f32, 2> = [1., 2.]; const h = (): void => { l = [5., 6.]; }; const p = l; h(); return p[0];',
       1,
     ],
+    [
+      'a list, for its array methods',
+      'const p = ga; re(); return p.map((v) => v * 2.)[0] + p.reduce((s, v) => s + v, 0.) * 10. + f32(p.indexOf(2.)) * 100.;',
+      132,
+    ],
+    ['an object, by a default parameter', 'const q = m; const z = late(1.); return q.a;', 1],
     ['a list that is written after', 'const p = ga; re(); wr(); return p[0] + ga[0] * 10.;', 91],
     [
       'a list beside a write of another object',
@@ -91,6 +99,35 @@ describe('a name of an object that a called function replaces', () => {
     ],
   ] as const)('is refused where the object is written %s', (_, body, name, place) => {
     bothRefuse(program(body), 'TS8099', replaced(name, place));
+  });
+
+  it('leaves a loop over the variable to walk the list from before', () => {
+    const body = 'let r = 0.; for (const v of ga) { re(); r = r * 10. + v; } return r;';
+    takesAsTypeScript(program(body), 't', [1], 12);
+    const objects = 'let r = 0.; for (const v of gx) { rx(); r = r * 10. + v.a; } return r;';
+    takesAsTypeScript(program(objects), 't', [1], 13);
+  });
+
+  it('is refused for a swap, which keeps the object in another place', () => {
+    bothRefuse(
+      program('const p = gx[0]; sw(); gx[1].a = 9.; return p.a;'),
+      'TS8099',
+      replaced('p', 'gx[0]'),
+    );
+  });
+
+  it('is refused for a variable of an outer function, which another function can write', () => {
+    const body =
+      'let l: P = { a: 1., b: 2. }; const r = (): void => { l = { a: 5., b: 6. }; }; ' +
+      'const w = (): void => { l.a = 9.; }; ' +
+      'const h = (): f32 => { const p = l; w(); r(); return p.a; }; return h();';
+    bothRefuse(program(body), 'TS8099', replaced('p', 'l'));
+  });
+
+  it('is refused for a part of a local object that the call takes', () => {
+    const body = 'const h: S = { v: 1., p: { a: 3., b: 4. } }; const q = h.p; swap(h); return q.a;';
+    const swap = 'function swap(h: S): void { h.p = { a: 7., b: 8. }; }\nexport function t';
+    bothRefuse(program(body).replace('export function t', swap), 'TS8099', replaced('q', 'h.p'));
   });
 
   it('is refused where another called function writes the object first', () => {

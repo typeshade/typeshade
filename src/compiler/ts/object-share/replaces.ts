@@ -2,6 +2,7 @@
 import { SyntaxKind } from 'typescript/ast';
 import type { Expression, Identifier, Node, PropertyAccessExpression } from 'typescript/ast';
 import {
+  isArrayLiteralExpression,
   isBinaryExpression,
   isCallExpression,
   isConstructorDeclaration,
@@ -96,8 +97,8 @@ function replacedIn(fn: Runs): readonly NamedPlace[] {
   return of(fn);
 }
 
-const keyOfPlace = ({ root, declared, steps, orDeeper }: NamedPlace): string =>
-  JSON.stringify([root, declared?.pos, steps.map((s) => s ?? null), orDeeper]);
+const keyOfPlace = ({ root, declared, steps, orDeeper, movesElsewhere }: NamedPlace): string =>
+  JSON.stringify([root, declared?.pos, steps.map((s) => s ?? null), orDeeper, movesElsewhere]);
 
 const keyOf = (places: readonly NamedPlace[]): string => places.map(keyOfPlace).sort().join();
 
@@ -161,6 +162,7 @@ function bodyOf(fn: Runs): Body {
     edges.push(...edgesOf(n, placesOf, reader));
     n.forEachChild(visit);
   };
+  for (const q of fn.parameters) if (q.initializer !== undefined) visit(q.initializer);
   if (fn.body !== undefined) visit(fn.body);
   const ofTheNewObject = (p: NamedPlace): boolean =>
     isConstructorDeclaration(fn) && p.root === THIS && p.declared === fn;
@@ -169,12 +171,16 @@ function bodyOf(fn: Runs): Body {
 
 function assigned(n: Node, fn: Runs, placesOf: PlacesOf, reader: Reader): readonly NamedPlace[] {
   if (!isBinaryExpression(n) || !ASSIGNS.has(n.operatorToken.kind) || isNumber(n.right)) return [];
-  return writeTargets(n).flatMap((t) => {
+  const targets = writeTargets(n);
+  const moved: { readonly movesElsewhere?: true } =
+    targets.length > 1 && isArrayLiteralExpression(bare(n.right)) ? { movesElsewhere: true } : {};
+  const found = targets.flatMap((t) => {
     const place = bare(t);
     if (isIdentifier(place)) return outerVariable(place, fn, reader);
     if (!isPropertyAccessExpression(place) && !isElementAccessExpression(place)) return [];
     return reader.typeOf(place) === undefined || reader.isObject(place) ? placesOf(place) : [];
   });
+  return found.map((p) => ({ ...p, ...moved }));
 }
 
 function outerVariable(id: Identifier, fn: Runs, reader: Reader): readonly NamedPlace[] {

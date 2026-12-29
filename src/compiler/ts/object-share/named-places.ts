@@ -26,6 +26,7 @@ export interface NamedPlace {
   readonly declared?: Node;
   readonly steps: readonly Step[];
   readonly orDeeper?: true;
+  readonly movesElsewhere?: true;
 }
 
 type IsObject = (e: Expression) => boolean;
@@ -68,12 +69,18 @@ const deeper = (places: readonly NamedPlace[], step: Step): readonly NamedPlace[
 
 export function underneath(
   outer: NamedPlace,
-  inner: Pick<NamedPlace, 'steps' | 'orDeeper'>,
+  inner: Pick<NamedPlace, 'steps' | 'orDeeper' | 'movesElsewhere'>,
 ): NamedPlace {
-  if (outer.orDeeper === true) return outer;
+  const moves = inner.movesElsewhere === true ? { movesElsewhere: true as const } : {};
+  if (outer.orDeeper === true) return { ...outer, ...moves };
   const steps = [...outer.steps, ...inner.steps];
   const cut = steps.length > MAX_STEPS || inner.orDeeper === true;
-  return { ...outer, steps: steps.slice(0, MAX_STEPS), ...(cut ? { orDeeper: true } : {}) };
+  return {
+    ...outer,
+    steps: steps.slice(0, MAX_STEPS),
+    ...(cut ? { orDeeper: true } : {}),
+    ...moves,
+  };
 }
 
 function placesOfName(
@@ -129,6 +136,12 @@ export function losesItsObject(named: NamedPlace, replaced: NamedPlace, reader: 
     );
   return sameRoot(named, replaced) && losesBelow(named, replaced);
 }
+
+export const isWholeVariable = ({ steps, orDeeper, declared }: NamedPlace): boolean =>
+  steps.length === 0 &&
+  orDeeper !== true &&
+  declared !== undefined &&
+  isVariableDeclaration(declared);
 
 const isKnown = (p: NamedPlace): boolean => p.root !== ANY_ROOT && p.root !== SOME_OBJECT;
 

@@ -13882,7 +13882,8 @@ export function f(): f32 {
    nothing writes into the object while `q` is read, the program compiles: `q` holds a copy from
    its declaration, as in `const q = m; f(); return q.a;` with an `f` that does `m = { … }`. A write
    of another object is no such write, for a module variable. Storage and workgroup memory stay
-   refused, because another invocation can write the object.
+   refused, because another invocation can write the object. So does a part of a local object that the call
+   takes or whose method it runs, `const q = h.p; swap(h);`, because the call writes `h`.
 
 ```ts
 // TS8099: rule 5. `q` is read after the statement that puts another object at `ps[0]`.
