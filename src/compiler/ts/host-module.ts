@@ -168,6 +168,7 @@ export function moduleText(
         break;
       }
       case 'struct':
+      case 'alias':
       case 'class':
       case 'shape':
       case 'resource':

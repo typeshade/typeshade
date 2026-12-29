@@ -64,6 +64,7 @@ import { isFunctionType } from './host-face/type-nodes.js';
 import { generatedClass } from './host-face/class-calls.js';
 import { cpuFormOf, keptFunctions } from './host-face/keep.js';
 import { holdsCpuTier, withoutCpuOnlyKernels } from './host-face/tiers.js';
+import { structNamedBy } from './host-face/named-struct.js';
 import { never } from './host-face/never-export.js';
 import type { BindingRef } from './host-face/binding-ref.js';
 import { resourceFaces } from './host-face/resource-faces.js';
@@ -371,11 +372,12 @@ function faceOf(ref: ExportRef, c: FaceCtx): FaceExport | BindingRef {
       const cls = c.collected.find((x) => x.decl.name === local);
       return cls === undefined ? never(name, REASON.notStruct) : classFace(name, decl, cls, c);
     }
-    const s = c.collected.find((x) => x.decl.name === local && x.namespace !== true);
-    if (s === undefined) return never(name, REASON.notStruct, typeOnly);
-    const t = hostTypeOf({ kind: 'struct', name: local }, c.structs);
+    const struct = structNamedBy(decl, c.collected, c.sf);
+    if (struct === undefined) return never(name, REASON.notStruct, typeOnly);
+    const t = hostTypeOf({ kind: 'struct', name: struct.name }, c.structs);
     if ('none' in t) return never(name, t.none, typeOnly);
-    return { kind: 'struct', name, type: t as HostType & { k: 'struct' } };
+    const type = t as HostType & { k: 'struct' };
+    return { kind: struct.alias ? 'alias' : 'struct', name, type };
   }
 
   if (isModuleDeclaration(decl)) return never(name, REASON.namespace);

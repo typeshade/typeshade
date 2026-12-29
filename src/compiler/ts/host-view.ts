@@ -34,7 +34,7 @@ import { baseClass, exportIdentifier, header, propName, sameField } from './host
 import { madeView, TYPED_NAME } from './host-face/made.js';
 import { bufferArgument } from './host-view/buffer-argument.js';
 import { nameLibraryTypes, viewName } from './host-view/library-names.js';
-import { structNames } from './host-view/struct-names.js';
+import { aliasView, structNames } from './host-view/struct-names.js';
 import { matName, vecName } from './host-view/spellings.js';
 import { gapSentence, paramText } from './host-view/optional-params.js';
 import { hostTypeOf } from './host-types.js';
@@ -411,6 +411,11 @@ export function viewText(
           `export interface ${viewName(e.name)} ${structBody(e.type, named, doc?.members)}`,
         );
         break;
+      case 'alias': {
+        const body = (): string => structBody(e.type, named, doc?.members);
+        out.push(...above(), aliasView(e, named, body));
+        break;
+      }
       case 'class':
         out.push(...classView(e, exports, named, args, doc));
         break;

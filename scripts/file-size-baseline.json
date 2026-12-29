@@ -1,7 +1,7 @@
 {
   "src/compiler/ts/abstract-const.ts": 2978,
   "src/compiler/ts/context.ts": 747,
-  "src/compiler/ts/host-view.ts": 674,
+  "src/compiler/ts/host-view.ts": 679,
   "src/compiler/ts/lit-coerce.ts": 638,
   "src/compiler/ts/lower/expression-call.ts": 617,
   "src/compiler/ts/lower/function.ts": 1831,
