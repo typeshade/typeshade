@@ -53,7 +53,6 @@ import {
   isOptional,
   optionalInner,
   optionalAbsence,
-  type Absence,
   optionalT,
   presentFlagOf,
   presenceTest,
@@ -67,6 +66,7 @@ import { pushDiag } from './optional-values/diagnostic.js';
 import { refuseOtherKeys } from './expression/key-operands.js';
 import { readKeptLocal } from './optional-values/kept-read.js';
 import { takenAlone } from './optional-values/taken-alone.js';
+import { flatLink } from './optional-values/flat-chain.js';
 import { chainReceiver } from './optional-values/cleared-chain.js';
 import { unionHolds } from '../union/widen.js';
 import { noteValueType } from './optional-values/value-types.js';
@@ -209,14 +209,9 @@ export function lowerOptionalChain(
   const member = scope.withChainAlias(node.expression, () => place ?? valueOf(o, inner), read);
   const setup = scope.takeHoisted(mark);
   if (member === undefined) return undefined;
-  const memberInner = optionalInner(member.type);
-  if (memberInner !== undefined) {
-    const out = optionalT(memberInner, (optionalAbsence(member.type)! | 1) as Absence);
-    const converted = convertOptional(member, out, node, sourceFile, scope, diagnostics);
-    if (converted === undefined) return undefined;
-    const absent = absentOf(out, memberInner, (n) => scope.structByName(n), 1);
-    return scope.readBehindReceiver(node, flagOf(o), converted, absent, setup);
-  }
+  const flat = flatLink(member, node, sourceFile, scope, diagnostics);
+  if (flat !== undefined)
+    return flat.there && scope.readBehindReceiver(node, flagOf(o), flat.there, flat.absent, setup);
   const out = optionalT(member.type);
   const absent = absentOf(out, member.type, (n) => scope.structByName(n), 1);
   const there = flagOf(o);
