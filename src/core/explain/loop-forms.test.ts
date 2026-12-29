@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { costIn, explained } from '../../testing/explained.js';
 import {
+  LARGE_COPIES,
   LEAVES_EARLY,
   MULTIPLIED,
   TOO_LONG,
@@ -53,6 +54,26 @@ describe('the form of a loop in the text of a target', () => {
     );
     const long = Array.from({ length: 9 }, (_, k) => `a = sin(a * ${String(k)}.5) + cos(a);`);
     expect(formOf(`for (let i = 0; i < 8; i++) { ${long.join(' ')} }`)).toEqual(stays(TOO_LONG));
+  });
+
+  it('says that GLSL keeps a loop whose copies would be large', () => {
+    const terms = Array.from({ length: 18 }, (_, i) => `sin(x * ${i}.5) * cos(x * ${i}.5)`);
+    const heavy = `function heavy(x: f32): f32 { return ${terms.join(' + ')}; }`;
+    const text = source('for (let i = 0; i < 4; i++) { a += heavy(a) + heavy(a * f32(i)); }');
+    const report = explained(text.replace('@fragment', `${heavy}\n@fragment`));
+    const forms = (['wgsl', 'glsl'] as const).map((target) => {
+      const { form, why } = costIn(report, target).loops[0]!;
+      return { form, why };
+    });
+    expect(forms).toEqual([
+      { form: 'written-out', why: [] },
+      { form: 'loop', why: [LARGE_COPIES] },
+    ]);
+  });
+
+  it('names the continue of a small loop that the lowering made countable', () => {
+    const body = 'switch (i) { case 0: { a += 1.; continue; } default: { } } a += sin(a);';
+    expect(formOf(`for (let i = 0; i < 4; i++) { ${body} }`)).toEqual(stays(LEAVES_EARLY));
   });
 
   it('reads the turns of the emitted loop where the loop of the source has no one count', () => {

@@ -9,6 +9,7 @@ import { integerPowers } from '../integer-power.js';
 import { emitBody, emitExpr as emitExprNeutral } from '../../emit.js';
 import { requiredCaps } from '../../passes/required-caps.js';
 import { fixpoint } from '../../passes/opt/index.js';
+import { GLSL_PASSES } from '../../passes/opt/optimize.js';
 import { qualified, glslType, glslLit, glslZero } from './spelling.js';
 import { localLegalizationState, localZero } from './local-zero.js';
 import { isEntry } from './stage-scope.js';
@@ -138,7 +139,7 @@ export const glslEs300Backend: Backend = {
     const params = f.params.map((p) => glslEs300Backend.paramDecl!(p)).join(', ');
     return `${glslType(f.ret)} ${f.name}(${params}) {\n${emitBody(f.body, 1, glslEs300Backend, parens)}\n}`;
   },
-  optimize: (m) => fixpoint(m),
+  optimize: (m) => fixpoint(m, GLSL_PASSES),
   postLower: (m) => integerPowers(m),
   modulePreamble: (m) => {
     const dirs = requiredCaps(m)
