@@ -84,4 +84,36 @@ describe('heldValues', () => {
     expect(early[0]).toBe(0);
     expect(outer(file)).toEqual(['value']);
   });
+
+  it('keeps no answer that reads a holder known before but not settled', () => {
+    const file = fileOf();
+    const held = heldValues<string>();
+    const early: number[] = [];
+    const late = (): readonly string[] => held.of(file, 'late', () => ['value']);
+    const answer = held.once(late);
+    held.of(file, 'first', () => {
+      late();
+      early.push(answer(file).length);
+      return [];
+    });
+    expect(early[0]).toBe(0);
+    expect(answer(file)).toEqual(['value']);
+  });
+
+  it('keeps no answer that reads a holder with a part of its values', () => {
+    const file = fileOf();
+    const held = heldValues<string>();
+    const early: (readonly string[])[] = [];
+    const a = (): readonly string[] => held.of(file, 'a', () => ['a', ...b()]);
+    const answer = held.once(a);
+    const b = (): readonly string[] =>
+      held.of(file, 'b', () => {
+        const now = answer(file);
+        early.push(now);
+        return ['b', ...now];
+      });
+    a();
+    expect(early[0]).toEqual(['a']);
+    expect(answer(file)).toEqual(['a', 'b']);
+  });
 });

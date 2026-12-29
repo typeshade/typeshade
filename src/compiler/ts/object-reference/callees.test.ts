@@ -28,15 +28,17 @@ describe('calleesOf', () => {
     }
   });
 
-  it('gives a held function that is found only after its call was read', () => {
+  it('gives a held function that is found only when another holder settles', () => {
     const calls = callsOf(`
-      function a(f: (x: f32) => f32, x: f32): f32 { return b(f, x); }
-      function b(g: (x: f32) => f32, x: f32): f32 { return x > 1. ? a(g, x - 1.) : g(x); }
       const twice = (x: f32): f32 => x * 2.;
-      const half = (x: f32): f32 => x * 0.5;
-      const y = a(twice, 1.) + b(half, 2.);
+      const apply = (g: (x: f32) => f32, x: f32): f32 => g(x);
+      function use(h: (g: (x: f32) => f32, x: f32) => f32, x: f32): f32 { return h(twice, x); }
+      const y = use(apply, 1.);
     `);
-    const held = calls.find((c) => c.expression.getText() === 'g')!;
-    expect(calleesOf(held)).toHaveLength(2);
+    const [throughG, throughH] = ['g', 'h'].map((name) =>
+      calls.find((c) => c.expression.getText() === name)!,
+    );
+    expect(calleesOf(throughG!)).toHaveLength(1);
+    expect(calleesOf(throughH!)).toHaveLength(1);
   });
 });
