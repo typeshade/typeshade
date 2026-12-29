@@ -184,6 +184,31 @@ describe('the names that a class gives', () => {
     expect(result.eval('f', [])).toBe(35);
   });
 
+  describe('a function field that a class inherits beside a member of a nested namespace', () => {
+    const BASE = 'class Base { x = 1.; static b: F = g1; }\nclass N_M extends Base { y = 1.; }\n';
+    takes([
+      [
+        'a constant that names a generic function',
+        `function k<T>(a: T): f32 { return 7.; }\n${BASE}` +
+          'namespace N { export namespace M { export const b = k; } }\n',
+        'N.M.b(1.) * 10. + N_M.b(1.)',
+        72,
+      ],
+      [
+        'a function',
+        `${BASE}namespace N { export namespace M { export function b(a: f32): f32 { return a + 5.; } } }\n`,
+        'N.M.b(1.) * 10. + N_M.b(1.)',
+        62,
+      ],
+      [
+        'a generic function',
+        `${BASE}namespace N { export namespace M { export function b<T>(a: T): f32 { return 7.; } } }\n`,
+        'N.M.b(1.) * 10. + N_M.b(1.)',
+        72,
+      ],
+    ]);
+  });
+
   for (const [name, member] of [
     ['an inherited field', 'static m = 4.;'],
     ['an inherited getter', 'static get m(): f32 { return 4.; }'],

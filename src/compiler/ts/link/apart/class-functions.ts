@@ -1,3 +1,4 @@
+import { SyntaxKind } from 'typescript/ast';
 import type {
   ClassDeclaration,
   ClassLikeDeclaration,
@@ -29,6 +30,17 @@ export interface ClassName {
 const holdsArrow = ({ initializer }: PropertyDeclaration): boolean =>
   initializer !== undefined && isStaticArrow(writtenUnder(initializer));
 
+const LITERALS: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.NumericLiteral,
+  SyntaxKind.PrefixUnaryExpression,
+  SyntaxKind.StringLiteral,
+  SyntaxKind.TrueKeyword,
+  SyntaxKind.FalseKeyword,
+]);
+
+const canHoldFunction = ({ initializer }: PropertyDeclaration): boolean =>
+  initializer !== undefined && !LITERALS.has(writtenUnder(initializer).kind);
+
 function namesOf(cls: ClassLikeDeclaration, holdsFields: boolean): ClassName[] {
   return cls.members.flatMap((m) => {
     const isValue = isPropertyDeclaration(m) || isGetAccessorDeclaration(m);
@@ -39,7 +51,7 @@ function namesOf(cls: ClassLikeDeclaration, holdsFields: boolean): ClassName[] {
     if (written === undefined || (!isMethodDeclaration(m) && !isStatic)) return [];
     const isField = isPropertyDeclaration(m);
     const isCopied = isMethodDeclaration(m) || (isField && holdsArrow(m));
-    const isEmitted = isCopied || (isField && holdsFields);
+    const isEmitted = isCopied || (isField && (holdsFields || canHoldFunction(m)));
     return [{ member: emittedMemberName(written), isStatic, isEmitted }];
   });
 }
