@@ -9,7 +9,6 @@ export function h(): f32 { return a<u32>(2); }
 `,
       call: { fn: 'h', args: [] },
       want: 1,
-      now: { compiler: ['typeshade TS8031'], editor: ['typeshade TS8031'] },
     },
   },
 } satisfies IssueCase;
