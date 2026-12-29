@@ -14748,7 +14748,9 @@ so it does not make such a path. A body that holds a loop that never exits (`for
 result, because Tint reads `for (…; true; …)` at the end of a function as a loop that can fall
 through. A loop that a constant leaves with no exit (`while (true) { if (false) { return x; } }`) is
 taken in the same way, and WebGL2 refuses its GLSL with "Infinite loop detected", as it did before
-for such a loop with a `return` after it.
+for such a loop with a `return` after it. A subclass or an interface may declare a key field with
+fewer keys than its base, `kind: 'b'` over `kind: 'a' | 'b'`: the test of the field then tells that
+member apart, and the base reads the same key.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable
