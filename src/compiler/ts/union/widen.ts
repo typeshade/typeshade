@@ -66,8 +66,9 @@ export function widenedUnion(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   if (isUnion(wanted) && isOptional(value.type)) {
+    if (ofOptional(value, wanted!, scope) === undefined) return value;
     const held = once(value, node, sourceFile, scope, diagnostics);
-    return held && (ofOptional(held, wanted!, scope) ?? held);
+    return held && ofOptional(held, wanted!, scope);
   }
   const tags =
     wanted === undefined

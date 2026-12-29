@@ -128,4 +128,15 @@ describe('a union that the wanted union cannot hold is refused', () => {
       'Function "m" return type mismatch: declared "a" | "b" | f32 | C, got "a" | "b" | f32 | undefined.',
     );
   });
+
+  it('where no statement can hold a producer that runs code', () => {
+    bothRefuse(
+      program(
+        'let g: f32 = 0.; function mk(x: f32): N { g += 1.; return x; }\nfunction p(b: N | C = mk(2.5)): f32 { return named(b instanceof C ? b : undefined); }',
+        'return p();',
+      ),
+      'TS8099',
+      `"mk(2.5)" is read twice here, for its tag and its value, and runs once: take it in a const on a line of its own first, or, in a loop's condition, in a local the body assigns.`,
+    );
+  });
 });
