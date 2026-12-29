@@ -11,6 +11,7 @@ import {
   isConstructorDeclaration,
   isElementAccessExpression,
   isForOfStatement,
+  isForStatement,
   isIdentifier,
   isNewExpression,
   isObjectLiteralExpression,
@@ -37,7 +38,7 @@ import { placesReplacedBy } from './object-share/replaces.js';
 import { ARRAY_MUTATORS, bare, rootOf, choicesOf } from './object-reference/places.js';
 import { callsArrayMethod } from './array-receiver.js';
 import { isShorthandProperty } from './syntax/shorthand-property.js';
-import { sameObjectOf } from './object-reference/origins.js';
+import { namesFieldThroughChain } from './object-share/chain-names.js';
 import { isPlainPlace } from './source-types/members.js';
 
 export interface SharedObject {
@@ -221,17 +222,13 @@ export function sharedObjects(
   });
 
   const placesOf = (e: Expression): readonly NamedPlace[] => namedPlaces(e, reader, objectLike);
-  const objectOfMethodCall = (e: Expression): Expression | undefined =>
-    isCallExpression(e) && isPropertyAccessExpression(e.expression)
-      ? sameObjectOf(e, sourceFile)
-      : undefined;
   eachOwn(body, (n) => {
     if (!isVariableDeclaration(n) || !isIdentifier(n.name) || n.initializer === undefined) return;
     const list = n.parent;
     if (isVariableDeclarationList(list) && isForOfStatement(list.parent)) return;
     const from = aliasedCall(n)?.argument ?? bare(n.initializer);
     if (isCallExpression(from) || !objectLike(from)) return;
-    if (!isPlainPlace(from, sourceFile, objectOfMethodCall)) return;
+    if (!isPlainPlace(from, sourceFile) && !namesFieldThroughChain(n, from, reader)) return;
     const places = placesOf(from);
     const loses = (replaced: readonly NamedPlace[]): boolean =>
       replaced.some((r) => places.some((named) => losesItsObject(named, r, reader)));
@@ -239,7 +236,9 @@ export function sharedObjects(
     if (isVariableStatement(region)) region = region.parent;
     const uses = places.length === 0 ? [] : usesOfDeclared(n, region, sourceFile);
     if (uses.length === 0) return;
-    const loops = (t: Node): Node[] => loopsAround(t, body).filter((l) => !within(n, l));
+    const namedOnce = (l: Node): boolean =>
+      !within(n, l) || (isForStatement(l) && l.initializer === list);
+    const loops = (t: Node): Node[] => loopsAround(t, body).filter(namedOnce);
     const put = (t: Node): void => {
       if (t.getStart(sourceFile) < n.end || out.some((o) => o.node === t)) return;
       const later = uses.some(

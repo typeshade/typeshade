@@ -11,6 +11,7 @@ import { withSpan } from '../../span.js';
 import type { Stmt } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
+import { noteNamedThroughChain } from '../../object-share/chain-names.js';
 import { lowerChainPrelude } from '../chains.js';
 import { checkGenericReach } from '../../function-constants/static-holders.js';
 import { declaresFunction } from '../local-functions/declares-function.js';
@@ -73,6 +74,7 @@ function lowerVariableDeclaration(
     const prelude = lowerChainPrelude(decl.initializer, sourceFile, scope, diagnostics);
     if (prelude === undefined) return undefined;
     if (prelude !== 'not-a-chain') {
+      noteNamedThroughChain(decl);
       const mark = scope.hoistMark();
       const rest = lowerDeclarationKind(decl, isConst, sourceFile, scope, diagnostics, spanNode);
       const named = rest === undefined ? [] : Array.isArray(rest) ? rest : [rest];
