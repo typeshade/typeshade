@@ -1,6 +1,7 @@
 import type {
   ClassDeclaration,
   ClassLikeDeclaration,
+  EnumDeclaration,
   Node,
   PropertyDeclaration,
   SourceFile,
@@ -18,6 +19,7 @@ import { staticFieldsOf } from './own-static-fields.js';
 import { eachNamespaceStatement } from '../namespaces.js';
 import { emittedNameOf, namespaceBeside, valueDeclaredIn } from '../declared-name.js';
 import { staticConstName } from '../static-const-name.js';
+import { constantNameOf } from '../joined-names/constants.js';
 import { fileRunTable } from '../source-file/run-state.js';
 
 export function shadowedStaticFields(cls: ClassLikeDeclaration): Set<PropertyDeclaration> {
@@ -70,7 +72,11 @@ export function namedClassesOf(sourceFile: SourceFile): readonly NamedClass[] {
   const out: NamedClass[] = [];
   eachNamespaceStatement(sourceFile.statements, sourceFile, [], (stmt) => {
     if (!isClassDeclaration(stmt) || stmt.name === undefined) return;
-    out.push({ emitted: emittedClassName(stmt)!, name: stmt.name.text, cls: stmt });
+    out.push({
+      emitted: emittedClassName(stmt)!,
+      name: stmt.name.text,
+      cls: stmt,
+    });
   });
   NAMED_CLASSES.set(sourceFile, out);
   return out;
@@ -85,8 +91,15 @@ const classNamed = (owner: string, sourceFile: SourceFile): NamedClass | undefin
 export const writtenOwner = (owner: string, sourceFile: SourceFile): string =>
   classNamed(owner, sourceFile)?.name ?? owner;
 
+function constantOf(owner: string, emittedMember: string, sourceFile: SourceFile): string {
+  const cls = classNamed(owner, sourceFile)?.cls;
+  return cls === undefined
+    ? staticConstName(owner, emittedMember)
+    : constantNameOf(cls, emittedMember);
+}
+
 export const staticName = (owner: string, written: string, sourceFile: SourceFile): string =>
-  staticConstName(writtenOwner(owner, sourceFile), emittedMemberName(written));
+  constantOf(owner, emittedMemberName(written), sourceFile);
 
 export function staticFieldDeclaration(
   owner: string,
@@ -106,9 +119,13 @@ export function mergedConstant(cls: ClassDeclaration, name: string): string | un
   return decl !== undefined && isVariableDeclaration(decl) ? emittedNameOf(decl, name) : undefined;
 }
 
-function declaresEnumMember(owner: string, member: string, sourceFile: SourceFile): boolean {
-  return sourceFile.statements.some(
-    (st) =>
+function enumDeclaring(
+  owner: string,
+  member: string,
+  sourceFile: SourceFile,
+): EnumDeclaration | undefined {
+  return sourceFile.statements.find(
+    (st): st is EnumDeclaration =>
       isEnumDeclaration(st) &&
       st.name.text === owner &&
       st.members.some((m) => isIdentifier(m.name) && m.name.text === member),
@@ -122,11 +139,10 @@ export function staticValueName(
 ): string | undefined {
   const named = classNamed(owner, sourceFile);
   if (named === undefined) {
-    return declaresEnumMember(owner, emittedMember, sourceFile)
-      ? staticConstName(owner, emittedMember)
-      : undefined;
+    const declared = enumDeclaring(owner, emittedMember, sourceFile);
+    return declared && constantNameOf(declared, emittedMember);
   }
   return staticFieldDeclaration(owner, emittedMember, sourceFile) === undefined
     ? mergedConstant(named.cls, emittedMember)
-    : staticConstName(named.name, emittedMember);
+    : constantNameOf(named.cls, emittedMember);
 }

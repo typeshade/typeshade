@@ -40,7 +40,7 @@ import { localFunctionOf } from './lower/local-functions/model.js';
 import { declarationOf, importsName } from './lower/closures.js';
 import { newTargetOf } from './lower/new-target.js';
 import { staticThisClass } from './class-names/static-this.js';
-import { staticConstName } from './static-const-name.js';
+import { constantNameOf } from './joined-names/constants.js';
 
 export function writtenConstNames(sourceFile: SourceFile): [string, string][] {
   const out: [string, string][] = [];
@@ -49,7 +49,7 @@ export function writtenConstNames(sourceFile: SourceFile): [string, string][] {
       for (const member of stmt.members) {
         if (!isIdentifier(member.name)) continue;
         const owner = stmt.name.text;
-        out.push([staticConstName(owner, member.name.text), `${owner}.${member.name.text}`]);
+        out.push([constantNameOf(stmt, member.name.text), `${owner}.${member.name.text}`]);
       }
       return;
     }
