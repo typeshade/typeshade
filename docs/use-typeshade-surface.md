@@ -5964,11 +5964,21 @@ calling a generic passes its own type arguments through, so `id<T>(a)` inside `r
 to whatever `relay` was instantiated at. There is no type checker here, so a parameter neither
 form reaches is refused, naming the type argument as the fix.
 
-**Arithmetic on a type parameter is TypeScript's limit, not this one.** `a + a` on an
-unconstrained `T` is `Operator '+' cannot be applied to types 'T' and 'T'` in the editor, before
-this compiler sees it. A generic here composes calls, indexes and field reads;
-`<T extends number>` is the constraint that admits scalar arithmetic, and the math builtins are
-already generic over `Numeric`.
+**Arithmetic needs a numeric constraint.** A value of a type parameter takes arithmetic when
+each member of its constraint is a number, a vector or a matrix, as in
+`function eased<T extends f32 | vec2 | vec3>(f: T): T { return f * f * (3. - 2. * f); }`. The
+constraint may be written through an alias, or as another such type parameter. The editor takes
+what `compile()` takes (Rule 12.7), in a generic function, class or method. A result of the type
+parameter goes where the type parameter is written. Three forms stay an error in the editor, also
+when `compile()` takes them because only one instance is called:
+
+- arithmetic that goes into a written type that does not hold every case, such as
+  `(f: T): f32 { return f * 2.; }` where the constraint has a vector;
+- `f < 1.` where the constraint has a vector;
+- a list of values of the type parameter, `[f, f]`.
+
+Arithmetic on an unconstrained `T`, or on one whose constraint has a `bool`, is TypeScript's
+limit: `a + a` is `Operator '+' cannot be applied to types 'T' and 'T'` in the editor.
 
 **A member read is TypeScript's limit too.** A value of a type parameter with no constraint has no
 members, so `q.v` in `function g<Q>(q: Q) { return q.v; }` is refused in both halves:
@@ -6171,9 +6181,10 @@ inherits `Slot_f32`'s fields and its methods, and the inherited bodies are read 
 binding they were written for. Before this item that was refused, with "one declaration per
 argument set" as the reason — which is what a generic class now is.
 
-**Arithmetic on a type parameter is TypeScript's limit here too**, so a generic class holds,
-selects, indexes and returns, and the arithmetic happens on what it gives back. A member read of
-a value of a type parameter, and a type parameter that extends itself, are refused as in §30.
+**Arithmetic on a type parameter follows §30 here too**: with a numeric constraint,
+`class B<T extends f32 | vec2>` computes `this.v * 2.`, and with no constraint the editor refuses
+it. A member read of a value of a type parameter, and a type parameter that extends itself, are
+refused as in §30.
 
 **Refused, each in one sentence.** A type argument that is itself a type parameter, because it
 names no layout until the declaration around it is instantiated; the wrong number of type

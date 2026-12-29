@@ -43,6 +43,7 @@ import {
 } from './diagnostics/library-redeclaration.js';
 import { repeatsHostRefusal } from './diagnostics/host-declaration-repeats.js';
 import { repeatsTypeParameterArgument } from './diagnostics/type-parameter.js';
+import { repeatsTypeParameterRefusal } from './diagnostics/type-parameter-arithmetic.js';
 import { SAME_MISTAKE } from './diagnostics/same-mistake.js';
 import {
   isAboutRefusedStageCall,
@@ -124,6 +125,7 @@ export function mergeDiagnostics(
     if (repeatsStrictModeRefusal(context, diagnostic, compilerErrors)) return false;
     if (repeatsHostRefusal(context, diagnostic, compilerErrors)) return false;
     if (repeatsTypeParameterArgument(context, diagnostic, compilerErrors)) return false;
+    if (repeatsTypeParameterRefusal(context, diagnostic, compilerErrors)) return false;
     if (repeatsReadonlyWrite(context, diagnostic, compilerErrors)) return false;
     if (repeatsPatternRefusal(context, diagnostic, compilerErrors)) return false;
     if (repeatsPlainValueRefusal(context, diagnostic, compilerErrors)) return false;

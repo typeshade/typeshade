@@ -11,26 +11,27 @@ import type { Diagnostic, Type } from 'typescript/sync';
 import { nodeAtPosition } from '../positions.js';
 import { spanOfCheckerDiagnostic } from './spans.js';
 import { ERASING_OPERATORS, ERASING_UNARY_OPERATORS } from '../projection/erasing-operators.js';
-import { BOOLEAN_BITWISE_OPERATORS, GPU_BRAND_TAG_NAMES } from './gpu-tables.js';
+import { BOOLEAN_BITWISE_OPERATORS } from './gpu-tables.js';
 import type { DiagnosticSpan, DiagnosticFilterContext } from './types.js';
 import {
-  UNIQUE_SYMBOL_PROPERTY,
-  erasedNameOf,
-  gpuArithmeticShape,
-  hasOneGpuShape,
-} from './gpu-shape.js';
+  brandedPropertiesOf,
+  scalarAdmittingTypeParameter,
+  typeAsDeclared,
+} from './numeric-type-parameter.js';
+import { erasedNameOf, gpuArithmeticShape, hasOneGpuShape } from './gpu-shape.js';
+import { flowsIntoForeignSlot } from './type-parameter-arithmetic.js';
 
 export function isGpuBrandedType(type: Type): boolean {
   if (isUnionType(type) || isIntersectionType(type)) return type.getTypes().some(isGpuBrandedType);
-  return type.getProperties().some((property) => {
-    const tag = UNIQUE_SYMBOL_PROPERTY.exec(property.name)?.[1];
-    return tag !== undefined && GPU_BRAND_TAG_NAMES.has(tag);
-  });
+  return brandedPropertiesOf(type).length > 0;
 }
 
 export function isGpuExpression(context: DiagnosticFilterContext, expression: Expression): boolean {
   if (context.checker === undefined) return false;
-  return isGpuBrandedType(context.checker.getTypeAtLocation(expression));
+  const type = typeAsDeclared(context.checker, expression);
+  return (
+    isGpuBrandedType(type) || scalarAdmittingTypeParameter(context.checker, type) !== undefined
+  );
 }
 
 export function binaryExpressionAt(
@@ -94,7 +95,7 @@ export function isGpuLeftOperand(
   if (binary === undefined) return false;
   const pos = diagnostic.pos;
   if (pos < binary.left.getStart() || pos >= binary.operatorToken.getStart()) return false;
-  return isGpuValue(context, binary.left);
+  return isGpuValue(context, binary.left) && !flowsIntoForeignSlot(context, binary);
 }
 
 export function isGpuRightOperand(
@@ -110,7 +111,7 @@ export function isGpuRightOperand(
       node.right.getStart() === start &&
       node.right.getEnd() === end
     ) {
-      return isGpuValue(context, node.right);
+      return isGpuValue(context, node.right) && !flowsIntoForeignSlot(context, node);
     }
     node = node.parent;
   }
@@ -126,7 +127,10 @@ export function isGpuBinaryOperand(
   const result = ERASING_OPERATORS.get(binary.operatorToken.kind);
   if (result === 'bool') return hasOneGpuShape(context, binary.left, binary.right);
   if (result !== 'shape') return false;
-  return isGpuValue(context, binary.left) || isGpuValue(context, binary.right);
+  return (
+    (isGpuValue(context, binary.left) || isGpuValue(context, binary.right)) &&
+    !flowsIntoForeignSlot(context, binary)
+  );
 }
 
 export function isGpuMaskOperation(

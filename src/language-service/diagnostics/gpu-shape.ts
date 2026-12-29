@@ -9,12 +9,15 @@ import {
 import { isUnionType, TypeFlags } from 'typescript/sync';
 import type { Checker, Type } from 'typescript/sync';
 import { ERASING_OPERATORS, ERASING_UNARY_OPERATORS } from '../projection/erasing-operators.js';
-import { GPU_BRAND_TAG_NAMES } from './gpu-tables.js';
+import {
+  TYPE_PARAMETER_SHAPE_PREFIX,
+  UNIQUE_SYMBOL_PROPERTY,
+  brandedPropertiesOf,
+  scalarAdmittingTypeParameter,
+  typeAsDeclared,
+} from './numeric-type-parameter.js';
 import type { DiagnosticFilterContext } from './types.js';
 import { unparenthesized } from './unparenthesized.js';
-
-// Why: TypeScript escapes a unique-symbol key as `__@tag@id`, and the id moves with its version.
-export const UNIQUE_SYMBOL_PROPERTY = /^__@(.+)@\d+$/;
 
 interface ErasedName {
   readonly operation: Expression;
@@ -64,9 +67,13 @@ export function gpuShapeKeysOfType(
       collect(bound);
       return;
     }
-    for (const property of candidate.getProperties()) {
-      const tag = UNIQUE_SYMBOL_PROPERTY.exec(property.name)?.[1];
-      if (tag === undefined || !GPU_BRAND_TAG_NAMES.has(tag)) continue;
+    const parameter = scalarAdmittingTypeParameter(checker, candidate);
+    if (parameter !== undefined) {
+      keys.add(parameter.shape);
+      return;
+    }
+    for (const property of brandedPropertiesOf(candidate)) {
+      const tag = UNIQUE_SYMBOL_PROPERTY.exec(property.name)![1];
       const brand = checker.getTypeOfSymbolAtLocation(property, location);
       keys.add(`${tag}:${checker.typeToString(brand)}`);
     }
@@ -81,7 +88,7 @@ function gpuShapeOfExpression(
 ): string | undefined {
   const checker = context.checker;
   if (checker === undefined) return undefined;
-  const keys = gpuShapeKeysOfType(checker, checker.getTypeAtLocation(expression), expression);
+  const keys = gpuShapeKeysOfType(checker, typeAsDeclared(checker, expression), expression);
   return keys.size === 1 ? [...keys][0] : undefined;
 }
 
@@ -92,6 +99,10 @@ function gpuOperationShape(
   right: string | undefined,
 ): string | undefined {
   if (left === undefined || right === undefined) return left ?? right;
+  const leftIsParameter = left.startsWith(TYPE_PARAMETER_SHAPE_PREFIX);
+  const rightIsParameter = right.startsWith(TYPE_PARAMETER_SHAPE_PREFIX);
+  if (leftIsParameter && rightIsParameter) return left === right ? left : undefined;
+  if (leftIsParameter || rightIsParameter) return leftIsParameter ? right : left;
   if (left.startsWith(MATRIX_SHAPE_PREFIX) && !right.startsWith(MATRIX_SHAPE_PREFIX)) return right;
   return left;
 }

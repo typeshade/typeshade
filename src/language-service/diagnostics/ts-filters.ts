@@ -13,6 +13,7 @@ import {
   isGpuArithmeticListElement,
   isGpuArithmeticOverloadCall,
 } from './gpu-arithmetic.js';
+import { isTypeParameterCall } from './overload-fit.js';
 import {
   isGpuComparisonOfOneShape,
   isGpuAssertionOfOneShape,
@@ -214,6 +215,15 @@ const TS_DIAGNOSTIC_FILTERS: readonly DiagnosticFilterRule[] = [
       '`max`). Issue #43, and the twins corpus measurement in design doc §6.',
     when: isGpuArithmeticOverloadCall,
   },
+  ...[2345, 2769].map((code): DiagnosticFilterRule => ({
+    code,
+    reason:
+      'A builtin or a function handed a value of a type parameter whose constraint is numeric, ' +
+      'or arithmetic on one (Rule 12.7). Dropped only when some overload takes every member of ' +
+      'the constraint in place of the parameter, so `cross(f, f)` with `T extends f32 | vec2` ' +
+      'stays.',
+    when: isTypeParameterCall,
+  })),
   {
     code: 2367,
     reason:
