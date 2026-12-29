@@ -36,6 +36,7 @@ import {
 import { getCombinedModifierFlags } from 'typescript/ast/utils';
 import type { ShaderType } from '../../core/ir/types.js';
 import { fileFunctionNamed } from './file-function.js';
+import { functionsOfHeldCall } from './function-values/held-call-members.js';
 import { localFunctionNamed, resultTypeOfParameter } from './local-function.js';
 import { optionalInner } from './optional.js';
 import { declarationOf } from './lower/closures.js';
@@ -92,6 +93,19 @@ function makesNewObject(fn: FunctionLikeDeclaration, sourceFile: SourceFile): bo
   return isAbsent(bare(fn.body)) || newObject(fn.body, new Reader(sourceFile));
 }
 
+const heldCallMakesNewObject = (call: CallExpression, sourceFile: SourceFile): boolean =>
+  functionsOfHeldCall(call, sourceFile)?.every((fn) => makesNewObject(fn, sourceFile)) === true;
+
+function isFieldOfHeldCall(x: PropertyAccessExpression, sourceFile: SourceFile): boolean {
+  const owner = bare(x.expression);
+  const isField = !membersNamed(x.name.text, sourceFile).some(
+    (m) => isGetAccessorDeclaration(m) || isMethodDeclaration(m),
+  );
+  if (!isField) return false;
+  if (isPropertyAccessExpression(owner)) return isFieldOfHeldCall(owner, sourceFile);
+  return isCallExpression(owner) && heldCallMakesNewObject(owner, sourceFile);
+}
+
 export const isAbsent = (e: Expression): boolean =>
   e.kind === SyntaxKind.NullKeyword || (isIdentifier(e) && e.text === 'undefined');
 
@@ -114,8 +128,10 @@ export function newObject(e: Expression, reader: Reader): boolean {
     };
     return arm(x.whenTrue) && arm(x.whenFalse);
   }
-  if (isPropertyAccessExpression(x)) return staticFactory(x, 'get', reader);
+  if (isPropertyAccessExpression(x))
+    return staticFactory(x, 'get', reader) || isFieldOfHeldCall(x, sf);
   if (!isCallExpression(x)) return false;
+  if (heldCallMakesNewObject(x, sf)) return true;
   const callee = x.expression;
   if (isIdentifier(callee)) {
     const f = fileFunction(x);

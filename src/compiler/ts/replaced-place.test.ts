@@ -3,6 +3,7 @@ import { describe, expect, it } from 'bun:test';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { compileModule } from '../../core/oracle.js';
 import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { takesAsTypeScript, typescriptValue } from '../../testing/typescript-value.js';
 
 const DECLARATIONS = `"use typeshade";
 class Inner { a: array<f32, 2>; }
@@ -423,4 +424,80 @@ describe('a write through an object that its own statement replaces (Rule 7.9, O
     it(`takes ${name}`, () => {
       expectOut(program(body), want);
     });
+});
+
+describe('a write whose value a held function computes from a call that replaces the object', () => {
+  const held = (body: string): string => `"use typeshade";
+class Cell { v: f32 = 0.; }
+class Owner { q: f32 = 0.; p: Cell = new Cell(); swap(): f32 { this.p = new Cell(); return 1.; } }
+let ga: array<f32, 2> = [1., 2.];
+let gb: array<f32, 2> = [3., 4.];
+let gs: array<Cell, 2> = [{ v: 1. }, { v: 2. }];
+function rep(x: f32): f32 { ga = [x, 41.]; return 1.; }
+function reps(x: f32): f32 { gs = [{ v: x }, { v: 9. }]; return 1.; }
+function plus(x: f32): f32 { return x + 1.; }
+function twice(x: f32): f32 { return x * 2.; }
+function one(x: f32): f32 { return 1.; }
+function sum(a: f32, b: f32): f32 { return a + b; }
+function minus(a: f32, b: f32): f32 { return a - b; }
+export function f(x: f32): f32 {
+  ga = [1., 2.]; gb = [3., 4.]; let xs: array<f32, 2> = [1., 2.];
+  const swap = (): f32 => { xs = [5., 6.]; return 1.; };
+  const g = x > 0. ? plus : twice; const h = x > 0. ? sum : minus;
+  ${body}
+}
+@fragment export function fs(q: location<0, vec2>): vec4 { return vec4(f(q.x)); }
+`;
+
+  it.each([
+    ['a local list', 'xs[0] = g(swap()); return xs[0];', ofObject('xs[0]')],
+    ['a module list', 'ga[0] = g(rep(5.)); return ga[0];', ofObject('ga[0]')],
+    ['a compound assignment', 'ga[0] *= g(rep(5.)); return ga[0];', ofObject('ga[0]')],
+    ['an index', 'xs[u32(g(swap())) % 2] = 9.; return xs[0];', ofObject('xs[u32(g(swap())) % 2]')],
+    [
+      'an increment',
+      'ga[u32(g(rep(5.))) % 2]++; return ga[0];',
+      ofObject('ga[u32(g(rep(5.))) % 2]'),
+    ],
+    ['a field of an element', 'gs[0].v = g(reps(5.)); return gs[0].v;', ofObject('gs[0].v')],
+    [
+      'a field that a method replaces',
+      'const c = new Owner(); c.p.v = g(c.swap()); return c.p.v;',
+      ofObject('c.p.v'),
+    ],
+    ['nested held calls', 'ga[0] = g(g(rep(5.))); return ga[0];', ofObject('ga[0]')],
+    ['the second of two arguments', 'ga[0] = h(2., rep(5.)); return ga[0];', ofObject('ga[0]')],
+    ['an arm of a ?:', 'ga[0] = x > -3. ? g(rep(5.)) : 2.; return ga[0];', ofObject('ga[0]')],
+    [
+      'a vector',
+      'let v = vec2(1., 2.); const w = (): f32 => { v = vec2(5., 6.); return 1.; }; v.x = g(w()); return v.x;',
+      ofValue('v.x'),
+    ],
+    [
+      'an argument that no function takes',
+      'const e: (x: f32, y?: f32) => f32 = x > 0. ? one : plus; ga[0] = e(2., rep(5.)); return ga[0];',
+      ofObject('ga[0]'),
+    ],
+  ])('refuses %s', (_name, body, message) => {
+    bothRefuse(held(body), 'TS8099', message);
+  });
+
+  it.each([
+    ['a write of another list', 'gb[0] = g(rep(5.)); return gb[0] * 10. + ga[0];'],
+    [
+      'a value that a line of its own takes',
+      'const t = g(rep(5.)); ga[0] = t; return ga[0] * 10. + ga[1];',
+    ],
+    [
+      'a method that replaces another field',
+      'const c = new Owner(); c.q = g(c.swap()); return c.q;',
+    ],
+    [
+      'the index of a later place of an array pattern',
+      '[ga[0], gb[u32(g(rep(3.))) % 2]] = [4., 5.]; return ga[0] * 10. + ga[1] + gb[0] * 100.;',
+    ],
+  ])('gives the value of TypeScript for %s', (_name, body) => {
+    const source = held(body);
+    for (const x of [-1, 1]) takesAsTypeScript(source, 'f', [x], typescriptValue(source, 'f', [x]));
+  });
 });

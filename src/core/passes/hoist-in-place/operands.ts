@@ -46,7 +46,11 @@ export function effectNames(e: Expr, { writes }: Effects): ReadonlySet<string> {
 }
 
 export const mustPrecede = (earlier: Expr, later: readonly Expr[], effects: Effects): boolean =>
-  exprHasEffect(earlier, effects.writes) || readsWhatIsWrittenBy(earlier, later, effects);
+  readsWhatIsWrittenBy(earlier, later, effects) ||
+  (exprHasEffect(earlier, effects.writes) &&
+    later.some(
+      (e) => exprHasEffect(e, effects.writes) || readsWhatIsWrittenBy(e, [earlier], effects),
+    ));
 
 export function mapPlace(e: Expr, onOperand: Rewrite): Expr {
   if (e.op === 'member') return { ...e, base: mapPlace(e.base, onOperand) };

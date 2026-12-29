@@ -55,7 +55,11 @@ const branch = (cond: Expr, body: readonly Stmt[]): Stmt => ({ s: 'if', arms: [{
 
 describe('what the walk reports to a pass that acts on it', () => {
   it('gives a call the class of the divergence it comes after, not of the branch it sits in', () => {
-    const observe = { stmt: new Map<Stmt, Uniformity>(), call: new Map<Expr, Uniformity>() };
+    const observe = {
+      stmt: new Map<Stmt, Uniformity>(),
+      call: new Map<Expr, Uniformity>(),
+      slot: new Map<Expr, Uniformity>(),
+    };
     uniformityViolations(moduleOf([compute([branch(lidOver4, [{ s: 'return' }]), BARRIER])]), {
       observe,
     });

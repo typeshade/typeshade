@@ -21,6 +21,7 @@ export {
 } from './optional/positions.js';
 export type { OptionalWithin } from './optional/positions.js';
 export {
+  knownPresence,
   zeroOfInner,
   absentOf,
   presentOf,
