@@ -13,7 +13,6 @@ export function h(x: f32): f32 { const a = new A(); return a.m() + a.super_B_m()
 `,
       call: { fn: 'h', args: [0] },
       want: 520,
-      now: { compiler: ['typeshade TS8035'], editor: ['typeshade TS8035'] },
     },
   },
 } satisfies IssueCase;

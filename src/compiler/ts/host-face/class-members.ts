@@ -21,7 +21,6 @@ import type { HostType } from '../../../core/host-values.js';
 import { exportsOf } from './exports.js';
 import { baseClassOf } from '../class-names.js';
 import {
-  accessorFnName,
   emittedMemberName,
   isPrivateName,
   writtenMemberName,
@@ -38,7 +37,7 @@ import { shownParamName } from '../lower/function-signature/pattern-parameter.js
 import type { CollectedStruct } from '../struct-model.js';
 import type { FaceCtx } from './context.js';
 import { isFunctionType } from './type-nodes.js';
-import { methodFnName } from '../lower/class-methods/model.js';
+import { accessorFnName, methodFnName } from '../joined-names.js';
 import { declaredNameOf } from '../syntax/declared-name.js';
 
 const hasModifier = (node: Node, kind: SyntaxKind): boolean =>
@@ -181,7 +180,7 @@ export function classMembers(
           const call =
             owner === undefined
               ? { reason: REASON.abstractMember(name, written) }
-              : memberCall(accessorFnName(owner, half, written), h, !isStatic, false, c);
+              : memberCall(accessorFnName(c.sf, owner, half, written), h, !isStatic, false, c);
           if ('reason' in call) reason ??= call.reason;
           else parts[half] = call;
         }
@@ -202,7 +201,7 @@ export function classMembers(
         : owner === undefined
           ? { reason: REASON.abstractMember(name, written) }
           : memberCall(
-              methodFnName(owner, emittedMemberName(written)),
+              methodFnName(c.sf, owner, emittedMemberName(written)),
               fn as SignatureDeclaration,
               !isStatic,
               self,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { bothHalves } from '../../testing/both-halves.js';
+import { bothHalves, bothTake } from '../../testing/both-halves.js';
 
 const program = (declarations: string, body = ''): string =>
   `"use typeshade"\n${declarations}\n@compute([1]) export function main(): void { ${body} }\n`;
@@ -219,13 +219,12 @@ describe('two members that reach one emitted name', () => {
     );
   });
 
-  it('a getter and a method named get_ plus the property', () => {
-    refuses(
+  it('reads a getter beside a method named get_ plus the property', () => {
+    bothTake(
       program(
         `class A { get x(): f32 { return 1.; } get_x(): f32 { return 2.; } y: f32 = 1.; }`,
-        'const a = new A(); const q: f32 = a.get_x();',
+        'const a = new A(); const q: f32 = a.get_x() + a.x;',
       ),
-      [T35('The getter "A.x" and "A.get_x" would be emitted under one name. Rename one of them.')],
     );
   });
 
