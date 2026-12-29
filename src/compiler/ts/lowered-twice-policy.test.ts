@@ -140,7 +140,7 @@ const LOWERS: ReadonlySet<string> = new Set([
 ]);
 
 const KEPT_WITH_NO_WORD: Readonly<Record<string, string>> = {
-  'function-values/value.ts':
+  'function-values/held-callee.ts':
     'a callee whose receiver the call reads again: a drop would lose the temporaries that it names',
   'lower/chains.ts': 'the root of a chain, whose indexes are temporaries already',
   'tagged/type-test.ts': 'the left side of instanceof, whose value is the test',
