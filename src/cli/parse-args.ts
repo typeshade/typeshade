@@ -1,5 +1,5 @@
 import { CHECK_FORMATS, type CheckFormat } from './format.js';
-import { EXPLAIN_FORMATS } from './explain/formats.js';
+import { DRIVERS, EXPLAIN_FORMATS, type DriverName } from './explain/formats.js';
 
 interface ParsedArgs {
   readonly command?: string | undefined;
@@ -9,6 +9,7 @@ interface ParsedArgs {
   readonly check: boolean;
   readonly allowEmpty: boolean;
   readonly project?: string | undefined;
+  readonly driver?: DriverName | undefined;
   readonly agents?: boolean | undefined;
   readonly help: boolean;
   readonly version: boolean;
@@ -24,6 +25,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
   let allowEmpty = false;
   let project: string | undefined;
   let agents: boolean | undefined;
+  let driver: DriverName | undefined;
   let help = false;
   let version = false;
   for (let i = 0; i < argv.length; i++) {
@@ -76,6 +78,21 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
         };
       }
       format = value as CheckFormat;
+    } else if (arg === '--driver' || arg.startsWith('--driver=')) {
+      const value = arg === '--driver' ? argv[++i] : arg.slice('--driver='.length);
+      driver = DRIVERS.find((name) => name === value);
+      if (driver === undefined)
+        return {
+          paths,
+          format,
+          deprecations,
+          check,
+          allowEmpty,
+          project,
+          help,
+          version,
+          error: `--driver takes ${DRIVERS.join(', ')}; got ${value === undefined ? 'nothing' : JSON.stringify(value)}.`,
+        };
     } else if (arg.startsWith('-')) {
       return {
         paths,
@@ -100,6 +117,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
     allowEmpty,
     project,
     agents,
+    driver,
     help,
     version,
   };

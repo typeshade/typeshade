@@ -1,7 +1,7 @@
 ---
 id: '0224'
 title: An author sees what FXC makes of a shader, with `typeshade explain --driver fxc`
-status: accepted
+status: implemented
 rules: []
 surface: []
 exports: []
@@ -22,7 +22,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Change 0224, `accepted`.                                                                                                                                                                              |
+| Identity and status           | Change 0224, `implemented`.                                                                                                                                                                           |
 | Date and attribution          | 2026-12-28, KST (authorship), narrowed on 2026-12-29. Written by an agent session after the owner asked for optimization and static analysis with FXC and similar tools. This row is not an approval. |
 | Applicability / Effectivity   | `src/cli/`, for the GLSL ES 3.00 of a fragment entry, on Windows. No release version is assigned.                                                                                                     |
 | Review baseline               | `main` at `bd64c432`.                                                                                                                                                                                 |
@@ -185,7 +185,38 @@ The merge of [PR #3324](https://github.com/typeshade/typeshade/pull/3324) record
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the implementing pull request, the versions of Edge and of the DLL, and the results of the tests.
+**Delivery.** [PR #3409](https://github.com/typeshade/typeshade/pull/3409), head `612a9163`, merged as `85d4d052` on 2026-12-29 (KST). The owner had seen the output of the command on Windows and approved the merge in the project conversation.
+
+**On a PC.** Windows, RTX 2080, Edge 159.0.4402.78 with `d3dcompiler_47.dll` 10.0.28000.2270, 2026-12-29 (KST), one run each. The first two rows ran at `968f0cac`, an earlier commit of the pull request.
+
+| Program                                                | Link   | Slots | Whole command |
+| ------------------------------------------------------ | ------ | ----- | ------------- |
+| `capsule-corp-namek-class` before PR #3402             | 42.9 s | 16701 | 119.2 s       |
+| `capsule-corp-namek-class` with PR #3402               | 24.3 s | 11561 | 75.7 s        |
+| `capsule-corp-namek-class` with PR #3402 at `612a9163` | 25.9 s | 11561 | 76.1 s        |
+
+**Tests of this proposal.**
+
+| #   | Result                                                                                                                                                                                                                            |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Pass at `612a9163` on `windows-latest` with Node 24: 3 slots without the loop and 20 with it.                                                                                                                                     |
+| 2   | Pass: `src/cli/explain/driver.test.ts`.                                                                                                                                                                                           |
+| 3   | Pass: `src/cli/explain/driver.test.ts`.                                                                                                                                                                                           |
+| 4   | Pass: `src/cli/explain/run-limited.test.ts` and the Windows job. On the PC, Edge with an endless page and a limit of 8 s ended with `limit`, and none of its processes was left.                                                  |
+| 5   | Pass: `src/cli/explain/page.test.ts` for the comment, and the Windows job for a folder with a space and Korean letters. On the PC the count is the same in four folders, also with letters outside the code page of that Windows. |
+| 6   | Pass: `src/cli/explain/driver.test.ts`.                                                                                                                                                                                           |
+
+The four required checks passed on `612a9163`.
+
+**Deviations.** The orchestrating agent accepted each one (OD-17).
+
+1. Edge gets four switches that "How it runs" does not name: `--use-angle=d3d11`, `--ignore-gpu-blocklist`, `--disable-gpu-watchdog` and `--do-not-de-elevate`. They keep the link on Direct3D 11, let a long link end, and keep the output of an elevated terminal. Disposition: closed.
+2. The limit of 5 minutes holds for the link and again for the count, so one row can take 10 minutes. The help text and `README.md` say so. Disposition: closed.
+3. The sample and the impact estimate give 14900 slots. That count had no optimization flags. The command uses those of ANGLE's first try and gives 16701 for the same program. Disposition: closed.
+
+**A defect found before the merge.** The first script compiled its binding with `Add-Type`, which starts `csc.exe`. That program cannot write to a folder with a letter outside the code page of Windows, so the count was `not read` on the English runner. The script now binds the functions of the DLL in memory.
+
+**Not tested.** An elevated terminal, and a PC with a policy of a company.
 
 ## What it owes downstream
 

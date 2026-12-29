@@ -7,12 +7,12 @@ links:
 - RULE-0610: CPuyXQw2M-8VDtcukv8JgcoSN2q4lHGdbOS0hJkIqpw=
 - RULE-0702: wlmpRhtlud3YE9W4fihhtnK2P-1wjbRTHmdDN2Jvvdw=
 - RULE-0706: fQIv21s4aiFtUh1tichGvGbM1--te5IpAd4UUdcv7c4=
-- RULE-0710: r7KTAziPDPNTBmOuyPYfYp4NVuMsmAXlfhfLYHELot8=
+- RULE-0710: gmusTlyb1h03a1ajNuZ3oGH3Iamit4FHOl7k6qbtdf0=
 - RULE-0804: Ex7BfUvQD8MnEdYRrW5tFDlaOz48poZCtlY5pL8xTsI=
 - RULE-0808: CRY6RjtTmtH8y6ujFmI17qF-ezEFTrtzDIt8HCb4H4U=
 - RULE-0809: VZVr3ogkI5qKVYxmmLpaYL9AA4jYYAjXo4oSLXt4e9Q=
-- RULE-0817: rsbdjbBgt6_VloqsRFLwbYaEaWe3kmSuTUk7Mn0HKRA=
-- RULE-0818: sFusckGcsdnulVrIeY-33JM0UArhPXdNUpsKAch8450=
+- RULE-0817: to3zstehtbDo249EwNh5O2yFjiLTeWxVTDJYTHRwqC0=
+- RULE-0818: sUnoPn1Zpse_BCYKxORXA1dlxqG7kDNSRHh3qtyRyFk=
 - RULE-0819: yA9-mTi8XVvbIiiVfwnnEIfDNapVt9ytOcg4r92BNtA=
 - RULE-0821: auDpcG43eAV9m56ldNLaW9i6Z4jpcXlptJfgtJ_dfO4=
 normative: true

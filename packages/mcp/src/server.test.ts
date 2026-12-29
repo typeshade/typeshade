@@ -73,13 +73,14 @@ export function fs(uv: location<0, vec2>): location<0, vec4> {
     expect(textOf(result)).toBe('<source>: no problems');
   });
 
-  it('lists the eight tools, every one of them read-only', async () => {
+  it('lists the nine tools, every one of them read-only', async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
       'check',
       'compile',
       'definition',
       'docs',
+      'explain',
       'hover',
       'outline',
       'references',
