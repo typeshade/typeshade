@@ -35,7 +35,7 @@ import { u32T, type ShaderType } from '../ir/types.js';
 import { mapChildren } from '../ir/visit.js';
 import { KERNEL_TREE, KERNEL_WORKGROUP } from '../kernel-tree.js';
 import { kernelWorkgroups, u } from '../kernel-workgroup.js';
-import { fnReads, fnWrites } from './effects.js';
+import { effectsOf, fnWrites } from './effects.js';
 import {
   argsRefusal,
   atomicArray,
@@ -82,6 +82,7 @@ import { lowerCollections } from './kernel-lower/collections.js';
 import { scatterTargets } from './kernel-lower/scatter-targets.js';
 import { authoredIn } from './kernel-lower-ir/respell-locals.js';
 import { preparedKernel } from './kernel-lower-ir/prepared-kernel.js';
+import { notBound } from './kernel-lower-ir/unpassed.js';
 
 export { KERNEL_WORKGROUP };
 
@@ -158,12 +159,8 @@ export function lowerKernel(
     if (why !== undefined) return { noGpu: `parameter "${p.name}" holds ${why}` };
   }
   const writes = fnWrites(m);
-  const moduleNames = new Set([
-    ...m.bindings.map((b) => b.name),
-    ...[...(m.vars ?? []), ...(m.externs ?? [])].map((v) => v.name),
-  ]);
-  for (const n of [...(fnReads(m).get(f.name) ?? []), ...(writes.get(f.name) ?? [])])
-    if (moduleNames.has(n)) return { noGpu: `it reaches "${n}", which the call does not pass` };
+  const unbound = notBound(f, m);
+  if (unbound !== undefined) return { noGpu: unbound };
 
   const argsStruct = `${f.name}_Args`;
   const argsBinding = `${f.name}_args`;
@@ -651,7 +648,7 @@ export function lowerKernel(
       ...words.map((w) => ({ name: w.field, type: u32T })),
     ],
   };
-  const writtenArrays = writes.get(f.name) ?? new Set<string>();
+  const writtenParams = effectsOf(f.name, writes).params;
   const bindings: BindingDecl[] = [
     {
       group: 0,
@@ -665,7 +662,7 @@ export function lowerKernel(
       binding: k + 1,
       name: bindingNames.get(p.name) ?? p.name,
       space: 'storage',
-      access: writtenArrays.has(p.name) ? 'read_write' : 'read',
+      access: writtenParams.has(f.params.indexOf(p)) ? 'read_write' : 'read',
       type: scatter.has(p.name) ? atomicArray(p.type) : p.type,
     })),
     ...partBindings.map((p, k): BindingDecl => ({

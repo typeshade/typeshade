@@ -1,8 +1,9 @@
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { eachStmtExpr, mapChildren } from '../../../core/ir/visit.js';
 import { CHECK_FN } from '../../../core/check-message.js';
-import { namesCallerMemory } from '../../../core/passes/caller-memory.js';
-import { atomicWriteRoot, HOST_STATE, SYNC_INTRINSICS } from '../../../core/passes/effects.js';
+import { isChosenHandle } from './canonical-handles/mark.js';
+import { isMemoryName, namesCallerMemory } from '../../../core/passes/caller-memory.js';
+import { HOST_STATE, storedTarget, SYNC_INTRINSICS } from '../../../core/passes/effects.js';
 import { collectLocals } from '../../../core/passes/opt/expr-utils/statements.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 
@@ -30,6 +31,8 @@ function stepOf(e: Expr & { op: 'member' | 'index' }): string {
 }
 
 export function placeOf(e: Expr): Place | undefined {
+  const isPart = e.op === 'member' || e.op === 'index';
+  if (isMemoryName(e.type) && (isPart || isChosenHandle(e))) return [ANY];
   if (e.op === 'varref' || e.op === 'param') return [e.name];
   if (e.op !== 'member' && e.op !== 'index') return undefined;
   const base = placeOf(e.base);
@@ -43,7 +46,7 @@ export function indicesOf(place: Expr): Expr[] {
 
 const sameStep = (p: string, q: string): boolean => p === q || p === ANY || q === ANY;
 const sameRoot = (p: string, q: string): boolean =>
-  p === q || p === OF_MODULE + q || q === OF_MODULE + p;
+  p === q || p === ANY || q === ANY || p === OF_MODULE + q || q === OF_MODULE + p;
 
 export const meet = (a: readonly Place[], b: readonly Place[]): boolean =>
   a.some((p) =>
@@ -59,14 +62,16 @@ export const mayHold = (outer: Place, inner: Place): boolean =>
 
 function byReference(call: Call, i: number): Place | undefined {
   const param = call.declRef?.params[i];
-  return param !== undefined && namesCallerMemory(param) ? placeOf(call.args[i]!) : undefined;
+  if (param === undefined || !namesCallerMemory(param)) return undefined;
+  const given = call.args[i]!;
+  return given.op === 'call' && isMemoryName(given.type) ? [ANY] : placeOf(given);
 }
 
 export function readPartsAt(call: Call, i: number): Expr[] {
   const a = call.args[i]!;
   const elementsStay = call.declRef === undefined && call.fn === 'arrayLength';
   const place = elementsStay ? placeOf(a) : byReference(call, i);
-  return place === undefined ? [a] : indicesOf(a);
+  return place === undefined || a.op === 'call' ? [a] : indicesOf(a);
 }
 
 function distinct(places: readonly Place[]): Place[] {
@@ -93,8 +98,9 @@ export class KernelAccess {
 
   ofBody(call: Call): Accesses {
     const out = noAccesses();
-    const root = atomicWriteRoot(call);
-    if (root !== undefined) out.writes.push([root]);
+    const target = storedTarget(call);
+    const root = target && placeOf(target)?.slice(0, 1);
+    if (target !== undefined) out.writes.push(root ?? [ANY]);
     if (isSeenOutside(call)) out.writes.push(HOST);
     const fn = call.declRef;
     if (fn === undefined) return out;
@@ -159,7 +165,7 @@ export class KernelAccess {
       distinct(
         places.flatMap((place) => {
           const [name, ...rest] = place;
-          if (params.has(name!) || name!.startsWith(OF_MODULE)) return [place];
+          if (params.has(name!) || name === ANY || name!.startsWith(OF_MODULE)) return [place];
           if (locals.has(name!)) return [];
           return KERNEL_LOOPS.has(fn) ? [place] : [[OF_MODULE + name!, ...rest]];
         }),

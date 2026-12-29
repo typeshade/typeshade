@@ -1,7 +1,7 @@
 // Implements: Rule 6.2 (docs/language-design.md; traced in reqs/).
 import type { Declaration, SourceFile } from 'typescript/ast';
 import { stageOf, type BindingDecl, type FuncDecl, type ModuleDecl } from '../../core/ir/nodes.js';
-import { fnWrites } from '../../core/passes/effects.js';
+import { effectsOf, fnWrites } from '../../core/passes/effects.js';
 import { reachFrom } from '../../core/passes/stage-bindings.js';
 import { atomicWithin } from './lower/atomics.js';
 import { TS_CODES } from './codes.js';
@@ -64,7 +64,7 @@ function dropDeadStorageWriters(
   const live = reachFrom(module, roots).fns;
   const writes = fnWrites(module);
   const dead = funcs.filter(
-    (f) => !live.has(f.name) && [...(writes.get(f.name) ?? [])].some((n) => readOnly.has(n)),
+    (f) => !live.has(f.name) && [...effectsOf(f.name, writes).outside].some((n) => readOnly.has(n)),
   );
   for (const f of dead) funcs.splice(funcs.indexOf(f), 1);
 }
@@ -91,7 +91,8 @@ function writtenByRoots(
 ) {
   const writes = fnWrites(moduleOf(funcs, bindings));
   const written = new Set<string>();
-  for (const f of funcs) if (roots(f)) for (const n of writes.get(f.name) ?? []) written.add(n);
+  for (const f of funcs)
+    if (roots(f)) for (const n of effectsOf(f.name, writes).outside) written.add(n);
   return written;
 }
 
@@ -139,7 +140,7 @@ export function checkVertexReadsWritten(
   for (const entry of funcs.filter((f) => stageOf(f) === 'vertex')) {
     const anchor = writtenNameOf(nodeByName.get(entry.name));
     if (anchor === undefined) continue;
-    const own = writes.get(entry.name) ?? new Set<string>();
+    const own = effectsOf(entry.name, writes).outside;
     for (const name of reachFrom(module, [entry]).bindings) {
       if (bindings.find((b) => b.name === name)?.space !== 'storage') continue;
       const binding = bindings.find((b) => b.name === name);

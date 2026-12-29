@@ -4,6 +4,7 @@ import { searchLeftBy } from '../../ir/search-exit.js';
 import { sourceSpanOf } from '../../ir/span.js';
 import { eachExpr } from '../../ir/visit.js';
 import { isBarrierIntrinsic } from '../../intrinsics.js';
+import { effectsOf } from '../effects.js';
 import { isName } from './expression-equality.js';
 import { isHostCall } from '../../ir/host-functions.js';
 import type { LoopRefusal, Ctx } from './types.js';
@@ -95,9 +96,8 @@ export function callEffects(body: readonly Stmt[], c: Ctx): LoopRefusal | undefi
         }
         const decl = c.byName.get(x.fn);
         if (decl === undefined) return;
-        const own = new Set(decl.params.filter((p) => p.mode === 'inout').map((p) => p.name));
-        for (const n of c.writes.get(x.fn) ?? []) {
-          if (!own.has(n) && c.moduleNames.has(n)) {
+        for (const n of effectsOf(x.fn, c.writes).outside) {
+          if (c.moduleNames.has(n)) {
             found = { rule: 'R5', callee: x.fn, writes: n, at };
             return;
           }

@@ -30,6 +30,7 @@ no import from outside except three). It is a distinct domain from the checks th
 | Arrays                                        | `array-constructor/`, `array-methods/`, `made-array/`, `expression-array/`                                                       |
 | A predicate with an effect, on a kernel array | `array-methods/first-decision.ts` (the loop goes on only until it decides)                                                       |
 | An array method in a kernel's closure         | `kernel-closures.ts`, `kernel-methods.ts`, `kernel-order.ts`, `kernel-waiting.ts`, `kernel-guarded.ts`, `kernel-scoped-names.ts` |
+| A local that names a texture or a sampler     | `kernel-closures.ts` calls `canonical-handles.ts`; `chosen-handles.ts` refuses a name of two                                     |
 | Function signatures, defaults, closures       | `function-signature/`, `function/`, `local-functions/`, `closures.ts`                                                            |
 | Optional values                               | `optional-values/` and `optional-values.ts`                                                                                      |
 | The type of an expression, with no trace      | `peek.ts`                                                                                                                        |

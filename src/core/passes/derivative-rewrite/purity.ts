@@ -5,7 +5,14 @@ import { eachExpr, eachStmtExpr, mapChildren } from '../../ir/visit.js';
 import { isAtomicIntrinsic, SUBGROUP_INTRINSICS } from '../../intrinsics.js';
 import { isBuiltinCall } from '../../builtin-ids.js';
 import { argAccess } from '../access.js';
-import { EFFECTFUL_INTRINSICS, SYNC_WRITE, fnReads, fnWrites } from '../effects.js';
+import {
+  changesSomething,
+  effectsOf,
+  EFFECTFUL_INTRINSICS,
+  SYNC_WRITE,
+  fnReads,
+  fnWrites,
+} from '../effects.js';
 import { writesHostState } from '../host-calls.js';
 import { Refusal, refuse, type DerivativeRewriteReason } from './refusal.js';
 import type { Call, ModuleFacts, Needs } from './types.js';
@@ -17,7 +24,7 @@ export function factsOf(m: ModuleDecl): ModuleFacts {
   const externs = new Set(externVarsOf(m).map((x) => x.name));
   const written = new Set<string>();
   for (const f of m.funcs)
-    for (const n of writes.get(f.name) ?? [])
+    for (const n of effectsOf(f.name, writes).outside)
       if (n !== SYNC_WRITE && !externs.has(n)) written.add(n);
   return {
     m,
@@ -72,8 +79,7 @@ function checkPureCall(facts: ModuleFacts, name: string): void {
   facts.pure.set(name, { kind: 'other' });
   try {
     if (f === undefined || f.params.some((p) => p.mode === 'inout')) refuse({ kind: 'other' });
-    const w = fnWrites(facts.m).get(name);
-    if (w !== undefined && w.size > 0) refuse({ kind: 'other' });
+    if (changesSomething(name, fnWrites(facts.m))) refuse({ kind: 'other' });
     const textures = new Set(facts.m.bindings.filter(isStorageTexture).map((b) => b.name));
     for (const r of fnReads(facts.m).get(name) ?? []) if (!textures.has(r)) checkMemory(facts, r);
     const stmt = (s: Stmt): void => {

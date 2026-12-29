@@ -1,6 +1,12 @@
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../../ir/index.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../ir/visit.js';
-import { callReadsAny, EFFECTFUL_INTRINSICS, type FnReads, type FnWrites } from '../effects.js';
+import {
+  changesSomething,
+  callReadsAny,
+  EFFECTFUL_INTRINSICS,
+  type FnReads,
+  type FnWrites,
+} from '../effects.js';
 import { hostCallCount, reachesHost } from '../host-calls.js';
 
 export interface Order {
@@ -40,7 +46,7 @@ export function discardingFns(m: ModuleDecl): ReadonlySet<string> {
 }
 
 const changes = (order: Order, fn: string): boolean =>
-  EFFECTFUL_INTRINSICS.has(fn) || order.discarding.has(fn) || (order.writes.get(fn)?.size ?? 0) > 0;
+  EFFECTFUL_INTRINSICS.has(fn) || order.discarding.has(fn) || changesSomething(fn, order.writes);
 
 export function acts(order: Order, e: Expr): boolean {
   let found = false;

@@ -49,7 +49,7 @@ import { guardEntries, hostRun, type HostImplementations, type HostRun } from '.
 import { isPlaceholder } from './host-spelling.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from './intrinsics.js';
 import { NORMAL, type Signal } from './oracle/signal.js';
-import { fnWrites } from './passes/effects.js';
+import { changesSomething, fnWrites } from './passes/effects.js';
 import { consoleArgs, consoleTableRows, type ConsoleMethod, type ConsoleSink } from './console.js';
 import { dispatchCompute } from './debug/dispatch.js';
 import { binaryValue } from './cpu-runtime/binary-value.js';
@@ -723,7 +723,7 @@ export function compileModule(
   };
   const writes = fnWrites(m);
   for (const f of m.funcs) {
-    const copies = copiedParams(f.params, (writes.get(f.name)?.size ?? 0) > 0);
+    const copies = copiedParams(f.params, changesSomething(f.name, writes));
     const inout = f.params.some((p) => p.mode === 'inout');
     ctx.fns[f.name] = (...args: CpuValue[]): CpuValue => {
       const env = new Map<string, CpuValue>();

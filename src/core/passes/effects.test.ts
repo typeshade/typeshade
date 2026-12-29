@@ -52,10 +52,10 @@ describe('the effect table', () => {
   it('names the binding each function writes, through the functions it calls', () => {
     const m = compile(SRC).module;
     const w = fnWrites(m);
-    expect([...w.get('pure')!]).toEqual([]);
-    expect([...w.get('store')!]).toEqual(['dst']);
-    expect([...w.get('viaStore')!]).toEqual(['dst']);
-    expect([...w.get('main_k')!]).toEqual(['dst']);
+    expect(w.get('pure')).toEqual({ outside: new Set(), params: new Set() });
+    expect([...w.get('store')!.outside]).toEqual(['dst']);
+    expect([...w.get('viaStore')!.outside]).toEqual(['dst']);
+    expect([...w.get('main_k')!.outside]).toEqual(['dst']);
   });
 
   it('tells an effectful call from a pure one', () => {
@@ -81,7 +81,7 @@ describe('the effect table', () => {
     // A view nobody handed the table to computes its own, and from one function it can only
     // see the call, not the callee: this is the mistake the hand-over exists to prevent.
     const orphan: ModuleDecl = { ...m, funcs: [m.funcs.find((f) => f.name === 'main_k')!] };
-    expect([...fnWrites(orphan).get('main_k')!]).toEqual([]);
+    expect(fnWrites(orphan).get('main_k')).toEqual({ outside: new Set(), params: new Set() });
   });
 });
 
@@ -265,9 +265,9 @@ describe('synchronisation is an effect', () => {
       WG + '@compute([4, 1, 1]) export function k(): void {\n' + '  sync()\n' + '}\n',
     ).module;
     const w = fnWrites(m);
-    expect([...w.get('ld')!]).toEqual([SYNC_WRITE]);
-    expect([...w.get('sync')!]).toEqual([SYNC_WRITE]);
-    expect([...w.get('k')!]).toEqual([SYNC_WRITE]);
+    expect([...w.get('ld')!.outside]).toEqual([SYNC_WRITE]);
+    expect([...w.get('sync')!.outside]).toEqual([SYNC_WRITE]);
+    expect([...w.get('k')!.outside]).toEqual([SYNC_WRITE]);
   });
 
   it('a workgroupUniformLoad in a loop body is not replaced by the one before the loop', () => {
@@ -356,8 +356,8 @@ function pure(x: f32): f32 { return x * 2.; }
   it('for the function and for each function above it', () => {
     const writes = fnWrites(m);
     for (const name of ['clip', 'middle', 'outer', 'fs'])
-      expect([...writes.get(name)!]).toEqual([DISCARD_EFFECT]);
-    expect([...writes.get('pure')!]).toEqual([]);
+      expect([...writes.get(name)!.outside]).toEqual([DISCARD_EFFECT]);
+    expect(writes.get('pure')).toEqual({ outside: new Set(), params: new Set() });
   });
 
   it('as an effect that stores nothing', () => {
@@ -392,7 +392,7 @@ function p(q: ${TEXTURE}, i: u32): f32 { textureStore(q, vec2u(i, 0), vec4(1.));
 export function main(id: builtin<"global_invocation_id">) {
   for (let i: u32 = 0; i < id.x; i++) { const r = p(t, 1); if (r > 3.) { break; } }
 }`).result;
-    expect([...fnWrites(module).get('p')!]).toEqual(['q']);
+    expect(fnWrites(module).get('p')).toEqual({ outside: new Set(), params: new Set([0]) });
     const [before, inside] = emitModuleAt(module, 'O2').split(/for \(/);
     expect(before!.slice(before!.indexOf('fn main'))).not.toContain('p(t');
     expect(inside).toContain('p(t, 1u)');

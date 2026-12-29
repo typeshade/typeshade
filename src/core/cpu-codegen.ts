@@ -105,7 +105,7 @@ import {
 import { componentwiseOf } from './cpu-codegen/componentwise-of.js';
 import { compileModule, type CpuModule } from './oracle.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from './intrinsics.js';
-import { fnWrites } from './passes/effects.js';
+import { changesSomething, fnWrites } from './passes/effects.js';
 import { dispatchCompute, dispatchEach, needsLockstep } from './debug/dispatch.js';
 import { createCodegenRuntime, type CodegenRuntime } from './cpu-codegen-full-runtime.js';
 import { unboundBindings, zeroLit } from './cpu-codegen/zero-literal.js';
@@ -1693,7 +1693,7 @@ export function generateModuleJs(
       // writes it: every read then yields what rounding it there would, a vector as a new
       // array as before. A parameter read ONLY that way needs no copy either, since nothing
       // reads the caller's value after this point.
-      const copies = copiedParams(f.params, (writes.get(f.name)?.size ?? 0) > 0);
+      const copies = copiedParams(f.params, changesSomething(f.name, writes));
       const uses = paramUses(f, mod.fnNames, mod.params);
       const entry: string[] = [];
       f.params.forEach((p, i) => {

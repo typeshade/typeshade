@@ -1900,6 +1900,14 @@ also permits writes to the local's components, fields or elements. A parameter w
 whole write keeps its existing read-only place restriction; resource handles and a kernel
 function's reference-backed arrays do not become local copies.
 
+A local that holds a texture or a sampler is a second name of it, as in JavaScript. With
+`const t = tex;` or `let t = tex;`, each use of `t` is a use of `tex`, so a `textureStore` through
+`t` stores into `tex`, and no target gets a variable. A local that names one texture and then
+another has no such reading. In code that an entry runs it is `TS8099`:
+`"t" names one texture and then another: a texture is a resource handle, which is not a value, and no variable can hold one. Read each texture where it is used, and select between the results.`
+A function that returns one texture or another gets the same text, which begins with
+`"either" returns one texture or another`. A kernel function on the CPU tier may do both.
+
 An object parameter that a function of the file or of a namespace writes takes no copy: it is
 the caller's object, and the call passes the object itself (§70, change 0142). The author
 writes no mark. A method, a constructor, an accessor, an entry, a local function and a generic

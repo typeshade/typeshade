@@ -1,11 +1,13 @@
 import type { FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { sourceSpanOf } from '../../../core/ir/span.js';
-import { setInlinedScopes } from '../../../core/ir/scoped-names.js';
+import { scopedNamesOf, setInlinedScopes, setScopedNames } from '../../../core/ir/scoped-names.js';
 import { isRuntimeArray } from '../../../core/passes/kernel-lower-ir.js';
 import { guardKernelBody } from '../../../core/passes/kernel-stores.js';
 import { TS_CODES } from '../codes.js';
 import { diagnosticAtSpan } from '../diagnostic.js';
 import { kernelSourceNames } from '../kernel-loops.js';
+import { canonicalHandles } from './canonical-handles.js';
+import { refuseChosenHandles } from './chosen-handles.js';
 import { lowerSourceFunctions } from './function.js';
 import { KernelAccess } from './kernel-access.js';
 import { guardUnitsLater } from './kernel-guarded.js';
@@ -30,6 +32,11 @@ function takeWrittenArraysByReference(closures: readonly FuncDecl[]): void {
       }
     }
   }
+}
+
+function showUnderTheirRoots(f: FuncDecl, roots: ReadonlyMap<string, string>): void {
+  const shown = scopedNamesOf(f)?.map((n) => ({ ...n, ir: roots.get(n.ir ?? '') ?? n.ir }));
+  if (shown !== undefined) setScopedNames(f, shown);
 }
 
 function writeLoops(f: FuncDecl, access: KernelAccess): readonly KernelInlineGap[] {
@@ -64,8 +71,14 @@ const sentenceOf = (f: FuncDecl, why: KernelInlineGap['why']): string =>
 export function lowerFunctionsWithKernelLoops(
   ...args: Parameters<typeof lowerSourceFunctions>
 ): FuncDecl[] {
-  const [sourceFile, diagnostics] = args;
+  const [sourceFile, diagnostics, , , structs = []] = args;
   const funcs = lowerSourceFunctions(...args);
+  canonicalHandles(
+    funcs,
+    structs.map((s) => s.decl),
+    showUnderTheirRoots,
+  );
+  refuseChosenHandles(sourceFile, funcs, diagnostics);
   const closures = funcs.filter(
     (f) => f.kernel !== true && f.params.some((p) => isRuntimeArray(p.type)),
   );

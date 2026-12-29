@@ -33,7 +33,7 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import { stageOf } from '../ir/nodes.js';
 import { mapChildren, mapStmtExpr } from '../ir/visit.js';
-import { fnWrites } from '../passes/effects.js';
+import { effectsOf, fnWrites } from '../passes/effects.js';
 import { markMade } from '../ir/made.js';
 
 type Param = FuncDecl['params'][number];
@@ -174,7 +174,7 @@ export function lowerGlobalPlaceArguments(
     if (p.mode === 'inout' || (p.type.kind === 'array' && p.type.size === undefined)) return place;
     // A read-only argument whose place may change while the callee runs stays a copy.
     const origin = originOf.get(callee.name) ?? callee.name;
-    if ((writes.get(origin) ?? new Set()).has(place.root)) return undefined;
+    if (effectsOf(origin, writes).outside.has(place.root)) return undefined;
     for (const [j, q] of callee.params.entries()) {
       if (j === at || q.mode !== 'inout') continue;
       const other = call.args[j];

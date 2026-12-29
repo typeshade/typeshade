@@ -1,12 +1,15 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
-import { namesCallerMemory } from './caller-memory.js';
+import { isMemoryName, namesCallerMemory } from './caller-memory.js';
+import { handleNames } from './effects/handle-names.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { ATOMIC_INTRINSICS, BARRIER_INTRINSICS, isAtomicIntrinsic } from '../intrinsics.js';
-import { bodyHasRaw, collectLocals } from './opt/expr-utils/statements.js';
+import { collectLocals } from './opt/expr-utils/statements.js';
 import { externFnsOf } from '../ir/host-functions.js';
+import { inheritReads } from './effects/reads.js';
 import { addHostEntries, hostCallersOf, type HostCallers } from './host-calls.js';
 
 export { HOST_STATE } from './host-calls.js';
+export { callReadsAny, fnReads, type FnReads } from './effects/reads.js';
 
 export const EFFECTFUL_INTRINSICS: ReadonlySet<string> = new Set<string>([
   ...Object.keys(ATOMIC_INTRINSICS),
@@ -31,7 +34,14 @@ export const SYNC_WRITE = '<workgroup sync>';
 
 export const DISCARD_EFFECT = '<discard>';
 
-export type FnWrites = ReadonlyMap<string, ReadonlySet<string>> & {
+export const SOME_HANDLE = '<some handle>';
+
+export interface FnEffects {
+  readonly outside: ReadonlySet<string>;
+  readonly params: ReadonlySet<number>;
+}
+
+export type FnWrites = ReadonlyMap<string, FnEffects> & {
   readonly hostCallers: HostCallers;
 };
 
@@ -41,59 +51,66 @@ const paramsOf = new WeakMap<FnWrites, ReadonlyMap<string, FuncDecl['params']>>(
 
 const sharedOf = new WeakMap<FnWrites, readonly string[]>();
 
+const handlesOf = new WeakMap<FnWrites, ReadonlySet<string>>();
+
 export const targetRoot = (e: Expr): Expr =>
   e.op === 'index' || e.op === 'member' ? targetRoot(e.base) : e;
 
-export function atomicWriteRoot(x: Expr): string | undefined {
+const STORES: ReadonlySet<string> = new Set([
+  'textureStore',
+  'push',
+  'collectionAdd',
+  'collectionSet',
+]);
+
+export function storedTarget(x: Expr): Expr | undefined {
   if (x.op !== 'call' || x.declRef !== undefined) return undefined;
-  if (
-    x.fn === 'textureStore' ||
-    x.fn === 'push' ||
-    x.fn === 'collectionAdd' ||
-    x.fn === 'collectionSet'
-  ) {
-    const target = x.args[0];
-    if (target === undefined) return undefined;
-    const root = targetRoot(target);
-    return root.op === 'varref' || root.op === 'param' ? root.name : undefined;
-  }
-  if (!isAtomicIntrinsic(x.fn)) return undefined;
-  if (x.fn === 'atomicLoad' || x.args[0] === undefined) return undefined;
-  const root = targetRoot(x.args[0]);
+  return STORES.has(x.fn) || (isAtomicIntrinsic(x.fn) && x.fn !== 'atomicLoad')
+    ? x.args[0]
+    : undefined;
+}
+
+function nameOf(place: Expr): string | undefined {
+  const root = targetRoot(place);
   return root.op === 'varref' || root.op === 'param' ? root.name : undefined;
 }
 
-interface OwnWrites {
+export function atomicWriteRoot(x: Expr): string | undefined {
+  const target = storedTarget(x);
+  return target && nameOf(target);
+}
+
+interface OwnEffects {
   readonly outside: Set<string>;
-  readonly throughParams: Set<string>;
+  readonly params: Set<number>;
 }
 
-const ownWritesOf = new WeakMap<FnWrites, ReadonlyMap<string, OwnWrites>>();
+type Owner = Pick<WriteFacts, 'owned' | 'memory'>;
 
-function addWrite(name: string, inoutParams: ReadonlySet<string>, out: OwnWrites): void {
-  (inoutParams.has(name) ? out.throughParams : out.outside).add(name);
+function addName(name: string, { owned, memory }: Owner, out: OwnEffects): void {
+  if (owned.has(name)) return;
+  const at = memory.get(name);
+  if (at === undefined) out.outside.add(name);
+  else out.params.add(at);
 }
 
-const inoutParamsOf = (f: FuncDecl): ReadonlySet<string> =>
-  new Set(f.params.filter(namesCallerMemory).map((p) => p.name));
+function addStore(place: Expr, owner: Owner, out: OwnEffects): void {
+  const name = nameOf(place);
+  const isOneName = name !== undefined && targetRoot(place) === place && !owner.owned.has(name);
+  if (isMemoryName(place.type) && !isOneName) out.outside.add(SOME_HANDLE);
+  else if (name !== undefined) addName(name, owner, out);
+}
 
-function directWrites(
-  f: FuncDecl,
-  owned: ReadonlySet<string>,
-  inoutParams: ReadonlySet<string>,
-): OwnWrites {
-  const out: OwnWrites = { outside: new Set(), throughParams: new Set() };
-  const write = (name: string): void => {
-    if (!owned.has(name)) addWrite(name, inoutParams, out);
-  };
+function directWrites(f: FuncDecl, owner: Owner): OwnEffects {
+  const out: OwnEffects = { outside: new Set(), params: new Set() };
   const walk = (body: readonly Stmt[]): void => {
     for (const s of body) {
       eachStmtExpr(
         s,
         (e) => {
           eachExpr(e, (x) => {
-            const root = atomicWriteRoot(x);
-            if (root !== undefined) write(root);
+            const target = storedTarget(x);
+            if (target !== undefined) addStore(target, owner, out);
             if (x.op === 'call' && x.declRef === undefined && SYNC_INTRINSICS.has(x.fn))
               out.outside.add(SYNC_WRITE);
           });
@@ -101,8 +118,8 @@ function directWrites(
         () => {},
       );
       if (s.s === 'assign' || s.s === 'assignOp') {
-        const root = targetRoot(s.target);
-        if (root.op === 'varref' || root.op === 'param') write(root.name);
+        const root = nameOf(s.target);
+        if (root !== undefined) addName(root, owner, out);
       } else if (s.s === 'if') {
         for (const a of s.arms) walk(a.body);
         if (s.elseBody) walk(s.elseBody);
@@ -122,16 +139,19 @@ function directWrites(
 }
 
 export interface WriteFacts {
-  readonly direct: { readonly [K in keyof OwnWrites]: ReadonlySet<string> };
+  readonly direct: FnEffects;
   readonly calls: readonly (Expr & { op: 'call' })[];
   readonly owned: ReadonlySet<string>;
-  readonly inoutParams: ReadonlySet<string>;
+  readonly memory: ReadonlyMap<string, number>;
 }
 
 export function writeFacts(f: FuncDecl): WriteFacts {
-  const owned = new Set<string>(f.params.filter((p) => !namesCallerMemory(p)).map((p) => p.name));
+  const owned = new Set<string>();
+  const memory = new Map<string, number>();
+  for (const [at, p] of f.params.entries())
+    if (namesCallerMemory(p)) memory.set(p.name, at);
+    else owned.add(p.name);
   collectLocals(f.body, owned);
-  const inoutParams = inoutParamsOf(f);
   const calls: (Expr & { op: 'call' })[] = [];
   for (const s of f.body)
     eachStmtExpr(s, (e) =>
@@ -139,91 +159,13 @@ export function writeFacts(f: FuncDecl): WriteFacts {
         if (x.op === 'call') calls.push(x);
       }),
     );
-  return { direct: directWrites(f, owned, inoutParams), calls, owned, inoutParams };
-}
-
-function rootsWrittenThrough(
-  call: Expr & { op: 'call' },
-  params: FuncDecl['params'],
-  throughParams: ReadonlySet<string>,
-): string[] {
-  const roots: string[] = [];
-  for (const [i, p] of params.entries()) {
-    const arg = call.args[i];
-    if (!namesCallerMemory(p) || !throughParams.has(p.name) || arg === undefined) continue;
-    const root = targetRoot(arg);
-    if (root.op === 'varref' || root.op === 'param') roots.push(root.name);
-  }
-  return roots;
+  return { direct: directWrites(f, { owned, memory }), calls, owned, memory };
 }
 
 export function inheritEffects(from: ModuleDecl, to: ModuleDecl): void {
   if (to === from) return;
   if (!memo.has(to)) memo.set(to, fnWrites(from));
-  const reads = readMemo.get(from);
-  if (reads !== undefined && !readMemo.has(to)) readMemo.set(to, reads);
-}
-
-export type FnReads = ReadonlyMap<string, ReadonlySet<string>>;
-
-const readMemo = new WeakMap<ModuleDecl, FnReads>();
-
-export function fnReads(m: ModuleDecl): FnReads {
-  const hit = readMemo.get(m);
-  if (hit !== undefined) return hit;
-  const declared = new Set([...m.funcs, ...externFnsOf(m)].map((f) => f.name));
-  const opaque = [
-    ...m.bindings.map((b) => b.name),
-    ...(m.vars ?? []).map((v) => v.name),
-    ...(m.externs ?? []).map((v) => v.name),
-  ];
-  const reads = new Map<string, Set<string>>();
-  const callees = new Map<string, Set<string>>();
-  for (const f of m.funcs) {
-    const owned = new Set<string>(f.params.map((p) => p.name));
-    collectLocals(f.body, owned);
-    const r = new Set<string>();
-    const c = new Set<string>();
-    for (const s of f.body)
-      eachStmtExpr(s, (e) =>
-        eachExpr(e, (x) => {
-          if (x.op === 'call' && (x.declRef !== undefined || declared.has(x.fn))) c.add(x.fn);
-          if (
-            (x.op === 'varref' || x.op === 'constref' || x.op === 'externref') &&
-            !owned.has(x.name)
-          )
-            r.add(x.name);
-        }),
-      );
-    if (bodyHasRaw(f.body)) for (const n of opaque) r.add(n);
-    reads.set(f.name, r);
-    callees.set(f.name, c);
-  }
-  addHostEntries(m, reads);
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const f of m.funcs) {
-      const r = reads.get(f.name)!;
-      const before = r.size;
-      for (const callee of callees.get(f.name)!) for (const n of reads.get(callee) ?? []) r.add(n);
-      if (r.size !== before) changed = true;
-    }
-  }
-  readMemo.set(m, reads);
-  return reads;
-}
-
-export function callReadsAny(
-  x: Expr,
-  names: ReadonlySet<string>,
-  reads: FnReads | undefined,
-): boolean {
-  if (x.op !== 'call' || reads === undefined || names.size === 0) return false;
-  const r = reads.get(x.fn);
-  if (r === undefined) return false;
-  for (const n of r) if (names.has(n)) return true;
-  return false;
+  inheritReads(from, to);
 }
 
 const isReadWrite = (b: ModuleDecl['bindings'][number]): boolean =>
@@ -234,7 +176,7 @@ export function fnWrites(m: ModuleDecl, factsOf = writeFacts): FnWrites {
   const hit = memo.get(m);
   if (hit !== undefined) return hit;
   const declared = new Set([...m.funcs, ...externFnsOf(m)].map((f) => f.name));
-  const own = new Map<string, OwnWrites>();
+  const own = new Map<string, OwnEffects>();
   const callees = new Map<string, Set<string>>();
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
   const facts = new Map(m.funcs.map((f) => [f, factsOf(f)]));
@@ -242,7 +184,7 @@ export function fnWrites(m: ModuleDecl, factsOf = writeFacts): FnWrites {
     const { direct, calls } = facts.get(f)!;
     own.set(f.name, {
       outside: new Set(direct.outside),
-      throughParams: new Set(direct.throughParams),
+      params: new Set(direct.params),
     });
     const known = calls.filter((x) => x.declRef !== undefined || declared.has(x.fn));
     callees.set(f.name, new Set(known.map((x) => x.fn)));
@@ -250,32 +192,26 @@ export function fnWrites(m: ModuleDecl, factsOf = writeFacts): FnWrites {
   const outside = new Map([...own].map(([name, w]) => [name, w.outside]));
   addHostEntries(m, outside);
   for (const [name, w] of outside)
-    if (!own.has(name)) own.set(name, { outside: w, throughParams: new Set() });
+    if (!own.has(name)) own.set(name, { outside: w, params: new Set() });
   let changed = true;
   while (changed) {
     changed = false;
     for (const f of m.funcs) {
       const w = own.get(f.name)!;
-      const before = w.outside.size + w.throughParams.size;
-      const { calls, inoutParams } = facts.get(f)!;
-      const { owned } = facts.get(byName.get(f.name)!)!;
-      for (const x of calls) {
-        const callee = byName.get(x.fn);
-        if (callee === undefined) continue;
-        for (const name of rootsWrittenThrough(x, callee.params, own.get(x.fn)!.throughParams))
-          if (!owned.has(name)) addWrite(name, inoutParams, w);
-      }
+      const before = w.outside.size + w.params.size;
+      const owner = facts.get(byName.get(f.name)!)!;
+      for (const x of facts.get(f)!.calls)
+        for (const at of own.get(x.fn)?.params ?? [])
+          if (x.args[at] !== undefined) addStore(x.args[at], owner, w);
       for (const callee of callees.get(f.name)!)
         for (const name of own.get(callee)?.outside ?? []) w.outside.add(name);
-      if (w.outside.size + w.throughParams.size !== before) changed = true;
+      if (w.outside.size + w.params.size !== before) changed = true;
     }
   }
-  const writes: FnWrites = Object.assign(
-    new Map([...own].map(([name, w]) => [name, new Set([...w.throughParams, ...w.outside])])),
-    { hostCallers: hostCallersOf(m) },
-  );
+  const writes: FnWrites = Object.assign(new Map(own), { hostCallers: hostCallersOf(m) });
   memo.set(m, writes);
-  ownWritesOf.set(writes, own);
+  const handles = handleNames(m);
+  if (handles !== undefined) handlesOf.set(writes, handles);
   paramsOf.set(writes, new Map(m.funcs.map((f) => [f.name, f.params])));
   sharedOf.set(writes, [
     ...m.bindings.filter(isReadWrite).map((b) => b.name),
@@ -284,38 +220,50 @@ export function fnWrites(m: ModuleDecl, factsOf = writeFacts): FnWrites {
   return writes;
 }
 
-export const writesOutside = (fn: string, writes: FnWrites): ReadonlySet<string> =>
-  ownWritesOf.get(writes)?.get(fn)?.outside ?? new Set();
+const NOTHING: FnEffects = { outside: new Set(), params: new Set() };
 
-export const writesThroughParams = (fn: string, writes: FnWrites): ReadonlySet<string> =>
-  ownWritesOf.get(writes)?.get(fn)?.throughParams ?? new Set();
+export const effectsOf = (fn: string, writes: FnWrites): FnEffects => writes.get(fn) ?? NOTHING;
+
+export const changesSomething = (fn: string, writes: FnWrites): boolean => {
+  const { outside, params } = effectsOf(fn, writes);
+  return outside.size + params.size > 0;
+};
+
+function withOtherNames(written: Set<string>, writes: FnWrites): Set<string> {
+  const handles = handlesOf.get(writes);
+  if (handles !== undefined && [...written].some((n) => n === SOME_HANDLE || handles.has(n)))
+    for (const name of handles) written.add(name);
+  return written;
+}
 
 export function callWrites(x: Expr & { op: 'call' }, writes: FnWrites): ReadonlySet<string> {
-  const out = new Set<string>(writesOutside(x.fn, writes));
-  const params = paramsOf.get(writes)?.get(x.fn) ?? [];
-  for (const root of rootsWrittenThrough(x, params, writesThroughParams(x.fn, writes)))
-    out.add(root);
-  const root = atomicWriteRoot(x);
-  if (root !== undefined) out.add(root);
-  return out;
+  const { outside, params } = effectsOf(x.fn, writes);
+  const out = new Set<string>(outside);
+  const places = [...params].map((at) => x.args[at]);
+  for (const place of [...places, storedTarget(x)]) {
+    const root = place && nameOf(place);
+    if (root !== undefined) out.add(root);
+    else if (place !== undefined && isMemoryName(place.type)) out.add(SOME_HANDLE);
+  }
+  return withOtherNames(out, writes);
 }
 
 export function exprWrites(e: Expr, writes: FnWrites): boolean {
   let found = false;
   eachExpr(e, (x) => {
     if (found || x.op !== 'call') return;
-    if ((writes.get(x.fn)?.size ?? 0) > 0 || atomicWriteRoot(x) !== undefined) found = true;
+    if (changesSomething(x.fn, writes) || storedTarget(x) !== undefined) found = true;
   });
   return found;
 }
 
 export function fnStores(name: string, writes: FnWrites): boolean {
-  const written = writes.get(name);
-  return written !== undefined && written.size > (written.has(DISCARD_EFFECT) ? 1 : 0);
+  const { outside, params } = effectsOf(name, writes);
+  return outside.size + params.size > (outside.has(DISCARD_EFFECT) ? 1 : 0);
 }
 
 export const callHasEffect = (x: Expr & { op: 'call' }, writes: FnWrites): boolean =>
-  EFFECTFUL_INTRINSICS.has(x.fn) || (writes.get(x.fn)?.size ?? 0) > 0;
+  EFFECTFUL_INTRINSICS.has(x.fn) || changesSomething(x.fn, writes);
 
 const callStores = (x: Expr & { op: 'call' }, writes: FnWrites): boolean =>
   EFFECTFUL_INTRINSICS.has(x.fn) || fnStores(x.fn, writes);
@@ -360,7 +308,7 @@ export const bodyHasStoringCall = (body: readonly Stmt[], writes: FnWrites): boo
 
 const synchronizes = (x: Expr & { op: 'call' }, writes: FnWrites): boolean =>
   (x.declRef === undefined && SYNC_INTRINSICS.has(x.fn)) ||
-  writes.get(x.fn)?.has(SYNC_WRITE) === true;
+  effectsOf(x.fn, writes).outside.has(SYNC_WRITE);
 
 export const sharedBySync = (x: Expr & { op: 'call' }, writes: FnWrites): readonly string[] =>
   synchronizes(x, writes) ? (sharedOf.get(writes) ?? []) : [];
@@ -381,10 +329,12 @@ export function calleeWritesOf(s: Stmt, writes: FnWrites, out: Set<string>): voi
 }
 
 function namesPassedByReference(x: Expr & { op: 'call' }, writes: FnWrites): string[] {
+  const isKnown = writes.has(x.fn);
   const params = paramsOf.get(writes)?.get(x.fn) ?? x.declRef?.params ?? [];
   return params.flatMap((p, at) => {
     const arg = x.args[at];
-    const root = namesCallerMemory(p) && arg !== undefined ? targetRoot(arg) : undefined;
-    return root?.op === 'varref' || root?.op === 'param' ? [root.name] : [];
+    const taken = p.mode === 'inout' || (!isKnown && namesCallerMemory(p));
+    const root = taken && arg !== undefined ? nameOf(arg) : undefined;
+    return root === undefined ? [] : [root];
   });
 }

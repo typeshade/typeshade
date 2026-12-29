@@ -2,13 +2,13 @@ import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import { typeKey } from '../ir/types.js';
 import { eachBodyExpr } from './opt/sroa/blocks.js';
 import { targetRoot } from './opt/expr-utils/roots.js';
-import { fnWrites, SYNC_WRITE } from './effects.js';
+import { effectsOf, fnWrites, SYNC_WRITE } from './effects.js';
 
 export function onlyReadsReferences(m: ModuleDecl, f: FuncDecl): boolean {
   if (!f.params.some((p) => p.mode === 'inout')) return true;
-  const written = fnWrites(m).get(f.name) ?? new Set<string>();
+  const { outside: written, params } = effectsOf(f.name, fnWrites(m));
   if (written.has(SYNC_WRITE)) return false;
-  if (f.params.some((p) => p.mode === 'inout' && written.has(p.name))) return false;
+  if (f.params.some((p, i) => p.mode === 'inout' && params.has(i))) return false;
   let steady = true;
   for (const caller of m.funcs)
     eachBodyExpr(caller.body, (e) => {

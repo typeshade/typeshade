@@ -5,7 +5,7 @@ import {
   DERIVATIVE_INTRINSICS,
   isKnownIntrinsic,
 } from '../../../intrinsics.js';
-import { EFFECTFUL_INTRINSICS, type FnWrites } from '../../effects.js';
+import { changesSomething, EFFECTFUL_INTRINSICS, type FnWrites } from '../../effects.js';
 import { bodyHasRaw } from '../dce.js';
 
 const needsUniformFlowOrHasEffect = (name: string): boolean =>
@@ -42,7 +42,7 @@ export function functionsSafeToSkip(m: ModuleDecl, writes: FnWrites): ReadonlySe
     const undefinedOrRecursive = f === undefined || calling.has(name);
     if (undefinedOrRecursive) return false;
     const writesOutside =
-      (writes.get(name)?.size ?? 0) > 0 || f.params.some((p) => p.mode === 'inout');
+      changesSomething(name, writes) || f.params.some((p) => p.mode === 'inout');
     if (writesOutside || bodyHasRaw(f.body)) {
       memo.set(name, false);
       return false;

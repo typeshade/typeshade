@@ -28,6 +28,7 @@
 
 import type { Expr, Stmt, ModuleDecl, FuncDecl } from '../../ir/index.js';
 import {
+  changesSomething,
   EFFECTFUL_INTRINSICS,
   exprHasEffect,
   exprWrites,
@@ -73,7 +74,7 @@ export function prepareDce(m: ModuleDecl): void {
     for (const f of m.funcs) {
       if (
         pure.has(f.name) ||
-        (writes.get(f.name)?.size ?? 0) > 0 ||
+        changesSomething(f.name, writes) ||
         f.params.some((p) => p.mode === 'inout') ||
         bodyHasRaw(f.body)
       )

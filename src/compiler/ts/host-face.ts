@@ -41,7 +41,7 @@ import {
   reachOf,
   type BindingReach,
 } from '../../core/manifest/reach.js';
-import { fnReads, fnWrites } from '../../core/passes/effects.js';
+import { effectsOf, fnReads, fnWrites } from '../../core/passes/effects.js';
 import { hostContentReads } from './host-content-access.js';
 import { exportDocs, type ExportDocs } from './host-docs.js';
 import { hostNotes } from './host-face/host-notes.js';
@@ -141,7 +141,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     if (hosts.length > 0) return REASON.reachesHost(hosts.join(', '));
     for (const g of closureOf(fn, callees)) {
       const f = byName.get(g)!;
-      const touched = new Set([...(reads.get(g) ?? []), ...(writes.get(g) ?? [])]);
+      const touched = new Set([...(reads.get(g) ?? []), ...effectsOf(g, writes).outside]);
       for (const n of touched) {
         if (bindingNames.has(n)) return REASON.binding;
         if (workgroupNames.has(n)) return REASON.workgroup;

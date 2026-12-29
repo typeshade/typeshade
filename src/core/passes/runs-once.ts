@@ -26,7 +26,7 @@ export function mustRunOnce(e: Expr, funcs: readonly FuncDecl[] = []): boolean {
     return changes;
   };
   const bodyChangesState = ({ direct, calls }: ReturnType<typeof writeFacts>): boolean =>
-    direct.outside.size > 0 || calls.some(calledHasEffect);
+    direct.outside.size + direct.params.size > 0 || calls.some(calledHasEffect);
   let found = false;
   eachExpr(e, (x) => {
     found ||= x.op === 'call' && calledHasEffect(x);

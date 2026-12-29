@@ -11,7 +11,7 @@ import { namesInModule } from '../fresh-names.js';
 import { sealHostSymbols } from '../host-lowering.js';
 import { hostSpelling } from '../../host-spelling.js';
 import { UnsupportedFeatureError } from '../../backend.js';
-import { isHandle } from './textures.js';
+import { isHandle } from '../caller-memory.js';
 import type { GlComputeProgram } from './constants.js';
 import { spellModule } from '../spell-names.js';
 import { mapStmtExpr } from '../../ir/visit.js';
