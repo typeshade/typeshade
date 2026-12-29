@@ -1,4 +1,4 @@
-import type { CallExpression, Expression, SourceFile, VariableDeclaration } from 'typescript/ast';
+import type { Expression, SourceFile, VariableDeclaration } from 'typescript/ast';
 import {
   isCallExpression,
   isElementAccessExpression,
@@ -7,23 +7,15 @@ import {
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
 import { membersRead } from '../object-reference/members.js';
-import { sameObjectOf } from '../object-reference/origins.js';
 import { bare } from '../object-reference/places.js';
-import { nodeRunSet, nodeRunTable } from '../source-file/run-state.js';
-import type { Reader } from '../source-types.js';
+import { nodeRunSet } from '../source-file/run-state.js';
+import { Reader } from '../source-types.js';
+import { objectGivenBackBy } from './given-back.js';
+import { deeper, type NamedPlace, type PlacesOf } from './named-places.js';
 
 const bound = nodeRunSet<VariableDeclaration>();
-const receivers = nodeRunTable<CallExpression, Expression>();
 
 export const noteNamedThroughChain = (d: VariableDeclaration): void => bound.add(d);
-
-export const noteGivesBackItsReceiver = (call: CallExpression, receiver: Expression): void =>
-  void receivers.set(call, receiver);
-
-export const objectGivenBackBy = (
-  call: CallExpression,
-  sourceFile: SourceFile,
-): Expression | undefined => receivers.get(call) ?? sameObjectOf(call, sourceFile);
 
 export const namesFieldThroughChain = (
   d: VariableDeclaration,
@@ -40,9 +32,27 @@ export function rootThroughChain(e: Expression, sourceFile: SourceFile): string 
     if (isIdentifier(at)) return at.text;
     if (isPropertyAccessExpression(at) || isElementAccessExpression(at)) at = bare(at.expression);
     else {
-      const object = isCallExpression(at) ? objectGivenBackBy(at, sourceFile) : undefined;
+      const object = isCallExpression(at)
+        ? objectGivenBackBy(at, new Reader(sourceFile))
+        : undefined;
       if (object === undefined) return undefined;
       at = bare(object);
     }
   }
+}
+
+export function placesThroughChain(
+  d: VariableDeclaration,
+  from: Expression,
+  placesOf: PlacesOf,
+): readonly NamedPlace[] {
+  if (!bound.has(d) || !isPropertyAccessExpression(from)) return placesOf(from);
+  return deeper(placesOf(receiverOfChain(from.expression)), from.name.text);
+}
+
+function receiverOfChain(e: Expression): Expression {
+  const at = bare(e);
+  return isCallExpression(at) && isPropertyAccessExpression(at.expression)
+    ? receiverOfChain(at.expression.expression)
+    : at;
 }

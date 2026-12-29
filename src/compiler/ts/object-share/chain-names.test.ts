@@ -104,3 +104,26 @@ describe('a name behind an abstract method that gives back its object (rule 5)',
     takes(withAbstract(body));
   });
 });
+
+describe('a later call that replaces another field, in both orders of the members (rule 5)', () => {
+  const GO = 'go(): f32 { const s = this.me().k; this.t(); return s[0]; }';
+  const T = 't(): void { this.me().rj(); }';
+  const FIELDS = 'k: array<f32, 2> = [3., 4.]; j: array<f32, 2> = [1., 1.];';
+  const RJ = 'rj(): void { this.j = [8., 9.]; }';
+  const ENTRY = 'export function f(x: f32): f32 { const b = new B(); return b.go(); }';
+
+  it.each([
+    ['the reader first', `${GO} ${T}`],
+    ['the writer first', `${T} ${GO}`],
+  ])('takes it with %s', (_order, members) => {
+    takes(`"use typeshade";
+class B { ${FIELDS} me = (): B => { this.k[0] = 5.; return this; }; ${RJ} ${members} }
+${ENTRY}
+`);
+    takes(`"use typeshade";
+abstract class A { ${FIELDS} abstract me(): A; ${RJ} ${members} }
+class B extends A { n: f32 = 1.; me(): B { this.k[0] = 5.; return this; } }
+${ENTRY}
+`);
+  });
+});

@@ -18,6 +18,7 @@ import {
 } from 'typescript/ast/is';
 import { bare } from '../object-reference/places.js';
 import { Reader, eachOwn, loopsAround, within } from '../source-types.js';
+import { placesThroughChain } from './chain-names.js';
 import { losesItsObject, mayBeInside, namedPlaces, type NamedPlace } from './named-places.js';
 import { isReplacedByItsIndex } from './replaced-by-index.js';
 import { placesReplacedBy } from './replaces.js';
@@ -44,7 +45,7 @@ export function replacedWhileNamed(
 ): readonly Replacing[] {
   const { sourceFile } = reader;
   const placesOf = (e: Expression): readonly NamedPlace[] => namedPlaces(e, reader, isObject);
-  const places = placesOf(from);
+  const places = placesThroughChain(decl, from, placesOf);
   const losing = (replaced: readonly NamedPlace[]): readonly NamedPlace[] =>
     replaced.filter((r) => places.some((named) => losesItsObject(named, r, reader)));
   const uses = places.length === 0 ? [] : usesOfDeclared(decl, regionOf(decl), sourceFile);
@@ -106,7 +107,7 @@ export function canBeHeldApart(
   const replacing = replacedWhileNamed(decl, from, body, reader, isObject);
   const isLeft = isReplacedByItsIndex(from, sourceFile);
   if ((replacing.length === 0 && !isLeft) || !replacing.every((r) => r.leavesACopy)) return false;
-  const places = namedPlaces(from, reader, isObject);
+  const places = placesThroughChain(decl, from, (e) => namedPlaces(e, reader, isObject));
   const written = objectsWrittenAround(decl, sourceFile);
   if (isLeft && written.length === 0) return true;
   if (!places.every(isLeft ? isOfAVariable : isOfTheModule)) return false;

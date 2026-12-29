@@ -21,7 +21,6 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { LoweringScope } from '../context.js';
 import { lowerCall } from './expression-call.js';
 import { lowerMutatingCall } from './class-methods/mutating.js';
-import { noteGivesBackItsReceiver } from '../object-share/chain-names.js';
 import { memberFunctionOf } from './class-access/checks.js';
 
 const unparen = (e: Expression): Expression =>
@@ -137,7 +136,6 @@ export function lowerChainPrelude(
     const stmt = lowerCallStatement(call, sourceFile, scope, diagnostics);
     if (stmt === undefined) return undefined;
     prelude.push(stmt);
-    noteGivesBackItsReceiver(call, receiverOf(call)!);
     scope.setChainAlias(call, make);
   }
   return prelude;

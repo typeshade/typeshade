@@ -18,7 +18,7 @@ import { CHOICES } from '../object-reference/origins.js';
 import { bare } from '../object-reference/places.js';
 import { ownerOfThis } from '../object-reference/this-owner.js';
 import type { Reader } from '../source-types.js';
-import { objectGivenBackBy } from './chain-names.js';
+import { objectGivenBackBy } from './given-back.js';
 import { partsThatMayBe } from './held-this.js';
 import type { Step } from './uses.js';
 
@@ -65,7 +65,7 @@ export function namedPlaces(
   return isCallExpression(at) ? placesOfCall(at, reader, isObject, within) : [];
 }
 
-const deeper = (places: readonly NamedPlace[], step: Step): readonly NamedPlace[] =>
+export const deeper = (places: readonly NamedPlace[], step: Step): readonly NamedPlace[] =>
   places.map((p) => underneath(p, { steps: [step] }));
 
 export function underneath(
@@ -109,7 +109,7 @@ function placesOfCall(
   isObject: IsObject,
   within: (x: Expression) => readonly NamedPlace[],
 ): readonly NamedPlace[] {
-  const same = objectGivenBackBy(call, reader.sourceFile);
+  const same = objectGivenBackBy(call, reader);
   if (same !== undefined) return within(same);
   if (newObject(call, reader)) return [];
   const receiver = isPropertyAccessExpression(call.expression) ? [call.expression.expression] : [];
