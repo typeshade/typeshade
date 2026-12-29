@@ -22,13 +22,10 @@ export function settleAll(
   const cellsChanged = settleCells(sourceFile);
   const fieldsChanged = settleStoredFields(sourceFile);
   const classesChanged = settleTags(sourceFile) || lost.again;
-  const outcome = {
-    made: new Set(result.funcs.map((f) => f.name)),
-    isRefused: result.diagnostics.some((d) => d.category === 'error'),
-  };
+  const isRefused = result.diagnostics.some((d) => d.category === 'error');
   const tagsChanged =
     classesChanged ||
-    settleFunctionValues(sourceFile, outcome) ||
+    settleFunctionValues(sourceFile, isRefused) ||
     settleLiteralClasses(sourceFile) ||
     fieldsChanged ||
     cellsChanged;

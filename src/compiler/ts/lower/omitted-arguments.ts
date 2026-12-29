@@ -1,13 +1,12 @@
 // Implements: Rule 8.18 (docs/language-design.md; traced in reqs/).
-import type { CallExpression, Expression, Node, SourceFile } from 'typescript/ast';
-import { isSpreadElement } from 'typescript/ast/is';
+import type { Expression, Node, SourceFile } from 'typescript/ast';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { isOptional } from '../optional.js';
-import { isFunctionValue, type FunctionSignature } from '../function-values/registry.js';
+import { isFunctionValue } from '../function-values/registry.js';
 import {
   canRunAhead,
   hasEffect,
@@ -102,29 +101,6 @@ export function refuseShortRestCall(
     `This call passes ${String(passed)} argument(s), and the value it calls may hold "${decl.name}", which ` +
       `needs ${String(required)}. A rest parameter fixes no count, and a shader has no undefined ` +
       `to fill the rest: pass every argument that a function held under the type needs.`,
-    TS_CODES.ARITY_MISMATCH,
-  );
-  return true;
-}
-
-export function refuseShortHeldCall(
-  call: CallExpression,
-  signature: FunctionSignature,
-  sourceFile: SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): boolean {
-  if (signature.rest !== undefined || call.arguments.some(isSpreadElement)) return false;
-  const needed = signature.params.reduce(
-    (most, _, i) => (signature.omittable?.[i] === true ? most : i + 1),
-    0,
-  );
-  const passed = call.arguments.length;
-  if (passed >= needed) return false;
-  pushDiag(
-    diagnostics,
-    sourceFile,
-    call,
-    `"${call.expression.getText(sourceFile)}" expects ${String(needed)} argument(s), got ${String(passed)}.`,
     TS_CODES.ARITY_MISMATCH,
   );
   return true;

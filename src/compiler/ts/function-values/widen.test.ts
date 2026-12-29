@@ -86,11 +86,22 @@ type Op = (p: P, i: f32) => f32;
 function nine(p: P): f32 { p.k = 9.; return p.k; }
 function four(p: P): f32 { p.k = 4.; return p.k; }
 function read(p: P): f32 { return p.k; }
+function seven(p: P): f32 { p.k = 7.; return 1.; }
 function ap(p: P, g: Op): f32 { return g(p, 1.); }
+function late(p: P, g: Op): f32 { return g(p, seven(p)); }
 `;
 
 const KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'return']);
-const TEXT_BUILTINS = new Set(['vec2', 'vec3', 'vec4', 'location', 'layout', 'float', 'uint']);
+const TEXT_BUILTINS = new Set([
+  'vec2',
+  'vec3',
+  'vec4',
+  'location',
+  'layout',
+  'float',
+  'uint',
+  'select',
+]);
 
 function undeclaredCalls(text: string): string[] {
   const declared = new Set(
@@ -102,9 +113,9 @@ function undeclaredCalls(text: string): string[] {
   );
 }
 
-function gives(body: string, value: number): void {
+function givesFrom(source: string, value: number): void {
   const { result } = bothTake(
-    `${WRITES}function f(): f32 { const p: P = { k: 1. }; ${body} }
+    `${source}
 @fragment export function fs(): vec4 { return vec4(f(), 0., 0., 1.); }`,
   );
   for (const run of [compileModule, compileModuleJs]) {
@@ -112,6 +123,17 @@ function gives(body: string, value: number): void {
   }
   expect(undeclaredCalls(result.wgsl!)).toEqual([]);
   expect(undeclaredCalls(result.glsl!.fragment!)).toEqual([]);
+}
+
+const withP = (head: string, body: string): string =>
+  `${head}function f(): f32 { const p: P = { k: 1. }; ${body} }`;
+
+const gives = (body: string, value: number): void => givesFrom(withP(WRITES, body), value);
+
+function refusesWith(body: string, text: string): void {
+  const halves = bothHalves(withP(WRITES, body).replace('function f()', 'export function f()'));
+  expect(halves.compiler).toEqual([`typeshade ${text}`]);
+  expect(halves.editor).toEqual(halves.compiler);
 }
 
 describe('a held function that takes fewer parameters and writes the object it is given (#3146)', () => {
@@ -139,22 +161,74 @@ describe('a held function that takes fewer parameters and writes the object it i
     gives('const a = nine; const b = a; const c = b; return ap(p, c) + p.k * 10.;', 99);
   });
 
-  it('is refused in both halves where a call leaves out an argument of the type', () => {
-    const halves = bothHalves(
-      `${WRITES}export function f(): f32 { const p: P = { k: 1. }; const h = nine; const g: Op = h; return g(p); }`,
-    );
-    expect(halves.compiler).toEqual(['typeshade TS8019: "g" expects 2 argument(s), got 1.']);
-    expect(halves.editor).toHaveLength(1);
+  it.each([
+    'const h = nine; const g: Op = h; const r = g(p, seven(p)); return r + p.k * 10.;',
+    'const h = nine; const r = late(p, h); return r + p.k * 10.;',
+    'let h = read; if (p.k > 0.) { h = nine; } const g: Op = h; const r = g(p, seven(p)); return r + p.k * 10.;',
+  ])('writes the caller object after an argument that it does not take: %s', (body) => {
+    gives(body, 99);
   });
 
-  it.each(['const h = read; const g: Op = h;', 'const g: Op = read;'])(
-    'names the value the author calls, also where the function only reads: %s',
-    (held) => {
-      const halves = bothHalves(
-        `${WRITES}export function f(): f32 { const p: P = { k: 1. }; ${held} return g(p); }`,
-      );
-      expect(halves.compiler).toEqual(['typeshade TS8019: "g" expects 2 argument(s), got 1.']);
-      expect(halves.editor).toEqual(halves.compiler);
-    },
-  );
+  it.each([
+    ['nine', 'g(p)', 'TS8019: "g" expects 2 argument(s), got 1.'],
+    ['nine', 'g(p, 1., 2.)', 'TS8019: "g" expects 2 argument(s), got 3.'],
+    ['nine', 'g(p, true)', 'TS8003: Argument 2 of "g" type mismatch.'],
+    ['nine', 'g(p, nine)', 'TS8003: Argument 2 of "g" type mismatch.'],
+    ['read', 'g(p)', 'TS8019: "g" expects 2 argument(s), got 1.'],
+    ['read', 'g(p, 1., 2.)', 'TS8019: "g" expects 2 argument(s), got 3.'],
+    ['read', 'g(p, true)', 'TS8003: Argument 2 of "g" type mismatch.'],
+  ])('holds %s and refuses %s by the name that the author calls', (held, call, text) => {
+    refusesWith(`const h = ${held}; const g: Op = h; return ${call};`, text);
+  });
+});
+
+const WIDER = `"use typeshade";
+interface P { k: f32; }
+type T2 = (p: P, i: f32) => f32;
+type T3 = (p: P, i: f32, j: f32) => f32;
+type T4 = (p: P, i: f32, j: f32, l: f32) => f32;
+type T5 = (p: P, i: f32, j: f32, l: f32, m: f32) => f32;
+function w1(p: P): f32 { p.k = p.k + 2.; return p.k * 3.; }
+function w2(p: P, i: f32): f32 { p.k = p.k + 2.; return p.k * 3.; }
+function r1(p: P): f32 { return p.k * 2.; }
+function r2(p: P, i: f32): f32 { return p.k * 4.; }
+function ap3(p: P, g: T3): f32 { return g(p, 2., 2.); }
+`;
+
+describe('several wrapped functions whose names a later pass gives again (#3146)', () => {
+  it('drops the wrapper of one type where another type has a wrapper of its name', () => {
+    const functions = `function one(p: P): f32 { const b = w1; const c: T3 = b; return c(p, 1., 1.); }
+function two(p: P): f32 { const a = r2; const d: T4 = a; return d(p, 1., 1., 1.); }
+`;
+    givesFrom(withP(WIDER + functions, 'const r = one(p); return r + two(p);'), 21);
+  });
+
+  it('settles where one type is held under a wider one', () => {
+    const body =
+      'const a = r2; const b = w1; const c: T3 = b; const d: T4 = a; const e: T4 = c; return d(p, 1., 1., 1.) + e(p, 1., 1., 1.);';
+    givesFrom(withP(WIDER, body), 13);
+  });
+
+  it('drops a wrapper that an earlier pass dropped and made again', () => {
+    const body =
+      'const a = r1; const b = w2; const c = r2; const d: T3 = c; const e: T5 = d; const r = ap3(p, b); const h: T2 = a; return r * 3. + h(p, 1.) + e(p, 1., 1., 1., 1.) + p.k * 100.;';
+    givesFrom(withP(WIDER, body), 345);
+  });
+});
+
+describe('a held function with a default, called without it', () => {
+  const head = `"use typeshade";
+function d(x: f32, y: f32 = 2.): f32 { return x + y; }
+function e(x: f32, y: f32 = 3.): f32 { return x * y; }
+function o(x: f32, y?: f32): f32 { return y === undefined ? x : x + y; }
+function pick(b: boolean) { return b ? d : e; }
+`;
+  it.each([
+    ['const h = d; return h(1.);', 3],
+    ['const h = o; return h(1.);', 1],
+    ['let h = d; if (h(1.) > 2.) { h = e; } return h(4.);', 12],
+    ['return pick(true)(3.);', 5],
+  ])('fills the default: %s', (body, value) => {
+    givesFrom(`${head}function f(): f32 { ${body} }`, value);
+  });
 });

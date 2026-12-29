@@ -14,6 +14,7 @@ import {
   type HeldArguments,
   type HeldBody,
 } from './held-once.js';
+import { dropsAnArgument } from './passed-arguments.js';
 import { functionValueSignature } from './registry.js';
 import { functionValueMembers, slotLayoutOf } from './state.js';
 
@@ -43,7 +44,8 @@ export function runBeforeChoice(
   const { name } = held.type as { name: string };
   const signature = functionValueSignature(held.type)!;
   const members = functionValueMembers(sourceFile, name);
-  if (!scope.canHoist() || members.length < 2) return undefined;
+  if (!scope.canHoist() || members.length === 0) return undefined;
+  if (members.length === 1 && !dropsAnArgument(node, held, sourceFile, scope)) return undefined;
   if (!takeTheIdsOf(held, sourceFile)) return undefined;
   const found: TsCompilerDiagnostic[] = [];
   const { value: passed, drop } = scope.tentatively(() =>
