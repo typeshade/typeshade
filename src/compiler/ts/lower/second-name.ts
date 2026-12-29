@@ -193,8 +193,12 @@ export function secondNameOf(
     holdApart(decl);
     return 'none';
   }
-  if (!plain && isReplacedByItsIndex(direct, sourceFile))
-    return refuse(decl.name, leftByItsIndex(name, decl.initializer.getText(sourceFile)));
+  if (!plain && isReplacedByItsIndex(direct, sourceFile)) {
+    if (uses.length > 0)
+      return refuse(decl.name, leftByItsIndex(name, decl.initializer.getText(sourceFile)));
+    holdApart(decl);
+    return 'none';
+  }
   const mutable = !isConst;
   try {
     if (plain) {

@@ -4,9 +4,11 @@ import {
   isBinaryExpression,
   isElementAccessExpression,
   isPropertyAccessExpression,
+  isVariableDeclaration,
 } from 'typescript/ast/is';
-import { bare, writeTargets } from '../object-reference/places.js';
+import { bare, rootOf, writeTargets } from '../object-reference/places.js';
 import { Reader, eachOwn } from '../source-types.js';
+import { isHeldApart } from './held-apart.js';
 import { losesItsObject, namedPlaces, type NamedPlace, type PlacesOf } from './named-places.js';
 import { placesReplacedBy } from './replaces.js';
 import { ASSIGNS, eachRunBy } from './uses.js';
@@ -31,12 +33,20 @@ function mayReplaceIn(run: Node, held: Expression, reader: Reader): boolean {
   return found;
 }
 
+function isOfACopy(place: Expression, reader: Reader): boolean {
+  const root = rootOf(place)?.name;
+  const declared = root && reader.declOf(root.text, root);
+  return declared !== undefined && isVariableDeclaration(declared) && isHeldApart(declared);
+}
+
 export function isReplacedByItsIndex(place: Expression, sourceFile: SourceFile): boolean {
   const at = bare(place);
   if (isPropertyAccessExpression(at)) return isReplacedByItsIndex(at.expression, sourceFile);
   if (!isElementAccessExpression(at)) return false;
+  const reader = new Reader(sourceFile);
+  if (isOfACopy(at, reader)) return false;
   return (
-    mayReplaceIn(at.argumentExpression, at.expression, new Reader(sourceFile)) ||
+    mayReplaceIn(at.argumentExpression, at.expression, reader) ||
     isReplacedByItsIndex(at.expression, sourceFile)
   );
 }

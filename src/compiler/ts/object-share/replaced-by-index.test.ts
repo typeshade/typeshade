@@ -7,6 +7,8 @@ const HEAD = `"use typeshade";
 interface S { v: f32; }
 interface W { a: array<f32, 2>; s: S; }
 class C { v: f32; constructor(x: f32) { this.v = x; } add(x: f32): f32 { this.v += x; return this.v; } }
+class T { static l: array<S, 2> = [{ v: 1. }, { v: 2. }]; static rep(i: i32): i32 { T.l = [{ v: 5. }, { v: 6. }]; return i; } }
+class H { l: array<S, 2> = [{ v: 1. }, { v: 2. }]; rep(i: i32): i32 { this.l = [{ v: 5. }, { v: 6. }]; return i; } read(): f32 { const q = this.l[this.rep(1)]; return q.v; } }
 let ga: array<f32, 2> = [1., 2.];
 let gs: array<S, 2> = [{ v: 1. }, { v: 2. }];
 let gc: array<C, 2>;
@@ -66,7 +68,15 @@ describe('a name of an element at an index that replaces its list', () => {
     ['let', 'let q = gs[rep(1)]; return q.v;', 2],
     ['a part of the element', 'const q = gw[rw(1)].a; return q[0];', 3],
     ['a list that one path replaces', 'const q = gs[may(1, x)]; return q.v;', 2],
+    ['a list in a static field', 'const q = T.l[T.rep(1)]; return q.v;', 2],
+    ['a list in a field', 'return new H().read();', 2],
+    [
+      'a list whose name holds a copy',
+      'const g = gs; const q = g[rep(1)]; ws(); return q.v + g[0].v;',
+      3,
+    ],
     ['a list with a second name', 'const g = gs; const q = g[rep(1)]; return q.v;', 2],
+    ['that nothing reads, beside a write', 'const q = gs[rep(1)]; return inc(gs[0]);', 6],
     ['beside a later replacement', 'const q = gs[rep(1)]; rep(0); return q.v;', 2],
     [
       'in a loop',

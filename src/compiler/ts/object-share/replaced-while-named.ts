@@ -100,8 +100,9 @@ export function canBeHeldApart(
   const isLeft = isReplacedByItsIndex(from, sourceFile);
   if ((replacing.length === 0 && !isLeft) || !replacing.every((r) => r.leavesACopy)) return false;
   const places = namedPlaces(from, reader, isObject);
-  if (!places.every(isLeft ? isOfAVariable : isOfTheModule)) return false;
   const written = objectsWrittenAround(decl, sourceFile);
+  if (isLeft && written.length === 0) return true;
+  if (!places.every(isLeft ? isOfAVariable : isOfTheModule)) return false;
   return written.every((w) => {
     const into = namedPlaces(w, reader, isObject);
     return into.length > 0 && !into.some((p) => places.some((named) => mayBeInside(named, p)));
