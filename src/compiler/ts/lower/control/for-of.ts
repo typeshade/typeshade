@@ -88,7 +88,8 @@ export function lowerForOf(
     );
     return undefined;
   }
-  if (!isNamedPlace(array)) {
+  const isNewList = isChosen(array) && copiesItsArray(node.expression, array, sourceFile, scope);
+  if (!isNamedPlace(array) && !(isNewList && scope.canHoist())) {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -123,6 +124,10 @@ export function lowerForOf(
     scope,
     diagnostics,
   );
+}
+
+function isChosen(e: Expr): boolean {
+  return e.op === 'member' ? isChosen(e.base) : e.op === 'matchExpr';
 }
 
 function copiesItsArray(

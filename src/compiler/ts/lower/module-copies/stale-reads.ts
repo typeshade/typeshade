@@ -1,5 +1,7 @@
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
+import { movedTempOf, runsFirst } from '../../sequence/moved.js';
+import { unitsOf, Waiting } from '../../sequence/waiting.js';
 import type { ObjectEffects } from './effects.js';
 import {
   chainOf,
@@ -72,6 +74,7 @@ export class StaleReads {
   readonly arguments = new Map<string, StaleArgument>();
   private readonly copies = new Map<string, CopyOfModule>();
   private readonly loops: Loop[] = [];
+  private readonly waiting = new Waiting();
 
   constructor(
     private readonly f: FuncDecl,
@@ -100,11 +103,31 @@ export class StaleReads {
 
   private block(body: readonly Stmt[], from: State | undefined): State | undefined {
     let state = from;
-    for (const s of body) {
+    for (const unit of unitsOf(body)) {
       if (state === undefined) return undefined;
-      state = this.statement(s, state);
+      state = this.unit(unit, state);
     }
     return state;
+  }
+
+  private unit(unit: readonly Stmt[], from: State): State | undefined {
+    const names = this.waiting.add(unit);
+    let state: State | undefined = this.run(this.waiting.takeUnread(names, unit), from);
+    for (const s of unit)
+      if (state !== undefined && movedTempOf(s) === undefined) state = this.statement(s, state);
+    for (const name of names) {
+      const rest = this.waiting.take(name);
+      if (state !== undefined) state = this.run(rest, state);
+    }
+    return state;
+  }
+
+  private run(statements: readonly Stmt[], from: State): State {
+    return statements.reduce((state, s) => this.statement(s, state) ?? state, from);
+  }
+
+  private runWaiting(name: string, from: State): State {
+    return this.run(this.waiting.take(name), from);
   }
 
   private statement(s: Stmt, from: State): State | undefined {
@@ -144,13 +167,20 @@ export class StaleReads {
         this.loops.at(-1)?.continues.push(from);
         return undefined;
       case 'if': {
-        let test = from;
         const ends: (State | undefined)[] = [];
-        for (const arm of s.arms) {
-          test = this.expression(arm.cond, test);
-          ends.push(this.block(arm.body, test));
-        }
-        ends.push(s.elseBody === undefined ? test : this.block(s.elseBody, test));
+        const branch = (k: number, test: State): void => {
+          const arm = s.arms[k];
+          if (arm === undefined) {
+            ends.push(s.elseBody === undefined ? test : this.block(s.elseBody, test));
+            return;
+          }
+          const next = this.expression(arm.cond, test);
+          this.waiting.inEach([
+            () => ends.push(this.block(arm.body, next)),
+            () => branch(k + 1, next),
+          ]);
+        };
+        branch(0, from);
         return join(ends);
       }
       case 'switch': {
@@ -159,7 +189,8 @@ export class StaleReads {
         const breaks: State[] = [];
         const outer = this.loops.at(-1);
         this.loops.push({ breaks, continues: outer?.continues ?? [] });
-        const ends = bodies.map((body) => this.block(body, test));
+        const ends: (State | undefined)[] = [];
+        this.waiting.inEach(bodies.map((body) => () => ends.push(this.block(body, test))));
         this.loops.pop();
         return join([...ends, ...breaks]);
       }
@@ -220,8 +251,9 @@ export class StaleReads {
   }
 
   private expression(e: Expr, from: State): State {
-    let state = from;
+    let state = runsFirst(e).reduce((before, name) => this.runWaiting(name, before), from);
     const chain = chainOf(e);
+    if (chain.root.op === 'varref') state = this.runWaiting(chain.root.name, state);
     if (chain.root !== e) {
       if (chain.root.op !== 'varref' && chain.root.op !== 'param') {
         state = this.expression(chain.root, state);
@@ -246,7 +278,9 @@ export class StaleReads {
         return this.oneOf([e.ifTrue, e.ifFalse], this.expression(e.cond, state));
       case 'logical': {
         const left = this.expression(e.a, state);
-        return join([left, this.expression(e.b, left)])!;
+        const ends = [left];
+        this.waiting.inEach([() => {}, () => ends.push(this.expression(e.b, left))]);
+        return join(ends)!;
       }
       case 'matchExpr':
         return this.oneOf(
@@ -267,15 +301,17 @@ export class StaleReads {
   }
 
   private oneOf(arms: readonly Expr[], from: State): State {
-    return join(arms.map((arm) => this.expression(arm, from)))!;
+    const ends: State[] = [];
+    this.waiting.inEach(arms.map((arm) => () => ends.push(this.expression(arm, from))));
+    return join(ends)!;
   }
 
   private beforeCall(argument: Expr, from: State): State {
     const { root, indexes } = chainOf(argument);
     const isHanded = isObject(argument.type) && (root.op === 'varref' || root.op === 'param');
-    return isHanded
-      ? indexes.reduce((state, at) => this.expression(at, state), from)
-      : this.expression(argument, from);
+    if (!isHanded) return this.expression(argument, from);
+    const start = root.op === 'varref' ? this.runWaiting(root.name, from) : from;
+    return indexes.reduce((state, at) => this.expression(at, state), start);
   }
 
   private readByCallee(call: Expr & { op: 'call' }, i: number, state: State): void {

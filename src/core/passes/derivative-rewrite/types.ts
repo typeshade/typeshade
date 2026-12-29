@@ -46,6 +46,7 @@ export interface ModuleFacts {
   readonly written: ReadonlySet<string>;
   readonly externs: ReadonlySet<string>;
   readonly pure: Map<string, DerivativeRewriteReason | null>;
+  readonly unlikeSlots: ReadonlySet<Expr>;
 }
 
 export interface Needs {
@@ -53,6 +54,7 @@ export interface Needs {
   readonly types: Map<string, ShaderType>;
   readonly params: Set<string>;
   readonly loadedTextures: Set<string>;
+  readonly followsChoice?: boolean;
   crossesHostCall: boolean;
 }
 

@@ -1,10 +1,13 @@
 // Implements: Rule 8.18 (docs/language-design.md; traced in reqs/).
+import { SyntaxKind } from 'typescript/ast';
 import type { Expression, Node, SourceFile } from 'typescript/ast';
 import {
+  isBinaryExpression,
   isCallExpression,
   isConditionalExpression,
   isElementAccessExpression,
   isIdentifier,
+  isNonNullExpression,
   isParenthesizedExpression,
   isPropertyAccessExpression,
 } from 'typescript/ast/is';
@@ -19,6 +22,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import {
   absentLiteral,
   isOptional,
+  knownPresence,
   logicalTypeKey as typeKey,
   optionalInner,
   optionalT,
@@ -46,6 +50,13 @@ const armIsAbsent = (x: Expression): boolean => {
     ? armIsAbsent(inner.whenTrue) || armIsAbsent(inner.whenFalse)
     : absentLiteral(inner) === 1;
 };
+
+export function picksAValue(x: Expression): boolean {
+  const inner = skipParens(x);
+  if (isNonNullExpression(inner)) return picksAValue(inner.expression);
+  if (isConditionalExpression(inner)) return !armIsAbsent(inner);
+  return isBinaryExpression(inner) && inner.operatorToken.kind === SyntaxKind.QuestionQuestionToken;
+}
 
 const mayHoldOptional = (x: Expression): boolean =>
   isCallExpression(x) ||
@@ -92,6 +103,7 @@ export interface Filling {
   readonly decl: FuncDecl;
   readonly index: number;
   readonly arg: Expression;
+  readonly value?: Expr | undefined;
   readonly later: readonly Expression[];
   readonly shown: string;
   readonly scope: LoweringScope;
@@ -134,6 +146,7 @@ export function writtenDefault(
   owner: FuncDecl | undefined,
   node: Node,
 ): Expr | null | undefined {
+  if (at.value !== undefined && knownPresence(at.value) !== false) return undefined;
   if (absentLiteral(at.arg) !== 1 || !takesDefault(at.decl, at.index)) return undefined;
   const filled = paramDefault(at.decl, at.index, (n) => at.scope.structByName(n));
   if (filled === undefined) return undefined;
@@ -160,7 +173,7 @@ export function valueOrDefault(value: Expr, at: Filling): Expr | null | undefine
     ifFalse: d,
   });
   const read = defaultInScope(at.decl, at.index, at.scope)!;
-  if (isIdentifier(at.arg)) return afterTheArguments(picked(value, read));
+  if (isIdentifier(at.arg) || value.op === 'param') return afterTheArguments(picked(value, read));
   if (refuseEarlyRead(at, fallback)) return null;
   if (readsOnce(value)) return afterTheArguments(picked(value, read));
   if (holdsOp(fallback, CALL_OPS)) {
