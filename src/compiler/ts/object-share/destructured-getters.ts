@@ -32,7 +32,14 @@ import { bare } from '../object-reference/places.js';
 import { functionsGivenBy } from '../object-reference/callees.js';
 import { nodeRunTable } from '../source-file/run-state.js';
 import type { Reader } from '../source-types.js';
-import { eitherShape, shapeOf, UNKNOWN, VECTOR, VECTOR_TYPE, type TypeShape } from './type-shape.js';
+import {
+  eitherShape,
+  shapeOf,
+  UNKNOWN,
+  VECTOR,
+  VECTOR_TYPE,
+  type TypeShape,
+} from './type-shape.js';
 
 interface Value {
   readonly literals: readonly Node[];
