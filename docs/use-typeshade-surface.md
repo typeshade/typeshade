@@ -1446,7 +1446,10 @@ enum Flag {
 ```
 
 emits `const Mode_Flat: i32 = 0;` through `const Mode_Wire: i32 = 2;`, and `const Flag_Both:
-i32 = 3;`. The values are TypeScript's own: a member counts one up from the one before it, an
+i32 = 3;`. A member or a static field (§26) whose joined name a constant or a module variable of
+the module has takes a numbered name: beside `const Mode_Flat`, the member is `Mode_Flat_1` in the
+emitted text, and `Mode.Flat` reads it (Rule 3.2). Between two members or static fields of one
+joined name, an exported one keeps it, then the first in the source. The values are TypeScript's own: a member counts one up from the one before it, an
 explicit initializer sets the count, and a member may name one declared before it. A bare
 member name means nothing outside the enum body, as in TypeScript. `const enum` is the same
 here, since the members are constants either way.
@@ -4254,11 +4257,15 @@ it, so `let p = new P(2.)` builds `p` itself: `P_new_into(&p, 2.0)` writes `(*_d
 The call keeps its copy when an argument reads the destination or writes a name it is spelled
 with. GLSL ES 3.00 keeps the return, since its `out` parameter is a copy back.
 
-**Names.** The emitted name is `Struct_member`. A top-level function of that name is TS8023,
-naming both. `self_` is the name the object takes in the emitted function (`self` itself is
-on WGSL's reserved-word list, as `this` is). Where the program has a `self_` of its own that the
-function sees, the object takes a fresh name, such as `self__1`, and the program's `self_` keeps
-its name (Rule 3.2).
+**Names.** The emitted name is `Struct_member`: `Ray_at`, `Ray_get_x` for a getter, `Ray_new`
+for the constructor, `Ray_super_Base_at` for the copy that `super.at()` calls. Where a function
+that the file declares at its top, or an earlier member of a class, has that name, the member
+takes a numbered name, `Ray_at_1`, and the other declaration keeps its own (Rule 3.2). A host
+still reads `Ray.at`, and a diagnostic and a stepped frame read `Ray.at` for a member that has
+a numbered name. A member that keeps the joined name steps as `Ray_at`. `self_` is the name the
+object takes in the emitted function (`self` itself is on WGSL's reserved-word list, as `this`
+is). Where the program has a `self_` of its own that the function sees, the object takes a
+fresh name, such as `self__1`, and the program's `self_` keeps its name (Rule 3.2).
 
 **A method that changes its object takes it by reference.** A method that assigns to `this`
 takes its object as a parameter the callee writes THROUGH, and the call is a plain statement.
@@ -5306,7 +5313,8 @@ members flatten to `Ns_member`, the joining a method and a static field already 
 0.3 item T4, [#92](https://github.com/typeshade/typeshade/issues/92)). Where a private member
 flattens to the name of an exported one, the exported member keeps the name and the private one
 takes a fresh name. A declaration at the top of the file, such as `const Palette_WARM`, keeps its
-name before both:
+name before both. A static field (§26) and an enum member (§12) give way to a constant of a
+namespace too:
 
 ```ts
 namespace Palette {
@@ -13740,7 +13748,10 @@ of the body writes one. An index that puts
 another array in place, `xs[f()]`, reads the array from before too, and is `TS8099` where `f` also
 writes an element. An array method whose callback replaces the array goes on over the array from
 before in the same way, `xs.forEach((x) => { xs = […]; })` (§63). A vector or a matrix is a value, so
-`v[f()]` reads it from before where `f` replaces it or writes a component of it. A loop name over objects that
+`v[f()]` reads it from before where `f` replaces it or writes a component of it, and `v[f()] += 1.` adds to
+the component from before. `take(xs[f()])` hands over the object from before; where `take` writes it, it is
+`TS8099` if only one path of `f` replaces `xs` or if `take` may give the object back. `xs.reduce(g, f())` walks the array from before where `f` replaces
+it. A loop name over objects that
 may be absent (`array<P | undefined, N>`) is a copy of the element, and a body that writes the
 array or the element is `TS8099`.
 
@@ -14754,9 +14765,12 @@ fails `u` may still be either member, as in TypeScript. A test and a `switch` ta
 `mk(x).kind`, `us[i].kind` and `this.u.kind`, and run it once. A loop condition that makes the
 object, `while (mk(x).kind !== 'c')`, is refused, and so is `mk(x).kind` where `mk` may give
 `undefined` or `null`: write `mk(x)?.kind`, or take the object in a const and test it. Only a name
-and a path of fields from it are narrowed. A subclass or an interface may declare a key field with fewer keys than its base,
-`kind: 'b'` over `kind: 'a' | 'b'`: the base and the subclass read the same key from it, and a test
-of the field tells such members apart.
+and a path of fields from it are narrowed. A subclass or an interface may declare a key
+field with fewer keys than its base, `kind: 'b'` over `kind: 'a' | 'b'`: the base and the subclass
+read the same key from it, and a test of the field tells such members apart where the object cannot
+hold another key. With a `declare` field, a base whose method or accessor writes the field, or an
+object literal that gives the field a value other than one of the fewer keys, the test reads the
+base's keys.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable

@@ -9,7 +9,7 @@ import {
   isReturnStatement,
 } from 'typescript/ast/is';
 import { writtenUnder } from '../syntax/written-under.js';
-import { isStoredField } from '../structs/stored-fields.js';
+import { isStoredField } from '../structs/stored-field-set.js';
 import { isStaticMember } from './member-modifiers.js';
 
 export function returnsThis(body: ConciseBody | undefined): boolean {

@@ -23,29 +23,21 @@ const takes = (cases: readonly Case[]): void => {
   }
 };
 
-const sharedBy = (written: string, emitted: string): string =>
-  `"${emitted}" is the emitted name of "${written}" and of another declaration; rename one of them.`;
-
 describe('two declarations that keep one emitted name', () => {
-  const refuses = (name: string, before: string, body: string, sentence: string): void => {
-    it(name, () => {
-      bothRefuse(fragmentProgram(`return ${body};`, G + before), 'TS8023', sentence);
-    });
-  };
-  refuses(
-    'statics of two classes',
-    'class A { static b_c: F = g1; }\nclass A_b { static c: F = g2; }\n',
-    'A.b_c(1.) + A_b.c(1.)',
-    sharedBy('A_b.c', 'A_b_c'),
-  );
-  refuses(
-    'a static that a method reads through this',
-    'class A { static b_c: F = g1; }\n' +
-      'class A_b { static c: F = g2; static r(): f32 { return this.c(1.); } }\n',
-    'A.b_c(1.) + A_b.r()',
-    sharedBy('A_b.c', 'A_b_c'),
-  );
   takes([
+    [
+      'statics of two classes',
+      'class A { static b_c: F = g1; }\nclass A_b { static c: F = g2; }\n',
+      'A.b_c(1.) * 10. + A_b.c(1.)',
+      23,
+    ],
+    [
+      'a static that a method reads through this',
+      'class A { static b_c: F = g1; }\n' +
+        'class A_b { static c: F = g2; static r(): f32 { return this.c(1.); } }\n',
+      'A.b_c(1.) * 10. + A_b.r()',
+      23,
+    ],
     [
       'a constant of the file and one of a namespace',
       'const N_q = g1;\nnamespace N { export const q = g2; }\n',
@@ -99,27 +91,22 @@ const MIXIN =
   `function W<T extends new (...args: any[]) => {}>(X: T) { return class extends X { ${GENERIC} }; }\n` +
   'class C extends W(A) {}\n';
 
-const PLACES: readonly (readonly [string, string, string, string, string])[] = [
-  ['a class', 'C_q', `class C { ${GENERIC} }\n`, 'C.q', 'C.q'],
-  ['a base class', 'A_q', `class A { ${GENERIC} }\nclass C extends A {}\n`, 'C.q', 'A.q'],
-  ['a mixin', 'C_q', MIXIN, 'C.q', 'C.q'],
+const PLACES: readonly (readonly [string, string, string, string])[] = [
+  ['a class', 'C_q', `class C { ${GENERIC} }\n`, 'C.q'],
+  ['a base class', 'A_q', `class A { ${GENERIC} }\nclass C extends A {}\n`, 'C.q'],
+  ['a mixin', 'C_q', MIXIN, 'C.q'],
 ];
 
 const TAKEN: readonly (readonly [string, (name: string) => string, string])[] = [
   ['a generic alias', (name) => `const ${name} = k1;\n`, '(0.)'],
   ['an alias', (name) => `const ${name} = g1;\n`, '(0.)'],
   ['a generic function', (name) => `function ${name}<T>(a: T): f32 { return 1.; }\n`, '(0.)'],
-  ['a number', (name) => `const ${name} = 1.;\n`, ''],
 ];
 
-describe.each(PLACES)('a generic function named by %s', (_, emitted, place, read, written) => {
-  it.each(TAKEN)('is refused beside %s of its emitted name', (_kind, taken, call) => {
+describe.each(PLACES)('a generic function named by %s', (_, emitted, place, read) => {
+  it.each(TAKEN)('is read beside %s of its emitted name', (_kind, taken, call) => {
     const body = `return ${emitted}${call} * 10. + ${read}(0.);`;
-    bothRefuse(
-      fragmentProgram(body, G + taken(emitted) + place),
-      'TS8023',
-      sharedBy(written, emitted),
-    );
+    takesAsTypeScript(fragmentProgram(body, G + taken(emitted) + place), 'f', [], 12);
   });
   it('is read beside another name of the same function', () => {
     const body = `return ${emitted}(0.) * 10. + ${read}(0.);`;
@@ -128,8 +115,30 @@ describe.each(PLACES)('a generic function named by %s', (_, emitted, place, read
   });
 });
 
+describe.each(PLACES.slice(0, 2))('a number beside the generic function that %s names', (...at) => {
+  const [, emitted, place, read] = at;
+  it('keeps its name, and the static takes another one', () => {
+    const body = `return ${emitted} * 10. + ${read}(0.);`;
+    takesAsTypeScript(fragmentProgram(body, `${G}const ${emitted} = 1.;\n${place}`), 'f', [], 12);
+  });
+});
+
+describe('a number beside the generic function that a mixin names', () => {
+  it('is refused', () => {
+    bothRefuse(
+      fragmentProgram('return C_q * 10. + C.q(0.);', `${G}const C_q = 1.;\n${MIXIN}`),
+      'TS8023',
+      '"C_q" is the emitted name of "C.q" and of another declaration; rename one of them.',
+    );
+  });
+});
+
 describe('two names of generic functions that a rename frees', () => {
-  it.each(TAKEN)('are read beside %s of the file', (_kind, taken, call) => {
+  const WITH_NUMBER = [
+    ...TAKEN,
+    ['a number', (name: string) => `const ${name} = 1.;\n`, ''],
+  ] as const;
+  it.each(WITH_NUMBER)('are read beside %s of the file', (_kind, taken, call) => {
     const before = `${G}${taken('N_q')}namespace N { export const q = k2; }\n`;
     const body = `return N_q${call} * 10. + N.q(0.);`;
     takesAsTypeScript(fragmentProgram(body, before), 'f', [], 12);
@@ -159,15 +168,13 @@ describe('two names of generic functions that a rename frees', () => {
 });
 
 describe('two statics of one emitted name', () => {
-  it('are refused where only one of them has a type for the generic function', () => {
-    const before = 'class A { static b_c = k1; }\nclass A_b { static c: F = k1; }\n';
-    bothRefuse(
-      fragmentProgram('return A.b_c(1.) * 10. + A_b.c(1);', G + before),
-      'TS8023',
-      sharedBy('A_b.c', 'A_b_c'),
-    );
-  });
   takes([
+    [
+      'where only one of them has a type for the generic function',
+      'class A { static b_c = k1; }\nclass A_b { static c: F = k1; }\n',
+      'A.b_c(1.) * 10. + A_b.c(1.)',
+      11,
+    ],
     [
       'that name one function',
       'class A { static b_c = g1; }\nclass A_b { static c = g1; }\n',
@@ -205,14 +212,10 @@ describe('a generic function beside a declaration of a name it is emitted under'
       12,
     ],
   ]);
-  it('is refused beside a generic static method', () => {
+  it('is read beside a generic static method', () => {
     const before =
       'function C_q<T>(a: T): f32 { return 1.; }\n' +
       'class C { static q<T>(a: T): f32 { return 2.; } }\nconst p = C.q;\n';
-    bothRefuse(
-      fragmentProgram('return C_q(0.) * 10. + p(0.);', before),
-      'TS8023',
-      '"C_q" is both the function "C_q" and the emitted name of "C.q"; rename one of them.',
-    );
+    takesAsTypeScript(fragmentProgram('return C_q(0.) * 10. + p(0.);', G + before), 'f', [], 12);
   });
 });

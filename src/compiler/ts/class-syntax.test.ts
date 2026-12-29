@@ -259,9 +259,7 @@ export function run(): f32 { return new Sq(3.).describe() }${TAIL}`;
     expect(only(C('  get y(): f32 { return 1. }\n  get y(): f32 { return 2. }'))).toBe(
       `${M} "C.y" has two getters; an accessor has one body.`,
     );
-    expect(only(C('  get y(): f32 { return 1. }\n  get_y(): f32 { return 2. }'))).toBe(
-      `${M} The getter "C.y" and "C.get_y" would be emitted under one name. Rename one of them.`,
-    );
+    expect(errorsOf(C('  get y(): f32 { return 1. }\n  get_y(): f32 { return 2. }'))).toEqual([]);
     expect(only(C('  y: f32\n  get y(): f32 { return 2. }'))).toBe(
       `${M} "C.y" is declared as a field and as an accessor; a class member has one kind. Rename one of them.`,
     );

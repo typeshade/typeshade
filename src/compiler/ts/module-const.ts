@@ -25,7 +25,7 @@ import { holdsFunction } from './class-names/method-shape.js';
 import { staticFieldsOf } from './class-names/own-static-fields.js';
 import { emittedClassName, shadowedStaticFields } from './class-names/static-fields.js';
 import { isTopLevelConst } from './module-names.js';
-import { staticConstName } from './static-const-name.js';
+import { constantNameOf, showWrittenConstants } from './joined-names/constants.js';
 import { collectEnum } from './module-const/enum-consts.js';
 import { lowerOne } from './module-const/lower-one.js';
 import { readsRefusedList, refuseShortList } from './module-const/pattern-const.js';
@@ -79,7 +79,7 @@ export function collectModuleConsts(
             scope,
             diagnostics,
             valueExprs,
-            staticConstName(stmt.name.text, emittedMemberName(name)),
+            constantNameOf(stmt, emittedMemberName(name)),
           );
         } finally {
           scope.setStaticClass(previousClass);
@@ -149,5 +149,5 @@ export function collectModuleConsts(
       if (c.valueExpr) valueExprs.set(c.name, c.valueExpr);
     }
   }
-  return out;
+  return showWrittenConstants(sourceFile, diagnostics, out);
 }
