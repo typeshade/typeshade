@@ -123,7 +123,8 @@ function guardOne(
   else if (valueFirst && st.s === 'assignOp') {
     const a = once(target);
     const expr: Expr = { op: 'binop', type: target.type, bop: st.bop, a, b: once(st.expr) };
-    store = { s: 'assign', target, expr, ...span };
+    const { bop: _operator, ...rest } = st;
+    store = { ...rest, s: 'assign', target, expr };
   }
   const array = params.find((p) => p.name === root)!;
   const length: Expr = {

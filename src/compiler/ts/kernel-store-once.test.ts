@@ -9,6 +9,7 @@ const MODULE = `let M: u32 = 0;
 function gi(): u32 { M += 1; return M; }
 function twice(): u32 { return gi(); }
 function value(d: f32): f32 { M += 1; return d; }
+function maybe(d: f32): f32 | undefined { M += 1; return d; }
 `;
 
 const arrays = (): Arrays => [zeros(3), [4, 2, 3, 1] as unknown as CpuValue];
@@ -51,6 +52,16 @@ describe('a store of a kernel function after its loops (issue #3406)', () => {
     ['a compound assignment in the array', 'out[gi()] += value(5.); out[0] = f32(M);', [2, 5, 0]],
     ['an index that the value writes', 'out[M] += f32(gi()); out[1] = f32(M);', [1, 1, 0]],
     ['two stores', 'out[gi()] += value(5.); out[gi()] += value(5.); out[0] = f32(M);', [4, 5, 0]],
+    [
+      'an index that the value writes, beside a moved call',
+      'out[M] += (maybe(2.) ?? 5.) + value(1.); out[1] = f32(M);',
+      [3, 2, 0],
+    ],
+    [
+      'an index that writes, beside a moved call',
+      'out[gi()] += value(1.) + (maybe(2.) ?? 5.); out[0] = f32(M);',
+      [3, 3, 0],
+    ],
   ])('runs a value that writes, past the end of the array too, in %s', (_name, body, want) => {
     expect(first(body)).toEqual(want as unknown as CpuValue);
   });
@@ -64,7 +75,6 @@ function object(): P { M += 1; return { v: 3., w: [4., 5.] }; }
 function vector(): vec3 { M += 1; return vec3(1., 2., 3.); }
 function list(): array<f32, 2> { M += 1; return [4., 5.]; }
 function matrix(): mat2 { M += 1; return mat2(1., 2., 3., 4.); }
-function maybe(): f32 | undefined { M += 1; return M > 1 ? 7. : undefined; }
 export function f(q: array<${type}>, count: array<f32>) { M = 0; ${statement} count[0] = f32(M); }`,
     );
     const { module } = bothTake(source, { allowedWarnings: ['TS8070'] }).result;
@@ -88,7 +98,7 @@ export function f(q: array<${type}>, count: array<f32>) { M = 0; ${statement} co
     ['a vector past the end', 'vec3', 'q[7] += vector();', [0, 0, 0], [0, 0, 0], 1],
     ['an array', 'array<f32, 2>', 'q[gi()] = list();', [0, 0], [4, 5], 2],
     ['a matrix', 'mat2', 'q[gi()] = matrix();', [0, 0, 0, 0], [1, 2, 3, 4], 2],
-    ['an optional value', 'f32', 'q[gi()] = maybe() ?? 1.;', 0, 7, 2],
+    ['an optional value', 'f32', 'q[gi()] = maybe(7.) ?? 1.;', 0, 7, 2],
     [
       'an index inside the element',
       'array<f32, 2>',
@@ -96,6 +106,14 @@ export function f(q: array<${type}>, count: array<f32>) { M = 0; ${statement} co
       [0, 0],
       [2, 0],
       2,
+    ],
+    [
+      'an index inside the element that the value writes',
+      'array<f32, 2>',
+      'q[1][M] = f32(gi());',
+      [0, 0],
+      [1, 0],
+      1,
     ],
     ['an index inside a field', 'P', 'q[1].w[gi()] = f32(gi());', p, { v: 0, w: [0, 2] }, 2],
   ])('gives the value of TypeScript for %s', (_name, type, statement, zero, want, calls) => {

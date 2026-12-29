@@ -93,6 +93,14 @@ describe('the index of a compound assignment on the CPU engines (issue #3058)', 
     expect(onEachEngine(asF32(at(f32T, xs(list), lit(u32T, 1))))).toEqual(each(2));
   });
 
+  it('is read before an inner index that changes its variable', () => {
+    const lists = listOf(list);
+    const outer = bin(u32T, g, '%', lit(u32T, 4));
+    const store = plusFive(at(f32T, at(list, xs(lists), outer), third));
+    const kept = at(f32T, at(list, xs(lists), lit(u32T, 0)), lit(u32T, 1));
+    expect(onEachEngine(moduleOf(lists, [store], kept))).toEqual(each(5));
+  });
+
   it('prints once in a program that an author writes', () => {
     const { module } = bothTake(`"use typeshade";
 function say(k: u32): u32 { console.log(k); return k; }
