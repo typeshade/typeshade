@@ -3,7 +3,8 @@ import type { CallExpression, SourceFile } from 'typescript/ast';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import { isReference, isTheSameLater } from '../sequence/arguments.js';
+import { isTheSameLater } from '../sequence/arguments.js';
+import { isReference } from '../sequence/old-reads.js';
 import { mustRunOnce, argumentsRunFirst } from '../sequence/runs-once.js';
 import {
   argumentsFor,
