@@ -10,12 +10,12 @@ folding` and a value of its own choosing, so both targets get the WGSL answer. A
 converted to an integer saturates, and Tint saturates a literal at the ends of the integer range
 but a named `f32` at the largest `f32` inside it (#578). Tint also evaluates a float operation
 and an element of a constant array, so `x / u32(f32(0u) - 1.0)` and `x / u32(A[0])` for
-`const A = array(-1., 2.)` are refused, and this pass does not settle them. */
+`const A = array(-1., 2.)` are refused: the first is read from a `let`, and this pass does not settle the second. */
 
 import type { BinOp, Expr, ModuleDecl, Stmt } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
 import { typeKey } from '../ir/types.js';
-import { mapStmtExpr } from '../ir/visit.js';
+import { eachExpr, mapStmtExpr } from '../ir/visit.js';
 import { scalarBin } from '../scalar-arith.js';
 import { exprHasEffect, fnWrites, type FnWrites } from './effects.js';
 import { mapExpr } from './opt/ir-transform.js';
@@ -37,7 +37,12 @@ const liftFloating = (
   entries: EntryOwner,
   settle?: (initializer: Expr) => Expr,
 ): ModuleDecl =>
-  liftRunTimeConstants(m, (e) => checkedOperand(e, floating) !== undefined, settle, entries);
+  liftRunTimeConstants(
+    m,
+    (e) => checkedOperand(e, floating) !== undefined || isRefusedThroughFloats(e, floating),
+    settle,
+    entries,
+  );
 
 export function spellConstant(values: Components, t: ShaderType): Expr {
   if (t.kind !== 'vec') return { op: 'lit', type: t, value: values[0]! };
@@ -91,6 +96,36 @@ function refusedOverConstants(
     return exact < lo || exact > hi ? 1 : 0;
   });
   return refused !== undefined && refused.includes(1);
+}
+
+const isF32 = (t: ShaderType): boolean =>
+  (t.kind === 'scalar' && t.scalar === 'f32') || (t.kind === 'vec' && t.elem === 'f32');
+
+function readsFloats(e: Expr): boolean {
+  let found = false;
+  eachExpr(e, (x) => {
+    found ||= isF32(x.type);
+  });
+  return found;
+}
+
+function isRefusedDivisor(bop: BinOp, b: Expr, floating: readonly Env[]): boolean {
+  if (intElemOf(b.type) === undefined || !readsFloats(b)) return false;
+  const refused = (x: number): boolean =>
+    bop === '<<' || bop === '>>' ? x < 0 || x > 31 : x === 0;
+  return floating.some((env) => constValue(b, env)?.some(refused) === true);
+}
+
+function isRefusedThroughFloats(e: Expr, floating: readonly Env[]): boolean {
+  const int = intElemOf(e.type);
+  if (e.op !== 'binop' || int === undefined || !checksRightOperand(e.bop)) return false;
+  if (isRefusedDivisor(e.bop, e.b, floating)) return true;
+  if (!readsFloats(e.a) && !readsFloats(e.b)) return false;
+  return floating.some((env) => {
+    const a = constValue(e.a, env);
+    const b = a && constValue(e.b, env);
+    return a !== undefined && b !== undefined && refusedOverConstants(e, a, b, int);
+  });
 }
 
 function settleRight(bop: BinOp, b: Expr, env: Env): Expr {
@@ -266,13 +301,16 @@ export function settleConstExprs(m: ModuleDecl, entries: EntryOwner = 'module'):
         const e = f(x);
         const checked = checkedOperand(e, floating);
         if (checked !== undefined) return mapChildren(e, (c) => (c === checked ? bind(c) : c));
+        if (e.op === 'binop' && isRefusedThroughFloats(e, floating)) return { ...e, b: bind(e.b) };
         const reads = overrideOperands(e, (x) => constValue(x, env));
         return reads.length === 0
           ? e
           : mapChildren(e, (c) => (reads.includes(c) ? bindOverride(c) : c));
       };
       const divisor = (bop: BinOp, e: Expr): Expr =>
-        checksRightOperand(bop) && readsOverride(e) ? bindOverride(e) : e;
+        checksRightOperand(bop) && (readsOverride(e) || isRefusedDivisor(bop, e, floating))
+          ? bindOverride(e)
+          : e;
       const body = fn.body.map((s) => settleStmt(s, g, env, divisor));
       return { ...fn, body: [...lets, ...body] };
     }),
