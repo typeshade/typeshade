@@ -18,8 +18,7 @@ import { pushDiag } from '../lower/push-diag.js';
 import { isMemberPath, skipParens } from '../lower/optional-values/bindings.js';
 import { keysOf } from '../key-types.js';
 import { pathKey } from './condition.js';
-import { fullMask } from './classes.js';
-import { mayWriteUnseen } from './unseen-writes.js';
+import { changesBefore } from './changes.js';
 import { singleTag, tagMaskAt } from './flow.js';
 import { absentTagOf, unionMembers, unionSlotName, unionTagCount } from './registry.js';
 import { unnarrowedUnionSentence } from './sentence.js';
@@ -68,11 +67,7 @@ export function tagsLeft(
   if (unionMembers(union) === undefined || !(isIdentifier(x) || isMemberPath(x))) return undefined;
   const key = pathKey(x);
   if (key === undefined) return undefined;
-  const reading = readingOf(union, scope);
-  const mask = tagMaskAt(x, key, reading);
-  return mask === fullMask(reading.count) || singleTag(mask) !== undefined
-    ? mask
-    : tagMaskAt(x, key, reading, (regions) => mayWriteUnseen(x, key, regions));
+  return tagMaskAt(x, key, readingOf(union, scope), changesBefore(x, x.getSourceFile()));
 }
 
 export function narrowedMember(

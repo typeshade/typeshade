@@ -12,6 +12,7 @@ import {
   isTypeOfExpression,
 } from 'typescript/ast/is';
 import type { ShaderType } from '../../../core/ir/types.js';
+import type { Changes } from './changes.js';
 import { fullMask, maskWhere, TYPEOF_WORDS, typeofMask } from './classes.js';
 import { optionalTestOperand } from '../optional/syntax.js';
 
@@ -61,21 +62,28 @@ export function typeofWord(
   return { operand: test.expression, word: lit.text };
 }
 
-export function conditionFacts(cond: Expression, key: string, reading: Reading): Facts | undefined {
+export function conditionFacts(
+  cond: Expression,
+  key: string,
+  reading: Reading,
+  changes: Changes,
+): Facts | undefined {
   const all = fullMask(reading.count);
   const x = skip(cond);
   if (isPrefixUnaryExpression(x) && x.operator === SyntaxKind.ExclamationToken) {
-    const inner = conditionFacts(x.operand, key, reading);
+    const inner = conditionFacts(x.operand, key, reading, changes);
     return inner === undefined ? undefined : { t: inner.f, f: inner.t };
   }
   if (!isBinaryExpression(x)) return undefined;
   const op = x.operatorToken.kind;
   if (op === SyntaxKind.AmpersandAmpersandToken || op === SyntaxKind.BarBarToken) {
-    const a = conditionFacts(x.left, key, reading) ?? { t: all, f: all };
-    const b = conditionFacts(x.right, key, reading) ?? { t: all, f: all };
+    const unknown = { t: all, f: all };
+    const a = conditionFacts(x.left, key, reading, changes) ?? unknown;
+    const b = conditionFacts(x.right, key, reading, changes) ?? unknown;
+    const afterBoth = changes([x.right]) ? unknown : a;
     return op === SyntaxKind.AmpersandAmpersandToken
-      ? { t: a.t & b.t, f: a.f | b.f }
-      : { t: a.t | b.t, f: a.f & b.f };
+      ? { t: afterBoth.t & b.t, f: a.f | b.f }
+      : { t: a.t | b.t, f: afterBoth.f & b.f };
   }
   const held = heldMask(x, key, reading);
   if (held === undefined) return undefined;
