@@ -3,6 +3,7 @@ import { isBindingElement, isVariableDeclaration } from 'typescript/ast/is';
 import { libraryNameSentence } from './type-map.js';
 import { declarationOf, functionAround } from './lower/closures.js';
 import { holdsAValue } from './lower/expression-call/not-a-function.js';
+import { callsAliasEarly } from './lower/local-functions/generic-alias.js';
 import { notAValueSentence } from './lower/new-target.js';
 import { namesInScope, unknownNameSentence, type NameScopes } from './unknown-names.js';
 import { builtinValueNames } from './builtin-names.js';
@@ -70,7 +71,8 @@ export function unknownFunctionSentence(callee: Identifier): string {
   const what = notAValueSentence(callee, callee.getSourceFile());
   const declared = declarationOf(callee);
   if (typeof what === 'string' && declared !== undefined) return what;
-  if (declared !== undefined && holdsAValue(declared)) return uncallableSentence(callee);
+  if (declared !== undefined && (holdsAValue(declared) || callsAliasEarly(callee, declared)))
+    return uncallableSentence(callee);
   if (callee.text === 'discard') {
     return `"discard" is a statement, not a function. Write it without the parentheses: "discard;".`;
   }

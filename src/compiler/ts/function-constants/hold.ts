@@ -16,7 +16,8 @@ import { holdsFunction } from '../class-names/method-shape.js';
 import { staticFieldsOf } from '../class-names/own-static-fields.js';
 import { emittedClassName, shadowedStaticFields } from '../class-names/static-fields.js';
 import { writtenStaticFields } from '../class-names.js';
-import { refusedDeclarationsOf, type LoweringScope } from '../context.js';
+import { fileFunctionsOf, refusedDeclarationsOf, type LoweringScope } from '../context.js';
+import { nameTheGeneric } from '../context/generic-names.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { unknownIdentifierSentence } from '../unknown-sentences.js';
@@ -33,6 +34,7 @@ import type { CollectedStruct } from '../struct-model.js';
 import type { DeclaredSymbolSink } from '../symbols.js';
 import { aliasTarget } from './alias.js';
 import {
+  contractType,
   functionReference,
   isFunctionData,
   laterReadOf,
@@ -107,6 +109,23 @@ function readyNow(
   return target !== undefined && scope.calleeReady(target, reference.at, sourceFile, []);
 }
 
+const hasNoFunction = ({ emitted }: FunctionReference, callees: Map<string, FuncDecl>): boolean =>
+  !callees.has(emitted) && !refusedDeclarationsOf(callees).has(emitted);
+
+function namesOneFunction(
+  { aliasName, decl }: Site,
+  { emitted }: FunctionReference,
+  callees: Map<string, FuncDecl>,
+): boolean {
+  const target = callees.get(emitted);
+  if (target !== undefined && target === callees.get(aliasName)) return true;
+  const { generics, genericAliases } = fileFunctionsOf(callees);
+  if (contractType(decl) !== undefined) return false;
+  if (callees.has(aliasName) || !generics.has(aliasName)) return false;
+  const targetOf = (name: string): string => genericAliases.get(name) ?? name;
+  return targetOf(aliasName) === targetOf(emitted);
+}
+
 export function holdFunctionConstants(
   sourceFile: SourceFile,
   diagnostics: TsCompilerDiagnostic[],
@@ -147,25 +166,49 @@ export function holdFunctionConstants(
     refusals.forEach(forget);
     refusals.clear();
   }
-  const reportShared = ({ decl, aliasName }: Site): void => {
+  const file = fileFunctionsOf(callees);
+  const note = ({ decl, aliasName, cls }: Site): void => {
+    const field = isPropertyDeclaration(decl) ? decl : undefined;
+    noteHolder(sourceFile, aliasName, { owner: cls && emittedClassName(cls), field });
+    placed.add(decl);
+  };
+  const holdsOneFunction = (site: Site, reference: FunctionReference): boolean => {
+    if (namesOneFunction(site, reference, callees)) return true;
+    if (!reference.generic || contractType(site.decl) === undefined) return false;
+    const alias = { decl: site.decl, emitted: site.aliasName, reference };
+    const held = aliasTarget(alias, scopeAt(site, site.aliasName), sourceFile, []);
+    return held !== undefined && held.target === callees.get(site.aliasName);
+  };
+  const reportShared = (site: Site): void => {
+    const { decl, aliasName, cls } = site;
     const reference = functionReference(decl);
     if (reference === undefined && !isFunctionData(decl)) return;
-    const target = reference && callees.get(reference.emitted);
-    if (target !== undefined && target === callees.get(aliasName)) return;
     if (!isReadIn(sourceFile, decl)) return;
-    const sentence = sharedConstantSentence(aliasName, decl, sourceFile);
+    if (reference !== undefined && holdsOneFunction(site, reference)) return note(site);
+    const sentence = sharedConstantSentence(aliasName, decl, cls ?? decl.parent, sourceFile);
     diagnostics.push(makeDiagnostic(sourceFile, decl.name, sentence, TS_CODES.DUPLICATE_SYMBOL));
     refusals.add(aliasName);
     refusedDeclarationsOf(callees).add(aliasName);
   };
+  const isTaken = (name: string): boolean =>
+    callees.has(name) || file.generics.has(name) || consts.some((c) => c.name === name);
   let waiting = false;
   for (const site of sitesOf(sourceFile)) {
     if (refusedDeclarationsOf(callees).has(site.aliasName)) continue;
-    if (callees.has(site.aliasName) || consts.some((c) => c.name === site.aliasName)) {
+    if (isTaken(site.aliasName)) {
       if (!placed.has(site.decl)) reportShared(site);
       continue;
     }
     const reference = functionReference(site.decl);
+    if (
+      reference !== undefined &&
+      contractType(site.decl) === undefined &&
+      (reference.generic || (phase === 'all' && hasNoFunction(reference, callees)))
+    ) {
+      nameTheGeneric(file, site.aliasName, reference.emitted);
+      note(site);
+      continue;
+    }
     if (reference !== undefined) {
       if (phase === 'ready' && !readyNow(reference, scopeAt(site, site.aliasName), sourceFile)) {
         continue;
@@ -180,14 +223,9 @@ export function holdFunctionConstants(
         refusals.add(site.aliasName);
         continue;
       }
-      placed.add(site.decl);
       callees.set(site.aliasName, held.target);
       if (held.added !== undefined) added.push(held.added);
-      const field = isPropertyDeclaration(site.decl) ? site.decl : undefined;
-      noteHolder(sourceFile, site.aliasName, {
-        owner: site.cls && emittedClassName(site.cls),
-        field,
-      });
+      note(site);
       continue;
     }
     if (!isFunctionData(site.decl)) continue;

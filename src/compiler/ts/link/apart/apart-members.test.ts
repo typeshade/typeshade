@@ -232,6 +232,46 @@ describe('two paths that flatten to one name', () => {
   ]);
 });
 
+describe('a declaration at the top of the file and a member of a namespace', () => {
+  takes([
+    [
+      'two classes',
+      'class N_q { y = 3.; }\nnamespace N { export class q { x = 1.; z = 5.; } }\n',
+      'new N.q().z * 10. + new N_q().y',
+      53,
+    ],
+    [
+      'an interface and a class',
+      'interface N_q { y: f32 }\nnamespace N { export class q { x = 1.; z = 5.; } }\n' +
+        'function u(a: N_q): f32 { return a.y; }\n',
+      'new N.q().z * 10. + u({ y: 3. })',
+      53,
+    ],
+    [
+      'a function and a method of a class of a namespace',
+      'function N_C_m(a: f32): f32 { return a; }\n' +
+        'namespace N { export class C { x = 1.; m(a: f32): f32 { return a + 4.; } } }\n',
+      'N_C_m(1.) * 10. + new N.C().m(1.)',
+      15,
+    ],
+    [
+      'a variable and a constant',
+      'let N_q = 1.;\nnamespace N { export const q = 2.; }\n',
+      'N_q * 10. + N.q',
+      12,
+    ],
+  ]);
+
+  it('leaves the name of an override, which the host sets', () => {
+    const source =
+      '"use typeshade";\nconst N_q: override<f32> = 1.;\nnamespace N { export const q = 2.; }\n' +
+      '@fragment export function fs(uv: location<0, vec2>): location<0, vec4> {\n' +
+      '  return vec4(N_q + N.q);\n}\n';
+    const { result } = bothTake(source);
+    expect(result.wgsl).toMatch(/override N_q\b/);
+  });
+});
+
 describe('the emitted names', () => {
   const resultOf = (before: string, body: string) =>
     bothTake(fragmentProgram(`return ${body};`, G + before)).result;

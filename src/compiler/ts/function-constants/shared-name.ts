@@ -39,9 +39,9 @@ export function isReadIn(sourceFile: SourceFile, decl: ConstantSite): boolean {
   return walk(sourceFile) === true;
 }
 
-function writtenNameOf(decl: ConstantSite, sourceFile: SourceFile): string {
+function writtenNameOf(decl: ConstantSite, holder: Node, sourceFile: SourceFile): string {
   const parts = [decl.name.getText(sourceFile)];
-  for (let at: Node | undefined = decl.parent; at !== undefined; at = at.parent) {
+  for (let at: Node | undefined = holder; at !== undefined; at = at.parent) {
     if ((isModuleDeclaration(at) || isClassDeclaration(at)) && at.name !== undefined) {
       parts.unshift(at.name.text);
     }
@@ -52,7 +52,8 @@ function writtenNameOf(decl: ConstantSite, sourceFile: SourceFile): string {
 export const sharedConstantSentence = (
   emitted: string,
   decl: ConstantSite,
+  holder: Node,
   sourceFile: SourceFile,
 ): string =>
-  `"${emitted}" is the emitted name of "${writtenNameOf(decl, sourceFile)}" and of another ` +
+  `"${emitted}" is the emitted name of "${writtenNameOf(decl, holder, sourceFile)}" and of another ` +
   `declaration; rename one of them.`;

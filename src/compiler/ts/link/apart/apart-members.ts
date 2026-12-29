@@ -68,7 +68,7 @@ function holdersOf(sourceFile: SourceFile, classAt: DeclarationOf): Holder[] {
   eachNamespaceStatement(sourceFile.statements, sourceFile, [], (stmt, prefix) => {
     const isInNamespace = prefix !== '';
     const isClass = isClassDeclaration(stmt);
-    if (!isClass && !(isInNamespace && (isVariableStatement(stmt) || isFunctionDeclaration(stmt))))
+    if (isInNamespace && !isClass && !isVariableStatement(stmt) && !isFunctionDeclaration(stmt))
       return;
     const home = homeOf(stmt, idOf);
     const isShared = !isInNamespace || isExported(stmt);
@@ -77,11 +77,10 @@ function holdersOf(sourceFile: SourceFile, classAt: DeclarationOf): Holder[] {
     for (const name of declaredNames(stmt)) {
       const symbol = `${path}.${name.text}`;
       const emitted = isInNamespace ? namespaceMemberName(prefix, name.text) : name.text;
-      if (isInNamespace) {
-        const keeps = fixedNameOf(stmt, name) === 'entry point' ? KEEPS.fixed : rank;
-        const isWhole = !isFunctionDeclaration(stmt) || stmt.body !== undefined;
-        holders.push({ symbol, emitted, keeps, name, prefix, isWhole });
-      }
+      const isFixed = !isInNamespace || fixedNameOf(stmt, name) === 'entry point';
+      const keeps = isFixed ? KEEPS.fixed : rank;
+      const isWhole = !isFunctionDeclaration(stmt) || stmt.body !== undefined;
+      holders.push({ symbol, emitted, keeps, name, prefix, isWhole });
       if (!isClass) continue;
       const { own, inherited } = classNamesOf(stmt, classAt);
       const hold = (

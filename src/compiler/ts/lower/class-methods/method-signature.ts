@@ -3,7 +3,6 @@ import type { MethodDeclaration, SourceFile } from 'typescript/ast';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { hasNoWrittenResult } from '../../abstract-const.js';
-import { callerClassForm } from '../../class-names/static-this.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { isGenericClass } from '../../generic-structs.js';
 import type { CollectedStruct } from '../../struct-model.js';
@@ -19,6 +18,7 @@ import {
 } from '../local-functions/typed-signature.js';
 import { parseReturnType } from '../function-signature.js';
 import { parseParams } from '../function-signature/parameters.js';
+import { callerClassOf } from './compiled-in-copies.js';
 import type { MemberFunction } from './model.js';
 
 export function methodSignature(
@@ -43,7 +43,7 @@ export function methodSignature(
     const held = staticFieldSignature(method, shown, sourceFile, diagnostics);
     if (held !== null) return held;
   }
-  const caller = isStatic && !isFieldFunction(method) ? callerClassForm(method) : undefined;
+  const caller = callerClassOf(method);
   const written = ownParameters(method).filter(
     (p, i) => !skip.has(i) && !(caller !== undefined && p === caller.thisParam),
   );
